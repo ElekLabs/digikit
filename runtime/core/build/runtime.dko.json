@@ -47520,28 +47520,28 @@
   },
   {
    "addend": 24,
-   "offset": 244,
+   "offset": 178,
    "section": ".text._RNvNtNtCsaGmOzcP47sg_8dkrt_abi8resident5check5check",
    "symbol": ".sec..rodata.global.1v",
    "type": "cf.32"
   },
   {
    "addend": 480,
-   "offset": 292,
+   "offset": 226,
    "section": ".text._RNvNtNtCsaGmOzcP47sg_8dkrt_abi8resident5check5check",
    "symbol": ".sec..rodata.global.1v",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 336,
+   "offset": 270,
    "section": ".text._RNvNtNtCsaGmOzcP47sg_8dkrt_abi8resident5check5check",
    "symbol": ".sec..text._RNvNtNtCsaGmOzcP47sg_8dkrt_abi8resident5table10copy_bytes",
    "type": "cf.32"
   },
   {
    "addend": 480,
-   "offset": 352,
+   "offset": 286,
    "section": ".text._RNvNtNtCsaGmOzcP47sg_8dkrt_abi8resident5check5check",
    "symbol": ".sec..rodata.global.1v",
    "type": "cf.32"
@@ -61172,10 +61172,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffec48d70c0424484aaf00186738266f001820130c80c44b5254674420bc0000000142a8000421400008207cc44b52542548000c700115400010200a4cd70c044fef00144e7520bc0000000142a8000442a8000842a8000c42001140001060da266f0018302b000473c07401b481671e20bc0000000142a8000471c02140000874012142000c70021140001060ac266f0018302b000673c0204173ef001eb288622c266f0018202b00087257b280654024bc0000000142aa00042540000872582541000c7404154200106000ff6e24bc0000000142aa000471c02540000871ef001e2540000c7403154200106000ff4c47f9000000002f4b000c204b43e8fff82f4900102010266f0018227308004a89676022112028000cb280657641e80018223c00000000b1c166d2266f000c2f2b000c202f0024d0ab00042f002013206f002020300800d0ab00082f004eb9000000007018d1af00184fef000c223c00000000b2af000c66c250c0154000106000feca206f0010249043e800042551000442aa000842aa000c7005154000106000feaa206f0010249043e8000425510004254100082540000c7006154000106000fe8a",
+   "hex": "4fefffec48d70c0424484aaf00186738266f001820130c80c44b5254674420bc0000000142a8000421400008223cc44b52542141000c740111420010200a4cd70c044fef00144e7520bc0000000142a8000442a8000842a8000c42001140001060da266f0018322b000471c17401b4806722307c0002700124bc0000000142aa000473c1254100082540000c30081540001060a8322b000671c1204071ef001eb088630000ce71ef001e307c000360c847f9000000002f4b000c204b43e8fff82f4900102010266f0018227308004a89676022112028000cb280657641e80018223c00000000b1c166d2266f000c2f2b000c202f0024d0ab00042f002013206f002020300800d0ab00082f004eb9000000007018d1af00184fef000c223c00000000b2af000c66c250c1154100106000ff0c206f0010249043e800042551000442aa000842aa000c7005154000106000feec206f0010249043e8000425510004254100082540000c7006154000106000fecc266f0018202b00087257b2806500ff3024bc0000000142aa00042540000872582541000c7404154200106000fe9e",
    "kind": "text",
    "name": ".text._RNvNtNtCsaGmOzcP47sg_8dkrt_abi8resident5check5check",
-   "size": 436
+   "size": 416
   },
   {
    "align": 2,
@@ -62816,7 +62816,7 @@
    "size": 24
   }
  ],
- "source_sha256": "b9510ecf2fe4f79ccf7ca4dacc7e45fb26910bb9eb3974bb0cb557b2a5991757",
+ "source_sha256": "f85864b36d80330e7854cbc854369223fb5c665beb8896254a789252c1dd3038",
  "symbols": [
   {
    "global": false,
@@ -72901,8 +72901,8 @@
  ],
  "toolchain": {
   "exports": "DKRT_ARENA DKRT_AUX_TASK DKRT_BOOT DKRT_CARD DKRT_CRASH DKRT_CTXS DKRT_DSP DKRT_DSP_STOPPED DKRT_HEALTH DKRT_IO_TASK DKRT_LOG DKRT_LOG_COUNT DKRT_MAILBOX DKRT_MENUS DKRT_MENU_OBJS DKRT_MODULE_RUNTIME DKRT_PATHS DKRT_PD_CUT DKRT_POLLS DKRT_POLL_OWNER DKRT_PROVIDERS DKRT_SAVE_MODE DKRT_SDK_BUF DKRT_SECBUF DKRT_SESSION_IDLE DKRT_SET DKRT_SETTINGS DKRT_SETTINGS_HDR DKRT_STABLE_BLOCKS DKRT_STAGE DKRT_STATE DKRT_STORE_CAP DKRT_STORE_FP DKRT_STORE_PEEK DKRT_TABLE_BAD DKRT_TICKS DKRT_UI_START DKRT_UNLOAD_OBSERVERS DKRT_UPLOAD_BUF DKRT_UPLOAD_COUNT DKRT_UPLOAD_CUT DKRT_UPLOAD_DROPPED DKRT_UPLOAD_FLIP DKRT_UPLOAD_LAST DKRT_UPLOAD_TEAR DKRT_UPLOAD_WRITES dk_debug_log_sink_set dk_dsp_stats_ctl dk_dsp_stats_read dk_log_event dk_sink_set dk_span_sink_set dkrt_aux_run dkrt_aux_wait dkrt_blocks dkrt_boot dkrt_boot_info dkrt_boot_name dkrt_capacity dkrt_ctx_owner dkrt_diag dkrt_dsp_stats_feed dkrt_exc dkrt_fit dkrt_fx dkrt_health dkrt_io_wake dkrt_job_cancel dkrt_job_post dkrt_live dkrt_live_state dkrt_load dkrt_menu_built dkrt_menu_release dkrt_midi_rx dkrt_module dkrt_module_header dkrt_phase dkrt_poll_add dkrt_poll_remove dkrt_restart dkrt_scan dkrt_scan_reads dkrt_selection_get dkrt_selection_set dkrt_service_query dkrt_settings_flush dkrt_settings_put dkrt_speed_flags dkrt_status dkrt_store_lease dkrt_store_read dkrt_store_stat dkrt_store_unlease dkrt_tick dkrt_unload_observer_add dkrt_unload_observer_remove",
-  "instructions_redecoded": "79470",
-  "isa_check": "7bb7e14c9a388646061b2bcbf988b82445d843fd2b5bf0bf947b8d6aeebe51e6",
+  "instructions_redecoded": "79464",
+  "isa_check": "3f89a0d1349793f3dbdda38ac3c7a6e587cd7a2c0fb1e118aa72621841244392",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",
