@@ -7982,7 +7982,7 @@
    "hex": "",
    "kind": "bss",
    "name": ".bss.g_boot",
-   "size": 256
+   "size": 260
   },
   {
    "align": 2,
@@ -8237,7 +8237,7 @@
    "size": 4
   }
  ],
- "source_sha256": "dd2f3984f4f9407d83c1ddd14358c8c818a8f274f811703e2ae222754b462e92",
+ "source_sha256": "54312eb34ef3c4061cca041c0e37c8c31ea919cf390006cb7cb56eb77d83f7d7",
  "symbols": [
   {
    "global": false,
@@ -10741,7 +10741,7 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
   "instructions_redecoded": "4212",
-  "isa_check": "a85a44a0090b5c96b9292768c645d3d59eec19117fc62ffe226fc1f8b000400f",
+  "isa_check": "81b8aa99d3b3eab458c9f7188bc8feac119387bde37156bc5aed7a29e494bb23",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
