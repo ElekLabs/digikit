@@ -163,7 +163,7 @@ Lanes: `tools/devtools/lane.sh rc3 origin/main` for lane A. Reuse warm lanes for
 | Unit | Owns | Must not edit |
 | --- | --- | --- |
 | contract path | `runtime/core/abi/src/provider/**`, `abi/src/{core_imports,service}.rs`, `runtime/core/svc-rt/**`, `runtime/core/test-support/**`, `runtime/core/src/rs/src/package/{svc_rows,svc_imports,handlers,registry}.rs`, `package/loader/{seams,commit}.rs`, `package/lifecycle/host.rs`, `packages/patchkit/src/{svccheck,record_rules,sdkgen}.rs`, `tests/fixtures/modules/local-ping/**`, one free `validate` in the `records.rs` of shortcuts, lfo, fx, machines | service logic |
-| each service | `services/<name>/**`, its fixture call lists, its own lines in the runtime's test files (`package/handlers.rs:92-101`, `handlers/{fx_fixture,machines_fixture,lfo_tests,dks_decls}.rs`), its section of `docs/ARCHITECTURE.md` | patchkit, `svc-rt`, `abi`, `test-support`, `sdk/sdk.toml`, `ports/`, device tests |
+| each service | `services/<name>/**`, its fixture call lists, its own lines in the runtime's test files (`package/handlers.rs:92-101`, `handlers/{fx_fixture,machines_fixture,lfo_tests,dks_decls}.rs`), its section of `docs/ARCHITECTURE.md` | patchkit, `svc-rt`, `abi`, `test-support`, `ports/`, device tests; in `sdk/sdk.toml` only its own SDK calls' `wrapper = "builder"` entries (Em 2026-11-23) |
 | delete | the old halves in the files of commit 1 | services |
 
 Shared runtime test files: each worktree edits only its own lines; the orchestrator resolves text conflicts at the cherry-pick. Committed objects (`*.dko.json`) are never merged by hand: regenerate.
@@ -291,6 +291,14 @@ Shared runtime test files: each worktree edits only its own lines; the orchestra
 | Q11 `dkrt_fx` bridge | Question E1. | |
 | Q12 route UI and RC2s-3 | Closed: the base is after the RC2s merge. Scope is E1. | |
 | Q13 machines and RC4 | Decided by Em: separate. | |
+
+## Decisions during the ports (Em, 2026-11-23)
+
+- Kind-less providers (samples, project) and providers without exports (lfo) are valid: service-check and the service! macro get those forms in the contract path, not in the service units.
+- A service marks its own SDK calls `wrapper = "builder"` in sdk.toml.
+- fx Query keeps answering 0 on success (behaviour-neutral; E1 deletes the fx Query).
+- An owner that needs device-only SDK functions is generic over a host trait (`Project<H: Host>`; real host in dks, fake host in tests: the Rust orphan rule), documented in the template README.
+- A refused provider now runs fini (RC3-1 fix), so boot-effects snapshots gain "fini" lines: accepted.
 
 ## 9. For Em (2): decided by Em 2026-11-23: D3 accepted (both row kinds only inside the branch; deleted in RC3-8); E1 and E2 are their own items after RC3 (E1 with RC3m)
 
