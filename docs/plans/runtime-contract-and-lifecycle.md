@@ -263,24 +263,14 @@ The core resolves all three by name hash against live services. None needs a cor
 
 ### 6.6 Settings
 
-A package can have settings: a module, and from RC3 a service. Settings are data, not menus: the owner describes its fields, the menu app renders them with the firmware's views, the core's settings broker stores the values (keyed by owner, with the project overlay), and the owner checks choices and values. No owner builds UI, so a package with settings stays reloadable.
+Decided in E1 (2026-11-24). Three layers, each with one job:
 
-```rust
-// optional part of the provider contract (RC3)
-pub trait Settings {
-    /// The fields of the service itself, or the rows it adds to one consumer's page.
-    fn fields(&self, scope: Scope, out: &mut FieldSink);   // Scope::Service | Scope::Consumer(id)
-    /// Choices that depend on live state (e.g. which routes still have a free send slot).
-    fn choices(&self, field: FieldId, scope: Scope, out: &mut ChoiceSink) -> Result<(), Status>;
-    /// Whether a value may be set now; the broker stores it only when this says yes.
-    fn validate(&self, field: FieldId, scope: Scope, value: u32) -> Result<(), Status>;
-}
-```
-
-- **A service's own settings** (`Scope::Service`) show on the service's page in MODULES.
-- **Settings a service owns about a consumer** (`Scope::Consumer`) show as a section on that module's page: the FX route of an effect is a row the FX service contributes and validates. The menu app's FX route panel and its old-picker fallback are deleted.
-- **A module's own settings stay its own:** keys under its owner, today through its `menu` callback and the SDK get/put calls (unchanged). A module influences a service's rows through its records (e.g. the routes an effect supports), never by writing the service's keys, and reads a service's value through the service's API.
-- **Module fields as data (RC3m):** SDK builder calls in `init` (e.g. `dk_setting_choice(ctx, "curve", "Depth curve", choices)`) that the packer writes as records, rendered by the same renderer. A module that declares fields instead of a `menu` is no longer held by the menu lifetime rule. `menu` stays supported.
+- **Provider contract** (runtime to service) stays generic: lifecycle, Records, Dsp, Tick, Query, Describe. No Settings part, no field kinds, no labels.
+- **Settings store** holds every value: a module reads and writes keys under its own name through the SDK `dk_settings_*` calls; a service reads and writes full keys through `CoreApi::settings_get/put`. The store keeps persistence, the project overlay and the change notice. Settings a service owns about a module live under the service's namespace (the FX route is `fx/route/<module id>`).
+- **UI** goes through the UI SDK and the menu app. A package (module or service) may own UI: it adds a row to the stock SETTINGS list with `dk_ui_settings_row` and shows stock dialogs. The fx service adds FX ROUTING; a pick saves `fx/route/<id>` and reloads the effect module, or defers the reload to transport stop with `dkc_reload_when_possible`. The DIGIKIT menu knows no service; its route panel is deleted.
+- **Describe** gives a host tool opaque words per consumer; the MODULES reply carries them as per-service sections (caps bit `MODULE_SECTIONS`). It replaced the `dkrt_fx` and `dk_machines_module_info` bridges.
+- Known limit: the stock SETTINGS list is rebuilt only when the menu is built and on a project change, so a live-loaded service's row appears, and an unloaded one disappears, at the next project change (follow-up: a rebuild trigger in the UI SDK).
+- **Module fields as data (RC3m):** a page helper in the UI SDK built from declared keys stays a later item.
 
 ## 7. Core owners
 
