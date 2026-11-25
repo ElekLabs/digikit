@@ -1,0 +1,1090 @@
+# jrs/xfade on the SHARC-only rig. The tables ref/*.f32 are the output of tests/xfade_model.py (rig_refs_gen.py); the PCM is
+# digikit's SHOT machine's ref/pcm-1-2.i16. Region [40, 100) of the 200-frame sample (START 6503, LEN 9753: the end word 16256), FWD.L and REV.L.
+# Without a crossfade the output equals digikit's SHOT machine's loop table bit for bit. With one, the 1 / X of the DSP is a Newton reciprocal: atol 1e-6.
+
+[[case]]
+name = "XFD 0 is the plain loop of shot"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 0, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+blocks = 6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/loop-hard-l.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/loop-hard-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "voice-active"
+block = 5
+
+
+[[case]]
+name = "XFD 64 crossfades a quarter of the loop"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 16256, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+blocks = 12
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/loop-xfade-quarter-l.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/loop-xfade-quarter-r.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 11
+
+
+[[case]]
+name = "XFD 127 crossfades half of the loop"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 32512, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+blocks = 12
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/loop-xfade-half-l.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/loop-xfade-half-r.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 11
+
+
+[[case]]
+name = "the crossfade follows the pitched cursor"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 67
+vel = 100
+params = { play = 512, crossfade = 32512, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+blocks = 12
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/loop-xfade-pitched-l.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/loop-xfade-pitched-r.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 11
+
+
+[[case]]
+name = "REV.L XFD 0 loops the region backwards"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 256, crossfade = 0, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+blocks = 6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/rev-loop-hard-l.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/rev-loop-hard-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "voice-active"
+block = 5
+
+
+[[case]]
+name = "REV.L XFD 127 crossfades half of the loop with the audio after END"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 256, crossfade = 32512, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+blocks = 12
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/rev-loop-xfade-half-l.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/rev-loop-xfade-half-r.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 11
+
+
+[[case]]
+name = "the REV.L crossfade follows the pitched cursor"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 67
+vel = 100
+params = { play = 256, crossfade = 32512, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+blocks = 12
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/rev-loop-xfade-pitched-l.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/rev-loop-xfade-pitched-r.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 11
+
+
+[[case]]
+name = "instruction count is inside the ceiling"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 72
+vel = 100
+params = { play = 512, crossfade = 32512, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+blocks = 4
+
+[[case.check]]
+kind = "voice-active"
+block = 3
+
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 8499
+
+
+# STRETCH (PLAY 4 .. 7) on a 1600-frame sine of period 160 (300 Hz) in both channels; the tables are xfade_model.stretch.
+
+[[case]]
+name = "stretch keeps the speed and doubles the pitch, splices, and ends with the grid"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 72
+vel = 100
+params = { play = 1792, crossfade = 0, start = 0, length = 32512, sample = 0, pitch = 16384 }
+blocks = 56
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-fwd-up.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-fwd-up.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "pitch-hz"
+expect = 600
+blocks = [2, 30]
+cents = 5
+
+[[case.check]]
+kind = "voice-ends"
+after = 48
+within = 50
+
+
+[[case]]
+name = "a stretched loop an octave down splices at the wrap"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 48
+vel = 100
+params = { play = 1536, crossfade = 0, start = 0, length = 32512, sample = 0, pitch = 16384 }
+blocks = 80
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-loop-down.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-loop-down.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "pitch-hz"
+expect = 150
+blocks = [2, 40]
+cents = 5
+
+
+[[case]]
+name = "a stretched loop up an octave"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 72
+vel = 100
+params = { play = 1536, crossfade = 0, start = 0, length = 32512, sample = 0, pitch = 16384 }
+blocks = 60
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-loop-up.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-loop-up.f32"
+channel = "right"
+atol = 1e-6
+
+
+[[case]]
+name = "stretch plays in reverse"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 67
+vel = 100
+params = { play = 1024, crossfade = 0, start = 0, length = 32512, sample = 0, pitch = 16384 }
+blocks = 40
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-rev-fifth.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-rev-fifth.f32"
+channel = "right"
+atol = 1e-6
+
+
+[[case]]
+name = "stretch instruction count is inside the ceiling"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 84
+vel = 100
+params = { play = 1536, crossfade = 0, start = 0, length = 32512, sample = 0, pitch = 16384 }
+blocks = 40
+
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 8499
+
+
+[[case]]
+name = "STRT turned right in FWD.L holds the loop under the playhead"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 16384, start = 8192, length = 8192, sample = 0, pitch = 16384 }
+blocks = 4
+
+[[case.step]]
+trigger = false
+params = { start = 8448 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 8704 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 8960 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 9216 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 9472 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 9728 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 9984 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 10240 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 10496 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 10752 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 11008 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 11264 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 11520 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 11776 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 12032 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 12288 }
+blocks = 26
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/move-right-fwd.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/move-right-fwd.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 59
+
+
+[[case]]
+name = "STRT turned left in FWD.L joins the wrap without a click"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 16384, start = 16384, length = 8192, sample = 0, pitch = 16384 }
+blocks = 4
+
+[[case.step]]
+trigger = false
+params = { start = 16128 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 15872 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 15616 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 15360 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 15104 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 14848 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 14592 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 14336 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 14080 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 13824 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 13568 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 13312 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 13056 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 12800 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 12544 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 12288 }
+blocks = 26
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/move-left-fwd.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/move-left-fwd.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 59
+
+
+[[case]]
+name = "STRT turned right in REV.L holds the loop under the playhead"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 256, crossfade = 16384, start = 8192, length = 8192, sample = 0, pitch = 16384 }
+blocks = 4
+
+[[case.step]]
+trigger = false
+params = { start = 8448 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 8704 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 8960 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 9216 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 9472 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 9728 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 9984 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 10240 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 10496 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 10752 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 11008 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 11264 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 11520 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 11776 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 12032 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 12288 }
+blocks = 26
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/move-right-rev.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/move-right-rev.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 59
+
+
+[[case]]
+name = "STRT turned left in REV.L joins the wrap without a click"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 256, crossfade = 16384, start = 16384, length = 8192, sample = 0, pitch = 16384 }
+blocks = 4
+
+[[case.step]]
+trigger = false
+params = { start = 16128 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 15872 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 15616 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 15360 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 15104 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 14848 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 14592 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 14336 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 14080 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 13824 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 13568 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 13312 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 13056 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 12800 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 12544 }
+blocks = 2
+
+[[case.step]]
+trigger = false
+params = { start = 12288 }
+blocks = 26
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/move-left-rev.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/move-left-rev.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 59
+
+
+# STRT 0 on a 1600-frame sine of period 150 in both channels, which divides neither loop (FWD.L LEN 32: 403 frames; REV.L LEN 127: the
+# whole sample): no audio lies outside the loop on the fade-in side, so the head of the loop fades in and the wrap target moves in by X.
+# The tables are xfade_model.loop_moving; rig_refs_gen.py asserts that their largest step stays within 1.5 times the steady sine's.
+
+[[case]]
+name = "FWD.L at STRT 0 with XFD 127 fades the head of the loop in at every wrap"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine150-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 32512, start = 0, length = 8192, sample = 0, pitch = 16384 }
+blocks = 40
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/strt0-fwd-max.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/strt0-fwd-max.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 39
+
+
+[[case]]
+name = "FWD.L at STRT 0 with XFD 64 fades the head of the loop in at every wrap"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine150-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 16384, start = 0, length = 8192, sample = 0, pitch = 16384 }
+blocks = 40
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/strt0-fwd-mid.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/strt0-fwd-mid.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 39
+
+
+[[case]]
+name = "REV.L over the whole sample with XFD 127 fades the top of the loop in at every wrap"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine150-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 256, crossfade = 32512, start = 0, length = 32512, sample = 0, pitch = 16384 }
+blocks = 120
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/strt0-rev-max.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/strt0-rev-max.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 119
+
+
+[[case]]
+name = "REV.L over the whole sample with XFD 64 fades the top of the loop in at every wrap"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine150-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 256, crossfade = 16384, start = 0, length = 32512, sample = 0, pitch = 16384 }
+blocks = 120
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/strt0-rev-mid.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/strt0-rev-mid.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "voice-active"
+block = 119
