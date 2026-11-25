@@ -291,10 +291,10 @@ copy macro and its rig stand-in, and changes:
 
 > **Machines cannot show DSP state on their page (no playhead)**
 >
-> A machine's DSP code cannot publish a value that its ColdFire page reads, and the ColdFire side gets no note-on. So a sample machine cannot draw a
-> moving playhead like the stock SRC page 2; SHOT draws START and END but no cursor.
+> A machine's DSP code cannot publish a value that its ColdFire page reads. So a sample machine cannot draw a moving playhead like the stock SRC
+> page 2; SHOT draws START and END but no cursor.
 >
-> `_dk_step` does not fit: the last module call of a block wins and it exists only in `--trace` builds. `dk_dsp_link_set_tick` has one slot.
+> `_dk_step` does not fit: the last module call of a block wins. `dk_dsp_link_set_tick` has one slot.
 >
 > Proposal (`docs/plans/machine-ui-word.md`):
 >
@@ -309,9 +309,9 @@ copy macro and its rig stand-in, and changes:
 > To decide first: checked against the images, the slot rows on DT2 1.17, as on DN2 1.12, are the block's 32 audio samples (14 stereo pairs; DT2
 > writer `FUN_1c28b5`), and the ColdFire copies whole rows into Overbridge records. So `+0x44`/`+0x48` are effect-bus samples on both devices and the
 > fault table (rows 1 to 16) already replaces them; finding 31 says otherwise. The track words add rows 17 to 24 while a machine stores. The layout
-> stays out of the SDK, so they can move with the fault table.
+> stays out of the SDK.
 >
 > Cost when used: 54 tail instructions per block, 9 per storing voice.
 >
-> Tests: tail rig test, import unit test, rig `track-word` check, one fixture, an assembly case (fits; `E_DSP_IMPORT` without the export), one device
-> test on both devices. An earlier form ran on the DT2 1.17 emulator.
+> Tests: tail rig test, import unit test, rig `track-word` check, one fixture, an assembly case, one device test on both devices. An earlier form
+> ran on the DT2 1.17 emulator.
