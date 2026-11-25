@@ -1099,7 +1099,8 @@
       "users": [
         "core/runtime",
         "core/services/machines",
-        "core/ui"
+        "core/ui",
+        "core/plock-class-step"
       ],
       "was": []
     },
@@ -10451,7 +10452,8 @@
       "subsystem": "param",
       "users": [
         "core/rows",
-        "core/services/lfo"
+        "core/services/lfo",
+        "core/plock-class-step"
       ],
       "was": [
         "cf.param.data.t1",
@@ -10616,12 +10618,59 @@
       },
       "subsystem": "param",
       "users": [
-        "core/rows"
+        "core/rows",
+        "core/plock-class-step"
       ],
       "was": [
         "cf.param.fn.t2",
         "cf.params.t2"
       ]
+    },
+    {
+      "at": {
+        "dn2-1.12": [
+          {
+            "addr": "0x4003643c"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4003a644"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "P-lock delta edit, step choice: a module may compute the new lock value itself (d0, then exit 1 after redoing `movea.l (a2),a0; move.l d3,-(a7)`) or keep the stock add and clamp (the tail).",
+      "file": "devices/fw/param.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.param.hook.lock_step",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a2",
+          "a3",
+          "d2",
+          "d3"
+        ]
+      },
+      "site": "cf.param.site.lock_delta.step_call",
+      "subsystem": "param",
+      "users": [
+        "core/plock-class-step"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -10665,6 +10714,49 @@
       "subsystem": "param",
       "users": [
         "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.12": [
+          {
+            "addr": "0x4003643c",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4003a644",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "The step call of the p-lock delta edit (SoundParameterSet vtable +0x4c, DT2 0x4003a614, DN2 0x4003640c; the trig-held turn reaches it through page vtable +0x9c): `jsr (a3); movea.l (a2),a0; move.l d3,-(a7)` (6 bytes), a3 = vtable +0x20 (add and clamp), stack (obj, code, value, delta). The new value then goes to vtable +0x44 (store the lock).",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.lock_delta.step_call",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 48
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 48
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/plock-class-step"
       ],
       "was": []
     },
@@ -25922,7 +26014,7 @@
       "name": "page"
     },
     {
-      "count": 7,
+      "count": 9,
       "cpu": "cf",
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",

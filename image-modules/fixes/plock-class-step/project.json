@@ -1,0 +1,12 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/plock-class-step",
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["tests/plock-class-step.device.test.ts"],
+        "tags": ["A:core/plock-class-step"]
+      }
+    ]
+  }
+}
