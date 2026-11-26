@@ -1,0 +1,118 @@
+{
+  "machines": [
+    {
+      "devices": {
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "play",
+              "slot": 1
+            },
+            {
+              "param": "crossfade",
+              "slot": 2
+            },
+            null,
+            {
+              "param": "start",
+              "slot": 4
+            },
+            {
+              "param": "length",
+              "slot": 5
+            },
+            {
+              "param": "sample",
+              "slot": 6
+            },
+            {
+              "param": "pitch",
+              "slot": 7
+            }
+          ],
+          "level": 10,
+          "name": "XFADE",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "XFAD",
+          "type": null
+        }
+      },
+      "id": "xfade",
+      "name": "XFADE",
+      "short": "XFAD"
+    }
+  ],
+  "module": "jrs/xfade",
+  "params": {
+    "dt2": [
+      {
+        "default": 768,
+        "id": "play",
+        "max": 1792,
+        "min": 0,
+        "name": "Play",
+        "short": "PLAY",
+        "slot": 1,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "crossfade",
+        "max": 32512,
+        "min": 0,
+        "name": "Crossfade",
+        "short": "XFD",
+        "slot": 2,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "start",
+        "max": 32512,
+        "min": 0,
+        "name": "Start",
+        "short": "STRT",
+        "slot": 4,
+        "template": 204
+      },
+      {
+        "default": 32512,
+        "id": "length",
+        "max": 32512,
+        "min": 0,
+        "name": "Length",
+        "short": "LEN",
+        "slot": 5,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "sample",
+        "latched_word": 4,
+        "max": 3840,
+        "min": 0,
+        "name": "Sample",
+        "short": "SAMP",
+        "slot": 6,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "pitch",
+        "max": 22528,
+        "min": 10240,
+        "name": "Pitch",
+        "short": "TUNE",
+        "slot": 7,
+        "template": 202
+      }
+    ]
+  }
+}

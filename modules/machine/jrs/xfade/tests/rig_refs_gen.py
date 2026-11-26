@@ -1,0 +1,150 @@
+"""Reference tables of the jrs/xfade sound checks: the output of tests/xfade_model.py.
+
+    uv run python -m tools.devtools.rig_refs modules/machine/jrs/xfade [--check]
+
+The toml (tests/rig/xfade.toml) is written by hand; this writes only the tables it names."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from tools.devtools.rig_refs import write
+
+HERE = Path(__file__).resolve().parent
+
+# (table name, START word, END word, XFD word, note, blocks): the cases of xfade.toml that compare with a table.
+CASES = [
+    ("loop-hard", 6503, 16256, 0, 60, 6),
+    ("loop-xfade-quarter", 6503, 16256, 16256, 60, 12),
+    ("loop-xfade-half", 6503, 16256, 32512, 60, 12),
+    ("loop-xfade-pitched", 6503, 16256, 32512, 67, 12),
+]
+
+
+# REV.L cases, the same region from END - 1 down: (table name, XFD word, note, blocks).
+REV_CASES = [
+    ("rev-loop-hard", 0, 60, 6),
+    ("rev-loop-xfade-half", 32512, 60, 12),
+    ("rev-loop-xfade-pitched", 32512, 67, 12),
+]
+
+
+# STRT turned mid-note on the 1600-frame sine of period 160, LEN 32 and XFD 64 (403 frames, X 102): (table name, PLAY word, first STRT unit,
+# last STRT unit). The note holds 4 blocks, STRT moves one unit every 2 blocks, then holds 24 blocks (MOVE_BLOCKS in all).
+MOVING = [
+    ("move-right-fwd", 2 << 8, 32, 48),
+    ("move-left-fwd", 2 << 8, 64, 48),
+    ("move-right-rev", 1 << 8, 32, 48),
+    ("move-left-rev", 1 << 8, 64, 48),
+]
+MOVE_LEN, MOVE_XFD, MOVE_BLOCKS = 32 << 8, 64 << 8, 60
+
+
+def moving_words(first: int, last: int) -> list[tuple[int, int, int]]:
+    """The (START, LEN, XFD) words of each block of a MOVING case (the steps of its toml case)."""
+    d = 1 if last > first else -1
+    units = [first] * 4 + [u for u in range(first + d, last + d, d) for _ in range(2)]
+    units += [last] * (MOVE_BLOCKS - len(units))
+    return [(u << 8, MOVE_LEN, MOVE_XFD) for u in units]
+
+
+# STRT 0 with LEN 32 (403 frames) in FWD.L and LEN 127 (the whole sample) in REV.L, so that no audio lies outside the loop on the fade-in
+# side, on a 1600-frame sine of period 150, which divides neither length: a wrap without a fade jumps. (table name, PLAY word, LEN word,
+# XFD word, blocks).
+STRT0 = [
+    ("strt0-fwd-max", 2 << 8, 32 << 8, 127 << 8, 40),
+    ("strt0-fwd-mid", 2 << 8, 32 << 8, 64 << 8, 40),
+    ("strt0-rev-max", 1 << 8, 127 << 8, 127 << 8, 120),
+    ("strt0-rev-mid", 1 << 8, 127 << 8, 64 << 8, 120),
+]
+STRT0_PERIOD = 150
+
+
+# Stretch cases on a 1600-frame sine of period 160 (300 Hz), both channels: (table name, PLAY word, note, blocks).
+STRETCH = [
+    ("stretch-fwd-up", 7 << 8, 72, 56),
+    ("stretch-loop-down", 6 << 8, 48, 80),
+    ("stretch-loop-up", 6 << 8, 72, 60),
+    ("stretch-rev-fifth", 4 << 8, 67, 40),
+]
+
+
+def generate(check: bool) -> None:
+    sys.path.insert(0, str(HERE))
+    import xfade_model as m  # type: ignore[import-not-found]
+
+    out = HERE / "rig/ref"
+    if not check:
+        out.mkdir(parents=True, exist_ok=True)
+        pcm12 = np.concatenate([m.LEFT, m.RIGHT]).astype("<i2")
+        (out / "pcm-1-2.i16").write_bytes(pcm12.tobytes())
+        sine = m.sine_plane(1600, 160)
+        (out / "sine-plane.i16").write_bytes(
+            np.concatenate([sine, sine]).astype("<i2").tobytes()
+        )
+        sine150 = m.sine_plane(1600, STRT0_PERIOD)
+        (out / "sine150-plane.i16").write_bytes(
+            np.concatenate([sine150, sine150]).astype("<i2").tobytes()
+        )
+    for name, sw, ew, xw, note, blocks in CASES:
+        s, e = m.frames_of(sw), m.frames_of(ew)
+        xf = m.xfade_of(xw, s, e)
+        rate = m.rate_of(note)
+        for side, plane in (("l", m.LEFT), ("r", m.RIGHT)):
+            write(
+                out / f"{name}-{side}.f32",
+                m.loop(plane[: m.FRAMES], s, e, rate, blocks, xf),
+                check,
+            )
+
+    for name, xw, note, blocks in REV_CASES:
+        s, e = m.frames_of(6503), m.frames_of(16256)
+        xf = m.xfade_of(xw, s, e, reverse=True)
+        rate = m.rate_of(note)
+        for side, plane in (("l", m.LEFT), ("r", m.RIGHT)):
+            write(
+                out / f"{name}-{side}.f32",
+                m.loop_rev(plane[: m.FRAMES], s, e, rate, blocks, xf),
+                check,
+            )
+
+    sine = m.sine_plane(1600, 160)
+    # A moving loop is continuous: its largest sample-to-sample step stays within 1.5 times the steady state's (the plain sine at the stock
+    # gain, 2 pi / 160 * 16000 / 32768 * G), at the wraps as anywhere else.
+    steady = m.max_step(sine[:400] / 32768 * m.STOCK_GAIN)
+    for name, play, first, last in MOVING:
+        table = m.loop_moving(
+            sine, moving_words(first, last), m.rate_of(60), reverse=play == 1 << 8
+        )
+        top = m.max_step(table[1:])
+        assert top <= 1.5 * steady, f"{name}: a step of {top} (steady state {steady})"
+        print(f"{name}: max step {top:.5f}, steady state {steady:.5f}")
+        write(out / f"{name}.f32", table, check)
+
+    # STRT 0: every wrap fades (the head of the loop fades in), so the largest step stays within 1.5 times the steady state's here too.
+    sine150 = m.sine_plane(1600, STRT0_PERIOD)
+    steady150 = m.max_step(sine150[:400] / 32768 * m.STOCK_GAIN)
+    for name, play, lw, xw, blocks in STRT0:
+        table = m.loop_moving(
+            sine150, [(0, lw, xw)] * blocks, m.rate_of(60), reverse=play == 1 << 8
+        )
+        top = m.max_step(table[1:])
+        assert top <= 1.5 * steady150, (
+            f"{name}: a step of {top} (steady state {steady150})"
+        )
+        print(f"{name}: max step {top:.5f}, steady state {steady150:.5f}")
+        write(out / f"{name}.f32", table, check)
+
+    rg = int(np.rint(np.float32(np.float32(m.RATE_HZ) * np.float32(65536 / 48000))))
+    for name, play, note, blocks in STRETCH:
+        mode = (play >> 8) & 3
+        forward, loop = mode >= 2, mode in (1, 2)
+        rh = m.rate_of(note)
+        sign = 1 if forward else -1
+        table = m.stretch(
+            sine, 0, 1600, sign * rh, sign * rg, blocks, loop=loop, forward=forward
+        )
+        write(out / f"{name}.f32", table, check)

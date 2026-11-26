@@ -1,0 +1,48 @@
+[module]
+id = "jrs/xfade"
+version = "0.1.0"
+name = "XFADE"
+category = "machines"
+type = "machine"
+author = "jrs"
+status = "experimental"
+summary = "A stereo sample player with a crossfaded forward loop and a time stretch."
+dynamic = true
+ports = ["dt2-1.17"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+
+# A stereo sample-playback machine (machine contract 1.2, per-module sample pool). `patchkit pack jrs/xfade --device dt2 -o xfade.dkm`
+# makes the .dkm. The machine, its parameters and pages are declared by builder calls in init (src/module.c); the DSP in src/dsp/xfade.s.
+[[machine]]
+id = "xfade"
+
+[[object]]
+path = "build/xfade-cf.dko.json"
+sources = ["src/module.c", "src/pages.c", "src/sample_view.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/xfade-dsp.dko.json"
+sources = ["src/dsp/xfade.s"]
+place = "dsp.l2"
+
+[conformance]
+fixtures = ["sample-pool"]
+sample_records = "_xfade_sample_rec"
+
+[uses.dt2]
+machine_rows = 1
+param_rows = 6
+page_rows = 0
+record_bytes = 940
+dsp_cost_voice = 485
+
+[uses.dn2]
+machine_rows = 8
+param_rows = 16
+page_rows = 8
+record_bytes = 0
