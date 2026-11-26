@@ -8,7 +8,7 @@ cpu = "cf"
 devices = ["dt2", "dn2"]
 rule = { kind = "cf_params_t1" }
 mark = "D"
-users = ["core/rows", "core/services/lfo"]
+users = ["core/rows", "core/services/lfo", "core/plock-class-step"]
 doc = "the parameter table (60-byte rows), by the signature of its reader. The lfo service reads its address to name the stock rows of the WAVE parameters (`cf.lfo.data.wave_row.N`) in the RAM copy that `core/rows` makes."
 
 [[data]]
@@ -38,8 +38,17 @@ cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "254d9fca9141d9a4f7f2308730fafa3a", offset = 0x0, len = 10 }
 rule.dn2 = { kind = "cf_func", hash = "ad9a012d7c22efe3de4430746f3ad4cf", offset = 0x0, len = 10 }
 mark = "D"
-users = ["core/rows"]
+users = ["core/rows", "core/plock-class-step"]
 doc = "the accessor of the second per-code table (0x44-byte value-class objects built at boot): `move.l 4(sp),D0; cmpi.l #0x113,D0`"
+
+[[site]]
+name = "cf.param.site.lock_delta.step_call"
+cpu = "cf"
+devices = ["dt2", "dn2"]
+rule = { kind = "cf_func", hash = "62b155d2ef5ba02d64a60c81af047731", offset = 0x30, len = 6 }   # the same h_strict on dt2-1.17 and dn2-1.12
+mark = "D"
+users = ["core/plock-class-step"]
+doc = "The step call of the p-lock delta edit (SoundParameterSet vtable +0x4c, DT2 0x4003a614, DN2 0x4003640c; the trig-held turn reaches it through page vtable +0x9c): `jsr (a3); movea.l (a2),a0; move.l d3,-(a7)` (6 bytes), a3 = vtable +0x20 (add and clamp), stack (obj, code, value, delta). The new value then goes to vtable +0x44 (store the lock)."
 
 [[sites]]
 name = "cf.param.sites.descriptor_table.bound"
@@ -72,3 +81,16 @@ devices = ["dt2", "dn2"]
 mark = "D"
 users = ["core/rows"]
 doc = "Accessor of the second per-code table `move.l 4(sp),D0; cmpi.l #count,D0`; the hook sits on the compare and maps an added parameter code in d0 to its template's code."
+
+[[hook]]
+name = "cf.param.hook.lock_step"
+site = "cf.param.site.lock_delta.step_call"
+cpu = "cf"
+mode = "replace"
+tail = true
+exits = ["cf.param.site.lock_delta.step_call + 6"]
+regs = { in = ["a2", "a3", "d2", "d3"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # a2 obj, a3 the stock step, d2 code, d3 step; stack (obj, code, value, delta); exit 1 with d0 = the new value
+devices = ["dt2", "dn2"]
+mark = "D"
+users = ["core/plock-class-step"]
+doc = "P-lock delta edit, step choice: a module may compute the new lock value itself (d0, then exit 1 after redoing `movea.l (a2),a0; move.l d3,-(a7)`) or keep the stock add and clamp (the tail)."

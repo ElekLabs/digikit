@@ -18,6 +18,10 @@
       "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/introblank"]
     },
     {
+      "id": "plock",
+      "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/plock-class-step"]
+    },
+    {
       "id": "rt-usb-bulk",
       "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/usb-bulk"]
     },

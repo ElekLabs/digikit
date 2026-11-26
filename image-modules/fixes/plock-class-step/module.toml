@@ -1,0 +1,41 @@
+[module]
+id = "core/plock-class-step"
+version = "0.1.0"
+name = "P-lock class step"
+category = "core"
+role = "adapter"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "Optional fix: a p-lock turn with FUNC held uses the parameter's own class step (FUNC + TUNE with a trig held snaps to octaves), as the turn without a held trig does"
+requires = []
+conflicts = []
+ports = ["dt2-1.17", "dn2-1.12"]
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# A turn with a trig held edits the lock through SoundParameterSet vtable +0x4c, which steps the value with vtable +0x20 (add and clamp) and is not told about
+# FUNC. The turn without a held trig (vtable +0x2c) calls the value class's step function when FUNC is held and the class has one (finding 160). The hook
+# replaces the step call of +0x4c: with FUNC held and a step function in the code's class row it calls that function as +0x2c does; otherwise the stock
+# step runs. See src/hook.s.
+
+[[object]]
+path = "build/plock-class-step.dko.json"
+sources = ["src/hook.s"]
+place = "cf.expansion"
+
+[object.externs]
+pcs_key_down = "cf.input.fn.key_down"
+pcs_value_class = "cf.param.fn.value_class"
+pcs_table = "cf.param.data.descriptor_table"
+pcs_site = "cf.param.site.lock_delta.step_call"
+
+[[op]]
+op = "hook"
+hook = "cf.param.hook.lock_step"
+to = "plock_class_step_hook"
+
+[[claim]]
+resource = "cf.param.site.lock_delta.step_call"

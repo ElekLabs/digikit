@@ -1496,6 +1496,16 @@ mark = "D"
 rule = "fw/param:cf_func"
 
 [[anchor]]
+name = "cf.param.site.lock_delta.step_call"
+cpu = "cf"
+kind = "code"
+addr = 0x4003643c
+len = 6
+sha256 = "4b76060df56a266fc7f9474ee4ea8f825d990241744c4936053a810a8e38a6d6"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
 name = "cf.param.sites.descriptor_table.bound.0"
 cpu = "cf"
 kind = "code"
@@ -4774,6 +4784,12 @@ clobbers = ["d0", "d1", "a0", "ccr"]
 len = 6
 kind = "raw"
 check = "0f58cbdacf938a32"
+
+[[hook]]
+name = "cf.param.hook.lock_step"
+site = "cf.param.site.lock_delta.step_call"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 
 [[hook]]
 name = "cf.param.hook.value_class"
