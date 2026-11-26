@@ -4,7 +4,7 @@ Static read of the DT2 1.17 and DN2 1.12 MAIN OS (`section_3_MAIN_OS.bin`, load 
 Question: why does FUNC + TUNE step by octaves on the SRC page, but not while a trig is held (p-lock edit)?
 Marks: **[V]** read by two agents against the image bytes; **[D]** read once; **[O]** open; **[C]** corrects an earlier claim.
 DN2 1.12 (`Digitone_II_OS1.12.syx`, sha256 7e5b8a73…) has the same lock setter, page turn, FUNC step and octave snap; section 1 has its addresses and section 5 the DN2 read.
-Fix: `core/plock-class-step` ([README](../../image-modules/fixes/plock-class-step/README.md)) on the hook `cf.param.hook.lock_step` at the step call of `SoundParameterSet` +0x4c (section 8). Sections 1, 2 and 6 describe the lock setter +0x5c, which the measured p-lock edit does not reach **[C]**.
+Fix: `core/plock-class-step` ([README](../../runtime/platform/plock-class-step/README.md)) on the hook `cf.param.hook.lock_step` at the step call of `SoundParameterSet` +0x4c (section 8). Sections 1, 2 and 6 describe the lock setter +0x5c, which the measured p-lock edit does not reach **[C]**.
 
 ## 1. The turn path of a parameter page
 

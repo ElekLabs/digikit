@@ -292,7 +292,7 @@ static int plot_x(uint32_t frame, uint32_t first, uint32_t span)
 static void page2_plot(const dk_page_canvas_v1 *c, uint32_t frames, uint32_t first, uint32_t span,
                        const dk_sample_peak *peaks, unsigned bins, const dk_sample_peak *window,
                        unsigned count, const dk_sample_peak *prev, uint32_t pfirst, uint32_t pspan,
-                       unsigned pcols, uint32_t start_frame, uint32_t end_frame)
+                       unsigned pcols, uint32_t start_frame, uint32_t end_frame, int32_t play_frame)
 {
     int use_columns = window && count == PLOT_WIDTH, have_prev = prev && pcols && pspan;
     uint32_t bin_width = (frames + DK_SAMPLE_PEAK_BINS - 1) / DK_SAMPLE_PEAK_BINS, amp = 0;
@@ -331,6 +331,29 @@ static void page2_plot(const dk_page_canvas_v1 *c, uint32_t frames, uint32_t fir
             c->fill_rect(bx, y, bx, y, 1);
         c->fill_rect(bx - 1, PLOT_TOP + 2, bx, PLOT_TOP + 2, 1);
     }
+    int px = play_frame < 0 ? -1 : plot_x((uint32_t)play_frame, first, span);
+    if (px >= 0)
+        c->fill_rect(px, PLOT_TOP, px, PLOT_BOTTOM, 1);
+}
+
+/* The frame the track's voice plays (its cursor + 1, stored by the DSP as the track word, sdk/dsp/contract/dk_track_word.inc), or -1:
+   none playing. A block without a render carries no track words, so the last value is kept for a few draws (no blinking). */
+#define PLAY_HOLD 3
+static uint32_t play_last[16];
+static uint8_t play_hold[16];
+
+static int32_t play_frame(uint32_t track, uint32_t frames)
+{
+    uint32_t w = 0;
+    int32_t r = xfade_link ? dk_dsp_link_track_word(xfade_link, track, &w) : DK_E_MISSING;
+    if (r == DK_OK) {
+        play_last[track] = w;
+        play_hold[track] = PLAY_HOLD;
+    } else if (play_hold[track]) {
+        play_hold[track]--;
+        w = play_last[track];
+    }
+    return w && w - 1 <= frames ? (int32_t)(w - 1) : -1;
 }
 
 void xfade_range_draw(const dk_page_frame *f)
@@ -412,7 +435,7 @@ void xfade_range_draw(const dk_page_frame *f)
         prev = sample_view_last_window(&xfade_samples, slot, info.token, &pfirst, &pspan, &pcols);
     page2_top(f, slot, ready);
     page2_plot(&f->canvas, frames, first, span, peaks, bins, window, count, prev, pfirst, pspan,
-               pcols, start_frame, end_frame);
+               pcols, start_frame, end_frame, play_frame(f->track, frames));
     page2_bottom(f, ratio);
 }
 

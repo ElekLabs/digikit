@@ -3,7 +3,8 @@ import { encoder, type Device, type Session } from '@digi/test-support';
 import { cardRigs, RT } from '@digi/regression/runtime/card-rig.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
-import { bounded, REDRAW, SETTLE, type Rt } from '@digi/regression/runtime/fx-live.ts';
+import { bounded } from '@digi/regression/runtime/guest-access.ts';
+import { REDRAW, SETTLE, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { panelKey } from '@digi/regression/runtime/project-kit.ts';
 

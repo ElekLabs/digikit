@@ -87,7 +87,7 @@ export const ROWS: Record<string, Row> = {
   E_HOOK_STOCK: { fail: prov('a port file whose check value differs is E_HOOK_STOCK and the service that needs it and its dependent are refused'), pass: prov('a provider installs its hook and the consumer calls it') },
   E_NO_DSP: { kind: 'host', reason: 'needs an image without the DSP loader', covered: [{ file: CLEANUP, test: 'E_NO_DSP' }] },
   E_DSP_FORMAT: { kind: 'host', reason: 'a malformed DSP section', covered: [{ file: CONTRACT, test: 'E_DSP_FORMAT' }] },
-  E_DSP_IMPORT: { kind: 'open', reason: 'no fixture imports a DSP symbol the image lacks' },
+  E_DSP_IMPORT: { kind: 'host', reason: 'a DSP import the image lacks', covered: [{ file: ASSEMBLY, test: 'a_track_word_machine_resolves_its_dsp_import_against_dyndsp_and_is_refused_without_it' }] },
   E_DSP_NOSPACE: { fail: { file: CAPACITY, test: 'full set' }, pass: { file: CAPACITY, test: 'full set' } },
   E_DSP_ROWS: { fail: { file: CAPACITY, test: 'full set' }, pass: { file: CAPACITY, test: 'full set' } },
   E_DSP_XFER: { kind: 'host', reason: 'a transfer that fails needs the DSP link to fail', covered: [{ file: CLEANUP, test: 'E_DSP_XFER' }] },

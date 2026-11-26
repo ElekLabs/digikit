@@ -10,6 +10,7 @@
 #include "module_ids.h"
 
 sample_view xfade_samples;
+dk_dsp_link *xfade_link; /* the DSP link of the page-2 playhead (0: none) */
 static dk_ui *g_ui;
 static uint32_t
     click_track; /* the track of the page the SMP click came from: where the pick sets SMP */
@@ -98,6 +99,9 @@ static int32_t init(dk_module_ctx *ctx)
         settings = 0;
     if (dk_files_open(ctx, &files) == DK_OK && dk_ui_open(ctx, &g_ui) == DK_OK)
         dk_sample_picker_init(pool, files, g_ui, settings);
+    /* the playhead is optional: without core/dsp-link page 2 draws none */
+    if (dk_dsp_link_open(ctx, &xfade_link) != DK_OK)
+        xfade_link = 0;
     return DK_OK;
 }
 
@@ -106,6 +110,7 @@ static void fini(dk_module_ctx *ctx)
     (void)ctx;
     dk_sample_picker_fini();
     g_ui = 0;
+    xfade_link = 0;
     sample_view_init(&xfade_samples, 0);
 }
 

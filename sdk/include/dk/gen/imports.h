@@ -429,6 +429,9 @@ int32_t dk_dsp_link_open(dk_module_ctx *ctx, dk_dsp_link **out);
 /* Set the one per-block callback of core/dsp-link (0: off): `void cb(const volatile u16 *rec)`, called every block in the block interrupt with the copy of the previous DSP reply record. Keep it short; clear it in fini. See <dk/platform/dsp_link.h>. Context: ui. Since runtime 0.7.0. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_dsp_link_set_tick(dk_dsp_link *dl, uint8_t *cb);
 
+/* The track word of `track` (0 to 15) in the last DSP reply record: what the track's machine stored in that block with DK_TRACK_WORD_STORE (sdk/dsp/contract/dk_track_word.inc). 0 and `*out` set (0: this track stored nothing). DK_E_RANGE for a track above 15, DK_E_NOT_FOUND when the record carries no track words (no machine stored in that block, or no record yet); `*out` is untouched then. Context: any. Since runtime 0.13.3. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING. */
+int32_t dk_dsp_link_track_word(dk_dsp_link *dl, uint32_t track, uint32_t *out);
+
 /* ---- service sdhc_large ---- */
 
 /* Open the large card command service: `*out` is the handle, the result 0. Without core/sdhc-large the result is DK_E_MISSING and `*out` is untouched; `dk_sdhc_large_ctl` then returns 0, so a caller can go on without it. Context: init. Since runtime 0.7.0. Needs core/sdhc-large: without it the import binds to a stub that returns DK_E_MISSING. */

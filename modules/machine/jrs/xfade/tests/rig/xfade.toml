@@ -38,6 +38,18 @@ atol = 0
 kind = "voice-active"
 block = 5
 
+# the playhead (DK_TRACK_WORD_STORE): the cursor + 1. At note 60 the cursor runs one frame a sample from START (frame 40): frame 72 after block 0,
+# and after 192 frames, wrapped in [40, 100), frame 52 after block 5
+[[case.check]]
+kind = "track-word"
+block = 0
+equals = 73
+
+[[case.check]]
+kind = "track-word"
+block = 5
+equals = 53
+
 
 [[case]]
 name = "XFD 64 crossfades a quarter of the loop"

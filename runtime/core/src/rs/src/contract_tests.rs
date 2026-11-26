@@ -112,6 +112,11 @@ impl Drop for MachinesBack {
 
 /// As `check`; `fx` and `machines` say whether those services are loaded.
 fn check_with(f: &[u8], device: u32, fx: bool, machines: bool) -> (i32, Job) {
+    check_exports(f, device, fx, machines, &imports_of(f))
+}
+
+/// As `check_with`, on a DSP that exports exactly `exports` (the assembly cases give the names of the dyndsp source of a device).
+pub(crate) fn check_exports(f: &[u8], device: u32, fx: bool, machines: bool, exports: &[String]) -> (i32, Job) {
     let _lock = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let _ = crate::package::handlers::services(); // the first call adds the machines row of the host tests
     let _back = MachinesBack(!machines);
@@ -120,7 +125,7 @@ fn check_with(f: &[u8], device: u32, fx: bool, machines: bool) -> (i32, Job) {
     }
     // an effect module's DSP section is checked by the fx service, a file of the card
     let _fx = fx.then(crate::package::handlers::fx_fixture::LoadedFx::new);
-    let info = info_table(device, &imports_of(f));
+    let info = info_table(device, exports);
     let mut job = Job::empty();
     let (off, size) = section(f);
     // the boot's type assignment for the machines of the header table (`plan` does it before the loads)

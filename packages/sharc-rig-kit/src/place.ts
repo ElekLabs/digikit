@@ -219,6 +219,11 @@ function buildMachineUncached(sp: MachineSpec, withoutSpans: boolean): MachineBu
     inits.push({ address: addr, bytes: new Uint8Array(desc[3]! * stride), bss: true });
     addr += desc[3]! * stride;
   }
+  // the track words (`DK_TRACK_WORD_STORE`, sdk/dsp/contract/dk_track_word.inc): 16 words and the live flag, core/dsp-link's on the device
+  data._dk_track_word = addr;
+  inits.push({ address: addr, bytes: new Uint8Array(68), bss: true });
+  layout.own.at(-1)!.push({ address: addr, bytes: 68 });
+  addr += 68;
   if (addr > DATA_END)
     throw new ConformError(
       `${sp.module}: data symbols need 0x${(addr - DATA_BASE).toString(16)} bytes of L2, 0x${(DATA_END - DATA_BASE).toString(16)} are free`,

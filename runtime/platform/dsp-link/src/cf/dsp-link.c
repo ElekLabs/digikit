@@ -386,3 +386,35 @@ int32_t dk_dsp_link_set_tick(dk_dsp_link *dl, uint8_t *cb)
     dl_tick_cb = (void (*)(const volatile u16 *))cb;
     return 0;
 }
+
+/* Fault table words 32 + t (the track words, src/dsp/dsp-link.inc): present only when word 48 holds the marker (DL_DG_MAGIC | 48 << 16;
+   word 0 is not used: the DT2 machines dispatch rewrites it with the count 32). The block interrupt rewrites the record copy between any two
+   reads, so the marker and the value are read twice and taken when both pairs agree. */
+#define DL_TW_TRACKS 16u
+#define DL_TW_COUNT 48u
+#define DL_TW_MARK (DL_DG_MAGIC | DL_TW_COUNT << 16)
+
+static u32 rec_word(const volatile u16 *rec, u32 j)
+{
+    u32 h = diag_off(j) / 2u;
+    return (u32)rec[h] | ((u32)rec[h + 1u] << 16);
+}
+
+int32_t dk_dsp_link_track_word(dk_dsp_link *dl, uint32_t track, uint32_t *out)
+{
+    const volatile u16 *rec = (const volatile u16 *)dl_rec_lit;
+    (void)dl;
+    if (track >= DL_TW_TRACKS)
+        return -46; /* DK_E_RANGE */
+    if (!rec || !out)
+        return -1; /* DK_E_NOT_FOUND */
+    for (u32 i = 0; i < 4u; i++) {
+        u32 a = rec_word(rec, DL_TW_COUNT), v = rec_word(rec, 32u + track),
+            w = rec_word(rec, 32u + track), b = rec_word(rec, DL_TW_COUNT);
+        if (a == DL_TW_MARK && b == DL_TW_MARK && v == w) {
+            *out = v;
+            return 0;
+        }
+    }
+    return -1; /* DK_E_NOT_FOUND */
+}

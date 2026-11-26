@@ -1,4 +1,24 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
-  "name": "jrs/xfade"
+  "name": "jrs/xfade",
+  "implicitDependencies": ["core/services/machines", "core/services/samples", "core/dsp-link", "dkrt-svc-machines", "dkrt-svc-samples"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["tests/playhead.device.test.ts"],
+        "firmwareOnly": "the track word passes the reply DMA and the record copy and reaches the page-2 draw while a note plays",
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["jrs/xfade", "digikit/debug", "test/stock-pool", "test/track-select", "core/services/machines", "core/services/samples"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
+      }
+    ]
+  }
 }

@@ -39,6 +39,7 @@ the device runs. Nothing changes for the player. It ran on a Digitakt II (OS 1.1
   | 28 | effect faults (low 16 bits) \| the row of the last fault (byte offset + 1) << 16 |
   | 29-30 | the addresses of this block's reply record and of the one before |
   | 31 | the effect row switched off last (byte offset + 1) |
+  | 32-47 | the track words `_dk_track_word[track]` (a machine's `DK_TRACK_WORD_STORE` in the block, `sdk/dsp/contract/dk_track_word.inc`), rows 17 to 24; only in a block in which a machine stored one: word 0 then has the count 48 and the tail clears the words. `dk_dsp_link_track_word` reads them. In other blocks these bytes stay stock |
 
   Who reads the words: the runtime core keeps the heartbeat (1, 2), the breadcrumbs (14, 24, 25) and the raw log of the block; the machine-registry owner logs words 17 to 23 and the effect-registry owner words 28 and 31 (`DspPart::diag`); the layout is this file's.
 

@@ -115,6 +115,8 @@ export interface Trace {
   right?: number[][];
   /** a machine with a sample pool: the six cursor words of the voice's state block after each block */
   cursor?: (number | null)[][];
+  /** a machine: its track's word (`_dk_track_word[track]`, sdk/dsp/contract/dk_track_word.inc) after each block, null when the live flag stayed 0 */
+  trackWord?: (number | null)[];
   /** an effect: the words of its `dk_fx_desc` and the first 1024 words of its state block after the last block */
   desc?: number[];
   state?: (number | null)[];
@@ -176,6 +178,7 @@ async function runMachine(
     out: [],
     right: [],
     cursor: [],
+    trackWord: [],
     input: [],
     master: [],
     instructions: [],
@@ -215,6 +218,10 @@ async function runMachine(
     }
     const extra: [number, number][] = [[rig.built.state, 6]];
     if (c.pool_ctl) extra.push([rig.built.data[c.pool_ctl]! + 4 * 4 * (c.pool?.[0]?.index ?? 0) + 4, 1]);
+    // the track words: the track's word and the live flag, cleared after each block as core/dsp-link's tail does
+    const tw = rig.built.data._dk_track_word!;
+    const twAt = extra.length;
+    extra.push([tw + 4 * (c.track ?? 0), 1], [tw + 64, 1]);
     let first = true;
     for (const [si, step] of steps.entries()) {
       for (const [target, off, value] of step.pokes ?? []) rig.poke(poolAt(target, off), value);
@@ -229,6 +236,8 @@ async function runMachine(
         const b = await rig.block(c.context === 'friendly' ? 'friendly' : undefined, extra);
         trace.out.push(b.samples);
         trace.cursor!.push(b.extra[0] ?? []);
+        trace.trackWord!.push((b.extra[twAt + 1]?.[0] ?? 0) !== 0 ? (b.extra[twAt]?.[0] ?? 0) : null);
+        for (let w = 0; w < 17; w++) rig.poke(nw(tw) + w, 0);
         if (c.right) trace.right!.push(await rig.oddBlock());
         if (c.pool_ctl && (b.extra[1]?.[0] ?? 0) !== 0 && trace.failure === null)
           trace.failure = `${c.name} block ${trace.out.length - 1}: the pool's count word is ${b.extra[1]![0]}, not 0`;
@@ -524,6 +533,14 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string): string 
       return Math.abs(v - num(c, 'equals')) <= num(c, 'tol', 0)
         ? null
         : `cursor word ${num(c, 'index')} is ${v}, wanted ${num(c, 'equals')} (tolerance ${num(c, 'tol', 0)})`;
+    }
+    case 'track-word': {
+      // the track's word after `block` (what the render stored with DK_TRACK_WORD_STORE): `equals`; fails when the live flag stayed 0
+      const v = t.trackWord?.[num(c, 'block')];
+      if (v === undefined || v === null) return `no track word after block ${num(c, 'block')} (the live flag is 0)`;
+      return v === num(c, 'equals')
+        ? null
+        : `the track word after block ${num(c, 'block')} is ${v}, wanted ${num(c, 'equals')}`;
     }
     case 'voice-active': {
       const a = t.active[num(c, 'block')];

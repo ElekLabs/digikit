@@ -65,6 +65,11 @@
 //   26 module calls of the master route   27 module calls of the send route (core/fx)
 //   28 effect faults (low 16 bits) | the row of the last fault (byte offset + 1) << 16   31 the row switched off last (byte offset + 1)
 //   29 the address of this block's reply record   30 the address of the one before (the two rings)
+//   32 to 47 the track words `_dk_track_word[track]` (the import core/dyndsp exports; sdk/dsp/contract/dk_track_word.inc): what the machine of the track
+//      stored in this block (0: nothing), rows 17 to 24. Only in a block in which a machine stored one (the live flag, word 16 of `_dk_track_word`): then
+//      word 0 has the count 48, word 48 (row 25, +0x44) the marker 0x30D1A6, and the tail clears the 17 words; otherwise these record bytes are
+//      the stock ones and the count is 32. Read by dk_dsp_link_track_word (dsp-link.c), which checks word 48 (the DT2 machines dispatch
+//      rewrites word 0 with the count 32 in the next block).
 // The words 2 to 23 are filled when core/dsp-voice is in the image, 24 and 26 to 28 and 31 when core/fx is; 0, 1, 29 and 30 always. `last` is written by
 // the sites themselves into both records (a core that stopped never reaches this hook); the block tail copies what the sites keep in
 // DM (`_dv_diag`, `_fx_diag`) and the static `_dk_step`.
@@ -89,6 +94,11 @@
 #define DL_MAGIC 0xD15C
 #define DL_ACK_MAGIC 0xA5D1
 #define DL_DG_MAGIC 0xD1A6
+// One track word into the record and cleared (R3 = 0, I2 the record): DL_TW_COPY(track, record word).
+#define DL_TW_COPY(T, W) \
+    R0 = DM(_dk_track_word + 4 * T); \
+    DM(W, I2) = R0; \
+    DM(_dk_track_word + 4 * T) = R3
 #define DL_ACK_OFF 0x60
 #define DL_SHL1C_CFG 0x3E000
 #define DL_STATS_MAGIC 0x57A7
@@ -435,7 +445,14 @@ _dl_nost:
     R0 = R0 + 1;
     DM(_dl_beat) = R0;
     DM(46, I2) = R0;                      // word 1
-    R0 = 0x20D1A6;                        // DL_DG_MAGIC | 32 << 16
+    // word 0: DL_DG_MAGIC | 32 << 16, or | 48 << 16 when a machine stored a track word in this block (the live flag; words 32 to 47 below).
+    // The machines service's DT2 dispatch rewrites word 0 of both records with the count 32 at each machine call of the next block, so the
+    // ColdFire copy mostly shows 32: dk_dsp_link_track_word reads the marker word 48 below instead.
+    R0 = DM(_dk_track_word + 64);
+    R0 = PASS R0;
+    R0 = 0x20D1A6;
+    R4 = 0x100000;
+    IF NE R0 = R0 + R4;
     DM(45, I2) = R0;                      // word 0
     R3 = _dv_diag;                        // 0 when core/dsp-voice is not in the image
     R3 = PASS R3;
@@ -526,6 +543,30 @@ _dl_nofx:
     DM(298, I2) = R0;                     // word 25
     R3 = 0;
     DM(_dk_step) = R3;                    // a block without a module call carries 0
+    // words 32 to 47: the track words, only when a machine stored one in this block (record word 381 + 21 (t / 2) + (t & 1), rows 17 to 24)
+    R0 = DM(_dk_track_word + 64);         // the live flag
+    R0 = PASS R0;
+    IF EQ JUMP _dl_notw;                  // no machine stored in this block: three instructions, no record byte changes
+    DL_TW_COPY(0, 381);
+    DL_TW_COPY(1, 382);
+    DL_TW_COPY(2, 402);
+    DL_TW_COPY(3, 403);
+    DL_TW_COPY(4, 423);
+    DL_TW_COPY(5, 424);
+    DL_TW_COPY(6, 444);
+    DL_TW_COPY(7, 445);
+    DL_TW_COPY(8, 465);
+    DL_TW_COPY(9, 466);
+    DL_TW_COPY(10, 486);
+    DL_TW_COPY(11, 487);
+    DL_TW_COPY(12, 507);
+    DL_TW_COPY(13, 508);
+    DL_TW_COPY(14, 528);
+    DL_TW_COPY(15, 529);
+    DM(_dk_track_word + 64) = R3;         // word 0 already has the count 48 (above)
+    R0 = 0x30D1A6;                        // word 48 (row 25, +0x44): the marker of a record that carries words 32 to 47; no other code writes it
+    DM(549, I2) = R0;
+_dl_notw:
     R0 = DM(_dk_rec);
     DM(360, I2) = R0;                     // word 30: the record of the block before
     R0 = I4;
@@ -588,5 +629,7 @@ _dl_nodiag:
 .VAR _dk_step = 0;
 // The previous block's record address (word 30).
 .VAR _dk_rec = 0;
+// The track words (fault table words 32 to 47, sdk/dsp/contract/dk_track_word.inc): 16 words, one per track, and the live flag (word 16).
+.PKDATA _dk_track_word, 68;
 // The stats window: 100 words and 4 private words (zeroed by the first window 3 write, never read before it).
 .PKBSS _dk_stats, 416;

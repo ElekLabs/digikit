@@ -654,6 +654,8 @@ pub(super) const LOCAL_PING_USER_B: Fixture = Fixture { leaf: "local-ping-user-b
 pub(super) const SHORTCUT_DEMO: Fixture = Fixture { leaf: "shortcut-demo", nx: "test/shortcut-demo" };
 /// A module that calls `dk_sample_pool_open` and the pool calls without owning a table: a user of the samples service file, no DSP section.
 const TRACK_SELECT: Fixture = Fixture { leaf: "track-select", nx: "test/track-select" };
+/// A machine whose DSP stores a track word (`DK_TRACK_WORD_STORE`): it imports `_dk_track_word`, which core/dyndsp exports.
+const TRACK_WORD: Fixture = Fixture { leaf: "track-word", nx: "test/track-word" };
 
 /// A module that keeps one setting and calls `dk_project_status`: a user of the project service file, no DSP section; it knows nothing of projects.
 pub(super) const PROJECT_USER: Fixture = Fixture { leaf: "project-user", nx: "test/project-user" };
@@ -2619,4 +2621,28 @@ fn a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need() {
 /// The first four characters of the port file's name, as a provider line carries them.
 fn port_name(dev: &Dev) -> [u8; 4] {
     dev.port().as_bytes()[..4].try_into().unwrap()
+}
+
+/// The exported names of the dyndsp table of `dev` (the `DSP_IMPORT` lines of its source, which the image's `dyndsp_info` is assembled from).
+fn dyndsp_exports(dev: Dev) -> Vec<String> {
+    let src = std::fs::read_to_string(repo().join(std::format!("runtime/platform/dyndsp/src/cf/dyndsp-{}.s", dev.name))).unwrap();
+    src.lines().filter_map(|t| t.trim().strip_prefix("DSP_IMPORT ")).map(|n| n.trim().to_string()).collect()
+}
+
+/// The track word seam: the packed fixture's DSP import `_dk_track_word` resolves against the dyndsp table of each device (the DSP section check
+/// passes); against a table without that row the check refuses it with E_DSP_IMPORT.
+#[test]
+fn a_track_word_machine_resolves_its_dsp_import_against_dyndsp_and_is_refused_without_it() {
+    // check_exports takes the package lock itself
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let file = packed(*dev, TRACK_WORD.leaf, "dkm", TRACK_WORD.nx);
+        let device = be(&file, be(&file, dkneeds::H_DSP_OFF) + dkneeds::DSP_H_DEVICE);
+        let exports = dyndsp_exports(*dev);
+        assert!(exports.iter().any(|n| n == "_dk_track_word"), "{}: dyndsp exports no _dk_track_word", dev.name);
+        let (r, _) = crate::contract_tests::check_exports(&file, device, true, true, &exports);
+        assert_eq!(r, dkrt_sdk::OK, "{}: the track word fixture against the dyndsp table", dev.name);
+        let without: Vec<String> = exports.into_iter().filter(|n| n != "_dk_track_word").collect();
+        let (r, _) = crate::contract_tests::check_exports(&file, device, true, true, &without);
+        assert_eq!(r, dkrt_sdk::E_DSP_IMPORT, "{}: a table without _dk_track_word", dev.name);
+    }
 }

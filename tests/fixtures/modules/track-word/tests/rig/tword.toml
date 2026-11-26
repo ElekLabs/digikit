@@ -1,0 +1,22 @@
+# test/track-word on the SHARC-only rig: the render stores block + 1 as the track word (DK_TRACK_WORD_STORE).
+
+[[case]]
+name = "stores block + 1 as the track word"
+device = ["dt2"]
+context = "friendly"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { level = 0x7F00 }
+blocks = 6
+
+[[case.check]]
+kind = "track-word"
+block = 0
+equals = 1
+
+[[case.check]]
+kind = "track-word"
+block = 5
+equals = 6

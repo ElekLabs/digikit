@@ -43,6 +43,7 @@
 #include "dsp/sample/bank.inc"
 #include "dsp/sample/pool.inc"
 #include "dsp/util/recip.inc"
+#include "dsp/contract/dk_track_word.inc"
 #include "xfade_params.h"
 
 // Voice state word indices (DM(n, I3) with I3 = the state), as in the layout comment above.
@@ -901,6 +902,21 @@ _xfade_render_unforced:
     DK_CALL(_dk_gain_ramp_stereo, _xfade_after_gain);
     MODIFY(I7, 1) (NW);
 _xfade_render_faded:
+    // The playhead for page 2 (the track word, dsp/contract/dk_track_word.inc): the cursor + 1 while the voice plays, the grid's under STRETCH.
+    // A done voice stores nothing: the link's tail clears the word every block.
+    R0 = DM(XFADE_ST_DONE, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_render_status;
+    R1 = DM(XFADE_ST_INDEX, I3);
+    R0 = DM(XFADE_ST_STRETCH, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_render_head;
+    R1 = DM(XFADE_ST_G_IDX, I3);
+_xfade_render_head:
+    R1 = R1 + 1;
+    R2 = DM(DK_IN_W_TRACK, I2);
+    DK_TRACK_WORD_STORE(I4, R2, R1, R3);
+_xfade_render_status:
     R0 = DM(XFADE_ST_DONE, I3);            // done: DK_DONE (1) or DK_OK (0)
     R1 = DK_STEREO;
     R0 = R0 OR R1;

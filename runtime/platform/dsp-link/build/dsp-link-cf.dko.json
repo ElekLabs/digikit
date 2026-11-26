@@ -736,6 +736,20 @@
    "section": ".text.dk_dsp_link_set_tick",
    "symbol": ".sec..bss.dl_tick_cb",
    "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".text.dk_dsp_link_track_word",
+   "symbol": "dl_rec_lit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 56,
+   "section": ".text.dk_dsp_link_track_word",
+   "symbol": ".sec..text.rec_word",
+   "type": "cf.32"
   }
  ],
  "sections": [
@@ -752,6 +766,13 @@
    "kind": "text",
    "name": ".text.put_word",
    "size": 34
+  },
+  {
+   "align": 2,
+   "hex": "222f00082001e288226f0004c0fc00540801000067247248d280200106800000007002800001fffc307108003031187273c84840424080814e75724460da",
+   "kind": "text",
+   "name": ".text.rec_word",
+   "size": 62
   },
   {
    "align": 2,
@@ -825,6 +846,13 @@
   },
   {
    "align": 2,
+   "hex": "4fefffe4700f48d7043c262f0024243900000000b08365764a82660c70ff4cd7043c4fef001c4e754aaf002867ee780406830000002045f900000000487800302f024e922f40001c2f032f024e922f032f022a004e922f400030487800302f024e924fef0020222f00140c810030d1a66614b2806610baaf0018660a206f002842802085609853844a8466b0608e70d2608c",
+   "kind": "text",
+   "name": ".text.dk_dsp_link_track_word",
+   "size": 146
+  },
+  {
+   "align": 2,
    "hex": "",
    "kind": "bss",
    "name": ".bss.dl_token",
@@ -852,7 +880,7 @@
    "size": 80
   }
  ],
- "source_sha256": "b75e4dd5c059d78f04b3fc3d5db55bea312d3a3517938507d472d10e991629a7",
+ "source_sha256": "e66a9a59eef3971096984e546684ad1da7ce68ecab7e8ffb4684661aa61f5fe2",
  "symbols": [
   {
    "global": false,
@@ -886,6 +914,12 @@
   },
   {
    "global": false,
+   "name": ".sec..text.rec_word",
+   "section": ".text.rec_word",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..text.write_chunk.constprop.0",
    "section": ".text.write_chunk.constprop.0",
    "value": 0
@@ -906,6 +940,12 @@
    "global": true,
    "name": "dk_dsp_link_set_tick",
    "section": ".text.dk_dsp_link_set_tick",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_dsp_link_track_word",
+   "section": ".text.dk_dsp_link_track_word",
    "value": 0
   },
   {
@@ -1006,6 +1046,12 @@
   },
   {
    "global": false,
+   "name": "rec_word",
+   "section": ".text.rec_word",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "write_chunk.constprop.0",
    "section": ".text.write_chunk.constprop.0",
    "value": 0
@@ -1015,8 +1061,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "568",
-  "isa_check": "00af07950a7a54a53a784bb2bf7ecbfce221e62c6bfc0ec6213623e16d4e3d69",
+  "instructions_redecoded": "640",
+  "isa_check": "1abe98f505a7aa2deb46a7e63cd6ee01cdf41fcb92c108ad0a08fd8bf57c6ce9",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
