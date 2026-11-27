@@ -42,6 +42,15 @@ plock_class_step_hook:
     pea     0x34(%a0)               | the std::function
     movea.l 0x40(%a0),%a0           | its invoker
     jsr     (%a0)
+    move.l  12(%sp),%d1             | clamp to min and max, as the stock FUNC path does (set_value): a class step does not clamp
+    cmp.l   %d1,%d0
+    bge.s   1f
+    move.l  %d1,%d0
+1:  move.l  16(%sp),%d1
+    cmp.l   %d1,%d0
+    ble.s   2f
+    move.l  %d1,%d0
+2:
     lea     24(%sp),%sp
     bra.s   .Lstore
 .Lstock:

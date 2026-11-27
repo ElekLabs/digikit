@@ -39,3 +39,28 @@ to = "plock_class_step_hook"
 
 [[claim]]
 resource = "cf.param.site.lock_delta.step_call"
+
+# TRK + turn edits every step through the lock setter (page vtable +0x5c), which adds the delta and clamps and is not told about FUNC either; with FUNC
+# held the delta is the coarse one, so FUNC + TUNE jumps by a coarse add instead of one octave. The second hook gives that edit the same class step.
+# See src/trk.s. DT2 only: the DN2 1.12 site is not declared.
+
+[[object]]
+path = "build/plock-trk-step.dko.json"
+sources = ["src/trk.s"]
+place = "cf.expansion"
+devices = ["dt2"]
+
+[object.externs]
+pts_key_down = "cf.input.fn.key_down"
+pts_value_class = "cf.param.fn.value_class"
+pts_table = "cf.param.data.descriptor_table"
+pts_site = "cf.param.site.lock_set.range_call"
+
+[[op]]
+op = "hook"
+hook = "cf.param.hook.lock_set_step"
+to = "plock_trk_step_hook"
+devices = ["dt2"]
+
+[[claim]]
+resource = "cf.param.site.lock_set.range_call"

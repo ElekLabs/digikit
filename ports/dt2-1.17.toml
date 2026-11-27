@@ -1417,6 +1417,16 @@ mark = "D"
 rule = "fw/param:cf_func"
 
 [[anchor]]
+name = "cf.param.site.lock_set.range_call"
+cpu = "cf"
+kind = "code"
+addr = 0x4006c43e
+len = 6
+sha256 = "d33f9eba9ce47f46444f16cce1169e5c6b678fd58003561c75bcd7d77376169b"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
 name = "cf.param.sites.descriptor_table.bound.0"
 cpu = "cf"
 kind = "code"
@@ -4692,6 +4702,12 @@ clobbers = ["d0", "d1", "a0", "ccr"]
 len = 6
 kind = "raw"
 check = "35f57655f91d71a8"
+
+[[hook]]
+name = "cf.param.hook.lock_set_step"
+site = "cf.param.site.lock_set.range_call"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 
 [[hook]]
 name = "cf.param.hook.lock_step"

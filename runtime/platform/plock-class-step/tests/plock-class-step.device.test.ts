@@ -145,6 +145,7 @@ async function scenario(rt: Rt, d: Device): Promise<Result> {
   }
   console.log(`PCS ${d} page knobs ${JSON.stringify(knobs.map((k) => ({ enc: k.enc, ...k.info, step: k.info.step.toString(16), base: k.base })))}`);
   const tune = knobs.find((k) => isTune(k.info));
+  if (tune) TUNE_ENC.set(d, tune.enc);
   // a knob whose class step moves it: a step function and a start value that is not its default
   const other = knobs.filter((k) => k !== tune && k.info.step !== 0 && k.base !== k.info.def).at(-1);
   expect(tune, 'a TUNE knob on the first page').toBeDefined();
@@ -168,14 +169,90 @@ async function scenario(rt: Rt, d: Device): Promise<Result> {
   return r;
 }
 
+/** The TRK lock setter's store call (`cf.param.site.lock_set.range_call` + 0x38, `jsr (a0)` with a0 the plain setter): the stack holds obj, code, value, step. */
+const TRK_STORE = 0x38;
+/** Bound of 4-detent events of one sweep: ten octaves with the filter's first counts swallowed. */
+const SWEEP_EVENTS = 48;
+/** Events past the first write at the range end that must not move the value. */
+const PAST_END = 6;
+/** Every fifth event of a sweep is a fast 16-detent turn (the stock encoder scales it up), so the ends also see a large delta. */
+const BURST_EVERY = 5;
+
+/**
+ * Hold `hold` (TRK or the trig) and, if asked, FUNC; turn `enc` in `dir` one 4-detent event at a time (every BURST_EVERY-th a 16-detent one) until the value stayed at a range end for PAST_END
+ * events (or SWEEP_EVENTS). The value each writing event stored, from the probe of that path: the TRK lock setter's store or the trig-held lock store.
+ */
+async function sweep(rt: Rt, d: Device, enc: string, dir: 1 | -1, hold: 'TRK' | 'TRIG', func: boolean, end: number, events = SWEEP_EVENTS): Promise<number[]> {
+  const c = rt.session.client;
+  const pc =
+    hold === 'TRK' ? anchor(d, 'cf.param.site.lock_set.range_call') + TRK_STORE : anchor(d, 'cf.param.site.lock_delta.step_call') + 0xc;
+  await panelKey(rt.session, hold === 'TRK' ? 'TRK' : TRIG, true);
+  if (func) await panelKey(rt.session, FUNC_KEY, true);
+  await rt.ui.wait({ ms: 100, why: SETTLE });
+  if (func) {
+    await bounded(() => c.inputTurn(encoder(enc), dir));
+    await rt.ui.wait({ ms: 600, why: 'the FUNC lead-in of the encoder runs out' });
+  }
+  const values: number[] = [];
+  let atEnd = 0;
+  for (let i = 0; i < events && atEnd < PAST_END; i++) {
+    await c.pcProbeClear();
+    await c.pcProbeSet({ keep: 16, probes: [{ pc, label: 'w', stack: 3 }] });
+    await bounded(() => c.inputTurn(encoder(enc), (i % BURST_EVERY === BURST_EVERY - 1 ? 4 : 1) * 4 * dir));
+    await rt.ui.wait({ ms: 60, why: 'the gap between encoder events (the stock encoder scales by event rate)' });
+    const hits = (await c.pcProbeReport()).probes[0]!.hits;
+    if (hits.length === 0) continue;
+    const v = Number(hits.at(-1)!.stack[2]) & 0xffff;
+    values.push(v);
+    atEnd = v === end ? atEnd + 1 : 0;
+  }
+  await c.pcProbeClear();
+  if (func) await panelKey(rt.session, FUNC_KEY, false);
+  await panelKey(rt.session, hold === 'TRK' ? 'TRK' : TRIG, false);
+  await rt.ui.wait({ ms: 200, why: SETTLE });
+  console.log(`PCS ${d} sweep ${hold} func=${func} dir=${dir} values ${JSON.stringify(values)}`);
+  return values;
+}
+
+/** The TRK and range-end gestures on the TUNE knob, after `scenario` left a trig on step 1 with a TUNE lock. */
+async function ends(rt: Rt, d: Device, enc: string, tune: CodeInfo) {
+  const trkDown = await sweep(rt, d, enc, -1, 'TRK', true, tune.min);
+  const trkUp = await sweep(rt, d, enc, 1, 'TRK', true, tune.max);
+  const trkFine = await sweep(rt, d, enc, -1, 'TRK', false, -1, 6);
+  // a held trig edits its lock only in grid recording
+  await rt.ui.tap('RECORD', { until: { ms: 200, why: REDRAW } });
+  const trigDown = await sweep(rt, d, enc, -1, 'TRIG', true, tune.min);
+  const trigUp = await sweep(rt, d, enc, 1, 'TRIG', true, tune.max);
+  await rt.ui.tap('RECORD', { until: { ms: 200, why: REDRAW } });
+  await rt.session.expectNoFault('TRK and range-end gestures');
+  return { trkDown, trkUp, trkFine, trigDown, trigUp };
+}
+
+/** One octave per writing event in `dir`, then the range end held: every value on the octave grid and in range, each move 12 semitones. */
+function expectOctaveSweep(values: number[], dir: 1 | -1, tune: CodeInfo, what: string) {
+  const why = `${what}: ${JSON.stringify(values)}`;
+  expect(values.length, `${why}: writes`).toBeGreaterThan(PAST_END);
+  expect(values.every((v) => v >= tune.min && v <= tune.max), `${why}: every stored value in range (no ERR)`).toBe(true);
+  expect(values.every(onOctave), `${why}: every value an octave`).toBe(true);
+  expect(values.at(-1), `${why}: stops at the range end`).toBe(dir < 0 ? tune.min : tune.max);
+  for (let i = 1; i < values.length; i++) {
+    const step = values[i]! - values[i - 1]!;
+    expect(step === 0 || step === dir * 12 * 256, `${why}: event ${i} moves one octave or stays at the end`).toBe(true);
+  }
+}
+
 const stock = new Map<Device, Result>();
+const TUNE_ENC = new Map<Device, string>();
 
 cardRigs('plock-class-step: the stock image (reference)', { roots: RT }, (h) => {
   test(
     'trig + FUNC + TUNE adds and clamps; the turn without a trig snaps to octaves',
     async () => {
-      const r = await scenario(await h.first(), h.device);
+      const rt = await h.first();
+      const r = await scenario(rt, h.device);
       stock.set(h.device, r);
+      const e = await ends(rt, h.device, TUNE_ENC.get(h.device)!, r.tune);
+      expect(e.trkDown.every(onOctave), 'TRK + FUNC + TUNE: the stock lock setter adds the coarse delta (no octave steps)').toBe(false);
       expect(onOctave(r.lockFunc.value), 'FUNC + TUNE with a trig: no octave (the stock gap)').toBe(false);
       expect(r.otherLockFunc.value, `${r.other.short}: the stock lock edit ignores the class step`).not.toBe(r.otherPlainFunc.value);
     },
@@ -187,7 +264,8 @@ cardRigs('plock-class-step', { roots: FIX }, (h) => {
   test(
     'trig + FUNC + TUNE lands on the octave the turn without a trig gives; without FUNC a fine step; without the trig stock',
     async () => {
-      const r = await scenario(await h.first(), h.device);
+      const rt = await h.first();
+      const r = await scenario(rt, h.device);
       const ref = stock.get(h.device);
       expect(ref, 'the stock reference ran first').toBeDefined();
       expect(onOctave(r.lockFunc.value), 'the lock lands on an octave').toBe(true);
@@ -200,6 +278,14 @@ cardRigs('plock-class-step', { roots: FIX }, (h) => {
         plainFunc: ref!.plainFunc,
         otherPlainFunc: ref!.otherPlainFunc,
       });
+      const e = await ends(rt, h.device, TUNE_ENC.get(h.device)!, r.tune);
+      expectOctaveSweep(e.trkDown, -1, r.tune, 'TRK + FUNC + TUNE down');
+      expectOctaveSweep(e.trkUp, 1, r.tune, 'TRK + FUNC + TUNE up');
+      expectOctaveSweep(e.trigDown, -1, r.tune, 'trig + FUNC + TUNE down');
+      expectOctaveSweep(e.trigUp, 1, r.tune, 'trig + FUNC + TUNE up');
+      // without FUNC the TRK edit keeps the stock add: from the top a fine step down (less than an octave, off the grid)
+      const fine = e.trkFine[0]!;
+      expect(fine < r.tune.max && fine > r.tune.max - 12 * 256 && !onOctave(fine), `TRK + TUNE without FUNC: a fine step ${JSON.stringify(e.trkFine)}`).toBe(true);
     },
     900_000,
   );

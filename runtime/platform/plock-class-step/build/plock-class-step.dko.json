@@ -25,7 +25,7 @@
   },
   {
    "addend": 6,
-   "offset": 102,
+   "offset": 122,
    "section": ".text",
    "symbol": "pcs_site",
    "type": "cf.32"
@@ -34,13 +34,13 @@
  "sections": [
   {
    "align": 4,
-   "hex": "702cb082675870112f004eb900000000588f4a8067482f024eb900000000588f20404aa8003c67362002ed882202e589908143f900000000d3c02f2900102f29000c2f2900082f2f00182f2f001848680034206800404e904fef001860024e9320522f034ef900000000",
+   "hex": "702cb082676c70112f004eb900000000588f4a80675c2f024eb900000000588f20404aa8003c674a2002ed882202e589908143f900000000d3c02f2900102f29000c2f2900082f2f00182f2f001848680034206800404e90222f000cb0816c022001222f0010b0816f0220014fef001860024e9320522f034ef900000000",
    "kind": "text",
    "name": ".text",
-   "size": 106
+   "size": 126
   }
  ],
- "source_sha256": "7f05d5a992fadb5b9742bfc3d283a73d6bc1abbb980d6142732b702a03737c67",
+ "source_sha256": "07644ed228745d069be340583d9a8d3ca2fb407ee7d3737e6fc6b325c62f6357",
  "symbols": [
   {
    "global": true,
@@ -77,8 +77,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "36",
-  "isa_check": "475dcf456cf62ec693b2a6cf1804cbdd4bbb020a2094e7fe83760b73263023cc",
+  "instructions_redecoded": "44",
+  "isa_check": "716701136d44fe8d86322d7d6312d226a4c8f5d668c726253b3d44597a9055ec",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
