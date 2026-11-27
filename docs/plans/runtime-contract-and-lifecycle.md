@@ -517,6 +517,8 @@ Before RC2 and RC3 start: state payoff and confidence again with the RC1 results
 
 ### Status (for a restart)
 
+- Em DECIDED (2026-11-28, simplest/fastest path): DSP through hosts PARKED after B1 (branch dsphost/b-voicehost pushed: Rust package part spike passes, host crate skeleton, VoiceHost 1.0 header; DT2 golden question parked with it); F1-F3 resume only after SHOT plays on Syntakt; F4 cut. fx/machines service FILES need a restart to update (RESTART TO LOAD); machine/effect MODULES load/unload/reload live as today. Remaining this phase: merge lane 1's stack; one bounded device run for the debug+listen hang; limits as device data (+ capacity labels); then stop and reassess (platform tables, concept folders, RC-D = next phase, optional). Hand-offs for later: services/samples implements DspPart (needs the Payloads part when C2 lands); non-DSP peer-audio forks in machines (apply.rs:219, assign.rs:61, registry.rs:81) come with the machines switch.
+
 Update this block whenever the state changes; keep it a current summary, not a log. Plan file: `/Users/em/src/digi/lanes/fx-route-policy/docs/plans/runtime-contract-and-lifecycle.md` (lane A worktree).
 
 **Current state (2026-11-28).** Full history, with agent findings and run details: [logs/runtime-contract-history-2026-11.md](logs/runtime-contract-history-2026-11.md). Run artifacts live in `out/runs/` (design files named below).
