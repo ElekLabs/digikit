@@ -586,13 +586,25 @@ impl Register {
                     absent = true;
                 } else {
                     if absent
-                        || kind > 2
+                        || kind > 3
                         || position >= KNOBS as u32
                         || positions & (1 << position) != 0
                         || (kind == 1 && value >= self.params.len() as u32)
                         || (kind == 2 && value >= 256)
+                        || (kind == 3 && (value == 0 || value > 0xffff))
                     {
                         return Err(err!("invalid native page binding"));
+                    }
+                    // kind 3, a stock knob (dk_page_bind_stock): one of the stock codes of its machine's knob row
+                    if kind == 3
+                        && !self
+                            .machines
+                            .iter()
+                            .any(|m| m.type_no == page.type_no && m.knobs.contains(&value))
+                    {
+                        return Err(err!(
+                            "native page stock knob must be a stock code of its machine"
+                        ));
                     }
                     positions |= 1 << position;
                     if kind == 1 {

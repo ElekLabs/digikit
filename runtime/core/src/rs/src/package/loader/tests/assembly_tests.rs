@@ -2315,7 +2315,7 @@ pub(super) unsafe fn swap_module(l: &mut Boot, k: usize, leaf: &str, mut bytes: 
 
 /// The `since` of every import that has a service (`[[import]]` of `sdk/sdk.toml`), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
 /// header table (`[runtime] table`, the least a packed module needs), and the two versions that a service-local API and a resident query raise it to.
-fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
+pub(crate) fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
     let text = String::from_utf8(read(&repo().join("sdk/sdk.toml"), "git checkout sdk/sdk.toml")).unwrap();
     let sdk: toml::Table = text.parse().unwrap();
     let pack = |s: &str| {

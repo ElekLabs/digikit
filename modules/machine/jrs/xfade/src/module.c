@@ -42,8 +42,8 @@ static int32_t init(dk_module_ctx *ctx)
 
     dk_machine *m = dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_XFADE, "XFADE", "XFAD");
     /* The SRC page follows the stock one-shot: A TUNE, B PLAY, C XFD, D SAMP, E STRT, F LEN, G SPEED, H LEV.
-       TUNE is the stock tune of knob A, folded into the voice's pitch by the adapter (the DSP reads only the pitch); no binding of the SDK
-       reaches the stock tune from a canvas page, so the page shows it at its rest value and A does nothing here (README.md).
+       TUNE is the stock tune of knob A, folded into the voice's pitch by the adapter (the DSP reads only the pitch); both canvas pages bind
+       it with dk_page_bind_stock (stock_tune.h; without it A shows the rest value and does nothing, README.md).
        PLAY: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (default), the stock glyph and order; .L loops STRT .. STRT + LEN.
        XFD: 0 .. 127 is a crossfade of 0 to half the loop at the loop point (src/dsp/xfade.s).
        SAMP: the pool entry that plays, 0 .. 15, shown as 1 .. 16 (a turn steps through the pool; p-lockable; a click opens the SAMP list).
@@ -66,6 +66,7 @@ static int32_t init(dk_module_ctx *ctx)
 
     dk_page *controls = dk_machine_add_page(m, "XFADE", "XFAD");
     dk_page_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);
+    xfade_stock_tune_bind(controls);
     dk_page_bind(controls, play, 1);
     dk_page_bind(controls, xfd, 2);
     dk_page_bind(controls, samp, 3);
@@ -75,6 +76,7 @@ static int32_t init(dk_module_ctx *ctx)
 
     dk_page *wave = dk_machine_add_page(m, "XFADE WAVE", "XFAD");
     dk_page_canvas(wave, DK_PAGE_WIDE_CANVAS, range_draw, range_event, 0);
+    xfade_stock_tune_bind(wave);
     dk_page_bind(wave, play, 1);
     dk_page_bind(wave, xfd, 2);
     dk_page_bind(wave, samp, 3);

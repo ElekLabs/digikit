@@ -95,4 +95,15 @@ impl Builder {
             self.build.page_bind_local(p, local, slot);
         }
     }
+    pub unsafe fn page_bind_stock<C: CoreApi>(
+        &mut self,
+        core: &C,
+        p: *mut u8,
+        stock: u32,
+        slot: u32,
+    ) {
+        if self.build.gate.open_any(core) {
+            self.build.page_bind_stock(p, stock, slot);
+        }
+    }
 }

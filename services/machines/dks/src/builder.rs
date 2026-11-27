@@ -105,3 +105,8 @@ pub unsafe extern "C" fn dk_page_bind(p: *mut u8, prm: *mut u8, slot: u32) {
 pub unsafe extern "C" fn dk_page_bind_local(p: *mut u8, local: u32, slot: u32) {
     crate::DK_SVC_OWNER.with(|m| m.builder().page_bind_local(&ImportCore, p, local, slot));
 }
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_page_bind_stock(p: *mut u8, stock: u32, slot: u32) {
+    crate::DK_SVC_OWNER.with(|m| m.builder().page_bind_stock(&ImportCore, p, stock, slot));
+}

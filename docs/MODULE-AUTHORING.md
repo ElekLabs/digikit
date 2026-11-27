@@ -473,6 +473,7 @@ pages. A machine has one knob page and may add canvas pages.
 | `dk_page_canvas(page, flags, draw, event, arg)` | Makes the page a canvas page. `draw` and `event` run in the UI task with `arg`. `flags`: 0, `DK_PAGE_STOCK_OVERLAY` or `DK_PAGE_WIDE_CANVAS` (in `<dk/page/page.h>`). |
 | `dk_page_bind(page, prm, slot)` | Binds a parameter of the machine to the encoder `slot` (0 to 7). Turns edit the parameter as on a knob page. |
 | `dk_page_bind_local(page, local, slot)` | Binds a control that exists only on this page. Its turns arrive in `event`. |
+| `dk_page_bind_stock(page, stock, slot)` | Binds a stock knob of the track, `DK_PAGE_STOCK_TUNE` or `DK_PAGE_STOCK_LEVEL` (machine-row devices), shown and edited as on the stock page. It takes no parameter word. Runtime 0.13.4. |
 
 The draw callback is `void draw(void *arg, const dk_page_frame *frame)`. The event callback is `void event(void *arg, const dk_page_event *event)`.
 Both structs are valid for the call only. `frame->canvas` is the drawing surface.

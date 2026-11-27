@@ -6,7 +6,7 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
-// Helpers of the XFADE device tests, copied from digikit/shot's tests/shot-support.ts (a module's tests name no other module): the WAV
+// Helpers of the XFADE device tests, copied from the SHOT module's test support (a module's tests name no other module): the WAV
 // fixture, the machine selection, the sample pool requests of test/track-select and the PCM capture with the key held.
 
 export const RATE = 48000;

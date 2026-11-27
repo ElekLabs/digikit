@@ -46,4 +46,9 @@ struct dk_page_event {
    Mutually exclusive with STOCK_OVERLAY; ordinary pages remain 99x53. */
 #define DK_PAGE_WIDE_CANVAS 2u
 
+/* Stock knobs a canvas page binds with dk_page_bind_stock (runtime 0.13.4): the track's own TUNE (folded into the voice's `pitch`)
+   and LEV rows of a machine-row device. The page shows and edits them as the stock page does; they take no parameter word. */
+#define DK_PAGE_STOCK_TUNE 1u
+#define DK_PAGE_STOCK_LEVEL 2u
+
 #endif

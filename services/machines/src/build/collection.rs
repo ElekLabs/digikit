@@ -10,6 +10,10 @@ pub(super) const TEXT: usize = 24;
 pub(super) const KNOBS: usize = limits::PAGE_KNOBS;
 pub(super) const KNOB_PARAM: u32 = 0x8000_0000;
 pub(super) const POS_END: u32 = 255;
+/// `dk_page_bind_stock`: the binding kind of a stock knob (in the record its value is the profile's stock code) and the stock knobs of <dk/page/page.h>.
+pub(super) const BIND_STOCK: u32 = 3;
+pub(super) const STOCK_TUNE: u32 = 1;
+pub(super) const STOCK_LEVEL: u32 = 2;
 
 #[derive(Clone, Copy)]
 pub struct CMachine {
@@ -290,5 +294,16 @@ impl Build {
 
     pub fn page_bind_local(&mut self, p: *mut u8, local: u32, slot: u32) {
         self.bind(p, 2, local, slot);
+    }
+
+    /// A stock knob of the track (`DK_PAGE_STOCK_TUNE` 1, `DK_PAGE_STOCK_LEVEL` 2): resolved to the profile's stock code when lowered.
+    pub fn page_bind_stock(&mut self, p: *mut u8, stock: u32, slot: u32) {
+        if stock != STOCK_TUNE && stock != STOCK_LEVEL {
+            if find(&self.pages, p).is_some() {
+                self.fail(E_FORMAT);
+            }
+            return;
+        }
+        self.bind(p, BIND_STOCK, stock, slot);
     }
 }

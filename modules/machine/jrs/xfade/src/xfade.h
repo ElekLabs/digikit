@@ -10,6 +10,21 @@
 #include <dk/platform/ui.h>
 #include "xfade_params.h"
 #include "sample_view.h"
+#if __has_include("stock_tune.h")
+#include "stock_tune.h"
+#else
+/* no stock TUNE on A: an SDK without dk_page_bind_stock (stock_tune.h) */
+#define XFADE_STOCK_TUNE 0
+static inline void xfade_stock_tune_bind(dk_page *page)
+{
+    (void)page;
+}
+static inline int xfade_stock_tune_semitones(const dk_page_frame *f)
+{
+    (void)f;
+    return 0;
+}
+#endif
 #if __has_include("playhead.h")
 #include "playhead.h"
 #else

@@ -45,6 +45,20 @@ fn validates_callback_bounds_and_binding_records() {
         put(&mut invalid, offset, value);
         assert_eq!(unsafe { check(KIND, invalid.as_ptr(), 1, 8) }, E_FORMAT);
     }
+    let mut stock = body;
+    put(&mut stock, 40, 3);
+    put(&mut stock, 44, 0xca);
+    assert_eq!(
+        unsafe { check(KIND, stock.as_ptr(), 1, 8) },
+        OK,
+        "a stock knob's native code"
+    );
+    put(&mut stock, 40, 4);
+    assert_eq!(
+        unsafe { check(KIND, stock.as_ptr(), 1, 8) },
+        E_FORMAT,
+        "an unknown binding kind"
+    );
     let mut duplicate = body;
     put(&mut duplicate, 52, 2);
     assert_eq!(unsafe { check(KIND, duplicate.as_ptr(), 1, 8) }, E_FORMAT);

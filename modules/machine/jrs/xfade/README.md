@@ -20,11 +20,10 @@ LEN, SPEED, ZOOM (H, a page-local control) and a mini LEV at the bottom.
 
 ## TUNE
 
-The DSP reads `dk_voice_in.pitch`, which holds the note and the stock tune of knob A. The upstream SDK has no binding from a canvas page to a
-stock parameter (`dk_page_bind` takes only the module's own parameters, and an unbound encoder on a replacement page is consumed:
-`services/machines/src/native_page/turn.rs`), and the page frame carries no stock tune value. So on XFADE's pages A shows the stock TUNE
-glyph at its rest value and does nothing; the pitch follows the note (trig NOTE, p-locks, keyboard). It needs an SDK binding of the stock
-tune to a page encoder.
+The DSP reads `dk_voice_in.pitch`, which holds the note and the stock tune of knob A. Both canvas pages bind A to the stock TUNE with
+`dk_page_bind_stock` (runtime 0.13.4, a local SDK addition, `src/stock_tune.h`): A turns like the stock TUNE (FUNC snaps octaves, p-locks),
+page 1 shows the stock TUNE widget and page 2 the value in semitones. For an SDK without the binding, drop `src/stock_tune.h`: A then shows
+the stock TUNE glyph at its rest value and does nothing, and the pitch follows the note only.
 
 ## Crossfade
 

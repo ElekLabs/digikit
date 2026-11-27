@@ -297,6 +297,9 @@ void dk_page_bind(dk_page *p, dk_param *prm, uint32_t slot);
 /* On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback. Context: init. Since runtime 0.7.0. */
 void dk_page_bind_local(dk_page *p, uint32_t local, uint32_t slot);
 
+/* On a canvas page, bind a stock knob of the track to the encoder `slot` (0 to 7): `stock` is DK_PAGE_STOCK_TUNE or DK_PAGE_STOCK_LEVEL (<dk/page/page.h>). The page shows and edits it as the stock page does; it takes no parameter word. A device without that stock row refuses the machine at the commit. Context: init. Since runtime 0.13.4. */
+void dk_page_bind_stock(dk_page *p, uint32_t stock, uint32_t slot);
+
 /* ---- service fx ---- */
 
 /* Declare an effect of this module: `index` is its DK_FX_ID_<ID>: the position of the id in the `[[fx]]` list of module.toml, which is the row of its id in the keys table. `name` the long name, `short_name` the short one. The DSP entry is `_<id>_process`. Returns the builder handle (a placeholder on an error, reported at commit). Context: init. Since runtime 0.7.0. */

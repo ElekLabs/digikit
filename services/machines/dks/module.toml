@@ -1,6 +1,6 @@
 [module]
 id = "core/services/machines"
-version = "0.8.2"
+version = "0.13.4"
 name = "machines service"
 category = "core"
 role = "service"

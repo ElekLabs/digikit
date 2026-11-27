@@ -292,12 +292,23 @@ pub fn lower(
             while bi < 8 {
                 if bi < g.nbind as usize {
                     let [kind, value, slot] = g.binds[bi];
+                    // a stock knob is written as kind 3 with the profile's stock code: `apply` hands it to the adapter as a resolved PARAM code
                     let v = if kind == 1 {
                         let i = value as usize;
                         if i >= b.nparam || plan.file[i] == u8::MAX {
                             return Err(E_FORMAT);
                         }
                         plan.file[i] as u32
+                    } else if kind == BIND_STOCK {
+                        let code = if value == STOCK_TUNE {
+                            p.tune_code
+                        } else {
+                            p.level_code
+                        };
+                        if code == 0 || p.pages {
+                            return Err(E_FORMAT); // no stock row of that knob on this device
+                        }
+                        code
                     } else {
                         value
                     };

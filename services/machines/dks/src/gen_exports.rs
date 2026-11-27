@@ -18,9 +18,10 @@ const _: api::DkParamOnClickFn = crate::builder::dk_param_on_click;
 const _: api::DkPageCanvasFn = crate::builder::dk_page_canvas;
 const _: api::DkPageBindFn = crate::builder::dk_page_bind;
 const _: api::DkPageBindLocalFn = crate::builder::dk_page_bind_local;
+const _: api::DkPageBindStockFn = crate::builder::dk_page_bind_stock;
 
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 12] {
+pub fn exports() -> [(u32, *const u8); 13] {
     [
         (dkrt_svc_rt::name_hash("dk_param_get"), crate::fw::dk_param_get as *const u8),
         (dkrt_svc_rt::name_hash("dk_param_set"), crate::fw::dk_param_set as *const u8),
@@ -34,5 +35,6 @@ pub fn exports() -> [(u32, *const u8); 12] {
         (dkrt_svc_rt::name_hash("dk_page_canvas"), crate::builder::dk_page_canvas as *const u8),
         (dkrt_svc_rt::name_hash("dk_page_bind"), crate::builder::dk_page_bind as *const u8),
         (dkrt_svc_rt::name_hash("dk_page_bind_local"), crate::builder::dk_page_bind_local as *const u8),
+        (dkrt_svc_rt::name_hash("dk_page_bind_stock"), crate::builder::dk_page_bind_stock as *const u8),
     ]
 }

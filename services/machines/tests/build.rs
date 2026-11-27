@@ -503,6 +503,34 @@ fn one_canvas_page_without_flags_is_a_v1_page() {
 }
 
 #[test]
+fn a_stock_knob_binding_is_the_profiles_stock_code_on_a_machine_row_device_and_refused_elsewhere() {
+    let mut b = analog();
+    let m = &mut b.machines[0] as *mut CMachine as *mut u8;
+    let g = b.machine_add_page(m, c(b"W\0"), c(b"S\0"));
+    b.page_canvas(g, 0, 0x1400, 0x1500, 0);
+    b.page_bind_stock(g, 1, 0); // DK_PAGE_STOCK_TUNE on A
+    b.page_bind_stock(g, 2, 7); // DK_PAGE_STOCK_LEVEL on H
+    let (buf, _, _) = lowered(&b, &DT2, &keys(&[KEY], (1, 3, 1)), 0);
+    let n = buf.len() - 0x90;
+    let bind = |j: usize| {
+        let at = n + 8 + 40 + 12 * j;
+        (rd(&buf, at), rd(&buf, at + 4), rd(&buf, at + 8))
+    };
+    assert_eq!(
+        (bind(0), bind(1)),
+        ((3, 0xca, 0), (3, 0xd1, 7)),
+        "stock-knob bindings of the TUNE and LEV codes"
+    );
+    assert_eq!(
+        lower_err(&b, &DN2, &keys(&[KEY], (1, 3, 1))),
+        Err(E_FORMAT),
+        "a page device has no stock rows"
+    );
+    b.page_bind_stock(g, 3, 1);
+    assert_eq!(b.err, E_FORMAT, "an unknown stock knob");
+}
+
+#[test]
 fn a_flagged_canvas_page_alone_is_an_incomplete_v2_pair_that_the_registry_refuses() {
     let mut b = analog();
     let m = &mut b.machines[0] as *mut CMachine as *mut u8;

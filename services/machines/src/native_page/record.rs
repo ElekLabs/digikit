@@ -2,7 +2,7 @@
 //! The firmware's view, bitmap and event details are the service file's (`dks/src/native.rs`).
 //! Body layout (the record without its kind and length words; every field a big endian word unless noted): `OFF_VERSION`, `OFF_TYPE` (the machine's type), `OFF_DRAW` and `OFF_EVENT` (offsets of
 //! the callbacks in the module image), `OFF_TITLE` (`TITLE_LEN` bytes, NUL terminated), then v1: the bindings from `OFF_BINDINGS_V1`; v2: `OFF_PAGE` (0 or 1), `OFF_FLAGS`, the bindings from `OFF_BINDINGS_V2`.
-//! A binding is `BINDING_BYTES` long: kind (0 absent, 1 PARAM, 2 LOCAL), value, encoder position.
+//! A binding is `BINDING_BYTES` long: kind (0 absent, 1 PARAM, 2 LOCAL, 3 a stock knob's native code, `dk_page_bind_stock`), value, encoder position.
 use super::{PageTable, ENCODERS};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::rd32;
@@ -101,11 +101,12 @@ pub unsafe fn check(kind: u32, body: *const u8, params: u32, image_size: u32) ->
             absent = true;
         } else {
             if absent
-                || kind > 2
+                || kind > 3
                 || pos >= 8
                 || positions & (1 << pos) != 0
                 || (kind == 1 && value >= params)
                 || (kind == 2 && value >= 256)
+                || (kind == 3 && (value == 0 || value > 0xffff))
             {
                 return E_FORMAT;
             }
@@ -145,6 +146,9 @@ pub unsafe fn apply<C: CoreApi>(
         } else {
             value
         };
+        if binding[0] == 3 {
+            binding[0] = 1; // a stock knob (dk_page_bind_stock): its stock code is already a native PARAM code
+        }
         binding[2] = rd32(b.add(8));
     }
     let ty = crate::assign::resolve(core, rd32(body.add(OFF_TYPE))) as u32;

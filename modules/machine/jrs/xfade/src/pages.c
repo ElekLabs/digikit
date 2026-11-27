@@ -135,10 +135,12 @@ void xfade_controls_draw(const dk_page_frame *f)
     unsigned slot = unit(f->word_values[XFADE_P_SAMP]);
     dk_sample_info info;
     int ready = sample_view_update(&xfade_samples, slot, &info, 0);
-    /* A gets the stock TUNE glyph at the stock tune's rest value (no binding reaches the stock tune from a canvas page), B and D the stock
-       PLAY icon and SAMP box, G SPEED's signed value, H the stock-looking LEV. The native labels and the C, E, F, G encoders stay stock. */
-    c->fill_rect(0, 0, 23, 19, 0);
-    dk_page_tune(c, 1, 2, 0);
+    /* B and D get the stock PLAY icon and SAMP box, G SPEED's signed value, H the stock-looking LEV. The native labels and the A (the
+       stock TUNE), C, E, F, G encoders stay stock; without the stock binding A gets the TUNE glyph at its rest value. */
+    if (!XFADE_STOCK_TUNE) {
+        c->fill_rect(0, 0, 23, 19, 0);
+        dk_page_tune(c, 1, 2, 0);
+    }
     unsigned play = unit(f->word_values[XFADE_P_PLAY]);
     c->fill_rect(24, 0, 47, 19, 0);
     draw_rows(c, 26, 3, play_icons[play & 3u], 15, 16);
@@ -245,15 +247,17 @@ static void dotted_box(const dk_page_canvas_v1 *c, int x0, int x1)
     }
 }
 
-/* The top row: mini TUNE with the stock tune's value (its rest value, 0: see xfade_controls_draw), mini PLAY, the dotted C box with XFD's
+/* The top row: mini TUNE with the stock tune's value in semitones (0 without the stock binding), mini PLAY, the dotted C box with XFD's
    value, mini SAMP. */
 static void page2_top(const dk_page_frame *f, unsigned slot, int ready)
 {
     const dk_page_canvas_v1 *c = &f->canvas;
     char text[6];
     draw_rows(c, 6, 2, mini_tune, 9, 20);
-    signed_text(text, 0);
-    text_centered(c, 34, 8, text);
+    int tune = xfade_stock_tune_semitones(f);
+    signed_text(text, tune);
+    /* the box holds two characters: +12 is shown as 12 (shortcut: -10 .. -60 still overlap the frame; a 3x5 font if it matters) */
+    text_centered(c, 34, 8, tune >= 10 ? text + 1 : text);
     unsigned play = unit(f->word_values[XFADE_P_PLAY]);
     draw_rows(c, 34, 3, mini_play[play & 3u], 7, 16);
     dotted_box(c, 60, 76);
