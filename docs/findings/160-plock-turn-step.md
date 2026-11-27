@@ -93,6 +93,12 @@ Sections 1, 2 and 6 take page vtable +0x5c (0x4006c31a) as the p-lock path. It i
 ## 8. Open
 
 - DN2 1.12 device run of the fix: blocked here by `mise run emu:ready -- dn2` (`sharc_mmr_reset.parse_reset_tables` refuses the HWR rows DDE_CFG and DMA35_CFG at 0x31026108) **[O]**.
-- Whether the TRK + turn path (+0x5c, all 16 steps) and the +0x60 and +0x64 paths should get the same fix **[O]**.
+- The +0x60 and +0x64 paths, and the TRK hook on DN2 1.12 (site 0x40066d9a, not declared) **[O]**.
+
+## 9. TRK + FUNC + turn [D]
+
+- TRK + turn reaches the lock setter +0x5c (section 2). With FUNC held the page turn passes the coarse delta, and the setter adds it to each step's value and clamps with the descriptor range (`0x400da368` copies min, max and default from row + 8) **[V]**. It is not told about FUNC, so TRK + FUNC + TUNE moves by a coarse add, not an octave.
+- Fix: `cf.param.hook.lock_set_step` on `cf.param.site.lock_set.range_call` (DT2 0x4006c43e, +0x124 of the setter: `move.l d3,-(a7); lea $30(a7),a0`; d2 step, d3 code, d4 value, delta at 0x48(sp); the store at site + 0x26). With FUNC held and a class step function it calls that function as +0x2c does.
+- The octave list step `0x400c88fa` returns the semitone unchanged when no list entry lies beyond it in the turn's direction, so the TUNE class step stays at -60 and +60 (0x400 and 0x7c00) at the ends **[V]**.
 - Class steps beyond TUNE: on DT2, 240 of 275 codes have one; most (invoker 0x400c1702, for example LEV and PLAY) jump to the default under FUNC, others to min or max, ±12 semitones or the midpoint (a second agent's emulator read) **[D]**.
 - The cfdb check of the hashes in sections 6 and 7 **[O]**.
