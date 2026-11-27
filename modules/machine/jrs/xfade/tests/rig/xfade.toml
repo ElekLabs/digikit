@@ -20,7 +20,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 0, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+params = { play = 512, crossfade = 0, start = 6503, length = 9753, sample = 0, speed = 16384 }
 blocks = 6
 
 [[case.check]]
@@ -69,7 +69,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 16256, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+params = { play = 512, crossfade = 16256, start = 6503, length = 9753, sample = 0, speed = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -106,7 +106,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 32512, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+params = { play = 512, crossfade = 32512, start = 6503, length = 9753, sample = 0, speed = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -143,7 +143,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { play = 512, crossfade = 32512, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+params = { play = 512, crossfade = 32512, start = 6503, length = 9753, sample = 0, speed = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -160,6 +160,12 @@ atol = 1e-6
 [[case.check]]
 kind = "voice-active"
 block = 11
+
+# the instruction ceiling of the crossfade
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 8499
 
 
 [[case]]
@@ -180,7 +186,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 0, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+params = { play = 256, crossfade = 0, start = 6503, length = 9753, sample = 0, speed = 16384 }
 blocks = 6
 
 [[case.check]]
@@ -217,7 +223,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 32512, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+params = { play = 256, crossfade = 32512, start = 6503, length = 9753, sample = 0, speed = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -254,7 +260,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { play = 256, crossfade = 32512, start = 6503, length = 9753, sample = 0, pitch = 16384 }
+params = { play = 256, crossfade = 32512, start = 6503, length = 9753, sample = 0, speed = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -274,7 +280,7 @@ block = 11
 
 
 [[case]]
-name = "instruction count is inside the ceiling"
+name = "SPEED -32 plays at half speed and keeps the pitch"
 device = ["dt2"]
 context = "friendly"
 pool_ctl = "_xfade_sample_ctl"
@@ -282,204 +288,253 @@ right = true
 
 [[case.pool]]
 index = 0
-frames = 200
+frames = 4800
 rate = 48000
 channels = 2
 token = 7
-planes = "ref/pcm-1-2.i16"
+planes = "ref/sine4800-plane.i16"
 
 [[case.step]]
-note = 72
+note = 60
 vel = 100
-params = { play = 512, crossfade = 32512, start = 6503, length = 9753, sample = 0, pitch = 16384 }
-blocks = 4
-
-[[case.check]]
-kind = "voice-active"
-block = 3
-
-[[case.check]]
-kind = "instructions"
-of = "steady"
-max = 8499
-
-
-# STRETCH (PLAY 4 .. 7) on a 1600-frame sine of period 160 (300 Hz) in both channels; the tables are xfade_model.stretch.
-
-[[case]]
-name = "stretch keeps the speed and doubles the pitch, splices, and ends with the grid"
-device = ["dt2"]
-context = "friendly"
-pool_ctl = "_xfade_sample_ctl"
-right = true
-
-[[case.pool]]
-index = 0
-frames = 1600
-rate = 48000
-channels = 2
-token = 7
-planes = "ref/sine-plane.i16"
-
-[[case.step]]
-note = 72
-vel = 100
-params = { play = 1792, crossfade = 0, start = 0, length = 32512, sample = 0, pitch = 16384 }
-blocks = 56
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 8192, sample = 0 }
+blocks = 304
 
 [[case.check]]
 kind = "matches-table"
-file = "ref/stretch-fwd-up.f32"
+file = "ref/stretch-half.f32"
 atol = 1e-6
 
 [[case.check]]
 kind = "matches-table"
-file = "ref/stretch-fwd-up.f32"
+file = "ref/stretch-half.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "pitch-hz"
+expect = 300
+blocks = [4, 250]
+cents = 5
+
+[[case.check]]
+kind = "voice-ends"
+after = 297
+within = 301
+
+
+[[case]]
+name = "SPEED +32 plays at double speed and keeps the pitch"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 4800
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine4800-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 24576, sample = 0 }
+blocks = 79
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-double.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-double.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "pitch-hz"
+expect = 300
+blocks = [2, 70]
+cents = 10
+
+[[case.check]]
+kind = "voice-ends"
+after = 72
+within = 77
+
+
+[[case]]
+name = "TUNE (the note) moves the pitch alone while stretching, inside the instruction ceiling"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 4800
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine4800-plane.i16"
+
+[[case.step]]
+note = 72
+vel = 100
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 8192, sample = 0 }
+blocks = 304
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-up-half.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-up-half.f32"
 channel = "right"
 atol = 1e-6
 
 [[case.check]]
 kind = "pitch-hz"
 expect = 600
-blocks = [2, 30]
+blocks = [4, 170]
 cents = 5
 
 [[case.check]]
 kind = "voice-ends"
-after = 48
-within = 50
-
-
-[[case]]
-name = "a stretched loop an octave down splices at the wrap"
-device = ["dt2"]
-context = "friendly"
-pool_ctl = "_xfade_sample_ctl"
-right = true
-
-[[case.pool]]
-index = 0
-frames = 1600
-rate = 48000
-channels = 2
-token = 7
-planes = "ref/sine-plane.i16"
-
-[[case.step]]
-note = 48
-vel = 100
-params = { play = 1536, crossfade = 0, start = 0, length = 32512, sample = 0, pitch = 16384 }
-blocks = 80
-
-[[case.check]]
-kind = "matches-table"
-file = "ref/stretch-loop-down.f32"
-atol = 1e-6
-
-[[case.check]]
-kind = "matches-table"
-file = "ref/stretch-loop-down.f32"
-channel = "right"
-atol = 1e-6
-
-[[case.check]]
-kind = "pitch-hz"
-expect = 150
-blocks = [2, 40]
-cents = 5
-
-
-[[case]]
-name = "a stretched loop up an octave"
-device = ["dt2"]
-context = "friendly"
-pool_ctl = "_xfade_sample_ctl"
-right = true
-
-[[case.pool]]
-index = 0
-frames = 1600
-rate = 48000
-channels = 2
-token = 7
-planes = "ref/sine-plane.i16"
-
-[[case.step]]
-note = 72
-vel = 100
-params = { play = 1536, crossfade = 0, start = 0, length = 32512, sample = 0, pitch = 16384 }
-blocks = 60
-
-[[case.check]]
-kind = "matches-table"
-file = "ref/stretch-loop-up.f32"
-atol = 1e-6
-
-[[case.check]]
-kind = "matches-table"
-file = "ref/stretch-loop-up.f32"
-channel = "right"
-atol = 1e-6
-
-
-[[case]]
-name = "stretch plays in reverse"
-device = ["dt2"]
-context = "friendly"
-pool_ctl = "_xfade_sample_ctl"
-right = true
-
-[[case.pool]]
-index = 0
-frames = 1600
-rate = 48000
-channels = 2
-token = 7
-planes = "ref/sine-plane.i16"
-
-[[case.step]]
-note = 67
-vel = 100
-params = { play = 1024, crossfade = 0, start = 0, length = 32512, sample = 0, pitch = 16384 }
-blocks = 40
-
-[[case.check]]
-kind = "matches-table"
-file = "ref/stretch-rev-fifth.f32"
-atol = 1e-6
-
-[[case.check]]
-kind = "matches-table"
-file = "ref/stretch-rev-fifth.f32"
-channel = "right"
-atol = 1e-6
-
-
-[[case]]
-name = "stretch instruction count is inside the ceiling"
-device = ["dt2"]
-context = "friendly"
-pool_ctl = "_xfade_sample_ctl"
-right = true
-
-[[case.pool]]
-index = 0
-frames = 1600
-rate = 48000
-channels = 2
-token = 7
-planes = "ref/sine-plane.i16"
-
-[[case.step]]
-note = 84
-vel = 100
-params = { play = 1536, crossfade = 0, start = 0, length = 32512, sample = 0, pitch = 16384 }
-blocks = 40
+after = 297
+within = 301
 
 [[case.check]]
 kind = "instructions"
 of = "steady"
 max = 8499
+
+
+[[case]]
+name = "a quarter-speed FWD.L wraps by splices"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 4800
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine4800-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 0, start = 0, length = 8128, speed = 0, sample = 0 }
+blocks = 200
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-loop-quarter.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-loop-quarter.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "pitch-hz"
+expect = 300
+blocks = [4, 198]
+cents = 5
+
+[[case.check]]
+kind = "voice-active"
+block = 199
+
+
+[[case]]
+name = "a stretched REV.L loop over the whole sample keeps the note's pitch"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 4800
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine4800-plane.i16"
+
+[[case.step]]
+note = 67
+vel = 100
+params = { play = 256, crossfade = 0, start = 0, length = 32512, speed = 20480, sample = 0 }
+blocks = 130
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-rev-loop.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/stretch-rev-loop.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "pitch-hz"
+expect = 449.5
+blocks = [4, 128]
+cents = 5
+
+
+[[case]]
+name = "SPEED p-locked on mid-note stretches from the cursor"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 4800
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine4800-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 16384, sample = 0 }
+blocks = 8
+
+[[case.step]]
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 8192, sample = 0 }
+blocks = 32
+
+[[case.check]]
+kind = "finite"
+
+[[case.check]]
+kind = "pitch-hz"
+expect = 300
+blocks = [12, 40]
+cents = 5
+
+[[case.check]]
+kind = "voice-active"
+block = 39
 
 
 [[case]]
@@ -500,7 +555,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 16384, start = 8192, length = 8192, sample = 0, pitch = 16384 }
+params = { play = 512, crossfade = 16384, start = 8192, length = 8192, sample = 0, speed = 16384 }
 blocks = 4
 
 [[case.step]]
@@ -617,7 +672,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 16384, start = 16384, length = 8192, sample = 0, pitch = 16384 }
+params = { play = 512, crossfade = 16384, start = 16384, length = 8192, sample = 0, speed = 16384 }
 blocks = 4
 
 [[case.step]]
@@ -734,7 +789,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 16384, start = 8192, length = 8192, sample = 0, pitch = 16384 }
+params = { play = 256, crossfade = 16384, start = 8192, length = 8192, sample = 0, speed = 16384 }
 blocks = 4
 
 [[case.step]]
@@ -851,7 +906,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 16384, start = 16384, length = 8192, sample = 0, pitch = 16384 }
+params = { play = 256, crossfade = 16384, start = 16384, length = 8192, sample = 0, speed = 16384 }
 blocks = 4
 
 [[case.step]]
@@ -972,7 +1027,7 @@ planes = "ref/sine150-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 32512, start = 0, length = 8192, sample = 0, pitch = 16384 }
+params = { play = 512, crossfade = 32512, start = 0, length = 8192, sample = 0, speed = 16384 }
 blocks = 40
 
 [[case.check]]
@@ -1009,7 +1064,7 @@ planes = "ref/sine150-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 16384, start = 0, length = 8192, sample = 0, pitch = 16384 }
+params = { play = 512, crossfade = 16384, start = 0, length = 8192, sample = 0, speed = 16384 }
 blocks = 40
 
 [[case.check]]
@@ -1046,7 +1101,7 @@ planes = "ref/sine150-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 32512, start = 0, length = 32512, sample = 0, pitch = 16384 }
+params = { play = 256, crossfade = 32512, start = 0, length = 32512, sample = 0, speed = 16384 }
 blocks = 120
 
 [[case.check]]
@@ -1083,7 +1138,7 @@ planes = "ref/sine150-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 16384, start = 0, length = 32512, sample = 0, pitch = 16384 }
+params = { play = 256, crossfade = 16384, start = 0, length = 32512, sample = 0, speed = 16384 }
 blocks = 120
 
 [[case.check]]

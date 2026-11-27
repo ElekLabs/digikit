@@ -3,6 +3,11 @@
 /* UI-only state. The STRT/LEN words continue through native editing;
    zoom consumes its own turn and never writes a parameter or sample epoch. */
 #define PLOT_WIDTH 95u
+/* G's label box on page 1 (canvas pixels): the label row under the G knob. */
+#define SPEED_X0 52
+#define SPEED_X1 74
+#define SPEED_Y0 45
+#define SPEED_Y1 52
 #define ZOOM_STEPS_MAX 128    /* 16 doublings */
 static int32_t page_zoom[16]; /* per track step index z: ratio 2^(z/8), one detent = one step */
 static uint32_t last_start[16], last_end[16]; /* words seen at the last draw */
@@ -56,8 +61,6 @@ static const uint32_t play_icons[4][15] = {
     {0x00000, 0x10001, 0x10001, 0x10001, 0x10001, 0x10011, 0x10019, 0x1fffd, 0x10019, 0x10011,
      0x10001, 0x10001, 0x10001, 0x10001, 0x00000},
 };
-/* STRETCH: a 3 x 5 S right of the PLAY icon. */
-static const uint32_t stretch_mark[5] = {0x7, 0x4, 0x7, 0x1, 0x7};
 /* The stock SAMP box, 21 x 15: the inverted bank block with its A, the frame; the slot number is drawn as text. */
 static const uint32_t samp_box[15] = {0x0ffffe, 0x1fc001, 0x1fc001, 0x1fc001, 0x1fc001,
                                       0x18c001, 0x1ac001, 0x18c001, 0x1ac001, 0x1ac001,
@@ -98,22 +101,48 @@ static void draw_rows(const dk_page_canvas_v1 *c, int x, int y, const uint32_t *
         }
 }
 
+/* Signed text: "0", "+12", "-5". */
+static void signed_text(char *out, int value)
+{
+    unsigned m = (unsigned)(value < 0 ? -value : value), n = 0;
+    if (value)
+        out[n++] = value < 0 ? '-' : '+';
+    if (m >= 10)
+        out[n++] = (char)('0' + m / 10);
+    out[n++] = (char)('0' + m % 10);
+    out[n] = 0;
+}
+
+/* G's label as SPEED shows it: "SPEED" at 0, else the signed value -64 .. +63, in the stock label row under the knob. */
+static void speed_label(const dk_page_canvas_v1 *c, int v)
+{
+    char text[5];
+    const char *shown = "SPEED";
+    if (v) {
+        signed_text(text, v);
+        shown = text;
+    }
+    c->fill_rect(SPEED_X0, SPEED_Y0, SPEED_X1, SPEED_Y1, 0);
+    text_centered(c, SPEED_X0 + SPEED_X1, SPEED_Y1, shown);
+}
+
 void xfade_controls_draw(const dk_page_frame *f)
 {
     if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count < XFADE_P_COUNT)
         return;
     const dk_page_canvas_v1 *c = &f->canvas;
     left_range[f->track] = 1;
-    unsigned slot = unit(f->word_values[XFADE_P_SMP]);
+    unsigned slot = unit(f->word_values[XFADE_P_SAMP]);
     dk_sample_info info;
     int ready = sample_view_update(&xfade_samples, slot, &info, 0);
-    /* B and D get the stock PLAY icon (an S with STRETCH on) and SAMP box, H the stock-looking LEV. TUNE (the stock tune glyph), the native
-       labels and the E/F encoders stay stock. */
+    /* A gets the stock TUNE glyph at the stock tune's rest value (no binding reaches the stock tune from a canvas page), B and D the stock
+       PLAY icon and SAMP box, G SPEED's signed value, H the stock-looking LEV. The native labels and the C, E, F, G encoders stay stock. */
+    c->fill_rect(0, 0, 23, 19, 0);
+    dk_page_tune(c, 1, 2, 0);
     unsigned play = unit(f->word_values[XFADE_P_PLAY]);
     c->fill_rect(24, 0, 47, 19, 0);
     draw_rows(c, 26, 3, play_icons[play & 3u], 15, 16);
-    if (play & 4u) /* STRETCH on: the time-stretch reader plays the sample */
-        draw_rows(c, 44, 3, stretch_mark, 5, 2);
+    speed_label(c, (int)unit(f->word_values[XFADE_P_SPEED]) - XFADE_SPEED_ZERO);
     draw_lev(c, unit(f->level));
     c->fill_rect(76, 0, 98, 19, 0);
     int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&xfade_samples, slot);
@@ -192,18 +221,6 @@ static const uint32_t mini_play[4][7] = {
     {0x10001, 0x10011, 0x10019, 0x1fffd, 0x10019, 0x10011, 0x10001},
 };
 
-/* Signed TUNE text: "0", "+12", "-5". */
-static void tune_text(char *out, int value)
-{
-    unsigned m = (unsigned)(value < 0 ? -value : value), n = 0;
-    if (value)
-        out[n++] = value < 0 ? '-' : '+';
-    if (m >= 10)
-        out[n++] = (char)('0' + m / 10);
-    out[n++] = (char)('0' + m % 10);
-    out[n] = 0;
-}
-
 static void number_text(char *out, unsigned value)
 {
     unsigned n = 0;
@@ -228,18 +245,17 @@ static void dotted_box(const dk_page_canvas_v1 *c, int x0, int x1)
     }
 }
 
-/* The top row: mini TUNE with its value, mini PLAY (an S right of it with STRETCH on), the dotted C box with XFD's value, mini SAMP. */
+/* The top row: mini TUNE with the stock tune's value (its rest value, 0: see xfade_controls_draw), mini PLAY, the dotted C box with XFD's
+   value, mini SAMP. */
 static void page2_top(const dk_page_frame *f, unsigned slot, int ready)
 {
     const dk_page_canvas_v1 *c = &f->canvas;
     char text[6];
     draw_rows(c, 6, 2, mini_tune, 9, 20);
-    tune_text(text, (int)unit(f->word_values[XFADE_P_PITCH]) - 64);
+    signed_text(text, 0);
     text_centered(c, 34, 8, text);
     unsigned play = unit(f->word_values[XFADE_P_PLAY]);
     draw_rows(c, 34, 3, mini_play[play & 3u], 7, 16);
-    if (play & 4u)
-        draw_rows(c, 53, 3, stretch_mark, 5, 2);
     dotted_box(c, 60, 76);
     unsigned xfd = unit(f->word_values[XFADE_P_XFD]);
     if (xfd) {
@@ -255,23 +271,31 @@ static void page2_top(const dk_page_frame *f, unsigned slot, int ready)
     text_centered(c, 194, 8, text);
 }
 
-/* The bottom row: STRT, LEN, ZOOM (or the zoom ratio when zoomed in) and the horizontal LEV bar of knob H. */
+/* The bottom row under E F G H: STRT, LEN, SPEED ("SPD", or its signed value away from 0), ZOOM (or the zoom ratio when zoomed in), and the
+   mini LEV of the track level at the right edge. */
 static void page2_bottom(const dk_page_frame *f, unsigned ratio)
 {
     const dk_page_canvas_v1 *c = &f->canvas;
+    char text[5];
     c->text(8, 52, "STRT");
     c->text(36, 52, "LEN");
+    int speed = (int)unit(f->word_values[XFADE_P_SPEED]) - XFADE_SPEED_ZERO;
+    if (speed) {
+        signed_text(text, speed);
+        text_centered(c, 132, 52, text);
+    } else
+        text_centered(c, 132, 52, "SPD");
     if (ratio > DK_SAMPLE_ZOOM_ONE)
-        zoom_number(c, 134, 52, ratio);
+        zoom_number(c, 176, 52, ratio);
     else
-        c->text(59, 52, "ZOOM");
-    unsigned level = unit(f->level), n = level * 13u / 127u;
-    c->fill_rect(86, 48, 100, 48, 1);
-    c->fill_rect(86, 52, 100, 52, 1);
-    c->fill_rect(85, 49, 85, 51, 1);
-    c->fill_rect(101, 49, 101, 51, 1);
+        text_centered(c, 176, 52, "ZOOM");
+    unsigned level = unit(f->level), n = level * 4u / 127u;
+    c->fill_rect(101, 47, 105, 47, 1);
+    c->fill_rect(101, 52, 105, 52, 1);
+    c->fill_rect(101, 48, 101, 51, 1);
+    c->fill_rect(105, 48, 105, 51, 1);
     if (n)
-        c->fill_rect(87, 50, 86 + (int)n, 50, 1);
+        c->fill_rect(102, 52 - (int)n, 104, 51, 1);
 }
 
 /* Plot geometry: waveform columns at x 9 .. 103 (PLOT_WIDTH), rows 14 .. 43, the centre line on row 28; markers between x 8 and 104. */
@@ -309,6 +333,9 @@ static void page2_plot(const dk_page_canvas_v1 *c, uint32_t frames, uint32_t fir
     }
     uint32_t gain = amp ? 32767u * DK_SAMPLE_ZOOM_ONE / amp : DK_SAMPLE_ZOOM_ONE;
     gain = gain < DK_SAMPLE_ZOOM_ONE ? DK_SAMPLE_ZOOM_ONE : gain > 2048 ? 2048 : gain;
+    int ph = play_frame < 0 ? -1 : plot_x((uint32_t)play_frame, first, span);
+    int ph_top = PLOT_MID,
+        ph_bottom = PLOT_MID; /* the lit rows of the playhead's column: the centre line at least */
     for (uint32_t x = 0; any && x < PLOT_WIDTH; x++) {
         int32_t min, max;
         if (!dk_sample_view_column(use_columns, window, peaks, bins, bin_width, have_prev, prev,
@@ -318,6 +345,11 @@ static void page2_plot(const dk_page_canvas_v1 *c, uint32_t frames, uint32_t fir
         max = dk_sample_view_gain(max, gain);
         c->fill_rect(PLOT_LEFT + (int)x, PLOT_MID - max * 13 / 32768, PLOT_LEFT + (int)x,
                      PLOT_MID - min * 13 / 32768, 1);
+        if (PLOT_LEFT + (int)x == ph) {
+            ph_top = PLOT_MID - max * 13 / 32768 < ph_top ? PLOT_MID - max * 13 / 32768 : ph_top;
+            ph_bottom =
+                PLOT_MID - min * 13 / 32768 > ph_bottom ? PLOT_MID - min * 13 / 32768 : ph_bottom;
+        }
     }
     int ax = plot_x(start_frame, first, span), bx = plot_x(end_frame, first, span);
     if (ax >= 0) {
@@ -331,36 +363,18 @@ static void page2_plot(const dk_page_canvas_v1 *c, uint32_t frames, uint32_t fir
             c->fill_rect(bx, y, bx, y, 1);
         c->fill_rect(bx - 1, PLOT_TOP + 2, bx, PLOT_TOP + 2, 1);
     }
-    int px = play_frame < 0 ? -1 : plot_x((uint32_t)play_frame, first, span);
-    if (px >= 0)
-        c->fill_rect(px, PLOT_TOP, px, PLOT_BOTTOM, 1);
-}
-
-/* The frame the track's voice plays (its cursor + 1, stored by the DSP as the track word, sdk/dsp/contract/dk_track_word.inc), or -1:
-   none playing. A block without a render carries no track words, so the last value is kept for a few draws (no blinking). */
-#define PLAY_HOLD 3
-static uint32_t play_last[16];
-static uint8_t play_hold[16];
-
-static int32_t play_frame(uint32_t track, uint32_t frames)
-{
-    uint32_t w = 0;
-    int32_t r = xfade_link ? dk_dsp_link_track_word(xfade_link, track, &w) : DK_E_MISSING;
-    if (r == DK_OK) {
-        play_last[track] = w;
-        play_hold[track] = PLAY_HOLD;
-    } else if (play_hold[track]) {
-        play_hold[track]--;
-        w = play_last[track];
+    /* The stock playhead inverts its column: black over the waveform, white elsewhere. */
+    if (ph >= 0) {
+        c->fill_rect(ph, PLOT_TOP, ph, PLOT_BOTTOM, 1);
+        c->fill_rect(ph, ph_top, ph, ph_bottom, 0);
     }
-    return w && w - 1 <= frames ? (int32_t)(w - 1) : -1;
 }
 
 void xfade_range_draw(const dk_page_frame *f)
 {
     if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count < XFADE_P_COUNT)
         return;
-    unsigned slot = unit(f->word_values[XFADE_P_SMP]);
+    unsigned slot = unit(f->word_values[XFADE_P_SAMP]);
     dk_sample_info info;
     int ready = sample_view_update(&xfade_samples, slot, &info, 1);
     uint32_t real = ready == 0 ? info.frames : 0;
@@ -435,7 +449,7 @@ void xfade_range_draw(const dk_page_frame *f)
         prev = sample_view_last_window(&xfade_samples, slot, info.token, &pfirst, &pspan, &pcols);
     page2_top(f, slot, ready);
     page2_plot(&f->canvas, frames, first, span, peaks, bins, window, count, prev, pfirst, pspan,
-               pcols, start_frame, end_frame, play_frame(f->track, frames));
+               pcols, start_frame, end_frame, xfade_playhead_frame(f->track, frames));
     page2_bottom(f, ratio);
 }
 

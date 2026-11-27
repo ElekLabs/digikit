@@ -1,19 +1,30 @@
 # XFADE
 
 jrs/xfade: a stereo sample player for the Digitakt II, loaded at run time. It is a fork of digikit's SHOT machine (same pool, picker, pages
-and reader) with two additions: a crossfade at the wrap of the forward loop, and a time stretch.
+and reader) with two additions: a crossfade at the loop point, and a time stretch.
 
-| Word | Parameter | Knob | Range and default | Meaning |
+| Knob | Parameter | Word | Range and default | Meaning |
 | --- | --- | --- | --- | --- |
-| 0 | PLAY | B | 0 to 7, default 3 | 0 REV, 1 REV.L, 2 FWD.L, 3 FWD; .L loops STRT to STRT + LEN; 4 to 7 the same with STRETCH; a click on B toggles STRETCH (an S on the page) |
-| 1 | XFD | C | 0 to 127, default 0 | loop crossfade, 0 to half the loop (FWD.L and REV.L) |
-| 2 | STRT | E | 0 to 127, default 0 | first frame and loop start, spread over the whole sample |
-| 3 | LEN | F | 0 to 127, default 127 | the end is STRT + LEN, clamped to the sample's end (as stock); LEN 0 plays nothing |
-| 4 | SAMP | D | 0 to 15, default 0 | pool entry that plays, shown as A1 to A16; click to pick a file |
-| 5 | TUNE | A | 40 to 88, default 64 | one semitone per unit, -24 to +24 semitones |
+| A | TUNE | (stock) | the stock tune | folded into the voice's pitch by the adapter; the DSP reads only the pitch (see "TUNE") |
+| B | PLAY | 0 | REV, REV.L, FWD.L, FWD; default FWD | the stock PLAY glyph and order, clamped at both ends; .L loops STRT to STRT + LEN |
+| C | XFD | 1 | 0 to 127, default 0 | crossfade at the loop point, 0 to half the loop (FWD.L and REV.L) |
+| D | SAMP | 5 | 0 to 15, default 0 | pool entry that plays; p-lockable; a click opens the SAMP list |
+| E | STRT | 2 | 0 to 127, default 0 | first frame and loop start, spread over the whole sample |
+| F | LEN | 3 | 0 to 127, default 127 | the end is STRT + LEN, clamped to the sample's end (as stock); a turn applies at the loop point |
+| G | SPEED | 4 | -64 to +63, default 0 | 0: no time stretch; v: the sample's time at 2^(v / 32) (0.25 to 3.9), the pitch kept |
+| H | LEV | (stock) | the track level | drawn like stock (the SAMP word on knob 7 fixes the track's level) |
 
-The SRC page follows the stock one-shot page (H shows the track level as a stock-looking LEV); the second page shows the waveform with
-the STRT and end markers and a ZOOM on G, as in SHOT.
+Page 1 is the stock SRC page with the module's glyphs over it (TUNE box, PLAY icon, SAMP box, SPEED's signed value under G, LEV). Page 2
+shows the waveform with the dotted START and END markers and the inverted playhead, the mini TUNE, PLAY, XFD and SAMP on top, and STRT,
+LEN, SPEED, ZOOM (H, a page-local control) and a mini LEV at the bottom.
+
+## TUNE
+
+The DSP reads `dk_voice_in.pitch`, which holds the note and the stock tune of knob A. The upstream SDK has no binding from a canvas page to a
+stock parameter (`dk_page_bind` takes only the module's own parameters, and an unbound encoder on a replacement page is consumed:
+`services/machines/src/native_page/turn.rs`), and the page frame carries no stock tune value. So on XFADE's pages A shows the stock TUNE
+glyph at its rest value and does nothing; the pitch follows the note (trig NOTE, p-locks, keyboard). It needs an SDK binding of the stock
+tune to a page encoder.
 
 ## Crossfade
 
@@ -28,21 +39,50 @@ and REV play as in SHOT.
 As in stock, a turn of STRT or LEN does not move the loop under the playhead: the playhead carries on and the change applies at the loop
 point. FWD.L and REV.L latch per loop cycle (from the note's start, or a wrap, to the next wrap): the end (START in REV.L) and X when the
 cycle starts, the loop start the playhead jumps to (END in REV.L) when the block first reaches the fade zone. So the crossfade always reads
-one region and the wrap joins it without a click, also while STRT moves the end. A playhead outside the new loop carries on into it. Blocks
-that do not reach the zone cost about the same as SHOT.
+one region and the wrap joins it without a click, also while STRT moves the end. A playhead outside the new loop carries on into it.
 
-## Stretch
+## Time stretch
 
-STRETCH off: TUNE and the note change speed and pitch together (pitching down slows the sample). STRETCH on: the sample keeps its own
-speed and TUNE changes only the pitch. The reader follows capicola's Granule (github.com/heavylight-industries/capicola, `lib/Granule.h`,
-AGPL-3.0, by heavylight industries): a grid cursor runs at the sample's speed, a read head at the pitched rate; when the head is more than
-1024 frames off the grid a new head starts on the grid and fades in over 1024 samples with SmoothStep. Uniform frames stand in for
-capicola's extrema keyframes, and there is no transient punch yet. Loops wrap every cursor; a one-shot ends when the grid reaches its end.
-XFD does not apply while STRETCH is on. Stretch blocks cost more than plain ones (the rig's ceiling case covers them).
+SPEED 0 is the plain reader above, bit for bit: the note and TUNE change speed and pitch together. Any other SPEED is a two-grain
+overlap-add with a similarity search (WSOLA-lite), grown from capicola's Granule (github.com/heavylight-industries/capicola, `lib/Granule.h`,
+AGPL-3.0, by heavylight industries): a grid cursor runs at the sample's speed times 2^(SPEED / 32) and is the time; a read head runs at
+the pitched rate. When the head is more than 512 frames off the grid, out of the region, or within a splice's reach of the bound it runs
+to (checked at each block's first sample), a new head starts near the grid and the two crossfade over 1024 samples with a raised cosine
+(Hann grains of 2048 samples, 43 ms). The new head's start is the best of 17 candidates 8 frames apart around the grid: the one whose
+source correlates best with what the old head plays next (16 points 8 frames apart, the left plane), so the grains overlap in phase.
+SPEED and TUNE are independent. Loops: the grid wraps; a head past the loop's end reads on into the audio there while it fades out, so
+every wrap is a splice. One-shots end when the grid leaves the region; the last grains hold the sample's end. XFD does not apply while
+stretching; STRT, LEN and PLAY are live (a grid outside a new region moves into it, the head follows with a splice), and a p-lock of SPEED
+from 0 starts the stretch at the cursor.
+
+Measured on the rig's model (`tests/xfade_model.py`, sines, before the one-shot's end): no sample step above the plain sine's (no clicks);
+the worst level dip at a splice is 0.6 dB (the old SmoothStep splices without the search: 6 to 9.5 dB). Cost per block (rig): the
+plain reader 2490, a stretch block 3600, a block that searches and splices at most 7760 (the old stretch: 4170).
+
+## SAMP
+
+A turn of D steps SAMP through the pool (p-lockable). A click on D opens the SAMP list (`src/samp_list.c`, a module screen over the
+page) on the track's slot: UP and DOWN move the outline, YES sets SAMP to it, NO leaves, FUNC + YES opens the +Drive browser for the
+outlined slot (the SDK picker), where YES loads a file into the slot and sets SAMP. What the upstream SDK does not allow:
+
+- opening the list with a turn of D, and scrolling it with D: no callback reaches a module for a turn of a parameter knob, a page-local
+  control on D would lose SAMP's p-locks, and `dk_param_set` works only in the flow of a click, so a list opened by a turn cannot set SAMP;
+- a preview with TRIG or with FUNC + YES in the browser: the SDK has no call that auditions a sample (TRIG keys are taken while the list is open).
+
+## Playhead and the upstream SDK
+
+The page-2 playhead uses the track word, a local SDK addition (`dk_dsp_link_track_word`, `DK_TRACK_WORD_STORE`). It sits in its own
+files: `src/playhead.c`, `src/playhead.h` and `src/dsp/playhead.inc`. For an SDK without it, drop `src/playhead.c` from module.toml,
+delete `src/playhead.h` (pages.c and module.c test for it with `__has_include`) and empty `src/dsp/playhead.inc`: the module builds and
+plays without a playhead.
 
 ## Checks
 
-- `mise run module:check -- jrs/xfade`: conformance on the rig and the DSP cost (`[uses.dt2]`).
-- `pnpm nx:pilot run jrs/xfade:test-dsp`: `tests/rig/xfade.toml`. XFD 0 equals SHOT's loop table bit for bit; the crossfade and stretch cases match
-  `tests/xfade_model.py` within 1e-6 (STRT turned both ways mid-note in FWD.L and REV.L with XFD 64, and STRT 0 with XFD 64 and 127 on a sine whose period divides no loop: the tables are continuous, the largest
-  step at most 1.5 times the steady sine's, which `rig_refs_gen.py` asserts; stretch on a 300 Hz sine: speed kept, pitch at 600 and 150 Hz, splices, reverse, the end) (the DSP's 1 / X is a Newton reciprocal). Tables: `uv run python -m tools.devtools.rig_refs modules/machine/jrs/xfade`.
+- `mise run module:check -- jrs/xfade`: conformance on the rig, the DSP cost (`[uses.dt2]`) and the device tests.
+- `pnpm nx:pilot run jrs/xfade:test-dsp`: `tests/rig/xfade.toml`. SPEED 0 equals SHOT's loop table bit for bit; the crossfade and stretch
+  cases match `tests/xfade_model.py` within 1e-6 (STRT turned both ways mid-note in FWD.L and REV.L with XFD 64, STRT 0 with XFD 64 and
+  127, and the stretch at half, double and quarter speed, an octave up, in REV, REV.L and FWD.L: the tables are continuous, the largest
+  step at most 1.5 times the steady sine's, which `rig_refs_gen.py` asserts; pitch kept within 5 to 10 cents, the length 1 / rate).
+  Tables: `uv run python -m tools.devtools.rig_refs modules/machine/jrs/xfade`.
+- `pnpm nx:pilot run jrs/xfade:test-device`: the playhead on page 2 (`tests/playhead.device.test.ts`), and
+  the SAMP list (`tests/samp-list.device.test.ts`: YES sets SAMP, NO keeps it, FUNC + YES reaches the picker).

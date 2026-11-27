@@ -180,29 +180,113 @@ def max_step(x):
     return float(np.max(np.abs(np.diff(np.asarray(x, dtype=np.float64)))))
 
 
-GRAIN = 1024  # XFADE_GRAIN: the drift that starts a splice, and the splice length in output samples
+GRAIN = 1024  # XFADE_GRAIN: the splice length in output samples (half a Hann grain)
+DRIFT = 512  # XFADE_DRIFT: the head's distance from the grid that starts a splice
+POINTS, GAP, REACH, STEP, COUNT = (
+    16,
+    8,
+    64,
+    8,
+    17,
+)  # XFADE_SEARCH_*: the similarity search of a splice
+OFF = (
+    POINTS - 1
+) * GAP  # XFADE_SEARCH_OFF: in reverse the compared segments end at the cursors
 STOCK_STEP = np.uint32(0x3C55C8E7).view(np.float32)  # the end ramp step, G / 31
+F32 = np.float32
 
 
-def sine_plane(frames, period):
-    return np.rint(16000 * np.sin(2 * np.pi * np.arange(frames) / period)).astype(
+def f32_bits(bits):
+    return np.uint32(bits).view(np.float32)
+
+
+# The raised cosine of a splice: 1/2 + y (b1 + y2 (b3 + y2 (b5 + y2 b7))), y = x - 1/2 (src/dsp/xfade.s)
+B1, B3, B5, B7 = (f32_bits(b) for b in (0x3FC90FDB, 0xC0255DE7, 0x3FA335E3, 0xBE996966))
+
+
+def dv_exp2(x):
+    """core/dsp-voice's _dv_exp2 in float32: a degree-5 polynomial of 2^f on [0, 1) and the scale by 2^floor."""
+    x = F32(F32(x) + F32(64))
+    n = int(np.trunc(x))
+    f = F32(x - F32(n))
+    p = f32_bits(0x3AF61942)
+    for c in (0x3C1347F4, 0x3D64AA27, 0x3E75EAD4, 0x3F31727B, 0x3F7FFFFF):
+        p = F32(F32(p * f) + f32_bits(c))
+    return F32(np.ldexp(p, n - 64))
+
+
+def speed_rate(speed_unit, src_rate=RATE_HZ):
+    """The grid rate (Q16.16) of SPEED unit 64 + v: srcrate * 65536 / 48000 * 2^(v / 32), as the DSP rounds it."""
+    e = dv_exp2(F32(F32((speed_unit - 64) * 256) * F32(1 / 8192)))
+    g = F32(F32(F32(src_rate) * f32_bits(0x3FAEC33E)) * e)
+    return int(np.rint(g))
+
+
+def sine_plane(frames, period, amp=16000):
+    return np.rint(amp * np.sin(2 * np.pi * np.arange(frames) / period)).astype(
         np.int16
     )
 
 
-def stretch(plane, lo, hi, rh, rg, blocks, loop=False, forward=True):
-    """The stretch reader (PLAY 4 .. 7): a grid cursor at rate `rg` and a read head at rate `rh` (Q16.16, signed) from the first frame.
-    When the head is more than GRAIN frames off the grid (whole frames), a splice cursor starts on the grid and fades in over GRAIN
-    samples with w = x x (3 - 2 x), x = n / GRAIN; then it is the head. A loop wraps every cursor by the region length; a one-shot clamps
-    the head and the splice cursor to [lo, hi - 1] and ends when the grid leaves [lo, hi) (the rest of the block is silent, the block
-    ramps down). Times the stock gain."""
+def window(n):
+    """The splice weight of the new cursor at its n-th sample (n = 1 .. GRAIN)."""
+    y = F32(F32(F32(n - 1) * F32(1 / GRAIN)) - F32(0.5))
+    y2 = F32(y * y)
+    p = F32(B7 * y2)
+    for b in (B5, B3):
+        p = F32(F32(p + b) * y2)
+    p = F32(F32(p + B1) * y)
+    return F32(p + F32(0.5))
+
+
+def search(plane, h, g, reverse, clo, chi):
+    """The splice search: where t starts (an index), from the head index h and the grid index g."""
+    frames = len(plane)
+    off = OFF if reverse else 0
+    best_c = g - off
+    last = frames - (OFF + 1)
+    if last >= 0:
+        r = min(max(h - off, 0), last)
+        ref = [F32(plane[r + j * GAP]) for j in range(POINTS)]
+        best = F32(-np.inf)
+        c = best_c - REACH
+        for _ in range(COUNT):
+            if 0 <= c <= last:
+                acc = F32(0)
+                for j in range(POINTS):
+                    acc = F32(acc + F32(F32(plane[c + j * GAP]) * ref[j]))
+                if acc > best:
+                    best, best_c = acc, c
+            c += STEP
+    return min(max(best_c + off, clo), chi)
+
+
+def stretch(plane, lo, hi, rh, rg, blocks, loop=False, first=None, splices=None):
+    """The time stretch (SPEED not 0): a grid cursor at rate `rg` and a read head at rate `rh` (Q16.16, signed) from `first` (default: lo
+    forward, hi - 1 in reverse). When the head is more than DRIFT frames off the grid, out of [lo, hi) or past `edge` (a splice's reach before the
+    bound it runs to), the search places a splice cursor (around a loop's grid one loop length back when it is past `edge2`, two reaches before the bound)
+    near the grid that fades in over GRAIN samples with the raised cosine while the head fades out; then it is the head. The grid ends a
+    one-shot when it leaves [lo, hi) (the rest of the block is silent, the block ramps down) and wraps by the region length in a loop. The read
+    cursors are clamped to [lo, hi - 1] in a one-shot and to the sample in a loop. Times the stock gain. `splices` collects the sample index of
+    each splice start."""
+    frames = len(plane)
     out = np.zeros(32 * blocks, dtype=np.float32)
+    reverse = rh < 0
     wrap = hi - lo if loop else 0
-    nbw = lo if loop and forward else hi - 1
-    first = lo if forward else hi - 1
-    h = g = first * 65536
+    clo, chi = (0, frames - 1) if loop else (lo, hi - 1)
+    if first is None:
+        first = hi - 1 if reverse else lo
+    h = g = first << 16
     t, n, ending, done = 0, 0, None, False
-    inv = np.float32(1 / GRAIN)
+    reach = (abs(rh) >> 6) + (
+        abs(rh) >> 11
+    )  # XFADE_GRAIN + 32 samples at the head's rate
+    edge = clo + reach if reverse else chi - reach
+    edge2 = clo + 2 * reach if reverse else chi - 2 * reach
+
+    def clamp(pos):
+        i = min(max(pos >> 16, clo), chi)
+        return (i << 16) | (pos & 0xFFFF)
 
     def ranged(pos):
         i, f = pos >> 16, pos & 0xFFFF
@@ -214,32 +298,41 @@ def stretch(plane, lo, hi, rh, rg, blocks, loop=False, forward=True):
 
     def read(pos):
         i, f = pos >> 16, pos & 0xFFFF
-        nb = i + 1 if i + 1 < hi else nbw
-        fr = np.float32(f / 65536)
-        a = np.float32(plane[i] / 32768)
-        b = np.float32(plane[nb] / 32768)
-        return np.float32(a + np.float32(np.float32(b - a) * fr))
+        a = F32(F32(plane[i]) / F32(32768))
+        b = F32(F32(plane[min(i + 1, chi)]) / F32(32768))
+        return F32(a + F32(F32(b - a) * F32(f / 65536)))
 
     for k in range(32 * blocks):
         if done:
             break
-        if n == 0 and abs((h >> 16) - (g >> 16)) > GRAIN:
-            t, n = g, 1
+        if (
+            k % 32 == 0
+            and n == 0
+            and (
+                abs((h >> 16) - (g >> 16)) > DRIFT
+                or not lo <= h >> 16 < hi
+                or ((h >> 16) - edge) * (-1 if reverse else 1) >= 0
+            )
+        ):
+            gs = g >> 16
+            if wrap and (gs - edge2) * (-1 if reverse else 1) >= 0:
+                gs = min(max(gs + wrap if reverse else gs - wrap, clo), chi)
+            t = (search(plane, h >> 16, gs, reverse, clo, chi) << 16) | (h & 0xFFFF)
+            n = 1
+            if splices is not None:
+                splices.append(k)
         y = read(h)
         if n:
-            x = np.float32(np.float32(n - 1) * inv)
-            w = np.float32(
-                np.float32(x * x) * np.float32(np.float32(3) - np.float32(x + x))
-            )
-            y = np.float32(y + np.float32(np.float32(read(t) - y) * w))
-            t = ranged(t + rh)
+            w = window(n)
+            y = F32(F32(F32(read(t) - y) * w) + y)
+            t = clamp(t + rh)
             n += 1
             if n > GRAIN:
                 h, n = t, 0
             else:
-                h = ranged(h + rh)
+                h = clamp(h + rh)
         else:
-            h = ranged(h + rh)
+            h = clamp(h + rh)
         out[k] = y
         g += rg
         if wrap:
@@ -247,8 +340,8 @@ def stretch(plane, lo, hi, rh, rg, blocks, loop=False, forward=True):
         elif not lo <= g >> 16 < hi:
             done, ending = True, k // 32
     for b in range(blocks):
-        gain, step = STOCK_GAIN, STOCK_STEP if b == ending else np.float32(0)
+        gain, step = STOCK_GAIN, STOCK_STEP if b == ending else F32(0)
         for k in range(32):
-            out[b * 32 + k] = np.float32(out[b * 32 + k] * gain)
-            gain = np.float32(gain - step)
+            out[b * 32 + k] = F32(out[b * 32 + k] * gain)
+            gain = F32(gain - step)
     return out

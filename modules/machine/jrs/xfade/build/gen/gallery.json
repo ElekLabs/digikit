@@ -27,11 +27,11 @@
               "slot": 5
             },
             {
-              "param": "sample",
+              "param": "speed",
               "slot": 6
             },
             {
-              "param": "pitch",
+              "param": "sample",
               "slot": 7
             }
           ],
@@ -55,12 +55,12 @@
       {
         "default": 768,
         "id": "play",
-        "max": 1792,
+        "max": 768,
         "min": 0,
         "name": "Play",
         "short": "PLAY",
         "slot": 1,
-        "template": 204
+        "template": 203
       },
       {
         "default": 0,
@@ -93,25 +93,25 @@
         "template": 204
       },
       {
-        "default": 0,
-        "id": "sample",
-        "latched_word": 4,
-        "max": 3840,
+        "default": 16384,
+        "id": "speed",
+        "max": 32512,
         "min": 0,
-        "name": "Sample",
-        "short": "SAMP",
+        "name": "Speed",
+        "short": "SPD",
         "slot": 6,
         "template": 204
       },
       {
-        "default": 16384,
-        "id": "pitch",
-        "max": 22528,
-        "min": 10240,
-        "name": "Pitch",
-        "short": "TUNE",
+        "default": 0,
+        "id": "sample",
+        "latched_word": 5,
+        "max": 3840,
+        "min": 0,
+        "name": "Sample",
+        "short": "SAMP",
         "slot": 7,
-        "template": 202
+        "template": 204
       }
     ]
   }

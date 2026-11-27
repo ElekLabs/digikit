@@ -5,8 +5,8 @@
   "metadata": {
     "runtimeAcceptance": [
       {
-        "files": ["tests/playhead.device.test.ts"],
-        "firmwareOnly": "the track word passes the reply DMA and the record copy and reaches the page-2 draw while a note plays",
+        "files": ["tests/playhead.device.test.ts", "tests/samp-list.device.test.ts"],
+        "firmwareOnly": "the track word passes the reply DMA and the record copy and reaches the page-2 draw while a note plays; the SAMP list's module screen takes the panel keys over the page and dk_param_set from it reaches the track's SAMP word",
         "devices": ["dt2"],
         "dsp": "sharc",
         "modules": ["jrs/xfade", "digikit/debug", "test/stock-pool", "test/track-select", "core/services/machines", "core/services/samples"],

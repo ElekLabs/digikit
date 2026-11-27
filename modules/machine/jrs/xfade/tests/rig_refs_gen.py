@@ -63,12 +63,16 @@ STRT0 = [
 STRT0_PERIOD = 150
 
 
-# Stretch cases on a 1600-frame sine of period 160 (300 Hz), both channels: (table name, PLAY word, note, blocks).
+# Stretch cases (SPEED not 64) on a 4800-frame sine of period 160 (300 Hz), both channels, 100 ms: a grain is 43 ms. (table name, PLAY
+# mode, note, SPEED unit, START word, LEN word, blocks). SPEED unit 64 + v runs the sample's time at 2^(v / 32): 32 is half speed, 96
+# double, 0 a quarter, 80 the square root of 2.
+STRETCH_FRAMES = 4800
 STRETCH = [
-    ("stretch-fwd-up", 7 << 8, 72, 56),
-    ("stretch-loop-down", 6 << 8, 48, 80),
-    ("stretch-loop-up", 6 << 8, 72, 60),
-    ("stretch-rev-fifth", 4 << 8, 67, 40),
+    ("stretch-half", 3, 60, 32, 0, 32512, 304),
+    ("stretch-double", 3, 60, 96, 0, 32512, 79),
+    ("stretch-up-half", 3, 72, 32, 0, 32512, 304),
+    ("stretch-loop-quarter", 2, 60, 0, 0, 8128, 200),
+    ("stretch-rev-loop", 1, 67, 80, 0, 32512, 130),
 ]
 
 
@@ -138,13 +142,41 @@ def generate(check: bool) -> None:
         print(f"{name}: max step {top:.5f}, steady state {steady150:.5f}")
         write(out / f"{name}.f32", table, check)
 
-    rg = int(np.rint(np.float32(np.float32(m.RATE_HZ) * np.float32(65536 / 48000))))
-    for name, play, note, blocks in STRETCH:
-        mode = (play >> 8) & 3
+    # A stretch is continuous: its splices (raised-cosine crossfades of search-aligned grains) and its loop wraps step no more than the plain
+    # sine does at the head's rate, within the same 1.5 times as the loops above; the end ramp of a one-shot only lowers the steps.
+    long_sine = m.sine_plane(STRETCH_FRAMES, 160)
+    long_sine150 = m.sine_plane(STRETCH_FRAMES, STRT0_PERIOD)
+    if not check:
+        for name, plane in (("sine4800", long_sine), ("sine4800-150", long_sine150)):
+            (out / f"{name}-plane.i16").write_bytes(
+                np.concatenate([plane, plane]).astype("<i2").tobytes()
+            )
+    for name, mode, note, speed, sw, lw, blocks in STRETCH:
         forward, loop = mode >= 2, mode in (1, 2)
-        rh = m.rate_of(note)
         sign = 1 if forward else -1
+        plane = long_sine
+        lo, hi = m.frames_of(sw, STRETCH_FRAMES), m.frames_of(sw + lw, STRETCH_FRAMES)
+        if mode == 3:
+            first, lo = lo, 0  # FWD reads [0, END) from START
+        else:
+            first = None
+        splices: list[int] = []
         table = m.stretch(
-            sine, 0, 1600, sign * rh, sign * rg, blocks, loop=loop, forward=forward
+            plane,
+            lo,
+            hi,
+            sign * m.rate_of(note),
+            sign * m.speed_rate(speed),
+            blocks,
+            loop=loop,
+            first=first,
+            splices=splices,
+        )
+        rh = m.rate_of(note) / 65536
+        base = m.max_step(plane[:400] / 32768 * m.STOCK_GAIN) * max(rh, 1)
+        top = m.max_step(table[1:])
+        assert top <= 1.5 * base, f"{name}: a step of {top} (steady state {base})"
+        print(
+            f"{name}: {len(splices)} splices, max step {top:.5f}, steady state {base:.5f}"
         )
         write(out / f"{name}.f32", table, check)
