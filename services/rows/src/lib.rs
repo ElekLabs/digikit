@@ -27,6 +27,11 @@ pub unsafe fn rows_info<C: CoreApi>(core: &C) -> *const u32 {
 }
 
 /// Write one 60-byte parameter table row from its lowering spec (the template's words, the record's values).
+/// Spec 0x109: the row's LFO destination mask (the T1 word +0x24 the MOD page's DEST list tests: LFO1 needs 0x1e00, LFO2 0xe00, LFO3 0x600;
+/// the firmware's `FUN_400da688`, the list builder `0x4003d9a2`): every LFO may name the row. The `encoder` template (the dormant CFADE row) has 0 there, so
+/// without it a module machine's knobs are no LFO destination.
+const LFO_DEST_ALL: u32 = 0x1e00;
+
 pub unsafe fn write_param_row(
     m: &impl FwMem,
     inf: *const u32,
@@ -58,7 +63,7 @@ pub unsafe fn write_param_row(
         (kv << 16) | (m.rd(tpl + 0x18) & 0xffff),
         0x80 + slot,
         slot,
-        0,
+        LFO_DEST_ALL,
         0,
         0,
         0,

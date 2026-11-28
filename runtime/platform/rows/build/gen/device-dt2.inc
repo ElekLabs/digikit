@@ -20,7 +20,7 @@
     .equ ROWS_RECIPE_6, 0x106    /* [rows] recipe (how word i of a row is made) */
     .equ ROWS_RECIPE_7, 0x107    /* [rows] recipe (how word i of a row is made) */
     .equ ROWS_RECIPE_8, 0x20    /* [rows] recipe (how word i of a row is made) */
-    .equ ROWS_RECIPE_9, 0x24    /* [rows] recipe (how word i of a row is made) */
+    .equ ROWS_RECIPE_9, 0x109    /* [rows] recipe (how word i of a row is made) */
     .equ ROWS_RECIPE_10, 0x103    /* [rows] recipe (how word i of a row is made) */
     .equ ROWS_RECIPE_11, 0x2c    /* [rows] recipe (how word i of a row is made) */
     .equ ROWS_RECIPE_12, 0x104    /* [rows] recipe (how word i of a row is made) */
