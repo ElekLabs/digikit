@@ -359,4 +359,5 @@ SETTINGS_VALUE_MAX = 1024
 SETTINGS_KEYS: tuple[tuple[str, str], ...] = (
     ("fx/route/", "route"),
     ("fx/send/", "u8x16"),
+    ("seq/", "u8"),
 )

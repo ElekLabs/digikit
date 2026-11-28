@@ -6,6 +6,8 @@
 #include <dk/platform/ui.h>
 static void fake_module_menu_call(uint32_t a, dk_ui_menu *m);
 #define DK_CALL_MENU(a, c, m) (void)(c), fake_module_menu_call((a), (m))
+static uint32_t fake_jump_ctl(uint32_t key, uint32_t val);
+#define DK_CALL_JUMP(a, k, v) ((void)(a), fake_jump_ctl((k), (v)))
 #include "../../../../../apps/digikit-menu/src/menu.c"
 #include <string.h>
 #include <stdio.h>
@@ -44,6 +46,11 @@ static struct {
     int live_cur;
     /* counters of the calls the menu makes into the table */
     int stock_rows, health_calls, status_calls;
+    /* core/direct-jump: in the image (its info entry), the saved key (-1 unset) and the switch the menu sets */
+    int jump_module;
+    int jump_saved;
+    uint32_t jump_switch;
+    int jump_ctl_calls;
 } fk;
 static int settings_runs, settings_acts;
 
@@ -315,6 +322,53 @@ int32_t dkrt_settings_put(const uint8_t *key, const uint8_t *value, uint32_t len
     return DKRT_OK;
 }
 
+/* ---- core/direct-jump's info entry and the settings read (the package's dk_app_* links) ---- */
+
+static uint32_t fake_jump_ctl(uint32_t key, uint32_t val)
+{
+    uint32_t old = fk.jump_switch;
+    fk.jump_ctl_calls++;
+    if (key == 0 && val < 2)
+        fk.jump_switch = val;
+    return old;
+}
+
+static uint32_t fake_jump_info[2];
+
+const uint32_t *dk_app_info(const char *name)
+{
+    if (!fk.jump_module || strcmp(name, "direct_jump_info") != 0)
+        return 0;
+    /* word 0 is the switch's address (DK_CALL_JUMP calls fake_jump_ctl), word 1 the version */
+    fake_jump_info[0] = 1;
+    fake_jump_info[1] = 1;
+    return fake_jump_info;
+}
+
+int32_t dk_app_settings_get(const char *key, uint8_t *out, uint32_t cap)
+{
+    if (strcmp(key, JUMP_KEY) != 0 || fk.jump_saved < 0)
+        return -68; /* E_SET_NOKEY */
+    if (cap < 1)
+        return -67;
+    out[0] = (uint8_t)fk.jump_saved;
+    return 1;
+}
+
+void fk_jump(int in_image, int saved)
+{
+    fk.jump_module = in_image;
+    fk.jump_saved = saved;
+}
+int fk_jump_switch(void)
+{
+    return (int)fk.jump_switch;
+}
+int fk_jump_ctl_calls(void)
+{
+    return fk.jump_ctl_calls;
+}
+
 int32_t dkrt_settings_flush(void)
 {
     fk.flushes++;
@@ -333,6 +387,10 @@ int32_t dkrt_module_header(uint32_t first, DkrtModuleHeader *out)
 void fk_reset(void)
 {
     memset(&fk, 0, sizeof fk);
+    fk.jump_saved = -1;
+    DK_JUMP = 0;
+    g_jump_ctl = 0;
+    g_jump_read = 0;
     settings_runs = settings_acts = 0;
     fk.arena_free = 512 * 1024;
     stock_fn = 0;

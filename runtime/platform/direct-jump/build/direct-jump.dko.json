@@ -1,0 +1,349 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text",
+   "symbol": ".sec..bss",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 18,
+   "section": ".text",
+   "symbol": "dj_pattern",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 34,
+   "section": ".text",
+   "symbol": "dj_request_count",
+   "type": "cf.32"
+  },
+  {
+   "addend": 1,
+   "offset": 42,
+   "section": ".text",
+   "symbol": ".sec..bss",
+   "type": "cf.32"
+  },
+  {
+   "addend": 120,
+   "offset": 48,
+   "section": ".text",
+   "symbol": "dj_test_site",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 54,
+   "section": ".text",
+   "symbol": "dj_master_len",
+   "type": "cf.32"
+  },
+  {
+   "addend": 6,
+   "offset": 60,
+   "section": ".text",
+   "symbol": "dj_test_site",
+   "type": "cf.32"
+  },
+  {
+   "addend": 1,
+   "offset": 66,
+   "section": ".text",
+   "symbol": ".sec..bss",
+   "type": "cf.32"
+  },
+  {
+   "addend": 1,
+   "offset": 80,
+   "section": ".text",
+   "symbol": ".sec..bss",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 86,
+   "section": ".text",
+   "symbol": "dj_master_len",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 98,
+   "section": ".text",
+   "symbol": "dj_pattern",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 114,
+   "section": ".text",
+   "symbol": "dj_step",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 136,
+   "section": ".text",
+   "symbol": "dj_start",
+   "type": "cf.32"
+  },
+  {
+   "addend": 6,
+   "offset": 142,
+   "section": ".text",
+   "symbol": "dj_start_site",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 148,
+   "section": ".text",
+   "symbol": "dj_start",
+   "type": "cf.32"
+  },
+  {
+   "addend": 6,
+   "offset": 154,
+   "section": ".text",
+   "symbol": "dj_start_site",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 160,
+   "section": ".text",
+   "symbol": "dj_delay_mask",
+   "type": "cf.32"
+  },
+  {
+   "addend": 1,
+   "offset": 166,
+   "section": ".text",
+   "symbol": ".sec..bss",
+   "type": "cf.32"
+  },
+  {
+   "addend": 1,
+   "offset": 178,
+   "section": ".text",
+   "symbol": ".sec..bss",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 184,
+   "section": ".text",
+   "symbol": "dj_pattern",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 208,
+   "section": ".text",
+   "symbol": "dj_track_step",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 214,
+   "section": ".text",
+   "symbol": "dj_track_start",
+   "type": "cf.32"
+  },
+  {
+   "addend": 6,
+   "offset": 264,
+   "section": ".text",
+   "symbol": "dj_reseat_site",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 14,
+   "section": ".text.direct_jump_ctl",
+   "symbol": "dj_on",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 32,
+   "section": ".text.direct_jump_ctl",
+   "symbol": "dj_on",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 0,
+   "section": ".rodata.direct_jump_info",
+   "symbol": ".sec..text.direct_jump_ctl",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "4a3900000000672c4a8466284a806724b0b900000000671c7201b22f00786714b2b900000000660c13c1000000004ef9000000007379000000004ef9000000001039000000007201b0016646700213c0000000007379000000007001b0816d10207900000000203c0001db747370080071f9000000004a816f0c28004c4148044c014800908423c0000000004ef9000000002039000000004ef90000000033c4000000001039000000007202b0016656423900000000207900000000203c0001db79103008007201b001663a2f0a43f90000000045f90000000074107368048c71914a816f12b0816d0c28004c4148044c014800908434805289548a41e806a5538266d8245f4ef900000000",
+   "kind": "text",
+   "name": ".text",
+   "size": 268
+  },
+  {
+   "align": 4,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss",
+   "size": 4
+  },
+  {
+   "align": 2,
+   "hex": "2f02222f000c4aaf0008661c4a390000000056c0740171004480b481650613c100000000241f4e75428060f8",
+   "kind": "text",
+   "name": ".text.direct_jump_ctl",
+   "size": 44
+  },
+  {
+   "align": 2,
+   "hex": "0000000000000001",
+   "kind": "data",
+   "name": ".rodata.direct_jump_info",
+   "size": 8
+  }
+ ],
+ "source_sha256": "499925b94d815b7dd5f389663d38904a22546442f6c6ec7aecf86df3bff6126d",
+ "symbols": [
+  {
+   "global": false,
+   "name": ".sec..bss",
+   "section": ".bss",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.direct_jump_ctl",
+   "section": ".text.direct_jump_ctl",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "direct_jump_ctl",
+   "section": ".text.direct_jump_ctl",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "direct_jump_info",
+   "section": ".rodata.direct_jump_info",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "direct_jump_reseat_hook",
+   "section": ".text",
+   "value": 158
+  },
+  {
+   "global": true,
+   "name": "direct_jump_start_hook",
+   "section": ".text",
+   "value": 64
+  },
+  {
+   "global": true,
+   "name": "direct_jump_test_hook",
+   "section": ".text",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dj_delay_mask",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dj_master_len",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dj_on",
+   "section": ".bss",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dj_pattern",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "dj_pend",
+   "section": ".bss",
+   "value": 1
+  },
+  {
+   "global": true,
+   "name": "dj_request_count",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dj_reseat_site",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dj_start",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dj_start_site",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dj_step",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dj_test_site",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dj_track_start",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dj_track_step",
+   "section": null,
+   "value": 0
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "91",
+  "isa_check": "68bbfd9e57baf391ed2b91a3f4ba96614899a245f11e1c485311b4cd192d5a7b",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}

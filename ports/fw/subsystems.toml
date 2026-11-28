@@ -25,6 +25,7 @@ filter = "the filter type: accessor, getter and setter, list, name, graph, loade
 page = "parameter and FX pages"
 link = "the ColdFire side of the DSP link: block interrupt, frame call, records"
 test = "anchors used only by test fixtures"
+seq = "the sequencer: the step interrupt, the pattern change and the play positions"
 util = "anything that fits nowhere else"
 
 [dsp]

@@ -835,7 +835,7 @@
   "tests/regression/runtime/files-api.test.ts": 17,
   "tests/regression/runtime/fixtures.ts": 1,
   "tests/regression/runtime/fx-session.ts": 5,
-  "tests/regression/runtime/image-roots.json": 3,
+  "tests/regression/runtime/image-roots.json": 4,
   "tests/regression/runtime/memory.ts": 2,
   "tests/regression/runtime/module-variant.ts": 2,
   "tests/regression/runtime/panel-waits.ts": 2,

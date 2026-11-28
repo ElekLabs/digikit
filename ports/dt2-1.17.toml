@@ -2934,6 +2934,134 @@ mark = "D"
 rule = "fw/samples:cf_func"
 
 [[anchor]]
+name = "cf.seq.fn.step_trig"
+cpu = "cf"
+kind = "code"
+addr = 0x400d6982
+len = 4
+sha256 = "973121a4fe3dbd6081311878cfeb75e8910f3636d387e24c46ba40eca085bf9e"
+mark = "D"
+rule = "fw/seq:cf_func"
+
+[[anchor]]
+name = "cf.seq.site.change_test"
+cpu = "cf"
+kind = "code"
+addr = 0x400d8728
+len = 6
+sha256 = "63b6faf92031d61c0f7131810efcdbbd073c27722d6cc13c1af0f2cd99a35782"
+mark = "D"
+rule = "fw/seq:cf_func"
+
+[[anchor]]
+name = "cf.seq.site.reseat_tail"
+cpu = "cf"
+kind = "code"
+addr = 0x400d8ba6
+len = 6
+sha256 = "4f069edae93408eb436822cce7d0465672efa66ff104fb0a5ad11c545a8b2f84"
+mark = "D"
+rule = "fw/seq:cf_func"
+
+[[anchor]]
+name = "cf.seq.site.start_load"
+cpu = "cf"
+kind = "code"
+addr = 0x400d8a9c
+len = 6
+sha256 = "1be535e351ffaf6fac0466dc0676bd6f214b8c5b6650c50c57bba65759d3b3f6"
+mark = "D"
+rule = "fw/seq:cf_func"
+
+[[anchor]]
+name = "cf.seq.value.delay_mask"
+cpu = "cf"
+kind = "value"
+addr = 0x431650a6
+src = 0x400d8ba8
+len = 4
+sha256 = "656bcf755983ce28c8119e2aeea040b9052e7b47ca1b7416787af59b6e1d2b94"
+mark = "D"
+rule = "fw/seq:cf_literal"
+
+[[anchor]]
+name = "cf.seq.value.master_len"
+cpu = "cf"
+kind = "value"
+addr = 0x43165130
+src = 0x400d872a
+len = 4
+sha256 = "b935689173f25a7bc931519018fb3b0c1fd6793895f49acbfa5fe95360012c59"
+mark = "D"
+rule = "fw/seq:cf_literal"
+
+[[anchor]]
+name = "cf.seq.value.pattern"
+cpu = "cf"
+kind = "value"
+addr = 0x4316501c
+src = 0x400d8732
+len = 4
+sha256 = "920caa59af7cb28b0f1730387ba121f4cd969399952afe910218ecbee5566b89"
+mark = "D"
+rule = "fw/seq:cf_literal"
+
+[[anchor]]
+name = "cf.seq.value.request_count"
+cpu = "cf"
+kind = "value"
+addr = 0x43158f90
+src = 0x400d5a8c
+len = 4
+sha256 = "5e17416e2e12898271e9990ee288bec09662ea00d6fa42fa5c04ed16865092c0"
+mark = "D"
+rule = "fw/seq:cf_literal"
+
+[[anchor]]
+name = "cf.seq.value.start"
+cpu = "cf"
+kind = "value"
+addr = 0x43165038
+src = 0x400d8a9e
+len = 4
+sha256 = "0b82c85be920b7c1b41f3f2da404636138fb58bf308084a00f857ed1b2458ce7"
+mark = "D"
+rule = "fw/seq:cf_literal"
+
+[[anchor]]
+name = "cf.seq.value.step"
+cpu = "cf"
+kind = "value"
+addr = 0x43164f98
+src = 0x400d877a
+len = 4
+sha256 = "a7b3d11ce7f6c16c1debc807c17abb46fd3608961c6d8343535da050f771cec9"
+mark = "D"
+rule = "fw/seq:cf_literal"
+
+[[anchor]]
+name = "cf.seq.value.track_start"
+cpu = "cf"
+kind = "value"
+addr = 0x43165066
+src = 0x400d8bd4
+len = 4
+sha256 = "1cecf9a305f37aa5a19e28bee1af115e1b22762d637192618489f070098bdfb9"
+mark = "D"
+rule = "fw/seq:cf_literal"
+
+[[anchor]]
+name = "cf.seq.value.track_step"
+cpu = "cf"
+kind = "value"
+addr = 0x43164fe0
+src = 0x400d8670
+len = 4
+sha256 = "57c92bda19e23f57e98127e0bb0811aa95ae51369c4401301dc187215869cb7e"
+mark = "D"
+rule = "fw/seq:cf_literal"
+
+[[anchor]]
 name = "cf.storage.fn.block.erase"
 cpu = "cf"
 kind = "code"
@@ -4779,6 +4907,24 @@ name = "cf.rtos.hook.main_os_task"
 site = "cf.rtos.site.main_os_task"
 mode = "before"
 clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.seq.hook.change_test"
+site = "cf.seq.site.change_test"
+mode = "replace"
+clobbers = ["d1", "ccr"]
+
+[[hook]]
+name = "cf.seq.hook.reseat_tail"
+site = "cf.seq.site.reseat_tail"
+mode = "replace"
+clobbers = ["d0", "d1", "d2", "d4", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.seq.hook.start_load"
+site = "cf.seq.site.start_load"
+mode = "replace"
+clobbers = ["d0", "d1", "d4", "a0", "a1", "ccr"]
 
 [[hook]]
 name = "cf.storage.hook.block_erase.entry"

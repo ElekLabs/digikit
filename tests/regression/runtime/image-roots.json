@@ -18,6 +18,11 @@
       "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/introblank"]
     },
     {
+      "id": "jump",
+      "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/ui", "core/direct-jump"],
+      "devices": ["dt2"]
+    },
+    {
       "id": "plock",
       "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/plock-class-step"]
     },

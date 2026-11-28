@@ -1,0 +1,13 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/direct-jump",
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["tests/direct-jump.device.test.ts"],
+        "tags": ["A:core/direct-jump"],
+        "devices": ["dt2"]
+      }
+    ]
+  }
+}

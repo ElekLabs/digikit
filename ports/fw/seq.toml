@@ -1,0 +1,160 @@
+# The sequencer of DT2 1.17: the per-tick interrupt (vector 121, FUN_400d7b92, finding 19 has its 1.16 chain), the pattern change and the play positions
+# (finding 161). Names follow <cpu>.<subsystem>.<kind>.<name> (docs/design/firmware-decls.md). DT2 only: the Digitone II is not read.
+# Every rule below is in the tick interrupt (h_strict 4d212ab6420be8a7db776f2f5c8073e2, unique on dt2-1.17) or in the pattern-request ring's peek (65bfbce4...).
+
+[[value]]
+name = "cf.seq.value.pattern"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xba0, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The playing pattern: a pointer into the pattern table (stride 0x1db8c); +0x1db74 the length (s16), +0x1db79 the length mode (1 per track), track t at +t*0x6a5 with its length at +0x48c (s16). The anchor is the operand of `movea.l (abs).l,a0` in the change test of the tick interrupt."
+
+[[value]]
+name = "cf.seq.value.master_len"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xb98, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The master length of the playing pattern (s16; below 2 the pattern length +0x1db74 counts): the global step wraps at it. Copied from the request at the change."
+
+[[value]]
+name = "cf.seq.value.step"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xbe8, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The global step (u16): incremented on tick 0 of every step and wrapped at the master length; the pattern change sets it to the start step."
+
+[[value]]
+name = "cf.seq.value.track_step"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xade, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The next step of each of the 16 tracks (u8), advanced on the track's own tick count and wrapped at its length; the change sets it from the track start words when the track's countdown ends."
+
+[[value]]
+name = "cf.seq.value.track_start"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x1042, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The step each track starts at after a pattern change (s16 x 16): the change derives it from the start step (start * ticks per step / the track's ticks per step); the reseat after the change copies it into the track steps."
+
+[[value]]
+name = "cf.seq.value.start"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xf0c, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The start step of the pattern that the change switches to (s32; the pending copy is the word at +8, set to 0 when the change is staged)."
+
+[[value]]
+name = "cf.seq.value.delay_mask"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x1016, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "One bit per track (u16): the track waits a part of a step after the change before it advances (its start is not on a step of its speed)."
+
+[[value]]
+name = "cf.seq.value.request_count"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "65bfbce40f4a29a51ca6574f70cdc44d", offset = 0x14, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The number of entries in the pattern-request ring (u32; 24-byte entries: pattern, kit, master length at +0xa, flags at +0x14). A pattern pick while playing writes one entry (count 1), a chain more. The anchor is the operand of `cmp.l (abs).l,d1` in the ring's peek (vtable 0x402a1bf8 slot 1)."
+
+[[site]]
+name = "cf.seq.site.change_test"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xb96, len = 6 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "Tick 2 of a step in the tick interrupt, after the peek of the next request (d0 its pattern, d4 1 when a song or chain object waits, d3 the kit-follow flag, the entry at 0x64(sp)): `mvs.w master_len,d1` (6 bytes) starts the test whether the next step ends the pattern; when it does, site + 0x78 stages the change (copies the request and sets the staged flag), which tick 0 of the next step applies."
+
+[[site]]
+name = "cf.seq.site.start_load"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xf0a, len = 6 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "Tick 0 of the step after a staged change, after the switch to the new pattern, master length and start: `move.l start,d0` (6 bytes), then the global step and the track starts are derived from d0 (d2 = 1 and d7 the length mode are live)."
+
+[[site]]
+name = "cf.seq.site.reseat_tail"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x1014, len = 6 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The end of the track start loop of the change: `move.w d4,delay_mask` (6 bytes) stores the delay bits; the track steps still hold the old pattern's next steps and the track start words are written."
+
+[[hook]]
+name = "cf.seq.hook.change_test"
+site = "cf.seq.site.change_test"
+cpu = "cf"
+mode = "replace"
+tail = true
+exits = ["cf.seq.site.change_test + 6", "cf.seq.site.change_test + 0x78"]
+regs = { in = ["d0", "d4"], clobbers = ["d1", "ccr"] }   # exit 1 with d1 = master_len (the displaced load), exit 2 stages the change
+devices = ["dt2"]
+mark = "D"
+users = ["core/direct-jump"]
+doc = "Pattern change, the end test: a module may stage the change now (exit 2: the change happens on the next step) or keep the stock test (redo `mvs.w master_len,d1`, exit 1)."
+
+[[hook]]
+name = "cf.seq.hook.start_load"
+site = "cf.seq.site.start_load"
+cpu = "cf"
+mode = "replace"
+tail = true
+exits = ["cf.seq.site.start_load + 6"]
+regs = { in = [], clobbers = ["d0", "d1", "d4", "a0", "a1", "ccr"] }   # exit with d0 = the start step (and the start word holding it)
+devices = ["dt2"]
+mark = "D"
+users = ["core/direct-jump"]
+doc = "Pattern change, the start step: a module may choose the step the new pattern starts at (d0 and the start word) instead of the requested one."
+
+[[hook]]
+name = "cf.seq.hook.reseat_tail"
+site = "cf.seq.site.reseat_tail"
+cpu = "cf"
+mode = "replace"
+tail = true
+exits = ["cf.seq.site.reseat_tail + 6"]
+regs = { in = ["d4"], clobbers = ["d0", "d1", "d2", "d4", "a0", "a1", "ccr"] }   # d4 the delay bits; the stock code calls a function and loads d2 and d4 again after the site
+devices = ["dt2"]
+mark = "D"
+users = ["core/direct-jump"]
+doc = "Pattern change, after the track starts are derived: a module may change the track start words (redo `move.w d4,delay_mask`, exit 1)."
+
+[[fn]]
+name = "cf.seq.fn.step_trig"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "u8 *(u32 track, u8 *pattern, u8 *kit, u32 step, u8 *out, i32 *micro, i32 *lead)"
+rule = { kind = "cf_func", hash = "114c61100e1562d564a4b7cf7e9fe662", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "Reads the trig of one track's step for the scheduler (the tick interrupt calls it on tick 0 of the track's step, one step ahead; FUN_400d6e88 is the twin for a track with the kit flag at +0x552e): the event or 0. The direct-jump device test probes it to see which pattern and step the first trigs after a change come from."

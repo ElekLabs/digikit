@@ -14869,6 +14869,209 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400d8728"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Pattern change, the end test: a module may stage the change now (exit 2: the change happens on the next step) or keep the stock test (redo `mvs.w master_len,d1`, exit 1).",
+      "file": "devices/fw/seq.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.seq.hook.change_test",
+      "regs": {
+        "clobbers": [
+          "d1",
+          "ccr"
+        ],
+        "in": [
+          "d0",
+          "d4"
+        ]
+      },
+      "site": "cf.seq.site.change_test",
+      "subsystem": "seq",
+      "users": [
+        "core/direct-jump"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400d8ba6"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Pattern change, after the track starts are derived: a module may change the track start words (redo `move.w d4,delay_mask`, exit 1).",
+      "file": "devices/fw/seq.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.seq.hook.reseat_tail",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "d2",
+          "d4",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "d4"
+        ]
+      },
+      "site": "cf.seq.site.reseat_tail",
+      "subsystem": "seq",
+      "users": [
+        "core/direct-jump"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400d8a9c"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Pattern change, the start step: a module may choose the step the new pattern starts at (d0 and the start word) instead of the requested one.",
+      "file": "devices/fw/seq.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.seq.hook.start_load",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "d4",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.seq.site.start_load",
+      "subsystem": "seq",
+      "users": [
+        "core/direct-jump"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400d8728",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Tick 2 of a step in the tick interrupt, after the peek of the next request (d0 its pattern, d4 1 when a song or chain object waits, d3 the kit-follow flag, the entry at 0x64(sp)): `mvs.w master_len,d1` (6 bytes) starts the test whether the next step ends the pattern; when it does, site + 0x78 stages the change (copies the request and sets the staged flag), which tick 0 of the next step applies.",
+      "file": "devices/fw/seq.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.seq.site.change_test",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 2966
+        }
+      },
+      "subsystem": "seq",
+      "users": [
+        "core/direct-jump"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400d8ba6",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The end of the track start loop of the change: `move.w d4,delay_mask` (6 bytes) stores the delay bits; the track steps still hold the old pattern's next steps and the track start words are written.",
+      "file": "devices/fw/seq.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.seq.site.reseat_tail",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 4116
+        }
+      },
+      "subsystem": "seq",
+      "users": [
+        "core/direct-jump"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400d8a9c",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Tick 0 of the step after a staged change, after the switch to the new pattern, master length and start: `move.l start,d0` (6 bytes), then the global step and the track starts are derived from d0 (d2 = 1 and d7 the length mode are live).",
+      "file": "devices/fw/seq.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.seq.site.start_load",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 3850
+        }
+      },
+      "subsystem": "seq",
+      "users": [
+        "core/direct-jump"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x4012c4b2",
@@ -26260,6 +26463,13 @@
       "file": "devices/fw/samples.toml",
       "meaning": "the stock sample pool: loader, worker queue, slot tables and records",
       "name": "samples"
+    },
+    {
+      "count": 6,
+      "cpu": "cf",
+      "file": "devices/fw/seq.toml",
+      "meaning": "the sequencer: the step interrupt, the pattern change and the play positions",
+      "name": "seq"
     },
     {
       "count": 55,

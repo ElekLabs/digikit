@@ -1,0 +1,69 @@
+[module]
+id = "core/direct-jump"
+version = "0.1.0"
+name = "Direct jump"
+category = "core"
+role = "adapter"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "Optional: with the switch on, a pattern picked while the sequencer plays starts on the next step at the same position instead of at the end of the pattern (as Direct Jump on the Analog Rytm); off by default, then the change is stock"
+requires = []
+conflicts = []
+ports = ["dt2-1.17"]
+
+[targets]
+"dt2-1.17" = "experimental"
+
+# The tick interrupt stages a pattern change on tick 2 of the last step of the pattern and applies it on tick 0 of the next step, from the requested start
+# step (0). Three hooks (finding 161): with the switch on and one new pattern requested, the change test stages the change on any step; the start load gives
+# the new pattern the global step modulo its length; the reseat tail gives each track of a PER TRACK pattern its old next step modulo its own length.
+# The switch is one byte (`dj_on`, 0 at every boot: off); the DIGIKIT menu sets it through `direct_jump_ctl` (the info table entry `direct_jump_info`).
+# See src/jump.s.
+
+[[object]]
+path = "build/direct-jump.dko.json"
+sources = ["src/jump.s", "src/ctl.c"]
+place = "cf.expansion"
+
+[object.externs]
+dj_pattern = "cf.seq.value.pattern"
+dj_master_len = "cf.seq.value.master_len"
+dj_step = "cf.seq.value.step"
+dj_track_step = "cf.seq.value.track_step"
+dj_track_start = "cf.seq.value.track_start"
+dj_start = "cf.seq.value.start"
+dj_delay_mask = "cf.seq.value.delay_mask"
+dj_request_count = "cf.seq.value.request_count"
+dj_test_site = "cf.seq.site.change_test"
+dj_start_site = "cf.seq.site.start_load"
+dj_reseat_site = "cf.seq.site.reseat_tail"
+
+[[op]]
+op = "hook"
+hook = "cf.seq.hook.change_test"
+to = "direct_jump_test_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.seq.hook.start_load"
+to = "direct_jump_start_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.seq.hook.reseat_tail"
+to = "direct_jump_reseat_hook"
+
+[[claim]]
+resource = "cf.seq.site.change_test"
+
+[[claim]]
+resource = "cf.seq.site.start_load"
+
+[[claim]]
+resource = "cf.seq.site.reseat_tail"
+
+# The switch, in the image's info table: the DIGIKIT menu finds `direct_jump_info` by the hash of its name and calls its first word, direct_jump_ctl.
+[[info]]
+name = "direct_jump_info"
+symbol = "direct_jump_info"

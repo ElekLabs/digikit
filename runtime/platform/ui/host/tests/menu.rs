@@ -41,6 +41,11 @@ extern "C" {
     fn fk_menu_held() -> c_int;
     fn fk_unload_module(path: *const c_char);
     fn fk_set_refresh(k: c_int);
+    fn fk_jump(in_image: c_int, saved: c_int);
+    fn fk_jump_switch() -> c_int;
+    fn fk_jump_ctl_calls() -> c_int;
+    fn fk_put_key(i: c_int) -> *const c_char;
+    fn fk_put_val(i: c_int) -> c_int;
 }
 
 // dkrt_live ops
@@ -126,6 +131,55 @@ fn digikit_menu_rows() {
     open_digikit();
     assert_eq!(title(), "DIGIKIT");
     assert_eq!(render(), ["ABOUT", "HEALTH", "MEMORY", "MODULES"]);
+}
+
+/// core/direct-jump in the image: DIGIKIT has a DIRECT JUMP toggle; the saved key is applied to the switch when the SETTINGS row is added (the boot's
+/// SETTINGS build), YES toggles the switch at once and saves the key `seq/direct_jump`. Without the module there is no row and no call.
+#[test]
+fn direct_jump_toggle() {
+    let _g = digikit();
+    unsafe { fk_jump(1, -1) };
+    open_digikit();
+    assert_eq!(
+        render(),
+        ["ABOUT", "HEALTH", "MEMORY", "MODULES", "DIRECT JUMP OFF"]
+    );
+    assert_eq!(
+        unsafe { (fk_jump_switch(), fk_jump_ctl_calls()) },
+        (0, 1),
+        "unset key: the switch is set off once"
+    );
+    press_yes(MODULES + 1);
+    assert_eq!(render().last().unwrap(), "DIRECT JUMP ON");
+    assert_eq!(unsafe { fk_jump_switch() }, 1);
+    assert_eq!(
+        unsafe { (cstr(fk_put_key(0)), fk_put_val(0)) },
+        ("seq/direct_jump".to_string(), 1)
+    );
+    press_yes(MODULES + 1);
+    assert_eq!(unsafe { (fk_jump_switch(), fk_put_val(1)) }, (0, 0));
+}
+
+#[test]
+fn direct_jump_saved_on() {
+    let _g = digikit();
+    unsafe { fk_jump(1, 1) };
+    open_digikit();
+    assert_eq!(
+        unsafe { fk_jump_switch() },
+        1,
+        "the saved key turns the switch on"
+    );
+    assert_eq!(render().last().unwrap(), "DIRECT JUMP ON");
+}
+
+#[test]
+fn direct_jump_absent() {
+    let _g = digikit();
+    unsafe { fk_jump(0, 1) };
+    open_digikit();
+    assert_eq!(render(), ["ABOUT", "HEALTH", "MEMORY", "MODULES"]);
+    assert_eq!(unsafe { fk_jump_ctl_calls() }, 0);
 }
 
 #[test]

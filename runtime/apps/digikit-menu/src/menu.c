@@ -635,6 +635,51 @@ static void safe_notice(void *ctx, int32_t arg)
 static void open_health(void *ctx, int32_t arg);
 static void open_modules(void *ctx, int32_t arg);
 
+/* ---- DIRECT JUMP (core/direct-jump) ---------------------------------------------------------------------------------- */
+
+/* The package's two links outside the runtime ABI (runtime/core/src/rs/src/package/menu_link.rs): an entry of the image's info table (0 when its
+   module is not in the image) and a settings read (the value's length, or a negative E_SET_* code). */
+const uint32_t *dk_app_info(const char *name);
+int32_t dk_app_settings_get(const char *key, uint8_t *out, uint32_t cap);
+
+#define JUMP_KEY "seq/direct_jump"
+
+/* The DIRECT JUMP toggle: 1 on. Read by the proofs. */
+int32_t DK_JUMP;
+static uint32_t
+    g_jump_ctl; /* direct_jump_info word 0: the address of the module's switch, ctl(key, val) (key 0); 0 without the module */
+static int g_jump_read;
+/* Calls the switch at address a. The host tests, where an address is wider than 32 bits, define their own. */
+#ifndef DK_CALL_JUMP
+#define DK_CALL_JUMP(a, k, v) ((uint32_t (*)(uint32_t, uint32_t))(uintptr_t)(a))((k), (v))
+#endif
+
+/* Once per boot: find the module's switch and give it the saved value (off when the key is unset). */
+static void jump_load(void)
+{
+    if (g_jump_read)
+        return;
+    g_jump_read = 1;
+    const uint32_t *info = dk_app_info("direct_jump_info");
+    if (!info || info[0] == 0 || info[1] < 1u)
+        return;
+    g_jump_ctl = info[0];
+    uint8_t v = 0;
+    DK_JUMP = dk_app_settings_get(JUMP_KEY, &v, 1) == 1 && v == 1;
+    DK_CALL_JUMP(g_jump_ctl, 0u, (uint32_t)DK_JUMP);
+}
+
+/* The toggle changed: the switch at once, the key 2 s later (the settings record's delay). */
+static void jump_changed(void *ctx, int32_t on)
+{
+    (void)ctx;
+    uint8_t v = on ? 1 : 0;
+    DK_JUMP = v;
+    if (g_jump_ctl)
+        DK_CALL_JUMP(g_jump_ctl, 0u, (uint32_t)v);
+    dkrt_settings_put((const uint8_t *)JUMP_KEY, &v, 1);
+}
+
 static void fill_main(dk_ui_menu *m, void *ctx)
 {
     (void)ctx;
@@ -649,6 +694,8 @@ static void fill_main(dk_ui_menu *m, void *ctx)
     dk_ui_menu_add_action(m, "HEALTH", open_health, 0, 0);
     dk_ui_menu_add_submenu(m, "MEMORY", g_mem);
     dk_ui_menu_add_action(m, "MODULES", open_modules, 0, 0);
+    if (g_jump_ctl)
+        dk_ui_menu_add_toggle(m, "DIRECT JUMP", &DK_JUMP, jump_changed, 0);
 }
 
 /* ---- ABOUT ----------------------------------------------------------------------------------------------------------- */
@@ -1801,6 +1848,7 @@ static void open_main(void *ctx, int32_t arg)
 /* Called by core/ui from its hook at the end of the SETTINGS rebuild, with the settings menu: adds DIGIKIT after SYSTEM. */
 void dk_app_settings_rows(uint8_t *settings_menu)
 {
+    jump_load();
     dk_ui_stock_row(settings_menu, "DIGIKIT", open_main, 0);
 }
 
