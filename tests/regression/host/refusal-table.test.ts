@@ -67,15 +67,7 @@ test('the open rows are the known gaps', () => {
     .map(([c]) => c);
   // a gap that gets a fixture leaves this list; a new gap is a decision, not an accident
   expect(open.sort()).toEqual(
-    [
-      'E_BOOT_ONLY',
-      'E_CARD_BUSY',
-      'E_NO_REGISTRY',
-      'E_READ',
-      'E_REG_DEVICE',
-      'E_SEL_WRITE',
-      'E_TABLE',
-    ].sort(),
+    ['E_BOOT_ONLY', 'E_CARD_BUSY', 'E_NO_REGISTRY', 'E_READ', 'E_REG_DEVICE', 'E_SEL_WRITE', 'E_TABLE'].sort(),
   );
 });
 
