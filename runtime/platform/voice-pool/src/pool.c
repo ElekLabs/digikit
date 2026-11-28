@@ -60,8 +60,11 @@ static const uint16_t WORD_OFF[NWORDS] = {0x02,  0x34,  0x54,  0x74,  0x94, 0xb4
 /* The second note's words in the slot's sound block (the slice bounds, unused by the machines that can pair): see src/dsp/para.s. */
 #define PARA_MAGIC 0xd100
 #define PARA_CHECK 0x5a5a
-#define PARA_GAIN                                                                                  \
-    24576 /* the pair's mix gain, Q15 (0.75, -2.5 dB): two notes in one voice do not clip */
+/* The second note's gain as log2 << 11: the pair gain 0.75 (-2.5 dB, two notes in one voice do not clip; the first note gets it in the DSP) times its
+   velocity's level against the first note's. Stock's velocity curve (measured, the default AMP settings): 40 dB from velocity 1 to 127, linear in
+   dB, so the ratio is 10^((v2 - v1) / 63); log2 of that << 11 is 107.99 per velocity step. */
+#define PARA_LOG2_PAIR (-850) /* log2(0.75) << 11 */
+#define PARA_LOG2_VEL 108
 
 typedef struct {
     uint8_t owner; /* the track whose notes the slot plays (counts toward its VOICES) */
@@ -99,6 +102,7 @@ typedef struct {
     uint8_t p_pn;
     int32_t p_acd;
     uint32_t p_t_on;
+    uint16_t p_vel; /* the second note's velocity word */
     /* ANALOG: the virtual voice of each note */
     uint8_t vv;
     uint8_t p_vv;
@@ -545,6 +549,7 @@ void vp_frame(void)
                 v->p_note = c ? (int8_t)(e->note + e->chord[c - 1]) : e->note;
                 v->p_pn = (uint8_t)pn;
                 v->p_acd = e->acd;
+                v->p_vel = e->vel;
                 v->p_t_on = g_now;
                 v->p_vv = (uint8_t)vp_analog_assign(t, vv_held(t, 0));
                 if (para_rtrg(
@@ -736,7 +741,8 @@ void vp_frame(void)
             uint16_t g0 = (uint16_t)(PARA_MAGIC | v->p_gen);
             wr16(g, g0);
             wr16(g + 2, (uint16_t)(((int32_t)v->p_pn - (int32_t)v->pn) << 8));
-            wr16(g + 4, PARA_GAIN);
+            wr16(g + 4, (uint16_t)(PARA_LOG2_PAIR + PARA_LOG2_VEL * (((int32_t)v->p_vel >> 8) -
+                                                                     ((int32_t)v->vel >> 8))));
             wr16(g + 6, (uint16_t)((second ? 1 : 0) | (f2 << 1)));
             wr16(g + 8, (uint16_t)f1);
             wr16(g + 10, (uint16_t)(g0 ^ PARA_CHECK));

@@ -90,7 +90,13 @@ plays at 0.75 (-2.5 dB) so two notes do not clip; a voice without a second note 
   cycles per second note (two stock renders, one per voice of the pair, and the mix). 219 000 cycles (33 % of the 666 667-cycle block) are left, so all
   16 extra notes fit with more than the 10 % margin; the extra-note count needs no limit. An idle voice costs about 25 instructions for the check.
 - Settings: `voice_pool_ctl` keys 16..31 = the PARA of track key - 16 (0..4); settings key `voice/para` (16 bytes).
-- **[O]** The second note's sampler stage has no amp of its own (its velocity is not applied; the pair gain is fixed). ANALOG (section 8) gives it its
+- Velocity: the second note's sampler level follows its own velocity on stock's curve, measured on single stock notes: 40 dB from velocity 1 to
+  127, linear in dB (127: 0.0316, 64: 0.00316, 1: 0.000316), so its level against the first note is 10^((v2 - v1) / 63). The ColdFire sends
+  log2(0.75 x that) << 11 in the second note's gain word; the DSP turns it into a gain once per block (one exp2) and ramps to it across the block in
+  the existing mix. Measured: 127/127 equal (ratio 1.0004), 40 against 127 at 0.038 (stock 0.042, -0.8 dB). Whatever else velocity drives (a
+  velocity mod of the filter or the envelopes) stays with the host voice: the two notes share it, as on the Delia. **[O]** the curve is the one of
+  the default AMP settings; a track setting that changes stock's velocity response is not read.
+- **[O]** The pair gain 0.75 is fixed. ANALOG (section 8) gives it its
   own pitch offset. On hardware the cycle count of the second render is not measured.
 
 ## 8. ANALOG: voice component modelling **[D]** (emulator)

@@ -8,7 +8,7 @@
 //
 // The ColdFire puts the words into the slot's sound block in the frame, in the six halfwords at +0x14 (the slice bounds, which the machines that use
 // this do not read): g0 = 0xD100 | generation (a new generation starts the second note), g1 = the second note's interval << 8 (semitones, signed),
-// g2 = the mix gain of the pair (Q15), g3 = 1 while the second note plays | its fine pitch << 1 (1/100 cent, signed), g4 = the first note's fine
+// g2 = the second note's gain as log2 << 11 (the pair gain 0.75 times its velocity's level against the first note's), g3 = 1 while the second note plays | its fine pitch << 1 (1/100 cent, signed), g4 = the first note's fine
 // pitch (1/100 cent, signed), g5 = g0 ^ 0x5A5A (a check). In the DSP's copy of the frame (DM 0x2558dc) each halfword is little endian, so the six
 // halfwords are the high half of the word at +0x12 and the next two and a half words. Without the words (no ANALOG, no second note) the voice is the
 // stock block, bit for bit.
@@ -322,7 +322,7 @@ _vp_r_seeded:
     DM(3, I2) = R0;
 
 _vp_r_params:
-    R11 = LSHIFT R10 BY -16;              // g2: the pair gain, Q15
+    R11 = 1;                              // playing (0: fading out); g2 stays in the high half of R10
 _vp_r_render:
     R0 = REC_BYTES;
     R0 = R5 * R0 (SSI);
@@ -360,15 +360,19 @@ _vp_r_pcopy: DM(I1, M6) = R0;
     R8 = _vp_tmp;
     R12 = 32;
     DK_CALL(_vp_fw_render, _vp_r_shadow);
-    // the gains: the first note ramps to g (1 when the second fades out), the second to g (0 when it fades out)
-    F11 = FLOAT R11;
-    R0 = 0x38000000;                      // 2^-15
-    F11 = F11 * F0;                       // the pair gain (0: fading out)
+    // the gains: the first note ramps to the pair gain 0.75 (1 when the second fades out), the second to 2^(g2 / 2048) (its velocity against
+    // the first note's and the pair gain, worked out by the ColdFire; 0 when it fades out)
     R0 = 0x3f800000;
-    F13 = PASS F0;                        // the first note's target
-    F11 = PASS F11;
+    F13 = PASS F0;                        // 1: the first note alone
+    R11 = PASS R11;                       // 0 (fading out) is also the float 0, the second note's target
     IF EQ JUMP _vp_r_targets;
-    F13 = PASS F11;
+    R0 = 0x3f400000;                      // 0.75
+    F13 = PASS F0;
+    R12 = ASHIFT R10 BY -16;              // g2, signed
+    F12 = FLOAT R12;
+    R0 = 0x3a000000;                      // 1 / 2048
+    F12 = F12 * F0;
+    DK_EXP2(F11, F12, R2, F1, R15, F15);
 _vp_r_targets:
     R9 = DM(2, I2);                       // first note's gain now
     R10 = DM(3, I2);                      // second note's gain now

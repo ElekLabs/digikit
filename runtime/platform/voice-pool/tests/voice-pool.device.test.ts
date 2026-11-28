@@ -791,3 +791,39 @@ test(
 );
 
 
+
+test(
+  'DT2 1.17 PARA velocity: a second note plays at its own velocity on the stock curve, without a click',
+  async () => {
+    const rt = await loadSines('para-vel');
+    await rpc(rt.session, 'pcm.tap', { action: 'start' });
+    await setPara(rt, 0, PARA.time);
+    const pair = async (name: string, vel2: number) => {
+      const x = await capture(rt, name, async () => {
+        await sendNote(rt, 1, 60, 127);
+        await rt.ui.wait({ ms: 200, why: 'the first note' });
+        await sendNote(rt, 1, 67, vel2);
+        await rt.ui.wait({ ms: 300, why: 'both notes' });
+      });
+      await notes(rt, 1, [60, 67], false);
+      await rt.ui.wait({ ms: 600, why: 'the releases' });
+      const end = x.length;
+      const a60 = tone(x, hzOf(HZ.t1, 60), end - 4800, end);
+      const a67 = tone(x, hzOf(HZ.t1, 67), end - 4800, end);
+      const join = Math.round(0.2 * RATE);
+      return { a60, a67, ratio: a67 / a60, steady: maxStep(x, join - 4800, join - 960), around: maxStep(x, join - 960, join + 4800) };
+    };
+    const same = await pair('para-vel-127', 127);
+    const soft = await pair('para-vel-40', 40);
+    const want = 10 ** ((40 - 127) / 63); // stock: 40 dB from velocity 1 to 127, linear in dB (measured on single notes)
+    const got = soft.ratio / same.ratio;
+    console.log(`VPVEL ${JSON.stringify({ same, soft, want, got })}`);
+    record(kit.artifacts, 'voice-pool-para-vel', { same, soft, want, got });
+    expect(Math.abs(same.ratio - 1), 'velocity 127 on both: the same level').toBeLessThan(0.1);
+    expect(Math.abs(got / want - 1), 'velocity 40 against 127: the stock ratio').toBeLessThan(0.1);
+    expect(soft.around, 'no click when the soft note joins').toBeLessThan(soft.steady * 2 + 0.002);
+    await setPara(rt, 0, PARA.off);
+    await rt.session.expectNoFault('PARA velocity');
+  },
+  900_000,
+);
