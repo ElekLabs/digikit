@@ -34,6 +34,7 @@ extern uint32_t vp_stock_not_midi(void *obj, uint32_t track); /* cf.voice.fn.tra
     0x14 /* sound block bytes 0x14..0x1f: the slice bounds, written only by a type-6 trig */
 #define GAP_LEN 12
 #define SOUND_VOL 0x50 /* AMP VOL (mirror 59) in the sound block */
+#define SOUND_REL 0x46 /* AMP REL (mirror 54) */
 #define TYPE_SLICE 6
 #define NWORDS 11
 static const uint16_t WORD_OFF[NWORDS] = {0x02,  0x34,  0x54,  0x74,  0x94, 0xb4,
@@ -64,6 +65,8 @@ typedef struct {
     int32_t fcd;    /* ticks left of the filter length */
     uint32_t t_on;  /* block of the note-on */
     uint32_t t_off; /* block of the release */
+    uint32_t
+        win; /* blocks the release may still sound after t_off (from the track's AMP REL); 0xffffffff for ever */
     /* the pending note (while pend) */
     int8_t n_note;
     uint8_t n_pn;
@@ -201,43 +204,79 @@ static inline int active(const voice *v)
     return v->gate || v->pend;
 }
 
-/* The slot for a new note of `track`; `taken` holds the slots already started in this block. */
+/* The blocks a release of AMP REL `r` (0..127) may still sound: measured at REL 32 (the default), the tail of a stock sample voice is 60 dB down after
+   about 5.5 s (8250 blocks); the release time is taken to double every 16 steps of REL (an estimate, docs/plans/voice-pool.md). REL 127: for ever. */
+static uint32_t release_blocks(uint32_t r)
+{
+    static const uint16_t pow16[16] = {4096, 4277, 4467, 4664, 4871, 5087, 5312, 5547,
+                                       5793, 6049, 6317, 6597, 6889, 7194, 7512, 7845};
+    if (r >= 127)
+        return 0xffffffffu;
+    int32_t e = (int32_t)r - 32;
+    uint32_t b = (8250u * pow16[e & 15]) >> 12;
+    int32_t sh = e >> 4; /* floor */
+    return sh >= 0 ? b << sh : b >> -sh;
+}
+
+/* A slot whose last note was released and may still sound (Nina style: these go after the free slots and before the held notes). */
+static inline int releasing(const voice *v)
+{
+    return !active(v) && v->used && g_now - v->t_off < v->win;
+}
+static inline int is_free(const voice *v)
+{
+    return !active(v) && !releasing(v);
+}
+
+/* The oldest note (by note-on) among the slots in `mask` that pass `ok`, or 16. */
+static uint32_t oldest(uint32_t mask, int (*ok)(const voice *))
+{
+    uint32_t best = 16;
+    for (uint32_t k = 0; k < 16; k++) {
+        const voice *v = &g_v[k];
+        if (!(mask >> k & 1) || !ok(v))
+            continue;
+        if (best == 16 || (int32_t)(v->t_on - g_v[best].t_on) < 0)
+            best = k;
+    }
+    return best;
+}
+
+/* The slot for a new note of `track`; `taken` holds the slots already started in this block. Order: at its VOICES count its own releasing note,
+   else its own oldest held note; else the home slot when free, else the free slot released longest ago; else the oldest releasing note of any
+   track, else the oldest held note. A VOICES 1 track keeps its one slot while it releases (the stock retrigger). */
 static uint32_t pick(uint32_t track, uint32_t taken)
 {
-    uint32_t best = 16, n = 0;
-    for (uint32_t k = 0; k < 16; k++)
-        if (g_v[k].owner == track && active(&g_v[k]))
-            n++;
-    if (n >= lim(track)) { /* at its count: its own oldest note */
-        for (uint32_t k = 0; k < 16; k++) {
-            const voice *v = &g_v[k];
-            if (v->owner != track || !active(v) || (taken >> k & 1))
-                continue;
-            if (best == 16 || (int32_t)(v->t_on - g_v[best].t_on) < 0)
-                best = k;
+    uint32_t own = 0, n = 0, k, best = 16;
+    for (k = 0; k < 16; k++)
+        if (g_v[k].owner == track && !(taken >> k & 1)) {
+            own |= 1u << k;
+            if (active(&g_v[k]) || (lim(track) == 1 && releasing(&g_v[k])))
+                n++;
         }
-        if (best != 16)
-            return best;
+    if (n >= lim(track)) {
+        if ((k = oldest(own, releasing)) != 16)
+            return k;
+        if ((k = oldest(own, active)) != 16)
+            return k;
     }
-    if (!(taken >> track & 1) && !active(&g_v[track]))
-        return track;                   /* the home slot is free */
-    for (uint32_t k = 0; k < 16; k++) { /* the free slot released longest ago */
+    uint32_t avail = ~taken & 0xffffu;
+    if ((avail >> track & 1) && is_free(&g_v[track]))
+        return track;
+    for (k = 0; k < 16; k++) {
         const voice *v = &g_v[k];
-        if (active(v) || (taken >> k & 1))
+        if (!(avail >> k & 1) || !is_free(v))
             continue;
         if (best == 16 || (int32_t)(v->t_off - g_v[best].t_off) < 0)
             best = k;
     }
     if (best != 16)
         return best;
-    for (uint32_t k = 0; k < 16; k++) { /* none free: the oldest note */
-        const voice *v = &g_v[k];
-        if (taken >> k & 1)
-            continue;
-        if (best == 16 || (int32_t)(v->t_on - g_v[best].t_on) < 0)
-            best = k;
-    }
-    return best == 16 ? track : best;
+    if ((k = oldest(avail, releasing)) != 16)
+        return k;
+    if ((k = oldest(avail, active)) != 16)
+        return k;
+    return track;
 }
 
 static void start(voice *v, uint32_t track, int8_t note, uint32_t pn, uint16_t vel, int32_t acd,
@@ -394,8 +433,10 @@ void vp_frame(void)
     for (uint32_t k = 0; k < 16; k++) {
         voice *v = &g_v[k];
         if (rel >> k & 1) {
-            if (v->gate)
+            if (v->gate) {
                 v->t_off = g_now;
+                v->win = release_blocks(rd16(F_SOUND + SOUND_LEN * v->owner + SOUND_REL) >> 8);
+            }
             v->gate = 0;
             v->acd = 0;
         }

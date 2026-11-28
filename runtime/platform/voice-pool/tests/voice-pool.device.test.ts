@@ -84,10 +84,6 @@ async function loadSlot(dk: DkSession, rt: TestRuntime, slot: number, file: stri
 async function u32(rt: Rt, addr: number): Promise<number> {
   return (await rt.session.client.memPeek(addr >>> 0))! >>> 0;
 }
-async function u16(rt: Rt, addr: number): Promise<number> {
-  const w = await u32(rt, (addr & ~3) >>> 0);
-  return addr & 2 ? w & 0xffff : w >>> 16;
-}
 async function bytes(rt: Rt, addr: number, n: number): Promise<number[]> {
   const out: number[] = [];
   for (let i = 0; i < n; i += 4) {
@@ -335,6 +331,33 @@ test(
     await rt.ui.wait({ ms: 500, why: 'the releases' });
     const end = await pool(rt);
     expect(end.gate, 'no gate held after the note-offs').toEqual(Array(16).fill(0));
+    // 4b. Release first (Nina style): 16 held notes fill the pool; three of them are let go and still sound in their release; the next notes take the
+    // releasing slots (the oldest note first), the 13 held notes are untouched.
+    const pad = [...Array(16).keys()].map((i) => 72 + i);
+    await notes(rt, 1, pad, true);
+    await rt.ui.wait({ ms: 100, why: 'the 16 notes sound' });
+    const padLog = (await pool(rt)).log.slice(-16);
+    const slotOf = new Map(padLog.map((l) => [l.note, l.slot]));
+    const letGo = [pad[8]!, pad[3]!, pad[5]!];
+    await notes(rt, 1, letGo, false);
+    await rt.ui.wait({ ms: 50, why: 'the three releases start' });
+    const heldSlots = pad.filter((n) => !letGo.includes(n)).map((n) => slotOf.get(n)!);
+    await sendNote(rt, 1, 95, 100);
+    await rt.ui.wait({ ms: 30, why: 'the new note' });
+    await sendNote(rt, 1, 96, 100);
+    await rt.ui.wait({ ms: 30, why: 'the second new note' });
+    const pr = await pool(rt);
+    const took = pr.log.slice(-2);
+    report.releaseFirst = { padSlots: [...slotOf.entries()], took, gate: pr.gate };
+    expect(new Set(padLog.map((l) => l.slot)).size, '16 notes on 16 slots').toBe(16);
+    expect(took.map((l) => l.slot), 'the new notes take the releasing slots, the oldest note first').toEqual([slotOf.get(pad[3]!), slotOf.get(pad[5]!)]);
+    expect(took.map((l) => l.how), 'no held note is cut').toEqual([0, 0]);
+    expect(heldSlots.map((k) => pr.gate[k]), 'the 13 held notes still hold their slots').toEqual(Array(13).fill(1));
+    expect(heldSlots.map((k) => pr.owner[k]), 'and stay track 1').toEqual(Array(13).fill(0));
+    await notes(rt, 1, [...pad, 95, 96], false);
+    await rt.ui.wait({ ms: 300, why: 'the releases' });
+    expect((await pool(rt)).gate, 'no gate held after the note-offs').toEqual(Array(16).fill(0));
+
     const silent = await capture(rt, 'silent', async () => {
       await rt.ui.wait({ ms: 1500, why: 'the release tails end' });
     });
