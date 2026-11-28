@@ -32,6 +32,7 @@ const HZ = { t1: 440, t2: 300 };
 const C4 = 60; // a sample plays at its own pitch on note 60
 
 const kit = cardRig('dt2', 'voice-pool', {
+  devices: ['dt2'],
   dsp: 'sharc',
   roots: ROOTS,
   project: true,
@@ -103,6 +104,17 @@ async function slotWords(rt: Rt, k: number) {
     type: await u16(rt, FRAME + 0x94 + 2 * k),
     sample: await u16(rt, FRAME + 0xda + 0x60 * k + 6),
   };
+}
+
+/** The words of the slots `ks`, read until `ok` holds (at most 10 reads, 2 emulated ms apart): a read that lands inside the block interrupt sees the
+ * stock frame before the pool's hook rewrites it (the DSP only gets the frame after the hook), so one read can be stale. */
+async function settledWords(rt: Rt, ks: number[], ok: (w: Awaited<ReturnType<typeof slotWords>>[]) => boolean) {
+  let w = await Promise.all(ks.map((k) => slotWords(rt, k)));
+  for (let i = 0; i < 10 && !ok(w); i++) {
+    await rt.ui.wait({ ms: 2, why: 'a read outside the frame build' });
+    w = await Promise.all(ks.map((k) => slotWords(rt, k)));
+  }
+  return w;
 }
 
 interface Pool {
@@ -246,7 +258,8 @@ test(
     });
     const p2 = await pool(rt);
     const chordSlots = p2.log.slice(-3).map((l) => l.slot);
-    const words = await Promise.all(chordSlots.map((k) => slotWords(rt, k)));
+    const want = chord.map((n) => n << 8);
+    const words = await settledWords(rt, chordSlots, (w) => w.every((x, i) => x.pitch === want[i] && x.sample === 1));
     const polyTones = chord.map((n) => tone(poly, hzOf(HZ.t1, n), poly.length - 9600, poly.length));
     report.chord = { slots: chordSlots, words, tones: polyTones, log: p2.log.slice(-3) };
     expect(new Set(chordSlots).size, 'three notes on three slots').toBe(3);
@@ -298,7 +311,7 @@ test(
     const p3 = await pool(rt);
     const t2 = p3.log.at(-1)!;
     const after = await stats(rt);
-    const t2Words = await slotWords(rt, t2.slot);
+    const t2Words = (await settledWords(rt, [t2.slot], (w) => w[0]!.sample === 2))[0]!;
     // the steal lands about 100 ms into the capture; compare the largest sample step around it with the steady state before it
     const at = Math.round(0.1 * RATE);
     const steady = maxStep(steal, 0, at - 480);
