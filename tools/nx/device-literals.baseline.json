@@ -471,6 +471,7 @@
   "runtime/platform/direct-jump/module.toml": 1,
   "runtime/platform/direct-jump/project.json": 1,
   "runtime/platform/direct-jump/src/jump.s": 1,
+  "runtime/platform/direct-jump/tests/direct-jump-stress.device.test.ts": 1,
   "runtime/platform/direct-jump/tests/direct-jump.device.test.ts": 3,
   "runtime/platform/dsp-link/README.md": 18,
   "runtime/platform/dsp-link/module.toml": 6,
