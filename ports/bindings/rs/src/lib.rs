@@ -1290,6 +1290,11 @@ pub mod view {
     pub type UiLoopHook = unsafe extern "C" fn();
 }
 
+pub mod voice {
+    /// Replace or chord for a note recorded while others are held: a module may answer chord (0) for an audio track.
+    pub type RecChordHook = unsafe extern "C" fn(obj: *mut core::ffi::c_void, track: u32) -> u32;
+}
+
 pub mod window {
     /// ConfirmWindow (View at +0, fields from +0x4c), 0x7c bytes; the make_shared block is 0x8c with the 0x10-byte control block. result: 1 = YES, 2 = NO. title and text are COW string pointers; lines is 1, or 2 when text is not empty; cb is `std::function<void(bool)>`.
     #[repr(C)]

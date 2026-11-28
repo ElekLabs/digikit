@@ -46,6 +46,10 @@ extern "C" {
     fn fk_jump_ctl_calls() -> c_int;
     fn fk_put_key(i: c_int) -> *const c_char;
     fn fk_put_val(i: c_int) -> c_int;
+    fn fk_voices(in_image: c_int, saved: c_int, counts: *const u8);
+    fn fk_voices_of(track: c_int) -> c_int;
+    fn fk_voices_calls() -> c_int;
+    fn fk_last_put(i: c_int) -> c_int;
 }
 
 // dkrt_live ops
@@ -180,6 +184,50 @@ fn direct_jump_absent() {
     open_digikit();
     assert_eq!(render(), ["ABOUT", "HEALTH", "MEMORY", "MODULES"]);
     assert_eq!(unsafe { fk_jump_ctl_calls() }, 0);
+}
+
+/// core/voice-pool in the image: DIGIKIT has a VOICES submenu with one 1..16 row per track; the saved key `voice/count` is applied to the module when
+/// the SETTINGS row is added (the boot's SETTINGS build), a turn changes the module's count at once and saves all 16. Without the module: no row, no call.
+#[test]
+fn voices_rows_apply_the_saved_counts_and_save_a_change() {
+    let _g = digikit();
+    let mut saved = [1u8; 16];
+    saved[0] = 4;
+    saved[15] = 16;
+    unsafe { fk_voices(1, 1, saved.as_ptr()) };
+    open_digikit();
+    assert_eq!(
+        unsafe { (fk_voices_of(0), fk_voices_of(1), fk_voices_of(15)) },
+        (4, 1, 16),
+        "the saved counts reach the module at the boot"
+    );
+    assert_eq!(labels()[4], "VOICES");
+    press_yes(4);
+    assert_eq!(title(), "VOICES");
+    assert_eq!(labels().len(), 16);
+    assert_eq!(labels()[0], "TRACK 1");
+    turn(1, 2);
+    assert_eq!(
+        unsafe { fk_voices_of(1) },
+        3,
+        "a turn sets the count at once"
+    );
+    let puts = unsafe { fk_puts() };
+    assert!(puts >= 1);
+    assert_eq!(cstr(unsafe { fk_put_key(0) }), "voice/count");
+    assert_eq!(
+        unsafe { (fk_last_put(0), fk_last_put(1), fk_last_put(15)) },
+        (4, 3, 16),
+        "all 16 counts are saved"
+    );
+}
+
+#[test]
+fn voices_without_the_module_has_no_row_and_no_call() {
+    let _g = digikit();
+    open_digikit();
+    assert_eq!(render(), ["ABOUT", "HEALTH", "MEMORY", "MODULES"]);
+    assert_eq!(unsafe { fk_voices_calls() }, 0);
 }
 
 #[test]

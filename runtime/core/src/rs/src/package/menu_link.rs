@@ -94,6 +94,7 @@ ui_import! {
     dk_ui_menu_add_submenu: fn(m: *mut u8, text: *const u8, sub: *mut u8);
     dk_ui_menu_check: fn(list: *mut u8, row: i32, on: i32);
     dk_ui_menu_add_toggle: fn(m: *mut u8, text: *const u8, value: *mut i32, changed: Option<UiActionFn>, arg: *mut u8);
+    dk_ui_menu_add_value: fn(m: *mut u8, text: *const u8, value: *mut i32, min: i32, max: i32, changed: Option<UiActionFn>, arg: *mut u8);
 }
 
 /// The bytes of the NUL-terminated `s`, without the NUL.
@@ -105,7 +106,7 @@ unsafe fn cstr<'a>(s: *const u8) -> &'a [u8] {
     core::slice::from_raw_parts(s, n)
 }
 
-/// The menu's two reads that are not runtime ABI (`runtime/apps/digikit-menu/src/menu.c`, the DIRECT JUMP row): the entry `name` (NUL-terminated) of the
+/// The menu's two reads that are not runtime ABI (`runtime/apps/digikit-menu/src/menu.c`, the DIRECT JUMP row and the VOICES rows): the entry `name` (NUL-terminated) of the
 /// image's info table (the words an adapter exports with `[[info]]`; null when its module is not in the image) ...
 #[no_mangle]
 pub unsafe extern "C" fn dk_app_info(name: *const u8) -> *const u32 {
@@ -115,5 +116,8 @@ pub unsafe extern "C" fn dk_app_info(name: *const u8) -> *const u32 {
 /// ... and the value of the settings key `key` (NUL-terminated) into `out` (`cap` bytes): its length, or an `E_SET_*` code (`E_SET_NOKEY` when unset).
 #[no_mangle]
 pub unsafe extern "C" fn dk_app_settings_get(key: *const u8, out: *mut u8, cap: u32) -> i32 {
-    REAL_CORE.settings_get(cstr(key), core::slice::from_raw_parts_mut(out, cap as usize))
+    REAL_CORE.settings_get(
+        cstr(key),
+        core::slice::from_raw_parts_mut(out, cap as usize),
+    )
 }

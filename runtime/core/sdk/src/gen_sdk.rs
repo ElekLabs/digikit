@@ -268,10 +268,11 @@ pub mod settings {
     pub const KEY_MAX: usize = 47;
     pub const VALUE_MAX: usize = 1024;
     /// (prefix, how a host reader decodes the value)
-    pub const KEYS: [(&str, &str); 3] = [
+    pub const KEYS: [(&str, &str); 4] = [
         ("fx/route/", "route"),
         ("fx/send/", "u8x16"),
         ("seq/", "u8"),
+        ("voice/", "u8x16"),
     ];
 }
 

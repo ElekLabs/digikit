@@ -675,10 +675,13 @@ def resolve_cf_anchor(cf: CfFacts, rule: dict) -> dict:
         }
     if kind == "cf_literal":
         # a RAM variable the code reaches through an absolute 32-bit literal: the anchor value is the literal (the variable's address) and
-        # `src` the literal at entry + offset of the function `hash`; the 4 bytes at `src` are hashed
+        # `src` the literal at entry + offset of the function `hash`; the 4 bytes at `src` are hashed. The variable is in main RAM or in the
+        # 64 KiB internal SRAM at 0x80000000 (the block interrupt's frame and per-track words)
         src = cf_func_addr(cf, rule)
         target = int.from_bytes(cf.bytes_at(src, 4), "big")
-        if not 0x4000_0000 <= target < 0x5000_0000:
+        if not (
+            0x4000_0000 <= target < 0x5000_0000 or 0x8000_0000 <= target < 0x8001_0000
+        ):
             raise ResolveError(
                 f"{rule['name']}: the literal {target:#x} is not a main-OS RAM address"
             )

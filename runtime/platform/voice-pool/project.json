@@ -1,0 +1,18 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/voice-pool",
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["tests/voice-pool.device.test.ts"],
+        "tags": ["A:core/voice-pool"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "plusdrive": true,
+        "modules": ["test/stock-pool"],
+        "dksampleWasm": true,
+        "firmwareOnly": "the block interrupt builds the frame the DSP plays; the voices and the audio are the stock firmware's"
+      }
+    ]
+  }
+}

@@ -19933,6 +19933,283 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002f162"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The finished frame of the next block: a module may move a track's slot words, sound block and mask bits to another slot (redo the load, exit 1).",
+      "file": "devices/fw/voice.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.voice.hook.frame_end",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.voice.site.frame_end",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e64c"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Each note-off of a track, whichever note holds the gate: a module may record it (redo the load and the push, exit 1).",
+      "file": "devices/fw/voice.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.voice.hook.note_off",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "d2",
+          "a0",
+          "a5"
+        ]
+      },
+      "site": "cf.voice.site.note_off",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e4a0"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Each note-on of a track, before the trig flags are applied: a module may record the note (redo the two loads, exit 1).",
+      "file": "devices/fw/voice.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.voice.hook.note_on",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "d2",
+          "a5",
+          "a6"
+        ]
+      },
+      "site": "cf.voice.site.note_on",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40049058"
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_voice_rec_chord_hook",
+        "gas": "dk_fw_voice_rec_chord_hook",
+        "rust": "dkfw::voice::RecChordHook"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Replace or chord for a note recorded while others are held: a module may answer chord (0) for an audio track.",
+      "file": "devices/fw/voice.toml",
+      "handler": {
+        "args": [
+          "sp+4",
+          "sp+8"
+        ],
+        "sig": "u32 (void *obj, u32 track)"
+      },
+      "kind": "hook",
+      "mark": "D",
+      "mode": "retarget",
+      "name": "cf.voice.hook.rec_chord",
+      "regs": {
+        "clobbers": [
+          "ccr"
+        ],
+        "in": []
+      },
+      "sig": "u32 (void *obj, u32 track)",
+      "site": "cf.voice.site.rec_chord",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002f162",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The end of the frame build: `move.w track_gates,d1` (6 bytes) starts the update of the held gates; the frame for the next block is complete here (both paths of the USB branch join at the site).",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.frame_end",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 5206
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e64c",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "A note-off event in the block interrupt: `mvs.b 2(a5),d0; move.l d0,-(sp)` (6 bytes) push the note for the event's release call; a0 is the event, d2 the track, a5 the note entry. The stock code then releases the track's gate only when the note is the one that holds it.",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.note_off",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 2368
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e4a0",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "A note-on event in the block interrupt, after the note, velocity and length went into the track's words: `movea.l -0x64(a6),a1; move.l 0x38(a1),d1` (8 bytes) reload the event and its trig flags (0x80 sample trig, 0x200 filter trig, 0x400 LFO trig); d2 is the track and a5 the trig's first note entry (+2 note, +3 velocity, +4 length; the event's +0x1c the pattern's note pool, +0x20 the entry index or -1).",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.note_on",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 1940
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40049058",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The recorder's `jsr track_not_midi` (6 bytes; obj and track on the stack) that picks replace (audio track) or chord (MIDI track) for a note recorded while others are held.",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.rec_chord",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 166
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x40112a2e",
@@ -26482,6 +26759,13 @@
       "file": "devices/fw/view.toml",
       "meaning": "Brain, ViewController, View, redraw, the UI loop",
       "name": "view"
+    },
+    {
+      "count": 8,
+      "cpu": "cf",
+      "file": "devices/fw/voice.toml",
+      "meaning": "the block interrupt's note gates and the block frame's track slots (voice allocation)",
+      "name": "voice"
     },
     {
       "count": 13,

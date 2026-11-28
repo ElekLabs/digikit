@@ -365,8 +365,8 @@ dsp_l2_excludes = [[0x200FA000, 0x200FE000]]
 emulator = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/sample-pool"]
 # Real-device image. core/usb-bulk (inert until the usb-fast module is selected) and core/plusdrive-write (the +Drive writes usb-fast uses) are in: usb-fast requires both. core/usb-bulk-audio is in too: the bulk OUT interface in USB AUDIO/MIDI, so usb-fast works without changing USB CONFIG.
 device = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/sample-pool", "core/usb-bulk", "core/usb-bulk-audio", "core/plusdrive-write", "core/sdhc-large"]
-# Local device-test image: `device` plus the p-lock octave snap fix and DIRECT JUMP (SETTINGS > DIGIKIT, off by default).
-devtest = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/sample-pool", "core/usb-bulk", "core/usb-bulk-audio", "core/plusdrive-write", "core/sdhc-large", "core/plock-class-step", "core/direct-jump"]
+# Local device-test image: `device` plus the p-lock octave snap fix, DIRECT JUMP and VOICES (SETTINGS > DIGIKIT; off and 1 by default).
+devtest = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/sample-pool", "core/usb-bulk", "core/usb-bulk-audio", "core/plusdrive-write", "core/sdhc-large", "core/plock-class-step", "core/direct-jump", "core/voice-pool"]
 # `device` plus the optional black intro (core/introblank): the Workbench Firmware page picks it with its "Custom boot screen" toggle.
 device-introblank = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/sample-pool", "core/usb-bulk", "core/usb-bulk-audio", "core/plusdrive-write", "core/introblank", "core/sdhc-large"]
 # Same roots as `emulator`; the name stays for the per-track sample tests (API 1.5).

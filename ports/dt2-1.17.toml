@@ -4052,6 +4052,133 @@ mark = "D"
 rule = "fw/view:cf_literal"
 
 [[anchor]]
+name = "cf.voice.fn.track_not_midi"
+cpu = "cf"
+kind = "code"
+addr = 0x4003630c
+len = 4
+sha256 = "ba6859fa8c805ba2de5a90e1a8fb093a0ee9cbf9ca2a961c59e72a3b434a2dbf"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.site.frame_end"
+cpu = "cf"
+kind = "code"
+addr = 0x4002f162
+len = 6
+sha256 = "b67fa1acf97458b964ad799fe2a73275d7347db13352a6023b2b98fcdf059d94"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.site.note_off"
+cpu = "cf"
+kind = "code"
+addr = 0x4002e64c
+len = 6
+sha256 = "3c0dd96ca48eb739646fde98757901e1aa4d50a7a266d7928d28603ff172a81f"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.site.note_on"
+cpu = "cf"
+kind = "code"
+addr = 0x4002e4a0
+len = 8
+sha256 = "26ba5d3c58a3af044fc8859bd83823b2e8eb660bd17b327a7aebb110d225f9e1"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.site.rec_chord"
+cpu = "cf"
+kind = "code"
+addr = 0x40049058
+len = 6
+sha256 = "618cff6026f8ca67349476242009337b414e770bca26751cbfac1c2f3a407914"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.value.amp_left"
+cpu = "cf"
+kind = "value"
+addr = 0x80004684
+src = 0x4002ddc8
+len = 4
+sha256 = "6ecceaf8a5349fde26cae9550ce4ac08bdef1a739723dc5eb120db9286791e0f"
+mark = "D"
+rule = "fw/voice:cf_literal"
+
+[[anchor]]
+name = "cf.voice.value.block_ticks"
+cpu = "cf"
+kind = "value"
+addr = 0x402b67fc
+src = 0x4002ddc0
+len = 4
+sha256 = "f36502df4b47011deb547ee61a4ccd3f0f6122d5b8c6b4dcb5de35d1fe866812"
+mark = "D"
+rule = "fw/voice:cf_literal"
+
+[[anchor]]
+name = "cf.voice.value.frame"
+cpu = "cf"
+kind = "value"
+addr = 0x80005348
+src = 0x4002dd6c
+len = 4
+sha256 = "960a4fd399eb973bddad90eba71377e6fd6056c81babaf83f3025723eadfa9b8"
+mark = "D"
+rule = "fw/voice:cf_literal"
+
+[[anchor]]
+name = "cf.voice.value.gate"
+cpu = "cf"
+kind = "value"
+addr = 0x47db4310
+src = 0x4002e392
+len = 4
+sha256 = "8465dd0fd46dc10e1b6cadbaf47cd2a2fb7a0a83fed9ba60b0284c96cddec28b"
+mark = "D"
+rule = "fw/voice:cf_literal"
+
+[[anchor]]
+name = "cf.voice.value.pitch"
+cpu = "cf"
+kind = "value"
+addr = 0x8000483c
+src = 0x4002e3ca
+len = 4
+sha256 = "e42abd20a30d4fac535a4612211a7e003c175d9ab0a68e19098d53a3f0f51a8b"
+mark = "D"
+rule = "fw/voice:cf_literal"
+
+[[anchor]]
+name = "cf.voice.value.track_gates"
+cpu = "cf"
+kind = "value"
+addr = 0x800047c2
+src = 0x4002f164
+len = 4
+sha256 = "c669ebf60f1edf7cd56ff278febdc3d5e15029ba562bee706c082113aaf1cff5"
+mark = "D"
+rule = "fw/voice:cf_literal"
+
+[[anchor]]
+name = "cf.voice.value.velocity"
+cpu = "cf"
+kind = "value"
+addr = 0x800047dc
+src = 0x4002e404
+len = 4
+sha256 = "27f2500ac224465bcb5b009a8ed5455556b7153bdef7a016e97f0cc142ae8fe3"
+mark = "D"
+rule = "fw/voice:cf_literal"
+
+[[anchor]]
 name = "cf.window.fn.confirm_ctor"
 cpu = "cf"
 kind = "code"
@@ -5075,6 +5202,30 @@ clobbers = ["d0-d1", "a0-a1", "ccr"]
 [[hook]]
 name = "cf.view.hook.ui_loop"
 site = "cf.view.site.ui_loop"
+mode = "retarget"
+clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.voice.hook.frame_end"
+site = "cf.voice.site.frame_end"
+mode = "replace"
+clobbers = ["d0", "d1", "ccr"]
+
+[[hook]]
+name = "cf.voice.hook.note_off"
+site = "cf.voice.site.note_off"
+mode = "replace"
+clobbers = ["d0", "d1", "a1", "ccr"]
+
+[[hook]]
+name = "cf.voice.hook.note_on"
+site = "cf.voice.site.note_on"
+mode = "replace"
+clobbers = ["d0", "d1", "a1", "ccr"]
+
+[[hook]]
+name = "cf.voice.hook.rec_chord"
+site = "cf.voice.site.rec_chord"
 mode = "retarget"
 clobbers = ["ccr"]
 

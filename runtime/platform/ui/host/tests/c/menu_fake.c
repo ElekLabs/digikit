@@ -8,6 +8,8 @@ static void fake_module_menu_call(uint32_t a, dk_ui_menu *m);
 #define DK_CALL_MENU(a, c, m) (void)(c), fake_module_menu_call((a), (m))
 static uint32_t fake_jump_ctl(uint32_t key, uint32_t val);
 #define DK_CALL_JUMP(a, k, v) ((void)(a), fake_jump_ctl((k), (v)))
+static uint32_t fake_voices_ctl(uint32_t key, uint32_t val);
+#define DK_CALL_VOICES(a, k, v) ((void)(a), fake_voices_ctl((k), (v)))
 #include "../../../../../apps/digikit-menu/src/menu.c"
 #include <string.h>
 #include <stdio.h>
@@ -51,6 +53,13 @@ static struct {
     int jump_saved;
     uint32_t jump_switch;
     int jump_ctl_calls;
+    /* core/voice-pool: in the image (its info entry), the saved key (16 counts, or unset), the counts the menu set, the last value put */
+    int voices_module;
+    int voices_saved;
+    uint8_t voices_key[16];
+    uint32_t voices[16];
+    int voices_calls;
+    uint8_t last_put[16];
 } fk;
 static int settings_runs, settings_acts;
 
@@ -313,7 +322,8 @@ int32_t dkrt_module(uint32_t index, DkrtModule *out)
 
 int32_t dkrt_settings_put(const uint8_t *key, const uint8_t *value, uint32_t len)
 {
-    (void)len;
+    if (len >= 16)
+        memcpy(fk.last_put, value, 16);
     if (fk.puts < 2) {
         snprintf(fk.put_key[fk.puts], sizeof fk.put_key[0], "%s", (const char *)key);
         fk.put_val[fk.puts] = value[0];
@@ -335,24 +345,53 @@ static uint32_t fake_jump_ctl(uint32_t key, uint32_t val)
 
 static uint32_t fake_jump_info[2];
 
+/* ---- core/voice-pool's info entry and the settings read (the package's dk_app_* links) ---- */
+
+static uint32_t fake_voices_ctl(uint32_t key, uint32_t val)
+{
+    fk.voices_calls++;
+    if (key > 15)
+        return 0;
+    uint32_t old = fk.voices[key];
+    if (val >= 1 && val <= 16)
+        fk.voices[key] = val;
+    return old;
+}
+
+static uint32_t fake_voices_info[2];
+
 const uint32_t *dk_app_info(const char *name)
 {
-    if (!fk.jump_module || strcmp(name, "direct_jump_info") != 0)
+    if (fk.jump_module && strcmp(name, "direct_jump_info") == 0) {
+        /* word 0 is the switch's address (DK_CALL_JUMP calls fake_jump_ctl), word 1 the version */
+        fake_jump_info[0] = 1;
+        fake_jump_info[1] = 1;
+        return fake_jump_info;
+    }
+    if (!fk.voices_module || strcmp(name, "voice_pool_info") != 0)
         return 0;
-    /* word 0 is the switch's address (DK_CALL_JUMP calls fake_jump_ctl), word 1 the version */
-    fake_jump_info[0] = 1;
-    fake_jump_info[1] = 1;
-    return fake_jump_info;
+    /* word 0 is the switch's address (DK_CALL_VOICES calls fake_voices_ctl), word 1 the version */
+    fake_voices_info[0] = 1;
+    fake_voices_info[1] = 1;
+    return fake_voices_info;
 }
 
 int32_t dk_app_settings_get(const char *key, uint8_t *out, uint32_t cap)
 {
-    if (strcmp(key, JUMP_KEY) != 0 || fk.jump_saved < 0)
+    if (strcmp(key, JUMP_KEY) == 0) {
+        if (fk.jump_saved < 0)
+            return -68; /* E_SET_NOKEY */
+        if (cap < 1)
+            return -67;
+        out[0] = (uint8_t)fk.jump_saved;
+        return 1;
+    }
+    if (strcmp(key, VOICES_KEY) != 0 || !fk.voices_saved)
         return -68; /* E_SET_NOKEY */
-    if (cap < 1)
+    if (cap < 16)
         return -67;
-    out[0] = (uint8_t)fk.jump_saved;
-    return 1;
+    memcpy(out, fk.voices_key, 16);
+    return 16;
 }
 
 void fk_jump(int in_image, int saved)
@@ -367,6 +406,27 @@ int fk_jump_switch(void)
 int fk_jump_ctl_calls(void)
 {
     return fk.jump_ctl_calls;
+}
+
+/* The module in the image, and the saved count of each track (`saved` 0: the key is unset). */
+void fk_voices(int in_image, int saved, const uint8_t *counts)
+{
+    fk.voices_module = in_image;
+    fk.voices_saved = saved;
+    if (saved)
+        memcpy(fk.voices_key, counts, 16);
+}
+int fk_voices_of(int track)
+{
+    return (int)fk.voices[track];
+}
+int fk_voices_calls(void)
+{
+    return fk.voices_calls;
+}
+int fk_last_put(int i)
+{
+    return fk.last_put[i];
 }
 
 int32_t dkrt_settings_flush(void)
@@ -391,6 +451,10 @@ void fk_reset(void)
     DK_JUMP = 0;
     g_jump_ctl = 0;
     g_jump_read = 0;
+    memset(DK_VOICES, 0, sizeof DK_VOICES);
+    g_voices_ctl = 0;
+    g_voices_read = 0;
+    g_voices = 0;
     settings_runs = settings_acts = 0;
     fk.arena_free = 512 * 1024;
     stock_fn = 0;

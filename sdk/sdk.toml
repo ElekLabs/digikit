@@ -2277,6 +2277,10 @@ value = "u8x16"
 prefix = "seq/"         # the sequencer switches of the DIGIKIT menu: seq/direct_jump (core/direct-jump) 1 on, 0 off; unset is off
 value = "u8"
 
+[[settings.key]]
+prefix = "voice/"       # core/voice-pool (the DIGIKIT menu's VOICES rows): voice/count, the VOICES of the 16 tracks, 1 to 16; unset is 1 each
+value = "u8x16"
+
 [load.status]       # result codes of `dkrt_load` and the boot-time selection (also the status of SELECT); never renumber
 E_NOT_FOUND = { code = -1, text = "no store, or no such file or module" }
 E_BAD_STORE = { code = -2, text = "store header or table check failed" }

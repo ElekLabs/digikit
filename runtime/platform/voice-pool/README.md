@@ -1,0 +1,33 @@
+# core/voice-pool
+
+Optional. On the stock Digitakt II every track has one voice: a new note cuts the last one. With this adapter in the image, **SETTINGS > DIGIKIT > VOICES** gives each track a voice count (TRACK 1 .. TRACK 16, 1 to 16; default 1). The 16 voices are one shared pool, as on the Digitone: a note takes a free voice, and when none is free it takes the voice of the oldest note. A track at VOICES 4 plays chords from its trigs (NOT1..NOT4), from held keys and from MIDI, each note with its own pitch and envelope; another track still plays its notes on whatever voice is free. VOICES 1 is the stock track. DT2 1.17 only; in no default patch set.
+
+## How it works
+
+The DSP plays block-frame slot k on its voice pair 2k, 2k+1; the block interrupt (vector 191) fills slot t from track t. The pool moves notes between slots on the ColdFire (`ports/fw/voice.toml`, `src/`):
+
+- `cf.voice.hook.note_on` (`0x4002e4a0`) and `cf.voice.hook.note_off` (`0x4002e64c`) record every note event of the block (a trig's NOT2..NOT4 too, for a pool track).
+- `cf.voice.hook.frame_end` (`0x4002f162`) runs the allocator (`src/pool.c`) on the finished frame: each new note gets a slot (at its count: its own oldest note; else the home slot when free, else the slot released longest ago, else the oldest note), and every slot gets the words and the sound block of its track with the note's own pitch and velocity; the trig, release, filter trig, filter release and type-1 masks move with the slots. A slot that changes track is faded first: volume 0 for 2 blocks (1.3 ms), then the new note.
+- `cf.voice.hook.rec_chord` (the recorder's `track_not_midi` call): a held chord records as one trig with NOT2..NOT4 on a pool track, as on a MIDI track.
+- While every slot holds its own track's latest note the frame is not touched: VOICES 1 everywhere is the stock frame.
+
+`voice_pool_ctl(track, count)` sets a count (the info table entry `voice_pool_info`); the DIGIKIT menu shows the VOICES rows only when the entry is there, applies the saved key `voice/count` (16 bytes) when the boot builds the SETTINGS list and saves it on every change.
+
+## Include it
+
+```sh
+mise run patch -- --firmware firmware/Digitakt_II_OS1.17.syx \
+  --modules core/runtime,core/rows,core/dyndsp,core/ui,core/voice-pool \
+  -o out/patch/digikit-dt2-voices.syx
+```
+
+## Scope
+
+- The sound parameters (knobs, p-locks, LFOs) are the track's: every voice of a track follows them. Only pitch and velocity are per note (the latest notes also follow the track's slide). A p-lock on a later trig changes the earlier notes still sounding.
+- A borrowed voice comes out of the slot's own channel in USB multi-track audio.
+- A note-off of a muted track is dropped by the stock code before the hook: a key held while its track is muted keeps sounding until its length ends or the track plays again.
+- Paraphony (more notes than voices, sharing a voice's filter and amp) is a follow-up: docs/plans/voice-pool.md.
+
+## Tests
+
+`tests/voice-pool.device.test.ts` (`pnpm nx:pilot run core/voice-pool:test-device--dt2`): track 1 plays a 440 Hz sine and track 2 a 300 Hz sine from stock slots 1 and 2 (test/stock-pool); MIDI notes on channels 1 and 2. VOICES 1: mono, no slot moves. VOICES 4: a held C-E-G is three slots with their own pitch words and the three tones in the output; the same with three trig keys held in the KEYBOARD view. VOICES 16: 16 held notes fill the pool, track 2's note takes the oldest one after a fade (no sample step above the steady chord's), track 1's next note the next oldest; every note-off releases. A recorded chord plays back from its trig as three notes in one block. The DSP's cycles per block are read with no voice and with 16. A saved `voice/count` reaches the module at the boot. The menu rows are host tested (`runtime/platform/ui/host/tests/menu.rs`, `voices_*`).

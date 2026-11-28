@@ -680,6 +680,65 @@ static void jump_changed(void *ctx, int32_t on)
     dkrt_settings_put((const uint8_t *)JUMP_KEY, &v, 1);
 }
 
+/* ---- VOICES (core/voice-pool) ---------------------------------------------------------------------------------------- */
+
+#define VOICES_KEY "voice/count"
+
+/* The VOICES of the 16 tracks, 1 to 16. Read by the proofs. */
+int32_t DK_VOICES[16];
+static uint32_t
+    g_voices_ctl; /* voice_pool_info word 0: the module's switch, ctl(track, count); 0 without the module */
+static int g_voices_read;
+static dk_ui_menu *g_voices;
+#ifndef DK_CALL_VOICES
+#define DK_CALL_VOICES(a, k, v) ((uint32_t (*)(uint32_t, uint32_t))(uintptr_t)(a))((k), (v))
+#endif
+
+/* Once per boot: find the module's switch and give it the saved counts (1 when the key is unset). */
+static void voices_load(void)
+{
+    if (g_voices_read)
+        return;
+    g_voices_read = 1;
+    const uint32_t *info = dk_app_info("voice_pool_info");
+    if (!info || info[0] == 0 || info[1] < 1u)
+        return;
+    g_voices_ctl = info[0];
+    uint8_t v[16] = {0};
+    int ok = dk_app_settings_get(VOICES_KEY, v, 16) == 16;
+    for (uint32_t t = 0; t < 16; t++) {
+        DK_VOICES[t] = ok && v[t] >= 1 && v[t] <= 16 ? v[t] : 1;
+        DK_CALL_VOICES(g_voices_ctl, t, (uint32_t)DK_VOICES[t]);
+    }
+}
+
+/* A count changed: the switch at once, the key 2 s later (the settings record's delay). */
+static void voices_changed(void *ctx, int32_t n)
+{
+    uint32_t t = (uint32_t)(uintptr_t)ctx;
+    if (t > 15)
+        return;
+    DK_VOICES[t] = n;
+    if (g_voices_ctl)
+        DK_CALL_VOICES(g_voices_ctl, t, (uint32_t)n);
+    uint8_t v[16];
+    for (uint32_t i = 0; i < 16; i++)
+        v[i] = (uint8_t)DK_VOICES[i];
+    dkrt_settings_put((const uint8_t *)VOICES_KEY, v, 16);
+}
+
+static void fill_voices(dk_ui_menu *m, void *ctx)
+{
+    (void)ctx;
+    static const char *const names[16] = {"TRACK 1",  "TRACK 2",  "TRACK 3",  "TRACK 4",
+                                          "TRACK 5",  "TRACK 6",  "TRACK 7",  "TRACK 8",
+                                          "TRACK 9",  "TRACK 10", "TRACK 11", "TRACK 12",
+                                          "TRACK 13", "TRACK 14", "TRACK 15", "TRACK 16"};
+    for (uint32_t t = 0; t < 16; t++)
+        dk_ui_menu_add_value(m, names[t], &DK_VOICES[t], 1, 16, voices_changed,
+                             (void *)(uintptr_t)t);
+}
+
 static void fill_main(dk_ui_menu *m, void *ctx)
 {
     (void)ctx;
@@ -696,6 +755,8 @@ static void fill_main(dk_ui_menu *m, void *ctx)
     dk_ui_menu_add_action(m, "MODULES", open_modules, 0, 0);
     if (g_jump_ctl)
         dk_ui_menu_add_toggle(m, "DIRECT JUMP", &DK_JUMP, jump_changed, 0);
+    if (g_voices_ctl && g_voices)
+        dk_ui_menu_add_submenu(m, "VOICES", g_voices);
 }
 
 /* ---- ABOUT ----------------------------------------------------------------------------------------------------------- */
@@ -1822,6 +1883,9 @@ static const dk_ui_menu_desc modules_desc = {.name = "DigikitModulesMenu",
                                              .check = modules_check,
                                              .back = modules_back};
 
+static const dk_ui_menu_desc voices_desc = {
+    .name = "DigikitVoicesMenu", .title = "VOICES", .fill = fill_voices};
+
 static void open_main(void *ctx, int32_t arg)
 {
     (void)ctx;
@@ -1834,6 +1898,8 @@ static void open_main(void *ctx, int32_t arg)
         g_mem = dk_ui_menu_new(g_ui, &mem_desc);
         g_info = dk_ui_menu_new(g_ui, &info_desc);
         g_modules = dk_ui_menu_new(g_ui, &modules_desc);
+        if (g_voices_ctl)
+            g_voices = dk_ui_menu_new(g_ui, &voices_desc);
         g_main = dk_ui_menu_new(g_ui, &main_desc);
     }
     if (!g_main)
@@ -1849,6 +1915,7 @@ static void open_main(void *ctx, int32_t arg)
 void dk_app_settings_rows(uint8_t *settings_menu)
 {
     jump_load();
+    voices_load();
     dk_ui_stock_row(settings_menu, "DIGIKIT", open_main, 0);
 }
 

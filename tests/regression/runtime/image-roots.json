@@ -27,6 +27,11 @@
       "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/plock-class-step"]
     },
     {
+      "id": "voice-pool",
+      "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/ui", "core/voice-pool"],
+      "devices": ["dt2"]
+    },
+    {
       "id": "rt-usb-bulk",
       "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/usb-bulk"]
     },

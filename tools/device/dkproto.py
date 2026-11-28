@@ -360,4 +360,5 @@ SETTINGS_KEYS: tuple[tuple[str, str], ...] = (
     ("fx/route/", "route"),
     ("fx/send/", "u8x16"),
     ("seq/", "u8"),
+    ("voice/", "u8x16"),
 )

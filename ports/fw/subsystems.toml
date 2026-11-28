@@ -24,6 +24,7 @@ machine = "the machine framework: dispatch, names, per-type tables, the run-time
 filter = "the filter type: accessor, getter and setter, list, name, graph, loader bound"
 page = "parameter and FX pages"
 link = "the ColdFire side of the DSP link: block interrupt, frame call, records"
+voice = "the block interrupt's note gates and the block frame's track slots (voice allocation)"
 test = "anchors used only by test fixtures"
 seq = "the sequencer: the step interrupt, the pattern change and the play positions"
 util = "anything that fits nowhere else"

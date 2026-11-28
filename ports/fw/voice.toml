@@ -1,0 +1,175 @@
+# voice: the note gates of the block interrupt and the track slots of the block frame (DT2 1.17, docs/plans/voice-pool.md).
+# The block interrupt (vector 191, cf.link.fn.block_isr, h_strict e17112316e2cef97a3ebdd4ec57cc849) takes the sequencer's and the live note events,
+# keeps one gate per track and builds the frame the DSP gets at the next block: 16 track slots, slot t played by the DSP's voice pair 2t, 2t+1.
+# Names follow <cpu>.<subsystem>.<kind>.<name> (docs/design/firmware-decls.md). DT2 only: the Digitone II is not read. Every declaration is
+# codegen = false (dkfw and the runtime object do not change).
+
+[[value]]
+name = "cf.voice.value.frame"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x60, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The block frame the handler builds (0x802 bytes, sent at the start of the next block): word +0x02+2t the pitch, +0x34+2t the velocity, +0x54, +0x74, +0x94 (the machine type), +0xb4, +0x73c, +0x75c, +0x77c, +0x79c, +0x7bc per track; the 0x60-byte sound block at +0xda+0x60t; the track masks +0x22 trig, +0x24 release, +0x26 filter trig, +0x28 filter release, +0x73a the type-1 event. The anchor is the third `pea` of the frame call."
+
+[[value]]
+name = "cf.voice.value.pitch"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x6be, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The note of each track's last note-on, transposed and clamped to 0..127, << 16 (s32 x 16); the frame's pitch word is it plus the slide, >> 8."
+
+[[value]]
+name = "cf.voice.value.velocity"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x6f8, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The velocity of each track's last sample trig << 8 (u16 x 16), the frame's velocity word."
+
+[[value]]
+name = "cf.voice.value.gate"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x686, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Per track (s32 x 16): the priority of the note that holds the gate (1), 0 when none; a note event of a lower priority is dropped. The note itself is at +0x250 (s32 x 16, -1 when none)."
+
+[[value]]
+name = "cf.voice.value.amp_left"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0xbc, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Per track (s32 x 16): the ticks left of the sample trig's length, from the length table at the note-on; the handler subtracts the block's ticks and releases the gate when it reaches 0 (0: no length, the gate waits for a note-off). The filter gate's counters follow at +0x40."
+
+[[value]]
+name = "cf.voice.value.block_ticks"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0xb4, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The ticks of one block (s32), what the handler subtracts from the length counters every block."
+
+[[value]]
+name = "cf.voice.value.track_gates"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x1458, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "One bit per track (u16): the tracks whose gate is held, updated at the end of the frame build from the block's trigs and releases."
+
+[[site]]
+name = "cf.voice.site.note_on"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x794, len = 8 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "A note-on event in the block interrupt, after the note, velocity and length went into the track's words: `movea.l -0x64(a6),a1; move.l 0x38(a1),d1` (8 bytes) reload the event and its trig flags (0x80 sample trig, 0x200 filter trig, 0x400 LFO trig); d2 is the track and a5 the trig's first note entry (+2 note, +3 velocity, +4 length; the event's +0x1c the pattern's note pool, +0x20 the entry index or -1)."
+
+[[site]]
+name = "cf.voice.site.note_off"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x940, len = 6 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "A note-off event in the block interrupt: `mvs.b 2(a5),d0; move.l d0,-(sp)` (6 bytes) push the note for the event's release call; a0 is the event, d2 the track, a5 the note entry. The stock code then releases the track's gate only when the note is the one that holds it."
+
+[[site]]
+name = "cf.voice.site.frame_end"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x1456, len = 6 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The end of the frame build: `move.w track_gates,d1` (6 bytes) starts the update of the held gates; the frame for the next block is complete here (both paths of the USB branch join at the site)."
+
+[[hook]]
+name = "cf.voice.hook.note_on"
+site = "cf.voice.site.note_on"
+cpu = "cf"
+mode = "replace"
+tail = true
+exits = ["cf.voice.site.note_on + 8"]
+regs = { in = ["d2", "a5", "a6"], clobbers = ["d0", "d1", "a1", "ccr"] }   # exit with a1 = the event and d1 = its flags (the displaced loads)
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Each note-on of a track, before the trig flags are applied: a module may record the note (redo the two loads, exit 1)."
+
+[[hook]]
+name = "cf.voice.hook.note_off"
+site = "cf.voice.site.note_off"
+cpu = "cf"
+mode = "replace"
+tail = true
+exits = ["cf.voice.site.note_off + 6"]
+regs = { in = ["d2", "a0", "a5"], clobbers = ["d0", "d1", "a1", "ccr"] }   # exit with d0 = the note pushed (the displaced load and push)
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Each note-off of a track, whichever note holds the gate: a module may record it (redo the load and the push, exit 1)."
+
+[[hook]]
+name = "cf.voice.hook.frame_end"
+site = "cf.voice.site.frame_end"
+cpu = "cf"
+mode = "replace"
+tail = true
+exits = ["cf.voice.site.frame_end + 6"]
+regs = { in = [], clobbers = ["d0", "d1", "ccr"] }   # exit with d1 = track_gates (the displaced load)
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The finished frame of the next block: a module may move a track's slot words, sound block and mask bits to another slot (redo the load, exit 1)."
+
+# Live recording (the recorder FUN_40048fb2, h_strict 352d15c2...) asks `track_not_midi(obj, track)` before it stores a note played while others are
+# held: 1 (an audio track) replaces the trig's notes, 0 (a MIDI track) adds the note as the next of NOT2..NOT4 (0x40 + semitones from NOT1).
+[[site]]
+name = "cf.voice.site.rec_chord"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "352d15c2c4edd7717e1afa1924e2754a", offset = 0xa6, len = 6 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The recorder's `jsr track_not_midi` (6 bytes; obj and track on the stack) that picks replace (audio track) or chord (MIDI track) for a note recorded while others are held."
+
+[[hook]]
+name = "cf.voice.hook.rec_chord"
+site = "cf.voice.site.rec_chord"
+cpu = "cf"
+mode = "retarget"
+regs = { in = [], clobbers = ["ccr"] }
+handler = { sig = "u32 (void *obj, u32 track)", args = ["sp+4", "sp+8"] }
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Replace or chord for a note recorded while others are held: a module may answer chord (0) for an audio track."
+
+[[fn]]
+name = "cf.voice.fn.track_not_midi"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "u32 (void *obj, u32 track)"
+rule = { kind = "cf_func", hash = "3c913dbf102c1ca92387d34629c81aa8", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "1 for an audio track (bit `track` of the pattern's MIDI-track mask clear), else 0 (DT2 1.17 0x4003630c)."
