@@ -21,6 +21,14 @@ extern volatile int32_t
     vp_amp_left[32]; /* cf.voice.value.amp_left: [t] the amp length, [16 + t] the filter length */
 extern volatile int32_t vp_block_ticks;                       /* cf.voice.value.block_ticks */
 extern uint32_t vp_stock_not_midi(void *obj, uint32_t track); /* cf.voice.fn.track_not_midi */
+extern volatile uint32_t
+    vp_rec_lit; /* cf.link.site.reply_copy_lit: the literal is the address of the copy of the DSP's last reply record */
+
+/* The DSP's report of the slots whose amp envelope sounds (src/dsp/para.s): one word of the reply record, 0x5D01 << 16 | 16 bits. */
+#define REC_SND 0x5f4
+#define SND_MAGIC 0x5d01u
+static uint16_t g_snd;
+static uint8_t g_snd_ok;
 
 /* Frame layout (finding: docs/plans/voice-pool.md section 2). Byte offsets into the frame. */
 #define F_TRIG 0x22
@@ -129,6 +137,7 @@ uint32_t vp_stats[4]; /* note starts, steals (a gated note cut), fades, dropped 
 uint8_t vp_owner[16];
 uint8_t vp_gate[16];
 uint8_t vp_pair[16]; /* 1 while the slot carries a second note */
+uint32_t vp_snd;     /* the DSP's report word of the last block */
 uint8_t vp_vv[16];   /* the virtual voice (ANALOG) of the slot's first note */
 int16_t vp_fine[16]; /* its fine pitch sent to the DSP, 1/100 cent */
 
@@ -273,7 +282,12 @@ static uint32_t release_blocks(uint32_t r)
 /* A slot whose last note was released and may still sound (Nina style: these go after the free slots and before the held notes). */
 static inline int releasing(const voice *v)
 {
-    return !active(v) && v->used && g_now - v->t_off < v->win;
+    if (active(v) || !v->used)
+        return 0;
+    if (g_snd_ok) /* the DSP's own envelope: in release and above -60 dB */
+        return g_snd >> (uint32_t)(v - g_v) & 1;
+    return g_now - v->t_off <
+           v->win; /* no report (no core/dsp-voice in the image): the estimate from AMP REL */
 }
 static inline int is_free(const voice *v)
 {
@@ -429,6 +443,14 @@ void vp_frame(void)
     if (!g_init)
         init();
     g_now++;
+    {
+        const volatile uint16_t *rec = (const volatile uint16_t *)vp_rec_lit;
+        uint32_t w =
+            rec ? ((uint32_t)rec[REC_SND / 2] | ((uint32_t)rec[REC_SND / 2 + 1] << 16)) : 0;
+        g_snd_ok = (w >> 16) == SND_MAGIC;
+        g_snd = (uint16_t)w;
+        vp_snd = w;
+    }
     const int32_t q = vp_block_ticks;
     const uint16_t T = rd16(F_TRIG), R = rd16(F_REL), F = rd16(F_FTRIG), FR = rd16(F_FREL),
                    M = rd16(F_EVT1);

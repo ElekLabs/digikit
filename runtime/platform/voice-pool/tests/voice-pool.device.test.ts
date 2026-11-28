@@ -11,7 +11,7 @@ import { encodeSettings } from '@digi/regression/runtime/project-kit.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
-import { sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
+import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { dspBytes } from '@digi/regression/runtime/dsp-state.ts';
 import type { Rt } from '@digi/regression/runtime/panel-waits.ts';
@@ -708,3 +708,86 @@ test(
   },
   1_200_000,
 );
+
+/** AMP REL (CC 83) and the AMP envelope mode (CC 87: 0 or 1) of track 1 over its MIDI channel; the ColdFire smooths the value into the frame. */
+async function setAmp(rt: Rt, rel: number, mode: number) {
+  await sendCc(rt, 1, 83, rel);
+  await sendCc(rt, 1, 87, mode ? 127 : 0);
+  await rt.ui.wait({ ms: 200, why: 'the smoothed value reaches the frame' });
+}
+
+test(
+  'DT2 1.17 release-first across AMP REL: a slot is releasing while the DSP envelope sounds, free once it is below -60 dB',
+  async () => {
+    const rt = await loadSines('rel');
+    const report: Record<string, unknown>[] = [];
+    await setVoices(rt, 0, 16);
+    const snd = async () => (await u32(rt, planSymbol(kit.plan, 'vp_snd'))) >>> 0;
+    // mode 1 is ADSR (REL acts at the note-off), mode 0 AHD (the note-off does not end the hold and decay: REL has no effect)
+    const cases: [number, number][] = [
+      [0, 1],
+      [8, 1],
+      [16, 1],
+      [32, 1],
+      [64, 1],
+      [96, 1],
+      [127, 1],
+      [32, 0],
+      [127, 0],
+    ];
+    for (const [rel, mode] of cases) {
+      await setAmp(rt, rel, mode);
+      const relWord = await sound(rt, 0, 0x46);
+      const modeWord = await sound(rt, 0, 0x52);
+      const pad = [...Array(16).keys()].map((i) => 48 + i);
+      await notes(rt, 1, pad, true);
+      await rt.ui.wait({ ms: 100, why: 'the 16 notes sound' });
+      const log = (await pool(rt)).log.slice(-16);
+      const slotOf = new Map(log.map((l) => [l.note, l.slot]));
+      // two notes away from track 1's home slot (a free home slot goes first): y the older, let go second; x let go first
+      const away = pad.filter((n) => slotOf.get(n) !== 0);
+      const y = away[0]!;
+      const x = away[1]!;
+      const kx = slotOf.get(x)!;
+      const ky = slotOf.get(y)!;
+      expect((await snd()) >>> 16, 'the DSP reports the envelopes').toBe(0x5d01);
+      await sendNoteOff(rt, 1, x);
+      // the release of x: wait (bounded) until the DSP envelope is below -60 dB
+      let silentMs = -1;
+      for (let ms = 0; ms <= 6000; ms += 50) {
+        if (!((await snd()) >> kx & 1)) {
+          silentMs = ms;
+          break;
+        }
+        await rt.ui.wait({ ms: 50, why: 'the release of the first note' });
+      }
+      await sendNoteOff(rt, 1, y);
+      await rt.ui.wait({ ms: 10, why: 'the second release starts' });
+      const ySounds = ((await snd()) >> ky) & 1;
+      await sendNote(rt, 1, 90, 100);
+      await rt.ui.wait({ ms: 30, why: 'the new note' });
+      const took = (await pool(rt)).log.at(-1)!;
+      const want = silentMs >= 0 ? kx : ky;
+      report.push({ rel, mode, relWord, modeWord, silentMs, ySounds, kx, ky, took: took.slot, how: took.how });
+      expect(took.slot, `REL ${rel} mode ${mode}: ${silentMs >= 0 ? 'the silent slot is free and goes first' : 'both release: the oldest note'}`).toBe(want);
+      expect(took.how, 'no held note cut').toBe(0);
+      await notes(rt, 1, [...pad.filter((n) => n !== x && n !== y), 90], false);
+      await rt.ui.wait({ ms: 100, why: 'the releases' });
+    }
+    console.log(`VPREL ${JSON.stringify(report)}`);
+    record(kit.artifacts, 'voice-pool-rel', report);
+    const t = (r: number, mode = 1) => report.find((c) => c.rel === r && c.mode === mode)!.silentMs as number;
+    expect(t(0), 'REL 0: silent at once').toBeGreaterThanOrEqual(0);
+    expect(t(0), 'REL 0: within 200 ms').toBeLessThan(200);
+    expect(t(127), 'REL 127: never silent').toBe(-1);
+    const adsr = [0, 8, 16, 32, 64].map((r) => t(r));
+    for (let i = 1; i < adsr.length; i++) expect(adsr[i]!, `ADSR: a longer REL releases longer (${adsr.join(' ')})`).toBeGreaterThanOrEqual(adsr[i - 1]!);
+    expect(t(32, 0), 'AHD: REL does not change the tail').toBe(t(127, 0));
+    await setAmp(rt, 32, 0);
+    await setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('REL sweep');
+  },
+  1_800_000,
+);
+
+

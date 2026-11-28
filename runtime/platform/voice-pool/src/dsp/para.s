@@ -27,10 +27,15 @@
 #define FRAME_COPY 0x2558dc
 #define SND 0xda
 #define SND_STRIDE 0x60
+#define ENV_BASE 0x24e8cc                 // the amp envelopes, one 11-word record per voice (the engine 0x2412c8 + 0xd604; FUN_1c642a's call of FUN_1cbb57)
+#define ENV_STRIDE 0x2c
+#define REC_SND 0x5f4                     // the reply record word: row 17 (0x1c + 0x54 * 17) + 0x44
+#define SND_MAGIC 0x5d010000
 
 .SECTION/PM seg_pmco;
 .GLOBAL _vp_render;
 .EXTERN _vp_fw_render;
+.EXTERN _dv_rec;                          // core/dsp-voice: [0] this block's reply record, [1] the one before (written by core/dsp-link's tail)
 
 // _vp_scale: R4 = a voice record, R8 = x (float32 bits): the record's 64-bit step (+0x1a8 low, +0x1ac high, signed) times 2^x.
 _vp_scale:
@@ -118,7 +123,60 @@ _vp_render:
     R5 = R5 - R14;                        // v
     R0 = 31;
     R5 = R5 AND R0;
-    R6 = LSHIFT R5 BY -1;                 // k
+        R6 = LSHIFT R5 BY -1;                 // k
+    // the amp envelope of the slot (its even voice): a bit of _vp_snd while it sounds (stage below 5 and the level above -60 dB); after the last
+    // even voice (30) the 16 bits go into both reply records (row 17, the word at +0x44: unused by the DSP and by core/dsp-link's rows 1 to 16)
+    R0 = 1;
+    R0 = R5 AND R0;
+    IF NE JUMP _vp_r_env_done;
+    R1 = ENV_STRIDE;
+    R1 = R5 * R1 (SSI);
+    R0 = ENV_BASE;
+    R1 = R1 + R0;
+    I4 = R1;
+    R0 = DM(7, I4);                       // the stage: 3 sustain, 4 release, 5 done
+    R2 = 5;
+    COMP(R0, R2);
+    IF GE JUMP _vp_r_env_pub;
+    R0 = DM(10, I4);                      // the level (negated)
+    F0 = ABS F0;
+    R2 = 0x3a83126f;                      // 0.001 (-60 dB)
+    COMP(F0, F2);
+    IF LT JUMP _vp_r_env_pub;
+    R0 = 1;
+    R0 = LSHIFT R0 BY R6;
+    R1 = DM(_vp_snd);
+    R1 = R1 OR R0;
+    DM(_vp_snd) = R1;
+_vp_r_env_pub:
+    R0 = 30;
+    COMP(R5, R0);
+    IF NE JUMP _vp_r_env_done;
+    R1 = DM(_vp_snd);
+    R0 = SND_MAGIC;
+    R1 = R1 OR R0;
+    R0 = _dv_rec;
+    R0 = PASS R0;
+    IF EQ JUMP _vp_r_env_clr;             // without core/dsp-voice no record addresses: the ColdFire estimates
+        I4 = R0;
+    R0 = DM(0, I4);
+    R2 = DM(1, I4);
+    R3 = REC_SND;
+    R0 = PASS R0;
+    IF EQ JUMP _vp_r_env_b;
+    R0 = R0 + R3;
+    I4 = R0;
+    DM(0, I4) = R1;
+_vp_r_env_b:
+    R2 = PASS R2;
+    IF EQ JUMP _vp_r_env_clr;
+    R2 = R2 + R3;
+    I4 = R2;
+    DM(0, I4) = R1;
+_vp_r_env_clr:
+    R0 = 0;
+    DM(_vp_snd) = R0;
+_vp_r_env_done:
     R0 = SND_STRIDE;
     R6 = R6 * R0 (SSI);
     R0 = FRAME_COPY + SND + 0x12;
@@ -357,6 +415,7 @@ _vp_r_leave:
     DK_LEAVE(I3, 14);
 
 .SECTION/DM seg_dmda;
+.PKDATA _vp_snd, 4;                     // the slots whose amp envelope sounds, gathered over the voice loop
 .PKDATA _vp_st, 1024;                    // 32 voices x 8 words: generation + 1, active, first gain, second gain, g1 | g2 << 16, x
 .PKDATA _vp_tmp, 128;                    // the second note's block
 .PKDATA _vp_sh, 15104;                   // 32 shadow voice records of 0x1d8 bytes

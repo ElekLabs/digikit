@@ -34,6 +34,7 @@ vp_amp_left = "cf.voice.value.amp_left"
 vp_block_ticks = "cf.voice.value.block_ticks"
 vp_track_gates = "cf.voice.value.track_gates"
 vp_stock_not_midi = "cf.voice.fn.track_not_midi"
+vp_rec_lit = "cf.link.site.reply_copy_lit"
 vp_on_site = "cf.voice.site.note_on"
 vp_off_site = "cf.voice.site.note_off"
 vp_frame_site = "cf.voice.site.frame_end"
@@ -45,6 +46,7 @@ path = "build/voice-pool-dsp.dko.json"
 sources = ["src/dsp/para.s"]
 place = "dsp.l2"
 devices = ["dt2"]
+optional = ["_dv_rec"]
 
 [object.externs]
 _vp_fw_render = "dsp.voice.fn.render_entry"
