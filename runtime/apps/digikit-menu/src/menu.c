@@ -684,13 +684,21 @@ static void jump_changed(void *ctx, int32_t on)
 
 #define VOICES_KEY "voice/count"
 #define PARA_KEY "voice/para"
+#define ANALOG_KEY "voice/analog"
+#define VCM_KEY "voice/vcm"
 
 /* The VOICES of the 16 tracks, 1 to 16. Read by the proofs. */
 int32_t DK_VOICES[16];
 static uint32_t
     g_voices_ctl; /* voice_pool_info word 0: the module's switch, ctl(track, count); 0 without the module */
 static int g_voices_read;
-static dk_ui_menu *g_voices, *g_para;
+static dk_ui_menu *g_voices, *g_para, *g_analog, *g_vcm;
+/* ANALOG of the 16 tracks (0..127) and of ALL, the virtual voices of each track (4, 5, 6, 8 | 0x80 BACKTRACK; core/voice-pool). Read by the proofs. */
+int32_t DK_ANALOG[17];
+int32_t DK_VCM[16];
+static const char *const g_vcm_names[8] = {
+    "4 RR", "5 RR", "6 RR", "8 RR", "4 BACKTRACK", "5 BACKTRACK", "6 BACKTRACK", "8 BACKTRACK"};
+static const uint8_t g_vcm_codes[8] = {4, 5, 6, 8, 0x84, 0x85, 0x86, 0x88};
 /* PARA of the 16 tracks (core/voice-pool VP_PARA_*: OFF, TIME, TIME RTRG, DIST, DIST RTRG). Read by the proofs. */
 int32_t DK_PARA[16];
 static const char *const g_para_names[5] = {"OFF", "TIME", "TIME RTRG", "DIST", "DIST RTRG"};
@@ -719,6 +727,107 @@ static void voices_load(void)
     for (uint32_t t = 0; t < 16; t++) {
         DK_PARA[t] = ok && p[t] <= 4 ? p[t] : 0;
         DK_CALL_VOICES(g_voices_ctl, 16 + t, (uint32_t)DK_PARA[t]);
+    }
+    uint8_t a[16] = {0};
+    ok = dk_app_settings_get(ANALOG_KEY, a, 16) == 16;
+    for (uint32_t t = 0; t < 16; t++) {
+        DK_ANALOG[t] = ok && a[t] <= 127 ? a[t] : 0;
+        DK_CALL_VOICES(g_voices_ctl, 32 + t, (uint32_t)DK_ANALOG[t]);
+    }
+    uint8_t c[16] = {0};
+    ok = dk_app_settings_get(VCM_KEY, c, 16) == 16;
+    for (uint32_t t = 0; t < 16; t++) {
+        uint32_t n = c[t] & 0x7f;
+        DK_VCM[t] = ok && (n == 4 || n == 5 || n == 6 || n == 8) ? c[t] : 6;
+        DK_CALL_VOICES(g_voices_ctl, 48 + t, (uint32_t)DK_VCM[t]);
+    }
+}
+
+static void analog_save(void)
+{
+    uint8_t a[16];
+    for (uint32_t i = 0; i < 16; i++)
+        a[i] = (uint8_t)DK_ANALOG[i];
+    dkrt_settings_put((const uint8_t *)ANALOG_KEY, a, 16);
+}
+
+/* ANALOG changed: row ALL (ctx 16) sets every track, the other rows one track. */
+static void analog_changed(void *ctx, int32_t n)
+{
+    uint32_t t = (uint32_t)(uintptr_t)ctx;
+    if (t > 16 || n < 0 || n > 127)
+        return;
+    if (t == 16) {
+        for (uint32_t i = 0; i < 16; i++)
+            DK_ANALOG[i] = n;
+        if (g_voices_ctl)
+            DK_CALL_VOICES(g_voices_ctl, 64, (uint32_t)n);
+        if (g_analog)
+            dk_ui_menu_refresh(g_analog);
+    } else {
+        DK_ANALOG[t] = n;
+        if (g_voices_ctl)
+            DK_CALL_VOICES(g_voices_ctl, 32 + t, (uint32_t)n);
+    }
+    analog_save();
+}
+
+static void fill_analog(dk_ui_menu *m, void *ctx)
+{
+    (void)ctx;
+    static const char *const names[16] = {"TRACK 1",  "TRACK 2",  "TRACK 3",  "TRACK 4",
+                                          "TRACK 5",  "TRACK 6",  "TRACK 7",  "TRACK 8",
+                                          "TRACK 9",  "TRACK 10", "TRACK 11", "TRACK 12",
+                                          "TRACK 13", "TRACK 14", "TRACK 15", "TRACK 16"};
+    dk_ui_menu_add_value(m, "ALL", &DK_ANALOG[16], 0, 127, analog_changed, (void *)(uintptr_t)16);
+    for (uint32_t t = 0; t < 16; t++)
+        dk_ui_menu_add_value(m, names[t], &DK_ANALOG[t], 0, 127, analog_changed,
+                             (void *)(uintptr_t)t);
+}
+
+static void vcm_done(void *ctx, int32_t index)
+{
+    uint32_t t = (uint32_t)(uintptr_t)ctx;
+    if (t > 15 || index < 0 || index > 7)
+        return;
+    DK_VCM[t] = g_vcm_codes[index];
+    if (g_voices_ctl)
+        DK_CALL_VOICES(g_voices_ctl, 48 + t, (uint32_t)DK_VCM[t]);
+    uint8_t c[16];
+    for (uint32_t i = 0; i < 16; i++)
+        c[i] = (uint8_t)DK_VCM[i];
+    dkrt_settings_put((const uint8_t *)VCM_KEY, c, 16);
+    if (g_vcm)
+        dk_ui_menu_refresh(g_vcm);
+}
+
+static void vcm_pick(void *ctx, int32_t value)
+{
+    (void)value;
+    if ((uintptr_t)ctx < 16)
+        dk_ui_choice(g_ui, "ANALOG VOICES", g_vcm_names, 8, vcm_done, ctx);
+}
+
+/* One row per track: TRACK n, its virtual voices and their order (RR or BACKTRACK); YES picks. */
+static void fill_vcm(dk_ui_menu *m, void *ctx)
+{
+    (void)ctx;
+    static char rows[16][24];
+    for (uint32_t t = 0; t < 16; t++) {
+        uint32_t i = 0;
+        while (i < 8 && g_vcm_codes[i] != (uint8_t)DK_VCM[t])
+            i++;
+        txt x;
+        t_init(&x);
+        t_s(&x, "TRACK ");
+        t_num(&x, t + 1);
+        t_s(&x, " ");
+        t_s(&x, g_vcm_names[i < 8 ? i : 2]);
+        uint32_t j = 0;
+        for (; j + 1 < sizeof rows[0] && x.b[j]; j++)
+            rows[t][j] = x.b[j];
+        rows[t][j] = 0;
+        dk_ui_menu_add_action(m, rows[t], vcm_pick, (void *)(uintptr_t)t, 0);
     }
 }
 
@@ -813,6 +922,10 @@ static void fill_main(dk_ui_menu *m, void *ctx)
         dk_ui_menu_add_submenu(m, "VOICES", g_voices);
     if (g_voices_ctl && g_para)
         dk_ui_menu_add_submenu(m, "PARA", g_para);
+    if (g_voices_ctl && g_analog)
+        dk_ui_menu_add_submenu(m, "ANALOG", g_analog);
+    if (g_voices_ctl && g_vcm)
+        dk_ui_menu_add_submenu(m, "ANALOG VOICES", g_vcm);
 }
 
 /* ---- ABOUT ----------------------------------------------------------------------------------------------------------- */
@@ -1943,6 +2056,10 @@ static const dk_ui_menu_desc voices_desc = {
     .name = "DigikitVoicesMenu", .title = "VOICES", .fill = fill_voices};
 static const dk_ui_menu_desc para_desc = {
     .name = "DigikitParaMenu", .title = "PARA", .fill = fill_para};
+static const dk_ui_menu_desc analog_desc = {
+    .name = "DigikitAnalogMenu", .title = "ANALOG", .fill = fill_analog};
+static const dk_ui_menu_desc vcm_desc = {
+    .name = "DigikitVcmMenu", .title = "ANALOG VOICES", .fill = fill_vcm};
 
 static void open_main(void *ctx, int32_t arg)
 {
@@ -1958,8 +2075,11 @@ static void open_main(void *ctx, int32_t arg)
         g_modules = dk_ui_menu_new(g_ui, &modules_desc);
         if (g_voices_ctl)
             g_voices = dk_ui_menu_new(g_ui, &voices_desc);
-        if (g_voices_ctl)
+        if (g_voices_ctl) {
             g_para = dk_ui_menu_new(g_ui, &para_desc);
+            g_analog = dk_ui_menu_new(g_ui, &analog_desc);
+            g_vcm = dk_ui_menu_new(g_ui, &vcm_desc);
+        }
         g_main = dk_ui_menu_new(g_ui, &main_desc);
     }
     if (!g_main)

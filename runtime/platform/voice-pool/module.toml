@@ -23,7 +23,7 @@ ports = ["dt2-1.17"]
 
 [[object]]
 path = "build/voice-pool.dko.json"
-sources = ["src/hooks.s", "src/pool.c", "src/ctl.c"]
+sources = ["src/hooks.s", "src/pool.c", "src/analog.c", "src/ctl.c"]
 place = "cf.expansion"
 
 [object.externs]

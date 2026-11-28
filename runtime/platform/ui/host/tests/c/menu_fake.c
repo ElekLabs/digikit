@@ -59,6 +59,8 @@ static struct {
     uint8_t voices_key[16];
     uint32_t voices[16];
     uint32_t para[16];
+    uint32_t analog[16];
+    uint32_t vcm[16];
     int voices_calls;
     uint8_t last_put[16];
 } fk;
@@ -351,6 +353,19 @@ static uint32_t fake_jump_info[2];
 static uint32_t fake_voices_ctl(uint32_t key, uint32_t val)
 {
     fk.voices_calls++;
+    if (key >= 32 && key < 48) {
+        fk.analog[key - 32] = val;
+        return 0;
+    }
+    if (key >= 48 && key < 64) {
+        fk.vcm[key - 48] = val;
+        return 0;
+    }
+    if (key == 64) {
+        for (int i = 0; i < 16; i++)
+            fk.analog[i] = val;
+        return 0;
+    }
     if (key >= 16 && key < 32) {
         uint32_t old = fk.para[key - 16];
         if (val <= 4)
@@ -427,6 +442,14 @@ int fk_voices_of(int track)
 {
     return (int)fk.voices[track];
 }
+int fk_analog_of(int track)
+{
+    return (int)fk.analog[track];
+}
+int fk_vcm_of(int track)
+{
+    return (int)fk.vcm[track];
+}
 int fk_para_of(int track)
 {
     return (int)fk.para[track];
@@ -466,6 +489,10 @@ void fk_reset(void)
     g_voices_ctl = 0;
     g_voices_read = 0;
     g_voices = 0;
+    g_para = g_analog = g_vcm = 0;
+    memset(DK_PARA, 0, sizeof DK_PARA);
+    memset(DK_ANALOG, 0, sizeof DK_ANALOG);
+    memset(DK_VCM, 0, sizeof DK_VCM);
     settings_runs = settings_acts = 0;
     fk.arena_free = 512 * 1024;
     stock_fn = 0;

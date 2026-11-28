@@ -550,3 +550,161 @@ test(
   },
   1_200_000,
 );
+
+// ANALOG's design profiles (src/analog.c) at 127, as the frame must carry them: FLTR FREQ, ENV, AMP VOL and OVERDRIVE in 1/256 knob steps, the pitch
+// in 1/100 cent; the virtual voice sets of 4, 5, 6 and 8 voices.
+const PROFILE = {
+  cents: [0, 160, -230, 80, -110, 590, -340, -1000],
+  cutoff: [0, 307, -230, 102, -410, 742, -154, -1075],
+  env: [0, -205, 282, 77, -128, 563, -384, 717],
+  level: [0, -102, 77, -51, 128, -256, 51, -461],
+  drive: [0, 154, 358, 77, 256, 589, 26, 1024],
+};
+const SET6 = [0, 1, 2, 3, 4, 5];
+async function ctl(rt: Rt, sym: string, track: number, v: number) {
+  await rt.session.client.call('mem.cf.write', { addr: planSymbol(kit.plan, sym) + track, hex: v.toString(16).padStart(2, '0') });
+}
+/** A halfword of slot k's sound block in the DSP's copy of the frame (little endian). */
+async function sound(rt: Rt, k: number, off: number): Promise<number> {
+  return (await dspBytes(rt.session, DSP_FRAME + 0xda + 0x60 * k + off, 2)).readUInt16LE(0);
+}
+async function fine(rt: Rt, k: number): Promise<number> {
+  const w = await u32(rt, planSymbol(kit.plan, 'vp_fine') + ((2 * k) & ~3));
+  const h = k & 1 ? w & 0xffff : w >>> 16;
+  return (h << 16) >> 16;
+}
+async function vvOf(rt: Rt, k: number): Promise<number> {
+  return (await bytes(rt, planSymbol(kit.plan, 'vp_vv'), 16))[k]!;
+}
+/** The 64-bit step of voice v (signed, as a float). */
+async function step(rt: Rt, v: number): Promise<number> {
+  const b = await dspBytes(rt.session, VOICE_REC + 0x1d8 * v + 0x1a8, 8);
+  return b.readInt32LE(4) * 2 ** 32 + b.readUInt32LE(0);
+}
+
+test(
+  'DT2 1.17 ANALOG: 0 is the stock frame, fixed offsets per virtual voice in round robin and backtrack, the drift, with the pool and PARA',
+  async () => {
+    const rt = await loadSines('analog');
+    const report: Record<string, unknown> = {};
+    const settle = async (n: number) => {
+      await sendNote(rt, 1, n, 100);
+      await rt.ui.wait({ ms: 60, why: 'the note and the frame' });
+    };
+    // the stock words of track 1's slot, ANALOG never on
+    await settle(60);
+    const base = { freq: await sound(rt, 0, 0x22), env: await sound(rt, 0, 0x26), vol: await sound(rt, 0, 0x50), drive: await sound(rt, 0, 0x5c), magic: await sound(rt, 0, 0x14), step: await step(rt, 0) };
+    await sendNoteOff(rt, 1, 60);
+    await rt.ui.wait({ ms: 50, why: 'off' });
+
+    // 1. ANALOG 127, 6 round-robin voices, VOICES 1: each note takes the next virtual voice and carries its profile; the order repeats exactly.
+    await ctl(rt, 'vp_analog', 0, 127);
+    const seen: { vv: number; freq: number; env: number; vol: number; drive: number; fine: number; magic: number }[] = [];
+    for (let i = 0; i < 12; i++) {
+      await settle(60);
+      seen.push({ vv: await vvOf(rt, 0), freq: await sound(rt, 0, 0x22), env: await sound(rt, 0, 0x26), vol: await sound(rt, 0, 0x50), drive: await sound(rt, 0, 0x5c), fine: await fine(rt, 0), magic: (await sound(rt, 0, 0x14)) >> 8 });
+      if (i === 5) {
+        // the setter rebuilds the stock step every block before the render scales it: read until a read lands after the render
+        let st = await step(rt, 0);
+        for (let r = 0; r < 20 && st === base.step; r++) {
+          await rt.ui.wait({ ms: 1, why: 'a read after the render' });
+          st = await step(rt, 0);
+        }
+        report.step5 = { step: st, fine: await fine(rt, 0) };
+      }
+      await sendNoteOff(rt, 1, 60);
+      await rt.ui.wait({ ms: 30, why: 'off' });
+    }
+    report.rr = { base, seen };
+    const v0 = seen[0]!.vv;
+    expect(
+      seen.map((x) => x.vv),
+      'round robin over 6 virtual voices (the counter runs from the first note of the boot)',
+    ).toEqual(seen.map((_, i) => (v0 + i) % 6));
+    const clamp = (v: number) => Math.max(0, Math.min(0x7f00, v));
+    for (const x of seen) {
+      const p = SET6[x.vv]!;
+      expect(x.freq, `voice ${x.vv}: cutoff`).toBe(clamp(base.freq + PROFILE.cutoff[p]!));
+      expect(x.env, `voice ${x.vv}: env amount`).toBe(clamp(base.env + PROFILE.env[p]!));
+      expect(x.vol, `voice ${x.vv}: level`).toBe(clamp(base.vol + PROFILE.level[p]!));
+      expect(x.drive, `voice ${x.vv}: drive`).toBe(clamp(base.drive + PROFILE.drive[p]!));
+      expect(Math.abs(x.fine - PROFILE.cents[p]!), `voice ${x.vv}: pitch within the drift`).toBeLessThanOrEqual(45);
+    }
+    for (let i = 0; i < 6; i++) expect(seen[i + 6]!.freq, 'the same offsets on the next round').toBe(seen[i]!.freq);
+    // the DSP plays the fine pitch: voice 5's step against the stock step
+    const s5 = report.step5 as { step: number; fine: number };
+    const cents5 = 1200 * Math.log2(s5.step / base.step);
+    report.cents5 = cents5;
+    expect(Math.abs(cents5 - s5.fine / 100), 'the voice plays its fine pitch (cents)').toBeLessThan(0.05);
+
+    // 2. The drift: one held note, its fine pitch sampled for 2 s moves slowly by less than 1 cent.
+    await settle(60);
+    const drift: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      drift.push(await fine(rt, 0));
+      await rt.ui.wait({ ms: 100, why: 'the drift moves' });
+    }
+    await sendNoteOff(rt, 1, 60);
+    const range = Math.max(...drift) - Math.min(...drift);
+    const jump = Math.max(...drift.slice(1).map((v, i) => Math.abs(v - drift[i]!)));
+    report.drift = { drift, range, jump };
+    expect(range, 'the drift moves').toBeGreaterThan(0);
+    expect(range, 'by less than 1 cent').toBeLessThan(100);
+    expect(jump, 'slowly').toBeLessThan(20);
+
+    // 3. BACKTRACK with VOICES 4: three held notes on virtual voices 0, 1, 2; the second let go; the next note takes 1 (the lowest free).
+    await setVoices(rt, 0, 4);
+    await ctl(rt, 'vp_vcm', 0, 0x86);
+    await notes(rt, 1, [60, 64, 67], true, 20);
+    const held = (await pool(rt)).log.slice(-3);
+    const heldVv = [];
+    for (const l of held) heldVv.push(await vvOf(rt, l.slot));
+    await sendNoteOff(rt, 1, 64);
+    await rt.ui.wait({ ms: 30, why: 'the second note let go' });
+    await settle(71);
+    const nk = (await pool(rt)).log.at(-1)!.slot;
+    const back = await vvOf(rt, nk);
+    report.backtrack = { heldVv, back };
+    expect(heldVv, 'backtrack: the lowest free virtual voices').toEqual([0, 1, 2]);
+    expect(back, 'the next note takes the freed voice 1').toBe(1);
+    await notes(rt, 1, [60, 67, 71], false);
+    await rt.ui.wait({ ms: 200, why: 'the releases' });
+
+    // 4. With PARA: a paired note gets its own pitch offset; the shared filter keeps the host voice's.
+    await ctl(rt, 'vp_vcm', 0, 6);
+    await setVoices(rt, 0, 2);
+    await setPara(rt, 0, PARA.time);
+    await notes(rt, 1, [60, 72, 61], true, 20);
+    const pl = (await pool(rt)).log.at(-1)!;
+    const k = pl.slot;
+    const hostVv = await vvOf(rt, k);
+    const g3 = await sound(rt, k, 0x14 + 6);
+    const fine2 = ((g3 << 16) >> 16) >> 1;
+    const fine1 = await fine(rt, k);
+    const freqK = await sound(rt, k, 0x22);
+    report.para = { pl, hostVv, fine1, fine2, freqK };
+    expect(pl.how, 'the third note pairs').toBe(3);
+    expect(g3 & 1, 'the second note is on').toBe(1);
+    expect(fine2, 'the second note has its own pitch offset').not.toBe(fine1);
+    expect(freqK, "the voice's filter carries the host voice's cutoff").toBe(clamp(base.freq + PROFILE.cutoff[SET6[hostVv]!]!));
+    await notes(rt, 1, [60, 72, 61], false);
+    await rt.ui.wait({ ms: 200, why: 'the releases' });
+
+    // 5. ANALOG 0 again: the stock words, no fine pitch.
+    await ctl(rt, 'vp_analog', 0, 0);
+    await setPara(rt, 0, PARA.off);
+    await setVoices(rt, 0, 1);
+    await settle(60);
+    const off = { freq: await sound(rt, 0, 0x22), vol: await sound(rt, 0, 0x50), magic: await sound(rt, 0, 0x14), step: await step(rt, 0) };
+    report.off = off;
+    await sendNoteOff(rt, 1, 60);
+    expect(off.freq, 'ANALOG 0: the stock cutoff').toBe(base.freq);
+    expect(off.vol, 'ANALOG 0: the stock level').toBe(base.vol);
+    expect(off.magic, 'ANALOG 0: no words for the DSP').toBe(base.magic);
+    expect(off.step, 'ANALOG 0: the stock step').toBe(base.step);
+    record(kit.artifacts, 'voice-pool-analog', report);
+    console.log(`VPANALOG ${JSON.stringify(report)}`);
+    await rt.session.expectNoFault('ANALOG');
+  },
+  1_200_000,
+);

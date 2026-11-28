@@ -13,6 +13,8 @@ The DSP plays block-frame slot k on its voice pair 2k, 2k+1; the block interrupt
 
 `voice_pool_ctl(track, count)` sets a count (the info table entry `voice_pool_info`); the DIGIKIT menu shows the VOICES rows only when the entry is there, applies the saved key `voice/count` (16 bytes) when the boot builds the SETTINGS list and saves it on every change.
 
+ANALOG (SETTINGS > DIGIKIT > ANALOG: ALL and TRACK 1..16, 0..127; ANALOG VOICES: per track 4, 5, 6 or 8 virtual voices, RR or BACKTRACK) is voice component modelling after voicecomponentmodeling.com: each virtual voice has a fixed, curated set of component offsets (pitch up to about 10 cents, a key-tracking pitch error, filter cutoff, filter envelope amount and times, amp envelope, level, drive) and a slow pitch drift under 1 cent, all scaled by ANALOG; 0 is the stock frame. The offsets go into the slot's sound block (`src/analog.c`); the fine pitch is applied by the DSP hook to the voice's step.
+
 ## Include it
 
 ```sh

@@ -90,10 +90,37 @@ plays at 0.75 (-2.5 dB) so two notes do not clip; a voice without a second note 
   cycles per second note (two stock renders, one per voice of the pair, and the mix). 219 000 cycles (33 % of the 666 667-cycle block) are left, so all
   16 extra notes fit with more than the 10 % margin; the extra-note count needs no limit. An idle voice costs about 25 instructions for the check.
 - Settings: `voice_pool_ctl` keys 16..31 = the PARA of track key - 16 (0..4); settings key `voice/para` (16 bytes).
-- **[O]** The second note's sampler stage has no amp of its own (its velocity is not applied; the pair gain is fixed). ANALOG (section 10) gives it its
+- **[O]** The second note's sampler stage has no amp of its own (its velocity is not applied; the pair gain is fixed). ANALOG (section 8) gives it its
   own pitch offset. On hardware the cycle count of the second render is not measured.
 
-## 8. Risks and open items
+## 8. ANALOG: voice component modelling **[D]** (emulator)
+
+Built, after the method of Voice Component Modeling (VCM, https://www.voicecomponentmodeling.com): an analog polysynth's voices differ because
+their components differ, and the differences are fixed per voice board, not random per note. SETTINGS > DIGIKIT > ANALOG (ALL, then TRACK 1..16,
+0..127; ALL sets every track) and ANALOG VOICES (per track 4, 5, 6 or 8 virtual voices, RR or BACKTRACK; default 6 RR). 0 is the stock frame.
+
+- Virtual voices: each track has x of them, each with a fixed, curated offset profile at ANALOG 127 (`src/analog.c`, `PROFILES`; most voices near
+  nominal, two outliers, as in VCM's Memorymoog model; the sets of 4 and 5 keep the outliers): pitch (at most 10 cents), a key-tracking pitch
+  error that grows linearly away from C4 (at most 3.6 cents at five octaves), FLTR FREQ, FLTR ENV depth, FLTR ATK/DEC/REL, AMP ATK/DEC/REL, AMP VOL
+  and the FX OVERDRIVE (DRIVE), each at most about 4 knob steps. ANALOG scales them linearly.
+- Drift (VCM's measured VCO jitter): two slow sines per virtual voice (about 14 s and 5.5 s periods, phases fixed per track and voice), 0.25 + 0.20
+  cents at 127: under 1 cent from the lowest to the highest, smooth (the pitch is sent every block), not per note.
+- Allocation: a note's virtual voice is the track's next (round robin, wrapping at x: VCM's key-step reset) or, with BACKTRACK, the lowest one
+  that none of the track's sounding notes holds (Jupiter-8 style). Mono tracks (VOICES 1) advance it with every note; with the pool each slot keeps
+  its note's virtual voice; with PARA the second note gets its own (its own pitch offset), the shared filter, envelopes, level and drive keep the
+  host voice's.
+- Where: the ColdFire adds the component offsets to the slot's sound block words (clamped to 0..0x7f00) after the pool built the slot; the pitch
+  goes to the DSP as a fine offset in 1/100 cent in the slot words of section 7 (g4 for the first note, g3 >> 1 for the second), and
+  `src/dsp/para.s` scales the voice's 64-bit step by 2^(cents / 1200) before the stock renderer runs (the stock setter rebuilds the step every
+  block, so nothing accumulates). The pitch word of the frame (1/256 semitone, 0.39 cent) is too coarse for the drift. Machines that the stock
+  sample renderer does not play (STRETCH) or that use the slice words (types 4, 6) get the component offsets but no fine pitch.
+- Cost: the ColdFire computes the offsets per sounding voice per block (two table reads and a parabola sine for the drift); the DSP scales one step
+  per voice with ANALOG on (an exp2 and a 64-bit float multiply, about 60 instructions).
+- Settings: `voice_pool_ctl` keys 32..47 (ANALOG per track), 48..63 (count | 0x80 BACKTRACK), 64 (ALL); keys `voice/analog`, `voice/vcm`.
+- **[O]** The profile magnitudes are curated by ear-free design, not measured from a synth; the knob-step offsets act on the stock parameter curves
+  (a FREQ step is not a fixed number of cents). The amp envelope offsets apply to ATK, DEC and REL together.
+
+## 9. Risks and open items
 
 - **[O]** Hardware: nothing has run on a Digitakt II.
 - Sound parameters are per track: all voices of a track follow its knobs, p-locks and LFOs; a p-lock on a later trig changes the earlier notes still sounding. Per-voice p-locks would need a snapshot of the sound block at the trig.
@@ -106,7 +133,7 @@ plays at 0.75 (-2.5 dB) so two notes do not clip; a voice without a second note 
 - DN2: not read. The Digitone II has its own allocator.
 - Port: a future DT2 OS moves the sites; the strict hashes then no longer resolve and the module is refused for that port.
 
-## 9. Tests
+## 10. Tests
 
 - PARA device test (same file, third case): VOICES 16 and PARA TIME, 32 held notes: 16 voices held, every one with a second note (no retrig), no steal, all 32 tones present, peak 0.12; a 33rd note steals. VOICES 2: TIME pairs a third note with the voice of the latest note, DIST with the nearest in pitch. TIME keeps the first note's cursor running, TIME RTRG restarts it. The first note let go, the voice stays held by the second; no step above the steady level when the second joins. 32 notes: 447 536 DSP cycles per block, below 90 % of the budget.
 - Device test `runtime/platform/voice-pool/tests/voice-pool.device.test.ts` (slot words read from the DSP's copy of the frame, DM `0x2558dc`, halfwords little endian: what the DSP played; a peek of the ColdFire frame can land between the stock build and the hook) (`pnpm nx:pilot run core/voice-pool:test-device--dt2`, image set `voice-pool`, about 4 minutes): 440 Hz on track 1 and 300 Hz on track 2 (stock slots 1 and 2 through test/stock-pool), USB MIDI. VOICES 1: three held notes, the last one sounds, no slot moves. VOICES 4: C-E-G on slots 0, 1, 2 with pitch words 0x3c00, 0x4000, 0x4300, sample slot 1 each, the three tones present. KEYBOARD view, TRIG 9, 11, 13 held: notes 60, 64, 67 on three slots, released when let go. VOICES 16: 16 held notes fill every slot (order 0, 3, 4, ..., 15, 1, 2: free slots by release age); track 2's note takes slot 0 (the oldest) after the fade and sounds with sample 2; track 1's 17th note takes slot 3 (the next oldest); every note-off releases. Release first: 16 held notes, three let go (the 4th, 6th and 9th), two new notes take the 4th's and the 6th's slots (the oldest releasing notes) with no cut, the 13 held notes keep their slots. Live recording of a held chord, played back: three notes in one block on three slots. DSP cycles: section 6. A saved `voice/count` reaches the module at the boot.

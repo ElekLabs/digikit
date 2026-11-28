@@ -4,12 +4,34 @@
 
 #include "pool.h"
 
-#pragma GCC optimize("no-jump-tables")
+#pragma GCC optimize("no-jump-tables", "no-tree-loop-distribute-patterns")
 
 /* Key 0..15: the VOICES of that track; val 1..16 sets it, another value changes nothing; returns the old count (1 to 16). Key 16..31: the PARA of
-   track key - 16; val 0..4 (VP_PARA_*) sets it; returns the old mode. RAM only, VOICES 1 and PARA OFF at every boot. Other keys return 0. */
+      track key - 16; val 0..4 (VP_PARA_*) sets it; returns the old mode. Key 32..47: the ANALOG of track key - 32 (0..127). Key 48..63: the virtual
+   voices of track key - 48: 4, 5, 6 or 8, | 0x80 for BACKTRACK. Key 64: ANALOG of every track (returns track 1's old value). RAM only, VOICES 1,
+   PARA OFF, ANALOG 0 and 6 round-robin voices at every boot. Other keys return 0. */
 uint32_t voice_pool_ctl(uint32_t key, uint32_t val)
 {
+    if (key >= 32u && key < 48u) {
+        uint32_t old = vp_analog[key - 32u];
+        if (val <= 127u)
+            vp_analog[key - 32u] = (uint8_t)val;
+        return old;
+    }
+    if (key >= 48u && key < 64u) {
+        uint32_t t = key - 48u, old = vp_vcm_count(t) | (vp_vcm[t] & VP_VCM_BACKTRACK),
+                 n = val & 0x7fu;
+        if (val <= 0xffu && (n == 4u || n == 5u || n == 6u || n == 8u))
+            vp_vcm[t] = (uint8_t)val;
+        return old;
+    }
+    if (key == 64u) {
+        uint32_t old = vp_analog[0];
+        if (val <= 127u)
+            for (uint32_t t = 0; t < 16u; t++)
+                vp_analog[t] = (uint8_t)val;
+        return old;
+    }
     if (key >= 16u && key < 32u) {
         uint32_t old = vp_para[key - 16u];
         if (val <= VP_PARA_DIST_RTRG)

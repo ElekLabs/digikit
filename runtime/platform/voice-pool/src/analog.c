@@ -1,0 +1,128 @@
+/* core/voice-pool: ANALOG, voice component modelling (docs/plans/voice-pool.md section 8; the method of voicecomponentmodeling.com).
+   Each track has x virtual voices (4, 5, 6 or 8; default 6), each with a fixed, curated set of component offsets: most near nominal, one or two
+   further off, as in VCM's Memorymoog model. A note takes the next virtual voice (round robin, wrapping at x) or the lowest one its track does not
+   hold (BACKTRACK, Jupiter-8 style). ANALOG (0..127 per track) scales every offset linearly; 0 is the stock frame. Offsets: pitch (at most about
+   10 cents) and a pitch error that grows across the keyboard, filter cutoff, filter envelope amount and its attack, decay and release, the amp
+   envelope, the level and the drive; plus a slow drift of the pitch, under 1 cent in all at 127 (VCM's measured VCO jitter). The pitch goes to
+   the DSP as a fine offset (src/dsp/para.s scales the voice's step), the rest are added to the slot's sound block words. */
+#include <stdint.h>
+
+#include "pool.h"
+
+#pragma GCC optimize("no-jump-tables", "no-tree-loop-distribute-patterns")
+
+uint8_t vp_analog[16]; /* ANALOG per track, 0..127 */
+uint8_t vp_vcm[16];    /* virtual voices (4, 5, 6, 8; 0 = 6) | VP_VCM_BACKTRACK */
+static uint8_t g_rr[16];
+
+/* The profiles of the eight virtual voices at ANALOG 127, in 1/256 knob steps (the words are knob << 8), the pitch in 1/100 cent. Voice 0 is
+   nominal; 5 and 7 are the outliers. */
+typedef struct {
+    int16_t cents;    /* pitch */
+    int16_t keytrack; /* pitch error at 60 semitones from C4, growing linearly */
+    int16_t cutoff;   /* FLTR FREQ */
+    int16_t env;      /* FLTR ENV depth */
+    int16_t fenv;     /* FLTR ATK, DEC, REL */
+    int16_t aenv;     /* AMP ATK, DEC, REL */
+    int16_t level;    /* AMP VOL */
+    int16_t drive;    /* FX OVERDRIVE */
+} profile;
+
+static const profile PROFILES[8] = {
+    {0, 0, 0, 0, 0, 0, 0, 0},
+    {160, 90, 307, -205, 230, -154, -102, 154},
+    {-230, -70, -230, 282, -205, 179, 77, 358},
+    {80, 40, 102, 77, 102, 77, -51, 77},
+    {-110, -140, -410, -128, 333, -256, 128, 256},
+    {590, 280, 742, 563, -486, 410, -256, 589},
+    {-340, 50, -154, -384, 179, -102, 51, 26},
+    {-1000, -360, -1075, 717, 666, -563, -461, 1024},
+};
+
+/* Which profiles x virtual voices use: the outliers stay in every set. */
+static const uint8_t SETS[4][8] = {
+    {0, 1, 2, 5},             /* 4 */
+    {0, 1, 2, 3, 5},          /* 5 */
+    {0, 1, 2, 3, 4, 5},       /* 6 */
+    {0, 1, 2, 3, 4, 5, 6, 7}, /* 8 */
+};
+
+uint32_t vp_vcm_count(uint32_t t)
+{
+    uint32_t n = vp_vcm[t] & 0x0f;
+    return n == 4 || n == 5 || n == 8 ? n : 6;
+}
+
+static const profile *prof(uint32_t t, uint32_t vv)
+{
+    uint32_t n = vp_vcm_count(t);
+    uint32_t set = n == 4 ? 0 : n == 5 ? 1 : n == 8 ? 3 : 2;
+    return &PROFILES[SETS[set][vv % n]];
+}
+
+/* The virtual voice of a new note of `t`; `held` has bit i set for each virtual voice the track's sounding notes hold. */
+uint32_t vp_analog_assign(uint32_t t, uint32_t held)
+{
+    uint32_t n = vp_vcm_count(t);
+    if (vp_vcm[t] & VP_VCM_BACKTRACK) {
+        for (uint32_t i = 0; i < n; i++)
+            if (!(held >> i & 1))
+                return i;
+    }
+    uint32_t vv = g_rr[t] % n;
+    g_rr[t] = (uint8_t)((vv + 1) % n);
+    return vv;
+}
+
+/* A slow sine of the phase (32-bit), as a Q14 value: a parabola, |error| < 6 %. */
+static int32_t slow_sin(uint32_t ph)
+{
+    int32_t x = (int32_t)(ph >> 17) - 16384; /* -16384 .. 16383 across the period */
+    int32_t a = x < 0 ? -x : x;
+    int32_t y = (x * (16384 - a)) >> 12; /* 4 x (1 - |x|): -16384 .. 16384 */
+    return -y;
+}
+
+/* The pitch offset of a note in 1/100 cent: the voice's offset, its key-tracking error at transposed note `pn` and the drift at block `now`. */
+int32_t vp_analog_cents(uint32_t t, uint32_t vv, uint32_t pn, uint32_t now)
+{
+    uint32_t a = vp_analog[t];
+    if (!a)
+        return 0;
+    const profile *p = prof(t, vv);
+    int32_t c = p->cents + (p->keytrack * ((int32_t)pn - 60)) / 60;
+    /* drift: two slow sines per virtual voice (about 0.07 and 0.2 Hz at 1500 blocks a second), 25 + 20 hundredths of a cent at 127: under 1 cent
+       from the lowest to the highest */
+    uint32_t k = t * 8u + vv;
+    uint32_t r1 = 200000u + 37000u * (k % 7u), r2 = 520000u + 61000u * (k % 5u);
+    int32_t d =
+        (25 * slow_sin(now * r1 + k * 0x9e3779b9u) + 20 * slow_sin(now * r2 + k * 0x7f4a7c15u)) >>
+        14;
+    return ((c + d) * (int32_t)a) / 127;
+}
+
+static void add(volatile uint8_t *snd, uint32_t off, int32_t d)
+{
+    volatile uint16_t *w = (volatile uint16_t *)(snd + off);
+    int32_t v = (int32_t)*w + d;
+    *w = (uint16_t)(v < 0 ? 0 : v > 0x7f00 ? 0x7f00 : v);
+}
+
+/* Adds the voice's component offsets to a slot's sound block (the block offsets of docs/plans/voice-pool.md section 2). */
+void vp_analog_sound(uint32_t t, uint32_t vv, volatile uint8_t *snd)
+{
+    int32_t a = vp_analog[t];
+    if (!a)
+        return;
+    const profile *p = prof(t, vv);
+    add(snd, 0x22, p->cutoff * a / 127); /* FREQ */
+    add(snd, 0x26, p->env * a / 127);    /* ENV depth */
+    add(snd, 0x2a, p->fenv * a / 127);   /* FLTR ATK */
+    add(snd, 0x2c, p->fenv * a / 127);   /* FLTR DEC */
+    add(snd, 0x30, p->fenv * a / 127);   /* FLTR REL */
+    add(snd, 0x3e, p->aenv * a / 127);   /* AMP ATK */
+    add(snd, 0x42, p->aenv * a / 127);   /* AMP DEC */
+    add(snd, 0x46, p->aenv * a / 127);   /* AMP REL */
+    add(snd, 0x50, p->level * a / 127);  /* VOL */
+    add(snd, 0x5c, p->drive * a / 127);  /* OVERDRIVE */
+}

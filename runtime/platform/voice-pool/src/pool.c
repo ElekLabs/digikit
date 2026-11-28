@@ -11,7 +11,7 @@
 
 #include "pool.h"
 
-#pragma GCC optimize("no-jump-tables")
+#pragma GCC optimize("no-jump-tables", "no-tree-loop-distribute-patterns")
 
 /* Anchors (module.toml [object.externs]). */
 extern volatile uint8_t vp_frame_buf[];   /* cf.voice.value.frame: the frame of the next block */
@@ -91,6 +91,9 @@ typedef struct {
     uint8_t p_pn;
     int32_t p_acd;
     uint32_t p_t_on;
+    /* ANALOG: the virtual voice of each note */
+    uint8_t vv;
+    uint8_t p_vv;
 } voice;
 
 typedef struct {
@@ -126,6 +129,8 @@ uint32_t vp_stats[4]; /* note starts, steals (a gated note cut), fades, dropped 
 uint8_t vp_owner[16];
 uint8_t vp_gate[16];
 uint8_t vp_pair[16]; /* 1 while the slot carries a second note */
+uint8_t vp_vv[16];   /* the virtual voice (ANALOG) of the slot's first note */
+int16_t vp_fine[16]; /* its fine pitch sent to the DSP, 1/100 cent */
 
 static inline uint16_t rd16(uint32_t off)
 {
@@ -142,11 +147,15 @@ static inline uint32_t lim(uint32_t t)
 
 /* Can a note of the track pair onto one of its voices? PARA on, and a machine the stock sample renderer plays that keeps no per-track cursor
    state of its own (types 0, 1, 3 and 5; STRETCH, the slice machines and the run-time machines do not pair). */
+static int type_ok(uint32_t t)
+{
+    uint32_t type = rd16(WORD_OFF[W_TYPE] + 2 * t);
+    return type == 0 || type == 1 || type == 3 || type == 5;
+}
 static int para_ok(uint32_t t)
 {
-    uint32_t m = vp_para[t], type = rd16(WORD_OFF[W_TYPE] + 2 * t);
-    return m >= VP_PARA_TIME && m <= VP_PARA_DIST_RTRG &&
-           (type == 0 || type == 1 || type == 3 || type == 5);
+    uint32_t m = vp_para[t];
+    return m >= VP_PARA_TIME && m <= VP_PARA_DIST_RTRG && type_ok(t);
 }
 static inline int para_rtrg(uint32_t t)
 {
@@ -354,6 +363,22 @@ static uint32_t pick(uint32_t track, uint32_t taken, uint32_t pn, int *pair)
     return track;
 }
 
+/* The virtual voices (ANALOG) the sounding notes of `t` hold, but voice `skip`'s first note. */
+static uint32_t vv_held(uint32_t t, const voice *skip)
+{
+    uint32_t m = 0;
+    for (uint32_t k = 0; k < 16; k++) {
+        const voice *v = &g_v[k];
+        if (v->owner != t)
+            continue;
+        if (v != skip && v->n1 && v->gate)
+            m |= 1u << v->vv;
+        if (v->p_on && v->p_gate)
+            m |= 1u << v->p_vv;
+    }
+    return m;
+}
+
 static void start(voice *v, uint32_t track, int8_t note, uint32_t pn, uint16_t vel, int32_t acd,
                   uint32_t flags, int32_t fcd)
 {
@@ -372,6 +397,7 @@ static void start(voice *v, uint32_t track, int8_t note, uint32_t pn, uint16_t v
     v->p_on = 0;
     v->p_gate = 0;
     v->p_cur = 0;
+    v->vv = (uint8_t)vp_analog_assign(track, vv_held(track, v));
 }
 
 /* Bits of `mask` (one per track) moved to the slots of each track's latest note-on. */
@@ -498,6 +524,7 @@ void vp_frame(void)
                 v->p_pn = (uint8_t)pn;
                 v->p_acd = e->acd;
                 v->p_t_on = g_now;
+                v->p_vv = (uint8_t)vp_analog_assign(t, vv_held(t, 0));
                 if (para_rtrg(
                         t)) { /* RTRG: the voice's envelopes start again (the first note's sample too) */
                     trig |= (uint16_t)(1u << k);
@@ -601,7 +628,8 @@ void vp_frame(void)
     uint32_t stock = 1;
     for (uint32_t k = 0; k < 16 && stock; k++) {
         const voice *v = &g_v[k];
-        if (v->owner != k || v->pend || (!v->cur && active(v)) || v->p_on)
+        if (v->owner != k || v->pend || (!v->cur && active(v)) || v->p_on ||
+            (v->used && vp_analog[v->owner]))
             stock = 0;
     }
     if (stock) { /* the stock frame is right as it is; the latest notes take their pitch from it (it freezes when a newer note comes) */
@@ -671,18 +699,29 @@ void vp_frame(void)
             wr16(F_SOUND + SOUND_LEN * k + SOUND_VOL, 0);
             mod |= (uint16_t)(1u << k);
         }
-        if (v->p_on && !v->pend &&
-            para_ok(v->owner)) { /* the second note for the DSP (src/dsp/para.s) */
+        int32_t f1 = 0, f2 = 0;
+        if (v->used && !v->pend &&
+            vp_analog[v->owner]) { /* ANALOG: the voice's components, its notes' fine pitch */
+            vp_analog_sound(v->owner, v->vv, vp_frame_buf + F_SOUND + SOUND_LEN * k);
+            f1 = vp_analog_cents(v->owner, v->vv, v->pn, g_now);
+            if (v->p_on)
+                f2 = vp_analog_cents(v->owner, v->p_vv, v->p_pn, g_now);
+            mod |= (uint16_t)(1u << k);
+        }
+        int second = v->p_on && !v->pend && para_ok(v->owner);
+        if ((second || f1) && type_ok(v->owner)) { /* the words of src/dsp/para.s */
             uint32_t g = F_SOUND + SOUND_LEN * k + GAP_LO;
             uint16_t g0 = (uint16_t)(PARA_MAGIC | v->p_gen);
             wr16(g, g0);
             wr16(g + 2, (uint16_t)(((int32_t)v->p_pn - (int32_t)v->pn) << 8));
             wr16(g + 4, PARA_GAIN);
-            wr16(g + 6, 1);
-            wr16(g + 8, 0);
+            wr16(g + 6, (uint16_t)((second ? 1 : 0) | (f2 << 1)));
+            wr16(g + 8, (uint16_t)f1);
             wr16(g + 10, (uint16_t)(g0 ^ PARA_CHECK));
             mod |= (uint16_t)(1u << k);
         }
+        vp_vv[k] = v->vv;
+        vp_fine[k] = (int16_t)f1;
         vp_owner[k] = v->owner;
         vp_gate[k] = v->gate;
         vp_pair[k] = v->p_on;

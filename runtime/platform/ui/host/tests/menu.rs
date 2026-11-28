@@ -50,6 +50,8 @@ extern "C" {
     fn fk_voices_of(track: c_int) -> c_int;
     fn fk_voices_calls() -> c_int;
     fn fk_para_of(track: c_int) -> c_int;
+    fn fk_analog_of(track: c_int) -> c_int;
+    fn fk_vcm_of(track: c_int) -> c_int;
     fn fk_last_put(i: c_int) -> c_int;
 }
 
@@ -237,6 +239,42 @@ fn para_rows_pick_a_mode_per_track() {
     pick_choice(3);
     assert_eq!(unsafe { fk_para_of(2) }, 3, "DIST for track 3");
     assert_eq!(labels()[2], "TRACK 3 DIST");
+}
+
+/// ANALOG: ALL and one value row per track; ALL sets every track. ANALOG VOICES: one row per track, YES picks the count and the order.
+#[test]
+fn analog_rows_set_the_amount_and_the_virtual_voices() {
+    let _g = digikit();
+    unsafe { fk_voices(1, 0, std::ptr::null()) };
+    open_digikit();
+    assert_eq!(labels()[6], "ANALOG");
+    assert_eq!(labels()[7], "ANALOG VOICES");
+    assert_eq!(
+        unsafe { fk_vcm_of(3) },
+        6,
+        "6 round-robin voices at the boot"
+    );
+    press_yes(6);
+    assert_eq!(labels()[0], "ALL");
+    turn(0, 5);
+    assert_eq!(
+        unsafe { (fk_analog_of(0), fk_analog_of(15)) },
+        (5, 5),
+        "ALL sets every track"
+    );
+    turn(3, 2);
+    assert_eq!(
+        unsafe { (fk_analog_of(2), fk_analog_of(0)) },
+        (7, 5),
+        "a track row sets that track"
+    );
+    press_no();
+    press_yes(7);
+    assert_eq!(labels()[1], "TRACK 2 6 RR");
+    press_yes(1);
+    pick_choice(7);
+    assert_eq!(unsafe { fk_vcm_of(1) }, 0x88, "8 BACKTRACK");
+    assert_eq!(labels()[1], "TRACK 2 8 BACKTRACK");
 }
 
 #[test]

@@ -567,7 +567,7 @@
   "runtime/platform/voice-pool/src/dsp/para.s": 1,
   "runtime/platform/voice-pool/src/hooks.s": 1,
   "runtime/platform/voice-pool/src/pool.c": 2,
-  "runtime/platform/voice-pool/tests/voice-pool.device.test.ts": 8,
+  "runtime/platform/voice-pool/tests/voice-pool.device.test.ts": 9,
   "sdk/README.md": 3,
   "sdk/dsp/README.md": 17,
   "sdk/include/dk/core/status.h": 1,

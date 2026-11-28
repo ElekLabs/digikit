@@ -4,189 +4,231 @@
  "relocs": [
   {
    "addend": 0,
-   "offset": 41,
+   "offset": 68,
    "section": "seg_pmco",
-   "symbol": "_vp_fw_render",
+   "symbol": "_vp_s_pos",
    "type": "sharc.abs24"
   },
   {
-   "addend": -1,
-   "offset": 45,
+   "addend": 0,
+   "offset": 77,
    "section": "seg_pmco",
-   "symbol": "_vp_r_stock",
-   "type": "sharc.abs32"
+   "symbol": "_vp_s_pos",
+   "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 69,
+   "offset": 111,
+   "section": "seg_pmco",
+   "symbol": "_vp_s_store",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 118,
+   "section": "seg_pmco",
+   "symbol": "_vp_s_store",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 209,
    "section": "seg_pmco",
    "symbol": "_vp_st",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 95,
+   "offset": 237,
    "section": "seg_pmco",
-   "symbol": "_vp_r_off",
+   "symbol": "_vp_r_stock",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 104,
+   "offset": 246,
    "section": "seg_pmco",
-   "symbol": "_vp_r_off",
+   "symbol": "_vp_r_stock",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 112,
+   "offset": 255,
    "section": "seg_pmco",
-   "symbol": "_vp_r_off",
+   "symbol": "_vp_r_stock",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 122,
+   "offset": 265,
    "section": "seg_pmco",
-   "symbol": "_vp_r_params",
+   "symbol": "_vp_scale",
    "type": "sharc.abs24"
   },
   {
-   "addend": 0,
-   "offset": 128,
+   "addend": -1,
+   "offset": 269,
    "section": "seg_pmco",
-   "symbol": "_vp_r_new",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 134,
-   "section": "seg_pmco",
-   "symbol": "_vp_r_fade",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 139,
-   "section": "seg_pmco",
-   "symbol": "_vp_r_start",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 145,
-   "section": "seg_pmco",
-   "symbol": "_vp_r_leave",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 152,
-   "section": "seg_pmco",
-   "symbol": "_vp_r_render",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 159,
-   "section": "seg_pmco",
-   "symbol": "_vp_sh",
+   "symbol": "_vp_r_fine",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 182,
-   "section": "seg_pmco",
-   "symbol": "_vp_sh",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 210,
-   "section": "seg_pmco",
-   "symbol": "_vp_r_rev",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 225,
-   "section": "seg_pmco",
-   "symbol": "_vp_r_seeded",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 279,
-   "section": "seg_pmco",
-   "symbol": "_vp_sh",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 394,
-   "section": "seg_pmco",
-   "symbol": "_vp_r_pos",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 403,
-   "section": "seg_pmco",
-   "symbol": "_vp_r_pos",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 437,
-   "section": "seg_pmco",
-   "symbol": "_vp_r_store",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 444,
-   "section": "seg_pmco",
-   "symbol": "_vp_r_store",
-   "type": "sharc.abs24"
-  },
-  {
-   "addend": 0,
-   "offset": 456,
-   "section": "seg_pmco",
-   "symbol": "_vp_tmp",
-   "type": "sharc.abs32"
-  },
-  {
-   "addend": 0,
-   "offset": 461,
+   "offset": 278,
    "section": "seg_pmco",
    "symbol": "_vp_fw_render",
    "type": "sharc.abs24"
   },
   {
    "addend": -1,
-   "offset": 465,
+   "offset": 282,
    "section": "seg_pmco",
-   "symbol": "_vp_r_shadow",
+   "symbol": "_vp_r_stocked",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 480,
+   "offset": 286,
    "section": "seg_pmco",
-   "symbol": "_vp_r_targets",
+   "symbol": "_vp_r_off",
    "type": "sharc.abs24"
   },
   {
    "addend": 0,
-   "offset": 504,
+   "offset": 298,
+   "section": "seg_pmco",
+   "symbol": "_vp_r_off",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 339,
+   "section": "seg_pmco",
+   "symbol": "_vp_r_params",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 345,
+   "section": "seg_pmco",
+   "symbol": "_vp_r_new",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 351,
+   "section": "seg_pmco",
+   "symbol": "_vp_r_fade",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 356,
+   "section": "seg_pmco",
+   "symbol": "_vp_r_start",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 362,
+   "section": "seg_pmco",
+   "symbol": "_vp_r_leave",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 367,
+   "section": "seg_pmco",
+   "symbol": "_vp_r_render",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 374,
+   "section": "seg_pmco",
+   "symbol": "_vp_sh",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 397,
+   "section": "seg_pmco",
+   "symbol": "_vp_sh",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 425,
+   "section": "seg_pmco",
+   "symbol": "_vp_r_rev",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 440,
+   "section": "seg_pmco",
+   "symbol": "_vp_r_seeded",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 492,
+   "section": "seg_pmco",
+   "symbol": "_vp_sh",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 551,
+   "section": "seg_pmco",
+   "symbol": "_vp_scale",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": -1,
+   "offset": 555,
+   "section": "seg_pmco",
+   "symbol": "_vp_r_scaled",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 560,
    "section": "seg_pmco",
    "symbol": "_vp_tmp",
    "type": "sharc.abs32"
   },
   {
    "addend": 0,
-   "offset": 542,
+   "offset": 565,
+   "section": "seg_pmco",
+   "symbol": "_vp_fw_render",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": -1,
+   "offset": 569,
+   "section": "seg_pmco",
+   "symbol": "_vp_r_shadow",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 584,
+   "section": "seg_pmco",
+   "symbol": "_vp_r_targets",
+   "type": "sharc.abs24"
+  },
+  {
+   "addend": 0,
+   "offset": 608,
+   "section": "seg_pmco",
+   "symbol": "_vp_tmp",
+   "type": "sharc.abs32"
+  },
+  {
+   "addend": 0,
+   "offset": 646,
    "section": "seg_pmco",
    "symbol": "_vp_r_leave",
    "type": "sharc.abs24"
@@ -195,10 +237,10 @@
  "sections": [
   {
    "align": 8,
-   "hex": "8715fffff0ff089dfe01089dfd02089d7c03089dfb03089dfa04089d7905089df805089df706089df6073e713f00089d75003e713f80089d74003f713f00089d73003f713f80089d7200089d7102089d7004041800000000f29fc09f00000000850f20005ec1800f1f0050cc3e02007865ff800f600060c7000f2500c85960c07f70bf083e0200007505000f0000000070c07f703f89089280043e02007899f0089201050892820508928306000f0000ffffd0cc800f5a5a840190200dc32006000000003e02007809f8810fd10001c3200600000000000f0000ffffb0ccbbc2000600000000800fff0090cc09c50894800001c30006000000000894810011c20006000000000894830011c2200600000000089500003e06000000000894010000c20006000000008b0f0000089404053e0600000000800fd80197015000010f0000000001c03e70bf09089c71003e703f08000c00760600be5100000000be5700800000800fd80197015000010f0000000001c03e70bf093f71bf80820f040112c03e703f88800f0000000c001f0300be510080000000a600006e003e02007810e811c220060000000002a60000660002a700006c0002a60000670002a700006d003e060000000002a600006800030f0080000023c002a700006c0002a600006900830fffff8001235202a700006d003e0200001118820f010012cd01a700006e00800f010008950100000f803f000008950200800f0000089503003e020078baf008950405800fd80197015000010f0000000001c03e70bf09089c71003e703f08800f84013e71bf0010c03e703f8a3f71bf8010c03e70bf88000c000b0600be5900000000be530080000000a000006e0001a600006e00020fff00ffff12cc020f00ff000002cc10cd01a700006e0000a000006f0000a700006f00000f0000ffffa0cc3e020000aa103e020178aaf0aaca000faa39abaaa0cf8c01a092d2ca8801ad2d0f0fae3a73049301fd0c0f0f1e3c2986cfc8cdcf0f0f633d725bcfc8cdcf0f0f753e8cfccfc8cdcf0f0f313f1472cfc8cdcf0f0f803f0100cfc88b01c2dc06a600006a0007a600006b00890f000077c2220600000000890f01008201602677c406c220060000000077c5800f20008d0170a13e02007826ff800f01008d0120a212c81ccf800fe0ff8d0110d7800f20008d0170a212c9800fffff8d0110d63e020000660199c20006000000008201602677c406c220060000000077c506a700006a0007a700006b003f713f82080f000000008c0f2000041800000000f29fc09f00000000bbca000f00380000b0cf000f803f00008a01001d8a01b01b0006000000008a01b01d0894820408940305000f003d00008801d922930120068801ba2293012007089c70003e703f08000f000000003e70bf08000c002018003e01080096193e010800a71a00a0000000003e0113000900be53800000003e0113001a013e0108000110be510080000008958206089583058a01b01b200600000000800f00000895010008950000089c7f0e089cfe01089cfd02089c7c03089cfb03089cfa04089c7905089cf805089cf706089cf607089c7508089cf408089c73093f083f34089cf2090119",
+   "hex": "8715fffff9ff089dfe01089d7d03089dfc03089dfb04089dfa06089df9073e713f00089d78007e703f08be70bf048c019092d2ca88019d2d0f0fae3a73049301fd0c0f0f1e3c2986cfc8cdcf0f0f633d725bcfc8cdcf0f0f753e8cfccfc8cdcf0f0f313f1472cfc8cdcf0f0f803f0100cfc88b01c2dc06a000006a0007a000006b00830f000077c2220600000000830f01008201602677c406c220060000000077c5800f20008d0170a13e02007826ff800f01008d0120a212c81ccf800fe0ff8d0110d7800f20008d0170a212c9800fffff8d0110d63e020000660133c20006000000008201602677c406c220060000000077c506a100006a0007a100006b00089c7f0e089cfe01089c7d03089cfc03089cfb04089cfa06089cf9073f083f34089c780801198715fffff0ff089dfe01089dfd02089d7c03089dfb03089dfa04089d7905089df805089df706089df6073e713f00089d75003e713f80089d74003f713f00089d73003f713f80089d7200089d7102089d7004850f20005ec1800f1f0050cc3e02007865ff800f600060c7000f2500c85960c07f70bf083e0200007505000f0000000070c07f703f89089280043e02007899f0089201050892820508928306830f0000000f0000ffffd0cc800f5a5a840190200dc32006000000003e02007809f8810fd10001c3200600000000830f01003e0201780bf000c200060000000000ca010f0b3765cf01cf3e703f04041800000000f29fc09f00000000089c7102089c70048c0f2000041800000000f29fc09f0000000033c2000600000000000f0000ffff8401b000810f0100840101010006000000003e02000000103e02017800ef3e0201781bf001c100ca010f0b3765cf01cf3e0200001a103e02017811f011ca020faa39abaa12cf01c80895050008950405800fff0090cc09c50894800001c30006000000000894810011c20006000000000894830011c2200600000000089500003e06000000000894010000c20006000000008b0f00003e0600000000800fd80197015000010f0000000001c03e70bf09089c71003e703f08000c00760600be5100000000be5700800000800fd80197015000010f0000000001c03e70bf093f71bf80820f040112c03e703f88800f0000000c001f0300be510080000000a600006e003e02007810e811c220060000000002a60000660002a700006c0002a60000670002a700006d003e060000000002a600006800000f0080000020c002a700006c0002a600006900800fffff8001205202a700006d003e0200001118820f010012cd01a700006e00800f010008950100000f803f000008950200800f0000089503003e020078baf0800fd80197015000010f0000000001c03e70bf09089c71003e703f08800f84013e71bf0010c03e703f8a3f71bf8010c03e70bf88000c000b0600be5900000000be530080000000a000006e0001a600006e00020fff00ffff12cc020f00ff000002cc10cd01a700006e0000a000006f0000a700006f003f713f8208940504041800000000f29fc09f000000003f713f82080f000000008c0f2000041800000000f29fc09f00000000bbca000f00380000b0cf000f803f00008a01001d8a01b01b0006000000008a01b01d0894820408940305000f003d00008801d922930120068801ba2293012007089c70003e703f08000f000000003e70bf08000c002018003e01080096193e010800a71a00a0000000003e0113000900be53800000003e0113001a013e0108000110be510080000008958206089583058a01b01b200600000000800f00000895010008950000089c7f0e089cfe01089cfd02089c7c03089cfb03089cfa04089c7905089cf805089cf706089cf607089c7508089cf408089c73093f083f34089cf2090119",
    "kind": "text",
    "name": "seg_pmco",
-   "size": 1164
+   "size": 1372
   },
   {
    "align": 4,
@@ -222,95 +264,119 @@
    "size": 15104
   }
  ],
- "source_sha256": "f5b5de6ef1f562262f7da02d61560625a0556ad9abce600d5cf317ff37eff842",
+ "source_sha256": "56b7e077656af6349c885328b565a5b43def6ea1a074ae0978a1baab6699c918",
  "symbols": [
   {
    "global": false,
    "name": "_vp_r_fade",
    "section": "seg_pmco",
-   "value": 148
+   "value": 365
+  },
+  {
+   "global": false,
+   "name": "_vp_r_fine",
+   "section": "seg_pmco",
+   "value": 272
   },
   {
    "global": false,
    "name": "_vp_r_leave",
    "section": "seg_pmco",
-   "value": 551
+   "value": 655
   },
   {
    "global": false,
    "name": "_vp_r_new",
    "section": "seg_pmco",
-   "value": 137
+   "value": 354
   },
   {
    "global": false,
    "name": "_vp_r_off",
    "section": "seg_pmco",
-   "value": 142
+   "value": 359
   },
   {
    "global": false,
    "name": "_vp_r_params",
    "section": "seg_pmco",
-   "value": 270
-  },
-  {
-   "global": false,
-   "name": "_vp_r_pos",
-   "section": "seg_pmco",
-   "value": 407
+   "value": 485
   },
   {
    "global": false,
    "name": "_vp_r_render",
    "section": "seg_pmco",
-   "value": 275
+   "value": 488
   },
   {
    "global": false,
    "name": "_vp_r_rev",
    "section": "seg_pmco",
-   "value": 228
+   "value": 443
+  },
+  {
+   "global": false,
+   "name": "_vp_r_scaled",
+   "section": "seg_pmco",
+   "value": 558
   },
   {
    "global": false,
    "name": "_vp_r_seeded",
    "section": "seg_pmco",
-   "value": 248
+   "value": 463
   },
   {
    "global": false,
    "name": "_vp_r_shadow",
    "section": "seg_pmco",
-   "value": 468
+   "value": 572
   },
   {
    "global": false,
    "name": "_vp_r_start",
    "section": "seg_pmco",
-   "value": 155
+   "value": 370
   },
   {
    "global": false,
    "name": "_vp_r_stock",
    "section": "seg_pmco",
-   "value": 48
+   "value": 272
   },
   {
    "global": false,
-   "name": "_vp_r_store",
+   "name": "_vp_r_stocked",
    "section": "seg_pmco",
-   "value": 448
+   "value": 285
   },
   {
    "global": false,
    "name": "_vp_r_targets",
    "section": "seg_pmco",
-   "value": 485
+   "value": 589
   },
   {
    "global": true,
    "name": "_vp_render",
+   "section": "seg_pmco",
+   "value": 147
+  },
+  {
+   "global": false,
+   "name": "_vp_s_pos",
+   "section": "seg_pmco",
+   "value": 81
+  },
+  {
+   "global": false,
+   "name": "_vp_s_store",
+   "section": "seg_pmco",
+   "value": 122
+  },
+  {
+   "global": false,
+   "name": "_vp_scale",
    "section": "seg_pmco",
    "value": 0
   },
@@ -340,7 +406,7 @@
   }
  ],
  "toolchain": {
-  "instructions_redecoded": "273",
+  "instructions_redecoded": "323",
   "selache_rev": "967c1d1e4d02e41f483181964f0ba333558a1fa7"
  }
 }

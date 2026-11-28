@@ -27,6 +27,15 @@ extern uint8_t vp_para[16];   /* PARA per track (below) */
 #define VP_PARA_DIST 3
 #define VP_PARA_DIST_RTRG 4
 
+/* ANALOG (src/analog.c): per track 0..127, the virtual voices (4, 5, 6, 8) and BACKTRACK (lowest free virtual voice) instead of round robin. */
+#define VP_VCM_BACKTRACK 0x80
+extern uint8_t vp_analog[16];
+extern uint8_t vp_vcm[16];
+uint32_t vp_vcm_count(uint32_t t);
+uint32_t vp_analog_assign(uint32_t t, uint32_t held);
+int32_t vp_analog_cents(uint32_t t, uint32_t vv, uint32_t pn, uint32_t now);
+void vp_analog_sound(uint32_t t, uint32_t vv, volatile uint8_t *snd);
+
 void vp_note_on(uint32_t track, const uint8_t *entry, uint8_t *ev);
 void vp_note_off(uint32_t track, const uint8_t *entry, const uint8_t *ev);
 void vp_frame(void);
