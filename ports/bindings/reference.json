@@ -14871,7 +14871,7 @@
       "at": {
         "dt2-1.17": [
           {
-            "addr": "0x400d8728"
+            "addr": "0x400d8852"
           }
         ]
       },
@@ -14879,23 +14879,24 @@
       "devices": [
         "dt2"
       ],
-      "doc": "Pattern change, the end test: a module may stage the change now (exit 2: the change happens on the next step) or keep the stock test (redo `mvs.w master_len,d1`, exit 1).",
+      "doc": "Pattern change, the apply test on tick 0: a module may stage a change now (set `staged`), so that this step boundary applies it; it redoes `tst.l staged` last, for the `beq.w` that follows.",
       "file": "devices/fw/seq.toml",
       "kind": "hook",
       "mark": "D",
       "mode": "replace",
-      "name": "cf.seq.hook.change_test",
+      "name": "cf.seq.hook.apply_test",
       "regs": {
         "clobbers": [
+          "d0",
           "d1",
+          "d2",
+          "a0",
+          "a1",
           "ccr"
         ],
-        "in": [
-          "d0",
-          "d4"
-        ]
+        "in": []
       },
-      "site": "cf.seq.site.change_test",
+      "site": "cf.seq.site.apply_test",
       "subsystem": "seq",
       "users": [
         "core/direct-jump"
@@ -14971,37 +14972,6 @@
         "in": []
       },
       "site": "cf.seq.site.start_load",
-      "subsystem": "seq",
-      "users": [
-        "core/direct-jump"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dt2-1.17": [
-          {
-            "addr": "0x400d8728",
-            "len": 6
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2"
-      ],
-      "doc": "Tick 2 of a step in the tick interrupt, after the peek of the next request (d0 its pattern, d4 1 when a song or chain object waits, d3 the kit-follow flag, the entry at 0x64(sp)): `mvs.w master_len,d1` (6 bytes) starts the test whether the next step ends the pattern; when it does, site + 0x78 stages the change (copies the request and sets the staged flag), which tick 0 of the next step applies.",
-      "file": "devices/fw/seq.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.seq.site.change_test",
-      "rule": {
-        "dt2": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 2966
-        }
-      },
       "subsystem": "seq",
       "users": [
         "core/direct-jump"
@@ -26465,7 +26435,7 @@
       "name": "samples"
     },
     {
-      "count": 6,
+      "count": 5,
       "cpu": "cf",
       "file": "devices/fw/seq.toml",
       "meaning": "the sequencer: the step interrupt, the pattern change and the play positions",

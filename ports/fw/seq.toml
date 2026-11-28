@@ -72,25 +72,6 @@ mark = "D"
 users = ["core/direct-jump"]
 doc = "One bit per track (u16): the track waits a part of a step after the change before it advances (its start is not on a step of its speed)."
 
-[[value]]
-name = "cf.seq.value.request_count"
-cpu = "cf"
-codegen = false
-devices = ["dt2"]
-rule = { kind = "cf_literal", hash = "65bfbce40f4a29a51ca6574f70cdc44d", offset = 0x14, len = 4 }
-mark = "D"
-users = ["core/direct-jump"]
-doc = "The number of entries in the pattern-request ring (u32; 24-byte entries: pattern, kit, master length at +0xa, flags at +0x14). A pattern pick while playing writes one entry (count 1), a chain more. The anchor is the operand of `cmp.l (abs).l,d1` in the ring's peek (vtable 0x402a1bf8 slot 1)."
-
-[[site]]
-name = "cf.seq.site.change_test"
-cpu = "cf"
-devices = ["dt2"]
-rule = { kind = "cf_func", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xb96, len = 6 }
-mark = "D"
-users = ["core/direct-jump"]
-doc = "Tick 2 of a step in the tick interrupt, after the peek of the next request (d0 its pattern, d4 1 when a song or chain object waits, d3 the kit-follow flag, the entry at 0x64(sp)): `mvs.w master_len,d1` (6 bytes) starts the test whether the next step ends the pattern; when it does, site + 0x78 stages the change (copies the request and sets the staged flag), which tick 0 of the next step applies."
-
 [[site]]
 name = "cf.seq.site.start_load"
 cpu = "cf"
@@ -108,19 +89,6 @@ rule = { kind = "cf_func", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0
 mark = "D"
 users = ["core/direct-jump"]
 doc = "The end of the track start loop of the change: `move.w d4,delay_mask` (6 bytes) stores the delay bits; the track steps still hold the old pattern's next steps and the track start words are written."
-
-[[hook]]
-name = "cf.seq.hook.change_test"
-site = "cf.seq.site.change_test"
-cpu = "cf"
-mode = "replace"
-tail = true
-exits = ["cf.seq.site.change_test + 6", "cf.seq.site.change_test + 0x78"]
-regs = { in = ["d0", "d4"], clobbers = ["d1", "ccr"] }   # exit 1 with d1 = master_len (the displaced load), exit 2 stages the change
-devices = ["dt2"]
-mark = "D"
-users = ["core/direct-jump"]
-doc = "Pattern change, the end test: a module may stage the change now (exit 2: the change happens on the next step) or keep the stock test (redo `mvs.w master_len,d1`, exit 1)."
 
 [[hook]]
 name = "cf.seq.hook.start_load"
@@ -158,3 +126,110 @@ rule = { kind = "cf_func", hash = "114c61100e1562d564a4b7cf7e9fe662", offset = 0
 mark = "D"
 users = ["core/direct-jump"]
 doc = "Reads the trig of one track's step for the scheduler (the tick interrupt calls it on tick 0 of the track's step, one step ahead; FUN_400d6e88 is the twin for a track with the kit flag at +0x552e): the event or 0. The direct-jump device test probes it to see which pattern and step the first trigs after a change come from."
+
+[[value]]
+name = "cf.seq.value.request_index"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "65bfbce40f4a29a51ca6574f70cdc44d", offset = 0x6, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The index of the pattern-request ring's entry that plays (s32; 24-byte entries at 0x43158f94: pattern, kit, master length at +0xa, flag byte at +0x14, 1 = stop after the pattern). A pick or a chain written while playing sets it to -1 (nothing of the new list applied yet); the change's ring advance makes it 0 or more. The anchor is the operand of `move.l (abs).l,d1` in the ring's peek (vtable 0x402a1bf8 slot 1)."
+
+[[value]]
+name = "cf.seq.value.staged"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xcc2, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "1 when a pattern change is staged (set on tick 2 of the last step); tick 0 of the next step applies it and clears it."
+
+[[value]]
+name = "cf.seq.value.request_source"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xccc, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The object the requests come from (vtable pointer: 0x402a1bf8 the pattern-request ring; slot 0 advance and copy, slot 1 peek into a0); the change switches it to `request_next` when they differ (song mode)."
+
+[[value]]
+name = "cf.seq.value.request_next"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xce8, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The request object the next change switches to; equal to `request_source` unless a song or chain object waits."
+
+[[fn]]
+name = "cf.seq.fn.program_change"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void (u8 *pattern)"
+rule = { kind = "cf_func", hash = "9eb4202ebcef278102967d29864cedf6", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "Sends the MIDI program change of a pattern when program change out is on and the number differs from the last sent (the stock change calls it when it stages a change)."
+
+[[site]]
+name = "cf.seq.site.apply_test"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xcc0, len = 6 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "Tick 0 of a step in the tick interrupt, after the global step advanced and wrapped: `tst.l staged` (6 bytes), then `beq.w` past the change. When staged, the change peeks the ring again into 0x64(sp) and switches to that request (the latest pick). d3 (kit follow), d4 (ticks per step) and d5..d7, a2..a6 are live; d0, d1, d2, a0, a1 are written before they are read."
+
+[[hook]]
+name = "cf.seq.hook.apply_test"
+site = "cf.seq.site.apply_test"
+cpu = "cf"
+mode = "replace"
+tail = true
+exits = ["cf.seq.site.apply_test + 6"]
+regs = { in = [], clobbers = ["d0", "d1", "d2", "a0", "a1", "ccr"] }   # exit with the flags of `tst.l staged`
+devices = ["dt2"]
+mark = "D"
+users = ["core/direct-jump"]
+doc = "Pattern change, the apply test on tick 0: a module may stage a change now (set `staged`), so that this step boundary applies it; it redoes `tst.l staged` last, for the `beq.w` that follows."
+
+[[fn]]
+name = "cf.seq.fn.request_patterns"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void (u8 *requests, i32 n)"
+rule = { kind = "cf_func", hash = "69db80408de425ac813e5c0fbd50467e", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "Queues a pattern pick or a chain: copies n 24-byte requests into the ring (at most 2048), count n, index -1; stopped, it applies the first at once. Called by the pattern pages and the chain code (9 callers). The direct-jump stress test probes it to time each pick."
+
+[[fn]]
+name = "cf.seq.fn.tick"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void ()"
+rule = { kind = "cf_func", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The sequencer's tick interrupt handler (vector 121, level 2; `rte` at +0x1248): the trig reads, the track and global step clocks and the pattern change. The direct-jump stress test probes its entry and its `rte` to measure its length per tick."
+
+[[value]]
+name = "cf.seq.value.clock"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x2a, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The sequencer's time base (u32): +900000 on every tick (the tick interrupt's first block); the trig events are scheduled in its units. The direct-jump stress test reads it at each trig read to check the step spacing in sequencer time."
+

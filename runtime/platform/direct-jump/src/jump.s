@@ -1,10 +1,11 @@
 | core/direct-jump: the three hooks of the pattern change in the sequencer's tick interrupt (DT2 1.17, finding 161). ColdFire, gas, mcpu=54418.
 |
-| The stock change: on tick 2 of a step the interrupt peeks at the next pattern request and, when the next step ends the pattern, stages it (site + 0x78);
-| on tick 0 of the next step it switches pattern, master length and start step (0) and derives the global step and the track starts from the start.
-| With `dj_on` set and exactly one request for another pattern (a pick while playing; not a chain, a song or a stop request), the test hook stages it on
-| any step, so the change happens on the next step; the start hook makes the start the global step modulo the new length; on a PER TRACK pattern the
-| reseat hook sets each track's start to its old next step modulo its own length. `dj_pend` carries the choice from tick 2 to tick 0: 1 staged, 2 started.
+| The stock change: on tick 2 of the last step of a pattern the interrupt stages the next request; on tick 0 of the next step it peeks the ring again,
+| switches pattern, master length and start step (0) and derives the global step and the track starts from the start; the trigs of the new step are
+| read on the tick after. With `dj_on` set and a new request list for another pattern (a pick while playing, or the first pattern of a chain), the
+| apply hook stages it on tick 0 of any step, so the change is the next step boundary, wherever in the step the pick came; the start hook makes the
+| start the global step modulo the new length; on a PER TRACK pattern the reseat hook sets each track's start to its old next step modulo its own
+| length. `dj_pend` carries the choice through the change: 1 staged, 2 started.
     .bss
     .globl dj_on
 dj_on:      .space 1                | the switch: 0 off (stock), 1 on
@@ -14,27 +15,41 @@ dj_pend:    .space 1
     .text
     .even
 
-| cf.seq.hook.change_test, in place of `mvs.w master_len,d1`: d0 the next request's pattern, d4 1 when a song or chain object waits, the entry at 0x64(sp).
-    .globl direct_jump_test_hook
-direct_jump_test_hook:
+| cf.seq.hook.apply_test, in place of `tst.l staged` on tick 0 of a step (the global step has advanced): d3, d4..d7 and a2..a6 are live, d0, d1, d2, a0,
+| a1 free. With the switch on, nothing staged, a request list that is new (ring index -1: a pick or a chain the change has not taken yet), no song or
+| chain object waiting and a first entry for another pattern without the stop flag: send its program change as the stock staging does, stage it and mark
+| it ours (dj_pend 1). The stock apply that follows peeks the ring again, so the latest pick wins, and this step boundary is the change.
+    .globl direct_jump_apply_hook
+direct_jump_apply_hook:
+    tst.l   dj_staged
+    bne.s   .Lapply_stock
     tst.b   dj_on
-    beq.s   .Ltest_stock
-    tst.l   %d4                     | a song or chain object waits: stock
-    bne.s   .Ltest_stock
-    tst.l   %d0                     | no pattern (stop at the end): stock
-    beq.s   .Ltest_stock
-    cmp.l   dj_pattern,%d0          | the same pattern: stock (loop)
-    beq.s   .Ltest_stock
+    beq.s   .Lapply_stock
+    moveq   #-1,%d0
+    cmp.l   dj_request_index,%d0    | not a new request list: stock
+    bne.s   .Lapply_stock
+    move.l  dj_request_source,%d0   | a song or chain object waits: stock
+    cmp.l   dj_request_next,%d0
+    bne.s   .Lapply_stock
+    movea.l %d0,%a1
+    movea.l 4(%a1),%a1              | the peek: copies the next request to a0
+    lea     0x64(%sp),%a0
+    jsr     (%a1)
+    move.l  0x64(%sp),%d0           | its pattern
+    beq.s   .Lapply_stock
+    cmp.l   dj_pattern,%d0          | the playing pattern: nothing to jump to (the stock change comes at the end)
+    beq.s   .Lapply_stock
     moveq   #1,%d1
-    cmp.b   0x78(%sp),%d1           | a request that stops after the pattern (flag byte 1; -1 none): stock
-    beq.s   .Ltest_stock
-    cmp.l   dj_request_count,%d1    | a chain of requests: stock
-    bne.s   .Ltest_stock
+    cmp.b   0x78(%sp),%d1           | a request that stops after the pattern: stock
+    beq.s   .Lapply_stock
     move.b  %d1,dj_pend             | 1: staged by us
-    jmp     dj_test_site+0x78
-.Ltest_stock:
-    mvs.w   dj_master_len,%d1
-    jmp     dj_test_site+6
+    move.l  %d1,dj_staged
+    move.l  %d0,-(%sp)
+    jsr     dj_program_change
+    addq.l  #4,%sp
+.Lapply_stock:
+    tst.l   dj_staged               | the flags for the `beq.w` after the site
+    jmp     dj_apply_site+6
 
 | cf.seq.hook.start_load, in place of `move.l start,d0`; d2 and d7 are live, d0, d1, d4, a0, a1 free.
     .globl direct_jump_start_hook

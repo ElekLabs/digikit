@@ -87,11 +87,11 @@ async function pickWhilePlaying(h: CardRig, rt: Rt, on: boolean | null, at: numb
   const first = (await sample(rt, d, 0)).pattern;
   await rt.ui.tap('PLAY', { until: { ms: 50, why: REDRAW } });
   await watch(rt, d, 4000, (x) => x.step === at);
+  // the trig reads of track 1 from just before the pick on: (pattern, step) of each, in order
+  await s.client.pcProbeClear();
+  await s.client.pcProbeSet({ keep: 128, probes: [{ pc: anchor(d, 'cf.seq.fn.step_trig'), label: 'trig', stack: 5 }] });
   await rt.ui.tap('PTN', { until: { ms: 30, why: REDRAW } });
   await rt.ui.tap('TRIG 2', { until: { ms: 1, why: 'the pick is queued by the key press' } });
-  // the trig reads of track 1 from the pick on: (pattern, step) of each, in order
-  await s.client.pcProbeClear();
-  await s.client.pcProbeSet({ keep: 64, probes: [{ pc: anchor(d, 'cf.seq.fn.step_trig'), label: 'trig', stack: 5 }] });
   const seen = await watch(rt, d, 4000, (x) => x.pattern !== first);
   await rt.ui.wait({ ms: 300, why: 'two more steps of trig reads' });
   const reads = (await s.client.pcProbeReport()).probes[0]!.hits
@@ -131,7 +131,7 @@ cardRigs('direct-jump', { roots: JUMP, devices: ['dt2'], storeExtra: [cardStore(
       expect(off.after.track, 'off: track 1 starts at step 0').toBe(0);
 
       const on = await pickWhilePlaying(h, rt, true, 4);
-      expect(on.ms, 'on: the change comes within two steps of the pick').toBeLessThan(2 * 125 + 30);
+      expect(on.ms, 'on: the change comes at the next step boundary after the pick').toBeLessThan(125 + 30);
       expect(on.after.step, 'on: the new pattern goes on from the next step').toBe((on.before.step + 1) % 16);
       expect(on.after.step, 'on: not the start of the pattern').not.toBe(0);
       expect(on.after.track, 'on: track 1 goes on at the same step').toBe(on.after.step);

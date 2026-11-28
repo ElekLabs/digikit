@@ -2934,6 +2934,26 @@ mark = "D"
 rule = "fw/samples:cf_func"
 
 [[anchor]]
+name = "cf.seq.fn.program_change"
+cpu = "cf"
+kind = "code"
+addr = 0x400d5b3e
+len = 4
+sha256 = "763c9ca825a3c90532f3d216b86b386464ff32c1f1c2085ebcb3e40ea3c692ad"
+mark = "D"
+rule = "fw/seq:cf_func"
+
+[[anchor]]
+name = "cf.seq.fn.request_patterns"
+cpu = "cf"
+kind = "code"
+addr = 0x400d7712
+len = 4
+sha256 = "23201b350b902ad73d89ce6a89eee29dfa14dd42612057eede16e4b546dc6759"
+mark = "D"
+rule = "fw/seq:cf_func"
+
+[[anchor]]
 name = "cf.seq.fn.step_trig"
 cpu = "cf"
 kind = "code"
@@ -2944,12 +2964,22 @@ mark = "D"
 rule = "fw/seq:cf_func"
 
 [[anchor]]
-name = "cf.seq.site.change_test"
+name = "cf.seq.fn.tick"
 cpu = "cf"
 kind = "code"
-addr = 0x400d8728
+addr = 0x400d7b92
+len = 4
+sha256 = "dbae1e01d209b8cbe75b8727cd0b05ed681a96bdd436f4f1f3132b24dd24b2fe"
+mark = "D"
+rule = "fw/seq:cf_func"
+
+[[anchor]]
+name = "cf.seq.site.apply_test"
+cpu = "cf"
+kind = "code"
+addr = 0x400d8852
 len = 6
-sha256 = "63b6faf92031d61c0f7131810efcdbbd073c27722d6cc13c1af0f2cd99a35782"
+sha256 = "62597742fd698532142f3e589ca432b3a669857967ecf755e6ccc5558bb56fca"
 mark = "D"
 rule = "fw/seq:cf_func"
 
@@ -2972,6 +3002,17 @@ len = 6
 sha256 = "1be535e351ffaf6fac0466dc0676bd6f214b8c5b6650c50c57bba65759d3b3f6"
 mark = "D"
 rule = "fw/seq:cf_func"
+
+[[anchor]]
+name = "cf.seq.value.clock"
+cpu = "cf"
+kind = "value"
+addr = 0x43158f7c
+src = 0x400d7bbc
+len = 4
+sha256 = "e469a379100be2f1404f26443b70b046661242c236e50fe068707ad06a239cd7"
+mark = "D"
+rule = "fw/seq:cf_literal"
 
 [[anchor]]
 name = "cf.seq.value.delay_mask"
@@ -3007,13 +3048,46 @@ mark = "D"
 rule = "fw/seq:cf_literal"
 
 [[anchor]]
-name = "cf.seq.value.request_count"
+name = "cf.seq.value.request_index"
 cpu = "cf"
 kind = "value"
-addr = 0x43158f90
-src = 0x400d5a8c
+addr = 0x43158f8c
+src = 0x400d5a7e
 len = 4
-sha256 = "5e17416e2e12898271e9990ee288bec09662ea00d6fa42fa5c04ed16865092c0"
+sha256 = "39d9292279eccaa51c3f1dc3d937b56183046f1e29714bad7b97b6561100b8a9"
+mark = "D"
+rule = "fw/seq:cf_literal"
+
+[[anchor]]
+name = "cf.seq.value.request_next"
+cpu = "cf"
+kind = "value"
+addr = 0x43165140
+src = 0x400d887a
+len = 4
+sha256 = "cfc1a9dea08b78ee0561e1de704fb70ebbde6a7825c46ebc90b3aa2b34fc7a28"
+mark = "D"
+rule = "fw/seq:cf_literal"
+
+[[anchor]]
+name = "cf.seq.value.request_source"
+cpu = "cf"
+kind = "value"
+addr = 0x4316513c
+src = 0x400d885e
+len = 4
+sha256 = "a2a228d59149bbda2af99d3bca05157476f821d690a03c7cdd015fce061f13b9"
+mark = "D"
+rule = "fw/seq:cf_literal"
+
+[[anchor]]
+name = "cf.seq.value.staged"
+cpu = "cf"
+kind = "value"
+addr = 0x43165128
+src = 0x400d8854
+len = 4
+sha256 = "7aee8596534ae8823f6ef339b790b7aa803b7d1a7dd95b7b4aaca5204ff595f2"
 mark = "D"
 rule = "fw/seq:cf_literal"
 
@@ -4909,10 +4983,10 @@ mode = "before"
 clobbers = ["ccr"]
 
 [[hook]]
-name = "cf.seq.hook.change_test"
-site = "cf.seq.site.change_test"
+name = "cf.seq.hook.apply_test"
+site = "cf.seq.site.apply_test"
 mode = "replace"
-clobbers = ["d1", "ccr"]
+clobbers = ["d0", "d1", "d2", "a0", "a1", "ccr"]
 
 [[hook]]
 name = "cf.seq.hook.reseat_tail"

@@ -4,7 +4,7 @@
   "metadata": {
     "runtimeAcceptance": [
       {
-        "files": ["tests/direct-jump.device.test.ts"],
+        "files": ["tests/direct-jump.device.test.ts", "tests/direct-jump-stress.device.test.ts"],
         "tags": ["A:core/direct-jump"],
         "devices": ["dt2"],
         "plusdrive": true

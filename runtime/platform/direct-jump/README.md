@@ -4,9 +4,9 @@ Optional. On the stock firmware a pattern picked while the sequencer plays waits
 
 ## How it works
 
-The sequencer's tick interrupt (vector 121, [finding 161](../../../docs/findings/161-pattern-change.md)) stages a change on tick 2 of the last step of the pattern and applies it on tick 0 of the next step, from the requested start step (0). Three replace hooks (`ports/fw/seq.toml`, `src/jump.s`):
+The sequencer's tick interrupt (vector 121, [finding 161](../../../docs/findings/161-pattern-change.md)) stages a change on tick 2 of the last step of the pattern and applies it on tick 0 of the next step, from the requested start step (0); it reads the trigs of a step one tick after the step boundary. Three replace hooks (`ports/fw/seq.toml`, `src/jump.s`):
 
-- `cf.seq.hook.change_test` (DT2 `0x400d8728`): with the switch on and exactly one request in the ring for another pattern (a pick; not a chain, a song object or a request that stops after the pattern) it stages the change now (site + 0x78), so it happens on the next step. Otherwise the stock end test runs.
+- `cf.seq.hook.apply_test` (DT2 `0x400d8852`, tick 0 of every step, after the global step advanced): with the switch on, nothing staged, a new request list (ring index -1: a pick, or a chain, the change has not taken yet), no song object waiting and a first request for another pattern without the stop flag, it sends that pattern's program change and stages the change, so this step boundary applies it. The stock apply that follows peeks the ring again, so the latest pick wins. The new step's trigs are read on the next tick, from the new pattern.
 - `cf.seq.hook.start_load` (`0x400d8a9c`): for that change the start step is the global step (already advanced) modulo the new length (the master length, below 2 the pattern length) instead of 0. The stock code then derives the global step and each track's start from it.
 - `cf.seq.hook.reseat_tail` (`0x400d8ba6`): on a PER TRACK pattern each track's start is its old next step modulo its own length (the stock start is not taken modulo the track length).
 
@@ -22,11 +22,11 @@ mise run patch -- --firmware firmware/Digitakt_II_OS1.17.syx \
 
 ## Scope
 
-- A chain (several patterns picked at once), song mode and a request that stops after the pattern keep the stock change.
-- A pick after tick 2 of a step changes on the step after the next (the change is staged on tick 2).
+- A chain (several patterns picked at once) jumps to its first pattern at once; the rest of the chain plays at the pattern ends, as stock. Song mode and a request that stops after the pattern keep the stock change. Picking the playing pattern changes nothing.
+- Latency: a pick plays from the next step. A pick in the one tick between a step boundary and that step's trig read (one sixth of a step) plays from the step after: worst case about one step and one tick.
 - The kit follows the pattern as the stock change does (the kit-follow flags are the stock ones).
 - Tracks with a speed other than the pattern's keep the stock part-step delay of their start.
 
 ## Tests
 
-`tests/direct-jump.device.test.ts`: the playing pattern, the global step and track 1's step are read where the firmware keeps them while it plays, and the trig reads of track 1 are probed (`cf.seq.fn.step_trig`). Off: the change comes at the end of the pattern, at step 0. On: within two steps of the pick, at the step after the last one played, and the next trigs come from the new pattern at that step. A PER TRACK pattern with a 5-step track 1 puts it at its old next step modulo 5. A card with `seq/direct_jump` = 1 boots with the switch on; YES on DIRECT JUMP turns it off and on. Device test because only the firmware shows it. The menu's row logic is host tested (`runtime/platform/ui/host/tests/menu.rs`, `direct_jump_*`).
+`tests/direct-jump.device.test.ts`: the playing pattern, the global step and track 1's step are read where the firmware keeps them while it plays, and the trig reads of track 1 are probed (`cf.seq.fn.step_trig`). Off: the change comes at the end of the pattern, at step 0. On: within two steps of the pick, at the step after the last one played, and the next trigs come from the new pattern at that step. A PER TRACK pattern with a 5-step track 1 puts it at its old next step modulo 5. A card with `seq/direct_jump` = 1 boots with the switch on; YES on DIRECT JUMP turns it off and on. `tests/direct-jump-stress.device.test.ts` picks A/B rapidly (once a step, several a step, at random places in the step, the same pattern again, 16 against 12 steps, PER TRACK) at 120 and about 270 BPM and checks that every pick is queued, track 1's steps and the global step are continuous and 6 ticks apart in sequencer time, every pick plays within one step of the next boundary, the last pick wins, and reports the tick interrupt's length. Device test because only the firmware shows it. The menu's row logic is host tested (`runtime/platform/ui/host/tests/menu.rs`, `direct_jump_*`).
