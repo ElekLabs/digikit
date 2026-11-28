@@ -128,6 +128,7 @@
   "modules/machine/jrs/xfade/src/samp_list.c": 1,
   "modules/machine/jrs/xfade/src/samp_list.h": 1,
   "modules/machine/jrs/xfade/src/xfade_params.h": 1,
+  "modules/machine/jrs/xfade/tests/mono-base.device.test.ts": 2,
   "modules/machine/jrs/xfade/tests/playhead.device.test.ts": 2,
   "modules/machine/jrs/xfade/tests/rig/xfade.toml": 21,
   "modules/machine/jrs/xfade/tests/samp-list.device.test.ts": 2,

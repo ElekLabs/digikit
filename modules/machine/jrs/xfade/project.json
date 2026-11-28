@@ -1,15 +1,35 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "jrs/xfade",
-  "implicitDependencies": ["core/services/machines", "core/services/samples", "core/dsp-link", "dkrt-svc-machines", "dkrt-svc-samples"],
+  "implicitDependencies": [
+    "core/services/machines",
+    "core/services/samples",
+    "core/dsp-link",
+    "dkrt-svc-machines",
+    "dkrt-svc-samples"
+  ],
   "metadata": {
     "runtimeAcceptance": [
       {
-        "files": ["tests/playhead.device.test.ts", "tests/samp-list.device.test.ts", "tests/stock-tune.device.test.ts"],
-        "firmwareOnly": "the track word passes the reply DMA and the record copy and reaches the page-2 draw while a note plays; the SAMP list's module screen takes the panel keys over the page and dk_param_set from it reaches the track's SAMP word; a turn of A on the canvas page reaches the stock setter with the TUNE code, FUNC + A takes the firmware's octave step, and the adapter folds the tune into the played pitch",
-        "devices": ["dt2"],
+        "files": [
+          "tests/playhead.device.test.ts",
+          "tests/samp-list.device.test.ts",
+          "tests/stock-tune.device.test.ts",
+          "tests/mono-base.device.test.ts"
+        ],
+        "firmwareOnly": "the track word passes the reply DMA and the record copy and reaches the page-2 draw while a note plays; the SAMP list's module screen takes the panel keys over the page and dk_param_set from it reaches the track's SAMP word; a turn of A on the canvas page reaches the stock setter with the TUNE code, FUNC + A takes the firmware's octave step, and the adapter folds the tune into the played pitch; the stock block of a pool entry and the plane base of its record (a mono entry plays from its first sample)",
+        "devices": [
+          "dt2"
+        ],
         "dsp": "sharc",
-        "modules": ["jrs/xfade", "digikit/debug", "test/stock-pool", "test/track-select", "core/services/machines", "core/services/samples"],
+        "modules": [
+          "jrs/xfade",
+          "digikit/debug",
+          "test/stock-pool",
+          "test/track-select",
+          "core/services/machines",
+          "core/services/samples"
+        ],
         "plusdrive": true,
         "dksampleWasm": true,
         "incidental": [

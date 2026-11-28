@@ -108,11 +108,11 @@ def test_pool_core_logic(tmp_path):
     base = 0x8422B9C8
     # the DSP's normal-word alias of a DDR byte; none outside the alias or off a word boundary
     assert out["nw32"] == [f"{nw(base):x}", "0", "0"]
-    # mono: PCM at block + 64, both planes the same
+    # mono: PCM at block + 64, both planes the same; every plane 0x400 before (the stock packet pointers, finding 81)
     assert out["mono"] == [
         "0",
-        f"{nw(base + 0x10000 + 64):x}",
-        f"{nw(base + 0x10000 + 64):x}",
+        f"{nw(base + 0x10000 + 64 - 0x400):x}",
+        f"{nw(base + 0x10000 + 64 - 0x400):x}",
         "1000",
         "48000",
         "1",
@@ -120,8 +120,8 @@ def test_pool_core_logic(tmp_path):
     # stereo: left at block + 32, right at block + A/2 + 32
     assert out["stereo"] == [
         "0",
-        f"{nw(base + 0x10000 + 32):x}",
-        f"{nw(base + 0x10000 + 4096 + 32):x}",
+        f"{nw(base + 0x10000 + 32 - 0x400):x}",
+        f"{nw(base + 0x10000 + 4096 + 32 - 0x400):x}",
         "1000",
         "48000",
         "2",

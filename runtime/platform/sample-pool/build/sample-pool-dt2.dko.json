@@ -417,42 +417,42 @@
   },
   {
    "addend": 0,
-   "offset": 70,
+   "offset": 72,
    "section": ".text.step",
    "symbol": ".sec..rodata.dkpool_window_step.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 76,
+   "offset": 78,
    "section": ".text.step",
    "symbol": "cf.storage.fn.path.open",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 130,
+   "offset": 122,
    "section": ".text.step",
    "symbol": "cf.storage.fn.path.read",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 144,
+   "offset": 136,
    "section": ".text.step",
    "symbol": "cf.storage.fn.directory.metadata",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 154,
+   "offset": 146,
    "section": ".text.step",
    "symbol": "cf.storage.fn.path.close",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 196,
+   "offset": 198,
    "section": ".text.step",
    "symbol": "cf.samples.fn.loader.load",
    "type": "cf.32"
@@ -480,91 +480,91 @@
   },
   {
    "addend": 0,
-   "offset": 434,
+   "offset": 442,
    "section": ".text.step",
    "symbol": "sp_dsp_pool_base",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 620,
+   "offset": 636,
    "section": ".text.step",
    "symbol": ".sec..bss.peak_ready",
    "type": "cf.32"
   },
   {
-   "addend": 64,
-   "offset": 654,
+   "addend": 0,
+   "offset": 674,
    "section": ".text.step",
    "symbol": "sp_dsp_pool_base",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 710,
+   "offset": 740,
    "section": ".text.step",
    "symbol": ".sec..bss.peaks",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 758,
+   "offset": 788,
    "section": ".text.step",
    "symbol": ".sec..rodata.dkpool_window_step.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 796,
+   "offset": 826,
    "section": ".text.step",
    "symbol": ".sec..bss.peak_read",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 802,
+   "offset": 832,
    "section": ".text.step",
    "symbol": "cf.storage.fn.path.read",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 892,
+   "offset": 922,
    "section": ".text.step",
    "symbol": ".sec..bss.peak_read",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 960,
+   "offset": 990,
    "section": ".text.step",
    "symbol": ".sec..bss.peak_read",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1026,
+   "offset": 1056,
    "section": ".text.step",
    "symbol": "cf.storage.fn.path.close",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1044,
+   "offset": 1074,
    "section": ".text.step",
    "symbol": "cf.storage.fn.path.close",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1060,
+   "offset": 1090,
    "section": ".text.step",
    "symbol": "cf.samples.fn.slot.release",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1080,
+   "offset": 1110,
    "section": ".text.step",
    "symbol": "cf.samples.fn.slot.release",
    "type": "cf.32"
@@ -734,10 +734,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56ff80206e000848d73cfc4aa8000c6600041c242800084a82670870f121400004604642804beeffe045eeffd042b50800721042b208005880b28066f02f0a286e000848790000000047f90000000049ec00242f0c4e934fef000c4a806716206e000876ff214300044cee3cfcff8042804e5e4e752f0a4878000c486effc44eb9000000002f0d2f2effd028004eb9000000002f0a26004eb9000000004fef0018700cb08466044a83670c72fd206e00082141000460b2226e00082f2900102f0d4eb900000000508f224070ffb089660472f060d84a89670a206e000870fd6000ff3c246e0008202effc84bf900000000206a00202540001c2615246a00104bf9000000002a552835ac004a846c08327cfffb600001182a4372342e15262d000496874c413003b88364e44bf9000000002a551635a8001d43ffb46700013c76024a8067ca2c032200dc864c4610054c4610012d46ffbc2d41ffb84a8566b02c2effe8723fb28664a60686ffffffc0bc80659c7c344c0648002a44dbc72c2d00144a86678a28004c434004222d00104a2effb4670000ea2e06e28f2a47be846500ff6e4bed0020d88db8866200ff620681000000002c01d28d06860000002028060684800000000c841fffffff620a7e03cc874a86670000c042842c01068680000000214400080c861fffffff62127e03c2874a81660ae48e2a060685100000002c3c0000bb802145000c216effb8001021460014214300184a846700fef24a856700feecb0aeffbc6500fee42a6e00082b4900044aad0004660001e4208a216d00140004b5fc000003ef6308282800104a84664e76fb4a8357c3206e0008203c000003ff90a8001041f9000000004483118308006000fdf276016000fec4068400000040b8866200fe860681000000002c016000ff2ae48c0684100000006000ff3a2228001820015380e2882d41ffac4a8066a0203c000003ff7c0b908aeda82440d5fc00000000200a204a0680000008004247425058883147fffeb08866f242aefff02a0e0685fffffff02f0542aefff448790000000042aefff82f0c42aefffc4e934fef000c26004a806600010a2f057c404878004048790000000049f9000000004e944fef000c222effacd2812d41ffb4bc80660000d620047e090680000001ffeea82d40ffb8206e00084aa80008660000a82c2effb4203c000010004c4600002c049c82b08664022c003e2effb62f05cec62f074879000000004e944fef000cbe8066744aaeffb8676642aeffb042aeffa8222effb8206effa8d1c220084c4100000c80000001ff624643f20c00202effb09bcdd0802040d1fc0000000036587f51734bbe816f02328b7f690002be816c04334b0002528dbbeeffac66e0222effac52aeffa8d3aeffb0bcaeffa866a2d486b4846500ff502f054eb900000000588fb4846700fe4c600a2f054eb900000000588f76fd6000fe3a2f0a4eb900000000588f6000fc3e226e00082f2900104eb900000000246e000842aa000460e2",
+   "hex": "4e56ff80206e000848d73cfc4aa8000c6600043a262800084a83670a70f1214000046000008a428049eeffe045eeffd042b40800721042b208005880b28066f02f0a2a6e000848790000000047f9000000004bed00242f0d4e934fef000c4a80670c78ff206e00082144000460402f0a4878000c486effc44eb9000000002f0c2f2effd028004eb9000000002f0a24004eb9000000004fef0018700cb08466044a826716206e000872fd214100044cee3cfcff8042804e5e4e75226e00082f2900102f0c4eb900000000508f72ffb280660478f0608e4a80670a206e000870fd6000ff3c226e0008242effc845f900000000206900202342001c28522269001045f90000000024522a329c004a856c0670fb6000012a282c000472342d54ffbc98aeffbc4c414004ba8464e445f90000000024521832980038446700014e78024a8267cc2c042e02dc862d46ffb422064c4170064c4170072d47ffb84a8666b02e2effe8723fb28764a60687ffffffc0be82659c7e344c075800246effbcd5c52e2a00144a8767882a024c445005320c246a00102d4affc04a01670000f42207e2892841b2856500ff6845f45820b5c76200ff5e222effc0068100000000244149ecfc2045ea0020d9c12a0a06857ffffc000c851fffffff620c220a7e03c2874a81670000d24285247c8000000021450008d5ccb5fc1fffffff6216220c7e03c2874a81660c2e0ae48f2c070686100000002e3c0000bb802146000c216effb8001021470014214400184a856700fee24a866700fedcb4aeffb46500fed4246e0008254000044aaa0004660001f22089216a00140004b3fc000003ef6308282800104a84665c74fb4a8257c2206e0008203c000003ff90a8001041f9000000004482118208006000fe2678016000feb2068500000040ba876200fe76222effc00681000000002441284145ea004049ecfc406000ff16e48d0685100000006000ff282228001820015380e2882d41ffb04a806692203c000003ff7e0b9089efa82440d5fc00000000200a204a0680000008004241425058883141fffeb08866f242aefff02a0e0685fffffff02f0542aefff448790000000042aefff82f0d42aefffc4e934fef000c24004a806600010a2f057e404878004048790000000049f9000000004e944fef000c2c2effb0dc862d46ffb4be80660000d6200472090680000001ffe2a82d40ffb8206e00084aa80008660000a82c2effb4203c000010004c4600002c049c83b08664022c003e2effb62f05cec62f074879000000004e944fef000cbe8066744aaeffb8676642aeffac42aeffa8222effb8206effa8d1c320084c4100000c80000001ff624643f20c00202effac9bcdd0802040d1fc0000000036587f51734bbe816f02328b7f690002be816c04334b0002528dbbeeffb066e0222effb052aeffa8d3aeffacbcaeffa866a2d686b6846500ff502f054eb900000000588fb6846700fe3e600a2f054eb900000000588f74fd6000fe2c2f094eb900000000588f6000fc64226e00082f2900104eb900000000246e000842aa000460e2",
    "kind": "text",
    "name": ".text.step",
-   "size": 1094
+   "size": 1124
   },
   {
    "align": 2,
@@ -817,7 +817,7 @@
    "size": 4672
   }
  ],
- "source_sha256": "6d347f22b1099706c0b885d8ceddde703bd3e99e4b1486a95beb6e4b9ed7d793",
+ "source_sha256": "7c48fe735a02895967baf161604e68e6dae58623b20043bdd4452d37b9d27624",
  "symbols": [
   {
    "global": false,
@@ -1208,8 +1208,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "1485",
-  "isa_check": "4af5c8a7025f2159b3c9a554137548948562a3e85b4a73819fe737b725792c22",
+  "instructions_redecoded": "1494",
+  "isa_check": "73ee412aedb6a62bf47502137ec5c67db8e8e288122ceb68e6e095f54bb58ac1",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
