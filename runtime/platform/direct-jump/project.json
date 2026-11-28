@@ -6,7 +6,8 @@
       {
         "files": ["tests/direct-jump.device.test.ts"],
         "tags": ["A:core/direct-jump"],
-        "devices": ["dt2"]
+        "devices": ["dt2"],
+        "plusdrive": true
       }
     ]
   }
