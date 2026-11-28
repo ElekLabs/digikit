@@ -4646,6 +4646,28 @@ mark = "D"
 rule = "fw/dsp/voice:sharc_func"
 
 [[anchor]]
+name = "dsp.voice.value.amp_env_offset"
+cpu = "sharc"
+kind = "value"
+addr = 0xd604
+src = 0x2838c914
+len = 6
+sha256 = "bc0764caf9e166f51799bcefd96e153c5f2b890779d85cb67a4ca0b5ac0a78ee"
+mark = "D"
+rule = "fw/dsp/voice:sharc_literal"
+
+[[anchor]]
+name = "dsp.voice.value.engine"
+cpu = "sharc"
+kind = "value"
+addr = 0x2412c8
+src = 0x28386100
+len = 6
+sha256 = "0d7e49209bca25067ea65e11551a55e439bc2cfd548f71fe0aacc4556099da68"
+mark = "D"
+rule = "fw/dsp/voice:sharc_literal"
+
+[[anchor]]
 name = "dsp.voice.value.frame_base"
 cpu = "sharc"
 kind = "value"

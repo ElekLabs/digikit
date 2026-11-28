@@ -27,14 +27,15 @@
 #define FRAME_COPY 0x2558dc
 #define SND 0xda
 #define SND_STRIDE 0x60
-#define ENV_BASE 0x24e8cc                 // the amp envelopes, one 11-word record per voice (the engine 0x2412c8 + 0xd604; FUN_1c642a's call of FUN_1cbb57)
-#define ENV_STRIDE 0x2c
-#define REC_SND 0x5f4                     // the reply record word: row 17 (0x1c + 0x54 * 17) + 0x44
+#define ENV_STRIDE 0x2c                   // the amp envelopes: _vp_engine + _vp_env_off, one 11-word record per voice
+#define REC_SND 0x08                      // the reply record word: header +0x08 (no ColdFire reader; the rows from +0x1c are the Overbridge audio)
 #define SND_MAGIC 0x5d010000
 
 .SECTION/PM seg_pmco;
 .GLOBAL _vp_render;
 .EXTERN _vp_fw_render;
+.EXTERN _vp_engine;                       // dsp.voice.value.engine
+.EXTERN _vp_env_off;                      // dsp.voice.value.amp_env_offset
 .EXTERN _dv_rec;                          // core/dsp-voice: [0] this block's reply record, [1] the one before (written by core/dsp-link's tail)
 
 // _vp_scale: R4 = a voice record, R8 = x (float32 bits): the record's 64-bit step (+0x1a8 low, +0x1ac high, signed) times 2^x.
@@ -125,13 +126,15 @@ _vp_render:
     R5 = R5 AND R0;
         R6 = LSHIFT R5 BY -1;                 // k
     // the amp envelope of the slot (its even voice): a bit of _vp_snd while it sounds (stage below 5 and the level above -60 dB); after the last
-    // even voice (30) the 16 bits go into both reply records (row 17, the word at +0x44: unused by the DSP and by core/dsp-link's rows 1 to 16)
+    // even voice (30) the 16 bits go into both reply records (header +0x08: no ColdFire code reads it; rows 17 and up are Overbridge effect-bus samples and core/dsp-link's track words)
     R0 = 1;
     R0 = R5 AND R0;
     IF NE JUMP _vp_r_env_done;
-    R1 = ENV_STRIDE;
+        R1 = ENV_STRIDE;
     R1 = R5 * R1 (SSI);
-    R0 = ENV_BASE;
+    R0 = _vp_engine;
+    R1 = R1 + R0;
+    R0 = _vp_env_off;
     R1 = R1 + R0;
     I4 = R1;
     R0 = DM(7, I4);                       // the stage: 3 sustain, 4 release, 5 done

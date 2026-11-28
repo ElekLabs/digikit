@@ -25,7 +25,8 @@ extern volatile uint32_t
     vp_rec_lit; /* cf.link.site.reply_copy_lit: the literal is the address of the copy of the DSP's last reply record */
 
 /* The DSP's report of the slots whose amp envelope sounds (src/dsp/para.s): one word of the reply record, 0x5D01 << 16 | 16 bits. */
-#define REC_SND 0x5f4
+#define REC_SND                                                                                    \
+    0x08 /* the reply record's header +0x08: read by no stock ColdFire code, outside the Overbridge rows */
 #define SND_MAGIC 0x5d01u
 static uint16_t g_snd;
 static uint8_t g_snd_ok;

@@ -879,3 +879,24 @@ devices = ["dt2"]
 mark = "D"
 users = ["core/voice-pool"]
 doc = "The voice loop's CALL of the sample renderer; the hook point for adding to a voice's block before the post-voice chain (the handler calls the renderer itself)."
+
+# ---- the amp envelopes of the voices (DT2; core/voice-pool's release state) ----
+[[value]]
+name = "dsp.voice.value.engine"
+cpu = "sharc"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "sharc_literal", reloc_hash = "55a5d8458350a1b67249f5aca8d49a4692d9ab5886fd12d95c259479f83ce780", offset = 0x55c }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The engine object of the voice loop (DM 0x2412c8 on DT2 1.17): the literal `R4 = engine` of the frame orchestrator FUN_1c2b24 at its call of the voice loop FUN_1c642a."
+
+[[value]]
+name = "dsp.voice.value.amp_env_offset"
+cpu = "sharc"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "sharc_literal", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0x60 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The offset of the voices' amp envelopes in the engine object (0xd604): the `MODIFY(I1, offset)` of the voice loop FUN_1c642a whose pointer the loop passes to the envelope generator FUN_1cbb57, one 11-word record per voice (0x2c bytes): word 7 the stage (3 sustain, 4 release, 5 done), word 10 the level, negated (-1 full)."

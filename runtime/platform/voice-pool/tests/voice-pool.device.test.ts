@@ -827,3 +827,36 @@ test(
   },
   900_000,
 );
+
+test(
+  "DT2 1.17 the envelope report stays out of the Overbridge rows: header +0x08 of the reply, the rows are the stock audio words",
+  async () => {
+    const rt = await loadSines('rows');
+    // a reply word as the ColdFire reads it (core/dsp-link's dl_diag): the low half first
+    const rec = async (off: number) => {
+      const w = await u32(rt, REC + off);
+      return ((w >>> 16) | (w << 16)) >>> 0;
+    };
+    // silent: the rows' effect-bus pairs 11 and 12 (+0x44, +0x48) of rows 17 to 31 are the stock silence; the report is in the header
+    const idleRows: number[] = [];
+    for (let r = 17; r < 32; r++) idleRows.push(await rec(0x1c + 0x54 * r + 0x44), await rec(0x1c + 0x54 * r + 0x48));
+    const idleHead = await rec(0x08);
+    expect(idleHead >>> 16, 'the report word in the header').toBe(0x5d01);
+    expect(idleRows, 'rows 17 to 31: the stock (silent) effect-bus samples, no report word').toEqual(Array(30).fill(0));
+    // playing: the report sees the note; no row word of the record carries the report's pattern
+    await setVoices(rt, 0, 4);
+    await notes(rt, 1, [60, 64, 67], true);
+    await rt.ui.wait({ ms: 100, why: 'the chord sounds' });
+    const head = await rec(0x08);
+    let hits = 0;
+    for (let off = 0x1c; off < 0xa9c; off += 4) if ((await rec(off)) >>> 16 === 0x5d01) hits++;
+    await notes(rt, 1, [60, 64, 67], false);
+    console.log(`VPROWS ${JSON.stringify({ idleHead: idleHead.toString(16), head: head.toString(16), hits })}`);
+    expect(head >>> 16, 'the report word in the header').toBe(0x5d01);
+    expect(head & 0xffff, 'the sounding slots are reported').not.toBe(0);
+    expect(hits, 'no row word carries the report').toBe(0);
+    await setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('rows');
+  },
+  900_000,
+);

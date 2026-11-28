@@ -50,6 +50,8 @@ optional = ["_dv_rec"]
 
 [object.externs]
 _vp_fw_render = "dsp.voice.fn.render_entry"
+_vp_engine = "dsp.voice.value.engine"
+_vp_env_off = "dsp.voice.value.amp_env_offset"
 
 [[op]]
 op = "hook"
