@@ -106,6 +106,17 @@ DlLink dl_link __attribute__((aligned(16)));
 /* The per-block callback of a probe module (dk_dsp_link_set_tick); 0 = none. */
 static void (*volatile dl_tick_cb)(const volatile u16 *rec);
 
+/* The page words (dk_dsp_link_page_word_set): the ColdFire's copy, 8 words a track, and the sends left of each track (a changed track goes out
+   DL_PW_REPEAT times in the frame tail while no transfer runs; the DSP takes a chunk whose check holds, src/dsp/dsp-link.inc). */
+#define DL_PW_MAGIC 0xD15Eu
+#define DL_PW_TRACKS 16u
+#define DL_PW_WORDS 8u
+#define DL_PW_REPEAT 3u
+static volatile u32 dl_pw[DL_PW_TRACKS][DL_PW_WORDS];
+static volatile u8 dl_pw_left[DL_PW_TRACKS];
+static volatile u32 dl_pw_pend; /* bit t: track t has sends left */
+static u32 dl_pw_next;          /* the track the round robin looks at first */
+
 /* The runtime's feed of the stats pages (dl_stats_hook); 0 = none. */
 static u32 (*volatile dl_stats_cb)(u32 tag, u32 a, u32 b);
 
@@ -268,6 +279,32 @@ static void write_chunk(DlLink *l, u32 tx, u32 e0, u32 idx, int end)
     put_word(tx, e0, 2u + n, s1 ^ s2);
 }
 
+/* One page-word chunk into the tail (words >= DL_PW_WORDS + 2): w0 = DL_PW_MAGIC | track << 16, the eight words, the check of write_chunk. */
+static void write_pw(u32 tx, u32 e0)
+{
+    u32 pend = dl_pw_pend, t = dl_pw_next, j, w0, s1, s2;
+    for (j = 0; j < DL_PW_TRACKS && !(pend & (1u << t)); j++)
+        t = (t + 1u) % DL_PW_TRACKS;
+    dl_pw_next = (t + 1u) % DL_PW_TRACKS;
+    w0 = DL_PW_MAGIC | (t << 16);
+    s1 = w0;
+    s2 = s1;
+    put_word(tx, e0, 0, w0);
+    for (j = 0; j < DL_PW_WORDS; j++) {
+        u32 w = dl_pw[t][j];
+        s1 += w;
+        s2 += s1;
+        put_word(tx, e0, 1u + j, w);
+    }
+    put_word(tx, e0, 1u + DL_PW_WORDS, s1 ^ s2);
+    if (dl_pw_left[t] > 1u)
+        dl_pw_left[t]--;
+    else {
+        dl_pw_left[t] = 0;
+        dl_pw_pend = pend & ~(1u << t);
+    }
+}
+
 /* Called before the stock driver, with its arguments: len = data bytes, src = the data, reclen = frame bytes,
  * rec = the copy of the DSP's previous reply. Interrupt context. */
 void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
@@ -288,7 +325,7 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
                 (u32)p[4] | ((u32)p[5] << 16));
         }
     }
-    if (st != DL_START && st != DL_BUSY && !l->ending && !l->dirty)
+    if (st != DL_START && st != DL_BUSY && !l->ending && !l->dirty && !dl_pw_pend)
         return;
     tx = dl_tx_lit;
     e0 = ((u32)len / 2u + 1u) & ~1u;
@@ -362,6 +399,11 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
         l->ending--;
         return;
     }
+    if (dl_pw_pend && words >= DL_PW_WORDS + 2u) {
+        write_pw(tx, e0); /* no transfer runs: a changed track's page words */
+        l->dirty = 1;
+        return;
+    }
     if (l->dirty && words >= 1u) {
         put_word(tx, e0, 0, 0); /* no magic: the DSP sees stock frames again */
         l->dirty = 0;
@@ -417,4 +459,19 @@ int32_t dk_dsp_link_track_word(dk_dsp_link *dl, uint32_t track, uint32_t *out)
         }
     }
     return -1; /* DK_E_NOT_FOUND */
+}
+
+/* A page word (sdk/dsp/contract/dk_page_word.inc): kept here and sent by dl_tick. UI task or any; the interrupt reads the words one by one, so a
+   track whose words change during a send goes out again (its sends are counted from the last change). */
+int32_t dk_dsp_link_page_word_set(dk_dsp_link *dl, uint32_t track, uint32_t index, int32_t value)
+{
+    (void)dl;
+    if (track >= DL_PW_TRACKS || index >= DL_PW_WORDS)
+        return -46; /* DK_E_RANGE */
+    if (dl_pw[track][index] != (u32)value || !dl_pw_left[track]) {
+        dl_pw[track][index] = (u32)value;
+        dl_pw_left[track] = DL_PW_REPEAT;
+        dl_pw_pend |= 1u << track;
+    }
+    return 0;
 }

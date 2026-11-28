@@ -1,0 +1,28 @@
+# test/page-word on the SHARC-only rig: the render stores page word 0 of its track as the track word; the step writes the page word
+# (`page_words`, `_dk_page_word + 32 track + 4 index`, as core/dsp-link's page-word chunk does on the device).
+
+[[case]]
+name = "reads page word 0 of its track"
+device = ["dt2"]
+context = "friendly"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { level = 0x7F00 }
+page_words = { 0 = 0x1234 }
+blocks = 3
+
+[[case.step]]
+page_words = { 0 = 0x5678 }
+blocks = 3
+
+[[case.check]]
+kind = "track-word"
+block = 1
+equals = 0x1234
+
+[[case.check]]
+kind = "track-word"
+block = 5
+equals = 0x5678

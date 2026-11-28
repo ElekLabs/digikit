@@ -109,6 +109,7 @@
         "core/services/project:pack",
         "test/track-select:pack",
         "test/track-word:pack",
+        "test/page-word:pack",
         "digikit/debug:pack",
         "patchkit:ports-test",
         "patchkit:cli",

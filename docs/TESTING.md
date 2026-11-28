@@ -485,6 +485,7 @@ reuses a fixture before it adds one. Layers: **host** (Vitest or pytest, no devi
 | --- | --- | --- |
 | `sine` | The small dynamic machine of the SDK contract (pitched sine, one LEVEL parameter, both devices); the DSP source other fixtures share; pitch checks | host, assembly, rig, device |
 | `track-word` | A silent machine that stores `block + 1` as its track word (`DK_TRACK_WORD_STORE`); its DSP imports `_dk_track_word` | assembly, rig |
+| `page-word` | A silent machine that stores page word 0 of its track (`_dk_page_word`) as its track word; its DSP imports `_dk_page_word` | assembly, rig |
 | `dyn-dn2` | A machine with four parameters of different ranges on the DSP of `sine`, on both devices (Digitone II: its own SYN page of four knobs): registry rows, needs inference, capacity, project round trip | host, assembly, device |
 | `dyn-fx-gain` | The effect contract: insert effect, GAIN knob, upload, persistence, kit save; the trace marks (`DK_TRACE_LOG`, `DK_STEP`) that exist only in a `--trace` build (zero-cost proof `trace.rs`); owns the gain DSP the wrappers share | host, assembly, device |
 | `dyn-fx-gain-b` | A second effect with the same gain under another module id (another effect id) and other defaults (0.25, MIX 64): two effects in one kit; wrapper of the DSP of `dyn-fx-gain` | host, device |
@@ -959,7 +960,7 @@ then right), `square-noise`, or a test signal of the conformance cases), `observ
 A machine that plays a sample has `[[case.pool]]` tables (`index`, `frames`, `rate`, `channels`, `token`, `planes` = a file of int16 words, left then right;
 the kit publishes the planes and the record before the first block), `pool_ctl` (the data symbol of the control sets: the count word must be 0 after every
 block), `right = true` (DT2: render the odd voice after each block; checks take `channel = "right"`) and step `pokes = [["rec", word, value]]` (`rec` or
-`ctl` of the first entry). `track` plays a track other than 0, `record_word` writes the voice record's word +0x1b8.
+`ctl` of the first entry). `track` plays a track other than 0, `record_word` writes the voice record's word +0x1b8, step `page_words = { 0 = value }` writes the page words of the case's track (`_dk_page_word`).
 
 Every case also holds the implicit rules of the conformance run (the call returns, the context registers and the runtime guard are
 fine, the module writes only its own memory, the output is finite). Check kinds: `rms`, `peak` (`min`, `max`), `dc` (`max`), `no-clip`

@@ -435,6 +435,9 @@ int32_t dk_dsp_link_set_tick(dk_dsp_link *dl, uint8_t *cb);
 /* The track word of `track` (0 to 15) in the last DSP reply record: what the track's machine stored in that block with DK_TRACK_WORD_STORE (sdk/dsp/contract/dk_track_word.inc). 0 and `*out` set (0: this track stored nothing). DK_E_RANGE for a track above 15, DK_E_NOT_FOUND when the record carries no track words (no machine stored in that block, or no record yet); `*out` is untouched then. Context: any. Since runtime 0.13.3. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_dsp_link_track_word(dk_dsp_link *dl, uint32_t track, uint32_t *out);
 
+/* Page word `index` (0 to 7) of `track` (0 to 15) becomes `value` in the DSP's `_dk_page_word` (sdk/dsp/contract/dk_page_word.inc: 8 words a track, zero at the boot), a value of a machine's page for its DSP code (docs/plans/machine-page-words.md). core/dsp-link sends a changed track's eight words in the frame tail while no transfer runs, within a few blocks; no unit and no clamp. 0, or DK_E_RANGE for a track above 15 or an index above 7. Context: any. Since runtime 0.13.5. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING. */
+int32_t dk_dsp_link_page_word_set(dk_dsp_link *dl, uint32_t track, uint32_t index, int32_t value);
+
 /* ---- service sdhc_large ---- */
 
 /* Open the large card command service: `*out` is the handle, the result 0. Without core/sdhc-large the result is DK_E_MISSING and `*out` is untouched; `dk_sdhc_large_ctl` then returns 0, so a caller can go on without it. Context: init. Since runtime 0.7.0. Needs core/sdhc-large: without it the import binds to a stub that returns DK_E_MISSING. */

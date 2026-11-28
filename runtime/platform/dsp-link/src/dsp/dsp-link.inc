@@ -94,6 +94,7 @@
 #define DL_MAGIC 0xD15C
 #define DL_ACK_MAGIC 0xA5D1
 #define DL_DG_MAGIC 0xD1A6
+#define DL_PW_MAGIC 0xD15E
 // One track word into the record and cleared (R3 = 0, I2 the record): DL_TW_COPY(track, record word).
 #define DL_TW_COPY(T, W) \
     R0 = DM(_dk_track_word + 4 * T); \
@@ -150,7 +151,7 @@ _dl_hook:
     R4 = R10 AND R3;
     R3 = DL_MAGIC;
     COMP(R4, R3);
-    IF NE JUMP _dl_ack;
+    IF NE JUMP _dl_notchunk;
     R13 = FEXT R10 BY 16:14;              // idx
     R14 = DM(I3, M6);                     // w1
     R4 = FEXT R14 BY 27:5;                // xid
@@ -354,6 +355,33 @@ _dl_stw3:
     I3 = R4;
     DM(7, I3) = R3;
     JUMP _dl_cdone;
+// A page-word chunk (dk_dsp_link_page_word_set, dsp-link.c write_pw): w0 = DL_PW_MAGIC | track << 16, eight words, the check (as a transfer's,
+// over w0 and the words). A good one is copied to `_dk_page_word + 32 track`; a bad one is dropped (the ColdFire sends each change three times).
+// It is sent only while no transfer runs, so the acknowledgement below is unchanged. I3 = w1, R10 = w0.
+_dl_notchunk:
+    R3 = DL_PW_MAGIC;
+    COMP(R4, R3);
+    IF NE JUMP _dl_ack;
+    R13 = FEXT R10 BY 16:4;               // the track
+    R3 = R10;                             // s1
+    R4 = R10;                             // s2
+    R15 = I3;                             // the words
+    LCNTR = 8, DO _dl_pwsum UNTIL LCE;
+        R0 = DM(I3, M6);
+        R3 = R0 + R3;
+_dl_pwsum: R4 = R3 + R4;
+    R3 = R4 XOR R3;
+    R0 = DM(I3, M5);                      // the check
+    COMP(R0, R3);
+    IF NE JUMP _dl_ack;
+    I3 = R15;
+    R0 = LSHIFT R13 BY 5;                 // 32 bytes a track
+    R3 = _dk_page_word;
+    R0 = R0 + R3;
+    I2 = R0;
+    LCNTR = 8, DO _dl_pwcopy UNTIL LCE;
+        R0 = DM(I3, M6);
+_dl_pwcopy: DM(I2, M6) = R0;
 _dl_ack:
     R3 = DM(_dl_xid);
     R3 = PASS R3;
@@ -631,5 +659,7 @@ _dl_nodiag:
 .VAR _dk_rec = 0;
 // The track words (fault table words 32 to 47, sdk/dsp/contract/dk_track_word.inc): 16 words, one per track, and the live flag (word 16).
 .PKDATA _dk_track_word, 68;
+// The page words (sdk/dsp/contract/dk_page_word.inc): 16 tracks x 8 words, written by the page-word chunks above, zero at the boot.
+.PKDATA _dk_page_word, 512;
 // The stats window: 100 words and 4 private words (zeroed by the first window 3 write, never read before it).
 .PKBSS _dk_stats, 416;

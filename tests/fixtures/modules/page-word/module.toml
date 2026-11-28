@@ -1,0 +1,39 @@
+[module]
+id = "test/page-word"
+version = "0.1.0"
+name = "PAGE WORD"
+category = "test"
+type = "machine"
+author = "digikit"
+status = "experimental"
+summary = "Test machine: a silent voice that stores page word 0 of its track (sdk/dsp/contract/dk_page_word.inc) as its track word, both devices."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# The canonical fixture of the page words (docs/plans/machine-page-words.md): the DSP imports `_dk_page_word` (core/dyndsp export) and `_dk_track_word`.
+[[machine]]
+id = "pword"
+dsp = "pw"
+
+[[object]]
+path = "build/pword-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/pword-dsp.dko.json"
+sources = ["src/dsp/pword.s"]
+place = "dsp.l2"
+
+[uses.dt2]
+machine_rows = 1
+param_rows = 1
+page_rows = 0
+record_bytes = 204
+dsp_cost_voice = 988

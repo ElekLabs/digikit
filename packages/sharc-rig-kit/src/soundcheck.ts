@@ -54,6 +54,9 @@ export interface Step extends Toml {
   release?: boolean;
   /** poke DM words before the first block: `[target, word offset, value]`, the target `rec` or `ctl` (the record or the control words of the first pool entry) */
   pokes?: [string, number, number][];
+  /** page words of the case's track before the step's first block (`_dk_page_word + 32 track + 4 index`, sdk/dsp/contract/dk_page_word.inc):
+   * `{ index = value }`, as core/dsp-link's page-word chunk writes them on the device */
+  page_words?: Record<string, number>;
   /** DT2: write the voice record's word +0x1b8 (ACTIVE and the mark) before the first block: 0 makes the voice idle */
   record_word?: number;
 }
@@ -225,6 +228,8 @@ async function runMachine(
     let first = true;
     for (const [si, step] of steps.entries()) {
       for (const [target, off, value] of step.pokes ?? []) rig.poke(poolAt(target, off), value);
+      for (const [index, value] of Object.entries(step.page_words ?? {}))
+        rig.poke(nw(rig.built.data._dk_page_word!) + 8 * (c.track ?? 0) + Number(index), value);
       if (step.params) rig.setParams(words(step.params));
       if (step.note !== undefined || step.vel !== undefined || first) rig.setNote(step.note ?? 60, step.vel ?? 100);
       first = false;
