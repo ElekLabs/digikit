@@ -47,7 +47,7 @@ export const cardCacheRoot = (): string =>
 /** ColdFire instructions per emulated millisecond (the oracle clock). */
 export const MS = 132_000;
 /** A session refuses to start on a volume with less free space (card images and run dirs add up). */
-const MIN_FREE_GB = 50;
+const MIN_FREE_GB = Number(process.env.DK_MIN_FREE_GB ?? 10);
 const MAX_STEP = 200_000_000;
 const FAULT_KINDS = new Set(['halt', 'fault', 'stall', 'stall.end', 'lagged']);
 
