@@ -1,0 +1,93 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "jrs/wave",
+  "implicitDependencies": [
+    "core/services/machines",
+    "core/services/samples",
+    "dkrt-svc-machines",
+    "dkrt-svc-samples",
+    "core/dsp-link",
+    "core/voice-pool"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "tests/wave.device.test.ts"
+        ],
+        "firmwareOnly": "the pages and the TBL list on the panel, dk_param_set from the list, the table tools' read of the pool, their file on the +Drive and its load into the pool, the track's words (knob, LFO, p-lock) at the DSP, and the DSP's cycles for a voice",
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "jrs/wave",
+          "digikit/debug",
+          "test/stock-pool",
+          "test/track-select",
+          "core/services/machines",
+          "core/services/samples"
+        ],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
+      },
+      {
+        "files": [
+          "tests/wave-env.device.test.ts"
+        ],
+        "firmwareOnly": "the view switch of page 2 on the panel and the turns of its page-local controls",
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "jrs/wave",
+          "digikit/debug",
+          "test/stock-pool",
+          "test/track-select",
+          "core/services/machines",
+          "core/services/samples"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
+      },
+      {
+        "files": [
+          "tests/wave-live.device.test.ts",
+          "tests/wave-pool.device.test.ts"
+        ],
+        "firmwareOnly": "the device-test image: the page-word chunk of core/dsp-link in the frame tail and the DSP's copy, the MOD page's DEST check and the LFO tick on the machine's words, core/voice-pool's frame and the machines dispatch's second note on the DSP, and their sound",
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "jrs/wave",
+          "digikit/debug",
+          "test/stock-pool",
+          "test/track-select",
+          "core/services/machines",
+          "core/services/samples"
+        ],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
+      }
+    ]
+  }
+}
