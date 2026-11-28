@@ -24873,6 +24873,57 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x2838d600",
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The voice loop's CALL of the sample renderer; the hook point for adding to a voice's block before the post-voice chain (the handler calls the renderer itself).",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "retarget",
+      "name": "dsp.voice.hook.sample_render.call",
+      "regs": {
+        "clobbers": [
+          "r0-r2",
+          "r4",
+          "r8",
+          "r12",
+          "i4",
+          "i12",
+          "m4",
+          "astat"
+        ],
+        "in": [
+          "r4",
+          "r8",
+          "r12",
+          "r14",
+          "i6",
+          "i7"
+        ],
+        "modes": {
+          "m14": 1,
+          "m6": 1,
+          "simd": false
+        }
+      },
+      "site": "dsp.voice.site.sample_render.call",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x28392b92",
@@ -26150,6 +26201,38 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x2838d600",
+            "len": 6,
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The voice loop's CALL of the sample renderer (FUN_1c642a at 0x1c6b00) for every voice that is not a STRETCH voice: R4 = the voice record (0x1d8 bytes), R8 = the voice's 32-sample block, R12 = 32, R14 = the loop counter (the voice is 32 - R14). The level, filter, amp and sends of the post-voice chain run on the block after it.",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "dsp.voice.site.sample_render.call",
+      "rule": {
+        "dt2": {
+          "kind": "sharc_func",
+          "len": 6,
+          "offset": 1750
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x28392b92",
@@ -26824,7 +26907,7 @@
       "name": "master"
     },
     {
-      "count": 87,
+      "count": 89,
       "cpu": "sharc",
       "file": "devices/fw/dsp/voice.toml",
       "meaning": "voice rendering",

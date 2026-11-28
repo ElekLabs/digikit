@@ -58,6 +58,7 @@ static struct {
     int voices_saved;
     uint8_t voices_key[16];
     uint32_t voices[16];
+    uint32_t para[16];
     int voices_calls;
     uint8_t last_put[16];
 } fk;
@@ -350,6 +351,12 @@ static uint32_t fake_jump_info[2];
 static uint32_t fake_voices_ctl(uint32_t key, uint32_t val)
 {
     fk.voices_calls++;
+    if (key >= 16 && key < 32) {
+        uint32_t old = fk.para[key - 16];
+        if (val <= 4)
+            fk.para[key - 16] = val;
+        return old;
+    }
     if (key > 15)
         return 0;
     uint32_t old = fk.voices[key];
@@ -419,6 +426,10 @@ void fk_voices(int in_image, int saved, const uint8_t *counts)
 int fk_voices_of(int track)
 {
     return (int)fk.voices[track];
+}
+int fk_para_of(int track)
+{
+    return (int)fk.para[track];
 }
 int fk_voices_calls(void)
 {

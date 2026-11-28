@@ -1,0 +1,313 @@
+// core/voice-pool, DT2: the second note of a voice (paraphony, docs/plans/voice-pool.md section 7).
+//
+// The voice loop of the stock render (FUN_1c642a) calls the sample renderer once per voice with R4 = the voice record (0x1d8 bytes), R8 = the voice's
+// 32-sample output block, R12 = 32 and R14 = the loop counter (32 on voice 0, 1 on voice 31). `dsp.voice.hook.sample_render` retargets that CALL to
+// _vp_render, which calls the stock renderer and then, for a voice whose slot carries a second note, renders it with the same stock renderer on a
+// shadow record of its own and mixes it into the block. The mix sits before the voice's level, filter, amp and sends (the post-voice chain), so the
+// two notes share them.
+//
+// The ColdFire puts the second note into the slot's sound block in the frame, in the six halfwords at +0x14 (the slice bounds, which a non-slice
+// machine does not read): g0 = 0xD100 | generation (a new generation starts the note), g1 = semitones from the first note << 8 (signed),
+// g2 = the mix gain of the pair (Q15; 0 fades the second note out), g3 = 1 while the second note plays, g4 = 0, g5 = g0 ^ 0x5A5A (a check). In the
+// DSP's copy of the frame (DM 0x2558dc) each halfword is little endian, so the six halfwords are the high half of the word at +0x12 and the next
+// two and a half words.
+//
+// The shadow record is the stock record copied at the start of the second note (its own decimator state cleared, the position seeded at START, or
+// at the end in reverse, as the stock setter does), then the stock record's parameter words (rate, frames, bounds, the 64-bit step) and its play
+// flags are copied into it every block, and the step is scaled by 2^(g1 / 3072). So the second note follows the track's SRC, tune and pitch
+// modulation at its interval and keeps its own cursor. The pair's gain ramps over a block: the first note from 1 to the pair gain, the second from
+// 0 to it; a fade out ramps the second to 0 and the first back to 1, then the voice is idle again. An idle voice costs the check only, and its block
+// is the stock one, bit for bit.
+
+#include "dsp/contract/call.inc"
+#include "dsp/util/exp2.inc"
+
+#define REC_BYTES 0x1d8
+#define REC_WORDS 118
+#define FRAME_COPY 0x2558dc
+#define SND 0xda
+#define SND_STRIDE 0x60
+
+.SECTION/PM seg_pmco;
+.GLOBAL _vp_render;
+.EXTERN _vp_fw_render;
+
+_vp_render:
+    DK_ENTER(16);
+    DK_SAVE(2, R3);
+    DK_SAVE(3, R5);
+    DK_SAVE(4, R6);
+    DK_SAVE(5, R7);
+    DK_SAVE(6, R9);
+    DK_SAVE(7, R10);
+    DK_SAVE(8, R11);
+    DK_SAVE(9, R13);
+    DK_SAVE(10, R15);
+    R0 = I0;
+    DK_SAVE(11, R0);
+    R0 = I1;
+    DK_SAVE(12, R0);
+    R0 = I2;
+    DK_SAVE(13, R0);
+    R0 = I3;
+    DK_SAVE(14, R0);
+    DK_SAVE(15, R4);                      // the voice record
+    DK_SAVE(16, R8);                      // the output block
+    DK_CALL(_vp_fw_render, _vp_r_stock);
+    // the voice and its slot: v = 32 - R14 (R14 is callee-saved by the renderer)
+    R5 = 32;
+    R5 = R5 - R14;                        // v
+    R0 = 31;
+    R5 = R5 AND R0;
+    R6 = LSHIFT R5 BY -1;                 // k
+    R0 = SND_STRIDE;
+    R6 = R6 * R0 (SSI);
+    R0 = FRAME_COPY + SND + 0x12;
+    R6 = R6 + R0;                         // the word whose high half is g0
+    I1 = R6;
+    R7 = LSHIFT R5 BY 5;                  // v * 32 bytes: the state row
+    R0 = _vp_st;
+    R7 = R7 + R0;
+    I2 = R7;                              // state: [0] generation + 1, [1] active, [2] first gain, [3] second gain, [4] g1
+    R9 = DM(0, I1);
+    R9 = LSHIFT R9 BY -16;                // g0
+    R10 = DM(1, I1);                      // g1 | g2 << 16
+    R11 = DM(2, I1);                      // g3 | g4 << 16
+    R13 = DM(3, I1);                      // g5 in the low half
+    R0 = 0xffff;
+    R13 = R13 AND R0;
+    R0 = 0x5a5a;
+    R0 = R9 XOR R0;
+    COMP(R0, R13);
+    IF NE JUMP _vp_r_off;
+    R0 = LSHIFT R9 BY -8;
+    R1 = 0xd1;
+    COMP(R0, R1);
+    IF NE JUMP _vp_r_off;
+    R0 = 0xffff;
+    R11 = R11 AND R0;                     // g3
+    R11 = PASS R11;
+    IF EQ JUMP _vp_r_off;
+    // the second note plays: a new generation starts it
+    R0 = 0xff;
+    R9 = R9 AND R0;                       // generation
+    R0 = R9 + 1;                          // stored + 1 (0 is "none")
+    R1 = DM(0, I2);
+    COMP(R0, R1);
+    IF EQ JUMP _vp_r_params;
+    R1 = DM(1, I2);                       // a second note that still sounds is faded out first (this block); the new one starts after it
+    R1 = PASS R1;
+    IF EQ JUMP _vp_r_new;
+    R1 = DM(3, I2);
+    R1 = PASS R1;
+    IF NE JUMP _vp_r_fade;
+_vp_r_new:
+    DM(0, I2) = R0;
+    JUMP _vp_r_start;
+
+_vp_r_off:
+    R0 = DM(1, I2);
+    R0 = PASS R0;
+    IF EQ JUMP _vp_r_leave;               // idle: the stock block
+_vp_r_fade:
+    R11 = 0;                              // fade out: target 0, at the last interval
+    R10 = DM(4, I2);
+    JUMP _vp_r_render;
+
+_vp_r_start:
+    // the shadow record: a copy of the voice record
+    R0 = REC_BYTES;
+    R0 = R5 * R0 (SSI);
+    R1 = _vp_sh;
+    R0 = R0 + R1;
+    I3 = R0;                              // shadow
+    R0 = DM(-15, I6);
+    I0 = R0;                              // stock
+    LCNTR = REC_WORDS, DO _vp_r_copy UNTIL LCE;
+        R0 = DM(I0, M6);
+_vp_r_copy: DM(I3, M6) = R0;
+    R0 = REC_BYTES;
+    R0 = R5 * R0 (SSI);
+    R1 = _vp_sh;
+    R0 = R0 + R1;
+    I3 = R0;
+    // the decimator state (+0x104 .. +0x17b) and the flags +0x17c .. +0x17f: cleared
+    R1 = I3;
+    R2 = 0x104;
+    R1 = R1 + R2;
+    I0 = R1;
+    R0 = 0;
+    LCNTR = 31, DO _vp_r_clr2 UNTIL LCE;
+_vp_r_clr2: DM(I0, M6) = R0;
+    // the position: START (+0x198, +0x19c), or in reverse the end (+0x1a0, +0x1a4) less a half, as the stock setter seeds it
+    R0 = DM(0x6e, I3);                    // +0x1b8: active, mark, seed, reverse (bytes 0..3)
+    R1 = LSHIFT R0 BY -24;
+    R1 = PASS R1;
+    IF NE JUMP _vp_r_rev;
+    R2 = DM(0x66, I3);
+    DM(0x6c, I3) = R2;
+    R2 = DM(0x67, I3);
+    DM(0x6d, I3) = R2;
+    JUMP _vp_r_seeded;
+_vp_r_rev:
+    R2 = DM(0x68, I3);
+    R3 = 0x80000000;
+    R2 = R2 + R3;
+    DM(0x6c, I3) = R2;
+    R2 = DM(0x69, I3);
+    R3 = -1;
+    R2 = R2 + R3 + CI;
+    DM(0x6d, I3) = R2;
+_vp_r_seeded:
+    R1 = LSHIFT R1 BY 24;                 // keep reverse, clear seed and mark
+    R2 = 1;
+    R1 = R1 OR R2;                        // active
+    DM(0x6e, I3) = R1;
+    R0 = 1;
+    DM(1, I2) = R0;
+    R0 = 0x3f800000;                      // first note's gain 1
+    DM(2, I2) = R0;
+    R0 = 0;                               // second note's gain 0 (fade in)
+    DM(3, I2) = R0;
+
+_vp_r_params:
+    R11 = LSHIFT R10 BY -16;              // g2: the pair gain, Q15
+    DM(4, I2) = R10;
+_vp_r_render:
+    R0 = REC_BYTES;
+    R0 = R5 * R0 (SSI);
+    R1 = _vp_sh;
+    R0 = R0 + R1;
+    I3 = R0;                              // shadow
+    R0 = DM(-15, I6);
+    I0 = R0;                              // stock
+    // the parameter words +0x184 .. +0x1af (rate, frames, bounds, step) and the play flags
+    R0 = 0x184;
+    R1 = I0;
+    R1 = R1 + R0;
+    I4 = R1;
+    R1 = I3;
+    R1 = R1 + R0;
+    I1 = R1;
+    LCNTR = 11, DO _vp_r_pcopy UNTIL LCE;
+        R0 = DM(I4, M6);
+_vp_r_pcopy: DM(I1, M6) = R0;
+    R0 = DM(0x6e, I0);                    // the stock reverse byte into the shadow's
+    R1 = DM(0x6e, I3);
+    R2 = 0x00ffffff;
+    R1 = R1 AND R2;
+    R2 = 0xff000000;
+    R0 = R0 AND R2;
+    R1 = R1 OR R0;
+    DM(0x6e, I3) = R1;
+    R0 = DM(0x6f, I0);                    // the loop flag word
+    DM(0x6f, I3) = R0;
+    // the step (+0x1a8 low, +0x1ac high, signed 64-bit) times 2^(g1 / 3072)
+    R0 = 0xffff;
+    R10 = R10 AND R0;
+    R10 = LSHIFT R10 BY 16;
+    R10 = ASHIFT R10 BY -16;              // g1, signed
+    F10 = FLOAT R10;
+    R0 = 0x39aaaaab;                      // 1 / 3072
+    F10 = F10 * F0;
+    DK_EXP2(F12, F10, R2, F13, R15, F15); // the ratio
+    R6 = DM(0x6a, I3);                    // low
+    R7 = DM(0x6b, I3);                    // high
+    R9 = 0;
+    R7 = PASS R7;
+    IF GE JUMP _vp_r_pos;
+    R9 = 1;                               // negative: negate the 64-bit step
+    R6 = -R6;
+    R7 = NOT R7;
+    R0 = PASS R6;
+    IF NE JUMP _vp_r_pos;
+    R7 = R7 + 1;
+_vp_r_pos:
+    R0 = 32;
+    F1 = FLOAT R7 BY R0;                  // high * 2^32
+    R2 = LSHIFT R6 BY -1;
+    R0 = 1;
+    F2 = FLOAT R2 BY R0;                  // low (unsigned)
+    F1 = F1 + F2;
+    F1 = F1 * F12;
+    R0 = -32;
+    R7 = TRUNC F1 BY R0;                  // high
+    R0 = 32;
+    F2 = FLOAT R7 BY R0;
+    F1 = F1 - F2;                         // the low part, 0 .. 2^32
+    R0 = -1;
+    R6 = TRUNC F1 BY R0;
+    R6 = LSHIFT R6 BY 1;
+    R9 = PASS R9;
+    IF EQ JUMP _vp_r_store;
+    R6 = -R6;
+    R7 = NOT R7;
+    R0 = PASS R6;
+    IF NE JUMP _vp_r_store;
+    R7 = R7 + 1;
+_vp_r_store:
+    DM(0x6a, I3) = R6;
+    DM(0x6b, I3) = R7;
+    // render the second note into the scratch block
+    R4 = I3;
+    R8 = _vp_tmp;
+    R12 = 32;
+    DK_CALL(_vp_fw_render, _vp_r_shadow);
+    // the gains: the first note ramps to g (1 when the second fades out), the second to g (0 when it fades out)
+    F11 = FLOAT R11;
+    R0 = 0x38000000;                      // 2^-15
+    F11 = F11 * F0;                       // the pair gain (0: fading out)
+    R0 = 0x3f800000;
+    F13 = PASS F0;                        // the first note's target
+    F11 = PASS F11;
+    IF EQ JUMP _vp_r_targets;
+    F13 = PASS F11;
+_vp_r_targets:
+    R9 = DM(2, I2);                       // first note's gain now
+    R10 = DM(3, I2);                      // second note's gain now
+    R0 = 0x3d000000;                      // 1 / 32
+    F2 = F13 - F9;
+    F6 = F2 * F0;                         // first step
+    F2 = F11 - F10;
+    F7 = F2 * F0;                         // second step
+    R0 = DM(-16, I6);
+    I0 = R0;                              // the output block
+    R0 = _vp_tmp;
+    I1 = R0;
+    LCNTR = 32, DO _vp_r_mix UNTIL LCE;
+        F9 = F9 + F6;
+        F10 = F10 + F7;
+        R0 = DM(0, I0);
+        F0 = F0 * F9;
+        R1 = DM(I1, M6);
+        F1 = F1 * F10;
+        F0 = F0 + F1;
+_vp_r_mix: DM(I0, M6) = R0;
+    DM(2, I2) = F13;                      // exactly the targets after the block
+    DM(3, I2) = F11;
+    F11 = PASS F11;
+    IF NE JUMP _vp_r_leave;
+    R0 = 0;                               // faded out: idle from the next block
+    DM(1, I2) = R0;
+    DM(0, I2) = R0;
+
+_vp_r_leave:
+    DK_RETADDR;
+    DK_RESTORE(R3, 2);
+    DK_RESTORE(R5, 3);
+    DK_RESTORE(R6, 4);
+    DK_RESTORE(R7, 5);
+    DK_RESTORE(R9, 6);
+    DK_RESTORE(R10, 7);
+    DK_RESTORE(R11, 8);
+    DK_RESTORE(R13, 9);
+    DK_RESTORE(R15, 10);
+    DK_RESTORE(I0, 11);
+    DK_RESTORE(I1, 12);
+    DK_RESTORE(I2, 13);
+    DK_LEAVE(I3, 14);
+
+.SECTION/DM seg_dmda;
+.PKDATA _vp_st, 1024;                    // 32 voices x 8 words: generation + 1, active, first gain, second gain, g1
+.PKDATA _vp_tmp, 128;                    // the second note's block
+.PKDATA _vp_sh, 15104;                   // 32 shadow voice records of 0x1d8 bytes

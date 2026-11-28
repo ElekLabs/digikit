@@ -4635,6 +4635,17 @@ mark = "D"
 rule = "fw/dsp/voice:sharc_func"
 
 [[anchor]]
+name = "dsp.voice.site.sample_render.call"
+cpu = "sharc"
+kind = "code"
+addr = 0x2838d600
+pm = 0x1c6b00
+len = 6
+sha256 = "4e25f0a1e4197c2c190ef606f09623a9ecf94e7274608038c39d0f09514b6621"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
 name = "dsp.voice.value.frame_base"
 cpu = "sharc"
 kind = "value"
@@ -5311,3 +5322,9 @@ name = "dsp.voice.hook.render_entry"
 site = "dsp.voice.fn.render_entry"
 mode = "replace"
 clobbers = ["r0-r2", "i4", "astat"]
+
+[[hook]]
+name = "dsp.voice.hook.sample_render.call"
+site = "dsp.voice.site.sample_render.call"
+mode = "retarget"
+clobbers = ["r0-r2", "r4", "r8", "r12", "i4", "i12", "m4", "astat"]

@@ -26,7 +26,7 @@ mise run patch -- --firmware firmware/Digitakt_II_OS1.17.syx \
 - The sound parameters (knobs, p-locks, LFOs) are the track's: every voice of a track follows them. Only pitch and velocity are per note (the latest notes also follow the track's slide). A p-lock on a later trig changes the earlier notes still sounding.
 - A borrowed voice comes out of the slot's own channel in USB multi-track audio.
 - A note-off of a muted track is dropped by the stock code before the hook: a key held while its track is muted keeps sounding until its length ends or the track plays again.
-- Paraphony (more notes than voices, sharing a voice's filter and amp) is a follow-up: docs/plans/voice-pool.md.
+- PARA (SETTINGS > DIGIKIT > PARA, per track: OFF, TIME, TIME RTRG, DIST, DIST RTRG): a note over the pool pairs onto one of its track's voices as a second note with its own sample cursor and pitch, sharing the voice's filter, amp and sends (Delia style), so 32 notes; the voice's amp envelope stays open while either note is held; TIME/DIST pick the voice of the latest note or the nearest in pitch, RTRG restarts the voice's envelopes. The DSP side is `src/dsp/para.s` (a retarget of the voice loop's sample render call). 32 notes cost about 67 % of the DSP block in the emulator.
 
 ## Tests
 

@@ -11,12 +11,23 @@ typedef struct {
     uint8_t track;
     uint8_t slot;
     uint8_t note; /* transposed note */
-    uint8_t how;  /* 0 a free slot, 1 a held note cut (steal), 2 after a fade */
+    uint8_t
+        how; /* 0 a free slot, 1 a held note cut (steal), 2 after a fade, 3 a second note (PARA), 4 a second note with a retrig */
 } vp_log_entry;
 
 extern uint8_t vp_voices[16]; /* VOICES per track, 1 to 16 (0 is 1) */
+extern uint8_t vp_para[16];   /* PARA per track (below) */
 
-void vp_note_on(uint32_t track, const uint8_t *entry, const uint8_t *ev);
+/* PARA: what a note does when its track has no free voice (or is at its VOICES count): OFF steals as before; the other modes pair it onto one of
+   the track's voices as a second note (Delia style): TIME onto the voice whose note started last, DIST onto the voice nearest in pitch; RTRG also
+   starts the voice's envelopes and LFOs again. */
+#define VP_PARA_OFF 0
+#define VP_PARA_TIME 1
+#define VP_PARA_TIME_RTRG 2
+#define VP_PARA_DIST 3
+#define VP_PARA_DIST_RTRG 4
+
+void vp_note_on(uint32_t track, const uint8_t *entry, uint8_t *ev);
 void vp_note_off(uint32_t track, const uint8_t *entry, const uint8_t *ev);
 void vp_frame(void);
 uint32_t vp_track_not_midi(void *obj, uint32_t track);

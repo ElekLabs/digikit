@@ -38,6 +38,25 @@ vp_on_site = "cf.voice.site.note_on"
 vp_off_site = "cf.voice.site.note_off"
 vp_frame_site = "cf.voice.site.frame_end"
 
+# DSP: the second note of a voice (paraphony). The voice loop's CALL of the sample renderer goes to _vp_render, which calls the renderer and, for a
+# voice whose slot carries a second note in the frame, renders it on a shadow record and mixes it in before the post-voice chain (src/dsp/para.s).
+[[object]]
+path = "build/voice-pool-dsp.dko.json"
+sources = ["src/dsp/para.s"]
+place = "dsp.l2"
+devices = ["dt2"]
+
+[object.externs]
+_vp_fw_render = "dsp.voice.fn.render_entry"
+
+[[op]]
+op = "hook"
+hook = "dsp.voice.hook.sample_render.call"
+to = "_vp_render"
+
+[[claim]]
+resource = "dsp.voice.site.sample_render.call"
+
 [[op]]
 op = "hook"
 hook = "cf.voice.hook.note_on"

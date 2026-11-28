@@ -115,6 +115,7 @@ async function settledWords(rt: Rt, ks: number[], ok: (w: Awaited<ReturnType<typ
 interface Pool {
   owner: number[];
   gate: number[];
+  pair: number[];
   log: { block: number; track: number; slot: number; note: number; how: number }[];
 }
 async function pool(rt: Rt): Promise<Pool> {
@@ -135,12 +136,23 @@ async function pool(rt: Rt): Promise<Pool> {
   return {
     owner: await bytes(rt, sym('vp_owner'), 16),
     gate: await bytes(rt, sym('vp_gate'), 16),
+    pair: await bytes(rt, sym('vp_pair'), 16),
     log,
   };
 }
 async function stats(rt: Rt): Promise<number[]> {
   const s = planSymbol(kit.plan, 'vp_stats');
   return [await u32(rt, s), await u32(rt, s + 4), await u32(rt, s + 8), await u32(rt, s + 12)];
+}
+
+async function setPara(rt: Rt, track: number, mode: number) {
+  await rt.session.client.call('mem.cf.write', { addr: planSymbol(kit.plan, 'vp_para') + track, hex: mode.toString(16).padStart(2, '0') });
+}
+const PARA = { off: 0, time: 1, timeRtrg: 2, dist: 3, distRtrg: 4 } as const;
+const VOICE_REC = 0x2412cc; // the DSP's voice records, 0x1d8 bytes each; +0x1b0 the 64-bit position
+/** The high word of the stock position of voice v (the sample frame it plays, counting up in forward play). */
+async function position(rt: Rt, v: number): Promise<number> {
+  return (await dspBytes(rt.session, VOICE_REC + 0x1d8 * v + 0x1b4, 4)).readInt32LE(0);
 }
 
 async function setVoices(rt: Rt, track: number, n: number) {
@@ -206,11 +218,10 @@ async function notes(rt: Rt, ch: number, list: number[], on: boolean, gapMs = 4)
   }
 }
 
-test(
-  'DT2 1.17 voice pool: stock mono at VOICES 1, chords, stealing order, the borrowed track plays, no stuck notes, faded steals, DSP cost',
-  async () => {
+/** A boot with test/stock-pool and the two sines in stock slots 1 (track 1) and 2 (track 2). */
+async function loadSines(tag: string): Promise<TestRuntime & Rt> {
     const spec = { modules: ['test/stock-pool'], selection: [kit.mod('test/stock-pool').name] };
-    const rt = (await kit.load('pool', spec)) as TestRuntime & Rt;
+    const rt = (await kit.load(tag, spec)) as TestRuntime & Rt;
     const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
     const loaded = await kit.usb(rt, async (dk) => {
       const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });
@@ -226,6 +237,13 @@ test(
     expect(loaded, 'both sines are in stock slots 1 and 2').toEqual([0, 0]);
     expect((await slotWords(rt, 0)).sample, 'track 1 plays slot 1').toBe(1);
     expect((await slotWords(rt, 1)).sample, 'track 2 plays slot 2').toBe(2);
+  return rt;
+}
+
+test(
+  'DT2 1.17 voice pool: stock mono at VOICES 1, chords, stealing order, the borrowed track plays, no stuck notes, faded steals, DSP cost',
+  async () => {
+    const rt = await loadSines('pool');
     await rpc(rt.session, 'pcm.tap', { action: 'start' });
     const report: Record<string, unknown> = {};
     const idle = await dspCycles(rt);
@@ -406,4 +424,129 @@ test(
     await rt.session.expectNoFault('saved VOICES');
   },
   900_000,
+);
+
+test(
+  'DT2 1.17 PARA: 32 notes on 16 voices, pairing by time and by pitch, retrig or not, a merged amp envelope, steals only past 32, DSP cost',
+  async () => {
+    const rt = await loadSines('para');
+    await rpc(rt.session, 'pcm.tap', { action: 'start' });
+    const report: Record<string, unknown> = {};
+    const hz = (n: number) => hzOf(HZ.t1, n);
+
+    // 1. VOICES 16, PARA TIME: 32 held notes take the 16 voices, then pair onto them; no steal; each note sounds at its pitch; no clipping.
+    await setVoices(rt, 0, 16);
+    await setPara(rt, 0, PARA.time);
+    const before = await stats(rt);
+    const idle = await dspCycles(rt);
+    const many = [...Array(32).keys()].map((i) => 36 + i);
+    const full = await capture(rt, 'para-32', async () => {
+      await notes(rt, 1, many.slice(0, 16), true);
+      await rt.ui.wait({ ms: 100, why: 'the 16 voices sound' });
+      await notes(rt, 1, many.slice(16), true);
+      await rt.ui.wait({ ms: 400, why: 'the 32 notes sound' });
+    });
+    const p32 = await pool(rt);
+    const busy32 = await dspCycles(rt);
+    const after32 = await stats(rt);
+    const hows = p32.log.slice(-16).map((l) => l.how);
+    const tones = many.map((n) => tone(full, hz(n), full.length - 9600, full.length));
+    let peak = 0;
+    for (let i = 0; i < full.length; i++) peak = Math.max(peak, Math.abs(full[i]!));
+    report.full = { pair: p32.pair, gate: p32.gate, hows, tones, peak, steals: after32[1]! - before[1]!, idle, busy32 };
+    expect(p32.gate, 'all 16 voices held').toEqual(Array(16).fill(1));
+    expect(p32.pair, 'every voice carries a second note').toEqual(Array(16).fill(1));
+    expect(hows, 'notes 17 to 32 pair (no retrig in TIME)').toEqual(Array(16).fill(3));
+    expect(after32[1]! - before[1]!, 'no note was stolen').toBe(0);
+    for (const [i, t] of tones.entries()) expect(t, `note ${many[i]} sounds at its pitch`).toBeGreaterThan(0.002);
+    expect(peak, 'no clipping').toBeLessThan(1);
+
+    // 2. The 33rd note steals (all 32 are in use).
+    await sendNote(rt, 1, 90, 100);
+    await rt.ui.wait({ ms: 50, why: 'the 33rd note' });
+    const s33 = await stats(rt);
+    const l33 = (await pool(rt)).log.at(-1)!;
+    report.n33 = { l33, steals: s33[1]! - after32[1]! };
+    expect(l33.how === 3 || l33.how === 4, 'the 33rd note does not pair').toBe(false);
+    await notes(rt, 1, [...many, 90], false);
+    await rt.ui.wait({ ms: 400, why: 'the releases' });
+    expect((await pool(rt)).gate, 'no gate held after the note-offs').toEqual(Array(16).fill(0));
+
+    // 3. Pairing choice with VOICES 2: TIME pairs with the voice whose note started last, DIST with the voice nearest in pitch.
+    await setVoices(rt, 0, 2);
+    const pairWith = async (mode: number) => {
+      await setPara(rt, 0, mode);
+      await notes(rt, 1, [60, 72], true, 20);
+      const lead = (await pool(rt)).log.slice(-2);
+      await sendNote(rt, 1, 61, 100);
+      await rt.ui.wait({ ms: 30, why: 'the third note pairs' });
+      const p = await pool(rt);
+      await notes(rt, 1, [60, 72, 61], false);
+      await rt.ui.wait({ ms: 300, why: 'the releases' });
+      return { slot60: lead[0]!.slot, slot72: lead[1]!.slot, third: p.log.at(-1)! };
+    };
+    const byTime = await pairWith(PARA.time);
+    const byDist = await pairWith(PARA.dist);
+    report.choice = { byTime, byDist };
+    expect(byTime.third.slot, 'TIME: onto the voice of the note that started last (72)').toBe(byTime.slot72);
+    expect(byDist.third.slot, 'DIST: onto the voice nearest in pitch (60)').toBe(byDist.slot60);
+
+    // 4. Retrig: RTRG starts the voice again (its sample from the start), TIME does not (the first note plays on).
+    await setVoices(rt, 0, 1);
+    const retrig = async (mode: number) => {
+      await setPara(rt, 0, mode);
+      await sendNote(rt, 1, 60, 100);
+      await rt.ui.wait({ ms: 300, why: 'the first note plays a while' });
+      const k = (await pool(rt)).log.at(-1)!.slot;
+      const p0 = await position(rt, 2 * k);
+      await sendNote(rt, 1, 67, 100);
+      await rt.ui.wait({ ms: 30, why: 'the second note joins' });
+      const p1 = await position(rt, 2 * k);
+      const l = (await pool(rt)).log.at(-1)!;
+      await notes(rt, 1, [60, 67], false);
+      await rt.ui.wait({ ms: 300, why: 'the releases' });
+      return { p0, p1, how: l.how };
+    };
+    const noRtrg = await retrig(PARA.time);
+    const rtrg = await retrig(PARA.timeRtrg);
+    report.retrig = { noRtrg, rtrg };
+    expect(noRtrg.how, 'TIME: a second note without a retrig').toBe(3);
+    expect(noRtrg.p1, 'TIME: the first note plays on').toBeGreaterThan(noRtrg.p0);
+    expect(rtrg.how, 'TIME RTRG: a second note with a retrig').toBe(4);
+    expect(rtrg.p1, 'TIME RTRG: the voice starts again').toBeLessThan(rtrg.p0);
+
+    // 5. Merged amp envelope, and no click when the second note joins and leaves: the first note let go, the voice holds while the second is held.
+    await setPara(rt, 0, PARA.time);
+    const merged = await capture(rt, 'para-merged', async () => {
+      await sendNote(rt, 1, 60, 100);
+      await rt.ui.wait({ ms: 200, why: 'the first note' });
+      await sendNote(rt, 1, 67, 100);
+      await rt.ui.wait({ ms: 200, why: 'both notes' });
+      await sendNoteOff(rt, 1, 60);
+      await rt.ui.wait({ ms: 200, why: 'the first note let go' });
+    });
+    const pm = await pool(rt);
+    const k = pm.log.at(-1)!.slot;
+    report.merged = { gate: pm.gate[k], pair: pm.pair[k] };
+    expect(pm.gate[k], 'the voice is held by the second note').toBe(1);
+    const third = Math.floor(merged.length / 3);
+    const g67 = tone(merged, hz(67), merged.length - 4800, merged.length);
+    expect(g67, 'the second note sounds on after the first is let go').toBeGreaterThan(0.002);
+    const joinStep = maxStep(merged, third - 480, third + 2400);
+    const steadyStep = maxStep(merged, third - 4800, third - 480);
+    report.merged = { ...(report.merged as object), g67, joinStep, steadyStep };
+    expect(joinStep, 'no click when the second note joins').toBeLessThan(steadyStep * 2 + 0.002);
+    await sendNoteOff(rt, 1, 67);
+    await rt.ui.wait({ ms: 100, why: 'the second note let go' });
+    expect((await pool(rt)).gate[k], 'the voice releases when both are let go').toBe(0);
+
+    report.dsp = { idle, busy32, perPairedNote: (busy32 - idle) / 32, budget: BLOCK_BUDGET, headroom: BLOCK_BUDGET - busy32, share: busy32 / BLOCK_BUDGET };
+    record(kit.artifacts, 'voice-pool-para', report);
+    console.log(`VPPARA ${JSON.stringify(report)}`);
+    expect(busy32, 'at least 10 % of the block budget is left with 32 notes').toBeLessThan(BLOCK_BUDGET * 0.9);
+    await setPara(rt, 0, PARA.off);
+    await setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('PARA');
+  },
+  1_200_000,
 );

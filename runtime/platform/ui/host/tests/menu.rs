@@ -49,6 +49,7 @@ extern "C" {
     fn fk_voices(in_image: c_int, saved: c_int, counts: *const u8);
     fn fk_voices_of(track: c_int) -> c_int;
     fn fk_voices_calls() -> c_int;
+    fn fk_para_of(track: c_int) -> c_int;
     fn fk_last_put(i: c_int) -> c_int;
 }
 
@@ -220,6 +221,22 @@ fn voices_rows_apply_the_saved_counts_and_save_a_change() {
         (4, 3, 16),
         "all 16 counts are saved"
     );
+}
+
+/// PARA: one row per track with its mode; YES opens the five modes and the choice reaches the module (ctl keys 16..31) and the row.
+#[test]
+fn para_rows_pick_a_mode_per_track() {
+    let _g = digikit();
+    unsafe { fk_voices(1, 0, std::ptr::null()) };
+    open_digikit();
+    assert_eq!(labels()[5], "PARA");
+    press_yes(5);
+    assert_eq!(title(), "PARA");
+    assert_eq!(labels()[0], "TRACK 1 OFF");
+    press_yes(2);
+    pick_choice(3);
+    assert_eq!(unsafe { fk_para_of(2) }, 3, "DIST for track 3");
+    assert_eq!(labels()[2], "TRACK 3 DIST");
 }
 
 #[test]

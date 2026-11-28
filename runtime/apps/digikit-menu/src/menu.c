@@ -683,13 +683,17 @@ static void jump_changed(void *ctx, int32_t on)
 /* ---- VOICES (core/voice-pool) ---------------------------------------------------------------------------------------- */
 
 #define VOICES_KEY "voice/count"
+#define PARA_KEY "voice/para"
 
 /* The VOICES of the 16 tracks, 1 to 16. Read by the proofs. */
 int32_t DK_VOICES[16];
 static uint32_t
     g_voices_ctl; /* voice_pool_info word 0: the module's switch, ctl(track, count); 0 without the module */
 static int g_voices_read;
-static dk_ui_menu *g_voices;
+static dk_ui_menu *g_voices, *g_para;
+/* PARA of the 16 tracks (core/voice-pool VP_PARA_*: OFF, TIME, TIME RTRG, DIST, DIST RTRG). Read by the proofs. */
+int32_t DK_PARA[16];
+static const char *const g_para_names[5] = {"OFF", "TIME", "TIME RTRG", "DIST", "DIST RTRG"};
 #ifndef DK_CALL_VOICES
 #define DK_CALL_VOICES(a, k, v) ((uint32_t (*)(uint32_t, uint32_t))(uintptr_t)(a))((k), (v))
 #endif
@@ -709,6 +713,56 @@ static void voices_load(void)
     for (uint32_t t = 0; t < 16; t++) {
         DK_VOICES[t] = ok && v[t] >= 1 && v[t] <= 16 ? v[t] : 1;
         DK_CALL_VOICES(g_voices_ctl, t, (uint32_t)DK_VOICES[t]);
+    }
+    uint8_t p[16] = {0};
+    ok = dk_app_settings_get(PARA_KEY, p, 16) == 16;
+    for (uint32_t t = 0; t < 16; t++) {
+        DK_PARA[t] = ok && p[t] <= 4 ? p[t] : 0;
+        DK_CALL_VOICES(g_voices_ctl, 16 + t, (uint32_t)DK_PARA[t]);
+    }
+}
+
+/* A PARA mode was chosen for track `ctx`: the switch at once, the key 2 s later. */
+static void para_done(void *ctx, int32_t index)
+{
+    uint32_t t = (uint32_t)(uintptr_t)ctx;
+    if (t > 15 || index < 0 || index > 4)
+        return;
+    DK_PARA[t] = index;
+    if (g_voices_ctl)
+        DK_CALL_VOICES(g_voices_ctl, 16 + t, (uint32_t)index);
+    uint8_t p[16];
+    for (uint32_t i = 0; i < 16; i++)
+        p[i] = (uint8_t)DK_PARA[i];
+    dkrt_settings_put((const uint8_t *)PARA_KEY, p, 16);
+    if (g_para)
+        dk_ui_menu_refresh(g_para);
+}
+
+static void para_pick(void *ctx, int32_t value)
+{
+    (void)value;
+    if ((uintptr_t)ctx < 16)
+        dk_ui_choice(g_ui, "PARA", g_para_names, 5, para_done, ctx);
+}
+
+/* One row per track: TRACK n and its mode; YES picks the mode. */
+static void fill_para(dk_ui_menu *m, void *ctx)
+{
+    (void)ctx;
+    static char rows[16][24];
+    for (uint32_t t = 0; t < 16; t++) {
+        txt x;
+        t_init(&x);
+        t_s(&x, "TRACK ");
+        t_num(&x, t + 1);
+        t_s(&x, " ");
+        t_s(&x, g_para_names[DK_PARA[t] >= 0 && DK_PARA[t] <= 4 ? DK_PARA[t] : 0]);
+        uint32_t i = 0;
+        for (; i + 1 < sizeof rows[0] && x.b[i]; i++)
+            rows[t][i] = x.b[i];
+        rows[t][i] = 0;
+        dk_ui_menu_add_action(m, rows[t], para_pick, (void *)(uintptr_t)t, 0);
     }
 }
 
@@ -757,6 +811,8 @@ static void fill_main(dk_ui_menu *m, void *ctx)
         dk_ui_menu_add_toggle(m, "DIRECT JUMP", &DK_JUMP, jump_changed, 0);
     if (g_voices_ctl && g_voices)
         dk_ui_menu_add_submenu(m, "VOICES", g_voices);
+    if (g_voices_ctl && g_para)
+        dk_ui_menu_add_submenu(m, "PARA", g_para);
 }
 
 /* ---- ABOUT ----------------------------------------------------------------------------------------------------------- */
@@ -1885,6 +1941,8 @@ static const dk_ui_menu_desc modules_desc = {.name = "DigikitModulesMenu",
 
 static const dk_ui_menu_desc voices_desc = {
     .name = "DigikitVoicesMenu", .title = "VOICES", .fill = fill_voices};
+static const dk_ui_menu_desc para_desc = {
+    .name = "DigikitParaMenu", .title = "PARA", .fill = fill_para};
 
 static void open_main(void *ctx, int32_t arg)
 {
@@ -1900,6 +1958,8 @@ static void open_main(void *ctx, int32_t arg)
         g_modules = dk_ui_menu_new(g_ui, &modules_desc);
         if (g_voices_ctl)
             g_voices = dk_ui_menu_new(g_ui, &voices_desc);
+        if (g_voices_ctl)
+            g_para = dk_ui_menu_new(g_ui, &para_desc);
         g_main = dk_ui_menu_new(g_ui, &main_desc);
     }
     if (!g_main)

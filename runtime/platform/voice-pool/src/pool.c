@@ -45,8 +45,15 @@ static const uint16_t WORD_OFF[NWORDS] = {0x02,  0x34,  0x54,  0x74,  0x94, 0xb4
 
 #define FLAG_SAMPLE 0x80
 #define FLAG_FILTER 0x200
+#define FLAG_LFO 0x400
 
 #define NQ 48 /* note events per block */
+
+/* The second note's words in the slot's sound block (the slice bounds, unused by the machines that can pair): see src/dsp/para.s. */
+#define PARA_MAGIC 0xd100
+#define PARA_CHECK 0x5a5a
+#define PARA_GAIN                                                                                  \
+    24576 /* the pair's mix gain, Q15 (0.75, -2.5 dB): two notes in one voice do not clip */
 
 typedef struct {
     uint8_t owner; /* the track whose notes the slot plays (counts toward its VOICES) */
@@ -73,6 +80,17 @@ typedef struct {
     uint16_t n_vel;
     uint16_t n_flags;
     int32_t n_acd;
+    /* paraphony: the voice's second note (its own sample cursor in the DSP, the voice's filter, amp and sends shared) */
+    uint8_t n1;   /* the first note is held (gate = n1 or p_gate while a second note is on) */
+    uint8_t p_on; /* the voice carries a second note */
+    uint8_t p_gate;
+    uint8_t p_cur; /* the second note is its track's latest note-on */
+    uint8_t
+        p_gen; /* counts the second notes started on the voice (the DSP starts a cursor on a new value) */
+    int8_t p_note;
+    uint8_t p_pn;
+    int32_t p_acd;
+    uint32_t p_t_on;
 } voice;
 
 typedef struct {
@@ -88,6 +106,7 @@ typedef struct {
 } event;
 
 uint8_t vp_voices[16]; /* VOICES per track; 0 and 1: one voice */
+uint8_t vp_para[16];   /* PARA per track: VP_PARA_OFF, _TIME, _TIME_RTRG, _DIST, _DIST_RTRG */
 static voice g_v[16];
 static event g_q[NQ];
 static uint32_t g_nq;
@@ -106,6 +125,7 @@ uint32_t vp_log_n;
 uint32_t vp_stats[4]; /* note starts, steals (a gated note cut), fades, dropped events */
 uint8_t vp_owner[16];
 uint8_t vp_gate[16];
+uint8_t vp_pair[16]; /* 1 while the slot carries a second note */
 
 static inline uint16_t rd16(uint32_t off)
 {
@@ -120,6 +140,19 @@ static inline uint32_t lim(uint32_t t)
     return vp_voices[t] > 1 ? vp_voices[t] : 1u;
 }
 
+/* Can a note of the track pair onto one of its voices? PARA on, and a machine the stock sample renderer plays that keeps no per-track cursor
+   state of its own (types 0, 1, 3 and 5; STRETCH, the slice machines and the run-time machines do not pair). */
+static int para_ok(uint32_t t)
+{
+    uint32_t m = vp_para[t], type = rd16(WORD_OFF[W_TYPE] + 2 * t);
+    return m >= VP_PARA_TIME && m <= VP_PARA_DIST_RTRG &&
+           (type == 0 || type == 1 || type == 3 || type == 5);
+}
+static inline int para_rtrg(uint32_t t)
+{
+    return vp_para[t] == VP_PARA_TIME_RTRG || vp_para[t] == VP_PARA_DIST_RTRG;
+}
+
 static void init(void)
 {
     for (uint32_t k = 0; k < 16; k++) {
@@ -130,7 +163,9 @@ static void init(void)
     g_init = 1;
 }
 
-void vp_note_on(uint32_t track, const uint8_t *entry, const uint8_t *ev)
+static uint32_t pick(uint32_t track, uint32_t taken, uint32_t pn, int *pair);
+
+void vp_note_on(uint32_t track, const uint8_t *entry, uint8_t *ev)
 {
     uint32_t flags = *(const uint32_t *)(ev + 0x38);
     if (track > 15 || !(flags & FLAG_SAMPLE))
@@ -148,6 +183,14 @@ void vp_note_on(uint32_t track, const uint8_t *entry, const uint8_t *ev)
     e->vel = vp_velocity[track];
     e->acd = vp_amp_left[track];
     e->nchord = 0;
+    /* A note that will pair without a retrig (PARA TIME or DIST) must not restart the track's LFOs and filter envelope: its trig flags lose the LFO and
+       filter trigs before the stock code reads them. The choice is the pool's as it stands now (a note-off later in the block can change it). */
+    if (g_init && para_ok(track) && !para_rtrg(track)) {
+        int pair = 0;
+        pick(track, 0, (uint32_t)(e->pitch >> 16), &pair);
+        if (pair)
+            *(uint32_t *)(ev + 0x38) = flags & ~(uint32_t)(FLAG_LFO | FLAG_FILTER);
+    }
     /* NOT2..NOT4 of a sequencer trig: the next entries of the trig's list, 0x40 + semitones from NOT1 (0xff none). Only for a pool track: a
        stock track plays NOT1 alone. */
     int32_t idx = *(const int32_t *)(ev + 0x20);
@@ -242,12 +285,34 @@ static uint32_t oldest(uint32_t mask, int (*ok)(const voice *))
     return best;
 }
 
-/* The slot for a new note of `track`; `taken` holds the slots already started in this block. Order: at its VOICES count its own releasing note,
-   else its own oldest held note; else the home slot when free, else the free slot released longest ago; else the oldest releasing note of any
-   track, else the oldest held note. A VOICES 1 track keeps its one slot while it releases (the stock retrigger). */
-static uint32_t pick(uint32_t track, uint32_t taken)
+/* The voice a new note `pn` of `track` pairs onto: one of its held voices without a second note; TIME: the one whose note started last, DIST: the one
+   whose note is nearest in pitch. 16 when none. */
+static uint32_t pair_target(uint32_t track, uint32_t pn)
+{
+    uint32_t best = 16, dbest = 0;
+    int dist = vp_para[track] >= VP_PARA_DIST;
+    for (uint32_t k = 0; k < 16; k++) {
+        const voice *v = &g_v[k];
+        if (v->owner != track || !v->gate || v->pend || v->p_on)
+            continue;
+        uint32_t d = dist ? (uint32_t)(pn > v->pn ? pn - v->pn : v->pn - pn) : g_now - v->t_on;
+        if (best == 16 || d < dbest || (d == dbest && (int32_t)(v->t_on - g_v[best].t_on) > 0)) {
+            best = k;
+            dbest = d;
+        }
+    }
+    return best;
+}
+
+/* The slot for a new note `pn` of `track`; `taken` holds the slots already started in this block; *pair is set when the note joins the slot as its
+   second note. Order: at its VOICES count (PARA) a second note on one of its voices, else its own releasing note, else its own oldest held note;
+   else the home slot when free, else the free slot released longest ago; else the oldest releasing note of any track; else (PARA) a second
+   note on one of its voices; else the oldest held note. A VOICES 1 track keeps its one slot while it releases (the stock retrigger). */
+static uint32_t pick(uint32_t track, uint32_t taken, uint32_t pn, int *pair)
 {
     uint32_t own = 0, n = 0, k, best = 16;
+    int para = para_ok(track);
+    *pair = 0;
     for (k = 0; k < 16; k++)
         if (g_v[k].owner == track && !(taken >> k & 1)) {
             own |= 1u << k;
@@ -255,6 +320,11 @@ static uint32_t pick(uint32_t track, uint32_t taken)
                 n++;
         }
     if (n >= lim(track)) {
+        if (para && (k = pair_target(track, pn)) !=
+                        16) { /* at its count: a second note on one of its voices */
+            *pair = 1;
+            return k;
+        }
         if ((k = oldest(own, releasing)) != 16)
             return k;
         if ((k = oldest(own, active)) != 16)
@@ -274,6 +344,11 @@ static uint32_t pick(uint32_t track, uint32_t taken)
         return best;
     if ((k = oldest(avail, releasing)) != 16)
         return k;
+    if (para && (k = pair_target(track, pn)) !=
+                    16) { /* every voice holds a note: pair before stealing a held one */
+        *pair = 1;
+        return k;
+    }
     if ((k = oldest(avail, active)) != 16)
         return k;
     return track;
@@ -293,6 +368,10 @@ static void start(voice *v, uint32_t track, int8_t note, uint32_t pn, uint16_t v
     v->vel = vel;
     v->acd = acd;
     v->t_on = g_now;
+    v->n1 = 1;
+    v->p_on = 0;
+    v->p_gate = 0;
+    v->p_cur = 0;
 }
 
 /* Bits of `mask` (one per track) moved to the slots of each track's latest note-on. */
@@ -307,6 +386,18 @@ static uint16_t remap(uint16_t mask)
     return out;
 }
 
+/* The same for the second notes that are their track's latest. */
+static uint16_t remap2(uint16_t mask)
+{
+    uint16_t out = 0;
+    if (!mask)
+        return 0;
+    for (uint32_t k = 0; k < 16; k++)
+        if (g_v[k].p_on && g_v[k].p_cur && (mask >> g_v[k].owner & 1))
+            out |= (uint16_t)(1u << k);
+    return out;
+}
+
 void vp_frame(void)
 {
     if (!g_init)
@@ -315,7 +406,7 @@ void vp_frame(void)
     const int32_t q = vp_block_ticks;
     const uint16_t T = rd16(F_TRIG), R = rd16(F_REL), F = rd16(F_FTRIG), FR = rd16(F_FREL),
                    M = rd16(F_EVT1);
-    uint16_t trig = 0, rel = 0, ftrig = 0, frel = 0, taken = 0, noted = 0;
+    uint16_t trig = 0, rel = 0, rel2 = 0, ftrig = 0, frel = 0, taken = 0, noted = 0;
 
     /* Lengths of the notes that are not the latest of their track (the stock counters release the latest), and the fades. */
     for (uint32_t k = 0; k < 16; k++) {
@@ -337,6 +428,8 @@ void vp_frame(void)
         }
         if (v->acd > 0 && (v->acd -= q) < 1 && !v->cur)
             rel |= (uint16_t)(1u << k);
+        if (v->p_on && v->p_acd > 0 && (v->p_acd -= q) < 1 && !v->p_cur)
+            rel2 |= (uint16_t)(1u << k);
         if (v->fcd > 0 && (v->fcd -= q) < 1 && !v->cur)
             frel |= (uint16_t)(1u << k);
     }
@@ -345,16 +438,29 @@ void vp_frame(void)
     for (uint32_t i = 0; i < g_nq; i++) {
         const event *e = &g_q[i];
         uint32_t t = e->track;
-        if (e->kind == 2) { /* note-off: the oldest held note of the track with that note */
-            uint32_t best = 16;
+        if (e->kind ==
+            2) { /* note-off: the oldest held note of the track with that note (a first or a second note) */
+            uint32_t best = 16, second = 0, tb = 0;
             for (uint32_t k = 0; k < 16; k++) {
                 const voice *v = &g_v[k];
-                if (v->owner != t || !active(v) || (v->pend ? v->n_note : v->note) != e->note)
+                if (v->owner != t || !active(v))
                     continue;
-                if (best == 16 || (int32_t)(v->t_on - g_v[best].t_on) < 0)
+                if (v->p_on && v->p_gate && v->p_note == e->note &&
+                    (best == 16 || (int32_t)(v->p_t_on - tb) < 0)) {
                     best = k;
+                    second = 1;
+                    tb = v->p_t_on;
+                }
+                if ((v->pend || v->n1) && (v->pend ? v->n_note : v->note) == e->note &&
+                    (best == 16 || (int32_t)(v->t_on - tb) < 0)) {
+                    best = k;
+                    second = 0;
+                    tb = v->t_on;
+                }
             }
-            if (best != 16) {
+            if (best != 16 && second)
+                rel2 |= (uint16_t)(1u << best);
+            else if (best != 16) {
                 if (g_v[best].pend)
                     g_v[best].prel = 1;
                 else {
@@ -372,16 +478,37 @@ void vp_frame(void)
             noted |= (uint16_t)(1u << t);
             for (uint32_t k = 0; k < 16; k++)
                 if (g_v[k].owner == t)
-                    g_v[k].cur = 0;
+                    g_v[k].cur = 0, g_v[k].p_cur = 0;
         }
         int32_t base = e->pitch >> 16;
         for (uint32_t c = 0; c <= e->nchord; c++) {
             int32_t pn = base + (c ? e->chord[c - 1] : 0);
             pn = pn < 0 ? 0 : pn > 127 ? 127 : pn;
-            uint32_t k = pick(t, taken);
+            int pair = 0;
+            uint32_t k = pick(t, taken, (uint32_t)pn, &pair);
             voice *v = &g_v[k];
             taken |= (uint16_t)(1u << k);
             uint32_t how = 0;
+            if (pair) { /* the note joins the voice as its second note */
+                v->p_on = 1;
+                v->p_gate = 1;
+                v->p_cur = 1;
+                v->p_gen++;
+                v->p_note = c ? (int8_t)(e->note + e->chord[c - 1]) : e->note;
+                v->p_pn = (uint8_t)pn;
+                v->p_acd = e->acd;
+                v->p_t_on = g_now;
+                if (para_rtrg(
+                        t)) { /* RTRG: the voice's envelopes start again (the first note's sample too) */
+                    trig |= (uint16_t)(1u << k);
+                    if (e->flags & FLAG_FILTER) {
+                        ftrig |= (uint16_t)(1u << k);
+                        v->fgate = 1;
+                    }
+                }
+                log_start(t, k, (uint32_t)pn, para_rtrg(t) ? 4 : 3);
+                continue;
+            }
             if (v->gate)
                 vp_stats[1]++, how = 1;
             if (v->owner != t &&
@@ -427,6 +554,25 @@ void vp_frame(void)
         if (g_v[k].pend && g_v[k].cur && (R >> g_v[k].owner & 1))
             g_v[k].prel = 1;
     rel |= rm;
+    rel2 |= R == 0xffff ? 0xffff : remap2(R);
+    /* The amp envelope of a voice with two notes is merged: it releases when both notes are let go. */
+    for (uint32_t k = 0; k < 16; k++) {
+        voice *v = &g_v[k];
+        uint16_t b = (uint16_t)(1u << k);
+        if (!v->p_on || !v->p_gate) {
+            if (rel & b)
+                v->n1 = 0;
+            continue;
+        }
+        if (rel2 & b)
+            v->p_gate = 0;
+        if (rel & b)
+            v->n1 = 0;
+        if (v->n1 || v->p_gate)
+            rel &= (uint16_t)~b; /* the other note still holds the voice */
+        else
+            rel |= b;
+    }
     ftrig |= remap((uint16_t)(F & ~noted));
     frel |= remap(FR);
     uint16_t evt1 = remap(M);
@@ -446,11 +592,16 @@ void vp_frame(void)
         }
     }
 
+    /* A second note ends with its voice's release tail. */
+    for (uint32_t k = 0; k < 16; k++)
+        if (g_v[k].p_on && is_free(&g_v[k]))
+            g_v[k].p_on = 0;
+
     /* Is the frame the stock one? Every slot holds its own track's latest note and no fade runs. */
     uint32_t stock = 1;
     for (uint32_t k = 0; k < 16 && stock; k++) {
         const voice *v = &g_v[k];
-        if (v->owner != k || v->pend || (!v->cur && active(v)))
+        if (v->owner != k || v->pend || (!v->cur && active(v)) || v->p_on)
             stock = 0;
     }
     if (stock) { /* the stock frame is right as it is; the latest notes take their pitch from it (it freezes when a newer note comes) */
@@ -459,6 +610,7 @@ void vp_frame(void)
                 g_v[k].pword = rd16(WORD_OFF[W_PITCH] + 2 * k);
             vp_owner[k] = g_v[k].owner;
             vp_gate[k] = g_v[k].gate;
+            vp_pair[k] = g_v[k].p_on;
         }
         g_mod = 0;
         return;
@@ -519,8 +671,21 @@ void vp_frame(void)
             wr16(F_SOUND + SOUND_LEN * k + SOUND_VOL, 0);
             mod |= (uint16_t)(1u << k);
         }
+        if (v->p_on && !v->pend &&
+            para_ok(v->owner)) { /* the second note for the DSP (src/dsp/para.s) */
+            uint32_t g = F_SOUND + SOUND_LEN * k + GAP_LO;
+            uint16_t g0 = (uint16_t)(PARA_MAGIC | v->p_gen);
+            wr16(g, g0);
+            wr16(g + 2, (uint16_t)(((int32_t)v->p_pn - (int32_t)v->pn) << 8));
+            wr16(g + 4, PARA_GAIN);
+            wr16(g + 6, 1);
+            wr16(g + 8, 0);
+            wr16(g + 10, (uint16_t)(g0 ^ PARA_CHECK));
+            mod |= (uint16_t)(1u << k);
+        }
         vp_owner[k] = v->owner;
         vp_gate[k] = v->gate;
+        vp_pair[k] = v->p_on;
     }
     g_mod = mod;
     wr16(F_TRIG, trig);
