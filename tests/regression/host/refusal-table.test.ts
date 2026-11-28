@@ -70,7 +70,6 @@ test('the open rows are the known gaps', () => {
     [
       'E_BOOT_ONLY',
       'E_CARD_BUSY',
-      'E_DSP_IMPORT',
       'E_NO_REGISTRY',
       'E_READ',
       'E_REG_DEVICE',
