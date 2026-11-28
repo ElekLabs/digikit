@@ -13,6 +13,7 @@ import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { dspBytes } from '@digi/regression/runtime/dsp-state.ts';
 import type { Rt } from '@digi/regression/runtime/panel-waits.ts';
 import type { TestRuntime } from '@digi/regression/support.ts';
 
@@ -24,7 +25,7 @@ import type { TestRuntime } from '@digi/regression/support.ts';
  */
 
 const ROOTS = rootsOf('voice-pool');
-const FRAME = 0x80005348;
+const DSP_FRAME = 0x2558dc; // the DSP's copy of the block frame
 const REC = 0x8000488c; // the DSP's reply record copy: word 0 the cycles of the DSP's last block handler (finding 125; what core/health reads)
 const RATE = 48000;
 const BLOCK_BUDGET = 1e9 / 1500; // dsp_clock_hz / blocks per second (devices/digitakt-ii.toml)
@@ -96,22 +97,20 @@ async function bytes(rt: Rt, addr: number, n: number): Promise<number[]> {
   return out.slice(0, n);
 }
 
-/** The frame's words of slot k: its pitch (note << 8), velocity, machine type and the sample slot of its sound block. */
+/** The words of slot k in the DSP's copy of the frame (DM 0x2558dc, the frame of the block before, the ColdFire frame with each halfword little endian; finding 06): its pitch (note << 8), velocity,
+ * machine type and the sample slot of its sound block. This is the frame the DSP played: the ColdFire's own frame is rebuilt from the stock state at
+ * every block before the pool's hook moves the slots, so a peek there can land between the two. */
 async function slotWords(rt: Rt, k: number) {
-  return {
-    pitch: await u16(rt, FRAME + 0x02 + 2 * k),
-    vel: await u16(rt, FRAME + 0x34 + 2 * k),
-    type: await u16(rt, FRAME + 0x94 + 2 * k),
-    sample: await u16(rt, FRAME + 0xda + 0x60 * k + 6),
-  };
+  const b = await dspBytes(rt.session, DSP_FRAME, 0x13c + 0x60 * 16);
+  const h = (off: number) => b.readUInt16LE(off); // the DSP stores each frame halfword little endian
+  return { pitch: h(0x02 + 2 * k), vel: h(0x34 + 2 * k), type: h(0x94 + 2 * k), sample: h(0xda + 0x60 * k + 6) };
 }
 
-/** The words of the slots `ks`, read until `ok` holds (at most 10 reads, 2 emulated ms apart): a read that lands inside the block interrupt sees the
- * stock frame before the pool's hook rewrites it (the DSP only gets the frame after the hook), so one read can be stale. */
+/** The words of the slots `ks`, read until `ok` holds (at most 10 reads, 2 emulated ms apart: the DSP's copy follows the frame a block later). */
 async function settledWords(rt: Rt, ks: number[], ok: (w: Awaited<ReturnType<typeof slotWords>>[]) => boolean) {
   let w = await Promise.all(ks.map((k) => slotWords(rt, k)));
   for (let i = 0; i < 10 && !ok(w); i++) {
-    await rt.ui.wait({ ms: 2, why: 'a read outside the frame build' });
+    await rt.ui.wait({ ms: 2, why: 'the next block' });
     w = await Promise.all(ks.map((k) => slotWords(rt, k)));
   }
   return w;
