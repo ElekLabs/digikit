@@ -97,6 +97,7 @@
 .EXTERN _dv_sv5;
 .EXTERN _dv_sv_l4;
 .EXTERN _dv_trig_params;
+.EXTERN _dk_para;                         // core/dsp-link: a run-time machine's second-note offer (sdk/dsp/contract/dk_para.inc)
 
 // The unpack stub (dsp-voice.s) jumps here when the slot DK_SLOT_VOICE_UNPACK is set. The frame consumer's two calls of the per-track unpack (R12 = track, R8 = voice) come here. Without a registered row (`_dv_mask` 0) it
 // goes to the stock unpack at once. Otherwise, when the row of the track's type declares knob 7's range (word 9), knob 7's frame word
@@ -1229,7 +1230,7 @@ _dv_gloc:
     R9 = R9 + R10;
     R10 = FEXT R9 BY 0:1;
     R10 = LSHIFT R10 BY 4;
-    R11 = 0x1fe;
+    R11 = 0x7fe;                          // the frame's 1025 halfwords (0x1fe, 512, cut the knobs of tracks 10 to 16: 109 + 48 t > 511)
     R9 = R9 AND R11;
     R9 = LSHIFT R9 BY 1;
     R11 = _fw_frame;
@@ -1315,7 +1316,14 @@ _dv_contract:
 _dv_cmarked:
     DM(_dv_c + 0) = R11;
     R2 = DM(_dv_g + 12);                  // actual source track, fixed for this DT2 voice
+    // core/voice-pool (device-test build): a slot that plays another track's sound carries that track in its run-time words (_dv_rtw)
+    CALL _dv_rtw;
+    R0 = PASS R0;
+    IF EQ JUMP _dv_ctrk;
+    R2 = FEXT R0 BY 4:4;
+_dv_ctrk:
     DM(_dv_in + DK_IN_TRACK) = R2;
+    R2 = DM(_dv_g + 12);
     // pitch = frame word ADM_PITCH_HW + t, the tune knob's word (clamped to the row's range) folded in as (word - 0x4000)
     R0 = ADM_PITCH_HW;
     R0 = R0 + R2;
@@ -1503,11 +1511,73 @@ _dv_crender:
     R4 = DM(_dv_c + 12);
     R8 = _dv_in;
     R12 = _dv_call_params;
+    R3 = 0;
+    DM(_dk_para) = R3;                    // no second-note offer until the render makes one (DK_PARA_OFFER)
     DK_SPAN_BEGIN(_dv_sp2, _dv_diag + 124, R3, I1);   // the module's render
     I13 = _dv_rback;
     JUMP (M13, I12);
 _dv_rback:
     DK_SPAN_END(_dv_sp3, _dv_diag + 124, R3, I1);
+    // PARA for a run-time machine (device-test build, sdk/dsp/contract/dk_para.inc): the render offered its second-note entry; while
+    // core/voice-pool's words in the slot say a second note plays (or played in the last block: its fade-out), the entry adds it to the block.
+    DM(_dk_para + 12) = R0;               // the render's status
+    R7 = DM(_dk_para);                    // the offer
+    R7 = PASS R7;
+    IF EQ JUMP _dv_p2out;
+    R3 = 0;
+    DM(_dk_para) = R3;
+    R2 = DM(_dv_g + 12);
+    R3 = 1;
+    R3 = LSHIFT R3 BY R2;
+    R5 = DM(_dk_para + 8);
+    R5 = R5 OR R3;
+    DM(_dk_para + 8) = R5;                // the slots that offered (core/voice-pool reports them)
+    R3 = DK_STEREO;
+    R3 = NOT R3;
+    R3 = R0 AND R3;
+    IF NE JUMP _dv_p2out;                 // not DK_OK
+    CALL _dv_rtw;
+    R0 = PASS R0;
+    IF EQ JUMP _dv_p2out;
+    R5 = DM(2, I1);
+    R6 = 1;
+    R5 = R5 AND R6;                       // h3: the second note plays
+    R3 = LSHIFT R2 BY 2;
+    R6 = _dk_para + 36;
+    R6 = R6 + R3;
+    I2 = R6;
+    R6 = DM(0, I2);                       // it played in the last block
+    DM(0, I2) = R5;
+    R6 = R6 OR R5;
+    IF EQ JUMP _dv_p2out;
+    R6 = FEXT R0 BY 0:4;
+    R6 = R6 + 1;
+    DM(_dk_para + 16) = R6;               // note word 0: the generation, 1 .. 16
+    R6 = DM(1, I1);                       // h1 | h2 << 16
+    R3 = LSHIFT R6 BY 16;
+    R3 = ASHIFT R3 BY -16;                // h1: the pitch against the first note, 1/256 semitone
+    R9 = DM(_dv_in + DK_IN_PITCH);
+    R9 = R9 + R3;
+    DM(_dk_para + 20) = R9;               // note word 1: the pitch
+    R6 = LSHIFT R6 BY -16;                // h2: the velocity word
+    F6 = FLOAT R6;
+    R3 = 0x38010204;                      // 1 / 32512
+    F6 = F6 * F3;
+    R5 = PASS R5;
+    IF EQ R6 = PASS R5;                   // the last block: gain 0, the entry fades the note out
+    DM(_dk_para + 24) = R6;               // note word 2: the gain
+    R6 = 0;
+    DM(_dk_para + 28) = R6;
+    DM(_dk_para + 32) = R6;
+    R4 = DM(_dk_para + 4);                // the state of the render
+    R8 = _dk_para + 16;                   // the note
+    R12 = DM(_dv_g + 20);                 // the block
+    I12 = R7;
+    I13 = _dv_p2back;
+    JUMP (M13, I12);
+_dv_p2back:
+_dv_p2out:
+    R0 = DM(_dk_para + 12);
     R2 = DM(_dv_g + 12);                  // contract 1.2: a stereo machine or-s DK_STEREO into the status; the track's flag tells the odd voice to keep the R it wrote
     R2 = LSHIFT R2 BY 2;
     R3 = _dv_st;
@@ -1563,6 +1633,35 @@ _dv_cidle:
     R9 = R9 AND R0;
     DM(I1, M5) = R9;
     JUMP _dv_gdis;
+
+// In: R2 = the slot (track t of the voice pair 2t, 2t + 1). Out: R0 = h0 of core/voice-pool's run-time words in the slot's sound block (the six
+// halfwords at +0x14, the slice bounds: h0 = 0xD200 | the track whose sound the slot plays << 4 | the generation, h1 the second note's pitch
+// offset, h2 its velocity word, h3 1 while it plays, h5 = h0 ^ 0x5A5A; runtime/platform/voice-pool/src/pool.c), or 0 when the slot has none;
+// I1 = the frame copy's word whose high half is h0 (h1 | h2 << 16 in the next word, h3 the low half of the one after). Clobbers R1, R3.
+_dv_rtw:
+    R3 = 96;
+    R3 = R2 * R3 (SSI);
+    R1 = _fw_frame;
+    R3 = R3 + R1;
+    R1 = 236;                             // frame byte 0xda + 0x12 of slot 0
+    R3 = R3 + R1;
+    I1 = R3;
+    R0 = DM(0, I1);
+    R0 = LSHIFT R0 BY -16;                // h0
+    R1 = DM(3, I1);
+    R3 = 0xffff;
+    R1 = R1 AND R3;                       // h5
+    R3 = 0x5a5a;
+    R3 = R0 XOR R3;
+    COMP(R3, R1);
+    IF NE JUMP _dv_rtw0;
+    R1 = LSHIFT R0 BY -8;
+    R3 = 0xd2;
+    COMP(R1, R3);
+    IF EQ RTS;
+_dv_rtw0:
+    R0 = 0;
+    RTS;
 
 // In: R6 = knob j (0 .. 7). Out: R0 = the knob's word of the current track, clamped to the row's declared range of knob j (row word 2 + j: min | max << 16;
 // 0: 0 .. 0x7f00), as the guard clamped it in the frame before. Clobbers R9 to R15, I2, I3.

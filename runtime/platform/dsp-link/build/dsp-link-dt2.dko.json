@@ -1133,6 +1133,13 @@
   },
   {
    "align": 4,
+   "hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "kind": "data",
+   "name": "pkdata__dk_para",
+   "size": 100
+  },
+  {
+   "align": 4,
    "hex": "",
    "kind": "bss",
    "name": "pkbss__dk_stats",
@@ -1146,7 +1153,7 @@
    "size": 524288
   }
  ],
- "source_sha256": "6c4c5fc109235d65060e4197bfcd992400fe72bc1232feae8acb3fa5977a3ee2",
+ "source_sha256": "53d1f3ce1f196f5eb5b68abeb35b287ceef7bb35a6c636f393adc6b3f03db932",
  "symbols": [
   {
    "global": false,
@@ -1308,6 +1315,12 @@
    "global": true,
    "name": "_dk_page_word",
    "section": "pkdata__dk_page_word",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_dk_para",
+   "section": "pkdata__dk_para",
    "value": 0
   },
   {

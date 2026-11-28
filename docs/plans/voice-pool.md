@@ -99,6 +99,30 @@ plays at 0.75 (-2.5 dB) so two notes do not clip; a voice without a second note 
 - **[O]** The pair gain 0.75 is fixed. ANALOG (section 8) gives it its
   own pitch offset. On hardware the cycle count of the second render is not measured.
 
+## 7b. Run-time machines (WAVE) **[D]** (emulator, device-test build)
+
+A run-time machine track pools like a stock one: the slot gets the track's words (the type word too), so the machines dispatch renders the
+module on that slot with the slot's own state, gate and block counter. Three additions make it complete:
+
+- The track: a slot that plays another track's sound gets the run-time words in its slice-bound halfwords (`src/pool.c`, `RT_PARA_MAGIC`:
+  h0 = 0xD200 | the source track << 4 | generation, h1 the second note's pitch offset in 1/256 semitone, h2 its velocity word, h3 1 while it
+  plays, h5 = h0 ^ 0x5A5A). The dispatch (`services/machines/dks/dsp/dispatch-dt2.s`, `_dv_rtw`) gives the machine that track as
+  `dk_voice_in.track`, so the track's page words (WAVE's envelope) follow the note.
+- PARA: a render offers its second-note entry with `DK_PARA_OFFER` (`sdk/dsp/contract/dk_para.inc`, `_dk_para` of core/dsp-link); after a
+  render that returned DK_OK with an offer, the dispatch calls the entry (WAVE's `_wave_note2`) with the 5-word note {generation, pitch =
+  the first note's `dk_voice_in.pitch` + h1, gain = velocity / 32512, 0, 0} while h3 is set, and once more with gain 0 (the fade-out) after.
+  The second oscillator is added before the voice's filter. `src/dsp/para.s` reports the slots that offered (reply header +0x0c, 0x5D02 << 16
+  | 16 bits); a run-time track pairs only once its machine has offered (`g_rt_cap`, cleared when the track's type changes), so a machine
+  without a second note (XFADE) steals instead.
+- ANALOG: a run-time machine's fine pitch goes into the slot's pitch word (1/256 semitone, 0.39 cent steps) and the second note's into h1.
+- Fixed on the way: a slot whose words the pool wrote in the last block gets its stock slice bounds back also when the frame returns to the
+  stock identity (before, the last words stayed); every slot's stock bounds are kept before any write.
+- Fixed on the way (machines dispatch, also upstream): `_dv_gloc` masked the knob's halfword with 0x1fe (512 halfwords), so the knobs of tracks
+  10 to 16 (halfword 109 + 48 t + j > 511) were read from the wrong place: a run-time machine on those tracks got garbage parameter words.
+  The mask is 0x7fe (the frame's 1025 halfwords).
+
+Measured with WAVE (`modules/machine/jrs/wave/tests/wave-pool.device.test.ts`): see section 10.
+
 ## 8. ANALOG: voice component modelling **[D]** (emulator)
 
 Built, after the method of Voice Component Modeling (VCM, https://www.voicecomponentmodeling.com): an analog polysynth's voices differ because
@@ -158,4 +182,11 @@ their components differ, and the differences are fixed per voice board, not rand
 - PARA device test (same file, third case): VOICES 16 and PARA TIME, 32 held notes: 16 voices held, every one with a second note (no retrig), no steal, all 32 tones present, peak 0.12; a 33rd note steals. VOICES 2: TIME pairs a third note with the voice of the latest note, DIST with the nearest in pitch. TIME keeps the first note's cursor running, TIME RTRG restarts it. The first note let go, the voice stays held by the second; no step above the steady level when the second joins. 32 notes: 447 536 DSP cycles per block, below 90 % of the budget.
 - Device test `runtime/platform/voice-pool/tests/voice-pool.device.test.ts` (slot words read from the DSP's copy of the frame, DM `0x2558dc`, halfwords little endian: what the DSP played; a peek of the ColdFire frame can land between the stock build and the hook) (`pnpm nx:pilot run core/voice-pool:test-device--dt2`, image set `voice-pool`, about 4 minutes): 440 Hz on track 1 and 300 Hz on track 2 (stock slots 1 and 2 through test/stock-pool), USB MIDI. VOICES 1: three held notes, the last one sounds, no slot moves. VOICES 4: C-E-G on slots 0, 1, 2 with pitch words 0x3c00, 0x4000, 0x4300, sample slot 1 each, the three tones present. KEYBOARD view, TRIG 9, 11, 13 held: notes 60, 64, 67 on three slots, released when let go. VOICES 16: 16 held notes fill every slot (order 0, 3, 4, ..., 15, 1, 2: free slots by release age); track 2's note takes slot 0 (the oldest) after the fade and sounds with sample 2; track 1's 17th note takes slot 3 (the next oldest); every note-off releases. Release first: 16 held notes, three let go (the 4th, 6th and 9th), two new notes take the 4th's and the 6th's slots (the oldest releasing notes) with no cut, the 13 held notes keep their slots. Live recording of a held chord, played back: three notes in one block on three slots. DSP cycles: section 6. A saved `voice/count` reaches the module at the boot.
 - Host tests `runtime/platform/ui/host/tests/menu.rs` `voices_*`: the rows only with the module, the saved key applied once, a turn sets the count and saves all 16.
-- Not covered: run-time machines, song mode, sequencer stop with infinite lengths, hardware.
+- Run-time machines (section 7b), `modules/machine/jrs/wave/tests/wave-pool.device.test.ts` (patch set `devtest`): WAVE on track 1 with a
+  sine table. VOICES 16: 16 notes (48 to 78) on the 16 slots with their pitch words, each tone at its pitch (Hann window over 1 s, against the
+  quarter tones beside it). Three notes let go, two new ones take the 4th's and 6th's slots, no held note cut, no click (largest step 0.00065
+  against 0.00050 before). PARA TIME: 32 notes (48 to 79), every voice with a second note (how 3), no steal, each tone at its pitch (at least
+  177 times the quarter tones beside it), join step 0.00029 against 0.00089 steady, peak 0.016; a 33rd note steals. ANALOG 127: pitch words
+  within 16/256 semitone of the notes. DSP cycles per block: 213 791 idle, 258 318 with 16 WAVE voices (38.7 % of 666 667), 285 135 with 32
+  notes (42.8 %).
+- Not covered: song mode, sequencer stop with infinite lengths, hardware.

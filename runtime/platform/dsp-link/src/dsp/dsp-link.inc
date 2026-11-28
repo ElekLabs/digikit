@@ -661,5 +661,8 @@ _dl_nodiag:
 .PKDATA _dk_track_word, 68;
 // The page words (sdk/dsp/contract/dk_page_word.inc): 16 tracks x 8 words, written by the page-word chunks above, zero at the boot.
 .PKDATA _dk_page_word, 512;
+// The second-note offer of a run-time machine (sdk/dsp/contract/dk_para.inc): the entry and the voice state of the render that just returned,
+// stored by the machine; the machines dispatch calls it (core/voice-pool PARA): 25 words, layout in dk_para.inc.
+.PKDATA _dk_para, 100;
 // The stats window: 100 words and 4 private words (zeroed by the first window 3 write, never read before it).
 .PKBSS _dk_stats, 416;

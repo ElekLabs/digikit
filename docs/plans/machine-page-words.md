@@ -54,7 +54,8 @@ chunk needs none: the frame is sent every block and the three sends cover a bad 
 
 The machine reads its track's words through `dk_voice_in.track`: `_dk_page_word + 32 * track` (bytes). A word is one aligned store on the
 DSP: the render of the next block reads the old or the new value, never a torn one; a module that needs several words to change together
-writes a generation word last and latches on it. The SHARC rig has a `page_words = { index = value }` key on a step (the case's
+writes a generation word last and latches on it. With core/voice-pool a note on another track's slot gets its own track in `dk_voice_in.track`
+(docs/plans/voice-pool.md 7b), so the words follow the note. The SHARC rig has a `page_words = { index = value }` key on a step (the case's
 track). Fixture `test/page-word` (assembly: the import resolves against each device's dyndsp table; rig: the words reach the render).
 
 Why not the first design (2.4) here: it needs a new DSP section record kind, a pack and a load change and a service queue for one feature,

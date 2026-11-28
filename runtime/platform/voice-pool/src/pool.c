@@ -30,6 +30,13 @@ extern volatile uint32_t
 #define SND_MAGIC 0x5d01u
 static uint16_t g_snd;
 static uint8_t g_snd_ok;
+/* The DSP's report of the slots whose run-time machine offered a second note (DK_PARA_OFFER, sdk/dsp/contract/dk_para.inc) in the last block:
+   reply header +0x0c, 0x5D02 << 16 | 16 bits (src/dsp/para.s). A run-time machine track pairs only once its machine has offered (g_rt_cap). */
+#define REC_RT 0x0c
+#define RT_MAGIC 0x5d02u
+static uint16_t g_rt_cap; /* tracks whose run-time machine offers a second note */
+static uint16_t
+    g_type[16]; /* each track's machine type (frame word 0x94 + 2t of the stock build) */
 
 /* Frame layout (finding: docs/plans/voice-pool.md section 2). Byte offsets into the frame. */
 #define F_TRIG 0x22
@@ -58,7 +65,17 @@ static const uint16_t WORD_OFF[NWORDS] = {0x02,  0x34,  0x54,  0x74,  0x94, 0xb4
 
 #define NQ 48 /* note events per block */
 
-/* The second note's words in the slot's sound block (the slice bounds, unused by the machines that can pair): see src/dsp/para.s. */
+/* The second note's words in the slot's sound block (the slice bounds, unused by the machines that can pair): see src/dsp/para.s. A run-time
+   machine's slot gets its own form (RT_*), read by the machines dispatch (services/machines/dks/dsp): h0 = 0xD200 | the track whose
+   sound the slot plays << 4 | generation & 15, h1 = the second note's pitch against the first's in 1/256 semitone (ANALOG's fine pitch in it), h2 =
+   its velocity word, h3 = 1 while it plays, h4 = 0, h5 = h0 ^ 0x5A5A. The dispatch gives the machine that track (dk_voice_in.track: its page
+   words) and calls its second-note entry. */
+#define RT_PARA_MAGIC 0xd200
+/* 1/100 cent to 1/256 semitone, rounded */
+static inline int32_t fine256(int32_t f)
+{
+    return (f * 256 + (f < 0 ? -5000 : 5000)) / 10000;
+}
 #define PARA_MAGIC 0xd100
 #define PARA_CHECK 0x5a5a
 /* The second note's gain as log2 << 11: the pair gain 0.75 (-2.5 dB, two notes in one voice do not clip; the first note gets it in the DSP) times its
@@ -160,16 +177,24 @@ static inline uint32_t lim(uint32_t t)
 }
 
 /* Can a note of the track pair onto one of its voices? PARA on, and a machine the stock sample renderer plays that keeps no per-track cursor
-   state of its own (types 0, 1, 3 and 5; STRETCH, the slice machines and the run-time machines do not pair). */
+   state of its own (types 0, 1, 3 and 5; STRETCH and the slice machines do not pair), or a run-time machine (type 7 and up) that offers a
+   second note (WAVE; src/dsp/para.s reports it, g_rt_cap). */
 static int type_ok(uint32_t t)
 {
     uint32_t type = rd16(WORD_OFF[W_TYPE] + 2 * t);
     return type == 0 || type == 1 || type == 3 || type == 5;
 }
+#define TYPE_RT                                                                                    \
+    7 /* the first type of an added machine (core/rows, the run-time machines of services/machines) */
+static int type_rt(uint32_t t)
+{
+    return g_type[t] >= TYPE_RT;
+}
 static int para_ok(uint32_t t)
 {
     uint32_t m = vp_para[t];
-    return m >= VP_PARA_TIME && m <= VP_PARA_DIST_RTRG && type_ok(t);
+    return m >= VP_PARA_TIME && m <= VP_PARA_DIST_RTRG &&
+           (type_ok(t) || (type_rt(t) && (g_rt_cap >> t & 1)));
 }
 static inline int para_rtrg(uint32_t t)
 {
@@ -455,6 +480,17 @@ void vp_frame(void)
         g_snd_ok = (w >> 16) == SND_MAGIC;
         g_snd = (uint16_t)w;
         vp_snd = w;
+        uint32_t r = rec ? ((uint32_t)rec[REC_RT / 2] | ((uint32_t)rec[REC_RT / 2 + 1] << 16)) : 0;
+        for (uint32_t t = 0; t < 16; t++) {
+            uint16_t ty = rd16(WORD_OFF[W_TYPE] + 2 * t);
+            if (ty != g_type[t])
+                g_rt_cap &= (uint16_t)~(1u << t); /* another machine: it offers again or not */
+            g_type[t] = ty;
+        }
+        if ((r >> 16) == RT_MAGIC)
+            for (uint32_t k = 0; k < 16; k++)
+                if (r >> k & 1)
+                    g_rt_cap |= (uint16_t)(1u << (g_v[k].pend ? g_v[k].src : g_v[k].owner));
     }
     const int32_t q = vp_block_ticks;
     const uint16_t T = rd16(F_TRIG), R = rd16(F_REL), F = rd16(F_FTRIG), FR = rd16(F_FREL),
@@ -661,6 +697,14 @@ void vp_frame(void)
             stock = 0;
     }
     if (stock) { /* the stock frame is right as it is; the latest notes take their pitch from it (it freezes when a newer note comes) */
+        for (uint32_t t = 0; t < 16;
+             t++) /* but the words a slot got in the last block go: the stock slice bounds again */
+            if ((g_mod >> t & 1) &&
+                !((T >> t & 1) && rd16(WORD_OFF[W_TYPE] + 2 * t) == TYPE_SLICE)) {
+                volatile uint8_t *gap = vp_frame_buf + F_SOUND + SOUND_LEN * t + GAP_LO;
+                for (uint32_t i = 0; i < GAP_LEN; i++)
+                    gap[i] = g_gap[t][i];
+            }
         for (uint32_t k = 0; k < 16; k++) {
             if (g_v[k].cur)
                 g_v[k].pword = rd16(WORD_OFF[W_PITCH] + 2 * k);
@@ -672,14 +716,12 @@ void vp_frame(void)
         return;
     }
 
-    /* The slots that get another track's sound (dest) and the tracks whose sound they get (srcs). */
-    uint16_t dest = 0, srcs = 0;
+    /* The tracks whose sound other slots get (srcs). */
+    uint16_t srcs = 0;
     for (uint32_t k = 0; k < 16; k++) {
         uint32_t src = g_v[k].pend ? g_v[k].src : g_v[k].owner;
-        if (src != k) {
-            dest |= (uint16_t)(1u << k);
+        if (src != k)
             srcs |= (uint16_t)(1u << src);
-        }
     }
     /* The slice bounds are not rebuilt every block: put back the stock bounds of a slot written in the last block, unless its own trig wrote new
        ones, and keep the stock bounds of a slot written now; then shadow the stock pitch words and the words and sound blocks to be copied. */
@@ -688,7 +730,7 @@ void vp_frame(void)
         if ((g_mod >> t & 1) && !((T >> t & 1) && rd16(WORD_OFF[W_TYPE] + 2 * t) == TYPE_SLICE))
             for (uint32_t i = 0; i < GAP_LEN; i++)
                 gap[i] = g_gap[t][i];
-        else if ((g_mod | dest) >> t & 1)
+        else /* any slot may get words below (a second note, ANALOG, a run-time machine's track) */
             for (uint32_t i = 0; i < GAP_LEN; i++)
                 g_gap[t][i] = gap[i];
         g_sw[t][W_PITCH] = rd16(WORD_OFF[W_PITCH] + 2 * t);
@@ -719,25 +761,42 @@ void vp_frame(void)
                 (int32_t)g_sw[src][W_PITCH] + (((int32_t)v->pn - (int32_t)g_lnote[src]) << 8);
             v->pword = (uint16_t)(p < 0 ? 0 : p > 0x7fff ? 0x7fff : p);
         }
+        int32_t f1 = 0, f2 = 0;
+        if (v->used && !v->pend && vp_analog[v->owner]) {
+            f1 = vp_analog_cents(v->owner, v->vv, v->pn, g_now);
+            if (v->p_on)
+                f2 = vp_analog_cents(v->owner, v->p_vv, v->p_pn, g_now);
+        }
+        int rt = type_rt(src);
         if (v->used || src != k) {
-            wr16(WORD_OFF[W_PITCH] + 2 * k, v->pword);
+            int32_t p =
+                (int32_t)v->pword +
+                (rt ? fine256(f1) : 0); /* a run-time machine's fine pitch is in its pitch word */
+            wr16(WORD_OFF[W_PITCH] + 2 * k, (uint16_t)(p < 0 ? 0 : p > 0x7fff ? 0x7fff : p));
             wr16(WORD_OFF[W_VEL] + 2 * k, v->vel);
         }
         if (v->pend) {
             wr16(F_SOUND + SOUND_LEN * k + SOUND_VOL, 0);
             mod |= (uint16_t)(1u << k);
         }
-        int32_t f1 = 0, f2 = 0;
         if (v->used && !v->pend &&
             vp_analog[v->owner]) { /* ANALOG: the voice's components, its notes' fine pitch */
             vp_analog_sound(v->owner, v->vv, vp_frame_buf + F_SOUND + SOUND_LEN * k);
-            f1 = vp_analog_cents(v->owner, v->vv, v->pn, g_now);
-            if (v->p_on)
-                f2 = vp_analog_cents(v->owner, v->p_vv, v->p_pn, g_now);
             mod |= (uint16_t)(1u << k);
         }
         int second = v->p_on && !v->pend && para_ok(v->owner);
-        if ((second || f1) && type_ok(v->owner)) { /* the words of src/dsp/para.s */
+        if (rt && (second || src != k || f1)) { /* a run-time machine: the words of the dispatch */
+            uint32_t g = F_SOUND + SOUND_LEN * k + GAP_LO;
+            uint16_t g0 = (uint16_t)(RT_PARA_MAGIC | src << 4 | (v->p_gen & 15u));
+            wr16(g, g0);
+            wr16(g + 2, (uint16_t)((((int32_t)v->p_pn - (int32_t)v->pn) << 8) + fine256(f2) -
+                                   fine256(f1)));
+            wr16(g + 4, v->p_vel);
+            wr16(g + 6, (uint16_t)(second ? 1 : 0));
+            wr16(g + 8, 0);
+            wr16(g + 10, (uint16_t)(g0 ^ PARA_CHECK));
+            mod |= (uint16_t)(1u << k);
+        } else if (!rt && (second || f1) && type_ok(v->owner)) { /* the words of src/dsp/para.s */
             uint32_t g = F_SOUND + SOUND_LEN * k + GAP_LO;
             uint16_t g0 = (uint16_t)(PARA_MAGIC | v->p_gen);
             wr16(g, g0);

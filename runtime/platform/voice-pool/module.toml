@@ -46,7 +46,7 @@ path = "build/voice-pool-dsp.dko.json"
 sources = ["src/dsp/para.s"]
 place = "dsp.l2"
 devices = ["dt2"]
-optional = ["_dv_rec"]
+optional = ["_dv_rec", "_dk_para"]
 
 [object.externs]
 _vp_fw_render = "dsp.voice.fn.render_entry"

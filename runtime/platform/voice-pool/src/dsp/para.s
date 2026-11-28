@@ -30,12 +30,15 @@
 #define ENV_STRIDE 0x2c                   // the amp envelopes: _vp_engine + _vp_env_off, one 11-word record per voice
 #define REC_SND 0x08                      // the reply record word: header +0x08 (no ColdFire reader; the rows from +0x1c are the Overbridge audio)
 #define SND_MAGIC 0x5d010000
+#define REC_RT 0x0c                       // the reply record word: header +0x0c, the run-time machines' second-note offers
+#define RT_MAGIC 0x5d020000
 
 .SECTION/PM seg_pmco;
 .GLOBAL _vp_render;
 .EXTERN _vp_fw_render;
 .EXTERN _vp_engine;                       // dsp.voice.value.engine
 .EXTERN _vp_env_off;                      // dsp.voice.value.amp_env_offset
+.EXTERN _dk_para;                         // core/dsp-link: the second-note offer of a run-time machine (word 2: the slots that offered this block)
 .EXTERN _dv_rec;                          // core/dsp-voice: [0] this block's reply record, [1] the one before (written by core/dsp-link's tail)
 
 // _vp_scale: R4 = a voice record, R8 = x (float32 bits): the record's 64-bit step (+0x1a8 low, +0x1ac high, signed) times 2^x.
@@ -171,6 +174,36 @@ _vp_r_env_pub:
     I4 = R0;
     DM(0, I4) = R1;
 _vp_r_env_b:
+    R2 = PASS R2;
+    IF EQ JUMP _vp_r_env_rt;
+    R2 = R2 + R3;
+    I4 = R2;
+    DM(0, I4) = R1;
+    // the slots whose run-time machine offered a second note (`_dk_para` word 2, set by the machines dispatch; sdk/dsp/contract/dk_para.inc)
+    // into header +0x0c of both records, 0x5D02 << 16 | 16 bits, then cleared (no ColdFire code reads header bytes +0x04 to +0x15)
+_vp_r_env_rt:
+    R0 = _dk_para;
+    R0 = PASS R0;
+    IF EQ JUMP _vp_r_env_clr;             // without core/dsp-link's word: no report
+    I4 = R0;
+    R1 = DM(2, I4);
+    R2 = 0;
+    DM(2, I4) = R2;
+    R2 = RT_MAGIC;
+    R1 = R1 OR R2;
+    R0 = _dv_rec;
+    R0 = PASS R0;
+    IF EQ JUMP _vp_r_env_clr;
+    I4 = R0;
+    R0 = DM(0, I4);
+    R2 = DM(1, I4);
+    R3 = REC_RT;
+    R0 = PASS R0;
+    IF EQ JUMP _vp_r_env_rb;
+    R0 = R0 + R3;
+    I4 = R0;
+    DM(0, I4) = R1;
+_vp_r_env_rb:
     R2 = PASS R2;
     IF EQ JUMP _vp_r_env_clr;
     R2 = R2 + R3;

@@ -224,11 +224,15 @@ function buildMachineUncached(sp: MachineSpec, withoutSpans: boolean): MachineBu
   inits.push({ address: addr, bytes: new Uint8Array(68), bss: true });
   layout.own.at(-1)!.push({ address: addr, bytes: 68 });
   addr += 68;
-  // the page words (sdk/dsp/contract/dk_page_word.inc, 16 tracks x 8 words), core/dsp-link's on the device
+  // the page words (sdk/dsp/contract/dk_page_word.inc, 16 tracks x 8 words) and the PARA offer (sdk/dsp/contract/dk_para.inc), core/dsp-link's on the device
   data._dk_page_word = addr;
   inits.push({ address: addr, bytes: new Uint8Array(512), bss: true });
   layout.own.at(-1)!.push({ address: addr, bytes: 512 });
   addr += 512;
+  data._dk_para = addr;
+  inits.push({ address: addr, bytes: new Uint8Array(100), bss: true });
+  layout.own.at(-1)!.push({ address: addr, bytes: 100 });
+  addr += 100;
   if (addr > DATA_END)
     throw new ConformError(
       `${sp.module}: data symbols need 0x${(addr - DATA_BASE).toString(16)} bytes of L2, 0x${(DATA_END - DATA_BASE).toString(16)} are free`,
