@@ -141,8 +141,9 @@ void wt_store(wt_work *w, int16_t *table, unsigned n, unsigned j, uint32_t gain_
         unsigned size = wt_level_size(k);
         int16_t *out = table + n * wt_level_cum(k) + j * size;
         uint32_t peak = wt_synth(w, k);
-        if (!gain_q16) /* level 0 comes first and sets the frame's gain */
-            gain_q16 = peak ? (uint32_t)(((uint64_t)WT_PEAK << 24) / peak) : 65536;
+        /* level 0 comes first and sets the frame's gain; a frame below half a step of int16 is silence, not noise (and the gain fits) */
+        if (!gain_q16)
+            gain_q16 = peak >= 128 ? (uint32_t)(((uint64_t)WT_PEAK << 24) / peak) : 65536;
         for (unsigned i = 0; i < size; i++) {
             int64_t v = ((int64_t)w->re[i] * gain_q16 + ((int64_t)1 << 23)) >> 24;
             out[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);

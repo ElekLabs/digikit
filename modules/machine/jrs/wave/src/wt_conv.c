@@ -188,6 +188,12 @@ int wt_conv_feed(wt_conv *c, wt_work *w, const int16_t *values)
         c->coarse = wt_conv_coarse_period(values);
         if (!c->coarse)
             c->coarse = c->period_q8 ? (c->period_q8 + 128u) >> 8 : WT_CONV_PERIOD_MAX;
+        /* The fine search moves up to 4 samples off the coarse period: an inherited period stays in the range, so frame after frame
+           of noise cannot walk it out of the request buffer or down to 0. */
+        if (c->coarse < WT_CONV_PERIOD_MIN)
+            c->coarse = WT_CONV_PERIOD_MIN;
+        if (c->coarse > WT_CONV_PERIOD_MAX)
+            c->coarse = WT_CONV_PERIOD_MAX;
         c->stage = 1;
         return 0;
     }

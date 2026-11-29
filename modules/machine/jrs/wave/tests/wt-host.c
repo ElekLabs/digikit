@@ -230,6 +230,27 @@ static void test_pitch(void)
     }
     wt_conv_begin(&conv, WT_CONV_PITCH, 8, 0, 96000);
     CHECK(wt_conv_coarse_period(request(&conv, 0, 96000, 0)) == 0, "noise has a period");
+    /* 64 frames of noise: every frame inherits the period of the one before, which the fine search may move by 4 samples; the
+       requests stay within the buffer (request() exits on a larger one) and the period within its range. */
+    for (unsigned i = 0; i < 96000; i++) {
+        s = s * 1103515245u + 12345u;
+        sample[i] = (int16_t)(s >> 16);
+    }
+    n = wt_conv_begin(&conv, WT_CONV_PITCH, 64, 0, 96000);
+    for (unsigned j = 0; j < n; j++) {
+        convert(&conv, n, j, 96000);
+        CHECK(conv.coarse >= WT_CONV_PERIOD_MIN && conv.coarse <= WT_CONV_PERIOD_MAX,
+              "frame %u of noise reads a period of %u samples", j, conv.coarse);
+    }
+    /* a frame of rounding noise stays silent: it is not normalised up to the full level */
+    int16_t quiet[WAVE_FRAME] = {0};
+    quiet[5] = 1;
+    wt_analyse(&w, quiet);
+    wt_store(&w, table, 1, 0, 0);
+    int loud = 0;
+    for (unsigned i = 0; i < WAVE_FRAME; i++)
+        loud = abs(table[i]) > loud ? abs(table[i]) : loud;
+    CHECK(loud <= 1, "a silent frame is normalised to %d", loud);
 }
 
 static void test_spectral(void)
