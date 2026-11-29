@@ -69,7 +69,7 @@
    "addend": 0,
    "offset": 61,
    "section": "seg_pmco",
-   "symbol": "_dl_notchunk",
+   "symbol": "_dl_pw",
    "type": "sharc.abs24"
   },
   {
@@ -1153,7 +1153,7 @@
    "size": 524288
   }
  ],
- "source_sha256": "53d1f3ce1f196f5eb5b68abeb35b287ceef7bb35a6c636f393adc6b3f03db932",
+ "source_sha256": "dce185c06110891512980a22b66b250e4235c8afa02cb62135bc70719c232580",
  "symbols": [
   {
    "global": false,
@@ -1199,12 +1199,6 @@
   },
   {
    "global": false,
-   "name": "_dl_notchunk",
-   "section": "seg_pmco",
-   "value": 582
-  },
-  {
-   "global": false,
    "name": "_dl_notend",
    "section": "seg_pmco",
    "value": 124
@@ -1226,6 +1220,12 @@
    "name": "_dl_out",
    "section": "seg_pmco",
    "value": 681
+  },
+  {
+   "global": false,
+   "name": "_dl_pw",
+   "section": "seg_pmco",
+   "value": 582
   },
   {
    "global": false,

@@ -164,6 +164,54 @@ kind = "pitch-hz"
 note = 61
 cents = 1.0
 
+# The knob halfwords of track t start at 0x6d + 48 t: from track 9 on they lie above halfword 511 of the frame. With the dispatch's
+# halfword mask at 0x1fe the adapter read them 512 halfwords lower (tune and level came from other tracks' words).
+[[case]]
+name = "tune and level reach the render on track 9 (dt2)"
+device = ["dt2"]
+context = "friendly"
+track = 9
+
+[[case.step]]
+note = 60
+vel = 100
+params = { level = 0x3F80, tune = 0x4100 }
+blocks = 101
+
+[[case.check]]
+kind = "pitch-hz"
+note = 61
+cents = 1.0
+
+[[case.check]]
+kind = "peak"
+min = 0.1929
+max = 0.2008
+
+# The knob halfwords of track t start at 0x6d + 48 t: from track 9 on they lie above halfword 511 of the frame. With the dispatch's
+# halfword mask at 0x1fe the adapter read them 512 halfwords lower (tune and level came from other tracks' words).
+[[case]]
+name = "tune and level reach the render on track 15 (dt2)"
+device = ["dt2"]
+context = "friendly"
+track = 15
+
+[[case.step]]
+note = 60
+vel = 100
+params = { level = 0x3F80, tune = 0x4100 }
+blocks = 101
+
+[[case.check]]
+kind = "pitch-hz"
+note = 61
+cents = 1.0
+
+[[case.check]]
+kind = "peak"
+min = 0.1929
+max = 0.2008
+
 [[case]]
 name = "level 0x3F80 halves the amplitude (dt2)"
 device = ["dt2"]

@@ -516,8 +516,9 @@ Persistence and modulation:
 - Values persist on both devices. Projects store raw words by slot, so a released parameter must keep its word.
 - If the module is absent at load, the track keeps its type and saves it back unchanged. Stock firmware loads the track as SAMPLE
   (Digitakt II) or FM TONE (Digitone II) and loses the type on re-save.
-- p-lock on a module parameter: not shown. LFO as a destination: the MOD page lists the parameter names on the Digitakt II, but that an LFO moves
-  the DSP value is not known. The clamp stays on, because an LFO can drive a word out of range.
+- p-lock on a module parameter: not shown. LFO as a destination: on the Digitakt II the DEST lists of the MOD page hold every module parameter
+  and an LFO moves the word the DSP code gets (emulator; [finding 162](findings/162-lfo-destination-mask.md)). The clamp stays on, because an
+  LFO can drive a word out of range.
 - MIDI CC and NRPN are ignored for added parameters. Effect knobs cannot be locked or modulated either.
 
 Patching a stock machine will become a separate module type. It is not part of the content modules.

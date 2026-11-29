@@ -38,9 +38,9 @@ export const dn2VoiceWordAddress = (voice: number, slot: number) => DN2_TX_FRAME
 /** The engine's word of `slot` in the TX frame block of voice slot `voice`; it follows the Sound word only while the voice's key is held. */
 export const voiceWord = (session: Session, voice: number, slot: number) => halfword(session, dn2VoiceWordAddress(voice, slot));
 
-/** Press or release TRIG 1 without a tap (a note sounds while it is down). */
-export async function holdTrig(rt: Rt, down: boolean): Promise<void> {
-  await bounded(() => rt.session.client.inputButton(button('TRIG 1'), down));
+/** Press or release a trig key (TRIG 1 by default) without a tap (a note sounds while it is down). */
+export async function holdTrig(rt: Rt, down: boolean, key = 'TRIG 1'): Promise<void> {
+  await bounded(() => rt.session.client.inputButton(button(key), down));
   // `Ui` has no button down/up call: the wait lets the key event drain so a key-up does not leak into the next phase
   if (!down) await rt.ui.wait({ drained: true });
 }
@@ -101,16 +101,16 @@ async function turnEvents(rt: Rt, encoder: string, step: number, count: number, 
  * Turn `encoder` by `detents` (negative: down) in events of 4, 30 ms apart, and repeat the burst (up to TURN_BURSTS times) until a Sound word moves. Waits until a Sound
  * word differs from the one before the turn (the firmware stored the value). Returns the Sound index it changed with the values before and after (fails when it
  * changed none or several). The size of the change depends on how many bursts the lead-in filter swallowed, so it is not a fixed delta (one burst of 12 detents moved a
- * word from 8192 to 8448): a test checks the direction, not an exact step.
+ * word from 8192 to 8448): a test checks the direction, not an exact step. `track` (1 based) is the selected track, whose Sound the turn edits.
  */
-export async function turnChangesOneWord(rt: Rt, encoder: string, detents = 12) {
-  const before = await soundWords(rt.session);
+export async function turnChangesOneWord(rt: Rt, encoder: string, detents = 12, track = 1) {
+  const before = await soundWords(rt.session, track);
   // like a hand: the stock encoder filter of an idle control swallows its first counts (finding 03, the lead-in counter), so repeat the burst until a word moves
-  for (let n = 0; n < TURN_BURSTS && changed(before, await soundWords(rt.session)).length === 0; n++)
+  for (let n = 0; n < TURN_BURSTS && changed(before, await soundWords(rt.session, track)).length === 0; n++)
     await turnEvents(rt, encoder, detents < 0 ? -4 : 4, Math.abs(detents) / 4);
   try {
     await rt.ui.wait({
-      state: () => soundWords(rt.session),
+      state: () => soundWords(rt.session, track),
       done: (w: number[]) => changed(before, w).length > 0,
       withinMs: 3000,
       what: `${encoder} changed a Sound word`,
@@ -119,7 +119,7 @@ export async function turnChangesOneWord(rt: Rt, encoder: string, detents = 12) 
     console.info(`knob-timeout screen: ${await captureRemoteOled(rt.session, 'knob-timeout')}`);
     throw error;
   }
-  const after = await soundWords(rt.session);
+  const after = await soundWords(rt.session, track);
   const diff = changed(before, after);
   expect(diff, `${encoder} changes one parameter word`).toHaveLength(1);
   return { index: diff[0]!, before: before[diff[0]!]!, after: after[diff[0]!]! };

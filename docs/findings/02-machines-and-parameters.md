@@ -606,7 +606,7 @@ field at `+4`. `tools/coldfire/paramtable.py` dumps and decodes it. Entry layout
 | +0x1a | i16 | `FUN_400da4dc` |
 | +0x1c | `kind` | `FUN_400da500`, fed to `FUN_40121994` as a unit/transform selector |
 | +0x20 | unknown | accessor `FUN_400da330`, no caller located **[O]** |
-| +0x24 | unknown, used as a bitmask elsewhere | accessor `FUN_400da524` **[O]** |
+| +0x24 | the LFO destination mask (**[C]** was "unknown": [finding 162](162-lfo-destination-mask.md)) | accessor `FUN_400da524` (1.17: `0x400da688`) |
 | +0x28 | `long_name` (char*) | resolves to display strings |
 | +0x2c | `owner_name` (char*) | resolves to "Sample", "Stretch", "MSlice", ... |
 | +0x30 | `short_name` (char*) | resolves to the 4-char page abbreviation |

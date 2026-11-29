@@ -4,7 +4,7 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/services/machines", "core/rows", "core/dsp-voice", "sdk", "core/runtime-package", "dkrt-svc-machines", "dkrt-svc-rows"],
+  "implicitDependencies": ["core/services/machines", "core/rows", "core/dsp-voice", "core/voice-pool", "sdk", "core/runtime-package", "dkrt-svc-machines", "dkrt-svc-rows"],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -25,6 +25,21 @@
         "files": [
           "machine-rows-dt2.device.test.ts"
         ],
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "test/sine",
+          "core/services/machines"
+        ],
+        "plusdrive": true
+      },
+      {
+        "files": [
+          "pool-track-dt2.device.test.ts"
+        ],
+        "firmwareOnly": "the block interrupt's frame with core/voice-pool, the machines dispatch on the DSP giving a run-time machine the track of a note on a borrowed slot, and the sound",
         "devices": [
           "dt2"
         ],

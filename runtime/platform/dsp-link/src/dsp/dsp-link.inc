@@ -151,7 +151,7 @@ _dl_hook:
     R4 = R10 AND R3;
     R3 = DL_MAGIC;
     COMP(R4, R3);
-    IF NE JUMP _dl_notchunk;
+    IF NE JUMP _dl_pw;
     R13 = FEXT R10 BY 16:14;              // idx
     R14 = DM(I3, M6);                     // w1
     R4 = FEXT R14 BY 27:5;                // xid
@@ -358,7 +358,7 @@ _dl_stw3:
 // A page-word chunk (dk_dsp_link_page_word_set, dsp-link.c write_pw): w0 = DL_PW_MAGIC | track << 16, eight words, the check (as a transfer's,
 // over w0 and the words). A good one is copied to `_dk_page_word + 32 track`; a bad one is dropped (the ColdFire sends each change three times).
 // It is sent only while no transfer runs, so the acknowledgement below is unchanged. I3 = w1, R10 = w0.
-_dl_notchunk:
+_dl_pw:
     R3 = DL_PW_MAGIC;
     COMP(R4, R3);
     IF NE JUMP _dl_ack;
