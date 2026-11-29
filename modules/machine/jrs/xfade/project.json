@@ -42,7 +42,8 @@
       },
       {
         "files": [
-          "tests/xfade-transport.device.test.ts"
+          "tests/xfade-transport.device.test.ts",
+          "tests/xfade-pool.device.test.ts"
         ],
         "firmwareOnly": "the device-test image: the sequencer's trig after a transport STOP and PLAY, core/voice-pool's frame and the machines dispatch's note-on detection and second note (PARA) on the DSP, and their sound",
         "devices": [

@@ -50,6 +50,7 @@
 #include "dsp/util/recip.inc"
 #include "xfade_params.h"
 #include "playhead.inc"
+#include "dk_para.inc"
 
 // Voice state word indices (DM(n, I3) with I3 = the state), as in the layout comment above.
 #define XFADE_ST_START 0
@@ -106,13 +107,38 @@
 #define XFADE_ST_EDGE 66
 #define XFADE_ST_EDGE2 67
 #define XFADE_ST_SV_R11 68
-#define XFADE_ST_WORDS 69
+#define XFADE_ST_SHADOW 69
+#define XFADE_ST_SV_IN 70
+#define XFADE_ST_SV_PAR 71
+#define XFADE_ST_N2_GAIN 72
+#define XFADE_ST_N2_LIVE 73
+#define XFADE_ST_WORDS 76
 // Byte offsets of the state words that the kernels take as pointers (4 bytes for each word).
 #define XFADE_ST_BASE_L_BYTES 28
 #define XFADE_ST_GAIN_START_BYTES 36
 #define XFADE_ST_OUT_L_BYTES 64
 #define XFADE_ST_REF_BYTES 200
-#define XFADE_ST_BYTES 276
+#define XFADE_ST_BYTES 304
+#define XFADE_ST_BYTES2 608
+
+// PARA (core/voice-pool, the device-test build: sdk/dsp/contract/dk_para.inc). A voice's state is three blocks of XFADE_ST_BYTES (the
+// first note, then two playheads of the second note: one sounds, the other fades out in the block a new second note takes its place),
+// then the control words XFADE_N2_* (word indices from the voice's state). Only the first block is cleared at a note-on. Words 69 .. 73
+// of a block: 69 = 1 in a second note's playhead (no playhead store, no offer), 70 and 71 the dk_voice_in and the parameter words of the
+// block (the second note reads them: the dispatch calls it right after the render), 72 the playhead's gain at the end of the last block,
+// 73 = 1 while it sounds.
+#define XFADE_N2_CTL 228
+#define XFADE_N2_GEN 228
+#define XFADE_N2_CUR 229
+#define XFADE_N2_FADE 230
+#define XFADE_N2_CALLED 231
+#define XFADE_N2_PREV 232
+#define XFADE_N2_RET 233
+#define XFADE_N2_TGT 234
+#define XFADE_N2_PITCH 235
+#define XFADE_N2_LIVE0 149
+#define XFADE_N2_LIVE1 225
+#define XFADE_VOICE_BYTES 960
 
 // Time stretch (SPEED not 0), after capicola's Granule (github.com/heavylight-industries/capicola, lib/Granule.h, AGPL-3.0), made a two-grain
 // overlap-add with a similarity search (WSOLA-lite): a grid cursor g runs at the sample's own speed times 2^(SPEED / 32) and is the time; a read
@@ -233,6 +259,18 @@ _xfade_render:
     NOP; NOP; NOP;
     R0 = I13;
     DM(XFADE_ST_RET, I3) = R0;             // the adapter's return address (the kernel call may use I12; I13 is kept here in any case)
+    R0 = I2;
+    DM(XFADE_ST_SV_IN, I3) = R0;           // for the second note (PARA), which the dispatch calls after this render
+    R0 = I4;
+    DM(XFADE_ST_SV_PAR, I3) = R0;
+    R0 = DM(XFADE_ST_SHADOW, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_render_go;
+    R0 = DM(XFADE_N2_CALLED, I3);          // the second note was called in the last block
+    DM(XFADE_N2_PREV, I3) = R0;
+    R0 = 0;
+    DM(XFADE_N2_CALLED, I3) = R0;
+_xfade_render_go:
     // SPEED: v = (SPEED - 0x4000) / 256; 0 is no stretch, else the grid runs at 2^(v / 32) of the sample's speed (word 31 holds the factor
     // until the grid rate below)
     R9 = DM(XFADE_P_SPEED, I4);
@@ -1114,7 +1152,10 @@ _xfade_render_unforced:
 _xfade_render_faded:
 #ifdef XFADE_PLAYHEAD
     // The playhead for page 2 (the track word, dsp/contract/dk_track_word.inc): the cursor + 1 while the voice plays, the grid's while stretching.
-    // A done voice stores nothing: the link's tail clears the word every block.
+    // A done voice stores nothing: the link's tail clears the word every block. Nor does a second note's playhead.
+    R0 = DM(XFADE_ST_SHADOW, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_render_status;
     R0 = DM(XFADE_ST_DONE, I3);
     R0 = PASS R0;
     IF NE JUMP _xfade_render_status;
@@ -1132,6 +1173,25 @@ _xfade_render_status:
     R0 = DM(XFADE_ST_DONE, I3);            // done: DK_DONE (1) or DK_OK (0)
     R1 = DK_STEREO;
     R0 = R0 OR R1;
+    R2 = DM(XFADE_ST_SHADOW, I3);
+    R2 = PASS R2;
+    IF NE JUMP _xfade_render_return;
+    R1 = I3;                              // the second note's entry for core/voice-pool's PARA
+    DK_PARA_OFFER(_xfade_note2, R1, R2);
+    // A first note that ended keeps its voice while a second note sounds (the dispatch calls the second note only after DK_OK and ends
+    // the voice on DK_DONE): DK_OK while a playhead of the second note sounds and the second note was called in the last block.
+    R1 = DM(XFADE_ST_DONE, I3);
+    R1 = PASS R1;
+    IF EQ JUMP _xfade_render_return;
+    R1 = DM(XFADE_N2_PREV, I3);
+    R1 = PASS R1;
+    IF EQ JUMP _xfade_render_return;
+    R1 = DM(XFADE_N2_LIVE0, I3);
+    R2 = DM(XFADE_N2_LIVE1, I3);
+    R1 = R1 OR R2;
+    R2 = DK_STEREO;
+    IF NE R0 = PASS R2;
+_xfade_render_return:
     I13 = DM(XFADE_ST_RET, I3);
     NOP; NOP; NOP;
     JUMP (M13, I13);
@@ -1234,17 +1294,242 @@ _xfade_note_return:
     NOP;
     JUMP (M13, I13);
 
+// ---- the second note of a voice (PARA, the device-test build) ----------------------------------------------------------------------
+// sdk/dsp/contract/dk_para.inc: the machines dispatch calls this after `_xfade_render` returned DK_OK with the offer, in the same block,
+// the way it calls render (I13 = the return address, JUMP, M13 = 0; it returns with JUMP (M13, I13) and R0 = 0):
+//   R4   the voice state that render got (its first block, the first note)
+//   R8   the note, five words: 0 the generation (not 0; a new value starts the note), 1 the pitch (semitones << 8, as dk_voice_in.pitch),
+//        2 the gain (float32, velocity / 32512; 0 in the note's last block: it fades out), 3 and 4 unused
+//   R12  the block the first note was written to (the voice's out; out_r is in the dk_voice_in render saved)
+// The second note is a second playhead of the voice: `_xfade_render` itself on one of the two playhead blocks of the state, with the
+// note's pitch, the block's parameter words (the voice's sample, PLAY, STRT, LEN, XFD and SPEED, so the same crossfaded loop and
+// stretch) and a scratch output pair, then mixed into the voice's block (before its filter) with a gain that ramps over the block to
+// the note's gain against the first note's (XFADE_N2_REL). A new note starts its playhead with `_xfade_note_on` (the first frame as the
+// first note's) and ramps up from 0; the playhead it replaces ramps to 0 in the same block, so a replacement does not click.
+// Registers: as render (the clobber class of sdk/dsp/REGISTERS.md).
+_xfade_note2:
+    I3 = R4;
+    I2 = R8;
+    R0 = I13;
+    NOP; NOP;
+    DM(XFADE_N2_RET, I3) = R0;
+    R0 = 1;
+    DM(XFADE_N2_CALLED, I3) = R0;
+    R0 = I3;
+    DM(_xfade_n2cx) = R0;                 // the voice state across the renders below
+    R0 = DM(1, I2);
+    DM(XFADE_N2_PITCH, I3) = R0;
+    // The gain against the first note's. The voice's level follows the first note's velocity on the stock curve (40 dB from 1 to 127, linear
+    // in dB, measured: tests/xfade-pool.device.test.ts), so the second note is 10^((v2 - v1) / 63) of it, at most 16 (24 dB: the guard's bound
+    // stays far); a gain of 0 (the note's last block) stays 0.
+    R0 = DM(XFADE_ST_SV_IN, I3);
+    I4 = R0;
+    F2 = DM(2, I2);
+    NOP; NOP;
+    F2 = PASS F2;
+    IF EQ JUMP _xfade_n2_gain;
+    R1 = 0x42fe0000;                      // 127.0: v2
+    F2 = F2 * F1;
+    R0 = DM(DK_IN_W_VELOCITY, I4);
+    F0 = FLOAT R0;
+    R1 = 0x3b800000;                      // 1 / 256: v1
+    F0 = F0 * F1;
+    F0 = F2 - F0;
+    R1 = 0x3d57fa62;                      // log2(10) / 63
+    F0 = F0 * F1;
+    R1 = 0x40800000;                      // 4.0: at most 16
+    F0 = MIN(F0, F1);
+    R1 = 0xc2000000;                      // -32.0
+    F0 = MAX(F0, F1);
+    CALL _dv_exp2;                        // (R0 to R3)
+    F2 = PASS F0;
+_xfade_n2_gain:
+    DM(XFADE_N2_TGT, I3) = F2;
+    R0 = DM(0, I2);                       // the generation
+    R1 = DM(XFADE_N2_GEN, I3);
+    COMP(R0, R1);
+    IF EQ JUMP _xfade_n2_cur;
+    DM(XFADE_N2_GEN, I3) = R0;
+    // A new note: the playhead that sounds fades out in this block, the other one starts.
+    R1 = DM(XFADE_N2_CUR, I3);
+    R5 = XFADE_ST_BYTES;
+    R6 = XFADE_ST_BYTES2;
+    R1 = PASS R1;
+    IF NE R5 = PASS R6;
+    R4 = I3;
+    R4 = R4 + R5;
+    I1 = R4;                              // the playhead that sounds
+    R2 = R1 + 1;
+    NOP; NOP;
+    R3 = DM(XFADE_ST_N2_LIVE, I1);
+    R3 = PASS R3;
+    IF EQ R2 = PASS R3;
+    DM(XFADE_N2_FADE, I3) = R2;           // 0, or the playhead that fades out + 1
+    R2 = 1;
+    R1 = R1 XOR R2;
+    DM(XFADE_N2_CUR, I3) = R1;
+    R5 = XFADE_ST_BYTES;
+    R1 = PASS R1;
+    IF NE R5 = PASS R6;
+    R4 = I3;
+    R4 = R4 + R5;                         // the new playhead's state: cleared, then the note-on of the first note's sample
+    I1 = R4;
+    R0 = 0;
+    NOP; NOP;
+    LCNTR = XFADE_ST_WORDS, DO _xfade_n2_clr UNTIL LCE;
+_xfade_n2_clr: DM(I1, M6) = R0;
+    R8 = DM(XFADE_ST_SV_IN, I3);
+    R12 = DM(XFADE_ST_SV_PAR, I3);
+    I13 = _xfade_n2_onback;
+    JUMP _xfade_note_on;
+_xfade_n2_onback:
+    R0 = DM(_xfade_n2cx);
+    I3 = R0;
+    NOP; NOP; NOP;
+    R1 = DM(XFADE_N2_CUR, I3);
+    CALL _xfade_n2_ptr;                   // I1 = the playhead's state
+    R0 = 1;
+    DM(XFADE_ST_SHADOW, I1) = R0;
+    R0 = DM(XFADE_ST_DONE, I1);           // 0 playing, 1 the note-on found nothing to play
+    R2 = 1;
+    R0 = R0 XOR R2;
+    DM(XFADE_ST_N2_LIVE, I1) = R0;
+    R0 = 0;
+    DM(XFADE_ST_N2_GAIN, I1) = R0;
+_xfade_n2_cur:
+    R0 = DM(_xfade_n2cx);
+    I3 = R0;
+    NOP; NOP; NOP;
+    R1 = DM(XFADE_N2_CUR, I3);
+    R2 = DM(XFADE_N2_TGT, I3);
+    CALL _xfade_n2_play;
+    R0 = DM(_xfade_n2cx);
+    I3 = R0;
+    NOP; NOP; NOP;
+    R1 = DM(XFADE_N2_FADE, I3);
+    R1 = PASS R1;
+    IF EQ JUMP _xfade_n2_out;
+    R0 = 0;
+    DM(XFADE_N2_FADE, I3) = R0;
+    R1 = R1 - 1;
+    R2 = 0;                               // the replaced playhead: to 0 over this block
+    CALL _xfade_n2_play;                  // (a playhead whose gain reaches 0 is silent from then on)
+_xfade_n2_out:
+    R0 = DM(_xfade_n2cx);
+    I3 = R0;
+    NOP; NOP; NOP;
+    I13 = DM(XFADE_N2_RET, I3);
+    R0 = 0;
+    NOP; NOP; NOP;
+    JUMP (M13, I13);
+
+// R1 = a playhead (0, 1): I1 = its state (the voice state in _xfade_n2cx), ready to use. Clobbers R0, R4, R5, R6.
+_xfade_n2_ptr:
+    R5 = XFADE_ST_BYTES;
+    R6 = XFADE_ST_BYTES2;
+    R1 = PASS R1;
+    IF NE R5 = PASS R6;
+    R4 = DM(_xfade_n2cx);
+    R4 = R4 + R5;
+    I1 = R4;
+    NOP; NOP; NOP;
+    RTS;
+
+// One playhead of the second note: R1 = the playhead (0, 1), F2 = its gain at the end of this block. A playhead that sounds renders 32
+// samples into the scratch pair and adds them to the voice's out and out_r, the gain ramping from its last value. Clobbers everything
+// but the pinned registers.
+_xfade_n2_play:
+    DM(_xfade_n2cx + 4) = R1;
+    DM(_xfade_n2cx + 8) = R2;
+    CALL _xfade_n2_ptr;
+    R0 = DM(XFADE_ST_N2_LIVE, I1);
+    R0 = PASS R0;
+    IF EQ RTS;
+    R0 = DM(_xfade_n2cx);
+    I3 = R0;
+    NOP; NOP; NOP;
+    R0 = DM(XFADE_ST_SV_IN, I3);          // the voice input of the block, with the note's pitch and the scratch outputs
+    I0 = R0;
+    I5 = _xfade_in2;
+    NOP; NOP; NOP;
+    LCNTR = DK_IN_WORDS, DO _xfade_n2_in UNTIL LCE;
+        R0 = DM(I0, M6);
+_xfade_n2_in: DM(I5, M6) = R0;
+    R0 = DM(XFADE_N2_PITCH, I3);
+    DM(_xfade_in2 + DK_IN_PITCH) = R0;
+    R0 = _xfade_n2buf;
+    DM(_xfade_in2 + DK_IN_OUT) = R0;
+    R1 = 128;
+    R0 = R0 + R1;
+    DM(_xfade_in2 + DK_IN_OUT_R) = R0;
+    R12 = DM(XFADE_ST_SV_PAR, I3);
+    R8 = _xfade_in2;
+    R4 = I1;
+    I13 = _xfade_n2_back;
+    JUMP _xfade_render;
+_xfade_n2_back:
+    R1 = DM(_xfade_n2cx + 4);
+    R3 = PASS R0;                         // the playhead's status
+    CALL _xfade_n2_ptr;
+    R0 = DM(_xfade_n2cx);
+    I3 = R0;
+    R1 = DK_DONE;
+    R3 = R3 AND R1;
+    IF EQ JUMP _xfade_n2_alive;
+    R1 = 0;
+    DM(XFADE_ST_N2_LIVE, I1) = R1;        // ended (its end ramp faded this block): silent from the next block
+_xfade_n2_alive:
+    F8 = DM(XFADE_ST_N2_GAIN, I1);
+    F9 = DM(_xfade_n2cx + 8);
+    DM(XFADE_ST_N2_GAIN, I1) = F9;
+    F9 = PASS F9;
+    IF NE JUMP _xfade_n2_ramp;
+    R1 = 0;
+    DM(XFADE_ST_N2_LIVE, I1) = R1;        // faded out in this block (the note's last, or the one it replaced)
+_xfade_n2_ramp:
+    F9 = F9 - F8;
+    R10 = 0x3d000000;                     // 1 / 32
+    F9 = F9 * F10;                        // the gain's step
+    R0 = DM(XFADE_ST_SV_IN, I3);
+    I2 = R0;
+    I5 = _xfade_n2buf;
+    I1 = _xfade_n2buf + 128;
+    NOP; NOP;
+    R0 = DM(DK_IN_W_OUT, I2);
+    I0 = R0;
+    R0 = DM(DK_IN_W_OUT_R, I2);
+    I4 = R0;
+    NOP; NOP; NOP;
+    LCNTR = 32, DO _xfade_n2_mix UNTIL LCE;
+        F8 = F8 + F9;
+        F4 = DM(I5, M6);
+        F4 = F4 * F8;
+        F6 = DM(0, I0);
+        F6 = F6 + F4;
+        DM(I0, M6) = F6;
+        F4 = DM(I1, M6);
+        F4 = F4 * F8;
+        F6 = DM(0, I4);
+        F6 = F6 + F4;
+_xfade_n2_mix: DM(I4, M6) = F6;
+    RTS;
+
 .SECTION/DM seg_dmda;
 // The pool table (<dk/sample/pool.h>): the runtime fills the records and moves the control words; the module only reads them.
 .PKDATA _xfade_sample_rec, 512;                 // 16 dk_sample_pool_entry records of 8 words, one for each pool index
 .PKDATA _xfade_sample_ctl, 256;                 // 16 control sets of 4 words: closed, count, fault, reserved
+// PARA scratch, written and read inside one call of `_xfade_note2`: the playhead's output pair, its dk_voice_in, 0 the voice state,
+// 1 the playhead, 2 its gain target.
+.PKBSS _xfade_n2buf, 256;
+.PKBSS _xfade_in2, DK_IN_BYTES;
+.PKBSS _xfade_n2cx, 16;
 // dk_machine_desc: magic, contract (machine contract 1.2: stereo), n_params, voices, state_bytes, state_clear_bytes, max_call_depth, stack_bytes.
 .GLOBAL _xfade_desc;
 .VAR _xfade_desc = DK_MAGIC;
 .VAR _xfade_desc1 = 257;                  // DK_MACHINE_V1 | DK_MACHINE_STEREO (an expression is not accepted here)
 .VAR _xfade_desc2 = XFADE_P_COUNT;
 .VAR _xfade_desc3 = DK_MAX_VOICES;
-.VAR _xfade_desc4 = XFADE_ST_BYTES;
-.VAR _xfade_desc5 = XFADE_ST_BYTES;
+.VAR _xfade_desc4 = XFADE_VOICE_BYTES;          // the first note and the second note's two playheads (PARA)
+.VAR _xfade_desc5 = XFADE_ST_BYTES;             // a note-on clears the first note's block
 .VAR _xfade_desc6 = 3;
 .VAR _xfade_desc7 = 192;

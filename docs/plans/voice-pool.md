@@ -142,11 +142,11 @@ module on that slot with the slot's own state, gate and block counter. Three add
   plays, h5 = h0 ^ 0x5A5A). The dispatch (`services/machines/dks/dsp/dispatch-dt2.s`, `_dv_rtw`) gives the machine that track as
   `dk_voice_in.track`, so the track's page words (WAVE's envelope) follow the note.
 - PARA: a render offers its second-note entry with `DK_PARA_OFFER` (`sdk/dsp/contract/dk_para.inc`, `_dk_para` of core/dsp-link); after a
-  render that returned DK_OK with an offer, the dispatch calls the entry (WAVE's `_wave_note2`) with the 5-word note {generation, pitch =
+  render that returned DK_OK with an offer, the dispatch calls the entry (XFADE's `_xfade_note2`; WAVE's `_wave_note2` on `jrs/wave`) with the 5-word note {generation, pitch =
   the first note's `dk_voice_in.pitch` + h1, gain = velocity / 32512, 0, 0} while h3 is set, and once more with gain 0 (the fade-out) after.
   The second oscillator is added before the voice's filter. `src/dsp/para.s` reports the slots that offered (reply header +0x0c, 0x5D02 << 16
   | 16 bits); a run-time track pairs only once its machine has offered (`g_rt_cap`, cleared when the track's type changes), so a machine
-  without a second note (XFADE) steals instead.
+  without a second note steals instead.
 - ANALOG: a run-time machine's fine pitch goes into the slot's pitch word (1/256 semitone, 0.39 cent steps) and the second note's into h1.
 - Fixed on the way: a slot whose words the pool wrote in the last block gets its stock slice bounds back also when the frame returns to the
   stock identity (before, the last words stayed); every slot's stock bounds are kept before any write.
@@ -156,6 +156,15 @@ module on that slot with the slot's own state, gate and block counter. Three add
 
 Measured with WAVE (its `tests/wave-pool.device.test.ts` on branch `jrs/wave`): see section 10. WAVE is on hold and no longer in this
 build (the run-time machine pool and PARA stay: XFADE uses them).
+
+XFADE's second note (`modules/machine/jrs/xfade/README.md` "PARA"): a second playhead of the voice, `_xfade_render` itself on its own state
+with the note's pitch and the voice's parameter words, mixed in before the filter at 10^((v2 - v1) / 63) of the voice (the voice's level
+follows the first note's velocity on the stock curve; measured ratio 0.0416 for 40 against 127, two single notes 0.0416). A replaced
+second note ramps out in the block the new one ramps in (two playheads per voice). Measured
+(`modules/machine/jrs/xfade/tests/xfade-pool.device.test.ts`, DT2 emulator, FWD.L with XFD 32): DSP cycles per block idle 213.8k, 16
+voices 255.5k (+41.7k, 2.6k a note), 32 notes 288.6k (43.3 % of 666.7k; +33.1k for the 16 second notes, 2.1k each: the stereo read and the
+crossfade pass of a second cursor and a 32-sample mix); every note at its pitch, no steal up to 32, the 33rd steals, the join step 0.0013
+against a steady 0.0047, the leave 0.0045 against 0.0038, peak 0.059.
 
 ## 10. Risks and open items
 

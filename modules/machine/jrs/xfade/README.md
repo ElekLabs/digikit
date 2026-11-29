@@ -69,6 +69,16 @@ outlined slot (the SDK picker), where YES loads a file into the slot and sets SA
   control on D would lose SAMP's p-locks, and `dk_param_set` works only in the flow of a click, so a list opened by a turn cannot set SAMP;
 - a preview with TRIG or with FUNC + YES in the browser: the SDK has no call that auditions a sample (TRIG keys are taken while the list is open).
 
+## PARA (device-test build)
+
+With core/voice-pool's PARA on the track, a note over the track's voices joins one of them as a second note: `_xfade_note2` (the entry
+the render offers with `DK_PARA_OFFER`, `sdk/dsp/contract/dk_para.inc`) runs `_xfade_render` once more on a second playhead of the voice,
+with the note's pitch and the voice's parameter words (the same sample, PLAY, STRT, LEN, XFD loop and SPEED stretch), and adds it to the
+voice's block before the filter. The voice's level follows the first note's velocity on the stock curve (40 dB over 1 to 127), so the
+second note plays at 10^((v2 - v1) / 63) of it (at most 24 dB above). A new second note ramps in over a block; the one it replaces ramps out
+in the same block (two playheads per voice), and the last block of a note ramps it out. A first note that ends (FWD, REV) keeps the voice
+while its second note sounds. The voice state is three playheads (960 bytes); a note-on clears only the first.
+
 ## Playhead and the upstream SDK
 
 The page-2 playhead uses the track word, a local SDK addition (`dk_dsp_link_track_word`, `DK_TRACK_WORD_STORE`). It sits in its own
