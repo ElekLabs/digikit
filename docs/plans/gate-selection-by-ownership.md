@@ -35,6 +35,8 @@ Rule 1 marks all halves. Rule 2 selects all of them. Ownership selection is bypa
 4. **Docs.** AGENTS.md "Checks" and docs/TESTING.md ("Nx gate", "Runtime areas") state the rule.
 5. **Selection tooling selects no device test.** A change confined to the gate's own selection files (`tools/nx/runtime-areas.json`, `runtime-areas.mjs`, `test-subset.mjs`, `device-owners.mjs`, `gate-context.mjs`, `port-entries.mjs` and `tools/nx/tests/**`; not `device-test-keys.mjs`, which defines the device test keys and selects normally) is proven by the selector unit tests (`workspace:test-host`, nx-selection) and a `mise run test:plan` replay of a recent PR. It selects no device test and no smoke. A test newly named in an area entry is not "changed" by that entry; it runs with the next change in its area.
    - Why: the first gate-ownership gate (2026-11-28) ran 21 device halves (~1 h under load) for a tools-only change that no device run can prove.
+6. **Provenance-only objects select nothing.** A `*.dko.json` whose diff against the base is only the provenance fields `tools/nx/object-hash.mjs` strips (`source_sha256`, `toolchain.cflags`) is treated as unchanged by the area and ownership selection (`gateContext.provenanceOnly`); the edited source still selects its area.
+   - Why: c40beb172 changed `package.dko.json` only in `source_sha256` and selected five package areas (~173 device tasks).
 
 ## Trade-off
 
