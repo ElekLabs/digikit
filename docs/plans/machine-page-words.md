@@ -3,7 +3,8 @@
 Status: proposal for upstream. Section 2 is built in the device-test build (branch `jrs/device-test`, runtime 0.13.5) as a core/dsp-link
 service: 2.1 to 2.3 describe what is built; 2.4 keeps the first design (a record kind per module) as the alternative. Section 3 is not started.
 Written against origin/main `33d09f38` (runtime 0.13.0, DT2 1.17). It comes from `jrs/wave`
-(`modules/machine/jrs/wave`), which ships without the parts that need it. Marks follow [AGENTS.md](../../AGENTS.md): **[D]** read once in
+(`modules/machine/jrs/wave` there), which ships without the parts that need it. WAVE is on hold and not in the device-test build; the page
+words and the LFO destinations stay in its runtime (0.13.5). Marks follow [AGENTS.md](../../AGENTS.md): **[D]** read once in
 the source or measured in one run, **[O]** open.
 
 ## 1. Problem

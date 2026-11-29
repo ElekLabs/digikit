@@ -154,7 +154,8 @@ module on that slot with the slot's own state, gate and block counter. Three add
   10 to 16 (halfword 109 + 48 t + j > 511) were read from the wrong place: a run-time machine on those tracks got garbage parameter words.
   The mask is 0x7fe (the frame's 1025 halfwords).
 
-Measured with WAVE (`modules/machine/jrs/wave/tests/wave-pool.device.test.ts`): see section 10.
+Measured with WAVE (its `tests/wave-pool.device.test.ts` on branch `jrs/wave`): see section 10. WAVE is on hold and no longer in this
+build (the run-time machine pool and PARA stay: XFADE uses them).
 
 ## 10. Risks and open items
 
