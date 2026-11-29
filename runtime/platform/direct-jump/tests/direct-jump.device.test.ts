@@ -10,7 +10,7 @@ import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 
 /**
- * core/direct-jump (cf.seq.hook.change_test, start_load, reseat_tail): a pattern picked while the sequencer plays. Device test because only the firmware
+ * core/direct-jump (cf.seq.hook.apply_test, start_load, reseat_tail): a pattern picked while the sequencer plays. Device test because only the firmware
  * shows it: the tick interrupt, the request ring and the change are firmware code. The sequencer state is read where the firmware keeps it (the playing
  * pattern, the global step, the track steps; finding 161), sampled every 10 emulated ms while it plays (a step is 125 ms at the default 120 BPM).
  * With the switch off the change is the stock one: at the end of the pattern, from step 0. With it on: on the next step, at the step that follows; the

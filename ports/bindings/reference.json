@@ -14915,7 +14915,7 @@
       "devices": [
         "dt2"
       ],
-      "doc": "Pattern change, after the track starts are derived: a module may change the track start words (redo `move.w d4,delay_mask`, exit 1).",
+      "doc": "Pattern change, after the track starts are derived: a module may change the track start words and the part-step waits 0x20 after them; it redoes `move.w d4,delay_mask` or leaves the bits as they were.",
       "file": "devices/fw/seq.toml",
       "kind": "hook",
       "mark": "D",

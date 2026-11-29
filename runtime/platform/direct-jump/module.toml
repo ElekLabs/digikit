@@ -17,8 +17,8 @@ ports = ["dt2-1.17"]
 
 # The tick interrupt stages a pattern change on tick 2 of the last step of the pattern and applies it on tick 0 of the next step, from the requested start
 # step (0). Three hooks (finding 161): with the switch on and a new request for another pattern, the apply test stages the change on tick 0 of any step (the
-# next step boundary after the pick); the start load gives the new pattern the global step modulo its length; the reseat tail gives each track of a PER
-# TRACK pattern its old next step modulo its own length.
+# next step boundary after the pick); the start load gives the new pattern the global step modulo its length; the reseat tail starts every track on that
+# step (a PER TRACK pattern: each track at its old next step modulo its own length).
 # The switch is one byte (`dj_on`, 0 at every boot: off); the DIGIKIT menu sets it through `direct_jump_ctl` (the info table entry `direct_jump_info`).
 # See src/jump.s.
 
@@ -38,6 +38,7 @@ dj_delay_mask = "cf.seq.value.delay_mask"
 dj_request_index = "cf.seq.value.request_index"
 dj_request_source = "cf.seq.value.request_source"
 dj_request_next = "cf.seq.value.request_next"
+dj_request_ring = "cf.seq.value.request_ring"
 dj_staged = "cf.seq.value.staged"
 dj_program_change = "cf.seq.fn.program_change"
 dj_apply_site = "cf.seq.site.apply_test"

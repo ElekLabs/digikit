@@ -3070,6 +3070,17 @@ mark = "D"
 rule = "fw/seq:cf_literal"
 
 [[anchor]]
+name = "cf.seq.value.request_ring"
+cpu = "cf"
+kind = "value"
+addr = 0x402a1bf8
+src = 0x400d8a4c
+len = 4
+sha256 = "d5f010ed17c33c8ea26b6ed4ea157c0e33e4de0218dd3811f676c93a6a65a929"
+mark = "D"
+rule = "fw/seq:cf_literal"
+
+[[anchor]]
 name = "cf.seq.value.request_source"
 cpu = "cf"
 kind = "value"

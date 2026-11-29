@@ -9,7 +9,7 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 
 /**
  * core/direct-jump under rapid picks: A/B/A/B once a step, several a step, at random places in the step (late ones too), the same pattern again, patterns
- * of different lengths, PER TRACK, at 120 and about 300 BPM. Device test because only the firmware shows it: the pattern page, the request ring, the tick
+ * of different lengths, a pattern at twice the speed, PER TRACK, at 120 and about 300 BPM. Device test because only the firmware shows it: the pattern page, the request ring, the tick
  * interrupt and the trig reads are firmware code. What is read: every pick (`cf.seq.fn.request_patterns`, probed), every trig read of track 1
  * (`cf.seq.fn.step_trig`, probed: the pattern and step each step plays) and the length of the tick interrupt (its entry and its `rte`, probed).
  * Checked per scenario: every pick reached the ring; the steps of track 1 are continuous (each read is the step after the last one, wrapped by the old
@@ -23,6 +23,8 @@ const anchor = (d: Device, name: string) => portAnchorAddress(d, FIRMWARE[d], na
 const LEN = 0x1db74;
 const MODE = 0x1db79;
 const TRACK_LEN = 0x48c;
+/** The pattern's speed index: 0 is 2x (3 ticks a step), 2 is 1x (6 ticks). */
+const SPEED = 0x1db7a;
 /** One tick of the sequencer time base; a step at 1x speed is 6 ticks. */
 const TICK = 900000;
 const STEP_TICKS = 6;
@@ -92,6 +94,10 @@ async function scenario(
     lengths: (pattern: number) => number;
     globalLength: (pattern: number) => number;
     perTrack?: (pattern: number) => boolean;
+    /** Ticks a step of the pattern (6 when not given). */
+    stepTicks?: (pattern: number) => number;
+    /** The switch is off: the pick plays at the end of the pattern, so no latency is checked. */
+    stock?: boolean;
   },
 ): Promise<Result> {
   const s = rt.session;
@@ -143,15 +149,17 @@ async function scenario(
     // a PER TRACK pattern: the track goes on from its own step; otherwise every track is at the global step
     const want = o.perTrack?.(b.pattern) ? ((a.step + 1) % o.lengths(a.pattern)) % o.lengths(b.pattern) : b.global;
     if (b.step !== want) breaks.push(`read ${i}: step ${a.step} -> ${b.step}, want ${want}`);
+    if (b.step >= o.lengths(b.pattern)) breaks.push(`read ${i}: step ${b.step} past the length ${o.lengths(b.pattern)}`);
     const wantGlobal = ((a.global + 1) % o.globalLength(a.pattern)) % o.globalLength(b.pattern);
     if (b.global !== wantGlobal) breaks.push(`read ${i}: global ${a.global} -> ${b.global}, want ${wantGlobal}`);
     const g = (b.ticks - a.ticks) | 0;
-    if (g !== STEP_TICKS) breaks.push(`read ${i}: ${g} ticks after the last`);
+    // a step is read one step ahead, so the gap before a read is a step of the pattern read two reads back (stock: a change takes its speed a step late)
+    if (g !== (o.stepTicks?.((reads[i - 2] ?? a).pattern) ?? STEP_TICKS)) breaks.push(`read ${i}: ${g} ticks after the last`);
   }
   // latency: the reads of another pattern between a pick and the first read of its pattern (a later pick before that read supersedes it)
   const latency: number[] = [];
   let maxLatencyIc = 0;
-  for (let k = 0; k < picks.length; k++) {
+  for (let k = 0; k < picks.length && !o.stock; k++) {
     const p = picks[k]!;
     const before = reads.filter((r) => r.ic < p.ic).at(-1);
     if (before && before.pattern === p.target) continue;
@@ -267,12 +275,44 @@ cardRigs('direct-jump stress', { roots: JUMP, devices: ['dt2'] }, (h) => {
         for (const [name, run] of Object.entries(runs))
           results.push(await scenario(rt, d, `${name}@${bpm}`, { bpm, stepMs, holdMs, lengths: perPattern, globalLength: perPattern, ...run }));
       }
-      // PER TRACK: pattern 2 with track 1 five steps long, at the last tempo
-      await write(s, p2 + MODE, '01');
-      await write(s, p2 + TRACK_LEN, '0005');
       const bpm = await measureBpm(rt, d);
       const stepMs = 15000 / bpm;
       const runs = plan(lcg(7), stepMs);
+      // pattern 2 at 2x: every track goes on at the global step and no step is past the length (the stock track starts scale with the old speed)
+      expect((await u32(s, p2 + SPEED)) >>> 24, 'the stock speed index is 1x').toBe(2);
+      await write(s, p2 + SPEED, '00');
+      for (const name of ['perStep', 'randomPhase'] as const)
+        results.push(
+          await scenario(rt, d, `speed-${name}@${bpm}`, {
+            bpm,
+            stepMs,
+            holdMs: 8,
+            lengths: perPattern,
+            globalLength: perPattern,
+            stepTicks: (p) => (p === p2 ? 3 : 6),
+            ...runs[name],
+          }),
+        );
+      // the stock change (switch off) for comparison: the same checks hold across the end of the pattern, the speed's late step included
+      await write(s, planSymbol(h.plan, 'dj_on'), '00');
+      results.push(
+        await scenario(rt, d, `speed-stock@${bpm}`, {
+          bpm,
+          stepMs,
+          holdMs: 8,
+          lengths: perPattern,
+          globalLength: perPattern,
+          stepTicks: (p) => (p === p2 ? 3 : 6),
+          stock: true,
+          slots: [1],
+          gaps: [17 * stepMs],
+        }),
+      );
+      await write(s, planSymbol(h.plan, 'dj_on'), '01');
+      await write(s, p2 + SPEED, '02');
+      // PER TRACK: pattern 2 with track 1 five steps long, at the last tempo
+      await write(s, p2 + MODE, '01');
+      await write(s, p2 + TRACK_LEN, '0005');
       for (const name of ['perStep', 'randomPhase'] as const)
         results.push(
           await scenario(rt, d, `perTrack-${name}@${bpm}`, {

@@ -50,7 +50,7 @@ devices = ["dt2"]
 rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x1042, len = 4 }
 mark = "D"
 users = ["core/direct-jump"]
-doc = "The step each track starts at after a pattern change (s16 x 16): the change derives it from the start step (start * ticks per step / the track's ticks per step); the reseat after the change copies it into the track steps."
+doc = "The step each track starts at after a pattern change (s16 x 16): the change derives it from the start step (start * ticks per step / the track's ticks per step, with the old pattern's speeds); the reseat after the change copies it into the track steps. The 16 words at +0x20 are each track's part-step wait in ticks."
 
 [[value]]
 name = "cf.seq.value.start"
@@ -114,7 +114,7 @@ regs = { in = ["d4"], clobbers = ["d0", "d1", "d2", "d4", "a0", "a1", "ccr"] }  
 devices = ["dt2"]
 mark = "D"
 users = ["core/direct-jump"]
-doc = "Pattern change, after the track starts are derived: a module may change the track start words (redo `move.w d4,delay_mask`, exit 1)."
+doc = "Pattern change, after the track starts are derived: a module may change the track start words and the part-step waits 0x20 after them; it redoes `move.w d4,delay_mask` or leaves the bits as they were."
 
 [[fn]]
 name = "cf.seq.fn.step_trig"
@@ -165,7 +165,17 @@ devices = ["dt2"]
 rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xce8, len = 4 }
 mark = "D"
 users = ["core/direct-jump"]
-doc = "The request object the next change switches to; equal to `request_source` unless a song or chain object waits."
+doc = "The request object the next change switches to; equal to `request_source` unless a song object waits."
+
+[[value]]
+name = "cf.seq.value.request_ring"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0xeba, len = 4 }
+mark = "D"
+users = ["core/direct-jump"]
+doc = "The pattern-request ring as a request object: the value `request_source` holds while picks and chains are the source (its method table: slot 0 advance, slot 1 peek). Another value is a song object. The anchor is the immediate the change compares `request_source` with (`move.l #imm,d2`)."
 
 [[fn]]
 name = "cf.seq.fn.program_change"
