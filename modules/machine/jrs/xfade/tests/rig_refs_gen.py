@@ -61,6 +61,7 @@ STRT0 = [
     ("strt0-rev-mid", 1 << 8, 127 << 8, 64 << 8, 120),
 ]
 STRT0_PERIOD = 150
+WHOLE_BLOCKS = 110  # two wraps of the 1600-frame sample at note 60
 
 
 # Stretch cases (SPEED not 64) on a 4800-frame sine of period 160 (300 Hz), both channels, 100 ms: a grain is 43 ms. (table name, PLAY
@@ -142,15 +143,24 @@ def generate(check: bool) -> None:
         print(f"{name}: max step {top:.5f}, steady state {steady150:.5f}")
         write(out / f"{name}.f32", table, check)
 
+    # XFD 0 over the whole sample is SHOT's loop in both directions (the latched loop keeps the sample's last frame).
+    for name, reverse in (("whole-fwd-hard", False), ("whole-rev-hard", True)):
+        table = m.loop_moving(
+            sine150, [(0, 127 << 8, 0)] * WHOLE_BLOCKS, m.rate_of(60), reverse=reverse
+        )
+        plain = (m.loop_rev if reverse else m.loop)(
+            sine150, 0, len(sine150), m.rate_of(60), WHOLE_BLOCKS
+        )
+        assert np.array_equal(table, plain), f"{name}: not the plain loop"
+        write(out / f"{name}.f32", table, check)
+
     # A stretch is continuous: its splices (raised-cosine crossfades of search-aligned grains) and its loop wraps step no more than the plain
     # sine does at the head's rate, within the same 1.5 times as the loops above; the end ramp of a one-shot only lowers the steps.
     long_sine = m.sine_plane(STRETCH_FRAMES, 160)
-    long_sine150 = m.sine_plane(STRETCH_FRAMES, STRT0_PERIOD)
     if not check:
-        for name, plane in (("sine4800", long_sine), ("sine4800-150", long_sine150)):
-            (out / f"{name}-plane.i16").write_bytes(
-                np.concatenate([plane, plane]).astype("<i2").tobytes()
-            )
+        (out / "sine4800-plane.i16").write_bytes(
+            np.concatenate([long_sine, long_sine]).astype("<i2").tobytes()
+        )
     for name, mode, note, speed, sw, lw, blocks in STRETCH:
         forward, loop = mode >= 2, mode in (1, 2)
         sign = 1 if forward else -1

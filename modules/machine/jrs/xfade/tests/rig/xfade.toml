@@ -1155,3 +1155,77 @@ atol = 1e-6
 [[case.check]]
 kind = "voice-active"
 block = 119
+
+
+[[case]]
+name = "FWD.L over the whole sample with XFD 0 is the plain loop: the last frame stays in the loop"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine150-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 0, start = 0, length = 32512, sample = 0, speed = 16384 }
+blocks = 110
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/whole-fwd-hard.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/whole-fwd-hard.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "voice-active"
+block = 109
+
+
+[[case]]
+name = "REV.L over the whole sample with XFD 0 is the plain loop: the last frame stays in the loop"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 1600
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/sine150-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 256, crossfade = 0, start = 0, length = 32512, sample = 0, speed = 16384 }
+blocks = 110
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/whole-rev-hard.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/whole-rev-hard.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "voice-active"
+block = 109

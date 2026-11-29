@@ -100,7 +100,8 @@ def loop_moving(plane, words, rate, reverse=False):
     carries on where it is (after a wrap, once the cursor is out of the old zone: a short loop at a high rate can wrap into it); X = round(XFD * (E - S) / 65024), at most the fade-in audio (S frames before the range forward, frames - 1 - E
     after it in reverse; where that is short, up to a third of the frames from the far end, taken from the range's head) and at most what
     keeps the zone clear of the cursor. The wrap target (START forward, END in reverse) is taken
-    from the live S (E) in the first block that can reach the zone, clamped so that the cursor stays inside and the fade-in audio exists.
+    from the live S (E) in the first block that can reach the zone, clamped so that the cursor stays inside and the fade-in audio exists
+    (X = 0 reads none: a REV.L loop to the sample's end keeps the last frame, as `loop_rev`).
     The end, X and the target hold until the wrap, so the zone always reads one region. The reader, wrap and crossfade are those of
     `loop` and `loop_rev`. Times the stock gain."""
     frames = len(plane)
@@ -142,7 +143,10 @@ def loop_moving(plane, words, rate, reverse=False):
         if not target:
             reach = rate >> 11
             if reverse and c - reach - 1 < lo + x:
-                hi, target = min(max(e, c + 1, lo + 2), frames - 1 - x), True
+                hi, target = (
+                    min(max(e, c + 1, lo + 2), frames - 1 - x if x else frames),
+                    True,
+                )
             elif not reverse and c + reach + 1 >= hi - x:
                 lo, target = max(min(s, c, hi - 2), x), True
         length = hi - lo

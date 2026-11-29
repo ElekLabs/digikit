@@ -445,8 +445,8 @@ _xfade_render_cycle_x:
     DM(XFADE_ST_XF, I3) = R6;
 _xfade_render_target:
     // The wrap target, START in FWD.L (END in REV.L), from the live S (E) in the first block of the cycle that can reach the zone (the wrap
-    // when X = 0): min(S, c, END - 2), at least X (max(E, c + 1, START + 2), at most frames - 1 - X), so the cursor stays in the range and
-    // the fade-in audio exists. It holds to the wrap (word 42 = taken).
+    // when X = 0): min(S, c, END - 2), at least X (max(E, c + 1, START + 2), at most frames - 1 - X, or frames when X = 0), so the cursor
+    // stays in the range and the fade-in audio exists. It holds to the wrap (word 42 = taken).
     R5 = DM(XFADE_ST_TARGET, I3);
     R5 = PASS R5;
     IF NE JUMP _xfade_render_ranged;
@@ -484,6 +484,8 @@ _xfade_render_target_rev:
     R5 = MAX(R5, R11);
     R11 = R0 - R6;
     R11 = R11 - 1;
+    R6 = PASS R6;
+    IF EQ R11 = PASS R0;                  // X = 0 reads nothing past END: a loop to the sample's end keeps its last frame (SHOT's loop)
     R5 = MIN(R5, R11);
     DM(XFADE_ST_END, I3) = R5;
 _xfade_render_target_set:
@@ -1200,7 +1202,7 @@ _xfade_note_on:
     IF GE JUMP _xfade_note_release;       // empty: stay done
     DM(XFADE_ST_INDEX, I3) = R2;           // forward: the first frame is START
     R0 = DM(XFADE_P_PLAY, I4);             // PLAY word
-    R0 = LSHIFT R0 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (bit 2, STRETCH, does not change the first frame)
+    R0 = LSHIFT R0 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (SPEED does not change the first frame)
     R1 = 3;
     R0 = R0 AND R1;
     R1 = 1;

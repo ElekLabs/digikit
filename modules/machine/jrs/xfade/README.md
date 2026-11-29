@@ -33,7 +33,7 @@ The loop is [START, END) with END = STRT + LEN. In FWD.L, over the last X frames
 the wrap re-enters at START + X, so every wrap is faded and the loop after the first pass is X - START frames shorter; X is then at most
 a third of END, which keeps the fade at most half the loop that plays. REV.L does the same at START with the frames after END (the top
 of the loop, and at most a third of the frames above START, when the end is near the sample's end). The first pass keeps its attack. FWD
-and REV play as in SHOT.
+and REV play as in SHOT, and with XFD 0 both loops are SHOT's bit for bit, over the whole sample too (rig cases).
 
 As in stock, a turn of STRT or LEN does not move the loop under the playhead: the playhead carries on and the change applies at the loop
 point. FWD.L and REV.L latch per loop cycle (from the note's start, or a wrap, to the next wrap): the end (START in REV.L) and X when the
@@ -55,8 +55,9 @@ stretching; STRT, LEN and PLAY are live (a grid outside a new region moves into 
 from 0 starts the stretch at the cursor.
 
 Measured on the rig's model (`tests/xfade_model.py`, sines, before the one-shot's end): no sample step above the plain sine's (no clicks);
-the worst level dip at a splice is 0.6 dB (the old SmoothStep splices without the search: 6 to 9.5 dB). Cost per block (rig): the
-plain reader 2490, a stretch block 3600, a block that searches and splices at most 7760 (the old stretch: 4170).
+the worst level dip at a splice is 0.6 dB (the search keeps the grains in phase; without it a splice dips 6 to 9.5 dB). Cost per block
+(rig instructions): the plain reader 2490, a stretch block 3600, a block that searches and splices at most 7760. A SPEED p-locked
+back to 0 during a splice drops the fading-in grain at once (not measured for a click).
 
 ## SAMP
 
