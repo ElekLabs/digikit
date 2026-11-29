@@ -2288,7 +2288,7 @@ prefix = "seq/"         # the sequencer switches of the DIGIKIT menu: seq/direct
 value = "u8"
 
 [[settings.key]]
-prefix = "voice/"       # core/voice-pool (the DIGIKIT menu's VOICES rows): voice/count, the VOICES of the 16 tracks, 1 to 16; unset is 1 each
+prefix = "voice/"       # core/voice-pool (the DIGIKIT menu's rows), one byte per track: voice/count (VOICES, 1 to 16; unset is 1), voice/para (0 to 4), voice/analog (0 to 127), voice/vcm (4, 5, 6, 8, | 0x80)
 value = "u8x16"
 
 [load.status]       # result codes of `dkrt_load` and the boot-time selection (also the status of SELECT); never renumber

@@ -104,8 +104,10 @@ int32_t vp_analog_cents(uint32_t t, uint32_t vv, uint32_t pn, uint32_t now)
 static void add(volatile uint8_t *snd, uint32_t off, int32_t d)
 {
     volatile uint16_t *w = (volatile uint16_t *)(snd + off);
-    int32_t v = (int32_t)*w + d;
-    *w = (uint16_t)(v < 0 ? 0 : v > 0x7f00 ? 0x7f00 : v);
+    int32_t v0 = *w, v = v0 + d;
+    /* never onto the top step from below: 127 is "infinite" on the envelope times (a REL of 126 must still release) */
+    int32_t top = v0 >= 0x7f00 ? 0x7f00 : 0x7eff;
+    *w = (uint16_t)(v < 0 ? 0 : v > top ? top : v);
 }
 
 /* Adds the voice's component offsets to a slot's sound block (the block offsets of docs/plans/voice-pool.md section 2). */

@@ -93,8 +93,10 @@ typedef struct {
     uint8_t pend;  /* blocks left of the fade before the pending note starts; 0 none */
     uint8_t used;  /* the slot has played a note */
     uint8_t prel;  /* a release came for the pending note */
-    int8_t note;   /* the raw note byte of the note (note-off match) */
-    uint8_t pn;    /* the transposed note, 0..127 */
+    uint8_t
+        fresh; /* the note started this block: its pitch word is worked out once even when a newer note already took `cur` */
+    int8_t note;    /* the raw note byte of the note (note-off match) */
+    uint8_t pn;     /* the transposed note, 0..127 */
     uint16_t pword; /* the pitch word (frozen when not cur) */
     uint16_t vel;   /* the velocity word */
     int32_t acd;    /* ticks left of the amp length; 0 none */
@@ -181,7 +183,7 @@ static inline uint32_t lim(uint32_t t)
    second note (WAVE; src/dsp/para.s reports it, g_rt_cap). */
 static int type_ok(uint32_t t)
 {
-    uint32_t type = rd16(WORD_OFF[W_TYPE] + 2 * t);
+    uint32_t type = g_type[t];
     return type == 0 || type == 1 || type == 3 || type == 5;
 }
 #define TYPE_RT                                                                                    \
@@ -235,7 +237,8 @@ void vp_note_on(uint32_t track, const uint8_t *entry, uint8_t *ev)
        filter trigs before the stock code reads them. The choice is the pool's as it stands now (a note-off later in the block can change it). */
     if (g_init && para_ok(track) && !para_rtrg(track)) {
         int pair = 0;
-        pick(track, 0, (uint32_t)(e->pitch >> 16), &pair);
+        int32_t pn = e->pitch >> 16;
+        pick(track, 0, (uint32_t)(pn < 0 ? 0 : pn > 127 ? 127 : pn), &pair);
         if (pair)
             *(uint32_t *)(ev + 0x38) = flags & ~(uint32_t)(FLAG_LFO | FLAG_FILTER);
     }
@@ -338,22 +341,24 @@ static uint32_t oldest(uint32_t mask, int (*ok)(const voice *))
     return best;
 }
 
-/* The voice a new note `pn` of `track` pairs onto: one of its held voices without a second note; TIME: the one whose note started last, DIST: the one
-   whose note is nearest in pitch. 16 when none. */
+/* The voice a new note `pn` of `track` pairs onto: one of its held voices without a second note, else one whose second note was let go (the DSP
+   fades that one out over a block first); TIME: the one whose note started last, DIST: the one whose note is nearest in pitch. 16 when none. */
 static uint32_t pair_target(uint32_t track, uint32_t pn)
 {
     uint32_t best = 16, dbest = 0;
     int dist = vp_para[track] >= VP_PARA_DIST;
-    for (uint32_t k = 0; k < 16; k++) {
-        const voice *v = &g_v[k];
-        if (v->owner != track || !v->gate || v->pend || v->p_on)
-            continue;
-        uint32_t d = dist ? (uint32_t)(pn > v->pn ? pn - v->pn : v->pn - pn) : g_now - v->t_on;
-        if (best == 16 || d < dbest || (d == dbest && (int32_t)(v->t_on - g_v[best].t_on) > 0)) {
-            best = k;
-            dbest = d;
+    for (uint32_t let_go = 0; let_go < 2 && best == 16; let_go++)
+        for (uint32_t k = 0; k < 16; k++) {
+            const voice *v = &g_v[k];
+            if (v->owner != track || !v->gate || v->pend || (v->p_on && !(let_go && !v->p_gate)))
+                continue;
+            uint32_t d = dist ? (uint32_t)(pn > v->pn ? pn - v->pn : v->pn - pn) : g_now - v->t_on;
+            if (best == 16 || d < dbest ||
+                (d == dbest && (int32_t)(v->t_on - g_v[best].t_on) > 0)) {
+                best = k;
+                dbest = d;
+            }
         }
-    }
     return best;
 }
 
@@ -437,6 +442,7 @@ static void start(voice *v, uint32_t track, int8_t note, uint32_t pn, uint16_t v
     v->vel = vel;
     v->acd = acd;
     v->t_on = g_now;
+    v->fresh = 1;
     v->n1 = 1;
     v->p_on = 0;
     v->p_gate = 0;
@@ -688,6 +694,19 @@ void vp_frame(void)
         if (g_v[k].p_on && is_free(&g_v[k]))
             g_v[k].p_on = 0;
 
+    /* A borrowed slot whose note has ended goes back to its own track, so the frame is the stock one again once nothing borrowed sounds (4
+       blocks after the release at the earliest: the DSP's report is up to two blocks old). Its release age stays, for the order of the free slots. */
+    for (uint32_t k = 0; k < 16; k++) {
+        voice *v = &g_v[k];
+        if (v->owner != k && !v->pend && is_free(v) && g_now - v->t_off >= 4u) {
+            v->owner = (uint8_t)k;
+            v->src = (uint8_t)k;
+            v->cur = 1;
+            v->used = 0;
+            v->fgate = 0;
+        }
+    }
+
     /* Is the frame the stock one? Every slot holds its own track's latest note and no fade runs. */
     uint32_t stock = 1;
     for (uint32_t k = 0; k < 16 && stock; k++) {
@@ -699,8 +718,7 @@ void vp_frame(void)
     if (stock) { /* the stock frame is right as it is; the latest notes take their pitch from it (it freezes when a newer note comes) */
         for (uint32_t t = 0; t < 16;
              t++) /* but the words a slot got in the last block go: the stock slice bounds again */
-            if ((g_mod >> t & 1) &&
-                !((T >> t & 1) && rd16(WORD_OFF[W_TYPE] + 2 * t) == TYPE_SLICE)) {
+            if ((g_mod >> t & 1) && !((T >> t & 1) && g_type[t] == TYPE_SLICE)) {
                 volatile uint8_t *gap = vp_frame_buf + F_SOUND + SOUND_LEN * t + GAP_LO;
                 for (uint32_t i = 0; i < GAP_LEN; i++)
                     gap[i] = g_gap[t][i];
@@ -708,6 +726,7 @@ void vp_frame(void)
         for (uint32_t k = 0; k < 16; k++) {
             if (g_v[k].cur)
                 g_v[k].pword = rd16(WORD_OFF[W_PITCH] + 2 * k);
+            g_v[k].fresh = 0;
             vp_owner[k] = g_v[k].owner;
             vp_gate[k] = g_v[k].gate;
             vp_pair[k] = g_v[k].p_on;
@@ -727,7 +746,7 @@ void vp_frame(void)
        ones, and keep the stock bounds of a slot written now; then shadow the stock pitch words and the words and sound blocks to be copied. */
     for (uint32_t t = 0; t < 16; t++) {
         volatile uint8_t *gap = vp_frame_buf + F_SOUND + SOUND_LEN * t + GAP_LO;
-        if ((g_mod >> t & 1) && !((T >> t & 1) && rd16(WORD_OFF[W_TYPE] + 2 * t) == TYPE_SLICE))
+        if ((g_mod >> t & 1) && !((T >> t & 1) && g_type[t] == TYPE_SLICE))
             for (uint32_t i = 0; i < GAP_LEN; i++)
                 gap[i] = g_gap[t][i];
         else /* any slot may get words below (a second note, ANALOG, a run-time machine's track) */
@@ -756,7 +775,9 @@ void vp_frame(void)
             mod |= (uint16_t)(1u << k);
         }
         if (!v->pend &&
-            v->cur) { /* the latest notes follow the track's pitch (slide) at their interval */
+            (v->cur ||
+             v->fresh)) { /* the latest notes follow the track's pitch (slide) at their interval */
+            v->fresh = 0;
             int32_t p =
                 (int32_t)g_sw[src][W_PITCH] + (((int32_t)v->pn - (int32_t)g_lnote[src]) << 8);
             v->pword = (uint16_t)(p < 0 ? 0 : p > 0x7fff ? 0x7fff : p);

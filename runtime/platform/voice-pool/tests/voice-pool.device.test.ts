@@ -491,6 +491,24 @@ test(
     expect(byTime.third.slot, 'TIME: onto the voice of the note that started last (72)').toBe(byTime.slot72);
     expect(byDist.third.slot, 'DIST: onto the voice nearest in pitch (60)').toBe(byDist.slot60);
 
+    // 3b. A second note that was let go gives its place to a new note (its voice's first note is still held): no held note is stolen.
+    await setPara(rt, 0, PARA.time);
+    await notes(rt, 1, [60, 72], true, 20);
+    await notes(rt, 1, [61, 62], true, 20);
+    await sendNoteOff(rt, 1, 61);
+    await rt.ui.wait({ ms: 30, why: 'the second note 61 let go' });
+    const sBefore = await stats(rt);
+    const lost = (await pool(rt)).log.slice(-2)[0]!;
+    await sendNote(rt, 1, 63, 100);
+    await rt.ui.wait({ ms: 30, why: 'the fifth note' });
+    const fifth = (await pool(rt)).log.at(-1)!;
+    report.replace = { lost, fifth, steals: (await stats(rt))[1]! - sBefore[1]! };
+    expect(fifth.how, 'the new note pairs').toBe(3);
+    expect(fifth.slot, 'onto the voice whose second note was let go').toBe(lost.slot);
+    expect((await stats(rt))[1]! - sBefore[1]!, 'no held note was stolen').toBe(0);
+    await notes(rt, 1, [60, 72, 62, 63], false);
+    await rt.ui.wait({ ms: 300, why: 'the releases' });
+
     // 4. Retrig: RTRG starts the voice again (its sample from the start), TIME does not (the first note plays on).
     await setVoices(rt, 0, 1);
     const retrig = async (mode: number) => {
@@ -539,6 +557,14 @@ test(
     await sendNoteOff(rt, 1, 67);
     await rt.ui.wait({ ms: 100, why: 'the second note let go' });
     expect((await pool(rt)).gate[k], 'the voice releases when both are let go').toBe(0);
+    // The slot's second-note words leave the frame with the voice's tail (VOICES 1: the frame is the stock one again, slice bounds included).
+    let tail = 0;
+    while ((await pool(rt)).pair[k] && tail++ < 100) await rt.ui.wait({ ms: 100, why: "the voice's release tail" });
+    await rt.ui.wait({ ms: 10, why: 'the next frames' });
+    const gap0 = await sound(rt, k, 0x14);
+    report.gapAfter = { tail, gap0 };
+    expect((await pool(rt)).pair[k], 'the second note ended with the tail').toBe(0);
+    expect(gap0 >> 8, "no second-note words stay in the slot's slice bounds").not.toBe(0xd1);
 
     report.dsp = { idle, busy32, perPairedNote: (busy32 - idle) / 32, budget: BLOCK_BUDGET, headroom: BLOCK_BUDGET - busy32, share: busy32 / BLOCK_BUDGET };
     record(kit.artifacts, 'voice-pool-para', report);
