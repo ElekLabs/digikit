@@ -1,7 +1,7 @@
 /**
  * The DSP stats window in the block tail of core/dsp-link (docs/plans/profiling.md 13.1, P8d) on the SHARC-only rig, DT2 and DN2: window 3 (the control
  * words), the window pointer the services test, the fold of a block (blocks, the largest stock block delta, overruns, the largest block of each row) and the
- * pages of the window streamed through the acknowledgement slot.
+ * pages of the window streamed through the acknowledgement slot. At the end: the page-word chunk of the same tail (docs/plans/machine-page-words.md).
  *
  * The rig calls `_dl_hook` the way the stock block handler reaches it: I4 the reply record, R2 the record's first word (the stock block delta rotated by 16
  * bits), I6 the handler's frame whose word -3 points to the receive ring. The ring holds the chunk the ColdFire would have written into the frame tail.
@@ -31,6 +31,7 @@ const [REC, RING, FRAME, DVDIAG, FXDIAG, DVREC, FXREC] = [
   0x20090000, 0x20092000, 0x20093800, 0x20094000, 0x20094100, 0x20094200, 0x20094210,
 ];
 const DL_MAGIC = 0xd15c;
+const DL_PW_MAGIC = 0xd15e;
 const ACK_OFF = 0x60;
 const STATS_MAGIC = 0x57a7;
 const WINDOW_WORDS = 100;
@@ -40,12 +41,13 @@ const u32 = (n: number): number => n >>> 0;
 const rotl16 = (d: number): number => u32((d << 16) | (d >>> 16));
 
 /** The tail as the rig runs it. `withoutStats` drops the whole stats part of the tail (the test of the window pointer and the fold): the baseline of the off cost. */
-function build(device: 'dt2' | 'dn2', withoutStats: boolean) {
+function build(device: 'dt2' | 'dn2', withoutStats: boolean, withoutPageWords = false) {
   const file = path.join(MOD, 'src/dsp', `${device}.s`);
   const object = assembleSource(file, sharcIncludeDirs(MOD), (t) => {
     // the area is 512 KB: the rig needs a few words of it only (window 0 is not used here)
     let x = t.replace(/\.PKBSS _dl_area, DL_AREA_BYTES;/, '.PKBSS _dl_area, 4096;');
     if (withoutStats) x = x.replace(/^_dl_out:\n[\s\S]*?^_dl_nost:\n/m, '_dl_out:\n');
+    if (withoutPageWords) x = x.replace('IF NE JUMP _dl_pw;', 'IF NE JUMP _dl_ack;');
     return x;
   });
   const tailOff = Number(/#define DL_TAIL_OFF (\d+)/.exec(readFileSync(path.join(MOD, `build/gen/device-${device}.inc`), 'utf8'))![1]);
@@ -126,6 +128,17 @@ class TailRig {
     }
     words.push(u32(s1 ^ s2));
     words.forEach((w, k) => this.poke(nw(RING + this.b.tailOff) + k, w));
+  }
+
+  /** A page-word chunk of the ColdFire in the ring (dsp-link.c write_pw): the track, its eight words, the check; `bad` breaks the check. */
+  pageWords(track: number, words: number[], bad = false): void {
+    const body = [u32(DL_PW_MAGIC | (track << 16)), ...words.map(u32)];
+    let [s1, s2] = [0, 0];
+    for (const w of body) {
+      s1 = u32(s1 + w);
+      s2 = u32(s2 + s1);
+    }
+    [...body, u32((s1 ^ s2) + (bad ? 1 : 0))].forEach((w, k) => this.poke(nw(RING + this.b.tailOff) + k, w));
   }
 
   /** One call of the tail. The record is cleared first, as the engine does. */
@@ -302,6 +315,64 @@ for (const device of ['dt2', 'dn2'] as const) {
       } finally {
         await rig.close();
         await off.close();
+      }
+    });
+  });
+}
+
+for (const device of ['dt2', 'dn2'] as const) {
+  describe(`page words in the block tail on ${device.toUpperCase()}`, () => {
+    const on = build(device, false);
+    const WORDS = [0x11111111, 0x80000002, 3, 4, 5, 6, 7, 0xffffffff];
+
+    it('a chunk whose check holds is copied to its track, with no acknowledgement; a bad one is dropped', async () => {
+      const rig = await TailRig.open(on);
+      try {
+        const pw = rig.sym('_dk_page_word');
+        rig.pageWords(5, WORDS);
+        const a = await rig.block(0, [[nw(pw), 128], [nw(REC + ACK_OFF), 3]]);
+        const got = a.words[0]!.map((x) => x ?? 0);
+        expect(got.slice(40, 48), 'track 5').toEqual(WORDS);
+        expect([...got.slice(0, 40), ...got.slice(48)].every((x) => x === 0), 'the other tracks stay zero').toBe(true);
+        expect(a.words[1]!.every((x) => (x ?? 0) === 0), 'no acknowledgement').toBe(true);
+        rig.pageWords(15, WORDS, true);
+        const b = await rig.block(0, [[nw(pw) + 120, 8]]);
+        expect(b.words[0]!.every((x) => (x ?? 0) === 0), 'a bad check: track 15 stays').toBe(true);
+        rig.pageWords(15, WORDS);
+        const c = await rig.block(0, [[nw(pw) + 120, 8]]);
+        expect(c.words[0], 'the last track ends at the end of the table').toEqual(WORDS);
+      } finally {
+        await rig.close();
+      }
+    });
+
+    it('a chunk leaves a running transfer and its acknowledgement alone', async () => {
+      const rig = await TailRig.open(on);
+      try {
+        rig.chunk({ win: 3, off: 0, payload: [0, 7, 1000], xid: 4 });
+        await rig.block(0);
+        rig.pageWords(0, WORDS);
+        const a = await rig.block(0, [[nw(REC + ACK_OFF), 3], [nw(rig.sym('_dk_page_word')), 8]]);
+        expect(a.words[0]![0], 'the acknowledgement of the transfer: one chunk taken').toBe(u32(0xa5d1 | (1 << 16)));
+        expect(a.words[1]).toEqual(WORDS);
+      } finally {
+        await rig.close();
+      }
+    });
+
+    it('what the page words add to a block of the tail', async () => {
+      const rig = await TailRig.open(on);
+      const ref = await TailRig.open(build(device, false, true));
+      try {
+        const idle = (await rig.block(0)).res.instructions - (await ref.block(0)).res.instructions;
+        rig.pageWords(3, WORDS);
+        const chunk = (await rig.block(0)).res.instructions - (await ref.block(0)).res.instructions;
+        console.log(`${device}: page words add ${idle} instructions to a block without a chunk, ${chunk} to one with a chunk`);
+        expect(idle).toBe(3);
+        expect(chunk).toBeLessThan(80);
+      } finally {
+        await rig.close();
+        await ref.close();
       }
     });
   });

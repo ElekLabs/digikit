@@ -35,6 +35,7 @@ def gen_inc(dev: str) -> str:
 
 
 MAGIC, ACK_MAGIC, ACK_OFF = 0xD15C, 0xA5D1, 0x60
+PW_MAGIC, PW_WORDS = 0xD15E, 8
 BASE = 0x47E8B000
 DATA = 0x47EC0000
 needs_gcc = pytest.mark.skipif(
@@ -85,6 +86,14 @@ def test_constants_agree_between_the_two_sides():
         ("DL_ACK_OFF", ACK_OFF),
     ):
         assert define(c, name) == want == define(s, name)
+    assert define(c, "DL_PW_MAGIC") == PW_MAGIC == define(s, "DL_PW_MAGIC") != MAGIC
+    assert define(c, "DL_PW_WORDS") == PW_WORDS
+    for inc in (ROOT / "sdk/dsp/contract/dk_page_word.inc", ROOT / "sdk/include/dk/platform/dsp_link.h"):  # fmt: skip
+        assert define(inc.read_text(), "DK_PAGE_WORDS") == PW_WORDS
+    assert re.search(rf"\.PKDATA _dk_page_word, {16 * 4 * PW_WORDS};", s)
+    # a page-word chunk (w0, the words, the check) fits the tail of every device
+    for dev in pk_device.dsp_devices():
+        assert geometry(dev)[1] >= PW_WORDS + 2
     # the area of each device: the DL_AREA_BYTES define, the .PKBSS literal and the word count agree, and the 17-bit offset reaches it
     for dev in pk_device.dsp_devices():
         d = gen_inc(dev)
@@ -688,3 +697,153 @@ def test_stats_pages_in_the_acknowledgement_slot_go_to_the_runtime_feed(machine,
         [call(built, "dl_stats_hook", [stub]), tick],
     )
     assert r[1].reads[0] == bytes(12)
+
+
+# ---- page words (dk_dsp_link_page_word_set, docs/plans/machine-page-words.md) ----
+
+PW_SET = "dk_dsp_link_page_word_set"
+DN2_TICK = [0xA80, 0, 0xABC, 0]  # the short tail: 15 words from entry 0x540
+DN2_E0 = 0x540
+
+
+def pw_chunk(track: int, words: list[int]) -> list[int]:
+    body = [PW_MAGIC | (track << 16), *words]
+    return [*body, check_word(body)]
+
+
+@needs_gcc
+def test_page_word_set_checks_its_range_and_marks_the_track(machine, built):
+    pw = built.symbols["dl_pw"]
+    state = [(pw, 4 * 16 * PW_WORDS + 20 + 16)]
+    r = run(
+        machine,
+        built,
+        {},
+        [
+            call(built, PW_SET, [0, 16, 0, 1]),
+            call(built, PW_SET, [0, 0, 8, 1]),
+            call(built, PW_SET, [0, 15, 7, 0xDEADBEEF]),
+            call(built, PW_SET, [0, 2, 0, 0]),  # the value it has: nothing to send
+            call(built, PW_SET, [0, 3, 1, 5], state),
+        ],
+    )
+    assert [x.d0 & 0xFFFFFFFF for x in r] == [0xFFFFFFD2, 0xFFFFFFD2, 0, 0, 0]
+    words = struct.unpack(
+        f">{16 * PW_WORDS + 2}I", r[4].reads[0][: 4 * 16 * PW_WORDS + 8]
+    )
+    left = r[4].reads[0][4 * 16 * PW_WORDS + 20 :]
+    assert words[15 * PW_WORDS + 7] == 0xDEADBEEF and words[3 * PW_WORDS + 1] == 5
+    assert (
+        words[16 * PW_WORDS] == words[16 * PW_WORDS + 1] == (1 << 15) | (1 << 3)
+    )  # pend, used
+    assert [left[t] for t in (2, 3, 15)] == [0, 3, 3]
+
+
+@needs_gcc
+def test_a_changed_track_goes_out_three_times_one_track_a_block(machine, built):
+    ln = built.symbols["dl_link"]
+    tick = call(built, "dl_tick", DN2_TICK, [(ln, 72), (TXQ, 0x55E * 4)])
+    a = [0x11111111 * (k + 1) for k in range(PW_WORDS)]
+    sets = [call(built, PW_SET, [0, 5, k, v]) for k, v in enumerate(a)]
+    sets.append(call(built, PW_SET, [0, 9, 3, 0x80000001]))
+    r = run(machine, built, {}, [*sets, *[tick] * 8])[len(sets) :]
+    b = [0, 0, 0, 0x80000001, 0, 0, 0, 0]
+    got = [tail_words(x.reads[1], DN2_E0, PW_WORDS + 2) for x in r]
+    # round robin over the two marked tracks, three sends each, then one word 0 (no magic), then nothing
+    assert got[:6] == [pw_chunk(5, a), pw_chunk(9, b)] * 3
+    assert got[6][0] == 0 and got[7][0] == 0
+    assert [link_of(built, x)["dirty"] for x in r] == [1] * 6 + [0, 0]
+    # nothing outside the tail, and the transfer state is untouched
+    assert r[5].reads[1][: DN2_E0 * 4] == bytes(DN2_E0 * 4)
+    assert link_of(built, r[7])["state"] == 0
+
+
+@needs_gcc
+def test_a_change_during_the_sends_restarts_the_count(machine, built):
+    tick = call(built, "dl_tick", DN2_TICK, [(TXQ, 0x55E * 4)])
+    r = run(
+        machine,
+        built,
+        {},
+        [
+            call(built, PW_SET, [0, 1, 0, 7]),
+            tick,
+            tick,
+            call(built, PW_SET, [0, 1, 0, 8]),
+            tick,
+            tick,
+            tick,
+            tick,
+        ],
+    )
+    got = [tail_words(x.reads[0], DN2_E0, PW_WORDS + 2) for x in r if x.reads]
+    assert got[:2] == [pw_chunk(1, [7, 0, 0, 0, 0, 0, 0, 0])] * 2
+    assert got[2:5] == [pw_chunk(1, [8, 0, 0, 0, 0, 0, 0, 0])] * 3
+    assert got[5][0] == 0
+
+
+@needs_gcc
+def test_the_refresh_sends_one_used_track_every_256_blocks(machine, built):
+    quiet = call(built, "dl_tick", DN2_TICK)
+    look = call(built, "dl_tick", DN2_TICK, [(TXQ, 0x55E * 4)])
+    a, b = [9, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0xFFFFFFFF]
+    sets = [
+        call(built, PW_SET, [0, 4, 0, 9]),
+        call(built, PW_SET, [0, 11, 7, 0xFFFFFFFF]),
+    ]
+    # blocks 1 to 6 send the two tracks three times, 7 clears the magic; block 256 marks track 4, 512 track 11, 768 track 4 again
+    calls = [*sets, *[quiet] * 6, look, *[quiet] * 248, look, look, look]
+    calls += [*[quiet] * 253, look, *[quiet] * 255, look]
+    r = [x for x in run(machine, built, {}, calls) if x.reads]
+    got = [tail_words(x.reads[0], DN2_E0, PW_WORDS + 2) for x in r]
+    assert got[0][0] == 0  # block 7
+    assert got[1] == pw_chunk(4, a)  # block 256: one send
+    assert got[2][0] == 0 and got[3][0] == 0  # 257 clears, 258 is quiet
+    assert got[4] == pw_chunk(11, b)  # block 512
+    assert got[5] == pw_chunk(4, a)  # block 768
+
+
+@needs_gcc
+def test_no_page_word_set_means_no_refresh(machine, built):
+    quiet = call(built, "dl_tick", DN2_TICK)
+    look = call(built, "dl_tick", DN2_TICK, [(TXQ, 0x55E * 4), (built.symbols["dl_pw"], 4 * 16 * PW_WORDS + 20)])  # fmt: skip
+    clean = {TXQ: bytes(0x55E * 4)}
+    r = run(machine, built, clean, [*[quiet] * 255, look])
+    assert r[255].reads[0] == bytes(0x55E * 4) and r[255].reads[1] == bytes(4 * 16 * PW_WORDS + 20)  # fmt: skip
+
+
+@needs_gcc
+def test_page_words_wait_for_a_transfer_and_its_end_chunks(machine, built):
+    ln = built.symbols["dl_link"]
+    src = DATA + 0x4000
+    rec = bytearray(0xABC)
+    struct.pack_into(">HHHH", rec, ACK_OFF, ACK_MAGIC, 1, 1 | (1 << 8), 0)
+    busy = call(built, "dl_tick", DN2_TICK, [(ln, 72), (TXQ, 0x55E * 4)])
+    done = call(built, "dl_tick", [0xA80, 0, 0xABC, REC], [(ln, 72), (TXQ, 0x55E * 4)])
+    r = run(
+        machine,
+        built,
+        {src: bytes(16), REC: bytes(rec)},
+        [
+            call(built, PW_SET, [0, 0, 0, 0x1234]),
+            call(built, "dl_send", [AREA, src, 16]),
+            busy,  # the transfer's chunk, not the page words
+            done,  # acknowledged: the first of six END chunks
+            *[busy] * 5,
+            busy,  # no transfer runs: the page words
+        ],
+    )[2:]
+    first = [tail_words(x.reads[1], DN2_E0, 1)[0] & 0xFFFF for x in r]
+    assert first == [MAGIC] * 7 + [PW_MAGIC]
+    assert tail_words(r[7].reads[1], DN2_E0, PW_WORDS + 2) == pw_chunk(
+        0, [0x1234, 0, 0, 0, 0, 0, 0, 0]
+    )
+
+
+@needs_gcc
+def test_a_tail_too_short_for_a_chunk_sends_no_page_words(machine, built):
+    # 9 tail words (a frame of 0xa80 data bytes and 0xaa4 in all): one short of a chunk
+    tick = call(built, "dl_tick", [0xA80, 0, 0xAA4, 0], [(TXQ, 0x55E * 4)])
+    clean = {TXQ: bytes(0x55E * 4)}  # the queue keeps the chunks of the tests before
+    r = run(machine, built, clean, [call(built, PW_SET, [0, 0, 0, 1]), tick])
+    assert r[1].reads[0] == bytes(0x55E * 4)

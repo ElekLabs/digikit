@@ -26,6 +26,9 @@
  *   void dl_tick_cb_drop(u32 lo, u32 hi);   the runtime calls it after a module's fini: clears the callback when it points into [lo, hi)
  *   void dl_stats_hook(u32 (*cb)(u32 tag, u32 a, u32 b));   the runtime's feed of the DSP stats pages (P8d): dl_tick calls it for every reply whose
  *       acknowledgement slot holds a page of the stats window (tag magic DL_STATS_MAGIC, src/dsp/dsp-link.inc). Set by the runtime while the counters run and cleared when they stop or their owner is gone (with stats off the slot holds stock data); off costs one pointer test per block.
+ *   Page words (dk_dsp_link_page_word_set, below; docs/plans/machine-page-words.md): 16 tracks x 8 words that dl_tick sends as chunks of their own
+ *       (DL_PW_MAGIC) while no transfer runs; the DSP copies them into `_dk_page_word`. No acknowledgement: a changed track goes out DL_PW_REPEAT times,
+ *       and every DL_PW_REFRESH blocks one track that was ever set goes out once more, so a chunk lost on the wire is repaired without a new set.
  * dst_l2 is a byte address in window 0 of the DSP: the reserved area (_dl_area; DL_AREA_BYTES - DL_SLOT_WORDS * 4 long) or the slot block of the hook stubs (DL_SLOT_WORDS words directly
  * below _dl_area, which a write may not leave), 4-aligned; len is a multiple of 4;
  * buf must stay valid until the state is DL_DONE or DL_ERROR. DL_DONE means the DSP has taken every chunk, has the bytes
@@ -106,16 +109,26 @@ DlLink dl_link __attribute__((aligned(16)));
 /* The per-block callback of a probe module (dk_dsp_link_set_tick); 0 = none. */
 static void (*volatile dl_tick_cb)(const volatile u16 *rec);
 
-/* The page words (dk_dsp_link_page_word_set): the ColdFire's copy, 8 words a track, and the sends left of each track (a changed track goes out
-   DL_PW_REPEAT times in the frame tail while no transfer runs; the DSP takes a chunk whose check holds, src/dsp/dsp-link.inc). */
+/* The page words: the ColdFire's copy and what is left to send. A set marks its track; dl_tick sends one marked track a block (round robin), DL_PW_REPEAT
+   times each, so a chunk the DSP drops for a bad check is covered without an acknowledgement. The refresh covers the rest (a frame the driver skips
+   three times in a row, "SPI timing" in finding 31): every DL_PW_REFRESH blocks (0.17 s) the next track that was ever set is marked for one send, the
+   whole table within 2.8 s. Nothing is sent, counted or tested beyond `pend` until a module sets a word. Read by tests (tests/test_dsplink.py): keep the order. */
 #define DL_PW_MAGIC 0xD15Eu
 #define DL_PW_TRACKS 16u
 #define DL_PW_WORDS 8u
 #define DL_PW_REPEAT 3u
-static volatile u32 dl_pw[DL_PW_TRACKS][DL_PW_WORDS];
-static volatile u8 dl_pw_left[DL_PW_TRACKS];
-static volatile u32 dl_pw_pend; /* bit t: track t has sends left */
-static u32 dl_pw_next;          /* the track the round robin looks at first */
+#define DL_PW_REFRESH 256u /* a power of two */
+typedef struct DlPageWords {
+    volatile u32 word[DL_PW_TRACKS][DL_PW_WORDS];
+    volatile u32 pend; /* bit t: track t has sends left */
+    volatile u32 used; /* bit t: a word of track t was set (never cleared) */
+    u32 next;          /* the track the round robin looks at first (interrupt only) */
+    u32 beat;          /* blocks since the first set (interrupt only) */
+    u32 fresh;         /* the track the refresh looks at first (interrupt only) */
+    volatile u8 left[DL_PW_TRACKS];
+} DlPageWords;
+
+DlPageWords dl_pw;
 
 /* The runtime's feed of the stats pages (dl_stats_hook); 0 = none. */
 static u32 (*volatile dl_stats_cb)(u32 tag, u32 a, u32 b);
@@ -279,30 +292,46 @@ static void write_chunk(DlLink *l, u32 tx, u32 e0, u32 idx, int end)
     put_word(tx, e0, 2u + n, s1 ^ s2);
 }
 
-/* One page-word chunk into the tail (words >= DL_PW_WORDS + 2): w0 = DL_PW_MAGIC | track << 16, the eight words, the check of write_chunk. */
+/* One page-word chunk into the tail (words >= DL_PW_WORDS + 2): w0 = DL_PW_MAGIC | track << 16, the track's eight words, the check of write_chunk
+   over all nine. Only called with a track pending. */
 static void write_pw(u32 tx, u32 e0)
 {
-    u32 pend = dl_pw_pend, t = dl_pw_next, j, w0, s1, s2;
-    for (j = 0; j < DL_PW_TRACKS && !(pend & (1u << t)); j++)
-        t = (t + 1u) % DL_PW_TRACKS;
-    dl_pw_next = (t + 1u) % DL_PW_TRACKS;
+    DlPageWords *pw = &dl_pw;
+    u32 pend = pw->pend, t = pw->next & (DL_PW_TRACKS - 1u), j, w0, s1, s2;
+    while (!(pend & (1u << t)))
+        t = (t + 1u) & (DL_PW_TRACKS - 1u);
+    pw->next = t + 1u;
     w0 = DL_PW_MAGIC | (t << 16);
     s1 = w0;
-    s2 = s1;
+    s2 = w0;
     put_word(tx, e0, 0, w0);
     for (j = 0; j < DL_PW_WORDS; j++) {
-        u32 w = dl_pw[t][j];
+        u32 w = pw->word[t][j];
         s1 += w;
         s2 += s1;
         put_word(tx, e0, 1u + j, w);
     }
     put_word(tx, e0, 1u + DL_PW_WORDS, s1 ^ s2);
-    if (dl_pw_left[t] > 1u)
-        dl_pw_left[t]--;
+    if (pw->left[t] > 1u)
+        pw->left[t]--;
     else {
-        dl_pw_left[t] = 0;
-        dl_pw_pend = pend & ~(1u << t);
+        pw->left[t] = 0;
+        pw->pend = pend & ~(1u << t);
     }
+}
+
+/* The refresh: mark the next used track for one send. Only called with a track used. A set that the interrupt cuts between its read and its write
+   of `pend` may drop this mark; the next refresh sets it again. */
+static void refresh_pw(void)
+{
+    DlPageWords *pw = &dl_pw;
+    u32 used = pw->used, t = pw->fresh & (DL_PW_TRACKS - 1u);
+    while (!(used & (1u << t)))
+        t = (t + 1u) & (DL_PW_TRACKS - 1u);
+    pw->fresh = t + 1u;
+    if (!pw->left[t])
+        pw->left[t] = 1;
+    pw->pend |= 1u << t;
 }
 
 /* Called before the stock driver, with its arguments: len = data bytes, src = the data, reclen = frame bytes,
@@ -325,7 +354,9 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
                 (u32)p[4] | ((u32)p[5] << 16));
         }
     }
-    if (st != DL_START && st != DL_BUSY && !l->ending && !l->dirty && !dl_pw_pend)
+    if ((dl_pw.used & 0xffffu) && !(++dl_pw.beat & (DL_PW_REFRESH - 1u)))
+        refresh_pw();
+    if (st != DL_START && st != DL_BUSY && !l->ending && !l->dirty && !dl_pw.pend)
         return;
     tx = dl_tx_lit;
     e0 = ((u32)len / 2u + 1u) & ~1u;
@@ -399,8 +430,8 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
         l->ending--;
         return;
     }
-    if (dl_pw_pend && words >= DL_PW_WORDS + 2u) {
-        write_pw(tx, e0); /* no transfer runs: a changed track's page words */
+    if ((dl_pw.pend & 0xffffu) && words >= DL_PW_WORDS + 2u) {
+        write_pw(tx, e0); /* no transfer runs: one changed track's page words */
         l->dirty = 1;
         return;
     }
@@ -461,17 +492,20 @@ int32_t dk_dsp_link_track_word(dk_dsp_link *dl, uint32_t track, uint32_t *out)
     return -1; /* DK_E_NOT_FOUND */
 }
 
-/* A page word (sdk/dsp/contract/dk_page_word.inc): kept here and sent by dl_tick. UI task or any; the interrupt reads the words one by one, so a
-   track whose words change during a send goes out again (its sends are counted from the last change). */
+/* A page word (sdk/dsp/contract/dk_page_word.inc). Any context: the block interrupt may run between the stores. It then sends the new word with
+   the old count, and the count set here sends it again, so the last value of a track always goes out DL_PW_REPEAT times. A value equal to the stored
+   one sends nothing: both sides start at zero and the DSP's copy changes only through these chunks (the refresh repairs a lost one). */
 int32_t dk_dsp_link_page_word_set(dk_dsp_link *dl, uint32_t track, uint32_t index, int32_t value)
 {
+    DlPageWords *pw = &dl_pw;
     (void)dl;
     if (track >= DL_PW_TRACKS || index >= DL_PW_WORDS)
         return -46; /* DK_E_RANGE */
-    if (dl_pw[track][index] != (u32)value || !dl_pw_left[track]) {
-        dl_pw[track][index] = (u32)value;
-        dl_pw_left[track] = DL_PW_REPEAT;
-        dl_pw_pend |= 1u << track;
+    if (pw->word[track][index] != (u32)value) {
+        pw->word[track][index] = (u32)value;
+        pw->left[track] = DL_PW_REPEAT;
+        pw->used |= 1u << track;
+        pw->pend |= 1u << track;
     }
     return 0;
 }

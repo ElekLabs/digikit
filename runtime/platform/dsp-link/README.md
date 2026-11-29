@@ -74,6 +74,14 @@ the device runs. Nothing changes for the player. It ran on a Digitakt II (OS 1.1
   previous reply record (diagnostic word j: see `dl_diag`). NULL is off and costs one pointer test per block. The callback must be a short C function with
   no allocation and no logging, and its module clears it in `fini`; the runtime also clears it after a `fini` when it points into the module
   (`dl_tick_cb_drop`).
+- Page words: `dk_dsp_link_page_word_set(dl, track, index, value)` (an import for modules, runtime 0.13.5) keeps 16 x 8 words in the ColdFire (`dl_pw`)
+  and marks the track. While no transfer runs (state idle or done, no END chunks left), `dl_tick` writes one marked track a block into the tail as a
+  chunk of its own: w0 = 0xD15E | track << 16, the eight words, the check of a transfer chunk over the nine. The tail copies a chunk whose check holds
+  to `_dk_page_word + 32 track` (512 bytes of the DSP object, exported to modules by core/dyndsp; `sdk/dsp/contract/dk_page_word.inc`) and writes no
+  acknowledgement; instead every change of a track goes out three times, and every 256 blocks (0.17 s) the next track that was ever set goes out
+  once more (the refresh: it repairs a chunk lost on the wire, "SPI timing" in finding 31). A value equal to the stored one sends nothing. Cost: a
+  block without a chunk pays 3 DSP instructions and two ColdFire tests (one until the first set); a chunk writes 10 tail words and costs 56 DSP
+  instructions. A chunk needs 10 tail words (DN2 has 15). Plan: [docs/plans/machine-page-words.md](../../../docs/plans/machine-page-words.md).
 - Limits: the destination must lie in the module's area (`_dl_area`); the DSP code that runs from it must be linked for
   that address or relocated by the runtime (`docs/design/digikit-dkm.md`, "DSP section"). The emulator does not model the DSP caches, so the cache invalidate after the last chunk has not run on
   a device.
