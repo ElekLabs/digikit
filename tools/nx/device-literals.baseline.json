@@ -123,7 +123,7 @@
   "modules/machine/jrs/xfade/README.md": 2,
   "modules/machine/jrs/xfade/build/gen/gallery.json": 2,
   "modules/machine/jrs/xfade/module.toml": 2,
-  "modules/machine/jrs/xfade/project.json": 1,
+  "modules/machine/jrs/xfade/project.json": 2,
   "modules/machine/jrs/xfade/src/pages.c": 2,
   "modules/machine/jrs/xfade/src/samp_list.c": 1,
   "modules/machine/jrs/xfade/src/samp_list.h": 1,

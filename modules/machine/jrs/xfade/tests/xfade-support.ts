@@ -75,6 +75,25 @@ export const peak = (x: Float32Array, from: number, to: number) => {
   return p;
 };
 
+/** The amplitude of the `hz` component of x[from, to) (a Hann-windowed DFT bin). */
+export function amplitude(x: Float32Array, hz: number, from: number, to: number): number {
+  let [re, im, ws] = [0, 0, 0];
+  for (let i = from; i < to; i++) {
+    const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i - from)) / (to - from));
+    re += w * x[i]! * Math.cos((2 * Math.PI * hz * i) / RATE);
+    im += w * x[i]! * Math.sin((2 * Math.PI * hz * i) / RATE);
+    ws += w;
+  }
+  return (2 * Math.hypot(re, im)) / ws;
+}
+
+/** The largest step between two samples in [from, to). */
+export function maxStep(x: Float32Array, from: number, to: number): number {
+  let m = 0;
+  for (let i = Math.max(1, from); i < Math.min(to, x.length); i++) m = Math.max(m, Math.abs(x[i]! - x[i - 1]!));
+  return m;
+}
+
 // ---- the device ----------------------------------------------------------------------------------------------------------------
 
 /** Row of the first dynamic machine in the machine list: after the stock rows (DT2 7, DN2 5, finding 33). */
