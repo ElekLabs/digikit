@@ -43,7 +43,8 @@ static int32_t init(dk_module_ctx *ctx)
        SAMP: knob D is the stock SAMP (the track's sample slot, dk_page_bind_stock DK_PAGE_STOCK_SAMPLE): the stock list, preview, +Drive,
        quick assign, p-locks and the LFO's Sample Slot; it has no parameter word.
        STRT and LEN: 0 .. 127 spread over the whole sample; the end is STRT + LEN, clamped to the sample's end (as stock); a turn applies at
-       the loop point. SPEED: 64 is 0, no time stretch; 64 + v is the time at 2^(v / 32) with the pitch kept, shown -64 .. +63.
+       the loop point. SPEED: 64 is 0, no time stretch; 64 + v is the time at 2^(v / 32) with the pitch kept, shown -64 .. +57, in fine steps;
+       122 .. 127 lock the loop region to 8, 4, 2, 1, 1/2, 1/4 bars at the tempo, which FUNC + turn snaps to (src/speed.c, xfade_params.h).
        LEV: the stock track level on H.
        The words are in the order of XFADE_P_*: PLAY, XFD, STRT, LEN, SPEED. */
     dk_page *knobs = dk_machine_add_page(m, "XFADE", "XFAD");
@@ -54,6 +55,8 @@ static int32_t init(dk_module_ctx *ctx)
     dk_param *start = dk_page_add_param(knobs, "Start", "STRT", 0);
     dk_param *len = dk_page_add_param(knobs, "Length", "LEN", 127);
     dk_param *speed = dk_page_add_param(knobs, "Speed", "SPD", XFADE_SPEED_ZERO);
+    xfade_speed_open(ctx,
+                     speed); /* a fine plain turn; FUNC + turn snaps to bar lengths (src/speed.c) */
 
     dk_page *controls = dk_machine_add_page(m, "XFADE", "XFAD");
     dk_page_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);
@@ -91,6 +94,7 @@ static int32_t init(dk_module_ctx *ctx)
 static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
+    xfade_speed_close();
     xfade_playhead_close();
     xfade_stock_view_init(0);
     sample_view_init(&xfade_samples, 0);

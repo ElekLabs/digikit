@@ -52,6 +52,7 @@
 #include "playhead.inc"
 #include "dk_para.inc"
 #include "stock_sample.inc"
+#include "speed.inc"
 
 // Voice state word indices (DM(n, I3) with I3 = the state), as in the layout comment above.
 #define XFADE_ST_START 0
@@ -320,12 +321,18 @@ _xfade_render_go:
     // SPEED: v = (SPEED - 0x4000) / 256; 0 is no stretch, else the grid runs at 2^(v / 32) of the sample's speed (word 31 holds the factor
     // until the grid rate below)
     R9 = DM(XFADE_P_SPEED, I4);
+    R1 = XFADE_SPEED_SYNC * 256;
+    COMP(R9, R1);
+    IF GE JUMP _xfade_render_synced;      // a bar length (src/dsp/speed.inc)
     R1 = 0x4000;
     R9 = R9 - R1;
     R0 = 0;
     R1 = 1;
-    R9 = PASS R9;
-    IF NE R0 = PASS R1;
+    R2 = 0x80;
+    R2 = R9 + R2;
+    R2 = ASHIFT R2 BY -8;                 // the shown unit: 0 is -0x80 .. 0x7f
+    R2 = PASS R2;
+    IF NE R0 = PASS R1;                   // shown 0 (within half a unit): no stretch
     DM(XFADE_ST_STRETCH, I3) = R0;
     R0 = PASS R0;
     IF EQ JUMP _xfade_render_unstretched;  // no stretch: the grid rate is not used
@@ -333,6 +340,9 @@ _xfade_render_go:
     R1 = 0x39000000;                      // 1 / 8192: v / 32
     F0 = F0 * F1;
     CALL _dv_exp2;
+    JUMP _xfade_render_unstretched;
+_xfade_render_synced:
+    XFADE_SPEED_SYNCED;
 _xfade_render_unstretched:
     DM(XFADE_ST_RATE_G, I3) = F0;
     // the cursor rate: srcrate / 48000 * 2^x, x = (pitch / 256 - 60) / 12 in 2^-8 .. 2^8 (the pitch holds the stock TUNE)

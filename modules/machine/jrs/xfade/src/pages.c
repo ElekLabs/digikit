@@ -81,16 +81,13 @@ static void signed_text(char *out, int value)
     out[n] = 0;
 }
 
-/* G's label as SPEED shows it: "SPD" at 0 (4 characters at most, as the stock labels: "SPEED" was cut off), else the signed value
-   -64 .. +63, in the stock label row under the knob. */
-static void speed_label(const dk_page_canvas_v1 *c, int v)
+/* G's label as SPEED shows it: "SPD" at 0 (4 characters at most, as the stock labels: "SPEED" was cut off), else its value (-64 .. +57, or a bar length, src/speed.c), in the stock label row under the knob. */
+static void speed_label(const dk_page_canvas_v1 *c, int32_t raw)
 {
-    char text[5];
-    const char *shown = "SPD";
-    if (v) {
-        signed_text(text, v);
-        shown = text;
-    }
+    char text[6];
+    const char *shown = xfade_speed_text(raw, text);
+    if (shown[0] == '0')
+        shown = "SPD";
     c->fill_rect(SPEED_X0, SPEED_Y0, SPEED_X1, SPEED_Y1, 0);
     text_centered(c, SPEED_X0 + SPEED_X1, SPEED_Y1, shown);
 }
@@ -110,7 +107,16 @@ void xfade_controls_draw(const dk_page_frame *f)
     unsigned play = unit(f->word_values[XFADE_P_PLAY]);
     c->fill_rect(24, 0, 47, 19, 0);
     draw_rows(c, 26, 3, play_icons[play & 3u], 15, 16);
-    speed_label(c, (int)unit(f->word_values[XFADE_P_SPEED]) - XFADE_SPEED_ZERO);
+    unsigned stock = xfade_stock_slot(f), bins;
+    uint32_t frames = 0;
+    dk_sample_info info;
+    if (stock)
+        xfade_stock_view_peaks(stock, &bins, &frames);
+    else if (sample_view_update(&xfade_samples, 0, &info, 1) == 0 && info.rate)
+        frames = (uint32_t)((uint64_t)info.frames * 48000u / info.rate);
+    xfade_speed_seen(
+        f, frames); /* the region FUNC + SPEED snaps to bar lengths of (frames at 48 kHz) */
+    speed_label(c, f->word_values[XFADE_P_SPEED]);
 }
 
 /* "x" + ratio: one decimal below 10 (x1.4), none from 10 (x512), xMAX above 9999. 5 characters at most. */
@@ -230,20 +236,16 @@ static void page2_top(const dk_page_frame *f, unsigned slot, int empty)
     }
 }
 
-/* The bottom row under E F G H: STRT, LEN, SPEED ("SPD", or its signed value away from 0), ZOOM (or the zoom ratio when zoomed in), and the
+/* The bottom row under E F G H: STRT, LEN, SPEED ("SPD", or its value away from 0: signed, or a bar length), ZOOM (or the zoom ratio when zoomed in), and the
    mini LEV of the track level at the right edge. */
 static void page2_bottom(const dk_page_frame *f, unsigned ratio)
 {
     const dk_page_canvas_v1 *c = &f->canvas;
-    char text[5];
     c->text(8, 52, "STRT");
     c->text(36, 52, "LEN");
-    int speed = (int)unit(f->word_values[XFADE_P_SPEED]) - XFADE_SPEED_ZERO;
-    if (speed) {
-        signed_text(text, speed);
-        text_centered(c, 132, 52, text);
-    } else
-        text_centered(c, 132, 52, "SPD");
+    char speed[6];
+    const char *shown = xfade_speed_text(f->word_values[XFADE_P_SPEED], speed);
+    text_centered(c, 132, 52, shown[0] == '0' ? "SPD" : shown);
     if (ratio > DK_SAMPLE_ZOOM_ONE)
         zoom_number(c, 176, 52, ratio);
     else
@@ -345,6 +347,9 @@ void xfade_range_draw(const dk_page_frame *f)
                                   : ready == 0 ? sample_view_peaks(&xfade_samples, &bins)
                                                : 0;
     uint32_t real = stock ? stock_frames : ready == 0 ? info.frames : 0;
+    xfade_speed_seen(f, stock || ready != 0 || !info.rate
+                            ? real
+                            : (uint32_t)((uint64_t)info.frames * 48000u / info.rate));
     uint32_t frames =
         real ? real : 127; /* no sample: a normalized region with markers and the zero line */
     unsigned ratio = zoom_ratio(page_zoom[f->track]);

@@ -10,6 +10,12 @@
 #define XFADE_P_LEN 3
 #define XFADE_P_SPEED 4
 #define XFADE_P_COUNT 5
-// SPEED: unit 64 (word 16384) is 0, time stretch off; unit 64 + v plays at 2^(v / 32) of the sample's speed, v -64 .. +63.
+// SPEED: a fine value (dk_param_fine: the raw word, unit * 256, moves in 1/256 steps). Below XFADE_SPEED_SYNC it is free: word 0x4000 + w plays at
+// 2^(w / 8192) of the sample's speed (unit 64 + v at 2^(v / 32), 0.25x .. 3.5x); where it rounds to unit 64 (shown 0, word 0x3f80 .. 0x407f) the time stretch is off.
+// Units XFADE_SPEED_SYNC .. 127 are synced (src/dsp/speed.inc): the loop region lasts 8, 4, 2, 1, 1/2, 1/4 bars at the tempo. FUNC + turn snaps to
+// them (src/speed.c); the stored value is the bar length, so it follows the tempo and START and LEN.
 #define XFADE_SPEED_ZERO 64
+#define XFADE_SPEED_SYNC 122
+// The page word (sdk/dsp/contract/dk_page_word.inc) that holds the tempo, BPM x 120, for the DSP (src/speed.c).
+#define XFADE_PW_TEMPO 7
 #endif

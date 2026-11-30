@@ -11,6 +11,7 @@
 #include "xfade_params.h"
 #include "sample_view.h"
 #include "stock_sample.h"
+#include "speed.h"
 #if __has_include("stock_tune.h")
 #include "stock_tune.h"
 #else
