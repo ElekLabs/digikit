@@ -20,7 +20,9 @@ static inline unsigned xfade_stock_slot(const dk_page_frame *f)
     return (unsigned)f->params[XFADE_SAMP_KNOB] & 0x3ffu;
 }
 
-/* src/stock_view.c: the pool entry that mirrors the stock slot for page 2's waveform (DK_SAMPLE_POOL_ENTRIES when none). UI task. */
+/* src/stock_view.c, UI task: the pool entry page 2 reads for SAMP OFF (DK_SAMPLE_POOL_ENTRIES when none), and the overview of a stock
+   slot (its bins and frames, 0 while it is read or when the slot is empty). */
 void xfade_stock_view_init(dk_sample_pool *pool);
 unsigned xfade_stock_view_entry(unsigned slot);
+const dk_sample_peak *xfade_stock_view_peaks(unsigned slot, unsigned *bins, uint32_t *frames);
 #endif

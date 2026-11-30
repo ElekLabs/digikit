@@ -337,7 +337,13 @@ void xfade_range_draw(const dk_page_frame *f)
     dk_sample_info info;
     int ready =
         slot < DK_SAMPLE_POOL_ENTRIES ? sample_view_update(&xfade_samples, slot, &info, 1) : -1;
-    uint32_t real = ready == 0 ? info.frames : 0;
+    unsigned bins = 0;
+    uint32_t stock_frames = 0;
+    /* a stock slot: the overview of the stock pool's sample (no detail window: a zoom stretches it); OFF: the pool's entry 0 */
+    const dk_sample_peak *peaks = stock        ? xfade_stock_view_peaks(stock, &bins, &stock_frames)
+                                  : ready == 0 ? sample_view_peaks(&xfade_samples, &bins)
+                                               : 0;
+    uint32_t real = stock ? stock_frames : ready == 0 ? info.frames : 0;
     uint32_t frames =
         real ? real : 127; /* no sample: a normalized region with markers and the zero line */
     unsigned ratio = zoom_ratio(page_zoom[f->track]);
@@ -348,8 +354,6 @@ void xfade_range_draw(const dk_page_frame *f)
         if (ratio > cap)
             ratio = cap;
     }
-    unsigned bins = 0;
-    const dk_sample_peak *peaks = ready == 0 ? sample_view_peaks(&xfade_samples, &bins) : 0;
     unsigned start_unit = unit(f->word_values[XFADE_P_START]),
              len_unit = unit(f->word_values[XFADE_P_LEN]);
     unsigned end_unit =
@@ -398,14 +402,15 @@ void xfade_range_draw(const dk_page_frame *f)
     const dk_sample_peak *window = 0;
     unsigned count = 0;
     /* A pixel that covers less than one overview bin needs the detail window; until it is ready the overview is stretched. */
-    if (real && span < (frames + DK_SAMPLE_PEAK_BINS - 1) / DK_SAMPLE_PEAK_BINS * PLOT_WIDTH)
+    if (!stock && ready == 0 &&
+        span < (frames + DK_SAMPLE_PEAK_BINS - 1) / DK_SAMPLE_PEAK_BINS * PLOT_WIDTH)
         window =
             sample_view_window(&xfade_samples, slot, info.token, first, span, PLOT_WIDTH, &count);
     const dk_sample_peak *prev = 0;
     uint32_t pfirst = 0, pspan = 0;
     unsigned pcols = 0;
     /* Exact window not ready: keep drawing the last ready one (rescaled) where it covers the viewport. */
-    if (real && !window)
+    if (!stock && ready == 0 && !window)
         prev = sample_view_last_window(&xfade_samples, slot, info.token, &pfirst, &pspan, &pcols);
     page2_top(f, stock, stock == 0 && ready != 0); /* OFF without the pool's entry 0: no sample */
     page2_plot(&f->canvas, frames, first, span, peaks, bins, window, count, prev, pfirst, pspan,

@@ -622,7 +622,7 @@ pub mod api {
     pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 
     /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-    pub const IMPORT_NAMES: [&str; 138] = [
+    pub const IMPORT_NAMES: [&str; 139] = [
         "memcpy",
         "memset",
         "memcmp",
@@ -761,6 +761,7 @@ pub mod api {
         "dk_selected_track",
         "dk_debug_log_sink_set",
         "dk_debug_speed_flags",
+        "dk_sample_stock_peaks",
     ];
 
     /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
@@ -1251,10 +1252,13 @@ pub mod api {
 
     /// `dk_debug_speed_flags`: The run-time switches of the speed levers: one RAM word, both bits set at boot, never saved. Clears the bits of `clear`, then sets the bits of `set` (other bits are ignored; both 0 only reads) and returns the new word. Bit 0: hash once (the store's received bytes are not hashed, the card read-back is the only hash); bit 2: the read-back hash overlaps the next card read. The other two switches of the usb-fast STATUS 'S' mask live in their adapters (bit 1 `dk_usb_bulk_ring`, bit 3 `dk_sdhc_large_ctl`), not in this word. See <dk/platform/debug.h>.
     pub type DkDebugSpeedFlagsFn = unsafe extern "C" fn(clear: u32, set: u32) -> u32;
+
+    /// `dk_sample_stock_peaks`: Device-test build. The overview of stock sample slot `slot` (1 .. 1023, the value of a stock SAMP knob): PCM16 min/max pairs as dk_sample_pool_peaks (at most 512 bins, `capacity` in bytes) and the sample's frames into `*frames`. Returns the bin count when ready, 0 while the slot's file is read in the background (call again, from a page's draw), or a negative error (an empty slot, a file that cannot be read). The last two slots asked for are kept; a new sample in a slot is read again. DK_E_MISSING without core/sample-pool's stock overview (Digitakt II only).
+    pub type DkSampleStockPeaksFn = unsafe extern "C" fn(slot: u32, out: *mut u8, capacity: u32, frames: *mut u32) -> i32;
 }
 
 /// How many imports another module provides (`[[import]] requires`): the length of the resident table's `optional` row.
-pub const OPTIONAL_COUNT: usize = 41;
+pub const OPTIONAL_COUNT: usize = 42;
 
 /// The resident core's side of the imports that another module provides: the external functions and the address of each (null in a host test). Expand it once in the
 /// runtime's object; its symbols must be in the `optional` list of the runtime's module.toml.
@@ -1307,10 +1311,11 @@ macro_rules! optional_links {
                 pub fn dk_dsp_link_page_word_set(dl: *mut u8, track: u32, index: u32, value: i32) -> i32;
                 pub fn dk_sdhc_large_open(ctx: *mut u8, out: *mut *mut u8) -> i32;
                 pub fn dk_sdhc_large_ctl(sl: *mut u8, key: u32, val: u32) -> u32;
+                pub fn dk_sample_stock_peaks(slot: u32, out: *mut u8, capacity: u32, frames: *mut u32) -> i32;
             }
 
             /// The address of each import, in the order of the package's `optional::table`: 0 when the module is not in the image.
-            pub const ADDRESSES: [*const (); 41] = [
+            pub const ADDRESSES: [*const (); 42] = [
                 if cfg!(test) { core::ptr::null() } else { dk_ui_menu_new as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_ui_confirm as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_ui_choice as *const () },
@@ -1352,6 +1357,7 @@ macro_rules! optional_links {
                 if cfg!(test) { core::ptr::null() } else { dk_dsp_link_page_word_set as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_sdhc_large_open as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_sdhc_large_ctl as *const () },
+                if cfg!(test) { core::ptr::null() } else { dk_sample_stock_peaks as *const () },
             ];
         }
     };
@@ -1408,10 +1414,11 @@ macro_rules! optional_imports {
                 pub unsafe extern "C" fn dk_dsp_link_page_word_set(_a0: *mut u8, _a1: u32, _a2: u32, _a3: i32) -> i32 { -73 as _ }
                 pub unsafe extern "C" fn dk_sdhc_large_open(_a0: *mut u8, _a1: *mut *mut u8) -> i32 { crate::loader::stub_missing("core/sdhc-large"); -73 as _ }
                 pub unsafe extern "C" fn dk_sdhc_large_ctl(_a0: *mut u8, _a1: u32, _a2: u32) -> u32 { 0 as _ }
+                pub unsafe extern "C" fn dk_sample_stock_peaks(_a0: u32, _a1: *mut u8, _a2: u32, _a3: *mut u32) -> i32 { -73 as _ }
             }
 
             /// (name, address from the module or 0, address of the stub or 0, the module that provides it); `addresses` is the resident table's row.
-            pub fn table(addresses: &[*const (); 41]) -> [(&'static str, usize, usize, &'static str); 41] {
+            pub fn table(addresses: &[*const (); 42]) -> [(&'static str, usize, usize, &'static str); 42] {
                 [
                     ("dk_ui_menu_new", addresses[0] as usize, absent::dk_ui_menu_new as usize, "core/ui"),
                     ("dk_ui_confirm", addresses[1] as usize, absent::dk_ui_confirm as usize, "core/ui"),
@@ -1454,6 +1461,7 @@ macro_rules! optional_imports {
                     ("dk_dsp_link_page_word_set", addresses[38] as usize, absent::dk_dsp_link_page_word_set as usize, "core/dsp-link"),
                     ("dk_sdhc_large_open", addresses[39] as usize, absent::dk_sdhc_large_open as usize, "core/sdhc-large"),
                     ("dk_sdhc_large_ctl", addresses[40] as usize, absent::dk_sdhc_large_ctl as usize, "core/sdhc-large"),
+                    ("dk_sample_stock_peaks", addresses[41] as usize, absent::dk_sample_stock_peaks as usize, "core/sample-pool"),
                 ]
             }
         }

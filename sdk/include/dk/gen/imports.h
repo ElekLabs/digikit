@@ -230,6 +230,9 @@ void dk_debug_log_sink_set(uint8_t *sink, uint8_t *tick);
 /* The run-time switches of the speed levers: one RAM word, both bits set at boot, never saved. Clears the bits of `clear`, then sets the bits of `set` (other bits are ignored; both 0 only reads) and returns the new word. Bit 0: hash once (the store's received bytes are not hashed, the card read-back is the only hash); bit 2: the read-back hash overlaps the next card read. The other two switches of the usb-fast STATUS 'S' mask live in their adapters (bit 1 `dk_usb_bulk_ring`, bit 3 `dk_sdhc_large_ctl`), not in this word. See <dk/platform/debug.h>. Context: any. Since runtime 0.7.0. */
 uint32_t dk_debug_speed_flags(uint32_t clear, uint32_t set);
 
+/* Device-test build. The overview of stock sample slot `slot` (1 .. 1023, the value of a stock SAMP knob): PCM16 min/max pairs as dk_sample_pool_peaks (at most 512 bins, `capacity` in bytes) and the sample's frames into `*frames`. Returns the bin count when ready, 0 while the slot's file is read in the background (call again, from a page's draw), or a negative error (an empty slot, a file that cannot be read). The last two slots asked for are kept; a new sample in a slot is read again. DK_E_MISSING without core/sample-pool's stock overview (Digitakt II only). Context: ui. Since runtime 0.13.5. Needs core/sample-pool: without it the import binds to a stub that returns DK_E_MISSING. */
+int32_t dk_sample_stock_peaks(uint32_t slot, void *out, uint32_t capacity, uint32_t *frames);
+
 /* ---- service samples ---- */
 
 /* Open the module's 16-entry sample pool table (its lowest DK_SAMPLE_TRACKS id): `*out` is the handle, the result 0. A negative DK_E_* result when the module has none or this is not init; `*out` is untouched then. Context: init. Since runtime 0.7.0. */

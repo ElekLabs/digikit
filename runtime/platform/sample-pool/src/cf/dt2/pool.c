@@ -424,6 +424,118 @@ i32 dkpool_window_step(const dkpool_handle *h, const u8 *path, u32 first, u32 fr
     return at < first + frames ? 1 : 0;
 }
 
+/* Device-test addition: the overview of a stock slot's sample (SDK import dk_sample_stock_peaks; the page-2 waveform of a machine whose knob
+ * D is the stock SAMP, docs/plans/xfade-stock-samp.md). The slot's key names the file (word 0 the file system id, word 1 its stored hash, word
+ * 2 its bytes): a job on the runtime's worker reads the file through a read handle on that id (path.read checks only the open word, finding
+ * 105) and folds it into 512 bins, as read_peaks does for a slot of ours. The last SS_VIEWS overviews are kept, each under its slot and key:
+ * a new sample in the slot (another key) is read again. UI task only, but the job's step. */
+#define SS_VIEWS 2u
+#define SS_FREE 0u
+#define SS_QUEUED 1u
+#define SS_READY 2u
+#define SS_FAILED 3u
+
+typedef struct StockView {
+    volatile u32 state;
+    u32 slot, id, hash, bytes, channels;
+    volatile u32 frames;
+    volatile i32 result;
+} StockView;
+
+static StockView stock_views[SS_VIEWS];
+static spp_peak stock_peaks[SS_VIEWS][SPP_BINS];
+static u8 stock_read[4096];
+static u32 stock_turn;
+
+/* The job's step, in the worker task: the 64-byte header (bytes 4 .. 8: the PCM bytes), then the PCM in 4 KiB reads. */
+static i32 stock_step(u8 *ctx)
+{
+    StockView *v = (StockView *)ctx;
+    spp_peak *p = stock_peaks[v - stock_views];
+    u32 file[4], pcm, frames, first = 0, ch = v->channels;
+    ((volatile u32 *)file)[0] = v->id;
+    ((volatile u32 *)file)[1] = 0;
+    ((volatile u32 *)file)[2] = 0;
+    ((volatile u32 *)file)[3] = 1;
+    spp_clear(p);
+    v->result = DKPOOL_E_READ;
+    if (dk_fw_storage_path_read(stock_read, 64, file) != 64)
+        return 0;
+    pcm = ((u32)stock_read[4] << 24) | ((u32)stock_read[5] << 16) | ((u32)stock_read[6] << 8) |
+          stock_read[7];
+    if (!pcm || pcm % (2u * ch) || v->bytes < 64u || pcm > v->bytes - 64u) {
+        v->result = DKPOOL_E_FORMAT;
+        return 0;
+    }
+    frames = pcm / (2u * ch);
+    while (first < frames) {
+        u32 n = frames - first, bytes;
+        if (n > sizeof(stock_read) / (ch * 2u))
+            n = sizeof(stock_read) / (ch * 2u);
+        bytes = n * ch * 2u;
+        if (dk_fw_storage_path_read(stock_read, bytes, file) != (i32)bytes)
+            return 0;
+        spp_feed(p, frames, first, stock_read, n, ch);
+        first += n;
+    }
+    v->frames = frames;
+    v->result = 0;
+    return 0;
+}
+
+static void stock_done(u8 *ctx, i32 status)
+{
+    StockView *v = (StockView *)ctx;
+    __asm__ volatile("" ::: "memory");
+    v->state = status == 0 && v->result == 0 ? SS_READY : SS_FAILED;
+}
+
+/* The overview of stock slot `slot` (1 .. 0x3ff): its bins into `out` (int16 min/max pairs, as dkpool_peaks) and its frames into `*frames`.
+ * Returns the bin count when it is ready, 0 while the file is read (call again: from a page's draw), or a negative error (no sample in the
+ * slot, a file that cannot be read). */
+int32_t dk_sample_stock_peaks(u32 slot, u8 *out, u32 capacity, u32 *frames)
+{
+    const u32 *k;
+    StockView *v = 0;
+    u32 i;
+    if (!slot || slot >= SP_SLOTS || !(slot & 0x7fu) || !out || !frames)
+        return DKPOOL_E_CONTRACT;
+    k = keys() + slot * SP_KEY_WORDS;
+    if (k[0] == SP_KEY_FREE || k[0] == 0)
+        return DKPOOL_E_NOT_FOUND;
+    for (i = 0; i < SS_VIEWS; i++) {
+        StockView *s = &stock_views[i];
+        if (s->state == SS_FREE || s->slot != slot || s->id != k[0] || s->hash != k[1])
+            continue;
+        if (s->state == SS_QUEUED)
+            return 0;
+        if (s->state == SS_FAILED)
+            return s->result ? s->result : DKPOOL_E_READ;
+        *frames = s->frames;
+        return spp_copy(stock_peaks[i], s->frames, out, capacity);
+    }
+    for (i = 0; i < SS_VIEWS && !v; i++) { /* a free view, else the older one that no job holds */
+        StockView *s = &stock_views[(stock_turn + i) % SS_VIEWS];
+        if (s->state != SS_QUEUED)
+            v = s;
+    }
+    if (!v)
+        return 0;
+    stock_turn++;
+    v->slot = slot;
+    v->id = k[0];
+    v->hash = k[1];
+    v->bytes = k[2];
+    v->channels = stereo_flags()[slot] ? 2u : 1u;
+    v->frames = 0;
+    v->state = SS_QUEUED;
+    if (dkrt_job_post((uintptr_t)stock_step, (uintptr_t)stock_done, (u8 *)v) <= 0) {
+        v->state = SS_FAILED;
+        v->result = DKPOOL_E_READ;
+    }
+    return 0;
+}
+
 /* The table the samples service reads (src/cf/pool_events.h). */
 const void *const sample_pool_info[11] = {
     (const void *)SP_INFO_MAGIC,      (const void *)DKPOOL_VERSION,     (const void *)0,

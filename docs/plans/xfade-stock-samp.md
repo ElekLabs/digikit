@@ -40,8 +40,11 @@ step 1 (grid recording, TRIG held, D turned) plays the locked slot while a plain
 
 ## Differences from stock that remain
 
-- Page 2's waveform: the module cannot read a stock slot's PCM or peaks, so page 2 draws the normalized region with the STRT / LEN
-  markers and the playhead (now a Q24 fraction of the sample from the DSP) but no waveform for a stock slot.
+- Page 2's waveform: `dk_sample_stock_peaks` (device-test import, runtime 0.13.5, implemented by core/sample-pool on DT2) reads the
+  file a stock slot's key names (key word 0, the file system id, through a read handle: finding 105) on the runtime's worker and folds
+  it into 512 bins; the last two slots are kept and a new key reads again. Page 2 draws that overview; there is no detail window for a
+  stock slot (a zoom stretches the overview), unlike the stock page. `tests/waveform.device.test.ts` holds the plot to ONESHOT's on the
+  same slot.
 - The LFO's Sample Slot destination is offered (the machine row has 0xcd on D) and the DSP reads the modulated frame value at each
   note, but no test drives an LFO onto SAMP yet.
 - Fast turns of D: in a burst of encoder events 30 ms apart the stock list moved one row less on XFADE than on ONESHOT once (2 against

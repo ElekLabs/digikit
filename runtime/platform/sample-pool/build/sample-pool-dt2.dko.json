@@ -60,23 +60,30 @@
   },
   {
    "addend": 0,
-   "offset": 16,
+   "offset": 10,
    "section": ".text.dkpool_peaks",
    "symbol": ".sec..text.dkpool_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 58,
+   "offset": 46,
    "section": ".text.dkpool_peaks",
    "symbol": ".sec..bss.peak_ready",
    "type": "cf.32"
   },
   {
-   "addend": 2,
-   "offset": 136,
+   "addend": 0,
+   "offset": 74,
    "section": ".text.dkpool_peaks",
    "symbol": ".sec..bss.peaks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 82,
+   "section": ".text.dkpool_peaks",
+   "symbol": ".sec..text.spp_copy",
    "type": "cf.32"
   },
   {
@@ -98,6 +105,62 @@
    "offset": 26,
    "section": ".text.post",
    "symbol": "dkrt_job_post",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 18,
+   "section": ".text.stock_step",
+   "symbol": ".sec..bss.stock_views",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 48,
+   "section": ".text.stock_step",
+   "symbol": ".sec..bss.stock_peaks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 92,
+   "section": ".text.stock_step",
+   "symbol": ".sec..bss.stock_read",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 98,
+   "section": ".text.stock_step",
+   "symbol": "cf.storage.fn.path.read",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 116,
+   "section": ".text.stock_step",
+   "symbol": ".sec..bss.stock_read",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 164,
+   "section": ".text.stock_step",
+   "symbol": ".sec..text.spp_feed",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 234,
+   "section": ".text.stock_step",
+   "symbol": ".sec..bss.stock_read",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 254,
+   "section": ".text.stock_step",
+   "symbol": ".sec..bss.stock_read",
    "type": "cf.32"
   },
   {
@@ -459,114 +522,219 @@
   },
   {
    "addend": 0,
-   "offset": 238,
+   "offset": 234,
    "section": ".text.step",
    "symbol": "cf.samples.site.record.vector",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 258,
+   "offset": 254,
    "section": ".text.step",
    "symbol": "cf.samples.site.slot.map",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 302,
+   "offset": 298,
    "section": ".text.step",
    "symbol": "cf.samples.site.slot.stereo",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 442,
+   "offset": 430,
    "section": ".text.step",
    "symbol": "sp_dsp_pool_base",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 636,
+   "offset": 622,
    "section": ".text.step",
    "symbol": ".sec..bss.peak_ready",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 674,
+   "offset": 660,
    "section": ".text.step",
    "symbol": "sp_dsp_pool_base",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 740,
+   "offset": 718,
    "section": ".text.step",
    "symbol": ".sec..bss.peaks",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 788,
+   "offset": 766,
    "section": ".text.step",
    "symbol": ".sec..rodata.dkpool_window_step.str1.1",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 826,
+   "offset": 808,
    "section": ".text.step",
    "symbol": ".sec..bss.peak_read",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 832,
+   "offset": 814,
    "section": ".text.step",
    "symbol": "cf.storage.fn.path.read",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 922,
+   "offset": 836,
+   "section": ".text.step",
+   "symbol": ".sec..text.spp_feed",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 886,
    "section": ".text.step",
    "symbol": ".sec..bss.peak_read",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 990,
+   "offset": 908,
    "section": ".text.step",
    "symbol": ".sec..bss.peak_read",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1056,
+   "offset": 934,
    "section": ".text.step",
    "symbol": "cf.storage.fn.path.close",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1074,
+   "offset": 952,
    "section": ".text.step",
    "symbol": "cf.storage.fn.path.close",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1090,
+   "offset": 968,
    "section": ".text.step",
    "symbol": "cf.samples.fn.slot.release",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1110,
+   "offset": 988,
    "section": ".text.step",
    "symbol": "cf.samples.fn.slot.release",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 72,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": "cf.samples.site.slot.keys",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 94,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": ".sec..bss.stock_views",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 102,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": ".sec..bss.stock_views",
+   "type": "cf.32"
+  },
+  {
+   "addend": 28,
+   "offset": 176,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": ".sec..bss.stock_views",
+   "type": "cf.32"
+  },
+  {
+   "addend": 24,
+   "offset": 200,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": ".sec..bss.stock_views",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 232,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": ".sec..bss.stock_peaks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 246,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": ".sec..text.spp_copy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 252,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": ".sec..bss.stock_turn",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 278,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": ".sec..bss.stock_views",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 304,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": "cf.samples.site.slot.stereo",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 310,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": ".sec..bss.stock_turn",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 340,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": ".sec..text.stock_done",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 346,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": ".sec..text.stock_step",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 352,
+   "section": ".text.dk_sample_stock_peaks",
+   "symbol": "dkrt_job_post",
    "type": "cf.32"
   },
   {
@@ -643,6 +811,20 @@
   },
   {
    "align": 2,
+   "hex": "4fefffe87209202f00200680000001ffe2a848d70c3c4a80665e4cd70c3c4fef00184e75222f0024d2884c4010010c81000001ff62e4246f001c266f002843f21c0045f32a004281b2af0030660ed4af00305288b1ef002c66ca60be361a7b517943b8856c0232837b690002b8856f0433430002528160d0428291c860d6",
+   "kind": "text",
+   "name": ".text.spp_feed",
+   "size": 126
+  },
+  {
+   "align": 2,
+   "hex": "2f02226f000c206f00104a89660670d0241f4e754a8867f6200972090680000001ffe2a843f108ff22094c4010012001e588b0af001462d6226f0008548854894280b28067ca3169fffefffe5280588930a9fffc588860ea",
+   "kind": "text",
+   "name": ".text.spp_copy",
+   "size": 88
+  },
+  {
+   "align": 2,
    "hex": "206f0004700220804e75",
    "kind": "text",
    "name": ".text.done",
@@ -678,10 +860,17 @@
   },
   {
    "align": 2,
-   "hex": "4feffff448d7040c246f00102f0a4eb900000000588f4a80670c70f14cd7040c4fef000c4e7520120c80000003ef63ea223c000003ff928041f9000000004a301800675e226a00104a89660470d060cc4aaf001467f6200974090680000001ffe4a843f108ff260020094c4300002600e58bb6af001862d4740be5a9226f0014548920414281d1fc00000000b280678c3368fffefffe5281588832a8fffc588960ea70fd6000ff76",
+   "hex": "2f0a246f00082f0a4eb900000000588f4a80670670f1245f4e7522120c81000003ef63f0203c000003ff908141f9000000004a3008006724720be3a82f2f00102f2f00102f2a00100680000000002f004eb9000000004fef001060ba70fd60b6",
    "kind": "text",
    "name": ".text.dkpool_peaks",
-   "size": 168
+   "size": 96
+  },
+  {
+   "align": 2,
+   "hex": "206f00044aaf000866064aa8001c6706700320804e75700260f8",
+   "kind": "text",
+   "name": ".text.stock_done",
+   "size": 26
   },
   {
    "align": 2,
@@ -689,6 +878,13 @@
    "kind": "text",
    "name": ".text.post",
    "size": 52
+  },
+  {
+   "align": 2,
+   "hex": "4fefffc8700148d75cfc2c6f003c240e048200000000ed8a2f6e0008002842af002c42af0030246e00142f400034068200000000200220420680000008004241425058883141fffeb08866f27afd2d45001c486f00284878004048790000000047f9000000004e934fef000c7240b280664a2039000000004a80673a280a2c00d8844c4460034c4460064a836628222e00107a3fba81641e0681ffffffc0b081621449f900000000bc83621c2d46001842ae001c600670fb2d40001c4cd75cfc42804fef00384e752a3c000010004c44500520069083b08564022a002e044c057800486f00282f074879000000004e934fef000cbe8066c42f0a2f054879000000002f032f062f024e94d6854fef00186096",
+   "kind": "text",
+   "name": ".text.stock_step",
+   "size": 274
   },
   {
    "align": 1,
@@ -734,10 +930,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56ff80206e000848d73cfc4aa8000c6600043a262800084a83670a70f1214000046000008a428049eeffe045eeffd042b40800721042b208005880b28066f02f0a2a6e000848790000000047f9000000004bed00242f0d4e934fef000c4a80670c78ff206e00082144000460402f0a4878000c486effc44eb9000000002f0c2f2effd028004eb9000000002f0a24004eb9000000004fef0018700cb08466044a826716206e000872fd214100044cee3cfcff8042804e5e4e75226e00082f2900102f0c4eb900000000508f72ffb280660478f0608e4a80670a206e000870fd6000ff3c226e0008242effc845f900000000206900202342001c28522269001045f90000000024522a329c004a856c0670fb6000012a282c000472342d54ffbc98aeffbc4c414004ba8464e445f90000000024521832980038446700014e78024a8267cc2c042e02dc862d46ffb422064c4170064c4170072d47ffb84a8666b02e2effe8723fb28764a60687ffffffc0be82659c7e344c075800246effbcd5c52e2a00144a8767882a024c445005320c246a00102d4affc04a01670000f42207e2892841b2856500ff6845f45820b5c76200ff5e222effc0068100000000244149ecfc2045ea0020d9c12a0a06857ffffc000c851fffffff620c220a7e03c2874a81670000d24285247c8000000021450008d5ccb5fc1fffffff6216220c7e03c2874a81660c2e0ae48f2c070686100000002e3c0000bb802146000c216effb8001021470014214400184a856700fee24a866700fedcb4aeffb46500fed4246e0008254000044aaa0004660001f22089216a00140004b3fc000003ef6308282800104a84665c74fb4a8257c2206e0008203c000003ff90a8001041f9000000004482118208006000fe2678016000feb2068500000040ba876200fe76222effc00681000000002441284145ea004049ecfc406000ff16e48d0685100000006000ff282228001820015380e2882d41ffb04a806692203c000003ff7e0b9089efa82440d5fc00000000200a204a0680000008004241425058883141fffeb08866f242aefff02a0e0685fffffff02f0542aefff448790000000042aefff82f0d42aefffc4e934fef000c24004a806600010a2f057e404878004048790000000049f9000000004e944fef000c2c2effb0dc862d46ffb4be80660000d6200472090680000001ffe2a82d40ffb8206e00084aa80008660000a82c2effb4203c000010004c4600002c049c83b08664022c003e2effb62f05cec62f074879000000004e944fef000cbe8066744aaeffb8676642aeffac42aeffa8222effb8206effa8d1c320084c4100000c80000001ff624643f20c00202effac9bcdd0802040d1fc0000000036587f51734bbe816f02328b7f690002be816c04334b0002528dbbeeffb066e0222effb052aeffa8d3aeffacbcaeffa866a2d686b6846500ff502f054eb900000000588fb6846700fe3e600a2f054eb900000000588f74fd6000fe2c2f094eb900000000588f6000fc64226e00082f2900104eb900000000246e000842aa000460e2",
+   "hex": "4e56ff88206e000848d73cfc4aa8000c660003c0242800084a82670a70f1214000046000008a428049eeffe045eeffd042b40800721042b208005880b28066f02f0a206e000848790000000047f90000000041e800242f082d48ffb84e934fef000c4a80670870ff206e000860b02f0a4878000c486effc44eb9000000002f0c2f2effd028004eb9000000002f0a26004eb9000000004fef0018700cb08466044a83671672fd206e0008214100044cee3cfcff8842804e5e4e75226e00082f2900102f0c4eb900000000508f224070ffb089660472f060ce4a89670470fd6088246e0008202effc849f900000000206a00202540001c2614246a001049f90000000028542834ac004a846c08327cfffb6000011e284372342a54262c0004968d4c413003b88364e449f90000000028541e34a8006700014676024a8067ce2c032200dc864c4610054c4610012d46ffb02d41ffc04a8566b42c2effe8723fb28664aa0686ffffffc0bc8065a07c344c06480049f548002c2c00144a86678e28004c434004286c00102d4cffb44a07670000f22e06e28f2847be846500ff704bf44820bbc66200ff66222effb40681000000002a4149ecfc204bed0020d9c1280d06847ffffc000c841fffffff620c220d7c03c2864a81670000d042842c0c068680000000214400080c861fffffff62142e0c7203ce814a87660ae48e2a060685100000002e3c0000bb802145000c216effc0001021470014214300184a846700feec4a856700fee6b0aeffb06500fede286e0008294900044aac000466000186208a216c00140004b5fc000003ef63082a2800104a85665c76fb4a8357c3206e0008203c000003ff90a8001041f9000000004483118308006000fe3476016000feba068400000040b8866200fe80222effb40681000000002a4128414bed004049ecfc406000ff18e48c0684100000006000ff2a28680018200c5380e2886698283c000003ff760b988ae7ac068400000000200420440680000008004246425058883146fffeb08866f242aefff02c0e0686fffffff02f0642aefff448790000000042aefff842aefffc2f2effb84e934fef000c26004a80660000a42e0cde872f064878004048790000000047f9000000004e934fef000c72402d47ffbcb28066724bf900000000206e00084aa8000866502e2effbc203c000010004c4700002e059e82b08764022e00302effbe2f06c0c72f0048790000000024404e934fef000cb5c0661c2f0c2f074879000000002f022f052f044e95d4874fef0018b48565a62f064eb900000000588fb4856700feaa600a2f064eb900000000588f76fd6000fe982f0a4eb900000000588f6000fcde226e00082f2900104eb900000000246e000842aa000460e2",
    "kind": "text",
    "name": ".text.step",
-   "size": 1124
+   "size": 1002
   },
   {
    "align": 2,
@@ -748,10 +944,45 @@
   },
   {
    "align": 2,
+   "hex": "4fefffe048d71c3c226f00242009262f00285380266f00302f6f002c001c0c80000003fe6200016e2009727fc0814a80670001624a836700015c4a8b67000156200974fde98845f9000000002052d1c0281020045380b48065000140243c00000000428145f9000000002001eb884ab2080067162842b3d46610b8ac0004660a2a280004baac000867100682000000207001b0816764720160d07401b4b20800670000e678032040b8b208006618d1fc000000004a90670000e820104cd71c3c4fef00204e75d1fc00000000269020102f43002c4cd71c3c2f400028700be1a92f6f001c00300681000000002f4100244fef00204ef90000000024390000000070017801c08252822600eb8bb8b2380067662443d5fc00000000254900042550000825680004000c25680008001041f90000000023c20000000020504a3098006702720225410014720142aa001824812f0a4879000000004879000000004eb9000000004fef000c4a806e1c7003248070fd2540001c601070017a01c0822600eb8bbab23800660642806000ff30eb882440608070d06000ff2470ff6000ff1e70fd6000ff18",
+   "kind": "text",
+   "name": ".text.dk_sample_stock_peaks",
+   "size": 422
+  },
+  {
+   "align": 2,
    "hex": "444b535000000001000000000000000000000000000000000000000000000000000000000000000000000000",
    "kind": "data",
    "name": ".rodata.sample_pool_info",
    "size": 44
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.stock_turn",
+   "size": 4
+  },
+  {
+   "align": 1,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.stock_read",
+   "size": 4096
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.stock_peaks",
+   "size": 4096
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.stock_views",
+   "size": 64
   },
   {
    "align": 2,
@@ -817,7 +1048,7 @@
    "size": 4672
   }
  ],
- "source_sha256": "7c48fe735a02895967baf161604e68e6dae58623b20043bdd4452d37b9d27624",
+ "source_sha256": "6b2aff8304fe8c5ff321657c1faeac2a3788734644d5b395cafed4cc887246b2",
  "symbols": [
   {
    "global": false,
@@ -859,6 +1090,30 @@
    "global": false,
    "name": ".sec..bss.slot_token",
    "section": ".bss.slot_token",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.stock_peaks",
+   "section": ".bss.stock_peaks",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.stock_read",
+   "section": ".bss.stock_read",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.stock_turn",
+   "section": ".bss.stock_turn",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.stock_views",
+   "section": ".bss.stock_views",
    "value": 0
   },
   {
@@ -953,8 +1208,32 @@
   },
   {
    "global": false,
+   "name": ".sec..text.spp_copy",
+   "section": ".text.spp_copy",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.spp_feed",
+   "section": ".text.spp_feed",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..text.step",
    "section": ".text.step",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.stock_done",
+   "section": ".text.stock_done",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.stock_step",
+   "section": ".text.stock_step",
    "value": 0
   },
   {
@@ -1033,6 +1312,12 @@
    "global": false,
    "name": "current",
    "section": ".text.current",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_sample_stock_peaks",
+   "section": ".text.dk_sample_stock_peaks",
    "value": 0
   },
   {
@@ -1187,8 +1472,56 @@
   },
   {
    "global": false,
+   "name": "spp_copy",
+   "section": ".text.spp_copy",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "spp_feed",
+   "section": ".text.spp_feed",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "step",
    "section": ".text.step",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "stock_done",
+   "section": ".text.stock_done",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "stock_peaks",
+   "section": ".bss.stock_peaks",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "stock_read",
+   "section": ".bss.stock_read",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "stock_step",
+   "section": ".text.stock_step",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "stock_turn",
+   "section": ".bss.stock_turn",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "stock_views",
+   "section": ".bss.stock_views",
    "value": 0
   },
   {
@@ -1208,8 +1541,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "1494",
-  "isa_check": "73ee412aedb6a62bf47502137ec5c67db8e8e288122ceb68e6e095f54bb58ac1",
+  "instructions_redecoded": "1738",
+  "isa_check": "bccafc458ed83bebeebe0e5e8af53f69256760816a04709013ddfd49141f98b6",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

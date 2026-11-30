@@ -1500,6 +1500,16 @@ context = "any"
 sig = "u32 (u32 clear, u32 set)"
 doc = "The run-time switches of the speed levers: one RAM word, both bits set at boot, never saved. Clears the bits of `clear`, then sets the bits of `set` (other bits are ignored; both 0 only reads) and returns the new word. Bit 0: hash once (the store's received bytes are not hashed, the card read-back is the only hash); bit 2: the read-back hash overlaps the next card read. The other two switches of the usb-fast STATUS 'S' mask live in their adapters (bit 1 `dk_usb_bulk_ring`, bit 3 `dk_sdhc_large_ctl`), not in this word. See <dk/platform/debug.h>."
 
+[[import]]
+name = "dk_sample_stock_peaks"
+service = "runtime"
+since = "0.13.5"
+context = "ui"
+sig = "i32 (u32 slot, void *out, u32 capacity, u32 *frames)"
+doc = "Device-test build. The overview of stock sample slot `slot` (1 .. 1023, the value of a stock SAMP knob): PCM16 min/max pairs as dk_sample_pool_peaks (at most 512 bins, `capacity` in bytes) and the sample's frames into `*frames`. Returns the bin count when ready, 0 while the slot's file is read in the background (call again, from a page's draw), or a negative error (an empty slot, a file that cannot be read). The last two slots asked for are kept; a new sample in a slot is read again. DK_E_MISSING without core/sample-pool's stock overview (Digitakt II only)."
+requires = "core/sample-pool"
+absent = "missing"
+
 [log]
 f_error = 1        # flags bit 0: error (kept even when debug is off)
 f_keep = 16        # flags bit 4: notable (kept in the small ring even when debug is off, whatever the level and kind): a producer sets it on an event that a test or a late debug module is to find

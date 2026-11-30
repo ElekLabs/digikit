@@ -68,8 +68,9 @@ sample, YES selects, NO leaves, FUNC + YES goes to the +Drive (quick assign: pre
 p-locks and the LFO's Sample Slot like stock. The DSP's note-on reads the track's slot from the frame copy (knob 3, `& 0x3ff`) and plays
 it from the stock DSP slot table (`src/dsp/stock_sample.inc`; core/dyndsp exports the table and its pool base). SAMP OFF is silent (it
 falls back to the module pool's entry 0, which only the DSP rig fills). The module pool, list and picker of the upstream build are gone;
-page 2's waveform needs a peak source for a stock slot (docs/plans/xfade-stock-samp.md), so page 2 shows the markers and the playhead (the
-DSP stores it as a Q24 fraction of the sample) over the normalized region.
+page 2 draws the stock slot's waveform from `dk_sample_stock_peaks` (a device-test import: core/sample-pool reads the file the slot's key
+names in the background, `src/stock_view.c`; a zoom stretches that overview), with the markers and the playhead (the DSP stores it as a
+Q24 fraction of the sample).
 
 ## PARA (device-test build)
 
@@ -98,4 +99,5 @@ plays without a playhead.
   Tables: `uv run python -m tools.devtools.rig_refs modules/machine/jrs/xfade`.
 - `pnpm nx:pilot run jrs/xfade:test-device`: the playhead on page 2 (`tests/playhead.device.test.ts`), and
   the stock SAMP (`tests/samp-list.device.test.ts`: the same keys on XFADE and on a stock ONESHOT track give the same screens and slot,
-  quick assign, preview, a p-locked slot).
+  quick assign, preview, a p-locked slot), page 2's waveform against ONESHOT's on the same slot (`tests/waveform.device.test.ts`) and
+  pattern changes to another kit, DIRECT JUMP, STOP / PLAY and fast picks against a stock ONESHOT track (`tests/xfade-jump.device.test.ts`).
