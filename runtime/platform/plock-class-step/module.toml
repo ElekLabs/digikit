@@ -21,16 +21,35 @@ ports = ["dt2-1.17", "dn2-1.12"]
 # replaces the step call of +0x4c: with FUNC held and a step function in the code's class row it calls that function as +0x2c does; otherwise the stock
 # step runs. See src/hook.s.
 
+# DN2 1.12: this hook alone. DT2 1.17: one object with the TRK hook and the FUNC lead-in below, which share hook.s's flag `plock_stepped`.
 [[object]]
 path = "build/plock-class-step.dko.json"
 sources = ["src/hook.s"]
 place = "cf.expansion"
+devices = ["dn2"]
 
 [object.externs]
 pcs_key_down = "cf.input.fn.key_down"
 pcs_value_class = "cf.param.fn.value_class"
 pcs_table = "cf.param.data.descriptor_table"
 pcs_site = "cf.param.site.lock_delta.step_call"
+
+[[object]]
+path = "build/plock-dt2.dko.json"
+sources = ["src/hook.s", "src/trk.s", "src/lead_in.s"]
+place = "cf.expansion"
+devices = ["dt2"]
+
+[object.externs]
+pcs_key_down = "cf.input.fn.key_down"
+pcs_value_class = "cf.param.fn.value_class"
+pcs_table = "cf.param.data.descriptor_table"
+pcs_site = "cf.param.site.lock_delta.step_call"
+pts_key_down = "cf.input.fn.key_down"
+pts_value_class = "cf.param.fn.value_class"
+pts_table = "cf.param.data.descriptor_table"
+pts_site = "cf.param.site.lock_set.range_call"
+pli_site = "cf.param.site.page_turn.lead_in"
 
 [[op]]
 op = "hook"
@@ -44,18 +63,6 @@ resource = "cf.param.site.lock_delta.step_call"
 # held the delta is the coarse one, so FUNC + TUNE jumps by a coarse add instead of one octave. The second hook gives that edit the same class step.
 # See src/trk.s. DT2 only: the DN2 1.12 site is not declared.
 
-[[object]]
-path = "build/plock-trk-step.dko.json"
-sources = ["src/trk.s"]
-place = "cf.expansion"
-devices = ["dt2"]
-
-[object.externs]
-pts_key_down = "cf.input.fn.key_down"
-pts_value_class = "cf.param.fn.value_class"
-pts_table = "cf.param.data.descriptor_table"
-pts_site = "cf.param.site.lock_set.range_call"
-
 [[op]]
 op = "hook"
 hook = "cf.param.hook.lock_set_step"
@@ -64,3 +71,16 @@ devices = ["dt2"]
 
 [[claim]]
 resource = "cf.param.site.lock_set.range_call"
+
+# The FUNC lead-in: the page turn re-arms the encoder's lead-in after a class step only when SoundParameterSet +0x2c reports one, so the lock edits above
+# stepped once per encoder event, several octaves per detent. The third hook re-arms it when they took a class step in that event (their flag
+# `plock_stepped`): one step per detent, as without a trig. See src/lead_in.s. DT2 only (the DN2 1.12 site is not declared).
+
+[[op]]
+op = "hook"
+hook = "cf.param.hook.page_turn_lead_in"
+to = "plock_lead_in_hook"
+devices = ["dt2"]
+
+[[claim]]
+resource = "cf.param.site.page_turn.lead_in"

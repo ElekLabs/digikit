@@ -490,6 +490,12 @@ pub mod midi {
 
 pub mod page {
     unsafe extern "C" {
+        /// The value a parameter page shows for `code` (DT2 0x4006aa32): with a trig held (grid recording) the held step's p-lock, found through the sequencer's held-step walk, and `*locked` set; else page vtable +0x54 (view, code, held step or -1), the base value. The stock page widgets draw through it, so a held trig shows its locks live.
+        #[link_name = "cf.page.fn.display_value"]
+        pub fn display_value(view: *mut u8, code: u32, locked: *mut u8) -> i32;
+    }
+
+    unsafe extern "C" {
         /// DN2 browser-selected sound from view+0x68 and the selected-sound index, as used by its draw and parameter mapper.
         #[link_name = "cf.page.fn.native_library_sound"]
         pub fn native_library_sound(sounds: *mut u8, index: u32) -> *mut u8;
@@ -549,7 +555,11 @@ pub mod param {
         pub fn set_value(obj: *const u8, code: u32, raw: i32, track: u32, notify: u32, record: u32, redraw: u32) -> u32;
     }
 
-    // cf.param.fn.value_class: no sig yet
+    unsafe extern "C" {
+        /// the accessor of the second per-code table (0x44-byte value-class objects built at boot): `move.l 4(sp),D0; cmpi.l #0x113,D0`
+        #[link_name = "cf.param.fn.value_class"]
+        pub fn value_class(code: u32) -> *mut u8;
+    }
 
     unsafe extern "C" {
         /// the parameter table (60-byte rows), by the signature of its reader. The lfo service reads its address to name the stock rows of the WAVE parameters (`cf.lfo.data.wave_row.N`) in the RAM copy that `core/rows` makes.
@@ -758,6 +768,14 @@ pub mod samples {
         /// The 4-byte address literal of the stereo flags of loaded slots, one byte per slot (the stock accessor reads it).
         #[link_name = "cf.samples.site.slot.stereo"]
         pub static SLOT_STEREO: u8;
+    }
+}
+
+pub mod seq {
+    unsafe extern "C" {
+        /// Address operand of `move.l tempo.l,d0` in the clock's tempo writer (source, tempo, notify; DT2 0x40138f74, +0x20): it points to the clock's effective tempo word, BPM x 120 (14400 = 120 BPM), the value the sequencer runs at (project or pattern tempo, a temporary change, an external clock), clamped 0xe10 .. 0x8ca0. DT2 0x402b67fc (docs/plans/machine-param-step-and-tempo.md section 2.1). `dk_machine_tempo` reads it.
+        #[link_name = "cf.seq.data.tempo_operand"]
+        pub static TEMPO_OPERAND: u8;
     }
 }
 

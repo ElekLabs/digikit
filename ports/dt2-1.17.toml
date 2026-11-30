@@ -1207,6 +1207,16 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.page.fn.display_value"
+cpu = "cf"
+kind = "code"
+addr = 0x4006aa32
+len = 4
+sha256 = "f467eea18c7c737d4ccb9cf58c66adb26f524f460267d95fe322a0cf1b687ccc"
+mark = "D"
+rule = "fw/page:cf_func"
+
+[[anchor]]
 name = "cf.page.fn.native_track_sound"
 cpu = "cf"
 kind = "code"
@@ -1423,6 +1433,16 @@ kind = "code"
 addr = 0x4006c43e
 len = 6
 sha256 = "d33f9eba9ce47f46444f16cce1169e5c6b678fd58003561c75bcd7d77376169b"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.site.page_turn.lead_in"
+cpu = "cf"
+kind = "code"
+addr = 0x4006cd5e
+len = 6
+sha256 = "4b2a07322871696b3a7f29aaa7e3305db428da92c7b916ee7c7577cf023cb000"
 mark = "D"
 rule = "fw/param:cf_func"
 
@@ -2932,6 +2952,16 @@ len = 4
 sha256 = "d584d7ed7425401390637b4a69ae9697bc60ad8ef83ac63dd7563ec0a62586bd"
 mark = "D"
 rule = "fw/samples:cf_func"
+
+[[anchor]]
+name = "cf.seq.data.tempo_operand"
+cpu = "cf"
+kind = "code"
+addr = 0x40138f96
+len = 4
+sha256 = "f36502df4b47011deb547ee61a4ccd3f0f6122d5b8c6b4dcb5de35d1fe866812"
+mark = "D"
+rule = "fw/seq:cf_func"
 
 [[anchor]]
 name = "cf.seq.fn.program_change"
@@ -5085,6 +5115,12 @@ clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 [[hook]]
 name = "cf.param.hook.lock_step"
 site = "cf.param.site.lock_delta.step_call"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.param.hook.page_turn_lead_in"
+site = "cf.param.site.page_turn.lead_in"
 mode = "replace"
 clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 

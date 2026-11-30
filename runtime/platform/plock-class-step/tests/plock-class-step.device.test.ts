@@ -171,8 +171,9 @@ async function scenario(rt: Rt, d: Device): Promise<Result> {
 
 /** The TRK lock setter's store call (`cf.param.site.lock_set.range_call` + 0x38, `jsr (a0)` with a0 the plain setter): the stack holds obj, code, value, step. */
 const TRK_STORE = 0x38;
-/** Bound of 4-detent events of one sweep: ten octaves with the filter's first counts swallowed. */
-const SWEEP_EVENTS = 48;
+/** Bound of 4-detent events of one sweep: ten octaves with the filter's first counts swallowed, and with the FUNC lead-in after each step (the stock
+ * swallows the events of the next few encoder ticks, as without a trig). */
+const SWEEP_EVENTS = 160;
 /** Events past the first write at the range end that must not move the value. */
 const PAST_END = 6;
 /** Every fifth event of a sweep is a fast 16-detent turn (the stock encoder scales it up), so the ends also see a large delta. */
@@ -226,6 +227,54 @@ async function ends(rt: Rt, d: Device, enc: string, tune: CodeInfo) {
   await rt.ui.tap('RECORD', { until: { ms: 200, why: REDRAW } });
   await rt.session.expectNoFault('TRK and range-end gestures');
   return { trkDown, trkUp, trkFine, trigDown, trigUp };
+}
+
+/** Encoder events of one burst and their gap: a fast turn sends events closer than the FUNC lead-in (4 ticks of the encoder's 10 ms timer). */
+const BURST = 8;
+const BURST_GAP_MS = 10;
+
+/**
+ * FUNC + `enc` with `hold` held (nothing, TRK or the trig): BURST one-detent events BURST_GAP_MS apart, then a pause. The count of class steps the path wrote
+ * (writes of the TUNE code at that path's store). The stock re-arms the lead-in after each step of the turn without a trig, so a burst makes few steps; the
+ * lock edits must make as many.
+ */
+async function burst(rt: Rt, d: Device, enc: string, dir: 1 | -1, hold: 'NONE' | 'TRK' | 'TRIG', code: number): Promise<number> {
+  const c = rt.session.client;
+  const probe =
+    hold === 'TRK'
+      ? { pc: anchor(d, 'cf.param.site.lock_set.range_call') + TRK_STORE, label: 'w', stack: 3, at: 1 }
+      : hold === 'TRIG'
+        ? { pc: anchor(d, 'cf.param.site.lock_delta.step_call') + 0xc, label: 'w', stack: 3, at: 1 }
+        : { pc: anchor(d, 'cf.param.fn.set_value'), label: 'w', stack: 4, at: 2 };
+  if (hold !== 'NONE') await panelKey(rt.session, hold === 'TRK' ? 'TRK' : TRIG, true);
+  await panelKey(rt.session, FUNC_KEY, true);
+  await rt.ui.wait({ ms: 100, why: SETTLE });
+  await bounded(() => c.inputTurn(encoder(enc), dir));
+  await rt.ui.wait({ ms: 600, why: 'the FUNC lead-in of the encoder runs out' });
+  await c.pcProbeClear();
+  await c.pcProbeSet({ keep: 64, probes: [{ pc: probe.pc, label: probe.label, stack: probe.stack }] });
+  for (let i = 0; i < BURST; i++) {
+    await bounded(() => c.inputTurn(encoder(enc), dir));
+    await rt.ui.wait({ ms: BURST_GAP_MS, why: 'a fast turn: events closer than the lead-in' });
+  }
+  await rt.ui.wait({ ms: 300, why: SETTLE });
+  const hits = (await c.pcProbeReport()).probes[0]!.hits.filter((h) => Number(h.stack[probe.at]) >>> 0 === code);
+  await c.pcProbeClear();
+  await panelKey(rt.session, FUNC_KEY, false);
+  if (hold !== 'NONE') await panelKey(rt.session, hold === 'TRK' ? 'TRK' : TRIG, false);
+  await rt.ui.wait({ ms: 200, why: SETTLE });
+  console.log(`PCS ${d} burst ${hold} dir=${dir} steps ${hits.length}`);
+  return hits.length;
+}
+
+/** Steps of an up and a down burst on each path (TRK edits every step: its count is per step 1, the stored lock's). */
+async function bursts(rt: Rt, d: Device, enc: string, code: number) {
+  const n = async (hold: 'NONE' | 'TRK' | 'TRIG') => (await burst(rt, d, enc, 1, hold, code)) + (await burst(rt, d, enc, -1, hold, code));
+  const plain = await n('NONE');
+  await rt.ui.tap('RECORD', { until: { ms: 200, why: REDRAW } });
+  const trig = await n('TRIG');
+  await rt.ui.tap('RECORD', { until: { ms: 200, why: REDRAW } });
+  return { plain, trig };
 }
 
 /** One octave per writing event in `dir`, then the range end held: every value on the octave grid and in range, each move 12 semitones. */
@@ -284,6 +333,11 @@ cardRigs('plock-class-step', { roots: FIX }, (h) => {
       expectOctaveSweep(e.trigDown, -1, r.tune, 'trig + FUNC + TUNE down');
       expectOctaveSweep(e.trigUp, 1, r.tune, 'trig + FUNC + TUNE up');
       // without FUNC the TRK edit keeps the stock add: from the top a fine step down (less than an octave, off the grid)
+      // a fast turn: the lock edit makes as many steps as the turn without a trig (the stock lead-in after each step), not one per event
+      const b = await bursts(rt, h.device, TUNE_ENC.get(h.device)!, r.tune.code);
+      expect(b.plain, `a burst without a trig steps at least once each way ${JSON.stringify(b)}`).toBeGreaterThanOrEqual(2);
+      expect(b.plain, `the burst is faster than the lead-in ${JSON.stringify(b)}`).toBeLessThan(2 * BURST);
+      expect(b.trig, `trig + FUNC + TUNE: the steps of the turn without a trig ${JSON.stringify(b)}`).toBe(b.plain);
       const fine = e.trkFine[0]!;
       expect(fine < r.tune.max && fine > r.tune.max - 12 * 256 && !onOctave(fine), `TRK + TUNE without FUNC: a fine step ${JSON.stringify(e.trkFine)}`).toBe(true);
     },

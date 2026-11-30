@@ -51,6 +51,8 @@ plock_trk_step_hook:
     move.l  %d1,%d0
 2:
     lea     24(%sp),%sp
+    moveq   #1,%d1
+    move.b  %d1,plock_stepped       | a class step: the page turn re-arms the FUNC lead-in (lead_in.s)
     jmp     pts_site+0x26
 .Lstock:
     move.l  %d3,-(%sp)

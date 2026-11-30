@@ -8918,6 +8918,42 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4006aa32",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_page_display_value",
+        "rust": "dkfw::page::display_value"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The value a parameter page shows for `code` (DT2 0x4006aa32): with a trig held (grid recording) the held step's p-lock, found through the sequencer's held-step walk, and `*locked` set; else page vtable +0x54 (view, code, held step or -1), the base value. The stock page widgets draw through it, so a held trig shows its locks live.",
+      "file": "devices/fw/page.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.page.fn.display_value",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "i32 (u8 *view, u32 code, u8 *locked)",
+      "subsystem": "page",
+      "users": [
+        "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x4003e426",
@@ -10617,10 +10653,12 @@
           "offset": 0
         }
       },
+      "sig": "u8 *(u32 code)",
       "subsystem": "param",
       "users": [
         "core/rows",
-        "core/plock-class-step"
+        "core/plock-class-step",
+        "core/services/machines"
       ],
       "was": [
         "cf.param.fn.t2",
@@ -10706,6 +10744,45 @@
         ]
       },
       "site": "cf.param.site.lock_delta.step_call",
+      "subsystem": "param",
+      "users": [
+        "core/plock-class-step"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4006cd5e"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Parameter page turn, FUNC lead-in: a module may re-arm the encoder's lead-in after a class step the stock flag does not report (the TRK and trig-held lock edits), exit 1, or skip it, exit 2.",
+      "file": "devices/fw/param.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.param.hook.page_turn_lead_in",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "d2",
+          "d7",
+          "a6"
+        ]
+      },
+      "site": "cf.param.site.page_turn.lead_in",
       "subsystem": "param",
       "users": [
         "core/plock-class-step"
@@ -10823,6 +10900,37 @@
           "kind": "cf_func",
           "len": 6,
           "offset": 292
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/plock-class-step"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4006cd5e",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The FUNC lead-in re-arm of the parameter page turn (ParameterPageView slot 17, DT2 0x4006cb14): `tst.b -$25(a6); beq.b +$c` (6 bytes) after the setter of every path, d2 the code, d3 the encoder index, d5 the encoder block, d7 the FUNC flag (FUNC held, code not 0x2c). With the flag byte set (SoundParameterSet +0x2c took a class step) site + 6 re-arms the encoder's lead-in (`0x40111edc(block, index)`: 4 ticks of its 10 ms timer swallow the next events), so FUNC + turn moves one class step per detent; else site + 0x12.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.page_turn.lead_in",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 586
         }
       },
       "subsystem": "param",
@@ -14864,6 +14972,41 @@
       "subsystem": "samples",
       "users": [
         "core/sample-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40138f96",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_seq_tempo_operand",
+        "rust": "dkfw::seq::TEMPO_OPERAND"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Address operand of `move.l tempo.l,d0` in the clock's tempo writer (source, tempo, notify; DT2 0x40138f74, +0x20): it points to the clock's effective tempo word, BPM x 120 (14400 = 120 BPM), the value the sequencer runs at (project or pattern tempo, a temporary change, an external clock), clamped 0xe10 .. 0x8ca0. DT2 0x402b67fc (docs/plans/machine-param-step-and-tempo.md section 2.1). `dk_machine_tempo` reads it.",
+      "file": "devices/fw/seq.toml",
+      "kind": "data",
+      "mark": "D",
+      "name": "cf.seq.data.tempo_operand",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 34
+        }
+      },
+      "subsystem": "seq",
+      "users": [
+        "core/services/machines"
       ],
       "was": []
     },
@@ -26755,14 +26898,14 @@
       "name": "midi"
     },
     {
-      "count": 34,
+      "count": 35,
       "cpu": "cf",
       "file": "devices/fw/page.toml",
       "meaning": "parameter and FX pages",
       "name": "page"
     },
     {
-      "count": 11,
+      "count": 13,
       "cpu": "cf",
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",
@@ -26797,7 +26940,7 @@
       "name": "samples"
     },
     {
-      "count": 5,
+      "count": 6,
       "cpu": "cf",
       "file": "devices/fw/seq.toml",
       "meaning": "the sequencer: the step interrupt, the pattern change and the play positions",

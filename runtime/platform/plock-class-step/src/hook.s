@@ -8,6 +8,11 @@
 | d0 = invoker(row + 0x34, value, delta, min, max, default) with min, max and default from the descriptor row (+8), as SoundParameterSet
 | +0x2c does. Otherwise d0 = the stock step. Then the displaced moves
 | and back to the store (site + 6).
+    .bss
+    .globl plock_stepped
+plock_stepped:
+    .space  2                       | set by a class step of the lock edits; lead_in.s takes it
+
     .text
     .even
     .globl plock_class_step_hook
@@ -52,6 +57,8 @@ plock_class_step_hook:
     move.l  %d1,%d0
 2:
     lea     24(%sp),%sp
+    moveq   #1,%d1
+    move.b  %d1,plock_stepped       | a class step: the page turn re-arms the FUNC lead-in (lead_in.s, DT2)
     bra.s   .Lstore
 .Lstock:
     jsr     (%a3)

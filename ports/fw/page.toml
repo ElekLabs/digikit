@@ -62,6 +62,16 @@ mark = "D"
 users = ["core/runtime", "core/services/machines"]
 doc = "The track of a parameter page: called with the page's reference at view+0x74, it returns the track number (the stock code clamps it to 0 to 15 and uses it as the track index into the project's sound array, FUN_40035cca on the Digitakt II). Same function body on both devices (DT2 0x4004abb8, DN2 0x40046bfe)."
 
+[[fn]]
+name = "cf.page.fn.display_value"
+cpu = "cf"
+devices = ["dt2"]   # DN2 1.12: not looked up yet (its cfdb is not built); the native pages then read the base value
+sig = "i32 (u8 *view, u32 code, u8 *locked)"
+rule = { kind = "cf_func", hash = "06835cc4e6ed1c9bd7a0e77ac5fcdf59", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/machines"]
+doc = "The value a parameter page shows for `code` (DT2 0x4006aa32): with a trig held (grid recording) the held step's p-lock, found through the sequencer's held-step walk, and `*locked` set; else page vtable +0x54 (view, code, held step or -1), the base value. The stock page widgets draw through it, so a held trig shows its locks live."
+
 [[site]]
 name = "cf.page.site.filter_graph_test"
 was = ["cf.fxpages.graph", "cf.page.site.graph"]

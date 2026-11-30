@@ -6,6 +6,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/* The value a parameter page shows for `code` (DT2 0x4006aa32): with a trig held (grid recording) the held step's p-lock, found through the sequencer's held-step walk, and `*locked` set; else page vtable +0x54 (view, code, held step or -1), the base value. The stock page widgets draw through it, so a held trig shows its locks live. */
+int32_t dk_fw_page_display_value(uint8_t *view, uint32_t code, uint8_t *locked) __asm__("cf.page.fn.display_value");
 /* DN2 browser-selected sound from view+0x68 and the selected-sound index, as used by its draw and parameter mapper. */
 uint8_t * dk_fw_page_native_library_sound(uint8_t *sounds, uint32_t index) __asm__("cf.page.fn.native_library_sound");
 /* DN2 selected-sound/browser index of MultiSourcePageView (not page index); values below 0x80 select the browser sound instead of the current track sound. */

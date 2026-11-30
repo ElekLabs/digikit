@@ -38,7 +38,8 @@ cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "254d9fca9141d9a4f7f2308730fafa3a", offset = 0x0, len = 10 }
 rule.dn2 = { kind = "cf_func", hash = "ad9a012d7c22efe3de4430746f3ad4cf", offset = 0x0, len = 10 }
 mark = "D"
-users = ["core/rows", "core/plock-class-step"]
+users = ["core/rows", "core/plock-class-step", "core/services/machines"]
+sig = "u8 *(u32 code)"
 doc = "the accessor of the second per-code table (0x44-byte value-class objects built at boot): `move.l 4(sp),D0; cmpi.l #0x113,D0`"
 
 [[site]]
@@ -58,6 +59,15 @@ rule = { kind = "cf_func", hash = "5441b4f3569c13b6cf8f7f1ad7596680", offset = 0
 mark = "D"
 users = ["core/plock-class-step"]
 doc = "The add and clamp of the TRK lock setter (page vtable +0x5c, DT2 0x4006c31a, DN2 0x40066c76; TRK + turn, every step it edits): `move.l d3,-(a7); lea $30(a7),a0` (6 bytes) before the range call, d3 the code, d4 the step's value, d2 the step, the delta at 0x48(sp). The clamped value then goes (d0) to the store at site + 0x26."
+
+[[site]]
+name = "cf.param.site.page_turn.lead_in"
+cpu = "cf"
+devices = ["dt2"]   # DN2 1.12 has the same bytes at 0x400676ba (+0x24a of 0x40067470); not declared until its cfdb is built
+rule = { kind = "cf_func", hash = "005cf8f5bd1b35316fbd60a1abdafe54", offset = 0x24a, len = 6 }
+mark = "D"
+users = ["core/plock-class-step"]
+doc = "The FUNC lead-in re-arm of the parameter page turn (ParameterPageView slot 17, DT2 0x4006cb14): `tst.b -$25(a6); beq.b +$c` (6 bytes) after the setter of every path, d2 the code, d3 the encoder index, d5 the encoder block, d7 the FUNC flag (FUNC held, code not 0x2c). With the flag byte set (SoundParameterSet +0x2c took a class step) site + 6 re-arms the encoder's lead-in (`0x40111edc(block, index)`: 4 ticks of its 10 ms timer swallow the next events), so FUNC + turn moves one class step per detent; else site + 0x12."
 
 [[sites]]
 name = "cf.param.sites.descriptor_table.bound"
@@ -116,3 +126,16 @@ devices = ["dt2"]
 mark = "D"
 users = ["core/plock-class-step"]
 doc = "TRK lock setter, step choice: a module may compute the step's new value itself (d0, then exit 1, the store) or keep the stock add and clamp (the tail: redo `move.l d3,-(a7); lea $30(a7),a0`, then site + 6)."
+
+[[hook]]
+name = "cf.param.hook.page_turn_lead_in"
+site = "cf.param.site.page_turn.lead_in"
+cpu = "cf"
+mode = "replace"
+tail = true
+exits = ["cf.param.site.page_turn.lead_in + 6", "cf.param.site.page_turn.lead_in + 0x12"]
+regs = { in = ["d2", "d7", "a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # d2 code, d7 FUNC flag (byte), a6 the turn's frame; exit 1 re-arms the lead-in, exit 2 skips it
+devices = ["dt2"]
+mark = "D"
+users = ["core/plock-class-step"]
+doc = "Parameter page turn, FUNC lead-in: a module may re-arm the encoder's lead-in after a class step the stock flag does not report (the TRK and trig-held lock edits), exit 1, or skip it, exit 2."

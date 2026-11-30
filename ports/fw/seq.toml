@@ -243,3 +243,12 @@ mark = "D"
 users = ["core/direct-jump"]
 doc = "The sequencer's time base (u32): +900000 on every tick (the tick interrupt's first block); the trig events are scheduled in its units. The direct-jump stress test reads it at each trig read to check the step spacing in sequencer time."
 
+
+[[data]]
+name = "cf.seq.data.tempo_operand"
+cpu = "cf"
+devices = ["dt2"]   # DN2 1.12: the same writer at 0x4013735c stores 0x402a132c; not declared until its cfdb is built
+rule = { kind = "cf_func", hash = "07abaf11c24bece78198b4663b6ca534", offset = 0x22, len = 4 }
+mark = "D"
+users = ["core/services/machines"]
+doc = "Address operand of `move.l tempo.l,d0` in the clock's tempo writer (source, tempo, notify; DT2 0x40138f74, +0x20): it points to the clock's effective tempo word, BPM x 120 (14400 = 120 BPM), the value the sequencer runs at (project or pattern tempo, a temporary change, an external clock), clamped 0xe10 .. 0x8ca0. DT2 0x402b67fc (docs/plans/machine-param-step-and-tempo.md section 2.1). `dk_machine_tempo` reads it."
