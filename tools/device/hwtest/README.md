@@ -9,7 +9,7 @@ mise run hw:test -- --port Digitakt --scratch-ok            # every test on the 
 mise run hw:test -- --port Digitakt --scratch-ok xfade jump # some tests
 mise run hw:test -- --port Digitakt --scratch-ok --failed   # the tests that failed in the last run
 mise run hw:test -- --port Digitakt --scratch-ok soak --soak 10
-mise run hw:test -- --emu                                   # the emulator, headless (about 26 min)
+mise run hw:test -- --emu                                   # the emulator, headless (about 30 min)
 ```
 
 stdout is one line per test (`PASS id 12.3s`, `FAIL id: reason`, `SKIP id: reason`) and a summary line. The run folder

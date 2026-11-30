@@ -209,7 +209,7 @@ def copy_to_b(ctx: Any, clear: bool = False) -> None:
     s.pattern(1)
 
 
-def kit_switch(ctx: Any, step: float) -> None:
+def kit_switch(ctx: Any, step: float) -> dict[str, Any]:
     """ON, B with another kit: A01's copy (same tempo and length, no trigs) whose track 1 is the stock sample machine (machine list row 0)
     instead of XFADE. After B and back, A's XFADE track must sound on the steps that follow."""
     s, p = ctx.s, ctx.p
@@ -225,11 +225,13 @@ def kit_switch(ctx: Any, step: float) -> None:
     ons, picks = scenario(ctx, "kit-switch", [(4.5, 2), (9.5, 1)], 16, step)
     k = grid(ons, ons[0], step)
     back = [i for t, i in zip(ons, k, strict=True) if t > picks[1]]
-    ctx.metrics["kit_switch"] = {"steps": k, "after_return": back}
+    out = {"steps": k, "after_return": back}
+    ctx.metrics["kit_switch"] = out
     ctx.check(
         bool(back) and [i for i in back if i < 16] == list(range(back[0], 15)),
         f"after a jump to a pattern with another kit and back, A sounds on steps {back} only (expected {back[0] if back else '?'}..14)",
     )
+    return out
 
 
 def setup_a(ctx: Any, copy: bool = False) -> None:
