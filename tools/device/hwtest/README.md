@@ -22,8 +22,8 @@ with the trace of an unexpected error) and `log.jsonl` (the device log of the ru
 1. Flash and set up the device as in `out/devtest/HOWTO.md` (digikit/debug and digikit/remote must be loaded).
 2. Make the test sample (both tracks use it; pitches are measured against each track's own note 60): `uv run python -c "from pathlib import Path; from tools.device.hwtest import audio; audio.tone_wav(Path('hwtest.wav'))"`
    (0.25 s of 440 Hz, then 220 Hz, 3 s) and copy it to the +Drive with Elektron Transfer.
-3. Make a scratch project (a new project, nothing in it you need): pattern A01, track 1 machine XFADE with the test sample in SAMP slot 0
-   (a click on D, FUNC + YES, pick the file), track 2 the stock sample machine with the test sample. Save the project, load it again.
+3. Make a scratch project (a new project, nothing in it you need): pattern A01, track 1 machine XFADE with the test sample on its SAMP
+   (knob D is the stock SAMP: turn D, FUNC + YES, pick the file, as on ONESHOT), track 2 the stock sample machine with the test sample. Save the project, load it again.
 4. Run with `--scratch-ok`. Do not touch the device while the suite runs.
 
 ## What each test checks
@@ -31,7 +31,7 @@ with the trace of an unexpected error) and `log.jsonl` (the device log of the ru
 | id | checks | emulator |
 | --- | --- | --- |
 | boot | INFO runtime version and image id against `devtest-flash.syx`, no safe mode or crash; digikit/remote, debug and XFADE loaded without guard faults; a HEALTH event with CPU and DSP load below 80 % | all |
-| xfade | PLAY / STOP cycles in FWD.L, FWD.L + XFD, REV.L + XFD, STRETCH and with every device-test setting on: every PLAY sounds and starts from the first frame (the STOP/PLAY silence seen on the device; a failure writes the device's state next to the WAV); XFD loop and STRT/LEN turns without a click; SPEED p-lock; the page-2 playhead column; the SAMP list | all |
+| xfade | PLAY / STOP cycles in FWD.L, FWD.L + XFD, REV.L + XFD, STRETCH and with every device-test setting on: every PLAY sounds and starts from the first frame (the STOP/PLAY silence seen on the device; a failure writes the device's state next to the WAV); XFD loop and STRT/LEN turns without a click; SPEED p-lock; the page-2 playhead column; knob D (stock SAMP): the same keys on XFADE and the stock machine draw the same list, select the same slot, and both play it | all |
 | plock | trig + FUNC + TUNE: one octave per detent (read from the note's pitch) up to 5 octaves, more turns stay there and the note plays (no ERR), one down; TRK + FUNC + TUNE an octave, TRK + TUNE a fine step; FUNC + TUNE without a trig moves the Sound word by an octave | all |
 | jump | DIRECT JUMP OFF: stock change at the pattern end; ON: within two steps, same position; up to ten fast picks at the project tempo and at a tap tempo near 210 BPM: last pick wins, no dropped step; a jump to a pattern with another kit and back: XFADE still sounds. B is A01 copied without trigs (A02 is overwritten); the checks use steps 1 to 16 (a longer pattern is silent after 16) | all |
 | voices | VOICES 1 = stock (mono), VOICES 4 chord, Nina stealing with a borrowed track and no click, no stuck notes, PARA 32 notes on the stock machine and on XFADE, a paired note's velocity, ANALOG 0 = stock and 127 detunes | all |

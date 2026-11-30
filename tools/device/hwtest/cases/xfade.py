@@ -8,7 +8,8 @@
   also while STRT and LEN turn under the playhead (the change applies at the loop point).
 - SPEED p-lock: a lock of SPEED on the trig makes the loop repeat faster at the same pitch.
 - playhead: on SRC page 2 a playing note draws a narrow column over the waveform that moves and goes away after the note.
-- SAMP list: a click on D opens it (its title bar), NO goes back to page 1.
+- SAMP (knob D, the stock SAMP): the same keys on XFADE and on the stock machine of track 2 draw the same sample list and select the same
+  slot, and both tracks then play the same sample.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ CLICK_MAX = 2.0  # worst 10 ms window's largest sample step over the median wind
 SPEED_CHANGE_MIN = 0.1  # the loop period with the SPEED lock differs from the one without by at least this fraction
 PITCH_TOL_CENTS = 60
 PLAYHEAD_MAX_COLS = 4
+SAMP_WORD = 28  # the Sound word of the stock SAMP (knob D)
 # PLAY ms, the wait after STOP (ms), STOP presses (two: the hard stop): from xfade-transport.device.test.ts
 CYCLES = [
     (1200, 800, 1),
@@ -232,13 +234,80 @@ def playhead(ctx: Any) -> None:
     )
 
 
+def slot_of(ctx: Any) -> int | None:
+    """The SAMP slot the last YES set on the active track (Sound word SAMP_WORD, read back from PARAM_CHANGE), or None (no change)."""
+    got = [v for i, v in ctx.p.param_events() if i == SAMP_WORD]
+    return got[-1] if got else None
+
+
 def samp_list(ctx: Any) -> None:
+    """Knob D is the stock SAMP: the same keys on XFADE (track 1) and the stock machine (track 2) draw the same list and select the same
+    slot (the list reopened on it looks the same), and both tracks then play the same sample."""
     s, p = ctx.s, ctx.p
-    s.src_page(1)
-    p.tap("ENCODER D push", hold_ms=80, after_ms=600)
-    p.mark("samples", "bar")
-    p.tap("NO", after_ms=500)
-    p.mark("xfade.p1", "labels")
+    side: dict[int, dict[str, Any]] = {}
+    for t in (1, 2):
+        s.track(t)
+        s.stock_page()
+        p.watch()
+        p.param_events()
+        p.tap(
+            "ENCODER D push", hold_ms=80, after_ms=600
+        )  # the stock list, on the track's slot
+        p.taps("UP", 20, after_ms=50)  # its top
+        p.wait(200)
+        opened = p.shot()
+        p.tap("DOWN", after_ms=300)  # the row after the top
+        listed = p.shot()
+        p.tap("YES", after_ms=600)
+        slot = slot_of(ctx)
+        p.tap(
+            "ENCODER D push", hold_ms=80, after_ms=600
+        )  # again: the list opens on the slot YES selected
+        again = p.shot()
+        p.tap("NO", after_ms=500)
+        side[t] = {"open": opened, "down": listed, "again": again, "slot": slot}
+        s.screenshot(f"samp-t{t}")
+    xs, os_ = side[1], side[2]
+    ctx.metrics["samp_slots"] = [xs["slot"], os_["slot"]]
+    ctx.check(
+        screen.bar(xs["open"]) == ctx.p.marks.get("samples"),
+        "a click on D does not open the stock sample list on XFADE",
+    )
+
+    def same(k: str) -> bool:
+        return screen.region_hash(xs[k], 46, 0, 128, 64) == screen.region_hash(
+            os_[k], 46, 0, 128, 64
+        )
+
+    ctx.check(
+        same("open") and same("down"),
+        "XFADE draws the sample list differently from the stock machine",
+    )
+    ctx.check(
+        same("again")
+        and (None in (xs["slot"], os_["slot"]) or xs["slot"] == os_["slot"]),
+        f"XFADE and the stock machine select different slots (PARAM_CHANGE {ctx.metrics['samp_slots']})",
+    )
+    fx = s.note_capture("samp-xfade", [(0, 60, 100)], 600)
+    fo = s.note_capture("samp-oneshot", [(1, 60, 100)], 600)
+    a, b = audio.peak(audio.mono(fx)), audio.peak(audio.mono(fo))
+    px_, po = (
+        audio.pitch(audio.seg(fx, 0.05, 0.25)),
+        audio.pitch(audio.seg(fo, 0.05, 0.25)),
+    )
+    ctx.metrics["samp_play"] = {
+        "xfade": [round(a, 4), round(px_, 1)],
+        "oneshot": [round(b, 4), round(po, 1)],
+    }
+    ctx.check(
+        a > 0.005 and b > 0.005,
+        f"on the same slot XFADE peaks {a:.4f}, the stock machine {b:.4f}: one is silent",
+    )
+    ctx.check(
+        abs(audio.cents(px_, po)) < 50,
+        f"on the same slot XFADE plays {px_:.0f} Hz, the stock machine {po:.0f} Hz",
+    )
+    s.track(1)
 
 
 def run(ctx: Any) -> None:

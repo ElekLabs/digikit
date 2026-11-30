@@ -11,7 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from tools.device.hwtest import audio, screen
+from tools.device.hwtest import audio
 from tools.device.hwtest.panel import Panel, PanelError
 from tools.device.hwtest.target import Target
 
@@ -71,25 +71,21 @@ class Scene:
         )
 
     def src_page(self, page: int) -> None:
-        """Open page PAGE (1 or 2) of XFADE's SRC (the active track must be XFADE)."""
+        """Open page PAGE (1 or 2) of the active track's SRC: from another page SRC opens on page 1, SRC again turns to page 2. On XFADE the
+        page is checked against its mark."""
         self.home()
+        self.p.tap("FLTR", after_ms=300)
         self.p.tap("SRC", after_ms=400)
-        if self.p.learn is not None:  # page 2 is the one with the waveform box
-            for _ in range(3):
-                f = self.p.shot()
-                box = sum(
-                    screen.px(f, x, y) for x in range(30, 115) for y in range(24, 48)
-                ) / (85 * 24)
-                if (box > 0.5) == (page == 2):
-                    break
-                self.p.tap("SRC", after_ms=400)
-            self.p.mark(f"xfade.p{page}", "labels")
-            return
-        for _ in range(3):
-            if self.p.is_mark(f"xfade.p{page}", "labels"):
-                return
+        if page == 2:
             self.p.tap("SRC", after_ms=400)
+        self.p.wait(100)
         self.p.mark(f"xfade.p{page}", "labels")
+
+    def stock_page(self) -> None:
+        """Page 1 of SRC on a track of any machine (no mark: a stock machine's page)."""
+        self.home()
+        self.p.tap("FLTR", after_ms=300)
+        self.p.tap("SRC", after_ms=400)
 
     # -- captures
     def capture_start(self, name: str) -> None:
@@ -157,7 +153,7 @@ class Scene:
 
 
 def emu_prep(s: Scene) -> None:
-    """The emulator only: make the hardware precondition of README.md (track 1 XFADE with the test sample in slot 0), then save the pattern to the
+    """The emulator only: make the hardware precondition of README.md (track 1 XFADE with the test sample assigned to its stock SAMP slot), then save the pattern to the
     temp area (FUNC + YES), which `reset_pattern` reloads. On the device the user prepares and loads the scratch project instead."""
     p = s.p
     s.stop()
@@ -169,9 +165,17 @@ def emu_prep(s: Scene) -> None:
     p.taps("DOWN", XFADE_ROW, after_ms=50)
     p.tap("YES", after_ms=300)
     p.tap("YES", after_ms=600)
-    p.tap("ENCODER D push", hold_ms=80, after_ms=600)  # the SAMP list
-    p.combo("FUNC", "YES", after_ms=1500)  # the +Drive browser for slot 0
-    p.taps("DOWN", 2, after_ms=120)  # `..`, `Factory`, then the test sample
+    s.src_page(1)
+    p.turn(
+        "D", 4, after_ms=500
+    )  # a turn of D opens the stock sample list (knob D is the stock SAMP)
+    p.combo(
+        "FUNC", "YES", after_ms=1500
+    )  # ASSIGN SAMPLE: the +Drive browser for the track's slot
+    p.taps("UP", 12, after_ms=60)
+    p.tap(
+        "DOWN", after_ms=150
+    )  # `Factory`, then the test sample (it sorts first among the card's files)
     p.tap("YES", after_ms=2500)
     s.home()
     p.combo("FUNC", "YES", after_ms=500)  # save the pattern to the temp area

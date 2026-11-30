@@ -26,7 +26,7 @@ def run(ctx: Any) -> None:
     s.src_page(2)
     s.screenshot("learn-xfade-p2")
     s.src_page(1)
-    p.tap("ENCODER D push", hold_ms=80, after_ms=600)
+    p.tap("ENCODER D push", hold_ms=80, after_ms=600)  # the stock sample list
     p.mark("samples", "bar")
     s.screenshot("learn-samples")
     p.tap("NO", after_ms=400)
