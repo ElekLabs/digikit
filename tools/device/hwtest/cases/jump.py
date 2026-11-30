@@ -136,7 +136,8 @@ def off_on(ctx: Any, step: float) -> dict[str, Any]:
 
 def stress(ctx: Any, name: str, step: float, last: int) -> dict[str, Any]:
     rnd = random.Random(SEED + last)
-    times, at = [], 2.2
+    times: list[float] = []
+    at = 2.2
     while (
         len(times) < PICKS and at < LAST_PICK_STEP
     ):  # every pick and the steps after the last inside steps 1 to 16

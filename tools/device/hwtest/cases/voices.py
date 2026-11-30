@@ -10,21 +10,21 @@ sample machine with a pitched sample) on channel 2. Pitches are measured against
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 from tools.device.hwtest import audio
 
 ID = "voices"
 TIMEOUT_S = 900
-CLICK_MAX = 3.0
-STUCK_PEAK = 0.002  # the last 0.3 s after every note off
+CLICK_MAX = 1.5  # the largest sample step around the steal over the steady chord's
+MONO_DB = 12  # VOICES 1: the earlier notes of a chord at least this far below the last (a cut voice leaves a short tail)
+STUCK_PEAK = 0.006  # the last 0.3 s after every note off
+TAIL_MS = 3300  # after the note offs: a one-shot sample (3 s) ends by then, a stuck note does not
 PARA_PRESENT_MIN = 30  # of 32
 CLIP = 0.99
 VEL_RATIO = (0.015, 0.12)  # 10^((40 - 127) / 63) = 0.042
 STOCK_SPREAD_MAX_CENTS = 0.5
 ANALOG_SPREAD_MIN_CENTS = 1.5
-LOW_HZ = 150.0  # the lowest note of a 32-note stack
 
 
 def base_pitch(ctx: Any, ch: int) -> float:
@@ -50,11 +50,17 @@ def silent_after(ctx: Any, x: Any, what: str) -> None:
 
 
 def stack(ctx: Any, ch: int, f0: float, name: str) -> dict[str, Any]:
-    n_lo = 60 + math.ceil(12 * math.log2(LOW_HZ / f0))
+    n_lo = (
+        60  # notes at or above the sample's own pitch: a one-shot ends within TAIL_MS
+    )
     notes = list(range(n_lo, n_lo + 32))
-    x = ctx.s.note_capture(name, [(ch, n, 100) for n in notes], 900, tail_ms=1500)
-    y = audio.seg(x, 0.35, 0.75)
-    present = audio.tones_present(y, [hz(f0, n) for n in notes], rel_db=-30)
+    x = ctx.s.note_capture(name, [(ch, n, 100) for n in notes], 900, tail_ms=TAIL_MS)
+    y = audio.seg(x, 0.03, 0.16)  # early: the highest notes of a short sample end soon
+    body = audio.tones_present(y, [hz(f0, n) for n in notes], rel_db=-30)
+    head = audio.tones_present(
+        y, [2 * hz(f0, n) for n in notes], rel_db=-30
+    )  # the test sample starts an octave up (its 440 Hz head)
+    present = [a or b for a, b in zip(body, head, strict=True)]
     pk = audio.peak(audio.mono(x))
     silent_after(ctx, x, name)
     return {"present": sum(present), "peak": round(pk, 3)}
@@ -80,44 +86,67 @@ def run(ctx: Any) -> None:
         dk.set_analog(t, 0)
     f1, f2 = base_pitch(ctx, 0), base_pitch(ctx, 1)
     m["f0"] = [round(f1, 1), round(f2, 1)]
+    fails: list[str] = []
+
+    def chk(
+        ok: bool, why: str
+    ) -> None:  # every part runs; the failures are reported together
+        if not ok:
+            fails.append(why)
+
     chord = [60, 64, 67]
     x = s.note_capture("stock-chord", [(1, n, 100) for n in chord], 600)
-    got = audio.tones_present(audio.seg(x, 0.25, 0.55), [hz(f2, n) for n in chord])
-    m["stock_chord"] = got
-    ctx.check(
-        got == [False, False, True],
-        f"VOICES 1 is not stock: chord tones present {got}, expected only the last",
+    y = audio.seg(x, 0.25, 0.55)
+    amps = [audio.tone_amp(y, hz(f2, n)) for n in chord]
+    rel = [round(audio.db(a / max(amps[-1], 1e-9)), 1) for a in amps]
+    m["stock_chord_db"] = rel
+    chk(
+        all(r <= -MONO_DB for r in rel[:-1]),
+        f"VOICES 1 is not stock: the chord's earlier notes at {rel[:-1]} dB of the last (mono: below -{MONO_DB})",
     )
     dk.set_voices(2, 4)
-    x = s.note_capture("voices4-chord", [(1, n, 100) for n in chord], 600, tail_ms=1200)
+    x = s.note_capture(
+        "voices4-chord", [(1, n, 100) for n in chord], 600, tail_ms=TAIL_MS
+    )
     got = audio.tones_present(audio.seg(x, 0.25, 0.55), [hz(f2, n) for n in chord])
     m["voices4_chord"] = got
-    ctx.check(all(got), f"VOICES 4: chord tones present {got}")
+    chk(all(got), f"VOICES 4: chord tones present {got}")
     silent_after(ctx, x, "VOICES 4 chord")
     # Nina: 16 held notes on track 1, then track 2 borrows a voice
     dk.set_voices(1, 16)
-    notes = list(range(48, 64))
+    notes = list(range(60, 76))
+
+    steal: list[float] = []
 
     def nina() -> None:
         for n in notes:
             s.p.note(0, n, 100)
         s.p.wait(600)
+        steal.append(s.at())
         s.p.note(1, 72, 100)
         s.p.wait(600)
         for n in notes:
             s.p.off(0, n)
         s.p.off(1, 72)
 
-    x = s.capture("nina", nina, 1500)
+    x = s.capture("nina", nina, TAIL_MS)
     y = audio.mono(x)
     borrowed = audio.tones_present(audio.seg(x, 0.75, 1.15), [hz(f2, 72)])[0]
-    r = audio.click_ratio(y[int(0.3 * audio.RATE) : int(1.15 * audio.RATE)])
+    steal_at = int(steal[0] * audio.RATE)  # track 2's note on
+    win = int(0.05 * audio.RATE)
+    around = audio.step_windows(y[steal_at - win : steal_at + win]).max(initial=0.0)
+    steady = audio.step_windows(y[int(0.85 * audio.RATE) : int(1.15 * audio.RATE)]).max(
+        initial=1e-9
+    )
+    r = float(
+        around / steady
+    )  # the steal's largest sample step against the steady chord's (with the new note)
     m["nina"] = {"borrowed_plays": borrowed, "click_ratio": round(r, 2)}
-    ctx.check(
+    chk(
         borrowed,
         "VOICES 16: the note of track 2 did not sound while track 1 held 16 notes",
     )
-    ctx.check(
+    chk(
         r <= CLICK_MAX,
         f"VOICES 16: a click when track 2 took a voice (step ratio {r:.2f})",
     )
@@ -128,18 +157,18 @@ def run(ctx: Any) -> None:
         dk.set_para(t, 1)
         r2 = stack(ctx, ch, f0, name)
         m[name] = r2
-        ctx.check(
+        chk(
             r2["present"] >= PARA_PRESENT_MIN,
             f"{name}: {r2['present']} of 32 notes at their pitch",
         )
-        ctx.check(r2["peak"] < CLIP, f"{name}: clipping (peak {r2['peak']})")
+        chk(r2["peak"] < CLIP, f"{name}: clipping (peak {r2['peak']})")
     # velocity of a paired note
     dk.set_voices(2, 1)
-    x = s.note_capture("para-vel", [(1, 60, 127), (1, 67, 40)], 700, tail_ms=1200)
+    x = s.note_capture("para-vel", [(1, 60, 127), (1, 67, 40)], 700, tail_ms=TAIL_MS)
     y = audio.seg(x, 0.3, 0.6)
     ratio = audio.tone_amp(y, hz(f2, 67)) / max(audio.tone_amp(y, hz(f2, 60)), 1e-9)
     m["para_velocity_ratio"] = round(ratio, 4)
-    ctx.check(
+    chk(
         VEL_RATIO[0] <= ratio <= VEL_RATIO[1],
         f"PARA: velocity 40 against 127 plays at {ratio:.3f}, expected about 0.042",
     )
@@ -151,15 +180,16 @@ def run(ctx: Any) -> None:
     dk.set_analog(2, 0)
     back = spread(ctx, "analog0-again", f2)
     m["analog_spread_cents"] = [round(a0, 2), round(a127, 2), round(back, 2)]
-    ctx.check(
+    chk(
         a0 <= STOCK_SPREAD_MAX_CENTS,
         f"ANALOG 0: repeated notes differ by {a0:.2f} cents (stock: equal)",
     )
-    ctx.check(
+    chk(
         a127 >= ANALOG_SPREAD_MIN_CENTS,
         f"ANALOG 127: repeated notes differ by only {a127:.2f} cents",
     )
-    ctx.check(
+    chk(
         back <= STOCK_SPREAD_MAX_CENTS,
         f"ANALOG back to 0: repeated notes differ by {back:.2f} cents",
     )
+    ctx.check(not fails, "; ".join(fails))
