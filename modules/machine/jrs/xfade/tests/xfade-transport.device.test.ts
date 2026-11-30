@@ -45,9 +45,10 @@ runtimeTests(
     expect(await api.select(`/${FOLDER}/a`, 0), 'the sample takes pool entry 0').toBe(0);
     expect((await api.settle(0)).state, 'the entry is ready').toBe(3);
 
-    /** Turns knob `name` until the track's Sound word `index` (25 + the knob slot) is `value` knob units. */
+    /** Turns knob `name` until the track's Sound word `index` (25 + the knob slot) is `value` knob units. SPEED turns in fine steps (dk_param_fine):
+     * a slow event moves it a fraction of a unit, so the bound is that of SPEED. */
     const set = async (name: string, index: number, value: number): Promise<void> => {
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 240; i++) {
         const d = value - ((await mem.soundParam(0, index)) >> 8);
         if (Math.abs(d) <= 2) return; // small turns move the stored value by steps of 2 or not at all: close enough
         await session.client.inputTurn(encoder(name), Math.max(-8, Math.min(8, d)));
