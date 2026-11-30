@@ -115,6 +115,8 @@ impl Applied {
                 s.s.param_name[k].as_ptr() as u32,
                 s.s.param_short[k].as_ptr() as u32,
             );
+            let step = args.map_or(crate::step::STEP0, |a| a.step[(np - 1) % a.step.len()]);
+            crate::step::apply_row(core, inf, k, &step);
         }
         // click actions: the callback's address is the module's load address plus its image offset
         let mut ai = 0usize;

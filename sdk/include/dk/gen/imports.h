@@ -39,6 +39,7 @@ typedef int32_t dk_job_step_fn(void *arg);
 typedef void dk_page_draw_fn(void *arg, const dk_page_frame *frame);
 typedef void dk_page_event_fn(void *arg, const dk_page_event *event);
 typedef void dk_param_click_fn(void *arg, uint32_t track);
+typedef int32_t dk_param_step_fn(void *arg, int32_t raw, int32_t delta);
 typedef void dk_ui_action_fn(void *arg, int32_t value);
 typedef void dk_ui_choice_fn(void *arg, int32_t index);
 typedef void dk_ui_confirm_fn(void *arg, int32_t yes);
@@ -290,6 +291,21 @@ void dk_param_latched(dk_param *prm);
 
 /* Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page. Context: init. Since runtime 0.7.0. */
 void dk_param_on_click(dk_param *prm, dk_param_click_fn *fn, void *arg);
+
+/* FUNC + turn moves the parameter `step` knob units per turn event (1 to the range's span), clamped to the range; with a trig held it steps the p-lock the same way (core/plock-class-step). The last of dk_param_coarse, dk_param_snap and dk_param_step wins. Without any of them FUNC + turn sets the default (the template's class). Context: init. Since runtime 0.13.6. */
+void dk_param_coarse(dk_param *prm, int32_t step);
+
+/* FUNC + turn goes to the next of `points` (knob units, strictly ascending, inside the range; 1 to DK_PARAM_SNAPS) in the turn's direction, one point per turn event, and holds at the ends. The builder copies the points; bad points are a kept error that refuses the module at the commit. Context: init. Since runtime 0.13.6. */
+void dk_param_snap(dk_param *prm, const int32_t *points, uint32_t n);
+
+/* FUNC + turn calls `fn(arg, raw, delta)` for the parameter's new raw value (unit * 256), one call per turn event; the result is clamped to the range. For steps that depend on the module's state (bar lengths at the project tempo). Context: init. Since runtime 0.13.6. */
+void dk_param_step(dk_param *prm, dk_param_step_fn *fn, void *arg);
+
+/* A plain turn moves the parameter in fine steps of the raw value (1/256 of a unit) with the stock encoder acceleration of the TUNE knob, instead of whole units: a slow turn is fine, a fast one covers the range. P-locks and the LFO keep the fine value. A device without a TUNE row refuses the machine at the commit. Context: init. Since runtime 0.13.6. */
+void dk_param_fine(dk_param *prm);
+
+/* The sequencer's current tempo in BPM x 120 (14400 is 120 BPM; 3600 .. 36000): the tempo the clock runs at (the project or pattern tempo, a temporary change, an external clock). 0 where the firmware word is not known. A machine that syncs its DSP to the tempo sends it with dk_dsp_link_page_word_set. Context: any. Since runtime 0.13.6. */
+uint32_t dk_machine_tempo(void);
 
 /* Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`. Context: init. Since runtime 0.7.0. */
 void dk_page_canvas(dk_page *p, uint32_t flags, dk_page_draw_fn *draw, dk_page_event_fn *event, void *arg);

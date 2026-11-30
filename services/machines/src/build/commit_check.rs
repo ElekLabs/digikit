@@ -33,6 +33,15 @@ pub fn check_commit(b: &Build, p: &Profile, keys: &KeysCopy, free: &Free) -> i32
         }
         i += 1;
     }
+    // a FUNC step fits the parameter's final range
+    let mut i = 0;
+    while i < b.nparam {
+        let q = &b.params[i];
+        if !q.step.valid(q.min, q.max) {
+            return E_FORMAT;
+        }
+        i += 1;
+    }
     // the collected rows do not exceed [uses]
     let (m, pa, pg) = counts_of(b, p);
     if m > keys.machine_rows || pa > keys.param_rows || pg > keys.page_rows {

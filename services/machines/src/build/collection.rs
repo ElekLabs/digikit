@@ -53,6 +53,8 @@ pub struct CParam {
     pub latched: bool,
     pub click: u32,
     pub click_arg: u32,
+    /// the FUNC step and the fine turn (`dk_param_coarse`, `dk_param_snap`, `dk_param_step`, `dk_param_fine`)
+    pub step: crate::step::Step,
 }
 
 const M0: CMachine = CMachine {
@@ -84,6 +86,7 @@ const P0: CParam = CParam {
     latched: false,
     click: 0,
     click_arg: 0,
+    step: crate::step::STEP0,
 };
 
 /// What `init` declared of the machines.
@@ -238,6 +241,53 @@ impl Build {
     pub fn param_latched(&mut self, h: *mut u8) {
         if let Some(i) = find(&self.params, h) {
             self.params[i].latched = true;
+        }
+    }
+
+    /// `dk_param_coarse`: `step` units per FUNC turn event (checked against the range at the commit).
+    pub fn param_coarse(&mut self, h: *mut u8, step: i32) {
+        if let Some(i) = find(&self.params, h) {
+            let s = &mut self.params[i].step;
+            s.kind = crate::step::KIND_COARSE;
+            s.coarse = step.saturating_mul(256);
+        }
+    }
+
+    /// `dk_param_snap`: the points (units) are copied; more than `SNAPS` is a kept error, the rest is checked at the commit.
+    ///
+    /// # Safety
+    /// `points` is readable for `n` words (the module's memory, in its `init`).
+    pub unsafe fn param_snap(&mut self, h: *mut u8, points: *const i32, n: u32) {
+        if let Some(i) = find(&self.params, h) {
+            if n == 0 || n as usize > crate::step::SNAPS || points.is_null() {
+                self.fail(E_FORMAT);
+                return;
+            }
+            let s = &mut self.params[i].step;
+            s.kind = crate::step::KIND_SNAP;
+            s.n = n as u8;
+            let mut j = 0;
+            while j < n as usize {
+                s.points[j] = core::ptr::read_unaligned(points.add(j)).saturating_mul(256);
+                j += 1;
+            }
+        }
+    }
+
+    /// `dk_param_step`: the module's FUNC step function.
+    pub fn param_step(&mut self, h: *mut u8, f: u32, arg: u32) {
+        if let Some(i) = find(&self.params, h) {
+            let s = &mut self.params[i].step;
+            s.kind = crate::step::KIND_FN;
+            s.f = f;
+            s.arg = arg;
+        }
+    }
+
+    /// `dk_param_fine`: the plain turn in fine steps.
+    pub fn param_fine(&mut self, h: *mut u8) {
+        if let Some(i) = find(&self.params, h) {
+            self.params[i].step.fine = true;
         }
     }
 

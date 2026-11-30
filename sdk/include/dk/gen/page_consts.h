@@ -23,5 +23,7 @@
 #define DK_ROUTE_MASTER 1
 /* The effect runs on a send bus (one amount per track). */
 #define DK_ROUTE_SEND 2
+/* The most points of dk_param_snap. */
+#define DK_PARAM_SNAPS 8
 
 #endif /* DK_GEN_PAGE_CONSTS_H */

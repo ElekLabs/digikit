@@ -8,7 +8,7 @@
 table = "0.13.0"    # the least version a packed `.dkm` needs: `patchkit pack` writes at least this, so the loader refuses a module of an older MINOR (the 0.7 format, no header table, among them) with E_CONTRACT. It is the current MINOR: the loader accepts only the runtime's MAJOR and MINOR, so a module that links no import newer than the last MINOR needs this floor to load (raise it with `version` at every MINOR)
 service_registration = "0.12.1" # minimum runtime for callback ordering and service-local APIs
 resident_query = "0.12.2" # minimum runtime for the optional resident query facet
-version = "0.13.5"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
+version = "0.13.6"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
 # The one-version rule (docs/plans/sdk.md section 5.1): every `[[import]]` has `since`, the runtime version that added it (a string "0.7.0"; S3 is breaking, so every import has 0.7.0).
 # `patchkit pack` writes the newest `since` among the imports a module links into the `.dkm` header (word 0x30, the runtime version the module needs; bit 31 is the trace flag,
 # 0 when the module links no service import). The runtime loads a module only when that version has the runtime's MAJOR and MINOR and a PATCH at most the runtime's; otherwise
@@ -71,6 +71,9 @@ ui_settings_open_fn = "void (void *arg)"
 # The click of a machine parameter's knob (`dk_param_on_click`), in the UI task, when the knob is clicked on the machine's page (release without a turn): `track` is the track of the page.
 # Replaces `void FN(uint32_t track)` of DK_PARAM_ACTION; `arg` is the pointer given to `dk_param_on_click`.
 param_click_fn = "void (void *arg, u32 track)"
+# The FUNC step of a machine parameter (`dk_param_step`), in the UI task, inside the stock knob edit: FUNC + turn on the machine page, with a trig held (a p-lock) or with
+# TRK held. `raw` is the value being edited (unit * 256), `delta` the turn (its sign is the direction); returns the new raw value, which the caller clamps to the range.
+param_step_fn = "i32 (void *arg, i32 raw, i32 delta)"
 # The draw callback of a canvas page (`dk_page_canvas`), in the UI task: `frame` is a `const dk_page_frame *` (<dk/page/page.h>), valid for this call only. Replaces `void DRAW(const dk_page_frame *)`.
 page_draw_fn = "void (void *arg, const dk_page_frame *frame)"
 # The event callback of a canvas page (`dk_page_canvas`), in the UI task: `event` is a `const dk_page_event *` (<dk/page/page.h>), valid for this call only. Replaces `void EVENT(const dk_page_event *)`.
@@ -219,6 +222,7 @@ consts = [
     { name = "DK_BIPOLAR", value = 2, doc = "A knob shown as -64 .. +63." },
     { name = "DK_ROUTE_MASTER", value = 1, doc = "The effect runs on the master block." },
     { name = "DK_ROUTE_SEND", value = 2, doc = "The effect runs on a send bus (one amount per track)." },
+    { name = "DK_PARAM_SNAPS", value = 8, doc = "The most points of dk_param_snap." },
 ]
 
 # The names a module may import. The service imports (`service`, `since` and `context` set) are the SDK of the entry point `dk_module` (docs/plans/sdk.md
@@ -885,6 +889,56 @@ since = "0.7.0"
 context = "init"
 sig = "void (dk_param *prm, param_click_fn fn, void *arg)"
 doc = "Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page."
+
+[[import]]
+name = "dk_param_coarse"
+service = "machines"
+provided = true
+wrapper = "builder"
+since = "0.13.6"
+context = "init"
+sig = "void (dk_param *prm, i32 step)"
+doc = "FUNC + turn moves the parameter `step` knob units per turn event (1 to the range's span), clamped to the range; with a trig held it steps the p-lock the same way (core/plock-class-step). The last of dk_param_coarse, dk_param_snap and dk_param_step wins. Without any of them FUNC + turn sets the default (the template's class)."
+
+[[import]]
+name = "dk_param_snap"
+service = "machines"
+provided = true
+wrapper = "builder"
+since = "0.13.6"
+context = "init"
+sig = "void (dk_param *prm, const i32 *points, u32 n)"
+doc = "FUNC + turn goes to the next of `points` (knob units, strictly ascending, inside the range; 1 to DK_PARAM_SNAPS) in the turn's direction, one point per turn event, and holds at the ends. The builder copies the points; bad points are a kept error that refuses the module at the commit."
+
+[[import]]
+name = "dk_param_step"
+service = "machines"
+provided = true
+wrapper = "builder"
+since = "0.13.6"
+context = "init"
+sig = "void (dk_param *prm, param_step_fn fn, void *arg)"
+doc = "FUNC + turn calls `fn(arg, raw, delta)` for the parameter's new raw value (unit * 256), one call per turn event; the result is clamped to the range. For steps that depend on the module's state (bar lengths at the project tempo)."
+
+[[import]]
+name = "dk_param_fine"
+service = "machines"
+provided = true
+wrapper = "builder"
+since = "0.13.6"
+context = "init"
+sig = "void (dk_param *prm)"
+doc = "A plain turn moves the parameter in fine steps of the raw value (1/256 of a unit) with the stock encoder acceleration of the TUNE knob, instead of whole units: a slow turn is fine, a fast one covers the range. P-locks and the LFO keep the fine value. A device without a TUNE row refuses the machine at the commit."
+
+[[import]]
+name = "dk_machine_tempo"
+service = "machines"
+provided = true
+wrapper = "builder"
+since = "0.13.6"
+context = "any"
+sig = "u32 ()"
+doc = "The sequencer's current tempo in BPM x 120 (14400 is 120 BPM; 3600 .. 36000): the tempo the clock runs at (the project or pattern tempo, a temporary change, an external clock). 0 where the firmware word is not known. A machine that syncs its DSP to the tempo sends it with dk_dsp_link_page_word_set."
 
 [[import]]
 name = "dk_page_canvas"

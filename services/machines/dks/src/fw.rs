@@ -38,6 +38,13 @@ mod native {
             dkfw::page::view_track(track_ref)
         })
     }
+    /// The value the stock page shows (a held trig's p-lock), `None` where the firmware function is not bound.
+    pub unsafe fn display_value(view: usize, code: u32) -> Option<i32> {
+        let mut locked = 0u8;
+        call_if_bound(dkfw::page::display_value as usize, None, || {
+            Some(dkfw::page::display_value(view as *mut u8, code, &mut locked))
+        })
+    }
 }
 #[cfg(not(target_arch = "m68k"))]
 mod native {
@@ -48,11 +55,23 @@ mod native {
     pub unsafe fn view_track(_: *const u8) -> u32 {
         0
     }
+    pub unsafe fn display_value(_: usize, _: u32) -> Option<i32> {
+        None
+    }
 }
 
 /// The page's track from its track reference: a plain firmware read, for the reads a hook makes before it enters the owner.
 pub(crate) unsafe fn view_track(track_ref: usize) -> u32 {
     native::view_track(track_ref as *const u8)
+}
+
+/// The value the stock page shows for `code`: the held step's p-lock while a trig is held (`cf.page.fn.display_value`), else the base value (the page's value
+/// reader, as `page_value`). The native pages draw from it, so a held trig shows its locks live as on a stock page.
+pub(crate) fn display_value(fw: &DkFw, view: usize, code: u32) -> i32 {
+    match unsafe { native::display_value(view, code) } {
+        Some(v) => v,
+        None => fw.page_value(view, code),
+    }
 }
 
 /// Vtable slots of the page (`view`) and of its parameter object.

@@ -4,7 +4,7 @@
 | pf_table with one row appended per `[[entry]] registry = "params"`, repoints every reference to the table and raises
 | every clamp bound by params.count (the write ops of module.toml). What remains for code is the accessor of the
 | second per-code table (value-class objects built at boot, 0x44 bytes each, indexed by parameter code): an added code
-| answers with its template's object.
+| answers with its template's object, or with its own object when its row's `class` is set (the machines service's FUNC step).
 |
 | Hook (displaced = "run") on `cmpi.l #stock count,D0` after the accessor's `move.l 4(sp),D0`: an added code (>=
 | params.first, < params.first + params.count) in d0 becomes its entry's template code, and a stock code with a
@@ -12,7 +12,8 @@
 | count). Every other register is preserved.
 
     .text
-    .equ P_TEMPLATE, 8          | row layout (module.toml [[registry.field]] order): name, short, template, slot, ...
+    .equ P_TEMPLATE, 8          | row layout (module.toml [[registry.field]] order): name, short, template, slot, min, max, default, class
+    .equ P_CLASS, 28
     .equ E_CLASS, 20            | param_edits rows: code, max, formatter, name, short, class
 
     .globl pf_t2
@@ -27,6 +28,8 @@ pf_t2:
     muls.l  %d1,%d0
     addi.l  #_pf_rows,%d0
     movea.l %d0,%a0
+    move.l  P_CLASS(%a0),%d0
+    bne.s   5f                  | the code's own class object: the accessor's answer (rts to its caller)
     move.l  P_TEMPLATE(%a0),%d0
     bra.s   2f
 1:  move.l  %d1,%d0
@@ -46,3 +49,6 @@ pf_t2:
 2:  movem.l (%sp),%d1/%a0
     lea     8(%sp),%sp
     jmp     _pf_t_t2
+5:  movem.l (%sp),%d1/%a0
+    lea     8(%sp),%sp
+    rts

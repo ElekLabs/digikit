@@ -135,7 +135,7 @@ impl View for FwView {
         unsafe { self.1.view_track(word(self.0, VIEW_TRACK_REF) as usize) }
     }
     fn value(&self, code: u32) -> i32 {
-        self.1.page_value(self.0 as usize, code)
+        crate::fw::display_value(&self.1, self.0 as usize, code)
     }
     fn invalidate(&self) {
         unsafe { fwcall::invalidate(self.0) }

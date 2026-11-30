@@ -15,6 +15,7 @@ mod gen_exports;
 mod guard;
 mod hooks;
 pub mod native;
+pub mod step;
 
 dkrt_svc_rt::service!(
     Machines,

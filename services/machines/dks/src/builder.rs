@@ -110,3 +110,33 @@ pub unsafe extern "C" fn dk_page_bind_local(p: *mut u8, local: u32, slot: u32) {
 pub unsafe extern "C" fn dk_page_bind_stock(p: *mut u8, stock: u32, slot: u32) {
     crate::DK_SVC_OWNER.with(|m| m.builder().page_bind_stock(&ImportCore, p, stock, slot));
 }
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_param_coarse(prm: *mut u8, step: i32) {
+    crate::DK_SVC_OWNER.with(|m| m.builder().param_coarse(&ImportCore, prm, step));
+}
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_param_snap(prm: *mut u8, points: *const i32, n: u32) {
+    crate::DK_SVC_OWNER.with(|m| m.builder().param_snap(&ImportCore, prm, points, n));
+}
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_param_step(prm: *mut u8, f: Option<api::ParamStepFn>, arg: *mut u8) {
+    crate::DK_SVC_OWNER.with(|m| {
+        m.builder().param_step(
+            &ImportCore,
+            prm,
+            f.map_or(0, |f| f as usize as u32),
+            arg as usize as u32,
+        )
+    });
+}
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_param_fine(prm: *mut u8) {
+    crate::DK_SVC_OWNER.with(|m| m.builder().param_fine(&ImportCore, prm));
+}
+
+/// `dk_machine_tempo` lives with the firmware side of the step (`step.rs`).
+pub use super::step::dk_machine_tempo;

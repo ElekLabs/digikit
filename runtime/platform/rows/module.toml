@@ -80,6 +80,10 @@ kind = "u32"
 [[registry.field]]
 name = "default"
 kind = "u32"
+[[registry.field]]
+name = "class"               # the code's own value-class object (0: the template's); the machines service fills it for a parameter with a FUNC step (pf_t2)
+kind = "u32"
+default = 0
 
 [[registry]]
 name = "params"

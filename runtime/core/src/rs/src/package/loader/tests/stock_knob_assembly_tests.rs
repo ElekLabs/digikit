@@ -34,10 +34,12 @@ fn a_stock_knob_binding_needs_the_machines_service_at_its_since() {
         };
         assert_eq!(up(&service), Ok(std::vec![MACHINES, USER]), "{}: machines.dks provides {need:#x}", dev.name);
 
-        // the PROVIDES item (name hash, version) of the file at the version before the binding
-        let mut item = name_hash("machines").to_be_bytes().to_vec();
-        item.extend_from_slice(&need.to_be_bytes());
-        let at = service.windows(8).position(|w| w == &item[..]).expect("machines.dks provides the version of dk_page_bind_stock");
+        // the PROVIDES item (name hash, version: at least the binding's since; later builder imports raise it) of the file at the version before the binding
+        let hash = name_hash("machines").to_be_bytes();
+        let at = service
+            .windows(8)
+            .position(|w| w[..4] == hash && u32::from_be_bytes([w[4], w[5], w[6], w[7]]) >= need && u32::from_be_bytes([w[4], w[5], w[6], w[7]]) < 0x0001_0000)
+            .expect("machines.dks provides at least the version of dk_page_bind_stock");
         let mut old = service.clone();
         old[at + 4..at + 8].copy_from_slice(&0x0008_02u32.to_be_bytes());
         assert_eq!(

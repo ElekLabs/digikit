@@ -66,6 +66,26 @@ impl Builder {
             self.build.param_on_click(prm, f, arg);
         }
     }
+    pub unsafe fn param_coarse<C: CoreApi>(&mut self, core: &C, prm: *mut u8, step: i32) {
+        if self.build.gate.open_any(core) {
+            self.build.param_coarse(prm, step);
+        }
+    }
+    pub unsafe fn param_snap<C: CoreApi>(&mut self, core: &C, prm: *mut u8, points: *const i32, n: u32) {
+        if self.build.gate.open_any(core) {
+            self.build.param_snap(prm, points, n);
+        }
+    }
+    pub unsafe fn param_step<C: CoreApi>(&mut self, core: &C, prm: *mut u8, f: u32, arg: u32) {
+        if self.build.gate.open_any(core) {
+            self.build.param_step(prm, f, arg);
+        }
+    }
+    pub unsafe fn param_fine<C: CoreApi>(&mut self, core: &C, prm: *mut u8) {
+        if self.build.gate.open_any(core) {
+            self.build.param_fine(prm);
+        }
+    }
     pub unsafe fn page_canvas<C: CoreApi>(
         &mut self,
         core: &C,
