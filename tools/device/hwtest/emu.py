@@ -1,5 +1,5 @@
-"""The emulator as a stand-in for the device: a private daemon (no window, no sound card) on the stock DT2 1.17 image patched with the
-`devtest` set, which is byte for byte `out/patch/devtest-flash.syx`, and a card that holds what the device holds after `out/devtest/HOWTO.md`:
+"""The emulator as a stand-in for the device: a private daemon (no window, no sound card) running `out/patch/devtest-flash.syx` itself (the
+bytes the device is flashed with), and a card that holds what the device holds after `out/devtest/HOWTO.md`:
 the system package, the port file, the services, digikit/debug, digikit/remote and XFADE, selected in that order, plus the suite's test sample.
 """
 
@@ -98,22 +98,19 @@ def start(run: Path) -> Any:
     )
     try:
         c = emu.call("card.load", dir=str(card))["card"]
+        # the flash image itself (the controller checks its patch record against the stock base of the ready state)
         r = emu.call(
             "firmware.load",
-            syx=str(syx),
-            runtime=True,
-            patch_set="devtest",
+            syx=str(FLASH),
             force=True,
             auto_no=True,
             start="auto",
             card=c,
         )
-        want = (
-            hashlib.sha256(FLASH.read_bytes()).hexdigest() if FLASH.is_file() else None
-        )
-        if want and r.get("syx_sha256") != want:
+        want = hashlib.sha256(FLASH.read_bytes()).hexdigest()
+        if r.get("syx_sha256") != want:
             raise SystemExit(
-                f"the emulator's devtest image {r.get('syx_sha256')} is not {FLASH.name} ({want})"
+                f"the emulator runs {r.get('syx_sha256')}, not {FLASH.name} ({want})"
             )
         emu.subscribe()
     except BaseException:
