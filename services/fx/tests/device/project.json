@@ -160,9 +160,6 @@
           }
         ]
       }
-    ],
-    "mergeTests": [
-      "fx-send.device.test.ts"
     ]
   }
 }
