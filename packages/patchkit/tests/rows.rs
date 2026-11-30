@@ -866,6 +866,8 @@ fn rows_info_states_the_reservation_of_the_device_file() {
                     s if s.starts_with("25 + $slot") => 0x105,
                     s if s.starts_with("(0x10 + $slot") => 0x106,
                     "0x80 + $slot" => 0x107,
+                    // DT2: the LFO destination mask, every LFO may name the row (services/rows LFO_DEST_ALL)
+                    "0x1e00" => 0x109,
                     other => panic!("{dev} word {i}: the recipe has no code for {other}"),
                 }
             };

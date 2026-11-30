@@ -388,12 +388,16 @@ mod menu_part {
             needed.iter().any(|n| n.starts_with("dkrt_")),
             "the menu calls the runtime: {needed:?}"
         );
-        // a runtime call of the menu is an export of abi.toml; the rest are core/ui calls
+        // a runtime call of the menu is an export of abi.toml; the rest are core/ui calls, the menu's own reads (`dk_app_*`, menu_link.rs) and the
+        // compiler's memory builtins (the package defines them: checked below)
         let exported = exports();
         for n in &needed {
             assert!(
-                n.starts_with("dk_ui_") || exported.contains(n),
-                "{n} is neither a core/ui call nor an export of abi.toml"
+                n.starts_with("dk_ui_")
+                    || n.starts_with("dk_app_")
+                    || matches!(n.as_str(), "memset" | "memcpy" | "memmove")
+                    || exported.contains(n),
+                "{n} is neither a core/ui call, a menu read, a memory builtin nor an export of abi.toml"
             );
         }
         // the package alone does not define them (it would link without the menu, and have no menu); with the part every one is defined

@@ -130,7 +130,7 @@ append = { registry = "params", row = [
   "(0x10 + $slot + ((($slot + 1) >> 2) & 1) * (1 - ($slot >> 2)) * 0xffec) << 16 | (image.u32(cf.param.data.descriptor_table + 60 * $template + 0x18) & 0xffff)",
   "0x80 + $slot",
   "image.u32(cf.param.data.descriptor_table + 60 * $template + 0x20)",
-  "image.u32(cf.param.data.descriptor_table + 60 * $template + 0x24)",
+  "0x1e00",
   "$name",
   "image.u32(cf.param.data.descriptor_table + 60 * $template + 0x2c)",
   "$short",
