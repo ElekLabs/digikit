@@ -735,12 +735,6 @@ test(
   1_200_000,
 );
 
-/** AMP REL (CC 83) and the AMP envelope mode (CC 87: 0 or 1) of track 1 over its MIDI channel; the ColdFire smooths the value into the frame. */
-async function setAmp(rt: Rt, rel: number, mode: number) {
-  await sendCc(rt, 1, 83, rel);
-  await sendCc(rt, 1, 87, mode ? 127 : 0);
-  await rt.ui.wait({ ms: 200, why: 'the smoothed value reaches the frame' });
-}
 
 test(
   'DT2 1.17 release-first across AMP REL: a slot is releasing while the DSP envelope sounds, free once it is below -60 dB',
@@ -885,4 +879,223 @@ test(
     await rt.session.expectNoFault('rows');
   },
   900_000,
+);
+
+/** The amp envelope of voice v in the DSP (engine 0x2412c8 + 0xd604, one 11-word record per voice; docs/plans/voice-pool.md section 4): word 7
+ * the stage (3 sustain, 4 release, 5 done), word 10 the level (negated, -1 full). */
+async function ampEnv(rt: Rt, v: number): Promise<{ stage: number; level: number }> {
+  const b = await dspBytes(rt.session, 0x24e8cc + 0x2c * v, 0x2c);
+  return { stage: b.readInt32LE(28), level: Math.abs(b.readFloatLE(40)) };
+}
+/** AMP REL (CC 83) and the AMP envelope mode (CC 87: 0 AHD, 1 ADSR) of track 1 over its MIDI channel; the ColdFire smooths the value into the frame. */
+async function setAmp(rt: Rt, rel: number, mode: number) {
+  await sendCc(rt, 1, 83, rel);
+  await sendCc(rt, 1, 87, mode ? 127 : 0);
+  await rt.ui.wait({ ms: 200, why: 'the smoothed value reaches the frame' });
+}
+
+// KEYBOARD mode trig keys and their notes (the default octave): the upper row's TRIG 1, 4 and 8 play nothing.
+const KEYS: Record<number, number> = { 2: 61, 3: 63, 5: 66, 6: 68, 7: 70, 9: 60, 10: 62, 11: 64, 12: 65, 13: 67, 14: 69, 15: 71, 16: 72 };
+const ALL_KEYS = Object.keys(KEYS).map(Number);
+
+test(
+  'DT2 1.17 KEYBOARD on a pool track: no stuck note in any release order (the stock key stack), 16 notes at once, steals only past 16 (32 with PARA)',
+  async () => {
+    const rt = await loadSines('keys');
+    await rpc(rt.session, 'pcm.tap', { action: 'start' });
+    const report: Record<string, unknown> = {};
+    const key = async (k: number, down: boolean, ms = 20) => {
+      await rt.session.client.inputButton(button(`TRIG ${k}`), down);
+      await rt.ui.wait({ ms, why: down ? 'the key is held' : 'the key is let go' });
+    };
+    const keys = async (ks: number[], down: boolean, ms = 20) => {
+      for (const k of ks) await key(k, down, ms);
+    };
+    const snd = async () => (await u32(rt, planSymbol(kit.plan, 'vp_snd'))) & 0xffff;
+    const t1Hz = (n: number) => hzOf(HZ.t1, n);
+    // After the release tails: no slot gated, no envelope above -60 dB (the DSP's own stage and level of every voice pair), no track 1 tone.
+    const silent = async (what: string, notes: number[], tracks1Only = false) => {
+      await rt.ui.wait({ ms: 600, why: 'the release tails end' });
+      const p = await pool(rt);
+      const x = await capture(rt, `silent-${what}`, async () => {
+        await rt.ui.wait({ ms: 100, why: 'what still sounds' });
+      });
+      const envs = [];
+      for (let k = 0; k < 16; k++) envs.push(await ampEnv(rt, 2 * k));
+      const loud = notes.map((n) => tone(x, t1Hz(n), 0, x.length)).filter((a) => a > 0.001).length;
+      const mine = (k: number) => !tracks1Only || p.owner[k] === 0;
+      const gated = p.gate.filter((g, k) => g && mine(k)).length;
+      const sounding = envs.filter((e, k) => mine(k) && e.stage < 5 && e.level > 0.001).length;
+      report[`silent-${what}`] = { gate: p.gate, owner: p.owner, envs, snd: await snd(), loud };
+      expect(gated, `${what}: no slot held after the keys are let go`).toBe(0);
+      expect(sounding, `${what}: no amp envelope still sounds after the release`).toBe(0);
+      expect(loud, `${what}: no note of track 1 sounds on`).toBe(0);
+      if (!tracks1Only) expect(await snd(), `${what}: the DSP reports no sounding slot`).toBe(0);
+    };
+
+    await setAmp(rt, 16, 1); // ADSR: a held key sustains until its note-off, then a 200 ms tail
+    await setVoices(rt, 0, 16);
+    await rt.ui.tap('KEYBOARD', { until: { ms: 200, why: 'the keyboard view' } });
+
+    // 1. Chords let go in every order: the stock keyboard sends a note-on for the key held before the one let go (its mono key stack); the
+    // pool keeps that key on its voice instead of starting a second one, which its one note-off would leave held.
+    const chord = [9, 11, 13];
+    const before = await stats(rt);
+    for (const order of [[9, 11, 13], [13, 11, 9], [11, 9, 13], [13, 9, 11]]) {
+      await keys(chord, true);
+      const held = await pool(rt);
+      await keys(order, false, 40);
+      report[`order-${order.join('')}`] = { held: held.gate };
+      expect(held.gate.filter((g) => g).length, 'three keys hold three slots').toBe(3);
+    }
+    const after = await stats(rt);
+    expect(after[0]! - before[0]!, 'four chords start 12 notes, no key-stack note starts a voice').toBe(12);
+    await silent('orders', chord.map((k) => KEYS[k]!));
+
+    // 2. Fast re-strikes of one key, a key struck again while others are held, overlapping chords.
+    for (let i = 0; i < 6; i++) {
+      await key(9, true, 1);
+      await key(9, false, 1);
+    }
+    await keys([9, 11], true);
+    for (let i = 0; i < 4; i++) {
+      await key(13, true, 2);
+      await key(13, false, 2);
+    }
+    await key(11, false, 1);
+    await key(11, true, 1);
+    await keys([11, 9], false, 5);
+    await keys([9, 11, 13], true);
+    await keys([10, 12], true);
+    await keys([9, 11, 13], false);
+    await keys([14, 16], true, 3);
+    await keys([12, 16, 10, 14], false, 3);
+    await silent('restrike', ALL_KEYS.map((k) => KEYS[k]!));
+
+    // 3. ANALOG on: the same chords and orders.
+    await ctl(rt, 'vp_analog', 0, 64);
+    await keys(ALL_KEYS, true, 5);
+    await keys([...ALL_KEYS].reverse(), false, 5);
+    await keys(chord, true);
+    await keys([13, 9, 11], false);
+    await ctl(rt, 'vp_analog', 0, 0);
+    await silent('analog', ALL_KEYS.map((k) => KEYS[k]!));
+
+    // 3b. The settings of the hardware report: VOICES 16, PARA TIME, ANALOG 127. 13 keys fit in the 16 voices: none pairs, none steals.
+    await setPara(rt, 0, PARA.time);
+    await ctl(rt, 'vp_analog', 0, 127);
+    const sr = await stats(rt);
+    const nr = (await pool(rt)).log.length;
+    await keys(ALL_KEYS, true, 5);
+    const pr = await pool(rt);
+    report.reported = { gate: pr.gate, pair: pr.pair, hows: pr.log.slice(-13).map((l) => l.how) };
+    expect(pr.gate.filter((g) => g).length, 'reported settings: 13 keys on 13 voices').toBe(13);
+    expect(pr.pair, 'reported settings: no key pairs while voices are free').toEqual(Array(16).fill(0));
+    await keys([...ALL_KEYS].reverse(), false, 5);
+    for (const order of [[9, 11, 13], [13, 11, 9], [11, 13, 9]]) {
+      await keys(chord, true);
+      await keys(order, false, 20);
+    }
+    await keys([9, 11], true);
+    for (let i = 0; i < 4; i++) {
+      await key(13, true, 1);
+      await key(13, false, 1);
+    }
+    await keys([11, 9], false, 5);
+    expect((await stats(rt))[1]! - sr[1]!, 'reported settings: no steal').toBe(0);
+    void nr;
+    await silent('reported', ALL_KEYS.map((k) => KEYS[k]!));
+    await ctl(rt, 'vp_analog', 0, 0);
+    await setPara(rt, 0, PARA.off);
+
+    // 4. 16 notes at once: the 13 keys and three MIDI notes, every one on its own slot at its own pitch and audible; the 17th note steals one.
+    const midi = [48, 50, 52];
+    const all16 = [...ALL_KEYS.map((k) => KEYS[k]!), ...midi];
+    const s0 = await stats(rt);
+    const full = await capture(rt, 'keys-16', async () => {
+      await keys(ALL_KEYS, true, 5);
+      await notes(rt, 1, midi, true);
+      await rt.ui.wait({ ms: 300, why: 'the 16 notes sound' });
+    });
+    const p16 = await pool(rt);
+    const s16 = await stats(rt);
+    const words = await settledWords(rt, [...Array(16).keys()], (w) => new Set(w.map((x) => x.pitch)).size === 16);
+    const tones16 = all16.map((n) => tone(full, t1Hz(n), full.length - 9600, full.length));
+    report.full = { gate: p16.gate, owner: p16.owner, pitches: words.map((w) => w.pitch >> 8), tones16, steals: s16[1]! - s0[1]! };
+    expect(p16.gate, 'all 16 slots held').toEqual(Array(16).fill(1));
+    expect(p16.owner, 'all by track 1').toEqual(Array(16).fill(0));
+    expect(words.map((w) => w.pitch >> 8).sort((a, b) => a - b), 'the 16 slots play the 16 notes').toEqual([...all16].sort((a, b) => a - b));
+    for (const [i, a] of tones16.entries()) expect(a, `note ${all16[i]} sounds`).toBeGreaterThan(0.002);
+    expect(s16[1]! - s0[1]!, 'no steal up to 16 notes').toBe(0);
+    await sendNote(rt, 1, 53, 100);
+    await rt.ui.wait({ ms: 30, why: 'the 17th note' });
+    expect((await stats(rt))[1]! - s16[1]!, 'the 17th note steals one').toBe(1);
+    await keys([...ALL_KEYS].reverse(), false, 5);
+    await notes(rt, 1, [...midi, 53], false);
+    await silent('16', [...all16, 53]);
+
+    // 5. PARA TIME: 32 notes (13 keys, 19 MIDI notes) pair onto the 16 voices without a steal, the 33rd steals; the keys let go in reverse.
+    await setPara(rt, 0, PARA.time);
+    const midi19 = [...Array(19).keys()].map((i) => 36 + i);
+    const s1 = await stats(rt);
+    await notes(rt, 1, midi19.slice(0, 3), true);
+    await keys(ALL_KEYS, true, 5);
+    await notes(rt, 1, midi19.slice(3), true);
+    await rt.ui.wait({ ms: 100, why: 'the 32 notes sound' });
+    const p32 = await pool(rt);
+    const s32 = await stats(rt);
+    report.para32 = { gate: p32.gate, pair: p32.pair, steals: s32[1]! - s1[1]! };
+    expect(p32.pair, 'every voice carries a second note').toEqual(Array(16).fill(1));
+    expect(s32[1]! - s1[1]!, 'no steal up to 32 notes').toBe(0);
+    await sendNote(rt, 1, 90, 100);
+    await rt.ui.wait({ ms: 30, why: 'the 33rd note' });
+    expect((await stats(rt))[1]! - s32[1]!, 'the 33rd note steals one').toBe(1);
+    await keys([...ALL_KEYS].reverse(), false, 5);
+    await notes(rt, 1, [...midi19, 90], false);
+    await silent('para32', [...ALL_KEYS.map((k) => KEYS[k]!), ...midi19, 90]);
+    expect((await pool(rt)).pair, 'no second note left').toEqual(Array(16).fill(0));
+    // PARA DIST on 4 voices: the key stack's note-ons find their keys among first and second notes.
+    await setVoices(rt, 0, 4);
+    await setPara(rt, 0, PARA.dist);
+    for (const order of [[...ALL_KEYS].reverse(), ALL_KEYS, [11, 2, 16, 9, 5, 13, 3, 15, 6, 10, 7, 12, 14]]) {
+      await keys(ALL_KEYS.slice(0, 8), true, 5);
+      await keys(order.filter((k) => ALL_KEYS.slice(0, 8).includes(k)), false, 5);
+    }
+    await silent('para-dist', ALL_KEYS.map((k) => KEYS[k]!));
+    await setPara(rt, 0, PARA.off);
+    await setVoices(rt, 0, 16);
+
+    // 6. The sequencer running, track 2 playing its trigs (VOICES 1) while track 1's keys hold 13 voices: no held key is cut, every key releases.
+    await rt.ui.tap('KEYBOARD', { until: { ms: 100, why: 'the step view' } });
+    await rt.ui.tap('TRIG 2', { until: { ms: 100, why: 'track 2' }, held: 'TRK' });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    for (const s of [1, 3, 5, 7, 9, 11, 13, 15]) await rt.ui.tap(`TRIG ${s}`, { until: { ms: 30, why: 'a trig' } });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    await rt.ui.tap('TRIG 1', { until: { ms: 100, why: 'track 1' }, held: 'TRK' });
+    await rt.ui.tap('PLAY', { until: { ms: 300, why: 'the pattern plays' } });
+    await rt.ui.tap('KEYBOARD', { until: { ms: 200, why: 'the keyboard view' } });
+    const s2 = await stats(rt);
+    const n2 = await u32(rt, planSymbol(kit.plan, 'vp_log_n'));
+    await keys(ALL_KEYS, true, 5);
+    await rt.ui.wait({ ms: 1500, why: 'track 2 plays its trigs under the held keys' });
+    const pk = await pool(rt);
+    const ps = await stats(rt);
+    const t2Starts = (await pool(rt)).log.filter((l) => l.track === 1 && l.block > 0).length;
+    report.seq = { gate: pk.gate, owner: pk.owner, steals: ps[1]! - s2[1]!, starts: (await u32(rt, planSymbol(kit.plan, 'vp_log_n'))) - n2, t2Starts };
+    expect(pk.owner.filter((o, k) => o === 0 && pk.gate[k]).length, 'the 13 keys hold 13 slots').toBe(13);
+    expect(t2Starts, 'track 2 plays').toBeGreaterThan(0);
+    expect(ps[1]! - s2[1]!, 'no held note is cut (14 notes in 16 voices)').toBe(0);
+    await keys([...ALL_KEYS].reverse(), false, 7);
+    await keys(chord, true);
+    await keys([13, 9, 11], false, 30);
+    await silent('seq', ALL_KEYS.map((k) => KEYS[k]!), true);
+    await rt.ui.tap('KEYBOARD', { until: { ms: 100, why: 'the step view' } });
+    await rt.ui.tap('STOP', { until: { ms: 100, why: 'stopped' } });
+
+    record(kit.artifacts, 'voice-pool-keys', report);
+    console.log(`VPKEYS ${JSON.stringify(report)}`);
+    await setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('keyboard pool');
+  },
+  1_200_000,
 );

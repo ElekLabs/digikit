@@ -2,12 +2,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { openSamples } from '@digi/dk-session/samples';
-import { encoder, repoRoot } from '@digi/test-support';
+import { button, encoder, repoRoot } from '@digi/test-support';
 import { expect } from 'vitest';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/install.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
-import { sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
+import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
@@ -22,7 +22,7 @@ const FOLDER = 'xfadepool';
 const REC = 0x8000488c; // the DSP's reply record copy: word 0 the cycles of the DSP's last block handler (what core/health reads)
 const BUDGET = 1e9 / 1500;
 const VEL = 40;
-const SYMBOLS = ['vp_voices', 'vp_para', 'vp_log', 'vp_log_n', 'vp_owner', 'vp_gate', 'vp_pair', 'vp_stats'];
+const SYMBOLS = ['vp_voices', 'vp_para', 'vp_log', 'vp_log_n', 'vp_owner', 'vp_gate', 'vp_pair', 'vp_stats', 'vp_snd', 'vp_analog'];
 
 runtimeTests(
   'XFADE on the voice pool: 16 voices, 32 PARA notes at their pitches, Nina stealing, no clicks, the velocity ratio, the DSP cost',
@@ -242,6 +242,54 @@ runtimeTests(
     expect(report.leave && (report.leave as { leave: number }).leave, `no click when the second notes leave: ${JSON.stringify(report.leave)}`).toBeLessThan(
       1.3 * (report.leave as { steady: number }).steady + 0.002,
     );
+
+    // ---- KEYBOARD, with the settings of the hardware report (VOICES 16, PARA TIME, ANALOG 127, ADSR): chords let go in every order and
+    // the 13 keys let go in reverse: the stock keyboard's note-on for the key held before the one let go keeps that key's voice (no second
+    // voice that its one note-off would leave held); 13 keys take 13 voices without pairing; after the tails nothing is held or sounds.
+    await poke('vp_voices', 0, 16);
+    await poke('vp_para', 0, 1);
+    await poke('vp_analog', 0, 127);
+    await sendCc(runtime, 1, 83, 16);
+    await sendCc(runtime, 1, 87, 127);
+    await ui.settle(200, 'ADSR, REL 16');
+    const press = async (k: string, down: boolean, ms = 20) => {
+      await session.client.inputButton(button(k), down);
+      await ui.settle(ms, 'a key');
+    };
+    const keyNotes: Record<number, number> = { 2: 61, 3: 63, 5: 66, 6: 68, 7: 70, 9: 60, 10: 62, 11: 64, 12: 65, 13: 67, 14: 69, 15: 71, 16: 72 };
+    const keys = Object.keys(keyNotes).map(Number);
+    await press('KEYBOARD', true, 10);
+    await press('KEYBOARD', false, 200);
+    const k0 = await stats();
+    for (const order of [[9, 11, 13], [13, 11, 9], [11, 13, 9]]) {
+      for (const k of [9, 11, 13]) await press(`TRIG ${k}`, true);
+      for (const k of order) await press(`TRIG ${k}`, false, 40);
+    }
+    for (const k of keys) await press(`TRIG ${k}`, true, 5);
+    await ui.settle(200, 'the 13 keys sound');
+    const kGate = await bytes('vp_gate', 16);
+    const kPair = await bytes('vp_pair', 16);
+    for (const k of [...keys].reverse()) await press(`TRIG ${k}`, false, 5);
+    const k1 = await stats();
+    await ui.settle(800, 'the release tails');
+    const xk = await capture('keys-after', async () => {
+      await ui.settle(200, 'what still sounds');
+    });
+    const kTones = keys.map((k) => amplitude(xk, hz(keyNotes[k]!), 0, xk.length));
+    report.keys = { kGate, kPair, gate: await bytes('vp_gate', 16), pair: await bytes('vp_pair', 16), snd: (await mem.cf(sym('vp_snd'))) >>> 0, kTones, starts: k1[0]! - k0[0]!, steals: k1[1]! - k0[1]! };
+    const whyK = JSON.stringify(report.keys);
+    expect(kGate.filter((g) => g).length, `13 keys hold 13 voices: ${whyK}`).toBe(13);
+    expect(kPair, `no key pairs while voices are free: ${whyK}`).toEqual(Array(16).fill(0));
+    expect(k1[0]! - k0[0]!, `9 chord notes and 13 keys start 22 notes, the key stack's note-ons none: ${whyK}`).toBe(22);
+    expect(k1[1]! - k0[1]!, `no steal: ${whyK}`).toBe(0);
+    expect(await bytes('vp_gate', 16), `nothing held after the keys: ${whyK}`).toEqual(Array(16).fill(0));
+    expect((await mem.cf(sym('vp_snd'))) & 0xffff, `no amp envelope sounds after the tails: ${whyK}`).toBe(0);
+    for (const [i, a] of kTones.entries()) expect(a, `key ${keys[i]} is silent after its tail: ${whyK}`).toBeLessThan(0.001);
+    await press('KEYBOARD', true, 10);
+    await press('KEYBOARD', false, 100);
+    await poke('vp_analog', 0, 0);
+    await poke('vp_para', 0, 0);
+    await poke('vp_voices', 0, 1);
 
     report.dsp = { fresh, sixteenVoices: cycles16, thirtyTwoNotes: cycles32, budget: BUDGET };
     record(artifacts, 'xfade-pool', report);

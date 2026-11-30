@@ -25,6 +25,7 @@ mise run patch -- --firmware firmware/Digitakt_II_OS1.17.syx \
 
 ## Scope
 
+- KEYBOARD: the stock keyboard is mono with a key stack (letting go of the latest key sends a note-on for the key held before it); on a pool track that key keeps its own voice.
 - The sound parameters (knobs, p-locks, LFOs) are the track's: every voice of a track follows them. Only pitch and velocity are per note (the latest notes also follow the track's slide). A p-lock on a later trig changes the earlier notes still sounding.
 - A borrowed voice comes out of the slot's own channel in USB multi-track audio.
 - A note-off of a muted track is dropped by the stock code before the hook: a key held while its track is muted keeps sounding until its length ends or the track plays again.

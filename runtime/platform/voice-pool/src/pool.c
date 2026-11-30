@@ -215,6 +215,25 @@ static void init(void)
 
 static uint32_t pick(uint32_t track, uint32_t taken, uint32_t pn, int *pair);
 
+/* The slot of a pool track's held note `note` that has no length (a live key or a MIDI note; *second when it is the slot's second note), or 16.
+   The stock keyboard is mono with a key stack: letting go of its latest key sends a note-on for the key held before it. On a pool track that key
+   still holds its own voice, so the note-on starts nothing: a second voice would stay held when the key's one note-off releases the first. */
+static uint32_t held_key(uint32_t t, int8_t note, int *second)
+{
+    if (lim(t) < 2)
+        return 16;
+    for (uint32_t k = 0; k < 16; k++) {
+        const voice *v = &g_v[k];
+        if (v->owner != t)
+            continue;
+        *second = v->p_on && v->p_gate && v->p_note == note && v->p_acd <= 0;
+        if (*second || (v->pend && !v->prel && v->n_note == note && v->n_acd <= 0) ||
+            (!v->pend && v->gate && v->n1 && v->note == note && v->acd <= 0))
+            return k;
+    }
+    return 16;
+}
+
 void vp_note_on(uint32_t track, const uint8_t *entry, uint8_t *ev)
 {
     uint32_t flags = *(const uint32_t *)(ev + 0x38);
@@ -233,6 +252,17 @@ void vp_note_on(uint32_t track, const uint8_t *entry, uint8_t *ev)
     e->vel = vp_velocity[track];
     e->acd = vp_amp_left[track];
     e->nchord = 0;
+    /* A held key's note-on (held_key) restarts nothing: the track's LFOs and filter envelope lose their trig, unless a note-off of that key
+       is already queued in this block (the key was struck again). */
+    int second = 0;
+    if (g_init && e->acd <= 0 && held_key(track, e->note, &second) != 16) {
+        uint32_t i = 0;
+        while (i < g_nq - 1 &&
+               !(g_q[i].kind == 2 && g_q[i].track == track && g_q[i].note == e->note))
+            i++;
+        if (i == g_nq - 1)
+            *(uint32_t *)(ev + 0x38) = flags & ~(uint32_t)(FLAG_LFO | FLAG_FILTER);
+    }
     /* A note that will pair without a retrig (PARA TIME or DIST) must not restart the track's LFOs and filter envelope: its trig flags lose the LFO and
        filter trigs before the stock code reads them. The choice is the pool's as it stands now (a note-off later in the block can change it). */
     if (g_init && para_ok(track) && !para_rtrg(track)) {
@@ -501,7 +531,8 @@ void vp_frame(void)
     const int32_t q = vp_block_ticks;
     const uint16_t T = rd16(F_TRIG), R = rd16(F_REL), F = rd16(F_FTRIG), FR = rd16(F_FREL),
                    M = rd16(F_EVT1);
-    uint16_t trig = 0, rel = 0, rel2 = 0, ftrig = 0, frel = 0, taken = 0, noted = 0;
+    uint16_t trig = 0, rel = 0, rel2 = 0, ftrig = 0, frel = 0, taken = 0, noted = 0, kept = 0,
+             started = 0;
 
     /* Lengths of the notes that are not the latest of their track (the stock counters release the latest), and the fades. */
     for (uint32_t k = 0; k < 16; k++) {
@@ -575,6 +606,18 @@ void vp_frame(void)
                 if (g_v[k].owner == t)
                     g_v[k].cur = 0, g_v[k].p_cur = 0;
         }
+        int second = 0;
+        uint32_t hk = e->acd <= 0 ? held_key(t, e->note, &second) : 16;
+        if (hk !=
+            16) { /* a held key's note-on: its voice is the track's latest note again, nothing starts */
+            if (second)
+                g_v[hk].p_cur = 1;
+            else
+                g_v[hk].cur = 1;
+            kept |= (uint16_t)(1u << t);
+            continue;
+        }
+        started |= (uint16_t)(1u << t);
         int32_t base = e->pitch >> 16;
         for (uint32_t c = 0; c <= e->nchord; c++) {
             int32_t pn = base + (c ? e->chord[c - 1] : 0);
@@ -732,6 +775,11 @@ void vp_frame(void)
             vp_pair[k] = g_v[k].p_on;
         }
         g_mod = 0;
+        kept &= (uint16_t)~started; /* a held key's note-on does not retrigger its voice */
+        if (kept) {
+            wr16(F_TRIG, T & (uint16_t)~kept);
+            wr16(F_FTRIG, F & (uint16_t)~kept);
+        }
         return;
     }
 
