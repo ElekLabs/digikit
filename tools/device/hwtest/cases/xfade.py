@@ -1,0 +1,251 @@
+"""xfade: jrs/xfade on track 1 of the scratch project (the suite's test sample in SAMP slot 0: 0.25 s of 440 Hz, then 220 Hz).
+
+- transport: a trig on step 1, PLAY / STOP cycles (short and long plays, short and long stops, single and double STOP) in FWD.L, FWD.L with XFD,
+  REV.L with XFD, STRETCH, and FWD.L with every device-test setting on (VOICES 16, PARA TIME, ANALOG 127, DIRECT JUMP). Every PLAY must sound;
+  a forward note must start from its first frame (the 440 Hz head). This is the STOP / PLAY silence seen on the device: a failing cycle
+  writes the device's HEALTH, guard counters, settings and screen next to its WAV.
+- crossfade: a held note in FWD.L over a short loop with XFD 64: no sample step above CLICK_MAX times the tone's own (the wraps are faded),
+  also while STRT and LEN turn under the playhead (the change applies at the loop point).
+- SPEED p-lock: a lock of SPEED on the trig makes the loop repeat faster at the same pitch.
+- playhead: on SRC page 2 a playing note draws a narrow column over the waveform that moves and goes away after the note.
+- SAMP list: a click on D opens it (its title bar), NO goes back to page 1.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from tools.device.hwtest import audio, screen
+from tools.device.hwtest.scene import PLAY
+
+ID = "xfade"
+TIMEOUT_S = 900
+LOOP_LEVEL_MIN = (
+    0.01  # peak of the loop 0.4 to 1.1 s after the onset (the emulator: about 0.4)
+)
+HEAD_RATIO_MIN = (
+    3.0  # 440 Hz head over 220 Hz body in the first 0.2 s of a forward note
+)
+CLICK_MAX = 2.0  # worst 10 ms window's largest sample step over the median window's
+SPEED_CHANGE_MIN = 0.1  # the loop period with the SPEED lock differs from the one without by at least this fraction
+PITCH_TOL_CENTS = 60
+PLAYHEAD_MAX_COLS = 4
+# PLAY ms, the wait after STOP (ms), STOP presses (two: the hard stop): from xfade-transport.device.test.ts
+CYCLES = [
+    (1200, 800, 1),
+    (2600, 800, 1),
+    (1200, 3000, 1),
+    (2600, 3000, 2),
+    (1200, 60, 1),
+    (1200, 150, 2),
+]
+CASES: list[dict[str, Any]] = [
+    {"name": "fwdl", "play": "FWD.L", "xfd": 0, "speed": 64},
+    {"name": "fwdl-xfd", "play": "FWD.L", "xfd": 64, "speed": 64},
+    {"name": "revl-xfd", "play": "REV.L", "xfd": 64, "speed": 64},
+    {"name": "stretch", "play": "FWD.L", "xfd": 0, "speed": 80},
+    {
+        "name": "all-settings",
+        "play": "FWD.L",
+        "xfd": 64,
+        "speed": 64,
+        "voices": 16,
+        "para": 1,
+        "analog": 127,
+        "jump": True,
+    },
+]
+
+
+def head_ratio(y: Any, at: int) -> float:
+    s = y[at : at + int(0.2 * audio.RATE)]
+    return audio.tone_amp(s, 440) / (audio.tone_amp(s, 220) + 1e-6)
+
+
+def transport(ctx: Any) -> None:
+    s, p, dk = ctx.s, ctx.p, ctx.dk
+    report: dict[str, list[dict[str, float]]] = {}
+    failures: list[str] = []
+    for c in CASES:
+        dk.set_voices(1, c.get("voices", 1))
+        dk.set_para(1, c.get("para", 0))
+        dk.set_analog(1, c.get("analog", 0))
+        dk.set_jump(c.get("jump", False))
+        s.src_page(1)
+        p.knob("B", PLAY[c["play"]])
+        p.knob("C", c["xfd"] * 256)
+        p.knob("G", c["speed"] * 256)
+        levels = []
+        for i, (play_ms, stop_ms, stops) in enumerate(CYCLES):
+            x = s.play(f"{c['name']}-{i}", play_ms, stops, tail_ms=stop_ms)
+            y = audio.mono(x)
+            on = audio.onset(y)
+            if on is None:
+                level, head = 0.0, 0.0
+            else:
+                level = audio.peak(
+                    y[on + int(0.4 * audio.RATE) : on + int(1.1 * audio.RATE)]
+                )
+                head = head_ratio(y, on)
+            levels.append({"level": round(level, 4), "head": round(head, 2)})
+            forward = c["play"] == "FWD.L" and c["speed"] == 64 and stop_ms >= 800
+            if level < LOOP_LEVEL_MIN:
+                failures.append(f"{c['name']} PLAY {i + 1}: silent (peak {level:.4f})")
+                ctx.diagnose(f"{c['name']}-{i}")
+            elif forward and head < HEAD_RATIO_MIN:
+                failures.append(
+                    f"{c['name']} PLAY {i + 1}: the note did not start from its first frame (head {head:.2f})"
+                )
+        report[c["name"]] = levels
+    ctx.metrics["transport"] = report
+    ctx.check(
+        not failures,
+        "; ".join(failures[:3])
+        + (f" (+{len(failures) - 3} more)" if len(failures) > 3 else ""),
+    )
+
+
+def crossfade(ctx: Any) -> None:
+    s, p, dk = ctx.s, ctx.p, ctx.dk
+    for f in (dk.set_voices, dk.set_para, dk.set_analog):
+        f(1, 1 if f == dk.set_voices else 0)
+    dk.set_jump(False)
+    s.src_page(1)
+    p.knob("B", PLAY["FWD.L"])
+    p.knob("C", 64 * 256)
+    p.knob("G", 64 * 256)
+    p.knob("E", 48 * 256)  # STRT: the loop inside the 220 Hz body
+    p.knob("F", 8 * 256)  # LEN: a short loop (about 0.19 s), many wraps
+
+    def hold_and_turn() -> None:
+        p.note(0, 60, 100)
+        p.wait(1500)
+        p.turn("E", 8)  # STRT under the playhead
+        p.wait(800)
+        p.turn("F", 8)  # LEN
+        p.wait(800)
+        p.off(0, 60)
+
+    x = s.capture("xfd-loop", hold_and_turn, 300)
+    y = audio.mono(x)
+    on = audio.onset(y) or 0
+    body = y[on + int(0.35 * audio.RATE) : on + int(3.0 * audio.RATE)]
+    r = audio.click_ratio(body)
+    f = audio.pitch(body)
+    ctx.metrics["crossfade"] = {"click_ratio": round(r, 2), "pitch": round(f, 1)}
+    ctx.check(audio.peak(body) > LOOP_LEVEL_MIN, "the held loop is silent")
+    ctx.check(
+        r <= CLICK_MAX,
+        f"a click in the XFD loop or at a STRT/LEN change: step ratio {r:.2f} > {CLICK_MAX}",
+    )
+    ctx.check(
+        abs(audio.cents(f, 220)) < PITCH_TOL_CENTS,
+        f"the loop plays {f:.0f} Hz, not the 220 Hz body",
+    )
+
+
+def loop_period(y: Any) -> float:
+    """The loop's period: the autocorrelation peak of the head share (440 Hz over 440 + 220 Hz, per 10 ms frame), which the amp decay does not
+    change."""
+    import numpy as np
+
+    f = 480
+    n = len(y) // f
+    h = np.array([audio.tone_amp(y[i * f : (i + 1) * f], 440) for i in range(n)])
+    b = np.array([audio.tone_amp(y[i * f : (i + 1) * f], 220) for i in range(n)])
+    keep = (h + b) > 1e-4
+    r = np.where(keep, h / (h + b + 1e-12), 0.0)
+    r = r - r[keep].mean() if keep.any() else r
+    lags = range(15, min(150, n // 2))
+    ac = [float(np.dot(r[:-k], r[k:])) for k in lags]
+    if not ac or max(ac) <= 0:
+        return float("nan")
+    return (15 + int(np.argmax(ac))) * f / audio.RATE
+
+
+def speed_lock(ctx: Any) -> None:
+    s, p = ctx.s, ctx.p
+    s.src_page(1)
+    p.knob("B", PLAY["FWD.L"])
+    p.knob("C", 0)
+    p.knob("E", 0)
+    p.knob("F", 24 * 256)  # the loop holds the head and some body: about 0.56 s
+    base = s.play("speed-base", 2600, 2)
+    p.tap("RECORD", after_ms=200)
+    p.key("TRIG 1", True)
+    p.wait(400)  # held long enough to edit the trig's locks
+    for c in (
+        32,
+        32,
+        64,
+    ):  # SPEED up on the trig's lock (the firmware takes a turn of an idle knob slowly)
+        p.turn("G", c, after_ms=200)
+    p.wait(100)
+    p.key("TRIG 1", False)
+    p.tap("RECORD", after_ms=200)
+    locked = s.play("speed-lock", 2600, 2)
+    a, b = loop_period(audio.mono(base)), loop_period(audio.mono(locked))
+    ratio = b / a if a == a and b == b else float("nan")
+    fb = audio.pitch(audio.seg(locked, 0.5, 2.4), 150, 300)
+    ctx.metrics["speed_lock"] = {
+        "period": round(a, 3),
+        "locked": round(b, 3),
+        "ratio": round(ratio, 3),
+        "pitch": round(fb, 1),
+    }
+    ctx.check(
+        abs(ratio - 1) >= SPEED_CHANGE_MIN,
+        f"SPEED p-lock: the loop period did not change (ratio {ratio:.2f})",
+    )
+    ctx.check(
+        abs(audio.cents(fb, 220)) < PITCH_TOL_CENTS,
+        f"SPEED p-lock changed the pitch: {fb:.0f} Hz",
+    )
+
+
+def playhead(ctx: Any) -> None:
+    s, p = ctx.s, ctx.p
+    s.src_page(1)
+    p.knob("F", 127 * 256)
+    s.src_page(2)
+    p.note(0, 60, 100)
+    p.wait(400)
+    a = s.screenshot("playhead-a")
+    p.wait(500)
+    b = s.screenshot("playhead-b")
+    p.off(0, 60)
+    p.wait(1500)
+    c = s.screenshot("playhead-gone")
+    gone = screen.changed_columns(a, c)
+    moved = screen.changed_columns(a, b)
+    head = sorted(
+        set(gone) & set(moved)
+    )  # the column of the first shot: it moved and it went away
+    ctx.metrics["playhead"] = {"a_vs_after": gone, "a_vs_b": moved, "head": head}
+    ctx.check(
+        0 < len(head) <= PLAYHEAD_MAX_COLS,
+        f"no playhead column (moved {moved[:8]}, gone {gone[:8]})",
+    )
+    ctx.check(
+        max(moved) - min(moved) > PLAYHEAD_MAX_COLS,
+        f"the playhead did not move (columns {moved[:8]})",
+    )
+
+
+def samp_list(ctx: Any) -> None:
+    s, p = ctx.s, ctx.p
+    s.src_page(1)
+    p.tap("ENCODER D push", hold_ms=80, after_ms=600)
+    p.mark("samples", "bar")
+    p.tap("NO", after_ms=500)
+    p.mark("xfade.p1", "labels")
+
+
+def run(ctx: Any) -> None:
+    s = ctx.s
+    s.reset_pattern(1)
+    s.track(1)
+    s.trigs([1])
+    for part in (transport, crossfade, speed_lock, playhead, samp_list):
+        if not ctx.args.part or part.__name__ in ctx.args.part:
+            part(ctx)

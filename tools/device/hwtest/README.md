@@ -1,0 +1,69 @@
+# hw:test: the hardware test suite of the device-test image
+
+Checks a Digitakt II running OS 1.17 with the device-test image (`out/patch/devtest-flash.syx`) and the files of `out/devtest/HOWTO.md`
+(system package, port file, services, digikit/debug, digikit/remote, XFADE). The same tests run on the emulator, which boots the same image
+bytes (the suite checks the hash), so the suite is validated without the device.
+
+```sh
+mise run hw:test -- --port Digitakt --scratch-ok            # every test on the device
+mise run hw:test -- --port Digitakt --scratch-ok xfade jump # some tests
+mise run hw:test -- --port Digitakt --scratch-ok --failed   # the tests that failed in the last run
+mise run hw:test -- --port Digitakt --scratch-ok soak --soak 10
+mise run hw:test -- --emu                                   # the emulator, headless (about 15 min)
+```
+
+stdout is one line per test (`PASS id 12.3s`, `FAIL id: reason`, `SKIP id: reason`) and a summary line. The run folder
+`out/runs/hw/<time>/` holds `results.json` (status, seconds, reason and metrics per test, what was sent, the teardown), one folder per test
+(WAVs of every capture, PNGs, `metrics.json`, `fail-diagnosis.json` with HEALTH, guard counters, settings and INFO at a failure, `error.txt`
+with the trace of an unexpected error) and `log.jsonl` (the device log of the run). `out/runs/hw/last.json` is the last run, for `--failed`.
+
+## Before the first run on the device
+
+1. Flash and set up the device as in `out/devtest/HOWTO.md` (digikit/debug and digikit/remote must be loaded).
+2. Make the test sample: `uv run python -c "from pathlib import Path; from tools.device.hwtest import audio; audio.tone_wav(Path('hwtest.wav'))"`
+   (0.25 s of 440 Hz, then 220 Hz, 3 s) and copy it to the +Drive with Elektron Transfer.
+3. Make a scratch project (a new project, nothing in it you need): pattern A01, track 1 machine XFADE with the test sample in SAMP slot 0
+   (a click on D, FUNC + YES, pick the file), track 2 the stock sample machine with the test sample. Save the project, load it again.
+4. Run with `--scratch-ok`. Do not touch the device while the suite runs.
+
+## What each test checks
+
+| id | checks | emulator |
+| --- | --- | --- |
+| boot | INFO runtime version and image id against `devtest-flash.syx`, no safe mode or crash; digikit/remote, debug and XFADE loaded without guard faults; a HEALTH event with CPU and DSP load below 80 % | all |
+| xfade | PLAY / STOP cycles in FWD.L, FWD.L + XFD, REV.L + XFD, STRETCH and with every device-test setting on: every PLAY sounds and starts from the first frame (the STOP/PLAY silence seen on the device; a failure writes the device's state next to the WAV); XFD loop and STRT/LEN turns without a click; SPEED p-lock; the page-2 playhead column; the SAMP list | all |
+| plock | trig + FUNC + TUNE: one octave per detent up to the end of the range, no ERR, down again; TRK + FUNC + TUNE an octave, TRK + TUNE a fine step; FUNC + TUNE without a trig | all |
+| jump | DIRECT JUMP OFF: stock change at the pattern end; ON: next step, same position; ten fast picks at 120 BPM and at a tap tempo near 210 BPM: last pick wins, no dropped step | all |
+| voices | VOICES 1 = stock (mono), VOICES 4 chord, Nina stealing with a borrowed track and no click, no stuck notes, PARA 32 notes on the stock machine and on XFADE, a paired note's velocity, ANALOG 0 = stock and 127 detunes | all |
+| soak | `--soak` minutes of dense playback with chords: HEALTH dsp_max, faults, dropouts, USB audio overflows | all but overflows (device only) |
+
+On the device the audio is the Digitakt's USB audio input (PortAudio through `sounddevice`, as `tools/device/devprobe.py`); on the emulator
+it is the PCM tap. The analysis is the same code. Only the USB audio transport itself (overflows, the device clock) is device-only.
+
+## Safety (enforced in code)
+
+- **One allowlist** (`guard.py`): every byte goes through `Policy.check` in `target.py`. It passes the digikit read commands (INFO, LIST,
+  MODULES, CAPACITY, SETTINGS read, LOG, LOGCFG), digikit/remote input, the MidiRpc Screenshot, MIDI notes and all-notes-off. It refuses store
+  writes and deletes, RENAME, MKDIR, CLEAR, RELOAD/LOAD/UNLOAD, any other MidiRpc request, any other SysEx (an OS image), program changes and
+  transport messages. SELECT passes only with the selection read at the start, and RESTART only right after it (the suite never changes the
+  selection). `tests/digikit/test_hwtest_guard.py` checks the refusals, that only `target.py` sends, and that the package starts no
+  program and never imports patchkit (no flash, no syspkg).
+- **The project**: the device needs `--scratch-ok`; without it the suite prints one line and stops. Tests change pattern A01 and A02 of the
+  loaded project (trigs, the XFADE knobs, the tempo of A01, which `jump` puts back) and never save the project; FUNC + NO reloads the pattern
+  at the start of each test.
+- **DIGIKIT settings**: DIRECT JUMP, VOICES, PARA and ANALOG are read from the settings record at the start, changed through the menu (the
+  screen is checked against a mark before every YES) and put back at the end; the summary line names any that could not be.
+- **Exit**: on success, failure, a time-out or Ctrl-C the teardown lets go of every key, stops the transport, sends note off and all notes off
+  on 16 channels, puts the settings and the log level back.
+- **Limits**: remote inputs at least 40 ms apart, every reply and every test under a time-out, and the run stops at the first fault event,
+  guard counter increase, safe mode, crash record or HEALTH reading above 95 %.
+
+## Adding or tuning a test
+
+A test is `cases/<id>.py`: a docstring that says what it checks, `ID`, `TIMEOUT_S`, the thresholds as constants at the top and `run(ctx)`.
+Add the id to `ORDER` in `cases/__init__.py`. `ctx.s` (`scene.py`) has the scratch-project steps (`reset_pattern`, `track`, `trigs`,
+`src_page`, `play`, `note_capture`, `capture`), `ctx.p` (`panel.py`) the keys, encoders (`knob` sets a Sound word by read-back), MIDI notes and
+screen marks, `ctx.dk` (`digikit.py`) the DIGIKIT settings, `audio.py` the measurements; `ctx.check(cond, why)` fails the test with WHY,
+`ctx.metrics` goes to the run folder. A new screen that the suite must recognise before a key gets a mark in `learn.py`: run
+`mise run hw:test -- --emu --learn-marks` and commit `marks.json`. While iterating on the emulator, `--keep-emu` reuses one prepared emulator
+between runs (stop it with `kill` and the pid in `out/runs/hw/emu-keep/emu-run/current.json`).

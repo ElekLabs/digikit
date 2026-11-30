@@ -1,0 +1,178 @@
+"""The scratch project, driven from the panel: patterns, tracks, trigs, the XFADE pages, transport and captures. Shared by every test.
+
+The suite works in pattern A01 (and A02 for DIRECT JUMP) of the loaded scratch project. `reset_pattern` gives a test a known start without
+knowing what the last run left: FUNC + NO reloads the pattern (kit included) from the temp area, which holds what the project loaded with,
+and FUNC + PLAY clears its sequence (the sounds stay); a short PLAY checks that it is silent.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from tools.device.hwtest import audio, screen
+from tools.device.hwtest.panel import Panel, PanelError
+from tools.device.hwtest.target import Target
+
+SILENT = 0.003  # peak of a capture with nothing playing
+XFADE_ROW = 7  # the first dynamic machine in the DT2 machine list, after the stock rows (finding 33)
+PLAY = {"REV": 0, "REV.L": 256, "FWD.L": 512, "FWD": 768}  # XFADE word PLAY (raw)
+
+
+class Fail(AssertionError):
+    pass
+
+
+class Scene:
+    def __init__(self, t: Target, p: Panel, out: Path):
+        self.t, self.p, self.out = t, p, out
+        self._cap_t0 = 0.0
+        self._cap_path = out / "capture.wav"
+
+    # -- transport and navigation
+    def stop(self) -> None:
+        self.p.tap("STOP", after_ms=60)
+        self.p.tap("STOP", after_ms=200)
+
+    def home(self) -> None:
+        self.p.taps("NO", 3, after_ms=120)
+
+    def pattern(self, n: int) -> None:
+        """Pick pattern N of the bank (stopped: at once)."""
+        self.p.combo("PTN", f"TRIG {n}", after_ms=300)
+        self.p.tap("NO", after_ms=150)
+
+    def track(self, n: int) -> None:
+        self.p.combo("TRK", f"TRIG {n}", after_ms=250)
+
+    def trigs(self, steps: list[int]) -> None:
+        """Grid recording: put trigs on STEPS (1 to 16) of the active track (the sequence was cleared, so each tap adds one)."""
+        self.p.tap("RECORD", after_ms=200)
+        for s in steps:
+            self.p.tap(f"TRIG {s}", after_ms=60)
+        self.p.tap("RECORD", after_ms=200)
+
+    def reset_pattern(self, n: int = 1) -> None:
+        self.stop()
+        self.home()
+        self.pattern(n)
+        self.p.combo("FUNC", "NO", after_ms=500)  # reload from the temp area
+        for _ in range(2):
+            self.p.combo(
+                "FUNC", "PLAY", after_ms=500
+            )  # clear the sequence (a second clear in a row would undo it: checked below)
+            x = self.play("reset", 700)
+            if audio.peak(audio.mono(x)) < SILENT:
+                return
+        raise Fail(
+            f"pattern A{n:02d} is not silent after clearing its sequence (peak {audio.peak(audio.mono(x)):.3f})"
+        )
+
+    def src_page(self, page: int) -> None:
+        """Open page PAGE (1 or 2) of XFADE's SRC (the active track must be XFADE)."""
+        self.home()
+        self.p.tap("SRC", after_ms=400)
+        if self.p.learn is not None:  # page 2 is the one with the waveform box
+            for _ in range(3):
+                f = self.p.shot()
+                box = sum(
+                    screen.px(f, x, y) for x in range(30, 115) for y in range(24, 48)
+                ) / (85 * 24)
+                if (box > 0.5) == (page == 2):
+                    break
+                self.p.tap("SRC", after_ms=400)
+            self.p.mark(f"xfade.p{page}", "labels")
+            return
+        for _ in range(3):
+            if self.p.is_mark(f"xfade.p{page}", "labels"):
+                return
+            self.p.tap("SRC", after_ms=400)
+        self.p.mark(f"xfade.p{page}", "labels")
+
+    # -- captures
+    def capture_start(self, name: str) -> None:
+        self._cap_path = self.out / f"{name}.wav"
+        self.t.capture_start(self._cap_path)
+        self._cap_t0 = self.t.now_ms()
+
+    def at(self) -> float:
+        """Seconds since the running capture started (the time of an input in the capture)."""
+        return (self.t.now_ms() - self._cap_t0) / 1000
+
+    def capture_stop(self) -> Any:
+        return self.t.capture_stop()
+
+    def capture(self, name: str, during: Callable[[], None], tail_ms: float = 0) -> Any:
+        self.capture_start(name)
+        try:
+            during()
+            if tail_ms:
+                self.p.wait(tail_ms)
+        finally:
+            x = self.capture_stop()
+        return x
+
+    def play(
+        self, name: str, play_ms: float, stops: int = 2, tail_ms: float = 300
+    ) -> Any:
+        """PLAY for PLAY_MS, STOP STOPS times, capture all of it."""
+
+        def run() -> None:
+            self.p.tap("PLAY", hold_ms=40, after_ms=play_ms)
+            for _ in range(stops):
+                self.p.tap("STOP", hold_ms=40, after_ms=60)
+
+        return self.capture(name, run, tail_ms)
+
+    def note_capture(
+        self,
+        name: str,
+        notes: list[tuple[int, int, int]],
+        hold_ms: float,
+        tail_ms: float = 400,
+    ) -> Any:
+        """Hold NOTES ((channel, note, velocity)) for HOLD_MS, release, capture."""
+
+        def run() -> None:
+            for ch, n, v in notes:
+                self.p.note(ch, n, v)
+            self.p.wait(hold_ms)
+            for ch, n, _ in notes:
+                self.p.off(ch, n)
+
+        return self.capture(name, run, tail_ms)
+
+    def screenshot(self, name: str) -> bytes:
+        from tools.control.digi_client import oled_png
+
+        f = self.p.shot()
+        (self.out / f"{name}.png").write_bytes(oled_png(f, 2))
+        return f
+
+
+def emu_prep(s: Scene) -> None:
+    """The emulator only: make the hardware precondition of README.md (track 1 XFADE with the test sample in slot 0), then save the pattern to the
+    temp area (FUNC + YES), which `reset_pattern` reloads. On the device the user prepares and loads the scratch project instead."""
+    p = s.p
+    s.stop()
+    s.home()
+    s.pattern(1)
+    s.track(1)
+    p.combo("FUNC", "SRC", after_ms=400)  # the machine list
+    p.taps("UP", 16, after_ms=50)
+    p.taps("DOWN", XFADE_ROW, after_ms=50)
+    p.tap("YES", after_ms=300)
+    p.tap("YES", after_ms=600)
+    p.tap("ENCODER D push", hold_ms=80, after_ms=600)  # the SAMP list
+    p.combo("FUNC", "YES", after_ms=1500)  # the +Drive browser for slot 0
+    p.taps("DOWN", 2, after_ms=120)  # `..`, `Factory`, then the test sample
+    p.tap("YES", after_ms=2500)
+    s.home()
+    p.combo("FUNC", "YES", after_ms=500)  # save the pattern to the temp area
+    x = s.note_capture("emu-prep", [(0, 60, 100)], 800)
+    f = audio.pitch(audio.seg(x, 0.4, 0.8))
+    if not 200 < f < 240:
+        raise PanelError(
+            f"emulator prep: track 1 does not play the test sample (pitch {f:.0f} Hz)"
+        )
