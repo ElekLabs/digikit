@@ -9,7 +9,8 @@ emulator's is 32 steps), and its steps after 16 have no trigs.
   step 16 of the grid, it does not restart at step 1).
 - stress, at 120 BPM and at a tap tempo near 210 BPM: ten picks 40 to 110 ms apart; the last pick wins (A sounds on every step but 16, or B
   is silent) and no step of A is dropped after it.
-- kit switch: the same ON jumps with A02's own kit (reloaded, no trigs): A's XFADE track must sound again after the return.
+- kit switch: the same ON jumps with B's track 1 on the stock sample machine (A01's copy otherwise, same tempo): A's XFADE track must
+  sound again after the return. Every B is a copy of A01, so B keeps A's tempo (a pattern has its own tempo).
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import random
 from typing import Any
 
 from tools.device.hwtest import audio
-from tools.device.hwtest.scene import PLAY, Fail
+from tools.device.hwtest.scene import PLAY, SILENT, Fail
 
 ID = "jump"
 TIMEOUT_S = 900
@@ -33,6 +34,9 @@ PICKS = (
     10  # picks of a stress run (fewer when they would not fit before LAST_PICK_STEP)
 )
 LAST_PICK_STEP = 9.0
+PICK_S = (
+    0.08  # the keys of one pick (PTN down, TRIG down and up, PTN up) at the input pace
+)
 
 
 def grid(ons: list[float], t0: float, step: float) -> list[int]:
@@ -142,7 +146,9 @@ def stress(ctx: Any, name: str, step: float, last: int) -> dict[str, Any]:
         len(times) < PICKS and at < LAST_PICK_STEP
     ):  # every pick and the steps after the last inside steps 1 to 16
         times.append(at)
-        at += rnd.uniform(0.04, 0.11) / step
+        at += (
+            max(rnd.uniform(0.04, 0.11), PICK_S) / step
+        )  # a pick takes PICK_S of key presses itself
     seq = [
         last if (len(times) - i) % 2 == 1 else 3 - last for i in range(len(times))
     ]  # alternating, ending on LAST
@@ -178,8 +184,9 @@ def tap_tempo(ctx: Any, ms: float) -> None:
     p.tap("NO", after_ms=200)
 
 
-def copy_to_b(ctx: Any) -> None:
-    """A02 becomes A01 without trigs: the same kit (XFADE and its sample), so a jump changes only the sequence (pattern copy and paste)."""
+def copy_to_b(ctx: Any, clear: bool = False) -> None:
+    """A02 becomes a copy of A01 (kit, tempo, length: a jump changes only the sequence); with CLEAR its trigs are cleared (FUNC + PLAY) and
+    it is checked silent."""
     s, p = ctx.s, ctx.p
     p.key("PTN", True)
     p.wait(100)
@@ -192,15 +199,28 @@ def copy_to_b(ctx: Any) -> None:
     p.combo("FUNC", "STOP", after_ms=300)  # paste it
     p.key("PTN", False)
     p.wait(200)
+    if clear:
+        p.combo("FUNC", "PLAY", after_ms=500)
+        x = s.play("b-cleared", 700)
+        ctx.check(
+            audio.peak(audio.mono(x)) < SILENT,
+            "A02 is not silent after clearing its copy of A01",
+        )
     s.pattern(1)
 
 
 def kit_switch(ctx: Any, step: float) -> None:
-    """ON, B with its own kit (A02 reloaded, no trigs): after B and back, A's XFADE track must sound on the steps that follow."""
+    """ON, B with another kit: A01's copy (same tempo and length, no trigs) whose track 1 is the stock sample machine (machine list row 0)
+    instead of XFADE. After B and back, A's XFADE track must sound on the steps that follow."""
     s, p = ctx.s, ctx.p
+    copy_to_b(ctx, clear=True)
     s.pattern(2)
-    p.combo("FUNC", "NO", after_ms=500)
-    p.combo("FUNC", "PLAY", after_ms=500)
+    s.track(1)
+    p.combo("FUNC", "SRC", after_ms=400)  # the machine list
+    p.taps("UP", 16, after_ms=50)  # row 0: the stock sample machine
+    p.tap("YES", after_ms=300)
+    p.tap("YES", after_ms=600)
+    s.home()
     s.pattern(1)
     ons, picks = scenario(ctx, "kit-switch", [(4.5, 2), (9.5, 1)], 16, step)
     k = grid(ons, ons[0], step)
@@ -246,6 +266,9 @@ def run(ctx: Any) -> None:
 
     def fast_part() -> dict[str, Any]:
         tap_tempo(ctx, TAP_MS)
+        copy_to_b(
+            ctx, clear=True
+        )  # B at the new tempo too (a pattern keeps its own tempo)
         _, fast = step_of(ctx)
         ctx.check(
             FAST_MIN * step <= fast <= FAST_MAX * step,
