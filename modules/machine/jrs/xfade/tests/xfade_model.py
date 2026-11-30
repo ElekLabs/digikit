@@ -184,18 +184,6 @@ def max_step(x):
     return float(np.max(np.abs(np.diff(np.asarray(x, dtype=np.float64)))))
 
 
-GRAIN = 1024  # XFADE_GRAIN: the splice length in output samples (half a Hann grain)
-DRIFT = 512  # XFADE_DRIFT: the head's distance from the grid that starts a splice
-POINTS, GAP, REACH, STEP, COUNT = (
-    16,
-    8,
-    64,
-    8,
-    17,
-)  # XFADE_SEARCH_*: the similarity search of a splice
-OFF = (
-    POINTS - 1
-) * GAP  # XFADE_SEARCH_OFF: in reverse the compared segments end at the cursors
 STOCK_STEP = np.uint32(0x3C55C8E7).view(np.float32)  # the end ramp step, G / 31
 F32 = np.float32
 
@@ -232,120 +220,406 @@ def sine_plane(frames, period, amp=16000):
     )
 
 
-def window(n):
-    """The splice weight of the new cursor at its n-th sample (n = 1 .. GRAIN)."""
-    y = F32(F32(F32(n - 1) * F32(1 / GRAIN)) - F32(0.5))
-    y2 = F32(y * y)
-    p = F32(B7 * y2)
-    for b in (B5, B3):
-        p = F32(F32(p + b) * y2)
-    p = F32(F32(p + B1) * y)
-    return F32(p + F32(0.5))
+# The time stretch (the XFADE_* defines of src/dsp/xfade.s).
+DRIFT = 1024  # frames between the head and the grid that start a search
+HOLD = 64  # blocks after an onset or a wrap without a drift splice (2048 samples)
+GUARD = 512  # frames after an onset that no splice replays
+TOL = 64  # a head within this of the grid when an onset's sync is due plays on
+SYNC = 64  # samples of an onset's splice
+HOP, HOPS, REFR, FLOOR, QMAX = 64, 4, 16, 2048, 4  # the detector
+CO_PTS, CO_GAP, CO_N, CO_OFF = 32, 16, 61, 496  # the coarse search
+FI_PTS, FI_GAP, FI_R, FI_OFF = 32, 8, 8, 248  # the fine search
+EBIAS = F32(
+    1 << 22
+)  # added to a segment's energy: quiet segments compare by the product alone
+# A splice by the squared correlation of its two grains: (least rho^2, samples, 4 * the power lift at its middle).
+CLASSES = (
+    (f32_bits(0x3F4F5C29), 256, F32(0)),  # 0.81
+    (f32_bits(0x3EB851EC), 512, f32_bits(0x3E8F5C29)),  # 0.36, 0.28
+    (f32_bits(0x3DB851EC), 1024, f32_bits(0x3F428F5C)),  # 0.09, 0.76
+    (F32(-1), 1024, f32_bits(0x3FB851EC)),  # 1.44
+)
+WRAP_LIFT = f32_bits(0x3F947AE1)  # 1.16: a loop's wrap
 
 
-def search(plane, h, g, reverse, clo, chi):
-    """The splice search: where t starts (an index), from the head index h and the grid index g."""
+def wrap_samples(xfd):
+    """The splice of a loop's wrap from the XFD word: 256 samples at 0, 512 below 64, else 1024."""
+    return 256 if xfd < 256 else 512 if xfd < 64 << 8 else 1024
+
+
+def stretch(
+    plane,
+    lo,
+    hi,
+    rh,
+    rg,
+    blocks,
+    loop=False,
+    first=None,
+    xfd=0,
+    splices=None,
+    opts=None,
+):
+    """The time stretch (SPEED not 0; README "Time stretch"): a grid cursor g at rate `rg` is the time, a read head h at rate `rh` (Q16.16,
+    signed) plays; a splice fades a new head t in over L samples with the raised cosine while h fades out, then h = t.
+    Each block, in this order:
+    - No splice running: the sync point is the first onset of the queue before the region's bound, else the bound. An onset whose
+      distance from the grid is at most SYNC + 16 samples of grid frames is taken: t = onset - SYNC samples of head frames, L = SYNC
+      (a head within TOL frames of the grid, or past the onset, plays on instead); it is the last onset P and HOLD starts. A loop's bound
+      does the same with L = `wrap_samples(xfd)` to its entry, once per wrap, and restarts the detector there (a sample with no
+      audio before the entry: t starts at the entry in the block of the wrap, at full level, while h fades out). Three blocks
+      before that, a loop whose entry is no attack against its end (`percussive`) starts a search around the grid one loop
+      back instead: its splice (at least that L) joins the loop's end to its start in phase. Else a search runs over three blocks: started by a head more than DRIFT frames off
+      the grid (not while HOLD runs), a head within reach of the sync point, or a head out of the region; the coarse block picks
+      the best of CO_N starts 16 frames apart around the grid, inside the window [P + GUARD, sync point - 128 - 576 samples of head
+      frames] (the end of a one-shot: - 1 - 288 samples), by the normalised correlation of CO_PTS points 16 frames
+      apart with the head's next segment; the fine block the best of 17 starts a frame apart around it (FI_PTS points 8 apart)
+      and the class of the splice (CLASSES) from its correlation; the third block starts the splice, shortened so that it ends
+      before the sync point's own splice starts, the old head fades out before the sync point and the new one has room there.
+    - The detector (not in a coarse block or between a wrap's splice and the wrap): up to HOPS hops of HOP frames from `scan`, until
+      it leads the further cursor by 2560 samples of the faster rate. A hop's sums of |x[p + 4] - x[p]| and |x[p]| over 16 points
+      4 frames apart, each added to the hop before's, are an onset when either is more than FLOOR above 4 times its envelope of
+      the hop before (the envelope: the largest sum, falling 1/16 a hop), REFR hops after the last one, the note's start, a wrap
+      or the detector's restart at the earliest: at the hop's start, or a hop before it when the hop before's own sums were
+      already FLOOR above the envelopes (the attack began there). An onset drops a search.
+    - 32 samples: out = h + w (t - h), times 1 + lift (1 - w) w (the wrap at full level: h - w h + t); the grid ends a one-shot
+      (the block ramps down) and wraps in a loop.
+    Read cursors are clamped to [lo, hi - 1] in a one-shot and to the sample in a loop. Times the stock gain. `splices` collects
+    (sample, kind, the head's index, t's index, L) of each splice start and (sample, "onset", index) of each onset."""
+    o = dict(onsets=True, classes=CLASSES)
+    o.update(opts or {})
     frames = len(plane)
-    off = OFF if reverse else 0
-    best_c = g - off
-    last = frames - (OFF + 1)
-    if last >= 0:
-        r = min(max(h - off, 0), last)
-        ref = [F32(plane[r + j * GAP]) for j in range(POINTS)]
-        best = F32(-np.inf)
-        c = best_c - REACH
-        for _ in range(COUNT):
-            if 0 <= c <= last:
-                acc = F32(0)
-                for j in range(POINTS):
-                    acc = F32(acc + F32(F32(plane[c + j * GAP]) * ref[j]))
-                if acc > best:
-                    best, best_c = acc, c
-            c += STEP
-    return min(max(best_c + off, clo), chi)
-
-
-def stretch(plane, lo, hi, rh, rg, blocks, loop=False, first=None, splices=None):
-    """The time stretch (SPEED not 0): a grid cursor at rate `rg` and a read head at rate `rh` (Q16.16, signed) from `first` (default: lo
-    forward, hi - 1 in reverse). When the head is more than DRIFT frames off the grid, out of [lo, hi) or past `edge` (a splice's reach before the
-    bound it runs to), the search places a splice cursor (around a loop's grid one loop length back when it is past `edge2`, two reaches before the bound)
-    near the grid that fades in over GRAIN samples with the raised cosine while the head fades out; then it is the head. The grid ends a
-    one-shot when it leaves [lo, hi) (the rest of the block is silent, the block ramps down) and wraps by the region length in a loop. The read
-    cursors are clamped to [lo, hi - 1] in a one-shot and to the sample in a loop. Times the stock gain. `splices` collects the sample index of
-    each splice start."""
-    frames = len(plane)
+    x = np.asarray(plane).astype(np.int64)
+    xf = x.astype(np.float32)
     out = np.zeros(32 * blocks, dtype=np.float32)
-    reverse = rh < 0
+    d = -1 if rh < 0 else 1
+    arh, arg = abs(rh), abs(rg)
     wrap = hi - lo if loop else 0
     clo, chi = (0, frames - 1) if loop else (lo, hi - 1)
     if first is None:
-        first = hi - 1 if reverse else lo
+        first = hi - 1 if d < 0 else lo
+    entry = hi - 1 if d < 0 else lo  # where a loop's grid enters
+    bound = lo - 1 if d < 0 else hi  # the first index past the region
     h = g = first << 16
-    t, n, ending, done = 0, 0, None, False
-    reach = (abs(rh) >> 6) + (
-        abs(rh) >> 11
-    )  # XFADE_GRAIN + 32 samples at the head's rate
-    edge = clo + reach if reverse else chi - reach
-    edge2 = clo + 2 * reach if reverse else chi - 2 * reach
+    t, n, L, inv, lift, add = 0, 0, 0, F32(0), F32(0), False
+    scan, valid, refr, queue = first, 0, REFR, []
+    env = enva = envp = envap = eprev = aprev = 0
+    P, hold, stage, wsync = first, HOLD, 0, 0
+    CB = cmin = cmax = TS = cls = hp0 = wmode = 0
+    lw = wrap_samples(xfd)
+    lwsh = 17 - lw.bit_length()  # arh >> lwsh: lw samples of head frames
+    ending = None
 
-    def clamp(pos):
-        i = min(max(pos >> 16, clo), chi)
-        return (i << 16) | (pos & 0xFFFF)
+    def clampi(i):
+        return min(max(i, clo), chi)
 
-    def ranged(pos):
-        i, f = pos >> 16, pos & 0xFFFF
-        if i >= hi:
-            i -= wrap
-        if i < lo:
-            i += wrap
-        return (min(max(i, lo), hi - 1) << 16) | f
+    def start(kind, k, ti, tf, length, li, added=False):
+        nonlocal t, n, L, inv, lift, add
+        if splices is not None:
+            splices.append((k, kind, h >> 16, clampi(ti), length))
+        t, n, L, inv, lift, add = (
+            (clampi(ti) << 16) | tf,
+            1,
+            length,
+            F32(1 / length),
+            li,
+            added,
+        )
 
-    def read(pos):
-        i, f = pos >> 16, pos & 0xFFFF
-        a = F32(F32(plane[i]) / F32(32768))
-        b = F32(F32(plane[min(i + 1, chi)]) / F32(32768))
-        return F32(a + F32(F32(b - a) * F32(f / 65536)))
+    def sh(length):
+        return 17 - length.bit_length()
 
-    for k in range(32 * blocks):
-        if done:
-            break
-        if (
-            k % 32 == 0
-            and n == 0
-            and (
-                abs((h >> 16) - (g >> 16)) > DRIFT
-                or not lo <= h >> 16 < hi
-                or ((h >> 16) - edge) * (-1 if reverse else 1) >= 0
-            )
-        ):
-            gs = g >> 16
-            if wrap and (gs - edge2) * (-1 if reverse else 1) >= 0:
-                gs = min(max(gs + wrap if reverse else gs - wrap, clo), chi)
-            t = (search(plane, h >> 16, gs, reverse, clo, chi) << 16) | (h & 0xFFFF)
-            n = 1
-            if splices is not None:
-                splices.append(k)
-        y = read(h)
-        if n:
-            w = window(n)
-            y = F32(F32(F32(read(t) - y) * w) + y)
-            t = clamp(t + rh)
-            n += 1
-            if n > GRAIN:
-                h, n = t, 0
-            else:
-                h = clamp(h + rh)
-        else:
-            h = clamp(h + rh)
-        out[k] = y
-        g += rg
-        if wrap:
-            g = ranged(g)
-        elif not lo <= g >> 16 < hi:
-            done, ending = True, k // 32
+    def sums(base):
+        pts = x[base + 4 * np.arange(17)]
+        return int(np.sum(np.abs(pts[1:] - pts[:-1]))), int(np.sum(np.abs(pts[:-1])))
+
+    def percussive():
+        """The loop's entry is an attack: the hop from it is FLOOR above 4 times the loop's last hop (the detector's sums)."""
+        if hi - lo <= 2 * HOP:
+            return True
+        before, after = (hi - 1 - HOP, lo) if d > 0 else (lo, hi - 1 - HOP)
+        (eb, ab), (ea, aa) = sums(before), sums(after)
+        return ea - FLOOR > 4 * eb or aa - FLOOR > 4 * ab
+
     for b in range(blocks):
-        gain, step = STOCK_GAIN, STOCK_STEP if b == ending else F32(0)
-        for k in range(32):
-            out[b * 32 + k] = F32(out[b * 32 + k] * gain)
+        k0 = 32 * b
+        hi_, gi = h >> 16, g >> 16
+        coarse = False
+        if n == 0:
+            while queue and (queue[0] - bound) * d >= 0:
+                queue.pop(0)
+            sp = queue[0] if queue else bound
+            kind = "onset" if queue else ("wrap" if wrap else "end")
+            dist_g = (sp - gi) * d
+            if wsync and dist_g > (arg >> lwsh) + (arg >> 11):
+                wsync = 0
+            started = wtrig = False
+            if kind == "onset":
+                if dist_g <= (arg >> 10) + (arg >> 12):
+                    queue.pop(0)
+                    if abs(hi_ - gi) > TOL and (sp - hi_) * d > 0:
+                        m = -(rh << 6)
+                        start("sync", k0, sp + (m >> 16), m & 0xFFFF, SYNC, F32(0))
+                    P, hold, stage, started = sp, HOLD, 0, True
+            elif kind == "wrap" and not wsync:
+                avail = (entry - clo) if d > 0 else (chi - entry)
+                if avail > arh >> lwsh:
+                    if dist_g <= (arg >> lwsh) + (arg >> 11):
+                        m = -(rh * lw)
+                        start("wrap", k0, entry + (m >> 16), m & 0xFFFF, lw, WRAP_LIFT)
+                        started = True
+                elif dist_g <= arg >> 11:
+                    start("wrap", k0, entry, 0, lw, F32(0), True)
+                    started = True
+                # three blocks before that, a loop that does not start on an attack: a search joins its end to its start
+                wtrig = (
+                    not started
+                    and stage == 0
+                    and dist_g <= (arg >> lwsh) + (arg >> 9)
+                    and not percussive()
+                )
+                if started:
+                    scan, valid, refr, queue = entry, 0, REFR, []
+                    P, hold, stage, wsync = entry, HOLD, 0, 1
+            if started:
+                pass
+            elif stage == 3 and wmode:
+                stage = 0
+                if kind == "wrap":
+                    # the wrap of a sustained loop: at least the XFD splice, and the old head fades out inside the sample
+                    _, length, li = o["classes"][cls]
+                    length = max(length, lw)
+                    hroom = (chi - hi_) if d > 0 else (hi_ - clo)
+                    if length == 1024 and hroom < (arh >> 6) + 32:
+                        length = 512
+                    if length == 512 and hroom < (arh >> 7) + 32:
+                        length = 256
+                    if length == 256 and hroom < (arh >> 8) + 32:
+                        length = 64
+                    start("wrap", k0, TS, h & 0xFFFF, length, li)
+                    scan, valid, refr, queue = entry, 0, REFR, []
+                    P, hold, wsync = entry, HOLD, 1
+            elif stage == 3:
+                stage = 0
+                _, length, li = o["classes"][cls]
+                ok = True
+                if kind != "end":
+                    # the splice ends before the sync point's splice starts
+                    while length > 256 and dist_g < (arg >> sh(length)) + (arg >> 9):
+                        length >>= 1
+                    ok = dist_g >= (arg >> 8) + (arg >> 9)
+                # the new head has room before the sync point for this splice and the next search (the end of a one-shot: this splice)
+                room = (sp - TS) * d - (1 if kind == "end" else 128)
+                more = 0 if kind == "end" else (arh >> 8) + (arh >> 10)
+                while length > 256 and room < (arh >> sh(length)) + more:
+                    length >>= 1
+                # and the old head fades out before it
+                hroom = (sp - hi_) * d
+                if length == 1024 and hroom < (arh >> 6) + 32:
+                    length = 512
+                if length == 512 and hroom < (arh >> 7) + 32:
+                    length = 256
+                if length == 256 and hroom < (arh >> 8) + 32:
+                    length = 64
+                if ok:
+                    start("ola", k0, TS, h & 0xFFFF, length, li)
+            elif stage == 2:
+                # the fine search around CB: the head's segment a block on, normalised
+                stage = 3
+                hp = clampi((h + 32 * rh) >> 16)
+                CB += hp - hp0
+                off = FI_OFF if d < 0 else 0
+                last = frames - (FI_OFF + 1)
+                found, bc, be, et = False, F32(0), F32(1), F32(0)
+                TS = min(max(CB, cmin), cmax)
+                if last >= 0:
+                    tb = min(max(hp - off, 0), last)
+                    ref = xf[tb + FI_GAP * np.arange(FI_PTS)]
+                    for v in ref:
+                        et = F32(et + F32(v * v))
+                    for dl in range(-FI_R, FI_R + 1):
+                        ts = CB + dl
+                        c = ts - off
+                        if not (cmin <= ts <= cmax and 0 <= c <= last):
+                            continue
+                        seg = xf[c + FI_GAP * np.arange(FI_PTS)]
+                        co, en = F32(0), F32(0)
+                        for v, r in zip(seg, ref, strict=True):
+                            co = F32(co + F32(r * v))
+                            en = F32(en + F32(v * v))
+                        en = F32(en + EBIAS)
+                        if co > 0 and F32(F32(co * co) * be) > F32(F32(bc * bc) * en):
+                            found, TS, bc, be = True, ts, co, en
+                q = F32(be * F32(et + EBIAS))
+                c2 = F32(bc * bc)
+                cls = 3
+                if found:
+                    cls = next(
+                        k
+                        for k, (least, _, _) in enumerate(o["classes"])
+                        if c2 >= F32(least * q)
+                    )
+            elif stage == 0:
+                near = (sp - hi_) * d <= (arh >> 6) + (arh >> 9) + 128
+                trig = (
+                    (abs(hi_ - gi) > DRIFT and hold == 0) or near or not lo <= hi_ < hi
+                )
+                if wtrig or (
+                    trig
+                    and (
+                        kind == "end"
+                        or dist_g >= (arg >> 8) + (arg >> 9) + (arg >> 10) + (arg >> 11)
+                    )
+                ):
+                    # the coarse search around the grid, in the window the onsets leave
+                    coarse, stage, wmode = True, 2, wtrig
+                    hp0 = clampi((h + 32 * rh) >> 16)
+                    gp = (g + 64 * rg) >> 16
+                    pg = P + d * GUARD
+                    far = sp - d * (128 + (arh >> 7) + (arh >> 10))
+                    if kind == "end":
+                        far = sp - d * (1 + (arh >> 8) + (arh >> 11))
+                    cmin, cmax = (pg, far) if d > 0 else (far, pg)
+                    if cmin > cmax:
+                        r288 = (arh >> 8) + (arh >> 11)
+                        cmin, cmax = (
+                            (lo, hi - 1 - r288) if d > 0 else (lo + r288, hi - 1)
+                        )
+                        if cmin > cmax:
+                            cmin = cmax = min(max(gp, lo), hi - 1)
+                    cmin, cmax = max(cmin, clo), min(cmax, chi)
+                    if wmode:  # around the grid one loop back, anywhere in the sample
+                        gp, cmin, cmax = gp - d * wrap, clo, chi
+                    C = min(max(gp, cmin), cmax)
+                    off = CO_OFF if d < 0 else 0
+                    last = frames - (CO_OFF + 1)
+                    CB = C
+                    if last >= 0:
+                        tb = min(max(hp0 - off, 0), last)
+                        ref = xf[tb + CO_GAP * np.arange(CO_PTS)]
+                        base = C - off - 480
+                        buf = xf[
+                            np.clip(
+                                base + CO_GAP * np.arange(CO_N + CO_PTS - 1),
+                                0,
+                                frames - 1,
+                            )
+                        ]
+                        # the starts inside the window and the sample
+                        j0 = max((max(cmin - off, 0) - base + 15) >> 4, 0)
+                        j1 = min((min(cmax - off, last) - base) >> 4, CO_N - 1)
+                        en = F32(0)
+                        for v in buf[j0 : j0 + CO_PTS]:
+                            en = F32(en + F32(v * v))
+                        bc, be = F32(0), F32(1)
+                        for j in range(j0, j1 + 1):
+                            if j > j0:
+                                u, v = buf[j - 1], buf[j + CO_PTS - 1]
+                                en = F32(F32(en - F32(u * u)) + F32(v * v))
+                            co = F32(0)
+                            for v, r in zip(buf[j : j + CO_PTS], ref, strict=True):
+                                co = F32(co + F32(r * v))
+                            eb = F32(en + EBIAS)
+                            if co > 0 and F32(F32(co * co) * be) > F32(
+                                F32(bc * bc) * eb
+                            ):
+                                bc, be, CB = co, eb, base + CO_GAP * j + off
+            if hold:
+                hold -= 1
+        # the detector
+        if o["onsets"] and not wsync and not coarse:
+            front = max(hi_ * d, gi * d) * d
+            fast = max(arh, arg)
+            lead = (fast >> 5) + (fast >> 7)
+            if (front - scan) * d > 0 or (scan - front) * d > lead + 4096:
+                scan, valid, refr, queue = front, 0, REFR, []
+            for _ in range(HOPS):
+                if (scan - front) * d >= lead:
+                    break
+                if (d > 0 and scan + HOP >= hi) or (d < 0 and scan - HOP < lo):
+                    break
+                pts = x[(scan if d > 0 else scan - HOP) + 4 * np.arange(17)]
+                e1 = int(np.sum(np.abs(pts[1:] - pts[:-1])))
+                a1 = int(np.sum(np.abs(pts[:-1])))
+                e, eprev = e1 + eprev, e1
+                a, aprev = a1 + aprev, a1
+                if not valid:
+                    env, enva, envp, envap, valid = e, a, e, a, 1
+                else:
+                    if refr:
+                        refr -= 1
+                    elif (e - FLOOR > 4 * envp or a - FLOOR > 4 * envap) and len(
+                        queue
+                    ) < QMAX:
+                        # the hop before held the attack's start when its own sums were already half way up
+                        early = (e - e1) - FLOOR > envp or (a - a1) - FLOOR > envap
+                        onset = scan - d * HOP if early else scan
+                        queue.append(onset)
+                        refr, stage = REFR, 0
+                        if splices is not None:
+                            splices.append((k0, "onset", onset))
+                    envp, envap = env, enva
+                    env = max(e, env - (env >> 4))
+                    enva = max(a, enva - (enva >> 4))
+                scan += d * HOP
+        # 32 samples
+        hs, ts_, ws = (np.zeros(32, np.int64) for _ in range(3))
+        count = 32
+        for i in range(32):
+            hs[i] = h
+            if n:
+                ts_[i], ws[i] = t, n
+                t = (clampi((t + rh) >> 16) << 16) | ((t + rh) & 0xFFFF)
+                n += 1
+                if n > L:
+                    h, n = t, 0
+                else:
+                    h = (clampi((h + rh) >> 16) << 16) | ((h + rh) & 0xFFFF)
+            else:
+                h = (clampi((h + rh) >> 16) << 16) | ((h + rh) & 0xFFFF)
+            g += rg
+            if wrap:
+                gi_, gf = g >> 16, g & 0xFFFF
+                if gi_ >= hi:
+                    gi_ -= wrap
+                if gi_ < lo:
+                    gi_ += wrap
+                g = (min(max(gi_, lo), hi - 1) << 16) | gf
+            elif not lo <= g >> 16 < hi:
+                count, ending = i + 1, b
+                break
+
+        def read(pos):
+            i = pos >> 16
+            a = xf[i] / F32(32768)
+            bb = xf[np.minimum(i + 1, chi)] / F32(32768)
+            return a + (bb - a) * ((pos & 0xFFFF).astype(np.float32) / F32(65536))
+
+        y = read(hs[:count])
+        on = ws[:count] > 0
+        if on.any():
+            yh = y[on]
+            yv = (ws[:count][on] - 1).astype(np.float32) * inv - F32(0.5)
+            y2 = yv * yv
+            p = B7 * y2
+            p = (p + B5) * y2
+            p = (p + B3) * y2
+            p = (p + B1) * yv
+            w = p + F32(0.5)
+            yt = read(ts_[:count][on])
+            if add:
+                y[on] = (yh - yh * w) + yt
+            else:
+                ym = (yt - yh) * w + yh
+                u = ((F32(1) - w) * w) * lift
+                y[on] = ym * u + ym
+        blk = np.zeros(32, np.float32)
+        blk[:count] = y
+        gain, step = STOCK_GAIN, STOCK_STEP if ending == b else F32(0)
+        for i in range(32):
+            blk[i] = F32(blk[i] * gain)
             gain = F32(gain - step)
+        out[k0 : k0 + 32] = blk
+        if ending is not None:
+            break
     return out

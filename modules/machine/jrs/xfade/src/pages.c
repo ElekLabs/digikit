@@ -81,11 +81,12 @@ static void signed_text(char *out, int value)
     out[n] = 0;
 }
 
-/* G's label as SPEED shows it: "SPEED" at 0, else the signed value -64 .. +63, in the stock label row under the knob. */
+/* G's label as SPEED shows it: "SPD" at 0 (4 characters at most, as the stock labels: "SPEED" was cut off), else the signed value
+   -64 .. +63, in the stock label row under the knob. */
 static void speed_label(const dk_page_canvas_v1 *c, int v)
 {
     char text[5];
-    const char *shown = "SPEED";
+    const char *shown = "SPD";
     if (v) {
         signed_text(text, v);
         shown = text;

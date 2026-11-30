@@ -42,22 +42,59 @@ one region and the wrap joins it without a click, also while STRT moves the end.
 
 ## Time stretch
 
-SPEED 0 is the plain reader above, bit for bit: the note and TUNE change speed and pitch together. Any other SPEED is a two-grain
-overlap-add with a similarity search (WSOLA-lite), grown from capicola's Granule (github.com/heavylight-industries/capicola, `lib/Granule.h`,
-AGPL-3.0, by heavylight industries): a grid cursor runs at the sample's speed times 2^(SPEED / 32) and is the time; a read head runs at
-the pitched rate. When the head is more than 512 frames off the grid, out of the region, or within a splice's reach of the bound it runs
-to (checked at each block's first sample), a new head starts near the grid and the two crossfade over 1024 samples with a raised cosine
-(Hann grains of 2048 samples, 43 ms). The new head's start is the best of 17 candidates 8 frames apart around the grid: the one whose
-source correlates best with what the old head plays next (16 points 8 frames apart, the left plane), so the grains overlap in phase.
-SPEED and TUNE are independent. Loops: the grid wraps; a head past the loop's end reads on into the audio there while it fades out, so
-every wrap is a splice. One-shots end when the grid leaves the region; the last grains hold the sample's end. XFD does not apply while
-stretching; STRT, LEN and PLAY are live (a grid outside a new region moves into it, the head follows with a splice), and a p-lock of SPEED
-from 0 starts the stretch at the cursor.
+SPEED 0 is the plain reader above, bit for bit: the note and TUNE change speed and pitch together. Any other SPEED stretches in the time
+domain, per region: a grid cursor runs at the sample's speed times 2^(SPEED / 32) and is the time; a read head runs at the pitched rate
+and plays. A splice fades a new head in over L samples with a raised cosine while the old one fades out. SPEED and TUNE are independent.
+The grid cursor and the read head that splices back to it are after capicola's Granule (github.com/heavylight-industries/capicola,
+`lib/Granule.h`, AGPL-3.0, by heavylight industries). The model is `tests/xfade_model.py` (`stretch`, with the rules in full); the DSP
+follows it step by step and the rig compares them.
 
-Measured on the rig's model (`tests/xfade_model.py`, sines, before the one-shot's end): no sample step above the plain sine's (no clicks);
-the worst level dip at a splice is 0.6 dB (the search keeps the grains in phase; without it a splice dips 6 to 9.5 dB). Cost per block
-(rig instructions): the plain reader 2490, a stretch block 3600, a block that searches and splices at most 7760. A SPEED p-locked
-back to 0 during a splice drops the fading-in grain at once (not measured for a click).
+- **Hits (transient lock).** A detector reads the left plane ahead of the cursors, in hops of 64 frames (at most 4 a block, up to 2560
+  samples ahead): a hop whose high-frequency or level sum is 4 times its decaying envelope is an onset. When the grid is 64 samples
+  before an onset, the head is spliced (64 samples, no search) to 64 samples of its own frames before it: every hit plays once, from its
+  attack, on time, at any SPEED. Faster: the hit before is cut short. Slower: the head is taken back between the hits (never over
+  the 512 frames after an onset, never past the next one) until the grid arrives.
+- **Sustained sound (search).** Between onsets the head leaves the grid; at 1024 frames (not in the 2048 samples after an onset: the
+  attack and body play untouched) a search over two blocks picks where the new head starts: of 61 starts 16 frames apart around the grid
+  (+-480 frames: a period down to 50 Hz) the one whose 32 points 16 frames apart correlate best with what the head plays next,
+  normalised by the segment's energy, then the best of the 17 starts a frame apart around it. The splice is as long as the match is poor:
+  256 samples from rho^2 0.81, 512 from 0.36, else 1024, and its sum is lifted by 1 + lift (1 - w) w (lift 0, 0.28, 0.76, 1.44), so
+  two grains that do not correlate keep their power (no level dip, no chop at the splice rate).
+- **Loops.** The grid wraps. A loop that starts on an attack (its first hop against its last) wraps like an onset: the head is spliced
+  to the audio before the loop's start so that the start is whole and on time (no audio there, as at STRT 0: the start comes in at full
+  level while the old head fades out). Any other loop joins its end to its start through the search, in phase. XFD sets the wrap's
+  splice: 256 samples at 0, 512 below 64, else 1024 (the search's splice is at least that).
+- One-shots end when the grid leaves the region. STRT, LEN and PLAY are live (a grid outside a new region moves into it, the head
+  follows through a search), and a SPEED p-locked on from 0 starts the stretch at the cursor.
+
+Why not a phase vocoder: an FFT per voice does not fit the voice's block (12140 instructions for 32 samples), and it smears drums.
+Why no onset map made at load: the detector costs about 190 instructions a hop on the DSP, needs no table per sample slot and follows
+STRT, LEN, REV and p-locked slots as they are.
+
+Measured (model renders, which the rig proves equal to the DSP's; `out/runs/xfade-stretch/`, before: the two-grain overlap-add with
+1024-sample splices and a 17-candidate search that this replaces; SPEED +8, +16, +32, -8, -16, -32):
+
+| | before | now |
+| --- | --- | --- |
+| drum break (20 hits): missed | 1, 1, 6, 4, 15, 16 | 0 at every speed |
+| doubled or smeared onsets | 0, 0, 2, 4, 15, 20 | 0 |
+| largest timing error | 10 to 15 ms | 0.9 to 2.0 ms |
+| weakest attack (peak of the hit's first 4 ms) | down to -23 dB | 0.0 dB |
+| bass note 55 Hz: energy off its partials (warble, buzz) | -1 to -13 dB | -43 to -51 dB |
+| chord (4 notes, equal tempered) | -6 to -15 dB | -25 to -32 dB |
+| harmonic tone 220 Hz | -8 to -16 dB | -42 to -51 dB |
+| pitch wobble of the tone's fundamental (rms) | 12 to 39 cents | 0.2 to 0.8 cents |
+| envelope ripple of the tone (the ideal stretch: 0.47 dB) | 0.6 to 1.1 dB | 0.47 dB |
+| of the bass note (ideal 0.9 dB) | 4.3 to 6.6 dB | 0.8 to 0.9 dB |
+| strongest amplitude modulation line, 8 to 200 Hz, vibrato voice | -27 to -37 dB | -51 to -59 dB |
+| drum loop: the first hit after a wrap | -0.4 to -4.7 dB | 0.0 to +0.3 dB |
+
+Cost per block (rig instructions, of 12140 for a voice): the plain reader 2770, a stretch block 3830, a block that splices 6530, the
+fine search 8550, the worst block (a coarse search over all 61 starts, in reverse, after the loop's attack test) 10504: 13 % stay.
+A SPEED p-locked back to 0 during a splice drops the fading-in grain at once (not measured for a click). Limits: a hit the detector
+does not see (less than 12 dB above what sounds, or within 21 ms of the last) is stretched like sustained sound; in reverse nothing
+rises like an attack, so REV and REV.L stretch by the search alone; above 8 frames a sample (pitched up 3 octaves) the detector cannot
+keep ahead and the search works alone.
 
 ## SAMP
 
@@ -96,8 +133,14 @@ plays without a playhead.
   cases match `tests/xfade_model.py` within 1e-6 (STRT turned both ways mid-note in FWD.L and REV.L with XFD 64, STRT 0 with XFD 64 and
   127, and the stretch at half, double and quarter speed, an octave up, in REV, REV.L and FWD.L: the tables are continuous, the largest
   step at most 1.5 times the steady sine's, which `rig_refs_gen.py` asserts; pitch kept within 5 to 10 cents, the length 1 / rate).
+  The stretch on drums and a chord (`tests/stretch_metrics.py`: a break with hits at known frames, as a one-shot at SPEED +32 and -16
+  and as a FWD.L and REV.L loop; a triad at +16): `rig_refs_gen.py` asserts on the tables that no hit is missed or doubled, each is
+  within 2 ms of its time with its attack within 1 dB, the chord's envelope ripples no more than the sample's and the energy off its
+  partials stays below -18 dB; every stretch case keeps its worst block under 10926 instructions (90 % of a voice's).
   Tables: `uv run python -m tools.devtools.rig_refs modules/machine/jrs/xfade`.
-- `pnpm nx:pilot run jrs/xfade:test-device`: the playhead on page 2 (`tests/playhead.device.test.ts`), and
+- `pnpm nx:pilot run jrs/xfade:test-device`: the stretch on the track's voice and its cost (`tests/stretch.device.test.ts`: 8 hits at
+  SPEED about +32 and -16, each once, within 2.5 ms and 2 dB; the DSP's block with 16 voices and 32 PARA notes that all stretch keeps
+  10 %), the playhead on page 2 (`tests/playhead.device.test.ts`), and
   the stock SAMP (`tests/samp-list.device.test.ts`: the same keys on XFADE and on a stock ONESHOT track give the same screens and slot,
   quick assign, preview, a p-locked slot), page 2's waveform against ONESHOT's on the same slot (`tests/waveform.device.test.ts`) and
   pattern changes to another kit, DIRECT JUMP, STOP / PLAY and fast picks against a stock ONESHOT track (`tests/xfade-jump.device.test.ts`).

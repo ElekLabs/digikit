@@ -99,15 +99,36 @@
 #define XFADE_ST_TARGET 42
 #define XFADE_ST_WRAP 43
 #define XFADE_ST_CLO 44
-#define XFADE_ST_SV_R5 45
-#define XFADE_ST_SV_R8 46
-#define XFADE_ST_SV_R9 47
-#define XFADE_ST_SV_I0 48
-#define XFADE_ST_SV_OFF 49
-#define XFADE_ST_REF 50
-#define XFADE_ST_EDGE 66
-#define XFADE_ST_EDGE2 67
-#define XFADE_ST_SV_R11 68
+// the stretch (words 21 to 23 are the crossfade pass's and 42 and 43 the loop cycle's when not stretching: a cycle starts over after a stretch)
+#define XFADE_ST_CLS 21
+#define XFADE_ST_HP0 22
+#define XFADE_ST_WMODE 23
+#define XFADE_ST_ENVP 42
+#define XFADE_ST_ENVAP 43
+#define XFADE_ST_L1 45
+#define XFADE_ST_INVL 46
+#define XFADE_ST_LIFT 47
+#define XFADE_ST_ADD 48
+#define XFADE_ST_SCAN 49
+#define XFADE_ST_VALID 50
+#define XFADE_ST_REFR 51
+#define XFADE_ST_ENV 52
+#define XFADE_ST_ENVA 53
+#define XFADE_ST_EPREV 54
+#define XFADE_ST_APREV 55
+#define XFADE_ST_QN 56
+#define XFADE_ST_Q0 57
+#define XFADE_ST_Q1 58
+#define XFADE_ST_Q2 59
+#define XFADE_ST_Q3 60
+#define XFADE_ST_P 61
+#define XFADE_ST_HOLD 62
+#define XFADE_ST_STAGE 63
+#define XFADE_ST_WSYNC 64
+#define XFADE_ST_CB 65
+#define XFADE_ST_CMIN 66
+#define XFADE_ST_CMAX 67
+#define XFADE_ST_TS 68
 #define XFADE_ST_SHADOW 69
 #define XFADE_ST_SV_IN 70
 #define XFADE_ST_SV_PAR 71
@@ -119,7 +140,6 @@
 #define XFADE_ST_BASE_L_BYTES 28
 #define XFADE_ST_GAIN_START_BYTES 36
 #define XFADE_ST_OUT_L_BYTES 64
-#define XFADE_ST_REF_BYTES 200
 #define XFADE_ST_BYTES 304
 #define XFADE_ST_BYTES2 608
 
@@ -142,26 +162,50 @@
 #define XFADE_N2_LIVE1 225
 #define XFADE_VOICE_BYTES 960
 
-// Time stretch (SPEED not 0), after capicola's Granule (github.com/heavylight-industries/capicola, lib/Granule.h, AGPL-3.0), made a two-grain
-// overlap-add with a similarity search (WSOLA-lite): a grid cursor g runs at the sample's own speed times 2^(SPEED / 32) and is the time; a read
-// head h runs at the pitched rate. When the head is more than XFADE_DRIFT frames off the grid, out of the region or within a splice's reach
-// of the bound it runs to, a splice cursor t starts
-// near the grid and fades in over XFADE_GRAIN output samples with the raised cosine w = (1 - cos(pi x)) / 2 while the head fades out with 1 - w
-// (one grain's rise and the other's fall: Hann grains of 2 XFADE_GRAIN samples, 43 ms, at most 50 % overlap); then h = t. The start of t is the
-// one of XFADE_SEARCH_COUNT candidates around the grid (every XFADE_SEARCH_STEP frames, up to XFADE_SEARCH_REACH away) whose source correlates
-// best with the source the head plays next: XFADE_SEARCH_POINTS samples XFADE_SEARCH_GAP frames apart (the left plane), so the two grains
-// are in phase where they overlap. The grid ends a one-shot and wraps by the region length in a loop; h and t are clamped to the region in a
-// one-shot and to the sample in a loop, where a head past the loop's end reads on into the audio there while it fades out: every wrap is a
-// splice (a loop's t within two splices' reach of the sample's bound starts one loop length back).
-#define XFADE_GRAIN 1024
-#define XFADE_DRIFT 512
-#define XFADE_SEARCH_POINTS 16
-#define XFADE_SEARCH_GAP 8
-#define XFADE_SEARCH_REACH 64
-#define XFADE_SEARCH_STEP 8
-#define XFADE_SEARCH_COUNT 17
-// (XFADE_SEARCH_POINTS - 1) * XFADE_SEARCH_GAP: in reverse the segments end at the cursor
-#define XFADE_SEARCH_OFF 120
+// Time stretch (SPEED not 0; README "Time stretch", the model is tests/xfade_model.py `stretch`, which this follows step by step). The grid
+// cursor and the read head that splices back to it are after capicola's Granule (github.com/heavylight-industries/capicola, lib/Granule.h,
+// AGPL-3.0). A grid cursor g runs at the sample's own speed times 2^(SPEED / 32) and is the time; a read head h runs at the pitched rate and plays. A splice
+// fades a new head t in over L samples with the raised cosine w = (1 - cos(pi x)) / 2 while h fades out, then h = t. Three things start one:
+//   an onset (a detector reads hops of the left plane ahead of the cursors and queues the starts of sudden rises): when the grid is
+//     64 samples before it, t starts 64 samples of head frames before it, so every hit plays once, from its attack, on time;
+//   a loop's wrap: the same to the loop's entry, over 256, 512 or 1024 samples by XFD, when the loop starts on an attack, else the
+//     search below around the grid one loop back, which joins the loop's end to its start in phase;
+//   a head too far from the grid (or about to pass the next onset or the region's end before the grid): a search over two blocks picks
+//     the start near the grid whose audio correlates best with what the head plays next (coarse: XFADE_CO_N starts 16 frames apart,
+//     XFADE_CO_PTS points 16 frames apart, normalised by a running energy; fine: 17 starts a frame apart), inside the window between the
+//     last onset and the next one, and the third block starts a splice of 256, 512 or 1024 samples by the correlation (class 0 .. 3),
+//     with the power lift 1 + lift (1 - w) w of that class.
+// The work words of one block (not kept between blocks) are in _xfade_wv and _xfade_ws.
+#define XFADE_DRIFT 1024
+#define XFADE_HOLD 64
+#define XFADE_GUARD 512
+#define XFADE_TOL 64
+#define XFADE_HOP 64
+#define XFADE_HOPS 4
+#define XFADE_REFR 16
+#define XFADE_FLOOR 2048
+#define XFADE_CO_PTS 32
+#define XFADE_CO_N 61
+#define XFADE_CO_BUF 92
+#define XFADE_CO_OFF 496
+#define XFADE_CO_LAST 497
+#define XFADE_FI_OFF 248
+#define XFADE_FI_LAST 249
+// byte offsets in _xfade_wv
+#define XW_ARH 0
+#define XW_ARG 4
+#define XW_HI 8
+#define XW_GI 12
+#define XW_ENTRY 16
+#define XW_BOUND 20
+#define XW_COARSE 24
+#define XW_LW 28
+#define XW_LWSH 32
+#define XW_LWINV 36
+#define XW_ET 40
+#define XW_T0 44
+#define XW_T1 48
+#define XW_T2 52
 
 // One channel of a stretch read (L: plane I1, R: plane I5): F4 = a + f (b - a) at frame R7, neighbor R12, fraction F13. Clobbers R4, R6.
 #define XFADE_ST_READ_L \
@@ -593,6 +637,7 @@ _xfade_render_kernel:
     DM(XFADE_ST_G_FRAC, I3) = R0;
     R0 = 0;
     DM(XFADE_ST_SPL, I3) = R0;
+    CALL _xfade_st_reset;                 // the stretch starts at the cursor
     // One stereo read: R4 = the plane bases [base_l, base_r] (state words 7, 8), R8 = the output pointers [out, out_r] (state words 16, 17),
     // R12 = the cursor (state words 0 .. 5). The pointers are byte addresses of the state, which is how the adapters enter (finding 111).
     R0 = DM(DK_IN_W_OUT, I2);
@@ -768,14 +813,14 @@ _xfade_xf_step:
     NOP; NOP; NOP;
     JUMP _xfade_xf_done;
 _xfade_stretch:
-    // The stretch reader (see XFADE_GRAIN): 32 samples of [out, out_r] from the grid g (R10, R11), the head h (R1, R2) and, while splicing,
-    // t (state words 28, 29). Fractions run in the high half of a register (the kernel's split step). SPL (word 30) is 0, or n + 1 while splicing.
-    // Keeps R9, I1, I2, I3, I5; R5 = 0 (the voice was playing before the block).
+    // The stretch reader (see XFADE_DRIFT): 32 samples of [out, out_r] from the grid g (R10, R11), the head h (R1, R2) and, while splicing,
+    // t (state words 28, 29). Fractions run in the high half of a register (the kernel's split step). SPL (word 30) is 0, or n while the
+    // n-th sample of a splice of L samples is due (word 45 = L + 1, 46 = 1 / L, 47 = the lift, 48 = 1: t at full level).
+    // Keeps I1, I2, I3, I5; leaves R5 = 0 (the voice was playing before the block) and R9 = 0 (no forced end).
     R0 = DM(XFADE_ST_DONE, I3);
     R1 = 1;
     R0 = R0 AND R1;
     DM(XFADE_ST_DONE, I3) = R0;            // without the loop bit
-    R5 = 0;
     R10 = DM(XFADE_ST_START, I3);
     R11 = DM(XFADE_ST_END, I3);
     DM(XFADE_ST_LO, I3) = R10;
@@ -800,25 +845,6 @@ _xfade_stretch:
     IF NE R10 = R10 XOR R10;
     DM(XFADE_ST_CLO, I3) = R10;
     DM(XFADE_ST_CHI, I3) = R6;
-    // EDGE: a splice's reach (XFADE_GRAIN + 32 samples at the head's rate, (|rate| >> 6) + (|rate| >> 11) frames) before the bound the cursors run to, CHI forward
-    // and CLO in reverse: a head past it splices, so that it fades out before it stops at the bound
-    // and EDGE2 two reaches before it: a loop's t past EDGE2 would stop at the bound before it fades out
-    R0 = DM(XFADE_ST_RATE, I3);
-    R4 = ABS R0;
-    R12 = LSHIFT R4 BY -11;               // and a block's frames: a splice starts at a block's first sample
-    R4 = LSHIFT R4 BY -6;
-    R4 = R4 + R12;
-    R12 = R6 - R4;
-    R13 = R10 + R4;
-    R0 = PASS R0;
-    IF GE R13 = PASS R12;
-    DM(XFADE_ST_EDGE, I3) = R13;
-    R4 = R4 + R4;
-    R12 = R6 - R4;
-    R13 = R10 + R4;
-    R0 = PASS R0;
-    IF GE R13 = PASS R12;
-    DM(XFADE_ST_EDGE2, I3) = R13;
     R0 = DM(XFADE_ST_RATE, I3);
     R1 = LSHIFT R0 BY 16;
     DM(XFADE_ST_RHF, I3) = R1;
@@ -847,50 +873,952 @@ _xfade_stretch:
     COMP(R7, R4);
     IF EQ R0 = R0 + R6;
     I5 = R0;                              // right plane, byte address
+    // ---- The block's decisions. R15 = the head's rate (its sign is the direction d), R14 = |it|, R13 = |the grid's rate|, R1 = the head's
+    // index, R10 = the grid's; from the sync point on R7 = the sync point, R8 = its kind (0 an onset, 1 a loop's bound, 2 a one-shot's
+    // end), R9 = its distance from the grid in the direction of play.
+    R15 = DM(XFADE_ST_RATE, I3);
+    R14 = ABS R15;
+    R13 = DM(XFADE_ST_RATE_G, I3);
+    R13 = ABS R13;
+    DM(_xfade_wv + XW_ARH) = R14;
+    DM(_xfade_wv + XW_ARG) = R13;
+    // a wrap's splice from the XFD word: 256 samples at 0, 512 below 64, else 1024 (its shift 16 - log2 and its 1 / L)
+    R0 = DM(XFADE_P_XFD, I4);
+    R1 = 256;
+    R2 = 8;
+    R3 = 0x3b800000;
+    COMP(R0, R1);
+    IF LT JUMP _xfade_st_lw;
+    R1 = 512;
+    R2 = 7;
+    R3 = 0x3b000000;
+    R4 = 16384;
+    COMP(R0, R4);
+    IF LT JUMP _xfade_st_lw;
+    R1 = 1024;
+    R2 = 6;
+    R3 = 0x3a800000;
+_xfade_st_lw:
+    DM(_xfade_wv + XW_LW) = R1;
+    DM(_xfade_wv + XW_LWSH) = R2;
+    DM(_xfade_wv + XW_LWINV) = R3;
+    R1 = DM(XFADE_ST_INDEX, I3);
+    XFADE_ST_CLAMP(R1);
+    DM(_xfade_wv + XW_HI) = R1;
+    R10 = DM(XFADE_ST_G_IDX, I3);
+    DM(_xfade_wv + XW_GI) = R10;
+    // the loop's entry and the first index past the region
+    R11 = DM(XFADE_ST_LO, I3);
+    R12 = DM(XFADE_ST_HI, I3);
+    R2 = PASS R11;
+    R3 = PASS R12;
+    R15 = PASS R15;
+    IF GE JUMP _xfade_st_fwd;
+    R2 = R12 - 1;
+    R3 = R11 - 1;
+_xfade_st_fwd:
+    DM(_xfade_wv + XW_ENTRY) = R2;
+    DM(_xfade_wv + XW_BOUND) = R3;
+    R0 = 0;
+    DM(_xfade_wv + XW_COARSE) = R0;
+    R0 = DM(XFADE_ST_SPL, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_st_detect;          // a splice runs: no decision
+    // the sync point: the first onset of the queue before the bound, else the bound
+_xfade_st_qpop:
+    R0 = DM(XFADE_ST_QN, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_st_sp_bound;
+    R7 = DM(XFADE_ST_Q0, I3);
+    R4 = R7 - R3;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    R4 = PASS R4;
+    IF LT JUMP _xfade_st_sp_onset;
+    CALL _xfade_q_pop;
+    JUMP _xfade_st_qpop;
+_xfade_st_sp_bound:
+    R7 = PASS R3;
+    R8 = 2;
+    R4 = DM(XFADE_ST_LENW, I3);
+    R4 = PASS R4;
+    IF NE R8 = R8 - 1;
+    JUMP _xfade_st_sp;
+_xfade_st_sp_onset:
+    R8 = 0;
+_xfade_st_sp:
+    R9 = R7 - R10;
+    R15 = PASS R15;
+    IF LT R9 = -R9;
+    // the wrap's splice is done once the grid is far from the bound again
+    R0 = DM(XFADE_ST_WSYNC, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_st_kind;
+    R4 = DM(_xfade_wv + XW_LWSH);
+    R4 = -R4;
+    R6 = LSHIFT R13 BY R4;
+    R4 = LSHIFT R13 BY -11;
+    R6 = R6 + R4;
+    COMP(R9, R6);
+    IF LE JUMP _xfade_st_kind;
+    R0 = 0;
+    DM(XFADE_ST_WSYNC, I3) = R0;
+_xfade_st_kind:
+    R8 = PASS R8;
+    IF NE JUMP _xfade_st_bound;
+    // an onset at most 64 + 16 samples of grid frames away is taken
+    R4 = LSHIFT R13 BY -10;
+    R6 = LSHIFT R13 BY -12;
+    R4 = R4 + R6;
+    COMP(R9, R4);
+    IF GT JUMP _xfade_st_stage;
+    CALL _xfade_q_pop;
+    DM(XFADE_ST_P, I3) = R7;
+    R0 = XFADE_HOLD;
+    DM(XFADE_ST_HOLD, I3) = R0;
+    R0 = 0;
+    DM(XFADE_ST_STAGE, I3) = R0;
+    R4 = R1 - R10;
+    R4 = ABS R4;
+    R6 = XFADE_TOL;
+    COMP(R4, R6);
+    IF LE JUMP _xfade_st_hold;            // the head is at the grid: it plays on
+    R4 = R7 - R1;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    R4 = PASS R4;
+    IF LE JUMP _xfade_st_hold;            // or past the onset
+    R0 = -R15;
+    R4 = ASHIFT R0 BY -10;
+    R12 = R7 + R4;                        // t: 64 samples of head frames before the onset
+    R0 = LSHIFT R0 BY 22;
+    DM(XFADE_ST_T_FRAC, I3) = R0;
+    XFADE_ST_CLAMP(R12);
+    DM(XFADE_ST_T_IDX, I3) = R12;
+    R0 = 65;
+    R4 = 0x3c800000;                      // 1 / 64
+    R6 = 0;
+    R12 = 0;
+    JUMP _xfade_st_start;
+_xfade_st_bound:
+    R0 = 1;
+    COMP(R8, R0);
+    IF NE JUMP _xfade_st_stage;           // a one-shot's end: no splice
+    R0 = DM(XFADE_ST_WSYNC, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_st_stage;
+    R4 = DM(XFADE_ST_CLO, I3);
+    R4 = R2 - R4;
+    R6 = DM(XFADE_ST_CHI, I3);
+    R6 = R6 - R2;
+    R15 = PASS R15;
+    IF LT R4 = PASS R6;                   // the audio before the entry
+    R6 = DM(_xfade_wv + XW_LWSH);
+    R6 = -R6;
+    R0 = LSHIFT R14 BY R6;
+    COMP(R4, R0);
+    IF LE JUMP _xfade_st_wrap_add;
+    R0 = LSHIFT R13 BY R6;
+    R4 = LSHIFT R13 BY -11;
+    R0 = R0 + R4;
+    COMP(R9, R0);
+    IF GT JUMP _xfade_st_wtrig;
+    R0 = -R15;
+    R4 = ASHIFT R0 BY R6;
+    R12 = R2 + R4;                        // t: L samples of head frames before the entry
+    R4 = 32;
+    R4 = R4 + R6;
+    R0 = LSHIFT R0 BY R4;
+    DM(XFADE_ST_T_FRAC, I3) = R0;
+    XFADE_ST_CLAMP(R12);
+    DM(XFADE_ST_T_IDX, I3) = R12;
+    R12 = 0;
+    R11 = 0x3f947ae1;                     // the wrap's lift, 1.16
+    JUMP _xfade_st_wrapped;
+_xfade_st_wrap_add:
+    // no audio before the entry: t starts at the entry in the block of the wrap, at full level, while the head fades out
+    R0 = LSHIFT R13 BY -11;
+    COMP(R9, R0);
+    IF GT JUMP _xfade_st_wtrig;
+    DM(XFADE_ST_T_IDX, I3) = R2;
+    R0 = 0;
+    DM(XFADE_ST_T_FRAC, I3) = R0;
+    R12 = 1;
+    R11 = 0;
+_xfade_st_wrapped:
+    CALL _xfade_wrap_reset;
+    R0 = DM(_xfade_wv + XW_LW);
+    R0 = R0 + 1;
+    R4 = DM(_xfade_wv + XW_LWINV);
+    R6 = PASS R11;
+_xfade_st_start:
+    // a splice starts: R0 = L + 1, R4 = 1 / L, R6 = the lift, R12 = 1 for t at full level (T_IDX and T_FRAC are set)
+    DM(XFADE_ST_L1, I3) = R0;
+    DM(XFADE_ST_INVL, I3) = R4;
+    DM(XFADE_ST_LIFT, I3) = R6;
+    DM(XFADE_ST_ADD, I3) = R12;
+    R0 = 1;
+    DM(XFADE_ST_SPL, I3) = R0;
+    JUMP _xfade_st_hold;
+_xfade_st_wtrig:
+    // Three blocks before the wrap's splice is due (no search running): a loop that does not start on an attack (the hop from its entry
+    // is not XFADE_FLOOR above 4 times the loop's last hop, the detector's sums) starts a search around the grid one loop back instead.
+    // Its splice joins the loop's end to its start in phase.
+    R0 = DM(XFADE_ST_STAGE, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_st_stage;
+    R6 = DM(_xfade_wv + XW_LWSH);
+    R6 = -R6;
+    R0 = LSHIFT R13 BY R6;
+    R4 = LSHIFT R13 BY -9;
+    R0 = R0 + R4;
+    COMP(R9, R0);
+    IF GT JUMP _xfade_st_stage;
+    R4 = DM(XFADE_ST_HI, I3);
+    R6 = DM(XFADE_ST_LO, I3);
+    R0 = R4 - R6;
+    R12 = 128;
+    COMP(R0, R12);
+    IF LE JUMP _xfade_st_stage;           // a loop of two hops or less
+    R0 = 65;
+    R12 = R4 - R0;                        // the loop's last hop, and the hop from its entry (reverse: the first, and the last)
+    R15 = PASS R15;
+    IF GE JUMP _xfade_st_wfwd;
+    R4 = PASS R12;
+    R12 = PASS R6;
+    R6 = PASS R4;
+_xfade_st_wfwd:
+    DM(_xfade_wv + XW_T0) = R6;
+    CALL _xfade_hop;
+    DM(_xfade_wv + XW_T1) = R0;
+    DM(_xfade_wv + XW_T2) = R5;
+    R12 = DM(_xfade_wv + XW_T0);
+    CALL _xfade_hop;
+    R6 = XFADE_FLOOR;
+    R4 = R0 - R6;
+    R0 = DM(_xfade_wv + XW_T1);
+    R0 = LSHIFT R0 BY 2;
+    COMP(R4, R0);
+    IF GT JUMP _xfade_st_stage;
+    R4 = R5 - R6;
+    R0 = DM(_xfade_wv + XW_T2);
+    R0 = LSHIFT R0 BY 2;
+    COMP(R4, R0);
+    IF GT JUMP _xfade_st_stage;
+    R0 = 1;
+    DM(XFADE_ST_WMODE, I3) = R0;
+    JUMP _xfade_st_coarse;
+_xfade_st_stage:
+    R0 = DM(XFADE_ST_STAGE, I3);
+    R4 = 3;
+    COMP(R0, R4);
+    IF EQ JUMP _xfade_st_splice;
+    R4 = 2;
+    COMP(R0, R4);
+    IF EQ JUMP _xfade_st_fine;
+    // A search starts when the head is within reach of the sync point ((1024 + 128) samples of head frames + 128), out of the region, or
+    // (not while HOLD runs) more than XFADE_DRIFT frames off the grid.
+    R4 = R7 - R1;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    R0 = LSHIFT R14 BY -6;
+    R6 = LSHIFT R14 BY -9;
+    R0 = R0 + R6;
+    R6 = 128;
+    R0 = R0 + R6;
+    COMP(R4, R0);
+    IF LE JUMP _xfade_st_trig;
+    R4 = DM(XFADE_ST_LO, I3);
+    COMP(R1, R4);
+    IF LT JUMP _xfade_st_trig;
+    R4 = DM(XFADE_ST_HI, I3);
+    COMP(R1, R4);
+    IF GE JUMP _xfade_st_trig;
+    R0 = DM(XFADE_ST_HOLD, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_st_hold;
+    R4 = R1 - R10;
+    R4 = ABS R4;
+    R6 = XFADE_DRIFT;
+    COMP(R4, R6);
+    IF LE JUMP _xfade_st_hold;
+_xfade_st_trig:
+    // not when the sync point's own splice is due within 480 samples
+    R0 = 2;
+    COMP(R8, R0);
+    IF EQ JUMP _xfade_st_search;
+    R0 = LSHIFT R13 BY -8;
+    R4 = LSHIFT R13 BY -9;
+    R0 = R0 + R4;
+    R4 = LSHIFT R13 BY -10;
+    R0 = R0 + R4;
+    R4 = LSHIFT R13 BY -11;
+    R0 = R0 + R4;
+    COMP(R9, R0);
+    IF LT JUMP _xfade_st_hold;
+_xfade_st_search:
+    R0 = 0;
+    DM(XFADE_ST_WMODE, I3) = R0;
+_xfade_st_coarse:
+    // ---- The coarse search. The window [CMIN, CMAX] of t's start: from XFADE_GUARD frames after the last onset to 128 frames + 576
+    // samples of head frames before the sync point (a one-shot's end: 1 + 288 samples); empty: the region less 288 samples at its far
+    // end, or the grid alone. Around the grid two blocks on (R11), clamped into it.
+    R0 = 1;
+    DM(_xfade_wv + XW_COARSE) = R0;
+    R0 = 2;
+    DM(XFADE_ST_STAGE, I3) = R0;
+    R0 = LSHIFT R15 BY 5;
+    R4 = DM(XFADE_ST_FRAC, I3);
+    R0 = R0 + R4;
+    R0 = ASHIFT R0 BY -16;
+    R12 = R1 + R0;
+    XFADE_ST_CLAMP(R12);
+    DM(XFADE_ST_HP0, I3) = R12;            // the head a block on
+    R0 = DM(XFADE_ST_RATE_G, I3);
+    R0 = LSHIFT R0 BY 6;
+    R4 = DM(XFADE_ST_G_FRAC, I3);
+    R0 = R0 + R4;
+    R0 = ASHIFT R0 BY -16;
+    R11 = R10 + R0;
+    R0 = DM(XFADE_ST_WMODE, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_co_window;
+    R0 = DM(XFADE_ST_LENW, I3);           // a wrap's search: around the grid one loop back, anywhere in the sample
+    R15 = PASS R15;
+    IF LT R0 = -R0;
+    R11 = R11 - R0;
+    R2 = DM(XFADE_ST_CLO, I3);
+    R3 = DM(XFADE_ST_CHI, I3);
+    JUMP _xfade_co_clip;
+_xfade_co_window:
+    R2 = DM(XFADE_ST_P, I3);
+    R0 = XFADE_GUARD;
+    R15 = PASS R15;
+    IF LT R0 = -R0;
+    R2 = R2 + R0;
+    R0 = LSHIFT R14 BY -7;
+    R4 = LSHIFT R14 BY -10;
+    R0 = R0 + R4;
+    R4 = 128;
+    R0 = R0 + R4;
+    R4 = 2;
+    COMP(R8, R4);
+    IF NE JUMP _xfade_co_far;
+    R0 = LSHIFT R14 BY -8;
+    R4 = LSHIFT R14 BY -11;
+    R0 = R0 + R4;
+    R0 = R0 + 1;
+_xfade_co_far:
+    R15 = PASS R15;
+    IF LT R0 = -R0;
+    R3 = R7 - R0;
+    R15 = PASS R15;
+    IF GE JUMP _xfade_co_win;
+    R0 = PASS R2;
+    R2 = PASS R3;
+    R3 = PASS R0;
+_xfade_co_win:
+    COMP(R2, R3);
+    IF LE JUMP _xfade_co_clip;
+    R0 = LSHIFT R14 BY -8;
+    R4 = LSHIFT R14 BY -11;
+    R0 = R0 + R4;
+    R2 = DM(XFADE_ST_LO, I3);
+    R3 = DM(XFADE_ST_HI, I3);
+    R3 = R3 - 1;
+    R15 = PASS R15;
+    IF GE R3 = R3 - R0;
+    R15 = PASS R15;
+    IF LT R2 = R2 + R0;
+    COMP(R2, R3);
+    IF LE JUMP _xfade_co_clip;
+    R4 = DM(XFADE_ST_LO, I3);
+    R2 = MAX(R11, R4);
+    R4 = DM(XFADE_ST_HI, I3);
+    R4 = R4 - 1;
+    R2 = MIN(R2, R4);
+    R3 = PASS R2;
+_xfade_co_clip:
+    R4 = DM(XFADE_ST_CLO, I3);
+    R2 = MAX(R2, R4);
+    R4 = DM(XFADE_ST_CHI, I3);
+    R3 = MIN(R3, R4);
+    DM(XFADE_ST_CMIN, I3) = R2;
+    DM(XFADE_ST_CMAX, I3) = R3;
+    R11 = MAX(R11, R2);
+    R11 = MIN(R11, R3);                   // C
+    DM(XFADE_ST_CB, I3) = R11;
+    R5 = 0;
+    R4 = XFADE_CO_OFF;
+    R15 = PASS R15;
+    IF LT R5 = PASS R4;                   // in reverse the segments end at the cursors
+    R9 = DM(XFADE_ST_FRAMES, I3);
+    R4 = XFADE_CO_LAST;
+    R9 = R9 - R4;                         // the last segment start in the sample
+    IF LT JUMP _xfade_st_hold;            // a sample shorter than a segment: t = C
+    // the head's segment (32 points 16 frames apart) and the 92 points of the 61 starts from C - 480, as floats
+    R12 = DM(XFADE_ST_HP0, I3);
+    R12 = R12 - R5;
+    R0 = 0;
+    R12 = MAX(R12, R0);
+    R12 = MIN(R12, R9);
+    I0 = _xfade_ws;
+    R6 = 16;
+    R1 = DM(XFADE_ST_FRAMES, I3);
+    R1 = R1 - 1;
+    LCNTR = XFADE_CO_PTS, DO _xfade_co_ref UNTIL LCE;
+        M4 = R12;
+        R4 = DM(M4, I1) (SWSE);
+        F4 = FLOAT R4;
+        DM(I0, M6) = F4;
+_xfade_co_ref: R12 = R12 + R6;
+    R7 = R11 - R5;
+    R4 = 480;
+    R7 = R7 - R4;                         // the first segment start
+    R12 = PASS R7;
+    LCNTR = XFADE_CO_BUF, DO _xfade_co_buf UNTIL LCE;
+        R4 = MAX(R12, R0);
+        R4 = MIN(R4, R1);
+        M4 = R4;
+        R4 = DM(M4, I1) (SWSE);
+        F4 = FLOAT R4;
+        DM(I0, M6) = F4;
+_xfade_co_buf: R12 = R12 + R6;
+    // the starts inside the window and the sample: R2 .. R3 of 0 .. XFADE_CO_N - 1 (none: t = C)
+    R2 = R2 - R5;
+    R2 = MAX(R2, R0);
+    R3 = R3 - R5;
+    R3 = MIN(R3, R9);
+    R2 = R2 - R7;
+    R4 = 15;
+    R2 = R2 + R4;
+    R2 = ASHIFT R2 BY -4;
+    R2 = MAX(R2, R0);
+    R3 = R3 - R7;
+    R3 = ASHIFT R3 BY -4;
+    R4 = 60;
+    R3 = MIN(R3, R4);
+    R13 = R3 - R2;
+    IF LT JUMP _xfade_st_hold;
+    R13 = R13 + 1;
+    R4 = LSHIFT R2 BY 4;
+    R7 = R7 + R4;                         // the first start
+    R4 = LSHIFT R2 BY 2;
+    R0 = _xfade_ws;
+    R1 = 128;
+    R0 = R0 + R1;
+    R0 = R0 + R4;
+    I4 = R0;                              // its points
+    I0 = _xfade_ws;
+    R8 = 0;                               // the energy of the segment at I4
+    R14 = 0x4a800000;                     // 2^22, added to an energy
+    NOP;
+    LCNTR = XFADE_CO_PTS, DO _xfade_co_e0 UNTIL LCE;
+        F4 = DM(I4, M6);
+        F4 = F4 * F4;
+_xfade_co_e0: F8 = F8 + F4;
+    MODIFY(I4, -XFADE_CO_PTS) (NW);
+    R9 = 0;                               // the best: its product squared (F9) and its energy (F10)
+    R10 = 0x3f800000;
+    NOP;
+_xfade_co_lag:
+    R12 = 0;
+    R11 = 0;
+    F0 = DM(I0, M6);
+    LCNTR = XFADE_CO_PTS, DO _xfade_co_mac UNTIL LCE;
+        F4 = DM(I4, M6);
+_xfade_co_mac: F11 = F0 * F4, F12 = F11 + F12, F0 = DM(I0, M6);
+    MODIFY(I4, -XFADE_CO_PTS) (NW);
+    F12 = F11 + F12;
+    MODIFY(I0, -33) (NW);
+    F12 = PASS F12;
+    IF LE JUMP _xfade_co_next;
+    F0 = F12 * F12;
+    F4 = F8 + F14;
+    F12 = F0 * F10;
+    F11 = F9 * F4;
+    COMP(F12, F11);
+    IF LE JUMP _xfade_co_next;            // product^2 / energy: not above the best
+    F9 = PASS F0;
+    F10 = PASS F4;
+    R0 = R7 + R5;
+    DM(XFADE_ST_CB, I3) = R0;
+_xfade_co_next:
+    F4 = DM(0, I4);                       // the next start's energy: less its first point, plus its last
+    F4 = F4 * F4;
+    F8 = F8 - F4;
+    F4 = DM(XFADE_CO_PTS, I4);
+    F4 = F4 * F4;
+    F8 = F8 + F4;
+    MODIFY(I4, 1) (NW);
+    R7 = R7 + R6;
+    R13 = R13 - 1;
+    IF NE JUMP _xfade_co_lag;
+    JUMP _xfade_st_hold;
+_xfade_st_fine:
+    // ---- The fine search, a block after the coarse one: the 17 starts a frame apart around CB (moved with the head), 32 points 8 frames
+    // apart, the best by product^2 / energy (TS), and the class of its correlation rho^2 = product^2 / (its energy * the head's).
+    R0 = 3;
+    DM(XFADE_ST_STAGE, I3) = R0;
+    DM(XFADE_ST_CLS, I3) = R0;
+    R0 = LSHIFT R15 BY 5;
+    R4 = DM(XFADE_ST_FRAC, I3);
+    R0 = R0 + R4;
+    R0 = ASHIFT R0 BY -16;
+    R12 = R1 + R0;
+    XFADE_ST_CLAMP(R12);                  // the head a block on
+    R0 = DM(XFADE_ST_HP0, I3);
+    R0 = R12 - R0;
+    R11 = DM(XFADE_ST_CB, I3);
+    R11 = R11 + R0;
+    DM(XFADE_ST_CB, I3) = R11;
+    R2 = DM(XFADE_ST_CMIN, I3);
+    R3 = DM(XFADE_ST_CMAX, I3);
+    R0 = MAX(R11, R2);
+    R0 = MIN(R0, R3);
+    DM(XFADE_ST_TS, I3) = R0;
+    R5 = 0;
+    R4 = XFADE_FI_OFF;
+    R15 = PASS R15;
+    IF LT R5 = PASS R4;
+    R1 = DM(XFADE_ST_FRAMES, I3);
+    R4 = XFADE_FI_LAST;
+    R1 = R1 - R4;
+    IF LT JUMP _xfade_st_hold;
+    R12 = R12 - R5;
+    R0 = 0;
+    R12 = MAX(R12, R0);
+    R12 = MIN(R12, R1);
+    I0 = _xfade_ws;
+    R6 = 8;
+    R8 = 0;
+    R14 = 0x4a800000;
+    LCNTR = 32, DO _xfade_fi_ref UNTIL LCE;
+        M4 = R12;
+        R4 = DM(M4, I1) (SWSE);
+        F4 = FLOAT R4;
+        DM(I0, M6) = F4;
+        F4 = F4 * F4;
+        F8 = F8 + F4;
+_xfade_fi_ref: R12 = R12 + R6;
+    MODIFY(I0, -32) (NW);
+    F8 = F8 + F14;
+    DM(_xfade_wv + XW_ET) = F8;           // the head's energy
+    R9 = 0;
+    R10 = 0x3f800000;
+    R4 = 8;
+    R7 = R11 - R4;
+    R13 = 17;
+_xfade_fi_lag:
+    COMP(R7, R2);
+    IF LT JUMP _xfade_fi_next;
+    COMP(R7, R3);
+    IF GT JUMP _xfade_fi_next;
+    R15 = R7 - R5;
+    IF LT JUMP _xfade_fi_next;
+    COMP(R15, R1);
+    IF GT JUMP _xfade_fi_next;
+    R12 = 0;
+    R11 = 0;
+    R8 = 0;
+    LCNTR = 32, DO _xfade_fi_mac UNTIL LCE;
+        M4 = R15;
+        R4 = DM(M4, I1) (SWSE);
+        F4 = FLOAT R4, F0 = DM(I0, M6);
+        F11 = F0 * F4, F12 = F11 + F12;
+        F4 = F4 * F4;
+        F8 = F8 + F4;
+_xfade_fi_mac: R15 = R15 + R6;
+    F12 = F11 + F12;
+    MODIFY(I0, -32) (NW);
+    F12 = PASS F12;
+    IF LE JUMP _xfade_fi_next;
+    F8 = F8 + F14;
+    F0 = F12 * F12;
+    F12 = F0 * F10;
+    F11 = F9 * F8;
+    COMP(F12, F11);
+    IF LE JUMP _xfade_fi_next;
+    F9 = PASS F0;
+    F10 = PASS F8;
+    DM(XFADE_ST_TS, I3) = R7;
+_xfade_fi_next:
+    R7 = R7 + 1;
+    R13 = R13 - 1;
+    IF NE JUMP _xfade_fi_lag;
+    F9 = PASS F9;
+    IF EQ JUMP _xfade_st_hold;            // no start with a positive product: class 3
+    F0 = DM(_xfade_wv + XW_ET);
+    F0 = F0 * F10;
+    R6 = 0;
+    R4 = 0x3f4f5c29;                      // rho^2 0.81
+    F4 = F4 * F0;
+    COMP(F9, F4);
+    IF GE JUMP _xfade_fi_cls;
+    R6 = 1;
+    R4 = 0x3eb851ec;                      // 0.36
+    F4 = F4 * F0;
+    COMP(F9, F4);
+    IF GE JUMP _xfade_fi_cls;
+    R6 = 2;
+    R4 = 0x3db851ec;                      // 0.09
+    F4 = F4 * F0;
+    COMP(F9, F4);
+    IF GE JUMP _xfade_fi_cls;
+    R6 = 3;
+_xfade_fi_cls:
+    DM(XFADE_ST_CLS, I3) = R6;
+    JUMP _xfade_st_hold;
+_xfade_st_splice:
+    // ---- The splice of the search starts: 256, 512, 1024, 1024 samples by the class (R6 = 16 - log2 of them, R11 = the lift), shortened
+    // so that it ends 128 samples before the sync point's own splice is due (none if 256 do not fit), t has room before the sync point
+    // (128 frames and 320 more samples; a one-shot's end: 1 frame) and the old head fades out 32 frames before it (down to 64 samples).
+    R0 = 0;
+    DM(XFADE_ST_STAGE, I3) = R0;
+    R6 = 8;
+    R11 = 0;
+    R0 = DM(XFADE_ST_CLS, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_sp_len;
+    R6 = 7;
+    R11 = 0x3e8f5c29;                     // 0.28
+    R4 = 1;
+    COMP(R0, R4);
+    IF EQ JUMP _xfade_sp_len;
+    R6 = 6;
+    R11 = 0x3f428f5c;                     // 0.76
+    R4 = 2;
+    COMP(R0, R4);
+    IF EQ JUMP _xfade_sp_len;
+    R11 = 0x3fb851ec;                     // 1.44
+_xfade_sp_len:
+    R0 = DM(XFADE_ST_WMODE, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_sp_fit;
+    // a wrap's search: at least the XFD splice, the old head fades out 32 frames before the cursors' bound
+    R0 = 1;
+    COMP(R8, R0);
+    IF NE JUMP _xfade_st_hold;            // no wrap any more: no splice
+    R0 = DM(_xfade_wv + XW_LWSH);
+    R6 = MIN(R6, R0);
+    R2 = DM(XFADE_ST_CHI, I3);
+    R2 = R2 - R1;
+    R0 = DM(XFADE_ST_CLO, I3);
+    R0 = R1 - R0;
+    R15 = PASS R15;
+    IF LT R2 = PASS R0;
+    CALL _xfade_wrap_reset;
+    R10 = DM(XFADE_ST_TS, I3);
+    JUMP _xfade_sp_chain;
+_xfade_sp_fit:
+    R12 = 2;
+    R3 = 8;
+    COMP(R8, R12);
+    IF EQ JUMP _xfade_sp_room;
+    R2 = LSHIFT R13 BY -9;
+    COMP(R6, R3);
+    IF GE JUMP _xfade_sp_timed;
+    R4 = -R6;
+    R0 = LSHIFT R13 BY R4;
+    R0 = R0 + R2;
+    COMP(R9, R0);
+    IF GE JUMP _xfade_sp_timed;
+    R6 = R6 + 1;
+    COMP(R6, R3);
+    IF GE JUMP _xfade_sp_timed;
+    R4 = -R6;
+    R0 = LSHIFT R13 BY R4;
+    R0 = R0 + R2;
+    COMP(R9, R0);
+    IF GE JUMP _xfade_sp_timed;
+    R6 = R6 + 1;
+_xfade_sp_timed:
+    R0 = LSHIFT R13 BY -8;
+    R0 = R0 + R2;
+    COMP(R9, R0);
+    IF LT JUMP _xfade_st_hold;
+_xfade_sp_room:
+    R10 = DM(XFADE_ST_TS, I3);
+    R2 = R7 - R10;
+    R15 = PASS R15;
+    IF LT R2 = -R2;
+    R0 = 128;
+    R9 = LSHIFT R14 BY -8;
+    R4 = LSHIFT R14 BY -10;
+    R9 = R9 + R4;
+    COMP(R8, R12);
+    IF NE JUMP _xfade_sp_roomy;
+    R0 = 1;
+    R9 = 0;
+_xfade_sp_roomy:
+    R2 = R2 - R0;
+    COMP(R6, R3);
+    IF GE JUMP _xfade_sp_head;
+    R4 = -R6;
+    R0 = LSHIFT R14 BY R4;
+    R0 = R0 + R9;
+    COMP(R2, R0);
+    IF GE JUMP _xfade_sp_head;
+    R6 = R6 + 1;
+    COMP(R6, R3);
+    IF GE JUMP _xfade_sp_head;
+    R4 = -R6;
+    R0 = LSHIFT R14 BY R4;
+    R0 = R0 + R9;
+    COMP(R2, R0);
+    IF GE JUMP _xfade_sp_head;
+    R6 = R6 + 1;
+_xfade_sp_head:
+    R2 = R7 - R1;
+    R15 = PASS R15;
+    IF LT R2 = -R2;
+_xfade_sp_chain:
+    R3 = 32;
+    R4 = 6;
+    COMP(R6, R4);
+    IF NE JUMP _xfade_sp_h7;
+    R0 = LSHIFT R14 BY -6;
+    R0 = R0 + R3;
+    COMP(R2, R0);
+    IF GE JUMP _xfade_sp_go;
+    R6 = 7;
+_xfade_sp_h7:
+    R4 = 7;
+    COMP(R6, R4);
+    IF NE JUMP _xfade_sp_h8;
+    R0 = LSHIFT R14 BY -7;
+    R0 = R0 + R3;
+    COMP(R2, R0);
+    IF GE JUMP _xfade_sp_go;
+    R6 = 8;
+_xfade_sp_h8:
+    R4 = 8;
+    COMP(R6, R4);
+    IF NE JUMP _xfade_sp_go;
+    R0 = LSHIFT R14 BY -8;
+    R0 = R0 + R3;
+    COMP(R2, R0);
+    IF GE JUMP _xfade_sp_go;
+    R6 = 10;
+_xfade_sp_go:
+    R4 = DM(XFADE_ST_CLO, I3);
+    R10 = MAX(R10, R4);
+    R4 = DM(XFADE_ST_CHI, I3);
+    R10 = MIN(R10, R4);
+    DM(XFADE_ST_T_IDX, I3) = R10;
+    R0 = DM(XFADE_ST_FRAC, I3);
+    R0 = LSHIFT R0 BY 16;
+    DM(XFADE_ST_T_FRAC, I3) = R0;          // the head's fraction: t - h is whole frames
+    R4 = 16;
+    R4 = R4 - R6;
+    R0 = 1;
+    R0 = LSHIFT R0 BY R4;
+    R0 = R0 + 1;                          // L + 1
+    R4 = 111;
+    R4 = R4 + R6;
+    R4 = LSHIFT R4 BY 23;                 // 1 / L = 2^(R6 - 16)
+    R6 = PASS R11;
+    R12 = 0;
+    JUMP _xfade_st_start;
+_xfade_st_hold:
+    R0 = DM(XFADE_ST_HOLD, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_st_detect;
+    R0 = R0 - 1;
+    DM(XFADE_ST_HOLD, I3) = R0;
+_xfade_st_detect:
+    // ---- The detector (not in a coarse block or between a wrap's splice and the wrap): up to XFADE_HOPS hops of XFADE_HOP frames from
+    // SCAN (R7) until it leads the further cursor (R2) by 2560 samples of the faster rate (R3). A hop's sums over 16 points 4 frames
+    // apart of |x[p + 4] - x[p]| (R8) and |x[p]| (R9), each added to the hop before's, are an onset when either is more than
+    // XFADE_FLOOR above 4 times its envelope of the hop before (an envelope: the largest sum, falling 1/16 a hop), XFADE_REFR hops
+    // after the last onset, the note's start, a wrap or the detector's restart at the earliest. An onset drops a search.
+    R0 = DM(XFADE_ST_WSYNC, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_st_go;
+    R0 = DM(_xfade_wv + XW_COARSE);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_st_go;
+    R15 = DM(XFADE_ST_RATE, I3);
+    R14 = DM(_xfade_wv + XW_ARH);
+    R13 = DM(_xfade_wv + XW_ARG);
+    R1 = DM(_xfade_wv + XW_HI);
+    R10 = DM(_xfade_wv + XW_GI);
+    R2 = MAX(R1, R10);
+    R4 = MIN(R1, R10);
+    R15 = PASS R15;
+    IF LT R2 = PASS R4;
+    R14 = MAX(R14, R13);
+    R3 = LSHIFT R14 BY -5;
+    R4 = LSHIFT R14 BY -7;
+    R3 = R3 + R4;
+    R7 = DM(XFADE_ST_SCAN, I3);
+    R4 = R2 - R7;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    R4 = PASS R4;
+    IF GT JUMP _xfade_dt_reset;           // behind the cursors
+    R4 = -R4;
+    R6 = 4096;
+    R6 = R6 + R3;
+    COMP(R4, R6);
+    IF LE JUMP _xfade_dt_hops;            // or far ahead of them (a cursor jumped): from the front again
+_xfade_dt_reset:
+    R7 = PASS R2;
+    R0 = 0;
+    DM(XFADE_ST_VALID, I3) = R0;
+    DM(XFADE_ST_QN, I3) = R0;
+    R0 = XFADE_REFR;
+    DM(XFADE_ST_REFR, I3) = R0;
+_xfade_dt_hops:
+    R13 = XFADE_HOPS;
+_xfade_dt_hop:
+    R4 = R7 - R2;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    COMP(R4, R3);
+    IF GE JUMP _xfade_dt_done;
+    R15 = PASS R15;
+    IF LT JUMP _xfade_dt_rev;
+    R4 = XFADE_HOP;
+    R4 = R7 + R4;
+    R6 = DM(XFADE_ST_HI, I3);
+    COMP(R4, R6);
+    IF GE JUMP _xfade_dt_done;
+    R12 = PASS R7;
+    JUMP _xfade_dt_sum;
+_xfade_dt_rev:
+    R12 = XFADE_HOP;
+    R12 = R7 - R12;
+    R6 = DM(XFADE_ST_LO, I3);
+    COMP(R12, R6);
+    IF LT JUMP _xfade_dt_done;
+_xfade_dt_sum:
+    CALL _xfade_hop;
+    R8 = PASS R0;
+    R9 = PASS R5;
+    R4 = DM(XFADE_ST_EPREV, I3);
+    DM(XFADE_ST_EPREV, I3) = R8;
+    R8 = R8 + R4;
+    R4 = DM(XFADE_ST_APREV, I3);
+    DM(XFADE_ST_APREV, I3) = R9;
+    R9 = R9 + R4;
+    R0 = DM(XFADE_ST_VALID, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_dt_valid;
+    DM(XFADE_ST_ENV, I3) = R8;             // the first hop sets the envelopes
+    DM(XFADE_ST_ENVA, I3) = R9;
+    DM(XFADE_ST_ENVP, I3) = R8;
+    DM(XFADE_ST_ENVAP, I3) = R9;
+    R0 = 1;
+    DM(XFADE_ST_VALID, I3) = R0;
+    JUMP _xfade_dt_adv;
+_xfade_dt_valid:
+    R11 = DM(XFADE_ST_ENV, I3);
+    R12 = DM(XFADE_ST_ENVA, I3);
+    R0 = DM(XFADE_ST_REFR, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_dt_test;
+    R0 = R0 - 1;
+    DM(XFADE_ST_REFR, I3) = R0;
+    JUMP _xfade_dt_env;
+_xfade_dt_test:
+    R6 = XFADE_FLOOR;
+    R4 = R8 - R6;
+    R0 = DM(XFADE_ST_ENVP, I3);
+    R0 = LSHIFT R0 BY 2;
+    COMP(R4, R0);
+    IF GT JUMP _xfade_dt_hit;
+    R4 = R9 - R6;
+    R0 = DM(XFADE_ST_ENVAP, I3);
+    R0 = LSHIFT R0 BY 2;
+    COMP(R4, R0);
+    IF LE JUMP _xfade_dt_env;
+_xfade_dt_hit:
+    R0 = DM(XFADE_ST_QN, I3);
+    R4 = 4;
+    COMP(R0, R4);
+    IF GE JUMP _xfade_dt_env;             // the queue is full
+    // the onset is this hop's start, or the hop before's when its own sums (the sums less this hop's) were above the envelopes
+    R10 = PASS R7;
+    R4 = DM(XFADE_ST_EPREV, I3);
+    R4 = R8 - R4;
+    R4 = R4 - R6;
+    R0 = DM(XFADE_ST_ENVP, I3);
+    COMP(R4, R0);
+    IF GT JUMP _xfade_dt_early;
+    R4 = DM(XFADE_ST_APREV, I3);
+    R4 = R9 - R4;
+    R4 = R4 - R6;
+    R0 = DM(XFADE_ST_ENVAP, I3);
+    COMP(R4, R0);
+    IF LE JUMP _xfade_dt_queue;
+_xfade_dt_early:
+    R4 = XFADE_HOP;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    R10 = R7 - R4;
+_xfade_dt_queue:
+    R0 = DM(XFADE_ST_QN, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_dt_q1;
+    DM(XFADE_ST_Q0, I3) = R10;
+    JUMP _xfade_dt_queued;
+_xfade_dt_q1:
+    R4 = 1;
+    COMP(R0, R4);
+    IF NE JUMP _xfade_dt_q2;
+    DM(XFADE_ST_Q1, I3) = R10;
+    JUMP _xfade_dt_queued;
+_xfade_dt_q2:
+    R4 = 2;
+    COMP(R0, R4);
+    IF NE JUMP _xfade_dt_q3;
+    DM(XFADE_ST_Q2, I3) = R10;
+    JUMP _xfade_dt_queued;
+_xfade_dt_q3:
+    DM(XFADE_ST_Q3, I3) = R10;
+_xfade_dt_queued:
+    R0 = R0 + 1;
+    DM(XFADE_ST_QN, I3) = R0;
+    R0 = XFADE_REFR;
+    DM(XFADE_ST_REFR, I3) = R0;
+    R0 = 0;
+    DM(XFADE_ST_STAGE, I3) = R0;
+_xfade_dt_env:
+    DM(XFADE_ST_ENVP, I3) = R11;
+    DM(XFADE_ST_ENVAP, I3) = R12;
+    R4 = LSHIFT R11 BY -4;
+    R11 = R11 - R4;
+    R11 = MAX(R11, R8);
+    DM(XFADE_ST_ENV, I3) = R11;
+    R4 = LSHIFT R12 BY -4;
+    R12 = R12 - R4;
+    R12 = MAX(R12, R9);
+    DM(XFADE_ST_ENVA, I3) = R12;
+_xfade_dt_adv:
+    R4 = XFADE_HOP;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    R7 = R7 + R4;
+    R13 = R13 - 1;
+    IF NE JUMP _xfade_dt_hop;
+_xfade_dt_done:
+    DM(XFADE_ST_SCAN, I3) = R7;
+_xfade_st_go:
+    // ---- 32 samples
     R0 = DM(DK_IN_W_OUT, I2);
     I0 = R0;
     R0 = DM(DK_IN_W_OUT_R, I2);
     I4 = R0;
     R3 = -15;
     R15 = -16;
-    R1 = DM(XFADE_ST_INDEX, I3);
-    XFADE_ST_CLAMP(R1);
+    R1 = DM(_xfade_wv + XW_HI);
     R2 = DM(XFADE_ST_FRAC, I3);
     R2 = LSHIFT R2 BY 16;
     R10 = DM(XFADE_ST_G_IDX, I3);
     R11 = DM(XFADE_ST_G_FRAC, I3);
     R11 = LSHIFT R11 BY 16;
     R8 = 32;
-    NOP; NOP; NOP;
-    // A splice starts at a block's first sample (no splice running): when the head is more than XFADE_DRIFT frames off the grid, out of the
-    // region or past EDGE in its direction.
-    R0 = DM(XFADE_ST_SPL, I3);
-    R0 = PASS R0;
-    IF NE JUMP _xfade_st_loop;
-    R4 = R1 - R10;
-    R4 = ABS R4;
-    R6 = XFADE_DRIFT;
-    COMP(R4, R6);
-    IF GT JUMP _xfade_st_splice;          // the head is more than XFADE_DRIFT frames off the grid
-    R4 = DM(XFADE_ST_LO, I3);
-    COMP(R1, R4);
-    IF LT JUMP _xfade_st_splice;          // or out of the region (a loop's head reads on past the loop)
-    R4 = DM(XFADE_ST_HI, I3);
-    COMP(R1, R4);
-    IF GE JUMP _xfade_st_splice;
-    R4 = DM(XFADE_ST_EDGE, I3);
-    R6 = R1 - R4;
-    R4 = DM(XFADE_ST_RHI, I3);
-    R4 = PASS R4;
-    IF LT R6 = -R6;
-    R6 = PASS R6;
-    IF LT JUMP _xfade_st_loop;            // or past EDGE in its direction
-_xfade_st_splice:
-    CALL _xfade_st_search;                // R7 = where t starts
-    DM(XFADE_ST_T_IDX, I3) = R7;
-    DM(XFADE_ST_T_FRAC, I3) = R2;          // the head's fraction: t - h is whole frames
-    R0 = 1;
-    DM(XFADE_ST_SPL, I3) = R0;
 _xfade_st_loop:
     R7 = PASS R1;
     XFADE_ST_AT(R2);
@@ -901,10 +1829,10 @@ _xfade_st_loop:
     R0 = DM(XFADE_ST_SPL, I3);
     R0 = PASS R0;
     IF EQ JUMP _xfade_st_adv_h;
-    // w = (1 - cos(pi x)) / 2, x = (n - 1) / XFADE_GRAIN, as 1/2 + y (b1 + y2 (b3 + y2 (b5 + y2 b7))), y = x - 1/2 (sin to degree 7: error 8e-5)
+    // w = (1 - cos(pi x)) / 2, x = (n - 1) / L, as 1/2 + y (b1 + y2 (b3 + y2 (b5 + y2 b7))), y = x - 1/2 (sin to degree 7: error 8e-5)
     R0 = R0 - 1;
     F0 = FLOAT R0;
-    R4 = 0x3a800000;                      // 1 / XFADE_GRAIN
+    F4 = DM(XFADE_ST_INVL, I3);
     F0 = F0 * F4;                         // x
     R4 = 0x3f000000;                      // 0.5
     F0 = F0 - F4;                         // y
@@ -922,21 +1850,48 @@ _xfade_st_loop:
     F13 = F13 * F0;
     R4 = 0x3f000000;                      // 0.5
     F0 = F13 + F4;                        // w
+    R4 = 0x3f800000;
+    F9 = F4 - F0;
+    F9 = F9 * F0;
+    F4 = DM(XFADE_ST_LIFT, I3);
+    F9 = F9 * F4;                         // u = (1 - w) w lift: the two grains' power where they do not correlate
     R7 = DM(XFADE_ST_T_IDX, I3);
     R14 = DM(XFADE_ST_T_FRAC, I3);
     XFADE_ST_AT(R14);
+    R5 = DM(XFADE_ST_ADD, I3);
+    R5 = PASS R5;
+    IF NE JUMP _xfade_st_add;
     XFADE_ST_READ_L;
     F6 = DM(0, I0);
     F4 = F4 - F6;
     F4 = F4 * F0;
-    F4 = F4 + F6;
-    DM(0, I0) = F4;                       // h + w (t - h), left
+    F4 = F4 + F6;                         // h + w (t - h), left
+    F6 = F4 * F9;
+    F4 = F6 + F4;
+    DM(0, I0) = F4;
     XFADE_ST_READ_R;
     F6 = DM(0, I4);
     F4 = F4 - F6;
     F4 = F4 * F0;
     F4 = F4 + F6;
+    F6 = F4 * F9;
+    F4 = F6 + F4;
     DM(0, I4) = F4;                       // right
+    JUMP _xfade_st_adv_t;
+_xfade_st_add:
+    XFADE_ST_READ_L;
+    F6 = DM(0, I0);
+    F14 = F6 * F0;
+    F6 = F6 - F14;
+    F4 = F6 + F4;                         // h - w h + t, left
+    DM(0, I0) = F4;
+    XFADE_ST_READ_R;
+    F6 = DM(0, I4);
+    F14 = F6 * F0;
+    F6 = F6 - F14;
+    F4 = F6 + F4;
+    DM(0, I4) = F4;                       // right
+_xfade_st_adv_t:
     R7 = DM(XFADE_ST_T_IDX, I3);
     R14 = DM(XFADE_ST_T_FRAC, I3);
     R4 = DM(XFADE_ST_RHF, I3);
@@ -948,7 +1903,7 @@ _xfade_st_loop:
     DM(XFADE_ST_T_FRAC, I3) = R14;
     R0 = DM(XFADE_ST_SPL, I3);
     R0 = R0 + 1;
-    R4 = 1025;                            // XFADE_GRAIN + 1
+    R4 = DM(XFADE_ST_L1, I3);
     COMP(R0, R4);
     IF LT JUMP _xfade_st_spl_on;
     R1 = PASS R7;                         // the splice is complete: the head is t
@@ -1012,111 +1967,77 @@ _xfade_st_store:
     I1 = R0;
     R0 = DM(XFADE_ST_SAVE_I5, I3);
     I5 = R0;
-    NOP; NOP; NOP;
+    R5 = 0;
+    R9 = 0;
+    NOP;
     JUMP _xfade_xf_done;
 
-// The splice search (WSOLA-lite, see XFADE_GRAIN), a subroutine of the stretch loop: R7 = where the splice cursor t starts. The XFADE_SEARCH_POINTS
-// samples of the left plane XFADE_SEARCH_GAP frames apart from the head's segment start (the head R1, less XFADE_SEARCH_OFF in reverse,
-// clamped into the sample) are taken as floats into state words 50 .. 65; each candidate segment start c = g - off - XFADE_SEARCH_REACH +
-// k XFADE_SEARCH_STEP (g = R10, in a loop past EDGE2 one loop length back, k = 0 .. XFADE_SEARCH_COUNT - 1) whose segment lies in the sample gets the sum of the products with them,
-// in order (float32); the first largest sum wins, and t = c + off, clamped to [CLO, CHI]. No candidate in the sample: t = g. Keeps R1, R2,
-// R3, R10, R11, R15, I0 to I5 (R5, R8, R9, R11 and I0 through state words 45 .. 48 and 68).
-_xfade_st_search:
-    DM(XFADE_ST_SV_R5, I3) = R5;
-    DM(XFADE_ST_SV_R8, I3) = R8;
-    DM(XFADE_ST_SV_R9, I3) = R9;
-    DM(XFADE_ST_SV_R11, I3) = R11;
-    R0 = I0;
-    DM(XFADE_ST_SV_I0, I3) = R0;
-    R6 = 0;
-    R0 = XFADE_SEARCH_OFF;
-    R4 = DM(XFADE_ST_RATE, I3);
-    R4 = PASS R4;
-    IF LT R6 = PASS R0;                   // reverse: the segments end at the cursors
-    DM(XFADE_ST_SV_OFF, I3) = R6;
-    // the grid as the search sees it: in a loop, a grid past EDGE2 one loop length back (where it is about to wrap), clamped to the
-    // cursors' bounds, so that t does not stop at the bound before it has faded in and out
-    R13 = PASS R10;
-    R0 = DM(XFADE_ST_LENW, I3);
-    R0 = PASS R0;
-    IF EQ JUMP _xfade_srch_grid;
-    R4 = DM(XFADE_ST_EDGE2, I3);
-    R12 = R13 - R4;
-    R4 = DM(XFADE_ST_RATE, I3);
-    R4 = PASS R4;
-    IF LT R12 = -R12;
-    R4 = PASS R4;
-    IF LT R0 = -R0;
-    R12 = PASS R12;
-    IF LT JUMP _xfade_srch_grid;
-    R13 = R13 - R0;
-    XFADE_ST_CLAMP(R13);
-    R6 = DM(XFADE_ST_SV_OFF, I3);
-_xfade_srch_grid:
-    R5 = R13 - R6;                        // the best segment start: the grid's until a candidate wins
-    R9 = DM(XFADE_ST_FRAMES, I3);
-    R0 = XFADE_SEARCH_OFF;
-    R0 = R0 + 1;
-    R9 = R9 - R0;                         // the last segment start in the sample
-    R9 = PASS R9;
-    IF LT JUMP _xfade_srch_done;          // a sample shorter than a segment: t = g
-    R12 = R1 - R6;
+// A hop's sums from frame R12 (17 points 4 frames apart of the left plane): R0 = the sum of |x[p + 4] - x[p]|, R5 = of |x[p]| over the
+// first 16. Clobbers R4, R6, R11, R12.
+_xfade_hop:
     R0 = 0;
-    R12 = MAX(R12, R0);
-    R12 = MIN(R12, R9);                   // the head's segment start
-    R0 = I3;
-    R4 = XFADE_ST_REF_BYTES;
-    R0 = R0 + R4;
-    I0 = R0;                              // state word 50 (a byte address, as I3)
-    R6 = XFADE_SEARCH_GAP;
-    NOP; NOP; NOP;
-    LCNTR = XFADE_SEARCH_POINTS, DO _xfade_srch_ref UNTIL LCE;
+    R5 = 0;
+    M4 = R12;
+    R11 = DM(M4, I1) (SWSE);
+    R6 = 4;
+    LCNTR = 16, DO _xfade_hop_pt UNTIL LCE;
+        R12 = R12 + R6;
+        R4 = ABS R11;
+        R5 = R5 + R4;
         M4 = R12;
         R4 = DM(M4, I1) (SWSE);
-        F4 = FLOAT R4;
-        DM(I0, M6) = F4;
-_xfade_srch_ref: R12 = R12 + R6;
-    MODIFY(I0, -XFADE_SEARCH_POINTS) (NW);
-    R8 = 0xff800000;                      // the best sum: -inf
-    R0 = XFADE_SEARCH_REACH;
-    R13 = R5 - R0;                        // the first candidate
-    R14 = XFADE_SEARCH_COUNT;
-_xfade_srch_cand:
-    R13 = PASS R13;
-    IF LT JUMP _xfade_srch_next;
-    COMP(R13, R9);
-    IF GT JUMP _xfade_srch_next;
-    R7 = PASS R13;
-    R12 = 0;
-    R11 = 0;                              // the product of the point before (none: 0, so the sum runs 0 + p0 + p1 + ...)
-    LCNTR = XFADE_SEARCH_POINTS, DO _xfade_srch_pt UNTIL LCE;
-        M4 = R7;
-        R4 = DM(M4, I1) (SWSE);
-        F4 = FLOAT R4, F0 = DM(I0, M6);
-        F11 = F0 * F4, F12 = F11 + F12;
-_xfade_srch_pt: R7 = R7 + R6;
-    F12 = F11 + F12;
-    MODIFY(I0, -XFADE_SEARCH_POINTS) (NW);
-    COMP(F12, F8);
-    IF LE JUMP _xfade_srch_next;
-    R8 = PASS R12;
-    R5 = PASS R13;
-_xfade_srch_next:
-    R0 = XFADE_SEARCH_STEP;
-    R13 = R13 + R0;
-    R14 = R14 - 1;
-    IF NE JUMP _xfade_srch_cand;
-_xfade_srch_done:
-    R6 = DM(XFADE_ST_SV_OFF, I3);
-    R7 = R5 + R6;
-    XFADE_ST_CLAMP(R7);
-    R5 = DM(XFADE_ST_SV_R5, I3);
-    R8 = DM(XFADE_ST_SV_R8, I3);
-    R9 = DM(XFADE_ST_SV_R9, I3);
-    R11 = DM(XFADE_ST_SV_R11, I3);
-    R0 = DM(XFADE_ST_SV_I0, I3);
-    I0 = R0;
-    NOP; NOP; NOP;
+        R11 = R4 - R11;
+        R11 = ABS R11;
+        R0 = R0 + R11;
+_xfade_hop_pt: R11 = PASS R4;
+    RTS;
+
+// A loop's wrap is spliced: the detector starts over at the entry, which counts as the last onset; HOLD runs, and no other wrap splice
+// starts until the grid has wrapped. Clobbers R0.
+_xfade_wrap_reset:
+    R0 = DM(_xfade_wv + XW_ENTRY);
+    DM(XFADE_ST_SCAN, I3) = R0;
+    DM(XFADE_ST_P, I3) = R0;
+    R0 = 0;
+    DM(XFADE_ST_VALID, I3) = R0;
+    DM(XFADE_ST_QN, I3) = R0;
+    DM(XFADE_ST_STAGE, I3) = R0;
+    R0 = XFADE_REFR;
+    DM(XFADE_ST_REFR, I3) = R0;
+    R0 = XFADE_HOLD;
+    DM(XFADE_ST_HOLD, I3) = R0;
+    R0 = 1;
+    DM(XFADE_ST_WSYNC, I3) = R0;
+    RTS;
+
+// The queue's first onset leaves it. Clobbers R0.
+_xfade_q_pop:
+    R0 = DM(XFADE_ST_Q1, I3);
+    DM(XFADE_ST_Q0, I3) = R0;
+    R0 = DM(XFADE_ST_Q2, I3);
+    DM(XFADE_ST_Q1, I3) = R0;
+    R0 = DM(XFADE_ST_Q3, I3);
+    DM(XFADE_ST_Q2, I3) = R0;
+    R0 = DM(XFADE_ST_QN, I3);
+    R0 = R0 - 1;
+    DM(XFADE_ST_QN, I3) = R0;
+    RTS;
+
+// The stretch's state at the cursor (a note-on, and every block that does not stretch): no splice or search, the detector and the last
+// onset at the cursor, HOLD running. Clobbers R0.
+_xfade_st_reset:
+    R0 = DM(XFADE_ST_INDEX, I3);
+    DM(XFADE_ST_SCAN, I3) = R0;
+    DM(XFADE_ST_P, I3) = R0;
+    R0 = 0;
+    DM(XFADE_ST_VALID, I3) = R0;
+    DM(XFADE_ST_QN, I3) = R0;
+    DM(XFADE_ST_STAGE, I3) = R0;
+    DM(XFADE_ST_WSYNC, I3) = R0;
+    R0 = XFADE_REFR;
+    DM(XFADE_ST_REFR, I3) = R0;
+    R0 = XFADE_HOLD;
+    DM(XFADE_ST_HOLD, I3) = R0;
     RTS;
 
 _xfade_xf_done:
@@ -1301,6 +2222,7 @@ _xfade_note_frames:
 _xfade_note_forward:
     R0 = DM(XFADE_ST_INDEX, I3);
     DM(XFADE_ST_G_IDX, I3) = R0;           // the stretch grid starts at the first frame (fractions are 0)
+    CALL _xfade_st_reset;
     R0 = 0;
     DM(XFADE_ST_DONE, I3) = R0;                      // playing
 _xfade_note_release:
@@ -1549,6 +2471,10 @@ _xfade_n2_mix: DM(I4, M6) = F6;
 // The pool table (<dk/sample/pool.h>): the runtime fills the records and moves the control words; the module only reads them.
 .PKDATA _xfade_sample_rec, 512;                 // 16 dk_sample_pool_entry records of 8 words, one for each pool index
 .PKDATA _xfade_sample_ctl, 256;                 // 16 control sets of 4 words: closed, count, fault, reserved
+// The stretch's work words of one block: _xfade_ws 0 .. 31 a search's reference segment, 32 .. 124 the coarse search's points; _xfade_wv
+// the block's values (the XW_* offsets).
+.PKBSS _xfade_ws, 512;
+.PKBSS _xfade_wv, 64;
 // PARA scratch, written and read inside one call of `_xfade_note2`: the playhead's output pair, its dk_voice_in, 0 the voice state,
 // 1 the playhead, 2 its gain target.
 .PKBSS _xfade_n2buf, 256;

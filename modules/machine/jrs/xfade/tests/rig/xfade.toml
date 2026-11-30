@@ -414,7 +414,7 @@ within = 301
 [[case.check]]
 kind = "instructions"
 of = "steady"
-max = 8499
+max = 10926
 
 
 [[case]]
@@ -1230,3 +1230,245 @@ atol = 0
 [[case.check]]
 kind = "voice-active"
 block = 109
+
+
+# the hits of tests/stretch_metrics.py's break: rig_refs_gen.py asserts on this table that none is missed or doubled, each within
+# 2 ms of its time and its attack within 1 dB (an onset splices the head to the hit's start)
+[[case]]
+name = "a drum break at double speed plays every hit once, on time, with its attack"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 24576 }
+blocks = 240
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-double.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-double.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block (a coarse search) keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+# the head runs ahead of the grid and is taken back before each onset (searches inside the window between the hits)
+[[case]]
+name = "a drum break at SPEED -16 repeats no hit"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 12288 }
+blocks = 670
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-slow.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-slow.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block (a coarse search) keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+# FWD.L over [3780, 12756): the wrap splices to 256 samples of head frames before the kick, so the kick is whole at every pass
+[[case]]
+name = "a stretched drum loop wraps onto its kick"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 0, start = 8192, length = 19456, speed = 20480 }
+blocks = 455
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-loop.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-loop.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block (a coarse search) keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+# no audio before the entry: the entry's head starts at full level while the old one fades out
+[[case]]
+name = "a stretched drum loop from the sample's start plays its first hit at full level at every wrap"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 0, start = 0, length = 19456, speed = 20480 }
+blocks = 230
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-loop-start.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-loop-start.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block (a coarse search) keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+# REV.L over the same region at SPEED -8: the wrap's splice is 1024 samples (XFD 64)
+[[case]]
+name = "a stretched REV.L drum loop with XFD 64"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 256, crossfade = 16384, start = 8192, length = 19456, speed = 14336 }
+blocks = 480
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-rev-loop.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-rev-loop.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block (a coarse search) keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+# an equal-tempered triad: rig_refs_gen.py asserts the envelope's ripple within 0.5 dB of the sample's own and the energy off the
+# partials below -18 dB (the searches join the grains in phase; a poorer match gets a longer splice with the power lift)
+[[case]]
+name = "a chord at SPEED +16 keeps its level and its partials"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 16000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/chord-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 20480 }
+blocks = 354
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/chord-fast.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/chord-fast.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block (a coarse search) keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926

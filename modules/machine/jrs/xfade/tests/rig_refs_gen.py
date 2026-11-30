@@ -77,8 +77,21 @@ STRETCH = [
 ]
 
 
+# The stretch on drums and on a chord (tests/stretch_metrics.py): (table name, plane, PLAY mode, SPEED unit, START word, LEN word, XFD word,
+# blocks). The loop [3780, 12756) of the break starts on its kick.
+PERCUSSIVE = [
+    ("break-double", "break", 3, 96, 0, 32512, 0, 240),
+    ("break-slow", "break", 3, 48, 0, 32512, 0, 670),
+    ("break-loop", "break", 2, 80, 8192, 19456, 0, 455),
+    ("break-loop-start", "break", 2, 80, 0, 19456, 0, 230),
+    ("break-rev-loop", "break", 1, 56, 8192, 19456, 16384, 480),
+    ("chord-fast", "chord", 3, 80, 0, 32512, 0, 354),
+]
+
+
 def generate(check: bool) -> None:
     sys.path.insert(0, str(HERE))
+    import stretch_metrics as sm  # type: ignore[import-not-found]
     import xfade_model as m  # type: ignore[import-not-found]
 
     out = HERE / "rig/ref"
@@ -185,8 +198,78 @@ def generate(check: bool) -> None:
         rh = m.rate_of(note) / 65536
         base = m.max_step(plane[:400] / 32768 * m.STOCK_GAIN) * max(rh, 1)
         top = m.max_step(table[1:])
-        assert top <= 1.5 * base, f"{name}: a step of {top} (steady state {base})"
         print(
-            f"{name}: {len(splices)} splices, max step {top:.5f}, steady state {base:.5f}"
+            f"{name}: {[s[1:] for s in splices]}, max step {top:.5f}, steady state {base:.5f}"
         )
+        assert top <= 1.5 * base, f"{name}: a step of {top} (steady state {base})"
+        write(out / f"{name}.f32", table, check)
+
+    # Drums and a chord. The stretch keeps every hit of the break: none missed or played twice, each within 2 ms of its time and its
+    # attack (the peak of its first 4 ms) within 1 dB of the sample's; a loop's wrap lands on the kick. The chord keeps its level (the
+    # envelope's ripple within 0.5 dB of the sample's own) and its partials (the energy off them below -18 dB: no warble or buzz).
+    planes = {"break": sm.break_plane(), "chord": sm.chord_plane()}
+    if not check:
+        for key, plane in planes.items():
+            (out / f"{key}-plane.i16").write_bytes(
+                np.concatenate([plane, plane]).astype("<i2").tobytes()
+            )
+    gain = float(m.STOCK_GAIN)
+    for name, key, mode, speed, sw, lw, xw, blocks in PERCUSSIVE:
+        plane = planes[key]
+        frames = len(plane)
+        forward, loop = mode >= 2, mode in (1, 2)
+        sign = 1 if forward else -1
+        lo, hi = m.frames_of(sw, frames), m.frames_of(sw + lw, frames)
+        if mode == 3:
+            first, lo = lo, 0
+        else:
+            first = None
+        rg = m.speed_rate(speed)
+        splices = []
+        table = m.stretch(
+            plane,
+            lo,
+            hi,
+            sign * m.rate_of(60),
+            sign * rg,
+            blocks,
+            loop=loop,
+            first=first,
+            xfd=xw,
+            splices=splices,
+        )
+        kinds = [s[1] for s in splices]
+        counts = ", ".join(
+            f"{kinds.count(k)} {k}" for k in ("onset", "sync", "wrap", "ola")
+        )
+        if key == "chord":
+            used = int(frames * 65536 / rg)
+            ripple, own = sm.ripple_db(table[:used]), sm.ripple_db(plane / 32768)
+            side = sm.sideband_db(table[:used], sm.CHORD_PARTIALS)
+            print(
+                f"{name}: {counts}; ripple {ripple:.2f} dB (the sample {own:.2f}), off the partials {side:.1f} dB"
+            )
+            assert ripple <= own + 0.5, f"{name}: the level ripples {ripple} dB"
+            assert side <= -18, f"{name}: {side} dB off the partials"
+        elif forward:
+            n = len(table)
+            expected = [
+                (at, f)
+                for p in range(4 if loop else 1)
+                for f, _ in sm.BREAK_HITS
+                if lo <= f < hi
+                for at in [((f - (first or lo)) + p * (hi - lo)) * 65536 / rg]
+                if at < n - 960
+            ]
+            missed, extra, late, attack = sm.hits(table, expected, plane, gain)
+            print(
+                f"{name}: {counts}; {len(expected)} hits, {missed} missed, {extra} extra, at most {late:.2f} ms off, attack {attack:+.2f} dB"
+            )
+            assert (missed, extra) == (0, 0), (
+                f"{name}: {missed} missed, {extra} extra hits"
+            )
+            assert late <= 2 and attack >= -1, f"{name}: {late} ms, {attack} dB"
+        else:
+            print(f"{name}: {counts}")
+        assert np.all(np.isfinite(table)) and np.max(np.abs(table)) < 1
         write(out / f"{name}.f32", table, check)
