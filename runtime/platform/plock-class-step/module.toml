@@ -8,7 +8,7 @@ type = "framework"
 author = "digikit"
 status = "experimental"
 summary = "Optional fix: a p-lock turn with FUNC held uses the parameter's own class step (FUNC + TUNE with a trig held snaps to octaves), as the turn without a held trig does"
-requires = []
+requires = ["core/rows"]
 conflicts = []
 ports = ["dt2-1.17", "dn2-1.12"]
 
@@ -31,7 +31,7 @@ devices = ["dn2"]
 [object.externs]
 pcs_key_down = "cf.input.fn.key_down"
 pcs_value_class = "cf.param.fn.value_class"
-pcs_table = "cf.param.data.descriptor_table"
+pcs_table = "pf_table"            # core/rows' copy of the descriptor table: it has the rows of module parameters
 pcs_site = "cf.param.site.lock_delta.step_call"
 
 [[object]]
@@ -43,11 +43,11 @@ devices = ["dt2"]
 [object.externs]
 pcs_key_down = "cf.input.fn.key_down"
 pcs_value_class = "cf.param.fn.value_class"
-pcs_table = "cf.param.data.descriptor_table"
+pcs_table = "pf_table"            # core/rows' copy of the descriptor table: it has the rows of module parameters
 pcs_site = "cf.param.site.lock_delta.step_call"
 pts_key_down = "cf.input.fn.key_down"
 pts_value_class = "cf.param.fn.value_class"
-pts_table = "cf.param.data.descriptor_table"
+pts_table = "pf_table"
 pts_site = "cf.param.site.lock_set.range_call"
 pli_site = "cf.param.site.page_turn.lead_in"
 
