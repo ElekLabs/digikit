@@ -26,6 +26,10 @@ with the trace of an unexpected error) and `log.jsonl` (the device log of the ru
    (knob D is the stock SAMP: turn D, FUNC + YES, pick the file, as on ONESHOT), track 2 the stock sample machine with the test sample. Save the project, load it again.
 4. Run with `--scratch-ok`. Do not touch the device while the suite runs.
 
+Before the first audio test the suite plays one note on track 1 and checks that it reaches the capture (audio preflight). If the capture is
+silent or unavailable it says why in the summary line (for exact digital silence on macOS: the app has no Microphone permission) and runs
+only `boot`.
+
 ## What each test checks
 
 | id | checks | emulator |

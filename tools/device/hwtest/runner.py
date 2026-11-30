@@ -95,6 +95,33 @@ class Ctx:
         return d
 
 
+PREFLIGHT_PEAK = 0.002  # a note of track 1 must reach this in the capture
+
+
+def audio_preflight(ctx: Ctx, run: Path) -> str:
+    """Before the audio tests: a short note on track 1 must show up in the capture. Returns why not (one line), or "" when it does."""
+    s = ctx.s
+    s.out = run
+    try:
+        s.stop()
+        x = s.note_capture("preflight", [(0, 60, 110)], 400, tail_ms=200)
+    except SystemExit as e:  # no audio input device
+        return f"audio capture unavailable ({e}); the audio tests did not run"
+    except Exception as e:  # noqa: BLE001
+        return f"audio capture failed ({type(e).__name__}: {e}); the audio tests did not run"
+    from tools.device.hwtest import audio
+
+    pk = audio.peak(audio.mono(x)) if len(x) else 0.0
+    if pk >= PREFLIGHT_PEAK:
+        return ""
+    if ctx.t.kind == "hw" and pk == 0.0:
+        return (
+            "the audio capture is digital silence (exactly 0.0): macOS gives this app no audio input (Microphone permission, "
+            "System Settings > Privacy & Security > Microphone); the audio tests did not run"
+        )
+    return f"a note on track 1 does not reach the capture (peak {pk:.4f}): check track 1's sample and level; the audio tests did not run"
+
+
 def _ids(args: argparse.Namespace) -> list[str]:
     if args.failed:
         last = RUNS / "last.json"
@@ -259,6 +286,11 @@ def main(argv: list[str] | None = None) -> int:
                 f"hw:test: {len(p.learn or {})} marks -> {screen.MARKS_FILE.relative_to(ROOT)}"
             )
             return 0
+        if any(i != "boot" for i in ids):
+            why = audio_preflight(ctx, run)
+            if why:
+                aborted = why  # the summary line says it once
+                ids = [i for i in ids if i == "boot"]
         for tid in ids:
             mod = importlib.import_module(f"tools.device.hwtest.cases.{tid}")
             out = run / tid
