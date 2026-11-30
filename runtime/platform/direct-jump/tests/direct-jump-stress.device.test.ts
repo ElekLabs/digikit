@@ -147,7 +147,9 @@ async function scenario(
     const a = reads[i - 1]!;
     const b = reads[i]!;
     // a PER TRACK pattern: the track goes on from its own step; otherwise every track is at the global step
-    const want = o.perTrack?.(b.pattern) ? ((a.step + 1) % o.lengths(a.pattern)) % o.lengths(b.pattern) : b.global;
+    // (the end of a PER TRACK pattern's master length restarts every track, as stock: the same pattern is staged again from step 0)
+    const restart = a.pattern === b.pattern && b.global === 0 && a.global + 1 === o.globalLength(a.pattern);
+    const want = o.perTrack?.(b.pattern) && !restart ? ((a.step + 1) % o.lengths(a.pattern)) % o.lengths(b.pattern) : b.global;
     if (b.step !== want) breaks.push(`read ${i}: step ${a.step} -> ${b.step}, want ${want}`);
     if (b.step >= o.lengths(b.pattern)) breaks.push(`read ${i}: step ${b.step} past the length ${o.lengths(b.pattern)}`);
     const wantGlobal = ((a.global + 1) % o.globalLength(a.pattern)) % o.globalLength(b.pattern);
