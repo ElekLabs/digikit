@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { button, pollUntil, type Session } from '@digi/test-support';
+import { button, encoder, pollUntil, type Session } from '@digi/test-support';
 import { expect } from 'vitest';
 import type { PatchedSession, TestRuntime } from '@digi/regression/support.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
+import { bounded } from '@digi/regression/runtime/guest-access.ts';
+import { memory } from '@digi/regression/runtime/memory.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
@@ -231,4 +233,26 @@ export async function until(clock: PcmClock, frames: number, emulatedMs = 120_00
     emulatedMs,
     intervalMs: 100,
   });
+}
+
+/** The track's stock SAMP (knob D, Sound word 28: the sample slot, 0 is OFF) of track `track` (0-based). */
+export async function sampSlot({ session }: Pick<TestRuntime, 'session'>, track = 0): Promise<number> {
+  return memory(session).soundParam(track, 28);
+}
+
+/** Knob D on the SRC page: one encoder event of `detents` (the first turn opens the stock sample list, later ones scroll it; at this
+ * event rate one event moves the outline by one row). */
+export async function turnD(runtime: Pick<TestRuntime, 'session' | 'ui'>, detents: number, settleMs = 150): Promise<void> {
+  await bounded(() => runtime.session.client.inputTurn(encoder('ENC D'), detents));
+  await panelKeys(runtime).settle(settleMs, 'the list redraws (the stock encoder scales by the event rate)');
+}
+
+/** SAMP OFF on the selected track through the stock list (D to the top, YES): XFADE then plays its pool entry 0, the sample the
+ * test put there with `trackApi` (the module pool stands in for a stock slot in the tests of the DSP paths). */
+export async function sampOff(runtime: Pick<TestRuntime, 'session' | 'ui'>, track = 0): Promise<void> {
+  for (let i = 0; i < 8 && (await sampSlot(runtime, track)) !== 0; i++) {
+    for (let j = 0; j < 8; j++) await turnD(runtime, -8);
+    await panelKeys(runtime).tap('YES', 400);
+  }
+  expect(await sampSlot(runtime, track), 'SAMP is OFF').toBe(0);
 }

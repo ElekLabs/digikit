@@ -73,7 +73,8 @@ rows_info:
 .else
     .long   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 .endif
-    .long   0, 0, 0, 0                  | 61 .. 64 not used
+    .long   PROFILE_SAMPLE_CODE         | 61 the stock sample slot code of a SAMPLE clone (dk_page_bind_stock DK_PAGE_STOCK_SAMPLE; 0: none)
+    .long   0, 0, 0                     | 62 .. 64 not used
     .long   PROFILE_CLONE_OF            | 65 clone_of: the machine type every run-time machine clones
     .long   PROFILE_LEVEL               | 66 level code a machine or page carries
     .long   PROFILE_OWN_DSP             | 67 a machine may render with its own DSP routine

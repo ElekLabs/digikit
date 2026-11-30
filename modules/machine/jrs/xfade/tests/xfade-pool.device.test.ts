@@ -11,7 +11,7 @@ import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts'
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { RATE, amplitude, maxStep, readCapture, selectDynamicMachine, trackApi, wav } from './xfade-support.ts';
+import { RATE, amplitude, maxStep, readCapture, selectDynamicMachine, trackApi, wav, sampOff } from './xfade-support.ts';
 
 // jrs/xfade in the device-test image (patch set `devtest`) with core/voice-pool on the DT2 1.17 emulator: an XFADE track takes the 16 voices
 // (VOICES 16) and, with PARA, 16 second notes through XFADE's `_xfade_note2` (a second playhead of the voice: the dispatch calls the entry
@@ -35,6 +35,7 @@ runtimeTests(
     await installWithDebug(runtime, 'jrs/xfade', 'test/track-select', 'test/stock-pool');
     const plan = await prepareRuntimePlan(session, artifacts, SYMBOLS);
     await selectDynamicMachine(runtime, artifacts);
+    await sampOff(runtime); // XFADE plays its pool entry 0 with the stock SAMP OFF
     await ui.settle(2500);
     const shots = path.join(repoRoot(), 'out/runs/xfade-pool');
     mkdirSync(shots, { recursive: true });

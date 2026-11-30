@@ -39,6 +39,7 @@
     .equ PROFILE_TUNE_SLOT, 0x0    /* [adapter.machine] tune_slot */
     .equ PROFILE_LEVEL_CODE, 0x0    /* [modules.knobs] level on a machine-row device (0: none) */
     .equ PROFILE_LEVEL_KNOB, 0x0    /* [modules.knobs] level_knob */
+    .equ PROFILE_SAMPLE_CODE, 0x0    /* [modules.knobs] sample on a machine-row device (0: none) */
     .equ PROFILE_SLOT_COUNT, 0x8    /* [adapter.machine] param_slots, the count */
     .equ PROFILE_SLOT_0, 0x1    /* [adapter.machine] param_slots (knob position of the machine's word i) */
     .equ PROFILE_SLOT_1, 0x2    /* [adapter.machine] param_slots (knob position of the machine's word i) */

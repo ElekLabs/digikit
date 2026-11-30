@@ -169,6 +169,10 @@ function externsFixed(device: string): Record<string, number> {
     _fw_release_latch: RELEASE,
     _fw_unpack: UNPACK_BP,
     _dv_table: TABLE,
+    // the stock sample slot table and its pool base (a module that plays the track's stock slot, jrs/xfade's stock_sample.inc): the rig's frame
+    // holds slot 0 (OFF), so they are never read; 0 stands in
+    _fw_sample_slots: 0,
+    _fw_sample_base: 0,
   };
   fixed._dl_slots = SLOTS; // the slot block of core/dsp-link, which the stubs of core/dsp-voice read
   if (device === 'dn2') STEREO_STANDINS.forEach((n, i) => (fixed[n] = STOCK_BP + 0x10 + 4 * i));

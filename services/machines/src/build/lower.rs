@@ -166,6 +166,27 @@ pub fn lower(
                 }
                 i += 1;
             }
+            // a page of the machine binds the stock SAMP (DK_PAGE_STOCK_SAMPLE): the machine row keeps its code on that knob, so the stock page,
+            // its p-locks and the LFO see the clone's sample slot there; a module parameter on the same knob is refused
+            let mut g = 0;
+            while g < b.np {
+                let pg = &b.pages[g];
+                if pg.owner as usize == m {
+                    let mut k = 0;
+                    while k < pg.nbind as usize {
+                        let [kind, value, slot] = pg.binds[k];
+                        if kind == BIND_STOCK && value == STOCK_SAMPLE {
+                            let at = slot as usize;
+                            if knobs[at] & KNOB_PARAM != 0 {
+                                return Err(E_FORMAT);
+                            }
+                            knobs[at] = p.sample_code;
+                        }
+                        k += 1;
+                    }
+                }
+                g += 1;
+            }
         }
         o.head(KIND_MACHINE, LEN_MACHINE as usize);
         o.p32(machine_key(keys, mc));
@@ -302,8 +323,10 @@ pub fn lower(
                     } else if kind == BIND_STOCK {
                         let code = if value == STOCK_TUNE {
                             p.tune_code
-                        } else {
+                        } else if value == STOCK_LEVEL {
                             p.level_code
+                        } else {
+                            p.sample_code
                         };
                         if code == 0 || p.pages {
                             return Err(E_FORMAT); // no stock row of that knob on this device

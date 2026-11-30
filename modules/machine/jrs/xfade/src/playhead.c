@@ -15,7 +15,7 @@ void xfade_playhead_close(void)
     g_link = 0;
 }
 
-/* The frame the track's voice plays (its cursor + 1, stored by the DSP as the track word, sdk/dsp/contract/dk_track_word.inc), or -1:
+/* The frame the track's voice plays (its fraction of the sample in Q24 + 1, stored by the DSP as the track word, sdk/dsp/contract/dk_track_word.inc), or -1:
    none playing. A block without a render carries no track words, so the last value is kept for a few draws (no blinking). */
 #define PLAY_HOLD 3
 static uint32_t play_last[16];
@@ -35,5 +35,7 @@ int32_t xfade_playhead_frame(uint32_t track, uint32_t frames)
         play_hold[track]--;
         w = play_last[track];
     }
-    return w && w - 1 <= frames ? (int32_t)(w - 1) : -1;
+    if (!w || w - 1 > (1u << 24))
+        return -1;
+    return (int32_t)(((uint64_t)(w - 1) * frames) >> 24);
 }

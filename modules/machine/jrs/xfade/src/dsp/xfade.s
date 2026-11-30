@@ -51,6 +51,7 @@
 #include "xfade_params.h"
 #include "playhead.inc"
 #include "dk_para.inc"
+#include "stock_sample.inc"
 
 // Voice state word indices (DM(n, I3) with I3 = the state), as in the layout comment above.
 #define XFADE_ST_START 0
@@ -112,6 +113,7 @@
 #define XFADE_ST_SV_PAR 71
 #define XFADE_ST_N2_GAIN 72
 #define XFADE_ST_N2_LIVE 73
+#define XFADE_ST_STOCK 74
 #define XFADE_ST_WORDS 76
 // Byte offsets of the state words that the kernels take as pointers (4 bytes for each word).
 #define XFADE_ST_BASE_L_BYTES 28
@@ -337,8 +339,10 @@ _xfade_render_unstretched:
     R1 = PASS R1;
     IF NE R2 = -R2;
     DM(XFADE_ST_RATE_G, I3) = R2;
-    R0 = DM(XFADE_P_SAMP, I4);             // SAMP: the adapter retains its trigger snapshot
-    R0 = LSHIFT R0 BY -8;                 // pool index; the bound metadata and epoch stay in voice state
+    R0 = DM(XFADE_ST_STOCK, I3);           // a stock sample slot (the track's SAMP, src/dsp/stock_sample.inc): no pool entry to admit
+    R0 = PASS R0;
+    IF NE JUMP _xfade_render_admitted;
+    R0 = DM(XFADE_ST_POOL, I3);            // the pool index the note-on took; the bound metadata and epoch stay in voice state
     XFADE_TRACK_PTRS;
     NOP; NOP; NOP;
     DK_SAMPLE_BANK_LOCK(R13);
@@ -346,6 +350,7 @@ _xfade_render_unstretched:
     DK_SAMPLE_POOL_CHECK_EPOCH(I5, I3, XFADE_ST_EPOCH, R0, R1, _xfade_render_denied);
     DK_SAMPLE_POOL_ACQUIRE(I1, R0);
     DK_SAMPLE_BANK_UNLOCK(R13);
+_xfade_render_admitted:
     // The kernel range from the live START, END and PLAY, as the stock one-shot does every block: FWD [0, END), REV [START, END).
     // The cursor stays. A cursor outside the range, or an empty range, renders this block over the whole sample and forces the end of the voice
     // after it (R9 = 1, kept by the kernel), so the end ramp fades the block. A voice that is already done keeps its range.
@@ -1115,6 +1120,9 @@ _xfade_srch_done:
     RTS;
 
 _xfade_xf_done:
+    R0 = DM(XFADE_ST_STOCK, I3);           // a stock slot holds no pool entry
+    R0 = PASS R0;
+    IF NE JUMP _xfade_render_unbound;
     DK_SAMPLE_BANK_LOCK(R13);
     DK_SAMPLE_POOL_RELEASE(I1, R0, _xfade_render_release_fault, _xfade_render_released);
 _xfade_render_release_fault:
@@ -1122,6 +1130,7 @@ _xfade_render_release_fault:
     DK_SAMPLE_POOL_POISON_COUNT(I1, R0);
 _xfade_render_released:
     DK_SAMPLE_BANK_UNLOCK(R13);
+_xfade_render_unbound:
     // Level and end ramp (dsp/dynamics/gain_ramp.inc). Every block gets the gain of the stock one-shot, DK_SAMPLE_STOCK_GAIN (0.4045, the DC gain of the
     // stock interpolator). In the block where the voice becomes done, the gain also falls by G / 31 per sample, as the stock end ramp does
     // (finding 06, stock sample reader), so the sample does not end with a click: one block long, later blocks are silent.
@@ -1151,7 +1160,8 @@ _xfade_render_unforced:
     MODIFY(I7, 1) (NW);
 _xfade_render_faded:
 #ifdef XFADE_PLAYHEAD
-    // The playhead for page 2 (the track word, dsp/contract/dk_track_word.inc): the cursor + 1 while the voice plays, the grid's while stretching.
+    // The playhead for page 2 (the track word, dsp/contract/dk_track_word.inc): the cursor's fraction of the sample (Q24) + 1 while the voice
+    // plays, the grid's while stretching.
     // A done voice stores nothing: the link's tail clears the word every block. Nor does a second note's playhead.
     R0 = DM(XFADE_ST_SHADOW, I3);
     R0 = PASS R0;
@@ -1165,6 +1175,15 @@ _xfade_render_faded:
     IF EQ JUMP _xfade_render_head;
     R1 = DM(XFADE_ST_G_IDX, I3);
 _xfade_render_head:
+    // the playhead as a fraction of the sample, Q24, + 1: the page scales it by the frames it knows (a stock slot's frames are the DSP's)
+    F1 = FLOAT R1;
+    R0 = DM(XFADE_ST_FRAMES, I3);
+    F0 = FLOAT R0;
+    R3 = 0x40000000;                      // 2.0
+    DK_DIV(F1, F1, F0, F3, F4, F5);
+    R0 = 0x4b800000;                      // 2^24
+    F1 = F1 * F0;
+    R1 = FIX F1;
     R1 = R1 + 1;
     R2 = DM(DK_IN_W_TRACK, I2);
     DK_TRACK_WORD_STORE(I4, R2, R1, R3);
@@ -1226,11 +1245,19 @@ _xfade_note_on:
     NOP; NOP; NOP;
     R0 = 1;
     DM(XFADE_ST_DONE, I3) = R0;            // done until the sample is bound and acquired
-    R0 = DM(XFADE_P_SAMP, I4);             // SAMP word: pool index << 8
-    R0 = LSHIFT R0 BY -8;
-    R1 = 15;
-    COMP(R0, R1);
-    IF GT JUMP _xfade_note_return;        // not an entry of the pool: no epoch, render ends the voice
+#ifdef XFADE_STOCK_SAMPLE
+    // The track's stock SAMP (knob D, dk_page_bind_stock DK_PAGE_STOCK_SAMPLE): the sample slot of this note, p-locks and the LFO included,
+    // latched here as the stock one-shot latches it at the trig. A slot plays from the stock pool (src/dsp/stock_sample.inc); OFF (0) falls
+    // back to the module pool's entry 0, which only the rig fills (on the device it is empty: OFF is silent, as stock).
+    XFADE_STOCK_SLOT;                      // R0 = the slot, 0 .. 0x3ff; I4 is the parameter words again
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_note_pool;
+    XFADE_STOCK_BIND(_xfade_note_return);  // the state's frames, rate, planes and XFADE_ST_STOCK; an empty slot stays done
+    R0 = DM(XFADE_ST_FRAMES, I3);
+    JUMP _xfade_note_frames;
+_xfade_note_pool:
+#endif
+    R0 = 0;                                // the module pool's entry 0 (the rig's sample)
     DM(XFADE_ST_POOL, I3) = R0;
     XFADE_TRACK_PTRS;
     NOP; NOP; NOP;
@@ -1255,6 +1282,7 @@ _xfade_note_on:
     R1 = 1;                               // DK_SAMPLE_POOL_FMT_PCM16
     COMP(R3, R1);
     IF NE JUMP _xfade_note_release;       // not PCM16: stay done
+_xfade_note_frames:
     XFADE_START_END_FRAMES;                // R2 = start frame, R3 = end frame (frames in R0)
     DM(XFADE_ST_START, I3) = R2;
     DM(XFADE_ST_END, I3) = R3;
@@ -1276,6 +1304,9 @@ _xfade_note_forward:
     R0 = 0;
     DM(XFADE_ST_DONE, I3) = R0;                      // playing
 _xfade_note_release:
+    R0 = DM(XFADE_ST_STOCK, I3);           // a stock slot acquired nothing
+    R0 = PASS R0;
+    IF NE JUMP _xfade_note_return;
     DK_SAMPLE_BANK_LOCK(R13);
     DK_SAMPLE_POOL_RELEASE(I1, R0, _xfade_note_release_fault, _xfade_note_released);
 _xfade_note_release_fault:

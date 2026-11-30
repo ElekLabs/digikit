@@ -52,6 +52,10 @@ pub struct KnobModel {
     pub level: Option<i64>,
     #[serde(default)]
     pub level_knob: Option<usize>,
+    /// `machine` devices: stock code of the sample slot row a SAMPLE clone keeps on its reserved knob (`dk_page_bind_stock` with
+    /// DK_PAGE_STOCK_SAMPLE; none: no stock SAMP).
+    #[serde(default)]
+    pub sample: Option<i64>,
     /// Knobs the firmware keeps for itself on a clone of a base machine (`[[modules.knobs.reserved]]`).
     #[serde(default)]
     pub reserved: Vec<ReservedKnobs>,

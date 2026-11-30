@@ -16,6 +16,8 @@ pub struct Profile {
     pub tune_slot: u32,
     pub level_code: u32,
     pub level_knob: u32,
+    /// The stock sample slot code of a SAMPLE clone (`DK_PAGE_STOCK_SAMPLE`; 0: none).
+    pub sample_code: u32,
     pub nslots: u32,
     pub slots: [u32; 8],
     /// Stock rows by glyph: encoder, fader, pan, onoff, tune, play.
@@ -36,6 +38,7 @@ impl Profile {
             tune_slot: iw(inf, w::P_TUNE_SLOT),
             level_code: iw(inf, w::P_LEVEL_CODE),
             level_knob: iw(inf, w::P_LEVEL_KNOB),
+            sample_code: iw(inf, w::P_SAMPLE_CODE),
             nslots: iw(inf, w::P_NSLOTS).min(8),
             slots: [0; 8],
             tpl: [0; 6],

@@ -28,6 +28,7 @@ const DT2: Profile = Profile {
     tune_slot: 0,
     level_code: 0xd1,
     level_knob: 7,
+    sample_code: 0xcd,
     nslots: 6,
     slots: [1, 2, 4, 5, 6, 7, 0, 0],
     tpl: [0xcc, 0xd1, 0x47, 0x32, 0xca, 0xcb],
@@ -43,6 +44,7 @@ const DN2: Profile = Profile {
     tune_slot: 0,
     level_code: 0,
     level_knob: 0,
+    sample_code: 0,
     nslots: 8,
     slots: [1, 2, 4, 5, 6, 0, 3, 7],
     tpl: [0xd5, 0xd7, 0x47, 0xdd, 0xee, 0xd5],
@@ -526,8 +528,35 @@ fn a_stock_knob_binding_is_the_profiles_stock_code_on_a_machine_row_device_and_r
         Err(E_FORMAT),
         "a page device has no stock rows"
     );
-    b.page_bind_stock(g, 3, 1);
+    b.page_bind_stock(g, 4, 1);
     assert_eq!(b.err, E_FORMAT, "an unknown stock knob");
+}
+
+#[test]
+fn a_stock_sample_binding_is_the_profiles_sample_code_in_the_binding_and_the_machine_row() {
+    let mut b = analog();
+    let m = &mut b.machines[0] as *mut CMachine as *mut u8;
+    let g = b.machine_add_page(m, c(b"W\0"), c(b"S\0"));
+    b.page_canvas(g, 0, 0x1400, 0x1500, 0);
+    b.page_bind_stock(g, 3, 3); // DK_PAGE_STOCK_SAMPLE on D
+    assert_eq!(b.err, 0);
+    let (buf, _, _) = lowered(&b, &DT2, &keys(&[KEY], (1, 3, 1)), 0);
+    let n = buf.len() - 0x90;
+    let at = n + 8 + 40;
+    assert_eq!(
+        (rd(&buf, at), rd(&buf, at + 4), rd(&buf, at + 8)),
+        (3, 0xcd, 3),
+        "the binding is the profile's sample slot code"
+    );
+    let marks = (0..buf.len() / 4)
+        .filter(|&i| rd(&buf, 4 * i) == 0xcd)
+        .count();
+    assert_eq!(marks, 2, "the machine row keeps the code on knob 3 too");
+    assert_eq!(
+        lower_err(&b, &DN2, &keys(&[KEY], (1, 3, 1))),
+        Err(E_FORMAT),
+        "a page device has no stock machine row"
+    );
 }
 
 #[test]
@@ -610,6 +639,7 @@ fn rows_info(p: &Profile) -> Vec<u32> {
     t[w::P_TUNE_SLOT] = p.tune_slot;
     t[w::P_LEVEL_CODE] = p.level_code;
     t[w::P_LEVEL_KNOB] = p.level_knob;
+    t[w::P_SAMPLE_CODE] = p.sample_code;
     t[w::P_NSLOTS] = p.nslots;
     t[w::P_SLOTS..w::P_SLOTS + 8].copy_from_slice(&p.slots);
     t[w::P_TPL..w::P_TPL + 6].copy_from_slice(&p.tpl);

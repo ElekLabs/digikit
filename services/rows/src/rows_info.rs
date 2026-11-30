@@ -55,6 +55,7 @@ pub mod w {
     pub const PGO_MACH: usize = 58;
     pub const PGO_S: usize = 59;
     pub const PG_FREE: usize = 60;
+    pub const P_SAMPLE_CODE: usize = 61; // the stock sample slot code of a SAMPLE clone (0: none; device-test build)
     pub const VERSION: usize = 1;
     // the builder profile (version 3): words 65 to 86
     pub const P_CLONE: usize = 65;

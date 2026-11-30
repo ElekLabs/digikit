@@ -50,5 +50,10 @@ struct dk_page_event {
    and LEV rows of a machine-row device. The page shows and edits them as the stock page does; they take no parameter word. */
 #define DK_PAGE_STOCK_TUNE 1u
 #define DK_PAGE_STOCK_LEVEL 2u
+/* The stock SAMP of a SAMPLE clone (device-test build; the profile's [modules.knobs] sample) on the knob
+   `slot` (D, slot 3, the clone's reserved sample knob), so the stock SRC page runs its own SAMP: the turn opens the pool list, TRIG previews, YES/NO, FUNC + YES to the
+   +Drive, quick assign, p-locks and the LFO's Sample Slot. The machine row keeps it on that knob; a module parameter there is refused.
+   The DSP reads the track's sample slot from the frame (sdk/dsp/sample/stock_slot.inc). */
+#define DK_PAGE_STOCK_SAMPLE 3u
 
 #endif

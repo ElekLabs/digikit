@@ -8,13 +8,13 @@ and reader) with two additions: a crossfade at the loop point, and a time stretc
 | A | TUNE | (stock) | the stock tune | folded into the voice's pitch by the adapter; the DSP reads only the pitch (see "TUNE") |
 | B | PLAY | 0 | REV, REV.L, FWD.L, FWD; default FWD | the stock PLAY glyph and order, clamped at both ends; .L loops STRT to STRT + LEN |
 | C | XFD | 1 | 0 to 127, default 0 | crossfade at the loop point, 0 to half the loop (FWD.L and REV.L) |
-| D | SAMP | 5 | 0 to 15, default 0 | pool entry that plays; p-lockable; a click opens the SAMP list |
+| D | SAMP | (stock) | the stock sample slot | the stock ONESHOT SAMP: list, preview, +Drive, quick assign, p-locks, LFO (see "SAMP") |
 | E | STRT | 2 | 0 to 127, default 0 | first frame and loop start, spread over the whole sample |
 | F | LEN | 3 | 0 to 127, default 127 | the end is STRT + LEN, clamped to the sample's end (as stock); a turn applies at the loop point |
 | G | SPEED | 4 | -64 to +63, default 0 | 0: no time stretch; v: the sample's time at 2^(v / 32) (0.25 to 3.9), the pitch kept |
-| H | LEV | (stock) | the track level | drawn like stock (the SAMP word on knob 7 fixes the track's level) |
+| H | LEV | (stock) | the track level | the stock LEV |
 
-Page 1 is the stock SRC page with the module's glyphs over it (TUNE box, PLAY icon, SAMP box, SPEED's signed value under G, LEV). Page 2
+Page 1 is the stock SRC page with the module's glyphs over it (PLAY icon, SPEED's signed value under G; TUNE, SAMP and LEV are stock). Page 2
 shows the waveform with the dotted START and END markers and the inverted playhead, the mini TUNE, PLAY, XFD and SAMP on top, and STRT,
 LEN, SPEED, ZOOM (H, a page-local control) and a mini LEV at the bottom.
 
@@ -61,13 +61,15 @@ back to 0 during a splice drops the fading-in grain at once (not measured for a 
 
 ## SAMP
 
-A turn of D steps SAMP through the pool (p-lockable). A click on D opens the SAMP list (`src/samp_list.c`, a module screen over the
-page) on the track's slot: UP and DOWN move the outline, YES sets SAMP to it, NO leaves, FUNC + YES opens the +Drive browser for the
-outlined slot (the SDK picker), where YES loads a file into the slot and sets SAMP. What the upstream SDK does not allow:
-
-- opening the list with a turn of D, and scrolling it with D: no callback reaches a module for a turn of a parameter knob, a page-local
-  control on D would lose SAMP's p-locks, and `dk_param_set` works only in the flow of a click, so a list opened by a turn cannot set SAMP;
-- a preview with TRIG or with FUNC + YES in the browser: the SDK has no call that auditions a sample (TRIG keys are taken while the list is open).
+Knob D is the track's stock SAMP, as on the stock ONESHOT machine (manual 9.7, 9.7.1, 13.6.1): both canvas pages bind it with
+`dk_page_bind_stock(page, DK_PAGE_STOCK_SAMPLE, 3)` (`src/stock_sample.h`, a device-test SDK addition), so the firmware's
+`SourcePageView` runs its own flow: a turn of D opens the project's sample list and scrolls it, the track's TRIG previews the outlined
+sample, YES selects, NO leaves, FUNC + YES goes to the +Drive (quick assign: preview, YES loads to the track and the pool). SAMP takes
+p-locks and the LFO's Sample Slot like stock. The DSP's note-on reads the track's slot from the frame copy (knob 3, `& 0x3ff`) and plays
+it from the stock DSP slot table (`src/dsp/stock_sample.inc`; core/dyndsp exports the table and its pool base). SAMP OFF is silent (it
+falls back to the module pool's entry 0, which only the DSP rig fills). The module pool, list and picker of the upstream build are gone;
+page 2's waveform needs a peak source for a stock slot (docs/plans/xfade-stock-samp.md), so page 2 shows the markers and the playhead (the
+DSP stores it as a Q24 fraction of the sample) over the normalized region.
 
 ## PARA (device-test build)
 
@@ -95,4 +97,5 @@ plays without a playhead.
   step at most 1.5 times the steady sine's, which `rig_refs_gen.py` asserts; pitch kept within 5 to 10 cents, the length 1 / rate).
   Tables: `uv run python -m tools.devtools.rig_refs modules/machine/jrs/xfade`.
 - `pnpm nx:pilot run jrs/xfade:test-device`: the playhead on page 2 (`tests/playhead.device.test.ts`), and
-  the SAMP list (`tests/samp-list.device.test.ts`: YES sets SAMP, NO keeps it, FUNC + YES reaches the picker).
+  the stock SAMP (`tests/samp-list.device.test.ts`: the same keys on XFADE and on a stock ONESHOT track give the same screens and slot,
+  quick assign, preview, a p-locked slot).

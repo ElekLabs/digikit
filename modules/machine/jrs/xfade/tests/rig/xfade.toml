@@ -20,7 +20,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 0, start = 6503, length = 9753, sample = 0, speed = 16384 }
+params = { play = 512, crossfade = 0, start = 6503, length = 9753, speed = 16384 }
 blocks = 6
 
 [[case.check]]
@@ -38,17 +38,18 @@ atol = 0
 kind = "voice-active"
 block = 5
 
-# the playhead (DK_TRACK_WORD_STORE): the cursor + 1. At note 60 the cursor runs one frame a sample from START (frame 40): frame 72 after block 0,
-# and after 192 frames, wrapped in [40, 100), frame 52 after block 5
+# the playhead (DK_TRACK_WORD_STORE): the cursor's fraction of the 200-frame sample in Q24, + 1. At note 60 the cursor runs one frame a sample
+# from START (frame 40): frame 72 after block 0 (72 / 200 * 2^24 = 6039797.76), and after 192 frames, wrapped in [40, 100), frame 52 after
+# block 5 (4362076.16); the DSP's quotient is a Newton reciprocal (relative error about 2^-20)
 [[case.check]]
 kind = "track-word"
 block = 0
-equals = 73
+equals = 6039799
 
 [[case.check]]
 kind = "track-word"
 block = 5
-equals = 53
+equals = 4362077
 
 
 [[case]]
@@ -69,7 +70,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 16256, start = 6503, length = 9753, sample = 0, speed = 16384 }
+params = { play = 512, crossfade = 16256, start = 6503, length = 9753, speed = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -106,7 +107,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 32512, start = 6503, length = 9753, sample = 0, speed = 16384 }
+params = { play = 512, crossfade = 32512, start = 6503, length = 9753, speed = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -143,7 +144,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { play = 512, crossfade = 32512, start = 6503, length = 9753, sample = 0, speed = 16384 }
+params = { play = 512, crossfade = 32512, start = 6503, length = 9753, speed = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -186,7 +187,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 0, start = 6503, length = 9753, sample = 0, speed = 16384 }
+params = { play = 256, crossfade = 0, start = 6503, length = 9753, speed = 16384 }
 blocks = 6
 
 [[case.check]]
@@ -223,7 +224,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 32512, start = 6503, length = 9753, sample = 0, speed = 16384 }
+params = { play = 256, crossfade = 32512, start = 6503, length = 9753, speed = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -260,7 +261,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { play = 256, crossfade = 32512, start = 6503, length = 9753, sample = 0, speed = 16384 }
+params = { play = 256, crossfade = 32512, start = 6503, length = 9753, speed = 16384 }
 blocks = 12
 
 [[case.check]]
@@ -297,7 +298,7 @@ planes = "ref/sine4800-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 8192, sample = 0 }
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 8192 }
 blocks = 304
 
 [[case.check]]
@@ -341,7 +342,7 @@ planes = "ref/sine4800-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 24576, sample = 0 }
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 24576 }
 blocks = 79
 
 [[case.check]]
@@ -385,7 +386,7 @@ planes = "ref/sine4800-plane.i16"
 [[case.step]]
 note = 72
 vel = 100
-params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 8192, sample = 0 }
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 8192 }
 blocks = 304
 
 [[case.check]]
@@ -434,7 +435,7 @@ planes = "ref/sine4800-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 0, start = 0, length = 8128, speed = 0, sample = 0 }
+params = { play = 512, crossfade = 0, start = 0, length = 8128, speed = 0 }
 blocks = 200
 
 [[case.check]]
@@ -477,7 +478,7 @@ planes = "ref/sine4800-plane.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { play = 256, crossfade = 0, start = 0, length = 32512, speed = 20480, sample = 0 }
+params = { play = 256, crossfade = 0, start = 0, length = 32512, speed = 20480 }
 blocks = 130
 
 [[case.check]]
@@ -516,11 +517,11 @@ planes = "ref/sine4800-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 16384, sample = 0 }
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 16384 }
 blocks = 8
 
 [[case.step]]
-params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 8192, sample = 0 }
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 8192 }
 blocks = 32
 
 [[case.check]]
@@ -555,7 +556,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 16384, start = 8192, length = 8192, sample = 0, speed = 16384 }
+params = { play = 512, crossfade = 16384, start = 8192, length = 8192, speed = 16384 }
 blocks = 4
 
 [[case.step]]
@@ -672,7 +673,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 16384, start = 16384, length = 8192, sample = 0, speed = 16384 }
+params = { play = 512, crossfade = 16384, start = 16384, length = 8192, speed = 16384 }
 blocks = 4
 
 [[case.step]]
@@ -789,7 +790,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 16384, start = 8192, length = 8192, sample = 0, speed = 16384 }
+params = { play = 256, crossfade = 16384, start = 8192, length = 8192, speed = 16384 }
 blocks = 4
 
 [[case.step]]
@@ -906,7 +907,7 @@ planes = "ref/sine-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 16384, start = 16384, length = 8192, sample = 0, speed = 16384 }
+params = { play = 256, crossfade = 16384, start = 16384, length = 8192, speed = 16384 }
 blocks = 4
 
 [[case.step]]
@@ -1027,7 +1028,7 @@ planes = "ref/sine150-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 32512, start = 0, length = 8192, sample = 0, speed = 16384 }
+params = { play = 512, crossfade = 32512, start = 0, length = 8192, speed = 16384 }
 blocks = 40
 
 [[case.check]]
@@ -1064,7 +1065,7 @@ planes = "ref/sine150-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 16384, start = 0, length = 8192, sample = 0, speed = 16384 }
+params = { play = 512, crossfade = 16384, start = 0, length = 8192, speed = 16384 }
 blocks = 40
 
 [[case.check]]
@@ -1101,7 +1102,7 @@ planes = "ref/sine150-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 32512, start = 0, length = 32512, sample = 0, speed = 16384 }
+params = { play = 256, crossfade = 32512, start = 0, length = 32512, speed = 16384 }
 blocks = 120
 
 [[case.check]]
@@ -1138,7 +1139,7 @@ planes = "ref/sine150-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 16384, start = 0, length = 32512, sample = 0, speed = 16384 }
+params = { play = 256, crossfade = 16384, start = 0, length = 32512, speed = 16384 }
 blocks = 120
 
 [[case.check]]
@@ -1175,7 +1176,7 @@ planes = "ref/sine150-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 512, crossfade = 0, start = 0, length = 32512, sample = 0, speed = 16384 }
+params = { play = 512, crossfade = 0, start = 0, length = 32512, speed = 16384 }
 blocks = 110
 
 [[case.check]]
@@ -1212,7 +1213,7 @@ planes = "ref/sine150-plane.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { play = 256, crossfade = 0, start = 0, length = 32512, sample = 0, speed = 16384 }
+params = { play = 256, crossfade = 0, start = 0, length = 32512, speed = 16384 }
 blocks = 110
 
 [[case.check]]

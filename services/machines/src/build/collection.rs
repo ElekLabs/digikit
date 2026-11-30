@@ -14,6 +14,8 @@ pub(super) const POS_END: u32 = 255;
 pub(super) const BIND_STOCK: u32 = 3;
 pub(super) const STOCK_TUNE: u32 = 1;
 pub(super) const STOCK_LEVEL: u32 = 2;
+/// `DK_PAGE_STOCK_SAMPLE`: a SAMPLE clone's stock sample slot (the profile's sample code) on the bound knob.
+pub(super) const STOCK_SAMPLE: u32 = 3;
 
 #[derive(Clone, Copy)]
 pub struct CMachine {
@@ -296,9 +298,10 @@ impl Build {
         self.bind(p, 2, local, slot);
     }
 
-    /// A stock knob of the track (`DK_PAGE_STOCK_TUNE` 1, `DK_PAGE_STOCK_LEVEL` 2): resolved to the profile's stock code when lowered.
+    /// A stock knob of the track (`DK_PAGE_STOCK_TUNE` 1, `DK_PAGE_STOCK_LEVEL` 2): resolved to the profile's stock code when lowered;
+    /// `DK_PAGE_STOCK_SAMPLE` 3: the stock sample slot (the profile's sample code), also kept on that knob of the machine row.
     pub fn page_bind_stock(&mut self, p: *mut u8, stock: u32, slot: u32) {
-        if stock != STOCK_TUNE && stock != STOCK_LEVEL {
+        if stock != STOCK_TUNE && stock != STOCK_LEVEL && stock != STOCK_SAMPLE {
             if find(&self.pages, p).is_some() {
                 self.fail(E_FORMAT);
             }

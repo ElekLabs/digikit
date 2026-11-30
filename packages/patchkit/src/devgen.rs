@@ -387,6 +387,7 @@ struct ProfileF {
     tune_slot: u64,
     level_code: u64,
     level_knob: u64,
+    sample_code: u64,
     slots: Vec<u64>,
     /// encoder, fader, pan, onoff, tune, play
     templates: [u64; 6],
@@ -433,6 +434,11 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
             0
         },
         level_knob: kn.level_knob.unwrap_or(0) as u64,
+        sample_code: if to_machine {
+            kn.sample.unwrap_or(0) as u64
+        } else {
+            0
+        },
         slots: m.param_slots.iter().map(|&x| x as u64).collect(),
         templates,
     })
@@ -2132,6 +2138,11 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "PROFILE_LEVEL_KNOB",
             pf.level_knob,
             "[modules.knobs] level_knob",
+        ),
+        (
+            "PROFILE_SAMPLE_CODE",
+            pf.sample_code,
+            "[modules.knobs] sample on a machine-row device (0: none)",
         ),
         (
             "PROFILE_SLOT_COUNT",

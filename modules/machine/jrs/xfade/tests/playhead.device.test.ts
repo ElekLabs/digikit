@@ -8,14 +8,7 @@ import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/install.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
-import {
-  RATE,
-  captureNote,
-  selectDynamicMachine,
-  trackApi,
-  until,
-  wav,
-} from './xfade-support.ts';
+import { RATE, captureNote, selectDynamicMachine, trackApi, until, wav, sampOff } from './xfade-support.ts';
 
 // jrs/xfade on the DT2 1.17 emulator: SRC page 2 draws the voice's playhead, an inverted column over the plot (rows 25 to 54) as stock does, from the cursor
 // the DSP stores as its track word (sdk/dsp/contract/dk_track_word.inc) through core/dsp-link's reply record and dk_dsp_link_track_word in the page
@@ -51,6 +44,7 @@ runtimeTests(
     const api = trackApi(runtime);
     await installWithDebug(runtime, 'jrs/xfade', 'test/track-select', 'test/stock-pool');
     await selectDynamicMachine(runtime, artifacts);
+    await sampOff(runtime); // XFADE plays its pool entry 0 with the stock SAMP OFF
 
     const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
     const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });

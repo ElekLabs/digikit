@@ -12,7 +12,7 @@ import { installWithDebug } from '@digi/regression/runtime/install.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
 import type { TestRuntime } from '@digi/regression/support.ts';
-import { RATE, captureNote, selectDynamicMachine, trackApi, until, wav } from './xfade-support.ts';
+import { RATE, captureNote, selectDynamicMachine, trackApi, until, wav, sampOff } from './xfade-support.ts';
 
 // jrs/xfade on the DT2 1.17 emulator: knob A of the canvas pages is the track's stock TUNE (dk_page_bind_stock, src/stock_tune.h). What only the
 // firmware shows: a turn of A on page 1 reaches the stock setter with the profile's TUNE code, FUNC + A snaps it to the next octave (the firmware's
@@ -61,6 +61,7 @@ runtimeTests(
     const api = trackApi(runtime);
     await installWithDebug(runtime, 'jrs/xfade', 'test/track-select', 'test/stock-pool');
     await selectDynamicMachine(runtime, artifacts);
+    await sampOff(runtime); // XFADE plays its pool entry 0 with the stock SAMP OFF
 
     const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
     const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });

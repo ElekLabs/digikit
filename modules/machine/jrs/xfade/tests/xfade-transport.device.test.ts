@@ -10,7 +10,7 @@ import { memory } from '@digi/regression/runtime/memory.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { RATE, amplitude, peak, readCapture, selectDynamicMachine, trackApi, wav } from './xfade-support.ts';
+import { RATE, amplitude, peak, readCapture, selectDynamicMachine, trackApi, wav, sampOff } from './xfade-support.ts';
 
 // jrs/xfade in the device-test image (patch set `devtest`) on the DT2 1.17 emulator: a looping track (PLAY FWD.L, a trig on step 1) plays
 // after every STOP and PLAY of the transport, on VOICES 1 and on the voice pool (VOICES 4). What only the firmware shows: the sequencer's
@@ -37,6 +37,7 @@ runtimeTests(
     await installWithDebug(runtime, 'jrs/xfade', 'test/track-select', 'test/stock-pool');
     const plan = await prepareRuntimePlan(session, artifacts, ['vp_voices', 'vp_para', 'vp_analog', 'dj_on']);
     await selectDynamicMachine(runtime, artifacts);
+    await sampOff(runtime); // XFADE plays its pool entry 0 with the stock SAMP OFF
     const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
     const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });
     await backend.mkdir(FOLDER);

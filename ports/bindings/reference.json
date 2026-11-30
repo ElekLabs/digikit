@@ -26598,7 +26598,8 @@
       },
       "subsystem": "voice",
       "users": [
-        "core/sample-pool"
+        "core/sample-pool",
+        "core/dyndsp"
       ],
       "was": []
     },
@@ -26628,7 +26629,8 @@
       },
       "subsystem": "voice",
       "users": [
-        "core/sample-pool"
+        "core/sample-pool",
+        "core/dyndsp"
       ],
       "was": []
     },

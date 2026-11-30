@@ -33,7 +33,7 @@ dyndsp_info:
     .long   _dd_vfirst
     .long   DYN_TYPES
     .long   _dd_vcount
-    .long   58
+    .long   60
     DSP_IMPORT _dv_exp2
     DSP_IMPORT _dv_frame_hw
     DSP_IMPORT _dv_frame_sw
@@ -70,6 +70,8 @@ dyndsp_info:
     DSP_IMPORT _fw_render_next
     DSP_IMPORT _fw_type_cache
     DSP_IMPORT _fw_unpack
+    DSP_IMPORT _fw_sample_slots
+    DSP_IMPORT _fw_sample_base
     DSP_IMPORT _fx_table
     DSP_IMPORT _fx_master
     DSP_IMPORT _fx_sv_m13

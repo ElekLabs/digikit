@@ -23,13 +23,21 @@ id = "xfade"
 
 [[object]]
 path = "build/xfade-cf.dko.json"
-sources = ["src/module.c", "src/pages.c", "src/sample_view.c", "src/samp_list.c", "src/playhead.c"]
+sources = ["src/module.c", "src/pages.c", "src/sample_view.c", "src/stock_view.c", "src/playhead.c"]
 place = "cf.expansion"
 
 [[object]]
 path = "build/xfade-dsp.dko.json"
 sources = ["src/dsp/xfade.s"]
 place = "dsp.l2"
+
+# src/dsp/stock_sample.inc imports `_fw_frame`, `_fw_sample_slots` and `_fw_sample_base`: the frame copy and the stock DSP slot table
+# with its pool base, which core/dyndsp exports (`dyndsp_info`; the last two are a device-test addition).
+
+# The frame layout of the machine adapter ([modules.frame], [adapter.machine]) as ADM_* defines: stock_sample.inc reads knob D's halfword.
+[[gen]]
+kind = "sharc-adapter"
+path = "build/gen/xfade-adapter-{dev}.inc"
 
 [conformance]
 fixtures = ["sample-pool"]

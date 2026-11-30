@@ -637,6 +637,7 @@ level_default = 10          # 0x0a: the track level code
 tune = 0xca
 level = 0xd1
 level_knob = 7
+sample = 0xcd               # 205 SAMP (Sample Slot) of SAMPLE, on knob 3: dk_page_bind_stock DK_PAGE_STOCK_SAMPLE (device-test build)
 
 # Stock parameter rows a module parameter copies by glyph name (dk_glyph in sdk/sdk.toml); `encoder` is the default.
 [modules.templates]

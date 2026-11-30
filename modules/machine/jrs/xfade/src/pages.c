@@ -42,14 +42,6 @@ static unsigned unit(int32_t raw)
     return value > 127 ? 127 : value;
 }
 
-static unsigned sample_visual(int ready, int status)
-{
-    return ready == 0                   ? DK_WIDGET_SAMPLE_READY
-           : status == DK_SAMPLE_UNUSED ? DK_WIDGET_SAMPLE_EMPTY
-           : status < 0                 ? DK_WIDGET_SAMPLE_MISSING
-                                        : DK_WIDGET_SAMPLE_LOADING;
-}
-
 /* The stock DT2 1.17 PLAY icons (REV, REV.L, FWD.L, FWD), 17 x 15, read pixel by pixel from the stock SRC page: bit (16 - x) of row y. */
 static const uint32_t play_icons[4][15] = {
     {0x00000, 0x10001, 0x10001, 0x10001, 0x10001, 0x11001, 0x13001, 0x17fff, 0x13001, 0x11001,
@@ -61,30 +53,6 @@ static const uint32_t play_icons[4][15] = {
     {0x00000, 0x10001, 0x10001, 0x10001, 0x10001, 0x10011, 0x10019, 0x1fffd, 0x10019, 0x10011,
      0x10001, 0x10001, 0x10001, 0x10001, 0x00000},
 };
-/* The stock SAMP box, 21 x 15: the inverted bank block with its A, the frame; the slot number is drawn as text. */
-static const uint32_t samp_box[15] = {0x0ffffe, 0x1fc001, 0x1fc001, 0x1fc001, 0x1fc001,
-                                      0x18c001, 0x1ac001, 0x18c001, 0x1ac001, 0x1ac001,
-                                      0x1fc001, 0x1fc001, 0x1fc001, 0x1fc001, 0x0ffffe};
-
-/* The stock LEV fader of knob H, drawn at canvas (82, 29): a 9 x 17 rounded frame, filled from the bottom by `level` (0 .. 127) over its
-   13 inner rows, the empty rows above dotted at the inner edges every second row; the label LEV under it. */
-static void draw_lev(const dk_page_canvas_v1 *c, unsigned level)
-{
-    c->fill_rect(76, 27, 98, 52, 0);
-    c->fill_rect(83, 29, 89, 29, 1);
-    c->fill_rect(83, 45, 89, 45, 1);
-    c->fill_rect(82, 30, 82, 44, 1);
-    c->fill_rect(90, 30, 90, 44, 1);
-    unsigned rows = (level > 127 ? 127 : level) * 13 / 127;
-    if (rows)
-        c->fill_rect(84, 44 - (int)rows, 88, 43, 1);
-    for (int y = 31; y < 44 - (int)rows; y += 2) {
-        c->fill_rect(84, y, 84, y, 1);
-        c->fill_rect(88, y, 88, y, 1);
-    }
-    c->text(80, 52, "LEV");
-}
-
 /* Draws `n` bitmap rows at (x, y): bit (top - i) of a row is pixel x + i; set runs become rectangles. */
 static void draw_rows(const dk_page_canvas_v1 *c, int x, int y, const uint32_t *rows, int n,
                       int top)
@@ -132,11 +100,8 @@ void xfade_controls_draw(const dk_page_frame *f)
         return;
     const dk_page_canvas_v1 *c = &f->canvas;
     left_range[f->track] = 1;
-    unsigned slot = unit(f->word_values[XFADE_P_SAMP]);
-    dk_sample_info info;
-    int ready = sample_view_update(&xfade_samples, slot, &info, 0);
-    /* B and D get the stock PLAY icon and SAMP box, G SPEED's signed value, H the stock-looking LEV. The native labels and the A (the
-       stock TUNE), C, E, F, G encoders stay stock; without the stock binding A gets the TUNE glyph at its rest value. */
+    /* B gets the stock PLAY icon, G SPEED's signed value. A (the stock TUNE), D (the stock SAMP), H (the stock LEV), the native labels and
+       the C, E, F, G encoders stay stock; without the stock binding A gets the TUNE glyph at its rest value. */
     if (!XFADE_STOCK_TUNE) {
         c->fill_rect(0, 0, 23, 19, 0);
         dk_page_tune(c, 1, 2, 0);
@@ -145,19 +110,6 @@ void xfade_controls_draw(const dk_page_frame *f)
     c->fill_rect(24, 0, 47, 19, 0);
     draw_rows(c, 26, 3, play_icons[play & 3u], 15, 16);
     speed_label(c, (int)unit(f->word_values[XFADE_P_SPEED]) - XFADE_SPEED_ZERO);
-    draw_lev(c, unit(f->level));
-    c->fill_rect(76, 0, 98, 19, 0);
-    int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&xfade_samples, slot);
-    if (ready != 0) {
-        dk_page_sample(c, 76, 0, slot, sample_visual(ready, status));
-        return;
-    }
-    draw_rows(c, 76, 3, samp_box, 15, 20);
-    char text[3] = {0};
-    unsigned shown = slot + 1;
-    text[0] = (char)(shown < 10 ? '0' + shown : '1');
-    text[1] = (char)(shown < 10 ? 0 : '0' + shown % 10);
-    text_centered(c, 179, 12, text);
 }
 
 /* "x" + ratio: one decimal below 10 (x1.4), none from 10 (x512), xMAX above 9999. 5 characters at most. */
@@ -249,7 +201,7 @@ static void dotted_box(const dk_page_canvas_v1 *c, int x0, int x1)
 
 /* The top row: mini TUNE with the stock tune's value in semitones (0 without the stock binding), mini PLAY, the dotted C box with XFD's
    value, mini SAMP. */
-static void page2_top(const dk_page_frame *f, unsigned slot, int ready)
+static void page2_top(const dk_page_frame *f, unsigned slot, int empty)
 {
     const dk_page_canvas_v1 *c = &f->canvas;
     char text[6];
@@ -266,13 +218,15 @@ static void page2_top(const dk_page_frame *f, unsigned slot, int ready)
         number_text(text, xfd);
         text_centered(c, 136, 8, text);
     }
-    if (ready != 0) {
-        dotted_box(c, 84, 104); /* no sample in the slot (empty, loading or missing) */
+    if (empty) {
+        dotted_box(c, 84, 104); /* no sample */
         return;
     }
     draw_rows(c, 84, 2, mini_samp, 9, 20);
-    number_text(text, slot + 1);
-    text_centered(c, 194, 8, text);
+    if (slot) {
+        number_text(text, slot & 0x7fu); /* the stock slot's index in its bank (1 .. 127) */
+        text_centered(c, 194, 8, text);
+    }
 }
 
 /* The bottom row under E F G H: STRT, LEN, SPEED ("SPD", or its signed value away from 0), ZOOM (or the zoom ratio when zoomed in), and the
@@ -378,9 +332,11 @@ void xfade_range_draw(const dk_page_frame *f)
 {
     if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count < XFADE_P_COUNT)
         return;
-    unsigned slot = unit(f->word_values[XFADE_P_SAMP]);
+    unsigned stock = xfade_stock_slot(f);
+    unsigned slot = xfade_stock_view_entry(stock); /* the pool entry that mirrors it, if any */
     dk_sample_info info;
-    int ready = sample_view_update(&xfade_samples, slot, &info, 1);
+    int ready =
+        slot < DK_SAMPLE_POOL_ENTRIES ? sample_view_update(&xfade_samples, slot, &info, 1) : -1;
     uint32_t real = ready == 0 ? info.frames : 0;
     uint32_t frames =
         real ? real : 127; /* no sample: a normalized region with markers and the zero line */
@@ -451,7 +407,7 @@ void xfade_range_draw(const dk_page_frame *f)
     /* Exact window not ready: keep drawing the last ready one (rescaled) where it covers the viewport. */
     if (real && !window)
         prev = sample_view_last_window(&xfade_samples, slot, info.token, &pfirst, &pspan, &pcols);
-    page2_top(f, slot, ready);
+    page2_top(f, stock, stock == 0 && ready != 0); /* OFF without the pool's entry 0: no sample */
     page2_plot(&f->canvas, frames, first, span, peaks, bins, window, count, prev, pfirst, pspan,
                pcols, start_frame, end_frame, xfade_playhead_frame(f->track, frames));
     page2_bottom(f, ratio);

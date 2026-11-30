@@ -7,7 +7,7 @@ import { expect } from 'vitest';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/install.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
-import { RATE, type Capture, captureNote, peak, selectDynamicMachine, trackApi, until } from './xfade-support.ts';
+import { RATE, type Capture, captureNote, peak, selectDynamicMachine, trackApi, until, sampOff } from './xfade-support.ts';
 
 // jrs/xfade on the DT2 1.17 emulator: a pool entry plays from its first sample. A mono and a stereo file hold a loud 3 kHz burst in their
 // first 2048 frames, then a quiet 500 Hz tone; XFADE plays each once (FWD). What only the firmware shows: the stock block the pool entry lands
@@ -61,6 +61,7 @@ runtimeTests(
     const api = trackApi(runtime);
     await installWithDebug(runtime, 'jrs/xfade', 'test/track-select', 'test/stock-pool');
     await selectDynamicMachine(runtime, artifacts);
+    await sampOff(runtime); // XFADE plays its pool entry 0 with the stock SAMP OFF
     const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
     const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });
     await backend.mkdir(FOLDER);
