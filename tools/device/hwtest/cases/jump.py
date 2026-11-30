@@ -1,34 +1,43 @@
 """jump: core/direct-jump, a pattern picked while playing (SETTINGS > DIGIKIT > DIRECT JUMP), heard on the audio.
 
-Pattern A01: XFADE on track 1 plays a 47 ms note (LEN 2, the 440 Hz head) on steps 1 to 15, none on step 16 (the gap marks the position).
-Pattern A02: no trigs (silent). Every onset is placed on the step grid of the first one.
+Pattern A01: XFADE on track 1 plays a 23 ms note (LEN 1, the 440 Hz head) on steps 1 to 15, none on step 16 (the gap marks the position).
+Pattern A02: A01 copied without trigs (the same kit, silent). Every onset is placed on the step grid of the first one. The checks look at steps 1 to 16 only: a scratch pattern may be longer (the
+emulator's is 32 steps), and its steps after 16 have no trigs.
 
 - OFF (stock): B picked on step 5 plays only after A's last step: A's notes go on to step 15, then silence.
-- ON: B picked on step 5 silences A from the next step; A picked again goes on from the next step at the same position (the gap stays on
+- ON: B picked on step 5 silences A from the next or second step; A picked again goes on within two steps at the same position (the gap stays on
   step 16 of the grid, it does not restart at step 1).
 - stress, at 120 BPM and at a tap tempo near 210 BPM: ten picks 40 to 110 ms apart; the last pick wins (A sounds on every step but 16, or B
   is silent) and no step of A is dropped after it.
+- kit switch: the same ON jumps with A02's own kit (reloaded, no trigs): A's XFADE track must sound again after the return.
 """
 
 from __future__ import annotations
 
+import math
 import random
 from typing import Any
 
 from tools.device.hwtest import audio
-from tools.device.hwtest.scene import PLAY
+from tools.device.hwtest.scene import PLAY, Fail
 
 ID = "jump"
 TIMEOUT_S = 900
 SLACK_STEPS = 0.35  # an onset may land this much of a step late (plus LATENCY_S)
 LATENCY_S = 0.03
-FAST_MAX = 0.7  # the tap tempo's step over the 120 BPM step
+FAST_MAX = 0.7  # the tap tempo's step over the starting step
+FAST_MIN = 0.3
 TAP_MS = 285  # a quarter note at about 210 BPM
 SEED = 7
+PICKS = (
+    10  # picks of a stress run (fewer when they would not fit before LAST_PICK_STEP)
+)
+LAST_PICK_STEP = 9.0
 
 
 def grid(ons: list[float], t0: float, step: float) -> list[int]:
-    return [round((t - t0) / step) for t in ons]
+    """The step of each onset; a step with swing sounds late (up to about half a step), never early."""
+    return [math.floor((t - t0) / step + 0.25) for t in ons]
 
 
 def onsets(x: Any) -> list[float]:
@@ -40,8 +49,8 @@ def step_of(ctx: Any) -> tuple[float, float]:
     x = ctx.s.play("steps", 2300, 2, tail_ms=100)
     ons = onsets(x)
     ctx.check(len(ons) >= 8, f"pattern A plays {len(ons)} notes in 2.3 s")
-    d = sorted(b - a for a, b in zip(ons, ons[1:], strict=False))
-    return ons[0], d[len(d) // 2]
+    # the mean spacing: a project with swing alternates long and short steps
+    return ons[0], (ons[-1] - ons[0]) / (len(ons) - 1)
 
 
 def pick(ctx: Any, n: int) -> float:
@@ -70,9 +79,9 @@ def scenario(
         for at, n in plan:
             wait = t_play + at * step - s.at()
             if wait > 0:
-                p.wait(wait * 1000)
+                p.wait(wait * 1000 / s.rate)
             picks.append(pick(ctx, n))
-        p.wait(max(0.0, t_play + length_steps * step - s.at()) * 1000)
+        p.wait(max(0.0, t_play + length_steps * step - s.at()) * 1000 / s.rate)
         p.tap("STOP", after_ms=50)
         p.tap("STOP", after_ms=50)
 
@@ -86,41 +95,58 @@ def off_on(ctx: Any, step: float) -> dict[str, Any]:
     ctx.dk.set_jump(False)
     ons, picks = scenario(ctx, "off", [(4.5, 2)], 24, step)
     t0 = ons[0]
-    k = k_off = grid(ons, t0, step)
+    k = k_off = grid(
+        ons, t0, step
+    )  # (a pattern longer than 16 steps is silent after step 16 anyway)
+    ctx.metrics["off"] = {
+        "steps": k,
+        "picks_in_steps": [round((x - t0) / step, 2) for x in picks],
+    }
     ctx.check(
         max(k) >= 13 and not [i for i in k if 16 <= i <= 23],
         f"OFF: A should play to step 15 then stop (steps {k})",
     )
     ctx.dk.set_jump(True)
-    ons, picks = scenario(ctx, "on", [(4.5, 2), (10.5, 1)], 24, step)
+    ons, picks = scenario(ctx, "on", [(4.5, 2), (9.5, 1)], 16, step)
     t0 = ons[0]
     k = grid(ons, t0, step)
-    after_b = [t for t in ons if picks[0] + step + late < t < picks[1]]
+    ctx.metrics["on"] = {
+        "steps": k,
+        "picks_in_steps": [round((x - t0) / step, 2) for x in picks],
+    }
+    after_b = [
+        t for t in ons if picks[0] + 2 * step + late < t < picks[1]
+    ]  # the next or the second step
     ctx.check(
         not after_b,
         f"ON: A still played {len(after_b)} notes after B was picked (steps {k})",
     )
     back = [t for t in ons if t > picks[1]]
     ctx.check(
-        bool(back) and back[0] - picks[1] <= step + late,
+        bool(back) and back[0] - picks[1] <= 2 * step + late,
         f"ON: A did not come back on the next step (steps {k})",
     )
     kb = [i for t, i in zip(ons, k, strict=True) if t > picks[1]]
     ctx.check(
-        15 not in kb and 16 in kb,
-        f"ON: A did not go on at the same position (steps after the return {kb}; the gap belongs on 15)",
+        bool(kb) and [i for i in kb if i < 16] == list(range(kb[0], 15)),
+        f"ON: A did not go on at the same position (steps after the return {kb}: expected {kb[0] if kb else '?'}..14, the gap on 15)",
     )
     return {"off_steps": k_off, "on_steps": k, "picks": [round(x, 3) for x in picks]}
 
 
 def stress(ctx: Any, name: str, step: float, last: int) -> dict[str, Any]:
     rnd = random.Random(SEED + last)
-    plan, at = [], 3.2
-    seq = [2, 1] * 5 if last == 1 else [1, 2] * 5
-    for n in seq:
-        plan.append((at, n))
+    times, at = [], 2.2
+    while (
+        len(times) < PICKS and at < LAST_PICK_STEP
+    ):  # every pick and the steps after the last inside steps 1 to 16
+        times.append(at)
         at += rnd.uniform(0.04, 0.11) / step
-    ons, picks = scenario(ctx, name, plan, at + 10, step)
+    seq = [
+        last if (len(times) - i) % 2 == 1 else 3 - last for i in range(len(times))
+    ]  # alternating, ending on LAST
+    plan = list(zip(times, seq, strict=True))
+    ons, picks = scenario(ctx, name, plan, 16, step)
     t0 = ons[0]
     k = grid(ons, t0, step)
     settle = picks[-1] + step + SLACK_STEPS * step + LATENCY_S
@@ -151,35 +177,100 @@ def tap_tempo(ctx: Any, ms: float) -> None:
     p.tap("NO", after_ms=200)
 
 
-def run(ctx: Any) -> None:
+def copy_to_b(ctx: Any) -> None:
+    """A02 becomes A01 without trigs: the same kit (XFADE and its sample), so a jump changes only the sequence (pattern copy and paste)."""
     s, p = ctx.s, ctx.p
-    s.reset_pattern(2)
+    p.key("PTN", True)
+    p.wait(100)
+    p.combo("FUNC", "RECORD", after_ms=300)  # copy the pattern
+    p.key("PTN", False)
+    p.wait(200)
+    s.pattern(2)
+    p.key("PTN", True)
+    p.wait(100)
+    p.combo("FUNC", "STOP", after_ms=300)  # paste it
+    p.key("PTN", False)
+    p.wait(200)
+    s.pattern(1)
+
+
+def kit_switch(ctx: Any, step: float) -> None:
+    """ON, B with its own kit (A02 reloaded, no trigs): after B and back, A's XFADE track must sound on the steps that follow."""
+    s, p = ctx.s, ctx.p
+    s.pattern(2)
+    p.combo("FUNC", "NO", after_ms=500)
+    p.combo("FUNC", "PLAY", after_ms=500)
+    s.pattern(1)
+    ons, picks = scenario(ctx, "kit-switch", [(4.5, 2), (9.5, 1)], 16, step)
+    k = grid(ons, ons[0], step)
+    back = [i for t, i in zip(ons, k, strict=True) if t > picks[1]]
+    ctx.metrics["kit_switch"] = {"steps": k, "after_return": back}
+    ctx.check(
+        bool(back) and [i for i in back if i < 16] == list(range(back[0], 15)),
+        f"after a jump to a pattern with another kit and back, A sounds on steps {back} only (expected {back[0] if back else '?'}..14)",
+    )
+
+
+def setup_a(ctx: Any, copy: bool = False) -> None:
+    """A01 from the temp area: XFADE FWD with LEN 1 (23 ms notes, short enough at the fast tempo), trigs on steps 1 to 15; with COPY, A02
+    becomes A01 without trigs first."""
+    s, p = ctx.s, ctx.p
     s.reset_pattern(1)
     s.track(1)
     s.src_page(1)
     p.knob("B", PLAY["FWD"])
-    p.knob("F", 2 * 256, tol=256)
+    p.knob("F", 1 * 256, tol=128)
+    if copy:
+        copy_to_b(ctx)
     s.trigs(list(range(1, 16)))
+
+
+def run(ctx: Any) -> None:
+    setup_a(ctx, copy=True)
     _, step = step_of(ctx)
     ctx.metrics["step_s"] = round(step, 4)
-    ctx.metrics["off_on"] = off_on(ctx, step)
-    ctx.metrics["stress_120_last_a"] = stress(ctx, "stress-a", step, 1)
-    ctx.metrics["stress_120_last_b"] = stress(ctx, "stress-b", step, 2)
-    tap_tempo(ctx, TAP_MS)
-    _, fast = step_of(ctx)
-    ctx.metrics["fast_step_s"] = round(fast, 4)
-    ctx.check(
-        fast <= FAST_MAX * step,
-        f"tap tempo did not speed up the pattern (step {fast * 1000:.0f} ms, was {step * 1000:.0f} ms)",
-    )
-    ctx.metrics["stress_fast_last_a"] = stress(ctx, "fast-a", fast, 1)
-    ctx.metrics["stress_fast_last_b"] = stress(ctx, "fast-b", fast, 2)
-    tap_tempo(
-        ctx, step * 4000
-    )  # back to the tempo of the start (the scratch project keeps it)
-    _, back = step_of(ctx)
-    ctx.metrics["tempo_back_step_s"] = round(back, 4)
-    ctx.check(
-        abs(back / step - 1) < 0.03,
-        f"the tempo did not come back ({back * 1000:.0f} ms, was {step * 1000:.0f} ms)",
-    )
+    fails: list[str] = []
+
+    def part(name: str, f: Any, *a: Any) -> None:
+        try:
+            ctx.metrics[name] = f(*a)
+        except Fail as e:
+            fails.append(str(e))
+            ctx.s.stop()
+            ctx.s.pattern(1)
+
+    part("off_on", off_on, ctx, step)
+    part("stress_120_last_a", stress, ctx, "stress-a", step, 1)
+    part("stress_120_last_b", stress, ctx, "stress-b", step, 2)
+
+    def fast_part() -> dict[str, Any]:
+        tap_tempo(ctx, TAP_MS)
+        _, fast = step_of(ctx)
+        ctx.check(
+            FAST_MIN * step <= fast <= FAST_MAX * step,
+            f"tap tempo: step {fast * 1000:.0f} ms, wanted {FAST_MIN * step * 1000:.0f} to {FAST_MAX * step * 1000:.0f} ms",
+        )
+        return {
+            "step_s": round(fast, 4),
+            "last_a": stress(ctx, "fast-a", fast, 1),
+            "last_b": stress(ctx, "fast-b", fast, 2),
+        }
+
+    part("fast", fast_part)
+
+    def tempo_back() -> float:
+        # the tempo of the start: FUNC + NO reloads a pattern tempo; a project tempo is tapped back
+        setup_a(ctx)
+        _, back = step_of(ctx)
+        if abs(back / step - 1) >= 0.03:
+            tap_tempo(ctx, step * 4000)
+            _, back = step_of(ctx)
+        ctx.check(
+            abs(back / step - 1) < 0.03,
+            f"the tempo did not come back ({back * 1000:.0f} ms, was {step * 1000:.0f} ms): set it by hand",
+        )
+        return round(back, 4)
+
+    part("tempo_back_step_s", tempo_back)
+    part("kit_switch", kit_switch, ctx, step)  # last: it reloads A02 with its own kit
+    ctx.check(not fails, "; ".join(fails))

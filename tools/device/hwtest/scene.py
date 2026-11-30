@@ -29,6 +29,7 @@ class Scene:
         self.t, self.p, self.out = t, p, out
         self._cap_t0 = 0.0
         self._cap_path = out / "capture.wav"
+        self.rate = 1.0  # capture seconds per clock second (the emulator's instruction clock is not exactly its audio clock)
 
     # -- transport and navigation
     def stop(self) -> None:
@@ -98,10 +99,14 @@ class Scene:
 
     def at(self) -> float:
         """Seconds since the running capture started (the time of an input in the capture)."""
-        return (self.t.now_ms() - self._cap_t0) / 1000
+        return (self.t.now_ms() - self._cap_t0) / 1000 * self.rate
 
     def capture_stop(self) -> Any:
-        return self.t.capture_stop()
+        span = (self.t.now_ms() - self._cap_t0) / 1000
+        x = self.t.capture_stop()
+        if span > 1.0 and len(x):
+            self.rate = len(x) / audio.RATE / span
+        return x
 
     def capture(self, name: str, during: Callable[[], None], tail_ms: float = 0) -> Any:
         self.capture_start(name)
