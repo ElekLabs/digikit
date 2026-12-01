@@ -27,7 +27,7 @@ export const takeSnapshot = (deps) => {
   const leftovers = readLeftovers({ procs });
   const cwds = deps.cwds ?? {};
   const known = [...runs, ...emulators].map((r) => ({ pid: r.pid, lane: r.lane }));
-  const sessions = readSessions({ procs, cwds, worktrees, known });
+  const sessions = readSessions({ procs, cwds, worktrees, known, extra: deps.extra ?? {}, titles: deps.titles ?? {} });
   // Roots of lane attribution, weakest first: a session's own directory, the directory of every process we resolved
   // one for, then runs and slot holders.
   const roots = [

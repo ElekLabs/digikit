@@ -338,7 +338,7 @@ describe('sessions', () => {
         cwds: { 10: `${LANE}/tools`, 11: '/lanes/beta', 16: '/elsewhere' },
       }),
     );
-    expect(s.sessions).toEqual([
+    expect(s.sessions).toMatchObject([
       { pid: 10, lane: LANE, lanes: [LANE], cwd: `${LANE}/tools`, ageS: 7200 },
       { pid: 16, lane: undefined, lanes: [], cwd: '/elsewhere', ageS: 60 },
       { pid: 11, lane: '/lanes/beta', lanes: ['/lanes/beta'], cwd: '/lanes/beta', ageS: 10 },

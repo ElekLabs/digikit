@@ -5,18 +5,32 @@
 import { isClaudeSession, laneOf, laneOfPath, subtree } from './processes.mjs';
 
 // `known`: [{ pid, lane }] of runs and slot holders.
-export const readSessions = ({ procs, cwds, worktrees, known = [] }) =>
+// `extra`: { pid: { task } } of the Nx tasks' environment; `titles`: { pid: { title, name } }. `tasks` are the Nx tasks
+// running below the session, `gate` whether the merge gate (tools/nx/gate.mjs) runs below it.
+const GATE = /tools\/nx\/gate\.mjs/;
+export const readSessions = ({ procs, cwds, worktrees, known = [], extra = {}, titles = {} }) =>
   procs
     .filter(isClaudeSession)
     .map((p) => {
       const own = laneOfPath(cwds[p.pid], worktrees);
       const knownLane = new Map(known.map((k) => [k.pid, k.lane]));
-      const below = subtree(procs, p.pid)
-        .filter((q) => q.pid !== p.pid)
+      const kids = subtree(procs, p.pid).filter((q) => q.pid !== p.pid);
+      const below = kids
         .map((q) => knownLane.get(q.pid) ?? laneOf(q.command, worktrees) ?? laneOfPath(cwds[q.pid], worktrees))
         .filter(Boolean);
       const elsewhere = [...new Set(below.filter((lane) => lane !== own))];
       const lanes = elsewhere.length > 0 ? elsewhere : own ? [own] : [];
-      return { pid: p.pid, lane: own, lanes, cwd: cwds[p.pid], ageS: p.ageS };
+      const tasks = [...new Set(kids.map((q) => extra[q.pid]?.task).filter(Boolean))];
+      return {
+        pid: p.pid,
+        lane: own,
+        lanes,
+        cwd: cwds[p.pid],
+        ageS: p.ageS,
+        title: titles[p.pid]?.title,
+        name: titles[p.pid]?.name,
+        tasks,
+        gate: kids.some((q) => GATE.test(q.command)),
+      };
     })
     .sort((a, b) => b.ageS - a.ageS);

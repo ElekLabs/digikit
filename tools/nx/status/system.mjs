@@ -84,7 +84,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // cheap ticks).
 export const collectDeps = async (
   sampleMs = 500,
-  { cwds: cwdCache = {}, extra: extraCache = {}, lsof: askLsof = true } = {},
+  { cwds: cwdCache = {}, extra: extraCache = {}, titles, lsof: askLsof = true } = {},
 ) => {
   const before = os.cpus();
   const ps = spawnSync('ps', ['-Ao', 'pid,ppid,pcpu,rss,etime,command'], {
@@ -105,6 +105,13 @@ export const collectDeps = async (
     ps,
     self: process.pid,
     worktrees: listWorktrees(),
+    titles:
+      titles?.get(
+        parsePs(ps)
+          .filter(isClaudeSession)
+          .map((p) => p.pid),
+        Date.now(),
+      ) ?? {},
     extra: psEnv === undefined ? extraCache : parsePsEnv(psEnv),
     cwds: resolveCwds(parsePs(ps), cwdCache, askLsof ? lsof : () => ''),
     commonDir,
@@ -118,4 +125,45 @@ export const collectDeps = async (
     capacity: budget(workCores(), process.env.DIGI_BUDGET).budget,
     reserve: reserve(),
   };
+};
+
+// The real reads behind SessionTitles: the session id from `~/.claude/sessions/<pid>.json`, the transcript found by id in
+// `~/.claude/projects/*/`, and bounded slices of it.
+const claudeDir = path.join(os.homedir(), '.claude');
+const transcriptPath = (id) => {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return undefined;
+  const projects = path.join(claudeDir, 'projects');
+  for (const dir of realIo.readdir(projects) ?? []) {
+    const file = path.join(projects, dir, `${id}.jsonl`);
+    if (fs.existsSync(file)) return file;
+  }
+  return undefined;
+};
+const slice = (id, bytes, fromEnd) => {
+  const file = transcriptPath(id);
+  if (!file) return undefined;
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const length = Math.min(size, bytes);
+    const buf = Buffer.alloc(length);
+    fs.readSync(fd, buf, 0, length, fromEnd ? size - length : 0);
+    return buf.toString('utf8');
+  } catch {
+    return undefined;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+};
+export const titleIo = {
+  sessionId: (pid) => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(claudeDir, 'sessions', `${pid}.json`), 'utf8')).sessionId;
+    } catch {
+      return undefined;
+    }
+  },
+  tail: (id, bytes) => slice(id, bytes, true),
+  head: (id, bytes) => slice(id, bytes, false),
 };

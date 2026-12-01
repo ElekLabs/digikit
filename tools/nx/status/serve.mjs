@@ -6,18 +6,20 @@ import { Sampler, TICK_MS } from './sampler.mjs';
 import { createHandler, listen } from './server.mjs';
 import { takeSnapshot } from './snapshot.mjs';
 import { SampleStore } from './store.mjs';
-import { collectDeps, ghHeadRef, listWorktreeBranches, realIo } from './system.mjs';
+import { SessionTitles } from './titles.mjs';
+import { collectDeps, ghHeadRef, listWorktreeBranches, realIo, titleIo } from './system.mjs';
 
 export const startServe = async ({ port } = {}) => {
   const first = await collectDeps(0, { lsof: false });
   let cwds = {};
   let extra = {};
+  const titles = new SessionTitles(titleIo);
   const headRef = headRefCache(ghHeadRef);
   const sampler = new Sampler({
     store: new SampleStore(first.statusDir),
     readLanes: (worktrees, since) => readLanes(worktrees, since),
     collect: async (heavy) => {
-      const deps = await collectDeps(500, { cwds, extra, lsof: heavy });
+      const deps = await collectDeps(500, { cwds, extra, titles, lsof: heavy });
       cwds = deps.cwds;
       extra = deps.extra;
       const snapshot = takeSnapshot(deps);
@@ -35,6 +37,7 @@ export const startServe = async ({ port } = {}) => {
         snapshot,
         mergeSlot: { ...slot, lane },
         worktrees: deps.worktrees,
+        branches: heavy ? Object.fromEntries(listWorktreeBranches().map((w) => [w.path, w.branch])) : undefined,
       };
     },
   });

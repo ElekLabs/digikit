@@ -40,10 +40,10 @@ export class Sampler {
   async tick() {
     const now = this.#opts.now();
     const heavy = now - this.#heavyAt >= HEAVY_MS;
-    const { snapshot, mergeSlot, worktrees } = await this.#opts.collect(heavy);
+    const { snapshot, mergeSlot, worktrees, branches } = await this.#opts.collect(heavy);
     if (heavy) {
       this.#heavyAt = now;
-      this.#context = { mergeSlot, worktrees };
+      this.#context = { mergeSlot, worktrees, branches: branches ?? this.#context.branches };
       try {
         this.#lanes = this.#opts.readLanes(worktrees, now - HISTORY_READ_MS);
       } catch {
@@ -81,6 +81,7 @@ export class Sampler {
     const spans = spansFromSamples(this.#buffer);
     const completed = completedTasks(this.#lanes, since, spans.modes);
     const tasks = mergeTasks({ completed, spans, now }).filter((t) => (t.end ?? now) >= since);
+    const detail = new Map((this.#last?.snapshot.sessions ?? []).map((c) => [c.pid, c]));
     const lanes = new Map();
     const last = this.#buffer.at(-1);
     for (const s of last?.sessions ?? [])
@@ -96,7 +97,13 @@ export class Sampler {
       samples,
       tasks,
       runs: runSpans(this.#buffer).filter((r) => (r.end ?? now) >= since),
-      lanes: [...lanes].map(([lane, sessions]) => ({ lane, name: lane ? lane.split('/').pop() : 'other', sessions })),
+      lanes: [...lanes].map(([lane, sessions]) => ({
+        lane,
+        name: lane ? lane.split('/').pop() : 'other',
+        branch: lane ? this.#context.branches?.[lane] : undefined,
+        sessions: sessions.map((c) => ({ ...c, title: detail.get(c.pid)?.title, name: detail.get(c.pid)?.name })),
+      })),
+      sessions: this.#last?.snapshot.sessions ?? [],
       top: this.#last?.snapshot.top ?? [],
       mergeSlot: this.#context.mergeSlot,
       gate: recentGate(this.#lanes),

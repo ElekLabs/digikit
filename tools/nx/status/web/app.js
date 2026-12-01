@@ -3,6 +3,7 @@
 import { alertCards } from './alertcards.js';
 import { tiles, verdict } from './headline.js';
 import { formatQueue } from './queue.js';
+import { laneLabel, sessionLabel, sessionRow } from './sessionsview.js';
 import { topRow } from './topprocs.js';
 import {
   KINDS,
@@ -317,6 +318,18 @@ const fit = (text, px) => {
   return n < 4 ? '' : text.length > n ? `${text.slice(0, n - 1)}…` : text;
 };
 
+// Under a lane's name, one line per claude session working there: "title · name", as many as the row's height allows.
+const sessionLines = (lane, y, height) => {
+  if (lane.sessions.length === 0) return `<text class="muted-text" x="24" y="${y + 36}">no session</text>`;
+  const fits = Math.max(1, Math.floor((height - 29) / 13));
+  const shown = lane.sessions.length > fits ? fits - 1 : lane.sessions.length;
+  const lines = lane.sessions.slice(0, shown).map((c) => sessionLabel(c));
+  if (lane.sessions.length > shown) lines.push(`+${lane.sessions.length - shown} more`);
+  return lines
+    .map((t, i) => `<text class="muted-text" x="24" y="${y + 36 + i * 13}">${esc(fit(t, LEFT - 20) || t)}</text>`)
+    .join('');
+};
+
 const drawTimeline = () => {
   const h = state.history;
   if (!h || !lastSample()) return;
@@ -346,12 +359,15 @@ const drawTimeline = () => {
         `<rect data-tip="${esc(`run: ${r.command}\n${done} tasks finished in its log\n${r.end ? 'ended' : 'running'}, started ${clock(r.start)}`)}" x="${x0}" y="${y + 2}" width="${Math.max(2, x(r.end ?? now) - x0)}" height="3" rx="1.5" fill="${laneColor(lane.lane)}" fill-opacity="0.8"/>`,
       );
     }
-    const height = Math.max(offsets.length ? offsets.at(-1) + pitchOf(rows.at(-1)) + 14 : 14, 42);
+    const height = Math.max(
+      offsets.length ? offsets.at(-1) + pitchOf(rows.at(-1)) + 14 : 14,
+      42 + 13 * (Math.min(lane.sessions.length, 4) - 1 > 0 ? Math.min(lane.sessions.length, 4) - 1 : 0),
+    );
     body.push(`<line class="rule" x1="0" x2="${g.W}" y1="${y + height}" y2="${y + height}"/>`);
     const running = mine.filter((t) => t.state === 'running').length;
     const waiting = mine.filter((t) => t.state === 'waiting').length;
     body.push(
-      `<g class="lane-label" data-lane="${esc(lane.lane)}"><rect x="0" y="${y + 2}" width="${LEFT - 8}" height="${height - 4}" fill="transparent"/><circle cx="12" cy="${y + 17}" r="5" fill="${laneColor(lane.lane)}"/><text class="name" x="24" y="${y + 21}">${esc(fit(lane.name, LEFT - 20) || lane.name)}</text><text class="muted-text" x="24" y="${y + 36}">${lane.sessions.length ? `${lane.sessions.length} claude session${lane.sessions.length > 1 ? 's' : ''}` : 'no session'}</text></g>`,
+      `<g class="lane-label" data-lane="${esc(lane.lane)}"><rect x="0" y="${y + 2}" width="${LEFT - 8}" height="${height - 4}" fill="transparent"/><circle cx="12" cy="${y + 17}" r="5" fill="${laneColor(lane.lane)}"/><text class="name" x="24" y="${y + 21}">${esc(fit(laneLabel(lane), LEFT - 20) || laneLabel(lane))}</text>${sessionLines(lane, y, height)}</g>`,
       `<text class="muted-text" x="${g.W - RIGHT + 8}" y="${y + 21}">${running} running${waiting ? ` · ${waiting} waiting` : ''}${hidden ? ` · ${hidden} older not drawn` : ''}</text>`,
     );
     rows.forEach((row, i) => {
@@ -649,6 +665,19 @@ const drawProcs = () => {
     : '<p class="muted">no process uses CPU</p>';
 };
 
+const drawSessions = () => {
+  const h = state.history;
+  const rows = (h?.sessions ?? []).map((c) => sessionRow(c, h.mergeSlot));
+  $('sessions').innerHTML = rows.length
+    ? `<table><tr><th>session</th><th>home</th><th>lanes now</th><th>runs</th></tr>${rows
+        .map(
+          (r) =>
+            `<tr><td>${esc(r.label)}</td><td>${esc(r.home)}</td><td>${esc(r.lanes)}</td><td>${esc(r.runs)}</td></tr>`,
+        )
+        .join('')}</table>`
+    : '<p class="muted">no claude session</p>';
+};
+
 const drawSide = () => {
   const h = state.history;
   if (!h) return;
@@ -678,6 +707,7 @@ const draw = () => {
   drawDrill();
   drawSlots();
   drawProcs();
+  drawSessions();
   drawSide();
 };
 
