@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FAILED_TASK_TICK, overlapOutcome, runOverlapped } from './gate-overlap.mjs';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
@@ -179,10 +180,32 @@ export const baseArgs = (env = process.env) => [
 
 // Runs a command to its end and gives its exit status. With a tag its output is read line by line and each line
 // gets the `[tag] ` prefix, so two commands that run at once stay readable; without one it inherits the terminal.
-export function spawnTagged(file, fileArgs, env, tag) {
+// `onLine` sees each output line. With a `signal` the command runs in its own process group: when the signal aborts, the group gets
+// SIGTERM (Nx and the emulators shut down through their own handlers), and a SIGINT or SIGTERM to the gate is passed on the same way.
+export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
   return new Promise((done, fail) => {
-    const child = spawn(file, fileArgs, { stdio: tag ? ['inherit', 'pipe', 'pipe'] : 'inherit', env });
+    const child = spawn(file, fileArgs, {
+      stdio: tag ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+      env,
+      detached: Boolean(signal),
+    });
     child.on('error', fail);
+    if (signal) {
+      const stopGroup = (name = 'SIGTERM') => {
+        try {
+          process.kill(-child.pid, name);
+        } catch {
+          /* the group is already gone */
+        }
+      };
+      const forwards = ['SIGINT', 'SIGTERM'].map((name) => [name, () => stopGroup(name)]);
+      for (const [name, handler] of forwards) process.on(name, handler);
+      if (signal.aborted) stopGroup();
+      else signal.addEventListener('abort', () => stopGroup(), { once: true });
+      child.on('close', () => {
+        for (const [name, handler] of forwards) process.off(name, handler);
+      });
+    }
     if (tag) {
       for (const [stream, out] of [
         [child.stdout, process.stdout],
@@ -193,9 +216,15 @@ export function spawnTagged(file, fileArgs, env, tag) {
         stream.on('data', (chunk) => {
           const lines = (rest + chunk).split('\n');
           rest = lines.pop();
+          if (onLine) for (const l of lines) onLine(l);
           if (lines.length) out.write(lines.map((l) => `[${tag}] ${l}\n`).join(''));
         });
-        stream.on('end', () => rest && out.write(`[${tag}] ${rest}\n`));
+        stream.on('end', () => {
+          if (rest) {
+            onLine?.(rest);
+            out.write(`[${tag}] ${rest}\n`);
+          }
+        });
       }
     }
     child.on('close', (status) => done(status ?? 1));
@@ -324,7 +353,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   // to the end: a failure in one does not stop the other, and the exit status is the first failure found.
   const concurrent = Boolean(ownedCommand) && !explain;
   const results = [];
-  const runCommand = async (command) => {
+  const runCommand = async (command, { signal, onTaskFailed } = {}) => {
     const isArea = command === ownedCommand;
     const [file, fileArgs] = isArea ? command : wrap(styled(command));
     const tag = concurrent ? (isArea ? 'device' : 'host') : '';
@@ -348,9 +377,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     // Device-test runs record their reads under <trace dir>/reads; the comparison below reports the uncovered ones.
     const recording = traceDir ? readAuditRecording(traceDir, process.env) : undefined;
     if (recording) Object.assign(env, recording.env);
-    const status = await spawnTagged(file, fileArgs, env, tag);
+    if (signal?.aborted) {
+      say('gate: not started: the host part failed');
+      return { status: 143, cancelled: true, tag };
+    }
+    const onLine = onTaskFailed ? (line) => FAILED_TASK_TICK.test(line) && onTaskFailed() : undefined;
+    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine });
     let auditFailed = false;
-    if (recording) {
+    if (recording && !signal?.aborted) {
       const mode = readAuditMode(process.env);
       const compare = readAuditComparison(recording, mode);
       if (compare) {
@@ -361,15 +395,33 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         auditFailed = mode === 'fail' && status !== 0;
       }
     }
-    results.push({ status, auditFailed, startedAt, traceDir, tag });
-    return status === 0 && !auditFailed;
+    const result = { status, auditFailed, startedAt, traceDir, tag, cancelled: Boolean(signal?.aborted) };
+    results.push(result);
+    return result;
   };
-  const hostChain = async () => {
-    for (const command of commands) if (!(await runCommand(command)) && !concurrent) return false;
-    return true;
+  const hostChain = async (onTaskFailed) => {
+    const done = [];
+    for (const command of commands) {
+      const result = await runCommand(command, { onTaskFailed });
+      done.push(result);
+      if (!concurrent && (result.status !== 0 || result.auditFailed)) break;
+    }
+    return done;
   };
-  if (concurrent) await Promise.all([hostChain(), runCommand(ownedCommand)]);
-  else if ((await hostChain()) && ownedCommand) await runCommand(ownedCommand);
+  let outcome;
+  if (concurrent) {
+    // The first failed host task cancels the device command (gate-overlap.mjs); its status is then not a failure of its own.
+    const overlapped = await runOverlapped({
+      host: hostChain,
+      device: (signal) => runCommand(ownedCommand, { signal }),
+    });
+    outcome = overlapOutcome(overlapped);
+  } else {
+    const done = await hostChain();
+    const hostFailed = done.some((r) => r.status !== 0 || r.auditFailed);
+    const device = !hostFailed && ownedCommand ? await runCommand(ownedCommand) : undefined;
+    outcome = overlapOutcome({ host: done, device, cancelled: false });
+  }
   // The summaries after the run. The Nx task history is per workspace: when the two chains overlap it holds both, so it prints once, from the first start.
   if (tier && !explain && results.length) {
     const first = Math.min(...results.map((r) => r.startedAt));
@@ -398,7 +450,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.error(objectChangeMessage(moved));
     process.exit(1);
   }
-  const bad = results.find((r) => r.status !== 0);
-  if (bad) process.exit(bad.status ?? 1);
-  if (results.some((r) => r.auditFailed)) process.exit(1);
+  for (const line of outcome.lines) console.error(line);
+  if (outcome.code) process.exit(outcome.code);
 }

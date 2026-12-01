@@ -1,0 +1,39 @@
+// The decision logic of a gate that runs its host chain and its device command at once: the device work starts with the host
+// work, and the first host failure cancels it. No process handling lives here; gate.mjs passes the chains in.
+
+// A finished Nx task line that says the task failed (failures.mjs reads the same ticks).
+export const FAILED_TASK_TICK = /^(?:\[\w+\]\s+)?(✖|✘|✗|×)\s+nx run \S+/;
+
+// host(onTaskFailed) runs the host chain and resolves to its results; it calls onTaskFailed as soon as one task fails.
+// device(signal) runs the device chain and resolves to its result; it must stop when the signal aborts. A device chain whose signal is
+// already aborted is not started. Resolves to { host, device, cancelled }: `cancelled` is true when the cancellation reached a
+// running or not yet started device chain.
+export async function runOverlapped({ host, device }) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const hostRun = host(cancel).then((result) => {
+    if (result.some((r) => r.status !== 0 || r.auditFailed)) cancel();
+    return result;
+  });
+  const deviceRun = device(controller.signal);
+  const [hostResults, deviceResult] = await Promise.all([hostRun, deviceRun]);
+  const cancelled = controller.signal.aborted && Boolean(deviceResult?.cancelled);
+  return { host: hostResults, device: deviceResult, cancelled };
+}
+
+// The exit status and the lines to print after a run: the host failure first; a cancelled device part is said to be cancelled and its
+// own status is not a failure of its own.
+export function overlapOutcome({ host, device, cancelled }) {
+  const lines = [];
+  const hostBad = host.find((r) => r.status !== 0);
+  if (hostBad) {
+    lines.push('gate: a host task failed');
+    if (cancelled)
+      lines.push('gate: the device part was cancelled because of the host failure; its results are incomplete');
+    return { code: hostBad.status ?? 1, lines };
+  }
+  if (host.some((r) => r.auditFailed)) return { code: 1, lines };
+  if (device && device.status !== 0) return { code: device.status ?? 1, lines };
+  if (device?.auditFailed) return { code: 1, lines };
+  return { code: 0, lines };
+}

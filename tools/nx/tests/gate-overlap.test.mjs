@@ -1,0 +1,70 @@
+// The gate cancels the device part when the host part fails; fake chains see that decision.
+import { describe, expect, it } from 'vitest';
+import { overlapOutcome, runOverlapped, FAILED_TASK_TICK } from '../gate-overlap.mjs';
+
+const ok = { status: 0, auditFailed: false };
+const bad = (status) => ({ status, auditFailed: false });
+// A device chain that runs until its signal aborts, then reports itself cancelled.
+const slowDevice = (started) => (signal) =>
+  new Promise((done) => {
+    started.push('device');
+    signal.addEventListener('abort', () => done({ status: 143, cancelled: true }));
+  });
+
+describe('runOverlapped', () => {
+  it('starts the device chain with the host chain and cancels it when a host task fails', async () => {
+    const started = [];
+    const outcome = await runOverlapped({
+      host: async (onTaskFailed) => {
+        started.push('host');
+        await Promise.resolve();
+        expect(started).toEqual(['host', 'device']);
+        onTaskFailed();
+        return [bad(1)];
+      },
+      device: slowDevice(started),
+    });
+    expect(outcome.cancelled).toBe(true);
+    expect(overlapOutcome(outcome)).toEqual({
+      code: 1,
+      lines: [
+        'gate: a host task failed',
+        'gate: the device part was cancelled because of the host failure; its results are incomplete',
+      ],
+    });
+  });
+  it('cancels when the host chain ends failed without reporting a task', async () => {
+    const outcome = await runOverlapped({ host: async () => [bad(2)], device: slowDevice([]) });
+    expect(outcome.cancelled).toBe(true);
+    expect(overlapOutcome(outcome).code).toBe(2);
+  });
+  it('lets the device chain finish when the host passes', async () => {
+    const outcome = await runOverlapped({
+      host: async () => [ok],
+      device: async (signal) => {
+        await Promise.resolve();
+        expect(signal.aborted).toBe(false);
+        return { status: 0 };
+      },
+    });
+    expect(outcome.cancelled).toBe(false);
+    expect(overlapOutcome(outcome)).toEqual({ code: 0, lines: [] });
+  });
+  it('reports a device failure when the host passes', async () => {
+    const outcome = await runOverlapped({ host: async () => [ok], device: async () => ({ status: 4 }) });
+    expect(overlapOutcome(outcome).code).toBe(4);
+  });
+  it('does not call a device chain that finished before the host failed cancelled', async () => {
+    const outcome = await runOverlapped({ host: async () => [bad(1)], device: async () => ({ status: 0 }) });
+    expect(outcome.cancelled).toBe(false);
+    expect(overlapOutcome(outcome).lines).toEqual(['gate: a host task failed']);
+  });
+});
+
+describe('FAILED_TASK_TICK', () => {
+  it('matches a failed task line, tagged or not, and not a passed one', () => {
+    expect(FAILED_TASK_TICK.test('✖ nx run a:b')).toBe(true);
+    expect(FAILED_TASK_TICK.test('[host] ✖ nx run a:b')).toBe(true);
+    expect(FAILED_TASK_TICK.test('✔ nx run a:b')).toBe(false);
+  });
+});

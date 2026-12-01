@@ -31,4 +31,19 @@ describe('spawnTagged', () => {
     const { status } = await capture(() => spawnTagged('node', ['-e', 'process.exit(3)'], process.env, 'host'));
     expect(status).toBe(3);
   });
+  it('stops the process group of a command when the signal aborts, and reports lines to onLine', async () => {
+    const controller = new AbortController();
+    const lines = [];
+    const { status } = await capture(() =>
+      spawnTagged('node', ['-e', "console.log('up');setInterval(()=>{},1000)"], process.env, 'device', {
+        signal: controller.signal,
+        onLine: (line) => {
+          lines.push(line);
+          controller.abort();
+        },
+      }),
+    );
+    expect(lines).toEqual(['up']);
+    expect(status).not.toBe(0);
+  });
 });
