@@ -14,7 +14,7 @@ shared = [
   "dkrt_abi",          # the platform, storage and service contracts
   "dkrt_sdk",          # SDK types and the store, settings and sample logic that the core and the SDK share
   "dkfw",
-  "dkneeds",
+  "dkheader",
   "dkrt::lib",
   "dkrt::state",
   "dkrt::api",

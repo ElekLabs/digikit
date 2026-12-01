@@ -14,6 +14,7 @@ use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::MAX_MODULES;
+use dkrt_fit::ledger::Owner;
 use dkrt_lifecycle::{
     LifecycleError, OperationReport, PackageManager, Phase, Refusal, Step, Trace, TracedSeam,
 };
@@ -264,7 +265,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             let id = PackageId((MAX_MODULES + j) as u8);
             if !l
                 .package_table(id)
-                .is_some_and(|t| dkneeds::keys::Keys::parse(t).is_ok())
+                .is_some_and(|t| dkheader::PackageHeader::parse(t).is_ok())
             {
                 roots[n] = id;
                 n += 1;
@@ -321,7 +322,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         } else {
             id
         };
-        verdict_of(why, self.session.reason(id), self.provided_name(service))
+        verdict_of(
+            why,
+            self.session.reason(id),
+            self.provided_name(service),
+            |p| self.provided_name(p),
+        )
     }
 
     /// The boot record and the log from what the manager did.
@@ -820,6 +826,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// package's closure down through the manager (`take_down_dsp`) before the loader tells the boot record and starts the next load. After a permanent failure or the `GUARD_TICKS`
     /// timeout `dsp_down` is cleared while the manager keeps its pending take-down and retries it silently (acceptable: the retained state ends the session).
     pub unsafe fn dsp_step(&mut self, l: ServiceTable) {
+        // the reader clock counts this pass, then the tables free the rows that are idle: before the manager's step, so a take-down that waits for them can end in it
+        if let Some(t) = crate::package::tables::get() {
+            t.clock().pass();
+            t.sweep();
+        }
         self.step_attaches();
         if let Some(m) = self.mgr() {
             // a take-down that another path ended leaves no stale wait behind
@@ -898,8 +909,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 }
 
 /// The verdict the module states show for a package the manager refused for `why`: the planner's reasons for a refusal that is the graph's or the rules of the core's, none for a
-/// failure of a step (its code is its result). `admission` is why the rules of the core refused the package, `service` the name hash of the service a need refused.
-pub(crate) fn verdict_of(why: &LifecycleError, admission: Option<Reason>, service: u32) -> Verdict {
+/// failure of a step (its code is its result). `admission` is why the rules of the core refused the package, `service` the name hash of the service a need refused, `named` the name hash of
+/// the service a package provides (0: none): the service of a `Short` is the owner of a service pool, or the holder of a platform pool.
+pub(crate) fn verdict_of(
+    why: &LifecycleError,
+    admission: Option<Reason>,
+    service: u32,
+    named: impl Fn(PackageId) -> u32,
+) -> Verdict {
     // if-let chains, not a `match`: a dense match becomes a PC-relative jump table, which is not ColdFire code
     if let LifecycleError::Graph(Refusal::Unmet { service, .. }) = *why {
         Verdict::Refused(Reason::NeedMissing(service))
@@ -908,7 +925,16 @@ pub(crate) fn verdict_of(why: &LifecycleError, admission: Option<Reason>, servic
     } else if let LifecycleError::Graph(Refusal::Cycle { .. }) = *why {
         Verdict::Refused(Reason::NeedMissing(0))
     } else if let LifecycleError::Graph(Refusal::DuplicateService { service, .. }) = *why {
-        Verdict::Refused(Reason::DuplicateOwner(service))
+        // the name is held by the first provider: the one place of `core.services`
+        Verdict::Refused(Reason::Short(service, dkrt_abi::plan::POOL_SERVICES))
+    } else if let LifecycleError::Short { short, .. } = *why {
+        let pool = short.pool();
+        let holder = match pool.owner() {
+            Owner::Package(o) => Some(o),
+            Owner::Core => short.holder(),
+        };
+        let service = holder.map_or(dkheader::name_hash("core"), |o| named(PackageId(o.0)));
+        Verdict::Refused(Reason::Short(service, pool.name()))
     } else if let LifecycleError::Admission { .. } = *why {
         admission.map_or(Verdict::Accepted, Verdict::Refused)
     } else if let LifecycleError::NeedRefused { .. } = *why {
@@ -950,6 +976,8 @@ mod device {
 
     /// Start the lifecycle in its place and run the boot's load (once per boot).
     pub unsafe fn boot(rec: &Record) {
+        // the platform tables of the image (its descriptors) are bound before the first service starts; an image without them, or a descriptor that is refused, leaves every table verb at `E_MISSING`
+        let _ = crate::package::tables::boot();
         start(crate::package::loader::real());
         if let Some(rt) = get() {
             rt.boot(rec);
@@ -1113,7 +1141,7 @@ mod tests {
     #[test]
     fn the_graphs_refusals_are_the_planners_verdicts() {
         let p = PackageId(1);
-        let graph = |r| verdict_of(&LifecycleError::Graph(r), None, 0);
+        let graph = |r| verdict_of(&LifecycleError::Graph(r), None, 0, |_| 0);
         assert_eq!(
             graph(Refusal::Unmet {
                 package: p,
@@ -1132,13 +1160,13 @@ mod tests {
             graph(Refusal::Cycle { package: p }),
             Verdict::Refused(Reason::NeedMissing(0))
         );
-        // a second provider of one service: the planner's `DuplicateOwner` with the service's hash
+        // a second provider of one service: `Short` of the one place of `core.services`, which the first provider holds
         assert_eq!(
             graph(Refusal::DuplicateService {
                 package: p,
                 service: 7
             }),
-            Verdict::Refused(Reason::DuplicateOwner(7))
+            Verdict::Refused(Reason::Short(7, dkrt_abi::plan::POOL_SERVICES))
         );
         assert_eq!(
             graph(Refusal::DuplicateService {
@@ -1146,7 +1174,7 @@ mod tests {
                 service: 7
             })
             .result(),
-            E_PLAN_OWNER
+            E_PLAN_FIT
         );
     }
 }

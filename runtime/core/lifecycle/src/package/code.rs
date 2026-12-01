@@ -57,15 +57,17 @@ pub trait PackageCode {
         Ok(())
     }
 
-    /// `package` is detached: the platform-table rows it leases are vacated, and for a service the rows it holds (`PlatformTables::vacate_consumer`, `vacate_holder`). Called after
-    /// `detach` and before its entries are restored; repeating it is harmless. The default does nothing (no platform tables).
+    /// `package` is detached: its platform-table rows are vacated. For a module that is `PlatformTables::vacate_consumer` (its rows are free at once); for a service it is
+    /// `PlatformTables::remove_owner` (the rows it wrote hold platform-owned vacant values and wait out the table's grace). Called after `detach` and before its entries are
+    /// restored; repeating it is harmless. The default does nothing (no platform tables).
     fn vacate(&mut self, _package: PackageId) {}
 
     /// Last call before the entries are restored and the package is freed.
     fn stop(&mut self, package: PackageId);
 
-    /// After `stop`: whether the rows `package` left are idle, so its memory may be freed (`PlatformTables::quiet`). `Wait` keeps the take-down pending (it asks again on a retry, after
-    /// the next sweep); `Stuck` retains the memory ([`PackageMemory::retain`](crate::PackageMemory::retain)). On `Stuck` the host forgets the package in the tables (`PlatformTables::abandon`). The default is `Yes`.
+    /// After `stop`: whether the rows `package` wrote are idle, so its memory may be freed (`PlatformTables::quiet`). A module wrote none: its answer is `Yes`. For a service `Wait`
+    /// keeps the take-down pending (it asks again on a retry, after the next sweep); `Stuck` retains the memory ([`PackageMemory::retain`](crate::PackageMemory::retain)). On `Stuck`
+    /// the host forgets the package in the tables (`PlatformTables::abandon`). The default is `Yes`.
     fn quiet(&mut self, _package: PackageId) -> Quiet {
         Quiet::Yes
     }

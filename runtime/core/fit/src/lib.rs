@@ -1,6 +1,6 @@
-//! The fit rule: does a module, from the needs inferred from its `.dkm` (`dkneeds`), fit the capacity of the device (docs/plans/what-fits.md)?
+//! The fit rule: does a module, from the needs inferred from its `.dkm` (`dkheader`), fit the capacity of the device (docs/plans/what-fits.md)?
 //!
-//! The runtime's CAPACITY entries (`dkrt_capacity`) give limit, used and largest free piece per resource; `dkneeds::needs_of` (docs/design/digikit-dkm.md,
+//! The runtime's CAPACITY entries (`dkrt_capacity`) give limit, used and largest free piece per resource; `dkheader::needs_of` (docs/design/digikit-dkm.md,
 //! "Needs are inferred from the contents") gives what a load takes. `fits_now` compares them and names the first short resource; `take` takes a module's needs out of a capacity,
 //! so a set is checked by loading its modules in turn (the sum rule: fragmentation is not modelled, so it is conservative). The rule exists only here:
 //! the web app uses it through patchkit.wasm and the device tools through `patchkit fit` (packages/patchkit/src/fit.rs).
@@ -20,7 +20,7 @@ pub mod ledger;
 use dkrt_sdk::proto::*;
 use dkrt_sdk::{DkrtCap, DkrtFitOut, DkrtScan, SCAN_COMPAT, SCAN_MAX, SCAN_NEEDS};
 
-pub use dkneeds::{Needs, ARENA_HDR};
+pub use dkheader::{Needs, ARENA_HDR};
 
 /// The first short resource: its CAPACITY kind (`CAPK_*`), what the module needs and what is free (bytes, or a count).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,7 +175,7 @@ pub fn empty(caps: &mut [DkrtCap]) {
         } else if c.kind == CAPK_ARENA as u32 {
             c.limit.saturating_sub(ARENA_HDR)
         } else if c.kind == CAPK_DSP_AREA as u32 {
-            c.limit.saturating_sub(dkneeds::DSP_SLACK)
+            c.limit.saturating_sub(dkheader::DSP_SLACK)
         } else {
             c.limit
         };

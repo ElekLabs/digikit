@@ -102,12 +102,12 @@ impl<P: Provider<FakeCore> + 'static> RowBuilder<P> {
 
     pub fn query(mut self) -> Self
     where
-        P: Query,
+        P: Query<FakeCore>,
     {
         self.parts.push(PartRef::new(
             PART_QUERY,
             QUERY_NEWEST,
-            leak(QueryV1::of::<P>()),
+            leak(QueryV1::of::<P, FakeCore>()),
         ));
         self
     }
@@ -307,6 +307,11 @@ impl<R: Recipe> ProviderDriver<R> {
     pub fn with_instance<T>(&self, f: impl FnOnce(&mut R::P) -> T) -> T {
         // SAFETY: the instance is the `R::P` that `start` made, live until `stop`; a test runs one call at a time.
         f(unsafe { &mut *(self.started.handle.instance() as *mut R::P) })
+    }
+
+    /// The query part's call (`ProviderHandle::query`) with `core`: the length of the reply or a negative status.
+    pub unsafe fn query(&self, core: &FakeCore, op: u32, req: &[u8], reply: &mut [u8]) -> i32 {
+        self.handle().query(cptr(core), op, req, reply)
     }
 
     /// `Provider::stop` (the file's `fini`): the instance is gone after.

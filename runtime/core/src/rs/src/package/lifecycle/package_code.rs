@@ -8,6 +8,7 @@ use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::provider::{Declarations, Status, Step};
 use dkrt_lifecycle::{LiveSet, PackageCode, PackageGraph};
 use dkrt_sdk::OK;
+use dkrt_tables::Quiet;
 
 /// The calls into the code of packages, through the rows today's services register and the module's own `init` and `fini`.
 ///
@@ -26,6 +27,8 @@ use dkrt_sdk::OK;
 ///   every row; it is idempotent.
 /// - `can_stop` of a module asks every row `Provider::can_stop` (a routed effect refuses): the manager asks every package it would take down. `can_stop` names no
 ///   consumer. `can_stop` of a service asks its own row only.
+/// - `vacate` and `quiet` are the platform tables' part of a take-down (`crate::package::tables`): the rows the package leased or wrote are vacated before its entries are restored,
+///   and its memory is freed only when they are idle; `Stuck` rows retain it (`RtPackageMemory::retain`).
 /// - `stop` is `fini` and the rest of the unload (`Loader::package_stop`); it cannot refuse, so a record that still has a file or I/O step answers busy and the placer's
 ///   `free` repeats it.
 pub struct RtPackageCode<P: PackagePlatform, M: Images, R: Registry>(Handle<P, M, R>);
@@ -41,7 +44,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
         unsafe {
             let (s, l) = self.0.get();
             s.entries_of = None;
+            // a service's `start_in` opens its tables now (`CoreApi::table`) and at no other time
+            if let Some(t) = crate::package::tables::get() {
+                t.begin_start(package);
+            }
             let r = l.package_start(package, &mut s.flight, &mut s.entries);
+            if let Some(t) = crate::package::tables::get() {
+                t.end_start();
+            }
             s.track(package, r)?;
             s.entries_of = Some(package);
             Ok(Declarations::new())
@@ -142,6 +152,25 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
             l.package_start_dsp(package);
             true
         }
+    }
+
+    fn vacate(&mut self, package: PackageId) {
+        if let Some(t) = crate::package::tables::get() {
+            // a module's rows are free at once, a service's wait out the table's grace (`PlatformTables::remove_owner`)
+            t.vacate(package, package.0 as usize >= dkrt_abi::MAX_MODULES);
+        }
+    }
+
+    fn quiet(&mut self, package: PackageId) -> Quiet {
+        let Some(t) = crate::package::tables::get() else {
+            return Quiet::Yes;
+        };
+        let q = t.quiet(package);
+        if q == Quiet::Stuck {
+            // the manager retains the memory and the id may name another package: the stuck rows forget it
+            t.abandon(package);
+        }
+        q
     }
 
     fn stop(&mut self, package: PackageId) {

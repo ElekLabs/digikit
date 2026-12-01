@@ -162,8 +162,14 @@ mod provided {
             self.ticks += 1;
         }
     }
-    impl Query for S {
-        fn query(&self, op: u32, _: &[u8], reply: &mut [u8]) -> Result<usize, Status> {
+    impl Query<crate::ImportCore> for S {
+        fn query(
+            &self,
+            _: &crate::ImportCore,
+            op: u32,
+            _: &[u8],
+            reply: &mut [u8],
+        ) -> Result<usize, Status> {
             reply[0] = (self.id + op) as u8;
             Ok(1)
         }
@@ -314,7 +320,7 @@ fn init_starts_the_instance_before_the_row_and_a_hook_and_the_parts_reach_that_i
         "the part functions work on the instance the hook sees"
     );
     let mut reply = [0u8; 4];
-    assert_eq!(unsafe { handle.query(5, &[], &mut reply) }, 1);
+    assert_eq!(unsafe { handle.query(core, 5, &[], &mut reply) }, 1);
     assert_eq!(reply[0], (id + 5) as u8);
 
     // a second init is refused and makes no second instance

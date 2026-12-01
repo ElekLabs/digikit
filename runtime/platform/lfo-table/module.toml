@@ -141,3 +141,17 @@ lfo_fn_table = "lfo_fn"
 [[info]]
 name = "lfo_table_info"
 symbol = "lfo_table_info"
+
+# The added waves as a platform table (docs/plans/extensibility.md, 4.3): a row is the 32 samples of a wave (`lfo_table_set` takes them, 64 bytes), a vacate is `lfo_table_clear`, which gives
+# the wave the stock sine again. Both run under the interrupt mask, because the LFO tick (vector 191) and the engine task read the tables. The platform's own functions write the
+# memory, so the column has none. A wave number is the firmware's number of the row (`first` = 7).
+[[table]]
+name = "lfo_waves"
+limit = "lfo_waves"
+first = "lfo_waves.first"
+readers = ["above_ui", "irq"]
+fill = "lfo_table_set"
+vacate = "lfo_table_clear"
+devices = ["dt2", "dn2"]
+[[table.column]]
+bytes = "64"

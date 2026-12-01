@@ -3,7 +3,7 @@
 use super::*;
 use crate::package::core_api::CoreApi;
 use crate::package::fixture_provider::{table, Fixture};
-use crate::package::registry::{apply_with, check_with, each, remove_with};
+use crate::package::registry::{apply_with, check_with, each_record, remove_with};
 use dkrt_abi::provider::{
     Consumer, ConsumerId, Describe, DspPart, Provider, Records, Status, Ticker, WordSink,
 };
@@ -131,8 +131,8 @@ impl<const N: u8, C: CoreApi> Records<C> for Fake<N> {
             return Ok(());
         }
         unsafe {
-            each(c.reg, |kind, b| {
-                if kind == kind_of(N) && r == OK {
+            each_record(c.reg, |service, kind, b| {
+                if service == service_of(N) && kind == kind_of(N) && r == OK {
                     log().push(Call::Check {
                         svc: N,
                         step,
@@ -233,6 +233,11 @@ impl<const N: u8, C: CoreApi> Describe<C> for Fake<N> {
     }
 }
 
+/// The service hash of fake service `N`: the name `fake<N>` of its row.
+pub(crate) fn service_of(n: u8) -> u32 {
+    dkheader::name_hash(if n == 1 { "fake1" } else { "fake2" })
+}
+
 /// Fake service `N` owns record kind `100 + N`, a record of `8 + 4 * N` bytes.
 pub(crate) static KINDS_1: [(u32, u32); 1] = [(101, 12)];
 pub(crate) static KINDS_2: [(u32, u32); 1] = [(102, 16)];
@@ -261,13 +266,14 @@ pub(crate) fn two() -> ServiceTable {
 fn section(kinds: &[u32]) -> Vec<u8> {
     let mut v = Vec::new();
     v.extend_from_slice(&0x444b_5247u32.to_be_bytes());
-    v.extend_from_slice(&1u32.to_be_bytes());
+    v.extend_from_slice(&2u32.to_be_bytes());
     v.extend_from_slice(&1u32.to_be_bytes()); // the device
     v.extend_from_slice(&(kinds.len() as u32).to_be_bytes());
     for (i, &k) in kinds.iter().enumerate() {
         let n = 4 * (k as usize - 100);
-        v.extend_from_slice(&k.to_be_bytes());
-        v.extend_from_slice(&(8 + n as u32).to_be_bytes());
+        // the head of version 2: the service that owns the kind, the local kind and the length
+        v.extend_from_slice(&service_of((k - 100) as u8).to_be_bytes());
+        v.extend_from_slice(&(k << 16 | (8 + n as u32)).to_be_bytes());
         v.extend(core::iter::repeat(i as u8 + 1).take(n));
     }
     v
@@ -406,15 +412,15 @@ fn the_walker_refuses_a_kind_no_service_declared_and_a_wrong_length() {
         // kind 99 is no one's
         let mut bad = section(&[kind_of(1)]);
         bad[12..16].copy_from_slice(&2u32.to_be_bytes());
-        bad.extend_from_slice(&99u32.to_be_bytes());
-        bad.extend_from_slice(&8u32.to_be_bytes());
+        bad.extend_from_slice(&service_of(1).to_be_bytes());
+        bad.extend_from_slice(&(99u32 << 16 | 8).to_be_bytes());
         assert_eq!(
             check_with(two(), bad.as_ptr(), bad.len() as u32, 0, 1),
             E_FORMAT
         );
         assert!(log().is_empty());
         let mut wrong = section(&[kind_of(2)]);
-        wrong[20..24].copy_from_slice(&12u32.to_be_bytes()); // the record's length word: a kind-1 length
+        wrong[20..24].copy_from_slice(&(102u32 << 16 | 12).to_be_bytes()); // the record's kind and length word: a kind-1 length
         assert_eq!(
             check_with(two(), wrong.as_ptr(), wrong.len() as u32, 0, 1),
             E_FORMAT
@@ -597,14 +603,14 @@ mod table {
     #[test]
     fn a_table_asks_each_service_and_ands_the_clears() {
         let t = table(std::vec![a(), b("b", &[(2, 12)])]);
-        assert_eq!(t.len(1), Some(8));
-        assert_eq!(t.len(2), Some(12));
-        assert_eq!(t.len(3), None);
-        assert_eq!(
-            t.owner(2).map(|r| r.name()),
-            Some(dkneeds::keys::name_hash("b"))
-        );
-        assert!(t.owner(9).is_none());
+        let (sa, sb) = (dkheader::name_hash("a"), dkheader::name_hash("b"));
+        assert_eq!(t.len(sa, 1), Some(8));
+        assert_eq!(t.len(sb, 2), Some(12));
+        assert_eq!(t.len(sa, 3), None);
+        // a kind number is local to its service: service b has no kind 1
+        assert_eq!(t.len(sb, 1), None);
+        assert_eq!(t.owner(sb, 2).map(|r| r.name()), Some(sb));
+        assert!(t.owner(sa, 9).is_none());
         unsafe {
             assert!(!t.dsp_clear(0));
             assert!(table(std::vec![a()]).dsp_clear(0));

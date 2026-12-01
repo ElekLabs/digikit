@@ -1,8 +1,6 @@
 //! What a service file declares to the runtime in `init`: its record kinds, its row, its hook sites, slot fills and exports (the `dk_service_declare_*` imports of
 //! `sdk.toml`), and the module context `init` was called with.
 use crate::import_core::sys::{dk_provider_declare_row, dk_service_declare_patch};
-use crate::import_core::ImportCore;
-use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::ProviderRow;
 
 extern "C" {

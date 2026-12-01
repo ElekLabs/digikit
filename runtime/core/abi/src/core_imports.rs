@@ -16,11 +16,12 @@ pub use dkrt_sdk::DkrtLive;
 #[macro_export]
 macro_rules! core_imports {
     ($m:ident) => {
-        $m! {
+        // the platform-table verbs (`dkc_table*`) follow the list: they are generated from `sdk/sdk.toml` (`gen_core_tables.rs`)
+        $crate::core_table_imports! { $m, {
             // ---- the registry's rows
             fn dkc_boot_index() -> u32;
             // `out` points at 8 words; the count of keys written
-            fn dkc_keys_of(at: u32, kind: u32, out: *mut u32) -> u32;
+            fn dkc_keys_of(at: u32, service: u32, kind: u32, out: *mut u32) -> u32;
             // `out` points at 32 bytes
             fn dkc_legacy_state(out: *mut u8);
             fn dkc_legacy_state_clear() -> i32;
@@ -85,6 +86,6 @@ macro_rules! core_imports {
             // Called in `init` after `Provider::start`, beside `dk_service_declare_hook`: a patch the service takes, `len` (1, 2 or 4) bytes of `value` (big-endian, the low bytes) at the
             // patch site `site` (the `name_hash` of the `[[patch]]` name). The values are run-time facts (table addresses, counts), so they come from `start`, not from the file. A status.
             fn dk_service_declare_patch(ctx: *mut u8, site: u32, value: u32, len: u32) -> i32;
-        }
+        } }
     };
 }

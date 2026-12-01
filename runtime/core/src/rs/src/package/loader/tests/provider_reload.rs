@@ -1,6 +1,6 @@
 //! The checks of a service reload (`provider_check`, `provider_prepare`) and the teardown entries of a service (`reload_quiesce`, `reload_abort`).
 use super::*;
-use dkneeds::keys::{name_hash, Pair, Table};
+use dkheader::{name_hash, Pair, Table};
 
 const SVC_REC: usize = MAX_MODULES;
 /// The store path of the service, NUL terminated.
@@ -109,7 +109,7 @@ fn a_service_check_refuses_a_dropped_export_another_name_a_new_major_a_damaged_f
             "a consumer imports the old export by name"
         );
         let mut other = svc_with(&[("dk_svctest_ping", 8)], 0x000802);
-        other[dkneeds::H_NAME as usize] = b'z';
+        other[dkheader::H_NAME as usize] = b'z';
         seal(&mut other);
         assert_eq!(check(&mut l, other), E_FORMAT);
         assert_eq!(
@@ -121,7 +121,7 @@ fn a_service_check_refuses_a_dropped_export_another_name_a_new_major_a_damaged_f
         bad[0] ^= 1;
         assert_eq!(check(&mut l, bad), E_FORMAT);
         let mut dsp = svc_with(&[("dk_svctest_ping", 8)], 0x000802);
-        put(&mut dsp, dkneeds::H_DSP_SIZE, 64);
+        put(&mut dsp, dkheader::H_DSP_SIZE, 64);
         seal(&mut dsp);
         assert_eq!(
             check(&mut l, dsp),
@@ -186,9 +186,9 @@ fn a_service_prepare_keeps_the_new_table_for_the_graph_and_a_check_does_not() {
         assert_eq!(l.provider_check(SVC_REC, SVC_PATH0.as_ptr()), OK);
         assert_eq!(l.found.table(0), &old[..], "the check keeps the old table");
         assert_eq!(l.provider_prepare(SVC_REC, SVC_PATH0.as_ptr()), OK);
-        let kept = Keys::parse(l.found.table(0)).unwrap();
+        let kept = PackageHeader::parse(l.found.table(0)).unwrap();
         assert!(
-            kept.words(dkneeds::keys::tag::EXPORTS, 1).is_some(),
+            kept.words(dkheader::tag::EXPORTS, 1).is_some(),
             "the table of the new file"
         );
         // a file that changed since the check is held to the same rules

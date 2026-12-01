@@ -12,7 +12,7 @@
 /// compares), and the commit drops the declarations of entries that are not this device's. An unknown key or word is refused at pack time.
 ///
 /// After `parts`: `hooks = [...]`, `fills = [...]`, `patches = [...]`, `exports = gen_exports::exports()` (the list `patchkit gen` writes for a service with `provided` imports in `sdk/sdk.toml`:
-/// `[(name hash, entry); N]`) or, only in tests (`patchkit service-check` refuses it in a service crate), `exports = [("dk_param_get", fw::dk_param_get), ...]` (name, function: declared with the
+/// `[(name hash, entry); N]`) or, only in tests (`patchkit service-check` refuses it in a service crate), `exports = [("dk_machine_param_get", fw::dk_machine_param_get), ...]` (name, function: declared with the
 /// hash of the name) and `tick = f` (`unsafe extern "C" fn(*mut u8)`, the file's `tick`: once per UI pass, with the module context; only after `exports`), each optional list in this order.
 /// `patches = [("name", 4, f), ...]` lists the patches of the service (`[[patch]]` of its module.toml): the name of the patch, its length (1, 2 or 4, the length of the site in the port file) and
 /// `f`, a `fn(&Service) -> u32` that gives the bytes (the low `len` of the value) from the instance `Provider::start_in` made, so a table address or a count computed in `start` goes in.
@@ -244,7 +244,7 @@ macro_rules! service {
     };
     (@part_table Query, $svc:ty, $kinds:expr) => {
         static DK_SVC_QUERY: $crate::dkrt_abi::provider::QueryV1 =
-            $crate::dkrt_abi::provider::QueryV1::of_in::<$svc, DkSvcEnter>();
+            $crate::dkrt_abi::provider::QueryV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
     };
     (@part_table Describe, $svc:ty, $kinds:expr) => {
         static DK_SVC_DESCRIBE: $crate::dkrt_abi::provider::DescribeV1 =
@@ -326,7 +326,7 @@ macro_rules! service {
             if instance.is_null() {
                 return $crate::dkrt_sdk::E_MISSING;
             }
-            (DK_SVC_QUERY.query)(instance as *mut core::ffi::c_void, op, req, req_len, reply, reply_len)
+            (DK_SVC_QUERY.query)(instance as *mut core::ffi::c_void, &$crate::ImportCore as *const $crate::ImportCore as *const core::ffi::c_void, op, req, req_len, reply, reply_len)
         }
     };
     (@resident_query_of [$other:ident $(, $rest:ident)*] $svc:ty) => {

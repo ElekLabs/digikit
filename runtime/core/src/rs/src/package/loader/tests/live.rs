@@ -25,11 +25,12 @@ fn a_reload_check_accepts_a_file_that_keeps_the_keys_and_changes_nothing() {
         assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Fini(..))));
         assert_eq!(
             l.table_len[0],
-            dkneeds::keys::table_size(&dkneeds::keys::Table {
-                keys: &[dkneeds::keys::KeyGroup {
-                    kind: dkneeds::KIND_MACHINE,
-                    keys: &[1, 2]
-                }],
+            dkheader::table_size(&dkheader::Table {
+                groups: &[dkheader::Group::of_kind(
+                    dkheader::SERVICE_MACHINE,
+                    dkheader::KIND_MACHINE,
+                    &[1, 2]
+                )],
                 ..Default::default()
             }),
             "the old table stays"
@@ -192,7 +193,15 @@ fn a_reload_loads_the_new_file_into_the_old_record_and_can_be_repeated() {
             );
             assert_eq!(crate::package::entry::tick_of(0), st().modules[0].base + 8);
             let mut out = [0u32; 8];
-            assert_eq!(l.keys_of(0, dkneeds::KIND_MACHINE, &mut out), keys.len());
+            assert_eq!(
+                l.keys_of(
+                    0,
+                    dkheader::SERVICE_MACHINE,
+                    dkheader::KIND_MACHINE,
+                    &mut out
+                ),
+                keys.len()
+            );
             assert_eq!(out[..keys.len()], *keys);
             assert_eq!(st().modules[1].used, 1, "the other module is untouched");
         }
@@ -359,7 +368,7 @@ fn a_module_over_half_the_arena_is_not_refused_for_counting_itself_twice() {
         let mut l = live_a();
         let own = own_use(0);
         assert!(
-            own.0 >= dkneeds::arena_block(32).unwrap(),
+            own.0 >= dkheader::arena_block(32).unwrap(),
             "the image block of the module is counted"
         );
         // an arena that the module fills to 60 percent
@@ -404,7 +413,7 @@ fn a_reload_load_checks_the_name_and_the_keys_of_the_bytes_it_loads() {
         let table_before = (l.table_len[0], l.tables[0]);
         // the file is replaced while the module drains: one that drops a key, one of another module, one whose table is gone
         let mut hollow = keyed_file(b'a', &[1, 2]);
-        put(&mut hollow, dkneeds::H_REG_SIZE, 0);
+        put(&mut hollow, dkheader::H_REG_SIZE, 0);
         seal(&mut hollow);
         for (what, f, want) in [
             ("a dropped key", keyed_file(b'a', &[2]), E_RELOAD_KEYS),
@@ -499,7 +508,15 @@ fn a_live_load_takes_the_record_of_the_given_index_and_the_check_changes_nothing
         );
         assert_eq!(crate::package::entry::tick_of(4), st().modules[4].base + 8);
         let mut out = [0u32; 8];
-        assert_eq!(l.keys_of(4, dkneeds::KIND_MACHINE, &mut out), 1);
+        assert_eq!(
+            l.keys_of(
+                4,
+                dkheader::SERVICE_MACHINE,
+                dkheader::KIND_MACHINE,
+                &mut out
+            ),
+            1
+        );
         assert_eq!(out[0], 9);
         assert_eq!(crate::package::boot_idx::get(), u32::MAX);
         // the module that was live is untouched, and both are live at their indices
@@ -600,12 +617,20 @@ fn a_live_load_that_fails_leaves_the_index_free_and_the_next_load_works() {
             "nothing leaked: the image block of module a only"
         );
         let mut out = [0u32; 8];
-        assert_eq!(l.keys_of(1, dkneeds::KIND_MACHINE, &mut out), 0);
+        assert_eq!(
+            l.keys_of(
+                1,
+                dkheader::SERVICE_MACHINE,
+                dkheader::KIND_MACHINE,
+                &mut out
+            ),
+            0
+        );
         assert_eq!(crate::package::boot_idx::get(), u32::MAX);
         // a file that is torn between the check and the load is refused at the load
         l.m.init = Init::Ok;
         let mut hollow = keyed_file(b'b', &[9]);
-        put(&mut hollow, dkneeds::H_REG_SIZE, 0);
+        put(&mut hollow, dkheader::H_REG_SIZE, 0);
         seal(&mut hollow);
         l.m.files
             .insert(PATH_B[..PATH_B.len() - 1].to_vec(), hollow);
@@ -650,7 +675,7 @@ fn a_load_after_the_boot_needs_the_live_phase_and_a_provider_record_is_never_loa
 #[test]
 fn a_live_check_answers_e_missing_for_a_service_nobody_provides_before_it_looks_at_the_files_imports(
 ) {
-    use dkneeds::keys::{name_hash, write_table, KeyGroup, Need, Table};
+    use dkheader::{name_hash, write_table, Need, Table};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let mut l = live_a_with_b();
@@ -660,18 +685,19 @@ fn a_live_check_answers_e_missing_for_a_service_nobody_provides_before_it_looks_
             v.truncate(v.len() - 8);
             let t = Table {
                 needs,
-                keys: &[KeyGroup {
-                    kind: dkneeds::KIND_MACHINE,
-                    keys: &[5],
-                }],
+                groups: &[dkheader::Group::of_kind(
+                    dkheader::SERVICE_MACHINE,
+                    dkheader::KIND_MACHINE,
+                    &[5],
+                )],
                 ..Default::default()
             };
             let at = v.len();
-            v.resize(at + dkneeds::keys::table_size(&t), 0);
+            v.resize(at + dkheader::table_size(&t), 0);
             write_table(&t, &mut v[at..]).unwrap();
             let n = (v.len() - at) as u32;
-            put(&mut v, dkneeds::H_REG_SIZE, n);
-            v[dkneeds::H_NAME as usize] = b'c';
+            put(&mut v, dkheader::H_REG_SIZE, n);
+            v[dkheader::H_NAME as usize] = b'c';
             seal(&mut v);
             v
         };
@@ -718,7 +744,7 @@ unsafe fn card_without_the_service() -> Fake {
     l.m.files
         .insert(SVC_PATH.to_vec(), service_file(&svc_table(), 0));
     let mut b = consumer_file(&user_table());
-    b[dkneeds::H_NAME as usize] = b'b';
+    b[dkheader::H_NAME as usize] = b'b';
     seal(&mut b);
     l.m.files.insert(PATH_B[..PATH_B.len() - 1].to_vec(), b);
     l.reset_plan();
@@ -823,7 +849,7 @@ fn an_unrelated_missing_import_refuses_early_even_when_a_found_service_is_not_up
         let mut l = card_without_the_service();
         let _rt = boot_selection(&mut l, &[PATH]);
         let mut b = consumer_file_with_import(&user_table(), b"dk_nobody_exports_this");
-        b[dkneeds::H_NAME as usize] = b'b';
+        b[dkheader::H_NAME as usize] = b'b';
         seal(&mut b);
         l.m.files.insert(PATH_B[..PATH_B.len() - 1].to_vec(), b);
         assert_eq!(l.live_check_load(1, PATH_B.as_ptr(), &wide()), E_IMPORT);

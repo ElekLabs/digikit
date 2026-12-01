@@ -44,7 +44,7 @@ conflicts = []
 [[gen]]
 kind = "gas"
 path = "build/gen/device-{dev}.inc"
-uses = ["DEVICE_ID", "ROWS_*", "PROFILE_*", "DYN_TYPE_FIRST", "DYN_TYPES"]
+uses = ["DEVICE_ID", "ROWS_*", "PROFILE_*", "DYN_TYPE_FIRST", "DYN_TYPES", "MACHINE_TYPE_ROWS"]
 
 [targets]
 "dt2-1.17" = "experimental"
@@ -55,7 +55,7 @@ uses = ["DEVICE_ID", "ROWS_*", "PROFILE_*", "DYN_TYPE_FIRST", "DYN_TYPES"]
 name = "params"
 devices = ["dt2"]
 first = "image.u32(cf.param.fn.value_class + 6)"      # the immediate of `cmpi.l #count,D0` in the accessor: the stock row count
-max = 64
+max = 128
 region = "cf.expansion"
 
 [[registry.field]]
@@ -86,7 +86,7 @@ kind = "u32"
 name = "params"
 devices = ["dn2", "st"]
 first = "image.u32(cf.param.fn.value_class + 6)"      # the immediate of `cmpi.l #count,D0` in the accessor: the stock row count
-max = 64
+max = 128
 region = "cf.expansion"
 
 [[registry.field]]
@@ -503,6 +503,56 @@ max = 0
 default = 0
 devices = ["dt2", "dn2"]
 
+# The gap rows of the parameter table, one past the blocks: what a free row is. A vacate of the platform table copies them (docs/plans/extensibility.md 4.1); they are made as the free rows
+# of their block are, so a fill and a vacate leave a row as the image had it. `gp1`: the machine parameters' (block 1), `gp2`: the effect and send rows' (blocks 2 and 3).
+[[entry]]
+registry = "params"
+id = "gp1"
+name = ""
+short = ""
+template = 0xd1
+slot = 0
+min = 0
+max = 0
+default = 0
+devices = ["dt2"]
+
+[[entry]]
+registry = "params"
+id = "gp1"
+name = ""
+short = ""
+template = 0xd5
+slot = 25
+min = 0
+max = 0
+default = 0
+devices = ["dn2"]
+
+[[entry]]
+registry = "params"
+id = "gp1"
+name = ""
+short = ""
+template = 0xd5
+slot = 6
+min = 0
+max = 0
+default = 0
+devices = ["st"]
+
+[[entry]]
+registry = "params"
+id = "gp2"
+name = ""
+short = ""
+template = 0x75
+slot = 0
+min = 0
+max = 0
+default = 0
+devices = ["dt2", "dn2"]
+
 # ---- rows_info -----------------------------------------------------------------------------------------------------------
 
 [[object]]
@@ -627,8 +677,10 @@ devices = ["dt2", "dn2"]
 [[registry]]
 name = "machines"
 first = "image.u8(cf.machine.fn.dispatch + 1) + 1"   # `moveq #last,D1` of the dispatch: the stock type count
-max = 32
+max = 96
 region = "cf.expansion"
+# The platform table `machine_types` (below) has `machine_type_rows` rows from the first run-time type: the types behind `last` are gap rows (the DSP has no voice row for them yet)
+reserve_limit = "machine_type_rows"
 # Permanent type numbers (types.toml, finding 02 "Stable machine type numbers"): a machine's type is its number in that
 # table, never "the k-th selected machine". A number nobody selected is a gap row: a clone of type 0 that the machine
 # list does not show (position 0xffffffff) and nobody can pick; a stored project that names it plays as type 0.
@@ -736,6 +788,8 @@ devices = ["dn2"]
 first = "0"
 max = 32
 region = "cf.expansion"
+# name and title are std::string pointers: an empty one (a free row, the gap row) points at a static rep (refcount -1) like the service's free page row writes, never at a bare NUL behind the row
+static_empty_rep = true
 
 [[registry.field]]
 name = "name"
@@ -1433,69 +1487,179 @@ short = ""
 clone_of = 0
 devices = ["dt2", "dn2"]
 
-# The pages of a device that has them: one per machine at most (8). A free row names a machine no type has (0x7fffffff, not -1: a track
+# The pages of a device that has them: one per machine at most (`page_rows`, 16). A free row names a machine no type has (0x7fffffff, not -1: a track
 # without a sound reads -1), so the page code does not see it; `pages.dpg<N>.index` is the row.
 [[entry]]
 registry = "pages"
-id = "dpg0"
+id = "dpg"
+count = "page_rows"
 name = ""
 title = ""
 machine = 0x7fffffff
 devices = ["dn2"]
 
+# The gap row of the page rows, behind the last: the fallback row of the platform table `page_rows` (what a free row is; it names no machine and no text).
 [[entry]]
 registry = "pages"
-id = "dpg1"
+id = "gpg"
 name = ""
 title = ""
 machine = 0x7fffffff
 devices = ["dn2"]
 
-[[entry]]
-registry = "pages"
-id = "dpg2"
-name = ""
-title = ""
-machine = 0x7fffffff
-devices = ["dn2"]
+# ---- the platform tables (docs/plans/extensibility.md, sections 3.3 and 4.3) ---------------------------------------------------------------------------
+# Each table below is one descriptor in the image (`patchkit apply` writes it and the row-state reserve behind it; the runtime binds it at boot). A column is a firmware array indexed by the
+# firmware's number of the row, `base` the address of its row `origin` (default 0), and `vacant` the number of the row of that array that holds the vacant value: the gap, template or
+# fallback row of the image, which no service writes. The first column is the one the firmware reads to find the row. The row before the first run-time type is a gap row of every
+# machine array (types.toml: its number is never allocated).
 
-[[entry]]
-registry = "pages"
-id = "dpg3"
-name = ""
-title = ""
-machine = 0x7fffffff
-devices = ["dn2"]
+# machine_types: the dispatch row, the names, the permission, the per-type byte, the page map and the boot-built reverse maps of a type, as far as the device has them.
+[[table]]
+name = "machine_types"
+limit = "machine_type_rows"
+first = "machines.dyn16.index"
+readers = ["task", "ui", "above_ui", "irq"]
+grace = 4   # provisional: the grace in UI passes for a table with a task reader is settled by the Phase 1 device batch (docs/plans/extensibility.md O2)
+devices = ["dt2"]
+[[table.column]]
+base = "machines.rows"
+origin = "machines.first"
+bytes = "machines.row_size"
+vacant = "machines.dyn16.index - 1"
+[[table.column]]
+base = "mf_names"
+bytes = "12"
+vacant = "machines.dyn16.index - 1"
+[[table.column]]
+base = "mf_permit"
+bytes = "4"
+vacant = "machines.dyn16.index - 1"
+[[table.column]]
+base = "mf_pertype"
+bytes = "1"
+vacant = "machines.dyn16.index - 1"
 
-[[entry]]
-registry = "pages"
-id = "dpg4"
-name = ""
-title = ""
-machine = 0x7fffffff
+[[table]]
+name = "machine_types"
+limit = "machine_type_rows"
+first = "machines.dyn16.index"
+readers = ["task", "ui", "above_ui", "irq"]
+grace = 4   # provisional: the grace in UI passes for a table with a task reader is settled by the Phase 1 device batch (docs/plans/extensibility.md O2)
 devices = ["dn2"]
+[[table.column]]
+base = "machines.rows"
+origin = "machines.first"
+bytes = "machines.row_size"
+vacant = "machines.dyn16.index - 1"
+[[table.column]]
+base = "mf_names"
+bytes = "12"
+vacant = "machines.dyn16.index - 1"
+[[table.column]]
+base = "mf_permit"
+bytes = "4"
+vacant = "machines.dyn16.index - 1"
 
-[[entry]]
-registry = "pages"
-id = "dpg5"
-name = ""
-title = ""
-machine = 0x7fffffff
+[[table]]
+name = "machine_types"
+limit = "machine_type_rows"
+first = "machines.dyn64.index"
+readers = ["task", "ui", "above_ui", "irq"]
+grace = 4   # provisional: the grace in UI passes for a table with a task reader is settled by the Phase 1 device batch (docs/plans/extensibility.md O2)
+devices = ["st"]
+[[table.column]]
+base = "machines.rows"
+origin = "machines.first"
+bytes = "machines.row_size"
+vacant = "machines.dyn64.index - 1"
+[[table.column]]
+base = "mf_names"
+bytes = "8"
+vacant = "machines.dyn64.index - 1"
+[[table.column]]
+base = "mf_permit"
+bytes = "4"
+vacant = "machines.dyn64.index - 1"
+[[table.column]]
+base = "mf_pertype"
+bytes = "1"
+vacant = "machines.dyn64.index - 1"
+[[table.column]]
+base = "mf_pagemap"
+bytes = "132"
+vacant = "machines.dyn64.index - 1"
+[[table.column]]
+base = "mf_ram_a"
+bytes = "40"
+vacant = "machines.dyn64.index - 1"
+[[table.column]]
+base = "mf_ram_b"
+bytes = "40"
+vacant = "machines.dyn64.index - 1"
+[[table.column]]
+base = "mf_ram_c"
+bytes = "40"
+vacant = "machines.dyn64.index - 1"
+
+# param_rows: one 60-byte row of the firmware's parameter table (52 on the peer-CPU device: `[rows] recipe` words of the device file), in three blocks: the machines' rows, the effects' and the sends'.
+[[table]]
+name = "param_rows.machine"
+limit = "rows_b1"
+first = "params.dp0.index"
+readers = ["task", "ui", "above_ui"]
+grace = 4   # provisional: the grace in UI passes for a table with a task reader is settled by the Phase 1 device batch (docs/plans/extensibility.md O2)
+devices = ["dt2", "dn2"]
+[[table.column]]
+base = "pf_table"
+bytes = "60"
+vacant = "params.gp1.index"
+
+[[table]]
+name = "param_rows.machine"
+limit = "rows_b1"
+first = "params.dp0.index"
+readers = ["task", "ui", "above_ui"]
+grace = 4   # provisional: the grace in UI passes for a table with a task reader is settled by the Phase 1 device batch (docs/plans/extensibility.md O2)
+devices = ["st"]
+[[table.column]]
+base = "pf_table"
+bytes = "52"
+vacant = "params.gp1.index"
+
+[[table]]
+name = "param_rows.fx"
+limit = "rows_b2"
+first = "params.fp0.index"
+readers = ["task", "ui", "above_ui"]
+grace = 4   # provisional: the grace in UI passes for a table with a task reader is settled by the Phase 1 device batch (docs/plans/extensibility.md O2)
+devices = ["dt2", "dn2"]
+[[table.column]]
+base = "pf_table"
+bytes = "60"
+vacant = "params.gp2.index"
+
+[[table]]
+name = "param_rows.send"
+limit = "rows_b3"
+first = "params.fs0.index"
+readers = ["task", "ui", "above_ui"]
+grace = 4   # provisional: the grace in UI passes for a table with a task reader is settled by the Phase 1 device batch (docs/plans/extensibility.md O2)
+devices = ["dt2", "dn2"]
+[[table.column]]
+base = "pf_table"
+bytes = "60"
+vacant = "params.gp2.index"
+
+# page_rows: one row of the relocated page table (only a device with page rows has it), 84 bytes.
+[[table]]
+name = "page_rows"
+limit = "page_rows"
+first = "pages.dpg0.index"
+readers = ["task", "ui"]
+grace = 4   # provisional: the grace in UI passes for a table with a task reader is settled by the Phase 1 device batch (docs/plans/extensibility.md O2)
 devices = ["dn2"]
-
-[[entry]]
-registry = "pages"
-id = "dpg6"
-name = ""
-title = ""
-machine = 0x7fffffff
-devices = ["dn2"]
-
-[[entry]]
-registry = "pages"
-id = "dpg7"
-name = ""
-title = ""
-machine = 0x7fffffff
-devices = ["dn2"]
-
+[[table.column]]
+base = "pages.rows"
+origin = "pages.first"
+bytes = "pages.row_size"
+vacant = "pages.gpg.index"

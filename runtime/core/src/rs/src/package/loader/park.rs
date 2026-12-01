@@ -6,7 +6,7 @@
 //! behind the place is firmware, not port data, and the same on both devices: the queue's semaphore waiter is at `queue + 0xc` (the kernel's queue), the BgWorker's job semaphore
 //! is at `object + 0x14` and its waiter at `object + 0x18`, the object being what the singleton cell holds.
 use super::install::{Gate, Park, PARKS_MAX};
-use dkneeds::keys::{name_hash_bytes, Keys, FLAG_ABSENT, NAME_FW};
+use dkheader::{name_hash_bytes, PackageHeader, FLAG_ABSENT, NAME_FW};
 
 /// One task: the names of its TCB and of its wait place, and how to get from the place to the waiter word.
 struct Task {
@@ -54,7 +54,7 @@ pub(super) struct TaskParks {
 impl TaskParks {
     /// Read the facts from the port file `keys` (`None`: no port file). A name the firmware lacks (`FLAG_ABSENT`: a device without that task) leaves the task out; a name the
     /// port file does not list makes the facts unknown.
-    pub(super) fn read(keys: Option<&Keys>) -> TaskParks {
+    pub(super) fn read(keys: Option<&PackageHeader>) -> TaskParks {
         let mut out = TaskParks {
             items: [Park {
                 tcb: 0,

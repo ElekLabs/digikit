@@ -6,15 +6,11 @@ extern crate std;
 pub mod contract;
 mod driver;
 pub mod hook_context;
-mod park_clock;
 mod pool;
 mod provider_driver;
 pub mod routes;
-mod row_store;
 mod storage;
 mod subject;
-#[cfg(test)]
-mod table_contract;
 use core::cell::{Cell, RefCell};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::DspState;
@@ -23,12 +19,12 @@ use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_link::fake::{link, FakeLink};
 use dkrt_link::Link;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
+pub use dkrt_table_fakes::{FakeClock, FakeRows, Write};
+use dkrt_tables::{PlatformTables, Row, ServiceTables, TableCall, TableDesc};
 pub use driver::{Driver, Subject};
-pub use park_clock::FakeClock;
 pub use provider_driver::{
     provider_contract, start_boxed, Provided, ProviderDriver, Recipe, RowBuilder, Started,
 };
-pub use row_store::{FakeRows, Write};
 use std::boxed::Box;
 use std::string::String;
 use std::vec::Vec;
@@ -161,8 +157,8 @@ pub struct FakeCore {
     pub boot_index: Cell<u32>,
     /// What `CoreApi::live_op` answers (0: no reload runs).
     pub live_op: Cell<u32>,
-    /// What `CoreApi::keys_of` hands out: (selection index, kind, keys). Set with `set_keys`; no entry: none.
-    pub keys: RefCell<Vec<(u32, u32, Vec<u32>)>>,
+    /// What `CoreApi::keys_of` hands out: (selection index, service, kind, keys). Set with `set_keys`; no entry: none.
+    pub keys: RefCell<Vec<(u32, u32, u32, Vec<u32>)>>,
     /// The bytes `CoreApi::legacy_state` hands out; `legacy_state_clear` zeroes them (and answers `legacy_clear_result`).
     pub legacy: Cell<[u8; 32]>,
     pub legacy_clear_result: Cell<i32>,
@@ -205,14 +201,15 @@ pub struct FakeCore {
     jobs: RefCell<Vec<FakeJob>>,
     next_job: Cell<u32>,
     dsp: *mut DspState,
+    tables: RefCell<ServiceTables<'static, FakeRows, FakeClock>>,
 }
 
 impl FakeCore {
-    /// The module at selection index `at` provides these keys of record kind `kind` (`CoreApi::keys_of`).
-    pub fn set_keys(&self, at: u32, kind: u32, keys: &[u32]) {
+    /// The module at selection index `at` provides these keys of the local record kind `kind` of `service` (`CoreApi::keys_of`).
+    pub fn set_keys(&self, at: u32, service: u32, kind: u32, keys: &[u32]) {
         let mut k = self.keys.borrow_mut();
-        k.retain(|(a, kd, _)| !(*a == at && *kd == kind));
-        k.push((at, kind, keys.to_vec()));
+        k.retain(|(a, s, kd, _)| !(*a == at && *s == service && *kd == kind));
+        k.push((at, service, kind, keys.to_vec()));
     }
 
     /// The image has the table `rows_info` with these words (word 0, the magic, and word 1, the version, are set here): `dkrt_svc_rows::rows_info` finds it through `CoreApi::info`.
@@ -322,8 +319,32 @@ impl FakeCore {
             jobs: RefCell::new(Vec::new()),
             next_job: Cell::new(0),
             dsp,
+            tables: RefCell::new(ServiceTables::new(
+                PlatformTables::bind_all([]).expect("no tables"),
+                FakeRows::new(0xee),
+                FakeClock::default(),
+            )),
         }
     }
+    /// The image has these platform tables over `FakeRows` whose vacant byte is `vacant` (`CoreApi::table*`); the row state blocks are leaked. Replaces the tables so far.
+    pub fn set_tables(&self, descs: &[TableDesc], vacant: u8) {
+        let bound = descs.iter().map(|d| {
+            let rows: &'static mut [Row] =
+                Box::leak(std::vec![Row::FREE; d.capacity() as usize].into_boxed_slice());
+            (*d, rows)
+        });
+        *self.tables.borrow_mut() = ServiceTables::new(
+            PlatformTables::bind_all(bound).expect("the test tables bind"),
+            FakeRows::new(vacant),
+            FakeClock::default(),
+        );
+    }
+
+    /// The tables of the image: the lifecycle's verbs (`begin_start`, `vacate`, `sweep`, `quiet`), the rows written (`writer`) and the UI passes (`clock`).
+    pub fn tables(&self) -> core::cell::RefMut<'_, ServiceTables<'static, FakeRows, FakeClock>> {
+        self.tables.borrow_mut()
+    }
+
     pub fn calls(&self) -> Vec<ServiceCall> {
         self.calls.borrow().clone()
     }
@@ -419,20 +440,89 @@ impl dkrt_abi::mem::FwMem for FakeCore {
 }
 
 impl CoreApi for FakeCore {
+    // ---- the platform tables (the real `ServiceTables` over `FakeRows`)
+    fn table(&self, name: u32) -> i32 {
+        self.tables.borrow_mut().call(TableCall::Open { name })
+    }
+    fn table_info(&self, handle: u32) -> Result<dkrt_abi::table_info::TableInfo, i32> {
+        self.tables
+            .borrow_mut()
+            .info(dkrt_tables::TableHandle::from_wire(handle))
+            .map_err(|e| e.status())
+    }
+    fn table_add(&self, handle: u32, consumer: u8, key: u32, row: &[u8]) -> i32 {
+        self.tables.borrow_mut().call(TableCall::Add {
+            handle,
+            consumer,
+            key,
+            row,
+        })
+    }
+    fn table_add_at(&self, handle: u32, at: u32, consumer: u8, key: u32, row: &[u8]) -> i32 {
+        self.tables.borrow_mut().call(TableCall::AddAt {
+            handle,
+            at,
+            consumer,
+            key,
+            row,
+        })
+    }
+    fn table_hold(&self, handle: u32, at: u32, key: u32, row: &[u8]) -> i32 {
+        self.tables.borrow_mut().call(TableCall::Hold {
+            handle,
+            at,
+            key,
+            row,
+        })
+    }
+    fn table_hold_free(&self, handle: u32, key: u32, row: &[u8]) -> i32 {
+        self.tables
+            .borrow_mut()
+            .call(TableCall::HoldFree { handle, key, row })
+    }
+    fn table_park(&self, handle: u32, at: u32, row: &[u8]) -> i32 {
+        self.tables
+            .borrow_mut()
+            .call(TableCall::Park { handle, at, row })
+    }
+    fn table_put(&self, handle: u32, at: u32, column: u8, bytes: &[u8]) -> i32 {
+        self.tables.borrow_mut().call(TableCall::Put {
+            handle,
+            at,
+            column,
+            bytes,
+        })
+    }
+    fn table_release(&self, handle: u32, at: u32) -> i32 {
+        self.tables
+            .borrow_mut()
+            .call(TableCall::Release { handle, at })
+    }
+    fn table_row(&self, handle: u32, key: u32) -> i32 {
+        self.tables
+            .borrow_mut()
+            .call(TableCall::Row { handle, key })
+    }
+    fn table_consumer(&self, handle: u32, at: u32) -> u8 {
+        self.tables
+            .borrow_mut()
+            .call(TableCall::Consumer { handle, at })
+            .max(0) as u8
+    }
     fn boot_index(&self) -> u32 {
         self.boot_index.get()
     }
     fn live_op(&self) -> u32 {
         self.live_op.get()
     }
-    fn keys_of(&self, at: u32, kind: u32, out: &mut [u32; 8]) -> usize {
+    fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
         match self
             .keys
             .borrow()
             .iter()
-            .find(|(a, k, _)| *a == at && *k == kind)
+            .find(|(a, s, k, _)| *a == at && *s == service && *k == kind)
         {
-            Some((_, _, v)) => {
+            Some((_, _, _, v)) => {
                 let n = v.len().min(8);
                 out[..n].copy_from_slice(&v[..n]);
                 n
@@ -754,7 +844,7 @@ impl Fw for FakeFw {
     }
 }
 
-/// `dkneeds::keys::name_hash`: FNV-1a 32 of a name.
+/// `dkheader::name_hash`: FNV-1a 32 of a name.
 fn fnv1a(name: &str) -> u32 {
     let mut h: u32 = 0x811c_9dc5;
     for b in name.bytes() {

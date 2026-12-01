@@ -274,7 +274,7 @@ pub fn rows() -> &'static [ProviderHandle] {
 
 /// Whether the row of the service named `name` is in the table now.
 pub fn has(name: &str) -> bool {
-    let hash = dkneeds::keys::name_hash(name);
+    let hash = dkheader::name_hash(name);
     rows().iter().any(|r| r.name() == hash)
 }
 

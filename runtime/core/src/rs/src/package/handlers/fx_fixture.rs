@@ -19,7 +19,7 @@ pub(crate) fn reset_rows() {
     dkrt_svc_fx::rows::reset()
 }
 
-/// The builder call `dk_module_ctx_add_fx` of the module whose context is `ctx` (its `init` is open), for the effect of `index` of its header table.
+/// The builder call `dk_fx_add` of the module whose context is `ctx` (its `init` is open), for the effect of `index` of its header table.
 pub(crate) unsafe fn add_fx(ctx: *mut u8, index: u32) {
     dks_decls::fx_add_fx(ctx, index);
 }

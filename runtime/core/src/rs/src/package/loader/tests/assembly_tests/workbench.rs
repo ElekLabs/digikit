@@ -16,8 +16,8 @@ const GAIN: u8 = 1;
 const MODE: u8 = 3;
 
 fn descriptor_offset(file: &[u8], descriptor: &[u8]) -> usize {
-    let image_off = be(file, dkneeds::H_IMAGE_OFF) as usize;
-    let image_size = be(file, dkneeds::H_IMAGE_SIZE) as usize;
+    let image_off = be(file, dkheader::H_IMAGE_OFF) as usize;
+    let image_size = be(file, dkheader::H_IMAGE_SIZE) as usize;
     let image = &file[image_off..image_off + image_size];
 
     // The pack has no symbol for the generated static array. Locate the
@@ -50,7 +50,7 @@ fn packed_queries(dev: Dev, file: &[u8], leaf: &str) -> Builder {
         table["addr"].as_u64().unwrap() as usize,
         table["size"].as_u64().unwrap() as usize,
     );
-    let base = be(file, dkneeds::H_IMAGE_OFF) as usize + addr;
+    let base = be(file, dkheader::H_IMAGE_OFF) as usize + addr;
     let count = size / WIRE_ENTRY_SIZE;
     assert!(
         count <= QUERIES_MAX,

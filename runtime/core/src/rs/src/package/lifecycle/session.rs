@@ -1,4 +1,5 @@
 use super::carried_state::CarriedState;
+use super::pool_sheet::PoolSheet;
 use super::{RtColdFire, RtInstallers, RtLinker, RtPackageCode, RtPackageMemory, RtSharc};
 use crate::package::admission::Admission;
 use crate::package::loader::discover::PATH_CAP;
@@ -53,6 +54,8 @@ pub struct Session<P: PackagePlatform, M: Images, R: Registry> {
     pub(super) stop_busy: [bool; REC_MAX],
     /// The packages whose memory `free` could not release (a file or I/O step of the record still runs).
     pub(super) retained: [bool; REC_MAX],
+    /// The packages whose block stays placed until restart because their platform-table rows never settled (`PackageMemory::retain`).
+    pub(super) kept: [bool; REC_MAX],
     /// The packages that are active and whose DSP part `start_dsp` has not started yet.
     pub(crate) dsp_wanted: [bool; REC_MAX],
     /// The rules of the core over the packages admitted so far (`Manifest::admit`): the boot's, or a live load's seeded from the live set.
@@ -68,6 +71,8 @@ pub struct Session<P: PackagePlatform, M: Images, R: Registry> {
     pub(super) outcome: [Outcome; REC_MAX],
     /// The state a reload of a service carries to its next copy.
     pub(super) carried: CarriedState,
+    /// The pools and claims of the header tables, as the manifest hands them to the ledger (`RtManifest::reread` fills it).
+    pub(super) sheet: PoolSheet,
 }
 
 /// A pointer to a [`Session`], held by each seam.
@@ -127,6 +132,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
         addr_of_mut!((*out).payloads).write(PayloadWalk::new());
         addr_of_mut!((*out).stop_busy).write([false; REC_MAX]);
         addr_of_mut!((*out).retained).write([false; REC_MAX]);
+        addr_of_mut!((*out).kept).write([false; REC_MAX]);
         addr_of_mut!((*out).dsp_wanted).write([false; REC_MAX]);
         addr_of_mut!((*out).admission).write(Admission::new(&[]));
         addr_of_mut!((*out).reasons).write(REASONS);
@@ -135,6 +141,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
         addr_of_mut!((*out).numbered).write(true);
         addr_of_mut!((*out).outcome).write(OUTCOMES);
         addr_of_mut!((*out).carried).write(CarriedState::NEW);
+        PoolSheet::init(addr_of_mut!((*out).sheet));
     }
 
     /// The placer, linker, host and installers of one manager (the manifest is built beside them, `RtManifest::of`).
@@ -236,6 +243,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
             self.stop_busy[rec] = l.package_stop(package) != dkrt_sdk::OK;
         }
         self.retained[rec] = self.stop_busy[rec] || !l.package_free(package);
+    }
+
+    /// Whether the block of `package` stays placed until restart (its rows are stuck).
+    pub fn kept(&self, package: PackageId) -> bool {
+        self.kept[package.0 as usize]
     }
 
     /// Whether the memory of `package` is still held after its `free`.

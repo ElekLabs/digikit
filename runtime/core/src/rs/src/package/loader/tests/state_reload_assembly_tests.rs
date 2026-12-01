@@ -25,13 +25,23 @@ unsafe fn watch() {
 
 /// The count of the running copy, asked through the query part of its row.
 fn count() -> u32 {
-    let hash = dkneeds::keys::name_hash("local-ping");
+    let hash = dkheader::name_hash("local-ping");
     let h = crate::package::provider_rows::rows()
         .iter()
         .find(|r| r.name() == hash)
         .expect("the row of local-ping is in the table");
     let mut reply = [0u8; 4];
-    assert_eq!(unsafe { h.query(OP_COUNT, &[], &mut reply) }, 4);
+    assert_eq!(
+        unsafe {
+            h.query(
+                crate::package::core_api::testing::core_ptr(),
+                OP_COUNT,
+                &[],
+                &mut reply,
+            )
+        },
+        4
+    );
     u32::from_be_bytes(reply)
 }
 
@@ -91,7 +101,7 @@ fn a_closure_reload_keeps_the_count_and_logs_it_as_carried() {
             // the new copy took 1 and the consumer attached to it again: the count a consumer reads after the reload is 2, not 1
             assert_eq!(count(), 2, "{}", c.dev);
             let seen: Vec<_> = (*core::ptr::addr_of!(SEEN)).iter().map(|e| e.a).collect();
-            let hash = dkneeds::keys::name_hash("local-ping");
+            let hash = dkheader::name_hash("local-ping");
             assert_eq!(
                 seen.len(),
                 1,
@@ -129,7 +139,7 @@ fn a_new_copy_whose_range_excludes_the_old_layout_starts_from_import_none_and_lo
             // import(None) gave 0 and the consumer attached once
             assert_eq!(count(), 1, "{}", c.dev);
             let seen: Vec<_> = (*core::ptr::addr_of!(SEEN)).iter().map(|e| e.a).collect();
-            let hash = dkneeds::keys::name_hash("local-ping");
+            let hash = dkheader::name_hash("local-ping");
             assert_eq!(seen.len(), 1, "{}: {seen:?}", c.dev);
             assert_eq!(
                 seen[0][1..],
@@ -149,7 +159,7 @@ fn a_carry_that_finds_no_room_refuses_the_reload_and_changes_nothing() {
         let image = Image::read(dev, "emulator");
         unsafe {
             let mut c = booted(dev, &image, local_ping_v2(dev));
-            let hash = dkneeds::keys::name_hash("local_ping_value");
+            let hash = dkheader::name_hash("local_ping_value");
             let v1 = c.l.exports.owned(hash).unwrap().0;
             // the next block the loader asks for is the state block of the old copy: the file's check takes none
             c.l.m.fail_alloc = Some(c.l.m.allocs + 1);

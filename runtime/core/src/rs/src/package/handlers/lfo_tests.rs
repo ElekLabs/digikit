@@ -1,4 +1,4 @@
-//! Host tests of the `lfo` service through the runtime (the crate `dkrt-svc-lfo` has its own over `FakeCore`): the proof that a kind the registry, the collector, the loader, dkneeds and patchkit do not name works end to end
+//! Host tests of the `lfo` service through the runtime (the crate `dkrt-svc-lfo` has its own over `FakeCore`): the proof that a kind the registry, the collector, the loader, dkheader and patchkit do not name works end to end
 //! (R7): a fixture's record goes through `dk_record_add`'s collector, the `register` section, the registry walkers and the planner.
 use super::test_seams::{owner_of, shape, used, MAX_SHAPES, SAMPLES};
 use super::tests::LOCK;
@@ -7,12 +7,12 @@ use crate::package::collect::Collect;
 use crate::package::core_api::RealCore;
 use crate::package::provider_rows::{self, RowSource};
 use crate::package::registry;
-use dkneeds::keys::{write_table, KeyGroup, Keys, Table};
+use dkheader::{write_table, PackageHeader, Table};
 use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::provider::Provider;
 use dkrt_abi::service::{RecordSink, SettleCtx};
 use dkrt_sdk::proto::*;
-use dkrt_sdk::records::{KINDS_LFO, KIND_LFO_SHAPE, LEN_LFO_SHAPE};
+use dkrt_sdk::records::{KINDS_LFO, KIND_LFO_SHAPE, LEN_LFO_SHAPE, SERVICE_LFO_SHAPE};
 use dkrt_sdk::*;
 use dkrt_svc_lfo_dks::image_table::host;
 use dkrt_svc_lfo_dks::{dk_svc_row, dk_svc_start, dk_svc_stop, Owner, DK_SVC_OWNER};
@@ -35,7 +35,15 @@ fn section(shapes: &[(u32, i16)]) -> Vec<u8> {
     let mut c = Collect::new();
     for (id, from) in shapes {
         let b = body(*id, *from);
-        assert_eq!(c.add_record(KIND_LFO_SHAPE, b.as_ptr(), b.len() as u32), OK);
+        assert_eq!(
+            c.add_record(
+                SERVICE_LFO_SHAPE,
+                KIND_LFO_SHAPE,
+                b.as_ptr(),
+                b.len() as u32
+            ),
+            OK
+        );
     }
     // the commit appends the generic records to the block the services write, behind the header (magic, version, device, count)
     let mut sink = RecordSink::measure();
@@ -43,7 +51,12 @@ fn section(shapes: &[(u32, i16)]) -> Vec<u8> {
     let mut buf = vec![0u8; sink.at];
     let mut out = RecordSink::over(buf.as_mut_ptr(), buf.len());
     c.write_generic(&mut out);
-    for (at, word) in [(0, 0x444b_5247u32), (4, 1), (8, 1), (12, out.count)] {
+    for (at, word) in [
+        (0, 0x444b_5247u32),
+        (4, dkrt_abi::regcheck::VERSION),
+        (8, 1),
+        (12, out.count),
+    ] {
         buf[at..at + 4].copy_from_slice(&word.to_be_bytes());
     }
     buf
@@ -196,25 +209,27 @@ fn a_record_of_a_kind_that_is_not_generic_or_has_the_wrong_length_never_reaches_
     assert_eq!(b.len() + 8, LEN_LFO_SHAPE as usize);
     let mut c = Collect::new();
     assert_eq!(
-        c.add_record(KIND_LFO_SHAPE, b.as_ptr(), b.len() as u32 - 4),
+        c.add_record(
+            SERVICE_LFO_SHAPE,
+            KIND_LFO_SHAPE,
+            b.as_ptr(),
+            b.len() as u32 - 4
+        ),
         E_FORMAT
     );
     assert_eq!(c.ng, 0);
 }
 
 fn table(keys: &[(u32, &[u32])]) -> Vec<u8> {
-    let groups: Vec<KeyGroup> = keys
+    let groups: Vec<dkheader::Group> = keys
         .iter()
-        .map(|(kind, ks)| KeyGroup {
-            kind: *kind,
-            keys: ks,
-        })
+        .map(|(kind, ks)| dkheader::Group::of_kind(dkheader::SERVICE_LFO_SHAPE, *kind, ks))
         .collect();
     let t = Table {
-        keys: &groups,
+        groups: &groups,
         ..Table::default()
     };
-    let mut b = vec![0u8; dkneeds::keys::table_size(&t)];
+    let mut b = vec![0u8; dkheader::table_size(&t)];
     write_table(&t, &mut b).unwrap();
     b
 }
@@ -228,9 +243,9 @@ fn plan_of(tables: &[Vec<u8>]) -> Vec<Verdict> {
         largest: limit,
     };
     let caps = [c(CAPK_MODULES, 8), c(CAPK_SELECTION, 8)];
-    let keys: Vec<Option<Keys>> = tables
+    let keys: Vec<Option<PackageHeader>> = tables
         .iter()
-        .map(|t| Some(Keys::parse(t).unwrap()))
+        .map(|t| Some(PackageHeader::parse(t).unwrap()))
         .collect();
     let mut a = Admission::new(&caps);
     (0..keys.len())
@@ -254,7 +269,7 @@ fn admission_knows_the_kind_from_the_service_table_refuses_an_unowned_kind_and_a
         p[..3],
         [
             Verdict::Accepted,
-            Verdict::Refused(Reason::DuplicateKey(KIND_LFO_SHAPE, 7)),
+            Verdict::Refused(Reason::DuplicateKey(dkheader::SERVICE_LFO_SHAPE, 7)),
             Verdict::Accepted
         ]
     );
@@ -264,10 +279,13 @@ fn admission_knows_the_kind_from_the_service_table_refuses_an_unowned_kind_and_a
     let p = plan_of(&[twice]);
     assert_eq!(
         p[0],
-        Verdict::Refused(Reason::DuplicateKey(KIND_LFO_SHAPE, 5))
+        Verdict::Refused(Reason::DuplicateKey(dkheader::SERVICE_LFO_SHAPE, 5))
     );
-    // a kind no service owns
+    // a kind its service does not own
     let p = plan_of(&[table(&[(77, &[1])])]);
-    assert_eq!(p[0], Verdict::Refused(Reason::UnownedKind(77)));
+    assert_eq!(
+        p[0],
+        Verdict::Refused(Reason::UnownedKind(dkheader::SERVICE_LFO_SHAPE, 77))
+    );
     assert_eq!(p[0].result(), E_PLAN_KIND);
 }

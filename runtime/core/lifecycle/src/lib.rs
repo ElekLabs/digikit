@@ -20,6 +20,7 @@ mod package;
 mod refusal;
 mod state;
 mod steps;
+mod table_pools;
 mod trace;
 mod traced_seam;
 
@@ -43,5 +44,6 @@ pub use package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory
 pub use refusal::Refusal;
 pub use state::State;
 pub use steps::{Steps, StepsIter};
+pub use table_pools::TablePools;
 pub use trace::{NoTrace, Phase, Step, Trace};
 pub use traced_seam::TracedSeam;

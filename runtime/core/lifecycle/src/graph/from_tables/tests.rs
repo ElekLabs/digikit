@@ -2,7 +2,7 @@ extern crate std;
 
 use super::*;
 use crate::LiveSet;
-use dkneeds::keys::{name_hash, write_table, KeyGroup, KindDecl, Need as KNeed, Pair, Table};
+use dkheader::{name_hash, write_table, Group, KindDecl, Need as KNeed, Pair, Table};
 use std::vec;
 use std::vec::Vec;
 
@@ -49,8 +49,8 @@ fn table_of(t: &Table) -> Vec<u8> {
     out
 }
 
-/// A table that has keys for kind `emits` and declares kind `owns` (0: none); a service when `provides` names one.
-fn kind_table(provides: &[(&str, u32)], owns: u32, emits: u32) -> Vec<u8> {
+/// A table that has keys for the local kind `emits.1` of service `emits.0` (kind 0: none) and declares kind `owns` (0: none); a service when `provides` names one.
+fn kind_table(provides: &[(&str, u32)], owns: u32, emits: (&str, u32)) -> Vec<u8> {
     let provides: Vec<Pair> = provides
         .iter()
         .map(|(n, v)| Pair {
@@ -63,14 +63,15 @@ fn kind_table(provides: &[(&str, u32)], owns: u32, emits: u32) -> Vec<u8> {
         len: 16,
         entry: 8,
     }];
-    let keys = [KeyGroup {
-        kind: emits,
+    let keys = [Group {
+        service: name_hash(emits.0),
+        kind: emits.1,
         keys: &[5],
     }];
     table_of(&Table {
         provides: &provides,
         kinds: if owns != 0 { &kinds } else { &[] },
-        keys: if emits != 0 { &keys } else { &[] },
+        groups: if emits.1 != 0 { &keys } else { &[] },
         ..Table::default()
     })
 }
@@ -342,13 +343,17 @@ fn a_core_api_of_a_newer_runtime_than_the_need_meets_it_whatever_the_major() {
     );
 }
 
+const NONE: (&str, u32) = ("", 0);
+
 #[test]
-fn a_package_with_keys_for_a_kind_comes_up_after_the_package_that_declares_it() {
+fn a_package_with_keys_for_a_kind_comes_up_after_the_service_that_declares_it() {
     let g = graph(
         &[
-            (1, kind_table(&[], 0, 90)),
-            (2, kind_table(&[], 90, 0)),
-            (3, kind_table(&[], 0, 91)),
+            (1, kind_table(&[], 0, ("kinds", 90))),
+            (2, kind_table(&[("kinds", 0)], 90, NONE)),
+            (3, kind_table(&[], 0, ("kinds", 91))),
+            // the same local kind number of another service is not this service's kind
+            (4, kind_table(&[], 0, ("other", 90))),
         ],
         &[],
     )
@@ -356,9 +361,10 @@ fn a_package_with_keys_for_a_kind_comes_up_after_the_package_that_declares_it() 
     assert_eq!(g.node(id(1)).unwrap().kind_owners(), [id(2)]);
     assert_eq!(up(&g, &[1], &[]).unwrap(), vec![id(2), id(1)]);
     assert_eq!(g.consumers_of(id(2)).collect::<Vec<_>>(), vec![id(1)]);
-    // a kind nobody declares is no edge: the rules of the core refuse its keys
+    // a kind nobody declares, or one of a service nobody provides, is no edge: the rules of the core refuse its keys
     assert_eq!(g.node(id(3)).unwrap().kind_owners(), []);
     assert_eq!(up(&g, &[3], &[]).unwrap(), vec![id(3)]);
+    assert_eq!(g.node(id(4)).unwrap().kind_owners(), []);
     // the owner goes down with its last package that has keys for the kind, and not before
     assert_eq!(down(&g, 1, &[2, 1]), vec![id(1), id(2)]);
     assert_eq!(
@@ -372,13 +378,12 @@ fn a_package_with_keys_for_a_kind_comes_up_after_the_package_that_declares_it() 
 fn a_service_waits_only_for_services_and_a_package_never_for_itself() {
     let g = graph(
         &[
-            // service 1 has keys for kind 90, which module 2 declares: no edge, all services come first
-            (1, kind_table(&[("svc", 0)], 0, 90)),
-            (2, kind_table(&[], 90, 0)),
+            // service 1 has keys for kind 90 of a service nobody provides: no edge
+            (1, kind_table(&[("svc", 0)], 0, ("ghost", 90))),
             // service 3 declares kind 91 and has keys for it
-            (3, kind_table(&[("own", 0)], 91, 91)),
+            (3, kind_table(&[("own", 0)], 91, ("own", 91))),
             // service 4 has keys for kind 91 of service 3
-            (4, kind_table(&[("emit", 0)], 0, 91)),
+            (4, kind_table(&[("emit", 0)], 0, ("own", 91))),
         ],
         &[],
     )
@@ -390,12 +395,12 @@ fn a_service_waits_only_for_services_and_a_package_never_for_itself() {
 
 #[test]
 fn packages_that_declare_the_kinds_the_other_has_keys_for_are_both_refused() {
-    // A declares 90 and has keys for 91, B declares 91 and has keys for 90: neither can come up first, and neither takes the other's kind
+    // A (service a) declares 90 and has keys for kind 91 of b, B (service b) declares 91 and has keys for kind 90 of a: neither can come up first
     let g = graph(
         &[
-            (1, kind_table(&[], 90, 91)),
-            (2, kind_table(&[], 91, 90)),
-            (3, kind_table(&[], 0, 90)),
+            (1, kind_table(&[("a", 0)], 90, ("b", 91))),
+            (2, kind_table(&[("b", 0)], 91, ("a", 90))),
+            (3, kind_table(&[], 0, ("a", 90))),
         ],
         &[],
     )
@@ -451,6 +456,75 @@ fn the_exports_of_a_module_do_not_meet_a_need() {
         Refusal::Unmet {
             package: id(2),
             service: name_hash("lfo_bus")
+        }
+    );
+}
+
+/// A header table whose only need is the platform capability `name` (`NEEDS` bit 1).
+fn platform_table(name: &str, min: u32, hard: bool) -> Vec<u8> {
+    table_of(&Table {
+        platform_needs: &[kneed(name, min, hard)],
+        ..Table::default()
+    })
+}
+
+#[test]
+fn a_platform_need_is_met_by_the_platform_set_and_makes_no_edge() {
+    let set = [Api::new(name_hash("core/usb-bulk"), V1_2)];
+    let g = graph(&[(1, platform_table("core/usb-bulk", V1_2, true))], &set).unwrap();
+    assert_eq!(g.node(id(1)).unwrap().needs().len(), 0);
+    assert_eq!(up(&g, &[1], &[]).unwrap(), vec![id(1)]);
+}
+
+#[test]
+fn a_hard_platform_need_the_image_lacks_is_unmet_for_that_package_alone() {
+    let set = [Api::new(name_hash("core/usb-bulk"), V1_2)];
+    let g = graph(
+        &[
+            (1, platform_table("core/other", 0, true)),
+            (2, platform_table("core/usb-bulk", V1_2, true)),
+        ],
+        &set,
+    )
+    .unwrap();
+    assert_eq!(
+        up(&g, &[1], &[]).unwrap_err(),
+        Refusal::Unmet {
+            package: id(1),
+            service: name_hash("core/other")
+        }
+    );
+    assert_eq!(up(&g, &[2], &[]).unwrap(), vec![id(2)]);
+}
+
+#[test]
+fn a_platform_need_is_not_met_by_a_service_of_that_name_and_a_soft_one_is_dropped() {
+    // a service file that provides the capability's name does not meet a platform need: only the image does
+    let g = graph(
+        &[
+            (1, table(&[("core/usb-bulk", V1_2)], &[])),
+            (2, platform_table("core/usb-bulk", 0, true)),
+            (3, platform_table("core/usb-bulk", 0, false)),
+        ],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        up(&g, &[2], &[]).unwrap_err(),
+        Refusal::Unmet {
+            package: id(2),
+            service: name_hash("core/usb-bulk")
+        }
+    );
+    assert_eq!(up(&g, &[3], &[]).unwrap(), vec![id(3)]);
+    // an older capability than the need asks for is a version refusal
+    let set = [Api::new(name_hash("core/usb-bulk"), V1_2)];
+    let g = graph(&[(4, platform_table("core/usb-bulk", V1_3, true))], &set).unwrap();
+    assert_eq!(
+        up(&g, &[4], &[]).unwrap_err(),
+        Refusal::Incompatible {
+            package: id(4),
+            service: name_hash("core/usb-bulk")
         }
     );
 }

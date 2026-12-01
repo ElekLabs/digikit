@@ -4,11 +4,11 @@ use crate::refusal::Refusal;
 use crate::{PackageId, MAX_PACKAGES};
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
-use dkneeds::keys::{tag, Keys};
+use dkheader::{tag, PackageHeader};
 use dkrt_abi::version::core_meets;
 
 impl PackageGraph {
-    /// The graph of the packages whose header tables are given (`dkneeds` reads them: a service's `PROVIDES` is its API, the `NEEDS` are the needs).
+    /// The graph of the packages whose header tables are given (`dkheader` reads them: a service's `PROVIDES` is its API, the `NEEDS` are the needs).
     ///
     /// `core_apis` are the APIs the core and the image provide without a package (the `runtime` floor and the services built in). A need on one of them
     /// leaves no edge: a hard need of a version newer than the API's is [`Refusal::Incompatible`] for its package, a soft one is dropped. Every other need is
@@ -67,23 +67,26 @@ impl PackageGraph {
         }
     }
 
-    /// Gives each package that emits keys for a record kind an edge to the packages that declare the kind. The packages are the same as `nodes`, in the same order.
+    /// Gives each package that emits keys for a record kind of a service an edge to the package that provides the service and declares the kind. The packages are the same as `nodes`, in the same order.
     fn link_kind_owners(&mut self, packages: &[(PackageId, &[u8])]) {
         for (i, (_, bytes)) in packages.iter().enumerate() {
-            let Ok(emitter) = Keys::parse(bytes) else {
+            let Ok(emitter) = PackageHeader::parse(bytes) else {
                 continue;
             };
             let mut gi = 0;
-            while let Some((kind, _)) = emitter.group(gi) {
+            while let Some(group) = emitter.group_ref(gi) {
                 gi += 1;
+                let (service, kind) = (group.service, group.kind);
                 for (j, (owner, theirs)) in packages.iter().enumerate() {
                     // a service waits for services only: all of them come up before the modules
                     let allowed = j != i
                         && (self.nodes[i].provides().is_none()
                             || self.nodes[j].provides().is_some());
-                    let declares = Keys::parse(theirs).is_ok_and(|k| {
-                        (0..k.count(tag::KINDS))
-                            .any(|n| k.words(tag::KINDS, n).is_some_and(|w| w.0 == kind))
+                    // a kind is local to its service: the package that declares it is the one that provides `service`
+                    let declares = PackageHeader::parse(theirs).is_ok_and(|k| {
+                        k.provides().any(|(name, _)| name == service)
+                            && (0..k.count(tag::KINDS))
+                                .any(|n| k.words(tag::KINDS, n).is_some_and(|w| w.0 == kind))
                     });
                     if allowed && declares {
                         self.nodes[i] = self.nodes[i].after_owner(*owner);
@@ -96,7 +99,7 @@ impl PackageGraph {
 
 fn node_of(id: PackageId, bytes: &[u8], core_apis: &[Api]) -> Result<Node, Refusal> {
     let bad = Refusal::BadTable { package: id };
-    let keys = Keys::parse(bytes).map_err(|_| bad)?;
+    let keys = PackageHeader::parse(bytes).map_err(|_| bad)?;
     let mut node = Node::new(id);
     match keys.count(tag::PROVIDES) {
         0 => {}
@@ -105,6 +108,22 @@ fn node_of(id: PackageId, bytes: &[u8], core_apis: &[Api]) -> Result<Node, Refus
             node = node.providing(Api::new(service, version));
         }
         _ => return Err(bad),
+    }
+    // a platform need (`NEEDS` bit 1) names a capability of the image, never a service: only `core_apis` (the platform set) can meet it. A hard one that the image lacks is
+    // `Unmet` for its package, one the image has at an older version `Incompatible`; a soft one is dropped.
+    for need in keys.platform_needs() {
+        match core_apis.iter().find(|a| a.name() == need.service) {
+            Some(a) if core_meets(a.version(), need.min_version) => {}
+            Some(_) if need.hard => node.set_defect(Refusal::Incompatible {
+                package: id,
+                service: need.service,
+            }),
+            None if need.hard => node.set_defect(Refusal::Unmet {
+                package: id,
+                service: need.service,
+            }),
+            _ => {}
+        }
     }
     for need in keys.needs() {
         // an import of the service's own functions keeps the major version of its provider; the other needs carry a runtime version
