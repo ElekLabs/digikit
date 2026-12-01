@@ -54,8 +54,13 @@ export function rerunHint(id, output, target = {}) {
   const quoted = filter.map(shellQuote).join(' ');
   if (forwards && target.command !== undefined)
     return `rerun only these${more}: pnpm nx:pilot run ${id} --skip-nx-cache -- ${quoted}`;
-  if (target.command) return `rerun only these${more}: ${target.command} ${quoted}`;
-  return undefined;
+  if (!target.command || target.exact === false) return undefined;
+  // Nx ran the command in the target's cwd and with its env: the printed command must do the same, or it is not printed.
+  const cd = target.cwd && target.cwd !== '.' ? `cd ${shellQuote(target.cwd)} && ` : '';
+  const env = Object.entries(target.env ?? {})
+    .map(([name, value]) => `${name}=${shellQuote(String(value))} `)
+    .join('');
+  return `rerun only these${more}: ${cd}${env}${target.command} ${quoted}`;
 }
 
 // The target of `id` ("project:target") in the Nx project graph file, or {}.
@@ -65,8 +70,18 @@ export function targetOf(id, file = '.nx/workspace-data/project-graph.json') {
   try {
     const node = JSON.parse(readFileSync(file, 'utf8')).nodes[id.slice(0, at)];
     const target = node?.data?.targets?.[id.slice(at + 1)];
-    const { command, forwardAllArgs } = target?.options ?? {};
-    return { command: typeof command === 'string' ? command : undefined, forwardAllArgs };
+    const options = target?.options ?? {};
+    const { command, forwardAllArgs } = options;
+    const root = node?.data?.root ?? '.';
+    const fill = (text) => text.replaceAll('{workspaceRoot}', '.').replaceAll('{projectRoot}', root);
+    const cwd = typeof options.cwd === 'string' ? fill(options.cwd) : undefined;
+    const env = options.env && typeof options.env === 'object' ? options.env : undefined;
+    // Anything the hint cannot reproduce (an env file, extra args, a placeholder left over) leaves the command unprintable.
+    const exact =
+      !options.envFile &&
+      !options.args &&
+      ![command, cwd, ...Object.values(env ?? {})].some((v) => typeof v === 'string' && /\{\w+\}/.test(v));
+    return { command: typeof command === 'string' ? command : undefined, forwardAllArgs, cwd, env, exact };
   } catch {
     return {};
   }

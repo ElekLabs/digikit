@@ -1,7 +1,11 @@
 // The rerun hint: failing tests parsed from captured failure text, and the command by how the target forwards arguments.
 import { describe, expect, it } from 'vitest';
 import { NxCompactor } from '../failures.mjs';
-import { failedTests, rerunHint, shellQuote } from '../rerun.mjs';
+import { failedTests, rerunHint, shellQuote, targetOf } from '../rerun.mjs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const nextest = `
         FAIL [   0.021s] ( 1/9) patchkit::bin/patchkit rules::tests::keeps_order
@@ -73,6 +77,41 @@ describe('rerunHint', () => {
   it('quotes what the shell would split', () => {
     expect(shellQuote("a b'c")).toBe("'a b'\\''c'");
     expect(shellQuote('a::b/c.rs')).toBe('a::b/c.rs');
+  });
+});
+
+describe('rerunHint for a target that drops arguments', () => {
+  const graphWith = (name, node) => {
+    const file = join(mkdtempSync(join(tmpdir(), 'rerun-')), 'graph.json');
+    writeFileSync(file, JSON.stringify({ nodes: { [name]: node } }));
+    return file;
+  };
+  // The real project.json of @digi/web: its test-host target sets an env and a cwd.
+  const real = JSON.parse(readFileSync(new URL('../../../apps/web/project.json', import.meta.url), 'utf8'));
+  const web = { data: { root: 'apps/web', targets: real.targets } };
+  it('prints the target env and cwd with the command, from the real project.json', () => {
+    const target = targetOf('web:test-host', graphWith('web', web));
+    expect(target.env).toEqual({ DIGI_FW_EMU_SOCKET: '' });
+    const hint = rerunHint('web:test-host', vitest, target);
+    expect(hint).toContain(
+      "DIGI_FW_EMU_SOCKET='' pnpm exec vitest run --config vitest.host.config.ts --project web-transfer",
+    );
+    expect(hint).toContain('src/frame.test.ts');
+  });
+  it('prints a cwd other than the workspace root, and nothing when the target cannot be reproduced', () => {
+    const at = (options) => {
+      const node = {
+        data: {
+          root: 'pkg/a',
+          targets: { t: { options: { command: 'vitest run', forwardAllArgs: false, ...options } } },
+        },
+      };
+      return rerunHint('a:t', vitest, targetOf('a:t', graphWith('a', node)));
+    };
+    expect(at({ cwd: '{projectRoot}' })).toMatch(/^rerun only these: cd pkg\/a && vitest run /);
+    expect(at({ cwd: '{workspaceRoot}' })).toMatch(/^rerun only these: vitest run /);
+    expect(at({ envFile: '.env' })).toBeUndefined();
+    expect(at({ cwd: '{other}' })).toBeUndefined();
   });
 });
 
