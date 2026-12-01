@@ -24,14 +24,12 @@ conflicts = []
 id = "__NAME__"
 
 [uses.dt2]
-machine_rows = 0
-param_rows = 0
-page_rows = 0
+"machines.param_rows" = 0
+"machines.page_rows" = 0
 
 [uses.dn2]
-machine_rows = 0
-param_rows = 0
-page_rows = 0
+"machines.param_rows" = 0
+"machines.page_rows" = 0
 
 [[object]]
 path = "build/__NAME__-cf.dko.json"

@@ -1,6 +1,6 @@
 # __TITLE__
 
-__ID__: a ColdFire tool module in C (a run-time module without machines or effects; `type = "service"` is the manifest type of these modules), loaded at run time. It logs "hello" when the runtime loads it. Add your code to
+__ID__: a ColdFire tool module in C (a run-time module without machines or effects; `type = "tool"` is the manifest type of these modules), loaded at run time. It logs "hello" when the runtime loads it. Add your code to
 `src/c/__NAME__.c`.
 
 - `module.toml`: the module and its C object (`place = "cf.expansion"`).

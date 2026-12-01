@@ -27,7 +27,7 @@ at load and `patchkit records --check` runs it on a built module, so the load an
 
 Make it a real service:
 
-1. Add a `[[service]]` row (the service is the file `__NAME__.dks`) and its `[records.kinds]` entries (`service = "__NAME__"`) to `sdk/sdk.toml`, then `patchkit gen`.
+1. Add a `[[service]]` row (the service is the file `__NAME__.dks`) to `sdk/sdk.toml`. Declare its record kinds as `[[service.record]]` (`name`, `kind`, `len`, `claims`) and its pools as `[[service.resource]]` (`name`, `limit` as a number, `table:<name>`, `profile:<key>` or `init`, `limit_kind`, `label`, `unit`) in `dks/module.toml`, then `patchkit gen`; it writes the kind tables of the SDK and the catalogue `sdk/gen/catalogue.json`.
 2. Add the workspace member in `Cargo.toml`. A service file needs no entry in the runtime's dependencies or `owners.toml`.
 3. A service that takes hooks: one `[[hook]]` in `dks/module.toml` for each, the `service!(..., parts = [...], hooks = [("cf.x.hook.y", hooks::entry), ("cf.x.hook.z", hooks::z_ddr, sample_pool = "ddr"), ("cf.x.hook.w", hooks::w, optional)])` list (an entry with a capability filter `key = "word"` of `[capabilities]` in `devices/*.toml` is for the devices that have it, matching `when = { key = "word" }` of its `[[hook]]`; `optional` matches `optional = true`: a hook only some firmwares have, installed where the port declares its site),
    and the entry as assembler in `dks/src/hooks.rs`. A hook that takes the whole control flow of its site (no handler in `ports/fw/`) may continue in the stock code of the site with the exit `tail = true`;
