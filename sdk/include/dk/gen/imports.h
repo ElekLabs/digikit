@@ -174,8 +174,8 @@ uint32_t dk_hash32_finish(void *state);
 /* Replace the stock boot animation. `frame(tick, arg)` returns the 1024-byte native bitmap of tick 0 .. ticks-1 (30 ticks a second), or NULL to end the animation; it runs on the intro task, must not block and must not call any import. `done(arg)` (may be NULL) runs once in the UI task at the first UI pass. `ticks` is 1 to 300. Returns 0, DK_E_NOT_FOUND outside init, DK_E_CONTRACT, DK_E_BUSY (taken already) or DK_E_BOOT_ONLY. See <dk/platform/intro.h>. Context: init. Since runtime 0.7.0. */
 int32_t dk_intro_take(dk_intro_frame_fn *frame, dk_intro_done_fn *done, void *arg, uint32_t ticks);
 
-/* Declare one record of a generic kind (`[records.kinds]` `generic = true`; a service of the runtime owns the kind). `len` is the record's length less its 8-byte header; the bytes are copied. A kind that is unknown or not generic, or a wrong length, returns DK_E_FORMAT, a full collection DK_E_DECL_FULL; the owning service checks the record at the commit. Context: init. Since runtime 0.8.0. */
-int32_t dk_record_add(dk_module_ctx *ctx, uint32_t kind, const void *bytes, uint32_t len);
+/* Declare one record of a generic kind (`generic = true` in the `[[service.record]]` of the service that owns it): `service` is its hash (`DK_RECORD_SERVICE_<KIND>`), `kind` the number local to that service (`DK_RECORD_KIND_<KIND>`). `len` is the record's length less its 8-byte header; the bytes are copied. A kind that is unknown or not generic, or a wrong length, returns DK_E_FORMAT, a full collection DK_E_DECL_FULL; the owning service checks the record at the commit. Context: init. Since runtime 0.8.0. */
+int32_t dk_record_add(dk_module_ctx *ctx, uint32_t service, uint32_t kind, const void *bytes, uint32_t len);
 
 /* A service module declares a record kind it owns: `len` is the whole record with its 8-byte header, `handler` the function that handles the records. The runtime compares every dk_service_declare_* call of `init` with the header table (KINDS, SLOTS, HOOKS, EXPORTS, RESOURCES entries) at the commit: a difference refuses the module with DK_E_DECL_KIND. Returns 0, or DK_E_DECL_FULL. Context: init. Since runtime 0.8.0. */
 int32_t dk_service_declare_kind(dk_module_ctx *ctx, uint32_t kind, uint32_t len, const void *handler);
@@ -269,57 +269,57 @@ int32_t dk_sample_pool_peaks_window(dk_sample_pool *p, uint32_t index, uint32_t 
 /* ---- service machines ---- */
 
 /* Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>. Context: ui. Since runtime 0.7.0. */
-int32_t dk_param_get(uint32_t track, uint32_t word);
+int32_t dk_machine_param_get(uint32_t track, uint32_t word);
 
-/* Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD. Context: ui. Since runtime 0.7.0. */
-int32_t dk_param_set(uint32_t track, uint32_t word, int32_t raw);
+/* Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD. Context: ui. Since runtime 0.7.0. */
+int32_t dk_machine_param_set(uint32_t track, uint32_t word, int32_t raw);
 
 /* Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns. Context: init. Since runtime 0.7.0. */
-dk_machine *dk_module_ctx_add_machine(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);
+dk_machine *dk_machine_add(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);
 
 /* Add a page to the machine, after the pages already added: `name` is its title, `short_name` its tab label on a device that keeps knobs in page rows. Returns the page handle (a placeholder on an error). Context: init. Since runtime 0.7.0. */
 dk_page *dk_machine_add_page(dk_machine *m, const char *name, const char *short_name);
 
-/* Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_param_range`), default value `def`. Returns the parameter handle (a placeholder on an error). Context: init. Since runtime 0.7.0. */
-dk_param *dk_page_add_param(dk_page *p, const char *name, const char *short_name, uint32_t def);
+/* Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a placeholder on an error). Context: init. Since runtime 0.7.0. */
+dk_param *dk_machine_page_add_param(dk_page *p, const char *name, const char *short_name, uint32_t def);
 
 /* Set the range of a machine parameter (default 0 to 127). Context: init. Since runtime 0.7.0. */
-void dk_param_range(dk_param *prm, uint32_t min, uint32_t max);
+void dk_machine_param_set_range(dk_param *prm, uint32_t min, uint32_t max);
 
 /* Set the glyph of a machine parameter (DK_GLYPH_*); its range must fit the glyph, or the commit refuses the module. Context: init. Since runtime 0.7.0. */
-void dk_param_glyph(dk_param *prm, uint32_t glyph);
+void dk_machine_param_set_glyph(dk_param *prm, uint32_t glyph);
 
 /* Latch the parameter at note_on (machine contract 1.3). Context: init. Since runtime 0.7.0. */
-void dk_param_latched(dk_param *prm);
+void dk_machine_param_set_latched(dk_param *prm);
 
 /* Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page. Context: init. Since runtime 0.7.0. */
-void dk_param_on_click(dk_param *prm, dk_param_click_fn *fn, void *arg);
+void dk_machine_param_on_click(dk_param *prm, dk_param_click_fn *fn, void *arg);
 
 /* Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`. Context: init. Since runtime 0.7.0. */
-void dk_page_canvas(dk_page *p, uint32_t flags, dk_page_draw_fn *draw, dk_page_event_fn *event, void *arg);
+void dk_machine_page_set_canvas(dk_page *p, uint32_t flags, dk_page_draw_fn *draw, dk_page_event_fn *event, void *arg);
 
 /* On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7). Context: init. Since runtime 0.7.0. */
-void dk_page_bind(dk_page *p, dk_param *prm, uint32_t slot);
+void dk_machine_page_bind(dk_page *p, dk_param *prm, uint32_t slot);
 
 /* On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback. Context: init. Since runtime 0.7.0. */
-void dk_page_bind_local(dk_page *p, uint32_t local, uint32_t slot);
+void dk_machine_page_bind_local(dk_page *p, uint32_t local, uint32_t slot);
 
 /* ---- service fx ---- */
 
 /* Declare an effect of this module: `index` is its DK_FX_ID_<ID>: the position of the id in the `[[fx]]` list of module.toml, which is the row of its id in the keys table. `name` the long name, `short_name` the short one. The DSP entry is `_<id>_process`. Returns the builder handle (a placeholder on an error, reported at commit). Context: init. Since runtime 0.7.0. */
-dk_fx *dk_module_ctx_add_fx(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);
+dk_fx *dk_fx_add(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);
 
 /* Add the effect's page: `name` is its title, `short_name` its tab label (3 characters at most). Returns the page handle (a placeholder on an error). Context: init. Since runtime 0.7.0. */
 dk_page *dk_fx_add_page(dk_fx *fx, const char *name, const char *short_name);
 
 /* Add an effect parameter on the next knob of the page. `kind` is DK_PERCENT or DK_BIPOLAR (the display); `min`, `max` and `def` are in the parameter's unit. Returns the parameter handle (a placeholder on an error). Context: init. Since runtime 0.7.0. */
-dk_param *dk_page_add_fx_param(dk_page *p, const char *name, const char *short_name, uint32_t kind, float min, float max, float def);
+dk_param *dk_fx_page_add_param(dk_page *p, const char *name, const char *short_name, uint32_t kind, float min, float max, float def);
 
 /* Set the routes the effect may run on (DK_ROUTE_MASTER, DK_ROUTE_SEND, or both) and the default one. Context: init. Since runtime 0.7.0. */
-void dk_fx_routes(dk_fx *fx, uint32_t allowed, uint32_t def);
+void dk_fx_set_routes(dk_fx *fx, uint32_t allowed, uint32_t def);
 
 /* Set the default of the effect's MIX knob, 0 to 127 (127 when this is not called). Context: init. Since runtime 0.7.0. */
-void dk_fx_mix(dk_fx *fx, uint32_t def);
+void dk_fx_set_mix(dk_fx *fx, uint32_t def);
 
 /* ---- service project ---- */
 

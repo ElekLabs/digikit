@@ -1229,15 +1229,15 @@ name = "dkfw"
 version = "0.1.0"
 
 [[package]]
+name = "dkheader"
+version = "0.1.0"
+
+[[package]]
 name = "dkmidi"
 version = "0.1.0"
 dependencies = [
  "midir",
 ]
-
-[[package]]
-name = "dkneeds"
-version = "0.1.0"
 
 [[package]]
 name = "dkprof"
@@ -1254,7 +1254,7 @@ dependencies = [
 name = "dkrt-abi"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-sdk",
 ]
 
@@ -1262,7 +1262,7 @@ dependencies = [
 name = "dkrt-fit"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-sdk",
  "serde_json",
 ]
@@ -1271,7 +1271,7 @@ dependencies = [
 name = "dkrt-lifecycle"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-fit",
  "dkrt-sdk",
@@ -1290,7 +1290,7 @@ dependencies = [
 name = "dkrt-sdk"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
 ]
 
 [[package]]
@@ -1301,7 +1301,7 @@ version = "0.1.0"
 name = "dkrt-svc-fx"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rows",
@@ -1313,7 +1313,7 @@ dependencies = [
 name = "dkrt-svc-lfo"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-bitmap",
@@ -1326,7 +1326,7 @@ dependencies = [
 name = "dkrt-svc-machines"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-machines",
@@ -1349,7 +1349,7 @@ dependencies = [
 name = "dkrt-svc-rows"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-test-support",
@@ -1367,7 +1367,7 @@ dependencies = [
 name = "dkrt-svc-samples"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rt",
@@ -1378,7 +1378,7 @@ dependencies = [
 name = "dkrt-svc-shortcuts"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rows",
@@ -1387,19 +1387,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-table-fakes"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-tables",
+]
+
+[[package]]
 name = "dkrt-tables"
 version = "0.1.0"
 dependencies = [
  "dkrt-abi",
+ "dkrt-sdk",
 ]
 
 [[package]]
 name = "dkrt-test-support"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
  "dkrt-abi",
  "dkrt-link",
  "dkrt-sdk",
+ "dkrt-table-fakes",
  "dkrt-tables",
 ]
 
@@ -1411,7 +1422,7 @@ version = "0.1.0"
 name = "dksharc"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "serde",
  "serde_json",
  "sha2",
@@ -3589,7 +3600,7 @@ version = "0.1.0"
 dependencies = [
  "coldfire",
  "dkaddrmap",
- "dkneeds",
+ "dkheader",
  "dkprof",
  "dkrt-abi",
  "dkrt-fit",
@@ -3733,7 +3744,7 @@ name = "plusdrive-format"
 version = "0.1.0"
 dependencies = [
  "device-profile",
- "dkneeds",
+ "dkheader",
  "dksample",
  "dt2-firmware-loader",
  "emmc-card",

@@ -85,6 +85,9 @@
         },
         "{workspaceRoot}/sdk/project.json",
         "{workspaceRoot}/sdk/sdk.toml",
+        "{workspaceRoot}/sdk/gen/**/*",
+        "{workspaceRoot}/services/*/dks/module.toml",
+        "{workspaceRoot}/runtime/platform/*/module.toml",
         "{workspaceRoot}/sdk/dsp/contract/dk_machine.inc",
         "{workspaceRoot}/sdk/dsp/contract/dk_fx.inc",
         "{workspaceRoot}/sdk/dsp/contract/dk_sample_pool.inc",
@@ -103,9 +106,10 @@
         "{workspaceRoot}/ports/bindings/**/*",
         "{workspaceRoot}/tools/device/dklog_kinds.py",
         "{workspaceRoot}/tools/device/dkproto.py",
-        "{workspaceRoot}/packages/dkneeds/src/gen_limits.rs",
+        "{workspaceRoot}/packages/dkheader/src/gen_limits.rs",
         "{workspaceRoot}/packages/dkupload/src/gen_proto.rs",
-        "{workspaceRoot}/packages/dk-session/src/gen_proto.ts"
+        "{workspaceRoot}/packages/dk-session/src/gen_proto.ts",
+        "{workspaceRoot}/packages/workbench-core/src/gen_resources.ts"
       ]
     }
   }
