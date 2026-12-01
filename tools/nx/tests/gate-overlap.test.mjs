@@ -1,5 +1,6 @@
 // The gate cancels the device part when the host part fails; fake chains see that decision.
 import { describe, expect, it } from 'vitest';
+import { NxCompactor } from '../failures.mjs';
 import { overlapOutcome, runOverlapped, FAILED_TASK_TICK } from '../gate-overlap.mjs';
 
 const ok = { status: 0, auditFailed: false };
@@ -66,5 +67,15 @@ describe('FAILED_TASK_TICK', () => {
     expect(FAILED_TASK_TICK.test('✖ nx run a:b')).toBe(true);
     expect(FAILED_TASK_TICK.test('[host] ✖ nx run a:b')).toBe(true);
     expect(FAILED_TASK_TICK.test('✔ nx run a:b')).toBe(false);
+  });
+  it('matches the lines the compactor prints for a failed task and not for a passed one', () => {
+    const printed = [];
+    const compactor = new NxCompactor({ print: (l) => printed.push(l) });
+    compactor.push('✔  nx run a:ok  [local cache]\n✖  nx run proj:target\n');
+    compactor.end(1);
+    const failed = printed.filter((l) => FAILED_TASK_TICK.test(l));
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatch(/^✖ proj:target/);
+    expect(FAILED_TASK_TICK.test(`[host] ${failed[0]}`)).toBe(true);
   });
 });

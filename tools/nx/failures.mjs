@@ -92,6 +92,11 @@ const detectsFailure = (text) => {
   return DETECTORS.some((detect) => detect(lines));
 };
 
+// The line the compactor prints for a failed task, and the pattern that reads it back (the gate cancels its device part on it): both
+// live here so the text cannot change without the test that drives the compactor noticing.
+export const failedTaskLine = (id, at) => `✖ ${id}  at ${at} s`;
+export const FAILED_TASK_LINE = /^(?:\[\w+\]\s+)?✖ \S+:\S+  at \d+ s$/;
+
 const TICK = /^(✔|✖|✘|✗|×)\s+nx run (\S+)(?:\s+(\[.*\]))?\s*$/;
 const taskId = (id) => id.replace(/^([^:]+:[^:]+):[^:]+$/, '$1');
 const HEADER = /^> nx run (\S+)(?:\s+(\[.*\]))?\s*$/;
@@ -182,7 +187,7 @@ export class NxCompactor {
     const at = Math.round(this.elapsed());
     if (task.ok) this.print(`✔ ${task.id}${task.cache ? `  ${task.cache}` : ''}  at ${at} s`);
     else {
-      this.print(`✖ ${task.id}  at ${at} s`);
+      this.print(failedTaskLine(task.id, at));
       if (task.line) this.print(`  full log: ${this.logPath ?? '(none)'}, section from line ${task.line}`);
       const block = task.output ? firstFailure(task.output) : '';
       if (block)

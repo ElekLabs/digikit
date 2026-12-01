@@ -1,8 +1,12 @@
 // The decision logic of a gate that runs its host chain and its device command at once: the device work starts with the host
 // work, and the first host failure cancels it. No process handling lives here; gate.mjs passes the chains in.
 
-// A finished Nx task line that says the task failed (failures.mjs reads the same ticks).
-export const FAILED_TASK_TICK = /^(?:\[\w+\]\s+)?(✖|✘|✗|×)\s+nx run \S+/;
+import { FAILED_TASK_LINE } from './failures.mjs';
+
+// A line that says a task failed: the compactor's own line (what the host chain prints through nx.mjs) or Nx's raw tick when the
+// output style is not compact.
+const RAW_TICK = /^(?:\[\w+\]\s+)?(✖|✘|✗|×)\s+nx run \S+/;
+export const FAILED_TASK_TICK = { test: (line) => FAILED_TASK_LINE.test(line) || RAW_TICK.test(line) };
 
 // host(onTaskFailed) runs the host chain and resolves to its results; it calls onTaskFailed as soon as one task fails.
 // device(signal) runs the device chain and resolves to its result; it must stop when the signal aborts. A device chain whose signal is
