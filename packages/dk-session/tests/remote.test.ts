@@ -1,7 +1,7 @@
 // digikit/remote and the screenshot in the pure TypeScript client (`DkSession`, dkupload-core.ts) against a fake device that frames its replies byte for byte.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { DkSession, decode8in7, decodeScreen, encode8in7, frame, screenPixel } from '@digi/dk-session';
+import { DkSession, decode8in7, decodeScreen, encode8in7, frame, parseRpcReply, screenPixel } from '@digi/dk-session';
 import { SERVICE_CMD } from '@digi/dk-session/gen_proto';
 
 const concat = (...p: Uint8Array[]) => Uint8Array.from(Buffer.concat(p.map((x) => Buffer.from(x))));
@@ -102,4 +102,27 @@ test('the screenshot is decoded and pixel (x, y) reads the buffer', async () => 
   assert.equal(screenPixel(shot, 0, 0), true);
   assert.equal(screenPixel(shot, 1, 0), false);
   assert.equal(decodeScreen(new Uint8Array(10)), null);
+});
+
+// A Screenshot reply as `wb screen` reads it: the packed MidiRpc message, parsed, then the 9-byte header and the 1024 buffer bytes.
+const SCREEN_HEADER = Uint8Array.of(0x01, 0x00, 0x80, 0x00, 0x40, 0x00, 0x00, 0x04, 0x00);
+const screenReply = (payload: Uint8Array, type = 0x04) =>
+  concat(
+    Uint8Array.of(0xf0, 0x00, 0x20, 0x3c, 0x10, 0x00),
+    encode8in7(concat(Uint8Array.of(0, 1, 0, 1, type | 0x80), payload)),
+    Uint8Array.of(0xf7),
+  );
+
+test('a screenshot reply decodes to the 1024 buffer bytes, every value restored', () => {
+  const buffer = Uint8Array.from({ length: 1024 }, (_, i) => i & 255); // bit 7 included: the 8-in-7 packing must restore it
+  const parsed = parseRpcReply(screenReply(concat(SCREEN_HEADER, buffer)));
+  assert.equal(parsed?.[0], 0x04);
+  assert.deepEqual(decodeScreen(parsed![1]), buffer);
+});
+
+test('a screenshot reply of another shape is refused', () => {
+  for (const payload of [new Uint8Array(), concat(SCREEN_HEADER, new Uint8Array(1000)), new Uint8Array(1033)]) {
+    assert.equal(decodeScreen(parseRpcReply(screenReply(payload))![1]), null);
+  }
+  assert.equal(parseRpcReply(Uint8Array.of(0xf0, 0x7d, 0xf7)), null); // not a MidiRpc reply
 });

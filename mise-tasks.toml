@@ -561,8 +561,8 @@ run = "uv run --with python-rtmidi python -m tools.device.dklog"
 description = "The digikit runtime's debug log over USB: mise run dk:log -- --port Digitakt follow (or --emu follow; the target is --emu or --port NAME; also crash, peek ADDR LEN, info; `level` prints the log levels, `level debug` sets the default, `level --module NAME=trace` one module; `follow --level L --module NAME` filters)"
 
 ["dk:screen"]
-run = "uv run --with python-rtmidi python -m tools.device.dkscreen"
-description = "Screenshot of the device or emulator display as PNG: mise run dk:screen -- --port Digitakt out/runs/shots/screen.png [--every S --count N] (or --emu; the target is --emu or --port NAME)"
+run = "node tools/devtools/wb.mjs screen"
+description = "Screenshot of the device or emulator display as PNG (the firmware's MidiRpc Screenshot, through wb screen): mise run dk:screen -- out/runs/shots/screen.png [--port SUB | --emu [--run-dir DIR]] [--every S --count N] [--scale N]"
 
 ["device:probe"]
 run = "uv run --with python-rtmidi --with sounddevice python -m tools.device.devprobe"

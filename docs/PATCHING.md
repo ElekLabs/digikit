@@ -1197,8 +1197,8 @@ only. Play a note of the machine on track 1.
 **5. Screenshot** (the firmware's own MidiRpc Screenshot, read-only, no runtime needed):
 
 ```sh
-uv run --with python-rtmidi python -m tools.device.dkscreen --port Digitakt out/runs/shots/screen.png
-uv run --with python-rtmidi python -m tools.device.dkscreen --port Digitakt --every 2 --count 5 out/runs/shots/screen.png    # screen-000.png ... screen-004.png
+node tools/devtools/wb.mjs --port Digitakt screen out/runs/shots/screen.png        # or: mise run dk:screen -- out/runs/shots/screen.png --port Digitakt
+node tools/devtools/wb.mjs --port Digitakt screen out/runs/shots/screen.png --every 2 --count 5    # screen-000.png ... screen-004.png
 ```
 
 The PNG is 512x256 (4 times the OLED); `--scale N` changes it. It sends only a request the stock firmware answers.

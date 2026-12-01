@@ -101,10 +101,10 @@ output (taken before deletion); the ledger diff. No device test changes.
 Agreed with Em, 2026-12-01. Lifecycle, device-I/O and card code that duplicates TypeScript or Rust moves out of Python.
 Analysis, measurement and codegen tools stay Python (AGENTS.md) and keep a thin Python transport. Order:
 
-1. **Delete `tools/devtools/upload_bench.py`.** `upload_bench.mjs` replaces it; fix the docs/TOOLS.md reference.
-2. **Port `tools/devtools/emu_live.py`** (85 lines). Its callers are TypeScript (`live.vite.config.ts`, `memory_live.mjs`,
+1. **Delete `tools/devtools/upload_bench.py`.** (done) `upload_bench.mjs` replaces it; fix the docs/TOOLS.md reference.
+2. **Port `tools/devtools/emu_live.py`** (done: `tools/devtools/emu_live.mjs`) (85 lines). Its callers are TypeScript (`live.vite.config.ts`, `memory_live.mjs`,
    `ui_shots.mjs`); they spawn the daemon through `@digi/control-client` instead.
-3. **`wb screen`** replaces `tools/device/dkscreen.py` (the firmware screenshot command; dk-session reads the reply).
+3. **`wb screen`** (done: `wb_screen.mjs`; devprobe keeps its own rtmidi screenshot until it moves onto wb) replaces `tools/device/dkscreen.py` (the firmware screenshot command; dk-session reads the reply).
    Steps 1 to 3 are one small PR after this one.
 4. **`pk_harness.py`, `pk_dkrt*.py`, `pk_services.py`, `tools/emulator/card_check.py`** move with
    docs/plans/python-test-triage.md (test-architecture session); this plan does not duplicate it. The Python gate targets

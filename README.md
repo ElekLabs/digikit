@@ -118,7 +118,7 @@ This builds the module, uploads it, selects it, restarts the device and shows th
 ```sh
 mise run dk:log -- --port Digitakt follow                       # follow the debug log (saved under out/runs/device-logs/)
 mise run dk:log -- --port Digitakt level debug                  # log more: levels error, warn, info (default), debug, trace
-mise run dk:screen -- --port Digitakt out/runs/shots/screen.png # a screenshot of the display
+mise run dk:screen -- out/runs/shots/screen.png --port Digitakt # a screenshot of the display
 mise run dk:store -- --port Digitakt ls                         # the files of the store
 ```
 
