@@ -46,7 +46,7 @@ Sources: `sample_source.rs`, `sample.rs` and `dsp.rs` in `modules/core/runtime/s
 ## Evidence and limits
 
 **[D]** Parent checks passed: 47 SDK tests and nine fit tests. Worker checks passed: five decoder/snapshot,
-seven lifecycle, 127 patchkit, 11 dkneeds and eight SDK-generation tests, plus host and ColdFire builds.
+seven lifecycle, 127 patchkit, 11 dkheader and eight SDK-generation tests, plus host and ColdFire builds.
 `module:check test/sample-proof` reports 29 passed and five skipped in total; package/fit covers both devices.
 These checks do not establish end-to-end sample publication or audio through a booted device.
 

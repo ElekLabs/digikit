@@ -1300,7 +1300,7 @@ Implementation and bounded-proof checkpoint (product scope remains open):
 
 - Source, SDK/packer and runtime patches are integrated in the parent worktree, uncommitted. Decoder/snapshot
   tests pass (five); lifecycle tests pass (seven), including delayed pointer reads and lost final READY acknowledgement.
-  Worker validation: patchkit 127, dkneeds 11, SDK generation 8 tests passed; host and actual ColdFire builds passed.
+  Worker validation: patchkit 127, dkheader 11, SDK generation 8 tests passed; host and actual ColdFire builds passed.
 - New `test/sample-proof` fixture and `sample-playback.test.ts` in `tests/regression/runtime/` are integrated. Six assembled
   consumer tests pass. The fixture packs for both devices. Device playback remains unproven until the TS scenario passes.
 - Parent SDK tests pass (47), and fit tests pass (nine). `module:check test/sample-proof` reports 29 passed and five

@@ -9,13 +9,13 @@ selecting or installing. Em's brief for the runtime UI: load and unload, health,
 ## Design (approved by Em)
 
 1. **Inferred needs.** (First built as declared needs in a format 2 header; changed on Em's decision, 2026-10-23: a module must not self-report its needs. A contributed or
-   hand-built `.dkm` has no field to lie in, and the runtime enforces the limits at load anyway.) One function, `needs_of(source)` of the crate `packages/dkneeds`, works out from
+   hand-built `.dkm` has no field to lie in, and the runtime enforces the limits at load anyway.) One function, `needs_of(source)` of the crate `packages/dkheader`, works out from
    the file's own contents what a load takes: arena bytes, the relocated DSP image's arena bytes, DSP area bytes and alignment, machine, voice, parameter and page rows, FX slots
    (docs/design/digikit-dkm.md, "Needs are inferred from the contents"). It reads through a byte source: the device feeds it from store sector reads (header, `register` records, DSP header
    and voice table; nothing is staged), a host from a slice. Malformed input is an error, never a panic. The `.dkm` format stays at 1. Callers: the DIGIKIT menu, patchkit
    (`patchkit needs`), patchkit.wasm (`pk_needs`, for the Transfer page), the Python tools through the command line. No other copy of the arithmetic.
    Test: the `inferred needs` tests of `modules/core/runtime/tests/capacity/inferred/inferred-needs.device.test.ts` load a set of run-time modules and fixtures alone (coupled) and compare CAPACITY and MODULES
-   with `needs_of` of the file; Rust tests of `dkneeds` cover malformed files.
+   with `needs_of` of the file; Rust tests of `dkheader` cover malformed files.
 2. **One rule.** `fits_now(needs, capacity)`: each need is at most the free amount of its resource (the arena and the DSP area against the largest free
    block, rows and slots against limit - used, a module record and a selection path free, the file within the staging buffer). The compare is written in Rust (`dkrt_fit`, the menu),
    TypeScript (host) and Python (tools); shared test vectors keep the three equal (the needs are computed once, in Rust). A sum rule

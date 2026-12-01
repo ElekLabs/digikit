@@ -25,7 +25,7 @@ Built at run time in the module's arena block from the builder calls, not stored
       kind 5 ACTION  (0x10): u32 param (index of a PARAM record of the file), offset (image offset of the click callback)
       kind 4 EFFECT  (0x1a4): u32 fx, mix, n_knobs, id; tab[8]; title[24]; 7 x (u32 position, display; f32 min, max, default; name[24]; short[8])   (Digitakt II)
 
-- ACTION: `dk_param_on_click` of a machine's parameter (docs/design/machine-page-click.md). `param` is the index of a PARAM record of the same file (at most one ACTION per parameter), `offset` the image offset of
+- ACTION: `dk_machine_param_on_click` of a machine's parameter (docs/design/machine-page-click.md). `param` is the index of a PARAM record of the same file (at most one ACTION per parameter), `offset` the image offset of
   `void fn(u32 track)` (inside the image); the runtime stores `load address + offset` for the parameter's row and calls it when the knob is clicked on the machine's page. It takes no row. A runtime
   that does not know the kind refuses the file (`E_FORMAT`).
 - MACHINE `type` is the machine **key** (since sticky ids, 2026-10-20, docs/design/module-sdk.md 11.5 D7): `hash24 << 8 | hint`. The hash is the low 24 bits of FNV-1a 32 over the
@@ -50,7 +50,7 @@ Built at run time in the module's arena block from the builder calls, not stored
   knob (0 to 127), `id` the effect's 16-bit ID (1 to 0xffff; the packer's `register::effect_id` of module id and effect id; the kit stores it with the values), `tab` the page's tab label (1 to 3 characters), `title` the page title (1 to 23), then 7 knob entries of which the first `n_knobs` are used: knob i is parameter word p_i
   of the effect's row, shown at `position` (0 to 7, distinct) with `display` 0 (0 .. 127) or 1 (-64 .. +63), `min`, `max` and `default` are IEEE single floats (`min < max`, the default
   inside), `name` the long name shown while the knob turns (1 to 23 characters), `short` the label under the knob (1 to 6). At most 4 per file, one for each effect; a file with one
-  needs the effect pages of the fx service (`E_NO_REGISTRY` otherwise). The runtime builds it from `dk_module_ctx_add_fx` and `dk_fx_add_page` (`docs/MODULE-AUTHORING.md`).
+  needs the effect pages of the fx service (`E_NO_REGISTRY` otherwise). The runtime builds it from `dk_fx_add` and `dk_fx_add_page` (`docs/MODULE-AUTHORING.md`).
 - Not carried yet: DSP code and voice records. The runtime refuses any record it does not know (`E_FORMAT`).
 
 ## Machine keys and sticky type numbers (D7)

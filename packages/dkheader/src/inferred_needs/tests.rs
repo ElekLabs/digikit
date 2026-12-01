@@ -50,8 +50,8 @@ fn register(kinds: &[u32]) -> Vec<u8> {
         n(KIND_PARAM) as u32,
         n(KIND_PAGE) as u32,
     );
-    let mut t = vec![0u8; keys::keys_size(rows, 0, machines.len(), 0)];
-    keys::write_keys(rows, 0, &machines, &[], &mut t).unwrap();
+    let mut t = vec![0u8; keys_size(rows, 0, machines.len(), 0)];
+    write_keys(rows, 0, &machines, &[], &mut t).unwrap();
     t
 }
 
@@ -121,7 +121,7 @@ fn a_coldfire_only_module_takes_an_arena_block() {
 fn the_rows_come_from_the_keys_table() {
     let t = {
         let mut t = [0u8; 256];
-        let size = keys::write_keys((2, 9, 3), 0x1b0, &[0x11, 0x22], &[0x33], &mut t).unwrap();
+        let size = write_keys((2, 9, 3), 0x1b0, &[0x11, 0x22], &[0x33], &mut t).unwrap();
         t[..size].to_vec()
     };
     let n = of(&dkm(4, 0, &t, &[])).unwrap();
@@ -141,22 +141,21 @@ fn the_rows_come_from_the_keys_table() {
 
 #[test]
 fn the_dsp_cost_comes_from_the_uses_of_the_keys_table() {
-    let uses = [
-        keys::Use {
-            resource: crate::RES_DSP_COST_VOICE,
-            count: 6239,
-        },
-        keys::Use {
-            resource: crate::RES_DSP_COST_FX,
-            count: 5282,
-        },
+    let claim = |pool: (u32, u32), count| Claim {
+        owner: pool.0,
+        resource: pool.1,
+        count,
+    };
+    let claims = [
+        claim(crate::POOL_DSP_COST_VOICE, 6239),
+        claim(crate::POOL_DSP_COST_FX, 5282),
     ];
-    let table = keys::Table {
-        uses: &uses,
+    let table = Table {
+        claims: &claims,
         ..Default::default()
     };
-    let mut t = vec![0u8; keys::table_size(&table)];
-    keys::write_table(&table, &mut t).unwrap();
+    let mut t = vec![0u8; table_size(&table)];
+    write_table(&table, &mut t).unwrap();
     let n = of(&dkm(4, 0, &t, &[])).unwrap();
     assert_eq!((n.dsp_cost_voice, n.dsp_cost_fx), (6239, 5282));
     // a module that lists none has no cost
@@ -165,21 +164,22 @@ fn the_dsp_cost_comes_from_the_uses_of_the_keys_table() {
 }
 
 #[test]
-fn the_menu_reader_accepts_a_version_2_table() {
-    let uses = [keys::Use {
-        resource: crate::RES_MACHINE_ROWS,
+fn the_menu_reader_reads_the_one_table_version_and_refuses_every_other() {
+    let claims = [Claim {
+        owner: crate::POOL_MACHINE_ROWS.0,
+        resource: crate::POOL_MACHINE_ROWS.1,
         count: 3,
     }];
     let stock = [1u8, 2, 3];
-    let table = keys::Table {
-        uses: &uses,
-        slots: &[keys::Slot {
+    let table = Table {
+        claims: &claims,
+        slots: &[Slot {
             id: 1,
             flags: 0,
             entry: 0x40,
         }],
-        provides: &[keys::Pair { a: 5, b: 1 }],
-        bind: &[keys::Bind {
+        provides: &[Pair { a: 5, b: 1 }],
+        bind: &[Bind {
             site: 6,
             addr: 0x1000,
             tramp: 0x20,
@@ -187,15 +187,15 @@ fn the_menu_reader_accepts_a_version_2_table() {
         }],
         ..Default::default()
     };
-    let mut t = vec![0u8; keys::table_size(&table)];
-    keys::write_table(&table, &mut t).unwrap();
-    assert_eq!(t[5], 2);
+    let mut t = vec![0u8; table_size(&table)];
+    write_table(&table, &mut t).unwrap();
+    assert_eq!(t[5], 4);
     assert_eq!(of(&dkm(4, 0, &t, &[])).unwrap().machine_rows, 3);
-    // version 3 is the port file's, and is read the same way; another version is refused
-    t[5] = 3;
-    assert_eq!(of(&dkm(4, 0, &t, &[])).unwrap().machine_rows, 3);
-    t[5] = 4;
-    assert_eq!(of(&dkm(4, 0, &t, &[])), Err(Error::Register));
+    // the versions of the packers before version 4 and a newer one are refused
+    for v in [1, 2, 3, 5] {
+        t[5] = v;
+        assert_eq!(of(&dkm(4, 0, &t, &[])), Err(Error::Register), "version {v}");
+    }
 }
 
 #[test]
@@ -396,7 +396,7 @@ fn absurd_sizes_and_counts_are_refused_without_a_panic() {
     // keys table
     assert_eq!(of(&edit(reg_off, 0)), Err(Error::Register)); // no magic: the table of runtime 0.7
     assert_eq!(
-        of(&edit(reg_off + keys::HEAD + 4, u32::MAX)),
+        of(&edit(reg_off + crate::table::HEAD + 4, u32::MAX)),
         Err(Error::Register)
     ); // the first entry is longer than the table
     assert_eq!(of(&edit(H_REG_SIZE as usize, 8)), Err(Error::Register)); // too short for its head

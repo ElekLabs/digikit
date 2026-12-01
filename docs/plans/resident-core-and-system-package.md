@@ -16,7 +16,7 @@ The flashed runtime keeps only what must work without the card or must repair th
 | Resident core (flashed, about 108 KB) | System package (card, about 167 KB) |
 | --- | --- |
 | Reset installer, platform hooks, the `Platform` implementation (firmware addresses stay in the image) | Package manager, package graph, resource ledger, the runtime's lifecycle seams |
-| Boot counter, selection, safe-mode decision, crash and hang records (`fault`), the DSP hang watch (`watch.rs`, 2 KB) | Full loader: linking, records, imports (`loader`, `imports`, `entry`, `dkneeds`), DSP loading (`dsp`) |
+| Boot counter, selection, safe-mode decision, crash and hang records (`fault`), the DSP hang watch (`watch.rs`, 2 KB) | Full loader: linking, records, imports (`loader`, `imports`, `entry`, `dkheader`), DSP loading (`dsp`) |
 | Store, store writer, storage, `hash32`, the Transfer commands that repair a card (SELECT, RESTART, UPLOAD, DELETE, READ, VERIFY, INFO) | The Transfer commands about loaded modules (MODULES, CAPACITY, LOADS, RELOAD, RELOAD_STATE, LOAD, UNLOAD) |
 | Settings broker (the record is read at boot) | Planner and reload job, service registration (`svc_rows`), settings overlay, file listings for modules (`files`), scan and fit |
 | `core/ui` (12.4 KB, the firmware views); the boot frame that shows a safe or core-only reason (`safe_screen.rs`, 678 B) | The DIGIKIT menu app |
