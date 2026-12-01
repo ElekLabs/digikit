@@ -1,4 +1,4 @@
-//! What a `.dkm` takes of the device, inferred from the file's own contents (docs/design/digikit-dkm.md, "Needs are inferred").
+//! [`Needs`]: what a `.dkm` takes of the device, inferred from the file's own contents (docs/design/digikit-dkm.md, "Needs are inferred").
 //!
 //! A module does not say what it needs: this crate reads the same fields the loader reads (the header's image and bss sizes, the `register`
 //! records, the DSP section's header and voice table) and works out the arena blocks, the DSP range, the voice rows and the registry rows a load
@@ -12,76 +12,8 @@
 //!
 //! What is not checked: the file's sha256 (the loader does), the device and the runtime version, names, imports, relocations and the contents of
 //! the records. The only input the answer needs from outside is the device's limits, which [`Needs`] is compared with elsewhere (`dkrt_fit`).
-#![no_std]
 
-#[rustfmt::skip]
-mod gen_limits;
-pub mod peer_voice;
-/// The loader's format limits, from `[limits.format]` of sdk/sdk.toml (`HEADER`, `DSP_HEADER`, `MAX_RECORDS`, `MAX_RELOCS`, `MAX_IMPORTS`,
-/// `MAX_CF_IMPORTS`, `MAX_VOICES`, `MAX_FX`, `MAX_STATE_VOICES`, `MAX_STATE_BYTES`, `GRANULE`, `DSP_SLACK`, `ARENA_HDR`).
-pub use gen_limits::*;
-
-// The layout of the `.dkm` header and of its DSP section (`MAGIC`, `FORMAT`, `H_*`, `DSP_*`, `VOICE_*`, `FX_*`) is `[format]` of sdk/sdk.toml, in `gen_limits`.
-
-/// A source of the file's bytes: a slice on a host, the store's sector reads on the device.
-pub trait Bytes {
-    /// The file's size in bytes.
-    fn size(&self) -> u32;
-    /// Fill `out` with the bytes at `at`; false when they cannot be read (past the end, a read error).
-    fn read(&mut self, at: u32, out: &mut [u8]) -> bool;
-}
-
-impl Bytes for &[u8] {
-    fn size(&self) -> u32 {
-        <[u8]>::len(self) as u32
-    }
-    fn read(&mut self, at: u32, out: &mut [u8]) -> bool {
-        let at = at as usize;
-        match at.checked_add(out.len()) {
-            Some(end) if end <= <[u8]>::len(self) => {
-                out.copy_from_slice(&self[at..end]);
-                true
-            }
-            _ => false,
-        }
-    }
-}
-
-/// Why a file has no needs: the loader would refuse it (or the source could not be read).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Error {
-    /// the source could not be read
-    Unreadable,
-    /// not a `.dkm` of this format, or its size fields do not match the file
-    Header,
-    /// the sizes of the image, bss or a table do not fit the file
-    Sizes,
-    /// the `register` table is malformed
-    Register,
-    /// the DSP section is malformed
-    Dsp,
-    /// The optional ColdFire peer voice is malformed.
-    PeerVoice,
-}
-
-impl Error {
-    /// A short text for a log or a tool.
-    pub fn text(self) -> &'static str {
-        if self == Error::Unreadable {
-            "the file cannot be read"
-        } else if self == Error::Header {
-            "not a .dkm of this format"
-        } else if self == Error::Sizes {
-            "the sizes of the image or a table do not fit the file"
-        } else if self == Error::Register {
-            "the register table is malformed"
-        } else if self == Error::PeerVoice {
-            "the peer voice section is malformed or uses an unsupported ABI"
-        } else {
-            "the DSP section is malformed"
-        }
-    }
-}
+use crate::{table, uses::USE_BYTES, Bytes, Error, *};
 
 /// What a load takes of each resource.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -232,10 +164,10 @@ fn check_peer_keys<B: Bytes>(
     size: u32,
 ) -> Result<(), Error> {
     // DKM role 0 is a content module, rather than a service or firmware port.
-    if word(src, H_ROLE)? != 0 || size as usize > keys::BOOT_TABLE_MAX {
+    if word(src, H_ROLE)? != 0 || size as usize > table::BOOT_TABLE_MAX {
         return Err(Error::PeerVoice);
     }
-    let mut table = [0; keys::BOOT_TABLE_MAX];
+    let mut table = [0; table::BOOT_TABLE_MAX];
     let bytes = &mut table[..size as usize];
     if !src.read(off, bytes) {
         return Err(Error::Unreadable);
@@ -246,29 +178,28 @@ fn check_peer_keys<B: Bytes>(
 /// The header table of the file (`keys.rs`): the resources the packer wrote in its `USES` entry. The table is read entry by entry (the head, then
 /// each entry head; only `USES` is read in full), so the menu never holds the whole table.
 fn keys_table<B: Bytes>(src: &mut B, off: u32, size: u32, n: &mut Needs) -> Result<(), Error> {
-    let mut head = [0u8; keys::HEAD];
+    let mut head = [0u8; table::HEAD];
     if (size as usize) < head.len() || !size.is_multiple_of(4) || !src.read(off, &mut head) {
         return Err(Error::Register);
     }
-    if u32::from_be_bytes([head[0], head[1], head[2], head[3]]) != keys::MAGIC
-        || !(1..=keys::VERSION).contains(&u16::from_be_bytes([head[4], head[5]]))
+    if u32::from_be_bytes([head[0], head[1], head[2], head[3]]) != table::MAGIC
+        || u16::from_be_bytes([head[4], head[5]]) != table::VERSION
     {
         return Err(Error::Register);
     }
-    let version = u16::from_be_bytes([head[4], head[5]]);
     let entries = u16::from_be_bytes([head[6], head[7]]) as usize;
-    let mut at = keys::HEAD as u32;
+    let mut at = table::HEAD as u32;
     let mut last = 0u16;
     let mut i = 0;
     while i < entries {
-        let mut e = [0u8; keys::ENTRY_HEAD];
+        let mut e = [0u8; table::ENTRY_HEAD];
         if size - at < e.len() as u32 || !src.read(off + at, &mut e) {
             return Err(Error::Register);
         }
         let tg = u16::from_be_bytes([e[0], e[1]]);
         let count = u16::from_be_bytes([e[2], e[3]]) as u32;
         let len = u32::from_be_bytes([e[4], e[5], e[6], e[7]]);
-        if !keys::valid_tag(version, tg, count as usize)
+        if !table::valid_tag(tg, count as usize)
             || tg <= last
             || len % 4 != 0
             || len > size - at - e.len() as u32
@@ -276,32 +207,33 @@ fn keys_table<B: Bytes>(src: &mut B, off: u32, size: u32, n: &mut Needs) -> Resu
             return Err(Error::Register);
         }
         last = tg;
-        if tg == keys::tag::USES {
-            // 8 bytes an item; at most the resources of `[records.resources]`, each read as it comes
-            if count.checked_mul(8) != Some(len) {
+        if tg == table::tag::USES {
+            // 12 bytes an item (owner, pool, count); the pools of `[records.resources]` (`POOL_*`) are the ones the menu sums, each read as it comes
+            if count.checked_mul(USE_BYTES as u32) != Some(len) {
                 return Err(Error::Register);
             }
             let mut k = 0;
             while k < count {
-                let mut u = [0u8; 8];
-                if !src.read(off + at + e.len() as u32 + 8 * k, &mut u) {
+                let mut u = [0u8; USE_BYTES];
+                if !src.read(off + at + e.len() as u32 + (USE_BYTES as u32) * k, &mut u) {
                     return Err(Error::Register);
                 }
-                let (id, c) = (
+                let pool = (
                     u32::from_be_bytes([u[0], u[1], u[2], u[3]]),
                     u32::from_be_bytes([u[4], u[5], u[6], u[7]]),
                 );
-                if id == RES_MACHINE_ROWS {
+                let c = u32::from_be_bytes([u[8], u[9], u[10], u[11]]);
+                if pool == POOL_MACHINE_ROWS {
                     n.machine_rows = n.machine_rows.saturating_add(c);
-                } else if id == RES_PARAM_ROWS {
+                } else if pool == POOL_PARAM_ROWS {
                     n.param_rows = n.param_rows.saturating_add(c);
-                } else if id == RES_PAGE_ROWS {
+                } else if pool == POOL_PAGE_ROWS {
                     n.page_rows = n.page_rows.saturating_add(c);
-                } else if id == RES_DSP_COST_VOICE {
+                } else if pool == POOL_DSP_COST_VOICE {
                     n.dsp_cost_voice = n.dsp_cost_voice.saturating_add(c);
-                } else if id == RES_DSP_COST_FX {
+                } else if pool == POOL_DSP_COST_FX {
                     n.dsp_cost_fx = n.dsp_cost_fx.saturating_add(c);
-                } else if id == RES_RECORD_BYTES && c != 0 {
+                } else if pool == POOL_RECORD_BYTES && c != 0 {
                     // the record block the module keeps after `init` is one more arena block (the loader's `arena::alloc` of the records)
                     n.arena = n
                         .arena
@@ -464,8 +396,6 @@ fn dsp<B: Bytes>(src: &mut B, off: u32, size: u32, n: &mut Needs) -> Result<(), 
     n.voice_rows = nvoice;
     Ok(())
 }
-
-pub mod keys;
 
 #[cfg(test)]
 mod tests;

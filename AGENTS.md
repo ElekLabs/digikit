@@ -22,7 +22,7 @@ packages/
   dkupload/         Rust upload protocol
   dkbs/             Boot screen format, player and authoring CLI
   dksample/         WAV, native sample format and hashing
-  dkneeds/          Module resource requirements
+  dkheader/         Header table of a .dks/.dkm (the one implementation of the format) and the needs inferred from a file
   sharc-rig/        SHARC-only call harness on the generated native core (Rust)
   sharc-rig-kit/    TypeScript kit on the rig: machine and effect rigs, conformance cases and report
 runtime/            Runtime core, platform modules and digikit menu

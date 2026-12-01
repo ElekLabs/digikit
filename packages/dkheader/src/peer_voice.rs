@@ -5,7 +5,7 @@
 //!
 //! STOPGAP: the runtime session's payload routing by kind replaces the loader's use of it.
 
-use crate::{keys::Keys, Error, KIND_MACHINE};
+use crate::{Error, PackageHeader};
 
 pub const MAGIC: u32 = u32::from_be_bytes(*b"DKPV");
 pub const ABI: u32 = 3;
@@ -113,11 +113,11 @@ impl<'a> Voice<'a> {
 
 /// The header table of a peer voice holds exactly the machine `machine_key` and no effect.
 pub(crate) fn check_machine_table(machine_key: u32, table: &[u8]) -> Result<(), Error> {
-    if table.len() > crate::keys::BOOT_TABLE_MAX {
+    if table.len() > crate::table::BOOT_TABLE_MAX {
         return Err(Error::PeerVoice);
     }
-    let keys = Keys::parse(table).map_err(|_| Error::Register)?;
-    if !keys.has_key(KIND_MACHINE, machine_key)
+    let keys = PackageHeader::parse(table).map_err(|_| Error::Register)?;
+    if !keys.machine_keys().any(|k| k == machine_key)
         || keys.machine_keys().count() != 1
         || keys.fx_keys().next().is_some()
     {

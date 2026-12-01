@@ -11,10 +11,11 @@ pub const MAX_STATE_BYTES: u32 = 16777216;
 pub const GRANULE: u32 = 64;
 pub const DSP_SLACK: u32 = 8;
 pub const ARENA_HDR: u32 = 16;
-pub const COLLECT_BYTES: u32 = 1618;
+pub const COLLECT_BYTES: u32 = 1650;
 pub const TABLE_MAGIC: u32 = 1145787458;
-pub const TABLE_VERSION: u32 = 3;
-pub const PROVIDER_MAX: u32 = 8;
+pub const TABLE_VERSION: u32 = 4;
+pub const PROVIDER_MAX: u32 = 12;
+pub const BOOT_TABLE_MAX: u32 = 896;
 pub const INSTALL_SITES: u32 = 48;
 pub const INSTALL_PATCHES: u32 = 16;
 pub const SERVICE_PATCHES_MAX: u32 = 8;
@@ -197,35 +198,72 @@ pub const FXF_NOMASTER: u32 = 2;
 /// Effect flags: its default route is the send bus.
 pub const FXF_DEFAULT_SEND: u32 = 4;
 
-pub const KIND_PARAM: u32 = 1;
-pub const LEN_PARAM: u32 = 0x50;
-pub const KIND_MACHINE: u32 = 2;
-pub const LEN_MACHINE: u32 = 0x6c;
-pub const KIND_PAGE: u32 = 3;
-pub const LEN_PAGE: u32 = 0x60;
-pub const KIND_EFFECT: u32 = 4;
+/// The kind `effect` of the service `fx`: a number local to the service.
+pub const KIND_EFFECT: u32 = 1;
+/// The `name_hash` of the service that owns `KIND_EFFECT`: a record head and a `KEYS` group name it with the kind.
+pub const SERVICE_EFFECT: u32 = 0x4d22c733;
 pub const LEN_EFFECT: u32 = 0x1a4;
-pub const KIND_ACTION: u32 = 5;
-pub const LEN_ACTION: u32 = 0x10;
-pub const KIND_NATIVE_PAGE: u32 = 6;
-pub const LEN_NATIVE_PAGE: u32 = 0x90;
-pub const KIND_NATIVE_PAGE_V2: u32 = 7;
-pub const LEN_NATIVE_PAGE_V2: u32 = 0x98;
-pub const KIND_LFO_SHAPE: u32 = 8;
+/// The kind `lfo_shape` of the service `lfo`: a number local to the service.
+pub const KIND_LFO_SHAPE: u32 = 1;
+/// The `name_hash` of the service that owns `KIND_LFO_SHAPE`: a record head and a `KEYS` group name it with the kind.
+pub const SERVICE_LFO_SHAPE: u32 = 0x5768d068;
 pub const LEN_LFO_SHAPE: u32 = 0x50;
-pub const KIND_SHORTCUT: u32 = 9;
+/// The kind `param` of the service `machines`: a number local to the service.
+pub const KIND_PARAM: u32 = 1;
+/// The `name_hash` of the service that owns `KIND_PARAM`: a record head and a `KEYS` group name it with the kind.
+pub const SERVICE_PARAM: u32 = 0x55408fa7;
+pub const LEN_PARAM: u32 = 0x50;
+/// The kind `machine` of the service `machines`: a number local to the service.
+pub const KIND_MACHINE: u32 = 2;
+/// The `name_hash` of the service that owns `KIND_MACHINE`: a record head and a `KEYS` group name it with the kind.
+pub const SERVICE_MACHINE: u32 = 0x55408fa7;
+pub const LEN_MACHINE: u32 = 0x6c;
+/// The kind `page` of the service `machines`: a number local to the service.
+pub const KIND_PAGE: u32 = 3;
+/// The `name_hash` of the service that owns `KIND_PAGE`: a record head and a `KEYS` group name it with the kind.
+pub const SERVICE_PAGE: u32 = 0x55408fa7;
+pub const LEN_PAGE: u32 = 0x60;
+/// The kind `action` of the service `machines`: a number local to the service.
+pub const KIND_ACTION: u32 = 4;
+/// The `name_hash` of the service that owns `KIND_ACTION`: a record head and a `KEYS` group name it with the kind.
+pub const SERVICE_ACTION: u32 = 0x55408fa7;
+pub const LEN_ACTION: u32 = 0x10;
+/// The kind `native_page` of the service `machines`: a number local to the service.
+pub const KIND_NATIVE_PAGE: u32 = 5;
+/// The `name_hash` of the service that owns `KIND_NATIVE_PAGE`: a record head and a `KEYS` group name it with the kind.
+pub const SERVICE_NATIVE_PAGE: u32 = 0x55408fa7;
+pub const LEN_NATIVE_PAGE: u32 = 0x90;
+/// The kind `native_page_v2` of the service `machines`: a number local to the service.
+pub const KIND_NATIVE_PAGE_V2: u32 = 6;
+/// The `name_hash` of the service that owns `KIND_NATIVE_PAGE_V2`: a record head and a `KEYS` group name it with the kind.
+pub const SERVICE_NATIVE_PAGE_V2: u32 = 0x55408fa7;
+pub const LEN_NATIVE_PAGE_V2: u32 = 0x98;
+/// The kind `shortcut` of the service `shortcuts`: a number local to the service.
+pub const KIND_SHORTCUT: u32 = 1;
+/// The `name_hash` of the service that owns `KIND_SHORTCUT`: a record head and a `KEYS` group name it with the kind.
+pub const SERVICE_SHORTCUT: u32 = 0xcc015000;
 pub const LEN_SHORTCUT: u32 = 0x44;
-/// Every record kind in the order of its number: (kind, record length with its header, owning service).
+/// Every record kind, by service and number: (local kind, record length with its header, owning service).
 pub const KINDS: [(u32, u32, &str); 9] = [
+    (KIND_EFFECT, LEN_EFFECT, "fx"),
+    (KIND_LFO_SHAPE, LEN_LFO_SHAPE, "lfo"),
     (KIND_PARAM, LEN_PARAM, "machines"),
     (KIND_MACHINE, LEN_MACHINE, "machines"),
     (KIND_PAGE, LEN_PAGE, "machines"),
-    (KIND_EFFECT, LEN_EFFECT, "fx"),
     (KIND_ACTION, LEN_ACTION, "machines"),
     (KIND_NATIVE_PAGE, LEN_NATIVE_PAGE, "machines"),
     (KIND_NATIVE_PAGE_V2, LEN_NATIVE_PAGE_V2, "machines"),
-    (KIND_LFO_SHAPE, LEN_LFO_SHAPE, "lfo"),
     (KIND_SHORTCUT, LEN_SHORTCUT, "shortcuts"),
+];
+/// What one record of a kind claims: (local kind, `name_hash` of the owning service, `name_hash` of the pool, units). The packer sums them over the records of a module.
+pub const KIND_CLAIMS: [(u32, u32, u32, u32); 7] = [
+    (KIND_EFFECT, 0x4d22c733, 0x3cfec826, 1),
+    (KIND_LFO_SHAPE, 0x5768d068, 0xb04f20cf, 1),
+    (KIND_PARAM, 0x55408fa7, 0x37b31182, 1),
+    (KIND_MACHINE, 0x55408fa7, 0xffe0c49a, 1),
+    (KIND_MACHINE, 0x55408fa7, 0x05fd1bd7, 1),
+    (KIND_PAGE, 0x55408fa7, 0x2fce9006, 1),
+    (KIND_SHORTCUT, 0xcc015000, 0x1b1cc8c3, 1),
 ];
 /// The kinds of the `machines` service: (kind, record length).
 pub const KINDS_MACHINES: [(u32, u32); 6] = [
@@ -248,7 +286,7 @@ pub const KINDS_LFO: [(u32, u32); 1] = [
 pub const KINDS_SHORTCUTS: [(u32, u32); 1] = [
     (KIND_SHORTCUT, LEN_SHORTCUT),
 ];
-/// The services of `[handle] services` that are in the runtime image (not the ones a `.dks` provides): the names a module's `NEEDS` meets without a provider (hashed by `dkneeds::keys::name_hash`).
+/// The services of `[handle] services` that are in the runtime image (not the ones a `.dks` provides): the names a module's `NEEDS` meets without a provider (hashed by `dkheader::name_hash`).
 pub const HANDLE_SERVICES: [&str; 6] = [
     "runtime",
     "ui",
@@ -257,28 +295,40 @@ pub const HANDLE_SERVICES: [&str; 6] = [
     "dsp_link",
     "sdhc_large",
 ];
-/// The kind names of `[records.kinds]` in lower case with their numbers: the `kind` of a `[[record]]` of a module.toml.
-pub const KIND_NAMES: [(&str, u32); 9] = [
-    ("param", KIND_PARAM),
-    ("machine", KIND_MACHINE),
-    ("page", KIND_PAGE),
-    ("effect", KIND_EFFECT),
-    ("action", KIND_ACTION),
-    ("native_page", KIND_NATIVE_PAGE),
-    ("native_page_v2", KIND_NATIVE_PAGE_V2),
-    ("lfo_shape", KIND_LFO_SHAPE),
-    ("shortcut", KIND_SHORTCUT),
+/// The kind names (the `name` of each `[[service.record]]`) with the owning service and the local number: the `kind` of a `[[record]]` of a module.toml.
+pub const KIND_NAMES: [(&str, u32, u32); 9] = [
+    ("effect", SERVICE_EFFECT, KIND_EFFECT),
+    ("lfo_shape", SERVICE_LFO_SHAPE, KIND_LFO_SHAPE),
+    ("param", SERVICE_PARAM, KIND_PARAM),
+    ("machine", SERVICE_MACHINE, KIND_MACHINE),
+    ("page", SERVICE_PAGE, KIND_PAGE),
+    ("action", SERVICE_ACTION, KIND_ACTION),
+    ("native_page", SERVICE_NATIVE_PAGE, KIND_NATIVE_PAGE),
+    ("native_page_v2", SERVICE_NATIVE_PAGE_V2, KIND_NATIVE_PAGE_V2),
+    ("shortcut", SERVICE_SHORTCUT, KIND_SHORTCUT),
 ];
-/// The kinds a module emits with `dk_record_add`.
-pub const GENERIC_KINDS: [u32; 1] = [
-    KIND_LFO_SHAPE,
+/// The kinds a module emits with `dk_record_add`: (owning service, local kind).
+pub const GENERIC_KINDS: [(u32, u32); 1] = [
+    (SERVICE_LFO_SHAPE, KIND_LFO_SHAPE),
 ];
 pub const RES_MACHINE_ROWS: u32 = 1;
+/// The pool `machines.types` that `MACHINE_ROWS` claims in header table version 4: (`name_hash` of the owner, of the pool name).
+pub const POOL_MACHINE_ROWS: (u32, u32) = (0x55408fa7, 0xffe0c49a);
 pub const RES_PARAM_ROWS: u32 = 2;
+/// The pool `machines.param_rows` that `PARAM_ROWS` claims in header table version 4: (`name_hash` of the owner, of the pool name).
+pub const POOL_PARAM_ROWS: (u32, u32) = (0x55408fa7, 0x37b31182);
 pub const RES_PAGE_ROWS: u32 = 3;
+/// The pool `machines.page_rows` that `PAGE_ROWS` claims in header table version 4: (`name_hash` of the owner, of the pool name).
+pub const POOL_PAGE_ROWS: (u32, u32) = (0x55408fa7, 0x2fce9006);
 pub const RES_RECORD_BYTES: u32 = 4;
+/// The pool `core.arena` that `RECORD_BYTES` claims in header table version 4: (`name_hash` of the owner, of the pool name).
+pub const POOL_RECORD_BYTES: (u32, u32) = (0xdd5e607e, 0x65bba5e8);
 pub const RES_DSP_COST_VOICE: u32 = 5;
+/// The pool `machines.voice_cost` that `DSP_COST_VOICE` claims in header table version 4: (`name_hash` of the owner, of the pool name).
+pub const POOL_DSP_COST_VOICE: (u32, u32) = (0x55408fa7, 0x339de593);
 pub const RES_DSP_COST_FX: u32 = 6;
+/// The pool `fx.cost` that `DSP_COST_FX` claims in header table version 4: (`name_hash` of the owner, of the pool name).
+pub const POOL_DSP_COST_FX: (u32, u32) = (0x4d22c733, 0xe85c3338);
 /// The resources of a module's `uses` in the order of their ids: (id, name).
 pub const RESOURCES: [(u32, &str); 6] = [
     (RES_MACHINE_ROWS, "machine_rows"),

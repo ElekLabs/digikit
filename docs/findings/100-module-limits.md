@@ -79,7 +79,7 @@ What remains:
    affects only memory a module allocates at run time (`alloc` in the API) and the largest free block shown during the session (the HEALTH page
    shows it as "CPU BIG"). Module loading is not affected: the selection changes only at the next boot. A fix, if needed: allocate the DSP code
    buffer and the steps list from the top of the arena, so the holes close up when they are freed.
-2. The steps list (4 bytes per step plus the 16-byte block header) is not in the needs (`dkneeds`, `arena_xfer` covers the DSP code only), so the
+2. The steps list (4 bytes per step plus the 16-byte block header) is not in the needs (`dkheader`, `arena_xfer` covers the DSP code only), so the
    check is short by tens of bytes per module with DSP code. Fix: add it to the needs.
 
 Plan: [module limits](../plans/module-limits.md).

@@ -206,7 +206,7 @@ the DSP loader). A record, big endian:
 
 From runtime 0.13.0 the record ends with the sections: what each loaded service holds for the module, by the `Describe` part of its provider row (`runtime/core/abi/src/provider/parts.rs`). The runtime asks every
 row that adopts the part, in table order, with the module record index + 1; a service with no word for the module gives no section, and the runtime reads no meaning into the words (at most 16 words
-a section; a record whose sections do not fit ends the page). The hash is the service name's FNV-1a 32 (`dkneeds::keys::name_hash`). A host reads the sections of the services it knows:
+a section; a record whose sections do not fit ends the page). The hash is the service name's FNV-1a 32 (`dkheader::keys::name_hash`). A host reads the sections of the services it knows:
 
 - `machines`, five words: the DSP voice rows the module owns (bit mask); the DSP guard's fault count for its types since the boot; `nt` (bits 0 to 7, at most 8) with bit 8 set when the guard has switched
   one of them off; the types 0 to 3 and the types 4 to 7, one byte each, type `i` in byte `i % 4` counted from the least significant. The types are the module's machine rows (the types the boot

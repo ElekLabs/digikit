@@ -37,7 +37,7 @@ One meaning per word. A second use gets a new word.
 | provider | a file that the boot plan orders and refuses by a name it provides: a service file or the port file. |
 | module | a content module: `.dkm`, role 0, from the card. The other units are "image module" and "service file". |
 | module kind | derived from the keys: machine, fx, filter, lfo-shape, tool. One vocabulary: the template names. `category` takes the same value; `type` goes. |
-| record kind | a type in `[records.kinds]`, owned by one service. Never a bare "kind". |
+| record kind | a type declared by one service as `[[service.record]]` in its `module.toml`. Never a bare "kind". |
 | store | the file area on the card. |
 | settings | the key/value record of device scope. It replaces "digikit's store" for that record. |
 | selection | the ordered module paths loaded at boot. A project's list is "project modules". |

@@ -24,7 +24,7 @@ read from CAPACITY.
 - [x] `pk_capacity.py`, `pk_conform.py` read the device files; stock DSP busy counts in `devices/cycle-factors.json`; dyndsp voice rows tested
       against `machine_rows`; DN2 keeps the L2 cache range out (30e9c6d9).
 - [x] The fit rule exists once, in `dkrt-fit` (web: `pk_fit`; tools: `patchkit fit`); `dkfit.ts`, `dkfit.py` and their tests are gone (46b7bb98).
-- [x] `[limits.format]`: the loader's format limits generated into dkneeds, Python, TypeScript and C (`sdk/include/dk/gen/limits.h`); tests that
+- [x] `[limits.format]`: the loader's format limits generated into dkheader, Python, TypeScript and C (`sdk/include/dk/gen/limits.h`); tests that
       tested themselves removed (73013d5d, c1e49779).
 - [x] `patchkit gen --check` runs in the gate and in `test:changed` (c1e49779).
 
@@ -57,7 +57,7 @@ Each with one proof run on DN2, then DT2.
 
 - [ ] Arena holes after boot: freed DSP code buffers leave holes for the session (finding 100, section 5); they affect only run-time `alloc` in
       modules and the largest free block shown. Fix if needed: allocate those temporary buffers from the top of the arena.
-- [ ] The steps list of a module with DSP code is not in its needs (tens of bytes): add it to `dkneeds`.
+- [ ] The steps list of a module with DSP code is not in its needs (tens of bytes): add it to `dkheader`.
 - [ ] Build cache: `patchkit build` keeps a cached object as "unchanged" when only the Selache revision changed (`toolchain/selache_rev`
       is not part of the check in `object_unchanged`, packages/patchkit/src/build/mod.rs), while `--check` rebuilds and finds it stale. After
       a Selache update the gate then fails on old objects in `out/cache` (seen 2026-10-31: freqshift, pluck, sine and 20 others). Fix: include
