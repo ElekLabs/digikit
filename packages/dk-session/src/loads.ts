@@ -15,8 +15,9 @@ export interface ModuleState {
   state: ModuleStateName;
   /** OK (0), LOADING (1) or the negative load code that says why. */
   result: number;
-  /** What the boot plan refused on (version 2; zeros for a version 1 reply): by code, E_PLAN_KIND the kind, E_MISSING the name hash of the service, E_PLAN_OWNER the kind, slot or hook site,
-   * E_PLAN_KEY the kind and the key, E_PLAN_FIT the capacity kind. */
+  /** What the boot plan refused on (version 2; zeros for a version 1 reply): by code, E_PLAN_KIND the name hash of the service and the local kind, E_MISSING the name hash of the service,
+   * E_PLAN_KEY the service and the key, E_PLAN_FIT the name hash of the service and of the pool that is short (the owner of a service pool, the holder of a hook site or slot), or, with
+   * a second word of 0, the capacity kind of the device rule. */
   detail: [number, number];
   /** E_IMPORT only: the module its imports need that is not in the image, without the `core/` prefix (usb-bulk). */
   needs?: string;
@@ -93,16 +94,18 @@ export function moduleReason(m: ModuleState, words?: RuntimeWords): string | und
   if (m.state === 'SKIPPED') return 'this boot is in safe mode, so no module is loaded';
   if (m.state === 'UNLOADED') return 'it was unloaded while the device was running; its file is still on the card';
   if (m.state === 'REFUSED') {
+    if (m.result === E_PLAN_FIT && m.detail[1] !== 0) {
+      return `no room: the pool ${hex(m.detail[1])} of the service ${hex(m.detail[0])} is full (what is short is held by that service)`;
+    }
     if (m.result === E_PLAN_FIT) {
       const what = CAPACITY_LABELS[m.detail[0]] ?? `resource ${m.detail[0]}`;
       return `no room: the ${what} that the earlier modules of the selection left is not enough`;
     }
     if (m.result === E_PLAN_KIND)
-      return `its records of kind ${m.detail[0]} have no owner: no service or selected module takes that kind`;
-    if (m.result === E_PLAN_OWNER)
-      return `another module already owns ${hex(m.detail[0])} (a record kind, slot or hook site it takes)`;
+      return `its records of kind ${m.detail[1]} of the service ${hex(m.detail[0])} have no owner: no loaded service takes that kind`;
+    if (m.result === E_PLAN_OWNER) return `another service already owns ${hex(m.detail[0])}`;
     if (m.result === E_PLAN_KEY)
-      return `another selected module has the same key ${hex(m.detail[1])} for record kind ${m.detail[0]}`;
+      return `another selected module has the same key ${hex(m.detail[1])} for a kind of the service ${hex(m.detail[0])}`;
     if (m.result === E_MISSING)
       return m.detail[0]
         ? `the service ${hex(m.detail[0])} that it needs is not provided by the runtime, and no provider file for it loaded`

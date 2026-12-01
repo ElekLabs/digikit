@@ -1,5 +1,5 @@
 //! `[service]` of a manifest: what a service declares of its own capacity and records (docs/plans/runtime-contract-and-lifecycle.md, section 5).
-//! The checks run where a manifest is validated (`module check`, `service-check`, `patchkit gen`); nothing is packed from them yet.
+//! The checks run where a manifest is validated (`module check`, `service-check`, `patchkit gen`); `service_pools` packs the resources.
 
 use crate::error::*;
 use crate::service_record::ServiceRecord;
@@ -39,7 +39,30 @@ impl ServiceDecl {
             match &r.limit {
                 None | Some(Quantity::Number(_)) => {}
                 Some(Quantity::Text(t)) if t == "init" => {}
+                Some(Quantity::Text(t)) if t.starts_with("table:") => {
+                    // the names of the platform tables are checked when the tables are declared (a later step)
+                    if !valid_name(&t["table:".len()..]) {
+                        return Err(err!(
+                            "{who}: limit {t:?}: a table name is lowercase ascii letters, digits and `_`, starting with a letter"
+                        ));
+                    }
+                }
                 Some(Quantity::Text(t)) => profile_key(&who, "limit", t, has_key)?,
+            }
+            if let Some(unit) = &r.unit
+                && (!(1..=16).contains(&unit.len())
+                    || !unit.bytes().all(|c| (0x20..=0x7e).contains(&c)))
+            {
+                return Err(err!(
+                    "{who}: unit {unit:?} is 1 to 16 printable ascii characters"
+                ));
+            }
+            if let Some(label) = &r.label
+                && !label_ok(label)
+            {
+                return Err(err!(
+                    "{who}: label {label:?} is 1 to 4 printable ascii characters"
+                ));
             }
             match (&r.scale, r.aggregate) {
                 (None, _) => {}
@@ -80,9 +103,26 @@ impl ServiceDecl {
             if !kinds.insert(r.kind) {
                 return Err(err!("{who}: kind {} is used twice", r.kind));
             }
+            if r.kind == 0 || r.len < 8 || r.len % 4 != 0 {
+                return Err(err!(
+                    "{who}: the kind is 0, or the length is not a multiple of 4 from 8"
+                ));
+            }
+            for pool in r.claims.keys() {
+                if !names.contains(pool.as_str()) {
+                    return Err(err!(
+                        "{who}: claims {pool:?}, which is no [[service.resource]] of this service"
+                    ));
+                }
+            }
         }
         Ok(())
     }
+}
+
+/// A `label` of 1 to 4 printable ASCII characters (space to tilde).
+fn label_ok(s: &str) -> bool {
+    (1..=4).contains(&s.len()) && s.bytes().all(|c| (0x20..=0x7e).contains(&c))
 }
 
 fn valid_name(s: &str) -> bool {
@@ -100,7 +140,11 @@ fn profile_key(who: &str, field: &str, text: &str, has_key: &dyn Fn(&str) -> boo
         )),
         None => Err(err!(
             "{who}: {field} {text:?} is not a number, \"profile:<key>\"{}",
-            if field == "limit" { " or \"init\"" } else { "" }
+            if field == "limit" {
+                ", \"table:<name>\" or \"init\""
+            } else {
+                ""
+            }
         )),
     }
 }

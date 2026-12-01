@@ -100,7 +100,7 @@ fn listing_and_staging_follow_both_kinds_of_transitive_service_need() {
     if !toolchain() {
         return;
     }
-    use dkneeds::keys::name_hash;
+    use dkheader::name_hash;
     use std::fs;
     let dir = std::env::temp_dir().join(format!("pk-services-chain-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);

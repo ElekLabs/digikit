@@ -1,7 +1,7 @@
 //! Synthetic `.dkm` files for the capacity tests of the runtime (docs/plans/capacity-isolation.md): a module of a chosen size, with a
 //! chosen number of machines, parameters, pages, DSP bytes and voices, made from a small TOML spec instead of a fixture folder.
 //!
-//! The file is made by the same packer as a real module (`dkm::pack_data_only_max` or `dkm::pack_full_max`, `dkneeds::keys::write_keys`,
+//! The file is made by the same packer as a real module (`dkm::pack_data_only_max` or `dkm::pack_full_max`, `dkheader::write_keys`,
 //! `dkmdsp::DspSection::encode`), so the format has one source. A spec without machines has the ColdFire code `moveq #0,d0; rts` (the stub is
 //! `init`). A spec with machines packs the object of the fixture `tests/fixtures/modules/synth-decl` (`decl`): its `init` makes the builder calls
 //! (machine, page, parameters) that its data table `synth_decl` asks for, and `synth` only replaces the bytes of that table (`decl_table`; layout in
@@ -245,8 +245,8 @@ pub fn synth(spec: &Spec, dev: &str, models: &Models, decl: Option<&Dko>) -> Res
     }
     let rows = (spec.machines as u32, spec.params as u32, spec.pages as u32);
     let rbytes = record_bytes(spec, dev);
-    let mut keys = vec![0u8; dkneeds::keys::keys_size(rows, rbytes, machine_keys.len(), 0)];
-    dkneeds::keys::write_keys(rows, rbytes, &machine_keys, &[], &mut keys)
+    let mut keys = vec![0u8; dkheader::keys_size(rows, rbytes, machine_keys.len(), 0)];
+    dkheader::write_keys(rows, rbytes, &machine_keys, &[], &mut keys)
         .map_err(|e| err!("{}: keys table: {e:?}", spec.name))?;
     let reg_bytes = keys;
 
@@ -385,7 +385,7 @@ mod tests {
         assert_eq!(&d.image[..4], &[0x70, 0x00, 0x4e, 0x75]);
         assert!(d.image[4..].iter().all(|b| *b == 0xa5));
         assert_eq!(d.init, Some(0));
-        assert!(d.register.len() == dkneeds::keys::HEAD && d.dsp.is_empty());
+        assert!(d.register.len() == dkheader::table::HEAD && d.dsp.is_empty());
         // deterministic
         assert_eq!(
             f,
@@ -405,7 +405,7 @@ mod tests {
                 dev,
             );
             let d = Dkm::parse(&f).unwrap();
-            let k = dkneeds::keys::Keys::parse(&d.register).unwrap();
+            let k = dkheader::PackageHeader::parse(&d.register).unwrap();
             assert_eq!(
                 (k.machine_rows(), k.param_rows(), k.page_rows()),
                 (8, 16, pages)

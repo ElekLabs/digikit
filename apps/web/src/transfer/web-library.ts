@@ -6,6 +6,7 @@ import { memoryBlobStore, type BlobStore } from '@digi/workbench-core/blob-store
 import type { DkmodReader } from '@digi/workbench-core/library/dkmod-reader.ts';
 import { sha256Hex } from '@digi/workbench-core/runtime/local-inputs.ts';
 import { createLibrary, type Library } from '@digi/workbench-core/library/library.ts';
+import type { HeaderReader } from '@digi/workbench-core/modules/header-reader.ts';
 import type { LibrarySource } from '@digi/workbench-core/library/library-source.ts';
 import type { CompilerProvider } from '@digi/workbench-core/library/module-compiler.ts';
 import type { LibraryFile, TransferLibrary, TransferSource } from '@digi/workbench-core/transfer/env.ts';
@@ -55,6 +56,8 @@ const USER = 'added/';
 
 /** What the model of the library (workbench-core/src/library) needs besides the files; without a reader a `.dkmod` cannot be imported here. */
 export interface WebLibraryOptions {
+  /** The header decoder (patchkit.wasm, loaded at the first use): the site reads no header itself. */
+  headers: () => Promise<HeaderReader>;
   blobs?: BlobStore;
   dkmod?: DkmodReader;
   compiler?: CompilerProvider;
@@ -67,7 +70,7 @@ export interface WebLibraryOptions {
 
 export function createWebLibrary(
   fetchers: Fetchers,
-  options: WebLibraryOptions = {},
+  options: WebLibraryOptions,
 ): { library: TransferLibrary; source: TransferSource; modules: Library } {
   let index:
     | Promise<{
@@ -130,7 +133,7 @@ export function createWebLibrary(
       return a.data;
     },
     async keep(name, data) {
-      added.set(name, { data, id: headerInfo(data)?.name ?? '' });
+      added.set(name, { data, id: headerInfo(await options.headers(), data)?.name ?? '' });
       return USER + name;
     },
     async remove(path) {
@@ -139,25 +142,32 @@ export function createWebLibrary(
   };
 
   const deps = { sources: [shippedSource, addedSource], blobs: options.blobs ?? memoryBlobStore() };
-  const plain = createLibrary({
-    ...deps,
-    ...(options.compiler ? { compiler: options.compiler } : {}),
-    ...(options.dkmod ? { dkmod: options.dkmod } : {}),
-  });
+  let plainLibrary: Promise<Library> | undefined;
+  const plain = (): Promise<Library> =>
+    (plainLibrary ??= options.headers().then((headers) =>
+      createLibrary({
+        ...deps,
+        headers,
+        ...(options.compiler ? { compiler: options.compiler } : {}),
+        ...(options.dkmod ? { dkmod: options.dkmod } : {}),
+      }),
+    ));
   // with `load`: the library that can read and compile packages, once it is there (undefined: the plain one stays)
   let loaded: Promise<Library | undefined> | undefined;
   const full = (): Promise<Library | undefined> => {
     if (!options.load) return Promise.resolve(undefined);
-    loaded ??= options.load().then((l) => (l ? createLibrary({ ...deps, ...l }) : undefined));
+    loaded ??= options
+      .load()
+      .then(async (l) => (l ? createLibrary({ ...deps, headers: await options.headers(), ...l }) : undefined));
     return loaded;
   };
   const modules: Library = {
-    list: async (target) => ((await full()) ?? plain).list(target),
-    compile: async (entry, target) => ((await full()) ?? plain).compile(entry, target),
-    importFile: async (bytes, name) => ((await full()) ?? plain).importFile(bytes, name),
-    remove: async (entry) => ((await full()) ?? plain).remove(entry),
-    compiledGroup: async (device, id) => ((await full()) ?? plain).compiledGroup(device, id),
-    compiledSize: async (device, id) => ((await full()) ?? plain).compiledSize(device, id),
+    list: async (target) => ((await full()) ?? (await plain())).list(target),
+    compile: async (entry, target) => ((await full()) ?? (await plain())).compile(entry, target),
+    importFile: async (bytes, name) => ((await full()) ?? (await plain())).importFile(bytes, name),
+    remove: async (entry) => ((await full()) ?? (await plain())).remove(entry),
+    compiledGroup: async (device, id) => ((await full()) ?? (await plain())).compiledGroup(device, id),
+    compiledSize: async (device, id) => ((await full()) ?? (await plain())).compiledSize(device, id),
   };
 
   const library: TransferLibrary = {

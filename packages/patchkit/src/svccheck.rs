@@ -22,7 +22,7 @@
 //! - **One entry.** The crate exports at most one entry symbol, `dk_module`: the entry that carries the service's `ProviderRow` (interface B); a second export of any other name is a second row
 //!   symbol. The state a device test reads by name (`DKRT_FXP`, `DKRT_FXS`: a `static` named `DKRT_*`) is state, not an entry, and is allowed.
 //! - **Declarations equal the manifest.** The manifest of a service is its `[[service]]` row in `sdk.toml` and its
-//!   `[records.kinds]` entries (`service = "NAME"`). The `service!(Owner, "NAME", KINDS, parts = [...])` call of `dks/src/lib.rs` takes its kinds from `KINDS_NAME`, the list `patchkit gen`
+//!   `[[service.record]]` entries (`service = "NAME"`). The `service!(Owner, "NAME", KINDS, parts = [...])` call of `dks/src/lib.rs` takes its kinds from `KINDS_NAME`, the list `patchkit gen`
 //!   writes from those entries (`&[]` for a service without kinds); any other expression is a problem.
 
 use crate::error::*;

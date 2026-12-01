@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { DkError } from '@digi/dk-session';
-import { groupOf, modulePath } from '../src/modules/module-path.ts';
-
-test('a file without a header table is a Tool', () => {
-  assert.equal(groupOf(new Uint8Array(16)), 'Tools');
-});
+import { modulePath } from '../src/modules/module-path.ts';
 
 test('modulePath puts the module in its kind folder, the id with "-"', () => {
   assert.equal(modulePath('acme/sine', 'Machines'), 'modules/machine/acme-sine.dkm');

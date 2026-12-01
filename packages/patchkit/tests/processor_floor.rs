@@ -36,9 +36,10 @@ fn a_file_with_the_processor_part_needs_the_patch_that_knows_it() {
     let plain = m.objects.iter().find(|o| o.arch == "cf").unwrap();
     let table = patchkit::sdkgen::table_runtime();
     let floor = patchkit::sdkgen::processor_part_runtime();
+    // the part's floor moves to the new MINOR with the table floor at a MINOR bump and is above it only after a PATCH that adds a part
     assert!(
-        floor > table,
-        "the part has its own floor above the table floor"
+        floor >= table,
+        "the part's floor is not below the table floor"
     );
     assert_eq!(needed(&dkm::pack(plain, &opts()).unwrap()), table);
 

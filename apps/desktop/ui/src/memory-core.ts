@@ -2,7 +2,7 @@
 // Host tests: apps/desktop/ui/tests/memory.test.ts.
 //
 // The data is CAPACITY (limit and used per resource), MODULES (which modules are loaded) and, per module, what its file takes (`needs_of` of
-// packages/dkneeds, through patchkit.wasm: packages/workbench-core/src/modules/dkneeds.ts) from the matching file of the local library. What `used` holds beyond
+// packages/dkheader, through patchkit.wasm: packages/workbench-core/src/modules/dkneeds.ts) from the matching file of the local library. What `used` holds beyond
 // the known modules (the runtime's own, a module that is not in the library) is one "other" segment. Nothing that is only ticked or pending
 // is shown: the bars are what the device holds now.
 

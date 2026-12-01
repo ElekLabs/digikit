@@ -1,12 +1,11 @@
-// What a .dkm takes of the device: patchkit.wasm (`pk_needs`, packages/dkneeds) and the patchkit command line (`patchkit needs --json`) run the
+// What a .dkm takes of the device: patchkit.wasm (`pk_needs`, packages/dkheader) and the patchkit command line (`patchkit needs --json`) run the
 // same Rust code on real packed modules and must agree to the field; the wasm reader refuses what is not a .dkm without a crash. The arithmetic itself
-// is proved against the runtime in the scenarios `inferred-needs-*` and by the Rust unit tests of dkneeds. Skips when patchkit.wasm is not built.
+// is proved against the runtime in the scenarios `inferred-needs-*` and by the Rust unit tests of dkheader. Skips when patchkit.wasm is not built.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'vitest';
 import { H_ROLE, TABLE_VERSION } from '@digi/dk-session';
-import { groupOf } from '@digi/workbench-core/modules/module-path.ts';
 import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import type { Needs } from '@digi/workbench-core/modules/fit.ts';
 import { patchkit, readBytes, wasmPath, workDir } from './support/patchkit-env.ts';
@@ -16,7 +15,7 @@ const MODULES = ['test/sine', 'digikit/remote', 'test/dyn-dn2', 'test/dyn-demo']
 test.skipIf(!existsSync(wasmPath))(
   'the wasm reader and the command line give the same needs for packed modules',
   async () => {
-    const work = workDir('dkneeds-');
+    const work = workDir('dkheader-');
     const reader = await DkNeeds.create(readBytes(wasmPath));
     const files = MODULES.map((id) => {
       const path = join(work, `${id.replace('/', '-')}.dkm`);
@@ -70,7 +69,7 @@ test.skipIf(!existsSync(wasmPath))('what is not a .dkm has no needs and does not
 test.skipIf(!existsSync(wasmPath))(
   'a packed service is a version 2 table with role 1, grouped as Services, and its user is a version 1 module with a need; the reader reads both',
   async () => {
-    const work = workDir('dkneeds-svc-');
+    const work = workDir('dkheader-svc-');
     const svc = join(work, 'svc-test.dks');
     const user = join(work, 'svc-test-user.dkm');
     patchkit('pack', 'test/svc-test', '--device', 'dt2', '-o', svc);
@@ -82,16 +81,19 @@ test.skipIf(!existsSync(wasmPath))(
       const off = v.getUint32(0x90);
       return v.getUint16(off + 4);
     };
-    assert.deepEqual([version(s), version(u)], [2, 1]);
-    assert.ok(version(s) <= TABLE_VERSION);
+    assert.deepEqual([version(s), version(u)], [TABLE_VERSION, TABLE_VERSION]);
     assert.deepEqual(
       [s, u].map((f) => new DataView(f.buffer, f.byteOffset, f.length).getUint32(H_ROLE)),
       [1, 0],
     );
-    assert.equal(groupOf(s), 'Services');
-    assert.notEqual(groupOf(u), 'Services');
     // the wasm reader and the command line agree on a service file too
     const reader = await DkNeeds.create(readBytes(wasmPath));
+    assert.equal(reader.header(s)?.group, 'Services');
+    assert.notEqual(reader.header(u)?.group, 'Services');
+    // the decoded header of a real packed file: the command line (`patchkit decode --json`) and the wasm give the same JSON
+    const decoded = JSON.parse(patchkit('decode', '--json', svc, user));
+    assert.deepEqual(reader.header(s), decoded[svc]);
+    assert.deepEqual(reader.header(u), decoded[user]);
     const cli = JSON.parse(patchkit('needs', '--json', svc, user));
     assert.deepEqual(reader.of(s), cli[svc]);
     assert.deepEqual(reader.of(u), cli[user]);

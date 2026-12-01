@@ -1,7 +1,7 @@
-//! Service files: a module with `role = "service"` packs to a `.dks` with header role 1 and a version 2 header table with `PROVIDES` and `EXPORTS`; any
-//! other module is a `.dkm` with role 0 and a version 1 table. The packing tests skip when the m68k-elf toolchain is not installed.
+//! Service files: a module with `role = "service"` packs to a `.dks` with header role 1 and a version 4 header table with `PROVIDES` and `EXPORTS`; any
+//! other module is a `.dkm` with role 0 and a version 4 table (the only version). The packing tests skip when the m68k-elf toolchain is not installed.
 
-use dkneeds::keys::{Keys, name_hash};
+use dkheader::{PackageHeader, name_hash};
 use patchkit::build::toolchain::Env;
 use patchkit::dkm::Dkm;
 use std::path::{Path, PathBuf};
@@ -88,8 +88,8 @@ fn a_service_packs_to_a_dks_with_provides_and_exports_and_a_user_has_a_hard_need
     let dkm = Dkm::parse(&svc).unwrap();
     assert_eq!(dkm.role, 1);
     assert_eq!(&svc[0x38..0x3c], &1u32.to_be_bytes());
-    assert_eq!(&dkm.register[4..6], &2u16.to_be_bytes(), "table version 2");
-    let k = Keys::parse(&dkm.register).unwrap();
+    assert_eq!(&dkm.register[4..6], &4u16.to_be_bytes(), "table version 4");
+    let k = PackageHeader::parse(&dkm.register).unwrap();
     let provides: Vec<_> = k.provides().collect();
     assert_eq!(provides, vec![(name_hash("svc-test"), dkm.version)]);
     let exports: Vec<_> = k.exports().collect();
@@ -102,7 +102,7 @@ fn a_service_packs_to_a_dks_with_provides_and_exports_and_a_user_has_a_hard_need
     let hooks: Vec<_> = k.hooks().collect();
     assert_eq!(hooks.len(), 1, "the hook of the manifest");
     assert_eq!(hooks[0].a, name_hash("cf.menu.hook.settings_list.test"));
-    assert!(((hooks[0].b & dkneeds::keys::HOOK_ENTRY_MASK) as usize) < dkm.image.len());
+    assert!(((hooks[0].b & dkheader::HOOK_ENTRY_MASK) as usize) < dkm.image.len());
     // a service that takes a hook (or names the firmware) has a hard need of the port file
     let port = k
         .needs()
@@ -114,8 +114,8 @@ fn a_service_packs_to_a_dks_with_provides_and_exports_and_a_user_has_a_hard_need
     let dkm = Dkm::parse(&user).unwrap();
     assert_eq!(dkm.role, 0);
     assert_eq!(&user[0x38..0x3c], &[0u8; 4]);
-    assert_eq!(&dkm.register[4..6], &1u16.to_be_bytes(), "table version 1");
-    let k = Keys::parse(&dkm.register).unwrap();
+    assert_eq!(&dkm.register[4..6], &4u16.to_be_bytes(), "table version 4");
+    let k = PackageHeader::parse(&dkm.register).unwrap();
     let needs: Vec<_> = k.needs().collect();
     // the service of the test imports, and the runtime's own service (dk_log of `init`)
     let need = needs
@@ -201,13 +201,13 @@ fn local_service_packages_declare_the_export_order_and_a_bound_versioned_need() 
     if !toolchain() {
         return;
     }
-    use dkneeds::keys::tag;
+    use dkheader::tag;
     let d = scratch("local");
     let service = name_hash("local-ping");
     let symbol = name_hash("local_ping_value");
     let provider = packed(&root(), "test/local-ping", &d.join("local-ping.dks"));
     let provider = Dkm::parse(&provider).unwrap();
-    let keys = Keys::parse(&provider.register).unwrap();
+    let keys = PackageHeader::parse(&provider.register).unwrap();
     assert_eq!(keys.provides().collect::<Vec<_>>(), [(service, 0x010200)]);
     // the exported function, then the resident query of the Query part
     let query = name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY);
@@ -219,7 +219,7 @@ fn local_service_packages_declare_the_export_order_and_a_bound_versioned_need() 
     assert!(
         keys.exports()
             .filter(|e| e.a == symbol)
-            .all(|e| e.b & dkneeds::keys::EXPORT_BOUND != 0)
+            .all(|e| e.b & dkheader::EXPORT_BOUND != 0)
     );
     let floor = patchkit::sdkgen::service_registration_runtime();
     // the resident query of the Query part raises the runtime the provider needs above the floor of a service
@@ -234,7 +234,7 @@ fn local_service_packages_declare_the_export_order_and_a_bound_versioned_need() 
         &d.join("local-ping-user.dkm"),
     );
     let user = Dkm::parse(&user).unwrap();
-    let keys = Keys::parse(&user.register).unwrap();
+    let keys = PackageHeader::parse(&user.register).unwrap();
     let need = keys.needs().find(|need| need.service == service).unwrap();
     assert!(need.hard);
     assert_eq!(need.min_version, 0x010200);
@@ -274,20 +274,20 @@ fn lfo_packs_to_a_dks_that_owns_lfo_shape_and_its_users_need_it() {
     let svc = packed(&here, "core/services/lfo", &d.join("lfo.dks"));
     let dkm = Dkm::parse(&svc).unwrap();
     assert_eq!(dkm.role, 1);
-    assert_eq!(&dkm.register[4..6], &2u16.to_be_bytes(), "table version 2");
-    let k = Keys::parse(&dkm.register).unwrap();
+    assert_eq!(&dkm.register[4..6], &4u16.to_be_bytes(), "table version 4");
+    let k = PackageHeader::parse(&dkm.register).unwrap();
     assert_eq!(
         k.provides().collect::<Vec<_>>(),
         vec![(name_hash("lfo"), dkm.version)]
     );
     // the kind and its handler (the glue declares init as the handler of every kind)
-    assert!(k.kinds().eq([dkneeds::keys::KindDecl {
-        kind: dkneeds::KIND_LFO_SHAPE,
-        len: dkneeds::LEN_LFO_SHAPE,
+    assert!(k.kinds().eq([dkheader::KindDecl {
+        kind: dkheader::KIND_LFO_SHAPE,
+        len: dkheader::LEN_LFO_SHAPE,
         entry: dkm.init.unwrap(),
     }]));
     // the ABI word: set, and the value the runtime object carries (`dkrt_abi::SVC_ABI` of the ColdFire build, which the INFO reply reports)
-    let abi = u32::from_be_bytes(svc[dkneeds::H_SVC_ABI as usize..][..4].try_into().unwrap());
+    let abi = u32::from_be_bytes(svc[dkheader::H_SVC_ABI as usize..][..4].try_into().unwrap());
     assert_ne!(abi, 0);
     assert!(
         object_holds_word(&here.join("runtime/core/build/runtime.dko.json"), abi),
@@ -297,7 +297,7 @@ fn lfo_packs_to_a_dks_that_owns_lfo_shape_and_its_users_need_it() {
     // a module with an lfo_shape key needs the service; any other module of the tree needs no more than before
     let user = packed(&here, "test/lfo-shape", &d.join("lfo-shape.dkm"));
     let user = Dkm::parse(&user).unwrap();
-    let k = Keys::parse(&user.register).unwrap();
+    let k = PackageHeader::parse(&user.register).unwrap();
     let lfo: Vec<_> = k
         .needs()
         .filter(|n| n.service == name_hash("lfo"))
@@ -317,14 +317,14 @@ fn fx_packs_to_a_dks_that_owns_effect_and_takes_nine_hooks_by_entry() {
     let svc = packed(&here, "core/services/fx", &d.join("fx.dks"));
     let dkm = Dkm::parse(&svc).unwrap();
     assert_eq!(dkm.role, 1);
-    let k = Keys::parse(&dkm.register).unwrap();
+    let k = PackageHeader::parse(&dkm.register).unwrap();
     assert_eq!(
         k.provides().collect::<Vec<_>>(),
         vec![(name_hash("fx"), dkm.version)]
     );
-    assert!(k.kinds().eq([dkneeds::keys::KindDecl {
-        kind: dkneeds::KIND_EFFECT,
-        len: dkneeds::LEN_EFFECT,
+    assert!(k.kinds().eq([dkheader::KindDecl {
+        kind: dkheader::KIND_EFFECT,
+        len: dkheader::LEN_EFFECT,
         entry: dkm.init.unwrap(),
     }]));
     // the nine hooks of the effect pages, each by the offset of its entry in the image (the port file of the firmware lists the sites before the service is loaded)
@@ -350,7 +350,7 @@ fn fx_packs_to_a_dks_that_owns_effect_and_takes_nine_hooks_by_entry() {
             "{name}: the entry is in the image"
         );
     }
-    let abi = u32::from_be_bytes(svc[dkneeds::H_SVC_ABI as usize..][..4].try_into().unwrap());
+    let abi = u32::from_be_bytes(svc[dkheader::H_SVC_ABI as usize..][..4].try_into().unwrap());
     assert!(
         object_holds_word(&here.join("runtime/core/build/runtime.dko.json"), abi),
         "H_SVC_ABI {abi:#x} is not the runtime's SVC_ABI: rebuild the objects (`patchkit build core/runtime`)"
@@ -358,7 +358,7 @@ fn fx_packs_to_a_dks_that_owns_effect_and_takes_nine_hooks_by_entry() {
     // an effect module needs the service: its effect record is a kind of the fx service, which has no row in the runtime any more
     let user = packed(&here, "test/dyn-fx-gain", &d.join("dyn-fx-gain.dkm"));
     let user = Dkm::parse(&user).unwrap();
-    let k = Keys::parse(&user.register).unwrap();
+    let k = PackageHeader::parse(&user.register).unwrap();
     let needs: Vec<_> = k.needs().filter(|n| n.service == name_hash("fx")).collect();
     assert_eq!(needs.len(), 1);
     assert!(needs[0].hard);
@@ -417,11 +417,11 @@ fn a_service_with_dsp_code_packs_a_dsp_section_and_a_dsp_slot_fill_for_its_devic
     assert_eq!((dsp.voices.len(), dsp.fxs.len()), (0, 0));
     assert_eq!(dsp.relocs.len(), 3, "the data word twice and the jump");
     // the SLOTS item names the slot by hash, carries the DSP flag and the byte offset of the entry in the DSP image: behind the first instruction
-    let keys = Keys::parse(&dkm.register).unwrap();
+    let keys = PackageHeader::parse(&dkm.register).unwrap();
     let slots: Vec<_> = keys.slots().collect();
     assert_eq!(slots.len(), 1);
     assert_eq!(slots[0].id, name_hash("voice_unpack"));
-    assert_eq!(slots[0].flags, dkneeds::keys::SLOT_DSP);
+    assert_eq!(slots[0].flags, dkheader::SLOT_DSP);
     assert!(
         slots[0].entry > 0 && (slots[0].entry as usize) < dsp.image.len(),
         "entry {} in an image of {} bytes",
@@ -437,7 +437,10 @@ fn a_service_with_dsp_code_packs_a_dsp_section_and_a_dsp_slot_fill_for_its_devic
     ))
     .unwrap();
     assert!(dn2.dsp.is_empty());
-    assert_eq!(Keys::parse(&dn2.register).unwrap().slots().count(), 0);
+    assert_eq!(
+        PackageHeader::parse(&dn2.register).unwrap().slots().count(),
+        0
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -503,11 +506,11 @@ fn fills_of_one_device_each_pack_to_the_same_file_under_a_device_mask() {
         .collect();
     assert!(packs[0] == packs[1], "the packs differ between the devices");
     let keys_bytes = Dkm::parse(&packs[0]).unwrap().register;
-    let slots: Vec<_> = Keys::parse(&keys_bytes).unwrap().slots().collect();
+    let slots: Vec<_> = PackageHeader::parse(&keys_bytes).unwrap().slots().collect();
     assert_eq!(slots.len(), 2);
     let mut masks: Vec<u32> = slots
         .iter()
-        .map(|s| (s.flags & dkneeds::keys::SLOT_DEVICES_MASK) >> dkneeds::keys::SLOT_DEVICES_SHIFT)
+        .map(|s| (s.flags & dkheader::SLOT_DEVICES_MASK) >> dkheader::SLOT_DEVICES_SHIFT)
         .collect();
     masks.sort();
     let mut want: Vec<u32> = devs

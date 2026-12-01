@@ -2,6 +2,7 @@
 // the test gives, and a TransferEnv of stubs that a test overrides in part. `createTransferApp` is the real one; only what it is given is fake.
 import type { DkSession, DkTransport } from '@digi/dk-session';
 import type { NeedsLike } from '../modules/dkneeds';
+import { FakeHeaders } from '../modules/fake-headers';
 import { memoryKeyValue, type KeyValue } from '../storage';
 import { createTransferApp, type TransferApp } from './app';
 import type { TransferEnv } from './env';
@@ -52,12 +53,16 @@ export interface FakeTransferApp extends TransferApp {
   sessions: FakeSessions;
 }
 
+/** Decodes the files of `fakeDkm` (a header and no table of its own): a module of the Tools group. */
+const plainHeaders = new FakeHeaders(true);
+
 /** A needs reader for tests that do not read real .dkm files: no file has needs, and every request fits (an empty answer). */
 const stubNeeds: NeedsLike = {
   read: () => ({ error: 'stub needs reader' }),
   of: () => null,
   fit: () => ({ each: [], set: null, line: '' }),
   keys: () => ({ repeat: null, shared: null, missing: null }),
+  header: (bytes) => plainHeaders.header(bytes),
 };
 
 /** `env` replaces parts of the stub environment; `storage` and `sessions` replace the fakes (the app's own are returned). */

@@ -261,7 +261,7 @@ pub unsafe extern "C" fn pk_check(
     set(check_bundle(fw, bundle).map(|j| (vec![], j)))
 }
 
-/// What a load of a `.dkm` takes (arena, DSP area, rows), inferred from the file's contents (`dkneeds`, the code the device's menu runs): JSON
+/// What a load of a `.dkm` takes (arena, DSP area, rows), inferred from the file's contents (`dkheader`, the code the device's menu runs): JSON
 /// `{file_size, ARENA, ARENA_XFER, DSP_AREA, DSP_ALIGN, MACHINE_ROWS, VOICE_ROWS, PARAM_ROWS, PAGE_ROWS, FX_SLOTS}` in `pk_plan_*`, or the reason in
 /// `pk_err_*` (1) for a file the loader would refuse.
 ///
@@ -271,6 +271,17 @@ pub unsafe extern "C" fn pk_check(
 pub unsafe extern "C" fn pk_needs(dkm: *const u8, dkm_len: usize) -> i32 {
     let dkm = unsafe { slice(dkm, dkm_len) };
     set(crate::dkm::needs_json(dkm).map(|j| (vec![], j.to_string())))
+}
+
+/// The header and the header table of a `.dkm`, `.dks` or port file (or of a prefix that holds them) as JSON in `pk_plan_*` (`header_decode::header_json`: `{name, role, runtime,
+/// version, size, abi, group, table, tableError}`), or the reason in `pk_err_*` (1) for bytes that are not of the format. The workbench reads every header through it.
+///
+/// # Safety
+/// The range must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_decode_header(file: *const u8, file_len: usize) -> i32 {
+    let file = unsafe { slice(file, file_len) };
+    set(crate::header_decode::header_json(file).map(|j| (vec![], j.to_string())))
 }
 
 /// Open a `.dkmod` (every check of `dkmod::Dkmod::read`): JSON `{id, version, author, type, page_sha256, files: [{path, sha256, size}], manifest, module_toml}` in

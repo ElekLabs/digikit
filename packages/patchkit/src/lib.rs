@@ -23,12 +23,14 @@ pub use error::{Error, Result};
 pub mod abigen;
 pub mod addrmap;
 pub mod apply;
+pub mod boot_fill;
 pub mod bootrom;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod budget_cli;
 pub mod build;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod catalog_check;
+pub mod catalogue;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod coverage_cli;
 pub mod dkm;
@@ -45,6 +47,7 @@ pub mod fit;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod fixture_card;
 pub mod fwnames;
+pub mod header_decode;
 pub mod link;
 pub mod live;
 pub mod major3;
@@ -55,6 +58,7 @@ pub mod objdiff;
 pub mod owners;
 pub mod pack;
 pub mod peer_voice;
+pub mod platform_tables;
 pub mod port;
 pub mod portfile;
 pub mod preflight;
@@ -65,10 +69,13 @@ pub mod record;
 pub mod record_rules;
 pub mod records_cli;
 pub mod register;
+pub(crate) mod registration_floor;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod row_layout;
 pub mod sdkgen;
+pub mod service_catalogue;
 pub mod service_decl;
+pub mod service_pools;
 pub mod service_record;
 pub mod service_resource;
 #[cfg(not(target_arch = "wasm32"))]

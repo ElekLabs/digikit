@@ -142,11 +142,12 @@ test.skipIf(!need)(
     const work = workDir('pk-wasm-');
     const { x, put, get, text } = await load();
     const [bp, bl] = put(readFileSync(writeBundle(work)));
-    // the first parameter code and the reserved page rows differ by device (the machine rows are the types 16 to 23 on both)
+    // the first parameter code and the stock machine count differ by device (firmware facts); the run-time machine types start at 16 on both
     const want = {
-      dt2: { gaps: [7, 8, 9, 10, 11, 12, 13, 14, 15], firstParam: 275 },
-      dn2: { gaps: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], firstParam: 321 },
+      dt2: { stockMachines: 7, firstParam: 275 },
+      dn2: { stockMachines: 5, firstParam: 321 },
     } as const;
+    const firstType = 16;
     for (const dev of ['dt2', 'dn2'] as const) {
       const out = join(work, `${dev}-dynreg.syx`);
       const plan = join(work, `${dev}-dynreg.plan.json`);
@@ -168,11 +169,27 @@ test.skipIf(!need)(
       const machines = find('machines');
       assert.deepEqual(
         machines.entries.map((e) => [e.id, e.index]),
-        Array.from({ length: 8 }, (_, i) => [`dyn${16 + i}`, 16 + i]),
-        `${dev}: eight reserved run-time machine rows`,
+        Array.from({ length: limit(dev, 'machine_rows') }, (_, i) => [`dyn${firstType + i}`, firstType + i]),
+        `${dev}: the reserved run-time machine rows`,
       );
-      assert.deepEqual(machines.gaps, want[dev].gaps, `${dev}: the rows between the stock and the run-time types`);
-      const params = find('params').entries;
+      // the rows between the stock types and the first run-time type, then the machine_type_rows that no voice row backs yet
+      const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
+      assert.deepEqual(
+        machines.gaps,
+        [
+          ...range(want[dev].stockMachines, firstType),
+          ...range(firstType + limit(dev, 'machine_rows'), firstType + limit(dev, 'machine_type_rows')),
+        ],
+        `${dev}: the rows between the stock and the run-time types and after them`,
+      );
+      // the gap rows (`gp1`, `gp2`: what a free row of the machine block and of the effect and send blocks is) come after the blocks
+      const all = find('params').entries;
+      const params = all.filter((e) => !e.id.startsWith('gp'));
+      assert.deepEqual(
+        all.filter((e) => e.id.startsWith('gp')).map((e) => e.id),
+        ['gp1', 'gp2'],
+        `${dev}: the two gap rows of the parameter table`,
+      );
       // the three blocks of the device file: param_rows, fx_slots times 8 (`per`), send_rows
       const paramRows = limit(dev, 'param_rows') + limit(dev, 'fx_slots') * 8 + limit(dev, 'send_rows');
       assert.equal(params.length, paramRows, `${dev}: reserved parameter rows (three blocks)`);
@@ -181,11 +198,9 @@ test.skipIf(!need)(
         ['dp0', want[dev].firstParam],
         `${dev}: first reserved parameter code`,
       );
-      assert.equal(
-        registries.find((r) => r.name === 'pages')?.entries.length ?? 0,
-        limit(dev, 'page_rows'),
-        `${dev}: reserved page rows`,
-      );
+      // the page rows of the device file, then the gap row `gpg` (what a free page row is) where the device has page rows
+      const pages = registries.find((r) => r.name === 'pages')?.entries ?? [];
+      assert.equal(pages.filter((e) => e.id !== 'gpg').length, limit(dev, 'page_rows'), `${dev}: reserved page rows`);
     }
   },
 );

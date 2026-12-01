@@ -12,7 +12,6 @@ import {
   restarted,
   splitMessages,
   storeSpace,
-  TABLE_VERSION,
   type DkTransport,
 } from '@digi/dk-session';
 import { CAP, CMD, LOG_KIND } from '@digi/dk-session/gen_proto';
@@ -23,7 +22,6 @@ import {
   PROGRESS_EVENTS,
   buildView,
   deleteFiles,
-  hasHeaderTable,
   install,
   libraryModule,
   migrateModuleFolders,
@@ -32,7 +30,7 @@ import {
   uploadProgress,
   type InstallDeps,
 } from '@digi/workbench-core/modules/dktransfer.ts';
-import { groupOf, modulePath } from '@digi/workbench-core/modules/module-path.ts';
+import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { setFitReader } from '@digi/workbench-core/modules/fit.ts';
 import {
   nameHash,
@@ -56,7 +54,7 @@ import {
 import { portLine, unusedServices } from '@digi/workbench-core/transfer/pane-groups.ts';
 import { parseSoftwareVersion } from '@digi/workbench-core/transfer/connection-core.ts';
 import { FakeDevice } from '@digi/test-support/fakedevice';
-import { dkm, everythingFits, needsOf } from './support/dkm.ts';
+import { dkm, everythingFits, headers, needsOf } from './support/dkm.ts';
 
 setFitReader(everythingFits);
 
@@ -89,20 +87,6 @@ test('framing: the vectors of the spec, round trips, partial groups, message spl
     [[0xf0, 1, 0xf7]],
   );
   assert.deepEqual([...s.rest], [0xf0, 2, 3]);
-});
-
-test('header table: versions 1 to TABLE_VERSION are read, a service is grouped as Services, other versions are an older runtime', () => {
-  assert.equal(groupOf(dkm('x/m', { machine: 1, tableVersion: 2 })), 'Machines');
-  assert.equal(hasHeaderTable(dkm('x/m', { machine: 1, tableVersion: 2 })), true);
-  assert.equal(groupOf(dkm('x/s', { role: 1, tableVersion: 2 })), 'Services');
-  assert.equal(groupOf(dkm('x/s', { machine: 1, role: 1 })), 'Services');
-  assert.equal(groupOf(dkm('x/l', { lfo: 1 })), 'LFO shapes');
-  assert.equal(groupOf(dkm('x/t')), 'Tools');
-  for (const tableVersion of [0, TABLE_VERSION + 1]) {
-    const f = dkm('x/o', { machine: 1, role: 1, tableVersion });
-    assert.equal(hasHeaderTable(f), false, `version ${tableVersion}`);
-    assert.equal(groupOf(f), 'Tools', `version ${tableVersion}`);
-  }
 });
 
 test('session: a runtime without the file hash capability is refused at once, before any file command', async () => {
@@ -209,11 +193,11 @@ test('restarted(): the log of the old boot holds the RESTART request, the new bo
 test('buildView reads the device: INFO, LIST, MODULES, CAPACITY and the headers of the card-only files by READ', async () => {
   const dev = new FakeDevice();
   const mach = dkm('someone/machine', { machine: 1, dsp: 64, size: 900 });
-  const lib = (await libraryModule(mach, needsOf))!;
+  const lib = (await libraryModule(headers, mach, needsOf))!;
   dev.files.set(lib.path, mach);
   dev.files.set('modules/other.dkm', dkm('someone/effect', { fx: 1, size: 700 }));
   dev.loaded = ['someone/machine'];
-  const view = await buildView(session(dev), [lib]);
+  const view = await buildView(session(dev), headers, [lib]);
   assert.deepEqual(
     [view.device, view.runtime, view.free_bytes, view.loaded],
     ['dt2', '0.2.4', 1 << 20, ['someone/machine']],
@@ -225,7 +209,7 @@ test('buildView reads the device: INFO, LIST, MODULES, CAPACITY and the headers 
 
 test('buildView sends one LIST of the store per read, with and without FOLDERS; the usage comes from it', async () => {
   const mach = dkm('someone/machine', { machine: 1, dsp: 64, size: 900 });
-  const lib = [(await libraryModule(mach, needsOf))!];
+  const lib = [(await libraryModule(headers, mach, needsOf))!];
   for (const folders of [true, false]) {
     const dev = new FakeDevice();
     dev.pageSize = 100; // one reply holds the whole listing
@@ -233,7 +217,7 @@ test('buildView sends one LIST of the store per read, with and without FOLDERS; 
     dev.files.set('services/fx.dks', new Uint8Array(300).fill(1));
     dev.files.set('samples/01', new Uint8Array(3000).fill(7));
     if (!folders) dev.caps = Object.values(CAP).reduce((a: number, bit) => a | (1 << bit), 0) & ~(1 << CAP.FOLDERS);
-    const view = await buildView(session(dev), lib);
+    const view = await buildView(session(dev), headers, lib);
     assert.equal(dev.seen.filter((c) => c === 'LIST').length, 1, folders ? 'FOLDERS' : 'no FOLDERS');
     assert.deepEqual(
       view.usage?.used.map((u) => [u.key, u.bytes]),
@@ -248,11 +232,11 @@ test('buildView sends one LIST of the store per read, with and without FOLDERS; 
 
 test('a card-only module without the header table of this runtime says it was built for an older runtime', async () => {
   const dev = new FakeDevice();
-  const old = dkm('someone/old', { machine: 1, size: 900 });
-  old.fill(0, 0xa0, 0xa8); // no magic: the table of runtime 0.7
+  // a file the decoder finds no table of this runtime in: the packers before version 4 wrote 1 to 3
+  const old = dkm('someone/old', { machine: 1, size: 900, tableVersion: 3 });
   dev.files.set('modules/old.dkm', old);
   dev.files.set('modules/new.dkm', dkm('someone/new', { machine: 1, size: 900 }));
-  const view = await buildView(session(dev), []);
+  const view = await buildView(session(dev), headers, []);
   const by = Object.fromEntries(view.card_only.map((r) => [r.path, r]));
   assert.deepEqual(by['modules/old.dkm'].warnings, ['module built for an older runtime: rebuild it']);
   assert.equal(by['modules/new.dkm'].warnings, undefined);
@@ -270,14 +254,14 @@ test('Modules mode lists the modules/ folder only: the samples/ of a version 3 s
     dev.dirs.add('samples/empty');
     return dev;
   };
-  const lib = [(await libraryModule(mach, needsOf))!];
+  const lib = [(await libraryModule(headers, mach, needsOf))!];
   const rows = (v: { modules: object[]; card_only: object[] }) =>
     [...v.modules, ...v.card_only]
       .map((r) => (r as { path?: string; id: string }).path ?? (r as { id: string }).id)
       .sort();
   // FOLDERS: the device filters by the LIST prefix, and the host does not read the other files' headers
   const dev = withSamples();
-  const view = await buildView(session(dev), lib);
+  const view = await buildView(session(dev), headers, lib);
   assert.deepEqual(rows(view), ['modules/other.dkm', modulePath('someone/machine', 'Machines')].sort());
   assert.deepEqual(
     view.card_only.map((r) => r.name),
@@ -287,12 +271,12 @@ test('Modules mode lists the modules/ folder only: the samples/ of a version 3 s
   const old = withSamples();
   old.caps = Object.values(CAP).reduce((a: number, bit) => a | (1 << bit), 0) & ~(1 << CAP.FOLDERS);
   assert.deepEqual(
-    rows(await buildView(session(old), lib)),
+    rows(await buildView(session(old), headers, lib)),
     ['modules/other.dkm', modulePath('someone/machine', 'Machines')].sort(),
   );
   // install compares with the modules/ entries too, and leaves the samples alone
   const events: any[] = [];
-  await install(session(dev), ['someone/machine'], lib, (e) => events.push(e));
+  await install(session(dev), headers, ['someone/machine'], lib, (e) => events.push(e));
   assert.ok(events.some((e) => e.event === 'skip'));
   assert.equal(dev.files.size, 5);
 });
@@ -305,13 +289,13 @@ test('free space above 4 GiB: INFO saturates at 2^32 - 1, CAPACITY STORE (KiB) d
   assert.equal((await s.info()).free_bytes, 4294967295);
   assert.deepEqual((await s.capacity()).STORE, { limit: 20_000_000, used: 1024, largest: 0 });
   assert.deepEqual(await storeSpace(s), { free: (20_000_000 - 1024) * 1024, total: 20_000_000 * 1024 });
-  const view = await buildView(s, []);
+  const view = await buildView(s, headers, []);
   assert.equal(view.free_bytes, (20_000_000 - 1024) * 1024);
   assert.ok(view.free_bytes > 2 ** 32);
   // a runtime without the STORE entry (or without CAPACITY): INFO's bytes
   dev.storeKib = null;
   assert.deepEqual(await storeSpace(s), { free: 4294967295, total: null });
-  assert.equal((await buildView(s, [])).free_bytes, 4294967295);
+  assert.equal((await buildView(s, headers, [])).free_bytes, 4294967295);
 });
 
 test('LOADS version 2: a module the boot plan refused says what is full and is tagged refused', async () => {
@@ -324,7 +308,7 @@ test('LOADS version 2: a module the boot plan refused says what is full and is t
     { index: 0, name: 'pluck.dkm', state: 'REFUSED', result: -78, detail: [6, 0] },
   ]);
   assert.deepEqual(await s.loadFailures(), [{ name: 'pluck.dkm', result: -78 }]);
-  const row = (await buildView(s, [])).card_only.find((r) => r.path === 'modules/pluck.dkm')!;
+  const row = (await buildView(s, headers, [])).card_only.find((r) => r.path === 'modules/pluck.dkm')!;
   assert.equal(
     row.not_loaded,
     'pluck refused: no room: the machine rows that the earlier modules of the selection left is not enough',
@@ -338,7 +322,7 @@ test('LOADS: the view says why a selected module is not loaded (the file name th
   dev.loadFailures = [{ name: 'usb-fast.dkm', result: -7, needs: 'usb-bulk' }];
   const s = session(dev);
   assert.deepEqual(await s.loadFailures(), [{ name: 'usb-fast.dkm', result: -7, needs: 'usb-bulk' }]);
-  const row = (await buildView(s, [])).card_only.find((r) => r.path === 'modules/usb-fast.dkm')!;
+  const row = (await buildView(s, headers, [])).card_only.find((r) => r.path === 'modules/usb-fast.dkm')!;
   assert.equal(
     row.not_loaded,
     'usb-fast not loaded: this firmware has no core/usb-bulk. Flash firmware from the Firmware page.',
@@ -353,8 +337,9 @@ test('install: skip the same file hash, upload the rest with capped progress, VE
   const events: any[] = [];
   const out = await install(
     session(dev, { chunk: 512 }),
+    headers,
     ['someone/machine', 'test/big'],
-    [(await libraryModule(mach, needsOf))!, (await libraryModule(big, needsOf))!],
+    [(await libraryModule(headers, mach, needsOf))!, (await libraryModule(headers, big, needsOf))!],
     (e) => events.push(e),
   );
   assert.deepEqual(out, { uploaded: ['test/big'], onCard: ['someone/machine'], selected: [], restarted: false });
@@ -374,7 +359,7 @@ test('install: skip the same file hash, upload the rest with capped progress, VE
     [true, true],
   );
   await assert.rejects(
-    install(session(dev), ['someone/none'], [(await libraryModule(mach, needsOf))!]),
+    install(session(dev), headers, ['someone/none'], [(await libraryModule(headers, mach, needsOf))!]),
     /not a run-time module/,
   );
 });
@@ -397,8 +382,13 @@ test('install: a key rule the new file breaks is a `keys` warning before the upl
     const events: any[] = [];
     const out = await install(
       session(dev),
+      headers,
       ['x/b'],
-      [(await libraryModule(a, needsOf))!, (await libraryModule(b, needsOf))!, (await libraryModule(c, needsOf))!],
+      [
+        (await libraryModule(headers, a, needsOf))!,
+        (await libraryModule(headers, b, needsOf))!,
+        (await libraryModule(headers, c, needsOf))!,
+      ],
       (e) => events.push(e),
     );
     assert.deepEqual(out.uploaded, ['x/b']);
@@ -419,7 +409,9 @@ test('install: a VERIFY that does not match is an error', async () => {
   const m = dkm('someone/machine', { machine: 1 });
   const events: any[] = [];
   await assert.rejects(
-    install(session(dev), ['someone/machine'], [(await libraryModule(m, needsOf))!], (e) => events.push(e)),
+    install(session(dev), headers, ['someone/machine'], [(await libraryModule(headers, m, needsOf))!], (e) =>
+      events.push(e),
+    ),
     /did not keep the file/,
   );
   assert.deepEqual(events.at(-1), {
@@ -446,7 +438,7 @@ test('delete: one DELETE per path, confirmed by LIST; a path that is not on the 
   const dev = new FakeDevice();
   for (const n of ['a', 'b', 'c']) dev.files.set(`modules/${n}.dkm`, dkm(`x/${n}`));
   const events: any[] = [];
-  const out = await deleteFiles(session(dev), ['modules/a.dkm', 'modules/c.dkm', 'modules/a.dkm'], (e) =>
+  const out = await deleteFiles(session(dev), headers, ['modules/a.dkm', 'modules/c.dkm', 'modules/a.dkm'], (e) =>
     events.push(e),
   );
   assert.deepEqual(out, { deleted: ['modules/a.dkm', 'modules/c.dkm'] }); // a repeated path is one DELETE
@@ -462,7 +454,7 @@ test('delete: one DELETE per path, confirmed by LIST; a path that is not on the 
   const dev2 = new FakeDevice();
   dev2.files.set('modules/a.dkm', dkm('x/a'));
   await assert.rejects(
-    deleteFiles(session(dev2), ['modules/a.dkm', 'modules/none.dkm']),
+    deleteFiles(session(dev2), headers, ['modules/a.dkm', 'modules/none.dkm']),
     /not on the card: modules\/none\.dkm/,
   );
   assert.ok(!dev2.seen.includes('DELETE'));
@@ -472,14 +464,14 @@ test('delete: one DELETE per path, confirmed by LIST; a path that is not on the 
   dev3.files.set('modules/a.dkm', dkm('x/a'));
   const orig = dev3.handle.bind(dev3);
   dev3.handle = (cmd, seq, body) => (cmd === CMD.DELETE ? dev3.reply(cmd, seq, 0) : orig(cmd, seq, body));
-  await assert.rejects(deleteFiles(session(dev3), ['modules/a.dkm']), /still on the card after DELETE/);
+  await assert.rejects(deleteFiles(session(dev3), headers, ['modules/a.dkm']), /still on the card after DELETE/);
 });
 
 // --- services: a .dks provides one service; a module or a service lists the services it needs in the NEEDS entry of its header table ---
 const V1_0 = 0x010000;
 const V1_2 = 0x010200;
 
-/** A file of the module format with a header table (version 2): `role` in header word 0x38, NEEDS (hash, min version, hard) and PROVIDES (hash, version). */
+/** A file of the module format that decodes (`headers`) with `role` in header word 0x38, NEEDS (hash, min version, hard) and PROVIDES (hash, version). Files that differ in what they need differ in bytes. */
 function withTable(
   base: Uint8Array,
   role: number,
@@ -487,45 +479,21 @@ function withTable(
   provides?: [number, number],
 ): Uint8Array {
   const b = base.slice();
-  const v = new DataView(b.buffer);
-  const entries: Uint8Array[] = [];
-  const entry = (tag: number, count: number, payload: number[]): Uint8Array => {
-    const e = new Uint8Array(8 + payload.length * 4);
-    const ev = new DataView(e.buffer);
-    ev.setUint16(0, tag);
-    ev.setUint16(2, count);
-    ev.setUint32(4, payload.length * 4);
-    payload.forEach((w, i) => ev.setUint32(8 + i * 4, w));
-    return e;
-  };
-  if (needs.length)
-    entries.push(
-      entry(
-        1,
-        needs.length,
-        needs.flatMap(([h, min, hard]) => [h, min, hard ? 1 : 0]),
-      ),
-    );
-  if (provides) entries.push(entry(9, 1, provides));
-  let at = 0xa0;
-  v.setUint32(at, 0x444b5442);
-  v.setUint16(at + 4, 2);
-  v.setUint16(at + 6, entries.length);
-  at += 8;
-  for (const e of entries) {
-    b.set(e, at);
-    at += e.length;
-  }
-  v.setUint32(0x38, role);
-  v.setUint32(0x90, 0xa0);
-  v.setUint32(0x94, at - 0xa0);
+  new DataView(b.buffer).setUint32(0x38, role);
+  const stamp = JSON.stringify([role, needs, provides]);
+  for (let i = 0; i < stamp.length; i++) b[0x71 + (i % 15)] ^= stamp.charCodeAt(i);
+  headers.derive(base, b, {
+    role,
+    ...(role === 1 ? { group: 'Services' as const } : {}),
+    table: { needs, provides: provides ? [provides] : [] },
+  });
   return b;
 }
 
 /** An unbound service file of the workbench: `stem` provides the service of that name. */
 function service(stem: string, needs: [number, number, boolean][] = []): ServiceFile {
   const bytes = withTable(dkm(`svc/${stem}`, { size: 800 }), 1, needs, [nameHash(stem), V1_2]);
-  return serviceFileOf(stem, bytes, fileHashHex(bytes))!;
+  return serviceFileOf(headers, stem, bytes, fileHashHex(bytes))!;
 }
 
 /** A module that hard-needs the services (by stem). */
@@ -540,23 +508,11 @@ const needing = (name: string, stems: string[]): Uint8Array =>
 const FW = '0102030405060708';
 const FW_OTHER = 'a1a2a3a4a5a6a7a8';
 
-/** A port file of the workbench for the firmware `fw` (role 2, table version 3: PROVIDES `port` and the FW item). */
+/** A port file of the workbench for the firmware `fw` (role 2: PROVIDES `port` and the FW item). */
 function portFile(stem: string, fw = FW): PortFile {
-  const base = dkm(`port/${stem}`, { size: 400 });
-  const b = withTable(base, 2, [], [nameHash('port'), V1_0]);
-  // a version 3 table with the FW item after PROVIDES
-  const v = new DataView(b.buffer);
-  const table = 0xa0;
-  const size = v.getUint32(0x94);
-  v.setUint16(table + 4, 3);
-  v.setUint16(table + 6, v.getUint16(table + 6) + 1);
-  const at = table + size;
-  v.setUint16(at, 11);
-  v.setUint16(at + 2, 1);
-  v.setUint32(at + 4, 8);
-  b.set(Buffer.from(fw, 'hex'), at + 8);
-  v.setUint32(0x94, size + 16);
-  return portFileOf(stem, b, fileHashHex(b))!;
+  const b = withTable(dkm(`port/${stem}`, { size: 400 }), 2, [], [nameHash('port'), V1_0]);
+  headers.derive(b, b, { table: { fw } });
+  return portFileOf(headers, stem, b, fileHashHex(b))!;
 }
 
 /** A hard need of the port file. */
@@ -582,9 +538,9 @@ function deviceOn(fw: string | null = FW): FakeDevice {
 test('install with services: a needed service is uploaded as built and verified before its module', async () => {
   const fx = service('fx');
   const dev = new FakeDevice();
-  const pluck = (await libraryModule(needing('someone/pluck', ['fx']), needsOf))!;
+  const pluck = (await libraryModule(headers, needing('someone/pluck', ['fx']), needsOf))!;
   const events: any[] = [];
-  const out = await install(session(dev), ['someone/pluck'], [pluck], (e) => events.push(e), depsOf([fx]));
+  const out = await install(session(dev), headers, ['someone/pluck'], [pluck], (e) => events.push(e), depsOf([fx]));
   assert.deepEqual(out.uploaded, ['someone/pluck']);
   assert.deepEqual(dev.files.get('services/fx.dks'), fx.bytes, 'the service goes on the card as built');
   assert.deepEqual(dev.files.get(pluck.path), pluck.bytes);
@@ -606,12 +562,13 @@ test('install with services: a needed service is uploaded as built and verified 
 test('install with services: a service that needs the port file brings the port file of the device first', async () => {
   const lfo = service('lfo', PORT_NEED);
   const dev = deviceOn();
-  const user = (await libraryModule(needing('someone/mod', ['lfo']), needsOf))!;
+  const user = (await libraryModule(headers, needing('someone/mod', ['lfo']), needsOf))!;
   const matching = portFile('any-name');
   const other = portFile('dt-1.16', FW_OTHER);
   const events: any[] = [];
   const out = await install(
     session(dev),
+    headers,
     ['someone/mod'],
     [user],
     (e) => events.push(e),
@@ -630,7 +587,14 @@ test('install with services: a service that needs the port file brings the port 
   );
   // the port file on the card with the same bytes is not sent again
   const again: any[] = [];
-  await install(session(dev), ['someone/mod'], [user], (e) => again.push(e), depsOf([lfo], { ports: [matching] }));
+  await install(
+    session(dev),
+    headers,
+    ['someone/mod'],
+    [user],
+    (e) => again.push(e),
+    depsOf([lfo], { ports: [matching] }),
+  );
   assert.ok(again.some((e) => e.event === 'skip' && e.kind === 'service' && e.id === 'any-name'));
 });
 
@@ -638,11 +602,12 @@ test('install with services: no port file for the firmware refuses the module th
   const lfo = service('lfo', PORT_NEED);
   const fx = service('fx');
   const dev = deviceOn();
-  const needsPort = (await libraryModule(needing('someone/pluck', ['lfo']), needsOf))!;
-  const plain = (await libraryModule(needing('someone/shot', ['fx']), needsOf))!;
+  const needsPort = (await libraryModule(headers, needing('someone/pluck', ['lfo']), needsOf))!;
+  const plain = (await libraryModule(headers, needing('someone/shot', ['fx']), needsOf))!;
   const events: any[] = [];
   const out = await install(
     session(dev),
+    headers,
     ['someone/pluck', 'someone/shot'],
     [needsPort, plain],
     (e) => events.push(e),
@@ -659,9 +624,9 @@ test('install with services: the same bytes on the card are not sent again', asy
   const fx = service('fx');
   const dev = new FakeDevice();
   dev.files.set('services/fx.dks', fx.bytes);
-  const pluck = (await libraryModule(needing('someone/pluck', ['fx']), needsOf))!;
+  const pluck = (await libraryModule(headers, needing('someone/pluck', ['fx']), needsOf))!;
   const events: any[] = [];
-  await install(session(dev), ['someone/pluck'], [pluck], (e) => events.push(e), depsOf([fx]));
+  await install(session(dev), headers, ['someone/pluck'], [pluck], (e) => events.push(e), depsOf([fx]));
   assert.ok(events.some((e) => e.event === 'skip' && e.kind === 'service'));
   assert.ok(!events.some((e) => e.event === 'progress' && e.kind === 'service'));
   assert.ok(events.some((e) => e.event === 'verify' && e.kind === 'service' && e.ok));
@@ -670,11 +635,12 @@ test('install with services: the same bytes on the card are not sent again', asy
 test('install with services: a module the services cannot serve is named and skipped, the other ticked module installs', async () => {
   const fx = service('fx');
   const dev = new FakeDevice();
-  const pluck = (await libraryModule(needing('someone/pluck', ['ghost']), needsOf))!;
-  const shot = (await libraryModule(needing('someone/shot', ['fx']), needsOf))!;
+  const pluck = (await libraryModule(headers, needing('someone/pluck', ['ghost']), needsOf))!;
+  const shot = (await libraryModule(headers, needing('someone/shot', ['fx']), needsOf))!;
   const events: any[] = [];
   const out = await install(
     session(dev),
+    headers,
     ['someone/pluck', 'someone/shot'],
     [pluck, shot],
     (e) => events.push(e),
@@ -689,7 +655,14 @@ test('install with services: a module the services cannot serve is named and ski
   assert.deepEqual([...dev.files.keys()].sort(), [shot.path, 'services/fx.dks'].sort());
   // every ticked module refused: only the refusals are emitted
   const only: any[] = [];
-  const none = await install(session(new FakeDevice()), ['someone/pluck'], [pluck], (e) => only.push(e), depsOf([fx]));
+  const none = await install(
+    session(new FakeDevice()),
+    headers,
+    ['someone/pluck'],
+    [pluck],
+    (e) => only.push(e),
+    depsOf([fx]),
+  );
   assert.deepEqual(
     only.map((e) => e.event),
     ['refuse'],
@@ -701,9 +674,9 @@ test('install with services: a service that fails VERIFY stops the install befor
   const fx = service('fx');
   const dev = new FakeDevice();
   dev.corrupt = true;
-  const pluck = (await libraryModule(needing('someone/pluck', ['fx']), needsOf))!;
+  const pluck = (await libraryModule(headers, needing('someone/pluck', ['fx']), needsOf))!;
   await assert.rejects(
-    install(session(dev), ['someone/pluck'], [pluck], () => {}, depsOf([fx])),
+    install(session(dev), headers, ['someone/pluck'], [pluck], () => {}, depsOf([fx])),
     /services\/fx\.dks: .*did not keep the file/,
   );
   assert.ok(!dev.files.has(pluck.path));
@@ -712,8 +685,8 @@ test('install with services: a service that fails VERIFY stops the install befor
 test('install with every module refused uploads nothing and finds nothing on the card', async () => {
   const lfo = service('lfo', PORT_NEED);
   const dev = deviceOn();
-  const pluck = (await libraryModule(needing('someone/pluck', ['lfo']), needsOf))!;
-  const out = await install(session(dev), ['someone/pluck'], [pluck], () => {}, depsOf([lfo], { ports: [] }));
+  const pluck = (await libraryModule(headers, needing('someone/pluck', ['lfo']), needsOf))!;
+  const out = await install(session(dev), headers, ['someone/pluck'], [pluck], () => {}, depsOf([lfo], { ports: [] }));
   assert.deepEqual([out.uploaded, out.onCard], [[], []]);
   assert.equal(dev.files.size, 0);
 });
@@ -732,8 +705,8 @@ test('installOutcome: all refused is an error naming the modules, some refused n
 test('buildView with services: no port file for the firmware refuses the modules that need one and shows the service not on the device', async () => {
   const lfo = service('lfo', PORT_NEED);
   const dev = deviceOn();
-  const pluck = (await libraryModule(needing('someone/pluck', ['lfo']), needsOf))!;
-  const v = await buildView(session(dev), [pluck], depsOf([lfo], { ports: [] }));
+  const pluck = (await libraryModule(headers, needing('someone/pluck', ['lfo']), needsOf))!;
+  const v = await buildView(session(dev), headers, [pluck], depsOf([lfo], { ports: [] }));
   assert.deepEqual(
     v.refusals?.map((r) => [r.module, r.kind]),
     [['someone/pluck', 'no-port']],
@@ -752,7 +725,9 @@ test('refreshServices (Flash): a .dks or .dkport on the card with other bytes is
   dev.files.set('services/other.dks', Buffer.from('not ours'));
   dev.files.set('ports/dt-1.dkport', Buffer.from('old port'));
   const events: any[] = [];
-  const replaced = await refreshServices(session(dev), depsOf([fx, lfo], { ports: [port] }), [], (e) => events.push(e));
+  const replaced = await refreshServices(session(dev), headers, depsOf([fx, lfo], { ports: [port] }), [], (e) =>
+    events.push(e),
+  );
   assert.deepEqual(replaced.sort(), ['ports/dt-1.dkport', 'services/fx.dks']);
   assert.deepEqual(dev.files.get('services/fx.dks'), fx.bytes);
   assert.deepEqual(dev.files.get('ports/dt-1.dkport'), port.bytes);
@@ -765,9 +740,9 @@ test('install with services: a .dks that no module on the card needs any more is
   const old = service('old');
   const dev = new FakeDevice();
   dev.files.set('services/old.dks', old.bytes);
-  const pluck = (await libraryModule(needing('someone/pluck', ['fx']), needsOf))!;
+  const pluck = (await libraryModule(headers, needing('someone/pluck', ['fx']), needsOf))!;
   const events: any[] = [];
-  await install(session(dev), ['someone/pluck'], [pluck], (e) => events.push(e), depsOf([fx, old]));
+  await install(session(dev), headers, ['someone/pluck'], [pluck], (e) => events.push(e), depsOf([fx, old]));
   assert.deepEqual([...dev.files.keys()].sort(), [pluck.path, 'services/fx.dks'].sort());
   assert.deepEqual(
     events.filter((e) => e.event === 'delete'),
@@ -781,7 +756,7 @@ test('the module path is modules/<kind>/<author>-<name>.dkm, the kind from the m
   assert.equal(modulePath('tools/bootscreen', 'Tools'), 'modules/tool/tools-bootscreen.dkm');
   assert.equal(modulePath('a/gain', 'Effects'), 'modules/fx/a-gain.dkm');
   // the kind is the group of the file: a file with a machine key is in modules/machine/
-  const m = (await libraryModule(dkm('someone/pluck', { machine: 1, size: 900 }), needsOf))!;
+  const m = (await libraryModule(headers, dkm('someone/pluck', { machine: 1, size: 900 }), needsOf))!;
   assert.equal(m.path, 'modules/machine/someone-pluck.dkm');
 });
 
@@ -796,7 +771,7 @@ test('the one-time migration renames the flat module files to their kind folders
   // the last boot selected the pluck, by its old file name (LOADS lists what the boot selected)
   dev.loadFailures = [{ name: 'pluck.dkm', result: -7 }];
   const events: any[] = [];
-  const { moved } = await migrateModuleFolders(session(dev), await session(dev).info(), (e) => events.push(e));
+  const { moved } = await migrateModuleFolders(session(dev), headers, await session(dev).info(), (e) => events.push(e));
   assert.deepEqual(moved, [
     ['modules/pluck.dkm', 'modules/machine/someone-pluck.dkm'],
     ['modules/probe.dkm', 'modules/tool/digikit-probe.dkm'],
@@ -815,14 +790,14 @@ test('the one-time migration renames the flat module files to their kind folders
   );
   assert.deepEqual(dev.selection, ['modules/machine/someone-pluck.dkm']);
   // nothing moves a second time
-  assert.deepEqual((await migrateModuleFolders(session(dev), await session(dev).info())).moved, []);
+  assert.deepEqual((await migrateModuleFolders(session(dev), headers, await session(dev).info())).moved, []);
 });
 
 test('migration: a module is found by the id in its header, whatever the file name is', async () => {
   const dev = deviceOn();
   // the old flat name is not the last part of the id
   dev.files.set('modules/odd-name.dkm', dkm('someone/pluck', { machine: 1, size: 900 }));
-  const { moved } = await migrateModuleFolders(session(dev), await session(dev).info());
+  const { moved } = await migrateModuleFolders(session(dev), headers, await session(dev).info());
   assert.deepEqual(moved, [['modules/odd-name.dkm', 'modules/machine/someone-pluck.dkm']]);
 });
 
@@ -831,7 +806,7 @@ test('migration: an interrupted run (files moved, selection not written) writes 
   dev.files.set('modules/machine/someone-pluck.dkm', dkm('someone/pluck', { machine: 1, size: 900 }));
   dev.loadFailures = [{ name: 'pluck.dkm', result: -7 }]; // the last boot selected the old flat name
   const events: any[] = [];
-  const { moved } = await migrateModuleFolders(session(dev), await session(dev).info(), (e) => events.push(e));
+  const { moved } = await migrateModuleFolders(session(dev), headers, await session(dev).info(), (e) => events.push(e));
   assert.deepEqual(moved, []);
   assert.deepEqual(dev.selection, ['modules/machine/someone-pluck.dkm']);
 });
@@ -841,7 +816,7 @@ test('migration: a menu selection of files already in place is left alone', asyn
   dev.files.set('modules/machine/someone-pluck.dkm', dkm('someone/pluck', { machine: 1, size: 900 }));
   dev.loadFailures = [{ name: 'someone-pluck.dkm', result: -7 }];
   dev.selection = ['modules/machine/someone-pluck.dkm', 'modules/machine/other.dkm'];
-  await migrateModuleFolders(session(dev), await session(dev).info());
+  await migrateModuleFolders(session(dev), headers, await session(dev).info());
   assert.deepEqual(dev.selection, ['modules/machine/someone-pluck.dkm', 'modules/machine/other.dkm']);
 });
 
@@ -855,7 +830,7 @@ test('migration: the new path holds the same file: the flat copy is deleted; ano
   dev.files.set('modules/probe.dkm', probeA);
   dev.files.set('modules/tool/digikit-probe.dkm', probeB);
   const events: any[] = [];
-  const out = await migrateModuleFolders(session(dev), await session(dev).info(), (e) => events.push(e));
+  const out = await migrateModuleFolders(session(dev), headers, await session(dev).info(), (e) => events.push(e));
   assert.ok(!dev.files.has('modules/pluck.dkm'));
   assert.deepEqual(out.conflicts, [
     { id: 'digikit/probe', path: 'modules/probe.dkm', to: 'modules/tool/digikit-probe.dkm' },
@@ -868,17 +843,17 @@ test('install moves the copy of a module whose kind changed instead of leaving t
   const dev = deviceOn();
   const asTool = dkm('someone/pluck', { size: 900 });
   dev.files.set('modules/tool/someone-pluck.dkm', asTool);
-  const machine = (await libraryModule(dkm('someone/pluck', { machine: 1, size: 900 }), needsOf))!;
+  const machine = (await libraryModule(headers, dkm('someone/pluck', { machine: 1, size: 900 }), needsOf))!;
   dev.loadFailures = [{ name: 'someone-pluck.dkm', result: -7 }];
-  await install(session(dev), ['someone/pluck'], [machine]);
+  await install(session(dev), headers, ['someone/pluck'], [machine]);
   assert.deepEqual([...dev.files.keys()], ['modules/machine/someone-pluck.dkm']);
   assert.deepEqual(dev.selection, ['modules/machine/someone-pluck.dkm']);
 });
 
 test('install refuses a module id or path the selection cannot hold', async () => {
-  const long = (await libraryModule(dkm('someone/' + 'x'.repeat(30), { machine: 1, size: 900 }), needsOf))!;
+  const long = (await libraryModule(headers, dkm('someone/' + 'x'.repeat(30), { machine: 1, size: 900 }), needsOf))!;
   assert.match(long.path_error ?? '', /at most 31/);
-  await assert.rejects(install(session(deviceOn()), [long.id], [long]), /at most 31/);
+  await assert.rejects(install(session(deviceOn()), headers, [long.id], [long]), /at most 31/);
   assert.throws(() => modulePath('a'.repeat(32)), /at most 31/);
   assert.equal(modulePath('someone/blur', 'Filters'), 'modules/filter/someone-blur.dkm');
 });
@@ -896,7 +871,7 @@ function cardWithServices(): FakeDevice {
 test('delete: a module takes its now-unused .dks with it and keeps the one another module needs', async () => {
   const dev = cardWithServices();
   const events: any[] = [];
-  const out = await deleteFiles(session(dev), ['modules/pluck.dkm'], (e) => events.push(e));
+  const out = await deleteFiles(session(dev), headers, ['modules/pluck.dkm'], (e) => events.push(e));
   assert.deepEqual(out, { deleted: ['modules/pluck.dkm', 'services/fx.dks'] });
   assert.deepEqual([...dev.files.keys()].sort(), ['modules/shot.dkm', 'services/machines.dks']);
   assert.deepEqual(
@@ -916,7 +891,7 @@ test('delete: a module takes its service and the port file only that service nee
   dev.files.set('services/lfo.dks', lfo.bytes);
   dev.files.set('ports/dt-1.dkport', portFile('dt-1').bytes);
   const events: any[] = [];
-  const out = await deleteFiles(session(dev), ['modules/mod.dkm'], (e) => events.push(e));
+  const out = await deleteFiles(session(dev), headers, ['modules/mod.dkm'], (e) => events.push(e));
   assert.deepEqual(out, { deleted: ['modules/mod.dkm', 'services/lfo.dks', 'ports/dt-1.dkport'] });
   assert.equal(dev.files.size, 0);
   assert.deepEqual(
@@ -928,7 +903,7 @@ test('delete: a module takes its service and the port file only that service nee
 test('delete: a needed .dks named alone is refused before any DELETE', async () => {
   const dev = cardWithServices();
   await assert.rejects(
-    deleteFiles(session(dev), ['services/machines.dks']),
+    deleteFiles(session(dev), headers, ['services/machines.dks']),
     /machines service is needed by .*shot.*Delete that module first/,
   );
   assert.ok(!dev.seen.includes('DELETE'));
@@ -941,10 +916,10 @@ test('buildView with services: a library module lists its services with their st
   const dev = new FakeDevice();
   dev.files.set('services/fx.dks', fx.bytes);
   dev.files.set('services/machines.dks', concat(machines.bytes, [9])); // another file than the workbench's
-  const pluck = (await libraryModule(needing('someone/pluck', ['fx', 'machines', 'ghost']), needsOf))!;
-  const shot = (await libraryModule(needing('someone/shot', ['fx']), needsOf))!;
+  const pluck = (await libraryModule(headers, needing('someone/pluck', ['fx', 'machines', 'ghost']), needsOf))!;
+  const shot = (await libraryModule(headers, needing('someone/shot', ['fx']), needsOf))!;
   dev.files.set(shot.path, shot.bytes);
-  const view = await buildView(session(dev), [pluck, shot], depsOf([fx, machines]));
+  const view = await buildView(session(dev), headers, [pluck, shot], depsOf([fx, machines]));
   const rows = Object.fromEntries(view.modules.map((r): [string, typeof r] => [String(r.id), r]));
   assert.deepEqual(
     rows['someone/pluck'].services?.map((r) => [r.stem, r.state]),
@@ -975,7 +950,7 @@ test('the installed copy supplies the destination dependencies, including transi
   const helper = service('card-helper');
   const unused = service('unused');
   const port = portFile('dt-1');
-  const libraryModuleCopy = (await libraryModule(needing('someone/pluck', ['library-only']), needsOf))!;
+  const libraryModuleCopy = (await libraryModule(headers, needing('someone/pluck', ['library-only']), needsOf))!;
   const dev = deviceOn();
   dev.files.set(libraryModuleCopy.path, needing('someone/pluck', ['fx', 'card-helper', 'runtime', 'library-only']));
   dev.files.set('modules/card-only.dkm', needing('someone/shot', ['fx']));
@@ -983,6 +958,7 @@ test('the installed copy supplies the destination dependencies, including transi
 
   const view = await buildView(
     session(dev),
+    headers,
     [libraryModuleCopy],
     depsOf([libraryFx, localOnly], { runtimeServices: new Set([nameHash('runtime')]) }),
   );
@@ -1043,7 +1019,7 @@ test('an unread card header lists a service nothing known needs as possibly unus
     if (path === 'modules/unread.dkm') throw new DkError({ error: 'Unreadable header', kind: 'device' });
     return header(path);
   };
-  const view = await buildView(s, []);
+  const view = await buildView(s, headers, []);
   const paths = onDeviceWithPending(view, undefined).map((row) => row.path);
   // the service is no row; with an unread file it is listed as possibly unused, and stays deletable
   assert.ok(!paths.includes(fx.path) && !paths.includes(spare.path));
@@ -1058,7 +1034,7 @@ test('installed dependencies still appear without any library services', async (
   dev.files.set(fx.path, fx.bytes);
   dev.files.set('services/backup/fx.dks', fx.bytes);
   dev.files.set('services/fx-copy.dks', fx.bytes);
-  const view = await buildView(session(dev), []);
+  const view = await buildView(session(dev), headers, []);
   assert.deepEqual(
     onDeviceWithPending(view, undefined).map((r) => r.path),
     ['modules/card-only.dkm'],
@@ -1073,11 +1049,12 @@ test('installed dependencies still appear without any library services', async (
 
 test('install with services: a module that needs the port file itself gets it uploaded', async () => {
   const dev = deviceOn();
-  const direct = (await libraryModule(withTable(dkm('someone/raw', { size: 500 }), 0, PORT_NEED), needsOf))!;
+  const direct = (await libraryModule(headers, withTable(dkm('someone/raw', { size: 500 }), 0, PORT_NEED), needsOf))!;
   const matching = portFile('mine');
   const events: any[] = [];
   const out = await install(
     session(dev),
+    headers,
     ['someone/raw'],
     [direct],
     (e) => events.push(e),
@@ -1093,9 +1070,9 @@ test('buildView: a port file of another firmware on the card is listed as for th
   const theirs = portFile('theirs', FW_OTHER);
   dev.files.set('ports/mine.dkport', mine.bytes);
   dev.files.set('ports/theirs.dkport', theirs.bytes);
-  const direct = (await libraryModule(withTable(dkm('someone/raw', { size: 500 }), 0, PORT_NEED), needsOf))!;
+  const direct = (await libraryModule(headers, withTable(dkm('someone/raw', { size: 500 }), 0, PORT_NEED), needsOf))!;
   dev.files.set(direct.path, direct.bytes);
-  const view = await buildView(session(dev), [direct], depsOf([], { ports: [mine] }));
+  const view = await buildView(session(dev), headers, [direct], depsOf([], { ports: [mine] }));
   const row = (path: string) => view.card_only.find((r) => r.path === path)!;
   assert.deepEqual(row('ports/mine.dkport').needed_by, [direct.path]);
   assert.equal(row('ports/theirs.dkport').for_firmware, FW_OTHER);

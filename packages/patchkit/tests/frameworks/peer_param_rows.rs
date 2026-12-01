@@ -9,8 +9,10 @@ use std::collections::BTreeMap;
 
 const STOCK: &str = "Syntakt_OS1.42.syx";
 const STOCK_ROWS: u32 = 505;
-/// The parameter rows devices/syntakt.toml reserves.
-const RUN_TIME_ROWS: u32 = 16;
+/// The parameter rows devices/syntakt.toml reserves (`[rows] reservation param_rows`).
+fn reserved_rows() -> u32 {
+    device_limit(&image(STOCK).unwrap(), "rows_limit_param_rows")
+}
 const ROW: u32 = 52;
 const STOCK_TYPES: u32 = 45;
 const FIRST_TYPE: u32 = 64;
@@ -20,6 +22,11 @@ const FIXED_REFS: [u32; 9] = [
     0x40039510, 0x40039524, 0x40039538, 0x40039958, 0x4003996c, 0x40039980, 0x4003a68a, 0x4003a6a0,
     0x4003a6b6,
 ];
+
+/// Run-time rows in the table: the reserved rows and the registry's gap rows behind them.
+fn run_time_rows(p: &serde_json::Value) -> u32 {
+    reg(p, "params")["count"].as_u64().unwrap() as u32
+}
 
 struct Patched {
     applied: Applied,
@@ -117,7 +124,7 @@ fn the_descriptor_table_copy_has_the_stock_rows_and_the_run_time_rows_and_every_
     let copy = section(&p, "pf_table");
     let base = copy["addr"].as_u64().unwrap() as u32;
     assert_eq!(copy["copied"], STOCK_ROWS * ROW);
-    assert_eq!(copy["bytes"], (STOCK_ROWS + RUN_TIME_ROWS) * ROW);
+    assert_eq!(copy["bytes"], (STOCK_ROWS + run_time_rows(&p)) * ROW);
     assert_eq!(
         main.read(base, (STOCK_ROWS * ROW) as usize),
         stock.read(table, (STOCK_ROWS * ROW) as usize)
@@ -125,14 +132,24 @@ fn the_descriptor_table_copy_has_the_stock_rows_and_the_run_time_rows_and_every_
     let region = port.region("cf.expansion").unwrap();
     assert!(
         u64::from(base) >= region.start
-            && u64::from(base) + u64::from((STOCK_ROWS + RUN_TIME_ROWS) * ROW) <= region.end
+            && u64::from(base) + u64::from((STOCK_ROWS + run_time_rows(&p)) * ROW) <= region.end
     );
     let params = reg(&p, "params");
     assert_eq!(params["first"], STOCK_ROWS);
-    assert_eq!(params["count"], RUN_TIME_ROWS);
+    // the reserved rows (`dp`), then the gap row of the machine parameters' block (`gp1`; the peer has no effect or send rows, so no `gp2`)
+    let ids: Vec<&str> = params["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect();
+    let gaps = ids.iter().filter(|id| id.starts_with("gp")).count() as u32;
+    assert_eq!(gaps, 1, "{ids:?}");
+    assert_eq!(ids.len() as u32 - gaps, reserved_rows());
+    assert_eq!(params["count"], reserved_rows() + gaps);
     // a run-time row starts as a copy of its template (stock code 0xd5): the owner word is the template's
     let template = main.u32s(base + 0xd5 * ROW, 1)[0];
-    for k in [0, 7, RUN_TIME_ROWS - 1] {
+    for k in [0, 7, run_time_rows(&p) - 1] {
         assert_eq!(
             main.u32s(base + (STOCK_ROWS + k) * ROW, 1)[0],
             template,
@@ -166,7 +183,7 @@ fn the_descriptor_table_copy_has_the_stock_rows_and_the_run_time_rows_and_every_
         if hooked.contains(&b) {
             assert_eq!(main.read(b, 2), [0x4e, 0xf9], "{b:#x}: the hook's jmp");
         } else {
-            assert_eq!(after, before + RUN_TIME_ROWS, "{b:#x}");
+            assert_eq!(after, before + run_time_rows(&p), "{b:#x}");
             raised += 1;
         }
     }
@@ -190,13 +207,6 @@ fn the_hooks_sit_at_their_sites_and_answer_a_run_time_machine_on_the_core() {
     let at = |name: &str| port.anchor(name).unwrap().addr as u32;
     let p = plan(&applied);
     let main = Main::new(&applied.syx, stock.data.len());
-    let layout = applied
-        .plan
-        .info
-        .iter()
-        .find(|e| e.name == "rows_info")
-        .unwrap();
-    let info = main.u32s(layout.addr as u32, w::WORDS);
     let expansion = port.region("cf.expansion").unwrap();
 
     // each site holds a `jmp` into the expansion region
@@ -284,12 +294,12 @@ fn the_hooks_sit_at_their_sites_and_answer_a_run_time_machine_on_the_core() {
     let reader = at("cf.param.fn.value_class_b");
     let first = reg(&p, "params")["first"].as_u64().unwrap() as u32;
     let template = 0xd5;
-    for code in [first, first + RUN_TIME_ROWS - 1] {
+    for code in [first, first + run_time_rows(&p) - 1] {
         let cpu = mem.run(reader, reader + 0xc, &[code], &[], &[]);
         assert_eq!(cpu.d[1], template, "code {code}");
         assert_eq!(cpu.d[0] & 0xff, 0xff, "code {code}");
     }
-    for code in [0x10, STOCK_ROWS - 1, first + RUN_TIME_ROWS, 5000] {
+    for code in [0x10, STOCK_ROWS - 1, first + run_time_rows(&p), 5000] {
         let cpu = mem.run(reader, reader + 0xc, &[code], &[], &[]);
         let stock_cpu = before.run(reader, reader + 0xc, &[code], &[], &[]);
         assert_eq!(
@@ -410,7 +420,7 @@ fn a_reservation_of_more_parameter_rows_than_the_registry_takes_is_refused() {
         .iter_mut()
         .find(|r| r.name == "params" && r.devices == ["dn2", "st"])
         .unwrap();
-    params.max = RUN_TIME_ROWS - 1;
+    params.max = reserved_rows() - 1;
     let Err(e) = apply_rows(&raw, &lib) else {
         panic!("more rows than the registry takes were accepted")
     };

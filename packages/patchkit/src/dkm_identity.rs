@@ -96,8 +96,8 @@ mod tests {
 
     #[test]
     fn a_header_table_change_is_not_a_difference_and_a_changed_dsp_section_is() {
-        let mut t = [0u8; 64];
-        let n = dkneeds::keys::write_keys((1, 2, 0), 64, &[0x100], &[], &mut t).unwrap();
+        let mut t = [0u8; 128];
+        let n = dkheader::write_keys((1, 2, 0), 64, &[0x100], &[], &mut t).unwrap();
         let (plain, with_table) = (file(&[], &[]), file(&t[..n], &[]));
         assert_ne!(plain, with_table);
         assert_eq!(
