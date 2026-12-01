@@ -15,6 +15,7 @@ import {
   FAN_OUT_LIMIT,
   invocations,
   prebuildPairs,
+  withSmokeHalves,
   smokeSelected,
 } from '../test-subset.mjs';
 
@@ -489,6 +490,28 @@ describe('prebuildPairs', () => {
     expect(invocations(deps, projects)).toEqual([['run-many', '-t', 'cli,build', '-p', 'plusdrive-format,daemons']]);
     expect(excludingDependencies(invocations(pairs, projects))).toEqual([
       ['run-many', '-t', 'test-device', '-p', 'app', '--excludeTaskDependencies'],
+    ]);
+  });
+});
+
+describe('withSmokeHalves', () => {
+  const projects = [
+    {
+      name: 'gate-device-smoke',
+      targets: ['device'],
+      targetDeps: { device: [{ projects: ['a', 'b'], target: 'test-device--x--dt2' }] },
+    },
+    { name: 'a', targets: ['test-device--x--dt2'] },
+    { name: 'b', targets: ['test-device--x--dt2'] },
+  ];
+  it('replaces the smoke aggregate by its halves, once each', () => {
+    const pairs = [
+      { project: 'a', target: 'test-device--x--dt2' },
+      { project: 'gate-device-smoke', target: 'device' },
+    ];
+    expect(withSmokeHalves(pairs, projects)).toEqual([
+      { project: 'a', target: 'test-device--x--dt2' },
+      { project: 'b', target: 'test-device--x--dt2' },
     ]);
   });
 });

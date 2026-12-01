@@ -128,6 +128,23 @@ export const prebuildPairs = (taskIds, pairs, projects) => {
   return out;
 };
 
+// `pairs` with the device smoke set replaced by its halves: the smoke target only depends on them, so a run that excludes task dependencies
+// must name the halves itself.
+export const withSmokeHalves = (pairs, projects) => {
+  const out = [];
+  const seen = new Set();
+  for (const p of pairs) {
+    const own = p.project === DEVICE_SMOKE.project && p.target === DEVICE_SMOKE.target;
+    for (const q of own ? smokeHalves(projects).map(splitId) : [p]) {
+      const id = `${q.project}:${q.target}`;
+      if (!seen.has(id)) out.push(q);
+      seen.add(id);
+    }
+  }
+  return out;
+};
+const splitId = (id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1) });
+
 // The `run-many` calls that build the shared dependencies of `calls` before the host and device chains overlap, and the same `calls` that the
 // device chain then runs with its dependencies excluded.
 export const excludingDependencies = (calls) => calls.map((c) => [...c, '--excludeTaskDependencies']);
@@ -533,11 +550,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       ids.push(...Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {}));
       rmSync(file, { force: true });
     });
-    const deps = prebuildPairs(ids, pairs, projects);
+    const deps = prebuildPairs(ids, [...pairs, ...withSmokeHalves(pairs, projects)], projects);
     calls = invocations(deps, projects);
     console.log(`test:subset: prebuild: ${deps.length} dependency tasks of the selection in ${calls.length} Nx runs`);
     if (!deps.length) process.exit(0);
-  } else if (excludeDeps) calls = excludingDependencies(calls);
+  } else if (excludeDeps) calls = excludingDependencies(invocations(withSmokeHalves(pairs, projects), projects));
   for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
   if (!run) process.exit(0);
   for (const c of calls) {

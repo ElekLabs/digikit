@@ -71,7 +71,13 @@ export function overlapPlan(ownedCommand, env = {}) {
   const serial = env.DIGI_GATE_SERIAL === '1';
   const [file, args] = ownedCommand;
   if (serial) return { serial, prebuild: undefined, device: ownedCommand };
-  const prebuild = [file, args.flatMap((a) => (a === '--run' ? ['--prebuild', '--run'] : [a]))];
+  // without --run (explain) the prebuild only prints its Nx runs
+  const prebuild = [
+    file,
+    args.includes('--run')
+      ? args.flatMap((a) => (a === '--run' ? ['--prebuild', '--run'] : [a]))
+      : [...args, '--prebuild'],
+  ];
   return { serial, prebuild, device: [file, [...args, '--exclude-deps']] };
 }
 

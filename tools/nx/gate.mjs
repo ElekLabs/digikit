@@ -476,7 +476,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   } else {
     const done = await hostChain();
     const hostFailed = done.some((r) => r.status !== 0 || r.auditFailed);
-    const device = !hostFailed && ownedCommand ? await runCommand(ownedCommand) : undefined;
+    // --explain shows the overlapped plan: the prebuild of the shared dependencies, then the device command without them
+    if (explain && plan && !plan.serial && !hostFailed) await runCommand(plan.prebuild);
+    const device =
+      !hostFailed && ownedCommand ? await runCommand(explain && !plan.serial ? plan.device : ownedCommand) : undefined;
     outcome = overlapOutcome({ host: done, device, cancelled: false });
   }
   // The summaries after the run. The Nx task history is per workspace: when the two chains overlap it holds both, so it prints once, from the first start.
