@@ -305,6 +305,10 @@
    "owner": "ts:tools/nx",
    "purpose": "Gate read audit: fail makes an uncovered device-test read fail the gate, 0 turns the step off (default: report only)"
   },
+  "DIGI_GATE_SERIAL": {
+   "owner": "ts:tools/nx",
+   "purpose": "Set to 1 to run the gate's host and device chains one after the other (no overlap, no dependency prebuild), as before the overlap"
+  },
   "DIGI_INTC_FORCE": {
    "owner": "rust:packages/emulator",
    "purpose": "Set to 0 to turn off delivery of guest-forced interrupt sources (INTFRCH/INTFRCL); on by default (A/B)."

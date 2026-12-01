@@ -62,3 +62,32 @@ export function overlapOutcome({ host, device, cancelled }) {
   if (device?.auditFailed) return { code: 1, lines };
   return { code: 0, lines };
 }
+
+// How the device command runs next to the host chain. Both chains build the same prerequisite targets (daemons, CLIs, images), and two
+// Nx runs in one worktree race on their outputs, so the device command's dependency closure is built first, once (`prebuild`, a run of
+// `test-subset.mjs --prebuild`), and the device run then excludes its dependencies. `serial` (DIGI_GATE_SERIAL=1) runs the chains one
+// after the other as before the overlap, with no prebuild. `ownedCommand` is [file, args].
+export function overlapPlan(ownedCommand, env = {}) {
+  const serial = env.DIGI_GATE_SERIAL === '1';
+  const [file, args] = ownedCommand;
+  if (serial) return { serial, prebuild: undefined, device: ownedCommand };
+  // without --run (explain) the prebuild only prints its Nx runs
+  const prebuild = [
+    file,
+    args.includes('--run')
+      ? args.flatMap((a) => (a === '--run' ? ['--prebuild', '--run'] : [a]))
+      : [...args, '--prebuild'],
+  ];
+  return { serial, prebuild, device: [file, [...args, '--exclude-deps']] };
+}
+
+// prebuild() resolves to a result with a status. When it failed, the device chain is not started and the host chain runs alone; the
+// failed prebuild counts as a host failure (it is the first entry of `host`). Otherwise the chains overlap as in runOverlapped.
+export async function runWithPrebuild({ prebuild, host, device }) {
+  const built = await prebuild();
+  if (built.status !== 0) {
+    const hostResults = await host(() => {});
+    return { host: [built, ...hostResults], device: undefined, cancelled: false, prebuildFailed: true };
+  }
+  return runOverlapped({ host, device });
+}

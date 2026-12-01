@@ -1,7 +1,14 @@
 // The gate cancels the device part when the host part fails; fake chains see that decision.
 import { describe, expect, it } from 'vitest';
 import { NxCompactor } from '../failures.mjs';
-import { overlapOutcome, runChain, runOverlapped, FAILED_TASK_TICK } from '../gate-overlap.mjs';
+import {
+  overlapOutcome,
+  overlapPlan,
+  runChain,
+  runOverlapped,
+  runWithPrebuild,
+  FAILED_TASK_TICK,
+} from '../gate-overlap.mjs';
 
 const ok = { status: 0, auditFailed: false };
 const bad = (status) => ({ status, auditFailed: false });
@@ -126,5 +133,51 @@ describe('FAILED_TASK_TICK', () => {
     expect(failed).toHaveLength(1);
     expect(failed[0]).toMatch(/^✖ proj:target/);
     expect(FAILED_TASK_TICK.test(`[host] ${failed[0]}`)).toBe(true);
+  });
+});
+
+describe('overlapPlan', () => {
+  const owned = ['node', ['tools/nx/test-subset.mjs', '--gate', '--base', 'origin/main', '--run']];
+  it('prebuilds the dependencies and runs the device command without them', () => {
+    const plan = overlapPlan(owned, {});
+    expect(plan.serial).toBe(false);
+    expect(plan.prebuild[1]).toEqual([
+      'tools/nx/test-subset.mjs',
+      '--gate',
+      '--base',
+      'origin/main',
+      '--prebuild',
+      '--run',
+    ]);
+    expect(plan.device[1]).toEqual([...owned[1], '--exclude-deps']);
+  });
+  it('DIGI_GATE_SERIAL=1 keeps the device command as it was, with no prebuild', () => {
+    const plan = overlapPlan(owned, { DIGI_GATE_SERIAL: '1' });
+    expect(plan).toEqual({ serial: true, prebuild: undefined, device: owned });
+  });
+});
+
+describe('runWithPrebuild', () => {
+  it('starts the chains only after the prebuild passed', async () => {
+    const order = [];
+    const outcome = await runWithPrebuild({
+      prebuild: async () => (order.push('prebuild'), ok),
+      host: async () => (order.push('host'), [ok]),
+      device: async () => (order.push('device'), ok),
+    });
+    expect(order[0]).toBe('prebuild');
+    expect(order.sort()).toEqual(['device', 'host', 'prebuild']);
+    expect(overlapOutcome(outcome).code).toBe(0);
+  });
+  it('reports a failed prebuild as a host failure and skips the device chain', async () => {
+    const order = [];
+    const outcome = await runWithPrebuild({
+      prebuild: async () => bad(3),
+      host: async () => (order.push('host'), [ok]),
+      device: async () => (order.push('device'), ok),
+    });
+    expect(order).toEqual(['host']);
+    expect(outcome.prebuildFailed).toBe(true);
+    expect(overlapOutcome(outcome)).toEqual({ code: 3, lines: ['gate: a host task failed'] });
   });
 });
