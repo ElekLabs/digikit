@@ -1,6 +1,26 @@
 // The page's pure layout logic (tools/nx/status/web/layout.js): row packing, stacked series, ticks, lane choice.
 import { describe, expect, it } from 'vitest';
-import { duration, packRows, slotProgress, stackSeries, ticks, timeScale, visibleLanes } from '../status/web/layout.js';
+import {
+  duration,
+  laneColorIndex,
+  laneOrder,
+  laneProgress,
+  laneRows,
+  lastPassMap,
+  longestTasks,
+  packRows,
+  rollingMean,
+  shortTarget,
+  slotProgress,
+  smoothSamples,
+  spreadLabels,
+  stackSeries,
+  stackStable,
+  ticks,
+  timeScale,
+  valuesAt,
+  visibleLanes,
+} from '../status/web/layout.js';
 
 describe('page layout', () => {
   it('packs overlapping bars into sub-rows and reuses a row once its bar ended', () => {
@@ -57,5 +77,95 @@ describe('page layout', () => {
     expect(slotProgress({ ageS: 50, lastPassS: 100 })).toEqual({ fraction: 0.5, known: true });
     expect(slotProgress({ ageS: 500, lastPassS: 100 }).fraction).toBe(1);
     expect(slotProgress({ ageS: 5 }).known).toBe(false);
+  });
+});
+
+describe('page layout, design pass', () => {
+  const task = (id, state, start, end, extra = {}) => ({ id, state, start, end, ...extra });
+
+  it('smooths with a trailing mean and keeps the emulator figures aligned', () => {
+    expect(rollingMean([0, 2000, 4000, 20_000], [0, 6, 0, 8], 10_000)).toEqual([0, 3, 2, 8]);
+    const samples = [0, 2000, 4000].map((at, i) => ({ at, laneCpu: { a: i * 2 }, emu: { actual: i * 3, budget: 9 } }));
+    const out = smoothSamples(samples, 10_000);
+    expect(out.map((s) => s.laneCpu.a)).toEqual([0, 1, 2]);
+    expect(out.map((s) => s.emu.actual)).toEqual([0, 1.5, 3]);
+    expect(out[2].emu.budget).toBe(9);
+  });
+
+  it('orders lanes by name with the other processes first, and stacks in that order', () => {
+    const order = laneOrder(['/w/b', '', '/w/a', '/w/b']);
+    expect(order).toEqual(['', '/w/a', '/w/b']);
+    expect([laneColorIndex(order, ''), laneColorIndex(order, '/w/a'), laneColorIndex(order, '/w/b')]).toEqual([
+      -1, 0, 1,
+    ]);
+    const layers = stackStable([{ at: 1, laneCpu: { '/w/b': 1, '': 2, '/w/a': 0 } }], order);
+    expect(layers.map((l) => [l.lane, l.points[0].y0, l.points[0].y1])).toEqual([
+      ['', 0, 2],
+      ['/w/b', 2, 3],
+    ]);
+  });
+
+  it('spreads direct labels apart inside the plot', () => {
+    expect(spreadLabels([10, 11, 12], 10, 0, 100)).toEqual([10, 20, 30]);
+    expect(spreadLabels([98, 99, 100], 10, 0, 100)).toEqual([80, 90, 100]);
+    expect(spreadLabels([50, 5], 10, 0, 100)).toEqual([50, 5]);
+  });
+
+  it('puts running rows first, then one collapsed queue row, then the finished tasks', () => {
+    const tasks = [
+      task('p:old', 'done', 0, 1000),
+      task('p:w1', 'waiting', 5000, undefined),
+      task('p:w2', 'waiting', 7000, undefined),
+      task('p:run', 'running', 3000, undefined),
+      task('p:bad', 'failed', 2500, 2900),
+    ];
+    const rows = laneRows(tasks, 10_000);
+    expect(rows.map((r) => r.kind)).toEqual(['running', 'queue', 'done']);
+    expect(rows[1].queue).toEqual({ count: 2, since: 5000, longestMs: 5000 });
+    expect(laneRows(tasks, 10_000, true).map((r) => r.kind)).toEqual(['running', 'waiting', 'waiting', 'done']);
+    expect(shortTarget('proj:test-device--boot--dn2')).toBe('boot--dn2');
+  });
+
+  it('estimates the finish of a lane from the last passes and counts its tasks', () => {
+    const tasks = [
+      task('a:t1', 'done', 0, 100_000),
+      task('a:t2', 'running', 90_000, undefined),
+      task('a:t3', 'waiting', 95_000, undefined),
+      task('a:t4', 'waiting', 96_000, undefined),
+    ];
+    const last = new Map([
+      ['a:t2', 100],
+      ['a:t3', 60],
+    ]);
+    const p = laneProgress(tasks, 100_000, last);
+    expect(p).toMatchObject({ done: 1, running: 1, waiting: 2, total: 4, unknown: 1 });
+    expect(p.etaMs).toBe(100_000 + (90 + 60) * 1000);
+    expect(laneProgress([task('a:t1', 'done', 0, 1)], 5, new Map()).etaMs).toBeUndefined();
+    const map = lastPassMap([task('a:t1', 'done', 0, 100_000, { waitMs: 40_000 })], [{ target: 'a:t9', lastPassS: 7 }]);
+    expect([map.get('a:t1'), map.get('a:t9')]).toEqual([60, 7]);
+  });
+
+  it('lists the longest tasks, open ones measured to now', () => {
+    const tasks = [task('a', 'done', 0, 10), task('b', 'running', 5, undefined), task('c', 'done', 0, 3)];
+    expect(longestTasks(tasks, 100, 2).map((t) => t.id)).toEqual(['b', 'a']);
+  });
+
+  it('gives the values at an instant for the crosshair', () => {
+    const classify = (r) => ({ cls: r === 'b' ? 'budget' : 'other' });
+    const samples = [
+      { at: 1000, laneCpu: { a: 1 }, cores: 8, busy: 10, emu: { budgeted: 1, actual: 1, budget: 4 }, waiting: [] },
+      {
+        at: 3000,
+        laneCpu: { a: 2 },
+        cores: 8,
+        busy: 20,
+        emu: { budgeted: 2, actual: 1, budget: 4 },
+        waiting: [{ reason: 'b' }, {}],
+      },
+    ];
+    const tasks = [task('x', 'running', 2000, undefined), task('w', 'waiting', 1000, undefined)];
+    const v = valuesAt(samples, tasks, 2800, 4000, classify);
+    expect(v).toMatchObject({ at: 3000, running: 1, waiters: { budget: 1, other: 1 }, laneCpu: { a: 2 } });
+    expect(valuesAt([], tasks, 0, 0, classify)).toBeUndefined();
   });
 });

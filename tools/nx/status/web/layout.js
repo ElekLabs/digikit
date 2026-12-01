@@ -81,3 +81,193 @@ export const visibleLanes = (lanes, tasks, runs = []) => {
 // Slot progress: fraction of the last passing duration, capped at 1, and whether it is over (1.5 times, as the report).
 export const slotProgress = (slot) =>
   slot.lastPassS ? { fraction: Math.min(1, slot.ageS / slot.lastPassS), known: true } : { fraction: 0, known: false };
+
+// ---- smoothing, lane order and colours
+
+// Trailing mean of `values` (parallel to `times`) over the last `windowMs`.
+export const rollingMean = (times, values, windowMs) => {
+  const out = [];
+  let lo = 0;
+  let sum = 0;
+  for (let i = 0; i < times.length; i += 1) {
+    sum += values[i];
+    while (times[i] - times[lo] > windowMs) {
+      sum -= values[lo];
+      lo += 1;
+    }
+    out.push(sum / (i - lo + 1));
+  }
+  return out;
+};
+
+// Samples with `laneCpu` and the emulator `actual` smoothed over `windowMs` (the raw samples stay for the readout).
+export const smoothSamples = (samples, windowMs = 10_000) => {
+  const times = samples.map((s) => s.at);
+  const lanes = new Set(samples.flatMap((s) => Object.keys(s.laneCpu)));
+  const byLane = new Map(
+    [...lanes].map((l) => [
+      l,
+      rollingMean(
+        times,
+        samples.map((s) => s.laneCpu[l] ?? 0),
+        windowMs,
+      ),
+    ]),
+  );
+  const actual = rollingMean(
+    times,
+    samples.map((s) => s.emu.actual),
+    windowMs,
+  );
+  return samples.map((s, i) => ({
+    ...s,
+    laneCpu: Object.fromEntries([...byLane].map(([l, v]) => [l, v[i]])),
+    emu: { ...s.emu, actual: actual[i] },
+  }));
+};
+
+// Stable lane order: the non-repo processes ('') first (the bottom of a stack), then the lanes by name. It does not
+// depend on use, so a lane keeps its place and its colour from one redraw to the next.
+export const laneOrder = (lanes) => ['', ...[...new Set(lanes)].filter((l) => l).sort()];
+
+// Colour index of a lane: its place among the named lanes (the '' lane has none: it is always grey).
+export const laneColorIndex = (order, lane) => (lane === '' ? -1 : order.indexOf(lane) - 1);
+
+// Stacked areas in the stable order (see stackSeries); lanes without use in the window are left out.
+export const stackStable = (samples, order) => {
+  const used = new Set();
+  for (const s of samples) for (const [lane, v] of Object.entries(s.laneCpu)) if (v > 0.01) used.add(lane);
+  const base = samples.map(() => 0);
+  return order
+    .filter((lane) => used.has(lane))
+    .map((lane) => ({
+      lane,
+      points: samples.map((s, i) => {
+        const y0 = base[i];
+        base[i] += s.laneCpu[lane] ?? 0;
+        return { x: s.at, y0, y1: base[i] };
+      }),
+    }));
+};
+
+// Label y positions without overlap: sorted by `want`, pushed apart by `gap`, kept inside [lo, hi].
+export const spreadLabels = (wants, gap, lo, hi) => {
+  const idx = wants.map((w, i) => [w, i]).sort((a, b) => a[0] - b[0]);
+  const ys = idx.map(([w]) => Math.min(Math.max(w, lo), hi));
+  for (let i = 1; i < ys.length; i += 1) ys[i] = Math.max(ys[i], ys[i - 1] + gap);
+  if (ys.length && ys.at(-1) > hi) {
+    ys[ys.length - 1] = hi;
+    for (let i = ys.length - 2; i >= 0; i -= 1) ys[i] = Math.min(ys[i], ys[i + 1] - gap);
+  }
+  const out = [];
+  idx.forEach(([, i], k) => {
+    out[i] = ys[k];
+  });
+  return out;
+};
+
+// ---- timeline rows
+
+// The target of a task id (`project:target`), short for a bar label.
+export const shortTarget = (id) => id.slice(id.indexOf(':') + 1).replace(/^test-device--/, '');
+
+// Rows of one lane, running first, then the waiting queue, then the finished tasks. Waiting tasks are one collapsed
+// row (count, longest wait, since when) unless `expanded`. Each row: { kind, tasks[] } plus `queue` for the collapsed one.
+export const laneRows = (tasks, now, expanded = false) => {
+  const running = tasks.filter((t) => t.state === 'running');
+  const waiting = tasks.filter((t) => t.state === 'waiting');
+  const finished = tasks.filter((t) => t.state !== 'running' && t.state !== 'waiting');
+  const rows = [];
+  const pack = (list, kind) => {
+    const p = packRows(list, now);
+    for (let r = 0; r < p.rows; r += 1) rows.push({ kind, tasks: p.tasks.filter((t) => t.row === r) });
+  };
+  if (running.length) pack(running, 'running');
+  if (waiting.length) {
+    if (expanded) pack(waiting, 'waiting');
+    else
+      rows.push({
+        kind: 'queue',
+        tasks: waiting,
+        queue: {
+          count: waiting.length,
+          since: Math.min(...waiting.map((t) => t.start)),
+          longestMs: Math.max(...waiting.map((t) => now - t.start)),
+        },
+      });
+  }
+  if (finished.length) pack(finished, 'done');
+  return rows;
+};
+
+// ---- lane drill-down
+
+// Last passing duration (s) per task id: the slots' own record first, then the latest finished task of the history.
+export const lastPassMap = (tasks, slots = []) => {
+  const map = new Map();
+  for (const t of [...tasks].sort((a, b) => a.start - b.start))
+    if (t.state === 'done' && t.end !== undefined) map.set(t.id, (t.end - t.start - (t.waitMs ?? 0)) / 1000);
+  for (const s of slots) if (s.target && s.lastPassS) map.set(s.target, s.lastPassS);
+  return map;
+};
+
+// Progress of a lane's tasks in the window and an estimated finish: the remaining time of the running tasks (last pass
+// minus age) and the last pass of each waiting one, spread over the running tasks. `unknown` counts tasks with no pass.
+export const laneProgress = (tasks, now, lastPass) => {
+  const count = (state) => tasks.filter((t) => t.state === state).length;
+  const running = tasks.filter((t) => t.state === 'running');
+  const waiting = tasks.filter((t) => t.state === 'waiting');
+  let remainingS = 0;
+  let unknown = 0;
+  for (const t of running) {
+    const last = lastPass.get(t.id);
+    if (last === undefined) unknown += 1;
+    else remainingS += Math.max(0, last - (now - t.start - (t.waitMs ?? 0)) / 1000);
+  }
+  for (const t of waiting) {
+    const last = lastPass.get(t.id);
+    if (last === undefined) unknown += 1;
+    else remainingS += last;
+  }
+  const open = running.length + waiting.length;
+  const known = open - unknown;
+  return {
+    done: tasks.filter((t) => t.state === 'done' || t.state === 'failed').length,
+    failed: count('failed'),
+    running: running.length,
+    waiting: waiting.length,
+    total: tasks.length,
+    unknown,
+    etaMs: open === 0 || known === 0 ? undefined : now + (remainingS / Math.max(1, running.length)) * 1000,
+  };
+};
+
+// The `count` longest tasks (finished or still open) of a lane.
+export const longestTasks = (tasks, now, count = 5) =>
+  [...tasks]
+    .map((t) => ({ ...t, ms: (t.end ?? now) - t.start }))
+    .sort((a, b) => b.ms - a.ms)
+    .slice(0, count);
+
+// ---- crosshair
+
+// The values at time `t`: the nearest sample's cores per lane, emulator cores and waiters per reason class, and the
+// number of tasks running at that instant (from the tasks' start and end).
+export const valuesAt = (samples, tasks, t, now, classify) => {
+  if (samples.length === 0) return undefined;
+  let best = samples[0];
+  for (const s of samples) if (Math.abs(s.at - t) < Math.abs(best.at - t)) best = s;
+  const waiters = { budget: 0, machine: 0, queue: 0, other: 0 };
+  for (const w of best.waiting) waiters[classify(w.reason).cls] += 1;
+  return {
+    at: best.at,
+    laneCpu: best.laneCpu,
+    cores: best.cores,
+    busy: best.busy,
+    emu: best.emu,
+    waiters,
+    running: tasks.filter(
+      (x) => x.state !== 'waiting' && x.start + (x.waitMs ?? 0) <= best.at && (x.end ?? now) >= best.at,
+    ).length,
+  };
+};
