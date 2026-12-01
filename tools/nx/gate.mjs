@@ -3,14 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  FAILED_TASK_TICK,
-  overlapOutcome,
-  overlapPlan,
-  runChain,
-  runOverlapped,
-  runWithPrebuild,
-} from './gate-overlap.mjs';
+import { FAILED_TASK_TICK, overlapOutcome, overlapPlan, runChain, runWithPrebuild } from './gate-overlap.mjs';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
