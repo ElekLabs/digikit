@@ -108,6 +108,9 @@ export async function loadPanelProject(
   const since = await events?.mark();
   const open = await rt.ui.stack(); // the stack the dialog returns to
   await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
+  // The SETTINGS list keeps its cursor between visits (viewlog: after SETTINGS > DIGIKIT the next YES opened DIGIKIT again and the YES after it MODULES, which takes no third). The lists do not wrap, so
+  // eight UP presses put it on PROJECT, the first row.
+  for (let i = 0; i < 8; i++) await rt.ui.tap('UP', { until: { drained: true } });
   for (let i = 0; i < 3; i++) await rt.ui.tap('YES', { until: viewChange('next settings view') });
   await rt.ui.tap('YES', { until: { drained: true } });
   // No firmware word or runtime event marks the end of `loadProjectFromMmc` (only the popup text); callers read the loaded state afterwards. Measure before shortening.

@@ -269,7 +269,6 @@ def test_text_rows_and_the_runtime_version():
 
 def test_part_jobs_bounds_the_parallel_parts(monkeypatch):
     import threading
-    import time
 
     from tools.patchkit import pk_digikit_scen, pk_proofkit
 
@@ -284,6 +283,11 @@ def test_part_jobs_bounds_the_parallel_parts(monkeypatch):
             monkeypatch.delenv("DIGIKIT_PART_JOBS", raising=False)
         else:
             monkeypatch.setenv("DIGIKIT_PART_JOBS", width)
+        # Each part joins a barrier of `width` parties: it releases only when `width` parts are live together, so
+        # a bound below `width` breaks the barrier (BrokenBarrierError, not a pass); parts beyond the bound are
+        # counted by `top`. No sleep: the result does not depend on how fast the host runs.
+        parties = int(width or 4)
+        barrier = threading.Barrier(parties)
         live = top = 0
         lock = threading.Lock()
 
@@ -292,7 +296,7 @@ def test_part_jobs_bounds_the_parallel_parts(monkeypatch):
             with lock:
                 live += 1
                 top = max(top, live)
-            time.sleep(0.05)
+            barrier.wait(timeout=30)
             with lock:
                 live -= 1
 

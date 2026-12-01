@@ -130,6 +130,7 @@
           "digikit/probe",
           "digikit/remote",
           "test/dyn-dn2",
+          "test/sine",
           "core/services/machines"
         ],
         "incidental": [

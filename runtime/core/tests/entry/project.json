@@ -7,7 +7,7 @@
     "runtimeAcceptance": [
       {
         "files": ["entry.device.test.ts"],
-        "firmwareOnly": "the UI loop calls tick and a settings write queued by a command runs in tick; the image has no usb-bulk module",
+        "firmwareOnly": "the UI loop calls tick and a settings write queued by a command runs in tick; the sample-tracks image has no usb-bulk module",
         "modules": ["test/entry-demo"]
       }
     ]
