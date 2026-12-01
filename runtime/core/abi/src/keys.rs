@@ -1,9 +1,9 @@
 //! A copy of the header table of a `.dkm` that the loader keeps for the commit, and what a service may read of it (`ModuleCommitCtx::keys`): the `[uses]` row counts, the machine
 //! keys and effect ids (the keys table), and the declarations of a service file.
 use crate::service::Declare;
-use dkneeds::MAX_RECORDS;
-// The key groups of the header table (the .dkm format, `dkneeds::keys`), not record kinds: the core reads the table, whoever uses its keys.
-use dkneeds::{KIND_EFFECT, KIND_MACHINE};
+use dkheader::MAX_RECORDS;
+// The key groups of the header table (the .dkm format, `dkheader::table`), not record kinds: the core reads the table, whoever uses its keys.
+use dkheader::{KIND_EFFECT, KIND_MACHINE, SERVICE_EFFECT, SERVICE_MACHINE};
 use dkrt_sdk::{E_CONTRACT, E_FORMAT, E_PLAN_FIT};
 
 /// A copy of the keys table (the staged file is overwritten by anything `init` reads from the store).
@@ -16,7 +16,7 @@ pub struct KeysCopy {
     pub nf: usize,
     pub mk: [u32; MAX_RECORDS as usize],
     pub fk: [u32; MAX_RECORDS as usize],
-    /// the KINDS, SLOTS, HOOKS, EXPORTS and RESOURCES entries of the table, as `init`'s declarations must repeat them (`decl_matches`)
+    /// the KINDS, SLOTS, HOOKS and EXPORTS entries of the table, and the RESOURCES whose limit is `init`'s to give, as `init`'s declarations must repeat them (`decl_matches`)
     pub decl: Declare,
     /// The HOOKS and SLOTS items that are not this device's (set aside by `set_aside_foreign_hooks` and the loader's role check) and the optional hooks the port lacks: a service
     /// declares every hook and fill it has, plain, and the commit leaves out the declarations that the table lists for another device only.
@@ -63,10 +63,8 @@ impl KeysCopy {
         while from < d.n {
             let it = d.items[from];
             from += 1;
-            if it.tag == dkneeds::keys::tag::HOOKS
-                && !dkneeds::keys::hook_for_device(it.b, device_id)
-            {
-                let entry = it.b & dkneeds::keys::HOOK_ENTRY_MASK;
+            if it.tag == dkheader::tag::HOOKS && !dkheader::hook_for_device(it.b, device_id) {
+                let entry = it.b & dkheader::HOOK_ENTRY_MASK;
                 Self::push_aside(
                     &mut self.foreign,
                     &mut self.nforeign,
@@ -75,9 +73,9 @@ impl KeysCopy {
                 continue;
             }
             d.items[to] = it;
-            if it.tag == dkneeds::keys::tag::HOOKS {
+            if it.tag == dkheader::tag::HOOKS {
                 // the items of this device keep the entry and the optional bit
-                d.items[to].b &= dkneeds::keys::HOOK_ENTRY_MASK | dkneeds::keys::HOOK_OPTIONAL;
+                d.items[to].b &= dkheader::HOOK_ENTRY_MASK | dkheader::HOOK_OPTIONAL;
             }
             to += 1;
         }
@@ -126,8 +124,8 @@ impl KeysCopy {
     /// table is `E_FORMAT`.
     pub fn from_bytes(b: &[u8]) -> Result<KeysCopy, i32> {
         let mut k = KeysCopy::empty();
-        let keys = dkneeds::keys::Keys::parse(b).map_err(|e| {
-            if e == dkneeds::keys::KeysError::Format {
+        let keys = dkheader::PackageHeader::parse(b).map_err(|e| {
+            if e == dkheader::HeaderError::Format {
                 E_CONTRACT
             } else {
                 E_FORMAT
@@ -137,19 +135,21 @@ impl KeysCopy {
         k.param_rows = keys.param_rows();
         k.page_rows = keys.page_rows();
         let mut g = 0;
-        while let Some((kind, list)) = keys.group(g) {
+        while let Some(group) = keys.group_ref(g) {
             g += 1;
+            let (kind, list) = (group.kind, group.keys);
+            // a kind number is local to its service: the group counts for the machine and effect kinds of their own services only
             let mut j = 0;
             while j < list.len() {
                 let v = list.get(j);
                 j += 1;
-                if kind == KIND_MACHINE {
+                if group.service == SERVICE_MACHINE && kind == KIND_MACHINE {
                     if k.nm >= MAX_RECORDS as usize {
                         return Err(E_FORMAT);
                     }
                     k.mk[k.nm] = v;
                     k.nm += 1;
-                } else if kind == KIND_EFFECT {
+                } else if group.service == SERVICE_EFFECT && kind == KIND_EFFECT {
                     if k.nf >= MAX_RECORDS as usize {
                         return Err(E_FORMAT);
                     }
@@ -159,19 +159,27 @@ impl KeysCopy {
             }
         }
         for tg in [
-            dkneeds::keys::tag::KINDS,
-            dkneeds::keys::tag::SLOTS,
-            dkneeds::keys::tag::HOOKS,
-            dkneeds::keys::tag::EXPORTS,
-            dkneeds::keys::tag::RESOURCES,
+            dkheader::tag::KINDS,
+            dkheader::tag::SLOTS,
+            dkheader::tag::HOOKS,
+            dkheader::tag::EXPORTS,
         ] {
             let mut i = 0;
             while let Some(w) = keys.words(tg, i) {
                 // a DSP slot fill is dispatch code of the file's DSP section, not a function `init` declares: the packer wrote it from `[[fill]] space = "dsp"`
-                if !(tg == dkneeds::keys::tag::SLOTS && w.1 & dkneeds::keys::SLOT_DSP != 0) {
+                if !(tg == dkheader::tag::SLOTS && w.1 & dkheader::SLOT_DSP != 0) {
                     k.decl.add(tg, w.0, w.1, w.2);
                 }
                 i += 1;
+            }
+        }
+        // a pool is declared by `init` only when its limit is the service's to give (`limit_src` init); every other pool's limit, scale and parent are in the table, so there is
+        // nothing for `init` to repeat. The limit of an init pool is a run-time fact, so only its name is compared (`Declare::resource`).
+        let mut r = 0;
+        while let Some(pool) = keys.resource(r) {
+            r += 1;
+            if pool.limit_src == dkheader::limit_src::INIT {
+                k.decl.resource(pool.name, 0);
             }
         }
         if k.decl.full {
@@ -181,18 +189,19 @@ impl KeysCopy {
     }
 }
 
-/// The keys of group `kind` in a header table (`table` empty or damaged: none), at most 8, into `out`; their count. The core reads the table, whoever uses its
-/// keys: a service asks for the group of its own kind (`CoreApi::keys_of`).
-pub fn keys_of(table: &[u8], kind: u32, out: &mut [u32; 8]) -> usize {
-    let keys = match dkneeds::keys::Keys::parse(table) {
+/// The keys of the group (`service`, local `kind`) in a header table (`table` empty or damaged: none), at most 8, into `out`; their count. The core reads the table, whoever
+/// uses its keys: a service asks for the group of its own kind (`CoreApi::keys_of`).
+pub fn keys_of(table: &[u8], service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
+    let keys = match dkheader::PackageHeader::parse(table) {
         Ok(k) => k,
         Err(_) => return 0,
     };
     let mut n = 0;
     let mut g = 0;
-    while let Some((k, list)) = keys.group(g) {
+    while let Some(group) = keys.group_ref(g) {
         g += 1;
-        if k != kind {
+        let list = group.keys;
+        if group.kind != kind || group.service != service {
             continue;
         }
         let mut j = 0;
@@ -204,3 +213,6 @@ pub fn keys_of(table: &[u8], kind: u32, out: &mut [u32; 8]) -> usize {
     }
     n
 }
+
+#[cfg(test)]
+mod tests;

@@ -400,6 +400,9 @@ mod tests {
 
         #[test]
         fn a_service_with_words_for_the_record_gives_a_section_and_a_silent_one_gives_none() {
+            let _g = crate::test_lock::LOCK
+                .lock_with_package()
+                .unwrap_or_else(|e| e.into_inner());
             // consumer 1: only service 1 has words
             let mut want = std::vec![1u8];
             want.extend(section("fake1", &[0x1101, 2]));
@@ -446,6 +449,9 @@ mod tests {
 
         #[test]
         fn sections_that_do_not_fit_are_refused_whole() {
+            let _g = crate::test_lock::LOCK
+                .lock_with_package()
+                .unwrap_or_else(|e| e.into_inner());
             // consumer 3 needs 1 + (4 + 1 + 8) + (4 + 1 + 4) = 23 bytes
             assert_eq!(put(3, 23).map(|v| v.len()), Some(23));
             assert_eq!(

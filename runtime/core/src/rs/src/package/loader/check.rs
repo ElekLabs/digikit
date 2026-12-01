@@ -8,7 +8,7 @@ pub(super) struct Checked {
     pub(super) head: image::Head,
     pub(super) role: u32,
     /// The address of each import of the file (the runtime's table, or a provider's export).
-    pub(super) import_addrs: [u32; dkneeds::MAX_CF_IMPORTS as usize],
+    pub(super) import_addrs: [u32; dkheader::MAX_CF_IMPORTS as usize],
     pub(super) reg_off: u32,
     pub(super) reg_size: u32,
     pub(super) keys: crate::package::collect::KeysCopy,
@@ -44,7 +44,7 @@ impl Checked {
                 tick: 0,
             },
             role: 0,
-            import_addrs: [0; dkneeds::MAX_CF_IMPORTS as usize],
+            import_addrs: [0; dkheader::MAX_CF_IMPORTS as usize],
             reg_off: 0,
             reg_size: 0,
             keys: crate::package::collect::KeysCopy::empty(),
@@ -62,14 +62,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// The port file that is loaded: its record, the copy of its table and the base and image size of its block. `None` when no port file is loaded.
-    pub(super) unsafe fn port_keys(&self) -> Option<(Keys<'static>, u32, u32)> {
+    pub(super) unsafe fn port_keys(&self) -> Option<(PackageHeader<'static>, u32, u32)> {
         let mut j = 0;
         while j < PROVIDER_MAX {
             let rec = MAX_MODULES + j;
             if self.roles[rec] == 2 && records::module(rec).used != 0 {
                 let pr = &self.provs[j];
                 let blk = pr.block?;
-                let keys = Keys::parse(core::slice::from_raw_parts(
+                let keys = PackageHeader::parse(core::slice::from_raw_parts(
                     blk.ptr as *const u8,
                     pr.len as usize,
                 ))
@@ -138,11 +138,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         };
         c.head = head;
         // the header is read: the log names the module by its id, not by its file
-        let name_field = core::slice::from_raw_parts(f.add(H_NAME), dkneeds::NAME_LEN as usize);
+        let name_field = core::slice::from_raw_parts(f.add(H_NAME), dkheader::NAME_LEN as usize);
         self.last_name = name_part(name_field);
         self.last_hash = name_hash(name_field);
         // the steps of the file's role
-        let role = rd32(f.add(dkneeds::H_ROLE as usize));
+        let role = rd32(f.add(dkheader::H_ROLE as usize));
         c.role = role;
         if (role == 1 || role == 2) != matches!(slot, Slot::Provider(_)) {
             return E_FORMAT;
@@ -170,7 +170,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         // An explicit service import names its provider; legacy SDK imports keep the global lookup.
         let (reg_off, reg_size) = (rd32(f.add(H_REG_OFF)), rd32(f.add(H_REG_SIZE)));
         let import_owners = if import_n != 0 && in_file(reg_off, reg_size, size) {
-            Keys::parse(core::slice::from_raw_parts(
+            PackageHeader::parse(core::slice::from_raw_parts(
                 f.add(reg_off as usize),
                 reg_size as usize,
             ))
@@ -181,13 +181,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.import_name = 0;
         let mut i = 0;
         while i < import_n as usize {
-            let p = f.add(import_off as usize + i * dkneeds::CF_IMPORT_LEN as usize);
-            let n = cstr_len(p, dkneeds::CF_IMPORT_LEN as usize);
-            if n == dkneeds::CF_IMPORT_LEN as usize {
+            let p = f.add(import_off as usize + i * dkheader::CF_IMPORT_LEN as usize);
+            let n = cstr_len(p, dkheader::CF_IMPORT_LEN as usize);
+            if n == dkheader::CF_IMPORT_LEN as usize {
                 return E_FORMAT;
             }
             let name = core::slice::from_raw_parts(p, n);
-            let name_hash = dkneeds::keys::name_hash_bytes(name);
+            let name_hash = dkheader::name_hash_bytes(name);
             let mut a = self.m.import_addr(p);
             if a == 0 && role == 1 {
                 // a service file also links the service-only imports (`SVC_IMPORTS`)
@@ -300,7 +300,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             let bytes = core::slice::from_raw_parts(f.add(dsp_off as usize), dsp_size as usize);
             // STOPGAP: a peer voice goes to its provider; the runtime's payload routing by kind replaces this magic check.
-            if dkneeds::peer_voice::has_magic(bytes) {
+            if dkheader::peer_voice::has_magic(bytes) {
                 return match self.check_processor(
                     c,
                     dsp_off,

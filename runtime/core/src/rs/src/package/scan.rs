@@ -1,12 +1,12 @@
 //! The module list for the DIGIKIT menu and other UIs: `dkrt_scan` lists the `.dkm` files of the store with what their headers and contents say
 //! (accepted by this runtime and device, the needs, loaded), `dkrt_fit` judges a ticked set against the device's limits. The rules are the menu's
-//! of before (docs/plans/what-fits.md); the fit rule and its texts are `dkrt-fit`, the needs are `dkneeds`.
+//! of before (docs/plans/what-fits.md); the fit rule and its texts are `dkrt-fit`, the needs are `dkheader`.
 
 use crate::package::resident::platform::{device, PLATFORM};
 use crate::package::resident::state::{init_once, paths, st};
 use crate::package::resident::store;
 use core::ptr::{addr_of, addr_of_mut, write_volatile};
-use dkneeds::{needs_of, Bytes};
+use dkheader::{needs_of, Bytes};
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::MAX_MODULES;
 use dkrt_fit as fit;
@@ -22,7 +22,7 @@ static mut SECT: *mut u8 = core::ptr::null_mut();
 /// The sector reads the last scan made to read the needs.
 static mut READS: u32 = 0;
 
-const DKM_MAGIC: u32 = dkneeds::MAGIC;
+const DKM_MAGIC: u32 = dkheader::MAGIC;
 
 unsafe fn sect() -> *mut u8 {
     if (*addr_of!(SECT)).is_null() {
@@ -58,10 +58,10 @@ pub unsafe fn module_header(first: u32, out: *mut DkrtModuleHeader) -> i32 {
             | ((*p.add(2) as u32) << 8)
             | (*p.add(3) as u32)
     };
-    if rd(dkneeds::H_MAGIC as usize) != DKM_MAGIC {
+    if rd(dkheader::H_MAGIC as usize) != DKM_MAGIC {
         return E_FORMAT;
     }
-    (*out).version = rd(dkneeds::H_VERSION as usize);
+    (*out).version = rd(dkheader::H_VERSION as usize);
     OK
 }
 
@@ -69,23 +69,23 @@ pub unsafe fn module_header(first: u32, out: *mut DkrtModuleHeader) -> i32 {
 /// needs (header word 0x30, the loader's rule `runtime_accepts`), and the device of its DSP section (a module without one runs on either device).
 /// A file that is not a `.dkm` or cannot be read passes: the runtime then names the real reason at boot.
 unsafe fn compatible(first: u32, device: u32) -> bool {
-    match file_word(first, dkneeds::H_MAGIC) {
+    match file_word(first, dkheader::H_MAGIC) {
         Some(DKM_MAGIC) => {}
         _ => return true,
     }
-    if !file_word(first, dkneeds::H_RUNTIME).is_none_or(dkrt_abi::runtime_state::runtime_accepts) {
+    if !file_word(first, dkheader::H_RUNTIME).is_none_or(dkrt_abi::runtime_state::runtime_accepts) {
         return false;
     }
     let (Some(off), Some(size)) = (
-        file_word(first, dkneeds::H_DSP_OFF),
-        file_word(first, dkneeds::H_DSP_SIZE),
+        file_word(first, dkheader::H_DSP_OFF),
+        file_word(first, dkheader::H_DSP_SIZE),
     ) else {
         return true;
     };
     if size == 0 {
         return true;
     }
-    match file_word(first, off.wrapping_add(dkneeds::DSP_H_DEVICE)) {
+    match file_word(first, off.wrapping_add(dkheader::DSP_H_DEVICE)) {
         Some(d) => d == device || device == 0,
         None => true,
     }
@@ -93,8 +93,8 @@ unsafe fn compatible(first: u32, device: u32) -> bool {
 
 /// Is the file at store sector `first` a `.dkm` packed with `--trace` (bit 31 of the word at 0x30, which the loader ignores)?
 unsafe fn traced(first: u32) -> bool {
-    file_word(first, dkneeds::H_MAGIC) == Some(DKM_MAGIC)
-        && file_word(first, dkneeds::H_RUNTIME).is_some_and(|w| w >> 31 != 0)
+    file_word(first, dkheader::H_MAGIC) == Some(DKM_MAGIC)
+        && file_word(first, dkheader::H_RUNTIME).is_some_and(|w| w >> 31 != 0)
 }
 
 /// A card file as the needs reader's byte source: the store's sector reads, one sector cached (the file is never staged).

@@ -27,7 +27,7 @@ fn no_load_starts_once_the_tables_were_marked_bad() {
 fn an_import_name_without_a_nul_is_refused_before_anything_is_allocated() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        let name = vec![b'x'; dkneeds::CF_IMPORT_LEN as usize];
+        let name = vec![b'x'; dkheader::CF_IMPORT_LEN as usize];
         let mut l = loader_of(Init::Ok, module_file_with(&[], &[&name]));
         assert_eq!(l.load(PATH.as_ptr()), E_FORMAT);
         assert_eq!(l.m.allocs, 0);
@@ -49,7 +49,7 @@ fn a_bad_relocation_a_register_section_outside_the_file_and_a_bad_keys_table_are
         // the keys table lies outside the file
         let mut f = module_file();
         let end = f.len() as u32;
-        put(&mut f, dkneeds::H_REG_OFF, end + 16);
+        put(&mut f, dkheader::H_REG_OFF, end + 16);
         seal(&mut f);
         let mut l = loader_of(Init::Ok, f);
         assert_eq!(l.load(PATH.as_ptr()), E_FORMAT);

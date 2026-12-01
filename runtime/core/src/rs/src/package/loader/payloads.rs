@@ -7,7 +7,7 @@
 //! - `check_payload_owners` (a load's place step, a live check): the owner is loaded and has the part, and says it takes the body (`Payloads::check`). `E_MISSING` for no owner or no part,
 //!   the owner's own refusal otherwise. A live check of a file whose owner is not up yet leaves this to the place step (`require_owner` false).
 use super::*;
-use dkneeds::keys::{Payload, MAX_PAYLOADS};
+use dkheader::{Payload, MAX_PAYLOADS};
 
 /// Whether two byte ranges (offset, length) share a byte.
 fn overlap(a: (u32, u32), b: (u32, u32)) -> bool {
@@ -19,11 +19,11 @@ fn overlap(a: (u32, u32), b: (u32, u32)) -> bool {
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The payload items of the staged file `c`, bounds and owners checked (`check_payloads`), in table order.
-    unsafe fn payload_items(c: &Checked) -> Option<Keys<'static>> {
+    unsafe fn payload_items(c: &Checked) -> Option<PackageHeader<'static>> {
         if c.reg_size == 0 || !in_file(c.reg_off, c.reg_size, c.size) {
             return None;
         }
-        Keys::parse(core::slice::from_raw_parts(
+        PackageHeader::parse(core::slice::from_raw_parts(
             c.f.add(c.reg_off as usize),
             c.reg_size as usize,
         ))

@@ -14,6 +14,16 @@ impl Want {
     pub const fn new(pool: PoolKey, units: u32) -> Want {
         Want { pool, units }
     }
+
+    /// The pool the want is on.
+    pub const fn pool(&self) -> PoolKey {
+        self.pool
+    }
+
+    /// How many units it takes.
+    pub const fn units(&self) -> u32 {
+        self.units
+    }
 }
 
 /// One row of the claims table. The pool index and the consumer are bytes (the bounds are checked below), so a row with its `Option` tag is 8 bytes.

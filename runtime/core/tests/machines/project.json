@@ -17,7 +17,8 @@
     "runtimeAcceptance": [
       {
         "files": [
-          "machine-rows-dn2.device.test.ts"
+          "machine-rows-dn2.device.test.ts",
+          "frametype-hook.device.test.ts"
         ],
         "devices": [
           "dn2"

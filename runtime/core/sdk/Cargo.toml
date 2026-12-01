@@ -9,4 +9,4 @@ path = "src/lib.rs"
 
 
 [dev-dependencies]
-dkneeds = { path = "../../../packages/dkneeds" }
+dkheader = { path = "../../../packages/dkheader" }

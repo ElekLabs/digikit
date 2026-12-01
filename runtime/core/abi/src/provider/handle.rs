@@ -323,10 +323,11 @@ impl ProviderHandle {
     // ---- the query part
 
     /// The resident query entry's call (`ResidentQueryV1`): `E_NOT_FOUND`-like refusal is the service's; without a query part `E_MISSING`.
-    pub unsafe fn query(&self, op: u32, req: &[u8], reply: &mut [u8]) -> i32 {
+    pub unsafe fn query(&self, core: *const c_void, op: u32, req: &[u8], reply: &mut [u8]) -> i32 {
         match self.query.as_ref() {
             Some(q) => (q.query)(
                 self.instance,
+                core,
                 op,
                 req.as_ptr(),
                 req.len() as u32,

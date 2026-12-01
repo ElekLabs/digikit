@@ -15,14 +15,21 @@ use dkrt_lifecycle::{PackageId, PackageManager};
 
 /// The attach and detach counters of the provider fixture, asked through the query part of its row in the runtime's table.
 fn ping_counters() -> (u32, u32) {
-    let hash = dkneeds::keys::name_hash("local-ping");
+    let hash = dkheader::name_hash("local-ping");
     let h = crate::package::provider_rows::rows()
         .iter()
         .find(|r| r.name() == hash)
         .expect("the row of local-ping is in the table");
     let mut reply = [0u8; dkrt_fixture_local_ping::COUNTERS_LEN];
     assert_eq!(
-        unsafe { h.query(dkrt_fixture_local_ping::OP_COUNTERS, &[], &mut reply) },
+        unsafe {
+            h.query(
+                crate::package::core_api::testing::core_ptr(),
+                dkrt_fixture_local_ping::OP_COUNTERS,
+                &[],
+                &mut reply,
+            )
+        },
         reply.len() as i32
     );
     let word = |i: usize| {
@@ -92,7 +99,7 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
                 "{}",
                 dev.name
             );
-            let hash = dkneeds::keys::name_hash("local_ping_value");
+            let hash = dkheader::name_hash("local_ping_value");
             assert!(
                 l.exports.resolve(hash).is_none(),
                 "the export is bound to its consumers, not global"
@@ -892,7 +899,7 @@ fn a_service_reload_runs_the_new_file_and_the_consumer_binds_to_its_export() {
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot_with(&rec, &capacity(&l.p));
             let (user, service) = (id(0), id(MAX_MODULES));
-            let hash = dkneeds::keys::name_hash("local_ping_value");
+            let hash = dkheader::name_hash("local_ping_value");
             assert!(
                 rt.manager().unwrap().live().contains(user)
                     && rt.manager().unwrap().live().contains(service),
@@ -1190,7 +1197,7 @@ fn a_service_reload_waits_while_a_member_is_not_ready_to_retire_and_changes_noth
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot_with(&rec, &capacity(&l.p));
-            let hash = dkneeds::keys::name_hash("local_ping_value");
+            let hash = dkheader::name_hash("local_ping_value");
             let v1 = l.exports.owned(hash).unwrap().0;
             let path = std::format!("services/{}.dks\0", LOCAL_PING.leaf).into_bytes();
             l.m.files
@@ -1271,7 +1278,7 @@ fn the_live_job_reloads_a_service_file_with_its_consumer_and_refuses_a_closure_w
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot_with(&rec, &capacity(&l.p));
-            let hash = dkneeds::keys::name_hash("local_ping_value");
+            let hash = dkheader::name_hash("local_ping_value");
             let path = std::format!("services/{}.dks\0", LOCAL_PING.leaf).into_bytes();
             l.m.files
                 .iter_mut()
@@ -1709,15 +1716,16 @@ fn of_two_lfo_shapes_with_one_key_the_first_loads_and_the_second_is_refused_by_t
                 "{}",
                 dev.name
             );
-            // the detail words: the kind and the key (what the module states and the LOADS command show of the refusal)
-            let key = Keys::parse(&table_of(&packed(dev, LFO_SHAPE.leaf, "dkm", LFO_SHAPE.nx)))
-                .unwrap()
-                .keys_of(dkneeds::KIND_LFO_SHAPE)
-                .next()
-                .expect("the fixture has a shape key");
+            // the detail words: the service that owns the kind and the key (what the module states and the LOADS command show of the refusal)
+            let key =
+                PackageHeader::parse(&table_of(&packed(dev, LFO_SHAPE.leaf, "dkm", LFO_SHAPE.nx)))
+                    .unwrap()
+                    .keys_of_service(dkheader::SERVICE_LFO_SHAPE, dkheader::KIND_LFO_SHAPE)
+                    .next()
+                    .expect("the fixture has a shape key");
             assert_eq!(
                 b.detail[1],
-                [dkneeds::KIND_LFO_SHAPE as u32, key],
+                [dkheader::SERVICE_LFO_SHAPE, key],
                 "{}",
                 dev.name
             );

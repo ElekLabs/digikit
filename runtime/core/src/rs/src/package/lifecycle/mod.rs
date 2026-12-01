@@ -14,6 +14,7 @@
 //! - `reload_state`: [`ReloadState`], where a reload of a service stands.
 //! - `codes`: the load status of each manager refusal (the codes the loader gave before).
 //! - `manifest`: [`RtManifest`], the header tables of the selected packages and the services they need.
+//! - `pool_sheet`: [`PoolSheet`], the pools and claims of those tables as the ledger takes them; `pool_figures`: the figures of one service pool, for CAPACITY.
 //!
 //! A package id is a loader record (`loader/package.rs`): the module of the selection index with the same number below `MAX_MODULES`, the provider the search found
 //! at that position from there.
@@ -29,6 +30,9 @@ mod manifest;
 mod package_code;
 mod package_memory;
 mod pending_watch;
+mod platform_set;
+mod pool_figures;
+mod pool_sheet;
 mod reload;
 mod reload_state;
 mod rt;
@@ -39,9 +43,13 @@ mod trace;
 pub(crate) use codes::code_of;
 pub(crate) use install::{RtColdFire, RtInstallers, RtSharc};
 pub(crate) use linker::RtLinker;
-pub(crate) use manifest::{CoreApis, RtManifest};
+pub(crate) use manifest::RtManifest;
 pub(crate) use package_code::RtPackageCode;
 pub(crate) use package_memory::RtPackageMemory;
+pub(crate) use platform_set::PlatformSet;
+pub(crate) use pool_figures::service_pool;
+#[cfg(test)]
+pub(crate) use pool_sheet::PoolSheet;
 #[cfg(test)]
 pub(crate) use rt::test_up;
 pub(crate) use rt::{boot, dsp_step, get};

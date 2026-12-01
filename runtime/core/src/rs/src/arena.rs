@@ -10,7 +10,7 @@ use dkrt_sdk::ARENA_BYTES;
 use core::ptr::null_mut;
 use dkrt_abi::dev_addr::DevAddr;
 
-const HDR: u32 = dkneeds::ARENA_HDR;
+const HDR: u32 = dkheader::ARENA_HDR;
 const USED: u32 = 0xa110_c8ed;
 
 /// The block header at the device address `a` (null for 0).

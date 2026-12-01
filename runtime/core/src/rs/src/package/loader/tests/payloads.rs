@@ -4,7 +4,7 @@ use super::*;
 use crate::package::fixture_provider::{instance, Fixture};
 use crate::package::provider_rows;
 use core::sync::atomic::{AtomicU32, Ordering};
-use dkneeds::keys::{name_hash, write_table, Need, Payload, Table};
+use dkheader::{name_hash, write_table, Need, Payload, Table};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{ConsumerId, Payloads, Provider, Step};
 
@@ -17,7 +17,7 @@ fn payload_file(needs: &[Need], items: &[Payload], blob: &[u8]) -> Vec<u8> {
     let mut v = module_file();
     v.truncate(v.len() - 8);
     let at = v.len();
-    let size = dkneeds::keys::table_size(&Table {
+    let size = dkheader::table_size(&Table {
         needs,
         payloads: items,
         ..Default::default()
@@ -40,7 +40,7 @@ fn payload_file(needs: &[Need], items: &[Payload], blob: &[u8]) -> Vec<u8> {
     };
     v.resize(at + size, 0);
     write_table(&t, &mut v[at..]).unwrap();
-    put(&mut v, dkneeds::H_REG_SIZE, size as u32);
+    put(&mut v, dkheader::H_REG_SIZE, size as u32);
     v.extend_from_slice(blob);
     seal(&mut v);
     v
@@ -118,14 +118,14 @@ fn the_bounds_the_count_and_the_owner_as_a_hard_need_are_checked_with_the_file()
             E_FORMAT
         );
         // more than the format allows
-        let many: Vec<Payload> = (0..=dkneeds::keys::MAX_PAYLOADS as u16)
+        let many: Vec<Payload> = (0..=dkheader::MAX_PAYLOADS as u16)
             .map(|k| item(k, k as u32, 1))
             .collect();
         assert_eq!(
             checked(payload_file(&[owner_need(true)], &many, &blob)).0,
             E_FORMAT
         );
-        let most: Vec<Payload> = (0..dkneeds::keys::MAX_PAYLOADS as u16)
+        let most: Vec<Payload> = (0..dkheader::MAX_PAYLOADS as u16)
             .map(|k| item(k, k as u32, 1))
             .collect();
         assert_eq!(

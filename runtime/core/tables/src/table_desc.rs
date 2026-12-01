@@ -1,13 +1,15 @@
-use crate::{Readers, TableError, COLUMNS_MAX, ROWS_MAX};
+use crate::{Readers, TableError, COLUMNS_MAX};
 
-/// What the platform flashed for one table (`dk_table_desc`, sdk/include/dk/platform/table.h): the name hash, the rows, the first firmware number, the reader classes and
-/// the bytes of a row in each column. The addresses of the columns and of the optional functions stay with the writer.
+/// What the platform flashed for one table (`dk_table_desc`, sdk/include/dk/platform/table.h): the name hash, the rows, the first firmware number, the reader classes, the
+/// flags, the grace and the bytes of a row in each column. The addresses of the columns, of the optional functions and of the row-state block stay with the runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TableDesc {
     name: u32,
     capacity: u16,
     first: u16,
     readers: Readers,
+    shared: bool,
+    grace: u8,
     columns: u8,
     strides: [u16; COLUMNS_MAX],
     custom_fill: bool,
@@ -16,7 +18,9 @@ pub struct TableDesc {
 
 /// `DKPT`.
 const MAGIC: u32 = 0x444b_5054;
-const HEADER_BYTES: usize = 28;
+const HEADER_BYTES: usize = 32;
+/// `DK_TABLE_SHARED`: several services claim rows of the table.
+const SHARED: u8 = 1;
 const COLUMN_BYTES: usize = 12;
 
 fn be32(b: &[u8], at: usize) -> u32 {
@@ -28,17 +32,20 @@ fn be16(b: &[u8], at: usize) -> u16 {
 }
 
 impl TableDesc {
-    /// A descriptor of `strides.len()` columns. Refused (`BadDesc`): no or too many rows, no or too many columns, a stride of 0, no reader class.
+    /// A descriptor of `strides.len()` columns. Refused (`BadDesc`): no rows, no or too many columns, a stride of 0, no reader class, an unknown flag.
+    /// `grace` is the UI passes between a service's `remove_owner` and the free of its rows.
     pub fn new(
         name: u32,
         capacity: u16,
         first: u16,
         readers: u8,
+        flags: u8,
+        grace: u8,
         strides: &[u16],
     ) -> Result<TableDesc, TableError> {
         let readers = Readers::from_bits(readers).ok_or(TableError::BadDesc)?;
         if capacity == 0
-            || capacity as usize > ROWS_MAX
+            || flags & !SHARED != 0
             || strides.is_empty()
             || strides.len() > COLUMNS_MAX
             || strides.contains(&0)
@@ -52,6 +59,8 @@ impl TableDesc {
             capacity,
             first,
             readers,
+            shared: flags & SHARED != 0,
+            grace,
             columns: strides.len() as u8,
             strides: s,
             custom_fill: false,
@@ -59,7 +68,7 @@ impl TableDesc {
         })
     }
 
-    /// The descriptor from its flashed bytes (big-endian): the 28-byte header and the 12-byte entries of its columns.
+    /// The descriptor from its flashed bytes (big-endian): the 32-byte header and the 12-byte entries of its columns.
     pub fn parse(header: &[u8], columns: &[u8]) -> Result<TableDesc, TableError> {
         if header.len() < HEADER_BYTES || be32(header, 0) != MAGIC {
             return Err(TableError::BadDesc);
@@ -77,6 +86,8 @@ impl TableDesc {
             be16(header, 8),
             be16(header, 10),
             header[12],
+            header[14],
+            header[15],
             &strides[..n],
         )?;
         d.custom_fill = be32(header, 16) != 0;
@@ -99,6 +110,16 @@ impl TableDesc {
 
     pub fn readers(&self) -> Readers {
         self.readers
+    }
+
+    /// Several services claim rows of the table (`DK_TABLE_SHARED`).
+    pub fn shared(&self) -> bool {
+        self.shared
+    }
+
+    /// UI passes between a service's `remove_owner` and the free of the rows it wrote; 0 with no task reader.
+    pub fn grace(&self) -> u8 {
+        self.grace
     }
 
     pub fn columns(&self) -> u8 {

@@ -81,7 +81,7 @@ mod package_block {
 
     /// The arena after `init`, nothing allocated: all its bytes free, one block.
     fn whole_arena() -> (u32, u32) {
-        (ARENA_BYTES as u32, ARENA_BYTES as u32 - dkneeds::ARENA_HDR)
+        (ARENA_BYTES as u32, ARENA_BYTES as u32 - dkheader::ARENA_HDR)
     }
 
     const BASE_CHUNK: usize = 4096;

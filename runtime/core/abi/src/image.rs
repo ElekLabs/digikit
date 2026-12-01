@@ -6,9 +6,9 @@ use crate::sha256::Sha;
 
 use dkrt_sdk::*;
 
-const MAGIC: u32 = dkneeds::MAGIC;
-const HEADER: u32 = dkneeds::HEADER;
-const NONE: u32 = dkneeds::NONE;
+const MAGIC: u32 = dkheader::MAGIC;
+const HEADER: u32 = dkheader::HEADER;
+const NONE: u32 = dkheader::NONE;
 
 /// The header fields the loader uses after the checks (all validated by `head`).
 #[derive(Clone, Copy, Debug)]
@@ -37,12 +37,12 @@ pub unsafe fn head(f: *const u8, size: u32) -> Result<Head, i32> {
     if size < HEADER || rd32(f) != MAGIC || rd32(f.add(4)) != 1 {
         return Err(E_FORMAT);
     }
-    let hdr = rd32(f.add(dkneeds::H_HDRSIZE as usize));
-    if rd32(f.add(dkneeds::H_SIZE as usize)) != size || hdr != HEADER {
+    let hdr = rd32(f.add(dkheader::H_HDRSIZE as usize));
+    if rd32(f.add(dkheader::H_SIZE as usize)) != size || hdr != HEADER {
         return Err(E_FORMAT);
     }
     // the file's own sha256, over the file with the sha field read as zeros
-    let h_sha = dkneeds::H_SHA as usize;
+    let h_sha = dkheader::H_SHA as usize;
     let mut want = [0u8; 32];
     let mut i = 0;
     while i < 32 {
@@ -59,27 +59,27 @@ pub unsafe fn head(f: *const u8, size: u32) -> Result<Head, i32> {
         return Err(E_SHA);
     }
     // the runtime version the module needs: another major or minor than the runtime's, or a higher patch, refuses (0.x: a minor breaks)
-    let needs = rd32(f.add(dkneeds::H_RUNTIME as usize));
+    let needs = rd32(f.add(dkheader::H_RUNTIME as usize));
     if !crate::runtime_state::runtime_accepts(needs) {
         return Err(E_CONTRACT);
     }
-    let name = f.add(dkneeds::H_NAME as usize);
-    let nlen = cstr_len(name, dkneeds::NAME_LEN as usize);
-    if nlen == 0 || nlen == dkneeds::NAME_LEN as usize {
+    let name = f.add(dkheader::H_NAME as usize);
+    let nlen = cstr_len(name, dkheader::NAME_LEN as usize);
+    if nlen == 0 || nlen == dkheader::NAME_LEN as usize {
         return Err(E_FORMAT);
     }
-    let image_off = rd32(f.add(dkneeds::H_IMAGE_OFF as usize));
-    let image_size = rd32(f.add(dkneeds::H_IMAGE_SIZE as usize));
-    let bss = rd32(f.add(dkneeds::H_BSS as usize));
-    let align = rd32(f.add(dkneeds::H_ALIGN as usize));
-    let reloc_off = rd32(f.add(dkneeds::H_RELOC_OFF as usize));
-    let reloc_n = rd32(f.add(dkneeds::H_RELOC_N as usize));
-    let import_off = rd32(f.add(dkneeds::H_IMPORT_OFF as usize));
-    let import_n = rd32(f.add(dkneeds::H_IMPORT_N as usize));
-    let init = rd32(f.add(dkneeds::H_INIT as usize));
-    let fini = rd32(f.add(dkneeds::H_FINI as usize));
-    let menu = rd32(f.add(dkneeds::H_MENU as usize));
-    let tick = rd32(f.add(dkneeds::H_TICK as usize));
+    let image_off = rd32(f.add(dkheader::H_IMAGE_OFF as usize));
+    let image_size = rd32(f.add(dkheader::H_IMAGE_SIZE as usize));
+    let bss = rd32(f.add(dkheader::H_BSS as usize));
+    let align = rd32(f.add(dkheader::H_ALIGN as usize));
+    let reloc_off = rd32(f.add(dkheader::H_RELOC_OFF as usize));
+    let reloc_n = rd32(f.add(dkheader::H_RELOC_N as usize));
+    let import_off = rd32(f.add(dkheader::H_IMPORT_OFF as usize));
+    let import_n = rd32(f.add(dkheader::H_IMPORT_N as usize));
+    let init = rd32(f.add(dkheader::H_INIT as usize));
+    let fini = rd32(f.add(dkheader::H_FINI as usize));
+    let menu = rd32(f.add(dkheader::H_MENU as usize));
+    let tick = rd32(f.add(dkheader::H_TICK as usize));
     if align == 0
         || align > 16
         || align & (align - 1) != 0
@@ -91,10 +91,10 @@ pub unsafe fn head(f: *const u8, size: u32) -> Result<Head, i32> {
     }
     if !in_file(image_off, image_size, size)
         || image_off & 15 != 0
-        || reloc_n > dkneeds::MAX_RELOCS
-        || import_n > dkneeds::MAX_CF_IMPORTS
-        || !in_file(reloc_off, reloc_n * dkneeds::CF_RELOC_LEN, size)
-        || !in_file(import_off, import_n * dkneeds::CF_IMPORT_LEN, size)
+        || reloc_n > dkheader::MAX_RELOCS
+        || import_n > dkheader::MAX_CF_IMPORTS
+        || !in_file(reloc_off, reloc_n * dkheader::CF_RELOC_LEN, size)
+        || !in_file(import_off, import_n * dkheader::CF_IMPORT_LEN, size)
     {
         return Err(E_FORMAT);
     }
@@ -125,9 +125,9 @@ pub unsafe fn head(f: *const u8, size: u32) -> Result<Head, i32> {
 pub unsafe fn sections(f: *const u8, head: &Head) -> Result<(), i32> {
     let mut i = 0;
     while i < head.reloc_n as usize {
-        let e = f.add(head.reloc_off as usize + i * dkneeds::CF_RELOC_LEN as usize);
-        let off = rd32(e.add(dkneeds::CF_RELOC_OFFSET as usize));
-        let kind = rd32(e.add(dkneeds::CF_RELOC_KIND as usize));
+        let e = f.add(head.reloc_off as usize + i * dkheader::CF_RELOC_LEN as usize);
+        let off = rd32(e.add(dkheader::CF_RELOC_OFFSET as usize));
+        let kind = rd32(e.add(dkheader::CF_RELOC_KIND as usize));
         let k = kind >> 24;
         if off > head.image_size - 4
             || (k != 0 && k != 1)
@@ -174,9 +174,9 @@ pub unsafe fn relocate(
 ) {
     let mut i = 0;
     while i < head.reloc_n as usize {
-        let e = f.add(head.reloc_off as usize + i * dkneeds::CF_RELOC_LEN as usize);
-        let off = rd32(e.add(dkneeds::CF_RELOC_OFFSET as usize)) as usize;
-        let kind = rd32(e.add(dkneeds::CF_RELOC_KIND as usize));
+        let e = f.add(head.reloc_off as usize + i * dkheader::CF_RELOC_LEN as usize);
+        let off = rd32(e.add(dkheader::CF_RELOC_OFFSET as usize)) as usize;
+        let kind = rd32(e.add(dkheader::CF_RELOC_KIND as usize));
         i += 1;
         let add = if kind >> 24 == 0 {
             if pass == Pass::Imports {
@@ -212,39 +212,39 @@ mod tests {
     /// Recompute the size field and the sha256 after a change.
     fn seal(v: &mut [u8]) {
         let n = v.len() as u32;
-        put(v, dkneeds::H_SIZE, n);
+        put(v, dkheader::H_SIZE, n);
         let mut sha = Sha::new();
         let mut got = [0u8; 32];
         unsafe {
-            sha.update(v.as_ptr(), dkneeds::H_SHA);
+            sha.update(v.as_ptr(), dkheader::H_SHA);
             sha.update_zeros(32);
             sha.update(
-                v.as_ptr().add(dkneeds::H_SHA as usize + 32),
-                n - (dkneeds::H_SHA + 32),
+                v.as_ptr().add(dkheader::H_SHA as usize + 32),
+                n - (dkheader::H_SHA + 32),
             );
             sha.finish(got.as_mut_ptr());
         }
-        v[dkneeds::H_SHA as usize..dkneeds::H_SHA as usize + 32].copy_from_slice(&got);
+        v[dkheader::H_SHA as usize..dkheader::H_SHA as usize + 32].copy_from_slice(&got);
     }
 
     /// One image: 16 bytes at 160, two relocations at 176 (image-relative, import 0), one import slot at 192.
     fn good() -> Vec<u8> {
         let mut v = vec![0u8; LEN];
-        put(&mut v, dkneeds::H_MAGIC, MAGIC);
-        put(&mut v, dkneeds::H_FORMAT, 1);
-        put(&mut v, dkneeds::H_HDRSIZE, HEADER);
-        v[dkneeds::H_NAME as usize] = b'm';
-        put(&mut v, dkneeds::H_IMAGE_OFF, IMAGE_OFF as u32);
-        put(&mut v, dkneeds::H_IMAGE_SIZE, 16);
-        put(&mut v, dkneeds::H_ALIGN, 4);
-        put(&mut v, dkneeds::H_RELOC_OFF, RELOC_OFF as u32);
-        put(&mut v, dkneeds::H_RELOC_N, 2);
-        put(&mut v, dkneeds::H_IMPORT_OFF, IMPORT_OFF as u32);
-        put(&mut v, dkneeds::H_IMPORT_N, 1);
-        put(&mut v, dkneeds::H_INIT, NONE);
-        put(&mut v, dkneeds::H_FINI, NONE);
-        put(&mut v, dkneeds::H_MENU, NONE);
-        put(&mut v, dkneeds::H_TICK, NONE);
+        put(&mut v, dkheader::H_MAGIC, MAGIC);
+        put(&mut v, dkheader::H_FORMAT, 1);
+        put(&mut v, dkheader::H_HDRSIZE, HEADER);
+        v[dkheader::H_NAME as usize] = b'm';
+        put(&mut v, dkheader::H_IMAGE_OFF, IMAGE_OFF as u32);
+        put(&mut v, dkheader::H_IMAGE_SIZE, 16);
+        put(&mut v, dkheader::H_ALIGN, 4);
+        put(&mut v, dkheader::H_RELOC_OFF, RELOC_OFF as u32);
+        put(&mut v, dkheader::H_RELOC_N, 2);
+        put(&mut v, dkheader::H_IMPORT_OFF, IMPORT_OFF as u32);
+        put(&mut v, dkheader::H_IMPORT_N, 1);
+        put(&mut v, dkheader::H_INIT, NONE);
+        put(&mut v, dkheader::H_FINI, NONE);
+        put(&mut v, dkheader::H_MENU, NONE);
+        put(&mut v, dkheader::H_TICK, NONE);
         put(&mut v, RELOC_OFF as u32, 0);
         put(&mut v, RELOC_OFF as u32 + 4, 0);
         put(&mut v, RELOC_OFF as u32 + 8, 12);
@@ -282,11 +282,11 @@ mod tests {
     fn refuses_bad_magic_format_and_sizes() {
         let v = good();
         assert_eq!(run(&v[..100]).unwrap_err(), E_FORMAT);
-        refuses(dkneeds::H_MAGIC, 0, E_FORMAT);
-        refuses(dkneeds::H_FORMAT, 2, E_FORMAT);
-        refuses(dkneeds::H_HDRSIZE, HEADER + 4, E_FORMAT);
+        refuses(dkheader::H_MAGIC, 0, E_FORMAT);
+        refuses(dkheader::H_FORMAT, 2, E_FORMAT);
+        refuses(dkheader::H_HDRSIZE, HEADER + 4, E_FORMAT);
         let mut v = good();
-        put(&mut v, dkneeds::H_SIZE, LEN as u32 + 1);
+        put(&mut v, dkheader::H_SIZE, LEN as u32 + 1);
         assert_eq!(run(&v).unwrap_err(), E_FORMAT);
     }
 
@@ -295,7 +295,7 @@ mod tests {
         let mut v = good();
         v[IMAGE_OFF] ^= 1;
         assert_eq!(run(&v).unwrap_err(), E_SHA);
-        refuses(dkneeds::H_RUNTIME, 0x7fff_ff00, E_CONTRACT);
+        refuses(dkheader::H_RUNTIME, 0x7fff_ff00, E_CONTRACT);
     }
 
     /// The runtime version a module needs is E_CONTRACT for another major, another minor or a higher patch; the runtime's own version, a lower patch and none (0) load.
@@ -303,14 +303,14 @@ mod tests {
     #[test]
     fn a_need_of_another_major_or_minor_or_a_higher_patch_is_refused() {
         let v = dkrt_sdk::RUNTIME_VERSION;
-        refuses(dkneeds::H_RUNTIME, v.wrapping_add(0x1_0000), E_CONTRACT);
-        refuses(dkneeds::H_RUNTIME, v.wrapping_add(0x100), E_CONTRACT);
+        refuses(dkheader::H_RUNTIME, v.wrapping_add(0x1_0000), E_CONTRACT);
+        refuses(dkheader::H_RUNTIME, v.wrapping_add(0x100), E_CONTRACT);
         if v & 255 != 255 {
-            refuses(dkneeds::H_RUNTIME, v | 255, E_CONTRACT);
+            refuses(dkheader::H_RUNTIME, v | 255, E_CONTRACT);
         }
         for ok in [v, v & !255, 0] {
             let mut f = good();
-            put(&mut f, dkneeds::H_RUNTIME, ok);
+            put(&mut f, dkheader::H_RUNTIME, ok);
             seal(&mut f);
             assert!(run(&f).is_ok(), "{ok:#x}");
         }
@@ -322,49 +322,49 @@ mod tests {
     fn a_file_packed_for_the_runtime_before_the_hook_mask_changed_is_refused() {
         assert!(dkrt_sdk::RUNTIME_VERSION >= 0x000c00);
         for old in [0x000b00, 0x000b01, 0x000b02, 0x000b03] {
-            refuses(dkneeds::H_RUNTIME, old, E_CONTRACT);
+            refuses(dkheader::H_RUNTIME, old, E_CONTRACT);
         }
     }
 
     #[test]
     fn refuses_bad_name() {
         let mut v = good();
-        v[dkneeds::H_NAME as usize] = 0;
+        v[dkheader::H_NAME as usize] = 0;
         seal(&mut v);
         assert_eq!(run(&v).unwrap_err(), E_FORMAT);
         let mut v = good();
-        let n = dkneeds::H_NAME as usize;
-        v[n..n + dkneeds::NAME_LEN as usize].fill(b'a');
+        let n = dkheader::H_NAME as usize;
+        v[n..n + dkheader::NAME_LEN as usize].fill(b'a');
         seal(&mut v);
         assert_eq!(run(&v).unwrap_err(), E_FORMAT);
     }
 
     #[test]
     fn refuses_bad_fields() {
-        refuses(dkneeds::H_ALIGN, 0, E_FORMAT);
-        refuses(dkneeds::H_ALIGN, 32, E_FORMAT);
-        refuses(dkneeds::H_ALIGN, 3, E_FORMAT);
-        refuses(dkneeds::H_IMAGE_SIZE, 0, E_FORMAT);
-        refuses(dkneeds::H_IMAGE_SIZE, LEN as u32 + 1, E_FORMAT);
-        refuses(dkneeds::H_BSS, dkrt_sdk::ARENA_BYTES as u32 + 1, E_FORMAT);
+        refuses(dkheader::H_ALIGN, 0, E_FORMAT);
+        refuses(dkheader::H_ALIGN, 32, E_FORMAT);
+        refuses(dkheader::H_ALIGN, 3, E_FORMAT);
+        refuses(dkheader::H_IMAGE_SIZE, 0, E_FORMAT);
+        refuses(dkheader::H_IMAGE_SIZE, LEN as u32 + 1, E_FORMAT);
+        refuses(dkheader::H_BSS, dkrt_sdk::ARENA_BYTES as u32 + 1, E_FORMAT);
     }
 
     #[test]
     fn refuses_out_of_bounds() {
-        refuses(dkneeds::H_IMAGE_OFF, LEN as u32 - 8, E_FORMAT);
-        refuses(dkneeds::H_IMAGE_OFF, IMAGE_OFF as u32 + 8, E_FORMAT);
-        refuses(dkneeds::H_RELOC_N, dkneeds::MAX_RELOCS + 1, E_FORMAT);
-        refuses(dkneeds::H_IMPORT_N, dkneeds::MAX_CF_IMPORTS + 1, E_FORMAT);
-        refuses(dkneeds::H_RELOC_OFF, LEN as u32 - 8, E_FORMAT);
-        refuses(dkneeds::H_IMPORT_OFF, LEN as u32 - 8, E_FORMAT);
+        refuses(dkheader::H_IMAGE_OFF, LEN as u32 - 8, E_FORMAT);
+        refuses(dkheader::H_IMAGE_OFF, IMAGE_OFF as u32 + 8, E_FORMAT);
+        refuses(dkheader::H_RELOC_N, dkheader::MAX_RELOCS + 1, E_FORMAT);
+        refuses(dkheader::H_IMPORT_N, dkheader::MAX_CF_IMPORTS + 1, E_FORMAT);
+        refuses(dkheader::H_RELOC_OFF, LEN as u32 - 8, E_FORMAT);
+        refuses(dkheader::H_IMPORT_OFF, LEN as u32 - 8, E_FORMAT);
     }
 
     #[test]
     fn refuses_entry_points_outside_the_image() {
-        refuses(dkneeds::H_INIT, 16, E_FORMAT);
-        refuses(dkneeds::H_FINI, 16, E_FORMAT);
-        refuses(dkneeds::H_MENU, 16, E_FORMAT);
-        refuses(dkneeds::H_TICK, 16, E_FORMAT);
+        refuses(dkheader::H_INIT, 16, E_FORMAT);
+        refuses(dkheader::H_FINI, 16, E_FORMAT);
+        refuses(dkheader::H_MENU, 16, E_FORMAT);
+        refuses(dkheader::H_TICK, 16, E_FORMAT);
     }
 
     fn sections_of(edit: impl Fn(&mut [u8])) -> Result<(), i32> {

@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { RESOURCE } from '@digi/dk-session/gen_proto';
+import { RESOURCE, RESOURCE_POOL } from '@digi/dk-session/gen_proto';
 
 /**
- * Edits of a packed `.dkm` that make the loader or the boot plan refuse it (docs/design/digikit-dkm.md, packages/dkneeds/src/keys.rs). Each edit changes one
+ * Edits of a packed `.dkm` that make the loader or the boot plan refuse it (docs/design/digikit-dkm.md, packages/dkheader/src/table.rs). Each edit changes one
  * field of a built fixture; `patched` then writes the file's own sha256 again, so that only the edited field is wrong.
  */
 
-/** Header fields (packages/dkneeds/src/gen_limits.rs). */
+/** Header fields (packages/dkheader/src/gen_limits.rs). */
 export const H = { MAGIC: 0, SHA: 0x10, RUNTIME: 0x30, NAME: 0x40, IMAGE_OFF: 0x60, INIT: 0x80, KEYS_OFF: 0x90, KEYS_SIZE: 0x94 } as const;
 /** Bytes of the module name in the header. */
 export const NAME_LEN = 32;
@@ -42,7 +42,7 @@ export function entry(f: Buffer, tag: number): { at: number; count: number; byte
   throw new Error(`the header table has no entry with tag ${tag}`);
 }
 
-/** The 32-bit FNV-1a hash of a service name (`name_hash` of dkneeds). */
+/** The 32-bit FNV-1a hash of a service name (`name_hash` of dkheader). */
 export function nameHash(s: string): number {
   let h = 0x811c9dc5;
   for (const b of Buffer.from(s)) h = Math.imul(h ^ b, 0x01000193) >>> 0;
@@ -79,10 +79,24 @@ function needsToKinds(f: Buffer, kinds: number[]): void {
   for (const p of [...parts.filter((x) => x !== needs), needs]) at += p.raw.copy(f, at);
 }
 
+/** The pool (owner hash, name hash) that the USES item of resource `id` (`[records.resources]`) names; an id that is no resource names owner 0 and the id itself. */
+function poolOf(id: number): readonly [number, number] {
+  const name = (Object.keys(RESOURCE) as (keyof typeof RESOURCE)[]).find((n) => RESOURCE[n] === id);
+  return name ? RESOURCE_POOL[name] : [0, id];
+}
+
+/** Bytes of a USES item (owner hash, pool name hash, count) and of a KEYS group head (service hash, local kind, count). */
+const USE_BYTES = 12;
+const GROUP_HEAD = 12;
+
 /** The offset of the count of resource `id` in the USES entry. */
 export function usesCountAt(f: Buffer, id: number): number {
   const { at, count } = entry(f, TAG.USES);
-  for (let k = 0; k < count; k++) if (f.readUInt32BE(at + 8 * k) === id) return at + 8 * k + 4;
+  const [owner, pool] = poolOf(id);
+  for (let k = 0; k < count; k++) {
+    const item = at + USE_BYTES * k;
+    if (f.readUInt32BE(item) === owner && f.readUInt32BE(item + 4) === pool) return item + 8;
+  }
   throw new Error(`no uses entry for resource ${id}`);
 }
 
@@ -106,8 +120,8 @@ export const edits = {
     f.writeUInt32BE(0, at + 4);
     f.writeUInt32BE(1, at + 8);
   },
-  /** The plan: keys for record kind `kind`, which no service owns (E_PLAN_KIND). The first group of the KEYS entry changes its kind. */
-  unownedKind: (kind: number) => (f: Buffer) => void f.writeUInt32BE(kind, entry(f, TAG.KEYS).at),
+  /** The plan: keys for record kind `kind`, which no service owns (E_PLAN_KIND). The first group of the KEYS entry changes its local kind (its second word, after the service hash). */
+  unownedKind: (kind: number) => (f: Buffer) => void f.writeUInt32BE(kind, entry(f, TAG.KEYS).at + 4),
   /** The loader: `init` returns -9 at once, so the load fails with E_INIT (state FAILED). The first four bytes of `init` become `moveq #-9,%d0; rts`. */
   failInit: (f: Buffer) => void INIT_FAILS.copy(f, f.readUInt32BE(H.IMAGE_OFF) + f.readUInt32BE(H.INIT)),
   /** The loader: a module's header table has KINDS items, which only a service owns (E_FORMAT, state FAILED, before `init`; the plan accepts the file: no service owns kinds 91 and 92). */
@@ -116,8 +130,8 @@ export const edits = {
   machineRows: (resource: number, rows: number) => (f: Buffer) => void f.writeUInt32BE(rows, usesCountAt(f, resource)),
   /** The plan: the module uses `bytes` of record memory, more than the arena has (E_PLAN_FIT on the CPU memory). */
   recordBytes: (bytes: number) => (f: Buffer) => void f.writeUInt32BE(bytes, usesCountAt(f, RES_RECORD_BYTES)),
-  /** The plan: another key for the module's records, so that the copies of one fixture do not collide on it (E_PLAN_KEY). The first group of the KEYS entry holds kind, count and the key. */
-  key: (key: number) => (f: Buffer) => void f.writeUInt32BE(key, entry(f, TAG.KEYS).at + 8),
+  /** The plan: another key for the module's records, so that the copies of one fixture do not collide on it (E_PLAN_KEY). The first group of the KEYS entry holds service, kind, count and the key. */
+  key: (key: number) => (f: Buffer) => void f.writeUInt32BE(key, entry(f, TAG.KEYS).at + GROUP_HEAD),
 };
 
 /** The file with one bit of its sha256 field changed (E_SHA); the rest is as `patched` leaves it. */

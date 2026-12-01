@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/scenarios",
+  "implicitDependencies": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-tables", "dkrt-lifecycle", "dkrt-table-fakes", "dkrt-test-support", "dkrt-svc-rt"],
+  "targets": {
+    "rust-tests": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "The host scenario suite of the runtime contract (docs/plans/extensibility.md, section 9): fixture packages through the platform tables, the ledger and the lifecycle, no firmware.",
+      "inputs": [
+        "{projectRoot}/**/*",
+        {
+          "input": "production",
+          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-tables", "dkrt-lifecycle", "dkrt-table-fakes", "dkrt-test-support", "dkrt-svc-rt"]
+        },
+        "{workspaceRoot}/tests/fixtures/modules/local-ping/{Cargo.toml,src/**/*}",
+        { "dependentTasksOutputFiles": "dist/bytes/images/*/*.tables.json", "transitive": false },
+        "{workspaceRoot}/.cargo/**/*",
+        "{workspaceRoot}/rust-toolchain*",
+        { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
+        "{workspaceRoot}/tools/nx/rust-env.mjs"
+      ],
+      "dependsOn": ["patchkit:device-images"],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/scenarios/Cargo.toml --lib --offline --locked",
+        "cwd": "."
+      }
+    }
+  }
+}

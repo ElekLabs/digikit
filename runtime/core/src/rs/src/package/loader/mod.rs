@@ -8,7 +8,7 @@ use crate::package::resident::platform::TablePlatform;
 use crate::package::resident::state::st;
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
 use discover::Found;
-use dkneeds::keys::Keys;
+use dkheader::PackageHeader;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::link::Owner;
 use dkrt_abi::mem::cstr_eq;
@@ -29,15 +29,15 @@ use role::{PlaceArgs, RoleSteps};
 /// The most bytes of a header table the loader keeps for the planning of a boot (a module with eight machines, three effects and nine needs has about 260; a larger table is not
 /// planned and the load decides). A provider file's table without its FW, FWNAMES and SITES entries holds its hooks and exports too: `machines.dks` with its builder exports needs
 /// about 480.
-pub(crate) const TABLE_MAX: usize = dkneeds::keys::BOOT_TABLE_MAX;
+pub(crate) const TABLE_MAX: usize = dkheader::table::BOOT_TABLE_MAX;
 
 /// `init`, `fini`, `menu` and `tick` are image offsets in the header (NONE for a missing one): the fields of the module's `dk_module` constant
 /// (`dk_module_def`), called with a `dk_module_ctx *` (`entry.rs`).
-const NONE: u32 = dkneeds::NONE;
+const NONE: u32 = dkheader::NONE;
 
 // header field offsets (big endian): `[format]` of sdk/sdk.toml; the parse in `image.rs` reads the rest
-const H_VERSION: usize = dkneeds::H_VERSION as usize;
-const H_NAME: usize = dkneeds::H_NAME as usize;
+const H_VERSION: usize = dkheader::H_VERSION as usize;
+const H_NAME: usize = dkheader::H_NAME as usize;
 /// The name part of the module id in `head` (the NAME_LEN bytes of the header's name): after the last `/`, cut to `LOG_NAME`, NUL padded.
 fn name_part(head: &[u8]) -> [u8; LOG_NAME] {
     let n = head.iter().position(|b| *b == 0).unwrap_or(head.len());
@@ -54,12 +54,12 @@ fn name_hash(head: &[u8]) -> u32 {
     let n = head.iter().position(|b| *b == 0).unwrap_or(head.len());
     let id = &head[..n];
     let from = id.iter().rposition(|b| *b == b'/').map_or(0, |i| i + 1);
-    dkneeds::keys::name_hash_bytes(&id[from..])
+    dkheader::name_hash_bytes(&id[from..])
 }
-const H_REG_OFF: usize = dkneeds::H_REG_OFF as usize;
-const H_REG_SIZE: usize = dkneeds::H_REG_SIZE as usize;
-const H_DSP_OFF: usize = dkneeds::H_DSP_OFF as usize;
-const H_DSP_SIZE: usize = dkneeds::H_DSP_SIZE as usize;
+const H_REG_OFF: usize = dkheader::H_REG_OFF as usize;
+const H_REG_SIZE: usize = dkheader::H_REG_SIZE as usize;
+const H_DSP_OFF: usize = dkheader::H_DSP_OFF as usize;
+const H_DSP_SIZE: usize = dkheader::H_DSP_SIZE as usize;
 
 mod check;
 mod commit;
@@ -79,6 +79,7 @@ pub(crate) use package::PhaseKind;
 pub(crate) use payload_walk::PayloadWalk;
 mod images;
 mod plan;
+mod platform;
 mod port;
 mod provider_reload;
 mod quiesce;

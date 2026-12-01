@@ -44,9 +44,9 @@ pub(crate) mod test_seams {
     }
 }
 
-/// The length of a record of `kind`; `E_FORMAT`-worthy kinds are `None`. For the builder lowering (`collect`).
-pub fn len(kind: u32) -> Option<u32> {
-    services().len(kind)
+/// The length of a record of the local `kind` of `service`; `E_FORMAT`-worthy kinds are `None`. For the builder lowering (`collect`).
+pub fn len(service: u32, kind: u32) -> Option<u32> {
+    services().len(service, kind)
 }
 
 #[cfg(test)]
