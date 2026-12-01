@@ -1,5 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { registry, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
+import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-installer.ts';
+import { provision, type ProvisionTarget } from '@digi/workbench-core/firmware/provisioner.ts';
 import { hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import type { EmuLaunch, EmuSource, Host } from '@digi/workbench-core/host/host.ts';
 import { JobBusyError, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
@@ -24,7 +26,6 @@ import { duration, failureEntry, firmwareEntry, reloadEntry, reloadFailureEntry 
 import type { LogWriter } from '../log-state';
 import type { Page } from '../page-core';
 import { createPrefs } from '../prefs';
-import { createDefaultInstall, type DefaultModules } from './default-install';
 import type { SessionRuntime } from './session';
 
 const RUNTIME_KEY = 'digikit.bootRuntime';
@@ -48,6 +49,15 @@ type FirmwareRuntime = Pick<
   'loadPath' | 'firmwareInfo' | 'cancelJob' | 'reloadModules' | 'restart' | 'pause' | 'resume'
 >;
 
+type Setup = {
+  device: string;
+  imageId: unknown;
+  rBeforeLoad: ReturnType<FirmwareOptions['runtime']>;
+  generation: number;
+  package: boolean;
+  defaults: boolean;
+};
+
 type FirmwareOptions = {
   emu: Pick<Host['emu'], 'pickSyx' | 'setSource' | 'sourceInfo'>;
   storage: KeyValue;
@@ -57,7 +67,9 @@ type FirmwareOptions = {
   jobs: Pick<JobsApp, 'runJob' | 'busy'>;
   target: Pick<TargetApp, 'target' | 'emulatorRuntime' | 'setEmulatorRuntime' | 'setEmulatorAvailable'>;
   connection: Pick<ConnectionApp, 'noteConnection'>;
-  defaults: DefaultModules;
+  installer: Pick<ModuleInstaller, 'run'>;
+  /** Replace the services the modules on the emulator's card need; resolves with the replaced files. */
+  refreshServices: (device: string) => Promise<string[]>;
   systemPackage?: { read(): Promise<SystemPackage>; session(): Promise<Parameters<typeof activateSystemPackage>[0]> };
   logWriter: Pick<LogWriter, 'logEvent' | 'logInput'>;
   page: () => Page;
@@ -80,7 +92,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     storage,
     runtime,
     signal,
-    defaults,
+    installer,
+    refreshServices,
     systemPackage: packageSource,
     page,
     showSnapshot,
@@ -118,17 +131,6 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   let verifiedFlash: { imageSha256: string; recipe: string } | undefined;
 
   const cancelControllerJob = () => void runtime()?.cancelJob?.();
-  const installDefaultModules = createDefaultInstall({
-    defaults,
-    runJob,
-    signal,
-    cancelControllerJob,
-    controllerBusy,
-    setError,
-    setReloadNote,
-    logInput,
-    bumpCardRefresh,
-  });
 
   const chooseRuntime = (on: boolean) => {
     if (signal.aborted) return;
@@ -334,6 +336,86 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     }
   };
   /** Make `path` the console's firmware file and boot it; the controller reads it from its path. */
+  /**
+   * The Provisioner after a boot of this workbench: the system package for a patched image, the services on the card, the ticked defaults (a
+   * pinned session skips the defaults, an image with a flash hash skips the package). One job of the emulator group; the package is its own job of the target group.
+   */
+  const provisionAfterBoot = async (setup: Setup): Promise<void> => {
+    const stop = new AbortController();
+    const stopSignal = AbortSignal.any([signal, stop.signal]);
+    const cancel = () => {
+      stop.abort();
+      cancelControllerJob();
+    };
+    const check = () => {
+      if (setup.generation !== emulatorGeneration() || setup.rBeforeLoad !== runtime())
+        throw new Error('The emulator firmware changed.');
+    };
+    const log: ProvisionTarget['log'] = (entry) => logInput({ source: 'firmware', ...entry });
+    try {
+      await runJob('Setting up the runtime', { group: 'emulator', cancel }, async (job) => {
+        const result = await provision(
+          {
+            check,
+            signal: stopSignal,
+            progress: job.progress,
+            session: () => packageSource!.session(),
+            refreshServices: () => refreshServices(setup.device),
+            log,
+            packageStep: (run) =>
+              runJob('Installing system package', { group: 'target', cancel }, (j) => run(j.progress)),
+          },
+          installer,
+          {
+            device: setup.device,
+            where: 'emulator',
+            systemPackage: setup.package
+              ? {
+                  async read() {
+                    const pkg = await packageSource!.read();
+                    // the package is written only to the image the controller reported: without its id the target cannot be told from another firmware
+                    if (typeof setup.imageId !== 'string') throw new Error('The booted firmware reported no image id.');
+                    return pkg;
+                  },
+                  identity: { device: setup.device, imageId: setup.imageId as string },
+                  done: (changed) =>
+                    log({
+                      level: 'info',
+                      text: changed ? 'System package verified and active.' : 'System package already active.',
+                    }),
+                }
+              : undefined,
+            defaults: setup.defaults,
+            install: { signal: stopSignal, stillBooting: controllerBusy, page: false },
+          },
+        );
+        if (signal.aborted) return;
+        const { defaults } = result;
+        if (defaults.kind === 'done') setReloadNote(`Default modules ready: ${defaults.ids.join(', ')}`);
+        else if (defaults.kind === 'failed')
+          setReloadNote(`${defaults.moduleId ? `default module ${defaults.moduleId}` : 'default modules'} failed`);
+      });
+    } catch (e) {
+      if (signal.aborted) return;
+      if (e instanceof JobBusyError && !setup.package) return;
+      const problem = stopSignal.aborted
+        ? 'Setup was stopped. The package may already be on the card.'
+        : e instanceof JobBusyError
+          ? 'The target is busy.'
+          : message(e);
+      if (setup.package) {
+        const detail = `${problem} If the target is still core-only, choose Transfer → Modules → Install system package. Otherwise reload the firmware again.`;
+        setReloadNote(`System package setup failed. ${detail}`);
+        logInput(failureEntry('firmware', 'system package setup', detail));
+      } else {
+        setReloadNote(`Default modules failed: ${problem}`);
+        logInput(failureEntry('firmware', 'default modules', problem));
+      }
+    } finally {
+      // The private card is already mounted. Keep it tracked so the user can save, close, or install the package manually.
+      if (!signal.aborted) bumpCardRefresh();
+    }
+  };
   const bootPath = async (
     path: string,
     why: string,
@@ -346,14 +428,9 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     }
     const withRuntime = options.session?.runtime ?? options.runtime ?? bootRuntime();
     const base = path.split(/[\\/]/).pop() || path;
-    const packageAbort = new AbortController();
-    const packageSignal = AbortSignal.any([signal, packageAbort.signal]);
-    const cancel = () => {
-      packageAbort.abort();
-      cancelControllerJob();
-    };
+    let setup: Setup | undefined;
     try {
-      const loaded = await runJob(`Loading ${base}`, { group: 'emulator', cancel }, async () => {
+      const loaded = await runJob(`Loading ${base}`, { group: 'emulator', cancel: cancelControllerJob }, async () => {
         if (signal.aborted) return false;
         const file = await emu.setSource(path);
         if (signal.aborted) return false;
@@ -367,67 +444,30 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
           if (!options.session) writePref(LAST_FIRMWARE_KEY, path);
           setReloadNote(`${why} ${new Date().toLocaleTimeString()}`);
         }
+        // what the Provisioner does after the boot: the package for a patched image this workbench booted, the defaults for a runtime of its own boot
         const device = status()?.device;
         const active = info();
-        if (
-          ok &&
-          !options.session?.imageSha256 &&
-          device &&
-          active?.runtime?.patched &&
-          hasFirmwareRuntime(active) &&
-          packageSource &&
-          !signal.aborted
-        ) {
-          const generation = emulatorGeneration();
-          const imageId = active.runtime.image_id;
-          const check = () => {
-            if (generation !== emulatorGeneration() || rBeforeLoad !== runtime())
-              throw new Error('The emulator firmware changed.');
-          };
-          try {
-            const changed = await runJob('Installing system package', { group: 'target', cancel }, async (job) => {
-              const pkg = await packageSource.read();
-              packageSignal.throwIfAborted();
-              check();
-              // the package is written only to the image the controller reported: without its id the target cannot be told from another firmware
-              if (typeof imageId !== 'string') throw new Error('The booted firmware reported no image id.');
-              return activateSystemPackage(await packageSource.session(), pkg, {
-                identity: { device, imageId },
-                signal: packageSignal,
-                check,
-                progress: job.progress,
-              });
-            });
-            logInput({
-              source: 'firmware',
-              level: 'info',
-              text: changed ? 'System package verified and active.' : 'System package already active.',
-            });
-          } catch (e) {
-            if (!signal.aborted) {
-              const problem = packageSignal.aborted
-                ? 'Setup was stopped. The package may already be on the card.'
-                : e instanceof JobBusyError
-                  ? 'The target is busy.'
-                  : message(e);
-              const detail = `${problem} If the target is still core-only, choose Transfer → Modules → Install system package. Otherwise reload the firmware again.`;
-              setReloadNote(`System package setup failed. ${detail}`);
-              logInput(failureEntry('firmware', 'system package setup', detail));
-            }
-            // The private card is already mounted. Keep it tracked so the
-            // user can save, close, or install the package manually.
-            return !!options.session;
-          } finally {
-            if (!signal.aborted) bumpCardRefresh();
-          }
+        if (ok && device && active && hasFirmwareRuntime(active) && !signal.aborted) {
+          const wantsPackage = !options.session?.imageSha256 && !!active.runtime?.patched && !!packageSource;
+          const wantsDefaults = withRuntime && !options.session;
+          if (wantsPackage || wantsDefaults)
+            setup = {
+              device,
+              imageId: active.runtime?.image_id,
+              rBeforeLoad,
+              generation: emulatorGeneration(),
+              package: wantsPackage,
+              defaults: wantsDefaults,
+            };
         }
         return ok;
       });
-      // the install is its own job in the same group: it starts after the load job ended
-      const s = status();
-      const active = info();
-      if (loaded && s && active && hasFirmwareRuntime(active) && withRuntime && !signal.aborted && !options.session)
-        void installDefaultModules(s.device);
+      // the setup is its own job in the same group: it starts after the load job ended. A pinned session waits for it; a plain boot does not.
+      if (loaded && setup && !signal.aborted) {
+        const done = provisionAfterBoot(setup);
+        if (options.session) await done;
+        else void done;
+      }
       return loaded;
     } catch (e) {
       if (signal.aborted || e instanceof JobBusyError) return;

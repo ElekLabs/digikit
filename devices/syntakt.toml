@@ -213,8 +213,6 @@ tracks = 12
 # The key held at power-on for safe mode. The runtime asks the firmware's `key_down(k)` with a FIRMWARE key index, not a panel code. On the
 # Syntakt the two differ (finding 138 "Safe key"): trig 16 (panel code 16) is key index 39 (trigs 1..16 are 24..39). Unproven at power-on **[O]**.
 safe_key = 39
-# Run-time modules (ids) that the workbench installs after a flash, as on the DT2 and DN2.
-default_modules = ["digikit/debug", "digikit/remote"]
 # The longest sample path a module may open through the runtime, in bytes, relative to the samples root: a digikit store path (the store path limit 159 less
 # the 8 bytes of the `samples/` prefix, as on the DN2). The firmware's own samples are the slots of [storage.slots], not store paths (finding 142).
 sample_path_max = 151

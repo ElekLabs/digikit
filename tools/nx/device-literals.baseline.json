@@ -36,6 +36,7 @@
   "apps/desktop/ui/tests/calibration-backend.test.ts": 1,
   "apps/desktop/ui/tests/card-api.test.ts": 6,
   "apps/desktop/ui/tests/card.test.ts": 12,
+  "apps/desktop/ui/tests/default-modules.test.ts": 6,
   "apps/desktop/ui/tests/dsp-page.test.tsx": 2,
   "apps/desktop/ui/tests/log-follow.test.ts": 1,
   "apps/desktop/ui/tests/log-level.test.ts": 1,

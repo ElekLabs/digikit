@@ -7,6 +7,7 @@ import {
   type DefaultOps,
   type DefaultProgress,
 } from '@digi/workbench-core/firmware/default-modules-core.ts';
+import type { Edition } from '@digi/workbench-core/edition/edition.ts';
 import type { FirmwareEnv } from '@digi/workbench-core/firmware/env.ts';
 import {
   install,
@@ -56,10 +57,13 @@ export function sessionOps(s: DkSession, compile: CompileLibrary, deps?: Install
   };
 }
 
-/** The default modules of the desktop app over the session of the flashed device or of the emulator (`app` is the app that owns the sessions). */
-export function createDesktopDefaultModules(app: () => TransferApp): NonNullable<FirmwareEnv['defaultModules']> {
+/** The default modules of the desktop app (the edition's list) over the session of the flashed device or of the emulator (`app` is the app that owns the sessions). */
+export function createDesktopDefaultModules(
+  app: () => TransferApp,
+  edition: Edition,
+): NonNullable<FirmwareEnv['defaultModules']> {
   return {
-    entries,
+    entries: (device) => entries(edition, device),
     async install(where, device, ids, progress: (p: DefaultProgress) => void, opts) {
       const { target, connection, loadCompiled, installDeps } = app();
       // after a flash the device re-enumerated: the port handle may be the one before the restart

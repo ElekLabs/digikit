@@ -59,7 +59,7 @@ export interface InstallResult {
 
 export interface BackendDeps {
   env: TransferEnv;
-  target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session'>;
+  target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session' | 'emulatorSession'>;
   inventory: ReturnType<typeof createModuleInventory>;
   connection: Pick<ConnectionApp, 'asked' | 'noteConnection'>;
   /** Makes the needs reader from the app's wasm (default: patchkit.wasm in `DkNeeds`); a test gives a stub. */
@@ -84,7 +84,7 @@ export function createTransferBackend({
   runtimeIdentity = (info) => ({ version: info.runtime, fingerprint: info.svc_abi, fw: info.fw_id }),
   runtimeServices = new Set(RUNTIME_SERVICE_NAMES.map(nameHash)),
 }: BackendDeps) {
-  const { target, checkRuntime, session: running } = targetApp;
+  const { target, checkRuntime, session: running, emulatorSession } = targetApp;
   const { asked, noteConnection } = connection;
   let needsReader: Promise<NeedsLike> | undefined;
   /** What a .dkm takes of the device and whether it fits: patchkit.wasm's `pk_needs` and `pk_fit`, loaded once (a failed load is tried again at the next use). */
@@ -303,16 +303,24 @@ export function createTransferBackend({
     },
     /**
      * The Flash job's share, once the flashed runtime answers (it may still be booting: asked again for about a minute): the services the modules on
-     * the card need are replaced, the unused ones deleted (`refreshServices`). Nothing happens without services in the library.
+     * the card need are replaced, the unused ones deleted (`refreshServices`); `where` picks the selected target or the emulator. Nothing happens without services in the library.
      */
-    async refreshServices(device: string, onEvent: (e: TransferEvent) => void): Promise<string[]> {
+    async refreshServices(
+      device: string,
+      onEvent: (e: TransferEvent) => void,
+      where: 'device' | 'emulator' = 'device',
+    ): Promise<string[]> {
       const deps = await installDeps(device);
       if (!deps) return [];
       let last: unknown;
       for (let i = 0; i < 30; i++) {
         try {
-          const { s, info } = await opened();
-          const library = await loadLibrary(info.port);
+          // the emulator's own session whatever the selected target is (the Provisioner runs after the emulator's boot)
+          const { s, port } =
+            where === 'emulator'
+              ? { s: await emulatorSession(), port: device }
+              : await opened().then((o) => ({ s: o.s, port: o.info.port }));
+          const library = await loadLibrary(port);
           return await asked(() => refreshServices(s, deps, library, onEvent));
         } catch (e) {
           if (isCancelled(e)) throw e;

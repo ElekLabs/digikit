@@ -391,7 +391,7 @@ export function createNodeHost(options: NodeHostOptions): Host & { close(): Prom
     fs: nodeFs(options.outDir),
     library: nodeLibrary(options.root, options.libraryDir),
     imported: nodeImported,
-    edition: async () => ({ listsRepoModules: true }),
+    edition: async () => ({ kind: 'developer' }),
     ports: { midi: nodeMidi(options.dkmidiBin), bulk: nodeBulk(options.dkbulkBin) },
     firmware: nodeFirmware(options.root, options.outDir),
     emu: nodeEmu,

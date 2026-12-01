@@ -1,4 +1,4 @@
-// Default modules: run-time modules the desktop workbench installs and enables together with the firmware (devices/*.toml `[digikit] default_modules`).
+// Default modules: run-time modules the desktop workbench installs and enables together with the firmware (the edition's list, edition/edition.ts).
 // The pure part, with no DOM and no Tauri: the user's unticked choices and the install run over a few operations (tested with fakes). The run:
 // wait until the runtime answers, upload and verify each ticked module, then select the modules that are not loaded yet (what the runtime loaded
 // before stays selected) and restart once. A failure names the module; the firmware flash itself is not undone.

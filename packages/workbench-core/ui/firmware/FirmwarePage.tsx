@@ -113,7 +113,8 @@ function Step(props: {
 export default function FirmwarePage(): JSX.Element {
   const fw = useFirmwareApp();
   const { rescanTargets, target } = fw.transfer.target;
-  const { customBootScreen, postRun } = fw.defaults;
+  const { customBootScreen } = fw.defaults;
+  const { postRun } = fw.defaults.installer;
   const {
     ack,
     cancelFlash,
@@ -695,7 +696,7 @@ function SetupProgress(props: { progress: { fraction?: number; text: string } })
 
 /** The default modules that follow a flash: the progress, the lines, or the module that failed. */
 function PostRunView(): JSX.Element {
-  const { postRun } = useFirmwareApp().defaults;
+  const { postRun } = useFirmwareApp().defaults.installer;
   return (
     <Switch>
       <Match when={postRun().kind === 'working' && (postRun() as { text: string; done: number; total: number })}>

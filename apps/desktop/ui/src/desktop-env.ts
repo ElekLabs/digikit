@@ -100,7 +100,7 @@ export function createDesktopEnv(
   };
   let inputsId: Promise<string> | undefined;
   const library = modulesTransferLibrary({
-    base: async () => ((await host.edition()).listsRepoModules ? repo : undefined),
+    base: async () => ((await host.edition()).kind === 'developer' ? repo : undefined),
     repoModules: {
       manifests: () => host.library.manifests(),
       package: async (id) => new Uint8Array(await host.library.package(id)),

@@ -1,6 +1,7 @@
 // The desktop workbench's apps: the Transfer app (target, connection, jobs, page state) and the Firmware app on it, built once at startup from
 // the Host (host/host.ts) and the webview's storage. main.tsx gives them to the pages (packages/workbench-core/ui/transfer/AppProvider.tsx).
 import { DkSession } from '@digi/dk-session';
+import { hostEdition } from '@digi/workbench-core/edition/host-edition.ts';
 import { createFirmwareApp, type FirmwareApp } from '@digi/workbench-core/firmware/app.ts';
 import { localStorageKeyValue, type KeyValue } from '@digi/workbench-core/storage.ts';
 import { createTransferApp, type TransferApp } from '@digi/workbench-core/transfer/app.ts';
@@ -13,6 +14,7 @@ import { createDesktopEnv, type ModuleBuildDeps } from './desktop-env';
 import { createCompileWorkers } from './workers';
 import { indexedDbBlobStore } from '@digi/workbench-core/blob-store.ts';
 import { createDesktopFirmwareEnv } from './desktop-firmware';
+import { supportsDevice } from './default-modules-data';
 import { createLogDrawer, type DrawerSelection, type LogReader, type LogWriter } from './log-state';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 
@@ -34,6 +36,7 @@ export function createDesktopApps(
     blobs: indexedDbBlobStore('digikit-desktop', 'module-builds'),
   },
 ): DesktopApps {
+  const edition = hostEdition(host, supportsDevice);
   const tools = createLogDrawer(storage);
   const emulatorActions = createEmulatorActions();
   let app!: TransferApp;
@@ -64,6 +67,6 @@ export function createDesktopApps(
     ...tools,
     emulatorActions,
     app,
-    firmware: createFirmwareApp(createDesktopFirmwareEnv(host, getApp, tools.logWriter, emulatorActions), app),
+    firmware: createFirmwareApp(createDesktopFirmwareEnv(host, getApp, tools.logWriter, emulatorActions, edition), app),
   };
 }

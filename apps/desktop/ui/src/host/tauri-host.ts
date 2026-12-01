@@ -134,7 +134,10 @@ export function createTauriHost(): Host {
       keep: (name, bytes) => invoke('imported_keep', bytes, { headers: { 'x-name': encodeURIComponent(name) } }),
       remove: (name) => invoke('imported_remove', { name }),
     },
-    edition: () => invoke('app_edition'),
+    // the Rust side reports the build feature (`repo-modules`): the developer edition
+    edition: async () => ({
+      kind: (await invoke<{ listsRepoModules: boolean }>('app_edition')).listsRepoModules ? 'developer' : 'user',
+    }),
     ports: {
       audio: {
         inputs: () => invoke('remote_audio_inputs'),
