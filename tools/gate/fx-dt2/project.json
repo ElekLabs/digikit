@@ -36,7 +36,7 @@
       "{workspaceRoot}/packages/emulator/sharc-fast-cl/**/*",
       "!{workspaceRoot}/packages/emulator/**/project.json",
       "{workspaceRoot}/tests/scenarios/dn2.json",
-      "{workspaceRoot}/devices/*.toml",
+      "sampleCardProfiles",
       "{workspaceRoot}/sdk/sdk.toml",
       "{workspaceRoot}/Cargo.toml",
       "{workspaceRoot}/Cargo.lock",

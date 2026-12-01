@@ -44,7 +44,7 @@
         "!{workspaceRoot}/{packages,modules}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
         "!{workspaceRoot}/{packages,modules}/**/tests/**/*.rs",
         "{workspaceRoot}/tests/scenarios/dn2.json",
-        "{workspaceRoot}/devices/*.toml",
+        "sampleCardProfiles",
         "{workspaceRoot}/sdk/sdk.toml",
         "{workspaceRoot}/Cargo.toml",
         "{workspaceRoot}/Cargo.lock",
