@@ -13,13 +13,13 @@
 #define DK_E_NOMEM (-8) /* arena full */
 #define DK_E_INIT (-9) /* init returned non-zero */
 #define DK_E_LOADED (-10) /* a module of that name is loaded */
-#define DK_E_BUSY (-12) /* a task is still inside the module, or the store is in use (try again) */
+#define DK_E_BUSY (-12) /* a task is still inside the module, or the store is in use, or a table row is not free (try again) */
 #define DK_E_TOO_BIG (-13) /* larger than the staging buffer */
-#define DK_E_TABLE_FULL (-14) /* no free module record */
+#define DK_E_TABLE_FULL (-14) /* no free module record, or no free row in a platform table */
 #define DK_E_LOST (-15) /* the sample backing was lost and the reload failed */
 #define DK_E_POOL (-16) /* the sample pool is full */
 #define DK_E_CHANGED (-17) /* the data changed since it was read */
-#define DK_E_EXISTS (-18) /* the file exists already (dk_files_create does not overwrite) */
+#define DK_E_EXISTS (-18) /* the file exists already (dk_files_create does not overwrite), or the key has a row in the platform table */
 #define DK_E_CONTEXT (-19) /* the call is not allowed in this context (dk_files_* writes run in an I/O step) */
 #define DK_E_NO_REGISTRY (-20) /* register records, but the image has no registry */
 #define DK_E_REG_DEVICE (-21) /* the records are for another device */
@@ -64,6 +64,7 @@
 #define DK_E_RELOAD_KEYS (-86) /* reload refused: the new file lacks a key of the file it replaces */
 #define DK_E_RELOAD_RETAINED (-87) /* reload refused: the DSP loader holds a module it could not release; restart the device */
 #define DK_E_MEMORY_DAMAGED (-92) /* the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts */
+#define DK_E_PTR_RANGE (-93) /* a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory */
 
 /* Replies of the upload commands ([protocol.status]). */
 #define DK_E_MSG (-50) /* body too short or malformed */
