@@ -31,19 +31,23 @@ const tasksOf = (entry, own) => {
   return projects.map((project) => ({ project: project === 'self' ? own : project, target: entry.target }));
 };
 
-/** The device halves under `ids` (`project:target`): a half is itself, a no-op parent expands to its dependencies. */
-export const expandHalves = (ids, configs) => {
+/** The device halves under `ids` (`project:target`): a half is itself, a no-op parent expands to its dependencies. `missing`
+ * collects the targets a no-op parent names that do not exist (Nx skips such a dependency without a word). */
+export const expandHalves = (ids, configs, missing = []) => {
   const out = new Set();
-  const visit = (id, depth) => {
+  const visit = (id, depth, parent) => {
     const at = id.indexOf(':');
     const project = id.slice(0, at);
     const target = id.slice(at + 1);
     const config = configs.get(project)?.[target];
-    if (!config) return;
+    if (!config) {
+      if (parent) missing.push({ parent, id });
+      return;
+    }
     if (HALF.test(target) && config.options?.env?.DIGI_DEVICE) out.add(id);
     else if (config.executor === 'nx:noop' && depth < 3)
       for (const dep of config.dependsOn ?? [])
-        for (const t of tasksOf(dep, project)) visit(`${t.project}:${t.target}`, depth + 1);
+        for (const t of tasksOf(dep, project)) visit(`${t.project}:${t.target}`, depth + 1, id);
   };
   for (const id of ids) visit(id, 0);
   return [...out];
@@ -120,8 +124,15 @@ export const halfProblems = (id, configs, facts) => {
 
 /** The preflight of `ids` over the graph configs: `{ halves, problems }`. */
 export const preflight = (ids, configs, facts) => {
-  const halves = expandHalves(ids, configs);
-  return { halves, problems: halves.flatMap((id) => halfProblems(id, configs, facts)) };
+  const missing = [];
+  const halves = expandHalves(ids, configs, missing);
+  const named = missing.map(({ parent, id }) => ({
+    file: parent,
+    half: id,
+    problem: 'named by a no-op parent but no such target exists, so Nx skips it',
+    fix: 'rename it to the current target (one key per device test file: test-device--<file>--<dev>) or drop it',
+  }));
+  return { halves, problems: [...named, ...halves.flatMap((id) => halfProblems(id, configs, facts))] };
 };
 
 export const problemLine = (p) => `${p.file}: ${p.half}: ${p.problem} — ${p.fix}`;
@@ -154,7 +165,8 @@ const main = async () => {
   }
   const projects = loadProjects(root);
   const configs = configsOf(projects);
-  const ids = args.includes('--all') ? allHalves(configs) : args;
+  // --all also checks the fixed smoke set's names (tools/gate/device-smoke)
+  const ids = args.includes('--all') ? [...allHalves(configs), 'gate-device-smoke:device'] : args;
   const { halves, problems } = preflight(ids, configs, workspaceFacts(root, projects));
   if (!halves.length) {
     console.error(`rig-preflight: no device half in ${ids.join(' ')}`);

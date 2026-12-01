@@ -84,4 +84,14 @@ describe('rig preflight', () => {
     expect(halves).toEqual(['p:test-device--devy']);
     expect(problems[0]?.problem).toMatch(/pack mod for devy/);
   });
+
+  it('reports a target a no-op parent names that does not exist (Nx would skip it silently)', () => {
+    const configs = graph(half('devy', { declared: 'pack:mod' }));
+    configs.set('gate', {
+      set: { executor: 'nx:noop', dependsOn: [{ projects: ['p'], target: 'test-device--gone--devy' }] },
+    });
+    const { halves, problems } = preflight(['gate:set'], configs, facts());
+    expect(halves).toEqual([]);
+    expect(problems).toEqual([expect.objectContaining({ file: 'gate:set', half: 'p:test-device--gone--devy' })]);
+  });
 });
