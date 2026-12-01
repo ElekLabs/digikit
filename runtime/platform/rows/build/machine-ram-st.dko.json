@@ -8,10 +8,10 @@
    "hex": "",
    "kind": "bss",
    "name": ".bss",
-   "size": 8640
+   "size": 9600
   }
  ],
- "source_sha256": "cd0e35f238a2c68faf3e5958326f689b18c8c08d291fa68faf09ecd09ee3cf3b",
+ "source_sha256": "5926a0744afb1b78fa9ebb3736980410abc311222b79e46fae0fd25a00db6a79",
  "symbols": [
   {
    "global": true,
@@ -23,13 +23,13 @@
    "global": true,
    "name": "mf_ram_b",
    "section": ".bss",
-   "value": 2880
+   "value": 3200
   },
   {
    "global": true,
    "name": "mf_ram_c",
    "section": ".bss",
-   "value": 5760
+   "value": 6400
   }
  ],
  "toolchain": {
@@ -37,7 +37,7 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
   "instructions_redecoded": "0",
-  "isa_check": "919abba660a426b7d5c194de5036dc50ab4b710c931e2b645d6ecfbd115628c9",
+  "isa_check": "ea68c67068b1bc62e4304967c03b9d3e5a41fdf6357d9bedf34f033e6996ecad",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
