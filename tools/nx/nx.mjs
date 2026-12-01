@@ -6,6 +6,7 @@ import { createWriteStream, mkdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { MODE_CORES, budget, nextestThreads, workCores } from './resources.mjs';
 import { NxCompactor } from './failures.mjs';
+import { hintFor } from './rerun.mjs';
 
 export function runsTasks(args) {
   const first = args[0];
@@ -170,6 +171,7 @@ function main() {
   const filter = new NxCompactor({
     print: (line) => console.log(line),
     logPath,
+    hint: hintFor,
     elapsed: () => (Date.now() - started) / 1000,
   });
   const child = spawn(full[0], full.slice(1), { stdio: ['inherit', 'pipe', 'pipe'], env });
