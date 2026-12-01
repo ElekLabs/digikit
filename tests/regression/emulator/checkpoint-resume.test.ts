@@ -174,7 +174,8 @@ cardRigs(
     test('a card with a content key and the session marker resumes after a remount in another folder', async () => {
       const mod = h.mod('test/sine', 'm0');
       const base = await h.card({ modules: [mod], selection: [], stableBlocks: 300 });
-      const key = `workbench:fixture:${sha(base)}`;
+      // the workspace names its base image by hash; the card cache's own id of the base stands for it here
+      const key = `workbench:fixture:${fs.readFileSync(path.join(path.dirname(base), 'card.key'), 'utf8').trim()}`;
       const mount = (name: string, marker: 'fresh' | 'used', saved?: { overlay: Buffer; token: string }) => {
         const dir = path.join(h.runtime.session.runDir, name);
         const card = linkCard(base, dir, saved?.overlay ?? cardOverlay(base));
