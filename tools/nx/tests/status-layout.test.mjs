@@ -1,6 +1,7 @@
 // The page's pure layout logic (tools/nx/status/web/layout.js): row packing, stacked series, ticks, lane choice.
 import { describe, expect, it } from 'vitest';
 import {
+  compareTasks,
   duration,
   laneColorIndex,
   laneOrder,
@@ -8,6 +9,7 @@ import {
   laneRows,
   lastPassMap,
   longestTasks,
+  overRatio,
   packRows,
   rollingMean,
   shortTarget,
@@ -18,8 +20,11 @@ import {
   stackStable,
   ticks,
   timeScale,
+  smoothWindowMs,
+  tickStep,
   valuesAt,
   visibleLanes,
+  windowOptions,
 } from '../status/web/layout.js';
 
 describe('page layout', () => {
@@ -167,5 +172,72 @@ describe('page layout, design pass', () => {
     const v = valuesAt(samples, tasks, 2800, 4000, classify);
     expect(v).toMatchObject({ at: 3000, running: 1, waiters: { budget: 1, other: 1 }, laneCpu: { a: 2 } });
     expect(valuesAt([], tasks, 0, 0, classify)).toBeUndefined();
+  });
+});
+
+describe('time windows', () => {
+  it('offers 2 h and 4 h only when the history holds them', () => {
+    const min = 60_000;
+    expect(windowOptions(10 * min)).toEqual([5, 15, 30, 60]);
+    expect(windowOptions(90 * min)).toEqual([5, 15, 30, 60, 120]);
+    expect(windowOptions(200 * min)).toEqual([5, 15, 30, 60, 120, 240]);
+  });
+  it('scales the smoothing and the tick spacing with the window', () => {
+    expect([5, 30, 240].map(smoothWindowMs)).toEqual([5000, 10_000, 60_000]);
+    expect(smoothWindowMs(135)).toBeGreaterThan(10_000);
+    expect(smoothWindowMs(135)).toBeLessThan(60_000);
+    expect([5, 15, 30, 60, 120, 240].map(tickStep)).toEqual([1, 2, 5, 10, 20, 30]);
+  });
+});
+
+describe('timeline sorting', () => {
+  const t = (id, state, start, end, extra = {}) => ({ id, state, start, end, ...extra });
+  const now = 100_000;
+  const tasks = [
+    t('a', 'done', 0, 30_000, { waitMs: 10_000 }), // waited 10 s, ran 20 s
+    t('b', 'running', 40_000, undefined, { waitMs: 5000 }), // waited 5 s, ran 55 s so far
+    t('c', 'waiting', 60_000, undefined), // waiting 40 s
+    t('d', 'failed', 10_000, 25_000), // ran 15 s
+  ];
+  const lastPass = new Map([
+    ['a', 10], // ratio 2
+    ['b', 100], // ratio 0.55
+    ['d', 5], // ratio 3
+  ]);
+  const order = (key, dir) =>
+    [...tasks]
+      .sort(compareTasks(key, dir, { now, lastPass }))
+      .map((x) => x.id)
+      .join('');
+
+  it('orders by state, waiting time, running time, over-last-pass ratio and start, both ways', () => {
+    expect(order('state', 'asc')).toBe('bcad');
+    expect(order('state', 'desc')).toBe('dacb');
+    expect(order('wait', 'desc')).toBe('cabd');
+    expect(order('wait', 'asc')).toBe('dbac');
+    expect(order('run', 'desc')).toBe('bad' + 'c');
+    expect(order('start', 'asc')).toBe('adbc');
+    expect(order('start', 'desc')).toBe('cbda');
+  });
+
+  it('puts tasks without an earlier pass last in either direction', () => {
+    expect(order('over', 'desc')).toBe('dabc');
+    expect(order('over', 'asc')).toBe('badc');
+    expect(overRatio(tasks[3], now, lastPass)).toBe(3);
+    expect(overRatio(tasks[2], now, lastPass)).toBeUndefined();
+  });
+
+  it('sorts a lane into one task per row, with the queue collapsed first or expanded in the order', () => {
+    const rows = laneRows(tasks, now, false, { key: 'run', dir: 'desc' });
+    expect(rows.map((r) => r.kind)).toEqual(['queue', 'running', 'done', 'done']);
+    expect(rows.slice(1).map((r) => r.tasks[0].id)).toEqual(['b', 'a', 'd']);
+    const open = laneRows(tasks, now, true, { key: 'wait', dir: 'desc' });
+    expect(open.map((r) => r.tasks[0].id)).toEqual(['c', 'a', 'b', 'd']);
+    expect(laneRows(tasks, now, false, { key: 'state', dir: 'desc' }).map((r) => r.kind)).toEqual([
+      'done',
+      'done',
+      'queue',
+      'running',
+    ]);
   });
 });

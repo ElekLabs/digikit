@@ -171,22 +171,59 @@ export const spreadLabels = (wants, gap, lo, hi) => {
 // The target of a task id (`project:target`), short for a bar label.
 export const shortTarget = (id) => id.slice(id.indexOf(':') + 1).replace(/^test-device--/, '');
 
-// Rows of one lane, running first, then the waiting queue, then the finished tasks. Waiting tasks are one collapsed
-// row (count, longest wait, since when) unless `expanded`. Each row: { kind, tasks[] } plus `queue` for the collapsed one.
-export const laneRows = (tasks, now, expanded = false) => {
-  const running = tasks.filter((t) => t.state === 'running');
-  const waiting = tasks.filter((t) => t.state === 'waiting');
-  const finished = tasks.filter((t) => t.state !== 'running' && t.state !== 'waiting');
-  const rows = [];
-  const pack = (list, kind) => {
-    const p = packRows(list, now);
-    for (let r = 0; r < p.rows; r += 1) rows.push({ kind, tasks: p.tasks.filter((t) => t.row === r) });
+// Sort keys of the timeline: label and the metric each compares (see `compareTasks`).
+export const SORT_KEYS = [
+  ['state', 'state (running, waiting, done)'],
+  ['wait', 'longest waiting'],
+  ['run', 'longest running'],
+  ['over', 'most over last pass'],
+  ['start', 'start time'],
+];
+
+// Slot wait so far (waiting) or in total (finished or running), ms.
+export const waitedMs = (t, now) => (t.state === 'waiting' ? now - t.start : (t.waitMs ?? 0));
+// Time in a slot, ms: zero while waiting, else from the end of the wait to the end (or now).
+export const ranMs = (t, now) => (t.state === 'waiting' ? 0 : Math.max(0, (t.end ?? now) - t.start - (t.waitMs ?? 0)));
+// Run time over the last passing duration of the target (age while running, duration when finished); undefined when
+// the target has no earlier pass.
+export const overRatio = (t, now, lastPass) => {
+  const last = lastPass?.get(t.id);
+  return t.state === 'waiting' || !last ? undefined : ranMs(t, now) / 1000 / last;
+};
+const STATE_RANK = { running: 0, waiting: 1, done: 2, failed: 2 };
+
+// Comparator of tasks for a sort key and direction ('asc' or 'desc'). The state key ascends running, waiting, done;
+// the others ascend from the smallest value, so descending puts the longest first. A task without a value (no earlier
+// pass for `over`) goes last in either direction; ties fall back to the start time, then the id.
+export const compareTasks = (key, dir, { now, lastPass }) => {
+  const sign = dir === 'desc' ? -1 : 1;
+  const value = {
+    state: (t) => STATE_RANK[t.state] ?? 2,
+    wait: (t) => waitedMs(t, now),
+    run: (t) => ranMs(t, now),
+    over: (t) => overRatio(t, now, lastPass),
+    start: (t) => t.start,
+  }[key];
+  return (a, b) => {
+    const x = value(a);
+    const y = value(b);
+    if (x === undefined || y === undefined) {
+      if (x !== y) return x === undefined ? 1 : -1;
+    } else if (x !== y) return sign * (x - y);
+    return sign * (a.start - b.start) || a.id.localeCompare(b.id);
   };
-  if (running.length) pack(running, 'running');
-  if (waiting.length) {
-    if (expanded) pack(waiting, 'waiting');
-    else
-      rows.push({
+};
+
+// Rows of one lane. By state (the default): running rows, one collapsed queue row (count, longest wait, since when,
+// or the waiting tasks as rows when `expanded`), then the finished tasks; overlapping bars of a group share a row and
+// a descending direction reverses the groups. By another key: one task per row in sorted order, the collapsed queue
+// row first and its tasks left out, expanded the waiting tasks sorted among the others. Each row: { kind, tasks[] }
+// plus `queue` for the collapsed one.
+export const laneRows = (tasks, now, expanded = false, { key = 'state', dir = 'asc', lastPass } = {}) => {
+  const compare = compareTasks(key, dir, { now, lastPass });
+  const waiting = tasks.filter((t) => t.state === 'waiting');
+  const queue = waiting.length
+    ? {
         kind: 'queue',
         tasks: waiting,
         queue: {
@@ -194,10 +231,29 @@ export const laneRows = (tasks, now, expanded = false) => {
           since: Math.min(...waiting.map((t) => t.start)),
           longestMs: Math.max(...waiting.map((t) => now - t.start)),
         },
-      });
+      }
+    : undefined;
+  if (key !== 'state') {
+    const list = tasks.filter((t) => expanded || t.state !== 'waiting').sort(compare);
+    const kind = (t) => (t.state === 'running' ? 'running' : t.state === 'waiting' ? 'waiting' : 'done');
+    return [...(queue && !expanded ? [queue] : []), ...list.map((t) => ({ kind: kind(t), tasks: [t] }))];
+  }
+  const groups = [];
+  const pack = (list, kind) => {
+    const p = packRows(list, now);
+    const rows = [];
+    for (let r = 0; r < p.rows; r += 1) rows.push({ kind, tasks: p.tasks.filter((t) => t.row === r) });
+    groups.push(rows);
+  };
+  const running = tasks.filter((t) => t.state === 'running');
+  const finished = tasks.filter((t) => t.state !== 'running' && t.state !== 'waiting');
+  if (running.length) pack(running, 'running');
+  if (waiting.length) {
+    if (expanded) pack(waiting, 'waiting');
+    else groups.push([queue]);
   }
   if (finished.length) pack(finished, 'done');
-  return rows;
+  return (dir === 'desc' ? groups.reverse() : groups).flat();
 };
 
 // ---- lane drill-down
@@ -270,4 +326,47 @@ export const valuesAt = (samples, tasks, t, now, classify) => {
       (x) => x.state !== 'waiting' && x.start + (x.waitMs ?? 0) <= best.at && (x.end ?? now) >= best.at,
     ).length,
   };
+};
+
+// ---- time windows
+
+export const WINDOWS = [5, 15, 30, 60, 120, 240]; // minutes the selector can offer
+
+// Window options the history holds: those up to the first one longer than the buffered span (so 2 h shows up once more
+// than an hour is buffered, 4 h once more than two).
+export const windowOptions = (spanMs) => {
+  const options = WINDOWS.filter((m) => m <= 60);
+  for (const m of WINDOWS.filter((w) => w > 60)) {
+    const prev = WINDOWS[WINDOWS.indexOf(m) - 1];
+    if (spanMs > prev * 60_000) options.push(m);
+    else break;
+  }
+  return options;
+};
+
+// Tick spacing (minutes) of the shared time axis for a window.
+export const tickStep = (minutes) =>
+  [
+    [5, 1],
+    [15, 2],
+    [30, 5],
+    [60, 10],
+    [120, 20],
+    [240, 30],
+  ].find(([m]) => minutes <= m)?.[1] ?? 60;
+
+// Rolling-mean width for the CPU series: about 5 s at 5 min, 10 s at 30 min, 60 s at 4 h (linear between the points).
+export const smoothWindowMs = (minutes) => {
+  const pts = [
+    [5, 5],
+    [30, 10],
+    [240, 60],
+  ];
+  if (minutes <= pts[0][0]) return pts[0][1] * 1000;
+  for (let i = 1; i < pts.length; i += 1) {
+    const [m0, s0] = pts[i - 1];
+    const [m1, s1] = pts[i];
+    if (minutes <= m1) return (s0 + ((minutes - m0) / (m1 - m0)) * (s1 - s0)) * 1000;
+  }
+  return pts.at(-1)[1] * 1000;
 };
