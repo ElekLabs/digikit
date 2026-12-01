@@ -675,16 +675,22 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     if (workspaceBoot() && options.workspaces?.()) return; // the workspace restarts on its new runtime
     void reload('Reloaded with the runtime at');
   };
+  /** A boot owns the source file and its timestamp from its first step to its end: the watcher reads and reloads nothing meanwhile. */
+  const bootOwnsSource = () => busy('emulator') || !!booting();
   const pollSource = async () => {
-    if (signal.aborted || (workspaceBoot() && !followsSource())) return;
+    if (signal.aborted || (workspaceBoot() && !followsSource()) || bootOwnsSource()) return;
     try {
       const file = await emu.sourceInfo();
-      if (signal.aborted) return;
+      // a boot that started while the read was out has set the source and the timestamp itself
+      if (signal.aborted || bootOwnsSource()) return;
       setSource(file ?? undefined);
       if (!file) return;
       const changed = lastModified !== undefined && file.modified_ms !== lastModified;
       lastModified = file.modified_ms;
-      if (changed && watching()) await reload('Reloaded after a change at', true);
+      // with a workspace driver every boot is a workspace's (Choose file, the start): a file that changed with none open is no boot's
+      // to repeat, and a plain boot here would run beside the workspace's, with no card and no defaults
+      const orphan = !!options.workspaces?.() && !workspaceBoot();
+      if (changed && watching() && !orphan) await reload('Reloaded after a change at', true);
     } catch {
       /* the file may be mid-write; the next poll sees it */
     }

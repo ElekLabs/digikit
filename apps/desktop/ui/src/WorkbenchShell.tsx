@@ -66,7 +66,7 @@ import { syncAppIcon } from './app-icon';
 import { createLogFollow, followSession, type FollowEnv } from './log-follow';
 import { createDkProfLoader } from './dkprof-env';
 import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './log-names-backend';
-import { windowShown } from './log-follow-core';
+import { emulatorFollowable, windowShown } from './log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import WorkbenchDrawer from './WorkbenchDrawer';
 import DspPage from './dsp/DspPage';
@@ -647,7 +647,7 @@ export default function WorkbenchShell(
     shown: windowShown,
     drawerOpen: logOpen,
     emulator: props.logSources?.emulator ?? {
-      running: () => !!status() && !paused(),
+      running: () => emulatorFollowable(status(), paused(), !!booting()),
       session: async () => followSession(await emulatorSession()),
       makeNames: () => createEmulatorNames(props.host, dkprof),
     },

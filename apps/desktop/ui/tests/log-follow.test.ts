@@ -7,6 +7,7 @@ import type { DkLogEvent, Fault } from '@digi/dk-session';
 import { autoOpens, type LogInput } from '../src/log-core.ts';
 import {
   FROZEN_MS,
+  emulatorFollowable,
   IDLE_MS,
   LogFollower,
   POLL_MS,
@@ -395,4 +396,42 @@ test('pace: a hidden window asks nothing; a closed drawer reads the device slowl
   assert.deepEqual(pace(true, true, false, POLL_MS), { ask: true, wait: IDLE_MS });
   assert.deepEqual(pace(false, true, false, POLL_MS), { ask: true, wait: POLL_MS });
   assert.equal(pace(true, true, false, 30_000).wait, 30_000);
+});
+
+test('the emulator is asked for LOG only once its main screen is up, never while it boots', async () => {
+  const d = new Device();
+  d.ring = [ev(1, 'MENU')];
+  let infos = 0;
+  const info = d.info.bind(d);
+  d.info = async () => (infos++, info());
+  const booting = { status: undefined as { main_ui_reached: boolean } | undefined, loading: true };
+  const [tick, setTick] = createSignal(0);
+  const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  const dispose = createRoot((dispose) => {
+    createLogFollow({
+      follow: () => true,
+      flashing: () => false,
+      emulator: {
+        running: () => (tick(), emulatorFollowable(booting.status, false, booting.loading)),
+        session: async () => d,
+      },
+      device: { port: () => undefined, session: async () => d, present: async () => true },
+      push: () => {},
+      sleep: () => wait(2),
+    });
+    return dispose;
+  });
+  try {
+    // the load returned, the firmware is cold-booting: its guest cannot answer yet
+    booting.loading = false;
+    booting.status = { main_ui_reached: false };
+    setTick(1);
+    await wait(20);
+    assert.equal(infos, 0);
+    booting.status = { main_ui_reached: true };
+    setTick(2);
+    await vi.waitFor(() => assert.ok(infos > 0));
+  } finally {
+    dispose();
+  }
 });
