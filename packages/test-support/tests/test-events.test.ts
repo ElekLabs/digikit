@@ -1,6 +1,6 @@
 import { describe, expect, test, TestRunner, type RunnerTestCase } from 'vitest';
-import { META_DSP, noteDspUse, withCall } from '../src/test-events/dsp-usage.ts';
-import { buildRecord, planRecord, startRecord, taskOfEnv } from '../src/test-events/record.ts';
+import { META_DSP, META_FILE_DSP, noteDspUse, routeDspUse, withCall } from '../src/test-events/dsp-usage.ts';
+import { buildRecord, planRecord, unattributedRecord, startRecord, taskOfEnv } from '../src/test-events/record.ts';
 import { EventWriter, eventsFile, type WriterFs } from '../src/test-events/writer.ts';
 
 const facts = (meta: Record<string, unknown>) => ({
@@ -131,6 +131,32 @@ describe('DSP attribution', () => {
   test('the next test starts clean', () => {
     const meta = TestRunner.getCurrentTest<RunnerTestCase>()!.meta as Record<string, unknown>;
     expect(meta[META_DSP]).toBeUndefined();
+  });
+
+  test('with no current test the use goes to the file', () => {
+    const file: Record<string, unknown> = {};
+    routeDspUse(undefined, file, 'load:m');
+    routeDspUse(undefined, file, 'pcm.tap');
+    expect(file[META_FILE_DSP]).toEqual({ used: true, calls: ['load:m', 'pcm.tap'] });
+  });
+
+  test('a concurrent test is not guessed: the use goes to the file', () => {
+    const test = { meta: {} as Record<string, unknown>, concurrent: true };
+    const file: Record<string, unknown> = {};
+    routeDspUse(test, file, 'dsp.peek');
+    expect(test.meta[META_DSP]).toBeUndefined();
+    expect(file[META_FILE_DSP]).toMatchObject({ used: true });
+  });
+
+  test('an unattributed record names the file and the calls', () => {
+    expect(unattributedRecord({ run: 'r', lane: 'l' }, 'a.ts', { used: true, calls: ['x'] }, 7)).toEqual({
+      type: 'unattributed',
+      run: 'r',
+      lane: 'l',
+      file: 'a.ts',
+      at: 7,
+      dsp: { used: true, calls: ['x'] },
+    });
   });
 
   test('outside a test nothing throws', () => {

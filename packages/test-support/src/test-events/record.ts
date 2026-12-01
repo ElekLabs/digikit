@@ -66,6 +66,30 @@ export function buildRecord(ctx: RunContext, facts: TestFacts): TestEventRecord 
   };
 }
 
+/**
+ * DSP use of a file that no single test owns (hooks, a session started or reloaded in a hook, a runtime reused across
+ * files, concurrent tests). One per file and run, written when the run ends.
+ */
+export interface UnattributedRecord {
+  type: 'unattributed';
+  run: string;
+  lane: string;
+  task?: string;
+  file: string;
+  at: number;
+  dsp: DspUsage;
+}
+
+export const unattributedRecord = (ctx: RunContext, file: string, dsp: DspUsage, at: number): UnattributedRecord => ({
+  type: 'unattributed',
+  run: ctx.run,
+  lane: ctx.lane,
+  ...(ctx.task ? { task: ctx.task } : {}),
+  file,
+  at,
+  dsp: { used: dsp.used, calls: dsp.calls },
+});
+
 /** A file's test count, written when its tests are collected: the `n` of "test k of n". */
 export interface PlanRecord {
   type: 'plan';

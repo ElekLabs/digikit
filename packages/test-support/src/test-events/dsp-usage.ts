@@ -16,18 +16,25 @@ export interface Declared {
 /** The Vitest `task.meta` keys the reporter reads. */
 export const META_DSP = 'dspUsage';
 export const META_DECLARED = 'declared';
+/** File-task meta key: DSP use made while no single test was running (hooks, concurrent tests, a reused runtime). */
+export const META_FILE_DSP = 'fileDspUsage';
 
 const MAX_CALLS = 24;
 
 type Meta = Record<string, unknown>;
 
-/** The running test's meta, or undefined outside Vitest or outside a test (a hook of the file). */
-function currentMeta(): Meta | undefined {
+/** The running test, or undefined outside Vitest or outside a test (a hook of the file). */
+function currentTest(): Test | undefined {
   try {
-    return TestRunner.getCurrentTest<Test | undefined>()?.meta as Meta | undefined;
+    return TestRunner.getCurrentTest<Test | undefined>();
   } catch {
     return undefined;
   }
+}
+
+/** The running test's meta, or undefined. */
+function currentMeta(): Meta | undefined {
+  return currentTest()?.meta as Meta | undefined;
 }
 
 /** The file task's meta (it reaches the reporter as `testModule.meta()`), or undefined outside a file. */
@@ -47,10 +54,26 @@ export function withCall(usage: DspUsage | undefined, name: string): DspUsage {
   return { used: true, calls: [...calls, name] };
 }
 
-/** Attributes a DSP use (a DSP-only RPC, captured audio or PCM, a DSP module load) to the running test. */
+/**
+ * Where a DSP use goes (pure): to the running test's meta when exactly one test is running, else to the file's meta.
+ * Calls in beforeAll/afterAll, from a session started in a hook, or from a runtime reused across files have no current
+ * test; under `test.concurrent` the "current" test is a guess, so the use is the file's, not a test's.
+ */
+export function routeDspUse(
+  test: { meta: Meta; concurrent?: boolean } | undefined,
+  file: Meta | undefined,
+  name: string,
+): void {
+  const target = test && !test.concurrent ? test.meta : file;
+  if (target) {
+    const key = target === file ? META_FILE_DSP : META_DSP;
+    target[key] = withCall(target[key] as DspUsage | undefined, name);
+  }
+}
+
+/** Attributes a DSP use (a DSP-only RPC, captured audio or PCM, a DSP module load) to the running test, or to the file. */
 export function noteDspUse(name: string): void {
-  const meta = currentMeta();
-  if (meta) meta[META_DSP] = withCall(meta[META_DSP] as DspUsage | undefined, name);
+  routeDspUse(currentTest() as { meta: Meta; concurrent?: boolean } | undefined, fileMeta(), name);
 }
 
 // What the file's sessions declared. The file task's meta may reach the reporter after the file's tests ran (Vitest batches

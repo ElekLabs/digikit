@@ -1,6 +1,13 @@
 // The per-test history views over fake records.
 import { describe, expect, it } from 'vitest';
-import { flakyTests, parseTestRecords, readTestFiles, slowestTests, unusedDsp } from '../gate-history/tests.mjs';
+import {
+  flakyTests,
+  hookDspFiles,
+  parseTestRecords,
+  readTestFiles,
+  slowestTests,
+  unusedDsp,
+} from '../gate-history/tests.mjs';
 
 let clock = 0;
 const rec = (over) => ({
@@ -64,6 +71,13 @@ describe('declared sharc without DSP use', () => {
     expect(unusedDsp(records, 3).map((f) => f.file)).toEqual(['idle.ts']);
   });
 
+  it('DSP use outside any test (hooks) keeps the file out of the candidates and lists it separately', () => {
+    const hook = { type: 'unattributed', run: 'r2', file: 'hook.ts', at: 5, dsp: { used: true, calls: ['load:m'] } };
+    const records = [...['r1', 'r2', 'r3'].flatMap((id) => run(id, 'hook.ts', false)), hook];
+    expect(unusedDsp(records, 3)).toEqual([]);
+    expect(hookDspFiles(records, 3)).toEqual([{ file: 'hook.ts', runs: 1, calls: ['load:m'] }]);
+  });
+
   it('an old use outside the last runs does not count', () => {
     const records = [...run('r0', 'f.ts', true), ...['r1', 'r2', 'r3'].flatMap((id) => run(id, 'f.ts', false))];
     expect(unusedDsp(records, 3).map((f) => f.file)).toEqual(['f.ts']);
@@ -71,6 +85,17 @@ describe('declared sharc without DSP use', () => {
 });
 
 describe('reading records', () => {
+  it('keeps unattributed records and honours the window by their time', () => {
+    const line = JSON.stringify({ type: 'unattributed', run: 'r', file: 'f', at: 100, dsp: { used: true, calls: [] } });
+    const fs = {
+      realpathSync: () => '/o',
+      readdirSync: (d) => (d.endsWith('runs/nx') ? ['s'] : []),
+      readFileSync: () => line,
+    };
+    expect(readTestFiles(['/w'], 50, fs)).toHaveLength(1);
+    expect(readTestFiles(['/w'], 500, fs)).toEqual([]);
+  });
+
   it('keeps test records, drops plan, start and torn lines', () => {
     const text = [JSON.stringify({ type: 'plan' }), JSON.stringify(rec({})), '{torn'].join('\n');
     expect(parseTestRecords([text])).toHaveLength(1);

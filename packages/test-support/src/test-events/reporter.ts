@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
 import type { Reporter, TestCase, TestModule } from 'vitest/node';
-import { buildRecord, planRecord, startRecord, taskOfEnv, type RunContext } from './record.ts';
+import { META_FILE_DSP, type DspUsage } from './dsp-usage.ts';
+import { buildRecord, planRecord, startRecord, taskOfEnv, unattributedRecord, type RunContext } from './record.ts';
 import { EventWriter, eventsFile } from './writer.ts';
 
 /** The worktree root above `from`: the nearest directory with a `.git` entry (a file in a worktree). */
@@ -41,6 +42,13 @@ export default class TestEventsReporter implements Reporter {
       commit: headCommit(this.#root),
       task: taskOfEnv(env),
     };
+  }
+
+  onTestRunEnd(modules: readonly TestModule[]): void {
+    for (const module of modules) {
+      const usage = (module.meta() as Record<string, unknown>)[META_FILE_DSP] as DspUsage | undefined;
+      if (usage?.used) this.#writer.write(unattributedRecord(this.#ctx, this.#file(module), usage, Date.now()));
+    }
   }
 
   #file(testCase: TestCase | TestModule): string {

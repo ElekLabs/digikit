@@ -11,14 +11,15 @@ const group = (records, keyFn) => {
   return by;
 };
 
-// Test records (type 'test') of JSON-lines `texts`; torn lines and other record types are dropped.
+// Test records (type 'test') and per-file records of DSP use outside any test (type 'unattributed') of JSON-lines
+// `texts`; torn lines and other record types are dropped.
 export const parseTestRecords = (texts) =>
   texts.flatMap((text) =>
     text.split('\n').flatMap((line) => {
       if (!line.startsWith('{')) return [];
       try {
         const r = JSON.parse(line);
-        return r.type === 'test' || (r.type === undefined && r.name) ? [r] : [];
+        return r.type === 'test' || r.type === 'unattributed' || (r.type === undefined && r.name) ? [r] : [];
       } catch {
         return [];
       }
@@ -30,7 +31,7 @@ export const parseTestRecords = (texts) =>
 export const slowestTests = (records, top = 10) =>
   [
     ...group(
-      records.filter((r) => r.state === 'passed' || r.state === 'failed'),
+      records.filter((r) => (r.type !== 'unattributed' && r.state === 'passed') || r.state === 'failed'),
       keyOf,
     ).values(),
   ]
@@ -48,7 +49,7 @@ export const slowestTests = (records, top = 10) =>
 export const flakyTests = (records) =>
   [
     ...group(
-      records.filter((r) => r.commit && (r.state === 'passed' || r.state === 'failed')),
+      records.filter((r) => r.type !== 'unattributed' && r.commit && (r.state === 'passed' || r.state === 'failed')),
       (r) => `${keyOf(r)}\0${r.commit}`,
     ).values(),
   ]
@@ -63,21 +64,56 @@ export const flakyTests = (records) =>
     .sort((a, b) => b.failed - a.failed);
 
 // Files whose session declared sharc and whose last `lastRuns` runs show no DSP use in any test: [{ file, runs, tests }].
-// Fewer than `lastRuns` runs of a file is not enough evidence.
+// Fewer than `lastRuns` runs of a file is not enough evidence. A file that used the DSP outside any test in those runs
+// (hooks, a session started or reloaded in a hook, a reused runtime, concurrent tests) is not a candidate; it is listed
+// by `hookDspFiles`.
+const recentRuns = (rs, lastRuns) =>
+  [
+    ...new Set(
+      rs
+        .filter((r) => r.type !== 'unattributed')
+        .toSorted((a, b) => a.start - b.start)
+        .map((r) => r.run),
+    ),
+  ].slice(-lastRuns);
+
 export const unusedDsp = (records, lastRuns = 3) => {
   const out = [];
-  for (const [file, rs] of group(records, (r) => r.file)) {
+  for (const [file, all] of group(records, (r) => r.file)) {
+    const rs = all.filter((r) => r.type !== 'unattributed');
     if (!rs.some((r) => r.dspMode === 'sharc')) continue;
-    const runs = [...new Set(rs.toSorted((a, b) => a.start - b.start).map((r) => r.run))].slice(-lastRuns);
+    const runs = recentRuns(all, lastRuns);
     if (runs.length < lastRuns) continue;
+    if (all.some((r) => r.type === 'unattributed' && r.dsp?.used && runs.includes(r.run))) continue;
     const recent = rs.filter((r) => runs.includes(r.run));
     if (recent.every((r) => !r.dsp?.used)) out.push({ file, runs: runs.length, tests: recent.length });
   }
   return out.sort((a, b) => b.tests - a.tests);
 };
 
+// Files that declared sharc, show no DSP use in any test of the last `lastRuns` runs, but did use it outside a test:
+// [{ file, runs, calls }]. Their DSP use cannot be pinned to a test.
+export const hookDspFiles = (records, lastRuns = 3) => {
+  const out = [];
+  for (const [file, all] of group(records, (r) => r.file)) {
+    const rs = all.filter((r) => r.type !== 'unattributed');
+    if (!rs.some((r) => r.dspMode === 'sharc')) continue;
+    const runs = recentRuns(all, lastRuns);
+    const hook = all.filter((r) => r.type === 'unattributed' && r.dsp?.used && runs.includes(r.run));
+    if (hook.length > 0 && !rs.some((r) => runs.includes(r.run) && r.dsp?.used))
+      out.push({
+        file,
+        runs: new Set(hook.map((r) => r.run)).size,
+        calls: [...new Set(hook.flatMap((r) => r.dsp.calls))],
+      });
+  }
+  return out;
+};
+
 export const testsReport = (records, { top = 10, lastRuns = 3 } = {}) => {
-  const lines = [`slowest tests by median over runs (${records.length} records)`];
+  const lines = [
+    `slowest tests by median over runs (${records.filter((r) => r.type !== 'unattributed').length} records)`,
+  ];
   for (const t of slowestTests(records, top))
     lines.push(`  ${(t.medianMs / 1000).toFixed(1).padStart(8)} s  x${t.runs}  ${t.file}  ${t.name}`);
   const flaky = flakyTests(records);
@@ -87,6 +123,11 @@ export const testsReport = (records, { top = 10, lastRuns = 3 } = {}) => {
   const unused = unusedDsp(records, lastRuns);
   lines.push(`declared sharc, no DSP use in the last ${lastRuns} runs (${unused.length})`);
   for (const f of unused.slice(0, top)) lines.push(`  ${f.tests} tests  ${f.file}`);
+  const hooks = hookDspFiles(records, lastRuns);
+  lines.push(
+    `DSP used only outside a test (hooks, reused runtime, concurrent tests; not a candidate) (${hooks.length})`,
+  );
+  for (const f of hooks.slice(0, top)) lines.push(`  ${f.file}  ${f.calls.join(', ')}`);
   return lines.join('\n');
 };
 
@@ -120,5 +161,5 @@ export const readTestFiles = (worktrees, since, fs = { readdirSync, readFileSync
     for (const d of list(join(out, 'runs/nx'))) if (!d.endsWith('.log')) read(join(out, 'runs/nx', d, 'tests.jsonl'));
     for (const f of list(join(out, 'test-events'))) if (/\.jsonl(\.1)?$/.test(f)) read(join(out, 'test-events', f));
   }
-  return parseTestRecords(texts).filter((r) => r.end >= since);
+  return parseTestRecords(texts).filter((r) => (r.end ?? r.at) >= since);
 };
