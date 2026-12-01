@@ -62,8 +62,9 @@ const lsof = (pids) =>
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // `sampleMs` apart: two CPU samples give the busy share.
-// `cwdCache`: the previous result's `cwds`, so lsof only asks for new pids.
-export const collectDeps = async (sampleMs = 500, cwdCache = {}) => {
+// `cwds`: the previous result's `cwds`, so lsof only asks for new pids; `lsof: false` asks for none (the sampler's
+// cheap ticks).
+export const collectDeps = async (sampleMs = 500, { cwds: cwdCache = {}, lsof: askLsof = true } = {}) => {
   const before = os.cpus();
   const ps = spawnSync('ps', ['-Ao', 'pid,ppid,pcpu,rss,etime,command'], {
     encoding: 'utf8',
@@ -79,7 +80,9 @@ export const collectDeps = async (sampleMs = 500, cwdCache = {}) => {
     ps,
     self: process.pid,
     worktrees: listWorktrees(),
-    cwds: resolveCwds(parsePs(ps), cwdCache),
+    cwds: resolveCwds(parsePs(ps), cwdCache, askLsof ? lsof : () => ''),
+    commonDir,
+    statusDir: path.join(commonDir ? path.dirname(commonDir) : '.', 'out', 'status'),
     slotDir: process.env.DIGI_EMU_SLOT_DIR ?? path.join(commonDir ?? '.git', 'emu-slots'),
     // benchlock keeps its holders in the main checkout.
     benchDir: path.join(commonDir ? path.dirname(commonDir) : '.', 'out', '.benchlock.d'),

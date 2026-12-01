@@ -1,0 +1,144 @@
+// Tasks for the timeline: completed ones from each lane's Nx task history, running and waiting ones from the samples
+// (slot holders and waiter tickets), with the emulator slot wait that came before a run.
+
+// First colon splits the project from the target (targets such as `check:ui` keep theirs).
+const targetOf = (id) => id.slice(id.indexOf(':') + 1);
+
+// The colour class of a task: coupled or zero-DSP device, Rust test, Python, TS test, lint/check, build.
+// `mode` is the DSP mode seen for a device target in a slot (`zero` or `sharc`).
+export const kindOf = (id, mode) => {
+  const t = targetOf(id);
+  if (/^test-device/.test(t)) return mode === 'sharc' ? 'coupled' : 'device';
+  if (/^(rust-tests|test-dsp|test-assembly)/.test(t)) return 'rust';
+  if (/^(python|py-|pytest)/.test(t)) return 'python';
+  if (/^(test-host|test-wasm|test|vitest)/.test(t)) return 'ts';
+  if (
+    /^(lint|fmt|rust-fmt|rust-clippy|typecheck|check|layers|device-|runtime-|env-|key-|fixed-|windows-|test-source|vitest-host|project-flow)/.test(
+      t,
+    )
+  )
+    return 'lint';
+  if (/(build|package|compile|pack|assets)/.test(t)) return 'build';
+  return 'other';
+};
+
+// The finished tasks of `lanes` ([{ lane, runs }] from readLanes) since `sinceMs`.
+export const completedTasks = (lanes, sinceMs, modes = {}) =>
+  lanes.flatMap(({ lane, runs }) =>
+    runs
+      .filter((r) => r.start + r.ms >= sinceMs)
+      .map((r) => ({
+        lane,
+        id: r.id,
+        kind: kindOf(r.id, modes[r.id]),
+        start: r.start,
+        end: r.start + r.ms,
+        state: r.code === 0 ? 'done' : 'failed',
+        source: 'history',
+      })),
+  );
+
+const key = (lane, target) => `${lane ?? ''}|${target}`;
+
+// Slot waits and slot runs from a series of samples (time order): which lane waited for which target from when to when,
+// and the span each target held a slot. A wait that has not ended has `to` undefined; so has a running span.
+export const spansFromSamples = (samples) => {
+  const waits = new Map(); // key -> open wait
+  const runs = new Map(); // key -> open run span
+  const doneWaits = [];
+  const doneRuns = [];
+  const modes = {};
+  for (const s of samples) {
+    const nowWaiting = new Set();
+    const nowRunning = new Set();
+    for (const w of s.waiting) {
+      if (!w.target) continue;
+      const k = key(w.lane, w.target);
+      nowWaiting.add(k);
+      modes[w.target] = w.mode;
+      if (!waits.has(k)) waits.set(k, { lane: w.lane, target: w.target, from: s.at - w.waitedS * 1000, last: s.at });
+      else waits.get(k).last = s.at;
+    }
+    for (const h of s.slots) {
+      if (!h.target) continue;
+      const k = key(h.lane, h.target);
+      nowRunning.add(k);
+      modes[h.target] = h.mode;
+      const start = s.at - h.ageS * 1000;
+      if (!runs.has(k)) runs.set(k, { lane: h.lane, target: h.target, start, last: s.at, mode: h.mode });
+      else runs.get(k).last = s.at;
+      const w = waits.get(k);
+      if (w) {
+        doneWaits.push({ lane: w.lane, target: w.target, from: w.from, to: Math.max(w.from, start) });
+        waits.delete(k);
+      }
+    }
+    for (const [k, w] of [...waits])
+      if (!nowWaiting.has(k) && !nowRunning.has(k)) {
+        doneWaits.push({ lane: w.lane, target: w.target, from: w.from, to: w.last });
+        waits.delete(k);
+      }
+    for (const [k, r] of [...runs])
+      if (!nowRunning.has(k)) {
+        doneRuns.push({ ...r, end: r.last });
+        runs.delete(k);
+      }
+  }
+  return {
+    modes,
+    waits: [...doneWaits, ...[...waits.values()].map((w) => ({ lane: w.lane, target: w.target, from: w.from }))],
+    runs: [...doneRuns, ...[...runs.values()].map((r) => ({ ...r }))],
+  };
+};
+
+const TOLERANCE_MS = 15_000;
+
+// Timeline tasks: history tasks with the wait before them, plus the slot spans the history has not recorded yet
+// (running now, or in a run that has not ended: Nx writes its history when the run ends).
+export const mergeTasks = ({ completed, spans, now }) => {
+  const waitOf = (lane, id, start, end) =>
+    spans.waits.find((w) => w.lane === lane && w.target === id && w.from >= start - TOLERANCE_MS && w.from <= end);
+  const tasks = completed.map((t) => {
+    const w = waitOf(t.lane, t.id, t.start, t.end);
+    return w ? { ...t, waitMs: Math.min((w.to ?? now) - w.from, t.end - t.start) } : t;
+  });
+  const known = (lane, id, start, end) =>
+    completed.some(
+      (t) => t.lane === lane && t.id === id && t.start <= end + TOLERANCE_MS && t.end >= start - TOLERANCE_MS,
+    );
+  for (const r of spans.runs) {
+    const w = spans.waits.find(
+      (x) =>
+        x.lane === r.lane && x.target === r.target && x.to !== undefined && Math.abs(x.to - r.start) < TOLERANCE_MS,
+    );
+    const start = w ? w.from : r.start;
+    const end = r.end;
+    if (known(r.lane, r.target, start, end ?? now)) continue;
+    tasks.push({
+      lane: r.lane,
+      id: r.target,
+      kind: kindOf(r.target, r.mode),
+      start,
+      end,
+      state: end === undefined ? 'running' : 'done',
+      waitMs: w ? w.to - w.from : 0,
+      source: 'slot',
+    });
+  }
+  for (const w of spans.waits)
+    if (
+      w.to === undefined &&
+      !spans.runs.some((r) => r.lane === w.lane && r.target === w.target && r.end === undefined)
+    )
+      tasks.push({
+        lane: w.lane,
+        id: w.target,
+        kind: kindOf(w.target, spans.modes[w.target]),
+        start: w.from,
+        end: undefined,
+        state: 'waiting',
+        waitMs: now - w.from,
+        source: 'slot',
+      });
+  return tasks.filter((t) => t.start !== undefined).sort((a, b) => a.start - b.start);
+};
