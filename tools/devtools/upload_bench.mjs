@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Throughput of the digikit upload (BEGIN/DATA/END) and VERIFY against a running emulator, through its control socket, split into what the emulator costs
-// (guest instructions, the real-time factor of the run) and what the protocol costs (round trips, polling). A dev tool: tools/devtools/upload_bench.py starts
-// the daemon and runs this. By hand:
+// (guest instructions, the real-time factor of the run) and what the protocol costs (round trips, polling). A dev tool: `node tools/devtools/emu_live.mjs --device dn2 --run-dir DIR`
+// starts the daemon and prints its socket. Then:
 //
 //     node tools/devtools/upload_bench.mjs SOCKET [--bytes N] [--chunk N] [--runs N] [--verify-piece N] [--depth N] [--path P] [--check-sizes N,N,...]
 //

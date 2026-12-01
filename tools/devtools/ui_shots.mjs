@@ -1936,7 +1936,7 @@ const SCENES = [
     },
   },
   {
-    // over a running emulator: `--url http://127.0.0.1:5298/live.html` (live.vite.config.ts, tools.devtools.emu_live); the drawer follows its real runtime log
+    // over a running emulator: `--url http://127.0.0.1:5298/live.html` (live.vite.config.ts, tools/devtools/emu_live.mjs); the drawer follows its real runtime log
     name: 'log-live',
     q: 'page=emulator&log=1',
     size: WIDE,

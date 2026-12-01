@@ -313,10 +313,41 @@ def analyse_file(wav: Path, out: Path, events_path: Path | None) -> int:
     return 0
 
 
+SCREENSHOT = 0x04  # the stock MidiRpc Screenshot; `wb screen` is the general tool (tools/devtools/wb_screen.mjs)
+SCREEN_HEADER = bytes.fromhex(
+    "01 0080 0040 00000400".replace(" ", "")
+)  # format 1, u16 width 128, u16 height 64, u32 length 1024 (big endian)
+
+
+def rtmidi_screenshot(mi: Any, mo: Any, wait: float = 3.0, seq: int = 1) -> bytes:
+    """The 1024 OLED shadow-buffer bytes from the firmware's Screenshot reply, over the open rtmidi ports."""
+    from tools.device import devrpc
+
+    while mi.get_message():
+        pass
+    mo.send_message(list(devrpc.build_request(SCREENSHOT, seq=seq)))
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        m = mi.get_message()
+        if not m:
+            time.sleep(0.003)
+            continue
+        parsed = devrpc.parse_reply(bytes(m[0]))
+        if parsed and parsed[0] == SCREENSHOT:
+            payload = parsed[1]
+            if (
+                payload[: len(SCREEN_HEADER)] != SCREEN_HEADER
+                or len(payload) != len(SCREEN_HEADER) + 1024
+            ):
+                raise ValueError(f"unexpected Screenshot reply ({len(payload)} bytes)")
+            return payload[len(SCREEN_HEADER) :]
+    raise TimeoutError("no Screenshot reply from the device")
+
+
 def run_device(args: argparse.Namespace, out: Path, steps: list[Step]) -> int:
     import sounddevice
 
-    from tools.device.dkscreen import png_of, rtmidi_screenshot
+    from tools.control.digi_client import oled_png
     from tools.device.dkupload import RtMidiTransport, Uploader, UploadError
 
     keymap = load_key_map(args.device)
@@ -397,7 +428,7 @@ def run_device(args: argparse.Namespace, out: Path, steps: list[Step]) -> int:
                     seq += 1
                     name = s.name or f"shot-{seq}"
                     events.append({"t": now(), "kind": "shot", "name": name})
-                    png = png_of(rtmidi_screenshot(t.mi, t.mo, seq=seq))
+                    png = oled_png(rtmidi_screenshot(t.mi, t.mo, seq=seq), 4)
                     (out / f"{name}.png").write_bytes(png)
                     print(out / f"{name}.png", flush=True)
             time.sleep(args.tail)

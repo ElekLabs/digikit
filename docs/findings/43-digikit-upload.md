@@ -151,7 +151,7 @@ Verdict: **possible, not needed for modules, worth it only for samples; two to t
 ## Upload speed in the emulator, and what limits it (lane perf-upload, 2026-10-22) **[D]**
 
 The desktop workbench took 90 s to upload a 7.7 MiB sample (8.07 MB native file) to the emulated Digitone II's digikit store and 29 s to VERIFY it. Marks
-as above; nothing ran on a device. The tools are kept: `tools/devtools/upload_bench.py` (one free-running coupled daemon with the runtime, then
+as above; nothing ran on a device. The tools are kept (the Python starter `upload_bench.py` is gone: start the daemon with `tools/devtools/emu_live.mjs`): (one free-running coupled daemon with the runtime, then
 `upload_bench.mjs` for the digikit store on the DN2 or `upload_bench_rpc.mjs` for the stock +Drive write on the DT2). Every number below is a paired run on a
 machine that other lanes were using (load average 20 to 30 on 16 cores), so compare guest instructions, real-time factors and paired wall times, not wall
 times from different hours. `status` gives the guest `icount`, the instructions skipped as idle, the emulated audio seconds (the model's clock: 132 M
