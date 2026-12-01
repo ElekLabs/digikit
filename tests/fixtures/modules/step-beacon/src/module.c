@@ -6,7 +6,7 @@
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_module_ctx_add_fx(ctx, DK_FX_ID_BEACON, "Step beacon", "BCN");
+    dk_fx_add(ctx, DK_FX_ID_BEACON, "Step beacon", "BCN");
     return DK_OK;
 }
 

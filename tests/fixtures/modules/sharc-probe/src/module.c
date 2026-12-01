@@ -6,7 +6,7 @@
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_module_ctx_add_fx(ctx, DK_FX_ID_PROBE, "SHARC probe", "PRB");
+    dk_fx_add(ctx, DK_FX_ID_PROBE, "SHARC probe", "PRB");
     return DK_OK;
 }
 

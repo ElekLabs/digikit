@@ -3,7 +3,7 @@ id = "test/lfo-shape"
 version = "0.1.0"
 name = "LFO shape"
 category = "test"
-type = "service"
+type = "lfo-shape"
 author = "digikit"
 status = "experimental"
 summary = "Test fixture: emits one lfo_shape record with dk_record_add; no firmware effect."
@@ -24,10 +24,10 @@ id = "shape"
 
 # The record block `init` commits: the register section header (16 bytes) and one record (80 bytes).
 [uses.dt2]
-record_bytes = 96
+"core.arena" = 96
 
 [uses.dn2]
-record_bytes = 96
+"core.arena" = 96
 
 # C, built by `patchkit build`; the runtime loads it from the card store.
 [[object]]

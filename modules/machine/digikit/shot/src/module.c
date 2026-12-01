@@ -42,37 +42,37 @@ static int32_t init(dk_module_ctx *ctx)
     dk_settings *settings;
     int32_t r;
 
-    dk_machine *m = dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_SHOT, "SHOT", "SHT");
+    dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_SHOT, "SHOT", "SHT");
     /* SMP: the pool entry that plays, 0 .. 15 (turn: steps through the pool; p-lockable; a modulated word above 15 selects 15; an empty entry plays the nearest published one below it, else above).
        START and END: 0 .. 127 spread over the whole sample (127 is its last frame boundary). PLAY: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (default); .L loops
        START .. END (the glyph is the stock PLAY knob on the Digitakt II).
        PITCH: 64 is the played note unchanged, each unit is 0.375 semitones, so 0 .. 127 is -24 .. +23.6 semitones.
        The words are in the order of SHOT_P_*: SMP, START, END, PLAY, PITCH. */
     dk_page *knobs = dk_machine_add_page(m, "SHOT", "SHT");
-    dk_param *smp = dk_page_add_param(knobs, "Sample", "SMP", SHOT_D_SMP);
-    dk_param_range(smp, 0, 15);
-    dk_param_latched(smp);
-    dk_param_on_click(smp, shot_smp_click, 0);
-    dk_param *start = dk_page_add_param(knobs, "Start", "START", SHOT_D_START);
-    dk_param *end = dk_page_add_param(knobs, "End", "END", SHOT_D_END);
-    dk_param *play = dk_page_add_param(knobs, "Play", "PLAY", SHOT_D_PLAY);
-    dk_param_range(play, 0, 3);
-    dk_param_glyph(play, DK_GLYPH_PLAY);
-    dk_param *pitch = dk_page_add_param(knobs, "Pitch", "TUNE", SHOT_D_PITCH);
+    dk_param *smp = dk_machine_page_add_param(knobs, "Sample", "SMP", SHOT_D_SMP);
+    dk_machine_param_set_range(smp, 0, 15);
+    dk_machine_param_set_latched(smp);
+    dk_machine_param_on_click(smp, shot_smp_click, 0);
+    dk_param *start = dk_machine_page_add_param(knobs, "Start", "START", SHOT_D_START);
+    dk_param *end = dk_machine_page_add_param(knobs, "End", "END", SHOT_D_END);
+    dk_param *play = dk_machine_page_add_param(knobs, "Play", "PLAY", SHOT_D_PLAY);
+    dk_machine_param_set_range(play, 0, 3);
+    dk_machine_param_set_glyph(play, DK_GLYPH_PLAY);
+    dk_param *pitch = dk_machine_page_add_param(knobs, "Pitch", "TUNE", SHOT_D_PITCH);
 
     dk_page *controls = dk_machine_add_page(m, "SHOT", "SHT");
-    dk_page_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);
-    dk_page_bind(controls, pitch, 0);
-    dk_page_bind(controls, play, 1);
-    dk_page_bind(controls, smp, 3);
-    dk_page_bind(controls, start, 4);
-    dk_page_bind(controls, end, 7);
+    dk_machine_page_set_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);
+    dk_machine_page_bind(controls, pitch, 0);
+    dk_machine_page_bind(controls, play, 1);
+    dk_machine_page_bind(controls, smp, 3);
+    dk_machine_page_bind(controls, start, 4);
+    dk_machine_page_bind(controls, end, 7);
 
     dk_page *wave = dk_machine_add_page(m, "SHOT WAVE", "SHT");
-    dk_page_canvas(wave, DK_PAGE_WIDE_CANVAS, range_draw, range_event, 0);
-    dk_page_bind(wave, start, 4);
-    dk_page_bind_local(wave, 0, 6);
-    dk_page_bind(wave, end, 7);
+    dk_machine_page_set_canvas(wave, DK_PAGE_WIDE_CANVAS, range_draw, range_event, 0);
+    dk_machine_page_bind(wave, start, 4);
+    dk_machine_page_bind_local(wave, 0, 6);
+    dk_machine_page_bind(wave, end, 7);
 
     r = dk_sample_pool_open(ctx, &pool);
     if (r != DK_OK)
@@ -102,7 +102,7 @@ static void smp_pick(void *arg, int32_t index)
 {
     int32_t rc;
     (void)arg;
-    rc = dk_param_set(click_track, SHOT_P_SMP, index << 8);
+    rc = dk_machine_param_set(click_track, SHOT_P_SMP, index << 8);
     if (rc == DK_PARAM_E_HELD)
         dk_ui_toast(g_ui, "RELEASE TRIG TO SET SMP");
     else if (rc < 0)
@@ -118,7 +118,7 @@ static void shot_smp_click(void *arg, uint32_t track)
     int32_t raw;
     (void)arg;
     click_track = track;
-    raw = dk_param_get(track, SHOT_P_SMP);
+    raw = dk_machine_param_get(track, SHOT_P_SMP);
     dk_sample_picker_open_pool(DK_PARAM_IS_ERROR(raw) || raw < 0 ? -1 : (int32_t)(raw >> 8),
                                smp_pick, 0);
 }
