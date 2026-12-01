@@ -30,3 +30,11 @@ def test_conflicting_reset_fact_is_an_error():
 def test_missing_reset_table_is_an_error():
     with pytest.raises(ValueError, match="no ADSP-2156x"):
         parse_reset_tables("not a reset register extraction")
+
+
+def test_generic_dde_rows_give_way_to_the_numbered_instance():
+    text = (
+        "0x31026108 DDE_CFG DDE Configuration Register 0x00000220\n"
+        "0x31026108 DMA35_CFG DMA35 Configuration Register 0x00000000\n"
+    )
+    assert parse_reset_tables(text) == {0x31026108: (0, "DMA35_CFG")}
