@@ -9,7 +9,7 @@ Layout (the template is `services/shortcuts`, see its README for the pattern):
 ```text
 src/fx.rs         the owner `Fx`: the builder collection and the guard memory (private), `Provider` (start, detach), `Ticker` and `Describe` (cap, table_check, describe) in one block each
 src/records.rs    the `Records` part of the owner (begin, commit, check, apply) and the free `validate`, the entry that `patchkit records --check` calls
-src/builder.rs    the builder calls (`dk_module_ctx_add_fx`, `dk_fx_add_page`, `dk_page_add_fx_param`, `dk_fx_routes`, `dk_fx_mix`): `Builder` holds the collection of one module's
+src/builder.rs    the builder calls (`dk_fx_add`, `dk_fx_add_page`, `dk_fx_page_add_param`, `dk_fx_set_routes`, `dk_fx_set_mix`): `Builder` holds the collection of one module's
                   `init` and the gate, lowers it to the effect records and declares the route flags and defaults at the commit; the owner gives it out with `Fx::builder()`
 src/rule.rs       the rule for the effect records (`effects`), shared by `Records::check` and `validate`
 src/dsp/          the effect rows of the DSP loader (`mod.rs`) and the `DspPart` of the owner (`part.rs`: check_sections, check_rows, claim, release, clear, row_step, attribute, diag)

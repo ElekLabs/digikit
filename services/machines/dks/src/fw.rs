@@ -1,6 +1,6 @@
 //! The firmware calls of the machines service file: `DkFw`, the firmware's parameter page as the service reaches it (`dkrt_abi::fw::Fw`; the page's vtable slots as
 //! `RuntimeFw` did, the same offsets, and the three firmware functions through the `dkfw` crate, whose names `patchkit pack` turns into `dk_fw_` imports that the port file
-//! resolves), and the entries that use it: the page's key and turn (called by the hooks), and the exports `dk_param_get` and `dk_param_set`. A host build has no firmware, and a firmware function that is not bound (address 0, `guard.rs`):
+//! resolves), and the entries that use it: the page's key and turn (called by the hooks), and the exports `dk_machine_param_get` and `dk_machine_param_set`. A host build has no firmware, and a firmware function that is not bound (address 0, `guard.rs`):
 //! the calls are no-ops with the neutral answer.
 use core::ptr::read_volatile;
 use dkrt_abi::fw::{Fw, MODE_KEYS};
@@ -139,8 +139,8 @@ pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8,
     }
 }
 
-/// The tick of the file (the UI task, once per pass; `tick =` of `service!`): the click that waits runs outside the owner, so its callback may call `dk_param_get` and
-/// `dk_param_set`, which enter it (SHOT's open-picker reads the current slot). The owner only takes the click; before `init` and after `fini` there is none.
+/// The tick of the file (the UI task, once per pass; `tick =` of `service!`): the click that waits runs outside the owner, so its callback may call `dk_machine_param_get` and
+/// `dk_machine_param_set`, which enter it (SHOT's open-picker reads the current slot). The owner only takes the click; before `init` and after `fini` there is none.
 pub unsafe extern "C" fn tick(_ctx: *mut u8) {
     click_tick(|click| click.run());
 }
@@ -187,19 +187,19 @@ pub fn list_copy_target(_: &dkrt_svc_machines::machines::Machines) -> u32 {
     dks_list_copy as *const () as usize as u32
 }
 
-/// `dk_param_get` (an `[[export]]` of the file): the value of a parameter word in the flow of a click. Without an owner there is no flow (`E_STATE`).
+/// `dk_machine_param_get` (an `[[export]]` of the file): the value of a parameter word in the flow of a click. Without an owner there is no flow (`E_STATE`).
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_param_get(track: u32, word: u32) -> i32 {
+pub unsafe extern "C" fn dk_machine_param_get(track: u32, word: u32) -> i32 {
     param_get(DkFw::new, track, word)
 }
 
-/// `dk_param_set`, as `dk_param_get`.
+/// `dk_machine_param_set`, as `dk_machine_param_get`.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_param_set(track: u32, word: u32, raw: i32) -> i32 {
+pub unsafe extern "C" fn dk_machine_param_set(track: u32, word: u32, raw: i32) -> i32 {
     param_set(DkFw::new, track, word, raw)
 }
 
-/// `dk_param_get` over any `Fw` made from the token: the owner resolves the target, the page is read outside it.
+/// `dk_machine_param_get` over any `Fw` made from the token: the owner resolves the target, the page is read outside it.
 pub unsafe fn param_get<F: Fw>(make: impl FnOnce(&Outside) -> F, track: u32, word: u32) -> i32 {
     crate::DK_SVC_OWNER
         .step(
@@ -213,7 +213,7 @@ pub unsafe fn param_get<F: Fw>(make: impl FnOnce(&Outside) -> F, track: u32, wor
         .unwrap_or(paramapi::E_STATE)
 }
 
-/// `dk_param_set` over any `Fw` made from the token, as `param_get`: the stock setter fires hooks, which find the owner idle.
+/// `dk_machine_param_set` over any `Fw` made from the token, as `param_get`: the stock setter fires hooks, which find the owner idle.
 pub unsafe fn param_set<F: Fw>(
     make: impl FnOnce(&Outside) -> F,
     track: u32,

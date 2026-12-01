@@ -94,8 +94,8 @@ fn fxsend_state() -> &'static mut crate::fxsend::SendState {
     unsafe { &mut *core::ptr::addr_of_mut!(crate::fxsend::DKRT_FXS) }
 }
 
-const MASTER: u8 = dkneeds::page::DK_ROUTE_MASTER as u8;
-const SEND: u8 = dkneeds::page::DK_ROUTE_SEND as u8;
+const MASTER: u8 = dkheader::page::DK_ROUTE_MASTER as u8;
+const SEND: u8 = dkheader::page::DK_ROUTE_SEND as u8;
 const BOTH: u8 = MASTER | SEND;
 
 /// What the steps showed.

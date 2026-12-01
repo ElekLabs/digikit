@@ -19,7 +19,7 @@ src/native_page/  the native callback pages: `PageTable` (the owner holds it), t
 src/list.rs       the machine list the firmware's list builder copies and the rank pairs of the sort comparator, built in `start` from the stock order and the rows' positions; the owner
                   gives the four list patches their bytes (`list_bytes`, `list_end`, `list_start`)
 dks/              the service file: `lib.rs` (the `service!` call), `hooks.rs` and `hooks-*.s` (the machine framework's hooks), `fw.rs` (the firmware calls, the page's key and turn
-                  entries, `dk_param_get`, `dk_param_set`), `native.rs` (the native pages over the firmware: the view, the stock draw routines, the content's callbacks, and the entries
+                  entries, `dk_machine_param_get`, `dk_machine_param_set`), `native.rs` (the native pages over the firmware: the view, the stock draw routines, the content's callbacks, and the entries
                   `dks_native_*` that the page hooks call), `builder.rs` (the builder exports, which reach the owner), `gen_exports.rs` (generated)
 tests/            host tests over `FakeCore`: `state.rs` (the owner), `records.rs`, `build.rs`, `assign.rs`, `guard.rs`, `file.rs` (the file's code over the cell), `contract.rs` (the
                   shared suite on both profiles through `provider_contract`, and the placeholder and parking cases over its `Lifecycle`)
@@ -45,8 +45,8 @@ under the interrupt mask), `DKRT_VROWS` and `DKRT_GUARD` (read by words: a task 
 The registry state moved into the owner in E1 step 4 (it was the static `DKRT_REG`; no tool reads it by symbol any more). The free functions of `unload.rs`, `parking.rs`, `check.rs`, `apply.rs` and
 `build/` take the registry state from the owner's methods.
 
-Without an owner (before `init` made it, after `fini`) the file's calls answer the neutral way: a builder call returns null or does nothing, `dk_param_get` and
-`dk_param_set` answer `E_STATE` (no flow), the key hook passes the event and the turn hook consumes nothing. The turn hook ends the click flow in the owner, then runs the page's
+Without an owner (before `init` made it, after `fini`) the file's calls answer the neutral way: a builder call returns null or does nothing, `dk_machine_param_get` and
+`dk_machine_param_set` answer `E_STATE` (no flow), the key hook passes the event and the turn hook consumes nothing. The turn hook ends the click flow in the owner, then runs the page's
 native handler outside it (a handler may call back into the file).
 
 A failed `start` (no usable `rows_info` for the device) leaves nothing: the file is refused with `E_NO_REGISTRY` and the cell stays empty. ColdFire rule: an if chain, not

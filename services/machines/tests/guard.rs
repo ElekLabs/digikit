@@ -335,7 +335,7 @@ fn without_the_table_of_the_dsp_the_service_has_no_voice_rows_and_the_table_stil
     let mut other = FakeCore::new();
     other
         .info_tables
-        .push((dkneeds::keys::name_hash("dyndsp_info"), vec![0u32; 16]));
+        .push((dkheader::name_hash("dyndsp_info"), vec![0u32; 16]));
     unsafe { assert!(dkrt_svc_machines::dsp::dyndsp(&other).is_null()) };
     drop(lock);
 }

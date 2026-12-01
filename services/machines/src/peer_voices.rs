@@ -3,7 +3,7 @@
 //! unloads. The host reads the type of each track from the stock frame in every block and plays the voice installed for it, as the DSP host
 //! reads the voice rows (`dsp/`): the service selects no track and binds nothing. The host owns the placed code and the transport; the table
 //! owns the installation of each module and the payload until the host has taken it.
-use dkneeds::peer_voice::{valid_code_len, Header, HEADER_BYTES};
+use dkheader::peer_voice::{valid_code_len, Header, HEADER_BYTES};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{ConsumerId, Status};
 use dkrt_sdk::voice_host::{Step, VoiceHost};

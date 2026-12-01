@@ -6,7 +6,7 @@ use dkrt_sdk::api::{self, ParamClickFn};
 use dkrt_svc_rt::ImportCore;
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_module_ctx_add_machine(
+pub unsafe extern "C" fn dk_machine_add(
     ctx: *mut u8,
     index: u32,
     name: *const u8,
@@ -35,7 +35,7 @@ pub unsafe extern "C" fn dk_machine_add_page(
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_page_add_param(
+pub unsafe extern "C" fn dk_machine_page_add_param(
     p: *mut u8,
     name: *const u8,
     short_name: *const u8,
@@ -50,22 +50,26 @@ pub unsafe extern "C" fn dk_page_add_param(
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_param_range(prm: *mut u8, min: u32, max: u32) {
+pub unsafe extern "C" fn dk_machine_param_set_range(prm: *mut u8, min: u32, max: u32) {
     crate::DK_SVC_OWNER.with(|m| m.builder().param_range(&ImportCore, prm, min, max));
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_param_glyph(prm: *mut u8, glyph: u32) {
+pub unsafe extern "C" fn dk_machine_param_set_glyph(prm: *mut u8, glyph: u32) {
     crate::DK_SVC_OWNER.with(|m| m.builder().param_glyph(&ImportCore, prm, glyph));
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_param_latched(prm: *mut u8) {
+pub unsafe extern "C" fn dk_machine_param_set_latched(prm: *mut u8) {
     crate::DK_SVC_OWNER.with(|m| m.builder().param_latched(&ImportCore, prm));
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_param_on_click(prm: *mut u8, f: Option<ParamClickFn>, arg: *mut u8) {
+pub unsafe extern "C" fn dk_machine_param_on_click(
+    prm: *mut u8,
+    f: Option<ParamClickFn>,
+    arg: *mut u8,
+) {
     crate::DK_SVC_OWNER.with(|m| {
         m.builder().param_on_click(
             &ImportCore,
@@ -77,7 +81,7 @@ pub unsafe extern "C" fn dk_param_on_click(prm: *mut u8, f: Option<ParamClickFn>
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_page_canvas(
+pub unsafe extern "C" fn dk_machine_page_set_canvas(
     p: *mut u8,
     flags: u32,
     draw: Option<api::PageDrawFn>,
@@ -97,11 +101,11 @@ pub unsafe extern "C" fn dk_page_canvas(
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_page_bind(p: *mut u8, prm: *mut u8, slot: u32) {
+pub unsafe extern "C" fn dk_machine_page_bind(p: *mut u8, prm: *mut u8, slot: u32) {
     crate::DK_SVC_OWNER.with(|m| m.builder().page_bind(&ImportCore, p, prm, slot));
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_page_bind_local(p: *mut u8, local: u32, slot: u32) {
+pub unsafe extern "C" fn dk_machine_page_bind_local(p: *mut u8, local: u32, slot: u32) {
     crate::DK_SVC_OWNER.with(|m| m.builder().page_bind_local(&ImportCore, p, local, slot));
 }

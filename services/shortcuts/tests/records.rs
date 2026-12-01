@@ -159,7 +159,10 @@ fn the_commit_writes_the_record_with_the_callbacks_as_image_offsets() {
     assert_eq!(bytes.len(), LEN_SHORTCUT as usize);
     assert_eq!(
         (word(&bytes, 0), word(&bytes, 4)),
-        (KIND_SHORTCUT, LEN_SHORTCUT)
+        (
+            dkrt_sdk::records::SERVICE_SHORTCUT,
+            KIND_SHORTCUT << 16 | LEN_SHORTCUT
+        )
     );
     let b = &bytes[8..];
     assert_eq!(&b[at::ID..at::ID + 5], b"hint\0");
@@ -562,7 +565,7 @@ fn the_records_of_a_module_become_bindings_in_file_order() {
     // the loader walks the consumer's records of the kind, in file order, after its attach
     let sec = section(&bytes, 3);
     let consumer = unsafe { Consumer::of_section(ConsumerId::new(2), sec.as_ptr(), BASE) };
-    for body in consumer.records(KIND_SHORTCUT) {
+    for body in consumer.records(dkrt_sdk::records::SERVICE_SHORTCUT, KIND_SHORTCUT) {
         Records::apply(&mut s, &core, KIND_SHORTCUT, body, &consumer).unwrap();
     }
     let table = s.table();

@@ -12,7 +12,10 @@ use crate::slots::Slots;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_abi::provider::Consumer;
-use dkrt_sdk::records::{KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM};
+use dkrt_sdk::records::{
+    KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM, SERVICE_ACTION, SERVICE_MACHINE,
+    SERVICE_PAGE, SERVICE_PARAM,
+};
 use dkrt_sdk::*;
 use dkrt_svc_rows::rows_info::{w, RegState, MACH_TEXT};
 
@@ -67,7 +70,7 @@ impl Applied {
         // a machine whose key has no run-time type number (none assigned, or one outside the range) is refused before any row is written, as `ck_rows` does at load: the rows are
         // indexed by the number
         let mut refused = OK;
-        for body in consumer.records(KIND_MACHINE) {
+        for body in consumer.records(SERVICE_MACHINE, KIND_MACHINE) {
             let b = body.as_ptr();
             if refused == OK {
                 let t = crate::assign::resolve(core, rd32(b));
@@ -87,7 +90,7 @@ impl Applied {
         let mut codes = [0u32; MAX_PARAM];
         let mut rows = [0usize; MAX_PARAM]; // the file's parameter i sits in row rows[i]
         let mut np = 0usize;
-        for body in consumer.records(KIND_PARAM) {
+        for body in consumer.records(SERVICE_PARAM, KIND_PARAM) {
             let b = body.as_ptr();
             let mut k = 0;
             while k < MAX_PARAM && s.param_owner[k] != 0 {
@@ -118,7 +121,7 @@ impl Applied {
         }
         // click actions: the callback's address is the module's load address plus its image offset
         let mut ai = 0usize;
-        for body in consumer.records(KIND_ACTION) {
+        for body in consumer.records(SERVICE_ACTION, KIND_ACTION) {
             let b = body.as_ptr();
             slots.set(rows[rd32(b) as usize], base + rd32(b.add(4)));
             if let Some(a) = args {
@@ -128,7 +131,7 @@ impl Applied {
         }
         // pages (on a device whose machine pages register before their machine): the machine is published below, so they sit unused until then
         let slot_base = iw(inf, w::SLOT_BASE);
-        for body in consumer.records(KIND_PAGE) {
+        for body in consumer.records(SERVICE_PAGE, KIND_PAGE) {
             let b = body.as_ptr();
             let mut k = 0;
             while k < MAX_PAGE && s.page_owner[k] != 0 {
@@ -186,7 +189,7 @@ impl Applied {
         }
         // machines
         let knobs = iw(inf, w::KNOBS) as usize;
-        for body in consumer.records(KIND_MACHINE) {
+        for body in consumer.records(SERVICE_MACHINE, KIND_MACHINE) {
             let b = body.as_ptr();
             let t = crate::assign::resolve(core, rd32(b));
             let clone = rd32(b.add(4));
@@ -266,8 +269,11 @@ impl Applied {
         let mut count = 0;
         for (index, code) in codes[..np].iter().enumerate() {
             let mut owned = false;
-            for (k, offset) in [(KIND_MACHINE, 20), (KIND_PAGE, 4)] {
-                for body in consumer.records(k) {
+            for (service, k, offset) in [
+                (SERVICE_MACHINE, KIND_MACHINE, 20),
+                (SERVICE_PAGE, KIND_PAGE, 4),
+            ] {
+                for body in consumer.records(service, k) {
                     let row = body.as_ptr();
                     if rd32(row) == machine {
                         for j in 0..8 {

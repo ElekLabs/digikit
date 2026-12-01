@@ -18,6 +18,9 @@ conflicts = []
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
 
+# What the service owns (docs/plans/extensibility.md section 6): no record kind and no pool. The track table stays on its DSP section; the unit a track-table group
+# claims is an open item of the design (section 7), so the service declares no pool yet.
+
 # The pointer slots of the sample-pool adapter (`[[slot]]` of its module.toml), for the devices with the SHARC DSP (a peer-backed device has none): the adapter calls a slot only when it is set; the file writes the address of its routine.
 [[fill]]
 slot = "pool_done"

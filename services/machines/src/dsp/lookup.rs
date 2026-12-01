@@ -9,7 +9,7 @@ const DYNDSP_NAME: &str = "dyndsp_info";
 
 /// The words of `dyndsp_info` (the DSP's voice registry and its area, from the image's info table); null without it.
 pub unsafe fn dyndsp<C: CoreApi>(core: &C) -> *const u32 {
-    let t = core.info(dkneeds::keys::name_hash(DYNDSP_NAME));
+    let t = core.info(dkheader::name_hash(DYNDSP_NAME));
     if t.is_null() || iw(t, I_MAGIC) != INFO_MAGIC {
         return core::ptr::null();
     }

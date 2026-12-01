@@ -140,7 +140,7 @@ unsafe fn from_info<C: CoreApi>(core: &C) -> Option<PoolFns> {
     }
     #[cfg(target_pointer_width = "32")]
     {
-        let t = core.info(dkneeds::keys::name_hash_bytes(INFO_NAME));
+        let t = core.info(dkheader::name_hash_bytes(INFO_NAME));
         if t.is_null() {
             return None;
         }
