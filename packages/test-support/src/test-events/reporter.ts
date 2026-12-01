@@ -17,38 +17,80 @@ export function worktreeRoot(from: string): string {
   return dir;
 }
 
+const GIT_TIMEOUT_MS = 2000;
+
 function headCommit(root: string): string | undefined {
-  const done = spawnSync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: root, encoding: 'utf8' });
+  const done = spawnSync('git', ['rev-parse', '--short=12', 'HEAD'], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: GIT_TIMEOUT_MS,
+  });
   return done.status === 0 ? done.stdout.trim() : undefined;
+}
+
+/** What the reporter writes through (an EventWriter in production; a test gives a fake). */
+export interface RecordSink {
+  write(record: object): void;
+}
+
+/** Observe-only inputs a test can replace. */
+export interface ReporterDeps {
+  env?: Record<string, string | undefined>;
+  sink?: RecordSink;
+  commit?: (root: string) => string | undefined;
+  warn?: (text: string) => void;
 }
 
 /**
  * Observe-only: appends one record per finished test to tests.jsonl (see record.ts). It asserts nothing and changes no
- * result; a write error is dropped. The DSP use and the declared device and mode arrive in the test's `meta`
- * (dsp-usage.ts).
+ * result. Every hook body is contained: the first failure logs one warning and disables the reporter for the rest of
+ * the run, so nothing here can throw into Vitest. The DSP use and the declared device and mode arrive in the test's
+ * `meta` (dsp-usage.ts).
  */
 export default class TestEventsReporter implements Reporter {
-  #writer: EventWriter;
-  #ctx: RunContext;
-  #root: string;
+  #sink: RecordSink | undefined;
+  #ctx: RunContext | undefined;
+  #root = '';
+  #off = false;
+  #warn: (text: string) => void;
 
-  constructor() {
-    const env = process.env;
-    this.#root = worktreeRoot(process.cwd());
-    this.#writer = new EventWriter(eventsFile(env, this.#root, process.pid));
-    this.#ctx = {
-      run: env.DIGI_RUN_DIR ? basename(env.DIGI_RUN_DIR) : `${process.pid}-${Date.now()}`,
-      lane: basename(this.#root),
-      commit: headCommit(this.#root),
-      task: taskOfEnv(env),
-    };
+  constructor(deps: ReporterDeps = {}) {
+    this.#warn = deps.warn ?? ((text) => console.warn(text));
+    this.#guard(() => {
+      const env = deps.env ?? process.env;
+      this.#root = worktreeRoot(process.cwd());
+      this.#sink = deps.sink ?? new EventWriter(eventsFile(env, this.#root, process.pid));
+      let commit: string | undefined;
+      try {
+        commit = (deps.commit ?? headCommit)(this.#root);
+      } catch {
+        commit = undefined;
+      }
+      this.#ctx = {
+        run: env.DIGI_RUN_DIR ? basename(env.DIGI_RUN_DIR) : `${process.pid}-${Date.now()}`,
+        lane: basename(this.#root),
+        commit,
+        task: taskOfEnv(env),
+      };
+    });
   }
 
-  onTestRunEnd(modules: readonly TestModule[]): void {
-    for (const module of modules) {
-      const usage = (module.meta() as Record<string, unknown>)[META_FILE_DSP] as DspUsage | undefined;
-      if (usage?.used) this.#writer.write(unattributedRecord(this.#ctx, this.#file(module), usage, Date.now()));
+  /** Runs one hook body; a failure warns once and turns the reporter off. */
+  #guard(body: () => void): void {
+    if (this.#off) return;
+    try {
+      body();
+    } catch (error) {
+      this.#off = true;
+      this.#warn(`test-events reporter disabled: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  #emit(make: (ctx: RunContext) => object | undefined): void {
+    this.#guard(() => {
+      const record = this.#sink && this.#ctx ? make(this.#ctx) : undefined;
+      if (record) this.#sink?.write(record);
+    });
   }
 
   #file(testCase: TestCase | TestModule): string {
@@ -57,25 +99,34 @@ export default class TestEventsReporter implements Reporter {
   }
 
   onTestModuleCollected(module: TestModule): void {
-    this.#writer.write(planRecord(this.#ctx, this.#file(module), [...module.children.allTests()].length, Date.now()));
+    this.#emit((ctx) => planRecord(ctx, this.#file(module), [...module.children.allTests()].length, Date.now()));
   }
 
   onTestCaseReady(testCase: TestCase): void {
-    this.#writer.write(startRecord(this.#ctx, this.#file(testCase), testCase.fullName, Date.now()));
+    this.#emit((ctx) => startRecord(ctx, this.#file(testCase), testCase.fullName, Date.now()));
+  }
+
+  onTestRunEnd(modules: readonly TestModule[]): void {
+    for (const module of modules) {
+      this.#emit((ctx) => {
+        const usage = (module.meta() as Record<string, unknown>)[META_FILE_DSP] as DspUsage | undefined;
+        return usage?.used ? unattributedRecord(ctx, this.#file(module), usage, Date.now()) : undefined;
+      });
+    }
   }
 
   onTestCaseResult(testCase: TestCase): void {
-    const diagnostic = testCase.diagnostic();
-    const result = testCase.result();
-    this.#writer.write(
-      buildRecord(this.#ctx, {
+    this.#emit((ctx) => {
+      const diagnostic = testCase.diagnostic();
+      const result = testCase.result();
+      return buildRecord(ctx, {
         file: this.#file(testCase),
         name: testCase.fullName,
         start: diagnostic?.startTime ?? Date.now(),
         durationMs: diagnostic?.duration ?? 0,
         state: result.state,
         meta: { ...(testCase.module.meta() as object), ...(testCase.meta() as object) },
-      }),
-    );
+      });
+    });
   }
 }

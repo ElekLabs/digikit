@@ -1,7 +1,8 @@
 import { describe, expect, test, TestRunner, type RunnerTestCase } from 'vitest';
 import { META_DSP, META_FILE_DSP, noteDspUse, routeDspUse, withCall } from '../src/test-events/dsp-usage.ts';
 import { buildRecord, planRecord, unattributedRecord, startRecord, taskOfEnv } from '../src/test-events/record.ts';
-import { EventWriter, eventsFile, type WriterFs } from '../src/test-events/writer.ts';
+import TestEventsReporter from '../src/test-events/reporter.ts';
+import { EventWriter, eventsFile, safeStringify, type WriterFs } from '../src/test-events/writer.ts';
 
 const facts = (meta: Record<string, unknown>) => ({
   file: 'a.test.ts',
@@ -175,5 +176,79 @@ describe('declaration', () => {
   test('the next test has it without a call of its own', () => {
     const meta = TestRunner.getCurrentTest<RunnerTestCase>()!.meta as Record<string, unknown>;
     expect(meta.declared).toEqual({ device: 'devx', dsp: 'sharc' });
+  });
+});
+
+describe('containment', () => {
+  const fakeCase = (over: Record<string, unknown> = {}) =>
+    ({
+      type: 'test',
+      fullName: 'a > b',
+      module: { moduleId: '/wt/a.test.ts', meta: () => ({}) },
+      meta: () => ({}),
+      diagnostic: () => ({ startTime: 1, duration: 2 }),
+      result: () => ({ state: 'passed' }),
+      ...over,
+    }) as never;
+
+  test('metadata that cannot serialize is written safely', () => {
+    const circular: Record<string, unknown> = { big: 10n };
+    circular.self = circular;
+    expect(JSON.parse(safeStringify(circular))).toEqual({ big: '10', self: '[Circular]' });
+    const { io } = { io: { append: () => {}, mkdir: () => {}, rename: () => {}, size: () => 0 } as WriterFs };
+    expect(() => new EventWriter('/d/t.jsonl', io).write(circular)).not.toThrow();
+  });
+
+  test('a throwing sink warns once and disables the reporter', () => {
+    const warnings: string[] = [];
+    let writes = 0;
+    const reporter = new TestEventsReporter({
+      env: {},
+      commit: () => 'abc',
+      warn: (t) => warnings.push(t),
+      sink: {
+        write: () => {
+          writes += 1;
+          throw new Error('boom');
+        },
+      },
+    });
+    expect(() => reporter.onTestCaseReady(fakeCase())).not.toThrow();
+    expect(() => reporter.onTestCaseResult(fakeCase())).not.toThrow();
+    expect(writes).toBe(1);
+    expect(warnings).toHaveLength(1);
+  });
+
+  test('a Vitest object that throws is contained in every hook', () => {
+    const warnings: string[] = [];
+    const reporter = new TestEventsReporter({
+      env: {},
+      commit: () => 'abc',
+      warn: (t) => warnings.push(t),
+      sink: { write: () => {} },
+    });
+    const bad = fakeCase({
+      result: () => {
+        throw new Error('no result');
+      },
+    });
+    expect(() => reporter.onTestCaseResult(bad)).not.toThrow();
+    expect(() => reporter.onTestModuleCollected({} as never)).not.toThrow();
+    expect(() => reporter.onTestRunEnd([{} as never])).not.toThrow();
+    expect(warnings).toHaveLength(1);
+  });
+
+  test('a failing git lookup falls back to an unknown commit', () => {
+    const records: object[] = [];
+    const reporter = new TestEventsReporter({
+      env: {},
+      commit: () => {
+        throw new Error('git hung');
+      },
+      sink: { write: (r) => records.push(r) },
+    });
+    reporter.onTestCaseResult(fakeCase());
+    expect(records).toHaveLength(1);
+    expect(records[0]).not.toHaveProperty('commit');
   });
 });

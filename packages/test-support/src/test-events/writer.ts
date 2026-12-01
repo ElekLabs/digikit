@@ -24,6 +24,19 @@ export const realFs: WriterFs = {
   },
 };
 
+/** JSON.stringify that survives BigInt (as a string) and circular references (as "[Circular]"). */
+export function safeStringify(value: unknown): string {
+  const seen = new WeakSet<object>();
+  return JSON.stringify(value, (_key, v: unknown) => {
+    if (typeof v === 'bigint') return v.toString();
+    if (typeof v === 'object' && v !== null) {
+      if (seen.has(v)) return '[Circular]';
+      seen.add(v);
+    }
+    return v;
+  });
+}
+
 /** Appends one JSON line per record (one append call each); past `rotateBytes` the file moves to `<file>.1`. */
 export class EventWriter {
   readonly file: string;
@@ -38,18 +51,19 @@ export class EventWriter {
   }
 
   write(record: object): void {
-    const line = `${JSON.stringify(record)}\n`;
     try {
+      const line = `${safeStringify(record)}\n`;
+      const bytes = Buffer.byteLength(line);
       if (this.#size === undefined) {
         this.#io.mkdir(dirname(this.file));
         this.#size = this.#io.size(this.file);
       }
-      if (this.#size > 0 && this.#size + line.length > this.#rotateBytes) {
+      if (this.#size > 0 && this.#size + bytes > this.#rotateBytes) {
         this.#io.rename(this.file, `${this.file}.1`);
         this.#size = 0;
       }
       this.#io.append(this.file, line);
-      this.#size += line.length;
+      this.#size += bytes;
     } catch {
       // Observation only: a full disk or a missing directory never fails a test run.
     }
