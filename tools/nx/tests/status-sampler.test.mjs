@@ -138,8 +138,8 @@ describe('lane cpu', () => {
 
 describe('tasks', () => {
   it('classifies targets into the timeline kinds', () => {
-    expect(kindOf('core/fx:test-device--a--dn2', 'sharc')).toBe('coupled');
-    expect(kindOf('core/fx:test-device--a--dn2', 'zero')).toBe('device');
+    expect(kindOf('core/fx:test-device--a', 'sharc')).toBe('coupled');
+    expect(kindOf('core/fx:test-device--a', 'zero')).toBe('device');
     expect(kindOf('x:rust-tests')).toBe('rust');
     expect(kindOf('x:python-tests')).toBe('python');
     expect(kindOf('x:test-host')).toBe('ts');
