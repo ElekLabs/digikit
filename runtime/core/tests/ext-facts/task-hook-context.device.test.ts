@@ -1,9 +1,10 @@
 import { expect } from 'vitest';
-import { deviceIds, emulatorClock, waitClock, type Device } from '@digi/test-support';
+import { deviceIds, type Device } from '@digi/test-support';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { portAnchorAddress, portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { armTrace, readTrace } from './pc-trace.ts';
 
@@ -24,7 +25,6 @@ runtimeTests(
     await expectRuntimeReady(session);
     const device = session.options.device;
     const anchor = (name: string) => portAnchorAddress(device, session.options.firmware, name);
-    const clock = emulatorClock(session);
     await armTrace(session, {
       taskPtr: anchor('cf.rtos.value.current_tcb'),
       keep: 4000,
@@ -38,7 +38,11 @@ runtimeTests(
     // a project save and its load apply the sound of every track (the machine type of a track is stored)
     await savePanelProject(rt);
     await loadPanelProject(rt);
-    await waitClock(clock, 1000);
+    // the sites the facts below are about: wait (in emulated time) until the probes have seen them
+    await pollEmulated(session, () => readTrace(session, { allowTruncated: true }), (t) => SITES.every((s) => t.counts[s]! > 0), {
+      emulatedMs: 30_000,
+      message: 'a probed site was not hit by the project save and load',
+    });
     const { counts, byTask } = await readTrace(session, { allowTruncated: true });
     const names = new Map<number, string>([
       [anchor('cf.rtos.value.bgworker.tcb'), 'BgWorker'],

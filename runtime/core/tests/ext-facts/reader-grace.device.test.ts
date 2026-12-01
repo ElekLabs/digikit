@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expect } from 'vitest';
 import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { be32, concat } from '@digi/dk-session/bytes';
 import { DATA } from '@digi/dk-session/rpcdata';
-import { deviceIds, repoRoot, waitClock, emulatorClock, word } from '@digi/test-support';
+import { deviceIds, repoRoot, word } from '@digi/test-support';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
@@ -64,7 +65,6 @@ runtimeTests(
     await expectRuntimeReady(session);
     const device = session.options.device;
     const firmware = session.options.firmware;
-    const clock = emulatorClock(session);
     const anchor = (name: string) => portAnchorAddress(device, firmware, name);
     const grace = declaredGrace();
 
@@ -96,7 +96,6 @@ runtimeTests(
     });
 
     // load: the stock Data API (the Ob RPC worker's callbacks: list the projects and the sound banks) MIDI input and panel keys
-    await waitClock(clock, 1000);
     for (let round = 0; round < 5; round++) {
       await listRoute(dk, '/projects');
       await listRoute(dk, '/soundbanks');
@@ -109,8 +108,12 @@ runtimeTests(
     // the BgWorker's jobs: a project save and a load of it
     await savePanelProject(rt);
     await loadPanelProject(rt);
-    await waitClock(clock, 1000);
-
+    // the facts below are the counts of the trace: wait (in emulated time) until the probes have seen them
+    await pollEmulated(session, () => readTrace(session), (t) => t.counts.ui! > 50 && t.counts.out! > 50, {
+      emulatedMs: 30_000,
+      message: 'the UI loop and the scheduler switches are not both in the trace',
+      retry: true,
+    });
     const { hits, counts } = await readTrace(session);
     expect(counts.ui, 'the UI loop site is hit').toBeGreaterThan(50);
     expect(counts.out, 'the scheduler switched tasks').toBeGreaterThan(50);
