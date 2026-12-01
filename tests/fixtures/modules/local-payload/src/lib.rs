@@ -61,13 +61,7 @@ impl<C: CoreApi> Provider<C> for LocalPayload {
 }
 
 impl<C: CoreApi> Payloads<C> for LocalPayload {
-    fn check(
-        &mut self,
-        _: &C,
-        kind: u16,
-        body: &[u8],
-        _: ConsumerId,
-    ) -> Result<(), Status> {
+    fn check(&mut self, _: &C, kind: u16, body: &[u8], _: ConsumerId) -> Result<(), Status> {
         let slow_refused = kind == KIND_SLOW && body.first() == Some(&REFUSE_CHECK);
         if (kind != KIND_SLOW && kind != KIND_FAST) || body.is_empty() || slow_refused {
             return Err(E_FORMAT);
@@ -116,8 +110,8 @@ impl<C: CoreApi> Payloads<C> for LocalPayload {
     }
 }
 
-impl Query for LocalPayload {
-    fn query(&self, op: u32, _: &[u8], reply: &mut [u8]) -> Result<usize, Status> {
+impl<C: CoreApi> Query<C> for LocalPayload {
+    fn query(&self, _: &C, op: u32, _: &[u8], reply: &mut [u8]) -> Result<usize, Status> {
         if op != OP_SEEN {
             return Err(E_NOT_FOUND);
         }

@@ -17,6 +17,11 @@ conflicts = []
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
 
+[[service.resource]]
+name = "pings"
+limit = 8
+limit_kind = "budget"
+
 [[export]]
 name = "local_ping_value"
 

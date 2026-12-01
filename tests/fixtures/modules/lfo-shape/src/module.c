@@ -26,7 +26,8 @@ static int32_t init(dk_module_ctx *ctx)
         body[8 + 2 * i] = (uint8_t)((uint32_t)v >> 8);
         body[9 + 2 * i] = (uint8_t)v;
     }
-    return dk_record_add(ctx, DK_RECORD_KIND_LFO_SHAPE, body, sizeof body);
+    return dk_record_add(ctx, DK_RECORD_SERVICE_LFO_SHAPE, DK_RECORD_KIND_LFO_SHAPE, body,
+                         sizeof body);
 }
 
 const dk_module_def dk_module = {.init = init};

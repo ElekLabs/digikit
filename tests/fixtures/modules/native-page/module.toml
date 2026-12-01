@@ -27,13 +27,11 @@ sources = ["src/dsp/native-page.s"]
 place = "dsp.l2"
 
 [uses.dt2]
-machine_rows = 1
-param_rows = 2
-page_rows = 0
-record_bytes = 428
+"machines.param_rows" = 2
+"machines.page_rows" = 0
+"core.arena" = 428
 
 [uses.dn2]
-machine_rows = 1
-param_rows = 2
-page_rows = 1
-record_bytes = 524
+"machines.param_rows" = 2
+"machines.page_rows" = 1
+"core.arena" = 524

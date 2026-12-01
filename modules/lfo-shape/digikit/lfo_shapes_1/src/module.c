@@ -97,7 +97,7 @@ static int32_t init(dk_module_ctx *ctx)
             body[8 + 2 * i] = (uint8_t)((uint16_t)SHAPES[n].s[i] >> 8);
             body[9 + 2 * i] = (uint8_t)SHAPES[n].s[i];
         }
-        rc = dk_record_add(ctx, DK_RECORD_KIND_LFO_SHAPE, body, sizeof body);
+        rc = dk_lfo_shape_add(ctx, body, sizeof body);
         if (rc != DK_OK)
             return rc; /* stop at the first error */
     }
