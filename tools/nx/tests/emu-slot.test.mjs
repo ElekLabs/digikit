@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { acquire, holderFile, release } from '../../devtools/emu-slot.mjs';
+import { MODE_CORES } from '../resources.mjs';
+import { acquire, holderFile, release, taskCores, taskOf } from '../../devtools/emu-slot.mjs';
 
 const dirs = [];
 const tmp = () => {
@@ -77,5 +78,29 @@ describe('emu-slot identity', () => {
     const { lock, admit } = await taken;
     release(lock);
     release(admit);
+  });
+});
+
+describe('taskCores', () => {
+  it('multiplies the mode cores by the emulator processes the task starts, capped at the budget', () => {
+    const env = { DIGI_BUDGET: '12' };
+    expect(taskCores({ ...env, DIGI_EMU_DSP: 'sharc' })).toBe(MODE_CORES.sharc);
+    expect(taskCores({ ...env, DIGI_EMU_DSP: 'sharc', DIGI_EMU_RUNS: '3' })).toBe(3 * MODE_CORES.sharc);
+    expect(taskCores({ ...env, DIGI_EMU_DSP: 'sharc', DIGI_EMU_RUNS: '99' })).toBe(12);
+    expect(() => taskCores({ ...env, DIGI_EMU_RUNS: '0' })).toThrow(/DIGI_EMU_RUNS/);
+  });
+});
+
+describe('taskOf', () => {
+  it('carries the declared mode, not one inferred from the cores', () => {
+    const dir = tmp();
+    const t = (env) => taskOf({ DIGI_BUDGET: '12', ...env }, dir, 'p:t', '/lane');
+    // several zero-DSP runs have more than one core and are still zero
+    expect(t({ DIGI_EMU_RUNS: '3' })).toMatchObject({ mode: 'zero', cores: 3, priority: 120 });
+    // a coupled task capped by a small budget has the cores of a zero task and is still sharc
+    const capped = t({ DIGI_EMU_DSP: 'sharc', DIGI_BUDGET: '1' });
+    expect(capped.mode).toBe('sharc');
+    expect(capped.cores).toBeLessThanOrEqual(MODE_CORES.zero);
+    expect(capped.priority).toBe(600);
   });
 });

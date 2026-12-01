@@ -4,8 +4,9 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { MODE_CORES, budget, workCores } from './resources.mjs';
+import { MODE_CORES, NARROW_RUN, budget, idleCores, nextestThreads, reserve, workCores } from './resources.mjs';
 import { NxCompactor } from './failures.mjs';
+import { hintFor } from './rerun.mjs';
 
 export function runsTasks(args) {
   const first = args[0];
@@ -26,6 +27,29 @@ export const LIGHT_TARGETS = new Set([
   'build:ui',
   'python-checks',
 ]);
+
+// Tasks a run starts, from the invocation alone: `run P:T` is one; run-many with explicit projects (no pattern, tag or
+// exclusion) and targets is projects x targets; anything else (affected, all projects, tags) is unknown (Infinity).
+export function runSize(args) {
+  const first = args[0];
+  const spec = first === 'run' ? args[1] : first;
+  if ((first === 'run' || first?.includes(':')) && spec?.includes(':') && !spec.startsWith('-')) return 1;
+  if (first !== 'run-many') return Infinity;
+  const flag = (names) => {
+    for (let i = 0; i < args.length; i++) {
+      for (const name of names) {
+        if (args[i] === name) return args[i + 1];
+        if (args[i].startsWith(`${name}=`)) return args[i].slice(name.length + 1);
+      }
+    }
+    return undefined;
+  };
+  const projects = flag(['-p', '--projects'])?.split(',').filter(Boolean);
+  const targets = targetsOf(args);
+  if (!projects?.length || !targets.length) return Infinity;
+  if (projects.some((p) => /[*!~]|^tag:/.test(p)) || flag(['--exclude'])) return Infinity;
+  return projects.length * targets.length;
+}
 
 function targetsOf(args) {
   for (let i = 0; i < args.length; i++) {
@@ -75,7 +99,7 @@ export function compactArgs(args, env) {
   return [...args.slice(0, at), '--output-style=static-failures-only', ...args.slice(at)];
 }
 
-function main() {
+async function main() {
   const args = process.argv.slice(2);
   const cwd = process.cwd();
   let b;
@@ -96,7 +120,24 @@ function main() {
   env.REGRESSION_JOBS ??= String(b.workers);
   env.DIGI_JOBS ??= String(b.jobs);
   env.CARGO_BUILD_JOBS ??= String(b.budget);
-  env.NEXTEST_TEST_THREADS ??= String(b.threads);
+  try {
+    if (env.NEXTEST_TEST_THREADS === undefined) {
+      // A narrow run decides to take the machine only when its idle cores say so (nextestThreads); a wide run needs no sample.
+      const size = runSize(args);
+      const sampled =
+        size <= NARROW_RUN &&
+        !process.env.DIGI_NEXTEST_THREADS &&
+        runsTasks(args) &&
+        targetsOf(args).some((target) => target.startsWith('rust-tests'));
+      const idle = sampled ? await idleCores() : undefined;
+      env.NEXTEST_TEST_THREADS = String(
+        nextestThreads(b.budget, size, process.env.DIGI_NEXTEST_THREADS, { idle, keep: sampled ? reserve() : 0 }),
+      );
+    }
+  } catch (error) {
+    console.error(`nx: ${error.message}`);
+    process.exit(2);
+  }
 
   let command = ['pnpm', 'exec', 'nx', ...args];
   if (runsTasks(args)) {
@@ -119,7 +160,7 @@ function main() {
         ...command,
       ];
     console.error(
-      `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${b.budget} cargo jobs${remote ? ', remote' : ''}`,
+      `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${b.budget} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
     );
   }
   const compact = compactArgs(args, process.env);
@@ -142,6 +183,7 @@ function main() {
   const filter = new NxCompactor({
     print: (line) => console.log(line),
     logPath,
+    hint: hintFor,
     elapsed: () => (Date.now() - started) / 1000,
   });
   const child = spawn(full[0], full.slice(1), { stdio: ['inherit', 'pipe', 'pipe'], env });
@@ -161,4 +203,4 @@ function main() {
   });
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

@@ -1,6 +1,7 @@
 // The classification of tools/nx/status: slot holders, waiters, over-by, stale pids, leftovers and WHY IDLE, over a fake
 // process table and fake files (no real process or build artifact is read).
 import { describe, expect, it } from 'vitest';
+import { MODE_CORES } from '../resources.mjs';
 import { busyShare } from '../status/machine.mjs';
 import { etimeSeconds, parsePs } from '../status/processes.mjs';
 import { takeSnapshot } from '../status/snapshot.mjs';
@@ -96,7 +97,7 @@ describe('snapshot', () => {
     });
     expect(b).toMatchObject({ mode: 'sharc', cores: 3, cpu: 250, over: false, overByS: undefined });
     expect(s.machine.emulatorCores).toEqual({ used: 4, budget: 12 });
-    expect(s.machine.admit).toEqual({ zero: 5, sharc: 7 });
+    expect(s.machine.admit).toEqual({ zero: 4 + MODE_CORES.zero, sharc: 4 + MODE_CORES.sharc });
   });
 
   it('ignores holders and waiters with dead pids, and holders without identity still show', () => {

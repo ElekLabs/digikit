@@ -3,9 +3,11 @@
 import { spawnSync } from 'node:child_process';
 import { availableParallelism, cpus, totalmem } from 'node:os';
 
-// Cores of one emulator by DSP mode (the records' `dsp`, device-tests.mjs `taskMode`): a zero-DSP run is the ColdFire thread plus host work, about 1 core;
-// a coupled run adds the SHARC thread and the audio path, about 3 cores (measured on a 16-core M3 Max).
-export const MODE_CORES = { zero: 1, sharc: 3 };
+// Cores of one emulator by DSP mode (the records' `dsp`, device-tests.mjs `taskMode`): the p90 of the measured CPU of one running
+// emulator, rounded up to a whole core. Source: 2918 samples of the status dashboard (out/status/samples.jsonl, 2026-12-01
+// 09:48-11:19 UTC, 16-core machine under load from several sessions), single-emulator slots, first 30 s of each ignored:
+// zero 537 samples, mean 84%, p90 100% -> 1 core; sharc 557 samples, mean 115%, p90 142% -> 2 cores. (The earlier guess was 3 for sharc.)
+export const MODE_CORES = { zero: 1, sharc: 2 };
 // Cores per emulator for the ceiling of emulators: the cheapest mode. The core budget (budget().budget, summed over the
 // running tasks by emu-slot.mjs) is what keeps coupled runs from filling every slot.
 export const EMULATOR_CORES = MODE_CORES.zero;
@@ -91,6 +93,27 @@ export function budget(work, override) {
   // twice as many tasks as the emulator ceiling and the other task kinds (Rust, lint, gate targets) are not starved.
   const nxTasks = 2 * tasks;
   return { budget: b, tasks, nxTasks, workers, threads, jobs };
+}
+
+// Nextest threads of one Rust test task, by the size of the run. A run of at most NARROW_RUN tasks has the machine
+// to itself and splits the budget between them; a wide run keeps WIDE_THREADS (many tasks share the budget).
+// `tasks` is the launcher's estimate from the invocation (nx.mjs runSize), Infinity when it cannot tell.
+// `idle` (idle cores at decision time) and `keep` (the reserve) cap the narrow count: two sessions' narrow runs would otherwise each
+// take the whole budget (the benchlock is shared, so they overlap); the count never goes below WIDE_THREADS.
+// DIGI_NEXTEST_THREADS (positive integer) overrides.
+export const WIDE_THREADS = 2;
+export const NARROW_RUN = 3;
+export function nextestThreads(b, tasks, override, { idle, keep = 0 } = {}) {
+  if (override !== undefined && override !== '') {
+    const n = Number(override);
+    if (!Number.isInteger(n) || n < 1)
+      throw new Error(`DIGI_NEXTEST_THREADS must be a positive integer, got ${override}`);
+    return n;
+  }
+  if (!Number.isFinite(tasks) || tasks > NARROW_RUN) return WIDE_THREADS;
+  const share = Math.floor(b / Math.max(1, tasks));
+  const free = idle === undefined ? Infinity : Math.floor(idle - keep);
+  return Math.max(WIDE_THREADS, Math.min(share, free));
 }
 
 // Dry computation: how many tasks start at once on `cores` cores with `slots` slots, from `sharc` coupled and `zero`

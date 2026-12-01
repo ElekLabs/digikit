@@ -92,6 +92,11 @@ const detectsFailure = (text) => {
   return DETECTORS.some((detect) => detect(lines));
 };
 
+// The line the compactor prints for a failed task, and the pattern that reads it back (the gate cancels its device part on it): both
+// live here so the text cannot change without the test that drives the compactor noticing.
+export const failedTaskLine = (id, at) => `✖ ${id}  at ${at} s`;
+export const FAILED_TASK_LINE = /^(?:\[\w+\]\s+)?✖ \S+:\S+  at \d+ s$/;
+
 const TICK = /^(✔|✖|✘|✗|×)\s+nx run (\S+)(?:\s+(\[.*\]))?\s*$/;
 const taskId = (id) => id.replace(/^([^:]+:[^:]+):[^:]+$/, '$1');
 const HEADER = /^> nx run (\S+)(?:\s+(\[.*\]))?\s*$/;
@@ -110,8 +115,9 @@ export function parseNxLog(text) {
 // The filter: feed it the output of `nx ... --output-style=static-failures-only`; it prints one line per task
 // as the task finishes and the first failure block of each failed task. `elapsed()` gives seconds since start.
 export class NxCompactor {
-  constructor({ print, logPath, elapsed = () => 0 }) {
+  constructor({ print, logPath, elapsed = () => 0, hint = () => undefined }) {
     this.print = print;
+    this.hint = hint;
     this.logPath = logPath;
     this.elapsed = elapsed;
     this.tasks = [];
@@ -181,7 +187,7 @@ export class NxCompactor {
     const at = Math.round(this.elapsed());
     if (task.ok) this.print(`✔ ${task.id}${task.cache ? `  ${task.cache}` : ''}  at ${at} s`);
     else {
-      this.print(`✖ ${task.id}  at ${at} s`);
+      this.print(failedTaskLine(task.id, at));
       if (task.line) this.print(`  full log: ${this.logPath ?? '(none)'}, section from line ${task.line}`);
       const block = task.output ? firstFailure(task.output) : '';
       if (block)
@@ -191,6 +197,8 @@ export class NxCompactor {
             .map((l) => `  | ${l}`)
             .join('\n'),
         );
+      const rerun = task.output ? this.hint(task.id, task.output) : undefined;
+      if (rerun) this.print(`  ${rerun}`);
     }
   }
 
@@ -227,9 +235,12 @@ function logFor(id, dir = 'out/runs/nx') {
   return files.find((f) => parseNxLog(readFileSync(f, 'utf8')).some((t) => t.id === id && !t.ok));
 }
 
-export function report(text, { id, max = BLOCK_LINES } = {}) {
+export function report(text, { id, max = BLOCK_LINES, hint = () => undefined } = {}) {
   const failed = parseNxLog(text).filter((t) => !t.ok && t.output && (!id || t.id === id));
-  if (failed.length) return failed.map((t) => `✖ ${t.id}\n${firstFailure(t.output, max)}`).join('\n\n');
+  if (failed.length)
+    return failed
+      .map((t) => [`✖ ${t.id}`, firstFailure(t.output, max), hint(t.id, t.output)].filter(Boolean).join('\n'))
+      .join('\n\n');
   return firstFailure(text, max);
 }
 
@@ -238,17 +249,18 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const li = args.indexOf('--lines');
   const max = li >= 0 ? Number(args.splice(li, 2)[1]) || BLOCK_LINES : BLOCK_LINES;
   const [target] = args;
+  const { hintFor } = await import('./rerun.mjs');
   if (!target) {
     console.error('usage: node tools/nx/failures.mjs <log file | project:target> [--lines N]');
     process.exit(2);
   }
-  if (existsSync(target)) console.log(report(readFileSync(target, 'utf8'), { max }));
+  if (existsSync(target)) console.log(report(readFileSync(target, 'utf8'), { max, hint: hintFor }));
   else {
     const file = logFor(target);
     if (!file) {
       console.error(`failures: no file ${target} and no failed section of it in out/runs/nx/*.log`);
       process.exit(2);
     }
-    console.log(`${file}\n${report(readFileSync(file, 'utf8'), { id: target, max })}`);
+    console.log(`${file}\n${report(readFileSync(file, 'utf8'), { id: target, max, hint: hintFor })}`);
   }
 }
