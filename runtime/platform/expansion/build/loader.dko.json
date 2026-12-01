@@ -11,14 +11,14 @@
   },
   {
    "addend": 0,
-   "offset": 42,
+   "offset": 68,
    "section": ".text",
    "symbol": "pk_copy_helper",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 48,
+   "offset": 74,
    "section": ".text",
    "symbol": "pk_clear_helper",
    "type": "cf.32"
@@ -27,13 +27,13 @@
  "sections": [
   {
    "align": 4,
-   "hex": "41f90000000020185280671c538022582218e488670622d8538066fae48967e64299538166fa60de4eb9000000004eb9000000004e75",
+   "hex": "41f9000000002018528067365280671c558022582218e488670622d8538066fae48967e24299538166fa60da2258221844812018e48867ce22f11800538066f860c44eb9000000004eb9000000004e75",
    "kind": "text",
    "name": ".text",
-   "size": 54
+   "size": 80
   }
  ],
- "source_sha256": "a81229ca6797678c2a889eba235d48bbdaa0869e321e8b06c3cdeb53f86d3ab8",
+ "source_sha256": "aeb1c9c397cd5230a248438c7750ee71f536ed4868ff54743129ef2ec842b2b3",
  "symbols": [
   {
    "global": true,
@@ -64,8 +64,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "21",
-  "isa_check": "88ed4f9e7e2c681c25d51acc15eee2522e9fafad953e97c6c5437c0da3d970dc",
+  "instructions_redecoded": "33",
+  "isa_check": "c2f261aef995f2031f6e2feb1aacbede93e7940de835979275186f12cdc4e3bc",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
