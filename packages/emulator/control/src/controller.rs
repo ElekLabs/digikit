@@ -4911,6 +4911,37 @@ fn publish_pair(tmp: &Path, pair: &Path) -> std::io::Result<bool> {
     }
 }
 
+/// What identifies the generated SHARC core a coupled session of the firmware `base_sha` runs: its image, the digest of the
+/// sources it was transpiled from and its generator version (`none` when no core library is named or the firmware has no DSP
+/// profile; the boot then fails on its own).
+#[cfg(feature = "sharc")]
+fn sharc_core_identity(base_sha: &str) -> String {
+    let Ok(registry) = plusdrive_format::device_profile::Registry::load() else {
+        return "none".into();
+    };
+    let Ok((device, firmware)) = registry.identify(base_sha) else {
+        return "none".into();
+    };
+    let Some(dsp) = &firmware.dsp else {
+        return "none".into();
+    };
+    match sharc_peer::dsp_core::core_for_device(&device.short, &dsp.image) {
+        Ok(core) => core_identity_text(
+            core.image,
+            core.image_sha256,
+            core.core_sha256,
+            core.generator_version,
+        ),
+        Err(_) => "none".into(),
+    }
+}
+
+/// The identity text of a core: the key part of the coupled pair.
+#[cfg(feature = "sharc")]
+fn core_identity_text(image: &str, image_sha: &str, core_sha: &str, generator: u32) -> String {
+    format!("{image}:{image_sha}:{core_sha}:{generator}")
+}
+
 /// The file name suffix of a ColdFire-only ready state for `card` (empty without a card): the card file's identity and its saved
 /// overlay, and the readiness contract the boot ran with.
 fn card_snapshot_key(card: Option<&Path>, relax_fs: bool) -> String {
@@ -5045,6 +5076,9 @@ impl Actor {
         }
         let reset_out = Arc::new(Mutex::new(None));
         let mut extra_key = Vec::new();
+        // the pair holds the DSP engine's state, which only the core that wrote it can continue: a regenerated core misses
+        extra_key.extend_from_slice(b"core:");
+        extra_key.extend_from_slice(sharc_core_identity(base_sha).as_bytes());
         // DIGI_COLD_RELAX_FS=1: a cold boot on a card an earlier run used (a saved project) never runs the DT2 filesystem check
         // the readiness contract waits for: ready at the main panel, as after a soft reset
         let relax_fs = std::env::var_os("DIGI_COLD_RELAX_FS").is_some();
@@ -6233,6 +6267,35 @@ mod card_key_tests {
         );
         assert!(!tmp.exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(feature = "sharc")]
+    #[test]
+    fn a_regenerated_core_misses_the_ready_pair() {
+        let dir = std::env::temp_dir().join(format!("digi-core-pair-key-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (image, cold) = (dir.join("image"), dir.join("cold"));
+        std::fs::write(&image, b"image").unwrap();
+        std::fs::write(&cold, b"cold").unwrap();
+        let main = "ab".repeat(32);
+        let key = |core: &str| {
+            let extra = format!("core:{core}");
+            super::patched_pair_key(&main, &image, &cold, None, extra.as_bytes(), false, &[])
+                .unwrap()
+        };
+        let id = |a, b, c, d| super::core_identity_text(a, b, c, d);
+        let base = key(&id("dn2-1.12", "img", "src", 3));
+        assert_eq!(base, key(&id("dn2-1.12", "img", "src", 3)), "stable");
+        for other in [
+            id("dn2-1.11", "img", "src", 3),
+            id("dn2-1.12", "img2", "src", 3),
+            id("dn2-1.12", "img", "src2", 3),
+            id("dn2-1.12", "img", "src", 4),
+            "none".to_string(),
+        ] {
+            assert_ne!(base, key(&other), "{other}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(feature = "sharc")]

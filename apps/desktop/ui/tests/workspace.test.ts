@@ -83,10 +83,11 @@ function setup(
   const workspaces = createWorkspaces({ storage, host });
   const selectTarget = vi.fn(async () => {});
   const [target, setTarget] = createSignal<Target>({ kind: 'emulator' });
+  const [deviceId, setDeviceId] = createSignal<string | undefined>(undefined);
   const workspace = createRoot((dispose) => {
     onTestFinished(dispose);
     return createWorkspace({
-      target: { current: target, device: () => undefined },
+      target: { current: target, device: deviceId },
       host,
       firmware,
       workspaces,
@@ -99,7 +100,19 @@ function setup(
       clearCapture: () => {},
     });
   });
-  return { saved, workspace, host, firmware, openCapture, confirm, storage, workspaces, selectTarget, setTarget };
+  return {
+    saved,
+    workspace,
+    host,
+    firmware,
+    openCapture,
+    confirm,
+    storage,
+    workspaces,
+    selectTarget,
+    setTarget,
+    setDeviceId,
+  };
 }
 
 test('first Save As checkpoints the regular card into Untitled Workspace without replacing the mount', async () => {
@@ -406,14 +419,18 @@ test('the DSP tick on an open workspace writes the document and restarts the wor
 });
 
 test('the target the user selects with a workspace open is written to it; the workspace moving the target itself is not', async () => {
-  const { workspace, host, setTarget, saved } = setup({ selectEmulator: async (set) => set({ kind: 'emulator' }) });
+  const { workspace, host, setTarget, setDeviceId, saved } = setup({
+    selectEmulator: async (set) => set({ kind: 'emulator' }),
+  });
   setTarget({ kind: 'midi', port: 'USB' });
   await Promise.resolve();
   expect(host.setTarget).not.toHaveBeenCalled(); // no workspace open
   await workspace.open();
   setTarget({ kind: 'emulator' });
   setTarget({ kind: 'midi', port: 'Port' });
-  expect(host.setTarget).toHaveBeenCalledExactlyOnceWith(saved.root, { kind: 'device', port: 'Port', device: '' });
+  expect(host.setTarget).not.toHaveBeenCalled(); // the device id is not known yet: the previous target stays
+  setDeviceId('dn2');
+  expect(host.setTarget).toHaveBeenCalledExactlyOnceWith(saved.root, { kind: 'device', port: 'Port', device: 'dn2' });
   host.setTarget.mockClear();
   await workspace.start(); // selects the emulator itself
   expect(host.setTarget).not.toHaveBeenCalled();

@@ -259,21 +259,15 @@ export function createWorkspace(options: {
   }
   createEffect(
     on(
-      options.target.current,
-      (target) => {
+      () => [options.target.current(), options.target.device()] as const,
+      ([target, deviceId]) => {
         const workspace = untrack(saved);
         if (!workspace || moving > 0) return;
         const known = workspace.document.target;
+        // A device target is written once its id is known; until then the previous one stays (this runs again when the id arrives).
+        if (target.kind === 'midi' && !deviceId) return;
         const next: WorkspaceTarget =
-          target.kind === 'midi'
-            ? {
-                kind: 'device',
-                port: target.port,
-                device:
-                  options.target.device() ??
-                  (known.kind === 'device' && known.port === target.port ? known.device : ''),
-              }
-            : { kind: 'emulator' };
+          target.kind === 'midi' ? { kind: 'device', port: target.port, device: deviceId! } : { kind: 'emulator' };
         if (JSON.stringify(next) === JSON.stringify(known)) return;
         void host
           .setTarget(workspace.root, next)
