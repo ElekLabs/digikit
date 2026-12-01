@@ -2,7 +2,7 @@ import { For, Show, batch, createEffect, createMemo, createResource, createSigna
 import { deviceNameOf, registry } from '@digi/workbench-core/data/device-profiles.ts';
 import type { FsHost, Host } from '@digi/workbench-core/host/host.ts';
 import type { TargetFixtureOutcome } from '@digi/workbench-core/host/target-fixture.ts';
-import type { DspReportSource, SavedSession } from '@digi/workbench-core/host/session.ts';
+import type { DspReportSource, SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import { readQualityReport, type QualityReport } from './quality-report';
 import ComparisonView from './ComparisonView';
 import FixtureAudio from './FixtureAudio';
@@ -26,14 +26,14 @@ const status = {
   history: 'Opening report…',
   run: 'Running SHARC rig checks…',
   restore: 'Opening saved DSP report…',
-  save: 'Saving DSP to session…',
+  save: 'Saving DSP to workspace…',
 };
 const failure = {
   open: 'Could not open the DSP report.',
   history: 'Could not open the DSP report.',
   run: 'Could not run the rig report.',
   restore: 'Could not open the saved DSP report.',
-  save: 'Could not save DSP to the session.',
+  save: 'Could not save DSP to the workspace.',
 };
 
 export default function DspPage(props: {
@@ -49,8 +49,8 @@ export default function DspPage(props: {
   audition?: AuditionTarget | string;
   fixtureEmulator?: boolean;
   fixtureDevice?: string;
-  session?: SavedSession;
-  sessionBusy?: boolean;
+  workspace?: SavedWorkspace;
+  workspaceBusy?: boolean;
   saveDsp?(module: string, source?: DspReportSource): Promise<void>;
   openTransfer(): void;
 }) {
@@ -78,7 +78,7 @@ export default function DspPage(props: {
   const moduleChoice = () => choices().find((choice) => choice.id === moduleId());
   const canRun = () => !!props.rig && !catalog.loading && !!moduleChoice() && moduleChoice()?.hasRigCases !== false;
   const otherChoices = createMemo(() => {
-    const ids = new Set([...reports().keys(), props.session?.document.dsp?.module, moduleId()]);
+    const ids = new Set([...reports().keys(), props.workspace?.document.dsp?.module, moduleId()]);
     return [...ids].filter((id): id is string => !!id && !choices().some((choice) => choice.id === id));
   });
   const opened = () => reports().get(moduleId());
@@ -91,7 +91,7 @@ export default function DspPage(props: {
     () => {
       const rig = props.rig;
       const module = moduleId();
-      return props.active && rig && module ? { rig, module, session: props.session } : undefined;
+      return props.active && rig && module ? { rig, module, workspace: props.workspace } : undefined;
     },
     async ({ rig, module }) => {
       try {
@@ -121,7 +121,7 @@ export default function DspPage(props: {
   const auditionBusy = createSignal(false);
   const audition = createMemo(
     on(
-      () => [props.audition, moduleId(), props.session] as const,
+      () => [props.audition, moduleId(), props.workspace] as const,
       ([target, module]) =>
         target && typeof target !== 'string' && module ? createAuditionState(target, module, auditionBusy) : undefined,
     ),
@@ -145,15 +145,15 @@ export default function DspPage(props: {
     };
   });
   let request = 0;
-  let savedDsp: SavedSession['document']['dsp'];
+  let savedDsp: SavedWorkspace['document']['dsp'];
   onCleanup(() => ++request);
 
   async function perform(kind: keyof typeof status, work: (current: () => boolean) => Promise<void>) {
     if (operation()) return;
     const id = ++request;
-    const session = props.session;
+    const workspace = props.workspace;
     const module = moduleId();
-    const current = () => id === request && session === props.session;
+    const current = () => id === request && workspace === props.workspace;
     setOperation(kind);
     setError('');
     setSavedNote('');
@@ -182,7 +182,7 @@ export default function DspPage(props: {
     if (module && next.report.module !== module) throw new Error(`Expected a report for ${module}.`);
     const id = next.report.module;
     batch(() => {
-      if (!moduleId() || (!props.rig && !props.session)) setModuleId(id);
+      if (!moduleId() || (!props.rig && !props.workspace)) setModuleId(id);
       if (moduleId() === id) setSelection(0);
       setReports((previous) => new Map(previous).set(id, { root, folder, ...next }));
     });
@@ -190,10 +190,10 @@ export default function DspPage(props: {
 
   createEffect(
     on(
-      () => props.session,
-      (session) => {
+      () => props.workspace,
+      (workspace) => {
         ++request;
-        const dsp = session?.document.dsp;
+        const dsp = workspace?.document.dsp;
         savedDsp = dsp;
         batch(() => {
           setReports(new Map());
@@ -205,8 +205,8 @@ export default function DspPage(props: {
           setRunErrors(new Map());
           setSavedNote('');
         });
-        if (session && dsp?.reportFolder)
-          void perform('restore', (current) => load(session.root, current, dsp.reportFolder, dsp.module));
+        if (workspace && dsp?.reportFolder)
+          void perform('restore', (current) => load(workspace.root, current, dsp.reportFolder, dsp.module));
       },
     ),
   );
@@ -221,7 +221,7 @@ export default function DspPage(props: {
         setLatestError('');
         if (!active || !candidates.length || currentReport || busy) return;
         const module = moduleId();
-        const session = props.session;
+        const workspace = props.workspace;
         let cancelled = false;
         onCleanup(() => {
           cancelled = true;
@@ -230,7 +230,7 @@ export default function DspPage(props: {
           !cancelled &&
           props.active &&
           moduleId() === module &&
-          props.session === session &&
+          props.workspace === workspace &&
           !opened() &&
           !visibleOperation();
         setLoadingLatest(true);
@@ -326,10 +326,10 @@ export default function DspPage(props: {
     });
   }
 
-  function saveToSession() {
+  function saveToWorkspace() {
     const save = props.saveDsp;
     const module = moduleId();
-    if (!save || !module || props.sessionBusy) return;
+    if (!save || !module || props.workspaceBusy) return;
     const report = opened();
     const existingFolder = savedDsp?.module === module ? savedDsp.reportFolder : undefined;
     const source =
@@ -341,7 +341,7 @@ export default function DspPage(props: {
       if (current()) {
         savedDsp = { module, reportFolder: source ? `dsp/${source.sha256}` : existingFolder };
         if (moduleId() === module)
-          setSavedNote(report ? 'DSP report saved to session.' : 'DSP selection saved to session.');
+          setSavedNote(report ? 'DSP report saved to workspace.' : 'DSP selection saved to workspace.');
       }
     });
   }
@@ -360,7 +360,7 @@ export default function DspPage(props: {
             </button>
           </div>
         </header>
-        <Show when={props.rig || props.session}>
+        <Show when={props.rig || props.workspace}>
           <form
             class="dsp-run dsp-actions"
             onSubmit={(event) => {
@@ -410,14 +410,14 @@ export default function DspPage(props: {
                 Refresh modules
               </button>
             </Show>
-            <Show when={props.session && props.saveDsp}>
+            <Show when={props.workspace && props.saveDsp}>
               <button
                 type="button"
                 class="btn sm"
-                disabled={!!operation() || !!props.sessionBusy || !moduleId()}
-                onClick={() => void saveToSession()}
+                disabled={!!operation() || !!props.workspaceBusy || !moduleId()}
+                onClick={() => void saveToWorkspace()}
               >
-                Save to session
+                Save to workspace
               </button>
             </Show>
           </form>
@@ -442,7 +442,7 @@ export default function DspPage(props: {
                 </Show>
                 <Show when={openedFolder() && !historyReports().some((entry) => entry.folder === openedFolder())}>
                   <option value={openedFolder()} selected>
-                    {opened()?.folder ? 'Saved session report' : sourceName(openedFolder())}
+                    {opened()?.folder ? 'Saved workspace report' : sourceName(openedFolder())}
                   </option>
                 </Show>
                 <For each={historyReports()}>

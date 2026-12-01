@@ -1,8 +1,8 @@
 import { createRoot, createSignal } from 'solid-js';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { bindSessionMenu } from '../src/emulator/session-menu-actions';
+import { bindWorkspaceMenu } from '../src/emulator/workspace-menu-actions';
 
-test('native session actions are disabled outside the Emulator pane and ignore a late event', async () => {
+test('native workspace actions are disabled outside the Emulator pane and ignore a late event', async () => {
   const setActionsEnabled = vi.fn(async (_enabled: boolean) => {});
   const open = vi.fn();
   const reveal = vi.fn();
@@ -10,7 +10,7 @@ test('native session actions are disabled outside the Emulator pane and ignore a
   let receive: ((action: string) => void) | undefined;
   const [enabled, setEnabled] = createSignal(false);
   const dispose = createRoot((dispose) => {
-    bindSessionMenu({
+    bindWorkspaceMenu({
       host: {
         setActionsEnabled,
         onAction: async (handler) => {
@@ -18,7 +18,7 @@ test('native session actions are disabled outside the Emulator pane and ignore a
           return disposeListener;
         },
       },
-      actions: { newSession: vi.fn(), open, save: vi.fn(), saveAs: vi.fn() },
+      actions: { newWorkspace: vi.fn(), open, save: vi.fn(), saveAs: vi.fn() },
       enabled,
       reveal,
       report: vi.fn(),

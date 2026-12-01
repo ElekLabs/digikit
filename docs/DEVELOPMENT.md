@@ -320,8 +320,8 @@ To record the same stock Delay test case on a running emulator or a USB device,
 use [the DT2 stock Delay reference](INSTRUMENTATION.md#replay-the-dt2-stock-delay-reference).
 
 To reuse an emulator card, firmware choice and captures, see
-[Workbench sessions](WORKBENCH-SESSIONS.md). Inspect a saved folder with
-`mise run wb:cli -- session inspect FOLDER`.
+[Workbench workspaces](WORKBENCH-WORKSPACES.md). Inspect a saved folder with
+`mise run wb:cli -- workspace inspect FOLDER`.
 
 For a repository move, capture and compare the [byte manifests](TESTING.md#byte-manifests-for-repository-moves).
 Before a refactor of targets, helpers or test files, write a [test ledger](TESTING.md#test-ledger) (`mise run test:ledger`, then `-- --after` and `-- --diff`) and diff it afterwards: no case may disappear unexplained.

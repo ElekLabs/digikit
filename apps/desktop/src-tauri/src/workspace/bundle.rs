@@ -19,15 +19,15 @@ use tempfile::TempDir;
 mod tests;
 
 #[derive(Serialize)]
-pub(crate) struct OpenSession {
+pub(crate) struct OpenWorkspace {
     pub(super) root: PathBuf,
     pub(super) document: Document,
 }
 
-pub(super) fn read(root: &Path) -> Result<OpenSession, String> {
+pub(super) fn read(root: &Path) -> Result<OpenWorkspace, String> {
     let root = root.canonicalize().map_err(problem)?;
     let document = Document::open(&root)?;
-    Ok(OpenSession { root, document })
+    Ok(OpenWorkspace { root, document })
 }
 
 #[derive(Deserialize)]
@@ -120,7 +120,7 @@ impl CardCheckpoint {
 
     fn pin(self, fw: &mut Firmware) -> Result<Vec<u8>, String> {
         if fw.sha256 != self.image && fw.sha256 != self.base {
-            return Err("the running firmware does not match the session firmware".into());
+            return Err("the running firmware does not match the workspace firmware".into());
         }
         if fw
             .image_sha256
@@ -140,14 +140,14 @@ pub(super) fn write_overlay(root: &Path, doc: &mut Document, bytes: &[u8]) -> Re
     let sha = sha256_hex(bytes);
     let dir = root.join("card");
     if dir.canonicalize().map_err(problem)? != dir {
-        return Err("session card folder must not be a symlink".into());
+        return Err("workspace card folder must not be a symlink".into());
     }
     atomic(&dir, &format!("{sha}.overlay"), bytes)?;
     doc.checkpoint = Some(sha);
     Ok(())
 }
 
-pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenSession, String> {
+pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWorkspace, String> {
     let destination = input.destination;
     let parent = destination
         .parent()
@@ -156,13 +156,13 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenSe
         .map_err(problem)?;
     let leaf = destination
         .file_name()
-        .ok_or("pick a new session folder name")?;
+        .ok_or("pick a new workspace folder name")?;
     let root = parent.join(leaf);
     if root.exists() {
-        return Err("choose a new folder name; Save As does not overwrite sessions".into());
+        return Err("choose a new folder name; Save As does not overwrite workspaces".into());
     }
     let staging = tempfile::Builder::new()
-        .prefix(".digikit-session-")
+        .prefix(".digikit-workspace-")
         .tempdir_in(&parent)
         .map_err(problem)?;
     let stage = staging.path();
@@ -183,7 +183,7 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenSe
     let mut doc = Document::new(
         id,
         if name.is_empty() {
-            "Untitled Session".into()
+            "Untitled Workspace".into()
         } else {
             name.into()
         },
@@ -230,7 +230,7 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenSe
     }
     doc.publish(stage)?;
     fs::rename(stage, &root).map_err(problem)?;
-    Ok(OpenSession {
+    Ok(OpenWorkspace {
         root,
         document: doc,
     })
@@ -241,43 +241,43 @@ pub(super) fn save(
     root: &Path,
     card: Option<&Path>,
     name: &str,
-) -> Result<OpenSession, String> {
-    let mut session = read(root)?;
-    let doc = &mut session.document;
+) -> Result<OpenWorkspace, String> {
+    let mut workspace = read(root)?;
+    let doc = &mut workspace.document;
     if let Some(card) = card {
         let bytes = working.read(card)?.pin(&mut doc.firmware)?;
-        write_overlay(&session.root, doc, &bytes)?;
+        write_overlay(&workspace.root, doc, &bytes)?;
     }
     if !name.trim().is_empty() {
         doc.name = name.trim().into();
     }
-    doc.publish(&session.root)?;
-    Ok(session)
+    doc.publish(&workspace.root)?;
+    Ok(workspace)
 }
 
-/// Whether the working card differs from the session's last checkpoint (no checkpoint: it does).
+/// Whether the working card differs from the workspace's last checkpoint (no checkpoint: it does).
 pub(super) fn changed(
     working: &impl WorkingCard,
     root: &Path,
     card: &Path,
 ) -> Result<bool, String> {
-    let session = read(root)?;
+    let workspace = read(root)?;
     let bytes = working.read(card)?.bytes;
-    Ok(session.document.checkpoint.as_deref() != Some(sha256_hex(&bytes).as_str()))
+    Ok(workspace.document.checkpoint.as_deref() != Some(sha256_hex(&bytes).as_str()))
 }
 
-/// Keep the session's runtime choice in its document. The image pin belongs to the old choice.
-pub(super) fn set_runtime(root: &Path, runtime: bool) -> Result<OpenSession, String> {
-    let mut session = read(root)?;
-    session.document.firmware.runtime = runtime;
-    session.document.firmware.image_sha256 = None;
-    session.document.publish(&session.root)?;
-    Ok(session)
+/// Keep the workspace's runtime choice in its document. The image pin belongs to the old choice.
+pub(super) fn set_runtime(root: &Path, runtime: bool) -> Result<OpenWorkspace, String> {
+    let mut workspace = read(root)?;
+    workspace.document.firmware.runtime = runtime;
+    workspace.document.firmware.image_sha256 = None;
+    workspace.document.publish(&workspace.root)?;
+    Ok(workspace)
 }
 
-pub(super) fn mount(session: &OpenSession) -> Result<(TempDir, PathBuf), String> {
-    let base = asset(&session.root, BASE)?;
-    let overlay = session.document.overlay(&session.root)?;
+pub(super) fn mount(workspace: &OpenWorkspace) -> Result<(TempDir, PathBuf), String> {
+    let base = asset(&workspace.root, BASE)?;
+    let overlay = workspace.document.overlay(&workspace.root)?;
     let dir = tempfile::Builder::new()
         .prefix("digikit-mount-")
         .tempdir()
@@ -289,7 +289,7 @@ pub(super) fn mount(session: &OpenSession) -> Result<(TempDir, PathBuf), String>
     let stamp = fs::metadata(&base)
         .and_then(|m| m.modified())
         .map_err(problem)?;
-    let key = format!("workbench:{}:{base:?}:{stamp:?}", session.document.id);
+    let key = format!("workbench:{}:{base:?}:{stamp:?}", workspace.document.id);
     fs::write(dir.path().join("card.key"), key).map_err(problem)?;
     fs::write(
         dir.path().join(PRIVATE_CARD_MARKER),
@@ -302,8 +302,8 @@ pub(super) fn mount(session: &OpenSession) -> Result<(TempDir, PathBuf), String>
     Ok((dir, image))
 }
 
-pub(super) fn attach(root: PathBuf, source: PathBuf) -> Result<OpenSession, String> {
-    let mut session = read(&root)?;
+pub(super) fn attach(root: PathBuf, source: PathBuf) -> Result<OpenWorkspace, String> {
+    let mut workspace = read(&root)?;
     let name = source
         .file_name()
         .and_then(|n| n.to_str())
@@ -321,20 +321,25 @@ pub(super) fn attach(root: PathBuf, source: PathBuf) -> Result<OpenSession, Stri
         }
     };
     let leaf = format!("{}.{ext}", sha256_hex(&bytes));
-    let dir = session.root.join("attachments");
+    let dir = workspace.root.join("attachments");
     fs::create_dir_all(&dir).map_err(problem)?;
     if dir.canonicalize().map_err(problem)? != dir {
-        return Err("session attachments folder must not be a symlink".into());
+        return Err("workspace attachments folder must not be a symlink".into());
     }
     atomic(&dir, &leaf, &bytes)?;
     let path = format!("attachments/{leaf}");
-    if !session.document.attachments.iter().any(|a| a.path == path) {
-        session.document.attachments.push(Attachment {
+    if !workspace
+        .document
+        .attachments
+        .iter()
+        .any(|a| a.path == path)
+    {
+        workspace.document.attachments.push(Attachment {
             name,
             kind: kind.into(),
             path,
         });
-        session.document.publish(&session.root)?;
+        workspace.document.publish(&workspace.root)?;
     }
-    Ok(session)
+    Ok(workspace)
 }

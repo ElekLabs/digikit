@@ -26,7 +26,7 @@ passed the SETTINGS open-and-close regression on DT2 1.17 and DN2 1.12.
 | 5a. Render exports and audio comparison | Complete | The [CLI workflow](../INSTRUMENTATION.md#render-and-compare-audio-from-the-cli) exports original WAV and structured evidence and compares them offline. The two-device FREQ SHIFT rig baseline precedes the listening fixture. |
 | 5b. Musical send baseline | Complete | Both generated scenes have dry/current WAVs, matching source hashes and linked rig profiles on both targets. No module changes. |
 | 5c. FREQ SHIFT listening and performance proof | Implemented and rig-verified | Spread was committed in `12c8ae781`. Drift and Rate were approved after the full-cycle A/B, though the difference was subtle on laptop speakers. No kit migration for the experimental prototype. |
-| 6. Reuse a real listening session | Host and DT2 emulator checked | [Workbench sessions](../WORKBENCH-SESSIONS.md) package the card and attachments and keep capture inspection independent. Underpass reopened with the same A01 grid and stab-only send. Automated project selection and saved audio views remain follow-ups. No new Workbench panel. |
+| 6. Reuse a real listening session | Host and DT2 emulator checked | [Workbench workspaces](../WORKBENCH-WORKSPACES.md) package the card and attachments and keep capture inspection independent. Underpass reopened with the same A01 grid and stab-only send. Automated project selection and saved audio views remain follow-ups. No new Workbench panel. |
 | 7. Stock audio reference pilot | Committed in `acf50402f` | Underpass gives a conservative Feedback candidate. DN2 confirms the stock decay anchor and the DT2 plain-versus-PGO sweep is byte-identical. |
 | 7a. Run Feedback inside FREQ SHIFT | Committed in `f6d450153` | The fifth knob controls a filtered 55 ms stereo loop. Zero Feedback is byte-identical to the previous build on both send rigs. Both emulator record checks and packs passed. Hardware timing and upper-limit tuning remain follow-ups. |
 | 8. Replay a reference case on emulator and hardware | Passed on both, closed in `6c5e98c68` | One TypeScript Delay case verified the loaded probe, recorded WAV and JSON on both targets, and passed within 1.56 ms and 0.0011 dB per repeat. |
@@ -105,18 +105,18 @@ The local `out/runs/dsp-workflow/phase5/drift` contains dry, Spread-only and Dri
 
 **Exit check.** `module:check` and the affected rig and device checks pass on both targets. The zero-feature path matches the existing float32 reference within the established tolerance. The new checks cover channel shift separation, parameter continuity and bounded output at control limits. Save the CLI before/after report and linked Workbench capture. Em accepts the musical result after listening to the comparison.
 
-## 6. Save and reopen a listening session
+## 6. Save and reopen a listening workspace
 
 Use Underpass at 138 BPM to prove the reusable workflow. Save the card and
 pinned firmware identity with the separate profiling and audio artifacts in a
-[Workbench session](../WORKBENCH-SESSIONS.md). Open the capture offline, then
+[Workbench workspace](../WORKBENCH-WORKSPACES.md). Open the capture offline, then
 boot the working card and load the saved project. Verify A01 and the stab
 track's FREQ SHIFT send before making another recording. Save As must leave
-the original session and the default +Drive untouched.
+the original workspace and the default +Drive untouched.
 
 Keep reusable lifecycle logic under mock-backed unit tests. Use one emulator
 round trip for the card-dependent boot that a fake cannot prove. Expose
-session and capture metadata offline through `wb session inspect` and
+workspace and capture metadata offline through `wb workspace inspect` and
 `wb profile report`.
 
 The DT2 1.17 emulator round trip booted the imported card, saved its overlay,
@@ -132,7 +132,7 @@ send cost rose from 5,592 to 5,631 emulated SHARC instructions per block.
 Neither capture recorded DSP overruns. Raw WAVs, level-matched copies, two
 Workbench captures and the JSON comparison are kept together under ignored
 `out/runs/`. A separate DN2 PLUCK rig run verified the render and hotspot
-reporting path for a machine. It was not a DN2 saved-session round trip.
+reporting path for a machine. It was not a DN2 saved-workspace round trip.
 
 Defer automated project selection and in-app A/B auditioning until the saved
 session workflow sees use. If an A/B view would save repeated work, add it to
@@ -142,7 +142,7 @@ on timing and counters.
 ## 7. Build a small stock audio reference
 
 - Reuse the [stock FX scenario fixtures](../../tests/regression/scenarios/README.md)
-  and [saved-session workflow](../WORKBENCH-SESSIONS.md). Start with stock Delay
+  and [saved-workspace workflow](../WORKBENCH-WORKSPACES.md). Start with stock Delay
   on DT2 1.17 and cross-check on DN2 1.12. Use the closest delay time to the
   55 ms Feedback prototype and record actual echo spacing, feedback readback,
   first-repeat level, fall per repeat, tail length and peak. Use a short burst
@@ -257,7 +257,7 @@ promoting it. Hardware timing and loading are separate from this rig proof.
   Defer Syntakt's view and value observers until its firmware readbacks are
   mapped and tested. Its existing debug functions remain available.
 - Keep card images and snapshots emulator-only. The explicit
-  `prepare-project` command builds a private, reopenable Workbench session
+  `prepare-project` command builds a private, reopenable Workbench workspace
   on the emulator or stages the same verified WAV using the shared sample
   backend on hardware. Report the remaining panel setup separately. Never
   rewrite a saved hardware project or upload anything during capture.
@@ -283,7 +283,7 @@ bridge built and listed inputs. This initial run preceded the structured
 readbacks and physical comparison below.
 
 **Project preparation checkpoint.** The CLI-built session reopened in the
-session inspector. A disposable mount booted with its preselected debug and
+workspace inspector. A disposable mount booted with its preselected debug and
 remote modules and played the seeded probe without a sample upload or panel
 assignment. After applying the listed stock Delay settings, two takes
 measured 64.755 ms and 6.034 dB per repeat. The earlier TypeScript baseline

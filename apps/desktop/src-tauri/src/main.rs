@@ -27,11 +27,11 @@ mod local;
 mod log_save;
 mod midi_port;
 mod remote_audio;
-mod session;
-mod session_menu;
 mod state_dirs;
 mod symbols;
 mod toolchain;
+mod workspace;
+mod workspace_menu;
 use dsp_fixture::call_method;
 use serde_json::Value;
 use std::sync::mpsc;
@@ -727,8 +727,8 @@ fn main() {
         },
     };
     let app = tauri::Builder::default()
-        .menu(session_menu::build)
-        .on_menu_event(session_menu::dispatch)
+        .menu(workspace_menu::build)
+        .on_menu_event(workspace_menu::dispatch)
         .manage(symbols::catalog::CatalogFrame::default())
         .register_uri_scheme_protocol(symbols::catalog::SCHEME, |context, request| {
             use tauri::Manager;
@@ -739,8 +739,8 @@ fn main() {
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(session::Mounts::default())
-        .manage(session::Tracked::default())
+        .manage(workspace::Mounts::default())
+        .manage(workspace::Tracked::default())
         .manage(dsp_fixture::Fixtures::default())
         .manage(
             dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
@@ -770,23 +770,23 @@ fn main() {
             emu_launch,
             emu_set_source,
             emu_pick_syx,
-            session::session_pick,
-            session::session_open,
-            session::session_create,
-            session::session_mount,
-            session_menu::session_set_actions_enabled,
-            session::session_release,
-            session::session_save,
-            session::session_save_dsp,
-            session::session_preserve,
-            session::session_slot_root,
-            session::session_create_unsaved,
-            session::session_changed,
-            session::session_track,
-            session::session_set_runtime,
-            session::session_attach,
-            session::session_read_capture,
-            session::session_open_attachment,
+            workspace::workspace_pick,
+            workspace::workspace_open,
+            workspace::workspace_create,
+            workspace::workspace_mount,
+            workspace_menu::workspace_set_actions_enabled,
+            workspace::workspace_release,
+            workspace::workspace_save,
+            workspace::workspace_save_dsp,
+            workspace::workspace_preserve,
+            workspace::workspace_slot_root,
+            workspace::workspace_create_unsaved,
+            workspace::workspace_changed,
+            workspace::workspace_track,
+            workspace::workspace_set_runtime,
+            workspace::workspace_attach,
+            workspace::workspace_read_capture,
+            workspace::workspace_open_attachment,
             emu_build_info,
             emu_audio_status,
             remote_audio::remote_audio_inputs,
@@ -881,8 +881,8 @@ fn main() {
     app.run(move |app, event| {
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
-            // the unsaved session keeps its card for the next start, before the controller ends
-            app.state::<session::Tracked>()
+            // the unsaved workspace keeps its card for the next start, before the controller ends
+            app.state::<workspace::Tracked>()
                 .checkpoint(&app.state::<Host>());
             app.state::<dsp_fixture::Fixtures>().shutdown();
             app.state::<dsp_capture::DspCapture>().shutdown();

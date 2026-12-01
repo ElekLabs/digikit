@@ -179,7 +179,7 @@ description = "Build the native offline DSP quality CLI used by wb module qualit
 ["wb:cli"]
 env = { DIGI_WB_MISE = "1" }
 run = "node tools/devtools/wb.mjs"
-description = "Workbench CLI: session inspect FOLDER | profile report FILE | module render ID --device ID --case GROUP/NAME --out DIR | audio compare A B --out DIR | audio reference prepare/prepare-project/inspect/inputs/run/compare | samples ls/put | store ls/put/rm | transfer install/restart/delete | info | ports"
+description = "Workbench CLI: workspace inspect FOLDER | profile report FILE | module render ID --device ID --case GROUP/NAME --out DIR | audio compare A B --out DIR | audio reference prepare/prepare-project/inspect/inputs/run/compare | samples ls/put | store ls/put/rm | transfer install/restart/delete | info | ports"
 
 ["wb:reference-card-inputs"]
 hide = true

@@ -1,9 +1,9 @@
-//! Desktop dialog and controller adapters for session bundles.
+//! Desktop dialog and controller adapters for workspace bundles.
 use super::{
     bundle::{
-        Create, OpenSession, WorkingCard, attach, changed, create, mount, read, save, set_runtime,
+        Create, OpenWorkspace, WorkingCard, attach, changed, create, mount, read, save, set_runtime,
     },
-    document::{MANIFEST, asset, atomic, problem},
+    document::{LEGACY_MANIFEST, MANIFEST, asset, atomic, problem},
     dsp,
 };
 use crate::state_dirs::StateDirs;
@@ -28,13 +28,13 @@ impl Tracked {
             return;
         };
         if let Err(error) = save(&host.handle, &root, Some(&card), "") {
-            eprintln!("session: could not checkpoint the unsaved session: {error}");
+            eprintln!("workspace: could not checkpoint the unsaved workspace: {error}");
         }
     }
 }
 
 fn slot_dir(dirs: &StateDirs) -> Result<PathBuf, String> {
-    let parent = dirs.sessions();
+    let parent = dirs.workspaces();
     fs::create_dir_all(&parent).map_err(problem)?;
     Ok(parent.canonicalize().map_err(problem)?.join("unsaved"))
 }
@@ -48,7 +48,7 @@ async fn run<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub(crate) async fn session_pick(
+pub(crate) async fn workspace_pick(
     app: AppHandle,
     kind: String,
     name: Option<String>,
@@ -58,8 +58,8 @@ pub(crate) async fn session_pick(
         "open" => {
             run(move || {
                 Ok(dialog
-                    .set_title("Open Workbench session.json")
-                    .add_filter("Session", &["json"])
+                    .set_title("Open Workbench workspace.json")
+                    .add_filter("Workspace", &["json"])
                     .blocking_pick_file())
             })
             .await?
@@ -92,35 +92,45 @@ pub(crate) async fn session_pick(
         }
         "save" => {
             let name = name
-                .unwrap_or_else(|| "Untitled Session".into())
+                .unwrap_or_else(|| "Untitled Workspace".into())
                 .replace(['/', '\\', ':'], "-");
             let mut dialog = dialog
-                .set_title("Create session folder")
+                .set_title("Create workspace folder")
                 .set_file_name(name);
             if let Ok(music) = app.path().audio_dir() {
-                let dir = music.join("Digikit Sessions");
+                // the folder of the older name keeps being the start folder until the new one exists
+                let dir = music.join("Digikit Workspaces");
+                let dir = if !dir.exists() && music.join("Digikit Sessions").is_dir() {
+                    music.join("Digikit Sessions")
+                } else {
+                    dir
+                };
                 if fs::create_dir_all(&dir).is_ok() {
                     dialog = dialog.set_directory(dir);
                 }
             }
             run(move || Ok(dialog.blocking_save_file())).await?
         }
-        _ => return Err("unknown session picker".into()),
+        _ => return Err("unknown workspace picker".into()),
     };
     pick.map(|p| p.into_path().map_err(problem)).transpose()
 }
 
 #[tauri::command]
-pub(crate) async fn session_open(file: PathBuf) -> Result<OpenSession, String> {
+pub(crate) async fn workspace_open(file: PathBuf) -> Result<OpenWorkspace, String> {
     run(move || {
         let root = if file.is_dir() {
             &file
-        } else if file.file_name().is_some_and(|n| n == MANIFEST) {
+        } else if file
+            .file_name()
+            .is_some_and(|n| n == MANIFEST || n == LEGACY_MANIFEST)
+        {
             file.parent()
-                .ok_or("the session file needs a parent folder")?
+                .ok_or("the workspace file needs a parent folder")?
         } else {
             return Err(
-                "select session.json to open a session, or use Open capture for a recording".into(),
+                "select workspace.json to open a workspace, or use Open capture for a recording"
+                    .into(),
             );
         };
         read(root)
@@ -129,43 +139,43 @@ pub(crate) async fn session_open(file: PathBuf) -> Result<OpenSession, String> {
 }
 
 #[tauri::command]
-pub(crate) async fn session_create(
+pub(crate) async fn workspace_create(
     host: State<'_, crate::Host>,
     input: Create,
-) -> Result<OpenSession, String> {
+) -> Result<OpenWorkspace, String> {
     let handle = host.handle.clone();
     run(move || create(&handle, input)).await
 }
 
 #[tauri::command]
-pub(crate) async fn session_mount(
+pub(crate) async fn workspace_mount(
     app: AppHandle,
     root: PathBuf,
     firmware: Option<PathBuf>,
-) -> Result<(OpenSession, PathBuf), String> {
+) -> Result<(OpenWorkspace, PathBuf), String> {
     run(move || {
-        let mut session = read(&root)?;
-        let doc = &mut session.document;
+        let mut workspace = read(&root)?;
+        let doc = &mut workspace.document;
         let path = firmware.unwrap_or_else(|| doc.firmware.path.clone());
         let source = fs::read(&path).map_err(|_| "firmware not found; choose Locate firmware")?;
         if sha256_hex(&source) != doc.firmware.sha256 {
             return Err(
-                "this is not the firmware saved in this session; choose Locate firmware".into(),
+                "this is not the firmware saved in this workspace; choose Locate firmware".into(),
             );
         }
         if path != doc.firmware.path {
             doc.firmware.path = path.canonicalize().map_err(problem)?;
-            doc.publish(&session.root)?;
+            doc.publish(&workspace.root)?;
         }
-        let (dir, image) = mount(&session)?;
+        let (dir, image) = mount(&workspace)?;
         app.state::<Mounts>().0.lock().map_err(problem)?.push(dir);
-        Ok((session, image))
+        Ok((workspace, image))
     })
     .await
 }
 
 #[tauri::command]
-pub(crate) async fn session_release(
+pub(crate) async fn workspace_release(
     app: AppHandle,
     host: State<'_, crate::Host>,
     card: PathBuf,
@@ -186,27 +196,27 @@ pub(crate) async fn session_release(
 }
 
 #[tauri::command]
-pub(crate) async fn session_save(
+pub(crate) async fn workspace_save(
     host: State<'_, crate::Host>,
     root: PathBuf,
     card: Option<PathBuf>,
     name: String,
-) -> Result<OpenSession, String> {
+) -> Result<OpenWorkspace, String> {
     let handle = host.handle.clone();
     run(move || save(&handle, &root, card.as_deref(), &name)).await
 }
 
 #[tauri::command]
-pub(crate) async fn session_save_dsp(
+pub(crate) async fn workspace_save_dsp(
     root: PathBuf,
     module: String,
     source: Option<dsp::ReportSource>,
-) -> Result<OpenSession, String> {
+) -> Result<OpenWorkspace, String> {
     run(move || dsp::save(&root, module, source)).await
 }
 
 #[tauri::command]
-pub(crate) async fn session_preserve(
+pub(crate) async fn workspace_preserve(
     host: State<'_, crate::Host>,
     card: PathBuf,
 ) -> Result<(), String> {
@@ -214,7 +224,7 @@ pub(crate) async fn session_preserve(
     run(move || {
         let dir = card.parent().ok_or("no working card folder")?;
         if !dir.join(PRIVATE_CARD_MARKER).is_file() {
-            return Err("not a session mount".into());
+            return Err("not a workspace mount".into());
         }
         let bytes = handle.read(&card)?.into_bytes();
         atomic(dir, "overlay.bin", &bytes)?;
@@ -224,45 +234,48 @@ pub(crate) async fn session_preserve(
 }
 
 #[tauri::command]
-pub(crate) async fn session_attach(root: PathBuf, source: PathBuf) -> Result<OpenSession, String> {
+pub(crate) async fn workspace_attach(
+    root: PathBuf,
+    source: PathBuf,
+) -> Result<OpenWorkspace, String> {
     run(move || attach(root, source)).await
 }
 
 #[tauri::command]
-pub(crate) async fn session_read_capture(root: PathBuf, path: String) -> Result<String, String> {
+pub(crate) async fn workspace_read_capture(root: PathBuf, path: String) -> Result<String, String> {
     run(move || {
-        let session = read(&root)?;
-        if !session
+        let workspace = read(&root)?;
+        if !workspace
             .document
             .attachments
             .iter()
             .any(|a| a.path == path && a.kind == "capture")
         {
-            return Err("not a capture attached to this session".into());
+            return Err("not a capture attached to this workspace".into());
         }
-        fs::read_to_string(asset(&session.root, &path)?).map_err(problem)
+        fs::read_to_string(asset(&workspace.root, &path)?).map_err(problem)
     })
     .await
 }
 
 #[tauri::command]
-pub(crate) async fn session_open_attachment(
+pub(crate) async fn workspace_open_attachment(
     app: AppHandle,
     root: PathBuf,
     path: String,
 ) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let file = run(move || {
-        let session = read(&root)?;
-        if !session
+        let workspace = read(&root)?;
+        if !workspace
             .document
             .attachments
             .iter()
             .any(|a| a.path == path && matches!(a.kind.as_str(), "audio" | "comparison"))
         {
-            return Err("not an audio artifact attached to this session".into());
+            return Err("not an audio artifact attached to this workspace".into());
         }
-        asset(&session.root, &path)
+        asset(&workspace.root, &path)
     })
     .await?;
     app.opener()
@@ -271,7 +284,7 @@ pub(crate) async fn session_open_attachment(
 }
 
 #[tauri::command]
-pub(crate) async fn session_slot_root(dirs: State<'_, StateDirs>) -> Result<PathBuf, String> {
+pub(crate) async fn workspace_slot_root(dirs: State<'_, StateDirs>) -> Result<PathBuf, String> {
     let dirs = dirs.inner().clone();
     run(move || slot_dir(&dirs)).await
 }
@@ -285,13 +298,13 @@ pub(crate) struct Unsaved {
     dsp: bool,
 }
 
-/// Replace the unsaved slot with a new session built from the firmware and the card (an empty +Drive folder for none).
+/// Replace the unsaved slot with a new workspace built from the firmware and the card (an empty +Drive folder for none).
 #[tauri::command]
-pub(crate) async fn session_create_unsaved(
+pub(crate) async fn workspace_create_unsaved(
     host: State<'_, crate::Host>,
     dirs: State<'_, StateDirs>,
     input: Unsaved,
-) -> Result<OpenSession, String> {
+) -> Result<OpenWorkspace, String> {
     let handle: Handle = host.handle.clone();
     let dirs = dirs.inner().clone();
     run(move || {
@@ -310,7 +323,7 @@ pub(crate) async fn session_create_unsaved(
 }
 
 #[tauri::command]
-pub(crate) async fn session_changed(
+pub(crate) async fn workspace_changed(
     host: State<'_, crate::Host>,
     root: PathBuf,
     card: PathBuf,
@@ -320,7 +333,7 @@ pub(crate) async fn session_changed(
 }
 
 #[tauri::command]
-pub(crate) async fn session_track(
+pub(crate) async fn workspace_track(
     tracked: State<'_, Tracked>,
     root: Option<PathBuf>,
     card: Option<PathBuf>,
@@ -330,9 +343,9 @@ pub(crate) async fn session_track(
 }
 
 #[tauri::command]
-pub(crate) async fn session_set_runtime(
+pub(crate) async fn workspace_set_runtime(
     root: PathBuf,
     runtime: bool,
-) -> Result<OpenSession, String> {
+) -> Result<OpenWorkspace, String> {
     run(move || set_runtime(&root, runtime)).await
 }

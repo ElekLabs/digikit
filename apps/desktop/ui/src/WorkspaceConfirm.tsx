@@ -1,13 +1,13 @@
 import { Show } from 'solid-js';
-import type { createSessionConfirm } from './session-confirm';
+import type { createWorkspaceConfirm } from './workspace-confirm';
 
-export default function SessionConfirm(props: { confirm: ReturnType<typeof createSessionConfirm> }) {
+export default function WorkspaceConfirm(props: { confirm: ReturnType<typeof createWorkspaceConfirm> }) {
   return (
     <Show when={props.confirm.question()}>
       {(q) => (
-        <div class="session-confirm" role="alertdialog" aria-label="Confirm">
+        <div class="workspace-confirm" role="alertdialog" aria-label="Confirm">
           <p>{q().message}</p>
-          <div class="session-actions">
+          <div class="workspace-actions">
             <button class="danger" onClick={() => q().answer(true)}>
               Continue
             </button>

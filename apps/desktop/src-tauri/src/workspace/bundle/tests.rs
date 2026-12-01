@@ -32,7 +32,7 @@ fn fixture() -> TempDir {
         dsp: false,
         image_sha256: None,
     };
-    Document::new("fixture".into(), "Untitled Session".into(), fw)
+    Document::new("fixture".into(), "Untitled Workspace".into(), fw)
         .publish(dir.path())
         .unwrap();
     dir
@@ -45,9 +45,9 @@ fn checkpoint_mount_is_disposable_and_failed_save_keeps_previous_manifest() {
         image: "1".repeat(64),
         bytes: vec![1, 2, 3],
     };
-    let session = save(&card, folder.path(), Some(Path::new("live")), "Example").unwrap();
-    let first = session.document.checkpoint.clone().unwrap();
-    let (mount_dir, working_image) = mount(&session).unwrap();
+    let workspace = save(&card, folder.path(), Some(Path::new("live")), "Example").unwrap();
+    let first = workspace.document.checkpoint.clone().unwrap();
+    let (mount_dir, working_image) = mount(&workspace).unwrap();
     assert_eq!(fs::read(&working_image).unwrap(), vec![7; 512]);
     assert_eq!(
         fs::read(mount_dir.path().join("overlay.bin")).unwrap(),
@@ -55,7 +55,14 @@ fn checkpoint_mount_is_disposable_and_failed_save_keeps_previous_manifest() {
     );
     fs::write(mount_dir.path().join("overlay.bin"), [42]).unwrap();
     assert_eq!(
-        fs::read(session.document.overlay(&session.root).unwrap().unwrap()).unwrap(),
+        fs::read(
+            workspace
+                .document
+                .overlay(&workspace.root)
+                .unwrap()
+                .unwrap()
+        )
+        .unwrap(),
         card.bytes,
     );
     let changed = Card {
@@ -70,7 +77,7 @@ fn checkpoint_mount_is_disposable_and_failed_save_keeps_previous_manifest() {
 
 #[test]
 fn dsp_report_survives_a_move_and_failed_copies_keep_the_last_save() {
-    use crate::session::{document::MANIFEST, dsp};
+    use crate::workspace::{document::MANIFEST, dsp};
     use serde_json::json;
 
     let origin = fixture();
@@ -78,8 +85,8 @@ fn dsp_report_survives_a_move_and_failed_copies_keep_the_last_save() {
         image: "1".repeat(64),
         bytes: vec![1],
     };
-    let session = save(&card, origin.path(), Some(Path::new("live")), "Example").unwrap();
-    let checkpoint = session.document.checkpoint;
+    let workspace = save(&card, origin.path(), Some(Path::new("live")), "Example").unwrap();
+    let checkpoint = workspace.document.checkpoint;
     let selected = dsp::save(origin.path(), "some/fx".into(), None).unwrap();
     assert_eq!(selected.document.dsp.unwrap().module, "some/fx");
     assert_eq!(selected.document.checkpoint, checkpoint);
@@ -173,7 +180,7 @@ fn dsp_report_survives_a_move_and_failed_copies_keep_the_last_save() {
 
 #[test]
 fn fork_keeps_base_and_checkpoint_but_does_not_copy_old_results() {
-    use crate::session::dsp;
+    use crate::workspace::dsp;
 
     let original_dir = fixture();
     let card = Card {
@@ -238,20 +245,20 @@ fn fork_keeps_base_and_checkpoint_but_does_not_copy_old_results() {
 }
 
 #[test]
-fn offline_session_accepts_a_legacy_capture_and_rejects_an_escaping_asset() {
+fn offline_workspace_accepts_a_legacy_capture_and_rejects_an_escaping_asset() {
     let folder = fixture();
     let foreign = tempfile::tempdir().unwrap();
     let source = foreign.path().join("legacy.profile.json");
     let data = br#"{"schema":"dk.calcaptures/1","cases":[]}"#;
     fs::write(&source, data).unwrap();
-    let session = attach(folder.path().into(), source).unwrap();
-    let capture = &session.document.attachments[0];
+    let workspace = attach(folder.path().into(), source).unwrap();
+    let capture = &workspace.document.attachments[0];
     assert_eq!(capture.kind, "capture");
     assert_eq!(
-        fs::read(asset(&session.root, &capture.path).unwrap()).unwrap(),
+        fs::read(asset(&workspace.root, &capture.path).unwrap()).unwrap(),
         data
     );
-    assert!(asset(&session.root, "../session.json").is_err());
+    assert!(asset(&workspace.root, "../workspace.json").is_err());
 }
 
 #[test]
@@ -269,8 +276,8 @@ fn a_card_is_changed_until_a_checkpoint_holds_its_bytes_and_the_runtime_choice_d
         bytes: vec![9],
     };
     assert!(changed(&other, folder.path(), Path::new("live")).unwrap());
-    let session = set_runtime(folder.path(), false).unwrap();
-    assert!(!session.document.firmware.runtime);
-    assert_eq!(session.document.firmware.image_sha256, None);
-    assert!(session.document.checkpoint.is_some());
+    let workspace = set_runtime(folder.path(), false).unwrap();
+    assert!(!workspace.document.firmware.runtime);
+    assert_eq!(workspace.document.firmware.image_sha256, None);
+    assert!(workspace.document.checkpoint.is_some());
 }

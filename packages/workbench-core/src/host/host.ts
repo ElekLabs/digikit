@@ -307,7 +307,7 @@ export interface DspQualityReport {
 }
 
 export interface Host {
-  sessions?: import('./session.ts').SessionHost;
+  workspaces?: import('./workspace.ts').WorkspaceHost;
   symbols?: SymbolsHost;
   analyzer?: AnalyzerHost;
   dspCapture?: CaptureHost;

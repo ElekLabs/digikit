@@ -14,7 +14,7 @@ import { createRoot, createSignal, onCleanup } from 'solid-js';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { DSP_KEY } from '../src/dsp-core';
 import { createEmulatorActions } from '../src/emulator-actions';
-import { createEmulatorFirmware, type SessionBoot } from '../src/emulator/firmware';
+import { createEmulatorFirmware, type WorkspaceBoot } from '../src/emulator/firmware';
 
 const device = registry.runtimeIds[0]!;
 const launch: EmuLaunch = { loaded: false, syx: null, runtime: null, card: null };
@@ -41,10 +41,10 @@ function file(path: string, modified_ms = 1): EmuSource {
   return { name: path.split('/').at(-1)!, path, bytes: 1024, modified_ms, device };
 }
 
-/** A session pin: a fresh card has no checkpoint, so the defaults go on it once. */
-function pin(overrides: Partial<SessionBoot> = {}): SessionBoot {
+/** A workspace pin: a fresh card has no checkpoint, so the defaults go on it once. */
+function pin(overrides: Partial<WorkspaceBoot> = {}): WorkspaceBoot {
   return {
-    path: '/tmp/session.syx',
+    path: '/tmp/workspace.syx',
     card: '/tmp/mount/card.img',
     runtime: true,
     dsp: false,
@@ -60,7 +60,7 @@ function mountFirmware(
   initialTarget: Target = { kind: 'emulator' },
   systemPackage?: Parameters<typeof createEmulatorFirmware>[0]['systemPackage'],
   extras: Pick<Parameters<typeof createEmulatorFirmware>[0], 'moduleStates'> & {
-    driver?: ReturnType<NonNullable<Parameters<typeof createEmulatorFirmware>[0]['sessions']>>;
+    driver?: ReturnType<NonNullable<Parameters<typeof createEmulatorFirmware>[0]['workspaces']>>;
   } = {},
 ) {
   const host = createFakeHost({ 'emu.setSource': (path: string) => file(path) });
@@ -108,7 +108,7 @@ function mountFirmware(
       ticked,
       refreshServices,
       systemPackage,
-      sessions: () => extras.driver,
+      workspaces: () => extras.driver,
       moduleStates: extras.moduleStates,
       logWriter,
       ...callbacks,
@@ -119,7 +119,7 @@ function mountFirmware(
   return { ...owner, callbacks, host, runtime, storage, logWriter };
 }
 
-test('a launch file without a session driver boots plainly with its card and runtime choice, and the one-time DSP flag wins over the saved preference', async () => {
+test('a launch file without a workspace driver boots plainly with its card and runtime choice, and the one-time DSP flag wins over the saved preference', async () => {
   const owner = mountFirmware({ [DSP_KEY]: 'on', 'digikit.bootRuntime': 'off' }, { kind: 'midi', port: 'USB' });
   const { firmware, runtime, installer, ticked, jobs, storage, callbacks } = owner;
   runtime.firmwareInfo.mockResolvedValueOnce({ runtime: null, dsp: { enabled: true, flag: false } });
@@ -134,7 +134,7 @@ test('a launch file without a session driver boots plainly with its card and run
     card: '/tmp/card.img',
   });
   expect(callbacks.releaseHeldKeys).toHaveBeenCalledTimes(1);
-  // a boot that is no session's installs no defaults
+  // a boot that is no workspace's installs no defaults
   expect(installer.run).not.toHaveBeenCalled();
   expect(firmware.bootDsp()).toBe(false);
   expect(storage.get(DSP_KEY)).toBe('on');
@@ -149,7 +149,7 @@ test('a launch file without a session driver boots plainly with its card and run
   expect(storage.get('digikit.loadOnStart')).toBe('on');
 });
 
-test('with a session driver the start, Choose file and the Runtime tick go to the session, and the tick is no default then', async () => {
+test('with a workspace driver the start, Choose file and the Runtime tick go to the workspace, and the tick is no default then', async () => {
   const driver = {
     startup: vi.fn(async () => {}),
     newFromFirmware: vi.fn(async () => true),
@@ -165,18 +165,18 @@ test('with a session driver the start, Choose file and the Runtime tick go to th
   expect(driver.newFromFirmware).toHaveBeenCalledExactlyOnceWith({ path: '/tmp/chosen.syx' });
   expect(runtime.loadPath).not.toHaveBeenCalled();
 
-  // with no session open the tick is the default of the next one; with one open it is the session's, and not a default
+  // with no workspace open the tick is the default of the next one; with one open it is the workspace's, and not a default
   firmware.chooseRuntime(false);
   expect(storage.get('digikit.bootRuntime')).toBe('off');
-  expect(await firmware.bootSession(pin({ runtime: true }))).toBe(true);
+  expect(await firmware.bootWorkspace(pin({ runtime: true }))).toBe(true);
   expect(firmware.bootRuntime()).toBe(true);
   firmware.chooseRuntime(false);
   expect(driver.setRuntime).toHaveBeenCalledExactlyOnceWith(false);
   expect(storage.get('digikit.bootRuntime')).toBe('off');
   expect(firmware.defaultRuntime()).toBe(false);
-  await firmware.setSessionRuntime(false);
+  await firmware.setWorkspaceRuntime(false);
   expect(firmware.bootRuntime()).toBe(false);
-  expect(runtime.loadPath).toHaveBeenLastCalledWith('/tmp/session.syx', expect.objectContaining({ runtime: false }));
+  expect(runtime.loadPath).toHaveBeenLastCalledWith('/tmp/workspace.syx', expect.objectContaining({ runtime: false }));
 });
 
 test('disposal aborts an in-flight default install on a fresh card and ignores its late completion', async () => {
@@ -186,7 +186,7 @@ test('disposal aborts an in-flight default install on a fresh card and ignores i
   installer.run.mockImplementation(() => new Promise((resolve) => (finishInstall = resolve)));
   const checkpoint = vi.fn(async () => {});
 
-  const booted = firmware.bootPath('/tmp/defaults.syx', 'Loaded at', { session: pin({ checkpoint }) });
+  const booted = firmware.bootPath('/tmp/defaults.syx', 'Loaded at', { workspace: pin({ checkpoint }) });
   await vi.waitFor(() => expect(installer.run).toHaveBeenCalledOnce());
   expect(jobs.currentJob()?.label).toBe('Setting up the runtime');
   const installSignal = installer.run.mock.calls[0]?.[1]?.signal;
@@ -220,7 +220,7 @@ test('a fresh card installs the defaults once and is checkpointed; a used card, 
   const checkpoint = vi.fn(async () => void order.push('checkpoint'));
 
   const fresh = pin({ checkpoint });
-  expect(await firmware.bootSession(fresh)).toBe(true);
+  expect(await firmware.bootWorkspace(fresh)).toBe(true);
   expect(order).toEqual(['install', 'checkpoint']);
   expect(fresh.fresh).toBe(false);
 
@@ -229,7 +229,7 @@ test('a fresh card installs the defaults once and is checkpointed; a used card, 
   expect(checkpoint).toHaveBeenCalledOnce();
 
   const used = pin({ fresh: false, checkpoint });
-  await firmware.bootPath('/tmp/used.syx', 'Loaded at', { session: used });
+  await firmware.bootPath('/tmp/used.syx', 'Loaded at', { workspace: used });
   expect(installer.run).toHaveBeenCalledOnce();
 });
 
@@ -240,7 +240,7 @@ test('a failed install leaves the card fresh and unsaved', async () => {
   installer.run.mockResolvedValue({ kind: 'failed', message: 'no room' });
   const checkpoint = vi.fn(async () => {});
   const fresh = pin({ checkpoint });
-  await firmware.bootPath('/tmp/a.syx', 'Loaded at', { session: fresh });
+  await firmware.bootPath('/tmp/a.syx', 'Loaded at', { workspace: fresh });
   expect(checkpoint).not.toHaveBeenCalled();
   expect(fresh.fresh).toBe(true);
 });
@@ -251,9 +251,9 @@ test('a used card with a module built for another runtime logs one line naming i
     { index: 1, name: 'ok.dkm', state: 'ACTIVE' as const, result: 0, detail: [0, 0] as [number, number] },
   ]);
   const { firmware, logWriter } = mountFirmware({}, undefined, undefined, { moduleStates });
-  await firmware.bootPath('/tmp/a.syx', 'Loaded at', { session: pin({ fresh: true }) });
+  await firmware.bootPath('/tmp/a.syx', 'Loaded at', { workspace: pin({ fresh: true }) });
   expect(moduleStates).not.toHaveBeenCalled();
-  await firmware.bootPath('/tmp/a.syx', 'Loaded at', { session: pin({ fresh: false }) });
+  await firmware.bootPath('/tmp/a.syx', 'Loaded at', { workspace: pin({ fresh: false }) });
   const lines = logWriter.logInput.mock.calls.map(([e]) => e.text).filter((t) => t.includes('another runtime'));
   expect(lines).toEqual(['pluck is built for another runtime: Rebuild modules on this card (Transfer, Modules).']);
 });
@@ -412,7 +412,7 @@ test.each([
       expect(jobs.busy('target')).toBe(true);
       expect(jobs.busy('emulator')).toBe(true);
     });
-    await firmware.bootPath('/tmp/stock.syx', 'Loaded at', { session: pin() });
+    await firmware.bootPath('/tmp/stock.syx', 'Loaded at', { workspace: pin() });
     if (!matches) {
       await vi.waitFor(() =>
         expect(callbacks.setReloadNote).toHaveBeenLastCalledWith(
@@ -555,7 +555,7 @@ test('a cancel of the setup reaches the service refresh and stops the run before
         stop?.addEventListener('abort', () => reject(stop.reason), { once: true });
       }),
   );
-  const booted = firmware.bootPath('/tmp/emulator.syx', 'Loaded at', { session: pin() });
+  const booted = firmware.bootPath('/tmp/emulator.syx', 'Loaded at', { workspace: pin() });
   await vi.waitFor(() => expect(refreshSignal).toBeDefined());
   expect(refreshSignal?.aborted).toBe(false);
   dispose();

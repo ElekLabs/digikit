@@ -1,4 +1,4 @@
-//! Workbench sessions. Only publishing session.json changes the saved checkpoint.
+//! Workbench workspaces. Only publishing workspace.json changes the saved checkpoint.
 mod bundle;
 mod commands;
 mod document;

@@ -8,14 +8,14 @@ import { createFirmwareSymbols } from '../firmware-symbols';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
-import { readSessionDocument, type SavedSession } from '@digi/workbench-core/host/session.ts';
+import { readWorkspaceDocument, type SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import type { EmuRpc, Host, SymbolImageMap, SymbolRelease } from '@digi/workbench-core/host/host.ts';
 
-const migrated = (session: SavedSession): SavedSession => ({
-  ...session,
-  document: readSessionDocument(session.document),
+const migrated = (workspace: SavedWorkspace): SavedWorkspace => ({
+  ...workspace,
+  document: readWorkspaceDocument(workspace.document),
 });
-const read = async (pending: Promise<SavedSession>) => migrated(await pending);
+const read = async (pending: Promise<SavedWorkspace>) => migrated(await pending);
 
 const timeout = (ms: number) => ({ timeoutMs: Math.max(1, Math.round(ms)) });
 
@@ -40,10 +40,10 @@ export function createTauriHost(): Host {
     invoke('dsp_check_takes', new TextEncoder().encode(JSON.stringify(takeCheckRequest(checks, takes))));
   // Catalog requests stay ordered across tab unmounts so an older request cannot replace the active frame.
   let catalogTail = Promise.resolve();
-  let sessionMenuTail = Promise.resolve();
-  function setSessionActionsEnabled(enabled: boolean) {
-    const result = sessionMenuTail.then(() => invoke<void>('session_set_actions_enabled', { enabled }));
-    sessionMenuTail = result.catch(() => {});
+  let workspaceMenuTail = Promise.resolve();
+  function setWorkspaceActionsEnabled(enabled: boolean) {
+    const result = workspaceMenuTail.then(() => invoke<void>('workspace_set_actions_enabled', { enabled }));
+    workspaceMenuTail = result.catch(() => {});
     return result;
   }
   function catalogFrame(path: string, sha256: string, entry?: number) {
@@ -56,28 +56,28 @@ export function createTauriHost(): Host {
   }
   return {
     rpc,
-    sessions: {
-      onAction: (receive) => listen<string>('workbench-session-action', ({ payload }) => receive(payload)),
-      setActionsEnabled: setSessionActionsEnabled,
-      pick: (kind, name) => invoke('session_pick', { kind, name }),
-      open: (file) => read(invoke('session_open', { file })),
-      create: (input) => read(invoke('session_create', { input })),
+    workspaces: {
+      onAction: (receive) => listen<string>('workbench-workspace-action', ({ payload }) => receive(payload)),
+      setActionsEnabled: setWorkspaceActionsEnabled,
+      pick: (kind, name) => invoke('workspace_pick', { kind, name }),
+      open: (file) => read(invoke('workspace_open', { file })),
+      create: (input) => read(invoke('workspace_create', { input })),
       mount: async (root, firmware) => {
-        const [session, card] = await invoke<[SavedSession, string]>('session_mount', { root, firmware });
-        return [migrated(session), card];
+        const [workspace, card] = await invoke<[SavedWorkspace, string]>('workspace_mount', { root, firmware });
+        return [migrated(workspace), card];
       },
-      release: (card) => invoke('session_release', { card }),
-      save: (root, card, name) => read(invoke('session_save', { root, card, name })),
-      saveDsp: (root, module, source) => read(invoke('session_save_dsp', { root, module, source })),
-      preserve: (card) => invoke('session_preserve', { card }),
-      slotRoot: () => invoke('session_slot_root'),
-      createUnsaved: (input) => read(invoke('session_create_unsaved', { input })),
-      changed: (root, card) => invoke('session_changed', { root, card }),
-      track: (root, card) => invoke('session_track', { root, card }),
-      setRuntime: (root, runtime) => read(invoke('session_set_runtime', { root, runtime })),
-      attach: (root, source) => read(invoke('session_attach', { root, source })),
-      readCapture: (root, path) => invoke('session_read_capture', { root, path }),
-      openAttachment: (root, path) => invoke('session_open_attachment', { root, path }),
+      release: (card) => invoke('workspace_release', { card }),
+      save: (root, card, name) => read(invoke('workspace_save', { root, card, name })),
+      saveDsp: (root, module, source) => read(invoke('workspace_save_dsp', { root, module, source })),
+      preserve: (card) => invoke('workspace_preserve', { card }),
+      slotRoot: () => invoke('workspace_slot_root'),
+      createUnsaved: (input) => read(invoke('workspace_create_unsaved', { input })),
+      changed: (root, card) => invoke('workspace_changed', { root, card }),
+      track: (root, card) => invoke('workspace_track', { root, card }),
+      setRuntime: (root, runtime) => read(invoke('workspace_set_runtime', { root, runtime })),
+      attach: (root, source) => read(invoke('workspace_attach', { root, source })),
+      readCapture: (root, path) => invoke('workspace_read_capture', { root, path }),
+      openAttachment: (root, path) => invoke('workspace_open_attachment', { root, path }),
     },
     symbols: createFirmwareSymbols(localStorageKeyValue(), {
       pick: (kind) => invoke<string | null>('symbols_pick', { kind }),

@@ -1,8 +1,8 @@
-// The question the session asks in the app's own UI (SessionConfirm.tsx): a promise that settles when the user answers. A new question
+// The question the workspace asks in the app's own UI (WorkspaceConfirm.tsx): a promise that settles when the user answers. A new question
 // while one waits answers the old one with no.
 import { createSignal } from 'solid-js';
 
-export function createSessionConfirm() {
+export function createWorkspaceConfirm() {
   const [question, setQuestion] = createSignal<{ message: string; answer(ok: boolean): void }>();
   return {
     question,

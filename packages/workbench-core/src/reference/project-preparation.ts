@@ -39,7 +39,7 @@ export function delayPanelSteps(assignment: 'seeded' | 'unassigned', name: strin
   } = delayReference.project;
   return [
     assignment === 'seeded'
-      ? `Start the saved Workbench session. Check Track ${track} plays the probe in ${machine}.`
+      ? `Start the saved Workbench workspace. Check Track ${track} plays the probe in ${machine}.`
       : `In scratch project “${name}”, add ${samplePath} to the sample pool and assign it to Track ${track} in ${machine}.`,
     `Stop transport. Play the probe from the start at original pitch, with the filter open and no modulation. Set all Track ${track} sends to ${delaySettings.initialSend}.`,
     `Set ${tempoBpm} BPM, stock Delay TIME near ${delaySettings.timeMs} ms (roughly a 1/32 note), FDBK ${delaySettings.feedback}, and VOL ${delaySettings.volume}. Use the default Delay filters, ping-pong off, and Delay-to-Reverb zero.`,

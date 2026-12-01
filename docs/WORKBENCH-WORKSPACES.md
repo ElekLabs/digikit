@@ -1,23 +1,23 @@
-# Workbench sessions
+# Workbench workspaces
 
-A session is an emulator project. It keeps the card, firmware choice and a
+A workspace is an emulator project. It keeps the card, firmware choice and a
 collection of captures or listening files together. A capture is a recording
 you can still open on its own, with no firmware, card or MIDI connection.
 
-The **Session** menu sits beside the firmware picker in the Emulator toolbar.
-Switching to a physical device hides the menu without closing the session.
+The **Workspace** menu sits beside the firmware picker in the Emulator toolbar.
+Switching to a physical device hides the menu without closing the workspace.
 
 ## Start with the card you already have
 
 1. Run `mise run wb`. Open firmware if it does not auto-load.
 2. Wait until the emulator is ready and has mounted its card. Save the
    pattern or project **on the emulated instrument** if you changed it.
-3. Choose **Session → Save As…**. The initial name is **Untitled Session**.
-   The picker suggests a new folder under `~/Music/Digikit Sessions/` when
+3. Choose **Workspace → Save As…**. The initial name is **Untitled Workspace**.
+   The picker suggests a new folder under `~/Music/Digikit Workspaces/` when
    available. You can put the folder elsewhere.
-4. Choose **Start emulator** in the Session menu when you want to switch
+4. Choose **Start emulator** in the Workspace menu when you want to switch
    from the normal card to the private copy. Saving the copy does not stop
-   playback or change the original card. **Not mounted** means the session is
+   playback or change the original card. **Not mounted** means the workspace is
    open for inspection, and the currently running emulator, if any, is separate.
 
 If there is no mounted card, choose **New…**, then **Use card image…** or
@@ -27,8 +27,8 @@ also want the guest writes that might sit beside that image.
 
 ## Reopen, save and fork
 
-- **Open…** selects the folder's `session.json`. It is safe to open it
-  without the emulator or firmware. **Recent sessions** is only a local list
+- **Open…** selects the folder's `workspace.json`. It is safe to open it
+  without the emulator or firmware. **Recent workspaces** is only a local list
   of folder paths.
 - **Start emulator** boots a separate working card. For moved firmware,
   choose **Locate firmware…** and select the same file. Its SHA-256 must
@@ -41,44 +41,44 @@ also want the guest writes that might sit beside that image.
 - **Reload firmware** and the emulator's **Reset** keep the working card.
   **Revert to last save** deliberately replaces it with the saved one.
   **Close** discards uncheckpointed working changes after confirmation.
-  Session cards do not export or mirror into the normal +Drive folder.
-- **Save As…** creates a new session with an independent card base and
-  checkpoint. If already working on a session card, later saves go to the
+  Workspace cards do not export or mirror into the normal +Drive folder.
+- **Save As…** creates a new workspace with an independent card base and
+  checkpoint. If already working on a workspace card, later saves go to the
   copy. The DSP module selection comes along. Older captures, WAVs and
-  saved DSP reports stay with the original session.
+  saved DSP reports stay with the original workspace.
 
 The File menu provides New, Open, Save and Save As shortcuts while the
-Emulator pane is active. Workbench keeps the session itself in its folder,
+Emulator pane is active. Workbench keeps the workspace itself in its folder,
 not in app preferences.
 
 ## Save a DSP quality report
 
-1. Open a session in the Emulator pane, then go to **DSP**.
+1. Open a workspace in the Emulator pane, then go to **DSP**.
 2. Choose a module such as **Pluck** (`digikit/pluck`). You can save the selection now,
    choose **Run rig report**, or open an existing folder containing
    `quality.json` using **Open report folder**.
-3. Choose **Save to session**. If the open report matches the selected
+3. Choose **Save to workspace**. If the open report matches the selected
    module, Workbench copies its original `quality.json` and referenced
-   portable listening files into the session's `dsp/` folder. A report for
+   portable listening files into the workspace's `dsp/` folder. A report for
    another module stays open for inspection while only the new selection is
    saved.
 
-Reopening or switching sessions restores the selected module and its saved
+Reopening or switching workspaces restores the selected module and its saved
 report without running the checks again. To carry listening media from a CLI
 run, export with `mise run wb:cli -- module quality AUTHOR/NAME --emit json,html --out FOLDER`.
 A report with links to media outside its folder can still show its checks.
 Workbench displays unavailable media beside the comparison. Saving DSP
-updates the session document independently of the card checkpoint.
+updates the workspace document independently of the card checkpoint.
 
 ## Captures and the CLI
 
 Use **Attach file…** to copy an existing capture, WAV or audio report into
-the session. Open an attached capture from the Session menu to see it in
+the workspace. Open an attached capture from the Workspace menu to see it in
 Profile and Performance. Workbench's **Save capture…** now suggests
 `*.capture.json` for its existing `dk.profile/1` format. **Open capture…**
 still reads older `*.profile.json` and `*.dkprof.json` files and calibration
-capture sets. Workbench recordings made on a mounted session include the
-session ID and the saved checkpoint at the start of recording. This
+capture sets. Workbench recordings made on a mounted workspace include the
+workspace ID and the saved checkpoint at the start of recording. This
 identifies the baseline, and does not imply the live card contained no
 unsaved changes.
 
@@ -88,19 +88,36 @@ sparse-aware copy when moving it between volumes. Do not commit the bundle
 because it may contain samples, built modules and exported data.
 
 ```sh
-mise run wb:cli -- --format json session inspect "$HOME/Music/Digikit Sessions/Untitled Session"
+mise run wb:cli -- --format json workspace inspect "$HOME/Music/Digikit Workspaces/Untitled Workspace"
 mise run wb:cli -- --format json profile report /path/to/recording.capture.json
 ```
 
-The first command returns the session document and resolved asset paths,
+The first command returns the workspace document and resolved asset paths,
 including the checkpoint and any attachments. The second accepts a capture
 from that list or a standalone recording. Neither command starts the
 emulator or connects to the device.
 
 For the Underpass fixture, import `underpass-138.img`, attach the existing
-Underpass capture, and start the session on matching firmware. After boot,
-load saved Project 001, pattern A01. A session restores the card, not the
+Underpass capture, and start the workspace on matching firmware. After boot,
+load saved Project 001, pattern A01. A workspace restores the card, not the
 device's last screen or working RAM.
 
 The [DT2 stock Delay reference](INSTRUMENTATION.md#replay-the-dt2-stock-delay-reference)
-can generate a new session and private probe card directly from the CLI.
+can generate a new workspace and private probe card directly from the CLI.
+
+## Unsaved workspace, older names
+
+Every run is a workspace. A firmware from the command line or **Choose file** makes a new
+unsaved workspace that replaces the one unsaved slot (the app asks first when its card
+changed since the last checkpoint). The slot checkpoints its card when the app quits and
+before you switch workspaces; a saved workspace is written only by Save. The default
+modules are installed once on a fresh card, which is then checkpointed; a used card gets
+none. With Auto-load firmware ticked, the app opens the last workspace again at start (or
+only selects its device when the workspace's target is a device).
+
+The older name was "session". Folders with a `session.json` (`dk.session/1` or
+`dk.session/2`) still open; the next save writes `workspace.json` (`dk.workspace/2`) and
+removes the old file. The local list keys `digikit.sessions.*` move to `digikit.workspaces.*`
+once. `~/Music/Digikit Sessions` stays the start folder of the pickers until
+`Digikit Workspaces` exists. The emulator controller keeps its own names (its private card
+marker is `.workbench-session`).

@@ -15,9 +15,29 @@
       "checkpoint": null,
       "attachments": []
     },
-    "v2": {
+    "legacy2": {
       "schema": "dk.session/2",
       "id": "two",
+      "name": "Legacy",
+      "firmware": {
+        "path": "/firmware.syx",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "device": "dn2",
+        "runtime": true,
+        "dsp": false,
+        "imageSha256": null
+      },
+      "target": {
+        "kind": "device",
+        "device": "dn2",
+        "port": "Digitone II"
+      },
+      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "attachments": []
+    },
+    "current": {
+      "schema": "dk.workspace/2",
+      "id": "three",
       "name": "New",
       "firmware": {
         "path": "/firmware.syx",
@@ -38,22 +58,32 @@
   },
   "expect": {
     "v1": {
-      "schema": "dk.session/2",
       "name": "Old",
       "target": {
         "kind": "emulator"
       },
-      "checkpoint": null
+      "checkpoint": null,
+      "schema": "dk.workspace/2"
     },
-    "v2": {
-      "schema": "dk.session/2",
+    "legacy2": {
+      "name": "Legacy",
+      "target": {
+        "kind": "device",
+        "device": "dn2",
+        "port": "Digitone II"
+      },
+      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema": "dk.workspace/2"
+    },
+    "current": {
       "name": "New",
       "target": {
         "kind": "device",
         "device": "dn2",
         "port": "Digitone II"
       },
-      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema": "dk.workspace/2"
     }
   }
 }
