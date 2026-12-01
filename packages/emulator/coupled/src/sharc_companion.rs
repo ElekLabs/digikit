@@ -28,6 +28,8 @@ pub struct SharcCompanion {
     /// The DSP image name of the generated core this session runs (`dn2-1.11`, `dt2-1.16`).
     dsp_core: &'static str,
     pub(crate) frames: u64,
+    /// The DSP clock the session's engine was seeded with (the sidecar's first field).
+    clock_base: u64,
     initial_instructions: u64,
     link_timing: bool,
     pub(crate) cf_step_calls: u64,
@@ -114,6 +116,7 @@ impl SharcCompanion {
             shared,
             dsp_core: core.image,
             frames: 0,
+            clock_base: clock,
             initial_instructions,
             link_timing,
             cf_step_calls: 0,
@@ -129,6 +132,17 @@ impl SharcCompanion {
             sync_wall_ns: None,
             after_sync: false,
         })
+    }
+
+    /// The DSP state as a `DT2DSP01` sidecar (the file `cold::boot_patched_to_ready` writes next to its snapshot): clock,
+    /// instruction count and the engine's canonical state. Call after `sync`, with no frame in flight.
+    pub fn sidecar(&mut self) -> Vec<u8> {
+        let (exported, icount) = self.handle.export();
+        let mut file = b"DT2DSP01".to_vec();
+        file.extend(self.clock_base.wrapping_add(icount).to_le_bytes());
+        file.extend(self.shared.borrow().dsp_instructions.to_le_bytes());
+        file.extend(exported);
+        file
     }
 
     fn record_cf_step(&mut self, elapsed_ns: u128) {

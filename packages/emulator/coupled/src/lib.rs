@@ -107,6 +107,15 @@ pub struct AudioOptions {
     pub zero: bool,
 }
 
+/// The DSPI2 link state a checkpoint waits on (`CoupledRuntime::link_probe`).
+#[cfg(feature = "sharc")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinkProbe {
+    pub lp0_units: u64,
+    pub lp0_pending: u32,
+    pub frames: u64,
+}
+
 pub struct CoupledRuntime {
     emulator: Emulator,
     /// What answers the DSPI2 link: the SHARC+ engine, the zero answerer or nothing.
@@ -611,6 +620,29 @@ impl CoupledRuntime {
 /// SHARC+ only data: the DSP worker's counters, profiles, memory and patches.
 #[cfg(feature = "sharc")]
 impl CoupledRuntime {
+    /// The DSPI2 link as the checkpoint's quiet test sees it: link port 0 (the sample loader's) units and bytes pending, and
+    /// the frames handed to the DSP. Waits for the frames in flight first. `None` without a SHARC+ session.
+    pub fn link_probe(&mut self) -> Option<LinkProbe> {
+        let sharc = self.sharc()?;
+        sharc.handle.sync();
+        let shared = sharc.shared.borrow();
+        Some(LinkProbe {
+            lp0_units: shared.lp0_units,
+            lp0_pending: shared.lp0_pending,
+            frames: sharc.handle.frames_sent(),
+        })
+    }
+    /// The ColdFire snapshot and the DSP sidecar of this instant, consistent: the frames in flight are committed, the ColdFire
+    /// is saved, then the DSP state is exported (nothing runs in between). Fails when `save_state` refuses.
+    pub fn checkpoint_state(&mut self) -> Result<(Vec<u8>, Vec<u8>), String> {
+        self.sync_audio();
+        if let Some(halt) = self.companion.halted() {
+            return Err(format!("DSP halted: {halt}"));
+        }
+        let cf = self.emulator.save_state()?;
+        let dsp = self.sharc_mut()?.sidecar();
+        Ok((cf, dsp))
+    }
     /// DSPI2 frames handed to the DSP worker (one per 0.667 ms of audio).
     pub fn frames_sent(&self) -> u64 {
         self.sharc().map_or(0, |s| s.handle.frames_sent())
