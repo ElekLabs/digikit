@@ -128,7 +128,7 @@ describe('page layout, design pass', () => {
     expect(rows.map((r) => r.kind)).toEqual(['running', 'queue', 'done']);
     expect(rows[1].queue).toEqual({ count: 2, since: 5000, longestMs: 5000 });
     expect(laneRows(tasks, 10_000, true).map((r) => r.kind)).toEqual(['running', 'waiting', 'waiting', 'done']);
-    expect(shortTarget('proj:test-device--boot--dn2')).toBe('boot--dn2');
+    expect(shortTarget('proj:test-device--boot--x')).toBe('boot--x');
   });
 
   it('estimates the finish of a lane from the last passes and counts its tasks', () => {
