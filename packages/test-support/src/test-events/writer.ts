@@ -1,0 +1,62 @@
+import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export const ROTATE_BYTES = 50 * 1024 * 1024;
+
+/** The file operations the writer uses, so a test gives fakes. */
+export interface WriterFs {
+  append(file: string, text: string): void;
+  mkdir(dir: string): void;
+  rename(from: string, to: string): void;
+  size(file: string): number;
+}
+
+export const realFs: WriterFs = {
+  append: (file, text) => appendFileSync(file, text),
+  mkdir: (dir) => void mkdirSync(dir, { recursive: true }),
+  rename: renameSync,
+  size: (file) => {
+    try {
+      return statSync(file).size;
+    } catch {
+      return 0;
+    }
+  },
+};
+
+/** Appends one JSON line per record (one append call each); past `rotateBytes` the file moves to `<file>.1`. */
+export class EventWriter {
+  readonly file: string;
+  #io: WriterFs;
+  #rotateBytes: number;
+  #size: number | undefined;
+
+  constructor(file: string, io: WriterFs = realFs, rotateBytes = ROTATE_BYTES) {
+    this.file = file;
+    this.#io = io;
+    this.#rotateBytes = rotateBytes;
+  }
+
+  write(record: object): void {
+    const line = `${JSON.stringify(record)}\n`;
+    try {
+      if (this.#size === undefined) {
+        this.#io.mkdir(dirname(this.file));
+        this.#size = this.#io.size(this.file);
+      }
+      if (this.#size > 0 && this.#size + line.length > this.#rotateBytes) {
+        this.#io.rename(this.file, `${this.file}.1`);
+        this.#size = 0;
+      }
+      this.#io.append(this.file, line);
+      this.#size += line.length;
+    } catch {
+      // Observation only: a full disk or a missing directory never fails a test run.
+    }
+  }
+}
+
+/** `<run dir>/tests.jsonl` when a run dir is known, else `<root>/out/test-events/<pid>.jsonl`. */
+export function eventsFile(env: Record<string, string | undefined>, root: string, pid: number): string {
+  return env.DIGI_RUN_DIR ? `${env.DIGI_RUN_DIR}/tests.jsonl` : `${root}/out/test-events/${pid}.jsonl`;
+}

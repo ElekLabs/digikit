@@ -1,0 +1,53 @@
+import { existsSync } from 'node:fs';
+import { basename, dirname, relative, resolve } from 'node:path';
+import type { Reporter, TestCase } from 'vitest/node';
+import { buildRecord, taskOfEnv, type RunContext } from './record.ts';
+import { EventWriter, eventsFile } from './writer.ts';
+
+/** The worktree root above `from`: the nearest directory with a `.git` entry (a file in a worktree). */
+export function worktreeRoot(from: string): string {
+  let dir = resolve(from);
+  while (!existsSync(resolve(dir, '.git'))) {
+    const up = dirname(dir);
+    if (up === dir) return resolve(from);
+    dir = up;
+  }
+  return dir;
+}
+
+/**
+ * Observe-only: appends one record per finished test to tests.jsonl (see record.ts). It asserts nothing and changes no
+ * result; a write error is dropped. The DSP use and the declared device and mode arrive in the test's `meta`
+ * (dsp-usage.ts).
+ */
+export default class TestEventsReporter implements Reporter {
+  #writer: EventWriter;
+  #ctx: RunContext;
+  #root: string;
+
+  constructor() {
+    const env = process.env;
+    this.#root = worktreeRoot(process.cwd());
+    this.#writer = new EventWriter(eventsFile(env, this.#root, process.pid));
+    this.#ctx = {
+      run: env.DIGI_RUN_DIR ? basename(env.DIGI_RUN_DIR) : `${process.pid}-${Date.now()}`,
+      lane: basename(this.#root),
+      task: taskOfEnv(env),
+    };
+  }
+
+  onTestCaseResult(testCase: TestCase): void {
+    const diagnostic = testCase.diagnostic();
+    const result = testCase.result();
+    this.#writer.write(
+      buildRecord(this.#ctx, {
+        file: relative(this.#root, testCase.module.moduleId),
+        name: testCase.fullName,
+        start: diagnostic?.startTime ?? Date.now(),
+        durationMs: diagnostic?.duration ?? 0,
+        state: result.state,
+        meta: { ...(testCase.module.meta() as object), ...(testCase.meta() as object) },
+      }),
+    );
+  }
+}

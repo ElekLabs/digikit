@@ -31,18 +31,14 @@ export default defineConfig({
     // Caps the shared pool: workers at once in stock, runtime and conformance.
     maxWorkers: Number(process.env.REGRESSION_JOBS ?? 2),
     // REGRESSION_JUNIT_FILE (verify's failed-unit record) names the report; REGRESSION_JUNIT=1 alone keeps the default.
-    reporters:
-      process.env.REGRESSION_JUNIT === '1' || process.env.REGRESSION_JUNIT_FILE
-        ? [
-            'default',
-            [
-              'junit',
-              {
-                outputFile: process.env.REGRESSION_JUNIT_FILE ?? '../../out/regression/junit.xml',
-              },
-            ],
-          ]
-        : ['default'],
+    reporters: [
+      'default',
+      ...(process.env.REGRESSION_JUNIT === '1' || process.env.REGRESSION_JUNIT_FILE
+        ? [['junit', { outputFile: process.env.REGRESSION_JUNIT_FILE ?? '../../out/regression/junit.xml' }] as const]
+        : []),
+      // Observe-only per-test records (durations, DSP use): tests.jsonl, see docs/TESTING.md "Machine status".
+      at('../../packages/test-support/src/test-events/reporter.ts'),
+    ],
     projects: [
       {
         test: {
