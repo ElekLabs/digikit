@@ -24,10 +24,13 @@ export class ProgressTracker {
   #done = 0;
   #last: ProgressFile['last'];
 
-  constructor(
-    private readonly run: string,
-    private readonly task?: string,
-  ) {}
+  readonly #run: string;
+  readonly #task: string | undefined;
+
+  constructor(run: string, task?: string) {
+    this.#run = run;
+    this.#task = task;
+  }
 
   plan(file: string, total: number): void {
     this.#plans.set(file, total);
@@ -48,8 +51,8 @@ export class ProgressTracker {
     const open = this.#started.at(-1);
     return {
       v: 1,
-      run: this.run,
-      ...(this.task ? { task: this.task } : {}),
+      run: this.#run,
+      ...(this.#task ? { task: this.#task } : {}),
       n: [...this.#plans.values()].reduce((a, b) => a + b, 0),
       done: this.#done,
       ...(open ? { open } : {}),
