@@ -193,7 +193,12 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
     let (key_a, key_b) = (0x00a1_0100u32, 0x00b2_0200u32);
     let mut sel = SettleCtx::new();
     sel.count = 1;
-    core.set_keys(0, KIND_LFO_SHAPE, &[key_a, key_b]);
+    core.set_keys(
+        0,
+        dkrt_sdk::records::SERVICE_LFO_SHAPE,
+        KIND_LFO_SHAPE,
+        &[key_a, key_b],
+    );
     Provider::settle(&mut lfo, &core, &sel);
     core.boot_index.set(0);
     // only the second key is applied: number 8 is kept and published, number 7 is a gap
@@ -202,7 +207,11 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
     for s in 0..SAMPLES as i16 {
         body.extend_from_slice(&(100 * s).to_be_bytes());
     }
-    let records = [(KIND_LFO_SHAPE, &body[..])];
+    let records = [(
+        dkrt_sdk::records::SERVICE_LFO_SHAPE,
+        KIND_LFO_SHAPE,
+        &body[..],
+    )];
     let r = Records::apply(
         &mut lfo,
         &core,

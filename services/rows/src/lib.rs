@@ -19,7 +19,7 @@ pub const ROWS_VERSION: u32 = 2;
 /// The words of `rows_info` (`rows_info::w`), the table `core/rows` exports to the image's info table (`CoreApi::info`); null when the image has no such
 /// table or it is not one.
 pub unsafe fn rows_info<C: CoreApi>(core: &C) -> *const u32 {
-    let t = core.info(dkneeds::keys::name_hash("rows_info"));
+    let t = core.info(dkheader::name_hash("rows_info"));
     if t.is_null() || iw(t, w::MAGIC) != ROWS_MAGIC || iw(t, w::VERSION) != ROWS_VERSION {
         return core::ptr::null();
     }

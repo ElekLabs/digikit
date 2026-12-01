@@ -158,6 +158,7 @@ fn fixture(device: u32) -> Fixture {
     Fixture {
         name: "shortcut-demo",
         device,
+        service: dkrt_sdk::records::SERVICE_SHORTCUT,
         kinds: &KINDS_SHORTCUTS,
         image: |_| {},
         state: table,

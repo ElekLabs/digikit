@@ -55,7 +55,12 @@ fn settle(lfo: &mut Owner, core: &FakeCore, modules: &[&[u32]]) {
     let mut sel = SettleCtx::new();
     sel.count = modules.len();
     for (k, keys) in modules.iter().enumerate() {
-        core.set_keys(k as u32, KIND_LFO_SHAPE, keys);
+        core.set_keys(
+            k as u32,
+            dkrt_sdk::records::SERVICE_LFO_SHAPE,
+            KIND_LFO_SHAPE,
+            keys,
+        );
     }
     Provider::settle(lfo, core, &sel);
 }
@@ -70,13 +75,15 @@ fn body(key: u32, name: &[u8; NAME_LEN], from: i16) -> Vec<u8> {
     b
 }
 
-/// A `register` section of shape records: the 16-byte header (the count at word 3), then each record's kind, length and body.
+/// A `register` section of shape records: the 16-byte header (the count at word 3), then each record's service hash, kind, length and body.
 fn section(shapes: &[(u32, i16)]) -> Vec<u8> {
     let mut s = vec![0u8; 16];
     s[12..16].copy_from_slice(&(shapes.len() as u32).to_be_bytes());
     for (i, (key, from)) in shapes.iter().enumerate() {
-        s.extend_from_slice(&KIND_LFO_SHAPE.to_be_bytes());
-        s.extend_from_slice(&LEN_LFO_SHAPE.to_be_bytes());
+        s.extend_from_slice(&dkrt_sdk::records::SERVICE_LFO_SHAPE.to_be_bytes());
+        s.extend_from_slice(
+            &(((KIND_LFO_SHAPE as u16 as u32) << 16) | LEN_LFO_SHAPE).to_be_bytes(),
+        );
         s.extend_from_slice(&body(*key, &[b'T', b'S', b'A' + i as u8, b'T'], *from));
     }
     s
@@ -91,7 +98,7 @@ fn check(lfo: &mut Owner, core: &FakeCore, step: u32, sec: &[u8]) -> i32 {
 }
 
 fn apply(lfo: &mut Owner, core: &FakeCore, owner: u8, kind: u32, body: &[u8]) -> i32 {
-    let records = [(kind, body)];
+    let records = [(dkrt_sdk::records::SERVICE_LFO_SHAPE, kind, body)];
     Records::apply(
         lfo,
         core,

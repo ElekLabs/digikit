@@ -116,8 +116,8 @@ fn section(records: &[(u32, Vec<u8>)]) -> Vec<u8> {
     put(&mut s, 12, records.len() as u32);
     for (kind, body) in records {
         let mut r = std::vec![0u8; 8];
-        put(&mut r, 0, *kind);
-        put(&mut r, 4, body.len() as u32 + 8);
+        put(&mut r, 0, dkrt_sdk::records::SERVICE_MACHINE);
+        put(&mut r, 4, (*kind << 16) | (body.len() as u32 + 8));
         s.extend_from_slice(&r);
         s.extend_from_slice(body);
     }

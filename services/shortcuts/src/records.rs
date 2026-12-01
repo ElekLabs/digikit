@@ -10,7 +10,11 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::rd32;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::provider::{Consumer, Records, Status};
-use dkrt_abi::registry::each;
+
+/// The records of this service in a validated `register` section (a kind number is local to its service).
+unsafe fn each(reg: *const u8, f: impl FnMut(u32, *const u8)) {
+    dkrt_abi::registry::each_of(reg, dkheader::name_hash("shortcuts"), f)
+}
 use dkrt_abi::service::{check_step, CheckCtx, ModuleCommitCtx, Problem};
 use dkrt_sdk::records::KIND_SHORTCUT;
 use dkrt_sdk::*;

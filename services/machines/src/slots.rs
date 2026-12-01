@@ -76,7 +76,7 @@ const NO_CLICK: Pending = Pending {
 pub struct Slots {
     det: Detector,
     actions: [u32; limits::PARAM_ROWS],
-    /// The `arg` of an action registered through `dk_param_on_click` : such a callback is `void fn(void *arg, u32 track)`.
+    /// The `arg` of an action registered through `dk_machine_param_on_click` : such a callback is `void fn(void *arg, u32 track)`.
     args: [(bool, u32); limits::PARAM_ROWS],
     /// The number of parameter rows that have an action: 0 keeps both hooks at one test.
     armed: u32,
@@ -195,7 +195,7 @@ impl Slots {
 
     /// The queued click, taken for the UI pass: its callback, and the argument it was registered with. The flow of `param_get` and `param_set` is open from here until the
     /// page gets input again, so the list the action opens can set the value when the user picks. `None`: nothing queued, or the row was unloaded. This runs inside the
-    /// owner and only takes the click; the file runs it outside (`Click::run`), so the callback may call `dk_param_get` and `dk_param_set`, which enter the owner.
+    /// owner and only takes the click; the file runs it outside (`Click::run`), so the callback may call `dk_machine_param_get` and `dk_machine_param_set`, which enter the owner.
     pub unsafe fn take_click<C: CoreApi>(&mut self, core: &C, owners: &[u8]) -> Option<Click> {
         let p = self.pending;
         if p.callback == 0 {
@@ -214,7 +214,7 @@ impl Slots {
         })
     }
 
-    /// `dk_param_get` and `dk_param_set`, owner half: what the call resolves to (`paramapi::target`); the firmware half (`paramapi::read`, `write`) runs outside the owner.
+    /// `dk_machine_param_get` and `dk_machine_param_set`, owner half: what the call resolves to (`paramapi::target`); the firmware half (`paramapi::read`, `write`) runs outside the owner.
     pub unsafe fn param_target<C: CoreApi>(
         &self,
         core: &C,

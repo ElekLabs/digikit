@@ -10,7 +10,7 @@ use std::sync::Mutex;
 #[path = "../dks/src/lib.rs"]
 pub mod file;
 use file::builder::{
-    dk_fx_add_page, dk_fx_mix, dk_fx_routes, dk_module_ctx_add_fx, dk_page_add_fx_param,
+    dk_fx_add, dk_fx_add_page, dk_fx_page_add_param, dk_fx_set_mix, dk_fx_set_routes,
 };
 pub use file::{builder, DK_SVC_OWNER};
 use file::{dk_svc_start, dk_svc_stop};
@@ -51,11 +51,11 @@ fn without_an_owner_a_builder_call_has_no_handle() {
     assert!(DK_SVC_OWNER.with(|_| ()).is_none());
     // SAFETY: the calls read nothing when the cell is empty
     unsafe {
-        assert!(dk_module_ctx_add_fx(null_mut(), 0, NAME, NAME).is_null());
+        assert!(dk_fx_add(null_mut(), 0, NAME, NAME).is_null());
         assert!(dk_fx_add_page(null_mut(), NAME, NAME).is_null());
-        assert!(dk_page_add_fx_param(null_mut(), NAME, NAME, 1, 0.0, 1.0, 0.5).is_null());
-        dk_fx_routes(null_mut(), 1, 1);
-        dk_fx_mix(null_mut(), 5);
+        assert!(dk_fx_page_add_param(null_mut(), NAME, NAME, 1, 0.0, 1.0, 0.5).is_null());
+        dk_fx_set_routes(null_mut(), 1, 1);
+        dk_fx_set_mix(null_mut(), 5);
     }
 }
 
@@ -74,7 +74,7 @@ fn the_exports_reach_the_started_owner() {
     let ph = DK_SVC_OWNER.with(|fx| fx.builder().placeholder()).unwrap();
     // SAFETY: the calls compare the pointers and read no memory while the gate is closed
     unsafe {
-        assert_eq!(dk_module_ctx_add_fx(null_mut(), 0, NAME, NAME), ph);
+        assert_eq!(dk_fx_add(null_mut(), 0, NAME, NAME), ph);
         assert_eq!(dk_fx_add_page(ph, NAME, NAME), ph);
     }
     drop(started);

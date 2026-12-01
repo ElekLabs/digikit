@@ -7,7 +7,7 @@ use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
 use dkrt_sdk::*;
 use dkrt_svc_fx::builder::*;
 use dkrt_svc_fx::fx::Fx;
-use dkrt_svc_fx::fxpage::{KIND_EFFECT, LEN_EFFECT};
+use dkrt_svc_fx::fxpage::{KIND_EFFECT, LEN_EFFECT, SERVICE_EFFECT};
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::FakeCore;
 use std::boxed::Box;
@@ -180,13 +180,19 @@ fn an_effect_with_a_page_lowers_to_an_effect_record_in_keys_order() {
     let e = 16;
     assert_eq!(
         (
-            rd(&buf, e),
+            (rd(&buf, e), rd(&buf, e + 4)),
             rd(&buf, e + 8),
             rd(&buf, e + 12),
             rd(&buf, e + 16),
             rd(&buf, e + 20)
         ),
-        (4, 1, 127, 1, FXID)
+        (
+            (SERVICE_EFFECT, KIND_EFFECT << 16 | LEN_EFFECT),
+            1,
+            127,
+            1,
+            FXID
+        )
     );
     assert_eq!(&buf[e + 24..e + 27], b"FSH");
     assert_eq!(fx_flags(ROUTE_SEND | ROUTE_MASTER, ROUTE_SEND), 0b101);
@@ -301,7 +307,10 @@ fn the_commit_measures_then_writes_and_declares_the_effects_row() {
         Ok(())
     );
     assert_eq!((out.count, out.at, out.rows), (1, measured.at, [0; 3]));
-    assert_eq!(rd(&buf, 16), KIND_EFFECT);
+    assert_eq!(
+        (rd(&buf, 16), rd(&buf, 20)),
+        (SERVICE_EFFECT, KIND_EFFECT << 16 | LEN_EFFECT)
+    );
     // nothing of the DSP row is declared before the declare pass (the walker's check comes in between)
     assert_eq!(dkrt_svc_fx::rows::frows().fx_flags[1], 0);
     assert_eq!(
@@ -362,7 +371,8 @@ fn golden_case(name: &str, b: &Builder, k: &KeysCopy) -> std::string::String {
         let (buf, _) = lowered(f, k);
         let mut at = 16;
         while at < buf.len() {
-            let (kind, len) = (rd(&buf, at), rd(&buf, at + 4) as usize);
+            let kind_len = rd(&buf, at + 4);
+            let (kind, len) = (kind_len >> 16, (kind_len & 0xffff) as usize);
             writeln!(s, "record {kind} {}", hex(&buf[at..at + len])).unwrap();
             at += len;
         }
@@ -416,9 +426,17 @@ fn golden_text() -> std::string::String {
     s
 }
 
-/// The lines of the golden file that belong to this service: the case headers, the effect records and the effects' DSP lines.
+/// The lines of the golden file that belong to this service: the case headers, the effect records (the record line is the local kind, then the bytes, which begin with
+/// the service hash) and the effects' DSP lines.
 fn mine(line: &str) -> bool {
-    line.starts_with("case ") || line.starts_with("fx ") || line.starts_with("record 4 ")
+    let effect = std::format!("{SERVICE_EFFECT:08x}");
+    line.starts_with("case ")
+        || line.starts_with("fx ")
+        || (line.starts_with("record ")
+            && line
+                .split(' ')
+                .nth(2)
+                .is_some_and(|h| h.starts_with(&effect)))
 }
 
 #[test]

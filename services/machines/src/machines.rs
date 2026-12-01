@@ -83,7 +83,7 @@ impl Machines {
         self.builder.commit(core, &self.reg, module, c)
     }
 
-    /// `dk_param_get` and `dk_param_set` of the file, owner half: what the call resolves to (the owner of the parameter rows is the registry state). The firmware half runs
+    /// `dk_machine_param_get` and `dk_machine_param_set` of the file, owner half: what the call resolves to (the owner of the parameter rows is the registry state). The firmware half runs
     /// outside the owner (`paramapi::read`, `paramapi::write`).
     ///
     /// # Safety
@@ -121,7 +121,7 @@ impl Machines {
             .expect("register");
     }
 
-    /// The click state of the machine page: the file's hooks and the exports `dk_param_get` and `dk_param_set` reach it here.
+    /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.
     pub fn clicks(&mut self) -> &mut Slots {
         &mut self.clicks
     }
@@ -258,10 +258,12 @@ impl<C: CoreApi> Provider<C> for Machines {
         // SAFETY: the registry words come from the image through the core
         let inf = unsafe { dkrt_svc_rows::rows_info(core) };
         if inf.is_null() {
-            return if KINDS_MACHINES
-                .iter()
-                .all(|&(kind, _)| consumer.records(kind).next().is_none())
-            {
+            return if KINDS_MACHINES.iter().all(|&(kind, _)| {
+                consumer
+                    .records(dkrt_sdk::records::SERVICE_MACHINE, kind)
+                    .next()
+                    .is_none()
+            }) {
                 Ok(())
             } else {
                 Err(E_NO_REGISTRY)
@@ -395,7 +397,7 @@ impl<C: CoreApi> Describe<C> for Machines {
 
 #[cfg(feature = "peer-audio")]
 impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
-    const KIND: u32 = dkneeds::peer_voice::MAGIC;
+    const KIND: u32 = dkheader::peer_voice::MAGIC;
 
     fn check_processor(&self, _: &C, bytes: u32) -> Result<(), Status> {
         self.peer_voices.check(bytes as usize)

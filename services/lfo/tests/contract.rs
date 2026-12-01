@@ -157,6 +157,7 @@ fn fixture(device: u32) -> Fixture {
     Fixture {
         name: "lfo-shape",
         device,
+        service: dkrt_sdk::records::SERVICE_LFO_SHAPE,
         kinds: &KINDS_LFO,
         image,
         state,

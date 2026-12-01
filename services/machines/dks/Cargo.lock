@@ -7,14 +7,14 @@ name = "dkfw"
 version = "0.1.0"
 
 [[package]]
-name = "dkneeds"
+name = "dkheader"
 version = "0.1.0"
 
 [[package]]
 name = "dkrt-abi"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-sdk",
 ]
 
@@ -34,7 +34,7 @@ version = "0.1.0"
 name = "dkrt-svc-machines"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rows",
@@ -57,7 +57,7 @@ dependencies = [
 name = "dkrt-svc-rows"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
 ]
@@ -71,10 +71,29 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkrt-test-support"
+name = "dkrt-table-fakes"
 version = "0.1.0"
 dependencies = [
  "dkrt-abi",
+ "dkrt-tables",
+]
+
+[[package]]
+name = "dkrt-tables"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-test-support"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
  "dkrt-link",
  "dkrt-sdk",
+ "dkrt-table-fakes",
+ "dkrt-tables",
 ]
