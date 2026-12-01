@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
 import type { Reporter, TestCase, TestModule } from 'vitest/node';
@@ -13,6 +14,11 @@ export function worktreeRoot(from: string): string {
     dir = up;
   }
   return dir;
+}
+
+function headCommit(root: string): string | undefined {
+  const done = spawnSync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: root, encoding: 'utf8' });
+  return done.status === 0 ? done.stdout.trim() : undefined;
 }
 
 /**
@@ -32,6 +38,7 @@ export default class TestEventsReporter implements Reporter {
     this.#ctx = {
       run: env.DIGI_RUN_DIR ? basename(env.DIGI_RUN_DIR) : `${process.pid}-${Date.now()}`,
       lane: basename(this.#root),
+      commit: headCommit(this.#root),
       task: taskOfEnv(env),
     };
   }

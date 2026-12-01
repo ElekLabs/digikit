@@ -3,12 +3,14 @@
 // Cache replays are recorded too; only runs with status success or failure count here.
 //   node tools/nx/gate-history.mjs [--days N] [--top N] [--since EPOCH_MS]
 //   node tools/nx/gate-history.mjs --trace <gate run dir>   (summary and trace.json of one gate run)
+//   node tools/nx/gate-history.mjs --tests [--days N] [--top N] [--runs N]   (per-test records: slowest, flaky, sharc without DSP use)
 //   node tools/nx/gate-history.mjs --all-lanes [--days N] [--top N]   (every worktree: slowest targets, run clusters, tails)
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { allLanesReport } from './gate-history/lanes.mjs';
+import { readTestFiles, testsReport } from './gate-history/tests.mjs';
 import { localStamp } from './gate-history/time.mjs';
 import { listWorktrees } from './status/system.mjs';
 
@@ -149,6 +151,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   }
   const flag = (name, fallback) => (args.includes(name) ? Number(args[args.indexOf(name) + 1] || fallback) : fallback);
   const since = args.includes('--since') ? flag('--since') : Date.now() - flag('--days', 14) * 86400000;
+  if (args.includes('--tests')) {
+    console.log(
+      testsReport(readTestFiles(listWorktrees(), since), { top: flag('--top', 10), lastRuns: flag('--runs', 3) }),
+    );
+    process.exit(0);
+  }
   if (args.includes('--all-lanes')) {
     console.log(allLanesReport(listWorktrees(), since, flag('--top', 10)));
     process.exit(0);

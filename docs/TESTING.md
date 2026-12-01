@@ -273,6 +273,14 @@ Alerts: waiters while 4 or more cores are idle (the idle check or the budget is 
 
 Merge slot (read if present): `<git common dir>/merge-slot.json` is `{ "holder": "<session or lane>", "pr": 910, "branch": "<optional>", "since": "<ISO time>", "queue": ["<session or lane>", ...] }`; a null or absent `holder` shows the slot free, an absent or unreadable file shows "unknown". The dashboard only reads it; the convention for writing it is agreed elsewhere.
 
+#### Per-test records and live task bars
+
+A reporter registered in `tests/regression/vitest.config.ts` (`packages/test-support/src/test-events/`) is observe-only: it appends JSON lines to `tests.jsonl`, one `appendFileSync` per record, to `$DIGI_RUN_DIR/tests.jsonl` (the Nx launcher sets the run dir to `out/runs/nx/<stamp>-<pid>/`) or, without one, `out/test-events/<pid>.jsonl`; at about 50 MB the file moves to `.1`. It is neither a cache input nor an output. Records: `plan` (tests of a file, the `n`), `start` (a test began) and `test` (run, lane, commit, Nx task, file, name, start, end, duration, state, declared device and DSP mode, `dsp: {used, calls}`). `dsp.used` is true when the test made a DSP-only RPC (`pcm.`, `dsp.`, `audio.`, from `DSP_ONLY_RPC` in `session.ts`) or reloaded a baseline with modules in a sharc session (`load:<module>`); the session puts it on the running test's `meta`, the declaration on the file's.
+
+The dashboard finds running tasks from the process table: each task process has `NX_TASK_TARGET_PROJECT` and `NX_TASK_TARGET_TARGET` in its environment (`ps eww`, only those two names are kept), so a task is the processes of one lane with the same `project:target`, started when the oldest began; processes reparented to init are ignored. A new task appears at the next 10 s environment read. A running device task reads "test k of n: name, elapsed" from the newest `tests.jsonl` of its lane; click a finished bar to draw its tests (`/api/segments`).
+
+`node tools/nx/gate-history.mjs --tests [--days N] [--top N] [--runs N]` reads every worktree's records and lists the slowest tests (median over runs), flaky tests (passed and failed on the same commit) and files that declared `sharc` with no DSP use in their last N runs (a candidate for `dsp: 'zero'`, not proof). Reports only; no gate reads them.
+
 ### Service contract suite
 
 `dkrt_test_support::provider_contract::<Recipe>(&Fixture)` (`runtime/core/test-support/src/contract.rs`) proves for a service (an owner object behind the part tables of its row) that a module can be loaded, unloaded and loaded again (docs/plans/extension-model.md 3.5). Each service crate runs it in `tests/contract.rs` for the DT2 and the DN2 profile; it is part of the crate's `rust-tests` (about a second): `pnpm nx:pilot run dkrt-svc-lfo:rust-tests` (and `-fx`, `-machines`, `-samples`).

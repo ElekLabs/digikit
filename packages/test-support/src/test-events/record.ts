@@ -5,6 +5,8 @@ export interface TestEventRecord {
   type: 'test';
   run: string;
   lane: string;
+  /** The checked-out commit: flaky tests are judged per file and commit. */
+  commit?: string;
   /** `project:target` of the Nx task, absent outside Nx. */
   task?: string;
   file: string;
@@ -33,6 +35,7 @@ export interface TestFacts {
 export interface RunContext {
   run: string;
   lane: string;
+  commit?: string;
   task?: string;
 }
 
@@ -50,6 +53,7 @@ export function buildRecord(ctx: RunContext, facts: TestFacts): TestEventRecord 
     type: 'test',
     run: ctx.run,
     lane: ctx.lane,
+    ...(ctx.commit ? { commit: ctx.commit } : {}),
     ...(ctx.task ? { task: ctx.task } : {}),
     file: facts.file,
     name: facts.name,
