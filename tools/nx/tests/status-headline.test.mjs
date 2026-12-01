@@ -74,12 +74,15 @@ describe('alert cards', () => {
     expect(c.body).toBe('Emulators use about 3.0 cores but are budgeted 9 of 12; up to 6 more could run.');
     expect(c.next).toBeTruthy();
   });
-  it('adds a lane card while a merge gate runs and tasks wait', () => {
-    const merge = { state: 'held', holder: 'gate', since: 60_000 };
+  it('flags other lanes using 2 cores or more while a gate runs, never the gate lane', () => {
+    const merge = { state: 'held', holder: 'x', lane: '/w/gate', since: 60_000 };
     const s = sample({ waiting: waiters(1), laneCpu: { '/w/gate': 6, '/w/busy': 5, '/w/small': 1, '': 4 } });
     const cards = alertCards(s, { mergeSlot: merge, now: 120_000 });
     expect(cards).toHaveLength(1);
-    expect(cards[0].body).toContain('Lane busy uses 5.0 cores while the merge gate of gate runs (held 1m00s)');
+    expect(cards[0].body).toBe(
+      'Lane busy uses 5.0 cores while the merge gate in gate runs (held 1m00s) and 1 tasks wait.',
+    );
+    expect(alertCards(s, { mergeSlot: { ...merge, lane: undefined }, now: 0 })).toEqual([]);
   });
   it('keeps unknown alerts readable', () => {
     expect(alertCards(sample({ alerts: [{ id: 'new', level: 'warn', text: 'hello' }] }), {})[0]).toMatchObject({

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { budget, coreCounts, reserve, workCores } from '../resources.mjs';
 import { busyShare } from './machine.mjs';
+import { parseWorktreeBranches } from './mergelane.mjs';
 import { isClaudeSession, parseLsofCwd, parsePs, subtree, wantsCwd } from './processes.mjs';
 
 const SHELL = /^(\/bin\/|\/usr\/bin\/)?(zsh|bash|sh)(\s|$)/;
@@ -47,6 +48,18 @@ export const listWorktrees = () =>
     .split('\n')
     .filter((line) => line.startsWith('worktree '))
     .map((line) => line.slice(9));
+
+// Worktrees with their branches (the merge gate's lane is found by the PR's head branch).
+export const listWorktreeBranches = () => parseWorktreeBranches(git('worktree', 'list', '--porcelain') ?? '');
+
+// Head branch of a PR (`gh pr view`), undefined when gh is missing or fails.
+export const ghHeadRef = (pr) => {
+  const done = spawnSync('gh', ['pr', 'view', String(pr), '--json', 'headRefName', '-q', '.headRefName'], {
+    encoding: 'utf8',
+    timeout: 8000,
+  });
+  return done.status === 0 && done.stdout.trim() ? done.stdout.trim() : undefined;
+};
 
 // Working directories of the pids not in `cache` yet (a process keeps its cwd for the cases we read), one batched lsof.
 // Pids that left the process table are dropped from the cache.
