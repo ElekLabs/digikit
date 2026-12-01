@@ -1,4 +1,56 @@
 <!doctype html>
-<meta charset="utf-8" />
-<title>digikit status</title>
-<p>digikit status</p>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>digikit status</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>digikit status</h1>
+      <span id="clock"></span>
+      <span id="machine"></span>
+      <span class="spacer"></span>
+      <label
+        >window
+        <select id="window">
+          <option value="30">30 min</option>
+          <option value="60">60 min</option>
+        </select></label
+      >
+      <span id="conn" class="conn">connecting</span>
+    </header>
+    <p id="why"></p>
+    <section id="alerts" aria-label="alerts"></section>
+    <section>
+      <h2>
+        Timeline <small>one swimlane per worktree; hatched = waiting for an emulator slot, red outline = failed</small>
+      </h2>
+      <div id="legend" class="legend"></div>
+      <div id="timeline" class="chart"></div>
+    </section>
+    <section>
+      <h2>CPU <small>cores in use per worktree (stacked) against total, work budget and the cores kept free</small></h2>
+      <div id="cpu" class="chart"></div>
+      <h2>Emulator cores <small>budgeted by the slots against measured use of the digi-emud processes</small></h2>
+      <div id="emu" class="chart short"></div>
+    </section>
+    <div class="grid">
+      <section>
+        <h2>Emulator slots <small>bar = age against the last passing run of the target</small></h2>
+        <div id="slots" class="cells"></div>
+        <h2>Waiting <small>longest wait first, with the last admission decision</small></h2>
+        <div id="waiting"></div>
+      </section>
+      <section>
+        <h2>Merge slot</h2>
+        <div id="merge"></div>
+        <h2>Recent gate runs <small>from Nx task history</small></h2>
+        <div id="gate"></div>
+      </section>
+    </div>
+    <div id="tip" class="tip" hidden></div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
