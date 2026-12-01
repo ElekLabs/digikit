@@ -4,7 +4,7 @@ import { attribute } from '../status/lanecpu.mjs';
 import { liveTasks } from '../status/livetasks.mjs';
 import { parsePs, parsePsEnv } from '../status/processes.mjs';
 import { progressLabel } from '../status/web/layout.js';
-import { parseRecords, progressOf, readProgress, readSegments, stampMs } from '../status/testprogress.mjs';
+import { mergeProgress, parseRecords, readProgress, readSegments, stampMs } from '../status/testprogress.mjs';
 import { mergeTasks, spansFromSamples } from '../status/tasks.mjs';
 
 const A = '/lanes/alpha';
@@ -87,44 +87,52 @@ describe('live bars in the timeline', () => {
 const rec = (over) => JSON.stringify({ run: 'r1', lane: A, task: 'p:t', file: 'a.ts', ...over });
 
 describe('test progress', () => {
-  const text = [
-    rec({ type: 'plan', total: 2 }),
-    rec({ type: 'plan', file: 'b.ts', total: 3 }),
-    rec({ type: 'start', name: 'one', at: 100 }),
-    rec({ type: 'test', name: 'one', start: 100, end: 150, state: 'passed', dsp: { used: false, calls: [] } }),
-    rec({ type: 'start', name: 'two', at: 150 }),
-  ].join('\n');
+  const one = {
+    v: 1,
+    run: 'r1',
+    task: 'p:t',
+    n: 5,
+    done: 1,
+    open: { file: 'a.ts', name: 'two', at: 150 },
+    updated: 150,
+  };
 
   it('k of n with the running test', () => {
-    expect(progressOf(parseRecords(text), 'p:t')).toMatchObject({ k: 2, n: 5, name: 'two', since: 150 });
+    expect(mergeProgress([one], 'p:t')).toMatchObject({ k: 2, n: 5, name: 'two', since: 150 });
   });
 
   it('with nothing running it names the last finished test', () => {
-    const done = [text, rec({ type: 'test', name: 'two', start: 150, end: 200, state: 'passed' })].join('\n');
-    expect(progressOf(parseRecords(done), 'p:t')).toMatchObject({ k: 2, n: 5, name: 'two', since: 200 });
+    const done = { ...one, open: undefined, last: { file: 'a.ts', name: 'two', end: 200 } };
+    expect(mergeProgress([done], 'p:t')).toMatchObject({ k: 1, n: 5, name: 'two', since: 200 });
   });
 
-  it('only the newest run counts, only the task asked', () => {
-    const more = [
-      rec({ run: 'r0', type: 'plan', total: 50 }),
-      text,
-      rec({ task: 'p:other', type: 'plan', total: 1, run: 'r2' }),
-    ].join('\n');
-    expect(progressOf(parseRecords(more), 'p:t').n).toBe(5);
-    expect(progressOf(parseRecords(more), 'p:none')).toBeUndefined();
+  it('sums the processes of the newest run, only the task asked', () => {
+    const other = { ...one, n: 3, done: 3, open: undefined, last: { file: 'b.ts', name: 'z', end: 300 }, updated: 300 };
+    expect(mergeProgress([{ ...one, run: 'r0', n: 50 }, one, other, { ...one, task: 'p:o' }], 'p:t')).toMatchObject({
+      k: 5,
+      n: 8,
+      name: 'z',
+    });
+    expect(mergeProgress([one], 'p:none')).toBeUndefined();
   });
 
   it('a cut first line and garbage are skipped', () => {
     expect(parseRecords(`xx"}\n${rec({ type: 'plan', total: 1 })}\n{broken`)).toHaveLength(1);
   });
 
-  it('reads the newest run dirs of a lane through io', () => {
-    const files = { [`${A}/out/runs/nx/2026-12-02T10-00-00-000Z-5/tests.jsonl`]: text };
+  it('reads every recent run dir of a lane through io, not only the newest', () => {
+    const old = '2026-12-02T01-00-00-000Z-4';
+    const dirs = [old, '2026-12-02T10-00-00-000Z-5', '2026-12-02T10-30-00-000Z-6', '2026-12-02T11-00-00-000Z-7'];
+    const files = {
+      [`${A}/out/runs/nx/${old}/progress-9.json`]: JSON.stringify({ ...one, run: old }),
+    };
     const io = {
-      readdir: () => ['2026-12-02T10-00-00-000Z-5', '2026-12-02T10-00-00-000Z-5.log'],
+      readdir: (d) =>
+        d.endsWith('runs/nx') ? [...dirs, `${dirs[0]}.log`] : d.endsWith(old) ? ['progress-9.json'] : [],
       read: (f) => files[f],
     };
-    expect(readProgress({ io, lane: A, task: 'p:t' })).toMatchObject({ k: 2, n: 5 });
+    const now = stampMs(dirs[3]) + 3600_000;
+    expect(readProgress({ io, lane: A, task: 'p:t', now })).toMatchObject({ k: 2, n: 5, run: old });
   });
 
   it('segments of a finished task within its window', () => {
@@ -133,7 +141,7 @@ describe('test progress', () => {
       rec({ type: 'test', name: 'y', start: 9000, end: 9100, state: 'failed' }),
     ].join('\n');
     const dir = '2026-12-02T10-00-00-000Z-5';
-    const io = { readdir: () => [dir], read: () => file };
+    const io = { readdir: (d) => (d.endsWith('runs/nx') ? [dir] : ['tests-3.jsonl']), read: () => file };
     const to = stampMs(dir) + 1;
     expect(readSegments({ io, lane: A, task: 'p:t', from: 0, to: to + 1e9 }).map((s) => s.name)).toEqual(['x', 'y']);
     expect(readSegments({ io, lane: A, task: 'p:t', from: 0, to: 150 })).toEqual([]);

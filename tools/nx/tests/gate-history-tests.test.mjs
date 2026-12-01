@@ -100,7 +100,7 @@ describe('reading records', () => {
     const line = JSON.stringify({ type: 'unattributed', run: 'r', file: 'f', at: 100, dsp: { used: true, calls: [] } });
     const fs = {
       realpathSync: () => '/o',
-      readdirSync: (d) => (d.endsWith('runs/nx') ? ['s'] : []),
+      readdirSync: (d) => (d.endsWith('runs/nx') ? ['s'] : d.endsWith('/s') ? ['tests.jsonl'] : []),
       readFileSync: () => line,
     };
     expect(readTestFiles(['/w'], 50, fs)).toHaveLength(1);
@@ -117,11 +117,12 @@ describe('reading records', () => {
     const reads = [];
     const fs = {
       realpathSync: () => '/main/out',
-      readdirSync: (d) => (d.endsWith('runs/nx') ? ['s1', 's1.log'] : []),
+      readdirSync: (d) =>
+        d.endsWith('runs/nx') ? ['s1', 's1.log'] : d.endsWith('/s1') ? ['tests-7.jsonl', 'progress-7.json'] : [],
       readFileSync: (f) => (reads.push(f), line),
     };
     expect(readTestFiles(['/wt/a', '/wt/b'], 0, fs)).toHaveLength(1);
-    expect(reads).toEqual(['/main/out/runs/nx/s1/tests.jsonl']);
+    expect(reads).toEqual(['/main/out/runs/nx/s1/tests-7.jsonl']);
     expect(readTestFiles(['/wt/a'], 5000, fs)).toEqual([]);
   });
 });

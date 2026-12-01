@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export const ROTATE_BYTES = 50 * 1024 * 1024;
@@ -9,12 +9,18 @@ export interface WriterFs {
   mkdir(dir: string): void;
   rename(from: string, to: string): void;
   size(file: string): number;
+  /** Replaces a file's content (the progress file). */
+  put(file: string, text: string): void;
 }
 
 export const realFs: WriterFs = {
   append: (file, text) => appendFileSync(file, text),
   mkdir: (dir) => void mkdirSync(dir, { recursive: true }),
   rename: renameSync,
+  put: (file, text) => {
+    writeFileSync(`${file}.tmp`, text);
+    renameSync(`${file}.tmp`, file);
+  },
   size: (file) => {
     try {
       return statSync(file).size;
@@ -50,6 +56,16 @@ export class EventWriter {
     this.#rotateBytes = rotateBytes;
   }
 
+  /** Replaces the small progress file next to the log (a failure is dropped like a write error). */
+  putProgress(file: string, progress: object): void {
+    try {
+      this.#io.mkdir(dirname(file));
+      this.#io.put(file, safeStringify(progress));
+    } catch {
+      // observation only
+    }
+  }
+
   write(record: object): void {
     try {
       const line = `${safeStringify(record)}\n`;
@@ -70,7 +86,12 @@ export class EventWriter {
   }
 }
 
-/** `<run dir>/tests.jsonl` when a run dir is known, else `<root>/out/test-events/<pid>.jsonl`. */
+/** One log per writer process: `<run dir>/tests-<pid>.jsonl` when a run dir is known, else `<root>/out/test-events/<pid>.jsonl`. */
 export function eventsFile(env: Record<string, string | undefined>, root: string, pid: number): string {
-  return env.DIGI_RUN_DIR ? `${env.DIGI_RUN_DIR}/tests.jsonl` : `${root}/out/test-events/${pid}.jsonl`;
+  return env.DIGI_RUN_DIR ? `${env.DIGI_RUN_DIR}/tests-${pid}.jsonl` : `${root}/out/test-events/${pid}.jsonl`;
+}
+
+/** The writer's progress file in the run dir (`progress-<pid>.json`); undefined without a run dir: only a launcher run is watched. */
+export function progressFile(env: Record<string, string | undefined>, pid: number): string | undefined {
+  return env.DIGI_RUN_DIR ? `${env.DIGI_RUN_DIR}/progress-${pid}.json` : undefined;
 }

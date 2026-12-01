@@ -1,8 +1,5 @@
-// The progress of a running device task, from the per-test records its reporter appends to tests.jsonl
-// (packages/test-support/src/test-events): "test k of n: <name>".
-
-const TAIL_BYTES = 256 * 1024;
-const RUN_DIRS = 3; // newest launcher run dirs of a lane that are looked at
+// The progress of a running device task, from the small file each test process rewrites (progress-<pid>.json)
+// and the per-process logs (tests-<pid>.jsonl) of packages/test-support/src/test-events: "test k of n: <name>".
 
 // Records of a JSON-lines text; a cut first line (a tail read) and bad lines are skipped.
 export const parseRecords = (text) =>
@@ -15,43 +12,49 @@ export const parseRecords = (text) =>
     }
   });
 
-// The progress of `task` over `records` (all of one or several runs): the newest run that has the task. n is the
-// sum of the file plans of that run, k the finished tests plus the running one, `name` the last test that began
-// without a result yet (else the last finished). undefined when the task has no record.
-export const progressOf = (records, task) => {
-  const mine = records.filter((r) => r.task === task);
+// The progress of `task` over the progress files of its processes (packages/test-support/src/test-events/progress.ts):
+// the newest run that has the task. n is the sum of the file plans, k the finished tests plus one running test per
+// process, `name` the test of the most recently updated process. undefined when no process wrote one.
+export const mergeProgress = (files, task) => {
+  const mine = files.filter((f) => f?.task === task);
   if (mine.length === 0) return undefined;
-  const run = mine.at(-1).run;
-  const inRun = mine.filter((r) => r.run === run);
-  const plans = new Map();
-  for (const r of inRun) if (r.type === 'plan') plans.set(r.file, r.total);
-  const done = inRun.filter((r) => r.type === 'test');
-  const finished = new Set(done.map((r) => `${r.file}\0${r.name}`));
-  const open = inRun.findLast((r) => r.type === 'start' && !finished.has(`${r.file}\0${r.name}`));
-  const n = [...plans.values()].reduce((a, b) => a + b, 0);
-  const running = open ? 1 : 0;
-  return {
-    run,
-    k: done.length + running,
-    n: Math.max(n, done.length + running),
-    name: open?.name ?? done.at(-1)?.name,
-    file: open?.file ?? done.at(-1)?.file,
-    since: open?.at ?? done.at(-1)?.end,
-  };
+  const run = mine
+    .map((f) => f.run)
+    .sort()
+    .at(-1);
+  const inRun = mine.filter((f) => f.run === run);
+  const k = inRun.reduce((a, f) => a + f.done + (f.open ? 1 : 0), 0);
+  const n = inRun.reduce((a, f) => a + f.n, 0);
+  const latest = inRun.toSorted((a, b) => a.updated - b.updated).at(-1);
+  const at = latest.open ?? latest.last;
+  return { run, k, n: Math.max(n, k), name: at?.name, file: at?.file, since: latest.open?.at ?? latest.last?.end };
 };
 
-const tail = (io, file) => io.tail?.(file, TAIL_BYTES) ?? io.read(file);
+const WATCH_MS = 24 * 3600_000; // launcher runs younger than this are looked at for a live task
+const PROGRESS_FILE = /^progress-\d+\.json$/;
+const TESTS_FILE = /^tests(-\d+)?\.jsonl$/;
 
-// The progress of `task` in `lane`'s newest launcher runs (out/runs/nx/<stamp>/tests.jsonl).
-export const readProgress = ({ io, lane, task }) => {
+const parseJson = (text) => {
+  try {
+    return text ? JSON.parse(text) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+// The progress of `task` in `lane`'s launcher runs of the last day (out/runs/nx/<stamp>/progress-<pid>.json, one small
+// file per test process, rewritten in place).
+export const readProgress = ({ io, lane, task, now = Date.now() }) => {
   if (!lane) return undefined;
   const base = `${lane}/out/runs/nx`;
-  const dirs = (io.readdir(base) ?? [])
-    .filter((n) => !n.endsWith('.log'))
-    .sort()
-    .slice(-RUN_DIRS);
-  const records = dirs.flatMap((d) => parseRecords(tail(io, `${base}/${d}/tests.jsonl`)));
-  return progressOf(records, task);
+  const files = (io.readdir(base) ?? [])
+    .filter((n) => !n.endsWith('.log') && stampMs(n) >= now - WATCH_MS)
+    .flatMap((d) =>
+      (io.readdir(`${base}/${d}`) ?? [])
+        .filter((f) => PROGRESS_FILE.test(f))
+        .map((f) => parseJson(io.read(`${base}/${d}/${f}`))),
+    );
+  return mergeProgress(files, task);
 };
 
 // Start of a launcher run from its dir name (`2026-12-02T07-53-25-123Z-<pid>`), NaN for another name.
@@ -71,7 +74,8 @@ export const readSegments = ({ io, lane, task, from, to }) => {
     return at <= to && at >= from - RUN_SPAN_MS;
   });
   for (const d of dirs.sort()) {
-    for (const r of parseRecords(io.read(`${base}/${d}/tests.jsonl`)))
+    const logs = (io.readdir(`${base}/${d}`) ?? []).filter((f) => TESTS_FILE.test(f));
+    for (const r of logs.flatMap((f) => parseRecords(io.read(`${base}/${d}/${f}`))))
       if (r.type === 'test' && r.task === task && r.end >= from && r.start <= to)
         out.push({ file: r.file, name: r.name, start: r.start, end: r.end, state: r.state, dsp: r.dsp?.used ?? false });
   }

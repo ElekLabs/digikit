@@ -162,7 +162,11 @@ export const readTestFiles = (worktrees, since, fs = { readdirSync, readFileSync
         return [];
       }
     };
-    for (const d of list(join(out, 'runs/nx'))) if (!d.endsWith('.log')) read(join(out, 'runs/nx', d, 'tests.jsonl'));
+    for (const d of list(join(out, 'runs/nx'))) {
+      if (d.endsWith('.log')) continue;
+      for (const f of list(join(out, 'runs/nx', d)))
+        if (/^tests(-\d+)?\.jsonl(\.1)?$/.test(f)) read(join(out, 'runs/nx', d, f));
+    }
     for (const f of list(join(out, 'test-events'))) if (/\.jsonl(\.1)?$/.test(f)) read(join(out, 'test-events', f));
   }
   return parseTestRecords(texts).filter((r) => (r.end ?? r.at) >= since);

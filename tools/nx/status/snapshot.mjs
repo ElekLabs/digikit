@@ -40,7 +40,7 @@ export const takeSnapshot = (deps) => {
   const attribution = { procs, worktrees, roots, exclude: [deps.self] };
   const live = liveTasks({ procs, extra: deps.extra ?? {}, lanes: attribute(attribution) }).map((t) => ({
     ...t,
-    progress: readProgress({ io, lane: t.lane, task: t.id }),
+    progress: readProgress({ io, lane: t.lane, task: t.id, now }),
   }));
   const rows = groupProcesses({ ...attribution, extra: deps.extra ?? {} });
   const snapshot = {

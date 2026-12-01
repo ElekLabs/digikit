@@ -2,7 +2,8 @@ import { describe, expect, test, TestRunner, type RunnerTestCase } from 'vitest'
 import { META_DSP, META_FILE_DSP, noteDspUse, routeDspUse, withCall } from '../src/test-events/dsp-usage.ts';
 import { buildRecord, planRecord, unattributedRecord, startRecord, taskOfEnv } from '../src/test-events/record.ts';
 import TestEventsReporter from '../src/test-events/reporter.ts';
-import { EventWriter, eventsFile, safeStringify, type WriterFs } from '../src/test-events/writer.ts';
+import { ProgressTracker } from '../src/test-events/progress.ts';
+import { EventWriter, eventsFile, progressFile, safeStringify, type WriterFs } from '../src/test-events/writer.ts';
 
 const facts = (meta: Record<string, unknown>) => ({
   file: 'a.test.ts',
@@ -75,6 +76,7 @@ describe('writer', () => {
         files.delete(a);
       },
       size: (f) => files.get(f)?.length ?? 0,
+      put: (f, t) => void files.set(f, t),
     };
     return { files, calls, io };
   };
@@ -110,7 +112,9 @@ describe('writer', () => {
   });
 
   test('the run dir wins, else the worktree out dir by pid', () => {
-    expect(eventsFile({ DIGI_RUN_DIR: '/r/x' }, '/wt', 7)).toBe('/r/x/tests.jsonl');
+    expect(eventsFile({ DIGI_RUN_DIR: '/r/x' }, '/wt', 7)).toBe('/r/x/tests-7.jsonl');
+    expect(progressFile({ DIGI_RUN_DIR: '/r/x' }, 7)).toBe('/r/x/progress-7.json');
+    expect(progressFile({}, 7)).toBeUndefined();
     expect(eventsFile({}, '/wt', 7)).toBe('/wt/out/test-events/7.jsonl');
   });
 });
@@ -195,7 +199,9 @@ describe('containment', () => {
     const circular: Record<string, unknown> = { big: 10n };
     circular.self = circular;
     expect(JSON.parse(safeStringify(circular))).toEqual({ big: '10', self: '[Circular]' });
-    const { io } = { io: { append: () => {}, mkdir: () => {}, rename: () => {}, size: () => 0 } as WriterFs };
+    const { io } = {
+      io: { append: () => {}, mkdir: () => {}, rename: () => {}, size: () => 0, put: () => {} } as WriterFs,
+    };
     expect(() => new EventWriter('/d/t.jsonl', io).write(circular)).not.toThrow();
   });
 
@@ -262,5 +268,33 @@ describe('containment', () => {
     reporter.onTestCaseResult(fakeCase());
     expect(records).toHaveLength(1);
     expect(records[0]).not.toHaveProperty('commit');
+  });
+});
+
+describe('progress file', () => {
+  test('counts plan, running and finished tests', () => {
+    const t = new ProgressTracker('r', 'p:t');
+    t.plan('a.ts', 3);
+    t.plan('b.ts', 2);
+    t.start('a.ts', 'one', 10);
+    expect(t.snapshot(11)).toMatchObject({ n: 5, done: 0, open: { name: 'one' } });
+    t.finish('a.ts', 'one', 20);
+    t.start('a.ts', 'two', 21);
+    expect(t.snapshot(22)).toMatchObject({ done: 1, open: { name: 'two' }, last: { name: 'one', end: 20 } });
+  });
+
+  test('the writer replaces the progress file in place', () => {
+    const files = new Map<string, string>();
+    const io: WriterFs = {
+      append: () => {},
+      mkdir: () => {},
+      rename: () => {},
+      size: () => 0,
+      put: (f, t) => void files.set(f, t),
+    };
+    const w = new EventWriter('/d/tests-1.jsonl', io);
+    w.putProgress('/d/progress-1.json', { done: 1 });
+    w.putProgress('/d/progress-1.json', { done: 2 });
+    expect(files.get('/d/progress-1.json')).toBe('{"done":2}');
   });
 });
