@@ -150,9 +150,14 @@ const slotsInUse = (dir, slots) => {
 
 // Cores of the task (env: DIGI_EMU_DSP, DIGI_EMU_RUNS). A task that starts several emulator processes at once (the
 // fx tier runs, one coupled-run per DIGI_JOBS shard) says how many in DIGI_EMU_RUNS: it has that many times the cores of its mode.
-export const taskCores = (env = process.env) => {
+export const taskMode = (env = process.env) => {
   const mode = env.DIGI_EMU_DSP || 'zero';
   if (!(mode in MODE_CORES)) throw new Error(`DIGI_EMU_DSP must be zero or sharc, got ${mode}`);
+  return mode;
+};
+
+export const taskCores = (env = process.env) => {
+  const mode = taskMode(env);
   const runs = env.DIGI_EMU_RUNS === undefined || env.DIGI_EMU_RUNS === '' ? 1 : Number(env.DIGI_EMU_RUNS);
   if (!Number.isInteger(runs) || runs < 1)
     throw new Error(`DIGI_EMU_RUNS must be a positive integer, got ${env.DIGI_EMU_RUNS}`);
@@ -405,6 +410,20 @@ const recordRetry = (event) => {
   }
 };
 
+// The ticket of a task: its mode is the declared one (DIGI_EMU_DSP), never inferred from the cores (DIGI_EMU_RUNS multiplies them
+// and a small DIGI_BUDGET caps them).
+export const taskOf = (env, dir, target, lane) => {
+  const mode = taskMode(env);
+  return {
+    cores: taskCores(env),
+    capacity: coreCapacity(env),
+    priority: lastRunSeconds(dir, target) ?? GUESS_SECONDS[mode],
+    target,
+    lane,
+    mode,
+  };
+};
+
 const main = async () => {
   const argv = process.argv.slice(2);
   const split = argv.indexOf('--');
@@ -426,16 +445,8 @@ const main = async () => {
   const target = process.env.NX_TASK_TARGET_PROJECT
     ? `${process.env.NX_TASK_TARGET_PROJECT}:${process.env.NX_TASK_TARGET_TARGET}`
     : cmd.join(' ').slice(0, 80);
-  const cores = taskCores();
   const dir = slotDir();
-  const task = {
-    cores,
-    capacity: coreCapacity(),
-    priority: lastRunSeconds(dir, target) ?? GUESS_SECONDS[cores > MODE_CORES.zero ? 'sharc' : 'zero'],
-    target,
-    lane: laneRoot(),
-    mode: cores > MODE_CORES.zero ? 'sharc' : 'zero',
-  };
+  const task = taskOf(process.env, dir, target, laneRoot());
   process.on('exit', () => releaseOwn(dir));
   const { lock, admit } = await acquire(dir, slotCount(), liveCheck(), undefined, task);
   const takenAt = Date.now();
