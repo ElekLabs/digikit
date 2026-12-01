@@ -15,7 +15,7 @@ use super::golden::Golden;
 use super::host_boot_env::HostBootEnv;
 use super::host_ops::HostOps;
 use super::*;
-use crate::fake_platform::{card_reset, Call, FakePlatform};
+use crate::fake_platform::{card_reset, FakePlatform, PlatformCall};
 use crate::package::reload::{step, Job};
 use dkrt_abi::package::PackageId;
 use std::string::String;
@@ -222,15 +222,15 @@ impl Phases {
         let calls = l.p.calls.borrow();
         for c in &calls[self.calls_seen..] {
             g.line(match c {
-                Call::Mask => "  mask".into(),
-                Call::Restore => "  restore".into(),
-                Call::Write { addr, len } => {
+                PlatformCall::Mask => "  mask".into(),
+                PlatformCall::Restore => "  restore".into(),
+                PlatformCall::Write { addr, len } => {
                     std::format!("  write {} {len}", address(l, *addr, *len, false))
                 }
-                Call::Word { addr, value } => {
+                PlatformCall::Word { addr, value } => {
                     std::format!("  word {} {value:#010x}", address(l, *addr, 4, true))
                 }
-                Call::Flush { addr, len } => {
+                PlatformCall::Flush { addr, len } => {
                     std::format!("  flush {} {len}", address(l, *addr, *len, false))
                 }
             });

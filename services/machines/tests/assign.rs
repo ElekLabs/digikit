@@ -7,7 +7,7 @@ use dkrt_sdk::sel::MAP_N;
 use dkrt_sdk::{E_BUSY, OK};
 use dkrt_svc_machines::assign::{map_used, resolve, SETTING};
 use dkrt_svc_machines::machines::Machines;
-use dkrt_test_support::{Call, FakeCore};
+use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::Mutex;
 use std::vec::Vec;
 
@@ -54,7 +54,7 @@ fn saved(core: &FakeCore) -> Vec<[u32; MAP_N]> {
     core.calls()
         .iter()
         .filter_map(|c| match c {
-            Call::SettingsPut(k, v) if k == SETTING => {
+            ServiceCall::SettingsPut(k, v) if k == SETTING => {
                 let mut map = [0u32; MAP_N];
                 for (i, w) in v.chunks(4).enumerate() {
                     map[i] = u32::from_be_bytes([w[0], w[1], w[2], w[3]]);

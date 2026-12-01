@@ -1,5 +1,5 @@
 use super::carried_state::CarriedState;
-use super::{RtColdFire, RtHost, RtInstallers, RtLinker, RtPlacer, RtSharc};
+use super::{RtColdFire, RtInstallers, RtLinker, RtPackageCode, RtPackageMemory, RtSharc};
 use crate::package::admission::Admission;
 use crate::package::loader::discover::PATH_CAP;
 use crate::package::loader::package::{Entries, Flight};
@@ -61,7 +61,7 @@ pub struct Session<P: PackagePlatform, M: Images, R: Registry> {
     pub(super) reasons: [Option<Reason>; REC_MAX],
     /// Whether admission admitted each package in this boot or live load.
     pub(super) admitted: [bool; REC_MAX],
-    /// The boot's selection count, and whether the services were told which modules stay (once per boot, when every service has been tried: `RtHost::services_up`).
+    /// The boot's selection count, and whether the services were told which modules stay (once per boot, when every service has been tried: `RtPackageCode::services_up`).
     pub(super) boot_count: usize,
     pub(super) numbered: bool,
     /// What each record's last failed step left.
@@ -141,17 +141,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
     pub fn seams(
         &mut self,
     ) -> (
-        RtPlacer<P, M, R>,
+        RtPackageMemory<P, M, R>,
         RtLinker<P, M, R>,
         RtInstallers<P, M, R>,
-        RtHost<P, M, R>,
+        RtPackageCode<P, M, R>,
     ) {
         let h = Handle(self as *mut Self);
         (
-            RtPlacer::new(h),
+            RtPackageMemory::new(h),
             RtLinker::new(h),
             Installers::new(RtColdFire::new(h), RtSharc::new(h)),
-            RtHost::new(h),
+            RtPackageCode::new(h),
         )
     }
 

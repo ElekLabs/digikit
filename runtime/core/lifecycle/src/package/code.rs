@@ -1,5 +1,6 @@
 use crate::{LiveSet, PackageGraph, PackageId};
 use dkrt_abi::provider::{Declarations, Status};
+use dkrt_tables::Quiet;
 
 /// Calls into the code of packages. One seam serves services and modules: the manager runs the same steps for both (plan section 8.2), and the real
 /// host tells them apart by the graph (`provides`), in one place. A service's calls are the parts of its provider row (`Provider::declare`, `start`,
@@ -8,7 +9,7 @@ use dkrt_abi::provider::{Declarations, Status};
 /// `consumer` and never receives an `attach` itself.
 ///
 /// Consumers are named by [`PackageId`]; the real host builds the `Consumer` (id and records) from it.
-pub trait ProviderHost {
+pub trait PackageCode {
     /// Create the package's object and report what it declares. The core checks the answer against the packed header.
     fn start(&mut self, package: PackageId) -> Result<Declarations, Status>;
 
@@ -25,7 +26,7 @@ pub trait ProviderHost {
         service.0 as u32
     }
 
-    /// `consumer` came up, once, after every one of its `services` is up (in the order of [`attach_rank`](ProviderHost::attach_rank), ties by id; none for a package that
+    /// `consumer` came up, once, after every one of its `services` is up (in the order of [`attach_rank`](PackageCode::attach_rank), ties by id; none for a package that
     /// needs no service): the services receive its records. The host runs the whole walk, so that a record's place among the others in the file is kept across services (the
     /// rows the services share are numbered in that order). An error refuses the consumer and leaves nothing attached: the host undoes what the walk did.
     ///
@@ -46,7 +47,7 @@ pub trait ProviderHost {
     fn can_stop(&mut self, package: PackageId) -> Result<(), Status>;
 
     /// A reload of `package` is about to stop it: its entries are restored and nothing enters the service any more, so its state is final. The host takes the
-    /// service's state aside for the new copy (`ProviderHost::import_state`). Called only for a reload, once for each package of the reload's take-down (also after
+    /// service's state aside for the new copy (`PackageCode::import_state`). Called only for a reload, once for each package of the reload's take-down (also after
     /// a busy restore was retried), never for an unload or the take-down of a failed bring-up. The default does nothing.
     fn export_state(&mut self, _package: PackageId) {}
 
@@ -56,8 +57,18 @@ pub trait ProviderHost {
         Ok(())
     }
 
+    /// `package` is detached: the platform-table rows it leases are vacated, and for a service the rows it holds (`PlatformTables::vacate_consumer`, `vacate_holder`). Called after
+    /// `detach` and before its entries are restored; repeating it is harmless. The default does nothing (no platform tables).
+    fn vacate(&mut self, _package: PackageId) {}
+
     /// Last call before the entries are restored and the package is freed.
     fn stop(&mut self, package: PackageId);
+
+    /// After `stop`: whether the rows `package` left are idle, so its memory may be freed (`PlatformTables::quiet`). `Wait` keeps the take-down pending (it asks again on a retry, after
+    /// the next sweep); `Stuck` retains the memory ([`PackageMemory::retain`](crate::PackageMemory::retain)). On `Stuck` the host forgets the package in the tables (`PlatformTables::abandon`). The default is `Yes`.
+    fn quiet(&mut self, _package: PackageId) -> Quiet {
+        Quiet::Yes
+    }
 
     /// A boot has tried every service and is about to bring up the first module (or has no module to bring up): `live` holds the services that are up. The host
     /// plans what the services keep for each module that can still come up, which is one whose services are all in `live`. Called once per boot and once per reload (the
@@ -65,7 +76,7 @@ pub trait ProviderHost {
     fn services_up(&mut self, _graph: &PackageGraph, _live: &LiveSet) {}
 
     /// `package` is `Active`: start its DSP part, if it has one. The DSP part comes up over later UI passes, so this call returns at once: `true` when a DSP part is
-    /// coming (the package counts in [`Report::dsp_pending`](crate::Report::dsp_pending)), `false` for a package with none. The host reports the end of a DSP part that failed with
+    /// coming (the package counts in [`OperationReport::dsp_pending`](crate::OperationReport::dsp_pending)), `false` for a package with none. The host reports the end of a DSP part that failed with
     /// [`PackageManager::take_down_closure`](crate::PackageManager::take_down_closure); one that succeeded needs no call. Called once for each package a bring-up brought up,
     /// right after it is `Active` and before the next package of the bring-up is placed (the DSP loader reserves for one package at a time): it never blocks a boot.
     fn start_dsp(&mut self, _package: PackageId) -> bool {

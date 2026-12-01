@@ -1,7 +1,7 @@
 use super::refused::RefusedList;
-use super::{LifecycleError, PackageManager, Report};
+use super::{LifecycleError, OperationReport, PackageManager};
 use crate::graph::PackageGraph;
-use crate::seams::{Linker, Manifest, PackageInstaller, Placer, ProviderHost};
+use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 use crate::state::State;
 use crate::steps::{sort, Steps};
 use crate::{install::InstallError, PackageId};
@@ -21,24 +21,24 @@ pub(super) struct Request<'a> {
     pub(super) roots: &'a [PackageId],
     pub(super) pin: bool,
     pub(super) stop_on_failure: bool,
-    /// A boot or a reload: the host plans what the services keep once every service has been tried ([`ProviderHost::services_up`]).
+    /// A boot or a reload: the host plans what the services keep once every service has been tried ([`PackageCode::services_up`]).
     pub(super) numbering: bool,
 }
 
 impl<M, P, L, I, H> PackageManager<M, P, L, I, H>
 where
     M: Manifest,
-    P: Placer,
+    P: PackageMemory,
     L: Linker,
     I: PackageInstaller,
-    H: ProviderHost,
+    H: PackageCode,
 {
     /// Brings up the selection's `roots` and what they need, in graph order, and pins the roots that came up (a selection entry stays up without a consumer).
-    /// A package that does not fit or does not come up is refused with the packages that need it ([`Report::refused`]); the rest continues. A root the graph
+    /// A package that does not fit or does not come up is refused with the packages that need it ([`OperationReport::refused`]); the rest continues. A root the graph
     /// refuses (an unmet need) is refused alone. Services that a refused package left without a consumer are taken down.
-    pub fn boot(&mut self, roots: &[PackageId]) -> Result<Report, LifecycleError> {
+    pub fn boot(&mut self, roots: &[PackageId]) -> Result<OperationReport, LifecycleError> {
         self.refuse_while_pending()?;
-        let mut report = Report::default();
+        let mut report = OperationReport::default();
         let mut sorted = Steps::new();
         for &r in roots {
             if !sorted.contains(r) {
@@ -75,7 +75,7 @@ where
 
     /// Brings up `id` and the services it needs that are not up; the same steps as [`PackageManager::boot`]. `id` is pinned: a request names it. The first
     /// package that is refused ends the load, and its reason is the answer.
-    pub fn load(&mut self, id: PackageId) -> Result<Report, LifecycleError> {
+    pub fn load(&mut self, id: PackageId) -> Result<OperationReport, LifecycleError> {
         self.refuse_while_pending()?;
         if self.live.contains(id) {
             return Err(LifecycleError::AlreadyLive { package: id });
@@ -84,7 +84,7 @@ where
             .graph
             .bring_up_order(&[id], &self.live)
             .map_err(LifecycleError::Graph)?;
-        let mut report = Report::default();
+        let mut report = OperationReport::default();
         let request = Request {
             roots: &[id],
             pin: true,
@@ -145,7 +145,12 @@ where
 
     /// Brings up `order` as far as it fits and comes up (see [`PackageManager::boot`]), pins the roots that are up, then settles: what a failure left behind
     /// goes down again.
-    pub(super) fn run_bring_up(&mut self, order: &Steps, request: &Request, report: &mut Report) {
+    pub(super) fn run_bring_up(
+        &mut self,
+        order: &Steps,
+        request: &Request,
+        report: &mut OperationReport,
+    ) {
         let admitted = self.admit_order(order, &mut report.refused);
         let kept = self.plan_fit(&admitted, request.roots, &[], &mut report.refused);
         let mut started = Steps::new();
@@ -214,7 +219,7 @@ where
 
     /// The end of a bring-up: the services it started that now have no live consumer and no pin go down, and with them (first) a package whose unwind is
     /// waiting for a busy restore. That package is counted live until a retry finishes the take-down.
-    fn settle(&mut self, started: &Steps, report: &mut Report) {
+    fn settle(&mut self, started: &Steps, report: &mut OperationReport) {
         let waiting = self.progress.pending();
         let mut todo = Steps::new();
         if let Some(p) = waiting {
@@ -232,12 +237,14 @@ where
             todo,
             rebuild: Steps::new(),
             down: Steps::new(),
+            retained: Steps::new(),
             by_manager: false,
         });
         if waiting.is_none() {
             // a busy restore keeps the rest for `retry_pending`
             if let Ok(done) = self.run_pending_take_down() {
                 report.taken_down = done.taken_down;
+                report.retained = done.retained;
             }
         }
         report.pending = self.progress.pending();

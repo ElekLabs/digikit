@@ -1,6 +1,6 @@
 use super::*;
 use dkrt_fit::ledger::PoolReport;
-use Call::*;
+use SeamCall::*;
 
 fn rows(pm: &FakeManager) -> Vec<PoolReport> {
     let mut out = [PoolReport::EMPTY; 20];
