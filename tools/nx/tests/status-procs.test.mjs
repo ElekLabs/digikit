@@ -82,7 +82,7 @@ describe('process groups', () => {
 
   it('labels outside processes system or user app and sorts by cores', () => {
     expect(rows.find((r) => r.name === 'mds_stores').scope).toBe('system');
-    expect(rows.map((r) => r.cores)).toEqual([...rows.map((r) => r.cores)].sort((a, b) => b - a));
+    expect(rows.map((r) => r.cores)).toEqual(rows.map((r) => r.cores).toSorted((a, b) => b - a));
   });
 
   it('keeps outside groups of one core or more for the sample, none for lane work', () => {
