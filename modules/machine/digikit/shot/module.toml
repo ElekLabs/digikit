@@ -46,24 +46,21 @@ fixtures = ["sample-pool"]
 sample_records = "_shot_sample_rec"
 
 [uses.dt2]
-machine_rows = 1
-param_rows = 5
-page_rows = 0
-record_bytes = 844
-dsp_cost_voice = 2465
+"machines.param_rows" = 5
+"machines.page_rows" = 0
+"core.arena" = 844
+"machines.voice_cost" = 2465
 
 [uses.dn2]
-machine_rows = 1
-param_rows = 5
-page_rows = 1
-record_bytes = 940
-dsp_cost_voice = 2686
+"machines.param_rows" = 5
+"machines.page_rows" = 1
+"core.arena" = 940
+"machines.voice_cost" = 2686
 
 [uses.st]
-machine_rows = 1
-param_rows = 5
-page_rows = 0
-record_bytes = 844
+"machines.param_rows" = 5
+"machines.page_rows" = 0
+"core.arena" = 844
 
 [workbench_preview]
 extra_services = ["samples"]

@@ -9,9 +9,9 @@
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_fx *fx = dk_module_ctx_add_fx(ctx, DK_FX_ID_GAIN, "Test Gain", "GAN");
+    dk_fx *fx = dk_fx_add(ctx, DK_FX_ID_GAIN, "Test Gain", "GAN");
     dk_page *p = dk_fx_add_page(fx, "Test Gain", "GAN");
-    dk_page_add_fx_param(p, "Gain", "GAIN", DK_PERCENT, 0.0f, 1.27f, 0.5f);
+    dk_fx_page_add_param(p, "Gain", "GAIN", DK_PERCENT, 0.0f, 1.27f, 0.5f);
     DK_TRACE_LOG("dyn-fx-gain init", 1);
     return DK_OK;
 }

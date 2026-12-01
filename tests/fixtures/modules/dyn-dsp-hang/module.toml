@@ -33,13 +33,12 @@ place = "dsp.l2"
 devices = ["dt2"]
 
 [uses.dt2]
-machine_rows = 1
-param_rows = 0
-page_rows = 0
-record_bytes = 124
+"machines.param_rows" = 0
+"machines.page_rows" = 0
+"core.arena" = 124
 
 [uses.dn2]
-machine_rows = 8
-param_rows = 16
-page_rows = 8
-record_bytes = 0
+"machines.types" = 8
+"machines.param_rows" = 16
+"machines.page_rows" = 8
+"core.arena" = 0

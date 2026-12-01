@@ -6,7 +6,7 @@
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_module_ctx_add_fx(ctx, DK_FX_ID_FACTS, "DSP facts", "FCT");
+    dk_fx_add(ctx, DK_FX_ID_FACTS, "DSP facts", "FCT");
     return DK_OK;
 }
 

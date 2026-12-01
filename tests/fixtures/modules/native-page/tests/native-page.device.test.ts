@@ -43,7 +43,7 @@ runtimeTests(
     async function observed() {
       const reply = await dk.request(0x3e);
       expect(reply.status).toBe(0);
-      // 8 words: draws, events, track, start, end, zoom, level seen, and the answer of dk_param_get in the last turn callback.
+      // 8 words: draws, events, track, start, end, zoom, level seen, and the answer of dk_machine_param_get in the last turn callback.
       expect(reply.body).toHaveLength(32);
       const values = Buffer.from(reply.body);
       return {
@@ -96,9 +96,9 @@ runtimeTests(
     await shot(session, artifacts, 'page-one-after-turns');
     expect(local.events - right.events, 'one LOCAL callback per turn').toBe(1);
     expect(local.zoom - right.zoom).toBe(4);
-    // the turn callback called dk_param_get: a page turn ends the click flow, so the service answers DK_PARAM_E_STATE; the call entered the machines service outside its owner
+    // the turn callback called dk_machine_param_get: a page turn ends the click flow, so the service answers DK_PARAM_E_STATE; the call entered the machines service outside its owner
     // (the native turn runs in the act phase of a step), so the owner refused nothing
-    expect(local.param, 'dk_param_get from the turn callback answers E_STATE').toBe(DK_PARAM_E_STATE);
+    expect(local.param, 'dk_machine_param_get from the turn callback answers E_STATE').toBe(DK_PARAM_E_STATE);
     await expectNoRefusedCalls(runtime, plan, 'machines');
     expect([local.start, local.end]).toEqual([right.start, right.end]);
     await ui.turn('ENC B', 4);

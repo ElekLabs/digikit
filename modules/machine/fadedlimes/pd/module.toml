@@ -31,15 +31,13 @@ sources = ["src/dsp/pd.s"]
 place = "dsp.l2"
 
 [uses.dt2]
-machine_rows = 1
-param_rows = 4
-page_rows = 0
-record_bytes = 444
-dsp_cost_voice = 5248
+"machines.param_rows" = 4
+"machines.page_rows" = 0
+"core.arena" = 444
+"machines.voice_cost" = 5248
 
 [uses.dn2]
-machine_rows = 1
-param_rows = 4
-page_rows = 1
-record_bytes = 540
-dsp_cost_voice = 5402
+"machines.param_rows" = 4
+"machines.page_rows" = 1
+"core.arena" = 540
+"machines.voice_cost" = 5402

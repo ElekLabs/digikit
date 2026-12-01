@@ -136,7 +136,7 @@ typedef struct Ev {
     u32 a[5];
 } Ev;
 
-/* The ring is module bss, not a `dk_alloc` block: the arena need is then what `dkneeds` reads from the file (docs/design/digikit-dkm.md, "Needs are inferred from the contents"). */
+/* The ring is module bss, not a `dk_alloc` block: the arena need is then what `dkheader` reads from the file (docs/design/digikit-dkm.md, "Needs are inferred from the contents"). */
 static Ev ring[RING];
 static volatile u32 count; /* events appended: the newest sequence number */
 static volatile u32
