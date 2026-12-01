@@ -136,7 +136,7 @@ fn a_service_with_a_patch_installs_it_and_the_firmware_is_stock_after_the_unload
 }
 
 /// The status of the first refusal of a boot.
-fn refused_status(report: &dkrt_lifecycle::Report) -> Vec<i32> {
+fn refused_status(report: &dkrt_lifecycle::OperationReport) -> Vec<i32> {
     report
         .refused()
         .iter()

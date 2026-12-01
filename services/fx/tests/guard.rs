@@ -9,7 +9,7 @@ use dkrt_sdk::logk;
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::rows::{self, frows};
 use dkrt_test_support::contract::locked;
-use dkrt_test_support::{Call, FakeCore};
+use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::MutexGuard;
 
 const ROW_BYTES: u32 = 4 * FX_ROW_WORDS;
@@ -36,7 +36,7 @@ fn logs(core: &FakeCore) -> Vec<(u16, u16, [u32; 5])> {
     core.calls()
         .iter()
         .filter_map(|c| match c {
-            Call::Log { kind, flags, args } => Some((*kind, *flags, *args)),
+            ServiceCall::Log { kind, flags, args } => Some((*kind, *flags, *args)),
             _ => None,
         })
         .collect()

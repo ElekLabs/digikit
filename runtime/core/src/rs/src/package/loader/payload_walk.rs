@@ -1,4 +1,4 @@
-//! The payload part of a package's attach and detach walks (`ProviderHost::attach` and `detach` of the runtime's host). The records are applied first (`package_attach`), then each payload
+//! The payload part of a package's attach and detach walks (`PackageCode::attach` and `detach` of the runtime's host). The records are applied first (`package_attach`), then each payload
 //! of the package's header table goes to the service that owns it (`Payloads::install`, the owner is a hard need, so a row of the package's services). A service may answer
 //! `Pending`: the walk is not over and the manager calls `attach` again on a later UI pass.
 //!

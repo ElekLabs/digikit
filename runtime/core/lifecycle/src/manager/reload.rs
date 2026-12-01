@@ -1,8 +1,8 @@
 use super::pending_take_down::{Op, PendingTakeDown};
 use super::refused::RefusedList;
 use super::resources::owner_id;
-use super::{LifecycleError, PackageManager, Report};
-use crate::seams::{Linker, Manifest, PackageInstaller, Placer, ProviderHost};
+use super::{LifecycleError, OperationReport, PackageManager};
+use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 use crate::steps::Steps;
 use crate::{PackageId, MAX_PACKAGES};
 use dkrt_fit::ledger::OwnerId;
@@ -10,15 +10,15 @@ use dkrt_fit::ledger::OwnerId;
 impl<M, P, L, I, H> PackageManager<M, P, L, I, H>
 where
     M: Manifest,
-    P: Placer,
+    P: PackageMemory,
     L: Linker,
     I: PackageInstaller,
-    H: ProviderHost,
+    H: PackageCode,
 {
     /// Takes `id` and its live consumers down (consumers first) and brings them up again (services first): reloading a service reloads its consumers.
     /// The services `id` needs stay up, so a reload touches no orphan, and pins stay as they were. Every service in the set is asked `can_stop` first.
     /// A restore that answers busy stops it with [`LifecycleError::Busy`]; finish it with [`PackageManager::retry_pending`].
-    pub fn reload(&mut self, id: PackageId) -> Result<Report, LifecycleError> {
+    pub fn reload(&mut self, id: PackageId) -> Result<OperationReport, LifecycleError> {
         self.refuse_while_pending()?;
         if !self.live.contains(id) {
             return Err(LifecycleError::NotLive { package: id });
@@ -31,6 +31,7 @@ where
             todo: order,
             rebuild: order,
             down: Steps::new(),
+            retained: Steps::new(),
             by_manager: false,
         });
         self.run_pending_take_down()

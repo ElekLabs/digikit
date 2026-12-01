@@ -354,6 +354,7 @@ export const HERMETIC = {
   'dkrt-sdk': ['{workspaceRoot}/runtime/core/vectors/settings-vectors.json'],
   'dkrt-fit': ['{workspaceRoot}/runtime/core/vectors/fit-vectors.json'],
   'dkrt-lifecycle': [],
+  'dkrt-tables': [],
   'device-profile': ['{workspaceRoot}/devices/*.toml'],
   dkupload: [],
   dksample: [],

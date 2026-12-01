@@ -136,6 +136,7 @@
         "runtime/core/src/rs/src/{boot_env,stage1,safe_mode,tick,health}/**",
         "runtime/core/src/rs/src/package/{boot_idx,boot_steps}.rs",
         "runtime/core/lifecycle/**",
+        "runtime/core/tables/**",
         "runtime/core/src/cf/*/device.s",
         "runtime/core/src/cf/tramp.s",
         "runtime/core/build/tramp.dko.json",
