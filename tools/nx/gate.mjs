@@ -320,7 +320,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       const compare = readAuditComparison(recording, mode);
       if (compare) {
         console.log(`gate: read audit of the device-test reads (${mode === 'fail' ? 'failing' : 'report only'})`);
-        auditFailed = spawnSync('node', compare, { stdio: 'inherit' }).status !== 0;
+        // report only: neither a gap nor a crash of the comparison fails the gate or skips what follows
+        const status = spawnSync('node', compare, { stdio: 'inherit' }).status;
+        if (status !== 0 && mode !== 'fail') console.log(`gate: read audit exited ${status} (report only, ignored)`);
+        auditFailed = mode === 'fail' && status !== 0;
       }
     }
     if (tier && !explain) {
