@@ -93,3 +93,21 @@ export const nonCellGlobs = (workspaceRoot = root) =>
   devices(workspaceRoot)
     .filter((d) => !d.cell)
     .flatMap(globsOf);
+/**
+ * Input globs of the device profile and its companions (`devices/<stem>.toml`, `devices/**\/<stem>-*.toml`: the LED map) of the devices `shorts`: the
+ * files that the catch-all `devices/*.toml` covers, narrowed to the devices a target can test. Ports files are no part of it.
+ */
+export const profileFilesOf = (shorts, workspaceRoot = root) =>
+  devices(workspaceRoot)
+    .filter((d) => shorts.includes(d.short))
+    .flatMap((d) => globsOf(d).slice(0, 2));
+/** The device shorts that have a SHARC DSP (`[capabilities] dsp = "sharc"`): the ones a SHARC rig can run. */
+export const sharcShorts = (workspaceRoot = root) =>
+  devices(workspaceRoot)
+    .filter((d) => d.dsp)
+    .map((d) => d.short);
+/** The device shorts with a sample card in their acceptance cell (`[acceptance] sample_card = true`): the ones a card-fed sweep can run. */
+export const sampleCardShorts = (workspaceRoot = root) =>
+  devices(workspaceRoot)
+    .filter((d) => d.data.acceptance?.sample_card === true)
+    .map((d) => d.short);
