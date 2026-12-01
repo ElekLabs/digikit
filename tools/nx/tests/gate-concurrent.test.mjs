@@ -71,21 +71,27 @@ describe('installShutdown', () => {
   it.each([
     ['SIGTERM', 143],
     ['SIGINT', 130],
-  ])('%s to the gate stops both commands and exits with %i', async (name, code) => {
-    const gate = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
-    const pids = [];
-    let out = '';
-    await new Promise((ready) => {
-      gate.stdout.on('data', (chunk) => {
-        out += chunk;
-        for (const m of out.matchAll(/child (\d+)/g)) if (!pids.includes(Number(m[1]))) pids.push(Number(m[1]));
-        if (pids.length === 2) ready();
+  ])(
+    '%s to the gate stops both commands and exits with %i',
+    async (name, code) => {
+      const gate = spawn(process.execPath, ['--input-type=module', '-e', script], {
+        stdio: ['ignore', 'pipe', 'inherit'],
       });
-    });
-    const closed = new Promise((done) => gate.on('close', (status, sig) => done({ status, sig })));
-    gate.kill(name);
-    const result = await closed;
-    expect(result.status).toBe(code);
-    for (const pid of pids) expect(alive(pid)).toBe(false);
-  }, 20000);
+      const pids = [];
+      let out = '';
+      await new Promise((ready) => {
+        gate.stdout.on('data', (chunk) => {
+          out += chunk;
+          for (const m of out.matchAll(/child (\d+)/g)) if (!pids.includes(Number(m[1]))) pids.push(Number(m[1]));
+          if (pids.length === 2) ready();
+        });
+      });
+      const closed = new Promise((done) => gate.on('close', (status, sig) => done({ status, sig })));
+      gate.kill(name);
+      const result = await closed;
+      expect(result.status).toBe(code);
+      for (const pid of pids) expect(alive(pid)).toBe(false);
+    },
+    20000,
+  );
 });
