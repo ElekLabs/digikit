@@ -12,7 +12,7 @@ import {
 import type { LibraryFile } from '../src/transfer/env.ts';
 import { storageLine } from '../src/transfer/transfer-core.ts';
 import { compileTicked } from '../src/transfer/compile-ticked.ts';
-import { dkm } from './library-fixtures.ts';
+import { dkm, headers } from './library-fixtures.ts';
 
 const source = (id: string) => ({ id, version: '0.1.0', group: 'Machines' as const, needs: [], requires: [] });
 const files: LibraryFile[] = [
@@ -26,7 +26,7 @@ async function run(ids: string[]) {
     uncompiledModule(source('em/a')),
     uncompiledModule(source('em/b')),
     uncompiledModule(source('em/bad')),
-    (await libraryModule(dkm('em/built')))!,
+    (await libraryModule(headers, dkm('em/built')))!,
   ];
   const read: string[] = [];
   const events: TransferEvent[] = [];
@@ -39,6 +39,7 @@ async function run(ids: string[]) {
       if (path === 'em/bad.dkm') throw new CompileError('x.c:1: error: bad');
       return dkm(path.replace('.dkm', ''));
     },
+    headers,
     () => null,
     (e) => events.push(e),
   );
@@ -76,6 +77,7 @@ test('an error that is not a compile error is thrown', async () => {
       files,
       ['em/a'],
       async () => Promise.reject(new Error('the worker died')),
+      headers,
       () => null,
       () => {},
     ),
@@ -87,7 +89,7 @@ test('sizes: a source module has none before a build, and the device row shows t
   const src = { ...uncompiledModule(source('em/a')), path: 'modules/machines/em-a.dkm' };
   assert.equal(src.file_size, 0);
   assert.equal(uncompiledModule({ ...source('em/a'), size: 1500 }).file_size, 1500);
-  const view = mergeView([src], [{ path: src.path, size: 2724, hash: 'h' }], [], null, {});
+  const view = mergeView(headers, [src], [{ path: src.path, size: 2724, hash: 'h' }], [], null, {});
   const row = view.modules[0]!;
   assert.equal(row.file_size, 0);
   assert.equal(row.card_size, 2724);

@@ -12,8 +12,8 @@ it('reports a device the gallery lacks and a device without parameters', () => {
   ]);
 });
 
-it('accepts a device that declares param_rows = 0 and a module without [[machine]]', () => {
+it('accepts a device that declares machines.param_rows = 0 and a module without [[machine]]', () => {
   const gallery = { machines: [{ id: 'm', devices: { dn2: {}, dt2: {} } }], params: { dn2: [], dt2: [{ id: 'a' }] } };
-  expect(galleryGaps({ ...manifest, uses: { dn2: { param_rows: 0 } } }, gallery, FILE)).toEqual([]);
+  expect(galleryGaps({ ...manifest, uses: { dn2: { 'machines.param_rows': 0 } } }, gallery, FILE)).toEqual([]);
   expect(galleryGaps({ targets: manifest.targets }, { machines: [{ id: 'm', devices: {} }] }, FILE)).toEqual([]);
 });

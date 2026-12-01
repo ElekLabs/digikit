@@ -329,7 +329,7 @@ export const conformanceTarget = (workspaceRoot, root, m, f, importInputs, full 
         DIGI_CONFORMANCE_MANIFEST: f,
         DIGI_PATCHKIT_LIVE: '1',
         // as tests/conformance/manifests.ts: a dynamic module that is no service runs with the SHARC
-        DIGI_EMU_DSP: m.dynamic === true && m.type !== 'service' ? 'sharc' : 'zero',
+        DIGI_EMU_DSP: m.dynamic === true && m.type !== 'tool' && m.type !== 'lfo-shape' ? 'sharc' : 'zero',
       },
       cwd: '.',
     },

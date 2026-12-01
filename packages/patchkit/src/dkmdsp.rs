@@ -62,64 +62,64 @@ pub const SAMPLE_POOL_RECORD_BYTES: u32 =
 pub const SAMPLE_POOL_CONTROL_BYTES: u32 =
     (dkrt_sdk::sample_pool::ENTRIES * dkrt_sdk::sample_pool::CTL_WORDS * 4) as u32;
 /// `dk_machine_desc` (SDK contract): magic "DKMA" and the contract number the packer accepts, and its size in u32 words.
-pub const DESC_MAGIC: u32 = dkneeds::machine::DK_MAGIC;
-pub const DESC_CONTRACT: u32 = dkneeds::machine::DK_MACHINE_V1;
+pub const DESC_MAGIC: u32 = dkheader::machine::DK_MAGIC;
+pub const DESC_CONTRACT: u32 = dkheader::machine::DK_MACHINE_V1;
 /// Bit 8 of the desc's contract word: a stereo machine (contract 1.2, `DK_MACHINE_STEREO`). The low byte is the major number.
-pub const DESC_STEREO: u32 = dkneeds::machine::DK_MACHINE_STEREO;
+pub const DESC_STEREO: u32 = dkheader::machine::DK_MACHINE_STEREO;
 /// Bit 9 of the desc's contract word: a machine that reads `gate` in `dk_voice_in` (contract 1.6, `DK_MACHINE_GATE`).
-pub const DESC_GATE: u32 = dkneeds::machine::DK_MACHINE_GATE;
-pub const DESC_WORDS: usize = dkneeds::machine::DK_DESC_WORDS as usize;
+pub const DESC_GATE: u32 = dkheader::machine::DK_MACHINE_GATE;
+pub const DESC_WORDS: usize = dkheader::machine::DK_DESC_WORDS as usize;
 /// The routes of an effect (the manifest's `route` and `routes`): the master chain and a send bus. `Effect::routes` is a mask of them.
-pub const ROUTE_MASTER: u32 = dkneeds::page::DK_ROUTE_MASTER;
-pub const ROUTE_SEND: u32 = dkneeds::page::DK_ROUTE_SEND;
+pub const ROUTE_MASTER: u32 = dkheader::page::DK_ROUTE_MASTER;
+pub const ROUTE_SEND: u32 = dkheader::page::DK_ROUTE_SEND;
 /// Bits of the effect record's flags word (offset 16); 0 is the legacy master-only value (default route master, a record of the version before the routes). The packer writes the placeholder pair MASTER|SEND (`FXF_SEND`); the runtime overrides it at commit with the declared routes (master only when none are declared).
-pub const FXF_SEND: u32 = dkneeds::FXF_SEND;
-pub const FXF_NOMASTER: u32 = dkneeds::FXF_NOMASTER;
-pub const FXF_DEFAULT_SEND: u32 = dkneeds::FXF_DEFAULT_SEND;
+pub const FXF_SEND: u32 = dkheader::FXF_SEND;
+pub const FXF_NOMASTER: u32 = dkheader::FXF_NOMASTER;
+pub const FXF_DEFAULT_SEND: u32 = dkheader::FXF_DEFAULT_SEND;
 /// Effects a module may carry (`DK_FX_MAX` of <dk/fx/fx.h>).
-pub const MAX_FX: usize = dkneeds::MAX_FX as usize;
+pub const MAX_FX: usize = dkheader::MAX_FX as usize;
 /// `dk_fx_desc` (<dk/fx/fx.h>): magic "DKFX", the contract number the packer accepts, its size in u32 words and the most parameter words.
-pub const FX_DESC_MAGIC: u32 = dkneeds::fx::DK_FX_MAGIC;
-pub const FX_DESC_CONTRACT: u32 = dkneeds::fx::DK_FX_V1;
-pub const FX_DESC_WORDS: usize = dkneeds::fx::DK_FX_DESC_WORDS as usize;
-pub const FX_MAX_PARAMS: u32 = dkneeds::fx::DK_FX_MAX_PARAMS;
-pub const MAX_RELOCS: usize = dkneeds::MAX_RELOCS as usize;
-pub const MAX_IMPORTS: usize = dkneeds::MAX_IMPORTS as usize;
-pub const MAX_VOICES: usize = dkneeds::MAX_VOICES as usize;
+pub const FX_DESC_MAGIC: u32 = dkheader::fx::DK_FX_MAGIC;
+pub const FX_DESC_CONTRACT: u32 = dkheader::fx::DK_FX_V1;
+pub const FX_DESC_WORDS: usize = dkheader::fx::DK_FX_DESC_WORDS as usize;
+pub const FX_MAX_PARAMS: u32 = dkheader::fx::DK_FX_MAX_PARAMS;
+pub const MAX_RELOCS: usize = dkheader::MAX_RELOCS as usize;
+pub const MAX_IMPORTS: usize = dkheader::MAX_IMPORTS as usize;
+pub const MAX_VOICES: usize = dkheader::MAX_VOICES as usize;
 /// Placement granule of the runtime's area allocator (bytes).
-pub const GRANULE: u32 = dkneeds::GRANULE;
+pub const GRANULE: u32 = dkheader::GRANULE;
 
-// Offsets in the DSP section: `[format]` of sdk/sdk.toml, through `dkneeds`.
-const RELOC_OFFSET: usize = dkneeds::RELOC_OFFSET as usize;
-const RELOC_WORD: usize = dkneeds::RELOC_WORD as usize;
-const H_IMAGE_SIZE: usize = dkneeds::DSP_H_IMAGE_SIZE as usize;
-const H_BSS: usize = dkneeds::DSP_H_BSS as usize;
-const H_ALIGN: usize = dkneeds::DSP_H_ALIGN as usize;
-const H_IMAGE_OFF: usize = dkneeds::DSP_H_IMAGE_OFF as usize;
-const H_RELOC_OFF: usize = dkneeds::DSP_H_RELOC_OFF as usize;
-const H_RELOC_N: usize = dkneeds::DSP_H_RELOC_N as usize;
-const H_IMPORT_OFF: usize = dkneeds::DSP_H_IMPORT_OFF as usize;
-const H_IMPORT_N: usize = dkneeds::DSP_H_IMPORT_N as usize;
-const H_VOICE_OFF: usize = dkneeds::DSP_H_VOICE_OFF as usize;
-const H_VOICE_N: usize = dkneeds::DSP_H_VOICE_N as usize;
-const H_FX_OFF: usize = dkneeds::DSP_H_FX_OFF as usize;
-const H_FX_N: usize = dkneeds::DSP_H_FX_N as usize;
-const H_BANK_OFF: usize = dkneeds::DSP_H_BANK_OFF as usize;
-const VOICE_TYPE: usize = dkneeds::VOICE_TYPE as usize;
-const VOICE_ENTRY: usize = dkneeds::VOICE_ENTRY as usize;
-const VOICE_V2_RANGES: usize = dkneeds::VOICE_V2_RANGES as usize;
-const VOICE_NOTE_ON: usize = dkneeds::VOICE_NOTE_ON as usize;
-const VOICE_STATE_BYTES: usize = dkneeds::VOICE_STATE_BYTES as usize;
-const VOICE_CLEAR_BYTES: usize = dkneeds::VOICE_CLEAR_BYTES as usize;
-const VOICE_V3_RANGES: usize = dkneeds::VOICE_V3_RANGES as usize;
-const VOICE_VOICES: usize = dkneeds::VOICE_VOICES as usize;
-const VOICE_LATCH: usize = dkneeds::VOICE_LATCH as usize;
-const FX_PROCESS: usize = dkneeds::FX_PROCESS as usize;
-const FX_DESC: usize = dkneeds::FX_DESC as usize;
-const FX_STATE: usize = dkneeds::FX_STATE as usize;
-const FX_NPARAMS: usize = dkneeds::FX_NPARAMS as usize;
-const FX_FLAGS: usize = dkneeds::FX_FLAGS as usize;
-const FX_PARAMS: usize = dkneeds::FX_PARAMS as usize;
+// Offsets in the DSP section: `[format]` of sdk/sdk.toml, through `dkheader`.
+const RELOC_OFFSET: usize = dkheader::RELOC_OFFSET as usize;
+const RELOC_WORD: usize = dkheader::RELOC_WORD as usize;
+const H_IMAGE_SIZE: usize = dkheader::DSP_H_IMAGE_SIZE as usize;
+const H_BSS: usize = dkheader::DSP_H_BSS as usize;
+const H_ALIGN: usize = dkheader::DSP_H_ALIGN as usize;
+const H_IMAGE_OFF: usize = dkheader::DSP_H_IMAGE_OFF as usize;
+const H_RELOC_OFF: usize = dkheader::DSP_H_RELOC_OFF as usize;
+const H_RELOC_N: usize = dkheader::DSP_H_RELOC_N as usize;
+const H_IMPORT_OFF: usize = dkheader::DSP_H_IMPORT_OFF as usize;
+const H_IMPORT_N: usize = dkheader::DSP_H_IMPORT_N as usize;
+const H_VOICE_OFF: usize = dkheader::DSP_H_VOICE_OFF as usize;
+const H_VOICE_N: usize = dkheader::DSP_H_VOICE_N as usize;
+const H_FX_OFF: usize = dkheader::DSP_H_FX_OFF as usize;
+const H_FX_N: usize = dkheader::DSP_H_FX_N as usize;
+const H_BANK_OFF: usize = dkheader::DSP_H_BANK_OFF as usize;
+const VOICE_TYPE: usize = dkheader::VOICE_TYPE as usize;
+const VOICE_ENTRY: usize = dkheader::VOICE_ENTRY as usize;
+const VOICE_V2_RANGES: usize = dkheader::VOICE_V2_RANGES as usize;
+const VOICE_NOTE_ON: usize = dkheader::VOICE_NOTE_ON as usize;
+const VOICE_STATE_BYTES: usize = dkheader::VOICE_STATE_BYTES as usize;
+const VOICE_CLEAR_BYTES: usize = dkheader::VOICE_CLEAR_BYTES as usize;
+const VOICE_V3_RANGES: usize = dkheader::VOICE_V3_RANGES as usize;
+const VOICE_VOICES: usize = dkheader::VOICE_VOICES as usize;
+const VOICE_LATCH: usize = dkheader::VOICE_LATCH as usize;
+const FX_PROCESS: usize = dkheader::FX_PROCESS as usize;
+const FX_DESC: usize = dkheader::FX_DESC as usize;
+const FX_STATE: usize = dkheader::FX_STATE as usize;
+const FX_NPARAMS: usize = dkheader::FX_NPARAMS as usize;
+const FX_FLAGS: usize = dkheader::FX_FLAGS as usize;
+const FX_PARAMS: usize = dkheader::FX_PARAMS as usize;
 
 pub const KIND_ABS24: u32 = 0;
 pub const KIND_ABS32: u32 = 1;
@@ -842,7 +842,7 @@ impl DspSection {
     }
 
     /// Bytes of the range the runtime reserves for the section (`dsp.rs`, `extent`, then the granule): image and bss rounded to 8, then
-    /// `voices * state_bytes` (each rounded to 8) of every version 3 voice, then `state_bytes` (rounded to 8) of every effect, rounded up to a granule. `dkneeds` computes the same from the file.
+    /// `voices * state_bytes` (each rounded to 8) of every version 3 voice, then `state_bytes` (rounded to 8) of every effect, rounded up to a granule. `dkheader` computes the same from the file.
     pub fn range_len(&self) -> u32 {
         let mut n = (self.image.len() as u32 + self.bss).div_ceil(8) * 8;
         for v in &self.voices {

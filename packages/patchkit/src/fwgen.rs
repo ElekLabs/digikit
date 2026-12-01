@@ -290,7 +290,7 @@ pub struct HookDecl {
     pub exits: Vec<String>,
     /// The `users` of the declaration (module ids).
     pub users: Vec<String>,
-    /// `dkneeds::keys::CTX_TASK`, `CTX_UI` or `CTX_ABOVE_UI`: the `context` of the declaration (task when it has none).
+    /// `dkheader::CTX_TASK`, `CTX_UI` or `CTX_ABOVE_UI`: the `context` of the declaration (task when it has none).
     pub context: u8,
 }
 
@@ -340,10 +340,10 @@ pub fn service_decls_with(
                 .map_or(h.name.starts_with("cf."), |c| c == "cf");
             if cf && is_service(&h.users) {
                 let context = match h.context.as_deref() {
-                    None | Some("task") => dkneeds::keys::CTX_TASK,
-                    Some("ui") => dkneeds::keys::CTX_UI,
-                    Some("above_ui") => dkneeds::keys::CTX_ABOVE_UI,
-                    Some("interrupt") => dkneeds::keys::CTX_IRQ,
+                    None | Some("task") => dkheader::CTX_TASK,
+                    Some("ui") => dkheader::CTX_UI,
+                    Some("above_ui") => dkheader::CTX_ABOVE_UI,
+                    Some("interrupt") => dkheader::CTX_IRQ,
                     Some(c) => {
                         return Err(err!(
                             "{}: context {c:?} is not ui, above_ui, interrupt or task",
@@ -866,6 +866,31 @@ fn rust_struct(s: &StructDef, info: &Info) -> String {
     o
 }
 
+/// `text` as rustfmt writes it, so that `cargo fmt` leaves the generated file as it is and `patchkit gen --check` agrees with it.
+fn rustfmt(text: &str) -> Result<String> {
+    use std::io::Write as _;
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("rustfmt")
+        .args(["--edition", "2021", "--emit", "stdout"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| err!("rustfmt: {e}"))?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| err!("rustfmt: no stdin"))?;
+    let input = text.to_string();
+    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+    let out = child.wait_with_output().map_err(|e| err!("rustfmt: {e}"))?;
+    let _ = writer.join();
+    if !out.status.success() {
+        return Err(err!("rustfmt: {}", String::from_utf8_lossy(&out.stderr)));
+    }
+    String::from_utf8(out.stdout).map_err(|e| err!("rustfmt: {e}"))
+}
+
 fn rust(subs: &BTreeMap<String, Sub>, info: &Info) -> String {
     let mut s = format!(
         "// {HEADER}\n\n#![no_std]\n#![allow(non_camel_case_types, non_snake_case, dead_code)]\n"
@@ -1247,7 +1272,7 @@ fn check_hook(
                 "{name}: `patch = N` is only for a cf hook with mode \"replace\", no handler, `tail`, `stock` or `exits` (a patch site)"
             ));
         }
-        if !dkneeds::keys::PATCH_LENS.contains(&(n as u16)) {
+        if !dkheader::PATCH_LENS.contains(&(n as u16)) {
             return Err(err!("{name}: `patch = {n}`: a patch is 1, 2 or 4 bytes"));
         }
     }
@@ -1455,7 +1480,7 @@ pub fn render(decls: &[(&str, &str)]) -> Result<Vec<(String, String)>> {
             seen.push(r);
         }
     }
-    let mut out = vec![(RUST_OUT.to_string(), rust(&subs, &info))];
+    let mut out = vec![(RUST_OUT.to_string(), rustfmt(&rust(&subs, &info))?)];
     for (sub, d) in &subs {
         out.push((
             format!("{OUT_DIR}/include/dk_fw_{sub}.h"),
@@ -1881,7 +1906,7 @@ pub fn generate_with_ports(root: &Path) -> Result<Vec<(String, String)>> {
 #[cfg(test)]
 mod tests {
     use super::{c_comment, render, service_decls};
-    use dkneeds::keys::{CTX_ABOVE_UI, CTX_TASK, CTX_UI};
+    use dkheader::{CTX_ABOVE_UI, CTX_TASK, CTX_UI};
 
     fn hook_text(context: &str) -> String {
         format!(
@@ -1906,7 +1931,7 @@ doc = "A probe."
         assert_eq!(ctx("context = \"task\""), CTX_TASK);
         assert_eq!(ctx("context = \"ui\""), CTX_UI);
         assert_eq!(ctx("context = \"above_ui\""), CTX_ABOVE_UI);
-        assert_eq!(ctx("context = \"interrupt\""), dkneeds::keys::CTX_IRQ);
+        assert_eq!(ctx("context = \"interrupt\""), dkheader::CTX_IRQ);
         let bad = service_decls(&[hook_text("context = \"main\"").as_str()]).unwrap_err();
         assert!(
             bad.to_string()

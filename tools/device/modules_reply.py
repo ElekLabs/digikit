@@ -23,7 +23,7 @@ MODULE_FIXED = 61
 
 
 def service_hash(name: str) -> int:
-    """FNV-1a 32 of a service name: the hash a section is named by (`dkneeds::keys::name_hash`)."""
+    """FNV-1a 32 of a service name: the hash a section is named by (`dkheader::name_hash`)."""
     h = 0x811C9DC5
     for c in name.encode():
         h = ((h ^ c) * 0x01000193) & 0xFFFFFFFF

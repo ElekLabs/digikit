@@ -117,6 +117,7 @@ export function createDesktopEnv(
       });
       return {
         dkmod: { read: (bytes) => needs.dkmod(bytes), page: (bytes) => needs.dkmodPage(bytes) },
+        headers: needs,
         needsOf: (bytes) => needs.of(bytes),
         compiler,
       };

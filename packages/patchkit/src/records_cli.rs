@@ -14,9 +14,9 @@ fn f32_of(bits: u32) -> f64 {
     f32::from_bits(bits) as f64
 }
 
-/// The records of the block BYTES grouped by kind, each kind's bodies in file order. The block's layout is the register table's (header of 16 bytes, then kind, length, body).
+/// The records of the block BYTES grouped by kind, each kind's bodies in file order. The block's layout is the register table's (header of 16 bytes, then for each record the service hash, the local kind and the length as two 16-bit halves, and the body).
 #[cfg(all(feature = "record-rules", not(target_arch = "wasm32")))]
-fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<(u32, Vec<&[u8]>)>> {
+fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<((u32, u32), Vec<&[u8]>)>> {
     let word = |at: usize| -> Result<u32> {
         bytes
             .get(at..at + 4)
@@ -26,17 +26,18 @@ fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<(u32, Vec<&[u8]>)>> {
     if word(0)? != crate::register::MAGIC || word(4)? != crate::register::VERSION {
         return Err(Error("record block: magic or version".into()));
     }
-    let mut groups: Vec<(u32, Vec<&[u8]>)> = vec![];
+    let mut groups: Vec<((u32, u32), Vec<&[u8]>)> = vec![];
     let mut at = crate::register::HEADER;
     for _ in 0..word(12)? {
-        let (kind, len) = (word(at)?, word(at + 4)? as usize);
+        let (service, kind_len) = (word(at)?, word(at + 4)?);
+        let (kind, len) = (kind_len >> 16, (kind_len & 0xffff) as usize);
         let body = bytes
             .get(at + 8..at + len)
             .filter(|_| len >= 8)
             .ok_or_else(|| Error("record block: a record runs past the end".into()))?;
-        match groups.iter_mut().find(|g| g.0 == kind) {
+        match groups.iter_mut().find(|g| g.0 == (service, kind)) {
             Some(g) => g.1.push(body),
-            None => groups.push((kind, vec![body])),
+            None => groups.push(((service, kind), vec![body])),
         }
         at += len;
     }
@@ -47,12 +48,12 @@ fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<(u32, Vec<&[u8]>)>> {
 #[cfg(all(feature = "record-rules", not(target_arch = "wasm32")))]
 pub fn block_problems(bytes: &[u8]) -> Result<Vec<String>> {
     let mut out = vec![];
-    for (kind, bodies) in bodies_by_kind(bytes)? {
-        let name = dkneeds::KIND_NAMES
+    for ((service, kind), bodies) in bodies_by_kind(bytes)? {
+        let name = dkheader::KIND_NAMES
             .iter()
-            .find(|k| k.1 == kind)
+            .find(|k| (k.1, k.2) == (service, kind))
             .map_or("?", |k| k.0);
-        for p in crate::record_rules::validate(kind, &bodies) {
+        for p in crate::record_rules::validate(service, kind, &bodies) {
             out.push(format!("{name}: {p}"));
         }
     }
@@ -116,8 +117,22 @@ pub fn records_json(bytes: &[u8]) -> Result<Value> {
             json!({"fx": e.fx, "id": e.id, "mix": e.mix, "tab": e.tab, "title": e.title, "knobs": knobs})
         })
         .collect();
+    // what the records claim, by the `claims` of each kind's `[[service.record]]`: the pools as the hashes of the owner and of the pool name
+    let (_, heads) = crate::register::heads(bytes)?;
+    let mut counts: Vec<((u32, u32), u32)> = vec![];
+    for (service, kind, _) in heads {
+        match counts.iter_mut().find(|c| c.0 == (service, kind)) {
+            Some(c) => c.1 += 1,
+            None => counts.push(((service, kind), 1)),
+        }
+    }
+    let claims: Vec<Value> = crate::major3::record_claims(&counts)
+        .iter()
+        .map(|c| json!({"owner": format!("{:#010x}", c.owner), "pool": format!("{:#010x}", c.resource), "units": c.count}))
+        .collect();
     Ok(json!({
         "counts": {"machine_rows": machines.len(), "param_rows": params.len(), "page_rows": pages.len()},
+        "claims": claims,
         "problems": problems_json(bytes)?,
         "device": r.device,
         "machines": machines, "params": params, "pages": pages, "effects": effects,
@@ -154,4 +169,60 @@ pub fn run(rest: &[String]) -> Result<()> {
     }
     println!("{}", serde_json::to_string_pretty(&records_json(&raw)?)?);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::register::{Machine, Param};
+
+    fn block() -> Vec<u8> {
+        let param = |index| Param {
+            index,
+            template: 0,
+            slot: 0,
+            min: 0,
+            max: 127,
+            default: 0,
+            name: "P".to_string(),
+            short: "P".to_string(),
+        };
+        Register {
+            device: 2,
+            params: vec![param(0), param(1), param(2)],
+            machines: vec![Machine {
+                type_no: 70,
+                clone_of: 0,
+                position: 0,
+                own_dsp: 0,
+                level: 0,
+                knobs: [0; crate::register::KNOBS],
+                name: "M".to_string(),
+                short: "M".to_string(),
+            }],
+            ..Register::default()
+        }
+        .encode()
+    }
+
+    /// `records --json` says what the records claim: the claims of each kind in its service's manifest times the records of the kind.
+    #[test]
+    fn the_json_lists_the_claims_of_the_records_by_pool() {
+        let doc = records_json(&block()).unwrap();
+        let name = dkheader::name_hash;
+        let units = |pool: &str| {
+            doc["claims"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["pool"] == format!("{:#010x}", name(pool)))
+                .map_or(0, |c| c["units"].as_u64().unwrap())
+        };
+        assert_eq!(units("param_rows"), 3);
+        assert_eq!(units("types"), 1);
+        assert_eq!(units("voice_rows"), 1);
+        assert_eq!(units("page_rows"), 0);
+        // the three numbers `module:check` writes into `[uses]` are unchanged
+        assert_eq!(doc["counts"]["param_rows"], 3);
+    }
 }

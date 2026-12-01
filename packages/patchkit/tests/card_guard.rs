@@ -209,10 +209,14 @@ fn the_runtime_only_info_entry_matches_the_stock_firmware_port_file() {
     // This lean runtime selection does not depend on which adapters the device preset picks.
     let device = patch(&["core/peer-image", "core/runtime", "core/card-guard"]);
     assert!(device.image_id.is_some());
-    let [fw_id] = device.plan.info.as_slice() else {
-        panic!("the lean runtime selection has exactly one info entry");
-    };
-    assert_eq!(fw_id.name, apply::FW_ID_ENTRY);
+    // the entries the plan lists are the ones in the table; `fw_id` is among them once (the platform tables of the runtime add their own)
+    let mut with_fw_id = device
+        .plan
+        .info
+        .iter()
+        .filter(|e| e.name == apply::FW_ID_ENTRY);
+    let fw_id = with_fw_id.next().expect("the runtime image carries fw_id");
+    assert!(with_fw_id.next().is_none(), "fw_id is listed once");
     let table = symbol(
         &serde_json::to_value(&device.plan).unwrap(),
         "core/runtime",
@@ -241,15 +245,23 @@ fn the_runtime_only_info_entry_matches_the_stock_firmware_port_file() {
         .chunks_exact(4)
         .map(|w| u32::from_be_bytes(w.try_into().unwrap()))
         .collect();
+    assert_eq!(words[0], patchkit::prim::INFO_TABLE_MAGIC);
+    assert_eq!(words[1] as usize, device.plan.info.len());
+    // every entry of the plan is a triple (name hash, address, kind) of the table, `fw_id` a data entry at its address
+    for e in &device.plan.info {
+        let at = words[2..]
+            .chunks_exact(3)
+            .find(|t| t[0] == dkheader::name_hash(&e.name))
+            .unwrap_or_else(|| panic!("{} is in the table", e.name));
+        assert_eq!(at[1], e.addr as u32, "{}", e.name);
+    }
+    let at = words[2..]
+        .chunks_exact(3)
+        .find(|t| t[0] == dkheader::name_hash(apply::FW_ID_ENTRY))
+        .unwrap();
     assert_eq!(
-        words,
-        [
-            patchkit::prim::INFO_TABLE_MAGIC,
-            1,
-            dkneeds::keys::name_hash(apply::FW_ID_ENTRY),
-            fw_id.addr as u32,
-            patchkit::prim::INFO_KIND_DATA,
-        ]
+        (at[1], at[2]),
+        (fw_id.addr as u32, patchkit::prim::INFO_KIND_DATA)
     );
     assert_eq!(bytes_at(fw_id.addr), port_id);
 }

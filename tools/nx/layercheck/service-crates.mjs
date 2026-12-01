@@ -18,7 +18,7 @@ import { lineOf, violation } from './violation.mjs';
 
 const SERVICES = 'services';
 // dkrt-svc-rows is the parameter row writers that machines and fx share; dkrt-svc-bitmap the firmware tile objects of lfo
-const DEPS = new Set(['dkrt-abi', 'dkrt-sdk', 'dkneeds', 'dkrt-svc-rows', 'dkrt-svc-bitmap']);
+const DEPS = new Set(['dkrt-abi', 'dkrt-sdk', 'dkheader', 'dkrt-svc-rows', 'dkrt-svc-bitmap']);
 const DEV_DEPS = new Set([...DEPS, 'dkrt-test-support', 'dkrt-svc-rt']);
 // `dkrt_svc_rt` is the support crate of a service file (runtime/core/svc-rt), not a service
 const CRATE_REF = /\bdkrt_svc_(?!rt\b)\w+/;

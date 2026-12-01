@@ -73,6 +73,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   records --check FILE|-                 the block's records against the rule of the service that owns each kind (Records::validate); exit 1 with the problems
   needs   [--json] FILE.dkm...           what a load of each file takes (arena, DSP area, rows), inferred from its contents; `-` reads stdin;
                                          --json: one object, file -> the needs or {\"error\": text}; exit 1 when a file has none
+  decode  --json FILE|-...               the header and the header table of each .dkm/.dks/port file (or of a prefix that holds them): one object, file -> {name, role, group, table, ...}\n                                         or {\"error\": text}; exit 1 when a file is not of the format
   imports [--json] FILE.dkm...           the SDK imports (service calls and builder calls of init) each file links, from its import table
   coverage --sdk sdk/sdk.toml [--allow FILE] [--json] FILE.dkm...   the [[import]] entries of sdk.toml that the files link, by service;
                                          exit 1 when one is neither linked nor in the allow-list (docs/TESTING.md, SDK-surface coverage)
@@ -976,6 +977,37 @@ plan.json {}",
         "uses" => patchkit::uses::run(&a.root, rest)?,
         "imports" => patchkit::coverage_cli::run_imports(rest)?,
         "coverage" => patchkit::coverage_cli::run_coverage(rest)?,
+        "decode" => {
+            // the header and header table of each file as JSON (`header_decode::header_json`), keyed by the path as given; `-` is stdin
+            if !rest.iter().any(|a| a == "--json") {
+                return Err(Error(USAGE.into()));
+            }
+            let files: Vec<&String> = rest.iter().filter(|a| *a != "--json").collect();
+            if files.is_empty() {
+                return Err(Error(USAGE.into()));
+            }
+            let mut out = serde_json::Map::new();
+            let mut failed = false;
+            for f in files {
+                let raw = if f == "-" {
+                    let mut b = vec![];
+                    std::io::Read::read_to_end(&mut std::io::stdin(), &mut b)
+                        .map_err(|e| Error(format!("stdin: {e}")))?;
+                    b
+                } else {
+                    read(f)?
+                };
+                let v = patchkit::header_decode::header_json(&raw).unwrap_or_else(|e| {
+                    failed = true;
+                    serde_json::json!({ "error": e.0 })
+                });
+                out.insert(f.clone(), v);
+            }
+            println!("{}", serde_json::Value::Object(out));
+            if failed {
+                std::process::exit(1);
+            }
+        }
         "needs" => {
             let json = rest.iter().any(|a| a == "--json");
             let files: Vec<&String> = rest.iter().filter(|a| *a != "--json").collect();
@@ -1149,12 +1181,14 @@ plan.json {}",
                 }
             }
             if !d.register.is_empty() {
-                let k = dkneeds::keys::Keys::parse(&d.register)
+                let k = dkheader::PackageHeader::parse(&d.register)
                     .map_err(|e| Error(format!("header table: {e:?}")))?;
                 println!(
-                    "  table: {} entries; uses {:?}; machines {:x?}, effects {:x?}",
+                    "  table: {} entries; claims {:x?}; machines {:x?}, effects {:x?}",
                     k.n_entries(),
-                    k.uses().map(|u| (u.resource, u.count)).collect::<Vec<_>>(),
+                    k.claims()
+                        .map(|c| (c.owner, c.resource, c.count))
+                        .collect::<Vec<_>>(),
                     k.machine_keys().collect::<Vec<_>>(),
                     k.fx_keys().collect::<Vec<_>>()
                 );
@@ -1166,8 +1200,13 @@ plan.json {}",
                         if n.hard { "" } else { " (optional)" }
                     );
                 }
-                for (kind, ks) in k.key_groups() {
-                    println!("  keys: kind {kind}: {:x?}", ks.collect::<Vec<_>>());
+                for g in (0..k.count(dkheader::tag::KEYS)).filter_map(|g| k.group_ref(g)) {
+                    println!(
+                        "  keys: service {:08x} kind {}: {:x?}",
+                        g.service,
+                        g.kind,
+                        g.keys.iter().collect::<Vec<_>>()
+                    );
                 }
             }
         }

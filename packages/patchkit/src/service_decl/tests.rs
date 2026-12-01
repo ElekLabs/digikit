@@ -48,11 +48,11 @@ fn names_and_kinds_are_unique() {
         "declared twice",
     );
     refused(
-        "[[record]]\nname = \"a\"\nkind = 1\nlen = 4\n[[record]]\nname = \"a\"\nkind = 2\nlen = 4\n",
+        "[[record]]\nname = \"a\"\nkind = 1\nlen = 8\n[[record]]\nname = \"a\"\nkind = 2\nlen = 8\n",
         "declared twice",
     );
     refused(
-        "[[record]]\nname = \"a\"\nkind = 1\nlen = 4\n[[record]]\nname = \"b\"\nkind = 1\nlen = 4\n",
+        "[[record]]\nname = \"a\"\nkind = 1\nlen = 8\n[[record]]\nname = \"b\"\nkind = 1\nlen = 8\n",
         "kind 1 is used twice",
     );
 }
@@ -76,7 +76,7 @@ fn profile_keys_must_exist() {
     );
     refused(
         "[[resource]]\nname = \"a\"\nlimit = \"lots\"\n",
-        "\"profile:<key>\" or \"init\"",
+        "\"table:<name>\" or \"init\"",
     );
 }
 

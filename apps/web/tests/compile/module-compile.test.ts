@@ -10,6 +10,7 @@ import { afterAll, expect, test } from 'vitest';
 import { parse } from 'smol-toml';
 import { patchkitTools } from '@digi/workbench-core/library/wasm/patchkit-tools.ts';
 import { wasmModuleCompilerIfAvailable } from '@digi/workbench-core/library/wasm/wasm-compiler.ts';
+import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import { headerInfo } from '@digi/workbench-core/modules/dktransfer.ts';
 import { createFakeWorkers, type FakeWorker } from '@digi/workbench-core/workers-fake.ts';
 import type { WasmSource } from '@digi/workbench-core/wasm-source.ts';
@@ -106,7 +107,11 @@ test('a module of another id made from the files of settings-a compiles in WebAs
   for (const device of devicesOf('settings-a')) {
     const { dkm } = await compiler.compile(pagedemo, device);
     const native = read(`dist/modules/${device}/settings-a.dkm`);
-    assert.equal(headerInfo(dkm)?.name, 'you/pagedemo', `${device}: the header names the module`);
+    assert.equal(
+      headerInfo(await DkNeeds.create(read('apps/web/public/patchkit.wasm') as Uint8Array<ArrayBuffer>), dkm)?.name,
+      'you/pagedemo',
+      `${device}: the header names the module`,
+    );
     assert.equal(dkm.length, native.length, `${device}: same size as the native pack of settings-a`);
     // only the bytes that depend on the id differ (the name, the keys hashed from it, the file hash), a small part of the file
     let differing = 0;

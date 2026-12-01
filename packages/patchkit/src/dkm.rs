@@ -7,20 +7,21 @@
 use crate::dko::Dko;
 use crate::error::*;
 use crate::link;
+use crate::registration_floor::RegistrationFloor;
 use std::collections::{BTreeMap, BTreeSet};
 
-// The layout numbers are `[format]` of sdk/sdk.toml, through `dkneeds` (the runtime reads the same constants).
-pub const MAGIC: u32 = dkneeds::MAGIC;
-pub const FORMAT: u32 = dkneeds::FORMAT;
+// The layout numbers are `[format]` of sdk/sdk.toml, through `dkheader` (the runtime reads the same constants).
+pub const MAGIC: u32 = dkheader::MAGIC;
+pub const FORMAT: u32 = dkheader::FORMAT;
 /// The header size. The entry points are the `dk_module` record of the module (docs/plans/sdk.md section 5): `init`, `fini`, `menu` and `tick` are image
 /// offsets in the header, [`NONE`] for a missing one. The runtime calls them with a `dk_module_ctx`.
-pub const HEADER: usize = dkneeds::HEADER as usize;
-pub const NONE: u32 = dkneeds::NONE;
-pub const NAME_LEN: usize = dkneeds::NAME_LEN as usize;
-pub const IMPORT_LEN: usize = dkneeds::CF_IMPORT_LEN as usize;
-const CF_RELOC_LEN: usize = dkneeds::CF_RELOC_LEN as usize;
-const CF_RELOC_OFFSET: usize = dkneeds::CF_RELOC_OFFSET as usize;
-const CF_RELOC_KIND: usize = dkneeds::CF_RELOC_KIND as usize;
+pub const HEADER: usize = dkheader::HEADER as usize;
+pub const NONE: u32 = dkheader::NONE;
+pub const NAME_LEN: usize = dkheader::NAME_LEN as usize;
+pub const IMPORT_LEN: usize = dkheader::CF_IMPORT_LEN as usize;
+const CF_RELOC_LEN: usize = dkheader::CF_RELOC_LEN as usize;
+const CF_RELOC_OFFSET: usize = dkheader::CF_RELOC_OFFSET as usize;
+const CF_RELOC_KIND: usize = dkheader::CF_RELOC_KIND as usize;
 /// Largest module file the v0 runtime stages (its staging buffer): `[limits.max] stage_bytes` of sdk/sdk.toml.
 pub fn max_file() -> usize {
     crate::sdkgen::limits_max().stage_bytes as usize
@@ -35,12 +36,12 @@ pub fn fmt_runtime(v: u32) -> String {
     format!("{}.{}.{}", v >> 16, v >> 8 & 255, v & 255)
 }
 
-pub use dkneeds::Needs;
+pub use dkheader::Needs;
 
 /// What a load of the file takes of each resource, inferred from the file's own contents (the register records, the DSP section and the
-/// sizes the loader reads: `dkneeds`, the code the runtime's menu runs on the device). Nothing in the file declares it.
+/// sizes the loader reads: `dkheader`, the code the runtime's menu runs on the device). Nothing in the file declares it.
 pub fn needs(f: &[u8]) -> Result<Needs> {
-    dkneeds::needs_of(&mut &f[..]).map_err(|e| err!("{}", e.text()))
+    dkheader::needs_of(&mut &f[..]).map_err(|e| err!("{}", e.text()))
 }
 
 /// The needs of a file as JSON, for the command line and the wasm export: `file_size` and the CAPACITY names of [`Needs::fields`].
@@ -55,74 +56,79 @@ pub fn needs_json(f: &[u8]) -> Result<serde_json::Value> {
 }
 
 /// The keys of the header table of a file (the bytes at `H_REG_OFF`, `H_REG_SIZE`): no hash check, as `needs` has none (the card's files are read the same way).
-fn keys_of(f: &[u8]) -> Result<dkneeds::keys::Keys<'_>> {
-    if f.len() < dkneeds::HEADER as usize || get(f, dkneeds::H_MAGIC as usize) != MAGIC {
+fn keys_of(f: &[u8]) -> Result<dkheader::PackageHeader<'_>> {
+    if f.len() < dkheader::HEADER as usize || get(f, dkheader::H_MAGIC as usize) != MAGIC {
         return Err(err!("not a .dkm file (magic)"));
     }
-    let off = get(f, dkneeds::H_REG_OFF as usize) as usize;
-    let size = get(f, dkneeds::H_REG_SIZE as usize) as usize;
+    let off = get(f, dkheader::H_REG_OFF as usize) as usize;
+    let size = get(f, dkheader::H_REG_SIZE as usize) as usize;
     let table = off
         .checked_add(size)
         .and_then(|end| f.get(off..end))
         .ok_or_else(|| err!("the header table is outside the file"))?;
-    dkneeds::keys::Keys::parse(table).map_err(|e| err!("header table: {e:?}"))
+    dkheader::PackageHeader::parse(table).map_err(|e| err!("header table: {e:?}"))
 }
 
-/// The key rules of a file against another, as JSON, for the workbench before an upload: `repeat` is the first (kind, key) that `new` provides twice (the planner
-/// refuses it with `E_PLAN_KEY`); with `other` not empty, `shared` is the first (kind, key) that both files provide (two modules of one selection: `E_PLAN_KEY` at
+/// The key rules of a file against another, as JSON, for the workbench before an upload: `repeat` is the first key (of a local kind of a service) that `new` provides twice (the planner
+/// refuses it with `E_PLAN_KEY`); with `other` not empty, `shared` is the first key that both files provide (two modules of one selection: `E_PLAN_KEY` at
 /// the next boot) and `missing` the first that `other` provides and `new` does not (`other` is the old version of the same module: a reload refuses a file that
-/// lacks it, `E_RELOAD_KEYS`). Each is `null` or `{kind, key}`.
+/// lacks it, `E_RELOAD_KEYS`). Each is `null` or `{service, kind, key}` (the service's name hash, the local kind, the key).
 pub fn keys_check_json(new: &[u8], other: &[u8]) -> Result<serde_json::Value> {
     use serde_json::{Value, json};
-    let pair = |p: Option<(u32, u32)>| {
-        p.map_or(Value::Null, |(kind, key)| json!({"kind": kind, "key": key}))
+    let pair = |p: Option<dkheader::KeyId>| {
+        p.map_or(
+            Value::Null,
+            |k| json!({"service": k.service, "kind": k.kind, "key": k.key}),
+        )
     };
     let a = keys_of(new)?;
     let (shared, missing) = if other.is_empty() {
         (None, None)
     } else {
         let b = keys_of(other)?;
-        (a.first_shared_key(&b), b.first_missing_key(&a))
+        (a.first_shared(&b), b.first_missing(&a))
     };
-    Ok(json!({"repeat": pair(a.first_repeat()), "shared": pair(shared), "missing": pair(missing)}))
+    Ok(
+        json!({"repeat": pair(a.first_repeat_key()), "shared": pair(shared), "missing": pair(missing)}),
+    )
 }
 
 // header field offsets
-pub const H_MAGIC: usize = dkneeds::H_MAGIC as usize;
-pub const H_FORMAT: usize = dkneeds::H_FORMAT as usize;
-pub const H_SIZE: usize = dkneeds::H_SIZE as usize;
-pub const H_HDRSIZE: usize = dkneeds::H_HDRSIZE as usize;
-pub const H_SHA: usize = dkneeds::H_SHA as usize;
-pub const H_RUNTIME: usize = dkneeds::H_RUNTIME as usize;
-pub const H_VERSION: usize = dkneeds::H_VERSION as usize;
+pub const H_MAGIC: usize = dkheader::H_MAGIC as usize;
+pub const H_FORMAT: usize = dkheader::H_FORMAT as usize;
+pub const H_SIZE: usize = dkheader::H_SIZE as usize;
+pub const H_HDRSIZE: usize = dkheader::H_HDRSIZE as usize;
+pub const H_SHA: usize = dkheader::H_SHA as usize;
+pub const H_RUNTIME: usize = dkheader::H_RUNTIME as usize;
+pub const H_VERSION: usize = dkheader::H_VERSION as usize;
 /// 0x38: the role of the file, [`ROLE_MODULE`] or [`ROLE_SERVICE`].
-pub const H_ROLE: usize = dkneeds::H_ROLE as usize;
+pub const H_ROLE: usize = dkheader::H_ROLE as usize;
 /// 0x3c..0x40: the ABI fingerprint of the object's `dk_svc_abi` data symbol (a service file built with `dkrt-svc-rt`); 0 when the object defines none, so a
 /// module is byte-identical to the format before the word was used.
-pub const H_SVC_ABI: usize = dkneeds::H_SVC_ABI as usize;
+pub const H_SVC_ABI: usize = dkheader::H_SVC_ABI as usize;
 /// A content module (a `.dkm`).
 pub const ROLE_MODULE: u32 = 0;
 /// A service provider (a `.dks`): its table has `PROVIDES` and `EXPORTS`.
 pub const ROLE_SERVICE: u32 = 1;
 /// A port file (`patchkit port build`): device and firmware facts for the services, from committed data only (docs/plans/port-file.md). It provides the service `port`.
 pub const ROLE_PORT: u32 = 2;
-pub const H_NAME: usize = dkneeds::H_NAME as usize;
-pub const H_IMAGE_OFF: usize = dkneeds::H_IMAGE_OFF as usize;
-pub const H_IMAGE_SIZE: usize = dkneeds::H_IMAGE_SIZE as usize;
-pub const H_BSS: usize = dkneeds::H_BSS as usize;
-pub const H_ALIGN: usize = dkneeds::H_ALIGN as usize;
-pub const H_RELOC_OFF: usize = dkneeds::H_RELOC_OFF as usize;
-pub const H_RELOC_N: usize = dkneeds::H_RELOC_N as usize;
-pub const H_IMPORT_OFF: usize = dkneeds::H_IMPORT_OFF as usize;
-pub const H_IMPORT_N: usize = dkneeds::H_IMPORT_N as usize;
-pub const H_INIT: usize = dkneeds::H_INIT as usize;
-pub const H_FINI: usize = dkneeds::H_FINI as usize;
-pub const H_MENU: usize = dkneeds::H_MENU as usize;
-pub const H_TICK: usize = dkneeds::H_TICK as usize;
-pub const H_REG_OFF: usize = dkneeds::H_REG_OFF as usize;
-pub const H_REG_SIZE: usize = dkneeds::H_REG_SIZE as usize;
-pub const H_DSP_OFF: usize = dkneeds::H_DSP_OFF as usize;
-pub const H_DSP_SIZE: usize = dkneeds::H_DSP_SIZE as usize;
+pub const H_NAME: usize = dkheader::H_NAME as usize;
+pub const H_IMAGE_OFF: usize = dkheader::H_IMAGE_OFF as usize;
+pub const H_IMAGE_SIZE: usize = dkheader::H_IMAGE_SIZE as usize;
+pub const H_BSS: usize = dkheader::H_BSS as usize;
+pub const H_ALIGN: usize = dkheader::H_ALIGN as usize;
+pub const H_RELOC_OFF: usize = dkheader::H_RELOC_OFF as usize;
+pub const H_RELOC_N: usize = dkheader::H_RELOC_N as usize;
+pub const H_IMPORT_OFF: usize = dkheader::H_IMPORT_OFF as usize;
+pub const H_IMPORT_N: usize = dkheader::H_IMPORT_N as usize;
+pub const H_INIT: usize = dkheader::H_INIT as usize;
+pub const H_FINI: usize = dkheader::H_FINI as usize;
+pub const H_MENU: usize = dkheader::H_MENU as usize;
+pub const H_TICK: usize = dkheader::H_TICK as usize;
+pub const H_REG_OFF: usize = dkheader::H_REG_OFF as usize;
+pub const H_REG_SIZE: usize = dkheader::H_REG_SIZE as usize;
+pub const H_DSP_OFF: usize = dkheader::H_DSP_OFF as usize;
+pub const H_DSP_SIZE: usize = dkheader::H_DSP_SIZE as usize;
 /// Bit 31 of the word at [`H_RUNTIME`]: the module was built with `DK_TRACE`. The word at [`H_RUNTIME`] is the runtime version the module needs
 /// (the loader's rule: same major and minor, a patch at most the runtime's); a version never reaches this bit.
 pub const FLAG_TRACE: u32 = 1 << 31;
@@ -181,15 +187,13 @@ pub fn needed_runtime<'a>(imports: impl IntoIterator<Item = &'a str>) -> u32 {
 
 /// The `NEEDS` of a module that links `imports`: one per service its imports name, the newest `since` among them, hard unless each of them has a
 /// stub for an absent provider. Sorted by service name hash.
-pub fn needs_of_imports<'a>(
-    imports: impl IntoIterator<Item = &'a str>,
-) -> Vec<dkneeds::keys::Need> {
+pub fn needs_of_imports<'a>(imports: impl IntoIterator<Item = &'a str>) -> Vec<dkheader::Need> {
     let table = crate::sdkgen::import_infos();
-    let mut by: BTreeMap<u32, dkneeds::keys::Need> = BTreeMap::new();
+    let mut by: BTreeMap<u32, dkheader::Need> = BTreeMap::new();
     for n in imports {
         if let Some(i) = table.get(n) {
-            let h = dkneeds::keys::name_hash(&i.service);
-            let e = by.entry(h).or_insert(dkneeds::keys::Need {
+            let h = dkheader::name_hash(&i.service);
+            let e = by.entry(h).or_insert(dkheader::Need {
                 service: h,
                 min_version: 0,
                 hard: false,
@@ -201,22 +205,25 @@ pub fn needs_of_imports<'a>(
     by.into_values().collect()
 }
 
-/// A hard NEED on the owning service of each record kind in `kinds` (the kinds of a module's `KEYS`, `[records.kinds] service`), only when that service has no
+/// A hard NEED on the owning service of each record kind in `kinds` (the `(service hash, local kind)` of a module's `KEYS` groups), only when that service has no
 /// `rust` row, so a `.dks` provides it. A service in the runtime image is always there: modules whose kinds it owns stay byte-identical until it moves out.
 /// The needs stay sorted by service name hash; a kind that is no record kind adds none.
-fn record_kind_needs(needs: &mut Vec<dkneeds::keys::Need>, kinds: &[u32]) {
+fn record_kind_needs(needs: &mut Vec<dkheader::Need>, kinds: &[(u32, u32)]) {
     let providers = crate::sdkgen::provider_services();
-    for kind in kinds {
-        let Some((_, _, service)) = dkneeds::KINDS.iter().find(|k| k.0 == *kind) else {
+    for (owner, kind) in kinds {
+        let Some((_, _, service)) = dkheader::KINDS
+            .iter()
+            .find(|k| k.0 == *kind && dkheader::name_hash(k.2) == *owner)
+        else {
             continue;
         };
         if !providers.contains(*service) {
             continue;
         }
-        let h = dkneeds::keys::name_hash(service);
+        let h = dkheader::name_hash(service);
         match needs.iter_mut().find(|n| n.service == h) {
             Some(n) => n.hard = true,
-            None => needs.push(dkneeds::keys::Need {
+            None => needs.push(dkheader::Need {
                 service: h,
                 min_version: 0,
                 hard: true,
@@ -226,13 +233,13 @@ fn record_kind_needs(needs: &mut Vec<dkneeds::keys::Need>, kinds: &[u32]) {
     needs.sort_by_key(|n| n.service);
 }
 
-/// The `KINDS` of a service file: each record kind `service` owns (`[records.kinds]`) with `init` as the handler entry. The `service!` macro of `dkrt-svc-rt`
+/// The `KINDS` of a service file: each record kind `service` owns (`[[service.record]]`) with `init` as the handler entry. The `service!` macro of `dkrt-svc-rt`
 /// declares every kind with the address of `init`, and the loader compares the declarations with this table.
-fn service_kinds(service: &str, init: u32) -> Vec<dkneeds::keys::KindDecl> {
-    dkneeds::KINDS
+fn service_kinds(service: &str, init: u32) -> Vec<dkheader::KindDecl> {
+    dkheader::KINDS
         .iter()
         .filter(|k| k.2 == service)
-        .map(|k| dkneeds::keys::KindDecl {
+        .map(|k| dkheader::KindDecl {
             kind: k.0,
             len: k.1,
             entry: init,
@@ -243,25 +250,28 @@ fn service_kinds(service: &str, init: u32) -> Vec<dkneeds::keys::KindDecl> {
 /// The header table to write: `reg` is the table the caller built (empty: a module that takes and keeps nothing) with the `NEEDS` entry replaced by
 /// the needs of `imports`.
 ///
-/// `provides` and `exports` are added to the ones of `reg`; a table with any `PROVIDES` is written as version 2.
+/// `provides` and `exports` are added to the ones of `reg`; `pools` and `labels` are the `RESOURCES` and `LABELS` of a service file (version 4 is the only
+/// version, whatever the items).
 fn table_with_needs(
     reg: &[u8],
     imports: &[&str],
-    provides: &[dkneeds::keys::Pair],
-    exports_add: &[dkneeds::keys::Pair],
-    hooks_add: &[dkneeds::keys::Pair],
-    slots_add: &[dkneeds::keys::Slot],
-    kinds_add: &[dkneeds::keys::KindDecl],
-    callback_order: Option<dkneeds::keys::Pair>,
+    provides: &[dkheader::Pair],
+    exports_add: &[dkheader::Pair],
+    hooks_add: &[dkheader::Pair],
+    slots_add: &[dkheader::Slot],
+    kinds_add: &[dkheader::KindDecl],
+    callback_order: Option<dkheader::Pair>,
     local: &LocalImports,
     registration_floor: u32,
     payloads: &[crate::module::PayloadBody],
+    pools: &[dkheader::Resource],
+    labels: &[dkheader::Label],
 ) -> Result<Vec<u8>> {
-    use dkneeds::keys::{KeyGroup, Keys, Pair, Table, write_table};
+    use dkheader::{Group, PackageHeader, Pair, Table, write_table};
     let keys = if reg.is_empty() {
         None
     } else {
-        Some(Keys::parse(reg).map_err(|e| err!("header table: {e:?}"))?)
+        Some(PackageHeader::parse(reg).map_err(|e| err!("header table: {e:?}"))?)
     };
     let mut needs = needs_of_imports(imports.iter().copied());
     // a service that names the firmware (an import `dk_fw_`, `dk_exit_`, `dk_tail_`, `dk_stock_`, `dk_ret_`) or takes a hook needs the port file of the firmware
@@ -270,24 +280,27 @@ fn table_with_needs(
             .iter()
             .any(|i| crate::fwnames::parse_import(i).is_some())
     {
-        needs.push(dkneeds::keys::Need {
-            service: dkneeds::keys::name_hash(crate::portfile::PORT_SERVICE),
+        needs.push(dkheader::Need {
+            service: dkheader::name_hash(crate::portfile::PORT_SERVICE),
             min_version: crate::portfile::PORT_VERSION,
             hard: true,
         });
         needs.sort_by_key(|n| n.service);
     }
     if let Some(k) = &keys {
-        let kinds: Vec<u32> = k.key_groups().map(|g| g.0).collect();
+        let kinds: Vec<(u32, u32)> = (0..k.count(dkheader::tag::KEYS))
+            .filter_map(|g| k.group_ref(g))
+            .map(|g| (g.service, g.kind))
+            .collect();
         record_kind_needs(&mut needs, &kinds);
     }
     needs.extend_from_slice(&local.needs);
     // the owner of a payload is a hard need: the file cannot load without the service that installs its body
     for p in payloads {
-        let service = dkneeds::keys::name_hash(&p.service);
+        let service = dkheader::name_hash(&p.service);
         match needs.iter_mut().find(|n| n.service == service) {
             Some(n) => n.hard = true,
-            None => needs.push(dkneeds::keys::Need {
+            None => needs.push(dkheader::Need {
                 service,
                 min_version: 0,
                 hard: true,
@@ -295,13 +308,13 @@ fn table_with_needs(
         }
     }
     if registration_floor != 0 {
-        let service = dkneeds::keys::name_hash("runtime");
+        let service = dkheader::name_hash("runtime");
         match needs.iter_mut().find(|n| n.service == service) {
             Some(n) => {
                 n.min_version = n.min_version.max(registration_floor);
                 n.hard = true;
             }
-            None => needs.push(dkneeds::keys::Need {
+            None => needs.push(dkheader::Need {
                 service,
                 min_version: registration_floor,
                 hard: true,
@@ -309,36 +322,58 @@ fn table_with_needs(
         }
     }
     needs.sort_by_key(|n| n.service);
-    let (mut uses, mut kinds, mut slots, mut hooks, mut exports, mut resources) =
-        (vec![], vec![], vec![], vec![], vec![], vec![]);
-    let mut groups: Vec<(u32, Vec<u32>)> = vec![];
+    let (mut claims, mut kinds, mut slots, mut hooks, mut exports) =
+        (vec![], vec![], vec![], vec![], vec![]);
+    let mut resources: Vec<dkheader::Resource> = vec![];
+    let mut label_items: Vec<dkheader::Label> = vec![];
+    let mut platform_needs: Vec<dkheader::Need> = vec![];
+    let mut groups: Vec<(u32, u32, Vec<u32>)> = vec![];
     let mut provided: Vec<Pair> = vec![];
     if let Some(k) = &keys {
         provided.extend(k.provides().map(|(a, b)| Pair { a, b }));
-        uses.extend(k.uses());
+        claims.extend(k.claims());
         kinds.extend(k.kinds());
         slots.extend(k.slots());
         hooks.extend(k.hooks());
         exports.extend(k.exports());
         resources.extend(k.resources());
-        for (kind, ks) in k.key_groups() {
-            groups.push((kind, ks.collect()));
+        label_items.extend(k.labels());
+        platform_needs.extend(k.platform_needs());
+        for g in (0..k.count(dkheader::tag::KEYS)).filter_map(|g| k.group_ref(g)) {
+            groups.push((g.service, g.kind, g.keys.iter().collect()));
         }
     }
+    // the platform modules the manifest requires: one hard need each, sorted by the hash like the others
+    for need in &local.platform {
+        match platform_needs
+            .iter_mut()
+            .find(|n| n.service == need.service)
+        {
+            Some(n) => n.hard = true,
+            None => platform_needs.push(*need),
+        }
+    }
+    platform_needs.sort_by_key(|n| n.service);
+    resources.extend_from_slice(pools);
+    label_items.extend_from_slice(labels);
     exports.extend_from_slice(exports_add);
     hooks.extend_from_slice(hooks_add);
     slots.extend_from_slice(slots_add);
     kinds.extend_from_slice(kinds_add);
     provided.extend_from_slice(provides);
-    let key_groups: Vec<KeyGroup> = groups
+    let key_groups: Vec<Group> = groups
         .iter()
-        .map(|(kind, keys)| KeyGroup { kind: *kind, keys })
+        .map(|(service, kind, keys)| Group {
+            service: *service,
+            kind: *kind,
+            keys,
+        })
         .collect();
     // the offsets are set when the file is laid out (`emit`)
-    let places: Vec<dkneeds::keys::Payload> = payloads
+    let places: Vec<dkheader::Payload> = payloads
         .iter()
-        .map(|p| dkneeds::keys::Payload {
-            service: dkneeds::keys::name_hash(&p.service),
+        .map(|p| dkheader::Payload {
+            service: dkheader::name_hash(&p.service),
             kind: p.kind,
             offset: 0,
             bytes: p.body.len() as u32,
@@ -348,18 +383,20 @@ fn table_with_needs(
         payloads: &places,
         provides: &provided,
         needs: &needs,
-        uses: &uses,
-        keys: &key_groups,
+        platform_needs: &platform_needs,
+        claims: &claims,
+        groups: &key_groups,
         kinds: &kinds,
         slots: &slots,
         hooks: &hooks,
         exports: &exports,
         resources: &resources,
+        labels: &label_items,
         callback_order,
         service_imports: &local.owners,
         ..Table::default()
     };
-    let mut out = vec![0u8; dkneeds::keys::table_size(&t)];
+    let mut out = vec![0u8; dkheader::table_size(&t)];
     write_table(&t, &mut out).map_err(|e| err!("header table: {e:?}"))?;
     Ok(out)
 }
@@ -395,7 +432,7 @@ pub struct Options {
 }
 
 /// The low 23 bits of a `HOOKS` entry of a service file: the handler's image offset. Bit 23 is `HOOK_OPTIONAL`, the top byte the device mask of the hook.
-pub const HOOK_ENTRY_MASK: u32 = dkneeds::keys::HOOK_ENTRY_MASK;
+pub const HOOK_ENTRY_MASK: u32 = dkheader::HOOK_ENTRY_MASK;
 
 /// The device mask of a hook: bit `id - 1` for each device with runtime id `id` (`[digikit] id`, the mask of a `SLOTS` item without its shift); no device is mask 0, which means
 /// every device. The packer writes it in the top byte of the hook's `HOOKS` entry; the loader takes the items of its device and drops it.
@@ -405,8 +442,7 @@ pub fn hook_device_mask(devices: &[String]) -> Result<u32> {
 
 /// The device mask of a `SLOTS` item, in place in the flags word: bit `id - 1` for each device with runtime id `id` (`[digikit] id`); no device is 0 (every device).
 pub fn slot_device_flags(devices: &[String]) -> Result<u32> {
-    Ok(runtime_id_mask(crate::devdata::all(), devices, "slot")?
-        << dkneeds::keys::SLOT_DEVICES_SHIFT)
+    Ok(runtime_id_mask(crate::devdata::all(), devices, "slot")? << dkheader::SLOT_DEVICES_SHIFT)
 }
 
 /// Bit `id - 1` for each of `devices` (short names of `all`) by its runtime id; `what` names the item in the refusal.
@@ -447,7 +483,7 @@ pub struct Provided {
     /// device). The runtime installs a jump to the entry at the hook's site from the port file; the devices are the device mask in the top byte of the `HOOKS` entry
     /// ([`hook_device_mask`]).
     pub hooks: Vec<(String, String, Vec<String>)>,
-    /// The names of `hooks` that are `optional` (`[[hook]] optional = true`): the `HOOKS` item has `dkneeds::keys::HOOK_OPTIONAL` in its entry word, and the loader drops the hook
+    /// The names of `hooks` that are `optional` (`[[hook]] optional = true`): the `HOOKS` item has `dkheader::HOOK_OPTIONAL` in its entry word, and the loader drops the hook
     /// where the port lists its site as absent. Every other hook with no site on the port of a device it is for is refused when packing (`port::hooks_missing_on_ports`).
     pub optional_hooks: Vec<String>,
     /// The patches the service takes (`[[patch]]`): (patch name of the port, devices it is for; empty: every device). Each is a `HOOKS` item with the entry
@@ -459,6 +495,10 @@ pub struct Provided {
     pub fills: Vec<(String, String, Vec<String>)>,
     /// The DSP slots the service fills (`[[fill]] space = "dsp"`): its dispatch code in the file's DSP section. The packer sets `offset` from the DSP object.
     pub dsp_fills: Vec<DspFill>,
+    /// The pools the service adds (`[[service.resource]]`, lowered by `service_pools::lower`): the `RESOURCES` items.
+    pub pools: Vec<dkheader::Resource>,
+    /// The menu text of the pools (`label` of a `[[service.resource]]`): the `LABELS` items.
+    pub labels: Vec<dkheader::Label>,
 }
 
 /// A fill of a DSP slot (a word of core/dsp-link's slot block): the slot name of the image adapter and the global text symbol of the DSP object whose pc goes in it.
@@ -590,7 +630,7 @@ pub fn pack_full_max(
 }
 
 /// Pack an object (or none), the keys table and a DSP section (see [`crate::dkmdsp`]; empty: none). The table at the header's 0x90 pair is the
-/// keys table (`dkneeds::keys`, from `dkneeds::keys::write_keys`; size 0 for a module with no machine and no effect). The module declares its
+/// keys table (`dkheader::table`, from `dkheader::write_keys`; size 0 for a module with no machine and no effect). The module declares its
 /// machines, pages and parameters with builder calls in `init`.
 pub fn pack_keys(obj: Option<&Dko>, keys: &[u8], dsp: &[u8], o: &Options) -> Result<Vec<u8>> {
     pack_keys_with_declared(obj, keys, dsp, o, &Declared::default())
@@ -603,6 +643,8 @@ pub(crate) struct Declared<'a> {
     pub service_imports: &'a [crate::module::ServiceImport],
     /// The least runtime the file needs, besides what its imports and tables need (0: none).
     pub runtime_floor: u32,
+    /// The ids of the platform modules the manifest `requires` (`core/usb-bulk`): each is a hard platform need (`NEEDS` bit 1), met by the image's `platform_set`.
+    pub platform_requires: &'a [String],
 }
 
 /// Pack a manifest's objects with what it declares.
@@ -618,8 +660,10 @@ pub(crate) fn pack_keys_with_declared(
 
 #[derive(Default)]
 struct LocalImports {
-    needs: Vec<dkneeds::keys::Need>,
-    owners: Vec<dkneeds::keys::Pair>,
+    needs: Vec<dkheader::Need>,
+    owners: Vec<dkheader::Pair>,
+    /// The platform capabilities the manifest requires, hard, by the hash of the platform module id.
+    platform: Vec<dkheader::Need>,
 }
 
 impl LocalImports {
@@ -628,7 +672,7 @@ impl LocalImports {
         imports: &[&str],
         declared: &[crate::module::ServiceImport],
     ) -> Result<Self> {
-        use dkneeds::keys::{Need, Pair, name_hash};
+        use dkheader::{Need, Pair, name_hash};
         let mut local = Self::default();
         let mut services: BTreeMap<u32, &str> = BTreeMap::new();
         for d in declared {
@@ -771,7 +815,16 @@ fn pack_inner(
         }
     }
     let imports: Vec<&str> = imports.into_iter().collect();
-    let local = LocalImports::of(o, &imports, declared.service_imports)?;
+    let mut local = LocalImports::of(o, &imports, declared.service_imports)?;
+    local.platform = declared
+        .platform_requires
+        .iter()
+        .map(|id| dkheader::Need {
+            service: dkheader::name_hash(id),
+            min_version: 0,
+            hard: true,
+        })
+        .collect();
     for n in &imports {
         if n.len() >= IMPORT_LEN {
             return Err(err!("import name {n} is longer than {}", IMPORT_LEN - 1));
@@ -860,7 +913,7 @@ fn pack_inner(
     let (provides, svc_exports, svc_hooks, svc_slots, svc_kinds) = match &o.service {
         None => (vec![], vec![], vec![], vec![], vec![]),
         Some(s) => {
-            let mut hk: Vec<dkneeds::keys::Pair> = vec![];
+            let mut hk: Vec<dkheader::Pair> = vec![];
             for (hook, entry, devices) in &s.hooks {
                 if !linked.globals.iter().any(|g| g == entry) {
                     return Err(err!(
@@ -870,11 +923,11 @@ fn pack_inner(
                 let at = sym(entry)?.ok_or_else(|| {
                     err!("the service hooks {hook} with {entry}, which the object does not define")
                 })?;
-                let a = dkneeds::keys::name_hash(hook);
+                let a = dkheader::name_hash(hook);
                 let mask = hook_device_mask(devices)?;
                 // one name may be hooked once for each of disjoint devices; no device is every device
-                let overlaps = |p: &dkneeds::keys::Pair| {
-                    let other = p.b >> dkneeds::keys::HOOK_DEVICES_SHIFT;
+                let overlaps = |p: &dkheader::Pair| {
+                    let other = p.b >> dkheader::HOOK_DEVICES_SHIFT;
                     p.a == a && (mask == 0 || other == 0 || mask & other != 0)
                 };
                 if hk.iter().any(overlaps) {
@@ -887,20 +940,20 @@ fn pack_inner(
                     ));
                 }
                 let optional = if s.optional_hooks.contains(hook) {
-                    dkneeds::keys::HOOK_OPTIONAL
+                    dkheader::HOOK_OPTIONAL
                 } else {
                     0
                 };
-                hk.push(dkneeds::keys::Pair {
+                hk.push(dkheader::Pair {
                     a,
-                    b: at | optional | mask << dkneeds::keys::HOOK_DEVICES_SHIFT,
+                    b: at | optional | mask << dkheader::HOOK_DEVICES_SHIFT,
                 });
             }
             for (patch, devices) in &s.patches {
-                let a = dkneeds::keys::name_hash(patch);
+                let a = dkheader::name_hash(patch);
                 let mask = hook_device_mask(devices)?;
-                let overlaps = |p: &dkneeds::keys::Pair| {
-                    let other = p.b >> dkneeds::keys::HOOK_DEVICES_SHIFT;
+                let overlaps = |p: &dkheader::Pair| {
+                    let other = p.b >> dkheader::HOOK_DEVICES_SHIFT;
                     p.a == a && (mask == 0 || other == 0 || mask & other != 0)
                 };
                 if hk.iter().any(overlaps) {
@@ -908,22 +961,22 @@ fn pack_inner(
                         "the service takes {patch} twice (a hook or a patch of that name already has the device)"
                     ));
                 }
-                hk.push(dkneeds::keys::Pair {
+                hk.push(dkheader::Pair {
                     a,
-                    b: dkneeds::keys::HOOK_ENTRY_PATCH | mask << dkneeds::keys::HOOK_DEVICES_SHIFT,
+                    b: dkheader::HOOK_ENTRY_PATCH | mask << dkheader::HOOK_DEVICES_SHIFT,
                 });
             }
             hk.sort_by_key(|p| p.a);
-            let mut sl: Vec<dkneeds::keys::Slot> = vec![];
+            let mut sl: Vec<dkheader::Slot> = vec![];
             for (slot, entry, devices) in &s.fills {
                 let at = sym(entry)?.ok_or_else(|| {
                     err!("the service fills {slot} with {entry}, which the object does not define")
                 })?;
-                let id = dkneeds::keys::name_hash(slot);
+                let id = dkheader::name_hash(slot);
                 if sl.iter().any(|p| p.id == id) {
                     return Err(err!("the service fills {slot} twice"));
                 }
-                sl.push(dkneeds::keys::Slot {
+                sl.push(dkheader::Slot {
                     id,
                     flags: slot_device_flags(devices)?,
                     entry: at,
@@ -937,25 +990,25 @@ fn pack_inner(
                         f.entry
                     )
                 })?;
-                let id = dkneeds::keys::name_hash(&f.slot);
+                let id = dkheader::name_hash(&f.slot);
                 if sl.iter().any(|p| p.id == id) {
                     return Err(err!("the service fills {} twice", f.slot));
                 }
-                sl.push(dkneeds::keys::Slot {
+                sl.push(dkheader::Slot {
                     id,
-                    flags: dkneeds::keys::SLOT_DSP,
+                    flags: dkheader::SLOT_DSP,
                     entry: at,
                 });
             }
             sl.sort_by_key(|p| p.id);
-            let mut ex: Vec<dkneeds::keys::Pair> = vec![];
+            let mut ex: Vec<dkheader::Pair> = vec![];
             let local_service = !crate::sdkgen::provider_services().contains(&s.service);
             for n in &s.exports {
                 let query = n == dkrt_sdk::RESIDENT_QUERY_ENTRY;
                 let flags = if query {
-                    dkneeds::keys::EXPORT_FLAGS
+                    dkheader::EXPORT_FLAGS
                 } else if local_service {
-                    dkneeds::keys::EXPORT_BOUND
+                    dkheader::EXPORT_BOUND
                 } else {
                     0
                 };
@@ -967,7 +1020,7 @@ fn pack_inner(
                         "the service exports {n}, which is no global symbol of the object"
                     ));
                 }
-                let a = dkneeds::keys::name_hash(n);
+                let a = dkheader::name_hash(n);
                 if ex.iter().any(|p| p.a == a) {
                     return Err(err!("the service exports {n} twice"));
                 }
@@ -982,12 +1035,12 @@ fn pack_inner(
                         "the service exports {n}, which is not a function in the object's text"
                     ));
                 }
-                ex.push(dkneeds::keys::Pair { a, b: at | flags });
+                ex.push(dkheader::Pair { a, b: at | flags });
             }
             ex.sort_by_key(|p| p.a);
             (
-                vec![dkneeds::keys::Pair {
-                    a: dkneeds::keys::name_hash(&s.service),
+                vec![dkheader::Pair {
+                    a: dkheader::name_hash(&s.service),
                     b: o.version,
                 }],
                 ex,
@@ -998,36 +1051,26 @@ fn pack_inner(
         }
     };
     let callback_order = o.service.as_ref().and_then(|s| {
-        s.callback_order.map(|b| dkneeds::keys::Pair {
-            a: dkneeds::keys::name_hash(&s.service),
+        s.callback_order.map(|b| dkheader::Pair {
+            a: dkheader::name_hash(&s.service),
             b,
         })
     });
-    let registration_floor = if svc_exports
-        .iter()
-        .any(|e| e.b & dkneeds::keys::EXPORT_QUERY != 0)
-    {
-        crate::sdkgen::resident_query_runtime()
-    } else if !local.owners.is_empty()
-        || callback_order.is_some()
-        || svc_exports
+    let registration_floor = RegistrationFloor {
+        query_export: svc_exports
             .iter()
-            .any(|e| e.b & dkneeds::keys::EXPORT_BOUND != 0)
-    {
-        crate::sdkgen::service_registration_runtime()
-    } else {
-        0
-    };
-    // the processor part is a tag an older header parser refuses: a file that carries it declares the runtime that knows it
-    let registration_floor = if obj
-        .sections
-        .iter()
-        .any(|s| s.name.contains("DK_SVC_PROCESSOR"))
-    {
-        registration_floor.max(crate::sdkgen::processor_part_runtime())
-    } else {
-        registration_floor
-    };
+            .any(|e| e.b & dkheader::EXPORT_QUERY != 0),
+        registers_service: !local.owners.is_empty()
+            || callback_order.is_some()
+            || svc_exports
+                .iter()
+                .any(|e| e.b & dkheader::EXPORT_BOUND != 0),
+        processor_part: obj
+            .sections
+            .iter()
+            .any(|s| s.name.contains("DK_SVC_PROCESSOR")),
+    }
+    .runtime();
     let table = table_with_needs(
         reg,
         &imports,
@@ -1040,12 +1083,14 @@ fn pack_inner(
         &local,
         registration_floor,
         &o.payloads,
+        o.service.as_ref().map_or(&[][..], |s| &s.pools[..]),
+        o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
     )?;
-    if registration_floor != 0 && table.len() > dkneeds::keys::BOOT_TABLE_MAX {
+    if registration_floor != 0 && table.len() > dkheader::table::BOOT_TABLE_MAX {
         return Err(err!(
             "service registration needs a {}-byte header table, over the boot planner's {}-byte limit",
             table.len(),
-            dkneeds::keys::BOOT_TABLE_MAX
+            dkheader::table::BOOT_TABLE_MAX
         ));
     }
     emit(&EmitParts {
@@ -1128,8 +1173,7 @@ pub(crate) fn emit(p: &EmitParts) -> Result<Vec<u8>> {
     };
     let mut table = reg.to_vec();
     let offsets: Vec<u32> = body_at.iter().map(|o| *o as u32).collect();
-    dkneeds::keys::set_payload_offsets(&mut table, &offsets)
-        .map_err(|e| err!("header table: {e:?}"))?;
+    dkheader::set_payload_offsets(&mut table, &offsets).map_err(|e| err!("header table: {e:?}"))?;
     let reg = &table[..];
     if total > p.max_file {
         return Err(err!(
@@ -1527,6 +1571,8 @@ pub(crate) mod tests {
                 patches: vec![],
                 fills: vec![],
                 dsp_fills: vec![],
+                pools: vec![],
+                labels: vec![],
             }),
             ..opts()
         };
@@ -1536,7 +1582,7 @@ pub(crate) mod tests {
 
     #[test]
     fn payload_bodies_go_behind_the_image_and_their_owner_becomes_a_hard_need() {
-        use dkneeds::keys::{Keys, name_hash};
+        use dkheader::{PackageHeader, name_hash};
         let payloads = vec![
             crate::module::PayloadBody {
                 service: "local-ping".into(),
@@ -1555,8 +1601,8 @@ pub(crate) mod tests {
         };
         let f = pack(&object(), &o).unwrap();
         let d = Dkm::parse(&f).unwrap();
-        let k = Keys::parse(&d.register).unwrap();
-        assert_eq!(k.version(), 2);
+        let k = PackageHeader::parse(&d.register).unwrap();
+        assert_eq!(k.version(), dkheader::table::VERSION);
         let items: Vec<_> = k.payloads().collect();
         assert_eq!(items.len(), 2);
         // every body is where its item says, behind the image, at a multiple of 4, in order
@@ -1578,7 +1624,7 @@ pub(crate) mod tests {
         // a module without payloads is the file it was: no entry, the image ends the file
         let plain = pack(&object(), &opts()).unwrap();
         assert_eq!(
-            Keys::parse(&Dkm::parse(&plain).unwrap().register)
+            PackageHeader::parse(&Dkm::parse(&plain).unwrap().register)
                 .unwrap()
                 .payload_count(),
             0
@@ -1587,27 +1633,33 @@ pub(crate) mod tests {
 
     #[test]
     fn a_service_file_records_init_as_the_handler_of_each_kind_its_service_owns() {
-        use dkneeds::keys::{Keys, KindDecl};
+        use dkheader::{KindDecl, PackageHeader};
         // `lfo` has no `rust` row: a `.dks` owns lfo_shape, and the `service!` glue declares it with the address of `init`
         let (d, _) = service_table("lfo", &object());
-        let k = Keys::parse(&d.register).unwrap();
+        let k = PackageHeader::parse(&d.register).unwrap();
         assert!(k.kinds().eq([KindDecl {
-            kind: dkneeds::KIND_LFO_SHAPE,
-            len: dkneeds::LEN_LFO_SHAPE,
+            kind: dkheader::KIND_LFO_SHAPE,
+            len: dkheader::LEN_LFO_SHAPE,
             entry: d.init.unwrap(),
         }]));
         assert_ne!(d.init, Some(0), "the object's init is no stub at offset 0");
         // a service that owns no kind (svc-test) has an empty KINDS: its file is as before
         let (d, _) = service_table("svc-test", &object());
-        assert_eq!(Keys::parse(&d.register).unwrap().kinds().count(), 0);
+        assert_eq!(
+            PackageHeader::parse(&d.register).unwrap().kinds().count(),
+            0
+        );
         // a module that provides nothing has none either
         let d = Dkm::parse(&pack(&object(), &opts()).unwrap()).unwrap();
-        assert_eq!(Keys::parse(&d.register).unwrap().kinds().count(), 0);
+        assert_eq!(
+            PackageHeader::parse(&d.register).unwrap().kinds().count(),
+            0
+        );
     }
 
     #[test]
     fn a_service_file_that_fills_a_slot_has_a_slots_item_with_the_name_hash_and_the_entry_offset() {
-        use dkneeds::keys::Keys;
+        use dkheader::PackageHeader;
         let o = object();
         let opts = Options {
             service: Some(Provided {
@@ -1619,14 +1671,16 @@ pub(crate) mod tests {
                 patches: vec![],
                 fills: vec![("frametype".into(), "tick_fn".into(), vec![])],
                 dsp_fills: vec![],
+                pools: vec![],
+                labels: vec![],
             }),
             ..opts()
         };
         let d = Dkm::parse(&pack(&o, &opts).unwrap()).unwrap();
-        let k = Keys::parse(&d.register).unwrap();
+        let k = PackageHeader::parse(&d.register).unwrap();
         let slots: Vec<_> = k.slots().collect();
         assert_eq!(slots.len(), 1);
-        assert_eq!(slots[0].id, dkneeds::keys::name_hash("frametype"));
+        assert_eq!(slots[0].id, dkheader::name_hash("frametype"));
         assert_ne!(slots[0].entry, 0);
         // a fill with a function the object does not define is refused, and one slot twice
         let bad = Options {
@@ -1639,6 +1693,8 @@ pub(crate) mod tests {
                 patches: vec![],
                 fills: vec![("frametype".into(), "no_such_function".into(), vec![])],
                 dsp_fills: vec![],
+                pools: vec![],
+                labels: vec![],
             }),
             ..self::opts()
         };
@@ -1646,8 +1702,49 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_service_file_carries_its_pools_and_their_labels_in_its_header_table() {
+        use dkheader::{
+            Label, PackageHeader, Resource, aggregate, limit_kind, limit_src, scale_src,
+        };
+        let slots = Resource {
+            name: dkheader::name_hash("slots"),
+            limit: dkheader::name_hash("fx_slots"),
+            limit_src: limit_src::PROFILE,
+            aggregate: aggregate::SUM,
+            scale_src: scale_src::NONE,
+            limit_kind: limit_kind::FORMAT,
+            scale: 0,
+            draws_owner: 0,
+            draws_name: 0,
+        };
+        let label = Label {
+            name: slots.name,
+            text: *b"FX  ",
+        };
+        let opts = Options {
+            service: Some(Provided {
+                pools: vec![slots],
+                labels: vec![label],
+                ..provided()
+            }),
+            ..opts()
+        };
+        let f = pack(&object(), &opts).unwrap();
+        let d = Dkm::parse(&f).unwrap();
+        let k = PackageHeader::parse(&d.register).unwrap();
+        assert_eq!(k.version(), dkheader::table::VERSION);
+        assert!(k.resources().eq([slots]));
+        assert!(k.labels().eq([label]));
+        // a file with no pools has neither entry
+        let plain = pack(&object(), &self::opts()).unwrap();
+        let register = Dkm::parse(&plain).unwrap().register;
+        let k = PackageHeader::parse(&register).unwrap();
+        assert_eq!((k.resources().count(), k.labels().count()), (0, 0));
+    }
+
+    #[test]
     fn a_fill_limited_to_a_device_stays_in_every_pack_with_the_device_mask_in_its_flags() {
-        use dkneeds::keys::{Keys, SLOT_DEVICES_MASK, SLOT_DEVICES_SHIFT};
+        use dkheader::{PackageHeader, SLOT_DEVICES_MASK, SLOT_DEVICES_SHIFT};
         let o = object();
         let flags_for = |device: &str| {
             let opts = Options {
@@ -1664,6 +1761,8 @@ pub(crate) mod tests {
                             ("other".into(), "tick_fn".into(), vec![]),
                         ],
                         dsp_fills: vec![],
+                        pools: vec![],
+                        labels: vec![],
                     }
                     .for_device(device),
                 ),
@@ -1671,7 +1770,7 @@ pub(crate) mod tests {
             };
             let bytes = pack(&o, &opts).unwrap();
             let d = Dkm::parse(&bytes).unwrap();
-            let mut f: Vec<(u32, u32)> = Keys::parse(&d.register)
+            let mut f: Vec<(u32, u32)> = PackageHeader::parse(&d.register)
                 .unwrap()
                 .slots()
                 .map(|s| (s.id, (s.flags & SLOT_DEVICES_MASK) >> SLOT_DEVICES_SHIFT))
@@ -1684,7 +1783,7 @@ pub(crate) mod tests {
         assert_eq!(a, b, "one file for every device");
         let mask_of = |name: &str| {
             fa.iter()
-                .find(|x| x.0 == dkneeds::keys::name_hash(name))
+                .find(|x| x.0 == dkheader::name_hash(name))
                 .unwrap()
                 .1
         };
@@ -1697,38 +1796,43 @@ pub(crate) mod tests {
     }
 
     /// The table of a module whose KEYS name the record kinds `kinds` (one key each), packed as a `.dkm`.
-    fn needs_of_keys(kinds: &[u32]) -> Vec<dkneeds::keys::Need> {
-        use dkneeds::keys::{KeyGroup, Keys, Table, table_size, write_table};
+    fn needs_of_keys(kinds: &[(u32, u32)]) -> Vec<dkheader::Need> {
+        use dkheader::{Group, PackageHeader, Table, table_size, write_table};
         let ks = [7u32];
-        let groups: Vec<KeyGroup> = kinds
+        let groups: Vec<Group> = kinds
             .iter()
-            .map(|k| KeyGroup {
-                kind: *k,
+            .map(|(service, kind)| Group {
+                service: *service,
+                kind: *kind,
                 keys: &ks,
             })
             .collect();
         let t = Table {
-            keys: &groups,
+            groups: &groups,
             ..Table::default()
         };
         let mut reg = vec![0u8; table_size(&t)];
         write_table(&t, &mut reg).unwrap();
         let f = pack_keys(Some(&object()), &reg, &[], &opts()).unwrap();
-        Keys::parse(&Dkm::parse(&f).unwrap().register)
+        PackageHeader::parse(&Dkm::parse(&f).unwrap().register)
             .unwrap()
             .needs()
             .collect()
     }
 
-    /// A packed file whose KEYS are `groups` (kind, keys).
-    fn file_with_keys(groups: &[(u32, &[u32])]) -> Vec<u8> {
-        use dkneeds::keys::{KeyGroup, Table, table_size, write_table};
-        let g: Vec<KeyGroup> = groups
+    /// A packed file whose KEYS are `groups` (service hash, local kind, keys).
+    fn file_with_keys(groups: &[(u32, u32, &[u32])]) -> Vec<u8> {
+        use dkheader::{Group, Table, table_size, write_table};
+        let g: Vec<Group> = groups
             .iter()
-            .map(|(kind, keys)| KeyGroup { kind: *kind, keys })
+            .map(|(service, kind, keys)| Group {
+                service: *service,
+                kind: *kind,
+                keys,
+            })
             .collect();
         let t = Table {
-            keys: &g,
+            groups: &g,
             ..Table::default()
         };
         let mut reg = vec![0u8; table_size(&t)];
@@ -1739,63 +1843,99 @@ pub(crate) mod tests {
     #[test]
     fn the_key_check_names_a_repeated_a_shared_and_a_dropped_key() {
         use serde_json::json;
-        let m = dkneeds::KIND_MACHINE;
-        let old = file_with_keys(&[(m, &[1, 2, 3])]);
+        let m = dkheader::KIND_MACHINE;
+        let svc = dkheader::SERVICE_MACHINE;
+        let old = file_with_keys(&[(svc, m, &[1, 2, 3])]);
         let same = keys_check_json(&old, &[]).unwrap();
         assert_eq!(
             same,
             json!({"repeat": null, "shared": null, "missing": null})
         );
         // a file that provides a key twice, in one group
-        let twice = file_with_keys(&[(m, &[1, 2, 2])]);
+        let twice = file_with_keys(&[(svc, m, &[1, 2, 2])]);
         assert_eq!(
             keys_check_json(&twice, &[]).unwrap()["repeat"],
-            json!({"kind": m, "key": 2})
+            json!({"service": svc, "kind": m, "key": 2})
         );
         // another module that has a key of the file: the first of the new file's keys the other has
-        let other = file_with_keys(&[(m, &[9, 3, 8])]);
+        let other = file_with_keys(&[(svc, m, &[9, 3, 8])]);
         let r = keys_check_json(&old, &other).unwrap();
-        assert_eq!(r["shared"], json!({"kind": m, "key": 3}));
+        assert_eq!(r["shared"], json!({"service": svc, "kind": m, "key": 3}));
         // the old version has a key the new file lacks: the first such key of the old file
-        let new = file_with_keys(&[(m, &[1, 3, 4])]);
+        let new = file_with_keys(&[(svc, m, &[1, 3, 4])]);
         let r = keys_check_json(&new, &old).unwrap();
-        assert_eq!(r["missing"], json!({"kind": m, "key": 2}));
+        assert_eq!(r["missing"], json!({"service": svc, "kind": m, "key": 2}));
         assert_eq!(
             keys_check_json(&old, &new).unwrap()["missing"],
-            json!({"kind": m, "key": 4})
+            json!({"service": svc, "kind": m, "key": 4})
         );
         // the same key of another kind is another key
-        let fx = file_with_keys(&[(dkneeds::KIND_EFFECT, &[3])]);
+        let fx = file_with_keys(&[(dkheader::SERVICE_EFFECT, dkheader::KIND_EFFECT, &[3])]);
         assert_eq!(keys_check_json(&old, &fx).unwrap()["shared"], json!(null));
         // not a .dkm
         assert!(keys_check_json(b"nope", &[]).is_err());
     }
 
     #[test]
+    fn a_required_platform_module_is_a_hard_platform_need_and_no_service_need() {
+        use dkheader::{PackageHeader, Table, name_hash, table_size, write_table};
+        let t = Table::default();
+        let mut reg = vec![0u8; table_size(&t)];
+        write_table(&t, &mut reg).unwrap();
+        let required = ["core/usb-bulk".to_string(), "core/input".to_string()];
+        let f = pack_keys_with_declared(
+            Some(&object()),
+            &reg,
+            &[],
+            &opts(),
+            &Declared {
+                platform_requires: &required,
+                ..Declared::default()
+            },
+        )
+        .unwrap();
+        let table = Dkm::parse(&f).unwrap().register;
+        let k = PackageHeader::parse(&table).unwrap();
+        let mut want = vec![name_hash("core/usb-bulk"), name_hash("core/input")];
+        want.sort();
+        let got: Vec<u32> = k.platform_needs().map(|n| n.service).collect();
+        assert_eq!(got, want, "sorted by hash, like the service needs");
+        assert!(k.platform_needs().all(|n| n.hard && n.min_version == 0));
+        // the name of a platform module is no service: the service needs hold none of them
+        assert!(k.needs().all(|n| !want.contains(&n.service)));
+    }
+
+    #[test]
     fn a_record_kind_of_a_service_file_is_a_hard_need_and_a_kind_of_an_in_crate_service_is_none() {
         // lfo_shape: its service (lfo) is provided by a .dks, so the module needs it
-        let needs = needs_of_keys(&[dkneeds::KIND_LFO_SHAPE]);
-        let lfo = dkneeds::keys::name_hash("lfo");
+        let needs = needs_of_keys(&[(dkheader::SERVICE_LFO_SHAPE, dkheader::KIND_LFO_SHAPE)]);
+        let lfo = dkheader::name_hash("lfo");
         let own: Vec<_> = needs.iter().filter(|n| n.service == lfo).collect();
         assert_eq!(own.len(), 1);
         assert!(own[0].hard);
         // effects are owned by a service in the image (no need for them); machines and pages by the machines service file (a hard need on it)
-        let mach = dkneeds::keys::name_hash("machines");
+        let mach = dkheader::name_hash("machines");
         assert!(
-            needs_of_keys(&[dkneeds::KIND_EFFECT])
+            needs_of_keys(&[(dkheader::SERVICE_EFFECT, dkheader::KIND_EFFECT)])
                 .iter()
                 .all(|n| n.service != lfo && n.service != mach),
         );
-        let m = needs_of_keys(&[dkneeds::KIND_MACHINE, dkneeds::KIND_PAGE]);
+        let m = needs_of_keys(&[
+            (dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE),
+            (dkheader::SERVICE_PAGE, dkheader::KIND_PAGE),
+        ]);
         assert!(m.iter().all(|n| n.service != lfo));
         assert_eq!(m.iter().filter(|n| n.service == mach && n.hard).count(), 1);
         // the same kind twice is one need
-        let twice = needs_of_keys(&[dkneeds::KIND_LFO_SHAPE, dkneeds::KIND_LFO_SHAPE]);
+        let twice = needs_of_keys(&[
+            (dkheader::SERVICE_LFO_SHAPE, dkheader::KIND_LFO_SHAPE),
+            (dkheader::SERVICE_LFO_SHAPE, dkheader::KIND_LFO_SHAPE),
+        ]);
         assert_eq!(twice.iter().filter(|n| n.service == lfo).count(), 1);
         // no KEYS, no record kind
         let f = pack(&object(), &opts()).unwrap();
         assert!(
-            dkneeds::keys::Keys::parse(&Dkm::parse(&f).unwrap().register)
+            dkheader::PackageHeader::parse(&Dkm::parse(&f).unwrap().register)
                 .unwrap()
                 .needs()
                 .all(|n| n.service != lfo)
@@ -1839,10 +1979,10 @@ pub(crate) mod tests {
         o.stamp_isa();
         let f = pack(&o, &opts()).unwrap();
         let d = Dkm::parse(&f).unwrap();
-        let k = dkneeds::keys::Keys::parse(&d.register).unwrap();
+        let k = dkheader::PackageHeader::parse(&d.register).unwrap();
         let n: Vec<_> = k.needs().collect();
         assert_eq!(n.len(), 1);
-        assert_eq!(n[0].service, dkneeds::keys::name_hash("runtime"));
+        assert_eq!(n[0].service, dkheader::name_hash("runtime"));
         assert_eq!(n[0].min_version, 0x000700);
         assert!(n[0].hard);
     }
@@ -1906,8 +2046,8 @@ pub(crate) mod tests {
         let f = pack_keys(Some(&object()), &[], &dsp_section(100, 0), &opts()).unwrap();
         assert_eq!(needs(&f).unwrap().dsp_area, 128);
         // a keys table: the row counts the packer wrote
-        let mut keys = vec![0u8; dkneeds::keys::keys_size((1, 2, 1), 0, 1, 0)];
-        dkneeds::keys::write_keys((1, 2, 1), 0, &[0x123400], &[], &mut keys).unwrap();
+        let mut keys = vec![0u8; dkheader::keys_size((1, 2, 1), 0, 1, 0)];
+        dkheader::write_keys((1, 2, 1), 0, &[0x123400], &[], &mut keys).unwrap();
         let f = pack_keys(None, &keys, &[], &opts()).unwrap();
         let n = needs(&f).unwrap();
         assert_eq!(
@@ -2173,14 +2313,17 @@ pub(crate) mod tests {
             patches: vec![],
             fills: vec![],
             dsp_fills: vec![],
+            pools: vec![],
+            labels: vec![],
         }
     }
 
     #[test]
     fn service_registration_rejects_a_table_the_boot_planner_cannot_capture() {
-        use dkneeds::keys::{Table, Use, table_size, write_table};
+        use dkheader::{Claim, Table, table_size, write_table};
         let table = Table {
-            uses: &[Use {
+            claims: &[Claim {
+                owner: 1,
                 resource: 1,
                 count: 1,
             }; 80],
@@ -2193,7 +2336,7 @@ pub(crate) mod tests {
             ..provided()
         });
         let error = pack_keys(Some(&object()), &reg, &[], &opts).unwrap_err();
-        assert!(error.0.contains("boot planner's 640-byte limit"), "{error}");
+        assert!(error.0.contains("boot planner's 896-byte limit"), "{error}");
     }
 
     #[test]
@@ -2230,7 +2373,7 @@ pub(crate) mod tests {
         };
         let packed = pack(&o, &service_of(p)).unwrap();
         let register = crate::dkm::Dkm::parse(&packed).unwrap().register;
-        let keys = dkneeds::keys::Keys::parse(&register).unwrap();
+        let keys = dkheader::PackageHeader::parse(&register).unwrap();
         let hooks: Vec<_> = keys.hooks().collect();
         assert_eq!(hooks.len(), 2, "one item for each device");
         let mut masks: Vec<u32> = hooks.iter().map(|h| h.b >> 24).collect();
@@ -2238,11 +2381,7 @@ pub(crate) mod tests {
         let mut want: Vec<u32> = ids.iter().map(|(_, id)| 1 << (id - 1)).collect();
         want.sort();
         assert_eq!(masks, want);
-        assert!(
-            hooks
-                .iter()
-                .all(|h| h.a == dkneeds::keys::name_hash("hook.a"))
-        );
+        assert!(hooks.iter().all(|h| h.a == dkheader::name_hash("hook.a")));
     }
 
     /// A patch is a `HOOKS` item with the patch entry and the device mask in the top byte: the values are the service's, given in `init`, so the file holds none.
@@ -2265,24 +2404,24 @@ pub(crate) mod tests {
         };
         let packed = pack(&o, &service_of(p)).unwrap();
         let register = crate::dkm::Dkm::parse(&packed).unwrap().register;
-        let keys = dkneeds::keys::Keys::parse(&register).unwrap();
+        let keys = dkheader::PackageHeader::parse(&register).unwrap();
         let find = |n: &str| {
             keys.hooks()
-                .find(|h| h.a == dkneeds::keys::name_hash(n))
+                .find(|h| h.a == dkheader::name_hash(n))
                 .unwrap()
         };
         assert!(
-            !dkneeds::keys::hook_is_patch(find("hook.a").b),
+            !dkheader::hook_is_patch(find("hook.a").b),
             "the hook keeps its entry"
         );
         assert_eq!(
             find("patch.a").b,
-            dkneeds::keys::HOOK_ENTRY_PATCH,
+            dkheader::HOOK_ENTRY_PATCH,
             "no device: every device"
         );
         assert_eq!(
             find("patch.b").b,
-            dkneeds::keys::HOOK_ENTRY_PATCH | (1 << (ids[1].1 - 1)) << 24
+            dkheader::HOOK_ENTRY_PATCH | (1 << (ids[1].1 - 1)) << 24
         );
         // one name is a hook or a patch for a device, not both, and not two patches
         let e = |p: Provided| pack(&o, &service_of(p)).unwrap_err().0;
@@ -2318,15 +2457,15 @@ pub(crate) mod tests {
         };
         let packed = pack(&o, &service_of(p)).unwrap();
         let register = crate::dkm::Dkm::parse(&packed).unwrap().register;
-        let keys = dkneeds::keys::Keys::parse(&register).unwrap();
+        let keys = dkheader::PackageHeader::parse(&register).unwrap();
         let word = |name: &str| {
             keys.hooks()
-                .find(|h| h.a == dkneeds::keys::name_hash(name))
+                .find(|h| h.a == dkheader::name_hash(name))
                 .unwrap()
                 .b
         };
-        assert!(!dkneeds::keys::hook_is_optional(word("hook.a")));
-        assert!(dkneeds::keys::hook_is_optional(word("hook.b")));
+        assert!(!dkheader::hook_is_optional(word("hook.a")));
+        assert!(dkheader::hook_is_optional(word("hook.b")));
         assert!((word("hook.b") & HOOK_ENTRY_MASK) < packed.len() as u32);
     }
 

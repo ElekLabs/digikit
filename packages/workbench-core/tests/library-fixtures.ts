@@ -1,51 +1,45 @@
 // Files for the tests of the library model: a `.dkm` with a header (and table), a `.dkmod` as the JSON of what the reader returns, a source over a map of
 // files and a compiler that builds from the package id.
 import { runtimeDeviceIds } from '../src/data/device-profiles.ts';
-import { HEADER_BYTES, TABLE_MAGIC } from '@digi/dk-session';
+import { HEADER_BYTES, RECORD_KIND, RECORD_SERVICE } from '@digi/dk-session';
 import type { DkmodInfo, DkmodReader } from '../src/library/dkmod-reader.ts';
 import { FakeCompiler } from '../src/library/fake-compiler.ts';
 import type { LibrarySource } from '../src/library/library-source.ts';
 import type { ManifestNeed, ModuleManifest } from '../src/library/manifest.ts';
 import { nameHash } from '../src/modules/services.ts';
+import { FakeHeaders } from '../src/modules/fake-headers.ts';
+
+/** The stand-in for the header decoder that every `dkm` below is declared to. */
+export const headers = new FakeHeaders();
 
 /** The two runtime devices of the registry, in registry order. */
 export const [A, B] = runtimeDeviceIds as [string, string];
 
-const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
-const u16 = (n: number) => [(n >>> 8) & 255, n & 255];
-
-/** A .dkm with a header, and (unless `table` is false) the header table of this runtime with the hard needs `needs` (service names). */
+/** A .dkm file with a header; `headers` decodes it to a module with the header table of this runtime (unless `table` is false) that hard-needs the services `needs` and provides keys of `recordKind`. */
 export function dkm(
   name: string,
-  opts: { table?: boolean; needs?: string[]; salt?: number; recordKind?: number } = {},
+  opts: { table?: boolean; needs?: string[]; salt?: number; recordKind?: keyof typeof RECORD_KIND } = {},
 ): Uint8Array {
   const needs = opts.needs ?? [];
-  // a KEYS entry (tag 3) with one record of `recordKind`: what puts a module in a group of its own
-  const entry =
-    opts.recordKind !== undefined
-      ? [...u16(3), ...u16(1), ...u32(12), ...u32(opts.recordKind), ...u32(1), ...u32(0)]
-      : needs.length
-        ? [
-            ...u16(1),
-            ...u16(needs.length),
-            ...u32(12 * needs.length),
-            ...needs.flatMap((n) => [...u32(nameHash(n)), ...u32(0), ...u32(1)]),
-          ]
-        : [];
-  const table = [...u32(TABLE_MAGIC), ...u16(2), ...u16(entry.length ? 1 : 0), ...entry];
   const withTable = opts.table !== false;
-  const f = new Uint8Array(HEADER_BYTES + (withTable ? table.length : 0));
+  const groups = { MACHINE: 'Machines', EFFECT: 'Effects', LFO_SHAPE: 'LFO shapes' } as const;
+  const f = new Uint8Array(HEADER_BYTES);
   f.set([0x44, 0x4b, 0x4d, 0x46]);
   f.set(new TextEncoder().encode(name), 0x40);
   const d = new DataView(f.buffer);
   d.setUint32(0x34, 0x000102);
   d.setUint32(8, f.length);
   f[0x70] = opts.salt ?? 0;
-  if (withTable) {
-    d.setUint32(0x90, HEADER_BYTES);
-    d.setUint32(0x94, table.length);
-    f.set(table, HEADER_BYTES);
-  }
+  headers.add(f, {
+    version: 0x000102,
+    group: opts.recordKind ? groups[opts.recordKind as keyof typeof groups] : 'Tools',
+    table: withTable
+      ? {
+          needs: needs.map((n) => [nameHash(n), 0, true]),
+          groups: opts.recordKind ? [[RECORD_SERVICE[opts.recordKind], RECORD_KIND[opts.recordKind], [0]]] : [],
+        }
+      : null,
+  });
   return f;
 }
 

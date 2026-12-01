@@ -86,6 +86,10 @@ impl Rig {
     fn sym(&self, name: &str) -> u32 {
         self.l.symbols[name] as u32
     }
+    /// Where a test puts the samples it passes to `lfo_table_set`: the first page after the linked object and its bss (the cells of the waves), whose size grows with the device's number of waves.
+    fn scratch(&self) -> u32 {
+        (BASE as u32 + self.l.image.len() as u32 + self.l.bss_size as u32).div_ceil(0x100) * 0x100
+    }
     fn cells(&self) -> u32 {
         self.sym("lfo_wave_cells")
     }
@@ -262,7 +266,7 @@ fn set_makes_the_stub_of_the_wave_play_the_samples_and_clear_gives_the_sine_back
         let stubs = rig.sym("lfo_wave_fn");
         let s = samples(77);
         for wave in first..first + rig.n {
-            let at = 0x2000;
+            let at = rig.scratch();
             for (i, v) in s.iter().enumerate() {
                 rig.ram.write16(at + 2 * i as u32, *v as u16).unwrap();
             }
@@ -305,7 +309,7 @@ fn set_and_clear_refuse_a_wave_outside_the_added_range_and_change_nothing() {
     let last = 6 + rig.n;
     for wave in [0, 6, last + 1, 100, u32::MAX] {
         let before = rig.ram.0.clone();
-        let (cpu, _) = rig.call(set, &[wave, 0x2000]);
+        let (cpu, _) = rig.call(set, &[wave, rig.scratch()]);
         assert_eq!(cpu.d[0], u32::MAX, "set {wave}");
         rig.call(clear, &[wave]);
         assert!(
@@ -317,11 +321,11 @@ fn set_and_clear_refuse_a_wave_outside_the_added_range_and_change_nothing() {
 
 // ---- the patched images --------------------------------------------------------------------------------------------
 
-/// Memory of a patched MAIN OS: the image plus the segment chain behind it.
+/// Memory of a patched MAIN OS: the image plus the segment chain behind it, as the loader leaves it (fill records applied).
 struct Main {
     data: Vec<u8>,
     base: u32,
-    segs: Vec<(u32, Vec<u8>)>,
+    chain: Option<patchkit::live::View>,
 }
 
 impl Main {
@@ -331,22 +335,12 @@ impl Main {
         Main {
             data: s.data.clone(),
             base: s.dest,
-            segs: vec![],
+            chain: None,
         }
     }
     fn patched(syx: &[u8], stock_len: usize) -> Main {
         let mut m = Main::stock(syx);
-        let mut at = stock_len;
-        loop {
-            let len = u32::from_be_bytes(m.data[at..at + 4].try_into().unwrap());
-            if len == u32::MAX {
-                break;
-            }
-            let dest = u32::from_be_bytes(m.data[at + 4..at + 8].try_into().unwrap());
-            m.segs
-                .push((dest, m.data[at + 12..at + 12 + len as usize].to_vec()));
-            at += 12 + len as usize;
-        }
+        m.chain = Some(patchkit::live::View::of(&m.data, u64::from(m.base), stock_len).unwrap());
         m
     }
     fn read(&self, addr: u32, n: usize) -> Vec<u8> {
@@ -355,10 +349,12 @@ impl Main {
         {
             return self.data[o as usize..o as usize + n].to_vec();
         }
-        for (d, p) in &self.segs {
-            if addr >= *d && (addr - d) as usize + n <= p.len() {
-                return p[(addr - d) as usize..(addr - d) as usize + n].to_vec();
-            }
+        if let Some(v) = self
+            .chain
+            .as_ref()
+            .and_then(|c| c.read(u64::from(addr), n as u64))
+        {
+            return v;
         }
         panic!("{addr:#x}+{n} is not in the MAIN OS");
     }

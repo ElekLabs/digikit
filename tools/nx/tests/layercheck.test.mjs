@@ -266,13 +266,13 @@ describe('service-crates', () => {
 
 describe('kind-free', () => {
   const sdk =
-    '[[import]]\nname = "dk_add_thing"\nprovided = true\nservice = "fx"\n[[import]]\nname = "dk_param_get"\nprovided = true\nservice = "fx"\nwrapper = "fw"\n';
+    '[[import]]\nname = "dk_add_thing"\nprovided = true\nservice = "fx"\n[[import]]\nname = "dk_machine_param_get"\nprovided = true\nservice = "fx"\nwrapper = "fw"\n';
   const kind = 'KIND_' + 'EFFECT';
 
   it('flags builders and kinds in the runtime and abi crates, nothing in exempt files, test files or test modules', () => {
     const root = tree({
       'sdk/sdk.toml': sdk,
-      [`${RT}/a.rs`]: `fn f() { dk_add_thing(); dk_param_get(); }\nlet k = ${kind}; // ${kind}\n`,
+      [`${RT}/a.rs`]: `fn f() { dk_add_thing(); dk_machine_param_get(); }\nlet k = ${kind}; // ${kind}\n`,
       [`${RT}/b.rs`]: `#[cfg(test)]\nmod t {\n  let k = ${kind};\n  {}\n}\nlet r = RegState::new();\n`,
       [`${RT}/package/handlers.rs`]: kind,
       [`${RT}/package/handlers/tests.rs`]: kind,

@@ -1,11 +1,12 @@
 """What a .dkm takes of the device (arena, DSP area, rows), inferred from the file's own contents.
 
-There is one implementation, in Rust (`packages/dkneeds`): the DIGIKIT menu runs it on the card's files, patchkit and its wasm run it on the host.
+There is one implementation, in Rust (`packages/dkheader`): the DIGIKIT menu runs it on the card's files, patchkit and its wasm run it on the host.
 This module asks the patchkit command line (`patchkit needs --json FILE...`); it computes nothing itself. The fields are `file_size` and the names
 of CAPACITY's kinds (`ARENA`, `ARENA_XFER`, `DSP_AREA`, `DSP_ALIGN`, `MACHINE_ROWS`, `VOICE_ROWS`, `PARAM_ROWS`, `PAGE_ROWS`, `FX_SLOTS`, and the module's own `DSP_COST_VOICE` and `DSP_COST_FX`), the
 input of the fit rule. The fit rule is in Rust too (`runtime/core/fit`, the code the DIGIKIT menu runs): `fit` asks `patchkit fit --json -`.
 
     needs = dkneeds.needs_of(data)          # raises NeedsError: the loader would refuse the file
+    header = dkneeds.header_of(data)        # the decoded header (name, role, group, table), or None for bytes that are no .dkm
     many = dkneeds.needs_many([a, b, c])    # one process for all: each a dict, or None for a file with no needs
     got = dkneeds.fit(caps, [needs])        # {"each": [short or None], "set": ..., "line": ...}; short["describe"] is the line for a person
 """
@@ -26,13 +27,30 @@ class NeedsError(Exception):
     """A file that has no needs: the runtime would refuse it (not a .dkm of this format, or a table that does not fit)."""
 
 
+def header_of(data: bytes) -> dict[str, Any] | None:
+    """The header and header table of DATA (a .dkm, .dks or port file, or a prefix that holds them) as `patchkit decode --json -` gives them: `name`, `role`, `group`,
+    `table` (needs, claims, key groups, provides, pools, labels) and the rest of `packages/patchkit/src/header_decode.rs`. None for bytes that are not a file of the format."""
+    from tools.patchkit import patchkit
+
+    r = subprocess.run(
+        [str(patchkit.binary()), "decode", "--json", "-"],
+        input=data,
+        capture_output=True,
+    )
+    try:
+        out = json.loads(r.stdout)["-"]
+    except (json.JSONDecodeError, KeyError) as e:
+        raise NeedsError(f"patchkit decode: {r.stderr.decode().strip() or e}") from e
+    return None if "error" in out else out
+
+
 def needs_many(files: list[bytes]) -> list[Needs | None]:
     """The needs of each file, from one `patchkit needs --json` run; None for a file that has none."""
     if not files:
         return []
     from tools.patchkit import patchkit
 
-    with tempfile.TemporaryDirectory(prefix="dkneeds-") as d:
+    with tempfile.TemporaryDirectory(prefix="dkheader-") as d:
         paths = []
         for i, data in enumerate(files):
             p = Path(d) / f"{i}.dkm"

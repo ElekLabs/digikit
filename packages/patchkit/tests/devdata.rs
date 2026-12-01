@@ -335,25 +335,51 @@ fn device_texts() -> (String, String) {
     )
 }
 
+/// The value of the first `key = N` line of `text` at or after `after` (a section header or the start).
+fn value_of(text: &str, after: &str, key: &str) -> u32 {
+    let start = text.find(after).unwrap_or_else(|| panic!("no {after}"));
+    text[start..]
+        .lines()
+        .find_map(|l| l.strip_prefix(key)?.trim_start().strip_prefix('='))
+        .map(|v| {
+            v.trim()
+                .split_whitespace()
+                .next()
+                .unwrap()
+                .trim_end_matches(',')
+                .parse()
+                .unwrap()
+        })
+        .unwrap_or_else(|| panic!("no {key} after {after}"))
+}
+
 #[test]
 fn a_limit_above_the_contract_maximum_is_refused() {
-    let (dt2, dn2) = device_texts();
+    let (first, second) = device_texts();
+    // the device value and the contract maximum of the parameter rows, as the files hold them
+    let have = value_of(&first, "[limits]", "param_rows");
+    let sdk = std::fs::read_to_string(root().join("sdk/sdk.toml")).unwrap();
+    let max = value_of(&sdk, "[limits.max]", "param_rows");
+    let (param_from, param_to) = (
+        format!("param_rows = {have}"),
+        format!("param_rows = {}", max + 1),
+    );
     // the committed files are within the maxima
-    Facts::from_texts([dt2.as_str(), dn2.as_str()]).unwrap();
+    Facts::from_texts([first.as_str(), second.as_str()]).unwrap();
     for (what, from, to) in [
         ("modules", "modules = 8", "modules = 9"),
         ("fx_slots", "fx_slots = 3", "fx_slots = 5"),
         ("send_slots", "send_slots = 2", "send_slots = 3"),
-        ("param_rows", "param_rows = 16", "param_rows = 17"),
+        ("param_rows", param_from.as_str(), param_to.as_str()),
         (
             "dsp_area_bytes",
             "dsp_area_bytes = 524288",
             "dsp_area_bytes = 524292",
         ),
     ] {
-        let bad = dt2.replace(from, to);
-        assert_ne!(bad, dt2, "{what}: the test text did not change");
-        let e = Facts::from_texts([bad.as_str(), dn2.as_str()])
+        let bad = first.replace(from, to);
+        assert_ne!(bad, first, "{what}: the test text did not change");
+        let e = Facts::from_texts([bad.as_str(), second.as_str()])
             .unwrap_err()
             .0;
         assert!(
@@ -361,11 +387,17 @@ fn a_limit_above_the_contract_maximum_is_refused() {
             "{what}: {e}"
         );
     }
-    let bad = dn2.replace("page_rows = 8", "page_rows = 9");
-    assert!(Facts::from_texts([dt2.as_str(), bad.as_str()]).is_err());
+    let pages = value_of(&second, "[limits]", "page_rows");
+    let max_pages = value_of(&sdk, "[limits.max]", "page_rows");
+    let bad = second.replace(
+        &format!("page_rows = {pages}"),
+        &format!("page_rows = {}", max_pages + 1),
+    );
+    assert_ne!(bad, second, "page_rows: the test text did not change");
+    assert!(Facts::from_texts([first.as_str(), bad.as_str()]).is_err());
     // a value below the maximum is a device choice and is accepted
-    let less = dt2.replace("fx_slots = 3", "fx_slots = 2");
-    Facts::from_texts([less.as_str(), dn2.as_str()]).unwrap();
+    let less = first.replace("fx_slots = 3", "fx_slots = 2");
+    Facts::from_texts([less.as_str(), second.as_str()]).unwrap();
 }
 
 #[test]
@@ -440,9 +472,10 @@ fn a_device_without_a_dsp_takes_its_run_time_types_from_the_rows_reservation() {
     assert!(inc.contains(".long 0x40    /* dyn_type_first"), "{inc}");
     assert!(inc.contains(".long 0x8    /* dyn_types"), "{inc}");
     // a different number of reserved rows disagrees with types.toml
+    let reserved = value_of(&st, "reservation", "reservation = { machine_rows");
     let bad = st.replace(
-        "machine_rows = 8, param_rows = 16",
-        "machine_rows = 7, param_rows = 16",
+        &format!("machine_rows = {reserved},"),
+        &format!("machine_rows = {},", reserved - 1),
     );
     assert_ne!(bad, st);
     let facts = Facts::from_texts([first.as_str(), second.as_str(), bad.as_str()]).unwrap();

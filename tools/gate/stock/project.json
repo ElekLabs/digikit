@@ -32,7 +32,7 @@
       "{workspaceRoot}/Cargo.toml",
       "{workspaceRoot}/Cargo.lock",
       "{workspaceRoot}/packages/emulator/**/*",
-      "{workspaceRoot}/packages/{dkaddrmap,dkneeds,dkprof,dksample,dkupload}/**/*",
+      "{workspaceRoot}/packages/{dkaddrmap,dkheader,dkprof,dksample,dkupload}/**/*",
       "{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}",
       "{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}",
       "{workspaceRoot}/runtime/core/sdk/{Cargo.toml,build.rs,src/**/*}",

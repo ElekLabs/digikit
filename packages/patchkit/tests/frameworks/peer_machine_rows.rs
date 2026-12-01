@@ -8,8 +8,13 @@ const STOCK: &str = "Syntakt_OS1.42.syx";
 /// The stock machine types of the firmware's tables, the first run-time type and the run-time types.
 const STOCK_TYPES: u32 = 45;
 const DYN_FIRST: u32 = 64;
-const DYN_TYPES: u32 = 8;
-const TOTAL: u32 = DYN_FIRST + DYN_TYPES;
+/// The run-time types the image reserves rows for (`[rows] reservation machine_rows`) and the types up to the last table row (`[limits] machine_type_rows` from the first run-time type): the rest are gap rows.
+fn dyn_types() -> u32 {
+    device_limit(&image(STOCK).unwrap(), "rows_limit_machine_rows")
+}
+fn total() -> u32 {
+    DYN_FIRST + device_limit(&image(STOCK).unwrap(), "machine_type_rows")
+}
 
 fn prepared() -> Option<(Vec<u8>, Library)> {
     let raw = image(STOCK)?;
@@ -61,14 +66,14 @@ fn the_machine_tables_have_a_row_for_every_type_and_the_firmware_reads_them_ther
     // the registry spans the stock count to the last run-time type; the gap rows between are the registry's gaps
     let machines = reg(&p, "machines");
     assert_eq!(machines["first"], STOCK_TYPES);
-    assert_eq!(machines["count"], TOTAL - STOCK_TYPES);
+    assert_eq!(machines["count"], total() - STOCK_TYPES);
     assert_eq!(
         machines["entries"].as_array().unwrap().len() as u32,
-        DYN_TYPES
+        dyn_types()
     );
     assert_eq!(
         machines["gaps"].as_array().unwrap().len() as u32,
-        DYN_FIRST - STOCK_TYPES
+        total() - STOCK_TYPES - dyn_types()
     );
 
     // every table: the stock rows unchanged, one row for each added type
@@ -79,7 +84,7 @@ fn the_machine_tables_have_a_row_for_every_type_and_the_firmware_reads_them_ther
         ("mf_pagemap", "cf.machine.data.pagemap.table", 132),
     ] {
         let s = section(&p, name);
-        assert_eq!(s["bytes"], TOTAL * stride, "{name}");
+        assert_eq!(s["bytes"], total() * stride, "{name}");
         assert_eq!(s["copied"], STOCK_TYPES * stride, "{name}");
         let n = (STOCK_TYPES * stride) as usize;
         assert_eq!(
@@ -90,7 +95,7 @@ fn the_machine_tables_have_a_row_for_every_type_and_the_firmware_reads_them_ther
     }
     let row = |name: &str, stride: u32, t: u32| main.read(sec(name) + t * stride, stride as usize);
     // a gap type and a run-time type read alike: permit 0, no name, the page map of the template row (all 0x13)
-    for t in [STOCK_TYPES, 50, DYN_FIRST, TOTAL - 1] {
+    for t in [STOCK_TYPES, 50, DYN_FIRST, total() - 1] {
         assert_eq!(row("mf_permit", 4, t), [0; 4], "type {t}");
         for word in [0, 4] {
             let name = u32_at(&main, sec("mf_names") + t * 8 + word);
@@ -113,19 +118,19 @@ fn the_machine_tables_have_a_row_for_every_type_and_the_firmware_reads_them_ther
     for i in 0..9 {
         assert_eq!(
             imm(&format!("cf.machine.site.bound_last.{i}"), 1),
-            (TOTAL - 1) as u8,
+            (total() - 1) as u8,
             "bound_last.{i}"
         );
     }
     for i in 0..3 {
         assert_eq!(
             imm(&format!("cf.machine.site.bound_count.{i}"), 1),
-            TOTAL as u8,
+            total() as u8,
             "bound_count.{i}"
         );
     }
-    assert_eq!(imm("cf.machine.site.bound_over.0", 1), (TOTAL + 1) as u8);
-    assert_eq!(imm("cf.machine.site.bound_pagemap", 3), TOTAL as u8);
+    assert_eq!(imm("cf.machine.site.bound_over.0", 1), (total() + 1) as u8);
+    assert_eq!(imm("cf.machine.site.bound_pagemap", 3), total() as u8);
     // the pseudo type of track 12 is read by the same function and stays 45: its `moveq` is not a bound of the rows
     assert_eq!(
         imm("cf.machine.site.bound_pagemap", 0x16 + 1),
@@ -133,7 +138,7 @@ fn the_machine_tables_have_a_row_for_every_type_and_the_firmware_reads_them_ther
     );
 
     // the list builder's buffer: one long for each type
-    let alloc = TOTAL * 4;
+    let alloc = total() * 4;
     assert_eq!(
         main.read(at("cf.machine.site.list_alloc.0"), 2),
         (alloc as u16).to_be_bytes()
@@ -193,7 +198,7 @@ fn the_machine_tables_have_a_row_for_every_type_and_the_firmware_reads_them_ther
         blocks.push(sites[0]);
     }
     blocks.sort();
-    let ram = TOTAL * 10 * 4;
+    let ram = total() * 10 * 4;
     assert!(blocks.windows(2).all(|b| b[1] - b[0] >= ram), "{blocks:x?}");
     assert_eq!(
         main.read(at("cf.machine.site.ram_clear_size"), 2),
@@ -209,10 +214,10 @@ fn the_machine_tables_have_a_row_for_every_type_and_the_firmware_reads_them_ther
         .unwrap();
     let info = main.u32s(layout.addr as u32, w::WORDS);
     assert_eq!(info[w::M_FIRST], STOCK_TYPES);
-    assert_eq!(info[w::M_COUNT], TOTAL - STOCK_TYPES);
+    assert_eq!(info[w::M_COUNT], total() - STOCK_TYPES);
     assert_eq!(info[w::M_DYN0], DYN_FIRST);
-    assert_eq!(info[w::M_DYN_N], DYN_TYPES);
-    assert_eq!(info[w::CAPS], DYN_TYPES, "cap_machine_rows");
+    assert_eq!(info[w::M_DYN_N], dyn_types());
+    assert_eq!(info[w::CAPS], dyn_types(), "cap_machine_rows");
     assert_eq!(info[w::NAMES], sec("mf_names"));
     assert_eq!(info[w::PERMIT], sec("mf_permit"));
     assert_eq!(info[w::PERTYPE], sec("mf_pertype"));
