@@ -142,3 +142,24 @@ export const mergeTasks = ({ completed, spans, now }) => {
       });
   return tasks.filter((t) => t.start !== undefined).sort((a, b) => a.start - b.start);
 };
+
+// Launcher runs from the samples: Nx writes its task history when a run ends, so a run in progress has no task bars yet.
+// Its span still starts when the process started (the sample knows the age), which backfills the time before the
+// server started. `tasks` is the count of finished tasks in its log at the last sample.
+export const runSpans = (samples) => {
+  const byPid = new Map();
+  for (const s of samples)
+    for (const r of s.runs ?? []) {
+      const seen = byPid.get(r.pid);
+      byPid.set(r.pid, {
+        pid: r.pid,
+        lane: r.lane ?? seen?.lane,
+        command: r.command,
+        start: seen?.start ?? s.at - r.ageS * 1000,
+        last: s.at,
+        tasks: r.tasks,
+      });
+    }
+  const lastAt = samples.at(-1)?.at;
+  return [...byPid.values()].map(({ last, ...r }) => ({ ...r, end: last === lastAt ? undefined : last }));
+};

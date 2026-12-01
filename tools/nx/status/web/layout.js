@@ -70,9 +70,9 @@ export const duration = (s) => {
 };
 
 // Lanes of the history that have something to show, busiest first, the main checkout's order otherwise.
-export const visibleLanes = (lanes, tasks) => {
+export const visibleLanes = (lanes, tasks, runs = []) => {
   const count = new Map();
-  for (const t of tasks) count.set(t.lane ?? '', (count.get(t.lane ?? '') ?? 0) + 1);
+  for (const t of [...tasks, ...runs]) count.set(t.lane ?? '', (count.get(t.lane ?? '') ?? 0) + 1);
   return lanes
     .filter((l) => l.sessions.length > 0 || count.has(l.lane))
     .sort((a, b) => (count.get(b.lane) ?? 0) - (count.get(a.lane) ?? 0));

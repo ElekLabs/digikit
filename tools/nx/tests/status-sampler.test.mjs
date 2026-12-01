@@ -10,7 +10,7 @@ import { readMergeSlot } from '../status/mergeslot.mjs';
 import { Sampler, recentGate } from '../status/sampler.mjs';
 import { toSample } from '../status/sample.mjs';
 import { SampleStore } from '../status/store.mjs';
-import { completedTasks, kindOf, mergeTasks, spansFromSamples } from '../status/tasks.mjs';
+import { completedTasks, kindOf, mergeTasks, runSpans, spansFromSamples } from '../status/tasks.mjs';
 
 const A = '/lanes/alpha';
 const B = '/lanes/beta';
@@ -194,6 +194,17 @@ describe('tasks', () => {
       ['p:t--bad', 'failed', 'other', 0],
       ['q:test-device--new', 'running', 'device', 0],
     ]);
+  });
+
+  it('spans a run from its process age, so a run that began before the server started has its bar', () => {
+    const run = (pid, ageS, ok) => ({ pid, lane: A, command: 'nx.mjs run x', ageS, tasks: { ok, fail: 0 } });
+    const spans = runSpans([
+      sample(T0, { runs: [run(1, 600, 2), run(2, 30, 0)] }),
+      sample(T0 + 2000, { runs: [run(1, 602, 3)] }),
+    ]);
+    expect(spans.find((r) => r.pid === 1)).toMatchObject({ start: T0 - 600_000, tasks: { ok: 3 } });
+    expect(spans.find((r) => r.pid === 1).end).toBeUndefined();
+    expect(spans.find((r) => r.pid === 2)).toMatchObject({ start: T0 - 30_000, end: T0 });
   });
 
   it('shows a task still waiting as a waiting bar', () => {

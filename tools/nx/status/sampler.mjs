@@ -4,7 +4,7 @@
 import { clusters } from '../gate-history/lanes.mjs';
 import { AlertState } from './alerts.mjs';
 import { toSample } from './sample.mjs';
-import { completedTasks, mergeTasks, spansFromSamples } from './tasks.mjs';
+import { completedTasks, mergeTasks, runSpans, spansFromSamples } from './tasks.mjs';
 
 export const TICK_MS = 2000;
 export const HEAVY_MS = 10_000;
@@ -84,12 +84,14 @@ export class Sampler {
       for (const key of s.lanes?.length ? s.lanes : [s.lane ?? ''])
         lanes.set(key, [...(lanes.get(key) ?? []), { pid: s.pid, ageS: s.ageS }]);
     for (const t of tasks) if (!lanes.has(t.lane ?? '')) lanes.set(t.lane ?? '', []);
+    for (const r of runSpans(this.#buffer)) if (r.lane && !lanes.has(r.lane)) lanes.set(r.lane, []);
     for (const s of samples) for (const l of Object.keys(s.laneCpu)) if (l && !lanes.has(l)) lanes.set(l, []);
     return {
       now,
       minutes,
       samples,
       tasks,
+      runs: runSpans(this.#buffer).filter((r) => (r.end ?? now) >= since),
       lanes: [...lanes].map(([lane, sessions]) => ({ lane, name: lane ? lane.split('/').pop() : 'other', sessions })),
       mergeSlot: this.#context.mergeSlot,
       gate: recentGate(this.#lanes),

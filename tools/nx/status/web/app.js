@@ -93,7 +93,8 @@ const drawTimeline = () => {
   const left = 190;
   const x = timeScale(from, now, left, W - left - 12);
   const tasks = h.tasks.filter((t) => (t.end ?? now) >= from);
-  const lanes = visibleLanes(h.lanes, tasks);
+  const runs = h.runs.filter((r) => (r.end ?? now) >= from);
+  const lanes = visibleLanes(h.lanes, tasks, runs);
   const ROW = 14;
   let y = 22;
   const parts = [];
@@ -103,6 +104,14 @@ const drawTimeline = () => {
   for (const lane of lanes) {
     const mine = tasks.filter((t) => (t.lane ?? '') === lane.lane);
     const packed = packRows(mine, now);
+    for (const r of runs.filter((r) => (r.lane ?? '') === lane.lane)) {
+      const x0 = x(r.start);
+      const x1 = Math.max(x0 + 2, x(r.end ?? now));
+      const done = r.tasks ? r.tasks.ok + r.tasks.fail : 0;
+      body.push(
+        `<rect data-tip="${esc(`run: ${r.command}\n${done} tasks finished in its log\n${r.end ? 'ended' : 'running'}, started ${clock(r.start)}`)}" x="${x0}" y="${y + 1}" width="${x1 - x0}" height="4" rx="2" fill="var(--muted)" fill-opacity="0.6"/>`,
+      );
+    }
     const labelRows = Math.min(lane.sessions.length, 3) + (lane.sessions.length > 3 ? 1 : 0);
     const height = Math.max(packed.rows * ROW + 12, 30 + labelRows * 12);
     body.push(`<line class="axis" x1="0" x2="${W}" y1="${y + height}" y2="${y + height}"/>`);
