@@ -266,7 +266,9 @@ def stretch(
     - No splice running: the sync point is the first onset of the queue before the region's bound, else the bound. An onset whose
       distance from the grid is at most SYNC + 16 samples of grid frames is taken: t = onset - SYNC samples of head frames, L = SYNC
       (a head within TOL frames of the grid, or past the onset, plays on instead); it is the last onset P and HOLD starts. A loop's bound
-      does the same with L = `wrap_samples(xfd)` to its entry, once per wrap, and restarts the detector there (a sample with no
+      does the same with L = `wrap_samples(xfd)` to its entry, once per wrap whatever `rg` (a rate for each block: SPEED turned) does
+      meanwhile (a grid that slowed under the splice wraps when the head is at the entry; a wrap that is late for its splice, or that
+      the grid passed under another splice, takes L = SYNC as soon as it can), and restarts the detector there (a sample with no
       audio before the entry: t starts at the entry in the block of the wrap, at full level, while h fades out). Three blocks
       before that, a loop whose entry is no attack against its end (`percussive`) starts a search around the grid one loop
       back instead: its splice (at least that L) joins the loop's end to its start in phase. Else a search runs over three blocks: started by a head more than DRIFT frames off
@@ -293,6 +295,11 @@ def stretch(
     xf = x.astype(np.float32)
     out = np.zeros(32 * blocks, dtype=np.float32)
     d = -1 if rh < 0 else 1
+    rgs = (
+        None if isinstance(rg, int) else rg
+    )  # a grid rate for each block (SPEED turned while the note plays)
+    if rgs is not None:
+        rg = rgs[0]
     arh, arg = abs(rh), abs(rg)
     wrap = hi - lo if loop else 0
     clo, chi = (0, frames - 1) if loop else (lo, hi - 1)
@@ -343,6 +350,9 @@ def stretch(
 
     for b in range(blocks):
         k0 = 32 * b
+        if rgs is not None:
+            rg = rgs[b]
+            arg = abs(rg)
         hi_, gi = h >> 16, g >> 16
         coarse = False
         if n == 0:
@@ -351,8 +361,19 @@ def stretch(
             sp = queue[0] if queue else bound
             kind = "onset" if queue else ("wrap" if wrap else "end")
             dist_g = (sp - gi) * d
-            if wsync and dist_g > (arg >> lwsh) + (arg >> 11):
+            if wsync == 2 and dist_g > (arg >> lwsh) + (arg >> 11):
                 wsync = 0
+            elif wsync == 1 and dist_g > arg >> 10:
+                # the head is at the entry and the grid is not: it slowed under the wrap's splice, and wraps here with the head
+                g, gi, wsync = entry << 16, entry, 0
+                dist_g = (sp - gi) * d
+                if splices is not None:
+                    splices.append((k0, "snap", entry))
+            owed = wsync == 3
+            if (
+                owed
+            ):  # the grid wrapped under another splice: the wrap's splice starts now
+                sp, kind, dist_g, wsync = bound, "wrap", 0, 0
             started = wtrig = False
             if kind == "onset":
                 if dist_g <= (arg >> 10) + (arg >> 12):
@@ -364,9 +385,12 @@ def stretch(
             elif kind == "wrap" and not wsync:
                 avail = (entry - clo) if d > 0 else (chi - entry)
                 if avail > arh >> lwsh:
-                    if dist_g <= (arg >> lwsh) + (arg >> 11):
-                        m = -(rh * lw)
-                        start("wrap", k0, entry + (m >> 16), m & 0xFFFF, lw, WRAP_LIFT)
+                    # a wrap that is late for its splice (another splice ran, or the grid sped up) waits for an onset's splice
+                    late = dist_g < (arg >> lwsh) - (arg >> 11)
+                    wl, wsh = (SYNC, 10) if late else (lw, lwsh)
+                    if dist_g <= (arg >> wsh) + (arg >> 11):
+                        m = -(rh * wl)
+                        start("wrap", k0, entry + (m >> 16), m & 0xFFFF, wl, WRAP_LIFT)
                         started = True
                 elif dist_g <= arg >> 11:
                     start("wrap", k0, entry, 0, lw, F32(0), True)
@@ -380,7 +404,7 @@ def stretch(
                 )
                 if started:
                     scan, valid, refr, queue = entry, 0, REFR, []
-                    P, hold, stage, wsync = entry, HOLD, 0, 1
+                    P, hold, stage, wsync = entry, HOLD, 0, 2 if owed else 1
             if started:
                 pass
             elif stage == 3 and wmode:
@@ -398,7 +422,7 @@ def stretch(
                         length = 64
                     start("wrap", k0, TS, h & 0xFFFF, length, li)
                     scan, valid, refr, queue = entry, 0, REFR, []
-                    P, hold, wsync = entry, HOLD, 1
+                    P, hold, wsync = entry, HOLD, 2
             elif stage == 3:
                 stage = 0
                 _, length, li = o["classes"][cls]
@@ -565,6 +589,7 @@ def stretch(
         # 32 samples
         hs, ts_, ws = (np.zeros(32, np.int64) for _ in range(3))
         count = 32
+        g0 = g >> 16
         for i in range(32):
             hs[i] = h
             if n:
@@ -588,6 +613,14 @@ def stretch(
             elif not lo <= g >> 16 < hi:
                 count, ending = i + 1, b
                 break
+
+        # the grid wrapped in this block (it came back behind its start): the wrap's splice is done, or owed when none was started
+        # (the grid was inside the region: a turn of START or LEN did not move the region off it)
+        if wrap and ((g >> 16) - g0) * d < 0:
+            if wsync == 1:
+                wsync = 2
+            elif wsync == 0 and lo <= g0 < hi:
+                wsync = 3
 
         def read(pos):
             i = pos >> 16

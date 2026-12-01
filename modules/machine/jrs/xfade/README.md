@@ -64,6 +64,11 @@ follows it step by step and the rig compares them.
   to the audio before the loop's start so that the start is whole and on time (no audio there, as at STRT 0: the start comes in at full
   level while the old head fades out). Any other loop joins its end to its start through the search, in phase. XFD sets the wrap's
   splice: 256 samples at 0, 512 below 64, else 1024 (the search's splice is at least that).
+- **SPEED turned while a loop plays.** The grid keeps its place in the loop and runs on at the new speed, so no hit is skipped or
+  played again; the loop is back on the bar at the next trig. A wrap is spliced once whatever the grid does meanwhile: a grid that
+  slows after the wrap's splice has started wraps when the head reaches the loop's start (the hit that already sounds is the
+  downbeat), and a wrap the grid reaches early (it sped up, or another splice still ran) takes an onset's 64-sample splice as soon
+  as it can.
 - One-shots end when the grid leaves the region. STRT, LEN and PLAY are live (a grid outside a new region moves into it, the head
   follows through a search), and a SPEED p-locked on from 0 starts the stretch at the cursor.
 

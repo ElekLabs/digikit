@@ -170,7 +170,11 @@
 //   an onset (a detector reads hops of the left plane ahead of the cursors and queues the starts of sudden rises): when the grid is
 //     64 samples before it, t starts 64 samples of head frames before it, so every hit plays once, from its attack, on time;
 //   a loop's wrap: the same to the loop's entry, over 256, 512 or 1024 samples by XFD, when the loop starts on an attack, else the
-//     search below around the grid one loop back, which joins the loop's end to its start in phase;
+//     search below around the grid one loop back, which joins the loop's end to its start in phase. XFADE_ST_WSYNC follows it, so that
+//     a wrap is spliced once whatever SPEED does meanwhile: 0 none, 1 spliced and the grid still before the bound (a grid that is
+//     not at the bound when the head reaches the entry slowed down: it wraps there, with the head), 2 the grid has wrapped (0 once it
+//     is clear of the bound; a search's wrap starts here), 3 the grid wrapped with no splice (another one ran while it sped up): the
+//     wrap's splice starts at once. A wrap that is late for its splice waits and takes an onset's, 64 samples;
 //   a head too far from the grid (or about to pass the next onset or the region's end before the grid): a search over two blocks picks
 //     the start near the grid whose audio correlates best with what the head plays next (coarse: XFADE_CO_N starts 16 frames apart,
 //     XFADE_CO_PTS points 16 frames apart, normalised by a running energy; fine: 17 starts a frame apart), inside the window between the
@@ -207,6 +211,7 @@
 #define XW_T0 44
 #define XW_T1 48
 #define XW_T2 52
+#define XW_OWED 56
 
 // One channel of a stretch read (L: plane I1, R: plane I5): F4 = a + f (b - a) at frame R7, neighbor R12, fraction F13. Clobbers R4, R6.
 #define XFADE_ST_READ_L \
@@ -931,6 +936,7 @@ _xfade_st_fwd:
     DM(_xfade_wv + XW_BOUND) = R3;
     R0 = 0;
     DM(_xfade_wv + XW_COARSE) = R0;
+    DM(_xfade_wv + XW_OWED) = R0;
     R0 = DM(XFADE_ST_SPL, I3);
     R0 = PASS R0;
     IF NE JUMP _xfade_st_detect;          // a splice runs: no decision
@@ -960,10 +966,14 @@ _xfade_st_sp:
     R9 = R7 - R10;
     R15 = PASS R15;
     IF LT R9 = -R9;
-    // the wrap's splice is done once the grid is far from the bound again
+    // the wrap's splice is done once the grid has wrapped (2) and is far from the bound again
     R0 = DM(XFADE_ST_WSYNC, I3);
     R0 = PASS R0;
     IF EQ JUMP _xfade_st_kind;
+    R4 = 2;
+    COMP(R0, R4);
+    IF GT JUMP _xfade_st_owed;
+    IF LT JUMP _xfade_st_slowed;
     R4 = DM(_xfade_wv + XW_LWSH);
     R4 = -R4;
     R6 = LSHIFT R13 BY R4;
@@ -973,6 +983,34 @@ _xfade_st_sp:
     IF LE JUMP _xfade_st_kind;
     R0 = 0;
     DM(XFADE_ST_WSYNC, I3) = R0;
+    JUMP _xfade_st_kind;
+_xfade_st_slowed:
+    // spliced, the head is at the entry and the grid more than 64 samples before the bound: it slowed under the splice, and wraps here
+    R4 = LSHIFT R13 BY -10;
+    COMP(R9, R4);
+    IF LE JUMP _xfade_st_kind;
+    R10 = PASS R2;
+    DM(XFADE_ST_G_IDX, I3) = R10;
+    DM(_xfade_wv + XW_GI) = R10;
+    R0 = 0;
+    DM(XFADE_ST_G_FRAC, I3) = R0;
+    DM(XFADE_ST_WSYNC, I3) = R0;
+    R9 = R7 - R10;
+    R15 = PASS R15;
+    IF LT R9 = -R9;
+    JUMP _xfade_st_kind;
+_xfade_st_owed:
+    // the grid wrapped with no splice: the wrap's is due now, whatever the queue holds
+    R0 = 0;
+    DM(XFADE_ST_WSYNC, I3) = R0;
+    R4 = DM(XFADE_ST_LENW, I3);
+    R4 = PASS R4;
+    IF EQ JUMP _xfade_st_kind;            // no loop any more
+    R0 = 1;
+    DM(_xfade_wv + XW_OWED) = R0;
+    R7 = PASS R3;
+    R8 = 1;
+    R9 = 0;
 _xfade_st_kind:
     R8 = PASS R8;
     IF NE JUMP _xfade_st_bound;
@@ -1030,9 +1068,25 @@ _xfade_st_bound:
     IF LE JUMP _xfade_st_wrap_add;
     R0 = LSHIFT R13 BY R6;
     R4 = LSHIFT R13 BY -11;
+    R11 = R0 - R4;
+    COMP(R9, R11);
+    IF GE JUMP _xfade_st_wrap_due;
+    // late for the splice (another one ran, or the grid sped up): the wrap waits for an onset's splice, 64 samples
+    R6 = -10;
+    R0 = LSHIFT R13 BY R6;
     R0 = R0 + R4;
     COMP(R9, R0);
     IF GT JUMP _xfade_st_wtrig;
+    R0 = 64;
+    DM(_xfade_wv + XW_LW) = R0;
+    R0 = 0x3c800000;                      // 1 / 64
+    DM(_xfade_wv + XW_LWINV) = R0;
+    JUMP _xfade_st_wrap_t;
+_xfade_st_wrap_due:
+    R0 = R0 + R4;
+    COMP(R9, R0);
+    IF GT JUMP _xfade_st_wtrig;
+_xfade_st_wrap_t:
     R0 = -R15;
     R4 = ASHIFT R0 BY R6;
     R12 = R2 + R4;                        // t: L samples of head frames before the entry
@@ -1057,6 +1111,9 @@ _xfade_st_wrap_add:
     R11 = 0;
 _xfade_st_wrapped:
     CALL _xfade_wrap_reset;
+    R0 = DM(_xfade_wv + XW_OWED);         // 1: spliced before the grid's wrap, 2: after it (an owed one)
+    R0 = R0 + 1;
+    DM(XFADE_ST_WSYNC, I3) = R0;
     R0 = DM(_xfade_wv + XW_LW);
     R0 = R0 + 1;
     R4 = DM(_xfade_wv + XW_LWINV);
@@ -1967,6 +2024,37 @@ _xfade_st_zero:
     R8 = R8 - 1;
     IF NE JUMP _xfade_st_zero;
 _xfade_st_store:
+    // a loop's grid that ends the block behind where it started has wrapped: the wrap's splice is done (1 to 2), or owed when there
+    // was none and the grid started inside the region (3; a turn of START or LEN that moved the region off the grid owes none)
+    R0 = DM(XFADE_ST_LENW, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_st_stored;
+    R4 = DM(_xfade_wv + XW_GI);
+    R0 = R10 - R4;
+    R6 = DM(XFADE_ST_RATE, I3);
+    R6 = PASS R6;
+    IF LT R0 = -R0;
+    R0 = PASS R0;
+    IF GE JUMP _xfade_st_stored;
+    R6 = 2;
+    R0 = DM(XFADE_ST_WSYNC, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_st_unspliced;
+    R12 = 1;
+    COMP(R0, R12);
+    IF NE JUMP _xfade_st_stored;
+    JUMP _xfade_st_wsync;
+_xfade_st_unspliced:
+    R0 = DM(XFADE_ST_LO, I3);
+    COMP(R4, R0);
+    IF LT JUMP _xfade_st_stored;
+    R0 = DM(XFADE_ST_HI, I3);
+    COMP(R4, R0);
+    IF GE JUMP _xfade_st_stored;
+    R6 = 3;
+_xfade_st_wsync:
+    DM(XFADE_ST_WSYNC, I3) = R6;
+_xfade_st_stored:
     DM(XFADE_ST_INDEX, I3) = R1;
     R2 = LSHIFT R2 BY -16;
     DM(XFADE_ST_FRAC, I3) = R2;
@@ -2003,7 +2091,7 @@ _xfade_hop_pt: R11 = PASS R4;
     RTS;
 
 // A loop's wrap is spliced: the detector starts over at the entry, which counts as the last onset; HOLD runs, and no other wrap splice
-// starts until the grid has wrapped. Clobbers R0.
+// starts until the grid is clear of the bound (WSYNC 2: a search's wrap; the timed one sets its own). Clobbers R0.
 _xfade_wrap_reset:
     R0 = DM(_xfade_wv + XW_ENTRY);
     DM(XFADE_ST_SCAN, I3) = R0;
@@ -2016,7 +2104,7 @@ _xfade_wrap_reset:
     DM(XFADE_ST_REFR, I3) = R0;
     R0 = XFADE_HOLD;
     DM(XFADE_ST_HOLD, I3) = R0;
-    R0 = 1;
+    R0 = 2;
     DM(XFADE_ST_WSYNC, I3) = R0;
     RTS;
 

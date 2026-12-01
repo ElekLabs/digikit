@@ -1472,3 +1472,135 @@ atol = 1e-6
 kind = "instructions"
 of = "steady"
 max = 10926
+
+# SPEED turned while the break's loop plays (rig_refs_gen.py SPEED_TURNS): a wrap is spliced once, whatever the grid does meanwhile.
+# The grid slows after the wrap's splice has started: no second splice when it reaches the bound (the kick twice)
+[[case]]
+name = "SPEED turned down between a drum loop's wrap splice and its wrap plays the kick once"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 0, start = 8192, length = 19456, speed = 24576 }
+blocks = 275
+
+[[case.step]]
+trigger = false
+params = { play = 512, crossfade = 0, start = 8192, length = 19456, speed = 8192 }
+blocks = 425
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/speed-down-at-wrap.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/speed-down-at-wrap.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+# the grid speeds up and wraps while a search's splice runs: the wrap's splice follows it at once (the loop's tail for a whole pass)
+[[case]]
+name = "SPEED turned up so that the grid wraps under a running splice still wraps the drum loop onto its kick"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 0, start = 8192, length = 19456, speed = 8192 }
+blocks = 1105
+
+[[case.step]]
+trigger = false
+params = { play = 512, crossfade = 0, start = 8192, length = 19456, speed = 24576 }
+blocks = 215
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/speed-up-at-wrap.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/speed-up-at-wrap.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+# the grid slows under the wrap's splice (XFD 64): it wraps when the head reaches the kick, so the hits after it are found in time
+[[case]]
+name = "SPEED turned down under a drum loop's 1024-sample wrap splice wraps the grid with the kick"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 512, crossfade = 16384, start = 8192, length = 19456, speed = 24576 }
+blocks = 255
+
+[[case.step]]
+trigger = false
+params = { play = 512, crossfade = 16384, start = 8192, length = 19456, speed = 8192 }
+blocks = 545
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/speed-down-in-wrap.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/speed-down-in-wrap.f32"
+channel = "right"
+atol = 1e-6
+
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926

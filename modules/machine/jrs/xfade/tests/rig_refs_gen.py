@@ -88,6 +88,17 @@ PERCUSSIVE = [
     ("chord-fast", "chord", 3, 80, 0, 32512, 0, 354),
 ]
 
+# SPEED turned while the break's loop plays (FWD.L over [3780, 12756), a kick at its start): (table name, XFD word, SPEED unit and blocks
+# before the turn, SPEED unit and blocks after it, the wraps' splices, the grid's own wraps where it slowed under a splice).
+#   speed-down-at-wrap: the grid slows in the 256 samples between the wrap's splice and the wrap. One splice, not a second at the bound.
+#   speed-up-at-wrap: the grid speeds up and wraps under a running splice. The wrap is spliced as soon as that one ends.
+#   speed-down-in-wrap: the grid slows under the wrap's 1024-sample splice. It wraps with the head, when the kick sounds.
+SPEED_TURNS = [
+    ("speed-down-at-wrap", 0, 96, 275, 32, 425, 2, 1),
+    ("speed-up-at-wrap", 0, 32, 1105, 96, 215, 3, 0),
+    ("speed-down-in-wrap", 16384, 96, 255, 32, 545, 2, 1),
+]
+
 
 def generate(check: bool) -> None:
     sys.path.insert(0, str(HERE))
@@ -271,5 +282,34 @@ def generate(check: bool) -> None:
             assert late <= 2 and attack >= -1, f"{name}: {late} ms, {attack} dB"
         else:
             print(f"{name}: {counts}")
+        assert np.all(np.isfinite(table)) and np.max(np.abs(table)) < 1
+        write(out / f"{name}.f32", table, check)
+
+    # SPEED turned at a loop's wrap: every pass of the loop starts with one splice to the kick (the model's splice log), and the hits
+    # before the turn and after it play (the wrap count is the kicks).
+    plane = planes["break"]
+    lo, hi = m.frames_of(8192, len(plane)), m.frames_of(8192 + 19456, len(plane))
+    for name, xw, u0, n0, u1, n1, wraps, snaps in SPEED_TURNS:
+        splices = []
+        rates = [m.speed_rate(u0)] * n0 + [m.speed_rate(u1)] * n1
+        table = m.stretch(
+            plane,
+            lo,
+            hi,
+            m.rate_of(60),
+            rates,
+            len(rates),
+            loop=True,
+            xfd=xw,
+            splices=splices,
+        )
+        found = [s for s in splices if s[1] == "wrap"]
+        slowed = [s for s in splices if s[1] == "snap"]
+        print(
+            f"{name}: wraps at {[s[0] for s in found]}, the grid's own at {[s[0] for s in slowed]}"
+        )
+        assert len(found) == wraps and len(slowed) == snaps, (
+            f"{name}: {len(found)} wrap splices, {len(slowed)} grid wraps"
+        )
         assert np.all(np.isfinite(table)) and np.max(np.abs(table)) < 1
         write(out / f"{name}.f32", table, check)

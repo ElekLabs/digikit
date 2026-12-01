@@ -129,8 +129,13 @@ runtimeTests(
       const top = Math.max(...rms);
       const onsets: number[] = [];
       let quiet = 10; // the press starts the first burst
+      let armed = false; // 100 ms of quiet arm an onset; a window the burst only starts in (under 0.3 of the top) keeps it armed
       rms.forEach((r, k) => {
-        if (r > 0.3 * top && quiet >= 10) onsets.push(cap.pressedAt! + k * win);
+        armed ||= quiet >= 10;
+        if (r > 0.3 * top && armed) {
+          onsets.push(cap.pressedAt! + k * win);
+          armed = false;
+        }
         quiet = r < 0.05 * top ? quiet + 1 : 0;
       });
       await turnTo('ENC B', 26, 3 << 8);
