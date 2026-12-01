@@ -25,6 +25,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    env:
+      # mise verifies tool releases through the GitHub API; without a token the shared runners hit its rate limit (403)
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7.0.1
       - run: sudo apt-get update && sudo apt-get install -y libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev libasound2-dev pkg-config flex bison texinfo clang make xz-utils

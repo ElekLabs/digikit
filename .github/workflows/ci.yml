@@ -28,6 +28,8 @@ jobs:
       # no shared cache server and no other build on a runner: the gate neither asks the cache server nor takes the bench lock
       DIGI_NX_REMOTE: '0'
       BENCHLOCK: '0'
+      # mise verifies tool releases through the GitHub API; without a token the shared runners hit its rate limit (403)
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       # fetch-depth 0: `nx affected` diffs against the base commit
       - uses: actions/checkout@v7.0.1
