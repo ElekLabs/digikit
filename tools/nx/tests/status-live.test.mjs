@@ -16,9 +16,9 @@ const PS = `  10     1   0.0  1000 05:00 node /lanes/alpha/tools/nx/nx.mjs run-m
   13     1  70.0  2000 09:00 digi-emud --orphan
   14    10  10.0  2000 00:20 node other`;
 const ENVPS = `  10 ttys001 node /lanes/alpha/tools/nx/nx.mjs run-many HOME=/x
-  11 ?? /bin/sh -c vitest run NX_TASK_TARGET_PROJECT=core/fx NX_TASK_TARGET_TARGET=test-device--dn2 SECRET=nope
-  12 ?? node vitest worker NX_TASK_TARGET_PROJECT=core/fx NX_TASK_TARGET_TARGET=test-device--dn2
-  13 ?? digi-emud --orphan NX_TASK_TARGET_PROJECT=core/old NX_TASK_TARGET_TARGET=test-device--dn2
+  11 ?? /bin/sh -c vitest run NX_TASK_TARGET_PROJECT=core/fx NX_TASK_TARGET_TARGET=test-device--devx SECRET=nope
+  12 ?? node vitest worker NX_TASK_TARGET_PROJECT=core/fx NX_TASK_TARGET_TARGET=test-device--devx
+  13 ?? digi-emud --orphan NX_TASK_TARGET_PROJECT=core/old NX_TASK_TARGET_TARGET=test-device--devx
   14 ?? node other NX_TASK_TARGET_PROJECT=core/lint NX_TASK_TARGET_TARGET=lint`;
 
 describe('live tasks from the process table', () => {
@@ -28,7 +28,7 @@ describe('live tasks from the process table', () => {
 
   it('groups processes by lane and task, the oldest one gives the start', () => {
     expect(liveTasks({ procs, extra, lanes })).toEqual([
-      { lane: A, id: 'core/fx:test-device--dn2', ageS: 250, pids: 2 },
+      { lane: A, id: 'core/fx:test-device--devx', ageS: 250, pids: 2 },
       { lane: A, id: 'core/lint:lint', ageS: 20, pids: 1 },
     ]);
   });
@@ -65,8 +65,8 @@ describe('live bars in the timeline', () => {
     const progress = { k: 3, n: 9, name: 't', since: T0 };
     const samples = [
       {
-        ...sample(T0, [live('p:test-device--dn2', 30, progress)]),
-        slots: [{ lane: A, target: 'p:test-device--dn2', mode: 'zero', ageS: 30 }],
+        ...sample(T0, [live('p:test-device--devx', 30, progress)]),
+        slots: [{ lane: A, target: 'p:test-device--devx', mode: 'zero', ageS: 30 }],
       },
     ];
     const tasks = mergeTasks({ completed: [], spans: spansFromSamples(samples), now: T0 });
@@ -76,8 +76,8 @@ describe('live bars in the timeline', () => {
 
   it('a task waiting for a slot shows as waiting, not twice', () => {
     const s = {
-      ...sample(T0, [live('p:test-device--dn2', 30)]),
-      waiting: [{ lane: A, target: 'p:test-device--dn2', mode: 'zero', waitedS: 20 }],
+      ...sample(T0, [live('p:test-device--devx', 30)]),
+      waiting: [{ lane: A, target: 'p:test-device--devx', mode: 'zero', waitedS: 20 }],
     };
     const tasks = mergeTasks({ completed: [], spans: spansFromSamples([s]), now: T0 });
     expect(tasks.map((t) => t.state)).toEqual(['waiting']);

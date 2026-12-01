@@ -15,17 +15,17 @@ const facts = (meta: Record<string, unknown>) => ({
 describe('record', () => {
   test('a test with DSP use and a declaration', () => {
     const rec = buildRecord(
-      { run: 'r1', lane: 'lane-a', task: 'p:test-device--x--dn2' },
-      facts({ declared: { device: 'dn2', dsp: 'sharc' }, dspUsage: { used: true, calls: ['pcm.tap'] } }),
+      { run: 'r1', lane: 'lane-a', task: 'p:test-device--x--devx' },
+      facts({ declared: { device: 'devx', dsp: 'sharc' }, dspUsage: { used: true, calls: ['pcm.tap'] } }),
     );
     expect(rec).toMatchObject({
       run: 'r1',
       lane: 'lane-a',
-      task: 'p:test-device--x--dn2',
+      task: 'p:test-device--x--devx',
       start: 1000,
       end: 1251,
       durationMs: 251,
-      device: 'dn2',
+      device: 'devx',
       dspMode: 'sharc',
       dsp: { used: true, calls: ['pcm.tap'] },
     });

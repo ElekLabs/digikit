@@ -34,7 +34,12 @@ export default defineConfig({
     reporters: [
       'default',
       ...(process.env.REGRESSION_JUNIT === '1' || process.env.REGRESSION_JUNIT_FILE
-        ? [['junit', { outputFile: process.env.REGRESSION_JUNIT_FILE ?? '../../out/regression/junit.xml' }] as const]
+        ? [
+            ['junit', { outputFile: process.env.REGRESSION_JUNIT_FILE ?? '../../out/regression/junit.xml' }] as [
+              string,
+              { outputFile: string },
+            ],
+          ]
         : []),
       // Observe-only per-test records (durations, DSP use): tests.jsonl, see docs/TESTING.md "Machine status".
       at('../../packages/test-support/src/test-events/reporter.ts'),
