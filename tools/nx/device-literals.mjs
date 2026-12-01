@@ -8,7 +8,7 @@
 // Binary files (a NUL byte) are skipped and counted.
 //
 // Allowed without a baseline entry:
-//   - devices/**, ports/*.toml, ports/fw/**, the files `patchkit gen` writes under ports/bindings/, and docs/**;
+//   - devices/**, ports/*.toml, ports/fw/**, the files `patchkit gen` writes under ports/bindings/, the files `patchkit sdkgen` writes under sdk/gen/, and docs/**;
 //   - a path with a segment that is, or has a separator-bounded token equal to, a device id or name word (`dt2/`, `device-dt2.inc`,
 //     `foo_dn2.py`, `digitakt/`): per-device adapter sources, single-device RE tools, tests pinned to one device. `digitakt2/` and
 //     `dt2fx.py` are not such tokens;
@@ -89,6 +89,8 @@ export function allowedPath(path, pathRe) {
     path.startsWith('ports/fw/') ||
     // `patchkit gen` writes these from the per-device port files, so their device ids measure nothing (Cargo.toml is hand-written)
     /^ports\/bindings\/(?!rs\/Cargo\.toml$)/.test(path) ||
+    // `patchkit sdkgen` writes sdk/gen/ from devices/*.toml, so its device ids measure nothing
+    path.startsWith('sdk/gen/') ||
     path.startsWith('docs/') ||
     pathRe.test(path)
   );
