@@ -93,6 +93,23 @@ export function budget(work, override) {
   return { budget: b, tasks, nxTasks, workers, threads, jobs };
 }
 
+// Nextest threads of one Rust test task, by the size of the run. A run of at most NARROW_RUN tasks has the machine
+// to itself and splits the budget between them; a wide run keeps WIDE_THREADS (many tasks share the budget).
+// `tasks` is the launcher's estimate from the invocation (nx.mjs runSize), Infinity when it cannot tell.
+// DIGI_NEXTEST_THREADS (positive integer) overrides.
+export const WIDE_THREADS = 2;
+export const NARROW_RUN = 3;
+export function nextestThreads(b, tasks, override) {
+  if (override !== undefined && override !== '') {
+    const n = Number(override);
+    if (!Number.isInteger(n) || n < 1)
+      throw new Error(`DIGI_NEXTEST_THREADS must be a positive integer, got ${override}`);
+    return n;
+  }
+  if (!Number.isFinite(tasks) || tasks > NARROW_RUN) return WIDE_THREADS;
+  return Math.max(WIDE_THREADS, Math.floor(b / Math.max(1, tasks)));
+}
+
 // Dry computation: how many tasks start at once on `cores` cores with `slots` slots, from `sharc` coupled and `zero`
 // zero-DSP tasks. Coupled tasks are served first (emu-slot.mjs priority), so they take their cores before the zero ones.
 export function startAtOnce({ sharc = 0, zero = 0 }, cores, slots) {

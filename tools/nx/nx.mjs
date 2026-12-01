@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { MODE_CORES, budget, workCores } from './resources.mjs';
+import { MODE_CORES, budget, nextestThreads, workCores } from './resources.mjs';
 import { NxCompactor } from './failures.mjs';
 
 export function runsTasks(args) {
@@ -26,6 +26,29 @@ export const LIGHT_TARGETS = new Set([
   'build:ui',
   'python-checks',
 ]);
+
+// Tasks a run starts, from the invocation alone: `run P:T` is one; run-many with explicit projects (no pattern, tag or
+// exclusion) and targets is projects x targets; anything else (affected, all projects, tags) is unknown (Infinity).
+export function runSize(args) {
+  const first = args[0];
+  const spec = first === 'run' ? args[1] : first;
+  if ((first === 'run' || first?.includes(':')) && spec?.includes(':') && !spec.startsWith('-')) return 1;
+  if (first !== 'run-many') return Infinity;
+  const flag = (names) => {
+    for (let i = 0; i < args.length; i++) {
+      for (const name of names) {
+        if (args[i] === name) return args[i + 1];
+        if (args[i].startsWith(`${name}=`)) return args[i].slice(name.length + 1);
+      }
+    }
+    return undefined;
+  };
+  const projects = flag(['-p', '--projects'])?.split(',').filter(Boolean);
+  const targets = targetsOf(args);
+  if (!projects?.length || !targets.length) return Infinity;
+  if (projects.some((p) => /[*!~]|^tag:/.test(p)) || flag(['--exclude'])) return Infinity;
+  return projects.length * targets.length;
+}
 
 function targetsOf(args) {
   for (let i = 0; i < args.length; i++) {
@@ -96,7 +119,12 @@ function main() {
   env.REGRESSION_JOBS ??= String(b.workers);
   env.DIGI_JOBS ??= String(b.jobs);
   env.CARGO_BUILD_JOBS ??= String(b.budget);
-  env.NEXTEST_TEST_THREADS ??= String(b.threads);
+  try {
+    env.NEXTEST_TEST_THREADS ??= String(nextestThreads(b.budget, runSize(args), process.env.DIGI_NEXTEST_THREADS));
+  } catch (error) {
+    console.error(`nx: ${error.message}`);
+    process.exit(2);
+  }
 
   let command = ['pnpm', 'exec', 'nx', ...args];
   if (runsTasks(args)) {
@@ -119,7 +147,7 @@ function main() {
         ...command,
       ];
     console.error(
-      `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${b.budget} cargo jobs${remote ? ', remote' : ''}`,
+      `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${b.budget} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
     );
   }
   const compact = compactArgs(args, process.env);
