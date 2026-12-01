@@ -1,6 +1,6 @@
 //! The reload of a service and its consumers through the manager (`Rt::reload_closure`): the live job's one step for a service file. The manager takes the consumers and the
 //! service down, the service comes up from the new file and the consumers come back (`PackageManager::reload`). The new file was checked first (`Loader::provider_check`), the
-//! services number the keys again before the first consumer starts (`ProviderHost::services_up`), and nothing here has a rollback: a failure after the take-down leaves the
+//! services number the keys again before the first consumer starts (`PackageCode::services_up`), and nothing here has a rollback: a failure after the take-down leaves the
 //! closure down (the job reports it as torn).
 use super::codes::code_of;
 use super::rt::Rt;
@@ -11,7 +11,7 @@ use crate::package::loader::{records, Images, PhaseKind, Registry, TABLE_MAX};
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::{MAX_MODULES, REC_MAX};
-use dkrt_lifecycle::{LifecycleError, Report, State};
+use dkrt_lifecycle::{LifecycleError, OperationReport, State};
 use dkrt_sdk::*;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
@@ -197,7 +197,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 // an attach was refused or did not end, and the manager took the closure down: the reload did not end well
                 return self.reload_end(Err(LifecycleError::NotLive { package: id }), rec, &[]);
             }
-            return self.reload_end(Ok(Report::default()), rec, &[]);
+            return self.reload_end(Ok(OperationReport::default()), rec, &[]);
         }
         if !is_service_rec(rec) || !m.live().contains(id) {
             return E_NOT_FOUND;
@@ -310,7 +310,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// The end of one call of the reload: the code, and whether a restore keeps the rest pending.
     unsafe fn reload_end(
         &mut self,
-        out: Result<Report, LifecycleError>,
+        out: Result<OperationReport, LifecycleError>,
         root: usize,
         members: &[usize],
     ) -> i32 {

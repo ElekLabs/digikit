@@ -5,12 +5,16 @@
 extern crate std;
 pub mod contract;
 mod driver;
+mod fake_clock;
+mod fake_rows;
 pub mod hook_context;
 mod pool;
 mod provider_driver;
 pub mod routes;
 mod storage;
 mod subject;
+#[cfg(test)]
+mod table_contract;
 use core::cell::{Cell, RefCell};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::DspState;
@@ -20,6 +24,8 @@ use dkrt_link::fake::{link, FakeLink};
 use dkrt_link::Link;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 pub use driver::{Driver, Subject};
+pub use fake_clock::FakeClock;
+pub use fake_rows::{FakeRows, Write};
 pub use provider_driver::{
     provider_contract, start_boxed, Provided, ProviderDriver, Recipe, RowBuilder, Started,
 };
@@ -31,7 +37,7 @@ pub use subject::subject;
 
 /// One call the service made, in order.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Call {
+pub enum ServiceCall {
     /// A word written to firmware memory by address (`FwMem::wr`): the rows and tables of the image. The fake keeps them (`FwMem::rd` reads them back).
     Wr(u32, u32),
     /// A byte written to firmware memory by address (`FwMem::wr8`).
@@ -147,7 +153,7 @@ struct FakeJob {
 pub struct FakeCore {
     /// The firmware words written so far, by address.
     pub mem: RefCell<std::collections::BTreeMap<u32, u32>>,
-    pub calls: RefCell<Vec<Call>>,
+    pub calls: RefCell<Vec<ServiceCall>>,
     pub source: Cell<u8>,
     /// The module `CoreApi::module_of` names for any context: record index + 1 of the code that runs (0: none).
     pub running: Cell<u8>,
@@ -318,7 +324,7 @@ impl FakeCore {
             dsp,
         }
     }
-    pub fn calls(&self) -> Vec<Call> {
+    pub fn calls(&self) -> Vec<ServiceCall> {
         self.calls.borrow().clone()
     }
     /// One UI pass and one worker step, as the runtime's job queue runs them: a job whose last step ended, or that was cancelled, gets its `done` (status
@@ -354,14 +360,14 @@ impl FakeCore {
     pub fn jobs_queued(&self) -> usize {
         self.jobs.borrow().len()
     }
-    fn rec(&self, c: Call) {
+    fn rec(&self, c: ServiceCall) {
         self.calls.borrow_mut().push(c);
     }
     /// The two bytes of `v` at `a` (high byte first) into the words that hold them; one recorded call.
     fn put16(&self, a: u32, v: u32) {
         self.put_byte(a, v >> 8);
         self.put_byte(a + 1, v);
-        self.rec(Call::Wr16(a, v as u16));
+        self.rec(ServiceCall::Wr16(a, v as u16));
     }
     /// The low byte of `v` into the word that holds the byte at `a`.
     fn put_byte(&self, a: u32, v: u32) {
@@ -378,7 +384,7 @@ impl dkrt_abi::mem::FwMem for FakeCore {
     }
     unsafe fn wr(&self, a: u32, v: u32) {
         self.mem.borrow_mut().insert(a, v);
-        self.rec(Call::Wr(a, v));
+        self.rec(ServiceCall::Wr(a, v));
     }
     /// The memory is a map of big-endian words by aligned address: a byte is part of the word at `a & !3`.
     unsafe fn rd8(&self, a: u32) -> u32 {
@@ -386,7 +392,7 @@ impl dkrt_abi::mem::FwMem for FakeCore {
     }
     unsafe fn wr8(&self, a: u32, v: u32) {
         self.put_byte(a, v);
-        self.rec(Call::Wr8(a, v as u8));
+        self.rec(ServiceCall::Wr8(a, v as u8));
     }
     unsafe fn rd16(&self, a: u32) -> i32 {
         ((((self.rd8(a) << 8) | self.rd8(a + 1)) as u16) as i16) as i32
@@ -401,7 +407,7 @@ impl dkrt_abi::mem::FwMem for FakeCore {
         if a == 0 {
             return 0;
         }
-        self.rec(Call::Fw {
+        self.rec(ServiceCall::Fw {
             addr: a,
             args: args.to_vec(),
         });
@@ -502,7 +508,7 @@ impl CoreApi for FakeCore {
         -1
     }
     unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32 {
-        self.rec(Call::SettingsPut(key.to_vec(), value.to_vec()));
+        self.rec(ServiceCall::SettingsPut(key.to_vec(), value.to_vec()));
         let r = self.put_result.get();
         if r == 0 {
             let mut s = self.settings.borrow_mut();
@@ -562,7 +568,7 @@ impl CoreApi for FakeCore {
         }
     }
     unsafe fn log(&self, kind: u16, flags: u16, args: [u32; 5]) {
-        self.rec(Call::Log { kind, flags, args })
+        self.rec(ServiceCall::Log { kind, flags, args })
     }
     fn current_source(&self) -> u8 {
         self.source.get()
@@ -574,7 +580,7 @@ impl CoreApi for FakeCore {
         done: Option<JobDoneFn>,
         ctx: *mut u8,
     ) -> i32 {
-        self.rec(Call::JobPost { owner });
+        self.rec(ServiceCall::JobPost { owner });
         let id = self.next_job.get() + 1;
         self.next_job.set(id);
         self.jobs.borrow_mut().push(FakeJob {
@@ -589,7 +595,7 @@ impl CoreApi for FakeCore {
         id as i32
     }
     unsafe fn job_cancel(&self, owner: u8, id: u32) -> i32 {
-        self.rec(Call::JobCancel { owner, id });
+        self.rec(ServiceCall::JobCancel { owner, id });
         match self
             .jobs
             .borrow_mut()
@@ -613,7 +619,7 @@ impl CoreApi for FakeCore {
             .map_or(core::ptr::null(), |(_, w)| w.as_ptr())
     }
     fn link_set(&self, slot: Slot, value: u32) {
-        self.rec(Call::Set { slot, value });
+        self.rec(ServiceCall::Set { slot, value });
         self.link.borrow_mut().set(slot, value)
     }
     fn link_confirmed(&self, slot: Slot) -> Option<u32> {

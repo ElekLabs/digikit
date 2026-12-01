@@ -847,7 +847,7 @@ fn a_removal_writes_missing_only_when_a_voice_row_is_parked_and_a_busy_loader_is
             .borrow()
             .iter()
             .filter_map(|c| match c {
-                dkrt_test_support::Call::Log { kind, args, .. }
+                dkrt_test_support::ServiceCall::Log { kind, args, .. }
                     if *kind == dkrt_sdk::logk::MACHINE_TYPE_EVICTED =>
                 {
                     Some(args[2])
@@ -955,7 +955,7 @@ fn a_real_load_takes_the_row_of_a_placeholder_and_the_number_is_parked_again_whe
         .borrow()
         .iter()
         .filter_map(|c| match c {
-            dkrt_test_support::Call::Log { kind, args, .. }
+            dkrt_test_support::ServiceCall::Log { kind, args, .. }
                 if *kind == dkrt_sdk::logk::MACHINE_TYPE_EVICTED =>
             {
                 Some((args[1], args[2]))
@@ -1056,7 +1056,7 @@ fn the_parked_rows_of_absent_numbers_are_bounded_by_the_free_rows_and_no_pass_ru
             .borrow()
             .iter()
             .filter_map(|c| match c {
-                dkrt_test_support::Call::Log { kind, args, .. }
+                dkrt_test_support::ServiceCall::Log { kind, args, .. }
                     if *kind == dkrt_sdk::logk::MACHINE_TYPE_EVICTED =>
                 {
                     Some((args[1], args[2]))

@@ -1,29 +1,30 @@
 use super::{
-    FakeHost, FakeInstaller, FakeLinker, FakeManifest, FakePlacer, Pkg, Probe, RecordingTrace,
+    FakeInstaller, FakeLinker, FakeManifest, FakePackageCode, FakePackageMemory, Pkg, Probe,
+    RecordingTrace,
 };
-use crate::{PackageManager, Traced};
+use crate::{PackageManager, TracedSeam};
 use dkrt_abi::provider::Limit;
 use std::vec::Vec;
 
 /// A package manager over the fakes.
 pub type FakeManager =
-    PackageManager<FakeManifest, FakePlacer, FakeLinker, FakeInstaller, FakeHost>;
+    PackageManager<FakeManifest, FakePackageMemory, FakeLinker, FakeInstaller, FakePackageCode>;
 
 /// A package manager over the fakes with every seam traced to a [`RecordingTrace`].
 pub type TracedManager = PackageManager<
     FakeManifest,
-    Traced<FakePlacer, RecordingTrace>,
-    Traced<FakeLinker, RecordingTrace>,
-    Traced<FakeInstaller, RecordingTrace>,
-    Traced<FakeHost, RecordingTrace>,
+    TracedSeam<FakePackageMemory, RecordingTrace>,
+    TracedSeam<FakeLinker, RecordingTrace>,
+    TracedSeam<FakeInstaller, RecordingTrace>,
+    TracedSeam<FakePackageCode, RecordingTrace>,
 >;
 
 /// The passes an attach may stay pending in the fake worlds.
 pub const ATTACH_LIMIT: u32 = 5;
 
 /// The fake host of `pkgs`: each service declares the pools of its [`Pkg`].
-fn host_of(pkgs: &[Pkg], probe: &Probe) -> FakeHost {
-    let mut host = FakeHost::new(probe.clone());
+fn host_of(pkgs: &[Pkg], probe: &Probe) -> FakePackageCode {
+    let mut host = FakePackageCode::new(probe.clone());
     for p in pkgs {
         let declared: Vec<_> = p
             .resources
@@ -46,7 +47,7 @@ pub fn manager(pkgs: &[Pkg]) -> (FakeManager, Probe) {
     let probe = Probe::default();
     let pm = PackageManager::new(
         FakeManifest::new(pkgs).with_probe(probe.clone()),
-        FakePlacer::new(probe.clone()),
+        FakePackageMemory::new(probe.clone()),
         FakeLinker::new(probe.clone()),
         FakeInstaller::new(probe.clone()),
         host_of(pkgs, &probe),
@@ -62,10 +63,10 @@ pub fn traced_manager(pkgs: &[Pkg]) -> (TracedManager, Probe, RecordingTrace) {
     let trace = RecordingTrace::default();
     let pm = PackageManager::new(
         FakeManifest::new(pkgs).with_probe(probe.clone()),
-        Traced::new(FakePlacer::new(probe.clone()), trace.clone()),
-        Traced::new(FakeLinker::new(probe.clone()), trace.clone()),
-        Traced::new(FakeInstaller::new(probe.clone()), trace.clone()),
-        Traced::new(host_of(pkgs, &probe), trace.clone()),
+        TracedSeam::new(FakePackageMemory::new(probe.clone()), trace.clone()),
+        TracedSeam::new(FakeLinker::new(probe.clone()), trace.clone()),
+        TracedSeam::new(FakeInstaller::new(probe.clone()), trace.clone()),
+        TracedSeam::new(host_of(pkgs, &probe), trace.clone()),
         ATTACH_LIMIT,
     )
     .expect("the fake packages form a graph");

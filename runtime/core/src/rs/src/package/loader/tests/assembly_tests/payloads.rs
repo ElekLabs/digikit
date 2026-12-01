@@ -163,7 +163,7 @@ fn each_payload_goes_to_its_owner_by_kind_and_a_pending_install_is_stepped_to_ac
             assert_eq!(seen(), [1, 1, 0, 5, 1, 1], "{}", dev.name);
             assert_eq!(
                 run.pm.step(),
-                Report::default(),
+                OperationReport::default(),
                 "{}: nothing waits any more",
                 dev.name
             );

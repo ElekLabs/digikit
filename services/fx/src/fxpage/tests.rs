@@ -1,7 +1,7 @@
 use super::*;
 use crate::dsp as fxdsp;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_test_support::{Call, FakeCore};
+use dkrt_test_support::{FakeCore, ServiceCall};
 
 /// A knob of effect row 2 is declared with a default, then its value changes: the parameter row is written first, then the new value is the word's live value.
 #[test]
@@ -32,21 +32,21 @@ fn a_knob_gets_its_row_then_a_change_is_set_on_the_link() {
         33,
         "the effect knob's row has the kit's value index as its mirror index"
     );
-    let calls: std::vec::Vec<Call> = core
+    let calls: std::vec::Vec<ServiceCall> = core
         .calls()
         .into_iter()
-        .filter(|c| !matches!(c, Call::Wr(..)))
+        .filter(|c| !matches!(c, ServiceCall::Wr(..)))
         .collect();
     assert!(matches!(
         calls[0],
-        Call::Set {
+        ServiceCall::Set {
             slot: dkrt_abi::link::Slot { win: 2, word: 53 },
             ..
         }
     ));
     assert!(matches!(
         calls[1],
-        Call::Set {
+        ServiceCall::Set {
             slot: dkrt_abi::link::Slot { win: 2, word: 85 },
             ..
         }

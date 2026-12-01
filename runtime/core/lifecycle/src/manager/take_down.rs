@@ -1,8 +1,9 @@
 use super::bring_up::Request;
+use super::free_when_idle::Outcome;
 use super::pending_take_down::{Op, PendingTakeDown};
-use super::{LifecycleError, PackageManager, Report};
+use super::{LifecycleError, OperationReport, PackageManager};
 use crate::install::InstallError;
-use crate::seams::{Linker, Manifest, PackageInstaller, Placer, ProviderHost};
+use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 use crate::state::State;
 use crate::steps::Steps;
 use crate::PackageId;
@@ -11,15 +12,15 @@ use dkrt_abi::provider::Step;
 impl<M, P, L, I, H> PackageManager<M, P, L, I, H>
 where
     M: Manifest,
-    P: Placer,
+    P: PackageMemory,
     L: Linker,
     I: PackageInstaller,
-    H: ProviderHost,
+    H: PackageCode,
 {
     /// Takes `id` down: its live consumers first, then `id`, then the services left with no consumer and no pin. Every service of that closure is asked
     /// `can_stop` before anything is touched. `id` loses its pin. A restore that answers busy stops the take-down with [`LifecycleError::Busy`]: finish it
     /// with [`PackageManager::retry_pending`]. While it waits, every other operation is refused with [`LifecycleError::RestorePending`].
-    pub fn unload(&mut self, id: PackageId) -> Result<Report, LifecycleError> {
+    pub fn unload(&mut self, id: PackageId) -> Result<OperationReport, LifecycleError> {
         self.refuse_while_pending()?;
         if !self.live.contains(id) {
             return Err(LifecycleError::NotLive { package: id });
@@ -32,6 +33,7 @@ where
             todo: order,
             rebuild: Steps::new(),
             down: Steps::new(),
+            retained: Steps::new(),
             by_manager: false,
         });
         self.run_pending_take_down()
@@ -40,7 +42,7 @@ where
     /// Finishes the pending take-down whatever package is busy: the packages left, in order (for a reload then the bring-up again). The report holds
     /// everything the take-down brought down, including what earlier attempts finished. A restore that is busy or fails again stops it again with the
     /// same error and keeps the rest pending. Refused with [`LifecycleError::NothingPending`] when no take-down waits.
-    pub fn retry_pending(&mut self) -> Result<Report, LifecycleError> {
+    pub fn retry_pending(&mut self) -> Result<OperationReport, LifecycleError> {
         if self.pending_take_down.is_none() {
             return Err(LifecycleError::NothingPending);
         }
@@ -61,7 +63,7 @@ where
     /// Takes `id` and its live consumers down (consumers first) and nothing else: the services `id` needs stay up even when nothing needs them any more, and no pin
     /// changes. It asks no `can_stop` ([`PackageManager::check_stop`] does, and a failed DSP part cannot be refused). This is the take-down that the live job splits from its
     /// load, and the one of a failed DSP part. A restore that answers busy stops it with [`LifecycleError::Busy`]; finish it with [`PackageManager::retry_pending`].
-    pub fn take_down_closure(&mut self, id: PackageId) -> Result<Report, LifecycleError> {
+    pub fn take_down_closure(&mut self, id: PackageId) -> Result<OperationReport, LifecycleError> {
         self.refuse_while_pending()?;
         if !self.live.contains(id) {
             return Err(LifecycleError::NotLive { package: id });
@@ -72,6 +74,7 @@ where
             todo: order,
             rebuild: Steps::new(),
             down: Steps::new(),
+            retained: Steps::new(),
             by_manager: false,
         });
         self.run_pending_take_down()
@@ -90,22 +93,26 @@ where
 
     /// Takes down the packages left in the pending work, in order. A busy restore or a pending detach keeps the work for a retry; at the end of a reload the packages come
     /// back up.
-    pub(super) fn run_pending_take_down(&mut self) -> Result<Report, LifecycleError> {
+    pub(super) fn run_pending_take_down(&mut self) -> Result<OperationReport, LifecycleError> {
         let mut work = self
             .pending_take_down
             .expect("run_pending_take_down needs a pending take-down");
         while let Some(&p) = work.todo.as_slice().first() {
             let done = self.take_down_package(p, work.op == Op::Reload);
             self.pending_take_down = Some(work);
-            done?;
+            let outcome = done?;
             work.todo.remove(p);
             work.down.push(p);
+            if outcome == Outcome::Retained {
+                work.retained.push(p);
+            }
             self.pending_take_down = Some(work);
         }
         self.pending_take_down = None;
-        let mut report = Report {
+        let mut report = OperationReport {
             taken_down: work.down,
-            ..Report::default()
+            retained: work.retained,
+            ..OperationReport::default()
         };
         if work.op == Op::Reload {
             let order = self
@@ -116,7 +123,7 @@ where
                 roots: work.rebuild.as_slice(),
                 pin: false,
                 stop_on_failure: true,
-                // the services that came back have fresh state: the host numbers the keys again (`ProviderHost::services_up`) before the first consumer starts
+                // the services that came back have fresh state: the host numbers the keys again (`PackageCode::services_up`) before the first consumer starts
                 numbering: true,
             };
             self.run_bring_up(&order, &request, &mut report);
@@ -127,17 +134,32 @@ where
         Ok(report)
     }
 
-    /// Takes one package down from the state it reached: detach from the services it is attached to, release its claims and pools, restore its entries,
-    /// export its state (a reload), stop, unbind, free. A restore that does not finish leaves the package in `RestorePending` (still counted live); a retry starts at the restore.
+    /// Takes one package down from the state it reached: `wind_down` (detach, vacate its rows, release its claims and pools, restore its entries, export its state for a reload, stop),
+    /// then `free_when_idle` (wait until its rows are idle, unbind, free). A restore that does not finish leaves the package in `RestorePending` (still counted live; a retry starts at
+    /// the restore); rows that are not idle leave it in `Retiring` (a retry runs only the wait). Answers whether the memory was freed or retained.
     pub(super) fn take_down_package(
         &mut self,
         p: PackageId,
         reload: bool,
-    ) -> Result<(), LifecycleError> {
+    ) -> Result<Outcome, LifecycleError> {
         let Some(state) = self.progress.state(p) else {
             self.live.remove(p);
-            return Ok(());
+            return Ok(Outcome::Freed);
         };
+        if state != State::Retiring {
+            self.wind_down(p, state, reload)?;
+        }
+        self.free_when_idle(p, state)
+    }
+
+    /// Steps 1 to 4 of a take-down, each run once: detach from the services (a pending answer keeps `Detaching`), vacate the rows (idempotent), deactivate, release the claims,
+    /// restore the entries, export the state (a reload), stop. A package that was started ends in `Retiring`.
+    fn wind_down(
+        &mut self,
+        p: PackageId,
+        state: State,
+        reload: bool,
+    ) -> Result<(), LifecycleError> {
         if self.progress.attached(p) {
             let services = self.attach_order(p);
             if self.host.detach(p, services.as_slice()) == Step::Pending {
@@ -150,6 +172,10 @@ where
             }
         }
         self.progress.set_attached(p, false);
+        if state >= State::Started {
+            // the rows the package leases and, for a service, holds: new readers see the vacant values before anything else is undone
+            self.host.vacate(p);
+        }
         // nothing is public while its entries are restored; a retry of a busy restore has done it (a package that waited in `Detaching` has not)
         if state >= State::Activated && state < State::RestorePending {
             self.host.deactivate(p);
@@ -173,13 +199,8 @@ where
         }
         if state >= State::Started {
             self.host.stop(p);
+            self.progress.set(p, State::Retiring);
         }
-        if state >= State::Linked {
-            self.linker.unbind(p);
-        }
-        self.placer.free(p);
-        self.live.remove(p);
-        self.progress.remove(p);
         Ok(())
     }
 }

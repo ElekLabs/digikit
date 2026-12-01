@@ -172,7 +172,7 @@ impl CoreApi for RealCore {
 #[cfg(test)]
 pub use crate::fake_platform::FakePlatform;
 #[cfg(test)]
-pub use dkrt_test_support::{Call, FakeCore};
+pub use dkrt_test_support::{FakeCore, ServiceCall};
 
 /// The shared lock of the tests that drive the runtime statics, for tests inside services.
 #[cfg(test)]

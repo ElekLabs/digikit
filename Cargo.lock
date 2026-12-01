@@ -1276,6 +1276,7 @@ dependencies = [
  "dkrt-abi",
  "dkrt-fit",
  "dkrt-sdk",
+ "dkrt-tables",
 ]
 
 [[package]]
@@ -1387,12 +1388,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-tables"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+]
+
+[[package]]
 name = "dkrt-test-support"
 version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-link",
  "dkrt-sdk",
+ "dkrt-tables",
 ]
 
 [[package]]

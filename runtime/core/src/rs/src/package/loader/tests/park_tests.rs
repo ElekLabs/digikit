@@ -4,7 +4,7 @@ use super::seam_tests::{found_at, shared};
 use super::*;
 use crate::package::lifecycle::RtManifest;
 use dkneeds::keys::{name_hash_bytes, NameRec, FLAG_ABSENT, NAME_FW};
-use dkrt_lifecycle::{InstallError, Linker, Manifest, Placer, ProviderHost};
+use dkrt_lifecycle::{InstallError, Linker, Manifest, PackageCode, PackageMemory};
 
 const TCB_CONSOLE: u32 = 0x4039_be58;
 const QUEUE: u32 = 0x403a_0eac;

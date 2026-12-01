@@ -15,6 +15,8 @@ pub(super) struct PendingTakeDown {
     pub(super) todo: Steps,
     pub(super) rebuild: Steps,
     pub(super) down: Steps,
+    /// The packages of `down` whose memory is retained until restart (their rows are stuck).
+    pub(super) retained: Steps,
     /// The manager started it (a failed or timed-out attach): nobody else knows it waits, so [`PackageManager::step`](super::PackageManager::step) goes on with it.
     pub(super) by_manager: bool,
 }

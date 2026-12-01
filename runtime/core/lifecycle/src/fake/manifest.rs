@@ -124,7 +124,7 @@ impl FakeManifest {
 }
 
 impl FakeManifest {
-    /// `admit` records into `probe` (`Call::Admit`) and fails as the probe's faults say.
+    /// `admit` records into `probe` (`SeamCall::Admit`) and fails as the probe's faults say.
     pub fn with_probe(mut self, probe: Probe) -> FakeManifest {
         self.probe = Some(probe);
         self
