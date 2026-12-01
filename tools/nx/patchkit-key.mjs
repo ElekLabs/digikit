@@ -140,8 +140,9 @@ export const writeKeys = (keys, workspaceRoot = root) => {
   for (const [device, text] of keys) {
     const path = join(workspaceRoot, keyFile(device));
     if (existsSync(path) && readFileSync(path, 'utf8') === text) continue;
-    writeFileSync(`${path}.tmp`, text);
-    renameSync(`${path}.tmp`, path);
+    const tmp = `${path}.${process.pid}.tmp`; // unique per process: two Nx runs may write the key at once
+    writeFileSync(tmp, text);
+    renameSync(tmp, path);
   }
 };
 

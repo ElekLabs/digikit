@@ -40,8 +40,9 @@ if (built.status !== 0) process.exit(built.status ?? 1);
 const bin = join(ROOT, 'dist', 'bin');
 mkdirSync(bin, { recursive: true });
 mkdirSync(join(ROOT, 'dist', 'bytes'), { recursive: true });
-copyFileSync(join(target, 'release', 'sharc-rig'), join(bin, 'sharc-rig.tmp'));
-renameSync(join(bin, 'sharc-rig.tmp'), join(bin, 'sharc-rig'));
+const tmp = join(bin, `sharc-rig.${process.pid}.tmp`); // unique per process: two Nx runs may install at once
+copyFileSync(join(target, 'release', 'sharc-rig'), tmp);
+renameSync(tmp, join(bin, 'sharc-rig'));
 const hash = sha256File(join(bin, 'sharc-rig'));
 writeFileSync(join(ROOT, 'dist', 'bytes', 'sharc-rig.sha256'), `${hash}\n`);
 console.log(`dist/bin/sharc-rig ${hash}`);
