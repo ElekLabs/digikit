@@ -178,33 +178,81 @@ export const baseArgs = (env = process.env) => [
   ...(env.DIGI_GATE_HEAD ? ['--head', env.DIGI_GATE_HEAD] : []),
 ];
 
+// The process groups of the commands now running. Every command runs in its own group, so the gate can stop a command and what it
+// started (Nx, the emulators) with one signal, and a signal to the gate itself can reach all of them.
+const activeGroups = new Set();
+const drainWaiters = [];
+
+export function stopActive(name = 'SIGTERM') {
+  for (const pid of activeGroups) {
+    try {
+      process.kill(-pid, name);
+    } catch {
+      /* the group is already gone */
+    }
+  }
+}
+
+// A SIGINT or SIGTERM to the gate signals every running command's group, waits for them to end (SIGKILL after `grace` ms), and exits
+// with the conventional 128 + signal number. A gate that exits any other way (a throw) leaves no group running either.
+export function installShutdown({ proc = process, exit = (code) => process.exit(code), grace = 20000 } = {}) {
+  const numbers = { SIGINT: 2, SIGTERM: 15 };
+  let stopping = false;
+  const handlers = Object.keys(numbers).map((name) => {
+    const handler = () => {
+      if (stopping) return;
+      stopping = true;
+      stopActive(name);
+      const finish = () => exit(128 + numbers[name]);
+      if (!activeGroups.size) return finish();
+      const timer = setTimeout(() => {
+        stopActive('SIGKILL');
+        finish();
+      }, grace);
+      drainWaiters.push(() => {
+        clearTimeout(timer);
+        finish();
+      });
+    };
+    proc.on(name, handler);
+    return [name, handler];
+  });
+  const onExit = () => stopActive('SIGKILL');
+  proc.on('exit', onExit);
+  return () => {
+    for (const [name, handler] of handlers) proc.off(name, handler);
+    proc.off('exit', onExit);
+  };
+}
+
 // Runs a command to its end and gives its exit status. With a tag its output is read line by line and each line
 // gets the `[tag] ` prefix, so two commands that run at once stay readable; without one it inherits the terminal.
-// `onLine` sees each output line. With a `signal` the command runs in its own process group: when the signal aborts, the group gets
-// SIGTERM (Nx and the emulators shut down through their own handlers), and a SIGINT or SIGTERM to the gate is passed on the same way.
+// `onLine` sees each output line. The command runs in its own process group: when `signal` aborts, the group gets SIGTERM (Nx and the
+// emulators shut down through their own handlers); a signal to the gate is passed on by installShutdown.
 export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
   return new Promise((done, fail) => {
     const child = spawn(file, fileArgs, {
       stdio: tag ? ['inherit', 'pipe', 'pipe'] : 'inherit',
       env,
-      detached: Boolean(signal),
+      detached: true,
     });
     child.on('error', fail);
+    if (child.pid) activeGroups.add(child.pid);
+    const forget = () => {
+      activeGroups.delete(child.pid);
+      if (!activeGroups.size) for (const wake of drainWaiters.splice(0)) wake();
+    };
+    child.on('error', forget);
     if (signal) {
-      const stopGroup = (name = 'SIGTERM') => {
+      const stopGroup = () => {
         try {
-          process.kill(-child.pid, name);
+          process.kill(-child.pid, 'SIGTERM');
         } catch {
           /* the group is already gone */
         }
       };
-      const forwards = ['SIGINT', 'SIGTERM'].map((name) => [name, () => stopGroup(name)]);
-      for (const [name, handler] of forwards) process.on(name, handler);
       if (signal.aborted) stopGroup();
-      else signal.addEventListener('abort', () => stopGroup(), { once: true });
-      child.on('close', () => {
-        for (const [name, handler] of forwards) process.off(name, handler);
-      });
+      else signal.addEventListener('abort', stopGroup, { once: true });
     }
     if (tag) {
       for (const [stream, out] of [
@@ -227,7 +275,10 @@ export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
         });
       }
     }
-    child.on('close', (status) => done(status ?? 1));
+    child.on('close', (status) => {
+      forget();
+      done(status ?? 1);
+    });
   });
 }
 
@@ -276,6 +327,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     args = tier.runMany ? ['-t', targets, ...args] : [...baseArgs(), '-t', targets, ...args];
   }
   const explain = args.includes('--explain');
+  installShutdown();
   if (tier?.pgo) {
     try {
       const warnings = pgoReport();
