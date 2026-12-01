@@ -1,10 +1,10 @@
 // The sample log `out/status/samples.jsonl`: appended one line per sample, rotated to `samples.jsonl.1` at about
-// ROTATE_BYTES, and read back from its tail so a restart reloads the last hour without reading 50 MB.
+// ROTATE_BYTES, and read back from its tail so a restart reloads the last four hours (the buffer of the server).
 import fs from 'node:fs';
 import path from 'node:path';
 
 export const ROTATE_BYTES = 50 * 1024 * 1024;
-const TAIL_BYTES = 12 * 1024 * 1024;
+const TAIL_BYTES = 40 * 1024 * 1024;
 
 export class SampleStore {
   #file;

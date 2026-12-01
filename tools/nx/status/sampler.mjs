@@ -8,7 +8,9 @@ import { completedTasks, mergeTasks, runSpans, spansFromSamples } from './tasks.
 
 export const TICK_MS = 2000;
 export const HEAVY_MS = 10_000;
-export const WINDOW_MS = 60 * 60_000;
+export const WINDOW_MS = 4 * 3600_000;
+export const MAX_MINUTES = WINDOW_MS / 60_000;
+const MAX_POINTS = 1500; // samples a history window sends at most (older stretches are thinned)
 export const HISTORY_READ_MS = 6 * 3600_000; // gate runs and tasks are read this far back
 
 export class Sampler {
@@ -73,8 +75,9 @@ export class Sampler {
   // The window the page draws: samples, tasks (history merged with slot spans), lanes with sessions, merge slot, gate runs.
   history(minutes = 30) {
     const now = this.#opts.now();
-    const since = now - Math.min(minutes, 60) * 60_000;
-    const samples = this.#buffer.filter((s) => s.at >= since);
+    const since = now - Math.min(minutes, MAX_MINUTES) * 60_000;
+    const inWindow = this.#buffer.filter((s) => s.at >= since);
+    const samples = thin(inWindow, MAX_POINTS);
     const spans = spansFromSamples(this.#buffer);
     const completed = completedTasks(this.#lanes, since, spans.modes);
     const tasks = mergeTasks({ completed, spans, now }).filter((t) => (t.end ?? now) >= since);
@@ -89,6 +92,7 @@ export class Sampler {
     return {
       now,
       minutes,
+      oldest: this.#buffer[0]?.at,
       samples,
       tasks,
       runs: runSpans(this.#buffer).filter((r) => (r.end ?? now) >= since),
@@ -117,3 +121,10 @@ export const recentGate = (lanes, count = 8) =>
       tailMs: c.tailMs,
       tailTasks: c.tailTasks.slice(0, 3),
     }));
+
+// At most about `max` samples, evenly thinned, the newest always kept.
+export const thin = (samples, max) => {
+  if (samples.length <= max) return samples;
+  const k = Math.ceil(samples.length / max);
+  return samples.filter((_, i) => (samples.length - 1 - i) % k === 0);
+};

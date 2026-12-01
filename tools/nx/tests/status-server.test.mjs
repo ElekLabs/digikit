@@ -40,9 +40,9 @@ const start = async (sampler, webDir) => {
 };
 
 describe('status server', () => {
-  it('clamps the history window to 1..60 minutes with 30 as the default', () => {
-    expect([undefined, 'x', '0', '-3', '5', '60', '600', '2.5'].map(parseMinutes)).toEqual([
-      30, 30, 30, 30, 5, 60, 60, 30,
+  it('clamps the history window to 1..240 minutes with 30 as the default', () => {
+    expect([undefined, 'x', '0', '-3', '5', '60', '240', '600', '2.5'].map(parseMinutes)).toEqual([
+      30, 30, 30, 30, 5, 60, 240, 240, 30,
     ]);
   });
 

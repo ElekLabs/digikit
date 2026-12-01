@@ -5,6 +5,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { MAX_MINUTES } from './sampler.mjs';
+
 export const HOST = '127.0.0.1';
 export const PORTS = { from: 4700, to: 4799 };
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
@@ -14,10 +16,10 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
 };
 
-// `minutes` of /api/history?minutes=N: a whole number from 1 to 60, 30 when absent or bad.
+// `minutes` of /api/history?minutes=N: a whole number from 1 to 240, 30 when absent or bad.
 export const parseMinutes = (value) => {
   const n = Number(value);
-  return Number.isInteger(n) && n >= 1 ? Math.min(n, 60) : 30;
+  return Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_MINUTES) : 30;
 };
 
 export const createHandler = ({ sampler, webDir = WEB }) => {

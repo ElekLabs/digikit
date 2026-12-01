@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { AlertState } from '../status/alerts.mjs';
 import { laneCpu } from '../status/lanecpu.mjs';
 import { readMergeSlot } from '../status/mergeslot.mjs';
-import { Sampler, recentGate } from '../status/sampler.mjs';
+import { Sampler, recentGate, thin } from '../status/sampler.mjs';
 import { toSample } from '../status/sample.mjs';
 import { SampleStore } from '../status/store.mjs';
 import { completedTasks, kindOf, mergeTasks, runSpans, spansFromSamples } from '../status/tasks.mjs';
@@ -336,5 +336,13 @@ describe('merge slot', () => {
       queue: ['a', 'b'],
     });
     expect(readMergeSlot({ io: io('{"holder":null,"queue":[]}'), commonDir: '/c' }).state).toBe('free');
+  });
+});
+
+describe('history thinning', () => {
+  it('keeps short windows whole and thins long ones evenly, newest sample kept', () => {
+    const list = Array.from({ length: 10 }, (_, i) => ({ at: i }));
+    expect(thin(list, 10)).toBe(list);
+    expect(thin(list, 4).map((s) => s.at)).toEqual([0, 3, 6, 9]);
   });
 });
