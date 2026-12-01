@@ -499,19 +499,19 @@ describe('withSmokeHalves', () => {
     {
       name: 'gate-device-smoke',
       targets: ['device'],
-      targetDeps: { device: [{ projects: ['a', 'b'], target: 'test-device--x--dt2' }] },
+      targetDeps: { device: [{ projects: ['a', 'b'], target: 'test-device--x--d1' }] },
     },
-    { name: 'a', targets: ['test-device--x--dt2'] },
-    { name: 'b', targets: ['test-device--x--dt2'] },
+    { name: 'a', targets: ['test-device--x--d1'] },
+    { name: 'b', targets: ['test-device--x--d1'] },
   ];
   it('replaces the smoke aggregate by its halves, once each', () => {
     const pairs = [
-      { project: 'a', target: 'test-device--x--dt2' },
+      { project: 'a', target: 'test-device--x--d1' },
       { project: 'gate-device-smoke', target: 'device' },
     ];
     expect(withSmokeHalves(pairs, projects)).toEqual([
-      { project: 'a', target: 'test-device--x--dt2' },
-      { project: 'b', target: 'test-device--x--dt2' },
+      { project: 'a', target: 'test-device--x--d1' },
+      { project: 'b', target: 'test-device--x--d1' },
     ]);
   });
 });
