@@ -78,6 +78,39 @@ describe('runChain', () => {
   });
 });
 
+describe('runOverlapped when a chain throws', () => {
+  it('cancels and waits for the device chain, then rethrows the host error', async () => {
+    const events = [];
+    const failure = new Error('spawn failed');
+    await expect(
+      runOverlapped({
+        host: async () => {
+          await Promise.resolve();
+          throw failure;
+        },
+        device: (signal) =>
+          new Promise((done) => {
+            signal.addEventListener('abort', () => {
+              events.push('aborted');
+              setTimeout(() => (events.push('ended'), done({ status: 143, cancelled: true })), 5);
+            });
+          }),
+      }),
+    ).rejects.toBe(failure);
+    expect(events).toEqual(['aborted', 'ended']);
+  });
+  it('rethrows a device error after the host chain ended', async () => {
+    await expect(
+      runOverlapped({
+        host: async () => [ok],
+        device: async () => {
+          throw new Error('device');
+        },
+      }),
+    ).rejects.toThrow('device');
+  });
+});
+
 describe('FAILED_TASK_TICK', () => {
   it('matches a failed task line, tagged or not, and not a passed one', () => {
     expect(FAILED_TASK_TICK.test('✖ nx run a:b')).toBe(true);

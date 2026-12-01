@@ -23,18 +23,27 @@ export async function runChain(commands, run) {
 // host(onTaskFailed) runs the host chain and resolves to its results; it calls onTaskFailed as soon as one task fails.
 // device(signal) runs the device chain and resolves to its result; it must stop when the signal aborts. A device chain whose signal is
 // already aborted is not started. Resolves to { host, device, cancelled }: `cancelled` is true when the cancellation reached a
-// running or not yet started device chain.
+// running or not yet started device chain. When either chain throws, the device chain is cancelled and awaited before the error
+// is rethrown, so no device process outlives the gate.
 export async function runOverlapped({ host, device }) {
   const controller = new AbortController();
   const cancel = () => controller.abort();
-  const hostRun = host(cancel).then((result) => {
-    if (result.some((r) => r.status !== 0 || r.auditFailed)) cancel();
-    return result;
-  });
-  const deviceRun = device(controller.signal);
-  const [hostResults, deviceResult] = await Promise.all([hostRun, deviceRun]);
-  const cancelled = controller.signal.aborted && Boolean(deviceResult?.cancelled);
-  return { host: hostResults, device: deviceResult, cancelled };
+  const hostRun = Promise.resolve()
+    .then(() => host(cancel))
+    .then((result) => {
+      if (result.some((r) => r.status !== 0 || r.auditFailed)) cancel();
+      return result;
+    });
+  const deviceRun = Promise.resolve().then(() => device(controller.signal));
+  try {
+    const [hostResults, deviceResult] = await Promise.all([hostRun, deviceRun]);
+    const cancelled = controller.signal.aborted && Boolean(deviceResult?.cancelled);
+    return { host: hostResults, device: deviceResult, cancelled };
+  } catch (error) {
+    cancel();
+    await Promise.allSettled([hostRun, deviceRun]);
+    throw error;
+  }
 }
 
 // The exit status and the lines to print after a run: the host failure first; a cancelled device part is said to be cancelled and its
