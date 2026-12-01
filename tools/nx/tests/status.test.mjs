@@ -321,3 +321,27 @@ describe('why idle: the budget and other load', () => {
     expect(whyIdle({ ...base, machine: machine(0, 12, 3) })).toBe('nothing running');
   });
 });
+
+describe('sessions', () => {
+  it('lists interactive claude processes per worktree and skips daemons and helpers', () => {
+    const s = takeSnapshot(
+      deps({
+        ps: ps([
+          [10, 1, 0, 1, '02:00:00', '/Users/x/.local/bin/claude'],
+          [11, 1, 0, 1, '00:10', '/Users/x/.local/bin/claude --resume'],
+          [12, 1, 0, 1, '05:00', 'claude bg-spare --bg-spare /tmp/s.sock'],
+          [13, 1, 0, 1, '05:00', '/Users/x/.local/bin/claude daemon run --origin transient'],
+          [14, 1, 0, 1, '05:00', '/Users/x/.local/bin/claude --chrome-native-host'],
+          [15, 1, 0, 1, '05:00', '/Applications/Claude.app/Contents/MacOS/Claude'],
+          [16, 1, 0, 1, '01:00', 'claude'],
+        ]),
+        cwds: { 10: `${LANE}/tools`, 11: '/lanes/beta', 16: '/elsewhere' },
+      }),
+    );
+    expect(s.sessions).toEqual([
+      { pid: 10, lane: LANE, cwd: `${LANE}/tools`, ageS: 7200 },
+      { pid: 16, lane: undefined, cwd: '/elsewhere', ageS: 60 },
+      { pid: 11, lane: '/lanes/beta', cwd: '/lanes/beta', ageS: 10 },
+    ]);
+  });
+});

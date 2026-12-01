@@ -5,6 +5,7 @@ import { readLeftovers, readOtherLoad } from './load.mjs';
 import { readLocks } from './locks.mjs';
 import { parsePs } from './processes.mjs';
 import { readRuns } from './runs.mjs';
+import { readSessions } from './sessions.mjs';
 import { readHolders, readWaiters } from './slots.mjs';
 import { whyIdle } from './why.mjs';
 
@@ -22,6 +23,7 @@ export const takeSnapshot = (deps) => {
     self: deps.self,
   });
   const leftovers = readLeftovers({ procs });
+  const sessions = readSessions({ procs, cwds: deps.cwds ?? {}, worktrees });
   const snapshot = {
     at: now,
     machine: machineSnapshot({
@@ -38,6 +40,7 @@ export const takeSnapshot = (deps) => {
     locks,
     other,
     leftovers,
+    sessions,
   };
   return { ...snapshot, why: whyIdle(snapshot) };
 };

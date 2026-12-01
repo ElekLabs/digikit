@@ -61,6 +61,8 @@ export const render = (s) => {
     ...table(
       [...s.other.build, ...s.other.busy].map((p) => [`${p.cpu.toFixed(0)}%`, p.command, lane(p.lane), `pid ${p.pid}`]),
     ),
+    'SESSIONS    claude per worktree',
+    ...table(s.sessions.map((c) => [lane(c.lane), `pid ${c.pid}`, dur(c.ageS)])),
     'LEFTOVERS   idle digi-emud with PPID 1, Nx daemons',
   ];
   const l = s.leftovers;
