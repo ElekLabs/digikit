@@ -1836,6 +1836,33 @@ impl Actor {
         running
     }
 
+    /// The folder a card of `device` is built from, with the files it takes: the device's folder (the user's choice, the launcher's,
+    /// else `plus_drive/<device>/`) when it exists and holds something the device's card takes.
+    fn device_card_folder(&self, device: &str) -> Option<(PathBuf, Vec<String>)> {
+        if !self.device_cards {
+            return None;
+        }
+        let dir = self.folders.folder(device).filter(|d| d.is_dir())?;
+        let files = cards::device_files(device, &dir)
+            .ok()
+            .filter(|f| !f.is_empty())?;
+        Some((dir, files))
+    }
+
+    /// `card.device_folder {device}`: `{folder}`, the folder a load of `device` builds its card from (null: none). A host that builds
+    /// a card of its own (the desktop's new workspace) seeds it from the same folder.
+    fn rpc_card_device_folder(&self, p: &Params) -> RpcResult {
+        let device = p.str("device")?;
+        if !device_ok(device) {
+            return Err(RpcError::bad_params(format!(
+                "not a device name: {device:?}"
+            )));
+        }
+        Ok(
+            json!({"folder": self.device_card_folder(device).map(|(dir, _)| dir.display().to_string())}),
+        )
+    }
+
     /// Build (or reuse) the card of `device`'s folder. A folder with nothing for the card, or a build that fails, gives no card (the
     /// load goes on without it); the failure is printed.
     fn card_from_device_folder(
@@ -1844,13 +1871,7 @@ impl Actor {
         syx: &[u8],
         stock: bool,
     ) -> Option<PathBuf> {
-        if !self.device_cards {
-            return None;
-        }
-        let dir = self.folders.folder(device).filter(|d| d.is_dir())?;
-        let files = cards::device_files(device, &dir)
-            .ok()
-            .filter(|f| !f.is_empty())?;
+        let (dir, files) = self.device_card_folder(device)?;
         // The card belongs to the stock firmware: a patched image that was not patched here names its base in its patch record.
         let found;
         let syx = if stock {
@@ -2313,6 +2334,7 @@ impl Actor {
             "card.load" => self.rpc_card_load(&p, &reply),
             "card.status" => Ok(Some(self.card_status())),
             "card.folder" => self.rpc_card_folder().map(Some),
+            "card.device_folder" => self.rpc_card_device_folder(&p).map(Some),
             "card.folder_set" => self.rpc_card_folder_set(&p).map(Some),
             "card.sync" => self.rpc_card_sync().map(Some),
             "card.reset_overlay" => self.rpc_card_reset_overlay().map(Some),

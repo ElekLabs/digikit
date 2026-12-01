@@ -1,15 +1,16 @@
 //! Desktop dialog and controller adapters for workspace bundles.
 use super::{
     bundle::{
-        Create, OpenWorkspace, WorkingCard, attach, changed, create, mount, read, save, set_runtime,
+        Create, OpenWorkspace, WorkingCard, attach, create, digest, mount, read, refollow, save,
+        set_dsp, set_runtime, set_target,
     },
-    document::{LEGACY_MANIFEST, MANIFEST, asset, atomic, problem},
+    document::{LEGACY_MANIFEST, MANIFEST, Target, asset, atomic, problem},
     dsp,
+    unsaved::{Unsaved, create_unsaved},
 };
 use crate::state_dirs::StateDirs;
 use digi_control::Handle;
 use digi_control::{cards::PRIVATE_CARD_MARKER, firmware::sha256_hex};
-use serde::Deserialize;
 use std::{fs, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -289,16 +290,7 @@ pub(crate) async fn workspace_slot_root(dirs: State<'_, StateDirs>) -> Result<Pa
     run(move || slot_dir(&dirs)).await
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Unsaved {
-    firmware: PathBuf,
-    card: Option<PathBuf>,
-    runtime: bool,
-    dsp: bool,
-}
-
-/// Replace the unsaved slot with a new workspace built from the firmware and the card (an empty +Drive folder for none).
+/// Replace the unsaved slot with a new workspace built from the firmware and the card (the device's folder, else an empty card, for none).
 #[tauri::command]
 pub(crate) async fn workspace_create_unsaved(
     host: State<'_, crate::Host>,
@@ -307,29 +299,17 @@ pub(crate) async fn workspace_create_unsaved(
 ) -> Result<OpenWorkspace, String> {
     let handle: Handle = host.handle.clone();
     let dirs = dirs.inner().clone();
-    run(move || {
-        let root = slot_dir(&dirs)?;
-        if root.exists() {
-            fs::remove_dir_all(&root).map_err(problem)?;
-        }
-        let empty = tempfile::tempdir().map_err(problem)?;
-        let card = input.card.unwrap_or_else(|| empty.path().to_path_buf());
-        create(
-            &handle,
-            Create::unsaved(root, input.firmware, card, input.runtime, input.dsp),
-        )
-    })
-    .await
+    run(move || create_unsaved(&handle, &slot_dir(&dirs)?, input)).await
 }
 
+/// The digest of the live card's state; a checkpoint of it is named by it.
 #[tauri::command]
-pub(crate) async fn workspace_changed(
+pub(crate) async fn workspace_card_digest(
     host: State<'_, crate::Host>,
-    root: PathBuf,
     card: PathBuf,
-) -> Result<bool, String> {
+) -> Result<String, String> {
     let handle = host.handle.clone();
-    run(move || changed(&handle, &root, &card)).await
+    run(move || digest(&handle, &card)).await
 }
 
 #[tauri::command]
@@ -348,4 +328,23 @@ pub(crate) async fn workspace_set_runtime(
     runtime: bool,
 ) -> Result<OpenWorkspace, String> {
     run(move || set_runtime(&root, runtime)).await
+}
+
+#[tauri::command]
+pub(crate) async fn workspace_set_dsp(root: PathBuf, dsp: bool) -> Result<OpenWorkspace, String> {
+    run(move || set_dsp(&root, dsp)).await
+}
+
+#[tauri::command]
+pub(crate) async fn workspace_set_target(
+    root: PathBuf,
+    target: Target,
+) -> Result<OpenWorkspace, String> {
+    run(move || set_target(&root, target)).await
+}
+
+/// The unsaved workspace follows its firmware file: the document takes the file as it is now.
+#[tauri::command]
+pub(crate) async fn workspace_refollow(root: PathBuf) -> Result<OpenWorkspace, String> {
+    run(move || refollow(&root)).await
 }

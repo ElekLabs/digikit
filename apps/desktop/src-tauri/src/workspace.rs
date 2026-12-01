@@ -4,5 +4,6 @@ mod commands;
 mod document;
 mod dsp;
 mod sparse;
+mod unsaved;
 mod working_card;
 pub(crate) use commands::*;

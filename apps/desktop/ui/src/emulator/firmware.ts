@@ -36,6 +36,11 @@ export interface WorkspaceBoot {
   /** The card has no checkpoint: the defaults are installed once, then the card is checkpointed. */
   fresh?: boolean;
   preserve(): Promise<void>;
+  /**
+   * Present for the unsaved workspace: it follows its firmware file (the file watch and the module reload work, keeping the card). Called when
+   * the file or the build changed: the document takes the file as it is now, and the new source hash comes back. Absent: the build is pinned.
+   */
+  follow?(): Promise<{ sourceSha256: string }>;
   /** Write the workspace's checkpoint (after the defaults went on a fresh card). */
   checkpoint?(): Promise<void>;
 }
@@ -45,6 +50,7 @@ export interface WorkspaceDriver {
   startup(launch: Pick<Launch, 'syx' | 'card' | 'runtime'>, loadOnStart: boolean): Promise<void>;
   newFromFirmware(input: { path: string }): Promise<boolean>;
   setRuntime(on: boolean): Promise<void>;
+  setDsp(on: boolean): Promise<void>;
 }
 
 type FirmwareRuntime = Pick<
@@ -70,8 +76,8 @@ type FirmwareOptions = {
   stopSession?(): Promise<void>;
   /** The workspace of the app, when there is one (late: it is made after the firmware). */
   workspaces?: () => WorkspaceDriver | undefined;
-  /** The modules of the last boot with their load codes. */
-  moduleStates?: () => Promise<ModuleState[]>;
+  /** Resolves with the modules of the boot and their load codes once the runtime reports its module load done (a firmware event). */
+  modulesLoaded?: () => Promise<ModuleState[]>;
   signal: AbortSignal;
   jobs: Pick<JobsApp, 'runJob' | 'busy'>;
   target: Pick<TargetApp, 'target' | 'emulatorRuntime' | 'setEmulatorRuntime' | 'setEmulatorAvailable'>;
@@ -117,7 +123,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     clearInventory,
     bumpCardRefresh,
   } = options;
-  const { moduleStates } = options;
+  const { modulesLoaded } = options;
   const { runJob, busy } = options.jobs;
   const { target, emulatorRuntime, setEmulatorRuntime, setEmulatorAvailable } = options.target;
   const { noteConnection } = options.connection;
@@ -134,8 +140,11 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   const [watching, setWatching] = createSignal(true);
   // the runtime and DSP choices are the defaults of a new workspace; an open workspace's document holds its own
   const [defaultRuntime, setDefaultRuntime] = createSignal(readPref(RUNTIME_KEY) !== 'off');
-  const [bootDsp, setBootDsp] = createSignal(readDspChoice(storage));
+  const [defaultDsp, setDefaultDsp] = createSignal(readDspChoice(storage));
   const bootRuntime = () => workspaceBoot()?.runtime ?? defaultRuntime();
+  const bootDsp = () => workspaceBoot()?.dsp ?? defaultDsp();
+  /** The workspace follows its firmware file (the unsaved one); a saved workspace pins its build. */
+  const followsSource = () => !!workspaceBoot()?.follow;
   const [loadOnStart, setLoadOnStart] = createSignal(readPref(LOAD_ON_START_KEY) === 'on');
   const [info, setInfo] = createSignal<FirmwareInfo>();
   const [startupPrepatched, setStartupPrepatched] = createSignal<boolean>();
@@ -158,7 +167,13 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   };
   const chooseDsp = (on: boolean) => {
     if (signal.aborted) return;
-    setBootDsp(on);
+    // with a workspace open the choice is the workspace's (its document); without one it is the default of the next
+    const driver = options.workspaces?.();
+    if (workspaceBoot() && driver) {
+      void driver.setDsp(on).catch((e) => setError(message(e)));
+      return;
+    }
+    setDefaultDsp(on);
     writeDspChoice(storage, on);
   };
   const chooseLoadOnStart = (on: boolean) => {
@@ -448,6 +463,17 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       if (!signal.aborted) bumpCardRefresh();
     }
   };
+  /** One Log line for a module the runtime refused for its runtime, read when the runtime reports its modules loaded (not at a set time). */
+  const contractCheck = async (generation: number) => {
+    try {
+      const states = await modulesLoaded!();
+      if (signal.aborted || generation !== emulatorGeneration()) return;
+      const line = contractLine(states);
+      if (line) logInput({ source: 'firmware', level: 'info', text: line });
+    } catch {
+      /* the boot ended, or the runtime has no debug module to report on: no line */
+    }
+  };
   const bootPath = async (
     path: string,
     why: string,
@@ -514,27 +540,28 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
         }
       }
       // a used card keeps the modules it has: one built for another runtime stays refused, so say how to fix it
-      if (loaded && !wasFresh && options.workspace && moduleStates && !signal.aborted) {
-        try {
-          const line = contractLine(await moduleStates());
-          if (line) logInput({ source: 'firmware', level: 'info', text: line });
-        } catch {
-          /* the runtime may still be starting: no line */
-        }
-      }
+      if (loaded && !wasFresh && options.workspace && modulesLoaded && !signal.aborted)
+        void contractCheck(emulatorGeneration());
       return loaded;
     } catch (e) {
       if (signal.aborted || e instanceof JobBusyError) return;
       setError(message(e));
     }
   };
-  /** Boot the console's firmware file again. */
-  const reload = async (why: string) => {
-    const pinned = workspaceBoot();
-    if (pinned) {
+  /** The unsaved workspace takes its firmware file as it is now (its hash, no image pin); a pinned one is left as it is. */
+  const refollow = async () => {
+    const follow = workspaceBoot()?.follow;
+    if (!follow) return;
+    const { sourceSha256 } = await follow();
+    setWorkspaceBoot((current) => (current ? { ...current, sourceSha256, imageSha256: undefined } : current));
+  };
+  /** Boot the console's firmware file again; `changed`: the file or the build is new, so a workspace that follows it takes it first. */
+  const reload = async (why: string, changed = false) => {
+    if (workspaceBoot()) {
       try {
-        await pinned.preserve();
-        await bootPath(pinned.path, why, { workspace: pinned });
+        await workspaceBoot()!.preserve();
+        if (changed) await refollow();
+        await bootPath(workspaceBoot()!.path, why, { workspace: workspaceBoot()! });
       } catch (e) {
         setError(message(e));
       }
@@ -562,7 +589,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
    * and swaps module code into a restored main screen, or boots the new image; the result goes to the status area and the Log. A build
    * error is one short line in the status area; the Log has it with the compiler output as its detail. */
   const reloadModules = async () => {
-    if (workspaceBoot()) {
+    if (workspaceBoot() && !followsSource()) {
       setError('This workspace uses a pinned firmware build. Close it before reloading modules from the checkout.');
       return;
     }
@@ -580,6 +607,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
           logInput(reloadEntry(report));
           resetHealth();
           setPaused(false);
+          // a new image came: the workspace that follows its build takes it (the next checkpoint matches it)
+          if (report.path === 'boot' || report.path === 'dsp') await refollow();
           await refreshInfo();
         } catch (e) {
           if (signal.aborted) return;
@@ -606,7 +635,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     void reload('Reloaded with the runtime at');
   };
   const pollSource = async () => {
-    if (signal.aborted || workspaceBoot()) return;
+    if (signal.aborted || (workspaceBoot() && !followsSource())) return;
     try {
       const file = await emu.sourceInfo();
       if (signal.aborted) return;
@@ -614,7 +643,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       if (!file) return;
       const changed = lastModified !== undefined && file.modified_ms !== lastModified;
       lastModified = file.modified_ms;
-      if (changed && watching()) await reload('Reloaded after a change at');
+      if (changed && watching()) await reload('Reloaded after a change at', true);
     } catch {
       /* the file may be mid-write; the next poll sees it */
     }
@@ -627,7 +656,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     await refreshInfo(launch.loaded);
     if (signal.aborted) return;
     const dsp = startupDsp(bootDsp(), info()?.dsp);
-    if (dsp !== bootDsp()) setBootDsp(dsp);
+    if (dsp !== bootDsp()) setDefaultDsp(dsp);
     if (launch.loaded) {
       if (dspIsPending()) await reload(`Started with DSP ${dsp ? 'on' : 'off'} at`);
       return;
@@ -694,6 +723,15 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       setWorkspaceBoot((current) => (current ? { ...current, runtime, imageSha256: undefined } : current));
       await reload('Runtime changed at');
     },
+    /** The open workspace's DSP choice changed (its document has it): start it again on that choice, keeping its card. */
+    async setWorkspaceDsp(dsp: boolean) {
+      setWorkspaceBoot((current) => (current ? { ...current, dsp, imageSha256: undefined } : current));
+      await reload('DSP changed at');
+    },
+    /** The workspace follows its firmware file (`follow`), or pins its build (none): Save As of the unsaved workspace makes it a pinned one. */
+    setWorkspaceFollow(follow: WorkspaceBoot['follow']) {
+      setWorkspaceBoot((current) => (current ? { ...current, follow } : current));
+    },
     updateWorkspaceBuild(imageSha256: string | null) {
       setWorkspaceBoot((current) => (current ? { ...current, imageSha256: imageSha256 ?? undefined } : current));
     },
@@ -722,7 +760,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     bootRuntime,
     defaultRuntime,
     bootDsp,
-    defaultDsp: bootDsp,
+    defaultDsp,
     loadOnStart,
     info,
     emulatorGeneration,

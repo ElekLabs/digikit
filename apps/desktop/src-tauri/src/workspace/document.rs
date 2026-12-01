@@ -28,10 +28,21 @@ pub(super) struct Firmware {
     pub(super) image_sha256: Option<String>,
 }
 
+/// Where the card came from: built by the app (an empty card, or the device's folder) or imported by the user (an image, a folder, a
+/// command-line card, a live card). Only a built card that has no checkpoint yet is fresh: the default modules go on it once.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Origin {
+    Built,
+    /// A document from before the field has a card nobody built here.
+    #[default]
+    Imported,
+}
+
 /// What the workspace talks to: the emulator, or a device on a MIDI port.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub(super) enum Target {
+pub(crate) enum Target {
     #[default]
     Emulator,
     Device {
@@ -57,6 +68,8 @@ pub(super) struct Document {
     pub(super) firmware: Firmware,
     #[serde(default)]
     pub(super) target: Target,
+    #[serde(default)]
+    pub(super) origin: Origin,
     pub(super) checkpoint: Option<String>,
     #[serde(default)]
     pub(super) attachments: Vec<Attachment>,
@@ -65,13 +78,14 @@ pub(super) struct Document {
 }
 
 impl Document {
-    pub(super) fn new(id: String, name: String, firmware: Firmware) -> Self {
+    pub(super) fn new(id: String, name: String, firmware: Firmware, origin: Origin) -> Self {
         Self {
             schema: SCHEMA.into(),
             id,
             name,
             firmware,
             target: Target::Emulator,
+            origin,
             checkpoint: None,
             attachments: Vec::new(),
             dsp: None,

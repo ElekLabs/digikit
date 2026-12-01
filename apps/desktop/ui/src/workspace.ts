@@ -1,13 +1,15 @@
-import { batch, createSignal } from 'solid-js';
+import { batch, createEffect, createSignal, getOwner, on, onCleanup, untrack } from 'solid-js';
 import type {
   DspReportSource,
   SavedWorkspace,
   WorkspaceDocument,
   WorkspaceHost,
+  WorkspaceTarget,
 } from '@digi/workbench-core/host/workspace.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { WorkspaceBoot } from './emulator/firmware';
 import { startupPlan } from './startup-plan';
+import { createAutosave } from './workspace-autosave';
 import type { Workspaces } from './workspaces';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
 
@@ -23,12 +25,16 @@ export function createWorkspace(options: {
     defaultDsp(): boolean;
     bootWorkspace(pin: WorkspaceBoot): Promise<boolean>;
     setWorkspaceRuntime(runtime: boolean): Promise<void>;
+    setWorkspaceDsp(dsp: boolean): Promise<void>;
+    setWorkspaceFollow(follow: WorkspaceBoot['follow']): void;
     updateWorkspaceBuild(imageSha256: string | null): void;
     closeWorkspace(): Promise<void>;
   };
   workspaces: Workspaces;
   selectEmulator(): Promise<void>;
   selectTarget(target: Target): Promise<void>;
+  /** The app's selected target, and the device id on its MIDI port when that is known (the document keeps both). */
+  target: { current(): Target; device(): string | undefined };
   /** Asks in the app's own UI (no browser dialog). */
   confirm(message: string): Promise<boolean>;
   blocked(): boolean;
@@ -45,11 +51,20 @@ export function createWorkspace(options: {
   const [note, setNote] = createSignal('');
   const [draft, setDraft] = createSignal(false);
   const disabled = () => busy() || options.blocked();
+  /** The digest of the live card when its workspace started: what "unchanged" means while no checkpoint exists yet. */
+  let baseline: string | undefined;
   const dirty = () => !!card() || name() !== (saved()?.document.name ?? UNTITLED);
   const isSlot = () => {
     const root = saved()?.root;
     return root !== undefined && workspaces.isSlot(root);
   };
+  /** Whether the live card differs from the last checkpoint (before the first one, from the card as it started). */
+  async function changed() {
+    const workspace = saved();
+    const mount = card();
+    if (!workspace || !mount) return false;
+    return (await host.digest(mount)) !== (workspace.document.checkpoint ?? baseline);
+  }
   /** The unsaved slot keeps its card: it is checkpointed when the workspace is left, so leaving it needs no question. */
   async function checkpointSlot() {
     const workspace = saved();
@@ -71,7 +86,7 @@ export function createWorkspace(options: {
     const mount = card();
     if (workspace && mount && isSlot()) {
       return (
-        !(await host.changed(workspace.root, mount)) ||
+        !(await changed()) ||
         options.confirm('Replace the unsaved workspace? Its card changed since the last checkpoint.')
       );
     }
@@ -105,6 +120,7 @@ export function createWorkspace(options: {
 
   async function detach() {
     const mount = card();
+    baseline = undefined;
     if (mount) await firmware.closeWorkspace();
     setCard(undefined);
     void host.track(null, null).catch(() => {});
@@ -130,7 +146,7 @@ export function createWorkspace(options: {
     // a card without a checkpoint is fresh: the defaults go on it once, then it is checkpointed (the next open has a used card)
     let latest = next;
     try {
-      await options.selectEmulator();
+      await moveTarget(() => options.selectEmulator());
       if (
         !(await firmware.bootWorkspace({
           path: pin.path,
@@ -139,8 +155,16 @@ export function createWorkspace(options: {
           dsp: pin.dsp,
           sourceSha256: pin.sha256,
           imageSha256: pin.imageSha256 ?? undefined,
-          fresh: next.document.checkpoint === null,
+          // only a card the app built, with no checkpoint yet, is fresh: an imported one is the user's and gets no defaults
+          fresh: next.document.origin === 'built' && next.document.checkpoint === null,
           preserve: () => host.preserve(mount),
+          follow: workspaces.isSlot(next.root)
+            ? async () => {
+                const followed = await host.refollow(next.root);
+                accept(followed);
+                return { sourceSha256: followed.document.firmware.sha256 };
+              }
+            : undefined,
           checkpoint: async () => {
             latest = await host.save(next.root, mount, name());
             accept(latest);
@@ -155,6 +179,7 @@ export function createWorkspace(options: {
     }
     accept(latest);
     setCard(mount);
+    baseline = await host.digest(mount).catch(() => undefined);
     void host
       .track(workspaces.isSlot(latest.root) ? latest.root : null, workspaces.isSlot(latest.root) ? mount : null)
       .catch(() => {});
@@ -186,7 +211,12 @@ export function createWorkspace(options: {
       // A live fork has the same immutable base and the same working writes.
       // Keep playing. All subsequent saves go to the copy, not the original.
       accept(created, true);
-      if (card()) firmware.updateWorkspaceBuild(created.document.firmware.imageSha256);
+      if (card()) {
+        // the copy pins its build and the quit checkpoint is its own now, not the slot's
+        firmware.setWorkspaceFollow(undefined);
+        void host.track(null, null).catch(() => {});
+        firmware.updateWorkspaceBuild(created.document.firmware.imageSha256);
+      }
       setNote(
         card()
           ? 'Working card now saves to this copy. Previous captures stayed in the original.'
@@ -201,19 +231,68 @@ export function createWorkspace(options: {
     if (!(await mayReplace())) return false;
     let started = false;
     await run(async () => {
-      await detach();
+      // the new slot is built first: when that fails the old one stays, and so does the app's attachment to it
       const workspace = await host.createUnsaved({
         firmware: input.path,
         card: input.card,
         runtime: input.runtime ?? firmware.defaultRuntime(),
         dsp: firmware.defaultDsp(),
       });
+      await detach();
       accept(workspace, true);
       await start(workspace);
       started = true;
     });
     return started;
   }
+
+  // The target the user selects while a workspace is open is the workspace's. A change the workspace makes itself (starting the emulator,
+  // opening a device workspace) is the document's already.
+  let moving = 0;
+  async function moveTarget(change: () => Promise<void>) {
+    moving++;
+    try {
+      await change();
+    } finally {
+      moving--;
+    }
+  }
+  createEffect(
+    on(
+      options.target.current,
+      (target) => {
+        const workspace = untrack(saved);
+        if (!workspace || moving > 0) return;
+        const known = workspace.document.target;
+        const next: WorkspaceTarget =
+          target.kind === 'midi'
+            ? {
+                kind: 'device',
+                port: target.port,
+                device:
+                  options.target.device() ??
+                  (known.kind === 'device' && known.port === target.port ? known.device : ''),
+              }
+            : { kind: 'emulator' };
+        if (JSON.stringify(next) === JSON.stringify(known)) return;
+        void host
+          .setTarget(workspace.root, next)
+          .then((updated) => {
+            if (untrack(saved)?.root === updated.root) setSaved(updated);
+          })
+          .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+      },
+      { defer: true },
+    ),
+  );
+  // The unsaved workspace is checkpointed now and then, so a crash loses little. Not while a job holds the emulator or the workspace is busy.
+  const stopAutosave = createAutosave({
+    ready: () => !disabled() && isSlot() && !!card(),
+    save: async () => {
+      if (await changed()) await checkpointSlot();
+    },
+  });
+  if (getOwner()) onCleanup(stopAutosave);
 
   const api = {
     saved,
@@ -335,6 +414,15 @@ export function createWorkspace(options: {
         await firmware.setWorkspaceRuntime(on);
       });
     },
+    /** The DSP tick with a workspace open: the document keeps the choice and the workspace restarts on it. */
+    setDsp: async (on: boolean) => {
+      const workspace = saved();
+      if (!workspace || !card()) return;
+      await run(async () => {
+        setSaved(await host.setDsp(workspace.root, on));
+        await firmware.setWorkspaceDsp(on);
+      });
+    },
     /** What the app does at its start (`startupPlan`). */
     startup: async (launch: Pick<EmuLaunch, 'syx' | 'card' | 'runtime'>, loadOnStart: boolean) => {
       await workspaces.ready;
@@ -353,7 +441,7 @@ export function createWorkspace(options: {
       } else if (plan.kind === 'select-device') {
         await run(async () => {
           accept(plan.workspace, true);
-          await options.selectTarget(plan.target);
+          await moveTarget(() => options.selectTarget(plan.target));
         });
       }
     },

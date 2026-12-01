@@ -108,12 +108,24 @@ can generate a new workspace and private probe card directly from the CLI.
 ## Unsaved workspace, older names
 
 Every run is a workspace. A firmware from the command line or **Choose file** makes a new
-unsaved workspace that replaces the one unsaved slot (the app asks first when its card
-changed since the last checkpoint). The slot checkpoints its card when the app quits and
-before you switch workspaces; a saved workspace is written only by Save. The default
-modules are installed once on a fresh card, which is then checkpointed; a used card gets
-none. With Auto-load firmware ticked, the app opens the last workspace again at start (or
-only selects its device when the workspace's target is a device).
+unsaved workspace that replaces the one unsaved slot. The new slot is built beside the old one
+and swapped in, so a failure keeps the old slot running. The app asks first when the live
+card differs from the last checkpoint (before the first one: from the card as it started).
+Its card is a command-line card (imported), else the device's folder as the emulator would
+choose it (`plus_drive/<device>/`, the folder chosen in the Card panel), else an empty card.
+
+The slot follows its firmware file: the file watch and **Reload modules** work and keep the
+card. A saved workspace pins its firmware image and refuses both. The slot checkpoints its
+card every two minutes when it changed (not while a job holds the emulator), when the app
+quits and before you switch workspaces; a saved workspace is written only by Save.
+
+The default modules are installed once on a fresh card, then the card is checkpointed. Fresh
+means the app built the card (`origin` `built` in `workspace.json`) and no checkpoint exists:
+an imported image, folder or command-line card, a used card, and a document from before the
+field get none. The Runtime, DSP and Target choices made while a workspace is open are
+written to its document; the global preferences are the defaults of a new workspace. With
+Auto-load firmware ticked, the app opens the last workspace again at start (or only selects
+its device when the workspace's target is a device).
 
 The older name was "session". Folders with a `session.json` (`dk.session/1` or
 `dk.session/2`) still open; the next save writes `workspace.json` (`dk.workspace/2`) and

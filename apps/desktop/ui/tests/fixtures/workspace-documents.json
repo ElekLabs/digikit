@@ -53,7 +53,8 @@
         "port": "Digitone II"
       },
       "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "attachments": []
+      "attachments": [],
+      "origin": "built"
     }
   },
   "expect": {
@@ -63,7 +64,8 @@
         "kind": "emulator"
       },
       "checkpoint": null,
-      "schema": "dk.workspace/2"
+      "schema": "dk.workspace/2",
+      "origin": "imported"
     },
     "legacy2": {
       "name": "Legacy",
@@ -73,7 +75,8 @@
         "port": "Digitone II"
       },
       "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "schema": "dk.workspace/2"
+      "schema": "dk.workspace/2",
+      "origin": "imported"
     },
     "current": {
       "name": "New",
@@ -83,7 +86,8 @@
         "port": "Digitone II"
       },
       "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "schema": "dk.workspace/2"
+      "schema": "dk.workspace/2",
+      "origin": "built"
     }
   }
 }

@@ -54,6 +54,24 @@ impl StateDirs {
         self.data("out/native/workspaces", "workspaces")
     }
 
+    /// The folder of the unsaved slot before workspaces had their name: it moves to `workspaces()` once, when that does not exist yet.
+    pub fn migrate_workspaces(&self) {
+        let old = self.data("out/native/sessions", "sessions");
+        let new = self.workspaces();
+        if old.is_dir() && !new.exists() {
+            if let Some(parent) = new.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if let Err(error) = std::fs::rename(&old, &new) {
+                eprintln!(
+                    "state: could not move {} to {}: {error}",
+                    old.display(),
+                    new.display()
+                );
+            }
+        }
+    }
+
     /// Exported diagnostics reports.
     pub fn diagnostics(&self) -> PathBuf {
         self.data("out/native/diagnostics", "diagnostics")

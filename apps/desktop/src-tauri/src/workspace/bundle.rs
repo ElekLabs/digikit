@@ -1,6 +1,6 @@
 //! Portable bundle IO. No dialogs, window lifecycle or UI state.
 use super::{
-    document::{Attachment, BASE, Document, Firmware, asset, atomic, problem},
+    document::{Attachment, BASE, Document, Firmware, Origin, Target, asset, atomic, problem},
     sparse,
 };
 use digi_control::{
@@ -41,6 +41,9 @@ pub(crate) struct Create {
     fork: Option<PathBuf>,
     runtime: bool,
     dsp: bool,
+    /// What the user chose is imported; the unsaved slot says when the app built the card.
+    #[serde(skip)]
+    origin: Origin,
 }
 
 impl Create {
@@ -49,10 +52,12 @@ impl Create {
         destination: PathBuf,
         firmware: PathBuf,
         card: PathBuf,
+        origin: Origin,
         runtime: bool,
         dsp: bool,
     ) -> Self {
         Self {
+            origin,
             destination,
             name: String::new(),
             firmware,
@@ -65,7 +70,11 @@ impl Create {
     }
 }
 
-fn identify(path: PathBuf, runtime: bool, dsp: bool) -> Result<(Firmware, Vec<u8>), String> {
+pub(super) fn identify(
+    path: PathBuf,
+    runtime: bool,
+    dsp: bool,
+) -> Result<(Firmware, Vec<u8>), String> {
     let path = path.canonicalize().map_err(problem)?;
     let bytes = fs::read(&path).map_err(problem)?;
     let device = digi_control::runtime_patch::device_short(&bytes)
@@ -95,6 +104,11 @@ fn identify(path: PathBuf, runtime: bool, dsp: bool) -> Result<(Firmware, Vec<u8
 pub(super) trait WorkingCard {
     fn path(&self) -> Result<PathBuf, String>;
     fn read(&self, card: &Path) -> Result<CardCheckpoint, String>;
+    /// The +Drive folder a card of `device` is built from when none is given (the controller's choice: the user's folder, the
+    /// launcher's, else `plus_drive/<device>/`), when it holds something the card takes.
+    fn device_folder(&self, _device: &str) -> Result<Option<PathBuf>, String> {
+        Ok(None)
+    }
 }
 
 pub(super) struct CardCheckpoint {
@@ -188,6 +202,10 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWo
             name.into()
         },
         firmware,
+        // a fork keeps the card of its original
+        previous
+            .as_ref()
+            .map_or(input.origin, |p| p.document.origin),
     );
     let mut overlay = None;
     if let Some(previous) = &previous {
@@ -255,22 +273,52 @@ pub(super) fn save(
     Ok(workspace)
 }
 
-/// Whether the working card differs from the workspace's last checkpoint (no checkpoint: it does).
-pub(super) fn changed(
-    working: &impl WorkingCard,
-    root: &Path,
-    card: &Path,
-) -> Result<bool, String> {
-    let workspace = read(root)?;
-    let bytes = working.read(card)?.bytes;
-    Ok(workspace.document.checkpoint.as_deref() != Some(sha256_hex(&bytes).as_str()))
+/// The digest of the live card's state: what a checkpoint of it would be named (the checkpoint's own name is this digest).
+pub(super) fn digest(working: &impl WorkingCard, card: &Path) -> Result<String, String> {
+    Ok(sha256_hex(&working.read(card)?.bytes))
 }
 
 /// Keep the workspace's runtime choice in its document. The image pin belongs to the old choice.
 pub(super) fn set_runtime(root: &Path, runtime: bool) -> Result<OpenWorkspace, String> {
+    edit(root, |doc| {
+        doc.firmware.runtime = runtime;
+        doc.firmware.image_sha256 = None;
+    })
+}
+
+/// Keep the workspace's DSP choice in its document. The image pin belongs to the old choice.
+pub(super) fn set_dsp(root: &Path, dsp: bool) -> Result<OpenWorkspace, String> {
+    edit(root, |doc| {
+        doc.firmware.dsp = dsp;
+        doc.firmware.image_sha256 = None;
+    })
+}
+
+/// Keep what the workspace talks to (the emulator, or a device on a port).
+pub(super) fn set_target(root: &Path, target: Target) -> Result<OpenWorkspace, String> {
+    edit(root, |doc| doc.target = target)
+}
+
+/// The unsaved workspace follows its source file: the document takes the file as it is now (its hash and device) and drops the image pin,
+/// so the next checkpoint of the card matches the rebuilt firmware.
+pub(super) fn refollow(root: &Path) -> Result<OpenWorkspace, String> {
     let mut workspace = read(root)?;
-    workspace.document.firmware.runtime = runtime;
-    workspace.document.firmware.image_sha256 = None;
+    let doc = &mut workspace.document;
+    let (firmware, _) = identify(
+        doc.firmware.path.clone(),
+        doc.firmware.runtime,
+        doc.firmware.dsp,
+    )?;
+    doc.firmware.sha256 = firmware.sha256;
+    doc.firmware.device = firmware.device;
+    doc.firmware.image_sha256 = None;
+    doc.publish(&workspace.root)?;
+    Ok(workspace)
+}
+
+fn edit(root: &Path, change: impl FnOnce(&mut Document)) -> Result<OpenWorkspace, String> {
+    let mut workspace = read(root)?;
+    change(&mut workspace.document);
     workspace.document.publish(&workspace.root)?;
     Ok(workspace)
 }

@@ -614,6 +614,7 @@ fn main() {
         eprintln!("no checkout and no home folder to keep the app's files in");
         process::exit(2)
     });
+    state_dirs.migrate_workspaces();
     let run_dir = startup.run_dir.clone().unwrap_or_else(|| state_dirs.run());
     let analyzer = analyzer::Analyzer::default();
     let mut config = Config::new(startup.audio.clone());
@@ -781,9 +782,12 @@ fn main() {
             workspace::workspace_preserve,
             workspace::workspace_slot_root,
             workspace::workspace_create_unsaved,
-            workspace::workspace_changed,
+            workspace::workspace_card_digest,
             workspace::workspace_track,
             workspace::workspace_set_runtime,
+            workspace::workspace_set_dsp,
+            workspace::workspace_set_target,
+            workspace::workspace_refollow,
             workspace::workspace_attach,
             workspace::workspace_read_capture,
             workspace::workspace_open_attachment,

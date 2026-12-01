@@ -59,7 +59,7 @@ function mountFirmware(
   initial: Record<string, string> = {},
   initialTarget: Target = { kind: 'emulator' },
   systemPackage?: Parameters<typeof createEmulatorFirmware>[0]['systemPackage'],
-  extras: Pick<Parameters<typeof createEmulatorFirmware>[0], 'moduleStates'> & {
+  extras: Pick<Parameters<typeof createEmulatorFirmware>[0], 'modulesLoaded'> & {
     driver?: ReturnType<NonNullable<Parameters<typeof createEmulatorFirmware>[0]['workspaces']>>;
   } = {},
 ) {
@@ -109,7 +109,7 @@ function mountFirmware(
       refreshServices,
       systemPackage,
       workspaces: () => extras.driver,
-      moduleStates: extras.moduleStates,
+      modulesLoaded: extras.modulesLoaded,
       logWriter,
       ...callbacks,
     });
@@ -139,7 +139,6 @@ test('a launch file without a workspace driver boots plainly with its card and r
   expect(firmware.bootDsp()).toBe(false);
   expect(storage.get(DSP_KEY)).toBe('on');
   expect(storage.get('digikit.bootRuntime')).toBe('off');
-  expect(storage.get('digikit.lastFirmware')).toBeNull();
 
   firmware.chooseDsp(false);
   firmware.chooseRuntime(true);
@@ -154,6 +153,7 @@ test('with a workspace driver the start, Choose file and the Runtime tick go to 
     startup: vi.fn(async () => {}),
     newFromFirmware: vi.fn(async () => true),
     setRuntime: vi.fn(async () => {}),
+    setDsp: vi.fn(async () => {}),
   };
   const { firmware, runtime, host, storage } = mountFirmware({ 'digikit.loadOnStart': 'on' }, undefined, undefined, {
     driver,
@@ -177,6 +177,18 @@ test('with a workspace driver the start, Choose file and the Runtime tick go to 
   await firmware.setWorkspaceRuntime(false);
   expect(firmware.bootRuntime()).toBe(false);
   expect(runtime.loadPath).toHaveBeenLastCalledWith('/tmp/workspace.syx', expect.objectContaining({ runtime: false }));
+
+  // the DSP tick is the workspace's too: the global preference stays the default of the next workspace
+  const before = storage.get(DSP_KEY);
+  const defaultDsp = firmware.defaultDsp();
+  const tick = !firmware.bootDsp();
+  firmware.chooseDsp(tick);
+  expect(driver.setDsp).toHaveBeenCalledExactlyOnceWith(tick);
+  expect(storage.get(DSP_KEY)).toBe(before);
+  await firmware.setWorkspaceDsp(tick);
+  expect(firmware.bootDsp()).toBe(tick);
+  expect(firmware.defaultDsp()).toBe(defaultDsp);
+  expect(runtime.loadPath).toHaveBeenLastCalledWith('/tmp/workspace.syx', expect.objectContaining({ dsp: tick }));
 });
 
 test('disposal aborts an in-flight default install on a fresh card and ignores its late completion', async () => {
@@ -245,17 +257,75 @@ test('a failed install leaves the card fresh and unsaved', async () => {
   expect(fresh.fresh).toBe(true);
 });
 
-test('a used card with a module built for another runtime logs one line naming it; a fresh card does not look', async () => {
-  const moduleStates = vi.fn(async () => [
+test('a used card with a module built for another runtime logs one line naming it once the runtime reports its modules loaded; a fresh card does not look', async () => {
+  let reportLoaded!: (
+    states: Awaited<ReturnType<NonNullable<Parameters<typeof createEmulatorFirmware>[0]['modulesLoaded']>>>,
+  ) => void;
+  const modulesLoaded = vi.fn(
+    () =>
+      new Promise<Awaited<ReturnType<NonNullable<Parameters<typeof createEmulatorFirmware>[0]['modulesLoaded']>>>>(
+        (resolve) => (reportLoaded = resolve),
+      ),
+  );
+  const { firmware, logWriter } = mountFirmware({}, undefined, undefined, { modulesLoaded });
+  const contractLines = () =>
+    logWriter.logInput.mock.calls.map(([e]) => e.text).filter((t) => t.includes('another runtime'));
+  await firmware.bootPath('/tmp/a.syx', 'Loaded at', { workspace: pin({ fresh: true }) });
+  expect(modulesLoaded).not.toHaveBeenCalled();
+  await firmware.bootPath('/tmp/a.syx', 'Loaded at', { workspace: pin({ fresh: false }) });
+  // the boot is through but the runtime has not said its modules are loaded: no line yet
+  expect(modulesLoaded).toHaveBeenCalledOnce();
+  expect(contractLines()).toEqual([]);
+  reportLoaded([
     { index: 0, name: 'pluck.dkm', state: 'REFUSED' as const, result: -48, detail: [0, 0] as [number, number] },
     { index: 1, name: 'ok.dkm', state: 'ACTIVE' as const, result: 0, detail: [0, 0] as [number, number] },
   ]);
-  const { firmware, logWriter } = mountFirmware({}, undefined, undefined, { moduleStates });
-  await firmware.bootPath('/tmp/a.syx', 'Loaded at', { workspace: pin({ fresh: true }) });
-  expect(moduleStates).not.toHaveBeenCalled();
-  await firmware.bootPath('/tmp/a.syx', 'Loaded at', { workspace: pin({ fresh: false }) });
-  const lines = logWriter.logInput.mock.calls.map(([e]) => e.text).filter((t) => t.includes('another runtime'));
-  expect(lines).toEqual(['pluck is built for another runtime: Rebuild modules on this card (Transfer, Modules).']);
+  await vi.waitFor(() =>
+    expect(contractLines()).toEqual([
+      'pluck is built for another runtime: Rebuild modules on this card (Transfer, Modules).',
+    ]),
+  );
+});
+
+test('the unsaved workspace follows its source file and module reload; a saved workspace pins its build', async () => {
+  const { firmware, host, runtime, callbacks, jobs } = mountFirmware();
+  const path = '/tmp/watch.syx';
+  host.replies['emu.setSource'] = () => host.replies['emu.sourceInfo'];
+  host.replies['emu.sourceInfo'] = file(path);
+  const follow = vi.fn(async () => ({ sourceSha256: 'b'.repeat(64) }));
+  const slot = pin({ path, fresh: false, follow });
+  expect(await firmware.bootWorkspace(slot)).toBe(true);
+  expect(runtime.loadPath).toHaveBeenCalledTimes(1);
+
+  // a change of the file reloads it on the same card: the document takes the file, then the workspace boots again
+  host.replies['emu.sourceInfo'] = file(path, 2);
+  await firmware.pollSource();
+  expect(follow).toHaveBeenCalledOnce();
+  expect(runtime.loadPath).toHaveBeenCalledTimes(2);
+  expect(runtime.loadPath).toHaveBeenLastCalledWith(path, expect.objectContaining({ sourceSha256: 'b'.repeat(64) }));
+
+  // a module reload that boots a new image refreshes the document too; one that swaps modules does not
+  runtime.reloadModules.mockResolvedValueOnce({ path: 'swap', ms: 1 });
+  await firmware.reloadModules();
+  expect(runtime.reloadModules).toHaveBeenCalledTimes(1);
+  expect(follow).toHaveBeenCalledOnce();
+  runtime.reloadModules.mockResolvedValueOnce({ path: 'boot', seconds: 1 });
+  await firmware.reloadModules();
+  expect(follow).toHaveBeenCalledTimes(2);
+
+  // a saved workspace pins its build: no watch, no module reload
+  await firmware.closeWorkspace();
+  const saved = pin({ path, fresh: false });
+  expect(await firmware.bootWorkspace(saved)).toBe(true);
+  const loads = runtime.loadPath.mock.calls.length;
+  host.replies['emu.sourceInfo'] = file(path, 3);
+  await firmware.pollSource();
+  expect(runtime.loadPath).toHaveBeenCalledTimes(loads);
+  callbacks.setError.mockClear();
+  await firmware.reloadModules();
+  expect(runtime.reloadModules).toHaveBeenCalledTimes(2);
+  expect(callbacks.setError).toHaveBeenCalledWith(expect.stringContaining('pinned firmware build'));
+  expect(jobs.busy('emulator')).toBe(false);
 });
 
 test('the watcher remembers a file change while disabled and reloads for the next changed timestamp', async () => {

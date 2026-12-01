@@ -11,7 +11,7 @@ fn the_shared_fixture_reads_as_the_expected_fields() {
         let doc = Document::parse(fixture["documents"][name].to_string().as_bytes()).unwrap();
         let got = serde_json::to_value(&doc).unwrap();
         let want = &fixture["expect"][name];
-        for key in ["schema", "name", "target", "checkpoint"] {
+        for key in ["schema", "name", "target", "origin", "checkpoint"] {
             assert_eq!(got[key], want[key], "{name}.{key}");
         }
     }

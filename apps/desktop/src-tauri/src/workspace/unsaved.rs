@@ -1,0 +1,98 @@
+//! The unsaved slot: the workspace every run starts in. A new one is built beside the old one and swapped in, so a build that fails
+//! leaves the old slot (and the app attached to it) as it was.
+use super::{
+    bundle::{Create, OpenWorkspace, WorkingCard, create, identify},
+    document::{Origin, problem},
+};
+use serde::Deserialize;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Unsaved {
+    firmware: PathBuf,
+    card: Option<PathBuf>,
+    runtime: bool,
+    dsp: bool,
+}
+
+/// The card of a new slot: a card the user gave (a command-line card) wins and is imported; else the device's folder as the controller
+/// would choose it for a load (`default_card`); else an empty folder. Both of the last two are built here.
+fn card_for(
+    working: &impl WorkingCard,
+    device: &str,
+    given: Option<PathBuf>,
+    empty: &Path,
+) -> (PathBuf, Origin) {
+    if let Some(card) = given {
+        return (card, Origin::Imported);
+    }
+    match working.device_folder(device) {
+        Ok(Some(folder)) => (folder, Origin::Built),
+        Ok(None) => (empty.to_path_buf(), Origin::Built),
+        Err(error) => {
+            eprintln!("workspace: no device folder for the new card: {error}");
+            (empty.to_path_buf(), Origin::Built)
+        }
+    }
+}
+
+/// Build the new slot in a staging folder next to `slot`, then swap it in.
+pub(super) fn create_unsaved(
+    working: &impl WorkingCard,
+    slot: &Path,
+    input: Unsaved,
+) -> Result<OpenWorkspace, String> {
+    let staging = slot.with_file_name("unsaved.staging");
+    if staging.exists() {
+        fs::remove_dir_all(&staging).map_err(problem)?;
+    }
+    let (firmware, _) = identify(input.firmware.clone(), input.runtime, input.dsp)?;
+    let empty = tempfile::tempdir().map_err(problem)?;
+    let (card, origin) = card_for(working, &firmware.device, input.card, empty.path());
+    let staged = create(
+        working,
+        Create::unsaved(
+            staging.clone(),
+            input.firmware,
+            card,
+            origin,
+            input.runtime,
+            input.dsp,
+        ),
+    )
+    .inspect_err(|_| {
+        let _ = fs::remove_dir_all(&staging);
+    })?;
+    swap(&staged.root, slot)?;
+    Ok(OpenWorkspace {
+        root: slot.to_path_buf(),
+        document: staged.document,
+    })
+}
+
+/// Put `staged` in the place of `slot`; the old slot comes back when that fails.
+fn swap(staged: &Path, slot: &Path) -> Result<(), String> {
+    let old = slot.with_file_name("unsaved.old");
+    let _ = fs::remove_dir_all(&old);
+    let had_slot = slot.exists();
+    if had_slot {
+        fs::rename(slot, &old).map_err(problem)?;
+    }
+    if let Err(error) = fs::rename(staged, slot) {
+        if had_slot {
+            let _ = fs::rename(&old, slot);
+        }
+        return Err(problem(error));
+    }
+    if had_slot {
+        let _ = fs::remove_dir_all(&old);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

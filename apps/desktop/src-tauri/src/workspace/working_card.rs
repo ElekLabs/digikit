@@ -44,4 +44,11 @@ impl WorkingCard for Handle {
                 .ok_or("no mounted DSP mode")?,
         ))
     }
+
+    fn device_folder(&self, device: &str) -> Result<Option<PathBuf>, String> {
+        let folder = self
+            .call("card.device_folder", json!({ "device": device }))
+            .map_err(problem)?;
+        Ok(folder["folder"].as_str().map(PathBuf::from))
+    }
 }

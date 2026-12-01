@@ -32,9 +32,14 @@ fn fixture() -> TempDir {
         dsp: false,
         image_sha256: None,
     };
-    Document::new("fixture".into(), "Untitled Workspace".into(), fw)
-        .publish(dir.path())
-        .unwrap();
+    Document::new(
+        "fixture".into(),
+        "Untitled Workspace".into(),
+        fw,
+        Origin::Built,
+    )
+    .publish(dir.path())
+    .unwrap();
     dir
 }
 
@@ -221,6 +226,7 @@ fn fork_keeps_base_and_checkpoint_but_does_not_copy_old_results() {
             fork: Some(original.root.clone()),
             runtime: false,
             dsp: false,
+            origin: Origin::Imported,
         },
     )
     .unwrap();
@@ -262,22 +268,61 @@ fn offline_workspace_accepts_a_legacy_capture_and_rejects_an_escaping_asset() {
 }
 
 #[test]
-fn a_card_is_changed_until_a_checkpoint_holds_its_bytes_and_the_runtime_choice_drops_the_pin() {
+fn the_digest_of_a_card_names_its_checkpoint_and_the_choices_drop_the_image_pin() {
     let folder = fixture();
     let card = Card {
         image: "1".repeat(64),
         bytes: vec![1, 2, 3],
     };
-    assert!(changed(&card, folder.path(), Path::new("live")).unwrap());
-    save(&card, folder.path(), Some(Path::new("live")), "").unwrap();
-    assert!(!changed(&card, folder.path(), Path::new("live")).unwrap());
+    let saved = save(&card, folder.path(), Some(Path::new("live")), "").unwrap();
+    assert_eq!(
+        saved.document.checkpoint.as_deref(),
+        Some(digest(&card, Path::new("live")).unwrap().as_str())
+    );
     let other = Card {
         image: "1".repeat(64),
         bytes: vec![9],
     };
-    assert!(changed(&other, folder.path(), Path::new("live")).unwrap());
+    assert_ne!(
+        saved.document.checkpoint.unwrap(),
+        digest(&other, Path::new("live")).unwrap()
+    );
+    let pinned = |root: &Path| {
+        let mut workspace = read(root).unwrap();
+        workspace.document.firmware.image_sha256 = Some("2".repeat(64));
+        workspace.document.publish(&workspace.root).unwrap();
+    };
+    pinned(folder.path());
     let workspace = set_runtime(folder.path(), false).unwrap();
     assert!(!workspace.document.firmware.runtime);
     assert_eq!(workspace.document.firmware.image_sha256, None);
+    pinned(folder.path());
+    let workspace = set_dsp(folder.path(), false).unwrap();
+    assert!(!workspace.document.firmware.dsp);
+    assert_eq!(workspace.document.firmware.image_sha256, None);
     assert!(workspace.document.checkpoint.is_some());
+}
+
+#[test]
+fn the_target_is_kept_in_the_document() {
+    let folder = fixture();
+    let device = Target::Device {
+        device: "fixture".into(),
+        port: "Port".into(),
+    };
+    assert_eq!(
+        set_target(folder.path(), device.clone())
+            .unwrap()
+            .document
+            .target,
+        device
+    );
+    assert_eq!(read(folder.path()).unwrap().document.target, device);
+    assert_eq!(
+        set_target(folder.path(), Target::Emulator)
+            .unwrap()
+            .document
+            .target,
+        Target::Emulator
+    );
 }

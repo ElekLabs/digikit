@@ -22,7 +22,7 @@ import {
   onMount,
   untrack,
 } from 'solid-js';
-import { emulatedClock, emuMidiSink, type EmuStatus } from '@digi/dk-session';
+import { emulatedClock, emuMidiSink, RuntimeEvents, type EmuStatus } from '@digi/dk-session';
 import CopyErrorButton from '@digi/workbench-core/ui/components/CopyErrorButton.tsx';
 import ModulePageView from '@digi/workbench-core/ui/module-ui/ModulePageView.tsx';
 import { hasModuleEntry } from '@digi/workbench-core/module-ui/module-page-tabs.ts';
@@ -45,6 +45,7 @@ import { createBootMonitor } from './boot-monitor';
 import { bumpCardRefresh, cardRefresh } from './card-state';
 import CardPanel from './CardPanel';
 import WorkspaceMenu from './WorkspaceMenu';
+import { modulesLoaded } from './emulator/modules-loaded';
 import { createWorkspace } from './workspace';
 import { createWorkspaces } from './workspaces';
 import { createWorkspaceConfirm } from './workspace-confirm';
@@ -233,7 +234,10 @@ export default function WorkbenchShell(
       session: emulatorSession,
     },
     workspaces: () => workspace,
-    moduleStates: async () => (await emulatorSession()).loadStates(),
+    modulesLoaded: async () => {
+      const session = await emulatorSession();
+      return modulesLoaded(session, new RuntimeEvents(session, session.clock));
+    },
     installer: fw.defaults.installer,
     ticked: fw.defaults.tickedFor,
     refreshServices: (device, stop) => app.backend.refreshServices(device, () => {}, 'emulator', stop),
@@ -498,6 +502,13 @@ export default function WorkbenchShell(
       workspaces,
       selectEmulator: () => app.target.selectTarget({ kind: 'emulator' }),
       selectTarget: app.target.selectTarget,
+      target: {
+        current: app.target.target,
+        device: () => {
+          const state = app.connection.connection();
+          return state.state === 'connected' ? state.device.id : undefined;
+        },
+      },
       confirm: workspaceConfirm.ask,
       blocked: () => busy('target') || busy('emulator') || !!spanRecording()?.running(),
       openCapture,

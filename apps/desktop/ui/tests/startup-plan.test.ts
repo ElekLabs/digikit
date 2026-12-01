@@ -11,6 +11,7 @@ const workspace = (target: SavedWorkspace['document']['target']): SavedWorkspace
     name: 'S',
     firmware: { path: '/f.syx', sha256: 'a'.repeat(64), device: 'd', runtime: true, dsp: false, imageSha256: null },
     target,
+    origin: 'built',
     checkpoint: null,
     attachments: [],
   },
