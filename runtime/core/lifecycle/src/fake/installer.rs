@@ -1,4 +1,4 @@
-use super::{Call, Probe};
+use super::{Probe, SeamCall};
 use crate::install::{Entry, InstallError};
 use crate::{PackageId, PackageInstaller};
 
@@ -15,12 +15,12 @@ impl FakeInstaller {
 impl PackageInstaller for FakeInstaller {
     fn install(&mut self, owner: PackageId, _entries: &[Entry]) -> Result<(), InstallError> {
         self.probe
-            .record(Call::Install(owner))
+            .record(SeamCall::Install(owner))
             .map_err(InstallError::Backend)
     }
 
     fn restore(&mut self, owner: PackageId) -> Result<(), InstallError> {
-        let faulted = self.probe.record(Call::Restore(owner));
+        let faulted = self.probe.record(SeamCall::Restore(owner));
         if self.probe.take_busy(owner) {
             return Err(InstallError::Busy { task: None });
         }

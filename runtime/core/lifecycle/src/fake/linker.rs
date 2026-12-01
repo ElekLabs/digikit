@@ -1,4 +1,4 @@
-use super::{Call, Probe};
+use super::{Probe, SeamCall};
 use crate::{Linker, PackageId};
 use dkrt_abi::provider::Status;
 
@@ -19,10 +19,10 @@ impl Linker for FakeLinker {
         _at: u32,
         _services: &[PackageId],
     ) -> Result<(), Status> {
-        self.probe.record(Call::Link(package))
+        self.probe.record(SeamCall::Link(package))
     }
 
     fn unbind(&mut self, package: PackageId) {
-        let _ = self.probe.record(Call::Unbind(package));
+        let _ = self.probe.record(SeamCall::Unbind(package));
     }
 }

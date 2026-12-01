@@ -1,19 +1,20 @@
-use super::{Call, Probe};
-use crate::{LiveSet, PackageGraph, PackageId, ProviderHost};
+use super::{Probe, SeamCall};
+use crate::{LiveSet, PackageCode, PackageGraph, PackageId};
 use dkrt_abi::provider::{Declarations, Limit, Status, Step};
+use dkrt_tables::Quiet;
 use std::vec::Vec;
 
 /// Declares what it was told per package (nothing for a package it was not told about).
-pub struct FakeHost {
+pub struct FakePackageCode {
     probe: Probe,
     declared: Vec<(PackageId, Vec<(u32, Limit)>)>,
     dsp: Vec<PackageId>,
     ranks: Vec<(PackageId, u32)>,
 }
 
-impl FakeHost {
+impl FakePackageCode {
     pub fn new(probe: Probe) -> Self {
-        FakeHost {
+        FakePackageCode {
             probe,
             declared: Vec::new(),
             dsp: Vec::new(),
@@ -38,9 +39,9 @@ impl FakeHost {
     }
 }
 
-impl ProviderHost for FakeHost {
+impl PackageCode for FakePackageCode {
     fn start(&mut self, package: PackageId) -> Result<Declarations, Status> {
-        self.probe.record(Call::Start(package))?;
+        self.probe.record(SeamCall::Start(package))?;
         let mut d = Declarations::new();
         if let Some((_, rs)) = self.declared.iter().find(|(p, _)| *p == package) {
             for &(name, limit) in rs {
@@ -51,15 +52,15 @@ impl ProviderHost for FakeHost {
     }
 
     fn activate(&mut self, package: PackageId) -> Result<(), Status> {
-        self.probe.record(Call::Activate(package))
+        self.probe.record(SeamCall::Activate(package))
     }
 
     fn deactivate(&mut self, package: PackageId) {
-        let _ = self.probe.record(Call::Deactivate(package));
+        let _ = self.probe.record(SeamCall::Deactivate(package));
     }
 
     fn services_up(&mut self, _graph: &PackageGraph, _live: &LiveSet) {
-        let _ = self.probe.record(Call::ServicesUp);
+        let _ = self.probe.record(SeamCall::ServicesUp);
     }
 
     fn attach_rank(&self, service: PackageId) -> u32 {
@@ -71,7 +72,7 @@ impl ProviderHost for FakeHost {
 
     fn attach(&mut self, consumer: PackageId, services: &[PackageId]) -> Result<Step, Status> {
         self.probe.walk(consumer, services);
-        self.probe.record(Call::Attach(consumer))?;
+        self.probe.record(SeamCall::Attach(consumer))?;
         Ok(if self.probe.take_pending_attach(consumer) {
             Step::Pending
         } else {
@@ -81,7 +82,7 @@ impl ProviderHost for FakeHost {
 
     fn detach(&mut self, consumer: PackageId, services: &[PackageId]) -> Step {
         self.probe.walk(consumer, services);
-        let _ = self.probe.record(Call::Detach(consumer));
+        let _ = self.probe.record(SeamCall::Detach(consumer));
         if self.probe.take_pending_detach(consumer) {
             Step::Pending
         } else {
@@ -90,25 +91,33 @@ impl ProviderHost for FakeHost {
     }
 
     fn can_stop(&mut self, package: PackageId) -> Result<(), Status> {
-        self.probe.record(Call::CanStop(package))
+        self.probe.record(SeamCall::CanStop(package))
     }
 
     fn export_state(&mut self, package: PackageId) {
-        let _ = self.probe.record(Call::ExportState(package));
+        let _ = self.probe.record(SeamCall::ExportState(package));
     }
 
     fn import_state(&mut self, package: PackageId) -> Result<(), Status> {
-        self.probe.record(Call::ImportState(package))
+        self.probe.record(SeamCall::ImportState(package))
+    }
+
+    fn vacate(&mut self, package: PackageId) {
+        self.probe.record_vacate(package);
+    }
+
+    fn quiet(&mut self, package: PackageId) -> Quiet {
+        self.probe.take_quiet(package)
     }
 
     fn stop(&mut self, package: PackageId) {
-        let _ = self.probe.record(Call::Stop(package));
+        let _ = self.probe.record(SeamCall::Stop(package));
     }
 
     fn start_dsp(&mut self, package: PackageId) -> bool {
         let has = self.dsp.contains(&package);
         if has {
-            let _ = self.probe.record(Call::StartDsp(package));
+            let _ = self.probe.record(SeamCall::StartDsp(package));
         }
         has
     }

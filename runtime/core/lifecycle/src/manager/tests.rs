@@ -3,12 +3,13 @@
 
 extern crate std;
 
-use crate::fake::{manager, Call, FakeManager, Pkg, Probe};
+use crate::fake::{manager, FakeManager, Pkg, Probe, SeamCall};
 use crate::{LifecycleError, PackageId};
 use std::vec::Vec;
 
 mod attach;
 mod bring_up;
+mod free_when_idle;
 mod reload;
 mod resources;
 mod take_down;
@@ -46,15 +47,15 @@ fn live(pm: &FakeManager, candidates: &[u8]) -> Vec<u8> {
         .collect()
 }
 
-fn taken(r: &crate::Report) -> Vec<PackageId> {
+fn taken(r: &crate::OperationReport) -> Vec<PackageId> {
     r.taken_down().as_slice().to_vec()
 }
 
-fn brought(r: &crate::Report) -> Vec<PackageId> {
+fn brought(r: &crate::OperationReport) -> Vec<PackageId> {
     r.brought_up().as_slice().to_vec()
 }
 
-fn position(calls: &[Call], c: Call) -> usize {
+fn position(calls: &[SeamCall], c: SeamCall) -> usize {
     calls
         .iter()
         .position(|&x| x == c)
@@ -62,10 +63,10 @@ fn position(calls: &[Call], c: Call) -> usize {
 }
 
 /// `a` happened before `b`.
-fn before(calls: &[Call], a: Call, b: Call) -> bool {
+fn before(calls: &[SeamCall], a: SeamCall, b: SeamCall) -> bool {
     position(calls, a) < position(calls, b)
 }
 
-fn err(r: Result<crate::Report, LifecycleError>) -> LifecycleError {
+fn err(r: Result<crate::OperationReport, LifecycleError>) -> LifecycleError {
     r.expect_err("the operation should be refused")
 }

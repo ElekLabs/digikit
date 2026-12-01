@@ -14,14 +14,14 @@
 //!
 //! The tests need the outputs of the Nx target `core/runtime:test-assembly` (its `dependsOn`). A device without its firmware image is skipped, as its device tests are.
 use super::*;
-use crate::fake_platform::{Call, FakePlatform};
+use crate::fake_platform::{FakePlatform, PlatformCall};
 use crate::package::lifecycle::{Manager, RtManifest, Session};
 use crate::test_lock::LOCK;
 use dkneeds::keys::{name_hash, tag, Keys};
 use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::profiles;
 use dkrt_abi::service::Declare;
-use dkrt_lifecycle::{LifecycleError, PackageId, Report, State};
+use dkrt_lifecycle::{LifecycleError, OperationReport, PackageId, State};
 use dkrt_sdk::proto::*;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -1116,7 +1116,7 @@ pub(super) unsafe fn planned(
 /// A boot of the selection through the package manager over the real seams: what it did, and the means to ask about the packages afterwards.
 pub(super) struct Run {
     pub pm: Manager<FakePlatform, Card, DeviceRegistry>,
-    pub report: Report,
+    pub report: OperationReport,
     s: Box<Session<FakePlatform, Card, DeviceRegistry>>,
     _paths: Vec<Vec<u8>>,
 }
@@ -1478,7 +1478,7 @@ unsafe fn fits(dev: Dev, set: &str, modules: &[&Fixture], want: &[&str]) {
             .borrow()
             .iter()
             .filter_map(|c| {
-                if let Call::Write { addr, .. } = c {
+                if let PlatformCall::Write { addr, .. } = c {
                     Some(*addr)
                 } else {
                     None
@@ -2417,7 +2417,7 @@ fn a_project_user_is_refused_without_the_project_service_file_and_every_site_sta
                 !l.p.calls
                     .borrow()
                     .iter()
-                    .any(|c| matches!(c, Call::Write { .. } | Call::Word { .. })),
+                    .any(|c| matches!(c, PlatformCall::Write { .. } | PlatformCall::Word { .. })),
                 "{}: no site is written",
                 dev.name
             );
@@ -2468,7 +2468,7 @@ fn the_project_service_is_refused_when_a_site_of_its_hooks_is_not_stock() {
                 !l.p.calls
                     .borrow()
                     .iter()
-                    .any(|c| matches!(c, Call::Write { .. } | Call::Word { .. })),
+                    .any(|c| matches!(c, PlatformCall::Write { .. } | PlatformCall::Word { .. })),
                 "no site is written"
             );
             assert_eq!(l.installer.count(), 0);
@@ -3128,7 +3128,7 @@ fn a_provider_with_another_abi_word_or_a_site_that_is_not_stock_is_refused_befor
                 !l.p.calls
                     .borrow()
                     .iter()
-                    .any(|c| matches!(c, Call::Write { .. } | Call::Word { .. })),
+                    .any(|c| matches!(c, PlatformCall::Write { .. } | PlatformCall::Word { .. })),
                 "no site is written"
             );
             assert_eq!(l.installer.count(), 0);
@@ -3205,10 +3205,10 @@ fn the_port_file_carries_the_identity_of_its_image_and_a_port_file_for_another_f
             );
             assert_eq!(l.m.allocs, allocs, "nothing is allocated");
             assert!(
-                !l.p.calls
-                    .borrow()
-                    .iter()
-                    .any(|c| matches!(c, Call::Write { .. } | Call::Word { .. } | Call::Mask)),
+                !l.p.calls.borrow().iter().any(|c| matches!(
+                    c,
+                    PlatformCall::Write { .. } | PlatformCall::Word { .. } | PlatformCall::Mask
+                )),
                 "nothing is written"
             );
             assert_eq!(l.installer.count(), 0);

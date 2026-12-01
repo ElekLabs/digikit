@@ -13,7 +13,7 @@ use dkrt_svc_shortcuts::records::lacks_key;
 use dkrt_svc_shortcuts::rule::{at, check_set, BODY_LEN};
 use dkrt_svc_shortcuts::shortcuts::{self, Verdict};
 use dkrt_svc_shortcuts::unwired_keys::UnwiredKeys;
-use dkrt_test_support::{Call, FakeCore};
+use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::Mutex;
 
 const BASE: u32 = 0x4000;
@@ -352,13 +352,16 @@ fn a_second_module_with_the_same_keys_loads_with_its_shortcut_disabled_and_a_log
     let (mut s, core) = fresh();
     let rec = one_record(&mut s, &core, &hint());
     assert_eq!(apply(&mut s, &core, 1, &rec), OK);
-    assert!(core.calls().iter().all(|c| !matches!(c, Call::Log { .. })));
+    assert!(core
+        .calls()
+        .iter()
+        .all(|c| !matches!(c, ServiceCall::Log { .. })));
     assert_eq!(apply(&mut s, &core, 2, &rec), OK, "a clash is no refusal");
     let logs: Vec<_> = core
         .calls()
         .into_iter()
         .filter_map(|c| match c {
-            Call::Log { kind, args, .. } => Some((kind, args)),
+            ServiceCall::Log { kind, args, .. } => Some((kind, args)),
             _ => None,
         })
         .collect();
@@ -515,7 +518,7 @@ fn a_binding_with_a_key_the_device_lacks_is_disabled_and_never_keeps_the_pair() 
         core.calls()
             .into_iter()
             .filter_map(|c| match c {
-                Call::Log { kind, args, .. } => Some((kind, args)),
+                ServiceCall::Log { kind, args, .. } => Some((kind, args)),
                 _ => None,
             })
             .collect()

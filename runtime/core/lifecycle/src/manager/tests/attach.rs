@@ -4,7 +4,7 @@ use super::*;
 use crate::fake::ATTACH_LIMIT;
 use crate::State;
 use dkrt_sdk::E_INIT;
-use Call::*;
+use SeamCall::*;
 
 #[test]
 fn a_pending_attach_is_stepped_to_active_one_pass_at_a_time() {
@@ -30,7 +30,7 @@ fn a_pending_attach_is_stepped_to_active_one_pass_at_a_time() {
     assert_eq!(probe.calls(), [Attach(id(2)), Attach(id(2))]);
     // nothing waits any more: a pass does nothing
     probe.clear();
-    assert_eq!(pm.step(), crate::Report::default());
+    assert_eq!(pm.step(), crate::OperationReport::default());
     assert!(probe.calls().is_empty());
 }
 

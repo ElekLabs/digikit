@@ -1,7 +1,7 @@
 use super::*;
 use crate::State;
 use dkrt_sdk::E_BUSY;
-use Call::*;
+use SeamCall::*;
 
 #[test]
 fn take_down_detaches_before_restore_restores_before_stop_and_unbinds_before_free() {

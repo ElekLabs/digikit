@@ -77,18 +77,21 @@ mod payload_walk;
 mod payloads;
 pub(crate) use package::PhaseKind;
 pub(crate) use payload_walk::PayloadWalk;
+mod images;
 mod plan;
 mod port;
 mod provider_reload;
 mod quiesce;
 pub(crate) mod records;
+mod registry;
 pub(crate) mod role;
-mod seams;
 #[cfg(test)]
 pub(crate) mod tests;
 mod unload;
 use check::{Checked, Placed};
 use dkrt_abi::image::{self, in_file};
+pub use images::{Block, Images, RealImages, Staged};
+pub(crate) use images::{DeviceImages, DEVICE_IMAGES};
 pub(crate) use live::{live_capacity, live_indices};
 #[cfg(test)]
 pub(crate) use live::{live_caps, own_use};
@@ -105,8 +108,7 @@ use plan::{parse_provs, service_import_owner, table_of_file, table_span};
 use plan::{unmet_needs, WANT_MAX};
 pub use provider_reload::provider_check;
 pub use quiesce::{reload_abort, reload_quiesce};
-pub use seams::{Block, Images, RealImages, RealRegistry, Registry, Staged};
-pub(crate) use seams::{DeviceImages, DEVICE_IMAGES};
+pub use registry::{RealRegistry, Registry};
 pub(crate) use unload::retire_sdk;
 use unload::{drop_registrations, retire_jobs};
 

@@ -9,7 +9,7 @@ use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::fxpage;
 use dkrt_svc_fx::rows::frows;
 use dkrt_test_support::contract::locked;
-use dkrt_test_support::{Call, FakeCore};
+use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::MutexGuard;
 
 // A `FakeCore` has no `rows_info` table (`info_tables` is empty): an image without effect pages.
@@ -127,7 +127,10 @@ fn clearing_a_module_sends_the_free_pc_first_and_frees_the_row() {
     DspPart::release(&mut fx, &core, REC);
     assert_eq!(frows().fx_owner[1], 0);
 
-    assert!(!core.calls().iter().any(|c| matches!(c, Call::Log { .. })));
+    assert!(!core
+        .calls()
+        .iter()
+        .any(|c| matches!(c, ServiceCall::Log { .. })));
 }
 
 /// An effect is torn down on any route (route 0 is the master chain) and is never what holds up a reload or an unload: the service refuses nothing, for its own

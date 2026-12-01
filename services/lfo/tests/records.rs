@@ -867,7 +867,7 @@ fn a_second_settle_over_the_live_set_keeps_every_number_and_numbers_an_added_sha
 fn saves(core: &FakeCore) -> usize {
     core.calls()
         .iter()
-        .filter(|c| matches!(c, dkrt_test_support::Call::SettingsPut(k, _) if k == SETTING))
+        .filter(|c| matches!(c, dkrt_test_support::ServiceCall::SettingsPut(k, _) if k == SETTING))
         .count()
 }
 

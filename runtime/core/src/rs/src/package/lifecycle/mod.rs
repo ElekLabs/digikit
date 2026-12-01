@@ -3,9 +3,9 @@
 //! The boot (`boot.rs`) and the live job (`reload/`) run through the manager (`rt`).
 //!
 //! - `session`: [`Session`], the state the seams of one manager share (the loader, the checked file between place and activate, the entries of the package that just started).
-//! - `placer`: [`RtPlacer`], place and free the image of a package.
+//! - `package_memory`: [`RtPackageMemory`], place and free the image of a package.
 //! - `linker`: [`RtLinker`], resolve the imports of a package against the services of its needs.
-//! - `host`: [`RtHost`], `init` and `fini` of a module, the lifecycle calls into the rows of a service.
+//! - `package_code`: [`RtPackageCode`], `init` and `fini` of a module, the lifecycle calls into the rows of a service.
 //! - `install`: [`RtColdFire`] and [`RtSharc`], the two backends of the `Installers` the manager installs entries through.
 //! - `rt`: [`Rt`], the manager over the seams for the whole run: the boot's load and its report, the live job's load, unload and reload of a module, the DSP step.
 //! - `trace`: [`RtTrace`], the lifecycle events of the seams over the event log, and the emit function the live job and the installer's gate use.
@@ -23,12 +23,12 @@
 
 mod carried_state;
 mod codes;
-mod host;
 mod install;
 mod linker;
 mod manifest;
+mod package_code;
+mod package_memory;
 mod pending_watch;
-mod placer;
 mod reload;
 mod reload_state;
 mod rt;
@@ -37,11 +37,11 @@ mod session;
 mod trace;
 
 pub(crate) use codes::code_of;
-pub(crate) use host::RtHost;
 pub(crate) use install::{RtColdFire, RtInstallers, RtSharc};
 pub(crate) use linker::RtLinker;
 pub(crate) use manifest::{CoreApis, RtManifest};
-pub(crate) use placer::RtPlacer;
+pub(crate) use package_code::RtPackageCode;
+pub(crate) use package_memory::RtPackageMemory;
 #[cfg(test)]
 pub(crate) use rt::test_up;
 pub(crate) use rt::{boot, dsp_step, get};

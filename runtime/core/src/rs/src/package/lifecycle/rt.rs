@@ -3,7 +3,7 @@ use super::pending_watch::PendingWatch;
 use super::reload_state::ReloadState;
 use super::session::Handle;
 use super::RtTrace;
-use super::{RtHost, RtInstallers, RtLinker, RtManifest, RtPlacer, Session};
+use super::{RtInstallers, RtLinker, RtManifest, RtPackageCode, RtPackageMemory, Session};
 use crate::package::admission::Admission;
 use crate::package::dsp;
 use crate::package::handlers::ServiceTable;
@@ -14,7 +14,9 @@ use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::MAX_MODULES;
-use dkrt_lifecycle::{LifecycleError, PackageManager, Phase, Refusal, Report, Step, Trace, Traced};
+use dkrt_lifecycle::{
+    LifecycleError, OperationReport, PackageManager, Phase, Refusal, Step, Trace, TracedSeam,
+};
 use dkrt_sdk::sel::Record;
 use dkrt_sdk::*;
 
@@ -25,10 +27,10 @@ const ATTACH_PASSES: u32 = 6000;
 /// The package manager of the runtime over its seams.
 pub type Manager<P, M, R> = PackageManager<
     RtManifest<P, M, R>,
-    Traced<RtPlacer<P, M, R>, RtTrace<P, M, R>>,
-    Traced<RtLinker<P, M, R>, RtTrace<P, M, R>>,
-    Traced<RtInstallers<P, M, R>, RtTrace<P, M, R>>,
-    Traced<RtHost<P, M, R>, RtTrace<P, M, R>>,
+    TracedSeam<RtPackageMemory<P, M, R>, RtTrace<P, M, R>>,
+    TracedSeam<RtLinker<P, M, R>, RtTrace<P, M, R>>,
+    TracedSeam<RtInstallers<P, M, R>, RtTrace<P, M, R>>,
+    TracedSeam<RtPackageCode<P, M, R>, RtTrace<P, M, R>>,
 >;
 
 /// The runtime's package lifecycle: the session the seams share and the manager over them. It lives for the whole run: the boot brings the selection up through it, the live job loads,
@@ -324,9 +326,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
     /// The boot record and the log from what the manager did.
     #[inline(never)]
-    unsafe fn report_boot(&mut self, rec: &Record, report: Result<Report, LifecycleError>) {
+    unsafe fn report_boot(
+        &mut self,
+        rec: &Record,
+        report: Result<OperationReport, LifecycleError>,
+    ) {
         let count = (rec.count as usize).min(SEL_MAX);
-        let empty = Report::default();
+        let empty = OperationReport::default();
         let (report, failed) = match &report {
             Ok(r) => (r, None),
             Err(e) => (&empty, Some(*e)),
@@ -612,7 +618,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     }
 
     /// One retry of the pending take-down that logs nothing itself (the loader runs it as a quiet operation: the seams and the gate log nothing): a note says when the wait starts or changes and when it ends.
-    unsafe fn retry_quietly(&mut self, m: &mut Manager<P, M, R>) -> Result<Report, LifecycleError> {
+    unsafe fn retry_quietly(
+        &mut self,
+        m: &mut Manager<P, M, R>,
+    ) -> Result<OperationReport, LifecycleError> {
         let Some(package) = m.restore_pending() else {
             return m.retry_pending();
         };
@@ -641,13 +650,18 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     }
 
     /// The modules `report` took down are marked taken down (`E_MISSING`) in the boot record; whether every one's memory is back.
-    unsafe fn settle_down(&mut self, id: PackageId, report: &Report) -> bool {
+    unsafe fn settle_down(&mut self, id: PackageId, report: &OperationReport) -> bool {
         self.settle_down_once(id, report, &mut 0)
     }
 
     /// `settle_down` for several refusals of one report: `done` holds the consumers already settled (bit n for module n), so a consumer in the `taken_down` list of every refusal is
     /// dropped once, not once per refused package (a second drop of a `Dropped` processor job would not be reclaimed).
-    unsafe fn settle_down_once(&mut self, id: PackageId, report: &Report, done: &mut u32) -> bool {
+    unsafe fn settle_down_once(
+        &mut self,
+        id: PackageId,
+        report: &OperationReport,
+        done: &mut u32,
+    ) -> bool {
         let mut reclaimed = true;
         for &d in report.taken_down().as_slice() {
             reclaimed &= !self.session.retained(d);

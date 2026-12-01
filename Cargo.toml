@@ -42,6 +42,7 @@ members = [
     "runtime/core/fit",
     "runtime/core/link",
     "runtime/core/lifecycle",
+    "runtime/core/tables",
     "runtime/core/svc-rt",
     "runtime/core/test-support",
     "services/rows",
