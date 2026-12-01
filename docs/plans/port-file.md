@@ -54,7 +54,7 @@ PR1 data (done): each hook of a service in `devices/ports/*.toml` carries `len`,
 
 ## 6. Runtime work and size
 
-Port role steps; name lookup in the existing import seam (`loader/seams.rs:28-36`); tail copy from flash after the hash check; the installer takes site facts from SITES (`loader/install.rs` keeps the masked check, the `jmp.l` write, the flush and the restore); the commit step compares declared hooks with the HOOKS entries that have a port record. Size, measured on the runtime object (text 192518 bytes before, 196640 after, +4122; arena RAM: the port file's table copy and its bss, about 2 KiB with the 65 names and 22 sites):
+Port role steps; name lookup in the existing import seam (`loader/images.rs`); tail copy from flash after the hash check; the installer takes site facts from SITES (`loader/install.rs` keeps the masked check, the `jmp.l` write, the flush and the restore); the commit step compares declared hooks with the HOOKS entries that have a port record. Size, measured on the runtime object (text 192518 bytes before, 196640 after, +4122; arena RAM: the port file's table copy and its bss, about 2 KiB with the 65 names and 22 sites):
 
 | Group | Bytes |
 | --- | --- |
