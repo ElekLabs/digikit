@@ -13,7 +13,7 @@ export const takeSnapshot = (deps) => {
   const procs = parsePs(deps.ps);
   const emulators = readHolders({ io, dir: deps.slotDir, procs, now });
   const waiting = readWaiters({ io, dir: deps.slotDir, now });
-  const runs = readRuns({ io, procs, worktrees });
+  const runs = readRuns({ io, procs, worktrees, cwds: deps.cwds ?? {} });
   const locks = readLocks({ io, dir: deps.benchDir, procs, now });
   const other = readOtherLoad({
     procs,

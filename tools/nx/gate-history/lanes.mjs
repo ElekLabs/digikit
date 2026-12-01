@@ -2,6 +2,7 @@
 // summed task time, effective parallelism and the tail (the last stretch where one task ran alone).
 import { join } from 'node:path';
 import { readRunsFrom } from './database.mjs';
+import { localStamp } from './time.mjs';
 
 // A cluster longer than this is an abandoned run (a laptop asleep, a killed shell), not a measurement.
 export const ABANDONED_MS = 2 * 3600_000;
@@ -90,7 +91,7 @@ export const allLanesReport = (worktrees, sinceMs, top = 10, read) => {
   lines.push('  start        lane                      tasks     wall    summed  parallel  tail');
   for (const c of kept.slice(-top * 2)) {
     const lane = c.lane.split('/').pop().slice(0, 24).padEnd(24);
-    const when = new Date(c.start).toISOString().slice(5, 16).replace('T', ' ');
+    const when = localStamp(c.start);
     const tailText =
       c.tailMs >= 1000
         ? `${sec(c.tailMs)} alone: ${c.tailTasks.slice(0, 2).join(', ')}${c.tailTasks.length > 2 ? ', ...' : ''}`

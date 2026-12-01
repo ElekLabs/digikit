@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { allLanesReport } from './gate-history/lanes.mjs';
+import { localStamp } from './gate-history/time.mjs';
 import { listWorktrees } from './status/system.mjs';
 
 const dataDir = () => process.env.NX_WORKSPACE_DATA_DIRECTORY || join(process.cwd(), '.nx/workspace-data');
@@ -49,7 +50,7 @@ export function report(runs, top = 10) {
   for (const run of slowest(runs, top)) lines.push(`  ${seconds(run.ms).padStart(9)}  ${run.id}`);
   const bad = failed(runs);
   lines.push(`failed (${bad.length})`);
-  for (const run of bad.slice(0, top)) lines.push(`  ${new Date(run.start).toISOString()}  ${run.id}`);
+  for (const run of bad.slice(0, top)) lines.push(`  ${localStamp(run.start, true)}  ${run.id}`);
   const slow = slower(runs);
   lines.push(`slower than the median of earlier runs (${slow.length})`);
   for (const run of slow.slice(0, top)) lines.push(`  ${seconds(run.before)} -> ${seconds(run.ms)}  ${run.id}`);

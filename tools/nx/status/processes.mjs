@@ -53,3 +53,30 @@ export const summarize = (command, worktrees = [], max = 60) => {
   text = text.replace(/^\S*\/(node|python3?|uv)\s+(--\S+\s+\S+\s+)*/, '').replace(/\s+/g, ' ');
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 };
+
+// The worktree that contains `path` (the longest root wins), else undefined.
+export const laneOfPath = (path, worktrees) =>
+  path === undefined
+    ? undefined
+    : [...worktrees].sort((a, b) => b.length - a.length).find((root) => path === root || path.startsWith(`${root}/`));
+
+// `lsof -a -d cwd -p PIDS -Fn` output as { pid: cwd }.
+export const parseLsofCwd = (text) => {
+  const out = {};
+  let pid;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('p')) pid = Number(line.slice(1));
+    else if (line.startsWith('n') && pid !== undefined) out[pid] = line.slice(1);
+  }
+  return out;
+};
+
+// Processes whose working directory names their worktree: launcher roots (a shell whose command only carries the
+// launcher text) and `claude` sessions.
+export const LAUNCHER_TEXT = /tools\/nx\/(nx|gate)\.mjs/;
+const CLAUDE_SUBCOMMAND = /^(daemon|bg-pty-host|bg-spare|mcp|doctor|update|install)$|--chrome-native-host|--bg-/;
+export const isClaudeSession = (p) => {
+  const [argv0, second = ''] = p.command.split(/\s+/);
+  return /(^|\/)claude$/.test(argv0) && !CLAUDE_SUBCOMMAND.test(second) && !/--chrome-native-host/.test(p.command);
+};
+export const wantsCwd = (p) => LAUNCHER_TEXT.test(p.command) || isClaudeSession(p);

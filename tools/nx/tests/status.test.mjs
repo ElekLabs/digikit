@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { MODE_CORES } from '../resources.mjs';
 import { busyShare } from '../status/machine.mjs';
-import { etimeSeconds, parsePs } from '../status/processes.mjs';
+import { etimeSeconds, laneOfPath, parseLsofCwd, parsePs } from '../status/processes.mjs';
+import { resolveCwds } from '../status/system.mjs';
 import { takeSnapshot } from '../status/snapshot.mjs';
 import { whyIdle } from '../status/why.mjs';
 
@@ -228,5 +229,95 @@ describe('why idle', () => {
     );
     expect(whyIdle({ ...base, runs: [{}] })).toContain('need no slot');
     expect(whyIdle(base)).toBe('nothing running');
+  });
+});
+
+describe('runs under a shell root', () => {
+  const SHELL = "sh -c trap 'x' INT; node tools/nx/nx.mjs run core/scenarios:rust-tests";
+  const run = (extra = {}) =>
+    takeSnapshot(
+      deps({
+        ps: ps([
+          [50, 1, 0, 100, '05:00', SHELL],
+          [51, 50, 1, 100, '05:00', 'node tools/nx/nx.mjs run core/scenarios:rust-tests'],
+        ]),
+        ...extra,
+      }),
+    ).runs;
+
+  it('takes the lane from the working directory and shows the launcher, not the shell', () => {
+    const files = {
+      [`${LANE}/out/runs/nx/2026-12-01T09-00-00-000Z-51.log`]: '✔  nx run a:t\n',
+      [`${LANE}/out/runs/nx/2026-12-01T08-00-00-000Z-9.log`]: '✖  nx run old:t\n',
+    };
+    const [r] = run({ io: fakeIo(files, []), cwds: { 50: `${LANE}/packages/x`, 51: `${LANE}/packages/x` } });
+    expect(r).toMatchObject({ pid: 50, lane: LANE, command: 'tools/nx/nx.mjs run core/scenarios:rust-tests' });
+    expect(r.log).toMatch(/-51\.log$/);
+    expect(r.tasks).toMatchObject({ ok: 1, fail: 0 });
+  });
+
+  it('falls back to the newest log of the lane when no log carries a pid of the run', () => {
+    const files = {
+      [`${LANE}/out/runs/nx/2026-12-01T09-00-00-000Z-7.log`]: '✔  nx run new:t\n✔  nx run new2:t\n',
+      [`${LANE}/out/runs/nx/2026-12-01T08-00-00-000Z-9.log`]: '✖  nx run old:t\n',
+    };
+    const [r] = run({ io: fakeIo(files, []), cwds: { 50: LANE } });
+    expect(r.log).toMatch(/09-00-00-000Z-7\.log$/);
+    expect(r.tasks.ok).toBe(2);
+  });
+
+  it('keeps the run without a lane when nothing names one', () => {
+    expect(run()[0]).toMatchObject({ lane: undefined, log: undefined, tasks: undefined });
+  });
+
+  it('parses lsof cwd output, matches paths to worktrees and asks lsof only for new pids', () => {
+    expect(parseLsofCwd('p12\nfcwd\nn/a/b\np13\nfcwd\nn/c\n')).toEqual({ 12: '/a/b', 13: '/c' });
+    expect(laneOfPath('/lanes/alpha/x/y', ['/lanes', '/lanes/alpha'])).toBe('/lanes/alpha');
+    expect(laneOfPath('/lanes/alphabet', ['/lanes/alpha'])).toBeUndefined();
+    const procs = parsePs(
+      ps([
+        [50, 1, 0, 1, '01:00', SHELL],
+        [60, 1, 0, 1, '01:00', '/Users/x/.local/bin/claude'],
+        [70, 1, 0, 1, '01:00', 'unrelated'],
+      ]),
+    );
+    const asked = [];
+    const out = resolveCwds(procs, { 50: '/kept', 99: '/gone' }, (pids) => {
+      asked.push(pids);
+      return 'p60\nn/new\n';
+    });
+    expect(asked).toEqual([[60]]);
+    expect(out).toEqual({ 50: '/kept', 60: '/new' });
+  });
+});
+
+describe('why idle: the budget and other load', () => {
+  const machine = (used, budget, busy = 30) => ({ emulatorCores: { used, budget }, busy: { overall: busy } });
+  const base = { emulators: [], waiting: [], runs: [], other: { build: [], busy: [] } };
+  it('says budget full with budgeted against actual emulator cores', () => {
+    const line = whyIdle({
+      ...base,
+      machine: machine(10, 12),
+      emulators: [
+        { target: 'a', cpu: 150 },
+        { target: 'b', cpu: 100 },
+      ],
+      waiting: [{ reason: 'cores 10 in use + 3 > budget 12' }],
+    });
+    expect(line).toBe(
+      'budget full, 1 waiting on the core budget: 10 of 12 cores budgeted, 2.5 in use by the emulators',
+    );
+  });
+  it('does not say nothing running while other load uses the machine', () => {
+    const busy = whyIdle({ ...base, machine: machine(0, 12, 60) });
+    expect(busy).toContain('no runs of ours');
+    expect(busy).toContain('60% busy');
+    const withLoad = whyIdle({
+      ...base,
+      machine: machine(0, 12, 5),
+      other: { build: [{ cpu: 300, command: 'rustc x', lane: '/l/a' }], busy: [] },
+    });
+    expect(withLoad).toContain('rustc x 300%');
+    expect(whyIdle({ ...base, machine: machine(0, 12, 3) })).toBe('nothing running');
   });
 });

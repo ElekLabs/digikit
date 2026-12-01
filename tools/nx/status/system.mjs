@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { budget, coreCounts, reserve, workCores } from '../resources.mjs';
 import { busyShare } from './machine.mjs';
+import { parseLsofCwd, parsePs, wantsCwd } from './processes.mjs';
 
 const git = (...args) => {
   const done = spawnSync('git', args, { encoding: 'utf8' });
@@ -45,10 +46,24 @@ export const listWorktrees = () =>
     .filter((line) => line.startsWith('worktree '))
     .map((line) => line.slice(9));
 
+// Working directories of the pids not in `cache` yet (a process keeps its cwd for the cases we read), one batched lsof.
+// Pids that left the process table are dropped from the cache.
+export const resolveCwds = (procs, cache = {}, run = lsof) => {
+  const wanted = procs.filter(wantsCwd).map((p) => p.pid);
+  const next = Object.fromEntries(wanted.filter((pid) => cache[pid] !== undefined).map((pid) => [pid, cache[pid]]));
+  const missing = wanted.filter((pid) => next[pid] === undefined);
+  return missing.length === 0 ? next : { ...next, ...parseLsofCwd(run(missing)) };
+};
+
+const lsof = (pids) =>
+  spawnSync('lsof', ['-a', '-d', 'cwd', '-p', pids.join(','), '-Fn'], { encoding: 'utf8', maxBuffer: 16 << 20 })
+    .stdout ?? '';
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // `sampleMs` apart: two CPU samples give the busy share.
-export const collectDeps = async (sampleMs = 500) => {
+// `cwdCache`: the previous result's `cwds`, so lsof only asks for new pids.
+export const collectDeps = async (sampleMs = 500, cwdCache = {}) => {
   const before = os.cpus();
   const ps = spawnSync('ps', ['-Ao', 'pid,ppid,pcpu,rss,etime,command'], {
     encoding: 'utf8',
@@ -64,6 +79,7 @@ export const collectDeps = async (sampleMs = 500) => {
     ps,
     self: process.pid,
     worktrees: listWorktrees(),
+    cwds: resolveCwds(parsePs(ps), cwdCache),
     slotDir: process.env.DIGI_EMU_SLOT_DIR ?? path.join(commonDir ?? '.git', 'emu-slots'),
     // benchlock keeps its holders in the main checkout.
     benchDir: path.join(commonDir ? path.dirname(commonDir) : '.', 'out', '.benchlock.d'),
