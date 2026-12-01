@@ -8,6 +8,18 @@ import { FAILED_TASK_LINE } from './failures.mjs';
 const RAW_TICK = /^(?:\[\w+\]\s+)?(✖|✘|✗|×)\s+nx run \S+/;
 export const FAILED_TASK_TICK = { test: (line) => FAILED_TASK_LINE.test(line) || RAW_TICK.test(line) };
 
+// Runs the commands of a chain one after the other and stops after the first that failed (a status, or a failed read audit); the later
+// commands (the cached Rust tests) would only add output to a failed run. Resolves to the results of the commands that ran.
+export async function runChain(commands, run) {
+  const done = [];
+  for (const command of commands) {
+    const result = await run(command);
+    done.push(result);
+    if (result.status !== 0 || result.auditFailed) break;
+  }
+  return done;
+}
+
 // host(onTaskFailed) runs the host chain and resolves to its results; it calls onTaskFailed as soon as one task fails.
 // device(signal) runs the device chain and resolves to its result; it must stop when the signal aborts. A device chain whose signal is
 // already aborted is not started. Resolves to { host, device, cancelled }: `cancelled` is true when the cancellation reached a

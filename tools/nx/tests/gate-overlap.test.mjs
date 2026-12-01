@@ -1,7 +1,7 @@
 // The gate cancels the device part when the host part fails; fake chains see that decision.
 import { describe, expect, it } from 'vitest';
 import { NxCompactor } from '../failures.mjs';
-import { overlapOutcome, runOverlapped, FAILED_TASK_TICK } from '../gate-overlap.mjs';
+import { overlapOutcome, runChain, runOverlapped, FAILED_TASK_TICK } from '../gate-overlap.mjs';
 
 const ok = { status: 0, auditFailed: false };
 const bad = (status) => ({ status, auditFailed: false });
@@ -59,6 +59,22 @@ describe('runOverlapped', () => {
     const outcome = await runOverlapped({ host: async () => [bad(1)], device: async () => ({ status: 0 }) });
     expect(outcome.cancelled).toBe(false);
     expect(overlapOutcome(outcome).lines).toEqual(['gate: a host task failed']);
+  });
+});
+
+describe('runChain', () => {
+  it('stops after the first failed command, on a status or on a failed audit', async () => {
+    const ran = [];
+    const run = (results) => (command) => (ran.push(command), results[command]);
+    await runChain(['a', 'b', 'c'], run({ a: ok, b: bad(1), c: ok }));
+    expect(ran).toEqual(['a', 'b']);
+    ran.length = 0;
+    const done = await runChain(['a', 'b'], run({ a: { status: 0, auditFailed: true }, b: ok }));
+    expect(ran).toEqual(['a']);
+    expect(done).toHaveLength(1);
+  });
+  it('runs every command when none fails', async () => {
+    expect(await runChain(['a', 'b'], () => ok)).toHaveLength(2);
   });
 });
 

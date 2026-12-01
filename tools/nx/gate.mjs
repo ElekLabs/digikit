@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FAILED_TASK_TICK, overlapOutcome, runOverlapped } from './gate-overlap.mjs';
+import { FAILED_TASK_TICK, overlapOutcome, runChain, runOverlapped } from './gate-overlap.mjs';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
@@ -399,15 +399,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     results.push(result);
     return result;
   };
-  const hostChain = async (onTaskFailed) => {
-    const done = [];
-    for (const command of commands) {
-      const result = await runCommand(command, { onTaskFailed });
-      done.push(result);
-      if (!concurrent && (result.status !== 0 || result.auditFailed)) break;
-    }
-    return done;
-  };
+  const hostChain = (onTaskFailed) => runChain(commands, (command) => runCommand(command, { onTaskFailed }));
   let outcome;
   if (concurrent) {
     // The first failed host task cancels the device command (gate-overlap.mjs); its status is then not a failure of its own.
