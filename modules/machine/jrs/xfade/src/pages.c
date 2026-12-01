@@ -3,10 +3,10 @@
 /* UI-only state. The STRT/LEN words continue through native editing;
    zoom consumes its own turn and never writes a parameter or sample epoch. */
 #define PLOT_WIDTH 95u
-/* G's label box on page 1 (canvas pixels): the label row under the G knob. */
-#define SPEED_X0 52
-#define SPEED_X1 74
-#define SPEED_Y0 45
+/* G's label box on page 1 (canvas pixels): the 5 text rows (48 .. 52) under the G knob, centred on its 119 / 2; a row above (47) is the knob's last. */
+#define SPEED_X0 49
+#define SPEED_X1 70
+#define SPEED_Y0 48
 #define SPEED_Y1 52
 #define ZOOM_STEPS_MAX 128    /* 16 doublings */
 static int32_t page_zoom[16]; /* per track step index z: ratio 2^(z/8), one detent = one step */
@@ -24,7 +24,10 @@ static int text_width(const char *s)
 {
     int width = 0, n = 0;
     for (; *s; s++, n++)
-        width += *s == 'T' || *s == 'x' || *s == '1' ? 3 : *s == 'M' ? 5 : *s == '.' ? 1 : 4;
+        width += *s == 'T' || *s == 'x' || *s == '1' || *s == '-' || *s == '+' || *s == '/' ? 3
+                 : *s == 'M'                                                                ? 5
+                 : *s == '.'                                                                ? 1
+                                                                                            : 4;
     return n ? width + n - 1 : 0;
 }
 
