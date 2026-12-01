@@ -588,4 +588,6 @@ description = "Byte-identity proof for SDK changes: mise run sdk:hashes -- recor
 
 ["coverage"]
 run = "node tools/devtools/coverage.mjs"
+# the coverage tool belongs to this task only: in the global [tools] every `mise run` (CI's `mise run test` too) installed it
+tools = { "github:taiki-e/cargo-llvm-cov" = "0.9.1" }
 description = "Line coverage of the test level (or --level integration) per project as lcov plus out/coverage/summary.md: Rust (cargo llvm-cov + nextest), TypeScript (Vitest v8), Python (coverage.py). -- --lang rust,ts,py --project NAME... narrows it. A report, no gate, no Nx target"

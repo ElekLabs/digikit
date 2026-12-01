@@ -697,7 +697,7 @@ project one line `NAME: covered/total lines P%` and the ten largest uncovered so
 
 - Rust: `cargo llvm-cov nextest --no-report` per crate, then one `cargo llvm-cov report --lcov`. The `test` crates are the `HERMETIC`
   list of `tools/nx/cargo.mjs` without their `ARTIFACT_TESTS`; `--level integration` runs those artifact tests (other crates by `--project`).
-  The tools are pinned in `mise.toml` (`cargo-llvm-cov`, nextest; the toolchain has `llvm-tools-preview`: `rustup component add
+  The tools are pinned in `mise.toml` (nextest) and on the `coverage` task in `mise-tasks.toml` (`cargo-llvm-cov`, installed only when that task runs; the toolchain has `llvm-tools-preview`: `rustup component add
   llvm-tools-preview`). The summary counts a crate's own files only, not the workspace crates its tests also run.
 - TypeScript: each host project of the level (`vitest.host/*.json`, level of its Nx target in `tools/nx/test-levels.mjs`) with
   `@vitest/coverage-v8` (same version as vitest; not in package.json, because listing it re-keys vitest in the lockfile and so 42
