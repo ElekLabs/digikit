@@ -1,7 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-device-smoke",
-  "description": "Fixed device smoke set on DT2 and DN2, plus the card-guard boot on ST (the one device test with an ST half) (docs/TESTING.md \"Device smoke set\"): boot-restart, live, services providers, machines equiv, settings-api, safe-mode, transfer-live and the digikit-menu zero menu test. Runs only the existing per-file device targets; adds no test code.",
+  "description": "Fixed device smoke set on DT2 and DN2, plus the card-guard boot on ST (the one device test with an ST half) (docs/TESTING.md \"Device smoke set\"): boot-restart, missing (holds the former live checks), services providers, machines equiv, settings-api, safe-mode, transfer-live and the digikit-menu zero menu test. Runs only the existing per-file device targets; adds no test code.",
   "targets": {
     "device": {
       "executor": "nx:noop",
@@ -23,25 +23,25 @@
           "projects": [
             "core/runtime-tests"
           ],
-          "target": "test-device--live--dt2"
+          "target": "test-device--missing--dt2"
         },
         {
           "projects": [
             "core/runtime-tests"
           ],
-          "target": "test-device--live--dn2"
+          "target": "test-device--missing--dn2"
         },
         {
           "projects": [
             "core/runtime-provider-tests"
           ],
-          "target": "test-device--dt2"
+          "target": "test-device--providers--dt2"
         },
         {
           "projects": [
             "core/runtime-provider-tests"
           ],
-          "target": "test-device--dn2"
+          "target": "test-device--providers--dn2"
         },
         {
           "projects": [

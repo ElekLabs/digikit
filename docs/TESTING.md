@@ -294,8 +294,8 @@ A new service or runtime mechanism adds an assembly case before its first device
 | Test | Project |
 |---|---|
 | `boot-restart` | `core/runtime-boot-tests` |
-| `live` | `core/runtime-tests` |
-| `services/providers` | `core/runtime-provider-tests` |
+| `missing` (holds the former `live` checks) | `core/runtime-tests` |
+| `providers` | `core/runtime-provider-tests` |
 | machines `equiv` | `core/runtime-machines-tests` |
 | `settings/settings-api` | `core/runtime-settings-tests` |
 | `safe-mode` | `core/runtime-boot-tests` |
