@@ -45,7 +45,7 @@ typedef uint8_t u8;
 #define W_CALLS_MASTER 26u
 #define W_CALLS_SEND 27u
 
-/* The ring is module bss, not a `dk_alloc` block: the arena need is then what `dkneeds` reads from the file (docs/design/digikit-dkm.md, "Needs are inferred from the contents"). */
+/* The ring is module bss, not a `dk_alloc` block: the arena need is then what `dkheader` reads from the file (docs/design/digikit-dkm.md, "Needs are inferred from the contents"). */
 static u32 ring_store[RING_WORDS];
 
 typedef struct Probe {

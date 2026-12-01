@@ -33,11 +33,11 @@ static int32_t init(dk_module_ctx *ctx)
     for (uint32_t i = 0; i < machines; i++) {
         char name[8], pname[8];
         uint32_t index = *t++, params = *t++;
-        dk_machine *m = dk_module_ctx_add_machine(ctx, index, label(name, 'M', i), name);
+        dk_machine *m = dk_machine_add(ctx, index, label(name, 'M', i), name);
         dk_page *pg = dk_machine_add_page(m, name, name);
         for (uint32_t j = 0; j < params; j++, t += 3) {
-            dk_param *p = dk_page_add_param(pg, label(pname, 'P', j), pname, t[2]);
-            dk_param_range(p, t[0], t[1]);
+            dk_param *p = dk_machine_page_add_param(pg, label(pname, 'P', j), pname, t[2]);
+            dk_machine_param_set_range(p, t[0], t[1]);
         }
     }
     return DK_OK;

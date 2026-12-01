@@ -5,11 +5,11 @@
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_ALU, "Cal ALU", "KAL");
-    dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_DM, "Cal DM", "KDM");
-    dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_MEM, "Cal MEM", "KMM");
-    dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_BRANCH, "Cal BRANCH", "KBR");
-    dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_MIX, "Cal MIX", "KMX");
+    dk_machine_add(ctx, DK_MACHINE_ID_ALU, "Cal ALU", "KAL");
+    dk_machine_add(ctx, DK_MACHINE_ID_DM, "Cal DM", "KDM");
+    dk_machine_add(ctx, DK_MACHINE_ID_MEM, "Cal MEM", "KMM");
+    dk_machine_add(ctx, DK_MACHINE_ID_BRANCH, "Cal BRANCH", "KBR");
+    dk_machine_add(ctx, DK_MACHINE_ID_MIX, "Cal MIX", "KMX");
     return DK_OK;
 }
 
