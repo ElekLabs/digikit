@@ -2,6 +2,8 @@
 // can be tested lives in layout.js, reasons.js, headline.js and alertcards.js; this file is the drawing.
 import { alertCards } from './alertcards.js';
 import { tiles, verdict } from './headline.js';
+import { formatQueue } from './queue.js';
+import { topRow } from './topprocs.js';
 import {
   KINDS,
   SORT_KEYS,
@@ -16,6 +18,8 @@ import {
   slotProgress,
   smoothWindowMs,
   smoothSamples,
+  splitOther,
+  OTHER_PREFIX,
   spreadLabels,
   stackStable,
   tickStep,
@@ -38,7 +42,14 @@ import {
 const $ = (id) => document.getElementById(id);
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const laneName = (lane) => (lane ? lane.split('/').pop() : 'other');
+const laneName = (lane) =>
+  lane.startsWith(OTHER_PREFIX)
+    ? lane === `${OTHER_PREFIX}rest`
+      ? 'other, rest'
+      : lane.slice(1)
+    : lane
+      ? lane.split('/').pop()
+      : 'other';
 const clock = (ms) => new Date(ms).toTimeString().slice(0, 8);
 const kindsText = (kinds = {}) =>
   Object.entries(kinds)
@@ -57,6 +68,8 @@ const state = {
   expanded: new Set(),
   drill: undefined,
   hoverT: undefined,
+  split: [], // pseudo-lane keys of the "other" CPU in the window (see splitOther)
+  shown: undefined, // the window's samples with that split, for the readout
 };
 try {
   state.windowMin = WINDOWS.includes(Number(localStorage.getItem('window')))
@@ -182,7 +195,14 @@ const order = () =>
     ...(state.history?.lanes.map((l) => l.lane) ?? []),
     ...state.samples.flatMap((s) => Object.keys(s.laneCpu)),
   ]);
-const laneColor = (lane) => (lane === '' ? 'var(--other)' : `var(--lane-${laneColorIndex(order(), lane) % 8})`);
+const isOther = (lane) => lane === '' || lane.startsWith(OTHER_PREFIX);
+const laneColor = (lane) =>
+  lane === '' || lane === `${OTHER_PREFIX}rest`
+    ? 'var(--other)'
+    : lane.startsWith(OTHER_PREFIX)
+      ? `var(--x-${state.split.indexOf(lane) % 3})`
+      : `var(--lane-${laneColorIndex(order(), lane) % 8})`;
+const stackOrder = () => [...state.split, ...order()];
 
 // ---- header: verdict, tiles, alert cards
 const drawTop = () => {
@@ -219,9 +239,9 @@ const drawReadout = () => {
   const s = lastSample();
   if (!h || !s) return;
   const t = state.hoverT ?? s.at;
-  const v = valuesAt(state.samples, h.tasks, t, s.at, classifyReason);
+  const v = valuesAt(state.shown ?? state.samples, h.tasks, t, s.at, classifyReason);
   if (!v) return;
-  const lanes = order()
+  const lanes = stackOrder()
     .filter((l) => (v.laneCpu[l] ?? 0) >= 0.05)
     .map(
       (l) =>
@@ -509,12 +529,12 @@ const drawCpu = (g, smooth) => {
   const H = 190;
   const max = s.cores;
   const { y, out } = axisY(g, H, 8, 20, max, max > 12 ? 4 : 2);
-  const layers = stackStable(smooth, order());
+  const layers = stackStable(smooth, stackOrder());
   const polys = layers
     .map((l) => {
       const top = l.points.map((p) => `${g.x(p.x)},${y(p.y1)}`);
       const bottom = l.points.map((p) => `${g.x(p.x)},${y(p.y0)}`).reverse();
-      return `<polygon points="${top.concat(bottom).join(' ')}" fill="${laneColor(l.lane)}" fill-opacity="${l.lane === '' ? 0.7 : 0.9}" stroke="var(--panel)" stroke-width="1" data-tip="${esc(laneName(l.lane))}"/>`;
+      return `<polygon points="${top.concat(bottom).join(' ')}" fill="${laneColor(l.lane)}" fill-opacity="${isOther(l.lane) ? 0.7 : 0.9}" stroke="var(--panel)" stroke-width="1" data-tip="${esc(laneName(l.lane))}"/>`;
     })
     .join('');
   const total = `<line x1="${LEFT}" x2="${LEFT + g.plotW}" y1="${y(max)}" y2="${y(max)}" stroke="var(--text)" stroke-opacity="0.6" stroke-dasharray="6 3"/>`;
@@ -529,7 +549,7 @@ const drawCpu = (g, smooth) => {
           ? `other ${(last.y1 - last.y0).toFixed(1)}${others ? ` (${others})` : ''}`
           : `${laneName(l.lane)} ${(last.y1 - last.y0).toFixed(1)}`,
       color: laneColor(l.lane),
-      dim: l.lane === '',
+      dim: isOther(l.lane),
     }));
   const labels = rightLabels(
     g,
@@ -547,7 +567,10 @@ const drawCharts = () => {
   g0 = g;
   const raw = state.samples.filter((p) => p.at >= g.from);
   if (raw.length < 2) return;
-  const smooth = smoothSamples(raw, smoothWindowMs(state.windowMin));
+  const split = splitOther(raw, 3);
+  state.split = split.keys;
+  state.shown = split.samples;
+  const smooth = smoothSamples(split.samples, smoothWindowMs(state.windowMin));
   drawStrip(g, raw);
   drawEmu(g, raw, smooth);
   drawCpu(g, smooth);
@@ -613,6 +636,19 @@ const drawSlots = () => {
     : '<p class="muted">nobody waits</p>';
 };
 
+const drawProcs = () => {
+  const rows = state.history?.top ?? [];
+  $('procs').innerHTML = rows.length
+    ? `<table><tr><th>process</th><th>cores</th><th>age</th><th>where</th></tr>${rows
+        .map(topRow)
+        .map(
+          (r) =>
+            `<tr${r.outside ? ' class="outside"' : ''}><td>${esc(r.name)}</td><td>${r.cores.toFixed(1)}</td><td>${r.age}</td><td>${esc(r.where)}</td></tr>`,
+        )
+        .join('')}</table>`
+    : '<p class="muted">no process uses CPU</p>';
+};
+
 const drawSide = () => {
   const h = state.history;
   if (!h) return;
@@ -621,8 +657,8 @@ const drawSide = () => {
     m.state === 'unknown'
       ? '<p class="muted">unknown (no merge-slot.json)</p>'
       : m.state === 'free'
-        ? `<p>free${m.queue.length ? `, queue: ${esc(m.queue.join(', '))}` : ''}</p>`
-        : `<p><b>${esc(m.holder)}</b>${m.pr ? ` · PR #${esc(m.pr)}` : ''}${m.branch ? ` · ${esc(m.branch)}` : ''}${m.since ? ` · held ${duration((h.now - m.since) / 1000)}` : ''}</p><p class="muted">queue: ${m.queue.length ? esc(m.queue.join(', ')) : 'empty'}</p>`;
+        ? `<p>free${m.queue.length ? `, queue: ${esc(formatQueue(m.queue))}` : ''}</p>`
+        : `<p><b>${esc(m.holder)}</b>${m.pr ? ` · PR #${esc(m.pr)}` : ''}${m.branch ? ` · ${esc(m.branch)}` : ''}${m.since ? ` · held ${duration((h.now - m.since) / 1000)}` : ''}</p><p class="muted">queue: ${m.queue.length ? esc(formatQueue(m.queue)) : 'empty'}</p>`;
   $('gate').innerHTML = h.gate.length
     ? `<table><tr><th>started</th><th>lane</th><th>tasks</th><th>wall</th><th>parallel</th><th>tail</th></tr>${h.gate
         .map(
@@ -641,6 +677,7 @@ const draw = () => {
   drawReadout();
   drawDrill();
   drawSlots();
+  drawProcs();
   drawSide();
 };
 

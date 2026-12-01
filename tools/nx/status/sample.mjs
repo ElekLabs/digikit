@@ -12,6 +12,7 @@ export const toSample = (snap) => {
     emu: { budgeted: m.emulatorCores.used, actual, budget: m.emulatorCores.budget },
     laneCpu: snap.laneCpu,
     otherTop: snap.otherTop,
+    outside: snap.outside,
     slots: snap.emulators.map((e) => ({
       slot: e.slot,
       pid: e.pid,

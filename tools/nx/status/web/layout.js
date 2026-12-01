@@ -126,6 +126,32 @@ export const smoothSamples = (samples, windowMs = 10_000) => {
   }));
 };
 
+// The "other" CPU ('' in laneCpu) split into the `count` commands that used most over these samples plus the rest, as
+// pseudo-lanes keyed `~name` and `~rest`. The samples carry each sample's biggest commands (`otherTop`); a command
+// outside a sample's list counts for the rest. Returns { samples, keys }; without any command names it changes nothing.
+export const OTHER_PREFIX = '~';
+export const splitOther = (samples, count = 3) => {
+  const totals = new Map();
+  for (const s of samples) for (const t of s.otherTop ?? []) totals.set(t.name, (totals.get(t.name) ?? 0) + t.cores);
+  const names = [...totals]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, count)
+    .map(([name]) => name);
+  if (names.length === 0) return { samples, keys: [] };
+  const keys = [...names.map((n) => `${OTHER_PREFIX}${n}`), `${OTHER_PREFIX}rest`];
+  return {
+    keys,
+    samples: samples.map((s) => {
+      const { '': other = 0, ...lanes } = s.laneCpu;
+      const own = Object.fromEntries(
+        names.map((n) => [`${OTHER_PREFIX}${n}`, (s.otherTop ?? []).find((t) => t.name === n)?.cores ?? 0]),
+      );
+      const used = Object.values(own).reduce((a, b) => a + b, 0);
+      return { ...s, laneCpu: { ...lanes, ...own, [`${OTHER_PREFIX}rest`]: Math.max(0, other - used) } };
+    }),
+  };
+};
+
 // Stable lane order: the non-repo processes ('') first (the bottom of a stack), then the lanes by name. It does not
 // depend on use, so a lane keeps its place and its colour from one redraw to the next.
 export const laneOrder = (lanes) => ['', ...[...new Set(lanes)].filter((l) => l).sort()];

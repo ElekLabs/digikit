@@ -333,7 +333,7 @@ describe('merge slot', () => {
       pr: 910,
       branch: undefined,
       since: Date.parse('2026-12-01T09:39:58Z'),
-      queue: ['a', 'b'],
+      queue: [{ by: 'a' }, { by: 'b' }],
     });
     expect(readMergeSlot({ io: io('{"holder":null,"queue":[]}'), commonDir: '/c' }).state).toBe('free');
   });

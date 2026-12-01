@@ -11,13 +11,15 @@ import { collectDeps, ghHeadRef, listWorktreeBranches, realIo } from './system.m
 export const startServe = async ({ port } = {}) => {
   const first = await collectDeps(0, { lsof: false });
   let cwds = {};
+  let extra = {};
   const headRef = headRefCache(ghHeadRef);
   const sampler = new Sampler({
     store: new SampleStore(first.statusDir),
     readLanes: (worktrees, since) => readLanes(worktrees, since),
     collect: async (heavy) => {
-      const deps = await collectDeps(500, { cwds, lsof: heavy });
+      const deps = await collectDeps(500, { cwds, extra, lsof: heavy });
       cwds = deps.cwds;
+      extra = deps.extra;
       const snapshot = takeSnapshot(deps);
       const slot = readMergeSlot({ io: realIo, commonDir: deps.commonDir });
       const lane =

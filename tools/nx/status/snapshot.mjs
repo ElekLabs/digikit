@@ -2,6 +2,7 @@
 // the real ones; tests pass fakes), so the classification here is pure.
 import { machineSnapshot } from './machine.mjs';
 import { laneCpu, topUnattributed } from './lanecpu.mjs';
+import { groupProcesses, outsideGroups, TOP_ROWS } from './proctop.mjs';
 import { readLeftovers, readOtherLoad } from './load.mjs';
 import { readLocks } from './locks.mjs';
 import { laneOfPath, parsePs } from './processes.mjs';
@@ -35,6 +36,7 @@ export const takeSnapshot = (deps) => {
     ...known,
   ];
   const attribution = { procs, worktrees, roots, exclude: [deps.self] };
+  const rows = groupProcesses({ ...attribution, extra: deps.extra ?? {} });
   const snapshot = {
     at: now,
     machine: machineSnapshot({
@@ -54,6 +56,8 @@ export const takeSnapshot = (deps) => {
     sessions,
     laneCpu: laneCpu(attribution),
     otherTop: topUnattributed(attribution),
+    top: rows.slice(0, TOP_ROWS),
+    outside: outsideGroups(rows),
   };
   return { ...snapshot, why: whyIdle(snapshot) };
 };

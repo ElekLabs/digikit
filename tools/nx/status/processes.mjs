@@ -89,3 +89,35 @@ export const processKind = (p) => {
   if (/(^|\/)(cargo|rustc)(\s|$)/.test(head.split(/\s/)[0])) return 'cargo';
   return 'other';
 };
+
+// `ps eww -Ao pid,tty,command` (the command line followed by the process environment) as { pid: { tty, task } }: the
+// terminal, and the Nx task ("project:target") whose environment the process inherited. Every process below an Nx task
+// carries NX_TASK_TARGET_PROJECT and NX_TASK_TARGET_TARGET, so no ancestry walk is needed for the task.
+export const parsePsEnv = (text) => {
+  const out = {};
+  for (const line of text.split('\n')) {
+    const m = /^\s*(\d+)\s+(\S+)\s+(.*)$/.exec(line);
+    if (!m) continue;
+    const project = /(?:^|\s)NX_TASK_TARGET_PROJECT=(\S+)/.exec(m[3])?.[1];
+    const target = /(?:^|\s)NX_TASK_TARGET_TARGET=(\S+)/.exec(m[3])?.[1];
+    out[Number(m[1])] = {
+      tty: m[2] === '??' || m[2] === '?' ? undefined : m[2],
+      task: project && target ? `${project}:${target}` : undefined,
+    };
+  }
+  return out;
+};
+
+// A short name for a lane process: the program, and for an interpreter or launcher the script or subcommand after it.
+const LAUNCHERS = /^(node|python3?|uv|pnpm|npm|sh|bash|zsh|sccache)$/;
+export const commandName = (command) => {
+  const [argv0 = '', ...rest] = command.trim().split(/\s+/);
+  const base = argv0.split('/').pop();
+  if (!LAUNCHERS.test(base)) return base;
+  const next = rest.find((a) => !a.startsWith('-') && !/^(run|exec|python3?)$/.test(a));
+  return next ? `${base} ${next.split('/').pop()}` : base;
+};
+
+// Where a process outside every lane comes from: the operating system, or a program the user runs.
+const SYSTEM_PATH = /^\/(System|usr\/(libexec|sbin)|sbin|Library\/(Apple|Frameworks))\//;
+export const outsideScope = (command) => (SYSTEM_PATH.test(command) ? 'system' : 'user app');

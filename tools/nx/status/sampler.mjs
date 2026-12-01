@@ -97,6 +97,7 @@ export class Sampler {
       tasks,
       runs: runSpans(this.#buffer).filter((r) => (r.end ?? now) >= since),
       lanes: [...lanes].map(([lane, sessions]) => ({ lane, name: lane ? lane.split('/').pop() : 'other', sessions })),
+      top: this.#last?.snapshot.top ?? [],
       mergeSlot: this.#context.mergeSlot,
       gate: recentGate(this.#lanes),
     };

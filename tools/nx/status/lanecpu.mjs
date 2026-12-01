@@ -4,7 +4,7 @@
 import { laneOf } from './processes.mjs';
 
 // pid -> lane ('' when none). `roots`: [{ pid, lane }]; a later root of a pid wins.
-const attribute = ({ procs, worktrees, roots }) => {
+export const attribute = ({ procs, worktrees, roots }) => {
   const byPid = new Map(procs.map((p) => [p.pid, p]));
   const rootLane = new Map(roots.filter((r) => r.lane).map((r) => [r.pid, r.lane]));
   const memo = new Map();
@@ -31,14 +31,14 @@ export const laneCpu = ({ procs, worktrees, roots, exclude = [] }) => {
   return out;
 };
 
-const programOf = (command) => {
+export const programOf = (command) => {
   const head = command.split(/\s--?[a-z]/)[0].trim();
   const app = /\/([^/]+)\.app\//.exec(head)?.[1];
   return app ?? head.split(/\s/)[0].split('/').pop();
 };
 
 // The programs using the most CPU among the processes no lane claims: [{ name, cores }], largest first.
-export const topUnattributed = ({ procs, worktrees, roots, exclude = [] }, count = 3) => {
+export const topUnattributed = ({ procs, worktrees, roots, exclude = [] }, count = 5) => {
   const lanes = attribute({ procs, worktrees, roots });
   const by = new Map();
   for (const p of procs)

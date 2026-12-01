@@ -26,6 +26,9 @@
   --lane-6: #6a4ce2;
   --lane-7: #ec4647;
   --other: #a6a5a0;
+  --x-0: #8c6d4f;
+  --x-1: #7f8fa6;
+  --x-2: #9c7fa6;
   --k-coupled: #d55e00;
   --k-device: #e69f00;
   --k-rust: #cc79a7;
@@ -68,6 +71,9 @@
     --lane-6: #9887ef;
     --lane-7: #eb6263;
     --other: #5b5a55;
+    --x-0: #b08d6b;
+    --x-1: #8499b3;
+    --x-2: #b08fb8;
     --k-coupled: #e0661a;
     --k-device: #cf8f00;
     --k-rust: #d06ea0;
@@ -592,4 +598,8 @@ th {
 }
 .readout > span span {
   margin-right: 10px;
+}
+
+#procs tr.outside td {
+  color: var(--warn);
 }

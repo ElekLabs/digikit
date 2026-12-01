@@ -6,7 +6,7 @@ import path from 'node:path';
 import { budget, coreCounts, reserve, workCores } from '../resources.mjs';
 import { busyShare } from './machine.mjs';
 import { parseWorktreeBranches } from './mergelane.mjs';
-import { isClaudeSession, parseLsofCwd, parsePs, subtree, wantsCwd } from './processes.mjs';
+import { isClaudeSession, parseLsofCwd, parsePs, parsePsEnv, subtree, wantsCwd } from './processes.mjs';
 
 const SHELL = /^(\/bin\/|\/usr\/bin\/)?(zsh|bash|sh)(\s|$)/;
 
@@ -80,14 +80,21 @@ const lsof = (pids) =>
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // `sampleMs` apart: two CPU samples give the busy share.
-// `cwds`: the previous result's `cwds`, so lsof only asks for new pids; `lsof: false` asks for none (the sampler's
+// `cwds`, `extra`: the previous result's, so lsof only asks for new pids and the cheap ticks reuse the environment read; `lsof: false` asks for none (the sampler's
 // cheap ticks).
-export const collectDeps = async (sampleMs = 500, { cwds: cwdCache = {}, lsof: askLsof = true } = {}) => {
+export const collectDeps = async (
+  sampleMs = 500,
+  { cwds: cwdCache = {}, extra: extraCache = {}, lsof: askLsof = true } = {},
+) => {
   const before = os.cpus();
   const ps = spawnSync('ps', ['-Ao', 'pid,ppid,pcpu,rss,etime,command'], {
     encoding: 'utf8',
     maxBuffer: 64 << 20,
   }).stdout;
+  // The terminal and Nx task of every process, from the environment: read with the cwds (the cheap ticks reuse it).
+  const psEnv = askLsof
+    ? spawnSync('ps', ['eww', '-Ao', 'pid,tty,command'], { encoding: 'utf8', maxBuffer: 128 << 20 }).stdout
+    : undefined;
   await sleep(sampleMs);
   const cores = coreCounts();
   const common = git('rev-parse', '--git-common-dir');
@@ -98,6 +105,7 @@ export const collectDeps = async (sampleMs = 500, { cwds: cwdCache = {}, lsof: a
     ps,
     self: process.pid,
     worktrees: listWorktrees(),
+    extra: psEnv === undefined ? extraCache : parsePsEnv(psEnv),
     cwds: resolveCwds(parsePs(ps), cwdCache, askLsof ? lsof : () => ''),
     commonDir,
     statusDir: path.join(commonDir ? path.dirname(commonDir) : '.', 'out', 'status'),

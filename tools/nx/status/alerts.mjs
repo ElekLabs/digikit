@@ -7,13 +7,19 @@ export const ORPHAN_CPU = 20;
 export const OVERUSE_FACTOR = 1.5; // a holder using this many times its budgeted cores
 export const BUILD_HELD_S = 60; // a holder under BUILD_IDLE_CPU while a build runs below it for this long
 export const BUILD_IDLE_CPU = 5;
+export const OUTSIDE_CORES = 2; // a process group outside every lane using this many cores ...
+export const OUTSIDE_S = 60; // ... for this long
+export const INDEXER_CORES = 1; // Spotlight indexers above this many cores
 const BUDGET = /> budget \d+/;
+const INDEXER = /^(mds_stores|mdworker)/;
+const BUSY = /machine busy|idle [\d.]+ < [\d.]+/;
 
 const laneName = (lane) => (lane ? lane.split('/').pop() : '?');
 
 export class AlertState {
   #alone = new Map(); // lane -> { since, target }
   #building = new Map(); // holder pid -> since
+  #outside = new Map(); // command name -> since it first used OUTSIDE_CORES in a row
 
   observe(sample) {
     const out = [];
@@ -33,6 +39,7 @@ export class AlertState {
       });
     out.push(...this.#tail(sample.at, { waiting, slots, runs }));
     out.push(...this.#holders(sample.at, slots));
+    out.push(...this.#outsideLoad(sample));
     const where = new Map();
     for (const s of slots) if (s.target) where.set(s.target, [...(where.get(s.target) ?? []), s.lane]);
     for (const [target, lanes] of where)
@@ -48,6 +55,49 @@ export class AlertState {
         level: 'bad',
         text: `orphan digi-emud pid ${o.pid} (PPID 1) uses ${o.cpu.toFixed(0)}% CPU`,
       });
+    return out;
+  }
+
+  // A group of processes outside every lane using 2 cores for over a minute (the machine looks busy to the gate), and the
+  // Spotlight indexers above one core. The detail names the process to look for: pid, parent and terminal.
+  #outsideLoad(sample) {
+    const out = [];
+    const seen = new Set();
+    const busy = sample.waiting.some((w) => BUSY.test(w.reason ?? ''));
+    for (const r of sample.outside ?? []) {
+      const detail = {
+        name: r.name,
+        count: r.count,
+        cores: r.cores,
+        pid: r.pid,
+        parent: r.parent,
+        tty: r.tty,
+        scope: r.scope,
+      };
+      const label = `${r.name}${r.count > 1 ? ` ×${r.count}` : ''}`;
+      if (INDEXER.test(r.name)) {
+        if (r.cores > INDEXER_CORES)
+          out.push({
+            id: 'system-indexer',
+            level: 'warn',
+            text: `${label} (Spotlight indexing) uses ${r.cores.toFixed(1)} cores`,
+            detail,
+          });
+        continue;
+      }
+      if (r.cores < OUTSIDE_CORES) continue;
+      seen.add(r.name);
+      const since = this.#outside.get(r.name) ?? sample.at;
+      this.#outside.set(r.name, since);
+      if (sample.at - since > OUTSIDE_S * 1000)
+        out.push({
+          id: 'outside-cpu',
+          level: 'warn',
+          text: `${label} uses ${r.cores.toFixed(1)} cores outside any lane${busy ? '; gate tasks wait on machine busy' : ''}`,
+          detail,
+        });
+    }
+    for (const name of this.#outside.keys()) if (!seen.has(name)) this.#outside.delete(name);
     return out;
   }
 

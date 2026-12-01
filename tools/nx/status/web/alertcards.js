@@ -12,7 +12,22 @@ const budgetGap = (s) => {
   return { gap, more };
 };
 
+const parentText = (d) =>
+  `${d.parent ? `parent ${d.parent.name} (pid ${d.parent.pid})` : 'no parent known'}, ${d.tty ? `tty ${d.tty}` : 'no tty'}`;
+
 const explain = {
+  'outside-cpu': (a) => ({
+    title: 'Load outside every lane',
+    body: `${a.text}.`,
+    next: a.detail
+      ? `Find who started it: pid ${a.detail.pid}, ${parentText(a.detail)}.`
+      : 'Find who started it: pid, parent, tty.',
+  }),
+  'system-indexer': (a) => ({
+    title: 'Spotlight is indexing',
+    body: `${a.text}.`,
+    next: 'Exclude the repository and the lanes directory from Spotlight (System Settings, Spotlight, Search Privacy) so builds stop re-indexing.',
+  }),
   'budget-underused': (a, s) => {
     const { more } = budgetGap(s);
     return {
