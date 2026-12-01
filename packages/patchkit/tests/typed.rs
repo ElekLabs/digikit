@@ -27,7 +27,7 @@ fn a_manifest_machine_section_is_refused() {
         let text = format!("{base}\n[[{section}]]\nid = \"x\"\n");
         let e = patchkit::module::Module::from_parts_lenient(&text, &none).unwrap_err();
         assert!(
-            e.to_string().contains("dk_module_ctx_add_machine") && e.to_string().contains(section),
+            e.to_string().contains("dk_machine_add") && e.to_string().contains(section),
             "{e}"
         );
     }

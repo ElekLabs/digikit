@@ -1,9 +1,9 @@
-//! `[[service.resource]]` of a service manifest (docs/plans/runtime-contract-and-lifecycle.md, sections 5 and 6.5): a capacity the service owns.
-//! Parsed and validated only: the packer does not write it yet (RC3).
+//! `[[service.resource]]` of a service manifest (docs/plans/extensibility.md section 6.1): a pool the service owns. Parsed and validated here; `service_pools` lowers it
+//! to the `RESOURCES` and `LABELS` items of the header table.
 
 use serde::Deserialize;
 
-/// A number in the manifest or a name that the check resolves: `limit` is a number, `"profile:<key>"` or `"init"`; `scale` is a number or `"profile:<key>"`.
+/// A number in the manifest or a name that the check resolves: `limit` is a number, `"profile:<key>"`, `"table:<name>"` or `"init"`; `scale` is a number or `"profile:<key>"`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum Quantity {
@@ -22,14 +22,51 @@ pub enum Aggregate {
     Max,
 }
 
+/// Why a limit is what it is (docs/plans/extensibility.md section 6.3); the `limit_kind` byte of a `RESOURCES` item.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LimitKind {
+    /// A number saved in projects, kits or records.
+    Format,
+    /// DSP voices and time.
+    Physical,
+    /// Device memory.
+    Budget,
+    /// A firmware slot count that a shared table or a hook replaces.
+    Slots,
+}
+
+impl LimitKind {
+    /// The byte of the `RESOURCES` item.
+    pub fn byte(self) -> u8 {
+        match self {
+            LimitKind::Format => dkheader::limit_kind::FORMAT,
+            LimitKind::Physical => dkheader::limit_kind::PHYSICAL,
+            LimitKind::Budget => dkheader::limit_kind::BUDGET,
+            LimitKind::Slots => dkheader::limit_kind::SLOTS,
+        }
+    }
+}
+
 /// One `[[service.resource]]`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ServiceResource {
     pub name: String,
-    /// The capacity: a number, `"profile:<key>"` (a key of `[limits]` or `[digikit]` in `devices/*.toml`) or `"init"` (the service declares it in `start`).
+    /// The capacity: a number, `"profile:<key>"` (a key of `[limits]` or `[digikit]` in `devices/*.toml`), `"table:<name>"` (the capacity of a platform table in the flashed
+    /// image) or `"init"` (the service declares it in `start`). None: the pool has no limit of its own and draws from another.
     #[serde(default)]
     pub limit: Option<Quantity>,
+    /// Why the limit is what it is. Required, except for a pool that draws from `core.dsp_cost` (physical).
+    #[serde(default)]
+    pub limit_kind: Option<LimitKind>,
+    /// The text the menu shows for the pool: 1 to 4 printable ASCII characters (written to `LABELS`).
+    #[serde(default)]
+    pub label: Option<String>,
+    /// What one unit of the pool is, in the words of a person ("rows", "effects", "bytes"): the catalogue shows it beside the numbers. `patchkit gen` requires it
+    /// of every service of the repository.
+    #[serde(default)]
+    pub unit: Option<String>,
     #[serde(default)]
     pub aggregate: Aggregate,
     /// Only with `aggregate = "max"`: the factor of the largest unit.

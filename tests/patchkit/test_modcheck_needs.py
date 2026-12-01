@@ -95,6 +95,11 @@ def test_dkneeds_needs_many_matches_needs_of(tmp_path):
     assert many[:3] == [dkneeds.needs_of(f) for f in files]
     assert many[3] is None
     assert [m["DSP_AREA"] for m in many[:3]] == [128, 4096, 8192]
+    # the decoded header of a packed file comes from the same binary (`patchkit decode --json`); junk is no file of the format
+    header = dkneeds.header_of(files[0])
+    assert header is not None
+    assert (header["name"], header["table"]["version"]) == ("chk/m0", 4)
+    assert dkneeds.header_of(b"junk") is None
     with pytest.raises(dkneeds.NeedsError, match="not a .dkm"):
         dkneeds.needs_of(b"junk")
     assert dkneeds.needs_many([]) == []

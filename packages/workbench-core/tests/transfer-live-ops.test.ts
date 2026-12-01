@@ -26,6 +26,10 @@ import {
 import { NOT_IN_LIBRARY, groupRows, portLine, unusedServices, unusedServicesText } from '../src/transfer/pane-groups';
 import { setFitReader, type Short } from '../src/modules/fit';
 import { storageBar } from '../src/transfer/storage-bar';
+import { FakeHeaders } from '../src/modules/fake-headers';
+
+/** The rows of these tests are built from manifests and never decode a file. */
+const headers = new FakeHeaders();
 import {
   capacityTag,
   installBytes,
@@ -267,7 +271,9 @@ test('a result is done, refused with the runtime reason (nothing changed) or fai
   expect(liveReason(-999)).toBe('Status -999.');
   // a code with no plain sentence falls back to the runtime's text, never to the bare code
   expect(liveReason(-16)).toBe('The sample pool is full.');
-  expect(liveCode(-12)).toBe('E_BUSY: a task is still inside the module, or the store is in use (try again)');
+  expect(liveCode(-12)).toBe(
+    'E_BUSY: a task is still inside the module, or the store is in use, or a table row is not free (try again)',
+  );
   expect(liveCode(-87)).toContain('-87');
   expect(LIVE_LABEL.unload).toBe('Unload');
 });
@@ -352,7 +358,7 @@ test('the right-pane header leaves the free space to the storage bar when the vi
 
 test('a source module that is not compiled yet is a row from its manifest: ticked, on the card by its path, no bytes counted', () => {
   const m = uncompiledModule({ id: 'em/draw', version: '0.2.0', group: 'Effects', needs: [], requires: [] });
-  const { modules } = mergeView([m], [{ path: m.path, size: 99, hash: 'h' }], [], null, {});
+  const { modules } = mergeView(headers, [m], [{ path: m.path, size: 99, hash: 'h' }], [], null, {});
   expect(modules[0]).toMatchObject({
     id: 'em/draw',
     group: 'Effects',
@@ -365,7 +371,7 @@ test('a source module that is not compiled yet is a row from its manifest: ticke
   const key = rowKey(modules[0]!);
   expect(installModules(v, new Set([key]))).toEqual(['em/draw']);
   expect(installBytes(v, new Set([key]))).toBe(0);
-  expect(mergeView([m], [], [], null, {}).modules[0]!.on_card).toBe('no');
+  expect(mergeView(headers, [m], [], [], null, {}).modules[0]!.on_card).toBe('no');
 });
 
 test('a boot selection keeps the old entries, adds without duplicates and refuses more than 8', async () => {
@@ -455,9 +461,10 @@ test('a source module carries the platform modules its manifest requires onto it
     needs: [],
     requires: ['core/usb-bulk'],
   });
-  const view = mergeView([m], [], [], null, {});
+  const view = mergeView(headers, [m], [], [], null, {});
   expect(view.modules[0]?.platform_requires).toEqual(['core/usb-bulk']);
   const bare = mergeView(
+    headers,
     [uncompiledModule({ id: 'a/b', version: '1.0.0', group: 'Tools', needs: [], requires: [] })],
     [],
     [],

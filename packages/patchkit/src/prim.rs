@@ -246,11 +246,11 @@ pub fn validate_manifest(m: &Manifest) -> Result<()> {
     }
     for d in crate::devdata::all() {
         let n = m.slot.iter().filter(|s| on(&s.devices, &d.short)).count();
-        if n > dkneeds::SLOTS_MAX as usize {
+        if n > dkheader::SLOTS_MAX as usize {
             return Err(err!(
                 "{id}: {n} [[slot]] entries for {}, over the {} of `[limits.format] slots_max`",
                 d.short,
-                dkneeds::SLOTS_MAX
+                dkheader::SLOTS_MAX
             ));
         }
     }
@@ -486,11 +486,20 @@ impl ActiveReg<'_> {
 
     /// Bytes of the table: the rows, then the strings.
     pub fn size(&self) -> Result<usize> {
-        let mut n = (self.entries.len() + usize::from(self.def.terminator)) * self.row_size;
+        let rows = (self.entries.len() + usize::from(self.def.terminator)) * self.row_size;
+        let mut n = rows;
+        let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for e in &self.entries {
             for (fi, k) in self.kinds.iter().enumerate() {
                 if *k == FKind::Cstr {
-                    n += self.text(fi, e)?.len() + 1;
+                    let t = self.text(fi, e)?;
+                    if !seen.contains(&t) {
+                        if t.is_empty() && self.def.static_empty_rep {
+                            n += n.wrapping_neg() % 4 + STATIC_REP_HEADER;
+                        }
+                        n += t.len() + 1;
+                        seen.insert(t);
+                    }
                 }
             }
         }
@@ -709,7 +718,13 @@ impl<'a> Active<'a> {
                     ));
                 }
             }
-            let span = (placed.last().unwrap().0 - first + 1) as usize;
+            let mut span = (placed.last().unwrap().0 - first + 1) as usize;
+            if let (Some(key), Some(dynamic_first)) = (&r.def.reserve_limit, da.dynamic_first) {
+                let rows = crate::devdata::by_short(dev)
+                    .and_then(|d| d.limit_of(key))
+                    .unwrap_or(0) as i64;
+                span = span.max((dynamic_first + rows - first).max(0) as usize);
+            }
             if span > r.def.max as usize {
                 return Err(err!(
                     "registry {}: the highest number {} spans {span} rows, at most {}",
@@ -873,6 +888,9 @@ pub struct PlanHook {
 /// The values of one entry's fields (and `index`), as evaluated.
 pub type EntryValues = BTreeMap<String, i64>;
 
+/// The header of a static `std::string` rep (length, capacity, refcount): 12 bytes, the refcount -1.
+const STATIC_REP_HEADER: usize = 12;
+
 /// Build the byte image of a registry's table (rows, then strings). `base` is the address of the table, `first`
 /// the index of entry 0; `scope` has everything but `$fields`.
 pub fn build_registry(
@@ -885,6 +903,7 @@ pub fn build_registry(
     let rows = (r.entries.len() + usize::from(r.def.terminator)) * r.row_size;
     let mut out = vec![0u8; rows];
     let mut pool: Vec<u8> = vec![];
+    let mut seen: BTreeMap<String, u64> = BTreeMap::new();
     let mut all = vec![];
     for (k, e) in r.entries.iter().enumerate() {
         let mut vals: BTreeMap<String, i64> = BTreeMap::new();
@@ -899,9 +918,22 @@ pub fn build_registry(
                 {
                     return Err(err!("{what}: {:?} is {} bytes, max_len is {m}", t, t.len()));
                 }
-                let at = base + (rows + pool.len()) as u64;
-                pool.extend_from_slice(t.as_bytes());
-                pool.push(0);
+                // equal strings share one pool entry (the strings are read-only), so rows that differ in nothing else are identical bytes
+                let rep = t.is_empty() && r.def.static_empty_rep;
+                let at = *seen.entry(t.clone()).or_insert_with(|| {
+                    if rep {
+                        // a std::string rep {len 0, cap 0, refcount -1}, 4-aligned, shared and never freed; the pointer is past the header
+                        while !(rows + pool.len()).is_multiple_of(4) {
+                            pool.push(0);
+                        }
+                        pool.extend_from_slice(&[0; STATIC_REP_HEADER - 4]);
+                        pool.extend_from_slice(&[0xff; 4]);
+                    }
+                    let at = base + (rows + pool.len()) as u64;
+                    pool.extend_from_slice(t.as_bytes());
+                    pool.push(0);
+                    at
+                });
                 at as i64
             } else {
                 expr::eval_str(&t, scope).map_err(|e| err!("{what}: {e}"))?
@@ -1329,7 +1361,7 @@ pub const INFO_KIND_DATA: u32 = 0;
 /// The kind of an info table entry: a pointer slot word (`[[slot]]`), a kind a service file's `SLOTS` item may fill.
 pub const INFO_KIND_SLOT: u32 = 1;
 /// The kind of an info table entry: a DSP slot (`[[slot]] space = "dsp"`). The value is the word index in core/dsp-link's slot block (window 0 of the link), not an address. A
-/// `SLOTS` item with the flag `dkneeds::keys::SLOT_DSP` fills it.
+/// `SLOTS` item with the flag `dkheader::SLOT_DSP` fills it.
 pub const INFO_KIND_DSP_SLOT: u32 = 2;
 
 /// The image's one info table, `dkrt_info_table`: big endian `{magic "DKIT", count}`, then one `{name hash, address, kind}` per entry (`entries` in order: the

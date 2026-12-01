@@ -15,6 +15,7 @@ import {
 import { CAP, MAX_CHUNK, PROTO_VERSION } from '@digi/dk-session/gen_proto';
 import type { DeviceProfile } from '@digi/workbench-core/data/device-profiles.ts';
 import { headerInfo, portPath, servicePath } from '@digi/workbench-core/modules/dktransfer.ts';
+import type { HeaderReader } from '@digi/workbench-core/modules/header-reader.ts';
 import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { fakeDkm } from '@digi/workbench-core/target-ops/fake-store.ts';
 import { noteActivity } from '@digi/workbench-core/transfer/activity.ts';
@@ -58,13 +59,17 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-function bootModules(files: Map<string, Uint8Array>, selected: Map<string, Uint8Array | undefined>) {
+function bootModules(
+  headers: HeaderReader,
+  files: Map<string, Uint8Array>,
+  selected: Map<string, Uint8Array | undefined>,
+) {
   const states: ModuleState[] = [];
   const modules: DkModule[] = [];
   for (const [path, failing] of selected) {
     const bytes = files.get(path);
     if (!bytes) continue;
-    const header = headerInfo(bytes);
+    const header = headerInfo(headers, bytes);
     const active = !!header && bytes !== failing;
     states.push({
       index: states.length,
@@ -106,7 +111,7 @@ async function serviceAbi(library: PreviewLibrary, device: string) {
   return null;
 }
 
-async function seedStore(library: PreviewLibrary, profile: DeviceProfile) {
+async function seedStore(library: PreviewLibrary, headers: HeaderReader, profile: DeviceProfile) {
   const device = profile.short;
   const files = new Map<string, Uint8Array>();
   const selected = new Map<string, Uint8Array | undefined>();
@@ -115,7 +120,7 @@ async function seedStore(library: PreviewLibrary, profile: DeviceProfile) {
     const withFiles = library.modules(device).filter(({ id }) => Object.hasOwn(MODULE_FILES, id));
     for (const { id, pack } of [installed, outdated, ...withFiles].filter((m) => m !== undefined)) {
       const bytes = new Uint8Array(await library.library.read(device, pack.file));
-      const header = headerInfo(bytes);
+      const header = headerInfo(headers, bytes);
       if (!header) continue;
       const path = modulePath(id, header.group);
       const old = id === outdated?.id;
@@ -154,10 +159,11 @@ async function seedStore(library: PreviewLibrary, profile: DeviceProfile) {
     }
   }
   const abi = await serviceAbi(library, device);
-  return { files, selected, abi, boot: bootModules(files, selected) };
+  return { files, selected, abi, boot: bootModules(headers, files, selected) };
 }
 
-export function createPreviewStores(library: PreviewLibrary) {
+/** `headers` is the decoder of patchkit.wasm (the preview loads it once, in the background). */
+export function createPreviewStores(library: PreviewLibrary, headersReady: Promise<HeaderReader>) {
   const stores = new Map<string, { revision: number; store: ReturnType<typeof seedStore> }>();
   const schemas = previewSettingsSchemas();
   let generation = 0;
@@ -170,10 +176,12 @@ export function createPreviewStores(library: PreviewLibrary) {
   function cardOf(key: string, profile: DeviceProfile) {
     const current = stores.get(key);
     if (current?.revision === deviceRevision) return current.store;
-    const next = seedStore(library, profile).then((card) => {
-      if (stores.get(key)?.store === next) publishBoot(key, card.boot.modules);
-      return card;
-    });
+    const next = headersReady
+      .then((headers) => seedStore(library, headers, profile))
+      .then((card) => {
+        if (stores.get(key)?.store === next) publishBoot(key, card.boot.modules);
+        return card;
+      });
     stores.set(key, { revision: deviceRevision, store: next });
     void next.catch(() => {
       if (stores.get(key)?.store === next) stores.delete(key);
@@ -194,7 +202,7 @@ export function createPreviewStores(library: PreviewLibrary) {
     for (const path of card.selected.keys()) {
       if (!card.files.has(path)) card.selected.delete(path);
     }
-    card.boot = bootModules(card.files, card.selected);
+    card.boot = bootModules(await headersReady, card.files, card.selected);
     publishBoot(key, card.boot.modules);
   }
 
@@ -222,10 +230,11 @@ export function createPreviewStores(library: PreviewLibrary) {
       if (sim.live === 'refuse') return { result: -12, unloaded: false };
       if (sim.live === 'fail') return { result: -8, unloaded: op === 'reload' };
       const card = await store();
-      const name = headerInfo(card.files.get(path) ?? new Uint8Array())?.name;
+      const headers = await headersReady;
+      const name = headerInfo(headers, card.files.get(path) ?? new Uint8Array())?.name;
       if (name && op === 'unload') card.boot.modules = card.boot.modules.filter((m) => m.name !== name);
       if (name && op === 'load' && !card.boot.modules.some((m) => m.name === name))
-        card.boot.modules.push(...bootModules(card.files, new Map([[path, undefined]])).modules);
+        card.boot.modules.push(...bootModules(headers, card.files, new Map([[path, undefined]])).modules);
       return { result: 0, unloaded: false };
     };
 

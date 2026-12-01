@@ -46,14 +46,14 @@ async function loadLibrary(host, device, needs) {
     const bytes = new Uint8Array(await host.library.read(device, f.path));
     if (f.path.endsWith(SERVICE_EXT)) {
       const stem = (f.path.split('/').pop() ?? f.path).slice(0, -SERVICE_EXT.length);
-      const s = serviceFileOf(stem, bytes, fileHashHex(bytes));
+      const s = serviceFileOf(needs, stem, bytes, fileHashHex(bytes));
       if (s) services.push(s);
     } else if (f.path.endsWith(PORT_EXT)) {
       const stem = (f.path.split('/').pop() ?? f.path).slice(0, -PORT_EXT.length);
-      const p = portFileOf(stem, bytes, fileHashHex(bytes));
+      const p = portFileOf(needs, stem, bytes, fileHashHex(bytes));
       if (p) ports.push(p);
     } else {
-      const m = await libraryModule(bytes, (b) => needs.of(b));
+      const m = await libraryModule(needs, bytes, (b) => needs.of(b));
       if (m) modules.push(m);
     }
   }
@@ -66,7 +66,7 @@ export async function transferCommand({ host, session, sub, rest, opts, fail }) 
   const emit = (e) => console.log(opts.format === 'text' ? eventText(e) : JSON.stringify(e));
   if (sub === 'delete') {
     if (rest.length === 0) fail('transfer delete needs card paths');
-    await deleteFiles(session, rest, emit);
+    await deleteFiles(session, await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm())), rest, emit);
     return 0;
   }
   if (sub === 'restart') {
@@ -123,7 +123,7 @@ export async function transferCommand({ host, session, sub, rest, opts, fail }) 
     needsOf: (b) => needs.of(b),
   };
   const refusedAll = (r) => r.refused?.length && r.uploaded.length === 0 && rest.length === r.refused.length;
-  const r = await install(session, rest, modules, emit, deps);
+  const r = await install(session, needs, rest, modules, emit, deps);
   if (!opts.restart && !opts.reload) return refusedAll(r) ? 1 : 0;
   const refused = new Set((r.refused ?? []).map((x) => x.module));
   const chosen = rest.filter((id) => !refused.has(id));

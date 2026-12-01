@@ -7,7 +7,7 @@ use crate::dkm::Dkm;
 use crate::error::*;
 use crate::module::{LibrarySource, ModuleRole, library_with, selected_library};
 use crate::pack::{PackOptions, pack_module};
-use dkneeds::keys::{Keys, name_hash};
+use dkheader::{PackageHeader, name_hash};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -44,7 +44,7 @@ pub fn needed_hashes(dkm: &[u8]) -> Result<Vec<u32>> {
     if d.role == crate::dkm::ROLE_PORT {
         return Err(err!("{}: a port file is not a module or a service", d.name));
     }
-    let keys = Keys::parse(&d.register).map_err(|e| err!("header table: {e:?}"))?;
+    let keys = PackageHeader::parse(&d.register).map_err(|e| err!("header table: {e:?}"))?;
     Ok(keys.needs().filter(|n| n.hard).map(|n| n.service).collect())
 }
 

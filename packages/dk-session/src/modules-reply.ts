@@ -17,7 +17,7 @@ export class LegacyModulesReplyError extends Error {
   }
 }
 
-/** FNV-1a 32 of a service name: the hash a section is named by (`dkneeds::keys::name_hash`). */
+/** FNV-1a 32 of a service name: the hash a section is named by (`dkheader::name_hash`). */
 export function serviceHash(name: string): number {
   let h = 0x811c9dc5;
   for (const c of new TextEncoder().encode(name)) h = Math.imul(h ^ c, 0x01000193) >>> 0;

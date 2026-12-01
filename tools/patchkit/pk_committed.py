@@ -23,6 +23,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from tools.patchkit import pk_uses_keys
+
 ROOT = Path(__file__).resolve().parents[2]
 CLI = "tools/devtools/commit_records.ts"
 
@@ -52,13 +54,15 @@ def committed(
 
 
 def uses(per_device: dict[str, dict[str, Any]]) -> dict[str, dict[str, int]]:
-    """The `[uses.<device>]` counts: what each device committed (the runtime builds different rows per device), and `record_bytes`, the size of the
+    """The `[uses.<device>]` counts: what each device committed (the runtime builds different rows per device), and `core.arena`, the size of the
     record block it keeps in the arena (the `records_size` of the `MODULE_COMMIT` event)."""
-    keys = ("machine_rows", "param_rows", "page_rows")
     return {
         dev: {
-            **{k: int(d["records"]["counts"][k]) for k in keys},
-            "record_bytes": int(d["commit"]["size"]),
+            **{
+                pool: int(d["records"]["counts"][count])
+                for count, pool in pk_uses_keys.RECORD_COUNTS.items()
+            },
+            pk_uses_keys.ARENA: int(d["commit"]["size"]),
         }
         for dev, d in per_device.items()
     }

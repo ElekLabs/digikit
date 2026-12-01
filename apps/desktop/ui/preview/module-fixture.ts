@@ -1,6 +1,6 @@
 // Header records for the simulated Transfer library. The device-side service
 // dependency of a machine or effect makes the normal installer exercise that route.
-import { RECORD_KIND, RESOURCE, TABLE_MAGIC } from '@digi/dk-session';
+import { RECORD_KIND, RECORD_SERVICE, RESOURCE_POOL, TABLE_MAGIC, TABLE_VERSION } from '@digi/dk-session';
 import { nameHash } from '@digi/workbench-core/modules/services.ts';
 import { fakeDkm } from '@digi/workbench-core/target-ops/fake-store.ts';
 
@@ -13,26 +13,28 @@ export interface ModuleFixture {
 
 export function previewModule(module: { id: string; version: string }, fixture: ModuleFixture, size: number) {
   const { keys, group } = fixture;
-  const words = [TABLE_MAGIC, 1 << 16];
+  const words = [TABLE_MAGIC, TABLE_VERSION << 16];
   const services = [...(group === 'machine' ? ['machines'] : group === 'fx' ? ['fx'] : []), ...fixture.extraServices];
   if (services.length) {
     words[1]++;
     words.push((1 << 16) | services.length, services.length * 12);
     for (const service of services) words.push(nameHash(service), 0, 1);
   }
-  const uses = Object.entries(RESOURCE).flatMap(([name, id]) => {
+  // USES: (owner hash, pool name hash, count)
+  const uses = Object.entries(RESOURCE_POOL).flatMap(([name, [owner, pool]]) => {
     const count = fixture.uses[name.toLowerCase()];
-    return count ? [[id, count]] : [];
+    return count ? [[owner, pool, count]] : [];
   });
   if (uses.length) {
     words[1]++;
-    words.push((2 << 16) | uses.length, 8 * uses.length, ...uses.flat());
+    words.push((2 << 16) | uses.length, 12 * uses.length, ...uses.flat());
   }
   if (keys.length) {
     const machine = group === 'machine';
     words[1]++;
-    // KEYS: one group of module-owned record keys.
-    words.push((3 << 16) | 1, 8 + 4 * keys.length, machine ? RECORD_KIND.MACHINE : RECORD_KIND.EFFECT, keys.length);
+    // KEYS: one group of module-owned record keys: service hash, local kind, count.
+    const kind = machine ? 'MACHINE' : 'EFFECT';
+    words.push((3 << 16) | 1, 12 + 4 * keys.length, RECORD_SERVICE[kind], RECORD_KIND[kind], keys.length);
     words.push(...keys.map((key) => nameHash(`${module.id}/${key}`)));
   }
   const table = new Uint8Array(words.length * 4);

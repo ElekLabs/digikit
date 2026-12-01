@@ -21,10 +21,11 @@ MAX_STATE_BYTES = 16777216
 GRANULE = 64
 DSP_SLACK = 8
 ARENA_HDR = 16
-COLLECT_BYTES = 1618
+COLLECT_BYTES = 1650
 TABLE_MAGIC = 1145787458
-TABLE_VERSION = 3
-PROVIDER_MAX = 8
+TABLE_VERSION = 4
+PROVIDER_MAX = 12
+BOOT_TABLE_MAX = 896
 INSTALL_SITES = 48
 INSTALL_PATCHES = 16
 SERVICE_PATCHES_MAX = 8
@@ -39,17 +40,30 @@ MAX_MACHINE_PAGES = 16
 MAX_SHORTCUT_BINDINGS = 16
 H_ROLE = 56
 
-# the record kinds of a .dkm ([records.kinds])
+# the record kinds of a .dkm ([[service.record]])
 RECORD_KIND: dict[str, int] = {
+    "EFFECT": 1,
+    "LFO_SHAPE": 1,
     "PARAM": 1,
     "MACHINE": 2,
     "PAGE": 3,
-    "EFFECT": 4,
-    "ACTION": 5,
-    "NATIVE_PAGE": 6,
-    "NATIVE_PAGE_V2": 7,
-    "LFO_SHAPE": 8,
-    "SHORTCUT": 9,
+    "ACTION": 4,
+    "NATIVE_PAGE": 5,
+    "NATIVE_PAGE_V2": 6,
+    "SHORTCUT": 1,
+}
+
+# the name hash of the service that owns each record kind: a KEYS group of header table version 4 names (service, local kind)
+RECORD_SERVICE: dict[str, int] = {
+    "EFFECT": 0x4D22C733,
+    "LFO_SHAPE": 0x5768D068,
+    "PARAM": 0x55408FA7,
+    "MACHINE": 0x55408FA7,
+    "PAGE": 0x55408FA7,
+    "ACTION": 0x55408FA7,
+    "NATIVE_PAGE": 0x55408FA7,
+    "NATIVE_PAGE_V2": 0x55408FA7,
+    "SHORTCUT": 0xCC015000,
 }
 
 # the resources of a module's uses ([records.resources])
@@ -60,6 +74,16 @@ RESOURCE: dict[str, int] = {
     "RECORD_BYTES": 4,
     "DSP_COST_VOICE": 5,
     "DSP_COST_FX": 6,
+}
+
+# the pool (owner hash, name hash) each resource is in header table version 4: a USES item names a pool
+RESOURCE_POOL: dict[str, tuple[int, int]] = {
+    "MACHINE_ROWS": (0x55408FA7, 0xFFE0C49A),
+    "PARAM_ROWS": (0x55408FA7, 0x37B31182),
+    "PAGE_ROWS": (0x55408FA7, 0x2FCE9006),
+    "RECORD_BYTES": (0xDD5E607E, 0x65BBA5E8),
+    "DSP_COST_VOICE": (0x55408FA7, 0x339DE593),
+    "DSP_COST_FX": (0x4D22C733, 0xE85C3338),
 }
 
 CMD: dict[str, int] = {
@@ -190,14 +214,17 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     -10: ("E_LOADED", "a module of that name is loaded"),
     -12: (
         "E_BUSY",
-        "a task is still inside the module, or the store is in use (try again)",
+        "a task is still inside the module, or the store is in use, or a table row is not free (try again)",
     ),
     -13: ("E_TOO_BIG", "larger than the staging buffer"),
-    -14: ("E_TABLE_FULL", "no free module record"),
+    -14: ("E_TABLE_FULL", "no free module record, or no free row in a platform table"),
     -15: ("E_LOST", "the sample backing was lost and the reload failed"),
     -16: ("E_POOL", "the sample pool is full"),
     -17: ("E_CHANGED", "the data changed since it was read"),
-    -18: ("E_EXISTS", "the file exists already (dk_files_create does not overwrite)"),
+    -18: (
+        "E_EXISTS",
+        "the file exists already (dk_files_create does not overwrite), or the key has a row in the platform table",
+    ),
     -19: (
         "E_CONTEXT",
         "the call is not allowed in this context (dk_files_* writes run in an I/O step)",
@@ -298,6 +325,10 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     -92: (
         "E_MEMORY_DAMAGED",
         "the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts",
+    ),
+    -93: (
+        "E_PTR_RANGE",
+        "a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory",
     ),
 }
 

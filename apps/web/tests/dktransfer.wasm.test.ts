@@ -2,33 +2,39 @@
 // the warnings with their texts, the load failures. The rest of the Transfer logic runs in dktransfer.test.ts with a fit stand-in.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { fileHashHex, type ModuleState } from '@digi/dk-session';
+import { readFileSync } from 'node:fs';
+import { TABLE_VERSION, fileHashHex, type ModuleState } from '@digi/dk-session';
+import { checkCardFile } from '@digi/workbench-core/library/compatibility.ts';
+import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import { headerInfo, libraryModule, mergeView } from '@digi/workbench-core/modules/dktransfer.ts';
 import { dkm, needsOf } from './support/dkm.ts';
-import { useFitWasm } from './fit-wasm.ts';
+import { WASM, useFitWasm } from './fit-wasm.ts';
 
 await useFitWasm();
+/** The real header decoder of the wasm: it reads the files of `dkm()`. */
+const reader = await DkNeeds.create(new Uint8Array(readFileSync(WASM)));
 
 test('header, library module, the merged list (the real fit rule)', async () => {
   const mach = dkm('someone/machine', { machine: 1, dsp: 64, size: 900 });
   const sine = dkm('test/sine', { machine: 1, dsp: 400, size: 800 });
   const tool = dkm('someone/tool', { size: 500 });
-  assert.deepEqual([headerInfo(mach)?.group, headerInfo(mach)?.version], ['Machines', '0.1.2']);
-  assert.equal(headerInfo(dkm('a', { fx: 1 }))?.group, 'Effects');
-  assert.equal(headerInfo(tool)?.group, 'Tools');
-  assert.equal(headerInfo(new Uint8Array(300)), null);
-  assert.equal(await libraryModule(new Uint8Array(300)), null);
-  const lm = (await libraryModule(mach, needsOf))!;
+  assert.deepEqual([headerInfo(reader, mach)?.group, headerInfo(reader, mach)?.version], ['Machines', '0.1.2']);
+  assert.equal(headerInfo(reader, dkm('a', { fx: 1 }))?.group, 'Effects');
+  assert.equal(headerInfo(reader, tool)?.group, 'Tools');
+  assert.equal(headerInfo(reader, new Uint8Array(300)), null);
+  assert.equal(await libraryModule(reader, new Uint8Array(300)), null);
+  const lm = (await libraryModule(reader, mach, needsOf))!;
   assert.deepEqual(
     [lm.id, lm.label, lm.test, lm.path, lm.file_size, lm.hash],
     ['someone/machine', 'machine', false, 'modules/machine/someone-machine.dkm', 900, fileHashHex(mach)],
   );
   assert.deepEqual([lm.needs?.ARENA, lm.needs?.DSP_AREA, lm.needs?.file_size], [120, 64, 900]);
   // no reader, or a file the reader says the loader would refuse: no needs, so no fit verdict (the device still refuses what does not load)
-  assert.equal((await libraryModule(mach))?.needs, null);
-  assert.equal((await libraryModule(mach, () => null))?.needs, null);
+  assert.equal((await libraryModule(reader, mach))?.needs, null);
+  assert.equal((await libraryModule(reader, mach, () => null))?.needs, null);
   const unknown = mergeView(
-    [(await libraryModule(mach, () => null))!],
+    reader,
+    [(await libraryModule(reader, mach, () => null))!],
     [],
     [],
     { MODULES: { limit: 8, used: 8, largest: 0 } },
@@ -36,7 +42,7 @@ test('header, library module, the merged list (the real fit rule)', async () => 
   );
   assert.deepEqual([unknown.modules[0].warnings, unknown.modules[0].needs], [[], undefined]);
 
-  const library = [(await libraryModule(sine, needsOf))!, lm, (await libraryModule(tool, needsOf))!];
+  const library = [(await libraryModule(reader, sine, needsOf))!, lm, (await libraryModule(reader, tool, needsOf))!];
   const card = [
     { path: 'modules/machine/someone-machine.dkm', size: 900, hash: fileHashHex(mach) }, // same file
     { path: 'modules/tool/someone-tool.dkm', size: 500, hash: 'ff' }, // same path, other bytes
@@ -53,7 +59,7 @@ test('header, library module, the merged list (the real fit rule)', async () => 
     ARENA: { limit: 1000, used: 0, largest: 300 },
     DSP_AREA: { limit: 1000, used: 0, largest: 50 },
   };
-  const v = mergeView(library, card, ['someone/machine', 'someone/effect'], cap, headers);
+  const v = mergeView(reader, library, card, ['someone/machine', 'someone/effect'], cap, headers);
   assert.deepEqual(
     v.modules.map((r) => r.id),
     ['someone/machine', 'test/sine', 'someone/tool'],
@@ -73,30 +79,46 @@ test('header, library module, the merged list (the real fit rule)', async () => 
   const failed: ModuleState[] = [
     { index: 0, name: 'someone-tool.dkm', state: 'FAILED', result: -7, detail: [0, 0], needs: 'usb-bulk' },
   ];
-  const why = mergeView(library, card, ['someone/machine', 'someone/effect'], cap, headers, failed);
+  const why = mergeView(reader, library, card, ['someone/machine', 'someone/effect'], cap, headers, failed);
   assert.equal(
     why.modules.find((r) => r.id === 'someone/tool')!.not_loaded,
     'someone-tool not loaded: this firmware has no core/usb-bulk. Flash firmware from the Firmware page.',
   );
   assert.equal(why.modules.filter((r) => r.not_loaded).length, 1);
   assert.equal(
-    mergeView(library, card, ['someone/tool'], cap, headers, failed).modules.find((r) => r.id === 'someone/tool')!
-      .not_loaded,
+    mergeView(reader, library, card, ['someone/tool'], cap, headers, failed).modules.find(
+      (r) => r.id === 'someone/tool',
+    )!.not_loaded,
     undefined,
   );
   // more than the device has at all: no way out by deselecting
-  const huge = (await libraryModule(dkm('test/huge', { machine: 1, dsp: 2000, size: 800 }), needsOf))!;
+  const huge = (await libraryModule(reader, dkm('test/huge', { machine: 1, dsp: 2000, size: 800 }), needsOf))!;
   assert.match(
-    mergeView([huge], [], [], cap, {}).modules[0]!.warnings![0],
+    mergeView(reader, [huge], [], [], cap, {}).modules[0]!.warnings![0],
     /DSP memory .* short; more than this device has/,
   );
   // a capacity without a kind (an older runtime) does not judge it
-  assert.equal(mergeView(library, [], [], { MODULES: cap.MODULES }, {}).modules[1].fits, true);
+  assert.equal(mergeView(reader, library, [], [], { MODULES: cap.MODULES }, {}).modules[1].fits, true);
   const extra = Object.fromEntries(v.card_only.map((r) => [r.path, r]));
   assert.deepEqual(
     [extra['modules/other.dkm'].group, extra['modules/other.dkm'].loaded, extra['modules/other.dkm'].name],
     ['Effects', true, 'someone/effect'],
   );
   assert.deepEqual([extra['modules/junk.dkm'].known, extra['modules/junk.dkm'].group], [false, 'Tools']);
-  assert.equal(mergeView(library, [], [], null, {}).modules[0].fits, null); // no CAPACITY: no verdict
+  assert.equal(mergeView(reader, library, [], [], null, {}).modules[0].fits, null); // no CAPACITY: no verdict
+});
+
+test('header table: only TABLE_VERSION is read, a service is grouped as Services, every other version is an older runtime', () => {
+  assert.equal(headerInfo(reader, dkm('x/m', { machine: 1 }))?.group, 'Machines');
+  assert.equal(headerInfo(reader, dkm('x/s', { role: 1 }))?.group, 'Services');
+  assert.equal(headerInfo(reader, dkm('x/s', { machine: 1, role: 1 }))?.group, 'Services');
+  assert.equal(headerInfo(reader, dkm('x/l', { lfo: 1 }))?.group, 'LFO shapes');
+  assert.equal(headerInfo(reader, dkm('x/t'))?.group, 'Tools');
+  assert.equal(checkCardFile(reader, dkm('x/m', { machine: 1 })).kind, 'ok');
+  // the versions 1 to 3 of the packers before version 4 are refused as the others are
+  for (const tableVersion of [0, 1, 2, 3, TABLE_VERSION + 1]) {
+    const f = dkm('x/o', { machine: 1, role: 1, tableVersion });
+    assert.equal(checkCardFile(reader, f).kind, 'refused', `version ${tableVersion}`);
+    assert.equal(headerInfo(reader, f)?.group, 'Tools', `version ${tableVersion}`);
+  }
 });

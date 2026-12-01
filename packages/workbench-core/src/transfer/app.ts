@@ -30,6 +30,8 @@ export interface TransferApp {
   loadCompiled: TransferBackendApp['loadCompiled'];
   /** The service-aware install inputs for a device, or none when the library has no service (`transferBackend.installDeps`). */
   installDeps: TransferBackendApp['installDeps'];
+  /** The decoder of the header of a `.dkm`, `.dks` or port file (patchkit.wasm, loaded at the first use). */
+  headers: TransferBackendApp['headers'];
 }
 
 export function createTransferApp(
@@ -73,7 +75,7 @@ export function createTransferApp(
     },
   );
   const target = createTarget({ env, storage, sessions, connection });
-  const { transferBackend, loadLibrary, loadCompiled, installDeps } = createTransferBackend({
+  const { transferBackend, loadLibrary, loadCompiled, installDeps, headers } = createTransferBackend({
     env,
     target,
     inventory,
@@ -94,5 +96,6 @@ export function createTransferApp(
     loadLibrary,
     loadCompiled,
     installDeps,
+    headers,
   };
 }

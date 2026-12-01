@@ -91,4 +91,5 @@ apps/web/public/modules/
 
 # cargo build output of the runtime crate (built in place by module:build)
 runtime/core/src/rs/target/
+runtime/core/scenarios/target/
 runtime/platform/dsp-link/host/target/

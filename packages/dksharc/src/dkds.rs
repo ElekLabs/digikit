@@ -4,17 +4,17 @@
 //!
 //! Integers are big endian. Table accessors check that the table lies inside the section; nothing else is checked here.
 
-// The layout numbers are `[format]` of sdk/sdk.toml (through `dkneeds`, which the runtime reads too).
-use dkneeds::*;
+// The layout numbers are `[format]` of sdk/sdk.toml (through `dkheader`, which the runtime reads too).
+use dkheader::*;
 
 pub const MAGIC: u32 = DSP_MAGIC;
 pub const HEADER: usize = DSP_HEADER as usize;
 pub const IMPORT_LEN: usize = DSP_IMPORT_LEN as usize;
-pub const RELOC_LEN: usize = dkneeds::RELOC_LEN as usize;
+pub const RELOC_LEN: usize = dkheader::RELOC_LEN as usize;
 pub const VOICE_LEN_V1: usize = VOICE_V1 as usize;
 pub const VOICE_LEN: usize = VOICE_V2 as usize;
 pub const VOICE_LEN_V3: usize = VOICE_V3 as usize;
-pub const FX_LEN: usize = dkneeds::FX_LEN as usize;
+pub const FX_LEN: usize = dkheader::FX_LEN as usize;
 pub const VERSION_1: u32 = DSP_V1;
 pub const VERSION_3: u32 = DSP_V3;
 pub const VERSION_4: u32 = DSP_V4;

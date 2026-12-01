@@ -20,7 +20,7 @@ stays under DEFAULT_BUDGET_PCT (85) of the block (packages/dkprof/src/budget.rs,
     note-on budget      = headroom                 (the block of a trigger may take the whole headroom once)
 
 No manifest replaces either number. `module:check` writes the module's own cost (the worst steady block of one voice, or of one effect
-call) into the manifest's `[uses.<device>]` (`dsp_cost_voice`, `dsp_cost_fx`), and the broker checks the selection with it
+call) into the manifest's `[uses.<device>]` (`machines.voice_cost`, `fx.cost`), and the broker checks the selection with it
 (docs/plans/sdk.md section 9).
 """
 

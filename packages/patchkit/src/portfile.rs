@@ -3,7 +3,7 @@
 //! a truncated sha256 of each site.
 //!
 //! The file has the container of a `.dkm` (header, sha256, table) with no code. It provides the name `port`, carries the identity of the firmware
-//! (`FW`, the first 8 bytes of the stock `.syx` sha256) and two table entries of a version 3 table (`dkneeds::keys`, which the runtime reads too):
+//! (`FW`, the first 8 bytes of the stock `.syx` sha256) and two table entries of a version 3 table (`dkheader::table`, which the runtime reads too):
 //!
 //! ```text
 //! FWNAMES (tag 12), items of 12 bytes, sorted by (kind, hash, n):
@@ -17,7 +17,7 @@
 //!     u32 addr   the site address; 0 when absent
 //!     u16 len    bytes of the displaced whole instructions
 //!     u8  kind   0 raw, 1 tail, 2 stock (the last two: the displaced bytes are copied from flash after the check)
-//!     u8  flags  bit 0: absent; bits 1..2: the context of the code at the site (0 task, 1 ui, 2 above_ui, 3 interrupt: `dkneeds::keys::site_context`); bits 4..7: number of fixups that follow (reserved, 0 today)
+//!     u8  flags  bit 0: absent; bits 1..2: the context of the code at the site (0 task, 1 ui, 2 above_ui, 3 interrupt: `dkheader::site_context`); bits 4..7: number of fixups that follow (reserved, 0 today)
 //!     [u8; 8]    the first 8 bytes of the sha256 of the displaced bytes
 //! ```
 
@@ -27,9 +27,9 @@ use crate::fwgen::{HookDecl, service_decls, service_decls_with};
 use crate::fwnames::{FwRef, eval_exit_with, parse_import};
 use crate::port::{Hook, Port, Registry};
 use crate::prim;
-use dkneeds::keys::{
-    FLAG_ABSENT, FLAG_CTX_SHIFT, Keys, NameRec, Pair, SITE_PATCH, SITE_RAW, SITE_STOCK, SITE_TAIL,
-    SiteRec, Table, name_hash, site_context, table_size, write_table,
+use dkheader::{
+    FLAG_ABSENT, FLAG_CTX_SHIFT, NameRec, PackageHeader, Pair, SITE_PATCH, SITE_RAW, SITE_STOCK,
+    SITE_TAIL, SiteRec, Table, name_hash, site_context, table_size, write_table,
 };
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -438,14 +438,14 @@ fn site_of(port: &Port, h: &Hook, decl: &HookDecl, who: &str) -> Result<(SiteIte
         ));
     }
     if kind == SiteKind::Patch {
-        if decl.patch != Some(len) || !dkneeds::keys::PATCH_LENS.contains(&(len as u16)) {
+        if decl.patch != Some(len) || !dkheader::PATCH_LENS.contains(&(len as u16)) {
             return Err(err!(
                 "{who}: patch {}: site length {len}, the declaration says {:?} (1, 2 or 4)",
                 h.name,
                 decl.patch
             ));
         }
-    } else if len < 6 || len as usize > dkneeds::keys::BIND_STOCK_MAX {
+    } else if len < 6 || len as usize > dkheader::BIND_STOCK_MAX {
         return Err(err!("{who}: hook {}: site length {len}", h.name));
     }
     let anchor = port
@@ -541,7 +541,8 @@ pub fn parse(file: &[u8]) -> Result<PortData> {
     if d.role != ROLE_PORT {
         return Err(err!("{}: not a port file (role {})", d.name, d.role));
     }
-    let k = Keys::parse(&d.register).map_err(|e| err!("port file: bad header table: {e:?}"))?;
+    let k = PackageHeader::parse(&d.register)
+        .map_err(|e| err!("port file: bad header table: {e:?}"))?;
     let names = (0..k.name_count())
         .filter_map(|i| k.name(i))
         .map(|x| NameItem {
@@ -590,7 +591,7 @@ pub fn outside_set(dks: &Dkm, data: &PortData) -> Vec<String> {
 /// The hooks a service file takes (its `HOOKS` items) that the port file has no `SITES` item for, as name hashes: the file would be refused at load with `E_IMPORT`.
 pub fn unlisted_hooks(dks: &Dkm, data: &PortData) -> Result<Vec<u32>> {
     let keys =
-        dkneeds::keys::Keys::parse(&dks.register).map_err(|e| err!("header table: {e:?}"))?;
+        dkheader::PackageHeader::parse(&dks.register).map_err(|e| err!("header table: {e:?}"))?;
     Ok(keys
         .hooks()
         .map(|p| p.a)
@@ -605,12 +606,12 @@ pub fn wrong_kind_hooks(dks: &Dkm, data: &PortData) -> Result<Vec<u32>> {
 }
 
 fn wrong_kind_in(register: &[u8], data: &PortData) -> Result<Vec<u32>> {
-    let keys = dkneeds::keys::Keys::parse(register).map_err(|e| err!("header table: {e:?}"))?;
+    let keys = dkheader::PackageHeader::parse(register).map_err(|e| err!("header table: {e:?}"))?;
     Ok(keys
         .hooks()
         .filter(|p| {
             data.site(p.a).is_some_and(|s| {
-                !s.absent && (s.kind == SiteKind::Patch) != dkneeds::keys::hook_is_patch(p.b)
+                !s.absent && (s.kind == SiteKind::Patch) != dkheader::hook_is_patch(p.b)
             })
         })
         .map(|p| p.a)
@@ -670,7 +671,7 @@ mod tests {
                 len: 6,
                 kind: SiteKind::Tail,
                 absent: false,
-                context: dkneeds::keys::CTX_UI,
+                context: dkheader::CTX_UI,
                 check: [9; 8],
             }],
         }
@@ -690,11 +691,11 @@ mod tests {
         let t = dkm.register.as_slice();
         let provides = name_hash(PORT_SERVICE).to_be_bytes();
         assert!(t.windows(4).any(|w| w == provides));
-        // the table is a version 3 table of dkneeds, which the runtime parses
-        let k = dkneeds::keys::Keys::parse(&dkm.register).unwrap();
+        // the table is a version 4 table of dkheader, which the runtime parses
+        let k = dkheader::PackageHeader::parse(&dkm.register).unwrap();
         assert_eq!(
             (k.version(), k.name_count(), k.site_count()),
-            (3, d.names.len(), d.sites.len())
+            (dkheader::table::VERSION, d.names.len(), d.sites.len())
         );
     }
 
@@ -726,7 +727,7 @@ mod tests {
             handler: false,
             exits: exits.iter().map(|e| e.to_string()).collect(),
             users: vec![],
-            context: dkneeds::keys::CTX_TASK,
+            context: dkheader::CTX_TASK,
         };
         // the declaration of `a` comes first and has one exit; that of `b` has two
         let hooks = [
@@ -785,7 +786,7 @@ mod tests {
             patch: None,
             exits: vec![],
             users: vec![],
-            context: dkneeds::keys::CTX_TASK,
+            context: dkheader::CTX_TASK,
         };
         let port = Port::parse(&format!(
             "[port]\ndevice=\"d\"\nversion=\"1\"\nsyx_sha256=\"{0}\"\nmain_sha256=\"{0}\"\nresolved_by=\"t\"\n[limits]\ncontainer_max=1\nmain_staged_max=1\n[[anchor]]\nname=\"cf.x.site.y\"\ncpu=\"cf\"\naddr=0x4000_0200\nlen=6\nsha256=\"{0}\"\nmark=\"D\"\nrule=\"r\"\n",
@@ -839,7 +840,7 @@ mod tests {
             patch: Some(2),
             exits: vec![],
             users: vec![],
-            context: dkneeds::keys::CTX_TASK,
+            context: dkheader::CTX_TASK,
         };
         let port = Port::parse(&format!(
             "[port]\ndevice=\"d\"\nversion=\"1\"\nsyx_sha256=\"{0}\"\nmain_sha256=\"{0}\"\nresolved_by=\"t\"\n[limits]\ncontainer_max=1\nmain_staged_max=1\n[[anchor]]\nname=\"cf.x.site.y\"\ncpu=\"cf\"\naddr=0x4000_0200\nlen=4\nsha256=\"{0}\"\nmark=\"D\"\nrule=\"r\"\n",
@@ -905,15 +906,15 @@ mod tests {
             ],
         };
         let hooks = [
-            dkneeds::keys::Pair {
+            dkheader::Pair {
                 a: 1,
-                b: dkneeds::keys::HOOK_ENTRY_PATCH,
+                b: dkheader::HOOK_ENTRY_PATCH,
             },
-            dkneeds::keys::Pair { a: 2, b: 0x40 },
-            dkneeds::keys::Pair { a: 3, b: 0x40 },
-            dkneeds::keys::Pair {
+            dkheader::Pair { a: 2, b: 0x40 },
+            dkheader::Pair { a: 3, b: 0x40 },
+            dkheader::Pair {
                 a: 4,
-                b: dkneeds::keys::HOOK_ENTRY_PATCH,
+                b: dkheader::HOOK_ENTRY_PATCH,
             },
         ];
         let t = Table {

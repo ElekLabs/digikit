@@ -1,8 +1,7 @@
 // Whether a library entry can be installed on a target: one state per entry, with the reasons when it cannot. The checks are the existing ones and
 // live where they were (service id and version, service ABI, port file: modules/services.ts `resolveServices`; the header table of an older runtime:
-// `hasHeaderTable` below); this file only gathers their answers in one shape.
-import { HEADER_BYTES, TABLE_MAGIC } from '@digi/dk-session';
-import { tableVersionOk } from '../modules/module-path.ts';
+// `hasHeaderTable` below, which asks the header decoder); this file only gathers their answers in one shape.
+import type { HeaderReader } from '../modules/header-reader.ts';
 import type { ManifestNeed } from './manifest.ts';
 import {
   nameHash,
@@ -18,15 +17,9 @@ import {
 /** What to tell a person about a file with no header table or another table version: it was built for an older runtime (the loader's E_CONTRACT). */
 export const OLDER_RUNTIME_TEXT = 'module built for an older runtime: rebuild it';
 
-/** Whether the bytes (the header and the table behind it, as `groupOf` reads them) carry the header table of this runtime; false means `OLDER_RUNTIME_TEXT`. */
-export function hasHeaderTable(f: Uint8Array): boolean {
-  if (f.length < HEADER_BYTES) return false;
-  const v = new DataView(f.buffer, f.byteOffset, f.length);
-  const off = v.getUint32(0x90);
-  const size = v.getUint32(0x94);
-  return (
-    size >= 8 && off + size <= f.length && v.getUint32(off) === TABLE_MAGIC && tableVersionOk(v.getUint16(off + 4))
-  );
+/** Whether the bytes (the header and the table behind it) carry the header table of this runtime; false means `OLDER_RUNTIME_TEXT`. */
+export function hasHeaderTable(reader: HeaderReader, f: Uint8Array): boolean {
+  return reader.header(f)?.table != null;
 }
 
 /** One reason an entry is refused. */
@@ -78,7 +71,12 @@ export function versionWord(text: string): number {
 
 /** The hard needs a manifest declares (`[[service_import]]`), in the form of a header table's NEEDS. */
 export const needsOfManifest = (needs: readonly ManifestNeed[]): Need[] =>
-  needs.map((n) => ({ hash32: nameHash(n.service), minVersion: versionWord(n.min_version), hard: true }));
+  needs.map((n) => ({
+    kind: 'service',
+    hash32: nameHash(n.service),
+    minVersion: versionWord(n.min_version),
+    hard: true,
+  }));
 
 /** A module the checks look at: a built file (its bytes give the needs and the header table) or a source module (the needs its manifest declares). */
 export type Checked =
@@ -89,14 +87,18 @@ export type Checked =
  * can take a provider slot from a later one), and, for a built file, the header table of its file. A source module has no file yet: only the needs its
  * manifest declares are checked, the rest at the install, after the compile. Without a target every module is `unchecked`.
  */
-export function checkModules(modules: Checked[], target: CompatibilityTarget | undefined): Map<string, Compatibility> {
+export function checkModules(
+  reader: HeaderReader,
+  modules: Checked[],
+  target: CompatibilityTarget | undefined,
+): Map<string, Compatibility> {
   const out = new Map<string, Compatibility>();
   if (!target) {
     for (const m of modules) out.set(m.id, UNCHECKED);
     return out;
   }
   const { refused: refusals } = resolveServices(
-    modules.map((m) => ({ id: m.id, needs: m.bytes ? readNeeds(m.bytes) : m.needs })),
+    modules.map((m) => ({ id: m.id, needs: m.bytes ? readNeeds(reader, m.bytes) : m.needs })),
     target.services,
     target.identity,
     target.runtimeServices,
@@ -104,7 +106,7 @@ export function checkModules(modules: Checked[], target: CompatibilityTarget | u
   );
   for (const m of modules) {
     const reasons: CompatibilityReason[] = [];
-    if (m.bytes && !hasHeaderTable(m.bytes)) reasons.push({ why: 'older-runtime', text: OLDER_RUNTIME_TEXT });
+    if (m.bytes && !hasHeaderTable(reader, m.bytes)) reasons.push({ why: 'older-runtime', text: OLDER_RUNTIME_TEXT });
     const r = refusals.find((x) => x.module === m.id);
     if (r) reasons.push({ why: 'service', refusal: r });
     out.set(m.id, reasons.length ? refused(...reasons) : OK);
@@ -113,6 +115,6 @@ export function checkModules(modules: Checked[], target: CompatibilityTarget | u
 }
 
 /** The compatibility of a file already on the card: only its header table says whether it fits this runtime. */
-export function checkCardFile(header: Uint8Array): Compatibility {
-  return hasHeaderTable(header) ? OK : refused({ why: 'older-runtime', text: OLDER_RUNTIME_TEXT });
+export function checkCardFile(reader: HeaderReader, header: Uint8Array): Compatibility {
+  return hasHeaderTable(reader, header) ? OK : refused({ why: 'older-runtime', text: OLDER_RUNTIME_TEXT });
 }

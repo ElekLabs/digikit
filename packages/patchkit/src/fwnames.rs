@@ -3,7 +3,7 @@
 //! on. This module makes and reads those names; `patchkit pack` writes them, `patchkit port` checks them against a port file.
 
 use crate::error::*;
-use dkneeds::keys::name_hash;
+use dkheader::name_hash;
 use std::collections::BTreeMap;
 
 /// The name of the undefined symbol with which the asm of a raw hook refers to the tail of `hook` (an exit `tail = true` in `ports/fw/`):

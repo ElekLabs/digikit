@@ -4,7 +4,7 @@
 //! - [`core_generation`]: generating the files of the core modules from the explicit catalog of their manifests gives the files of a full scan.
 //! - [`abi_boundaries`]: the source hash of every service object and of the runtime object reads each Rust boundary file of `dkrt-abi`
 //!   (`SVC_ABI_FILES`), or an edit of one would leave the committed objects "current" while the loader refuses them (E_SVC_ABI).
-//! - [`record_owners`] (feature `record-rules`): every record kind of `dkneeds::KINDS` has an owner with a rule in `record_rules`.
+//! - [`record_owners`] (feature `record-rules`): every record kind of `dkheader::KINDS` has an owner with a rule in `record_rules`.
 use crate::build::rust;
 use crate::error::*;
 use crate::module::{Build, CORE_MODULE_ROOTS, Library};

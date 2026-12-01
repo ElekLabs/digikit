@@ -156,11 +156,32 @@ pub const CAP_INFO_HASHES: [u32; 18] = [
     0xb6dc3d64,
     0x4192a7ea,
 ];
+/// The pool of the resource ledger each kind of `CAP_KINDS` reports, as (`name_hash` of the owner, `name_hash` of the pool name); (0, 0): a kind with no pool. The owner is a service, or `core`.
+pub const CAP_POOLS: [(u32, u32); 18] = [
+    (0xdd5e607e, 0x5e3126aa),
+    (0xdd5e607e, 0x4364e615),
+    (0xdd5e607e, 0x65bba5e8),
+    (0xdd5e607e, 0x885a9a2d),
+    (0xdd5e607e, 0xb6f9ab7c),
+    (0x55408fa7, 0xffe0c49a),
+    (0x55408fa7, 0x05fd1bd7),
+    (0x55408fa7, 0x37b31182),
+    (0x55408fa7, 0x2fce9006),
+    (0x4d22c733, 0x3cfec826),
+    (0x00000000, 0x00000000),
+    (0x00000000, 0x00000000),
+    (0x00000000, 0x00000000),
+    (0x4d22c733, 0x2e5ef27d),
+    (0xdd5e607e, 0xaf9953a0),
+    (0x00000000, 0x00000000),
+    (0x00000000, 0x00000000),
+    (0x00000000, 0x00000000),
+];
 /// The most a kind's limit may report (`ceiling` of the kind, a key of `[limits.max]`): the size of the arrays that hold its rows. `u32::MAX`: none.
 pub const CAPMAX_MACHINE_ROWS: u32 = 8;
 pub const CAPMAX_VOICE_ROWS: u32 = 8;
-pub const CAPMAX_PARAM_ROWS: u32 = 16;
-pub const CAPMAX_PAGE_ROWS: u32 = 8;
+pub const CAPMAX_PARAM_ROWS: u32 = 48;
+pub const CAPMAX_PAGE_ROWS: u32 = 16;
 pub const CAPMAX_FX_SLOTS: u32 = 4;
 pub const CAPMAX_MAP_ENTRIES: u32 = 8;
 pub const CAPMAX_SEND_SLOTS: u32 = 2;
@@ -172,8 +193,8 @@ pub const CAP_CEILING: [u32; 18] = [
     4294967295,
     8,
     8,
+    48,
     16,
-    8,
     4,
     8,
     4294967295,
