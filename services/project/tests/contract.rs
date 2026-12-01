@@ -117,6 +117,7 @@ fn fixture(device: u32) -> Fixture {
     Fixture {
         name: "project",
         device,
+        service: 0,
         kinds: &[],
         image: |_| {},
         state,

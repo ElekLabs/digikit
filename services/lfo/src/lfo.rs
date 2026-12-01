@@ -9,7 +9,7 @@ use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{ConsumerId, Provider, Status};
 use dkrt_abi::service::SettleCtx;
-use dkrt_sdk::records::KIND_LFO_SHAPE;
+use dkrt_sdk::records::{KIND_LFO_SHAPE, SERVICE_LFO_SHAPE};
 use dkrt_sdk::sticky::{assign, clean, Event, MAX_KEYS};
 use dkrt_sdk::*;
 
@@ -166,7 +166,7 @@ impl<C: CoreApi, T: WaveTable> Provider<C> for Lfo<T> {
         while k < self.modules {
             // the shape keys of the module (none for one the plan refused)
             let mut keys = [0u32; 8];
-            let have = core.keys_of(k as u32, KIND_LFO_SHAPE, &mut keys);
+            let have = core.keys_of(k as u32, SERVICE_LFO_SHAPE, KIND_LFO_SHAPE, &mut keys);
             let mut i = 0;
             while i < have && self.n < MAX_KEYS {
                 self.at[self.n] = k as u8;

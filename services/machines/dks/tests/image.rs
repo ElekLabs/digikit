@@ -87,7 +87,11 @@ fn an_image_without_the_table_another_device_or_no_registry_is_refused() {
     // a table of another layout (version 1 had the parameter rows only) is not `rows_info` for this crate
     let mut old = core_with(Some(rows(2)), 2);
     let hash = name_hash("rows_info");
-    old.info_tables.iter_mut().find(|(h, _)| *h == hash).unwrap().1[1] = 1;
+    old.info_tables
+        .iter_mut()
+        .find(|(h, _)| *h == hash)
+        .unwrap()
+        .1[1] = 1;
     assert_eq!(
         unsafe { bind_table(&old, dst.as_mut_ptr()) },
         dkrt_sdk::E_NO_REGISTRY

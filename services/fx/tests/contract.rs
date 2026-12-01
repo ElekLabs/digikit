@@ -355,6 +355,7 @@ fn fixture(device: u32) -> Fixture {
     Fixture {
         name: "dyn-fx-gain",
         device,
+        service: dkrt_sdk::records::SERVICE_EFFECT,
         kinds: &KINDS_FX,
         image,
         state,

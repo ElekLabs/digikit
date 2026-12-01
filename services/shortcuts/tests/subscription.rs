@@ -97,7 +97,7 @@ fn the_table_is_found_by_the_name_hash_of_the_image_info_or_not_at_all() {
         0x4011_0040,
     ];
     core.info_tables
-        .push((dkneeds::keys::name_hash("input_keys_info"), words));
+        .push((dkheader::name_hash("input_keys_info"), words));
     let t = KeyTable::find(&core).expect("the table");
     assert_eq!((t.slots(), t.subscribe()), (4, 0x4011_0000));
 }

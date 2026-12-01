@@ -14,7 +14,11 @@ use crate::wave_table::WaveTable;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::rd32;
 use dkrt_abi::provider::{Consumer, Records, Status};
-use dkrt_abi::registry::each;
+
+/// The records of this service in a validated `register` section (a kind number is local to its service).
+unsafe fn each(reg: *const u8, f: impl FnMut(u32, *const u8)) {
+    dkrt_abi::registry::each_of(reg, dkheader::name_hash("lfo"), f)
+}
 use dkrt_abi::service::{check_step, CheckCtx, Problem};
 use dkrt_sdk::records::KIND_LFO_SHAPE;
 use dkrt_sdk::sticky::Range;

@@ -20,6 +20,8 @@ conflicts = []
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
 
+# What the service owns (docs/plans/extensibility.md section 6): no record kind and no pool (the overlay and the project files take memory from the core's arena only).
+
 # The hooks it takes (ports/fw/project.toml): sites on the stock project paths, listed in the port file. Each is a routine of this file (`src/hooks.s`) that only records into the
 # service's `Pending` and leaves into the stock code through the tail (the displaced instructions, then the end of the site). `init` repeats them with dk_service_declare_hook (`service!`).
 # The paste hook is listed for the devices whose function a rule matches (ports/fw/project.toml).

@@ -571,6 +571,7 @@ fn fixture(device: u32) -> Fixture {
     Fixture {
         name: "sine",
         device,
+        service: dkrt_sdk::records::SERVICE_MACHINE,
         kinds: &KINDS_MACHINES,
         image,
         state,
@@ -1346,7 +1347,7 @@ fn the_machine_list_is_rebuilt_at_the_end_of_every_reload() {
         let mut core = FakeCore::new();
         core.set_rows_info(vec![0u32; 112]);
         core.info_tables
-            .push((dkneeds::keys::name_hash("machine_view"), words));
+            .push((dkheader::name_hash("machine_view"), words));
         core.mem.borrow_mut().insert(VAR, view);
         core.live_op.set(phase);
         let log = calls.clone();
@@ -1392,7 +1393,7 @@ fn stop_builds_the_cached_machine_list_again() {
         let mut core = FakeCore::new();
         core.set_rows_info(vec![0u32; 112]);
         core.info_tables
-            .push((dkneeds::keys::name_hash("machine_view"), vec![var, build]));
+            .push((dkheader::name_hash("machine_view"), vec![var, build]));
         core.mem.borrow_mut().insert(VAR, view);
         let log = calls.clone();
         *core.on_call.borrow_mut() = Some(Box::new(move |a, args| {

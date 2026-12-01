@@ -208,8 +208,9 @@ fn section(n: usize) -> Vec<u8> {
     s[12..16].copy_from_slice(&(n as u32).to_be_bytes());
     for _ in 0..n {
         let mut rec = vec![0u8; fxpage::LEN_EFFECT as usize];
-        rec[0..4].copy_from_slice(&fxpage::KIND_EFFECT.to_be_bytes());
-        rec[4..8].copy_from_slice(&fxpage::LEN_EFFECT.to_be_bytes());
+        rec[0..4].copy_from_slice(&dkrt_sdk::records::SERVICE_EFFECT.to_be_bytes());
+        rec[4..8]
+            .copy_from_slice(&((fxpage::KIND_EFFECT << 16) | fxpage::LEN_EFFECT).to_be_bytes());
         s.extend(rec);
     }
     s

@@ -35,7 +35,7 @@ impl KeyTable {
     /// The table of the image `core` runs, or none when the image has no `input_keys_info` (stock, or patched without `core/input` on this device).
     pub fn find<C: CoreApi>(core: &C) -> Option<KeyTable> {
         // SAFETY: the image's table is `WORDS` words of read-only data
-        let t = unsafe { core.info(dkneeds::keys::name_hash(NAME)) };
+        let t = unsafe { core.info(dkheader::name_hash(NAME)) };
         if t.is_null() {
             return None;
         }
