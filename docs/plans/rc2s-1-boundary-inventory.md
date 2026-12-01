@@ -262,7 +262,7 @@ Rules:
 4. `use crate::{a, b::c}` statements are checked item by item (the same group split that `check_runtime_arrows` does with `RT_CRATE_REF` group 1), so `use crate::{boot, dlog}` followed by `boot::x()` in a package file is reported at the `use` line.
 5. Test files (`is_runtime_test_file`, inline `#[cfg(test)] mod` blocks via `without_test_modules`) are exempt in both directions: host tests drive resident statics (`FakePlatform`, `RealPlatform`, `cleanup_tests`).
 6. `boundary-abi`: a function-pointer field of `resident.rs` types is `extern "C"` and uses only integers, pointers, `bool`, `Option<fn>` and `#[repr(C)]` structs (the crate's `deny(improper_ctypes_definitions)` checks most; the rule adds: no `&`, no slice, no tuple, no `Result`).
-7. Dependency check in the style of `check_service_crates`: when `package/` becomes a crate (RC2s-2), its Cargo.toml may depend only on dkrt-abi, dkrt-sdk, dkrt-fit, dkrt-lifecycle, dkrt-link, dkneeds; not on the runtime crate (`SERVICE_RUNTIME_REF` pattern) and not on dkfw (the `platform` rule already names only `platform.rs` and `fw.rs`).
+7. Dependency check in the style of `check_service_crates`: when `package/` becomes a crate (RC2s-2), its Cargo.toml may depend only on dkrt-abi, dkrt-sdk, dkrt-fit, dkrt-lifecycle, dkrt-link, dkheader; not on the runtime crate (`SERVICE_RUNTIME_REF` pattern) and not on dkfw (the `platform` rule already names only `platform.rs` and `fw.rs`).
 
 The allowed crossings, as one list the rule file states: resident to package: `crate::hooks::*` and `package::entry` (one call, in the boot path); package to resident: `crate::resident::*` (facade), `RT_SHARED`, the pure types of dkrt-abi.
 

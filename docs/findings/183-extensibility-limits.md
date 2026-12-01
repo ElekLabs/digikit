@@ -46,7 +46,7 @@ Limits found in code and device files on lane `package-from-need` at `bfdbfbb68`
 | Ledger pools (`MAX_POOLS = CAP_MAX`) | `runtime/core/fit/src/ledger.rs:12` | 20 | budget | a value of its own, no longer the v1 reply size; the wire bound goes with CAPACITY v2 | 1, 3 | [D] |
 | Ledger claims (`MAX_CLAIMS`) | `runtime/core/fit/src/ledger.rs:17` | 320 (consumers times pools) | budget | a value of its own | 1 | [D] |
 | Needs of one package (`MAX_NEEDS`) | `runtime/core/lifecycle/src/lib.rs:31,33` [D] | 8 | budget | checked against the largest module once platform needs are packed [O] | 1 | [D] |
-| Header table captured at boot (`BOOT_TABLE_MAX`) | `packages/dkneeds/src/keys.rs:61` | 640 B | budget | bounds the pools, kinds and hooks of one service file; machines needs about 700 B with six pools [D]; set from the measured v4 tables | 1 | [D] |
+| Header table captured at boot (`BOOT_TABLE_MAX`) | `packages/dkheader/src/keys.rs:61` | 640 B | budget | bounds the pools, kinds and hooks of one service file; machines needs about 700 B with six pools [D]; set from the measured v4 tables | 1 | [D] |
 
 Twelve of these rows are budget limits whose value was a hand-written constant with no stated source (machine, parameter and page rows, LFO shapes, bindings, key subscribers, providers, sites, patches, ledger pools and claims, the boot capture). The plan gives each a declared source and a reported kind. It does not by itself raise any value: the numbers are Em's call after the budgets are measured.
 

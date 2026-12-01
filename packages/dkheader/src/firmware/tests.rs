@@ -1,0 +1,185 @@
+extern crate std;
+use super::*;
+#[allow(unused_imports)]
+use crate::table::{BOOT_TABLE_MAX, ENTRY_HEAD, HEAD, MAGIC, VERSION};
+#[allow(unused_imports)]
+use crate::table_fixtures::*;
+#[allow(unused_imports)]
+use crate::*;
+#[allow(unused_imports)]
+use std::{vec, vec::Vec};
+
+#[test]
+fn an_fw_item_round_trips() {
+    let id = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0];
+    let stock = [1u8, 2, 3, 4, 5, 6];
+    let binds = [
+        Bind {
+            site: 5,
+            addr: 0x1234,
+            tramp: 0x20,
+            stock: &stock,
+        },
+        Bind {
+            site: 6,
+            addr: 0x5678,
+            tramp: 0x40,
+            stock: &[],
+        },
+    ];
+    let t = Table {
+        fw: &[id],
+        bind: &binds,
+        ..Table::default()
+    };
+    let out = written(&t);
+    let k = PackageHeader::parse(&out).unwrap();
+    // FW follows BIND, as the tags run
+    assert_eq!((k.fw_count(), k.fw(0), k.fw(1)), (1, Some(id), None));
+    assert_eq!(&out[out.len() - 8..], &id);
+    assert_eq!(k.bind_count(), 2);
+    let b0 = k.bind(0).unwrap();
+    assert_eq!((b0.site, b0.addr, b0.len, b0.tramp), (5, 0x1234, 6, 0x20));
+    assert_eq!(b0.stock, &stock);
+    let b1 = k.bind(1).unwrap();
+    assert_eq!((b1.site, b1.addr, b1.len, b1.tramp), (6, 0x5678, 0, 0x40));
+    assert!(b1.stock.is_empty());
+    assert!(k.bind(2).is_none());
+    // without FW: no entry, no bytes
+    let none = written(&Table {
+        bind: &binds,
+        ..Table::default()
+    });
+    let k = PackageHeader::parse(&none).unwrap();
+    assert_eq!((k.fw_count(), k.fw(0)), (0, None));
+}
+
+#[test]
+fn the_port_entries_are_read_back() {
+    let names = [
+        NameRec {
+            hash: 5,
+            addr: 0x100,
+            n: 0,
+            kind: NAME_FW,
+            flags: 0,
+        },
+        NameRec {
+            hash: 9,
+            addr: 0x200,
+            n: 2,
+            kind: NAME_EXIT,
+            flags: 0,
+        },
+        NameRec {
+            hash: 9,
+            addr: 0,
+            n: 3,
+            kind: NAME_EXIT,
+            flags: FLAG_ABSENT,
+        },
+    ];
+    let sites = [SiteRec {
+        hash: 7,
+        addr: 0x1000,
+        len: 8,
+        kind: SITE_TAIL,
+        flags: 0,
+        check: [1, 2, 3, 4, 5, 6, 7, 8],
+    }];
+    let t = Table {
+        names: &names,
+        sites: &sites,
+        fw: &[[9; 8]],
+        provides: &[Pair { a: 1, b: 2 }],
+        ..Table::default()
+    };
+    let b = written(&t);
+    let k = PackageHeader::parse(&b).unwrap();
+    assert_eq!(
+        (k.version(), k.name_count(), k.site_count()),
+        (VERSION, 3, 1)
+    );
+    assert_eq!(k.find_name(NAME_FW, 5, 0), Some(names[0]));
+    assert_eq!(k.find_name(NAME_EXIT, 9, 3), Some(names[2]));
+    assert_eq!(k.find_name(NAME_EXIT, 9, 1), None);
+    assert_eq!(k.find_name(NAME_FW, 9, 0), None);
+    assert_eq!(k.find_site(7), Some(sites[0]));
+    assert_eq!(k.find_site(8), None);
+    // a size that does not fit the item width is refused
+    assert_eq!(
+        PackageHeader::parse(&raw(VERSION, &[(tag::SITES, 1, &[0u8; 12])])).unwrap_err(),
+        HeaderError::Size
+    );
+    assert_eq!(
+        PackageHeader::parse(&raw(VERSION, &[(tag::FWNAMES, 1, &[0u8; 8])])).unwrap_err(),
+        HeaderError::Size
+    );
+}
+
+#[test]
+fn the_site_context_sits_in_flag_bits_1_and_2_and_zero_means_task() {
+    // no context in the flags, an absent site and an unassigned value all read as task (the safe default)
+    assert_eq!(site_context(0), CTX_TASK);
+    assert_eq!(site_context(FLAG_ABSENT), CTX_TASK);
+    assert_eq!(site_context(3 << FLAG_CTX_SHIFT), CTX_IRQ);
+    assert_eq!(site_context(CTX_UI << FLAG_CTX_SHIFT), CTX_UI);
+    assert_eq!(
+        site_context(CTX_ABOVE_UI << FLAG_CTX_SHIFT | FLAG_ABSENT),
+        CTX_ABOVE_UI
+    );
+    // the context stays clear of bit 0 (absent) and of bits 4 and up, which the runtime rejects (fixups)
+    assert_eq!(FLAG_CTX_MASK & (FLAG_ABSENT | 0xf0), 0);
+    // and it survives the table round trip with the other fields
+    let sites = [SiteRec {
+        hash: 1,
+        addr: 0x2000,
+        len: 6,
+        kind: SITE_RAW,
+        flags: CTX_UI << FLAG_CTX_SHIFT,
+        check: [0; 8],
+    }];
+    let t = Table {
+        sites: &sites,
+        fw: &[[9; 8]],
+        provides: &[Pair { a: 1, b: 2 }],
+        ..Table::default()
+    };
+    let mut b = vec![0u8; table_size(&t)];
+    write_table(&t, &mut b).unwrap();
+    let k = PackageHeader::parse(&b).unwrap();
+    assert_eq!(site_context(k.find_site(1).unwrap().flags), CTX_UI);
+}
+
+#[test]
+fn a_bind_entry_with_leftover_or_missing_bytes_is_refused_at_parse() {
+    // one item with 4 stock bytes: head 16 + 4
+    let mut item = vec![0u8; 20];
+    item[8..12].copy_from_slice(&4u32.to_be_bytes());
+    assert!(PackageHeader::parse(&raw(VERSION, &[(tag::BIND, 1, &item)])).is_ok());
+    let mut more = item.clone();
+    more.extend_from_slice(&[0; 4]); // leftover bytes
+    assert_eq!(
+        PackageHeader::parse(&raw(VERSION, &[(tag::BIND, 1, &more)])).unwrap_err(),
+        HeaderError::Size
+    );
+    // the count says 2 items, the payload holds one
+    assert_eq!(
+        PackageHeader::parse(&raw(VERSION, &[(tag::BIND, 2, &item)])).unwrap_err(),
+        HeaderError::Size
+    );
+    // the stock length reaches past the entry
+    let mut short = item.clone();
+    short[8..12].copy_from_slice(&8u32.to_be_bytes());
+    assert_eq!(
+        PackageHeader::parse(&raw(VERSION, &[(tag::BIND, 1, &short)])).unwrap_err(),
+        HeaderError::Size
+    );
+    // more stock bytes than the limit
+    let mut big = vec![0u8; BIND_HEAD + 68];
+    big[8..12].copy_from_slice(&68u32.to_be_bytes());
+    assert_eq!(
+        PackageHeader::parse(&raw(VERSION, &[(tag::BIND, 1, &big)])).unwrap_err(),
+        HeaderError::Count
+    );
+}
