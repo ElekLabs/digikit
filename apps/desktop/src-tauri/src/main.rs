@@ -787,6 +787,7 @@ fn main() {
             workspace::workspace_set_runtime,
             workspace::workspace_set_dsp,
             workspace::workspace_set_target,
+            workspace::workspace_clear_resume,
             workspace::workspace_refollow,
             workspace::workspace_attach,
             workspace::workspace_read_capture,

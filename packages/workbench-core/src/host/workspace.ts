@@ -109,6 +109,8 @@ export interface WorkspaceHost {
   setDsp(root: string, dsp: boolean): Promise<SavedWorkspace>;
   /** Keep what the workspace talks to (the emulator, or a device on a port). */
   setTarget(root: string, target: WorkspaceTarget): Promise<SavedWorkspace>;
+  /** The card's checkpoint was not used (evicted, or a cold boot dropped its name): the document forgets its saved running state. */
+  clearResume(root: string): Promise<SavedWorkspace>;
   /** The unsaved workspace follows its firmware file: the document takes the file as it is now and drops the image pin. */
   refollow(root: string): Promise<SavedWorkspace>;
   attach(root: string, source: string): Promise<SavedWorkspace>;

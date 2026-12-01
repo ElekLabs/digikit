@@ -45,6 +45,8 @@ export interface WorkspaceBoot {
   follow?(): Promise<{ sourceSha256: string }>;
   /** Write the workspace's checkpoint (after the defaults went on a fresh card). */
   checkpoint?(): Promise<void>;
+  /** The card's checkpoint was not used: forget the saved running state (the controller dropped its name from the card). */
+  dropResume?(): Promise<void>;
   /** What the workspace's document says about its saved running state, as it is now (read at each open, for the Log line). */
   resume?(): ResumeFacts | undefined;
 }
@@ -531,18 +533,16 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
         );
         if (ok && !signal.aborted) {
           setReloadNote(`${why} ${new Date().toLocaleTimeString()}`);
-          if (options.workspace)
-            logInput({
-              source: 'firmware',
-              level: 'info',
-              text: resumeLine(
-                resumeOutcome({
-                  on: resuming,
-                  facts: options.workspace.resume?.(),
-                  loaded: info()?.runtime?.resume,
-                }),
-              ),
+          if (options.workspace) {
+            const outcome = resumeOutcome({
+              on: resuming,
+              facts: options.workspace.resume?.(),
+              loaded: info()?.runtime?.resume,
             });
+            logInput({ source: 'firmware', level: 'info', text: resumeLine(outcome) });
+            // the card named a checkpoint this load did not use: its record in the document is stale now
+            if (outcome.kind === 'cold' && outcome.dropToken) await options.workspace.dropResume?.().catch(() => {});
+          }
         }
         // what the Provisioner does after the boot: the package for a patched image this workbench booted, the defaults for a runtime of its own boot
         const device = status()?.device;

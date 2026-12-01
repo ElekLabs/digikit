@@ -1,12 +1,12 @@
 //! Desktop dialog and controller adapters for workspace bundles.
 use super::{
     bundle::{
-        Create, OpenWorkspace, WorkingCard, attach, create, digest, mount, read, refollow,
-        save_resumable, set_dsp, set_runtime, set_target,
+        Create, OpenWorkspace, WorkingCard, attach, clear_resume, create, digest, mount, open,
+        read, refollow, save_resumable, set_dsp, set_runtime, set_target,
     },
     document::{LEGACY_MANIFEST, MANIFEST, Target, asset, atomic, problem},
     dsp,
-    resume::{QUIT_BOUND, SAVE_BOUND},
+    resume::{QUIT_PATIENCE, SAVE_PATIENCE},
     unsaved::{Unsaved, create_unsaved},
 };
 use crate::state_dirs::StateDirs;
@@ -30,7 +30,9 @@ impl Tracked {
             return;
         };
         // the running state goes with the card, but the app waits for it only so long
-        if let Err(error) = save_resumable(&host.handle, &root, Some(&card), "", Some(QUIT_BOUND)) {
+        if let Err(error) =
+            save_resumable(&host.handle, &root, Some(&card), "", Some(QUIT_PATIENCE))
+        {
             eprintln!("workspace: could not checkpoint the unsaved workspace: {error}");
         }
     }
@@ -136,7 +138,7 @@ pub(crate) async fn workspace_open(file: PathBuf) -> Result<OpenWorkspace, Strin
                     .into(),
             );
         };
-        read(root)
+        open(root)
     })
     .await
 }
@@ -157,7 +159,7 @@ pub(crate) async fn workspace_mount(
     firmware: Option<PathBuf>,
 ) -> Result<(OpenWorkspace, PathBuf), String> {
     run(move || {
-        let mut workspace = read(&root)?;
+        let mut workspace = open(&root)?;
         let doc = &mut workspace.document;
         let path = firmware.unwrap_or_else(|| doc.firmware.path.clone());
         let source = fs::read(&path).map_err(|_| "firmware not found; choose Locate firmware")?;
@@ -207,7 +209,7 @@ pub(crate) async fn workspace_save(
     resume: Option<bool>,
 ) -> Result<OpenWorkspace, String> {
     let handle = host.handle.clone();
-    let bound = resume.unwrap_or(false).then_some(SAVE_BOUND);
+    let bound = resume.unwrap_or(false).then_some(SAVE_PATIENCE);
     run(move || save_resumable(&handle, &root, card.as_deref(), &name, bound)).await
 }
 
@@ -337,6 +339,11 @@ pub(crate) async fn workspace_set_runtime(
 #[tauri::command]
 pub(crate) async fn workspace_set_dsp(root: PathBuf, dsp: bool) -> Result<OpenWorkspace, String> {
     run(move || set_dsp(&root, dsp)).await
+}
+
+#[tauri::command]
+pub(crate) async fn workspace_clear_resume(root: PathBuf) -> Result<OpenWorkspace, String> {
+    run(move || clear_resume(&root)).await
 }
 
 #[tauri::command]

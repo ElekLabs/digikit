@@ -1,7 +1,7 @@
 //! Portable bundle IO. No dialogs, window lifecycle or UI state.
 use super::{
     document::{Attachment, BASE, Document, Firmware, Origin, Target, asset, atomic, problem},
-    resume::{Declined, ResumePoint},
+    resume::{Deadline, Declined, Patience, ResumePoint},
     sparse,
 };
 use digi_control::{
@@ -14,10 +14,11 @@ use serde_json::Value;
 use std::{
     fs,
     path::{Path, PathBuf},
-    time::Duration,
 };
 use tempfile::TempDir;
 
+#[cfg(test)]
+mod deadline_tests;
 #[cfg(test)]
 mod tests;
 
@@ -29,15 +30,22 @@ pub(crate) struct OpenWorkspace {
 
 pub(super) fn read(root: &Path) -> Result<OpenWorkspace, String> {
     let root = root.canonicalize().map_err(problem)?;
-    let mut document = Document::open(&root)?;
-    // a document from before the field: hash the base card once and keep it (a folder that cannot be written is hashed again next time)
+    let document = Document::open(&root)?;
+    Ok(OpenWorkspace { root, document })
+}
+
+/// `read` for the open of a workspace: a document from before the base hash gets it now, hashing the base card once, and keeps it (a
+/// folder that cannot be written is hashed again at the next open). Only an open hashes the base: a save at quit never does.
+pub(super) fn open(root: &Path) -> Result<OpenWorkspace, String> {
+    let mut workspace = read(root)?;
+    let document = &mut workspace.document;
     if document.base_sha256.is_none()
-        && let Ok(base) = asset(&root, BASE)
+        && let Ok(base) = asset(&workspace.root, BASE)
     {
         document.base_sha256 = Some(file_sha256(&base).map_err(problem)?);
-        let _ = document.publish(&root);
+        let _ = document.publish(&workspace.root);
     }
-    Ok(OpenWorkspace { root, document })
+    Ok(workspace)
 }
 
 /// SHA-256 of a file, read in blocks (a card image is large).
@@ -130,9 +138,13 @@ pub(super) fn identify(
 pub(super) trait WorkingCard {
     fn path(&self) -> Result<PathBuf, String>;
     fn read(&self, card: &Path) -> Result<CardCheckpoint, String>;
-    /// Save the running pair beside the card (its overlay and token files), waiting at most `bound`. A runtime that is not a pair the
-    /// controller can save declines.
-    fn checkpoint(&self, _card: &Path, _bound: Duration) -> Result<ResumePoint, Declined> {
+    /// `read`, giving up at the deadline.
+    fn read_by(&self, card: &Path, _: &Deadline) -> Result<CardCheckpoint, String> {
+        self.read(card)
+    }
+    /// Save the running pair beside the card (its overlay and token files), by the deadline. A checkpoint that ran late is stopped
+    /// before this answers (as far as the deadline's grace allows). A runtime that is not a pair the controller can save declines.
+    fn checkpoint(&self, _card: &Path, _: &Deadline) -> Result<ResumePoint, Declined> {
         Err(Declined::Unsupported)
     }
     /// The +Drive folder a card of `device` is built from when none is given (the controller's choice: the user's folder, the
@@ -289,6 +301,7 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWo
     })
 }
 
+#[cfg(test)]
 pub(super) fn save(
     working: &impl WorkingCard,
     root: &Path,
@@ -298,26 +311,40 @@ pub(super) fn save(
     save_resumable(working, root, card, name, None)
 }
 
-/// `save`, and with `resume` (the longest a checkpoint may take) the running pair is saved too, so the next open resumes it. A pair the
-/// controller cannot save, or does not save in time, leaves the save as it is without one.
+/// `save`, and with `resume` (how long the whole save may take) the running pair is saved too, so the next open resumes it. A pair the
+/// controller cannot save, or does not save in time, leaves the save as it is without one: the overlay read first is always saved.
 pub(super) fn save_resumable(
     working: &impl WorkingCard,
     root: &Path,
     card: Option<&Path>,
     name: &str,
-    resume: Option<Duration>,
+    resume: Option<Patience>,
 ) -> Result<OpenWorkspace, String> {
+    let deadline = resume.map(Deadline::start);
     let mut workspace = read(root)?;
     let doc = &mut workspace.document;
     if let Some(card) = card {
-        let bytes = working.read(card)?.pin(&mut doc.firmware)?;
-        let point = resume.and_then(|bound| match working.checkpoint(card, bound) {
+        let read = match &deadline {
+            Some(deadline) => working.read_by(card, deadline)?,
+            None => working.read(card)?,
+        };
+        let bytes = read.pin(&mut doc.firmware)?;
+        let point = deadline.as_ref().and_then(|deadline| match working.checkpoint(card, deadline) {
             Ok(point) => Some(point),
             Err(Declined::Unsupported) => None,
             Err(Declined::Failed(why)) => {
                 eprintln!(
                     "workspace: no checkpoint of the running state, saving the card alone: {why}"
                 );
+                None
+            }
+            Err(Declined::TimedOut) => {
+                eprintln!(
+                    "workspace: the checkpoint of the running state ran late, saving the card alone"
+                );
+                // The late job may have written the card's token and overlay: the live card no longer names a checkpoint, as the
+                // document does not
+                let _ = fs::remove_file(card.with_file_name(RESUME_KEY));
                 None
             }
         });
@@ -360,6 +387,11 @@ pub(super) fn set_dsp(root: &Path, dsp: bool) -> Result<OpenWorkspace, String> {
         doc.firmware.dsp = dsp;
         doc.firmware.image_sha256 = None;
     })
+}
+
+/// The card's checkpoint was not used: the document forgets its saved running state.
+pub(super) fn clear_resume(root: &Path) -> Result<OpenWorkspace, String> {
+    edit(root, |doc| doc.resume = None)
 }
 
 /// Keep what the workspace talks to (the emulator, or a device on a port).

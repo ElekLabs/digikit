@@ -5175,17 +5175,28 @@ impl Actor {
             }
             _ => None,
         };
-        let stem = patched_pair_key(
-            main_sha,
-            &image,
-            startup_state,
+        // the card's checkpoint, if it names one that this load restores; a cold boot drops the token first (`checkpoint/resume.rs`)
+        let core = sharc_core_identity(base_sha);
+        let resume = checkpoint::plan_resume(
+            &self.snapshot_root(),
             card.as_deref(),
-            &extra_key,
-            self.deliver_exceptions,
-            initial_buttons.unwrap_or_default(),
+            start,
+            report.get("cache_note").is_some(),
+            (main_sha, &core),
+            || {
+                patched_pair_key(
+                    main_sha,
+                    &image,
+                    startup_state,
+                    card.as_deref(),
+                    &extra_key,
+                    self.deliver_exceptions,
+                    initial_buttons.unwrap_or_default(),
+                )
+            },
         )
         .map_err(&rejected)?;
-        let pair = self.snapshot_root().join(stem);
+        let pair = self.snapshot_root().join(&resume.stem);
         let (snapshot, dsp_state) = (
             pair.join("digi-audio-m5.snap"),
             pair.join("digi-audio-m5.snap.dsp"),
@@ -5215,15 +5226,8 @@ impl Actor {
                 initial_buttons: initial_buttons.unwrap_or_default().to_vec(),
             }),
         };
-        let cache_hit = start != "cold" && snapshot.is_file();
-        // What a caller needs to say why a card did or did not resume: the card's token (the checkpoint it names), whether this load
-        // restores a pair, and the MAIN and core the key was made for (a checkpoint of other ones never hits).
-        install.report["resume"] = json!({
-            "hit": cache_hit,
-            "token": card.as_deref().and_then(checkpoint::resume_token),
-            "main": main_sha,
-            "core": sharc_core_identity(base_sha),
-        });
+        let cache_hit = resume.hit;
+        install.report["resume"] = resume.report;
         if cache_hit {
             SnapshotStore::used(&pair);
             install.report["start_used"] = "snapshot-cache".into();

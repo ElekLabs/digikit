@@ -7,7 +7,7 @@ import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
 import type { EmuLaunch, EmuSource } from '@digi/workbench-core/host/host.ts';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import type { ReloadReport } from '@digi/workbench-core/runtime/reload.ts';
-import type { FirmwareInfo, LoadOptions, RuntimeSnapshot } from '@digi/workbench-core/runtime/runtime.ts';
+import type { FirmwareInfo, LoadedResume, LoadOptions, RuntimeSnapshot } from '@digi/workbench-core/runtime/runtime.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { createRoot, createSignal, onCleanup } from 'solid-js';
@@ -635,9 +635,13 @@ test('a cancel of the setup reaches the service refresh and stops the run before
   expect(installer.run).not.toHaveBeenCalled();
 });
 
-const coupled = (hit: boolean, token: string | null = 'tok'): FirmwareInfo => ({
-  runtime: { patched: true, resume: { hit, token, main: 'm'.repeat(64), core: 'core' } },
+const coupled = (resume: Partial<LoadedResume>): FirmwareInfo => ({
+  runtime: {
+    patched: true,
+    resume: { hit: false, kind: null, token: null, reason: null, main: 'm'.repeat(64), core: 'core', ...resume },
+  },
 });
+const checkpointHit = { hit: true, kind: 'checkpoint', token: 'tok' } as const;
 const lines = (logInput: { mock: { calls: unknown[][] } }) =>
   logInput.mock.calls
     .map(([entry]) => (entry as { text?: string }).text)
@@ -645,7 +649,7 @@ const lines = (logInput: { mock: { calls: unknown[][] } }) =>
 
 test('a workspace open restores its checkpoint by default and the Log says it; the Resume pref off boots and says why', async () => {
   const { firmware, runtime, logWriter, storage } = mountFirmware();
-  runtime.firmwareInfo.mockResolvedValue(coupled(true));
+  runtime.firmwareInfo.mockResolvedValue(coupled(checkpointHit));
   const facts = {
     resume: {
       overlay: 'c',
@@ -654,7 +658,6 @@ test('a workspace open restores its checkpoint by default and the Log says it; t
       core: 'core',
       savedMs: new Date(2026, 11, 2, 14, 30).getTime(),
     },
-    checkpoint: 'c',
   };
   const open = pin({ fresh: false, resume: () => facts });
   expect(firmware.resumeOn()).toBe(true);
@@ -674,6 +677,19 @@ test('a workspace open restores its checkpoint by default and the Log says it; t
   expect(storage.get('digikit.resumeCheckpoint')).toBe('on');
 });
 
+test('a card that named a checkpoint this load did not use drops the document record, and says why', async () => {
+  const { firmware, runtime, logWriter } = mountFirmware();
+  runtime.firmwareInfo.mockResolvedValue(coupled({ token: 'tok', reason: 'evicted' }));
+  const dropResume = vi.fn().mockResolvedValue(undefined);
+  await firmware.bootWorkspace(pin({ fresh: false, dropResume }));
+  expect(lines(logWriter.logInput)).toEqual(['Cold boot: checkpoint evicted']);
+  expect(dropResume).toHaveBeenCalledOnce();
+  dropResume.mockClear();
+  runtime.firmwareInfo.mockResolvedValue(coupled({ reason: 'no-token' }));
+  await firmware.reload('Reloaded at');
+  expect(dropResume, 'a card with no token has no record to drop').not.toHaveBeenCalled();
+});
+
 test('the Resume pref is read from the profile at the start', () => {
   const { firmware } = mountFirmware({ 'digikit.resumeCheckpoint': 'off' });
   expect(firmware.resumeOn()).toBe(false);
@@ -681,7 +697,7 @@ test('the Resume pref is read from the profile at the start', () => {
 
 test('Cold boot boots the open workspace once; the next open restores again', async () => {
   const { firmware, runtime, logWriter } = mountFirmware();
-  runtime.firmwareInfo.mockResolvedValue(coupled(false));
+  runtime.firmwareInfo.mockResolvedValue(coupled({ reason: 'no-token' }));
   await firmware.coldBoot(); // no workspace open: nothing
   expect(runtime.loadPath).not.toHaveBeenCalled();
   await firmware.bootWorkspace(pin({ fresh: false }));
@@ -705,7 +721,7 @@ test('a load that is no coupled pair says it cannot resume, and a plain boot log
   await firmware.bootWorkspace(pin({ fresh: false }));
   expect(lines(logWriter.logInput)).toEqual(['Cold boot: not supported on this device']);
   logWriter.logInput.mockClear();
-  runtime.firmwareInfo.mockResolvedValue(coupled(true));
+  runtime.firmwareInfo.mockResolvedValue(coupled(checkpointHit));
   await firmware.bootPath('/tmp/plain.syx', 'Loaded at');
   expect(lines(logWriter.logInput)).toEqual([]);
 });

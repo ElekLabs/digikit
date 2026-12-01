@@ -175,6 +175,10 @@ export function createWorkspace(options: {
             const document = saved()?.document;
             return document && resumeFacts(document);
           },
+          dropResume: async () => {
+            latest = await host.clearResume(next.root);
+            accept(latest);
+          },
           checkpoint: async () => {
             latest = await host.save(next.root, mount, name());
             accept(latest);

@@ -1,18 +1,20 @@
 use super::*;
 use crate::workspace::document::MANIFEST;
-use crate::workspace::resume::{QUIT_BOUND, SAVE_BOUND};
+use crate::workspace::resume::{Deadline, QUIT_PATIENCE, SAVE_PATIENCE};
 use digi_control::controller::card_identity;
+use std::time::Duration;
 
-struct Card {
+pub(super) struct Card {
     image: String,
     bytes: Vec<u8>,
     /// What a checkpoint does here (none: the default, declining as a runtime with no pair does), and how often it was asked.
-    checkpoint: std::cell::RefCell<Option<Box<dyn Fn(&Path) -> Result<ResumePoint, Declined>>>>,
+    pub(super) checkpoint:
+        std::cell::RefCell<Option<Box<dyn Fn(&Path) -> Result<ResumePoint, Declined>>>>,
     asked: std::cell::Cell<usize>,
 }
 
 impl Card {
-    fn new(image: &str, bytes: &[u8]) -> Self {
+    pub(super) fn new(image: &str, bytes: &[u8]) -> Self {
         Self {
             image: image.into(),
             bytes: bytes.to_vec(),
@@ -36,7 +38,7 @@ impl WorkingCard for Card {
         ))
     }
 
-    fn checkpoint(&self, card: &Path, _: Duration) -> Result<ResumePoint, Declined> {
+    fn checkpoint(&self, card: &Path, _: &Deadline) -> Result<ResumePoint, Declined> {
         self.asked.set(self.asked.get() + 1);
         match &*self.checkpoint.borrow() {
             Some(make) => make(card),
@@ -45,7 +47,7 @@ impl WorkingCard for Card {
     }
 }
 
-fn fixture() -> TempDir {
+pub(super) fn fixture() -> TempDir {
     let dir = tempfile::tempdir().unwrap();
     fs::create_dir(dir.path().join("card")).unwrap();
     fs::write(dir.path().join(BASE), vec![7; 512]).unwrap();
@@ -74,7 +76,7 @@ fn checkpoint_mount_is_disposable_and_failed_save_keeps_previous_manifest() {
     let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
     let workspace = save(&card, folder.path(), Some(Path::new("live")), "Example").unwrap();
     let first = workspace.document.checkpoint.clone().unwrap();
-    let (mount_dir, working_image) = mount(&workspace).unwrap();
+    let (mount_dir, working_image) = mount(&open(&workspace.root).unwrap()).unwrap();
     assert_eq!(fs::read(&working_image).unwrap(), vec![7; 512]);
     assert_eq!(
         fs::read(mount_dir.path().join("overlay.bin")).unwrap(),
@@ -204,6 +206,7 @@ fn fork_keeps_base_and_checkpoint_but_does_not_copy_old_results() {
     use crate::workspace::dsp;
 
     let original_dir = fixture();
+    open(original_dir.path()).unwrap();
     let card = Card::new(&"1".repeat(64), &[1]);
     let original = save(
         &card,
@@ -341,7 +344,7 @@ fn the_target_is_kept_in_the_document() {
 
 /// The controller's side of a checkpoint, as far as the card goes: the merged overlay, the marker and the token written beside the
 /// image in the mount, and the identity the controller keys the saved state by.
-fn controller_checkpoint(
+pub(super) fn controller_checkpoint(
     mount: &Path,
     overlay: &[u8],
     identity: &std::cell::RefCell<String>,
@@ -361,7 +364,7 @@ fn controller_checkpoint(
 #[test]
 fn the_mount_key_is_the_content_of_the_card_not_the_place_or_time_of_the_mount() {
     let folder = fixture();
-    let workspace = read(folder.path()).unwrap();
+    let workspace = open(folder.path()).unwrap();
     let (first, first_card) = mount(&workspace).unwrap();
     // a later mount sees the base image with another mtime, as after a touch, a copy or a restore
     let later = std::time::SystemTime::now() + Duration::from_secs(7200);
@@ -394,7 +397,7 @@ fn a_workspace_without_a_base_hash_gets_it_when_opened_and_keeps_it() {
         !manifest.contains("baseSha256"),
         "the fixture is a document from before the field"
     );
-    let opened = read(folder.path()).unwrap();
+    let opened = open(folder.path()).unwrap();
     let sha = opened.document.base_sha256.clone().unwrap();
     assert_eq!(sha, sha256_hex(&[7; 512]));
     assert!(
@@ -418,7 +421,7 @@ fn only_a_save_that_asks_for_a_checkpoint_asks_the_runtime_and_the_unsupported_o
         folder.path(),
         Some(Path::new("live")),
         "",
-        Some(Duration::from_secs(1)),
+        Some(SAVE_PATIENCE),
     )
     .unwrap();
     assert_eq!(card.asked.get(), 1);
@@ -432,20 +435,14 @@ fn a_checkpoint_that_fails_or_times_out_saves_the_overlay_alone_and_keeps_an_ear
     let folder = fixture();
     let identity = std::cell::RefCell::new(String::new());
     let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
-    let workspace = read(folder.path()).unwrap();
+    let workspace = open(folder.path()).unwrap();
     let (mount_dir, image) = mount(&workspace).unwrap();
     let mount_path = mount_dir.path().to_path_buf();
     *card.checkpoint.borrow_mut() = Some(Box::new(move |_| {
         Ok(controller_checkpoint(&mount_path, &[1, 2, 3], &identity))
     }));
-    let first = save_resumable(
-        &card,
-        folder.path(),
-        Some(&image),
-        "",
-        Some(Duration::from_secs(5)),
-    )
-    .unwrap();
+    let first =
+        save_resumable(&card, folder.path(), Some(&image), "", Some(SAVE_PATIENCE)).unwrap();
     assert!(first.document.live_resume().is_some());
     *card.checkpoint.borrow_mut() = Some(Box::new(|_| {
         Err(Declined::Failed(
@@ -453,19 +450,13 @@ fn a_checkpoint_that_fails_or_times_out_saves_the_overlay_alone_and_keeps_an_ear
         ))
     }));
     // the same card: the overlay is what the checkpoint saved, so the earlier checkpoint still holds
-    let same = save_resumable(
-        &card,
-        folder.path(),
-        Some(&image),
-        "",
-        Some(Duration::from_secs(5)),
-    )
-    .unwrap();
+    let same = save_resumable(&card, folder.path(), Some(&image), "", Some(SAVE_PATIENCE)).unwrap();
     assert!(same.document.live_resume().is_some());
     // the card moved on: the overlay is saved, and the old checkpoint no longer belongs to it
     let moved = Card::new(&"1".repeat(64), &[4, 5, 6]);
     *moved.checkpoint.borrow_mut() = Some(Box::new(|_| Err(Declined::Failed("timed out".into()))));
-    let after = save_resumable(&moved, folder.path(), Some(&image), "", Some(QUIT_BOUND)).unwrap();
+    let after =
+        save_resumable(&moved, folder.path(), Some(&image), "", Some(QUIT_PATIENCE)).unwrap();
     assert_eq!(
         fs::read(after.document.overlay(&after.root).unwrap().unwrap()).unwrap(),
         [4, 5, 6]
@@ -476,7 +467,7 @@ fn a_checkpoint_that_fails_or_times_out_saves_the_overlay_alone_and_keeps_an_ear
 #[test]
 fn the_saved_overlay_is_the_one_the_checkpoint_wrote_so_a_remount_has_the_checkpoints_identity() {
     let folder = fixture();
-    let workspace = read(folder.path()).unwrap();
+    let workspace = open(folder.path()).unwrap();
     let (mount_dir, image) = mount(&workspace).unwrap();
     assert_eq!(
         fs::read_to_string(mount_dir.path().join(PRIVATE_CARD_MARKER)).unwrap(),
@@ -493,12 +484,13 @@ fn the_saved_overlay_is_the_one_the_checkpoint_wrote_so_a_remount_has_the_checkp
             &at_checkpoint,
         ))
     }));
-    let saved = save_resumable(&card, folder.path(), Some(&image), "", Some(SAVE_BOUND)).unwrap();
+    let saved =
+        save_resumable(&card, folder.path(), Some(&image), "", Some(SAVE_PATIENCE)).unwrap();
     assert_eq!(
         fs::read(saved.document.overlay(&saved.root).unwrap().unwrap()).unwrap(),
         [1, 2, 3]
     );
-    let again = read(folder.path()).unwrap();
+    let again = open(folder.path()).unwrap();
     let (remounted, remounted_card) = mount(&again).unwrap();
     assert_ne!(remounted.path(), mount_dir.path());
     assert_eq!(

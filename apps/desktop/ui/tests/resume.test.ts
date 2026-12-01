@@ -1,56 +1,98 @@
 import { expect, test } from 'vitest';
 import { resumable, resumeFacts, resumeLine, resumeOutcome, type ResumeFacts } from '../src/emulator/resume';
 import type { WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
+import type { LoadedResume } from '@digi/workbench-core/runtime/runtime.ts';
 
 const main = 'm'.repeat(64);
-const loaded = { hit: false, token: 't1', main, core: 'core-a' };
 const saved = { overlay: 'c1', token: 't1', main, core: 'core-a', savedMs: new Date(2026, 11, 2, 9, 5).getTime() };
-const facts: ResumeFacts = { resume: saved, checkpoint: 'c1' };
+const facts: ResumeFacts = { resume: saved };
+const report = (over: Partial<LoadedResume>): LoadedResume => ({
+  hit: false,
+  kind: null,
+  token: null,
+  reason: null,
+  main,
+  core: 'core-a',
+  ...over,
+});
 
 test.each([
   [
-    'a hit on the checkpoint the card names resumes it, with the time it was saved',
-    { on: true, facts, loaded: { ...loaded, hit: true } },
+    'a checkpoint hit resumes it, with the time it was saved',
+    { on: true, facts, loaded: report({ hit: true, kind: 'checkpoint', token: 't1' }) },
     'Resumed from checkpoint (saved 09:05)',
   ],
   [
-    'a hit of the boot cache of a card with no checkpoint is no cold boot',
-    { on: true, facts, loaded: { ...loaded, hit: true, token: null } },
+    'a hit of the ready pair of the card is no checkpoint and no cold boot',
+    { on: true, facts, loaded: report({ hit: true, kind: 'ready' }) },
     'Started from the boot cache (no checkpoint)',
   ],
-  ['the pref off is why it boots', { on: false, facts, loaded: { ...loaded, hit: true } }, 'Cold boot: resume off'],
+  [
+    'a ready pair under a token the controller found no checkpoint for is not a resume',
+    { on: true, facts, loaded: report({ hit: true, kind: 'ready', token: 't1' }) },
+    'Started from the boot cache (no checkpoint)',
+  ],
+  [
+    'the pref off is why it boots',
+    { on: false, facts, loaded: report({ hit: true, kind: 'ready' }) },
+    'Cold boot: resume off',
+  ],
   [
     'a load that is no coupled pair cannot resume',
     { on: true, facts, loaded: undefined },
     'Cold boot: not supported on this device',
   ],
+  ['a card with no token', { on: true, facts, loaded: report({ reason: 'no-token' }) }, 'Cold boot: no checkpoint'],
   [
-    'a workspace never checkpointed has none',
-    { on: true, facts: { resume: null, checkpoint: null }, loaded: { ...loaded, token: null } },
-    'Cold boot: no checkpoint',
+    'a token whose entry is gone',
+    { on: true, facts, loaded: report({ token: 't1', reason: 'evicted' }) },
+    'Cold boot: checkpoint evicted',
   ],
   [
-    'a card saved past its checkpoint is another card',
-    { on: true, facts: { resume: saved, checkpoint: 'c2' }, loaded: { ...loaded, token: null } },
+    'an entry the load could not use',
+    { on: true, facts, loaded: report({ token: 't1', reason: 'unusable' }) },
+    'Cold boot: checkpoint unusable',
+  ],
+  [
+    'a card that is another one',
+    { on: true, facts, loaded: report({ token: 't1', reason: 'card' }) },
     'Cold boot: card changed',
   ],
   [
-    'another MAIN than the checkpoint was made on',
-    { on: true, facts, loaded: { ...loaded, main: 'n'.repeat(64) } },
+    'another MAIN',
+    { on: true, facts, loaded: report({ token: 't1', reason: 'firmware' }) },
     'Cold boot: firmware changed',
   ],
   [
-    'another SHARC core than the checkpoint was made on',
-    { on: true, facts, loaded: { ...loaded, core: 'core-b' } },
+    'another SHARC core',
+    { on: true, facts, loaded: report({ token: 't1', reason: 'core' }) },
     'Cold boot: core changed',
   ],
   [
-    'a card that names its checkpoint and still misses has moved on',
-    { on: true, facts, loaded },
-    'Cold boot: card changed',
+    'a load asked to boot',
+    { on: true, facts, loaded: report({ token: 't1', reason: 'cold' }) },
+    'Cold boot: resume off',
+  ],
+  [
+    'a reason this build does not know',
+    { on: true, facts, loaded: report({ reason: 'later' }) },
+    'Cold boot: no checkpoint',
   ],
 ] as const)('%s', (_name, input, line) => {
   expect(resumeLine(resumeOutcome(input))).toBe(line);
+});
+
+test('the document record is stale exactly when the card named a checkpoint the load did not use', () => {
+  const stale = (input: Parameters<typeof resumeOutcome>[0]) => {
+    const outcome = resumeOutcome(input);
+    return outcome.kind === 'cold' && outcome.dropToken;
+  };
+  expect(stale({ on: true, facts, loaded: report({ token: 't1', reason: 'evicted' }) })).toBe(true);
+  expect(stale({ on: false, facts, loaded: report({ token: 't1', reason: 'cold' }) })).toBe(true);
+  expect(stale({ on: true, facts, loaded: report({ reason: 'no-token' }) })).toBe(false);
+  expect(resumeOutcome({ on: true, facts, loaded: report({ hit: true, kind: 'checkpoint', token: 't1' }) }).kind).toBe(
+    'resumed',
+  );
 });
 
 test('the saved running state counts only while the card is the overlay it was saved with', () => {
@@ -58,5 +100,5 @@ test('the saved running state counts only while the card is the overlay it was s
   expect(resumable(document)).toBe(saved);
   expect(resumable({ ...document, checkpoint: 'c2' })).toBeUndefined();
   expect(resumable({ ...document, resume: undefined })).toBeUndefined();
-  expect(resumeFacts({ ...document, resume: undefined })).toEqual({ resume: null, checkpoint: 'c1' });
+  expect(resumeFacts({ ...document, resume: undefined })).toEqual({ resume: null });
 });

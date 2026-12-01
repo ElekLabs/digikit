@@ -17,7 +17,8 @@ import { cardOverlay, linkCard } from '@digi/regression/runtime/write-safety.ts'
  *
  * Firmware only: what the firmware keeps. The guest's card write (the module selection through the mailbox) and a word of its RAM
  * must come back from the restored pair, and the restored pair must run (emulated time and DSP frames advance). Whether a
- * saved state restores exactly is the emulator's: no host-side check can see it.
+ * saved state restores exactly is the emulator's: no host-side check can see it. Which card changes miss, and why, is the controller's key
+ * and is proved by its Rust tests (`controller/checkpoint/resume/tests.rs`), not here.
  */
 const SENTINEL = 0x5a17c0de;
 const SESSION_MARKER = '.workbench-session';
@@ -41,7 +42,7 @@ async function advance(session: Session): Promise<Pick<Immediate, 'icount'> & { 
 }
 
 cardRigs('checkpoint resume', { dsp: 'sharc', roots: RT, symbols: [...CARD_SYMBOLS], hold: true }, (h) => {
-  test('a checkpoint resumes the running pair on the same card, and a card change misses', async () => {
+  test('a checkpoint resumes the running pair on the same card', async () => {
     const mod = h.mod('test/sine', 'm0');
     const base = await h.card({ modules: [mod], selection: [], stableBlocks: 300 });
     // a card of its own: the checkpoint writes overlay.bin and resume.key next to the image
@@ -132,33 +133,6 @@ cardRigs('checkpoint resume', { dsp: 'sharc', roots: RT, symbols: [...CARD_SYMBO
     const resumed = await advance(current);
     console.info(`${h.device} continue: original ${JSON.stringify(original)} restored ${JSON.stringify(resumed)}`);
     expect(resumed, 'the restored run continues as the original did').toEqual(original);
-
-    // any further card change misses: `start: snapshot` never boots cold, so it fails at once on a miss
-    const missing = () =>
-      restore('snapshot').then(
-        () => 'hit',
-        (e: Error) => e.message,
-      );
-    const put = (file: string, bytes: string | Buffer) => {
-      fs.rmSync(file, { force: true }); // card.key is read-only
-      fs.writeFileSync(file, bytes);
-    };
-    const keyFile = path.join(dir, 'card.key');
-    const key = fs.readFileSync(keyFile, 'utf8');
-    put(keyFile, `${key.trim()}-changed`);
-    expect(await missing(), 'another card id misses').toMatch(/no cached pair/);
-    put(keyFile, key);
-    const resumeFile = path.join(dir, 'resume.key');
-    const token = fs.readFileSync(resumeFile, 'utf8');
-    fs.rmSync(resumeFile);
-    expect(await missing(), 'without the resume token the card is the pair of another state').toMatch(/no cached pair/);
-    put(resumeFile, token);
-    const overlayFile = path.join(dir, 'overlay.bin');
-    const overlay = fs.readFileSync(overlayFile);
-    put(overlayFile, Buffer.concat([overlay, Buffer.alloc(1)]));
-    expect(await missing(), 'a changed overlay misses').toMatch(/no cached pair|overlay|unusable/);
-    put(overlayFile, overlay);
-    expect(await missing(), 'the card put back hits again').toBe('hit');
   }, 900_000);
 });
 
@@ -216,11 +190,11 @@ cardRigs(
       expect(next.session.loadResult.start_used).toBe('snapshot-cache');
       expect(await word(next.session, scratch), 'the RAM word of the checkpoint is back').toBe(SENTINEL);
       // what the Log line is made of: the load says the card named a checkpoint and restored it
-      const info = await rpc<{ firmware: { runtime: { resume: { hit: boolean; token: string } } } }>(
+      const info = await rpc<{ firmware: { runtime: { resume: { hit: boolean; kind: string; token: string } } } }>(
         next.session,
         'status',
       );
-      expect(info.firmware.runtime.resume).toMatchObject({ hit: true, token: saved.resume });
+      expect(info.firmware.runtime.resume).toMatchObject({ hit: true, kind: 'checkpoint', token: saved.resume });
     }, 900_000);
   },
 );

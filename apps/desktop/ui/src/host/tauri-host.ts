@@ -78,6 +78,7 @@ export function createTauriHost(): Host {
       setRuntime: (root, runtime) => read(invoke('workspace_set_runtime', { root, runtime })),
       setDsp: (root, dsp) => read(invoke('workspace_set_dsp', { root, dsp })),
       setTarget: (root, target) => read(invoke('workspace_set_target', { root, target })),
+      clearResume: (root) => read(invoke('workspace_clear_resume', { root })),
       refollow: (root) => read(invoke('workspace_refollow', { root })),
       attach: (root, source) => read(invoke('workspace_attach', { root, source })),
       readCapture: (root, path) => invoke('workspace_read_capture', { root, path }),

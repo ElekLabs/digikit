@@ -58,6 +58,7 @@ function setup(
     setRuntime: vi.fn<WorkspaceHost['setRuntime']>().mockResolvedValue(saved),
     setDsp: vi.fn<WorkspaceHost['setDsp']>().mockResolvedValue(saved),
     setTarget: vi.fn<WorkspaceHost['setTarget']>().mockResolvedValue(saved),
+    clearResume: vi.fn<WorkspaceHost['clearResume']>().mockResolvedValue(saved),
     refollow: vi.fn<WorkspaceHost['refollow']>().mockResolvedValue(saved),
     attach: vi.fn<WorkspaceHost['attach']>().mockResolvedValue(saved),
     readCapture: vi.fn<WorkspaceHost['readCapture']>().mockResolvedValue('{}'),
@@ -516,4 +517,17 @@ test('the boot of a workspace reads the document as it is at that open, for the 
   host.save.mockResolvedValue({ ...resumed(), document: { ...resumed().document, resume: undefined } });
   await workspace.save();
   expect(facts()?.resume).toBeNull();
+});
+
+test("dropping the resume record of the open workspace is the host's and the workspace takes its document", async () => {
+  const { workspace, host, firmware } = setup();
+  host.open.mockResolvedValue(resumed());
+  host.mount.mockResolvedValue([resumed(), '/private/card.img']);
+  const cleared = { ...resumed(), document: { ...resumed().document, resume: undefined } };
+  host.clearResume.mockResolvedValue(cleared);
+  await workspace.open('/workspaces/demo');
+  await workspace.start();
+  await firmware.bootWorkspace.mock.calls[0]![0].dropResume!();
+  expect(host.clearResume).toHaveBeenCalledExactlyOnceWith('/workspaces/demo');
+  expect(workspace.saved()?.document.resume).toBeUndefined();
 });

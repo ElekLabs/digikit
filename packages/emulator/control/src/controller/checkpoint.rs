@@ -15,7 +15,10 @@
 
 use super::*;
 
+mod resume;
 pub(super) use crate::cards::RESUME_KEY;
+#[cfg_attr(not(feature = "sharc"), allow(unused_imports))]
+pub(super) use resume::{MARKER, marker_bytes, plan_resume};
 /// The token a card names its checkpoint by (`resume.key` next to the image), when it has one.
 pub(super) fn resume_token(card: &Path) -> Option<String> {
     let text = std::fs::read_to_string(card.with_file_name(RESUME_KEY)).ok()?;
@@ -286,6 +289,11 @@ impl Actor {
             );
             let path = image.with_file_name(RESUME_KEY);
             write_whole(&path, token[..32].as_bytes()).map_err(|e| io(&path, e))?;
+            // what a later load reads to tell this entry from a ready pair, and to say why it missed
+            let main = &pair.main_sha;
+            let core = sharc_core_identity(&loaded_base);
+            let at = tmp.join(MARKER);
+            std::fs::write(&at, marker_bytes(&token[..32], main, &core)).map_err(|e| io(&at, e))?;
             Ok::<_, RpcError>(token[..32].to_string())
         })();
         let token = match identity_files {
