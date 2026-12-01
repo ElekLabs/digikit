@@ -3,7 +3,14 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FAILED_TASK_TICK, overlapOutcome, runChain, runOverlapped } from './gate-overlap.mjs';
+import {
+  FAILED_TASK_TICK,
+  overlapOutcome,
+  overlapPlan,
+  runChain,
+  runOverlapped,
+  runWithPrebuild,
+} from './gate-overlap.mjs';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
@@ -403,12 +410,15 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   // the same time as that chain, so the emulators fill the machine while the host tasks wind down; the emulator slots
   // (emu-slot.mjs) admit one only when its cores are idle, so the two never oversubscribe the machine. Both always run
   // to the end: a failure in one does not stop the other, and the exit status is the first failure found.
-  const concurrent = Boolean(ownedCommand) && !explain;
+  // DIGI_GATE_SERIAL=1 runs them one after the other (the way before the overlap). In the overlap the device command's dependency closure
+  // is built first, in one Nx run, and the device run excludes it: two Nx runs in one worktree would race on shared outputs.
+  const plan = ownedCommand ? overlapPlan(ownedCommand, process.env) : undefined;
+  const concurrent = Boolean(ownedCommand) && !explain && !plan.serial;
   const results = [];
-  const runCommand = async (command, { signal, onTaskFailed } = {}) => {
-    const isArea = command === ownedCommand;
+  const runCommand = async (command, { signal, onTaskFailed, host = false } = {}) => {
+    const isArea = command === plan?.device || command === plan?.prebuild || command === ownedCommand;
     const [file, fileArgs] = isArea ? command : wrap(styled(command));
-    const tag = concurrent ? (isArea ? 'device' : 'host') : '';
+    const tag = concurrent ? (isArea && !host ? 'device' : 'host') : '';
     const say = (text) => console.log(tag ? `[${tag}] ${text}` : text);
     say(`gate: ${file} ${fileArgs.join(' ')}`);
     const startedAt = Date.now();
@@ -455,10 +465,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let outcome;
   if (concurrent) {
     // The first failed host task cancels the device command (gate-overlap.mjs); its status is then not a failure of its own.
-    const overlapped = await runOverlapped({
+    const overlapped = await runWithPrebuild({
+      prebuild: () => runCommand(plan.prebuild, { host: true }),
       host: hostChain,
-      device: (signal) => runCommand(ownedCommand, { signal }),
+      device: (signal) => runCommand(plan.device, { signal }),
     });
+    if (overlapped.prebuildFailed)
+      console.error('gate: building the device dependencies failed; the device part did not start');
     outcome = overlapOutcome(overlapped);
   } else {
     const done = await hostChain();
