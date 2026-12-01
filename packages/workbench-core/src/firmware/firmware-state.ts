@@ -420,7 +420,7 @@ export function createFirmwareState({
     own: Pick<ProvisionTarget, 'check' | 'session'> & Partial<ProvisionTarget>,
   ): ProvisionTarget => ({
     progress: () => {},
-    refreshServices: () => transfer.backend.refreshServices(device, () => {}, where),
+    refreshServices: (stop) => transfer.backend.refreshServices(device, () => {}, where, stop),
     log: env.log,
     ...own,
   });

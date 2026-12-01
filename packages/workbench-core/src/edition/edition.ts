@@ -23,17 +23,13 @@ const LISTS: Record<EditionKind, { defaults: readonly string[]; recommended: rea
   user: { defaults: [], recommended: [] },
 };
 
-/** The edition of `kind`; `kind` is read at each call (the app learns it from the host after it starts). */
-export function createEdition(kind: () => EditionKind, supports: SupportsDevice): Edition {
+/** The edition of `kind`, a value: the app resolves it from the host before anything can boot (host-edition.ts). */
+export function createEdition(kind: EditionKind, supports: SupportsDevice): Edition {
   const list = (pick: 'defaults' | 'recommended') => (device: string) =>
-    LISTS[kind()][pick].filter((id) => supports(id, device));
+    LISTS[kind][pick].filter((id) => supports(id, device));
   return {
-    get kind() {
-      return kind();
-    },
-    get listsRepoModules() {
-      return kind() === 'developer';
-    },
+    kind,
+    listsRepoModules: kind === 'developer',
     defaultModules: list('defaults'),
     recommendedModules: list('recommended'),
   };

@@ -46,6 +46,22 @@ import type { WasmSource } from '../wasm-source';
 import { compileTicked } from './compile-ticked.ts';
 import type { LibraryFile, TransferEnv } from './env';
 import { addToBootSelection, type BootSelectionResult } from './boot-selection';
+
+/** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
+function sleepOrAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const done = () => {
+      clearTimeout(timer);
+      reject(signal!.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', done);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', done, { once: true });
+  });
+}
 import { targetLabel, type TargetApp } from './target';
 
 /** What an install did: the modules whose bytes were sent, the modules verified already on the card (same hash), and the modules refused by the service check. */
@@ -309,11 +325,13 @@ export function createTransferBackend({
       device: string,
       onEvent: (e: TransferEvent) => void,
       where: 'device' | 'emulator' = 'device',
+      signal?: AbortSignal,
     ): Promise<string[]> {
       const deps = await installDeps(device);
       if (!deps) return [];
       let last: unknown;
       for (let i = 0; i < 30; i++) {
+        signal?.throwIfAborted();
         try {
           // the emulator's own session whatever the selected target is (the Provisioner runs after the emulator's boot)
           const { s, port } =
@@ -325,7 +343,8 @@ export function createTransferBackend({
         } catch (e) {
           if (isCancelled(e)) throw e;
           last = e;
-          await new Promise((r) => setTimeout(r, 2000));
+          signal?.throwIfAborted();
+          await sleepOrAbort(2000, signal);
         }
       }
       throw last;

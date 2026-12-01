@@ -118,3 +118,54 @@ test('the package step runs inside the target wrapper, and a changed target stop
   expect(wrapped).toHaveBeenCalledOnce();
   expect(target.refreshServices).not.toHaveBeenCalled();
 });
+
+test("'if-needed' refreshes the services only when the package changed or modules are to be installed", async () => {
+  const a = setup();
+  await provision(a.target, a.installer, { device: 'dt2', where: 'emulator', defaults: false, services: 'if-needed' });
+  expect(a.target.refreshServices).not.toHaveBeenCalled();
+  expect(a.target.progress).not.toHaveBeenCalledWith(undefined, 'Refreshing services');
+
+  const b = setup();
+  await provision(b.target, b.installer, { device: 'dt2', where: 'emulator', defaults: true, services: 'if-needed' });
+  expect(b.target.refreshServices).toHaveBeenCalledOnce();
+
+  const c = setup();
+  await provision(c.target, c.installer, {
+    device: 'dt2',
+    where: 'emulator',
+    systemPackage: { read: async () => pkg, identity },
+    defaults: false,
+    services: 'if-needed',
+  });
+  expect(c.target.refreshServices).toHaveBeenCalledOnce();
+
+  activate.mockImplementation(async () => false);
+  const d = setup();
+  await provision(d.target, d.installer, {
+    device: 'dt2',
+    where: 'emulator',
+    systemPackage: { read: async () => pkg, identity },
+    defaults: false,
+    services: 'if-needed',
+  });
+  expect(d.target.refreshServices).not.toHaveBeenCalled();
+});
+
+test('a cancel reaches the service refresh through the target signal and stops the run before the defaults', async () => {
+  const stop = new AbortController();
+  let seen: AbortSignal | undefined;
+  const { target, installer } = setup({
+    signal: stop.signal,
+    refreshServices: (signal) =>
+      new Promise<string[]>((_resolve, reject) => {
+        seen = signal;
+        signal?.addEventListener('abort', () => reject(new Error('refresh retry loop stopped')), { once: true });
+      }),
+  });
+  const run = provision(target, installer, { device: 'dt2', where: 'emulator', defaults: true });
+  await vi.waitFor(() => expect(seen).toBe(stop.signal));
+  stop.abort(new Error('cancelled'));
+  await assert.rejects(run, /cancelled/);
+  expect(installer.run).not.toHaveBeenCalled();
+  expect(target.log).not.toHaveBeenCalled();
+});

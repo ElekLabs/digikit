@@ -47,6 +47,7 @@ test('Reload with runtime patches the running stock firmware and makes Transfer 
       target: app.target,
       connection: app.connection,
       installer: { run: async () => ({ kind: 'skipped' as const }) },
+      ticked: () => [],
       refreshServices: async () => [],
       logWriter,
       page: () => 'run',

@@ -11,11 +11,7 @@ export function previewFirmware(apps: DesktopApps) {
     {
       ...apps.firmware.env,
       defaultModules: {
-        entries: (device) =>
-          entries(
-            createEdition(() => 'developer', supportsDevice),
-            device,
-          ),
+        entries: (device) => entries(createEdition('developer', supportsDevice), device),
         async install(where, _device, ids, progress, _opts) {
           const wait = (ms: number) => new Promise((r) => setTimeout(r, defmods === 'slow' ? ms * 4 : ms));
           progress({ text: 'Waiting for the runtime to answer', done: 0, total: ids.length + 2 });

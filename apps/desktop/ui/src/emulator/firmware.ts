@@ -69,7 +69,9 @@ type FirmwareOptions = {
   connection: Pick<ConnectionApp, 'noteConnection'>;
   installer: Pick<ModuleInstaller, 'run'>;
   /** Replace the services the modules on the emulator's card need; resolves with the replaced files. */
-  refreshServices: (device: string) => Promise<string[]>;
+  /** The ids of the default modules ticked for the device (the edition's list less the user's unticked ones). */
+  ticked: (device: string) => string[];
+  refreshServices: (device: string, signal?: AbortSignal) => Promise<string[]>;
   systemPackage?: { read(): Promise<SystemPackage>; session(): Promise<Parameters<typeof activateSystemPackage>[0]> };
   logWriter: Pick<LogWriter, 'logEvent' | 'logInput'>;
   page: () => Page;
@@ -93,6 +95,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     runtime,
     signal,
     installer,
+    ticked,
     refreshServices,
     systemPackage: packageSource,
     page,
@@ -340,7 +343,16 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
    * The Provisioner after a boot of this workbench: the system package for a patched image, the services on the card, the ticked defaults (a
    * pinned session skips the defaults, an image with a flash hash skips the package). One job of the emulator group; the package is its own job of the target group.
    */
-  const provisionAfterBoot = async (setup: Setup): Promise<void> => {
+  const provisionAfterBoot = (setup: Setup): { packageOk: Promise<boolean>; finished: Promise<void> } => {
+    // `packageOk` settles as soon as the package step is over (true when there is none), so a plain boot reports its result without waiting for the defaults
+    let settlePackage!: (ok: boolean) => void;
+    const packageOk = new Promise<boolean>((resolve) => (settlePackage = resolve));
+    if (!setup.package) settlePackage(true);
+    const finished = provisionRun(setup, settlePackage).finally(() => settlePackage(true));
+    return { packageOk, finished };
+  };
+  const provisionRun = async (setup: Setup, settlePackage: (ok: boolean) => void): Promise<void> => {
+    let packageDone = !setup.package;
     const stop = new AbortController();
     const stopSignal = AbortSignal.any([signal, stop.signal]);
     const cancel = () => {
@@ -360,7 +372,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
             signal: stopSignal,
             progress: job.progress,
             session: () => packageSource!.session(),
-            refreshServices: () => refreshServices(setup.device),
+            refreshServices: () => refreshServices(setup.device, stopSignal),
             log,
             packageStep: (run) =>
               runJob('Installing system package', { group: 'target', cancel }, (j) => run(j.progress)),
@@ -378,14 +390,18 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
                     return pkg;
                   },
                   identity: { device: setup.device, imageId: setup.imageId as string },
-                  done: (changed) =>
+                  done: (changed) => {
+                    packageDone = true;
+                    settlePackage(true);
                     log({
                       level: 'info',
                       text: changed ? 'System package verified and active.' : 'System package already active.',
-                    }),
+                    });
+                  },
                 }
               : undefined,
             defaults: setup.defaults,
+            services: 'if-needed',
             install: { signal: stopSignal, stillBooting: controllerBusy, page: false },
           },
         );
@@ -398,12 +414,13 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     } catch (e) {
       if (signal.aborted) return;
       if (e instanceof JobBusyError && !setup.package) return;
+      if (!packageDone) settlePackage(false);
       const problem = stopSignal.aborted
         ? 'Setup was stopped. The package may already be on the card.'
         : e instanceof JobBusyError
           ? 'The target is busy.'
           : message(e);
-      if (setup.package) {
+      if (!packageDone) {
         const detail = `${problem} If the target is still core-only, choose Transfer → Modules → Install system package. Otherwise reload the firmware again.`;
         setReloadNote(`System package setup failed. ${detail}`);
         logInput(failureEntry('firmware', 'system package setup', detail));
@@ -449,7 +466,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
         const active = info();
         if (ok && device && active && hasFirmwareRuntime(active) && !signal.aborted) {
           const wantsPackage = !options.session?.imageSha256 && !!active.runtime?.patched && !!packageSource;
-          const wantsDefaults = withRuntime && !options.session;
+          const wantsDefaults = withRuntime && !options.session && ticked(device).length > 0;
           if (wantsPackage || wantsDefaults)
             setup = {
               device,
@@ -464,9 +481,13 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       });
       // the setup is its own job in the same group: it starts after the load job ended. A pinned session waits for it; a plain boot does not.
       if (loaded && setup && !signal.aborted) {
-        const done = provisionAfterBoot(setup);
-        if (options.session) await done;
-        else void done;
+        const run = provisionAfterBoot(setup);
+        if (options.session) await run.finished;
+        else {
+          // a plain boot reports a failed system package as not loaded (the last-firmware pref is kept); the services and defaults go on in the background
+          void run.finished;
+          if (!(await run.packageOk)) return false;
+        }
       }
       return loaded;
     } catch (e) {

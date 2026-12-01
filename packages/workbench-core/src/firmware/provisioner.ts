@@ -17,7 +17,7 @@ export interface ProvisionTarget {
   /** Capture independent restart evidence before the guest RESTART of the package. */
   beforeRestart?: () => Promise<() => Promise<void>>;
   /** Replace the services the modules on the card need; resolves with the replaced files. */
-  refreshServices(): Promise<string[]>;
+  refreshServices(signal?: AbortSignal): Promise<string[]>;
   log(entry: FirmwareRun): void;
   /** Wraps the package step where the app shows it as a job of its own (the workbench boot); the default runs it directly. */
   packageStep?: <T>(run: (progress: (fraction: number | undefined, text: string) => void) => Promise<T>) => Promise<T>;
@@ -33,8 +33,13 @@ export interface ProvisionPlan {
     /** After the package is verified and active (or already was). */
     done?(changed: boolean): void;
   };
-  /** False: the defaults are skipped (a pinned session). */
+  /** False: the defaults are skipped (a pinned session). True: the caller has ticked modules to install (the install itself skips an empty list). */
   defaults: boolean;
+  /**
+   * 'always' (the default, a flash: the runtime is new): refresh the services. 'if-needed' (a boot of a runtime the app already knows): only when the
+   * package changed or modules are to be installed; with neither, nothing on the runtime changed and there is nothing to refresh.
+   */
+  services?: 'always' | 'if-needed';
   install?: Pick<InstallOptions, 'signal' | 'stillBooting' | 'page'>;
 }
 
@@ -70,15 +75,19 @@ export async function provision(
     sp.done?.(packageChanged);
   }
   check();
-  progress(undefined, 'Refreshing services');
-  try {
-    const replaced = await target.refreshServices();
-    if (replaced.length) log({ level: 'info', text: `services replaced: ${replaced.join(', ')}` });
-  } catch (e) {
-    log({
-      level: 'error',
-      text: `Services: ${e instanceof Error ? e.message : String(e)}. The boot or flash is done; Install on the Transfer page replaces them.`,
-    });
+  if (plan.services !== 'if-needed' || packageChanged || plan.defaults) {
+    progress(undefined, 'Refreshing services');
+    try {
+      const replaced = await target.refreshServices(target.signal);
+      if (replaced.length) log({ level: 'info', text: `services replaced: ${replaced.join(', ')}` });
+    } catch (e) {
+      // a cancel stops the run; any other failure is logged and the defaults still run
+      target.signal?.throwIfAborted();
+      log({
+        level: 'error',
+        text: `Services: ${e instanceof Error ? e.message : String(e)}. The boot or flash is done; Install on the Transfer page replaces them.`,
+      });
+    }
   }
   check();
   if (!plan.defaults) return { packageChanged, defaults: { kind: 'skipped' } };
