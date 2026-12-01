@@ -7,12 +7,21 @@
 // no input. A read of a directory (`name/`) is covered when any input lies below it. Exit 1 when something is uncovered.
 // `--compact` prints one line per uncovered read (`file: half: read PATH — add to the record's sources/modules`) and one summary line;
 // `--warn-only` exits 0 whatever it found (the gate's passive step, tools/nx/gate.mjs: report first, switch to failing with DIGI_GATE_READ_AUDIT=fail).
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { builtinModules } from 'node:module';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { CELLS, syxPath } from './device-inputs.mjs';
 import { DRIVER_ROOTS, DRIVER_SUBJECT_FILES, HARNESS_DIRS } from './device-test-keys.mjs';
 
@@ -196,10 +205,30 @@ export const auditRecords = (dir) =>
     .map((name) => ({ name, ...JSON.parse(readFileSync(join(dir, name), 'utf8')) }));
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const run = promisify(execFile);
+// Nx's JSON goes to a file, not a pipe: Nx exits before a pipe drains on macOS, which cut large `show` output at 64 KiB.
 const nx = async (...args) => {
-  const { stdout } = await run('node', ['tools/nx/nx.mjs', ...args, '--json'], { cwd: root, maxBuffer: 1 << 28 });
-  return JSON.parse(stdout.slice(stdout.indexOf('{')));
+  const dir = mkdtempSync(join(tmpdir(), 'read-audit-nx-'));
+  const file = join(dir, 'out.json');
+  const fd = openSync(file, 'w');
+  try {
+    const status = await new Promise((done, fail) => {
+      const child = spawn('node', ['tools/nx/nx.mjs', ...args, '--json'], {
+        cwd: root,
+        stdio: ['ignore', fd, 'inherit'],
+      });
+      child.on('error', fail);
+      child.on('close', done);
+    });
+    closeSync(fd);
+    const stdout = readFileSync(file, 'utf8');
+    if (status !== 0) throw new Error(`nx ${args.join(' ')} exited ${status}`);
+    return JSON.parse(stdout.slice(stdout.indexOf('{')));
+  } finally {
+    try {
+      closeSync(fd);
+    } catch {}
+    rmSync(dir, { recursive: true, force: true });
+  }
 };
 const projects = new Map();
 /** The inputs of a task: `files` and `depOutputs` as `nx show target inputs` resolves them now, and `patterns`, the `dependentTasksOutputFiles` globs the target declares. */
