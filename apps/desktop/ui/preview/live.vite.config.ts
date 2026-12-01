@@ -3,7 +3,7 @@
 // Rust side does; the library folder and patchkit.wasm come from the repository. Nothing is mocked but the file dialogs.
 //   DIGI_LIVE_SOCKET=SOCKET pnpm --filter @digi/desktop exec vite --config ui/preview/live.vite.config.ts --port 5298
 // Open `/panel.html` for only the interactive faceplate, or `/live.html` for the workbench preview.
-// (SOCKET: `uv run python -m tools.devtools.emu_live`). `/__stats` answers how many control calls each method got since the last `/__stats?reset=1`.
+// (SOCKET: `node tools/devtools/emu_live.mjs`). `/__stats` answers how many control calls each method got since the last `/__stats?reset=1`.
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';

@@ -67,7 +67,7 @@ ColdFire-only `inferred-needs-*` rigs keep it, which is why `take` still counts 
 ## The Memory panel stuck on "Reading..." (desktop workbench, live emulator)
 
 **[C]** The first Memory panel stayed on "Reading..." and the status bar showed the emulator at a fraction of its speed while it was open. The preview's mock backend hid it. **[D]** Measured against a live Digitone II 1.12 daemon
-(`tools/devtools/emu_live.py`, the live preview `apps/desktop/ui/preview/live.vite.config.ts`, `tools/devtools/memory_live.mjs`): the cause was not two sessions taking each other's replies. With the emulator as the target `emulatorSession()` already
+(`tools/devtools/emu_live.mjs`, the live preview `apps/desktop/ui/preview/live.vite.config.ts`, `tools/devtools/memory_live.mjs`): the cause was not two sessions taking each other's replies. With the emulator as the target `emulatorSession()` already
 returned the shared session. The panel's effect read `props.visible`, which the Console computes as `page() === 'emulator' && !!status()`; `status` is set to a new object once per display frame, so the effect ran every frame, started a new read
 each time (the earlier one's answer was dropped by its sequence number, so no read ever showed) and the page made about 90 `status` calls a second (`emulatorMode()` in every `session()`) and 90 `card.folder` calls a second (the Card panel had the same effect)
 on the control socket, with the USB reads starving behind them. Idle 0.67 audio s per wall s; with the panels open 0.35 (0.53 times idle), the panel never showed a bar.

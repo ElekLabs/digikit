@@ -4,7 +4,7 @@
 // whether the panel's read completes, how long a Refresh takes, how many control calls the page makes, and the emulator's real-time
 // factor (audio seconds produced per wall second, `status.audio.source_audio_seconds`) while the panel is open against idle.
 //
-//   uv run python -m tools.devtools.emu_live --device dn2 --run-dir DIR        # prints the socket
+//   node tools/devtools/emu_live.mjs --device dn2 --run-dir DIR        # prints the socket
 //   DIGI_LIVE_SOCKET=SOCKET pnpm --filter @digi/desktop exec vite --config ui/preview/live.vite.config.ts --port 5298
 //   node tools/devtools/memory_live.mjs SOCKET [--url http://127.0.0.1:5298/] [--seconds 10] [--out DIR] [--check] [--entry live.html]
 //
