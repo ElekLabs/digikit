@@ -1,4 +1,4 @@
-import { TestRunner, type RunnerTestCase as Test } from 'vitest';
+import { beforeEach, TestRunner, type RunnerTestCase as Test } from 'vitest';
 
 /** What a test did with the DSP: the DSP-only calls, captured audio or PCM, and DSP modules it loaded. */
 export interface DspUsage {
@@ -53,8 +53,25 @@ export function noteDspUse(name: string): void {
   if (meta) meta[META_DSP] = withCall(meta[META_DSP] as DspUsage | undefined, name);
 }
 
-/** Records the device and DSP mode a session declared, on the file: every test of the file reports it. */
+// What the file's sessions declared. The file task's meta may reach the reporter after the file's tests ran (Vitest batches
+// task updates), so every test carries the declaration in its own meta too.
+let fileDeclared: Declared | undefined;
+
+/** Records the device and DSP mode a session declared: every test of the file reports it. */
 export function noteDeclared(declared: Declared): void {
-  const meta = fileMeta();
-  if (meta) meta[META_DECLARED] = declared;
+  fileDeclared = declared;
+  const file = fileMeta();
+  if (file) file[META_DECLARED] = declared;
+  const test = currentMeta();
+  if (test) test[META_DECLARED] = declared;
+}
+
+// Importing this module (a test file imports the session helpers) registers one root hook for the file. Outside Vitest
+// there is no suite to register on, and nothing needs the hook.
+try {
+  beforeEach(({ task }) => {
+    if (fileDeclared) (task.meta as Meta)[META_DECLARED] = fileDeclared;
+  });
+} catch {
+  // not running under Vitest
 }

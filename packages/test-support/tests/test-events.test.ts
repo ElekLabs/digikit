@@ -137,3 +137,17 @@ describe('DSP attribution', () => {
     expect(() => withCall(undefined, 'x')).not.toThrow();
   });
 });
+
+describe('declaration', () => {
+  test('a root hook gives every test of the file the declared device and mode', async () => {
+    const { noteDeclared } = await import('../src/test-events/dsp-usage.ts');
+    noteDeclared({ device: 'devx', dsp: 'sharc' });
+    const meta = TestRunner.getCurrentTest<RunnerTestCase>()!.meta as Record<string, unknown>;
+    expect(meta.declared).toEqual({ device: 'devx', dsp: 'sharc' });
+  });
+
+  test('the next test has it without a call of its own', () => {
+    const meta = TestRunner.getCurrentTest<RunnerTestCase>()!.meta as Record<string, unknown>;
+    expect(meta.declared).toEqual({ device: 'devx', dsp: 'sharc' });
+  });
+});
