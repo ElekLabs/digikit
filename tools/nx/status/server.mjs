@@ -1,5 +1,5 @@
 // The dashboard server: plain node:http on 127.0.0.1. `/` and its assets from status/web/, `/api/snapshot` the latest
-// snapshot, `/api/stream` server-sent events (one per sample), `/api/history?minutes=N` the buffer. Read-only.
+// snapshot, `/api/stream` server-sent events (one per sample), `/api/history?minutes=N` the buffer, `/api/segments?lane&task&from&to` the per-test records of a task. Read-only.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -22,7 +22,7 @@ export const parseMinutes = (value) => {
   return Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_MINUTES) : 30;
 };
 
-export const createHandler = ({ sampler, webDir = WEB }) => {
+export const createHandler = ({ sampler, webDir = WEB, segments = () => [] }) => {
   const json = (res, status, body) => {
     res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -36,6 +36,13 @@ export const createHandler = ({ sampler, webDir = WEB }) => {
     }
     if (url.pathname === '/api/history')
       return json(res, 200, sampler.history(parseMinutes(url.searchParams.get('minutes'))));
+    if (url.pathname === '/api/segments') {
+      const q = url.searchParams;
+      const [from, to] = [Number(q.get('from')), Number(q.get('to') || Date.now())];
+      if (!q.get('lane') || !q.get('task') || !Number.isFinite(from) || !Number.isFinite(to))
+        return json(res, 400, { error: 'lane, task and from are required' });
+      return json(res, 200, segments({ lane: q.get('lane'), task: q.get('task'), from, to }));
+    }
     if (url.pathname === '/api/stream') {
       res.writeHead(200, {
         'content-type': 'text/event-stream',

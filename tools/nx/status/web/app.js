@@ -9,6 +9,7 @@ import {
   KINDS,
   SORT_KEYS,
   duration,
+  progressLabel,
   laneColorIndex,
   laneOrder,
   laneProgress,
@@ -67,6 +68,8 @@ const state = {
   samples: [],
   windowMin: 30,
   expanded: new Set(),
+  openTasks: new Set(), // finished tasks drawn as per-test segments
+  segments: new Map(), // task key -> segments fetched from /api/segments
   drill: undefined,
   hoverT: undefined,
   split: [], // pseudo-lane keys of the "other" CPU in the window (see splitOther)
@@ -286,6 +289,8 @@ plots.addEventListener('click', (e) => {
     drawDrill();
     return;
   }
+  const task = e.target.closest?.('[data-task]')?.dataset.task;
+  if (task !== undefined) return void toggleSegments(task);
   const q = e.target.closest?.('[data-queue]')?.dataset.queue;
   if (q !== undefined) {
     if (state.expanded.has(q)) state.expanded.delete(q);
@@ -295,6 +300,24 @@ plots.addEventListener('click', (e) => {
 });
 
 // ---- timeline
+// A finished task opens into its tests (the reporter's records); the segments are fetched once.
+const taskKey = (t) => [t.lane ?? '', t.id, t.start, t.end ?? ''].join('|');
+const toggleSegments = async (key) => {
+  if (state.openTasks.has(key)) state.openTasks.delete(key);
+  else {
+    state.openTasks.add(key);
+    if (!state.segments.has(key)) {
+      const [lane, task, start, end] = key.split('|');
+      try {
+        const res = await fetch(`/api/segments?${new URLSearchParams({ lane, task, from: start, to: end })}`);
+        state.segments.set(key, await res.json());
+      } catch {
+        state.segments.set(key, []);
+      }
+    }
+  }
+  drawTimeline();
+};
 const ROW = 18; // pitch of a running or waiting row; finished rows are thinner
 const DONE_ROW = 10;
 const MAX_ROWS = 24; // rows drawn per lane; the rest is counted in its label
@@ -399,13 +422,15 @@ const drawTimeline = () => {
           laneName(t.lane),
           `${t.state}${t.waitMs && t.state !== 'waiting' ? `, waited ${duration(t.waitMs / 1000)} for a slot` : ''}`,
           info ? `wait: ${info.text}` : undefined,
+          t.state === 'running' ? progressLabel(t.progress, now) : undefined,
           `${duration(((t.end ?? now) - t.start) / 1000)}  ${clock(t.start)}`,
+          t.state !== 'running' && t.state !== 'waiting' ? 'click: per-test segments' : undefined,
         ]
           .filter(Boolean)
           .join('\n');
         const opacity = t.state === 'done' ? 0.4 : t.state === 'failed' ? 0.8 : 1;
         body.push(
-          `<g data-tip="${esc(tipText)}">` +
+          `<g data-tip="${esc(tipText)}"${t.state === 'done' || t.state === 'failed' ? ` data-task="${esc(taskKey(t))}"` : ''}>` +
             (t.state === 'waiting'
               ? `<rect x="${x0}" y="${ty}" width="${w}" height="${bh}" rx="3" fill="var(--r-${info.cls})" fill-opacity="0.18"/>`
               : `<rect x="${x0}" y="${ty}" width="${w}" height="${bh}" rx="3" fill="var(--k-${t.kind})" fill-opacity="${opacity}"/>`) +
@@ -415,8 +440,15 @@ const drawTimeline = () => {
             (t.state === 'failed'
               ? `<rect x="${x0}" y="${ty}" width="${w}" height="${bh}" rx="3" fill="none" stroke="var(--bad)" stroke-width="2"/>`
               : '') +
+            (state.segments.get(taskKey(t)) ?? [])
+              .filter(() => state.openTasks.has(taskKey(t)))
+              .map(
+                (s) =>
+                  `<rect data-tip="${esc(`${s.name}\n${s.state}, ${duration((s.end - s.start) / 1000)}${s.dsp ? ', used the DSP' : ''}`)}" x="${x(s.start)}" y="${ty}" width="${Math.max(1, x(s.end) - x(s.start))}" height="${bh}" fill="${s.state === 'passed' ? 'var(--k-' + t.kind + ')' : 'var(--bad)'}" fill-opacity="${s.dsp ? 1 : 0.6}" stroke="var(--panel)" stroke-width="0.5"/>`,
+              )
+              .join('') +
             (w >= 70 && bh >= 12 && t.state !== 'waiting'
-              ? `<text class="bar-text" x="${x0 + wait + 4}" y="${ty + 10}">${esc(fit(shortTarget(t.id), w - wait))}</text>`
+              ? `<text class="bar-text" x="${x0 + wait + 4}" y="${ty + 10}">${esc(fit(t.state === 'running' && t.progress ? `${t.progress.k}/${t.progress.n} ${t.progress.name ?? ''}` : shortTarget(t.id), w - wait))}</text>`
               : '') +
             '</g>',
         );

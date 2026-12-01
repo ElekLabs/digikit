@@ -1,7 +1,8 @@
 import type { Declared, DspUsage } from './dsp-usage.ts';
 
-/** One line of tests.jsonl. */
+/** One line of tests.jsonl for a finished test (`type` 'test'); plan and start records are below. */
 export interface TestEventRecord {
+  type: 'test';
   run: string;
   lane: string;
   /** `project:target` of the Nx task, absent outside Nx. */
@@ -46,6 +47,7 @@ export function buildRecord(ctx: RunContext, facts: TestFacts): TestEventRecord 
   const declared = facts.meta.declared as Declared | undefined;
   const usage = facts.meta.dspUsage as DspUsage | undefined;
   return {
+    type: 'test',
     run: ctx.run,
     lane: ctx.lane,
     ...(ctx.task ? { task: ctx.task } : {}),
@@ -59,3 +61,45 @@ export function buildRecord(ctx: RunContext, facts: TestFacts): TestEventRecord 
     dsp: { used: usage?.used ?? false, calls: usage?.calls ?? [] },
   };
 }
+
+/** A file's test count, written when its tests are collected: the `n` of "test k of n". */
+export interface PlanRecord {
+  type: 'plan';
+  run: string;
+  lane: string;
+  task?: string;
+  file: string;
+  total: number;
+  at: number;
+}
+
+/** A test that began: the live view reads the last start without a result as the running test. */
+export interface StartRecord {
+  type: 'start';
+  run: string;
+  lane: string;
+  task?: string;
+  file: string;
+  name: string;
+  at: number;
+}
+
+export const planRecord = (ctx: RunContext, file: string, total: number, at: number): PlanRecord => ({
+  type: 'plan',
+  run: ctx.run,
+  lane: ctx.lane,
+  ...(ctx.task ? { task: ctx.task } : {}),
+  file,
+  total,
+  at,
+});
+
+export const startRecord = (ctx: RunContext, file: string, name: string, at: number): StartRecord => ({
+  type: 'start',
+  run: ctx.run,
+  lane: ctx.lane,
+  ...(ctx.task ? { task: ctx.task } : {}),
+  file,
+  name,
+  at,
+});

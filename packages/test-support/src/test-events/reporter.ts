@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
-import type { Reporter, TestCase } from 'vitest/node';
-import { buildRecord, taskOfEnv, type RunContext } from './record.ts';
+import type { Reporter, TestCase, TestModule } from 'vitest/node';
+import { buildRecord, planRecord, startRecord, taskOfEnv, type RunContext } from './record.ts';
 import { EventWriter, eventsFile } from './writer.ts';
 
 /** The worktree root above `from`: the nearest directory with a `.git` entry (a file in a worktree). */
@@ -36,12 +36,25 @@ export default class TestEventsReporter implements Reporter {
     };
   }
 
+  #file(testCase: TestCase | TestModule): string {
+    const id = testCase.type === 'module' ? testCase.moduleId : testCase.module.moduleId;
+    return relative(this.#root, id);
+  }
+
+  onTestModuleCollected(module: TestModule): void {
+    this.#writer.write(planRecord(this.#ctx, this.#file(module), [...module.children.allTests()].length, Date.now()));
+  }
+
+  onTestCaseReady(testCase: TestCase): void {
+    this.#writer.write(startRecord(this.#ctx, this.#file(testCase), testCase.fullName, Date.now()));
+  }
+
   onTestCaseResult(testCase: TestCase): void {
     const diagnostic = testCase.diagnostic();
     const result = testCase.result();
     this.#writer.write(
       buildRecord(this.#ctx, {
-        file: relative(this.#root, testCase.module.moduleId),
+        file: this.#file(testCase),
         name: testCase.fullName,
         start: diagnostic?.startTime ?? Date.now(),
         durationMs: diagnostic?.duration ?? 0,

@@ -39,6 +39,22 @@ export const realIo = {
       return undefined;
     }
   },
+  // The last `bytes` of a file (a growing JSON-lines log).
+  tail: (file, bytes) => {
+    let fd;
+    try {
+      fd = fs.openSync(file, 'r');
+      const size = fs.fstatSync(fd).size;
+      const length = Math.min(size, bytes);
+      const buf = Buffer.alloc(length);
+      fs.readSync(fd, buf, 0, length, size - length);
+      return buf.toString('utf8');
+    } catch {
+      return undefined;
+    } finally {
+      if (fd !== undefined) fs.closeSync(fd);
+    }
+  },
   alive,
 };
 

@@ -1,6 +1,6 @@
 import { describe, expect, test, TestRunner, type RunnerTestCase } from 'vitest';
 import { META_DSP, noteDspUse, withCall } from '../src/test-events/dsp-usage.ts';
-import { buildRecord, taskOfEnv } from '../src/test-events/record.ts';
+import { buildRecord, planRecord, startRecord, taskOfEnv } from '../src/test-events/record.ts';
 import { EventWriter, eventsFile, type WriterFs } from '../src/test-events/writer.ts';
 
 const facts = (meta: Record<string, unknown>) => ({
@@ -36,6 +36,20 @@ describe('record', () => {
     expect(rec.dsp).toEqual({ used: false, calls: [] });
     expect(rec).not.toHaveProperty('device');
     expect(rec).not.toHaveProperty('task');
+  });
+
+  test('plan and start records carry the task and the file', () => {
+    const ctx = { run: 'r', lane: 'l', task: 'p:t' };
+    expect(planRecord(ctx, 'a.ts', 4, 9)).toEqual({
+      type: 'plan',
+      run: 'r',
+      lane: 'l',
+      task: 'p:t',
+      file: 'a.ts',
+      total: 4,
+      at: 9,
+    });
+    expect(startRecord(ctx, 'a.ts', 'n', 9)).toMatchObject({ type: 'start', name: 'n' });
   });
 
   test('the task comes from the Nx environment', () => {
