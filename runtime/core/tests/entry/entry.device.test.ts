@@ -10,7 +10,7 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
  * The entry point `dk_module` and the service imports (docs/plans/sdk.md section 5; the fixture test/entry-demo uses only the new contract).
- * `init` gets a `dk_module_ctx` and opens the settings; the optional USB bulk service is not in the image, so its `_open` answers DK_E_MISSING and the module
+ * `init` gets a `dk_module_ctx` and opens the settings; the optional USB bulk service is not in the `sample-tracks` set (the `emulator` set carries core/usb-bulk), so its `_open` answers DK_E_MISSING and the module
  * still loads; `tick` runs once per UI pass; a settings write queued by a host command runs in `tick`.
  */
 const REPORT = 0x1c;
@@ -70,4 +70,5 @@ async function expectEntryPoint({ session, dk }: PatchedSession): Promise<void> 
 
 runtimeTests('a module of the new entry point loads, ticks and finds an optional service absent', expectEntryPoint, {
   dsp: 'zero',
+  patchSet: 'sample-tracks', // the one set without core/usb-bulk
 });
