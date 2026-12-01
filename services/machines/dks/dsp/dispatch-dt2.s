@@ -1521,6 +1521,41 @@ _dv_rback:
     // PARA for a run-time machine (device-test build, sdk/dsp/contract/dk_para.inc): the render offered its second-note entry; while
     // core/voice-pool's words in the slot say a second note plays (or played in the last block: its fade-out), the entry adds it to the block.
     DM(_dk_para + 12) = R0;               // the render's status
+    // The notes of a PARA pair have their own amp envelopes (core/voice-pool's DSP, words 25 .. 28): the first note's gain ramps over the
+    // rendered block (and the R block of a stereo machine) from its last value to this block's, before the second note is added.
+    R3 = DM(_dk_para + 100);
+    R3 = PASS R3;
+    IF EQ JUMP _dv_p2env;
+    R5 = DM(_dk_para + 104);
+    R6 = DM(_dk_para + 108);
+    R3 = 0x3f800000;
+    COMP(F5, F3);
+    IF NE JUMP _dv_p2ramp;
+    COMP(F6, F3);
+    IF EQ JUMP _dv_p2env;
+_dv_p2ramp:
+    F6 = F6 - F5;
+    R3 = 0x3d000000;                      // 1 / 32
+    F6 = F6 * F3;
+    R9 = PASS R5;
+    R3 = DM(_dv_g + 20);
+    I1 = R3;
+    LCNTR = 32, DO _dv_p2l UNTIL LCE;
+        F5 = F5 + F6;
+        R3 = DM(0, I1);
+        F3 = F3 * F5;
+_dv_p2l: DM(I1, M6) = R3;
+    R3 = DK_STEREO;
+    R3 = R0 AND R3;
+    IF EQ JUMP _dv_p2env;
+    R3 = DM(_dv_in + DK_IN_OUT_R);
+    I1 = R3;
+    LCNTR = 32, DO _dv_p2lr UNTIL LCE;
+        F9 = F9 + F6;
+        R3 = DM(0, I1);
+        F3 = F3 * F9;
+_dv_p2lr: DM(I1, M6) = R3;
+_dv_p2env:
     R7 = DM(_dk_para);                    // the offer
     R7 = PASS R7;
     IF EQ JUMP _dv_p2out;
@@ -1541,7 +1576,16 @@ _dv_rback:
     IF EQ JUMP _dv_p2out;
     R5 = DM(2, I1);
     R6 = 1;
-    R5 = R5 AND R6;                       // h3: the second note plays
+    R5 = R5 AND R6;                       // h3 bit 0: the second note plays
+    R9 = 0x3f800000;                      // its envelope level: 1 without core/voice-pool's words
+    R6 = DM(_dk_para + 100);
+    R6 = PASS R6;
+    IF EQ JUMP _dv_p2lvl;
+    R9 = DM(_dk_para + 112);              // 0: its envelope has ended, it plays no more
+    R9 = PASS R9;
+    IF EQ R5 = PASS R9;
+_dv_p2lvl:
+    DM(_dk_para + 28) = R9;               // note word 3: the note's amp envelope level
     R3 = LSHIFT R2 BY 2;
     R6 = _dk_para + 36;
     R6 = R6 + R3;
@@ -1567,7 +1611,6 @@ _dv_rback:
     IF EQ R6 = PASS R5;                   // the last block: gain 0, the entry fades the note out
     DM(_dk_para + 24) = R6;               // note word 2: the gain
     R6 = 0;
-    DM(_dk_para + 28) = R6;
     DM(_dk_para + 32) = R6;
     R4 = DM(_dk_para + 4);                // the state of the render
     R8 = _dk_para + 16;                   // the note

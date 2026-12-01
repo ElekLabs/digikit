@@ -52,6 +52,8 @@ optional = ["_dv_rec", "_dk_para"]
 _vp_fw_render = "dsp.voice.fn.render_entry"
 _vp_engine = "dsp.voice.value.engine"
 _vp_env_off = "dsp.voice.value.amp_env_offset"
+_vp_fw_env = "dsp.voice.fn.amp_env"
+_vp_rel_latch = "dsp.voice.value.release_latch"
 
 [[op]]
 op = "hook"
@@ -60,6 +62,16 @@ to = "_vp_render"
 
 [[claim]]
 resource = "dsp.voice.site.sample_render.call"
+
+# Each note of a pair has its own amp envelope: _vp_render steps them and applies them before the mix; the voice loop's CALL of the amp envelope
+# generator goes to _vp_amp, which leaves such a voice's block as it is and jumps to the generator for every other voice.
+[[op]]
+op = "hook"
+hook = "dsp.voice.hook.amp_env.call"
+to = "_vp_amp"
+
+[[claim]]
+resource = "dsp.voice.site.amp_env.call"
 
 [[op]]
 op = "hook"

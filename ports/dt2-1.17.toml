@@ -4610,6 +4610,17 @@ mark = "D"
 rule = "fw/dsp/master:sharc_literal"
 
 [[anchor]]
+name = "dsp.voice.fn.amp_env"
+cpu = "sharc"
+kind = "code"
+addr = 0x283976ae
+pm = 0x1cbb57
+len = 6
+sha256 = "0ad5c8265b09589e8868e2655f7dc35c9c80639b753938cdf1ccfc010795b937"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
 name = "dsp.voice.fn.overdrive"
 cpu = "sharc"
 kind = "code"
@@ -4639,6 +4650,17 @@ addr = 0x283849d2
 pm = 0x1c24e9
 len = 6
 sha256 = "0456aa583198a743a20404878b8f87ae307b390b8766b644bef6dad36d85757a"
+mark = "D"
+rule = "fw/dsp/voice:sharc_func"
+
+[[anchor]]
+name = "dsp.voice.site.amp_env.call"
+cpu = "sharc"
+kind = "code"
+addr = 0x2838de52
+pm = 0x1c6f29
+len = 6
+sha256 = "4feb3e6dc7862f7d9989a0c8581d656e9018d33af5b274ab331f3a01e3f96eab"
 mark = "D"
 rule = "fw/dsp/voice:sharc_func"
 
@@ -5373,6 +5395,12 @@ name = "dsp.master.hook.q31_converter.call"
 site = "dsp.master.site.q31_converter.call"
 mode = "retarget"
 clobbers = ["r0-r3", "i4", "astat"]
+
+[[hook]]
+name = "dsp.voice.hook.amp_env.call"
+site = "dsp.voice.site.amp_env.call"
+mode = "retarget"
+clobbers = ["r0-r2", "r4", "r8", "r12", "i4", "i12", "m4", "astat"]
 
 [[hook]]
 name = "dsp.voice.hook.chain.overdrive_call"

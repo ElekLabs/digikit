@@ -136,6 +136,12 @@ runtimeTests(
     expect(one127, 'one note sounds').toBeGreaterThan(0.01);
 
     // ---- VOICES 16: 16 notes on the 16 slots, each at its pitch --------------------------------------------------------------------------
+    // The pool writes only the frame of a block: every stock Sound word of the XFADE track (its knob words, H the stock LEV (34), AMP, FLTR) must be the
+    // same after all the steals, fades, PARA and ANALOG below.
+    const soundWords = async () => Promise.all([...Array(72).keys()].map((i) => mem.soundParam(0, i)));
+    const soundBefore = await soundWords();
+    const soundDiff = (a: number[], b: number[]) => a.flatMap((v, i) => (v === b[i] ? [] : [`${i}: ${v} -> ${b[i]}`]));
+    expect(soundBefore[34], 'H (the stock LEV) is not 0').toBeGreaterThan(0);
     await poke('vp_voices', 0, 16);
     const sixteen = [...Array(16).keys()].map((i) => 48 + 2 * i);
     const s16 = await stats();
@@ -247,12 +253,14 @@ runtimeTests(
     // ---- KEYBOARD, with the settings of the hardware report (VOICES 16, PARA TIME, ANALOG 127, ADSR): chords let go in every order and
     // the 13 keys let go in reverse: the stock keyboard's note-on for the key held before the one let go keeps that key's voice (no second
     // voice that its one note-off would leave held); 13 keys take 13 voices without pairing; after the tails nothing is held or sounds.
+    expect(soundDiff(soundBefore, await soundWords()), 'steals, fades and PARA: no Sound word of the XFADE track changes').toEqual([]);
     await poke('vp_voices', 0, 16);
     await poke('vp_para', 0, 1);
     await poke('vp_analog', 0, 127);
     await sendCc(runtime, 1, 83, 16);
     await sendCc(runtime, 1, 87, 127);
     await ui.settle(200, 'ADSR, REL 16');
+    const soundKeys = await soundWords(); // REL (54) and the ADSR mode (60) are the CCs' own
     const press = async (k: string, down: boolean, ms = 20) => {
       await session.client.inputButton(button(k), down);
       await ui.settle(ms, 'a key');
@@ -291,6 +299,7 @@ runtimeTests(
     await poke('vp_analog', 0, 0);
     await poke('vp_para', 0, 0);
     await poke('vp_voices', 0, 1);
+    expect(soundDiff(soundKeys, await soundWords()), 'KEYBOARD with VOICES 16, PARA, ANALOG: no Sound word of the XFADE track changes').toEqual([]);
 
     report.dsp = { fresh, sixteenVoices: cycles16, thirtyTwoNotes: cycles32, budget: BUDGET };
     record(artifacts, 'xfade-pool', report);

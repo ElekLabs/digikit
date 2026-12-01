@@ -2262,7 +2262,8 @@ _xfade_note_return:
 // the way it calls render (I13 = the return address, JUMP, M13 = 0; it returns with JUMP (M13, I13) and R0 = 0):
 //   R4   the voice state that render got (its first block, the first note)
 //   R8   the note, five words: 0 the generation (not 0; a new value starts the note), 1 the pitch (semitones << 8, as dk_voice_in.pitch),
-//        2 the gain (float32, velocity / 32512; 0 in the note's last block: it fades out), 3 and 4 unused
+//        2 the gain (float32, velocity / 32512; 0 in the note's last block: it fades out), 3 the level of the note's own amp envelope
+//        at the end of this block (the gain ramps to gain x level), 4 unused
 //   R12  the block the first note was written to (the voice's out; out_r is in the dk_voice_in render saved)
 // The second note is a second playhead of the voice: `_xfade_render` itself on one of the two playhead blocks of the state, with the
 // note's pitch, the block's parameter words (the voice's sample, PLAY, STRT, LEN, XFD and SPEED, so the same crossfaded loop and
@@ -2307,6 +2308,8 @@ _xfade_note2:
     CALL _dv_exp2;                        // (R0 to R3)
     F2 = PASS F0;
 _xfade_n2_gain:
+    F1 = DM(3, I2);                       // the note's own amp envelope level at the end of this block
+    F2 = F2 * F1;
     DM(XFADE_N2_TGT, I3) = F2;
     R0 = DM(0, I2);                       // the generation
     R1 = DM(XFADE_N2_GEN, I3);

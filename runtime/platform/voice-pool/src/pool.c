@@ -35,6 +35,11 @@ static uint8_t g_snd_ok;
 #define REC_RT 0x0c
 #define RT_MAGIC 0x5d02u
 static uint16_t g_rt_cap; /* tracks whose run-time machine offers a second note */
+/* The DSP's report of the slots whose second note plays (its own amp envelope is not done and not below -60 dB in its release): reply header
+   +0x10, 0x5D03 << 16 | 16 bits (src/dsp/para.s). */
+#define REC_S2 0x10
+#define S2_MAGIC 0x5d03u
+static uint16_t g_snd2;
 static uint16_t
     g_type[16]; /* each track's machine type (frame word 0x94 + 2t of the stock build) */
 
@@ -111,7 +116,7 @@ typedef struct {
     uint16_t n_vel;
     uint16_t n_flags;
     int32_t n_acd;
-    /* paraphony: the voice's second note (its own sample cursor in the DSP, the voice's filter, amp and sends shared) */
+    /* paraphony: the voice's second note (its own sample cursor and amp envelope in the DSP, the voice's filter and sends shared) */
     uint8_t n1;   /* the first note is held (gate = n1 or p_gate while a second note is on) */
     uint8_t p_on; /* the voice carries a second note */
     uint8_t p_gate;
@@ -122,7 +127,8 @@ typedef struct {
     uint8_t p_pn;
     int32_t p_acd;
     uint32_t p_t_on;
-    uint16_t p_vel; /* the second note's velocity word */
+    uint32_t p_t_off; /* block of the second note's release */
+    uint16_t p_vel;   /* the second note's velocity word */
     /* ANALOG: the virtual voice of each note */
     uint8_t vv;
     uint8_t p_vv;
@@ -220,7 +226,7 @@ static uint32_t pick(uint32_t track, uint32_t taken, uint32_t pn, int *pair);
    still holds its own voice, so the note-on starts nothing: a second voice would stay held when the key's one note-off releases the first. */
 static uint32_t held_key(uint32_t t, int8_t note, int *second)
 {
-    if (lim(t) < 2)
+    if (lim(t) < 2 && !para_ok(t)) /* one voice without PARA: the stock retrigger */
         return 16;
     for (uint32_t k = 0; k < 16; k++) {
         const voice *v = &g_v[k];
@@ -516,6 +522,10 @@ void vp_frame(void)
         g_snd_ok = (w >> 16) == SND_MAGIC;
         g_snd = (uint16_t)w;
         vp_snd = w;
+        uint32_t s2 = rec ? ((uint32_t)rec[REC_S2 / 2] | ((uint32_t)rec[REC_S2 / 2 + 1] << 16)) : 0;
+        g_snd2 = (s2 >> 16) == S2_MAGIC
+                     ? (uint16_t)s2
+                     : 0xffffu; /* no report: a second note ends with its voice */
         uint32_t r = rec ? ((uint32_t)rec[REC_RT / 2] | ((uint32_t)rec[REC_RT / 2 + 1] << 16)) : 0;
         for (uint32_t t = 0; t < 16; t++) {
             uint16_t ty = rd16(WORD_OFF[W_TYPE] + 2 * t);
@@ -531,8 +541,8 @@ void vp_frame(void)
     const int32_t q = vp_block_ticks;
     const uint16_t T = rd16(F_TRIG), R = rd16(F_REL), F = rd16(F_FTRIG), FR = rd16(F_FREL),
                    M = rd16(F_EVT1);
-    uint16_t trig = 0, rel = 0, rel2 = 0, ftrig = 0, frel = 0, taken = 0, noted = 0, kept = 0,
-             started = 0;
+    uint16_t trig = 0, rel = 0, rel2 = 0, off = 0, ftrig = 0, frel = 0, taken = 0, noted = 0,
+             kept = 0, started = 0;
 
     /* Lengths of the notes that are not the latest of their track (the stock counters release the latest), and the fades. */
     for (uint32_t k = 0; k < 16; k++) {
@@ -695,36 +705,33 @@ void vp_frame(void)
             g_v[k].prel = 1;
     rel |= rm;
     rel2 |= R == 0xffff ? 0xffff : remap2(R);
-    /* The amp envelope of a voice with two notes is merged: it releases when both notes are let go. */
+    /* Each note of a pair has its own amp envelope in the DSP: the voice's release bit is the first note's, the second note's gate is in its
+       words. The voice is let go (`off`) when neither note is held. */
     for (uint32_t k = 0; k < 16; k++) {
         voice *v = &g_v[k];
         uint16_t b = (uint16_t)(1u << k);
-        if (!v->p_on || !v->p_gate) {
-            if (rel & b)
-                v->n1 = 0;
-            continue;
-        }
-        if (rel2 & b)
+        if ((rel2 & b) && v->p_on && v->p_gate) {
             v->p_gate = 0;
+            v->p_t_off = g_now;
+        }
         if (rel & b)
             v->n1 = 0;
-        if (v->n1 || v->p_gate)
-            rel &= (uint16_t)~b; /* the other note still holds the voice */
-        else
-            rel |= b;
+        if (!v->n1 && !(v->p_on && v->p_gate))
+            off |= b;
     }
     ftrig |= remap((uint16_t)(F & ~noted));
     frel |= remap(FR);
     uint16_t evt1 = remap(M);
     for (uint32_t k = 0; k < 16; k++) {
         voice *v = &g_v[k];
-        if (rel >> k & 1) {
+        if (rel >> k & 1)
+            v->acd = 0;
+        if (off >> k & 1) {
             if (v->gate) {
                 v->t_off = g_now;
                 v->win = release_blocks(rd16(F_SOUND + SOUND_LEN * v->owner + SOUND_REL) >> 8);
             }
             v->gate = 0;
-            v->acd = 0;
         }
         if (frel >> k & 1) {
             v->fgate = 0;
@@ -732,10 +739,14 @@ void vp_frame(void)
         }
     }
 
-    /* A second note ends with its voice's release tail. */
-    for (uint32_t k = 0; k < 16; k++)
-        if (g_v[k].p_on && is_free(&g_v[k]))
-            g_v[k].p_on = 0;
+    /* A second note ends when its own envelope has (the DSP's report is up to two blocks old), at the latest with its voice's release tail:
+       its place is free for the next note. */
+    for (uint32_t k = 0; k < 16; k++) {
+        voice *v = &g_v[k];
+        if (v->p_on &&
+            (is_free(v) || (!v->p_gate && !(g_snd2 >> k & 1) && g_now - v->p_t_off >= 4u)))
+            v->p_on = 0;
+    }
 
     /* A borrowed slot whose note has ended goes back to its own track, so the frame is the stock one again once nothing borrowed sounds (4
        blocks after the release at the earliest: the DSP's report is up to two blocks old). Its release age stays, for the order of the free slots. */
@@ -861,13 +872,14 @@ void vp_frame(void)
             wr16(g + 2, (uint16_t)((((int32_t)v->p_pn - (int32_t)v->pn) << 8) + fine256(f2) -
                                    fine256(f1)));
             wr16(g + 4, v->p_vel);
-            wr16(g + 6, (uint16_t)(second ? 1 : 0));
+            wr16(g + 6, (uint16_t)(second ? (v->p_gate ? 3 : 1) : 0)); /* bit 1: its gate */
             wr16(g + 8, 0);
             wr16(g + 10, (uint16_t)(g0 ^ PARA_CHECK));
             mod |= (uint16_t)(1u << k);
         } else if (!rt && (second || f1) && type_ok(v->owner)) { /* the words of src/dsp/para.s */
             uint32_t g = F_SOUND + SOUND_LEN * k + GAP_LO;
-            uint16_t g0 = (uint16_t)(PARA_MAGIC | v->p_gen);
+            uint16_t g0 = (uint16_t)(PARA_MAGIC | (v->p_gen & 0x7fu) |
+                                     (v->p_gate ? 0x80u : 0u)); /* bit 7: its gate */
             wr16(g, g0);
             wr16(g + 2, (uint16_t)(((int32_t)v->p_pn - (int32_t)v->pn) << 8));
             wr16(g + 4, (uint16_t)(PARA_LOG2_PAIR + PARA_LOG2_VEL * (((int32_t)v->p_vel >> 8) -

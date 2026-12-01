@@ -76,8 +76,8 @@ cpu = "sharc"
 devices = ["dt2"]
 rule = { kind = "sharc_literal", reloc_hash = "75588fd22204b80ad6a84264f64407bf3d19d78c73b0595d832a2b3d34f74b68", offset = 0x140, add = 0x40 }
 mark = "D"
-users = ["core/dsp-voice"]
-doc = "The voices' release bytes: byte v is 1 for about one block after voice v's note-off (FUN_1c6056 stores it, the trigger path stores 0), 0x40 bytes past the trigger latch whose literal the rule reads."
+users = ["core/dsp-voice", "core/voice-pool"]
+doc = "The voices' release bytes: byte v is 1 for about one block after voice v's note-off (FUN_1c6056 stores it, the trigger path stores 0), 0x40 bytes past the trigger latch whose literal the rule reads. The 32 bytes before it (0x20 past the trigger latch) are the amp envelopes' trig bytes: the voice loop passes byte v of both to the envelope generator."
 
 [[value]]
 name = "dsp.voice.value.type_cache"
@@ -900,3 +900,34 @@ rule = { kind = "sharc_literal", reloc_hash = "47f65f5034040ec69829448cd833243ce
 mark = "D"
 users = ["core/voice-pool"]
 doc = "The offset of the voices' amp envelopes in the engine object (0xd604): the `MODIFY(I1, offset)` of the voice loop FUN_1c642a whose pointer the loop passes to the envelope generator FUN_1cbb57, one 11-word record per voice (0x2c bytes): word 7 the stage (3 sustain, 4 release, 5 done), word 10 the level, negated (-1 full)."
+
+# ---- the amp envelope generator and its CALL in the voice loop (DT2; core/voice-pool: an amp envelope per note of a PARA pair) ----
+[[fn]]
+name = "dsp.voice.fn.amp_env"
+cpu = "sharc"
+codegen = false
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "114679288698acb0c7c3106f77fc7afe6fee15a6d5f8eea0dc5f1e5b950489c8", offset = 0x0, len = 6 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The amp envelope generator FUN_1cbb57 (DT2 1.17): R4 = the envelope record (11 words: 0 ATK, 1 HOLD, 2 DEC as table indices, 3 SUS, 4 REL index, 5 the reset flag, 6 the mode, 7 the stage, 9 the hold counter, 10 the level, negated), R8 = the input block, R12 = the output block (the voice loop passes the same block), and on the stack above the frame the trig byte, the release byte and the sample count (32), under one unused word. It steps the record over the block and writes input times level."
+
+[[site]]
+name = "dsp.voice.site.amp_env.call"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "47f65f5034040ec69829448cd833243cef4ad84cecabddae61f8849d3f70f7be", offset = 0xaff, len = 6 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The voice loop's CALL of the amp envelope generator (FUN_1c642a at 0x1c6f29), once per voice after the voice's filter: R4 = the voice's envelope record (engine + amp_env_offset + 0x2c v), R8 = R12 = the voice's block."
+
+[[hook]]
+name = "dsp.voice.hook.amp_env.call"
+site = "dsp.voice.site.amp_env.call"
+cpu = "sharc"
+mode = "retarget"
+regs = { in = ["r4", "r8", "r12", "i6", "i7"], clobbers = ["r0-r2", "r4", "r8", "r12", "i4", "i12", "m4", "astat"], modes = { m6 = 1, m14 = 1, simd = false } }   # the C convention of the generator it replaces
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The voice loop's CALL of the amp envelope generator; the hook point for a voice whose notes carry their own amp envelopes before the filter (the handler jumps to the generator for every other voice)."

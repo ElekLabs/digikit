@@ -427,7 +427,7 @@ test(
 );
 
 test(
-  'DT2 1.17 PARA: 32 notes on 16 voices, pairing by time and by pitch, retrig or not, a merged amp envelope, steals only past 32, DSP cost',
+  'DT2 1.17 PARA: 32 notes on 16 voices, pairing by time and by pitch, retrig or not, the voice open while either note is held, steals only past 32, DSP cost',
   async () => {
     const rt = await loadSines('para');
     await rpc(rt.session, 'pcm.tap', { action: 'start' });
@@ -533,7 +533,7 @@ test(
     expect(rtrg.how, 'TIME RTRG: a second note with a retrig').toBe(4);
     expect(rtrg.p1, 'TIME RTRG: the voice starts again').toBeLessThan(rtrg.p0);
 
-    // 5. Merged amp envelope, and no click when the second note joins and leaves: the first note let go, the voice holds while the second is held.
+    // 5. The voice stays open while either note is held (each has its own amp envelope), and no click when the second note joins and leaves: the first note let go, the voice holds while the second is held.
     await setPara(rt, 0, PARA.time);
     const merged = await capture(rt, 'para-merged', async () => {
       await sendNote(rt, 1, 60, 100);
@@ -846,6 +846,146 @@ test(
     await rt.session.expectNoFault('PARA velocity');
   },
   900_000,
+);
+
+/** The level of the sine of `hz` in x around every `hop` samples: Goertzel over `win` samples (2400: 50 ms, whole cycles of 220 and 440 Hz). */
+function envelope(x: Float32Array, hz: number, win = 2400, hop = 240): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + win <= x.length; i += hop) out.push(tone(x, hz, i, i + win));
+  return out;
+}
+/** The envelope from the hop where it first passes `at` of its peak, over `n` hops, as a share of the peak. */
+function shape(env: number[], n: number, at = 0.25): number[] {
+  const peak = Math.max(...env);
+  const i0 = env.findIndex((v) => v >= at * peak);
+  return env.slice(i0, i0 + n).map((v) => v / peak);
+}
+const worst = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - (b[i] ?? 0))));
+/** AMP ATK, DEC, SUS, REL (CC 79, 81, 82, 83) and the mode (CC 87: 0 AHD, 127 ADSR) of track 1. */
+async function setAdsr(rt: Rt, atk: number, dec: number, sus: number, rel: number, adsr: boolean) {
+  for (const [cc, v] of [[79, atk], [81, dec], [82, sus], [83, rel], [87, adsr ? 127 : 0]] as const) await sendCc(rt, 1, cc, v);
+  await rt.ui.wait({ ms: 200, why: 'the smoothed values reach the frame' });
+}
+
+test(
+  'DT2 1.17 PARA amp envelopes: each note of a pair has its own (the stock curve, ADSR and AHD), a second note let go fades alone and frees its place, a second note held sounds on after the first',
+  async () => {
+    const rt = await loadSines('para-env');
+    await rpc(rt.session, 'pcm.tap', { action: 'start' });
+    const report: Record<string, unknown> = {};
+    const LOW = 48; // the first note: 220 Hz; the second note (60) is 440 Hz
+    const hz = (n: number) => hzOf(HZ.t1, n);
+    const HOPS = 190; // 950 ms from the onset
+    for (const adsr of [true, false]) {
+      const mode = adsr ? 'adsr' : 'ahd';
+      await setAdsr(rt, 48, 56, 64, 40, adsr);
+      // the stock curve: one note 60 on a stock voice, 400 ms held, then its release
+      await setPara(rt, 0, PARA.off);
+      const stock = await capture(rt, `env-stock-${mode}`, async () => {
+        await sendNote(rt, 1, 60, 100);
+        await rt.ui.wait({ ms: 400, why: 'the note' });
+        await sendNoteOff(rt, 1, 60);
+        await rt.ui.wait({ ms: 900, why: 'its release' });
+      });
+      await rt.ui.wait({ ms: 1500, why: 'the tail' });
+      // the same note as the second note of a voice whose first note (220 Hz) is held all the time
+      await setPara(rt, 0, PARA.time);
+      await sendNote(rt, 1, LOW, 100);
+      await rt.ui.wait({ ms: 3500, why: 'the first note reaches its sustain' });
+      const k = (await pool(rt)).log.at(-1)!.slot;
+      const pair = await capture(rt, `env-pair-${mode}`, async () => {
+        await rt.ui.wait({ ms: 100, why: 'the first note alone' });
+        await sendNote(rt, 1, 60, 100);
+        await rt.ui.wait({ ms: 400, why: 'the note' });
+        await sendNoteOff(rt, 1, 60);
+        await rt.ui.wait({ ms: 900, why: 'its release' });
+      });
+      const how = (await pool(rt)).log.at(-1)!;
+      const p1 = await pool(rt);
+      const a = shape(envelope(stock, hz(60)), HOPS);
+      const b = shape(envelope(pair, hz(60)), HOPS);
+      const low = envelope(pair, hz(LOW));
+      const lowHeld = adsr ? Math.min(...low.slice(10)) / Math.max(...low) : 1;
+      const join = Math.round(0.1 * RATE);
+      const clicks = { steady: maxStep(pair, 480, join - 480), join: maxStep(pair, join - 480, join + 4800), leave: maxStep(pair, join + 0.4 * RATE - 2400, join + 0.4 * RATE + 4800) };
+      const peaks = { stock: Math.max(...envelope(stock, hz(60))), pair: Math.max(...envelope(pair, hz(60))) };
+      const r = { how, diff: worst(a, b), a: a.filter((_, i) => i % 10 === 0), b: b.filter((_, i) => i % 10 === 0), lowHeld, clicks, peaks, gate: p1.gate[k], pairOn: p1.pair[k] };
+      report[mode] = r;
+      console.log(`VPENV ${mode} ${JSON.stringify(r)}`);
+      expect(how.how, `${mode}: the note pairs`).toBe(3);
+      expect(how.slot, `${mode}: onto the first note's voice`).toBe(k);
+      expect(a.length, `${mode}: the stock note's curve`).toBe(HOPS);
+      expect(r.diff, `${mode}: the second note follows the stock envelope's curve (share of the peak, 950 ms)`).toBeLessThan(0.05);
+      expect(b.at(-1)!, `${mode}: the second note fades on its own (AHD: its decay)`).toBeLessThan(adsr ? 0.15 : 0.6);
+      expect(p1.gate[k], `${mode}: the voice is still held by the first note`).toBe(1);
+      if (adsr) expect(lowHeld, 'adsr: the first note keeps sounding while the second fades (0.75 under a second note at full level)').toBeGreaterThan(0.7);
+      expect(clicks.join, `${mode}: no click when the second note joins`).toBeLessThan(clicks.steady * 2 + 0.002);
+      expect(clicks.leave, `${mode}: no click when the second note is let go`).toBeLessThan(clicks.steady * 2 + 0.002);
+      await sendNoteOff(rt, 1, LOW);
+      await rt.ui.wait({ ms: 2500, why: 'the tail' });
+    }
+
+    // A second note whose release has reached silence gives its place back: the next note pairs there, nothing is stolen or replaced.
+    await setAdsr(rt, 0, 56, 100, 16, true);
+    await sendNote(rt, 1, LOW, 100);
+    await rt.ui.wait({ ms: 100, why: 'the first note' });
+    const k = (await pool(rt)).log.at(-1)!.slot;
+    await sendNote(rt, 1, 60, 100);
+    await rt.ui.wait({ ms: 100, why: 'the second note' });
+    expect((await pool(rt)).pair[k], 'the voice carries a second note').toBe(1);
+    await sendNoteOff(rt, 1, 60);
+    let waited = 0;
+    while ((await pool(rt)).pair[k] && waited++ < 40) await rt.ui.wait({ ms: 50, why: "the second note's release" });
+    const freed = await pool(rt);
+    const s0 = await stats(rt);
+    await sendNote(rt, 1, 64, 100);
+    await rt.ui.wait({ ms: 100, why: 'the next note' });
+    const next = (await pool(rt)).log.at(-1)!;
+    report.free = { waited, gate: freed.gate[k], pair: freed.pair[k], next, steals: (await stats(rt))[1]! - s0[1]! };
+    expect(freed.pair[k], 'the second note ended with its own release (REL 16: 200 ms)').toBe(0);
+    expect(waited, 'well before the voice ends').toBeLessThan(20);
+    expect(freed.gate[k], 'the first note still holds the voice').toBe(1);
+    expect(next.how, 'the next note pairs').toBe(3);
+    expect(next.slot, 'onto the same voice').toBe(k);
+    expect((await stats(rt))[1]! - s0[1]!, 'nothing was stolen').toBe(0);
+
+    // The second note held after the first is let go: the first fades with its own release, the second sounds on at its level; the voice
+    // stays open until the second note's envelope has ended too.
+    await setAdsr(rt, 0, 56, 100, 24, true);
+    await rt.ui.wait({ ms: 100, why: 'both notes at their sustain' });
+    const held = await capture(rt, 'env-held', async () => {
+      await rt.ui.wait({ ms: 200, why: 'both notes' });
+      await sendNoteOff(rt, 1, LOW);
+      await rt.ui.wait({ ms: 1200, why: 'the first note let go' });
+    });
+    const ph = await pool(rt);
+    const e1 = envelope(held, hz(LOW));
+    const e2 = envelope(held, hz(64));
+    const lowLeft = e1.at(-1)! / e1[0]!;
+    const highLeft = Math.min(...e2) / e2[0]!;
+    const off = Math.round(0.2 * RATE);
+    const heldClicks = { steady: maxStep(held, 480, off - 480), off: maxStep(held, off - 480, off + 9600) };
+    await sendNoteOff(rt, 1, 64);
+    let tail = 0;
+    while (((await pool(rt)).pair[k] || ((await pool(rt)) as Pool).gate[k]) && tail++ < 60) await rt.ui.wait({ ms: 50, why: "the second note's release" });
+    const end = await pool(rt);
+    const snd = (await u32(rt, planSymbol(kit.plan, 'vp_snd'))) >>> 0;
+    report.held = { gate: ph.gate[k], pair: ph.pair[k], lowLeft, highLeft, heldClicks, tail, endGate: end.gate[k], endPair: end.pair[k], snd: snd.toString(16) };
+    console.log(`VPENV held ${JSON.stringify(report.held)} free ${JSON.stringify(report.free)}`);
+    expect(ph.gate[k], 'the voice is held by the second note').toBe(1);
+    expect(lowLeft, 'the first note has faded with its own release').toBeLessThan(0.05);
+    expect(highLeft, 'the second note sounds on at its level').toBeGreaterThan(0.85);
+    expect(heldClicks.off, 'no click when the first note is let go').toBeLessThan(heldClicks.steady * 2 + 0.002);
+    expect(end.gate[k], 'the voice is let go with the second note').toBe(0);
+    expect(end.pair[k], 'the second note has ended').toBe(0);
+    await rt.ui.wait({ ms: 1500, why: 'the tail' });
+    expect(((await u32(rt, planSymbol(kit.plan, 'vp_snd'))) >> k) & 1, "the voice is free after both notes' releases").toBe(0);
+
+    record(kit.artifacts, 'voice-pool-para-env', report);
+    await setPara(rt, 0, PARA.off);
+    await rt.session.expectNoFault('PARA envelopes');
+  },
+  1_200_000,
 );
 
 test(

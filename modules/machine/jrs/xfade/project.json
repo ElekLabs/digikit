@@ -44,12 +44,13 @@
         "files": [
           "tests/xfade-transport.device.test.ts",
           "tests/xfade-pool.device.test.ts",
+          "tests/xfade-para-env.device.test.ts",
           "tests/xfade-jump.device.test.ts",
           "tests/waveform.device.test.ts",
           "tests/speed.device.test.ts",
           "tests/stretch.device.test.ts"
         ],
-        "firmwareOnly": "the device-test image: the sequencer's trig after a transport STOP and PLAY, core/voice-pool's frame and the machines dispatch's note-on detection and second note (PARA) on the DSP, and their sound; the kit that follows a pattern change (DIRECT JUMP and stock), STOP / PLAY and a tap tempo, and XFADE's notes after them; the stock slot's key names the file core/sample-pool reads the page-2 overview from; SPEED's fine encoder curve, its FUNC turn and p-lock edit through the service's class object, the clock's tempo word reaching the DSP (the loop's period in bars), and the held step's p-locks on page 2; the time stretch on the track's voice (the adapter's pitch and words, the pool's PCM on the DSP) and the block handler's cycles with 32 stretching notes",
+        "firmwareOnly": "the device-test image: the sequencer's trig after a transport STOP and PLAY, core/voice-pool's frame and the machines dispatch's note-on detection and second note (PARA) on the DSP, and their sound; the amp envelopes of a PARA pair's two notes (the stock generator stepped by core/voice-pool's DSP, the gains in the dispatch and XFADE's second playhead); the kit that follows a pattern change (DIRECT JUMP and stock), STOP / PLAY and a tap tempo, and XFADE's notes after them; the stock slot's key names the file core/sample-pool reads the page-2 overview from; SPEED's fine encoder curve, its FUNC turn and p-lock edit through the service's class object, the clock's tempo word reaching the DSP (the loop's period in bars), and the held step's p-locks on page 2; the time stretch on the track's voice (the adapter's pitch and words, the pool's PCM on the DSP) and the block handler's cycles with 32 stretching notes",
         "devices": [
           "dt2"
         ],
