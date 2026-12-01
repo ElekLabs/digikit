@@ -25,17 +25,12 @@ pub fn fx_stop() {
     dkrt_svc_fx_dks::dk_svc_stop()
 }
 
-/// The builder call `dk_module_ctx_add_fx` of the file, for the module whose context is `ctx`: the export that a module's `init` calls.
+/// The builder call `dk_fx_add` of the file, for the module whose context is `ctx`: the export that a module's `init` calls.
 ///
 /// # Safety
 /// `ctx` is any pointer (the core only compares it).
 pub unsafe fn fx_add_fx(ctx: *mut u8, index: u32) {
-    dkrt_svc_fx_dks::builder::dk_module_ctx_add_fx(
-        ctx,
-        index,
-        b"Test\0".as_ptr(),
-        b"TST\0".as_ptr(),
-    );
+    dkrt_svc_fx_dks::builder::dk_fx_add(ctx, index, b"Test\0".as_ptr(), b"TST\0".as_ptr());
 }
 
 /// The row of the machines file: what its `service!` call declares.
@@ -73,13 +68,13 @@ pub fn machines_source() -> crate::package::provider_rows::RowSource<'static> {
     }
 }
 
-/// The builder call `dk_module_ctx_add_machine` of the file, for the module whose context is `ctx`: the export that a module's `init` calls (the owner is started when no one is).
+/// The builder call `dk_machine_add` of the file, for the module whose context is `ctx`: the export that a module's `init` calls (the owner is started when no one is).
 ///
 /// # Safety
 /// `ctx` is any pointer (the core only compares it).
 pub unsafe fn machines_add_machine(ctx: *mut u8, index: u32) {
     machines_start();
-    dkrt_svc_machines_dks::builder::dk_module_ctx_add_machine(
+    dkrt_svc_machines_dks::builder::dk_machine_add(
         ctx,
         index,
         b"Test\0".as_ptr(),

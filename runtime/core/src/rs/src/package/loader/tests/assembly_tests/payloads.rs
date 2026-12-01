@@ -4,7 +4,7 @@
 //! (`payloads.rs` of the loader tests); here is what needs the packed files. The host runs no ColdFire code: `init` of the service replays its declarations and the row is the fixture's.
 use super::*;
 use crate::package::lifecycle::{Rt, RtManifest, Session};
-use dkneeds::keys::{name_hash, Keys};
+use dkheader::{name_hash, PackageHeader};
 use dkrt_abi::package::PackageId;
 use dkrt_lifecycle::State;
 
@@ -22,7 +22,14 @@ fn seen() -> [u32; 6] {
         .expect("the row of local-payload is in the table");
     let mut reply = [0u8; dkrt_fixture_local_payload::SEEN_LEN];
     assert_eq!(
-        unsafe { h.query(dkrt_fixture_local_payload::OP_SEEN, &[], &mut reply) },
+        unsafe {
+            h.query(
+                crate::package::core_api::testing::core_ptr(),
+                dkrt_fixture_local_payload::OP_SEEN,
+                &[],
+                &mut reply,
+            )
+        },
         reply.len() as i32
     );
     let mut out = [0u32; 6];
@@ -40,7 +47,7 @@ fn seen() -> [u32; 6] {
 /// The offset of the body of payload `i` of the packed file (its item in the header table).
 fn body_at(file: &[u8], i: usize) -> usize {
     let t = table_of(file);
-    Keys::parse(&t)
+    PackageHeader::parse(&t)
         .unwrap()
         .payload(i)
         .expect("the file has the payload")
@@ -310,8 +317,8 @@ fn an_owner_without_the_payloads_part_refuses_a_consumer_that_names_it() {
             let (mut l, plan) = planned_edited(dev, &image, &|f| {
                 let t = {
                     let (off, len) = (
-                        be(f, dkneeds::keys::H_KEYS_OFF) as usize,
-                        be(f, dkneeds::keys::H_KEYS_SIZE) as usize,
+                        be(f, dkheader::H_KEYS_OFF) as usize,
+                        be(f, dkheader::H_KEYS_SIZE) as usize,
                     );
                     off..off + len
                 };

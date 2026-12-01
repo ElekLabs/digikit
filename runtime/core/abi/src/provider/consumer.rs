@@ -16,12 +16,12 @@ impl ConsumerId {
 
 /// The records of one consumer for one service: `(kind, body)` in file order. A borrowed view for a host test; the runtime gives the `register` section of the
 /// module file (`Consumer::of_section`).
-pub type Records<'a> = &'a [(u32, &'a [u8])];
+pub type Records<'a> = &'a [(u32, u32, &'a [u8])];
 
 #[derive(Clone, Copy)]
 enum Source<'a> {
     Slice(Records<'a>),
-    /// A validated `register` section: 16 header bytes, then records of (kind, whole length, body).
+    /// A validated `register` section: 16 header bytes, then records of (service hash, local kind and whole length as two halves, body).
     Section(*const u8, core::marker::PhantomData<&'a u8>),
 }
 
@@ -63,16 +63,18 @@ impl<'a> Consumer<'a> {
         self.base
     }
 
-    /// The bodies of the records of `kind`, in file order.
-    pub fn records(&self, kind: u32) -> RecordsOf<'a> {
+    /// The bodies of the records of the local `kind` of `service` (its `name_hash`), in file order. A kind number is local to its service: the same number of another
+    /// service is another kind.
+    pub fn records(&self, service: u32, kind: u32) -> RecordsOf<'a> {
         match self.source {
-            Source::Slice(r) => RecordsOf::Slice(r.iter(), kind),
-            Source::Section(reg, _) if reg.is_null() => RecordsOf::Slice([].iter(), kind),
+            Source::Slice(r) => RecordsOf::Slice(r.iter(), service, kind),
+            Source::Section(reg, _) if reg.is_null() => RecordsOf::Slice([].iter(), service, kind),
             // SAFETY: `of_section` is given a checked section.
             Source::Section(reg, _) => RecordsOf::Section {
                 reg,
                 at: 16,
                 left: unsafe { rd32(reg.add(12)) },
+                service,
                 kind,
                 _from: core::marker::PhantomData,
             },
@@ -82,11 +84,12 @@ impl<'a> Consumer<'a> {
 
 /// The iterator of [`Consumer::records`].
 pub enum RecordsOf<'a> {
-    Slice(core::slice::Iter<'a, (u32, &'a [u8])>, u32),
+    Slice(core::slice::Iter<'a, (u32, u32, &'a [u8])>, u32, u32),
     Section {
         reg: *const u8,
         at: usize,
         left: u32,
+        service: u32,
         kind: u32,
         _from: core::marker::PhantomData<&'a u8>,
     },
@@ -97,21 +100,25 @@ impl<'a> Iterator for RecordsOf<'a> {
 
     fn next(&mut self) -> Option<&'a [u8]> {
         match self {
-            RecordsOf::Slice(it, kind) => it.find(|r| r.0 == *kind).map(|r| r.1),
+            RecordsOf::Slice(it, service, kind) => {
+                it.find(|r| r.0 == *service && r.1 == *kind).map(|r| r.2)
+            }
             RecordsOf::Section {
                 reg,
                 at,
                 left,
+                service,
                 kind,
                 ..
             } => {
                 while *left > 0 {
                     // SAFETY: `of_section` is given a checked section: each record's length is inside it.
-                    let (k, len) = unsafe { (rd32(reg.add(*at)), rd32(reg.add(*at + 4)) as usize) };
+                    let (s, kind_len) = unsafe { (rd32(reg.add(*at)), rd32(reg.add(*at + 4))) };
+                    let (k, len) = (kind_len >> 16, (kind_len & 0xffff) as usize);
                     let body = unsafe { reg.add(*at + 8) };
                     *at += len;
                     *left -= 1;
-                    if k == *kind {
+                    if s == *service && k == *kind {
                         return Some(unsafe { core::slice::from_raw_parts(body, len - 8) });
                     }
                 }

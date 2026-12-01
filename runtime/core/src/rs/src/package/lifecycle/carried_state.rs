@@ -128,7 +128,7 @@ impl CarriedState {
         let mut n = 0u32;
         for s in &self.slots {
             if let Slot::Reserved { cap, .. } | Slot::Exported { cap, .. } = s {
-                n += dkneeds::arena_block(*cap).unwrap_or(*cap);
+                n += dkheader::arena_block(*cap).unwrap_or(*cap);
             }
         }
         n

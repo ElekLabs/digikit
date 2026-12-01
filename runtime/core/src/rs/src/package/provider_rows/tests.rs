@@ -151,6 +151,10 @@ fn a_name_that_has_an_owner_or_does_not_fit_is_refused() {
             row!("h"),
             row!("i"),
             row!("j"),
+            row!("l"),
+            row!("m"),
+            row!("n"),
+            row!("o"),
         ];
         let mut owner = 2;
         for name in names {

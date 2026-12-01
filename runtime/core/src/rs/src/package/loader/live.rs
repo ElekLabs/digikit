@@ -25,8 +25,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// The live modules' tables by selection index, and `None` for the others.
-    pub(super) unsafe fn live_modules(&self, except: usize) -> [Option<Keys<'_>>; SEL_MAX] {
-        let mut mods: [Option<Keys>; SEL_MAX] = [None; SEL_MAX];
+    pub(super) unsafe fn live_modules(
+        &self,
+        except: usize,
+    ) -> [Option<PackageHeader<'_>>; SEL_MAX] {
+        let mut mods: [Option<PackageHeader>; SEL_MAX] = [None; SEL_MAX];
         let mut r = 0;
         while r < MAX_MODULES {
             let at = self.sel_of(r) as usize;
@@ -35,7 +38,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 && at != except
                 && self.table_len[at] != 0
             {
-                mods[at] = Keys::parse(&self.tables[at][..self.table_len[at]]).ok();
+                mods[at] = PackageHeader::parse(&self.tables[at][..self.table_len[at]]).ok();
             }
             r += 1;
         }
@@ -51,17 +54,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let mut n = 1;
         let mut j = 0;
         while j < self.found.n.min(PROVIDER_MAX) {
-            if !self.unusable[j] && Keys::parse(self.found.table(j)).is_ok() {
+            if !self.unusable[j] && PackageHeader::parse(self.found.table(j)).is_ok() {
                 tables[n] = (PackageId((MAX_MODULES + j) as u8), self.found.table(j));
                 n += 1;
             }
             j += 1;
         }
-        let core = crate::package::lifecycle::CoreApis::new();
+        let core = self.platform_set();
         let mut g = MaybeUninit::<PackageGraph>::uninit();
-        if let Err(r) =
-            PackageGraph::init_from_tables(g.as_mut_ptr(), &tables[..n], core.as_slice())
-        {
+        if let Err(r) = PackageGraph::init_from_tables(g.as_mut_ptr(), &tables[..n], core.apis()) {
             return crate::package::lifecycle::code_of(&dkrt_lifecycle::LifecycleError::Graph(r));
         }
         match (*g.as_ptr()).bring_up_order(&[PackageId(k as u8)], &LiveSet::new()) {
@@ -75,7 +76,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// check and the manager build holds them; the manager brings them up when it loads the module, through the checks of every service. A need the card does not meet stays
     /// unmet (`E_MISSING`).
     unsafe fn live_find(&mut self, new: &[u8]) -> i32 {
-        let Ok(t) = Keys::parse(new) else { return OK };
+        let Ok(t) = PackageHeader::parse(new) else {
+            return OK;
+        };
         let mut want = [0u32; plan::WANT_MAX];
         let nw = plan::unmet_needs(&[Some(t)], &mut want);
         let mut missing = [0u32; plan::WANT_MAX];
@@ -85,9 +88,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             let mut met = false;
             let mut j = 0;
             while j < self.found.n.min(PROVIDER_MAX) {
-                if let Ok(p) = Keys::parse(self.found.table(j)) {
+                if let Ok(p) = PackageHeader::parse(self.found.table(j)) {
                     let mut w = 0;
-                    while let Some(h) = p.words(dkneeds::keys::tag::PROVIDES, w) {
+                    while let Some(h) = p.words(dkheader::tag::PROVIDES, w) {
                         met |= h.0 == want[i];
                         w += 1;
                     }
@@ -116,8 +119,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The firmware's current project is not cheap to read from here, so the load is refused (`E_BOOT_ONLY`: the service belongs to the boot's set) and a restart brings it up
     /// bound. Only the providers the new file reaches through its hard needs count: found, not up, usable.
     unsafe fn live_brings_up_overlay(&mut self, new: &[u8]) -> bool {
-        use dkneeds::keys::tag;
-        let Ok(t) = Keys::parse(new) else {
+        use dkheader::tag;
+        let Ok(t) = PackageHeader::parse(new) else {
             return false;
         };
         let mut reach = [0u32; plan::WANT_MAX];
@@ -130,7 +133,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             while j < self.found.n.min(PROVIDER_MAX) {
                 if !seen[j] && !self.unusable[j] && records::module(MAX_MODULES + j).used == 0 {
                     let mut hit = false;
-                    if let Ok(p) = Keys::parse(self.found.table(j)) {
+                    if let Ok(p) = PackageHeader::parse(self.found.table(j)) {
                         let mut w = 0;
                         while let Some(h) = p.words(tag::PROVIDES, w) {
                             hit |= reach[..nr].contains(&h.0);
@@ -180,9 +183,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         let mut j = 0;
         while j < self.found.n.min(PROVIDER_MAX) {
-            if let Ok(p) = Keys::parse(self.found.table(j)) {
+            if let Ok(p) = PackageHeader::parse(self.found.table(j)) {
                 let mut w = 0;
-                while let Some(h) = p.words(dkneeds::keys::tag::EXPORTS, w) {
+                while let Some(h) = p.words(dkheader::tag::EXPORTS, w) {
                     if h.0 == import
                         && !self.unusable[j]
                         && records::module(MAX_MODULES + j).used == 0
@@ -204,7 +207,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if r != OK {
             return r;
         }
-        let Ok(new) = Keys::parse(new) else {
+        let Ok(new) = PackageHeader::parse(new) else {
             return E_FORMAT;
         };
         let mut mods = self.live_modules(k);
@@ -284,15 +287,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if let Ok(staged) = self.m.stage(path) {
             let file = core::slice::from_raw_parts(staged.ptr, staged.size as usize);
             if let Some(table) = table_of_file(file) {
-                let same_name = file.len() >= H_NAME + dkneeds::NAME_LEN as usize
-                    && file[H_NAME..H_NAME + dkneeds::NAME_LEN as usize]
+                let same_name = file.len() >= H_NAME + dkheader::NAME_LEN as usize
+                    && file[H_NAME..H_NAME + dkheader::NAME_LEN as usize]
                         == records::module(rec).name[..];
                 if let (true, Ok(old), Ok(new)) = (
                     same_name,
-                    Keys::parse(&self.tables[k][..self.table_len[k]]),
-                    Keys::parse(table),
+                    PackageHeader::parse(&self.tables[k][..self.table_len[k]]),
+                    PackageHeader::parse(table),
                 ) {
-                    if old.first_missing_key(&new).is_none() {
+                    if old.first_missing(&new).is_none() {
                         self.number_keys(k, file);
                     }
                 }
@@ -324,16 +327,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if r != OK {
             return r;
         }
-        let new = match Keys::parse(core::slice::from_raw_parts(
+        let new = match PackageHeader::parse(core::slice::from_raw_parts(
             c.f.add(c.reg_off as usize),
             c.reg_size as usize,
         )) {
             Ok(t) => t,
             Err(_) => return E_FORMAT,
         };
-        match Keys::parse(&self.tables[k][..self.table_len[k]]) {
+        match PackageHeader::parse(&self.tables[k][..self.table_len[k]]) {
             Ok(old) => {
-                if old.first_missing_key(&new).is_some() {
+                if old.first_missing(&new).is_some() {
                     return E_RELOAD_KEYS;
                 }
             }
@@ -363,8 +366,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             Err(e) => return e,
         };
         let file = core::slice::from_raw_parts(staged.ptr, staged.size as usize);
-        if file.len() < dkneeds::HEADER as usize
-            || file[H_NAME..H_NAME + dkneeds::NAME_LEN as usize] != records::module(rec).name[..]
+        if file.len() < dkheader::HEADER as usize
+            || file[H_NAME..H_NAME + dkheader::NAME_LEN as usize] != records::module(rec).name[..]
         {
             return E_FORMAT;
         }
@@ -376,11 +379,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return E_TOO_BIG;
         }
         match (
-            Keys::parse(&self.tables[k][..self.table_len[k]]),
-            Keys::parse(&file[off..off + len]),
+            PackageHeader::parse(&self.tables[k][..self.table_len[k]]),
+            PackageHeader::parse(&file[off..off + len]),
         ) {
             (Ok(old), Ok(new)) => {
-                if old.first_missing_key(&new).is_some() {
+                if old.first_missing(&new).is_some() {
                     return E_RELOAD_KEYS;
                 }
             }
@@ -432,12 +435,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if let Ok(staged) = self.m.stage(path) {
             let file = core::slice::from_raw_parts(staged.ptr, staged.size as usize);
             // a loaded name is its own answer: its keys would clash with the loaded module's, which the plan would call `E_PLAN_KEY`
-            if file.len() >= H_NAME + dkneeds::NAME_LEN as usize {
+            if file.len() >= H_NAME + dkheader::NAME_LEN as usize {
                 let mut rec = 0;
                 while rec < MAX_MODULES {
                     if records::module(rec).used != 0
                         && records::module(rec).name[..]
-                            == file[H_NAME..H_NAME + dkneeds::NAME_LEN as usize]
+                            == file[H_NAME..H_NAME + dkheader::NAME_LEN as usize]
                     {
                         return E_LOADED;
                     }
@@ -445,7 +448,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 }
             }
             if let Some(table) = table_of_file(file) {
-                if Keys::parse(table).is_ok() {
+                if PackageHeader::parse(table).is_ok() {
                     // the search stages the provider files, so the module's file is staged again after it
                     let r = self.live_find(table);
                     if r != OK {
@@ -497,7 +500,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if c.reg_size as usize > TABLE_MAX {
             return E_TOO_BIG;
         }
-        if Keys::parse(core::slice::from_raw_parts(
+        if PackageHeader::parse(core::slice::from_raw_parts(
             c.f.add(c.reg_off as usize),
             c.reg_size as usize,
         ))
@@ -527,7 +530,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if len > TABLE_MAX {
             return E_TOO_BIG;
         }
-        if Keys::parse(&file[off..off + len]).is_err() {
+        if PackageHeader::parse(&file[off..off + len]).is_err() {
             return E_FORMAT;
         }
         self.capture(k, file);
@@ -606,7 +609,7 @@ pub(crate) unsafe fn own_use(rec: usize) -> (u32, u32) {
         if n == 0 {
             0
         } else {
-            dkneeds::arena_block(n).unwrap_or(n)
+            dkheader::arena_block(n).unwrap_or(n)
         }
     };
     let m = records::module(rec);
@@ -659,12 +662,12 @@ pub(super) fn imports_name(file: &[u8], name: &[u8]) -> bool {
             .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
     };
     let (Some(off), Some(n)) = (
-        be(dkneeds::H_IMPORT_OFF as usize),
-        be(dkneeds::H_IMPORT_N as usize),
+        be(dkheader::H_IMPORT_OFF as usize),
+        be(dkheader::H_IMPORT_N as usize),
     ) else {
         return false;
     };
-    let len = dkneeds::CF_IMPORT_LEN as usize;
+    let len = dkheader::CF_IMPORT_LEN as usize;
     let mut i = 0;
     while i < n {
         let Some(e) = file.get(off + i * len..off + (i + 1) * len) else {

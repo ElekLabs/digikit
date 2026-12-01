@@ -131,10 +131,11 @@ pub trait Ticker<C: CoreApi> {
     fn pre_tick(_core: &C, _phase: u32) {}
 }
 
-/// A synchronous request from a resident app, in the UI task. The service owns operation numbers and layouts.
-pub trait Query {
+/// A synchronous request from a resident app, in the UI task. Operations 1 to 0xff belong to the contract (`Q_LIST`, [`query_list`](crate::provider::query_list)); a service owns the
+/// numbers from `Q_OWN` on and their layouts. The service reaches the core as in the other parts (a table's consumer of a row, for instance).
+pub trait Query<C: CoreApi> {
     /// The length of the reply written to `reply`.
-    fn query(&self, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status>;
+    fn query(&self, core: &C, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status>;
 }
 
 /// What the service tells the core about itself: its capacity counts, the check of its tables and the words a consumer contributes to diagnostics.

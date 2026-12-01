@@ -26,7 +26,7 @@ import { entry, nameHash, patched, rehash } from '../refusal/dkm-patch.ts';
  * `0xfffffffe`: [index, result, first four characters of the file name, service hash, base]. The tests need `digikit/debug` first in the selection.
  */
 const PROVIDER_IDX = 0xfffffffe;
-const E_PLAN_OWNER = loadCode('E_PLAN_OWNER');
+const E_PLAN_FIT = loadCode('E_PLAN_FIT');
 const E_HOOK_STOCK = loadCode('E_HOOK_STOCK');
 const E_MISSING = loadCode('E_MISSING');
 /** The hook the fixture takes, and what the stock site holds (the displaced `movea.l (a2),a0` and `pea (2).w`). */
@@ -228,7 +228,7 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     expect(logged(log, 'svctest-ping'), 'the user never ran').toEqual([]);
   });
 
-  test('two providers of one hook site are E_PLAN_OWNER: the second is refused and its dependent is REFUSED', async () => {
+  test('two providers of one hook site: the second is short of the site pool (E_PLAN_FIT, the first named as holder) and its dependent is REFUSED', async () => {
     const bound = bind(h);
     const { debug, user } = modules();
     // a second provider, `svc-test-b`: the packed file with another service name in PROVIDES, so it takes the hook site that the first owns
@@ -260,7 +260,7 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     expect(prov, 'the port file and the first provider load, the second takes a site that the first owns').toHaveLength(3);
     expect(prov).toContainEqual([nameHash('port'), 0]);
     expect(prov).toContainEqual([nameHash('svc-test'), 0]);
-    expect(prov).toContainEqual([nameHash('svc-test-b'), E_PLAN_OWNER]);
+    expect(prov).toContainEqual([nameHash('svc-test-b'), E_PLAN_FIT]);
     const states = await h.usb(rt, (dk) => dk.loadStates());
     expect(states[1]!.state, 'the user of the first provider loads').toBe('ACTIVE');
     expect([states[2]!.state, states[2]!.result, states[2]!.detail], 'the user of the second is REFUSED with its hash').toEqual([
@@ -287,7 +287,7 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     expect([pf.readUInt16BE(item + 8), pf.readUInt8(item + 10)], 'the site is two bytes of the patch kind').toEqual([2, KIND_PATCH]);
     const svc = fs.readFileSync(file);
     const hooks = entry(svc, TAG_HOOKS);
-    // entry word: bits 0-22 all set mark a patch (HOOK_ENTRY_PATCH, packages/dkneeds/src/keys.rs); bit 23 (HOOK_OPTIONAL) clear
+    // entry word: bits 0-22 all set mark a patch (HOOK_ENTRY_PATCH, packages/dkheader/src/hooks.rs); bit 23 (HOOK_OPTIONAL) clear
     expect([hooks.count, svc.readUInt32BE(hooks.at), svc.readUInt32BE(hooks.at + 4) & 0xffffff], 'one HOOKS item, the patch, not optional').toEqual([1, nameHash(PATCH), 0x7fffff]);
 
     const rt = await h.load('local-patch', { modules: [debug, client, provider, port], selection: [debug.name, client.name] });

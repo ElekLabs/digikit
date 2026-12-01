@@ -56,7 +56,7 @@ impl StoreReader {
         if cfg!(not(target_pointer_width = "32")) {
             return None;
         }
-        Self::from_table(core.info(dkneeds::keys::name_hash_bytes(NAME)))
+        Self::from_table(core.info(dkheader::name_hash_bytes(NAME)))
     }
 
     /// The reader of a `store_reader_info` table (null: none). `from_info` gives it the table of the image; a host test gives its own.

@@ -116,5 +116,104 @@ pub const ALL: [DeviceProfile; 3] = [DN2, DT2, ST];
 pub const DSP_KINDS: [(u32, DspKind); 3] =
     [(2, DspKind::Sharc), (1, DspKind::Sharc), (3, DspKind::Peer)];
 
+/// `dn2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
+pub const LIMITS_DN2: [(u32, u32); 25] = [
+    (0x128318f6, 16),
+    (0x130fe28e, 8),
+    (0x170dd0ea, 16),
+    (0x2e5ef27d, 1),
+    (0x2fce9006, 16),
+    (0x36a6eca1, 24),
+    (0x37386ae0, 2),
+    (0x37b31182, 48),
+    (0x37e4c805, 2),
+    (0x4972a3f4, 4096),
+    (0x50b1805d, 16),
+    (0x5e3126aa, 8),
+    (0x5f9bcb33, 132000000),
+    (0x7e6968ac, 19),
+    (0x87cad755, 15),
+    (0xa112af54, 524288),
+    (0xa4f206d0, 327680),
+    (0xb54329b5, 32),
+    (0xb8dddc5d, 131072),
+    (0xbbda7a7c, 16),
+    (0xcf3e5771, 2688),
+    (0xcf9e0fe8, 1207828480),
+    (0xd40c7b31, 3),
+    (0xe2e4da4e, 151),
+    (0xf875fd74, 4228317196),
+];
+
+/// `dt2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
+pub const LIMITS_DT2: [(u32, u32); 25] = [
+    (0x128318f6, 16),
+    (0x130fe28e, 8),
+    (0x170dd0ea, 16),
+    (0x2e5ef27d, 2),
+    (0x2fce9006, 0),
+    (0x36a6eca1, 16),
+    (0x37386ae0, 1),
+    (0x37b31182, 32),
+    (0x37e4c805, 2),
+    (0x4972a3f4, 4096),
+    (0x50b1805d, 16),
+    (0x5e3126aa, 8),
+    (0x5f9bcb33, 132000000),
+    (0x7e6968ac, 19),
+    (0x87cad755, 174),
+    (0xa112af54, 524288),
+    (0xa4f206d0, 524288),
+    (0xb54329b5, 16),
+    (0xb8dddc5d, 131072),
+    (0xbbda7a7c, 16),
+    (0xcf3e5771, 2052),
+    (0xcf9e0fe8, 1207828480),
+    (0xd40c7b31, 3),
+    (0xe2e4da4e, 254),
+    (0xf875fd74, 4228317196),
+];
+
+/// `st`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
+pub const LIMITS_ST: [(u32, u32); 22] = [
+    (0x128318f6, 0),
+    (0x130fe28e, 0),
+    (0x170dd0ea, 16),
+    (0x2e5ef27d, 0),
+    (0x2fce9006, 0),
+    (0x36a6eca1, 16),
+    (0x37386ae0, 3),
+    (0x37b31182, 0),
+    (0x37e4c805, 0),
+    (0x4972a3f4, 4096),
+    (0x50b1805d, 12),
+    (0x5e3126aa, 8),
+    (0x5f9bcb33, 132000000),
+    (0x7e6968ac, 39),
+    (0xa112af54, 524288),
+    (0xb54329b5, 0),
+    (0xb8dddc5d, 131072),
+    (0xbbda7a7c, 16),
+    (0xcf9e0fe8, 1203699712),
+    (0xd40c7b31, 0),
+    (0xe2e4da4e, 151),
+    (0xf875fd74, 4228349964),
+];
+
+/// The profile limits of the device with runtime id `id` (`LIMITS_<DEV>`); empty for a device the files do not list.
+pub fn limits(id: u32) -> &'static [(u32, u32)] {
+    let mut i = 0;
+    while i < LIMIT_TABLES.len() {
+        if LIMIT_TABLES[i].0 == id {
+            return LIMIT_TABLES[i].1;
+        }
+        i += 1;
+    }
+    &[]
+}
+
+const LIMIT_TABLES: [(u32, &[(u32, u32)]); 3] =
+    [(2, &LIMITS_DN2), (1, &LIMITS_DT2), (3, &LIMITS_ST)];
+
 /// The most voice types a peer device's voice host installs (`[adapter.peer_audio] voice_types`, the host table's `types_max`): the sample pools a peer backing has to hold, one for each type.
 pub const PEER_VOICE_TYPES_MAX: usize = 4;

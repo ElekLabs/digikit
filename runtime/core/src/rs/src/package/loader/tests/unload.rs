@@ -25,7 +25,12 @@ fn an_unload_leaves_no_acceptance_and_no_index_behind_and_the_same_file_loads_ag
         assert_eq!(crate::package::entry::tick_of(0), 0);
         let mut out = [0u32; 8];
         assert_eq!(
-            l.keys_of(0, dkneeds::KIND_MACHINE, &mut out),
+            l.keys_of(
+                0,
+                dkheader::SERVICE_MACHINE,
+                dkheader::KIND_MACHINE,
+                &mut out
+            ),
             0,
             "an unloaded module has no keys for a service"
         );
@@ -53,7 +58,15 @@ fn an_unload_leaves_no_acceptance_and_no_index_behind_and_the_same_file_loads_ag
                 (1, 0, true),
                 "round {round}"
             );
-            assert_eq!(l.keys_of(0, dkneeds::KIND_MACHINE, &mut out), 2);
+            assert_eq!(
+                l.keys_of(
+                    0,
+                    dkheader::SERVICE_MACHINE,
+                    dkheader::KIND_MACHINE,
+                    &mut out
+                ),
+                2
+            );
             assert_eq!(rt.unload(0), OK);
             l.retire_index(0);
         }

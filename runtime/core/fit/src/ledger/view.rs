@@ -1,9 +1,10 @@
-//! The ledger as a check sees it: the stored pools and claims with some owners released and some wants added, without storing any of it.
+//! The ledger as a check sees it: the stored pools and claims with some owners released, some pools pending and some wants added, without storing or copying any of it
+//! (a copy of the pool table would sit on a ColdFire task stack).
 
 use super::claim::Claim;
-use super::pool::{Aggregate, OwnerId, Pool, PoolKey};
+use super::pool::{Aggregate, Owner, OwnerId, Pool, PoolKey, ResourceDecl};
 use super::report::PoolShort;
-use super::{Want, MAX_CLAIMS, MAX_POOLS};
+use super::{LedgerError, Want, MAX_CLAIMS, MAX_POOLS};
 
 /// The consumer that [`ResourceLedger::fits`](super::ResourceLedger::fits) uses for "one new consumer": no real consumer has this id.
 pub(super) const NEW_CONSUMER: OwnerId = OwnerId(u8::MAX);
@@ -13,6 +14,8 @@ pub(super) struct View<'a> {
     claims: &'a [Option<Claim>; MAX_CLAIMS],
     pools: &'a [Option<Pool>; MAX_POOLS],
     released: &'a [OwnerId],
+    /// Pools declared in the trial: slot `MAX_POOLS + k` is `pending[k]`, resolved when asked for.
+    pending: &'a [(Owner, &'a ResourceDecl)],
     wants: &'a [(OwnerId, &'a [Want])],
 }
 
@@ -21,18 +24,82 @@ impl<'a> View<'a> {
         claims: &'a [Option<Claim>; MAX_CLAIMS],
         pools: &'a [Option<Pool>; MAX_POOLS],
         released: &'a [OwnerId],
+        pending: &'a [(Owner, &'a ResourceDecl)],
         wants: &'a [(OwnerId, &'a [Want])],
     ) -> View<'a> {
         View {
             claims,
             pools,
             released,
+            pending,
             wants,
         }
     }
 
+    /// Slots to walk: the stored ones and one per pending pool.
+    fn slots(&self) -> usize {
+        MAX_POOLS + self.pending.len()
+    }
+
+    fn released(&self, owner: Owner) -> bool {
+        matches!(owner, Owner::Package(o) if self.released.contains(&o))
+    }
+
+    /// The pool in slot `i` of the trial: a stored pool unless its owner is released, or a pending one.
+    fn pool(&self, i: usize) -> Option<Pool> {
+        if i < MAX_POOLS {
+            return self.pools[i].filter(|p| !self.released(p.key.owner));
+        }
+        let (owner, r) = self.pending[i - MAX_POOLS];
+        let key = PoolKey {
+            owner,
+            name: r.name,
+        };
+        Some(Pool {
+            key,
+            limit: r.limit,
+            aggregate: r.aggregate,
+            parent: r.draws_from.and_then(|k| self.find_before(k, i)),
+        })
+    }
+
+    /// The slot of pool `key` among the slots before `end`.
+    fn find_before(&self, key: PoolKey, end: usize) -> Option<usize> {
+        (0..end).find(|&i| match i < MAX_POOLS {
+            true => matches!(self.pool(i), Some(p) if p.key == key),
+            false => {
+                let (owner, r) = self.pending[i - MAX_POOLS];
+                owner == key.owner && r.name == key.name
+            }
+        })
+    }
+
     fn find(&self, key: PoolKey) -> Option<usize> {
-        (0..MAX_POOLS).find(|&i| matches!(self.pools[i], Some(p) if p.key == key))
+        self.find_before(key, self.slots())
+    }
+
+    /// Whether the pending pools can be declared in order: each is new and draws from a pool declared before it, and the table has room for all.
+    pub(super) fn declarable(&self) -> Result<(), LedgerError> {
+        let free = (0..MAX_POOLS).filter(|&i| self.pool(i).is_none()).count();
+        for (k, (owner, r)) in self.pending.iter().enumerate() {
+            let at = MAX_POOLS + k;
+            let key = PoolKey {
+                owner: *owner,
+                name: r.name,
+            };
+            if self.find_before(key, at).is_some() {
+                return Err(LedgerError::Duplicate);
+            }
+            if r.draws_from
+                .is_some_and(|p| self.find_before(p, at).is_none())
+            {
+                return Err(LedgerError::UnknownParent);
+            }
+        }
+        if self.pending.len() > free {
+            return Err(LedgerError::Full);
+        }
+        Ok(())
     }
 
     /// What `owner` would add to pool `key`.
@@ -48,7 +115,7 @@ impl<'a> View<'a> {
 
     /// The aggregate of the claims on pool `i`, with the wants added when `with_wants`.
     fn own(&self, i: usize, with_wants: bool) -> u32 {
-        let pool = self.pools[i].unwrap();
+        let pool = self.pool(i).unwrap();
         let mut sum = 0u32;
         let mut max = 0u32;
         let mut add = |units: u32| {
@@ -87,8 +154,8 @@ impl<'a> View<'a> {
     /// The value of pool `i`: its own value plus the value of every pool that draws from it. A parent is declared before its children, so the recursion ends.
     pub(super) fn value(&self, i: usize, with_wants: bool) -> u32 {
         let mut v = self.own(i, with_wants);
-        for j in 0..MAX_POOLS {
-            if matches!(self.pools[j], Some(p) if p.parent == Some(i)) {
+        for j in 0..self.slots() {
+            if matches!(self.pool(j), Some(p) if p.parent == Some(i)) {
                 v = v.saturating_add(self.value(j, with_wants));
             }
         }
@@ -102,8 +169,25 @@ impl<'a> View<'a> {
             claims: self.claims,
             pools: self.pools,
             released: self.released,
+            pending: self.pending,
             wants: &self.wants[..n],
         }
+    }
+
+    /// The first consumer that holds units of pool `i` (key `key`): the claims first, in table order, then the owners of the wants (the last owner is the one that is short).
+    fn holder(&self, i: usize, key: PoolKey) -> Option<OwnerId> {
+        let held = self
+            .claims
+            .iter()
+            .flatten()
+            .find(|c| c.pool() == i && !self.released.contains(&c.consumer()))
+            .map(|c| c.consumer());
+        held.or_else(|| {
+            self.wants
+                .iter()
+                .find(|(o, _)| self.extra(*o, key) > 0)
+                .map(|(o, _)| *o)
+        })
     }
 
     /// The first pool that the wants overflow. A pool already over its limit is named only when the wants add to it. The last owner of `wants` is the one
@@ -116,13 +200,14 @@ impl<'a> View<'a> {
                         pool: w.pool,
                         need: w.units,
                         free: 0,
+                        holder: None,
                     });
                 }
             }
         }
         let prior = self.without_last();
-        for i in 0..MAX_POOLS {
-            let Some(p) = self.pools[i] else { continue };
+        for i in 0..self.slots() {
+            let Some(p) = self.pool(i) else { continue };
             let before = prior.value(i, true);
             let after = self.value(i, true);
             if after > p.limit && after > before {
@@ -130,6 +215,7 @@ impl<'a> View<'a> {
                     pool: p.key,
                     need: after - before,
                     free: p.limit.saturating_sub(before),
+                    holder: prior.holder(i, p.key),
                 });
             }
         }

@@ -56,7 +56,8 @@ fn claim_over_limit_is_refused_and_claims_nothing() {
         ClaimError::Short(PoolShort {
             pool: other,
             need: 2,
-            free: 1
+            free: 1,
+            holder: None
         })
     );
     assert_eq!(l.fits(&[want(tokens, 1)]), Ok(()));
@@ -65,7 +66,8 @@ fn claim_over_limit_is_refused_and_claims_nothing() {
         Err(PoolShort {
             pool: tokens,
             need: 2,
-            free: 1
+            free: 1,
+            holder: Some(pkg(2))
         })
     );
     // a pool nobody declared is short with nothing free
@@ -75,7 +77,8 @@ fn claim_over_limit_is_refused_and_claims_nothing() {
         Err(PoolShort {
             pool: ghost,
             need: 1,
-            free: 0
+            free: 0,
+            holder: None
         })
     );
 }
@@ -181,7 +184,8 @@ fn draws_from_counts_against_parent() {
         Err(ClaimError::Short(PoolShort {
             pool: parent,
             need: 41,
-            free: 40
+            free: 40,
+            holder: None
         }))
     );
     l.claim(pkg(4), &[want(b, 40)]).unwrap();
@@ -387,7 +391,8 @@ fn sum_pool_outside_the_dsp_rule_adds_claims() {
         Err(ClaimError::Short(PoolShort {
             pool: slots,
             need: 1,
-            free: 0
+            free: 0,
+            holder: Some(pkg(1))
         }))
     );
     let mut rows = [PoolReport {
@@ -427,7 +432,8 @@ fn pool_over_its_limit_refuses_only_claims_that_add_to_it() {
         Err(PoolShort {
             pool: parent,
             need: 1,
-            free: 0
+            free: 0,
+            holder: Some(pkg(2))
         })
     );
     // through the child: the parent is named, with nothing free
@@ -436,7 +442,8 @@ fn pool_over_its_limit_refuses_only_claims_that_add_to_it() {
         Err(ClaimError::Short(PoolShort {
             pool: parent,
             need: 1,
-            free: 0
+            free: 0,
+            holder: Some(pkg(2))
         }))
     );
     // a claim that adds nothing to the parent is not blamed for the overflow
@@ -453,25 +460,49 @@ fn full_claims_table_is_not_a_pool_shortage() {
             key(Owner::Core, 100 + n)
         })
         .collect();
-    // the bound: every package of the loader claims every pool
-    let every_pool: Vec<Want> = pools.iter().map(|&p| want(p, 1)).collect();
-    for n in 0..MAX_CONSUMERS as u8 {
-        l.claim(pkg(n), &every_pool).unwrap();
+    // fill every claim row: consumers claim pools in turn until the budget (`MAX_CLAIMS`) is used
+    let mut rows = 0;
+    let mut consumer = 0u8;
+    while rows < MAX_CLAIMS {
+        let n = (MAX_CLAIMS - rows).min(MAX_POOLS);
+        let wants: Vec<Want> = pools[..n].iter().map(|&p| want(p, 1)).collect();
+        l.claim(pkg(consumer), &wants).unwrap();
+        rows += n;
+        consumer += 1;
     }
     // past it the table is full: a distinct error, and nothing changes
-    assert_eq!(
-        l.claim(pkg(MAX_CONSUMERS as u8), &every_pool),
-        Err(ClaimError::Full)
-    );
-    assert_eq!(
-        l.claim(pkg(MAX_CONSUMERS as u8), &[want(pools[0], 1)]),
-        Err(ClaimError::Full)
-    );
-    // a consumer that holds rows adds to them without a new row
+    let last = pkg(consumer);
+    assert_eq!(l.claim(last, &[want(pools[0], 1)]), Err(ClaimError::Full));
+    // a consumer that holds a row adds to it without a new row
     l.claim(pkg(0), &[want(pools[0], 1)]).unwrap();
+    // releasing a consumer gives its rows back
     l.release(pkg(0));
-    l.claim(pkg(MAX_CONSUMERS as u8), &[want(pools[0], 1)])
-        .unwrap();
+    l.claim(last, &[want(pools[0], 1)]).unwrap();
+}
+
+#[test]
+fn the_ledger_bounds_are_budget_values_not_the_capacity_reply() {
+    // a platform pool for each claimed hook site of the services fits beside the core and the service pools, and is not tied to the CAPACITY entries
+    assert!(MAX_POOLS > dkrt_sdk::CAP_MAX);
+    assert_eq!(MAX_POOLS, dkrt_sdk::POOL_MAX);
+    assert_eq!(MAX_CLAIMS, dkrt_sdk::CLAIM_MAX);
+}
+
+#[test]
+fn a_pool_is_retired_alone_when_nothing_claims_or_draws_from_it() {
+    let mut l = ResourceLedger::new();
+    let site = key(Owner::Core, 7);
+    let other = key(Owner::Core, 8);
+    l.declare(Owner::Core, &sum(7, 1)).unwrap();
+    l.declare(Owner::Core, &sum(8, 1)).unwrap();
+    l.claim(pkg(1), &[want(site, 1)]).unwrap();
+    assert!(l.has(site) && l.has(other));
+    assert_eq!(l.retire(site), Err(LedgerError::InUse));
+    l.release(pkg(1));
+    assert_eq!(l.retire(site), Ok(()));
+    assert!(!l.has(site) && l.has(other), "only that pool goes");
+    // a pool that is not declared is nothing to retire
+    assert_eq!(l.retire(site), Ok(()));
 }
 
 #[test]
@@ -505,7 +536,8 @@ fn fits_with_counts_pending_pools_and_the_wants_on_them_and_changes_nothing() {
         Err(FitError::Short(PoolShort {
             pool: own,
             need: 4,
-            free: 3
+            free: 3,
+            holder: None
         }))
     );
     // without the pending pool the want names a pool nobody declared
@@ -514,7 +546,8 @@ fn fits_with_counts_pending_pools_and_the_wants_on_them_and_changes_nothing() {
         Err(FitError::Short(PoolShort {
             pool: own,
             need: 3,
-            free: 0
+            free: 0,
+            holder: None
         }))
     );
     assert_eq!(changes_nothing(&l), before);
@@ -537,6 +570,37 @@ fn fits_with_refuses_a_pending_pool_that_cannot_be_declared() {
         l.fits_with(&[(Owner::Package(pkg(2)), &orphan)], &[], &[]),
         Err(FitError::Pool(LedgerError::UnknownParent))
     );
+}
+
+#[test]
+fn pool_report_gives_one_pool_without_a_table_of_rows() {
+    let (mut l, tokens) = with_tokens();
+    l.claim(pkg(2), &[want(tokens, 1)]).unwrap();
+    let r = l.pool_report(tokens).unwrap();
+    assert_eq!((r.limit(), r.used(), r.largest()), (2, 1, 1));
+    assert_eq!(l.pool_report(key(Owner::Core, 99)), None);
+    // the table report has the same row
+    let mut rows = [PoolReport::EMPTY; 4];
+    assert_eq!(l.report(&mut rows), 1);
+    assert_eq!(rows[0], r);
+}
+
+#[test]
+fn fits_with_on_a_full_table_reuses_the_slots_of_released_owners() {
+    let mut l = ResourceLedger::new();
+    for n in 0..MAX_POOLS as u32 {
+        l.declare(Owner::Package(pkg(1)), &sum(100 + n, 1)).unwrap();
+    }
+    let before = changes_nothing(&l);
+    let fresh = sum(7, 1);
+    let pending = [(Owner::Package(pkg(2)), &fresh)];
+    assert_eq!(
+        l.fits_with(&pending, &[], &[]),
+        Err(FitError::Pool(LedgerError::Full))
+    );
+    // package 1 is released (a reload): its slots are free for the pending pool
+    assert_eq!(l.fits_with(&pending, &[pkg(1)], &[]), Ok(()));
+    assert_eq!(changes_nothing(&l), before);
 }
 
 #[test]
@@ -620,7 +684,8 @@ fn fits_with_follows_draws_from_of_a_pending_pool() {
         Err(FitError::Short(PoolShort {
             pool: parent,
             need: 101,
-            free: 100
+            free: 100,
+            holder: None
         }))
     );
 }
@@ -636,7 +701,31 @@ fn a_shortage_names_the_last_owner_own_need_against_what_the_owners_before_it_le
         Err(FitError::Short(PoolShort {
             pool,
             need: 3,
-            free: 1
+            free: 1,
+            holder: Some(pkg(2))
         }))
     );
+}
+
+/// A pool that loses capacity until restart (`lower`) refuses a claim that no longer fits and keeps the claims it holds; lowering past 0 stops at 0 and an undeclared pool is
+/// nothing to do.
+#[test]
+fn lower_takes_capacity_from_the_limit_and_keeps_existing_claims() {
+    let (mut l, tokens) = with_tokens();
+    l.claim(pkg(2), &[want(tokens, 1)]).unwrap();
+    l.lower(tokens, 1);
+    assert_eq!(l.pool_report(tokens).unwrap().limit, 1);
+    assert_eq!(l.pool_report(tokens).unwrap().used, 1);
+    assert_eq!(
+        l.claim(pkg(3), &[want(tokens, 1)]),
+        Err(ClaimError::Short(PoolShort {
+            pool: tokens,
+            need: 1,
+            free: 0,
+            holder: Some(pkg(2))
+        }))
+    );
+    l.lower(tokens, 9);
+    assert_eq!(l.pool_report(tokens).unwrap().limit, 0);
+    l.lower(key(Owner::Core, LIMITS), 1);
 }

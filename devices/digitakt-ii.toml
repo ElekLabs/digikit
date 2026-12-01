@@ -213,9 +213,12 @@ stage_bytes = 131072
 fx_slots = 3   # effects in the chain; core/dynfx reserves this many free effect rows for run-time effects (at most DK_FX_MAX = 4)
 send_slots = 2 # of them effects that run on a send bus (core/fx send route, the send page of the FX key: one knob each; at most the entries of [fx] send_indices)
 send_rows = 2  # parameter rows core/rows reserves for the send page's cells (the two devices share the count, so the parameter table has one layout); at least send_slots
-param_rows = 16
+param_rows = 32
 page_rows = 0
-lfo_waves = 8  # wave numbers core/lfo-table adds to the LFO WAVE parameter (7 .. 14); the lfo.shapes setting holds this many
+lfo_waves = 16  # wave numbers core/lfo-table adds to the LFO WAVE parameter (7 .. 22); the lfo.shapes setting holds at most MAX_SHAPES of them
+key_subscribers = 16    # rows of the platform table key_subscribers (core/input; KEY_SUBSCRIBER_SLOTS of key_subscribers.h, checked by tools/nx/key-abi.mjs)
+machine_type_rows = 16  # rows of the platform table machine_types, from the first run-time type (core/rows). The first `machine_rows` of them are the run-time types the DSP has voice rows for; the others are gap rows until Phase 2 gives them voice rows
+shortcut_bindings = 16  # key bindings of all modules together in the shortcuts service (at most `[limits.max] shortcut_bindings` of sdk/sdk.toml, its array size)
 
 # The reservation of the parameter table (runtime/platform/rows): the image makes room, the loaded services fill their blocks. The platform knows
 # the blocks by number only: `owner` is the number a service finds its block by, the rows are `per` times the `[limits]` key `limit`, `template` the

@@ -8,8 +8,13 @@
 |
 | Segment chain at pk_segs (the end of the stock MAIN OS image), all words big endian, 4-byte aligned:
 |     [u32 len][u32 dest][u32 bss] [payload: len bytes]      repeated
+|     [u32 0xfffffffe][u32 dest][u32 row][u32 bytes]         a fill record (see below)
 |     [u32 0xffffffff]                                        end
 | len and bss are multiples of 4. d0, d1, a0 and a1 are free at this point of the reset code.
+|
+| A fill record builds rows that the image does not store: `bytes` bytes at `dest` (a hole the segment before zeroed as its bss) become
+| copies of the `row` bytes before `dest` (a row of a table, kept in the segment). Both are multiples of 4. It runs here, before any
+| reader of the table, the caches and the interrupts, so no task sees a free row half built.
 
     .text
     .globl pk_loader
@@ -18,7 +23,9 @@ pk_loader:
 1:  move.l  (%a0)+,%d0              | payload bytes, or 0xffffffff at the end
     addq.l  #1,%d0
     beq.s   4f
-    subq.l  #1,%d0
+    addq.l  #1,%d0
+    beq.s   6f                      | a fill record
+    subq.l  #2,%d0
     movea.l (%a0)+,%a1              | destination
     move.l  (%a0)+,%d1              | bss bytes behind the payload
     lsr.l   #2,%d0
@@ -31,6 +38,16 @@ pk_loader:
 5:  clr.l   (%a1)+
     subq.l  #1,%d1
     bne.s   5b
+    bra.s   1b
+6:  movea.l (%a0)+,%a1              | dest of the hole
+    move.l  (%a0)+,%d1              | row bytes
+    neg.l   %d1
+    move.l  (%a0)+,%d0              | hole bytes
+    lsr.l   #2,%d0
+    beq.s   1b
+7:  move.l  (%a1,%d1.l),(%a1)+      | the long one row back
+    subq.l  #1,%d0
+    bne.s   7b
     bra.s   1b
 4:  jsr     pk_copy_helper
     jsr     pk_clear_helper

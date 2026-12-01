@@ -18,7 +18,8 @@ dkrt-abi = { path = "../../abi" }
 dkrt-fit = { path = "../../fit" }
 dkrt-link = { path = "../../link" }
 dkrt-lifecycle = { path = "../../lifecycle" }
-dkneeds = { path = "../../../../packages/dkneeds" }
+dkrt-tables = { path = "../../tables" }
+dkheader = { path = "../../../../packages/dkheader" }
 dkfw = { path = "../../../../ports/bindings/rs" }
 
 [dev-dependencies]

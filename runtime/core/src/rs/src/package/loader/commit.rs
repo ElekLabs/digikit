@@ -168,7 +168,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return Err(E_FORMAT); // a service wrote another size than it measured
             }
             wr32(b.ptr, 0x444b_5247);
-            wr32(b.ptr.add(4), 1);
+            wr32(b.ptr.add(4), dkrt_abi::regcheck::VERSION);
             wr32(b.ptr.add(8), self.p.device_id());
             wr32(b.ptr.add(12), count);
             // check before anything of the module's rows is declared: a refusal leaves everything as it was
@@ -233,8 +233,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// The hash of the service that provider `j` provides (its PROVIDES item), 0 when unknown.
     pub(crate) unsafe fn provided_hash(&self, j: usize) -> u32 {
-        match Keys::parse(self.found.table(j)) {
-            Ok(k) => k.words(dkneeds::keys::tag::PROVIDES, 0).map_or(0, |w| w.0),
+        match PackageHeader::parse(self.found.table(j)) {
+            Ok(k) => k.words(dkheader::tag::PROVIDES, 0).map_or(0, |w| w.0),
             Err(_) => 0,
         }
     }

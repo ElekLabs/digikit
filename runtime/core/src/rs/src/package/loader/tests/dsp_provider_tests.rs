@@ -4,7 +4,7 @@
 use super::*;
 use crate::fake_platform::PlatformCall;
 use crate::package::cleanup_tests as link_script;
-use dkneeds::keys::{name_hash, Slot, Table};
+use dkheader::{name_hash, Slot, Table};
 use dkrt_lifecycle::PackageId;
 
 const SLOT_NAME: &str = "voice_render";
@@ -43,8 +43,8 @@ fn service_file_dsp(table: &Table, dsp: &[u8]) -> Vec<u8> {
     }
     let off = v.len() as u32;
     v.extend_from_slice(dsp);
-    put(&mut v, dkneeds::H_DSP_OFF, off);
-    put(&mut v, dkneeds::H_DSP_SIZE, dsp.len() as u32);
+    put(&mut v, dkheader::H_DSP_OFF, off);
+    put(&mut v, dkheader::H_DSP_SIZE, dsp.len() as u32);
     seal(&mut v);
     v
 }
@@ -55,7 +55,7 @@ fn dsp_provider_file() -> Vec<u8> {
     let slots = SLOTS.get_or_init(|| {
         [Slot {
             id: name_hash(SLOT_NAME),
-            flags: dkneeds::keys::SLOT_DSP,
+            flags: dkheader::SLOT_DSP,
             entry: 0,
         }]
     });

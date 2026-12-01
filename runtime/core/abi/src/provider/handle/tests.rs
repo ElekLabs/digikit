@@ -136,7 +136,7 @@ fn a_part_that_was_not_adopted_answers_with_the_old_default() {
         assert_eq!(h.cap(core, 1), None);
         assert_eq!(h.table_check(core, 0, &mut TableFault::default()), 0);
         assert_eq!(h.attribute(core, 1, 2), None);
-        assert_eq!(h.query(1, &[], &mut []), dkrt_sdk::E_MISSING);
+        assert_eq!(h.query(core, 1, &[], &mut []), dkrt_sdk::E_MISSING);
         let mut want = 0;
         assert!(h.dsp_row_step(core, 0, &mut want, true).is_none());
     }

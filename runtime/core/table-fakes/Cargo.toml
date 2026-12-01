@@ -1,0 +1,13 @@
+[package]
+name = "dkrt-table-fakes"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Host-test fakes of the platform tables: the row writer that records every write (FakeRows), the UI-pass clock (FakeClock) and the table contract cases run against the real PlatformTable. Test code only, below dkrt-test-support"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+dkrt-abi = { path = "../abi" }
+dkrt-tables = { path = "../tables" }

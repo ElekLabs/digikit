@@ -36,11 +36,15 @@ impl ServiceTable {
             core: core as *const C as *const c_void,
         }
     }
-    /// The length of a record of `kind` (the whole record, header included) and the row that owns it; `None` when no service owns the kind.
+    /// The length of a record of local kind `kind` of `service` (the whole record, header included) and the row that owns it; `None` when that service has no such kind.
     #[inline]
-    fn owns(&self, kind: u32) -> Option<(ProviderHandle, u32)> {
+    fn owns(&self, service: u32, kind: u32) -> Option<(ProviderHandle, u32)> {
         let mut i = 0;
         while i < self.rows.len() {
+            if self.rows[i].name() != service {
+                i += 1;
+                continue;
+            }
             let kinds = unsafe { self.rows[i].kinds() };
             let mut k = 0;
             while k < kinds.len() {
@@ -53,15 +57,15 @@ impl ServiceTable {
         }
         None
     }
-    /// The row that owns record kind `kind`.
+    /// The row that owns local record kind `kind` of `service`.
     #[inline]
-    pub fn owner(&self, kind: u32) -> Option<ProviderHandle> {
-        self.owns(kind).map(|(row, _)| row)
+    pub fn owner(&self, service: u32, kind: u32) -> Option<ProviderHandle> {
+        self.owns(service, kind).map(|(row, _)| row)
     }
-    /// The length of a record of `kind` (the whole record, header included); `None` when no service owns the kind.
+    /// The length of a record of local kind `kind` of `service` (the whole record, header included); `None` when that service has no such kind.
     #[inline]
-    pub fn len(&self, kind: u32) -> Option<u32> {
-        self.owns(kind).map(|(_, len)| len)
+    pub fn len(&self, service: u32, kind: u32) -> Option<u32> {
+        self.owns(service, kind).map(|(_, len)| len)
     }
     #[inline]
     pub unsafe fn check(&self, step: u32, c: &CheckCtx) -> i32 {
@@ -108,9 +112,20 @@ impl ServiceTable {
         OK
     }
     #[inline]
-    pub unsafe fn apply_record(&self, kind: u32, body: *const u8, c: &ApplyCtx) -> i32 {
+    pub unsafe fn apply_record(
+        &self,
+        service: u32,
+        kind: u32,
+        body: *const u8,
+        c: &ApplyCtx,
+    ) -> i32 {
         let mut i = 0;
         while i < self.rows.len() {
+            // a kind number is local to its service: only the row of the service that owns the record sees it
+            if self.rows[i].name() != service {
+                i += 1;
+                continue;
+            }
             let r = self.rows[i].apply_record(self.core, kind, body, c);
             if r != OK {
                 return r;

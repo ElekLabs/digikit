@@ -5,7 +5,7 @@ use dkrt_sdk::{E_SEL_COUNT, SEL_MAX};
 #[inline]
 pub unsafe fn path_hash(path: *const u8) -> u32 {
     let n = crate::mem::cstr_len(path, 64);
-    let h = dkneeds::keys::name_hash_bytes(core::slice::from_raw_parts(path, n));
+    let h = dkheader::name_hash_bytes(core::slice::from_raw_parts(path, n));
     if h == 0 {
         1
     } else {
