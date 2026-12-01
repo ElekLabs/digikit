@@ -275,6 +275,10 @@ fn analog_rows_set_the_amount_and_the_virtual_voices() {
     pick_choice(7);
     assert_eq!(unsafe { fk_vcm_of(1) }, 0x88, "8 BACKTRACK");
     assert_eq!(labels()[1], "TRACK 2 8 BACKTRACK");
+    press_yes(1);
+    pick_choice(8);
+    assert_eq!(unsafe { fk_vcm_of(1) }, 0x46, "RANDOM");
+    assert_eq!(labels()[1], "TRACK 2 RANDOM");
 }
 
 #[test]

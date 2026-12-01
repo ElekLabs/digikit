@@ -8,7 +8,7 @@
 
 /* Key 0..15: the VOICES of that track; val 1..16 sets it, another value changes nothing; returns the old count (1 to 16). Key 16..31: the PARA of
       track key - 16; val 0..4 (VP_PARA_*) sets it; returns the old mode. Key 32..47: the ANALOG of track key - 32 (0..127). Key 48..63: the virtual
-   voices of track key - 48: 4, 5, 6 or 8, | 0x80 for BACKTRACK. Key 64: ANALOG of every track (returns track 1's old value). RAM only, VOICES 1,
+   voices of track key - 48: 4, 5, 6 or 8, | 0x80 for BACKTRACK or | 0x40 for RANDOM. Key 64: ANALOG of every track (returns track 1's old value). RAM only, VOICES 1,
    PARA OFF, ANALOG 0 and 6 round-robin voices at every boot. Other keys return 0. */
 uint32_t voice_pool_ctl(uint32_t key, uint32_t val)
 {
@@ -19,8 +19,9 @@ uint32_t voice_pool_ctl(uint32_t key, uint32_t val)
         return old;
     }
     if (key >= 48u && key < 64u) {
-        uint32_t t = key - 48u, old = vp_vcm_count(t) | (vp_vcm[t] & VP_VCM_BACKTRACK),
-                 n = val & 0x7fu;
+        uint32_t t = key - 48u,
+                 old = vp_vcm_count(t) | (vp_vcm[t] & (VP_VCM_BACKTRACK | VP_VCM_RANDOM)),
+                 n = val & 0x3fu;
         if (val <= 0xffu && (n == 4u || n == 5u || n == 6u || n == 8u))
             vp_vcm[t] = (uint8_t)val;
         return old;

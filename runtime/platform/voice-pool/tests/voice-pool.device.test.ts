@@ -609,7 +609,7 @@ async function step(rt: Rt, v: number): Promise<number> {
 }
 
 test(
-  'DT2 1.17 ANALOG: 0 is the stock frame, fixed offsets per virtual voice in round robin and backtrack, the drift, with the pool and PARA',
+  'DT2 1.17 ANALOG: 0 is the stock frame, fixed offsets per virtual voice in round robin and backtrack, the drift, with the pool and PARA, fresh offsets per note in RANDOM',
   async () => {
     const rt = await loadSines('analog');
     const report: Record<string, unknown> = {};
@@ -716,10 +716,37 @@ test(
     await notes(rt, 1, [60, 72, 61], false);
     await rt.ui.wait({ ms: 200, why: 'the releases' });
 
-    // 5. ANALOG 0 again: the stock words, no fine pitch.
-    await ctl(rt, 'vp_analog', 0, 0);
+    // 4b. RANDOM (0x40; the count is ignored): every note draws its own offsets, each within the span of the profiles.
     await setPara(rt, 0, PARA.off);
     await setVoices(rt, 0, 1);
+    await ctl(rt, 'vp_vcm', 0, 0x46);
+    const drawn: { freq: number; env: number; vol: number; drive: number; fine: number }[] = [];
+    for (let i = 0; i < 12; i++) {
+      await settle(60);
+      const k = (await pool(rt)).log.at(-1)!.slot; // the slots of the sections above are still in their release: the note takes any of them
+      drawn.push({ freq: await sound(rt, k, 0x22), env: await sound(rt, k, 0x26), vol: await sound(rt, k, 0x50), drive: await sound(rt, k, 0x5c), fine: await fine(rt, k) });
+      await sendNoteOff(rt, 1, 60);
+      await rt.ui.wait({ ms: 30, why: 'off' });
+    }
+    report.random = drawn;
+    console.log(`VPRANDOM ${JSON.stringify(drawn)}`);
+    const within = (v: number, b: number, span: number[], what: string) => {
+      expect(v, `RANDOM: ${what} not under the span`).toBeGreaterThanOrEqual(clamp(b + Math.min(...span)));
+      expect(v, `RANDOM: ${what} not over the span`).toBeLessThanOrEqual(clamp(b + Math.max(...span)));
+    };
+    for (const x of drawn) {
+      within(x.freq, base.freq, PROFILE.cutoff, 'cutoff');
+      within(x.env, base.env, PROFILE.env, 'env amount');
+      within(x.vol, base.vol, PROFILE.level, 'level');
+      within(x.drive, base.drive, PROFILE.drive, 'drive');
+      expect(x.fine, 'RANDOM: pitch not under the span (and the drift)').toBeGreaterThanOrEqual(Math.min(...PROFILE.cents) - 45);
+      expect(x.fine, 'RANDOM: pitch not over the span (and the drift)').toBeLessThanOrEqual(Math.max(...PROFILE.cents) + 45);
+    }
+    expect(new Set(drawn.map((x) => x.drive)).size, 'RANDOM: the drive differs from note to note (the cutoff is clamped at its top)').toBeGreaterThanOrEqual(10);
+    expect(new Set(drawn.map((x) => x.fine)).size, 'RANDOM: the pitch differs from note to note').toBeGreaterThanOrEqual(10);
+
+    // 5. ANALOG 0 again (still RANDOM): the stock words, no fine pitch.
+    await ctl(rt, 'vp_analog', 0, 0);
     await settle(60);
     const off = { freq: await sound(rt, 0, 0x22), vol: await sound(rt, 0, 0x50), magic: await sound(rt, 0, 0x14), step: await step(rt, 0) };
     report.off = off;
@@ -728,6 +755,7 @@ test(
     expect(off.vol, 'ANALOG 0: the stock level').toBe(base.vol);
     expect(off.magic, 'ANALOG 0: no words for the DSP').toBe(base.magic);
     expect(off.step, 'ANALOG 0: the stock step').toBe(base.step);
+    await ctl(rt, 'vp_vcm', 0, 6);
     record(kit.artifacts, 'voice-pool-analog', report);
     console.log(`VPANALOG ${JSON.stringify(report)}`);
     await rt.session.expectNoFault('ANALOG');

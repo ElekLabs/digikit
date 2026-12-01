@@ -1,7 +1,8 @@
 /* core/voice-pool: ANALOG, voice component modelling (docs/plans/voice-pool.md section 8; the method of voicecomponentmodeling.com).
    Each track has x virtual voices (4, 5, 6 or 8; default 6), each with a fixed, curated set of component offsets: most near nominal, one or two
    further off, as in VCM's Memorymoog model. A note takes the next virtual voice (round robin, wrapping at x) or the lowest one its track does not
-   hold (BACKTRACK, Jupiter-8 style). ANALOG (0..127 per track) scales every offset linearly; 0 is the stock frame. Offsets: pitch (at most about
+   hold (BACKTRACK, Jupiter-8 style). RANDOM ignores x: each note draws fresh offsets, every one uniform within the span the profiles below cover.
+   ANALOG (0..127 per track) scales every offset linearly; 0 is the stock frame. Offsets: pitch (at most about
    10 cents) and a pitch error that grows across the keyboard, filter cutoff, filter envelope amount and its attack, decay and release, the amp
    envelope, the level and the drive; plus a slow drift of the pitch, under 1 cent in all at 127 (VCM's measured VCO jitter). The pitch goes to
    the DSP as a fine offset (src/dsp/para.s scales the voice's step), the rest are added to the slot's sound block words. */
@@ -12,8 +13,11 @@
 #pragma GCC optimize("no-jump-tables", "no-tree-loop-distribute-patterns")
 
 uint8_t vp_analog[16]; /* ANALOG per track, 0..127 */
-uint8_t vp_vcm[16];    /* virtual voices (4, 5, 6, 8; 0 = 6) | VP_VCM_BACKTRACK */
+uint8_t vp_vcm[16];    /* virtual voices (4, 5, 6, 8; 0 = 6) | VP_VCM_BACKTRACK or VP_VCM_RANDOM */
 static uint8_t g_rr[16];
+/* RANDOM: a note's "virtual voice" is one of 32 per track that holds its draw (the seed of its offsets); the PRNG is a xorshift. */
+static uint32_t g_seed[16][32];
+static uint32_t g_rng; /* zero at the boot, as the module's other state */
 
 /* The profiles of the eight virtual voices at ANALOG 127, in 1/256 knob steps (the words are knob << 8), the pitch in 1/100 cent. Voice 0 is
    nominal; 5 and 7 are the outliers. */
@@ -53,8 +57,30 @@ uint32_t vp_vcm_count(uint32_t t)
     return n == 4 || n == 5 || n == 8 ? n : 6;
 }
 
-static const profile *prof(uint32_t t, uint32_t vv)
+static uint32_t xorshift(uint32_t x)
 {
+    x ^= x << 13;
+    x ^= x >> 17;
+    return x ^ x << 5;
+}
+
+/* RANDOM's spans: each parameter's lowest and highest offset in PROFILES. */
+static const int16_t LO[8] = {-1000, -360, -1075, -384, -486, -563, -461, 0};
+static const int16_t HI[8] = {590, 280, 742, 717, 666, 410, 128, 1024};
+
+static const profile *prof(uint32_t t, uint32_t vv, profile *tmp)
+{
+    if (vp_vcm[t] & VP_VCM_RANDOM) {
+        uint32_t x = g_seed[t][vv & 31u];
+        if (!x) /* a note from before RANDOM was picked: no draw yet */
+            x = (vv + 1u) * 0x9e3779b9u;
+        int16_t *o = &tmp->cents;
+        for (uint32_t i = 0; i < 8; i++) {
+            x = xorshift(x);
+            o[i] = (int16_t)(LO[i] + (int32_t)(((x >> 16) * (uint32_t)(HI[i] - LO[i] + 1)) >> 16));
+        }
+        return tmp;
+    }
     uint32_t n = vp_vcm_count(t);
     uint32_t set = n == 4 ? 0 : n == 5 ? 1 : n == 8 ? 3 : 2;
     return &PROFILES[SETS[set][vv % n]];
@@ -63,6 +89,16 @@ static const profile *prof(uint32_t t, uint32_t vv)
 /* The virtual voice of a new note of `t`; `held` has bit i set for each virtual voice the track's sounding notes hold. */
 uint32_t vp_analog_assign(uint32_t t, uint32_t held)
 {
+    if (vp_vcm[t] &
+        VP_VCM_RANDOM) { /* the next of the 32 that no held note holds, with a fresh draw */
+        uint32_t vv = g_rr[t] & 31u;
+        for (uint32_t i = 0; i < 31 && (held >> vv & 1); i++)
+            vv = (vv + 1) & 31u;
+        g_rr[t] = (uint8_t)((vv + 1) & 31u);
+        g_rng = xorshift(g_rng ^ 0x2545f491u);
+        g_seed[t][vv] = g_rng;
+        return vv;
+    }
     uint32_t n = vp_vcm_count(t);
     if (vp_vcm[t] & VP_VCM_BACKTRACK) {
         for (uint32_t i = 0; i < n; i++)
@@ -89,7 +125,8 @@ int32_t vp_analog_cents(uint32_t t, uint32_t vv, uint32_t pn, uint32_t now)
     uint32_t a = vp_analog[t];
     if (!a)
         return 0;
-    const profile *p = prof(t, vv);
+    profile tmp;
+    const profile *p = prof(t, vv, &tmp);
     int32_t c = p->cents + (p->keytrack * ((int32_t)pn - 60)) / 60;
     /* drift: two slow sines per virtual voice (about 0.07 and 0.2 Hz at 1500 blocks a second), 25 + 20 hundredths of a cent at 127: under 1 cent
        from the lowest to the highest */
@@ -116,7 +153,8 @@ void vp_analog_sound(uint32_t t, uint32_t vv, volatile uint8_t *snd)
     int32_t a = vp_analog[t];
     if (!a)
         return;
-    const profile *p = prof(t, vv);
+    profile tmp;
+    const profile *p = prof(t, vv, &tmp);
     add(snd, 0x22, p->cutoff * a / 127); /* FREQ */
     add(snd, 0x26, p->env * a / 127);    /* ENV depth */
     add(snd, 0x2a, p->fenv * a / 127);   /* FLTR ATK */

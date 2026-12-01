@@ -693,12 +693,14 @@ static uint32_t
     g_voices_ctl; /* voice_pool_info word 0: the module's switch, ctl(track, count); 0 without the module */
 static int g_voices_read;
 static dk_ui_menu *g_voices, *g_para, *g_analog, *g_vcm;
-/* ANALOG of the 16 tracks (0..127) and of ALL, the virtual voices of each track (4, 5, 6, 8 | 0x80 BACKTRACK; core/voice-pool). Read by the proofs. */
+/* ANALOG of the 16 tracks (0..127) and of ALL, the virtual voices of each track (4, 5, 6, 8 | 0x80 BACKTRACK, or 0x46 RANDOM; core/voice-pool). Read by the proofs. */
 int32_t DK_ANALOG[17];
 int32_t DK_VCM[16];
-static const char *const g_vcm_names[8] = {
-    "4 RR", "5 RR", "6 RR", "8 RR", "4 BACKTRACK", "5 BACKTRACK", "6 BACKTRACK", "8 BACKTRACK"};
-static const uint8_t g_vcm_codes[8] = {4, 5, 6, 8, 0x84, 0x85, 0x86, 0x88};
+#define VCM_N 9
+static const char *const g_vcm_names[VCM_N] = {"4 RR",        "5 RR",        "6 RR",
+                                               "8 RR",        "4 BACKTRACK", "5 BACKTRACK",
+                                               "6 BACKTRACK", "8 BACKTRACK", "RANDOM"};
+static const uint8_t g_vcm_codes[VCM_N] = {4, 5, 6, 8, 0x84, 0x85, 0x86, 0x88, 0x46};
 /* PARA of the 16 tracks (core/voice-pool VP_PARA_*: OFF, TIME, TIME RTRG, DIST, DIST RTRG). Read by the proofs. */
 int32_t DK_PARA[16];
 static const char *const g_para_names[5] = {"OFF", "TIME", "TIME RTRG", "DIST", "DIST RTRG"};
@@ -737,7 +739,7 @@ static void voices_load(void)
     uint8_t c[16] = {0};
     ok = dk_app_settings_get(VCM_KEY, c, 16) == 16;
     for (uint32_t t = 0; t < 16; t++) {
-        uint32_t n = c[t] & 0x7f;
+        uint32_t n = c[t] & 0x3f;
         DK_VCM[t] = ok && (n == 4 || n == 5 || n == 6 || n == 8) ? c[t] : 6;
         DK_CALL_VOICES(g_voices_ctl, 48 + t, (uint32_t)DK_VCM[t]);
     }
@@ -788,7 +790,7 @@ static void fill_analog(dk_ui_menu *m, void *ctx)
 static void vcm_done(void *ctx, int32_t index)
 {
     uint32_t t = (uint32_t)(uintptr_t)ctx;
-    if (t > 15 || index < 0 || index > 7)
+    if (t > 15 || index < 0 || index >= VCM_N)
         return;
     DK_VCM[t] = g_vcm_codes[index];
     if (g_voices_ctl)
@@ -805,24 +807,24 @@ static void vcm_pick(void *ctx, int32_t value)
 {
     (void)value;
     if ((uintptr_t)ctx < 16)
-        dk_ui_choice(g_ui, "ANALOG VOICES", g_vcm_names, 8, vcm_done, ctx);
+        dk_ui_choice(g_ui, "ANALOG VOICES", g_vcm_names, VCM_N, vcm_done, ctx);
 }
 
-/* One row per track: TRACK n, its virtual voices and their order (RR or BACKTRACK); YES picks. */
+/* One row per track: TRACK n, its virtual voices and their order (RR or BACKTRACK), or RANDOM; YES picks. */
 static void fill_vcm(dk_ui_menu *m, void *ctx)
 {
     (void)ctx;
     static char rows[16][24];
     for (uint32_t t = 0; t < 16; t++) {
         uint32_t i = 0;
-        while (i < 8 && g_vcm_codes[i] != (uint8_t)DK_VCM[t])
+        while (i < VCM_N && g_vcm_codes[i] != (uint8_t)DK_VCM[t])
             i++;
         txt x;
         t_init(&x);
         t_s(&x, "TRACK ");
         t_num(&x, t + 1);
         t_s(&x, " ");
-        t_s(&x, g_vcm_names[i < 8 ? i : 2]);
+        t_s(&x, g_vcm_names[i < VCM_N ? i : 2]);
         uint32_t j = 0;
         for (; j + 1 < sizeof rows[0] && x.b[j]; j++)
             rows[t][j] = x.b[j];
