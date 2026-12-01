@@ -233,10 +233,11 @@ function buildMachineUncached(sp: MachineSpec, withoutSpans: boolean): MachineBu
   inits.push({ address: addr, bytes: new Uint8Array(512), bss: true });
   layout.own.at(-1)!.push({ address: addr, bytes: 512 });
   addr += 512;
+  // 29 words, zero as core/dsp-link's are at load: the dispatch reads the pair's envelope words (25 .. 28) and the per-slot words after every render
   data._dk_para = addr;
-  inits.push({ address: addr, bytes: new Uint8Array(100), bss: true });
-  layout.own.at(-1)!.push({ address: addr, bytes: 100 });
-  addr += 100;
+  inits.push({ address: addr, bytes: new Uint8Array(116), bss: false });
+  layout.own.at(-1)!.push({ address: addr, bytes: 116 });
+  addr += 116;
   if (addr > DATA_END)
     throw new ConformError(
       `${sp.module}: data symbols need 0x${(addr - DATA_BASE).toString(16)} bytes of L2, 0x${(DATA_END - DATA_BASE).toString(16)} are free`,
