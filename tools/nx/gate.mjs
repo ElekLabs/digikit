@@ -1,5 +1,5 @@
 // Scheduling policy only: native Nx still owns task dependencies and cache inputs.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -177,6 +177,31 @@ export const baseArgs = (env = process.env) => [
   ...(env.DIGI_GATE_HEAD ? ['--head', env.DIGI_GATE_HEAD] : []),
 ];
 
+// Runs a command to its end and gives its exit status. With a tag its output is read line by line and each line
+// gets the `[tag] ` prefix, so two commands that run at once stay readable; without one it inherits the terminal.
+export function spawnTagged(file, fileArgs, env, tag) {
+  return new Promise((done, fail) => {
+    const child = spawn(file, fileArgs, { stdio: tag ? ['inherit', 'pipe', 'pipe'] : 'inherit', env });
+    child.on('error', fail);
+    if (tag) {
+      for (const [stream, out] of [
+        [child.stdout, process.stdout],
+        [child.stderr, process.stderr],
+      ]) {
+        let rest = '';
+        stream.setEncoding('utf8');
+        stream.on('data', (chunk) => {
+          const lines = (rest + chunk).split('\n');
+          rest = lines.pop();
+          if (lines.length) out.write(lines.map((l) => `[${tag}] ${l}\n`).join(''));
+        });
+        stream.on('end', () => rest && out.write(`[${tag}] ${rest}\n`));
+      }
+    }
+    child.on('close', (status) => done(status ?? 1));
+  });
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let args = process.argv.slice(2);
   let allAffected = false;
@@ -293,63 +318,87 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   // The committed objects at the start: a change during the run fails the gate (object-state.mjs).
   const objectsAtStart = tier && !explain ? objectState('.') : undefined;
   const objectsMoved = () => (objectsAtStart ? changedObjects(objectsAtStart, objectState('.')) : []);
-  for (const command of [...commands, ...(ownedCommand ? [ownedCommand] : [])]) {
+  // The host commands run one after the other. The device command (guard and rig preflight first, inside it) runs at
+  // the same time as that chain, so the emulators fill the machine while the host tasks wind down; the emulator slots
+  // (emu-slot.mjs) admit one only when its cores are idle, so the two never oversubscribe the machine. Both always run
+  // to the end: a failure in one does not stop the other, and the exit status is the first failure found.
+  const concurrent = Boolean(ownedCommand) && !explain;
+  const results = [];
+  const runCommand = async (command) => {
     const isArea = command === ownedCommand;
     const [file, fileArgs] = isArea ? command : wrap(styled(command));
-    console.log(`gate: ${file} ${fileArgs.join(' ')}`);
+    const tag = concurrent ? (isArea ? 'device' : 'host') : '';
+    const say = (text) => console.log(tag ? `[${tag}] ${text}` : text);
+    say(`gate: ${file} ${fileArgs.join(' ')}`);
     const startedAt = Date.now();
     // A tier run keeps its trace in out/runs/gate/<stamp>/: Nx's task profile and the emulator slot waits.
     // NX_PROFILE is joined to the cwd by Nx, so it is passed relative.
     let traceDir;
     const env = { ...process.env };
     if (tier && !explain) {
-      traceDir = resolve('out/runs/gate', new Date(startedAt).toISOString().replace(/[:.]/g, '-'));
+      traceDir = resolve(
+        'out/runs/gate',
+        new Date(startedAt).toISOString().replace(/[:.]/g, '-') + (tag ? `-${tag}` : ''),
+      );
       mkdirSync(traceDir, { recursive: true });
       env.NX_PROFILE = relative(process.cwd(), `${traceDir}/nx-profile.json`);
       env.DIGI_TRACE_DIR = traceDir;
-      console.log(`gate: trace dir ${traceDir}`);
+      say(`gate: trace dir ${traceDir}`);
     }
     // Device-test runs record their reads under <trace dir>/reads; the comparison below reports the uncovered ones.
     const recording = traceDir ? readAuditRecording(traceDir, process.env) : undefined;
     if (recording) Object.assign(env, recording.env);
-    const result = spawnSync(file, fileArgs, { stdio: 'inherit', env });
-    if (result.error) throw result.error;
+    const status = await spawnTagged(file, fileArgs, env, tag);
     let auditFailed = false;
     if (recording) {
       const mode = readAuditMode(process.env);
       const compare = readAuditComparison(recording, mode);
       if (compare) {
-        console.log(`gate: read audit of the device-test reads (${mode === 'fail' ? 'failing' : 'report only'})`);
+        say(`gate: read audit of the device-test reads (${mode === 'fail' ? 'failing' : 'report only'})`);
         // report only: neither a gap nor a crash of the comparison fails the gate or skips what follows
         const status = spawnSync('node', compare, { stdio: 'inherit' }).status;
-        if (status !== 0 && mode !== 'fail') console.log(`gate: read audit exited ${status} (report only, ignored)`);
+        if (status !== 0 && mode !== 'fail') say(`gate: read audit exited ${status} (report only, ignored)`);
         auditFailed = mode === 'fail' && status !== 0;
       }
     }
-    if (tier && !explain) {
-      // Nx records the run in its task history when the command ends; the durations come from there.
-      try {
-        console.log(`gate: this run, from the Nx task history\n${report(readRuns(startedAt))}`);
-      } catch (error) {
-        console.log(`gate: no task history (${error.message})`);
-      }
-      try {
-        console.log(traceSummary(traceDir));
-      } catch (error) {
-        console.log(`gate: no trace summary (${error.message})`);
-      }
-      try {
-        console.log(retrySummary(traceDir));
-      } catch (error) {
-        console.log(`gate: no retry summary (${error.message})`);
+    results.push({ status, auditFailed, startedAt, traceDir, tag });
+    return status === 0 && !auditFailed;
+  };
+  const hostChain = async () => {
+    for (const command of commands) if (!(await runCommand(command)) && !concurrent) return false;
+    return true;
+  };
+  if (concurrent) await Promise.all([hostChain(), runCommand(ownedCommand)]);
+  else if ((await hostChain()) && ownedCommand) await runCommand(ownedCommand);
+  // The summaries after the run. The Nx task history is per workspace: when the two chains overlap it holds both, so it prints once, from the first start.
+  if (tier && !explain && results.length) {
+    const first = Math.min(...results.map((r) => r.startedAt));
+    // Nx records the run in its task history when the command ends; the durations come from there.
+    try {
+      console.log(`gate: this run, from the Nx task history\n${report(readRuns(first))}`);
+    } catch (error) {
+      console.log(`gate: no task history (${error.message})`);
+    }
+    for (const r of results) {
+      if (!r.traceDir) continue;
+      for (const [summary, what] of [
+        [traceSummary, 'trace summary'],
+        [retrySummary, 'retry summary'],
+      ]) {
+        try {
+          console.log((r.tag ? `[${r.tag}] ` : '') + summary(r.traceDir));
+        } catch (error) {
+          console.log(`gate: no ${what} (${error.message})`);
+        }
       }
     }
-    const moved = objectsMoved();
-    if (moved.length) {
-      console.error(objectChangeMessage(moved));
-      process.exit(1);
-    }
-    if (result.status !== 0) process.exit(result.status ?? 1);
-    if (auditFailed) process.exit(1);
   }
+  const moved = objectsMoved();
+  if (moved.length) {
+    console.error(objectChangeMessage(moved));
+    process.exit(1);
+  }
+  const bad = results.find((r) => r.status !== 0);
+  if (bad) process.exit(bad.status ?? 1);
+  if (results.some((r) => r.auditFailed)) process.exit(1);
 }
