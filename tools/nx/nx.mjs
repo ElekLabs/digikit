@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { MODE_CORES, budget, nextestThreads, workCores } from './resources.mjs';
+import { MODE_CORES, NARROW_RUN, budget, idleCores, nextestThreads, reserve, workCores } from './resources.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
 
@@ -99,7 +99,7 @@ export function compactArgs(args, env) {
   return [...args.slice(0, at), '--output-style=static-failures-only', ...args.slice(at)];
 }
 
-function main() {
+async function main() {
   const args = process.argv.slice(2);
   const cwd = process.cwd();
   let b;
@@ -121,7 +121,19 @@ function main() {
   env.DIGI_JOBS ??= String(b.jobs);
   env.CARGO_BUILD_JOBS ??= String(b.budget);
   try {
-    env.NEXTEST_TEST_THREADS ??= String(nextestThreads(b.budget, runSize(args), process.env.DIGI_NEXTEST_THREADS));
+    if (env.NEXTEST_TEST_THREADS === undefined) {
+      // A narrow run decides to take the machine only when its idle cores say so (nextestThreads); a wide run needs no sample.
+      const size = runSize(args);
+      const sampled =
+        size <= NARROW_RUN &&
+        !process.env.DIGI_NEXTEST_THREADS &&
+        runsTasks(args) &&
+        targetsOf(args).some((target) => target.startsWith('rust-tests'));
+      const idle = sampled ? await idleCores() : undefined;
+      env.NEXTEST_TEST_THREADS = String(
+        nextestThreads(b.budget, size, process.env.DIGI_NEXTEST_THREADS, { idle, keep: sampled ? reserve() : 0 }),
+      );
+    }
   } catch (error) {
     console.error(`nx: ${error.message}`);
     process.exit(2);
@@ -191,4 +203,4 @@ function main() {
   });
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

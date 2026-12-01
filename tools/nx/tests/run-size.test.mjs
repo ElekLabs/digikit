@@ -22,6 +22,20 @@ describe('runSize', () => {
   });
 });
 
+describe('nextestThreads with idle cores', () => {
+  it('caps a narrow run by the idle cores minus the reserve, with a floor of two', () => {
+    expect(nextestThreads(12, 1, undefined, { idle: 11.6, keep: 4 })).toBe(7);
+    expect(nextestThreads(12, 1, undefined, { idle: 20, keep: 4 })).toBe(12);
+    expect(nextestThreads(12, 1, undefined, { idle: 3, keep: 4 })).toBe(2);
+    expect(nextestThreads(12, 2, undefined, { idle: 6, keep: 0 })).toBe(6);
+    expect(nextestThreads(12, 2, undefined, { idle: 5.9, keep: 0 })).toBe(5);
+  });
+  it('lets the override win and leaves a wide run at two', () => {
+    expect(nextestThreads(12, 1, '9', { idle: 0, keep: 4 })).toBe(9);
+    expect(nextestThreads(12, 50, undefined, { idle: 30, keep: 0 })).toBe(2);
+  });
+});
+
 describe('nextestThreads', () => {
   it('gives a narrow run its share of the budget', () => {
     expect(nextestThreads(12, 1)).toBe(12);

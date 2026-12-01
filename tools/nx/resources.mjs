@@ -98,10 +98,12 @@ export function budget(work, override) {
 // Nextest threads of one Rust test task, by the size of the run. A run of at most NARROW_RUN tasks has the machine
 // to itself and splits the budget between them; a wide run keeps WIDE_THREADS (many tasks share the budget).
 // `tasks` is the launcher's estimate from the invocation (nx.mjs runSize), Infinity when it cannot tell.
+// `idle` (idle cores at decision time) and `keep` (the reserve) cap the narrow count: two sessions' narrow runs would otherwise each
+// take the whole budget (the benchlock is shared, so they overlap); the count never goes below WIDE_THREADS.
 // DIGI_NEXTEST_THREADS (positive integer) overrides.
 export const WIDE_THREADS = 2;
 export const NARROW_RUN = 3;
-export function nextestThreads(b, tasks, override) {
+export function nextestThreads(b, tasks, override, { idle, keep = 0 } = {}) {
   if (override !== undefined && override !== '') {
     const n = Number(override);
     if (!Number.isInteger(n) || n < 1)
@@ -109,7 +111,9 @@ export function nextestThreads(b, tasks, override) {
     return n;
   }
   if (!Number.isFinite(tasks) || tasks > NARROW_RUN) return WIDE_THREADS;
-  return Math.max(WIDE_THREADS, Math.floor(b / Math.max(1, tasks)));
+  const share = Math.floor(b / Math.max(1, tasks));
+  const free = idle === undefined ? Infinity : Math.floor(idle - keep);
+  return Math.max(WIDE_THREADS, Math.min(share, free));
 }
 
 // Dry computation: how many tasks start at once on `cores` cores with `slots` slots, from `sharc` coupled and `zero`
