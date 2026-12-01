@@ -27,7 +27,7 @@ As capabilities, they let such machines load as `.dkm` modules.
 
 Track flags (16 saved bits per track, PR #209) are not planned: a parameter does the same job.
 
-- [ ] Capability report: a module's capabilities are derived from its `.dkm` (its imports and record kinds), as `packages/dkneeds` derives
+- [ ] Capability report: a module's capabilities are derived from its `.dkm` (its imports and record kinds), as `packages/dkheader` derives
       sizes; the device reports the ones it has; the fit check (`dkrt-fit`) reports a missing one like any other shortfall ("needs stereo
       voice: not on this device").
 - [ ] Value text per parameter (both devices).

@@ -32,7 +32,7 @@ Stated once; later sections apply them.
 | Stays | Packages, `Provider` and parts (`runtime/core/abi/src/provider/contract.rs:9-42`, `parts.rs`), manifest hooks, installer, port files, records, planner, `PackageGraph`, reload as "closure down, closure up" | unchanged |
 | Finished: ledger | `ResourceLedger` and its edges exist (`runtime/core/lifecycle/src/manager/resources.rs:30-171`) but the manifest gives no pools and no wants (`runtime/core/src/rs/src/package/lifecycle/manifest.rs:123-133`) | pools and claims from header tables; one admission path |
 | Finished: resources | `[[service.resource]]` is parsed, not packed (`packages/patchkit/src/service_resource.rs:1-2`) | packed as RESOURCES; modules' USES derived |
-| Finished: header | versions 1 to 3 picked by content (`packages/dkneeds/src/keys.rs:6-14`) | v4 only, as approved (`docs/plans/rc3-header-table-v4.md:60-76`, `:119-126`) |
+| Finished: header | versions 1 to 3 picked by content (`packages/dkheader/src/keys.rs:6-14`) | v4 only, as approved (`docs/plans/rc3-header-table-v4.md:60-76`, `:119-126`) |
 | Finished: platform needs | `CoreApis` meets every handle-service name, whether or not the image has the module (`manifest.rs:42-59`) | `PlatformSet` from the image |
 | Finished: Query | part exists, no service adopts it [D, `facts-services.md` 1.2] | contract op `Q_LIST`; shortcuts first |
 | Finished: catalogue | `sdk/sdk.toml` lists services, kinds, resources and capacity kinds by hand (`:2123-2196`) | generated from the manifests |
@@ -104,6 +104,8 @@ Rejected, one line each:
  L0 firmware
 ```
 
+Free rows of the platform tables are built at boot in RAM from each table's gap row (section 4.3); the flash holds the descriptors, one gap row per run of identical rows and the info entries.
+
 ### 3.1 Header table v4 (P)
 
 | Tag | v4 item | Note |
@@ -168,7 +170,7 @@ typedef struct dk_table_desc {
     uint16_t capacity;   /* rows: the device's [limits] value, written by patchkit */
     uint16_t first;      /* firmware number of row 0 */
     uint8_t  readers;    /* DK_READ_* */
-    uint8_t  ncolumns;   /* fill walks the columns backwards (publish last), vacate forwards (hide first) */
+    uint8_t  ncolumns;   /* fill writes the content, then publishes last (the columns backwards); vacate unpublishes first, then clears (the columns forwards) */
     uint8_t  flags;      /* DK_TABLE_SHARED */
     uint8_t  grace;      /* UI passes between remove_owner and the free of the service's memory; 0 with no task reader */
     int32_t (*fill)(uint32_t number, const void *bytes);   /* 0: copy the columns */
@@ -229,7 +231,7 @@ Verbs:
 
 Invariants:
 
-1. **A vacate replaces every column of the row with its vacant value at once.** Vacant values are platform-owned (the image's gap, template or fallback row), never service memory.
+1. **A vacate replaces every column of the row with its vacant value at once.** Vacant values are platform-owned (the image's gap, template or fallback row), never service memory. A row's vacant value is its own boot value in the image: stock gap rows hold pos 0xffffffff (not in the machine list), reserved rows pos 0xff so the list built at start includes them for later fills (machines `list.rs` treats only 0xffffffff as "none"); DN2 page-row gap strings are static reps (refcount -1).
 2. **A module's rows are free at once.** `vacate_consumer` writes the vacant values and the rows are `Free`. Nothing waits, because no row holds a pointer into the module (decision F).
 3. **Numbers are the service's policy.** The table never renumbers. `add_at` puts a saved number back, and a held row keeps a number with no consumer.
 4. **`park` turns a leased row into a held row at once.** This is the sticky-reload path (`services/machines/src/unload.rs:92-100` [D]).
@@ -252,7 +254,7 @@ None of these can be usefully paused, so no reader is paused.
 | Reader context | Write | After a module's `vacate_consumer` | After a service's `remove_owner` |
 | --- | --- | --- | --- |
 | UI task (`CTX_UI`) | masked, published last | free at once: table calls and the lifecycle run in the UI task, never inside a reader | free at once (`grace = 0`) |
-| Above the UI task or interrupt (`CTX_ABOVE_UI`, `CTX_IRQ`): p7 MIDI input, `vector_191_handler`, the DN2 `frametype` hook | masked at IPL 7, published last, vacated in reverse | free at once: none is mid-read while the UI task runs (`keys.rs:136-141`) | free at once (`grace = 0`) |
+| Above the UI task or interrupt (`CTX_ABOVE_UI`, `CTX_IRQ`): p7 MIDI input, `vector_191_handler`, the DN2 `frametype` hook | masked at IPL 7; fill writes the content and publishes last, vacate unpublishes first and then clears | free at once: none is mid-read while the UI task runs (`keys.rs:136-141`) | free at once (`grace = 0`) |
 | Task below the UI task (`CTX_TASK`): Ob workers, MidiAsync, BgWorker, console, DT2 SampleLoader | masked; pointer words last | free at once: the old row pointed at service memory, which stays | `Retiring` for `grace` UI passes, then free |
 
 A `Retiring` row is idle when its vacate is settled and `grace` UI passes have gone by. A row whose vacate is not settled after 4096 passes is `Stuck`: it is never reused, its pool is lowered by one, and the package is retained (section 9). The bound is the menus' value (`runtime/platform/ui/src/menu_owners.h:46`).
@@ -274,6 +276,8 @@ A copy the firmware builds from rows (the machine list, the selection view) is n
 | `page_rows` (DN2) | core/rows | machines | one 0x2c row | UI [D]; others not enumerated, so treated as task [O] | the fallback row (platform-owned; replaces `empty_rep` in service memory) | from O2 | first free | none |
 
 `machine_types` needs no flashed code if each column's gap row holds exactly what `type_tables::release` and `reset_machine_row` write today. A second agent checks this against image bytes in Phase 1 on all three devices (O5). If a gap row differs, patchkit writes it so.
+
+**Free rows are built at boot, not flashed.** A table's free rows (a reservation's rows and the gap rows behind it) are identical bytes, so the image stores one row of each run of identical rows and a fill record in the expansion segment chain; the reset-path loader (`core/expansion`, `pk_loader`) zeroes the hole and copies that row over it before any reader runs: it runs before the caches, the interrupts and the first task, so no reader sees a half-built row and no repointing happens first. The descriptors already point at these RAM rows (`cf.expansion`); the flash keeps the descriptors, one row per run (the gap row) and the info entries. Equal strings of a registry share one pool entry, so rows that differ in nothing else are identical. Patchkit finds the runs from the built bytes (`boot_fill`), so the same rule covers the parameter table, the machine-type rows, the page rows and the registries' own tables on every device. RAM is unchanged: the rows were already in `cf.expansion`.
 
 DT2 has one more interrupt-reached reader, `0x400da5ba`, of a 16-long table at `0x4020f0e8` that overlaps the last 2 bytes of the stock permit table [C]. It is indexed by permit bit, not machine type, so it is not a `machine_types` row. Phase 1 checks that our permit writes leave it consistent (O5).
 
@@ -376,7 +380,7 @@ The parser exists (`service_resource.rs:28-41`). Phase 1 adds `table:`, `label`,
 - A service's pool over its table (`machines.types`, limit `table:machine_types`) is the layer above its hold on `table.machine_types`. Modules claim from the service pool only.
 - The packer derives a service's platform claims: one per HOOKS and SLOTS item, one hold per `table:` limit, and the rows of a shared table from `[[service.uses]]`.
 - The image word decides for anything flashed, so a card package newer than the image cannot disagree with it.
-- Held rows are not claims. A stuck row lowers its pool by one until restart (`ResourceLedger::lower`, new).
+- Held rows are not claims. A stuck row lowers its pool by one until restart (`ResourceLedger::lower`; `TablePools::retain` in `runtime/core/lifecycle/src/table_pools.rs` follows the tables' stuck count). `TablePools::declare` makes each table the core pool `table.<name>` of its capacity at boot, `TablePools::hold` is the holder's claim at load (a second claimant is `Short`, naming the holder); `runtime/core/scenarios/src/table_pool_scenarios.rs` runs both.
 - The port file's unclaimed sites are not listed. The ledger also needs `retire` for one pool; `withdraw` removes all pools of an owner (`runtime/core/fit/src/ledger.rs:170`).
 
 ### 6.3 Limit kinds
@@ -571,7 +575,7 @@ User-facing names switch outright in Phase 1.
 | `dk_machine_add_page`, `dk_fx_add_page`, `dk_shortcut_add`, `dk_sample_pool_*`, `dk_project_*` | unchanged |
 
 - **`type`:** a content module's `type` is its kind folder name: usb-fast becomes `tool`, the LFO shape pack `lfo-shape` [D]. `service` is valid only with `role = "service"`. The list of types patchkit accepts was not read (O9).
-- No new type is called `Table`; `dkneeds::keys::Table` keeps its name.
+- No new type is called `Table`; `dkheader::keys::Table` keeps its name.
 
 ## 12. Tests
 
@@ -588,11 +592,24 @@ Contract first, on fixtures. Phase 1 extends `local-ping` and `local-ping-user` 
 | T3 | after stop (`remove_owner`) no row field points into the owner's memory, including a MISSING row and a free row whose vacant value was once service memory |
 | T4 | a module's rows are free at once and its memory is freed with no wait; a service's memory is not freed before the grace (fake clock) |
 | T5 | a write whose word points into a module's memory is refused in a host or debug build |
-| T6 | every row write goes through the table, masked and published last, vacated in reverse (`FakeRows` records each write and the mask state) |
+| T6 | every row write goes through the table, masked; a fill writes the content and publishes last, a vacate unpublishes first and then clears (`FakeRows` records each write and the mask state) |
 | Q1 | `Q_LIST` gives each attached item with its consumer; after a detach only the others |
 | S1 | reload with `State`: export, import, `import(None)` |
 | L1 | `Busy` at step 5, then a retry: release, restore, export and stop are not called again |
 | K1 | a row that never settles: the package is retained, a later load and unload run, the pool is one lower, the report shows it |
+
+**Where the new test code lives.** New fakes go into small crates of one concept each, not into `dkrt-test-support`: `runtime/core/table-fakes` (`dkrt-table-fakes`: `FakeRows`, `FakeClock` and the table contract cases; `FakeCore` uses it) and `runtime/core/scenarios` (`dkrt-scenarios`: the scenario fixtures, `World`, and the scenario tests). A fake that only table or lifecycle tests use is not added to the hub.
+
+**Integration tests per changed seam, in the phase that changes it.**
+
+| Phase | Seam | Test |
+| --- | --- | --- |
+| 1 | header v4 and the other formats | a round trip across Rust and patchkit.wasm (pack, read back, equal); the TypeScript and Python tools decode through patchkit (`pk_decode_header`, `patchkit decode --json`), they have no reader of their own |
+| 1 | descriptor binding | the image's `tables` entry binds on the built image of each device, and a fill and a vacate through `MaskedRows` leave the gap rows the stock writers leave (byte equality on the built image) |
+| 1 | the service file | `local-ping` as a real `.dks` in the assembly harness: its RAM table, its resource, its query |
+| 3 | the catalogue | `patchkit gen` and the catalogue read in `patchkit.wasm` (`@digi/web:test-wasm`) |
+
+**The scenario suite** (`core/scenarios:rust-tests`, assembly level, no firmware, in CI) loads several fixture packages and checks the contract across them: ledger claims and a refusal when short, a module reload and a service reload (rows back to the vacant values, the grace, no row pointing into freed memory), and the `Query` results. Phase 1 starts it with `local-ping` and its RAM table; Phase 2 adds machine-like, fx-like and shortcut-like fixtures to `World`; Phase 3 adds the folder-proof service. A small device version of the same scenarios runs at the end of Phase 3, one fact each.
 
 | Owner | Unit (fakes) | Assembly (packed files, host) | Device (one fact each) |
 | --- | --- | --- | --- |
@@ -621,7 +638,7 @@ Device batch (end of Phase 3): the e2e set, then per table:
 - First: measure `BOOT_TABLE_MAX`, the package block and each device's free expansion bytes (O1); Em sets the capacities (E1).
 - Rework the 1a code to this design (appendix A).
 - Lane A, format:
-  - `dkneeds` v4 and `sdkgen`; packer and readers; DKRG v2; TS and Python decoders.
+  - `dkheader` v4 and `sdkgen`; packer and readers; DKRG v2; TS and Python decoders.
   - RESOURCES, USES and claims derivation; NEEDS bit 1 and `PlatformSet`; LABELS.
   - Admission onto the ledger, `Reason::Short`; platform pools (sites, slots, tables, core).
   - The ledger bounds as budget values; `provider_max = 12`.
@@ -665,7 +682,7 @@ Each PR text states the tests added per layer (unit, assembly, device).
 
 The estimate is this revision's, not reviewed. It is the second review's figures plus the hook, pool and CAPACITY v2 additions and the 1a rework, less the dropped `fx_pages` table and patch-time graph. Assumptions: two lanes; wide gates of 2 to 4 hours with 2 to 4 attempts; a shared merge slot.
 
-Flash: about 0.5 KB of descriptors, `platform_set` and row state per device, against container headroom of 541 KB (DT2), 130 KB (DN2) and 53 KB (Syntakt) [D, `size-baseline.md`]. Raised capacities cost RAM in `cf.expansion`, which is tight on DT2 [D, finding 161].
+Flash: free rows are built at boot in RAM from one row per run of identical rows, so the flash holds only the descriptors, one gap row per run, the fill records and the info entries. Measured against the Phase 0 base (stored container, `patchkit size`): DT2 -16 B, DN2 +80 B, Syntakt -6,736 B [D, `out/runs/extensibility/flash-cost.md` before the change: +640, +1,072, +3,184 B]; container headroom 541 KB (DT2), 130 KB (DN2) and 53 KB (Syntakt) [D, `size-baseline.md`]. Raised capacities cost RAM in `cf.expansion`, which is tight on DT2 [D, finding 161].
 
 | Risk | Mitigation |
 | --- | --- |
@@ -687,12 +704,12 @@ Open items (each listed once):
 | # | Open | Settled by |
 | --- | --- | --- |
 | O1 | Budgets: package block headroom after `dkrt-tables`, free `cf.expansion` per device, bytes per provider, pool and claim, the v4 table sizes against `BOOT_TABLE_MAX` | first step of Phase 1 |
-| O2 | The grace in UI passes per table with a task reader, and the observation that would refute it | the Phase 1 device batch (section 13) |
-| O3 | Whether a service hook may sit inside `vector_191_handler` (`frametype`, declared `above_ui`) | the Phase 1 device batch (section 13). Recommendation: keep it a service hook; flash a pass-through stub only if the fact fails |
+| O2 | **Settled [D].** Grace 4 holds. Longest below-UI reader preemption in UI passes: DN2 3 to 4, DT2 2, Syntakt 1 (BgWorker under load; DT2 SampleLoader also 2). Only BgWorker and the DT2 SampleLoader were measurable: the Ob workers, MidiAsync and the console never ran under a load the emulator could drive. The masked, publish-last write covers torn reads; the risk for those tables is accepted | Phase 1 device batch, `runtime/core/tests/ext-facts/reader-grace.device.test.ts` |
+| O3 | **Settled [D].** DN2 `frametype` works as a service hook at IPL 5 (38,640 hits, none at task level; the TX frame word carries the run-time machine's type). No flashed stub | Phase 1 device batch, `runtime/core/tests/machines/frametype-hook.device.test.ts` |
 | O4 | List getter: the boot-time constructor call, the allocation-failure path, DT2 neighbour stepping | Phase 2 device runs |
 | O5 | Gap rows equal today's release writes on three devices; DT2's `0x4020f0e8` reader stays consistent | a second agent against image bytes, Phase 1 |
 | O6 | Whether a view keeps the `fx_view_list.load` list pointer after the hook is restored | static read in Phase 2 |
-| O7 | Whether Syntakt's two task-context hooks run in BgWorker or the console task | the Phase 1 device batch (section 13) or the Syntakt session |
+| O7 | **Settled [D].** `track_type_store` runs in BgWorker at task level (12 hits, project load). `gain_index` runs at IPL 5 only (92,903 hits, none at task level): its declaration in `ports/fw/machine.toml` is corrected from `task` to `interrupt`. The console task ran neither hook | Phase 1 device batch, `runtime/core/tests/ext-facts/task-hook-context.device.test.ts` |
 | O8 | `MAX_NEEDS = 8` against the largest module once platform needs are packed; `FOREIGN_MAX = 24` against a full selection | Phase 1 measurement |
 | O9 | The list of `type` values patchkit accepts | read in Phase 1 |
 | O10 | The unit a `samples.tracks` claim counts; reader contexts of `page_rows` beyond the UI task; Syntakt's IPL for vector 191 | Phase 2 reads |
@@ -731,7 +748,7 @@ Em's calls (product or behaviour):
 - `docs/ARCHITECTURE.md:342` (menus are never freed, so a module with menus is never unloaded): core/ui detaches and retires them (`menu_owners.h:5-13`).
 - `docs/ARCHITECTURE.md:101`, `:110` (no service uses the provider contract; parts up to describe 6): six services use it and there are nine part tags [D].
 - `docs/ARCHITECTURE.md:168` says the LFO tick reads its table in the engine task; `keys.rs:139` says an interrupt handler.
-- `packages/dkneeds/src/keys.rs:6` and `sdk/sdk.toml:2216-2227` describe versions 1 to 3 and omit tags 14 to 16.
+- `packages/dkheader/src/keys.rs:6` and `sdk/sdk.toml:2216-2227` describe versions 1 to 3 and omit tags 14 to 16.
 - `sdk/sdk.toml:2144` ("a new service is a row here") is removed by Phase 3.
 - `docs/plans/digikit-hot-reload.md:38` (load the new part beside the old) conflicts with the closure reload [D].
 - `hook-map.md` section 0 counts DN2 machine sites as 13; the verification corrects it to 14.

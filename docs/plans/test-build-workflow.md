@@ -164,7 +164,7 @@ Moved to the [test speed plan](test-speed.md), step 3 (wait on events, not fixed
    invalidation, unchanged digest after an unrelated sibling edit, byte-restoration equivalence
    and missing-root override nonreuse. Native Nx `inputs --json` / `--check` confirm the runtime
    digests on `digikit/remote:test-conformance`, `core/runtime-tests:test-device` and
-   `dkneeds:rust-tests`, retaining remote source/device-model inputs. All 28 selection cases pass,
+   `dkheader:rust-tests`, retaining remote source/device-model inputs. All 28 selection cases pass,
    including the new profile-recipe selection and existing module/model isolation cases.
    Four final affected preflight tasks pass (`DIGI_GATE_BASE=HEAD mise run test:changed`), as do
    Prettier and `git diff --check`. These are declared-input and runtime-digest proofs; no device

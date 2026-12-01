@@ -374,7 +374,7 @@ dist/patchkit/patchkit port stock --firmware FW.syx --port ports/NAME.toml   # t
 ```
 
 The port file (docs/plans/port-file.md) is a `.dkport` of role 2 that provides the name `port` (a provider, not a service), with the firmware identity (`FW`) and two entries of a
-version 3 header table: FWNAMES (name and exit hash to address, with an `absent` flag for a name that only another device's firmware has) and SITES (per hook: site address,
+version 4 header table (the only version): FWNAMES (name and exit hash to address, with an `absent` flag for a name that only another device's firmware has) and SITES (per hook: site address,
 displaced length, kind, check value). Its image is an `rts` and its bss holds the copies of the displaced bytes of the tail and stock sites, which the runtime fills.
 `port build` reads only `ports` and `ports/fw`: no firmware, so CI builds it. `port check` reads no firmware either: for each service file it prints how many
 firmware references are outside the port set and how many hooks are not listed, and exits 1 on any. A `patchkit apply` image carries the `fw_id` entry, and the INFO reply
@@ -546,6 +546,14 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   (it wins and owns `used`), else the `cap_<kind>` entry as the limit with `used` 0, else zeros. The planner therefore knows the
   limits before any service file is loaded. The runtime names no adapter or service: it builds the entry name from the generic
   kind table (`CAP_INFO_HASHES`).
+- **Platform tables.** A platform module declares each firmware table the runtime fills for a service with `[[table]]` (`name`, `limit`, `first`, `readers`, `grace`, `shared`, optional `fill` and `vacate`
+  functions, `devices`, and one `[[table.column]]` per firmware array: `base`, `origin`, `bytes`, `vacant`, `vacant_word`; every value that names an address is an expression over the image's symbols, like an `[[info]]`
+  `symbol`). `limit` names a key of the device's `[limits]` (times `per`); a device with no such key, or 0, has no such table. `patchkit apply` writes one flashed descriptor for each table (`dk_table_desc`,
+  `sdk/include/dk/platform/table.h`), the zeroed row-state reserve behind it (12 bytes a row, bss), and the info entries `tables` (the count, then each descriptor's address) and `platform_set` (the count, then the
+  name hash and version of each platform module applied: the modules with `role = "adapter"`); the runtime binds every descriptor at boot (`package::tables::boot`). The vacant value of a column is a row of the
+  image that nobody writes (`vacant`: its firmware number, below the table when it is a gap row): the registries' gap rows (`[registry.gap]`, `reserve_limit` for rows behind the last allocated number) or an
+  entry made as a free row (`params.gp1`). The plan (`--plan`) lists each table with the bytes its columns span; `patchkit:device-images` writes them as `dist/bytes/images/<device>/set-<set>.tables.json`, which the
+  runtime's assembly test binds and fills over (`assembly_tests::platform_tables`).
 - **Raw hooks and their tails.** A hook with no `handler` in `ports/fw/` is a raw hook: its entry takes the whole control
   flow of the site (mode `replace`), so the entry itself is the target of the jump that the runtime writes
   `jmp entry` at the site. When the entry falls through to the displaced stock instructions, the hook declares the exit
