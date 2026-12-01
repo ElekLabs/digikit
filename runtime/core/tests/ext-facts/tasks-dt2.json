@@ -1,0 +1,10 @@
+{
+  "source": "out/runs/extensibility/facts-readers-2.md section 2 [D]; TCB, priority and queue read from the task_create call sites; the park control of the test checks each wait word against the TCB at idle",
+  "tasks": [
+    { "name": "ObAutomationWorker", "prio": 5, "tcb": "0x44e4afd4", "wait": { "kind": "queue", "addr": "0x44e4b028" } },
+    { "name": "ObRequestWorker", "prio": 4, "tcb": "0x44e4af60", "wait": { "kind": "queue", "addr": "0x44e4afb4" } },
+    { "name": "ObRpcWorker", "prio": 4, "tcb": "0x44e4aeec", "wait": { "kind": "queue", "addr": "0x44e4af40" } },
+    { "name": "SampleLoaderBgWorker", "prio": 3, "tcb": "0x43176e38", "wait": { "kind": "cell", "addr": "0x44f37158" } },
+    { "name": "MidiAsyncWorker", "prio": 3, "tcb": "0x44e15c34", "wait": { "kind": "sem", "addr": "0x44e1dc90" } }
+  ]
+}

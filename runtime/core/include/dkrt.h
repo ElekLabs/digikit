@@ -30,11 +30,15 @@
 /* dkrt_live op: replace the loaded content module that came from a store path by the file now at that path. */
 #define DKRT_LIVE_RELOAD 3
 /* Room for the entries a caller of dkrt_capacity gives (the runtime has 18 kinds; new kinds are appended). */
-#define DKRT_CAP_MAX 20
+#define DKRT_CAP_MAX 32
+/* Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (CAP_MAX). */
+#define DKRT_POOL_MAX 64
+/* Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value. */
+#define DKRT_CLAIM_MAX 128
 /* The module arena: a static array of the runtime's bss. Every device has the same one (the device files' [limits] arena_bytes must equal it). */
 #define DKRT_ARENA_BYTES 524288
 /* The system package block: a static array of the runtime's bss, outside the module arena. Stage 1 places the package in it (a body whose placed size is larger is refused, by patchkit at build and by stage 1 at load). */
-#define DKRT_PACKAGE_BYTES 344064
+#define DKRT_PACKAGE_BYTES 393216
 /* The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). */
 #define DKRT_STAGE_BYTES 131072
 /* Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start). */
@@ -220,13 +224,13 @@
 #define DKRT_E_NOMEM (-8)                /* arena full */
 #define DKRT_E_INIT (-9)                 /* init returned non-zero */
 #define DKRT_E_LOADED (-10)              /* a module of that name is loaded */
-#define DKRT_E_BUSY (-12)                /* a task is still inside the module, or the store is in use (try again) */
+#define DKRT_E_BUSY (-12)                /* a task is still inside the module, or the store is in use, or a table row is not free (try again) */
 #define DKRT_E_TOO_BIG (-13)             /* larger than the staging buffer */
-#define DKRT_E_TABLE_FULL (-14)          /* no free module record */
+#define DKRT_E_TABLE_FULL (-14)          /* no free module record, or no free row in a platform table */
 #define DKRT_E_LOST (-15)                /* the sample backing was lost and the reload failed */
 #define DKRT_E_POOL (-16)                /* the sample pool is full */
 #define DKRT_E_CHANGED (-17)             /* the data changed since it was read */
-#define DKRT_E_EXISTS (-18)              /* the file exists already (dk_files_create does not overwrite) */
+#define DKRT_E_EXISTS (-18)              /* the file exists already (dk_files_create does not overwrite), or the key has a row in the platform table */
 #define DKRT_E_CONTEXT (-19)             /* the call is not allowed in this context (dk_files_* writes run in an I/O step) */
 #define DKRT_E_NO_REGISTRY (-20)         /* register records, but the image has no registry */
 #define DKRT_E_REG_DEVICE (-21)          /* the records are for another device */
@@ -271,6 +275,7 @@
 #define DKRT_E_RELOAD_KEYS (-86)         /* reload refused: the new file lacks a key of the file it replaces */
 #define DKRT_E_RELOAD_RETAINED (-87)     /* reload refused: the DSP loader holds a module it could not release; restart the device */
 #define DKRT_E_MEMORY_DAMAGED (-92)      /* the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts */
+#define DKRT_E_PTR_RANGE (-93)           /* a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory */
 
 /* Module states (DkrtBootInfo.states), from [load.state] of sdk/sdk.toml. */
 #define DKRT_STATE_SELECTED 0            /* in the selection, not planned yet */
@@ -505,7 +510,7 @@ typedef struct DkrtModuleHeader {
     uint32_t version;                            /* the module's version, major << 16 | minor << 8 | patch */
 } DkrtModuleHeader;
 
-/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkneeds). The need_* fields are valid when SCAN_NEEDS is set. */
+/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields are valid when SCAN_NEEDS is set. */
 typedef struct DkrtScan {
     uint8_t path[64];                            /* store path, NUL-terminated, for example modules/dyn-demo.dkm */
     uint32_t first;                              /* first sector (relative to the store) */

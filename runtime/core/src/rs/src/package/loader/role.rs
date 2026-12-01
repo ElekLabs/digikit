@@ -8,7 +8,7 @@ use super::install::{
     Backend, CfItems, DspItems, HookItem, PatchItem, SERVICE_PATCHES_MAX, SITES_MAX,
 };
 use super::{Images, Loader, ProvRec, Registry};
-use dkneeds::keys::{tag, Keys, FLAG_ABSENT};
+use dkheader::{tag, PackageHeader, FLAG_ABSENT};
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_sdk::{
     E_DECL_KIND, E_FORMAT, E_HOOK_STOCK, E_IMPORT, E_NOMEM, E_PLAN_FIT, E_RANGE, E_SVC_ABI, OK,
@@ -97,7 +97,7 @@ unsafe fn module_check<P: PackagePlatform, M: Images, R: Registry>(
         dkrt_abi::mem::rd32(file.add(super::H_REG_OFF)),
         dkrt_abi::mem::rd32(file.add(super::H_REG_SIZE)),
     );
-    let size = dkrt_abi::mem::rd32(file.add(dkneeds::H_SIZE as usize));
+    let size = dkrt_abi::mem::rd32(file.add(dkheader::H_SIZE as usize));
     if !super::in_file(off, len, size) {
         return OK;
     }
@@ -123,8 +123,8 @@ unsafe fn no_undo<P: PackagePlatform, M: Images, R: Registry>(_: &mut Loader<P, 
 
 /// The table of the staged file, or the refusal.
 #[inline(never)]
-unsafe fn table_of<'a>(file: *const u8, off: u32, len: u32) -> Result<Keys<'a>, i32> {
-    Keys::parse(core::slice::from_raw_parts(
+unsafe fn table_of<'a>(file: *const u8, off: u32, len: u32) -> Result<PackageHeader<'a>, i32> {
+    PackageHeader::parse(core::slice::from_raw_parts(
         file.add(off as usize),
         len as usize,
     ))
@@ -138,7 +138,7 @@ unsafe fn table_of<'a>(file: *const u8, off: u32, len: u32) -> Result<Keys<'a>, 
 #[inline(never)]
 unsafe fn hook_items<P: PackagePlatform, M: Images, R: Registry>(
     l: &mut Loader<P, M, R>,
-    keys: &Keys,
+    keys: &PackageHeader,
     out: &mut [HookItem; SITES_MAX],
 ) -> Result<usize, i32> {
     let mut n = 0;
@@ -146,23 +146,21 @@ unsafe fn hook_items<P: PackagePlatform, M: Images, R: Registry>(
     while let Some((hash, entry, _)) = keys.words(tag::HOOKS, i) {
         i += 1;
         // the entry of another device (one name may have an entry for each of disjoint devices); a patch is no hook (`patch_items`)
-        if !dkneeds::keys::hook_for_device(entry, l.p.device_id())
-            || dkneeds::keys::hook_is_patch(entry)
-        {
+        if !dkheader::hook_for_device(entry, l.p.device_id()) || dkheader::hook_is_patch(entry) {
             continue;
         }
         // a name has one entry for this device (the packer never writes two): which would win is not defined, so the file is malformed
         let mut j = 0;
         while j + 1 < i {
             if let Some((h, e, _)) = keys.words(tag::HOOKS, j) {
-                if h == hash && dkneeds::keys::hook_for_device(e, l.p.device_id()) {
+                if h == hash && dkheader::hook_for_device(e, l.p.device_id()) {
                     return Err(E_FORMAT);
                 }
             }
             j += 1;
         }
-        let optional = dkneeds::keys::hook_is_optional(entry);
-        let entry = entry & dkneeds::keys::HOOK_ENTRY_MASK;
+        let optional = dkheader::hook_is_optional(entry);
+        let entry = entry & dkheader::HOOK_ENTRY_MASK;
         let site = match l.port_keys() {
             Some((port, ..)) => port.find_site(hash),
             None => None,
@@ -180,7 +178,7 @@ unsafe fn hook_items<P: PackagePlatform, M: Images, R: Registry>(
             return Err(E_IMPORT);
         }
         // a patch site takes bytes, not a `jmp.l`
-        if !super::port::site_ok(&s) || s.kind == dkneeds::keys::SITE_PATCH {
+        if !super::port::site_ok(&s) || s.kind == dkheader::SITE_PATCH {
             return Err(E_RANGE);
         }
         if n == SITES_MAX {
@@ -191,7 +189,7 @@ unsafe fn hook_items<P: PackagePlatform, M: Images, R: Registry>(
             len: s.len as u32,
             check: s.check,
             entry,
-            ctx: dkneeds::keys::site_context(s.flags),
+            ctx: dkheader::site_context(s.flags),
         };
         n += 1;
     }
@@ -206,7 +204,7 @@ unsafe fn hook_items<P: PackagePlatform, M: Images, R: Registry>(
 #[inline(never)]
 unsafe fn patch_items<P: PackagePlatform, M: Images, R: Registry>(
     l: &mut Loader<P, M, R>,
-    keys: &Keys,
+    keys: &PackageHeader,
     values: Option<&[(u32, u32, u8)]>,
     out: &mut [PatchItem; SERVICE_PATCHES_MAX],
 ) -> Result<usize, i32> {
@@ -214,16 +212,14 @@ unsafe fn patch_items<P: PackagePlatform, M: Images, R: Registry>(
     let mut i = 0;
     while let Some((hash, entry, _)) = keys.words(tag::HOOKS, i) {
         i += 1;
-        if !dkneeds::keys::hook_for_device(entry, l.p.device_id())
-            || !dkneeds::keys::hook_is_patch(entry)
-        {
+        if !dkheader::hook_for_device(entry, l.p.device_id()) || !dkheader::hook_is_patch(entry) {
             continue;
         }
         // a name has one entry for this device (the packer never writes two)
         let mut j = 0;
         while j + 1 < i {
             if let Some((h, e, _)) = keys.words(tag::HOOKS, j) {
-                if h == hash && dkneeds::keys::hook_for_device(e, l.p.device_id()) {
+                if h == hash && dkheader::hook_for_device(e, l.p.device_id()) {
                     return Err(E_FORMAT);
                 }
             }
@@ -261,7 +257,7 @@ unsafe fn patch_items<P: PackagePlatform, M: Images, R: Registry>(
             len: s.len as u32,
             check: s.check,
             value,
-            ctx: dkneeds::keys::site_context(s.flags),
+            ctx: dkheader::site_context(s.flags),
         };
         n += 1;
     }
@@ -271,7 +267,7 @@ unsafe fn patch_items<P: PackagePlatform, M: Images, R: Registry>(
 /// The `FW` item of the port file against the `fw_id` entry of the image's info table (the first 8 bytes of the SHA-256 of the stock firmware, two words). A port file
 /// for another firmware, or an image with no `fw_id`, is `E_HOOK_STOCK`, the text of a site that is not stock. (`role_ok` made sure the file has one `FW` item.)
 #[inline(never)]
-unsafe fn fw_check<P: PackagePlatform>(p: &P, keys: &Keys) -> Result<(), i32> {
+unsafe fn fw_check<P: PackagePlatform>(p: &P, keys: &PackageHeader) -> Result<(), i32> {
     let Some(id) = keys.fw(0) else {
         return Err(E_HOOK_STOCK);
     };
@@ -288,7 +284,7 @@ unsafe fn service_check<P: PackagePlatform, M: Images, R: Registry>(
 ) -> i32 {
     if !l
         .r
-        .abi_ok(dkrt_abi::mem::rd32(file.add(dkneeds::H_SVC_ABI as usize)))
+        .abi_ok(dkrt_abi::mem::rd32(file.add(dkheader::H_SVC_ABI as usize)))
     {
         return E_SVC_ABI;
     }
@@ -296,7 +292,7 @@ unsafe fn service_check<P: PackagePlatform, M: Images, R: Registry>(
         dkrt_abi::mem::rd32(file.add(super::H_REG_OFF)),
         dkrt_abi::mem::rd32(file.add(super::H_REG_SIZE)),
     );
-    let size = dkrt_abi::mem::rd32(file.add(dkneeds::H_SIZE as usize));
+    let size = dkrt_abi::mem::rd32(file.add(dkheader::H_SIZE as usize));
     if !super::in_file(off, len, size) {
         return E_FORMAT;
     }
@@ -354,19 +350,19 @@ pub(super) unsafe fn filter_hooks<P: PackagePlatform, M: Images, R: Registry>(
     while from < keys.decl.n {
         let mut it = keys.decl.items[from];
         if it.tag == tag::EXPORTS {
-            it.b &= !dkneeds::keys::EXPORT_FLAGS;
+            it.b &= !dkheader::EXPORT_FLAGS;
         }
         from += 1;
         if it.tag == tag::SLOTS {
-            if !dkneeds::keys::slot_for_device(it.b, l.p.device_id()) {
+            if !dkheader::slot_for_device(it.b, l.p.device_id()) {
                 keys.set_aside_slot(it.a)?;
                 continue;
             }
-            it.b &= !dkneeds::keys::SLOT_DEVICES_MASK;
+            it.b &= !dkheader::SLOT_DEVICES_MASK;
         }
         if it.tag == tag::HOOKS {
-            let optional = dkneeds::keys::hook_is_optional(it.b);
-            it.b &= dkneeds::keys::HOOK_ENTRY_MASK;
+            let optional = dkheader::hook_is_optional(it.b);
+            it.b &= dkheader::HOOK_ENTRY_MASK;
             let gone = match &port {
                 Some((p, ..)) => matches!(p.find_site(it.a), Some(s) if s.flags & FLAG_ABSENT != 0),
                 None => false,
@@ -408,11 +404,11 @@ unsafe fn service_place<P: PackagePlatform, M: Images, R: Registry>(
     l.provs[idx].callback_order = keys.words(tag::CALLBACK_ORDER, 0).map(|w| w.1);
     // the exports are image offsets
     let mut i = 0;
-    let query_hash = dkneeds::keys::name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY);
+    let query_hash = dkheader::name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY);
     while let Some((name, entry, _)) = keys.words(tag::EXPORTS, i) {
-        if entry & !dkneeds::keys::EXPORT_FLAGS >= a.image_size
-            || (entry & dkneeds::keys::EXPORT_QUERY != 0
-                && (name != query_hash || entry & dkneeds::keys::EXPORT_BOUND == 0))
+        if entry & !dkheader::EXPORT_FLAGS >= a.image_size
+            || (entry & dkheader::EXPORT_QUERY != 0
+                && (name != query_hash || entry & dkheader::EXPORT_BOUND == 0))
         {
             return E_FORMAT;
         }
@@ -448,7 +444,7 @@ unsafe fn port_check<P: PackagePlatform, M: Images, R: Registry>(
         dkrt_abi::mem::rd32(file.add(super::H_REG_OFF)),
         dkrt_abi::mem::rd32(file.add(super::H_REG_SIZE)),
     );
-    let size = dkrt_abi::mem::rd32(file.add(dkneeds::H_SIZE as usize));
+    let size = dkrt_abi::mem::rd32(file.add(dkheader::H_SIZE as usize));
     if !super::in_file(off, len, size) {
         return E_FORMAT;
     }
@@ -472,7 +468,7 @@ unsafe fn port_check<P: PackagePlatform, M: Images, R: Registry>(
     let mut i = 0;
     while let Some(s) = keys.site(i) {
         i += 1;
-        if s.flags & dkneeds::keys::FLAG_ABSENT != 0 {
+        if s.flags & dkheader::FLAG_ABSENT != 0 {
             continue;
         }
         if !super::port::site_ok(&s) {
@@ -517,7 +513,7 @@ unsafe fn port_place<P: PackagePlatform, M: Images, R: Registry>(
     let mut i = 0;
     while let Some(s) = keys.site(i) {
         i += 1;
-        if s.flags & dkneeds::keys::FLAG_ABSENT != 0 || !super::port::copies(&s) {
+        if s.flags & dkheader::FLAG_ABSENT != 0 || !super::port::copies(&s) {
             continue;
         }
         let len = s.len as usize;
@@ -539,12 +535,12 @@ unsafe fn port_place<P: PackagePlatform, M: Images, R: Registry>(
 unsafe fn kept_table<P: PackagePlatform, M: Images, R: Registry>(
     l: &Loader<P, M, R>,
     rec: usize,
-) -> Result<Option<(Keys<'static>, ProvRec)>, i32> {
+) -> Result<Option<(PackageHeader<'static>, ProvRec)>, i32> {
     let pr = l.provs[index_of(rec)];
     let Some(blk) = pr.block else {
         return Ok(None);
     };
-    match Keys::parse(core::slice::from_raw_parts(
+    match PackageHeader::parse(core::slice::from_raw_parts(
         blk.ptr as *const u8,
         pr.len as usize,
     )) {
@@ -566,9 +562,9 @@ pub(super) unsafe fn service_publish<P: PackagePlatform, M: Images, R: Registry>
     let mut i = 0;
     let mut query_v1 = 0;
     while let Some(w) = keys.words(tag::EXPORTS, i) {
-        let bound = w.1 & dkneeds::keys::EXPORT_BOUND != 0;
-        let addr = base.wrapping_add(w.1 & !dkneeds::keys::EXPORT_FLAGS);
-        if w.1 & dkneeds::keys::EXPORT_QUERY != 0 {
+        let bound = w.1 & dkheader::EXPORT_BOUND != 0;
+        let addr = base.wrapping_add(w.1 & !dkheader::EXPORT_FLAGS);
+        if w.1 & dkheader::EXPORT_QUERY != 0 {
             query_v1 = addr;
         } else if let Err(e) = l.exports.publish_with_scope(rec, w.0, addr, bound) {
             return Err(e);
@@ -586,10 +582,10 @@ pub(super) struct ServiceItems {
     pub patches: [PatchItem; SERVICE_PATCHES_MAX],
     pub np: usize,
     /// ColdFire slots: (address of the word, value).
-    pub slots: [(u32, u32); dkneeds::SLOTS_MAX as usize],
+    pub slots: [(u32, u32); dkheader::SLOTS_MAX as usize],
     pub ns: usize,
     /// DSP slots: (index in the slot block, pc of the dispatch code).
-    pub dsp_slots: [(u32, u32); dkneeds::SLOTS_MAX as usize],
+    pub dsp_slots: [(u32, u32); dkheader::SLOTS_MAX as usize],
     pub nd: usize,
 }
 
@@ -612,9 +608,9 @@ impl ServiceItems {
                 ctx: 0,
             }; SERVICE_PATCHES_MAX],
             np: 0,
-            slots: [(0u32, 0u32); dkneeds::SLOTS_MAX as usize],
+            slots: [(0u32, 0u32); dkheader::SLOTS_MAX as usize],
             ns: 0,
-            dsp_slots: [(0u32, 0u32); dkneeds::SLOTS_MAX as usize],
+            dsp_slots: [(0u32, 0u32); dkheader::SLOTS_MAX as usize],
             nd: 0,
         }
     }
@@ -644,10 +640,10 @@ pub(super) unsafe fn service_items<P: PackagePlatform, M: Images, R: Registry>(
     // of this file. A slot the image does not have, or a name that is an `[[info]]` data table, refuses the file, before anything is installed.
     for sl in keys.slots() {
         // a slot of another device's image: the file serves every device, and its mask says which fills are for this one
-        if !dkneeds::keys::slot_for_device(sl.flags, l.p.device_id()) {
+        if !dkheader::slot_for_device(sl.flags, l.p.device_id()) {
             continue;
         }
-        if sl.flags & dkneeds::keys::SLOT_DSP != 0 {
+        if sl.flags & dkheader::SLOT_DSP != 0 {
             // a DSP slot: the name is a `[[slot]] space = "dsp"` of an image adapter (its index in the slot block comes from the info table) and the entry is a byte offset in
             // this file's DSP image, which must be there and even (a pc is whole words)
             if it.nd == it.dsp_slots.len()
@@ -743,17 +739,18 @@ unsafe fn service_undo<P: PackagePlatform, M: Images, R: Registry>(
 
 /// The role word of a file: 0 a module, 1 a service (`.dks`), 2 the port file (`.dkport`). `head` is the first 64 bytes of the file; the word is big endian, like every header field.
 pub fn role_of(head: &[u8; 64]) -> u32 {
-    let at = dkneeds::H_ROLE as usize;
+    let at = dkheader::H_ROLE as usize;
     u32::from_be_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]])
 }
 
-/// Whether the header table `keys` fits the role: a module (0) has no PROVIDES, HOOKS, KINDS, SLOTS, BIND, FW, FWNAMES or SITES item; a service (1) has table version 2 and
-/// exactly one PROVIDES item and no BIND or FW item (a bound file, which this runtime does not load); the port file (2) has version 3, one PROVIDES and one FW item and no item of a module or a service. Another role is `E_FORMAT`, like the other refusals.
-pub fn role_ok(role: u32, keys: &Keys) -> Result<(), i32> {
+/// Whether the header table `keys` fits the role (the table has one version, so a tag is valid by the role of the file): a module (0) has no PROVIDES, HOOKS, KINDS, SLOTS, RESOURCES,
+/// LABELS, BIND, FW, FWNAMES or SITES item; a service (1) has exactly one PROVIDES item and no BIND or FW item (a bound file, which this runtime does not load); the port file
+/// (2) has one PROVIDES and one FW item and no item of a module or a service. Another role is `E_FORMAT`, like the other refusals.
+pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
     // the entries the table has, one bit per tag
     let mut has = 0u32;
     let mut t = tag::NEEDS;
-    while t <= tag::PAYLOADS {
+    while t <= tag::LABELS {
         if keys.count(t) != 0 {
             has |= 1 << t;
         }
@@ -769,6 +766,8 @@ pub fn role_ok(role: u32, keys: &Keys) -> Result<(), i32> {
             | bit(tag::HOOKS)
             | bit(tag::KINDS)
             | bit(tag::SLOTS)
+            | bit(tag::RESOURCES)
+            | bit(tag::LABELS)
             | bit(tag::BIND)
             | bit(tag::FW);
         if has & (service | port) != 0 {
@@ -776,10 +775,7 @@ pub fn role_ok(role: u32, keys: &Keys) -> Result<(), i32> {
         }
         Ok(())
     } else if role == 1 {
-        if keys.version() != 2
-            || keys.count(tag::PROVIDES) != 1
-            || has & (port | bit(tag::BIND) | bit(tag::FW)) != 0
-        {
+        if keys.count(tag::PROVIDES) != 1 || has & (port | bit(tag::BIND) | bit(tag::FW)) != 0 {
             return Err(E_FORMAT);
         }
         if let Some(order) = keys.words(tag::CALLBACK_ORDER, 0) {
@@ -789,10 +785,10 @@ pub fn role_ok(role: u32, keys: &Keys) -> Result<(), i32> {
         }
         Ok(())
     } else if role == 2 {
-        // the port file: version 3, the one name it provides and the firmware it is for, its names and sites; nothing a service or a module declares
-        if keys.version() != 3
-            || keys.count(tag::PROVIDES) != 1
+        // the port file: the one name it provides and the firmware it is for, its names and sites; nothing a service or a module declares
+        if keys.count(tag::PROVIDES) != 1
             || keys.count(tag::FW) != 1
+            || has & port == 0
             || has & !(bit(tag::PROVIDES) | bit(tag::FW) | port) != 0
         {
             return Err(E_FORMAT);
@@ -806,14 +802,15 @@ pub fn role_ok(role: u32, keys: &Keys) -> Result<(), i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dkneeds::keys::{write_table, KindDecl, Pair, Slot, Table};
+    use dkheader::{write_table, KindDecl, Pair, Slot, Table};
     use std::vec;
     use std::vec::Vec;
 
     const KEEP: Table<'static> = Table {
         needs: &[],
-        uses: &[],
-        keys: &[],
+        platform_needs: &[],
+        claims: &[],
+        groups: &[],
         kinds: &[],
         slots: &[],
         hooks: &[],
@@ -827,17 +824,18 @@ mod tests {
         callback_order: None,
         service_imports: &[],
         payloads: &[],
+        labels: &[],
     };
 
     fn bytes(t: &Table) -> Vec<u8> {
-        let mut b = vec![0u8; dkneeds::keys::table_size(t)];
+        let mut b = vec![0u8; dkheader::table_size(t)];
         write_table(t, &mut b).unwrap();
         b
     }
 
     fn check(role: u32, t: &Table) -> Result<(), i32> {
         let b = bytes(t);
-        role_ok(role, &Keys::parse(&b).unwrap())
+        role_ok(role, &PackageHeader::parse(&b).unwrap())
     }
 
     const ONE: &[Pair] = &[Pair { a: 7, b: 0x010000 }];
@@ -846,9 +844,9 @@ mod tests {
     fn the_role_word_is_read_big_endian_from_the_header() {
         let mut head = [0u8; 64];
         assert_eq!(role_of(&head), 0);
-        head[dkneeds::H_ROLE as usize + 3] = 1;
+        head[dkheader::H_ROLE as usize + 3] = 1;
         assert_eq!(role_of(&head), 1);
-        head[dkneeds::H_ROLE as usize] = 1;
+        head[dkheader::H_ROLE as usize] = 1;
         assert_eq!(role_of(&head), 0x0100_0001);
     }
 
@@ -939,7 +937,7 @@ mod tests {
     }
 
     #[test]
-    fn a_service_needs_version_2_and_exactly_one_provides_item() {
+    fn a_service_has_exactly_one_provides_item_and_may_declare_pools() {
         assert_eq!(
             check(
                 1,
@@ -961,15 +959,38 @@ mod tests {
             ),
             Err(E_FORMAT)
         );
-        // a table of version 1
-        let mut b = bytes(&Table {
+        // the pools and labels a service adds are its own: a module has none
+        let pool = [dkheader::Resource::default()];
+        let with_pool = Table {
             provides: ONE,
+            resources: &pool,
             ..KEEP
-        });
-        b[4..6].copy_from_slice(&1u16.to_be_bytes());
-        if let Ok(k) = Keys::parse(&b) {
-            assert_eq!(role_ok(1, &k), Err(E_FORMAT));
-        }
+        };
+        assert_eq!(check(1, &with_pool), Ok(()));
+        assert_eq!(
+            check(
+                0,
+                &Table {
+                    resources: &pool,
+                    ..KEEP
+                }
+            ),
+            Err(E_FORMAT)
+        );
+        let labels = [dkheader::Label {
+            name: 1,
+            text: *b"FX  ",
+        }];
+        assert_eq!(
+            check(
+                0,
+                &Table {
+                    labels: &labels,
+                    ..KEEP
+                }
+            ),
+            Err(E_FORMAT)
+        );
     }
 
     #[test]
@@ -988,8 +1009,8 @@ mod tests {
     }
 
     #[test]
-    fn the_port_file_has_version_3_one_provides_and_one_fw_and_no_item_of_a_service() {
-        use dkneeds::keys::{NameRec, SiteRec};
+    fn the_port_file_has_names_or_sites_one_provides_and_one_fw_and_no_item_of_a_service() {
+        use dkheader::{NameRec, SiteRec};
         const NAMES: &[NameRec] = &[NameRec {
             hash: 1,
             addr: 0x100,
@@ -1048,7 +1069,7 @@ mod tests {
             ),
             Err(E_FORMAT)
         );
-        // a version 2 table has no port entries, so a port file without them is a version 2 table: refused
+        // a port file without a name or a site says nothing about the firmware: refused
         assert_eq!(
             check(
                 2,

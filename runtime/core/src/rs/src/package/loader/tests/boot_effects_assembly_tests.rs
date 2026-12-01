@@ -108,7 +108,7 @@ impl Phases {
                             .strip_suffix(".dks")
                             .map(|s| s.to_string())
                     })
-                    .find(|stem| dkneeds::keys::name_hash(stem) == hash)
+                    .find(|stem| dkheader::name_hash(stem) == hash)
                     .unwrap_or_else(|| std::format!("{hash:#010x}"));
             g.line(std::format!("  {} kinds {:?}", name, provider.kinds()))
         }

@@ -174,7 +174,7 @@ fn a_begin_and_its_end_carry_the_name_read_at_the_begin() {
             _ => {
                 pm.unload(id(2)).unwrap();
                 trace.clear();
-                drop(pm.load(id(2)).unwrap());
+                let _ = pm.load(id(2)).unwrap();
             }
         }
         let ev = trace.events();

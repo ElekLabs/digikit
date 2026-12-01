@@ -12,7 +12,7 @@ use dkrt_lifecycle::{LifecycleError, PackageId, PackageManager};
 /// The site of the patch on `dev`: its address and stock bytes, from the port file of the test image and the local firmware.
 fn patch_site(dev: Dev) -> (u32, Vec<u8>) {
     stock_sites(dev)
-        .remove(&dkneeds::keys::name_hash("cf.filter.hook.test_bound_patch"))
+        .remove(&dkheader::name_hash("cf.filter.hook.test_bound_patch"))
         .expect("the port set lists the test patch")
 }
 

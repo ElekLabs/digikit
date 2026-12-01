@@ -10,8 +10,9 @@
 //!
 //! A name that the firmware of the port lacks (flag `absent`, or a site of that flag) resolves to 0 and is accepted: the code that uses it never runs on this firmware.
 //! A name that the port file does not list is `Lookup::Unlisted`, which refuses the service file with `E_IMPORT`.
-use dkneeds::keys::{
-    Keys, SiteRec, FLAG_ABSENT, NAME_EXIT, NAME_FW, PATCH_LENS, SITE_PATCH, SITE_RAW, SITE_STOCK,
+use dkheader::{
+    PackageHeader, SiteRec, FLAG_ABSENT, NAME_EXIT, NAME_FW, PATCH_LENS, SITE_PATCH, SITE_RAW,
+    SITE_STOCK,
 };
 
 /// The longest displaced run of a site (the longest stock run a bound file held).
@@ -164,7 +165,7 @@ pub fn tail_bytes(s: &SiteRec) -> u32 {
 }
 
 /// The bytes of bss the copies of all sites need.
-pub fn tails_total(keys: &Keys) -> u32 {
+pub fn tails_total(keys: &PackageHeader) -> u32 {
     let mut total = 0u32;
     let mut i = 0;
     while let Some(s) = keys.site(i) {
@@ -178,7 +179,7 @@ pub fn tails_total(keys: &Keys) -> u32 {
 
 /// The offset from the port file's base of the copy of site `hash`: the copies follow the image in SITES order, each `tail_bytes` long. `None` for a site with no copy
 /// (not listed, absent, raw).
-pub fn tail_off(keys: &Keys, image_size: u32, hash: u32) -> Option<u32> {
+pub fn tail_off(keys: &PackageHeader, image_size: u32, hash: u32) -> Option<u32> {
     let mut off = image_size;
     let mut i = 0;
     while let Some(s) = keys.site(i) {
@@ -195,7 +196,7 @@ pub fn tail_off(keys: &Keys, image_size: u32, hash: u32) -> Option<u32> {
 }
 
 /// Resolve `r` against the table `keys` of the port file loaded at `base` with an image of `image_size` bytes.
-pub fn lookup(keys: &Keys, base: u32, image_size: u32, r: Ref) -> Lookup {
+pub fn lookup(keys: &PackageHeader, base: u32, image_size: u32, r: Ref) -> Lookup {
     if r.kind == R_NAME || r.kind == R_EXIT {
         return name(
             keys,
@@ -224,7 +225,7 @@ pub fn lookup(keys: &Keys, base: u32, image_size: u32, r: Ref) -> Lookup {
     }
 }
 
-fn name(keys: &Keys, kind: u8, hash: u32, n: u16) -> Lookup {
+fn name(keys: &PackageHeader, kind: u8, hash: u32, n: u16) -> Lookup {
     match keys.find_name(kind, hash, n) {
         None => Lookup::Unlisted(hash),
         Some(x) if x.flags & FLAG_ABSENT != 0 => Lookup::Absent,
@@ -246,7 +247,7 @@ pub unsafe fn site_check<P: dkrt_abi::package_platform::PackagePlatform>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dkneeds::keys::{write_table, NameRec, Pair, Table, SITE_TAIL};
+    use dkheader::{write_table, NameRec, Pair, Table, SITE_TAIL};
     use std::vec;
 
     fn site(hash: u32, addr: u32, len: u16, kind: u8, flags: u8) -> SiteRec {
@@ -297,7 +298,7 @@ mod tests {
             provides: &[Pair { a: 1, b: 2 }],
             ..Table::default()
         };
-        let mut b = vec![0u8; dkneeds::keys::table_size(&t)];
+        let mut b = vec![0u8; dkheader::table_size(&t)];
         write_table(&t, &mut b).unwrap();
         b
     }
@@ -346,7 +347,7 @@ mod tests {
     #[test]
     fn a_name_resolves_to_its_address_to_zero_when_absent_and_is_refused_when_not_listed() {
         let b = table();
-        let k = Keys::parse(&b).unwrap();
+        let k = PackageHeader::parse(&b).unwrap();
         assert_eq!(
             lookup(&k, 0x4000, 16, Ref::new(R_NAME, 5, 0)),
             Lookup::Addr(0x100)
@@ -377,7 +378,7 @@ mod tests {
     #[test]
     fn the_copies_follow_the_image_in_sites_order_and_raw_and_absent_sites_have_none() {
         let b = table();
-        let k = Keys::parse(&b).unwrap();
+        let k = PackageHeader::parse(&b).unwrap();
         // site 7: 8 + 6 bytes at the image's end; site 10 behind it
         assert_eq!(tail_off(&k, 16, 7), Some(16));
         assert_eq!(tail_off(&k, 16, 10), Some(16 + 14));

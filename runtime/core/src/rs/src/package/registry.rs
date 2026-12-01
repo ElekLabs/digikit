@@ -6,7 +6,7 @@
 use crate::package::handlers::{check_step, services, ApplyCtx, CheckCtx, ServiceTable};
 use dkrt_sdk::*;
 
-pub(crate) use dkrt_abi::registry::each;
+pub(crate) use dkrt_abi::registry::each_record;
 
 /// Validate the `register` records of a module file. `reg` points into the file (the staging buffer). `device` is the device id the section must name. Nothing is written.
 pub unsafe fn check(reg: *const u8, size: u32, image_size: u32, device: u32) -> i32 {
@@ -25,7 +25,8 @@ pub(crate) unsafe fn check_with(
         return OK;
     }
     // the layout: every record has a kind some service declared, and that kind's length
-    let r = dkrt_abi::regcheck::check_layout(reg, size, device, |kind| l.len(kind));
+    let r =
+        dkrt_abi::regcheck::check_layout(reg, size, device, |service, kind| l.len(service, kind));
     if r != OK {
         return r;
     }
@@ -62,9 +63,9 @@ pub(crate) unsafe fn apply_with(
     let mut rc = l.apply(&c);
     if rc == OK {
         // the records that register callbacks and pages, in file order; the first failure stops the walk
-        each(reg, |kind, b| {
+        each_record(reg, |service, kind, b| {
             if rc == OK {
-                rc = l.apply_record(kind, b, &c);
+                rc = l.apply_record(service, kind, b, &c);
             }
         });
     }

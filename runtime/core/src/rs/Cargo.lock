@@ -7,7 +7,7 @@ name = "dkfw"
 version = "0.1.0"
 
 [[package]]
-name = "dkneeds"
+name = "dkheader"
 version = "0.1.0"
 
 [[package]]
@@ -15,7 +15,7 @@ name = "dkrt"
 version = "0.1.0"
 dependencies = [
  "dkfw",
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-fit",
  "dkrt-fixture-local-payload",
@@ -34,6 +34,7 @@ dependencies = [
  "dkrt-svc-rt",
  "dkrt-svc-samples-dks",
  "dkrt-svc-shortcuts-dks",
+ "dkrt-tables",
  "dkrt-test-support",
  "serde_json",
  "toml",
@@ -43,7 +44,7 @@ dependencies = [
 name = "dkrt-abi"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-sdk",
 ]
 
@@ -51,7 +52,7 @@ dependencies = [
 name = "dkrt-fit"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-sdk",
 ]
 
@@ -80,7 +81,7 @@ dependencies = [
 name = "dkrt-lifecycle"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-fit",
  "dkrt-sdk",
@@ -107,7 +108,7 @@ version = "0.1.0"
 name = "dkrt-svc-fx"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rows",
@@ -126,7 +127,7 @@ dependencies = [
 name = "dkrt-svc-lfo"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-bitmap",
@@ -137,7 +138,7 @@ dependencies = [
 name = "dkrt-svc-lfo-dks"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-lfo",
@@ -148,7 +149,7 @@ dependencies = [
 name = "dkrt-svc-machines"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rows",
@@ -188,7 +189,7 @@ dependencies = [
 name = "dkrt-svc-rows"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
 ]
@@ -205,7 +206,7 @@ dependencies = [
 name = "dkrt-svc-samples"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
 ]
@@ -224,7 +225,7 @@ dependencies = [
 name = "dkrt-svc-shortcuts"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rows",
@@ -240,19 +241,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-table-fakes"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-tables",
+]
+
+[[package]]
 name = "dkrt-tables"
 version = "0.1.0"
 dependencies = [
  "dkrt-abi",
+ "dkrt-sdk",
 ]
 
 [[package]]
 name = "dkrt-test-support"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
  "dkrt-abi",
  "dkrt-link",
  "dkrt-sdk",
+ "dkrt-table-fakes",
  "dkrt-tables",
 ]
 

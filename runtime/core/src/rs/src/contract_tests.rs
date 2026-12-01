@@ -11,7 +11,7 @@ use crate::package::dsp::{
     I_VROWS, L2_BYTE_BASE,
 };
 use crate::test_lock::LOCK;
-use dkneeds::{fx, keys::Keys, machine};
+use dkheader::{fx, machine, PackageHeader};
 use dkrt_sdk::*;
 use std::path::PathBuf;
 use std::string::String;
@@ -57,7 +57,7 @@ fn put_le(b: &mut [u8], at: u32, v: u32) {
 
 /// The DSP section of a packed file: (offset, size).
 fn section(f: &[u8]) -> (u32, u32) {
-    (be(f, dkneeds::H_DSP_OFF), be(f, dkneeds::H_DSP_SIZE))
+    (be(f, dkheader::H_DSP_OFF), be(f, dkheader::H_DSP_SIZE))
 }
 
 /// The `dyndsp_info` table of a DSP with `device` that exports every name in `exports` (word layout: `I_*` of the abi).
@@ -67,8 +67,8 @@ fn info_table(device: u32, exports: &[String]) -> Vec<u32> {
     w[I_DEVICE] = device;
     w[I_AREA] = L2_BYTE_BASE;
     w[I_AREA_BYTES] = AREA_BYTES;
-    w[I_VROWS] = dkneeds::MAX_VOICES; // the voice rows of core/dyndsp, all free
-    w[I_VFREE] = dkneeds::MAX_VOICES;
+    w[I_VROWS] = dkheader::MAX_VOICES; // the voice rows of core/dyndsp, all free
+    w[I_VFREE] = dkheader::MAX_VOICES;
     w[I_NIMPORT] = exports.len() as u32;
     for (i, name) in exports.iter().enumerate() {
         let at = I_IMPORTS + 8 * i;
@@ -91,13 +91,13 @@ fn info_table(device: u32, exports: &[String]) -> Vec<u32> {
 fn imports_of(f: &[u8]) -> Vec<String> {
     let (off, _) = section(f);
     let (at, n) = (
-        be(f, off + dkneeds::DSP_H_IMPORT_OFF),
-        be(f, off + dkneeds::DSP_H_IMPORT_N),
+        be(f, off + dkheader::DSP_H_IMPORT_OFF),
+        be(f, off + dkheader::DSP_H_IMPORT_N),
     );
     (0..n)
         .map(|i| {
-            let e = (off + at + i * dkneeds::DSP_IMPORT_LEN) as usize;
-            let raw = &f[e..e + dkneeds::DSP_IMPORT_LEN as usize];
+            let e = (off + at + i * dkheader::DSP_IMPORT_LEN) as usize;
+            let raw = &f[e..e + dkheader::DSP_IMPORT_LEN as usize];
             String::from_utf8(raw[..raw.iter().position(|b| *b == 0).unwrap()].to_vec()).unwrap()
         })
         .collect()
@@ -107,8 +107,8 @@ fn imports_of(f: &[u8]) -> Vec<String> {
 fn machine_keys_of_file(f: &[u8], out: &mut [u32; 8]) -> usize {
     let be = |at: usize| u32::from_be_bytes([f[at], f[at + 1], f[at + 2], f[at + 3]]) as usize;
     let (off, len) = (
-        be(dkneeds::keys::H_KEYS_OFF as usize),
-        be(dkneeds::keys::H_KEYS_SIZE as usize),
+        be(dkheader::H_KEYS_OFF as usize),
+        be(dkheader::H_KEYS_SIZE as usize),
     );
     crate::package::loader::table_keys(&f[off..off + len], out)
 }
@@ -204,12 +204,15 @@ fn symbol_offset(addrmap: &str, symbol: &str) -> u32 {
     n[..n.find(',').unwrap()].parse::<u32>().unwrap() * 2
 }
 
-/// `key = N` of the `[uses.<device>]` table of a module.toml.
+/// `"pool" = N` of the `[uses.<device>]` table of a module.toml.
 fn declared_use(manifest: &str, device: &str, key: &str) -> u32 {
     let table = std::format!("[uses.{device}]");
     let body = &manifest[manifest.find(&table).unwrap() + table.len()..];
     let body = &body[..body.find("\n[").unwrap_or(body.len())];
-    let line = body.lines().find(|l| l.starts_with(key)).unwrap();
+    let line = body
+        .lines()
+        .find(|l| l.starts_with(&std::format!("\"{key}\"")))
+        .unwrap();
     line.split('=').nth(1).unwrap().trim().parse().unwrap()
 }
 
@@ -242,29 +245,29 @@ fn the_effect_fixture_passes_the_check_and_reads_back_what_it_declares() {
         assert_eq!(r, OK, "{device}");
         assert_eq!(
             (job.nfx, job.nvoice, job.vstride),
-            (1, 0, dkneeds::VOICE_V3),
+            (1, 0, dkheader::VOICE_V3),
             "{device}"
         );
         let addrmap = fixture_text(&std::format!("dist/modules/{device}/{leaf}.addrmap.json"));
         unsafe {
             let rec = |word: u32| {
                 be(
-                    core::slice::from_raw_parts(job.fxs, dkneeds::FX_LEN as usize),
+                    core::slice::from_raw_parts(job.fxs, dkheader::FX_LEN as usize),
                     word,
                 )
             };
             assert_eq!(
-                rec(dkneeds::FX_PROCESS),
+                rec(dkheader::FX_PROCESS),
                 symbol_offset(&addrmap, &std::format!("_{prefix}_process")),
                 "{device}"
             );
-            assert_eq!(rec(dkneeds::FX_NPARAMS), declared_params, "{device}");
-            assert_eq!(rec(dkneeds::FX_STATE), declared_state, "{device}");
-            // the packer writes a valid placeholder (master and send, default master); the commit of `dk_fx_routes` decides the real routes
-            assert_eq!(rec(dkneeds::FX_FLAGS), dkneeds::FXF_SEND, "{device}");
+            assert_eq!(rec(dkheader::FX_NPARAMS), declared_params, "{device}");
+            assert_eq!(rec(dkheader::FX_STATE), declared_state, "{device}");
+            // the packer writes a valid placeholder (master and send, default master); the commit of `dk_fx_set_routes` decides the real routes
+            assert_eq!(rec(dkheader::FX_FLAGS), dkheader::FXF_SEND, "{device}");
             // the descriptor the record points at is the declared one (little endian words in the DSP image)
             let (soff, _) = section(&f);
-            let desc = soff + be(&f, soff + dkneeds::DSP_H_IMAGE_OFF) + rec(dkneeds::FX_DESC);
+            let desc = soff + be(&f, soff + dkheader::DSP_H_IMAGE_OFF) + rec(dkheader::FX_DESC);
             let words: Vec<u32> = (0..fx::DK_FX_DESC_WORDS)
                 .map(|k| le(&f, desc + 4 * k))
                 .collect();
@@ -307,57 +310,59 @@ fn the_machine_fixture_passes_the_check_and_reads_back_what_it_declares() {
         assert_eq!(r, OK, "{device}");
         assert_eq!(
             (job.nvoice, job.nfx, job.vstride),
-            (1, 0, dkneeds::VOICE_V3),
+            (1, 0, dkheader::VOICE_V3),
             "{device}"
         );
         let addrmap = fixture_text(&std::format!("dist/modules/{device}/{leaf}.addrmap.json"));
-        let e = unsafe { core::slice::from_raw_parts(job.voices, dkneeds::VOICE_V3 as usize) };
+        let e = unsafe { core::slice::from_raw_parts(job.voices, dkheader::VOICE_V3 as usize) };
         let word = |at: u32| be(e, at);
         assert_eq!(
-            word(dkneeds::VOICE_ENTRY),
+            word(dkheader::VOICE_ENTRY),
             symbol_offset(&addrmap, &std::format!("_{prefix}_render")),
             "{device}"
         );
         assert_eq!(
-            word(dkneeds::VOICE_NOTE_ON),
+            word(dkheader::VOICE_NOTE_ON),
             symbol_offset(&addrmap, &std::format!("_{prefix}_note_on")),
             "{device}"
         );
         assert_eq!(
-            word(dkneeds::VOICE_STATE_BYTES),
+            word(dkheader::VOICE_STATE_BYTES),
             decl[machine::DK_DESC_W_STATE_BYTES as usize],
             "{device}"
         );
         assert_eq!(
-            word(dkneeds::VOICE_CLEAR_BYTES),
+            word(dkheader::VOICE_CLEAR_BYTES),
             decl[machine::DK_DESC_W_STATE_CLEAR_BYTES as usize],
             "{device}"
         );
         assert_eq!(
-            word(dkneeds::VOICE_VOICES),
+            word(dkheader::VOICE_VOICES),
             decl[machine::DK_DESC_W_VOICES as usize],
             "{device}"
         );
-        assert_eq!(word(dkneeds::VOICE_V3_RESERVED), 0, "{device}");
+        assert_eq!(word(dkheader::VOICE_V3_RESERVED), 0, "{device}");
         // the voice is the machine of the header table, and the table asks for the rows module.toml declares
-        let (kt, ks) = (be(&f, dkneeds::H_REG_OFF), be(&f, dkneeds::H_REG_SIZE));
-        let keys = Keys::parse(&f[kt as usize..(kt + ks) as usize]).unwrap();
+        let (kt, ks) = (be(&f, dkheader::H_REG_OFF), be(&f, dkheader::H_REG_SIZE));
+        let keys = PackageHeader::parse(&f[kt as usize..(kt + ks) as usize]).unwrap();
         assert!(
-            keys.has_key(dkneeds::KIND_MACHINE, word(dkneeds::VOICE_TYPE)),
+            keys.keys_of_service(dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE)
+                .any(|k| k == word(dkheader::VOICE_TYPE)),
             "{device}"
         );
         // the runtime's own reader of the table finds the same machine key
         let mut found = [0u32; 8];
         assert_eq!(machine_keys_of_file(&f, &mut found), 1, "{device}");
-        assert_eq!(found[0], word(dkneeds::VOICE_TYPE), "{device}");
+        assert_eq!(found[0], word(dkheader::VOICE_TYPE), "{device}");
         assert_eq!(
             keys.machine_rows(),
-            declared_use(&manifest, device, "machine_rows"),
+            keys.keys_of_service(dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE)
+                .count() as u32, // the types follow from the records: module.toml has no `machines.types` line
             "{device}"
         );
         assert_eq!(
             keys.param_rows(),
-            declared_use(&manifest, device, "param_rows"),
+            declared_use(&manifest, device, "machines.param_rows"),
             "{device}"
         );
     }
@@ -376,7 +381,7 @@ fn broken(device: &str, leaf: &str, edit: impl Fn(&mut [u8], u32, u32)) -> i32 {
     let mut f = packed(device, leaf);
     let (off, _) = section(&f);
     let id = DEVICES.iter().find(|d| d.0 == device).unwrap().1;
-    let image = be(&f, off + dkneeds::DSP_H_IMAGE_OFF);
+    let image = be(&f, off + dkheader::DSP_H_IMAGE_OFF);
     edit(&mut f, off, image);
     check(&f, id).0
 }
@@ -386,7 +391,7 @@ fn a_section_with_the_wrong_magic_is_refused() {
     assert_eq!(
         broken("dt2", "dyn-fx-gain", |f, off, _| put_be(
             f,
-            off + dkneeds::DSP_H_MAGIC,
+            off + dkheader::DSP_H_MAGIC,
             0
         )),
         E_DSP_FORMAT
@@ -394,7 +399,7 @@ fn a_section_with_the_wrong_magic_is_refused() {
     assert_eq!(
         broken("dt2", "sine", |f, off, _| put_be(
             f,
-            off + dkneeds::DSP_H_MAGIC,
+            off + dkheader::DSP_H_MAGIC,
             0
         )),
         E_DSP_FORMAT
@@ -409,21 +414,21 @@ fn an_effect_whose_descriptor_disagrees_with_its_record_is_refused() {
             + image
             + be(
                 f,
-                off + be(f, off + dkneeds::DSP_H_FX_OFF) + dkneeds::FX_DESC,
+                off + be(f, off + dkheader::DSP_H_FX_OFF) + dkheader::FX_DESC,
             );
         put_le(f, desc + fx::DK_FX_DESC_MAGIC, 0);
     });
     assert_eq!(r, E_DSP_FORMAT);
     // the parameter count of the record against the descriptor's
     let r = broken("dt2", "dyn-fx-gain", |f, off, _| {
-        let rec = off + be(f, off + dkneeds::DSP_H_FX_OFF);
-        put_be(f, rec + dkneeds::FX_NPARAMS, 2);
+        let rec = off + be(f, off + dkheader::DSP_H_FX_OFF);
+        put_be(f, rec + dkheader::FX_NPARAMS, 2);
     });
     assert_eq!(r, E_DSP_FORMAT);
     // the state bytes of the record against the descriptor's
     let r = broken("dt2", "dyn-fx-gain", |f, off, _| {
-        let rec = off + be(f, off + dkneeds::DSP_H_FX_OFF);
-        put_be(f, rec + dkneeds::FX_STATE, 8);
+        let rec = off + be(f, off + dkheader::DSP_H_FX_OFF);
+        put_be(f, rec + dkheader::FX_STATE, 8);
     });
     assert_eq!(r, E_DSP_FORMAT);
 }
@@ -432,11 +437,11 @@ fn an_effect_whose_descriptor_disagrees_with_its_record_is_refused() {
 fn an_effect_descriptor_that_is_shorter_than_the_contract_is_refused() {
     // the descriptor starts so close to the end of the image that the contract's `DK_FX_DESC_BYTES` do not fit
     let r = broken("dt2", "dyn-fx-gain", |f, off, _| {
-        let image_size = be(f, off + dkneeds::DSP_H_IMAGE_SIZE);
-        let rec = off + be(f, off + dkneeds::DSP_H_FX_OFF);
+        let image_size = be(f, off + dkheader::DSP_H_IMAGE_SIZE);
+        let rec = off + be(f, off + dkheader::DSP_H_FX_OFF);
         put_be(
             f,
-            rec + dkneeds::FX_DESC,
+            rec + dkheader::FX_DESC,
             image_size - 4 * (fx::DK_FX_DESC_WORDS - 1),
         );
     });
@@ -447,16 +452,16 @@ fn an_effect_descriptor_that_is_shorter_than_the_contract_is_refused() {
 fn a_machine_voice_with_a_bad_entry_is_refused() {
     // note_on past the image
     let r = broken("dt2", "sine", |f, off, _| {
-        let image_size = be(f, off + dkneeds::DSP_H_IMAGE_SIZE);
-        let voice = off + be(f, off + dkneeds::DSP_H_VOICE_OFF);
-        put_be(f, voice + dkneeds::VOICE_NOTE_ON, image_size);
+        let image_size = be(f, off + dkheader::DSP_H_IMAGE_SIZE);
+        let voice = off + be(f, off + dkheader::DSP_H_VOICE_OFF);
+        put_be(f, voice + dkheader::VOICE_NOTE_ON, image_size);
     });
     assert_eq!(r, E_DSP_FORMAT);
     // more bytes cleared at note-on than the voice's state has
     let r = broken("dt2", "sine", |f, off, _| {
-        let voice = off + be(f, off + dkneeds::DSP_H_VOICE_OFF);
-        let state = be(f, voice + dkneeds::VOICE_STATE_BYTES);
-        put_be(f, voice + dkneeds::VOICE_CLEAR_BYTES, state + 4);
+        let voice = off + be(f, off + dkheader::DSP_H_VOICE_OFF);
+        let state = be(f, voice + dkheader::VOICE_STATE_BYTES);
+        put_be(f, voice + dkheader::VOICE_CLEAR_BYTES, state + 4);
     });
     assert_eq!(r, E_DSP_FORMAT);
 }
@@ -467,7 +472,7 @@ mod service_fixtures {
     use crate::fake_storage::FakeStorage;
     use crate::package::loader::discover::{find, Found};
     use crate::package::loader::role::{role_of, role_ok};
-    use dkneeds::keys::name_hash;
+    use dkheader::name_hash;
     use dkrt_abi::plan::{Reason, Verdict};
     use dkrt_abi::storage::{Storage, ROOT_STORE};
 
@@ -481,8 +486,8 @@ mod service_fixtures {
     /// The header table of a packed file.
     fn table(f: &[u8]) -> &[u8] {
         let (off, size) = (
-            be(f, dkneeds::H_REG_OFF) as usize,
-            be(f, dkneeds::H_REG_SIZE) as usize,
+            be(f, dkheader::H_REG_OFF) as usize,
+            be(f, dkheader::H_REG_SIZE) as usize,
         );
         &f[off..off + size]
     }
@@ -502,8 +507,8 @@ mod service_fixtures {
     }
 
     #[test]
-    fn the_service_has_role_1_and_a_version_2_table_and_the_user_is_an_ordinary_module_with_a_need()
-    {
+    fn the_service_has_role_1_and_the_user_is_an_ordinary_module_with_a_need_and_both_tables_are_version_4(
+    ) {
         for (dev, _) in DEVICES {
             let (svc, user) = (packed(dev, "svc-test"), packed(dev, "svc-test-user"));
             assert_eq!(
@@ -512,16 +517,20 @@ mod service_fixtures {
                 "{dev}"
             );
             let (ks, ku) = (
-                Keys::parse(table(&svc)).unwrap(),
-                Keys::parse(table(&user)).unwrap(),
+                PackageHeader::parse(table(&svc)).unwrap(),
+                PackageHeader::parse(table(&user)).unwrap(),
             );
-            assert_eq!((ks.version(), ku.version()), (2, 1), "{dev}");
             assert_eq!(
-                ks.words(dkneeds::keys::tag::PROVIDES, 0).unwrap().0,
+                (ks.version(), ku.version()),
+                (dkheader::table::VERSION, dkheader::table::VERSION),
+                "{dev}"
+            );
+            assert_eq!(
+                ks.words(dkheader::tag::PROVIDES, 0).unwrap().0,
                 name_hash("svc-test")
             );
             assert_eq!(
-                ku.words(dkneeds::keys::tag::NEEDS, 0).unwrap().0,
+                ku.words(dkheader::tag::NEEDS, 0).unwrap().0,
                 name_hash("svc-test")
             );
             assert_eq!(role_ok(1, &ks), Ok(()), "{dev}");
@@ -562,15 +571,15 @@ mod service_fixtures {
             let (svc, _) = found(dev);
             // the service names the firmware, so it needs the port file: a provider of `port` (the graph reads only its PROVIDES)
             let port = {
-                let t = dkneeds::keys::Table {
-                    provides: &[dkneeds::keys::Pair {
+                let t = dkheader::Table {
+                    provides: &[dkheader::Pair {
                         a: name_hash("port"),
                         b: 0x000100,
                     }],
                     ..Default::default()
                 };
-                let mut b = vec![0u8; dkneeds::keys::table_size(&t)];
-                dkneeds::keys::write_table(&t, &mut b).unwrap();
+                let mut b = vec![0u8; dkheader::table_size(&t)];
+                dkheader::write_table(&t, &mut b).unwrap();
                 b
             };
             let (u, s, p) = (
@@ -578,10 +587,10 @@ mod service_fixtures {
                 PackageId(dkrt_abi::MAX_MODULES as u8),
                 PackageId(dkrt_abi::MAX_MODULES as u8 + 1),
             );
-            let core = crate::package::lifecycle::CoreApis::new();
+            let core = crate::package::lifecycle::PlatformSet::runtime();
             let g = PackageGraph::from_tables(
                 &[(u, table(&user)), (s, table(&svc)), (p, port.as_slice())],
-                core.as_slice(),
+                core.apis(),
             )
             .unwrap();
             // the port file comes first, then the service that needs it, then the user
@@ -590,7 +599,7 @@ mod service_fixtures {
                 [p, s, u],
                 "{dev}"
             );
-            let g = PackageGraph::from_tables(&[(u, table(&user))], core.as_slice()).unwrap();
+            let g = PackageGraph::from_tables(&[(u, table(&user))], core.apis()).unwrap();
             let why = g.bring_up_order(&[u], &LiveSet::new()).unwrap_err();
             assert_eq!(
                 why,

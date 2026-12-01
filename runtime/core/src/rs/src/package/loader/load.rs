@@ -199,7 +199,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let m: &mut Module = records::module(rec);
         m.used = 1;
         let mut i = 0;
-        while i < dkneeds::NAME_LEN as usize {
+        while i < dkheader::NAME_LEN as usize {
             m.name[i] = *name.add(i);
             i += 1;
         }

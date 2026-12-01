@@ -14,8 +14,9 @@
 /* A subscriber: `ev` is the firmware's KeyEvent (+0xc the key code, +0x10 the flags, bit 0 set on a press). Nonzero: it took the event, no later subscriber and no view sees it. */
 typedef uint32_t (*key_subscriber)(void *vc, const void *ev);
 
-/* The slots of the table: the subscribers that can be set at once. */
-#define KEY_SUBSCRIBER_SLOTS 4u
+/* The slots of the table: the subscribers that can be set at once. It is the capacity of the platform table `key_subscribers` (`[limits] key_subscribers` of every device file, which
+ * `tools/nx/key-abi.mjs` checks against this number): the descriptor of that table names `key_slots` as its one column. */
+#define KEY_SUBSCRIBER_SLOTS 16u
 
 #define KEYS_INFO_MAGIC 0x4b455953u /* 'KEYS' */
 #define KEYS_INFO_VERSION 1u

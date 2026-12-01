@@ -18,7 +18,7 @@ fn a_provider_whose_table_does_not_parse_is_still_tried_and_never_meets_a_need()
             1,
             "the provider was tried"
         );
-        let hash = dkneeds::keys::name_hash(SVC);
+        let hash = dkheader::name_hash(SVC);
         let b = crate::boot::info();
         assert_eq!(
             (b.states[0], b.results[0], b.detail[0]),
@@ -77,7 +77,7 @@ fn no_search_without_an_unmet_need_and_a_failed_provider_refuses_its_dependents_
             l.unusable[0],
             "a provider the boot refused is not counted by a live check"
         );
-        let hash = dkneeds::keys::name_hash(SVC);
+        let hash = dkheader::name_hash(SVC);
         let b = crate::boot::info();
         assert_eq!(
             (b.states[0], b.results[0], b.detail[0]),
@@ -110,24 +110,24 @@ fn capture_keeps_a_table_that_fits_and_ignores_a_short_file_a_bad_index_an_empty
         assert_eq!(l.tables[0][..8], file[file.len() - 8..]);
         // nothing is kept for a file shorter than the header, an index past the selection, an empty table or one that lies outside the file
         l.reset_plan();
-        l.capture(1, &file[..dkneeds::HEADER as usize - 4]);
+        l.capture(1, &file[..dkheader::HEADER as usize - 4]);
         l.capture(SEL_MAX, &file);
         l.capture(usize::MAX, &file);
         let mut empty = file.clone();
-        put(&mut empty, dkneeds::H_REG_SIZE, 0);
+        put(&mut empty, dkheader::H_REG_SIZE, 0);
         l.capture(2, &empty);
         let mut outside = file.clone();
         let end = outside.len() as u32;
-        put(&mut outside, dkneeds::H_REG_OFF, end - 4);
+        put(&mut outside, dkheader::H_REG_OFF, end - 4);
         l.capture(3, &outside);
         assert_eq!(l.table_len, [0; SEL_MAX]);
         // a table of the planner's limit is kept, one byte more is not (the loader decides about such a file)
         let mut long = file.clone();
         long.resize(long.len() + TABLE_MAX, 0);
-        put(&mut long, dkneeds::H_REG_SIZE, TABLE_MAX as u32);
+        put(&mut long, dkheader::H_REG_SIZE, TABLE_MAX as u32);
         l.capture(4, &long);
         assert_eq!(l.table_len[4], TABLE_MAX);
-        put(&mut long, dkneeds::H_REG_SIZE, TABLE_MAX as u32 + 1);
+        put(&mut long, dkheader::H_REG_SIZE, TABLE_MAX as u32 + 1);
         l.capture(5, &long);
         assert_eq!(l.table_len[5], 0);
     }
@@ -137,16 +137,16 @@ fn capture_keeps_a_table_that_fits_and_ignores_a_short_file_a_bad_index_an_empty
 fn a_provider_the_admission_refused_is_reported_and_never_staged_and_its_dependents_are_refused() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        // the provider declares the machine kind, which a service of the table owns already: the rules of the core refuse it before anything of it is read again
-        let kinds = [dkneeds::keys::KindDecl {
-            kind: dkneeds::KIND_MACHINE,
-            len: 0x6c,
-            entry: 0,
+        // the provider has keys for a kind of a service nobody owns: the rules of the core refuse it before anything of it is read again
+        let groups = [dkheader::Group {
+            service: dkheader::name_hash("nobody"),
+            kind: 90,
+            keys: &[5],
         }];
         let mut l = staged_boot(
             service_file(
-                &dkneeds::keys::Table {
-                    kinds: &kinds,
+                &dkheader::Table {
+                    groups: &groups,
                     ..svc_table()
                 },
                 0,
@@ -164,7 +164,7 @@ fn a_provider_the_admission_refused_is_reported_and_never_staged_and_its_depende
         );
         assert_eq!((l.m.allocs, records::module(MAX_MODULES).used), (allocs, 0));
         assert!(l.phase == Phase::Closed);
-        let hash = dkneeds::keys::name_hash(SVC);
+        let hash = dkheader::name_hash(SVC);
         let b = crate::boot::info();
         assert_eq!(
             (b.states[0], b.results[0], b.detail[0]),
@@ -179,7 +179,7 @@ fn a_provider_the_admission_refused_is_reported_and_never_staged_and_its_depende
 
 #[test]
 fn the_search_list_keeps_the_first_24_distinct_hard_needs_the_runtime_does_not_meet() {
-    use dkneeds::keys::{name_hash, Need};
+    use dkheader::{name_hash, Need};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let need = |n: &str, hard: bool| Need {
         service: name_hash(n),
@@ -194,9 +194,9 @@ fn the_search_list_keeps_the_first_24_distinct_hard_needs_the_runtime_does_not_m
     for i in 2..30 {
         tables.push(needs_table(&[need(&svc(i), true), need(&svc(0), true)]));
     }
-    let mods: Vec<Option<Keys>> = tables
+    let mods: Vec<Option<PackageHeader>> = tables
         .iter()
-        .map(|b| Some(Keys::parse(b).unwrap()))
+        .map(|b| Some(PackageHeader::parse(b).unwrap()))
         .collect();
     let mut out = [0u32; WANT_MAX];
     let n = unmet_needs(&mods, &mut out);
@@ -204,22 +204,23 @@ fn the_search_list_keeps_the_first_24_distinct_hard_needs_the_runtime_does_not_m
     let first: Vec<u32> = (0..WANT_MAX).map(|i| name_hash(&svc(i))).collect();
     assert_eq!(out.to_vec(), first, "in the order of the selection, each once; the runtime's service and the soft need are not in it");
     // a module with no table adds nothing
-    let none: [Option<Keys>; 2] = [None, None];
+    let none: [Option<PackageHeader>; 2] = [None, None];
     assert_eq!(unmet_needs(&none, &mut out), 0);
 }
 
 #[test]
 fn the_services_are_handed_the_keys_of_admitted_modules_only() {
-    use dkneeds::keys::{write_table, KeyGroup, Table};
+    use dkheader::{write_table, Table};
     let keys = [0x100u32, 0x200];
     let t = Table {
-        keys: &[KeyGroup {
-            kind: dkneeds::KIND_MACHINE,
-            keys: &keys,
-        }],
+        groups: &[dkheader::Group::of_kind(
+            dkheader::SERVICE_MACHINE,
+            dkheader::KIND_MACHINE,
+            &keys,
+        )],
         ..Default::default()
     };
-    let mut bytes = vec![0u8; dkneeds::keys::table_size(&t)];
+    let mut bytes = vec![0u8; dkheader::table_size(&t)];
     write_table(&t, &mut bytes).unwrap();
     let mut tables = [[0u8; TABLE_MAX]; SEL_MAX];
     let mut lens = [0usize; SEL_MAX];
@@ -240,23 +241,21 @@ fn the_services_are_handed_the_keys_of_admitted_modules_only() {
 
 #[test]
 fn keys_of_gives_the_keys_of_a_kind_for_an_accepted_module_only() {
-    use dkneeds::keys::{write_table, KeyGroup, Table};
+    use dkheader::{write_table, Table};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let (shapes, machines) = ([0x300u32, 0x400, 0x500], [0x100u32]);
     let t = Table {
-        keys: &[
-            KeyGroup {
-                kind: dkneeds::KIND_MACHINE,
-                keys: &machines,
-            },
-            KeyGroup {
-                kind: dkneeds::KIND_LFO_SHAPE,
-                keys: &shapes,
-            },
+        groups: &[
+            dkheader::Group::of_kind(dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE, &machines),
+            dkheader::Group::of_kind(
+                dkheader::SERVICE_LFO_SHAPE,
+                dkheader::KIND_LFO_SHAPE,
+                &shapes,
+            ),
         ],
         ..Default::default()
     };
-    let mut bytes = vec![0u8; dkneeds::keys::table_size(&t)];
+    let mut bytes = vec![0u8; dkheader::table_size(&t)];
     write_table(&t, &mut bytes).unwrap();
     unsafe {
         let mut l = loader(Init::Ok);
@@ -267,16 +266,56 @@ fn keys_of_gives_the_keys_of_a_kind_for_an_accepted_module_only() {
         }
         // before settle nothing is accepted
         let mut out = [0u32; 8];
-        assert_eq!(l.keys_of(0, dkneeds::KIND_LFO_SHAPE, &mut out), 0);
+        assert_eq!(
+            l.keys_of(
+                0,
+                dkheader::SERVICE_LFO_SHAPE,
+                dkheader::KIND_LFO_SHAPE,
+                &mut out
+            ),
+            0
+        );
         l.accepted[0] = true;
-        assert_eq!(l.keys_of(0, dkneeds::KIND_LFO_SHAPE, &mut out), 3);
+        assert_eq!(
+            l.keys_of(
+                0,
+                dkheader::SERVICE_LFO_SHAPE,
+                dkheader::KIND_LFO_SHAPE,
+                &mut out
+            ),
+            3
+        );
         assert_eq!(out[..3], shapes);
         // another kind, a kind the table does not list, a module the plan refused and an index past the selection
-        assert_eq!(l.keys_of(0, dkneeds::KIND_MACHINE, &mut out), 1);
-        assert_eq!(l.keys_of(0, dkneeds::KIND_EFFECT, &mut out), 0);
-        assert_eq!(l.keys_of(1, dkneeds::KIND_LFO_SHAPE, &mut out), 0);
         assert_eq!(
-            l.keys_of(SEL_MAX as u32, dkneeds::KIND_LFO_SHAPE, &mut out),
+            l.keys_of(
+                0,
+                dkheader::SERVICE_MACHINE,
+                dkheader::KIND_MACHINE,
+                &mut out
+            ),
+            1
+        );
+        assert_eq!(
+            l.keys_of(0, dkheader::SERVICE_EFFECT, dkheader::KIND_EFFECT, &mut out),
+            0
+        );
+        assert_eq!(
+            l.keys_of(
+                1,
+                dkheader::SERVICE_LFO_SHAPE,
+                dkheader::KIND_LFO_SHAPE,
+                &mut out
+            ),
+            0
+        );
+        assert_eq!(
+            l.keys_of(
+                SEL_MAX as u32,
+                dkheader::SERVICE_LFO_SHAPE,
+                dkheader::KIND_LFO_SHAPE,
+                &mut out
+            ),
             0
         );
     }

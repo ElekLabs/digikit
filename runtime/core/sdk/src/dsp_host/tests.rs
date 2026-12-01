@@ -157,5 +157,5 @@ fn a_longer_table_of_a_newer_minor_is_accepted_and_an_unknown_kind_is_kept() {
 
 #[test]
 fn the_name_hash_is_the_one_core_api_info_uses() {
-    assert_eq!(NAME_HASH, dkneeds::keys::name_hash(NAME));
+    assert_eq!(NAME_HASH, dkheader::name_hash(NAME));
 }

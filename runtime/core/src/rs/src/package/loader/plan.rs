@@ -4,16 +4,16 @@ use super::*;
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// Keep the header table of the `.dkm` `file` (the whole file in the staging buffer) for selection index `k`.
     pub unsafe fn capture(&mut self, k: usize, file: &[u8]) {
-        if k >= SEL_MAX || file.len() < dkneeds::HEADER as usize {
+        if k >= SEL_MAX || file.len() < dkheader::HEADER as usize {
             return;
         }
-        self.log_name[k] = name_part(&file[H_NAME..H_NAME + dkneeds::NAME_LEN as usize]);
+        self.log_name[k] = name_part(&file[H_NAME..H_NAME + dkheader::NAME_LEN as usize]);
         let be = |at: usize| {
             u32::from_be_bytes([file[at], file[at + 1], file[at + 2], file[at + 3]]) as usize
         };
         let (off, len) = (
-            be(dkneeds::keys::H_KEYS_OFF as usize),
-            be(dkneeds::keys::H_KEYS_SIZE as usize),
+            be(dkheader::H_KEYS_OFF as usize),
+            be(dkheader::H_KEYS_SIZE as usize),
         );
         if len == 0 || len > TABLE_MAX || off > file.len() || len > file.len() - off {
             return;
@@ -22,13 +22,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.table_len[k] = len;
     }
 
-    /// The keys of record kind `kind` in the header table of the accepted module at selection index `at` (`CoreApi::keys_of`).
-    pub fn keys_of(&self, at: u32, kind: u32, out: &mut [u32; 8]) -> usize {
+    /// The keys of the local record kind `kind` of `service` in the header table of the accepted module at selection index `at` (`CoreApi::keys_of`).
+    pub fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
         let k = at as usize;
         if k >= SEL_MAX || !self.accepted[k] {
             return 0;
         }
-        dkrt_abi::keys::keys_of(&self.tables[k][..self.table_len[k]], kind, out)
+        dkrt_abi::keys::keys_of(&self.tables[k][..self.table_len[k]], service, kind, out)
     }
 
     /// Forget the tables (the start of a boot's planning).
@@ -44,11 +44,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     #[inline(never)]
     pub unsafe fn find_providers(&mut self, count: usize) {
         let n = count.min(SEL_MAX);
-        let mut mods: [Option<Keys>; SEL_MAX] = [None; SEL_MAX];
+        let mut mods: [Option<PackageHeader>; SEL_MAX] = [None; SEL_MAX];
         let mut i = 0;
         while i < n {
             if self.table_len[i] != 0 {
-                mods[i] = Keys::parse(&self.tables[i][..self.table_len[i]]).ok();
+                mods[i] = PackageHeader::parse(&self.tables[i][..self.table_len[i]]).ok();
             }
             i += 1;
         }
@@ -95,11 +95,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The judgment of package `id` by the rules of the core (`Admission`): a module against the providers and the modules admitted before it, a provider against the providers.
     /// The DSP load the admitted packages left is what `dkrt_capacity` reports (`planned_dsp`).
     pub(crate) unsafe fn admit_package(&mut self, adm: &mut Admission, id: PackageId) -> Verdict {
-        let mut mods: [Option<Keys>; SEL_MAX] = [None; SEL_MAX];
+        let mut mods: [Option<PackageHeader>; SEL_MAX] = [None; SEL_MAX];
         let mut i = 0;
         while i < SEL_MAX {
             if self.table_len[i] != 0 {
-                mods[i] = Keys::parse(&self.tables[i][..self.table_len[i]]).ok();
+                mods[i] = PackageHeader::parse(&self.tables[i][..self.table_len[i]]).ok();
             }
             i += 1;
         }
@@ -144,10 +144,10 @@ pub unsafe fn capture(k: usize, file: &[u8]) {
     loader().capture(k, file)
 }
 
-/// The keys of record kind `kind` of the accepted module at selection index `at` (`CoreApi::keys_of`). A read of the loader's tables, which `settle` and the loads that
-/// follow do not change.
-pub fn keys_of(at: u32, kind: u32, out: &mut [u32; 8]) -> usize {
-    loader().keys_of(at, kind, out)
+/// The keys of the local record kind `kind` of `service` of the accepted module at selection index `at` (`CoreApi::keys_of`). A read of the loader's tables, which `settle` and the
+/// loads that follow do not change.
+pub fn keys_of(at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
+    loader().keys_of(at, service, kind, out)
 }
 
 /// Forget the tables (the start of a boot's planning).
@@ -216,15 +216,15 @@ pub(crate) fn settle_ctx(
 
 /// The header table of a `.dkm`: its offset and length in `file`, `None` when the header is short, the table empty or outside the file.
 pub(super) fn table_span(file: &[u8]) -> Option<(usize, usize)> {
-    if file.len() < dkneeds::HEADER as usize {
+    if file.len() < dkheader::HEADER as usize {
         return None;
     }
     let be = |at: usize| {
         u32::from_be_bytes([file[at], file[at + 1], file[at + 2], file[at + 3]]) as usize
     };
     let (off, len) = (
-        be(dkneeds::keys::H_KEYS_OFF as usize),
-        be(dkneeds::keys::H_KEYS_SIZE as usize),
+        be(dkheader::H_KEYS_OFF as usize),
+        be(dkheader::H_KEYS_SIZE as usize),
     );
     if len == 0 || off > file.len() || len > file.len() - off {
         None
@@ -276,8 +276,11 @@ pub(crate) fn table_keys(table: &[u8], out: &mut [u32; 8]) -> usize {
 
 /// The header tables of the first `n` providers the search found.
 #[inline(never)]
-pub(super) fn service_import_owner(keys: Keys<'_>, name: u32) -> Result<Option<(u32, u32)>, i32> {
-    use dkneeds::keys::tag;
+pub(super) fn service_import_owner(
+    keys: PackageHeader<'_>,
+    name: u32,
+) -> Result<Option<(u32, u32)>, i32> {
+    use dkheader::tag;
     let mut i = 0;
     while let Some((hash, service, _)) = keys.words(tag::SERVICE_IMPORTS, i) {
         if hash == name {
@@ -295,11 +298,11 @@ pub(super) fn service_import_owner(keys: Keys<'_>, name: u32) -> Result<Option<(
     Ok(None)
 }
 
-pub(super) fn parse_provs(found: &Found, n: usize) -> [Option<Keys<'_>>; PROVIDER_MAX] {
-    let mut provs: [Option<Keys>; PROVIDER_MAX] = [None; PROVIDER_MAX];
+pub(super) fn parse_provs(found: &Found, n: usize) -> [Option<PackageHeader<'_>>; PROVIDER_MAX] {
+    let mut provs: [Option<PackageHeader>; PROVIDER_MAX] = [None; PROVIDER_MAX];
     let mut j = 0;
     while j < n.min(PROVIDER_MAX) {
-        provs[j] = Keys::parse(found.table(j)).ok();
+        provs[j] = PackageHeader::parse(found.table(j)).ok();
         j += 1;
     }
     provs
@@ -310,13 +313,13 @@ pub(super) const WANT_MAX: usize = 24;
 
 /// The distinct hard needs of `mods` that no service of the runtime meets, into `out`; their count.
 #[inline(never)]
-pub(super) fn unmet_needs(mods: &[Option<Keys>], out: &mut [u32; WANT_MAX]) -> usize {
+pub(super) fn unmet_needs(mods: &[Option<PackageHeader>], out: &mut [u32; WANT_MAX]) -> usize {
     let mut n = 0;
     let mut m = 0;
     while m < mods.len() {
         if let Some(t) = &mods[m] {
             let mut i = 0;
-            while let Some(w) = t.words(dkneeds::keys::tag::NEEDS, i) {
+            while let Some(w) = t.words(dkheader::tag::NEEDS, i) {
                 i += 1;
                 if w.2 & 1 == 0 || discover::is_runtime_service(w.0) {
                     continue;

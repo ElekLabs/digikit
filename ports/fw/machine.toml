@@ -1089,7 +1089,7 @@ mode = "before"
 regs = { in = ["d0"], clobbers = ["d0"] }   # d0 := the neutral entry for an id past the table, on purpose
 devices = ["st"]
 mark = "D"
-context = "task"   # [O] not traced to one task: the safe class
+context = "interrupt"   # [D] IPL 5 only: 92,903 hits, none at task level (docs/plans/extensibility.md, O7)
 users = ["core/rows"]
 doc = "Before the gain table's address is loaded: an id of 45 or more is read as entry 0 (no stock gain), so the table is never read past its end."
 
@@ -1111,6 +1111,6 @@ exits = ["cf.machine.site.track_type_store + 6"]
 regs = { in = ["a0", "a1", "d2"], clobbers = ["d0", "ccr"] }   # the stock move.l d2,d0 is repeated; continues at site+6
 devices = ["st"]
 mark = "D"
-context = "task"   # [O] not traced to one task: the safe class
+context = "task"   # BgWorker, task level (12 hits, project load; O7)
 users = ["core/rows"]
 doc = "The store of a track's machine type: the tracks 8 .. 11 take no type of 64 or more (the store is skipped), the digital tracks 0 .. 7 take any."

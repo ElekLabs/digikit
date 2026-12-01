@@ -22,15 +22,11 @@ pub type TracedManager = PackageManager<
 /// The passes an attach may stay pending in the fake worlds.
 pub const ATTACH_LIMIT: u32 = 5;
 
-/// The fake host of `pkgs`: each service declares the pools of its [`Pkg`].
+/// The fake host of `pkgs`: each service declares the pools of its [`Pkg`] whose limit it gives at `start`.
 fn host_of(pkgs: &[Pkg], probe: &Probe) -> FakePackageCode {
     let mut host = FakePackageCode::new(probe.clone());
     for p in pkgs {
-        let declared: Vec<_> = p
-            .resources
-            .iter()
-            .map(|r| (r.name(), Limit::Fixed(r.limit())))
-            .collect();
+        let declared: Vec<_> = p.init.iter().map(|&name| (name, Limit::Init)).collect();
         host.declares(p.id, declared);
         if let Some(r) = p.rank {
             host.ranks(p.id, r);
@@ -42,7 +38,7 @@ fn host_of(pkgs: &[Pkg], probe: &Probe) -> FakePackageCode {
     host
 }
 
-/// A manager for `pkgs`, nothing up, and the probe all its seams record into. Each service declares the pools of its [`Pkg`].
+/// A manager for `pkgs`, nothing up, and the probe all its seams record into. Each service declares the init pools of its [`Pkg`].
 pub fn manager(pkgs: &[Pkg]) -> (FakeManager, Probe) {
     let probe = Probe::default();
     let pm = PackageManager::new(

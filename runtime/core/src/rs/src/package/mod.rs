@@ -51,3 +51,4 @@ pub mod scan;
 pub(crate) mod settings_overlay;
 pub(crate) mod settings_reload;
 pub(crate) mod svc_imports;
+pub(crate) mod tables;

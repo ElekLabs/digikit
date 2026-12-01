@@ -25,7 +25,7 @@ pub(crate) unsafe fn stem_hash(path: *const u8) -> u32 {
     let from = name.iter().rposition(|b| *b == b'/').map_or(0, |i| i + 1);
     let name = &name[from..];
     let to = name.iter().rposition(|b| *b == b'.').unwrap_or(name.len());
-    dkneeds::keys::name_hash_bytes(&name[..to])
+    dkheader::name_hash_bytes(&name[..to])
 }
 
 /// Whether anything listens (the one test of a producer).
