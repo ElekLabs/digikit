@@ -144,39 +144,78 @@ fn row_bytes(mem: &BeMem, a: u32, n: u32) -> Vec<u8> {
     mem.read(a, n)
 }
 
-/// What each device's image carries (the `[[table]]` of its modules and its `[limits]`): the tables and their rows.
-fn expected(dev: &str) -> &'static [(&'static str, u32)] {
-    match dev {
-        "dt2" => &[
-            ("key_subscribers", 16),
-            ("lfo_waves", 16),
-            ("machine_types", 16),
-            ("param_rows.machine", 32),
-            ("param_rows.fx", 24),
-            ("param_rows.send", 2),
-        ],
-        "dn2" => &[
-            ("key_subscribers", 16),
-            ("lfo_waves", 32),
-            ("machine_types", 24),
-            ("param_rows.machine", 48),
-            ("param_rows.fx", 24),
-            ("param_rows.send", 2),
-            ("page_rows", 16),
-        ],
-        _ => &[
-            ("key_subscribers", 16),
-            ("machine_types", 16),
-            ("param_rows.machine", 24),
-        ],
+/// The devices that have a built image (`dist/bytes/images/<id>/`), in id order.
+fn built_devices() -> Vec<String> {
+    let mut ids: Vec<String> = std::fs::read_dir(repo().join("dist/bytes/images"))
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().join("set-device.tables.json").is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// The device file (`devices/*.toml`) whose `[device] short` is `dev`.
+fn device_file(dev: &str) -> toml::Table {
+    for entry in std::fs::read_dir(repo().join("devices")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|x| x != "toml") {
+            continue;
+        }
+        let t: toml::Table = std::fs::read_to_string(&path).unwrap().parse().unwrap();
+        if t.get("device")
+            .and_then(|d| d.get("short"))
+            .and_then(|v| v.as_str())
+            == Some(dev)
+        {
+            return t;
+        }
     }
+    panic!("no device file for {dev}");
+}
+
+/// What each device's image carries, from its device file: the rows of the platform tables are `[limits]` (`key_subscribers`, `machine_type_rows`, `lfo_waves`, `page_rows`, `send_rows`),
+/// the machine parameter rows are `[limits] param_rows` or the `[rows] reservation` of a device that reserves its own, and a table of a count of zero is not built. The effects'
+/// parameter rows (`param_rows.fx`) are a block of the parameter table of a device that has send rows: the count is the module's, so only its presence is expected.
+fn expected(dev: &str) -> Vec<(&'static str, Option<u32>)> {
+    let file = device_file(dev);
+    let limits = file["limits"].as_table().unwrap();
+    let limit = |k: &str| limits.get(k).and_then(|v| v.as_integer()).unwrap_or(0) as u32;
+    let reserved = file
+        .get("rows")
+        .and_then(|r| r.get("reservation"))
+        .and_then(|r| r.get("param_rows"))
+        .and_then(|v| v.as_integer())
+        .map(|n| n as u32);
+    let machine_params = reserved.unwrap_or(limit("param_rows"));
+    let mut want = vec![
+        ("key_subscribers", Some(limit("key_subscribers"))),
+        ("machine_types", Some(limit("machine_type_rows"))),
+        ("param_rows.machine", Some(machine_params)),
+    ];
+    for (name, rows) in [
+        ("lfo_waves", limit("lfo_waves")),
+        ("page_rows", limit("page_rows")),
+        ("param_rows.send", limit("send_rows")),
+    ] {
+        if rows > 0 {
+            want.push((name, Some(rows)));
+        }
+    }
+    if limit("send_rows") > 0 {
+        want.push(("param_rows.fx", None));
+    }
+    want
 }
 
 #[test]
 fn every_descriptor_of_a_built_image_binds_and_a_fill_then_vacate_leaves_each_row_as_its_vacant_row(
 ) {
     let mut checked = 0;
-    for dev in ["dt2", "dn2", "st"] {
+    for dev in built_devices() {
+        let dev = dev.as_str();
         let Some(tables) = tables_of(dev) else {
             continue;
         };
@@ -185,9 +224,19 @@ fn every_descriptor_of_a_built_image_binds_and_a_fill_then_vacate_leaves_each_ro
             .map(|t| (t.name.as_str(), t.capacity))
             .collect();
         have.sort();
-        let mut want = expected(dev).to_vec();
+        let mut want = expected(dev);
         want.sort();
-        assert_eq!(have, want, "{dev}: the tables of the image");
+        assert_eq!(
+            have.iter().map(|h| h.0).collect::<Vec<_>>(),
+            want.iter().map(|w| w.0).collect::<Vec<_>>(),
+            "{dev}: the tables of the image"
+        );
+        for ((name, rows), (_, pinned)) in have.iter().zip(&want) {
+            match pinned {
+                Some(n) => assert_eq!(rows, n, "{dev} {name}: the rows of the table"),
+                None => assert!(*rows > 0, "{dev} {name}: the table has rows"),
+            }
+        }
         let mem = image_memory(&tables);
         let entry = info_words(dev, "tables");
         assert_eq!(
@@ -302,7 +351,8 @@ fn every_descriptor_of_a_built_image_binds_and_a_fill_then_vacate_leaves_each_ro
 fn the_vacant_row_of_machine_types_is_a_gap_row_of_the_registry() {
     const O_CLONE: u32 = 44;
     const O_POS: u32 = 48;
-    for dev in ["dt2", "dn2", "st"] {
+    for dev in built_devices() {
+        let dev = dev.as_str();
         let Some(tables) = tables_of(dev) else {
             continue;
         };

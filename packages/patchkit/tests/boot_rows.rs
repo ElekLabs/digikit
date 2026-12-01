@@ -13,11 +13,36 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-const IMAGES: [&str; 3] = [
-    "Digitakt_II_OS1.17.syx",
-    "Digitone_II_OS1.12.syx",
-    "Syntakt_OS1.42.syx",
-];
+/// The firmware images each device's acceptance runs (`[acceptance] firmware` of `devices/*.toml`): the images of `firmware/` whose port is in the registry.
+fn acceptance_images(reg: &Registry) -> Vec<(String, Vec<u8>)> {
+    let Ok(dir) = std::fs::read_dir(root().join("firmware")) else {
+        return Vec::new();
+    };
+    let mut files: Vec<_> = dir
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "syx"))
+        .collect();
+    files.sort();
+    let mut out = Vec::new();
+    for path in files {
+        let Ok(raw) = std::fs::read(&path) else {
+            continue;
+        };
+        let Ok(fw) = Firmware::parse(&raw) else {
+            continue;
+        };
+        let (Some(device), Some(port)) =
+            (patchkit::devdata::by_syx_id(fw.device_id), reg.find(&fw.syx_sha256))
+        else {
+            continue;
+        };
+        let accepted = device.identity.acceptance.as_ref().map(|a| &a.firmware);
+        if accepted == Some(&port.port.version) {
+            out.push((path.file_name().unwrap().to_string_lossy().into_owned(), raw));
+        }
+    }
+    out
+}
 
 fn unhex(s: &str) -> Vec<u8> {
     (0..s.len() / 2)
@@ -47,10 +72,7 @@ fn memory_after_boot_holds_every_row_the_plan_records_and_the_free_rows_are_the_
         return;
     };
     let reg = Registry::from_dir(&root().join("ports")).unwrap();
-    for file in IMAGES {
-        let Ok(raw) = std::fs::read(root().join("firmware").join(file)) else {
-            continue;
-        };
+    for (file, raw) in acceptance_images(&reg) {
         let fw = Firmware::parse(&raw).unwrap();
         let device = patchkit::devdata::by_syx_id(fw.device_id).unwrap();
         let (ids, _) = lib
