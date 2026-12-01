@@ -85,6 +85,29 @@ describe('alert rules', () => {
   });
 });
 
+describe('slot holder alerts', () => {
+  const held = (over) => slot(A, 'g:test-device--x', 100, { pid: 7, ...over });
+  it('flags a holder using 1.5 times its budget or more', () => {
+    const state = new AlertState();
+    expect(ids(state.observe(sample(T0, { slots: [held({ cores: 1, cpu: 149 })] })))).toEqual([]);
+    const [alert] = state.observe(sample(T0, { slots: [held({ cores: 1, cpu: 400 })] }));
+    expect(alert).toMatchObject({ id: 'slot-overuse', text: 'g:test-device--x uses 4.0 cores on a 1-core budget' });
+  });
+
+  it('flags a holder idle for over 60 s while a build runs below it, and forgets it when the build ends', () => {
+    const state = new AlertState();
+    const building = (at, cpu = 82) => sample(at, { slots: [held({ cores: 3, cpu, kinds: { cargo: { cpu: 80, n: 1 } } })] });
+    expect(ids(state.observe(building(T0)))).toEqual([]);
+    expect(ids(state.observe(building(T0 + 59_000)))).toEqual([]);
+    expect(ids(state.observe(building(T0 + 61_000)))).toEqual(['slot-held-during-build']);
+    // the holder works itself: not idle
+    expect(ids(state.observe(building(T0 + 70_000, 180)))).toEqual([]);
+    // the build ended: the timer restarts
+    expect(ids(state.observe(sample(T0 + 80_000, { slots: [held({ cpu: 1 })] })))).toEqual([]);
+    expect(ids(state.observe(building(T0 + 130_000)))).toEqual([]);
+  });
+});
+
 describe('lane cpu', () => {
   it('attributes by command, by the nearest rooted ancestor, and the rest to the empty lane', () => {
     const p = (pid, ppid, cpu, command) => ({ pid, ppid, cpu, command });

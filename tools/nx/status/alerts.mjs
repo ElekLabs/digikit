@@ -4,12 +4,16 @@ export const IDLE_WAITER_CORES = 4;
 export const BUDGET_USE_MIN = 0.6;
 export const ALONE_S = 180;
 export const ORPHAN_CPU = 20;
+export const OVERUSE_FACTOR = 1.5; // a holder using this many times its budgeted cores
+export const BUILD_HELD_S = 60; // a holder under BUILD_IDLE_CPU while a build runs below it for this long
+export const BUILD_IDLE_CPU = 5;
 const BUDGET = /> budget \d+/;
 
 const laneName = (lane) => (lane ? lane.split('/').pop() : '?');
 
 export class AlertState {
   #alone = new Map(); // lane -> { since, target }
+  #building = new Map(); // holder pid -> since
 
   observe(sample) {
     const out = [];
@@ -28,6 +32,7 @@ export class AlertState {
         text: `budget full (${emu.budgeted} of ${emu.budget} cores budgeted) but the emulators use ${emu.actual.toFixed(1)} cores (${Math.round((100 * emu.actual) / emu.budget)}%)`,
       });
     out.push(...this.#tail(sample.at, { waiting, slots, runs }));
+    out.push(...this.#holders(sample.at, slots));
     const where = new Map();
     for (const s of slots) if (s.target) where.set(s.target, [...(where.get(s.target) ?? []), s.lane]);
     for (const [target, lanes] of where)
@@ -43,6 +48,37 @@ export class AlertState {
         level: 'bad',
         text: `orphan digi-emud pid ${o.pid} (PPID 1) uses ${o.cpu.toFixed(0)}% CPU`,
       });
+    return out;
+  }
+
+  // A holder using 1.5 times its budget or more, and a holder idle for a minute while a cargo/rustc below it works.
+  #holders(at, slots) {
+    const out = [];
+    const seen = new Set();
+    for (const s of slots) {
+      const used = s.cpu / 100;
+      const name = s.target ?? `pid ${s.pid}`;
+      if (used >= OVERUSE_FACTOR * s.cores)
+        out.push({
+          id: 'slot-overuse',
+          level: 'warn',
+          text: `${name} uses ${used.toFixed(1)} cores on a ${s.cores}-core budget`,
+        });
+      const build = s.kinds?.cargo;
+      const idle = s.cpu - (build?.cpu ?? 0) < BUILD_IDLE_CPU;
+      if (build && idle) {
+        seen.add(s.pid);
+        const since = this.#building.get(s.pid) ?? at;
+        this.#building.set(s.pid, since);
+        if (at - since > BUILD_HELD_S * 1000)
+          out.push({
+            id: 'slot-held-during-build',
+            level: 'warn',
+            text: `${name} holds a slot while cargo/rustc builds below it (${Math.round((at - since) / 1000)} s, no other CPU)`,
+          });
+      }
+    }
+    for (const pid of [...this.#building.keys()]) if (!seen.has(pid)) this.#building.delete(pid);
     return out;
   }
 
