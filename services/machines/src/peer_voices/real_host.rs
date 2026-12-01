@@ -68,15 +68,15 @@ fn packed_voice() -> std::vec::Vec<u8> {
     let file = std::fs::read(&path)
         .unwrap_or_else(|_| panic!("missing {path:?}: run pnpm nx:pilot run test/sine:pack"));
     let be = |at: u32| u32::from_be_bytes(file[at as usize..at as usize + 4].try_into().unwrap());
-    let start = be(dkneeds::H_DSP_OFF) as usize;
-    file[start..start + be(dkneeds::H_DSP_SIZE) as usize].to_vec()
+    let start = be(dkheader::H_DSP_OFF) as usize;
+    file[start..start + be(dkheader::H_DSP_SIZE) as usize].to_vec()
 }
 
 #[test]
 fn the_table_installs_and_retires_on_the_real_voice_host_and_the_owner_reaches_the_sample_store() {
     let (host, store) = tables();
     let voice = packed_voice();
-    assert!(dkneeds::peer_voice::has_magic(&voice));
+    assert!(dkheader::peer_voice::has_magic(&voice));
     let mut voices = PeerVoices::new(host);
     let owner = ConsumerId::new(3);
     // the machine types of the run-time range: the host takes the one it is asked for, in a slot of its own

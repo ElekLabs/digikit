@@ -5,6 +5,8 @@ use dkrt_abi::service::RecordSink;
 use dkrt_sdk::records::{
     KIND_ACTION, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, KIND_PAGE, KIND_PARAM,
     LEN_ACTION, LEN_MACHINE, LEN_NATIVE_PAGE, LEN_NATIVE_PAGE_V2, LEN_PAGE, LEN_PARAM,
+    SERVICE_ACTION, SERVICE_MACHINE, SERVICE_NATIVE_PAGE, SERVICE_NATIVE_PAGE_V2, SERVICE_PAGE,
+    SERVICE_PARAM,
 };
 use dkrt_sdk::*;
 use dkrt_svc_rows::builder::len_of;
@@ -136,7 +138,7 @@ pub fn lower(
             return Err(E_FORMAT); // the range does not fit the glyph
         }
         let tpl = p.tpl[q.glyph as usize];
-        o.head(KIND_PARAM, LEN_PARAM as usize);
+        o.head(SERVICE_PARAM, KIND_PARAM, LEN_PARAM as usize);
         o.p32(k as u32);
         o.p32(tpl);
         o.p32(p.slot_base + plan.pos[i] as u32);
@@ -167,7 +169,7 @@ pub fn lower(
                 i += 1;
             }
         }
-        o.head(KIND_MACHINE, LEN_MACHINE as usize);
+        o.head(SERVICE_MACHINE, KIND_MACHINE, LEN_MACHINE as usize);
         o.p32(machine_key(keys, mc));
         o.p32(p.clone_of);
         o.p32(POS_END);
@@ -209,7 +211,7 @@ pub fn lower(
                     (&mc.name, &upper)
                 }
             };
-            o.head(KIND_PAGE, LEN_PAGE as usize);
+            o.head(SERVICE_PAGE, KIND_PAGE, LEN_PAGE as usize);
             o.p32(machine_key(keys, mc));
             let mut j = 0;
             while j < KNOBS {
@@ -234,7 +236,7 @@ pub fn lower(
     while i < b.nparam {
         let q = &b.params[i];
         if q.click != 0 && plan.file[i] != u8::MAX {
-            o.head(KIND_ACTION, LEN_ACTION as usize);
+            o.head(SERVICE_ACTION, KIND_ACTION, LEN_ACTION as usize);
             o.p32(plan.file[i] as u32);
             o.p32(q.click.wrapping_sub(base));
         }
@@ -272,10 +274,18 @@ pub fn lower(
             };
             taken |= 1 << index;
             if v1 {
-                o.head(KIND_NATIVE_PAGE, LEN_NATIVE_PAGE as usize);
+                o.head(
+                    SERVICE_NATIVE_PAGE,
+                    KIND_NATIVE_PAGE,
+                    LEN_NATIVE_PAGE as usize,
+                );
                 o.p32(1);
             } else {
-                o.head(KIND_NATIVE_PAGE_V2, LEN_NATIVE_PAGE_V2 as usize);
+                o.head(
+                    SERVICE_NATIVE_PAGE_V2,
+                    KIND_NATIVE_PAGE_V2,
+                    LEN_NATIVE_PAGE_V2 as usize,
+                );
                 o.p32(2);
             }
             o.p32(machine_key(keys, &b.machines[m]));

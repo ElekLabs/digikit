@@ -12,7 +12,7 @@ use core::ptr::read_volatile;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx};
-use dkrt_sdk::records::{KIND_SHORTCUT, LEN_SHORTCUT};
+use dkrt_sdk::records::{KIND_SHORTCUT, LEN_SHORTCUT, SERVICE_SHORTCUT};
 use dkrt_sdk::*;
 use dkrt_svc_rows::builder::{fail, Gate};
 
@@ -166,7 +166,7 @@ impl Builder {
         }
         let mut k = 0;
         while k < n {
-            sink.head(KIND_SHORTCUT, LEN_SHORTCUT as usize);
+            sink.head(SERVICE_SHORTCUT, KIND_SHORTCUT, LEN_SHORTCUT as usize);
             sink.bytes(&bodies[k]);
             k += 1;
         }

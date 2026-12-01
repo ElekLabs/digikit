@@ -1,7 +1,7 @@
 //! Effect-row part of the DSP loader (the `DspPart` of the owner is in `part.rs`): the chain rows, their owners, one-word writes and the clearing of a module's effect rows.
 mod part;
 use crate::rows::frows;
-use dkneeds::fx;
+use dkheader::fx;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::Job;
 use dkrt_abi::dsp::*;
@@ -19,7 +19,7 @@ const DYNDSP_NAME: &str = "dyndsp_info";
 /// The words of `dynfx_info` (the effect chain's table, from the image's info table); null without it, and when it is for another device or has another row size than
 /// this service knows.
 pub unsafe fn dynfx<C: CoreApi>(core: &C) -> *const u32 {
-    let t = core.info(dkneeds::keys::name_hash(DYNFX_NAME));
+    let t = core.info(dkheader::name_hash(DYNFX_NAME));
     if t.is_null()
         || iw(t, F_MAGIC) != FX_INFO_MAGIC
         || iw(t, F_DEVICE) != core.device_id()
@@ -32,7 +32,7 @@ pub unsafe fn dynfx<C: CoreApi>(core: &C) -> *const u32 {
 
 /// The words of `dyndsp_info` (the DSP area), for the bounds of an effect's state; null without it.
 unsafe fn dyndsp<C: CoreApi>(core: &C) -> *const u32 {
-    let t = core.info(dkneeds::keys::name_hash(DYNDSP_NAME));
+    let t = core.info(dkheader::name_hash(DYNDSP_NAME));
     if t.is_null() || iw(t, I_MAGIC) != INFO_MAGIC {
         return core::ptr::null();
     }

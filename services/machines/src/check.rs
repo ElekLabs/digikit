@@ -4,7 +4,11 @@ use crate::registry::{mach_owner, KNOBS, KNOB_PARAM, MAX_MACH, MAX_PAGE, MAX_PAR
 use crate::validate::{body_len, Acc};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
-use dkrt_abi::registry::each;
+
+/// The records of this service in a validated `register` section (a kind number is local to its service).
+unsafe fn each(reg: *const u8, f: impl FnMut(u32, *const u8)) {
+    dkrt_abi::registry::each_of(reg, dkheader::name_hash("machines"), f)
+}
 use dkrt_abi::service::Problem;
 use dkrt_sdk::records::{KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM};
 use dkrt_sdk::*;

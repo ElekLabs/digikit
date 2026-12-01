@@ -5,7 +5,7 @@
 use dkrt_svc_rt::ImportCore;
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_module_ctx_add_fx(
+pub unsafe extern "C" fn dk_fx_add(
     ctx: *mut u8,
     index: u32,
     name: *const u8,
@@ -35,7 +35,7 @@ pub unsafe extern "C" fn dk_fx_add_page(
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_page_add_fx_param(
+pub unsafe extern "C" fn dk_fx_page_add_param(
     p: *mut u8,
     name: *const u8,
     short_name: *const u8,
@@ -54,11 +54,11 @@ pub unsafe extern "C" fn dk_page_add_fx_param(
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_fx_routes(fx: *mut u8, allowed: u32, def: u32) {
+pub unsafe extern "C" fn dk_fx_set_routes(fx: *mut u8, allowed: u32, def: u32) {
     crate::DK_SVC_OWNER.with(|owner| owner.builder().fx_routes(&ImportCore, fx, allowed, def));
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_fx_mix(fx: *mut u8, def: u32) {
+pub unsafe extern "C" fn dk_fx_set_mix(fx: *mut u8, def: u32) {
     crate::DK_SVC_OWNER.with(|owner| owner.builder().fx_mix(&ImportCore, fx, def));
 }

@@ -1,5 +1,5 @@
 //! The builder calls of the machines (docs/plans/sdk.md 6.2) and their commit (6.3), as the machines service has them: the calls that name a machine, its pages and
-//! their parameters (`dk_module_ctx_add_machine`, `dk_machine_add_page`, `dk_page_add_param`, `dk_param_*`, `dk_page_canvas`, `dk_page_bind*`) are the service's
+//! their parameters (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, `dk_param_*`, `dk_machine_page_set_canvas`, `dk_machine_page_bind*`) are the service's
 //! exports (`dks/src/builder.rs`), and the state they fill is a static of this service: one module is in `init` at a time.
 //!
 //! `module_begin` opens the state for module record `rec`, every call appends to it, and `module_commit` checks it and lowers it to the records of the `register`

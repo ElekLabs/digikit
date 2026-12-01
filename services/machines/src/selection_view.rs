@@ -1,5 +1,5 @@
 //! The machine selection view: its item list is built again after the rows changed.
-use dkneeds::keys::name_hash;
+use dkheader::name_hash;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::iw;
 

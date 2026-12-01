@@ -56,7 +56,7 @@ impl ImageTable {
 /// The words of the image's `lfo_table_info`, or none when the image has no such entry.
 fn words<C: CoreApi>(core: &C) -> Option<[u32; WORDS]> {
     // SAFETY: the image's table is `WORDS` words of read-only data
-    let t = unsafe { core.info(dkneeds::keys::name_hash(NAME)) };
+    let t = unsafe { core.info(dkheader::name_hash(NAME)) };
     if t.is_null() {
         // a host build has no image: a test that loads the file installs the stand-in table
         #[cfg(not(target_arch = "m68k"))]

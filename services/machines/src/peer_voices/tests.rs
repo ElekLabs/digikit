@@ -55,8 +55,8 @@ const TY2: u32 = TY + 1;
 /// A packed voice of `code` bytes: the header words the service reads, then the code.
 fn voice(code: &[u8]) -> std::vec::Vec<u8> {
     let mut words = [0u32; HEADER_BYTES / 4];
-    words[0] = dkneeds::peer_voice::MAGIC;
-    words[1] = dkneeds::peer_voice::ABI;
+    words[0] = dkheader::peer_voice::MAGIC;
+    words[1] = dkheader::peer_voice::ABI;
     words[2] = 5; // device
     words[3] = KEY;
     words[4] = 0; // note_on
