@@ -3,9 +3,11 @@
 import { spawnSync } from 'node:child_process';
 import { availableParallelism, cpus, totalmem } from 'node:os';
 
-// Cores of one emulator by DSP mode (the records' `dsp`, device-tests.mjs `taskMode`): a zero-DSP run is the ColdFire thread plus host work, about 1 core;
-// a coupled run adds the SHARC thread and the audio path, about 3 cores (measured on a 16-core M3 Max).
-export const MODE_CORES = { zero: 1, sharc: 3 };
+// Cores of one emulator by DSP mode (the records' `dsp`, device-tests.mjs `taskMode`): the p90 of the measured CPU of one running
+// emulator, rounded up to a whole core. Source: 2918 samples of the status dashboard (out/status/samples.jsonl, 2026-12-01
+// 09:48-11:19 UTC, 16-core machine under load from several sessions), single-emulator slots, first 30 s of each ignored:
+// zero 537 samples, mean 84%, p90 100% -> 1 core; sharc 557 samples, mean 115%, p90 142% -> 2 cores. (The earlier guess was 3 for sharc.)
+export const MODE_CORES = { zero: 1, sharc: 2 };
 // Cores per emulator for the ceiling of emulators: the cheapest mode. The core budget (budget().budget, summed over the
 // running tasks by emu-slot.mjs) is what keeps coupled runs from filling every slot.
 export const EMULATOR_CORES = MODE_CORES.zero;
