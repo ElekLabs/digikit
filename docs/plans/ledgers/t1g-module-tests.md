@@ -1,6 +1,6 @@
 # T1g phase 4: module tests on the rig
 
-Each Python test of a module is mapped to a check of `tests/rig/*.toml` ([TESTING.md](../../TESTING.md) "Sound checks"), or the reason it
+Each Python test of a module is mapped to a check of `tests/rig/*.toml` ([README.md](../../../packages/sharc-rig-kit/README.md) "Sound checks"), or the reason it
 is not ported. A reference table is the output of the Python float32 model that the test compared with, so a check against it keeps the
 old assertion (no re-pin). Mutation proof: one DSP constant changed in the working tree, the Python test and the kit check both fail,
 the change reverted (never committed).

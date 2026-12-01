@@ -63,7 +63,7 @@ DIGI_CONFORM_MODULES=fadedlimes/analog DIGI_CONFORM_DEVICE=dt2 DIGI_JOBS=4 DIGI_
   pnpm exec vitest run --config vitest.host.config.ts --project sharc-rig-conformance conformance/machine.test.ts
 ```
 
-It replaced the Python suites (`tests/modules`, retired in T1g phase 6, [ledger](plans/ledgers/t1g-retirement.md)) with the same case list, the same pass set and the same failure messages for the negative
+It replaced the Python suites (`tests/modules`, retired in T1g phase 6, [ledger](../../docs/plans/ledgers/t1g-retirement.md)) with the same case list, the same pass set and the same failure messages for the negative
 fixtures. The worst steady block of each (module, device) is the `dsp_cost_voice` or `dsp_cost_fx` of module.toml. Reports are
 `dist/conformance-rig/<id>@<device|fx>.json` (`DIGI_CONFORM_REPORTS` moves them). Reports sit in the worktree's own `dist/`, and each records its `worktree`. The fixed merge
 targets write and restore their own directories under `dist/conformance-rig/merge/`.

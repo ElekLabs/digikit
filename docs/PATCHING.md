@@ -91,7 +91,7 @@ mise run patch:mem -- core/rows core/rows --device dt2 --firmware 1.17    # byte
 
 ### Compare two objects after a move
 
-Cargo uses the staged dependency path when identifying a Rust crate. If a directory rename must preserve ColdFire object bytes, set `staged-dir = "old-name"` under `[package.metadata.patchkit]` in the moved dependency’s Cargo manifest. Use its previous directory name. Patchkit accepts ASCII letters, digits, hyphens and underscores. The E8 [byte manifest](TESTING.md#byte-manifests-for-repository-moves) verifies the resulting build.
+Cargo uses the staged dependency path when identifying a Rust crate. If a directory rename must preserve ColdFire object bytes, set `staged-dir = "old-name"` under `[package.metadata.patchkit]` in the moved dependency’s Cargo manifest. Use its previous directory name. Patchkit accepts ASCII letters, digits, hyphens and underscores. The E8 [byte manifest](../tools/nx/README.md#byte-manifests-for-repository-moves) verifies the resulting build.
 
 `patchkit objdiff OLD.dko.json NEW.dko.json [--format text|json] [--strict] [--erase TYPE]...` proves that two ColdFire objects hold the same code when only
 names, order and addresses differ (the check for moving Rust items between modules of the runtime crate). A byte compare of such

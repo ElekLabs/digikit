@@ -82,7 +82,7 @@ build against non-PGO single-core binaries only.
 ## Commands for the timing step (run only when Em allows timing)
 
 Timing of the DT2 root change (commit `45c4811f`), same frozen binaries, only the environment
-differs (`docs/TESTING.md` "Resumable SHARC matrix"): in the matrix configuration set
+differs (`docs/PERF-MATRIX.md` "Resumable SHARC matrix"): in the matrix configuration set
 
 ```json
 "variants": {

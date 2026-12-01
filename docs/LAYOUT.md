@@ -58,7 +58,7 @@ Python tools live in `tools/<owner>/`, one package per owner above. The reposito
 | `tests/sharc/{semantics,trace,generation,analysis,integration}` | SHARC+ semantics, tracer, assembler and generator, loader and sharcdb, firmware-backed harness and golden hashes |
 | `tests/patchkit` | Patchkit's own tests and module primitives. `smoke/` holds the smoke matrix (`matrix.toml`, `tours/`, `goldens.json`). |
 | `tests/test_*.py` under a module | Python tests whose subject is one module (DSP voice rig, FX, sample pool, proofs, PLUCK). An edit to the module selects them. |
-| `tests/` under a module | A module's own tests, including `*.device.test.ts`. See [Module-owned tests](#module-owned-tests). |
+| `tests/` under a module | A module's own tests, including `*.device.test.ts`. See [Module-owned tests](TESTING.md#module-owned-tests). |
 | `tests/coldfire` | ColdFire analysis tools |
 | `tests/emulator` | Launcher, PGO, coupled runner helpers, live audio, bootstrap |
 | `tests/control` | The control-socket client and daemon |
@@ -93,7 +93,7 @@ regression config; new code imports `@digi/test-support/<folder>/<file>`.
 | `tests/` | Domain directories | Done. See `docs/TESTING.md`. |
 | `emu/`, `dt2/` | `tools/firmware/`, `tools/coldfire/`, `tools/sharc_dev/` | Done (pre-publication, 2026-10-16). |
 | `packages/emulator/patchkit` | `packages/patchkit` | Done (2026-10-16): a module toolchain, not an emulator crate. |
-| `modules/core/`, `devices/{fw,ports}/`, and content folders | `runtime/`, `services/`, `ports/`, and `modules/<kind>/<author>/<name>` | Done (E8). See [taxonomy](design/taxonomy.md#repo-layout) and the [byte manifest](TESTING.md#byte-manifests-for-repository-moves). |
+| `modules/core/`, `devices/{fw,ports}/`, and content folders | `runtime/`, `services/`, `ports/`, and `modules/<kind>/<author>/<name>` | Done (E8). See [taxonomy](design/taxonomy.md#repo-layout) and the [byte manifest](../tools/nx/README.md#byte-manifests-for-repository-moves). |
 | `scenarios/` | `tests/scenarios/` | Done (2026-10-16): the scenario files are test oracles. |
 | Root firmware files, `sections/`, `snapshots/`, `scratch/` | `firmware/`, `out/sections/<image>/`, `out/snapshots/`, `out/scratch/` | Done (2026-10-16): local data in one place; tools resolve firmware through `tools/firmware/config.py`. |
 

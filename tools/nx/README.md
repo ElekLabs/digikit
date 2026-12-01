@@ -4,7 +4,7 @@ Nx plugins, the gate and their commands. The gate and its selection: [docs/TESTI
 
 ## Byte manifests for repository moves
 
-Install the development dependencies and module toolchains using the [README setup](../README.md#setup). Provide DT2 1.17 and DN2 1.12 stock firmware in `firmware/`, or set `DIGI_FIRMWARE_DIR`. From a clean checkout of the baseline revision, run:
+Install the development dependencies and module toolchains using the [README setup](../../README.md#setup). Provide DT2 1.17 and DN2 1.12 stock firmware in `firmware/`, or set `DIGI_FIRMWARE_DIR`. From a clean checkout of the baseline revision, run:
 
 ```sh
 node tools/nx/byte-manifest.mjs write
@@ -18,7 +18,7 @@ node tools/nx/byte-manifest.mjs compare --baseline DIR --move-map moves.json
 
 Omit `--baseline DIR` to read `out/e8` in the current checkout. The move map is a JSON object from old to new repository-relative file or directory paths, for example `{"modules/core/runtime":"runtime/core"}`. The most specific source path wins. It applies to baseline keys for generated files, tracked objects and entries in the core object checksum list. It does not rewrite paths embedded in artifacts.
 
-For E8, write the baseline at `54529ca54`, the parent of the rename-only commit `7fc7827b5`. Use the [E8 directory map](plans/e8-moves.json) from the comparison checkout.
+For E8, write the baseline at `54529ca54`, the parent of the rename-only commit `7fc7827b5`. Use the [E8 directory map](../../docs/plans/e8-moves.json) from the comparison checkout.
 
 ```sh
 node tools/nx/byte-manifest.mjs compare --baseline DIR --move-map docs/plans/e8-moves.json

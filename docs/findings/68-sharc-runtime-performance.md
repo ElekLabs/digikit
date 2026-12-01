@@ -450,7 +450,7 @@ DN2-overhead investigation separate from this DT2 opportunity.
 **[D]** The new `mise run perf:matrix` command separates explicit binary
 preparation from repeatable validation. `run` never builds emulator binaries;
 environment-only A/B experiments can use one frozen binary set for both labels.
-See [the configuration and commands](../TESTING.md#resumable-sharc-matrix).
+See [the configuration and commands](../PERF-MATRIX.md#resumable-sharc-matrix).
 DSP patch experiments continue to use `coupled_ab.py --patch`; the matrix
 requires full-state equivalence. PLUCK still prepares its usual module artifacts.
 

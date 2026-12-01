@@ -103,7 +103,7 @@ would free: stray target/ 16.0 GB, sweep 40.2 GB, trim-idle 120.3 GB
 
 `out/` is shared by all lanes (a lane's `out/` is a symlink to the main tree's).
 `mise run clean:runs` (`tools/devtools/clean_runs.py`) cleans the temp dir as
-described in the command table; with `-- --runs-days N` it also lists the
+described in [TESTING.md](TESTING.md#commands); with `-- --runs-days N` it also lists the
 dated run directories (`YYYYMMDD-...`, one or two levels below `out/runs` and
 `out/native/runs`) not modified for N days, and `-- --yes` deletes them. The
 age option is off by default and a directory a running `digi-emud` or node

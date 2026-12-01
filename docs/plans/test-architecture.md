@@ -120,7 +120,7 @@ Reading the table:
 
 ### T1f SDK-surface fixtures and coverage
 
-- Scope: fixtures cover every `sdk.toml` import and builder call. Measure it: imports linked per packed module against `sdk.toml` (`patchkit imports`, `patchkit coverage`; [TESTING.md](../TESTING.md#sdk-surface-coverage)). ColdFire PC coverage with `cf.profile` is dropped.
+- Scope: fixtures cover every `sdk.toml` import and builder call. Measure it: imports linked per packed module against `sdk.toml` (`patchkit imports`, `patchkit coverage`; [README](../../sdk/README.md#sdk-surface-coverage)). ColdFire PC coverage with `cf.profile` is dropped.
 - A conforming module then needs the static checks (packer, `module:check`, needs and fit) plus one load-and-smoke test. Module-specific emulator tests remain for DSP behaviour.
 - Proof: the coverage numbers.
 - Depends on: nothing (own lane).
