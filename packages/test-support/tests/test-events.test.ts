@@ -2,6 +2,7 @@ import { describe, expect, test, TestRunner, type RunnerTestCase } from 'vitest'
 import { META_DSP, META_FILE_DSP, noteDspUse, routeDspUse, withCall } from '../src/test-events/dsp-usage.ts';
 import { buildRecord, planRecord, unattributedRecord, startRecord, taskOfEnv } from '../src/test-events/record.ts';
 import TestEventsReporter from '../src/test-events/reporter.ts';
+import { prune, pruneIfDue, type PruneFs } from '../src/test-events/prune.ts';
 import { ProgressTracker } from '../src/test-events/progress.ts';
 import { EventWriter, eventsFile, progressFile, safeStringify, type WriterFs } from '../src/test-events/writer.ts';
 
@@ -98,6 +99,14 @@ describe('writer', () => {
     w.write({ n: 3 });
     expect(files.get('/d/t.jsonl.1')).toBe('{"n":2}\n');
     expect(files.get('/d/t.jsonl')).toBe('{"n":3}\n');
+  });
+
+  test('rotation counts bytes, not characters', () => {
+    const { files, io } = fakeFs();
+    const w = new EventWriter('/d/t.jsonl', io, 27);
+    w.write({ s: 'ééé' }); // 12 characters, 15 bytes per line
+    w.write({ s: 'ééé' });
+    expect(files.get('/d/t.jsonl.1')).toBeDefined();
   });
 
   test('a failing write is dropped', () => {
@@ -296,5 +305,88 @@ describe('progress file', () => {
     w.putProgress('/d/progress-1.json', { done: 1 });
     w.putProgress('/d/progress-1.json', { done: 2 });
     expect(files.get('/d/progress-1.json')).toBe('{"done":2}');
+  });
+});
+
+describe('pruning', () => {
+  const DAY = 24 * 3600_000;
+  const fake = (entries: Record<string, { size: number; ageMs: number }>, now: number, stamp?: number) => {
+    const files = new Map(Object.entries(entries));
+    let stampAt = stamp;
+    const io: PruneFs = {
+      list: (dir) => {
+        const prefix = `${dir}/`;
+        return [...files.keys()]
+          .filter((f) => f.startsWith(prefix) && !f.slice(prefix.length).includes('/'))
+          .map((f) => f.slice(prefix.length))
+          .concat(
+            dir.endsWith('runs/nx')
+              ? [
+                  ...new Set(
+                    [...files.keys()]
+                      .filter((f) => f.startsWith(`${dir}/`))
+                      .map((f) => f.slice(dir.length + 1).split('/')[0]!),
+                  ),
+                ]
+              : [],
+          );
+      },
+      stat: (f) => (files.has(f) ? { size: files.get(f)!.size, mtimeMs: now - files.get(f)!.ageMs } : undefined),
+      remove: (f) => void files.delete(f),
+      stampTime: () => stampAt,
+      touch: () => void (stampAt = now),
+    };
+    return { files, io };
+  };
+  const now = 100 * DAY;
+
+  test('removes files older than seven days, keeps recent ones and the writer own file', () => {
+    const { files, io } = fake(
+      {
+        '/o/test-events/1.jsonl': { size: 10, ageMs: 8 * DAY },
+        '/o/test-events/2.jsonl': { size: 10, ageMs: DAY },
+        '/o/test-events/3.jsonl': { size: 10, ageMs: 9 * DAY },
+        '/o/runs/nx/s1/tests-5.jsonl': { size: 10, ageMs: 8 * DAY },
+        '/o/runs/nx/s1/other.txt': { size: 10, ageMs: 30 * DAY },
+      },
+      now,
+    );
+    prune('/o', now, io, ['/o/test-events/3.jsonl']);
+    expect([...files.keys()].sort()).toEqual([
+      '/o/runs/nx/s1/other.txt',
+      '/o/test-events/2.jsonl',
+      '/o/test-events/3.jsonl',
+    ]);
+  });
+
+  test('past the size cap the oldest go first', () => {
+    const { files, io } = fake(
+      {
+        '/o/test-events/1.jsonl': { size: 60, ageMs: 3 * DAY },
+        '/o/test-events/2.jsonl': { size: 60, ageMs: 2 * DAY },
+        '/o/test-events/3.jsonl': { size: 60, ageMs: DAY },
+      },
+      now,
+    );
+    prune('/o', now, io, [], { capBytes: 100 });
+    expect([...files.keys()]).toEqual(['/o/test-events/3.jsonl']);
+  });
+
+  test('runs at most every ten minutes', () => {
+    const { io } = fake({}, now, now - 5 * 60_000);
+    expect(pruneIfDue('/o', now, io)).toBe(false);
+    const due = fake({}, now, now - 11 * 60_000);
+    expect(pruneIfDue('/o', now, due.io)).toBe(true);
+    expect(pruneIfDue('/o', now, due.io)).toBe(false);
+  });
+
+  test('a failing file system never throws', () => {
+    const io = {
+      ...fake({}, now).io,
+      list: () => {
+        throw new Error('io');
+      },
+    };
+    expect(() => pruneIfDue('/o', now, io)).not.toThrow();
   });
 });

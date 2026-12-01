@@ -375,7 +375,7 @@
   },
   "DIGI_RUN_DIR": {
    "owner": "ts:tools/nx",
-   "purpose": "Run directory the Nx launcher sets (out/runs/nx/<stamp>-<pid>); the per-test reporter writes tests.jsonl there, else out/test-events/<pid>.jsonl."
+   "purpose": "Run directory the Nx launcher sets (out/runs/nx/<stamp>-<pid>); the per-test reporter writes tests-<pid>.jsonl there, else out/test-events/<pid>.jsonl."
   },
   "DIGI_NO_PROGRESS_MS": {
    "owner": "ts:tools/nx",

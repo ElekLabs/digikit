@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { basename, dirname, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { Reporter, TestCase, TestModule } from 'vitest/node';
 import { META_FILE_DSP, type DspUsage } from './dsp-usage.ts';
 import { buildRecord, planRecord, startRecord, taskOfEnv, unattributedRecord, type RunContext } from './record.ts';
+import { pruneIfDue } from './prune.ts';
 import { ProgressTracker } from './progress.ts';
 import { EventWriter, eventsFile, progressFile } from './writer.ts';
 
@@ -81,7 +82,9 @@ export default class TestEventsReporter implements Reporter {
     this.#guard(() => {
       const env = deps.env ?? process.env;
       this.#root = worktreeRoot(process.cwd());
-      this.#sink = deps.sink ?? new EventWriter(eventsFile(env, this.#root, process.pid));
+      const file = eventsFile(env, this.#root, process.pid);
+      this.#sink = deps.sink ?? new EventWriter(file);
+      if (!deps.sink) pruneIfDue(join(this.#root, 'out'), Date.now(), undefined, [file, `${file}.1`]);
       let commit: string | undefined;
       try {
         commit = (deps.commit ?? headCommit)(this.#root);
