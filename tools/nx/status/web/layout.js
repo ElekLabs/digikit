@@ -396,3 +396,11 @@ export const smoothWindowMs = (minutes) => {
   }
   return pts.at(-1)[1] * 1000;
 };
+
+// "test k of n: name, 12s" for a running device task (progress from the reporter's records), else undefined.
+export const progressLabel = (progress, now) => {
+  if (!progress) return undefined;
+  const name = progress.name ? `: ${progress.name}` : '';
+  const since = progress.since ? `, ${duration(Math.max(0, now - progress.since) / 1000)}` : '';
+  return `test ${progress.k} of ${progress.n}${name}${since}`;
+};

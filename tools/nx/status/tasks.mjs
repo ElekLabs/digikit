@@ -45,12 +45,27 @@ const key = (lane, target) => `${lane ?? ''}|${target}`;
 export const spansFromSamples = (samples) => {
   const waits = new Map(); // key -> open wait
   const runs = new Map(); // key -> open run span
+  const live = new Map(); // key -> open live span (a task seen in the process table)
   const doneWaits = [];
   const doneRuns = [];
+  const doneLive = [];
   const modes = {};
   for (const s of samples) {
     const nowWaiting = new Set();
     const nowRunning = new Set();
+    const nowLive = new Set();
+    for (const t of s.live ?? []) {
+      const k = key(t.lane, t.id);
+      nowLive.add(k);
+      const open = live.get(k);
+      if (open) Object.assign(open, { last: s.at, progress: t.progress ?? open.progress });
+      else live.set(k, { lane: t.lane, id: t.id, start: s.at - t.ageS * 1000, last: s.at, progress: t.progress });
+    }
+    for (const [k, t] of live)
+      if (!nowLive.has(k)) {
+        doneLive.push({ ...t, end: t.last });
+        live.delete(k);
+      }
     for (const w of s.waiting) {
       if (!w.target) continue;
       const k = key(w.lane, w.target);
@@ -88,6 +103,7 @@ export const spansFromSamples = (samples) => {
     modes,
     waits: [...doneWaits, ...[...waits.values()].map((w) => ({ lane: w.lane, target: w.target, from: w.from }))],
     runs: [...doneRuns, ...[...runs.values()].map((r) => ({ ...r }))],
+    live: [...doneLive, ...[...live.values()].map((t) => ({ ...t }))],
   };
 };
 
@@ -123,6 +139,31 @@ export const mergeTasks = ({ completed, spans, now }) => {
       state: end === undefined ? 'running' : 'done',
       waitMs: w ? w.to - w.from : 0,
       source: 'slot',
+    });
+  }
+  // Tasks seen in the process table: the progress goes on the slot bar of the same task, a task without a slot (a Rust
+  // test, lint, a build) gets a bar of its own until Nx writes its history.
+  const overlaps = (a, b) => a.start <= (b.end ?? now) + TOLERANCE_MS && (a.end ?? now) >= b.start - TOLERANCE_MS;
+  for (const l of spans.live ?? []) {
+    const same = (t) => t.lane === l.lane && t.id === l.id && t.end === l.end;
+    const slotBar = tasks.find((t) => t.source === 'slot' && t.lane === l.lane && t.id === l.id && overlaps(t, l));
+    if (slotBar) {
+      if (l.progress && slotBar.state === 'running') slotBar.progress = l.progress;
+      continue;
+    }
+    const waitingNow =
+      l.end === undefined && spans.waits.some((w) => w.lane === l.lane && w.target === l.id && w.to === undefined);
+    if (waitingNow || known(l.lane, l.id, l.start, l.end ?? now) || tasks.some(same)) continue;
+    tasks.push({
+      lane: l.lane,
+      id: l.id,
+      kind: kindOf(l.id, spans.modes[l.id]),
+      start: l.start,
+      end: l.end,
+      state: l.end === undefined ? 'running' : 'done',
+      waitMs: 0,
+      source: 'live',
+      ...(l.progress && l.end === undefined ? { progress: l.progress } : {}),
     });
   }
   for (const w of spans.waits)

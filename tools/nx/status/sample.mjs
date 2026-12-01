@@ -36,6 +36,7 @@ export const toSample = (snap) => {
       waitedS: w.waitedS,
       reason: w.reason,
     })),
+    live: (snap.live ?? []).map((t) => ({ lane: t.lane, id: t.id, ageS: t.ageS, progress: t.progress })),
     runs: snap.runs.map((r) => ({ pid: r.pid, lane: r.lane, command: r.command, ageS: r.ageS, tasks: r.tasks })),
     sessions: snap.sessions.map((c) => ({ pid: c.pid, lane: c.lane, lanes: c.lanes, ageS: c.ageS })),
     orphans: snap.leftovers.runaway,

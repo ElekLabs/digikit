@@ -116,6 +116,9 @@ async function main() {
     NX_DAEMON: 'false',
     NX_NO_CLOUD: 'true',
   };
+  // The run's directory: the launcher log's stem. Per-test records (tests.jsonl) of the run's tasks go there; it is not a cache input.
+  const runStem = `${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`;
+  env.DIGI_RUN_DIR ??= `${cwd}/out/runs/nx/${runStem}`;
   env.NX_PARALLEL ??= process.env.DIGI_NX_PARALLEL || String(b.nxTasks);
   env.REGRESSION_JOBS ??= String(b.workers);
   env.DIGI_JOBS ??= String(b.jobs);
@@ -177,7 +180,7 @@ async function main() {
   const full = [...command.slice(0, at), ...compact];
   const dir = `${cwd}/out/runs/nx`;
   mkdirSync(dir, { recursive: true });
-  const logPath = `${dir}/${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}.log`;
+  const logPath = `${dir}/${runStem}.log`;
   const log = createWriteStream(logPath);
   const started = Date.now();
   const filter = new NxCompactor({

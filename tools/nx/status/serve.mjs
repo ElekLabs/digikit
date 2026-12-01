@@ -5,9 +5,10 @@ import { readMergeSlot } from './mergeslot.mjs';
 import { Sampler, TICK_MS } from './sampler.mjs';
 import { createHandler, listen } from './server.mjs';
 import { takeSnapshot } from './snapshot.mjs';
+import { readSegments } from './testprogress.mjs';
 import { SampleStore } from './store.mjs';
 import { SessionTitles } from './titles.mjs';
-import { collectDeps, ghHeadRef, listWorktreeBranches, realIo, titleIo } from './system.mjs';
+import { collectDeps, ghHeadRef, listWorktreeBranches, listWorktrees, realIo, titleIo } from './system.mjs';
 
 export const startServe = async ({ port } = {}) => {
   const first = await collectDeps(0, { lsof: false });
@@ -43,7 +44,14 @@ export const startServe = async ({ port } = {}) => {
   });
   sampler.restore();
   await sampler.tick();
-  const { port: bound } = await listen(createHandler({ sampler }), port);
+  const { port: bound } = await listen(
+    createHandler({
+      sampler,
+      // Only a worktree of this clone is read.
+      segments: (q) => (listWorktrees().includes(q.lane) ? readSegments({ io: realIo, ...q }) : []),
+    }),
+    port,
+  );
   const loop = async () => {
     const started = Date.now();
     try {

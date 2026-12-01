@@ -1,7 +1,9 @@
 // One snapshot of the machine and its Nx runs. `deps` supplies every outside read (tools/nx/status/system.mjs builds
 // the real ones; tests pass fakes), so the classification here is pure.
 import { machineSnapshot } from './machine.mjs';
-import { laneCpu, topUnattributed } from './lanecpu.mjs';
+import { attribute, laneCpu, topUnattributed } from './lanecpu.mjs';
+import { liveTasks } from './livetasks.mjs';
+import { readProgress } from './testprogress.mjs';
 import { groupProcesses, outsideGroups, TOP_ROWS } from './proctop.mjs';
 import { readLeftovers, readOtherLoad } from './load.mjs';
 import { readLocks } from './locks.mjs';
@@ -36,6 +38,10 @@ export const takeSnapshot = (deps) => {
     ...known,
   ];
   const attribution = { procs, worktrees, roots, exclude: [deps.self] };
+  const live = liveTasks({ procs, extra: deps.extra ?? {}, lanes: attribute(attribution) }).map((t) => ({
+    ...t,
+    progress: readProgress({ io, lane: t.lane, task: t.id, now }),
+  }));
   const rows = groupProcesses({ ...attribution, extra: deps.extra ?? {} });
   const snapshot = {
     at: now,
@@ -48,6 +54,7 @@ export const takeSnapshot = (deps) => {
       reserve: deps.reserve,
     }),
     runs,
+    live,
     emulators,
     waiting,
     locks,

@@ -32,6 +32,7 @@ import { bootWindowFacts } from './boot-window.ts';
 import { refuseLiveStartUnderReplay } from './replay-guard.ts';
 import { refuseUncoveredStart } from './rig/setup-only.ts';
 import { button, encoder } from './keys.ts';
+import { noteDeclared, noteDspUse } from './test-events/dsp-usage.ts';
 
 /** Does a runtime session settle the boot window itself? Only a device with boot window facts, when `autoNo` is not false, and never a paused baseline (it keeps the daemon's press of NO). */
 function settlesBootWindow(options: Pick<SessionOptions, 'device' | 'runtime' | 'autoNo'>, paused = false): boolean {
@@ -96,6 +97,7 @@ function guardDspClient(client: Client, dsp: DspMode, peerAudio: boolean, onTapS
       return async (method: string, ...rest: unknown[]) => {
         const peerCapture = dsp === 'cold' && peerAudio && method === 'pcm.tap';
         if (dsp !== 'sharc' && !peerCapture && DSP_ONLY_RPC.test(method)) throw needsDsp(method, dsp);
+        if (DSP_ONLY_RPC.test(method)) noteDspUse(method);
         const result = await (target.call as (...a: unknown[]) => Promise<unknown>)(method, ...rest);
         const params = rest[0] as { action?: string } | undefined;
         if (method === 'pcm.tap' && params?.action === 'start') onTapStart();
@@ -324,6 +326,7 @@ export class Session {
     refuseUncoveredStart();
     refuseLiveStartUnderReplay(given);
     const options: SessionOptions = { ...given, dsp: resolveDsp(given) };
+    noteDeclared({ device: options.device, dsp: options.dsp! });
     if (options.startEmpty && (options.dsp !== 'sharc' || !options.runtime?.reuse))
       throw new Error('empty startup requires a reusable coupled session');
     if (options.runtime?.reuse && options.mirror) throw new Error('reusable runtime sessions cannot mirror cards');
@@ -623,6 +626,7 @@ export class Session {
       this.#load = load;
       this.#card = image;
       this.#preparedImage = prepared;
+      if (this.dsp === 'sharc') for (const id of prepared?.modules ?? []) noteDspUse(`load:${id}`);
       this.#lastReload = { loadMs, totalMs: performance.now() - reloadStart };
       this.#collect();
       return status.epoch;
