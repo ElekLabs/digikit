@@ -100,3 +100,23 @@ Add cases and assertions to the corresponding DN2 or DT2 TypeScript sources in
 identity so selection renders only their reference/companion closure. Add numerical
 measurements in `tools/emulator/fxcheck.py`. `node tests/regression/scenarios/dt2-trackfx.ts --ladder`
 prints the 46 fixed-slot DT2 encoder calibration scenarios without playing a note.
+
+## Render cache
+
+Scenario renders are cached under `out/cache/renders/` (`tools/devtools/render_cache.py`). The key
+hashes the coupled-run binary, the input files, the scenario JSON, the peek specs, the device, the
+device TOMLs, and every `SHARC_*`, `DIGI_*` and `DSP_*` variable except a denylist. A hit restores
+the report entry and the WAV. Runs with `--diag` bypass the cache.
+`--no-cache` or `DIGI_RENDER_CACHE=0` disables it; `uv run python -m tools.emulator.coupled cache stats|clear`
+shows or empties it. Only emulator output is cached. Oracles, hash compares and pins run fresh.
+
+Two guards protect against a stale hit:
+
+- Audit: `tests/devtools/test_render_inputs.py` scans the crates linked into coupled-run. Every
+  environment read must be in the key, in `DENYLIST` or in `IGNORED_ENV`. Counts of computed-name reads
+  and runtime file reads are in `tests/devtools/render_inputs.json`. After review, regenerate with
+  `uv run python -m tests.devtools.test_render_inputs --scan`.
+- Spot check: `DIGI_RENDER_CACHE_CHECK=p` re-renders each hit with probability p and fails on any
+  difference.
+
+Set `DIGI_RENDER_CACHE=0` for release and publication gates.

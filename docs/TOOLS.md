@@ -536,6 +536,16 @@ and confidence. Add new terms in `tools/coldfire/atlas.py`.
 Measured (Apple M-series): `fw.py fn` 0.05 s, `path` 0.10 s with a cold graph cache and 0.06 s warm, a
 12-query `batch` 0.27 s.
 
+## Analysis inputs
+
+Inputs that analysis tools and the tests that read their output need (`pytest -rs` lists the tests that skip without one).
+
+| Input | How to provide |
+| --- | --- |
+| Sections `out/sections/<image>/` | `uv run python -m tools.firmware.extract firmware/SYX -o out/sections/<image>`. |
+| SHARC database `out/sharcdb/<image>.sqlite` | `uv run python -m tools.sharc_dev.sharcdb build out/sections/*/section_7_BLOB.bin`. |
+| ColdFire dump `out/ghidra/<image>-emac` and cfdb | Needs Ghidra: `tools.coldfire.ghidradump`, then `tools.coldfire.cfdb build`. |
+
 ## Reference manuals
 
 `tools/devtools/refstext.py` extracts supplied public manuals into searchable,

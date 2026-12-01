@@ -110,3 +110,9 @@ unchanged and not skipped.
 Add scenarios and assertions to the DN2 or DT2 TypeScript source and test file here. Declare the scenario
 names beside each Vitest test so selection renders only its closure. Put numerical measurements in
 `tools/emulator/fxcheck.py`.
+
+## AOT versus interpreter equality
+
+The no-AOT halves of `tier-quick` and `tier-sweep` use `NO_AOT_SUBSET` in `tools/devtools/fx_tier.py`:
+17 of the 134 DN2 FX scenarios and 8 of the 60 DT2 ones. `fx-no-aot` runs 17 of the 61 oracle tests
+(memberships in `tests/regression/scenarios/dn2-trackfx.test.ts` and `dn2-sendfx.test.ts`).
