@@ -11,6 +11,7 @@ export const toSample = (snap) => {
     reserve: m.reserve,
     emu: { budgeted: m.emulatorCores.used, actual, budget: m.emulatorCores.budget },
     laneCpu: snap.laneCpu,
+    otherTop: snap.otherTop,
     slots: snap.emulators.map((e) => ({
       slot: e.slot,
       pid: e.pid,
@@ -35,7 +36,7 @@ export const toSample = (snap) => {
       reason: w.reason,
     })),
     runs: snap.runs.map((r) => ({ pid: r.pid, lane: r.lane, command: r.command, ageS: r.ageS, tasks: r.tasks })),
-    sessions: snap.sessions.map((c) => ({ pid: c.pid, lane: c.lane, ageS: c.ageS })),
+    sessions: snap.sessions.map((c) => ({ pid: c.pid, lane: c.lane, lanes: c.lanes, ageS: c.ageS })),
     orphans: snap.leftovers.runaway,
     why: snap.why,
   };

@@ -80,10 +80,9 @@ export class Sampler {
     const tasks = mergeTasks({ completed, spans, now }).filter((t) => (t.end ?? now) >= since);
     const lanes = new Map();
     const last = this.#buffer.at(-1);
-    for (const s of last?.sessions ?? []) {
-      const key = s.lane ?? '';
-      lanes.set(key, [...(lanes.get(key) ?? []), { pid: s.pid, ageS: s.ageS }]);
-    }
+    for (const s of last?.sessions ?? [])
+      for (const key of s.lanes?.length ? s.lanes : [s.lane ?? ''])
+        lanes.set(key, [...(lanes.get(key) ?? []), { pid: s.pid, ageS: s.ageS }]);
     for (const t of tasks) if (!lanes.has(t.lane ?? '')) lanes.set(t.lane ?? '', []);
     for (const s of samples) for (const l of Object.keys(s.laneCpu)) if (l && !lanes.has(l)) lanes.set(l, []);
     return {

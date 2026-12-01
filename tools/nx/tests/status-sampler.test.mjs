@@ -96,7 +96,8 @@ describe('slot holder alerts', () => {
 
   it('flags a holder idle for over 60 s while a build runs below it, and forgets it when the build ends', () => {
     const state = new AlertState();
-    const building = (at, cpu = 82) => sample(at, { slots: [held({ cores: 3, cpu, kinds: { cargo: { cpu: 80, n: 1 } } })] });
+    const building = (at, cpu = 82) =>
+      sample(at, { slots: [held({ cores: 3, cpu, kinds: { cargo: { cpu: 80, n: 1 } } })] });
     expect(ids(state.observe(building(T0)))).toEqual([]);
     expect(ids(state.observe(building(T0 + 59_000)))).toEqual([]);
     expect(ids(state.observe(building(T0 + 61_000)))).toEqual(['slot-held-during-build']);

@@ -5,7 +5,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const laneName = (lane) => (lane ? lane.split('/').pop() : '?');
-const cpuName = (lane) => (lane ? laneName(lane) : 'other');
+const otherTop = () => (lastSample()?.otherTop ?? []).map((t) => `${t.name} ${t.cores.toFixed(1)}`).join(', ');
+const cpuName = (lane) => (lane ? laneName(lane) : `other${otherTop() ? ` (${otherTop()})` : ''}`);
 const kindsText = (kinds = {}) =>
   Object.entries(kinds)
     .filter(([, k]) => k.cpu >= 1)
@@ -177,7 +178,7 @@ const lineChart = (el, samples, now, from, { max, series, layers = [] }) => {
   }
   layers.slice(0, 7).forEach((l) => {
     out.push(
-      `<rect x="${W - 144}" y="${ly - 8}" width="9" height="9" fill="${l.color}"/><text x="${W - 130}" y="${ly}">${esc(cpuName(l.lane))}</text>`,
+      `<rect x="${W - 144}" y="${ly - 8}" width="9" height="9" fill="${l.color}"/><text x="${W - 130}" y="${ly}">${esc(cpuName(l.lane).slice(0, 24))}</text>`,
     );
     ly += 13;
   });

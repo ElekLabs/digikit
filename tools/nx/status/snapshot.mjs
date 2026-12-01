@@ -1,10 +1,10 @@
 // One snapshot of the machine and its Nx runs. `deps` supplies every outside read (tools/nx/status/system.mjs builds
 // the real ones; tests pass fakes), so the classification here is pure.
 import { machineSnapshot } from './machine.mjs';
-import { laneCpu } from './lanecpu.mjs';
+import { laneCpu, topUnattributed } from './lanecpu.mjs';
 import { readLeftovers, readOtherLoad } from './load.mjs';
 import { readLocks } from './locks.mjs';
-import { parsePs } from './processes.mjs';
+import { laneOfPath, parsePs } from './processes.mjs';
 import { readRuns } from './runs.mjs';
 import { readSessions } from './sessions.mjs';
 import { readHolders, readWaiters } from './slots.mjs';
@@ -24,7 +24,17 @@ export const takeSnapshot = (deps) => {
     self: deps.self,
   });
   const leftovers = readLeftovers({ procs });
-  const sessions = readSessions({ procs, cwds: deps.cwds ?? {}, worktrees });
+  const cwds = deps.cwds ?? {};
+  const known = [...runs, ...emulators].map((r) => ({ pid: r.pid, lane: r.lane }));
+  const sessions = readSessions({ procs, cwds, worktrees, known });
+  // Roots of lane attribution, weakest first: a session's own directory, the directory of every process we resolved
+  // one for, then runs and slot holders.
+  const roots = [
+    ...sessions.map((c) => ({ pid: c.pid, lane: c.lane })),
+    ...Object.entries(cwds).map(([pid, dir]) => ({ pid: Number(pid), lane: laneOfPath(dir, worktrees) })),
+    ...known,
+  ];
+  const attribution = { procs, worktrees, roots, exclude: [deps.self] };
   const snapshot = {
     at: now,
     machine: machineSnapshot({
@@ -42,12 +52,8 @@ export const takeSnapshot = (deps) => {
     other,
     leftovers,
     sessions,
-    laneCpu: laneCpu({
-      procs,
-      worktrees,
-      roots: [...runs, ...emulators, ...sessions].map((r) => ({ pid: r.pid, lane: r.lane })),
-      exclude: [deps.self],
-    }),
+    laneCpu: laneCpu(attribution),
+    otherTop: topUnattributed(attribution),
   };
   return { ...snapshot, why: whyIdle(snapshot) };
 };

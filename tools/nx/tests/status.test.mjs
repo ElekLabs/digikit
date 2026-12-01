@@ -339,9 +339,9 @@ describe('sessions', () => {
       }),
     );
     expect(s.sessions).toEqual([
-      { pid: 10, lane: LANE, cwd: `${LANE}/tools`, ageS: 7200 },
-      { pid: 16, lane: undefined, cwd: '/elsewhere', ageS: 60 },
-      { pid: 11, lane: '/lanes/beta', cwd: '/lanes/beta', ageS: 10 },
+      { pid: 10, lane: LANE, lanes: [LANE], cwd: `${LANE}/tools`, ageS: 7200 },
+      { pid: 16, lane: undefined, lanes: [], cwd: '/elsewhere', ageS: 60 },
+      { pid: 11, lane: '/lanes/beta', lanes: ['/lanes/beta'], cwd: '/lanes/beta', ageS: 10 },
     ]);
   });
 });
@@ -371,5 +371,71 @@ describe('slot holder cpu by process kind', () => {
       cargo: { cpu: 80, n: 1 },
       'digi-emud': { cpu: 20, n: 1 },
     });
+  });
+});
+
+describe('sessions in the lanes their work runs in', () => {
+  const MAIN = '/main';
+  const snap = (rows, cwds, files = {}, alive = []) =>
+    takeSnapshot(deps({ worktrees: [MAIN, LANE, '/lanes/beta'], io: fakeIo(files, alive), ps: ps(rows), cwds }));
+
+  it('moves a main-checkout session to the lanes of its descendants, and keeps main when nothing runs elsewhere', () => {
+    const s = snap(
+      [
+        [10, 1, 0, 1, '01:00', '/u/.local/bin/claude'],
+        [11, 10, 0, 1, '01:00', '/bin/zsh -c eval cd stuff'],
+        [12, 11, 0, 1, '01:00', `node ${LANE}/node_modules/.bin/vitest`],
+        [13, 10, 0, 1, '01:00', '/bin/zsh -c other'],
+        [20, 1, 0, 1, '01:00', '/u/.local/bin/claude'],
+        [21, 20, 0, 1, '01:00', '/bin/zsh -c x'],
+        [30, 1, 0, 1, '01:00', '/u/.local/bin/claude'],
+        [31, 30, 5, 1, '01:00', 'node tools/devtools/emu-slot.mjs'],
+      ],
+      { 10: MAIN, 13: '/lanes/beta/x', 20: MAIN, 21: MAIN, 30: MAIN },
+      { [`${SLOTS}/slot-31`]: '31', [`${SLOTS}/holder-31.json`]: JSON.stringify({ lane: '/lanes/beta', at: NOW }) },
+      [31],
+    );
+    const by = Object.fromEntries(s.sessions.map((c) => [c.pid, c.lanes]));
+    expect(by[10].sort()).toEqual([LANE, '/lanes/beta']); // a command names alpha, a shell sits in beta
+    expect(by[20]).toEqual([MAIN]); // its shell is in main too: nothing elsewhere
+    expect(by[30]).toEqual(['/lanes/beta']); // a slot holder of beta below it
+  });
+
+  it('attributes cpu below such a session to the lane of the shell directory, and names the top unattributed programs', () => {
+    const s = snap(
+      [
+        [10, 1, 0, 1, '01:00', '/u/.local/bin/claude'],
+        [13, 10, 0, 1, '01:00', '/bin/zsh -c other'],
+        [14, 13, 300, 1, '01:00', 'cargo build'],
+        [50, 1, 150, 1, '01:00', '/Applications/Chromium.app/Contents/MacOS/Chromium --type=gpu'],
+        [51, 1, 40, 1, '01:00', '/usr/bin/ffmpeg -i a'],
+      ],
+      { 10: MAIN, 13: '/lanes/beta' },
+    );
+    expect(s.laneCpu['/lanes/beta']).toBeCloseTo(3);
+    expect(s.laneCpu['']).toBeCloseTo(1.9);
+    expect(s.otherTop).toEqual([
+      { name: 'Chromium', cores: 1.5 },
+      { name: 'ffmpeg', cores: 0.4 },
+    ]);
+  });
+});
+
+describe('cwd resolution for session shells', () => {
+  it('also asks for the shells below a claude session, not for other shells', () => {
+    const procs = parsePs(
+      ps([
+        [10, 1, 0, 1, '01:00', '/u/.local/bin/claude'],
+        [11, 10, 0, 1, '01:00', '/bin/zsh -c work'],
+        [12, 11, 0, 1, '01:00', 'node build.js'],
+        [90, 1, 0, 1, '01:00', '/bin/zsh -c unrelated'],
+      ]),
+    );
+    const asked = [];
+    resolveCwds(procs, {}, (pids) => {
+      asked.push(pids);
+      return '';
+    });
+    expect(asked).toEqual([[10, 11]]);
   });
 });

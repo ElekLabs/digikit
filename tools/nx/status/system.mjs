@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { budget, coreCounts, reserve, workCores } from '../resources.mjs';
 import { busyShare } from './machine.mjs';
-import { parseLsofCwd, parsePs, wantsCwd } from './processes.mjs';
+import { isClaudeSession, parseLsofCwd, parsePs, subtree, wantsCwd } from './processes.mjs';
+
+const SHELL = /^(\/bin\/|\/usr\/bin\/)?(zsh|bash|sh)(\s|$)/;
 
 const git = (...args) => {
   const done = spawnSync('git', args, { encoding: 'utf8' });
@@ -49,7 +51,10 @@ export const listWorktrees = () =>
 // Working directories of the pids not in `cache` yet (a process keeps its cwd for the cases we read), one batched lsof.
 // Pids that left the process table are dropped from the cache.
 export const resolveCwds = (procs, cache = {}, run = lsof) => {
-  const wanted = procs.filter(wantsCwd).map((p) => p.pid);
+  // Launcher roots and claude sessions, and the shells below a session (their directory is where its work runs).
+  const sessions = procs.filter(isClaudeSession).map((p) => p.pid);
+  const below = new Set(sessions.flatMap((pid) => subtree(procs, pid).map((p) => p.pid)));
+  const wanted = procs.filter((p) => wantsCwd(p) || (below.has(p.pid) && SHELL.test(p.command))).map((p) => p.pid);
   const next = Object.fromEntries(wanted.filter((pid) => cache[pid] !== undefined).map((pid) => [pid, cache[pid]]));
   const missing = wanted.filter((pid) => next[pid] === undefined);
   return missing.length === 0 ? next : { ...next, ...parseLsofCwd(run(missing)) };
