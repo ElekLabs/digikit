@@ -116,4 +116,5 @@ export const BULK_STATUS = {
   L_E_RELOAD_KEYS: -86,
   L_E_RELOAD_RETAINED: -87,
   L_E_MEMORY_DAMAGED: -92,
+  L_E_PTR_RANGE: -93,
 } as const;

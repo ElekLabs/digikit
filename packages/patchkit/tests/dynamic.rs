@@ -91,7 +91,17 @@ fn core_rows_reserves_rows_and_the_runtime_links_optionally() {
         };
         assert_eq!(sym("machines.dyn16.index"), 16);
         assert_eq!(sym("machines.dyn23.index"), 23);
-        assert_eq!(sym("machines.count"), 17, "types 7 .. 23");
+        // the machine arrays run from the first stock-free type to the end of the device's `machine_type_rows` run-time types
+        let port = reg.find(&patchkit::error::sha256_hex(&raw)).unwrap();
+        let dev = patchkit::devdata::all()
+            .iter()
+            .find(|d| d.short == port.port.device)
+            .unwrap();
+        assert_eq!(
+            sym("machines.count"),
+            sym("machines.dyn16.index") + dev.limits["machine_type_rows"] - sym("machines.first"),
+            "types from the first to the last run-time type"
+        );
         assert_eq!(sym("params.dp15.index"), sym("params.dp0.index") + 15);
         assert!(sym("rows_info") > 0x4000_0000);
         // the runtime alone: the optional link resolves to 0, nothing else changes

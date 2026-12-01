@@ -35,6 +35,12 @@ const writeInfo = (dev, set, info) =>
       )
       .join('\n') + '\n',
   );
+/**
+ * `dist/bytes/images/<device>/set-<set>.tables.json`: the platform tables of the image (the plan's `tables`): each descriptor as flashed, with the image bytes its columns span.
+ * The runtime's assembly test binds them over a memory it builds from these bytes.
+ */
+const writeTables = (dev, set, tables) =>
+  writeFileSync(join(root, 'dist/bytes/images', dev, `set-${set}.tables.json`), `${JSON.stringify(tables)}\n`);
 // The jobs only read; four at a time keep the machine usable. Lines keep the order of the jobs.
 const lines = Array.from({ length: jobs.length }, () => '');
 let next = 0;
@@ -68,7 +74,11 @@ try {
         await run(pk, args, { cwd: root });
         if (keep) writeFileSync(`${base}.roots.json`, `${JSON.stringify(roots)}\n`);
         // The info table of a patch set's image, as text for the host assembly tests (runtime/core, `test-assembly`)
-        if (!keep) writeInfo(cell.dev, label, JSON.parse(readFileSync(plan, 'utf8')).info ?? []);
+        if (!keep) {
+          const parsed = JSON.parse(readFileSync(plan, 'utf8'));
+          writeInfo(cell.dev, label, parsed.info ?? []);
+          writeTables(cell.dev, label, parsed.tables ?? []);
+        }
         const sha = sha256File;
         lines[index] = `${cell.dev}-${cell.ver} ${label} image ${sha(out)} plan ${sha(plan)} addrmap ${sha(addrmap)}`;
       }

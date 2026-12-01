@@ -276,7 +276,7 @@
         "!{workspaceRoot}/{modules,runtime,services}/**/tests/**/*",
         "{workspaceRoot}/tests/fixtures/modules/**/*",
         "{workspaceRoot}/{devices,ports,sdk}/**/*",
-        "{workspaceRoot}/packages/dkneeds/**/*",
+        "{workspaceRoot}/packages/dkheader/**/*",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",
         "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
         "{workspaceRoot}/mise.toml",

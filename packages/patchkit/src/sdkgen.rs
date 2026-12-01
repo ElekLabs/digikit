@@ -49,12 +49,14 @@ pub const STUB_INC_OUT: &str = "sdk/dsp/contract/dk_stub.inc";
 pub const RULES_RS_OUT: &str = "packages/dksharc/src/rules_table.rs";
 /// The generated document of the DSP register contract, relative to the repository root.
 pub const REGISTERS_MD_OUT: &str = "sdk/dsp/REGISTERS.md";
-/// The generated Rust format limits of the `.dkm` loader (re-exported by `dkneeds`), relative to the repository root.
-pub const LIMITS_RS_OUT: &str = "packages/dkneeds/src/gen_limits.rs";
+/// The generated Rust format limits of the `.dkm` loader (re-exported by `dkheader`), relative to the repository root.
+pub const LIMITS_RS_OUT: &str = "packages/dkheader/src/gen_limits.rs";
 /// The generated room of the runtime's row table, relative to the repository root.
 pub const SERVICES_RS_OUT: &str = "runtime/core/src/rs/src/package/gen_services.rs";
 /// The generated hash of the `dkrt-abi` boundary files (`SVC_ABI`, docs/plans/runtime-and-services.md section 13.2), relative to the repository root.
 pub const SVC_ABI_OUT: &str = "runtime/core/abi/src/gen_svc_abi.rs";
+/// The generated imports of the platform-table verbs (`[[core_table]]`), appended to `core_imports!`; part of the service ABI hash.
+pub const CORE_TABLES_OUT: &str = "runtime/core/abi/src/gen_core_tables.rs";
 /// The generated Python protocol numbers, relative to the repository root.
 pub const PROTO_PY_OUT: &str = "tools/device/dkproto.py";
 /// The generated Rust protocol numbers of the host client, relative to the repository root.
@@ -94,6 +96,19 @@ struct Sdk {
     import: Vec<Import>,
     page: PageToml,
     dsp: DspToml,
+    core_table: Vec<CoreTableVerb>,
+}
+/// `[[core_table]]`: one platform-table verb of `CoreApi` as the import of a service file.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CoreTableVerb {
+    /// The import's name (`dkc_table_add`).
+    name: String,
+    /// The arguments as `core_imports.rs` writes them (`handle: u32, row: *const u8, len: u32`).
+    args: String,
+    /// The result type (`i32`).
+    ret: String,
+    doc: String,
 }
 /// `[dsp]` of `sdk/sdk.toml`.
 #[derive(Deserialize)]
@@ -193,7 +208,7 @@ struct Import {
     #[serde(default)]
     test: bool,
     /// The import is a function of a service file (an export of a `.dks`, listed in its header from the provided imports of its service): the runtime's table has no entry for it, and a module resolves it at load from the provider's
-    /// exports (`dk_param_get` of `machines.dks`).
+    /// exports (`dk_machine_param_get` of `machines.dks`).
     #[serde(default)]
     provided: bool,
     /// With `provided`: the module of the service's `dks/src` that holds the hand-written function (`fw`, `builder`, `glue`). Without it the export is a pure
@@ -313,11 +328,19 @@ struct CapKind {
     label: Option<String>,
     /// The key of `[limits.max]` that is the most the consumers of this kind can hold (their array sizes): the reported limit never exceeds it.
     ceiling: Option<String>,
+    /// The pool of the resource ledger this kind reports, `<owner>.<name>` (a service and its pool, or `core`): the runtime fills the entry from the ledger when the pool is declared.
+    pool: Option<String>,
+    /// Core pools only: why the pool's limit is what it is (`format`, `physical`, `budget`).
+    pool_kind: Option<String>,
+    /// Core pools only: what one unit is.
+    unit: Option<String>,
 }
 /// `[records]`: the record kinds of the `register` section and the resources of a module's `uses` (R7).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Records {
+    /// The kinds the services declare (`[[service.record]]`): not a table of `sdk.toml`, filled by [`with_services`].
+    #[serde(skip)]
     kinds: BTreeMap<String, RecKind>,
     resources: BTreeMap<String, Resource>,
 }
@@ -340,6 +363,9 @@ struct RecKind {
     /// A module emits the record with `dk_record_add`.
     #[serde(default)]
     generic: bool,
+    /// What one record claims: units of a pool of the owning service, by pool name.
+    #[serde(default)]
+    claims: BTreeMap<String, u32>,
 }
 /// One resource of a module's `uses`.
 #[derive(Deserialize)]
@@ -347,6 +373,9 @@ struct RecKind {
 struct Resource {
     id: u32,
     capacity: Option<String>,
+    /// The pool of header table version 4 this resource is a claim on: the owning service (or `core`) and the pool's name.
+    owner: String,
+    pool: String,
 }
 /// The kind numbers by name.
 fn kind_ids(sdk: &Sdk) -> BTreeMap<String, u8> {
@@ -396,7 +425,7 @@ struct LimitsSection {
 struct FormatLayout {
     consts: Vec<MachineConst>,
 }
-/// `[limits.format]`: the format limits of the `.dkm` loader that every host tool and the runtime share (`dkneeds`).
+/// `[limits.format]`: the format limits of the `.dkm` loader that every host tool and the runtime share (`dkheader`).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FormatLimits {
@@ -415,6 +444,7 @@ struct FormatLimits {
     table_magic: u32,
     table_version: u32,
     provider_max: u32,
+    boot_table_max: u32,
     install_sites: u32,
     install_patches: u32,
     service_patches_max: u32,
@@ -449,6 +479,7 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("TABLE_MAGIC", f.table_magic),
         ("TABLE_VERSION", f.table_version),
         ("PROVIDER_MAX", f.provider_max),
+        ("BOOT_TABLE_MAX", f.boot_table_max),
         ("INSTALL_SITES", f.install_sites),
         ("INSTALL_PATCHES", f.install_patches),
         ("SERVICE_PATCHES_MAX", f.service_patches_max),
@@ -468,18 +499,33 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
 }
 
 /// The record kinds and resources (`[records]`), one `KIND_`, `LEN_` and `RES_` constant each and the tables `KINDS` (kind, length,
-/// owning service) and `RESOURCES` (id, name), with `indent`. The runtime (`gen_sdk.rs`) and dkneeds (`gen_limits.rs`) carry the same text.
+/// owning service) and `RESOURCES` (id, name), with `indent`. The runtime (`gen_sdk.rs`) and dkheader (`gen_limits.rs`) carry the same text.
 fn records_consts(sdk: &Sdk, indent: &str) -> String {
     let mut s = String::new();
     let mut kinds: Vec<_> = sdk.records.kinds.iter().collect();
-    kinds.sort_by_key(|(_, k)| k.id);
+    kinds.sort_by(|a, b| (&a.1.service, a.1.id).cmp(&(&b.1.service, b.1.id)));
     for (n, k) in &kinds {
+        let _ = writeln!(
+            s,
+            "{indent}/// The kind `{}` of the service `{}`: a number local to the service.",
+            n.to_lowercase(),
+            k.service
+        );
         let _ = writeln!(s, "{indent}pub const KIND_{n}: u32 = {};", k.id);
+        let _ = writeln!(
+            s,
+            "{indent}/// The `name_hash` of the service that owns `KIND_{n}`: a record head and a `KEYS` group name it with the kind."
+        );
+        let _ = writeln!(
+            s,
+            "{indent}pub const SERVICE_{n}: u32 = 0x{:08x};",
+            dkheader::name_hash(&k.service)
+        );
         let _ = writeln!(s, "{indent}pub const LEN_{n}: u32 = {:#x};", k.len);
     }
     let _ = writeln!(
         s,
-        "{indent}/// Every record kind in the order of its number: (kind, record length with its header, owning service)."
+        "{indent}/// Every record kind, by service and number: (local kind, record length with its header, owning service)."
     );
     let _ = writeln!(
         s,
@@ -488,6 +534,27 @@ fn records_consts(sdk: &Sdk, indent: &str) -> String {
     );
     for (n, k) in &kinds {
         let _ = writeln!(s, "{indent}    (KIND_{n}, LEN_{n}, {:?}),", k.service);
+    }
+    let _ = writeln!(s, "{indent}];");
+    let claiming: Vec<_> = kinds.iter().filter(|(_, k)| !k.claims.is_empty()).collect();
+    let _ = writeln!(
+        s,
+        "{indent}/// What one record of a kind claims: (local kind, `name_hash` of the owning service, `name_hash` of the pool, units). The packer sums them over the records of a module."
+    );
+    let _ = writeln!(
+        s,
+        "{indent}pub const KIND_CLAIMS: [(u32, u32, u32, u32); {}] = [",
+        claiming.iter().map(|(_, k)| k.claims.len()).sum::<usize>()
+    );
+    for (n, k) in &claiming {
+        for (pool, units) in &k.claims {
+            let _ = writeln!(
+                s,
+                "{indent}    (KIND_{n}, {:#010x}, {:#010x}, {units}),",
+                dkheader::name_hash(&k.service),
+                dkheader::name_hash(pool)
+            );
+        }
     }
     let _ = writeln!(s, "{indent}];");
     // a table for each service file that owns a kind (the `service!` glue of a `.dks` declares them)
@@ -516,7 +583,7 @@ fn records_consts(sdk: &Sdk, indent: &str) -> String {
     let runtime_services = runtime_service_names(sdk);
     let _ = writeln!(
         s,
-        "{indent}/// The services of `[handle] services` that are in the runtime image (not the ones a `.dks` provides): the names a module's `NEEDS` meets without a provider (hashed by `dkneeds::keys::name_hash`)."
+        "{indent}/// The services of `[handle] services` that are in the runtime image (not the ones a `.dks` provides): the names a module's `NEEDS` meets without a provider (hashed by `dkheader::name_hash`)."
     );
     let _ = writeln!(
         s,
@@ -529,35 +596,50 @@ fn records_consts(sdk: &Sdk, indent: &str) -> String {
     let _ = writeln!(s, "{indent}];");
     let _ = writeln!(
         s,
-        "{indent}/// The kind names of `[records.kinds]` in lower case with their numbers: the `kind` of a `[[record]]` of a module.toml."
+        "{indent}/// The kind names (the `name` of each `[[service.record]]`) with the owning service and the local number: the `kind` of a `[[record]]` of a module.toml."
     );
     let _ = writeln!(
         s,
-        "{indent}pub const KIND_NAMES: [(&str, u32); {}] = [",
+        "{indent}pub const KIND_NAMES: [(&str, u32, u32); {}] = [",
         kinds.len()
     );
     for (n, _) in &kinds {
-        let _ = writeln!(s, "{indent}    ({:?}, KIND_{n}),", n.to_lowercase());
+        let _ = writeln!(
+            s,
+            "{indent}    ({:?}, SERVICE_{n}, KIND_{n}),",
+            n.to_lowercase()
+        );
     }
     let _ = writeln!(s, "{indent}];");
     let generic: Vec<_> = kinds.iter().filter(|(_, k)| k.generic).collect();
     let _ = writeln!(
         s,
-        "{indent}/// The kinds a module emits with `dk_record_add`."
+        "{indent}/// The kinds a module emits with `dk_record_add`: (owning service, local kind)."
     );
     let _ = writeln!(
         s,
-        "{indent}pub const GENERIC_KINDS: [u32; {}] = [",
+        "{indent}pub const GENERIC_KINDS: [(u32, u32); {}] = [",
         generic.len()
     );
     for (n, _) in &generic {
-        let _ = writeln!(s, "{indent}    KIND_{n},");
+        let _ = writeln!(s, "{indent}    (SERVICE_{n}, KIND_{n}),");
     }
     let _ = writeln!(s, "{indent}];");
     let mut res: Vec<_> = sdk.records.resources.iter().collect();
     res.sort_by_key(|(_, r)| r.id);
     for (n, r) in &res {
         let _ = writeln!(s, "{indent}pub const RES_{n}: u32 = {};", r.id);
+        let _ = writeln!(
+            s,
+            "{indent}/// The pool `{}.{}` that `{n}` claims in header table version 4: (`name_hash` of the owner, of the pool name).",
+            r.owner, r.pool
+        );
+        let _ = writeln!(
+            s,
+            "{indent}pub const POOL_{n}: (u32, u32) = (0x{:08x}, 0x{:08x});",
+            dkheader::name_hash(&r.owner),
+            dkheader::name_hash(&r.pool)
+        );
     }
     let _ = writeln!(
         s,
@@ -584,7 +666,7 @@ fn rust_services(_sdk: &Sdk) -> String {
     s
 }
 
-/// `packages/dkneeds/src/gen_limits.rs`: the format limits as `u32`. The `.dkm` header is `HEADER` here (`dkneeds::HEADER`).
+/// `packages/dkheader/src/gen_limits.rs`: the format limits as `u32`. The `.dkm` header is `HEADER` here (`dkheader::HEADER`).
 fn rust_limits(sdk: &Sdk) -> String {
     let mut s = format!("// {HEADER}\n\n");
     for (n, v) in format_limits(sdk) {
@@ -978,6 +1060,48 @@ struct Kind {
     args: Vec<String>,
 }
 
+/// `sdk` with the record kinds the services declare in their manifests (`[[service.record]]`): one kind per record, named by the record name in upper case. A kind number is
+/// local to its service (each service numbers its kinds from 1; a record names its kind by the service hash and the number), the names are unique across the services,
+/// and each owner is a `[[service]]` row.
+fn with_services(mut sdk: Sdk, services: &[crate::service_catalogue::ServiceFile]) -> Result<Sdk> {
+    for f in services {
+        let mut seen: Vec<u32> = vec![];
+        for r in &f.decl.record {
+            let name = r.name.to_uppercase();
+            let k = RecKind {
+                id: u32::from(r.kind),
+                len: r.len,
+                service: f.service.clone(),
+                generic: r.generic,
+                claims: r.claims.clone(),
+            };
+            if !sdk.service.iter().any(|d| d.name == f.service) {
+                return Err(err!(
+                    "{}: record kind {name}: the service {} is not a [[service]] of {SOURCE}",
+                    f.path,
+                    f.service
+                ));
+            }
+            if k.id == 0 || seen.contains(&k.id) {
+                return Err(err!(
+                    "{}: record kind {name} (number {}): the kinds of a service are numbered from 1 and each number is used once",
+                    f.path,
+                    k.id
+                ));
+            }
+            if sdk.records.kinds.contains_key(&name) {
+                return Err(err!(
+                    "{}: record kind {name} is used by another service: the names of the kinds are unique across services",
+                    f.path
+                ));
+            }
+            seen.push(k.id);
+            sdk.records.kinds.insert(name, k);
+        }
+    }
+    Ok(sdk)
+}
+
 fn parse(text: &str) -> Result<Sdk> {
     let sdk: Sdk = toml::from_str(text).map_err(|e| err!("{SOURCE}: {e}"))?;
     let mut last = 0;
@@ -1114,23 +1238,6 @@ fn parse(text: &str) -> Result<Sdk> {
         return Err(err!(
             "{SOURCE}: [runtime] processor_part must be between workbench_queries and version"
         ));
-    }
-    for (i, (n, k)) in sdk.records.kinds.iter().enumerate() {
-        if k.id == 0
-            || k.len < 8
-            || k.len % 4 != 0
-            || !sdk.service.iter().any(|d| d.name == k.service)
-            || sdk
-                .records
-                .kinds
-                .iter()
-                .skip(i + 1)
-                .any(|(_, w)| w.id == k.id)
-        {
-            return Err(err!(
-                "{SOURCE}: record kind {n}: the number is 0 or twice, the length is not a multiple of 4 from 8, or the service is not a [[service]]"
-            ));
-        }
     }
     for (i, (n, r)) in sdk.records.resources.iter().enumerate() {
         if r.id == 0
@@ -1269,8 +1376,28 @@ fn proto_consts(sdk: &Sdk, indent: &str, status_ty: &str) -> String {
         let _ = writeln!(
             s,
             "{indent}    {:#010x},",
-            dkneeds::keys::name_hash(&format!("cap_{}", n.to_lowercase()))
+            dkheader::name_hash(&format!("cap_{}", n.to_lowercase()))
         );
+    }
+    let _ = writeln!(s, "{indent}];");
+    let _ = writeln!(
+        s,
+        "{indent}/// The pool of the resource ledger each kind of `CAP_KINDS` reports, as (`name_hash` of the owner, `name_hash` of the pool name); (0, 0): a kind with no pool. The owner is a service, or `core`."
+    );
+    let _ = writeln!(
+        s,
+        "{indent}pub const CAP_POOLS: [(u32, u32); {}] = [",
+        kinds.len()
+    );
+    for (n, _) in &kinds {
+        let (owner, pool) = match sdk.capacity.kinds[*n].pool.as_deref() {
+            None => (0, 0),
+            Some(p) => {
+                let (o, n) = p.split_once('.').unwrap_or(("", p));
+                (dkheader::name_hash(o), dkheader::name_hash(n))
+            }
+        };
+        let _ = writeln!(s, "{indent}    ({owner:#010x}, {pool:#010x}),");
     }
     let _ = writeln!(s, "{indent}];");
     let _ = writeln!(
@@ -1520,17 +1647,32 @@ fn python_proto(sdk: &Sdk) -> String {
     }
     let _ = writeln!(s, "H_ROLE = {}", header_const(sdk, "H_ROLE"));
     s.push('\n');
-    s.push_str("# the record kinds of a .dkm ([records.kinds])\nRECORD_KIND: dict[str, int] = {\n");
+    s.push_str(
+        "# the record kinds of a .dkm ([[service.record]])\nRECORD_KIND: dict[str, int] = {\n",
+    );
     let mut kinds: Vec<_> = sdk.records.kinds.iter().collect();
-    kinds.sort_by_key(|(_, k)| k.id);
+    kinds.sort_by(|a, b| (&a.1.service, a.1.id).cmp(&(&b.1.service, b.1.id)));
     for (n, k) in &kinds {
         let _ = writeln!(s, "    {n:?}: {},", k.id);
+    }
+    s.push_str("}\n\n# the name hash of the service that owns each record kind: a KEYS group of header table version 4 names (service, local kind)\nRECORD_SERVICE: dict[str, int] = {\n");
+    for (n, k) in &kinds {
+        let _ = writeln!(s, "    {n:?}: 0x{:08X},", dkheader::name_hash(&k.service));
     }
     s.push_str("}\n\n# the resources of a module's uses ([records.resources])\nRESOURCE: dict[str, int] = {\n");
     let mut res: Vec<_> = sdk.records.resources.iter().collect();
     res.sort_by_key(|(_, r)| r.id);
     for (n, r) in &res {
         let _ = writeln!(s, "    {n:?}: {},", r.id);
+    }
+    s.push_str("}\n\n# the pool (owner hash, name hash) each resource is in header table version 4: a USES item names a pool\nRESOURCE_POOL: dict[str, tuple[int, int]] = {\n");
+    for (n, r) in &res {
+        let _ = writeln!(
+            s,
+            "    {n:?}: (0x{:08X}, 0x{:08X}),",
+            dkheader::name_hash(&r.owner),
+            dkheader::name_hash(&r.pool)
+        );
     }
     s.push_str("}\n\n");
     s.push_str("CMD: dict[str, int] = {\n");
@@ -1634,17 +1776,30 @@ fn ts_proto(sdk: &Sdk) -> String {
         }
         s.push_str("];\n");
     }
-    s.push_str("\n/** The record kinds of a `.dkm` (`[records.kinds]`). */\nexport const RECORD_KIND = {\n");
+    s.push_str("\n/** The record kinds of a `.dkm` (`[[service.record]]`). */\nexport const RECORD_KIND = {\n");
     let mut kinds: Vec<_> = sdk.records.kinds.iter().collect();
-    kinds.sort_by_key(|(_, k)| k.id);
+    kinds.sort_by(|a, b| (&a.1.service, a.1.id).cmp(&(&b.1.service, b.1.id)));
     for (n, k) in &kinds {
         let _ = writeln!(s, "  {n}: {},", k.id);
+    }
+    s.push_str("} as const;\n\n/** The name hash of the service that owns each record kind: a KEYS group of header table version 4 names (service, local kind). */\nexport const RECORD_SERVICE = {\n");
+    for (n, k) in &kinds {
+        let _ = writeln!(s, "  {n}: 0x{:08x},", dkheader::name_hash(&k.service));
     }
     s.push_str("} as const;\n\n/** The resources of a module's `uses` (`[records.resources]`). */\nexport const RESOURCE = {\n");
     let mut res: Vec<_> = sdk.records.resources.iter().collect();
     res.sort_by_key(|(_, r)| r.id);
     for (n, r) in &res {
         let _ = writeln!(s, "  {n}: {},", r.id);
+    }
+    s.push_str("} as const;\n\n/** The pool (owner hash, name hash) each resource is in header table version 4: a USES item names a pool. */\nexport const RESOURCE_POOL = {\n");
+    for (n, r) in &res {
+        let _ = writeln!(
+            s,
+            "  {n}: [0x{:08x}, 0x{:08x}],",
+            dkheader::name_hash(&r.owner),
+            dkheader::name_hash(&r.pool)
+        );
     }
     s.push_str("} as const;\n\n");
     s.push_str("export const CMD = {\n");
@@ -2545,7 +2700,7 @@ pub fn provider_services() -> std::collections::BTreeSet<String> {
 
 /// Whether a name's identity belongs to the runtime or the SDK, including a collision with an SDK service.
 pub fn reserved_service(name: &str) -> bool {
-    use dkneeds::keys::name_hash;
+    use dkheader::name_hash;
     let sdk = sdk_embedded();
     let hash = name_hash(name);
     ["runtime", crate::portfile::PORT_SERVICE]
@@ -2557,12 +2712,12 @@ pub fn reserved_service(name: &str) -> bool {
 
 /// Whether an import's identity belongs to the SDK, including compiler helpers.
 pub fn reserved_service_import(name: &str) -> bool {
-    let hash = dkneeds::keys::name_hash(name);
+    let hash = dkheader::name_hash(name);
     sdk_embedded()
         .import
         .iter()
-        .any(|i| dkneeds::keys::name_hash(&i.name) == hash)
-        || hash == dkneeds::keys::name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY)
+        .any(|i| dkheader::name_hash(&i.name) == hash)
+        || hash == dkheader::name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY)
         || name.starts_with("dkc_")
         || name.starts_with("dk_service_")
         || name.starts_with("dkrt_")
@@ -3275,17 +3430,22 @@ fn log_kinds_h(sdk: &Sdk) -> String {
     s
 }
 
-/// `sdk/include/dk/gen/records.h`: the record kinds (`[records.kinds]`) for `dk_record_add`.
+/// `sdk/include/dk/gen/records.h`: the record kinds (`[[service.record]]`) for `dk_record_add`.
 fn records_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/gen/records.h -- the record kinds of the `register` section; a module passes a generic one to dk_record_add. */\n#ifndef DK_GEN_RECORDS_H\n#define DK_GEN_RECORDS_H\n\n"
+        "/* {HEADER} */\n/* sdk/include/dk/gen/records.h -- the record kinds of the `register` section; a module passes the service and the kind of a generic one to dk_record_add; the typed call `dk_<kind>_add` of a generic kind passes them. */\n#ifndef DK_GEN_RECORDS_H\n#define DK_GEN_RECORDS_H\n\n#include <stdint.h>\n#include <dk/gen/imports.h>\n\n"
     );
     let mut kinds: Vec<_> = sdk.records.kinds.iter().collect();
-    kinds.sort_by_key(|(_, k)| k.id);
+    kinds.sort_by(|a, b| (&a.1.service, a.1.id).cmp(&(&b.1.service, b.1.id)));
     for (n, k) in kinds {
         let _ = writeln!(
             s,
-            "#define DK_RECORD_KIND_{n} {}{}",
+            "#define DK_RECORD_SERVICE_{n} 0x{:08x}u /* the service that owns the kind */",
+            dkheader::name_hash(&k.service)
+        );
+        let _ = writeln!(
+            s,
+            "#define DK_RECORD_KIND_{n} {}{} /* local to the service */",
             k.id,
             if k.generic {
                 ""
@@ -3299,6 +3459,15 @@ fn records_h(sdk: &Sdk) -> String {
             k.len
         );
     }
+    // the typed call of a generic kind: the service and the kind are the call's, not the module's
+    for (n, k) in sdk.records.kinds.iter().filter(|(_, k)| k.generic) {
+        let _ = write!(
+            s,
+            "\n/* Declare one `{lower}` record: {len} bytes less its 8-byte header (dk_record_add with the service and the kind of the record). */\nstatic inline int32_t dk_{lower}_add(dk_module_ctx *ctx, const void *bytes, uint32_t len)\n{{\n    return dk_record_add(ctx, DK_RECORD_SERVICE_{n}, DK_RECORD_KIND_{n}, bytes, len);\n}}\n",
+            lower = n.to_lowercase(),
+            len = k.len
+        );
+    }
     s.push_str("\n#endif /* DK_GEN_RECORDS_H */\n");
     s
 }
@@ -3306,7 +3475,7 @@ fn records_h(sdk: &Sdk) -> String {
 /// `sdk/include/dk/gen/page_consts.h`: the constants of `[page] consts`.
 fn page_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/gen/page_consts.h -- the knob glyphs, the display of an effect parameter and the routes of an effect (dk_param_glyph, dk_page_add_fx_param, dk_fx_routes). */\n#ifndef DK_GEN_PAGE_CONSTS_H\n#define DK_GEN_PAGE_CONSTS_H\n\n"
+        "/* {HEADER} */\n/* sdk/include/dk/gen/page_consts.h -- the knob glyphs, the display of an effect parameter and the routes of an effect (dk_machine_param_set_glyph, dk_fx_page_add_param, dk_fx_set_routes). */\n#ifndef DK_GEN_PAGE_CONSTS_H\n#define DK_GEN_PAGE_CONSTS_H\n\n"
     );
     for c in &sdk.page.consts {
         if let Some(d) = &c.doc {
@@ -3319,8 +3488,11 @@ fn page_consts_h(sdk: &Sdk) -> String {
 }
 
 /// The outputs from the text of `sdk/sdk.toml`: (path relative to the repository root, text).
-pub fn render(text: &str) -> Result<Vec<(String, String)>> {
-    let sdk = parse(text)?;
+pub fn render(
+    text: &str,
+    services: &[crate::service_catalogue::ServiceFile],
+) -> Result<Vec<(String, String)>> {
+    let sdk = with_services(parse(text)?, services)?;
     let mut gen_sdk = rust(&sdk);
     gen_sdk.push('\n');
     gen_sdk.push_str(&rust_api(&sdk)?);
@@ -3395,13 +3567,14 @@ pub(crate) fn abi_inputs(text: &str) -> Result<AbiInputs> {
 
 /// The files of `dkrt-abi` that a service file and the runtime share across the boundary (interfaces B and C), relative to the repository root. `gen_svc_abi.rs`
 /// itself and the other files of the crate are not in the list.
-pub const SVC_ABI_FILES: [&str; 8] = [
+pub const SVC_ABI_FILES: [&str; 9] = [
     "runtime/core/abi/src/service.rs",
     "runtime/core/abi/src/core_api.rs",
     "runtime/core/abi/src/link.rs",
     "runtime/core/abi/src/dsp.rs",
     "runtime/core/abi/src/registry.rs",
     "runtime/core/abi/src/core_imports.rs",
+    CORE_TABLES_OUT,
     "runtime/core/abi/src/platform.rs",
     // the slot offsets of the hook stubs: the image stubs and the dispatch code of a service must agree on them
     STUB_INC_OUT,
@@ -3425,9 +3598,14 @@ pub fn svc_abi_hash(files: &[(&str, &[u8])]) -> u32 {
 }
 
 /// `runtime/core/abi/src/gen_svc_abi.rs`: the hash of `SVC_ABI_FILES` as read under `root`. `dkrt-abi` mixes the sizes of the shared structs into it.
-fn svc_abi_rs(root: &std::path::Path) -> Result<String> {
+fn svc_abi_rs(root: &std::path::Path, generated: &[(&str, &str)]) -> Result<String> {
     let mut bytes = vec![];
     for rel in SVC_ABI_FILES {
+        // a boundary file that `patchkit gen` writes itself is hashed as it is written now, not as it lies on disk from the last run
+        if let Some((_, text)) = generated.iter().find(|(path, _)| *path == rel) {
+            bytes.push(text.as_bytes().to_vec());
+            continue;
+        }
         let path = root.join(rel);
         bytes.push(std::fs::read(&path).map_err(|e| err!("{}: {e}", path.display()))?);
     }
@@ -3449,17 +3627,135 @@ fn svc_abi_rs(root: &std::path::Path) -> Result<String> {
     ))
 }
 
+/// `runtime/core/abi/src/gen_core_tables.rs`: `core_table_imports!`, the platform-table verbs as the tail of the `core_imports!` list. `core_imports!` hands its own list to it, and it
+/// invokes the consumer macro with that list and the verbs (`[[core_table]]` of `sdk/sdk.toml`, in order).
+fn core_tables_rs(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "// {HEADER}\n\n/// Invoke `$m! {{ <the imports given> <the platform-table verbs> }}`: the list of `core_imports!` with the `dkc_table*` verbs of `sdk/sdk.toml` `[[core_table]]` behind it.\n#[macro_export]\nmacro_rules! core_table_imports {{\n    ($m:ident, {{ $($rest:tt)* }}) => {{\n        $m! {{\n            $($rest)*\n            // ---- appended: the platform tables (`CoreApi::table*`): a handle or a negative status; `row` is `len` bytes\n"
+    );
+    for v in &sdk.core_table {
+        let _ = writeln!(s, "            // {}", v.doc);
+        let _ = writeln!(s, "            fn {}({}) -> {};", v.name, v.args, v.ret);
+    }
+    s.push_str("        }\n    };\n}\n");
+    s
+}
+
+/// The catalogue (`sdk/gen/catalogue.json`, `packages/workbench-core/src/gen_resources.ts`): the core pools of the CAPACITY kinds, the services' pools and records, the
+/// profile of each device and the platform tables the platform modules declare (`[[table]]` of `runtime/platform/*/module.toml`, none until one does).
+fn catalogue_files(
+    sdk: &Sdk,
+    services: &[crate::service_catalogue::ServiceFile],
+    root: &std::path::Path,
+) -> Result<Vec<(String, String)>> {
+    use crate::catalogue::{CorePool, PlatformTable, Sources};
+    let mut core = vec![];
+    let mut capacity = vec![];
+    for (n, k) in &sdk.capacity.kinds {
+        let Some(pool) = &k.pool else { continue };
+        if pool.starts_with("core.") {
+            let (Some(kind), Some(unit)) = (&k.pool_kind, &k.unit) else {
+                return Err(err!(
+                    "{SOURCE}: capacity kind {n}: a core pool says its `pool_kind` and `unit`"
+                ));
+            };
+            core.push(CorePool {
+                pool: pool.clone(),
+                capacity: n.clone(),
+                capacity_id: k.id,
+                label: k.label.clone().unwrap_or_else(|| n.to_lowercase()),
+                limit_kind: kind.clone(),
+                unit: unit.clone(),
+            });
+        } else {
+            capacity.push((n.clone(), k.id, pool.clone()));
+        }
+    }
+    core.sort_by_key(|c| c.capacity_id);
+    capacity.sort_by_key(|c| c.1);
+    let devices = crate::devdata::profile_values()
+        .into_iter()
+        .map(|(short, keys)| {
+            let id = keys
+                .iter()
+                .find(|(k, _)| k == "id")
+                .map_or(0, |(_, v)| *v as u32);
+            (short, id, keys)
+        })
+        .collect();
+    let mut tables = vec![];
+    let mut folders: Vec<_> = std::fs::read_dir(root.join("runtime/platform"))
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .collect();
+    folders.sort();
+    for folder in folders {
+        let Ok(text) = std::fs::read_to_string(folder.join("module.toml")) else {
+            continue;
+        };
+        let doc: toml::Table = toml::from_str(&text)
+            .map_err(|e| err!("{}: {e}", folder.join("module.toml").display()))?;
+        let module = doc
+            .get("module")
+            .and_then(|m| m.get("id"))
+            .and_then(|i| i.as_str())
+            .unwrap_or("")
+            .to_string();
+        for t in doc
+            .get("table")
+            .and_then(|t| t.as_array())
+            .into_iter()
+            .flatten()
+        {
+            tables.push(PlatformTable {
+                module: module.clone(),
+                fields: serde_json::to_value(t).map_err(|e| err!("{module}: {e}"))?,
+            });
+        }
+    }
+    let doc = crate::catalogue::build(&Sources {
+        devices,
+        tables,
+        services,
+        core,
+        capacity,
+    })?;
+    Ok(vec![
+        (
+            crate::catalogue::JSON_OUT.to_string(),
+            crate::catalogue::json_text(&doc),
+        ),
+        (
+            crate::catalogue::TS_OUT.to_string(),
+            crate::catalogue::ts_text(&doc),
+        ),
+    ])
+}
+
 /// The outputs, reading `sdk/sdk.toml` and the runtime's `abi.toml` under the repository root.
 pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
     let path = root.join(SOURCE);
     let text = std::fs::read_to_string(&path).map_err(|e| err!("{}: {e}", path.display()))?;
-    let mut files = render(&text)?;
+    let services = crate::service_catalogue::read(root)?;
+    let mut files = render(&text, &services)?;
     let abi_path = root.join(crate::abigen::SOURCE);
     let abi =
         std::fs::read_to_string(&abi_path).map_err(|e| err!("{}: {e}", abi_path.display()))?;
     files.extend(crate::abigen::render(&abi, &abi_inputs(&text)?)?);
-    files.push((SVC_ABI_OUT.to_string(), svc_abi_rs(root)?));
+    let core_tables = core_tables_rs(&parse(&text)?);
+    files.push((
+        SVC_ABI_OUT.to_string(),
+        svc_abi_rs(root, &[(CORE_TABLES_OUT, &core_tables)])?,
+    ));
+    files.push((CORE_TABLES_OUT.to_string(), core_tables));
     files.extend(gen_exports(&parse(&text)?, root)?);
+    files.extend(catalogue_files(
+        &with_services(parse(&text)?, &services)?,
+        &services,
+        root,
+    )?);
     // the device files are read from disk: not in the browser build
     #[cfg(not(target_arch = "wasm32"))]
     {

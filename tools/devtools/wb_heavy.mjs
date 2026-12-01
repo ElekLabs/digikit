@@ -14,6 +14,7 @@ import {
 } from '../../packages/workbench-core/src/audition/heavy-scenario.ts';
 import { uploadHeavySet } from '../../packages/workbench-core/src/audition/heavy-upload.ts';
 import { libraryModule } from '../../packages/workbench-core/src/modules/dktransfer.ts';
+import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
 import { PROJECT_SERVICE } from '../../packages/workbench-core/src/audition/provision.ts';
 import { nameHash, readNeeds } from '../../packages/workbench-core/src/modules/services.ts';
 import { projectPanelFor } from '../../packages/workbench-core/src/audition/project-panel.ts';
@@ -57,13 +58,15 @@ export function heavyOptions(opts, fail) {
 
 /** The library's modules that hard-need the project service (the carriers), tool modules first, then by id: the order `projectCarrier` uses. */
 async function projectCarriers(host, device) {
+  const headers = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
   const project = nameHash(PROJECT_SERVICE);
   const found = [];
   for (const f of await host.library.scan(device)) {
     if (!f.path.endsWith('.dkm')) continue;
     const bytes = new Uint8Array(await host.library.read(device, f.path));
-    const m = await libraryModule(bytes);
-    if (m && m.group !== 'Services' && readNeeds(bytes).some((n) => n.hard && n.hash32 === project)) found.push(m);
+    const m = await libraryModule(headers, bytes);
+    if (m && m.group !== 'Services' && readNeeds(headers, bytes).some((n) => n.hard && n.hash32 === project))
+      found.push(m);
   }
   return found.sort((a, b) => Number(a.group !== 'Tools') - Number(b.group !== 'Tools') || (a.id < b.id ? -1 : 1));
 }

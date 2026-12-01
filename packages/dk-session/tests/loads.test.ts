@@ -71,14 +71,18 @@ test('each refusal of the boot plan says what to change, in words about the modu
     'm refused: no room: the machine rows that the earlier modules of the selection left is not enough',
   );
   expect(moduleReason(mod({ result: code('E_PLAN_FIT'), detail: [15, 0] }))).toContain('DSP load');
-  expect(moduleReason(mod({ result: code('E_PLAN_KIND'), detail: [90, 0] }))).toBe(
-    'its records of kind 90 have no owner: no service or selected module takes that kind',
+  // a pool that is short names the service that has what the module lacks and the pool, by hash
+  expect(moduleReason(mod({ result: code('E_PLAN_FIT'), detail: [0x5e77, 0xb001] }))).toBe(
+    'no room: the pool 0xb001 of the service 0x5e77 is full (what is short is held by that service)',
+  );
+  expect(moduleReason(mod({ result: code('E_PLAN_KIND'), detail: [0x5e77, 90] }))).toBe(
+    'its records of kind 90 of the service 0x5e77 have no owner: no loaded service takes that kind',
   );
   expect(moduleReason(mod({ result: code('E_PLAN_OWNER'), detail: [90, 0] }))).toBe(
-    'another module already owns 0x5a (a record kind, slot or hook site it takes)',
+    'another service already owns 0x5a',
   );
-  expect(moduleReason(mod({ result: code('E_PLAN_KEY'), detail: [90, 0x1f] }))).toBe(
-    'another selected module has the same key 0x1f for record kind 90',
+  expect(moduleReason(mod({ result: code('E_PLAN_KEY'), detail: [0x5e77, 0x1f] }))).toBe(
+    'another selected module has the same key 0x1f for a kind of the service 0x5e77',
   );
   expect(moduleReason(mod({ result: code('E_MISSING') }))).toContain('a service it needs');
   expect(moduleReason(mod({ result: code('E_MISSING'), detail: [0xabcd, 0] }))).toContain('0xabcd');

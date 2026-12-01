@@ -47,7 +47,7 @@ SOURCE_GLOBS = (
     "packages/emulator/**",
     "packages/dkaddrmap/**",
     "packages/dksharc/**",
-    "packages/dkneeds/**",
+    "packages/dkheader/**",
     "packages/dkprof/**",
     "packages/dksample/**",
     "packages/dkupload/**",

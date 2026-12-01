@@ -5,8 +5,8 @@
 //! All integers are big endian. Layout:
 //!
 //! ```text
-//! 0x00 u32 magic "DKRG"   0x04 u32 version = 1   0x08 u32 device (1 dt2, 2 dn2)   0x0c u32 record count
-//! 0x10 records, each: u32 kind, u32 length (bytes, a multiple of 4, this header included), then
+//! 0x00 u32 magic "DKRG"   0x04 u32 version = 2   0x08 u32 device (1 dt2, 2 dn2)   0x0c u32 record count
+//! 0x10 records, each: u32 service hash (`name_hash` of the service that owns the kind), u16 local kind, u16 length (bytes, a multiple of 4, this header included), then
 //!   kind 1 PARAM   (0x50): u32 index, template, slot; i32 min, max, default; name[32]; short[16]
 //!   kind 2 MACHINE (0x6c): u32 key, clone_of, position, own_dsp, level; i32 knobs[8]; name[24]; short[24]
 //!   kind 3 PAGE    (0x60): u32 type, knobs[8], level; name[24]; title[24]            (Digitone II)
@@ -28,21 +28,23 @@ use crate::error::*;
 use crate::typed::{DevResolved, Knob};
 
 pub const MAGIC: u32 = 0x444b_5247; // "DKRG"
-pub const VERSION: u32 = 1;
+/// The version of the section: 2 has the record head of service and local kind (version 1 had a global kind and a 32-bit length).
+pub const VERSION: u32 = 2;
 pub const HEADER: usize = 16;
-/// The record kinds and their lengths come from `[records.kinds]` of sdk/sdk.toml (`dkneeds`, written by `patchkit gen`).
-pub use dkneeds::{
+/// The record kinds and their lengths come from `[[service.record]]` of the service manifests (`dkheader`, written by `patchkit gen`).
+pub use dkheader::{
     KIND_ACTION, KIND_EFFECT, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, KIND_PAGE,
-    KIND_PARAM,
+    KIND_PARAM, SERVICE_ACTION, SERVICE_EFFECT, SERVICE_MACHINE, SERVICE_NATIVE_PAGE,
+    SERVICE_NATIVE_PAGE_V2, SERVICE_PAGE, SERVICE_PARAM,
 };
-pub const LEN_PARAM: usize = dkneeds::LEN_PARAM as usize;
-pub const LEN_MACHINE: usize = dkneeds::LEN_MACHINE as usize;
-pub const LEN_PAGE: usize = dkneeds::LEN_PAGE as usize;
-pub const LEN_EFFECT: usize = dkneeds::LEN_EFFECT as usize;
+pub const LEN_PARAM: usize = dkheader::LEN_PARAM as usize;
+pub const LEN_MACHINE: usize = dkheader::LEN_MACHINE as usize;
+pub const LEN_PAGE: usize = dkheader::LEN_PAGE as usize;
+pub const LEN_EFFECT: usize = dkheader::LEN_EFFECT as usize;
 /// kind ACTION: u32 param, offset. The click callback of the file's PARAM record `param`: `offset` is its image offset (the runtime adds the load address).
-pub const LEN_ACTION: usize = dkneeds::LEN_ACTION as usize;
-pub const LEN_NATIVE_PAGE: usize = dkneeds::LEN_NATIVE_PAGE as usize;
-pub const LEN_NATIVE_PAGE_V2: usize = dkneeds::LEN_NATIVE_PAGE_V2 as usize;
+pub const LEN_ACTION: usize = dkheader::LEN_ACTION as usize;
+pub const LEN_NATIVE_PAGE: usize = dkheader::LEN_NATIVE_PAGE as usize;
+pub const LEN_NATIVE_PAGE_V2: usize = dkheader::LEN_NATIVE_PAGE_V2 as usize;
 /// Knobs of an effect page (the 8th word of its parameters is MIX), the text fields, and the MIX default's range (the knob's raw 0 .. 127).
 pub const EFFECT_KNOBS: usize = 7;
 pub const EFFECT_TAB: usize = 8;
@@ -51,7 +53,7 @@ pub const EFFECT_TITLE: usize = 24;
 pub const EFFECT_NAME: usize = 24;
 pub const EFFECT_SHORT: usize = 8;
 pub const EFFECT_SHORT_MAX: usize = 6;
-pub const MAX_RECORDS: usize = dkneeds::MAX_RECORDS as usize;
+pub const MAX_RECORDS: usize = dkheader::MAX_RECORDS as usize;
 /// Encoders on a page: an array length, so a const (the test `the_record_format_constants_come_from_the_contract_maxima` in packages/patchkit/tests/sdkgen.rs keeps it equal to `DK_PAGE_KNOBS` of sdk/sdk.toml).
 pub const KNOBS: usize = 8;
 pub const KNOB_PARAM: u32 = 0x8000_0000;
@@ -395,6 +397,37 @@ fn put_text(out: &mut Vec<u8>, s: &str, field: usize) {
     out.extend_from_slice(&b);
 }
 
+/// One record of a section as `heads` gives it: (service hash, local kind, length).
+pub type RecordHead = (u32, u32, u32);
+
+/// The device and the heads of the records of a section of version 2 as (service hash, local kind, length), read without looking at the bodies: the layout every reader of the
+/// section shares.
+pub fn heads(b: &[u8]) -> Result<(u32, Vec<RecordHead>)> {
+    let g = |off: usize| -> Result<u32> {
+        b.get(off..off + 4)
+            .map(|x| u32::from_be_bytes(x.try_into().unwrap()))
+            .ok_or_else(|| err!("register section: read past the end"))
+    };
+    if g(0)? != MAGIC || g(4)? != VERSION {
+        return Err(err!("register section: magic or version"));
+    }
+    let mut at = HEADER;
+    let mut out = vec![];
+    for _ in 0..g(12)? {
+        let kind_len = g(at + 4)?;
+        out.push((g(at)?, kind_len >> 16, kind_len & 0xffff));
+        at += (kind_len & 0xffff) as usize;
+    }
+    Ok((g(8)?, out))
+}
+
+/// The head of a record of the local kind `kind` of `service`: the hash of the service, the kind and the length.
+fn put_head(out: &mut Vec<u8>, service: u32, kind: u32, len: usize) {
+    p32(out, service);
+    out.extend_from_slice(&(kind as u16).to_be_bytes());
+    out.extend_from_slice(&(len as u16).to_be_bytes());
+}
+
 fn p32(out: &mut Vec<u8>, v: u32) {
     out.extend_from_slice(&v.to_be_bytes());
 }
@@ -714,8 +747,7 @@ impl Register {
                 + self.native_pages.len()) as u32,
         );
         for p in &self.params {
-            p32(&mut o, KIND_PARAM);
-            p32(&mut o, LEN_PARAM as u32);
+            put_head(&mut o, SERVICE_PARAM, KIND_PARAM, LEN_PARAM);
             p32(&mut o, p.index);
             p32(&mut o, p.template);
             p32(&mut o, p.slot);
@@ -726,14 +758,12 @@ impl Register {
             put_text(&mut o, &p.short, PARAM_SHORT);
         }
         for &(param, off) in &self.actions {
-            p32(&mut o, KIND_ACTION);
-            p32(&mut o, LEN_ACTION as u32);
+            put_head(&mut o, SERVICE_ACTION, KIND_ACTION, LEN_ACTION);
             p32(&mut o, param);
             p32(&mut o, off);
         }
         for m in &self.machines {
-            p32(&mut o, KIND_MACHINE);
-            p32(&mut o, LEN_MACHINE as u32);
+            put_head(&mut o, SERVICE_MACHINE, KIND_MACHINE, LEN_MACHINE);
             for v in [m.type_no, m.clone_of, m.position, m.own_dsp, m.level] {
                 p32(&mut o, v);
             }
@@ -744,8 +774,7 @@ impl Register {
             put_text(&mut o, &m.short, MACHINE_NAME);
         }
         for g in &self.pages {
-            p32(&mut o, KIND_PAGE);
-            p32(&mut o, LEN_PAGE as u32);
+            put_head(&mut o, SERVICE_PAGE, KIND_PAGE, LEN_PAGE);
             p32(&mut o, g.type_no);
             for k in g.knobs {
                 p32(&mut o, k);
@@ -755,22 +784,21 @@ impl Register {
             put_text(&mut o, &g.title, MACHINE_NAME);
         }
         for page in &self.native_pages {
-            p32(
-                &mut o,
-                if page.version == 2 {
-                    KIND_NATIVE_PAGE_V2
-                } else {
-                    KIND_NATIVE_PAGE
-                },
-            );
-            p32(
-                &mut o,
-                if page.version == 2 {
-                    LEN_NATIVE_PAGE_V2
-                } else {
-                    LEN_NATIVE_PAGE
-                } as u32,
-            );
+            if page.version == 2 {
+                put_head(
+                    &mut o,
+                    SERVICE_NATIVE_PAGE_V2,
+                    KIND_NATIVE_PAGE_V2,
+                    LEN_NATIVE_PAGE_V2,
+                );
+            } else {
+                put_head(
+                    &mut o,
+                    SERVICE_NATIVE_PAGE,
+                    KIND_NATIVE_PAGE,
+                    LEN_NATIVE_PAGE,
+                );
+            }
             for value in [page.version, page.type_no, page.draw, page.event] {
                 p32(&mut o, value);
             }
@@ -786,8 +814,7 @@ impl Register {
             }
         }
         for e in &self.effects {
-            p32(&mut o, KIND_EFFECT);
-            p32(&mut o, LEN_EFFECT as u32);
+            put_head(&mut o, SERVICE_EFFECT, KIND_EFFECT, LEN_EFFECT);
             for v in [e.fx, e.mix, e.knobs.len() as u32, e.id] {
                 p32(&mut o, v);
             }
@@ -835,10 +862,11 @@ impl Register {
             String::from_utf8(f[..l].to_vec()).map_err(|_| err!("register section: text"))
         };
         for _ in 0..n {
-            let (kind, len) = (g(at)?, g(at + 4)? as usize);
+            let (service, kind_len) = (g(at)?, g(at + 4)?);
+            let (kind, len) = (kind_len >> 16, (kind_len & 0xffff) as usize);
             let rec = at + 8;
-            match (kind, len) {
-                (KIND_PARAM, LEN_PARAM) => reg.params.push(Param {
+            match (service, kind, len) {
+                (SERVICE_PARAM, KIND_PARAM, LEN_PARAM) => reg.params.push(Param {
                     index: g(rec)?,
                     template: g(rec + 4)?,
                     slot: g(rec + 8)?,
@@ -848,8 +876,11 @@ impl Register {
                     name: txt(rec + 24, PARAM_NAME)?,
                     short: txt(rec + 24 + PARAM_NAME, PARAM_SHORT)?,
                 }),
-                (KIND_ACTION, LEN_ACTION) => reg.actions.push((g(rec)?, g(rec + 4)?)),
-                (KIND_NATIVE_PAGE, LEN_NATIVE_PAGE) | (KIND_NATIVE_PAGE_V2, LEN_NATIVE_PAGE_V2) => {
+                (SERVICE_ACTION, KIND_ACTION, LEN_ACTION) => {
+                    reg.actions.push((g(rec)?, g(rec + 4)?))
+                }
+                (SERVICE_NATIVE_PAGE, KIND_NATIVE_PAGE, LEN_NATIVE_PAGE)
+                | (SERVICE_NATIVE_PAGE_V2, KIND_NATIVE_PAGE_V2, LEN_NATIVE_PAGE_V2) => {
                     let version = if kind == KIND_NATIVE_PAGE_V2 { 2 } else { 1 };
                     if g(rec)? != version {
                         return Err(err!("invalid native page version"));
@@ -873,7 +904,7 @@ impl Register {
                         bindings,
                     });
                 }
-                (KIND_MACHINE, LEN_MACHINE) => {
+                (SERVICE_MACHINE, KIND_MACHINE, LEN_MACHINE) => {
                     let mut knobs = [0u32; KNOBS];
                     for (j, k) in knobs.iter_mut().enumerate() {
                         *k = g(rec + 20 + 4 * j)?;
@@ -889,7 +920,7 @@ impl Register {
                         short: txt(rec + 52 + MACHINE_NAME, MACHINE_NAME)?,
                     })
                 }
-                (KIND_PAGE, LEN_PAGE) => {
+                (SERVICE_PAGE, KIND_PAGE, LEN_PAGE) => {
                     let mut knobs = [0u32; KNOBS];
                     for (j, k) in knobs.iter_mut().enumerate() {
                         *k = g(rec + 4 + 4 * j)?;
@@ -902,7 +933,7 @@ impl Register {
                         title: txt(rec + 40 + MACHINE_NAME, MACHINE_NAME)?,
                     })
                 }
-                (KIND_EFFECT, LEN_EFFECT) => {
+                (SERVICE_EFFECT, KIND_EFFECT, LEN_EFFECT) => {
                     let n = g(rec + 8)? as usize;
                     if n > EFFECT_KNOBS {
                         return Err(err!("register section: effect record knob count"));
@@ -934,10 +965,14 @@ impl Register {
                     })
                 }
                 // a record of a generic kind (an LFO shape): another service owns it and `patchkit records --check` judges it; no field of the register is read from it
-                _ if dkneeds::KINDS
-                    .iter()
-                    .any(|k| k.0 == kind && k.1 as usize == len) => {}
-                _ => return Err(err!("register section: record kind {kind} length {len}")),
+                _ if dkheader::KINDS.iter().any(|k| {
+                    dkheader::name_hash(k.2) == service && k.0 == kind && k.1 as usize == len
+                }) => {}
+                _ => {
+                    return Err(err!(
+                        "register section: record kind {kind} is not a kind of the service {service:#010x} (length {len})"
+                    ));
+                }
             }
             at += len;
         }
@@ -1299,17 +1334,60 @@ mod tests {
     }
 
     #[test]
+    fn a_record_head_is_the_service_the_local_kind_and_a_16_bit_length() {
+        let b = sample().encode();
+        assert_eq!(&b[4..8], &2u32.to_be_bytes(), "version 2");
+        // the first record is a PARAM of the machines service
+        assert_eq!(
+            &b[HEADER..HEADER + 8],
+            &[
+                dkheader::name_hash("machines").to_be_bytes(),
+                [0, KIND_PARAM as u8, 0, LEN_PARAM as u8]
+            ]
+            .concat()[..]
+        );
+        assert_eq!(Register::parse(&b).unwrap(), sample());
+        // the head of a record names the service that owns the kind: another service's hash is refused
+        let mut other = b.clone();
+        other[HEADER..HEADER + 4].copy_from_slice(&dkheader::name_hash("fx").to_be_bytes());
+        let e = Register::parse(&other).unwrap_err();
+        assert!(e.0.contains("is not a kind of the service"), "{e}");
+        // a section of version 1 (global kind and 32-bit length) is refused
+        let mut old = b;
+        old[4..8].copy_from_slice(&1u32.to_be_bytes());
+        assert!(Register::parse(&old).is_err());
+    }
+
+    #[test]
     fn click_actions_round_trip_and_are_checked() {
         let mut r = sample();
         r.actions = vec![(0, 0x1c4)];
         r.check().unwrap();
         let b = r.encode();
         assert_eq!(Register::parse(&b).unwrap(), r);
-        // the record is 0x10 bytes: kind, length, param, offset
+        // the record is 0x10 bytes: the owning service, the local kind, the length, param, offset
         let at = b.len() - 0x10 - (LEN_MACHINE);
+        let service = dkheader::name_hash("machines").to_be_bytes();
         assert_eq!(
             &b[at..at + 16],
-            &[0, 0, 0, 5, 0, 0, 0, 0x10, 0, 0, 0, 0, 0, 0, 1, 0xc4]
+            &[
+                service[0],
+                service[1],
+                service[2],
+                service[3],
+                0,
+                KIND_ACTION as u8,
+                0,
+                0x10,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0xc4
+            ]
         );
         // a param the file has not, two actions on one param, no offset
         for bad in [vec![(1, 4)], vec![(0, 4), (0, 8)], vec![(0, u32::MAX)]] {

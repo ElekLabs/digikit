@@ -1,3 +1,4 @@
+import { RESOURCE_POOL } from '@digi/dk-session';
 import { patchkit } from './patchkit.ts';
 import { fxExpectationsWith, GAIN_PAGE_DEFAULTS, type FxExpectations, type ModuleRange } from './dkm-parse.ts';
 
@@ -18,10 +19,11 @@ export async function needsOf(files: string[]): Promise<Record<string, number>[]
   });
 }
 
-/** `record_bytes` of a .dkm: the RES_RECORD_BYTES item (resource 4) of the USES entry (tag 2) in its tagged keys table (packages/dkneeds/src/keys.rs); 0 when absent. */
+/** `record_bytes` of a .dkm: the claim on the `core` pool `arena` in the USES entry (tag 2: owner hash, pool hash, count) of its tagged keys table (packages/dkheader/src/table.rs); 0 when absent. */
 export function recordBytesOf(bytes: Buffer): number {
-  const RES_RECORD_BYTES = 4;
+  const [owner, pool] = RESOURCE_POOL.RECORD_BYTES;
   const TAG_USES = 2;
+  const USE_BYTES = 12;
   const keysOff = bytes.readUInt32BE(0x90);
   const keysSize = bytes.readUInt32BE(0x94);
   if (keysSize === 0) return 0;
@@ -32,8 +34,11 @@ export function recordBytesOf(bytes: Buffer): number {
     const count = bytes.readUInt16BE(at + 2);
     const len = bytes.readUInt32BE(at + 4);
     if (tag === TAG_USES) {
-      for (let k = 0; k < count; k++)
-        if (bytes.readUInt32BE(at + 8 + 8 * k) === RES_RECORD_BYTES) return bytes.readUInt32BE(at + 12 + 8 * k);
+      for (let k = 0; k < count; k++) {
+        const item = at + 8 + USE_BYTES * k;
+        if (bytes.readUInt32BE(item) === owner && bytes.readUInt32BE(item + 4) === pool)
+          return bytes.readUInt32BE(item + 8);
+      }
       return 0;
     }
     at += 8 + len;

@@ -39,7 +39,7 @@ fn a_compiled_fixture_packs_with_its_machine_key_and_target() {
         header.machine_key,
         patchkit::register::machine_key(id, "sine")
     );
-    assert_eq!(header.contract & 0xff, dkneeds::machine::DK_MACHINE_V1);
+    assert_eq!(header.contract & 0xff, dkheader::machine::DK_MACHINE_V1);
     assert_eq!(header.n_params, 0);
     assert_eq!(header.voices, 8);
     assert!(header.state_bytes >= header.state_clear_bytes && header.state_bytes % 4 == 0);

@@ -47,7 +47,9 @@ const modules = globSync('{modules,tests/fixtures/modules}/**/module.toml', { cw
   .map((f) => ({ f, m: parse(readFileSync(join(root, f), 'utf8')).module }))
   .filter(
     ({ m }) =>
-      !m.id.startsWith('core/') && m.type !== 'framework' && (m.dynamic || m.type === 'raw' || m.type === 'service'),
+      !m.id.startsWith('core/') &&
+      m.type !== 'framework' &&
+      (m.dynamic || m.type === 'raw' || m.type === 'tool' || m.type === 'lfo-shape'),
   );
 const devicesOf = (m) =>
   m.ports?.length ? ['dt2', 'dn2'].filter((d) => m.ports.some((p) => p.startsWith(`${d}-`))) : ['dt2', 'dn2'];

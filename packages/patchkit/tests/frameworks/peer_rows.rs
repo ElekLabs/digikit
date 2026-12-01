@@ -261,7 +261,7 @@ fn peer_rows_reach_the_patched_firmware_readers_without_changing_stock_fallbacks
 
 #[test]
 fn the_packed_machines_service_carries_no_stock_hooks_and_no_dsp_section_on_the_peer() {
-    use dkneeds::keys::Keys;
+    use dkheader::PackageHeader;
     use patchkit::pack::{PackOptions, pack_module};
 
     let Some(lib) = library(vec![]) else { return };
@@ -272,7 +272,7 @@ fn the_packed_machines_service_carries_no_stock_hooks_and_no_dsp_section_on_the_
             .dkm
     };
     let peer = pack("st");
-    let keys = Keys::parse(&peer.register).unwrap();
+    let keys = PackageHeader::parse(&peer.register).unwrap();
     assert_eq!(
         keys.hooks().count(),
         0,

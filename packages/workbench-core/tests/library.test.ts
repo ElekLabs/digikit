@@ -4,7 +4,7 @@ import { test } from 'vitest';
 import { memoryBlobStore } from '../src/blob-store.ts';
 import { FakeCompiler } from '../src/library/fake-compiler.ts';
 import { CompileError } from '../src/library/module-compiler.ts';
-import { A, B, compiler, dkm, folders, manifest, memory, pkg, reader } from './library-fixtures.ts';
+import { A, B, compiler, dkm, folders, headers, manifest, memory, pkg, reader } from './library-fixtures.ts';
 import { AlreadyInLibraryError, createLibrary, type LibraryTarget } from '../src/library/library.ts';
 import type { LibrarySource } from '../src/library/library-source.ts';
 import { type RuntimeIdentity } from '../src/modules/services.ts';
@@ -26,6 +26,7 @@ const whys = (c: Awaited<ReturnType<typeof verdict>>) => (c?.kind === 'refused' 
 test('built files and packages are listed with kind, version and devices; services and port files are no modules', async () => {
   const fake = compiler();
   const lib = createLibrary({
+    headers,
     sources: [
       memory('a', {
         [`${A}/x.dkm`]: dkm('em/x'),
@@ -52,12 +53,13 @@ test('built files and packages are listed with kind, version and devices; servic
 });
 
 test('a module the target accepts is ok', async () => {
-  const lib = createLibrary({ sources: [memory('a', { 'x.dkm': dkm('em/x') })], blobs: memoryBlobStore() });
+  const lib = createLibrary({ headers, sources: [memory('a', { 'x.dkm': dkm('em/x') })], blobs: memoryBlobStore() });
   assert.deepEqual(await verdict(lib, 'em/x'), { kind: 'ok' });
 });
 
 test('a module that needs a service nobody provides is refused with the service refusal', async () => {
   const lib = createLibrary({
+    headers,
     sources: [memory('a', { 'x.dkm': dkm('em/x', { needs: ['ghost'] }) })],
     blobs: memoryBlobStore(),
   });
@@ -68,6 +70,7 @@ test('a module that needs a service nobody provides is refused with the service 
 
 test('a file without the header table of this runtime is refused as built for an older runtime', async () => {
   const lib = createLibrary({
+    headers,
     sources: [memory('a', { 'x.dkm': dkm('em/x', { table: false }) })],
     blobs: memoryBlobStore(),
   });
@@ -77,6 +80,7 @@ test('a file without the header table of this runtime is refused as built for an
 test('a package for other devices is refused for this one, and is not compiled', async () => {
   const fake = compiler();
   const lib = createLibrary({
+    headers,
     sources: [memory('a', { 'y.dkmod': pkg('em/y', [`${B}-1.12`]) })],
     blobs: memoryBlobStore(),
     compiler: async () => fake,
@@ -88,6 +92,7 @@ test('a package for other devices is refused for this one, and is not compiled',
 
 test('a package that does not compile fails its compile with the compiler log, and is listed as usual', async () => {
   const lib = createLibrary({
+    headers,
     sources: [memory('a', { 'b.dkmod': pkg('em/bad') })],
     blobs: memoryBlobStore(),
     compiler: async () => compiler(),
@@ -103,6 +108,7 @@ test('a package that does not compile fails its compile with the compiler log, a
 
 test('entries are unchecked without a target to check against, and compile needs a compiler', async () => {
   const lib = createLibrary({
+    headers,
     sources: [memory('a', { 'x.dkm': dkm('em/x'), 'y.dkmod': pkg('em/y') })],
     blobs: memoryBlobStore(),
     dkmod: reader,
@@ -116,6 +122,7 @@ test('entries are unchecked without a target to check against, and compile needs
 test('a package is compiled once for the same device, runtime, SDK and toolchain', async () => {
   const fake = compiler();
   const lib = createLibrary({
+    headers,
     sources: [memory('a', { 'y.dkmod': pkg('em/y') })],
     blobs: memoryBlobStore(),
     compiler: async () => fake,
@@ -133,7 +140,7 @@ test('a change of device, runtime version, SDK version, toolchain or package bui
   const blobs = memoryBlobStore();
   const files = { 'y.dkmod': pkg('em/y') };
   const run = async (c: FakeCompiler, t: LibraryTarget, f = files) => {
-    const lib = createLibrary({ sources: [memory('a', f)], blobs, compiler: async () => c, dkmod: reader });
+    const lib = createLibrary({ headers, sources: [memory('a', f)], blobs, compiler: async () => c, dkmod: reader });
     await lib.compile((await lib.list(t))[0]!, t);
   };
   const base = compiler();
@@ -161,6 +168,7 @@ test('a source folder is listed from its manifest alone, and compiled from the p
     manifest('digikit/debug', [], [], 'service'),
   ]);
   const lib = createLibrary({
+    headers,
     sources: [repo.source],
     blobs: memoryBlobStore(),
     compiler: async () => fake,
@@ -194,6 +202,7 @@ test('a manifest that needs a service nobody provides is refused at listing, wit
     manifest('em/free'),
   ]);
   const lib = createLibrary({
+    headers,
     sources: [repo.source],
     blobs: memoryBlobStore(),
     compiler: async () => fake,
@@ -209,6 +218,7 @@ test('the ids of a source of folders are the ones an import is checked against, 
   const repo = folders('repo', [manifest('em/draw')]);
   const added = memory('added');
   const lib = createLibrary({
+    headers,
     sources: [repo.source, added],
     blobs: memoryBlobStore(),
     dkmod: reader,
@@ -219,7 +229,7 @@ test('the ids of a source of folders are the ones an import is checked against, 
 });
 
 test('importing keeps a .dkm and a .dkmod and refuses anything else', async () => {
-  const lib = createLibrary({ sources: [readOnly, memory('added')], blobs: memoryBlobStore(), dkmod: reader });
+  const lib = createLibrary({ headers, sources: [readOnly, memory('added')], blobs: memoryBlobStore(), dkmod: reader });
   assert.deepEqual(await lib.importFile(dkm('em/x'), 'x.dkm'), {
     kind: 'built',
     id: 'em/x',
@@ -234,23 +244,23 @@ test('importing keeps a .dkm and a .dkmod and refuses anything else', async () =
   });
   await assert.rejects(lib.importFile(new Uint8Array(8), 'junk.bin'), /not a \.dkm module file/);
   await assert.rejects(lib.importFile(new Uint8Array(8), 'junk.dkmod'), /not a valid \.dkmod/);
-  const noReader = createLibrary({ sources: [memory('a')], blobs: memoryBlobStore() });
+  const noReader = createLibrary({ headers, sources: [memory('a')], blobs: memoryBlobStore() });
   await assert.rejects(noReader.importFile(pkg('em/y'), 'y.dkmod'), /no \.dkmod reader/);
   await assert.rejects(
-    createLibrary({ sources: [readOnly], blobs: memoryBlobStore() }).importFile(dkm('em/x'), 'x.dkm'),
+    createLibrary({ headers, sources: [readOnly], blobs: memoryBlobStore() }).importFile(dkm('em/x'), 'x.dkm'),
     /takes no imported files/,
   );
 });
 
 test('an imported file is listed and a removed one is gone', async () => {
-  const lib = createLibrary({ sources: [memory('added')], blobs: memoryBlobStore() });
+  const lib = createLibrary({ headers, sources: [memory('added')], blobs: memoryBlobStore() });
   await lib.importFile(dkm('em/x'), 'x.dkm');
   const [entry] = await lib.list(target());
   assert.equal(entry?.id, 'em/x');
   await lib.remove(entry!);
   assert.deepEqual(await lib.list(target()), []);
   await assert.rejects(
-    createLibrary({ sources: [readOnly], blobs: memoryBlobStore() }).remove({ source: 'ro', path: 'x' }),
+    createLibrary({ headers, sources: [readOnly], blobs: memoryBlobStore() }).remove({ source: 'ro', path: 'x' }),
     /cannot be removed/,
   );
 });
@@ -258,7 +268,7 @@ test('an imported file is listed and a removed one is gone', async () => {
 test('removing a package deletes its cached builds', async () => {
   const blobs = memoryBlobStore();
   const fake = compiler();
-  const lib = createLibrary({ sources: [memory('added')], blobs, compiler: async () => fake, dkmod: reader });
+  const lib = createLibrary({ headers, sources: [memory('added')], blobs, compiler: async () => fake, dkmod: reader });
   await lib.importFile(pkg('em/y'), 'y.dkmod');
   const [entry] = await lib.list(target());
   await lib.compile(entry!, target());
@@ -273,6 +283,7 @@ test('with refuseKnown an import whose module id is in the library is refused an
   const added = memory('added');
   const { keep: _keep, ...shipped } = memory('shipped', { [`${A}/x.dkm`]: dkm('em/x') }); // a source that takes no imports
   const lib = createLibrary({
+    headers,
     sources: [shipped, added],
     blobs: memoryBlobStore(),
     dkmod: reader,

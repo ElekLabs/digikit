@@ -133,7 +133,10 @@ const collectImages = (root) => {
           }
           entries.push({ kind, path, sha256 });
         }
-        if (!job.keep) expectedFiles.add(`set-${job.label}.info`);
+        if (!job.keep) {
+          expectedFiles.add(`set-${job.label}.info`);
+          expectedFiles.add(`set-${job.label}.tables.json`);
+        }
       }
       exactKeys(dir, expectedFiles, new Set(readdirSync(dir)));
       const ownFile = join(root, `dist/bytes/images-${dev}.sha256`);

@@ -27,7 +27,7 @@ pub struct Report {
     pub checks: Vec<String>,
 }
 
-/// The segment chain behind the loader the reset hook calls: `(dest, payload, bss)` each, empty when the
+/// The segment chain behind the loader the reset hook calls: `(dest, payload, bss)` each (fill records are skipped), empty when the
 /// MAIN OS is not hooked. The chain must end exactly at the end of the image.
 pub fn read_segments(main: &[u8], base: u64) -> Result<Vec<(u64, Vec<u8>, u64)>> {
     const HOOK: u64 = 0x4000_053e;
@@ -55,8 +55,12 @@ pub fn read_segments(main: &[u8], base: u64) -> Result<Vec<(u64, Vec<u8>, u64)>>
     loop {
         let len = be(at(p, 4)?);
         p += 4;
-        if len == u32::MAX as u64 {
+        if len == u64::from(crate::boot_fill::END_MARK) {
             break;
+        }
+        if len == u64::from(crate::boot_fill::FILL_MARK) {
+            p += 12; // a fill record builds rows from a segment's own bytes: it adds no segment
+            continue;
         }
         let dest = be(at(p, 4)?);
         let bss = be(at(p + 4, 4)?);
