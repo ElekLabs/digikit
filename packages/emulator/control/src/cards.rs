@@ -37,6 +37,9 @@ pub const FORMAT_TAG: &str = "dt2-card-v3-plusdrive-folder";
 /// mirrored or exported until the user explicitly checkpoints the session.
 pub const PRIVATE_CARD_MARKER: &str = ".workbench-session";
 
+/// The file next to a card image that names the checkpoint of the running state the card resumes from (`controller/checkpoint.rs`).
+pub const RESUME_KEY: &str = "resume.key";
+
 pub(crate) fn private_card(image: &Path) -> Option<bool> {
     let marker = fs::read_to_string(image.with_file_name(PRIVATE_CARD_MARKER)).ok()?;
     match marker.as_str() {

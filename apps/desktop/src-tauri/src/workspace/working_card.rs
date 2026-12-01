@@ -2,13 +2,18 @@
 use super::{
     bundle::{CardCheckpoint, WorkingCard},
     document::problem,
+    resume::{Declined, ResumePoint},
 };
-use digi_control::Handle;
+use digi_control::{Handle, proto::code};
 use serde_json::json;
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::Duration,
 };
+
+/// Emulated seconds the controller may step to reach a point it can save at; the wall-clock bound is the caller's.
+const WITHIN_S: f64 = 5.0;
 
 impl WorkingCard for Handle {
     fn path(&self) -> Result<PathBuf, String> {
@@ -43,6 +48,32 @@ impl WorkingCard for Handle {
                 .as_bool()
                 .ok_or("no mounted DSP mode")?,
         ))
+    }
+
+    fn checkpoint(&self, card: &Path, bound: Duration) -> Result<ResumePoint, Declined> {
+        let asked = json!({"card": card, "within_s": WITHIN_S});
+        match self.call_within("checkpoint", asked, Some(bound)) {
+            Ok(saved) => {
+                let field = |name: &str| saved[name].as_str().map(str::to_string);
+                match (field("resume"), field("main"), field("core")) {
+                    (Some(token), Some(main), Some(core)) => Ok(ResumePoint { token, main, core }),
+                    _ => Err(Declined::Failed(
+                        "the checkpoint answer is incomplete".into(),
+                    )),
+                }
+            }
+            // the runtime is no coupled pair, or there is no card to resume on: not an error of this save
+            Err(e) if e.code == code::AUDIO_UNAVAILABLE || e.code == code::BAD_PARAMS => {
+                Err(Declined::Unsupported)
+            }
+            Err(e) => {
+                if e.code == code::TIMEOUT {
+                    // the job outlives the wait: stop it, so the card can be read
+                    let _ = self.call("job.cancel", json!({}));
+                }
+                Err(Declined::Failed(e.message))
+            }
+        }
     }
 
     fn device_folder(&self, device: &str) -> Result<Option<PathBuf>, String> {

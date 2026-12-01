@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from 'vitest';
@@ -19,6 +20,8 @@ import { cardOverlay, linkCard } from '@digi/regression/runtime/write-safety.ts'
  * saved state restores exactly is the emulator's: no host-side check can see it.
  */
 const SENTINEL = 0x5a17c0de;
+const SESSION_MARKER = '.workbench-session';
+const sha = (file: string) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const RELOADS = 3;
 
 type Status = { dsp_frames: number; cf: { icount: number } };
@@ -68,6 +71,11 @@ cardRigs('checkpoint resume', { dsp: 'sharc', roots: RT, symbols: [...CARD_SYMBO
     const checkpointMs = Date.now() - started;
     // `published` is false when an earlier run saved the same state: the token is a digest of it, so the key is the same
     expect(typeof saved.key, JSON.stringify(saved)).toBe('string');
+    // the overlay the checkpoint wrote beside the card is the one `card.overlay` dumps (a workspace saves the file, and an autosave dumps
+    // the runtime: the two must be one card, or the autosave would move a checkpointed card off its saved state)
+    const dump = path.join(session.runDir, 'overlay-after-checkpoint.bin');
+    await rpc(session, 'card.overlay', { path: dump, card });
+    expect(sha(dump), 'the runtime dumps the overlay the checkpoint saved').toBe(sha(path.join(dir, 'overlay.bin')));
     // the original runs on from the checkpoint: the digests at the first save point after it are the reference of the continuation
     const after = await rpc<Status>(session, 'status');
     const original = await advance(session);
@@ -153,3 +161,65 @@ cardRigs('checkpoint resume', { dsp: 'sharc', roots: RT, symbols: [...CARD_SYMBO
     expect(await missing(), 'the card put back hits again').toBe('hit');
   }, 900_000);
 });
+
+/**
+ * What a Workbench workspace does with a checkpoint (`apps/desktop/src-tauri/src/workspace/bundle.rs`): it mounts a card in a folder of its own
+ * with a content key and the session marker, saves the card the checkpoint left (overlay, token), and mounts that again in another folder.
+ * The unit tests there prove the identity the controller computes for both mounts is equal; this proves the daemon's key is.
+ */
+cardRigs(
+  'checkpoint resume of a workspace card',
+  { dsp: 'sharc', roots: RT, symbols: [...CARD_SYMBOLS], hold: true, devices: ['dn2'] },
+  (h) => {
+    test('a card with a content key and the session marker resumes after a remount in another folder', async () => {
+      const mod = h.mod('test/sine', 'm0');
+      const base = await h.card({ modules: [mod], selection: [], stableBlocks: 300 });
+      const key = `workbench:fixture:${sha(base)}`;
+      const mount = (name: string, marker: 'fresh' | 'used', saved?: { overlay: Buffer; token: string }) => {
+        const dir = path.join(h.runtime.session.runDir, name);
+        const card = linkCard(base, dir, saved?.overlay ?? cardOverlay(base));
+        for (const [file, text] of [
+          ['card.key', key],
+          [SESSION_MARKER, marker],
+          ...(saved ? [['resume.key', saved.token]] : []),
+        ] as const) {
+          fs.rmSync(path.join(dir, file), { force: true });
+          fs.writeFileSync(path.join(dir, file), text);
+        }
+        return { dir, card };
+      };
+
+      const first = mount('workspace-a', 'fresh');
+      const rt = await h.boot(first.card);
+      await h.ready();
+      await pollUntil(
+        rt.clock,
+        () => bootInfo(rt.session, h.plan),
+        (info) => info.stable === 1,
+        { withinMs: 10_000, message: 'the boot ends its stable period' },
+      );
+      const scratch = planSymbol(h.plan, 'DKRT_MAILBOX') + MB_ARG;
+      await pokeWord(rt.session, scratch, SENTINEL);
+      const saved = await rpc<{ resume: string }>(rt.session, 'checkpoint', { within_s: 20, card: first.card });
+      expect(fs.readFileSync(path.join(first.dir, SESSION_MARKER), 'utf8'), 'the checkpoint marks the card used').toBe(
+        'used',
+      );
+
+      // the workspace's save and its next mount, in another folder and at another time
+      const second = mount('workspace-b', 'used', {
+        overlay: fs.readFileSync(path.join(first.dir, 'overlay.bin')),
+        token: saved.resume,
+      });
+      const next = await h.boot(second.card);
+      expect(next.session.loadResult.cache_hit, 'the remount restores the checkpoint').toBe(true);
+      expect(next.session.loadResult.start_used).toBe('snapshot-cache');
+      expect(await word(next.session, scratch), 'the RAM word of the checkpoint is back').toBe(SENTINEL);
+      // what the Log line is made of: the load says the card named a checkpoint and restored it
+      const info = await rpc<{ firmware: { runtime: { resume: { hit: boolean; token: string } } } }>(
+        next.session,
+        'status',
+      );
+      expect(info.firmware.runtime.resume).toMatchObject({ hit: true, token: saved.resume });
+    }, 900_000);
+  },
+);

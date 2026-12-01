@@ -1,11 +1,12 @@
 //! Desktop dialog and controller adapters for workspace bundles.
 use super::{
     bundle::{
-        Create, OpenWorkspace, WorkingCard, attach, create, digest, mount, read, refollow, save,
-        set_dsp, set_runtime, set_target,
+        Create, OpenWorkspace, WorkingCard, attach, create, digest, mount, read, refollow,
+        save_resumable, set_dsp, set_runtime, set_target,
     },
     document::{LEGACY_MANIFEST, MANIFEST, Target, asset, atomic, problem},
     dsp,
+    resume::{QUIT_BOUND, SAVE_BOUND},
     unsaved::{Unsaved, create_unsaved},
 };
 use crate::state_dirs::StateDirs;
@@ -28,7 +29,8 @@ impl Tracked {
         let Some((root, card)) = self.0.lock().ok().and_then(|t| t.clone()) else {
             return;
         };
-        if let Err(error) = save(&host.handle, &root, Some(&card), "") {
+        // the running state goes with the card, but the app waits for it only so long
+        if let Err(error) = save_resumable(&host.handle, &root, Some(&card), "", Some(QUIT_BOUND)) {
             eprintln!("workspace: could not checkpoint the unsaved workspace: {error}");
         }
     }
@@ -202,9 +204,11 @@ pub(crate) async fn workspace_save(
     root: PathBuf,
     card: Option<PathBuf>,
     name: String,
+    resume: Option<bool>,
 ) -> Result<OpenWorkspace, String> {
     let handle = host.handle.clone();
-    run(move || save(&handle, &root, card.as_deref(), &name)).await
+    let bound = resume.unwrap_or(false).then_some(SAVE_BOUND);
+    run(move || save_resumable(&handle, &root, card.as_deref(), &name, bound)).await
 }
 
 #[tauri::command]

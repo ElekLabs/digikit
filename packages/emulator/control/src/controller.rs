@@ -504,6 +504,12 @@ impl Handle {
     /// Run one protocol method and wait for its result. A job method
     /// (`step`, `run_until`, a cold-boot `firmware.load`) answers when it ends.
     pub fn call(&self, method: &str, params: Value) -> RpcResult {
+        self.call_within(method, params, None)
+    }
+
+    /// `call`, giving up after `limit` of wall time with a `TIMEOUT` error. The method keeps running in the controller: a caller that
+    /// gives up on a job method cancels it (`job.cancel`).
+    pub fn call_within(&self, method: &str, params: Value, limit: Option<Duration>) -> RpcResult {
         let (reply, response) = mpsc::channel();
         self.sender
             .send(Command::Rpc {
@@ -512,9 +518,18 @@ impl Handle {
                 reply,
             })
             .map_err(|_| RpcError::io("emulator controller stopped"))?;
-        response
-            .recv()
-            .map_err(|_| RpcError::io("emulator controller dropped the reply"))?
+        let dropped = || RpcError::io("emulator controller dropped the reply");
+        match limit {
+            None => response.recv().map_err(|_| dropped())?,
+            Some(limit) => match response.recv_timeout(limit) {
+                Ok(result) => result,
+                Err(mpsc::RecvTimeoutError::Timeout) => Err(RpcError::new(
+                    code::TIMEOUT,
+                    format!("{method} did not finish within {} s", limit.as_secs()),
+                )),
+                Err(mpsc::RecvTimeoutError::Disconnected) => Err(dropped()),
+            },
+        }
     }
 }
 
@@ -4875,7 +4890,7 @@ struct PatchJob {
 /// it is derived from the inputs that make the card, so the same card in two worktrees gives the same key without hashing its bytes.
 /// A card without `card.key` (a desktop card, a custom image) falls back to its path and mtime with a `p:` prefix. Such an entry
 /// never matches in another worktree: it can miss, never restore a wrong state.
-fn card_identity(card: &Path) -> Option<String> {
+pub fn card_identity(card: &Path) -> Option<String> {
     use sha2::{Digest, Sha256};
     let meta = std::fs::metadata(card).ok()?;
     let overlay = std::fs::read(overlay_path(card))
@@ -4899,10 +4914,8 @@ fn card_identity(card: &Path) -> Option<String> {
         }
     });
     // A checkpoint (`checkpoint.rs`) names its saved running state here, so it never replaces the ready pair of the same card.
-    let resume = std::fs::read_to_string(card.with_file_name(checkpoint::RESUME_KEY))
-        .ok()
-        .filter(|t| !t.trim().is_empty())
-        .map_or_else(String::new, |t| format!(":resume-{}", t.trim()));
+    let resume =
+        checkpoint::resume_token(card).map_or_else(String::new, |t| format!(":resume-{t}"));
     Some(format!(
         "{content}:{}:{overlay}{private}{resume}",
         meta.len()
@@ -5203,6 +5216,14 @@ impl Actor {
             }),
         };
         let cache_hit = start != "cold" && snapshot.is_file();
+        // What a caller needs to say why a card did or did not resume: the card's token (the checkpoint it names), whether this load
+        // restores a pair, and the MAIN and core the key was made for (a checkpoint of other ones never hits).
+        install.report["resume"] = json!({
+            "hit": cache_hit,
+            "token": card.as_deref().and_then(checkpoint::resume_token),
+            "main": main_sha,
+            "core": sharc_core_identity(base_sha),
+        });
         if cache_hit {
             SnapshotStore::used(&pair);
             install.report["start_used"] = "snapshot-cache".into();
@@ -5413,7 +5434,13 @@ impl Actor {
         self.loaded = Some(Loaded {
             base: base_bytes,
             base_sha,
-            runtime_info: installed_runtime_info(&bytes, &report),
+            runtime_info: installed_runtime_info(&bytes, &report).map(|mut info| {
+                // the status of a coupled load says whether it resumed a checkpoint (`checkpoint.rs`)
+                if let Some(resume) = report.get("resume") {
+                    info["resume"] = resume.clone();
+                }
+                info
+            }),
             current: bytes,
             card,
             base_analysis: base_analysis.clone(),

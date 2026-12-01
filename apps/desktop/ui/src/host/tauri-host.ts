@@ -67,7 +67,8 @@ export function createTauriHost(): Host {
         return [migrated(workspace), card];
       },
       release: (card) => invoke('workspace_release', { card }),
-      save: (root, card, name) => read(invoke('workspace_save', { root, card, name })),
+      save: (root, card, name, options) =>
+        read(invoke('workspace_save', { root, card, name, resume: options?.resume === true })),
       saveDsp: (root, module, source) => read(invoke('workspace_save_dsp', { root, module, source })),
       preserve: (card) => invoke('workspace_preserve', { card }),
       slotRoot: () => invoke('workspace_slot_root'),

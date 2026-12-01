@@ -8,6 +8,7 @@ import type {
 } from '@digi/workbench-core/host/workspace.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { WorkspaceBoot } from './emulator/firmware';
+import { resumable, resumeFacts } from './emulator/resume';
 import { startupPlan } from './startup-plan';
 import { createAutosave } from './workspace-autosave';
 import type { Workspaces } from './workspaces';
@@ -65,12 +66,17 @@ export function createWorkspace(options: {
     if (!workspace || !mount) return false;
     return (await host.digest(mount)) !== (workspace.document.checkpoint ?? baseline);
   }
-  /** The unsaved slot keeps its card: it is checkpointed when the workspace is left, so leaving it needs no question. */
-  async function checkpointSlot() {
+  /**
+   * The unsaved slot keeps its card: it is checkpointed when the workspace is left, so leaving it needs no question. Leaving also saves the
+   * running state (`resume`), which pauses the emulator for a second or two; the autosave does not.
+   */
+  async function checkpointSlot(resume = false) {
     const workspace = saved();
     const mount = card();
     if (workspace && mount && isSlot()) {
-      const next = await host.save(workspace.root, mount, name());
+      const next = await (resume
+        ? host.save(workspace.root, mount, name(), { resume: true })
+        : host.save(workspace.root, mount, name()));
       accept(next);
       firmware.updateWorkspaceBuild(next.document.firmware.imageSha256);
     }
@@ -134,7 +140,7 @@ export function createWorkspace(options: {
       const path = root ?? (await host.pick('open'));
       if (!path) return;
       const workspace = await host.open(path);
-      await checkpointSlot();
+      await checkpointSlot(true);
       await detach();
       accept(workspace, true);
     });
@@ -165,6 +171,10 @@ export function createWorkspace(options: {
                 return { sourceSha256: followed.document.firmware.sha256 };
               }
             : undefined,
+          resume: () => {
+            const document = saved()?.document;
+            return document && resumeFacts(document);
+          },
           checkpoint: async () => {
             latest = await host.save(next.root, mount, name());
             accept(latest);
@@ -312,7 +322,7 @@ export function createWorkspace(options: {
     newWorkspace: async () => {
       if (!(await mayDiscard())) return;
       return run(async () => {
-        await checkpointSlot();
+        await checkpointSlot(true);
         await detach();
         setSaved(undefined);
         setDspWorkspace(undefined);
@@ -344,10 +354,20 @@ export function createWorkspace(options: {
       const workspace = saved();
       if (!workspace) return saveAs();
       return run(async () => {
-        const next = await host.save(workspace.root, card(), name());
+        // Save also saves the running state of the pair, when the runtime is one the emulator can save
+        const mount = card();
+        const next = await (mount
+          ? host.save(workspace.root, mount, name(), { resume: true })
+          : host.save(workspace.root, mount, name()));
         accept(next);
-        if (card()) firmware.updateWorkspaceBuild(next.document.firmware.imageSha256);
-        setNote(card() ? 'Working card checkpoint saved.' : 'Workspace saved.');
+        if (mount) firmware.updateWorkspaceBuild(next.document.firmware.imageSha256);
+        setNote(
+          !mount
+            ? 'Workspace saved.'
+            : resumable(next.document)
+              ? 'Working card checkpoint saved. The next open resumes the running state.'
+              : 'Working card checkpoint saved.',
+        );
       });
     },
     saveDsp: async (module: string, source?: DspReportSource) => {
@@ -389,7 +409,7 @@ export function createWorkspace(options: {
     close: async () => {
       if (!(await mayDiscard())) return;
       return run(async () => {
-        await checkpointSlot();
+        await checkpointSlot(true);
         await detach();
         workspaces.clearLast();
         setSaved(undefined);

@@ -1,8 +1,25 @@
 use super::*;
+use crate::workspace::document::MANIFEST;
+use crate::workspace::resume::{QUIT_BOUND, SAVE_BOUND};
+use digi_control::controller::card_identity;
 
 struct Card {
     image: String,
     bytes: Vec<u8>,
+    /// What a checkpoint does here (none: the default, declining as a runtime with no pair does), and how often it was asked.
+    checkpoint: std::cell::RefCell<Option<Box<dyn Fn(&Path) -> Result<ResumePoint, Declined>>>>,
+    asked: std::cell::Cell<usize>,
+}
+
+impl Card {
+    fn new(image: &str, bytes: &[u8]) -> Self {
+        Self {
+            image: image.into(),
+            bytes: bytes.to_vec(),
+            checkpoint: Default::default(),
+            asked: Default::default(),
+        }
+    }
 }
 
 impl WorkingCard for Card {
@@ -17,6 +34,14 @@ impl WorkingCard for Card {
             "0".repeat(64),
             true,
         ))
+    }
+
+    fn checkpoint(&self, card: &Path, _: Duration) -> Result<ResumePoint, Declined> {
+        self.asked.set(self.asked.get() + 1);
+        match &*self.checkpoint.borrow() {
+            Some(make) => make(card),
+            None => Err(Declined::Unsupported),
+        }
     }
 }
 
@@ -46,10 +71,7 @@ fn fixture() -> TempDir {
 #[test]
 fn checkpoint_mount_is_disposable_and_failed_save_keeps_previous_manifest() {
     let folder = fixture();
-    let card = Card {
-        image: "1".repeat(64),
-        bytes: vec![1, 2, 3],
-    };
+    let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
     let workspace = save(&card, folder.path(), Some(Path::new("live")), "Example").unwrap();
     let first = workspace.document.checkpoint.clone().unwrap();
     let (mount_dir, working_image) = mount(&workspace).unwrap();
@@ -70,10 +92,7 @@ fn checkpoint_mount_is_disposable_and_failed_save_keeps_previous_manifest() {
         .unwrap(),
         card.bytes,
     );
-    let changed = Card {
-        image: "2".repeat(64),
-        bytes: vec![42],
-    };
+    let changed = Card::new(&"2".repeat(64), &[42]);
     assert!(save(&changed, folder.path(), Some(&working_image), "Wrong").is_err());
     let again = read(folder.path()).unwrap();
     assert_eq!(again.document.name, "Example");
@@ -86,10 +105,7 @@ fn dsp_report_survives_a_move_and_failed_copies_keep_the_last_save() {
     use serde_json::json;
 
     let origin = fixture();
-    let card = Card {
-        image: "1".repeat(64),
-        bytes: vec![1],
-    };
+    let card = Card::new(&"1".repeat(64), &[1]);
     let workspace = save(&card, origin.path(), Some(Path::new("live")), "Example").unwrap();
     let checkpoint = workspace.document.checkpoint;
     let selected = dsp::save(origin.path(), "some/fx".into(), None).unwrap();
@@ -188,10 +204,7 @@ fn fork_keeps_base_and_checkpoint_but_does_not_copy_old_results() {
     use crate::workspace::dsp;
 
     let original_dir = fixture();
-    let card = Card {
-        image: "1".repeat(64),
-        bytes: vec![1],
-    };
+    let card = Card::new(&"1".repeat(64), &[1]);
     let original = save(
         &card,
         original_dir.path(),
@@ -232,6 +245,14 @@ fn fork_keeps_base_and_checkpoint_but_does_not_copy_old_results() {
     .unwrap();
     assert_ne!(original.document.id, copy.document.id);
     assert_eq!(original.document.checkpoint, copy.document.checkpoint);
+    assert_eq!(
+        original.document.base_sha256, copy.document.base_sha256,
+        "the copy has the same base image, so the same hash"
+    );
+    assert!(
+        copy.document.resume.is_none(),
+        "a copy is another card: nothing resumes on it"
+    );
     assert_eq!(original.document.attachments.len(), 1);
     assert!(copy.document.attachments.is_empty());
     assert!(original.document.dsp.unwrap().report_folder.is_some());
@@ -239,10 +260,7 @@ fn fork_keeps_base_and_checkpoint_but_does_not_copy_old_results() {
     assert_eq!(dsp.module, "some/fx");
     assert!(dsp.report_folder.is_none());
     assert!(!copy.root.join("dsp").exists());
-    let next = Card {
-        image: card.image,
-        bytes: vec![2],
-    };
+    let next = Card::new(&card.image, &[2]);
     let copy = save(&next, &copy.root, Some(Path::new("live")), "Copy").unwrap();
     assert_ne!(
         read(&original.root).unwrap().document.checkpoint,
@@ -270,19 +288,13 @@ fn offline_workspace_accepts_a_legacy_capture_and_rejects_an_escaping_asset() {
 #[test]
 fn the_digest_of_a_card_names_its_checkpoint_and_the_choices_drop_the_image_pin() {
     let folder = fixture();
-    let card = Card {
-        image: "1".repeat(64),
-        bytes: vec![1, 2, 3],
-    };
+    let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
     let saved = save(&card, folder.path(), Some(Path::new("live")), "").unwrap();
     assert_eq!(
         saved.document.checkpoint.as_deref(),
         Some(digest(&card, Path::new("live")).unwrap().as_str())
     );
-    let other = Card {
-        image: "1".repeat(64),
-        bytes: vec![9],
-    };
+    let other = Card::new(&"1".repeat(64), &[9]);
     assert_ne!(
         saved.document.checkpoint.unwrap(),
         digest(&other, Path::new("live")).unwrap()
@@ -325,4 +337,178 @@ fn the_target_is_kept_in_the_document() {
             .target,
         Target::Emulator
     );
+}
+
+/// The controller's side of a checkpoint, as far as the card goes: the merged overlay, the marker and the token written beside the
+/// image in the mount, and the identity the controller keys the saved state by.
+fn controller_checkpoint(
+    mount: &Path,
+    overlay: &[u8],
+    identity: &std::cell::RefCell<String>,
+) -> ResumePoint {
+    let card = mount.join("card.img");
+    fs::write(overlay_path(&card), overlay).unwrap();
+    fs::write(mount.join(PRIVATE_CARD_MARKER), "used").unwrap();
+    fs::write(mount.join(RESUME_KEY), "token-1").unwrap();
+    *identity.borrow_mut() = card_identity(&card).unwrap();
+    ResumePoint {
+        token: "token-1".into(),
+        main: "m".repeat(64),
+        core: "core".into(),
+    }
+}
+
+#[test]
+fn the_mount_key_is_the_content_of_the_card_not_the_place_or_time_of_the_mount() {
+    let folder = fixture();
+    let workspace = read(folder.path()).unwrap();
+    let (first, first_card) = mount(&workspace).unwrap();
+    // a later mount sees the base image with another mtime, as after a touch, a copy or a restore
+    let later = std::time::SystemTime::now() + Duration::from_secs(7200);
+    fs::File::options()
+        .write(true)
+        .open(folder.path().join(BASE))
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
+    let (second, second_card) = mount(&workspace).unwrap();
+    assert_ne!(first.path(), second.path());
+    assert_eq!(
+        card_identity(&first_card).unwrap(),
+        card_identity(&second_card).unwrap(),
+        "the controller keys both mounts as one card"
+    );
+    assert!(
+        fs::read_to_string(first.path().join("card.key"))
+            .unwrap()
+            .ends_with(workspace.document.base_sha256.as_deref().unwrap()),
+        "the key names the base image by its hash"
+    );
+}
+
+#[test]
+fn a_workspace_without_a_base_hash_gets_it_when_opened_and_keeps_it() {
+    let folder = fixture();
+    let manifest = fs::read_to_string(folder.path().join(MANIFEST)).unwrap();
+    assert!(
+        !manifest.contains("baseSha256"),
+        "the fixture is a document from before the field"
+    );
+    let opened = read(folder.path()).unwrap();
+    let sha = opened.document.base_sha256.clone().unwrap();
+    assert_eq!(sha, sha256_hex(&[7; 512]));
+    assert!(
+        fs::read_to_string(folder.path().join(MANIFEST))
+            .unwrap()
+            .contains(&sha)
+    );
+}
+
+#[test]
+fn only_a_save_that_asks_for_a_checkpoint_asks_the_runtime_and_the_unsupported_ones_save_the_card_alone()
+ {
+    let folder = fixture();
+    let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
+    let plain = save(&card, folder.path(), Some(Path::new("live")), "").unwrap();
+    assert_eq!(card.asked.get(), 0, "an autosave never asks");
+    assert!(plain.document.resume.is_none());
+    // a runtime that cannot be checkpointed (stock, no DSP session): the save is the overlay alone, with nothing said
+    let unsupported = save_resumable(
+        &card,
+        folder.path(),
+        Some(Path::new("live")),
+        "",
+        Some(Duration::from_secs(1)),
+    )
+    .unwrap();
+    assert_eq!(card.asked.get(), 1);
+    assert!(unsupported.document.resume.is_none());
+    assert_eq!(unsupported.document.checkpoint, plain.document.checkpoint);
+}
+
+#[test]
+fn a_checkpoint_that_fails_or_times_out_saves_the_overlay_alone_and_keeps_an_earlier_one_for_the_card_it_matches()
+ {
+    let folder = fixture();
+    let identity = std::cell::RefCell::new(String::new());
+    let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
+    let workspace = read(folder.path()).unwrap();
+    let (mount_dir, image) = mount(&workspace).unwrap();
+    let mount_path = mount_dir.path().to_path_buf();
+    *card.checkpoint.borrow_mut() = Some(Box::new(move |_| {
+        Ok(controller_checkpoint(&mount_path, &[1, 2, 3], &identity))
+    }));
+    let first = save_resumable(
+        &card,
+        folder.path(),
+        Some(&image),
+        "",
+        Some(Duration::from_secs(5)),
+    )
+    .unwrap();
+    assert!(first.document.live_resume().is_some());
+    *card.checkpoint.borrow_mut() = Some(Box::new(|_| {
+        Err(Declined::Failed(
+            "checkpoint did not finish within 5 s".into(),
+        ))
+    }));
+    // the same card: the overlay is what the checkpoint saved, so the earlier checkpoint still holds
+    let same = save_resumable(
+        &card,
+        folder.path(),
+        Some(&image),
+        "",
+        Some(Duration::from_secs(5)),
+    )
+    .unwrap();
+    assert!(same.document.live_resume().is_some());
+    // the card moved on: the overlay is saved, and the old checkpoint no longer belongs to it
+    let moved = Card::new(&"1".repeat(64), &[4, 5, 6]);
+    *moved.checkpoint.borrow_mut() = Some(Box::new(|_| Err(Declined::Failed("timed out".into()))));
+    let after = save_resumable(&moved, folder.path(), Some(&image), "", Some(QUIT_BOUND)).unwrap();
+    assert_eq!(
+        fs::read(after.document.overlay(&after.root).unwrap().unwrap()).unwrap(),
+        [4, 5, 6]
+    );
+    assert!(after.document.resume.is_some() && after.document.live_resume().is_none());
+}
+
+#[test]
+fn the_saved_overlay_is_the_one_the_checkpoint_wrote_so_a_remount_has_the_checkpoints_identity() {
+    let folder = fixture();
+    let workspace = read(folder.path()).unwrap();
+    let (mount_dir, image) = mount(&workspace).unwrap();
+    assert_eq!(
+        fs::read_to_string(mount_dir.path().join(PRIVATE_CARD_MARKER)).unwrap(),
+        "fresh"
+    );
+    let identity = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    // what the runtime would dump (`card.overlay`) differs from the file the checkpoint wrote: the file wins
+    let card = Card::new(&"1".repeat(64), &[9, 9]);
+    let (mount_path, at_checkpoint) = (mount_dir.path().to_path_buf(), identity.clone());
+    *card.checkpoint.borrow_mut() = Some(Box::new(move |_| {
+        Ok(controller_checkpoint(
+            &mount_path,
+            &[1, 2, 3],
+            &at_checkpoint,
+        ))
+    }));
+    let saved = save_resumable(&card, folder.path(), Some(&image), "", Some(SAVE_BOUND)).unwrap();
+    assert_eq!(
+        fs::read(saved.document.overlay(&saved.root).unwrap().unwrap()).unwrap(),
+        [1, 2, 3]
+    );
+    let again = read(folder.path()).unwrap();
+    let (remounted, remounted_card) = mount(&again).unwrap();
+    assert_ne!(remounted.path(), mount_dir.path());
+    assert_eq!(
+        card_identity(&remounted_card).unwrap(),
+        *identity.borrow(),
+        "the controller computes the identity the checkpoint was published under"
+    );
+    // an overlay-only save after it drops the token from the card: nothing resumes a state the card moved past
+    let moved = Card::new(&"1".repeat(64), &[7]);
+    let after = save(&moved, folder.path(), Some(&image), "").unwrap();
+    let (third, _) = mount(&after).unwrap();
+    assert!(!third.path().join(RESUME_KEY).exists());
 }

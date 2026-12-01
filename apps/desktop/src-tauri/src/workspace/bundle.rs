@@ -1,10 +1,12 @@
 //! Portable bundle IO. No dialogs, window lifecycle or UI state.
 use super::{
     document::{Attachment, BASE, Document, Firmware, Origin, Target, asset, atomic, problem},
+    resume::{Declined, ResumePoint},
     sparse,
 };
 use digi_control::{
-    cards::{PRIVATE_CARD_MARKER, build_card},
+    cards::{PRIVATE_CARD_MARKER, RESUME_KEY, build_card},
+    controller::overlay_path,
     firmware::sha256_hex,
 };
 use serde::{Deserialize, Serialize};
@@ -12,6 +14,7 @@ use serde_json::Value;
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::Duration,
 };
 use tempfile::TempDir;
 
@@ -26,8 +29,31 @@ pub(crate) struct OpenWorkspace {
 
 pub(super) fn read(root: &Path) -> Result<OpenWorkspace, String> {
     let root = root.canonicalize().map_err(problem)?;
-    let document = Document::open(&root)?;
+    let mut document = Document::open(&root)?;
+    // a document from before the field: hash the base card once and keep it (a folder that cannot be written is hashed again next time)
+    if document.base_sha256.is_none()
+        && let Ok(base) = asset(&root, BASE)
+    {
+        document.base_sha256 = Some(file_sha256(&base).map_err(problem)?);
+        let _ = document.publish(&root);
+    }
     Ok(OpenWorkspace { root, document })
+}
+
+/// SHA-256 of a file, read in blocks (a card image is large).
+fn file_sha256(path: &Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = fs::File::open(path)?;
+    let mut hash = Sha256::new();
+    let mut block = vec![0u8; 1 << 20];
+    loop {
+        let n = file.read(&mut block)?;
+        if n == 0 {
+            return Ok(format!("{:x}", hash.finalize()));
+        }
+        hash.update(&block[..n]);
+    }
 }
 
 #[derive(Deserialize)]
@@ -104,6 +130,11 @@ pub(super) fn identify(
 pub(super) trait WorkingCard {
     fn path(&self) -> Result<PathBuf, String>;
     fn read(&self, card: &Path) -> Result<CardCheckpoint, String>;
+    /// Save the running pair beside the card (its overlay and token files), waiting at most `bound`. A runtime that is not a pair the
+    /// controller can save declines.
+    fn checkpoint(&self, _card: &Path, _bound: Duration) -> Result<ResumePoint, Declined> {
+        Err(Declined::Unsupported)
+    }
     /// The +Drive folder a card of `device` is built from when none is given (the controller's choice: the user's folder, the
     /// launcher's, else `plus_drive/<device>/`), when it holds something the card takes.
     fn device_folder(&self, _device: &str) -> Result<Option<PathBuf>, String> {
@@ -211,6 +242,7 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWo
     if let Some(previous) = &previous {
         doc.dsp = previous.document.dsp.as_ref().map(|dsp| dsp.selection());
         sparse::copy(&asset(&previous.root, BASE)?, &base).map_err(problem)?;
+        doc.base_sha256 = previous.document.base_sha256.clone();
         overlay = if let Some(card) = &input.card {
             Some(working.read(card)?.pin(&mut doc.firmware)?)
         } else {
@@ -243,6 +275,9 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWo
             overlay = Some(working.read(&card)?.pin(&mut doc.firmware)?);
         }
     }
+    if doc.base_sha256.is_none() {
+        doc.base_sha256 = Some(file_sha256(&base).map_err(problem)?);
+    }
     if let Some(bytes) = overlay {
         write_overlay(stage, &mut doc, &bytes)?;
     }
@@ -260,11 +295,44 @@ pub(super) fn save(
     card: Option<&Path>,
     name: &str,
 ) -> Result<OpenWorkspace, String> {
+    save_resumable(working, root, card, name, None)
+}
+
+/// `save`, and with `resume` (the longest a checkpoint may take) the running pair is saved too, so the next open resumes it. A pair the
+/// controller cannot save, or does not save in time, leaves the save as it is without one.
+pub(super) fn save_resumable(
+    working: &impl WorkingCard,
+    root: &Path,
+    card: Option<&Path>,
+    name: &str,
+    resume: Option<Duration>,
+) -> Result<OpenWorkspace, String> {
     let mut workspace = read(root)?;
     let doc = &mut workspace.document;
     if let Some(card) = card {
         let bytes = working.read(card)?.pin(&mut doc.firmware)?;
-        write_overlay(&workspace.root, doc, &bytes)?;
+        let point = resume.and_then(|bound| match working.checkpoint(card, bound) {
+            Ok(point) => Some(point),
+            Err(Declined::Unsupported) => None,
+            Err(Declined::Failed(why)) => {
+                eprintln!(
+                    "workspace: no checkpoint of the running state, saving the card alone: {why}"
+                );
+                None
+            }
+        });
+        match point {
+            // The card as the checkpoint left it: the overlay file it wrote is the one the key hashes, so it is the one saved. With
+            // no file the card has no writes at all (a card with none has the "-" identity, not that of an empty file).
+            Some(point) => {
+                match fs::read(overlay_path(card)) {
+                    Ok(saved) => write_overlay(&workspace.root, doc, &saved)?,
+                    Err(_) => doc.checkpoint = None,
+                }
+                doc.keep_resume(point);
+            }
+            None => write_overlay(&workspace.root, doc, &bytes)?,
+        }
     }
     if !name.trim().is_empty() {
         doc.name = name.trim().into();
@@ -334,16 +402,29 @@ pub(super) fn mount(workspace: &OpenWorkspace) -> Result<(TempDir, PathBuf), Str
     if fs::hard_link(&base, &image).is_err() {
         sparse::copy(&base, &image).map_err(problem)?;
     }
-    let stamp = fs::metadata(&base)
-        .and_then(|m| m.modified())
-        .map_err(problem)?;
-    let key = format!("workbench:{}:{base:?}:{stamp:?}", workspace.document.id);
+    // The card's identity is its content (this workspace on this base image), not where or when it was mounted: the controller keys its
+    // saved states by it, so a remount in another folder finds the state a checkpoint saved.
+    let base_sha = workspace
+        .document
+        .base_sha256
+        .as_deref()
+        .ok_or("the workspace has no base card hash")?;
+    let key = format!("workbench:{}:{base_sha}", workspace.document.id);
     fs::write(dir.path().join("card.key"), key).map_err(problem)?;
+    // a checkpoint of the running pair is the card of a used session, and its token names the state the controller resumes
+    let resume = workspace.document.live_resume();
     fs::write(
         dir.path().join(PRIVATE_CARD_MARKER),
-        if overlay.is_some() { "used" } else { "fresh" },
+        if overlay.is_some() || resume.is_some() {
+            "used"
+        } else {
+            "fresh"
+        },
     )
     .map_err(problem)?;
+    if let Some(resume) = resume {
+        fs::write(dir.path().join(RESUME_KEY), &resume.token).map_err(problem)?;
+    }
     if let Some(src) = overlay {
         fs::copy(src, dir.path().join("overlay.bin")).map_err(problem)?;
     }

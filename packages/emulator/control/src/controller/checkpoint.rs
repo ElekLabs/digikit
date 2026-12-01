@@ -15,8 +15,14 @@
 
 use super::*;
 
-/// The file next to the card image that names the checkpoint the card resumes from.
-pub(super) const RESUME_KEY: &str = "resume.key";
+pub(super) use crate::cards::RESUME_KEY;
+/// The token a card names its checkpoint by (`resume.key` next to the image), when it has one.
+pub(super) fn resume_token(card: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(card.with_file_name(RESUME_KEY)).ok()?;
+    let token = text.trim();
+    (!token.is_empty()).then(|| token.to_string())
+}
+
 /// DSP frames link port 0 stays unchanged before the save (the cold boot's `QUIET_FRAMES`).
 const QUIET_FRAMES: u64 = 400;
 /// Emulated seconds a checkpoint may wait for a quiet point.
@@ -60,7 +66,7 @@ impl CheckpointJob {
 }
 
 impl Actor {
-    /// `checkpoint {within_s?}`: step up to `within_s` emulated seconds (default 10) to a quiet point, then save the pair.
+    /// `checkpoint {within_s?, card?}`: step up to `within_s` emulated seconds (default 10) to a quiet point, then save the pair.
     #[cfg(feature = "sharc")]
     pub(super) fn rpc_checkpoint(
         &mut self,
@@ -81,6 +87,14 @@ impl Actor {
             return Err(RpcError::bad_params("within_s is 0 to 3600"));
         }
         let loaded = self.loaded.as_ref().ok_or_else(RpcError::no_firmware)?;
+        if let Some(expected) = p.opt_str("card")?
+            && loaded.card.as_deref() != Some(Path::new(expected))
+        {
+            return Err(RpcError::new(
+                code::STALE_SESSION,
+                "the card is no longer mounted",
+            ));
+        }
         if loaded.card.is_none() {
             return Err(RpcError::bad_params(
                 "a checkpoint needs a card image to resume on",
@@ -218,6 +232,7 @@ impl Actor {
         let loaded = self.loaded.as_ref().ok_or_else(RpcError::no_firmware)?;
         let image = loaded.card.clone().ok_or_else(RpcError::no_firmware)?;
         let pair = loaded.pair.clone().ok_or_else(RpcError::no_firmware)?;
+        let loaded_base = loaded.base_sha.clone();
         let root = self.snapshot_root();
         let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
         let (cf, dsp) = runtime
@@ -257,6 +272,11 @@ impl Actor {
                 write_whole(&path, &plusdrive_format::encode_overlay(&merged))
                     .map_err(|e| io(&path, e))?;
             }
+            // A workspace mount is a used card from here on: its remount (with this overlay) writes "used", and the key hashes the marker.
+            let marker = image.with_file_name(crate::cards::PRIVATE_CARD_MARKER);
+            if marker.is_file() {
+                write_whole(&marker, b"used").map_err(|e| io(&marker, e))?;
+            }
             let token = format!(
                 "{:x}",
                 Sha256::new()
@@ -292,6 +312,8 @@ impl Actor {
         let dir = root.join(&stem);
         let published = publish_pair(&tmp, &dir)
             .map_err(|e| RpcError::io(format!("publish {}: {e}", dir.display())))?;
+        // the same state saved twice is one entry: the second save is a use of it, so the store's LRU keeps it
+        SnapshotStore::used(&dir);
         SnapshotStore::from_env(&root).evict_except(&dir);
         if let Some(runtime) = self.runtime.as_mut() {
             // as `state.save`: a run that goes on and one that restores this pair count `elapsed` the same way
@@ -299,6 +321,7 @@ impl Actor {
         }
         Ok(json!({
             "key": stem, "dir": dir.display().to_string(), "published": published, "resume": token,
+            "main": pair.main_sha, "core": sharc_core_identity(&loaded_base),
             "cf_bytes": cf.len(), "dsp_bytes": dsp.len(), "overlay_sectors": sectors,
             "digests": digests(&cf, &dsp),
             "icount": icount, "waited_instructions": waited_instructions,

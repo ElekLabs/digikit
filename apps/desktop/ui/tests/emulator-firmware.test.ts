@@ -634,3 +634,78 @@ test('a cancel of the setup reaches the service refresh and stops the run before
   await vi.waitFor(() => expect(jobs.busy('emulator')).toBe(false));
   expect(installer.run).not.toHaveBeenCalled();
 });
+
+const coupled = (hit: boolean, token: string | null = 'tok'): FirmwareInfo => ({
+  runtime: { patched: true, resume: { hit, token, main: 'm'.repeat(64), core: 'core' } },
+});
+const lines = (logInput: { mock: { calls: unknown[][] } }) =>
+  logInput.mock.calls
+    .map(([entry]) => (entry as { text?: string }).text)
+    .filter((t) => /checkpoint|Cold boot|boot cache/.test(t ?? ''));
+
+test('a workspace open restores its checkpoint by default and the Log says it; the Resume pref off boots and says why', async () => {
+  const { firmware, runtime, logWriter, storage } = mountFirmware();
+  runtime.firmwareInfo.mockResolvedValue(coupled(true));
+  const facts = {
+    resume: {
+      overlay: 'c',
+      token: 'tok',
+      main: 'm'.repeat(64),
+      core: 'core',
+      savedMs: new Date(2026, 11, 2, 14, 30).getTime(),
+    },
+    checkpoint: 'c',
+  };
+  const open = pin({ fresh: false, resume: () => facts });
+  expect(firmware.resumeOn()).toBe(true);
+  await firmware.bootWorkspace(open);
+  expect(runtime.loadPath).toHaveBeenLastCalledWith(
+    '/tmp/workspace.syx',
+    expect.not.objectContaining({ start: 'cold' }),
+  );
+  expect(lines(logWriter.logInput)).toEqual(['Resumed from checkpoint (saved 14:30)']);
+
+  firmware.chooseResume(false);
+  expect(storage.get('digikit.resumeCheckpoint')).toBe('off');
+  await firmware.reload('Reloaded at');
+  expect(runtime.loadPath).toHaveBeenLastCalledWith('/tmp/workspace.syx', expect.objectContaining({ start: 'cold' }));
+  expect(lines(logWriter.logInput).at(-1)).toBe('Cold boot: resume off');
+  firmware.chooseResume(true);
+  expect(storage.get('digikit.resumeCheckpoint')).toBe('on');
+});
+
+test('the Resume pref is read from the profile at the start', () => {
+  const { firmware } = mountFirmware({ 'digikit.resumeCheckpoint': 'off' });
+  expect(firmware.resumeOn()).toBe(false);
+});
+
+test('Cold boot boots the open workspace once; the next open restores again', async () => {
+  const { firmware, runtime, logWriter } = mountFirmware();
+  runtime.firmwareInfo.mockResolvedValue(coupled(false));
+  await firmware.coldBoot(); // no workspace open: nothing
+  expect(runtime.loadPath).not.toHaveBeenCalled();
+  await firmware.bootWorkspace(pin({ fresh: false }));
+  runtime.loadPath.mockClear();
+  await firmware.coldBoot();
+  expect(runtime.loadPath).toHaveBeenCalledExactlyOnceWith(
+    '/tmp/workspace.syx',
+    expect.objectContaining({ start: 'cold' }),
+  );
+  expect(lines(logWriter.logInput).at(-1)).toBe('Cold boot: resume off');
+  await firmware.reload('Reloaded at');
+  expect(runtime.loadPath).toHaveBeenLastCalledWith(
+    '/tmp/workspace.syx',
+    expect.not.objectContaining({ start: 'cold' }),
+  );
+  expect(lines(logWriter.logInput).at(-1)).toBe('Cold boot: no checkpoint');
+});
+
+test('a load that is no coupled pair says it cannot resume, and a plain boot logs no resume line', async () => {
+  const { firmware, runtime, logWriter } = mountFirmware();
+  await firmware.bootWorkspace(pin({ fresh: false }));
+  expect(lines(logWriter.logInput)).toEqual(['Cold boot: not supported on this device']);
+  logWriter.logInput.mockClear();
+  runtime.firmwareInfo.mockResolvedValue(coupled(true));
+  await firmware.bootPath('/tmp/plain.syx', 'Loaded at');
+  expect(lines(logWriter.logInput)).toEqual([]);
+});

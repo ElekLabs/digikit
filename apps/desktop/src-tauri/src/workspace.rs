@@ -3,6 +3,7 @@ mod bundle;
 mod commands;
 mod document;
 mod dsp;
+mod resume;
 mod sparse;
 mod unsaved;
 mod working_card;
