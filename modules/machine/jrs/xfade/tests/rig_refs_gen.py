@@ -100,6 +100,21 @@ SPEED_TURNS = [
 ]
 
 
+# Onsets the drum detector does not see (tests/stretch_metrics.py `played`: the model's cursors run through a hit's first 2 ms):
+# (table name, plane, PLAY mode, SPEED unit, blocks).
+#   pluck-fast: a plucked line whose notes ring over each other. Every note after the first is found and starts within 2 ms.
+#   break-rev, break-rev-slow: the break reversed (REV). Every hit's body runs to its cut in one piece, the cut within 2 ms.
+#   break-right: the break on the right plane only, the left silent. The hits as on both planes.
+#   break-quarter: the break at a quarter of its speed. Every hit once, on time, with its attack.
+ONSETS = [
+    ("pluck-fast", "pluck", 3, 80, 320),
+    ("break-rev", "break", 0, 80, 334),
+    ("break-rev-slow", "break", 0, 48, 665),
+    ("break-right", "break-right", 3, 96, 240),
+    ("break-quarter", "break", 3, 0, 1880),
+]
+
+
 def generate(check: bool) -> None:
     sys.path.insert(0, str(HERE))
     import stretch_metrics as sm  # type: ignore[import-not-found]
@@ -284,6 +299,112 @@ def generate(check: bool) -> None:
             print(f"{name}: {counts}")
         assert np.all(np.isfinite(table)) and np.max(np.abs(table)) < 1
         write(out / f"{name}.f32", table, check)
+
+    planes["pluck"] = sm.pluck_plane()
+    silent = np.zeros_like(planes["break"])
+    if not check:
+        (out / "pluck-plane.i16").write_bytes(
+            np.concatenate([planes["pluck"]] * 2).astype("<i2").tobytes()
+        )
+        (out / "break-right-plane.i16").write_bytes(
+            np.concatenate([silent, planes["break"]]).astype("<i2").tobytes()
+        )
+    for name, key, mode, speed, blocks in ONSETS:
+        hard_right = key == "break-right"
+        plane = planes["break" if hard_right else key]
+        frames = len(plane)
+        d = 1 if mode >= 2 else -1
+        rg = m.speed_rate(speed)
+        splices, trace = [], []
+        args = dict(
+            loop=False,
+            first=0 if d > 0 else None,
+            splices=splices,
+            opts=dict(trace=trace),
+        )
+        if hard_right:
+            left = m.stretch(
+                silent, 0, frames, m.rate_of(60), rg, blocks, plane_r=plane
+            )
+            assert not np.any(left), f"{name}: the silent left plane sounds"
+            write(out / f"{name}-l.f32", left, check)
+            table = m.stretch(
+                silent,
+                0,
+                frames,
+                m.rate_of(60),
+                rg,
+                blocks,
+                plane_r=plane,
+                right=True,
+                **args,
+            )
+        else:
+            table = m.stretch(
+                plane, 0, frames, d * m.rate_of(60), d * rg, blocks, **args
+            )
+        found = sorted(s[2] for s in splices if s[1] in ("onset", "slow"))
+        if name == "break-quarter":
+            # at a quarter of the speed the head waits in each tail: every hit still plays once (the model's cursors), within 2 ms
+            # by the onsets of the sound, and no search splices the head onto itself
+            pos = sm.sounding(trace)
+            for f, _ in sm.BREAK_HITS[1:]:
+                assert len(sm.played(pos, f)) == 1, (
+                    f"{name}: the hit at {f} plays {len(sm.played(pos, f))} times"
+                )
+            assert not [
+                s for s in splices if s[1] == "ola" and abs(s[2] - s[3]) <= 1
+            ], f"{name}: a splice of the head onto itself"
+            expected = [(f * 65536 / rg, f) for f, _ in sm.BREAK_HITS]
+            missed, _, late, attack = sm.hits(table, expected, plane, gain)
+            print(
+                f"{name}: onsets at {found}; {len(expected)} hits once, {missed} missed, attack {attack:+.2f} dB"
+            )
+            assert missed == 0 and attack >= -1, f"{name}: {missed} missed, {attack} dB"
+        elif d > 0 and key != "pluck":
+            n = len(table)
+            expected = [
+                (f * 65536 / rg, f)
+                for f, _ in sm.BREAK_HITS
+                if f * 65536 / rg < n - 960
+            ]
+            missed, extra, late, attack = sm.hits(table, expected, plane, gain)
+            print(
+                f"{name}: onsets at {found}; {len(expected)} hits, {missed} missed, {extra} extra, at most {late:.2f} ms off, attack {attack:+.2f} dB"
+            )
+            assert (missed, extra) == (0, 0), (
+                f"{name}: {missed} missed, {extra} extra hits"
+            )
+            assert late <= 2 and attack >= -1, f"{name}: {late} ms, {attack} dB"
+        else:
+            pos = sm.sounding(trace)
+            first = 0 if d > 0 else frames - 1
+            hits = [
+                f
+                for f in (
+                    sm.PLUCK_NOTES if key == "pluck" else [f for f, _ in sm.BREAK_HITS]
+                )
+                if f
+            ]
+            late = []
+            near = 64 if key == "pluck" else 8  # a soft start is placed to a hop
+            for f in hits:
+                assert any(abs(q - f) <= 128 for q in found), (
+                    f"{name}: no onset at {f} ({found})"
+                )
+                at = sm.played(pos, f, d, near, near + 88)
+                assert len(at) == 1, f"{name}: the hit at {f} plays {len(at)} times"
+                due = abs(first - (f + near)) * 65536 / rg
+                late.append(abs(at[0] - due) / 48)
+            assert all(any(abs(q - f) <= 128 for f in [0, *hits]) for q in found), (
+                f"{name}: an onset at no hit ({found})"
+            )
+            print(
+                f"{name}: onsets at {found}; {len(hits)} hits once, at most {max(late):.2f} ms off"
+            )
+            assert max(late) <= 2, f"{name}: {max(late)} ms"
+        assert np.all(np.isfinite(table)) and np.max(np.abs(table)) < 1
+        write(out / (f"{name}-r.f32" if hard_right else f"{name}.f32"), table, check)
 
     # SPEED turned at a loop's wrap: every pass of the loop starts with one splice to the kick (the model's splice log), and the hits
     # before the turn and after it play (the wrap count is the kicks).

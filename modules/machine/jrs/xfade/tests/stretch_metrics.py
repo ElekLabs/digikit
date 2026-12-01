@@ -55,6 +55,58 @@ def chord_plane():
     return np.rint(0.5 * 32767 * y / np.max(np.abs(y))).astype(np.int16)
 
 
+PLUCK_FRAMES = 14400
+PLUCK_NOTES = (0, 3600, 7200, 10800)  # (frame of each note)
+PLUCK_HZ = (220.0, 261.63, 329.63, 392.0)
+
+
+def pluck_plane():
+    """A plucked line as PCM16: four notes of 15 harmonics that ring over each other (harmonic k decays as exp(-t (2.5 + 0.9 k)), a 1 ms
+    attack). A note enters at about the level of the ones still ringing: no sudden rise for a drum detector."""
+    rng = np.random.RandomState(5)
+    y = np.zeros(PLUCK_FRAMES)
+    for frame, f in zip(PLUCK_NOTES, PLUCK_HZ, strict=True):
+        t = np.arange(PLUCK_FRAMES - frame) / SR
+        phase = rng.uniform(0, 2 * np.pi, 16)
+        w = sum(
+            np.sin(2 * np.pi * f * k * (1 + 0.0004 * k * k) * t + phase[k])
+            / k
+            * np.exp(-t * (2.5 + 0.9 * k))
+            for k in range(1, 16)
+        )
+        w[:48] *= np.linspace(0, 1, 48)
+        y[frame:] += w
+    return np.rint(0.6 * 32767 * y / np.max(np.abs(y))).astype(np.int16)
+
+
+def sounding(trace):
+    """The frame that sounds at each sample, from the model's `trace` (xfade_model.stretch): t once its weight is above a half, or at
+    once when it starts at full level; else the head."""
+    return np.concatenate(
+        [
+            np.where((2 * (w - 1) > L) | ((w > 0) & add), t, h) if L else h
+            for h, t, w, L, add in trace
+        ]
+    )
+
+
+def played(pos, frame, d=1, near=8, far=96):
+    """The samples at which the sounding frame runs through a hit's first 2 ms without a jump: from `frame` + `near` up to + `far`
+    (d = 1), or in reverse (d = -1) down from + `far` to + `near`. The sample is the one at `frame` + `near`."""
+    step = np.abs(np.diff(pos))
+    a, b = (frame + near, frame + far) if d > 0 else (frame + far, frame + near)
+    found = []
+    for i in np.flatnonzero(
+        ((pos[:-1] - b) * d < 0) & ((pos[1:] - b) * d >= 0) & (step <= 4)
+    ):
+        j = i
+        while j > 0 and step[j - 1] <= 4 and (pos[j] - a) * d > 0:
+            j -= 1
+        if (pos[j] - a) * d <= 0:
+            found.append(int(j if d > 0 else i))
+    return found
+
+
 def onsets(y):
     """The onsets of a signal: where the energy of its first difference over 1 ms rises 8 dB above the largest of the 10 ms before
     (and is within 45 dB of the loudest), 15 ms after the last one at the earliest. Sample indices."""

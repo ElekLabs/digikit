@@ -49,17 +49,27 @@ The grid cursor and the read head that splices back to it are after capicola's G
 `lib/Granule.h`, AGPL-3.0, by heavylight industries). The model is `tests/xfade_model.py` (`stretch`, with the rules in full); the DSP
 follows it step by step and the rig compares them.
 
-- **Hits (transient lock).** A detector reads the left plane ahead of the cursors, in hops of 64 frames (at most 4 a block, up to 2560
-  samples ahead): a hop whose high-frequency or level sum is 4 times its decaying envelope is an onset. When the grid is 64 samples
+- **Hits (transient lock).** A detector reads both planes ahead of the cursors (the mean of their sums, so a sound on one side has
+  its onsets), in hops of 64 frames (at most 4 a block, up to 2560 samples ahead): a hop whose high-frequency or level sum is 4 times
+  its decaying envelope is an onset. When the grid is 64 samples
   before an onset, the head is spliced (64 samples, no search) to 64 samples of its own frames before it: every hit plays once, from its
   attack, on time, at any SPEED. Faster: the hit before is cut short. Slower: the head is taken back between the hits (never over
   the 512 frames after an onset, never past the next one) until the grid arrives.
+- **Soft note starts.** A note that enters at the level of the notes still ringing (a plucked line, keys) does not rise 4 times in a
+  hop. A second, slow detector sums the last 8 hops (10.7 ms) and compares them with 1.5 times their own envelope of 8 to 16 hops
+  before (it falls 1/64 a hop; after an onset it is the hit's own level until the 16 hops of rest end, so a hit's body is no second
+  onset). The onset is the first of the 8 hops that is as loud by itself. Both detectors fill the same queue.
+- **Reverse (REV, REV.L).** Scanning down, an attack is where two hops are 4 times the two hops below them; its first frame is the loud
+  hops' low edge (a one-shot whose first frames are loud ends on one). When the grid is 768 samples before an attack, the head is
+  spliced (256 samples) to 768 samples of its own frames above it: the hit's body plays to its cut in one piece and the cut is on
+  time. The head never starts above the attack before (it would play that one again), and no search moves it while it runs in.
 - **Sustained sound (search).** Between onsets the head leaves the grid; at 1024 frames (not in the 2048 samples after an onset: the
   attack and body play untouched) a search over two blocks picks where the new head starts: of 61 starts 16 frames apart around the grid
   (+-480 frames: a period down to 50 Hz) the one whose 32 points 16 frames apart correlate best with what the head plays next,
   normalised by the segment's energy, then the best of the 17 starts a frame apart around it. The splice is as long as the match is poor:
   256 samples from rho^2 0.81, 512 from 0.36, else 1024, and its sum is lifted by 1 + lift (1 - w) w (lift 0, 0.28, 0.76, 1.44), so
-  two grains that do not correlate keep their power (no level dip, no chop at the splice rate).
+  two grains that do not correlate keep their power (no level dip, no chop at the splice rate). The searches read the mean of the
+  two planes. A search that finds the head itself (the head near the next hit, the grid close behind) starts no splice.
 - **Loops.** The grid wraps. A loop that starts on an attack (its first hop against its last) wraps like an onset: the head is spliced
   to the audio before the loop's start so that the start is whole and on time (no audio there, as at STRT 0: the start comes in at full
   level while the old head fades out). Any other loop joins its end to its start through the search, in phase. XFD sets the wrap's
@@ -94,12 +104,30 @@ Measured (model renders, which the rig proves equal to the DSP's; `out/runs/xfad
 | strongest amplitude modulation line, 8 to 200 Hz, vibrato voice | -27 to -37 dB | -51 to -59 dB |
 | drum loop: the first hit after a wrap | -0.4 to -4.7 dB | 0.0 to +0.3 dB |
 
-Cost per block (rig instructions, of 12140 for a voice): the plain reader 2770, a stretch block 3830, a block that splices 6530, the
-fine search 8550, the worst block (a coarse search over all 61 starts, in reverse, after the loop's attack test) 10504: 13 % stay.
+Soft starts, reverse, one side, slow speeds (`out/runs/xfade-stretch-v3/`: a layered 2-bar break of 40 hits, the same reversed and on
+the right plane alone, a plucked line of 15 notes that ring over each other; a hit is intact when its first 10 ms correlate at 0.8
+with the output near its time; before: commit b39d05ecb; SPEED +8, +16, +32, -8, -16, -32):
+
+| | before | now |
+| --- | --- | --- |
+| plucked line: notes not intact | 1, 2, 3, 0, 0, 2 | 0 at every speed |
+| its spectral distance from the ideal stretch | 3.6 to 5.3 dB | 2.2 to 3.0 dB |
+| reversed break: hits not intact | 6, 9, 11, 0, 2, 9 | 2, 3, 3, 0, 3, 4 |
+| its level against the sample's own (rms) | 4.9 to 9.9 dB | 1.6 to 4.0 dB |
+| break on the right plane alone: hits not intact | 6, 7, 20, 0, 4, 10 | 0, 1, 2, 1, 0, 1 |
+| break: largest timing error of an intact hit (hats under a crash) | 8 to 25 ms | 6 to 21 ms |
+| the 5-hit test break at -32, -64: searches that splice the head onto itself | 4 of 36, 11 of 92 | 0 |
+| SPEED jumped 16 times in a loop from the sample's start (XFD 64, 127; 2016 turns in all): turns with a dropped hit | 134 | 2 |
+
+Cost per block (rig instructions, of 12140 for a voice): the plain reader 2770, a stretch block about 4300 (a stereo sample; the
+detector reads both planes), a block that splices 6540, the worst block (a coarse search over all 61 starts) 10542: 13 % stay.
+Neither search block runs the detector, and a loop's attack test runs a block before its search.
 A SPEED p-locked back to 0 during a splice drops the fading-in grain at once (not measured for a click). Limits: a hit the detector
-does not see (less than 12 dB above what sounds, or within 21 ms of the last) is stretched like sustained sound; in reverse nothing
-rises like an attack, so REV and REV.L stretch by the search alone; above 8 frames a sample (pitched up 3 octaves) the detector cannot
-keep ahead and the search works alone.
+does not see (a hat under a cymbal, a hit within 21 ms of the last, a note that enters below the notes that ring) is stretched like
+sustained sound; much slower than the sample, a tail that decays fast swells again where the head is taken back (the level steps up:
+at a quarter of the speed the last hat of the test break counts as one more onset); in reverse a hit's body repeats above its cut
+while the grid is slower than the head; above 8 frames a sample (pitched up 3 octaves) the detector cannot keep ahead and the search
+works alone.
 
 ## SAMP
 
@@ -122,7 +150,7 @@ with the note's pitch and the voice's parameter words (the same sample, PLAY, ST
 voice's block before the filter. The voice's level follows the first note's velocity on the stock curve (40 dB over 1 to 127), so the
 second note plays at 10^((v2 - v1) / 63) of it (at most 24 dB above). A new second note ramps in over a block; the one it replaces ramps out
 in the same block (two playheads per voice), and the last block of a note ramps it out. A first note that ends (FWD, REV) keeps the voice
-while its second note sounds. The voice state is three playheads (960 bytes); a note-on clears only the first.
+while its second note sounds. The voice state is three playheads (1280 bytes); a note-on clears only the first.
 
 ## Playhead and the upstream SDK
 
@@ -142,6 +170,10 @@ plays without a playhead.
   and as a FWD.L and REV.L loop; a triad at +16): `rig_refs_gen.py` asserts on the tables that no hit is missed or doubled, each is
   within 2 ms of its time with its attack within 1 dB, the chord's envelope ripples no more than the sample's and the energy off its
   partials stays below -18 dB; every stretch case keeps its worst block under 10926 instructions (90 % of a voice's).
+  Onsets the drum detector does not see (`rig_refs_gen.py` ONSETS, asserted on the model's cursors): a plucked line (each note after
+  the first found, started within 2 ms), the break in REV at SPEED +16 and -16 (each hit's cut within 2 ms, once), the break on the
+  right plane alone (the hits as on both, the left silent), the break at a quarter of its speed (each hit once, no splice of the head
+  onto itself).
   Tables: `uv run python -m tools.devtools.rig_refs modules/machine/jrs/xfade`.
 - `pnpm nx:pilot run jrs/xfade:test-device`: the stretch on the track's voice and its cost (`tests/stretch.device.test.ts`: 8 hits at
   SPEED about +32 and -16, each once, within 2.5 ms and 2 dB; the DSP's block with 16 voices and 32 PARA notes that all stretch keeps

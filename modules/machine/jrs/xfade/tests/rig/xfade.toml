@@ -1604,3 +1604,206 @@ atol = 1e-6
 kind = "instructions"
 of = "steady"
 max = 10926
+
+
+# soft note starts under ringing notes: the slow detector (8 hops against 1.5 times their envelope) finds each note after the first, and
+# its splice starts the note within 2 ms (rig_refs_gen.py ONSETS asserts it on the model's cursors)
+[[case]]
+name = "a plucked line at SPEED +16 starts every note on time"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 14400
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pluck-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 20480 }
+blocks = 320
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/pluck-fast.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/pluck-fast.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+# REV: the detector finds attacks while it scans down, and the head starts 768 samples above one so that it plays the hit's body to its
+# cut in one piece and reaches the cut with the grid (within 2 ms); the region's first frame, loud, is an attack too
+[[case]]
+name = "a reversed drum break at SPEED +16 cuts every hit on time"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 0, crossfade = 0, start = 0, length = 32512, speed = 20480 }
+blocks = 334
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-rev.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-rev.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+# the same slower than the head: the head waits in the tail above each hit, then runs in
+[[case]]
+name = "a reversed drum break at SPEED -16 cuts every hit on time"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 0, crossfade = 0, start = 0, length = 32512, speed = 12288 }
+blocks = 665
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-rev-slow.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-rev-slow.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+# the detector and the searches read both planes (the mean of the hop sums, the mean of the planes): a sound on one side has its
+# onsets; the silent left stays silent
+[[case]]
+name = "a drum break on the right plane alone keeps its hits"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-right-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 24576 }
+blocks = 240
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-right-l.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-right-r.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+# SPEED -64: the head waits in each tail; no search splices the head onto itself (the splice log of the model, rig_refs_gen.py)
+[[case]]
+name = "a drum break at a quarter of its speed plays every hit once"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 0 }
+blocks = 1880
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-quarter.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/break-quarter.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926

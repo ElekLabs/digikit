@@ -227,6 +227,10 @@ GUARD = 512  # frames after an onset that no splice replays
 TOL = 64  # a head within this of the grid when an onset's sync is due plays on
 SYNC = 64  # samples of an onset's splice
 HOP, HOPS, REFR, FLOOR, QMAX = 64, 4, 16, 2048, 4  # the detector
+RING = 8  # hops of sums the detector keeps: the slow detector's window, the reverse detector's last four
+RUN = 768  # samples before a reverse attack at which the head starts its run-in (a multiple of 256)
+RSYNC = 256  # samples of that splice
+SELFWAIT = 8  # blocks without a search for a head near the sync point after one that found the head itself
 CO_PTS, CO_GAP, CO_N, CO_OFF = 32, 16, 61, 496  # the coarse search
 FI_PTS, FI_GAP, FI_R, FI_OFF = 32, 8, 8, 248  # the fine search
 EBIAS = F32(
@@ -259,18 +263,23 @@ def stretch(
     xfd=0,
     splices=None,
     opts=None,
+    plane_r=None,
+    right=False,
 ):
     """The time stretch (SPEED not 0; README "Time stretch"): a grid cursor g at rate `rg` is the time, a read head h at rate `rh` (Q16.16,
     signed) plays; a splice fades a new head t in over L samples with the raised cosine while h fades out, then h = t.
     Each block, in this order:
     - No splice running: the sync point is the first onset of the queue before the region's bound, else the bound. An onset whose
       distance from the grid is at most SYNC + 16 samples of grid frames is taken: t = onset - SYNC samples of head frames, L = SYNC
-      (a head within TOL frames of the grid, or past the onset, plays on instead); it is the last onset P and HOLD starts. A loop's bound
+      (a head within TOL frames of the grid, or past the onset, plays on instead); it is the last onset P and HOLD starts. In reverse
+      the queue holds attacks, and the sync point is RUN samples before one (of grid frames for the grid, of head frames for the
+      head): t starts there over RSYNC samples and runs in to the attack (not from above the attack before; no search meanwhile). A loop's bound
       does the same with L = `wrap_samples(xfd)` to its entry, once per wrap whatever `rg` (a rate for each block: SPEED turned) does
       meanwhile (a grid that slowed under the splice wraps when the head is at the entry; a wrap that is late for its splice, or that
       the grid passed under another splice, takes L = SYNC as soon as it can), and restarts the detector there (a sample with no
       audio before the entry: t starts at the entry in the block of the wrap, at full level, while h fades out). Three blocks
-      before that, a loop whose entry is no attack against its end (`percussive`) starts a search around the grid one loop
+      before that, a loop whose entry is no attack against its end (`percussive`, looked at once a wrap, a block earlier, in a
+      block that decides nothing else) starts a search around the grid one loop
       back instead: its splice (at least that L) joins the loop's end to its start in phase. Else a search runs over three blocks: started by a head more than DRIFT frames off
       the grid (not while HOLD runs), a head within reach of the sync point, or a head out of the region; the coarse block picks
       the best of CO_N starts 16 frames apart around the grid, inside the window [P + GUARD, sync point - 128 - 576 samples of head
@@ -278,21 +287,32 @@ def stretch(
       apart with the head's next segment; the fine block the best of 17 starts a frame apart around it (FI_PTS points 8 apart)
       and the class of the splice (CLASSES) from its correlation; the third block starts the splice, shortened so that it ends
       before the sync point's own splice starts, the old head fades out before the sync point and the new one has room there.
-    - The detector (not in a coarse block or between a wrap's splice and the wrap): up to HOPS hops of HOP frames from `scan`, until
+      A search that found the head itself (within a frame) starts none, and the head near the sync point no search for SELFWAIT blocks.
+      The searches read the mean of the two planes.
+    - The detector (not in a search's two blocks or between a wrap's splice and the wrap; under a wrap's splice it runs again once
+      the grid has wrapped): up to HOPS hops of HOP frames from `scan`, until
       it leads the further cursor by 2560 samples of the faster rate. A hop's sums of |x[p + 4] - x[p]| and |x[p]| over 16 points
       4 frames apart, each added to the hop before's, are an onset when either is more than FLOOR above 4 times its envelope of
       the hop before (the envelope: the largest sum, falling 1/16 a hop), REFR hops after the last one, the note's start, a wrap
       or the detector's restart at the earliest: at the hop's start, or a hop before it when the hop before's own sums were
-      already FLOOR above the envelopes (the attack began there). An onset drops a search.
+      already FLOOR above the envelopes (the attack began there). An onset drops a search. The sums are the mean of the two
+      planes' (`plane_r`; one plane: its own). Forward, the slow detector beside it: the last RING hops' own sums against 1.5
+      times their envelope of RING to 2 RING hops before, at the first of them that is as loud by itself. In reverse, instead of
+      both: two hops against 4 times the two below them; a one-shot that ends loud ends on an attack.
     - 32 samples: out = h + w (t - h), times 1 + lift (1 - w) w (the wrap at full level: h - w h + t); the grid ends a one-shot
       (the block ramps down) and wraps in a loop.
     Read cursors are clamped to [lo, hi - 1] in a one-shot and to the sample in a loop. Times the stock gain. `splices` collects
-    (sample, kind, the head's index, t's index, L) of each splice start and (sample, "onset", index) of each onset."""
-    o = dict(onsets=True, classes=CLASSES)
+    (sample, kind, the head's index, t's index, L) of each splice start and (sample, "onset" or "slow", index) of each onset.
+    `right` returns the right output (the same cursors on `plane_r`)."""
+    o = dict(onsets=True, classes=CLASSES, slow=True, rev=True, noself=True)
     o.update(opts or {})
     frames = len(plane)
     x = np.asarray(plane).astype(np.int64)
-    xf = x.astype(np.float32)
+    xr = x if plane_r is None else np.asarray(plane_r).astype(np.int64)
+    xo = (xr if right else x).astype(np.float32)  # the plane this output reads
+    xf = ((x + xr).astype(np.float32) * F32(0.5)).astype(
+        np.float32
+    )  # the searches read the mean of the planes
     out = np.zeros(32 * blocks, dtype=np.float32)
     d = -1 if rh < 0 else 1
     rgs = (
@@ -311,6 +331,9 @@ def stretch(
     t, n, L, inv, lift, add = 0, 0, 0, F32(0), F32(0), False
     scan, valid, refr, queue = first, 0, REFR, []
     env = enva = envp = envap = eprev = aprev = 0
+    ring, hc, s8e, s8a, sde, sda, se0, sa0, se1, sa1 = [], 0, 0, 0, 0, 0, 0, 0, 0, 0
+    endmark, swait, perc = False, 0, 0
+    rev = o["rev"] and d < 0
     P, hold, stage, wsync = first, HOLD, 0, 0
     CB = cmin = cmax = TS = cls = hp0 = wmode = 0
     lw = wrap_samples(xfd)
@@ -337,8 +360,15 @@ def stretch(
         return 17 - length.bit_length()
 
     def sums(base):
-        pts = x[base + 4 * np.arange(17)]
-        return int(np.sum(np.abs(pts[1:] - pts[:-1]))), int(np.sum(np.abs(pts[:-1])))
+        """A hop's sums from `base`: 17 points 4 frames apart of each plane, the planes' mean of the sum of |x[p + 4] - x[p]| and
+        of |x[p]|."""
+        at = base + 4 * np.arange(17)
+        pl, pr = x[at], xr[at]
+        e = int(np.sum(np.abs(pl[1:] - pl[:-1]))) + int(
+            np.sum(np.abs(pr[1:] - pr[:-1]))
+        )
+        a = int(np.sum(np.abs(pl[:-1]))) + int(np.sum(np.abs(pr[:-1])))
+        return e >> 1, a >> 1
 
     def percussive():
         """The loop's entry is an attack: the hop from it is FLOOR above 4 times the loop's last hop (the detector's sums)."""
@@ -361,6 +391,12 @@ def stretch(
             sp = queue[0] if queue else bound
             kind = "onset" if queue else ("wrap" if wrap else "end")
             dist_g = (sp - gi) * d
+            if rev and queue:
+                # in reverse the queue holds attacks, and the sync point is RUN samples before one: of grid frames for the grid,
+                # of head frames for the head
+                att = sp
+                dist_g -= (arg >> 8) * (RUN >> 8)
+                sp = att + (arh >> 8) * (RUN >> 8)
             if wsync == 2 and dist_g > (arg >> lwsh) + (arg >> 11):
                 wsync = 0
             elif wsync == 1 and dist_g > arg >> 10:
@@ -374,8 +410,22 @@ def stretch(
                 owed
             ):  # the grid wrapped under another splice: the wrap's splice starts now
                 sp, kind, dist_g, wsync = bound, "wrap", 0, 0
-            started = wtrig = False
-            if kind == "onset":
+            started = wtrig = busy = False
+            runin = rev and hi_ > P  # the head runs in to the last attack
+            if kind == "onset" and rev:
+                # In reverse the head starts RUN samples of its frames above the attack when the grid is RUN samples before it, over
+                # RSYNC samples: it plays the hit's body to its cut in one piece, and reaches the attack with the grid (not from above
+                # the attack before, which it must not replay; a head that still runs in to that one waits).
+                if dist_g <= (arg >> 11) and not runin:
+                    queue.pop(0)
+                    if gi > att and hi_ > att:
+                        ti = sp
+                        if att < P:
+                            ti = min(ti, max(P - 64, att + 64))
+                        if abs(hi_ - ti) > 16:
+                            start("sync", k0, ti, 0, RSYNC, o["classes"][3][2])
+                        P, hold, stage, started = att, HOLD, 0, True
+            elif kind == "onset":
                 if dist_g <= (arg >> 10) + (arg >> 12):
                     queue.pop(0)
                     if abs(hi_ - gi) > TOL and (sp - hi_) * d > 0:
@@ -396,16 +446,19 @@ def stretch(
                     start("wrap", k0, entry, 0, lw, F32(0), True)
                     started = True
                 # three blocks before that, a loop that does not start on an attack: a search joins its end to its start
-                wtrig = (
-                    not started
-                    and stage == 0
-                    and dist_g <= (arg >> lwsh) + (arg >> 9)
-                    and not percussive()
-                )
+                # (the entry is looked at once a wrap, a block before, and no search starts in that block)
+                if not started and stage == 0:
+                    due = (arg >> lwsh) + (arg >> 9)
+                    if perc == 0:
+                        if dist_g <= due + (arg >> 11) + 1:
+                            perc, busy = 1 if percussive() else 2, True
+                    else:
+                        wtrig = perc == 2 and dist_g <= due
                 if started:
+                    perc = 0
                     scan, valid, refr, queue = entry, 0, REFR, []
                     P, hold, stage, wsync = entry, HOLD, 0, 2 if owed else 1
-            if started:
+            if started or busy:
                 pass
             elif stage == 3 and wmode:
                 stage = 0
@@ -421,6 +474,7 @@ def stretch(
                     if length == 256 and hroom < (arh >> 8) + 32:
                         length = 64
                     start("wrap", k0, TS, h & 0xFFFF, length, li)
+                    perc = 0
                     scan, valid, refr, queue = entry, 0, REFR, []
                     P, hold, wsync = entry, HOLD, 2
             elif stage == 3:
@@ -445,11 +499,13 @@ def stretch(
                     length = 256
                 if length == 256 and hroom < (arh >> 8) + 32:
                     length = 64
-                if ok:
+                if o["noself"] and abs(TS - hi_) <= 1:
+                    swait = SELFWAIT  # the search found the head itself: no splice
+                elif ok:
                     start("ola", k0, TS, h & 0xFFFF, length, li)
             elif stage == 2:
-                # the fine search around CB: the head's segment a block on, normalised
-                stage = 3
+                # the fine search around CB: the head's segment a block on, normalised (no detector in this block either)
+                stage, coarse = 3, True
                 hp = clampi((h + 32 * rh) >> 16)
                 CB += hp - hp0
                 off = FI_OFF if d < 0 else 0
@@ -484,12 +540,13 @@ def stretch(
                         if c2 >= F32(least * q)
                     )
             elif stage == 0:
-                near = (sp - hi_) * d <= (arh >> 6) + (arh >> 9) + 128
+                near = swait == 0 and (sp - hi_) * d <= (arh >> 6) + (arh >> 9) + 128
                 trig = (
                     (abs(hi_ - gi) > DRIFT and hold == 0) or near or not lo <= hi_ < hi
                 )
                 if wtrig or (
                     trig
+                    and not runin
                     and (
                         kind == "end"
                         or dist_g >= (arg >> 8) + (arg >> 9) + (arg >> 10) + (arg >> 11)
@@ -499,10 +556,10 @@ def stretch(
                     coarse, stage, wmode = True, 2, wtrig
                     hp0 = clampi((h + 32 * rh) >> 16)
                     gp = (g + 64 * rg) >> 16
-                    pg = P + d * GUARD
                     far = sp - d * (128 + (arh >> 7) + (arh >> 10))
                     if kind == "end":
                         far = sp - d * (1 + (arh >> 8) + (arh >> 11))
+                    pg = P + d * GUARD
                     cmin, cmax = (pg, far) if d > 0 else (far, pg)
                     if cmin > cmax:
                         r288 = (arh >> 8) + (arh >> 11)
@@ -550,8 +607,13 @@ def stretch(
                                 bc, be, CB = co, eb, base + CO_GAP * j + off
             if hold:
                 hold -= 1
+            if swait:
+                swait -= 1
         # the detector
-        if o["onsets"] and not wsync and not coarse:
+        # (under a wrap's splice once the grid has wrapped it runs again, from the entry: t is the head there)
+        if o["onsets"] and (not wsync or (wsync == 2 and n)) and not coarse:
+            if wsync:
+                hi_ = t >> 16
             front = max(hi_ * d, gi * d) * d
             fast = max(arh, arg)
             lead = (fast >> 5) + (fast >> 7)
@@ -561,12 +623,92 @@ def stretch(
                 if (scan - front) * d >= lead:
                     break
                 if (d > 0 and scan + HOP >= hi) or (d < 0 and scan - HOP < lo):
+                    # a reversed one-shot whose first frames are loud ends on an attack
+                    if rev and not wrap and not endmark and valid and hc >= 2:
+                        endmark = True
+                        if (
+                            ring[-1][1] + ring[-2][1] > 8 * FLOOR
+                            and lo < front
+                            and len(queue) < QMAX
+                        ):
+                            queue.append(lo)
+                            if splices is not None:
+                                splices.append((k0, "onset", lo))
                     break
-                pts = x[(scan if d > 0 else scan - HOP) + 4 * np.arange(17)]
-                e1 = int(np.sum(np.abs(pts[1:] - pts[:-1])))
-                a1 = int(np.sum(np.abs(pts[:-1])))
+                e1, a1 = sums(scan if d > 0 else scan - HOP)
                 e, eprev = e1 + eprev, e1
                 a, aprev = a1 + aprev, a1
+                # the last RING hops' own sums and their totals
+                if not valid:
+                    ring, hc, s8e, s8a, sde, sda, se0, sa0, se1, sa1 = (
+                        [],
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                    )
+                ring.append((e1, a1))
+                hc += 1
+                s8e, s8a = s8e + e1, s8a + a1
+                if hc > RING:
+                    oe, oa = ring.pop(0)
+                    s8e, s8a = s8e - oe, s8a - oa
+                if rev:
+                    # reverse: two hops against the two below them (the attack's first frame is the loud hops' low edge)
+                    if not valid:
+                        valid = 1
+                    elif refr:
+                        refr -= 1
+                    elif hc >= 4 and len(queue) < QMAX:
+                        (e3, a3), (e2, a2), (e1_, a1_), (e0, a0) = ring[-4:]
+                        if (e3 + e2) - FLOOR > 4 * (e1_ + e0) or (
+                            a3 + a2
+                        ) - FLOOR > 4 * (a1_ + a0):
+                            if scan + HOP < front:
+                                queue.append(scan + HOP)
+                                if splices is not None:
+                                    splices.append((k0, "onset", scan + HOP))
+                            refr, stage = REFR, 0
+                    scan += d * HOP
+                    continue
+                if o["slow"] and d > 0 and hc >= RING:
+                    # the slow detector: the RING hops against 1.5 times their envelope of RING to 2 RING hops before (it falls 1/64
+                    # a hop), at the first hop that is as loud by itself
+                    if (
+                        valid
+                        and not refr
+                        and len(queue) < QMAX
+                        and se1
+                        and (
+                            2 * (s8e - 4 * FLOOR) > 3 * se1
+                            or 2 * (s8a - 4 * FLOOR) > 3 * sa1
+                        )
+                    ):
+                        j = next(
+                            (
+                                i
+                                for i, q in enumerate(ring)
+                                if 16 * q[0] > 3 * se1 or 16 * q[1] > 3 * sa1
+                            ),
+                            RING - 1,
+                        )
+                        onset = scan - (RING - 1 - j) * HOP
+                        if onset > front:
+                            queue.append(onset)
+                            refr, stage = REFR, 0
+                            if splices is not None:
+                                splices.append((k0, "slow", onset))
+                    sde = max(s8e, sde - (sde >> 6))
+                    sda = max(s8a, sda - (sda >> 6))
+                    if refr:  # after an onset the envelope is the hit's own level
+                        se1, sa1, se0, sa0 = sde, sda, sde, sda
+                    elif hc % RING == 0:
+                        se1, sa1, se0, sa0 = se0, sa0, sde, sda
                 if not valid:
                     env, enva, envp, envap, valid = e, a, e, a, 1
                 else:
@@ -624,10 +766,16 @@ def stretch(
 
         def read(pos):
             i = pos >> 16
-            a = xf[i] / F32(32768)
-            bb = xf[np.minimum(i + 1, chi)] / F32(32768)
+            a = xo[i] / F32(32768)
+            bb = xo[np.minimum(i + 1, chi)] / F32(32768)
             return a + (bb - a) * ((pos & 0xFFFF).astype(np.float32) / F32(65536))
 
+        if (
+            "trace" in o
+        ):  # (tests) the cursors of each sample: the head, t and the splice's sample number, L and `add`
+            o["trace"].append(
+                (hs[:count] >> 16, ts_[:count] >> 16, ws[:count].copy(), L, add)
+            )
         y = read(hs[:count])
         on = ws[:count] > 0
         if on.any():

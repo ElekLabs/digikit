@@ -31,7 +31,7 @@
 // base_r = base_l: the same samples go to both outputs (centred). REV and FWD play once, then the voice ends; the .L modes loop.
 //
 // State per voice (XFADE_ST_WORDS words, all cleared at note-on; 18 .. 25 are the crossfade: X, block-start index and fraction, rate halves, 1 / X, saved I1, I5;
-// 26 .. 40 and 44 .. 68 the stretch; 41 .. 43 the loop cycle: the mode it latched, the wrap target taken, a wrap since it started): the word indices are the XFADE_ST_* defines below. Words 0 .. 5 are the cursor of the kernel
+// 26 .. 40, 44 .. 68 and 76 .. 103 the stretch; 41 .. 43 the loop cycle: the mode it latched, the wrap target taken, a wrap since it started): the word indices are the XFADE_ST_* defines below. Words 0 .. 5 are the cursor of the kernel
 // (start, end, index, fraction, rate, done), 6 the epoch (token), 7 base_l, 8 base_r, 9 and 10 the gain pair [start, step] for the gain ramp
 // (written every block), 11 the source rate in Hz, 12 the pool index, 13 the play mode 0 .. 3 (every block), 14 the adapter's return address (I13)
 // across the kernel call, 15 the frame count of the sample, 16 out, 17 out_r (the output pointer pair for the stereo kernel).
@@ -136,13 +136,27 @@
 #define XFADE_ST_N2_GAIN 72
 #define XFADE_ST_N2_LIVE 73
 #define XFADE_ST_STOCK 74
-#define XFADE_ST_WORDS 76
+// the detector's ring (the last 8 hops' own sums) and the slow detector; the reversed one-shot's end; the wait after a search that found the head
+#define XFADE_ST_HC 76
+#define XFADE_ST_S8E 77
+#define XFADE_ST_S8A 78
+#define XFADE_ST_SDE 79
+#define XFADE_ST_SDA 80
+#define XFADE_ST_SE0 81
+#define XFADE_ST_SA0 82
+#define XFADE_ST_SE1 83
+#define XFADE_ST_SA1 84
+#define XFADE_ST_ENDM 85
+#define XFADE_ST_SWAIT 86
+#define XFADE_ST_PERC 87
+#define XFADE_ST_RING 88
+#define XFADE_ST_WORDS 104
 // Byte offsets of the state words that the kernels take as pointers (4 bytes for each word).
 #define XFADE_ST_BASE_L_BYTES 28
 #define XFADE_ST_GAIN_START_BYTES 36
 #define XFADE_ST_OUT_L_BYTES 64
-#define XFADE_ST_BYTES 304
-#define XFADE_ST_BYTES2 608
+#define XFADE_ST_BYTES 416
+#define XFADE_ST_BYTES2 832
 
 // PARA (core/voice-pool, the device-test build: sdk/dsp/contract/dk_para.inc). A voice's state is three blocks of XFADE_ST_BYTES (the
 // first note, then two playheads of the second note: one sounds, the other fades out in the block a new second note takes its place),
@@ -150,25 +164,28 @@
 // of a block: 69 = 1 in a second note's playhead (no playhead store, no offer), 70 and 71 the dk_voice_in and the parameter words of the
 // block (the second note reads them: the dispatch calls it right after the render), 72 the playhead's gain at the end of the last block,
 // 73 = 1 while it sounds.
-#define XFADE_N2_CTL 228
-#define XFADE_N2_GEN 228
-#define XFADE_N2_CUR 229
-#define XFADE_N2_FADE 230
-#define XFADE_N2_CALLED 231
-#define XFADE_N2_PREV 232
-#define XFADE_N2_RET 233
-#define XFADE_N2_TGT 234
-#define XFADE_N2_PITCH 235
-#define XFADE_N2_LIVE0 149
-#define XFADE_N2_LIVE1 225
-#define XFADE_VOICE_BYTES 960
+#define XFADE_N2_CTL 312
+#define XFADE_N2_GEN 312
+#define XFADE_N2_CUR 313
+#define XFADE_N2_FADE 314
+#define XFADE_N2_CALLED 315
+#define XFADE_N2_PREV 316
+#define XFADE_N2_RET 317
+#define XFADE_N2_TGT 318
+#define XFADE_N2_PITCH 319
+#define XFADE_N2_LIVE0 177
+#define XFADE_N2_LIVE1 281
+#define XFADE_VOICE_BYTES 1280
 
 // Time stretch (SPEED not 0; README "Time stretch", the model is tests/xfade_model.py `stretch`, which this follows step by step). The grid
 // cursor and the read head that splices back to it are after capicola's Granule (github.com/heavylight-industries/capicola, lib/Granule.h,
 // AGPL-3.0). A grid cursor g runs at the sample's own speed times 2^(SPEED / 32) and is the time; a read head h runs at the pitched rate and plays. A splice
 // fades a new head t in over L samples with the raised cosine w = (1 - cos(pi x)) / 2 while h fades out, then h = t. Three things start one:
-//   an onset (a detector reads hops of the left plane ahead of the cursors and queues the starts of sudden rises): when the grid is
-//     64 samples before it, t starts 64 samples of head frames before it, so every hit plays once, from its attack, on time;
+//   an onset (a detector reads hops of both planes ahead of the cursors and queues the starts of sudden rises, and of slower ones
+//     that last: a soft note start under ringing notes): when the grid is 64 samples before it, t starts 64 samples of head frames
+//     before it, so every hit plays once, from its attack, on time. In reverse (REV, REV.L) the detector finds where the level
+//     drops as it scans down (an attack's first frame), and t starts 768 samples of head frames above it when the grid is 768
+//     samples before it, over 256 samples: the hit's body plays to its cut in one piece, and the cut is on time;
 //   a loop's wrap: the same to the loop's entry, over 256, 512 or 1024 samples by XFD, when the loop starts on an attack, else the
 //     search below around the grid one loop back, which joins the loop's end to its start in phase. XFADE_ST_WSYNC follows it, so that
 //     a wrap is spliced once whatever SPEED does meanwhile: 0 none, 1 spliced and the grid still before the bound (a grid that is
@@ -179,7 +196,8 @@
 //     the start near the grid whose audio correlates best with what the head plays next (coarse: XFADE_CO_N starts 16 frames apart,
 //     XFADE_CO_PTS points 16 frames apart, normalised by a running energy; fine: 17 starts a frame apart), inside the window between the
 //     last onset and the next one, and the third block starts a splice of 256, 512 or 1024 samples by the correlation (class 0 .. 3),
-//     with the power lift 1 + lift (1 - w) w of that class.
+//     with the power lift 1 + lift (1 - w) w of that class. The searches read the mean of the two planes. A search that finds the
+//     head itself starts no splice.
 // The work words of one block (not kept between blocks) are in _xfade_wv and _xfade_ws.
 #define XFADE_DRIFT 1024
 #define XFADE_HOLD 64
@@ -189,6 +207,7 @@
 #define XFADE_HOPS 4
 #define XFADE_REFR 16
 #define XFADE_FLOOR 2048
+#define XFADE_SELFWAIT 8
 #define XFADE_CO_PTS 32
 #define XFADE_CO_N 61
 #define XFADE_CO_BUF 92
@@ -212,6 +231,10 @@
 #define XW_T1 48
 #define XW_T2 52
 #define XW_OWED 56
+#define XW_HOP 60
+#define XW_E1 64
+#define XW_A1 68
+#define XW_ATT 72
 
 // One channel of a stretch read (L: plane I1, R: plane I5): F4 = a + f (b - a) at frame R7, neighbor R12, fraction F13. Clobbers R4, R6.
 #define XFADE_ST_READ_L \
@@ -962,10 +985,26 @@ _xfade_st_sp_bound:
     JUMP _xfade_st_sp;
 _xfade_st_sp_onset:
     R8 = 0;
+    R15 = PASS R15;
+    IF GE JUMP _xfade_st_sp;
+    // In reverse the queue holds attacks, and the sync point is 768 samples before one: of grid frames for the grid's distance, of
+    // head frames for the head (R7)
+    DM(_xfade_wv + XW_ATT) = R7;
+    R9 = R10 - R7;
+    R4 = LSHIFT R13 BY -8;
+    R9 = R9 - R4;
+    R4 = LSHIFT R4 BY 1;
+    R9 = R9 - R4;
+    R4 = LSHIFT R14 BY -8;
+    R7 = R7 + R4;
+    R4 = LSHIFT R4 BY 1;
+    R7 = R7 + R4;
+    JUMP _xfade_st_spd;
 _xfade_st_sp:
     R9 = R7 - R10;
     R15 = PASS R15;
     IF LT R9 = -R9;
+_xfade_st_spd:
     // the wrap's splice is done once the grid has wrapped (2) and is far from the bound again
     R0 = DM(XFADE_ST_WSYNC, I3);
     R0 = PASS R0;
@@ -1014,6 +1053,8 @@ _xfade_st_owed:
 _xfade_st_kind:
     R8 = PASS R8;
     IF NE JUMP _xfade_st_bound;
+    R15 = PASS R15;
+    IF LT JUMP _xfade_st_ronset;
     // an onset at most 64 + 16 samples of grid frames away is taken
     R4 = LSHIFT R13 BY -10;
     R6 = LSHIFT R13 BY -12;
@@ -1046,6 +1087,50 @@ _xfade_st_kind:
     R0 = 65;
     R4 = 0x3c800000;                      // 1 / 64
     R6 = 0;
+    R12 = 0;
+    JUMP _xfade_st_start;
+_xfade_st_ronset:
+    // A reverse onset: when the grid is 768 samples before the attack the head starts 768 samples of its frames above it, over 256
+    // samples, so it plays the hit's body to its cut in one piece and reaches the attack with the grid. Not from above the attack
+    // before (which it must not replay); a head that still runs in to that one waits.
+    R4 = DM(XFADE_ST_P, I3);
+    COMP(R1, R4);
+    IF GT JUMP _xfade_st_stage;
+    R4 = LSHIFT R13 BY -11;
+    COMP(R9, R4);
+    IF GT JUMP _xfade_st_stage;
+    CALL _xfade_q_pop;
+    R0 = DM(_xfade_wv + XW_ATT);
+    COMP(R10, R0);
+    IF LE JUMP _xfade_st_stage;           // the grid is past the attack
+    COMP(R1, R0);
+    IF LE JUMP _xfade_st_stage;           // or the head
+    R12 = PASS R7;
+    R4 = DM(XFADE_ST_P, I3);
+    COMP(R4, R0);
+    IF LE JUMP _xfade_st_rtake;
+    R6 = 64;
+    R4 = R4 - R6;
+    R5 = R0 + R6;
+    R4 = MAX(R4, R5);
+    R12 = MIN(R12, R4);
+_xfade_st_rtake:
+    DM(XFADE_ST_P, I3) = R0;
+    R0 = XFADE_HOLD;
+    DM(XFADE_ST_HOLD, I3) = R0;
+    R0 = 0;
+    DM(XFADE_ST_STAGE, I3) = R0;
+    R4 = R1 - R12;
+    R4 = ABS R4;
+    R6 = 16;
+    COMP(R4, R6);
+    IF LE JUMP _xfade_st_hold;            // the head is there
+    DM(XFADE_ST_T_FRAC, I3) = R0;
+    XFADE_ST_CLAMP(R12);
+    DM(XFADE_ST_T_IDX, I3) = R12;
+    R0 = 257;
+    R4 = 0x3b800000;                      // 1 / 256
+    R6 = 0x3fb851ec;                      // the lift of two grains that do not correlate, 1.44
     R12 = 0;
     JUMP _xfade_st_start;
 _xfade_st_bound:
@@ -1130,7 +1215,8 @@ _xfade_st_start:
 _xfade_st_wtrig:
     // Three blocks before the wrap's splice is due (no search running): a loop that does not start on an attack (the hop from its entry
     // is not XFADE_FLOOR above 4 times the loop's last hop, the detector's sums) starts a search around the grid one loop back instead.
-    // Its splice joins the loop's end to its start in phase.
+    // Its splice joins the loop's end to its start in phase. The entry is looked at once a wrap, a block before (PERC: 1 an attack,
+    // 2 none, 0 not looked at), and nothing else is decided in that block.
     R0 = DM(XFADE_ST_STAGE, I3);
     R0 = PASS R0;
     IF NE JUMP _xfade_st_stage;
@@ -1139,14 +1225,31 @@ _xfade_st_wtrig:
     R0 = LSHIFT R13 BY R6;
     R4 = LSHIFT R13 BY -9;
     R0 = R0 + R4;
+    R4 = DM(XFADE_ST_PERC, I3);
+    R4 = PASS R4;
+    IF EQ JUMP _xfade_st_wlook;
+    R6 = 2;
+    COMP(R4, R6);
+    IF NE JUMP _xfade_st_stage;
     COMP(R9, R0);
     IF GT JUMP _xfade_st_stage;
+    R0 = 1;
+    DM(XFADE_ST_WMODE, I3) = R0;
+    JUMP _xfade_st_coarse;
+_xfade_st_wlook:
+    R4 = LSHIFT R13 BY -11;
+    R0 = R0 + R4;
+    R0 = R0 + 1;
+    COMP(R9, R0);
+    IF GT JUMP _xfade_st_stage;
+    R0 = 1;
+    DM(XFADE_ST_PERC, I3) = R0;
     R4 = DM(XFADE_ST_HI, I3);
     R6 = DM(XFADE_ST_LO, I3);
     R0 = R4 - R6;
     R12 = 128;
     COMP(R0, R12);
-    IF LE JUMP _xfade_st_stage;           // a loop of two hops or less
+    IF LE JUMP _xfade_st_hold;            // a loop of two hops or less
     R0 = 65;
     R12 = R4 - R0;                        // the loop's last hop, and the hop from its entry (reverse: the first, and the last)
     R15 = PASS R15;
@@ -1166,15 +1269,15 @@ _xfade_st_wfwd:
     R0 = DM(_xfade_wv + XW_T1);
     R0 = LSHIFT R0 BY 2;
     COMP(R4, R0);
-    IF GT JUMP _xfade_st_stage;
+    IF GT JUMP _xfade_st_hold;
     R4 = R5 - R6;
     R0 = DM(_xfade_wv + XW_T2);
     R0 = LSHIFT R0 BY 2;
     COMP(R4, R0);
-    IF GT JUMP _xfade_st_stage;
-    R0 = 1;
-    DM(XFADE_ST_WMODE, I3) = R0;
-    JUMP _xfade_st_coarse;
+    IF GT JUMP _xfade_st_hold;
+    R0 = 2;
+    DM(XFADE_ST_PERC, I3) = R0;
+    JUMP _xfade_st_hold;
 _xfade_st_stage:
     R0 = DM(XFADE_ST_STAGE, I3);
     R4 = 3;
@@ -1194,7 +1297,11 @@ _xfade_st_stage:
     R6 = 128;
     R0 = R0 + R6;
     COMP(R4, R0);
-    IF LE JUMP _xfade_st_trig;
+    IF GT JUMP _xfade_st_far;
+    R6 = DM(XFADE_ST_SWAIT, I3);          // (not for XFADE_SELFWAIT blocks after a search that found the head itself)
+    R6 = PASS R6;
+    IF EQ JUMP _xfade_st_trig;
+_xfade_st_far:
     R4 = DM(XFADE_ST_LO, I3);
     COMP(R1, R4);
     IF LT JUMP _xfade_st_trig;
@@ -1210,6 +1317,13 @@ _xfade_st_stage:
     COMP(R4, R6);
     IF LE JUMP _xfade_st_hold;
 _xfade_st_trig:
+    // not while a reversed head runs in to the last attack
+    R15 = PASS R15;
+    IF GE JUMP _xfade_st_trig_on;
+    R4 = DM(XFADE_ST_P, I3);
+    COMP(R1, R4);
+    IF GT JUMP _xfade_st_hold;
+_xfade_st_trig_on:
     // not when the sync point's own splice is due within 480 samples
     R0 = 2;
     COMP(R8, R0);
@@ -1333,10 +1447,13 @@ _xfade_co_clip:
     R6 = 16;
     R1 = DM(XFADE_ST_FRAMES, I3);
     R1 = R1 - 1;
+    R10 = -1;                             // the searches read the mean of the two planes
     LCNTR = XFADE_CO_PTS, DO _xfade_co_ref UNTIL LCE;
         M4 = R12;
         R4 = DM(M4, I1) (SWSE);
-        F4 = FLOAT R4;
+        R8 = DM(M4, I5) (SWSE);
+        R4 = R4 + R8;
+        F4 = FLOAT R4 BY R10;
         DM(I0, M6) = F4;
 _xfade_co_ref: R12 = R12 + R6;
     R7 = R11 - R5;
@@ -1348,7 +1465,9 @@ _xfade_co_ref: R12 = R12 + R6;
         R4 = MIN(R4, R1);
         M4 = R4;
         R4 = DM(M4, I1) (SWSE);
-        F4 = FLOAT R4;
+        R8 = DM(M4, I5) (SWSE);
+        R4 = R4 + R8;
+        F4 = FLOAT R4 BY R10;
         DM(I0, M6) = F4;
 _xfade_co_buf: R12 = R12 + R6;
     // the starts inside the window and the sample: R2 .. R3 of 0 .. XFADE_CO_N - 1 (none: t = C)
@@ -1425,6 +1544,8 @@ _xfade_co_next:
 _xfade_st_fine:
     // ---- The fine search, a block after the coarse one: the 17 starts a frame apart around CB (moved with the head), 32 points 8 frames
     // apart, the best by product^2 / energy (TS), and the class of its correlation rho^2 = product^2 / (its energy * the head's).
+    R0 = 1;
+    DM(_xfade_wv + XW_COARSE) = R0;        // no detector in this block either
     R0 = 3;
     DM(XFADE_ST_STAGE, I3) = R0;
     DM(XFADE_ST_CLS, I3) = R0;
@@ -1460,10 +1581,13 @@ _xfade_st_fine:
     R6 = 8;
     R8 = 0;
     R14 = 0x4a800000;
+    R10 = -1;
     LCNTR = 32, DO _xfade_fi_ref UNTIL LCE;
         M4 = R12;
         R4 = DM(M4, I1) (SWSE);
-        F4 = FLOAT R4;
+        R7 = DM(M4, I5) (SWSE);
+        R4 = R4 + R7;
+        F4 = FLOAT R4 BY R10;
         DM(I0, M6) = F4;
         F4 = F4 * F4;
         F8 = F8 + F4;
@@ -1488,14 +1612,18 @@ _xfade_fi_lag:
     R12 = 0;
     R11 = 0;
     R8 = 0;
+    R14 = -1;
     LCNTR = 32, DO _xfade_fi_mac UNTIL LCE;
         M4 = R15;
         R4 = DM(M4, I1) (SWSE);
-        F4 = FLOAT R4, F0 = DM(I0, M6);
+        R0 = DM(M4, I5) (SWSE);
+        R4 = R4 + R0;
+        F4 = FLOAT R4 BY R14, F0 = DM(I0, M6);
         F11 = F0 * F4, F12 = F11 + F12;
         F4 = F4 * F4;
         F8 = F8 + F4;
 _xfade_fi_mac: R15 = R15 + R6;
+    R14 = 0x4a800000;
     F12 = F11 + F12;
     MODIFY(I0, -32) (NW);
     F12 = PASS F12;
@@ -1578,6 +1706,17 @@ _xfade_sp_len:
     R10 = DM(XFADE_ST_TS, I3);
     JUMP _xfade_sp_chain;
 _xfade_sp_fit:
+    // a search that found the head itself (within a frame) starts no splice, and the head near the sync point no search for a while
+    R0 = DM(XFADE_ST_TS, I3);
+    R0 = R0 - R1;
+    R0 = ABS R0;
+    R4 = 1;
+    COMP(R0, R4);
+    IF GT JUMP _xfade_sp_other;
+    R0 = XFADE_SELFWAIT;
+    DM(XFADE_ST_SWAIT, I3) = R0;
+    JUMP _xfade_st_hold;
+_xfade_sp_other:
     R12 = 2;
     R3 = 8;
     COMP(R8, R12);
@@ -1688,27 +1827,41 @@ _xfade_sp_go:
     R12 = 0;
     JUMP _xfade_st_start;
 _xfade_st_hold:
+    R0 = DM(XFADE_ST_SWAIT, I3);
+    R4 = R0 - 1;
+    R0 = PASS R0;
+    IF NE R0 = PASS R4;
+    DM(XFADE_ST_SWAIT, I3) = R0;
     R0 = DM(XFADE_ST_HOLD, I3);
     R0 = PASS R0;
     IF EQ JUMP _xfade_st_detect;
     R0 = R0 - 1;
     DM(XFADE_ST_HOLD, I3) = R0;
 _xfade_st_detect:
-    // ---- The detector (not in a coarse block or between a wrap's splice and the wrap): up to XFADE_HOPS hops of XFADE_HOP frames from
+    // ---- The detector (not in a search's two blocks or between a wrap's splice and the wrap): up to XFADE_HOPS hops of XFADE_HOP frames from
     // SCAN (R7) until it leads the further cursor (R2) by 2560 samples of the faster rate (R3). A hop's sums over 16 points 4 frames
     // apart of |x[p + 4] - x[p]| (R8) and |x[p]| (R9), each added to the hop before's, are an onset when either is more than
     // XFADE_FLOOR above 4 times its envelope of the hop before (an envelope: the largest sum, falling 1/16 a hop), XFADE_REFR hops
     // after the last onset, the note's start, a wrap or the detector's restart at the earliest. An onset drops a search.
+    // (under a wrap's splice it runs again once the grid has wrapped, from the entry: t is the head there)
+    R1 = DM(_xfade_wv + XW_HI);
     R0 = DM(XFADE_ST_WSYNC, I3);
     R0 = PASS R0;
+    IF EQ JUMP _xfade_dt_on;
+    R4 = 2;
+    COMP(R0, R4);
     IF NE JUMP _xfade_st_go;
+    R0 = DM(XFADE_ST_SPL, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_st_go;
+    R1 = DM(XFADE_ST_T_IDX, I3);
+_xfade_dt_on:
     R0 = DM(_xfade_wv + XW_COARSE);
     R0 = PASS R0;
     IF NE JUMP _xfade_st_go;
     R15 = DM(XFADE_ST_RATE, I3);
     R14 = DM(_xfade_wv + XW_ARH);
     R13 = DM(_xfade_wv + XW_ARG);
-    R1 = DM(_xfade_wv + XW_HI);
     R10 = DM(_xfade_wv + XW_GI);
     R2 = MAX(R1, R10);
     R4 = MIN(R1, R10);
@@ -1758,9 +1911,11 @@ _xfade_dt_rev:
     R12 = R7 - R12;
     R6 = DM(XFADE_ST_LO, I3);
     COMP(R12, R6);
-    IF LT JUMP _xfade_dt_done;
+    IF LT JUMP _xfade_dt_endm;
 _xfade_dt_sum:
     CALL _xfade_hop;
+    DM(_xfade_wv + XW_E1) = R0;
+    DM(_xfade_wv + XW_A1) = R5;
     R8 = PASS R0;
     R9 = PASS R5;
     R4 = DM(XFADE_ST_EPREV, I3);
@@ -1769,6 +1924,229 @@ _xfade_dt_sum:
     R4 = DM(XFADE_ST_APREV, I3);
     DM(XFADE_ST_APREV, I3) = R9;
     R9 = R9 + R4;
+    // The ring: the last 8 hops' own sums (2 words a hop, slot HC & 7; HC counts the hops, 8 .. 15 once 8 are in) and their totals
+    R0 = DM(XFADE_ST_VALID, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_dt_ring;
+    DM(XFADE_ST_HC, I3) = R0;
+    DM(XFADE_ST_S8E, I3) = R0;
+    DM(XFADE_ST_S8A, I3) = R0;
+    DM(XFADE_ST_SDE, I3) = R0;
+    DM(XFADE_ST_SDA, I3) = R0;
+    DM(XFADE_ST_SE0, I3) = R0;
+    DM(XFADE_ST_SA0, I3) = R0;
+    DM(XFADE_ST_SE1, I3) = R0;
+    DM(XFADE_ST_SA1, I3) = R0;
+_xfade_dt_ring:
+    R1 = DM(XFADE_ST_HC, I3);
+    R4 = 7;
+    R4 = R1 AND R4;
+    R4 = LSHIFT R4 BY 1;
+    R6 = XFADE_ST_RING;
+    R14 = R4 + R6;                        // the slot's first word
+    R10 = DM(XFADE_ST_S8E, I3);
+    R11 = DM(XFADE_ST_S8A, I3);
+    R6 = 8;
+    COMP(R1, R6);
+    IF LT JUMP _xfade_dt_push;
+    M4 = R14;                             // the hop that leaves
+    R0 = DM(M4, I3);
+    R10 = R10 - R0;
+    R4 = R14 + 1;
+    M4 = R4;
+    R0 = DM(M4, I3);
+    R11 = R11 - R0;
+_xfade_dt_push:
+    R0 = DM(_xfade_wv + XW_E1);
+    R10 = R10 + R0;
+    M4 = R14;
+    DM(M4, I3) = R0;
+    R0 = DM(_xfade_wv + XW_A1);
+    R11 = R11 + R0;
+    R4 = R14 + 1;
+    M4 = R4;
+    DM(M4, I3) = R0;
+    DM(XFADE_ST_S8E, I3) = R10;
+    DM(XFADE_ST_S8A, I3) = R11;
+    R1 = R1 + 1;
+    R4 = 8;
+    R6 = 16;
+    COMP(R1, R6);
+    IF GE R1 = PASS R4;
+    DM(XFADE_ST_HC, I3) = R1;
+    R15 = PASS R15;
+    IF GE JUMP _xfade_dt_slow;
+    // ---- Reverse: an attack where two hops, less XFADE_FLOOR, are more than 4 times the two hops below them (either sum); its first
+    // frame is the loud hops' low edge. XFADE_REFR hops after the last one.
+    R0 = DM(XFADE_ST_VALID, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_dt_rrefr;
+    R0 = 1;
+    DM(XFADE_ST_VALID, I3) = R0;
+    JUMP _xfade_dt_adv;
+_xfade_dt_rrefr:
+    R0 = DM(XFADE_ST_REFR, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_dt_rtest;
+    R0 = R0 - 1;
+    DM(XFADE_ST_REFR, I3) = R0;
+    JUMP _xfade_dt_adv;
+_xfade_dt_rtest:
+    R4 = 4;
+    COMP(R1, R4);
+    IF LT JUMP _xfade_dt_adv;
+    R0 = DM(XFADE_ST_QN, I3);
+    COMP(R0, R4);
+    IF GE JUMP _xfade_dt_adv;
+    R6 = XFADE_ST_RING;
+    R1 = R14 - R6;                        // twice this hop's slot
+    R12 = 14;
+    R14 = 2;
+    R0 = R1 - R14;
+    R0 = R0 AND R12;
+    CALL _xfade_ring_at;
+    R8 = DM(_xfade_wv + XW_E1);
+    R8 = R8 + R4;
+    R9 = DM(_xfade_wv + XW_A1);
+    R9 = R9 + R5;                         // this hop and the one above it
+    R1 = R1 - R14;
+    R0 = R1 - R14;
+    R0 = R0 AND R12;
+    CALL _xfade_ring_at;
+    R10 = PASS R4;
+    R11 = PASS R5;
+    R1 = R1 - R14;
+    R0 = R1 - R14;
+    R0 = R0 AND R12;
+    CALL _xfade_ring_at;
+    R10 = R10 + R4;
+    R11 = R11 + R5;                       // the two hops above those
+    R6 = XFADE_FLOOR;
+    R10 = R10 - R6;
+    R8 = LSHIFT R8 BY 2;
+    COMP(R10, R8);
+    IF GT JUMP _xfade_dt_rhit;
+    R11 = R11 - R6;
+    R9 = LSHIFT R9 BY 2;
+    COMP(R11, R9);
+    IF LE JUMP _xfade_dt_adv;
+_xfade_dt_rhit:
+    R10 = XFADE_HOP;
+    R10 = R7 + R10;
+    COMP(R10, R2);
+    IF GE JUMP _xfade_dt_rset;            // not ahead of the cursors
+    CALL _xfade_q_push;
+_xfade_dt_rset:
+    R0 = XFADE_REFR;
+    DM(XFADE_ST_REFR, I3) = R0;
+    R0 = 0;
+    DM(XFADE_ST_STAGE, I3) = R0;
+    JUMP _xfade_dt_adv;
+_xfade_dt_slow:
+    // ---- The slow detector (soft note starts under ringing notes): the 8 hops' totals, less 4 XFADE_FLOOR, against 1.5 times their
+    // envelope of 8 to 16 hops before (SE1, SA1: the envelope SDE, SDA falls 1/64 a hop and is copied every 8 hops; after an onset
+    // it is the hit's own level until XFADE_REFR ends). The onset is the first of the 8 hops that is as loud by itself.
+    R4 = 8;
+    COMP(R1, R4);
+    IF LT JUMP _xfade_dt_fast;
+    R0 = DM(XFADE_ST_VALID, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_dt_senv;
+    R0 = DM(XFADE_ST_REFR, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_dt_senv;
+    R0 = DM(XFADE_ST_QN, I3);
+    R4 = 4;
+    COMP(R0, R4);
+    IF GE JUMP _xfade_dt_senv;
+    R0 = DM(XFADE_ST_SE1, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_dt_senv;
+    R12 = R0 + R0;
+    R12 = R12 + R0;                       // 3 SE1
+    R0 = DM(XFADE_ST_SA1, I3);
+    R5 = R0 + R0;
+    R5 = R5 + R0;                         // 3 SA1
+    R6 = 8192;
+    R4 = R10 - R6;
+    R4 = ASHIFT R4 BY 1;
+    COMP(R4, R12);
+    IF GT JUMP _xfade_dt_shit;
+    R4 = R11 - R6;
+    R4 = ASHIFT R4 BY 1;
+    COMP(R4, R5);
+    IF LE JUMP _xfade_dt_senv;
+_xfade_dt_shit:
+    R10 = PASS R5;
+    R6 = XFADE_ST_RING;
+    R11 = R14 - R6;
+    R4 = 2;
+    R11 = R11 + R4;
+    R4 = 14;
+    R11 = R11 AND R4;                     // twice the oldest hop's slot
+    R1 = 0;
+_xfade_dt_sj:
+    R0 = PASS R11;
+    CALL _xfade_ring_at;
+    R4 = LSHIFT R4 BY 4;
+    COMP(R4, R12);
+    IF GT JUMP _xfade_dt_sat;
+    R5 = LSHIFT R5 BY 4;
+    COMP(R5, R10);
+    IF GT JUMP _xfade_dt_sat;
+    R4 = 2;
+    R11 = R11 + R4;
+    R4 = 14;
+    R11 = R11 AND R4;
+    R1 = R1 + 1;
+    R4 = 7;
+    COMP(R1, R4);
+    IF LT JUMP _xfade_dt_sj;
+_xfade_dt_sat:
+    R4 = 7;
+    R4 = R4 - R1;
+    R4 = LSHIFT R4 BY 6;
+    R10 = R7 - R4;
+    COMP(R10, R2);
+    IF LE JUMP _xfade_dt_senv;            // not ahead of the cursors
+    CALL _xfade_q_push;
+    R0 = XFADE_REFR;
+    DM(XFADE_ST_REFR, I3) = R0;
+    R0 = 0;
+    DM(XFADE_ST_STAGE, I3) = R0;
+_xfade_dt_senv:
+    R10 = DM(XFADE_ST_S8E, I3);
+    R0 = DM(XFADE_ST_SDE, I3);
+    R4 = LSHIFT R0 BY -6;
+    R0 = R0 - R4;
+    R0 = MAX(R0, R10);
+    DM(XFADE_ST_SDE, I3) = R0;
+    R11 = DM(XFADE_ST_S8A, I3);
+    R5 = DM(XFADE_ST_SDA, I3);
+    R4 = LSHIFT R5 BY -6;
+    R5 = R5 - R4;
+    R5 = MAX(R5, R11);
+    DM(XFADE_ST_SDA, I3) = R5;
+    R4 = DM(XFADE_ST_REFR, I3);
+    R4 = PASS R4;
+    IF EQ JUMP _xfade_dt_snap;
+    DM(XFADE_ST_SE1, I3) = R0;
+    DM(XFADE_ST_SE0, I3) = R0;
+    DM(XFADE_ST_SA1, I3) = R5;
+    DM(XFADE_ST_SA0, I3) = R5;
+    JUMP _xfade_dt_fast;
+_xfade_dt_snap:
+    R1 = DM(XFADE_ST_HC, I3);
+    R4 = 7;
+    R4 = R1 AND R4;
+    IF NE JUMP _xfade_dt_fast;
+    R4 = DM(XFADE_ST_SE0, I3);
+    DM(XFADE_ST_SE1, I3) = R4;
+    DM(XFADE_ST_SE0, I3) = R0;
+    R4 = DM(XFADE_ST_SA0, I3);
+    DM(XFADE_ST_SA1, I3) = R4;
+    DM(XFADE_ST_SA0, I3) = R5;
+_xfade_dt_fast:
     R0 = DM(XFADE_ST_VALID, I3);
     R0 = PASS R0;
     IF NE JUMP _xfade_dt_valid;
@@ -1869,6 +2247,47 @@ _xfade_dt_adv:
     R7 = R7 + R4;
     R13 = R13 - 1;
     IF NE JUMP _xfade_dt_hop;
+    JUMP _xfade_dt_done;
+_xfade_dt_endm:
+    // A reversed one-shot whose first frames are loud (its last two hops' |x| sums above 8 XFADE_FLOOR) ends on an attack: its
+    // first frame, queued once.
+    R0 = DM(XFADE_ST_LENW, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_dt_done;
+    R0 = DM(XFADE_ST_ENDM, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_dt_done;
+    R0 = DM(XFADE_ST_VALID, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_dt_done;
+    R1 = DM(XFADE_ST_HC, I3);
+    R4 = 2;
+    COMP(R1, R4);
+    IF LT JUMP _xfade_dt_done;
+    R0 = 1;
+    DM(XFADE_ST_ENDM, I3) = R0;
+    R12 = 7;
+    R1 = R1 - 1;
+    R0 = R1 AND R12;
+    R0 = LSHIFT R0 BY 1;
+    CALL _xfade_ring_at;
+    R10 = PASS R5;
+    R1 = R1 - 1;
+    R0 = R1 AND R12;
+    R0 = LSHIFT R0 BY 1;
+    CALL _xfade_ring_at;
+    R10 = R10 + R5;
+    R4 = 16384;
+    COMP(R10, R4);
+    IF LE JUMP _xfade_dt_done;
+    R10 = DM(XFADE_ST_LO, I3);
+    COMP(R10, R2);
+    IF GE JUMP _xfade_dt_done;
+    R0 = DM(XFADE_ST_QN, I3);
+    R4 = 4;
+    COMP(R0, R4);
+    IF GE JUMP _xfade_dt_done;
+    CALL _xfade_q_push;
 _xfade_dt_done:
     DM(XFADE_ST_SCAN, I3) = R7;
 _xfade_st_go:
@@ -2070,9 +2489,10 @@ _xfade_st_stored:
     NOP;
     JUMP _xfade_xf_done;
 
-// A hop's sums from frame R12 (17 points 4 frames apart of the left plane): R0 = the sum of |x[p + 4] - x[p]|, R5 = of |x[p]| over the
-// first 16. Clobbers R4, R6, R11, R12.
+// A hop's sums from frame R12 (17 points 4 frames apart): R0 = the sum of |x[p + 4] - x[p]|, R5 = of |x[p]| over the first 16; of a
+// stereo sample the mean of the two planes' sums (a sound on one side counts; a mono sample reads its plane once). Clobbers R4, R6, R11, R12.
 _xfade_hop:
+    DM(_xfade_wv + XW_HOP) = R12;
     R0 = 0;
     R5 = 0;
     M4 = R12;
@@ -2088,6 +2508,49 @@ _xfade_hop:
         R11 = ABS R11;
         R0 = R0 + R11;
 _xfade_hop_pt: R11 = PASS R4;
+    R4 = I1;
+    R6 = I5;
+    COMP(R4, R6);
+    IF EQ JUMP _xfade_hop_out;
+    R12 = DM(_xfade_wv + XW_HOP);
+    M4 = R12;
+    R11 = DM(M4, I5) (SWSE);
+    R6 = 4;
+    LCNTR = 16, DO _xfade_hop_ptr UNTIL LCE;
+        R12 = R12 + R6;
+        R4 = ABS R11;
+        R5 = R5 + R4;
+        M4 = R12;
+        R4 = DM(M4, I5) (SWSE);
+        R11 = R4 - R11;
+        R11 = ABS R11;
+        R0 = R0 + R11;
+_xfade_hop_ptr: R11 = PASS R4;
+    R0 = LSHIFT R0 BY -1;
+    R5 = LSHIFT R5 BY -1;
+_xfade_hop_out:
+    RTS;
+
+// The sums of the ring slot whose number, doubled, is R0: R4 = of |x[p + 4] - x[p]|, R5 = of |x[p]|. Clobbers R6.
+_xfade_ring_at:
+    R6 = XFADE_ST_RING;
+    R6 = R6 + R0;
+    M4 = R6;
+    R4 = DM(M4, I3);
+    R6 = R6 + 1;
+    M4 = R6;
+    R5 = DM(M4, I3);
+    RTS;
+
+// R10 joins the queue (the caller has checked that it holds fewer than 4). Clobbers R0, R4.
+_xfade_q_push:
+    R0 = DM(XFADE_ST_QN, I3);
+    R4 = XFADE_ST_Q0;
+    R4 = R4 + R0;
+    M4 = R4;
+    DM(M4, I3) = R10;
+    R0 = R0 + 1;
+    DM(XFADE_ST_QN, I3) = R0;
     RTS;
 
 // A loop's wrap is spliced: the detector starts over at the entry, which counts as the last onset; HOLD runs, and no other wrap splice
@@ -2100,6 +2563,7 @@ _xfade_wrap_reset:
     DM(XFADE_ST_VALID, I3) = R0;
     DM(XFADE_ST_QN, I3) = R0;
     DM(XFADE_ST_STAGE, I3) = R0;
+    DM(XFADE_ST_PERC, I3) = R0;
     R0 = XFADE_REFR;
     DM(XFADE_ST_REFR, I3) = R0;
     R0 = XFADE_HOLD;
@@ -2132,6 +2596,9 @@ _xfade_st_reset:
     DM(XFADE_ST_QN, I3) = R0;
     DM(XFADE_ST_STAGE, I3) = R0;
     DM(XFADE_ST_WSYNC, I3) = R0;
+    DM(XFADE_ST_ENDM, I3) = R0;
+    DM(XFADE_ST_SWAIT, I3) = R0;
+    DM(XFADE_ST_PERC, I3) = R0;
     R0 = XFADE_REFR;
     DM(XFADE_ST_REFR, I3) = R0;
     R0 = XFADE_HOLD;
@@ -2575,7 +3042,7 @@ _xfade_n2_mix: DM(I4, M6) = F6;
 // The stretch's work words of one block: _xfade_ws 0 .. 31 a search's reference segment, 32 .. 124 the coarse search's points; _xfade_wv
 // the block's values (the XW_* offsets).
 .PKBSS _xfade_ws, 512;
-.PKBSS _xfade_wv, 64;
+.PKBSS _xfade_wv, 128;
 // PARA scratch, written and read inside one call of `_xfade_note2`: the playhead's output pair, its dk_voice_in, 0 the voice state,
 // 1 the playhead, 2 its gain target.
 .PKBSS _xfade_n2buf, 256;
