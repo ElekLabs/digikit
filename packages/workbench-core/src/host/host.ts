@@ -8,6 +8,7 @@ import type { SystemPackage } from '../runtime/activate-system-package';
 import type { CaptureHost } from '../audition/capture';
 import type { DspQualityProgress } from './dsp-quality.ts';
 import type { ModuleManifest } from '../library/manifest.ts';
+import type { EditionKind } from '../edition/edition.ts';
 
 /** The emulator control RPC (`emu_call`): one protocol method of the controller (docs/CONTROL.md). */
 export interface EmuRpc {
@@ -120,10 +121,9 @@ export interface ImportedHost {
   remove(name: string): Promise<void>;
 }
 
-/** Which edition of the app runs (`app_edition`): a build feature, never a device. */
+/** Which edition of the app runs: a build feature, never a device (the edition's lists are edition/edition.ts). */
 export interface AppEdition {
-  /** The developer edition lists the repository's modules besides the imported ones. */
-  listsRepoModules: boolean;
+  kind: EditionKind;
 }
 
 /** The MIDI port the app opens through its Rust side (midir). One port at a time. */
@@ -307,7 +307,7 @@ export interface DspQualityReport {
 }
 
 export interface Host {
-  sessions?: import('./session.ts').SessionHost;
+  workspaces?: import('./workspace.ts').WorkspaceHost;
   symbols?: SymbolsHost;
   analyzer?: AnalyzerHost;
   dspCapture?: CaptureHost;

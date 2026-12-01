@@ -59,6 +59,26 @@ fn folder(handle: &Handle) -> Value {
 }
 
 #[test]
+fn card_device_folder_names_the_folder_a_load_builds_its_card_from() {
+    const DEVICE: &str = "dn2";
+    let dir = scratch("devfolder");
+    let (handle, join) = start(&dir, false);
+    let ask = |device: &str| handle.call("card.device_folder", json!({"device": device}));
+    // no folder, or a folder with nothing the card takes: no card is built from it
+    assert_eq!(ask(DEVICE).unwrap()["folder"], Value::Null);
+    let folder = dir.join("plus_drive").join(DEVICE);
+    fs::create_dir_all(&folder).unwrap();
+    assert_eq!(ask(DEVICE).unwrap()["folder"], Value::Null);
+    fs::create_dir_all(folder.join("digikit")).unwrap();
+    fs::write(folder.join("digikit/a.dkm"), b"x").unwrap();
+    assert_eq!(ask(DEVICE).unwrap()["folder"], folder.display().to_string());
+    assert!(ask("../x").is_err());
+    drop(handle);
+    join.join().unwrap();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn each_device_mirrors_to_its_own_folder() {
     let Some((dt2, dn2)) = images() else { return };
     let dir = scratch("own");

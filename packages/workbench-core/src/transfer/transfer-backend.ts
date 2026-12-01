@@ -46,6 +46,22 @@ import type { WasmSource } from '../wasm-source';
 import { compileTicked } from './compile-ticked.ts';
 import type { LibraryFile, TransferEnv } from './env';
 import { addToBootSelection, type BootSelectionResult } from './boot-selection';
+
+/** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
+function sleepOrAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const done = () => {
+      clearTimeout(timer);
+      reject(signal!.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', done);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', done, { once: true });
+  });
+}
 import { targetLabel, type TargetApp } from './target';
 
 /** What an install did: the modules whose bytes were sent, the modules verified already on the card (same hash), and the modules refused by the service check. */
@@ -59,7 +75,7 @@ export interface InstallResult {
 
 export interface BackendDeps {
   env: TransferEnv;
-  target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session'>;
+  target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session' | 'emulatorSession'>;
   inventory: ReturnType<typeof createModuleInventory>;
   connection: Pick<ConnectionApp, 'asked' | 'noteConnection'>;
   /** Makes the needs reader from the app's wasm (default: patchkit.wasm in `DkNeeds`); a test gives a stub. */
@@ -84,7 +100,7 @@ export function createTransferBackend({
   runtimeIdentity = (info) => ({ version: info.runtime, fingerprint: info.svc_abi, fw: info.fw_id }),
   runtimeServices = new Set(RUNTIME_SERVICE_NAMES.map(nameHash)),
 }: BackendDeps) {
-  const { target, checkRuntime, session: running } = targetApp;
+  const { target, checkRuntime, session: running, emulatorSession } = targetApp;
   const { asked, noteConnection } = connection;
   let needsReader: Promise<NeedsLike> | undefined;
   /** What a .dkm takes of the device and whether it fits: patchkit.wasm's `pk_needs` and `pk_fit`, loaded once (a failed load is tried again at the next use). */
@@ -303,21 +319,32 @@ export function createTransferBackend({
     },
     /**
      * The Flash job's share, once the flashed runtime answers (it may still be booting: asked again for about a minute): the services the modules on
-     * the card need are replaced, the unused ones deleted (`refreshServices`). Nothing happens without services in the library.
+     * the card need are replaced, the unused ones deleted (`refreshServices`); `where` picks the selected target or the emulator. Nothing happens without services in the library.
      */
-    async refreshServices(device: string, onEvent: (e: TransferEvent) => void): Promise<string[]> {
+    async refreshServices(
+      device: string,
+      onEvent: (e: TransferEvent) => void,
+      where: 'device' | 'emulator' = 'device',
+      signal?: AbortSignal,
+    ): Promise<string[]> {
       const deps = await installDeps(device);
       if (!deps) return [];
       let last: unknown;
       for (let i = 0; i < 30; i++) {
+        signal?.throwIfAborted();
         try {
-          const { s, info } = await opened();
-          const library = await loadLibrary(info.port);
+          // the emulator's own session whatever the selected target is (the Provisioner runs after the emulator's boot)
+          const { s, port } =
+            where === 'emulator'
+              ? { s: await emulatorSession(), port: device }
+              : await opened().then((o) => ({ s: o.s, port: o.info.port }));
+          const library = await loadLibrary(port);
           return await asked(() => refreshServices(s, deps, library, onEvent));
         } catch (e) {
           if (isCancelled(e)) throw e;
           last = e;
-          await new Promise((r) => setTimeout(r, 2000));
+          signal?.throwIfAborted();
+          await sleepOrAbort(2000, signal);
         }
       }
       throw last;

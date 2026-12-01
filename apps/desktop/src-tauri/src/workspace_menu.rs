@@ -4,10 +4,10 @@ use tauri::{
 };
 
 const ACTIONS: &[(&str, &str, &str)] = &[
-    ("new", "New Session…", "CmdOrCtrl+N"),
-    ("open", "Open Session…", "CmdOrCtrl+O"),
-    ("save", "Save Session", "CmdOrCtrl+S"),
-    ("save-as", "Save Session As…", "CmdOrCtrl+Shift+S"),
+    ("new", "New Workspace…", "CmdOrCtrl+N"),
+    ("open", "Open Workspace…", "CmdOrCtrl+O"),
+    ("save", "Save Workspace", "CmdOrCtrl+S"),
+    ("save-as", "Save Workspace As…", "CmdOrCtrl+Shift+S"),
 ];
 
 fn file_menu(menu: &Menu<tauri::Wry>) -> tauri::Result<Option<Submenu<tauri::Wry>>> {
@@ -23,7 +23,7 @@ pub(crate) fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let items = ACTIONS
         .iter()
         .map(|(id, title, keys)| {
-            MenuItemBuilder::with_id(format!("session-{id}"), *title)
+            MenuItemBuilder::with_id(format!("workspace-{id}"), *title)
                 .accelerator(*keys)
                 .enabled(false)
                 .build(app)
@@ -45,7 +45,7 @@ pub(crate) fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 #[tauri::command]
-pub(crate) async fn session_set_actions_enabled(
+pub(crate) async fn workspace_set_actions_enabled(
     app: AppHandle,
     enabled: bool,
 ) -> Result<(), String> {
@@ -55,10 +55,10 @@ pub(crate) async fn session_set_actions_enabled(
         .ok_or("Workbench File menu not installed")?;
     for (id, _, _) in ACTIONS {
         let item = file
-            .get(&format!("session-{id}"))
-            .ok_or("session action not installed")?;
+            .get(&format!("workspace-{id}"))
+            .ok_or("workspace action not installed")?;
         item.as_menuitem()
-            .ok_or("unexpected session menu item")?
+            .ok_or("unexpected workspace menu item")?
             .set_enabled(enabled)
             .map_err(|e| e.to_string())?;
     }
@@ -66,7 +66,7 @@ pub(crate) async fn session_set_actions_enabled(
 }
 
 pub(crate) fn dispatch(app: &AppHandle, event: tauri::menu::MenuEvent) {
-    if let Some(action) = event.id().as_ref().strip_prefix("session-") {
-        let _ = app.emit_to("main", "workbench-session-action", action);
+    if let Some(action) = event.id().as_ref().strip_prefix("workspace-") {
+        let _ = app.emit_to("main", "workbench-workspace-action", action);
     }
 }

@@ -3,21 +3,30 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { DkError } from '@digi/dk-session';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
-import { entries, summaryOf, waitForRuntime } from '../src/default-modules-data.ts';
+import { createEdition } from '@digi/workbench-core/edition/edition.ts';
+import { entries, summaryOf, supportsDevice, supportsIn, waitForRuntime } from '../src/default-modules-data.ts';
 
-test('every runtime device file lists digikit/debug first, and each entry has the summary of its module.toml', () => {
+test('the developer edition lists digikit/debug then digikit/remote, each with the summary of its module.toml; the user edition lists none', () => {
+  const developer = createEdition('developer', supportsDevice);
   for (const device of registry.runtimeIds) {
-    const list = entries(device);
+    const list = entries(developer, device);
     assert.deepEqual(
       list.map((e) => e.id),
-      registry.get(device).defaultModules,
+      ['digikit/debug', 'digikit/remote'],
     );
-    assert.equal(list[0]!.id, 'digikit/debug');
     assert.match(list[0]!.summary, /log/);
-    for (const e of list.slice(1)) assert.equal(e.id, 'digikit/remote');
-    for (const e of list.slice(1)) assert.match(e.summary, /USB MIDI/);
+    assert.match(list[1]!.summary, /USB MIDI/);
+    assert.deepEqual(entries(createEdition('user', supportsDevice), device), []);
   }
-  assert.deepEqual(entries('st1'), []);
+  assert.deepEqual(entries(developer, 'st1'), [], 'a device no module names gets none');
+});
+
+test('supportsIn: a module runs on the devices of its ports, on any with no ports, and an unknown module is left to the install', () => {
+  const texts = ['[module]\nid = "x/one"\nports = ["dt2-1.17", "dn2-1.12"]\n', '[module]\nid = "x/any"\n'];
+  assert.equal(supportsIn(texts, 'x/one', 'dn2'), true);
+  assert.equal(supportsIn(texts, 'x/one', 'st'), false);
+  assert.equal(supportsIn(texts, 'x/any', 'st'), true);
+  assert.equal(supportsIn(texts, 'x/none', 'st'), true);
 });
 
 test('summaryOf finds a module by id and says nothing for an unknown one', () => {

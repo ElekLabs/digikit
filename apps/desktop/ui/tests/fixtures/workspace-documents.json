@@ -1,0 +1,93 @@
+{
+  "documents": {
+    "v1": {
+      "schema": "dk.session/1",
+      "id": "one",
+      "name": "Old",
+      "firmware": {
+        "path": "/firmware.syx",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "device": "dn2",
+        "runtime": true,
+        "dsp": false,
+        "imageSha256": null
+      },
+      "checkpoint": null,
+      "attachments": []
+    },
+    "legacy2": {
+      "schema": "dk.session/2",
+      "id": "two",
+      "name": "Legacy",
+      "firmware": {
+        "path": "/firmware.syx",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "device": "dn2",
+        "runtime": true,
+        "dsp": false,
+        "imageSha256": null
+      },
+      "target": {
+        "kind": "device",
+        "device": "dn2",
+        "port": "Digitone II"
+      },
+      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "attachments": []
+    },
+    "current": {
+      "schema": "dk.workspace/2",
+      "id": "three",
+      "name": "New",
+      "firmware": {
+        "path": "/firmware.syx",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "device": "dn2",
+        "runtime": true,
+        "dsp": false,
+        "imageSha256": null
+      },
+      "target": {
+        "kind": "device",
+        "device": "dn2",
+        "port": "Digitone II"
+      },
+      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "attachments": [],
+      "origin": "built"
+    }
+  },
+  "expect": {
+    "v1": {
+      "name": "Old",
+      "target": {
+        "kind": "emulator"
+      },
+      "checkpoint": null,
+      "schema": "dk.workspace/2",
+      "origin": "imported"
+    },
+    "legacy2": {
+      "name": "Legacy",
+      "target": {
+        "kind": "device",
+        "device": "dn2",
+        "port": "Digitone II"
+      },
+      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema": "dk.workspace/2",
+      "origin": "imported"
+    },
+    "current": {
+      "name": "New",
+      "target": {
+        "kind": "device",
+        "device": "dn2",
+        "port": "Digitone II"
+      },
+      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema": "dk.workspace/2",
+      "origin": "built"
+    }
+  }
+}

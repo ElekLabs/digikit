@@ -106,7 +106,7 @@ const opts = {
 };
 // the offline group takes these several times
 const REPEATED = new Set(['map', 'load', 'dsp-base', 'analyse', 'model', 'case', 'comparison']);
-const OFFLINE = ['addrmap', 'module', 'profile', 'audio', 'session'];
+const OFFLINE = ['addrmap', 'module', 'profile', 'audio', 'workspace', 'session'];
 const words = [];
 let explicitMidiPort = false;
 for (let i = 0; i < args.length; i++) {
@@ -276,7 +276,10 @@ const AUDIO = words[0] === 'audio' || (words[0] === 'module' && ['render', 'qual
 if (opts.help) {
   if (!AUDIO && !TARGET_TEST) console.log(usage);
   if (!words.length || words[0] === 'profile') console.log('wb profile report FILE [--format json]');
-  if (!words.length || words[0] === 'session') console.log('wb session inspect FOLDER_OR_SESSION_JSON [--format json]');
+  if (!words.length || words[0] === 'workspace' || words[0] === 'session')
+    console.log(
+      'wb workspace inspect FOLDER_OR_WORKSPACE_JSON [--format json]  (session is the older name of workspace)',
+    );
   if (AUDIO || !words.length || (words[0] === 'module' && !TARGET_TEST))
     console.log((await import('./wb_audio.mjs')).audioUsage);
   if (!words.length || words[0] === 'module') {
@@ -672,9 +675,9 @@ if (SPANS) {
 } else if (AUDIO) {
   const { audioCommand } = await import('./wb_audio.mjs');
   status = await audioCommand({ cmd, sub, rest, opts, fail });
-} else if (cmd === 'session') {
-  const { sessionCommand } = await import('./wb_session.mjs');
-  status = await sessionCommand({ sub, rest, opts, fail });
+} else if (cmd === 'workspace' || cmd === 'session') {
+  const { workspaceCommand } = await import('./wb_workspace.mjs');
+  status = await workspaceCommand({ sub, rest, opts, fail });
 } else if (OFFLINE.includes(cmd)) {
   status = await profCommand({ cmd, sub, rest, opts, root, fail });
 } else if (cmd === 'ports') {

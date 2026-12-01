@@ -1,16 +1,16 @@
 import { For, Show, untrack } from 'solid-js';
-import type { createWorkspaceSession } from './workspace-session';
-import './session-menu.css';
+import type { createWorkspace } from './workspace';
+import './workspace-menu.css';
 
-export default function SessionMenu(props: {
-  session: ReturnType<typeof createWorkspaceSession>;
+export default function WorkspaceMenu(props: {
+  workspace: ReturnType<typeof createWorkspace>;
   ref?: (node: HTMLDetailsElement) => void;
 }) {
-  const s = untrack(() => props.session);
+  const s = untrack(() => props.workspace);
   return (
-    <details class="workbench-session" ref={props.ref}>
+    <details class="workbench-workspace" ref={props.ref}>
       <summary title={s.name()}>
-        Session <span class="session-name">{s.name()}</span>
+        Workspace <span class="workspace-name">{s.name()}</span>
         <Show when={s.card()}>
           <span title="Working card changes are saved only on request">· Working</span>
         </Show>
@@ -18,9 +18,9 @@ export default function SessionMenu(props: {
           <span>· Not mounted</span>
         </Show>
       </summary>
-      <section class="workbench-session-menu" aria-label="Session">
-        <div class="session-actions">
-          <button disabled={s.disabled()} onClick={() => void s.newSession()}>
+      <section class="workbench-workspace-menu" aria-label="Workspace">
+        <div class="workspace-actions">
+          <button disabled={s.disabled()} onClick={() => void s.newWorkspace()}>
             New…
           </button>
           <button disabled={s.disabled()} onClick={() => void s.open()}>
@@ -44,8 +44,8 @@ export default function SessionMenu(props: {
           </label>
         </Show>
         <Show when={s.draft()}>
-          <p>Choose firmware and a card for this session, or use Save As to copy the mounted emulator card.</p>
-          <div class="session-actions">
+          <p>Choose firmware and a card for this workspace, or use Save As to copy the mounted emulator card.</p>
+          <div class="workspace-actions">
             <button disabled={s.disabled()} onClick={() => void s.create('image')}>
               Use card image…
             </button>
@@ -61,7 +61,7 @@ export default function SessionMenu(props: {
                 {saved().document.firmware.device.toUpperCase()} · DSP {saved().document.firmware.dsp ? 'on' : 'off'} ·{' '}
                 {saved().document.checkpoint ? 'Saved checkpoint' : 'Imported card'}
               </p>
-              <div class="session-actions">
+              <div class="workspace-actions">
                 <Show
                   when={s.card()}
                   fallback={
@@ -97,7 +97,7 @@ export default function SessionMenu(props: {
           )}
         </Show>
         <Show when={s.recent().length}>
-          <h4>Recent sessions</h4>
+          <h4>Recent workspaces</h4>
           <For each={s.recent()}>
             {(entry) => (
               <button title={entry.root} disabled={s.disabled()} onClick={() => void s.open(entry.root)}>

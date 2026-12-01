@@ -8,7 +8,7 @@ import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
 import type { TransferRun } from '@digi/workbench-core/transfer/env.ts';
 import type { CardFolder, OverlayReset } from './card-core.ts';
 import { shortFolder } from './card-core.ts';
-import type { RuntimeEvent } from '@digi/dk-session';
+import { E_CONTRACT, type RuntimeEvent } from '@digi/dk-session';
 
 /** What the app logs about itself. */
 export const APP_SOURCES = ['reload', 'build', 'firmware', 'card', 'transfer', 'library', 'reset'] as const;
@@ -425,4 +425,12 @@ export function healthChanges(prev: Health, now: HealthReading): { health: Healt
     health.halted = h;
   }
   return { health, entries };
+}
+
+/** The Log line for modules that a used card has but the runtime refused as built for another runtime (E_CONTRACT); undefined when none. */
+export function contractLine(states: { name: string; result: number }[]): string | undefined {
+  const names = states.filter((m) => m.result === E_CONTRACT).map((m) => m.name.replace(/\.dkm$/, ''));
+  return names.length
+    ? `${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} built for another runtime: Rebuild modules on this card (Transfer, Modules).`
+    : undefined;
 }

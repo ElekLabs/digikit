@@ -22,7 +22,7 @@ import {
   onMount,
   untrack,
 } from 'solid-js';
-import { emulatedClock, emuMidiSink, type EmuStatus } from '@digi/dk-session';
+import { emulatedClock, emuMidiSink, RuntimeEvents, type EmuStatus } from '@digi/dk-session';
 import CopyErrorButton from '@digi/workbench-core/ui/components/CopyErrorButton.tsx';
 import ModulePageView from '@digi/workbench-core/ui/module-ui/ModulePageView.tsx';
 import { hasModuleEntry } from '@digi/workbench-core/module-ui/module-page-tabs.ts';
@@ -44,8 +44,12 @@ import { bootingStatus } from './boot-core';
 import { createBootMonitor } from './boot-monitor';
 import { bumpCardRefresh, cardRefresh } from './card-state';
 import CardPanel from './CardPanel';
-import SessionMenu from './SessionMenu';
-import { createWorkspaceSession } from './workspace-session';
+import WorkspaceMenu from './WorkspaceMenu';
+import { modulesLoaded } from './emulator/modules-loaded';
+import { createWorkspace } from './workspace';
+import { createWorkspaces } from './workspaces';
+import { createWorkspaceConfirm } from './workspace-confirm';
+import WorkspaceConfirm from './WorkspaceConfirm';
 import { connectionView } from '@digi/workbench-core/transfer/connection-core.ts';
 import { targetLabel } from '@digi/workbench-core/transfer/target.ts';
 import { createTargetHealth } from './target-health';
@@ -86,7 +90,7 @@ import { audioProcessorLabel, dspLine } from './dsp-core';
 import { running as flashRunning } from '@digi/workbench-core/firmware/firmware-core.ts';
 import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';
 import FirmwareToolbar from './emulator/FirmwareToolbar';
-import { bindSessionMenu } from './emulator/session-menu-actions';
+import { bindWorkspaceMenu } from './emulator/workspace-menu-actions';
 import Navigation from './shell/Navigation';
 import StatusBar from './shell/StatusBar';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
@@ -229,9 +233,15 @@ export default function WorkbenchShell(
       read: fw.env.systemPackage,
       session: emulatorSession,
     },
-    defaults: { tickedFor: fw.defaults.tickedFor, install: fw.env.defaultModules!.install },
+    workspaces: () => workspace,
+    modulesLoaded: async () => {
+      const session = await emulatorSession();
+      return modulesLoaded(session, new RuntimeEvents(session, session.clock));
+    },
+    installer: fw.defaults.installer,
+    ticked: fw.defaults.tickedFor,
+    refreshServices: (device, stop) => app.backend.refreshServices(device, () => {}, 'emulator', stop),
     logWriter,
-    page,
     showSnapshot: (snapshot) => live?.show(snapshot),
     releaseHeldKeys: () => live?.releaseAll(),
     setError,
@@ -479,29 +489,40 @@ export default function WorkbenchShell(
     showProfile();
     showCaptureControls(capture.dsp ? 'DSP blocks' : capture.trace ? 'Timeline' : 'Spans');
   };
-  const sessionHost = untrack(() => props.host.sessions);
-  const workspaceSession =
-    sessionHost &&
-    createWorkspaceSession({
-      host: sessionHost,
+  const workspaceHost = untrack(() => props.host.workspaces);
+  const workspaceConfirm = createWorkspaceConfirm();
+  const workspaces = workspaceHost && createWorkspaces({ storage: app.storage, host: workspaceHost });
+  const workspace =
+    workspaceHost &&
+    workspaces &&
+    createWorkspace({
+      host: workspaceHost,
       pickFirmware: (start) => props.host.emu.pickSyx(start),
       firmware,
-      storage: app.storage,
+      workspaces,
       selectEmulator: () => app.target.selectTarget({ kind: 'emulator' }),
-      confirm: (message) => window.confirm(message),
+      selectTarget: app.target.selectTarget,
+      target: {
+        current: app.target.target,
+        device: () => {
+          const state = app.connection.connection();
+          return state.state === 'connected' ? state.device.id : undefined;
+        },
+      },
+      confirm: workspaceConfirm.ask,
       blocked: () => busy('target') || busy('emulator') || !!spanRecording()?.running(),
       openCapture,
       clearCapture: savedPerformance.returnToLive,
     });
-  let sessionMenu: HTMLDetailsElement | undefined;
-  const sessionPaneVisible = () => page() === 'run' && isEmulator() && !app.target.switching();
-  if (workspaceSession && sessionHost && untrack(() => props.host.emu.inApp())) {
-    bindSessionMenu({
-      host: sessionHost,
-      actions: workspaceSession,
-      enabled: () => sessionPaneVisible() && !workspaceSession.disabled(),
+  let workspaceMenu: HTMLDetailsElement | undefined;
+  const workspacePaneVisible = () => page() === 'run' && isEmulator() && !app.target.switching();
+  if (workspace && workspaceHost && untrack(() => props.host.emu.inApp())) {
+    bindWorkspaceMenu({
+      host: workspaceHost,
+      actions: workspace,
+      enabled: () => workspacePaneVisible() && !workspace.disabled(),
       reveal: () => {
-        if (sessionMenu) sessionMenu.open = true;
+        if (workspaceMenu) workspaceMenu.open = true;
       },
       report: setError,
     });
@@ -807,9 +828,14 @@ export default function WorkbenchShell(
             <FirmwareToolbar
               firmware={firmware}
               hidden={!isEmulator()}
-              sessionMenu={
-                <Show when={sessionPaneVisible() && workspaceSession}>
-                  {(session) => <SessionMenu session={session()} ref={(node) => (sessionMenu = node)} />}
+              workspaceMenu={
+                <Show when={workspacePaneVisible() && workspace}>
+                  {(current) => (
+                    <>
+                      <WorkspaceMenu workspace={current()} ref={(node) => (workspaceMenu = node)} />
+                      <WorkspaceConfirm confirm={workspaceConfirm} />
+                    </>
+                  )}
                 </Show>
               }
               device={device()}
@@ -857,7 +883,7 @@ export default function WorkbenchShell(
                     savedCapture={savedPerformance.current()}
                     showCaptureControls={showCaptureControls}
                     openCapture={() => captureInput?.click()}
-                    captureContext={workspaceSession?.captureContext}
+                    captureContext={workspace?.captureContext}
                     collectSpans={performanceOpen() && source.target.kind !== 'none'}
                     profileGeneration={isEmulator() ? emulatorGeneration() : 1}
                     onSpanRecording={setSpanRecording}
@@ -926,9 +952,9 @@ export default function WorkbenchShell(
             audition={audition()}
             fixtureEmulator={isEmulator()}
             fixtureDevice={emulatorLoaded() ? status()?.device : undefined}
-            session={workspaceSession?.dspSession()}
-            sessionBusy={workspaceSession?.disabled()}
-            saveDsp={workspaceSession?.saveDsp}
+            workspace={workspace?.dspWorkspace()}
+            workspaceBusy={workspace?.disabled()}
+            saveDsp={workspace?.saveDsp}
             openTransfer={() => setPage('transfer')}
           />
           <Show when={page() === 'transfer'}>

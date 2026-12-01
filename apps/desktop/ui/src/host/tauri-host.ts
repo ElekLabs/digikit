@@ -8,7 +8,14 @@ import { createFirmwareSymbols } from '../firmware-symbols';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
+import { readWorkspaceDocument, type SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import type { EmuRpc, Host, SymbolImageMap, SymbolRelease } from '@digi/workbench-core/host/host.ts';
+
+const migrated = (workspace: SavedWorkspace): SavedWorkspace => ({
+  ...workspace,
+  document: readWorkspaceDocument(workspace.document),
+});
+const read = async (pending: Promise<SavedWorkspace>) => migrated(await pending);
 
 const timeout = (ms: number) => ({ timeoutMs: Math.max(1, Math.round(ms)) });
 
@@ -33,10 +40,10 @@ export function createTauriHost(): Host {
     invoke('dsp_check_takes', new TextEncoder().encode(JSON.stringify(takeCheckRequest(checks, takes))));
   // Catalog requests stay ordered across tab unmounts so an older request cannot replace the active frame.
   let catalogTail = Promise.resolve();
-  let sessionMenuTail = Promise.resolve();
-  function setSessionActionsEnabled(enabled: boolean) {
-    const result = sessionMenuTail.then(() => invoke<void>('session_set_actions_enabled', { enabled }));
-    sessionMenuTail = result.catch(() => {});
+  let workspaceMenuTail = Promise.resolve();
+  function setWorkspaceActionsEnabled(enabled: boolean) {
+    const result = workspaceMenuTail.then(() => invoke<void>('workspace_set_actions_enabled', { enabled }));
+    workspaceMenuTail = result.catch(() => {});
     return result;
   }
   function catalogFrame(path: string, sha256: string, entry?: number) {
@@ -49,20 +56,31 @@ export function createTauriHost(): Host {
   }
   return {
     rpc,
-    sessions: {
-      onAction: (receive) => listen<string>('workbench-session-action', ({ payload }) => receive(payload)),
-      setActionsEnabled: setSessionActionsEnabled,
-      pick: (kind, name) => invoke('session_pick', { kind, name }),
-      open: (file) => invoke('session_open', { file }),
-      create: (input) => invoke('session_create', { input }),
-      mount: (root, firmware) => invoke('session_mount', { root, firmware }),
-      release: (card) => invoke('session_release', { card }),
-      save: (root, card, name) => invoke('session_save', { root, card, name }),
-      saveDsp: (root, module, source) => invoke('session_save_dsp', { root, module, source }),
-      preserve: (card) => invoke('session_preserve', { card }),
-      attach: (root, source) => invoke('session_attach', { root, source }),
-      readCapture: (root, path) => invoke('session_read_capture', { root, path }),
-      openAttachment: (root, path) => invoke('session_open_attachment', { root, path }),
+    workspaces: {
+      onAction: (receive) => listen<string>('workbench-workspace-action', ({ payload }) => receive(payload)),
+      setActionsEnabled: setWorkspaceActionsEnabled,
+      pick: (kind, name) => invoke('workspace_pick', { kind, name }),
+      open: (file) => read(invoke('workspace_open', { file })),
+      create: (input) => read(invoke('workspace_create', { input })),
+      mount: async (root, firmware) => {
+        const [workspace, card] = await invoke<[SavedWorkspace, string]>('workspace_mount', { root, firmware });
+        return [migrated(workspace), card];
+      },
+      release: (card) => invoke('workspace_release', { card }),
+      save: (root, card, name) => read(invoke('workspace_save', { root, card, name })),
+      saveDsp: (root, module, source) => read(invoke('workspace_save_dsp', { root, module, source })),
+      preserve: (card) => invoke('workspace_preserve', { card }),
+      slotRoot: () => invoke('workspace_slot_root'),
+      createUnsaved: (input) => read(invoke('workspace_create_unsaved', { input })),
+      digest: (card) => invoke('workspace_card_digest', { card }),
+      track: (root, card) => invoke('workspace_track', { root, card }),
+      setRuntime: (root, runtime) => read(invoke('workspace_set_runtime', { root, runtime })),
+      setDsp: (root, dsp) => read(invoke('workspace_set_dsp', { root, dsp })),
+      setTarget: (root, target) => read(invoke('workspace_set_target', { root, target })),
+      refollow: (root) => read(invoke('workspace_refollow', { root })),
+      attach: (root, source) => read(invoke('workspace_attach', { root, source })),
+      readCapture: (root, path) => invoke('workspace_read_capture', { root, path }),
+      openAttachment: (root, path) => invoke('workspace_open_attachment', { root, path }),
     },
     symbols: createFirmwareSymbols(localStorageKeyValue(), {
       pick: (kind) => invoke<string | null>('symbols_pick', { kind }),
@@ -134,7 +152,10 @@ export function createTauriHost(): Host {
       keep: (name, bytes) => invoke('imported_keep', bytes, { headers: { 'x-name': encodeURIComponent(name) } }),
       remove: (name) => invoke('imported_remove', { name }),
     },
-    edition: () => invoke('app_edition'),
+    // the Rust side reports the build feature (`repo-modules`): the developer edition
+    edition: async () => ({
+      kind: (await invoke<{ listsRepoModules: boolean }>('app_edition')).listsRepoModules ? 'developer' : 'user',
+    }),
     ports: {
       audio: {
         inputs: () => invoke('remote_audio_inputs'),

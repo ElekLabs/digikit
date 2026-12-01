@@ -32,7 +32,7 @@ type ToolbarFirmware = Pick<
 export default function FirmwareToolbar(props: {
   firmware: ToolbarFirmware;
   hidden: boolean;
-  sessionMenu?: JSX.Element;
+  workspaceMenu?: JSX.Element;
   device: string;
   busy: boolean;
   reloadKey: string;
@@ -76,7 +76,7 @@ export default function FirmwareToolbar(props: {
   return (
     <header class="page-head emu-head" hidden={props.hidden}>
       <h2>Emulator</h2>
-      {props.sessionMenu}
+      {props.workspaceMenu}
       <span class="file-chip" title={fileLabel()}>
         <button
           type="button"

@@ -1,9 +1,9 @@
-.workbench-session {
+.workbench-workspace {
   position: relative;
   min-width: 0;
 }
 
-.workbench-session summary {
+.workbench-workspace summary {
   cursor: pointer;
   background: var(--panel);
   color: var(--ink);
@@ -17,11 +17,11 @@
   white-space: nowrap;
 }
 
-.workbench-session .session-name {
+.workbench-workspace .workspace-name {
   margin-inline: 0.4rem;
 }
 
-.workbench-session-menu {
+.workbench-workspace-menu {
   position: absolute;
   z-index: 50;
   top: calc(100% + 0.8rem);
@@ -38,21 +38,35 @@
   white-space: normal;
 }
 
-.workbench-session-menu .session-actions {
+.workbench-workspace-menu .workspace-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem;
 }
 
-.workbench-session-menu button,
-.workbench-session-menu label {
+.workbench-workspace-menu button,
+.workbench-workspace-menu label {
   margin-block: 0.2rem;
 }
 
-.workbench-session-menu label {
+.workbench-workspace-menu label {
   display: block;
 }
 
-.workbench-session-menu :is(p, h4) {
+.workbench-workspace-menu :is(p, h4) {
   margin-block: 0.5rem 0.25rem;
+}
+
+.workspace-confirm {
+  position: fixed;
+  z-index: 60;
+  top: 3.2rem;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  width: min(26rem, 80vw);
+  padding: 0.8rem 1rem;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }

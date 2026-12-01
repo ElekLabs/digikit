@@ -8,8 +8,13 @@ use tempfile::NamedTempFile;
 
 use super::dsp::Dsp;
 
-const SCHEMA: &str = "dk.session/1";
-pub(super) const MANIFEST: &str = "session.json";
+const SCHEMA: &str = "dk.workspace/2";
+/// The names of the format before the rename (the first was written with no target, the second with one). They are read, never written.
+const LEGACY_SCHEMA_V1: &str = "dk.session/1";
+const LEGACY_SCHEMA_V2: &str = "dk.session/2";
+pub(super) const MANIFEST: &str = "workspace.json";
+/// The manifest of a folder written before the rename; it moves to `MANIFEST` at the next save.
+pub(super) const LEGACY_MANIFEST: &str = "session.json";
 pub(super) const BASE: &str = "card/base.img";
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -21,6 +26,29 @@ pub(super) struct Firmware {
     pub(super) runtime: bool,
     pub(super) dsp: bool,
     pub(super) image_sha256: Option<String>,
+}
+
+/// Where the card came from: built by the app (an empty card, or the device's folder) or imported by the user (an image, a folder, a
+/// command-line card, a live card). Only a built card that has no checkpoint yet is fresh: the default modules go on it once.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Origin {
+    Built,
+    /// A document from before the field has a card nobody built here.
+    #[default]
+    Imported,
+}
+
+/// What the workspace talks to: the emulator, or a device on a MIDI port.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum Target {
+    #[default]
+    Emulator,
+    Device {
+        device: String,
+        port: String,
+    },
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -38,6 +66,10 @@ pub(super) struct Document {
     pub(super) id: String,
     pub(super) name: String,
     pub(super) firmware: Firmware,
+    #[serde(default)]
+    pub(super) target: Target,
+    #[serde(default)]
+    pub(super) origin: Origin,
     pub(super) checkpoint: Option<String>,
     #[serde(default)]
     pub(super) attachments: Vec<Attachment>,
@@ -46,12 +78,14 @@ pub(super) struct Document {
 }
 
 impl Document {
-    pub(super) fn new(id: String, name: String, firmware: Firmware) -> Self {
+    pub(super) fn new(id: String, name: String, firmware: Firmware, origin: Origin) -> Self {
         Self {
             schema: SCHEMA.into(),
             id,
             name,
             firmware,
+            target: Target::Emulator,
+            origin,
             checkpoint: None,
             attachments: Vec::new(),
             dsp: None,
@@ -59,9 +93,20 @@ impl Document {
     }
 
     pub(super) fn open(root: &Path) -> Result<Self, String> {
-        let file = asset(root, MANIFEST)?;
-        let doc: Self =
-            serde_json::from_reader(fs::File::open(&file).map_err(problem)?).map_err(problem)?;
+        let file = asset(root, MANIFEST).or_else(|_| asset(root, LEGACY_MANIFEST))?;
+        Self::parse(&fs::read(&file).map_err(problem)?)
+    }
+
+    /// Read a document; the legacy names and version 1 migrate on the way in.
+    pub(super) fn parse(bytes: &[u8]) -> Result<Self, String> {
+        let mut doc: Self = serde_json::from_slice(bytes).map_err(problem)?;
+        // A version 1 document has no target: it is the emulator. It is written as `dk.workspace/2` from the next save.
+        if doc.schema == LEGACY_SCHEMA_V1 {
+            doc.schema = SCHEMA.into();
+            doc.target = Target::Emulator;
+        } else if doc.schema == LEGACY_SCHEMA_V2 {
+            doc.schema = SCHEMA.into();
+        }
         if doc.schema != SCHEMA
             || doc.id.is_empty()
             || !hash(&doc.firmware.sha256)
@@ -73,7 +118,7 @@ impl Document {
             || doc.checkpoint.as_deref().is_some_and(|v| !hash(v))
             || doc.dsp.as_ref().is_some_and(|v| !v.valid())
         {
-            return Err("not a supported Workbench session".into());
+            return Err("not a supported Workbench workspace".into());
         }
         Ok(doc)
     }
@@ -81,7 +126,10 @@ impl Document {
     pub(super) fn publish(&self, root: &Path) -> Result<(), String> {
         let mut bytes = serde_json::to_vec_pretty(self).map_err(problem)?;
         bytes.push(b'\n');
-        atomic(root, MANIFEST, &bytes)
+        atomic(root, MANIFEST, &bytes)?;
+        // one manifest only: the legacy one is superseded
+        let _ = fs::remove_file(root.join(LEGACY_MANIFEST));
+        Ok(())
     }
 
     pub(super) fn overlay(&self, root: &Path) -> Result<Option<PathBuf>, String> {
@@ -106,12 +154,12 @@ fn hash(v: &str) -> bool {
 pub(super) fn asset(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let rel = Path::new(relative);
     if rel.as_os_str().is_empty() || !rel.components().all(|c| matches!(c, Component::Normal(_))) {
-        return Err("invalid session asset path".into());
+        return Err("invalid workspace asset path".into());
     }
     let path = root.join(rel).canonicalize().map_err(problem)?;
     if !path.starts_with(root) || !path.is_file() {
         return Err(format!(
-            "session asset is not a file inside the session: {relative}"
+            "workspace asset is not a file inside the workspace: {relative}"
         ));
     }
     Ok(path)
@@ -132,3 +180,6 @@ pub(super) fn atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String>
 pub(super) fn problem(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
+
+#[cfg(test)]
+mod tests;

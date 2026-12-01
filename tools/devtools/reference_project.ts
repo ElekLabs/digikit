@@ -3,7 +3,7 @@ import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { SamplesBackend } from '../../packages/dk-session/src/samples.ts';
 import type { Registry } from '../../packages/devices/src/index.ts';
-import type { SessionDocument } from '../../packages/workbench-core/src/host/session.ts';
+import type { WorkspaceDocument } from '../../packages/workbench-core/src/host/workspace.ts';
 import { buildCardImage, plusdrivePath, systemPackagePath } from '../../packages/workbench-core/src/node/card-image.ts';
 import { firmwareDir } from '../../packages/workbench-core/src/node/stock-image.ts';
 import { delayReference as fixture } from '../../packages/workbench-core/src/reference/dt2-stock-delay.ts';
@@ -32,7 +32,7 @@ async function requireAsset(source: string, hint: string) {
   }
 }
 
-async function writeSession(options: ProjectOptions, destination: string, name: string) {
+async function writeWorkspace(options: ProjectOptions, destination: string, name: string) {
   const [id, version] = fixture.port.split('-');
   const { root } = options;
   const profile = options.registry.get(id!);
@@ -56,7 +56,7 @@ async function writeSession(options: ProjectOptions, destination: string, name: 
     })),
   );
   await mkdir(path.dirname(destination), { recursive: true });
-  await mkdir(destination); // Reserve a new folder. Never reuse a session or its card.
+  await mkdir(destination); // Reserve a new folder. Never reuse a workspace or its card.
   await buildCardImage({
     root,
     device: profile.id,
@@ -71,8 +71,8 @@ async function writeSession(options: ProjectOptions, destination: string, name: 
   const attachment = `attachments/${fixture.fixture}`;
   await mkdir(path.join(destination, 'attachments'));
   await writeFile(path.join(destination, attachment), options.wav, { flag: 'wx' });
-  const document: SessionDocument = {
-    schema: 'dk.session/1',
+  const document: WorkspaceDocument = {
+    schema: 'dk.workspace/2',
     id: randomUUID(),
     name,
     firmware: {
@@ -83,18 +83,19 @@ async function writeSession(options: ProjectOptions, destination: string, name: 
       dsp: true,
       imageSha256: null,
     },
+    target: { kind: 'emulator' },
     checkpoint: null,
     attachments: [{ name: fixture.fixture, kind: 'audio', path: attachment }],
   };
-  const session = path.join(destination, 'session.json');
-  await writeFile(session, json(document), { flag: 'wx' });
-  return session;
+  const manifest = path.join(destination, 'workspace.json');
+  await writeFile(manifest, json(document), { flag: 'wx' });
+  return manifest;
 }
 
 export async function prepareProject(options: ProjectOptions) {
   const name = options.name?.trim() || (options.emulator ? fixture.project.name : undefined);
   if (!name) throw new Error('Name the hardware scratch project with --scratch-project NAME.');
-  if (options.emulator && !options.output) throw new Error('Choose a new Workbench session folder with --out DIR.');
+  if (options.emulator && !options.output) throw new Error('Choose a new Workbench workspace folder with --out DIR.');
   if (!options.emulator && options.firmware)
     throw new Error('--firmware selects the stock file for the emulator only.');
   if (hash(options.wav) !== fixture.fixtureSha256) throw new Error('The probe WAV does not match the project fixture.');
@@ -108,11 +109,11 @@ export async function prepareProject(options: ProjectOptions) {
     fixture: { file: fixture.fixture, sha256: fixture.fixtureSha256, ...fixture.project },
   } as const;
   if (options.emulator) {
-    const session = await writeSession(options, destination!, name);
+    const workspace = await writeWorkspace(options, destination!, name);
     const result = {
       ...base,
       target: 'emulator' as const,
-      session,
+      workspace,
       setupRemaining: delayPanelSteps('seeded', name, fixture.fixture),
     };
     await writeFile(path.join(destination!, 'preparation.json'), json(result), { flag: 'wx' });

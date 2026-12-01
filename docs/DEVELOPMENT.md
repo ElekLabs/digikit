@@ -160,9 +160,9 @@ OK window and swaps the runtime; the toolbar shows "Building the card", "Booting
 II with the card (n%)" and "Card ready". The card and its ready state are cached by a hash of
 the firmware and the samples under `<run dir>/cards/<key>/` (default `out/native/run`), so the
 same folder restores in well under a second. It needs the DT2 ready inputs (`mise run emu:ready --
-dt2` once: the DSP image and `cold-idle.dsp` come from there). The app remembers the last card
-(`<run dir>/cards/last.json`) and mounts it again when a DT2 starts without `--card-image`, in
-well under a second; the toolbar shows "Samples: NAME (N files)", or "Choose samples to load a
+dt2` once: the DSP image and `cold-idle.dsp` come from there). The app keeps its card in the workspace
+session (the unsaved one, or a saved one) and opens the last session again at start when Auto-load
+firmware is ticked; the toolbar shows "Samples: NAME (N files)", or "Choose samples to load a
 folder of WAVs" when nothing is cached. The app holds no generated core: the launcher builds
 the core library of each device into the shared store (first time only, minutes) and passes it as
 `DIGI_SHARC_CORE_LIB_<DEV>` (`uv run python -m tools.devtools.verify_build cores` does the same by hand).
@@ -320,8 +320,8 @@ To record the same stock Delay test case on a running emulator or a USB device,
 use [the DT2 stock Delay reference](INSTRUMENTATION.md#replay-the-dt2-stock-delay-reference).
 
 To reuse an emulator card, firmware choice and captures, see
-[Workbench sessions](WORKBENCH-SESSIONS.md). Inspect a saved folder with
-`mise run wb:cli -- session inspect FOLDER`.
+[Workbench workspaces](WORKBENCH-WORKSPACES.md). Inspect a saved folder with
+`mise run wb:cli -- workspace inspect FOLDER`.
 
 For a repository move, capture and compare the [byte manifests](TESTING.md#byte-manifests-for-repository-moves).
 Before a refactor of targets, helpers or test files, write a [test ledger](TESTING.md#test-ledger) (`mise run test:ledger`, then `-- --after` and `-- --diff`) and diff it afterwards: no case may disappear unexplained.

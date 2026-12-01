@@ -1,5 +1,7 @@
 import { DefaultModuleError } from '@digi/workbench-core/firmware/default-modules-core.ts';
 import { createFirmwareApp } from '@digi/workbench-core/firmware/app.ts';
+import { createEdition } from '@digi/workbench-core/edition/edition.ts';
+import { entries, supportsDevice } from '../src/default-modules-data';
 import type { DesktopApps } from '../src/desktop-app';
 
 export function previewFirmware(apps: DesktopApps) {
@@ -9,7 +11,7 @@ export function previewFirmware(apps: DesktopApps) {
     {
       ...apps.firmware.env,
       defaultModules: {
-        entries: apps.firmware.env.defaultModules!.entries,
+        entries: (device) => entries(createEdition('developer', supportsDevice), device),
         async install(where, _device, ids, progress, _opts) {
           const wait = (ms: number) => new Promise((r) => setTimeout(r, defmods === 'slow' ? ms * 4 : ms));
           progress({ text: 'Waiting for the runtime to answer', done: 0, total: ids.length + 2 });

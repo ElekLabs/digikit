@@ -1294,6 +1294,12 @@ files)"; with nothing cached it shows "Choose samples to load a folder of WAVs".
 unchanged. Test: `packages/emulator/control/tests/card_load.rs`
 (`the_last_card_is_mounted_again_when_the_dt2_starts`).
 
+**[C]** The desktop no longer remembers a card: `last.json` and `Config::remember_card` are gone
+(only the desktop used them), and `card_load.rs` lost that test. Every run is a workspace and the
+workspace owns its card (`docs/WORKBENCH-WORKSPACES.md`). The unsaved workspace of a new run is built
+from the same folder `default_card` would choose (`card.device_folder`), or an empty card when there is
+none; a card given on the command line wins and counts as imported.
+
 ## `plus_drive/` folders: nested directories, plain files, extents, MmcFs slots (2026-10-16) **[D]**
 
 `packages/emulator/plusdrive` (`tree.rs`) builds an image from a folder; the contract is in

@@ -8,6 +8,8 @@ import { firmwarePort, midi as firmwareMidi } from './firmware-mock';
 import { emulator } from './tauri-mock';
 import { createPreviewSymbols } from './symbols-mock';
 import { createDesktopApps } from '../src/desktop-app';
+import { supportsDevice } from '../src/default-modules-data';
+import { resolveEdition } from '@digi/workbench-core/edition/host-edition.ts';
 import { previewHome } from './preview-home';
 import { createTauriHost } from '../src/host/tauri-host';
 import type { WorkbenchEnvironment } from '../src/workbench-environment';
@@ -22,7 +24,7 @@ import { previewLog } from './runtime-log-mock';
 import { createPreviewNames } from './runtime-names-mock';
 import { PARAMS, SAMPLES_ROOT, bindSimApp, control, sim } from './sim';
 
-export function createWorkbenchEnvironment(): WorkbenchEnvironment {
+export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment> {
   const query = new URLSearchParams(location.search);
   const transferFixture = PARAMS.some((name) => query.has(name)) || query.has('lib');
   const page = query.get('page') ?? (transferFixture ? 'transfer' : undefined);
@@ -50,7 +52,12 @@ export function createWorkbenchEnvironment(): WorkbenchEnvironment {
   const storage = localStorageKeyValue();
   if (sim.folder === 'none') storage.remove(SAMPLE_FOLDER_KEY);
   else storage.set(SAMPLE_FOLDER_KEY, SAMPLES_ROOT);
-  const apps = createDesktopApps(host, storage, previewSessions(stores, emulator.hasRuntime));
+  const apps = createDesktopApps(
+    host,
+    await resolveEdition(host, supportsDevice),
+    storage,
+    previewSessions(stores, emulator.hasRuntime),
+  );
   bindSimApp(apps.app);
   if (page === 'firmware') {
     apps.app.target.startOn({ kind: 'midi', port: firmwarePort });

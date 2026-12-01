@@ -120,7 +120,7 @@ Use `tests/listening.toml` when a different scene or FX settings make the module
   parameters across repeated comparisons. Mix a solo rig render over the
   generated kick and bass manually at a fixed gain and onset, or capture the
   same saved emulator project with the new track muted and active.
-  [Generated backing](../packages/sharc-rig-kit/src/listening-stems.ts) · [Saved sessions](WORKBENCH-SESSIONS.md)
+  [Generated backing](../packages/sharc-rig-kit/src/listening-stems.ts) · [Saved workspaces](WORKBENCH-WORKSPACES.md)
 
 On a running emulator with DSP audio, start a take with
 `mise run emu:ctl -- call pcm.tap action=capture path=ABSOLUTE_WAV_PATH`.
@@ -169,8 +169,8 @@ the declarative checks' observed values, expected tolerances and results.
 Repeat `--comparison FILE` to link the second source or additional route
 comparisons. Keep `quality.html` and `quality-media/` beside the report when
 moving it. In Workbench, go to **DSP**, choose **Open report folder** and
-select the output folder. With a saved session open and the report's module
-selected, choose **Save to session** to keep the report with that session.
+select the output folder. With a saved workspace open and the report's module
+selected, choose **Save to workspace** to keep the report with that workspace.
 Keep the shared conformance result and listening notes with the report.
 [Report a module's declarative DSP checks](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
 
@@ -289,7 +289,7 @@ The [SDK tracing guide](../sdk/README.md#tracing) shows where to read the
 log and fault steps. Marks compile out without `--trace`. Use normal packs
 for both sides of a cost comparison, and do not ship the traced pack.
 
-When profiling a musical check, boot a [saved emulator session](WORKBENCH-SESSIONS.md),
+When profiling a musical check, boot a [saved emulator workspace](WORKBENCH-WORKSPACES.md),
 load the same project and pattern, and run the same playback window for A and
 B. Record in Performance and save the `*.capture.json`. Open it offline
 in Profile or run `mise run wb:cli -- --format json profile report FILE`.

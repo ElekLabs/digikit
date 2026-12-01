@@ -62,7 +62,7 @@ export interface FirmwareEnv {
   /** The app's log of what happened. */
   log(run: FirmwareRun): void;
   /**
-   * The desktop app only: modules that are installed and enabled together with the firmware (`[digikit] default_modules` of the device file), on
+   * The desktop app only: modules that are installed and enabled together with the firmware (the edition's default list), on
    * the flashed device after its flash and in the emulator after it loads the patched image. The site leaves it out (it has no module install).
    */
   defaultModules?: {

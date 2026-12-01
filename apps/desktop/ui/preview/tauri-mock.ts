@@ -171,7 +171,7 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       if (method === 'midi.usb.out') return { hex: firmware.midi.usbOut() } as T;
       return {} as T;
     }
-    case 'session_set_actions_enabled':
+    case 'workspace_set_actions_enabled':
       return undefined as T; // the native Session menu; the preview has none
     default:
       throw new Error(`preview: no mock for the Tauri command ${cmd}`);

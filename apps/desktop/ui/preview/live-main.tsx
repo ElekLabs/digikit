@@ -15,6 +15,8 @@ import '@digi/workbench-core/ui/styles/site.css';
 import '../src/console.css';
 import '../src/native.css';
 import { createDesktopApps } from '../src/desktop-app';
+import { supportsDevice } from '../src/default-modules-data';
+import { resolveEdition } from '@digi/workbench-core/edition/host-edition.ts';
 import { createTauriHost } from '../src/host/tauri-host';
 import { installNativeFeel } from '../src/native';
 import LivePanel from '@digi/workbench-core/ui/components/LivePanel.tsx';
@@ -27,7 +29,7 @@ import LogPanel from '../src/LogPanel';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 
 const host = createTauriHost();
-const apps = createDesktopApps(host);
+const apps = createDesktopApps(host, await resolveEdition(host, supportsDevice));
 const { emulatorSession } = apps.app.target;
 type Page = 'emulator' | 'transfer' | 'remote';
 const query = new URLSearchParams(location.search);

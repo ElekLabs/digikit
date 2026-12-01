@@ -1,18 +1,18 @@
-import type { SessionHost } from '@digi/workbench-core/host/session.ts';
+import type { WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import { createEffect, onCleanup, onMount, type Accessor } from 'solid-js';
-import type { createWorkspaceSession } from '../workspace-session';
+import type { createWorkspace } from '../workspace';
 
-/** Bind the native File actions to the visible Emulator pane, not the lifetime of its saved session. */
-export function bindSessionMenu(options: {
-  host: Pick<SessionHost, 'onAction' | 'setActionsEnabled'>;
-  actions: Pick<ReturnType<typeof createWorkspaceSession>, 'newSession' | 'open' | 'save' | 'saveAs'>;
+/** Bind the native File actions to the visible Emulator pane, not the lifetime of its saved workspace. */
+export function bindWorkspaceMenu(options: {
+  host: Pick<WorkspaceHost, 'onAction' | 'setActionsEnabled'>;
+  actions: Pick<ReturnType<typeof createWorkspace>, 'newWorkspace' | 'open' | 'save' | 'saveAs'>;
   enabled: Accessor<boolean>;
   reveal(): void;
   report(message: string): void;
 }) {
   const { host, actions, enabled, reveal, report } = options;
   const routes = new Map<string, () => void>([
-    ['new', actions.newSession],
+    ['new', actions.newWorkspace],
     ['open', actions.open],
     ['save', actions.save],
     ['save-as', actions.saveAs],

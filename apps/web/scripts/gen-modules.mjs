@@ -23,6 +23,8 @@ import { loadDevices } from '@digi/devices/node';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // The devices the site ships modules for: the runtime devices that the site offers (src/data/site-devices.mjs). A module whose targets are all outside the list is not shipped or listed.
+// The modules the desktop's developer edition installs by default (packages/workbench-core/src/edition/edition.ts); the preview site ships them.
+const PREVIEW_DEFAULTS = ['digikit/debug', 'digikit/remote'];
 const deviceIds = loadDevices().runtimeIds.filter((d) => SITE_DEVICES.includes(d));
 export const repoRoot = resolve(here, '../../..');
 
@@ -375,9 +377,8 @@ if (
     : buildModuleData(repoRoot, SITE_DEVICES);
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, 'bundle.json'), JSON.stringify(bundle));
-  const devices = loadDevices();
   // The desktop installs these after a boot, including tools excluded from the public site.
-  const defaults = preview ? new Set(deviceIds.flatMap((id) => devices.get(id).defaultModules)) : undefined;
+  const defaults = preview ? new Set(PREVIEW_DEFAULTS) : undefined;
   const index = shipModules(out, repoRoot, defaults, { simulated });
   // The whole bundle (every device, with the test fixtures) that the wasm tests read instead of building it.
   const t = process.argv.indexOf('--test-bundle');

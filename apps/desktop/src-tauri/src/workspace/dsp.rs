@@ -1,6 +1,6 @@
-//! Copy the report and its portable listening evidence before publishing the session.
+//! Copy the report and its portable listening evidence before publishing the workspace.
 use super::{
-    bundle::{OpenSession, read},
+    bundle::{OpenWorkspace, read},
     document::{atomic, problem},
 };
 use crate::dsp_quality::parse_report;
@@ -222,7 +222,7 @@ fn copy_report(root: &Path, source: &ReportSource, module: &str) -> Result<Strin
             &folder,
             module,
             digest,
-            "existing session report failed its checksum",
+            "existing workspace report failed its checksum",
             |_, _| Ok(()),
         )?;
     } else {
@@ -239,24 +239,24 @@ pub(super) fn save(
     root: &Path,
     module: String,
     source: Option<ReportSource>,
-) -> Result<OpenSession, String> {
+) -> Result<OpenWorkspace, String> {
     if !valid_module_id(&module) {
         return Err("Choose a lowercase module ID in author/name form.".into());
     }
-    let mut session = read(root)?;
+    let mut workspace = read(root)?;
     let report_folder = match source {
-        Some(source) => Some(copy_report(&session.root, &source, &module)?),
-        None => session
+        Some(source) => Some(copy_report(&workspace.root, &source, &module)?),
+        None => workspace
             .document
             .dsp
             .take()
             .filter(|dsp| dsp.module == module)
             .and_then(|dsp| dsp.report_folder),
     };
-    session.document.dsp = Some(Dsp {
+    workspace.document.dsp = Some(Dsp {
         module,
         report_folder,
     });
-    session.document.publish(&session.root)?;
-    Ok(session)
+    workspace.document.publish(&workspace.root)?;
+    Ok(workspace)
 }

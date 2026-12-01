@@ -11,6 +11,7 @@ import { flashEntry } from './log-core';
 import type { LogWriter } from './log-state';
 import { readSystemPackage } from './system-package';
 import { createEmulatorFlash } from './emulator-flash';
+import type { Edition } from '@digi/workbench-core/edition/edition.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 
 /** The answer of `firmware_prepare`: 4 bytes of JSON length (big endian), the summary JSON, the image. */
@@ -31,6 +32,7 @@ export function createDesktopFirmwareEnv(
   app: () => TransferApp,
   writer: Pick<LogWriter, 'logInput'>,
   emulator: Parameters<typeof createEmulatorFlash>[2],
+  edition: Edition,
 ): FirmwareEnv {
   /** The sender needs no firmware or modules: an empty bundle. */
   const kit = senderKit(hostWasmSource(host));
@@ -52,6 +54,6 @@ export function createDesktopFirmwareEnv(
       return (await host.firmware.save(bytes, name)) ?? undefined;
     },
     log: (run) => writer.logInput(flashEntry(run)),
-    defaultModules: createDesktopDefaultModules(app),
+    defaultModules: createDesktopDefaultModules(app, edition),
   };
 }

@@ -4,7 +4,7 @@ import { setImmediate } from 'node:timers/promises';
 import { createHash } from 'node:crypto';
 import type { DkSession } from '@digi/dk-session';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
-import type { SavedSession } from '@digi/workbench-core/host/session.ts';
+import type { SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { expect, test, vi } from 'vitest';
 import { createSignal } from 'solid-js';
@@ -47,12 +47,12 @@ const quality = (module: string) => ({
 });
 const reportBytes = (module: string) => encoded({ ...quality(module), comparisons: [] });
 const savedFolder = (bytes: ArrayBuffer) => `dsp/${createHash('sha256').update(new Uint8Array(bytes)).digest('hex')}`;
-const savedSession = (root: string, module: string, reportFolder?: string): SavedSession => ({
+const savedWorkspace = (root: string, module: string, reportFolder?: string): SavedWorkspace => ({
   root,
   document: {
-    schema: 'dk.session/1',
+    schema: 'dk.workspace/2',
     id: root,
-    name: 'Session',
+    name: 'Workspace',
     firmware: { path: '/test.syx', sha256: '', device: '', runtime: true, dsp: true, imageSha256: null },
     checkpoint: null,
     attachments: [],
@@ -70,9 +70,9 @@ test('shows baseline conformance independently of the module cases in a saved re
     files: [{ file: 'module.toml', cases: [{ ...baselineCase, case: 'module behavior', status: 'pass' }] }],
     comparisons: [],
   });
-  const session = savedSession('/session', 'some/fx', savedFolder(bytes));
+  const workspace = savedWorkspace('/session', 'some/fx', savedFolder(bytes));
   const dispose = render(
-    () => <DspPage active fs={{ pickFolder, read: async () => bytes }} session={session} openTransfer={() => {}} />,
+    () => <DspPage active fs={{ pickFolder, read: async () => bytes }} workspace={workspace} openTransfer={() => {}} />,
     root,
   );
   const section = (label: string) => root.querySelector(`section[aria-label="${label}"]`);
@@ -371,7 +371,7 @@ test('cancelling a running target test aborts it and shows the outcome', async (
   }
 });
 
-test('a session saves a selection before a run and restores its report after a switch', async () => {
+test('a workspace saves a selection before a run and restores its report after a switch', async () => {
   const old = encoded(quality('old/fx'));
   const moved = encoded(quality('new/fx'));
   let release!: (bytes: ArrayBuffer) => void;
@@ -383,7 +383,7 @@ test('a session saves a selection before a run and restores its report after a s
       return root === '/old' ? delayed : Promise.resolve(moved);
     }),
   };
-  const [session, setSession] = createSignal(savedSession('/selection', 'selected/fx'));
+  const [workspace, setWorkspace] = createSignal(savedWorkspace('/selection', 'selected/fx'));
   const saveDsp = vi.fn().mockResolvedValue(undefined);
   const runRig = vi.fn();
   const listModules = vi.fn().mockResolvedValue([{ id: 'another/fx', name: 'Another Effect' }]);
@@ -394,7 +394,7 @@ test('a session saves a selection before a run and restores its report after a s
       <DspPage
         active
         fs={fs}
-        session={session()}
+        workspace={workspace()}
         saveDsp={saveDsp}
         rig={{ listModules, listReports: async () => [], run: runRig }}
         openTransfer={() => {}}
@@ -404,15 +404,15 @@ test('a session saves a selection before a run and restores its report after a s
   );
   const select = root.querySelector('select')!;
   expect(select.value).toBe('selected/fx');
-  const save = button(root, 'Save to session');
+  const save = button(root, 'Save to workspace');
   save.click();
-  await vi.waitFor(() => expect(root.textContent).toContain('DSP selection saved to session.'));
+  await vi.waitFor(() => expect(root.textContent).toContain('DSP selection saved to workspace.'));
   expect(saveDsp).toHaveBeenCalledWith('selected/fx', undefined);
-  setSession(savedSession('/old', 'old/fx', savedFolder(old)));
+  setWorkspace(savedWorkspace('/old', 'old/fx', savedFolder(old)));
   await vi.waitFor(() =>
     expect(fs.read).toHaveBeenCalledWith('/old', `${savedFolder(old)}/quality.json`, expect.any(Number)),
   );
-  setSession(savedSession('/moved', 'new/fx', savedFolder(moved)));
+  setWorkspace(savedWorkspace('/moved', 'new/fx', savedFolder(moved)));
   await vi.waitFor(() => expect(moduleReport(root)).toBe('new/fx'));
   expect(select.value).toBe('new/fx');
   expect(select.selectedOptions[0]?.textContent).toContain('(unavailable)');
@@ -588,14 +588,14 @@ test('live rig progress follows its module and yields to the saved report when t
   }
 });
 
-test('imports load under their report module and cannot update a replacement session', async () => {
+test('imports load under their report module and cannot update a replacement workspace', async () => {
   const a = { id: 'acme/a', name: 'Effect A' };
   const b = { id: 'acme/b', name: 'Effect B' };
   let finishFirst!: (bytes: ArrayBuffer) => void;
   let finishSecond!: (bytes: ArrayBuffer) => void;
   const first = new Promise<ArrayBuffer>((resolve) => (finishFirst = resolve));
   const second = new Promise<ArrayBuffer>((resolve) => (finishSecond = resolve));
-  const [session, setSession] = createSignal(savedSession('/original', a.id));
+  const [workspace, setWorkspace] = createSignal(savedWorkspace('/original', a.id));
   const rig = { listModules: vi.fn().mockResolvedValue([a, b]), listReports: async () => [], run: vi.fn() };
   const fs = {
     pickFolder: vi.fn().mockResolvedValueOnce('/picked/b').mockResolvedValueOnce('/picked/a'),
@@ -603,7 +603,10 @@ test('imports load under their report module and cannot update a replacement ses
   };
   const root = document.createElement('div');
   document.body.append(root);
-  const dispose = render(() => <DspPage active fs={fs} rig={rig} session={session()} openTransfer={() => {}} />, root);
+  const dispose = render(
+    () => <DspPage active fs={fs} rig={rig} workspace={workspace()} openTransfer={() => {}} />,
+    root,
+  );
   await vi.waitFor(() => expect(root.textContent).toContain(b.name));
   const open = button(root, 'Open report folder');
   open.click();
@@ -617,7 +620,7 @@ test('imports load under their report module and cannot update a replacement ses
   open.click();
   expect(fs.pickFolder).toHaveBeenLastCalledWith(expect.objectContaining({ start: null }));
   await vi.waitFor(() => expect(fs.read).toHaveBeenCalledWith('/picked/a', 'quality.json', expect.any(Number)));
-  setSession(savedSession('/replacement', a.id));
+  setWorkspace(savedWorkspace('/replacement', a.id));
   finishSecond(reportBytes(a.id));
   await second;
   await setImmediate();
@@ -693,10 +696,10 @@ test('DSP report history loads the newest report and preserves explicit choices 
   }
 });
 
-test('a late history lookup cannot replace the saved report in a different session', async () => {
+test('a late history lookup cannot replace the saved report in a different workspace', async () => {
   const module = { id: 'acme/delay', name: 'Delay' };
   const bytes = reportBytes(module.id);
-  const [session, setSession] = createSignal(savedSession('/original', module.id));
+  const [workspace, setWorkspace] = createSignal(savedWorkspace('/original', module.id));
   let resolveHistory!: (result: { folder: string; modifiedAtMs: number; outcome: 'pass' }[]) => void;
   const pending = new Promise<Parameters<typeof resolveHistory>[0]>((resolve) => (resolveHistory = resolve));
   const report = { folder: '/runs/latest', modifiedAtMs: 1, outcome: 'pass' as const };
@@ -710,7 +713,7 @@ test('a late history lookup cannot replace the saved report in a different sessi
         active
         fs={fs}
         rig={{ listModules: async () => [module], listReports, run: vi.fn() }}
-        session={session()}
+        workspace={workspace()}
         openTransfer={() => {}}
       />
     ),
@@ -718,7 +721,7 @@ test('a late history lookup cannot replace the saved report in a different sessi
   );
   try {
     await vi.waitFor(() => expect(listReports).toHaveBeenCalledWith(module.id));
-    setSession(savedSession('/replacement', module.id, savedFolder(bytes)));
+    setWorkspace(savedWorkspace('/replacement', module.id, savedFolder(bytes)));
     await vi.waitFor(() => expect(moduleReport(root)).toBe(module.id));
     resolveHistory([{ ...report, folder: '/runs/stale' }]);
     await pending;

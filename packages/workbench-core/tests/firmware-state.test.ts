@@ -185,7 +185,13 @@ test.each([false, true])('holds both job groups through the emulator flash and s
     expect(install).not.toHaveBeenCalled();
   } else {
     expect(refreshServices).toHaveBeenCalledOnce();
-    expect(install).toHaveBeenCalledWith('emulator', 'locked', ['test/module'], expect.any(Function));
+    expect(install).toHaveBeenCalledWith(
+      'emulator',
+      'locked',
+      ['test/module'],
+      expect.any(Function),
+      expect.any(Object),
+    );
   }
 });
 
@@ -261,12 +267,12 @@ test('reports verified emulator setup through package check, services, and defau
     packageCheck.finish();
 
     await vi.waitFor(() => expect(refreshServices).toHaveBeenCalledOnce());
-    expectSetup('Refreshing services on the emulator card');
+    expectSetup('Refreshing services');
     services.finish();
 
     await vi.waitFor(() => expect(install).toHaveBeenCalledOnce());
     expectSetup('Verifying default modules', 2 / 3);
-    expect(defaults.postRun()).toMatchObject({ kind: 'working', done: 2, total: 3 });
+    expect(defaults.installer.postRun()).toMatchObject({ kind: 'working', done: 2, total: 3 });
   } finally {
     packageCheck.finish();
     services.finish();
@@ -274,6 +280,6 @@ test('reports verified emulator setup through package check, services, and defau
     await flashing;
   }
   expect(state.run()).toEqual({ phase: 'done', message: 'Verified', lines: ['System package already active.'] });
-  expect(defaults.postRun()).toEqual({ kind: 'done', lines: ['test/module active'] });
+  expect(defaults.installer.postRun()).toEqual({ kind: 'done', lines: ['test/module active'] });
   expect(jobs.currentJob()).toBeUndefined();
 });

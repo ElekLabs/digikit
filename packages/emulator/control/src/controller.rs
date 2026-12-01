@@ -411,10 +411,6 @@ pub struct Config {
     pub events: Events,
     /// Called on the controller thread when `quit` arrives, after the reply.
     pub on_quit: Option<Box<dyn Fn() + Send>>,
-    /// Keep the last loaded card in `<run_dir>/cards/last.json` and mount it
-    /// again when a DT2 firmware is loaded without a card (the desktop app;
-    /// off for scenarios and tests, which must not depend on earlier runs).
-    pub remember_card: bool,
     /// Free running without a DSP audio session (a ColdFire-only runtime, as a DT2 opened in a session that has the DN2's audio inputs)
     /// waits for the wall clock: one emulated second per second. Without it such a runtime runs as fast as the CPU allows (about 20 times
     /// real time), and a mouse click on the faceplate lasts seconds of emulated time: the firmware sees a long press, so SETTINGS opens
@@ -470,7 +466,6 @@ impl Config {
             snapshot_dir: None,
             events: Events::default(),
             on_quit: None,
-            remember_card: false,
             playback: false,
             pace_free: false,
             card_folder: None,
@@ -886,7 +881,6 @@ struct Actor {
     auto_no: bool,
     /// `firmware.load {auto_no}`: press NO once the runtime it installs is ready.
     want_auto_no: bool,
-    remember_card: bool,
     /// `Config::playback`.
     host_playback: bool,
     /// `Config::pace_free`.
@@ -1073,7 +1067,6 @@ impl Actor {
             next_auto: None,
             auto_no: false,
             want_auto_no: false,
-            remember_card: config.remember_card,
             host_playback: config.playback,
             pace_free: config.pace_free,
             pace_anchor: None,
@@ -1733,60 +1726,13 @@ impl Actor {
         if bytes.len() > MAX_SYX {
             return Err("firmware image exceeds 32 MiB cache limit".into());
         }
-        let mounted = if image.is_none() {
-            self.remembered_card(&bytes)
-        } else {
-            None
-        };
-        let (runtime, error, image) = match mounted {
-            Some((last, paths)) => {
-                let mut audio = self.audio.clone();
-                if let (Some(audio), true) = (audio.as_mut(), paths.ready_cached()) {
-                    audio.snapshot = paths.snapshot();
-                    audio.state = paths.dsp_state();
-                }
-                let synced = self.card_synced(Some(&paths.image));
-                match runtime_from(
-                    &bytes,
-                    Some(paths.image.clone()),
-                    audio.as_ref(),
-                    self.host_playback,
-                    synced,
-                ) {
-                    Ok((runtime, error)) => {
-                        self.audio = audio;
-                        self.card_last = json!({
-                            "state": "ready", "phase": "ready", "message": "Card mounted",
-                            "fraction": 1.0, "key": paths.key, "name": last.name,
-                            "samples": last.samples, "auto": true,
-                            "card": paths.image.display().to_string(),
-                        });
-                        (runtime, error, Some(paths.image))
-                    }
-                    // A cache that no longer boots: start without a card.
-                    Err(_) => {
-                        let (runtime, error) = runtime_from(
-                            &bytes,
-                            None,
-                            self.audio.as_ref(),
-                            self.host_playback,
-                            false,
-                        )?;
-                        (runtime, error, None)
-                    }
-                }
-            }
-            None => {
-                let (runtime, error) = runtime_from(
-                    &bytes,
-                    image.clone(),
-                    self.audio.as_ref(),
-                    self.host_playback,
-                    self.card_synced(image.as_deref()),
-                )?;
-                (runtime, error, image)
-            }
-        };
+        let (runtime, error) = runtime_from(
+            &bytes,
+            image.clone(),
+            self.audio.as_ref(),
+            self.host_playback,
+            self.card_synced(image.as_deref()),
+        )?;
         self.adopt_card_folder(image.as_ref());
         self.loaded = Some(Loaded::stock(bytes, image));
         self.install(runtime, error);
@@ -1860,29 +1806,12 @@ impl Actor {
         });
     }
 
-    /// The card `last.json` names, when it is this DT2 firmware's and its
-    /// cache is whole (with audio the ready state must be cached too: a cold
-    /// boot is never started here).
-    fn remembered_card(&self, syx: &[u8]) -> Option<(cards::LastCard, CardPaths)> {
-        if !self.remember_card || plusdrive_format::Dt2Seed::from_syx(syx).is_err() {
-            return None;
-        }
-        let last = cards::read_last(&self.run_dir)?;
-        if last.firmware_sha256 != cards::sha256_hex(syx) {
-            return None;
-        }
-        let paths = CardPaths::new(&self.run_dir, &last.key);
-        let whole = paths.image.is_file()
-            && (self.audio.as_ref().is_none_or(|a| a.zero) || paths.ready_cached());
-        whole.then_some((last, paths))
-    }
-
     /// The card of an image loaded without a `card` parameter, first match:
     /// 1. the running card of the same device when the user chose it (samples picked in the app): it stays;
     /// 2. a card built from the device's folder (`plus_drive/<device>/` or the user's choice) when the folder holds something the
     ///    device's card takes: built again from the folder as it is now (cached by content), so a new folder applies at a load;
-    /// 3. a DT2 image: the running DT2's card, else the card remembered for this stock firmware. An image of another device never
-    ///    gets the DT2's card (opening a DN2 file in a DT2 session must not mount it).
+    /// 3. a DT2 image: the running DT2's card. An image of another device never gets the DT2's card (opening a DN2 file in a DT2
+    ///    session must not mount it).
     /// `stock` is the unpatched image when `bytes` is a patched one: the card belongs to the stock firmware.
     fn default_card(&mut self, bytes: &[u8], stock: Option<&[u8]>) -> Option<PathBuf> {
         self.next_auto = None;
@@ -1904,10 +1833,34 @@ impl Actor {
         if device != "dt2" {
             return None;
         }
-        running.or_else(|| {
-            self.remembered_card(stock.unwrap_or(bytes))
-                .map(|(_, paths)| paths.image)
-        })
+        running
+    }
+
+    /// The folder a card of `device` is built from, with the files it takes: the device's folder (the user's choice, the launcher's,
+    /// else `plus_drive/<device>/`) when it exists and holds something the device's card takes.
+    fn device_card_folder(&self, device: &str) -> Option<(PathBuf, Vec<String>)> {
+        if !self.device_cards {
+            return None;
+        }
+        let dir = self.folders.folder(device).filter(|d| d.is_dir())?;
+        let files = cards::device_files(device, &dir)
+            .ok()
+            .filter(|f| !f.is_empty())?;
+        Some((dir, files))
+    }
+
+    /// `card.device_folder {device}`: `{folder}`, the folder a load of `device` builds its card from (null: none). A host that builds
+    /// a card of its own (the desktop's new workspace) seeds it from the same folder.
+    fn rpc_card_device_folder(&self, p: &Params) -> RpcResult {
+        let device = p.str("device")?;
+        if !device_ok(device) {
+            return Err(RpcError::bad_params(format!(
+                "not a device name: {device:?}"
+            )));
+        }
+        Ok(
+            json!({"folder": self.device_card_folder(device).map(|(dir, _)| dir.display().to_string())}),
+        )
     }
 
     /// Build (or reuse) the card of `device`'s folder. A folder with nothing for the card, or a build that fails, gives no card (the
@@ -1918,13 +1871,7 @@ impl Actor {
         syx: &[u8],
         stock: bool,
     ) -> Option<PathBuf> {
-        if !self.device_cards {
-            return None;
-        }
-        let dir = self.folders.folder(device).filter(|d| d.is_dir())?;
-        let files = cards::device_files(device, &dir)
-            .ok()
-            .filter(|f| !f.is_empty())?;
+        let (dir, files) = self.device_card_folder(device)?;
         // The card belongs to the stock firmware: a patched image that was not patched here names its base in its patch record.
         let found;
         let syx = if stock {
@@ -2387,6 +2334,7 @@ impl Actor {
             "card.load" => self.rpc_card_load(&p, &reply),
             "card.status" => Ok(Some(self.card_status())),
             "card.folder" => self.rpc_card_folder().map(Some),
+            "card.device_folder" => self.rpc_card_device_folder(&p).map(Some),
             "card.folder_set" => self.rpc_card_folder_set(&p).map(Some),
             "card.sync" => self.rpc_card_sync().map(Some),
             "card.reset_overlay" => self.rpc_card_reset_overlay().map(Some),
@@ -4963,6 +4911,37 @@ fn publish_pair(tmp: &Path, pair: &Path) -> std::io::Result<bool> {
     }
 }
 
+/// What identifies the generated SHARC core a coupled session of the firmware `base_sha` runs: its image, the digest of the
+/// sources it was transpiled from and its generator version (`none` when no core library is named or the firmware has no DSP
+/// profile; the boot then fails on its own).
+#[cfg(feature = "sharc")]
+fn sharc_core_identity(base_sha: &str) -> String {
+    let Ok(registry) = plusdrive_format::device_profile::Registry::load() else {
+        return "none".into();
+    };
+    let Ok((device, firmware)) = registry.identify(base_sha) else {
+        return "none".into();
+    };
+    let Some(dsp) = &firmware.dsp else {
+        return "none".into();
+    };
+    match sharc_peer::dsp_core::core_for_device(&device.short, &dsp.image) {
+        Ok(core) => core_identity_text(
+            core.image,
+            core.image_sha256,
+            core.core_sha256,
+            core.generator_version,
+        ),
+        Err(_) => "none".into(),
+    }
+}
+
+/// The identity text of a core: the key part of the coupled pair.
+#[cfg(feature = "sharc")]
+fn core_identity_text(image: &str, image_sha: &str, core_sha: &str, generator: u32) -> String {
+    format!("{image}:{image_sha}:{core_sha}:{generator}")
+}
+
 /// The file name suffix of a ColdFire-only ready state for `card` (empty without a card): the card file's identity and its saved
 /// overlay, and the readiness contract the boot ran with.
 fn card_snapshot_key(card: Option<&Path>, relax_fs: bool) -> String {
@@ -5097,6 +5076,9 @@ impl Actor {
         }
         let reset_out = Arc::new(Mutex::new(None));
         let mut extra_key = Vec::new();
+        // the pair holds the DSP engine's state, which only the core that wrote it can continue: a regenerated core misses
+        extra_key.extend_from_slice(b"core:");
+        extra_key.extend_from_slice(sharc_core_identity(base_sha).as_bytes());
         // DIGI_COLD_RELAX_FS=1: a cold boot on a card an earlier run used (a saved project) never runs the DT2 filesystem check
         // the readiness contract waits for: ready at the main panel, as after a soft reset
         let relax_fs = std::env::var_os("DIGI_COLD_RELAX_FS").is_some();
@@ -5873,18 +5855,6 @@ impl Actor {
             self.held_leds = first.leds.map(|leds| (leds, first.rgb));
         }
         self.emit("session.changed", json!({"reason": "card"}));
-        if self.remember_card {
-            let last = cards::LastCard {
-                key: ready.paths.key.clone(),
-                name: name.to_string(),
-                samples: ready.samples,
-                firmware_sha256: cards::sha256_hex(syx),
-            };
-            // Not fatal: the card works, it just is not mounted next time.
-            if let Err(error) = cards::write_last(&self.run_dir, &last) {
-                eprintln!("card: could not remember the card: {error}");
-            }
-        }
         Ok(json!({
             "state": "ready", "phase": "ready", "message": "Card ready", "fraction": 1.0,
             "key": ready.paths.key, "name": name, "card": ready.paths.image.display().to_string(),
@@ -6297,6 +6267,35 @@ mod card_key_tests {
         );
         assert!(!tmp.exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(feature = "sharc")]
+    #[test]
+    fn a_regenerated_core_misses_the_ready_pair() {
+        let dir = std::env::temp_dir().join(format!("digi-core-pair-key-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (image, cold) = (dir.join("image"), dir.join("cold"));
+        std::fs::write(&image, b"image").unwrap();
+        std::fs::write(&cold, b"cold").unwrap();
+        let main = "ab".repeat(32);
+        let key = |core: &str| {
+            let extra = format!("core:{core}");
+            super::patched_pair_key(&main, &image, &cold, None, extra.as_bytes(), false, &[])
+                .unwrap()
+        };
+        let id = |a, b, c, d| super::core_identity_text(a, b, c, d);
+        let base = key(&id("dn2-1.12", "img", "src", 3));
+        assert_eq!(base, key(&id("dn2-1.12", "img", "src", 3)), "stable");
+        for other in [
+            id("dn2-1.11", "img", "src", 3),
+            id("dn2-1.12", "img2", "src", 3),
+            id("dn2-1.12", "img", "src2", 3),
+            id("dn2-1.12", "img", "src", 4),
+            "none".to_string(),
+        ] {
+            assert_ne!(base, key(&other), "{other}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(feature = "sharc")]

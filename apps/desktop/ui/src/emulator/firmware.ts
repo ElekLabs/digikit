@@ -1,5 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { registry, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
+import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-installer.ts';
+import { provision, type ProvisionTarget } from '@digi/workbench-core/firmware/provisioner.ts';
 import { hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import type { EmuLaunch, EmuSource, Host } from '@digi/workbench-core/host/host.ts';
 import { JobBusyError, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
@@ -10,37 +12,45 @@ import type { FirmwareInfo, RuntimeSnapshot, RuntimeUpdate } from '@digi/workben
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import type { ConnectionApp } from '@digi/workbench-core/transfer/connection-state.ts';
 import { EMULATOR_NO_RUNTIME, type TargetApp } from '@digi/workbench-core/transfer/target.ts';
-import {
-  booting as startBoot,
-  bootingScreen,
-  bootOnEmulatorPage,
-  keepDeferredBoot,
-  loadFailure,
-  shouldBootOnStart,
-  type Booting,
-} from '../boot-core';
+import { booting as startBoot, bootingScreen, loadFailure, type Booting } from '../boot-core';
 import { dspPending, hasDspChoice, readDspChoice, startupDsp, writeDspChoice } from '../dsp-core';
-import { duration, failureEntry, firmwareEntry, reloadEntry, reloadFailureEntry } from '../log-core';
+import { contractLine, duration, failureEntry, firmwareEntry, reloadEntry, reloadFailureEntry } from '../log-core';
 import type { LogWriter } from '../log-state';
-import type { Page } from '../page-core';
+import type { EmuLaunch as Launch } from '@digi/workbench-core/host/host.ts';
+import type { ModuleState } from '@digi/dk-session';
 import { createPrefs } from '../prefs';
-import { createDefaultInstall, type DefaultModules } from './default-install';
 import type { SessionRuntime } from './session';
 
 const RUNTIME_KEY = 'digikit.bootRuntime';
 const LOAD_ON_START_KEY = 'digikit.loadOnStart';
-const LAST_FIRMWARE_KEY = 'digikit.lastFirmware';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export interface SessionBoot {
+export interface WorkspaceBoot {
   path: string;
   card: string;
   runtime: boolean;
   dsp: boolean;
   sourceSha256: string;
   imageSha256?: string;
+  /** The card has no checkpoint: the defaults are installed once, then the card is checkpointed. */
+  fresh?: boolean;
   preserve(): Promise<void>;
+  /**
+   * Present for the unsaved workspace: it follows its firmware file (the file watch and the module reload work, keeping the card). Called when
+   * the file or the build changed: the document takes the file as it is now, and the new source hash comes back. Absent: the build is pinned.
+   */
+  follow?(): Promise<{ sourceSha256: string }>;
+  /** Write the workspace's checkpoint (after the defaults went on a fresh card). */
+  checkpoint?(): Promise<void>;
+}
+
+/** What the open workspace does for for the firmware: the app's start, a new firmware, the runtime tick. */
+export interface WorkspaceDriver {
+  startup(launch: Pick<Launch, 'syx' | 'card' | 'runtime'>, loadOnStart: boolean): Promise<void>;
+  newFromFirmware(input: { path: string }): Promise<boolean>;
+  setRuntime(on: boolean): Promise<void>;
+  setDsp(on: boolean): Promise<void>;
 }
 
 type FirmwareRuntime = Pick<
@@ -48,19 +58,37 @@ type FirmwareRuntime = Pick<
   'loadPath' | 'firmwareInfo' | 'cancelJob' | 'reloadModules' | 'restart' | 'pause' | 'resume'
 >;
 
+type Setup = {
+  device: string;
+  imageId: unknown;
+  rBeforeLoad: ReturnType<FirmwareOptions['runtime']>;
+  generation: number;
+  package: boolean;
+  defaults: boolean;
+  /** After the defaults were installed: keep the card (a workspace's checkpoint). */
+  checkpoint?: () => Promise<void>;
+};
+
 type FirmwareOptions = {
   emu: Pick<Host['emu'], 'pickSyx' | 'setSource' | 'sourceInfo'>;
   storage: KeyValue;
   runtime: () => FirmwareRuntime | undefined;
   stopSession?(): Promise<void>;
+  /** The workspace of the app, when there is one (late: it is made after the firmware). */
+  workspaces?: () => WorkspaceDriver | undefined;
+  /** Resolves with the modules of the boot and their load codes once the runtime reports its module load done (a firmware event). */
+  modulesLoaded?: () => Promise<ModuleState[]>;
   signal: AbortSignal;
   jobs: Pick<JobsApp, 'runJob' | 'busy'>;
   target: Pick<TargetApp, 'target' | 'emulatorRuntime' | 'setEmulatorRuntime' | 'setEmulatorAvailable'>;
   connection: Pick<ConnectionApp, 'noteConnection'>;
-  defaults: DefaultModules;
+  installer: Pick<ModuleInstaller, 'run'>;
+  /** Replace the services the modules on the emulator's card need; resolves with the replaced files. */
+  /** The ids of the default modules ticked for the device (the edition's list less the user's unticked ones). */
+  ticked: (device: string) => string[];
+  refreshServices: (device: string, signal?: AbortSignal) => Promise<string[]>;
   systemPackage?: { read(): Promise<SystemPackage>; session(): Promise<Parameters<typeof activateSystemPackage>[0]> };
   logWriter: Pick<LogWriter, 'logEvent' | 'logInput'>;
-  page: () => Page;
   showSnapshot: (snapshot: RuntimeSnapshot) => void;
   releaseHeldKeys: () => void;
   setError: (error: string) => void;
@@ -80,9 +108,10 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     storage,
     runtime,
     signal,
-    defaults,
+    installer,
+    ticked,
+    refreshServices,
     systemPackage: packageSource,
-    page,
     showSnapshot,
     releaseHeldKeys,
     setError,
@@ -94,12 +123,13 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     clearInventory,
     bumpCardRefresh,
   } = options;
+  const { modulesLoaded } = options;
   const { runJob, busy } = options.jobs;
   const { target, emulatorRuntime, setEmulatorRuntime, setEmulatorAvailable } = options.target;
   const { noteConnection } = options.connection;
   const { logInput, logEvent } = options.logWriter;
   const { readPref, writePref } = createPrefs(storage);
-  const [sessionBoot, setSessionBoot] = createSignal<SessionBoot>();
+  const [workspaceBoot, setWorkspaceBoot] = createSignal<WorkspaceBoot>();
 
   const [status, setStatus] = createSignal<RuntimeSnapshot['status']>();
   const [paused, setPaused] = createSignal(false);
@@ -108,8 +138,13 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   const [lastDevice, setLastDevice] = createSignal<string>();
   const [failed, setFailed] = createSignal<Booting>();
   const [watching, setWatching] = createSignal(true);
-  const [bootRuntime, setBootRuntime] = createSignal(readPref(RUNTIME_KEY) !== 'off');
-  const [bootDsp, setBootDsp] = createSignal(readDspChoice(storage));
+  // the runtime and DSP choices are the defaults of a new workspace; an open workspace's document holds its own
+  const [defaultRuntime, setDefaultRuntime] = createSignal(readPref(RUNTIME_KEY) !== 'off');
+  const [defaultDsp, setDefaultDsp] = createSignal(readDspChoice(storage));
+  const bootRuntime = () => workspaceBoot()?.runtime ?? defaultRuntime();
+  const bootDsp = () => workspaceBoot()?.dsp ?? defaultDsp();
+  /** The workspace follows its firmware file (the unsaved one); a saved workspace pins its build. */
+  const followsSource = () => !!workspaceBoot()?.follow;
   const [loadOnStart, setLoadOnStart] = createSignal(readPref(LOAD_ON_START_KEY) === 'on');
   const [info, setInfo] = createSignal<FirmwareInfo>();
   const [startupPrepatched, setStartupPrepatched] = createSignal<boolean>();
@@ -118,26 +153,27 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   let verifiedFlash: { imageSha256: string; recipe: string } | undefined;
 
   const cancelControllerJob = () => void runtime()?.cancelJob?.();
-  const installDefaultModules = createDefaultInstall({
-    defaults,
-    runJob,
-    signal,
-    cancelControllerJob,
-    controllerBusy,
-    setError,
-    setReloadNote,
-    logInput,
-    bumpCardRefresh,
-  });
 
   const chooseRuntime = (on: boolean) => {
     if (signal.aborted) return;
-    setBootRuntime(on);
+    // with a workspace open the choice is the workspace's (its document); without one it is the default of the next
+    const driver = options.workspaces?.();
+    if (workspaceBoot() && driver) {
+      void driver.setRuntime(on).catch((e) => setError(message(e)));
+      return;
+    }
+    setDefaultRuntime(on);
     writePref(RUNTIME_KEY, on ? 'on' : 'off');
   };
   const chooseDsp = (on: boolean) => {
     if (signal.aborted) return;
-    setBootDsp(on);
+    // with a workspace open the choice is the workspace's (its document); without one it is the default of the next
+    const driver = options.workspaces?.();
+    if (workspaceBoot() && driver) {
+      void driver.setDsp(on).catch((e) => setError(message(e)));
+      return;
+    }
+    setDefaultDsp(on);
     writeDspChoice(storage, on);
   };
   const chooseLoadOnStart = (on: boolean) => {
@@ -180,21 +216,6 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     setEmulatorAvailable(emulatorLoaded() && runtimeHere());
   });
 
-  // The "Auto-load firmware" boot that the start deferred because the target was a device.
-  const [deferredBoot, setDeferredBoot] = createSignal<string>();
-  createEffect(() => {
-    const path = deferredBoot();
-    if (signal.aborted) return;
-    if (path && !keepDeferredBoot(!!status(), !!booting())) {
-      setDeferredBoot(undefined);
-      return;
-    }
-    if (path && bootOnEmulatorPage(true, page(), target().kind, !!status(), !!booting())) {
-      setDeferredBoot(undefined);
-      void bootPath(path, 'Loaded at');
-    }
-  });
-
   const update = (event: RuntimeUpdate) => {
     if (signal.aborted) return;
     if (event.type === 'error') {
@@ -221,7 +242,11 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   const runtimePending = () => {
     const i = info();
     return (
-      !!i && runtimeHere() && !sessionBoot() && startupPrepatched() === false && bootRuntime() !== hasFirmwareRuntime(i)
+      !!i &&
+      runtimeHere() &&
+      !workspaceBoot() &&
+      startupPrepatched() === false &&
+      bootRuntime() !== hasFirmwareRuntime(i)
     );
   };
   /** What the running image got from the runtime patch, for the header. */
@@ -334,26 +359,138 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     }
   };
   /** Make `path` the console's firmware file and boot it; the controller reads it from its path. */
+  /**
+   * The Provisioner after a boot of this workbench: the system package for a patched image, the services on the card, the ticked defaults (a
+   * pinned workspace skips the defaults, an image with a flash hash skips the package). One job of the emulator group; the package is its own job of the target group.
+   */
+  const provisionAfterBoot = (setup: Setup): { packageOk: Promise<boolean>; finished: Promise<void> } => {
+    // `packageOk` settles as soon as the package step is over (true when there is none), so a plain boot reports its result without waiting for the defaults
+    let settlePackage!: (ok: boolean) => void;
+    const packageOk = new Promise<boolean>((resolve) => (settlePackage = resolve));
+    if (!setup.package) settlePackage(true);
+    const finished = provisionRun(setup, settlePackage).finally(() => settlePackage(true));
+    return { packageOk, finished };
+  };
+  const provisionRun = async (setup: Setup, settlePackage: (ok: boolean) => void): Promise<void> => {
+    let packageDone = !setup.package;
+    let installed = false;
+    const stop = new AbortController();
+    const stopSignal = AbortSignal.any([signal, stop.signal]);
+    const cancel = () => {
+      stop.abort();
+      cancelControllerJob();
+    };
+    const check = () => {
+      if (setup.generation !== emulatorGeneration() || setup.rBeforeLoad !== runtime())
+        throw new Error('The emulator firmware changed.');
+    };
+    const log: ProvisionTarget['log'] = (entry) => logInput({ source: 'firmware', ...entry });
+    try {
+      await runJob('Setting up the runtime', { group: 'emulator', cancel }, async (job) => {
+        const result = await provision(
+          {
+            check,
+            signal: stopSignal,
+            progress: job.progress,
+            session: () => packageSource!.session(),
+            refreshServices: () => refreshServices(setup.device, stopSignal),
+            log,
+            packageStep: (run) =>
+              runJob('Installing system package', { group: 'target', cancel }, (j) => run(j.progress)),
+          },
+          installer,
+          {
+            device: setup.device,
+            where: 'emulator',
+            systemPackage: setup.package
+              ? {
+                  async read() {
+                    const pkg = await packageSource!.read();
+                    // the package is written only to the image the controller reported: without its id the target cannot be told from another firmware
+                    if (typeof setup.imageId !== 'string') throw new Error('The booted firmware reported no image id.');
+                    return pkg;
+                  },
+                  identity: { device: setup.device, imageId: setup.imageId as string },
+                  done: (changed) => {
+                    packageDone = true;
+                    settlePackage(true);
+                    log({
+                      level: 'info',
+                      text: changed ? 'System package verified and active.' : 'System package already active.',
+                    });
+                  },
+                }
+              : undefined,
+            defaults: setup.defaults,
+            services: 'if-needed',
+            install: { signal: stopSignal, stillBooting: controllerBusy, page: false },
+          },
+        );
+        if (signal.aborted) return;
+        const { defaults } = result;
+        if (defaults.kind === 'done') {
+          setReloadNote(`Default modules ready: ${defaults.ids.join(', ')}`);
+          installed = true;
+        } else if (defaults.kind === 'failed')
+          setReloadNote(`${defaults.moduleId ? `default module ${defaults.moduleId}` : 'default modules'} failed`);
+      });
+      if (installed && setup.checkpoint) {
+        try {
+          await setup.checkpoint();
+        } catch (e) {
+          if (!signal.aborted) logInput(failureEntry('firmware', 'checkpoint after the default modules', message(e)));
+        }
+      }
+    } catch (e) {
+      if (signal.aborted) return;
+      if (e instanceof JobBusyError && !setup.package) return;
+      if (!packageDone) settlePackage(false);
+      const problem = stopSignal.aborted
+        ? 'Setup was stopped. The package may already be on the card.'
+        : e instanceof JobBusyError
+          ? 'The target is busy.'
+          : message(e);
+      if (!packageDone) {
+        const detail = `${problem} If the target is still core-only, choose Transfer → Modules → Install system package. Otherwise reload the firmware again.`;
+        setReloadNote(`System package setup failed. ${detail}`);
+        logInput(failureEntry('firmware', 'system package setup', detail));
+      } else {
+        setReloadNote(`Default modules failed: ${problem}`);
+        logInput(failureEntry('firmware', 'default modules', problem));
+      }
+    } finally {
+      // The private card is already mounted. Keep it tracked so the user can save, close, or install the package manually.
+      if (!signal.aborted) bumpCardRefresh();
+    }
+  };
+  /** One Log line for a module the runtime refused for its runtime, read when the runtime reports its modules loaded (not at a set time). */
+  const contractCheck = async (generation: number) => {
+    try {
+      const states = await modulesLoaded!();
+      if (signal.aborted || generation !== emulatorGeneration()) return;
+      const line = contractLine(states);
+      if (line) logInput({ source: 'firmware', level: 'info', text: line });
+    } catch {
+      /* the boot ended, or the runtime has no debug module to report on: no line */
+    }
+  };
   const bootPath = async (
     path: string,
     why: string,
-    options: { runtime?: boolean; card?: string; session?: SessionBoot } = {},
+    options: { runtime?: boolean; card?: string; workspace?: WorkspaceBoot } = {},
   ) => {
     if (signal.aborted) return;
-    if (sessionBoot() && !options.session) {
-      setError('Close the current session before opening another firmware.');
+    if (workspaceBoot() && !options.workspace) {
+      setError('Close the current workspace before opening another firmware.');
       return;
     }
-    const withRuntime = options.session?.runtime ?? options.runtime ?? bootRuntime();
+    const pinned = options.workspace;
+    const wasFresh = !!pinned?.fresh;
+    const withRuntime = options.workspace?.runtime ?? options.runtime ?? bootRuntime();
     const base = path.split(/[\\/]/).pop() || path;
-    const packageAbort = new AbortController();
-    const packageSignal = AbortSignal.any([signal, packageAbort.signal]);
-    const cancel = () => {
-      packageAbort.abort();
-      cancelControllerJob();
-    };
+    let setup: Setup | undefined;
     try {
-      const loaded = await runJob(`Loading ${base}`, { group: 'emulator', cancel }, async () => {
+      const loaded = await runJob(`Loading ${base}`, { group: 'emulator', cancel: cancelControllerJob }, async () => {
         if (signal.aborted) return false;
         const file = await emu.setSource(path);
         if (signal.aborted) return false;
@@ -361,86 +498,70 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
         lastModified = file?.modified_ms;
         const rBeforeLoad = runtime();
         const ok = await untrack(() =>
-          boot(path, file, options.session ?? { runtime: withRuntime, card: options.card }),
+          boot(path, file, options.workspace ?? { runtime: withRuntime, card: options.card }),
         );
         if (ok && !signal.aborted) {
-          if (!options.session) writePref(LAST_FIRMWARE_KEY, path);
           setReloadNote(`${why} ${new Date().toLocaleTimeString()}`);
         }
+        // what the Provisioner does after the boot: the package for a patched image this workbench booted, the defaults for a runtime of its own boot
         const device = status()?.device;
         const active = info();
-        if (
-          ok &&
-          !options.session?.imageSha256 &&
-          device &&
-          active?.runtime?.patched &&
-          hasFirmwareRuntime(active) &&
-          packageSource &&
-          !signal.aborted
-        ) {
-          const generation = emulatorGeneration();
-          const imageId = active.runtime.image_id;
-          const check = () => {
-            if (generation !== emulatorGeneration() || rBeforeLoad !== runtime())
-              throw new Error('The emulator firmware changed.');
-          };
-          try {
-            const changed = await runJob('Installing system package', { group: 'target', cancel }, async (job) => {
-              const pkg = await packageSource.read();
-              packageSignal.throwIfAborted();
-              check();
-              // the package is written only to the image the controller reported: without its id the target cannot be told from another firmware
-              if (typeof imageId !== 'string') throw new Error('The booted firmware reported no image id.');
-              return activateSystemPackage(await packageSource.session(), pkg, {
-                identity: { device, imageId },
-                signal: packageSignal,
-                check,
-                progress: job.progress,
-              });
-            });
-            logInput({
-              source: 'firmware',
-              level: 'info',
-              text: changed ? 'System package verified and active.' : 'System package already active.',
-            });
-          } catch (e) {
-            if (!signal.aborted) {
-              const problem = packageSignal.aborted
-                ? 'Setup was stopped. The package may already be on the card.'
-                : e instanceof JobBusyError
-                  ? 'The target is busy.'
-                  : message(e);
-              const detail = `${problem} If the target is still core-only, choose Transfer → Modules → Install system package. Otherwise reload the firmware again.`;
-              setReloadNote(`System package setup failed. ${detail}`);
-              logInput(failureEntry('firmware', 'system package setup', detail));
-            }
-            // The private card is already mounted. Keep it tracked so the
-            // user can save, close, or install the package manually.
-            return !!options.session;
-          } finally {
-            if (!signal.aborted) bumpCardRefresh();
-          }
+        if (ok && device && active && hasFirmwareRuntime(active) && !signal.aborted) {
+          const wantsPackage = !options.workspace?.imageSha256 && !!active.runtime?.patched && !!packageSource;
+          // the defaults go on a fresh card of a workspace only: a used card keeps what it has
+          const wantsDefaults = withRuntime && !!options.workspace?.fresh && ticked(device).length > 0;
+          if (wantsPackage || wantsDefaults)
+            setup = {
+              device,
+              imageId: active.runtime?.image_id,
+              rBeforeLoad,
+              generation: emulatorGeneration(),
+              package: wantsPackage,
+              defaults: wantsDefaults,
+              checkpoint:
+                wantsDefaults && pinned?.checkpoint
+                  ? async () => {
+                      await pinned.checkpoint!();
+                      pinned.fresh = false; // the card is used now: a reload installs nothing
+                    }
+                  : undefined,
+            };
         }
         return ok;
       });
-      // the install is its own job in the same group: it starts after the load job ended
-      const s = status();
-      const active = info();
-      if (loaded && s && active && hasFirmwareRuntime(active) && withRuntime && !signal.aborted && !options.session)
-        void installDefaultModules(s.device);
+      // the setup is its own job in the same group: it starts after the load job ended. A pinned workspace waits for it; a plain boot does not.
+      if (loaded && setup && !signal.aborted) {
+        const run = provisionAfterBoot(setup);
+        if (options.workspace) await run.finished;
+        else {
+          // a plain boot reports a failed system package as not loaded (the last-firmware pref is kept); the services and defaults go on in the background
+          void run.finished;
+          if (!(await run.packageOk)) return false;
+        }
+      }
+      // a used card keeps the modules it has: one built for another runtime stays refused, so say how to fix it
+      if (loaded && !wasFresh && options.workspace && modulesLoaded && !signal.aborted)
+        void contractCheck(emulatorGeneration());
       return loaded;
     } catch (e) {
       if (signal.aborted || e instanceof JobBusyError) return;
       setError(message(e));
     }
   };
-  /** Boot the console's firmware file again. */
-  const reload = async (why: string) => {
-    const pinned = sessionBoot();
-    if (pinned) {
+  /** The unsaved workspace takes its firmware file as it is now (its hash, no image pin); a pinned one is left as it is. */
+  const refollow = async () => {
+    const follow = workspaceBoot()?.follow;
+    if (!follow) return;
+    const { sourceSha256 } = await follow();
+    setWorkspaceBoot((current) => (current ? { ...current, sourceSha256, imageSha256: undefined } : current));
+  };
+  /** Boot the console's firmware file again; `changed`: the file or the build is new, so a workspace that follows it takes it first. */
+  const reload = async (why: string, changed = false) => {
+    if (workspaceBoot()) {
       try {
-        await pinned.preserve();
-        await bootPath(pinned.path, why, { session: pinned });
+        await workspaceBoot()!.preserve();
+        if (changed) await refollow();
+        await bootPath(workspaceBoot()!.path, why, { workspace: workspaceBoot()! });
       } catch (e) {
         setError(message(e));
       }
@@ -452,13 +573,14 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   /** The native picker; the picked file becomes the console's file and boots. */
   const openFirmware = async () => {
     if (signal.aborted) return;
-    if (sessionBoot()) {
-      setError('Close the current session before opening another firmware.');
-      return;
-    }
+    const driver = options.workspaces?.();
     try {
-      const path = await emu.pickSyx(source()?.path ?? readPref(LAST_FIRMWARE_KEY));
-      if (path) await bootPath(path, 'Opened at');
+      const path = await emu.pickSyx(workspaceBoot()?.path ?? source()?.path ?? null);
+      // a firmware from Choose file is a new unsaved workspace
+      if (path) {
+        if (driver) await driver.newFromFirmware({ path });
+        else if (!workspaceBoot()) await bootPath(path, 'Opened at');
+      }
     } catch (error) {
       if (!signal.aborted) throw error;
     }
@@ -467,8 +589,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
    * and swaps module code into a restored main screen, or boots the new image; the result goes to the status area and the Log. A build
    * error is one short line in the status area; the Log has it with the compiler output as its detail. */
   const reloadModules = async () => {
-    if (sessionBoot()) {
-      setError('This session uses a pinned firmware build. Close it before reloading modules from the checkout.');
+    if (workspaceBoot() && !followsSource()) {
+      setError('This workspace uses a pinned firmware build. Close it before reloading modules from the checkout.');
       return;
     }
     const r = runtime();
@@ -485,6 +607,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
           logInput(reloadEntry(report));
           resetHealth();
           setPaused(false);
+          // a new image came: the workspace that follows its build takes it (the next checkpoint matches it)
+          if (report.path === 'boot' || report.path === 'dsp') await refollow();
           await refreshInfo();
         } catch (e) {
           if (signal.aborted) return;
@@ -507,10 +631,11 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   /** Apply the runtime choice and reload from the action offered on other pages. */
   const reloadWithRuntime = () => {
     chooseRuntime(true);
+    if (workspaceBoot() && options.workspaces?.()) return; // the workspace restarts on its new runtime
     void reload('Reloaded with the runtime at');
   };
   const pollSource = async () => {
-    if (signal.aborted || sessionBoot()) return;
+    if (signal.aborted || (workspaceBoot() && !followsSource())) return;
     try {
       const file = await emu.sourceInfo();
       if (signal.aborted) return;
@@ -518,7 +643,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       if (!file) return;
       const changed = lastModified !== undefined && file.modified_ms !== lastModified;
       lastModified = file.modified_ms;
-      if (changed && watching()) await reload('Reloaded after a change at');
+      if (changed && watching()) await reload('Reloaded after a change at', true);
     } catch {
       /* the file may be mid-write; the next poll sees it */
     }
@@ -531,24 +656,16 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     await refreshInfo(launch.loaded);
     if (signal.aborted) return;
     const dsp = startupDsp(bootDsp(), info()?.dsp);
-    if (dsp !== bootDsp()) setBootDsp(dsp);
+    if (dsp !== bootDsp()) setDefaultDsp(dsp);
     if (launch.loaded) {
       if (dspIsPending()) await reload(`Started with DSP ${dsp ? 'on' : 'off'} at`);
       return;
     }
-    // A command-line file, else the last opened file when "Auto-load firmware" is ticked and the target is the emulator, boots now.
-    // With a device as target the last file waits for the first visit of the Emulator page.
-    const last = readPref(LAST_FIRMWARE_KEY);
-    if (shouldBootOnStart(launch.syx, loadOnStart(), target().kind)) {
-      const path = launch.syx ?? last;
-      if (path)
-        await bootPath(path, 'Loaded at', {
-          runtime: launch.runtime ?? undefined,
-          card: launch.card ?? undefined,
-        });
-    } else if (loadOnStart() && last) {
-      setDeferredBoot(last);
-    }
+    // What starts is `startupPlan`: a command-line file is a new unsaved workspace, "Auto-load firmware" reopens the last workspace.
+    const driver = options.workspaces?.();
+    if (driver) await driver.startup(launch, loadOnStart());
+    else if (launch.syx)
+      await bootPath(launch.syx, 'Loaded at', { runtime: launch.runtime ?? undefined, card: launch.card ?? undefined });
   };
 
   const setEmulatorPaused = (pause: boolean) => {
@@ -561,7 +678,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   };
   const reset = async () => {
     if (signal.aborted || busy('emulator')) return;
-    if (sessionBoot()) {
+    if (workspaceBoot()) {
       await reload('Reset at').catch((e) => setError(message(e)));
       return;
     }
@@ -596,20 +713,34 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   };
 
   return {
-    async bootSession(pinned: SessionBoot) {
-      const ok = await bootPath(pinned.path, 'Session started at', { session: pinned });
-      if (ok) setSessionBoot(pinned);
+    async bootWorkspace(pinned: WorkspaceBoot) {
+      const ok = await bootPath(pinned.path, 'Workspace started at', { workspace: pinned });
+      if (ok) setWorkspaceBoot(pinned);
       return !!ok;
     },
-    updateSessionBuild(imageSha256: string | null) {
-      setSessionBoot((current) => (current ? { ...current, imageSha256: imageSha256 ?? undefined } : current));
+    /** The open workspace's runtime choice changed (its document has it): start it again on that choice, keeping its card. */
+    async setWorkspaceRuntime(runtime: boolean) {
+      setWorkspaceBoot((current) => (current ? { ...current, runtime, imageSha256: undefined } : current));
+      await reload('Runtime changed at');
     },
-    async closeSession() {
-      if (!status() && !sessionBoot()) return;
+    /** The open workspace's DSP choice changed (its document has it): start it again on that choice, keeping its card. */
+    async setWorkspaceDsp(dsp: boolean) {
+      setWorkspaceBoot((current) => (current ? { ...current, dsp, imageSha256: undefined } : current));
+      await reload('DSP changed at');
+    },
+    /** The workspace follows its firmware file (`follow`), or pins its build (none): Save As of the unsaved workspace makes it a pinned one. */
+    setWorkspaceFollow(follow: WorkspaceBoot['follow']) {
+      setWorkspaceBoot((current) => (current ? { ...current, follow } : current));
+    },
+    updateWorkspaceBuild(imageSha256: string | null) {
+      setWorkspaceBoot((current) => (current ? { ...current, imageSha256: imageSha256 ?? undefined } : current));
+    },
+    async closeWorkspace() {
+      if (!status() && !workspaceBoot()) return;
       await runJob('Closing emulator', { group: 'emulator' }, async () => {
         releaseHeldKeys();
         await options.stopSession?.();
-        setSessionBoot(undefined);
+        setWorkspaceBoot(undefined);
         verifiedFlash = undefined;
         setStartupPrepatched(undefined);
         setStatus(undefined);
@@ -627,7 +758,9 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     knownDevice,
     watching,
     bootRuntime,
+    defaultRuntime,
     bootDsp,
+    defaultDsp,
     loadOnStart,
     info,
     emulatorGeneration,

@@ -339,7 +339,7 @@ export async function referenceCommand(args: Command) {
         console.log(
           [
             result.target === 'emulator'
-              ? `Workbench session created at ${result.session}`
+              ? `Workbench workspace created at ${result.workspace}`
               : `${result.sample.reused ? 'Reused' : 'Uploaded'} and verified ${result.sample.destination}`,
             'Panel setup required',
             ...result.setupRemaining.map((line, i) => `  ${i + 1}. ${line}`),

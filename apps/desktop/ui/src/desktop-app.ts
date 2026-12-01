@@ -1,6 +1,7 @@
 // The desktop workbench's apps: the Transfer app (target, connection, jobs, page state) and the Firmware app on it, built once at startup from
 // the Host (host/host.ts) and the webview's storage. main.tsx gives them to the pages (packages/workbench-core/ui/transfer/AppProvider.tsx).
 import { DkSession } from '@digi/dk-session';
+import type { Edition } from '@digi/workbench-core/edition/edition.ts';
 import { createFirmwareApp, type FirmwareApp } from '@digi/workbench-core/firmware/app.ts';
 import { localStorageKeyValue, type KeyValue } from '@digi/workbench-core/storage.ts';
 import { createTransferApp, type TransferApp } from '@digi/workbench-core/transfer/app.ts';
@@ -25,8 +26,10 @@ export interface DesktopApps {
   emulatorActions: ReturnType<typeof createEmulatorActions>;
 }
 
+/** `edition` is resolved before this runs (edition/host-edition.ts `resolveEdition`), so a boot at startup sees the real lists. */
 export function createDesktopApps(
   host: Host,
+  edition: Edition,
   storage: KeyValue = localStorageKeyValue(),
   sessions = createSessionHub((transport, opts) => new DkSession(transport, { timeoutMs: 6000, ...opts })),
   modules: ModuleBuildDeps = {
@@ -64,6 +67,6 @@ export function createDesktopApps(
     ...tools,
     emulatorActions,
     app,
-    firmware: createFirmwareApp(createDesktopFirmwareEnv(host, getApp, tools.logWriter, emulatorActions), app),
+    firmware: createFirmwareApp(createDesktopFirmwareEnv(host, getApp, tools.logWriter, emulatorActions, edition), app),
   };
 }
