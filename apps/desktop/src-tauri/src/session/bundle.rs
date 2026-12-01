@@ -43,6 +43,28 @@ pub(crate) struct Create {
     dsp: bool,
 }
 
+impl Create {
+    /// The unsaved slot: a card image or +Drive folder (a folder of nothing for none).
+    pub(super) fn unsaved(
+        destination: PathBuf,
+        firmware: PathBuf,
+        card: PathBuf,
+        runtime: bool,
+        dsp: bool,
+    ) -> Self {
+        Self {
+            destination,
+            name: String::new(),
+            firmware,
+            source: if card.is_dir() { "folder" } else { "image" }.into(),
+            card: Some(card),
+            fork: None,
+            runtime,
+            dsp,
+        }
+    }
+}
+
 fn identify(path: PathBuf, runtime: bool, dsp: bool) -> Result<(Firmware, Vec<u8>), String> {
     let path = path.canonicalize().map_err(problem)?;
     let bytes = fs::read(&path).map_err(problem)?;
@@ -230,6 +252,26 @@ pub(super) fn save(
         doc.name = name.trim().into();
     }
     doc.publish(&session.root)?;
+    Ok(session)
+}
+
+/// Whether the working card differs from the session's last checkpoint (no checkpoint: it does).
+pub(super) fn changed(
+    working: &impl WorkingCard,
+    root: &Path,
+    card: &Path,
+) -> Result<bool, String> {
+    let session = read(root)?;
+    let bytes = working.read(card)?.bytes;
+    Ok(session.document.checkpoint.as_deref() != Some(sha256_hex(&bytes).as_str()))
+}
+
+/// Keep the session's runtime choice in its document. The image pin belongs to the old choice.
+pub(super) fn set_runtime(root: &Path, runtime: bool) -> Result<OpenSession, String> {
+    let mut session = read(root)?;
+    session.document.firmware.runtime = runtime;
+    session.document.firmware.image_sha256 = None;
+    session.document.publish(&session.root)?;
     Ok(session)
 }
 

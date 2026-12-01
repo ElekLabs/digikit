@@ -1,0 +1,59 @@
+{
+  "documents": {
+    "v1": {
+      "schema": "dk.session/1",
+      "id": "one",
+      "name": "Old",
+      "firmware": {
+        "path": "/firmware.syx",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "device": "dn2",
+        "runtime": true,
+        "dsp": false,
+        "imageSha256": null
+      },
+      "checkpoint": null,
+      "attachments": []
+    },
+    "v2": {
+      "schema": "dk.session/2",
+      "id": "two",
+      "name": "New",
+      "firmware": {
+        "path": "/firmware.syx",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "device": "dn2",
+        "runtime": true,
+        "dsp": false,
+        "imageSha256": null
+      },
+      "target": {
+        "kind": "device",
+        "device": "dn2",
+        "port": "Digitone II"
+      },
+      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "attachments": []
+    }
+  },
+  "expect": {
+    "v1": {
+      "schema": "dk.session/2",
+      "name": "Old",
+      "target": {
+        "kind": "emulator"
+      },
+      "checkpoint": null
+    },
+    "v2": {
+      "schema": "dk.session/2",
+      "name": "New",
+      "target": {
+        "kind": "device",
+        "device": "dn2",
+        "port": "Digitone II"
+      },
+      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  }
+}

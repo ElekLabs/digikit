@@ -8,7 +8,14 @@ import { createFirmwareSymbols } from '../firmware-symbols';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
+import { readSessionDocument, type SavedSession } from '@digi/workbench-core/host/session.ts';
 import type { EmuRpc, Host, SymbolImageMap, SymbolRelease } from '@digi/workbench-core/host/host.ts';
+
+const migrated = (session: SavedSession): SavedSession => ({
+  ...session,
+  document: readSessionDocument(session.document),
+});
+const read = async (pending: Promise<SavedSession>) => migrated(await pending);
 
 const timeout = (ms: number) => ({ timeoutMs: Math.max(1, Math.round(ms)) });
 
@@ -53,14 +60,22 @@ export function createTauriHost(): Host {
       onAction: (receive) => listen<string>('workbench-session-action', ({ payload }) => receive(payload)),
       setActionsEnabled: setSessionActionsEnabled,
       pick: (kind, name) => invoke('session_pick', { kind, name }),
-      open: (file) => invoke('session_open', { file }),
-      create: (input) => invoke('session_create', { input }),
-      mount: (root, firmware) => invoke('session_mount', { root, firmware }),
+      open: (file) => read(invoke('session_open', { file })),
+      create: (input) => read(invoke('session_create', { input })),
+      mount: async (root, firmware) => {
+        const [session, card] = await invoke<[SavedSession, string]>('session_mount', { root, firmware });
+        return [migrated(session), card];
+      },
       release: (card) => invoke('session_release', { card }),
-      save: (root, card, name) => invoke('session_save', { root, card, name }),
-      saveDsp: (root, module, source) => invoke('session_save_dsp', { root, module, source }),
+      save: (root, card, name) => read(invoke('session_save', { root, card, name })),
+      saveDsp: (root, module, source) => read(invoke('session_save_dsp', { root, module, source })),
       preserve: (card) => invoke('session_preserve', { card }),
-      attach: (root, source) => invoke('session_attach', { root, source }),
+      slotRoot: () => invoke('session_slot_root'),
+      createUnsaved: (input) => read(invoke('session_create_unsaved', { input })),
+      changed: (root, card) => invoke('session_changed', { root, card }),
+      track: (root, card) => invoke('session_track', { root, card }),
+      setRuntime: (root, runtime) => read(invoke('session_set_runtime', { root, runtime })),
+      attach: (root, source) => read(invoke('session_attach', { root, source })),
       readCapture: (root, path) => invoke('session_read_capture', { root, path }),
       openAttachment: (root, path) => invoke('session_open_attachment', { root, path }),
     },

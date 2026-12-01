@@ -56,3 +56,17 @@
 .workbench-session-menu :is(p, h4) {
   margin-block: 0.5rem 0.25rem;
 }
+
+.session-confirm {
+  position: fixed;
+  z-index: 60;
+  top: 3.2rem;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  width: min(26rem, 80vw);
+  padding: 0.8rem 1rem;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

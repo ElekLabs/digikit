@@ -8,7 +8,8 @@ use tempfile::NamedTempFile;
 
 use super::dsp::Dsp;
 
-const SCHEMA: &str = "dk.session/1";
+const SCHEMA: &str = "dk.session/2";
+const SCHEMA_V1: &str = "dk.session/1";
 pub(super) const MANIFEST: &str = "session.json";
 pub(super) const BASE: &str = "card/base.img";
 
@@ -21,6 +22,18 @@ pub(super) struct Firmware {
     pub(super) runtime: bool,
     pub(super) dsp: bool,
     pub(super) image_sha256: Option<String>,
+}
+
+/// What the session talks to: the emulator, or a device on a MIDI port.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(super) enum Target {
+    #[default]
+    Emulator,
+    Device {
+        device: String,
+        port: String,
+    },
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -38,6 +51,8 @@ pub(super) struct Document {
     pub(super) id: String,
     pub(super) name: String,
     pub(super) firmware: Firmware,
+    #[serde(default)]
+    pub(super) target: Target,
     pub(super) checkpoint: Option<String>,
     #[serde(default)]
     pub(super) attachments: Vec<Attachment>,
@@ -52,6 +67,7 @@ impl Document {
             id,
             name,
             firmware,
+            target: Target::Emulator,
             checkpoint: None,
             attachments: Vec::new(),
             dsp: None,
@@ -60,8 +76,17 @@ impl Document {
 
     pub(super) fn open(root: &Path) -> Result<Self, String> {
         let file = asset(root, MANIFEST)?;
-        let doc: Self =
-            serde_json::from_reader(fs::File::open(&file).map_err(problem)?).map_err(problem)?;
+        Self::parse(&fs::read(&file).map_err(problem)?)
+    }
+
+    /// Read a document; version 1 documents migrate on the way in.
+    pub(super) fn parse(bytes: &[u8]) -> Result<Self, String> {
+        let mut doc: Self = serde_json::from_slice(bytes).map_err(problem)?;
+        // A version 1 document has no target: it is the emulator. It is written as version 2 from the next save.
+        if doc.schema == SCHEMA_V1 {
+            doc.schema = SCHEMA.into();
+            doc.target = Target::Emulator;
+        }
         if doc.schema != SCHEMA
             || doc.id.is_empty()
             || !hash(&doc.firmware.sha256)
@@ -132,3 +157,6 @@ pub(super) fn atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String>
 pub(super) fn problem(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
+
+#[cfg(test)]
+mod tests;

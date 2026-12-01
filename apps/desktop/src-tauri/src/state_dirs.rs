@@ -49,6 +49,11 @@ impl StateDirs {
         self.data("out/native/run", "run")
     }
 
+    /// Workbench sessions the app keeps itself: the unsaved slot.
+    pub fn sessions(&self) -> PathBuf {
+        self.data("out/native/sessions", "sessions")
+    }
+
     /// Exported diagnostics reports.
     pub fn diagnostics(&self) -> PathBuf {
         self.data("out/native/diagnostics", "diagnostics")

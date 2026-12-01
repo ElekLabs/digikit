@@ -1,20 +1,12 @@
 import { batch, createSignal } from 'solid-js';
 import type { DspReportSource, SavedSession, SessionDocument, SessionHost } from '@digi/workbench-core/host/session.ts';
-import type { KeyValue } from '@digi/workbench-core/storage.ts';
+import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { SessionBoot } from './emulator/firmware';
+import { startupPlan } from './startup-plan';
+import type { WorkspaceSessions } from './workspace-sessions';
+import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
 
 const UNTITLED = 'Untitled Session';
-const RECENTS = 'digikit.sessions.recent';
-type Recent = { root: string; name: string };
-
-function readRecent(storage: KeyValue): Recent[] {
-  try {
-    const items: unknown = JSON.parse(storage.get(RECENTS) ?? '[]');
-    return Array.isArray(items) ? items.filter((v) => typeof v?.root === 'string' && typeof v?.name === 'string') : [];
-  } catch {
-    return [];
-  }
-}
 
 export function createWorkspaceSession(options: {
   host: SessionHost;
@@ -22,45 +14,74 @@ export function createWorkspaceSession(options: {
   firmware: {
     source(): { path: string } | undefined;
     emulatorLoaded(): boolean;
-    bootRuntime(): boolean;
-    bootDsp(): boolean;
+    defaultRuntime(): boolean;
+    defaultDsp(): boolean;
     bootSession(pin: SessionBoot): Promise<boolean>;
+    setSessionRuntime(runtime: boolean): Promise<void>;
     updateSessionBuild(imageSha256: string | null): void;
     closeSession(): Promise<void>;
   };
-  storage: KeyValue;
+  sessions: WorkspaceSessions;
   selectEmulator(): Promise<void>;
-  confirm(message: string): boolean;
+  selectTarget(target: Target): Promise<void>;
+  /** Asks in the app's own UI (no browser dialog). */
+  confirm(message: string): Promise<boolean>;
   blocked(): boolean;
   openCapture(file: Pick<File, 'name' | 'text'>): Promise<void>;
   clearCapture(): void;
 }) {
-  const { host, firmware, storage } = options;
+  const { host, firmware, sessions } = options;
   const [saved, setSaved] = createSignal<SavedSession>();
   const [dspSession, setDspSession] = createSignal<SavedSession>();
   const [card, setCard] = createSignal<string>();
   const [name, setName] = createSignal(UNTITLED);
-  const [recent, setRecent] = createSignal(readRecent(storage));
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
   const [note, setNote] = createSignal('');
   const [draft, setDraft] = createSignal(false);
   const disabled = () => busy() || options.blocked();
   const dirty = () => !!card() || name() !== (saved()?.document.name ?? UNTITLED);
-  const mayDiscard = () =>
-    (!card() && !dirty()) || options.confirm('Close this session and discard any changes since the last checkpoint?');
+  const isSlot = () => {
+    const root = saved()?.root;
+    return root !== undefined && sessions.isSlot(root);
+  };
+  /** The unsaved slot keeps its card: it is checkpointed when the session is left, so leaving it needs no question. */
+  async function checkpointSlot() {
+    const session = saved();
+    const mount = card();
+    if (session && mount && isSlot()) {
+      const next = await host.save(session.root, mount, name());
+      accept(next);
+      firmware.updateSessionBuild(next.document.firmware.imageSha256);
+    }
+  }
+  async function mayDiscard() {
+    if (!card() && !dirty()) return true;
+    if (isSlot() && card()) return true;
+    return options.confirm('Close this session and discard any changes since the last checkpoint?');
+  }
+  /** A new firmware replaces the unsaved slot: ask first when its card changed since its last checkpoint. */
+  async function mayReplace() {
+    const session = saved();
+    const mount = card();
+    if (session && mount && isSlot()) {
+      return (
+        !(await host.changed(session.root, mount)) ||
+        options.confirm('Replace the unsaved session? Its card changed since the last checkpoint.')
+      );
+    }
+    return mayDiscard();
+  }
 
   function accept(session: SavedSession, switched = false) {
-    const { root, document } = session;
-    const updated = [{ root, name: document.name }, ...recent().filter((r) => r.root !== root)].slice(0, 8);
+    const { document } = session;
     batch(() => {
       setSaved(session);
       if (switched) setDspSession(session);
       setName(document.name);
-      setRecent(updated);
       setDraft(false);
     });
-    storage.set(RECENTS, JSON.stringify(updated));
+    sessions.note(session);
   }
 
   async function run(task: () => Promise<void>) {
@@ -81,16 +102,18 @@ export function createWorkspaceSession(options: {
     const mount = card();
     if (mount) await firmware.closeSession();
     setCard(undefined);
+    void host.track(null, null).catch(() => {});
     if (mount) await host.release(mount);
     options.clearCapture();
   }
 
   async function open(root?: string) {
-    if (!mayDiscard()) return;
+    if (!(await mayDiscard())) return;
     await run(async () => {
       const path = root ?? (await host.pick('open'));
       if (!path) return;
       const session = await host.open(path);
+      await checkpointSlot();
       await detach();
       accept(session, true);
     });
@@ -99,6 +122,8 @@ export function createWorkspaceSession(options: {
   async function start(session: SavedSession, replacement?: string) {
     const [next, mount] = await host.mount(session.root, replacement);
     const pin = next.document.firmware;
+    // a card without a checkpoint is fresh: the defaults go on it once, then it is checkpointed (the next open has a used card)
+    let latest = next;
     try {
       await options.selectEmulator();
       if (
@@ -109,7 +134,13 @@ export function createWorkspaceSession(options: {
           dsp: pin.dsp,
           sourceSha256: pin.sha256,
           imageSha256: pin.imageSha256 ?? undefined,
+          fresh: next.document.checkpoint === null,
           preserve: () => host.preserve(mount),
+          checkpoint: async () => {
+            latest = await host.save(next.root, mount, name());
+            accept(latest);
+            firmware.updateSessionBuild(latest.document.firmware.imageSha256);
+          },
         }))
       )
         throw new Error('Could not start the session. See the emulator or Log for details.');
@@ -117,8 +148,11 @@ export function createWorkspaceSession(options: {
       await host.release(mount).catch(() => {});
       throw error;
     }
-    accept(next);
+    accept(latest);
     setCard(mount);
+    void host
+      .track(sessions.isSlot(latest.root) ? latest.root : null, sessions.isSlot(latest.root) ? mount : null)
+      .catch(() => {});
     setNote('Working card mounted. Save to write a checkpoint.');
   }
 
@@ -141,8 +175,8 @@ export function createWorkspaceSession(options: {
         source: 'live',
         card: card(),
         fork: session?.root,
-        runtime: firmware.bootRuntime(),
-        dsp: firmware.bootDsp(),
+        runtime: firmware.defaultRuntime(),
+        dsp: firmware.defaultDsp(),
       });
       // A live fork has the same immutable base and the same working writes.
       // Keep playing. All subsequent saves go to the copy, not the original.
@@ -156,13 +190,33 @@ export function createWorkspaceSession(options: {
     });
   }
 
-  return {
+  /** A firmware (the command line, Choose file) makes a new unsaved session that replaces the slot. */
+  async function newFromFirmware(input: { path: string; card?: string; runtime?: boolean }) {
+    await sessions.ready;
+    if (!(await mayReplace())) return false;
+    let started = false;
+    await run(async () => {
+      await detach();
+      const session = await host.createUnsaved({
+        firmware: input.path,
+        card: input.card,
+        runtime: input.runtime ?? firmware.defaultRuntime(),
+        dsp: firmware.defaultDsp(),
+      });
+      accept(session, true);
+      await start(session);
+      started = true;
+    });
+    return started;
+  }
+
+  const api = {
     saved,
     dspSession,
     card,
     name,
     setName,
-    recent,
+    recent: sessions.recent,
     busy,
     error,
     note,
@@ -177,9 +231,10 @@ export function createWorkspaceSession(options: {
         ? { id: session.id, saved_checkpoint: session.checkpoint, working_card: true }
         : undefined;
     },
-    newSession: () => {
-      if (!mayDiscard()) return;
+    newSession: async () => {
+      if (!(await mayDiscard())) return;
       return run(async () => {
+        await checkpointSlot();
         await detach();
         setSaved(undefined);
         setDspSession(undefined);
@@ -201,8 +256,8 @@ export function createWorkspaceSession(options: {
           source,
           firmware: path,
           card: input,
-          runtime: firmware.bootRuntime(),
-          dsp: firmware.bootDsp(),
+          runtime: firmware.defaultRuntime(),
+          dsp: firmware.defaultDsp(),
         });
         accept(next, true);
         setNote('Saved. Start the session when you are ready.');
@@ -240,12 +295,12 @@ export function createWorkspaceSession(options: {
         const path = await options.pickFirmware(session.document.firmware.path);
         if (path) await start(session, path);
       }),
-    revert: () => {
+    revert: async () => {
       const session = saved();
       if (
         !session ||
         !card() ||
-        !options.confirm('Discard the working card changes and reload the last saved checkpoint?')
+        !(await options.confirm('Discard the working card changes and reload the last saved checkpoint?'))
       )
         return;
       return run(async () => {
@@ -253,15 +308,49 @@ export function createWorkspaceSession(options: {
         await start(session);
       });
     },
-    close: () => {
-      if (!mayDiscard()) return;
+    close: async () => {
+      if (!(await mayDiscard())) return;
       return run(async () => {
+        await checkpointSlot();
         await detach();
+        sessions.clearLast();
         setSaved(undefined);
         setDspSession(undefined);
         setName(UNTITLED);
         setDraft(false);
       });
+    },
+    newFromFirmware,
+    /** The runtime tick with a session open: the document keeps the choice and the session restarts on it. */
+    setRuntime: async (on: boolean) => {
+      const session = saved();
+      if (!session || !card()) return;
+      await run(async () => {
+        setSaved(await host.setRuntime(session.root, on));
+        await firmware.setSessionRuntime(on);
+      });
+    },
+    /** What the app does at its start (`startupPlan`). */
+    startup: async (launch: Pick<EmuLaunch, 'syx' | 'card' | 'runtime'>, loadOnStart: boolean) => {
+      await sessions.ready;
+      const plan = startupPlan(
+        launch,
+        { loadOnStart },
+        launch.syx || !loadOnStart ? undefined : await sessions.loadLast(),
+      );
+      if (plan.kind === 'new-unsaved') {
+        await newFromFirmware({ path: plan.firmware, card: plan.card, runtime: plan.runtime });
+      } else if (plan.kind === 'open') {
+        await run(async () => {
+          accept(plan.session, true);
+          await start(plan.session);
+        });
+      } else if (plan.kind === 'select-device') {
+        await run(async () => {
+          accept(plan.session, true);
+          await options.selectTarget(plan.target);
+        });
+      }
     },
     attach: () =>
       run(async () => {
@@ -283,4 +372,5 @@ export function createWorkspaceSession(options: {
         } else await host.openAttachment(session.root, item.path);
       }),
   };
+  return api;
 }

@@ -50,7 +50,6 @@ test('Reload with runtime patches the running stock firmware and makes Transfer 
       ticked: () => [],
       refreshServices: async () => [],
       logWriter,
-      page: () => 'run',
       pollAudio: async () => {},
       pollHealth: async () => {},
       showSnapshot: noop,

@@ -652,8 +652,6 @@ fn main() {
             sync: startup.card_sync,
             out: None,
         });
-    // Mount the last card again at start (not for scenarios, which must not depend on earlier runs).
-    config.remember_card = startup.scenario.is_none();
     // A ColdFire-only runtime (a DT2 opened in a DN2-audio session) runs at the wall clock, not at the CPU's speed.
     config.pace_free = true;
     config.playback = startup.playback;
@@ -742,6 +740,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(session::Mounts::default())
+        .manage(session::Tracked::default())
         .manage(dsp_fixture::Fixtures::default())
         .manage(
             dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
@@ -780,6 +779,11 @@ fn main() {
             session::session_save,
             session::session_save_dsp,
             session::session_preserve,
+            session::session_slot_root,
+            session::session_create_unsaved,
+            session::session_changed,
+            session::session_track,
+            session::session_set_runtime,
             session::session_attach,
             session::session_read_capture,
             session::session_open_attachment,
@@ -877,6 +881,9 @@ fn main() {
     app.run(move |app, event| {
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
+            // the unsaved session keeps its card for the next start, before the controller ends
+            app.state::<session::Tracked>()
+                .checkpoint(&app.state::<Host>());
             app.state::<dsp_fixture::Fixtures>().shutdown();
             app.state::<dsp_capture::DspCapture>().shutdown();
             app.state::<remote_audio::RemoteAudio>().shutdown();

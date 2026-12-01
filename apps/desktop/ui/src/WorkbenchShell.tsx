@@ -46,6 +46,9 @@ import { bumpCardRefresh, cardRefresh } from './card-state';
 import CardPanel from './CardPanel';
 import SessionMenu from './SessionMenu';
 import { createWorkspaceSession } from './workspace-session';
+import { createWorkspaceSessions } from './workspace-sessions';
+import { createSessionConfirm } from './session-confirm';
+import SessionConfirm from './SessionConfirm';
 import { connectionView } from '@digi/workbench-core/transfer/connection-core.ts';
 import { targetLabel } from '@digi/workbench-core/transfer/target.ts';
 import { createTargetHealth } from './target-health';
@@ -229,11 +232,12 @@ export default function WorkbenchShell(
       read: fw.env.systemPackage,
       session: emulatorSession,
     },
+    sessions: () => workspaceSession,
+    moduleStates: async () => (await emulatorSession()).loadStates(),
     installer: fw.defaults.installer,
     ticked: fw.defaults.tickedFor,
     refreshServices: (device, stop) => app.backend.refreshServices(device, () => {}, 'emulator', stop),
     logWriter,
-    page,
     showSnapshot: (snapshot) => live?.show(snapshot),
     releaseHeldKeys: () => live?.releaseAll(),
     setError,
@@ -482,15 +486,19 @@ export default function WorkbenchShell(
     showCaptureControls(capture.dsp ? 'DSP blocks' : capture.trace ? 'Timeline' : 'Spans');
   };
   const sessionHost = untrack(() => props.host.sessions);
+  const sessionConfirm = createSessionConfirm();
+  const workspaceSessions = sessionHost && createWorkspaceSessions({ storage: app.storage, host: sessionHost });
   const workspaceSession =
     sessionHost &&
+    workspaceSessions &&
     createWorkspaceSession({
       host: sessionHost,
       pickFirmware: (start) => props.host.emu.pickSyx(start),
       firmware,
-      storage: app.storage,
+      sessions: workspaceSessions,
       selectEmulator: () => app.target.selectTarget({ kind: 'emulator' }),
-      confirm: (message) => window.confirm(message),
+      selectTarget: app.target.selectTarget,
+      confirm: sessionConfirm.ask,
       blocked: () => busy('target') || busy('emulator') || !!spanRecording()?.running(),
       openCapture,
       clearCapture: savedPerformance.returnToLive,
@@ -811,7 +819,12 @@ export default function WorkbenchShell(
               hidden={!isEmulator()}
               sessionMenu={
                 <Show when={sessionPaneVisible() && workspaceSession}>
-                  {(session) => <SessionMenu session={session()} ref={(node) => (sessionMenu = node)} />}
+                  {(session) => (
+                    <>
+                      <SessionMenu session={session()} ref={(node) => (sessionMenu = node)} />
+                      <SessionConfirm confirm={sessionConfirm} />
+                    </>
+                  )}
                 </Show>
               }
               device={device()}

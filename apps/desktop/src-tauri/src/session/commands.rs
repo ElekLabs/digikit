@@ -1,10 +1,15 @@
 //! Desktop dialog and controller adapters for session bundles.
 use super::{
-    bundle::{Create, OpenSession, WorkingCard, attach, create, mount, read, save},
+    bundle::{
+        Create, OpenSession, WorkingCard, attach, changed, create, mount, read, save, set_runtime,
+    },
     document::{MANIFEST, asset, atomic, problem},
     dsp,
 };
+use crate::state_dirs::StateDirs;
+use digi_control::Handle;
 use digi_control::{cards::PRIVATE_CARD_MARKER, firmware::sha256_hex};
+use serde::Deserialize;
 use std::{fs, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -12,6 +17,27 @@ use tempfile::TempDir;
 
 #[derive(Default)]
 pub(crate) struct Mounts(Mutex<Vec<TempDir>>);
+
+/// The mounted card of the unsaved slot, checkpointed when the app quits.
+#[derive(Default)]
+pub(crate) struct Tracked(Mutex<Option<(PathBuf, PathBuf)>>);
+
+impl Tracked {
+    pub(crate) fn checkpoint(&self, host: &crate::Host) {
+        let Some((root, card)) = self.0.lock().ok().and_then(|t| t.clone()) else {
+            return;
+        };
+        if let Err(error) = save(&host.handle, &root, Some(&card), "") {
+            eprintln!("session: could not checkpoint the unsaved session: {error}");
+        }
+    }
+}
+
+fn slot_dir(dirs: &StateDirs) -> Result<PathBuf, String> {
+    let parent = dirs.sessions();
+    fs::create_dir_all(&parent).map_err(problem)?;
+    Ok(parent.canonicalize().map_err(problem)?.join("unsaved"))
+}
 
 async fn run<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
@@ -242,4 +268,71 @@ pub(crate) async fn session_open_attachment(
     app.opener()
         .open_path(file.display().to_string(), None::<&str>)
         .map_err(problem)
+}
+
+#[tauri::command]
+pub(crate) async fn session_slot_root(dirs: State<'_, StateDirs>) -> Result<PathBuf, String> {
+    let dirs = dirs.inner().clone();
+    run(move || slot_dir(&dirs)).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Unsaved {
+    firmware: PathBuf,
+    card: Option<PathBuf>,
+    runtime: bool,
+    dsp: bool,
+}
+
+/// Replace the unsaved slot with a new session built from the firmware and the card (an empty +Drive folder for none).
+#[tauri::command]
+pub(crate) async fn session_create_unsaved(
+    host: State<'_, crate::Host>,
+    dirs: State<'_, StateDirs>,
+    input: Unsaved,
+) -> Result<OpenSession, String> {
+    let handle: Handle = host.handle.clone();
+    let dirs = dirs.inner().clone();
+    run(move || {
+        let root = slot_dir(&dirs)?;
+        if root.exists() {
+            fs::remove_dir_all(&root).map_err(problem)?;
+        }
+        let empty = tempfile::tempdir().map_err(problem)?;
+        let card = input.card.unwrap_or_else(|| empty.path().to_path_buf());
+        create(
+            &handle,
+            Create::unsaved(root, input.firmware, card, input.runtime, input.dsp),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn session_changed(
+    host: State<'_, crate::Host>,
+    root: PathBuf,
+    card: PathBuf,
+) -> Result<bool, String> {
+    let handle = host.handle.clone();
+    run(move || changed(&handle, &root, &card)).await
+}
+
+#[tauri::command]
+pub(crate) async fn session_track(
+    tracked: State<'_, Tracked>,
+    root: Option<PathBuf>,
+    card: Option<PathBuf>,
+) -> Result<(), String> {
+    *tracked.0.lock().map_err(problem)? = root.zip(card);
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn session_set_runtime(
+    root: PathBuf,
+    runtime: bool,
+) -> Result<OpenSession, String> {
+    run(move || set_runtime(&root, runtime)).await
 }

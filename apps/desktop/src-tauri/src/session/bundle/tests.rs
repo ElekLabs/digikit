@@ -253,3 +253,24 @@ fn offline_session_accepts_a_legacy_capture_and_rejects_an_escaping_asset() {
     );
     assert!(asset(&session.root, "../session.json").is_err());
 }
+
+#[test]
+fn a_card_is_changed_until_a_checkpoint_holds_its_bytes_and_the_runtime_choice_drops_the_pin() {
+    let folder = fixture();
+    let card = Card {
+        image: "1".repeat(64),
+        bytes: vec![1, 2, 3],
+    };
+    assert!(changed(&card, folder.path(), Path::new("live")).unwrap());
+    save(&card, folder.path(), Some(Path::new("live")), "").unwrap();
+    assert!(!changed(&card, folder.path(), Path::new("live")).unwrap());
+    let other = Card {
+        image: "1".repeat(64),
+        bytes: vec![9],
+    };
+    assert!(changed(&other, folder.path(), Path::new("live")).unwrap());
+    let session = set_runtime(folder.path(), false).unwrap();
+    assert!(!session.document.firmware.runtime);
+    assert_eq!(session.document.firmware.image_sha256, None);
+    assert!(session.document.checkpoint.is_some());
+}
