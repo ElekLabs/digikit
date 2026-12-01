@@ -238,6 +238,18 @@ describe('containment', () => {
     expect(warnings).toHaveLength(1);
   });
 
+  test('the tree mark is on every test record', () => {
+    const records: object[] = [];
+    const reporter = new TestEventsReporter({
+      env: {},
+      commit: () => 'abc',
+      tree: () => 'dirty:1234',
+      sink: { write: (r) => records.push(r) },
+    });
+    reporter.onTestCaseResult(fakeCase());
+    expect(records[0]).toMatchObject({ commit: 'abc', tree: 'dirty:1234' });
+  });
+
   test('a failing git lookup falls back to an unknown commit', () => {
     const records: object[] = [];
     const reporter = new TestEventsReporter({

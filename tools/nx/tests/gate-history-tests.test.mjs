@@ -16,6 +16,7 @@ const rec = (over) => ({
   file: 'a.ts',
   name: 't',
   commit: 'c1',
+  tree: 'clean',
   state: 'passed',
   durationMs: 100,
   start: (clock += 10),
@@ -49,7 +50,17 @@ describe('flaky tests', () => {
       rec({ name: 'other', run: 'r1' }),
       rec({ name: 'other', run: 'r2', state: 'failed', commit: 'c2' }),
     ];
-    expect(flakyTests(records)).toEqual([{ file: 'a.ts', name: 't', commit: 'c1', passed: 1, failed: 1 }]);
+    expect(flakyTests(records)).toEqual([
+      { file: 'a.ts', name: 't', commit: 'c1', tree: 'clean', passed: 1, failed: 1 },
+    ]);
+  });
+
+  it('a dirty tree that changed between the runs is not flaky; the same dirty tree is', () => {
+    const edited = [rec({ tree: 'dirty:aa' }), rec({ run: 'r2', state: 'failed', tree: 'dirty:bb' })];
+    expect(flakyTests(edited)).toEqual([]);
+    const same = [rec({ tree: 'dirty:aa' }), rec({ run: 'r2', state: 'failed', tree: 'dirty:aa' })];
+    expect(flakyTests(same)).toHaveLength(1);
+    expect(flakyTests([rec({ tree: undefined }), rec({ tree: undefined, state: 'failed' })])).toEqual([]);
   });
 
   it('a record without a commit is never compared', () => {

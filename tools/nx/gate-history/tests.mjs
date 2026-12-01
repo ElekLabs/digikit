@@ -44,19 +44,23 @@ export const slowestTests = (records, top = 10) =>
     .sort((a, b) => b.medianMs - a.medianMs)
     .slice(0, top);
 
-// Tests that both passed and failed on the same commit, in different runs (or with a record of each): [{ file, name,
-// commit, passed, failed }]. Records without a commit are never compared.
+// Tests that both passed and failed on the same commit and the same tree (clean, or the same dirty-tree hash), in
+// different runs (or with a record of each): [{ file, name, commit, tree, passed, failed }]. Records without a commit or
+// a tree mark are never compared: a dirty edit between two runs is a different tree.
 export const flakyTests = (records) =>
   [
     ...group(
-      records.filter((r) => r.type !== 'unattributed' && r.commit && (r.state === 'passed' || r.state === 'failed')),
-      (r) => `${keyOf(r)}\0${r.commit}`,
+      records.filter(
+        (r) => r.type !== 'unattributed' && r.commit && r.tree && (r.state === 'passed' || r.state === 'failed'),
+      ),
+      (r) => `${keyOf(r)}\0${r.commit}\0${r.tree}`,
     ).values(),
   ]
     .map((rs) => ({
       file: rs[0].file,
       name: rs[0].name,
       commit: rs[0].commit,
+      tree: rs[0].tree,
       passed: rs.filter((r) => r.state === 'passed').length,
       failed: rs.filter((r) => r.state === 'failed').length,
     }))
@@ -117,9 +121,9 @@ export const testsReport = (records, { top = 10, lastRuns = 3 } = {}) => {
   for (const t of slowestTests(records, top))
     lines.push(`  ${(t.medianMs / 1000).toFixed(1).padStart(8)} s  x${t.runs}  ${t.file}  ${t.name}`);
   const flaky = flakyTests(records);
-  lines.push(`flaky: passed and failed on the same commit (${flaky.length})`);
+  lines.push(`flaky: passed and failed on the same commit and tree (${flaky.length})`);
   for (const t of flaky.slice(0, top))
-    lines.push(`  ${t.passed} ok ${t.failed} fail  ${t.commit}  ${t.file}  ${t.name}`);
+    lines.push(`  ${t.passed} ok ${t.failed} fail  ${t.commit} ${t.tree}  ${t.file}  ${t.name}`);
   const unused = unusedDsp(records, lastRuns);
   lines.push(`declared sharc, no DSP use in the last ${lastRuns} runs (${unused.length})`);
   for (const f of unused.slice(0, top)) lines.push(`  ${f.tests} tests  ${f.file}`);

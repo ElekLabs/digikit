@@ -7,6 +7,8 @@ export interface TestEventRecord {
   lane: string;
   /** The checked-out commit: flaky tests are judged per file and commit. */
   commit?: string;
+  /** `clean`, or `dirty:<hash>` of the changed file names and sizes (`git status`, `git diff HEAD --numstat`). */
+  tree?: string;
   /** `project:target` of the Nx task, absent outside Nx. */
   task?: string;
   file: string;
@@ -36,6 +38,7 @@ export interface RunContext {
   run: string;
   lane: string;
   commit?: string;
+  tree?: string;
   task?: string;
 }
 
@@ -54,6 +57,7 @@ export function buildRecord(ctx: RunContext, facts: TestFacts): TestEventRecord 
     run: ctx.run,
     lane: ctx.lane,
     ...(ctx.commit ? { commit: ctx.commit } : {}),
+    ...(ctx.tree ? { tree: ctx.tree } : {}),
     ...(ctx.task ? { task: ctx.task } : {}),
     file: facts.file,
     name: facts.name,

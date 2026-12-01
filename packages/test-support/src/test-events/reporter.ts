@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
@@ -28,6 +29,21 @@ function headCommit(root: string): string | undefined {
   return done.status === 0 ? done.stdout.trim() : undefined;
 }
 
+/** `clean` for an unchanged tree, else `dirty:<hash>` of `git status` and the per-file diff sizes; undefined when git fails. */
+export function treeMark(root: string): string | undefined {
+  const git = (args: string[]) =>
+    spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
+  const status = git(['status', '--porcelain']);
+  if (status.status !== 0) return undefined;
+  if (status.stdout.trim() === '') return 'clean';
+  const diff = git(['diff', 'HEAD', '--numstat']);
+  const hash = createHash('sha1')
+    .update(status.stdout)
+    .update(diff.status === 0 ? diff.stdout : '')
+    .digest('hex');
+  return `dirty:${hash.slice(0, 12)}`;
+}
+
 /** What the reporter writes through (an EventWriter in production; a test gives a fake). */
 export interface RecordSink {
   write(record: object): void;
@@ -38,6 +54,7 @@ export interface ReporterDeps {
   env?: Record<string, string | undefined>;
   sink?: RecordSink;
   commit?: (root: string) => string | undefined;
+  tree?: (root: string) => string | undefined;
   warn?: (text: string) => void;
 }
 
@@ -66,10 +83,17 @@ export default class TestEventsReporter implements Reporter {
       } catch {
         commit = undefined;
       }
+      let tree: string | undefined;
+      try {
+        tree = (deps.tree ?? treeMark)(this.#root);
+      } catch {
+        tree = undefined;
+      }
       this.#ctx = {
         run: env.DIGI_RUN_DIR ? basename(env.DIGI_RUN_DIR) : `${process.pid}-${Date.now()}`,
         lane: basename(this.#root),
         commit,
+        tree,
         task: taskOfEnv(env),
       };
     });
