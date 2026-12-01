@@ -78,7 +78,7 @@ export class AlertState {
           });
       }
     }
-    for (const pid of [...this.#building.keys()]) if (!seen.has(pid)) this.#building.delete(pid);
+    for (const pid of this.#building.keys()) if (!seen.has(pid)) this.#building.delete(pid);
     return out;
   }
 
@@ -107,7 +107,7 @@ export class AlertState {
           text: `${state.target ?? 'one task'} has run alone for ${Math.round((at - state.since) / 60000)} min at the tail of a run in ${laneName(lane)}`,
         });
     }
-    for (const lane of [...this.#alone.keys()]) if (!seen.has(lane)) this.#alone.delete(lane);
+    for (const lane of this.#alone.keys()) if (!seen.has(lane)) this.#alone.delete(lane);
     return out;
   }
 }

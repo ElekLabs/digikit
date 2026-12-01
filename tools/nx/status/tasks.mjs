@@ -8,7 +8,7 @@ const targetOf = (id) => id.slice(id.indexOf(':') + 1);
 // `mode` is the DSP mode seen for a device target in a slot (`zero` or `sharc`).
 export const kindOf = (id, mode) => {
   const t = targetOf(id);
-  if (/^test-device/.test(t)) return mode === 'sharc' ? 'coupled' : 'device';
+  if (t.startsWith('test-device')) return mode === 'sharc' ? 'coupled' : 'device';
   if (/^(rust-tests|test-dsp|test-assembly)/.test(t)) return 'rust';
   if (/^(python|py-|pytest)/.test(t)) return 'python';
   if (/^(test-host|test-wasm|test|vitest)/.test(t)) return 'ts';
@@ -73,12 +73,12 @@ export const spansFromSamples = (samples) => {
         waits.delete(k);
       }
     }
-    for (const [k, w] of [...waits])
+    for (const [k, w] of waits)
       if (!nowWaiting.has(k) && !nowRunning.has(k)) {
         doneWaits.push({ lane: w.lane, target: w.target, from: w.from, to: w.last });
         waits.delete(k);
       }
-    for (const [k, r] of [...runs])
+    for (const [k, r] of runs)
       if (!nowRunning.has(k)) {
         doneRuns.push({ ...r, end: r.last });
         runs.delete(k);

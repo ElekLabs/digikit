@@ -169,7 +169,7 @@ const lineChart = (el, samples, now, from, { max, series, layers = [] }) => {
     );
   for (const t of ticks(from, now, state.windowMin <= 30 ? 5 : 10))
     out.push(`<text class="muted-text" x="${x(t)}" y="${H - 4}" text-anchor="middle">${clock(t).slice(0, 5)}</text>`);
-  layers.forEach((l, i) => {
+  layers.forEach((l) => {
     const top = l.points.map((p) => `${x(p.x)},${y(p.y1)}`);
     const bottom = l.points.map((p) => `${x(p.x)},${y(p.y0)}`).reverse();
     out.push(
