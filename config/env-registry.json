@@ -361,6 +361,10 @@
    "owner": "ts:packages/test-support",
    "purpose": "Free GB a device-test session needs under its run volume before it starts (plain non-negative decimal, default 5)"
   },
+  "DIGI_EMU_RUNS": {
+   "owner": "ts:tools/nx",
+   "purpose": "Emulator processes a slot-holding task starts at once (positive integer, default 1): its cores are the mode cores times this, capped at the budget"
+  },
   "DIGI_NEXTEST_THREADS": {
    "owner": "ts:tools/nx",
    "purpose": "Overrides the nextest threads per Rust test task of an Nx launcher run (positive integer; default: the whole budget for a run of at most 3 tasks, else 2)"

@@ -102,7 +102,7 @@
       ],
       "options": {
         "command": "node tools/devtools/emu-slot.mjs -- pnpm --filter @digi/regression test:fx:dt2",
-        "env": { "DIGI_JOBS": "1" },
+        "env": { "DIGI_JOBS": "1", "DIGI_EMU_DSP": "sharc" },
         "cwd": "."
       }
     },
@@ -134,7 +134,7 @@
         { "env": "SHARC_GEN_DIR" },
         { "env": "UPDATE_GOLDENS" }
       ],
-      "options": { "command": "node tools/devtools/emu-slot.mjs -- uv run python -m tools.devtools.fx_tier dt2-tier-quick", "cwd": "." }
+      "options": { "command": "node tools/devtools/emu-slot.mjs -- uv run python -m tools.devtools.fx_tier dt2-tier-quick", "env": { "DIGI_JOBS": "3", "DIGI_EMU_RUNS": "3", "DIGI_EMU_DSP": "sharc" }, "cwd": "." }
     },
     "dt2-tier-sweep": {
       "executor": "nx:run-commands",
@@ -164,7 +164,7 @@
         { "env": "SHARC_GEN_DIR" },
         { "env": "UPDATE_GOLDENS" }
       ],
-      "options": { "command": "node tools/devtools/emu-slot.mjs -- uv run python -m tools.devtools.fx_tier dt2-tier-sweep", "cwd": "." }
+      "options": { "command": "node tools/devtools/emu-slot.mjs -- uv run python -m tools.devtools.fx_tier dt2-tier-sweep", "env": { "DIGI_JOBS": "3", "DIGI_EMU_RUNS": "3", "DIGI_EMU_DSP": "sharc" }, "cwd": "." }
     }
   }
 }

@@ -148,11 +148,15 @@ const slotsInUse = (dir, slots) => {
   return used;
 };
 
-// Cores and priority of the task (env: DIGI_EMU_DSP).
+// Cores of the task (env: DIGI_EMU_DSP, DIGI_EMU_RUNS). A task that starts several emulator processes at once (the
+// fx tier runs, one coupled-run per DIGI_JOBS shard) says how many in DIGI_EMU_RUNS: it has that many times the cores of its mode.
 export const taskCores = (env = process.env) => {
   const mode = env.DIGI_EMU_DSP || 'zero';
   if (!(mode in MODE_CORES)) throw new Error(`DIGI_EMU_DSP must be zero or sharc, got ${mode}`);
-  return MODE_CORES[mode];
+  const runs = env.DIGI_EMU_RUNS === undefined || env.DIGI_EMU_RUNS === '' ? 1 : Number(env.DIGI_EMU_RUNS);
+  if (!Number.isInteger(runs) || runs < 1)
+    throw new Error(`DIGI_EMU_RUNS must be a positive integer, got ${env.DIGI_EMU_RUNS}`);
+  return Math.min(MODE_CORES[mode] * runs, coreCapacity(env));
 };
 
 // Core budget of the machine for emulators: the budget B of tools/nx/resources.mjs (performance cores, or DIGI_BUDGET).
