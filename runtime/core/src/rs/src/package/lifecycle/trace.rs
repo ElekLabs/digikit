@@ -6,13 +6,13 @@
 //! in the small ring, so a boot's own events stay in it. The producer pays one test while nothing listens.
 
 use super::session::Handle;
-use super::{RtHost, RtInstallers, RtLinker, RtPlacer, Session};
+use super::{RtInstallers, RtLinker, RtPackageCode, RtPackageMemory, Session};
 use crate::package::loader::{Images, Registry};
 use crate::package::resident::dlog;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::MAX_MODULES;
-use dkrt_lifecycle::{Phase, Step, Trace, Traced};
+use dkrt_lifecycle::{Phase, Step, Trace, TracedSeam};
 use dkrt_sdk::logk;
 
 /// FNV-1a 32 of the file name in the NUL terminated `path`, without its directory and its extension (0 for no path).
@@ -124,17 +124,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Trace for RtTrace<P, M, R> {
 pub(crate) fn traced_seams<P: PackagePlatform, M: Images, R: Registry>(
     session: &mut Session<P, M, R>,
 ) -> (
-    Traced<RtPlacer<P, M, R>, RtTrace<P, M, R>>,
-    Traced<RtLinker<P, M, R>, RtTrace<P, M, R>>,
-    Traced<RtInstallers<P, M, R>, RtTrace<P, M, R>>,
-    Traced<RtHost<P, M, R>, RtTrace<P, M, R>>,
+    TracedSeam<RtPackageMemory<P, M, R>, RtTrace<P, M, R>>,
+    TracedSeam<RtLinker<P, M, R>, RtTrace<P, M, R>>,
+    TracedSeam<RtInstallers<P, M, R>, RtTrace<P, M, R>>,
+    TracedSeam<RtPackageCode<P, M, R>, RtTrace<P, M, R>>,
 ) {
     let trace = RtTrace::new(Handle(session as *mut _));
     let (placer, linker, installers, host) = session.seams();
     (
-        Traced::new(placer, trace.clone()),
-        Traced::new(linker, trace.clone()),
-        Traced::new(installers, trace.clone()),
-        Traced::new(host, trace),
+        TracedSeam::new(placer, trace.clone()),
+        TracedSeam::new(linker, trace.clone()),
+        TracedSeam::new(installers, trace.clone()),
+        TracedSeam::new(host, trace),
     )
 }

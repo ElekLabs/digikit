@@ -81,12 +81,12 @@ impl Progress {
         }
     }
 
-    /// The lowest-id package whose take-down waits: a detach that answered pending or a restore that answered busy.
+    /// The lowest-id package whose take-down waits: a detach that answered pending, a restore that answered busy, or rows that are not idle yet.
     pub(super) fn pending(&self) -> Option<PackageId> {
         self.slots
             .iter()
             .flatten()
-            .filter(|s| s.state == State::RestorePending || s.state == State::Detaching)
+            .filter(|s| s.state >= State::Detaching)
             .map(|s| s.package)
             .min()
     }

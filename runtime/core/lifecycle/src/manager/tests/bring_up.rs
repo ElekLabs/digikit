@@ -1,6 +1,6 @@
 use super::*;
 use crate::State;
-use Call::*;
+use SeamCall::*;
 
 #[test]
 fn load_brings_services_up_first_and_each_package_through_every_step() {
@@ -57,7 +57,7 @@ fn boot_brings_up_every_root_in_graph_order() {
     let (mut pm, probe) = world(&[user(3), reference(), user(2)]);
     let r = pm.boot(&[id(3), id(2)]).unwrap();
     assert_eq!(brought(&r), ids(&[1, 2, 3]));
-    let starts: Vec<Call> = probe
+    let starts: Vec<SeamCall> = probe
         .calls()
         .into_iter()
         .filter(|c| matches!(c, Start(_)))

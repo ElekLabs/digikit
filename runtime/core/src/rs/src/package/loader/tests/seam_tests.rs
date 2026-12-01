@@ -7,7 +7,9 @@ use crate::package::lifecycle::{RtManifest, Session};
 use dkneeds::keys::{name_hash, name_hash_bytes, Need, Pair, Table};
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
 use dkrt_abi::service::ServiceTable;
-use dkrt_lifecycle::{Cpu, Entry, Linker, Manifest, PackageManager, Placer, ProviderHost, SiteRef};
+use dkrt_lifecycle::{
+    Cpu, Entry, Linker, Manifest, PackageCode, PackageManager, PackageMemory, SiteRef,
+};
 
 fn id(n: usize) -> PackageId {
     PackageId(n as u8)

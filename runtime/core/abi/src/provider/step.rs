@@ -1,5 +1,5 @@
 /// The answer of a call that may take more than one UI pass: done, or call again on a later pass (the callee keeps where it stands). `Payloads::install`, `Payloads::retire`,
-/// `ProviderHost::attach` and `ProviderHost::detach` answer it.
+/// `PackageCode::attach` and `PackageCode::detach` answer it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Done,

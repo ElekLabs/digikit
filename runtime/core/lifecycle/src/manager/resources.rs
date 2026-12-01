@@ -3,7 +3,7 @@
 use super::bring_up::refused_need;
 use super::refused::RefusedList;
 use super::{LifecycleError, PackageManager};
-use crate::seams::{Linker, Manifest, PackageInstaller, Placer, ProviderHost};
+use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 use crate::steps::Steps;
 use crate::{PackageId, MAX_PACKAGES};
 use dkrt_abi::provider::{Declarations, Limit};
@@ -21,10 +21,10 @@ pub(super) fn owner_id(p: PackageId) -> OwnerId {
 impl<M, P, L, I, H> PackageManager<M, P, L, I, H>
 where
     M: Manifest,
-    P: Placer,
+    P: PackageMemory,
     L: Linker,
     I: PackageInstaller,
-    H: ProviderHost,
+    H: PackageCode,
 {
     /// Declares the pools of `p`'s header.
     pub(super) fn declare_resources(&mut self, p: PackageId) -> Result<(), LifecycleError> {

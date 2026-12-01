@@ -1,6 +1,6 @@
 use super::*;
 use crate::State;
-use Call::*;
+use SeamCall::*;
 
 #[test]
 fn reloading_a_service_reloads_its_consumers_and_ends_with_the_same_live_set() {
@@ -217,7 +217,7 @@ fn a_busy_restore_in_a_reload_exports_once_after_the_retry() {
 }
 
 /// The copy of `p` that failed to take its state is stopped, then freed, after the import (the old copy's own stop and free came before it).
-fn assert_unwound_after_import(calls: &[Call], p: PackageId) {
+fn assert_unwound_after_import(calls: &[SeamCall], p: PackageId) {
     let at = calls
         .iter()
         .position(|c| *c == ImportState(p))

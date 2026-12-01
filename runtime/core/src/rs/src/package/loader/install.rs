@@ -135,7 +135,7 @@ impl<'a> Gate<'a> {
 }
 
 impl Gate<'_> {
-    /// `Ok` when every task is parked (or the gate is not live); else the first task that is not. Call it under the mask. The gate evaluates the tasks once.
+    /// `Ok` when every task is parked (or the gate is not live); else the first task that is not. PlatformCall it under the mask. The gate evaluates the tasks once.
     unsafe fn clear<P: PackagePlatform>(&self, p: &P) -> Result<(), Refusal> {
         if !self.live {
             return Ok(());
@@ -917,7 +917,7 @@ mod gate_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fake_platform::{Call, FakePlatform};
+    use crate::fake_platform::{FakePlatform, PlatformCall};
     use dkrt_abi::profiles;
     use std::boxed::Box;
     use std::vec;
@@ -995,40 +995,40 @@ mod tests {
         assert_eq!(
             *f.calls.borrow(),
             [
-                Call::Mask,
-                Call::Write {
+                PlatformCall::Mask,
+                PlatformCall::Write {
                     addr: 0x1000_0000,
                     len: 6
                 },
-                Call::Write {
+                PlatformCall::Write {
                     addr: 0x1000_0100,
                     len: 8
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x1000_0000,
                     len: 16
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x1000_0100,
                     len: 16
                 },
-                Call::Word {
+                PlatformCall::Word {
                     addr: 0x2000_0000,
                     value: 0x4100_0080
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x2000_0000,
                     len: 16
                 },
-                Call::Word {
+                PlatformCall::Word {
                     addr: 0x2000_0004,
                     value: 0x4100_0090
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x2000_0000,
                     len: 16
                 },
-                Call::Restore,
+                PlatformCall::Restore,
             ]
         );
         assert_eq!(
@@ -1146,7 +1146,7 @@ mod tests {
             .calls
             .borrow()
             .iter()
-            .any(|c| matches!(c, Call::Write { .. })));
+            .any(|c| matches!(c, PlatformCall::Write { .. })));
         assert_eq!(ins.count(), 0);
     }
 
@@ -1207,11 +1207,14 @@ mod tests {
         assert_eq!(code(&f, 0x1000_0100, 6), sb);
         assert_eq!(code(&f, 0x2000_0000, 4), [0, 0, 0, 0]);
         let c = f.calls.borrow();
-        assert_eq!((c[0], *c.last().unwrap()), (Call::Mask, Call::Restore));
+        assert_eq!(
+            (c[0], *c.last().unwrap()),
+            (PlatformCall::Mask, PlatformCall::Restore)
+        );
         let w = c
             .iter()
             .position(|x| {
-                *x == Call::Word {
+                *x == PlatformCall::Word {
                     addr: 0x2000_0000,
                     value: 0,
                 }
@@ -1219,7 +1222,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             c[w + 1],
-            Call::Flush {
+            PlatformCall::Flush {
                 addr: 0x2000_0000,
                 len: 16
             }
@@ -1258,11 +1261,11 @@ mod tests {
                 .unwrap()
         };
         let c = f.calls.borrow();
-        assert!(c.contains(&Call::Flush {
+        assert!(c.contains(&PlatformCall::Flush {
             addr: 0x1000_0000,
             len: 32
         }));
-        assert!(c.contains(&Call::Flush {
+        assert!(c.contains(&PlatformCall::Flush {
             addr: 0x1000_0100,
             len: 16
         }));
@@ -1412,32 +1415,32 @@ mod tests {
         assert_eq!(
             *f.calls.borrow(),
             [
-                Call::Mask,
-                Call::Write {
+                PlatformCall::Mask,
+                PlatformCall::Write {
                     addr: 0x2000_0100,
                     len: 4
                 },
-                Call::Write {
+                PlatformCall::Write {
                     addr: 0x2000_0200,
                     len: 2
                 },
-                Call::Write {
+                PlatformCall::Write {
                     addr: 0x2000_0300,
                     len: 1
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x2000_0100,
                     len: 16
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x2000_0200,
                     len: 16
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x2000_0300,
                     len: 16
                 },
-                Call::Restore,
+                PlatformCall::Restore,
             ]
         );
         assert_eq!((ins.patch_count(), ins.count(), f.depth.get()), (3, 0, 0));
@@ -1499,7 +1502,7 @@ mod tests {
             .calls
             .borrow()
             .iter()
-            .any(|c| matches!(c, Call::Write { .. })));
+            .any(|c| matches!(c, PlatformCall::Write { .. })));
         // both stock: both go in
         f.put_code(0x1000_0000, &sa);
         unsafe {
@@ -1539,7 +1542,10 @@ mod tests {
                 )
             };
             assert_eq!(r, Err(E_HOOK_STOCK), "patch_changes {patch_changes}");
-            assert_eq!(*f.calls.borrow(), [Call::Mask, Call::Restore]);
+            assert_eq!(
+                *f.calls.borrow(),
+                [PlatformCall::Mask, PlatformCall::Restore]
+            );
             assert_eq!((ins.count(), ins.patch_count(), f.depth.get()), (0, 0, 0));
         }
     }
@@ -1565,7 +1571,7 @@ mod tests {
             .borrow()
             .iter()
             .filter_map(|c| {
-                if let Call::Write { addr, .. } = c {
+                if let PlatformCall::Write { addr, .. } = c {
                     Some(*addr)
                 } else {
                     None

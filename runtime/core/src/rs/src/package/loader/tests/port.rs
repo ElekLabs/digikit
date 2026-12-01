@@ -24,7 +24,7 @@ fn a_port_file_loads_as_a_provider_copies_its_tail_sites_and_unloads_clean() {
         assert!(
             l.p.calls
                 .borrow()
-                .contains(&crate::fake_platform::Call::Flush {
+                .contains(&crate::fake_platform::PlatformCall::Flush {
                     addr: base + 32,
                     len: 12
                 }),

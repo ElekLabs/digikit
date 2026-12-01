@@ -80,7 +80,7 @@ pub struct FakePlatform {
     pub sems: RefCell<Vec<(u32, &'static str)>>,
     /// Code memory by address (a byte never written reads 0) and the log of the installer's calls, in order.
     pub code: RefCell<BTreeMap<u32, u8>>,
-    pub calls: RefCell<Vec<Call>>,
+    pub calls: RefCell<Vec<PlatformCall>>,
     /// A change that happens just before the next `irq_mask` (another actor writes code memory between the installer's read and its mask): run once, then cleared.
     pub race_at_mask: RefCell<Option<Box<dyn Fn(&FakePlatform)>>>,
     /// The files of the two roots (`Storage`).
@@ -91,7 +91,7 @@ pub struct FakePlatform {
 
 /// One logged platform call of the installer path: the mask, the code and slot writes, the flushes and the restore.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Call {
+pub enum PlatformCall {
     Mask,
     Restore,
     Write { addr: u32, len: u32 },
@@ -189,7 +189,7 @@ impl Platform for FakePlatform {
         if let Some(f) = race {
             f(self);
         }
-        self.calls.borrow_mut().push(Call::Mask);
+        self.calls.borrow_mut().push(PlatformCall::Mask);
         let old = self.sr.get();
         self.sr.set(7);
         self.depth.set(self.depth.get() + 1);
@@ -198,14 +198,14 @@ impl Platform for FakePlatform {
     }
     fn irq_restore(&self, sr: u32) {
         assert!(self.depth.get() > 0, "restore without a mask");
-        self.calls.borrow_mut().push(Call::Restore);
+        self.calls.borrow_mut().push(PlatformCall::Restore);
         self.depth.set(self.depth.get() - 1);
         self.sr.set(sr);
     }
     fn flush(&self, start: u32, len: u32) {
         self.calls
             .borrow_mut()
-            .push(Call::Flush { addr: start, len });
+            .push(PlatformCall::Flush { addr: start, len });
     }
     unsafe fn read_code(&self, addr: u32, out: &mut [u8]) {
         self.code_reads.set(self.code_reads.get() + 1);
@@ -215,7 +215,7 @@ impl Platform for FakePlatform {
         }
     }
     unsafe fn write_code(&self, addr: u32, bytes: &[u8]) {
-        self.calls.borrow_mut().push(Call::Write {
+        self.calls.borrow_mut().push(PlatformCall::Write {
             addr,
             len: bytes.len() as u32,
         });
@@ -249,7 +249,9 @@ impl Platform for FakePlatform {
             .map(|(_, i)| *i)
     }
     unsafe fn write_word(&self, addr: u32, value: u32) {
-        self.calls.borrow_mut().push(Call::Word { addr, value });
+        self.calls
+            .borrow_mut()
+            .push(PlatformCall::Word { addr, value });
         self.put_code(addr, &value.to_be_bytes());
     }
     fn card_sectors(&self) -> u32 {

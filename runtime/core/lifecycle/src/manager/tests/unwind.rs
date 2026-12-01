@@ -5,10 +5,10 @@ use crate::State;
 use dkrt_abi::provider::Limit;
 use dkrt_fit::ledger::LedgerError;
 use dkrt_sdk::E_MISSING;
-use Call::*;
+use SeamCall::*;
 
 /// `ref` (1) is up; the log is cleared; loading `a` (2) fails with `fault`.
-fn load_a_failing(fault: Call) -> (Vec<Call>, FakeManager, LifecycleError) {
+fn load_a_failing(fault: SeamCall) -> (Vec<SeamCall>, FakeManager, LifecycleError) {
     let (mut pm, probe) = world(&[reference(), user(2)]);
     pm.boot(&[id(1)]).unwrap();
     probe.clear();

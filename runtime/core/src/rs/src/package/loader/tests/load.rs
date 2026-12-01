@@ -245,7 +245,7 @@ fn a_provider_loads_into_its_own_record_publishes_its_exports_and_installs_its_h
         assert!(
             l.p.calls
                 .borrow()
-                .contains(&crate::fake_platform::Call::Mask),
+                .contains(&crate::fake_platform::PlatformCall::Mask),
             "the install runs under the mask"
         );
         // the table copy stays for the record
@@ -299,7 +299,7 @@ fn a_slot_fill_of_an_info_data_entry_is_refused_and_writes_nothing() {
                     !l.p.calls
                         .borrow()
                         .iter()
-                        .any(|c| matches!(c, crate::fake_platform::Call::Word { .. })),
+                        .any(|c| matches!(c, crate::fake_platform::PlatformCall::Word { .. })),
                     "no slot word is written"
                 );
             }
@@ -641,7 +641,8 @@ fn a_provider_whose_init_fails_leaves_no_export_no_site_and_no_block() {
         assert!(
             !l.p.calls.borrow().iter().any(|c| matches!(
                 c,
-                crate::fake_platform::Call::Write { .. } | crate::fake_platform::Call::Mask
+                crate::fake_platform::PlatformCall::Write { .. }
+                    | crate::fake_platform::PlatformCall::Mask
             )),
             "no site was written"
         );
@@ -885,7 +886,7 @@ fn a_slot_masked_for_another_device_is_skipped_and_an_unmasked_unknown_slot_is_r
             !l.p.calls
                 .borrow()
                 .iter()
-                .any(|c| matches!(c, crate::fake_platform::Call::Word { .. })),
+                .any(|c| matches!(c, crate::fake_platform::PlatformCall::Word { .. })),
             "no slot word is written"
         );
         // for this device (among others): filled; the declared copy has the flags without the mask
@@ -898,7 +899,7 @@ fn a_slot_masked_for_another_device_is_skipped_and_an_unmasked_unknown_slot_is_r
             l.p.calls
                 .borrow()
                 .iter()
-                .any(|c| matches!(c, crate::fake_platform::Call::Word { .. })),
+                .any(|c| matches!(c, crate::fake_platform::PlatformCall::Word { .. })),
             "the slot word is written"
         );
         // for this device but the image lacks it: refused
