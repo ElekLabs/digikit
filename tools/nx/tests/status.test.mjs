@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { MODE_CORES } from '../resources.mjs';
 import { busyShare } from '../status/machine.mjs';
-import { etimeSeconds, parsePs } from '../status/processes.mjs';
+import { etimeSeconds, laneOfPath, parseLsofCwd, parsePs } from '../status/processes.mjs';
+import { resolveCwds } from '../status/system.mjs';
 import { takeSnapshot } from '../status/snapshot.mjs';
 import { whyIdle } from '../status/why.mjs';
 
@@ -228,5 +229,213 @@ describe('why idle', () => {
     );
     expect(whyIdle({ ...base, runs: [{}] })).toContain('need no slot');
     expect(whyIdle(base)).toBe('nothing running');
+  });
+});
+
+describe('runs under a shell root', () => {
+  const SHELL = "sh -c trap 'x' INT; node tools/nx/nx.mjs run core/scenarios:rust-tests";
+  const run = (extra = {}) =>
+    takeSnapshot(
+      deps({
+        ps: ps([
+          [50, 1, 0, 100, '05:00', SHELL],
+          [51, 50, 1, 100, '05:00', 'node tools/nx/nx.mjs run core/scenarios:rust-tests'],
+        ]),
+        ...extra,
+      }),
+    ).runs;
+
+  it('takes the lane from the working directory and shows the launcher, not the shell', () => {
+    const files = {
+      [`${LANE}/out/runs/nx/2026-12-01T09-00-00-000Z-51.log`]: '✔  nx run a:t\n',
+      [`${LANE}/out/runs/nx/2026-12-01T08-00-00-000Z-9.log`]: '✖  nx run old:t\n',
+    };
+    const [r] = run({ io: fakeIo(files, []), cwds: { 50: `${LANE}/packages/x`, 51: `${LANE}/packages/x` } });
+    expect(r).toMatchObject({ pid: 50, lane: LANE, command: 'tools/nx/nx.mjs run core/scenarios:rust-tests' });
+    expect(r.log).toMatch(/-51\.log$/);
+    expect(r.tasks).toMatchObject({ ok: 1, fail: 0 });
+  });
+
+  it('falls back to the newest log of the lane when no log carries a pid of the run', () => {
+    const files = {
+      [`${LANE}/out/runs/nx/2026-12-01T09-00-00-000Z-7.log`]: '✔  nx run new:t\n✔  nx run new2:t\n',
+      [`${LANE}/out/runs/nx/2026-12-01T08-00-00-000Z-9.log`]: '✖  nx run old:t\n',
+    };
+    const [r] = run({ io: fakeIo(files, []), cwds: { 50: LANE } });
+    expect(r.log).toMatch(/09-00-00-000Z-7\.log$/);
+    expect(r.tasks.ok).toBe(2);
+  });
+
+  it('keeps the run without a lane when nothing names one', () => {
+    expect(run()[0]).toMatchObject({ lane: undefined, log: undefined, tasks: undefined });
+  });
+
+  it('parses lsof cwd output, matches paths to worktrees and asks lsof only for new pids', () => {
+    expect(parseLsofCwd('p12\nfcwd\nn/a/b\np13\nfcwd\nn/c\n')).toEqual({ 12: '/a/b', 13: '/c' });
+    expect(laneOfPath('/lanes/alpha/x/y', ['/lanes', '/lanes/alpha'])).toBe('/lanes/alpha');
+    expect(laneOfPath('/lanes/alphabet', ['/lanes/alpha'])).toBeUndefined();
+    const procs = parsePs(
+      ps([
+        [50, 1, 0, 1, '01:00', SHELL],
+        [60, 1, 0, 1, '01:00', '/Users/x/.local/bin/claude'],
+        [70, 1, 0, 1, '01:00', 'unrelated'],
+      ]),
+    );
+    const asked = [];
+    const out = resolveCwds(procs, { 50: '/kept', 99: '/gone' }, (pids) => {
+      asked.push(pids);
+      return 'p60\nn/new\n';
+    });
+    expect(asked).toEqual([[60]]);
+    expect(out).toEqual({ 50: '/kept', 60: '/new' });
+  });
+});
+
+describe('why idle: the budget and other load', () => {
+  const machine = (used, budget, busy = 30) => ({ emulatorCores: { used, budget }, busy: { overall: busy } });
+  const base = { emulators: [], waiting: [], runs: [], other: { build: [], busy: [] } };
+  it('says budget full with budgeted against actual emulator cores', () => {
+    const line = whyIdle({
+      ...base,
+      machine: machine(10, 12),
+      emulators: [
+        { target: 'a', cpu: 150 },
+        { target: 'b', cpu: 100 },
+      ],
+      waiting: [{ reason: 'cores 10 in use + 3 > budget 12' }],
+    });
+    expect(line).toBe(
+      'budget full, 1 waiting on the core budget: 10 of 12 cores budgeted, 2.5 in use by the emulators',
+    );
+  });
+  it('does not say nothing running while other load uses the machine', () => {
+    const busy = whyIdle({ ...base, machine: machine(0, 12, 60) });
+    expect(busy).toContain('no runs of ours');
+    expect(busy).toContain('60% busy');
+    const withLoad = whyIdle({
+      ...base,
+      machine: machine(0, 12, 5),
+      other: { build: [{ cpu: 300, command: 'rustc x', lane: '/l/a' }], busy: [] },
+    });
+    expect(withLoad).toContain('rustc x 300%');
+    expect(whyIdle({ ...base, machine: machine(0, 12, 3) })).toBe('nothing running');
+  });
+});
+
+describe('sessions', () => {
+  it('lists interactive claude processes per worktree and skips daemons and helpers', () => {
+    const s = takeSnapshot(
+      deps({
+        ps: ps([
+          [10, 1, 0, 1, '02:00:00', '/Users/x/.local/bin/claude'],
+          [11, 1, 0, 1, '00:10', '/Users/x/.local/bin/claude --resume'],
+          [12, 1, 0, 1, '05:00', 'claude bg-spare --bg-spare /tmp/s.sock'],
+          [13, 1, 0, 1, '05:00', '/Users/x/.local/bin/claude daemon run --origin transient'],
+          [14, 1, 0, 1, '05:00', '/Users/x/.local/bin/claude --chrome-native-host'],
+          [15, 1, 0, 1, '05:00', '/Applications/Claude.app/Contents/MacOS/Claude'],
+          [16, 1, 0, 1, '01:00', 'claude'],
+        ]),
+        cwds: { 10: `${LANE}/tools`, 11: '/lanes/beta', 16: '/elsewhere' },
+      }),
+    );
+    expect(s.sessions).toMatchObject([
+      { pid: 10, lane: LANE, lanes: [LANE], cwd: `${LANE}/tools`, ageS: 7200 },
+      { pid: 16, lane: undefined, lanes: [], cwd: '/elsewhere', ageS: 60 },
+      { pid: 11, lane: '/lanes/beta', lanes: ['/lanes/beta'], cwd: '/lanes/beta', ageS: 10 },
+    ]);
+  });
+});
+
+describe('slot holder cpu by process kind', () => {
+  it('counts every process below the holder and names the kinds', () => {
+    const files = { ...holder(100, 'p:test-device--a', 10, 'sharc', 3), [`${SLOTS}/slot-9`]: '' };
+    const s = takeSnapshot(
+      deps({
+        io: fakeIo(files, [100]),
+        ps: ps([
+          [100, 5, 1, 100, '00:10', 'node tools/devtools/emu-slot.mjs -- x'],
+          [101, 100, 2, 100, '00:10', 'uv run python -m tools.emulator.coupled scenario a'],
+          [102, 101, 150, 100, '00:10', '/o/release/coupled-run --scenario a'],
+          [103, 101, 140, 100, '00:10', '/o/release/coupled-run --scenario b'],
+          [104, 100, 80, 100, '00:10', '/h/.cargo/bin/rustc --crate-name x'],
+          [105, 100, 20, 100, '00:10', '/o/release/digi-emud --run-dir /r'],
+          [999, 1, 400, 100, '00:10', 'unrelated'],
+        ]),
+      }),
+    );
+    const [h] = s.emulators;
+    expect(h.cpu).toBe(393);
+    expect(h.kinds).toEqual({
+      other: { cpu: 1, n: 1 },
+      'coupled-run': { cpu: 292, n: 3 },
+      cargo: { cpu: 80, n: 1 },
+      'digi-emud': { cpu: 20, n: 1 },
+    });
+  });
+});
+
+describe('sessions in the lanes their work runs in', () => {
+  const MAIN = '/main';
+  const snap = (rows, cwds, files = {}, alive = []) =>
+    takeSnapshot(deps({ worktrees: [MAIN, LANE, '/lanes/beta'], io: fakeIo(files, alive), ps: ps(rows), cwds }));
+
+  it('moves a main-checkout session to the lanes of its descendants, and keeps main when nothing runs elsewhere', () => {
+    const s = snap(
+      [
+        [10, 1, 0, 1, '01:00', '/u/.local/bin/claude'],
+        [11, 10, 0, 1, '01:00', '/bin/zsh -c eval cd stuff'],
+        [12, 11, 0, 1, '01:00', `node ${LANE}/node_modules/.bin/vitest`],
+        [13, 10, 0, 1, '01:00', '/bin/zsh -c other'],
+        [20, 1, 0, 1, '01:00', '/u/.local/bin/claude'],
+        [21, 20, 0, 1, '01:00', '/bin/zsh -c x'],
+        [30, 1, 0, 1, '01:00', '/u/.local/bin/claude'],
+        [31, 30, 5, 1, '01:00', 'node tools/devtools/emu-slot.mjs'],
+      ],
+      { 10: MAIN, 13: '/lanes/beta/x', 20: MAIN, 21: MAIN, 30: MAIN },
+      { [`${SLOTS}/slot-31`]: '31', [`${SLOTS}/holder-31.json`]: JSON.stringify({ lane: '/lanes/beta', at: NOW }) },
+      [31],
+    );
+    const by = Object.fromEntries(s.sessions.map((c) => [c.pid, c.lanes]));
+    expect(by[10].sort()).toEqual([LANE, '/lanes/beta']); // a command names alpha, a shell sits in beta
+    expect(by[20]).toEqual([MAIN]); // its shell is in main too: nothing elsewhere
+    expect(by[30]).toEqual(['/lanes/beta']); // a slot holder of beta below it
+  });
+
+  it('attributes cpu below such a session to the lane of the shell directory, and names the top unattributed programs', () => {
+    const s = snap(
+      [
+        [10, 1, 0, 1, '01:00', '/u/.local/bin/claude'],
+        [13, 10, 0, 1, '01:00', '/bin/zsh -c other'],
+        [14, 13, 300, 1, '01:00', 'cargo build'],
+        [50, 1, 150, 1, '01:00', '/Applications/Chromium.app/Contents/MacOS/Chromium --type=gpu'],
+        [51, 1, 40, 1, '01:00', '/usr/bin/ffmpeg -i a'],
+      ],
+      { 10: MAIN, 13: '/lanes/beta' },
+    );
+    expect(s.laneCpu['/lanes/beta']).toBeCloseTo(3);
+    expect(s.laneCpu['']).toBeCloseTo(1.9);
+    expect(s.otherTop).toEqual([
+      { name: 'Chromium', cores: 1.5 },
+      { name: 'ffmpeg', cores: 0.4 },
+    ]);
+  });
+});
+
+describe('cwd resolution for session shells', () => {
+  it('also asks for the shells below a claude session, not for other shells', () => {
+    const procs = parsePs(
+      ps([
+        [10, 1, 0, 1, '01:00', '/u/.local/bin/claude'],
+        [11, 10, 0, 1, '01:00', '/bin/zsh -c work'],
+        [12, 11, 0, 1, '01:00', 'node build.js'],
+        [90, 1, 0, 1, '01:00', '/bin/zsh -c unrelated'],
+      ]),
+    );
+    const asked = [];
+    resolveCwds(procs, {}, (pids) => {
+      asked.push(pids);
+      return '';
+    });
+    expect(asked).toEqual([[10, 11]]);
   });
 });

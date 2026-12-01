@@ -2,6 +2,7 @@
 import { isEmulator, laneOf, subtree, summarize } from './processes.mjs';
 
 export const BUSY_CPU = 50;
+export const RUNAWAY_CPU = 20;
 const BUILD = /(^|\/)(cargo|rustc)(\s|$)/;
 const NX_DAEMON = /nx\/(dist\/)?src\/daemon/;
 const DEVRELOAD = /run-devreload-/;
@@ -33,10 +34,13 @@ export const readOtherLoad = ({ procs, worktrees, ours, self }) => {
 export const readLeftovers = ({ procs }) => {
   const idle = procs.filter((p) => isEmulator(p) && p.ppid === 1 && p.cpu === 0);
   const row = (p) => ({ pid: p.pid, ageS: p.ageS, rssKb: p.rssKb });
+  // Emulators with no parent that are working: a leaked run, not a kept run dir.
+  const runaway = procs.filter((p) => isEmulator(p) && p.ppid === 1 && p.cpu > RUNAWAY_CPU);
   const daemons = procs.filter((p) => NX_DAEMON.test(p.command) && p.ppid === 1);
   return {
     devreload: idle.filter((p) => DEVRELOAD.test(p.command)).map(row),
     orphans: idle.filter((p) => !DEVRELOAD.test(p.command)).map(row),
+    runaway: runaway.map((p) => ({ pid: p.pid, cpu: p.cpu, ageS: p.ageS })),
     daemons: daemons.map((p) => ({ ...row(p), lane: p.command.match(/(\/\S+?)\/node_modules\//)?.[1] })),
   };
 };

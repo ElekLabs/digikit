@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readRunsFrom } from '../gate-history/database.mjs';
+import { localStamp } from '../gate-history/time.mjs';
 import { ABANDONED_MS, allLanesReport, clusters, slowestByMedian } from '../gate-history/lanes.mjs';
 
 const dirs = [];
@@ -75,5 +76,19 @@ describe('lanes', () => {
     expect(text).toContain('2 worktrees with task history, 2 task runs (1 run clusters over 2 h ignored as abandoned)');
     expect(text).toMatch(/4\.0s .*x:t/);
     expect(text).toContain('alone: x:t');
+  });
+});
+
+describe('local time', () => {
+  it('prints the local wall clock, not UTC', () => {
+    const at = new Date(2026, 11, 1, 20, 7, 9).getTime(); // built from local fields: holds in any zone
+    expect(localStamp(at)).toBe('12-01 20:07');
+    expect(localStamp(at, true)).toBe('12-01 20:07:09');
+  });
+
+  it('shows the cluster start in local time in the report', () => {
+    const start = new Date(2026, 11, 1, 20, 7).getTime();
+    const read = () => [{ id: 'a:t', code: 0, start, ms: 1000 }];
+    expect(allLanesReport(['/l/x'], 0, 5, read)).toContain('12-01 20:07');
   });
 });

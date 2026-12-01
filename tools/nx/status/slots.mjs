@@ -1,6 +1,6 @@
 // Emulator slots and their waiters, read from `<git common dir>/emu-slots/` (tools/devtools/emu-slot.mjs).
 import { durationName } from '../device-timings.mjs';
-import { isEmulator, subtree } from './processes.mjs';
+import { processKind, subtree } from './processes.mjs';
 import { MODE_CORES } from '../resources.mjs';
 
 const json = (text) => {
@@ -23,7 +23,14 @@ export const readHolders = ({ io, dir, procs, now }) =>
       if (!(pid > 0) || !io.alive(pid)) return [];
       const info = json(io.read(`${dir}/holder-${pid}.json`) ?? '') ?? {};
       const tree = subtree(procs, pid);
-      const emulator = tree.filter(isEmulator);
+      const emulator = tree.filter((p) => processKind(p) === 'digi-emud');
+      // CPU of every process below the holder, by kind: coupled runs have the work in coupled-run, not in digi-emud.
+      const kinds = {};
+      for (const p of tree) {
+        const k = (kinds[processKind(p)] ??= { cpu: 0, n: 0 });
+        k.cpu += p.cpu;
+        k.n += 1;
+      }
       const lastPassS = Number(io.read(`${dir}/durations/${durationName(info.target ?? '')}`) ?? '') || undefined;
       const ageS = info.at ? Math.max(0, (now - info.at) / 1000) : (tree[0]?.ageS ?? 0);
       const mode = info.mode ?? 'zero';
@@ -35,7 +42,8 @@ export const readHolders = ({ io, dir, procs, now }) =>
           target: info.target,
           mode,
           cores: Number(info.cores) || MODE_CORES[mode] || MODE_CORES.zero,
-          cpu: emulator.reduce((sum, p) => sum + p.cpu, 0),
+          cpu: tree.reduce((sum, p) => sum + p.cpu, 0),
+          kinds,
           emulatorPids: emulator.map((p) => p.pid),
           ageS,
           lastPassS,

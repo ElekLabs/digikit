@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>digikit status</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>digikit status</h1>
+      <span id="clock" class="muted"></span>
+      <span class="spacer"></span>
+      <div class="seg" id="window" role="group" aria-label="time window"></div>
+      <span id="conn" class="conn">connecting</span>
+    </header>
+    <main>
+      <section id="verdict" class="verdict" aria-live="polite"></section>
+      <section id="tiles" class="tiles" aria-label="headline figures"></section>
+      <section id="alerts" class="cards" aria-label="alerts"></section>
+      <section class="card">
+        <div class="card-head">
+          <h2>Activity</h2>
+          <p class="sub">
+            One time axis for all four panels: move the pointer over them to read every value at that instant.
+          </p>
+          <div id="legend" class="legend"></div>
+        </div>
+        <div id="readout" class="readout"></div>
+        <div id="plots" class="plots">
+          <div class="panel">
+            <h3>
+              Timeline <small>one swimlane per worktree; click a name for its progress</small>
+              <span class="sorter"
+                >sort
+                <select id="sort" aria-label="sort tasks within a lane"></select>
+                <button id="sortdir" aria-label="sort direction"></button
+              ></span>
+            </h3>
+            <div id="timeline"></div>
+          </div>
+          <div class="panel">
+            <h3>Waiting by reason <small>tasks waiting for an emulator slot</small></h3>
+            <div id="strip"></div>
+          </div>
+          <div class="panel">
+            <h3>Emulator cores <small>budgeted by the slots against measured use</small></h3>
+            <div id="emu"></div>
+          </div>
+          <div class="panel">
+            <h3>CPU by worktree <small>cores in use, 10 s mean</small></h3>
+            <div id="cpu"></div>
+          </div>
+          <div id="cross" class="cross" hidden><span id="crosst"></span></div>
+        </div>
+        <div id="drill"></div>
+      </section>
+      <div class="grid">
+        <section class="card">
+          <h2>Emulator slots <small>bar = age against the last passing run of the target</small></h2>
+          <div id="slots" class="cells"></div>
+        </section>
+        <section class="card">
+          <h2>Waiting <small>longest wait first, with the last admission decision</small></h2>
+          <div id="waiting"></div>
+        </section>
+        <section class="card">
+          <h2>Sessions <small>claude sessions: title, name, home folder, lanes active now and what they run</small></h2>
+          <div id="sessions"></div>
+        </section>
+        <section class="card">
+          <h2>Top processes <small>by CPU now; lane and Nx task, or system and user apps outside any lane</small></h2>
+          <div id="procs"></div>
+        </section>
+        <section class="card">
+          <h2>Merge slot</h2>
+          <div id="merge"></div>
+        </section>
+        <section class="card">
+          <h2>Recent gate runs <small>from Nx task history</small></h2>
+          <div id="gate"></div>
+        </section>
+      </div>
+    </main>
+    <div id="tip" class="tip" hidden></div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
