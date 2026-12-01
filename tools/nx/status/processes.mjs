@@ -80,3 +80,12 @@ export const isClaudeSession = (p) => {
   return /(^|\/)claude$/.test(argv0) && !CLAUDE_SUBCOMMAND.test(second) && !/--chrome-native-host/.test(p.command);
 };
 export const wantsCwd = (p) => LAUNCHER_TEXT.test(p.command) || isClaudeSession(p);
+
+// What a process below a slot holder is, for the CPU breakdown: the emulator, the coupled runner, a build, anything else.
+export const processKind = (p) => {
+  const head = p.command.split(/\s--/)[0];
+  if (EMULATOR.test(head)) return 'digi-emud';
+  if (/coupled-run|tools\.emulator\.coupled/.test(head)) return 'coupled-run';
+  if (/(^|\/)(cargo|rustc)(\s|$)/.test(head.split(/\s/)[0])) return 'cargo';
+  return 'other';
+};

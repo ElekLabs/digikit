@@ -19,6 +19,7 @@ export const toSample = (snap) => {
       mode: e.mode,
       cores: e.cores,
       cpu: e.cpu,
+      kinds: e.kinds,
       ageS: e.ageS,
       lastPassS: e.lastPassS,
       over: e.over,

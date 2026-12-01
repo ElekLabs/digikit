@@ -6,6 +6,12 @@ const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const laneName = (lane) => (lane ? lane.split('/').pop() : '?');
 const cpuName = (lane) => (lane ? laneName(lane) : 'other');
+const kindsText = (kinds = {}) =>
+  Object.entries(kinds)
+    .filter(([, k]) => k.cpu >= 1)
+    .sort((a, b) => b[1].cpu - a[1].cpu)
+    .map(([name, k]) => `${name} ${(k.cpu / 100).toFixed(1)}${k.n > 1 ? ` (x${k.n})` : ''}`)
+    .join(', ');
 const clock = (ms) => new Date(ms).toTimeString().slice(0, 8);
 const palette = [
   '#3a6fb0',
@@ -219,6 +225,7 @@ const drawSlots = () => {
           const over = c.over;
           return `<div class="cell${over ? ' over' : ''}"><b>${esc(c.target ?? `pid ${c.pid}`)}</b>
             <div class="sub">${esc(laneName(c.lane))} &middot; ${esc(c.mode)} &middot; budget ${c.cores} cores, actual ${(c.cpu / 100).toFixed(1)}</div>
+            <div class="sub">${esc(kindsText(c.kinds))}</div>
             <div class="sub">${duration(c.ageS)}${c.lastPassS ? ` of ${duration(c.lastPassS)} last pass` : ' (no earlier pass)'}${over ? ` <span class="over-by">over by ${duration(c.overByS)}</span>` : ''}</div>
             <div class="bar"><i style="width:${Math.round(p.fraction * 100)}%"></i></div></div>`;
         })

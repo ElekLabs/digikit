@@ -345,3 +345,31 @@ describe('sessions', () => {
     ]);
   });
 });
+
+describe('slot holder cpu by process kind', () => {
+  it('counts every process below the holder and names the kinds', () => {
+    const files = { ...holder(100, 'p:test-device--a', 10, 'sharc', 3), [`${SLOTS}/slot-9`]: '' };
+    const s = takeSnapshot(
+      deps({
+        io: fakeIo(files, [100]),
+        ps: ps([
+          [100, 5, 1, 100, '00:10', 'node tools/devtools/emu-slot.mjs -- x'],
+          [101, 100, 2, 100, '00:10', 'uv run python -m tools.emulator.coupled scenario a'],
+          [102, 101, 150, 100, '00:10', '/o/release/coupled-run --scenario a'],
+          [103, 101, 140, 100, '00:10', '/o/release/coupled-run --scenario b'],
+          [104, 100, 80, 100, '00:10', '/h/.cargo/bin/rustc --crate-name x'],
+          [105, 100, 20, 100, '00:10', '/o/release/digi-emud --run-dir /r'],
+          [999, 1, 400, 100, '00:10', 'unrelated'],
+        ]),
+      }),
+    );
+    const [h] = s.emulators;
+    expect(h.cpu).toBe(393);
+    expect(h.kinds).toEqual({
+      other: { cpu: 1, n: 1 },
+      'coupled-run': { cpu: 292, n: 3 },
+      cargo: { cpu: 80, n: 1 },
+      'digi-emud': { cpu: 20, n: 1 },
+    });
+  });
+});
