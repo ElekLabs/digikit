@@ -27,9 +27,6 @@
           "card-safety.device.test.ts"
         ],
         "firmwareOnly": "core-only boot cause, boot counter record, USB store replies and log events of the booted image on cards the emulated driver reports (blank, foreign, torn, small)",
-        "devices": [
-          "dt2"
-        ],
         "modules": [
           "test/c-demo"
         ],
