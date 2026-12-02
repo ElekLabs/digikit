@@ -153,7 +153,7 @@ class Scan:
             subs += self.subs[i % 8][band]
         thr = max(max(subs) // 6, (3 * r[band]) // 16)
         j = 0
-        while subs[j] < thr:
+        while subs[j] < thr and j < len(subs) - 1:
             j += 1
         pos = k0 * HOP + j * SUB
         gap = pos - self.lastpos
