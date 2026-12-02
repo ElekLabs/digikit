@@ -5,7 +5,7 @@ import { createScreenFocus } from '../ui/screen/screen-focus.ts';
 
 it('enters, exits and toggles', () => {
   createRoot((dispose) => {
-    const f = createScreenFocus(() => 'dn2');
+    const f = createScreenFocus(() => 'scope-a');
     expect(f.focused()).toBe(false);
     f.enter();
     expect(f.focused()).toBe(true);
@@ -21,17 +21,17 @@ it('enters, exits and toggles', () => {
 
 it('a change of device or leaving the page ends the focus; with no scope it cannot start', () => {
   createRoot((dispose) => {
-    const [scope, setScope] = createSignal<string | undefined>('dn2');
+    const [scope, setScope] = createSignal<string | undefined>('scope-a');
     const f = createScreenFocus(scope);
     f.enter();
-    setScope('dt2');
+    setScope('scope-b');
     expect(f.focused()).toBe(false);
     f.enter();
     setScope(undefined);
     expect(f.focused()).toBe(false);
     f.enter();
     expect(f.focused()).toBe(false);
-    setScope('dt2');
+    setScope('scope-b');
     expect(f.focused()).toBe(false);
     dispose();
   });
