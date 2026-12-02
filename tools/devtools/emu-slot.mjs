@@ -545,7 +545,7 @@ export const acquire = async (
         (idle === undefined ? '' : `, idle ${idle.toFixed(1)} cores`) + (ownRunEmpty ? ", run's first emulator" : '');
       for (const passed of overtaking) {
         try {
-          const { name, pid, rank, ownRunEmpty: _runEmpty, ...fields } = passed;
+          const { name, pid: _pid, rank: _rank, ownRunEmpty: _runEmpty, ...fields } = passed;
           writeAtomic(path.join(dir, name), JSON.stringify({ ...fields, overtaken: passed.overtaken + 1 }));
         } catch {
           /* the waiter is gone */
