@@ -103,4 +103,10 @@ static void fini(dk_module_ctx *ctx)
     sample_view_init(&xfade_samples, 0);
 }
 
-const dk_module_def dk_module = {.init = init, .fini = fini};
+static void tick(dk_module_ctx *ctx)
+{
+    (void)ctx;
+    xfade_map_tick();
+}
+
+const dk_module_def dk_module = {.init = init, .fini = fini, .tick = tick};

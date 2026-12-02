@@ -1,6 +1,7 @@
 /* map.c: an onset map for every sample of the stock pool. UI task, but for the two steps marked.
 
-   What happens, one small thing a pass of `tick` (every 10 ms):
+   What happens, one small thing a step of xfade_map_tick (the module's tick, every 10 ms; a module's own tick, not a dk_ui_tick timer:
+   the runtime knows the caller of an import only there, and dk_dsp_data_write and the jobs need it):
    - the keys of the slots are polled, 32 slots a pass (dk_sample_stock_key: the sample's file id, hash, bytes, channels). A slot whose
      key changed loses its map (the DSP's directory word is cleared) and wants a new one;
    - a slot that wants a map gets it from the cache (the bucket of the sample's hash, a file of the digikit store, read when first
@@ -38,8 +39,8 @@
 #define POLL 32u        /* slots polled a pass */
 #define HITS 8u         /* cache hits taken a pass */
 #define SAVE_AFTER 200u /* passes between two bucket writes while slots are scanned */
-#define TICK_MS 10u
-#define SAMP_WORD 28u /* the Sound word of the stock sample slot */
+#define TICK_BLOCKS 15u /* 10 ms */
+#define SAMP_WORD 28u   /* the Sound word of the stock sample slot */
 
 enum { ST_NONE, ST_WANT, ST_MAPPED, ST_FAIL };
 enum { B_NONE, B_CLEAN, B_DIRTY };
@@ -67,12 +68,11 @@ typedef struct Maps {
     volatile int32_t io; /* 1 + the bucket an I/O job writes, 0: none */
     int32_t io_h, io_err;
     char path[48], io_path[48];
-    uint32_t poll, next, hint, idle;
+    uint32_t poll, next, hint, idle, last;
 } Maps;
 
 static Maps *m;
 static dk_files *files;
-static dk_ui *ui;
 static dk_dsp_link *link;
 
 static uint32_t sig_of(const uint32_t *key)
@@ -442,13 +442,16 @@ static void poll_keys(void)
     }
 }
 
-static void tick(void *arg)
+void xfade_map_tick(void)
 {
-    uint32_t slot;
+    uint32_t slot, now;
     int settled, r;
-    (void)arg;
     if (!m)
         return;
+    now = dk_time_blocks(); /* one step every TICK_BLOCKS of the 1500 Hz block clock */
+    if (now - m->last < TICK_BLOCKS)
+        return;
+    m->last = now;
     settled = writer();
     poll_keys();
     if (++m->quiet > SAVE_AFTER)
@@ -499,7 +502,7 @@ void xfade_map_open(dk_module_ctx *ctx)
     /* the device-test imports (runtime 0.13.7): without them, or without memory, no maps: the stretch runs its detector */
     if (dk_sample_stock_key(1, key) == DK_E_MISSING || dk_dsp_data_busy() < 0)
         return;
-    if (dk_ui_open(ctx, &ui) != DK_OK || dk_dsp_link_open(ctx, &link) != DK_OK)
+    if (dk_dsp_link_open(ctx, &link) != DK_OK)
         return;
     p = dk_fw_alloc(sizeof(Maps));
     if (!p)
@@ -512,17 +515,12 @@ void xfade_map_open(dk_module_ctx *ctx)
     m->clear =
         2; /* the DSP's directory is cleared before anything else (a module loaded again finds its old bss) */
     m->dlo = 1; /* (an empty range) */
-    if (dk_ui_tick(ui, tick, 0, TICK_MS) != 0) {
-        m = 0;
-        dk_fw_free(p);
-    }
 }
 
 void xfade_map_close(void)
 {
     if (!m)
         return;
-    dk_ui_tick(ui, tick, 0, 0);
     /* (the runtime cancels the module's jobs before it frees its memory; the blocks of dk_fw_alloc stay with the firmware heap until
        the reboot: a job's last step may still read them) */
     m = 0;

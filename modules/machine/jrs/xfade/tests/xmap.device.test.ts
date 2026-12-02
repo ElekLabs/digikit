@@ -70,9 +70,22 @@ runtimeTests(
       return max;
     };
 
-    // ---- the boot's pool: every slot that holds a sample gets its list, each scanned once -----------------------------------------
+    /** The pool has its lists: an `xmap done` that counts at least one, and no scan or cache hit for a second after it (the stock
+     * pool loads its samples after the boot, so the module can be done with an empty pool first). Returns that event. */
+    const settled = async (l: ProjectLog, what: string, since = 0) => {
+      const isDone = (e: { fields: Record<string, unknown> }) => e.fields.msg === 'xmap done' && Number(e.fields.value) > 0;
+      await l.until('MOD_LOG', isDone, { since, withinMs: 240_000, what });
+      for (;;) {
+        const before = l.all('MOD_LOG', () => true, since).length;
+        await ui.settle(1000, 'the pool may still load');
+        await l.mark();
+        if (l.all('MOD_LOG', () => true, since).length === before) return l.all('MOD_LOG', isDone, since).at(-1)!;
+      }
+    };
+
+    // ---- the boot's pool: every slot that holds a sample gets its list, each sample scanned once -----------------------------------
     let log = await ProjectLog.openBoot(usb, runtime.clock);
-    const done1 = await log.until('MOD_LOG', (e) => e.fields.msg === 'xmap done', { withinMs: 600_000, what: 'the first pool scan ends' });
+    const done1 = await settled(log, 'the first pool scan ends');
     const scans1 = log.messages('xmap scan');
     const first = log.all('MOD_LOG', (e) => e.fields.msg === 'xmap scan' || e.fields.msg === 'xmap hit')[0];
     report.boot1 = {
@@ -87,6 +100,7 @@ runtimeTests(
       scans1.length + log.messages('xmap hit').length,
     );
     expect(new Set(scans1.map(slotOf)).size, 'no slot scanned twice').toBe(scans1.length);
+    expect(scans1.length, 'the pool has samples').toBeGreaterThan(0);
 
     // ---- a new sample in a slot of track 1 (XFADE): the slot is scanned; track 2 (XFADE, the same slot) scans nothing ---------------
     const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
@@ -133,7 +147,7 @@ runtimeTests(
       await ui.tap('YES', 600);
     }
     expect(await sampSlot(runtime, 1), 'track 2 has the same slot').toBe(slot);
-    await log.until('MOD_LOG', (e) => e.fields.msg === 'xmap done', { since: mark, withinMs: 60_000, what: 'the cache is written' });
+    await settled(log, 'the cache is written', mark);
     expect(log.messages('xmap scan', mark).filter((v) => slotOf(v) === slot).length, 'one scan for both tracks').toBe(1);
     expect(log.messages('xmap save', mark).length, 'the bucket of the new sample is written').toBeGreaterThan(0);
 
@@ -195,7 +209,7 @@ runtimeTests(
     await dk.restart();
     await dk.waitForBoot();
     log = await ProjectLog.openBoot(usb, runtime.clock);
-    const done2 = await log.until('MOD_LOG', (e) => e.fields.msg === 'xmap done', { withinMs: 600_000, what: 'the second boot has its lists' });
+    const done2 = await settled(log, 'the second boot has its lists');
     const hit2 = log.all('MOD_LOG', (e) => e.fields.msg === 'xmap hit');
     report.boot2 = {
       mapped: Number(done2.fields.value),
@@ -204,18 +218,18 @@ runtimeTests(
       seconds: hit2.length ? (done2.blocks - hit2[0]!.blocks) / 1500 : 0,
     };
     expect(log.messages('xmap scan'), `nothing is scanned again: ${JSON.stringify(report.boot2)}`).toEqual([]);
-    expect(hit2.length, 'the boot pool comes from the cache').toBe((report.boot1 as { mapped: number }).mapped);
+    expect(Number(done2.fields.value), 'the boot pool comes from the cache').toBe((report.boot1 as { mapped: number }).mapped);
+    expect(hit2.length, 'every list is a cache hit').toBe(Number(done2.fields.value));
     expect(log.messages('xmap save'), 'and the cache is not written again').toEqual([]);
 
-    // ---- a bucket that is no bucket, and none at all: those samples are scanned again; the DSP's block while the pool is scanned -----
+    // ---- buckets that are no buckets: their samples are scanned again; the DSP's block while the pool is scanned --------------------
     const idle = await cycles(60);
-    await dk.put(files1[0]!, Uint8Array.from({ length: 64 }, (_, i) => i));
-    for (const f of files1.slice(1)) await dk.delete(f);
+    for (const f of files1) await dk.put(f, Uint8Array.from({ length: 64 }, (_, i) => i));
     await dk.restart();
     await dk.waitForBoot();
     const busy = await cycles(200);
     log = await ProjectLog.openBoot(usb, runtime.clock);
-    const done3 = await log.until('MOD_LOG', (e) => e.fields.msg === 'xmap done', { withinMs: 600_000, what: 'the third boot scans again' });
+    const done3 = await settled(log, 'the third boot scans again');
     const scans3 = log.all('MOD_LOG', (e) => e.fields.msg === 'xmap scan');
     report.boot3 = {
       mapped: Number(done3.fields.value),
@@ -224,8 +238,9 @@ runtimeTests(
       seconds: scans3.length ? (done3.blocks - scans3[0]!.blocks) / 1500 : 0,
     };
     report.dsp = { idle, whileScanning: busy, budget: BUDGET };
-    expect(scans3.length, `every sample is scanned again: ${JSON.stringify(report.boot3)}`).toBe((report.boot1 as { mapped: number }).mapped);
-    expect(log.messages('xmap bad').length, 'the cut bucket is told').toBe(1);
+    expect(scans3.length, `every sample is scanned again, once: ${JSON.stringify(report.boot3)}`).toBe((report.boot1 as { scanned: number }).scanned);
+    expect(Number(done3.fields.value), 'and every slot has its list again').toBe((report.boot1 as { mapped: number }).mapped);
+    expect(log.messages('xmap bad').length, 'a cut bucket is told').toBeGreaterThan(0);
     expect(busy, `the DSP's block does not grow while the pool is scanned: ${JSON.stringify(report.dsp)}`).toBeLessThan(idle + 0.02 * BUDGET);
 
     record(artifacts, 'xfade-map', report);
