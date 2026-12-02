@@ -88,7 +88,13 @@ pub fn claim_boot(
                     continue;
                 }
             }
-            Err(Create::Unwritable) => return BootClaim::Unlocked { waited },
+            Err(Create::Unwritable(e)) => {
+                eprintln!(
+                    "snapshot: cannot take the boot lock {}: {e}; booting without it",
+                    lock_path.display()
+                );
+                return BootClaim::Unlocked { waited };
+            }
         }
         if waited >= wait.deadline || cancel.load(Ordering::Relaxed) {
             return BootClaim::Unlocked { waited };
@@ -121,7 +127,8 @@ fn lock_path(entry: &Path) -> Option<PathBuf> {
 
 enum Create {
     Held,
-    Unwritable,
+    /// The lock cannot be written at all (the store dir cannot be made, a read-only store): the reason, for the log.
+    Unwritable(std::io::Error),
 }
 
 fn now_secs() -> u64 {
@@ -143,8 +150,12 @@ fn host() -> String {
 
 fn try_create(lock: &Path) -> Result<BootLock, Create> {
     let token = format!("{} {} {}", std::process::id(), host(), now_secs());
+    // The store dir does not exist before its first entry: the lock is the first thing written there.
+    if let Some(parent) = lock.parent() {
+        fs::create_dir_all(parent).map_err(Create::Unwritable)?;
+    }
     let tmp = lock.with_extension(format!("tmp-{}", std::process::id()));
-    fs::write(&tmp, &token).map_err(|_| Create::Unwritable)?;
+    fs::write(&tmp, &token).map_err(Create::Unwritable)?;
     let linked = fs::hard_link(&tmp, lock);
     let _ = fs::remove_file(&tmp);
     match linked {
@@ -153,7 +164,7 @@ fn try_create(lock: &Path) -> Result<BootLock, Create> {
             token,
         }),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(Create::Held),
-        Err(_) => Err(Create::Unwritable),
+        Err(e) => Err(Create::Unwritable(e)),
     }
 }
 

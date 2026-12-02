@@ -170,3 +170,14 @@ fn an_explicit_cold_start_takes_no_lock() {
     assert!(!lock_path(&entry).unwrap().exists());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_claim_creates_a_missing_store_dir() {
+    let dir = root("missing-parent");
+    let entry = dir.join("store").join("k");
+    let cancel = AtomicBool::new(false);
+    let BootClaim::Boot(_lock) = claim(&entry, quick(500), ready_of(&entry), &cancel) else {
+        panic!("expected to boot with the lock");
+    };
+    let _ = fs::remove_dir_all(&dir);
+}
