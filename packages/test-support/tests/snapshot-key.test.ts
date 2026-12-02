@@ -21,3 +21,13 @@ test('a different format or guest key is a different store', () => {
   expect(snapshotKey({ daemonKey, guestKey, format: 2 })).not.toBe(base);
   expect(snapshotKey({ daemonKey, guestKey: 'b'.repeat(64), format: 1 })).not.toBe(base);
 });
+
+test('DIGI_DAEMON_KEY=full keys the store on the full key, apart from the guest-keyed store', () => {
+  expect(keyKindOf({ DIGI_DAEMON_KEY: 'full' })).toBe('full');
+  expect(keyKindOf({})).toBe('guest');
+  const guest = snapshotKey({ daemonKey, guestKey, format: 1, kind: 'guest' });
+  const full = snapshotKey({ daemonKey, guestKey: 'c'.repeat(64), format: 1, kind: 'full' });
+  expect(full).not.toBe(guest);
+  // the same string under either kind never shares a store
+  expect(snapshotKey({ daemonKey, guestKey, format: 1, kind: 'full' })).not.toBe(guest);
+});
