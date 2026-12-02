@@ -174,12 +174,9 @@ impl PanelLeds {
         }
     }
 
-    /// Whether the protocol keeps state between records (`PackedStates`), so a snapshot must carry it.
-    pub fn is_stateful(&self) -> bool {
-        self.protocol == LedProtocol::PackedStates
-    }
-
-    /// The state of a `PackedStates` decoder for a snapshot: palette, state palettes, states, and the reported values.
+    /// The decoder's state for a snapshot: the reported values, the palette tables and the partly received record. The LEDs are
+    /// decoded from the panel stream, and the firmware rewrites an LED only when it changes, so a restore that dropped them would
+    /// read every LED dark (finding 186).
     pub fn snap_save(&self, w: &mut periph::snap::Writer) {
         w.u32(self.revision);
         for led in 0..LED_COUNT {
@@ -189,6 +186,10 @@ impl PanelLeds {
             w.u8(self.leds[led]);
             w.raw(&self.rgb[led]);
         }
+        w.u8(self.opcode);
+        w.u8(self.need);
+        w.u8(self.len);
+        w.raw(&self.data);
     }
 
     pub fn snap_load(&mut self, r: &mut periph::snap::Reader) -> Result<(), String> {
@@ -199,6 +200,13 @@ impl PanelLeds {
             self.states[led] = r.u8()?;
             self.leds[led] = r.u8()?;
             self.rgb[led].copy_from_slice(r.raw(3)?);
+        }
+        self.opcode = r.u8()?;
+        self.need = r.u8()?;
+        self.len = r.u8()?;
+        self.data.copy_from_slice(r.raw(9)?);
+        if self.len as usize > self.data.len() {
+            return Err("snapshot panel record".into());
         }
         Ok(())
     }
@@ -224,6 +232,25 @@ fn hex(bytes: impl Iterator<Item = u8>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_round_trip_keeps_leds_and_partial_record() {
+        let mut p = PanelLeds::default();
+        p.feed(&[0xb9, 0x19, 0x71, 0xb5, 0x05, 1, 2, 3, 0xb9, 0x1a]);
+        let mut w = periph::snap::Writer::default();
+        p.snap_save(&mut w);
+        let bytes = w.buf;
+        let mut q = PanelLeds::default();
+        q.snap_load(&mut periph::snap::Reader::new(&bytes)).unwrap();
+        assert_eq!(q.leds_hex(), p.leds_hex());
+        assert_eq!(q.rgb_hex(), p.rgb_hex());
+        assert_eq!(q.revision, p.revision);
+        q.feed(&[0x11]);
+        assert_eq!(
+            q.leds[0x1a], 0x11,
+            "the record split by the snapshot completes"
+        );
+    }
 
     #[test]
     fn applies_b9_and_b5() {
