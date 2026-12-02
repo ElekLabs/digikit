@@ -89,7 +89,7 @@
         "runtime/core/svc-rt/**",
         "runtime/core/abi/src/provider.rs",
         "runtime/core/abi/src/provider/**",
-        "runtime/core/abi/src/{service,service_table,core_api,core_imports,gen_core_tables,table_info,command,gen_svc_abi,shared,host_dir}.rs",
+        "runtime/core/abi/src/{service,service_table,core_api,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,host_dir}.rs",
         "runtime/core/abi/src/host_dir/**",
         "runtime/core/abi/src/service_table/**",
         "runtime/core/abi/src/resident/host_dir.rs",

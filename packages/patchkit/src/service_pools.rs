@@ -7,7 +7,10 @@
 use crate::error::*;
 use crate::service_decl::ServiceDecl;
 use crate::service_resource::{Aggregate, Quantity, ServiceResource};
-use dkheader::{Label, Resource, aggregate, limit_kind, limit_src, name_hash, scale_src};
+use dkheader::{
+    Claim, Label, Resource, TABLE_ROWS_OWNER, aggregate, limit_kind, limit_src, name_hash,
+    scale_src,
+};
 
 /// The limit value (with `limit_src` number) of a pool with no limit of its own.
 pub const LIMIT_NONE: u32 = u32::MAX;
@@ -17,9 +20,11 @@ pub const LIMIT_NONE: u32 = u32::MAX;
 pub struct Pools {
     pub resources: Vec<Resource>,
     pub labels: Vec<Label>,
+    /// The `USES` items of the rows the service takes of shared platform tables (`[[service.uses]]`).
+    pub claims: Vec<Claim>,
 }
 
-/// Lowers the `[[service.resource]]` of the service `service` (the name its file provides). The checks of `ServiceDecl::validate` have run: a profile key exists,
+/// Lowers the `[[service.resource]]` and `[[service.uses]]` of the service `service` (the name its file provides). The checks of `ServiceDecl::validate` have run: a profile key exists,
 /// `scale` goes with `max`, `draws_from` resolves.
 pub fn lower(service: &str, decl: &ServiceDecl) -> Result<Pools> {
     let mut pools = Pools::default();
@@ -32,6 +37,13 @@ pub fn lower(service: &str, decl: &ServiceDecl) -> Result<Pools> {
             text[..label.len()].copy_from_slice(label.as_bytes());
             pools.labels.push(Label { name, text });
         }
+    }
+    for u in &decl.uses {
+        pools.claims.push(Claim {
+            owner: TABLE_ROWS_OWNER,
+            resource: name_hash(&u.table),
+            count: u.rows,
+        });
     }
     Ok(pools)
 }

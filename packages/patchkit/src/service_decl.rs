@@ -4,10 +4,11 @@
 use crate::error::*;
 use crate::service_record::ServiceRecord;
 use crate::service_resource::{Aggregate, CORE_RESOURCES, Quantity, ServiceResource};
+use crate::service_use::ServiceUse;
 use serde::Deserialize;
 use std::collections::BTreeSet;
 
-/// The `[service]` table: `[[service.resource]]` and `[[service.record]]`.
+/// The `[service]` table: `[[service.resource]]`, `[[service.record]]` and `[[service.uses]]`.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ServiceDecl {
@@ -15,11 +16,13 @@ pub struct ServiceDecl {
     pub resource: Vec<ServiceResource>,
     #[serde(default)]
     pub record: Vec<ServiceRecord>,
+    #[serde(default)]
+    pub uses: Vec<ServiceUse>,
 }
 
 impl ServiceDecl {
     pub fn is_empty(&self) -> bool {
-        self.resource.is_empty() && self.record.is_empty()
+        self.resource.is_empty() && self.record.is_empty() && self.uses.is_empty()
     }
 
     /// Checks one service's declarations: unique names and kinds, `profile:` keys that every runtime device file has, `draws_from` that resolves,
@@ -114,6 +117,28 @@ impl ServiceDecl {
                         "{who}: claims {pool:?}, which is no [[service.resource]] of this service"
                     ));
                 }
+            }
+        }
+        let mut tables = BTreeSet::new();
+        for u in &self.uses {
+            let who = format!("{id}: [[service.uses]] {:?}", u.table);
+            if !valid_name(&u.table) {
+                return Err(err!(
+                    "{who}: a table name is lowercase ascii letters, digits and `_`, starting with a letter"
+                ));
+            }
+            if !tables.insert(u.table.as_str()) {
+                return Err(err!("{who} is declared twice"));
+            }
+            if u.rows == 0 {
+                return Err(err!("{who}: `rows` is at least 1"));
+            }
+            if self.resource.iter().any(|r| {
+                matches!(&r.limit, Some(Quantity::Text(t)) if t.strip_prefix("table:") == Some(u.table.as_str()))
+            }) {
+                return Err(err!(
+                    "{who}: the service also holds this table through a `table:` limit; a table is held whole or shared by rows, not both"
+                ));
             }
         }
         Ok(())

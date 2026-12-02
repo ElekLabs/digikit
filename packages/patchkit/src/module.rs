@@ -553,6 +553,7 @@ impl Manifest {
             dsp_fills,
             pools: pools.resources,
             labels: pools.labels,
+            uses: pools.claims,
         }))
     }
 }
@@ -737,6 +738,12 @@ pub struct Uses {
     /// DSP instructions per block of the module's effects, summed (the keys table's `DSP_COST_FX`).
     #[serde(default, rename = "fx.cost")]
     pub dsp_cost_fx: u32,
+    /// Parameter rows of the module's effects (the knobs of their pages and one MIX row each), counted from what `init` declared (the `MODULE_FX_ROWS` event `module:check` reads).
+    #[serde(default, rename = "fx.param_rows")]
+    pub fx_param_rows: u16,
+    /// Rows of the send knobs of the module's effects that may run on a send bus (one each), counted the same way.
+    #[serde(default, rename = "fx.send_rows")]
+    pub fx_send_rows: u16,
 }
 
 /// One generated file of device data: `kind` is `gas-dkdv` (the runtime's device object `dkrt_dev`, one file per device) or `gas-dkdv-offsets` (its field offsets, one file), `gas` (a ColdFire assembler
@@ -2127,7 +2134,7 @@ mod manifest_tests {
 
     #[test]
     fn machine_fx_and_uses_are_read() {
-        let m = load("[[machine]]\nid = \"analog\"\n[[machine]]\nid = \"b-2_x\"\n[[fx]]\nid = \"fshift\"\n[uses.dt2]\n\"machines.types\" = 2\n\"machines.page_rows\" = 3\n\"core.arena\" = 700\n\"machines.voice_cost\" = 6239\n\"fx.cost\" = 4200\n[uses.dn2]\n\"machines.types\" = 2\n\"machines.page_rows\" = 4\n").unwrap();
+        let m = load("[[machine]]\nid = \"analog\"\n[[machine]]\nid = \"b-2_x\"\n[[fx]]\nid = \"fshift\"\n[uses.dt2]\n\"machines.types\" = 2\n\"machines.page_rows\" = 3\n\"core.arena\" = 700\n\"machines.voice_cost\" = 6239\n\"fx.cost\" = 4200\n\"fx.param_rows\" = 5\n\"fx.send_rows\" = 1\n[uses.dn2]\n\"machines.types\" = 2\n\"machines.page_rows\" = 4\n").unwrap();
         let ids = |v: &[IdRef]| v.iter().map(|r| r.id.clone()).collect::<Vec<_>>();
         assert_eq!(ids(&m.machines), ["analog", "b-2_x"]);
         assert_eq!(ids(&m.fxs), ["fshift"]);
@@ -2139,7 +2146,9 @@ mod manifest_tests {
                 page_rows: 3,
                 record_bytes: 700,
                 dsp_cost_voice: 6239,
-                dsp_cost_fx: 4200
+                dsp_cost_fx: 4200,
+                fx_param_rows: 5,
+                fx_send_rows: 1
             }
         );
         assert_eq!(m.uses.for_device("dn2").page_rows, 4);
