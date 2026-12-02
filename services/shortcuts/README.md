@@ -6,7 +6,7 @@ A service of the digikit runtime that lets a module bind a key combination to a 
 This crate is the template for the other services: one owner object, its parts beside it, no statics. A new service copies the layout and replaces the concept files.
 
 ```text
-src/shortcuts.rs  the owner `Shortcuts`: private state, the state machine (key event in, verdict out), `Provider` (start_in, detach) and `Ticker` in one block each
+src/shortcuts.rs  the owner `Shortcuts`: private state, the state machine (key event in, verdict out), `Provider` (start_in, detach), `Ticker` and (`query.rs`) `Query` (`Q_LIST`: every binding with its module) in one block each; `subscription.rs` takes the service's one row of the shared platform table `key_subscribers` in `start_in`, which the table clears when the service stops
 src/records.rs    the `Records` part of the owner (begin, commit, check, apply) and the free `validate`, the entry that `patchkit records --check` calls (it picks the kind and
                   hands the records to `rule::check_set`)
 src/builder.rs    the builder call `dk_shortcut_add`: `Builder` holds the collection of one module's `init` and writes the records at the commit; the owner gives it out

@@ -53,7 +53,15 @@ unit = "bindings"
 # entry = "x_fill"
 # devices = ["dn2"]
 
-# No hook: the service subscribes its key routine to the key walk of core/input (`input_keys_info`) when it starts and unsubscribes when it stops.
+# No hook: the service takes one row of the shared platform table `key_subscribers` of core/input for its key routine when it starts (`table_hold_free`); the table clears the row when the service stops.
+# The packer lowers this to a claim on the pool `table.key_subscribers` (docs/plans/extensibility.md section 6.2): the ledger refuses the file when the table has no row left.
+[[service.uses]]
+table = "key_subscribers"
+rows = 1
+
+# The `Query` part (`Q_LIST`): the resident query entry, which the loader binds so a resident app can ask the service for its items.
+[[export]]
+name = "dk_service_query_v1"
 
 # Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/shortcuts`): the file is `shortcuts.dks`.
 [[object]]

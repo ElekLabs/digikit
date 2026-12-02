@@ -11,7 +11,12 @@ pub static DK_STATUS: Shared<u32> = Shared::new(0);
 
 /// Publish the owner's state bits. Called by the entries that can change them (the tick and the scope calls), inside their call of the owner.
 pub(super) fn publish(p: &Owner) {
-    DK_STATUS.with(&ImportCore, |s| *s = p.status());
+    publish_status(p.status());
+}
+
+/// Publish the state bits `status` (`Host::publish`, at the end of the tick).
+pub(super) fn publish_status(status: u32) {
+    DK_STATUS.with(&ImportCore, |s| *s = status);
 }
 
 /// Forget the copy (the owner starts: nothing is bound).

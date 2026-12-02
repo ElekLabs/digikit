@@ -1,6 +1,20 @@
-//! The key routine of the service: the one function it subscribes to the platform's key walk (`core/input`, `input_keys_info`). The walker calls it as `uint32_t f(void *vc, const void *ev)` in
+//! The key routine of the service: the one function it subscribes to the platform's key walk (`core/input`, the shared table `key_subscribers`). The walker calls it as `uint32_t f(void *vc, const void *ev)` in
 //! the UI task, for every key event of the panel, before any view.
 use core::ffi::c_void;
+use dkrt_svc_shortcuts::shortcuts::Shortcuts;
+use dkrt_svc_shortcuts::subscription::KeyRoutine;
+
+/// The owner object of the service file: the service over this file's key routine.
+pub type Owner = Shortcuts<FileRoutine>;
+
+/// The file's key function as the address the service puts in the table `key_subscribers`.
+pub struct FileRoutine;
+
+impl KeyRoutine for FileRoutine {
+    fn address() -> u32 {
+        dk_shortcuts_key as *const () as usize as u32
+    }
+}
 
 /// The words of the firmware's `KeyEvent` that the routine reads: the key code at +0xc and the flags at +0x10 (ports/fw/input.toml, `cf.input.site.key_event_walk`).
 const KEY_CODE_WORD: usize = 3;
