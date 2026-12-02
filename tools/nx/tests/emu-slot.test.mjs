@@ -8,10 +8,12 @@ import { MODE_CORES } from '../resources.mjs';
 import {
   MAX_OVERTAKE,
   acquire,
+  bumpOvertaken,
   chargeCores,
   coresKey,
   holderFile,
   lastRunCores,
+  orderedWaiters,
   recordRunCores,
   release,
   selectAdmission,
@@ -354,5 +356,20 @@ describe('measured charge', () => {
   it('samples only a run admitted with idle headroom', async () => {
     expect(await admitted(20)).toBe(true);
     expect(await admitted(20, 0)).toBe(false); // the first emulator is admitted with no idle check
+  });
+});
+
+describe('overtaken count', () => {
+  it('survives the waiter rewriting its ticket between two passes', () => {
+    const dir = tmp();
+    const name = `wait-${process.pid}.1`;
+    const ticket = path.join(dir, name);
+    const base = { priority: 1, at: 1, cores: 2, overtaken: 0, target: 'p:t' };
+    fs.writeFileSync(ticket, JSON.stringify(base));
+    bumpOvertaken(dir, name);
+    // the waiter records its decision from a ticket it read before the first pass
+    fs.writeFileSync(ticket, JSON.stringify({ ...base, decision: { reason: 'idle' } }));
+    bumpOvertaken(dir, name);
+    expect(orderedWaiters(dir, 1)[0]).toMatchObject({ name, overtaken: 2, decision: { reason: 'idle' } });
   });
 });

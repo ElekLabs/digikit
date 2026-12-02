@@ -342,7 +342,19 @@ const runHasEmulator = (dir, slots, run) => {
 // The live waiters in the order they are served: the merge-slot holder's lane, then a run with no emulator, then the
 // highest priority, then the oldest. Dead waiters are removed.
 let tickets = 0;
-const orderedWaiters = (dir, slots) => {
+
+// How often a waiter was passed over: a file of its own beside the ticket (`over-<pid>.<n>`), written only by the
+// admitting process under the admit lock. The waiter rewrites its ticket (the decision) at any time, so the count cannot live there.
+const overFile = (dir, ticketName) => path.join(dir, `over-${ticketName.slice('wait-'.length)}`);
+export const bumpOvertaken = (dir, ticketName) => {
+  try {
+    writeAtomic(overFile(dir, ticketName), String((Number(lockText(overFile(dir, ticketName))) || 0) + 1));
+  } catch {
+    /* the waiter is gone */
+  }
+};
+
+export const orderedWaiters = (dir, slots) => {
   const found = [];
   const mergeBranch = mergeHolderBranch(dir);
   for (const name of fs.readdirSync(dir)) {
@@ -350,6 +362,7 @@ const orderedWaiters = (dir, slots) => {
     const pid = Number.parseInt(name.slice(5), 10);
     if (!alive(pid)) {
       fs.rmSync(path.join(dir, name), { force: true });
+      fs.rmSync(overFile(dir, name), { force: true });
       continue;
     }
     let ticket;
@@ -366,7 +379,8 @@ const orderedWaiters = (dir, slots) => {
         : runEmpty
           ? 1
           : 0;
-    found.push({ ...ticket, pid, name, rank, ownRunEmpty: runEmpty });
+    const overtaken = Number(lockText(overFile(dir, name))) || 0;
+    found.push({ ...ticket, overtaken, pid, name, rank, ownRunEmpty: runEmpty });
   }
   return found.sort((x, y) => y.rank - x.rank || y.priority - x.priority || x.at - y.at);
 };
@@ -429,20 +443,21 @@ export const selectAdmission = ({ waiters, me, used, inUse, capacity, idle, keep
 };
 
 // One 1 s CPU sample serves every decision of a round: the machine-wide file `idle.json` holds the last one with the
-// time it was taken, and an admission invalidates samples taken before it (its emulator is not in them yet).
+// time it finished (the TTL runs from there) and the time it started (an admission invalidates samples started before it:
+// its emulator is not in them yet).
 const IDLE_TTL_MS = 1500;
 const cachedIdle = (dir) => {
   try {
-    const { at, idle } = JSON.parse(lockText(path.join(dir, 'idle.json')));
+    const { at, from, idle } = JSON.parse(lockText(path.join(dir, 'idle.json')));
     const admitted = Number(lockText(path.join(dir, 'admitted'))) || 0;
-    return Date.now() - at < IDLE_TTL_MS && at >= admitted && Number.isFinite(idle) ? idle : undefined;
+    return Date.now() - at < IDLE_TTL_MS && from >= admitted && Number.isFinite(idle) ? idle : undefined;
   } catch {
     return undefined;
   }
 };
-const storeIdle = (dir, at, idle) => {
+const storeIdle = (dir, from, idle) => {
   try {
-    writeAtomic(path.join(dir, 'idle.json'), JSON.stringify({ at, idle }));
+    writeAtomic(path.join(dir, 'idle.json'), JSON.stringify({ at: Date.now(), from, idle }));
   } catch {
     /* a shared sample is an optimisation */
   }
@@ -534,8 +549,8 @@ export const acquire = async (
       if (verdict.needIdle) {
         // Sample outside the admit lock; the next round of every waiter reuses it.
         release(admit);
-        const at = Date.now();
-        storeIdle(dir, at, await (task.idleCores ?? idleCores)());
+        const from = Date.now();
+        storeIdle(dir, from, await (task.idleCores ?? idleCores)());
         continue;
       }
       if (!verdict.admit) {
@@ -554,14 +569,7 @@ export const acquire = async (
       if (!tryLock(lock)) continue;
       const idleText =
         (idle === undefined ? '' : `, idle ${idle.toFixed(1)} cores`) + (ownRunEmpty ? ", run's first emulator" : '');
-      for (const passed of overtaking) {
-        try {
-          const { name, pid: _pid, rank: _rank, ownRunEmpty: _runEmpty, ...fields } = passed;
-          writeAtomic(path.join(dir, name), JSON.stringify({ ...fields, overtaken: passed.overtaken + 1 }));
-        } catch {
-          /* the waiter is gone */
-        }
-      }
+      for (const passed of overtaking) bumpOvertaken(dir, passed.name);
       try {
         writeAtomic(holderFile(dir), JSON.stringify({ ...identity, cores: task.cores, at: Date.now() }));
       } catch {
@@ -571,6 +579,7 @@ export const acquire = async (
         fs.writeFileSync(path.join(dir, 'admitted'), String(Date.now()));
         fs.writeFileSync(path.join(dir, `cores-${process.pid}`), String(task.cores));
         fs.rmSync(ticket, { force: true });
+        fs.rmSync(overFile(dir, ticketName), { force: true });
       }
       const waited = (Date.now() - startedAt) / 1000;
       log(`emulator slot taken (${used + 1} of ${slots}${idleText}), emulator slot waited ${Math.round(waited)} s`);
@@ -595,7 +604,8 @@ const releaseOwn = (dir) => {
       if (
         name === `cores-${process.pid}` ||
         name === `holder-${process.pid}.json` ||
-        name.startsWith(`wait-${process.pid}.`)
+        name.startsWith(`wait-${process.pid}.`) ||
+        name.startsWith(`over-${process.pid}.`)
       )
         fs.rmSync(path.join(dir, name), { force: true });
   } catch {
