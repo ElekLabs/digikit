@@ -29,6 +29,13 @@ Static reading of `st-1.42` MAIN (`section_3_MAIN_OS.bin`, loaded at 0x40000400 
 
 **Unknown C: `dk_param_set` on st (finding 178 [O]).** **[D]** The call shapes match DT2. `FUN_40037e50` (ParameterPageView slot 21, `(view, code, track)`, reached through `AmpPageView#21` and all page classes) ends in `(*view + 0xc4)(view, code, -1)` and `(*obj + 0x28)(obj)` like the services' `page_value`; `FUN_40037d70` (slot 49) is a 16-byte shim to `FUN_4001c422(view, code, track)` which picks the object by code class. `FUN_40012b6e` (set_value) clamps by the row range, then calls object slots 0x24 (accept), 0x78 (store with track, notify, redraw) and 100 (record), then 0x28: the same seven arguments as the DT2 body (obj, code, raw, track, notify, record, redraw). So the API is not different on st. What this does not show is whether a write lands in the stored block for a run-time machine row (finding 178 [O]; finding 176 shared B/C rows): that needs a run, which is step 5's pick assertion. No `dk:dev` look was run: the session class cannot be read by eye.
 
+## Step 4 design (hook wiring) **[D]**
+
+- Key: hook `cf.page.hook.source_key` at the `SourcePageView` slot 2 thunk (port rule `cf_vtable_slot`, 6 bytes, kind `tail`: `port_resolve` accepted the site). Only the SRC page reaches the thunk, so no class filter is needed for the key; the stock handler runs after the hook through the displaced `jmp.l`.
+- Turn: hook `cf.page.hook.source_turn` at the shared handler 0x40030070 (rule `cf_func`, 8 bytes). It sees every `MachineParameterPageView` turn (SRC, AMP, MIDI). The click-only variant only calls `Detector::turn(view)`, which cancels a click only for the view whose press the detector saw (a SourcePageView press), so no class filter is needed; it never consumes (returns 0). The vtable value 0x401ca37c remains the optional hardening check.
+- Service: `peer-audio` `service!` block takes `source_key` and `source_turn` (click-only turn); `module.toml` `[[hook]]` entries for st; `mf_key_hook` in `hooks-common.s` is already device-independent.
+- Device proof (step 5): `modules/machine/digikit/shot/tests/syntakt/`: press and release of encoder B on SHOT's SRC page opens the pool list; NO closes it; press, turn, release shows no list; a stock machine's SRC page is unchanged; the pick sets SMP (finding 178 [O]).
+
 ## 1. Page key and turn handlers [D]
 
 | role | DT2 1.17 | DN2 1.12 | ST 1.42 |
