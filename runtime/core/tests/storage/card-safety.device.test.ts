@@ -179,10 +179,9 @@ cardRigs(
   },
 );
 
-// Written per device; DN2 not yet run (the record has been DT2-only), see the follow-up that drops the record's devices.
 cardRigs(
   'card safety: torn sectors',
-  { dsp: 'zero', uploads: true, roots: RT, symbols: CARD_SYMBOLS, devices: ['dt2'] },
+  { dsp: 'zero', uploads: true, roots: RT, symbols: CARD_SYMBOLS },
   (h) => {
   const headerB = deviceProfile(h.device).card.store.header_b_sector;
   const claim = claimHeader(h.device);
@@ -205,7 +204,6 @@ cardRigs(
 });
 
 // A card smaller than the store area (the emulator's `small` identity reports 0x3B0000 sectors, below the area of both devices): no store.
-// Written per device; DN2 not yet run (the record has been DT2-only), see the follow-up that drops the record's devices.
 cardRigs(
   'card-small',
   {
@@ -215,7 +213,6 @@ cardRigs(
     uploads: true,
     roots: RT,
     symbols: CARD_SYMBOLS,
-    devices: ['dt2'],
   },
   (h) => {
     test(
