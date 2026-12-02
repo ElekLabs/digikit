@@ -81,6 +81,7 @@
     "tests/fixtures/modules/native-page/tests/native-page.device.test.ts": 3,
     "tests/fixtures/modules/ui-demo/tests/zero/ui.device.test.ts": 4,
     "tests/fixtures/modules/ui-views/tests/live/ui-views.device.test.ts": 1,
+    "tests/regression/emulator/checkpoint-resume/checkpoint-resume.device.test.ts": 1,
     "tests/regression/runtime/card-rig.ts": 3,
     "tests/regression/runtime/debug-kit.ts": 2,
     "tests/regression/runtime/flows/menu.ts": 2,

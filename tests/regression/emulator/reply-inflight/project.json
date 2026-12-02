@@ -1,0 +1,16 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "emulator-reply-tests",
+  "tags": ["test-only"],
+  "implicitDependencies": ["digi-control", "sharc-native"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["reply-inflight.device.test.ts"],
+        "devices": ["dt2"],
+        "modules": [],
+        "firmwareOnly": "DT2 only: stock DN2 in snapshot mode makes no SPI2 exchange (docs/findings/78-reply-inflight.md), so the reply record check has nothing to read there"
+      }
+    ]
+  }
+}

@@ -52,7 +52,7 @@ Positions are DSP instructions after the exchange (1 GHz); the DMA reads word 29
 
 ## 4. Stock firmware
 
-With no module the stock DT2 1.17 changes no word of the record before the DMA read after its boot (the test `tests/regression/runtime/reply-inflight.test.ts`, `fail`
+With no module the stock DT2 1.17 changes no word of the record before the DMA read after its boot (the test `tests/regression/emulator/reply-inflight/reply-inflight.device.test.ts`, `fail`
 mode, DT2 only: a stock DN2 daemon in snapshot mode made no SPI2 exchange in 12 s of emulated time). On the DN2 the patched runtime with the step beacon showed only late changes. Findings: DT2 1.17 writes words 679 to 686 (the record's last 32 bytes) at PC `0xb88e47` (an envelope or gain function) during exchanges 1788 and 1789 of
 a boot, early; the test skips the first 2500 exchanges. Stock also changes words 0 and 5 of the record late in each exchange (DT2 `0x1c75ad`, DN2 `0x1c9e4b`): after the
 DMA has read them.

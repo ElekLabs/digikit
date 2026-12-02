@@ -1,0 +1,36 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "emulator-sharc-tests",
+  "tags": ["test-only"],
+  "implicitDependencies": ["sharc-native", "sharc-peer", "digi-coupled", "digi-control"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["sharc-semantics.device.test.ts"],
+        "modules": [
+          "core/services/fx",
+          "digikit/probe",
+          "digikit/remote",
+          "test/dsp-facts",
+          "test/sharc-probe",
+          "test/step-beacon"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/probe",
+            "reason": "loaded as a module that logs in its init; the probe itself is not exercised"
+          },
+          {
+            "module": "digikit/remote",
+            "reason": "loaded as a module that registers early; the remote module itself is not exercised"
+          },
+          {
+            "module": "core/services/fx",
+            "reason": "service pack the DSP probe modules require (dsp-facts.services.json); the fx service is not exercised"
+          }
+        ],
+        "sources": ["tests/fixtures/sharc/dsp-facts-values-dt2-1.17.json"]
+      }
+    ]
+  }
+}

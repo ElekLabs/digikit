@@ -126,6 +126,24 @@ describe('port bindings and device files', () => {
   });
 });
 
+describe('a record reached by a change', () => {
+  const bare = { ...project('bare', 'tests/bare', ['bare']), targets: [] };
+  const withLeaves = project('leafy', 'tests/leafy', ['leafy']);
+
+  it('throws when the record has no device leaf targets', () => {
+    expect(() => ownershipSelection([bare], { changed: ['tests/bare/bare.device.test.ts'] })).toThrow(
+      /bare: runtimeAcceptance record for bare\.device\.test\.ts has no device leaf targets/,
+    );
+  });
+
+  it('selects the record with leaves and counts the change covered', () => {
+    const file = 'tests/leafy/leafy.device.test.ts';
+    const got = ownershipSelection([withLeaves], { changed: [file] });
+    expect(got.tests.map((t) => [t.project, t.targets])).toEqual([['leafy', [`test-device--leafy--${DEV}`]]]);
+    expect(got.covered.has(file)).toBe(true);
+  });
+});
+
 describe('declaring area of a changed port binding', () => {
   const inputArea = {
     scope: ['runtime/platform/**'],
