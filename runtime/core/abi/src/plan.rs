@@ -22,7 +22,7 @@ pub const fn slot_pool(hash: u32) -> u32 {
 
 /// The name of the platform pool of a platform table (`hash`: the table's name hash): its capacity in rows. A holder service claims it at load.
 pub const fn table_pool(hash: u32) -> u32 {
-    hash ^ dkheader::name_hash("table")
+    hash ^ dkheader::TABLE_ROWS_OWNER
 }
 
 /// The name hash of the core pool `services`: the places for service names that the runtime's own services hold. `Reason::Short` names it for a provider of a service the runtime has.
@@ -39,8 +39,6 @@ pub enum Reason {
     UnownedKind(u32, u32),
     /// Another module of the selection has the same key (service hash, key) for a kind of the service.
     DuplicateKey(u32, u32),
-    /// The module's uses do not fit what the earlier modules left of the resource (a `CAPK_*` kind): the device rule that the ledger's pools replace in Phase 2.
-    Fit(u8),
     /// A pool of the ledger lacks what the package claims: (service hash, pool name hash). The service is the owner of a service pool, or the holder of a platform pool (a hook
     /// site, a slot or a table another service already holds): the service that has what the package lacks. `core` for a core pool.
     Short(u32, u32),
@@ -66,7 +64,7 @@ impl Reason {
 
 impl Reason {
     /// The two words `LOADS` v2 and `DkrtBootInfo.detail` carry for a refused module (`[load.state]`): the service and the kind (`UnownedKind`), the service hash (`NeedMissing`), the service
-    /// and the key (`DuplicateKey`), the capacity kind (`Fit`), the service and the pool name (`Short`); zeros when the code says it all.
+    /// and the key (`DuplicateKey`), the service and the pool name (`Short`); zeros when the code says it all.
     pub fn detail(&self) -> [u32; 2] {
         if let Reason::UnownedKind(service, kind) = *self {
             [service, kind]
@@ -74,8 +72,6 @@ impl Reason {
             [h, 0]
         } else if let Reason::DuplicateKey(service, key) = *self {
             [service, key]
-        } else if let Reason::Fit(c) = *self {
-            [c as u32, 0]
         } else if let Reason::Short(service, name) = *self {
             [service, name]
         } else {

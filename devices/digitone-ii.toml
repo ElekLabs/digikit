@@ -209,8 +209,8 @@ send_slots = 1 # effects that run on a send bus (core/fx send route, the send pa
 send_rows = 2  # parameter rows core/rows reserves for the send page's cells (the two devices share the count, so the parameter table has one layout); at least send_slots
 param_rows = 48
 page_rows = 16
-lfo_waves = 32  # wave numbers core/lfo-table adds to the LFO WAVE parameter (7 .. 38); the lfo.shapes setting holds at most MAX_SHAPES of them
-key_subscribers = 16    # rows of the platform table key_subscribers (core/input; KEY_SUBSCRIBER_SLOTS of key_subscribers.h, checked by tools/nx/key-abi.mjs)
+lfo_waves = 32  # wave numbers core/lfo-table adds to the LFO WAVE parameter (7 .. 38); the lfo service holds shapes for them (at most `[limits.max] lfo_waves` of sdk/sdk.toml)
+key_subscribers = 16    # rows of the platform table key_subscribers (core/input; KEY_SUBSCRIBER_SLOTS of key_subscribers.h, checked by tools/nx/key-slots.mjs)
 machine_type_rows = 24  # rows of the platform table machine_types, from the first run-time type (core/rows). The first `machine_rows` of them are the run-time types the DSP has voice rows for; the others are gap rows until Phase 2 gives them voice rows
 shortcut_bindings = 16  # key bindings of all modules together in the shortcuts service (at most `[limits.max] shortcut_bindings` of sdk/sdk.toml, its array size)
 

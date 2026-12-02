@@ -6,7 +6,7 @@ use crate::package::dsp;
 use crate::package::handlers::{services, ServiceTable};
 use crate::package::resident::platform::TablePlatform;
 use crate::package::resident::state::st;
-use core::ptr::{addr_of, addr_of_mut, read_volatile};
+use core::ptr::addr_of_mut;
 use discover::Found;
 use dkheader::PackageHeader;
 use dkrt_abi::dev_addr::DevAddr;
@@ -66,6 +66,7 @@ mod commit;
 pub(crate) mod discover;
 pub(crate) mod exports;
 pub(crate) mod install;
+mod lent_table;
 mod live;
 mod load;
 mod op_clock;
@@ -93,17 +94,15 @@ use check::{Checked, Placed};
 use dkrt_abi::image::{self, in_file};
 pub use images::{Block, Images, RealImages, Staged};
 pub(crate) use images::{DeviceImages, DEVICE_IMAGES};
-pub(crate) use live::{live_capacity, live_indices};
-#[cfg(test)]
-pub(crate) use live::{live_caps, own_use};
+pub(crate) use live::live_indices;
 pub use live::{live_check_load, reload_check, retire_index};
+pub(crate) use plan::live_settle_ctx;
 use plan::settle_ctx;
 #[cfg(test)]
 pub(crate) use plan::table_keys;
 #[cfg(test)]
 pub(crate) use plan::test_accept;
-pub(crate) use plan::{boot_caps, live_settle_ctx};
-pub use plan::{capture, find_providers, keys_of, planned_dsp, reset_plan};
+pub use plan::{capture, find_providers, keys_of, reset_plan};
 use plan::{parse_provs, service_import_owner, table_of_file, table_span};
 #[cfg(test)]
 use plan::{unmet_needs, WANT_MAX};
@@ -212,7 +211,6 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     accepted: [bool; SEL_MAX],
     /// The DSP load of the packages admitted so far: (load, largest per-voice cost), which `dkrt_capacity` reports as used and largest of
     /// `CAPK_DSP_COST`; the module set is fixed per session, so the admission is the load.
-    planned_dsp: (u32, u32),
     /// The providers the boot's search found: their paths and tables. Provider `j` is record `MAX_MODULES + j`.
     found: Found,
     /// The name part of the module id (after the `/`, 12 bytes: the log's width, NUL padded) of the file at each selection index, kept by `capture` for a plan refusal; all zero: no header was read.
@@ -296,11 +294,6 @@ pub unsafe fn set_safe() {
     loader().set_safe()
 }
 
-/// The capacity of the platform: `dkrt_capacity` into `caps`; its count.
-pub(crate) fn dkrt_capacity_into(caps: &mut [DkrtCap; CAP_MAX]) -> usize {
-    unsafe { crate::package::capacity::dkrt_capacity(caps.as_mut_ptr(), CAP_MAX as u32) as usize }
-}
-
 /// The module record loaded from the store path `path` (NUL terminated), and its selection index: what a live job names its module by.
 pub unsafe fn rec_of_path(path: *const u8) -> Option<(usize, usize)> {
     loader().rec_of_path(path)
@@ -382,7 +375,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             tables: [[0; TABLE_MAX]; SEL_MAX],
             table_len: [0; SEL_MAX],
             accepted: [false; SEL_MAX],
-            planned_dsp: (0, 0),
             found: Found::new(),
             log_name: [[0; LOG_NAME]; SEL_MAX],
             last_name: [0; LOG_NAME],

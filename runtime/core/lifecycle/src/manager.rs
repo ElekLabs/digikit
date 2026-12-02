@@ -27,6 +27,7 @@ use dkrt_fit::ledger::{Owner, ResourceLedger};
 mod attach;
 mod bring_up;
 mod error;
+mod fit_check;
 mod free_when_idle;
 mod operation_report;
 mod pending_take_down;

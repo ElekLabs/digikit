@@ -1,21 +1,25 @@
 //! Host tests of the `lfo` service through the runtime (the crate `dkrt-svc-lfo` has its own over `FakeCore`): the proof that a kind the registry, the collector, the loader, dkheader and patchkit do not name works end to end
 //! (R7): a fixture's record goes through `dk_record_add`'s collector, the `register` section, the registry walkers and the planner.
-use super::test_seams::{owner_of, shape, used, MAX_SHAPES, SAMPLES};
+use super::test_seams::{shape, used, SAMPLES};
 use super::tests::LOCK;
+use crate::fake_platform::address_map::AddressMap;
 use crate::package::admission::Admission;
 use crate::package::collect::Collect;
 use crate::package::core_api::RealCore;
 use crate::package::provider_rows::{self, RowSource};
 use crate::package::registry;
+use crate::package::tables::{self, ColumnMem, ImageTable, NO_ROW};
 use dkheader::{write_table, PackageHeader, Table};
+use dkrt_abi::dev_addr::SpaceGuard;
+use dkrt_abi::package::PackageId;
 use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::provider::Provider;
 use dkrt_abi::service::{RecordSink, SettleCtx};
 use dkrt_sdk::proto::*;
 use dkrt_sdk::records::{KINDS_LFO, KIND_LFO_SHAPE, LEN_LFO_SHAPE, SERVICE_LFO_SHAPE};
 use dkrt_sdk::*;
-use dkrt_svc_lfo_dks::image_table::host;
 use dkrt_svc_lfo_dks::{dk_svc_row, dk_svc_start, dk_svc_stop, Owner, DK_SVC_OWNER};
+use dkrt_tables::{Readers, Row, TableDesc};
 use std::vec;
 use std::vec::Vec;
 
@@ -64,20 +68,84 @@ fn section(shapes: &[(u32, i16)]) -> Vec<u8> {
 
 /// The lfo service as the runtime has it: a service file (`lfo.dks`), not a row of the image. The file's `init` makes the owner object (`dk_svc_start`), its row joins the
 /// table as `Registry::add` does at the commit of the loaded file, and leaves it as `Registry::remove` does at the unload; `fini` stops the owner (`dk_svc_stop`).
-pub(crate) struct Loaded;
+pub(crate) struct Loaded {
+    _image: WaveImage,
+}
 
-/// The host image has the lfo table of added waves (`present`) or has none (a stock image, or one patched without core/lfo-table).
-pub(crate) fn image_has_wave_table(present: bool) {
-    if present {
-        host::install();
-    } else {
-        host::uninstall();
+/// The rows of the table of added waves in the host image, and its first wave number (`devices/*.toml`: `lfo_waves`, rows from 7).
+pub(crate) const WAVES: usize = 8;
+const FIRST: u16 = 7;
+/// The service file's package, the owner of its rows.
+const SERVICE: PackageId = PackageId(dkrt_abi::MAX_MODULES as u8);
+
+/// The host image's table `lfo_waves` (`core/lfo-table`), bound as the runtime's tables of the run over host RAM and the address space that maps it, or no table at all (a stock
+/// image, or one patched without core/lfo-table). Dropping it unbinds the tables.
+pub(crate) struct WaveImage {
+    _space: Option<SpaceGuard<'static>>,
+}
+
+/// The host image has the table of added waves (`present`: `WAVES` rows, empty) or has none.
+pub(crate) fn image_has_wave_table(present: bool) -> WaveImage {
+    tables::testing_stop();
+    if !present {
+        return WaveImage { _space: None };
     }
+    // the memory of a test image is not given back: the table's rows are 512 bytes
+    let map: &'static AddressMap = Box::leak(Box::new(AddressMap::new()));
+    let space = map.install();
+    let rows: &'static mut [u8] =
+        Box::leak(vec![0u8; WAVES * dkrt_svc_lfo::waves::ROW_BYTES].into_boxed_slice());
+    let base = map.place(rows.as_mut_ptr(), rows.len());
+    let desc = TableDesc::new(
+        dkheader::name_hash(dkrt_svc_lfo::waves::TABLE),
+        WAVES as u16,
+        FIRST,
+        Readers::ABOVE_UI | Readers::IRQ,
+        0,
+        0,
+        &[dkrt_svc_lfo::waves::ROW_BYTES as u16],
+    )
+    .unwrap();
+    let mut columns = [ColumnMem::NONE; dkrt_tables::COLUMNS_MAX];
+    columns[0] = ColumnMem::new(base, dkrt_svc_lfo::waves::ROW_BYTES as u16, NO_ROW, 0);
+    let states: &'static mut [Row] = Box::leak(vec![Row::FREE; WAVES].into_boxed_slice());
+    // SAFETY: the UI task is this test's thread, which holds the lock of the package tests
+    unsafe {
+        tables::start([ImageTable {
+            desc,
+            rows: states,
+            columns,
+            fill: 0,
+            vacate: 0,
+        }])
+    }
+    .expect("the table binds");
+    WaveImage {
+        _space: Some(space),
+    }
+}
+
+impl Drop for WaveImage {
+    fn drop(&mut self) {
+        tables::testing_stop();
+    }
+}
+
+/// The start of the service file, as the lifecycle makes it: the table handle exists only inside it.
+fn start() -> Result<*mut u8, i32> {
+    if let Some(t) = tables::get() {
+        t.begin_start(SERVICE);
+    }
+    let r = dk_svc_start();
+    if let Some(t) = tables::get() {
+        t.end_start();
+    }
+    r
 }
 
 /// The status of the start of the service file (`init`'s first step), then the owner is stopped: `None` when it started.
 pub(crate) fn start_status() -> Option<i32> {
-    let r = dk_svc_start().err();
+    let r = start().err();
     dk_svc_stop();
     r
 }
@@ -88,16 +156,15 @@ const FILE_REC: usize = 0;
 impl Loaded {
     pub(crate) fn new() -> Loaded {
         // the host image has the table of added waves, empty
-        host::install();
-        host::reset();
-        let instance = dk_svc_start().expect("the owner starts");
+        let image = image_has_wave_table(true);
+        let instance = start().expect("the owner starts");
         let row = RowSource {
             row: dk_svc_row(),
             instance,
             extent: 0..usize::MAX,
         };
         assert_eq!(unsafe { provider_rows::add(FILE_REC, row, None) }, OK);
-        Loaded
+        Loaded { _image: image }
     }
 }
 
@@ -128,6 +195,16 @@ fn number_of(at: u32, key: u32) -> u32 {
         .expect("the owner is started")
 }
 
+/// The consumer id of the module that keeps wave `number` in the table (0: none).
+fn consumer_of(number: u32) -> u8 {
+    DK_SVC_OWNER
+        .with(|l: &mut Owner| {
+            l.waves()
+                .consumer(&crate::package::core_api::REAL_CORE, number)
+        })
+        .expect("the owner is started")
+}
+
 fn clear() {
     for owner in 1..=dkrt_abi::MAX_MODULES as u8 {
         unsafe { registry::remove(owner) };
@@ -152,10 +229,12 @@ fn a_shape_record_goes_from_the_builder_call_to_the_table_and_back() {
     }
     let s = shape(number_of(0, 0x700)).expect("the walker applied the record");
     assert_eq!((s[0], s[1], s[31]), (-1000, -900, -1000 + 3100));
-    assert_eq!((owner_of(number_of(0, 0x700)), used()), (1, 1));
+    assert_eq!((consumer_of(number_of(0, 0x700)), used()), (1, 1));
     unsafe { registry::remove(1) };
+    // the lifecycle vacates the module's rows after the service's `detach`
+    tables::get().unwrap().vacate(PackageId(0), false);
     assert_eq!(
-        (shape(7), owner_of(7), used()),
+        (shape(7), consumer_of(7), used()),
         (None, 0, 0),
         "the walker removed what the module kept"
     );
@@ -166,7 +245,7 @@ fn an_id_twice_or_zero_and_a_file_that_does_not_fit_the_table_are_refused() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let _l = Loaded::new();
     clear();
-    let keys: Vec<u32> = (1..=MAX_SHAPES as u32 + 1).map(|i| i << 8).collect();
+    let keys: Vec<u32> = (1..=WAVES as u32 + 1).map(|i| i << 8).collect();
     settle(&keys[..8]);
     let a = section(&[(0x100, 0)]);
     unsafe {
@@ -190,7 +269,7 @@ fn an_id_twice_or_zero_and_a_file_that_does_not_fit_the_table_are_refused() {
             E_FORMAT
         );
         // a table that cannot take the file's shapes: one is kept, so all eight do not fit
-        let many: Vec<(u32, i16)> = keys[..MAX_SHAPES].iter().map(|k| (*k, 0)).collect();
+        let many: Vec<(u32, i16)> = keys[..WAVES].iter().map(|k| (*k, 0)).collect();
         let big = section(&many);
         assert_eq!(
             registry::check(big.as_ptr(), big.len() as u32, 0, 1),
@@ -236,18 +315,11 @@ fn table(keys: &[(u32, &[u32])]) -> Vec<u8> {
 
 /// The verdicts of the rules of the core for `tables`, one module each, in selection order.
 fn plan_of(tables: &[Vec<u8>]) -> Vec<Verdict> {
-    let c = |kind: u8, limit: u32| DkrtCap {
-        kind: kind as u32,
-        limit,
-        used: 0,
-        largest: limit,
-    };
-    let caps = [c(CAPK_MODULES, 8), c(CAPK_SELECTION, 8)];
     let keys: Vec<Option<PackageHeader>> = tables
         .iter()
         .map(|t| Some(PackageHeader::parse(t).unwrap()))
         .collect();
-    let mut a = Admission::new(&caps);
+    let mut a = Admission::new();
     (0..keys.len())
         .map(|j| a.judge_module(&crate::package::handlers::services(), &keys, &[], j))
         .collect()

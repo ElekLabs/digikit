@@ -224,28 +224,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.m.free(addr)
     }
 
-    /// What the records of `members` (a closure: a service and its consumers) hold that its reload gives back before the files load again: (arena bytes of the image blocks and
-    /// record blocks, DSP area bytes), as `own_use` counts them for one module.
-    pub(crate) unsafe fn closure_own(&self, members: &[usize]) -> (u32, u32) {
-        let block = |n: u32| {
-            if n == 0 {
-                0
-            } else {
-                dkheader::arena_block(n).unwrap_or(n)
-            }
-        };
-        let mut own = (0u32, 0u32);
-        for &rec in members {
-            let (a, d) = if !records::is_service_rec(rec) {
-                super::live::own_use(rec)
-            } else {
-                (block(records::module(rec).size), dsp::ds().mod_len[rec])
-            };
-            own = (own.0 + a, own.1 + d);
-        }
-        own
-    }
-
     /// The admission a closure reload starts from (see `seed_live`): the providers that are up and the live modules have taken their share, but not the members of the closure,
     /// which the manager admits again as it brings them back.
     pub(crate) unsafe fn seed_live_without(&self, adm: &mut Admission, members: &[usize]) {

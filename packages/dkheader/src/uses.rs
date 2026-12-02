@@ -5,6 +5,10 @@ use crate::{table::tag, PackageHeader};
 /// Bytes of one `USES` item.
 pub const USE_BYTES: usize = 12;
 
+/// The owner of a `USES` item that claims rows of a platform table: `resource` is then the `name_hash` of the table, and `count` the rows the package takes of it
+/// (a service's `[[service.uses]]`; a table the package holds whole is its `table:` limit instead). The ledger counts them against the pool `table.<name>`.
+pub const TABLE_ROWS_OWNER: u32 = crate::name_hash("table");
+
 /// One `USES` item: the module claims `count` of the pool `resource` (`name_hash`) of `owner` (a service, or `core`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Claim {

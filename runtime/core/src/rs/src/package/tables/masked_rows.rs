@@ -235,6 +235,35 @@ impl<M: FwMem, R: ModuleMemory, X: IrqMask> RowWriter for MaskedRows<'_, M, R, X
         });
     }
 
+    fn read(&self, d: &TableDesc, row: u16, column: u8, out: &mut [u8]) -> Result<(), TableError> {
+        if column >= d.columns() {
+            return Err(TableError::Column);
+        }
+        let t = self.table(d)?;
+        let c = &t.columns[column as usize];
+        if out.len() > c.stride() as usize {
+            return Err(TableError::Size);
+        }
+        // a column of the platform's own fill and vacate functions has no memory of its own (`base` 0)
+        if t.fill != 0 && c.at(0) == 0 {
+            return Err(TableError::Column);
+        }
+        let at = c.at(row);
+        unsafe {
+            if at.is_multiple_of(4) && out.len().is_multiple_of(4) {
+                let (words, _) = out.as_chunks_mut::<4>();
+                for (i, w) in words.iter_mut().enumerate() {
+                    *w = self.mem.rd(at + 4 * i as u32).to_be_bytes();
+                }
+            } else {
+                for (i, b) in out.iter_mut().enumerate() {
+                    *b = self.mem.rd8(at + i as u32) as u8;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn settled(&mut self, _: &TableDesc, _: u16) -> bool {
         true
     }

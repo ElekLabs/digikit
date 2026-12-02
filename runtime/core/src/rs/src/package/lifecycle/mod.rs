@@ -12,6 +12,7 @@
 //! - `reload`: the reload of a service and its consumers, one call of the live job (`Rt::reload_closure`).
 //! - `carried_state`: [`CarriedState`], the state a reload of a service hands to its next copy.
 //! - `reload_state`: [`ReloadState`], where a reload of a service stands.
+//! - `fit_check`: the ledger's verdict on a module's reload or load before anything is taken down (`Rt::reload_check`, `Rt::live_check_load`).
 //! - `codes`: the load status of each manager refusal (the codes the loader gave before).
 //! - `manifest`: [`RtManifest`], the header tables of the selected packages and the services they need.
 //! - `pool_sheet`: [`PoolSheet`], the pools and claims of those tables as the ledger takes them; `pool_figures`: the figures of one service pool, for CAPACITY.
@@ -24,6 +25,7 @@
 
 mod carried_state;
 mod codes;
+mod fit_check;
 mod install;
 mod linker;
 mod manifest;
@@ -47,7 +49,7 @@ pub(crate) use manifest::RtManifest;
 pub(crate) use package_code::RtPackageCode;
 pub(crate) use package_memory::RtPackageMemory;
 pub(crate) use platform_set::PlatformSet;
-pub(crate) use pool_figures::service_pool;
+pub(crate) use pool_figures::{dsp_load, service_pool};
 #[cfg(test)]
 pub(crate) use pool_sheet::PoolSheet;
 #[cfg(test)]

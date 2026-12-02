@@ -14,7 +14,7 @@ use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::provider::Status;
 use dkrt_abi::REC_MAX;
 use dkrt_lifecycle::{Installers, LiveSet, PackageGraph};
-use dkrt_sdk::{DkrtCap, NEEDS_LEN, SEL_MAX};
+use dkrt_sdk::{NEEDS_LEN, SEL_MAX};
 
 /// What a package that was refused left for the report of the boot or the live job: the name of the missing module, the log's items and the header's name, as the
 /// loader held them when the step failed (the next package overwrites them).
@@ -134,7 +134,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
         addr_of_mut!((*out).retained).write([false; REC_MAX]);
         addr_of_mut!((*out).kept).write([false; REC_MAX]);
         addr_of_mut!((*out).dsp_wanted).write([false; REC_MAX]);
-        addr_of_mut!((*out).admission).write(Admission::new(&[]));
+        addr_of_mut!((*out).admission).write(Admission::new());
         addr_of_mut!((*out).reasons).write(REASONS);
         addr_of_mut!((*out).admitted).write([false; REC_MAX]);
         addr_of_mut!((*out).boot_count).write(0);
@@ -180,9 +180,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
         r
     }
 
-    /// The start of a boot of `count` modules: the admission starts from `caps` (`loader::boot_caps`) with nothing admitted, and no service has been told which modules stay.
-    pub(crate) fn begin_boot(&mut self, caps: &[DkrtCap], count: usize) {
-        self.admission = Admission::new(caps);
+    /// The start of a boot of `count` modules: the admission starts with nothing admitted, and no service has been told which modules stay.
+    pub(crate) fn begin_boot(&mut self, count: usize) {
+        self.admission = Admission::new();
         self.reasons = [None; REC_MAX];
         self.admitted = [false; REC_MAX];
         self.boot_count = count;

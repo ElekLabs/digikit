@@ -25,6 +25,8 @@ macro_rules! core_table_imports {
             fn dkc_table_put(handle: u32, at: u32, column: u8, bytes: *const u8, len: u32) -> i32;
             // Vacate one row.
             fn dkc_table_release(handle: u32, at: u32) -> i32;
+            // Read the first `len` bytes of column `column` of row `at` into `out` (at most the column's stride): what the firmware reads there now; a free row reads as its vacant value. 0 or a negative status.
+            fn dkc_table_read(handle: u32, at: u32, column: u8, out: *mut u8, len: u32) -> i32;
             // The row of a live key, or a negative status.
             fn dkc_table_row(handle: u32, key: u32) -> i32;
             // The consumer of row `at` as one byte (package id plus one; 0: free or held), callable from any task.

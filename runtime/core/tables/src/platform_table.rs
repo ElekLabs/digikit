@@ -52,6 +52,19 @@ impl<'a> PlatformTable<'a> {
         self.index(at).map_or(0, |i| self.rows[i].consumer())
     }
 
+    /// Reads the first `out.len()` bytes of one column of row `at` into `out` through the writer: the table is the one owner of its rows' bytes, so a service that needs a row back asks here (a free row reads as its
+    /// vacant value). `Range` for a row not in the table, and what the writer refuses (`Column`, `Size`).
+    pub fn read(
+        &self,
+        w: &impl crate::RowWriter,
+        at: RowId,
+        column: u8,
+        out: &mut [u8],
+    ) -> Result<(), TableError> {
+        let i = self.index(at)?;
+        w.read(&self.desc, i as u16, column, out)
+    }
+
     pub fn report(&self) -> TableReport {
         let count = |s: RowState| self.rows().iter().filter(|r| r.state() == s).count() as u16;
         TableReport {

@@ -43,4 +43,4 @@ pub use records::{KindDecl, Payload, MAX_PAYLOADS, PAYLOAD_BYTES};
 pub use resources::{aggregate, limit_kind, limit_src, scale_src, Resource, RESOURCE_BYTES};
 pub use table::{table_size, tag, HeaderError, Table, H_KEYS_OFF, H_KEYS_SIZE};
 pub use table_write::{keys_size, set_payload_offsets, write_keys, write_table};
-pub use uses::{Claim, USE_BYTES};
+pub use uses::{Claim, TABLE_ROWS_OWNER, USE_BYTES};

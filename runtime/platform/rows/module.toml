@@ -1601,9 +1601,11 @@ base = "mf_ram_c"
 bytes = "40"
 vacant = "machines.dyn64.index - 1"
 
-# param_rows: one 60-byte row of the firmware's parameter table (52 on the peer-CPU device: `[rows] recipe` words of the device file), in three blocks: the machines' rows, the effects' and the sends'.
+# The parameter rows: one 60-byte row of the firmware's parameter table (52 on the peer-CPU device: `[rows] recipe` words of the device file), in three blocks (the machines' rows, the effects'
+# and the sends') and, as the second column, the row of the registry of core/rows for the same code (the name and short name, the template, slot and the range): a service gives both in one
+# fill, so the registry row is written with the table row and vacated with it. The vacant value of both is the gap row of the block (`gp1`, `gp2`).
 [[table]]
-name = "param_rows.machine"
+name = "machine_param_rows"
 limit = "rows_b1"
 first = "params.dp0.index"
 readers = ["task", "ui", "above_ui"]
@@ -1613,9 +1615,14 @@ devices = ["dt2", "dn2"]
 base = "pf_table"
 bytes = "60"
 vacant = "params.gp1.index"
+[[table.column]]
+base = "params.rows"
+origin = "params.first"
+bytes = "params.row_size"
+vacant = "params.gp1.index"
 
 [[table]]
-name = "param_rows.machine"
+name = "machine_param_rows"
 limit = "rows_b1"
 first = "params.dp0.index"
 readers = ["task", "ui", "above_ui"]
@@ -1625,9 +1632,14 @@ devices = ["st"]
 base = "pf_table"
 bytes = "52"
 vacant = "params.gp1.index"
+[[table.column]]
+base = "params.rows"
+origin = "params.first"
+bytes = "params.row_size"
+vacant = "params.gp1.index"
 
 [[table]]
-name = "param_rows.fx"
+name = "fx_param_rows"
 limit = "rows_b2"
 first = "params.fp0.index"
 readers = ["task", "ui", "above_ui"]
@@ -1637,9 +1649,14 @@ devices = ["dt2", "dn2"]
 base = "pf_table"
 bytes = "60"
 vacant = "params.gp2.index"
+[[table.column]]
+base = "params.rows"
+origin = "params.first"
+bytes = "params.row_size"
+vacant = "params.gp2.index"
 
 [[table]]
-name = "param_rows.send"
+name = "send_param_rows"
 limit = "rows_b3"
 first = "params.fs0.index"
 readers = ["task", "ui", "above_ui"]
@@ -1648,6 +1665,11 @@ devices = ["dt2", "dn2"]
 [[table.column]]
 base = "pf_table"
 bytes = "60"
+vacant = "params.gp2.index"
+[[table.column]]
+base = "params.rows"
+origin = "params.first"
+bytes = "params.row_size"
 vacant = "params.gp2.index"
 
 # page_rows: one row of the relocated page table (only a device with page rows has it), 84 bytes.

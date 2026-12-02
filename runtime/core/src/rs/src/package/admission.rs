@@ -5,11 +5,7 @@
 //! - PackageHeader: the keys of every local kind of a service (machines, effects, a service's own kinds) have an owner (a row of the table, or an accepted provider's `KINDS`) and are
 //!   unique across the packages admitted and inside each table (`key_refusal`, `E_PLAN_KEY`). One owner for a hook site, a slot or a table is no rule of this file: they are pools of
 //!   the ledger that a service claims at load (`Reason::Short` names the holder).
-//! - Fit: the table's `USES` (machine, parameter and page rows, the record block, the DSP cost) against the capacity the packages admitted before left, with the same function
-//!   the menu uses (`dkrt_fit::fits_now` and `take`; the ledger's pools replace it in RC3). The DSP load is `max(per-voice machine cost) * voices + sum(effect costs)` against the
-//!   headroom of the device profile; the capacity's DSP entry keeps the running maximum and the sum. A package that takes the load over the headroom is refused with
-//!   `Reason::Fit(CAPK_DSP_COST)`.
-//! - A provider takes no module record (`take_fit` with `record` false), and no service of the runtime's is a provider's to take.
+//! - The counted resources (rows, record bytes, the DSP load) are no rule of this file: they are pools of the ledger that the manager judges (`plan_fit`), in the same bring-up order.
 //!
 //! The packages are judged in the order the manager brings them up (services first, then the modules by selection index), so what is admitted first wins a clash. A module
 //! table is not ordered before the modules with keys for its kinds: a service owns a kind, and patchkit packs the need that orders a module after it.
@@ -17,8 +13,7 @@ use crate::package::handlers::ServiceTable;
 use crate::package::loader::discover::is_runtime_service;
 use dkheader::{tag, PackageHeader};
 use dkrt_abi::plan::{Reason, Verdict};
-use dkrt_fit as fit;
-use dkrt_sdk::{DkrtCap, CAP_MAX, PROVIDER_MAX, SEL_MAX};
+use dkrt_sdk::{PROVIDER_MAX, SEL_MAX};
 
 /// Whether the table `t` provides the service `service` (`PROVIDES`) and declares the local kind `kind` (`KINDS`): a kind belongs to the service its file provides.
 fn provides_kind(t: &PackageHeader, service: u32, kind: u32) -> bool {
@@ -36,66 +31,6 @@ fn provides_kind(t: &PackageHeader, service: u32, kind: u32) -> bool {
         i += 1;
     }
     false
-}
-
-/// The needs of a module, as the fit function counts them.
-fn needs_of_uses(t: &PackageHeader) -> fit::Needs {
-    let rb = t.record_bytes();
-    fit::Needs {
-        machine_rows: t.machine_rows(),
-        param_rows: t.param_rows(),
-        page_rows: t.page_rows(),
-        dsp_cost_voice: t.dsp_cost_voice(),
-        dsp_cost_fx: t.dsp_cost_fx(),
-        arena: if rb != 0 {
-            dkheader::arena_block(rb).unwrap_or(u32::MAX)
-        } else {
-            0
-        },
-        ..fit::Needs::default()
-    }
-}
-
-/// Fit `t`'s uses against `caps` and take them. A provider takes no module record: the module and selection entries are left as they were.
-fn take_fit(t: &PackageHeader, caps: &mut [DkrtCap], record: bool) -> Option<u8> {
-    let mut saved = [DkrtCap {
-        kind: 0,
-        limit: 0,
-        used: 0,
-        largest: 0,
-    }; 2];
-    let mut at = [usize::MAX; 2];
-    if !record {
-        let mut s = 0;
-        let mut c = 0;
-        while c < caps.len() {
-            let k = caps[c].kind;
-            if (k == dkrt_sdk::proto::CAPK_MODULES as u32
-                || k == dkrt_sdk::proto::CAPK_SELECTION as u32)
-                && s < 2
-            {
-                saved[s] = caps[c];
-                at[s] = c;
-                s += 1;
-                // room for the record the fit function counts
-                caps[c].limit = caps[c].limit.saturating_add(1);
-            }
-            c += 1;
-        }
-    }
-    let n = needs_of_uses(t);
-    let short = fit::fits_now(&n, caps).map(|s| s.kind);
-    if short.is_none() {
-        fit::take(&n, caps);
-    }
-    let mut s = 0;
-    while s < 2 {
-        if at[s] != usize::MAX {
-            caps[at[s]] = saved[s];
-        }
-        s += 1;
-    }
-    short
 }
 
 /// The refusal for the keys of `t` against `others` (the accepted modules and providers, or the live set of a run-time load), or `None`: a key `t` provides twice
@@ -167,53 +102,30 @@ fn keys_clash(
     key_refusal(t, &others)
 }
 
-/// The running state of an admission: the capacity the packages admitted so far left, and which ones they are. The modules and providers are given by the caller, which keeps
+/// The running state of an admission: which packages were admitted. The modules and providers are given by the caller, which keeps
 /// their tables (`mods[k]` is the table of selection index `k`, `provs[j]` of provider `j`; `None`: no table the shared parser accepts).
 pub struct Admission {
-    caps: [DkrtCap; CAP_MAX],
-    ncaps: usize,
     done: [bool; SEL_MAX],
     pdone: [bool; PROVIDER_MAX],
 }
 
 impl Admission {
-    /// An admission against `caps` (`dkrt_capacity`, as the caller adjusted it), with nothing admitted.
-    pub fn new(caps: &[DkrtCap]) -> Admission {
-        let mut a = Admission {
-            caps: [DkrtCap {
-                kind: 0,
-                limit: 0,
-                used: 0,
-                largest: 0,
-            }; CAP_MAX],
-            ncaps: caps.len().min(CAP_MAX),
+    /// An admission with nothing admitted.
+    pub fn new() -> Admission {
+        Admission {
             done: [false; SEL_MAX],
             pdone: [false; PROVIDER_MAX],
-        };
-        a.caps[..a.ncaps].copy_from_slice(&caps[..a.ncaps]);
-        a
+        }
     }
 
-    /// Provider `j` counts as admitted without being judged or taking capacity: it is loaded already (a live admission).
+    /// Provider `j` counts as admitted without being judged: it is loaded already (a live admission).
     pub fn provider_is_there(&mut self, j: usize) {
         if j < PROVIDER_MAX {
             self.pdone[j] = true;
         }
     }
 
-    /// The DSP load of the admitted packages and the largest per-voice machine cost among them: the DSP entry of the capacity.
-    pub fn dsp_load(&self) -> (u32, u32) {
-        let mut c = 0;
-        while c < self.ncaps {
-            if self.caps[c].kind == dkrt_sdk::proto::CAPK_DSP_COST as u32 {
-                return (self.caps[c].used, self.caps[c].largest);
-            }
-            c += 1;
-        }
-        (0, 0)
-    }
-
-    /// The verdict of provider `j` against the providers admitted before it. An admitted provider takes its share of the capacity.
+    /// The verdict of provider `j` against the providers admitted before it.
     pub fn judge_provider(
         &mut self,
         services: &ServiceTable,
@@ -256,13 +168,10 @@ impl Admission {
         ) {
             return Verdict::Refused(r);
         }
-        match take_fit(t, &mut self.caps[..self.ncaps], false) {
-            Some(kind) => Verdict::Refused(Reason::Fit(kind)),
-            None => Verdict::Accepted,
-        }
+        Verdict::Accepted
     }
 
-    /// The verdict of module `j` against the providers and the modules admitted before it. An admitted module takes its share of the capacity.
+    /// The verdict of module `j` against the providers and the modules admitted before it.
     pub fn judge_module(
         &mut self,
         services: &ServiceTable,
@@ -299,10 +208,7 @@ impl Admission {
         ) {
             return Verdict::Refused(r);
         }
-        match take_fit(t, &mut self.caps[..self.ncaps], true) {
-            Some(kind) => Verdict::Refused(Reason::Fit(kind)),
-            None => Verdict::Accepted,
-        }
+        Verdict::Accepted
     }
 }
 
@@ -310,12 +216,8 @@ impl Admission {
 mod tests {
     use super::*;
     use crate::package::fixture_provider::{table, Nothing};
-    use dkheader::{name_hash, write_table, Claim, Group, KindDecl, Pair, Table};
-    use dkheader::{
-        KIND_EFFECT, KIND_MACHINE, POOL_DSP_COST_FX, POOL_DSP_COST_VOICE, POOL_MACHINE_ROWS,
-        SERVICE_EFFECT, SERVICE_MACHINE,
-    };
-    use dkrt_sdk::proto::*;
+    use dkheader::{name_hash, write_table, Group, KindDecl, Pair, Table};
+    use dkheader::{KIND_EFFECT, KIND_MACHINE, SERVICE_EFFECT, SERVICE_MACHINE};
     use dkrt_sdk::{E_PLAN_FIT, E_PLAN_KEY, E_PLAN_KIND};
     use std::vec;
     use std::vec::Vec;
@@ -332,15 +234,6 @@ mod tests {
         let mut b = vec![0u8; dkheader::table_size(t)];
         write_table(t, &mut b).unwrap();
         b
-    }
-
-    /// A claim of `count` on `pool` (owner hash, name hash).
-    fn claim(pool: (u32, u32), count: u32) -> Claim {
-        Claim {
-            owner: pool.0,
-            resource: pool.1,
-            count,
-        }
     }
 
     /// A group of `keys` for the local `kind` of the service `service` (`dkheader::SERVICE_*`).
@@ -361,51 +254,14 @@ mod tests {
         }
     }
 
-    fn caps() -> Vec<DkrtCap> {
-        let c = |kind: u8, limit: u32| DkrtCap {
-            kind: kind as u32,
-            limit,
-            used: 0,
-            largest: limit,
-        };
-        vec![
-            c(CAPK_MODULES, 8),
-            c(CAPK_SELECTION, 8),
-            c(CAPK_MACHINE_ROWS, 4),
-            c(CAPK_PARAM_ROWS, 16),
-            c(CAPK_PAGE_ROWS, 8),
-            c(CAPK_STAGE, 65536),
-            c(CAPK_ARENA, 1 << 20),
-        ]
-    }
-
-    /// The capacity of a device with 4 voices and a DSP headroom of 1000 instructions per block.
-    fn dsp_caps() -> Vec<DkrtCap> {
-        let mut c = caps();
-        c.push(DkrtCap {
-            kind: CAPK_DSP_COST as u32,
-            limit: 1000,
-            used: 0,
-            largest: 0,
-        });
-        c.push(DkrtCap {
-            kind: CAPK_DSP_VOICES as u32,
-            limit: 4,
-            used: 0,
-            largest: 0,
-        });
-        c
-    }
-
     /// What the admission said, by selection index and provider index.
     struct Plan {
         verdicts: [Verdict; SEL_MAX],
         provider_verdicts: [Verdict; PROVIDER_MAX],
-        dsp_load: (u32, u32),
     }
 
     /// The providers in index order, then the modules in index order: the order of a bring-up of a graph with no needs.
-    fn admit(mods: &[Option<Vec<u8>>], provs: &[Option<Vec<u8>>], c: Vec<DkrtCap>) -> Plan {
+    fn admit(mods: &[Option<Vec<u8>>], provs: &[Option<Vec<u8>>]) -> Plan {
         let services = services();
         fn parse(t: &[Option<Vec<u8>>]) -> Vec<Option<PackageHeader<'_>>> {
             t.iter()
@@ -413,11 +269,10 @@ mod tests {
                 .collect()
         }
         let (mods, provs) = (parse(mods), parse(provs));
-        let mut a = Admission::new(&c);
+        let mut a = Admission::new();
         let mut p = Plan {
             verdicts: [Verdict::Accepted; SEL_MAX],
             provider_verdicts: [Verdict::Accepted; PROVIDER_MAX],
-            dsp_load: (0, 0),
         };
         for j in 0..provs.len() {
             p.provider_verdicts[j] = a.judge_provider(&services, &provs, j);
@@ -425,20 +280,15 @@ mod tests {
         for j in 0..mods.len() {
             p.verdicts[j] = a.judge_module(&services, &mods, &provs, j);
         }
-        p.dsp_load = a.dsp_load();
         p
     }
 
     fn run(tables: &[Option<Vec<u8>>]) -> Plan {
-        admit(tables, &[], caps())
-    }
-
-    fn run_with(tables: &[Option<Vec<u8>>], c: Vec<DkrtCap>) -> Plan {
-        admit(tables, &[], c)
+        admit(tables, &[])
     }
 
     fn run_p(mods: &[Option<Vec<u8>>], provs: &[Option<Vec<u8>>]) -> Plan {
-        admit(mods, provs, caps())
+        admit(mods, provs)
     }
 
     const KEEP: Table<'static> = Table {
@@ -466,7 +316,6 @@ mod tests {
     fn a_module_with_no_table_is_accepted_and_takes_nothing() {
         let p = run(&[None, Some(bytes(&KEEP)), None]);
         assert_eq!(p.verdicts[..3], [Verdict::Accepted; 3]);
-        assert_eq!(p.dsp_load, (0, 0));
     }
 
     #[test]
@@ -515,27 +364,22 @@ mod tests {
     }
 
     #[test]
-    fn a_provider_that_is_there_is_not_judged_again_and_takes_no_capacity() {
+    fn a_provider_that_is_there_is_not_judged_again() {
         // a provider of a service the service table has a row for: a boot's judgment refuses it, a live admission keeps it
         let provider = bytes(&Table {
             provides: &[Pair {
                 a: name_hash("machines"),
                 b: 0,
             }],
-            claims: &[claim(POOL_MACHINE_ROWS, 3)],
             ..KEEP
         });
-        let two = bytes(&Table {
-            claims: &[claim(POOL_MACHINE_ROWS, 2)],
-            ..KEEP
-        });
+        let two = bytes(&KEEP);
         let services = services();
         let (p, m) = (
             [Some(PackageHeader::parse(&provider).unwrap())],
             [Some(PackageHeader::parse(&two).unwrap())],
         );
-        let c = caps();
-        let mut boot = Admission::new(&c);
+        let mut boot = Admission::new();
         assert_eq!(
             boot.judge_provider(&services, &p, 0),
             Verdict::Refused(Reason::Short(
@@ -543,12 +387,12 @@ mod tests {
                 dkrt_abi::plan::POOL_SERVICES
             ))
         );
-        let mut live = Admission::new(&c);
+        let mut live = Admission::new();
         live.provider_is_there(0);
         assert_eq!(
             live.judge_module(&services, &m, &p, 0),
             Verdict::Accepted,
-            "the provider's 3 of the 4 rows are in the capacity already, not taken again"
+            "a provider that is there is not judged again"
         );
     }
 
@@ -818,148 +662,6 @@ mod tests {
             key_refusal(&kc, &[Some(&kb), Some(&ka)]),
             Some(Reason::DuplicateKey(name_hash("machines"), 2))
         );
-    }
-
-    #[test]
-    fn the_uses_of_a_provider_count_against_fit_without_a_module_record() {
-        let three = Table {
-            claims: &[claim(POOL_MACHINE_ROWS, 3)],
-            ..KEEP
-        };
-        let two = Table {
-            claims: &[claim(POOL_MACHINE_ROWS, 2)],
-            ..KEEP
-        };
-        let three_p = Table {
-            provides: &[Pair { a: 6, b: 0 }],
-            ..three
-        };
-        // 4 machine rows: the provider takes 3, so the module of 2 does not fit
-        let p = run_p(&[Some(bytes(&two))], &[Some(bytes(&three_p))]);
-        assert_eq!(p.provider_verdicts[0], Verdict::Accepted);
-        assert_eq!(
-            p.verdicts[0],
-            Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS))
-        );
-        // a provider over the capacity is refused
-        let five = Table {
-            claims: &[claim(POOL_MACHINE_ROWS, 5)],
-            provides: &[Pair { a: 7, b: 0 }],
-            ..KEEP
-        };
-        let p = run_p(&[], &[Some(bytes(&five))]);
-        assert_eq!(
-            p.provider_verdicts[0],
-            Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS))
-        );
-        // the providers take no module record: six providers and eight modules fit the eight records
-        let provs: Vec<Option<Vec<u8>>> = (0..6u32)
-            .map(|k| {
-                Some(bytes(&Table {
-                    provides: &[Pair { a: 100 + k, b: 0 }],
-                    ..KEEP
-                }))
-            })
-            .collect();
-        let mods: Vec<Option<Vec<u8>>> = (0..8).map(|_| Some(bytes(&KEEP))).collect();
-        let p = run_p(&mods, &provs);
-        assert_eq!(p.provider_verdicts[..6], [Verdict::Accepted; 6]);
-        assert_eq!(p.verdicts[..8], [Verdict::Accepted; 8]);
-    }
-
-    #[test]
-    fn the_dsp_load_is_the_largest_machine_for_every_voice_plus_the_effects() {
-        let voice = |n| {
-            bytes(&Table {
-                claims: &[claim(POOL_DSP_COST_VOICE, n)],
-                ..KEEP
-            })
-        };
-        let fx = |n| {
-            bytes(&Table {
-                claims: &[claim(POOL_DSP_COST_FX, n)],
-                ..KEEP
-            })
-        };
-        // 4 voices, headroom 1000: machines of 100 and 250 share the voices (250 * 4 = 1000), a third of 60 adds nothing
-        let (m1, m2, m3) = (voice(100), voice(250), voice(60));
-        let p = run_with(
-            &[Some(m1.clone()), Some(m2.clone()), Some(m3.clone())],
-            dsp_caps(),
-        );
-        assert_eq!(p.verdicts[..3], [Verdict::Accepted; 3]);
-        assert_eq!(p.dsp_load, (1000, 250));
-        // a machine of 251 takes 1004: refused with the DSP load as the reason, and it takes nothing
-        let big = voice(251);
-        let p = run_with(&[Some(m1.clone()), Some(big.clone())], dsp_caps());
-        assert_eq!(
-            p.verdicts[..2],
-            [
-                Verdict::Accepted,
-                Verdict::Refused(Reason::Fit(CAPK_DSP_COST))
-            ]
-        );
-        assert_eq!(p.verdicts[1].result(), E_PLAN_FIT);
-        assert_eq!(p.dsp_load, (400, 100));
-        // effects add up on top of the voices: 800 for the voices, then 100 and 100 fit and one more instruction does not
-        let (e1, e2, e3) = (fx(100), fx(100), fx(1));
-        let m = voice(200);
-        let p = run_with(
-            &[
-                Some(m.clone()),
-                Some(e1.clone()),
-                Some(e2.clone()),
-                Some(e3.clone()),
-            ],
-            dsp_caps(),
-        );
-        assert_eq!(
-            p.verdicts[..4],
-            [
-                Verdict::Accepted,
-                Verdict::Accepted,
-                Verdict::Accepted,
-                Verdict::Refused(Reason::Fit(CAPK_DSP_COST))
-            ]
-        );
-        // a selection of effects only
-        let p = run_with(&[Some(fx(1000)), Some(fx(1))], dsp_caps());
-        assert_eq!(
-            p.verdicts[..2],
-            [
-                Verdict::Accepted,
-                Verdict::Refused(Reason::Fit(CAPK_DSP_COST))
-            ]
-        );
-        // a capacity without the DSP entries (an older runtime) is not judged
-        assert_eq!(run(&[Some(voice(u32::MAX))]).verdicts[0], Verdict::Accepted);
-    }
-
-    #[test]
-    fn the_uses_are_summed_against_the_capacity_the_earlier_modules_left() {
-        let three = Table {
-            claims: &[claim(POOL_MACHINE_ROWS, 3)],
-            ..KEEP
-        };
-        let two = Table {
-            claims: &[claim(POOL_MACHINE_ROWS, 2)],
-            ..KEEP
-        };
-        let one = Table {
-            claims: &[claim(POOL_MACHINE_ROWS, 1)],
-            ..KEEP
-        };
-        // 4 machine rows: 3 fit, 2 more do not, 1 more does; a refused module takes nothing
-        let p = run(&[Some(bytes(&three)), Some(bytes(&two)), Some(bytes(&one))]);
-        assert_eq!(
-            p.verdicts[..3],
-            [
-                Verdict::Accepted,
-                Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS)),
-                Verdict::Accepted
-            ]
-        );
-        assert_eq!(p.verdicts[1].result(), E_PLAN_FIT);
     }
 
     #[test]

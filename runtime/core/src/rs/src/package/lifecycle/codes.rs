@@ -44,6 +44,15 @@ pub(crate) fn code_of(reason: &LifecycleError) -> i32 {
     }
 }
 
+/// The code of a call that kept the old tables and rebuilt the graph from them (`restored`): `verdict` when the graph is back, else the failure of the rebuild. A graph that does not
+/// match the tables is the state the caller must hear of, over the refusal that led to it.
+pub(crate) fn after_restore(verdict: i32, restored: Result<(), LifecycleError>) -> i32 {
+    match restored {
+        Ok(()) => verdict,
+        Err(e) => code_of(&e),
+    }
+}
+
 fn graph_code(g: Refusal) -> i32 {
     if let Refusal::Unmet { .. } = g {
         E_MISSING
@@ -77,6 +86,15 @@ mod tests {
     use dkrt_lifecycle::State;
 
     const P: PackageId = PackageId(1);
+
+    #[test]
+    fn a_failed_rebuild_of_the_graph_is_reported_over_the_verdict() {
+        let bad = LifecycleError::Graph(Refusal::BadTable { package: P });
+        assert_eq!(after_restore(OK, Ok(())), OK);
+        assert_eq!(after_restore(E_PLAN_FIT, Ok(())), E_PLAN_FIT);
+        assert_eq!(after_restore(OK, Err(bad)), E_FORMAT);
+        assert_eq!(after_restore(E_PLAN_FIT, Err(bad)), E_FORMAT);
+    }
 
     #[test]
     fn a_failed_step_keeps_the_loaders_code_and_the_other_causes_get_the_planners_codes() {

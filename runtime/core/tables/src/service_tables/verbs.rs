@@ -92,6 +92,19 @@ impl<W: RowWriter, K: ReaderClock> ServiceTables<'_, W, K> {
         t.release(w, at)
     }
 
+    /// Reads the first `out.len()` bytes of column `column` of row `at` into `out`. The bytes the firmware reads there now; a free row reads as its vacant value.
+    pub fn read(
+        &mut self,
+        h: TableHandle,
+        at: u32,
+        column: u8,
+        out: &mut [u8],
+    ) -> Result<(), TableError> {
+        let at = row_id(at)?;
+        let (w, t) = (&self.writer, table_of(&mut self.tables, h)?);
+        t.read(w, at, column, out)
+    }
+
     /// The row of a live key; `NotLive` when none has it.
     pub fn row(&mut self, h: TableHandle, key: u32) -> Result<u32, TableError> {
         table_of(&mut self.tables, h)?

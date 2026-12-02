@@ -1,6 +1,6 @@
 # core/lfo-table
 
-The LFO waves of the devices that have the stock LFO tick, beyond the seven stock ones (WAVE 7 to 6 + N). N is `[limits] lfo_waves` of the device file (8: waves 7 to 14).
+The LFO waves of the devices that have the stock LFO tick, beyond the seven stock ones (WAVE 7 to 6 + N). N is `[limits] lfo_waves` of the device file, at most `[limits.max] lfo_waves` of sdk/sdk.toml (waves 7 to 6 + N).
 
 **What it changes in the image** (declared in `ports/fw/lfo.toml`, written by `module.toml`; design `out/runs/hot-reload/lfo-redesign.md`):
 

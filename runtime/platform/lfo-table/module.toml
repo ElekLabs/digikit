@@ -15,7 +15,7 @@ ports = ["dt2-1.17", "dn2-1.12"]
 
 # The LFO tick (vector 191) and its second reader (the engine task) clamp the wave byte to 0 .. 6 and index four 7-entry tables with it: the wave function table (a function
 # per wave: the value, signed Q31, from the phase at 4(SP)) and the edge-value tables of the modes 3 and 4. This module takes the tables into the expansion with N cells appended
-# (N = [limits] lfo_waves of the device file, 8: the waves 7 .. 14), points the eight `lea` operands of each device at the copies and raises the compare of the clamp to 6 + N
+# (N = [limits] lfo_waves of the device file, at most [limits.max] lfo_waves of sdk/sdk.toml), points the eight `lea` operands of each device at the copies and raises the compare of the clamp to 6 + N
 # (the store of the clamp stays 6: a wave above 6 + N plays RAND as stock). Nothing in the image points into a service file: the tick and the reader run no code that a file loads.
 # An added wave is empty or set. Empty (the state at every boot): its function entry is the stock sine and its edge values are 0, so it plays sine. Set (`lfo_table_set`): its entry is
 # the stub of the wave, which reads the 32 cells of the wave (`lfo_wave_cells`, private to this module). The stub is bit-equal to `interp_cells` of services/lfo (src/cf/lfo-wave.inc).
