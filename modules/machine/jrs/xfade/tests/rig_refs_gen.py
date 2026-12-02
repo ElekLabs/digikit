@@ -118,6 +118,7 @@ ONSETS = [
 # The onset map (tests/xfade_map.py; the list is written to `_xfade_map` as src/map.c writes it): (table name, plane, PLAY mode,
 # [(SPEED unit, blocks)], START word, LEN word, XFD word, the model's options). Every hit plays once, within 2 ms of its time.
 #   map-pairs-quarter: a kick 30 ms after a hat and a flam at a quarter of the speed. The head waits for the second hit in silence.
+#   map-pairs-fifth: the same a fifth up (note 67): the head's rate has a fraction.
 #   map-pairs-rev-slow: the same reversed and slowed.
 #   map-pairs-late: the list arrives while the note plays (block 200). The queue starts over from the cursors.
 #   map-pairs-cap: the list holds 3 onsets. The detector takes over past the frames it covers.
@@ -125,6 +126,7 @@ ONSETS = [
 #   map-break-rev-loop, map-break-double, map-pluck-fast: the detector's cases with the map.
 MAPPED = [
     ("map-pairs-quarter", "pairs", 3, [(0, 2000)], 0, 32512, 0, {}),
+    ("map-pairs-fifth", "pairs", 3, [(0, 2000)], 0, 32512, 0, {"note": 67}),
     ("map-pairs-rev-slow", "pairs", 0, [(16, 1420)], 0, 32512, 0, {}),
     (
         "map-pairs-late",
@@ -477,7 +479,7 @@ def generate(check: bool) -> None:
             plane,
             lo,
             hi,
-            d * m.rate_of(60),
+            d * m.rate_of(mo.get("note", 60)),
             rates,
             len(rates),
             loop=loop,
@@ -494,7 +496,7 @@ def generate(check: bool) -> None:
         kinds = [s[1] for s in splices]
         counts = ", ".join(f"{kinds.count(k)} {k}" for k in sorted(set(kinds)))
         if (
-            not loop and "cap" not in mo
+            not loop and "cap" not in mo and "note" not in mo
         ):  # (past the list the detector does what it does with a flam)
             pos = sm.sounding(trace)
             hits = [

@@ -53,7 +53,8 @@ typedef struct Maps {
     uint8_t state[SLOTS];
     uint32_t top, lost, gen;
     /* the writer: dirty ranges of the mirrors; a write in flight */
-    uint32_t hlo, hhi, dlo, dhi, clear, sent, sent_kind, sent_n, redo;
+    uint32_t hlo, hhi, dlo, dhi, clear, sent, sent_kind, sent_n, redo, on;
+    int32_t werr;
     /* the scan job */
     xfade_scan scan;
     uint8_t pcm[4096];
@@ -72,6 +73,7 @@ typedef struct Maps {
 static Maps *m;
 static dk_files *files;
 static dk_ui *ui;
+static dk_dsp_link *link;
 
 static uint32_t sig_of(const uint32_t *key)
 {
@@ -106,9 +108,14 @@ static int writer(void)
         if (m->redo)
             m->redo = 0;
         else if (r == 0) { /* in place: the range leaves the dirty set */
-            if (m->sent_kind == 0)
-                m->clear -= 1;
-            else if (m->sent_kind == 1)
+            if (m->sent_kind == 0) {
+                if (--m->clear == 0 && !m->on) {
+                    /* the directory is there: the voices may read it (the word belongs to the track: all 16 get it) */
+                    m->on = 1;
+                    for (uint32_t t = 0; t < 16; t++)
+                        dk_dsp_link_page_word_set(link, t, XFADE_PW_MAPS, (int32_t)XFADE_MAPS_ON);
+                }
+            } else if (m->sent_kind == 1)
                 m->hlo += m->sent_n;
             else
                 m->dlo += m->sent_n;
@@ -132,6 +139,10 @@ static int writer(void)
         return 1;
     }
     m->sent = r == 0;
+    if (r != 0 && r != DK_E_BUSY && r != m->werr) { /* (told once a code) */
+        m->werr = r;
+        dk_log(1, "xmap werr", (uint32_t)r);
+    }
     return 0;
 }
 
@@ -488,7 +499,7 @@ void xfade_map_open(dk_module_ctx *ctx)
     /* the device-test imports (runtime 0.13.7): without them, or without memory, no maps: the stretch runs its detector */
     if (dk_sample_stock_key(1, key) == DK_E_MISSING || dk_dsp_data_busy() < 0)
         return;
-    if (dk_ui_open(ctx, &ui) != DK_OK)
+    if (dk_ui_open(ctx, &ui) != DK_OK || dk_dsp_link_open(ctx, &link) != DK_OK)
         return;
     p = dk_fw_alloc(sizeof(Maps));
     if (!p)

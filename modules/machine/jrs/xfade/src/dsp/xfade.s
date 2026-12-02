@@ -272,8 +272,8 @@
 // The onset map (tests/xfade_map.py is the scan, src/map_scan.c runs it on the ColdFire; the model's `map`). `_xfade_map` is the
 // module's first bss: 1024 directory words, one for each sample slot (0: the pool's entry 0, the rig's), then XFADE_MAP_HEAP heap
 // words. The ColdFire writes a slot's list into the heap and its directory word last. A directory word is
-// 0x5a << 24 | generation << 14 | the heap word of the list (no other top byte is a map: bss may hold anything before the first
-// write); the list is: the frames it covers, the number of onsets, the onsets (frame | strength << 28), ascending. Every block a
+// 0x5a << 24 | generation << 14 | the heap word of the list (no other top byte is a map), and the directory is read only once the
+// ColdFire has cleared it and says so in page word XFADE_PW_MAPS of the track (bss holds anything before the first write); the list is: the frames it covers, the number of onsets, the onsets (frame | strength << 28), ascending. Every block a
 // voice reads its slot's word: while it is a map and the head and the grid are inside the covered frames, the queue is fed from the
 // list (_xfade_fd) and the detector does not run; a change either way starts the queue over from the cursors. With the map an
 // onset is taken 64 + 48 samples before it (the attack is on the grid whatever the hop), a head that reaches the next sync point
@@ -1050,15 +1050,30 @@ _xfade_st_fwd:
     DM(_xfade_wv + XW_OWED) = R0;
     DM(_xfade_wv + XW_BUSY) = R0;
     // ---- the map: the slot's directory word; mapped (R7) while it is a map and both cursors are inside the frames it covers
+    // (page word XFADE_PW_MAPS of the track says that the ColdFire has written the directory: until then `_xfade_map` is not read)
+    R0 = DM(DK_IN_W_TRACK, I2);
+    R0 = LSHIFT R0 BY 3;
+    R4 = _dk_page_word;
+    R4 = LSHIFT R4 BY -2;
+    R0 = R0 + R4;
+    I0 = R0;
+    R7 = 0;
+    R8 = 0;
+    R4 = 0;
+    R6 = XFADE_MAPS_ON;
+    R0 = DM(XFADE_PW_MAPS, I0);
+    COMP(R0, R6);
+    IF NE JUMP _xfade_mp_word;
     R0 = DM(XFADE_ST_SLOT, I3);
     R4 = _xfade_map;
     R4 = LSHIFT R4 BY -2;
     I0 = R4;
     M4 = R0;
-    R6 = DM(XFADE_ST_MAPW, I3);
-    R7 = 0;
-    R8 = 0;
+    NOP;
+    NOP;
     R4 = DM(M4, I0);
+_xfade_mp_word:
+    R6 = DM(XFADE_ST_MAPW, I3);
     COMP(R4, R6);
     IF NE R8 = R8 + 1;                    // another list
     DM(XFADE_ST_MAPW, I3) = R4;
@@ -1362,7 +1377,8 @@ _xfade_st_parked:
     R1 = PASS R12;
     DM(XFADE_ST_INDEX, I3) = R1;
     DM(_xfade_wv + XW_HI) = R1;
-    DM(XFADE_ST_FRAC, I3) = R0;
+    R4 = LSHIFT R0 BY -16;                // (the head's fraction is kept in the low half)
+    DM(XFADE_ST_FRAC, I3) = R4;
     JUMP _xfade_st_hold;
 _xfade_mo_live:
 #endif

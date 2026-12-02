@@ -18,4 +18,7 @@
 #define XFADE_SPEED_SYNC 122
 // The page word (sdk/dsp/contract/dk_page_word.inc) that holds the tempo, BPM x 120, for the DSP (src/speed.c).
 #define XFADE_PW_TEMPO 7
+// The page word that holds XFADE_MAPS_ON once the DSP's onset-map directory is written (src/map.c): the stretch reads the directory only then.
+#define XFADE_PW_MAPS 6
+#define XFADE_MAPS_ON 0x584d4150
 #endif
