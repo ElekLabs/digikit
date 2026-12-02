@@ -43,6 +43,8 @@ pub trait PackagePlatform {
     fn has_dsp(&self) -> bool;
     /// The DSP load the device allows, in the units of the CAPACITY entry (`DeviceProfile::dsp_headroom`).
     fn dsp_headroom(&self) -> u32;
+    /// The rows of the platform table `name` (the `name_hash` of its name) as the image binds it: what a service pool with a `table:` limit counts. `None`: the image has no such table.
+    fn table_capacity(&self, name: u32) -> Option<u32>;
     /// The voices the device's DSP runs (`DeviceProfile::dsp_voices`).
     fn dsp_voices(&self) -> u32;
     /// The DSP cycles of one block (`DeviceProfile::dsp_block_cycles`).
@@ -144,6 +146,10 @@ impl<P: Platform> PackagePlatform for P {
     #[inline(always)]
     fn dsp_headroom(&self) -> u32 {
         Platform::dsp_headroom(self)
+    }
+    #[inline(always)]
+    fn table_capacity(&self, name: u32) -> Option<u32> {
+        Platform::table_capacity(self, name)
     }
     #[inline(always)]
     fn dsp_voices(&self) -> u32 {

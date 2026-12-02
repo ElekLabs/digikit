@@ -224,22 +224,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// As for `init`; the boot hook's task, once per boot, after `read_tables` and `loader::find_providers`.
     #[inline(never)]
     pub unsafe fn boot(&mut self, rec: &Record) {
-        let mut caps = [DkrtCap {
-            kind: 0,
-            limit: 0,
-            used: 0,
-            largest: 0,
-        }; CAP_MAX];
-        let n = crate::package::loader::boot_caps(&mut caps);
-        self.boot_with(rec, &caps[..n]);
-    }
-
-    /// `boot` against the capacity `caps` (`loader::boot_caps`): the host tests give the capacity of the device they boot.
-    ///
-    /// # Safety
-    /// As for `boot`.
-    #[inline(never)]
-    pub unsafe fn boot_with(&mut self, rec: &Record, caps: &[DkrtCap]) {
         let count = (rec.count as usize).min(SEL_MAX);
         let mut paths = [None; MAX_MODULES];
         for k in 0..count.min(MAX_MODULES) {
@@ -248,7 +232,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let op = self.next_op();
         self.enter_op(op);
         let init = self.init(&paths, count);
-        self.session.begin_boot(caps, count);
+        self.session.begin_boot(count);
         for k in 0..count {
             crate::package::resident::boot::note_boot_path(k, rec.paths[k].as_ptr());
         }
@@ -506,27 +490,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// Load the file at `path` into selection index `k` as module record `k` (`Loader::live_prepare`, then `PackageManager::load`). `OK`, `LOADING` (the DSP part follows), or the
     /// refusal in the loader's codes.
     pub unsafe fn live_load(&mut self, k: usize, path: *const u8) -> i32 {
-        let mut caps = [DkrtCap {
-            kind: 0,
-            limit: 0,
-            used: 0,
-            largest: 0,
-        }; CAP_MAX];
-        let n = crate::package::loader::live_capacity(
-            &mut caps,
-            (0, 0),
-            crate::package::loader::dkrt_capacity_into,
-        );
-        self.live_load_with(k, path, &caps[..n])
-    }
-
-    /// `live_load` against the live capacity `caps` (`loader::live_capacity`): the host tests give the capacity of the device they boot.
-    pub unsafe fn live_load_with(&mut self, k: usize, path: *const u8, caps: &[DkrtCap]) -> i32 {
         let r = self.loader().live_prepare(k, path);
         if r != OK {
             return r;
         }
-        let r = self.load_prepared(k, path, caps);
+        let r = self.load_prepared(k, path);
         if r != OK && r != LOADING {
             // the acceptance of the index goes and no free record keeps it
             self.loader().retire_index(k);
@@ -536,35 +504,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
     /// Load the new file of a reload into record `rec`, which `unload` took down (`Loader::reload_prepare`, then `PackageManager::load`).
     pub unsafe fn reload_load(&mut self, rec: usize, path: *const u8) -> i32 {
-        let mut caps = [DkrtCap {
-            kind: 0,
-            limit: 0,
-            used: 0,
-            largest: 0,
-        }; CAP_MAX];
-        let n = crate::package::loader::live_capacity(
-            &mut caps,
-            (0, 0),
-            crate::package::loader::dkrt_capacity_into,
-        );
-        self.reload_load_with(rec, path, &caps[..n])
-    }
-
-    /// `reload_load` against the live capacity `caps` (the old module's own blocks are given back already: it was taken down before).
-    pub unsafe fn reload_load_with(
-        &mut self,
-        rec: usize,
-        path: *const u8,
-        caps: &[DkrtCap],
-    ) -> i32 {
         let r = self.loader().reload_prepare(rec, path);
         if r != OK {
             return r;
         }
-        self.load_prepared(rec, path, caps)
+        self.load_prepared(rec, path)
     }
 
-    unsafe fn load_prepared(&mut self, rec: usize, path: *const u8, caps: &[DkrtCap]) -> i32 {
+    unsafe fn load_prepared(&mut self, rec: usize, path: *const u8) -> i32 {
         let id = PackageId(rec as u8);
         self.session.modules[rec] = path;
         self.session.outcome[rec] = super::session::Outcome::NONE;
@@ -573,8 +520,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let Some(m) = self.mgr() else {
             return E_NOT_FOUND;
         };
-        // the rules of the core judge the module against the live set: the capacity as the live check counts it, and every live module has taken its share
-        self.session.admission = Admission::new(caps);
+        // the rules of the core judge the module against the live set: every live module has taken its keys
+        self.session.admission = Admission::new();
         l.seed_live(&mut self.session.admission, rec);
         self.session.reasons[rec] = None;
         self.session.admitted[rec] = false;

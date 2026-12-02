@@ -4,6 +4,7 @@ use super::session::Session;
 use crate::package::loader::{Images, Registry};
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
+use dkrt_abi::plan::table_pool;
 use dkrt_abi::provider::Status;
 use dkrt_abi::REC_MAX;
 use dkrt_fit::ledger::{ResourceDecl, Want};
@@ -90,6 +91,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> RtManifest<P, M, R> {
             l.device_id(),
             dkrt_sdk::ARENA_BYTES as u32,
             l.dsp_headroom(),
+            // a `table:` limit is the capacity of the table the image binds (the platform tells it: the boot has bound the descriptors by the time a manifest is read)
+            &|name| l.table_capacity(name),
         );
     }
 }
@@ -131,6 +134,18 @@ impl<P: PackagePlatform, M: Images, R: Registry> Manifest for RtManifest<P, M, R
 
     fn platform_claims(&self, package: PackageId) -> &[Want] {
         self.sheet().platform_claims(package)
+    }
+
+    /// One for a hook site or a slot; the rows of the descriptor for the pool of a platform table (`table.<name>`).
+    fn platform_capacity(&self, name: u32) -> u32 {
+        crate::package::tables::get()
+            .and_then(|t| {
+                t.tables()
+                    .report()
+                    .find(|r| table_pool(r.name) == name)
+                    .map(|r| u32::from(r.capacity))
+            })
+            .unwrap_or(1)
     }
 
     fn wants(&self, package: PackageId) -> &[Want] {

@@ -54,6 +54,7 @@ pub mod runtime_state;
 pub mod service;
 mod service_table;
 pub mod table_info;
+pub mod table_place;
 pub use service_table::DESCRIBE_WORDS;
 pub mod sha256;
 pub mod shared;

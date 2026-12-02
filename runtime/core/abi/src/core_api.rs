@@ -142,6 +142,9 @@ pub trait CoreApi: crate::mem::FwMem {
     fn table_put(&self, handle: u32, at: u32, column: u8, bytes: &[u8]) -> i32;
     /// Vacate one row.
     fn table_release(&self, handle: u32, at: u32) -> i32;
+    /// Read the first `out.len()` bytes of column `column` of row `at` into `out` (at most the column's stride): the bytes the firmware reads there now, a free row's vacant value
+    /// too. The table is the one owner of the bytes of its rows, so a service that needs a row back asks here. 0 or a negative status.
+    fn table_read(&self, handle: u32, at: u32, column: u8, out: &mut [u8]) -> i32;
     /// The row number of `key`, or `E_NOT_FOUND`.
     fn table_row(&self, handle: u32, key: u32) -> i32;
     /// The consumer of row `at` (module record + 1; 0: free, held or not in the table). One byte: callable from any task.

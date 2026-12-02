@@ -20,7 +20,7 @@ cpu = "cf"
 sig = "u8 *(u32 size)"
 rule = { kind = "cf_func", hash = "0dcb1d56c454607ae1698e4eeff299e7", offset = 0x0, len = 4 }
 mark = "D"
-users = ["core/digikit-menu", "core/plusdrive-write", "core/runtime"]
+users = ["core/digikit-menu", "core/plusdrive-write", "core/runtime", "core/services/machines"]
 doc = "operator new and its free (the 32 MiB buddy allocator, finding 01): void *f(u32), void f(void *)"
 
 [[site]]

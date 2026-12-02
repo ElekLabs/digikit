@@ -15,6 +15,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.p.device_id()
     }
 
+    /// The rows of the platform table `name` as the image binds it (`None`: the image has no such table): a `table:` limit of a service pool.
+    pub(crate) fn table_capacity(&self, name: u32) -> Option<u32> {
+        self.p.table_capacity(name)
+    }
+
     /// The DSP instructions per block that the device has to give the machines and effects of the modules.
     pub(crate) fn dsp_headroom(&self) -> u32 {
         self.p.dsp_headroom()

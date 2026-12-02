@@ -35,7 +35,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     pub fn reset_plan(&mut self) {
         self.table_len = [0; SEL_MAX];
         self.accepted = [false; SEL_MAX];
-        self.planned_dsp = (0, 0);
     }
 
     /// Search the card for the services the selection `count` modules long needs, from the tables `capture` kept. The hard needs that the runtime does not meet are looked up as
@@ -93,7 +92,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// The judgment of package `id` by the rules of the core (`Admission`): a module against the providers and the modules admitted before it, a provider against the providers.
-    /// The DSP load the admitted packages left is what `dkrt_capacity` reports (`planned_dsp`).
     pub(crate) unsafe fn admit_package(&mut self, adm: &mut Admission, id: PackageId) -> Verdict {
         let mut mods: [Option<PackageHeader>; SEL_MAX] = [None; SEL_MAX];
         let mut i = 0;
@@ -105,7 +103,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         let provs = parse_provs(&self.found, self.found.n);
         let rec = id.0 as usize;
-        let v = if rec < MAX_MODULES {
+        if rec < MAX_MODULES {
             adm.judge_module(
                 &services(),
                 &mods,
@@ -118,9 +116,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 &provs[..self.found.n.min(PROVIDER_MAX)],
                 rec - MAX_MODULES,
             )
-        };
-        self.planned_dsp = adm.dsp_load();
-        v
+        }
     }
 
     /// The services plan what they keep per selected module, once every service of the boot has been tried: `admitted[k]` says that the module at selection index `k` was admitted and
@@ -155,34 +151,9 @@ pub unsafe fn reset_plan() {
     loader().reset_plan()
 }
 
-/// The capacity as the boot's admission starts with it (`dkrt_capacity`, into `caps`; its count). The report counts the selection's paths as used from the start of the boot
-/// (`boot::selected`), and the admission counts them one by one as it takes the modules; and the admission starts with no DSP load (the report counts its own result from its end).
-pub(crate) unsafe fn boot_caps(caps: &mut [DkrtCap; CAP_MAX]) -> usize {
-    let k = crate::package::capacity::dkrt_capacity(caps.as_mut_ptr(), CAP_MAX as u32) as usize;
-    let mut c = 0;
-    while c < k {
-        if caps[c].kind == dkrt_sdk::proto::CAPK_SELECTION as u32 {
-            caps[c].used = 0;
-            caps[c].largest = caps[c].limit;
-        }
-        if caps[c].kind == dkrt_sdk::proto::CAPK_DSP_COST as u32 {
-            caps[c].used = 0;
-            caps[c].largest = 0;
-        }
-        c += 1;
-    }
-    k
-}
-
 /// Search the card for the services the selection `count` modules long needs, from the tables `capture` kept (`Loader::find_providers`).
 pub unsafe fn find_providers(count: usize) {
     loader().find_providers(count)
-}
-
-/// The DSP load of the last plan: (load, largest per-voice cost). A read of the field that takes no reference: module code can reach it (`dkrt_capacity`) while
-/// a load runs.
-pub unsafe fn planned_dsp() -> (u32, u32) {
-    *addr_of!(LOADER.planned_dsp)
 }
 
 /// A host test's boot: the module at selection index `at` has the header table `table` and the plan accepted it.

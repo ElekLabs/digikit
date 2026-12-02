@@ -31,6 +31,7 @@ dependencies = [
  "dkrt-svc-machines",
  "dkrt-svc-machines-dks",
  "dkrt-svc-project-dks",
+ "dkrt-svc-rows",
  "dkrt-svc-rt",
  "dkrt-svc-samples-dks",
  "dkrt-svc-shortcuts-dks",

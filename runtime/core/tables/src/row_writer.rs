@@ -15,6 +15,10 @@ pub trait RowWriter {
     /// Replace every column of the row with its vacant value, the first column first (hide the row before its bytes change).
     fn vacate(&mut self, d: &TableDesc, row: u16);
 
+    /// Read the first `out.len()` bytes of one column of the row into `out`: the bytes the firmware reads there now, a vacant row's too. `Size` when `out` is longer than the column's
+    /// stride, `Column` for a column the table has not.
+    fn read(&self, d: &TableDesc, row: u16, column: u8, out: &mut [u8]) -> Result<(), TableError>;
+
     /// Whether a vacate of the row has taken effect (a deferred write is not yet settled). The grace is counted on the [`ReaderClock`] after that.
     fn settled(&mut self, d: &TableDesc, row: u16) -> bool;
 }

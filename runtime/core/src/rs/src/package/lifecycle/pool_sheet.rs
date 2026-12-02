@@ -2,26 +2,51 @@
 //!
 //! - **Service pools**: the `RESOURCES` items of a service file, owned by the package that provides the service. A number is the limit as packed; a limit from the device profile
 //!   (`profile:<key>`, and the scale of a pool that counts a per-voice maximum) is the value of the key in the profile of the device (`dkrt_abi::profiles::limits`, generated from the device
-//!   files); a limit from a platform table or from `init` is not known here (the table descriptors are the image's, a later step), so such a pool is declared with limit 0 and
-//!   refuses every claim until its source is read. A pool with no limit of its own packs `u32::MAX` and is bounded by the pool it draws from.
+//!   files); a limit from a platform table (`table:<name>`) is the capacity of the bound table of that name (`TableCapacity`, the image's descriptors; 0 when the image has no such
+//!   table, as on a device without it); a limit from `init` is not known here, so such a pool is declared with limit 0 and refuses every claim until its source is read. A pool with no
+//!   limit of its own packs `u32::MAX` and is bounded by the pool it draws from.
 //! - **Platform pools**: one of capacity 1 for each hook site and each slot a package takes, named by the site or slot hash (`dkrt_abi::plan::site_pool`, `slot_pool`); the package
 //!   claims it, and the claims are the first of its wants (`platform_claims`). A second package that names the site is short, and the short names the first as the holder. The
 //!   ledger declares such a pool when the first package that claims it is planned and retires it with its last claim.
+//!   Rows of a shared platform table (`USES` items of owner `dkheader::TABLE_ROWS_OWNER`, from `[[service.uses]]`) are platform claims too: `units` rows of the pool `table.<name>`, whose
+//!   capacity is the table's (`Manifest::platform_capacity`).
 //! - **Core pools**: the module arena and the DSP time headroom of the device, declared once at boot (`dkrt_abi::plan::POOL_ARENA`, `POOL_DSP_COST`).
-//! - **Claims**: a `USES` item is a claim on the pool (owner, name). It becomes a want only on a pool that a package of the sheet or the core declares: a claim on any other pool
-//!   (the rows and DSP cost of the machines and effects services, which declare no pools yet) stays with the device rule of `admission.rs` until the services' manifests declare
-//!   them and that rule goes (Phase 2).
+//! - **Claims**: a `USES` item is a claim on the pool (owner, name). It becomes a want only on a pool that a package of the sheet or the core declares; the ledger judges every want
+//!   (`PackageManager::plan_fit`), and `admission.rs` keeps only the key rules.
 //!
 //! The pools of the services are stored in `OWN_MAX` places and the claims (platform claims first) in `MAX_CLAIMS`; a package whose pools or claims do not fit is marked full and
 //! refused. The sheet is part of the session, in the runtime package's bss, so each array is as small as the budget of the ledger allows.
 use core::ptr::addr_of_mut;
-use dkheader::{aggregate, hook_for_device, limit_src, scale_src, slot_for_device, PackageHeader};
+use dkheader::{
+    aggregate, hook_for_device, limit_src, scale_src, slot_for_device, PackageHeader,
+    TABLE_ROWS_OWNER,
+};
 use dkrt_abi::package::PackageId;
-use dkrt_abi::plan::{site_pool, slot_pool, CORE, POOL_ARENA, POOL_DSP_COST};
+use dkrt_abi::plan::{site_pool, slot_pool, table_pool, CORE, POOL_ARENA, POOL_DSP_COST};
 use dkrt_abi::REC_MAX;
 use dkrt_fit::ledger::{
     Aggregate, Owner, OwnerId, PoolKey, ResourceDecl, Want, MAX_CLAIMS, MAX_POOLS,
 };
+
+/// The rows of the bound platform table named by a hash: what a `table:` limit reads (`None`: the image has no such table).
+pub trait TableCapacity {
+    fn capacity(&self, name: u32) -> Option<u32>;
+}
+
+/// No table is bound (a host test of a manifest that names none).
+pub struct NoTables;
+
+impl TableCapacity for NoTables {
+    fn capacity(&self, _: u32) -> Option<u32> {
+        None
+    }
+}
+
+impl<F: Fn(u32) -> Option<u32>> TableCapacity for F {
+    fn capacity(&self, name: u32) -> Option<u32> {
+        self(name)
+    }
+}
 
 /// The most pools the services of a boot add together (a budget value: the services of the repository declare about a third of it).
 const OWN_MAX: usize = 16;
@@ -79,6 +104,7 @@ impl PoolSheet {
         device: u32,
         arena: u32,
         dsp_headroom: u32,
+        tables_bound: &dyn TableCapacity,
     ) -> Box<PoolSheet> {
         let mut at = Box::<PoolSheet>::new_uninit();
         // SAFETY: `init` writes every field before the box is read
@@ -86,18 +112,19 @@ impl PoolSheet {
             PoolSheet::init(at.as_mut_ptr());
             at.assume_init()
         };
-        sheet.fill(tables, device, arena, dsp_headroom);
+        sheet.fill(tables, device, arena, dsp_headroom, tables_bound);
         sheet
     }
 
     /// Reads the pools and claims of the packages `tables`, for the device with runtime id `device` (the hooks and slots of other devices are not this device's), with `arena`
-    /// bytes of module arena and `dsp_headroom` instructions per block of DSP time. What the sheet held is forgotten.
+    /// bytes of module arena and `dsp_headroom` instructions per block of DSP time, and `tables_bound` the platform tables of the image. What the sheet held is forgotten.
     pub fn fill(
         &mut self,
         tables: &[(PackageId, &[u8])],
         device: u32,
         arena: u32,
         dsp_headroom: u32,
+        tables_bound: &dyn TableCapacity,
     ) {
         self.n_decls = 0;
         self.n_wants = 0;
@@ -110,7 +137,7 @@ impl PoolSheet {
         for &(id, bytes) in tables {
             if let Ok(keys) = PackageHeader::parse(bytes) {
                 if (id.0 as usize) < REC_MAX {
-                    self.add(id, &keys, device, limits, tables);
+                    self.add(id, &keys, device, limits, tables_bound, tables);
                 }
             }
         }
@@ -122,6 +149,7 @@ impl PoolSheet {
         keys: &PackageHeader,
         device: u32,
         limits: &[(u32, u32)],
+        tables_bound: &dyn TableCapacity,
         tables: &[(PackageId, &[u8])],
     ) {
         let mut span = Span {
@@ -135,7 +163,7 @@ impl PoolSheet {
             r += 1;
             let mut decl = ResourceDecl::new(
                 pool.name,
-                limit_of(&pool, limits),
+                limit_of(&pool, limits, tables_bound),
                 aggregate_of(&pool, limits),
             );
             if pool.draws_owner != 0 || pool.draws_name != 0 {
@@ -166,8 +194,17 @@ impl PoolSheet {
                 span.full |= !self.take(&mut span, slot_pool(slot), 1);
             }
         }
+        // rows of a shared platform table (`[[service.uses]]`): a claim on the pool `table.<name>`, after the hooks and slots and before the claims of the file
+        for claim in keys.claims() {
+            if claim.owner == TABLE_ROWS_OWNER {
+                span.full |= !self.take(&mut span, table_pool(claim.resource), claim.count);
+            }
+        }
         // the claims on pools a package or the core declares
         for claim in keys.claims() {
+            if claim.owner == TABLE_ROWS_OWNER {
+                continue;
+            }
             let Some(key) = self.pool_of(claim.owner, claim.resource, tables) else {
                 continue;
             };
@@ -278,11 +315,17 @@ fn profile_value(limits: &[(u32, u32)], key: u32) -> Option<u32> {
 }
 
 /// The limit of a pool as far as the header and the device profile say: the number packed, the profile's value of a `profile:` key (0 when the device lacks the key: the pool
-/// refuses every claim), `u32::MAX` for a pool bounded by its parent, 0 for a limit whose source is not read here.
-fn limit_of(pool: &dkheader::Resource, limits: &[(u32, u32)]) -> u32 {
+/// refuses every claim), the capacity of the bound table a `table:` limit names (0 when the image has none), `u32::MAX` for a pool bounded by its parent, 0 for a limit whose source is
+/// not read here.
+fn limit_of(
+    pool: &dkheader::Resource,
+    limits: &[(u32, u32)],
+    tables_bound: &dyn TableCapacity,
+) -> u32 {
     match pool.limit_src {
         limit_src::NUMBER => pool.limit,
         limit_src::PROFILE => profile_value(limits, pool.limit).unwrap_or(0),
+        limit_src::TABLE => tables_bound.capacity(pool.limit).unwrap_or(0),
         _ => 0,
     }
 }

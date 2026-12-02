@@ -106,6 +106,14 @@ impl CoreApi for RealCore {
             })
         })
     }
+    fn table_read(&self, handle: u32, at: u32, column: u8, out: &mut [u8]) -> i32 {
+        match crate::package::tables::get() {
+            Some(t) => t
+                .read(dkrt_tables::TableHandle::from_wire(handle), at, column, out)
+                .map_or_else(|e| e.status(), |()| dkrt_sdk::OK),
+            None => dkrt_sdk::E_MISSING,
+        }
+    }
     fn table_release(&self, handle: u32, at: u32) -> i32 {
         self.tables(|t| t.call(TableCall::Release { handle, at }))
     }

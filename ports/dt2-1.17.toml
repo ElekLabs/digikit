@@ -657,46 +657,6 @@ mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
-name = "cf.machine.site.list.alloc"
-cpu = "cf"
-kind = "code"
-addr = 0x40052a2c
-len = 4
-sha256 = "b89d1c8d155ce34ada53dfd7602d68760d2b506b1e9f7f8cf005bf65154ff58b"
-mark = "D"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
-name = "cf.machine.site.list.copy"
-cpu = "cf"
-kind = "code"
-addr = 0x40052b46
-len = 6
-sha256 = "741e91882439151e861c78696c9375fdf01c91419f03d386ca3d19a4586b8fab"
-mark = "D"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
-name = "cf.machine.site.list.operands"
-cpu = "cf"
-kind = "code"
-addr = 0x40052a4c
-len = 16
-sha256 = "e1adf3ef76f9b6d83de30046b20ac2590aa886079fd0299a4908650aabb53794"
-mark = "D"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
-name = "cf.machine.site.list_rank_insert"
-cpu = "cf"
-kind = "code"
-addr = 0x400522be
-len = 6
-sha256 = "cfbf7e1348764e922139938e2645c97c3ad06c667205144cd48067e76ff3650e"
-mark = "D"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
 name = "cf.machine.site.name.hint"
 cpu = "cf"
 kind = "code"
@@ -4543,13 +4503,13 @@ mode = "before"
 clobbers = ["d0", "ccr"]
 
 [[hook]]
-name = "cf.machine.hook.list_rank_insert"
-site = "cf.machine.site.list_rank_insert"
+name = "cf.machine.hook.list.getter"
+site = "cf.machine.fn.list.entry"
 mode = "replace"
-clobbers = ["d0", "ccr"]
-len = 6
-kind = "tail"
-check = "cfbf7e1348764e92"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 8
+kind = "raw"
+check = "3df2a4fe58f85e06"
 
 [[hook]]
 name = "cf.machine.hook.param_code.args"
@@ -4559,51 +4519,6 @@ clobbers = ["d0", "ccr"]
 len = 8
 kind = "tail"
 check = "619ff3d560aa3491"
-
-[[hook]]
-name = "cf.machine.hook.patch_list_alloc"
-site = "cf.machine.site.list.alloc"
-offset = 2
-mode = "replace"
-len = 2
-kind = "patch"
-check = "774e33e878c3e22a"
-
-[[hook]]
-name = "cf.machine.hook.patch_list_buffer"
-site = "cf.machine.site.list.operands"
-offset = 0xc
-mode = "replace"
-len = 4
-kind = "patch"
-check = "7f3057962a732819"
-
-[[hook]]
-name = "cf.machine.hook.patch_list_buffer_end"
-site = "cf.machine.site.list.operands"
-offset = 2
-mode = "replace"
-len = 4
-kind = "patch"
-check = "b9978025e097a954"
-
-[[hook]]
-name = "cf.machine.hook.patch_list_copy"
-site = "cf.machine.site.list.copy"
-offset = 2
-mode = "replace"
-len = 4
-kind = "patch"
-check = "33970642e05bf171"
-
-[[hook]]
-name = "cf.machine.hook.patch_list_vector_end"
-site = "cf.machine.site.list.operands"
-offset = 8
-mode = "replace"
-len = 2
-kind = "patch"
-check = "774e33e878c3e22a"
 
 [[hook]]
 name = "cf.machine.hook.srcpage"
