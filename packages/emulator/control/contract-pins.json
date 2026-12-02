@@ -1,0 +1,10 @@
+{
+  "rpc": {
+    "version": 1,
+    "sha256": "d525994c67d3220454c83221847214d3ae4da4030856cd46eadcc9fd221cc871"
+  },
+  "snapshot": {
+    "version": 1,
+    "sha256": "192c38558e1f91b4de151df8afa3ff867cb94bf09107580dc973a4d7ee68fb56"
+  }
+}
