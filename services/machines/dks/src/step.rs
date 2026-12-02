@@ -21,7 +21,14 @@ pub unsafe extern "C" fn dks_value_class(code: u32) -> u32 {
 /// The invoker of a stepped parameter's class function: `(function object, value, delta, min, max, default)` as `SoundParameterSet` +0x2c and core/plock-class-step call it
 /// (C ABI on the stack, the result in d0). The object's data word (+0x34 of the class row) is the service's parameter row.
 #[no_mangle]
-pub unsafe extern "C" fn dks_step_invoke(fnobj: *const u32, value: i32, delta: i32, min: i32, max: i32, _default: i32) -> i32 {
+pub unsafe extern "C" fn dks_step_invoke(
+    fnobj: *const u32,
+    value: i32,
+    delta: i32,
+    min: i32,
+    max: i32,
+    _default: i32,
+) -> i32 {
     dkrt_svc_machines::step::invoke(core::ptr::read_volatile(fnobj), value, delta, min, max)
 }
 

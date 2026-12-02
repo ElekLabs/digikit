@@ -140,7 +140,11 @@ unsafe fn entries(code: u32) -> Option<(u32, u32, u32)> {
     if row == 0 {
         return None;
     }
-    Some((row, dks_step_invoke as usize as u32, dks_step_manager as usize as u32))
+    Some((
+        row,
+        dks_step_invoke as usize as u32,
+        dks_step_manager as usize as u32,
+    ))
 }
 #[cfg(not(target_arch = "m68k"))]
 unsafe fn entries(_: u32) -> Option<(u32, u32, u32)> {
@@ -153,7 +157,15 @@ unsafe fn entries(_: u32) -> Option<(u32, u32, u32)> {
 ///
 /// # Safety
 /// `reg_row` is the code's registry row; the firmware's class rows are readable.
-pub unsafe fn install(m: &impl dkrt_abi::mem::FwMem, k: usize, template: u32, tune: u32, reg_row: u32, class_off: u32, step: &Step) {
+pub unsafe fn install(
+    m: &impl dkrt_abi::mem::FwMem,
+    k: usize,
+    template: u32,
+    tune: u32,
+    reg_row: u32,
+    class_off: u32,
+    step: &Step,
+) {
     if k >= MAX_PARAM {
         return;
     }
@@ -204,8 +216,20 @@ pub unsafe fn apply_row(m: &impl dkrt_abi::mem::FwMem, inf: *const u32, k: usize
     let code = iw(inf, w::P_DYN0) + k as u32;
     let reg_row = iw(inf, w::P_ROWS) + (code - iw(inf, w::P_FIRST)) * iw(inf, w::P_ROW_SIZE);
     let off = iw(inf, w::P_TEMPLATE_OFF);
-    let class_off = if iw(inf, w::P_ROW_SIZE) >= off + 24 { off + 20 } else { 0 };
-    install(m, k, m.rd(reg_row + off), iw(inf, w::P_TUNE), reg_row, class_off, step);
+    let class_off = if iw(inf, w::P_ROW_SIZE) >= off + 24 {
+        off + 20
+    } else {
+        0
+    };
+    install(
+        m,
+        k,
+        m.rd(reg_row + off),
+        iw(inf, w::P_TUNE),
+        reg_row,
+        class_off,
+        step,
+    );
 }
 
 /// The FUNC step of row `k` (the data word of its class's step function): the new raw value of `raw` turned by `delta`, clamped to `min ..= max`.

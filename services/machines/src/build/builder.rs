@@ -71,7 +71,13 @@ impl Builder {
             self.build.param_coarse(prm, step);
         }
     }
-    pub unsafe fn param_snap<C: CoreApi>(&mut self, core: &C, prm: *mut u8, points: *const i32, n: u32) {
+    pub unsafe fn param_snap<C: CoreApi>(
+        &mut self,
+        core: &C,
+        prm: *mut u8,
+        points: *const i32,
+        n: u32,
+    ) {
         if self.build.gate.open_any(core) {
             self.build.param_snap(prm, points, n);
         }

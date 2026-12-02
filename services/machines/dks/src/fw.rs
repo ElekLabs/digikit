@@ -42,7 +42,11 @@ mod native {
     pub unsafe fn display_value(view: usize, code: u32) -> Option<i32> {
         let mut locked = 0u8;
         call_if_bound(dkfw::page::display_value as usize, None, || {
-            Some(dkfw::page::display_value(view as *mut u8, code, &mut locked))
+            Some(dkfw::page::display_value(
+                view as *mut u8,
+                code,
+                &mut locked,
+            ))
         })
     }
 }
