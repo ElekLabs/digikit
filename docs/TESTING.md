@@ -799,6 +799,8 @@ Test builds of `digi-emud` and `coupled-run` use the current PGO profile (`nativ
 
 ## Nx cache
 
+Core objects before packs: a core module's `build-objects` is cached (inputs: the sources of its manifest closure, `Cargo.toml`, `module.toml`, the patchkit sources and binary, the toolchain pins; outputs: its tracked `build/*.dko.json`), and its `pack` depends on it. `patchkit pack` reads core objects as files (only content modules are rebuilt when stale in `load_object`), so before this a pack and `core/runtime:test-assembly` could pass on a stale committed object while the service source was edited. A hit restores the objects a build of the same inputs wrote (byte-identical to the committed ones when the committed objects are current, so the tree stays clean); a miss rebuilds a stale object and leaves it modified in the tree. Commit it: `patchkit:objects-check` and the gate's `objectsMoved` (`tools/nx/object-state.mjs`) fail on a stale or moved object, and an object that the run rewrote is how they tell you.
+
 Patched-image device and conformance targets first run `build-objects` for the core modules in the
 supported profiles' image closure. The plugin derives the `acceptance-image` tag from those profiles;
 it is not a manually maintained module list. Stock-only targets and runtime host units have no such prerequisite.
