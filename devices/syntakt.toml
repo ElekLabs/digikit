@@ -506,7 +506,7 @@ TRIG16 = 39
 LEVEL_PUSH = 48
 
 # The encoder pushes A to H: panel codes 45,44,47,46,43,42,41,48 through the decoder table's channel 5 (46,45,44,41,40,43,42,47 for bits 0 to 7) give the ids 40 to 47 (finding 183 **[V]**;
-# the other devices have 41 to 48). They are not logical keys here (nothing binds them as shortcuts, and a name would change the profile every service is built against): only the machines
+# the other devices have 41 to 48; every device gives its base here). They are not logical keys here (nothing binds them as shortcuts, and a name would change the profile every service is built against): only the machines
 # service reads the first id, as the base of a page click, from its own generated table.
 [input.click]
 first_encoder = 40

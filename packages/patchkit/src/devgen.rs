@@ -130,7 +130,7 @@ struct InputDoc {
     /// `[input.key_flags]`: the bits of the key event's flags word (+0x10), named by meaning.
     #[serde(default)]
     key_flags: Option<KeyFlagsDoc>,
-    /// `[input.click]`: the encoder push ids of a device that does not name them in `[input.keys]` (the machines service reads them; no other code needs a key name for them).
+    /// `[input.click]`: the encoder push ids (the machines service reads them from its own generated table).
     #[serde(default)]
     click: Option<ClickDoc>,
 }
@@ -569,7 +569,7 @@ struct Entry {
     input: InputF,
     /// `[input.keys]`: logical key name to the key's id in the firmware's key events (empty: the device has no key names).
     keys: BTreeMap<String, u64>,
-    /// The key id of encoder A's push (`[input.keys] ENC1`, or `[input.click] first_encoder`); 0: the device names none.
+    /// The key id of encoder A's push (`[input.click] first_encoder`); 0: the device names none.
     click_first: u64,
     fx: FxF,
     rows: RowsF,
@@ -964,7 +964,7 @@ impl Facts {
                 &crate::sdkgen::limits_max(),
             )?;
             let keys = key_facts(&short, d.input.as_ref().map(|i| &i.keys))?;
-            let click_first = click_facts(&short, d.input.as_ref(), &keys)?;
+            let click_first = click_facts(&short, d.input.as_ref())?;
             let input = input_facts(&short, d.input, d.panel, &keys)?;
             let fx = fx_facts(&short, d.fx, l.fx_slots, l.send_slots)?;
             let rows = rows_facts(&short, d.rows, &l)?;
@@ -1293,34 +1293,11 @@ fn key_facts(short: &str, keys: Option<&BTreeMap<String, u64>>) -> Result<BTreeM
     Ok(keys.clone())
 }
 
-/// The key id of encoder A's push: `[input.keys] ENC1`, or `[input.click] first_encoder` when the device keeps the encoder pushes out of the logical keys (not both). The ids of
-/// B to H follow, so a device that names them has them consecutive. 0: none.
-fn click_facts(short: &str, input: Option<&InputDoc>, keys: &BTreeMap<String, u64>) -> Result<u64> {
-    let named = keys.get("ENC1").copied();
-    let click = input
+/// The key id of encoder A's push: `[input.click] first_encoder`, the one field for every device. The ids of B to H follow. 0: the device has none.
+fn click_facts(short: &str, input: Option<&InputDoc>) -> Result<u64> {
+    let first = input
         .and_then(|i| i.click.as_ref())
-        .map(|c| c.first_encoder);
-    let first = match (named, click) {
-        (Some(_), Some(_)) => {
-            return Err(err!(
-                "{short}: [input.click] first_encoder and [input.keys] ENC1 both give the encoder click id: use one"
-            ));
-        }
-        (Some(n), None) => {
-            for e in 1..8u64 {
-                if keys.get(&format!("ENC{}", e + 1)) != Some(&(n + e)) {
-                    return Err(err!(
-                        "{short}: [input.keys] ENC1 to ENC8 are consecutive ids (ENC{} is not {})",
-                        e + 1,
-                        n + e
-                    ));
-                }
-            }
-            n
-        }
-        (None, Some(c)) => c,
-        (None, None) => 0,
-    };
+        .map_or(0, |c| c.first_encoder);
     if first != 0 && !(1..=247).contains(&first) {
         return Err(err!(
             "{short}: the encoder click ids {first} to {} must be codes 1 to 255",
@@ -3014,7 +2991,7 @@ fn rust_click_ids(module: &str, facts: &Facts, devs: &[&String]) -> String {
         n += 1;
     }
     format!(
-        "// {module}: {NOTE}.\n// The firmware key id of encoder A's push for each device ([input.keys] ENC1 or [input.click] first_encoder of the device files); B to H follow.\n\nuse super::ClickIds;\n\n/// Every device file's click ids.\npub(super) static DEVICES: [ClickIds; {n}] = [\n{body}];\n"
+        "// {module}: {NOTE}.\n// The firmware key id of encoder A's push for each device ([input.click] first_encoder of the device files); B to H follow.\n\nuse super::ClickIds;\n\n/// Every device file's click ids.\npub(super) static DEVICES: [ClickIds; {n}] = [\n{body}];\n"
     )
 }
 
@@ -3886,5 +3863,26 @@ mod guard_tests {
         );
         assert_eq!((v["CG_FIRST_2"], v["CG_END_2"], v["CG_WHO_7"]), (0, 0, 0));
         assert_eq!(v.len(), 1 + 3 * GUARD_MAX);
+    }
+}
+
+#[cfg(test)]
+mod click_tests {
+    use super::*;
+
+    fn first_encoder(file: &str) -> u64 {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../devices")
+            .join(file);
+        let t: toml::Table = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let input: InputDoc = t["input"].clone().try_into().unwrap();
+        click_facts(file, Some(&input)).unwrap()
+    }
+
+    #[test]
+    fn every_device_gives_the_encoder_click_base_in_input_click() {
+        assert_eq!(first_encoder("digitakt-ii.toml"), 41);
+        assert_eq!(first_encoder("digitone-ii.toml"), 41);
+        assert_eq!(first_encoder("syntakt.toml"), 40);
     }
 }

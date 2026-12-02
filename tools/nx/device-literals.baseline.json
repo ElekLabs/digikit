@@ -285,7 +285,7 @@
   "packages/patchkit/src/aplib.rs": 2,
   "packages/patchkit/src/build/sharc_legal.rs": 2,
   "packages/patchkit/src/devdata.rs": 29,
-  "packages/patchkit/src/devgen.rs": 36,
+  "packages/patchkit/src/devgen.rs": 39,
   "packages/patchkit/src/dkm.rs": 4,
   "packages/patchkit/src/dkmdsp.rs": 2,
   "packages/patchkit/src/dkmod/unpack/tests.rs": 2,
