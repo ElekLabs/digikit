@@ -262,7 +262,7 @@ description = "Test ledger: every test case of the repo (Vitest list mode; Rust 
 
 ["test:plans"]
 run = "node tools/nx/test-plans.mjs"
-description = "Gate plans of the last merge commits of origin/main (the selected tasks per sample, replayed with the current gate on synthetic commits; no worktrees) into out/test-ledger/plans; --diff OLD_DIR NEW_DIR compares two. Runs no test"
+description = "Gate plans of the last merge commits of origin/main (the selected tasks per sample, replayed with the current gate on synthetic commits; no worktrees) into dist/test-ledger/plans (per worktree); --diff OLD_DIR NEW_DIR compares two. Runs no test"
 
 ["test:subset"]
 run = "node tools/nx/test-subset.mjs"
