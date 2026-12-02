@@ -1399,3 +1399,64 @@ test(
   },
   900_000,
 );
+
+test(
+  'DT2 1.17 note starts: a sequencer trig, a MIDI note, the track key and a KEYBOARD key start alike (the same samples, the same delay from the block of the note-on) at VOICES 1 and 4',
+  async () => {
+    const rt = await loadSines('onset');
+    await rpc(rt.session, 'pcm.tap', { action: 'start' });
+    await setAmp(rt, 8, 1); // ADSR, REL 8: a note ends 50 ms after its key
+    const key = async (k: string, down: boolean, ms: number) => {
+      await rt.session.client.inputButton(button(k), down);
+      await rt.ui.wait({ ms, why: 'a key' });
+    };
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    await rt.ui.tap('TRIG 1', { until: { ms: 30, why: 'a trig on step 0' } });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    const report: Record<string, unknown> = {};
+    for (const voices of [1, 4]) {
+      await setVoices(rt, 0, voices);
+      const n0 = await u32(rt, planSymbol(kit.plan, 'vp_log_n'));
+      const x = await capture(rt, `onset-${voices}`, async () => {
+        await rt.ui.wait({ ms: 50, why: 'silence' });
+        await rt.ui.tap('PLAY', { until: { ms: 100, why: 'the trig of step 0' } });
+        await rt.ui.tap('STOP', { until: { ms: 500, why: 'stopped' } });
+        await sendNote(rt, 1, 60, 100);
+        await rt.ui.wait({ ms: 100, why: 'the note' });
+        await sendNoteOff(rt, 1, 60);
+        await rt.ui.wait({ ms: 500, why: 'the tail' });
+        await key('TRIG 1', true, 100);
+        await key('TRIG 1', false, 500);
+        await rt.ui.tap('KEYBOARD', { until: { ms: 200, why: 'the keyboard view' } });
+        await key('TRIG 9', true, 100);
+        await key('TRIG 9', false, 500);
+        await rt.ui.tap('KEYBOARD', { until: { ms: 200, why: 'the step view' } });
+      });
+      const n1 = await u32(rt, planSymbol(kit.plan, 'vp_log_n'));
+      const log = (await pool(rt)).log.slice(-(n1 - n0)).filter((l) => l.track === 0);
+      const on: number[] = []; // where the output leaves 100 ms of silence
+      let quiet = 4800;
+      for (let i = 0; i < x.length; i++) {
+        if (Math.abs(x[i]!) > 2e-5) {
+          if (quiet >= 4800) on.push(i);
+          quiet = 0;
+        } else quiet++;
+      }
+      const heads = on.map((i) => Array.from(x.slice(i, i + 96)));
+      const delay = on.map((o, i) => o - 32 * (log[i]?.block ?? 0));
+      const diff = heads.map((h) => Math.max(...h.map((v, i) => Math.abs(v - heads[0]![i]!))));
+      const r = { on, starts: log.map((l) => [l.block, l.slot, l.how]), delay: delay.map((d) => d - delay[0]!), diff, peak: Math.max(...heads[0]!.map(Math.abs)) };
+      report[`voices${voices}`] = r;
+      const why = JSON.stringify(r);
+      expect(on.length, `VOICES ${voices}: four notes sound: ${why}`).toBe(4);
+      expect(log.length, `VOICES ${voices}: four note starts: ${why}`).toBe(4);
+      expect(r.delay, `VOICES ${voices}: every note sounds the same number of samples after its block: ${why}`).toEqual([0, 0, 0, 0]);
+      for (const d of diff) expect(d, `VOICES ${voices}: the first 96 samples are the sequencer trig's: ${why}`).toBeLessThan(r.peak * 0.01);
+    }
+    record(kit.artifacts, 'voice-pool-onset', report);
+    console.log(`VPONSET ${JSON.stringify(report)}`);
+    await setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('onset');
+  },
+  900_000,
+);
