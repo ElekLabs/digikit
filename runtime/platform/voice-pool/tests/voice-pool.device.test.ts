@@ -1401,6 +1401,99 @@ test(
 );
 
 test(
+  'DT2 1.17 live recording of a chord over four notes: the neighbour trig keeps the chord\'s note length; quantised recording puts the chord on its grid line and the neighbour 1/24 step after it',
+  async () => {
+    const rt = await loadSines('rec-chord-len');
+    await setVoices(rt, 0, 16);
+    await setAmp(rt, 8, 1); // ADSR, REL 8: a note ends 50 ms after its length
+    const STEP = (1500 * 60) / 120 / 4; // blocks per step at 120 BPM
+    const STEP_FRAMES = 32 * STEP;
+    // two 6-note chords: notes 5 and 6 of each go to the next step. A held 3 steps (live), B held about 1.5 steps (quantised, played 6/24 late)
+    const a = [47, 51, 55, 59, 63, 67]; // (not 60: the step-0 trig's note)
+    const b = [49, 53, 57, 61, 65, 69];
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    await rt.ui.tap('TRIG 1', { until: { ms: 30, why: 'a trig on step 0: the grid reference' } });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    const chord = async (notes: number[], holdMs: number) => {
+      await sendMidi(rt, notes.flatMap((n) => [0x90, n, 100]));
+      await rt.ui.wait({ ms: holdMs, why: 'the chord is held' });
+      await sendMidi(rt, notes.flatMap((n) => [0x80, n, 0]));
+    };
+    await rt.ui.tap('PLAY', { until: { ms: 30, why: 'live recording starts' }, held: 'RECORD' });
+    await rt.ui.wait({ ms: 179, why: 'the grid line of step 2 (as the chord test)' });
+    await chord(a, 375);
+    await rt.ui.wait({ ms: 400, why: 'on' });
+    await rt.ui.tap('STOP', { until: { ms: 600, why: 'stopped, the tails' } });
+    // quantised live recording: RECORD held, PLAY twice
+    await rt.ui.tap('PLAY', { until: { ms: 30, why: 'live recording starts' }, held: 'RECORD' });
+    await rt.ui.tap('PLAY', { until: { ms: 30, why: 'quantised' }, held: 'RECORD' });
+    await rt.ui.wait({ ms: 179 + 4 * 125 + 31 - 30, why: 'about 6/24 step after a grid line' });
+    await chord(b, 190);
+    await rt.ui.wait({ ms: 400, why: 'on' });
+    await rt.ui.tap('STOP', { until: { ms: 600, why: 'stopped, the tails' } });
+    await rt.ui.tap('STOP', { until: { ms: 100, why: 'stopped' } });
+
+    // playback: each slot's gate (vp_gate) read against the PCM tap's sample count, about every emulated ms: a note's length is its gate
+    const n0 = await u32(rt, planSymbol(kit.plan, 'vp_log_n'));
+    await rpc(rt.session, 'pcm.tap', { action: 'start' });
+    const frames = async () => Math.floor(((await rpc(rt.session, 'pcm.tap', { action: 'report' })) as { samples: number }).samples / 2);
+    const t0 = await frames();
+    const open = new Map<number, number>();
+    const gates: { slot: number; on: number; off: number }[] = [];
+    await rt.ui.tap('PLAY', { until: { ms: 1, why: 'playback' } });
+    for (let t = 0; t < 1.4 * RATE; t = (await frames()) - t0) {
+      const g = await bytes(rt, planSymbol(kit.plan, 'vp_gate'), 16);
+      g.forEach((v, k) => {
+        if (v && !open.has(k)) open.set(k, t);
+        if (!v && open.has(k)) {
+          gates.push({ slot: k, on: open.get(k)!, off: t });
+          open.delete(k);
+        }
+      });
+      await rt.ui.wait({ ms: 1, why: 'the next read of the gates' });
+    }
+    await rt.ui.tap('STOP', { until: { ms: 600, why: 'the tails' } });
+    const n1 = await u32(rt, planSymbol(kit.plan, 'vp_log_n'));
+    const log = (await pool(rt)).log.slice(-(n1 - n0)).filter((l) => l.track === 0);
+    const ref = log.find((l) => l.note === 60)!; // the step-0 trig
+    /** The gate of a logged note start: the first interval of its slot that opens after the previous start on that slot. */
+    const len = (l: (typeof log)[number]) => {
+      const before = log.filter((m) => m.slot === l.slot && m.block < l.block).length;
+      const g = gates.filter((v) => v.slot === l.slot)[before];
+      return g ? (g.off - g.on) / STEP_FRAMES : -1;
+    };
+    const report: Record<string, unknown> = {};
+    for (const [name, notes] of [['live', a], ['quantised', b]] as const) {
+      const got = log.filter((l) => notes.includes(l.note));
+      const first = Math.min(...got.map((l) => l.block));
+      const main = got.filter((l) => l.block === first);
+      const side = got.filter((l) => l.block !== first);
+      const r = {
+        main: main.map((l) => [l.note, len(l)]),
+        side: side.map((l) => [l.note, l.block - first, len(l)]),
+        grid: (first - ref.block) / STEP,
+      };
+      report[name] = r;
+      const why = JSON.stringify(r);
+      expect(main.length, `${name}: four notes on the chord's trig: ${why}`).toBe(4);
+      expect(side.length, `${name}: notes 5 and 6 on the neighbour trig: ${why}`).toBe(2);
+      const mainLen = len(main[0]!);
+      expect(mainLen, `${name}: the chord's notes have a length (gate measured): ${why}`).toBeGreaterThan(0.5);
+      for (const l of [...main, ...side]) expect(Math.abs(len(l) - mainLen), `${name}: every note of the chord, the neighbour trig's too, has the chord's length: ${why}`).toBeLessThan(0.1);
+    }
+    const q = report.quantised as { grid: number; side: [number, number][] };
+    // (played about 6/24 step off a grid line: measured on step 7's; unquantised it would sit that far off it)
+    expect(Math.abs(q.grid - Math.round(q.grid)) * STEP, `quantised: the chord on a grid line: ${JSON.stringify(q)}`).toBeLessThan(2);
+    for (const [, d] of q.side) expect(Math.abs(d - STEP / 24), `quantised: the neighbour 1/24 step after the chord: ${JSON.stringify(q)}`).toBeLessThan(3);
+    record(kit.artifacts, 'voice-pool-rec-chord-len', report);
+    console.log(`VPRECLEN ${JSON.stringify(report)}`);
+    await setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('rec chord len');
+  },
+  900_000,
+);
+
+test(
   'DT2 1.17 note starts: a sequencer trig, a MIDI note, the track key and a KEYBOARD key start alike (the same samples, the same delay from the block of the note-on) at VOICES 1 and 4',
   async () => {
     const rt = await loadSines('onset');
