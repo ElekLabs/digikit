@@ -77,10 +77,7 @@ impl Actor {
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
         if self.job.is_some() || self.patch_job.is_some() || self.card_job.is_some() {
-            return Err(RpcError::new(
-                code::BUSY,
-                "a job is running; wait for it before a checkpoint",
-            ));
+            return Err(self.busy("a checkpoint"));
         }
         if p.opt_bool("immediate")?.unwrap_or(false) {
             return self.checkpoint_immediate(p).map(Some);
@@ -203,7 +200,7 @@ impl Actor {
     #[cfg(feature = "sharc")]
     fn checkpoint_immediate(&mut self, p: &Params) -> RpcResult {
         if self.job.is_some() || self.patch_job.is_some() || self.card_job.is_some() {
-            return Err(RpcError::new(code::BUSY, "a job is running"));
+            return Err(self.busy(""));
         }
         let export = p.opt_str("export_dir")?.map(PathBuf::from);
         let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;

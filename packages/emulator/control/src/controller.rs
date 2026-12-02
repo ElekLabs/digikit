@@ -45,6 +45,7 @@ use crate::{
     snapshot_store::SnapshotStore,
 };
 
+mod busy;
 mod checkpoint;
 
 pub const MAX_SYX: usize = 32 * 1024 * 1024;
@@ -2428,10 +2429,7 @@ impl Actor {
     fn rpc_state_save(&mut self, p: &Params) -> RpcResult {
         let path = PathBuf::from(p.str("path")?);
         if self.job.is_some() {
-            return Err(RpcError::new(
-                code::BUSY,
-                "a job is running; wait for it before saving",
-            ));
+            return Err(self.busy("saving"));
         }
         let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
         save_cache(runtime, &path)?;
@@ -2447,10 +2445,7 @@ impl Actor {
     fn rpc_state_load(&mut self, p: &Params) -> RpcResult {
         let path = PathBuf::from(p.str("path")?);
         if self.job.is_some() {
-            return Err(RpcError::new(
-                code::BUSY,
-                "a job is running; wait for it before loading",
-            ));
+            return Err(self.busy("loading"));
         }
         let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
         if runtime.icount() != 0 {
@@ -2483,7 +2478,7 @@ impl Actor {
         label: &'static str,
     ) -> Result<(), RpcError> {
         if self.job.is_some() {
-            return Err(RpcError::new(code::BUSY, "another job is running"));
+            return Err(self.busy(""));
         }
         self.job = Some(Job {
             kind,
@@ -3072,7 +3067,7 @@ impl Actor {
     /// Returns `{overlay, set_aside}` (`set_aside` is null when the card has no overlay).
     fn rpc_card_reset_overlay(&mut self) -> RpcResult {
         if self.job.is_some() || self.card_job.is_some() || self.patch_job.is_some() {
-            return Err(RpcError::new(code::BUSY, "another job is running"));
+            return Err(self.busy(""));
         }
         let image = self
             .loaded
@@ -3155,10 +3150,7 @@ impl Actor {
                 || self.card_job.is_some()
                 || self.job.is_some()
             {
-                return Err(RpcError::new(
-                    code::BUSY,
-                    "a job is running; wait for it before sending USB MIDI",
-                ));
+                return Err(self.busy("sending USB MIDI"));
             }
         }
         let data = bytes_param(p)?;
@@ -3413,10 +3405,7 @@ impl Actor {
         let rejected =
             |m: String| RpcError::new(code::FIRMWARE_REJECTED, format!("dev.reload: {m}"));
         if self.job.is_some() || self.patch_job.is_some() {
-            return Err(RpcError::new(
-                code::BUSY,
-                "a job is running; wait for it before dev.reload",
-            ));
+            return Err(self.busy("dev.reload"));
         }
         let loaded = self.loaded.as_ref().ok_or_else(RpcError::no_firmware)?;
         let current = loaded.current.clone();
@@ -4120,10 +4109,7 @@ impl Actor {
     ) -> Result<Option<Value>, RpcError> {
         let rejected = |m: String| RpcError::new(code::FIRMWARE_REJECTED, m);
         if self.job.is_some() || self.patch_job.is_some() {
-            return Err(RpcError::new(
-                code::BUSY,
-                "a job is running; wait for it before loading firmware",
-            ));
+            return Err(self.busy("loading firmware"));
         }
         if bytes.len() > MAX_SYX {
             return Err(rejected("firmware image exceeds 32 MiB".into()));
@@ -5807,7 +5793,7 @@ impl Actor {
         let sync = p.opt_bool("sync")?.unwrap_or(false);
         let export_out = p.opt_str("export_out")?.map(PathBuf::from);
         if self.job.is_some() || self.card_job.is_some() || self.patch_job.is_some() {
-            return Err(RpcError::new(code::BUSY, "another job is running"));
+            return Err(self.busy(""));
         }
         let loaded = self.loaded.as_ref().ok_or_else(RpcError::no_firmware)?;
         let syx = loaded
