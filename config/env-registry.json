@@ -541,6 +541,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "Directory of the daemon's boot snapshots (default: <run dir>/patched, private to the run dir); device tests set <git dir>/snap-cache/<daemon key>/<device>, shared by all worktrees."
   },
+  "DIGI_SNAPSHOT_BOOT_WAIT_S": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Seconds a load waits for another process's cold boot of the same snapshot entry before booting itself, and the age at which a boot lock is stale (default 120)."
+  },
   "DIGI_SNAPSHOT_MAX_GB": {
    "owner": "rust:packages/emulator",
    "purpose": "Size cap in GB of the daemon's snapshot store (least recently used entries are deleted after a new one is published; default 5, 0 for no cap)."
