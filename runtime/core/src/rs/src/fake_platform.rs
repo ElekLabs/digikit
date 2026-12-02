@@ -69,6 +69,8 @@ pub struct FakePlatform {
     pub info_entries: RefCell<Vec<(u32, Vec<u32>)>>,
     /// Name hashes of `info_entries` that are `[[info]]` data tables; every other entry is a `[[slot]]` word (`Platform::info_slot`).
     pub info_data: RefCell<Vec<u32>>,
+    /// The platform tables of the image: name hash and rows (`Platform::table_capacity`). Empty: the image has none.
+    pub tables: RefCell<Vec<(u32, u32)>>,
     /// The DSP slots of the image's info table (`Platform::info_dsp_slot`): name hash and slot index.
     pub info_dsp: RefCell<Vec<(u32, u32)>>,
     pub pool: Cell<bool>,
@@ -139,6 +141,7 @@ impl FakePlatform {
             info_entries: RefCell::new(Vec::new()),
             info_data: RefCell::new(Vec::new()),
             info_dsp: RefCell::new(Vec::new()),
+            tables: RefCell::new(Vec::new()),
             calls: RefCell::new(Vec::new()),
             race_at_mask: RefCell::new(None),
             storage,
@@ -240,6 +243,13 @@ impl Platform for FakePlatform {
                     .place(words.as_ptr() as *mut u8, words.len() * 4),
             ),
         }
+    }
+    fn table_capacity(&self, name: u32) -> Option<u32> {
+        self.tables
+            .borrow()
+            .iter()
+            .find(|(h, _)| *h == name)
+            .map(|(_, rows)| *rows)
     }
     unsafe fn info_dsp_slot(&self, name_hash: u32) -> Option<u32> {
         self.info_dsp

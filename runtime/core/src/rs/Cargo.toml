@@ -30,6 +30,7 @@ toml = "0.9.12"
 serde_json = "1"
 dkrt-svc-lfo = { path = "../../../../services/lfo" }
 dkrt-svc-fx = { path = "../../../../services/fx" }
+dkrt-svc-rows = { path = "../../../../services/rows" }
 dkrt-svc-machines = { path = "../../../../services/machines" }
 dkrt-svc-machines-dks = { path = "../../../../services/machines/dks" }
 dkrt-svc-fx-dks = { path = "../../../../services/fx/dks" }

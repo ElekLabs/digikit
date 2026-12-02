@@ -89,6 +89,15 @@ impl PackagePlatform for TablePlatform {
     fn device_id(&self) -> u32 {
         (table().platform.device_id)()
     }
+    fn table_capacity(&self, name: u32) -> Option<u32> {
+        // the tables the boot bound from the image's descriptors (`tables::boot`), less their stuck rows; none before it, or when the image has none
+        crate::package::tables::get().and_then(|t| {
+            t.tables()
+                .report()
+                .find(|r| r.name == name)
+                .map(|r| u32::from(r.capacity.saturating_sub(r.stuck)))
+        })
+    }
     #[inline(always)]
     fn sample_path_max(&self) -> u32 {
         (table().platform.sample_path_max)()

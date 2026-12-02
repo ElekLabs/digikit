@@ -319,6 +319,21 @@ pub mod shims {
         REAL_CORE.table_put(handle, at, column, bytes(data, len))
     }
     #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table_read(
+        handle: u32,
+        at: u32,
+        column: u8,
+        out: *mut u8,
+        len: u32,
+    ) -> i32 {
+        let out = if len == 0 {
+            &mut []
+        } else {
+            core::slice::from_raw_parts_mut(out, len as usize)
+        };
+        REAL_CORE.table_read(handle, at, column, out)
+    }
+    #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_table_release(handle: u32, at: u32) -> i32 {
         REAL_CORE.table_release(handle, at)
     }

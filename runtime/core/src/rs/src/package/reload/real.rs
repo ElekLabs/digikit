@@ -128,7 +128,10 @@ impl Ops for RealOps {
     }
     unsafe fn check(&mut self, op: u32, rec: usize, k: usize, path: *const u8) -> i32 {
         if op == LIVE_LOAD {
-            crate::package::loader::live_check_load(k, path)
+            match crate::package::lifecycle::get() {
+                Some(rt) => rt.live_check_load(k, path),
+                None => crate::package::loader::live_check_load(k, path),
+            }
         } else {
             match Target::of(rec) {
                 Target::Service(rec) => {
@@ -137,7 +140,10 @@ impl Ops for RealOps {
                     }
                     crate::package::loader::provider_check(rec, path)
                 }
-                Target::Module(rec) => crate::package::loader::reload_check(rec, path),
+                Target::Module(rec) => match crate::package::lifecycle::get() {
+                    Some(rt) => rt.reload_check(rec, path),
+                    None => crate::package::loader::reload_check(rec, path),
+                },
             }
         }
     }

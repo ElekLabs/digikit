@@ -201,8 +201,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// The live check of the table `new` at selection index `k` (the old module's slot for a reload, the index of a load): `OK`, or the refusal of its needs, then of the file by
-    /// the rules of the core, then of any live module that no longer fits with it (`caps`: `live_caps`, which counts every live module again).
-    pub(super) unsafe fn live_plan(&self, k: usize, new: &[u8], caps: &[DkrtCap]) -> i32 {
+    /// the rules of the core, then of any live module that no longer fits with it .
+    pub(super) unsafe fn live_plan(&self, k: usize, new: &[u8]) -> i32 {
         let r = self.live_needs(k, new);
         if r != OK {
             return r;
@@ -214,7 +214,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         mods[k] = Some(new);
         let np = self.found.n.min(PROVIDER_MAX);
         let mut provs = parse_provs(&self.found, np);
-        let mut adm = Admission::new(caps);
+        let mut adm = Admission::new();
         let mut j = 0;
         while j < np {
             if self.unusable[j] {
@@ -245,8 +245,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         OK
     }
 
-    /// The admission a live load of the module at selection index `k` starts from: the providers that are up are there (they were judged when they came up and their uses are in
-    /// `caps`, `live_caps` with nothing given back), and every other live module has taken its share, in index order.
+    /// The admission a live load of the module at selection index `k` starts from: the providers that are up are there (they were judged when they came up), and every other live module has taken its share, in index order.
     pub(crate) unsafe fn seed_live(&self, adm: &mut Admission, k: usize) {
         let np = self.found.n.min(PROVIDER_MAX);
         let provs = parse_provs(&self.found, np);
@@ -271,12 +270,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The checks of a reload of module record `rec` by the file at `path`, before anything is unloaded: nothing changes but the staging buffer. In this order: the
     /// record is a live module of the boot selection; the file passes every check of a load (`check_file`), has the same name, a header table the planner can keep, and
-    /// every key of the old file (`E_RELOAD_KEYS`); the planner accepts the live set with the file in the old module's slot (`caps`: `live_caps`). `OK`, or the refusal.
+    /// every key of the old file (`E_RELOAD_KEYS`); the planner accepts the live set with the file in the old module's slot `OK`, or the refusal.
     ///
     /// The checks of a file read the numbers the services gave its keys (`resolve` of the machines service names a voice's type by the selection index of the module that loads,
     /// `CoreApi::boot_index`). A load has that index set and the keys numbered by `settle`; so the check sets the index to the module's, and numbers the file's keys first (the old
     /// keys keep their numbers, a key the file adds takes a free one, as `reload_load` does again). The numbering is done only for a file that has the module's name and every old key.
-    pub unsafe fn reload_check(&mut self, rec: usize, path: *const u8, caps: &[DkrtCap]) -> i32 {
+    pub unsafe fn reload_check(&mut self, rec: usize, path: *const u8) -> i32 {
         if rec >= MAX_MODULES || records::module(rec).used == 0 {
             return E_NOT_FOUND;
         }
@@ -301,16 +300,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 }
             }
         }
-        boot_idx::with(k as u32, || self.reload_check_inner(rec, k, path, caps))
+        boot_idx::with(k as u32, || self.reload_check_inner(rec, k, path))
     }
 
-    unsafe fn reload_check_inner(
-        &mut self,
-        rec: usize,
-        k: usize,
-        path: *const u8,
-        caps: &[DkrtCap],
-    ) -> i32 {
+    unsafe fn reload_check_inner(&mut self, rec: usize, k: usize, path: *const u8) -> i32 {
         let mut c = Checked::empty();
         let r = self.check_file(path, Slot::Module(rec), &mut c);
         if r != OK {
@@ -345,7 +338,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.live_plan(
             k,
             core::slice::from_raw_parts(c.f.add(c.reg_off as usize), c.reg_size as usize),
-            caps,
         )
     }
 
@@ -411,9 +403,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// The checks of a load of the file at `path` into selection index `k` (`boot::live_index`), before anything is loaded: nothing changes but the staging buffer. The file
     /// passes every check of a load (`check_file`, as a free record), no loaded module has its name (`E_LOADED`), and the planner accepts the live set with the file at `k`
-    /// (`caps`: `live_caps` with `own = (0, 0)`, since nothing is given back). The services number the file's keys first, as a reload's check does, because the checks of the
+    /// The services number the file's keys first, as a reload's check does, because the checks of the
     /// DSP section read the numbers by the selection index; the kept table of the index is as it was after. `OK`, or the refusal.
-    pub unsafe fn live_check_load(&mut self, k: usize, path: *const u8, caps: &[DkrtCap]) -> i32 {
+    pub unsafe fn live_check_load(&mut self, k: usize, path: *const u8) -> i32 {
         if k >= SEL_MAX {
             return E_SEL_COUNT;
         }
@@ -425,11 +417,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         boot_idx::with(k as u32, || {
             self.missing = [0; NEEDS_LEN];
-            self.live_check_load_inner(k, path, caps)
+            self.live_check_load_inner(k, path)
         })
     }
 
-    unsafe fn live_check_load_inner(&mut self, k: usize, path: *const u8, caps: &[DkrtCap]) -> i32 {
+    unsafe fn live_check_load_inner(&mut self, k: usize, path: *const u8) -> i32 {
         // the plan first, as the boot does (it plans every file before it loads one): a service that no loaded provider offers is `E_MISSING` before the file's imports
         // are looked up, where it would be `E_IMPORT` for the first export of that service. A file whose table cannot be read goes on to `check_file`, which says why.
         if let Ok(staged) = self.m.stage(path) {
@@ -460,7 +452,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                             let file =
                                 core::slice::from_raw_parts(staged.ptr, staged.size as usize);
                             if let Some(table) = table_of_file(file) {
-                                let r = self.live_plan(k, table, caps);
+                                let r = self.live_plan(k, table);
                                 if r != OK {
                                     return r;
                                 }
@@ -560,94 +552,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 /// The checks of a reload of module record `rec` by the file at `path`, before anything is unloaded (`Loader::reload_check`): the file, its keys, and the plan of
 /// the live set with the file in the old module's slot. `OK` or the refusal.
 pub unsafe fn reload_check(rec: usize, path: *const u8) -> i32 {
-    let mut caps = [DkrtCap {
-        kind: 0,
-        limit: 0,
-        used: 0,
-        largest: 0,
-    }; CAP_MAX];
-    let k = live_capacity(&mut caps, own_use(rec), dkrt_capacity_into);
-    loader().reload_check(rec, path, &caps[..k])
-}
-
-/// The capacity as a plan of the whole live set needs it (the platform's capacity from `source` into `caps` through `live_caps`, with `own` given back); its count.
-/// The host tests give the capacity of the device they boot as `source`.
-pub(crate) unsafe fn live_capacity(
-    caps: &mut [DkrtCap; CAP_MAX],
-    own: (u32, u32),
-    source: impl FnOnce(&mut [DkrtCap; CAP_MAX]) -> usize,
-) -> usize {
-    let k = source(caps);
-    live_caps(&mut caps[..k], own);
-    k
+    loader().reload_check(rec, path)
 }
 
 /// The checks of a load of the file at `path` into selection index `k` (`Loader::live_check_load`).
 pub unsafe fn live_check_load(k: usize, path: *const u8) -> i32 {
-    let mut caps = [DkrtCap {
-        kind: 0,
-        limit: 0,
-        used: 0,
-        largest: 0,
-    }; CAP_MAX];
-    let n = live_capacity(&mut caps, (0, 0), dkrt_capacity_into);
-    loader().live_check_load(k, path, &caps[..n])
+    loader().live_check_load(k, path)
 }
 
 /// Selection index `k` has no module any more (`Loader::retire_index`).
 pub unsafe fn retire_index(k: usize) {
     loader().retire_index(k)
-}
-
-/// What module record `rec` holds that its reload gives back before the new file loads: (arena bytes of its image block and its record block, DSP area bytes of its
-/// range).
-pub(crate) unsafe fn own_use(rec: usize) -> (u32, u32) {
-    if rec >= MAX_MODULES {
-        return (0, 0);
-    }
-    let block = |n: u32| {
-        if n == 0 {
-            0
-        } else {
-            dkheader::arena_block(n).unwrap_or(n)
-        }
-    };
-    let m = records::module(rec);
-    (
-        block(m.size) + block(crate::package::collect::block_of(rec).1),
-        dsp::ds().mod_len[rec],
-    )
-}
-
-/// The capacity as a plan of the whole live set needs it: what the live modules use is counted by the plan again, so the counts they own go back to 0. The
-/// physical resources (arena, staging buffer, DSP area, store, settings) keep their use, less `own` (the arena and DSP bytes of the module being reloaded, which its
-/// teardown frees before the new file loads, so a large module is not refused for counting itself twice). The plan still counts the record block of every other live
-/// module again, which errs on the side of refusing.
-pub(crate) fn live_caps(caps: &mut [DkrtCap], own: (u32, u32)) {
-    use dkrt_sdk::proto::*;
-    let mut c = 0;
-    while c < caps.len() {
-        let kind = caps[c].kind;
-        let physical = kind == CAPK_ARENA as u32
-            || kind == CAPK_STAGE as u32
-            || kind == CAPK_DSP_AREA as u32
-            || kind == CAPK_STORE as u32
-            || kind == CAPK_SETTINGS as u32;
-        if kind == CAPK_ARENA as u32 {
-            caps[c].used = caps[c].used.saturating_sub(own.0);
-        } else if kind == CAPK_DSP_AREA as u32 {
-            caps[c].used = caps[c].used.saturating_sub(own.1);
-        }
-        if !physical {
-            caps[c].used = 0;
-            caps[c].largest = if kind == CAPK_SELECTION as u32 {
-                caps[c].limit
-            } else {
-                0
-            };
-        }
-        c += 1;
-    }
 }
 
 /// The selection indices at which a module is loaded.

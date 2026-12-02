@@ -70,6 +70,7 @@ pub mod logk {
     pub const LIFECYCLE: u16 = 66;
     pub const STATE_CARRIED: u16 = 67;
     pub const HEAP_CHANGED: u16 = 68;
+    pub const MODULE_FX_ROWS: u16 = 69;
     pub const MENU_SELECT: u32 = 1;
     pub const MENU_RESTART: u32 = 2;
     pub const MENU_DEBUG: u32 = 3;
@@ -93,6 +94,7 @@ pub mod limits {
     pub const MACHINE_TYPES: usize = 64;
     pub const MACHINE_PAGES: usize = 16;
     pub const SHORTCUT_BINDINGS: usize = 16;
+    pub const LFO_WAVES: usize = 32;
     pub const MACHINE_ROWS: usize = 8;
     pub const PARAM_ROWS: usize = 48;
     pub const PAGE_ROWS: usize = 16;

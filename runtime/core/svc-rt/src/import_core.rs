@@ -207,6 +207,9 @@ impl CoreApi for ImportCore {
     fn table_put(&self, handle: u32, at: u32, column: u8, bytes: &[u8]) -> i32 {
         unsafe { dkc_table_put(handle, at, column, bytes.as_ptr(), bytes.len() as u32) }
     }
+    fn table_read(&self, handle: u32, at: u32, column: u8, out: &mut [u8]) -> i32 {
+        unsafe { dkc_table_read(handle, at, column, out.as_mut_ptr(), out.len() as u32) }
+    }
     fn table_release(&self, handle: u32, at: u32) -> i32 {
         unsafe { dkc_table_release(handle, at) }
     }

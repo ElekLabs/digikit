@@ -86,8 +86,8 @@ pub unsafe extern "C" fn dkrt_capacity(out: *mut DkrtCap, max: u32) -> u32 {
     // the store: its area in KiB (0 when the card is too small for it), and what the headers say is used (a card with no header: nothing)
     let (st_total, st_used) = store::capacity();
     let (set_limit, set_used) = settings::capacity();
-    // the DSP load: the headroom and the voices of the device profile; the load is the boot plan's (the module set is fixed per session)
-    let (dsp_used, dsp_top) = crate::package::loader::planned_dsp();
+    // the DSP load: the headroom and the voices of the device profile; the load is the ledger's (the pool `core.dsp_cost`)
+    let (dsp_used, dsp_top) = crate::package::lifecycle::dsp_load();
     // the services declare their own counts (machine, voice, parameter and page rows, effect and send slots, map entries), per kind
     let table = services();
     // the values of each kind (a table, not a `match`: a jump table would put data in .text)

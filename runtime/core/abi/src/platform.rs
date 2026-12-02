@@ -250,6 +250,10 @@ pub trait Platform: Tasking + SamplePool + StagedWriter + crate::storage::Storag
     fn dsp_headroom(&self) -> u32 {
         self.profile().dsp_headroom
     }
+    /// The rows of the platform table `name` (the `name_hash` of its name) as the image binds it; `None`: the image has no such table. A host platform that models no image has none.
+    fn table_capacity(&self, _name: u32) -> Option<u32> {
+        None
+    }
     fn dsp_voices(&self) -> u32 {
         self.profile().dsp_voices
     }

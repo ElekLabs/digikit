@@ -432,6 +432,7 @@ export const LOG_KIND = {
   LIFECYCLE: 66,
   STATE_CARRIED: 67,
   HEAP_CHANGED: 68,
+  MODULE_FX_ROWS: 69,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -502,6 +503,7 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   66: ['LIFECYCLE', ['op', 'name_hash', 'info', 'status', 'detail']],
   67: ['STATE_CARRIED', ['op', 'name_hash', 'outcome', 'version', 'len']],
   68: ['HEAP_CHANGED', ['flags', 'free', 'largest', '-', '-']],
+  69: ['MODULE_FX_ROWS', ['index', 'param_rows', 'send_rows', '-', '-']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */

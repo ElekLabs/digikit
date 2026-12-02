@@ -43,6 +43,8 @@ struct Inner {
     quiet_waits: Vec<(PackageId, usize)>,
     stuck: Vec<PackageId>,
     vacated: Vec<PackageId>,
+    /// For each vacate, the packages and how many calls were logged before it.
+    vacate_marks: Vec<(PackageId, usize)>,
     quiet_asks: Vec<PackageId>,
     walks: Vec<(PackageId, Vec<PackageId>)>,
     admits: Vec<PackageId>,
@@ -63,6 +65,7 @@ impl Probe {
         i.calls.clear();
         i.admits.clear();
         i.vacated.clear();
+        i.vacate_marks.clear();
         i.quiet_asks.clear();
     }
 
@@ -123,7 +126,19 @@ impl Probe {
     }
 
     pub(super) fn record_vacate(&self, package: PackageId) {
-        self.0.borrow_mut().vacated.push(package);
+        let mut i = self.0.borrow_mut();
+        i.vacated.push(package);
+        let at = i.calls.len();
+        i.vacate_marks.push((package, at));
+    }
+
+    /// Was `PackageCode::vacate` of `package` called before the first `call` in the log (and is `call` in the log)? The two logs are one order here.
+    pub fn vacated_before(&self, package: PackageId, call: SeamCall) -> bool {
+        let i = self.0.borrow();
+        let Some(at) = i.calls.iter().position(|c| *c == call) else {
+            return false;
+        };
+        i.vacate_marks.iter().any(|&(p, n)| p == package && n <= at)
     }
 
     /// Records a `quiet` ask: `Wait` while waits are scripted, then `Stuck` if the package sticks, else `Yes`.
