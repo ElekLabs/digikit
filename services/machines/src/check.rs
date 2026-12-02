@@ -259,9 +259,9 @@ pub(crate) unsafe fn ck_records<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
             seen_types[ns] = t;
             ns += 1;
             let k = (t - dyn0) as usize;
-            let row = iw(inf, w::M_ROWS) + (t - m_first) * iw(inf, w::M_ROW_SIZE);
-            let name = core.rd(row + iw(inf, w::O_NAME));
-            if mach_owner(core, k) != 0 || (name != 0 && core.rd8(name) != 0) {
+            // the name the machine row shows, read through the table that owns the row
+            let name = c.state.types.word(core, t, iw(inf, w::O_NAME) as usize / 4);
+            if mach_owner(core, &c.state.types, k) != 0 || (name != 0 && core.rd8(name) != 0) {
                 bad = E_TYPE_USED;
                 return;
             }
@@ -324,7 +324,7 @@ pub(crate) unsafe fn ck_rows<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
         ng,
         capacity::free_rows(&s.page_owner, iw(inf, w::PG_DYN_N)),
         np,
-        capacity::free_rows(&s.param_owner, iw(inf, w::P_DYN_N)),
+        s.params.free(core),
     );
 }
 

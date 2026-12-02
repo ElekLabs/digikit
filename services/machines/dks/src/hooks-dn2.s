@@ -31,14 +31,6 @@
     .equ T_PGROWS, 32
     .equ T_PGN, 36
 
-| ---- the machine list (hook cf.machine.hook.list.copy_call): the six bytes at the end of the list getter, `jsr (A3); move.l D0,(4,A2)` (A3 = the library's std::copy, the three arguments are on the stack, a2 is the vector
-| being returned), are replaced by a jump here: the copy that leaves out the reserved rows with no name (`dks_list_copy`, the same C-ABI function the Digitakt II's patch points its call at), then the store.
-    .globl mf_copy
-mf_copy:
-    jsr     dks_list_copy
-    move.l  %d0,4(%a2)
-    jmp     mf_x_copy
-
 | mfn_row: d0 = index k (< count) -> a0 = &machines.rows[k]. Preserves every other register (not the flags).
 mfn_row:
     move.l  %d1,-(%sp)

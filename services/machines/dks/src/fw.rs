@@ -18,10 +18,17 @@ impl DkFw {
     }
 }
 
-/// The three firmware functions of the click flow (`cf.input.fn.key_down`, `cf.param.fn.set_value`, `cf.page.fn.view_track`).
+/// The firmware functions of the click flow (`cf.input.fn.key_down`, `cf.param.fn.set_value`, `cf.page.fn.view_track`) and the firmware's allocator (`cf.mem.fn.new`).
 #[cfg(target_arch = "m68k")]
 mod native {
     use crate::guard::call_if_bound;
+
+    /// A buffer of `bytes` from the firmware's operator new (0 when it is not bound).
+    pub unsafe fn alloc(bytes: u32) -> u32 {
+        call_if_bound(dkfw::mem::new as usize, 0, || {
+            dkfw::mem::new(bytes) as usize as u32
+        })
+    }
 
     pub unsafe fn key_down(key: u32) -> u32 {
         call_if_bound(dkfw::input::key_down as usize, 0, || {
@@ -41,6 +48,9 @@ mod native {
 }
 #[cfg(not(target_arch = "m68k"))]
 mod native {
+    pub unsafe fn alloc(_: u32) -> u32 {
+        0
+    }
     pub unsafe fn key_down(_: u32) -> u32 {
         0
     }
@@ -168,23 +178,13 @@ pub unsafe extern "C" fn dks_page_turn(view: *const u8, ev: *const u8) -> u32 {
     }
 }
 
-/// The copy at the end of the firmware's machine list getter (C ABI `copy(begin, end, dest)`, result d0 = the end of the copy): the `jsr` of a device with a slot map is pointed here by a patch
-/// (`list_copy_target`), the hook `mf_copy` of a device with page rows calls it. It leaves out the reserved machine rows that have no name; it reads the registry words bound by `start` and
-/// needs no owner.
+/// The machine list getter (`cf.machine.hook.list.getter`, `mf_list_getter`): the firmware's getter returns a `std::vector<int>` through the pointer it was given (the hidden result of
+/// the C++ call), which the caller frees with the firmware's operator delete. The hook builds the list from the rows and the stock order (`list::Registry::vector`) in a buffer of the
+/// firmware's allocator `cf.mem.fn.new`, and leaves the stock builder, its static vector, the sort and the copy unrun. It reads the registry words bound by `start` and needs no owner.
 #[no_mangle]
-pub unsafe extern "C" fn dks_list_copy(begin: u32, end: u32, dest: u32) -> u32 {
-    dkrt_svc_machines::list::copy_listed(
-        &ImportCore,
-        &dkrt_svc_machines::list::Reserved::bound(),
-        begin,
-        end,
-        dest,
-    )
-}
-
-/// The value of the patch that points the list copy of a device with a slot map here (`service!`).
-pub fn list_copy_target(_: &dkrt_svc_machines::machines::Machines) -> u32 {
-    dks_list_copy as *const () as usize as u32
+pub unsafe extern "C" fn dks_list_getter(slot: u32) {
+    dkrt_svc_machines::list::Registry::bound()
+        .vector(&ImportCore, slot, |bytes| native::alloc(bytes));
 }
 
 /// `dk_machine_param_get` (an `[[export]]` of the file): the value of a parameter word in the flow of a click. Without an owner there is no flow (`E_STATE`).
