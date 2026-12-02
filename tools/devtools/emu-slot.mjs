@@ -34,7 +34,7 @@ import { MODE_CORES, RAMP_MS, budget, idleCores, reserve, workCores } from '../n
 
 // Version of the ticket and holder files and of the admission rules. Bump it with any change a second copy of this file
 // would misread. Every ticket and holder file carries it.
-export const PROTOCOL = 2;
+export const PROTOCOL_VERSION = 1;
 
 const UNREADABLE_LOCK_MS = 10 * 60_000;
 const POLL_MS = 500;
@@ -365,8 +365,8 @@ const orderedWaiters = (dir, slots) => {
 
 // The decision of one round, pure. `waiters` are in serving order and include `me` (a ticket name). The first waiter that
 // fits is admitted; one that does not fit (cores, or idle CPU) never blocks those behind it. The one exception keeps a
-// coupled head from starving: a waiter that does not fit by cores and was overtaken MAX_OVERTAKE times is a barrier, and the
-// running tasks drain until it fits. `idle` is the machine's idle cores from one sample for the whole round, undefined when
+// coupled head from starving: a waiter that does not fit by cores, or a ranked one (rank > 0) that fails the idle check, and
+// was overtaken MAX_OVERTAKE times is a barrier, and the running tasks drain until it fits. `idle` is the machine's idle cores from one sample for the whole round, undefined when
 // not sampled yet: the result is then { needIdle: true } and the caller samples outside the admit lock and asks again.
 // Returns { admit, decision, overtaken: names of the waiters passed over for cores }.
 export const selectAdmission = ({ waiters, me, used, inUse, capacity, idle, keep }) => {
@@ -402,6 +402,16 @@ export const selectAdmission = ({ waiters, me, used, inUse, capacity, idle, keep
               },
               overtaken: [],
             };
+          if (w.rank > 0) {
+            // A ranked waiter (merge-slot holder, run with no emulator) is not overtaken without limit either.
+            if (w.overtaken >= MAX_OVERTAKE)
+              return {
+                admit: false,
+                decision: { reason: 'behind a higher-priority waiter', head: w.target },
+                overtaken: [],
+              };
+            overtaken.push(w.name);
+          }
           continue;
         }
       }
@@ -446,7 +456,7 @@ export const acquire = async (
   const ticketName = `wait-${process.pid}.${++tickets}`;
   const ticket = path.join(dir, ticketName);
   const identity = {
-    protocol: PROTOCOL,
+    protocol: PROTOCOL_VERSION,
     target: task.target,
     lane: task.lane,
     mode: task.mode,
@@ -628,25 +638,37 @@ export const taskOf = (env, dir, target, lane, branches = []) => {
 };
 
 // One code version per clone: the queue and the holder files are shared by all worktrees, so a lane running another copy of
-// this file speaks another protocol. A copy that differs from the main worktree's runs the main worktree's instead (once; the
-// child has DIGI_EMU_SLOT_SHIM set). Copies older than this shim cannot be redirected.
+// this file speaks another protocol. The copy with the higher PROTOCOL_VERSION runs: a copy whose version is lower than the main
+// worktree's runs the main worktree's instead (once; the child has DIGI_EMU_SLOT_SHIM set). A tie, or a missing or unreadable
+// main copy, keeps the own copy. Copies older than this shim cannot be redirected.
 const mainCopy = () => {
   const done = spawnSync('git', ['rev-parse', '--git-common-dir'], { encoding: 'utf8' });
   if (done.status !== 0) return undefined;
   const common = path.resolve(done.stdout.trim());
   return path.basename(common) === '.git' ? path.join(path.dirname(common), 'tools/devtools/emu-slot.mjs') : undefined;
 };
+const versionOf = (text) => {
+  const found = /export const PROTOCOL_VERSION = (\d+);/.exec(text);
+  return found ? Number(found[1]) : 0; // a copy without the constant predates it
+};
+// The copy to run: the main one when its version is higher, else undefined (keep own).
+export const chooseCopy = (ownText, mainText) => {
+  if (mainText === undefined) return undefined;
+  return versionOf(mainText) > versionOf(ownText) ? 'main' : undefined;
+};
 export const redirectTarget = (own, main, env = process.env) => {
   if (env.DIGI_EMU_SLOT_SHIM || env.DIGI_EMU_SLOT_DIR || !main) return undefined;
   try {
     if (fs.realpathSync(main) === fs.realpathSync(own)) return undefined;
-    return fs.readFileSync(main, 'utf8') === fs.readFileSync(own, 'utf8') ? undefined : main;
+    return chooseCopy(fs.readFileSync(own, 'utf8'), fs.readFileSync(main, 'utf8')) ? main : undefined;
   } catch {
-    return undefined; // no main copy to defer to
+    return undefined;
   }
 };
 const redirect = (main) => {
-  console.error(`emu-slot: this copy differs from the main worktree's; running ${main} (one code version per clone)`);
+  console.error(
+    `emu-slot: the main worktree's copy has a higher protocol version; running ${main} (one code version per clone)`,
+  );
   const child = spawn(process.execPath, [main, ...process.argv.slice(2)], {
     stdio: 'inherit',
     env: { ...process.env, DIGI_EMU_SLOT_SHIM: '1' },

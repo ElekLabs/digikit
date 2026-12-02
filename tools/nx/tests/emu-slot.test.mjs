@@ -9,6 +9,7 @@ import {
   MAX_OVERTAKE,
   acquire,
   chargeCores,
+  chooseCopy,
   holderFile,
   release,
   selectAdmission,
@@ -290,11 +291,37 @@ describe('selectAdmission', () => {
     });
   });
 
+  it('stops overtaking a ranked waiter that fails the idle check after MAX_OVERTAKE passes', () => {
+    const ranked = (rank, overtaken) => w('ranked', { cores: 6, rank, overtaken });
+    const idle = { idle: 6 }; // ranked needs 4 + 6, small needs 4 + 1
+    for (const rank of [1, 2]) {
+      expect(round([ranked(rank, 0), w('small')], 'small', idle)).toMatchObject({ admit: true, overtaken: ['ranked'] });
+      expect(round([ranked(rank, MAX_OVERTAKE), w('small')], 'small', idle)).toMatchObject({
+        admit: false,
+        decision: { head: 'ranked:t' },
+      });
+    }
+    // an unranked head that fails only the idle check is passed over without limit
+    expect(round([ranked(0, MAX_OVERTAKE), w('small')], 'small', idle).admit).toBe(true);
+  });
+
   it('keeps the merge-slot and run order: the first in the given order that fits wins', () => {
     const waiters = [w('holder', { rank: 2 }), w('other', { priority: 1000 })];
     expect(round(waiters, 'other').decision.head).toBe('holder:t');
     const full = round(waiters, 'other', { inUse: 12 });
     expect(full.decision.reason).toBe('cores 12 in use + 1 > budget 12');
+  });
+});
+
+describe('chooseCopy', () => {
+  const v = (n) => `export const PROTOCOL_VERSION = ${n};`;
+  it('runs the higher version; a tie, a missing or an older main copy keeps the own', () => {
+    expect(chooseCopy(v(1), v(2))).toBe('main');
+    expect(chooseCopy(v(1), 'no constant')).toBeUndefined();
+    expect(chooseCopy(v(2), v(2))).toBeUndefined();
+    expect(chooseCopy(v(3), v(2))).toBeUndefined();
+    expect(chooseCopy(v(1), undefined)).toBeUndefined();
+    expect(chooseCopy('old', v(1))).toBe('main');
   });
 });
 
