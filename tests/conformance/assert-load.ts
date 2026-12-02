@@ -48,7 +48,12 @@ export async function expectModuleLoad(
   ).toEqual(names);
   const entries = await dk.list();
   record(artifacts, 'store', entries);
-  expect(entries.map((entry) => entry.path).sort(), 'the card holds the system package, the module files and the service files they need after the reboot, no strays').toEqual(paths);
+  // a module may keep files of its own in its folder of the store (dk_files: data/<module id>/, a cache it writes after the boot); nothing else
+  const own = `data/${module.id}/`;
+  expect(
+    entries.map((entry) => entry.path).filter((p) => !p.startsWith(own)).sort(),
+    'the card holds the system package, the module files and the service files they need after the reboot, no strays',
+  ).toEqual(paths);
   const packageBytes = fs.readFileSync(systemPackageFile());
   expect(entries.find((entry) => entry.path === SYSTEM_PACKAGE_STORE_PATH), 'the system package is whole').toEqual({
     path: SYSTEM_PACKAGE_STORE_PATH,
