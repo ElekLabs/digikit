@@ -774,6 +774,7 @@ pub struct LimitsMax {
     pub machine_types: u64,
     pub machine_pages: u64,
     pub shortcut_bindings: u64,
+    pub lfo_waves: u64,
 }
 
 /// The value of the `[limits.max]` key `key`.
@@ -791,6 +792,7 @@ fn limits_max_value(m: &LimitsMax, key: &str) -> Option<u64> {
         "machine_types" => m.machine_types,
         "machine_pages" => m.machine_pages,
         "shortcut_bindings" => m.shortcut_bindings,
+        "lfo_waves" => m.lfo_waves,
         _ => return None,
     })
 }
@@ -1530,6 +1532,7 @@ fn rust(sdk: &Sdk) -> String {
         "    pub const SHORTCUT_BINDINGS: usize = {};",
         m.shortcut_bindings
     );
+    let _ = writeln!(s, "    pub const LFO_WAVES: usize = {};", m.lfo_waves);
     let _ = writeln!(s, "    pub const MACHINE_ROWS: usize = {};", m.machine_rows);
     let _ = writeln!(s, "    pub const PARAM_ROWS: usize = {};", m.param_rows);
     let _ = writeln!(s, "    pub const PAGE_ROWS: usize = {};", m.page_rows);

@@ -514,6 +514,7 @@ mod tests {
             dsp_fills: vec![],
             pools: vec![],
             labels: vec![],
+            uses: vec![],
         }
     }
 
@@ -605,6 +606,7 @@ mod tests {
             patches: vec![],
             pools: vec![],
             labels: vec![],
+            uses: vec![],
         };
         let names = |s: crate::dkm::Provided| s.hooks.into_iter().map(|h| h.0).collect::<Vec<_>>();
         let mut default = source.clone();

@@ -78,6 +78,7 @@ pub mod service_decl;
 pub mod service_pools;
 pub mod service_record;
 pub mod service_resource;
+pub mod service_use;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod services;
 #[cfg(not(target_arch = "wasm32"))]

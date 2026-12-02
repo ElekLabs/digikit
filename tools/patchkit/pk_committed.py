@@ -54,8 +54,8 @@ def committed(
 
 
 def uses(per_device: dict[str, dict[str, Any]]) -> dict[str, dict[str, int]]:
-    """The `[uses.<device>]` counts: what each device committed (the runtime builds different rows per device), and `core.arena`, the size of the
-    record block it keeps in the arena (the `records_size` of the `MODULE_COMMIT` event)."""
+    """The `[uses.<device>]` counts: what each device committed (the runtime builds different rows per device), `core.arena`, the size of the
+    record block it keeps in the arena (the `records_size` of the `MODULE_COMMIT` event), and for an effect module the rows its effects take (`fx.param_rows`, `fx.send_rows`)."""
     return {
         dev: {
             **{
@@ -63,8 +63,21 @@ def uses(per_device: dict[str, dict[str, Any]]) -> dict[str, dict[str, int]]:
                 for count, pool in pk_uses_keys.RECORD_COUNTS.items()
             },
             pk_uses_keys.ARENA: int(d["commit"]["size"]),
+            **_fx_rows(d),
         }
         for dev, d in per_device.items()
+    }
+
+
+def _fx_rows(d: dict[str, Any]) -> dict[str, int]:
+    """The `fx.param_rows` and `fx.send_rows` an effect module's `init` declared (`commit_records.ts` reads them from the `MODULE_FX_ROWS` event of the fx service);
+    none for a module that declares no effect page."""
+    rows = d.get("fxRows")
+    if not rows:
+        return {}
+    return {
+        pk_uses_keys.FX_PARAM_ROWS: int(rows["paramRows"]),
+        pk_uses_keys.FX_SEND_ROWS: int(rows["sendRows"]),
     }
 
 

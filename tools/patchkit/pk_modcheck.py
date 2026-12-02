@@ -132,7 +132,9 @@ def commit_stage(mid: str, devices: list[str]) -> bool:
     )
     # The measuring build takes the device limits as its `[uses]`: the loader refuses a module whose tables are absent, zero or lower than what its
     # init declares, so a new or changed module could not be measured with its own numbers. The measured rows replace them below.
-    write_uses(manifest_path, {d: seed_uses(d) for d in devices})
+    # an effect module's rows are measured too: none are claimed while it is measured, so a count kept from an earlier measurement cannot refuse the new one
+    fx_seed = {k: 0 for k in pk_uses_keys.FX_ROWS} if "[[fx]]" in original else {}
+    write_uses(manifest_path, {d: {**seed_uses(d), **fx_seed} for d in devices})
     try:
         per = _measure(mid, devices)
     except BaseException:
@@ -158,7 +160,13 @@ def commit_stage(mid: str, devices: list[str]) -> bool:
     write_uses(
         manifest_path,
         {
-            d: {k: int(kept[d].get(k, 0)) for k in USES_KEYS}
+            d: {
+                k: int(kept[d].get(k, 0))
+                for k in (
+                    *USES_KEYS,
+                    *(f for f in pk_uses_keys.FX_ROWS if f in kept[d]),
+                )
+            }
             for d in devices
             if d not in per and d in kept
         },

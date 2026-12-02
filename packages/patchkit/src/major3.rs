@@ -126,6 +126,11 @@ fn merged_claims(uses: &[((u32, u32), u32)], derived: &[dkheader::Claim]) -> Vec
     out
 }
 
+/// A pool of the `fx` service as the header names it: the hashes of the owner and of the pool name (`[[service.resource]]` of services/fx).
+fn fx_pool(name: &str) -> (u32, u32) {
+    (dkheader::name_hash("fx"), dkheader::name_hash(name))
+}
+
 /// The header table (`dkheader::table`) of a module for `device`: the `[uses]` counts, the machine and effect keys and the keys of the `[[record]]` entries (generic
 /// kinds), grouped by (service, kind). The packer adds the needs of the linked imports.
 pub(crate) fn header_table(
@@ -201,6 +206,8 @@ pub(crate) fn header_table(
             (dkheader::POOL_RECORD_BYTES, u32::from(u.record_bytes)),
             (dkheader::POOL_DSP_COST_VOICE, u.dsp_cost_voice),
             (dkheader::POOL_DSP_COST_FX, u.dsp_cost_fx),
+            (fx_pool("param_rows"), u32::from(u.fx_param_rows)),
+            (fx_pool("send_rows"), u32::from(u.fx_send_rows)),
         ],
         &record_claims(&record_counts),
     );
@@ -436,7 +443,7 @@ mod tests {
             .short
             .clone();
         let m = module(&format!(
-            "[uses.{dev}]\n\"machines.types\" = 1\n\"machines.param_rows\" = 4\n\"machines.page_rows\" = 1\n\"core.arena\" = 560\n\"machines.voice_cost\" = 6239\n[[record]]\nkind = \"lfo_shape\"\nid = \"a\"\n"
+            "[uses.{dev}]\n\"machines.types\" = 1\n\"machines.param_rows\" = 4\n\"machines.page_rows\" = 1\n\"core.arena\" = 560\n\"machines.voice_cost\" = 6239\n\"fx.param_rows\" = 5\n\"fx.send_rows\" = 1\n[[record]]\nkind = \"lfo_shape\"\nid = \"a\"\n"
         ));
         let s = sections(&m, "test/m", &dev, None).unwrap();
         let k = dkheader::PackageHeader::parse(&s.keys).unwrap();
@@ -447,6 +454,9 @@ mod tests {
         assert_eq!(k.claim_of(name("machines"), name("page_rows")), 1);
         assert_eq!(k.claim_of(name("core"), name("arena")), 560);
         assert_eq!(k.claim_of(name("machines"), name("voice_cost")), 6239);
+        // the rows of an effect module's knobs and send knobs are claims on the fx service's pools
+        assert_eq!(k.claim_of(name("fx"), name("param_rows")), 5);
+        assert_eq!(k.claim_of(name("fx"), name("send_rows")), 1);
         // the LFO shape key is a key of the lfo service's shape kind, not of the machines service
         let key = crate::register::record_key("test/m", "a");
         assert!(k.provides_key(name("lfo"), dkheader::KIND_LFO_SHAPE, key));
