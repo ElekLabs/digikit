@@ -170,9 +170,12 @@ export const MERGE_OUTPUTS = outputFiles([...SHARED_BUILT, ...MERGE_BYTES]);
 // through runtime-plan-modules.ts, which imports patchkit.ts.)
 export const PATCHKIT_LIVE = ['tests/regression/runtime/patchkit.ts'].map((file) => `{workspaceRoot}/${file}`);
 export const DEVICE_INPUTS = [...READ_BY_TESTS, ...BUILT_OUTPUTS, ...DEVICE_COMMON];
-// A test whose import closure holds one of these runs `wb transfer`, which loads apps/web/public/patchkit.wasm (the target depends on
-// `patchkit:wasm` and the key holds the wasm).
-export const PATCHKIT_WASM_USERS = ['tests/regression/runtime/transfer-cli.ts'].map(
+// A test whose import closure holds one of these loads apps/web/public/patchkit.wasm: `wb transfer`, or `moduleStorePathOf` (the header decoder; the target
+// depends on `patchkit:wasm` and the key holds the wasm).
+export const PATCHKIT_WASM_USERS = [
+  'tests/regression/runtime/transfer-cli.ts',
+  'packages/test-support/src/module-path.ts',
+].map(
   (file) => `{workspaceRoot}/${file}`,
 );
 
