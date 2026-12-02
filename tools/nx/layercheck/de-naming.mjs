@@ -24,6 +24,14 @@ const ALLOWED = [
     'runtime/core/project.json',
     'test-assembly packs the services it reads; the records list the services a device test loads',
   ],
+  [
+    'runtime/core/scenarios/src/lfo_scenarios.rs',
+    'scenario of a service over the fake tables: it loads the crate under test',
+  ],
+  [
+    'runtime/core/scenarios/src/shortcuts_scenarios.rs',
+    'scenario of a service over the fake tables: it loads the crate under test',
+  ],
   ['runtime/platform/dynfx/project.json', 'runtimeAcceptance modules: the services its device tests load'],
   ['runtime/platform/introblank/project.json', 'runtimeAcceptance modules: the services its device test loads'],
 ];

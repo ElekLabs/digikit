@@ -11,9 +11,8 @@ use dkrt_svc_shortcuts::bindings::Callback;
 use dkrt_svc_shortcuts::builder::ShortcutDef;
 use dkrt_svc_shortcuts::records::lacks_key;
 use dkrt_svc_shortcuts::rule::{at, check_set, BODY_LEN};
-use dkrt_svc_shortcuts::shortcuts::{self, Verdict};
-use dkrt_svc_shortcuts::unwired_keys::UnwiredKeys;
-use dkrt_test_support::{Call, FakeCore};
+use dkrt_svc_shortcuts::shortcuts::Verdict;
+use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::Mutex;
 
 const BASE: u32 = 0x4000;
@@ -21,8 +20,10 @@ const IMAGE: u32 = 0x1000;
 /// The logical keys of these tests: the generated numbers of `[keys] order` (sdk/sdk.toml).
 use dkrt_sdk::keys::{NO as OTHER, TRK, YES};
 
-/// The owner over the fake subscription: nothing here reaches a platform.
-type Shortcuts = shortcuts::Shortcuts<UnwiredKeys>;
+mod support;
+
+/// The owner over a routine that names no code, on a core whose image has `key_subscribers` (`support`).
+use support::Owner as Shortcuts;
 
 /// An address of the module image that stands for a callback (never called here).
 fn code(offset: u32) -> Option<Callback> {
@@ -76,7 +77,7 @@ fn a_profile_without_key_codes_lacks_every_key() {
 }
 
 fn fresh() -> (Shortcuts, FakeCore) {
-    let mut core = FakeCore::new();
+    let mut core = support::core_with_table();
     // a device that has the keys of these tests
     core.device = ALL
         .iter()
@@ -159,7 +160,10 @@ fn the_commit_writes_the_record_with_the_callbacks_as_image_offsets() {
     assert_eq!(bytes.len(), LEN_SHORTCUT as usize);
     assert_eq!(
         (word(&bytes, 0), word(&bytes, 4)),
-        (KIND_SHORTCUT, LEN_SHORTCUT)
+        (
+            dkrt_sdk::records::SERVICE_SHORTCUT,
+            KIND_SHORTCUT << 16 | LEN_SHORTCUT
+        )
     );
     let b = &bytes[8..];
     assert_eq!(&b[at::ID..at::ID + 5], b"hint\0");
@@ -352,13 +356,16 @@ fn a_second_module_with_the_same_keys_loads_with_its_shortcut_disabled_and_a_log
     let (mut s, core) = fresh();
     let rec = one_record(&mut s, &core, &hint());
     assert_eq!(apply(&mut s, &core, 1, &rec), OK);
-    assert!(core.calls().iter().all(|c| !matches!(c, Call::Log { .. })));
+    assert!(core
+        .calls()
+        .iter()
+        .all(|c| !matches!(c, ServiceCall::Log { .. })));
     assert_eq!(apply(&mut s, &core, 2, &rec), OK, "a clash is no refusal");
     let logs: Vec<_> = core
         .calls()
         .into_iter()
         .filter_map(|c| match c {
-            Call::Log { kind, args, .. } => Some((kind, args)),
+            ServiceCall::Log { kind, args, .. } => Some((kind, args)),
             _ => None,
         })
         .collect();
@@ -515,7 +522,7 @@ fn a_binding_with_a_key_the_device_lacks_is_disabled_and_never_keeps_the_pair() 
         core.calls()
             .into_iter()
             .filter_map(|c| match c {
-                Call::Log { kind, args, .. } => Some((kind, args)),
+                ServiceCall::Log { kind, args, .. } => Some((kind, args)),
                 _ => None,
             })
             .collect()
@@ -559,7 +566,7 @@ fn the_records_of_a_module_become_bindings_in_file_order() {
     // the loader walks the consumer's records of the kind, in file order, after its attach
     let sec = section(&bytes, 3);
     let consumer = unsafe { Consumer::of_section(ConsumerId::new(2), sec.as_ptr(), BASE) };
-    for body in consumer.records(KIND_SHORTCUT) {
+    for body in consumer.records(dkrt_sdk::records::SERVICE_SHORTCUT, KIND_SHORTCUT) {
         Records::apply(&mut s, &core, KIND_SHORTCUT, body, &consumer).unwrap();
     }
     let table = s.table();

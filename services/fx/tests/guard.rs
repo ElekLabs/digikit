@@ -9,7 +9,7 @@ use dkrt_sdk::logk;
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::rows::{self, frows};
 use dkrt_test_support::contract::locked;
-use dkrt_test_support::{Call, FakeCore};
+use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::MutexGuard;
 
 const ROW_BYTES: u32 = 4 * FX_ROW_WORDS;
@@ -36,7 +36,7 @@ fn logs(core: &FakeCore) -> Vec<(u16, u16, [u32; 5])> {
     core.calls()
         .iter()
         .filter_map(|c| match c {
-            Call::Log { kind, flags, args } => Some((*kind, *flags, *args)),
+            ServiceCall::Log { kind, flags, args } => Some((*kind, *flags, *args)),
             _ => None,
         })
         .collect()
@@ -238,12 +238,12 @@ fn section(n: u32, state: u32) -> (Vec<u8>, DspSec) {
     }
     // the descriptor at image offset 0x20 (little endian words)
     let d = (image_off + 0x20) as usize;
-    let words = [FX_DESC_MAGIC, dkneeds::fx::DK_FX_V1, 0, state];
+    let words = [FX_DESC_MAGIC, dkheader::fx::DK_FX_V1, 0, state];
     for (k, at) in [
-        dkneeds::fx::DK_FX_DESC_MAGIC,
-        dkneeds::fx::DK_FX_DESC_CONTRACT,
-        dkneeds::fx::DK_FX_DESC_N_PARAMS,
-        dkneeds::fx::DK_FX_DESC_STATE_BYTES,
+        dkheader::fx::DK_FX_DESC_MAGIC,
+        dkheader::fx::DK_FX_DESC_CONTRACT,
+        dkheader::fx::DK_FX_DESC_N_PARAMS,
+        dkheader::fx::DK_FX_DESC_STATE_BYTES,
     ]
     .iter()
     .enumerate()
@@ -332,7 +332,7 @@ fn without_the_table_of_the_effect_chain_the_service_has_no_rows_and_no_slot() {
     unsafe { assert!(dkrt_svc_fx::dsp::dynfx(&core).is_null()) };
     core.device = 1;
     unsafe { assert!(!dkrt_svc_fx::dsp::dynfx(&core).is_null()) };
-    let hash = dkneeds::keys::name_hash("dynfx_info");
+    let hash = dkheader::name_hash("dynfx_info");
     core.info_tables
         .iter_mut()
         .find(|(h, _)| *h == hash)

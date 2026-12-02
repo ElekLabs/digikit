@@ -1,7 +1,7 @@
 //! The package loader's dispatch for provider-owned processor programs.
 
 use super::*;
-use dkneeds::peer_voice::{self, Voice};
+use dkheader::peer_voice::{self, Voice};
 use dkrt_abi::provider::ProviderHandle;
 
 #[derive(Clone, Copy)]
@@ -115,7 +115,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         let table = services();
         let row = provider(table, kind, 0)?;
-        if !Keys::parse(keys)
+        if !PackageHeader::parse(keys)
             .map_err(|_| E_FORMAT)?
             .needs()
             .any(|n| n.hard && n.service == row.name())

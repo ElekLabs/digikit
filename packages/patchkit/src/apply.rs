@@ -54,6 +54,9 @@ pub struct Plan {
     /// The entries of the image's info table (`dkrt_info_table`), with the words of each data entry as the image holds them
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub info: Vec<PlanInfo>,
+    /// The platform tables of the image: each descriptor with the bytes its columns span (`platform_tables`)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tables: Vec<crate::platform_tables::PlanTable>,
     /// P4: hooks
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hooks: Vec<prim::PlanHook>,
@@ -668,6 +671,19 @@ fn placed_words(chunks: &[Chunk], addr: u64) -> Vec<u32> {
         .take(INFO_WORDS)
         .map(|w| u32::from_be_bytes([w[0], w[1], w[2], w[3]]))
         .collect()
+}
+
+/// `len` bytes at `addr` in the ColdFire chunks of the plan, or `None` when no chunk holds them whole (bss reads as zero).
+fn chunk_bytes(chunks: &[Chunk], addr: u64, len: usize) -> Option<Vec<u8>> {
+    let c = chunks.iter().find(|c| {
+        c.cpu == CF && c.addr <= addr && addr + len as u64 <= c.addr + c.image.len() as u64 + c.bss
+    })?;
+    let at = (addr - c.addr) as usize;
+    Some(
+        (at..at + len)
+            .map(|i| c.image.get(i).copied().unwrap_or(0))
+            .collect(),
+    )
 }
 
 /// An in-place change of firmware bytes.
@@ -1483,6 +1499,24 @@ pub fn apply_with(
                 .map(move |i| (m, i))
         })
         .collect();
+    // The platform tables of the modules on this device, sized by the device's [limits], and the platform modules applied (`tables` and `platform_set` of the info table)
+    let device_info = crate::devdata::by_short(&dev);
+    let planned_tables = crate::platform_tables::plan(
+        order.iter().map(|id| lib.get(id).unwrap()).flat_map(|m| {
+            m.manifest
+                .table
+                .iter()
+                .filter(|t| on(&t.devices, &dev))
+                .map(move |t| (m.tag(), t))
+        }),
+        &|k| device_info.and_then(|d| d.limit_of(k)),
+    )?;
+    let platform_set: Vec<(&str, &str)> = order
+        .iter()
+        .map(|id| lib.get(id).unwrap())
+        .filter(|m| m.manifest.module.role == Some(crate::module::ModuleRole::Adapter))
+        .map(|m| (m.id(), m.manifest.module.version.as_str()))
+        .collect();
     // The runtime needs `fw_id` to match its port file even when no adapter declares an entry. Keep the existing owner for tables with adapter entries.
     let info_owner = slot_defs
         .first()
@@ -1498,11 +1532,13 @@ pub fn apply_with(
     let n_info = slot_defs.iter().map(|(_, d)| d.len()).sum::<usize>()
         + dsp_slots.len()
         + info_defs.len()
+        + usize::from(!planned_tables.is_empty())
+        + usize::from(!platform_set.is_empty())
         + usize::from(info_owner.is_some());
-    if n_info > dkneeds::INFO_MAX as usize {
+    if n_info > dkheader::INFO_MAX as usize {
         return Err(err!(
             "{n_info} [[slot]] and [[info]] entries (with fw_id) on {dev}, over the {} of `[limits.format] info_max`",
-            dkneeds::INFO_MAX
+            dkheader::INFO_MAX
         ));
     }
     {
@@ -1520,9 +1556,19 @@ pub fn apply_with(
                     .iter()
                     .map(|(m, i)| (m.id().to_string(), i.name.as_str())),
             )
-            .chain(info_owner.map(|_| ("patchkit".to_string(), FW_ID_ENTRY)));
+            .chain(info_owner.map(|_| ("patchkit".to_string(), FW_ID_ENTRY)))
+            .chain(
+                (!planned_tables.is_empty())
+                    .then(|| ("patchkit".to_string(), crate::platform_tables::TABLES_ENTRY)),
+            )
+            .chain((!platform_set.is_empty()).then(|| {
+                (
+                    "patchkit".to_string(),
+                    crate::platform_tables::PLATFORM_SET_ENTRY,
+                )
+            }));
         for (owner, name) in names {
-            let h = dkneeds::keys::name_hash(name);
+            let h = dkheader::name_hash(name);
             if let Some((_, other)) = seen.iter().find(|(x, _)| *x == h) {
                 return Err(err!(
                     "two entries of the info table have the name hash {h:#010x}: {other} and {owner}: {name}"
@@ -1668,6 +1714,10 @@ pub fn apply_with(
         cpu: &'static str,
         addr: u64,
         fw_id_addr: u64,
+        /// The descriptor of each planned table (its row-state reserve follows it), the `tables` entry and the `platform_set` entry
+        tables_at: Vec<u64>,
+        tables_entry_at: u64,
+        platform_set_at: u64,
     }
     let info_table = if let Some(owner) = info_owner {
         let region = slot_defs
@@ -1683,12 +1733,54 @@ pub fn apply_with(
             "the info table",
         )?;
         let (fw_id_addr, _) = take_region(&mut allocs, port, &region, 8, 4, "fw_id")?;
+        let mut tables_at = vec![];
+        for t in &planned_tables {
+            let who = format!("{}: table {}", t.owner, t.def.name);
+            let (at, _) = take_region(
+                &mut allocs,
+                port,
+                &region,
+                t.desc_bytes() + t.state_bytes(),
+                4,
+                &who,
+            )?;
+            tables_at.push(at);
+        }
+        let tables_entry_at = if planned_tables.is_empty() {
+            0
+        } else {
+            take_region(
+                &mut allocs,
+                port,
+                &region,
+                4 + 4 * planned_tables.len(),
+                4,
+                "the tables entry",
+            )?
+            .0
+        };
+        let platform_set_at = if platform_set.is_empty() {
+            0
+        } else {
+            take_region(
+                &mut allocs,
+                port,
+                &region,
+                4 + 8 * platform_set.len(),
+                4,
+                "the platform_set entry",
+            )?
+            .0
+        };
         Some(InfoTable {
             owner,
             region,
             cpu,
             addr,
             fw_id_addr,
+            tables_at,
+            tables_entry_at,
+            platform_set_at,
         })
     } else {
         None
@@ -1823,8 +1915,11 @@ pub fn apply_with(
 
     // Bytes of the primitives' memory: registry tables, copied sections with appended rows, hook tails.
     let mut plan_regs: Vec<prim::PlanRegistry> = vec![];
+    // address -> (bytes of copied stock before the appended rows, bytes per row) of each section that appends rows
+    let mut row_sections: BTreeMap<u64, (usize, usize)> = BTreeMap::new();
     let mut plan_secs: Vec<prim::PlanSection> = vec![];
     let mut info_plan: Vec<PlanInfo> = vec![];
+    let mut tables_plan: Vec<crate::platform_tables::PlanTable> = vec![];
     {
         let anchor_fn = |n: &str| port.anchor(n).map(|a| anchor_value(a) as i64);
         let image_fn = |n: &str, off: i64, w: u8| image_read(&mem, port, n, off, w);
@@ -1881,6 +1976,7 @@ pub fn apply_with(
                     })
                     .collect(),
             });
+            row_sections.insert(addr, (0, r.row_size));
             chunks.push(Chunk {
                 owner: r.owner.tag(),
                 cpu,
@@ -1927,6 +2023,13 @@ pub fn apply_with(
                 copied: sp.copied.len() as u64,
                 appended_rows: rows,
             });
+            if let Some(ap) = &s.def.append {
+                let mut row = 0;
+                for x in &ap.row {
+                    row += prim::word_spec(&x.text())?.0;
+                }
+                row_sections.insert(addr, (sp.copied.len(), row));
+            }
             chunks.push(Chunk {
                 owner: s.owner.tag(),
                 cpu,
@@ -1957,7 +2060,7 @@ pub fn apply_with(
             for (si, (_, defs)) in slot_defs.iter().enumerate() {
                 for (i, d) in defs.iter().enumerate() {
                     entries.push((
-                        dkneeds::keys::name_hash(&d.name),
+                        dkheader::name_hash(&d.name),
                         (slot_at[si].0 + 4 * i as u64) as u32,
                         prim::INFO_KIND_SLOT,
                     ));
@@ -1976,12 +2079,79 @@ pub fn apply_with(
                 bss: 0,
                 what: "the firmware id (fw_id of the info table)".into(),
             });
-            for (_, s, at) in &dsp_slots {
+            // The platform tables: each descriptor with its zeroed row-state reserve behind it, then the two entries that list them
+            if !planned_tables.is_empty() {
+                let eval = |src: &str| crate::expr::eval_str(src, &scope);
+                for (t, at) in planned_tables.iter().zip(&table.tables_at) {
+                    let (bytes, mut rec) = crate::platform_tables::build(t, *at, &eval)?;
+                    for c in &mut rec.columns {
+                        if let Some((addr, len)) = c.span(rec.capacity) {
+                            let image = chunk_bytes(&chunks, addr, len).ok_or_else(|| {
+                                err!(
+                                    "{}: table {}: the column at {addr:#x} ({len} bytes) is not in the image",
+                                    t.owner,
+                                    t.def.name
+                                )
+                            })?;
+                            c.span_addr = addr;
+                            c.span_hex = crate::platform_tables::hex(&image);
+                        }
+                    }
+                    tables_plan.push(rec);
+                    chunks.push(Chunk {
+                        owner: t.owner.clone(),
+                        cpu: table.cpu,
+                        region: table.region.clone(),
+                        addr: *at,
+                        image: pad(bytes, table.cpu),
+                        code: vec![],
+                        bss: t.state_bytes() as u64,
+                        what: format!("table descriptor {}", t.def.name),
+                    });
+                }
+                chunks.push(Chunk {
+                    owner: table.owner.tag(),
+                    cpu: table.cpu,
+                    region: table.region.clone(),
+                    addr: table.tables_entry_at,
+                    image: pad(
+                        crate::platform_tables::tables_block(&table.tables_at),
+                        table.cpu,
+                    ),
+                    code: vec![],
+                    bss: 0,
+                    what: "the tables entry of the info table".into(),
+                });
                 entries.push((
-                    dkneeds::keys::name_hash(&s.name),
-                    *at,
-                    prim::INFO_KIND_DSP_SLOT,
+                    dkheader::name_hash(crate::platform_tables::TABLES_ENTRY),
+                    table.tables_entry_at as u32,
+                    prim::INFO_KIND_DATA,
                 ));
+                names.push(crate::platform_tables::TABLES_ENTRY.to_string());
+            }
+            if !platform_set.is_empty() {
+                chunks.push(Chunk {
+                    owner: table.owner.tag(),
+                    cpu: table.cpu,
+                    region: table.region.clone(),
+                    addr: table.platform_set_at,
+                    image: pad(
+                        crate::platform_tables::platform_set_block(&platform_set),
+                        table.cpu,
+                    ),
+                    code: vec![],
+                    bss: 0,
+                    what: "the platform_set entry of the info table".into(),
+                });
+                entries.push((
+                    dkheader::name_hash(crate::platform_tables::PLATFORM_SET_ENTRY),
+                    table.platform_set_at as u32,
+                    prim::INFO_KIND_DATA,
+                ));
+                names.push(crate::platform_tables::PLATFORM_SET_ENTRY.to_string());
+            }
+            for (_, s, at) in &dsp_slots {
+                entries.push((dkheader::name_hash(&s.name), *at, prim::INFO_KIND_DSP_SLOT));
                 names.push(s.name.clone());
             }
             for (m, inf) in &info_defs {
@@ -1995,11 +2165,11 @@ pub fn apply_with(
                         inf.name
                     )
                 })?;
-                entries.push((dkneeds::keys::name_hash(&inf.name), v, prim::INFO_KIND_DATA));
+                entries.push((dkheader::name_hash(&inf.name), v, prim::INFO_KIND_DATA));
                 names.push(inf.name.clone());
             }
             entries.push((
-                dkneeds::keys::name_hash(FW_ID_ENTRY),
+                dkheader::name_hash(FW_ID_ENTRY),
                 table.fw_id_addr as u32,
                 prim::INFO_KIND_DATA,
             ));
@@ -2331,9 +2501,9 @@ pub fn apply_with(
         });
     }
     // Placed objects: DSP blocks, flash-cave code, and the expansion segment chain.
-    let mut segs: Vec<(u64, Vec<u8>, u64)> = vec![]; // dest, payload, bss
+    let mut segs: Vec<crate::boot_fill::Seg> = vec![];
     if opts.record && in_expansion {
-        segs.push((rec_addr, rec_bytes.clone(), 0));
+        segs.push(crate::boot_fill::Seg::data(rec_addr, rec_bytes.clone(), 0));
     }
     for c in &chunks {
         match (c.cpu, c.region.as_str()) {
@@ -2358,7 +2528,13 @@ pub fn apply_with(
             (_, "cf.expansion") => {
                 let mut img = c.image.clone();
                 img.resize(img.len().div_ceil(4) * 4, 0);
-                segs.push((c.addr, img, c.bss));
+                match row_sections.get(&c.addr) {
+                    // appended rows: the long runs of identical (free) rows are built at boot, not stored
+                    Some(&(from, row)) if c.bss == 0 => {
+                        segs.extend(crate::boot_fill::split(c.addr, &img, from, row))
+                    }
+                    _ => segs.push(crate::boot_fill::Seg::data(c.addr, img, c.bss)),
+                }
             }
             (_, r) => return Err(err!("{}: no placement rule for region {r}", c.owner)),
         }
@@ -2407,17 +2583,14 @@ pub fn apply_with(
         // where the id field lies in MAIN OS once the segments are appended (its symbol's address inside a segment payload)
         let id_addr = globals.get(crate::imageid::SYMBOL).copied();
         let mut id_at = None;
-        for (dest, payload, bss) in &segs {
-            mem.main
-                .extend_from_slice(&(payload.len() as u32).to_be_bytes());
-            mem.main.extend_from_slice(&(*dest as u32).to_be_bytes());
-            mem.main.extend_from_slice(&(*bss as u32).to_be_bytes());
-            if let Some(a) = id_addr
+        for seg in &segs {
+            if let crate::boot_fill::Seg::Data { dest, payload, .. } = seg
+                && let Some(a) = id_addr
                 && (*dest..*dest + payload.len() as u64).contains(&a)
             {
-                id_at = Some(mem.main.len() + (a - dest) as usize);
+                id_at = Some(mem.main.len() + 12 + (a - dest) as usize);
             }
-            mem.main.extend_from_slice(payload);
+            seg.encode(&mut mem.main);
         }
         mem.main.extend_from_slice(&u32::MAX.to_be_bytes());
         mem.main_dirty = true;
@@ -2519,6 +2692,7 @@ pub fn apply_with(
         registries: plan_regs,
         sections: plan_secs,
         info: info_plan,
+        tables: tables_plan,
         hooks: plan_hooks,
         disabled: order
             .iter()

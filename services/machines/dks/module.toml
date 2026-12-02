@@ -10,7 +10,7 @@ type = "raw"
 author = "digikit"
 status = "experimental"
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
-summary = "The machines service of the runtime as a service file: machine types, parameters, pages, page clicks and native pages; it owns their record kinds, exports dk_param_get, dk_param_set and the builder calls of the machines and takes the hooks of the machine framework"
+summary = "The machines service of the runtime as a service file: machine types, parameters, pages, page clicks and native pages; it owns their record kinds, exports dk_machine_param_get, dk_machine_param_set and the builder calls of the machines and takes the hooks of the machine framework"
 requires = ["core/rows"]
 conflicts = []
 
@@ -18,6 +18,76 @@ conflicts = []
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
+
+# What the service owns (docs/plans/extensibility.md section 6): its record kinds and its pools. `patchkit gen` writes the kind tables of the SDK and the catalogue
+# from these lines; the packer writes the pools into the file's header table and derives the claims of a module from its records.
+[[service.record]]
+name = "param"
+kind = 1
+len = 0x50
+claims = { param_rows = 1 }
+
+[[service.record]]
+name = "machine"
+kind = 2
+len = 0x6c
+claims = { types = 1, voice_rows = 1 }
+
+[[service.record]]
+name = "page"
+kind = 3
+len = 0x60
+claims = { page_rows = 1 }
+
+[[service.record]]
+name = "action"
+kind = 4
+len = 0x10
+
+[[service.record]]
+name = "native_page"
+kind = 5
+len = 0x90
+
+[[service.record]]
+name = "native_page_v2"
+kind = 6
+len = 0x98
+
+[[service.resource]]
+name = "types"          # run-time machine types (registry machine rows)
+limit = "profile:machine_rows"
+limit_kind = "budget"
+label = "MACH"
+unit = "types"
+
+[[service.resource]]
+name = "param_rows"     # parameter rows core/rows reserves for the machines (the rows of the platform table machine_param_rows)
+limit = "table:machine_param_rows"
+limit_kind = "budget"
+label = "PARM"
+unit = "rows"
+
+[[service.resource]]
+name = "page_rows"      # page rows core/rows reserves (the rows of the platform table page_rows; a device without the table has none)
+limit = "table:page_rows"
+limit_kind = "budget"
+label = "PAGE"
+unit = "rows"
+
+[[service.resource]]
+name = "voice_rows"     # DSP voice rows
+limit = "profile:machine_rows"
+limit_kind = "budget"
+label = "VOIC"
+unit = "rows"
+
+[[service.resource]]
+name = "voice_cost"     # DSP instructions per block of one voice: the largest of the machines counts for every voice
+aggregate = "max"
+scale = "profile:dsp_voices"
+draws_from = "core.dsp_cost"
+unit = "instructions"
 
 # The hooks it takes (ports/fw/machine.toml and page.toml), for each device that has them. They have no `handler`: each is a routine of this file that runs in place of the
 # stock instructions at the site and continues in the stock code through the table `DKRT_MF_TAB` (the registry words of `rows_info` of core/rows) (the port file makes the site jump straight to the entry).
@@ -38,17 +108,12 @@ name = "cf.machine.hook.srcpage"
 entry = "mf_srcpage"
 devices = ["dt2"]
 
+# The machine list getter (both devices): the whole function is replaced by the service's, which builds the list from the stock order and the rows, leaving out the reserved machine rows that
+# no module has filled, in a buffer of the firmware's allocator (`cf.mem.fn.new`).
 [[hook]]
-name = "cf.machine.hook.list_rank_insert"
-entry = "mf_rank"
-devices = ["dt2"]
-
-# The machine list getter's copy: a device whose getter has a call and a store after it replaces them (a hook); the other points its `jsr` at the service's copy (a patch, below). Both leave out the reserved
-# machine rows that no module has filled.
-[[hook]]
-name = "cf.machine.hook.list.copy_call"
-entry = "mf_copy"
-devices = ["dn2"]
+name = "cf.machine.hook.list.getter"
+entry = "mf_list_getter"
+devices = ["dt2", "dn2"]
 
 [[hook]]
 name = "cf.page.hook.source_draw"
@@ -127,27 +192,6 @@ entry = "_dv_run"
 space = "dsp"
 devices = ["dn2"]
 
-# The patches of the machine list builder (ports/fw/machine.toml): `start` builds the list and `Machines::list_*` give the bytes.
-[[patch]]
-name = "cf.machine.hook.patch_list_alloc"
-devices = ["dt2", "dn2"]
-
-[[patch]]
-name = "cf.machine.hook.patch_list_vector_end"
-devices = ["dt2", "dn2"]
-
-[[patch]]
-name = "cf.machine.hook.patch_list_buffer_end"
-devices = ["dt2", "dn2"]
-
-[[patch]]
-name = "cf.machine.hook.patch_list_buffer"
-devices = ["dt2", "dn2"]
-
-[[patch]]
-name = "cf.machine.hook.patch_list_copy"
-devices = ["dt2"]
-
 [[gen]]
 kind = "sharc-adapter"
 path = "build/gen/adapter-{dev}.inc"
@@ -183,8 +227,6 @@ mf_x_typearg = "hook.cf.machine.hook.param_code.args.exit.1"
 mf_x_sp_stock = "hook.cf.machine.hook.srcpage.exit.1"
 mf_x_sp_alt = "hook.cf.machine.hook.srcpage.exit.2"
 mf_spt = "cf.machine.fn.current_track_type"
-mf_x_rank = "hook.cf.machine.hook.list_rank_insert.tail"
-mf_x_copy = "hook.cf.machine.hook.list.copy_call.exit"
 mf_x_g_next = "hook.cf.machine.hook.group.exit"
 mf_x_g_taken = "hook.cf.machine.hook.group.exit.1"
 mf_ret_tm0 = "hook.cf.machine.hook.type_page.count.ret"

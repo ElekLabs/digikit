@@ -1,4 +1,4 @@
-//! The payload part of a package's attach and detach walks (`ProviderHost::attach` and `detach` of the runtime's host). The records are applied first (`package_attach`), then each payload
+//! The payload part of a package's attach and detach walks (`PackageCode::attach` and `detach` of the runtime's host). The records are applied first (`package_attach`), then each payload
 //! of the package's header table goes to the service that owns it (`Payloads::install`, the owner is a hard need, so a row of the package's services). A service may answer
 //! `Pending`: the walk is not over and the manager calls `attach` again on a later UI pass.
 //!
@@ -9,7 +9,7 @@
 //! refusal once all are done, so the manager sees an `Err` only when nothing is left attached.
 use super::package::Flight;
 use super::*;
-use dkneeds::keys::MAX_PAYLOADS;
+use dkheader::MAX_PAYLOADS;
 use dkrt_abi::provider::Step;
 
 /// Where the attach walk of one package stands.
@@ -48,8 +48,8 @@ fn core_ptr() -> *const core::ffi::c_void {
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The payload items of package `id`'s kept header table; `None` when it has none (or no table).
-    fn package_payloads(&self, id: PackageId) -> Option<Keys<'_>> {
-        let keys = Keys::parse(self.package_table(id)?).ok()?;
+    fn package_payloads(&self, id: PackageId) -> Option<PackageHeader<'_>> {
+        let keys = PackageHeader::parse(self.package_table(id)?).ok()?;
         (keys.payload_count() != 0).then_some(keys)
     }
 
@@ -144,7 +144,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         &mut self,
         consumer: PackageId,
         services: &[PackageId],
-        p: &dkneeds::keys::Payload,
+        p: &dkheader::Payload,
         body: Option<&[u8]>,
     ) -> Result<Step, i32> {
         let row = crate::package::provider_rows::walk_rows(services)

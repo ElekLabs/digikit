@@ -3,6 +3,7 @@
 //! unloads whole modules and compares the rows (the contract suite); the tests here cover the single handlers.
 use dkrt_abi::fw::Fw;
 use dkrt_abi::mem::FwMem;
+use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::{Consumer, ConsumerId, Describe, DspPart, Provider, Records, Ticker};
 use dkrt_abi::service::*;
 use dkrt_sdk::records::*;
@@ -11,7 +12,8 @@ use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::records::*;
 use dkrt_svc_machines::slots;
 use dkrt_svc_rows::rows_info::w;
-use dkrt_test_support::{Call, FakeCore, FakeFw};
+use dkrt_svc_rows::{RowTable, MACHINE};
+use dkrt_test_support::{FakeCore, FakeFw, ServiceCall, SERVICE_PACKAGE};
 use std::sync::Mutex;
 use std::vec::Vec;
 
@@ -26,7 +28,18 @@ const BASE: u32 = 0x4000;
 
 /// The words of `rows_info` that the parameter, action and native page parts read; no page rows (`PG_ROWS` 0).
 fn table() -> Vec<u32> {
-    let mut t = std::vec![0u32; 96];
+    let mut t = std::vec![0u32; w::WORDS];
+    // the machine rows of core/rows (64 bytes: the descriptor fields, the clone, position, own_dsp and the two names), from type 0
+    t[w::M_ROWS] = 0x30_0000;
+    t[w::M_ROW_SIZE] = 64;
+    t[w::O_LONG] = 0;
+    t[w::O_SHORT] = 4;
+    t[w::O_F0] = 8;
+    t[w::O_CLONE] = 44;
+    t[w::O_POS] = 48;
+    t[w::O_OWN] = 52;
+    t[w::O_NAME] = 56;
+    t[w::O_SNAME] = 60;
     t[w::M_DYN_N] = 8;
     t[w::P_FIRST] = P_FIRST;
     t[w::P_DYN0] = P_DYN0;
@@ -57,8 +70,27 @@ fn row_words(core: &FakeCore, code: u32) -> [u32; 3] {
 fn core() -> FakeCore {
     let mut c = FakeCore::new();
     c.set_rows_info(table());
+    c.place_param_blocks(dkrt_svc_rows::image_tables);
     c.device = dkrt_abi::profiles::DT2.id;
     c
+}
+
+/// The machine-type table as the service opens it in its start: it is the one owner of who leases each machine row.
+fn types(core: &FakeCore) -> RowTable {
+    core.as_service(|| RowTable::open(core, dkrt_svc_rows::TYPES).unwrap())
+}
+
+/// Machine row `k` is leased to module record `owner` - 1 (0: it is given back), as a loaded module's `apply` and `remove` leave it.
+fn own(core: &FakeCore, types: &RowTable, k: usize, owner: u8) {
+    let at = types.first() + k as u32;
+    if owner == 0 {
+        types.release(core, at);
+    } else {
+        types
+            .add_at(core, at, owner, at, &[0u8; 64])
+            .expect("a free machine row");
+    }
+    dkrt_svc_machines::records::publish(core, types);
 }
 
 /// The first run-time machine type of the device the fake core stands for.
@@ -116,8 +148,8 @@ fn section(records: &[(u32, Vec<u8>)]) -> Vec<u8> {
     put(&mut s, 12, records.len() as u32);
     for (kind, body) in records {
         let mut r = std::vec![0u8; 8];
-        put(&mut r, 0, *kind);
-        put(&mut r, 4, body.len() as u32 + 8);
+        put(&mut r, 0, dkrt_sdk::records::SERVICE_MACHINE);
+        put(&mut r, 4, (*kind << 16) | (body.len() as u32 + 8));
         s.extend_from_slice(&r);
         s.extend_from_slice(body);
     }
@@ -132,7 +164,11 @@ fn check_ctx(reg: &[u8]) -> CheckCtx {
 }
 
 fn run_check(core: &FakeCore, step: u32, reg: &[u8]) -> i32 {
-    Records::check(&mut Machines::new(), core, step, &check_ctx(reg))
+    let mut owner = Machines::new();
+    owner.bind_params_for_test(
+        core.as_service(|| RowTable::open(core, MACHINE).unwrap_or(RowTable::CLOSED)),
+    );
+    Records::check(&mut owner, core, step, &check_ctx(reg))
         .err()
         .unwrap_or(OK)
 }
@@ -144,6 +180,9 @@ fn consumer(reg: &[u8]) -> Consumer<'_> {
 
 /// `Provider::attach` of the owner over section `reg`: 0 or the refusal.
 fn attach(owner: &mut Machines, core: &FakeCore, reg: &[u8]) -> i32 {
+    owner.bind_params_for_test(
+        core.as_service(|| RowTable::open(core, MACHINE).unwrap_or(RowTable::CLOSED)),
+    );
     Provider::attach(owner, core, &consumer(reg))
         .err()
         .unwrap_or(OK)
@@ -248,6 +287,7 @@ fn a_table_with_more_rows_than_the_state_has_or_no_table_refuses_the_records_tha
     assert_eq!(attach(&mut Machines::new(), &core, &section(&[])), OK);
     // a table that fits
     core.set_rows_info(table());
+    core.place_param_blocks(dkrt_svc_rows::image_tables);
     assert_eq!(run_check(&core, check_step::COUNTS, &reg), OK);
     // a table that says more parameter rows than the state has
     let mut inf = table();
@@ -270,25 +310,41 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
     // the parameters sit in the first free rows, with their ranges and the owner
     assert_eq!(row_words(&core, P_DYN0), [0, 255, 17]);
     assert_eq!(row_words(&core, P_DYN0 + 1), [-64i32 as u32, 63, 0]);
-    assert_eq!(&owner.reg().param_owner[..3], [OWNER, OWNER, 0]);
+    assert_eq!(
+        owner.reg().params.consumers::<_, 3>(&core),
+        [OWNER, OWNER, 0]
+    );
     assert_eq!(
         Describe::cap(&*owner, &core, dkrt_sdk::proto::CAPK_PARAM_ROWS),
         Some((16, 2))
     );
     // the first parameter has no action: the stock click, nothing is queued
-    assert_eq!(&owner.reg().param_owner[..3], [OWNER, OWNER, 0]);
+    assert_eq!(
+        owner.reg().params.consumers::<_, 3>(&core),
+        [OWNER, OWNER, 0]
+    );
     assert_eq!(click(&mut owner, &core, P_DYN0 as i32, 6, 1).callback, 0);
     // a click on the second parameter queues the callback at the module's load address plus its image offset
     let p = click(&mut owner, &core, (P_DYN0 + 1) as i32, 6, 0);
     assert_eq!((p.callback, p.track, p.code), (BASE + 8, 6, P_DYN0 + 1));
     assert_eq!(
-        slots::click_context(&core, &owner.reg().param_owner, &p).map(|c| c.owner),
+        slots::click_context(
+            &core,
+            &owner
+                .reg()
+                .params
+                .consumers::<_, { limits::PARAM_ROWS }>(&core),
+            &p
+        )
+        .map(|c| c.owner),
         Some(OWNER)
     );
     // remove: the rows are free, the action is disarmed and the queued click of the unloaded module is dropped
     core.calls.borrow_mut().clear();
     Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
-    assert_eq!(&owner.reg().param_owner[..3], [0, 0, 0]);
+    // the lifecycle vacates the stopped module's rows after its detach
+    core.tables().vacate(PackageId(OWNER - 1), false);
+    assert_eq!(owner.reg().params.consumers::<_, 3>(&core), [0, 0, 0]);
     assert_eq!(
         (row_words(&core, P_DYN0), row_words(&core, P_DYN0 + 1)),
         ([0, 0, 0], [0, 0, 0]),
@@ -351,7 +407,10 @@ fn a_native_page_record_registers_its_page_in_the_owner_and_other_kinds_do_nothi
         E_FORMAT
     );
     // an image without the table `machines_info` does not matter to a native page any more: no call of the image is made
-    assert!(core.calls().iter().all(|c| !matches!(c, Call::Fw { .. })));
+    assert!(core
+        .calls()
+        .iter()
+        .all(|c| !matches!(c, ServiceCall::Fw { .. })));
 }
 
 #[test]
@@ -359,7 +418,6 @@ fn the_capacity_counts_need_a_registry_and_the_ui_pass_runs_the_click_last() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut core = FakeCore::new();
     let mut owner = Box::new(Machines::new());
-    clear_mach_owners(&core); // other tests leave rows owned in the shared cell
     for kind in [
         dkrt_sdk::proto::CAPK_MACHINE_ROWS,
         dkrt_sdk::proto::CAPK_PARAM_ROWS,
@@ -393,15 +451,15 @@ fn the_capacity_counts_need_a_registry_and_the_ui_pass_runs_the_click_last() {
 fn the_machine_types_of_a_module_are_its_machine_rows_in_type_order() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = core();
-    set_mach_owner(&core, 1, 4);
-    set_mach_owner(&core, 5, 4);
-    set_mach_owner(&core, 2, 9);
+    let types = types(&core);
+    own(&core, &types, 1, 4);
+    own(&core, &types, 5, 4);
+    own(&core, &types, 2, 9);
     let mut out = [0u8; limits::MACHINE_ROWS];
     let first = first_type() as u8;
-    assert_eq!(types_of(&core, 4, &mut out), 2);
+    assert_eq!(types_of(&core, &types, 4, &mut out), 2);
     assert_eq!(&out[..2], [first + 1, first + 5]);
-    assert_eq!(types_of(&core, 7, &mut out), 0);
-    clear_mach_owners(&core);
+    assert_eq!(types_of(&core, &types, 7, &mut out), 0);
 }
 
 #[test]
@@ -410,17 +468,18 @@ fn the_machines_of_a_module_are_its_rows_its_types_and_the_guard_counts_for_them
     let _tl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _lock = dkrt_test_support::contract::locked();
     let core = core();
+    let types = types(&core);
     dkrt_svc_machines::rows::reset();
     let first = first_type();
     // module record 1 (owner 2) has a machine row (type first + 3) and a voice row of another type (a DSP-only machine) and one of the type of its machine row
-    set_mach_owner(&core, 3, 2);
+    own(&core, &types, 3, 2);
     let v = dkrt_svc_machines::rows::vrows();
     for (k, t) in [(0usize, first + 3), (1, 0x1e)] {
         v.row_owner[k] = 2;
         v.row_type[k] = t;
     }
     v.mod_rows[1] = 0b11;
-    dkrt_svc_machines::records::publish(&core);
+    dkrt_svc_machines::records::publish(&core, &types);
     let m = dkrt_svc_machines::records::module_info(&core, 2);
     assert_eq!(
         (m.rows, m.nt, m.types[0], m.types[1]),
@@ -445,9 +504,8 @@ fn the_machines_of_a_module_are_its_rows_its_types_and_the_guard_counts_for_them
         v.row_owner[k] = 2;
         v.row_type[k] = 0x40 + k as u32;
     }
-    dkrt_svc_machines::records::publish(&core);
+    dkrt_svc_machines::records::publish(&core, &types);
     assert_eq!(dkrt_svc_machines::records::module_info(&core, 2).nt, 8);
-    set_mach_owner(&core, 3, 0);
     dkrt_svc_machines::rows::reset();
 }
 
@@ -459,6 +517,7 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     let _tl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _lock = dkrt_test_support::contract::locked();
     let core = core();
+    let types = types(&core);
     dkrt_svc_machines::rows::reset();
     let first = first_type();
     let words = |who: u8| {
@@ -469,14 +528,14 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     };
     assert_eq!(words(2), Vec::<u32>::new(), "nothing loaded: no word");
     // module record 1 (owner 2): a machine row (type first + 3), a voice row of another type and one of the machine row's type
-    set_mach_owner(&core, 3, 2);
+    own(&core, &types, 3, 2);
     let v = dkrt_svc_machines::rows::vrows();
     for (k, t) in [(0usize, first + 3), (1, 0x1e)] {
         v.row_owner[k] = 2;
         v.row_type[k] = t;
     }
     v.mod_rows[1] = 0b11;
-    dkrt_svc_machines::records::publish(&core);
+    dkrt_svc_machines::records::publish(&core, &types);
     assert_eq!(
         words(2),
         std::vec![0b11, 0, 2, (first + 3) | 0x1e << 8, 0],
@@ -497,7 +556,7 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
         v.row_owner[k] = 2;
         v.row_type[k] = 0x40 + k as u32;
     }
-    dkrt_svc_machines::records::publish(&core);
+    dkrt_svc_machines::records::publish(&core, &types);
     let w = words(2);
     assert_eq!(
         (w[2] & 0xff, w[3], w[4]),
@@ -510,8 +569,49 @@ fn the_describe_words_of_a_module_are_its_rows_faults_types_and_guard_flag() {
     // another module and a record past the table have none
     assert_eq!(words(5), Vec::<u32>::new());
     assert_eq!(words(200), Vec::<u32>::new());
-    set_mach_owner(&core, 3, 0);
     dkrt_svc_machines::rows::reset();
+}
+
+/// A stopped service leaves no row pointing into its memory (docs/plans/extensibility.md decision H): the parameter rows hold the table's vacant row, whose words are the image's.
+#[test]
+fn the_parameter_rows_of_a_stopped_service_hold_the_vacant_row_and_point_nowhere_into_it() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut core = core();
+    // the recipe of the row names the two strings (words 3 and 4), as the devices' does
+    let mut inf = table();
+    inf[w::SPEC + 3] = 0x103;
+    inf[w::SPEC + 4] = 0x104;
+    core.set_rows_info(inf);
+    let mut owner = Box::new(Machines::new());
+    let reg = section(&[
+        param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
+        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+    ]);
+    assert_eq!(attach(&mut owner, &core, &reg), OK);
+    let strings = core::ptr::addr_of!(owner.reg().s) as u32;
+    let state = strings..strings + core::mem::size_of_val(&owner.reg().s) as u32;
+    let table = |core: &FakeCore| {
+        let t = core.tables();
+        let d = *t
+            .tables()
+            .table(dkrt_abi::provider::name_hash(MACHINE))
+            .unwrap()
+            .desc();
+        (d, t.writer().words_in(&d, state.clone()))
+    };
+    assert_eq!(
+        table(&core).1,
+        8,
+        "two rows, each with the name and the short name of the service's buffers, in the table row and in the registry row of core/rows"
+    );
+    // the service stops: its rows are rewritten at once, whatever the grace
+    core.tables().vacate(SERVICE_PACKAGE, true);
+    assert_eq!(table(&core).1, 0, "no row points into the service");
+    assert_eq!(
+        (row_words(&core, P_DYN0), row_words(&core, P_DYN0 + 1)),
+        ([0, 0, 0], [0, 0, 0]),
+        "the vacant row of the block"
+    );
 }
 
 #[test]
@@ -536,7 +636,11 @@ fn apply_refuses_a_machine_without_a_run_time_type_number_instead_of_indexing_th
             E_TYPE_RANGE,
             "key {key:#x}"
         );
-        assert_eq!(&owner.reg().param_owner[..2], [0, 0], "nothing was written");
+        assert_eq!(
+            owner.reg().params.consumers::<_, 2>(&core),
+            [0, 0],
+            "nothing was written"
+        );
     }
 }
 
@@ -549,21 +653,22 @@ fn module_info_is_one_state_when_the_rows_change_between_its_reads() {
     let first = first_type();
     let before = |core: &FakeCore| {
         dkrt_svc_machines::rows::reset();
-        set_mach_owner(core, 3, 2);
+        own(core, &types(core), 3, 2);
         let v = dkrt_svc_machines::rows::vrows();
         v.row_owner[0] = 2;
         v.row_type[0] = 0x1e;
         v.mod_rows[1] = 0b1;
-        dkrt_svc_machines::records::publish(core);
+        dkrt_svc_machines::records::publish(core, &types(core));
     };
-    // the module's machine row and voice row go away together
+    // the module's machine row and voice row go away together (the table of a core that never leased the row: it is free)
     let after = || {
         let core = core();
+        let types = types(&core);
         let v = dkrt_svc_machines::rows::vrows();
         v.row_owner[0] = 0;
         v.row_type[0] = dkrt_abi::dsp::FREE_TYPE;
         v.mod_rows[1] = 0;
-        set_mach_owner(&core, 3, 0);
+        dkrt_svc_machines::records::publish(&core, &types);
     };
     let mut seen = 0;
     for at in 1..=6 {
@@ -586,7 +691,6 @@ fn module_info_is_one_state_when_the_rows_change_between_its_reads() {
         );
         seen += 1;
         dkrt_svc_machines::rows::reset();
-        set_mach_owner(&core, 3, 0);
     }
     assert_eq!(seen, 6);
 }
@@ -597,16 +701,16 @@ fn reset_forgets_the_published_machines_of_a_module() {
     let _tl = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _lock = dkrt_test_support::contract::locked();
     let core = core();
+    let types = types(&core);
     dkrt_svc_machines::rows::reset();
-    set_mach_owner(&core, 3, 2);
+    own(&core, &types, 3, 2);
     let v = dkrt_svc_machines::rows::vrows();
     v.row_owner[0] = 2;
     v.row_type[0] = 0x1e;
     v.mod_rows[1] = 0b1;
-    dkrt_svc_machines::records::publish(&core);
+    dkrt_svc_machines::records::publish(&core, &types);
     assert_eq!(module_info(&core, 2).rows, 0b1, "published");
     dkrt_svc_machines::rows::reset();
     let m = module_info(&core, 2);
     assert_eq!((m.rows, m.nt), (0, 0), "reset forgot the published entry");
-    set_mach_owner(&core, 3, 0);
 }

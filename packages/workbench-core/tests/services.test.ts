@@ -1,7 +1,8 @@
 // Service files as dependencies (src/modules/services.ts): the NEEDS and PROVIDES readers, the service set of an install and the delete plan.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { HEADER_BYTES, TABLE_MAGIC } from '@digi/dk-session';
+import { HEADER_BYTES } from '@digi/dk-session';
+import { FakeHeaders } from '../src/modules/fake-headers.ts';
 import {
   PROVIDER_MAX,
   nameHash,
@@ -18,65 +19,68 @@ import {
 } from '../src/modules/services.ts';
 
 const v = (major: number, minor: number) => (major << 16) | (minor << 8);
-const need = (name: string, min = 0, hard = true): Need => ({ hash32: nameHash(name), minVersion: min, hard });
+const need = (name: string, min = 0, hard = true): Need => ({
+  kind: 'service',
+  hash32: nameHash(name),
+  minVersion: min,
+  hard,
+});
+const firmwareModule = (name: string): Need => ({ ...need(name), kind: 'firmware module' });
 
-/** A file with a header, the role word and a header table of the given version behind it. */
+/** The stand-in for the header decoder: `build` declares what each file it makes decodes to (the decoding is Rust, proved on packed files). */
+const headers = new FakeHeaders();
+let made = 0;
+
+/** A file that decodes to the role word, the needs, the PROVIDES item and the FW item given; no `provides` is a file whose table has none. */
 function build(opts: {
-  version?: number;
   role?: number;
   needs?: Need[];
   provides?: [number, number];
-  magic?: number;
   abi?: number;
   builtFor?: number;
   /** The FW item (8 bytes) of a port file. */
   fw?: number[];
+  /** The platform capability needs, met by the image, not by a service. */
+  platformNeeds?: Need[];
+  /** A file with no header table of this runtime. */
+  noTable?: boolean;
 }): Uint8Array {
-  const entries: number[][] = [];
-  const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
-  const u16 = (n: number) => [(n >>> 8) & 255, n & 255];
-  if (opts.needs)
-    entries.push([
-      ...u16(1),
-      ...u16(opts.needs.length),
-      ...u32(12 * opts.needs.length),
-      ...opts.needs.flatMap((n) => [...u32(n.hash32), ...u32(n.minVersion), ...u32(n.hard ? 1 : 0)]),
-    ]);
-  if (opts.provides)
-    entries.push([...u16(9), ...u16(1), ...u32(8), ...u32(opts.provides[0]), ...u32(opts.provides[1])]);
-  if (opts.fw) entries.push([...u16(11), ...u16(1), ...u32(8), ...opts.fw]);
-  const table = [
-    ...u32(opts.magic ?? TABLE_MAGIC),
-    ...u16(opts.version ?? 2),
-    ...u16(entries.length),
-    ...entries.flat(),
-  ];
-  const f = new Uint8Array(HEADER_BYTES + table.length);
-  const d = new DataView(f.buffer);
-  d.setUint32(0x30, opts.builtFor ?? 0);
-  d.setUint32(0x38, opts.role ?? 0);
-  d.setUint32(0x3c, opts.abi ?? 0);
-  d.setUint32(0x90, HEADER_BYTES);
-  d.setUint32(0x94, table.length);
-  f.set(table, HEADER_BYTES);
+  const f = new Uint8Array(HEADER_BYTES);
+  const name = `file-${made++}`;
+  f.set(new TextEncoder().encode(name), 0x40);
+  const tuple = (n: Need): [number, number, boolean] => [n.hash32, n.minVersion, n.hard];
+  headers.add(f, {
+    role: opts.role ?? 0,
+    runtime: opts.builtFor ?? 0,
+    abi: opts.abi ?? 0,
+    table: opts.noTable
+      ? null
+      : {
+          needs: (opts.needs ?? []).map(tuple),
+          platformNeeds: (opts.platformNeeds ?? []).map(tuple),
+          provides: opts.provides ? [opts.provides] : [],
+          fw: opts.fw ? hexOf(opts.fw) : null,
+        },
+  });
   return f;
 }
 
-/** A port file of the firmware `fw` (role 2, a version 3 table with PROVIDES `port` and the FW item). */
+const hexOf = (b: number[]) => b.map((x) => x.toString(16).padStart(2, '0')).join('');
+
+/** A port file of the firmware `fw` (role 2, a table with PROVIDES `port` and the FW item). */
 function port(stem: string, fw: number[]): PortFile {
-  const bytes = build({ version: 3, role: 2, provides: [nameHash('port'), v(0, 1)], fw });
-  const p = portFileOf(stem, bytes, `h-${stem}`);
+  const bytes = build({ role: 2, provides: [nameHash('port'), v(0, 1)], fw });
+  const p = portFileOf(headers, stem, bytes, `h-${stem}`);
   assert.ok(p);
   return p;
 }
 
 const FW_A = [1, 2, 3, 4, 5, 6, 7, 8];
 const FW_B = [9, 9, 9, 9, 9, 9, 9, 9];
-const hexOf = (b: number[]) => b.map((x) => x.toString(16).padStart(2, '0')).join('');
 
 function svc(stem: string, version: number, needs: Need[] = [], abi = 0, builtFor = 0): ServiceFile {
   const bytes = build({ role: 1, provides: [nameHash(stem), version], needs, abi, builtFor });
-  const s = serviceFileOf(stem, bytes, `h-${stem}`);
+  const s = serviceFileOf(headers, stem, bytes, `h-${stem}`);
   assert.ok(s);
   return s;
 }
@@ -92,25 +96,28 @@ test('nameHash is FNV-1a 32', () => {
   assert.notEqual(nameHash('fx'), nameHash('machines'));
 });
 
-test('readNeeds reads v1 and v2 tables and gives [] without a table', () => {
+test('readNeeds names the service needs and gives [] without a table', () => {
   const needs = [need('fx', v(1, 2)), need('ui', 0, false)];
-  assert.deepEqual(readNeeds(build({ version: 1, needs })), needs);
-  assert.deepEqual(readNeeds(build({ version: 2, needs })), needs);
-  assert.deepEqual(readNeeds(new Uint8Array(HEADER_BYTES)), []);
-  assert.deepEqual(readNeeds(new Uint8Array(4)), []);
+  assert.deepEqual(readNeeds(headers, build({ needs })), needs);
+  assert.deepEqual(readNeeds(headers, build({ needs, noTable: true })), []);
+  assert.deepEqual(readNeeds(headers, new Uint8Array(4)), []);
 });
 
-test('a table with the wrong magic or version is not read', () => {
-  const needs = [need('fx')];
-  assert.deepEqual(readNeeds(build({ needs, magic: 0x12345678 })), []);
-  assert.deepEqual(readNeeds(build({ needs, version: 4 })), []);
-  assert.equal(readProvides(build({ provides: [1, 2], magic: 0x12345678 })), null);
+test('readNeeds lists a platform capability need as a firmware module, after the service needs', () => {
+  const bytes = build({ needs: [need('fx', 0, true)], platformNeeds: [need('core/usb-bulk', 0, true)] });
+  assert.deepEqual(readNeeds(headers, bytes), [need('fx', 0, true), firmwareModule('core/usb-bulk')]);
+});
+
+test('a firmware module need is met by the image: it never asks for a service file', () => {
+  const r = resolveServices([{ id: 'a', needs: [firmwareModule('core/usb-bulk')] }], [], RT, RUNTIME);
+  assert.deepEqual(r.byModule.get('a'), []);
+  assert.deepEqual(r.refused, []);
 });
 
 test('readProvides and serviceFileOf read a service file', () => {
   const bytes = build({ role: 1, provides: [nameHash('fx'), v(1, 3)], needs: [need('runtime')] });
-  assert.deepEqual(readProvides(bytes), { hash32: nameHash('fx'), version: v(1, 3) });
-  const s = serviceFileOf('fx', bytes, 'abc');
+  assert.deepEqual(readProvides(headers, bytes), { hash32: nameHash('fx'), version: v(1, 3) });
+  const s = serviceFileOf(headers, 'fx', bytes, 'abc');
   assert.ok(s);
   assert.equal(s.label, 'fx service');
   assert.equal(s.path, 'services/fx.dks');
@@ -120,9 +127,9 @@ test('readProvides and serviceFileOf read a service file', () => {
 });
 
 test('serviceFileOf is null for role 0 and for a file without PROVIDES', () => {
-  assert.equal(serviceFileOf('fx', build({ role: 0, provides: [1, 2] }), 'h'), null);
-  assert.equal(serviceFileOf('fx', build({ role: 1, needs: [need('ui')] }), 'h'), null);
-  assert.equal(readProvides(build({ role: 1 })), null);
+  assert.equal(serviceFileOf(headers, 'fx', build({ role: 0, provides: [1, 2] }), 'h'), null);
+  assert.equal(serviceFileOf(headers, 'fx', build({ role: 1, needs: [need('ui')] }), 'h'), null);
+  assert.equal(readProvides(headers, build({ role: 1 })), null);
 });
 
 test('a module that needs only the runtime needs no service', () => {
@@ -292,9 +299,9 @@ test('a port file is read: role 2, the name `port` and its FW item as 16 hex dig
   assert.equal(p.fw, hexOf(FW_A));
   assert.equal(p.path, 'ports/dt-1.dkport');
   // another role, no FW item or another provided name is no port file
-  assert.equal(portFileOf('x', build({ version: 3, role: 1, provides: [nameHash('port'), 0], fw: FW_A }), 'h'), null);
-  assert.equal(portFileOf('x', build({ version: 3, role: 2, provides: [nameHash('port'), 0] }), 'h'), null);
-  assert.equal(portFileOf('x', build({ version: 3, role: 2, provides: [nameHash('fx'), 0], fw: FW_A }), 'h'), null);
+  assert.equal(portFileOf(headers, 'x', build({ role: 1, provides: [nameHash('port'), 0], fw: FW_A }), 'h'), null);
+  assert.equal(portFileOf(headers, 'x', build({ role: 2, provides: [nameHash('port'), 0] }), 'h'), null);
+  assert.equal(portFileOf(headers, 'x', build({ role: 2, provides: [nameHash('fx'), 0], fw: FW_A }), 'h'), null);
 });
 
 test('a service that needs `port` gets the port file whose FW equals the device, whatever the file names', () => {

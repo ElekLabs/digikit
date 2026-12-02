@@ -3,8 +3,8 @@
 use super::seam_tests::{found_at, shared};
 use super::*;
 use crate::package::lifecycle::RtManifest;
-use dkneeds::keys::{name_hash_bytes, NameRec, FLAG_ABSENT, NAME_FW};
-use dkrt_lifecycle::{InstallError, Linker, Manifest, Placer, ProviderHost};
+use dkheader::{name_hash_bytes, NameRec, FLAG_ABSENT, NAME_FW};
+use dkrt_lifecycle::{InstallError, Linker, Manifest, PackageCode, PackageMemory};
 
 const TCB_CONSOLE: u32 = 0x4039_be58;
 const QUEUE: u32 = 0x403a_0eac;
@@ -57,7 +57,7 @@ unsafe fn started(flags: u8, names: &[NameRec]) -> (Fake, PackageId, u32) {
                 "hook.a",
                 SITE,
                 STOCK.len() as u16,
-                dkneeds::keys::SITE_RAW,
+                dkheader::SITE_RAW,
                 check8(&STOCK),
             ),
             flags,
@@ -133,7 +133,7 @@ fn at_the_boot_the_same_hook_goes_in_while_no_task_has_run() {
 fn a_ui_hook_never_waits_for_a_task() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        let flags = dkneeds::keys::CTX_UI << dkneeds::keys::FLAG_CTX_SHIFT;
+        let flags = dkheader::CTX_UI << dkheader::FLAG_CTX_SHIFT;
         let (mut l, svc, _) = started(flags, &task_names());
         found_at(&mut l, 1);
         let mut s = shared(&mut l);
@@ -153,7 +153,7 @@ fn a_ui_hook_never_waits_for_a_task() {
 #[test]
 fn the_facts_come_from_the_port_file_a_task_the_firmware_lacks_is_left_out_and_a_missing_name_makes_them_unknown(
 ) {
-    use dkneeds::keys::{write_table, Keys, Pair, Table};
+    use dkheader::{write_table, PackageHeader, Pair, Table};
     let table = |names: &[NameRec]| {
         let t = Table {
             provides: &[Pair { a: 1, b: 2 }],
@@ -161,13 +161,13 @@ fn the_facts_come_from_the_port_file_a_task_the_firmware_lacks_is_left_out_and_a
             names,
             ..Default::default()
         };
-        let mut b = vec![0u8; dkneeds::keys::table_size(&t)];
+        let mut b = vec![0u8; dkheader::table_size(&t)];
         write_table(&t, &mut b).unwrap();
         b
     };
     let facts = |names: &[NameRec]| {
         let b = table(names);
-        let k = Keys::parse(&b).unwrap();
+        let k = PackageHeader::parse(&b).unwrap();
         let p = park::TaskParks::read(Some(&k));
         p.gate(true).parks.map(|x| x.to_vec())
     };

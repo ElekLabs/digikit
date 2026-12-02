@@ -71,4 +71,8 @@ unsafe impl Host for DkHost {
     fn overlay() -> *const SettingsOverlay {
         &SCOPE
     }
+
+    fn publish(&mut self, status: u32) {
+        super::exports::publish_status(status);
+    }
 }

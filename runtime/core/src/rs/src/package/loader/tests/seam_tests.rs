@@ -4,10 +4,12 @@
 use super::*;
 use crate::package::fixture_provider::Fixture;
 use crate::package::lifecycle::{RtManifest, Session};
-use dkneeds::keys::{name_hash, name_hash_bytes, Need, Pair, Table};
+use dkheader::{name_hash, name_hash_bytes, Need, Pair, Table};
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
 use dkrt_abi::service::ServiceTable;
-use dkrt_lifecycle::{Cpu, Entry, Linker, Manifest, PackageManager, Placer, ProviderHost, SiteRef};
+use dkrt_lifecycle::{
+    Cpu, Entry, Linker, Manifest, PackageCode, PackageManager, PackageMemory, SiteRef,
+};
 
 fn id(n: usize) -> PackageId {
     PackageId(n as u8)
@@ -72,7 +74,7 @@ fn a_package_that_cannot_be_placed_takes_nothing_and_a_placed_one_is_freed() {
     unsafe {
         // a file whose DSP section does not check is refused (the section is read at the place, where its range is reserved), nothing is taken
         let mut dsp = module_file();
-        put(&mut dsp, dkneeds::H_DSP_SIZE, 64);
+        put(&mut dsp, dkheader::H_DSP_SIZE, 64);
         seal(&mut dsp);
         let mut l = loader_of(Init::Ok, dsp);
         let mut s = shared(&mut l);
@@ -329,7 +331,7 @@ fn a_service_starts_with_its_entries_and_the_installers_put_the_hook_in_and_back
 fn an_entry_outside_the_image_is_refused_by_the_file_checks_and_by_the_installers() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        use dkneeds::keys::Pair;
+        use dkheader::Pair;
         use dkrt_lifecycle::InstallError;
         // a service whose hook entry lies far behind its image
         let mut t = svc_table();
@@ -504,11 +506,12 @@ fn the_manifest_holds_the_tables_of_the_modules_and_providers_and_the_apis_of_th
         // module 1 has no table (nothing was captured for it) and neither has provider 0: each is a node with the empty table, so the loader's own checks refuse its file
         // with their code and it meets no need
         assert_eq!(ids, [0, 1, MAX_MODULES as u8, MAX_MODULES as u8 + 1]);
-        let empty = dkneeds::keys::Keys::parse(m.tables()[1].1).expect("the empty table parses");
+        let empty =
+            dkheader::PackageHeader::parse(m.tables()[1].1).expect("the empty table parses");
         assert_eq!(
             (
-                empty.words(dkneeds::keys::tag::NEEDS, 0),
-                empty.words(dkneeds::keys::tag::PROVIDES, 0)
+                empty.words(dkheader::tag::NEEDS, 0),
+                empty.words(dkheader::tag::PROVIDES, 0)
             ),
             (None, None)
         );
@@ -525,7 +528,15 @@ fn the_manifest_holds_the_tables_of_the_modules_and_providers_and_the_apis_of_th
         assert!(
             m.resources(id(0)).is_empty()
                 && m.wants(id(0)).is_empty()
-                && m.core_resources().is_empty()
+                && m.platform_claims(id(0)).is_empty()
+        );
+        // the core's pools are the arena and the DSP time headroom of the device, declared once before any package
+        assert_eq!(
+            m.core_resources()
+                .iter()
+                .map(|d| d.name())
+                .collect::<Vec<_>>(),
+            [dkrt_abi::plan::POOL_ARENA, dkrt_abi::plan::POOL_DSP_COST]
         );
         // the graph the manager builds from it
         let (p, li, i, h) = s.seams();
@@ -534,14 +545,21 @@ fn the_manifest_holds_the_tables_of_the_modules_and_providers_and_the_apis_of_th
     }
 }
 
-/// A section of records as the commit leaves it: the header (magic, version, device, count) and each record as kind, whole length and a body word.
+/// A section of records as the commit leaves it: the header (magic, version 2, device, count) and each record as the head of version 2 (the service that owns the kind: `odd` for
+/// an odd kind, `even` for an even one; the local kind and the whole length) and a body word.
 fn registry_block(kinds: &[u32]) -> Vec<u8> {
     let mut b = Vec::new();
-    for w in [0x444b_5247u32, 1, 0, kinds.len() as u32] {
+    for w in [
+        0x444b_5247u32,
+        dkrt_abi::regcheck::VERSION,
+        0,
+        kinds.len() as u32,
+    ] {
         b.extend_from_slice(&w.to_be_bytes());
     }
     for &k in kinds {
-        for w in [k, 12, 0] {
+        let service = name_hash(if k % 2 == 1 { "odd" } else { "even" });
+        for w in [service, k << 16 | 12, 0] {
             b.extend_from_slice(&w.to_be_bytes());
         }
     }
@@ -831,4 +849,61 @@ fn start_dsp_hands_a_package_with_a_dsp_part_to_the_dsp_loader_once_and_a_packag
         assert!(!host.start_dsp(id(0)), "the part is handed over once");
         *crate::package::dsp::ds() = core::mem::zeroed();
     }
+}
+
+/// The platform tables' part of a take-down through the seams (docs/plans/extensibility.md, section 9): `vacate` frees a module's rows at once and a service's after the grace,
+/// `quiet` says when, a stuck answer retains the block, and `retain` keeps it placed.
+#[test]
+fn vacate_and_quiet_drive_the_platform_tables_and_retain_keeps_the_block_placed() {
+    use crate::fake_platform::address_map::AddressMap;
+    use crate::package::core_api::REAL_CORE;
+    use crate::package::tables::{self, testing::*};
+    use dkrt_abi::core_api::CoreApi;
+    use dkrt_tables::{Quiet, Readers};
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let map = AddressMap::new();
+    map.with_addresses(|| unsafe {
+        let (table, ram) = ram_table(&map, Readers::UI | Readers::TASK, GRACE);
+        let t = tables::start([table]).unwrap();
+        let service = id(MAX_MODULES);
+        t.begin_start(service);
+        let h = REAL_CORE.table(NAME) as u32;
+        t.end_start();
+        let mut l = loader_of(Init::Ok, two_relocs());
+        let mut s = shared(&mut l);
+        let (mut placer, _, _, mut host) = s.seams();
+
+        // module 0 leases a row: its `vacate` frees it with no wait
+        assert_eq!(
+            REAL_CORE.table_add(h, 1, 1, &row(0x4000_0000, 1)),
+            FIRST as i32
+        );
+        host.vacate(id(0));
+        assert_eq!((word(ram.words), host.quiet(id(0))), (0, Quiet::Yes));
+
+        // the service's row waits out the grace in UI passes, which `dsp_step` counts and sweeps
+        assert_eq!(
+            REAL_CORE.table_add(h, 1, 2, &row(0x4000_0000, 2)),
+            FIRST as i32
+        );
+        host.vacate(service);
+        assert_eq!(host.quiet(service), Quiet::Wait);
+        for _ in 0..GRACE {
+            t.clock().pass();
+            t.sweep();
+        }
+        assert_eq!(host.quiet(service), Quiet::Yes);
+
+        // retain: the block stays placed and counted as used, and the session says why
+        let base = placer.place(id(0)).unwrap();
+        assert!(!s.kept(id(0)));
+        placer.retain(id(0));
+        assert!(s.kept(id(0)));
+        assert_eq!(
+            (records::module(0).used, records::module(0).base),
+            (1, base)
+        );
+        placer.free(id(0));
+        tables::testing_stop();
+    });
 }

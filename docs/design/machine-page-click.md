@@ -48,7 +48,7 @@ void shot_smp_click(uint32_t track)                       // global, not static
 
 - The hooks never consume an event. The stock handler runs after them, so the stock behaviour (also for a click that we use) is unchanged. The page sees the release as it does today.
 - Run-time parameter rows have the codes `P_DYN0 + k` (`registry::apply`); a machine row (DT2) or page row (DN2) holds these codes, and the page's `vtable[47]` returns them. So the lookup is by parameter row, not by knob letter, and it is the same on both devices.
-- The record: `register` table kind 5, `ACTION`, 0x10 bytes: `u32 param` (index of a PARAM record of the same file), `u32 offset` (image offset of the callback; the runtime adds the load address). Format: `docs/design/digikit-registry.md`. It takes no row (`dkneeds` counts nothing for it). An old file has no such record and loads as before.
+- The record: `register` table kind 5, `ACTION`, 0x10 bytes: `u32 param` (index of a PARAM record of the same file), `u32 offset` (image offset of the callback; the runtime adds the load address). Format: `docs/design/digikit-registry.md`. It takes no row (`dkheader` counts nothing for it). An old file has no such record and loads as before.
 
 ### Click rules (`Detector`)
 
@@ -62,7 +62,7 @@ void shot_smp_click(uint32_t track)                       // global, not static
 | release (0x10) of 0x29 + e, no chord | click(e) if pending == e, same view, not turned; pending cleared |
 | release of another encoder, or on another view | no click; pending cleared |
 
-Host tests: `services/machines/src/slots/tests.rs`; packer side: `desc.rs`, `register.rs`, `dkm.rs`, `typed.rs` (unit tests) and `packages/dkneeds`.
+Host tests: `services/machines/src/slots/tests.rs`; packer side: `desc.rs`, `register.rs`, `dkm.rs`, `typed.rs` (unit tests) and `packages/dkheader`.
 
 ## Static answers (what the hooks rely on)
 

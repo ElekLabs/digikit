@@ -1,12 +1,12 @@
 //! The seam between the real packed header tables and the package graph (`PackageGraph::from_tables`): the `local-ping` fixtures as `patchkit pack` leaves
-//! them in `dist/modules/<device>/`, read through the shared `dkneeds` parser. One case that fits (the orders of a shared service) and the refusal that is
+//! them in `dist/modules/<device>/`, read through the shared `dkheader` parser. One case that fits (the orders of a shared service) and the refusal that is
 //! typical for the seam (a consumer of a major version the provider lacks). The edge cases of the graph are unit tests in `dkrt-lifecycle`.
 //!
 //! The tests need the outputs of the Nx target `core/runtime:test-assembly` (its `dependsOn`). A device without its firmware is skipped, as in the other
 //! assembly tests.
 
 use crate::package::loader::tests::assembly_tests::{packed, table_of, DEVICES};
-use dkneeds::keys::name_hash;
+use dkheader::name_hash;
 use dkrt_lifecycle::{Api, LiveSet, PackageGraph, PackageId, Refusal};
 use std::vec::Vec;
 

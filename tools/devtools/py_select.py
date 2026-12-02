@@ -53,7 +53,7 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             "packages/patchkit/",
             "packages/dkaddrmap/",
             "packages/dksharc/",
-            "packages/dkneeds/",
+            "packages/dkheader/",
             "ports/",
             "tools/patchkit/pk_",
             "tools/patchkit/modroots.py",

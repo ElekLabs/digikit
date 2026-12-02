@@ -14,14 +14,14 @@
 //!
 //! The tests need the outputs of the Nx target `core/runtime:test-assembly` (its `dependsOn`). A device without its firmware image is skipped, as its device tests are.
 use super::*;
-use crate::fake_platform::{Call, FakePlatform};
+use crate::fake_platform::{FakePlatform, PlatformCall};
 use crate::package::lifecycle::{Manager, RtManifest, Session};
 use crate::test_lock::LOCK;
-use dkneeds::keys::{name_hash, tag, Keys};
+use dkheader::{name_hash, tag, PackageHeader};
 use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::profiles;
 use dkrt_abi::service::Declare;
-use dkrt_lifecycle::{LifecycleError, PackageId, Report, State};
+use dkrt_lifecycle::{LifecycleError, OperationReport, PackageId, State};
 use dkrt_sdk::proto::*;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -32,6 +32,7 @@ mod block_clock;
 mod lfo_closure_reload;
 mod lifecycle_events;
 mod payloads;
+mod platform_tables;
 mod processor;
 mod settings_page;
 mod workbench;
@@ -157,8 +158,8 @@ fn be(f: &[u8], at: u32) -> u32 {
 /// The header table of a file.
 pub(crate) fn table_of(f: &[u8]) -> Vec<u8> {
     let (off, len) = (
-        be(f, dkneeds::H_REG_OFF) as usize,
-        be(f, dkneeds::H_REG_SIZE) as usize,
+        be(f, dkheader::H_REG_OFF) as usize,
+        be(f, dkheader::H_REG_SIZE) as usize,
     );
     f[off..off + len].to_vec()
 }
@@ -321,6 +322,8 @@ fn adapter_of(import: &str) -> Option<String> {
 /// The info table of a patched image (`set-<set>.info`): name, hash, kind (0 data, 1 slot, 2 DSP slot), address (the index in the slot block for a DSP slot) and the words of a data entry.
 pub(super) struct Image {
     entries: Vec<(String, u32, u32, u32, Vec<u32>)>,
+    /// The platform tables of the image: name hash and rows (`set-<set>.tables.json`): what a service pool with a `table:` limit counts.
+    tables: Vec<(u32, u32)>,
     /// The modules of the set (`[patch_sets]` of the device file and what they require): the adapters the image has.
     modules: Vec<String>,
 }
@@ -344,8 +347,28 @@ impl Image {
                 )
             })
             .collect();
+        let tables = repo().join(format!(
+            "dist/bytes/images/{}/set-{set}.tables.json",
+            dev.name
+        ));
+        let tables: Vec<(u32, u32)> = serde_json::from_slice::<serde_json::Value>(&read(
+            &tables,
+            "pnpm nx:pilot run patchkit:device-images",
+        ))
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["hash"].as_u64().unwrap() as u32,
+                t["capacity"].as_u64().unwrap() as u32,
+            )
+        })
+        .collect();
         Image {
             entries,
+            tables,
             modules: set_modules(dev, set),
         }
     }
@@ -353,6 +376,7 @@ impl Image {
     /// The platform of the device with this image's table. `limits`: replacement values of the `cap_<kind>` words.
     fn platform(&self, dev: Dev, limits: &[(u8, u32)]) -> FakePlatform {
         let p = FakePlatform::new(dev.profile);
+        *p.tables.borrow_mut() = self.tables.clone();
         for (_, hash, kind, at, words) in &self.entries {
             let mut words = if words.is_empty() {
                 std::vec![0]
@@ -381,10 +405,6 @@ impl Image {
             .unwrap_or_else(|| panic!("the image table has no {name}"))
             .4
             .clone()
-    }
-
-    fn has(&self, hash: u32) -> bool {
-        self.entries.iter().any(|e| e.1 == hash && !e.4.is_empty())
     }
 }
 
@@ -688,10 +708,10 @@ impl Images for Card {
     unsafe fn enter_init(&mut self, rec: usize, init: u32, _: *const Ctx) -> i32 {
         self.hooks.push((false, rec));
         let f = &self.staged;
-        if be(f, dkneeds::H_ROLE) != 1 {
+        if be(f, dkheader::H_ROLE) != 1 {
             // a module's `init` is module code that the host does not run, with two exceptions: the code `moveq #n,%d0; rts` (what `init` returns at once, the one
             // instruction pair the host decodes) and the builder calls a case lists (`Card::init_calls`)
-            let at = (be(f, dkneeds::H_IMAGE_OFF) + be(f, dkneeds::H_INIT)) as usize;
+            let at = (be(f, dkheader::H_IMAGE_OFF) + be(f, dkheader::H_INIT)) as usize;
             if f[at] == 0x70 && f[at + 2..at + 4] == [0x4e, 0x75] {
                 return f[at + 1] as i8 as i32;
             }
@@ -734,7 +754,7 @@ impl Images for Card {
         }
         let table = table_of(f);
         let keys = crate::package::collect::KeysCopy::from_bytes(&table).unwrap();
-        let base = init - be(f, dkneeds::H_INIT);
+        let base = init - be(f, dkheader::H_INIT);
         let at = |off: u32| (base + off) as usize as *const u8;
         let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8;
         let mut kinds: Vec<(u32, u32)> = Vec::new();
@@ -744,20 +764,20 @@ impl Images for Card {
             .iter()
             .find(|(n, _)| n.starts_with(b"ports/"))
             .map(|(_, f)| table_of(f));
-        let port = port.as_ref().map(|t| Keys::parse(t).unwrap());
+        let port = port.as_ref().map(|t| PackageHeader::parse(t).unwrap());
         for i in 0..keys.decl.n {
             let mut d = keys.decl.items[i];
             if d.tag == Declare::HOOK {
-                if !dkneeds::keys::hook_for_device(d.b, self.device) {
+                if !dkheader::hook_for_device(d.b, self.device) {
                     continue;
                 }
-                let optional = dkneeds::keys::hook_is_optional(d.b);
-                d.b &= dkneeds::keys::HOOK_ENTRY_MASK;
+                let optional = dkheader::hook_is_optional(d.b);
+                d.b &= dkheader::HOOK_ENTRY_MASK;
                 // only an `optional` hook is left out where the port lacks its site: a required one is declared (the load refuses it)
                 if optional
                     && port.as_ref().is_some_and(|p| {
                         p.find_site(d.a)
-                            .is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0)
+                            .is_some_and(|x| x.flags & dkheader::FLAG_ABSENT != 0)
                     })
                 {
                     continue;
@@ -765,10 +785,10 @@ impl Images for Card {
             }
             // and the slots of its device, with the flags of the file's item without the device mask
             if d.tag == Declare::SLOT {
-                if !dkneeds::keys::slot_for_device(d.b, self.device) {
+                if !dkheader::slot_for_device(d.b, self.device) {
                     continue;
                 }
-                d.b &= !dkneeds::keys::SLOT_DEVICES_MASK;
+                d.b &= !dkheader::SLOT_DEVICES_MASK;
             }
             let r = if d.tag == Declare::KIND {
                 kinds.push((d.a, d.b));
@@ -780,7 +800,7 @@ impl Images for Card {
                 )
             } else if d.tag == Declare::SLOT {
                 crate::package::collect::dk_service_declare_slot(ctx, d.a, d.b, at(d.c))
-            } else if d.tag == Declare::HOOK && dkneeds::keys::hook_is_patch(d.b) {
+            } else if d.tag == Declare::HOOK && dkheader::hook_is_patch(d.b) {
                 // a patch: `init` declares the bytes `start` computed (the fixture `local-patch` gives `PATCH_TEST_VALUE`) with the length of the port file's site
                 let len = port
                     .as_ref()
@@ -798,7 +818,7 @@ impl Images for Card {
                 crate::package::collect::dk_service_declare_export(
                     ctx,
                     d.a,
-                    at(d.b & !dkneeds::keys::EXPORT_FLAGS),
+                    at(d.b & !dkheader::EXPORT_FLAGS),
                 )
             } else {
                 crate::package::collect::dk_service_declare_resource(ctx, d.a, d.b)
@@ -892,10 +912,15 @@ pub(super) type Boot = Loader<FakePlatform, Card, DeviceRegistry>;
 
 /// The runtime tables of the host tests as a device has them before the boot loads anything: no loaded service (the other tests of the runtime run with the
 /// machines row of `provider_rows::test_machines`; it is put back when the guard goes), no module, no DSP load.
-pub(super) struct Clean(std::sync::MutexGuard<'static, ()>);
+pub(super) struct Clean {
+    // the image's tables go down before the lock is given back (fields drop in order)
+    _image: crate::package::handlers::lfo_tests::WaveImage,
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
 
 pub(super) fn clean() -> Clean {
     let g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let image;
     unsafe {
         let _ = crate::package::handlers::services(); // the first call adds the test row
         for rec in MAX_MODULES..MAX_MODULES + PROVIDER_MAX {
@@ -907,7 +932,7 @@ pub(super) fn clean() -> Clean {
         dsp::init_once();
         CALLED_NEED = [0; NEEDS_LEN];
         // the host image has the lfo table of added waves (a case of an image without it uninstalls it)
-        crate::package::handlers::lfo_tests::image_has_wave_table(true);
+        image = crate::package::handlers::lfo_tests::image_has_wave_table(true);
         // a case that ended early left the instance of the provider fixture started
         dkrt_fixture_local_ping::dk_svc_stop();
         dkrt_fixture_local_payload::dk_svc_stop();
@@ -917,7 +942,10 @@ pub(super) fn clean() -> Clean {
         // whichever test ran before it
         crate::package::cleanup_tests::lenient_tick_drop();
     }
-    Clean(g)
+    Clean {
+        _image: image,
+        _lock: g,
+    }
 }
 
 impl Drop for Clean {
@@ -1116,7 +1144,7 @@ pub(super) unsafe fn planned(
 /// A boot of the selection through the package manager over the real seams: what it did, and the means to ask about the packages afterwards.
 pub(super) struct Run {
     pub pm: Manager<FakePlatform, Card, DeviceRegistry>,
-    pub report: Report,
+    pub report: OperationReport,
     s: Box<Session<FakePlatform, Card, DeviceRegistry>>,
     _paths: Vec<Vec<u8>>,
 }
@@ -1140,7 +1168,13 @@ impl Run {
                     .node(service)
                     .and_then(|n| n.provides())
                     .map_or(0, |a| a.name());
-                crate::package::lifecycle::verdict_of(&why, self.s.reason(id), hash)
+                crate::package::lifecycle::verdict_of(&why, self.s.reason(id), hash, |p| {
+                    self.pm
+                        .graph()
+                        .node(p)
+                        .and_then(|n| n.provides())
+                        .map_or(0, |a| a.name())
+                })
             }
         }
     }
@@ -1164,26 +1198,6 @@ impl Run {
     pub fn is_up(&self, id: PackageId) -> bool {
         self.pm.live().contains(id)
     }
-}
-
-/// The live capacity of the platform of `l` with `own` given back (`loader::live_capacity` over the capacity of the fake platform; `(0, 0)`: what the live check counts).
-pub(super) unsafe fn live_cap_with(l: &Boot, own: (u32, u32)) -> Vec<DkrtCap> {
-    let mut caps = [DkrtCap {
-        kind: 0,
-        limit: 0,
-        used: 0,
-        largest: 0,
-    }; crate::package::loader::CAP_MAX];
-    let c = capacity(&l.p);
-    let n = crate::package::loader::live_capacity(&mut caps, own, |out| {
-        out[..c.len()].copy_from_slice(&c);
-        c.len()
-    });
-    caps[..n].to_vec()
-}
-
-pub(super) unsafe fn live_cap(l: &Boot) -> Vec<DkrtCap> {
-    live_cap_with(l, (0, 0))
 }
 
 /// The boot record of the selection `modules` (`modules/<leaf>.dkm`), as `dkrt_boot` leaves it before the load: empty, with the count.
@@ -1217,7 +1231,7 @@ pub(super) unsafe fn boot_run(
         at[k] = Some(p.as_ptr());
     }
     let mut s = Box::new(Session::new(l as *mut _, at));
-    s.begin_boot(&capacity(&l.p), modules.len());
+    s.begin_boot(modules.len());
     let manifest = RtManifest::of(&mut *s, modules.len());
     let (placer, linker, installers, host) = crate::package::lifecycle::traced_seams(&mut *s);
     let mut pm = Manager::new(manifest, placer, linker, installers, host, 50).unwrap();
@@ -1258,7 +1272,7 @@ fn patches_of(dev: Dev, l: &Boot, plan: &Plan) -> Vec<(u32, u32)> {
 fn binds_split(dev: Dev, l: &Boot, plan: &Plan, patches: bool) -> Vec<(u32, u32)> {
     let pf = port_file(dev);
     let pt = table_of(&pf);
-    let port = Keys::parse(&pt).unwrap();
+    let port = PackageHeader::parse(&pt).unwrap();
     let mut out = Vec::new();
     for j in 0..plan.np {
         let path = String::from_utf8(l.found.path(j).to_vec()).unwrap();
@@ -1271,17 +1285,17 @@ fn binds_split(dev: Dev, l: &Boot, plan: &Plan, patches: bool) -> Vec<(u32, u32)
                 .find(|(n, _)| *n == path.as_bytes())
                 .unwrap();
         let t = table_of(file);
-        let keys = Keys::parse(&t).unwrap();
+        let keys = PackageHeader::parse(&t).unwrap();
         for i in 0..keys.count(tag::HOOKS) {
             let (hash, entry, _) = keys.words(tag::HOOKS, i).unwrap();
             // the entry of another device (one name may have an entry for each device)
-            if !dkneeds::keys::hook_for_device(entry, dev.profile.id)
-                || dkneeds::keys::hook_is_patch(entry) != patches
+            if !dkheader::hook_for_device(entry, dev.profile.id)
+                || dkheader::hook_is_patch(entry) != patches
             {
                 continue;
             }
             let site = port.find_site(hash).expect("the port file lists the hook");
-            if site.flags & dkneeds::keys::FLAG_ABSENT == 0 {
+            if site.flags & dkheader::FLAG_ABSENT == 0 {
                 out.push((hash, site.addr));
             }
         }
@@ -1293,14 +1307,14 @@ fn binds_split(dev: Dev, l: &Boot, plan: &Plan, patches: bool) -> Vec<(u32, u32)
 /// does the same at a load; a module with a DSP section is not loaded on the host, so its imports are looked at here.
 unsafe fn imports_resolve(l: &mut Boot, image: &Image, file: &[u8], what: &str) -> bool {
     let mut adapter_imports = false;
-    let role = be(file, dkneeds::H_ROLE);
+    let role = be(file, dkheader::H_ROLE);
     let (off, n) = (
-        be(file, dkneeds::H_IMPORT_OFF) as usize,
-        be(file, dkneeds::H_IMPORT_N) as usize,
+        be(file, dkheader::H_IMPORT_OFF) as usize,
+        be(file, dkheader::H_IMPORT_N) as usize,
     );
     for i in 0..n {
-        let at = off + i * dkneeds::CF_IMPORT_LEN as usize;
-        let name = &file[at..at + dkneeds::CF_IMPORT_LEN as usize];
+        let at = off + i * dkheader::CF_IMPORT_LEN as usize;
+        let name = &file[at..at + dkheader::CF_IMPORT_LEN as usize];
         let len = name
             .iter()
             .position(|c| *c == 0)
@@ -1352,10 +1366,10 @@ fn dsp_info_of(dev: Dev, l: &Boot, plan: &Plan) -> Option<Vec<u32>> {
     for j in 0..plan.np {
         let path = l.found.path(j);
         let (_, file) = l.m.files.iter().find(|(n, _)| *n == path).unwrap();
-        if be(file, dkneeds::H_DSP_SIZE) != 0 {
+        if be(file, dkheader::H_DSP_SIZE) != 0 {
             device = Some(be(
                 file,
-                be(file, dkneeds::H_DSP_OFF) + dkneeds::DSP_H_DEVICE,
+                be(file, dkheader::H_DSP_OFF) + dkheader::DSP_H_DEVICE,
             ));
         }
     }
@@ -1380,13 +1394,13 @@ fn dsp_info_of(dev: Dev, l: &Boot, plan: &Plan) -> Option<Vec<u32>> {
     t[dkrt_abi::dsp::I_NIMPORT] = names.len() as u32;
     for (i, n) in names.iter().enumerate() {
         // an entry is a NUL padded name and, at `DSP_IMPORT_ADDR`, the address as a host word (the runtime reads the table in place)
-        let mut e = [0u8; dkneeds::DSP_IMPORT_LEN as usize];
+        let mut e = [0u8; dkheader::DSP_IMPORT_LEN as usize];
         e[..n.len()].copy_from_slice(n.as_bytes());
         let mut words: Vec<u32> = e
             .chunks(4)
             .map(|c| u32::from_ne_bytes(c.try_into().unwrap()))
             .collect();
-        words[dkneeds::DSP_IMPORT_ADDR as usize / 4] = 0x1000 + 4 * i as u32;
+        words[dkheader::DSP_IMPORT_ADDR as usize / 4] = 0x1000 + 4 * i as u32;
         t.extend_from_slice(&words);
     }
     Some(t)
@@ -1478,7 +1492,7 @@ unsafe fn fits(dev: Dev, set: &str, modules: &[&Fixture], want: &[&str]) {
             .borrow()
             .iter()
             .filter_map(|c| {
-                if let Call::Write { addr, .. } = c {
+                if let PlatformCall::Write { addr, .. } = c {
                     Some(*addr)
                 } else {
                     None
@@ -1495,7 +1509,7 @@ unsafe fn fits(dev: Dev, set: &str, modules: &[&Fixture], want: &[&str]) {
         let file = packed(dev, m.leaf, "dkm", m.nx);
         // a module with a service of an image adapter among its imports (core/ui) is not loaded here: its link needs the adapter
         let adapter_imports = imports_resolve(&mut l, &image, &file, m.leaf);
-        if be(&file, dkneeds::H_DSP_SIZE) == 0 && !adapter_imports {
+        if be(&file, dkheader::H_DSP_SIZE) == 0 && !adapter_imports {
             assert!(
                 run.is_up(PackageId(k as u8)),
                 "{what}: load of {} (module {k}): {:?}",
@@ -1542,7 +1556,7 @@ fn a_selected_consumer_loads_a_service_declared_outside_the_sdk() {
                     w[..4] == service.to_be_bytes() && w[4..] == 0x010200u32.to_be_bytes()
                 })
                 .unwrap()
-                + be(&newer_client, dkneeds::H_REG_OFF) as usize
+                + be(&newer_client, dkheader::H_REG_OFF) as usize
                 + 4;
             newer_client[at..at + 4].copy_from_slice(&0x010201u32.to_be_bytes());
             seal(&mut newer_client);
@@ -1671,9 +1685,9 @@ fn an_lfo_loads_with_the_lfo_service_file() {
         // the file declares no hook at an interrupt site of the LFO tick (the waves come through the image's table), and the port names none
         let file = service_file(*dev, "lfo", "core/services/lfo");
         let table = table_of(&file);
-        let keys = Keys::parse(&table).unwrap();
+        let keys = PackageHeader::parse(&table).unwrap();
         let pt = table_of(&port_file(*dev));
-        let port = Keys::parse(&pt).unwrap();
+        let port = PackageHeader::parse(&pt).unwrap();
         let hooks: Vec<u32> = (0..keys.count(tag::HOOKS))
             .map(|i| keys.words(tag::HOOKS, i).unwrap().0)
             .collect();
@@ -1693,8 +1707,8 @@ fn an_lfo_loads_with_the_lfo_service_file() {
             );
         }
         // the four firmware words of the WAVE maximum (`DKRT_LFO_FW`) come from the port file
-        let addr = |n: &str| match port.find_name(dkneeds::keys::NAME_FW, name_hash(n), 0) {
-            Some(x) if x.flags & dkneeds::keys::FLAG_ABSENT == 0 => x.addr,
+        let addr = |n: &str| match port.find_name(dkheader::NAME_FW, name_hash(n), 0) {
+            Some(x) if x.flags & dkheader::FLAG_ABSENT == 0 => x.addr,
             other => panic!("{}: {n} is {other:?} in the port file", dev.name),
         };
         let words = [
@@ -1726,7 +1740,7 @@ fn a_closure_reload_of_the_lfo_service_passes_the_provider_rules() {
             let _dsp = dsp_env(*dev, &l, &plan);
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             let lfo = lfo_package(&l, &plan).0 as usize;
             let path = "services/lfo.dks\0";
             assert_eq!(rt.refusal(lfo), None, "{}", dev.name);
@@ -1738,12 +1752,7 @@ fn a_closure_reload_of_the_lfo_service_passes_the_provider_rules() {
             );
             let mut members = [0usize; records::REC_MAX];
             assert_eq!(rt.closure(lfo, &mut members), 2, "{}", dev.name);
-            assert_eq!(
-                rt.reload_closure_with(lfo, path.as_ptr(), &live_cap(&l)),
-                OK,
-                "{}",
-                dev.name
-            );
+            assert_eq!(rt.reload_closure(lfo, path.as_ptr()), OK, "{}", dev.name);
             let m = rt.manager().unwrap();
             assert!(
                 m.live().contains(PackageId(0)) && m.live().contains(PackageId(lfo as u8)),
@@ -1761,10 +1770,10 @@ fn a_closure_reload_of_the_lfo_service_passes_the_provider_rules() {
 #[test]
 fn an_image_without_the_wave_table_refuses_the_lfo_service_at_its_start() {
     let _g = clean();
-    crate::package::handlers::lfo_tests::image_has_wave_table(false);
+    let _image = crate::package::handlers::lfo_tests::image_has_wave_table(false);
     assert_eq!(
         crate::package::handlers::lfo_tests::start_status(),
-        Some(dkrt_sdk::E_NO_REGISTRY)
+        Some(dkrt_sdk::E_MISSING)
     );
 }
 
@@ -1790,9 +1799,9 @@ fn an_lfo_service_file_of_another_abi_is_refused_before_anything_is_written() {
                     .iter()
                     .position(|(n, _)| n == b"services/lfo.dks")
                     .unwrap();
-            let word = be(&l.m.files[at].1, dkneeds::H_SVC_ABI);
+            let word = be(&l.m.files[at].1, dkheader::H_SVC_ABI);
             assert_ne!(word, 0, "lfo.dks has an ABI word");
-            put(&mut l.m.files[at].1, dkneeds::H_SVC_ABI, word ^ 1);
+            put(&mut l.m.files[at].1, dkheader::H_SVC_ABI, word ^ 1);
             seal(&mut l.m.files[at].1);
             let run = boot_run(&mut l, &plan, &[&LFO_SHAPE], true);
             let why = run
@@ -1864,25 +1873,30 @@ fn the_optional_lfo_hook_installs_only_where_the_port_declares_its_site() {
     for dev in present {
         let pf = port_file(*dev);
         let pt = table_of(&pf);
-        let has = Keys::parse(&pt)
+        let has = PackageHeader::parse(&pt)
             .unwrap()
             .find_site(wave3)
-            .is_some_and(|s| s.flags & dkneeds::keys::FLAG_ABSENT == 0);
+            .is_some_and(|s| s.flags & dkheader::FLAG_ABSENT == 0);
         let file = service_file(*dev, "lfo", "core/services/lfo");
         let t = table_of(&file);
-        let entry = (0..Keys::parse(&t).unwrap().count(tag::HOOKS))
-            .map(|i| Keys::parse(&t).unwrap().words(tag::HOOKS, i).unwrap())
+        let entry = (0..PackageHeader::parse(&t).unwrap().count(tag::HOOKS))
+            .map(|i| {
+                PackageHeader::parse(&t)
+                    .unwrap()
+                    .words(tag::HOOKS, i)
+                    .unwrap()
+            })
             .find(|w| w.0 == wave3)
             .expect("the table lists the optional hook")
             .1;
         assert_eq!(
-            entry >> dkneeds::keys::HOOK_DEVICES_SHIFT,
+            entry >> dkheader::HOOK_DEVICES_SHIFT,
             0,
             "{}: an optional hook has no device mask",
             dev.name
         );
         assert!(
-            dkneeds::keys::hook_is_optional(entry),
+            dkheader::hook_is_optional(entry),
             "{}: the table marks the hook optional",
             dev.name
         );
@@ -1931,9 +1945,9 @@ fn two_lfo_shapes_with_different_keys_are_both_accepted() {
         let image = Image::read(*dev, "emulator");
         let key_of = |f: &Fixture| {
             let table = table_of(&packed(*dev, f.leaf, "dkm", f.nx));
-            let key = Keys::parse(&table)
+            let key = PackageHeader::parse(&table)
                 .unwrap()
-                .keys_of(dkneeds::KIND_LFO_SHAPE)
+                .keys_of_service(dkheader::SERVICE_LFO_SHAPE, dkheader::KIND_LFO_SHAPE)
                 .next()
                 .expect("the fixture has a shape key");
             key
@@ -1996,15 +2010,13 @@ fn a_packed_module_is_reloaded_twice_through_the_plan_and_a_service_file_is_refu
             let path = "modules/lfo-shape.dkm\0";
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             assert_eq!(crate::boot::info().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
-            let mut caps = capacity(&l.p);
-            crate::package::loader::live_caps(&mut caps, crate::package::loader::own_use(0));
             // a service file is no module: refused, and the module is as it was
             assert_eq!(
-                l.reload_check(0, "services/lfo.dks\0".as_ptr(), &caps),
+                l.reload_check(0, "services/lfo.dks\0".as_ptr()),
                 E_FORMAT,
                 "{}",
                 dev.name
@@ -2012,14 +2024,14 @@ fn a_packed_module_is_reloaded_twice_through_the_plan_and_a_service_file_is_refu
             assert_eq!(records::module(0).used, 1);
             for round in 0..2 {
                 assert_eq!(
-                    l.reload_check(0, path.as_ptr(), &caps),
+                    l.reload_check(0, path.as_ptr()),
                     OK,
                     "{} round {round}",
                     dev.name
                 );
                 assert_eq!(rt.unload(0), OK, "{} round {round}", dev.name);
                 assert_eq!(
-                    rt.reload_load_with(0, path.as_ptr(), &live_cap(&l)),
+                    rt.reload_load(0, path.as_ptr()),
                     OK,
                     "{} round {round}",
                     dev.name
@@ -2047,22 +2059,20 @@ fn a_packed_effect_module_is_reloaded_twice_through_the_plan() {
             let path = "modules/dyn-fx-gain.dkm\0";
             let rec = boot_record(&["dyn-fx-gain"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             assert_eq!(crate::boot::info().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
-            let mut caps = capacity(&l.p);
-            crate::package::loader::live_caps(&mut caps, crate::package::loader::own_use(0));
             for round in 0..2 {
                 assert_eq!(
-                    l.reload_check(0, path.as_ptr(), &caps),
+                    l.reload_check(0, path.as_ptr()),
                     OK,
                     "{} round {round}",
                     dev.name
                 );
                 assert_eq!(rt.unload(0), OK, "{} round {round}", dev.name);
                 assert_eq!(
-                    rt.reload_load_with(0, path.as_ptr(), &live_cap(&l)),
+                    rt.reload_load(0, path.as_ptr()),
                     OK,
                     "{} round {round}",
                     dev.name
@@ -2102,18 +2112,13 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 .push((b"modules/lfo-shape-copy.dkm".to_vec(), bytes));
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             assert_eq!(crate::boot::info().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
-            let caps = |l: &Boot| {
-                let mut c = capacity(&l.p);
-                crate::package::loader::live_caps(&mut c, (0, 0));
-                c
-            };
             // the module of that name is loaded: its copy is refused by name, before anything changes
             assert_eq!(
-                l.live_check_load(1, copy.as_ptr(), &caps(&l)),
+                l.live_check_load(1, copy.as_ptr()),
                 E_LOADED,
                 "{}",
                 dev.name
@@ -2128,18 +2133,8 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 "{}",
                 dev.name
             );
-            assert_eq!(
-                l.live_check_load(1, copy.as_ptr(), &caps(&l)),
-                OK,
-                "{}",
-                dev.name
-            );
-            assert_eq!(
-                rt.live_load_with(1, copy.as_ptr(), &live_cap(&l)),
-                OK,
-                "{}",
-                dev.name
-            );
+            assert_eq!(l.live_check_load(1, copy.as_ptr()), OK, "{}", dev.name);
+            assert_eq!(rt.live_load(1, copy.as_ptr()), OK, "{}", dev.name);
             assert_eq!(
                 (records::module(1).used, l.sel_of(1), l.accepted[1]),
                 (1, 1, true),
@@ -2149,18 +2144,8 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
             // and down again, then the first path at its index
             assert_eq!(rt.unload(1), OK, "{}", dev.name);
             l.retire_index(1);
-            assert_eq!(
-                l.live_check_load(0, path.as_ptr(), &caps(&l)),
-                OK,
-                "{}",
-                dev.name
-            );
-            assert_eq!(
-                rt.live_load_with(0, path.as_ptr(), &live_cap(&l)),
-                OK,
-                "{}",
-                dev.name
-            );
+            assert_eq!(l.live_check_load(0, path.as_ptr()), OK, "{}", dev.name);
+            assert_eq!(rt.live_load(0, path.as_ptr()), OK, "{}", dev.name);
             assert_eq!(
                 (
                     records::module(0).used,
@@ -2269,15 +2254,15 @@ fn a_project_user_loads_with_the_project_service_file_and_takes_its_hooks() {
         let _ = clean_state();
         let file = service_file(*dev, "project", "core/services/project");
         let t = table_of(&file);
-        let keys = Keys::parse(&t).unwrap();
+        let keys = PackageHeader::parse(&t).unwrap();
         let pf = port_file(*dev);
         let pt = table_of(&pf);
-        let port = Keys::parse(&pt).unwrap();
+        let port = PackageHeader::parse(&pt).unwrap();
         let present = (0..keys.count(tag::HOOKS))
             .filter(|i| {
                 let w = keys.words(tag::HOOKS, *i).unwrap();
                 port.find_site(w.0)
-                    .is_some_and(|s| s.flags & dkneeds::keys::FLAG_ABSENT == 0)
+                    .is_some_and(|s| s.flags & dkheader::FLAG_ABSENT == 0)
             })
             .count();
         assert_eq!(keys.count(tag::HOOKS), 5, "{}", dev.name);
@@ -2308,13 +2293,13 @@ fn the_project_service_binds_the_firmware_slot_byte_from_the_port_file() {
         let want = u32::from_str_radix(want.trim(), 16).unwrap();
         let file = service_file(dev, "project", "core/services/project");
         let (off, n) = (
-            be(&file, dkneeds::H_IMPORT_OFF) as usize,
-            be(&file, dkneeds::H_IMPORT_N) as usize,
+            be(&file, dkheader::H_IMPORT_OFF) as usize,
+            be(&file, dkheader::H_IMPORT_N) as usize,
         );
         let import = std::format!("dk_fw_{:08x}", name_hash("cf.project.value.slot_byte"));
         let imported = (0..n).any(|i| {
-            let at = off + i * dkneeds::CF_IMPORT_LEN as usize;
-            let name = &file[at..at + dkneeds::CF_IMPORT_LEN as usize];
+            let at = off + i * dkheader::CF_IMPORT_LEN as usize;
+            let name = &file[at..at + dkheader::CF_IMPORT_LEN as usize];
             name.starts_with(import.as_bytes()) && name[import.len()] == 0
         });
         assert!(
@@ -2324,13 +2309,13 @@ fn the_project_service_binds_the_firmware_slot_byte_from_the_port_file() {
         );
         let pf = port_file(dev);
         let pt = table_of(&pf);
-        let port = Keys::parse(&pt).unwrap();
+        let port = PackageHeader::parse(&pt).unwrap();
         match port.find_name(
-            dkneeds::keys::NAME_FW,
+            dkheader::NAME_FW,
             name_hash("cf.project.value.slot_byte"),
             0,
         ) {
-            Some(x) if x.flags & dkneeds::keys::FLAG_ABSENT == 0 => {
+            Some(x) if x.flags & dkheader::FLAG_ABSENT == 0 => {
                 assert_eq!(x.addr, want, "{}: the slot byte", dev.name)
             }
             other => panic!(
@@ -2355,13 +2340,13 @@ fn the_project_service_imports_the_toast_as_an_optional_need_and_loads_with_it_b
         let dev = *dev;
         let file = service_file(dev, "project", "core/services/project");
         let (off, n) = (
-            be(&file, dkneeds::H_IMPORT_OFF) as usize,
-            be(&file, dkneeds::H_IMPORT_N) as usize,
+            be(&file, dkheader::H_IMPORT_OFF) as usize,
+            be(&file, dkheader::H_IMPORT_N) as usize,
         );
         let imports: Vec<String> = (0..n)
             .map(|i| {
-                let at = off + i * dkneeds::CF_IMPORT_LEN as usize;
-                let name = &file[at..at + dkneeds::CF_IMPORT_LEN as usize];
+                let at = off + i * dkheader::CF_IMPORT_LEN as usize;
+                let name = &file[at..at + dkheader::CF_IMPORT_LEN as usize];
                 String::from_utf8_lossy(&name[..name.iter().position(|b| *b == 0).unwrap()])
                     .to_string()
             })
@@ -2374,7 +2359,7 @@ fn the_project_service_imports_the_toast_as_an_optional_need_and_loads_with_it_b
             );
         }
         let t = table_of(&file);
-        let keys = Keys::parse(&t).unwrap();
+        let keys = PackageHeader::parse(&t).unwrap();
         let ui: Vec<_> = keys
             .needs()
             .filter(|n| n.service == name_hash("ui"))
@@ -2417,7 +2402,7 @@ fn a_project_user_is_refused_without_the_project_service_file_and_every_site_sta
                 !l.p.calls
                     .borrow()
                     .iter()
-                    .any(|c| matches!(c, Call::Write { .. } | Call::Word { .. })),
+                    .any(|c| matches!(c, PlatformCall::Write { .. } | PlatformCall::Word { .. })),
                 "{}: no site is written",
                 dev.name
             );
@@ -2445,15 +2430,15 @@ fn the_project_service_is_refused_when_a_site_of_its_hooks_is_not_stock() {
             assert_eq!(l.load_provider(ppath.as_ptr(), port), OK, "{}", dev.name);
             let pf = port_file(*dev);
             let pt = table_of(&pf);
-            let pk = Keys::parse(&pt).unwrap();
+            let pk = PackageHeader::parse(&pt).unwrap();
             let file = service_file(*dev, "project", "core/services/project");
             let ft = table_of(&file);
-            let fk = Keys::parse(&ft).unwrap();
+            let fk = PackageHeader::parse(&ft).unwrap();
             // every hook of the file is a plain copy that the port file checks: any one of them, changed, refuses the file
             let sites: Vec<u32> = (0..fk.count(tag::HOOKS))
                 .map(|i| fk.words(tag::HOOKS, i).unwrap().0)
                 .filter_map(|h| pk.find_site(h))
-                .filter(|s| s.flags & dkneeds::keys::FLAG_ABSENT == 0)
+                .filter(|s| s.flags & dkheader::FLAG_ABSENT == 0)
                 .map(|s| s.addr)
                 .collect();
             assert!(sites.len() >= 4, "{}: {sites:?}", dev.name);
@@ -2468,7 +2453,7 @@ fn the_project_service_is_refused_when_a_site_of_its_hooks_is_not_stock() {
                 !l.p.calls
                     .borrow()
                     .iter()
-                    .any(|c| matches!(c, Call::Write { .. } | Call::Word { .. })),
+                    .any(|c| matches!(c, PlatformCall::Write { .. } | PlatformCall::Word { .. })),
                 "no site is written"
             );
             assert_eq!(l.installer.count(), 0);
@@ -2494,6 +2479,7 @@ fn an_adapter_import_resolves_only_in_an_image_with_the_adapter() {
             );
             let bare = Image {
                 entries: Vec::new(),
+                tables: Vec::new(),
                 modules: Vec::new(),
             };
             let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -2547,6 +2533,7 @@ fn the_image_info_table_holds_the_dsp_and_effect_tables_the_services_read() {
             // an image without the adapters: the platform has no entry of that name
             let bare = Image {
                 entries: Vec::new(),
+                tables: Vec::new(),
                 modules: Vec::new(),
             }
             .platform(*dev, &[]);
@@ -2608,37 +2595,63 @@ fn every_service_of_the_card_loads_together_on_the_emulator_and_the_device_image
     }
 }
 
-/// The capacity limits come from the image's `cap_<kind>` entries before any service file loads: the entries are in the image, and a module is judged by them.
+/// A platform table with fewer rows than a module's records claim refuses the module at the ledger, naming the pool of the service that holds the rows.
 #[test]
-fn the_image_gives_the_limits_the_plan_judges_by() {
+fn a_table_under_the_uses_of_a_module_refuses_it_naming_the_pool() {
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
-        for kind in [
-            CAPK_MACHINE_ROWS,
-            CAPK_PARAM_ROWS,
-            CAPK_PAGE_ROWS,
-            CAPK_FX_SLOTS,
-        ] {
-            assert!(
-                image.has(cap_hash(kind)),
-                "{}: the image has no cap_ entry with a word for capacity kind {kind}",
-                dev.name
-            );
-        }
-        // a limit under the uses of the module refuses it, naming the resource
         unsafe {
-            let (mut l, plan) =
-                planned(*dev, &image, &[(CAPK_MACHINE_ROWS, 0)], &[&SINE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[], &[&SINE], &SERVICES);
+            for t in l.p.tables.borrow_mut().iter_mut() {
+                if t.0 == name_hash("machine_param_rows") {
+                    t.1 = 0;
+                }
+            }
             let run = boot_run(&mut l, &plan, &[&SINE], false);
             assert_eq!(
                 run.verdict(0),
-                Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS)),
+                Verdict::Refused(Reason::Short(
+                    name_hash("machines"),
+                    name_hash("param_rows")
+                )),
                 "{}",
                 dev.name
             );
             assert_eq!(run.verdict(0).result(), E_PLAN_FIT);
             assert_eq!(run.code(0), E_PLAN_FIT);
+        }
+        let _ = clean_state();
+    }
+}
+
+/// The knob rows of an effect module are measured by `module:check` and claimed in its header (`fx.param_rows`): a table with fewer rows than the claim refuses the module at the
+/// ledger, naming the pool of the fx service, before any of its rows is written. The lease at apply time is only the backstop.
+#[test]
+fn an_fx_param_table_under_the_uses_of_an_effect_module_refuses_it_naming_the_pool() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        let table = table_of(&packed(*dev, FX_GAIN.leaf, "dkm", FX_GAIN.nx));
+        let claim = PackageHeader::parse(&table)
+            .unwrap()
+            .claim_of(name_hash("fx"), name_hash("param_rows"));
+        assert!(claim > 0, "{}: the fixture claims its knob rows", dev.name);
+        unsafe {
+            let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
+            for t in l.p.tables.borrow_mut().iter_mut() {
+                if t.0 == name_hash("fx_param_rows") {
+                    t.1 = claim - 1;
+                }
+            }
+            let run = boot_run(&mut l, &plan, &[&FX_GAIN], false);
+            assert_eq!(
+                run.verdict(0),
+                Verdict::Refused(Reason::Short(name_hash("fx"), name_hash("param_rows"))),
+                "{}",
+                dev.name
+            );
+            assert_eq!(run.verdict(0).result(), E_PLAN_FIT);
         }
         let _ = clean_state();
     }
@@ -2672,9 +2685,9 @@ fn the_same_machine_key_in_two_packed_modules_is_refused_by_the_boot_plan() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         let table = table_of(&packed(*dev, SINE.leaf, "dkm", SINE.nx));
-        let key = Keys::parse(&table)
+        let key = PackageHeader::parse(&table)
             .unwrap()
-            .keys_of(dkneeds::KIND_MACHINE)
+            .keys_of_service(dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE)
             .next()
             .expect("the sine fixture has a machine key");
         unsafe {
@@ -2687,7 +2700,7 @@ fn the_same_machine_key_in_two_packed_modules_is_refused_by_the_boot_plan() {
             assert_eq!(run.verdict(0), Verdict::Accepted, "{}", dev.name);
             assert_eq!(
                 run.verdict(1),
-                Verdict::Refused(Reason::DuplicateKey(dkneeds::KIND_MACHINE, key)),
+                Verdict::Refused(Reason::DuplicateKey(dkheader::SERVICE_MACHINE, key)),
                 "{}",
                 dev.name
             );
@@ -2748,7 +2761,7 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let module = table_of(&packed(*dev, SHORTCUT_DEMO.leaf, "dkm", SHORTCUT_DEMO.nx));
-        let needs: Vec<(u32, bool)> = Keys::parse(&module)
+        let needs: Vec<(u32, bool)> = PackageHeader::parse(&module)
             .unwrap()
             .needs()
             .map(|n| (n.service, n.hard))
@@ -2768,7 +2781,7 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
         );
         let owner = service_file(*dev, "shortcuts", "core/services/shortcuts");
         let t = table_of(&owner);
-        let keys = Keys::parse(&t).unwrap();
+        let keys = PackageHeader::parse(&t).unwrap();
         let kinds: Vec<u32> = (0..keys.count(tag::KINDS))
             .map(|i| keys.words(tag::KINDS, i).unwrap().0)
             .collect();
@@ -2813,12 +2826,13 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
             let listed: Vec<u32> = (0..keys.count(tag::EXPORTS))
                 .map(|i| keys.words(tag::EXPORTS, i).unwrap().0)
                 .collect();
-            assert_eq!(
-                listed,
-                [name_hash("dk_shortcut_add")],
-                "{}: the header table's exports",
-                dev.name
-            );
+            // the export of the builder call and the resident query of the service's `Query` part, in hash order
+            let mut want = [
+                name_hash("dk_shortcut_add"),
+                name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY),
+            ];
+            want.sort();
+            assert_eq!(listed, want, "{}: the header table's exports", dev.name);
             assert!(
                 import_names(&packed(*dev, SHORTCUT_DEMO.leaf, "dkm", SHORTCUT_DEMO.nx))
                     .iter()
@@ -2856,13 +2870,13 @@ fn builders_of(service: &str) -> Vec<&'static str> {
 /// The names a file imports.
 fn import_names(file: &[u8]) -> Vec<String> {
     let (off, n) = (
-        be(file, dkneeds::H_IMPORT_OFF) as usize,
-        be(file, dkneeds::H_IMPORT_N) as usize,
+        be(file, dkheader::H_IMPORT_OFF) as usize,
+        be(file, dkheader::H_IMPORT_N) as usize,
     );
     (0..n)
         .map(|i| {
-            let at = off + i * dkneeds::CF_IMPORT_LEN as usize;
-            let name = &file[at..at + dkneeds::CF_IMPORT_LEN as usize];
+            let at = off + i * dkheader::CF_IMPORT_LEN as usize;
+            let name = &file[at..at + dkheader::CF_IMPORT_LEN as usize];
             String::from_utf8_lossy(&name[..name.iter().position(|c| *c == 0).unwrap()]).to_string()
         })
         .collect()
@@ -2911,7 +2925,7 @@ fn the_builder_calls_of_a_module_resolve_to_the_exports_of_the_service_that_owns
                     },
                 );
                 let t = table_of(&owner);
-                let keys = Keys::parse(&t).unwrap();
+                let keys = PackageHeader::parse(&t).unwrap();
                 let listed: Vec<u32> = (0..keys.count(tag::EXPORTS))
                     .map(|i| keys.words(tag::EXPORTS, i).unwrap().0)
                     .collect();
@@ -2936,10 +2950,10 @@ fn the_header_exports_of_a_service_file_are_its_provided_imports() {
         for service in ["machines", "fx", "samples"] {
             let owner = service_file(*dev, service, &format!("core/services/{service}"));
             let table = table_of(&owner);
-            let keys = Keys::parse(&table).unwrap();
+            let keys = PackageHeader::parse(&table).unwrap();
             let listed: std::collections::BTreeSet<u32> = keys
                 .exports()
-                .filter(|entry| entry.b & dkneeds::keys::EXPORT_QUERY == 0)
+                .filter(|entry| entry.b & dkheader::EXPORT_QUERY == 0)
                 .map(|entry| entry.a)
                 .collect();
             let want: std::collections::BTreeSet<u32> =
@@ -2966,17 +2980,14 @@ fn the_service_query_is_private_to_its_provider_and_reaches_its_typed_dispatcher
         let image = Image::read(*dev, "emulator");
         let file = service_file(*dev, LOCAL_PING.leaf, LOCAL_PING.nx);
         let table = table_of(&file);
-        let keys = Keys::parse(&table).unwrap();
+        let keys = PackageHeader::parse(&table).unwrap();
         let name = name_hash("local-ping");
         let query = name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY);
         let export = keys
             .exports()
             .find(|e| e.a == query)
             .expect("local-ping has a query entry");
-        assert_eq!(
-            export.b & dkneeds::keys::EXPORT_FLAGS,
-            dkneeds::keys::EXPORT_FLAGS
-        );
+        assert_eq!(export.b & dkheader::EXPORT_FLAGS, dkheader::EXPORT_FLAGS);
         let version = keys.words(tag::PROVIDES, 0).unwrap().1;
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
@@ -2988,7 +2999,7 @@ fn the_service_query_is_private_to_its_provider_and_reaches_its_typed_dispatcher
             let base = records::module(MAX_MODULES + j).base;
             assert_eq!(
                 l.resident_query(name, version),
-                Ok(base + (export.b & !dkneeds::keys::EXPORT_FLAGS))
+                Ok(base + (export.b & !dkheader::EXPORT_FLAGS))
             );
             assert_eq!(l.resident_query(name, version + 1), Err(E_CONTRACT));
             assert_eq!(
@@ -3002,7 +3013,7 @@ fn the_service_query_is_private_to_its_provider_and_reaches_its_typed_dispatcher
                 .unwrap();
             assert_eq!(
                 l.resident_query(name, version),
-                Ok(base + (export.b & !dkneeds::keys::EXPORT_FLAGS))
+                Ok(base + (export.b & !dkheader::EXPORT_FLAGS))
             );
 
             // the entry answers from the owner in the file's cell: the boot's `init` started it, so stop it for the "no provider" answer and start it as `init` does
@@ -3077,9 +3088,9 @@ fn a_provider_with_another_abi_word_or_a_site_that_is_not_stock_is_refused_befor
                     .iter()
                     .position(|(n, _)| n == b"services/fx.dks")
                     .unwrap();
-            let word = be(&l.m.files[at].1, dkneeds::H_SVC_ABI);
+            let word = be(&l.m.files[at].1, dkheader::H_SVC_ABI);
             assert_ne!(word, 0, "fx.dks has an ABI word");
-            put(&mut l.m.files[at].1, dkneeds::H_SVC_ABI, word ^ 1);
+            put(&mut l.m.files[at].1, dkheader::H_SVC_ABI, word ^ 1);
             seal(&mut l.m.files[at].1);
             l.phase = Phase::Boot;
             let path = "services/fx.dks\0";
@@ -3105,16 +3116,14 @@ fn a_provider_with_another_abi_word_or_a_site_that_is_not_stock_is_refused_befor
             // a raw site of fx (the port copies no raw site, so the port file is not what refuses): its address is in the port file
             let pf = port_file(*dev);
             let pt = table_of(&pf);
-            let pk = Keys::parse(&pt).unwrap();
+            let pk = PackageHeader::parse(&pt).unwrap();
             let fxfile = service_file(*dev, "fx", "core/services/fx");
             let ft = table_of(&fxfile);
-            let fk = Keys::parse(&ft).unwrap();
+            let fk = PackageHeader::parse(&ft).unwrap();
             let addr = (0..fk.count(tag::HOOKS))
                 .map(|i| fk.words(tag::HOOKS, i).unwrap().0)
                 .filter_map(|h| pk.find_site(h))
-                .find(|s| {
-                    s.kind == dkneeds::keys::SITE_RAW && s.flags & dkneeds::keys::FLAG_ABSENT == 0
-                })
+                .find(|s| s.kind == dkheader::SITE_RAW && s.flags & dkheader::FLAG_ABSENT == 0)
                 .expect("fx.dks has a raw hook")
                 .addr;
             l.p.put_code(addr, &[0xff]);
@@ -3128,7 +3137,7 @@ fn a_provider_with_another_abi_word_or_a_site_that_is_not_stock_is_refused_befor
                 !l.p.calls
                     .borrow()
                     .iter()
-                    .any(|c| matches!(c, Call::Write { .. } | Call::Word { .. })),
+                    .any(|c| matches!(c, PlatformCall::Write { .. } | PlatformCall::Word { .. })),
                 "no site is written"
             );
             assert_eq!(l.installer.count(), 0);
@@ -3160,7 +3169,7 @@ fn the_port_file_carries_the_identity_of_its_image_and_a_port_file_for_another_f
         let words = [id.4[0], id.4[1]];
         let pf = port_file(*dev);
         let pt = table_of(&pf);
-        let fw = Keys::parse(&pt)
+        let fw = PackageHeader::parse(&pt)
             .unwrap()
             .fw(0)
             .expect("the port file has its FW item");
@@ -3205,10 +3214,10 @@ fn the_port_file_carries_the_identity_of_its_image_and_a_port_file_for_another_f
             );
             assert_eq!(l.m.allocs, allocs, "nothing is allocated");
             assert!(
-                !l.p.calls
-                    .borrow()
-                    .iter()
-                    .any(|c| matches!(c, Call::Write { .. } | Call::Word { .. } | Call::Mask)),
+                !l.p.calls.borrow().iter().any(|c| matches!(
+                    c,
+                    PlatformCall::Write { .. } | PlatformCall::Word { .. } | PlatformCall::Mask
+                )),
                 "nothing is written"
             );
             assert_eq!(l.installer.count(), 0);
@@ -3224,12 +3233,12 @@ fn every_hook_and_firmware_import_of_a_service_file_is_listed_by_the_port_file()
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let pf = port_file(*dev);
         let pt = table_of(&pf);
-        let port = Keys::parse(&pt).unwrap();
+        let port = PackageHeader::parse(&pt).unwrap();
         let mut checked = 0;
         for s in &SERVICES {
             let file = service_file(*dev, s.leaf, s.nx);
             let t = table_of(&file);
-            let keys = Keys::parse(&t).unwrap();
+            let keys = PackageHeader::parse(&t).unwrap();
             for i in 0..keys.count(tag::HOOKS) {
                 let w = keys.words(tag::HOOKS, i).unwrap();
                 assert!(
@@ -3296,7 +3305,7 @@ fn the_service_objects_and_files_carry_the_abi_word_of_the_package_object() {
         for dev in DEVICES {
             let file = packed(dev, s.leaf, "dks", s.nx);
             assert_eq!(
-                std::format!("{:08x}", be(&file, dkneeds::H_SVC_ABI)),
+                std::format!("{:08x}", be(&file, dkheader::H_SVC_ABI)),
                 abi,
                 "{} {}: the packed file has another ABI word",
                 dev.name,
@@ -3350,26 +3359,26 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
                 .decl;
             let pf = port_file(*dev);
             let pt = table_of(&pf);
-            let port = Keys::parse(&pt).unwrap();
+            let port = PackageHeader::parse(&pt).unwrap();
             let mut want: Vec<(u16, u32, u32)> = (0..header.n)
                 .filter(|i| {
                     let d = header.items[*i];
                     // a slot fill of another device's image is skipped by the loader
                     !(d.tag == Declare::HOOK
-                        && dkneeds::keys::hook_is_optional(d.b)
+                        && dkheader::hook_is_optional(d.b)
                         && port
                             .find_site(d.a)
-                            .is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0))
+                            .is_some_and(|x| x.flags & dkheader::FLAG_ABSENT != 0))
                         && !(d.tag == Declare::HOOK
-                            && !dkneeds::keys::hook_for_device(d.b, dev.profile.id))
+                            && !dkheader::hook_for_device(d.b, dev.profile.id))
                         && !(d.tag == Declare::SLOT
-                            && !dkneeds::keys::slot_for_device(d.b, dev.profile.id))
+                            && !dkheader::slot_for_device(d.b, dev.profile.id))
                 })
                 .map(|i| {
                     plain(
                         header.items[i].tag,
                         header.items[i].a,
-                        header.items[i].b & !dkneeds::keys::SLOT_DEVICES_MASK,
+                        header.items[i].b & !dkheader::SLOT_DEVICES_MASK,
                     )
                 })
                 .collect();
@@ -3398,12 +3407,12 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
             // as absent when it is `optional` (`declared_offsets`), so it is not compared; a required hook that the port lacks stays and is refused by the load. A fill of another device is dropped the same way. Per name, as many declarations go as the table has items of other devices for it, never more than the file declared above the table's own.
             for i in 0..header.n {
                 let h = header.items[i];
-                let absent = dkneeds::keys::hook_is_optional(h.b)
+                let absent = dkheader::hook_is_optional(h.b)
                     && port
                         .find_site(h.a)
-                        .is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0);
+                        .is_some_and(|x| x.flags & dkheader::FLAG_ABSENT != 0);
                 if h.tag == Declare::HOOK
-                    && (absent || !dkneeds::keys::hook_for_device(h.b, dev.profile.id))
+                    && (absent || !dkheader::hook_for_device(h.b, dev.profile.id))
                 {
                     let (g, w) = (
                         got.iter()
@@ -3456,7 +3465,7 @@ pub(super) fn clean_state() {
     }
 }
 
-/// The runtime's boot over real files (`Rt::boot_with`): the accepted module loads and is reported to the boot record, the refused one is reported with the reason and detail words of
+/// The runtime's boot over real files (`Rt::boot`): the accepted module loads and is reported to the boot record, the refused one is reported with the reason and detail words of
 /// the rules of the core and its file is never staged.
 #[test]
 fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it() {
@@ -3465,7 +3474,7 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
         let image = Image::read(*dev, "emulator");
         if be(
             &packed(*dev, SVC_USER.leaf, "dkm", SVC_USER.nx),
-            dkneeds::H_DSP_SIZE,
+            dkheader::H_DSP_SIZE,
         ) != 0
         {
             eprintln!(
@@ -3475,17 +3484,16 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
             continue;
         }
         unsafe {
-            // a machine row limit of 0 refuses `sine` (the rules of the core name the resource); `svc-test-user` needs no machine row
-            let (mut l, _plan) = planned(
-                *dev,
-                &image,
-                &[(CAPK_MACHINE_ROWS, 0)],
-                &[&SVC_USER, &SINE],
-                &SERVICES,
-            );
+            // a platform table with no parameter rows refuses `sine` (the ledger names the pool); `svc-test-user` needs no machine row
+            let (mut l, _plan) = planned(*dev, &image, &[], &[&SVC_USER, &SINE], &SERVICES);
+            for t in l.p.tables.borrow_mut().iter_mut() {
+                if t.0 == name_hash("machine_param_rows") {
+                    t.1 = 0;
+                }
+            }
             let rec = boot_record(&[SVC_USER.leaf, SINE.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
 
             let b = crate::boot::info();
             assert_eq!(b.results[..2], [OK, E_PLAN_FIT], "{}", dev.name);
@@ -3496,7 +3504,12 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
                 "{}",
                 dev.name
             );
-            assert_eq!(b.detail[1], [CAPK_MACHINE_ROWS as u32, 0], "{}", dev.name);
+            assert_eq!(
+                b.detail[1],
+                [name_hash("machines"), name_hash("param_rows")],
+                "{}",
+                dev.name
+            );
             // the services were told which modules stay: the refused one takes no number
             assert_eq!(
                 (l.accepted[0], l.accepted[1]),
@@ -3555,7 +3568,7 @@ fn the_modules_reply_carries_the_version_and_the_needed_runtime_of_each_loaded_f
             let _dsp = dsp_env(*dev, &l, &plan);
             let rec = boot_record(&[LFO_SHAPE.leaf, LOCAL_PING_USER.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             assert_eq!(
                 crate::boot::info().loaded,
                 2,
@@ -3623,7 +3636,7 @@ fn the_modules_reply_carries_the_version_and_the_needed_runtime_of_each_loaded_f
 
 /// Where entry `tag` of the header table of `f` has its payload (an offset in the file), and its item count.
 fn entry_of(f: &[u8], tag: u16) -> Option<(usize, usize)> {
-    let table = be(f, dkneeds::H_REG_OFF) as usize;
+    let table = be(f, dkheader::H_REG_OFF) as usize;
     let u16_at = |at: usize| u16::from_be_bytes([f[at], f[at + 1]]) as usize;
     let mut at = table + 8;
     for _ in 0..u16_at(table + 6) {
@@ -3690,7 +3703,7 @@ fn runtime_word_problem(
     table: u32,
     floors: [u32; 2],
 ) -> Option<String> {
-    let word = be(f, dkneeds::H_RUNTIME) & !crate::state::FLAG_TRACE;
+    let word = be(f, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
     let want = import_names(f)
         .iter()
         .filter_map(|n| since.get(n))
@@ -3738,7 +3751,7 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
             );
             // the loader's own rule, not the packer's: this runtime accepts the word of what the packer wrote
             assert!(
-                crate::state::runtime_accepts(be(&file, dkneeds::H_RUNTIME)),
+                crate::state::runtime_accepts(be(&file, dkheader::H_RUNTIME)),
                 "{} {}: the runtime refuses a module the packer wrote (E_CONTRACT)",
                 dev.name,
                 m.leaf
@@ -3746,10 +3759,10 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
         }
         // the check fails when the seam drifts: a newer minor, a module that needs more than its imports, one that needs less than the newest of them
         let mut file = packed(*dev, SINE.leaf, "dkm", SINE.nx);
-        let word = be(&file, dkneeds::H_RUNTIME);
+        let word = be(&file, dkheader::H_RUNTIME);
         assert!(dkrt_sdk::RUNTIME_VERSION & 255 != 255);
         for drifted in [word + 0x100, word + 0x7f, word - 0x100] {
-            put(&mut file, dkneeds::H_RUNTIME, drifted);
+            put(&mut file, dkheader::H_RUNTIME, drifted);
             assert!(
                 !crate::state::runtime_accepts(drifted),
                 "{} {drifted:#x}: the loader takes a drifted word",
@@ -3761,7 +3774,7 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
                 dev.name
             );
         }
-        put(&mut file, dkneeds::H_RUNTIME, word);
+        put(&mut file, dkheader::H_RUNTIME, word);
         let mut older = since.clone();
         for n in import_names(&file) {
             if let Some(v) = older.get_mut(&n) {
@@ -3779,7 +3792,7 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
 /// The patched copy of `leaf`, with its DSP section dropped (the host does not load one, so the load reaches `init` and the commit).
 pub(super) fn without_dsp(dev: Dev, m: &Fixture) -> Vec<u8> {
     let mut f = packed(dev, m.leaf, "dkm", m.nx);
-    put(&mut f, dkneeds::H_DSP_SIZE, 0);
+    put(&mut f, dkheader::H_DSP_SIZE, 0);
     f
 }
 
@@ -3811,22 +3824,22 @@ fn an_effect_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leave
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
             assert_eq!(
-                dkneeds::keys::Keys::parse(&table_of(&packed(
+                dkheader::PackageHeader::parse(&table_of(&packed(
                     *dev,
                     FX_GAIN.leaf,
                     "dkm",
                     FX_GAIN.nx
                 )))
                 .unwrap()
-                .keys_of(dkneeds::KIND_EFFECT)
+                .keys_of_service(dkheader::SERVICE_EFFECT, dkheader::KIND_EFFECT)
                 .count(),
                 1,
                 "the fixture has one effect id"
             );
             let mut f = without_dsp(*dev, &FX_GAIN);
             // the module has a `fini` (the host runs no code: the entry is the `init` offset)
-            let init = be(&f, dkneeds::H_INIT);
-            put(&mut f, dkneeds::H_FINI, init);
+            let init = be(&f, dkheader::H_INIT);
+            put(&mut f, dkheader::H_FINI, init);
             swap_module(&mut l, 0, FX_GAIN.leaf, f);
             l.m.init_calls = std::vec![Builder::Fx(1)];
             l.m.real_rows = true;
@@ -3856,9 +3869,9 @@ fn a_machine_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leave
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&SINE], &SERVICES);
             assert_eq!(
-                Keys::parse(&table_of(&packed(*dev, SINE.leaf, "dkm", SINE.nx)))
+                PackageHeader::parse(&table_of(&packed(*dev, SINE.leaf, "dkm", SINE.nx)))
                     .unwrap()
-                    .keys_of(dkneeds::KIND_MACHINE)
+                    .keys_of_service(dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE)
                     .count(),
                 1,
                 "the fixture has one machine key"
@@ -3892,16 +3905,18 @@ fn a_machine_declared_beyond_its_uses_is_refused_with_e_decl_uses_and_leaves_not
             let (mut l, plan) = planned(*dev, &image, &[], &[&SINE], &SERVICES);
             let mut f = without_dsp(*dev, &SINE);
             let (at, n) = entry_of(&f, 2).expect("the fixture has uses");
+            // a USES item is the owner and the name of a pool and the count (12 bytes)
+            let pool = dkrt_sdk::records::POOL_MACHINE_ROWS;
             let item = (0..n)
-                .map(|k| at + 8 * k)
-                .find(|a| be(&f, *a as u32) == dkrt_sdk::records::RES_MACHINE_ROWS)
+                .map(|k| at + 12 * k)
+                .find(|a| (be(&f, *a as u32), be(&f, *a as u32 + 4)) == pool)
                 .expect("the fixture uses machine rows");
             assert!(
-                be(&f, item as u32 + 4) >= 1,
+                be(&f, item as u32 + 8) >= 1,
                 "{}: the fixture declares a machine row",
                 dev.name
             );
-            put(&mut f, item as u32 + 4, 0);
+            put(&mut f, item as u32 + 8, 0);
             swap_module(&mut l, 0, SINE.leaf, f);
             // the image lists the first words of the table; the machines service reads the profile words after them, which are zero here instead of what follows the vector in memory
             let mut rows_words = image.words("rows_info");
@@ -3941,11 +3956,11 @@ fn an_init_that_returns_non_zero_is_refused_with_e_init_and_leaves_nothing() {
             let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
             let mut f = packed(*dev, LFO_SHAPE.leaf, "dkm", LFO_SHAPE.nx);
             assert_eq!(
-                be(&f, dkneeds::H_DSP_SIZE),
+                be(&f, dkheader::H_DSP_SIZE),
                 0,
                 "lfo-shape has no DSP section"
             );
-            let at = (be(&f, dkneeds::H_IMAGE_OFF) + be(&f, dkneeds::H_INIT)) as usize;
+            let at = (be(&f, dkheader::H_IMAGE_OFF) + be(&f, dkheader::H_INIT)) as usize;
             f[at..at + 4].copy_from_slice(&[0x70, 0xf7, 0x4e, 0x75]);
             swap_module(&mut l, 0, LFO_SHAPE.leaf, f);
             let run = boot_run(&mut l, &plan, &[&LFO_SHAPE], false);
@@ -3974,29 +3989,33 @@ unsafe fn boot_record_of_edited_lfo(
     swap_module(&mut l, 0, LFO_SHAPE.leaf, f);
     let rec = boot_record(&[LFO_SHAPE.leaf]);
     let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-    rt.boot_with(&rec, &capacity(&l.p));
+    rt.boot(&rec);
     let b = crate::boot::info();
     (b.results[0], b.states[0], b.detail[0])
 }
 
 /// The detail words of `DKRT_BOOT` after a real boot (what the module states and the LOADS command show): E_PLAN_KIND names the kind that has no owner, E_PLAN_FIT the
-/// resource that is full (the arena, for record bytes above what the device has).
+/// pool that is short (the core arena, for record bytes above what the device has).
 #[test]
-fn a_boot_leaves_the_kind_and_the_full_resource_in_the_detail_words_of_a_refusal() {
+fn a_boot_leaves_the_kind_and_the_short_pool_in_the_detail_words_of_a_refusal() {
     let _g = clean();
     const UNOWNED_KIND: u32 = 90;
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            // the first key group of the KEYS entry (tag 3) is of the lfo kind: it becomes a kind nobody owns
+            // the first key group of the KEYS entry (tag 3) is (service, local kind, n, keys) of the lfo shape kind: its kind becomes one that service does not own
             let b = boot_record_of_edited_lfo(*dev, &image, |f| {
                 let (at, _) = entry_of(f, 3).expect("the fixture has keys");
-                assert_eq!(be(f, at as u32), dkneeds::KIND_LFO_SHAPE);
-                put(f, at as u32, UNOWNED_KIND);
+                assert_eq!(be(f, at as u32 + 4), dkheader::KIND_LFO_SHAPE);
+                put(f, at as u32 + 4, UNOWNED_KIND);
             });
             assert_eq!(
                 b,
-                (E_PLAN_KIND, STATE_REFUSED, [UNOWNED_KIND, 0]),
+                (
+                    E_PLAN_KIND,
+                    STATE_REFUSED,
+                    [dkheader::SERVICE_LFO_SHAPE, UNOWNED_KIND]
+                ),
                 "{}",
                 dev.name
             );
@@ -4006,15 +4025,20 @@ fn a_boot_leaves_the_kind_and_the_full_resource_in_the_detail_words_of_a_refusal
             // the USES entry (tag 2) asks for more record bytes than the arena has
             let b = boot_record_of_edited_lfo(*dev, &image, |f| {
                 let (at, n) = entry_of(f, 2).expect("the fixture has uses");
+                let pool = dkrt_sdk::records::POOL_RECORD_BYTES;
                 let item = (0..n)
-                    .map(|k| at + 8 * k)
-                    .find(|a| be(f, *a as u32) == dkrt_sdk::records::RES_RECORD_BYTES)
+                    .map(|k| at + 12 * k)
+                    .find(|a| (be(f, *a as u32), be(f, *a as u32 + 4)) == pool)
                     .expect("the fixture uses record bytes");
-                put(f, item as u32 + 4, 0x0100_0000);
+                put(f, item as u32 + 8, 0x0100_0000);
             });
             assert_eq!(
                 b,
-                (E_PLAN_FIT, STATE_REFUSED, [CAPK_ARENA as u32, 0]),
+                (
+                    E_PLAN_FIT,
+                    STATE_REFUSED,
+                    [dkrt_abi::plan::CORE, dkrt_abi::plan::POOL_ARENA]
+                ),
                 "{}",
                 dev.name
             );
@@ -4038,11 +4062,11 @@ fn a_boot_records_a_file_with_a_wrong_hash_as_failed_with_e_sha() {
                     .iter()
                     .position(|(n, _)| *n == b"modules/lfo-shape-b.dkm".to_vec())
                     .unwrap();
-            let image_off = be(&l.m.files[at].1, dkneeds::H_IMAGE_OFF) as usize;
+            let image_off = be(&l.m.files[at].1, dkheader::H_IMAGE_OFF) as usize;
             l.m.files[at].1[image_off + 2] ^= 1;
             let rec = boot_record(&[LFO_SHAPE.leaf, LFO_SHAPE_B.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             let b = crate::boot::info();
             assert_eq!(b.results[..2], [OK, E_SHA], "{}", dev.name);
             assert_eq!(
@@ -4068,20 +4092,21 @@ fn a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need() {
         unsafe {
             let (mut l, _plan) = planned(*dev, &image, &[], &[&SVC_USER], &SERVICES);
             // the hook of the test service and its item in the port file's SITES entry: one byte of the check value
-            let hook = Keys::parse(&table_of(&service_file(*dev, SVC_TEST.leaf, SVC_TEST.nx)))
-                .unwrap()
-                .words(tag::HOOKS, 0)
-                .unwrap()
-                .0;
+            let hook =
+                PackageHeader::parse(&table_of(&service_file(*dev, SVC_TEST.leaf, SVC_TEST.nx)))
+                    .unwrap()
+                    .words(tag::HOOKS, 0)
+                    .unwrap()
+                    .0;
             let port =
                 l.m.files
                     .iter()
                     .position(|(n, _)| n.starts_with(b"ports/"))
                     .unwrap();
-            let (sites, n) = entry_of(&l.m.files[port].1, dkneeds::keys::tag::SITES as u16)
+            let (sites, n) = entry_of(&l.m.files[port].1, dkheader::tag::SITES as u16)
                 .expect("the port file has sites");
             let item = (0..n)
-                .map(|k| sites + dkneeds::keys::SITE_BYTES * k)
+                .map(|k| sites + dkheader::SITE_BYTES * k)
                 .find(|a| be(&l.m.files[port].1, *a as u32) == hook)
                 .expect("the port file lists the hook");
             l.m.files[port].1[item + 12] ^= 1;
@@ -4090,7 +4115,7 @@ fn a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need() {
             *core::ptr::addr_of_mut!(crate::dlog::DKRT_LOG) = core::mem::zeroed();
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
 
             // the provider lines of the log: (first characters of the file name, result, service hash, base), in order
             let mut lines: Vec<(u32, u32, i32, u32, u32)> =
@@ -4137,4 +4162,191 @@ fn a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need() {
 /// The first four characters of the port file's name, as a provider line carries them.
 fn port_name(dev: &Dev) -> [u8; 4] {
     dev.port().as_bytes()[..4].try_into().unwrap()
+}
+
+/// The pools the real service files declare in their manifests (`[[service.resource]]`), read from the packed header tables as the boot reads them: each service declares the
+/// pools it names, a pool with a limit of its own takes exactly that many units and refuses one more, a returned claim leaves it unused, and the DSP cost pools draw from the core's
+/// headroom. The limits come from the device profile, so this holds for every device the files describe.
+#[test]
+fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() {
+    use dkrt_fit::ledger::{Owner, OwnerId, PoolKey, ResourceLedger, Want};
+    let _g = clean();
+    let pools_of = |leaf: &str| -> &[&str] {
+        match leaf {
+            "shortcuts" => &["bindings"],
+            "lfo" => &["shapes"],
+            "fx" => &["slots", "send_slots", "param_rows", "send_rows", "cost"],
+            "machines" => &[
+                "types",
+                "param_rows",
+                "page_rows",
+                "voice_rows",
+                "voice_cost",
+            ],
+            _ => &[],
+        }
+    };
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let files: Vec<Vec<u8>> = SERVICES
+            .iter()
+            .map(|s| table_of(&service_file(*dev, s.leaf, s.nx)))
+            .collect();
+        let tables: Vec<(PackageId, &[u8])> = files
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (PackageId((MAX_MODULES + i) as u8), t.as_slice()))
+            .collect();
+        let headroom = 90_000;
+        // a `table:` limit is the capacity of the table of the image
+        let image = Image::read(*dev, "emulator");
+        let sheet = crate::package::lifecycle::PoolSheet::read(
+            &tables,
+            dev.profile.id,
+            dkrt_sdk::ARENA_BYTES as u32,
+            headroom,
+            &|name: u32| image.tables.iter().find(|t| t.0 == name).map(|t| t.1),
+        );
+        let mut l = ResourceLedger::new();
+        for d in sheet.core() {
+            l.declare(Owner::Core, d).unwrap();
+        }
+        for (i, s) in SERVICES.iter().enumerate() {
+            let id = PackageId((MAX_MODULES + i) as u8);
+            let declared: Vec<u32> = sheet.resources(id).iter().map(|d| d.name()).collect();
+            let expected: Vec<u32> = pools_of(s.leaf).iter().map(|n| name_hash(n)).collect();
+            assert_eq!(
+                declared, expected,
+                "{}: the pools {} declares",
+                dev.name, s.leaf
+            );
+            for d in sheet.resources(id) {
+                l.declare(Owner::Package(OwnerId(id.0)), d)
+                    .unwrap_or_else(|e| panic!("{}: {}: {e:?}", dev.name, s.leaf));
+            }
+        }
+        for (i, s) in SERVICES.iter().enumerate() {
+            let id = PackageId((MAX_MODULES + i) as u8);
+            for d in sheet.resources(id) {
+                let key = PoolKey::new(Owner::Package(OwnerId(id.0)), d.name());
+                let consumer = OwnerId(0);
+                let what = format!("{}: {}.{:#x}", dev.name, s.leaf, d.name());
+                // a pool with a limit of its own takes that many units; a pool with none draws from the core's DSP time: the effects add up to the headroom, and the largest
+                // machine counts for every voice, so one voice may take the headroom divided by the voices
+                let top = if d.limit() != u32::MAX {
+                    d.limit()
+                } else if d.name() == name_hash("voice_cost") {
+                    headroom / dev.profile.dsp_voices
+                } else {
+                    headroom
+                };
+                if top == 0 {
+                    assert!(
+                        l.fits(&[Want::new(key, 1)]).is_err(),
+                        "{what}: a device with none refuses a claim"
+                    );
+                } else {
+                    assert_eq!(
+                        l.fits(&[Want::new(key, top)]),
+                        Ok(()),
+                        "{what}: its limit fits"
+                    );
+                    assert!(
+                        l.fits(&[Want::new(key, top + 1)]).is_err(),
+                        "{what}: one more is refused"
+                    );
+                    l.claim(consumer, &[Want::new(key, top)]).unwrap();
+                    assert!(l.pool_report(key).unwrap().used() > 0, "{what}");
+                    l.release(consumer);
+                }
+                assert_eq!(
+                    l.pool_report(key).unwrap().used(),
+                    0,
+                    "{what}: a returned claim leaves it unused"
+                );
+            }
+        }
+    }
+}
+
+/// The platform pools of the real service files (a pool of capacity 1 for each hook site and slot a service takes, docs/plans/extensibility.md section 4): read from the packed
+/// header tables of every service of the repository, each service takes sites of its own, so no site is claimed twice and the ledger refuses nothing. This is the proof that the
+/// pools replace the planner's owner check without refusing what that check accepted.
+#[test]
+fn the_real_services_claim_each_hook_site_and_slot_once() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let files: Vec<Vec<u8>> = SERVICES
+            .iter()
+            .map(|s| table_of(&service_file(*dev, s.leaf, s.nx)))
+            .collect();
+        let tables: Vec<(PackageId, &[u8])> = files
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (PackageId((MAX_MODULES + i) as u8), t.as_slice()))
+            .collect();
+        let image = Image::read(*dev, "emulator");
+        let sheet = crate::package::lifecycle::PoolSheet::read(
+            &tables,
+            dev.profile.id,
+            dkrt_sdk::ARENA_BYTES as u32,
+            1000,
+            &|name: u32| image.tables.iter().find(|t| t.0 == name).map(|t| t.1),
+        );
+        let mut taken: std::collections::BTreeMap<u32, &str> = Default::default();
+        let mut sites = 0;
+        for (i, s) in SERVICES.iter().enumerate() {
+            let id = PackageId((MAX_MODULES + i) as u8);
+            assert!(
+                !sheet.is_full(id),
+                "{}: {} fits the sheet",
+                dev.name,
+                s.leaf
+            );
+            for w in sheet.platform_claims(id) {
+                sites += 1;
+                let name = w.pool().name();
+                if let Some(other) = taken.insert(name, s.leaf) {
+                    panic!("{}: {} and {other} claim the same site", dev.name, s.leaf);
+                }
+            }
+        }
+        // the machines service takes the machine list's sites and the fx service its pages': a table with none would prove nothing
+        assert!(sites >= 20, "{}: {sites} claims", dev.name);
+        // the machines service's sites (docs/plans/extensibility.md section 5): one hook on the list getter replaced the patches of the list builder, the rank hook and the copy. A device
+        // without page rows has 8 hook sites (the clone test, the parameter code, the two-page vector of the SRC page, the four page entries and the getter; the SRC page merges into the
+        // draw hook for 7) and 2 DSP slots; a device with page rows has 12 (the group, three page tables, the type reader, the owner test, the frame type, the four page entries and the
+        // getter) and 1 slot. Every entry is a hook or a slot, no patch. A device whose service has no hook (a peer-CPU device) has none of them.
+        let machines = SERVICES.iter().position(|s| s.leaf == "machines").unwrap();
+        let claims = sheet
+            .platform_claims(PackageId((MAX_MODULES + machines) as u8))
+            .len();
+        let page_rows = dkrt_abi::profiles::limits(dev.profile.id)
+            .iter()
+            .any(|&(k, v)| k == name_hash("page_rows") && v > 0);
+        if claims != 0 {
+            assert_eq!(
+                claims,
+                if page_rows { 12 + 1 } else { 8 + 2 },
+                "{}: the machines service's sites and slots",
+                dev.name
+            );
+        }
+        // all of them fit one ledger, as the services of one boot do
+        let mut l = dkrt_fit::ledger::ResourceLedger::new();
+        for (i, _) in SERVICES.iter().enumerate() {
+            let id = PackageId((MAX_MODULES + i) as u8);
+            for w in sheet.platform_claims(id) {
+                let _ = l.declare(
+                    dkrt_fit::ledger::Owner::Core,
+                    &dkrt_fit::ledger::ResourceDecl::new(
+                        w.pool().name(),
+                        1,
+                        dkrt_fit::ledger::Aggregate::Sum,
+                    ),
+                );
+            }
+            l.claim(dkrt_fit::ledger::OwnerId(id.0), sheet.platform_claims(id))
+                .unwrap_or_else(|e| panic!("{}: {}: {e:?}", dev.name, SERVICES[i].leaf));
+        }
+    }
 }

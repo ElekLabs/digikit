@@ -477,9 +477,9 @@ The desktop app keeps the modules the user imports (`.dkmod` and `.dkm`) in one 
 **A service** (`services/NAME`): `mise run module:new -- service NAME` writes the layout of `sdk/templates/service`: the neutral crate
 (`Cargo.toml`, `src/lib.rs`, `records.rs`, `slots.rs`, `tests/records.rs`; add `src/dsp/` when the service has DSP parts) and the service file `dks/` (`module.toml` with
 id `core/services/NAME`, `src/lib.rs` with the `service!` call; add `src/hooks.rs` for hook assembler and `src/fw.rs` for firmware calls). It prints the steps that register it
-(workspace member, `[[service]]` row and `[records.kinds]` in `sdk/sdk.toml`). `mise run module:check -- service/NAME` runs `patchkit service-check services/NAME`
+(workspace member, `[[service]]` row in `sdk/sdk.toml`; the record kinds and pools go in the service's own `module.toml` as `[[service.record]]` and `[[service.resource]]`; the rows a service takes of a shared platform table as `[[service.uses]]` with `table` and `rows`, which the packer lowers to a `USES` item the ledger counts against `table.<name>`). `mise run module:check -- service/NAME` runs `patchkit service-check services/NAME`
 (the layout of both crates, the id and the role; the `[[hook]]` entries equal to the `service!` hooks per device; assembler only in `dks/src/hooks.rs`; firmware names only under `dks/`;
-at most one exported symbol, `dk_module`; no row anchor of `ports/fw` (a `[[data]]` found by the words of a table row) that lists another service in `users`; the kinds argument of the `service!` call equal to `KINDS_NAME`, the list `patchkit gen` writes from the `[records.kinds]` entries of the service in `sdk/sdk.toml`), then the crate's
+at most one exported symbol, `dk_module`; no row anchor of `ports/fw` (a `[[data]]` found by the words of a table row) that lists another service in `users`; the kinds argument of the `service!` call equal to `KINDS_NAME`, the list `patchkit gen` writes from the `[[service.record]]` entries of the service's `module.toml`), then the crate's
 `rust-tests`. Example, run in the repository root:
 
 ```text

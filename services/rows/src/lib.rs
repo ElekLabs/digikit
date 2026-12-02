@@ -9,7 +9,13 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{cstr_len, iw, wr32, FwMem};
 pub mod block;
 pub mod builder;
+mod param_blocks;
+mod row_buf;
+mod row_table;
 pub mod rows_info;
+pub use param_blocks::{image_tables, machine_types, param_blocks, FX, MACHINE, SEND, TYPES};
+pub use row_buf::{ParamRow, RowBuf, TypeRow, ROW_MAX, TYPE_ROW_MAX};
+pub use row_table::RowTable;
 use rows_info::{w, MACH_TEXT};
 
 /// `ROWS`, the first word of `rows_info`, and the version of the layout this crate reads (2: the machine and page rows; 1 had the parameter rows only).
@@ -19,18 +25,18 @@ pub const ROWS_VERSION: u32 = 2;
 /// The words of `rows_info` (`rows_info::w`), the table `core/rows` exports to the image's info table (`CoreApi::info`); null when the image has no such
 /// table or it is not one.
 pub unsafe fn rows_info<C: CoreApi>(core: &C) -> *const u32 {
-    let t = core.info(dkneeds::keys::name_hash("rows_info"));
+    let t = core.info(dkheader::name_hash("rows_info"));
     if t.is_null() || iw(t, w::MAGIC) != ROWS_MAGIC || iw(t, w::VERSION) != ROWS_VERSION {
         return core::ptr::null();
     }
     t
 }
 
-/// Write one parameter table row from its lowering spec (the template's words, the record's values).
-pub unsafe fn write_param_row(
+/// One parameter row from its lowering spec (the template's words, the record's values): the row's bytes for the table of the parameter rows, the table row first and the registry
+/// row of core/rows behind it (the table's two columns).
+pub unsafe fn lower_param_row(
     m: &impl FwMem,
     inf: *const u32,
-    code: u32,
     template: u32,
     slot: u32,
     min: u32,
@@ -38,10 +44,9 @@ pub unsafe fn write_param_row(
     def: u32,
     name: u32,
     short: u32,
-) {
+) -> ParamRow {
     let table = iw(inf, w::P_TABLE);
     let size = iw(inf, w::PF_SIZE);
-    let row = table + code * size;
     let tpl = table + template * size;
     // values by spec code 0x100 ..: min, max, default, name, short, mirror index, kind word, 0x80 + slot, the slot itself, the framed index
     // (no `match`: a jump table would put data into the code section)
@@ -75,8 +80,9 @@ pub unsafe fn write_param_row(
         0,
         0,
     ];
-    // a device whose row is shorter than the recipe (13 words on a peer-CPU device) takes only the words its row has
+    // a device whose row is shorter than the recipe (13 words on a peer-CPU device) takes only the words its row has; a row longer than the recipe keeps zero words behind it
     let words = ((size / 4) as usize).min(rows_info::PARAM_RECIPE_WORDS);
+    let mut row = ParamRow::new((size / 4) as usize);
     let mut i = 0;
     while i < words {
         let spec = iw(inf, w::SPEC + i);
@@ -85,26 +91,32 @@ pub unsafe fn write_param_row(
         } else {
             vals[(spec as usize - 0x100) & 15]
         };
-        m.wr(row + 4 * i as u32, v);
+        row.set(i, v);
         i += 1;
     }
-    // the registry row (core/rows): name, short, template, slot, min, max, default; pf_t2 reads `template`
-    let reg_row = iw(inf, w::P_ROWS) + (code - iw(inf, w::P_FIRST)) * iw(inf, w::P_ROW_SIZE);
-    m.wr(reg_row, name);
-    m.wr(reg_row + 4, short);
-    m.wr(reg_row + iw(inf, w::P_TEMPLATE_OFF), template);
-    m.wr(reg_row + iw(inf, w::P_TEMPLATE_OFF) + 4, slot);
-    m.wr(reg_row + iw(inf, w::P_TEMPLATE_OFF) + 8, min);
-    m.wr(reg_row + iw(inf, w::P_TEMPLATE_OFF) + 12, max);
-    m.wr(reg_row + iw(inf, w::P_TEMPLATE_OFF) + 16, def);
+    // the registry row of core/rows is the table's second column (`machine_param_rows`, `fx_param_rows`, `send_param_rows`): name, short, then template, slot and the range from the
+    // template offset on (an image whose registry words are not in `rows_info` has no such column)
+    let at = (size / 4) as usize;
+    if iw(inf, w::P_ROWS) != 0 && iw(inf, w::P_ROW_SIZE) != 0 {
+        row.grow(iw(inf, w::P_ROW_SIZE) as usize / 4);
+        let t = at + iw(inf, w::P_TEMPLATE_OFF) as usize / 4;
+        let (a, b) = (at, at + 1);
+        row.set(a, name);
+        row.set(b, short);
+        row.set(t, template);
+        row.set(t + 1, slot);
+        row.set(t + 2, min);
+        row.set(t + 3, max);
+        row.set(t + 4, def);
+    }
+    row
 }
 
-/// A parameter row for an effect knob (a block of `core/rows`): the lowering of `write_param_row` with the kit's effect value index as the mirror index and the template's
+/// A parameter row for an effect knob (a block of `core/rows`): the lowering of `lower_param_row` with the kit's effect value index as the mirror index and the template's
 /// own kind and key words (the reserved machine rows' `0x10 + slot` ids would collide with stock effect parameters).
-pub unsafe fn write_fx_param_row(
+pub unsafe fn lower_fx_param_row(
     m: &impl FwMem,
     inf: *const u32,
-    code: u32,
     template: u32,
     mirror: u32,
     min: u32,
@@ -112,61 +124,34 @@ pub unsafe fn write_fx_param_row(
     def: u32,
     name: u32,
     short: u32,
-) {
-    if inf.is_null() {
-        return;
-    }
-    write_param_row(m, inf, code, template, 0, min, max, def, name, short);
+) -> ParamRow {
+    let mut row = lower_param_row(m, inf, template, 0, min, max, def, name, short);
     let table = iw(inf, w::P_TABLE);
-    let size = iw(inf, w::PF_SIZE);
-    let (row, tpl) = (table + code * size, table + template * size);
-    m.wr(row + 4, mirror);
-    m.wr(row + 0x18, m.rd(tpl + 0x18));
-    m.wr(row + 0x1c, m.rd(tpl + 0x1c));
+    let tpl = table + template * iw(inf, w::PF_SIZE);
+    row.set(1, mirror);
+    row.set(6, m.rd(tpl + 0x18));
+    row.set(7, m.rd(tpl + 0x1c));
+    row
 }
 
-/// A parameter row for a send knob (a block of `core/rows`, finding 64): the lowering of `write_fx_param_row` with the value class of `class` (the display, and no p-lock: the
+/// A parameter row for a send knob (a block of `core/rows`, finding 64): the lowering of `lower_fx_param_row` with the value class of `class` (the display, and no p-lock: the
 /// value class of the kit's Delay rows) and the owner of the stock send row `owner_of` (so the firmware's own set and get reach the current track's Sound array at `mirror`),
 /// and no CC and no NRPN (the row's word 6 is -1: `ParameterSet::vfunc_25` sends nothing).
-pub unsafe fn write_send_param_row(
+pub unsafe fn lower_send_param_row(
     m: &impl FwMem,
     inf: *const u32,
-    code: u32,
     class: u32,
     owner_of: u32,
     mirror: u32,
     name: u32,
     short: u32,
-) {
-    if inf.is_null() {
-        return;
-    }
-    write_fx_param_row(m, inf, code, class, mirror, 0, 0x7f00, 0, name, short);
+) -> ParamRow {
+    let mut row = lower_fx_param_row(m, inf, class, mirror, 0, 0x7f00, 0, name, short);
     let table = iw(inf, w::P_TABLE);
     let size = iw(inf, w::PF_SIZE);
-    let row = table + code * size;
-    m.wr(row, m.rd(table + owner_of * size));
-    m.wr(row + 0x18, 0xffff_ffff);
-}
-
-/// A parameter row back to the reserved state (an empty gap row, as `remove` leaves the machine parameters).
-pub unsafe fn reset_param_row(m: &impl FwMem, inf: *const u32, code: u32) {
-    if inf.is_null() {
-        return;
-    }
-    let empty = iw(inf, w::EMPTY);
-    write_param_row(
-        m,
-        inf,
-        code,
-        iw(inf, w::RESERVE_TEMPLATE),
-        iw(inf, w::SLOT_BASE),
-        0,
-        0,
-        0,
-        empty,
-        empty,
-    );
+    row.set(0, m.rd(table + owner_of * size));
+    row.set(6, 0xffff_ffff);
+    row
 }
 
 /// The address in the RAM copy of the parameter table (`P_TABLE` of `rows_info`) of the stock row at `row`, where `table` is the address of the stock table (both firmware
@@ -289,30 +274,42 @@ mod tests {
         }
     }
 
+    /// A peer-CPU device's row has 13 words; a registry of `core/rows` in `rows_info` gives the row 7 more, behind them.
     #[test]
-    fn a_short_parameter_row_stops_before_its_neighbor() {
+    fn a_short_parameter_row_has_only_the_words_its_device_has_and_the_registry_row_follows() {
         use dkrt_test_support::FakeCore;
         let mut core = FakeCore::new();
         let mut t = std::vec![0u32; w::WORDS];
         t[w::P_TABLE] = 0x8000;
         t[w::PF_SIZE] = 52;
         t[w::P_FIRST] = 1;
+        t[w::SPEC + 1] = 0x108;
+        t[w::SPEC + 12] = 0x104;
+        core.set_rows_info(t.clone());
+        let inf = unsafe { rows_info(&core) };
+        unsafe {
+            let row = lower_param_row(&core, inf, 0, 37, 0, 0xf00, 0x500, 0x9100, 0x9120);
+            assert_eq!(row.bytes().len(), 52, "the stride of the device's row");
+            assert_eq!(row.word(1), 37);
+            assert_eq!(row.word(12), 0x9120);
+            assert_eq!(row.word(13), 0, "no word past the row");
+            // the lowering writes nothing: the owner of the table does
+            assert!(core.mem.borrow().is_empty());
+        }
+        // with the registry: name, short, then the template, slot and range from the template offset on (28 bytes)
         t[w::P_ROWS] = 0x9000;
         t[w::P_ROW_SIZE] = 28;
         t[w::P_TEMPLATE_OFF] = 8;
-        t[w::SPEC + 1] = 0x108;
-        t[w::SPEC + 12] = 0x104;
         core.set_rows_info(t);
         let inf = unsafe { rows_info(&core) };
         unsafe {
-            core.wr(0x8000 + 2 * 52, 0xaaaa_bbbb);
-            core.wr(0x8000 + 2 * 52 + 4, 0xcccc_dddd);
-            write_param_row(&core, inf, 1, 0, 37, 0, 0xf00, 0x500, 0x9100, 0x9120);
-            assert_eq!(core.rd(0x8000 + 52 + 4), 37);
-            assert_eq!(core.rd(0x8000 + 52 + 48), 0x9120);
-            assert_eq!(core.rd(0x8000 + 2 * 52), 0xaaaa_bbbb);
-            assert_eq!(core.rd(0x8000 + 2 * 52 + 4), 0xcccc_dddd);
-            assert_eq!(core.rd(0x9000 + 12), 37);
+            let row = lower_param_row(&core, inf, 0, 37, 0, 0xf00, 0x500, 0x9100, 0x9120);
+            assert_eq!(row.bytes().len(), 52 + 28);
+            assert_eq!(row.word(12), 0x9120, "the table row is as before");
+            assert_eq!(
+                [13, 14, 15, 16, 17, 18, 19].map(|i| row.word(i)),
+                [0x9100, 0x9120, 0, 37, 0, 0xf00, 0x500]
+            );
         }
     }
 

@@ -6,12 +6,13 @@ use dkrt_abi::profiles::ALL;
 use dkrt_sdk::records::{KINDS_LFO, KIND_LFO_SHAPE, LEN_LFO_SHAPE};
 use dkrt_svc_lfo::graph;
 use dkrt_svc_lfo::records::SAMPLES;
-use dkrt_svc_lfo::shapes::{name_of, owner_of, shape, used};
+use dkrt_svc_lfo::shapes::{name_of, shape, used};
 use dkrt_svc_lfo::wave::set_firmware;
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Recipe, RowBuilder};
-use file::image_table::host;
 use std::sync::Mutex;
+
+mod support;
 
 // the core imports of the file's code (no runtime is linked)
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
@@ -40,13 +41,17 @@ impl Recipe for LfoRecipe {
         // a part this recipe cannot build (the service does not implement it) must not be in the row
         assert!(
             !has(PART_DSP, DSP_NEWEST)
-                && !has(PART_QUERY, QUERY_NEWEST)
                 && !has(PART_DESCRIBE, DESCRIBE_NEWEST)
                 && !has(PART_TICK, TICK_NEWEST),
             "the recipe has no mapping for a part of the row"
         );
-        if has(PART_RECORDS, RECORDS_NEWEST) {
+        let b = if has(PART_RECORDS, RECORDS_NEWEST) {
             b.records(&KINDS_LFO)
+        } else {
+            b
+        };
+        if has(PART_QUERY, QUERY_NEWEST) {
+            b.query()
         } else {
             b
         }
@@ -99,8 +104,7 @@ fn image(core: &mut FakeCore) {
     t[27] = 60;
     t[23] = 300;
     core.set_rows_info(t);
-    core.set_lfo_table(7, 8, 0x1000, 0x1010);
-    host::reset();
+    support::with_waves(core, 8);
     for (c, def) in CODES.iter().zip([0x100, 0, 0]) {
         unsafe {
             core.wr(COPY + 60 * c + 8, 0);
@@ -119,13 +123,13 @@ fn state(core: &FakeCore) -> Vec<u32> {
         let num =
             subject::<file::Owner, _>(|l| l.number_of(if key == SHAPE_A { 0 } else { 1 }, key));
         v.push(num);
-        v.push(owner_of(num) as u32);
+        v.push(subject::<file::Owner, _>(|l| l.waves().consumer(core, num)) as u32);
         v.push(name_of(num).map_or(0, |n| u32::from_be_bytes(n)));
         v.push(shape(num).map_or(0xffff, |s| {
             s[0] as u16 as u32 | (s[SAMPLES - 1] as u16 as u32) << 16
         }));
         // what the image's table plays for the number: the samples of the shape, or nothing (the stock sine)
-        v.push(host::playing(num).map_or(0xffff, |s| {
+        v.push(support::playing(core, num).map_or(0xffff, |s| {
             s[0] as u16 as u32 | (s[SAMPLES - 1] as u16 as u32) << 16
         }));
     }
@@ -157,6 +161,7 @@ fn fixture(device: u32) -> Fixture {
     Fixture {
         name: "lfo-shape",
         device,
+        service: dkrt_sdk::records::SERVICE_LFO_SHAPE,
         kinds: &KINDS_LFO,
         image,
         state,
@@ -208,7 +213,6 @@ fn the_lfo_service_passes_the_contract_on_every_device_with_a_dsp() {
         }
     }
     let _reset = Reset;
-    host::install();
     for p in ALL.iter().filter(|p| p.dyn_types > 0) {
         provider_contract::<LfoRecipe>(&fixture(p.id));
     }
@@ -217,7 +221,6 @@ fn the_lfo_service_passes_the_contract_on_every_device_with_a_dsp() {
 #[test]
 fn the_row_reaches_the_object_through_the_owner_guard() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    host::install();
     file::dk_svc_start().expect("start");
     dkrt_test_support::contract::row_is_guarded(
         file::dk_svc_row(),
@@ -234,7 +237,6 @@ fn the_row_reaches_the_object_through_the_owner_guard() {
 fn an_lfo_page_hook_fired_inside_a_part_call_never_enters_the_owner() {
     use dkrt_test_support::hook_context::HookContext;
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    host::install();
     file::dk_svc_start().expect("start");
     let hold = |f: &mut dyn FnMut()| {
         DK_SVC_OWNER.run((), |_| f());
@@ -247,12 +249,4 @@ fn an_lfo_page_hook_fired_inside_a_part_call_never_enters_the_owner() {
     assert_eq!(fired.result, 0, "no shape is loaded for wave 7");
     assert_eq!(fired.refused, 0, "the hook did not enter the owner");
     file::dk_svc_stop();
-}
-
-/// An image without `lfo_table_info` (a stock one, or one patched without core/lfo-table) does not start the file: no shape could be played.
-#[test]
-fn the_file_does_not_start_on_an_image_without_the_wave_table() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    host::uninstall();
-    assert_eq!(file::dk_svc_start().err(), Some(dkrt_sdk::E_NO_REGISTRY));
 }

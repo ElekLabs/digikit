@@ -19,7 +19,7 @@ use host::TestHost;
 
 type Owner = Project<TestHost>;
 
-/// The owner with the lifecycle and the state part: the service has no record kind, no DSP, no query.
+/// The owner with the lifecycle, tick and state parts: the service has no record kind, no DSP, no query.
 struct ProjectRecipe;
 
 impl Recipe for ProjectRecipe {
@@ -29,7 +29,7 @@ impl Recipe for ProjectRecipe {
         "import(None) starts named and unbound: a fresh start at run time would bind the firmware's slot byte, which is right only at boot",
     );
     fn parts(b: RowBuilder<Owner>) -> RowBuilder<Owner> {
-        b.state()
+        b.tick().state()
     }
     fn change_state(p: &mut Owner) -> bool {
         current(p);
@@ -117,6 +117,7 @@ fn fixture(device: u32) -> Fixture {
     Fixture {
         name: "project",
         device,
+        service: 0,
         kinds: &[],
         image: |_| {},
         state,

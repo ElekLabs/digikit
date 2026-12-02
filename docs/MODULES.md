@@ -114,26 +114,26 @@ Until the registry exists, the stub and the `init` check above are the only mech
 A module declares its content by calls in `init`. A child is added by its parent:
 
 ```text
-dk_module_ctx_add_machine / dk_module_ctx_add_fx
+dk_machine_add / dk_fx_add
   dk_machine_add_page / dk_fx_add_page
-    dk_page_add_param / dk_page_add_fx_param
+    dk_machine_page_add_param / dk_fx_page_add_param
 ```
 
-Setters refine them: `dk_param_range`, `dk_param_glyph`, `dk_param_latched`, `dk_param_on_click`, `dk_page_canvas`, `dk_page_bind`, `dk_page_bind_local`, `dk_fx_routes`, `dk_fx_mix`. The signatures are in `sdk/sdk.toml`.
+Setters refine them: `dk_machine_param_set_range`, `dk_machine_param_set_glyph`, `dk_machine_param_set_latched`, `dk_machine_param_on_click`, `dk_machine_page_set_canvas`, `dk_machine_page_bind`, `dk_machine_page_bind_local`, `dk_fx_set_routes`, `dk_fx_set_mix`. The signatures are in `sdk/sdk.toml`.
 
 The Analog machine (`modules/machine/fadedlimes/analog/src/module.c`) is the shortest example: one machine, one page, four parameters.
 
 ```c
-dk_machine *m = dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_ANALOG, "Analog", "ANA");
+dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_ANALOG, "Analog", "ANA");
 dk_page *p = dk_machine_add_page(m, "Analog", "ANALOG");
-dk_page_add_param(p, "Detune", "DET", 40);
+dk_machine_page_add_param(p, "Detune", "DET", 40);
 ```
 
 The SHOT machine (`modules/machine/digikit/shot`) uses most of the surface: a knob page, a canvas page over the stock overlay, a wide canvas page, a click handler and a sample pool.
 
 ### The calls collect; the commit decides
 
-During `init` the calls only record. The machine calls (`dk_module_ctx_add_machine`, `dk_machine_add_page`, `dk_page_add_param`, ...) are exports of `machines.dks` and the effect calls (`dk_module_ctx_add_fx`, ...) exports of `fx.dks`: each service keeps its own collection in its state, bounded by `max_records` (32). `dk_record_add` and the service declarations record into one `Collect` block in the arena, bounded by the size `collect_bytes` (1618, checked at compile time against the ColdFire layout).
+During `init` the calls only record. The machine calls (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, ...) are exports of `machines.dks` and the effect calls (`dk_fx_add`, ...) exports of `fx.dks`: each service keeps its own collection in its state, bounded by `max_records` (32). `dk_record_add` and the service declarations record into one `Collect` block in the arena, bounded by the size `collect_bytes` (1618, checked at compile time against the ColdFire layout).
 
 A call never fails on its own. On overflow, a bad argument, a call outside `init` or a handle that is not ours, it returns a placeholder handle. The first error is kept. The setters ignore a placeholder. The error is reported when `init` returns.
 
@@ -144,7 +144,7 @@ When `init` returns `DK_OK`, the runtime commits in one step:
 3. Fill each voice row's parameter ranges and latch mask, and each effect row's routes and defaults.
 4. Apply the records to the firmware rows.
 
-If any step fails, nothing is written, the DSP reservation is undone and the module is refused with a reason (section 7). The record block stays in the arena while the module is loaded. The `MODULE_COMMIT` event carries its address and size. That size is `record_bytes` (section 6).
+If any step fails, nothing is written, the DSP reservation is undone and the module is refused with a reason (section 7). The record block stays in the arena while the module is loaded. The `MODULE_COMMIT` event carries its address and size. That size is `core.arena` (section 6).
 
 Why calls and a commit, and not static records:
 
@@ -163,7 +163,7 @@ Static means: needed before any module code runs. Everything else is a builder c
 | Module id | `module.toml` | identity |
 | One `[[machine]] id` or `[[fx]] id` per machine or effect | `module.toml` | type numbers for all selected modules are assigned before any module loads |
 | Optional `dsp` on that entry | `module.toml` | the DSP symbol prefix, when DSP code exists under another name |
-| `[uses.<device>]` counts and `record_bytes` | `module.toml`, written by `module:check` | the fit check reads sizes without module code |
+| `[uses.<device>]` counts and `core.arena` | `module.toml`, written by `module:check` | the fit check reads sizes without module code |
 | DSP section | built from `src/dsp/` | voice rows, effect slots and DSP memory are reserved before `init` |
 
 ### Ids are indexes
@@ -192,9 +192,9 @@ The packer finds the SHARC entry points by name, with the toolchain's leading un
 
 ### `[uses]` is written, not authored
 
-`module:check` runs the module in the emulator and writes `[uses.<device>]` from what `init` declared: `machine_rows`, `param_rows`, `page_rows` and `record_bytes`. After its conformance run it adds the DSP cost: `dsp_cost_voice` (a machine: the worst steady block of one voice) or `dsp_cost_fx` (an effect: its worst process call), in instructions per block. Nobody declares a cost by hand; the DSP descriptor has no cycle words. It is like a lock file. Nobody edits it. The tables are per device because the rows differ (the Digitone II has page rows, the Digitakt II has none). Analog needs 444 record bytes on DT2 and 540 on DN2.
+`module:check` runs the module in the emulator and writes `[uses.<device>]` from what `init` declared: `"machines.types"`, `"machines.param_rows"`, `"machines.page_rows"` and `"core.arena"` (the record bytes; the pool names of docs/plans/extensibility.md section 11, quoted in the file). An effect module with a page also gets `"fx.param_rows"` (one row for each knob of its pages and one for each MIX) and `"fx.send_rows"` (one for each effect that may run on a send bus), counted by the fx service from the module's builder calls and logged as `MODULE_FX_ROWS`; the header claims them, so a shortage of FX rows refuses the module before it loads. After its conformance run it adds the DSP cost: `"machines.voice_cost"` (a machine: the worst steady block of one voice) or `"fx.cost"` (an effect: its worst process call), in instructions per block. Nobody declares a cost by hand; the DSP descriptor has no cycle words. It is like a lock file. Nobody edits it. The tables are per device because the rows differ (the Digitone II has page rows, the Digitakt II has none). Analog needs 444 record bytes on DT2 and 540 on DN2.
 
-The packer copies the counts into the header table. The device menu check (`dkrt_scan`, `dkrt_fit`) and `dkneeds::needs_of` read only counts and sizes. So "does it fit" needs no module code. `record_bytes` goes into the `ARENA` need, rounded to 16 plus the block header.
+The packer copies the counts into the header table. The device menu check (`dkrt_scan`, `dkrt_fit`) and `dkheader::needs_of` read only counts and sizes. So "does it fit" needs no module code. `"core.arena"` goes into the `ARENA` need, rounded to 16 plus the block header.
 
 ### Header table
 
@@ -203,13 +203,13 @@ The header pair at 0x90 and 0x94 is `table_off` and `table_size`. The table is v
 | Entry | What it holds |
 | --- | --- |
 | NEEDS | the services the linked imports name, the newest `since` of each, hard or optional (the packer derives them) |
-| USES | `(resource id, count)`: the `[uses]` rows and `record_bytes` (resource ids are in `sdk.toml` `[records.resources]`; `DSP_COST_VOICE` and `DSP_COST_FX` are the measured DSP cost; the broker takes the largest voice cost times the voices plus the sum of the effect costs, [sdk.md](plans/sdk.md) section 9) |
+| USES | `(resource id, count)`: the `[uses]` rows and `core.arena` (resource ids are in `sdk.toml` `[records.resources]`; `DSP_COST_VOICE` and `DSP_COST_FX` are the measured DSP cost; the broker takes the largest voice cost times the voices plus the sum of the effect costs, [sdk.md](plans/sdk.md) section 9) |
 | KEYS | `(kind, n, keys)`: the machine keys, the effect ids, and the keys of `[[record]]` entries (the shape id of an `lfo_shape`) |
 | KINDS, SLOTS, HOOKS, EXPORTS, RESOURCES | what a service module provides (R12; the runtime compares the `dk_service_declare_*` calls of `init` with them) |
 
-A module that needs and keeps nothing has the 8-byte head. The packer always writes a table and at least `[runtime] table` (the current MINOR, 0.9.0) as the needed version, so a module of an older MINOR (runtime 0.7: no table, or the old row counts) is refused with `E_CONTRACT`. The header is 160 bytes. `packages/dkneeds/src/keys.rs` owns the layout.
+A module that needs and keeps nothing has the 8-byte head. The packer always writes a table and at least `[runtime] table` (the current MINOR, 0.9.0) as the needed version, so a module of an older MINOR (runtime 0.7: no table, or the old row counts) is refused with `E_CONTRACT`. The header is 160 bytes. `packages/dkheader/src/table.rs` owns the layout.
 
-A module that emits records of a generic kind (a kind a service owns that has no builder, such as `lfo_shape`) calls `dk_record_add(ctx, kind, bytes, len)` in `init` and lists each record as `[[record]] kind = "lfo_shape", id = "ramp"` in `module.toml`. The record's key is `hash24(<module id>:<id>) << 8`, like a machine key; `patchkit gen` writes it as `DK_KEY_RAMP` in `build/gen/module_ids.h`, and `init` writes that constant as the first word of the record body. The boot planner reads the keys from the table: a kind no service owns, or a key another module of the selection has, is refused before the module loads (`E_PLAN_KIND`, `E_PLAN_KEY`).
+A module that emits records of a generic kind (a kind a service owns that has no builder, such as `lfo_shape`) calls `dk_record_add(ctx, service, kind, bytes, len)` (the service hash and the kind local to it: `DK_RECORD_SERVICE_<KIND>`, `DK_RECORD_KIND_<KIND>`) in `init` and lists each record as `[[record]] kind = "lfo_shape", id = "ramp"` in `module.toml`. The record's key is `hash24(<module id>:<id>) << 8`, like a machine key; `patchkit gen` writes it as `DK_KEY_RAMP` in `build/gen/module_ids.h`, and `init` writes that constant as the first word of the record body. The boot planner reads the keys from the table: a kind no service owns, or a key another module of the selection has, is refused before the module loads (`E_PLAN_KIND`, `E_PLAN_KEY`).
 
 ## 7. The load path and what a refusal guarantees
 

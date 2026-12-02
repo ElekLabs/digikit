@@ -12,7 +12,7 @@ use dkrt_sdk::logk;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::rows::{self, vrows};
 use dkrt_test_support::contract::locked;
-use dkrt_test_support::{Call, FakeCore};
+use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::MutexGuard;
 
 /// The module record (index) that owns voice row 1 in these tests.
@@ -40,7 +40,7 @@ fn logs(core: &FakeCore) -> Vec<(u16, u16, [u32; 5])> {
     core.calls()
         .iter()
         .filter_map(|c| match c {
-            Call::Log { kind, flags, args } => Some((*kind, *flags, *args)),
+            ServiceCall::Log { kind, flags, args } => Some((*kind, *flags, *args)),
             _ => None,
         })
         .collect()
@@ -335,7 +335,7 @@ fn without_the_table_of_the_dsp_the_service_has_no_voice_rows_and_the_table_stil
     let mut other = FakeCore::new();
     other
         .info_tables
-        .push((dkneeds::keys::name_hash("dyndsp_info"), vec![0u32; 16]));
+        .push((dkheader::name_hash("dyndsp_info"), vec![0u32; 16]));
     unsafe { assert!(dkrt_svc_machines::dsp::dyndsp(&other).is_null()) };
     drop(lock);
 }

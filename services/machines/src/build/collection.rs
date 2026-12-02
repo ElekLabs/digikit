@@ -5,7 +5,7 @@ use dkrt_svc_rows::builder::{fail, find, put_text, room, Gate};
 /// The most machines, pages and records (machines, pages, parameters and click actions together) of one module.
 pub const MAX_M: usize = limits::MACHINE_ROWS;
 pub const MAX_PG: usize = limits::MACHINE_PAGES;
-pub const MAX_PA: usize = dkneeds::MAX_RECORDS as usize;
+pub const MAX_PA: usize = dkheader::MAX_RECORDS as usize;
 pub(super) const TEXT: usize = 24;
 pub(super) const KNOBS: usize = limits::PAGE_KNOBS;
 pub(super) const KNOB_PARAM: u32 = 0x8000_0000;
@@ -175,7 +175,7 @@ impl Build {
         &mut self.pages[i] as *mut CPage as *mut u8
     }
 
-    /// `dk_page_add_param`: `def` is in knob units. A handle of another service (an effect's page) is a machine parameter on an effect page: refused.
+    /// `dk_machine_page_add_param`: `def` is in knob units. A handle of another service (an effect's page) is a machine parameter on an effect page: refused.
     pub fn page_add_param(
         &mut self,
         p: *mut u8,

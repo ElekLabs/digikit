@@ -16,7 +16,7 @@ const TEST_FILES = [
 ];
 
 /** The builder calls of the services machines and fx: their `provided` imports in the sdk/sdk.toml of `root`.
- * An import with `wrapper = "fw"` (`dk_param_get`, `dk_param_set`) reads a value, it builds nothing. */
+ * An import with `wrapper = "fw"` (`dk_machine_param_get`, `dk_machine_param_set`) reads a value, it builds nothing. */
 function builders(root) {
   const sdk = parse(readFileSync(join(root, 'sdk/sdk.toml'), 'utf8'));
   return sdk.import

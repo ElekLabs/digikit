@@ -1,7 +1,7 @@
 //! The gate of the installer: a `task` site is written or restored at run time only while the tasks that can be inside it are parked.
 use super::*;
-use crate::fake_platform::{Call, FakePlatform};
-use dkneeds::keys::{CTX_ABOVE_UI, CTX_UI};
+use crate::fake_platform::{FakePlatform, PlatformCall};
+use dkheader::{CTX_ABOVE_UI, CTX_UI};
 use dkrt_abi::profiles;
 
 const BASE: u32 = 0x4100_0000;
@@ -118,7 +118,7 @@ fn a_task_site_is_refused_with_busy_while_a_task_runs_and_nothing_changes() {
         );
         assert_eq!(
             *f.calls.borrow(),
-            [Call::Mask, Call::Restore],
+            [PlatformCall::Mask, PlatformCall::Restore],
             "the check ran under the mask, which was given back, and nothing was written"
         );
         assert_eq!(f.depth.get(), 0);
@@ -227,7 +227,10 @@ fn a_task_site_is_restored_only_while_the_tasks_are_parked() {
         (JMP.to_vec(), 1, 0),
         "the hook is still in and still owned"
     );
-    assert_eq!(*f.calls.borrow(), [Call::Mask, Call::Restore]);
+    assert_eq!(
+        *f.calls.borrow(),
+        [PlatformCall::Mask, PlatformCall::Restore]
+    );
     // the BgWorker parks: the retry takes the site down
     put(&f, OBJECT + 0x18, TCB_B);
     assert_eq!(unsafe { ins.restore_gated(&f, 1, &live(&p)) }, Ok(()));

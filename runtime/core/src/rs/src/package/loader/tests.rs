@@ -15,6 +15,7 @@ mod boot_effects_assembly_tests;
 mod check;
 mod commit;
 mod dsp_provider_tests;
+mod fit_check;
 mod golden;
 mod host_boot_env;
 mod host_ops;
@@ -43,7 +44,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 }
 
 /// The package manager over `l` with the records `active` taken as up, as `lifecycle::test_up` does for the cleanup tests (the single-record steps loaded them): the live job's steps
-/// (`Rt::unload`, `reload_load_with`, `live_load_with`) then run through the manager and its seams, which are the production take-down and load.
+/// (`Rt::unload`, `reload_load`, `live_load`) then run through the manager and its seams, which are the production take-down and load.
 unsafe fn adopt(
     l: &mut Fake,
     active: &[usize],
@@ -389,7 +390,7 @@ impl Registry for FakeRegistry {
                 f.record
             };
             let sink = &mut *c.sink;
-            sink.head(0xdead, 8 + f.record);
+            sink.head(0, 0xdead, 8 + f.record);
             sink.bytes(&vec![0u8; n]);
         }
         OK
@@ -403,57 +404,57 @@ fn put(v: &mut [u8], off: u32, val: u32) {
 /// Set the size field and the file hash after a change.
 fn seal(v: &mut [u8]) {
     let n = v.len() as u32;
-    put(v, dkneeds::H_SIZE, n);
+    put(v, dkheader::H_SIZE, n);
     let mut sha = Sha::new();
     let mut got = [0u8; 32];
     unsafe {
-        sha.update(v.as_ptr(), dkneeds::H_SHA);
+        sha.update(v.as_ptr(), dkheader::H_SHA);
         sha.update_zeros(32);
         sha.update(
-            v.as_ptr().add(dkneeds::H_SHA as usize + 32),
-            n - (dkneeds::H_SHA + 32),
+            v.as_ptr().add(dkheader::H_SHA as usize + 32),
+            n - (dkheader::H_SHA + 32),
         );
         sha.finish(got.as_mut_ptr());
     }
-    v[dkneeds::H_SHA as usize..dkneeds::H_SHA as usize + 32].copy_from_slice(&got);
+    v[dkheader::H_SHA as usize..dkheader::H_SHA as usize + 32].copy_from_slice(&got);
 }
 
 /// A 32-byte image with `init` at 0 and `fini` at 4, an empty header table, the relocations `relocs` (offset, kind word) and the import names `imports`.
 fn module_file_with(relocs: &[(u32, u32)], imports: &[&[u8]]) -> Vec<u8> {
     let reloc_off = IMAGE_OFF + 32;
     let import_off = reloc_off + relocs.len() * 8;
-    let keys_off = import_off + imports.len() * dkneeds::CF_IMPORT_LEN as usize;
+    let keys_off = import_off + imports.len() * dkheader::CF_IMPORT_LEN as usize;
     let mut v = vec![0u8; keys_off + 8];
-    put(&mut v, dkneeds::H_MAGIC, dkneeds::MAGIC);
-    put(&mut v, dkneeds::H_FORMAT, 1);
-    put(&mut v, dkneeds::H_HDRSIZE, dkneeds::HEADER);
-    v[dkneeds::H_NAME as usize] = b'a';
-    put(&mut v, dkneeds::H_IMAGE_OFF, IMAGE_OFF as u32);
-    put(&mut v, dkneeds::H_IMAGE_SIZE, 32);
-    put(&mut v, dkneeds::H_ALIGN, 4);
-    put(&mut v, dkneeds::H_RELOC_OFF, reloc_off as u32);
-    put(&mut v, dkneeds::H_RELOC_N, relocs.len() as u32);
-    put(&mut v, dkneeds::H_IMPORT_OFF, import_off as u32);
-    put(&mut v, dkneeds::H_IMPORT_N, imports.len() as u32);
-    put(&mut v, dkneeds::H_INIT, 0);
-    put(&mut v, dkneeds::H_FINI, 4);
-    put(&mut v, dkneeds::H_MENU, dkneeds::NONE);
-    put(&mut v, dkneeds::H_TICK, dkneeds::NONE);
-    put(&mut v, dkneeds::H_REG_OFF, keys_off as u32);
-    put(&mut v, dkneeds::H_REG_SIZE, 8);
+    put(&mut v, dkheader::H_MAGIC, dkheader::MAGIC);
+    put(&mut v, dkheader::H_FORMAT, 1);
+    put(&mut v, dkheader::H_HDRSIZE, dkheader::HEADER);
+    v[dkheader::H_NAME as usize] = b'a';
+    put(&mut v, dkheader::H_IMAGE_OFF, IMAGE_OFF as u32);
+    put(&mut v, dkheader::H_IMAGE_SIZE, 32);
+    put(&mut v, dkheader::H_ALIGN, 4);
+    put(&mut v, dkheader::H_RELOC_OFF, reloc_off as u32);
+    put(&mut v, dkheader::H_RELOC_N, relocs.len() as u32);
+    put(&mut v, dkheader::H_IMPORT_OFF, import_off as u32);
+    put(&mut v, dkheader::H_IMPORT_N, imports.len() as u32);
+    put(&mut v, dkheader::H_INIT, 0);
+    put(&mut v, dkheader::H_FINI, 4);
+    put(&mut v, dkheader::H_MENU, dkheader::NONE);
+    put(&mut v, dkheader::H_TICK, dkheader::NONE);
+    put(&mut v, dkheader::H_REG_OFF, keys_off as u32);
+    put(&mut v, dkheader::H_REG_SIZE, 8);
     for (i, (off, kind)) in relocs.iter().enumerate() {
         put(&mut v, (reloc_off + i * 8) as u32, *off);
         put(&mut v, (reloc_off + i * 8 + 4) as u32, *kind);
     }
     for (i, name) in imports.iter().enumerate() {
-        let at = import_off + i * dkneeds::CF_IMPORT_LEN as usize;
+        let at = import_off + i * dkheader::CF_IMPORT_LEN as usize;
         v[at..at + name.len()].copy_from_slice(name);
     }
-    put(&mut v, keys_off as u32, dkneeds::keys::MAGIC);
+    put(&mut v, keys_off as u32, dkheader::table::MAGIC);
     put(
         &mut v,
         keys_off as u32 + 4,
-        (dkneeds::keys::VERSION as u32) << 16,
+        (dkheader::table::VERSION as u32) << 16,
     );
     seal(&mut v);
     v
@@ -511,20 +512,20 @@ unsafe fn loader_of(init: Init, file: Vec<u8>) -> Fake {
 }
 
 /// A service file (role 1) of `table` (a v2 header table), with `dsp` as its DSP section size word.
-fn service_file(table: &dkneeds::keys::Table, dsp: u32) -> Vec<u8> {
+fn service_file(table: &dkheader::Table, dsp: u32) -> Vec<u8> {
     service_file_of(module_file(), table, dsp)
 }
 
 /// `service_file` over the module file `v`.
-fn service_file_of(mut v: Vec<u8>, table: &dkneeds::keys::Table, dsp: u32) -> Vec<u8> {
+fn service_file_of(mut v: Vec<u8>, table: &dkheader::Table, dsp: u32) -> Vec<u8> {
     let keys_off = v.len() - 8;
     v.truncate(keys_off);
-    let mut t = vec![0u8; dkneeds::keys::table_size(table)];
-    dkneeds::keys::write_table(table, &mut t).unwrap();
+    let mut t = vec![0u8; dkheader::table_size(table)];
+    dkheader::write_table(table, &mut t).unwrap();
     v.extend_from_slice(&t);
-    put(&mut v, dkneeds::H_REG_SIZE, t.len() as u32);
-    put(&mut v, dkneeds::H_ROLE, 1);
-    put(&mut v, dkneeds::H_DSP_SIZE, dsp);
+    put(&mut v, dkheader::H_REG_SIZE, t.len() as u32);
+    put(&mut v, dkheader::H_ROLE, 1);
+    put(&mut v, dkheader::H_DSP_SIZE, dsp);
     seal(&mut v);
     v
 }
@@ -536,8 +537,8 @@ const SVC: &str = "svc-test";
 const FW_ID: [u8; 8] = [0xd1, 0x5e, 0xa5, 0xe0, 0x11, 0x22, 0x33, 0x44];
 
 /// The table of a service `SVC` that exports `ping` (image offset 8) and takes one hook (`hook.a`, entry 4); the site comes from the port file.
-fn svc_table<'a>() -> dkneeds::keys::Table<'a> {
-    use dkneeds::keys::{name_hash, Pair, Table};
+fn svc_table<'a>() -> dkheader::Table<'a> {
+    use dkheader::{name_hash, Pair, Table};
     static PROVIDES: std::sync::OnceLock<[Pair; 1]> = std::sync::OnceLock::new();
     static EXPORTS: std::sync::OnceLock<[Pair; 1]> = std::sync::OnceLock::new();
     static HOOKS: std::sync::OnceLock<[Pair; 1]> = std::sync::OnceLock::new();
@@ -566,7 +567,7 @@ fn svc_table<'a>() -> dkneeds::keys::Table<'a> {
 
 /// What `init` of that service declares: its hook (entry 4) and its export (entry 8).
 fn svc_init() -> Init {
-    use dkneeds::keys::name_hash;
+    use dkheader::name_hash;
     let items: Vec<(u16, u32, u32)> = vec![
         (dkrt_abi::service::Declare::HOOK, name_hash("hook.a"), 4),
         (
@@ -591,7 +592,7 @@ unsafe fn provider_loader(file: Vec<u8>, init: Init) -> Fake {
                 "hook.a",
                 SITE,
                 STOCK.len() as u16,
-                dkneeds::keys::SITE_RAW,
+                dkheader::SITE_RAW,
                 check8(&STOCK),
             ),
             0,
@@ -601,8 +602,8 @@ unsafe fn provider_loader(file: Vec<u8>, init: Init) -> Fake {
 }
 
 /// The names of the task facts (`park.rs`) flagged absent, sorted as the port file lists them: a firmware without those tasks.
-fn absent_task_names() -> Vec<dkneeds::keys::NameRec> {
-    use dkneeds::keys::{name_hash_bytes, NameRec, FLAG_ABSENT, NAME_FW};
+fn absent_task_names() -> Vec<dkheader::NameRec> {
+    use dkheader::{name_hash_bytes, NameRec, FLAG_ABSENT, NAME_FW};
     let mut v: Vec<NameRec> = park::TASK_NAMES
         .iter()
         .map(|n| NameRec {
@@ -627,9 +628,9 @@ unsafe fn put_port(l: &mut Fake, sites: &[((&str, u32, u16, u8, [u8; 8]), u8)]) 
 unsafe fn put_port_names(
     l: &mut Fake,
     sites: &[((&str, u32, u16, u8, [u8; 8]), u8)],
-    names: &[dkneeds::keys::NameRec],
+    names: &[dkheader::NameRec],
 ) {
-    use dkneeds::keys::{name_hash, write_table, Pair, SiteRec, Table};
+    use dkheader::{name_hash, write_table, Pair, SiteRec, Table};
     let recs: Vec<SiteRec> = sites
         .iter()
         .map(|&((h, addr, len, kind, check), flags)| SiteRec {
@@ -651,7 +652,7 @@ unsafe fn put_port_names(
         sites: &recs,
         ..Default::default()
     };
-    let mut bytes = vec![0u8; dkneeds::keys::table_size(&t)];
+    let mut bytes = vec![0u8; dkheader::table_size(&t)];
     write_table(&t, &mut bytes).unwrap();
     let j = PROVIDER_MAX - 1;
     let bytes: &'static mut [u8] = Box::leak(bytes.into_boxed_slice());
@@ -671,7 +672,7 @@ unsafe fn put_port_names(
 
 /// The `fw_id` entry of the image's info table (a data table of two words): the first 8 bytes of the stock firmware's SHA-256; `None`: the image has none.
 fn set_fw_id(l: &Fake, id: Option<[u8; 8]>) {
-    let h = dkneeds::keys::name_hash("fw_id");
+    let h = dkheader::name_hash("fw_id");
     l.p.info_entries.borrow_mut().retain(|(x, _)| *x != h);
     if let Some(id) = id {
         let w = |i: usize| u32::from_be_bytes([id[i], id[i + 1], id[i + 2], id[i + 3]]);
@@ -688,7 +689,7 @@ fn site_bytes(l: &Fake, n: usize) -> Vec<u8> {
 
 /// A service file of a table with a provides pair only (no hook, no export): `init` declares just its row.
 fn row_service_file() -> Vec<u8> {
-    use dkneeds::keys::{name_hash, Pair, Table};
+    use dkheader::{name_hash, Pair, Table};
     static PROVIDES: std::sync::OnceLock<[Pair; 1]> = std::sync::OnceLock::new();
     let table = Table {
         provides: PROVIDES.get_or_init(|| {
@@ -703,18 +704,18 @@ fn row_service_file() -> Vec<u8> {
 }
 
 /// A module file (role 0) whose header table is `table`, with the relocation `(12, import 0)` of the import `dk_svctest_ping`.
-fn consumer_file(table: &dkneeds::keys::Table) -> Vec<u8> {
+fn consumer_file(table: &dkheader::Table) -> Vec<u8> {
     consumer_file_with_import(table, b"dk_svctest_ping")
 }
 
-fn consumer_file_with_import(table: &dkneeds::keys::Table, name: &[u8]) -> Vec<u8> {
+fn consumer_file_with_import(table: &dkheader::Table, name: &[u8]) -> Vec<u8> {
     let mut v = module_file_with(&[(12, 1 << 24)], &[name]);
     let keys_off = v.len() - 8;
     v.truncate(keys_off);
-    let mut t = vec![0u8; dkneeds::keys::table_size(table)];
-    dkneeds::keys::write_table(table, &mut t).unwrap();
+    let mut t = vec![0u8; dkheader::table_size(table)];
+    dkheader::write_table(table, &mut t).unwrap();
     v.extend_from_slice(&t);
-    put(&mut v, dkneeds::H_REG_SIZE, t.len() as u32);
+    put(&mut v, dkheader::H_REG_SIZE, t.len() as u32);
     v[IMAGE_OFF + 15] = 4;
     seal(&mut v);
     v
@@ -735,29 +736,8 @@ unsafe fn boot_selection(
     crate::boot::info().count = paths.len() as u32;
     crate::boot::states().begin();
     let mut rt = Box::new(crate::package::lifecycle::Rt::new(l as *mut Fake));
-    rt.boot_with(&rec, &wide_caps());
+    rt.boot(&rec);
     rt
-}
-
-/// A capacity with room for everything the tests take.
-fn wide_caps() -> Vec<DkrtCap> {
-    use dkrt_sdk::proto::*;
-    [
-        CAPK_MODULES,
-        CAPK_SELECTION,
-        CAPK_MACHINE_ROWS,
-        CAPK_PARAM_ROWS,
-        CAPK_PAGE_ROWS,
-        CAPK_ARENA,
-    ]
-    .iter()
-    .map(|k| DkrtCap {
-        kind: *k as u32,
-        limit: 1 << 20,
-        used: 0,
-        largest: 1 << 20,
-    })
-    .collect()
 }
 
 const SVC_PATH: &[u8] = b"services/svc-test.dks";
@@ -773,12 +753,12 @@ unsafe fn staged_boot(svc: Vec<u8>, consumer: Vec<u8>) -> Fake {
     l
 }
 
-fn user_table() -> dkneeds::keys::Table<'static> {
-    static NEEDS: std::sync::OnceLock<[dkneeds::keys::Need; 1]> = std::sync::OnceLock::new();
-    dkneeds::keys::Table {
+fn user_table() -> dkheader::Table<'static> {
+    static NEEDS: std::sync::OnceLock<[dkheader::Need; 1]> = std::sync::OnceLock::new();
+    dkheader::Table {
         needs: NEEDS.get_or_init(|| {
-            [dkneeds::keys::Need {
-                service: dkneeds::keys::name_hash(SVC),
+            [dkheader::Need {
+                service: dkheader::name_hash(SVC),
                 min_version: 0x000802,
                 hard: true,
             }]
@@ -797,19 +777,19 @@ impl Drop for TableBadGuard {
 }
 
 /// The bytes of a header table that has only `needs`.
-fn needs_table(needs: &[dkneeds::keys::Need]) -> Vec<u8> {
-    let t = dkneeds::keys::Table {
+fn needs_table(needs: &[dkheader::Need]) -> Vec<u8> {
+    let t = dkheader::Table {
         needs,
         ..Default::default()
     };
-    let mut b = vec![0u8; dkneeds::keys::table_size(&t)];
-    dkneeds::keys::write_table(&t, &mut b).unwrap();
+    let mut b = vec![0u8; dkheader::table_size(&t)];
+    dkheader::write_table(&t, &mut b).unwrap();
     b
 }
 
 /// A service whose table holds `slots` (one `SLOTS` item of the entry `entry`) and whose `init` declares what the table says.
 unsafe fn slot_provider(entry: u32) -> Fake {
-    use dkneeds::keys::{name_hash, Slot, Table};
+    use dkheader::{name_hash, Slot, Table};
     let slots: &'static [Slot] = Box::leak(Box::new([Slot {
         id: name_hash("the.entry"),
         flags: 0,
@@ -845,7 +825,7 @@ unsafe fn assert_provider_undone(l: &Fake, published: usize) {
 
 /// The service of `slot_provider` with the flags of its one `SLOTS` item given, and a `init` that declares the slot only when `declared`.
 unsafe fn masked_slot_provider(flags: u32, declared: bool) -> Fake {
-    use dkneeds::keys::{name_hash, Slot, Table};
+    use dkheader::{name_hash, Slot, Table};
     let slots: &'static [Slot] = Box::leak(Box::new([Slot {
         id: name_hash("the.entry"),
         flags,
@@ -873,23 +853,35 @@ const PATH_B: &[u8] = b"mods/b.dkm\0";
 
 /// A module file named `name` with a tick at image offset 8 and the machine keys `keys` in its header table.
 fn keyed_file(name: u8, keys: &[u32]) -> Vec<u8> {
-    use dkneeds::keys::{write_table, KeyGroup, Table};
+    claiming_file(name, keys, 0)
+}
+
+/// `keyed_file` that also claims `arena` bytes of the core arena pool in its `USES` entry (none for 0).
+fn claiming_file(name: u8, keys: &[u32], arena: u32) -> Vec<u8> {
+    use dkheader::{write_table, Claim, Table};
+    let claims = [Claim {
+        owner: dkrt_abi::plan::CORE,
+        resource: dkrt_abi::plan::POOL_ARENA,
+        count: arena,
+    }];
     let mut v = module_file();
     v.truncate(v.len() - 8);
     let t = Table {
-        keys: &[KeyGroup {
-            kind: dkneeds::KIND_MACHINE,
+        groups: &[dkheader::Group::of_kind(
+            dkheader::SERVICE_MACHINE,
+            dkheader::KIND_MACHINE,
             keys,
-        }],
+        )],
+        claims: if arena == 0 { &[] } else { &claims },
         ..Default::default()
     };
     let at = v.len();
-    v.resize(at + dkneeds::keys::table_size(&t), 0);
+    v.resize(at + dkheader::table_size(&t), 0);
     write_table(&t, &mut v[at..]).unwrap();
     let n = (v.len() - at) as u32;
-    put(&mut v, dkneeds::H_REG_SIZE, n);
-    put(&mut v, dkneeds::H_TICK, 8);
-    v[dkneeds::H_NAME as usize] = name;
+    put(&mut v, dkheader::H_REG_SIZE, n);
+    put(&mut v, dkheader::H_TICK, 8);
+    v[dkheader::H_NAME as usize] = name;
     seal(&mut v);
     v
 }
@@ -913,12 +905,6 @@ unsafe fn live_a() -> Fake {
     booted(&mut l, 0, PATH);
     l.phase = Phase::Closed;
     l
-}
-
-fn wide() -> Vec<DkrtCap> {
-    let mut c = wide_caps();
-    live_caps(&mut c, (0, 0));
-    c
 }
 
 unsafe extern "C" fn noop_cmd(_: u32, _: u32, _: *const u8, _: u32, _: *mut u8) -> i32 {
@@ -954,10 +940,8 @@ fn check8(b: &[u8]) -> [u8; 8] {
 
 /// A port file for `FW_ID`: the name `NAME_H` at 0x1234, an absent name, and the sites `HOOK_H` (a tail copy of `STOCK` at `SITE`), a raw one and an absent one.
 /// The image is the `rts` and 30 bytes; `bss` holds the copy.
-fn port_file_with(bss: u32, tweak: impl Fn(&mut Vec<dkneeds::keys::SiteRec>)) -> Vec<u8> {
-    use dkneeds::keys::{
-        name_hash, NameRec, Pair, SiteRec, Table, FLAG_ABSENT, SITE_RAW, SITE_TAIL,
-    };
+fn port_file_with(bss: u32, tweak: impl Fn(&mut Vec<dkheader::SiteRec>)) -> Vec<u8> {
+    use dkheader::{name_hash, NameRec, Pair, SiteRec, Table, FLAG_ABSENT, SITE_RAW, SITE_TAIL};
     let names = [
         NameRec {
             hash: name_hash(NAME_H),
@@ -1020,10 +1004,10 @@ fn port_file_with(bss: u32, tweak: impl Fn(&mut Vec<dkneeds::keys::SiteRec>)) ->
         ..Default::default()
     };
     let mut v = service_file_of(module_file(), &table, 0);
-    put(&mut v, dkneeds::H_ROLE, 2);
-    put(&mut v, dkneeds::H_BSS, bss);
-    put(&mut v, dkneeds::H_INIT, dkneeds::NONE);
-    put(&mut v, dkneeds::H_FINI, dkneeds::NONE);
+    put(&mut v, dkheader::H_ROLE, 2);
+    put(&mut v, dkheader::H_BSS, bss);
+    put(&mut v, dkheader::H_INIT, dkheader::NONE);
+    put(&mut v, dkheader::H_FINI, dkheader::NONE);
     v[IMAGE_OFF] = 0x4e;
     v[IMAGE_OFF + 1] = 0x75;
     seal(&mut v);
@@ -1047,7 +1031,7 @@ unsafe fn port_loader(file: Vec<u8>) -> Fake {
 
 /// A service file of `provides` only, with the firmware imports `names` (each word of the 32-byte image at 4, 8, ... holds 4 and is relocated against the import).
 fn importing_service(names: &[&str]) -> Vec<u8> {
-    use dkneeds::keys::{name_hash, Pair, Table};
+    use dkheader::{name_hash, Pair, Table};
     static PROVIDES: std::sync::OnceLock<[Pair; 1]> = std::sync::OnceLock::new();
     let table = Table {
         provides: PROVIDES.get_or_init(|| {
@@ -1071,5 +1055,5 @@ fn importing_service(names: &[&str]) -> Vec<u8> {
 }
 
 fn fw_import(prefix: &str, name: &str) -> String {
-    std::format!("{prefix}{:08x}", dkneeds::keys::name_hash(name))
+    std::format!("{prefix}{:08x}", dkheader::name_hash(name))
 }

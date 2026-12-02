@@ -21,7 +21,7 @@ impl Provider<RealCore> for PeerVoice {
 }
 
 impl ProcessorPart<RealCore> for PeerVoice {
-    const KIND: u32 = dkneeds::peer_voice::MAGIC;
+    const KIND: u32 = dkheader::peer_voice::MAGIC;
 
     fn check_processor(&self, _: &RealCore, _: u32) -> Result<(), i32> {
         Ok(())
@@ -114,10 +114,10 @@ fn a_packed_peer_voice_reaches_its_provider_whole_after_the_stopgap_check() {
         &repo().join("dist/modules/st/sine.dkm"),
         "pnpm nx:pilot run test/sine:pack",
     );
-    let at = be(&artifact, dkneeds::H_DSP_OFF) as usize;
-    let end = at + be(&artifact, dkneeds::H_DSP_SIZE) as usize;
+    let at = be(&artifact, dkheader::H_DSP_OFF) as usize;
+    let end = at + be(&artifact, dkheader::H_DSP_SIZE) as usize;
     let expected = artifact[at..end].to_vec();
-    assert!(dkneeds::peer_voice::has_magic(&expected));
+    assert!(dkheader::peer_voice::has_magic(&expected));
     let _g = clean();
     let mut peer = PeerVoice::default();
     unsafe {

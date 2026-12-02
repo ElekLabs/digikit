@@ -6,15 +6,18 @@
 //! [`RANGE`], the settings key `lfo.shapes`), so a sound that names the number keeps its shape while the module stays in the map. The numbers stay below 0x80:
 //! an image without `core/lfo-table` clamps a wave byte of 7 to 127 to RAND and a negative byte to TRI (finding 149), and with it a wave byte of 15 to 127 plays RAND, so a number is safe in a sound when the service is not loaded.
 //!
-//! The table (`shapes`) is indexed by `number - RANGE.lo`; the samples also go to the image's table of added waves (`WaveTable::set`), which is what the LFO plays. One owner per number.
+//! The store (`shapes`) is sized for the widest device (`MAX_SHAPES`) and indexed by `number - RANGE.lo`; the numbers a boot hands out are the table's (`Waves::range`); the samples also go to the platform table `lfo_waves` (`Waves::put`, `add_at` at the number), which is what the LFO plays. One consumer per number.
 use crate::lfo::Lfo;
 use crate::shapes::{self, slot};
 use crate::wave::{has_firmware, sync_range, wave_rows};
-use crate::wave_table::WaveTable;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::rd32;
 use dkrt_abi::provider::{Consumer, Records, Status};
-use dkrt_abi::registry::each;
+
+/// The records of this service in a validated `register` section (a kind number is local to its service).
+unsafe fn each(reg: *const u8, f: impl FnMut(u32, *const u8)) {
+    dkrt_abi::registry::each_of(reg, dkheader::name_hash("lfo"), f)
+}
 use dkrt_abi::service::{check_step, CheckCtx, Problem};
 use dkrt_sdk::records::KIND_LFO_SHAPE;
 use dkrt_sdk::sticky::Range;
@@ -22,9 +25,11 @@ use dkrt_sdk::*;
 
 /// Samples of one shape.
 pub const SAMPLES: usize = 32;
-/// Shapes the table keeps.
-pub const MAX_SHAPES: usize = 8;
-/// The wave numbers of the shapes: 7 (the first above RAND) up, `MAX_SHAPES` of them, all below 0x80.
+/// Shapes the store holds: the format ceiling of the wave rows (`[limits.max] lfo_waves` of sdk/sdk.toml, `dkrt_sdk::limits::LFO_WAVES`). A device has the rows of its own `[limits] lfo_waves`
+/// (at most this): the table's capacity decides how many shapes a boot keeps (`Waves::range`), so the store is sized once for every device.
+pub const MAX_SHAPES: usize = dkrt_sdk::limits::LFO_WAVES;
+/// The widest range of wave numbers of the shapes: 7 (the first above RAND) up, `MAX_SHAPES` of them, all below 0x80. The UI hooks test this range inline (`tests/route.rs`); a device's
+/// range is its table's (`Waves::range`).
 pub const RANGE: Range = Range {
     lo: 7,
     hi: 7 + MAX_SHAPES as u32 - 1,
@@ -42,7 +47,7 @@ pub fn validate(kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
     }
 }
 
-impl<C: CoreApi, T: WaveTable> Records<C> for Lfo<T> {
+impl<C: CoreApi> Records<C> for Lfo {
     fn validate(kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
         validate(kind, bodies, report)
     }
@@ -95,7 +100,7 @@ impl<C: CoreApi, T: WaveTable> Records<C> for Lfo<T> {
                 each(c.reg, |kind, b| {
                     if kind == KIND_LFO_SHAPE && r == OK {
                         let number = self.number_of(at, rd32(b));
-                        if slot(number).is_none() || !self.table().holds(number) {
+                        if slot(number).is_none() || !self.waves().holds(core, number) {
                             r = E_TABLE_FULL;
                         }
                         add += 1;
@@ -103,7 +108,8 @@ impl<C: CoreApi, T: WaveTable> Records<C> for Lfo<T> {
                 });
             }
             if r == OK
-                && shapes::used() - shapes::own_shapes(core.live_op() as u8) + add > MAX_SHAPES
+                && shapes::used() - self.own_shapes(core, core.live_op() as u8) + add
+                    > self.waves().capacity(core)
             {
                 r = E_TABLE_FULL;
             }
@@ -147,11 +153,17 @@ impl<C: CoreApi, T: WaveTable> Records<C> for Lfo<T> {
             Some(i) => i,
             None => return Err(E_TABLE_FULL),
         };
-        // defence in depth: `settle` gives each key its own number, so a slot is never held by another module; one that is (the module being reloaded still holds its own
-        // until its teardown) is not overwritten
-        let held = shapes::owner_at(i);
-        if held != 0 && held != owner && held as u32 != core.live_op() {
-            return Err(E_TYPE_USED);
+        // defence in depth: `settle` gives each key its own number, so a number is never held by another module (the table refuses it: `E_BUSY`)
+        let number = RANGE.lo + i as u32;
+        let held = self.waves().consumer(core, number);
+        let mut replaced = None;
+        if held != 0 && held != owner {
+            // the module being replaced (`live_op`) still holds its own until its teardown: the row goes to the new file, and the teardown finds it taken
+            if u32::from(held) != core.live_op() {
+                return Err(E_TYPE_USED);
+            }
+            replaced = crate::shapes::shape(number).map(|old| (held, old));
+            self.waves().release(core, number)?;
         }
         let mut name = [0u8; NAME_LEN];
         name.copy_from_slice(&body[4..4 + NAME_LEN]);
@@ -163,9 +175,15 @@ impl<C: CoreApi, T: WaveTable> Records<C> for Lfo<T> {
             neg |= samples[s] < 0;
             s += 1;
         }
-        // the LFO plays the samples from the image's table: a table without the wave refuses before anything changes
-        self.table_mut().set(RANGE.lo + i as u32, &samples)?;
-        shapes::put(i, owner, !neg, name, &samples);
+        // the LFO plays the samples from the platform table: a table without the wave refuses before anything changes
+        if let Err(e) = self.waves().put(core, number, owner, key, &samples) {
+            // a refusal changes nothing: the replaced module keeps the wave it had (the release above was only to make room for the put)
+            if let Some((was, old)) = replaced {
+                let _ = self.waves().put(core, number, was, key, &old);
+            }
+            return Err(e);
+        }
+        shapes::put(i, !neg, name, &samples);
         // the page's picture (UI task): published last, after the table entry
         // SAFETY: `i` is a slot of the table; one writer at a time (the service's apply and detach)
         unsafe { crate::graph::publish(i, &samples, !neg) };

@@ -1,6 +1,6 @@
 //! The package graph (docs/plans/runtime-contract-and-lifecycle.md, sections 7 and 8): packages, the services they need, and the order in which a load
 //! brings packages up and an unload takes them down. Pure: no I/O, no allocation, fixed capacity from the runtime's own maxima. The package manager
-//! (`manager`) owns a graph, a ledger and a live set and runs the one lifecycle over seam traits (`seams`); the runtime implements the seams (`runtime/core/src/rs/src/lifecycle`), and its boot and live job run through the manager.
+//! (`manager`) owns a graph, a ledger and a live set and runs the one lifecycle over seam traits (`package`); the runtime implements the seams (`runtime/core/src/rs/src/lifecycle`), and its boot and live job run through the manager.
 //! With the `fake` feature the crate also offers recording seams and a fake manifest (`fake`) for host tests; that feature builds with `std`, so only
 //! dev-dependencies enable it.
 //!
@@ -16,12 +16,13 @@ mod install;
 mod live;
 mod manager;
 mod node;
+mod package;
 mod refusal;
-mod seams;
 mod state;
 mod steps;
+mod table_pools;
 mod trace;
-mod traced;
+mod traced_seam;
 
 pub use dkrt_abi::package::PackageId;
 use dkrt_abi::REC_MAX;
@@ -37,11 +38,12 @@ pub use install::{
     Cpu, Entry, InstallError, Installer, Installers, PatchBytes, SiteRef, SlotRef, MAX_PATCH,
 };
 pub use live::LiveSet;
-pub use manager::{LifecycleError, PackageManager, Refused, Report};
+pub use manager::{LifecycleError, OperationReport, PackageManager, Refused};
 pub use node::{Api, Need, Node};
+pub use package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 pub use refusal::Refusal;
-pub use seams::{Linker, Manifest, PackageInstaller, Placer, ProviderHost};
 pub use state::State;
 pub use steps::{Steps, StepsIter};
+pub use table_pools::TablePools;
 pub use trace::{NoTrace, Phase, Step, Trace};
-pub use traced::Traced;
+pub use traced_seam::TracedSeam;

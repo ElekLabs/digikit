@@ -104,21 +104,21 @@
       },
       "description": "The controller's RPC surface (proto.rs, dispatch.rs) and snapshot save and restore code match the hashes pinned to SCHEMA_VERSION and SNAPSHOT_FORMAT: fails with the version to bump or the pin to update (`lint` depends on it)."
     },
-    "key-abi": {
+    "key-slots": {
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
-        "{workspaceRoot}/tools/nx/key-abi.mjs",
+        "{workspaceRoot}/tools/nx/key-slots.mjs",
         "{workspaceRoot}/runtime/platform/input/src/cf/key_subscribers.h",
-        "{workspaceRoot}/services/shortcuts/src/key_abi.rs",
+        "{workspaceRoot}/devices/*.toml",
         { "externalDependencies": [] }
       ],
       "outputs": [],
       "options": {
-        "command": "node tools/nx/key-abi.mjs",
+        "command": "node tools/nx/key-slots.mjs",
         "cwd": "."
       },
-      "description": "The numbers of services/shortcuts/src/key_abi.rs are those of runtime/platform/input/src/cf/key_subscribers.h (`lint` depends on it)."
+      "description": "KEY_SUBSCRIBER_SLOTS of runtime/platform/input/src/cf/key_subscribers.h is `[limits] key_subscribers` of every device file (`lint` depends on it)."
     },
     "test-source": {
       "executor": "nx:run-commands",
@@ -239,7 +239,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
     },
     "lint": {
-      "dependsOn": ["device-literals", "project-flow-ports", "env-registry", "fixed-waits", "feature-gated-tests", "contract-pins", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas", "windows-paths", "layercheck"],
+      "dependsOn": ["device-literals", "project-flow-ports", "env-registry", "fixed-waits", "feature-gated-tests", "contract-pins", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "windows-paths", "layercheck"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
@@ -306,7 +306,7 @@
       "cache": false,
       "inputs": ["{workspaceRoot}/**/*.rs", "{workspaceRoot}/Cargo.toml", "{workspaceRoot}/mise.toml"],
       "options": {
-        "command": "node tools/nx/rust-env.mjs -- cargo fmt --check -p elektron-native-boot -p sharc-peer -p digi-wasm-core -p coldfire -p device-profile -p dt2-firmware-loader -p emmc-card -p periph -p live-audio -p machine -p patchkit -p dkupload -p sharc-rt -p plusdrive-format -p dksample -p sharc-fast-wasm -p sharc-fast-cl -p sharc-native -p sharc-rig -p sharc-gen -p sharc-stats -p bootstrap-emu -p digi-control -p digi-coupled -p dkmidi -p dkbulk -p dkui-host -p digiemu-desktop -p dkneeds -p dkrt-sdk -p dkrt-abi -p dkrt-fit -p dkrt-lifecycle -p dkrt-link -p dkrt-svc-rt -p dkrt-test-support -p dkrt-svc-fx -p dkrt-svc-rows -p dkrt-svc-bitmap -p dkrt-svc-machines -p dkrt-svc-lfo -p dkrt-svc-shortcuts -p dkrt-svc-samples -p dkrt-svc-project && node tools/nx/rust-env.mjs -- cargo fmt --check --manifest-path runtime/core/src/rs/Cargo.toml",
+        "command": "node tools/nx/rust-env.mjs -- cargo fmt --check -p elektron-native-boot -p sharc-peer -p digi-wasm-core -p coldfire -p device-profile -p dt2-firmware-loader -p emmc-card -p periph -p live-audio -p machine -p patchkit -p dkupload -p sharc-rt -p plusdrive-format -p dksample -p sharc-fast-wasm -p sharc-fast-cl -p sharc-native -p sharc-rig -p sharc-gen -p sharc-stats -p bootstrap-emu -p digi-control -p digi-coupled -p dkmidi -p dkbulk -p dkui-host -p digiemu-desktop -p dkheader -p dkrt-sdk -p dkrt-abi -p dkrt-fit -p dkrt-lifecycle -p dkrt-link -p dkrt-svc-rt -p dkrt-test-support -p dkrt-svc-fx -p dkrt-svc-rows -p dkrt-svc-bitmap -p dkrt-svc-machines -p dkrt-svc-lfo -p dkrt-svc-shortcuts -p dkrt-svc-samples -p dkrt-svc-project && node tools/nx/rust-env.mjs -- cargo fmt --check --manifest-path runtime/core/src/rs/Cargo.toml",
         "cwd": "."
       },
       "description": "Workspace crates except dkfw, whose crate root is generated, plus the runtime crate in runtime/core/src/rs."
@@ -316,7 +316,7 @@
       "cache": false,
       "inputs": ["{workspaceRoot}/**/*.rs", "{workspaceRoot}/Cargo.toml", "{workspaceRoot}/Cargo.lock", "{workspaceRoot}/mise.toml"],
       "options": {
-        "command": "node tools/nx/rust-env.mjs -- cargo clippy --no-deps --all-targets -p coldfire -p dt2-firmware-loader -p emmc-card -p dkupload -p sharc-gen -p sharc-stats -p bootstrap-emu -p dkmidi -p dkbulk -p dkui-host -p device-profile -p periph -p machine -p plusdrive-format -p dksample -p dkneeds -p dkaddrmap -p dksharc -p dkprof -- -D warnings",
+        "command": "node tools/nx/rust-env.mjs -- cargo clippy --no-deps --all-targets -p coldfire -p dt2-firmware-loader -p emmc-card -p dkupload -p sharc-gen -p sharc-stats -p bootstrap-emu -p dkmidi -p dkbulk -p dkui-host -p device-profile -p periph -p machine -p plusdrive-format -p dksample -p dkheader -p dkaddrmap -p dksharc -p dkprof -- -D warnings",
         "cwd": "."
       },
       "description": "cargo clippy with -D warnings on the workspace crates that have no clippy warnings. Add a crate when its warnings are fixed."

@@ -1,5 +1,5 @@
 //! The builder calls of the effects (docs/plans/sdk.md 6.2) and their commit (6.3), as the fx service has them: the calls that name an effect, its page and its knobs
-//! (`dk_module_ctx_add_fx`, `dk_fx_add_page`, `dk_page_add_fx_param`, `dk_fx_routes`, `dk_fx_mix`) are the service's exports (`dks/src/builder.rs`), and the state they fill is the
+//! (`dk_fx_add`, `dk_fx_add_page`, `dk_fx_page_add_param`, `dk_fx_set_routes`, `dk_fx_set_mix`) are the service's exports (`dks/src/builder.rs`), and the state they fill is the
 //! owner's [`Builder`]: one module is in `init` at a time.
 //!
 //! `Records::begin` opens the collection for module record `rec`, every call appends to it, and `Records::commit` checks it and lowers it to the effect records of the `register`
@@ -8,9 +8,9 @@
 //!
 //! A call never fails one by one: on overflow, on a bad argument, outside `init` or with a handle that is not ours it returns the placeholder handle (`placeholder`), the
 //! first error is kept, and the setters ignore a placeholder. The error is reported at the commit.
-use crate::fxpage::{KIND_EFFECT, LEN_EFFECT};
-use dkneeds::{FXF_DEFAULT_SEND, FXF_NOMASTER, FXF_SEND};
-use dkrt_abi::core_api::CoreApi;
+use crate::fxpage::{KIND_EFFECT, LEN_EFFECT, SERVICE_EFFECT};
+use dkheader::{FXF_DEFAULT_SEND, FXF_NOMASTER, FXF_SEND};
+use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::Status;
@@ -19,14 +19,14 @@ use dkrt_abi::MAX_MODULES;
 use dkrt_sdk::*;
 use dkrt_svc_rows::builder::{fail, find, len_of, put_text, room, Gate};
 
-const MAX_PA: usize = dkneeds::MAX_RECORDS as usize;
+const MAX_PA: usize = dkheader::MAX_RECORDS as usize;
 const TEXT: usize = 24;
 /// The characters of an effect's short name (the tab label of its page record).
 const FX_SHORT: usize = 3;
 pub const FX_KNOBS: usize = 7;
-pub const ROUTE_MASTER: u32 = dkneeds::page::DK_ROUTE_MASTER;
-pub const ROUTE_SEND: u32 = dkneeds::page::DK_ROUTE_SEND;
-/// `DK_BIPOLAR` of the display kind of `dk_page_add_fx_param` (`DK_PERCENT` is 1).
+pub const ROUTE_MASTER: u32 = dkheader::page::DK_ROUTE_MASTER;
+pub const ROUTE_SEND: u32 = dkheader::page::DK_ROUTE_SEND;
+/// `DK_BIPOLAR` of the display kind of `dk_fx_page_add_param` (`DK_PERCENT` is 1).
 const DK_BIPOLAR: u32 = 2;
 
 #[derive(Clone, Copy)]
@@ -38,7 +38,7 @@ pub struct CFx {
     pub routes_set: bool,
     pub allowed: u32,
     pub def: u32,
-    /// the MIX knob default 0 to 127 (`dk_fx_mix`)
+    /// the MIX knob default 0 to 127 (`dk_fx_set_mix`)
     pub mix: u32,
     pub page: i32,
 }
@@ -191,7 +191,7 @@ impl Build {
         &mut self.pages[i] as *mut CPage as *mut u8
     }
 
-    /// `dk_page_add_fx_param`. A handle of another service (a machine's page) is an effect parameter on a machine page: refused.
+    /// `dk_fx_page_add_param`. A handle of another service (a machine's page) is an effect parameter on a machine page: refused.
     #[allow(clippy::too_many_arguments)]
     pub fn page_add_fx_param(
         &mut self,
@@ -399,7 +399,7 @@ pub fn lower(b: &Build, keys: &KeysCopy, o: &mut RecordSink) -> Result<(), Statu
                 }
                 i += 1;
             }
-            o.head(KIND_EFFECT, LEN_EFFECT as usize);
+            o.head(SERVICE_EFFECT, KIND_EFFECT, LEN_EFFECT as usize);
             o.p32(fx.index); // the effect record of the DSP section: the keys table order
             o.p32(fx.mix); // MIX default
             o.p32(n as u32);
@@ -442,7 +442,7 @@ pub fn lower(b: &Build, keys: &KeysCopy, o: &mut RecordSink) -> Result<(), Statu
     Ok(())
 }
 
-/// The route flags of the DSP effect record (`FXF_*`) for `dk_fx_routes(allowed, def)`.
+/// The route flags of the DSP effect record (`FXF_*`) for `dk_fx_set_routes(allowed, def)`.
 pub fn fx_flags(allowed: u32, def: u32) -> u32 {
     let mut f = 0;
     if allowed & ROUTE_SEND != 0 {
@@ -457,7 +457,7 @@ pub fn fx_flags(allowed: u32, def: u32) -> u32 {
     f
 }
 
-/// The flags of effect `fx` of the collection: `dk_fx_routes` when it was called, else the master only (allowed and default MASTER).
+/// The flags of effect `fx` of the collection: `dk_fx_set_routes` when it was called, else the master only (allowed and default MASTER).
 pub fn fx_flags_of_decl(fx: &CFx) -> u32 {
     if fx.routes_set {
         fx_flags(fx.allowed, fx.def)
@@ -548,7 +548,7 @@ impl Builder {
         }
         // DECLARE: the walker's check found nothing wrong
         if !b.is_empty() {
-            // the routes and defaults of each effect's row; without `dk_fx_routes` the effect runs on the master only (the rule of the old `routes` field)
+            // the routes and defaults of each effect's row; without `dk_fx_set_routes` the effect runs on the master only (the rule of the old `routes` field)
             let mut f = 0;
             while f < b.nf {
                 let fx = &b.fxs[f];
@@ -568,6 +568,21 @@ impl Builder {
                 }
                 f += 1;
             }
+        }
+        // the rows the declarations take, for `module:check` (the events of a machine module's latch masks are the model)
+        let wants = crate::wants::RowWants::of(b);
+        if !wants.is_none() {
+            core.log(
+                logk::MODULE_FX_ROWS,
+                LOG_INFO,
+                [
+                    core.boot_index(),
+                    wants.param_rows(),
+                    wants.send_rows(),
+                    0,
+                    0,
+                ],
+            );
         }
         self.end();
         Ok(())

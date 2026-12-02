@@ -90,8 +90,29 @@ impl View {
         let mut at = stock_len;
         while at < main.len() {
             let len = word(at)?;
-            if len == u32::MAX {
+            if len == crate::boot_fill::END_MARK {
                 break;
+            }
+            if len == crate::boot_fill::FILL_MARK {
+                let (dest, row, bytes) = (word(at + 4)?, word(at + 8)?, word(at + 12)?);
+                at += 16;
+                // the hole is the zero run the segment before left at `dest`: the loader copies the row before it over it
+                let src = runs
+                    .iter()
+                    .find(|(s, b)| *s + b.len() as u64 == u64::from(dest))
+                    .and_then(|(_, b)| b.get(b.len().checked_sub(row as usize)?..))
+                    .map(<[u8]>::to_vec)
+                    .ok_or_else(|| err!("a fill record at {dest:#x} has no row before it"))?;
+                let hole = runs
+                    .iter_mut()
+                    .find(|(s, b)| *s == u64::from(dest) && b.len() == bytes as usize)
+                    .ok_or_else(|| {
+                        err!("a fill record at {dest:#x} has no hole of {bytes} bytes")
+                    })?;
+                for (i, v) in hole.1.iter_mut().enumerate() {
+                    *v = src[i % src.len()];
+                }
+                continue;
             }
             let (dest, bss) = (word(at + 4)?, word(at + 8)?);
             let payload = main
@@ -342,6 +363,24 @@ mod tests {
 
     fn view(stock: &[u8], segs: &[(u32, &[u8], u32)]) -> View {
         View::of(&main_of(stock, segs), BASE, stock.len()).unwrap()
+    }
+
+    #[test]
+    fn a_fill_record_builds_the_hole_from_the_row_before_it() {
+        let mut m = main_of(&[0; 4], &[(0x1000, &[1, 2, 3, 4, 5, 6, 7, 8], 16)]);
+        m.truncate(m.len() - 4);
+        crate::boot_fill::Seg::Fill {
+            dest: 0x1008,
+            row: 8,
+            bytes: 16,
+        }
+        .encode(&mut m);
+        m.extend_from_slice(&u32::MAX.to_be_bytes());
+        let v = View::of(&m, BASE, 4).unwrap();
+        assert_eq!(
+            v.read(0x1000, 24).unwrap(),
+            [1, 2, 3, 4, 5, 6, 7, 8].repeat(3)
+        );
     }
 
     fn write(kind: &str, owner: &str, addr: u64, len: u64) -> PlanWrite {

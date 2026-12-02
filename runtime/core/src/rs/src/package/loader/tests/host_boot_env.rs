@@ -1,7 +1,7 @@
 //! The boot's environment on the host (`BootEnv`): the platform is the fake one of the loader, the tables and the load go through the loader and the lifecycle the test built, and the
 //! steps the host cannot do (the settings store, the keep area's RAM) do nothing.
 
-use super::assembly_tests::{capacity, Boot};
+use super::assembly_tests::Boot;
 use crate::boot_env::BootEnv;
 use crate::fake_platform::FakePlatform;
 use crate::package::lifecycle::Rt;
@@ -78,6 +78,6 @@ impl BootEnv for HostBootEnv {
         (*self.l).find_providers(count)
     }
     unsafe fn load(&self, rec: &Record) {
-        (*self.rt).boot_with(rec, &capacity(&(*self.l).p))
+        (*self.rt).boot(rec)
     }
 }

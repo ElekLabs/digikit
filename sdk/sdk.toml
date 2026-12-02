@@ -5,13 +5,13 @@
 # and sample.h, sdk/dsp/REGISTERS.md and packages/dksharc/src/rules_table.rs from this file (`patchkit gen --check` fails when they are stale).
 
 [runtime]           # the digikit runtime release: the one version of the SDK (semantic version; packed major<<16 | minor<<8 | patch)
-table = "0.14.0"    # the least version a packed `.dkm` needs: `patchkit pack` writes at least this, so the loader refuses a module of an older MINOR (the 0.7 format, no header table, among them) with E_CONTRACT. It is the current MINOR: the loader accepts only the runtime's MAJOR and MINOR, so a module that links no import newer than the last MINOR needs this floor to load (raise it with `version` at every MINOR)
+table = "0.15.0"    # the least version a packed `.dkm` needs: `patchkit pack` writes at least this, so the loader refuses a module of an older MINOR (the 0.7 format, no header table, among them) with E_CONTRACT. It is the current MINOR: the loader accepts only the runtime's MAJOR and MINOR, so a module that links no import newer than the last MINOR needs this floor to load (raise it with `version` at every MINOR)
 service_registration = "0.12.1" # minimum runtime for callback ordering and service-local APIs
 resident_query = "0.12.2" # minimum runtime for the optional resident query facet
 workbench_typed = "0.13.4" # minimum runtime for a version 2 Workbench settings descriptor (integer, boolean and choice settings)
-processor_part = "0.14.1" # minimum runtime for a service file that carries the processor part (PART_PROCESSOR = 9): an older header parser refuses an unknown part tag, so the file must meet a version refusal first
+processor_part = "0.15.0" # minimum runtime for a service file that carries the processor part (PART_PROCESSOR = 9): an older header parser refuses an unknown part tag, so the file must meet a version refusal first. The loader accepts only the runtime's MINOR, so at a MINOR bump this floor moves to the new MINOR with `table`; it rises above `table` only with a PATCH that adds a part
 workbench_queries = "0.13.5" # minimum runtime for a module that declares Workbench queries (dk_workbench_register_queries and the MODULE_UI call verb)
-version = "0.14.1"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
+version = "0.15.0"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
 # The one-version rule (docs/plans/sdk.md section 5.1): every `[[import]]` has `since`, the runtime version that added it (a string "0.7.0"; S3 is breaking, so every import has 0.7.0).
 # `patchkit pack` writes the newest `since` among the imports a module links into the `.dkm` header (word 0x30, the runtime version the module needs; bit 31 is the trace flag,
 # 0 when the module links no service import). The runtime loads a module only when that version has the runtime's MAJOR and MINOR and a PATCH at most the runtime's; otherwise
@@ -71,12 +71,12 @@ ui_choice_fn = "void (void *arg, i32 index)"
 ui_tick_fn = "void (void *arg)"
 # The action of a module's SETTINGS row (`dk_ui_settings_row`), in the UI task, when the user presses YES on the row.
 ui_settings_open_fn = "void (void *arg)"
-# The click of a machine parameter's knob (`dk_param_on_click`), in the UI task, when the knob is clicked on the machine's page (release without a turn): `track` is the track of the page.
-# Replaces `void FN(uint32_t track)` of DK_PARAM_ACTION; `arg` is the pointer given to `dk_param_on_click`.
+# The click of a machine parameter's knob (`dk_machine_param_on_click`), in the UI task, when the knob is clicked on the machine's page (release without a turn): `track` is the track of the page.
+# Replaces `void FN(uint32_t track)` of DK_PARAM_ACTION; `arg` is the pointer given to `dk_machine_param_on_click`.
 param_click_fn = "void (void *arg, u32 track)"
-# The draw callback of a canvas page (`dk_page_canvas`), in the UI task: `frame` is a `const dk_page_frame *` (<dk/page/page.h>), valid for this call only. Replaces `void DRAW(const dk_page_frame *)`.
+# The draw callback of a canvas page (`dk_machine_page_set_canvas`), in the UI task: `frame` is a `const dk_page_frame *` (<dk/page/page.h>), valid for this call only. Replaces `void DRAW(const dk_page_frame *)`.
 page_draw_fn = "void (void *arg, const dk_page_frame *frame)"
-# The event callback of a canvas page (`dk_page_canvas`), in the UI task: `event` is a `const dk_page_event *` (<dk/page/page.h>), valid for this call only. Replaces `void EVENT(const dk_page_event *)`.
+# The event callback of a canvas page (`dk_machine_page_set_canvas`), in the UI task: `event` is a `const dk_page_event *` (<dk/page/page.h>), valid for this call only. Replaces `void EVENT(const dk_page_event *)`.
 page_event_fn = "void (void *arg, const dk_page_event *event)"
 
 # The machine contract's numbers (sdk/include/dk/gen/machine.h is the generated C view; it includes the generated sdk/include/dk/gen/machine_consts.h).
@@ -207,7 +207,7 @@ fns = [
 ]
 
 # Page constants. `patchkit gen` writes `consts` to the public sdk/include/dk/gen/page_consts.h: the knob glyphs, the display of an effect
-# parameter and the routes of an effect, which builders pass to dk_param_glyph, dk_page_add_fx_param and dk_fx_routes. `knobs` is
+# parameter and the routes of an effect, which builders pass to dk_machine_param_set_glyph, dk_fx_page_add_param and dk_fx_set_routes. `knobs` is
 # DK_PAGE_KNOBS, the encoders on a page: the array length of the register records (`patchkit::register::KNOBS`) and a runtime limit.
 [page]
 knobs = 8
@@ -233,7 +233,7 @@ consts = [
 # `provided = true`: the import is a function of a service file (`.dks`), not of the runtime's table; the file exports it, and its export list is these imports in this
 # order (the header table sorts them by name hash). `wrapper = "<module>"`: with `provided`, the function is written by hand in that module of the service's `dks/src`
 # (`fw`, `builder`, `glue`: it converts a callback, takes the click state or a client handle). Without `wrapper` the function is a pure wrapper: `patchkit gen` writes
-# it to `services/<service>/dks/src/gen_exports.rs` as a call of `build::<name without dk_ and a leading module_ctx_>(&ImportCore, args...)` (so `dk_module_ctx_add_machine`
+# it to `services/<service>/dks/src/gen_exports.rs` as a call of `build::<name without dk_ and a leading module_ctx_>(&ImportCore, args...)` (so `dk_machine_add`
 # calls `build::add_machine`) and a callback argument is an error. If the service crate's function has another name, or the call is not a plain forward, use `wrapper`.
 # `internal = true`: with `provided` and `wrapper`, an export that only the runtime calls, by name, through the loader's export table (none today: the MODULES reply asks the services' `Describe` part instead): it is in the file's export
 # list and `gen_exports.rs`, and in no header, document or import table of a module. It is a plain `extern "C"` function with no core argument (the file reaches the core through `ImportCore`).
@@ -781,7 +781,7 @@ sig = "i32 (u32 slot, u32 version, u32 offset, u8 *out, u32 max, u32 *total)"
 doc = "The raw `.dkp` bytes of project `slot` from byte `offset` into `out` (`max` bytes at most): the number written, 0 at or past the end. `*total` (may be NULL) is the length of the whole file image. `version` is the write counter of the project (`dk_project_get`): a project that changed since answers DK_E_CHANGED and writes nothing (read the summary again). Every project, the open one too, is read from its `.dkp` on the card: the first call queues the read and returns DK_E_AGAIN, as does every call until it ended (the file of the open project holds its last save, not unsaved changes). One read keeps a window of at most 4096 bytes of the file, so a call can write less than `max` (continue at `offset` plus the number written); a call inside the window reads nothing again, a call for an offset outside it reads the file again. The settings and summary of the same slot share the read. DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. DK_E_RANGE for a null `out` or a `max` of 0."
 
 [[import]]
-name = "dk_param_get"
+name = "dk_machine_param_get"
 service = "machines"
 provided = true
 wrapper = "fw"
@@ -791,17 +791,17 @@ sig = "i32 (u32 track, u32 word)"
 doc = "Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>."
 
 [[import]]
-name = "dk_param_set"
+name = "dk_machine_param_set"
 service = "machines"
 provided = true
 wrapper = "fw"
 since = "0.7.0"
 context = "ui"
 sig = "i32 (u32 track, u32 word, i32 raw)"
-doc = "Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD."
+doc = "Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD."
 
 [[import]]
-name = "dk_module_ctx_add_machine"
+name = "dk_machine_add"
 service = "machines"
 provided = true
 wrapper = "builder"
@@ -811,7 +811,7 @@ sig = "dk_machine *(dk_module_ctx *ctx, u32 index, const char *name, const char 
 doc = "Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns."
 
 [[import]]
-name = "dk_module_ctx_add_fx"
+name = "dk_fx_add"
 service = "fx"
 provided = true
 wrapper = "builder"
@@ -825,8 +825,8 @@ name = "dk_record_add"
 service = "runtime"
 since = "0.8.0"
 context = "init"
-sig = "i32 (dk_module_ctx *ctx, u32 kind, const void *bytes, u32 len)"
-doc = "Declare one record of a generic kind (`[records.kinds]` `generic = true`; a service of the runtime owns the kind). `len` is the record's length less its 8-byte header; the bytes are copied. A kind that is unknown or not generic, or a wrong length, returns DK_E_FORMAT, a full collection DK_E_DECL_FULL; the owning service checks the record at the commit."
+sig = "i32 (dk_module_ctx *ctx, u32 service, u32 kind, const void *bytes, u32 len)"
+doc = "Declare one record of a generic kind (`generic = true` in the `[[service.record]]` of the service that owns it): `service` is its hash (`DK_RECORD_SERVICE_<KIND>`), `kind` the number local to that service (`DK_RECORD_KIND_<KIND>`). `len` is the record's length less its 8-byte header; the bytes are copied. A kind that is unknown or not generic, or a wrong length, returns DK_E_FORMAT, a full collection DK_E_DECL_FULL; the owning service checks the record at the commit."
 
 [[import]]
 name = "dk_service_declare_kind"
@@ -889,17 +889,17 @@ sig = "dk_page *(dk_fx *fx, const char *name, const char *short_name)"
 doc = "Add the effect's page: `name` is its title, `short_name` its tab label (3 characters at most). Returns the page handle (a placeholder on an error)."
 
 [[import]]
-name = "dk_page_add_param"
+name = "dk_machine_page_add_param"
 service = "machines"
 provided = true
 wrapper = "builder"
 since = "0.7.0"
 context = "init"
 sig = "dk_param *(dk_page *p, const char *name, const char *short_name, u32 def)"
-doc = "Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_param_range`), default value `def`. Returns the parameter handle (a placeholder on an error)."
+doc = "Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a placeholder on an error)."
 
 [[import]]
-name = "dk_page_add_fx_param"
+name = "dk_fx_page_add_param"
 service = "fx"
 provided = true
 wrapper = "builder"
@@ -909,7 +909,7 @@ sig = "dk_param *(dk_page *p, const char *name, const char *short_name, u32 kind
 doc = "Add an effect parameter on the next knob of the page. `kind` is DK_PERCENT or DK_BIPOLAR (the display); `min`, `max` and `def` are in the parameter's unit. Returns the parameter handle (a placeholder on an error)."
 
 [[import]]
-name = "dk_param_range"
+name = "dk_machine_param_set_range"
 service = "machines"
 provided = true
 wrapper = "builder"
@@ -919,7 +919,7 @@ sig = "void (dk_param *prm, u32 min, u32 max)"
 doc = "Set the range of a machine parameter (default 0 to 127)."
 
 [[import]]
-name = "dk_param_glyph"
+name = "dk_machine_param_set_glyph"
 service = "machines"
 provided = true
 wrapper = "builder"
@@ -929,7 +929,7 @@ sig = "void (dk_param *prm, u32 glyph)"
 doc = "Set the glyph of a machine parameter (DK_GLYPH_*); its range must fit the glyph, or the commit refuses the module."
 
 [[import]]
-name = "dk_param_latched"
+name = "dk_machine_param_set_latched"
 service = "machines"
 provided = true
 wrapper = "builder"
@@ -939,7 +939,7 @@ sig = "void (dk_param *prm)"
 doc = "Latch the parameter at note_on (machine contract 1.3)."
 
 [[import]]
-name = "dk_param_on_click"
+name = "dk_machine_param_on_click"
 service = "machines"
 provided = true
 wrapper = "builder"
@@ -949,7 +949,7 @@ sig = "void (dk_param *prm, param_click_fn fn, void *arg)"
 doc = "Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page."
 
 [[import]]
-name = "dk_page_canvas"
+name = "dk_machine_page_set_canvas"
 service = "machines"
 provided = true
 wrapper = "builder"
@@ -959,7 +959,7 @@ sig = "void (dk_page *p, u32 flags, page_draw_fn draw, page_event_fn event, void
 doc = "Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`."
 
 [[import]]
-name = "dk_page_bind"
+name = "dk_machine_page_bind"
 service = "machines"
 provided = true
 wrapper = "builder"
@@ -969,7 +969,7 @@ sig = "void (dk_page *p, dk_param *prm, u32 slot)"
 doc = "On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7)."
 
 [[import]]
-name = "dk_page_bind_local"
+name = "dk_machine_page_bind_local"
 service = "machines"
 provided = true
 wrapper = "builder"
@@ -979,7 +979,7 @@ sig = "void (dk_page *p, u32 local, u32 slot)"
 doc = "On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback."
 
 [[import]]
-name = "dk_fx_routes"
+name = "dk_fx_set_routes"
 service = "fx"
 provided = true
 wrapper = "builder"
@@ -989,7 +989,7 @@ sig = "void (dk_fx *fx, u32 allowed, u32 def)"
 doc = "Set the routes the effect may run on (DK_ROUTE_MASTER, DK_ROUTE_SEND, or both) and the default one."
 
 [[import]]
-name = "dk_fx_mix"
+name = "dk_fx_set_mix"
 service = "fx"
 provided = true
 wrapper = "builder"
@@ -1966,6 +1966,15 @@ id = 68
 name = "HEAP_CHANGED"
 args = ["flags", "free", "largest", "-", "-"]
 
+# the parameter rows an effect module's builder calls take (info level, once per module that declares an effect with a page, in the `DECLARE` pass of its commit, right before its
+# MODULE_COMMIT): the selection index (0xffffffff: not a boot load), the rows of its effects' knobs and MIX (`fx.param_rows`: the knobs of each page and one MIX row) and the rows of
+# the send knobs of the effects that may run on a send bus (`fx.send_rows`: one for each). The record block has no route flags; `module:check` reads these numbers from the events and
+# writes them to `[uses]`, so the header claims them and the ledger refuses a shortage before the load.
+[[log.kind]]
+id = 69
+name = "MODULE_FX_ROWS"
+args = ["index", "param_rows", "send_rows", "-", "-"]
+
 [spans]             # the owners of the runtime's profiling spans that are not modules (the debug module's span table, docs/plans/profiling.md section 7.2)
 phases = ["early", "late", "last"]   # the service tick phases, owner 0x100 | p, in the order of `tick_phase` (runtime/core/abi/src/service.rs)
 polls = 4                            # the poll slots, owner 0x200 | i: POLLS of runtime/core/src/rs/src/state.rs. A slot holds whichever function registered with `dkrt_poll_add`, so the host names a poll by the function at that slot (address map), not from this file
@@ -1988,7 +1997,7 @@ INFO = 0x01
 LIST = 0x02
 MODULES = 0x03      # the loaded modules with their ranges, types and faults
 CAPACITY = 0x04     # per resource: the limit, what is used and the largest free piece (kinds in [capacity.kinds])
-LOADS = 0x05        # what this boot's selection did, for a host without the debug module: u8 version (2), u8 n, then per module (56 bytes) i32 result (OK, a negative E_*, or LOADING), u8 state ([load.state]), 3 zero bytes, u32 detail[2] (what the plan refused on, by result: E_PLAN_KIND the kind, E_PLAN_OWNER the kind, slot or hook site, E_PLAN_KEY the kind and the key, E_PLAN_FIT the capacity kind and 0; else 0), needs[12] (with E_IMPORT: the missing module, e.g. usb-bulk) and name[28] (file name), NUL padded. Version 1 had 44 bytes per module without state, pad and detail
+LOADS = 0x05        # what this boot's selection did, for a host without the debug module: u8 version (2), u8 n, then per module (56 bytes) i32 result (OK, a negative E_*, or LOADING), u8 state ([load.state]), 3 zero bytes, u32 detail[2] (what the plan refused on, by result: E_PLAN_KIND the kind, E_PLAN_OWNER the kind, slot or hook site, E_PLAN_KEY the kind and the key, E_PLAN_FIT the service and the pool name that is short; else 0), needs[12] (with E_IMPORT: the missing module, e.g. usb-bulk) and name[28] (file name), NUL padded. Version 1 had 44 bytes per module without state, pad and detail
 RELOAD = 0x06       # queue the reload of a loaded content module: body = the store path it loaded from (NUL terminated; the new file is already there); status 0 (queued), E_BUSY (a reload is queued or running), E_STATE (an upload is open or a store write is in flight), E_RELOAD_RETAINED (the DSP loader holds a module it could not release: restart the device), E_NOT_FOUND (no loaded content module came from that path), E_FORMAT (the path is the file of a service), E_MSG (no path, or one that does not fit)
 RELOAD_STATE = 0x07 # the live job (a reload, a load or an unload; the one job the runtime has): reply u8 phase (0 none yet, 1 queued or running, 2 finished), i32 result (0, or the refusal before anything changed: E_SAFE_MODE, E_STATE, E_CARD_BUSY, E_RELOAD_*, E_NOT_FOUND, the load checks and the plan's codes; or the failure after the old module was torn down: the load status of the new file, E_DSP_XFER when its DSP part stalled and was cancelled), u8 step (0 idle, 1 check, 2 quiesce, 3 unload, 4 load, 5 DSP part, 6 done), u8 unloaded (1: the old module was torn down, so it is not loaded unless the result is 0 and the job loaded; 0: it still runs, or a load never had one), u8 op (1 load, 2 unload, 3 reload: which job this is; a reply of 7 bytes, from a runtime before LIVE, has no op)
 LOAD = 0x08        # queue the load of a content module that is not loaded: body, status and errors as RELOAD, except E_LOADED (a module of that name is loaded; E_NOT_FOUND does not occur) and E_SEL_COUNT (no selection index is free); the file is on the card already. The job is the same as RELOAD's: its progress is RELOAD_STATE (steps check, load, DSP part, done; `unloaded` is 0)
@@ -2121,28 +2130,107 @@ MODULE_SECTIONS = 21 # a MODULES record ends with `u8 n_sections` and the sectio
 MODULE_QUERIES = 22 # the MODULE_UI call verb: a loaded module answers read-only queries from its page (runtime 0.13.5)
 
 [capacity.kinds]   # the `kind` byte of a CAPACITY entry (u8 kind, u32 limit, u32 used, u32 largest); additive: a number is never reused.
+                   # `pool`: the pool of the resource ledger (`<owner>.<name>`, docs/plans/extensibility.md section 11) that the entry reports; the runtime fills the entry from the ledger when the pool is declared there
+                   # (a service pool: the limit and the used units), and from its own figures for a core pool. The map retires with CAPACITY v2.
+                   # `pool_kind` and `unit` of a core pool: why its limit is what it is (`format`, `physical`, `budget`) and what one unit is, for the catalogue (a service pool says both in its manifest).
                    # `fit = true`: a resource a fit looks at, with its `label` for a person (CAP_FIT in the generated code; a fit kind needs a label, a kind may have one without `fit`); every kind is in CAP_KINDS
-MODULES = { id = 1, fit = true, label = "module records" }   # module records; used: loaded; largest: 0
-SELECTION = { id = 2, fit = true, label = "selection paths" }   # paths of the selection record; used: paths this boot loaded
-ARENA = { id = 3, fit = true, label = "CPU memory" }   # ColdFire arena bytes; used: taken (headers included); largest: the largest free block's payload
-STAGE = { id = 4, fit = true, label = "file" }   # the staging buffer: the largest .dkm file; used: 0
-DSP_AREA = { id = 5, fit = true, label = "DSP memory" }   # DSP run-time area bytes; used: taken, alignment gaps counted as free; largest: the largest free range
-MACHINE_ROWS = { id = 6, ceiling = "machine_rows", fit = true, label = "machine rows" }   # run-time machine types (registry machine rows) in use
-VOICE_ROWS = { id = 7, ceiling = "machine_rows", fit = true, label = "voice rows" }   # DSP voice rows in use
-PARAM_ROWS = { id = 8, ceiling = "param_rows", fit = true, label = "parameter rows" }   # parameter rows core/rows reserves, in use
-PAGE_ROWS = { id = 9, ceiling = "page_rows", fit = true, label = "page rows" }   # page rows core/rows reserves (Digitone II), in use
-FX_SLOTS = { id = 10, ceiling = "fx_slots", fit = true, label = "effect slots" }   # effects in the chain: the device's limit (`[limits] fx_slots`); used: run-time effects claimed (the effect rows of core/dynfx); largest: 0
+MODULES = { id = 1, pool = "core.modules", pool_kind = "format", unit = "records", fit = true, label = "module records" }   # module records; used: loaded; largest: 0
+SELECTION = { id = 2, pool = "core.selection", pool_kind = "format", unit = "paths", fit = true, label = "selection paths" }   # paths of the selection record; used: paths this boot loaded
+ARENA = { id = 3, pool = "core.arena", pool_kind = "budget", unit = "bytes", fit = true, label = "CPU memory" }   # ColdFire arena bytes; used: taken (headers included); largest: the largest free block's payload
+STAGE = { id = 4, pool = "core.stage", pool_kind = "budget", unit = "bytes", fit = true, label = "file" }   # the staging buffer: the largest .dkm file; used: 0
+DSP_AREA = { id = 5, pool = "core.dsp_area", pool_kind = "budget", unit = "bytes", fit = true, label = "DSP memory" }   # DSP run-time area bytes; used: taken, alignment gaps counted as free; largest: the largest free range
+MACHINE_ROWS = { id = 6, pool = "machines.types", ceiling = "machine_rows", fit = true, label = "machine rows" }   # run-time machine types (registry machine rows) in use
+VOICE_ROWS = { id = 7, pool = "machines.voice_rows", ceiling = "machine_rows", fit = true, label = "voice rows" }   # DSP voice rows in use
+PARAM_ROWS = { id = 8, pool = "machines.param_rows", ceiling = "param_rows", fit = true, label = "parameter rows" }   # parameter rows core/rows reserves, in use
+PAGE_ROWS = { id = 9, pool = "machines.page_rows", ceiling = "page_rows", fit = true, label = "page rows" }   # page rows core/rows reserves (Digitone II), in use
+FX_SLOTS = { id = 10, pool = "fx.slots", ceiling = "fx_slots", fit = true, label = "effect slots" }   # effects in the chain: the device's limit (`[limits] fx_slots`); used: run-time effects claimed (the effect rows of core/dynfx); largest: 0
 MAP_ENTRIES = { id = 11, ceiling = "map_entries" }   # sticky machine-type map entries in use
 STORE = { id = 12 }   # the module and sample store, in KiB (a store can be 22 GiB); used: KiB taken; largest: 0 (BEGIN says E_FULL with the free bytes)
 SETTINGS = { id = 13 }   # the settings record, in bytes: limit: the area of one copy (`[settings]`); used: the record's bytes (header and entries); largest: 0
-SEND_SLOTS = { id = 14, ceiling = "send_slots" }   # effects that run on a send bus: the device's limit (`[limits] send_slots`, 0 when the image has no send page); used: loaded effects with the send route; largest: 0
-DSP_COST = { id = 15, fit = true, label = "DSP load" }   # DSP instructions per block: limit: the headroom of the device (the generated profile: the stock firmware's load and the safety margin taken out of the block); used: the load of the loaded modules, `max(per-voice machine cost) * DSP_VOICES + sum(effect costs)`; largest: the largest per-voice machine cost loaded (the state of that maximum)
+SEND_SLOTS = { id = 14, pool = "fx.send_slots", ceiling = "send_slots" }   # effects that run on a send bus: the device's limit (`[limits] send_slots`, 0 when the image has no send page); used: loaded effects with the send route; largest: 0
+DSP_COST = { id = 15, pool = "core.dsp_cost", pool_kind = "physical", unit = "instructions", fit = true, label = "DSP load" }   # DSP instructions per block: limit: the headroom of the device (the generated profile: the stock firmware's load and the safety margin taken out of the block); used: the load of the loaded modules, `max(per-voice machine cost) * DSP_VOICES + sum(effect costs)`; largest: the largest per-voice machine cost loaded (the state of that maximum)
 DSP_VOICES = { id = 16, fit = true, label = "DSP voices" }   # voices the machine cost counts for (the generated profile); used and largest: 0; a fit reads the limit, it is not short of it
 PACKAGE = { id = 17, label = "system package" }   # the system package block (`[[const]] PACKAGE_BYTES` of runtime/core/abi.toml), outside the module arena (a label without `fit`: a host names it, a fit does not look at it); limit: its bytes; used: what the placed package takes (`State.package_bytes`, 0 at the core-only level); largest: 0
 HEAP = { id = 18, label = "firmware heap" }   # the firmware heap, on a device whose runtime memory comes from it (`[memory] runtime_buffers = "heap"`); limit: the heap's bytes in all; used: bytes taken (total - free); largest: the largest free block; the figures of the health report's heap walk. A device with static runtime memory reports limit 0 (the row is hidden)
 
 # The services of the runtime, provided by `.dks` files. A new service is a row here, its crate and its `[records.kinds]`; the callback order (samples first: its DSP-section
 # checks and its track-table claim run before the voice and effect parts; machines before fx; removal runs the other way round) is in the service's own manifest.
+# The platform-table verbs of `CoreApi` (docs/plans/extensibility.md section 3.2) as the imports of a service file: one `dkc_table*` per verb, the types in the shape core_imports.rs
+# gives (a slice is a pointer and a length). `patchkit gen` writes them into runtime/core/abi/src/gen_core_tables.rs, which `core_imports!` appends to its own list; the runtime checks a
+# function of its own against each and the service runtime (`dkrt-svc-rt`) declares them. A verb is a row here and a method of `CoreApi`.
+[[core_table]]
+name = "dkc_table"
+args = "name: u32"
+ret = "i32"
+doc = "The table `name` (the hash of its name) for the calling provider: a handle, or a negative status. Only inside `start_in`, and only when its admitted plan claims `table.<name>`."
+
+[[core_table]]
+name = "dkc_table_info"
+args = "handle: u32, out: *mut $crate::table_info::TableInfo"
+ret = "i32"
+doc = "`out` is a `TableInfo` (capacity, first number, columns, leased, held); a status."
+
+[[core_table]]
+name = "dkc_table_add"
+args = "handle: u32, consumer: u8, key: u32, row: *const u8, len: u32"
+ret = "i32"
+doc = "Lease the first free row to `consumer` for `key`, filled from the `len` bytes of `row`: the row number, `E_TABLE_FULL` or `E_EXISTS`."
+
+[[core_table]]
+name = "dkc_table_add_at"
+args = "handle: u32, at: u32, consumer: u8, key: u32, row: *const u8, len: u32"
+ret = "i32"
+doc = "Lease row `at` (free, or held by the caller: taken over with no vacant state between)."
+
+[[core_table]]
+name = "dkc_table_hold"
+args = "handle: u32, at: u32, key: u32, row: *const u8, len: u32"
+ret = "i32"
+doc = "Make the free row `at` a service-owned row with no consumer."
+
+[[core_table]]
+name = "dkc_table_hold_free"
+args = "handle: u32, key: u32, row: *const u8, len: u32"
+ret = "i32"
+doc = "Make the first free row a service-owned row with no consumer: the row number."
+
+[[core_table]]
+name = "dkc_table_park"
+args = "handle: u32, at: u32, row: *const u8, len: u32"
+ret = "i32"
+doc = "A leased row becomes a held row with the service's bytes, at once."
+
+[[core_table]]
+name = "dkc_table_put"
+args = "handle: u32, at: u32, column: u8, bytes: *const u8, len: u32"
+ret = "i32"
+doc = "Rewrite one column of row `at`."
+
+[[core_table]]
+name = "dkc_table_release"
+args = "handle: u32, at: u32"
+ret = "i32"
+doc = "Vacate one row."
+
+[[core_table]]
+name = "dkc_table_read"
+args = "handle: u32, at: u32, column: u8, out: *mut u8, len: u32"
+ret = "i32"
+doc = "Read the first `len` bytes of column `column` of row `at` into `out` (at most the column's stride): what the firmware reads there now; a free row reads as its vacant value. 0 or a negative status."
+
+[[core_table]]
+name = "dkc_table_row"
+args = "handle: u32, key: u32"
+ret = "i32"
+doc = "The row of a live key, or a negative status."
+
+[[core_table]]
+name = "dkc_table_consumer"
+args = "handle: u32, at: u32"
+ret = "u8"
+doc = "The consumer of row `at` as one byte (package id plus one; 0: free or held), callable from any task."
+
+
 [[service]]
 name = "samples"
 
@@ -2168,32 +2256,20 @@ name = "project"
 name = "svc-test"
 test = true
 
-# The record kinds of the `register` section of a `.dkm` (docs/plans/runtime-and-services.md R7): one table for the runtime, dkneeds and patchkit
-# (`patchkit gen` writes `records::KINDS` and one `KIND_<NAME>` and `LEN_<NAME>` per kind into gen_sdk.rs and packages/dkneeds/src/gen_limits.rs).
-# `len` is the whole record, the 8-byte header (kind, length) included. `service` is the service that owns the kind: it checks, applies and
-# removes the records. A number is never reused. A kind is added here and in its service only; the registry, the collector, the loader, dkneeds and
-# patchkit do not name it. `generic = true`: a module emits the record with `dk_record_add(ctx, kind, bytes, len)` (the typed kinds have their builders); the
-# owning service checks it at the commit.
-[records.kinds]
-PARAM = { id = 1, len = 0x50, service = "machines" }
-MACHINE = { id = 2, len = 0x6c, service = "machines" }
-PAGE = { id = 3, len = 0x60, service = "machines" }
-EFFECT = { id = 4, len = 0x1a4, service = "fx" }
-ACTION = { id = 5, len = 0x10, service = "machines" }
-NATIVE_PAGE = { id = 6, len = 0x90, service = "machines" }
-NATIVE_PAGE_V2 = { id = 7, len = 0x98, service = "machines" }
-SHORTCUT = { id = 9, len = 68, service = "shortcuts" }   # id (16 bytes, NUL padded), label (24), two logical keys (`dk_key`), `on` and `off` as image offsets (0: none), `arg` as given (the builder `dk_shortcut_add` writes it)
-LFO_SHAPE = { id = 8, len = 80, service = "lfo", generic = true }   # u32 key (`DK_KEY_<ID>`: not 0), 4 characters of name (space to tilde), 32 samples of i16 (big-endian)
+# The record kinds of the `register` section of a `.dkm` are declared by the service that owns them: `[[service.record]]` in the manifest of the service (services/<name>/dks/module.toml;
+# docs/plans/extensibility.md section 6.1). `patchkit gen` writes `records::KINDS` and one `KIND_<NAME>` and `LEN_<NAME>` per kind into gen_sdk.rs and packages/dkheader/src/gen_limits.rs,
+# and the pools of the services with their limits into the catalogue (sdk/gen/catalogue.json). A number is never reused.
 
-# The resources a module counts in its `uses` (R7, the header table of a `.dkm`): one id each. `capacity` names the [capacity.kinds] entry the
-# runtime reports for it.
+# The measured resources a module counts in its `uses` (R7, the header table of a `.dkm`): one id each, and the pool of header table version 4 it is a claim on: `owner` (a service, or
+# `core`) and `pool` (docs/plans/extensibility.md section 11; `patchkit gen` writes `POOL_<NAME>`, the two name hashes). `capacity` names the [capacity.kinds] entry the
+# runtime reports for it. The pools themselves are declared by the services (`[[service.resource]]`); the counted claims of a module come from its records (`claims` of `[[service.record]]`).
 [records.resources]
-MACHINE_ROWS = { id = 1, capacity = "MACHINE_ROWS" }
-PARAM_ROWS = { id = 2, capacity = "PARAM_ROWS" }
-PAGE_ROWS = { id = 3, capacity = "PAGE_ROWS" }
-RECORD_BYTES = { id = 4 }     # arena bytes of the record block `init` commits
-DSP_COST_VOICE = { id = 5, capacity = "DSP_COST" }   # DSP instructions per block of one voice of a machine: the worst steady block `module:check` measured (docs/plans/sdk.md section 9)
-DSP_COST_FX = { id = 6, capacity = "DSP_COST" }   # DSP instructions per block of the effects of a module (their worst process calls, summed)
+MACHINE_ROWS = { id = 1, capacity = "MACHINE_ROWS", owner = "machines", pool = "types" }
+PARAM_ROWS = { id = 2, capacity = "PARAM_ROWS", owner = "machines", pool = "param_rows" }
+PAGE_ROWS = { id = 3, capacity = "PAGE_ROWS", owner = "machines", pool = "page_rows" }
+RECORD_BYTES = { id = 4, owner = "core", pool = "arena" }     # arena bytes of the record block `init` commits
+DSP_COST_VOICE = { id = 5, capacity = "DSP_COST", owner = "machines", pool = "voice_cost" }   # DSP instructions per block of one voice of a machine: the worst steady block `module:check` measured (docs/plans/sdk.md section 9)
+DSP_COST_FX = { id = 6, capacity = "DSP_COST", owner = "fx", pool = "cost" }   # DSP instructions per block of the effects of a module (their worst process calls, summed)
 
 [limits.max]        # contract maxima (capacity plan, docs/plans/capacity-isolation.md): a device's `[limits]` value in devices/*.toml may not exceed them
                     # (`patchkit gen` refuses it). Names are the keys of `[limits]` and, for dsp_area_bytes, of `[digikit]`.
@@ -2202,28 +2278,29 @@ map_entries = 8     # sticky machine-type map entries: MAP_N = 8 (record format:
 fx_slots = 4        # effects in the chain: DK_FX_MAX of [fx] (kept equal by packages/patchkit/tests/sdkgen.rs)
 send_slots = 2      # effects on a send bus: the Sound array's free indices a send page can use, [fx] send_indices (at most SEND_MAX = 2 in the fx service)
 dsp_area_bytes = 524288  # the 17-bit word offset of a core/dsp-link chunk reaches 2^17 words
-param_rows = 16     # parameter rows core/rows reserves (tied to its manifest by packages/patchkit/tests/devdata.rs)
-page_rows = 8       # page rows core/rows reserves (Digitone II)
+param_rows = 48     # parameter rows core/rows reserves (tied to its manifest by packages/patchkit/tests/devdata.rs)
+page_rows = 16      # page rows core/rows reserves (Digitone II)
 machine_rows = 8    # run-time machine types core/rows reserves (tied to its manifest by packages/patchkit/tests/devdata.rs)
 stage_bytes = 131072  # the runtime's staging buffer: the largest .dkm file (patchkit refuses a larger one)
 machine_types = 64  # machine types the machines service lists (the stock types and the registry's rows): MAX_MACHINE_TYPES; an array size, no device limit
 machine_pages = 16  # pages one module declares for its machines: MAX_MACHINE_PAGES; an array size, no device limit
 shortcut_bindings = 16  # key bindings of all modules together in the shortcuts service: MAX_SHORTCUT_BINDINGS; an array size, no device limit
+lfo_waves = 32      # LFO wave numbers the lfo service holds shapes for: the array size of its store and its graphs; the device's [limits] lfo_waves (the table's capacity) is at most this
 
-[limits.format]     # format limits of the `.dkm` loader (packages/dkneeds, runtime/core/src/rs/src/loader.rs, dsp.rs, arena.rs); generated into every language
-                    # (`patchkit gen`: dkneeds::NAME, dkproto.py, gen_proto.ts). Also generated, from other keys: MAX_VOICES ([limits.max] machine_rows) and MAX_FX ([limits.max] fx_slots).
-dkm_header = 160    # 0xa0: the header of a `.dkm` (init, fini, menu and tick offsets, the keys table pair at 0x90/0x94, then the tables follow); `dkneeds::HEADER`
-# The header table of a `.dkm` (spec: packages/dkneeds/src/keys.rs; patchkit writes it, the runtime, the boot planner, dkneeds and the host tools read it). The header
+[limits.format]     # format limits of the `.dkm` loader (packages/dkheader, runtime/core/src/rs/src/loader.rs, dsp.rs, arena.rs); generated into every language
+                    # (`patchkit gen`: dkheader::NAME, dkproto.py, gen_proto.ts). Also generated, from other keys: MAX_VOICES ([limits.max] machine_rows) and MAX_FX ([limits.max] fx_slots).
+dkm_header = 160    # 0xa0: the header of a `.dkm` (init, fini, menu and tick offsets, the keys table pair at 0x90/0x94, then the tables follow); `dkheader::HEADER`
+# The header table of a `.dkm` (spec: packages/dkheader/src/table.rs; patchkit writes it, the runtime, the boot planner, dkheader and the host tools read it). The header
 # pair at 0x90 and 0x94 is `table_off` and `table_size` (bytes from the start of the file; `table_off` is a multiple of 4). A versioned, tagged table, big-endian:
 #   +0  u32 magic "DKTB" (`table_magic`)   +4  u16 version (`table_version`)   +6  u16 n_entries
 #   then, in ascending tag order, each tag at most once: u16 tag, u16 count, u32 payload_bytes, the payload.
-# Tags: 1 NEEDS (service name hash, minimum version, hard or optional), 2 USES (resource id, count; ids in [records.resources]), 3 KEYS (record kind, n, keys: the
-# machine keys, effect ids and the keys of a service's kind), 4 KINDS (kind, length, handler entry: a service module's kinds), 5 SLOTS, 6 HOOKS, 7 EXPORTS, 8 RESOURCES,
-# and, in a version 2 table only: 9 PROVIDES (service name hash, version: the services the module provides), 10 BIND (site hash, address, stock length, trampoline offset,
-# then the stock bytes padded to 4, at most 64: the firmware sites a service binds), 11 FW (the firmware identity), and, in a version 3 table only (the port file): 12 FWNAMES
-# (hash, address, exit number, kind, flags), 13 SITES (hook hash, address, displaced length, kind, flags, check value; a `patch` site has the length of its bytes, 1, 2 or 4, and the check value of those stock bytes).
+# Tags: 1 NEEDS (name hash, minimum version, flags: bit 0 hard, bit 1 a platform capability), 2 USES (owner hash, pool name hash, count), 3 KEYS (service hash, local kind, n, keys: the
+# machine keys, effect ids and the keys of a service's kind), 4 KINDS (local kind, length, handler entry: a service module's kinds), 5 SLOTS (slot id, flags, entry), 6 HOOKS, 7 EXPORTS,
+# 8 RESOURCES (24 bytes: name hash, limit, limit_src, aggregate, scale_src, limit kind, scale, draws-from owner and name), 9 PROVIDES (service name hash, version: the services the module
+# provides), 10 BIND (site hash, address, stock length, trampoline offset, then the stock bytes padded to 4, at most 64: the firmware sites a service binds), 11 FW (the firmware identity),
+# 12 FWNAMES (hash, address, exit number, kind, flags), 13 SITES (hook hash, address, displaced length, kind, flags, check value; a `patch` site has the length of its bytes, 1, 2 or 4, and the check
+# value of those stock bytes), 14 CALLBACK_ORDER, 15 SERVICE_IMPORTS, 16 PAYLOADS, 17 LABELS (pool name hash, 4 ASCII characters). Which tags a file may carry is the role rule of the loader, not a version.
 # A HOOKS item whose entry is `HOOK_ENTRY_PATCH` (the 23 offset bits all set) is a patch: its site is a `patch` SITES item and the service gives the bytes in `init` (`dk_service_declare_patch`).
-# In a version 2 or 3 table a SLOTS item has 12 bytes (slot id, flags, entry).
 # A module that needs and keeps nothing has the 8-byte head. A file with no table, or another magic, is the format of runtime 0.7: E_CONTRACT.
 dsp_header = 64     # 0x40: the header of the DSP section
 max_records = 32    # records of the `register` table
@@ -2235,19 +2312,20 @@ max_state_bytes = 16777216  # bytes of one voice state (1 << 24, the loader's mo
 granule = 64        # the DSP area's placement granule
 dsp_slack = 8       # bytes the DSP range may start before its alignment
 arena_hdr = 16      # the arena's block header
-table_magic = 1145787458  # 0x444b5442 "DKTB": the first word of the header table of a `.dkm` (packages/dkneeds/src/keys.rs); another word is a file of the 0.7 format
-table_version = 3   # the newest version of the header table a reader accepts (1 to 3; a writer uses 2 for a table with PROVIDES, BIND or FW and 3 for the port file's FWNAMES and SITES; a change is a MINOR of the runtime)
-provider_max = 8    # provider slots of the boot plan (the services that provide; separate from the module records, SEL_MAX)
+table_magic = 1145787458  # 0x444b5442 "DKTB": the first word of the header table of a `.dkm` (packages/dkheader/src/table.rs); another word is a file of the 0.7 format
+table_version = 4   # the one header table version: the only one a writer writes and a reader accepts (the item layouts of packages/dkheader/src/table.rs; a change is a MINOR of the runtime)
+provider_max = 12   # provider slots of the boot plan (the services that provide; separate from the module records, SEL_MAX)
+boot_table_max = 896  # most bytes of an ordinary header table the boot planner captures for each package (the port file is trimmed before capture); a budget value: it costs `selection + provider_max` copies of itself in the runtime package's bss
 install_sites = 48  # hook sites installed at once over all providers (the installer's table: machines 21 + fx 9 and room)
 install_patches = 16  # patch sites (plain bytes of 1, 2 or 4) installed at once over all providers (the installer's patch log)
 service_patches_max = 8  # `[[patch]]` entries of one service file (patchkit refuses more; the loader keeps their values from `init` to the install)
 slots_max = 16      # `[[slot]]` entries of one module (patchkit refuses more)
 info_max = 64       # entries of the image's one table `dkrt_info_table`: every `[[info]]` and `[[slot]]` of all adapters (patchkit refuses more; the core reads at most this many)
-collect_bytes = 1618  # `size_of::<Collect>()` of the runtime's collect.rs on the ColdFire: the generic records and the declarations of one `init`, held in an arena block until the commit (the runtime checks it at compile time; the host's struct has more padding)
+collect_bytes = 1650  # `size_of::<Collect>()` of the runtime's collect.rs on the ColdFire: the generic records and the declarations of one `init`, held in an arena block until the commit (the runtime checks it at compile time; the host's struct has more padding)
 
 # The layout of the `.dkm` file and of its DSP section: byte offsets (big endian words), entry sizes and magics that the packer (packages/patchkit
-# dkm.rs, dkmdsp.rs), the reader of the DSP container (packages/dksharc dkds.rs), dkneeds and the runtime (loader.rs, dsp, services) share. `patchkit gen`
-# writes them as `u32` constants of `dkneeds` (packages/dkneeds/src/gen_limits.rs); nothing else spells these numbers.
+# dkm.rs, dkmdsp.rs), the reader of the DSP container (packages/dksharc dkds.rs), dkheader and the runtime (loader.rs, dsp, services) share. `patchkit gen`
+# writes them as `u32` constants of `dkheader` (packages/dkheader/src/gen_limits.rs); nothing else spells these numbers.
 [format]
 consts = [
     # The `.dkm` header (`dkm_header` of [limits.format] bytes).
@@ -2369,13 +2447,13 @@ E_IMPORT = { code = -7, text = "an import is unknown, or a provider the module n
 E_NOMEM = { code = -8, text = "arena full" }
 E_INIT = { code = -9, text = "init returned non-zero" }
 E_LOADED = { code = -10, text = "a module of that name is loaded" }
-E_BUSY = { code = -12, text = "a task is still inside the module, or the store is in use (try again)" }
+E_BUSY = { code = -12, text = "a task is still inside the module, or the store is in use, or a table row is not free (try again)" }
 E_TOO_BIG = { code = -13, text = "larger than the staging buffer" }
-E_TABLE_FULL = { code = -14, text = "no free module record" }
+E_TABLE_FULL = { code = -14, text = "no free module record, or no free row in a platform table" }
 E_LOST = { code = -15, text = "the sample backing was lost and the reload failed" }
 E_POOL = { code = -16, text = "the sample pool is full" }
 E_CHANGED = { code = -17, text = "the data changed since it was read" }
-E_EXISTS = { code = -18, text = "the file exists already (dk_files_create does not overwrite)" }
+E_EXISTS = { code = -18, text = "the file exists already (dk_files_create does not overwrite), or the key has a row in the platform table" }
 E_CONTEXT = { code = -19, text = "the call is not allowed in this context (dk_files_* writes run in an I/O step)" }
 E_NO_REGISTRY = { code = -20, text = "register records, but the image has no registry" }
 E_REG_DEVICE = { code = -21, text = "the records are for another device" }
@@ -2420,6 +2498,7 @@ E_RELOAD_ROUTED = { code = -85, text = "reload refused: a service cannot give ba
 E_RELOAD_RETAINED = { code = -87, text = "reload refused: the DSP loader holds a module it could not release; restart the device" }
 E_MEMORY_DAMAGED = { code = -92, text = "the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts" }
 E_RELOAD_KEYS = { code = -86, text = "reload refused: the new file lacks a key of the file it replaces" }
+E_PTR_RANGE = { code = -93, text = "a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory" }
 
 [load.state]        # the state of a module of the boot selection (LOADS v2, `DkrtBootInfo.states`); never renumber
 SELECTED = { code = 0, text = "in the selection, not planned yet" }

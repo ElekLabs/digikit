@@ -9,6 +9,7 @@ use crate::package::resident::{dlog, settings, worker};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
+use dkrt_tables::TableCall;
 
 pub use dkrt_abi::core_api::{CoreApi, JOB_E_CANCELLED, LOG_INFO};
 
@@ -22,6 +23,11 @@ pub use dkrt_abi::platform::SamplePool;
 pub(crate) mod testing {
     pub(crate) use crate::test_lock::LOCK as TEST_LOCK;
     pub(crate) use crate::worker::{cancel, test_pump, test_reset};
+
+    /// The core pointer a test passes to a part table of a service row, as `ServiceTable` does (`&REAL_CORE`).
+    pub(crate) fn core_ptr() -> *const core::ffi::c_void {
+        &super::REAL_CORE as *const super::RealCore as *const core::ffi::c_void
+    }
 }
 
 /// The core's own functions, called through `CoreApi`.
@@ -33,15 +39,99 @@ pub const REAL_CORE: RealCore = RealCore;
 
 impl dkrt_abi::mem::FwMem for RealCore {}
 
+impl RealCore {
+    /// The table verbs on the tables of this run; `E_MISSING` before they are started (a safe boot, or an image with no table descriptors).
+    fn tables(&self, f: impl FnOnce(&mut crate::package::tables::RtTables) -> i32) -> i32 {
+        match crate::package::tables::get() {
+            Some(t) => f(t),
+            None => dkrt_sdk::E_MISSING,
+        }
+    }
+}
+
 impl CoreApi for RealCore {
+    fn table(&self, name: u32) -> i32 {
+        self.tables(|t| t.call(TableCall::Open { name }))
+    }
+    fn table_info(&self, handle: u32) -> Result<dkrt_abi::table_info::TableInfo, i32> {
+        crate::package::tables::get()
+            .ok_or(dkrt_sdk::E_MISSING)?
+            .info(dkrt_tables::TableHandle::from_wire(handle))
+            .map_err(|e| e.status())
+    }
+    fn table_add(&self, handle: u32, consumer: u8, key: u32, row: &[u8]) -> i32 {
+        self.tables(|t| {
+            t.call(TableCall::Add {
+                handle,
+                consumer,
+                key,
+                row,
+            })
+        })
+    }
+    fn table_add_at(&self, handle: u32, at: u32, consumer: u8, key: u32, row: &[u8]) -> i32 {
+        self.tables(|t| {
+            t.call(TableCall::AddAt {
+                handle,
+                at,
+                consumer,
+                key,
+                row,
+            })
+        })
+    }
+    fn table_hold(&self, handle: u32, at: u32, key: u32, row: &[u8]) -> i32 {
+        self.tables(|t| {
+            t.call(TableCall::Hold {
+                handle,
+                at,
+                key,
+                row,
+            })
+        })
+    }
+    fn table_hold_free(&self, handle: u32, key: u32, row: &[u8]) -> i32 {
+        self.tables(|t| t.call(TableCall::HoldFree { handle, key, row }))
+    }
+    fn table_park(&self, handle: u32, at: u32, row: &[u8]) -> i32 {
+        self.tables(|t| t.call(TableCall::Park { handle, at, row }))
+    }
+    fn table_put(&self, handle: u32, at: u32, column: u8, bytes: &[u8]) -> i32 {
+        self.tables(|t| {
+            t.call(TableCall::Put {
+                handle,
+                at,
+                column,
+                bytes,
+            })
+        })
+    }
+    fn table_read(&self, handle: u32, at: u32, column: u8, out: &mut [u8]) -> i32 {
+        match crate::package::tables::get() {
+            Some(t) => t
+                .read(dkrt_tables::TableHandle::from_wire(handle), at, column, out)
+                .map_or_else(|e| e.status(), |()| dkrt_sdk::OK),
+            None => dkrt_sdk::E_MISSING,
+        }
+    }
+    fn table_release(&self, handle: u32, at: u32) -> i32 {
+        self.tables(|t| t.call(TableCall::Release { handle, at }))
+    }
+    fn table_row(&self, handle: u32, key: u32) -> i32 {
+        self.tables(|t| t.call(TableCall::Row { handle, key }))
+    }
+    fn table_consumer(&self, handle: u32, at: u32) -> u8 {
+        self.tables(|t| t.call(TableCall::Consumer { handle, at }))
+            .max(0) as u8
+    }
     fn boot_index(&self) -> u32 {
         crate::package::boot_idx::get()
     }
     fn live_op(&self) -> u32 {
         crate::package::reload::phase()
     }
-    fn keys_of(&self, at: u32, kind: u32, out: &mut [u32; 8]) -> usize {
-        crate::package::loader::keys_of(at, kind, out)
+    fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
+        crate::package::loader::keys_of(at, service, kind, out)
     }
     fn legacy_state(&self) -> [u8; 32] {
         let map = unsafe { crate::package::resident::selection::legacy_state() };
@@ -172,7 +262,7 @@ impl CoreApi for RealCore {
 #[cfg(test)]
 pub use crate::fake_platform::FakePlatform;
 #[cfg(test)]
-pub use dkrt_test_support::{Call, FakeCore};
+pub use dkrt_test_support::{FakeCore, ServiceCall};
 
 /// The shared lock of the tests that drive the runtime statics, for tests inside services.
 #[cfg(test)]

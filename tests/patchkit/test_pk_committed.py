@@ -91,15 +91,23 @@ def test_uses_is_one_table_per_device():
     b["records"]["counts"] = {"machine_rows": 1, "param_rows": 9, "page_rows": 2}
     assert pk_committed.uses({"dt2": a, "dn2": b}) == {
         "dt2": {
-            "machine_rows": a["records"]["counts"]["machine_rows"],
-            "param_rows": a["records"]["counts"]["param_rows"],
-            "page_rows": a["records"]["counts"]["page_rows"],
-            "record_bytes": 224,
+            "machines.param_rows": a["records"]["counts"]["param_rows"],
+            "machines.page_rows": a["records"]["counts"]["page_rows"],
+            "core.arena": 224,
         },
         "dn2": {
-            "machine_rows": 1,
-            "param_rows": 9,
-            "page_rows": 2,
-            "record_bytes": 224,
+            "machines.param_rows": 9,
+            "machines.page_rows": 2,
+            "core.arena": 224,
         },
     }
+
+
+def test_an_effect_module_claims_the_rows_its_init_declared():
+    fx, machine = device([0] * 8, []), device([0] * 8, [])
+    fx["fxRows"] = {"paramRows": 4, "sendRows": 1}
+    uses = pk_committed.uses({"a": fx, "b": machine})
+    assert uses["a"]["fx.param_rows"] == 4
+    assert uses["a"]["fx.send_rows"] == 1
+    # a module without an effect page has no fx claim, so its module.toml gets no fx lines
+    assert not [k for k in uses["b"] if k.startswith("fx.")]

@@ -3,17 +3,19 @@
 //! The boot (`boot.rs`) and the live job (`reload/`) run through the manager (`rt`).
 //!
 //! - `session`: [`Session`], the state the seams of one manager share (the loader, the checked file between place and activate, the entries of the package that just started).
-//! - `placer`: [`RtPlacer`], place and free the image of a package.
+//! - `package_memory`: [`RtPackageMemory`], place and free the image of a package.
 //! - `linker`: [`RtLinker`], resolve the imports of a package against the services of its needs.
-//! - `host`: [`RtHost`], `init` and `fini` of a module, the lifecycle calls into the rows of a service.
+//! - `package_code`: [`RtPackageCode`], `init` and `fini` of a module, the lifecycle calls into the rows of a service.
 //! - `install`: [`RtColdFire`] and [`RtSharc`], the two backends of the `Installers` the manager installs entries through.
 //! - `rt`: [`Rt`], the manager over the seams for the whole run: the boot's load and its report, the live job's load, unload and reload of a module, the DSP step.
 //! - `trace`: [`RtTrace`], the lifecycle events of the seams over the event log, and the emit function the live job and the installer's gate use.
 //! - `reload`: the reload of a service and its consumers, one call of the live job (`Rt::reload_closure`).
 //! - `carried_state`: [`CarriedState`], the state a reload of a service hands to its next copy.
 //! - `reload_state`: [`ReloadState`], where a reload of a service stands.
+//! - `fit_check`: the ledger's verdict on a module's reload or load before anything is taken down (`Rt::reload_check`, `Rt::live_check_load`).
 //! - `codes`: the load status of each manager refusal (the codes the loader gave before).
 //! - `manifest`: [`RtManifest`], the header tables of the selected packages and the services they need.
+//! - `pool_sheet`: [`PoolSheet`], the pools and claims of those tables as the ledger takes them; `pool_figures`: the figures of one service pool, for CAPACITY.
 //!
 //! A package id is a loader record (`loader/package.rs`): the module of the selection index with the same number below `MAX_MODULES`, the provider the search found
 //! at that position from there.
@@ -23,12 +25,16 @@
 
 mod carried_state;
 mod codes;
-mod host;
+mod fit_check;
 mod install;
 mod linker;
 mod manifest;
+mod package_code;
+mod package_memory;
 mod pending_watch;
-mod placer;
+mod platform_set;
+mod pool_figures;
+mod pool_sheet;
 mod reload;
 mod reload_state;
 mod rt;
@@ -37,11 +43,15 @@ mod session;
 mod trace;
 
 pub(crate) use codes::code_of;
-pub(crate) use host::RtHost;
 pub(crate) use install::{RtColdFire, RtInstallers, RtSharc};
 pub(crate) use linker::RtLinker;
-pub(crate) use manifest::{CoreApis, RtManifest};
-pub(crate) use placer::RtPlacer;
+pub(crate) use manifest::RtManifest;
+pub(crate) use package_code::RtPackageCode;
+pub(crate) use package_memory::RtPackageMemory;
+pub(crate) use platform_set::PlatformSet;
+pub(crate) use pool_figures::{dsp_load, service_pool};
+#[cfg(test)]
+pub(crate) use pool_sheet::PoolSheet;
 #[cfg(test)]
 pub(crate) use rt::test_up;
 pub(crate) use rt::{boot, dsp_step, get};

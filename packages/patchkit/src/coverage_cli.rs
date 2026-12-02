@@ -1,7 +1,7 @@
 //! `patchkit imports` and `patchkit coverage`: which SDK imports the packed modules link, and which `[[import]]` entries of sdk/sdk.toml no module links.
 //!
 //! A `.dkm` records one thing about the SDK surface it uses: its import table (`Dkm::imports`, the undefined symbols of its ColdFire object, resolved by
-//! the runtime at load). The builder calls of `init` (`dk_module_ctx_add_machine`, `dk_machine_add_page`, `dk_page_add_param`, `dk_fx_routes`, ...) are
+//! the runtime at load). The builder calls of `init` (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, `dk_fx_set_routes`, ...) are
 //! ordinary `[[import]]` entries, so the same table covers them. Not observable from a pack: the values a call passes (glyphs, routes, parameter
 //! kinds, the constants of `[machine]`, `[fx]` and `[page]`), whether a call runs, and the handle and callback types.
 

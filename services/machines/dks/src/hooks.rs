@@ -34,13 +34,13 @@ entries! {
     mf_code_hook,
     mf_key_hook,
     mf_turn_hook,
+    // both devices: the machine list getter
+    mf_list_getter,
     // Digitakt II
     mf_clone5,
     mf_typearg,
     mf_srcpage,
-    mf_rank,
     // Digitone II
-    mf_copy,
     mf_group,
     mf_typemap0,
     mf_typemap1,

@@ -92,7 +92,7 @@ pub trait DspPart<C: CoreApi>: Sized {
 /// The bodies a module file carries for this service (the `PAYLOADS` entry of its header table; `[[object]] payload = "<service>.<kind>"` of its module.toml). The core checks the
 /// bounds and that the service is a hard need of the module, never reads a body, and keeps no table of kinds: the service owns them. `kind` is local to the service.
 ///
-/// A module load runs: `check` before anything is placed (and in a reload's pre-check), then in the consumer's attach walk (`ProviderHost::attach`, after the records) `install` for
+/// A module load runs: `check` before anything is placed (and in a reload's pre-check), then in the consumer's attach walk (`PackageCode::attach`, after the records) `install` for
 /// each payload in table order until it answers `Done`; a consumer's detach walk runs `retire` before `Provider::detach`.
 pub trait Payloads<C: CoreApi>: Sized {
     /// Would `install` take this payload? Writes nothing and holds nothing: the body is the file's bytes, valid for this call only. The default accepts.
@@ -131,10 +131,11 @@ pub trait Ticker<C: CoreApi> {
     fn pre_tick(_core: &C, _phase: u32) {}
 }
 
-/// A synchronous request from a resident app, in the UI task. The service owns operation numbers and layouts.
-pub trait Query {
+/// A synchronous request from a resident app, in the UI task. Operations 1 to 0xff belong to the contract (`Q_LIST`, [`query_list`](crate::provider::query_list)); a service owns the
+/// numbers from `Q_OWN` on and their layouts. The service reaches the core as in the other parts (a table's consumer of a row, for instance).
+pub trait Query<C: CoreApi> {
     /// The length of the reply written to `reply`.
-    fn query(&self, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status>;
+    fn query(&self, core: &C, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status>;
 }
 
 /// What the service tells the core about itself: its capacity counts, the check of its tables and the words a consumer contributes to diagnostics.

@@ -42,6 +42,7 @@ const fn svc_abi() -> u32 {
         size_of::<SettleCtx>(),
         size_of::<crate::keys::KeysCopy>(),
         size_of::<SettingsOverlay>(),
+        size_of::<crate::table_info::TableInfo>(),
     ];
     let mut h = crate::gen_svc_abi::FILES_HASH;
     let mut i = 0;
@@ -227,10 +228,11 @@ impl RecordSink {
         }
         self.at += s.len();
     }
-    /// The head of a record of `kind` whose whole length (head included) is `len`.
-    pub fn head(&mut self, kind: u32, len: usize) {
-        self.p32(kind);
-        self.p32(len as u32);
+    /// The head of a record of the local `kind` of `service` whose whole length (head included) is `len`: u32 hash of the service that owns the kind (`dkrt_sdk::records::SERVICE_*`),
+    /// u16 local kind, u16 length.
+    pub fn head(&mut self, service: u32, kind: u32, len: usize) {
+        self.p32(service);
+        self.p32(kind << 16 | len as u32 & 0xffff);
         self.count += 1;
     }
 }
@@ -289,7 +291,7 @@ impl DeclItem {
 
 /// What a service declares at its init (declare-check-commit, docs/plans/runtime-and-services.md R7): the record kinds it owns, the slots and hook
 /// sites it takes, the functions it exports and the resources it adds. The items have the shape of the header table's entries of a service module
-/// (`KINDS`, `SLOTS`, `HOOKS`, `EXPORTS`, `RESOURCES`: tags 4 to 8 of packages/dkneeds/src/keys.rs), so the runtime compares them with the table
+/// (`KINDS`, `SLOTS`, `HOOKS`, `EXPORTS`, `RESOURCES`: tags 4 to 8 of packages/dkheader/src/table.rs), so the runtime compares them with the table
 /// (the header table of a module) and a difference means the service FAILED.
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -524,10 +526,10 @@ impl core::fmt::Display for Problem {
 /// firmware by the port file. The constant is part of the boundary files, so a change of it changes `SVC_ABI` and the runtime refuses the older files (`E_SVC_ABI`).
 pub const FIRMWARE_REFERENCES: u32 = 2;
 
-/// The device mask in the flags of a `SLOTS` item of a service file (`dkneeds::keys::slot_for_device`): bits 16 to 23, bit `id - 1` for the device with runtime id `id`, none for
+/// The device mask in the flags of a `SLOTS` item of a service file (`dkheader::slot_for_device`): bits 16 to 23, bit `id - 1` for the device with runtime id `id`, none for
 /// every device. The loader skips an item for another device, so one file serves every device. The constant is part of the boundary files: a runtime without the mask would
 /// refuse such an item, so the change of this layout changes `SVC_ABI` and the install refuses the mismatch before boot.
-pub const SLOT_DEVICES_MASK: u32 = dkneeds::keys::SLOT_DEVICES_MASK;
+pub const SLOT_DEVICES_MASK: u32 = dkheader::SLOT_DEVICES_MASK;
 
 /// The version of `SettingsOverlay`.
 pub const SETTINGS_OVERLAY_VERSION: u32 = 1;

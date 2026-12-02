@@ -3,6 +3,7 @@
 // compiler's log) and left out; the others go on.
 import { libraryModule, type LibraryModule } from '../modules/dktransfer.ts';
 import type { Needs } from '../modules/fit.ts';
+import type { HeaderReader } from '../modules/header-reader.ts';
 import { CompileError } from '../library/module-compiler.ts';
 import type { LibraryFile } from './env.ts';
 import type { TransferEvent } from '../modules/dktransfer.ts';
@@ -23,6 +24,7 @@ export async function compileTicked(
   files: LibraryFile[],
   ids: string[],
   read: (path: string) => Promise<Uint8Array>,
+  headers: HeaderReader,
   needsOf: (file: Uint8Array) => Needs | null,
   emit: (e: TransferEvent) => void,
 ): Promise<CompiledSelection> {
@@ -36,7 +38,7 @@ export async function compileTicked(
     }
     emit({ event: 'build', id: m.id });
     try {
-      const compiled = await libraryModule(await read(file.path), needsOf);
+      const compiled = await libraryModule(headers, await read(file.path), needsOf);
       if (!compiled) throw new CompileError(`the compiler produced no .dkm file for ${m.id}`);
       library.push(compiled);
     } catch (e) {

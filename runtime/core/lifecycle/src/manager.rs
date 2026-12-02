@@ -1,22 +1,23 @@
 //! The package manager: the one lifecycle of modules and services (docs/plans/runtime-contract-and-lifecycle.md, sections 7 and 8). It owns the graph, the
 //! resource ledger, the set of live packages and the state of each, and drives a package through place, link, start, claim, install and attach on the way
-//! up, and the reverse on the way down. Everything it touches outside itself is a seam ([`crate::seams`]); the runtime's boot and live job use it.
+//! up, and the reverse on the way down. Everything it touches outside itself is a seam ([`crate::package`]); the runtime's boot and live job use it.
 //!
 //! - this file: the struct and its small queries.
 //! - `bring_up`: `boot` and `load`, the steps of one package with the unwind of a failure, and what an operation does after a failure (continue with the
 //!   packages that do not need the failed one, take down the services it started and nothing needs).
-//! - `take_down`: `unload`, the take-down of one package, `retry_pending` for a busy restore or a detach that answered pending.
+//! - `take_down`: `unload`, the take-down of one package (`wind_down`), `retry_pending` for a busy restore, a detach that answered pending or rows that are not idle.
+//! - `free_when_idle`: the last step of a take-down, the wait for the rows a package left, then free or retain.
 //! - `attach`: `step`, once per UI pass: the attaches that answered pending go on, and one that fails or does not end takes its closure down.
 //! - `reload`: `reload` of a module or a service (a service reloads its consumers).
 //! - `resources`: the edge to the ledger and the fit plan of a bring-up, package by package.
-//! - `error`, `refused`, `report`: the typed refusals and what an operation did; `progress`, `pending_take_down`: private bookkeeping.
+//! - `error`, `refused`, `operation_report`: the typed refusals and what an operation did; `progress`, `pending_take_down`: private bookkeeping.
 //!
 //! The DSP part of a package (plan section 8.1) comes up over UI passes after `Active`: `bring_up` asks the host to start it right after the package is up
-//! (`ProviderHost::start_dsp`, one package at a time, never waiting), and a failed part takes the package's closure down ([`PackageManager::take_down_closure`]).
+//! (`PackageCode::start_dsp`, one package at a time, never waiting), and a failed part takes the package's closure down ([`PackageManager::take_down_closure`]).
 
 use crate::graph::PackageGraph;
 use crate::live::LiveSet;
-use crate::seams::{Linker, Manifest, PackageInstaller, Placer, ProviderHost};
+use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 use crate::state::State;
 use crate::PackageId;
 use core::mem::MaybeUninit;
@@ -26,17 +27,19 @@ use dkrt_fit::ledger::{Owner, ResourceLedger};
 mod attach;
 mod bring_up;
 mod error;
+mod fit_check;
+mod free_when_idle;
+mod operation_report;
 mod pending_take_down;
 mod progress;
 mod refused;
 mod reload;
-mod report;
 mod resources;
 mod take_down;
 
 pub use error::LifecycleError;
+pub use operation_report::OperationReport;
 pub use refused::Refused;
-pub use report::Report;
 
 use pending_take_down::PendingTakeDown;
 use progress::Progress;
@@ -60,10 +63,10 @@ pub struct PackageManager<M, P, L, I, H> {
 impl<M, P, L, I, H> PackageManager<M, P, L, I, H>
 where
     M: Manifest,
-    P: Placer,
+    P: PackageMemory,
     L: Linker,
     I: PackageInstaller,
-    H: ProviderHost,
+    H: PackageCode,
 {
     /// A manager with nothing up: the graph of the manifest's header tables and the core's pools declared. It is built by value: a manager is 6 KB, so the runtime
     /// (which has little stack) uses [`PackageManager::init`]. `attach_limit` is the number of [`PackageManager::step`] passes an attach may stay pending.

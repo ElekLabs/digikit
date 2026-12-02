@@ -3,6 +3,7 @@
 //! [`Driver`] of the suite over it. The old static-callback suite and this one are one body (`contract::run`).
 use crate::contract::{run, Fixture};
 use crate::driver::{Driver, Subject};
+use crate::service_tables::{rows_after_stop, starting, SERVICE_PACKAGE};
 use crate::subject::SubjectGuard;
 use crate::FakeCore;
 use core::ffi::c_void;
@@ -41,7 +42,9 @@ pub struct RowBuilder<P> {
 
 unsafe fn stop_of<P: Provider<FakeCore>>(instance: *mut c_void, core: &FakeCore) {
     let mut boxed = Box::from_raw(instance as *mut P);
-    P::stop(&mut boxed, core)
+    P::stop(&mut boxed, core);
+    // the lifecycle rewrites a stopped service's rows to the vacant values (`PlatformTables::remove_owner`)
+    core.tables().vacate(SERVICE_PACKAGE, true);
 }
 
 impl<P: Provider<FakeCore> + 'static> RowBuilder<P> {
@@ -102,12 +105,12 @@ impl<P: Provider<FakeCore> + 'static> RowBuilder<P> {
 
     pub fn query(mut self) -> Self
     where
-        P: Query,
+        P: Query<FakeCore>,
     {
         self.parts.push(PartRef::new(
             PART_QUERY,
             QUERY_NEWEST,
-            leak(QueryV1::of::<P>()),
+            leak(QueryV1::of::<P, FakeCore>()),
         ));
         self
     }
@@ -153,7 +156,7 @@ impl<P: Provider<FakeCore> + 'static> RowBuilder<P> {
     pub fn start(self, core: &FakeCore) -> Result<Started, Status> {
         // started where it lives (`start_in`, as the file's `init` does): a service whose rows point into its own state must not be moved after `start`
         let mut slot = Box::new(core::mem::MaybeUninit::<P>::uninit());
-        P::start_in(core, &mut slot)?;
+        start_in_as_service(core, &mut slot)?;
         let instance = Box::into_raw(slot) as *mut c_void;
         let parts: &'static [PartRef] = Box::leak(self.parts.into_boxed_slice());
         let row: &'static ProviderRow = Box::leak(Box::new(ProviderRow::new(
@@ -186,6 +189,20 @@ pub struct Started {
     stop: unsafe fn(*mut c_void, &FakeCore),
 }
 
+impl Started {
+    /// The bytes of the owner object `P`: `(first, end)` addresses.
+    pub(crate) fn owner_range<P>(&self) -> (usize, usize) {
+        let at = self.instance as usize;
+        (at, at + core::mem::size_of::<P>())
+    }
+
+    /// `Provider::stop` of the instance: it is gone after.
+    pub(crate) fn stop(self, core: &FakeCore) {
+        // SAFETY: the instance is the one `start` made; `self` is consumed, so nothing calls it again.
+        unsafe { (self.stop)(self.instance, core) }
+    }
+}
+
 /// How a service says which parts it adopts: its owner object and the row of `RowBuilder`.
 pub trait Recipe {
     type P: Provider<FakeCore> + 'static;
@@ -195,6 +212,10 @@ pub trait Recipe {
 
     /// Why `import(None)` does not give the state of a fresh copy, when the service decides otherwise (it then starts from what a run-time start cannot know).
     const NONE_STARTS_DIFFERENTLY: Option<&'static str> = None;
+
+    /// Whether the driver does what the lifecycle does after a module's `detach`: vacate the rows the module leased (`vacate_consumer`). A service that writes rows through the platform
+    /// tables says `true`, so its contract suite sees them free after an unload; a test that drives the lifecycle's vacate itself leaves it `false`.
+    const VACATES_ON_DETACH: bool = false;
 
     /// Change the state the service carries over a reload, on the old copy before it exports: `true` when it did. A service that adopts the state part gives it, so a state
     /// that two fresh copies share cannot let a no-op `import` pass the round trip.
@@ -207,6 +228,7 @@ pub trait Recipe {
 pub fn provider_contract<R: Recipe>(f: &Fixture) {
     run::<Provided<R>>(f);
     state_round_trip::<R>(f);
+    rows_after_stop::<R>(f);
 }
 
 /// The state part of a service that adopts it (nothing to check otherwise): what one copy exports another takes and exports again as it was, the bytes fit the room
@@ -221,7 +243,11 @@ fn state_round_trip<R: Recipe>(f: &Fixture) {
             .start(core)
             .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::NAME))
     };
-    let (old, new) = (start(&core), start(&core));
+    // each copy has a core of its own: a service that takes a row of a shared table under one key cannot start twice on one image
+    let mut other = FakeCore::new();
+    other.device = f.device;
+    (f.image)(&mut other);
+    let (old, new) = (start(&core), start(&other));
     let Some((version, from)) = old.handle.state_versions() else {
         return;
     };
@@ -309,6 +335,11 @@ impl<R: Recipe> ProviderDriver<R> {
         f(unsafe { &mut *(self.started.handle.instance() as *mut R::P) })
     }
 
+    /// The query part's call (`ProviderHandle::query`) with `core`: the length of the reply or a negative status.
+    pub unsafe fn query(&self, core: &FakeCore, op: u32, req: &[u8], reply: &mut [u8]) -> i32 {
+        self.handle().query(cptr(core), op, req, reply)
+    }
+
     /// `Provider::stop` (the file's `fini`): the instance is gone after.
     pub fn stop(self, core: &FakeCore) {
         // SAFETY: the instance is the one `start` made; `self` is consumed, so nothing calls it again.
@@ -319,7 +350,7 @@ impl<R: Recipe> ProviderDriver<R> {
 /// Start the owner object of `P` over `core` where it lives, in a box that keeps its address (`Provider::start_in`, as the file's `init` does): for a host test that has no row.
 pub fn start_boxed<P: Provider<FakeCore>>(core: &FakeCore) -> Result<Box<P>, Status> {
     let mut slot = Box::new(core::mem::MaybeUninit::<P>::uninit());
-    P::start_in(core, &mut slot)?;
+    start_in_as_service(core, &mut slot)?;
     // SAFETY: `start_in` wrote the whole value; `MaybeUninit<T>` and `T` have one layout
     Ok(unsafe { Box::from_raw(Box::into_raw(slot) as *mut P) })
 }
@@ -378,7 +409,12 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
         self.handle().apply_record(cptr(core), kind, body, c)
     }
     unsafe fn remove(&self, core: &FakeCore, owner: u8) {
-        self.handle().detach(cptr(core), owner)
+        self.handle().detach(cptr(core), owner);
+        if R::VACATES_ON_DETACH {
+            // the lifecycle vacates a stopped module's rows after its detach (`PlatformTables::vacate_consumer`)
+            core.tables()
+                .vacate(dkrt_abi::package::PackageId(owner.wrapping_sub(1)), false);
+        }
     }
     unsafe fn cap(&self, core: &FakeCore, kind: u8) -> Option<(u32, u32)> {
         self.handle().cap(cptr(core), kind)
@@ -521,4 +557,12 @@ mod payload_tests {
             assert_eq!(slow.retired, [4]);
         }
     }
+}
+
+/// `Provider::start_in` as the lifecycle runs it: the tables hand out handles to `SERVICE_PACKAGE` for the call.
+pub fn start_in_as_service<P: Provider<FakeCore>>(
+    core: &FakeCore,
+    slot: &mut core::mem::MaybeUninit<P>,
+) -> Result<(), Status> {
+    starting(core, || P::start_in(core, slot))
 }

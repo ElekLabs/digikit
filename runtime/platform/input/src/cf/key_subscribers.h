@@ -5,7 +5,7 @@
  * Context: key_subscribe and key_unsubscribe run in the UI task only (a service file subscribes in its start and unsubscribes in its stop, both in the UI task), and so does the walk
  * (the walker's hook passes to the stock walker when the interrupt mask is nonzero). One task reads and writes the slots, so the plain array needs no mask, lock or atomic: a walk
  * is never inside a subscriber when a subscribe or unsubscribe runs, and a subscriber that unsubscribes itself during the walk only empties its own slot. The numbers of this
- * header (magic, version, KEYS_FULL, KEYS_DUPLICATE) are copied once in the Rust service's `key_abi`, which `tools/nx/key-abi.mjs` checks against this file. */
+ * header are the image's old info table: no service reads it any more (the shortcuts service takes a row of the platform table `key_subscribers`). */
 #ifndef KEY_SUBSCRIBERS_H
 #define KEY_SUBSCRIBERS_H
 
@@ -14,8 +14,9 @@
 /* A subscriber: `ev` is the firmware's KeyEvent (+0xc the key code, +0x10 the flags, bit 0 set on a press). Nonzero: it took the event, no later subscriber and no view sees it. */
 typedef uint32_t (*key_subscriber)(void *vc, const void *ev);
 
-/* The slots of the table: the subscribers that can be set at once. */
-#define KEY_SUBSCRIBER_SLOTS 4u
+/* The slots of the table: the subscribers that can be set at once. It is the capacity of the platform table `key_subscribers` (`[limits] key_subscribers` of every device file, which
+ * `tools/nx/key-slots.mjs` checks against this number): the descriptor of that table names `key_slots` as its one column. */
+#define KEY_SUBSCRIBER_SLOTS 16u
 
 #define KEYS_INFO_MAGIC 0x4b455953u /* 'KEYS' */
 #define KEYS_INFO_VERSION 1u

@@ -21,7 +21,7 @@
 //! The array is the live kit's (`[fx] kit_ptr` of the device file): the kit accessor of the firmware (`fw_kit_of`) answers another object, the project's.
 //!
 //! Everything runs in the UI task. No float arithmetic runs in an interrupt; the arithmetic is the compiler's soft float.
-pub use dkrt_sdk::records::{KIND_EFFECT, LEN_EFFECT};
+pub use dkrt_sdk::records::{KIND_EFFECT, LEN_EFFECT, SERVICE_EFFECT};
 mod aligned16;
 mod apply;
 mod facts;

@@ -12,7 +12,7 @@ export function isShipped(manifest, dir) {
   if (m.category === 'core' || m.type === 'framework') return false;
   // A developer tool sets `site = false`: the public site is for end users.
   if (m.site === false) return false;
-  return Boolean(m.dynamic) || m.type === 'raw' || m.type === 'service';
+  return Boolean(m.dynamic) || m.type === 'raw' || m.type === 'tool' || m.type === 'lfo-shape';
 }
 
 /** The ids in `devices` (the devices of the site list) that the manifest does not mark unsupported (a pack that fails still leaves a device out). */

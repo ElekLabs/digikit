@@ -25,18 +25,16 @@ id = "sine_hold"
 dsp = "sn"
 
 [uses.dt2]
-machine_rows = 1
-param_rows = 1
-page_rows = 0
-record_bytes = 204
-dsp_cost_voice = 1798
+"machines.param_rows" = 1
+"machines.page_rows" = 0
+"core.arena" = 204
+"machines.voice_cost" = 1798
 
 [uses.dn2]
-machine_rows = 1
-param_rows = 1
-page_rows = 1
-record_bytes = 300
-dsp_cost_voice = 1964
+"machines.param_rows" = 1
+"machines.page_rows" = 1
+"core.arena" = 300
+"machines.voice_cost" = 1964
 
 [[object]]
 path = "build/sine-hold-cf.dko.json"

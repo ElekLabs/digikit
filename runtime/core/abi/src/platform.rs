@@ -179,7 +179,7 @@ pub trait Platform: Tasking + SamplePool + StagedWriter + crate::storage::Storag
     fn flush(&self, start: u32, len: u32);
 
     // ---- the image's info table ------------------------------------------------------------------------------------------
-    /// The entry `name_hash` of the image's one table `dkrt_info_table` (`dkneeds::keys::name_hash` of the name of an adapter's `[[info]]` or `[[slot]]`): the address
+    /// The entry `name_hash` of the image's one table `dkrt_info_table` (`dkheader::name_hash` of the name of an adapter's `[[info]]` or `[[slot]]`): the address
     /// of an adapter's data table or of a slot word; null when the image has no such entry. The one lookup behind `CoreApi::info`: the runtime names no service and
     /// no adapter table. A real platform searches the image's table with [`info_find`]; a fake gives its own.
     unsafe fn info(&self, name_hash: u32) -> *const u32;
@@ -250,6 +250,10 @@ pub trait Platform: Tasking + SamplePool + StagedWriter + crate::storage::Storag
     fn dsp_headroom(&self) -> u32 {
         self.profile().dsp_headroom
     }
+    /// The rows of the platform table `name` (the `name_hash` of its name) as the image binds it; `None`: the image has no such table. A host platform that models no image has none.
+    fn table_capacity(&self, _name: u32) -> Option<u32> {
+        None
+    }
     fn dsp_voices(&self) -> u32 {
         self.profile().dsp_voices
     }
@@ -287,10 +291,10 @@ pub const INFO_MAGIC: u32 = 0x444b_4954;
 pub const INFO_KIND_SLOT: u32 = 1;
 
 /// The kind word of an info table entry that is a DSP slot (`[[slot]] space = "dsp"`): the value is the word index in the slot block of core/dsp-link (window 0 of the link),
-/// not an address. A `SLOTS` item with `dkneeds::keys::SLOT_DSP` fills it.
+/// not an address. A `SLOTS` item with `dkheader::SLOT_DSP` fills it.
 pub const INFO_KIND_DSP_SLOT: u32 = 2;
 
-/// The address that entry `hash` of the info table at `table` holds, or null: no table (null), another magic, a count over `dkneeds::INFO_MAX`, or no such entry.
+/// The address that entry `hash` of the info table at `table` holds, or null: no table (null), another magic, a count over `dkheader::INFO_MAX`, or no such entry.
 /// The table is big endian words (the image's data): `{magic "DKIT", count}`, then `{name hash, address, kind}` per entry (`kind` is [`INFO_KIND_SLOT`] for a
 /// `[[slot]]` word, 0 for an `[[info]]` data table); `patchkit` writes it from the `[[info]]` and `[[slot]]` entries of the image adapters and refuses two entries
 /// with one hash.
@@ -319,7 +323,7 @@ pub unsafe fn info_find_dsp_slot(table: *const u32, hash: u32) -> Option<u32> {
         return None;
     }
     let n = read_volatile(table.add(1));
-    if n > dkneeds::INFO_MAX {
+    if n > dkheader::INFO_MAX {
         return None;
     }
     let mut i = 0;
@@ -339,7 +343,7 @@ unsafe fn info_find_kind(table: *const u32, hash: u32, slot_only: bool) -> *cons
         return core::ptr::null();
     }
     let n = read_volatile(table.add(1));
-    if n > dkneeds::INFO_MAX {
+    if n > dkheader::INFO_MAX {
         return core::ptr::null();
     }
     let mut i = 0;
@@ -425,7 +429,7 @@ mod tests {
             let other = [0x1234_5678u32, 1, 0x1111, 0, 1];
             assert!(info_find(other.as_ptr(), 0x1111).is_null());
             assert!(info_find(core::ptr::null(), 0x1111).is_null());
-            let big = [INFO_MAGIC, dkneeds::INFO_MAX + 1];
+            let big = [INFO_MAGIC, dkheader::INFO_MAX + 1];
             assert!(info_find(big.as_ptr(), 0x1111).is_null());
         }
     }

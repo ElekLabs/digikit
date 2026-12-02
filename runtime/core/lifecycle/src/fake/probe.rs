@@ -6,10 +6,10 @@ use std::vec::Vec;
 
 /// One call a seam received. `Attach` and `Detach` carry the consumer; the services of the call are in [`Probe::walk_of`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Call {
+pub enum SeamCall {
     /// `Manifest::admit`: only for `Probe::fail`; the asks are in [`Probe::admitted`].
     Admit(PackageId),
-    /// `ProviderHost::services_up`.
+    /// `PackageCode::services_up`.
     ServicesUp,
     Place(PackageId),
     Link(PackageId),
@@ -22,22 +22,30 @@ pub enum Call {
     Detach(PackageId),
     Restore(PackageId),
     Stop(PackageId),
-    /// `ProviderHost::export_state`.
+    /// `PackageCode::export_state`.
     ExportState(PackageId),
-    /// `ProviderHost::import_state`.
+    /// `PackageCode::import_state`.
     ImportState(PackageId),
     StartDsp(PackageId),
     Unbind(PackageId),
     Free(PackageId),
+    /// `PackageMemory::retain`: the package's rows are stuck and its memory is kept.
+    Retain(PackageId),
 }
 
 #[derive(Default)]
 struct Inner {
-    calls: Vec<Call>,
-    faults: Vec<(Call, Status)>,
+    calls: Vec<SeamCall>,
+    faults: Vec<(SeamCall, Status)>,
     busy: Vec<(PackageId, usize)>,
     attach_pending: Vec<(PackageId, usize)>,
     detach_pending: Vec<(PackageId, usize)>,
+    quiet_waits: Vec<(PackageId, usize)>,
+    stuck: Vec<PackageId>,
+    vacated: Vec<PackageId>,
+    /// For each vacate, the packages and how many calls were logged before it.
+    vacate_marks: Vec<(PackageId, usize)>,
+    quiet_asks: Vec<PackageId>,
     walks: Vec<(PackageId, Vec<PackageId>)>,
     admits: Vec<PackageId>,
 }
@@ -48,7 +56,7 @@ pub struct Probe(Rc<RefCell<Inner>>);
 
 impl Probe {
     /// Every call so far, in order.
-    pub fn calls(&self) -> Vec<Call> {
+    pub fn calls(&self) -> Vec<SeamCall> {
         self.0.borrow().calls.clone()
     }
 
@@ -56,6 +64,9 @@ impl Probe {
         let mut i = self.0.borrow_mut();
         i.calls.clear();
         i.admits.clear();
+        i.vacated.clear();
+        i.vacate_marks.clear();
+        i.quiet_asks.clear();
     }
 
     /// The packages `Manifest::admit` was asked about, in order. They are not in [`Probe::calls`]: the manifest is not a seam of the steps of a package.
@@ -63,11 +74,11 @@ impl Probe {
         self.0.borrow().admits.clone()
     }
 
-    /// Records an `admit` of `package`; the status of a fault set with `fail(Call::Admit(package), ..)`, once.
+    /// Records an `admit` of `package`; the status of a fault set with `fail(SeamCall::Admit(package), ..)`, once.
     pub(super) fn record_admit(&self, package: PackageId) -> Result<(), Status> {
         let mut i = self.0.borrow_mut();
         i.admits.push(package);
-        let call = Call::Admit(package);
+        let call = SeamCall::Admit(package);
         match i.faults.iter().position(|(c, _)| *c == call) {
             Some(k) => Err(i.faults.remove(k).1),
             None => Ok(()),
@@ -75,7 +86,7 @@ impl Probe {
     }
 
     /// The next call equal to `call` fails with `status` (the call is recorded; a failed `Restore` or `CanStop` keeps the package as it is).
-    pub fn fail(&self, call: Call, status: Status) {
+    pub fn fail(&self, call: SeamCall, status: Status) {
         self.0.borrow_mut().faults.push((call, status));
     }
 
@@ -92,6 +103,56 @@ impl Probe {
     /// The next `times` `detach` calls for `package` answer `Pending` (the call is recorded each time).
     pub fn pending_detach(&self, package: PackageId, times: usize) {
         self.0.borrow_mut().detach_pending.push((package, times));
+    }
+
+    /// The next `times` `quiet` asks for `package` answer `Wait` (they are in [`Probe::quiet_asks`], not in [`Probe::calls`]).
+    pub fn wait_quiet(&self, package: PackageId, times: usize) {
+        self.0.borrow_mut().quiet_waits.push((package, times));
+    }
+
+    /// `quiet` answers `Stuck` for `package` from now on (after its waits).
+    pub fn stick(&self, package: PackageId) {
+        self.0.borrow_mut().stuck.push(package);
+    }
+
+    /// The packages `PackageCode::vacate` was called for, in order. Not in [`Probe::calls`]: existing call logs stay as they are.
+    pub fn vacated(&self) -> Vec<PackageId> {
+        self.0.borrow().vacated.clone()
+    }
+
+    /// The packages `PackageCode::quiet` was asked about, in order.
+    pub fn quiet_asks(&self) -> Vec<PackageId> {
+        self.0.borrow().quiet_asks.clone()
+    }
+
+    pub(super) fn record_vacate(&self, package: PackageId) {
+        let mut i = self.0.borrow_mut();
+        i.vacated.push(package);
+        let at = i.calls.len();
+        i.vacate_marks.push((package, at));
+    }
+
+    /// Was `PackageCode::vacate` of `package` called before the first `call` in the log (and is `call` in the log)? The two logs are one order here.
+    pub fn vacated_before(&self, package: PackageId, call: SeamCall) -> bool {
+        let i = self.0.borrow();
+        let Some(at) = i.calls.iter().position(|c| *c == call) else {
+            return false;
+        };
+        i.vacate_marks.iter().any(|&(p, n)| p == package && n <= at)
+    }
+
+    /// Records a `quiet` ask: `Wait` while waits are scripted, then `Stuck` if the package sticks, else `Yes`.
+    pub(super) fn take_quiet(&self, package: PackageId) -> dkrt_tables::Quiet {
+        use dkrt_tables::Quiet;
+        let mut i = self.0.borrow_mut();
+        i.quiet_asks.push(package);
+        if Self::count_down(&mut i.quiet_waits, package) {
+            Quiet::Wait
+        } else if i.stuck.contains(&package) {
+            Quiet::Stuck
+        } else {
+            Quiet::Yes
+        }
     }
 
     /// The services of the last `attach` or `detach` of `consumer`, in the order the call gave them.
@@ -113,7 +174,7 @@ impl Probe {
     }
 
     /// Records `call`; the status of a matching fault, once.
-    pub(super) fn record(&self, call: Call) -> Result<(), Status> {
+    pub(super) fn record(&self, call: SeamCall) -> Result<(), Status> {
         let mut i = self.0.borrow_mut();
         i.calls.push(call);
         match i.faults.iter().position(|(c, _)| *c == call) {

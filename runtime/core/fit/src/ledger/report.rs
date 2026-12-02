@@ -1,6 +1,6 @@
 //! What the ledger reports about its pools.
 
-use super::pool::{Owner, PoolKey};
+use super::pool::{Owner, OwnerId, PoolKey};
 
 /// The first pool that a set of wants overflows: what the wants add to it and what it had free (as `fits_now` of the device rule reports a short resource).
 /// For a pool that the wants name but nobody declared, `free` is 0.
@@ -9,9 +9,17 @@ pub struct PoolShort {
     pub(super) pool: PoolKey,
     pub(super) need: u32,
     pub(super) free: u32,
+    /// The consumer that holds units of the pool and keeps the want from fitting, when one does: the holder of a platform pool of capacity 1 (a hook site, a slot).
+    pub(super) holder: Option<OwnerId>,
 }
 
 impl PoolShort {
+    /// The consumer that holds the pool: the first that has units of it (a claim, else an owner of the same operation before the one that is short). `None` when the pool is
+    /// nobody's or is not declared.
+    pub const fn holder(&self) -> Option<OwnerId> {
+        self.holder
+    }
+
     pub const fn pool(&self) -> PoolKey {
         self.pool
     }

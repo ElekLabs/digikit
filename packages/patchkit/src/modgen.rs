@@ -2,7 +2,7 @@
 //!
 //! - `build/gen/gallery.json`: machines with their knobs and parameters, per device, for the gallery.
 //! - `build/gen/module_ids.h`: `DK_MACHINE_ID_<ID>` and `DK_FX_ID_<ID>` for the `[[machine]]` and `[[fx]]` ids of `module.toml`: the index
-//!   of the entry in its list, which `init` passes to `dk_module_ctx_add_machine` and `dk_module_ctx_add_fx` (docs/plans/sdk.md 6.1).
+//!   of the entry in its list, which `init` passes to `dk_machine_add` and `dk_fx_add` (docs/plans/sdk.md 6.1).
 //!   The machine and effect keys are not here: the packer computes them from the packed name. `DK_KEY_<ID>` is the key of a `[[record]]` id
 //!   (`hash24(<module id>:<id>) << 8`), which `init` writes into the record it emits with `dk_record_add`, so the key has one source.
 //!

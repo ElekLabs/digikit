@@ -22,6 +22,7 @@ impl Arena {
         let mut core = FakeCore::new();
         core.device = DEVICE;
         core.set_rows_blocks(&[(2, 40, 24, 0x75), (3, 90, 2, 0x75)]);
+        core.place_param_blocks(dkrt_svc_rows::param_blocks);
         let facts = fxpage::DeviceFacts {
             device: DEVICE,
             page_first: 14,
@@ -94,8 +95,8 @@ fn fxsend_state() -> &'static mut crate::fxsend::SendState {
     unsafe { &mut *core::ptr::addr_of_mut!(crate::fxsend::DKRT_FXS) }
 }
 
-const MASTER: u8 = dkneeds::page::DK_ROUTE_MASTER as u8;
-const SEND: u8 = dkneeds::page::DK_ROUTE_SEND as u8;
+const MASTER: u8 = dkheader::page::DK_ROUTE_MASTER as u8;
+const SEND: u8 = dkheader::page::DK_ROUTE_SEND as u8;
 const BOTH: u8 = MASTER | SEND;
 
 /// What the steps showed.

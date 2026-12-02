@@ -1,6 +1,6 @@
 use super::pending_take_down::{Op, PendingTakeDown};
-use super::{LifecycleError, PackageManager, Report};
-use crate::seams::{Linker, Manifest, PackageInstaller, Placer, ProviderHost};
+use super::{LifecycleError, OperationReport, PackageManager};
+use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 use crate::state::State;
 use crate::steps::Steps;
 use crate::PackageId;
@@ -9,21 +9,21 @@ use dkrt_abi::provider::Step as Attach;
 impl<M, P, L, I, H> PackageManager<M, P, L, I, H>
 where
     M: Manifest,
-    P: Placer,
+    P: PackageMemory,
     L: Linker,
     I: PackageInstaller,
-    H: ProviderHost,
+    H: PackageCode,
 {
     /// One UI pass of what waits (the runtime calls it once per pass):
     ///
     /// - a take-down that the manager started itself (a failed attach) goes on with its busy step;
-    /// - each package in `Attaching` is attached again (`ProviderHost::attach`, in package order): `Done` makes it `Active` (the report's `brought_up`), `Pending` keeps it
+    /// - each package in `Attaching` is attached again (`PackageCode::attach`, in package order): `Done` makes it `Active` (the report's `brought_up`), `Pending` keeps it
     ///   (the report's `attaching`), and a refusal, or more passes pending than the manager's `attach_limit`, takes its closure down here (the report's `refused` has the
     ///   package and why, its `taken_down` the packages that went).
     ///
     /// A failed attach waits for a take-down that is pending already (one at a time): the package stays in `Attaching` as a failed attach (it is not attached again) and the next pass takes it down.
-    pub fn step(&mut self) -> Report {
-        let mut report = Report::default();
+    pub fn step(&mut self) -> OperationReport {
+        let mut report = OperationReport::default();
         if self.pending_take_down.is_some_and(|w| w.by_manager) {
             self.go_on_with_take_down(&mut report);
         }
@@ -73,19 +73,19 @@ where
         &mut self,
         p: PackageId,
         reason: LifecycleError,
-    ) -> Result<Report, LifecycleError> {
+    ) -> Result<OperationReport, LifecycleError> {
         if self.progress.state(p) != Some(State::Attaching) {
             return Err(LifecycleError::NotLive { package: p });
         }
         self.refuse_while_pending()?;
-        let mut report = Report::default();
+        let mut report = OperationReport::default();
         self.fail_attach(p, reason, &mut report);
         Ok(report)
     }
 
     /// The attach of `p` failed: it loses its pin, its closure goes down (consumers first, no service) and the report says why. A take-down already waiting keeps its place:
     /// `p` stays `Attaching`, marked failed, for the next pass.
-    fn fail_attach(&mut self, p: PackageId, reason: LifecycleError, report: &mut Report) {
+    fn fail_attach(&mut self, p: PackageId, reason: LifecycleError, report: &mut OperationReport) {
         if self.pending_take_down.is_some() {
             self.progress.set_attach_failed(p, reason);
             report.attaching.push(p);
@@ -99,16 +99,20 @@ where
             todo: order,
             rebuild: Steps::new(),
             down: Steps::new(),
+            retained: Steps::new(),
             by_manager: true,
         });
         self.go_on_with_take_down(report);
     }
 
     /// Runs the pending take-down as far as it goes: what it took down is in the report.
-    fn go_on_with_take_down(&mut self, report: &mut Report) {
+    fn go_on_with_take_down(&mut self, report: &mut OperationReport) {
         if let Ok(done) = self.run_pending_take_down() {
             for &p in done.taken_down.as_slice() {
                 report.taken_down.push(p);
+            }
+            for &p in done.retained.as_slice() {
+                report.retained.push(p);
             }
         }
     }

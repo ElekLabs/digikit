@@ -10,6 +10,8 @@ use dkrt_svc_shortcuts::builder::ShortcutDef;
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Recipe, RowBuilder};
 
+mod support;
+
 // the core imports of the file's code (no runtime is linked)
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
@@ -20,7 +22,7 @@ mod stubs;
 pub mod file;
 pub use file::{builder, DK_SVC_OWNER};
 
-/// The owner of the file: the service over the fake subscription of a host build.
+/// The owner of the file: the service over the file's own key routine.
 type Shortcuts = file::Owner;
 
 /// The parts the file adopts, read from the row its `service!` call declares.
@@ -39,9 +41,7 @@ impl Recipe for ShortcutsRecipe {
         let has = |tag, newest| matches!(row.part(tag, newest), PartLookup::Found { .. });
         // a part this recipe cannot build (the service does not implement it) must not be in the row
         assert!(
-            !has(PART_DSP, DSP_NEWEST)
-                && !has(PART_QUERY, QUERY_NEWEST)
-                && !has(PART_DESCRIBE, DESCRIBE_NEWEST),
+            !has(PART_DSP, DSP_NEWEST) && !has(PART_DESCRIBE, DESCRIBE_NEWEST),
             "the recipe has no mapping for a part of the row"
         );
         let b = if has(PART_RECORDS, RECORDS_NEWEST) {
@@ -49,8 +49,13 @@ impl Recipe for ShortcutsRecipe {
         } else {
             b
         };
-        if has(PART_TICK, TICK_NEWEST) {
+        let b = if has(PART_TICK, TICK_NEWEST) {
             b.tick()
+        } else {
+            b
+        };
+        if has(PART_QUERY, QUERY_NEWEST) {
+            b.query()
         } else {
             b
         }
@@ -158,8 +163,9 @@ fn fixture(device: u32) -> Fixture {
     Fixture {
         name: "shortcut-demo",
         device,
+        service: dkrt_sdk::records::SERVICE_SHORTCUT,
         kinds: &KINDS_SHORTCUTS,
-        image: |_| {},
+        image: |core| core.set_tables(&[support::table()], 0),
         state: table,
         a: module(0, a),
         b: module(1, b),

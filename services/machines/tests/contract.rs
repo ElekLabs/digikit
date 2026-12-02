@@ -29,7 +29,7 @@ mod stubs;
 pub mod file;
 pub use file::{builder, fw, native, DK_SVC_OWNER};
 
-/// The registry state of the owner the suite's driver started: the owners of the parameter and page rows, and the strings the firmware's rows point at. The owner lives as long as the
+/// The registry state of the owner the suite's driver started: the parameter table, the owners of the page rows, and the strings the firmware's rows point at. The owner lives as long as the
 /// `Lifecycle` of the test that calls this, and nothing changes it while the test reads.
 fn reg() -> &'static RegState {
     // SAFETY: the instance is the driver's, live while the test's `Lifecycle` is; the test is the only caller of the owner then
@@ -46,6 +46,7 @@ fn tagged(address: usize) -> u32 {
 struct MachinesRecipe;
 
 impl Recipe for MachinesRecipe {
+    const VACATES_ON_DETACH: bool = true;
     type P = Machines;
     const NAME: &'static str = "machines";
     fn parts(b: RowBuilder<Machines>) -> RowBuilder<Machines> {
@@ -204,7 +205,7 @@ const ENABLE: [(u32, u32, u32); 4] = [
 ///   `remove` and is no order in a hidden row (any value);
 /// - names table (`0x40_0000`, 12 bytes per type), the types of the module rows: tab and title are the row's MISSING texts (`s.mach_name`, `s.mach_short`);
 /// - parameter registry row (`0x20_0000`, 0x20 bytes): name and short are the empty string, the template (8) is `RESERVE_TEMPLATE`, the slot (0xc) is `SLOT_BASE`;
-/// - Digitone II page row (`0x60_0000`, 0x80 bytes): name and title are the empty representation, the level code after the eight knob codes (0x28) is 10, the machine
+/// - Digitone II page row (`0x60_0080`, 0x80 bytes, after the stock row 0): name and title are the empty representation, the level code after the eight knob codes (0x28) is 10, the machine
 ///   (0x70) is the free machine `PG_FREE` (0xff).
 fn kept(_core: &FakeCore, addr: u32, value: u32) -> bool {
     const EMPTY: u32 = 0x50_0000;
@@ -250,7 +251,7 @@ fn kept(_core: &FakeCore, addr: u32, value: u32) -> bool {
             _ => false,
         };
     }
-    if let Some(off) = in_rows(0x60_0000, 0x80, limits::PAGE_ROWS) {
+    if let Some(off) = in_rows(0x60_0080, 0x80, limits::PAGE_ROWS) {
         return match off {
             0 | 4 => value == rep,
             0x28 => value == 10,
@@ -322,6 +323,9 @@ const P_TABLE: u32 = 0x10_0000;
 const P_FIRST: u32 = 300;
 
 /// The words of `rows_info` the machines service reads, for the profile of `core.device`, and the voice rows of `dyndsp_info`.
+const STOCK_PAGE_NAME: u32 = 0x4800_0000;
+const STOCK_PAGE_TITLE: u32 = 0x4800_0004;
+
 fn image(core: &mut FakeCore) {
     let dn2 = core.device == DN2.id;
     let mut t = vec![0u32; w::WORDS];
@@ -364,7 +368,7 @@ fn image(core: &mut FakeCore) {
         t[w::PG_ROWS] = 0x60_0000;
         t[w::PG_ROW_SIZE] = 0x80;
         t[w::PG_FIRST] = 0;
-        t[w::PG_DYN0] = 0;
+        t[w::PG_DYN0] = 1; // page row 0 is a stock row (the platform's name and title), the reserved rows follow it
         t[w::PG_DYN_N] = limits::PAGE_ROWS as u32;
         t[w::PGO_NAME] = 0;
         t[w::PGO_TITLE] = 4;
@@ -372,6 +376,9 @@ fn image(core: &mut FakeCore) {
         t[w::PGO_S] = 0x2c;
         t[w::PGO_MACH] = 0x70;
         t[w::PG_FREE] = 0xff;
+        // the stock page row below the reserved ones: its name and title are the platform's
+        core.mem.borrow_mut().insert(0x60_0000, STOCK_PAGE_NAME);
+        core.mem.borrow_mut().insert(0x60_0004, STOCK_PAGE_TITLE);
     }
     // the builder profile (`Profile` of `tests/build.rs`)
     t[w::P_CLONE] = 3;
@@ -394,6 +401,7 @@ fn image(core: &mut FakeCore) {
     };
     t[w::P_TPL..w::P_TPL + 6].copy_from_slice(&tpl);
     core.set_rows_info(t);
+    core.place_param_blocks(dkrt_svc_rows::image_tables);
     // the per-type tables of the firmware hold the free row's words for every type, and the clone's (type 3) are other: a machine's rows take the clone's words,
     // and a release gives the free row's back
     {
@@ -402,6 +410,24 @@ fn image(core: &mut FakeCore) {
             let clone = t == 3;
             m.insert(0x40_0000 + 12 * t + 8, if clone { 0x99 } else { 0x77 }); // the names table: word 2 of each entry
             m.insert(0x41_0000 + 4 * t, if clone { 0x55 } else { 0x11 }); // the permit table
+        }
+        // the gap row of the machine rows (the row before the first run-time type) is what a free row holds: the level field 10, the empty name, no clone and position -1;
+        // every row of the table starts as it, as the image's free rows are built at boot
+        // (the machine row of type `M_FIRST` lies at `M_ROWS`, and `M_FIRST` is the first run-time type here)
+        let size = 0x100u32;
+        let gap = 0x30_0000 - size;
+        for off in (0..size).step_by(4) {
+            m.insert(gap + off, 0);
+        }
+        m.insert(gap + 0x10 + 4 * 8, 10); // the level, the field after the eight knobs
+        m.insert(gap + 0x44, 0xffff_ffff); // the position
+        m.insert(gap, 0x50_0000); // the name
+        m.insert(gap + 0x4c, 0x50_0000); // the short name
+        for k in 0..limits::MACHINE_ROWS as u32 {
+            for off in (0..size).step_by(4) {
+                let v = m.get(&(gap + off)).copied().unwrap_or(0);
+                m.insert(0x30_0000 + k * size + off, v);
+            }
         }
         for word in 0..64u32 {
             // the per-type bytes: 1 for every type, 5 for type 3
@@ -420,13 +446,18 @@ fn image(core: &mut FakeCore) {
 fn state(core: &FakeCore) -> Vec<u32> {
     let s = reg();
     let mut v: Vec<u32> = (0..limits::MACHINE_ROWS)
-        .map(|k| mach_owner(core, k) as u32)
+        .map(|k| mach_owner(core, &reg().types, k) as u32)
         .collect();
-    v.extend(s.param_owner.iter().map(|o| *o as u32));
+    v.extend(
+        s.params
+            .consumers::<_, { limits::PARAM_ROWS }>(core)
+            .iter()
+            .map(|o| *o as u32),
+    );
     v.extend(s.page_owner.iter().map(|o| *o as u32));
     for owner in 1..=3u8 {
         let mut ids = [0u8; 8];
-        let n = types_of(core, owner, &mut ids) as u32;
+        let n = types_of(core, &reg().types, owner, &mut ids) as u32;
         v.push(n);
         v.extend(ids.iter().take(n as usize).map(|i| *i as u32));
     }
@@ -571,6 +602,7 @@ fn fixture(device: u32) -> Fixture {
     Fixture {
         name: "sine",
         device,
+        service: dkrt_sdk::records::SERVICE_MACHINE,
         kinds: &KINDS_MACHINES,
         image,
         state,
@@ -847,7 +879,7 @@ fn a_removal_writes_missing_only_when_a_voice_row_is_parked_and_a_busy_loader_is
             .borrow()
             .iter()
             .filter_map(|c| match c {
-                dkrt_test_support::Call::Log { kind, args, .. }
+                dkrt_test_support::ServiceCall::Log { kind, args, .. }
                     if *kind == dkrt_sdk::logk::MACHINE_TYPE_EVICTED =>
                 {
                     Some(args[2])
@@ -955,7 +987,7 @@ fn a_real_load_takes_the_row_of_a_placeholder_and_the_number_is_parked_again_whe
         .borrow()
         .iter()
         .filter_map(|c| match c {
-            dkrt_test_support::Call::Log { kind, args, .. }
+            dkrt_test_support::ServiceCall::Log { kind, args, .. }
                 if *kind == dkrt_sdk::logk::MACHINE_TYPE_EVICTED =>
             {
                 Some((args[1], args[2]))
@@ -1056,7 +1088,7 @@ fn the_parked_rows_of_absent_numbers_are_bounded_by_the_free_rows_and_no_pass_ru
             .borrow()
             .iter()
             .filter_map(|c| match c {
-                dkrt_test_support::Call::Log { kind, args, .. }
+                dkrt_test_support::ServiceCall::Log { kind, args, .. }
                     if *kind == dkrt_sdk::logk::MACHINE_TYPE_EVICTED =>
                 {
                     Some((args[1], args[2]))
@@ -1344,9 +1376,9 @@ fn the_machine_list_is_rebuilt_at_the_end_of_every_reload() {
     let table = |var: u32, build: u32| vec![var, build];
     let run = |words: Vec<u32>, view: u32, phase: u32| {
         let mut core = FakeCore::new();
-        core.set_rows_info(vec![0u32; 112]);
+        core.set_rows_info(vec![0u32; w::WORDS]);
         core.info_tables
-            .push((dkneeds::keys::name_hash("machine_view"), words));
+            .push((dkheader::name_hash("machine_view"), words));
         core.mem.borrow_mut().insert(VAR, view);
         core.live_op.set(phase);
         let log = calls.clone();
@@ -1390,9 +1422,9 @@ fn stop_builds_the_cached_machine_list_again() {
     let run = |var: u32, build: u32, view: u32| {
         let calls: Rc<RefCell<Vec<(u32, Vec<usize>)>>> = Rc::default();
         let mut core = FakeCore::new();
-        core.set_rows_info(vec![0u32; 112]);
+        core.set_rows_info(vec![0u32; w::WORDS]);
         core.info_tables
-            .push((dkneeds::keys::name_hash("machine_view"), vec![var, build]));
+            .push((dkheader::name_hash("machine_view"), vec![var, build]));
         core.mem.borrow_mut().insert(VAR, view);
         let log = calls.clone();
         *core.on_call.borrow_mut() = Some(Box::new(move |a, args| {
@@ -1551,7 +1583,7 @@ fn a_loaded_page_row_names_its_page_and_title_as_string_representations() {
             continue;
         };
         with_rows += 1;
-        let row = 0x60_0000 + 0x80 * k as u32;
+        let row = 0x60_0080 + 0x80 * k as u32;
         unsafe {
             let (name, title) = (l.core.rd(row), l.core.rd(row + 4));
             for (word, rep, text) in [
@@ -1573,4 +1605,74 @@ fn a_loaded_page_row_names_its_page_and_title_as_string_representations() {
         l.unload(0);
     }
     assert_eq!(with_rows, 1, "one device has page rows");
+}
+
+/// A service stop frees the service's buffers: after it no word of the firmware's memory points into the owner, though a machine row is still held as a MISSING placeholder (a
+/// plain unload with the number in the sticky map). The table rewrites the held rows when it removes the service (`remove_owner`); on the device with page rows their name and
+/// title go back to the stock row's (`pagerows::forget_strings`).
+#[test]
+fn a_service_stop_leaves_no_row_pointing_into_the_service_with_a_missing_row_held() {
+    use dkrt_test_support::contract::locked;
+    let _g = locked();
+    for dev in dkrt_abi::profiles::ALL
+        .iter()
+        .filter(|p| p.has_dsp)
+        .map(|p| p.id)
+    {
+        let f = fixture(dev);
+        let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
+        assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
+        l.unload(0);
+        assert_eq!(missing_row(&l.core), (true, true, true), "dev {dev}: held");
+        let (lo, hi) = l
+            .driver
+            .owner_range()
+            .map(|(lo, hi)| (lo as u32, hi as u32))
+            .expect("the owner");
+        let points_in = |core: &FakeCore| -> Vec<u32> {
+            core.mem
+                .borrow()
+                .iter()
+                .filter(|(_, v)| **v >= lo && **v < hi)
+                .map(|(a, _)| *a)
+                .collect()
+        };
+        assert!(
+            !points_in(&l.core).is_empty(),
+            "dev {dev}: the placeholder points into the service before the stop"
+        );
+        // the device with page rows: the free page rows' name and title are strings of the service too, and the sweep below covers them
+        if unsafe { dkrt_abi::mem::iw(dkrt_svc_rows::rows_info(&l.core), w::PG_ROWS) } != 0 {
+            let name = unsafe { l.core.rd(0x60_0080) };
+            assert!(
+                name >= lo && name < hi,
+                "dev {dev}: a page row names into the service"
+            );
+        }
+        Provider::stop(&mut Machines::new(), &l.core);
+        l.core
+            .tables()
+            .vacate(dkrt_test_support::SERVICE_PACKAGE, true);
+        assert_eq!(
+            points_in(&l.core),
+            Vec::<u32>::new(),
+            "dev {dev}: no firmware word points into the service after the stop"
+        );
+        // the service is down: no owner holds the MISSING row, so the table has rewritten it to its boot values (the own-DSP word included)
+        let (name_empty, _, own_held) = missing_row(&l.core);
+        assert!(
+            name_empty && !own_held,
+            "dev {dev}: the held row is back to its boot value"
+        );
+        if unsafe { dkrt_abi::mem::iw(dkrt_svc_rows::rows_info(&l.core), w::PG_ROWS) } != 0 {
+            for k in 0..limits::PAGE_ROWS as u32 {
+                let row = 0x60_0080 + 0x80 * k;
+                assert_eq!(
+                    unsafe { (l.core.rd(row), l.core.rd(row + 4)) },
+                    (STOCK_PAGE_NAME, STOCK_PAGE_TITLE),
+                    "page row {k}: the stock row's strings"
+                );
+            }
+        }
+    }
 }

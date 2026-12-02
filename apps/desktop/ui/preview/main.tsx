@@ -4,7 +4,8 @@ import { bindModuleFiles } from '@digi/workbench-core/module-ui/module-files.ts'
 import { createPreviewChannels } from './module-channels';
 import { previewPageLoaders } from './module-page-loaders';
 import { previewSettingsSchemas } from './module-schemas';
-import { firmwarePort, midi as firmwareMidi } from './firmware-mock';
+import { firmwarePort, midi as firmwareMidi, patchkitWasm } from './firmware-mock';
+import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import { emulator } from './tauri-mock';
 import { createPreviewSymbols } from './symbols-mock';
 import { createDesktopApps } from '../src/desktop-app';
@@ -29,7 +30,10 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
   const transferFixture = PARAMS.some((name) => query.has(name)) || query.has('lib');
   const page = query.get('page') ?? (transferFixture ? 'transfer' : undefined);
   const fixture = createPreviewLibrary();
-  const stores = createPreviewStores(fixture);
+  const stores = createPreviewStores(
+    fixture,
+    patchkitWasm().then((wasm) => DkNeeds.create(wasm)),
+  );
   firmwareMidi.readCard(stores.loadedModules);
   const base = createTauriHost();
   const rpc: EmuRpc = {

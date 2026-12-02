@@ -8,6 +8,11 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// The outputs of `text` (a changed `sdk/sdk.toml`) with the record kinds of the service manifests of the repository.
+fn render(text: &str) -> patchkit::error::Result<Vec<(String, String)>> {
+    sdkgen::render(text, &patchkit::service_catalogue::read(&root())?)
+}
+
 #[test]
 fn a_bad_type_or_view_is_refused() {
     let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
@@ -18,11 +23,11 @@ fn a_bad_type_or_view_is_refused() {
         1,
     );
     assert_ne!(bad, text);
-    assert!(sdkgen::render(&bad).unwrap_err().0.contains("unknown type"));
+    assert!(render(&bad).unwrap_err().0.contains("unknown type"));
     // the names of a typed C view are the contract's name list, in order
     let broken = text.replace("\"i32 pitch // ", "\"i32 pitchx // ");
     assert_ne!(broken, text);
-    assert!(sdkgen::render(&broken).unwrap_err().0.contains("name list"));
+    assert!(render(&broken).unwrap_err().0.contains("name list"));
 }
 
 #[test]
@@ -38,27 +43,22 @@ fn bad_protocol_ranges_commands_and_capacity_kinds_are_refused() {
     ] {
         let broken = text.replace("remote = [0x38, 0x3d]", bad);
         assert_ne!(broken, text);
-        assert!(sdkgen::render(&broken).is_err(), "{bad}");
+        assert!(render(&broken).is_err(), "{bad}");
     }
     // a command of a service module outside every range is refused
     let broken = text.replace("REMOTE_KEY = 0x38 ", "REMOTE_KEY = 0x10 ");
     assert_ne!(broken, text);
-    assert!(sdkgen::render(&broken).is_err());
+    assert!(render(&broken).is_err());
     // two kinds with one number, or kind 0, are refused
     let dup = text.replace("ARENA = { id = 3,", "ARENA = { id = 2,");
     assert_ne!(dup, text);
-    assert!(
-        sdkgen::render(&dup)
-            .unwrap_err()
-            .0
-            .contains("capacity kind")
-    );
+    assert!(render(&dup).unwrap_err().0.contains("capacity kind"));
 }
 
 #[test]
 fn imports_of_other_modules_get_stubs_from_absent() {
     let text = std::fs::read_to_string(root().join("sdk/sdk.toml")).unwrap();
-    let files = sdkgen::render(&text).unwrap();
+    let files = render(&text).unwrap();
     let rs = &files.iter().find(|f| f.0 == sdkgen::RUST_OUT).unwrap().1;
     // the ui calls are linked by name and have a failure value as a stub; the table lists the address the resident table's row gives and the stub's
     assert!(rs.contains("pub fn dk_ui_toast(ui: *mut u8, text: *const u8) -> i32;"));
@@ -95,16 +95,16 @@ fn imports_of_other_modules_get_stubs_from_absent() {
     // an absent value that does not fit the return type, or without requires, is refused
     let broken = text.replacen("absent = \"-1\"", "absent = \"void\"", 1);
     assert_ne!(broken, text);
-    assert!(sdkgen::render(&broken).is_err());
+    assert!(render(&broken).is_err());
     let broken = text.replacen("requires = \"core/ui\"\nabsent", "absent", 1);
     assert_ne!(broken, text);
-    assert!(sdkgen::render(&broken).is_err());
+    assert!(render(&broken).is_err());
 }
 
 #[test]
 fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
     let text = std::fs::read_to_string(root().join("sdk/sdk.toml")).unwrap();
-    let files = sdkgen::render(&text).unwrap();
+    let files = render(&text).unwrap();
     let rs = &files.iter().find(|f| f.0 == sdkgen::RUST_OUT).unwrap().1;
     let h = &files
         .iter()
@@ -140,7 +140,7 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
         1,
     );
     assert_ne!(broken, text);
-    assert!(sdkgen::render(&broken).is_err());
+    assert!(render(&broken).is_err());
     // the packer's table
     let infos = sdkgen::import_infos();
     assert_eq!(infos["dk_usb_bulk_open"].service, "usb_bulk");
@@ -169,7 +169,7 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
     ] {
         let broken = text.replacen(from, to, 1);
         assert_ne!(broken, text, "{from}");
-        assert!(sdkgen::render(&broken).is_err(), "{from}");
+        assert!(render(&broken).is_err(), "{from}");
     }
     // a void call has no `missing` stub
     let broken = text.replacen(
@@ -179,7 +179,7 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
     );
     assert_ne!(broken, text);
     assert!(
-        sdkgen::render(&broken)
+        render(&broken)
             .unwrap_err()
             .0
             .contains("does not fit the return type")
@@ -256,7 +256,7 @@ fn a_bad_wrapper_is_refused() {
             &text[..at],
             &text[at + "wrapper = \"builder\"\n".len()..]
         );
-        sdkgen::render(&bad)
+        render(&bad)
             .err()
             .is_some_and(|e| e.0.contains("pure wrapper cannot take the callback"))
     });
@@ -268,7 +268,7 @@ fn a_bad_wrapper_is_refused() {
         1,
     );
     assert_ne!(bad, text);
-    let e = sdkgen::render(&bad).unwrap_err().0;
+    let e = render(&bad).unwrap_err().0;
     assert!(e.contains("`wrapper`"), "{e}");
 }
 
@@ -313,9 +313,14 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
             &format!("machine_pages = {}", max.machine_pages),
             "machine_pages = 15",
             1,
+        )
+        .replacen(
+            &format!("lfo_waves = {}", max.lfo_waves),
+            "lfo_waves = 31",
+            1,
         );
     assert_ne!(changed, text);
-    let out = sdkgen::render(&changed).unwrap();
+    let out = render(&changed).unwrap();
     let get = |path: &str| {
         &out.iter()
             .find(|(p, _)| p.ends_with(path))
@@ -326,6 +331,7 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
     assert!(sdk.contains("MACHINE_TYPES: usize = 33;"));
     assert!(sdk.contains("SHORTCUT_BINDINGS: usize = 17;"));
     assert!(sdk.contains("MACHINE_PAGES: usize = 15;"));
+    assert!(sdk.contains("LFO_WAVES: usize = 31;"));
     assert!(get("gen_proto.ts").contains("MAX_MACHINE_TYPES = 33;"));
     assert!(get("gen_limits.rs").contains("MAX_SHORTCUT_BINDINGS: u32 = 17;"));
     assert!(get("limits.h").contains("DK_MAX_MACHINE_PAGES 15"));
@@ -335,7 +341,7 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
         &format!("modules = {}", max.modules - 1),
         1,
     );
-    let out = sdkgen::render(&selection).unwrap();
+    let out = render(&selection).unwrap();
     let ts = out
         .iter()
         .find(|(p, _)| p.ends_with("gen_proto.ts"))

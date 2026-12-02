@@ -4,6 +4,7 @@
 //!
 //! - `contract`: [`Provider`], the lifecycle of one service object.
 //! - `parts`: the optional parts [`Records`], [`DspPart`], [`ProcessorPart`], [`Ticker`], [`Query`], [`Describe`], [`State`], [`Payloads`].
+//! - `query_list`: `Q_LIST`, the contract operation of the query part, with its request and reply codec.
 //! - `step`: [`Step`], the answer of a call that may take more than one UI pass.
 //! - `tables`: the function table of each part, version 1, built from an owner object with generic thunks.
 //! - `handle`: [`ProviderHandle`], a row resolved against the versions the core knows, with its instance: the calls of the core.
@@ -18,6 +19,7 @@ mod declarations;
 mod enter;
 mod handle;
 mod parts;
+pub mod query_list;
 mod row;
 mod status;
 mod step;

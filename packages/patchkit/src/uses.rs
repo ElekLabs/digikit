@@ -1,22 +1,27 @@
 //! `patchkit uses set`: write a measured DSP cost into the `[uses.<device>]` table of a module.toml.
 //!
-//! The cost is the worst steady block of one voice (`dsp_cost_voice`, a machine) or of one process call (`dsp_cost_fx`, an effect)
+//! The cost is the worst steady block of one voice (`machines.voice_cost`, a machine) or of one process call (`fx.cost`, an effect)
 //! that the conformance run measured (docs/plans/sdk.md section 9). The file is edited like a lock file: it changes only when a count
 //! differs, and then only the lines of the keys given. Other text, comments, other keys and the order of the tables stay.
 
 use regex_lite::Regex;
 
-/// The keys `set` writes: key name and the flag that carries its value.
+/// The keys `set` writes (the name of the pool: `<service>.<name>`) and the flag that carries its value.
 pub const KEYS: [(&str, &str); 2] = [
-    ("dsp_cost_voice", "--dsp-cost-voice"),
-    ("dsp_cost_fx", "--dsp-cost-fx"),
+    ("machines.voice_cost", "--dsp-cost-voice"),
+    ("fx.cost", "--dsp-cost-fx"),
 ];
+
+/// The line of a count: the pool name is a quoted key, as it has a dot.
+fn line_of(key: &str, value: impl std::fmt::Display) -> String {
+    format!("\"{key}\" = {value}")
+}
 
 /// `text` with the lines `key = value` of `values` in the table `[uses.<dev>]`. The table is made after the last `[uses.*]` table (or at
 /// the end of the file) when it is missing. Unchanged when every key has that value already.
 pub fn set_table(text: &str, dev: &str, values: &[(&str, u64)]) -> String {
     let head = format!("[uses.{dev}]");
-    let want: Vec<String> = values.iter().map(|(k, v)| format!("{k} = {v}")).collect();
+    let want: Vec<String> = values.iter().map(|(k, v)| line_of(k, v)).collect();
     let lines: Vec<&str> = text.split('\n').collect();
     let is_table = |l: &str| l.trim_start().starts_with('[');
     let Some(start) = lines.iter().position(|l| l.trim() == head) else {
@@ -48,7 +53,7 @@ pub fn set_table(text: &str, dev: &str, values: &[(&str, u64)]) -> String {
         end += 1;
     }
     let body = &lines[start + 1..end];
-    let count = Regex::new(r"^\s*(\w+)\s*=\s*(\d+)\s*(?:#.*)?$").expect("a fixed pattern");
+    let count = Regex::new(r#"^\s*"([\w.]+)"\s*=\s*(\d+)\s*(?:#.*)?$"#).expect("a fixed pattern");
     let have = |key: &str| {
         body.iter()
             .filter_map(|l| count.captures(l))
@@ -62,7 +67,7 @@ pub fn set_table(text: &str, dev: &str, values: &[(&str, u64)]) -> String {
         return text.to_string();
     }
     // keep comments and blank lines of the table; the count lines take their place, missing ones follow the last count
-    let key_of = Regex::new(r"^\s*(\w+)\s*=").expect("a fixed pattern");
+    let key_of = Regex::new(r#"^\s*"([\w.]+)"\s*="#).expect("a fixed pattern");
     let mut out: Vec<String> = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
     for l in body {
@@ -72,7 +77,7 @@ pub fn set_table(text: &str, dev: &str, values: &[(&str, u64)]) -> String {
         match hit {
             Some((k, v)) => {
                 seen.push(k);
-                out.push(format!("{k} = {v}"));
+                out.push(line_of(k, v));
             }
             None => out.push((*l).to_string()),
         }
@@ -84,7 +89,7 @@ pub fn set_table(text: &str, dev: &str, values: &[(&str, u64)]) -> String {
     }
     for (k, v) in values {
         if !seen.contains(k) {
-            out.push(format!("{k} = {v}"));
+            out.push(line_of(k, v));
         }
     }
     out.extend(std::iter::repeat_n(String::new(), trail));
@@ -151,66 +156,69 @@ pub use cli::run;
 mod tests {
     use super::*;
 
-    const BASE: &str = "[module]\nid = \"x/y\"\n\n[uses.dt2]\n# written by module:check\nmachine_rows = 1\nrecord_bytes = 444   # measured\n\n[uses.dn2]\nmachine_rows = 1\n\n[[object]]\npath = \"a\"\n";
+    const BASE: &str = "[module]\nid = \"x/y\"\n\n[uses.dt2]\n# written by module:check\n\"machines.types\" = 1\n\"core.arena\" = 444   # measured\n\n[uses.dn2]\n\"machines.types\" = 1\n\n[[object]]\npath = \"a\"\n";
 
     #[test]
     fn a_missing_key_follows_the_last_count_and_the_comments_stay() {
-        let out = set_table(BASE, "dt2", &[("dsp_cost_voice", 5546)]);
+        let out = set_table(BASE, "dt2", &[("machines.voice_cost", 5546)]);
         assert_eq!(
             out,
             BASE.replace(
-                "record_bytes = 444   # measured\n",
-                "record_bytes = 444   # measured\ndsp_cost_voice = 5546\n"
+                "\"core.arena\" = 444   # measured\n",
+                "\"core.arena\" = 444   # measured\n\"machines.voice_cost\" = 5546\n"
             )
         );
     }
 
     #[test]
     fn an_existing_key_is_replaced_in_place_and_nothing_else_moves() {
-        let once = set_table(BASE, "dt2", &[("dsp_cost_voice", 100)]);
-        let twice = set_table(&once, "dt2", &[("dsp_cost_voice", 200)]);
+        let once = set_table(BASE, "dt2", &[("machines.voice_cost", 100)]);
+        let twice = set_table(&once, "dt2", &[("machines.voice_cost", 200)]);
         assert_eq!(twice, once.replace("= 100", "= 200"));
     }
 
     #[test]
     fn the_same_value_leaves_the_text_alone() {
-        let once = set_table(BASE, "dn2", &[("dsp_cost_fx", 7)]);
+        let once = set_table(BASE, "dn2", &[("fx.cost", 7)]);
         assert_ne!(once, BASE);
-        assert_eq!(set_table(&once, "dn2", &[("dsp_cost_fx", 7)]), once);
+        assert_eq!(set_table(&once, "dn2", &[("fx.cost", 7)]), once);
         // a value that was written with a trailing comment counts as present
-        let commented = once.replace("dsp_cost_fx = 7", "dsp_cost_fx = 7 # kept");
-        assert_eq!(
-            set_table(&commented, "dn2", &[("dsp_cost_fx", 7)]),
-            commented
-        );
+        let commented = once.replace("\"fx.cost\" = 7", "\"fx.cost\" = 7 # kept");
+        assert_eq!(set_table(&commented, "dn2", &[("fx.cost", 7)]), commented);
     }
 
     #[test]
     fn a_missing_table_is_made_after_the_last_uses_table() {
-        let out = set_table(BASE, "ex", &[("dsp_cost_fx", 9)]);
+        let out = set_table(BASE, "ex", &[("fx.cost", 9)]);
         assert_eq!(
             out,
             BASE.replace(
-                "machine_rows = 1\n\n[[object]]",
-                "machine_rows = 1\n\n[uses.ex]\ndsp_cost_fx = 9\n\n[[object]]"
+                "\"machines.types\" = 1\n\n[[object]]",
+                "\"machines.types\" = 1\n\n[uses.ex]\n\"fx.cost\" = 9\n\n[[object]]"
             )
         );
     }
 
     #[test]
     fn a_file_without_uses_tables_gets_one_at_its_end() {
-        let out = set_table("[module]\nid = \"a\"\n", "dt2", &[("dsp_cost_voice", 3)]);
+        let out = set_table(
+            "[module]\nid = \"a\"\n",
+            "dt2",
+            &[("machines.voice_cost", 3)],
+        );
         assert_eq!(
             out,
-            "[module]\nid = \"a\"\n\n[uses.dt2]\ndsp_cost_voice = 3\n"
+            "[module]\nid = \"a\"\n\n[uses.dt2]\n\"machines.voice_cost\" = 3\n"
         );
     }
 
     #[test]
     fn two_keys_are_written_in_the_order_given() {
-        let out = set_table(BASE, "dn2", &[("dsp_cost_voice", 1), ("dsp_cost_fx", 2)]);
+        let out = set_table(BASE, "dn2", &[("machines.voice_cost", 1), ("fx.cost", 2)]);
         assert!(
-            out.contains("[uses.dn2]\nmachine_rows = 1\ndsp_cost_voice = 1\ndsp_cost_fx = 2\n"),
+            out.contains(
+                "[uses.dn2]\n\"machines.types\" = 1\n\"machines.voice_cost\" = 1\n\"fx.cost\" = 2\n"
+            ),
             "{out}"
         );
     }

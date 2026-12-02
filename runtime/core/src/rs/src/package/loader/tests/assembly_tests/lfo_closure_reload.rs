@@ -95,7 +95,7 @@ fn the_closure_reload_of_the_lfo_service_brings_the_shape_module_up_again_throug
                 keep as *const () as usize as *mut u8,
                 core::ptr::null_mut(),
             );
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             let lfo = (0..plan.np)
                 .find(|j| l.found.path(*j) == b"services/lfo.dks")
                 .expect("lfo.dks is found")
@@ -107,7 +107,12 @@ fn the_closure_reload_of_the_lfo_service_brings_the_shape_module_up_again_throug
                 dev.name
             );
             let mut keys = [0u32; 8];
-            let n = l.keys_of(0, dkneeds::KIND_LFO_SHAPE, &mut keys);
+            let n = l.keys_of(
+                0,
+                dkheader::SERVICE_LFO_SHAPE,
+                dkheader::KIND_LFO_SHAPE,
+                &mut keys,
+            );
             assert_eq!(n, 1, "{}: the shape module has one wave key", dev.name);
             let wave = keys[0];
 
@@ -188,7 +193,12 @@ fn the_closure_reload_of_the_lfo_service_brings_the_shape_module_up_again_throug
             );
             let mut again = [0u32; 8];
             assert_eq!(
-                l.keys_of(0, dkneeds::KIND_LFO_SHAPE, &mut again),
+                l.keys_of(
+                    0,
+                    dkheader::SERVICE_LFO_SHAPE,
+                    dkheader::KIND_LFO_SHAPE,
+                    &mut again
+                ),
                 1,
                 "{}",
                 dev.name

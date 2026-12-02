@@ -95,8 +95,8 @@ cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "7c680e4200eed1964a22109ee2d43932", offset = 0x0, len = 8 }
 rule.dn2 = { kind = "cf_func", hash = "69828342bcd67f7587f7d51d4c4a6575", offset = 0x0, len = 8 }
 mark = "D"
-users = ["core/rows"]
-doc = "Entry of the machine list builder; the same function holds the list table pointer, the alloc size and the operand sites."
+users = ["core/rows", "core/services/machines"]
+doc = "Entry of the machine list getter (returns a std::vector<int> through a0, the hidden result, and d0; three callers on both devices): the machines service replaces the whole function with its own list."
 
 [[fn]]
 name = "cf.machine.fn.name.long"
@@ -196,46 +196,6 @@ devices = ["dt2", "dn2"]
 mark = "D"
 users = ["core/ui"]
 doc = "`void f(MachineSelectionView *)`: fills the items of the machine selection view from the list getter (it clears its items first); the view's constructor calls it once at boot. The list is cached in the view, so a reload calls it again on the stored view (the hook `cf.machine.hook.view.build` remembers the view)."
-
-[[site]]
-name = "cf.machine.site.list.alloc"
-was = ["cf.machine.site.list_alloc", "cf.machines.list_alloc"]
-cpu = "cf"
-rule.dt2 = { kind = "cf_func", hash = "7c680e4200eed1964a22109ee2d43932", offset = 0x24, len = 4 }
-rule.dn2 = { kind = "cf_func", hash = "69828342bcd67f7587f7d51d4c4a6575", offset = 0x2a, len = 4 }
-mark = "D"
-users = ["core/services/machines"]
-doc = "The list builder's `pea 0x1c.w` (4 bytes), the list buffer size for seven types; core/rows raises it to 4 bytes per type when types are added."
-
-[[site]]
-name = "cf.machine.site.list.copy"
-was = ["cf.dynreg.list_copy", "cf.machine.site.list_copy"]
-cpu = "cf"
-rule.dt2 = { kind = "cf_func", hash = "7c680e4200eed1964a22109ee2d43932", offset = 0x13e, len = 6 }
-rule.dn2 = { kind = "cf_func", hash = "69828342bcd67f7587f7d51d4c4a6575", offset = 0xde, len = 6 }
-mark = "D"
-users = ["core/services/machines"]
-doc = "The copy at the end of the machine list getter (DT2 `jsr copy(begin, end, dest)`; DN2 `jsr (A3); move.l D0,(4,A2)`), 6 bytes; replaced so the copy leaves out unfilled reserved machine types."
-
-[[site]]
-name = "cf.machine.site.list.operands"
-was = ["cf.machine.site.list", "cf.machines.list"]
-cpu = "cf"
-rule.dt2 = { kind = "cf_func", hash = "7c680e4200eed1964a22109ee2d43932", offset = 0x44, len = 16 }
-rule.dn2 = { kind = "cf_func", hash = "69828342bcd67f7587f7d51d4c4a6575", offset = 0x4a, len = 16 }
-mark = "D"
-users = ["core/services/machines"]
-doc = "16 bytes in the machine list builder that hold the vector start and end sizes and the list buffer address; core/rows rewrites them so the builder copies its list with the added types."
-
-[[site]]
-name = "cf.machine.site.list_rank_insert"
-was = ["cf.machine.site.rank", "cf.machines.rank"]
-cpu = "cf"
-devices = ["dt2"]
-rule = { kind = "cf_func", hash = "50c665290477cfa36d46f17239fff705", offset = 0xae, len = 6 }
-mark = "D"
-users = ["core/services/machines"]
-doc = "The `jsr` of the std::map insert in the machine sort comparator's initialiser; the hook gives the insert the (type, position) pairs of the rank buffer."
 
 [[site]]
 name = "cf.machine.site.name.hint"
@@ -534,19 +494,6 @@ users = ["core/ui"]
 doc = "Entry of the machine selection view's item builder (view at 4(sp)); the hook remembers the view for a reload's list rebuild."
 
 [[hook]]
-name = "cf.machine.hook.list_rank_insert"
-site = "cf.machine.site.list_rank_insert"
-cpu = "cf"
-mode = "replace"
-tail = true
-regs = { in = [], clobbers = ["d0", "ccr"] }   # stack: 0 map, 4 begin, 8 end; the hook rewrites 4(sp) and 8(sp)
-devices = ["dt2"]
-mark = "D"
-context = "task"   # [O] not traced to one task: the safe class
-users = ["core/services/machines"]
-doc = "The jsr of the sort comparator's std::map insert (stack: map, begin, end; d0 free); the hook swaps begin/end for the (type, position) pairs."
-
-[[hook]]
 name = "cf.machine.hook.group"
 site = "cf.machine.site.group"
 cpu = "cf"
@@ -598,6 +545,21 @@ mark = "D"
 context = "ui"
 users = ["core/services/machines"]
 doc = "First test of SourcePageView::vfunc_4 (a2 = view, d2 = draw context; d0, d1, a0, a1 free); the hook cuts the page vector to one page for an added type."
+
+# The machine list getter: the whole function is replaced (the service returns through its own `rts`; the stock builder, its static vector, the sort and the copy do not run). At the entry a0
+# is the pointer of the returned `std::vector<int>` (begin, end, cap); the stock code returns it in d0, and the caller frees the buffer with the firmware's operator delete, so the hook's buffer
+# is from the firmware's allocator (`cf.mem.fn.new`). Both devices have three callers (the chooser's constructor, the view's builder and a helper).
+[[hook]]
+name = "cf.machine.hook.list.getter"
+site = "cf.machine.fn.list.entry"
+cpu = "cf"
+mode = "replace"
+regs = { in = ["a0"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+devices = ["dt2", "dn2"]
+mark = "D"
+context = "task"   # [O] not traced to one task: the safe class
+users = ["core/services/machines"]
+doc = "The machine list getter's entry (a0 = the returned std::vector<int>, begin, end, cap): the service builds the list from the stock order and the registry rows in a buffer of the firmware's allocator and returns the vector in d0."
 
 [[hook]]
 name = "cf.machine.hook.type_page.count"
@@ -674,94 +636,6 @@ mark = "D"
 context = "task"   # [O] not traced to one task: the safe class
 users = ["core/services/machines"]
 doc = "Owner test of SoundParameterSet::vfunc_21 `mvs.b (0xde,A0),D3; move.l D2,-(SP)` (a0 = sound, d3 = type); the hook makes a clone look like its original."
-
-# One site, two hook points: DT2 calls an absolute address (retargetable); DN2 calls through `jsr (A3)`, so the call and
-# the store after it are replaced.
-[[hook]]
-name = "cf.machine.hook.patch_list_copy"
-site = "cf.machine.site.list.copy"
-offset = 2
-cpu = "cf"
-mode = "replace"
-patch = 4
-regs = { in = [], clobbers = [] }
-devices = ["dt2"]
-mark = "D"
-context = "task"   # [O] not traced to one task: the safe class
-users = ["core/services/machines"]
-doc = "Patch: the absolute target of the `jsr copy(begin, end, dest)` at the end of the machine list getter: the machines service's copy, which leaves out unfilled reserved machine types (C ABI, result d0 = the end of the copy)."
-
-[[hook]]
-name = "cf.machine.hook.list.copy_call"
-site = "cf.machine.site.list.copy"
-cpu = "cf"
-mode = "replace"
-regs = { in = ["a2"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # the copy args are on the stack; continues at site+6
-devices = ["dn2"]
-mark = "D"
-context = "task"   # [O] not traced to one task: the safe class
-users = ["core/services/machines"]
-doc = "The getter's `jsr (A3); move.l D0,(4,A2)` (6 bytes; a2 = the vector being returned); both are replaced by a routine that copies without unfilled reserved machine types."
-
-# The four patches of the machine list builder (RC4-3): the machines service writes them at load and the loader restores the stock bytes before it stops. The builder copies a vector of
-# types into a buffer; the service builds the list (`services/machines/src/list.rs`) and points the builder at it. Sizes are in bytes, 4 per listed type.
-[[hook]]
-name = "cf.machine.hook.patch_list_alloc"
-site = "cf.machine.site.list.alloc"
-offset = 2
-cpu = "cf"
-mode = "replace"
-patch = 2
-regs = { in = [], clobbers = [] }
-devices = ["dt2", "dn2"]
-mark = "D"
-context = "task"   # [O] not traced to one task: the safe class
-users = ["core/services/machines"]
-doc = "Patch: the operand word of the list builder's `pea 0x1c.w`, the allocation size of the list buffer: 4 bytes per listed type."
-
-[[hook]]
-name = "cf.machine.hook.patch_list_vector_end"
-site = "cf.machine.site.list.operands"
-offset = 8
-cpu = "cf"
-mode = "replace"
-patch = 2
-regs = { in = [], clobbers = [] }
-devices = ["dt2", "dn2"]
-mark = "D"
-context = "task"   # [O] not traced to one task: the safe class
-users = ["core/services/machines"]
-doc = "Patch: the size operand word in the list builder that sets the end of the vector it fills: 4 bytes per listed type."
-
-[[hook]]
-name = "cf.machine.hook.patch_list_buffer_end"
-site = "cf.machine.site.list.operands"
-offset = 2
-cpu = "cf"
-mode = "replace"
-patch = 4
-regs = { in = [], clobbers = [] }
-devices = ["dt2", "dn2"]
-mark = "D"
-context = "task"   # [O] not traced to one task: the safe class
-users = ["core/services/machines"]
-doc = "Patch: the address operand in the list builder of the end of the buffer it copies from: the service's list buffer plus 4 bytes per listed type."
-
-[[hook]]
-name = "cf.machine.hook.patch_list_buffer"
-site = "cf.machine.site.list.operands"
-offset = 0xc
-cpu = "cf"
-mode = "replace"
-patch = 4
-regs = { in = [], clobbers = [] }
-devices = ["dt2", "dn2"]
-mark = "D"
-context = "task"   # [O] not traced to one task: the safe class
-users = ["core/services/machines"]
-doc = "Patch: the address operand in the list builder of the start of the buffer it copies from: the service's list buffer."
-
-# Native machine list on the MAIN CPU of the peer-audio port.
 
 [[struct]]
 name = "cf.machine.struct.PeerMachineList"
@@ -1089,7 +963,7 @@ mode = "before"
 regs = { in = ["d0"], clobbers = ["d0"] }   # d0 := the neutral entry for an id past the table, on purpose
 devices = ["st"]
 mark = "D"
-context = "task"   # [O] not traced to one task: the safe class
+context = "interrupt"   # [D] IPL 5 only: 92,903 hits, none at task level (docs/plans/extensibility.md, O7)
 users = ["core/rows"]
 doc = "Before the gain table's address is loaded: an id of 45 or more is read as entry 0 (no stock gain), so the table is never read past its end."
 
@@ -1111,6 +985,6 @@ exits = ["cf.machine.site.track_type_store + 6"]
 regs = { in = ["a0", "a1", "d2"], clobbers = ["d0", "ccr"] }   # the stock move.l d2,d0 is repeated; continues at site+6
 devices = ["st"]
 mark = "D"
-context = "task"   # [O] not traced to one task: the safe class
+context = "task"   # BgWorker, task level (12 hits, project load; O7)
 users = ["core/rows"]
 doc = "The store of a track's machine type: the tracks 8 .. 11 take no type of 64 or more (the store is skipped), the digital tracks 0 .. 7 take any."

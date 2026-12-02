@@ -22,7 +22,7 @@ packages/
   dkupload/         Rust upload protocol
   dkbs/             Boot screen format, player and authoring CLI
   dksample/         WAV, native sample format and hashing
-  dkneeds/          Module resource requirements
+  dkheader/         Header table of a .dks/.dkm (the one implementation of the format) and the needs inferred from a file
   sharc-rig/        SHARC-only call harness on the generated native core (Rust)
   sharc-rig-kit/    TypeScript kit on the rig: machine and effect rigs, conformance cases and report
 runtime/            Runtime core, platform modules and digikit menu
@@ -88,7 +88,7 @@ The full rules (selection, keys, device test records, helpers, fixtures, fakes) 
 
 Iterate with `dk:dev` ([testing](docs/TESTING.md) "Fast iteration"), not with harness runs or fresh boots; run the harness once for the proof. Respect the layers in docs/ARCHITECTURE.md; `mise run check:layers`. Prefer existing tooling and shared helpers over custom runners or wrappers. Use fast unit tests for logic and integration tests for real boundaries. New host/device scenarios use TypeScript/Vitest; analysis, decompilation and devtools use Python. Avoid unrelated refactors.
 
-Code layout: one file per concept, named after the noun it owns (`queue.rs` holds `Queue`; its methods are the verbs). `lib.rs` and `mod.rs` hold only the module doc, `mod` lines and `pub use` exports. When one type's behaviour grows, split it by behaviour into a folder of `impl` blocks (`queue/push.rs`, `queue/drain.rs`). A type two owners share gets its own file named after it; no `types.rs`, `utils.rs`, `common.rs`, `helpers.rs` or `misc.rs`. State is private: no `pub` fields; other code changes state through the owner's methods (`pub(crate)` inside a crate). Unit tests sit beside the code (`#[cfg(test)] mod tests;` with `<file>/tests.rs`); crate-wide tests go in `tests/`. A file over about 400 lines usually holds two concepts. C follows the same rule: one `.c` and `.h` pair per concept.
+Code layout: one file per concept, named after the noun it owns (`queue.rs` holds `Queue`; its methods are the verbs). `lib.rs` and `mod.rs` hold only the module doc, `mod` lines and `pub use` exports. When one type's behaviour grows, split it by behaviour into a folder of `impl` blocks (`queue/push.rs`, `queue/drain.rs`). A type two owners share gets its own file named after it; no `types.rs`, `utils.rs`, `common.rs`, `helpers.rs` or `misc.rs`. State is private: no `pub` fields; other code changes state through the owner's methods (`pub(crate)` inside a crate). Unit tests sit beside the code (`#[cfg(test)] mod tests;` with `<file>/tests.rs`); crate-wide tests go in `tests/`. A file over about 400 lines usually holds two concepts. Split a type into a folder of verb files only past about 400 lines, and name each file after the methods it holds. C follows the same rule: one `.c` and `.h` pair per concept.
 
 A PR that adds or changes a tool a developer runs documents its use in the tool's owning doc (commands that work from a clean checkout, expected output) and links it from docs/DEVELOPMENT.md.
 

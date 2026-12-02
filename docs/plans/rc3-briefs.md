@@ -26,15 +26,15 @@ RC3 is behaviour-neutral. The proof is: the boot-effects snapshots do not change
   - fx: 16 callbacks (`services/fx/src/records.rs:25-159`) and `query = rt::dk_service_query_v1` (`dks/src/lib.rs:34`).
   - machines: validate, declare, settle, check (7 steps), apply, apply_record, live_done, remove, module_begin, module_commit, tick, cap and the DSP set (`services/machines/src/records.rs:134-273` and on).
   - All six use `accepts_teardown!` (shortcuts `records.rs:82`, samples `:14`, fx `:33`, lfo `:432`, machines `:139`, project `lib.rs:24`).
-- Record order across services matters: the host runs every row's `apply`, then each record in file order to the row that owns its kind (`runtime/core/lifecycle/src/seams/host.rs:28-31`, `package/registry.rs:45-60`).
-- The runtime gets a row through `dk_service_declare_row` (`abi/src/core_imports.rs:80`), `Registry::add` (`package/loader/seams.rs:50`, `:142-147`) and `svc_rows::add`; the table is sorted by callback order (`package/svc_rows.rs:51-85`). `gen_services::STATIC = 0`: there is no in-crate service (`package/gen_services.rs:11`).
+- Record order across services matters: the host runs every row's `apply`, then each record in file order to the row that owns its kind (`runtime/core/lifecycle/src/package/code.rs`, `package/registry.rs:45-60`).
+- The runtime gets a row through `dk_service_declare_row` (`abi/src/core_imports.rs:80`), `Registry::add` (`package/loader/registry.rs`) and `svc_rows::add`; the table is sorted by callback order (`package/svc_rows.rs:51-85`). `gen_services::STATIC = 0`: there is no in-crate service (`package/gen_services.rs:11`).
 - `svc_rows.rs:13-23` holds the callback-order fallback that names the six services. `callback_order` is in each manifest (`services/shortcuts/dks/module.toml:8`).
 - `service!` is in `runtime/core/svc-rt/src/lib.rs:382-466`; `dk_module.fini` is `None` (`:441`); `setup` runs before the declarations (`:425-436`).
 - patchkit depends on the service code in two places: `packages/patchkit/src/record_rules.rs:16-19` names `dkrt_svc_<name>::records::<Type>::validate` for lfo, shortcuts, fx, machines; `packages/patchkit/src/svccheck.rs:10-24` reads the `service!` call and the `d.kind(...)` lines of `Service::declare` with regular expressions.
 - Statics named `DKRT_*` in a service are read by device tests by name (`svccheck.rs:21` names `DKRT_FXP`, `DKRT_FXS`).
 - The shared contract suite already exists: `runtime/core/test-support/src/contract.rs` (`contract::<S>(&Fixture)`, `S: Service<FakeCore>`), and every service runs it in `tests/contract.rs`. The plan says RC3 reuses it (plan section 3, "Relation to other plans").
 - `tests/fixtures/modules/local-ping/src/lib.rs` is a Rust service on the old trait with one export.
-- `test/svc-test` and `test/svc-echo` are C service files with no row. A service file without a row stays valid (`seams.rs:143-144`).
+- `test/svc-test` and `test/svc-echo` are C service files with no row. A service file without a row stays valid (`loader/registry.rs`).
 - Correction of the draft: `DKRT_PROVIDERS` holds the module records of the provider files, not service rows (`package/loader/records.rs:2`, `package/host_dir.rs:17-18`). RC3 does not change its layout and adds no host-directory id.
 - Correction of the draft: `services/shortcuts/README.md` and `src/shortcuts.rs` (the `Shortcuts` state object) exist already.
 - ColdFire rule seen in the code: use an if chain, not a `match` on dense integers; a jump table is not valid ColdFire code here (`services/machines/src/records.rs:262`, `package/host_dir.rs:14`).
@@ -62,7 +62,7 @@ Decision: every old callback maps to exactly one method of one part. No callback
 Reason: header table v4 is out of RC3, so record kinds stay global, records are still written by the services at the commit, and capacity is still `cap(kind)`. The plan's narrow signatures (section 6.1) need packed records and resources.
 
 Rejected:
-- Narrow to section 6.1 now: needs v4 and changes the record order across services (`seams/host.rs:28-31`).
+- Narrow to section 6.1 now: needs v4 and changes the record order across services (`package/code.rs`).
 - One part with all callbacks: every later change then bumps one part for all services.
 
 Changes the decision: v4 lands first, or a service needs a narrower part before v4. Then that part gets version 2.
@@ -96,7 +96,7 @@ Decision: RC3 changes `SVC_ABI` once from main's view. `core_imports.rs` and `se
 
 Reason: plan section 12, "one service ABI change per item, with all six services adapted in the same stack". No shipped file carries a `ProviderRow`, so its ABI number does not move.
 
-Consequence: every `.dks` and `system.dksp` is rebuilt. An older `.dks` on a card is refused (`seams.rs:139-141`). Content modules (`.dkm`) are not affected. No runtime MINOR bump: the header table does not change.
+Consequence: every `.dks` and `system.dksp` is rebuilt. An older `.dks` on a card is refused (`loader/registry.rs`). Content modules (`.dkm`) are not affected. No runtime MINOR bump: the header table does not change.
 
 Changes the decision: nothing in RC3.
 

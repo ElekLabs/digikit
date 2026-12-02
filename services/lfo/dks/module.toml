@@ -17,6 +17,22 @@ conflicts = []
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
 
+# What the service owns (docs/plans/extensibility.md section 6): its record kinds and its pools. `patchkit gen` writes the kind tables of the SDK and the catalogue
+# from these lines; the packer writes the pools into the file's header table and derives the claims of a module from its records.
+[[service.record]]
+name = "lfo_shape"      # u32 key (`DK_KEY_<ID>`: not 0), 4 characters of name (space to tilde), 32 samples of i16 (big-endian)
+kind = 1
+len = 80
+generic = true
+claims = { shapes = 1 }
+
+[[service.resource]]
+name = "shapes"         # LFO wave numbers: the rows of the platform table `lfo_waves` that `core/lfo-table` adds (`[limits] lfo_waves`); the number is saved in projects and kits
+limit = "table:lfo_waves"
+limit_kind = "format"   # the wave number is saved in projects and kits
+label = "LFO"
+unit = "shapes"
+
 # The UI hooks it takes (ports/fw/lfo.toml): UI-task sites of the MOD page, listed in the port file. They have no `handler`: each is a routine of this file (`src/hooks-ui.s`) that runs in
 # place of the first six bytes of a stock function and leaves into the stock code through the end of its site. DT2 binds two sites, DN2 three: `wave_name3` is `optional` (it installs where the port declares its site). `init` repeats them with dk_service_declare_hook (`service!`).
 [[hook]]
@@ -31,6 +47,10 @@ optional = true
 [[hook]]
 name = "cf.lfo.hook.graph_vec"
 entry = "lfo_ui_graph"
+
+# The `Query` part (`Q_LIST`): the resident query entry, which the loader binds so a resident app can ask the service for its items.
+[[export]]
+name = "dk_service_query_v1"
 
 # Rust and assembler (`src/hooks-ui.s`), built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/lfo`): the file is `lfo.dks`.
 [[object]]

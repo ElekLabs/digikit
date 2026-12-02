@@ -28,8 +28,8 @@ impl CoreApi for ImportCore {
     fn boot_index(&self) -> u32 {
         unsafe { dkc_boot_index() }
     }
-    fn keys_of(&self, at: u32, kind: u32, out: &mut [u32; 8]) -> usize {
-        unsafe { dkc_keys_of(at, kind, out.as_mut_ptr()) as usize }
+    fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
+        unsafe { dkc_keys_of(at, service, kind, out.as_mut_ptr()) as usize }
     }
     fn legacy_state(&self) -> [u8; 32] {
         let mut b = [0u8; 32];
@@ -178,6 +178,46 @@ impl CoreApi for ImportCore {
     }
     unsafe fn info(&self, name_hash: u32) -> *const u32 {
         dkc_info(name_hash)
+    }
+    fn table(&self, name: u32) -> i32 {
+        unsafe { dkc_table(name) }
+    }
+    fn table_info(&self, handle: u32) -> Result<dkrt_abi::table_info::TableInfo, i32> {
+        let mut out = dkrt_abi::table_info::TableInfo::default();
+        match unsafe { dkc_table_info(handle, &mut out) } {
+            r if r < 0 => Err(r),
+            _ => Ok(out),
+        }
+    }
+    fn table_add(&self, handle: u32, consumer: u8, key: u32, row: &[u8]) -> i32 {
+        unsafe { dkc_table_add(handle, consumer, key, row.as_ptr(), row.len() as u32) }
+    }
+    fn table_add_at(&self, handle: u32, at: u32, consumer: u8, key: u32, row: &[u8]) -> i32 {
+        unsafe { dkc_table_add_at(handle, at, consumer, key, row.as_ptr(), row.len() as u32) }
+    }
+    fn table_hold(&self, handle: u32, at: u32, key: u32, row: &[u8]) -> i32 {
+        unsafe { dkc_table_hold(handle, at, key, row.as_ptr(), row.len() as u32) }
+    }
+    fn table_hold_free(&self, handle: u32, key: u32, row: &[u8]) -> i32 {
+        unsafe { dkc_table_hold_free(handle, key, row.as_ptr(), row.len() as u32) }
+    }
+    fn table_park(&self, handle: u32, at: u32, row: &[u8]) -> i32 {
+        unsafe { dkc_table_park(handle, at, row.as_ptr(), row.len() as u32) }
+    }
+    fn table_put(&self, handle: u32, at: u32, column: u8, bytes: &[u8]) -> i32 {
+        unsafe { dkc_table_put(handle, at, column, bytes.as_ptr(), bytes.len() as u32) }
+    }
+    fn table_read(&self, handle: u32, at: u32, column: u8, out: &mut [u8]) -> i32 {
+        unsafe { dkc_table_read(handle, at, column, out.as_mut_ptr(), out.len() as u32) }
+    }
+    fn table_release(&self, handle: u32, at: u32) -> i32 {
+        unsafe { dkc_table_release(handle, at) }
+    }
+    fn table_row(&self, handle: u32, key: u32) -> i32 {
+        unsafe { dkc_table_row(handle, key) }
+    }
+    fn table_consumer(&self, handle: u32, at: u32) -> u8 {
+        unsafe { dkc_table_consumer(handle, at) }
     }
     fn link_set(&self, slot: Slot, value: u32) {
         unsafe { dkc_link_set(&slot, value) }

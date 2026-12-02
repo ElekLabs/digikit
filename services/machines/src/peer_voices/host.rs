@@ -1,5 +1,5 @@
 //! The calls the machines service makes on the voice host (`VoiceHost`), as a trait so a test gives a fake.
-use dkneeds::peer_voice::{HEADER_BYTES, MAX_CODE_BYTES};
+use dkheader::peer_voice::{HEADER_BYTES, MAX_CODE_BYTES};
 use dkrt_abi::provider::Status;
 use dkrt_sdk::dsp_host::DspHost;
 use dkrt_sdk::voice_host::{Install, InstallStep, Step, VoiceHost, RANGES};

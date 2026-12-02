@@ -106,7 +106,7 @@ From `modules/core/runtime/build/runtime.dko.json`:
 | File | Kind | Job |
 | --- | --- | --- |
 | `loader.rs` | core | Checks a `.dkm` (magic, sha, contracts, imports, relocs, slots), copies and relocates it into the arena, calls init, binds slots; unload and failure cleanup. Also reads kind-2 MACHINE records for `assign::plan` (`machine_keys`, :53-93) and drops the dsp-link tick callback (:472-484). |
-| `scan.rs` | core (stats) | `dkrt_scan`, `dkrt_fit`, `module_header` for the menu: headers from the store, the fit rule through `dkneeds`. |
+| `scan.rs` | core (stats) | `dkrt_scan`, `dkrt_fit`, `module_header` for the menu: headers from the store, the fit rule through `dkheader`. |
 | `arena.rs` | core | First-fit allocator over `DKRT_ARENA`. |
 | `table.rs` | core | Invariant check after every load and unload; reads `dsp::ds()` and `registry::DKRT_REG`. |
 | `boot.rs` | core | Boot hook: selection record, card check, settings load, crash probe, safe mode, boot counter, `assign::plan`, the load loop. |
@@ -215,7 +215,7 @@ SELECT writes the selection record and loads nothing; RESTART applies it at the 
 | D3 | The `.dkm` header carries the category. The Transfer tab and the desktop group by it. The contract bytes still decide compatibility. | Fixes the raw-machine-under-Tools defect (3.1). |
 | D4 | The packer checks the declared contract against the content, instead of inferring it. A `raw` module gets the api contract only. | A declared contract that the content does not meet is an error the author must see. |
 | D5 | A minimal content manifest (section 6.1). | Fewer fields for a contributor to get wrong; less for conformance to check. |
-| D6 | A module's needs are derived from the built `.dkm`, never declared: sizes and rows (as `packages/dkneeds` does now), capabilities from its imports and record kinds. | Nothing to misreport; nothing to keep in sync. |
+| D6 | A module's needs are derived from the built `.dkm`, never declared: sizes and rows (as `packages/dkheader` does now), capabilities from its imports and record kinds. | Nothing to misreport; nothing to keep in sync. |
 | D7 | `raw`: no contract checks. Same link surface as every content module. No absolute firmware or I/O address. | `raw` is the place for user modules until the SDK has their API. An absolute address breaks with every OS update and no tool can check it. |
 | D8 | An experimental tier for adapters, with merge rules (section 7.3). | Contributions that need new hooks (PR #209) can merge without changing the default images. |
 | D9 | The migration path: experimental adapter → `raw` `.dkm` → contract module. The category stays the same in every step. | Users submit now; we migrate as the SDK grows. |

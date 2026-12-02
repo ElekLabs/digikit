@@ -155,11 +155,11 @@ pub unsafe fn fx_info() -> *const u32 {
 }
 /// The image's info table `name_hash` of the host tests: `dyndsp_info` and `dynfx_info` are the tables of this file (`voice_info`, `fx_info`); none for any other name.
 pub unsafe fn test_info(name_hash: u32) -> Option<*const u32> {
-    if name_hash == dkneeds::keys::name_hash("rows_info") && !ROWS_INFO_OVERRIDE.is_null() {
+    if name_hash == dkheader::name_hash("rows_info") && !ROWS_INFO_OVERRIDE.is_null() {
         Some(ROWS_INFO_OVERRIDE)
-    } else if name_hash == dkneeds::keys::name_hash("dyndsp_info") {
+    } else if name_hash == dkheader::name_hash("dyndsp_info") {
         Some(voice_info())
-    } else if name_hash == dkneeds::keys::name_hash("dynfx_info") {
+    } else if name_hash == dkheader::name_hash("dynfx_info") {
         // the table is for the device the test runs on (the service compares the device word with `CoreApi::device_id`)
         if fx_info().is_null() {
             return Some(core::ptr::null());

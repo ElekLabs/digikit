@@ -6,9 +6,8 @@ use dkrt_svc_lfo::lfo::Lfo;
 use dkrt_svc_lfo::records::{MAX_SHAPES, SAMPLES};
 use std::sync::{Mutex, MutexGuard};
 
-#[path = "support/fake_wave_table.rs"]
-mod fake_wave_table;
-type Owner = Lfo<fake_wave_table::FakeWaveTable>;
+mod support;
+type Owner = Lfo;
 
 static LOCK: Mutex<()> = Mutex::new(());
 
@@ -186,14 +185,18 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
     use dkrt_sdk::records::KIND_LFO_SHAPE;
     use dkrt_svc_lfo::graph::STOCK_SIN;
     use dkrt_svc_lfo::records::NAME_LEN;
-    use dkrt_test_support::FakeCore;
     let _g = lock();
-    let core = FakeCore::new();
+    let core = support::core_with_waves(8);
     let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
     let (key_a, key_b) = (0x00a1_0100u32, 0x00b2_0200u32);
     let mut sel = SettleCtx::new();
     sel.count = 1;
-    core.set_keys(0, KIND_LFO_SHAPE, &[key_a, key_b]);
+    core.set_keys(
+        0,
+        dkrt_sdk::records::SERVICE_LFO_SHAPE,
+        KIND_LFO_SHAPE,
+        &[key_a, key_b],
+    );
     Provider::settle(&mut lfo, &core, &sel);
     core.boot_index.set(0);
     // only the second key is applied: number 8 is kept and published, number 7 is a gap
@@ -202,7 +205,11 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
     for s in 0..SAMPLES as i16 {
         body.extend_from_slice(&(100 * s).to_be_bytes());
     }
-    let records = [(KIND_LFO_SHAPE, &body[..])];
+    let records = [(
+        dkrt_sdk::records::SERVICE_LFO_SHAPE,
+        KIND_LFO_SHAPE,
+        &body[..],
+    )];
     let r = Records::apply(
         &mut lfo,
         &core,
@@ -236,8 +243,8 @@ fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
         "nothing kept: every added wave plays the sine"
     );
     assert!(
-        unsafe { lookup(15, vt, &mut f) }.is_null(),
-        "15 is no added wave: RAND stays the firmware's"
+        unsafe { lookup(7 + MAX_SHAPES as u32, vt, &mut f) }.is_null(),
+        "above the widest range is no added wave: RAND stays the firmware's"
     );
 }
 

@@ -1,6 +1,6 @@
 use super::*;
 use crate::State;
-use Call::*;
+use SeamCall::*;
 
 #[test]
 fn reloading_a_service_reloads_its_consumers_and_ends_with_the_same_live_set() {
@@ -217,7 +217,7 @@ fn a_busy_restore_in_a_reload_exports_once_after_the_retry() {
 }
 
 /// The copy of `p` that failed to take its state is stopped, then freed, after the import (the old copy's own stop and free came before it).
-fn assert_unwound_after_import(calls: &[Call], p: PackageId) {
+fn assert_unwound_after_import(calls: &[SeamCall], p: PackageId) {
     let at = calls
         .iter()
         .position(|c| *c == ImportState(p))
@@ -281,4 +281,29 @@ fn a_busy_import_is_not_retried_it_is_a_clean_failure() {
         None,
         "nothing waits: the unwind is whole"
     );
+}
+
+#[test]
+fn the_fit_of_a_reload_and_of_a_load_is_judged_without_touching_anything() {
+    let (mut pm, probe) = world(&[reference(), user(2).wants(1, "slots", 3), user(3)]);
+    pm.boot(&[id(1), id(2)]).unwrap();
+    probe.clear();
+    // the next build of 2 wants the whole pool: it fits with its own claim returned
+    pm.manifest.replace_claims(&user(2).wants(1, "slots", 4));
+    assert!(pm.check_reload_fit_of(id(2)).is_ok());
+    pm.manifest.replace_claims(&user(2).wants(1, "slots", 5));
+    assert!(matches!(
+        pm.check_reload_fit_of(id(2)),
+        Err(LifecycleError::Short { package, .. }) if package == id(2)
+    ));
+    // a load counts the claims as they are
+    pm.manifest.replace_claims(&user(3).wants(1, "slots", 2));
+    assert!(matches!(
+        pm.check_load_fit(id(3)),
+        Err(LifecycleError::Short { package, .. }) if package == id(3)
+    ));
+    pm.manifest.replace_claims(&user(3).wants(1, "slots", 1));
+    assert!(pm.check_load_fit(id(3)).is_ok());
+    assert!(probe.calls().is_empty());
+    assert_eq!(live(&pm, &[1, 2, 3]), [1, 2]);
 }

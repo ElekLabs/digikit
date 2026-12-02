@@ -13,7 +13,7 @@ static int failed;
         }                                                                                          \
     } while (0)
 
-/* four subscribers that log their call in `order` and answer what `answer[i]` says */
+/* five subscribers that log their call in `order` and answer what `answer[i]` says */
 static int order[16], calls;
 static uint32_t answer[6];
 static void *seen_vc, *seen_ev;
@@ -34,10 +34,36 @@ SUB(4)
 
 static key_subscriber const subs[] = {sub0, sub1, sub2, sub3, sub4};
 
+/* subscribers that fill the remaining slots (KEY_SUBSCRIBER_SLOTS - 4) without logging a call */
+#define FILLER(n)                                                                                  \
+    static uint32_t filler##n(void *vc, const void *ev)                                            \
+    {                                                                                              \
+        (void)vc;                                                                                  \
+        (void)ev;                                                                                  \
+        return 0;                                                                                  \
+    }
+FILLER(0)
+FILLER(1)
+FILLER(2)
+FILLER(3)
+FILLER(4)
+FILLER(5)
+FILLER(6)
+FILLER(7)
+FILLER(8)
+FILLER(9)
+FILLER(10)
+FILLER(11)
+static key_subscriber const fillers[] = {filler0, filler1, filler2, filler3, filler4,  filler5,
+                                         filler6, filler7, filler8, filler9, filler10, filler11};
+#define N_FILLERS (sizeof fillers / sizeof fillers[0])
+
 static void clear(void)
 {
     for (unsigned i = 0; i < 5; i++)
         key_unsubscribe(subs[i]);
+    for (unsigned i = 0; i < N_FILLERS; i++)
+        key_unsubscribe(fillers[i]);
     memset(answer, 0, sizeof answer);
     calls = 0;
 }
@@ -54,6 +80,9 @@ int main(void)
     CHECK(key_subscribe(sub1) == 1);
     CHECK(key_subscribe(sub2) == 2);
     CHECK(key_subscribe(sub3) == 3);
+    for (unsigned i = 0; i < N_FILLERS; i++)
+        CHECK(key_subscribe(fillers[i]) == (int)(4 + i));
+    CHECK(4 + N_FILLERS == KEY_SUBSCRIBER_SLOTS);
     CHECK(key_subscribe(sub4) == KEYS_FULL);
     CHECK(key_subscribe(sub2) == KEYS_DUPLICATE);
     CHECK(key_subscribe(0) == KEYS_NONE);

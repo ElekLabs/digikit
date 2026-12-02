@@ -1,5 +1,5 @@
 //! Lifecycle tracing (docs/INSTRUMENTATION.md "Lifecycle events"): every call the manager makes through a seam is announced before it runs and answered after it, so a log that
-//! shows a begin without its end shows where a lifecycle step hangs. The manager knows nothing of it: [`Traced`](crate::Traced) wraps a seam and calls a [`Trace`].
+//! shows a begin without its end shows where a lifecycle step hangs. The manager knows nothing of it: [`TracedSeam`](crate::TracedSeam) wraps a seam and calls a [`Trace`].
 //!
 //! - `phase`: [`Phase`], begin, end or a note.
 //! - `step`: [`Step`], what the call is.

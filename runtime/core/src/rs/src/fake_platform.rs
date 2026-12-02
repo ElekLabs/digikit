@@ -69,6 +69,8 @@ pub struct FakePlatform {
     pub info_entries: RefCell<Vec<(u32, Vec<u32>)>>,
     /// Name hashes of `info_entries` that are `[[info]]` data tables; every other entry is a `[[slot]]` word (`Platform::info_slot`).
     pub info_data: RefCell<Vec<u32>>,
+    /// The platform tables of the image: name hash and rows (`Platform::table_capacity`). Empty: the image has none.
+    pub tables: RefCell<Vec<(u32, u32)>>,
     /// The DSP slots of the image's info table (`Platform::info_dsp_slot`): name hash and slot index.
     pub info_dsp: RefCell<Vec<(u32, u32)>>,
     pub pool: Cell<bool>,
@@ -80,7 +82,7 @@ pub struct FakePlatform {
     pub sems: RefCell<Vec<(u32, &'static str)>>,
     /// Code memory by address (a byte never written reads 0) and the log of the installer's calls, in order.
     pub code: RefCell<BTreeMap<u32, u8>>,
-    pub calls: RefCell<Vec<Call>>,
+    pub calls: RefCell<Vec<PlatformCall>>,
     /// A change that happens just before the next `irq_mask` (another actor writes code memory between the installer's read and its mask): run once, then cleared.
     pub race_at_mask: RefCell<Option<Box<dyn Fn(&FakePlatform)>>>,
     /// The files of the two roots (`Storage`).
@@ -91,7 +93,7 @@ pub struct FakePlatform {
 
 /// One logged platform call of the installer path: the mask, the code and slot writes, the flushes and the restore.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Call {
+pub enum PlatformCall {
     Mask,
     Restore,
     Write { addr: u32, len: u32 },
@@ -139,6 +141,7 @@ impl FakePlatform {
             info_entries: RefCell::new(Vec::new()),
             info_data: RefCell::new(Vec::new()),
             info_dsp: RefCell::new(Vec::new()),
+            tables: RefCell::new(Vec::new()),
             calls: RefCell::new(Vec::new()),
             race_at_mask: RefCell::new(None),
             storage,
@@ -189,7 +192,7 @@ impl Platform for FakePlatform {
         if let Some(f) = race {
             f(self);
         }
-        self.calls.borrow_mut().push(Call::Mask);
+        self.calls.borrow_mut().push(PlatformCall::Mask);
         let old = self.sr.get();
         self.sr.set(7);
         self.depth.set(self.depth.get() + 1);
@@ -198,14 +201,14 @@ impl Platform for FakePlatform {
     }
     fn irq_restore(&self, sr: u32) {
         assert!(self.depth.get() > 0, "restore without a mask");
-        self.calls.borrow_mut().push(Call::Restore);
+        self.calls.borrow_mut().push(PlatformCall::Restore);
         self.depth.set(self.depth.get() - 1);
         self.sr.set(sr);
     }
     fn flush(&self, start: u32, len: u32) {
         self.calls
             .borrow_mut()
-            .push(Call::Flush { addr: start, len });
+            .push(PlatformCall::Flush { addr: start, len });
     }
     unsafe fn read_code(&self, addr: u32, out: &mut [u8]) {
         self.code_reads.set(self.code_reads.get() + 1);
@@ -215,7 +218,7 @@ impl Platform for FakePlatform {
         }
     }
     unsafe fn write_code(&self, addr: u32, bytes: &[u8]) {
-        self.calls.borrow_mut().push(Call::Write {
+        self.calls.borrow_mut().push(PlatformCall::Write {
             addr,
             len: bytes.len() as u32,
         });
@@ -241,6 +244,13 @@ impl Platform for FakePlatform {
             ),
         }
     }
+    fn table_capacity(&self, name: u32) -> Option<u32> {
+        self.tables
+            .borrow()
+            .iter()
+            .find(|(h, _)| *h == name)
+            .map(|(_, rows)| *rows)
+    }
     unsafe fn info_dsp_slot(&self, name_hash: u32) -> Option<u32> {
         self.info_dsp
             .borrow()
@@ -249,7 +259,9 @@ impl Platform for FakePlatform {
             .map(|(_, i)| *i)
     }
     unsafe fn write_word(&self, addr: u32, value: u32) {
-        self.calls.borrow_mut().push(Call::Word { addr, value });
+        self.calls
+            .borrow_mut()
+            .push(PlatformCall::Word { addr, value });
         self.put_code(addr, &value.to_be_bytes());
     }
     fn card_sectors(&self) -> u32 {

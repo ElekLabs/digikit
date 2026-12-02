@@ -1,5 +1,5 @@
 use super::*;
-use crate::fake_platform::{Call, FakePlatform};
+use crate::fake_platform::{FakePlatform, PlatformCall};
 use crate::package::core_api::{RealCore, REAL_CORE};
 use crate::package::fixture_provider::Nothing;
 use dkrt_abi::core_api::CoreApi;
@@ -151,6 +151,10 @@ fn a_name_that_has_an_owner_or_does_not_fit_is_refused() {
             row!("h"),
             row!("i"),
             row!("j"),
+            row!("l"),
+            row!("m"),
+            row!("n"),
+            row!("o"),
         ];
         let mut owner = 2;
         for name in names {
@@ -416,7 +420,7 @@ fn the_shift_of_an_add_and_of_a_remove_is_made_under_one_mask() {
     let f = FakePlatform::new(profiles::ALL[0]);
     let mut t = [empty(); PROVIDER_MAX];
     let mut r = Rows::new();
-    let masked = || vec![Call::Mask, Call::Restore];
+    let masked = || vec![PlatformCall::Mask, PlatformCall::Restore];
     unsafe {
         // a row in front of the loaded one: the loaded rows shift
         assert_eq!(r.add_masked(&f, &mut t, 1, row!("b"), Some(200)), OK);

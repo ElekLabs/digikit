@@ -1,0 +1,348 @@
+//! The pools and the claims of the packages of a boot or a live load, as the ledger takes them, read from their header tables (docs/plans/extensibility.md sections 4 and 8).
+//!
+//! - **Service pools**: the `RESOURCES` items of a service file, owned by the package that provides the service. A number is the limit as packed; a limit from the device profile
+//!   (`profile:<key>`, and the scale of a pool that counts a per-voice maximum) is the value of the key in the profile of the device (`dkrt_abi::profiles::limits`, generated from the device
+//!   files); a limit from a platform table (`table:<name>`) is the capacity of the bound table of that name (`TableCapacity`, the image's descriptors; 0 when the image has no such
+//!   table, as on a device without it); a limit from `init` is not known here, so such a pool is declared with limit 0 and refuses every claim until its source is read. A pool with no
+//!   limit of its own packs `u32::MAX` and is bounded by the pool it draws from.
+//! - **Platform pools**: one of capacity 1 for each hook site and each slot a package takes, named by the site or slot hash (`dkrt_abi::plan::site_pool`, `slot_pool`); the package
+//!   claims it, and the claims are the first of its wants (`platform_claims`). A second package that names the site is short, and the short names the first as the holder. The
+//!   ledger declares such a pool when the first package that claims it is planned and retires it with its last claim.
+//!   Rows of a shared platform table (`USES` items of owner `dkheader::TABLE_ROWS_OWNER`, from `[[service.uses]]`) are platform claims too: `units` rows of the pool `table.<name>`, whose
+//!   capacity is the table's (`Manifest::platform_capacity`).
+//! - **Core pools**: the module arena and the DSP time headroom of the device, declared once at boot (`dkrt_abi::plan::POOL_ARENA`, `POOL_DSP_COST`).
+//! - **Claims**: a `USES` item is a claim on the pool (owner, name). It becomes a want only on a pool that a package of the sheet or the core declares; the ledger judges every want
+//!   (`PackageManager::plan_fit`), and `admission.rs` keeps only the key rules.
+//!
+//! The pools of the services are stored in `OWN_MAX` places and the claims (platform claims first) in `MAX_CLAIMS`; a package whose pools or claims do not fit is marked full and
+//! refused. The sheet is part of the session, in the runtime package's bss, so each array is as small as the budget of the ledger allows.
+use core::ptr::addr_of_mut;
+use dkheader::{
+    aggregate, hook_for_device, limit_src, scale_src, slot_for_device, PackageHeader,
+    TABLE_ROWS_OWNER,
+};
+use dkrt_abi::package::PackageId;
+use dkrt_abi::plan::{site_pool, slot_pool, table_pool, CORE, POOL_ARENA, POOL_DSP_COST};
+use dkrt_abi::REC_MAX;
+use dkrt_fit::ledger::{
+    Aggregate, Owner, OwnerId, PoolKey, ResourceDecl, Want, MAX_CLAIMS, MAX_POOLS,
+};
+
+/// The rows of the bound platform table named by a hash: what a `table:` limit reads (`None`: the image has no such table).
+pub trait TableCapacity {
+    fn capacity(&self, name: u32) -> Option<u32>;
+}
+
+/// No table is bound (a host test of a manifest that names none).
+pub struct NoTables;
+
+impl TableCapacity for NoTables {
+    fn capacity(&self, _: u32) -> Option<u32> {
+        None
+    }
+}
+
+impl<F: Fn(u32) -> Option<u32>> TableCapacity for F {
+    fn capacity(&self, name: u32) -> Option<u32> {
+        self(name)
+    }
+}
+
+/// The most pools the services of a boot add together (a budget value: the services of the repository declare about a third of it).
+const OWN_MAX: usize = 16;
+
+/// Where the items of one package are in the arrays of the sheet (every bound is below 256: `OWN_MAX` and `MAX_CLAIMS`).
+#[derive(Clone, Copy, Default)]
+struct Span {
+    own_at: u8,
+    own: u8,
+    wants_at: u8,
+    /// How many of its wants are claims on platform pools: the first ones.
+    platform: u8,
+    wants: u8,
+    /// The package has more pools or claims than the sheet holds.
+    full: bool,
+}
+
+/// The pools and claims of every package of the manifest.
+pub struct PoolSheet {
+    decls: [ResourceDecl; OWN_MAX],
+    n_decls: usize,
+    wants: [Want; MAX_CLAIMS],
+    n_wants: usize,
+    spans: [Span; REC_MAX],
+    core: [ResourceDecl; 2],
+}
+
+const NO_POOL: ResourceDecl = ResourceDecl::new(0, 0, Aggregate::Sum);
+const NO_WANT: Want = Want::new(PoolKey::new(Owner::Core, 0), 0);
+
+impl PoolSheet {
+    /// An empty sheet at `out`, written slot by slot: a sheet is 4 KB, so no copy of it is on the stack.
+    ///
+    /// # Safety
+    /// `out` is valid for writes of a sheet.
+    pub unsafe fn init(out: *mut PoolSheet) {
+        let decls = addr_of_mut!((*out).decls).cast::<ResourceDecl>();
+        for i in 0..OWN_MAX {
+            decls.add(i).write(NO_POOL);
+        }
+        let wants = addr_of_mut!((*out).wants).cast::<Want>();
+        for i in 0..MAX_CLAIMS {
+            wants.add(i).write(NO_WANT);
+        }
+        addr_of_mut!((*out).n_decls).write(0);
+        addr_of_mut!((*out).n_wants).write(0);
+        addr_of_mut!((*out).spans).write([Span::default(); REC_MAX]);
+        addr_of_mut!((*out).core).write([NO_POOL; 2]);
+    }
+
+    /// A sheet of the packages `tables`, by value (host tests; the device fills the one of its session in place).
+    #[cfg(test)]
+    pub fn read(
+        tables: &[(PackageId, &[u8])],
+        device: u32,
+        arena: u32,
+        dsp_headroom: u32,
+        tables_bound: &dyn TableCapacity,
+    ) -> Box<PoolSheet> {
+        let mut at = Box::<PoolSheet>::new_uninit();
+        // SAFETY: `init` writes every field before the box is read
+        let mut sheet = unsafe {
+            PoolSheet::init(at.as_mut_ptr());
+            at.assume_init()
+        };
+        sheet.fill(tables, device, arena, dsp_headroom, tables_bound);
+        sheet
+    }
+
+    /// Reads the pools and claims of the packages `tables`, for the device with runtime id `device` (the hooks and slots of other devices are not this device's), with `arena`
+    /// bytes of module arena and `dsp_headroom` instructions per block of DSP time, and `tables_bound` the platform tables of the image. What the sheet held is forgotten.
+    pub fn fill(
+        &mut self,
+        tables: &[(PackageId, &[u8])],
+        device: u32,
+        arena: u32,
+        dsp_headroom: u32,
+        tables_bound: &dyn TableCapacity,
+    ) {
+        self.n_decls = 0;
+        self.n_wants = 0;
+        self.spans = [Span::default(); REC_MAX];
+        self.core = [
+            ResourceDecl::new(POOL_ARENA, arena, Aggregate::Sum),
+            ResourceDecl::new(POOL_DSP_COST, dsp_headroom, Aggregate::Sum),
+        ];
+        let limits = dkrt_abi::profiles::limits(device);
+        for &(id, bytes) in tables {
+            if let Ok(keys) = PackageHeader::parse(bytes) {
+                if (id.0 as usize) < REC_MAX {
+                    self.add(id, &keys, device, limits, tables_bound, tables);
+                }
+            }
+        }
+    }
+
+    fn add(
+        &mut self,
+        id: PackageId,
+        keys: &PackageHeader,
+        device: u32,
+        limits: &[(u32, u32)],
+        tables_bound: &dyn TableCapacity,
+        tables: &[(PackageId, &[u8])],
+    ) {
+        let mut span = Span {
+            own_at: self.n_decls as u8,
+            wants_at: self.n_wants as u8,
+            ..Span::default()
+        };
+        let me = Owner::Package(OwnerId(id.0));
+        let mut r = 0;
+        while let Some(pool) = keys.resource(r) {
+            r += 1;
+            let mut decl = ResourceDecl::new(
+                pool.name,
+                limit_of(&pool, limits, tables_bound),
+                aggregate_of(&pool, limits),
+            );
+            if pool.draws_owner != 0 || pool.draws_name != 0 {
+                let owner = if pool.draws_owner == CORE {
+                    Owner::Core
+                } else {
+                    me
+                };
+                decl = decl.drawing_from(PoolKey::new(owner, pool.draws_name));
+            }
+            if !self.push_decl(decl) {
+                span.full = true;
+            }
+            span.own += 1;
+        }
+        // hooks and slots: a pool of one each, claimed
+        let mut i = 0;
+        while let Some((hash, entry, _)) = keys.words(dkheader::tag::HOOKS, i) {
+            i += 1;
+            if hook_for_device(entry, device) {
+                span.full |= !self.take(&mut span, site_pool(hash), 1);
+            }
+        }
+        let mut i = 0;
+        while let Some((slot, flags, _)) = keys.words(dkheader::tag::SLOTS, i) {
+            i += 1;
+            if slot_for_device(flags, device) {
+                span.full |= !self.take(&mut span, slot_pool(slot), 1);
+            }
+        }
+        // rows of a shared platform table (`[[service.uses]]`): a claim on the pool `table.<name>`, after the hooks and slots and before the claims of the file
+        for claim in keys.claims() {
+            if claim.owner == TABLE_ROWS_OWNER {
+                span.full |= !self.take(&mut span, table_pool(claim.resource), claim.count);
+            }
+        }
+        // the claims on pools a package or the core declares
+        for claim in keys.claims() {
+            if claim.owner == TABLE_ROWS_OWNER {
+                continue;
+            }
+            let Some(key) = self.pool_of(claim.owner, claim.resource, tables) else {
+                continue;
+            };
+            let units = if key == PoolKey::new(Owner::Core, POOL_ARENA) {
+                dkheader::arena_block(claim.count).unwrap_or(u32::MAX)
+            } else {
+                claim.count
+            };
+            span.full |= !self.push_want(Want::new(key, units));
+            span.wants += 1;
+        }
+        self.spans[id.0 as usize] = span;
+    }
+
+    /// The claim of `units` on the platform pool `name` that the package takes (the pool is declared by the ledger, not stored here). Two hooks of one name are one claim.
+    fn take(&mut self, span: &mut Span, name: u32, units: u32) -> bool {
+        let key = PoolKey::new(Owner::Core, name);
+        let from = span.wants_at as usize;
+        if self.wants[from..self.n_wants]
+            .iter()
+            .any(|w| w.pool() == key)
+        {
+            return true;
+        }
+        span.platform += 1;
+        span.wants += 1;
+        self.push_want(Want::new(key, units))
+    }
+
+    /// The pool (owner, name) of a claim, when a package of the sheet or the core declares it: the core pools by name, a service's by the package that provides the service.
+    fn pool_of(&self, owner: u32, name: u32, tables: &[(PackageId, &[u8])]) -> Option<PoolKey> {
+        if owner == CORE {
+            return self
+                .core
+                .iter()
+                .any(|d| d.name() == name)
+                .then(|| PoolKey::new(Owner::Core, name));
+        }
+        for &(pid, bytes) in tables {
+            let Ok(k) = PackageHeader::parse(bytes) else {
+                continue;
+            };
+            let provides = k.provides().any(|(service, _)| service == owner);
+            if provides && k.resources().any(|r| r.name == name) {
+                return Some(PoolKey::new(Owner::Package(OwnerId(pid.0)), name));
+            }
+        }
+        None
+    }
+
+    fn push_decl(&mut self, d: ResourceDecl) -> bool {
+        if self.n_decls == OWN_MAX {
+            return false;
+        }
+        self.decls[self.n_decls] = d;
+        self.n_decls += 1;
+        true
+    }
+
+    fn push_want(&mut self, w: Want) -> bool {
+        if self.n_wants == MAX_CLAIMS {
+            return false;
+        }
+        self.wants[self.n_wants] = w;
+        self.n_wants += 1;
+        true
+    }
+
+    /// The pools the core declares once, before any package.
+    pub fn core(&self) -> &[ResourceDecl] {
+        &self.core
+    }
+
+    fn span(&self, id: PackageId) -> Span {
+        self.spans.get(id.0 as usize).copied().unwrap_or_default()
+    }
+
+    /// The pools the service `id` adds.
+    pub fn resources(&self, id: PackageId) -> &[ResourceDecl] {
+        let s = self.span(id);
+        &self.decls[s.own_at as usize..s.own_at as usize + s.own as usize]
+    }
+
+    /// What `id` claims: the platform pools it takes first, then the pools of the services and of the core.
+    pub fn wants(&self, id: PackageId) -> &[Want] {
+        let s = self.span(id);
+        &self.wants[s.wants_at as usize..s.wants_at as usize + s.wants as usize]
+    }
+
+    /// The claims of `id` on platform pools (the first of `wants`).
+    pub fn platform_claims(&self, id: PackageId) -> &[Want] {
+        let s = self.span(id);
+        &self.wants[s.wants_at as usize..s.wants_at as usize + s.platform as usize]
+    }
+
+    /// Whether `id` has more pools or claims than the sheet holds: it is refused, not planned with part of them.
+    pub fn is_full(&self, id: PackageId) -> bool {
+        self.span(id).full
+    }
+}
+
+/// The value of the profile key whose `name_hash` is `key` in the device's `limits` (sorted by hash); `None` when the device has no such key.
+fn profile_value(limits: &[(u32, u32)], key: u32) -> Option<u32> {
+    limits
+        .binary_search_by_key(&key, |&(k, _)| k)
+        .ok()
+        .map(|i| limits[i].1)
+}
+
+/// The limit of a pool as far as the header and the device profile say: the number packed, the profile's value of a `profile:` key (0 when the device lacks the key: the pool
+/// refuses every claim), the capacity of the bound table a `table:` limit names (0 when the image has none), `u32::MAX` for a pool bounded by its parent, 0 for a limit whose source is
+/// not read here.
+fn limit_of(
+    pool: &dkheader::Resource,
+    limits: &[(u32, u32)],
+    tables_bound: &dyn TableCapacity,
+) -> u32 {
+    match pool.limit_src {
+        limit_src::NUMBER => pool.limit,
+        limit_src::PROFILE => profile_value(limits, pool.limit).unwrap_or(0),
+        limit_src::TABLE => tables_bound.capacity(pool.limit).unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn aggregate_of(pool: &dkheader::Resource, limits: &[(u32, u32)]) -> Aggregate {
+    if pool.aggregate == aggregate::MAX {
+        Aggregate::Max {
+            scale: match pool.scale_src {
+                scale_src::NUMBER => pool.scale,
+                scale_src::PROFILE => profile_value(limits, pool.scale).unwrap_or(0),
+                _ => 0,
+            },
+        }
+    } else {
+        Aggregate::Sum
+    }
+}
+
+#[cfg(test)]
+mod tests;

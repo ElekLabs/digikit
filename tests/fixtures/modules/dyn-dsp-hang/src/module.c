@@ -5,7 +5,7 @@
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_HANG, "Hang", "HNG");
+    dk_machine_add(ctx, DK_MACHINE_ID_HANG, "Hang", "HNG");
     return DK_OK;
 }
 

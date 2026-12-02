@@ -21,10 +21,11 @@ export const MAX_STATE_BYTES = 16777216;
 export const GRANULE = 64;
 export const DSP_SLACK = 8;
 export const ARENA_HDR = 16;
-export const COLLECT_BYTES = 1618;
+export const COLLECT_BYTES = 1650;
 export const TABLE_MAGIC = 1145787458;
-export const TABLE_VERSION = 3;
-export const PROVIDER_MAX = 8;
+export const TABLE_VERSION = 4;
+export const PROVIDER_MAX = 12;
+export const BOOT_TABLE_MAX = 896;
 export const INSTALL_SITES = 48;
 export const INSTALL_PATCHES = 16;
 export const SERVICE_PATCHES_MAX = 8;
@@ -42,17 +43,30 @@ export const H_ROLE = 56;
 /** The services the runtime image provides itself: the names of `[handle] services` that no `.dks` provider supplies (a `[[service]]` without `rust` and with no static row). A module's NEEDS may name them; every other name needs a `.dks`. */
 export const RUNTIME_SERVICE_NAMES = ['runtime', 'ui', 'input', 'usb_bulk', 'dsp_link', 'sdhc_large'];
 
-/** The record kinds of a `.dkm` (`[records.kinds]`). */
+/** The record kinds of a `.dkm` (`[[service.record]]`). */
 export const RECORD_KIND = {
+  EFFECT: 1,
+  LFO_SHAPE: 1,
   PARAM: 1,
   MACHINE: 2,
   PAGE: 3,
-  EFFECT: 4,
-  ACTION: 5,
-  NATIVE_PAGE: 6,
-  NATIVE_PAGE_V2: 7,
-  LFO_SHAPE: 8,
-  SHORTCUT: 9,
+  ACTION: 4,
+  NATIVE_PAGE: 5,
+  NATIVE_PAGE_V2: 6,
+  SHORTCUT: 1,
+} as const;
+
+/** The name hash of the service that owns each record kind: a KEYS group of header table version 4 names (service, local kind). */
+export const RECORD_SERVICE = {
+  EFFECT: 0x4d22c733,
+  LFO_SHAPE: 0x5768d068,
+  PARAM: 0x55408fa7,
+  MACHINE: 0x55408fa7,
+  PAGE: 0x55408fa7,
+  ACTION: 0x55408fa7,
+  NATIVE_PAGE: 0x55408fa7,
+  NATIVE_PAGE_V2: 0x55408fa7,
+  SHORTCUT: 0xcc015000,
 } as const;
 
 /** The resources of a module's `uses` (`[records.resources]`). */
@@ -63,6 +77,16 @@ export const RESOURCE = {
   RECORD_BYTES: 4,
   DSP_COST_VOICE: 5,
   DSP_COST_FX: 6,
+} as const;
+
+/** The pool (owner hash, name hash) each resource is in header table version 4: a USES item names a pool. */
+export const RESOURCE_POOL = {
+  MACHINE_ROWS: [0x55408fa7, 0xffe0c49a],
+  PARAM_ROWS: [0x55408fa7, 0x37b31182],
+  PAGE_ROWS: [0x55408fa7, 0x2fce9006],
+  RECORD_BYTES: [0xdd5e607e, 0x65bba5e8],
+  DSP_COST_VOICE: [0x55408fa7, 0x339de593],
+  DSP_COST_FX: [0x4d22c733, 0xe85c3338],
 } as const;
 
 export const CMD = {
@@ -155,13 +179,17 @@ export const LOAD_STATUS: [number, string, string][] = [
   [-8, 'E_NOMEM', 'arena full'],
   [-9, 'E_INIT', 'init returned non-zero'],
   [-10, 'E_LOADED', 'a module of that name is loaded'],
-  [-12, 'E_BUSY', 'a task is still inside the module, or the store is in use (try again)'],
+  [-12, 'E_BUSY', 'a task is still inside the module, or the store is in use, or a table row is not free (try again)'],
   [-13, 'E_TOO_BIG', 'larger than the staging buffer'],
-  [-14, 'E_TABLE_FULL', 'no free module record'],
+  [-14, 'E_TABLE_FULL', 'no free module record, or no free row in a platform table'],
   [-15, 'E_LOST', 'the sample backing was lost and the reload failed'],
   [-16, 'E_POOL', 'the sample pool is full'],
   [-17, 'E_CHANGED', 'the data changed since it was read'],
-  [-18, 'E_EXISTS', 'the file exists already (dk_files_create does not overwrite)'],
+  [
+    -18,
+    'E_EXISTS',
+    'the file exists already (dk_files_create does not overwrite), or the key has a row in the platform table',
+  ],
   [-19, 'E_CONTEXT', 'the call is not allowed in this context (dk_files_* writes run in an I/O step)'],
   [-20, 'E_NO_REGISTRY', 'register records, but the image has no registry'],
   [-21, 'E_REG_DEVICE', 'the records are for another device'],
@@ -233,6 +261,11 @@ export const LOAD_STATUS: [number, string, string][] = [
     -92,
     'E_MEMORY_DAMAGED',
     "the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts",
+  ],
+  [
+    -93,
+    'E_PTR_RANGE',
+    "a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory",
   ],
 ];
 
@@ -399,6 +432,7 @@ export const LOG_KIND = {
   LIFECYCLE: 66,
   STATE_CARRIED: 67,
   HEAP_CHANGED: 68,
+  MODULE_FX_ROWS: 69,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -469,6 +503,7 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   66: ['LIFECYCLE', ['op', 'name_hash', 'info', 'status', 'detail']],
   67: ['STATE_CARRIED', ['op', 'name_hash', 'outcome', 'version', 'len']],
   68: ['HEAP_CHANGED', ['flags', 'free', 'largest', '-', '-']],
+  69: ['MODULE_FX_ROWS', ['index', 'param_rows', 'send_rows', '-', '-']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */

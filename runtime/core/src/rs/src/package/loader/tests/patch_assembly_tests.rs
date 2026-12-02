@@ -12,7 +12,7 @@ use dkrt_lifecycle::{LifecycleError, PackageId, PackageManager};
 /// The site of the patch on `dev`: its address and stock bytes, from the port file of the test image and the local firmware.
 fn patch_site(dev: Dev) -> (u32, Vec<u8>) {
     stock_sites(dev)
-        .remove(&dkneeds::keys::name_hash("cf.filter.hook.test_bound_patch"))
+        .remove(&dkheader::name_hash("cf.filter.hook.test_bound_patch"))
         .expect("the port set lists the test patch")
 }
 
@@ -58,7 +58,7 @@ fn a_service_with_a_patch_installs_it_and_the_firmware_is_stock_after_the_unload
             crate::package::boot_idx::set(u32::MAX);
             assert_eq!(bytes_at(&l, site, 2), stock);
 
-            // a boot, as `Rt::boot_with` runs it: no task has run yet, so the installer does not wait for them
+            // a boot, as `Rt::boot` runs it: no task has run yet, so the installer does not wait for them
             l.set_phase(PhaseKind::Boot);
             let report = pm.boot(&[user]).unwrap();
             l.set_phase(PhaseKind::Closed);
@@ -136,7 +136,7 @@ fn a_service_with_a_patch_installs_it_and_the_firmware_is_stock_after_the_unload
 }
 
 /// The status of the first refusal of a boot.
-fn refused_status(report: &dkrt_lifecycle::Report) -> Vec<i32> {
+fn refused_status(report: &dkrt_lifecycle::OperationReport) -> Vec<i32> {
     report
         .refused()
         .iter()

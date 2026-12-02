@@ -19,6 +19,21 @@ conflicts = []
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
 
+# What the service owns (docs/plans/extensibility.md section 6): its record kinds and its pools. `patchkit gen` writes the kind tables of the SDK and the catalogue
+# from these lines; the packer writes the pools into the file's header table and derives the claims of a module from its records.
+[[service.record]]
+name = "shortcut"       # id (16 bytes, NUL padded), label (24), two logical keys (`dk_key`), `on` and `off` as image offsets (0: none), `arg` (the builder `dk_shortcut_add` writes it)
+kind = 1
+len = 68
+claims = { bindings = 1 }
+
+[[service.resource]]
+name = "bindings"       # key bindings of all modules together
+limit = "profile:shortcut_bindings"
+limit_kind = "budget"   # the table of the service holds this many (`MAX_BINDINGS`)
+label = "KEYS"
+unit = "bindings"
+
 # The functions the file exports to other modules are not listed here: they are the `provided = true` imports of the service in sdk/sdk.toml (`patchkit gen` writes
 # `dks/src/gen_exports.rs`, and `service!` takes `exports = gen_exports::exports()`).
 #
@@ -38,7 +53,15 @@ conflicts = []
 # entry = "x_fill"
 # devices = ["dn2"]
 
-# No hook: the service subscribes its key routine to the key walk of core/input (`input_keys_info`) when it starts and unsubscribes when it stops.
+# No hook: the service takes one row of the shared platform table `key_subscribers` of core/input for its key routine when it starts (`table_hold_free`); the table clears the row when the service stops.
+# The packer lowers this to a claim on the pool `table.key_subscribers` (docs/plans/extensibility.md section 6.2): the ledger refuses the file when the table has no row left.
+[[service.uses]]
+table = "key_subscribers"
+rows = 1
+
+# The `Query` part (`Q_LIST`): the resident query entry, which the loader binds so a resident app can ask the service for its items.
+[[export]]
+name = "dk_service_query_v1"
 
 # Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/shortcuts`): the file is `shortcuts.dks`.
 [[object]]

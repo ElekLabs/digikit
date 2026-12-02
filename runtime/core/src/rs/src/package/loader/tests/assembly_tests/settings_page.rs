@@ -7,13 +7,13 @@ const SETTINGS_PAGE: Fixture = Fixture {
 
 fn imports_of(file: &[u8]) -> Vec<String> {
     let (off, n) = (
-        be(file, dkneeds::H_IMPORT_OFF) as usize,
-        be(file, dkneeds::H_IMPORT_N) as usize,
+        be(file, dkheader::H_IMPORT_OFF) as usize,
+        be(file, dkheader::H_IMPORT_N) as usize,
     );
     (0..n)
         .map(|i| {
-            let at = off + i * dkneeds::CF_IMPORT_LEN as usize;
-            let name = &file[at..at + dkneeds::CF_IMPORT_LEN as usize];
+            let at = off + i * dkheader::CF_IMPORT_LEN as usize;
+            let name = &file[at..at + dkheader::CF_IMPORT_LEN as usize];
             String::from_utf8_lossy(&name[..name.iter().position(|b| *b == 0).unwrap()]).to_string()
         })
         .collect()
@@ -53,7 +53,12 @@ fn a_settings_page_module_links_the_component_over_existing_imports_and_needs_co
                 dev.name
             );
         }
-        assert_ne!(be(&file, dkneeds::H_MENU), 0, "{}: no menu entry", dev.name);
+        assert_ne!(
+            be(&file, dkheader::H_MENU),
+            0,
+            "{}: no menu entry",
+            dev.name
+        );
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&SETTINGS_PAGE], &SERVICES);
             let _run = boot_run(&mut l, &plan, &[&SETTINGS_PAGE], true);
@@ -64,6 +69,7 @@ fn a_settings_page_module_links_the_component_over_existing_imports_and_needs_co
             );
             let bare = Image {
                 entries: Vec::new(),
+                tables: Vec::new(),
                 modules: Vec::new(),
             };
             let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

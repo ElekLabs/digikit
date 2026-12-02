@@ -8,7 +8,7 @@
 //! meanwhile refuses, nothing written), the writes, the flush of the covered lines and the slot words. A refusal writes nothing. The restore writes the saved bytes back, the patches in
 //! the reverse of the order they went in, then the hooks.
 
-use dkneeds::keys::CTX_TASK;
+use dkheader::CTX_TASK;
 use dkrt_abi::link::Sequence;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_sdk::*;
@@ -34,7 +34,7 @@ pub trait Backend {
 
 /// One hook site a service takes, from the port file's `SITES` item of the hook and the service's `HOOKS` item: where the site is, how many stock bytes it
 /// displaces, the check value of those bytes (the first 8 bytes of their SHA-256), the image offset of the service's entry that the site jumps to and the context of the
-/// firmware code at the site (`dkneeds::keys::CTX_*`, from the flags of the `SITES` item; `CTX_TASK` when the port file names none).
+/// firmware code at the site (`dkheader::CTX_*`, from the flags of the `SITES` item; `CTX_TASK` when the port file names none).
 #[derive(Clone, Copy)]
 pub struct HookItem {
     pub addr: u32,
@@ -135,7 +135,7 @@ impl<'a> Gate<'a> {
 }
 
 impl Gate<'_> {
-    /// `Ok` when every task is parked (or the gate is not live); else the first task that is not. Call it under the mask. The gate evaluates the tasks once.
+    /// `Ok` when every task is parked (or the gate is not live); else the first task that is not. PlatformCall it under the mask. The gate evaluates the tasks once.
     unsafe fn clear<P: PackagePlatform>(&self, p: &P) -> Result<(), Refusal> {
         if !self.live {
             return Ok(());
@@ -197,11 +197,11 @@ unsafe fn parked<P: PackagePlatform>(p: &P, k: &Park) -> bool {
 }
 
 /// Installed sites at most (`[limits.format] install_sites` of sdk/sdk.toml): 48 today, over all providers.
-pub const SITES_MAX: usize = dkneeds::INSTALL_SITES as usize;
+pub const SITES_MAX: usize = dkheader::INSTALL_SITES as usize;
 /// Installed patches at most (`install_patches`), over all providers: the patch log.
-pub const PATCHES_MAX: usize = dkneeds::INSTALL_PATCHES as usize;
+pub const PATCHES_MAX: usize = dkheader::INSTALL_PATCHES as usize;
 /// Patches of one service file (`service_patches_max`).
-pub const SERVICE_PATCHES_MAX: usize = dkneeds::SERVICE_PATCHES_MAX as usize;
+pub const SERVICE_PATCHES_MAX: usize = dkheader::SERVICE_PATCHES_MAX as usize;
 
 /// `jmp.l` and `nop`, as big-endian words.
 const JMP_L: u16 = 0x4ef9;
@@ -213,7 +213,7 @@ pub struct Site {
     pub rec: u8,
     pub addr: u32,
     pub len: u8,
-    /// The context of the code at the site (`dkneeds::keys::CTX_*`): the restore waits for the tasks to be parked for a `CTX_TASK` site.
+    /// The context of the code at the site (`dkheader::CTX_*`): the restore waits for the tasks to be parked for a `CTX_TASK` site.
     pub ctx: u8,
     pub stock: [u8; 64],
 }
@@ -245,7 +245,7 @@ const EMPTY_PATCH: PatchSite = PatchSite {
 };
 
 /// The slot words the ColdFire backend filled for each record, kept so that `restore` needs only the record.
-const SLOT_WORDS_MAX: usize = dkneeds::SLOTS_MAX as usize * dkrt_sdk::PROVIDER_MAX;
+const SLOT_WORDS_MAX: usize = dkheader::SLOTS_MAX as usize * dkrt_sdk::PROVIDER_MAX;
 
 pub struct Installer {
     sites: [Site; SITES_MAX],
@@ -767,7 +767,7 @@ impl Backend for Installer {
 }
 
 /// The words of core/dsp-link's slot block (window 0 words 0 to 15; `[dsp.slots]` of sdk/sdk.toml): a hook stub of the image reads one, zero takes the stock path.
-pub const DSP_SLOT_WORDS: u32 = dkneeds::DSP_SLOT_WORDS;
+pub const DSP_SLOT_WORDS: u32 = dkheader::DSP_SLOT_WORDS;
 /// Bytes of the slot block: it lies directly below the area in the byte addresses of window 0 (`dl_send` takes them).
 const DSP_SLOT_BYTES: u32 = 4 * DSP_SLOT_WORDS;
 
@@ -777,7 +777,7 @@ struct DspClaim {
     rec: u8,
     used: bool,
     n: usize,
-    slots: [(u32, u32); dkneeds::SLOTS_MAX as usize],
+    slots: [(u32, u32); dkheader::SLOTS_MAX as usize],
     sent: bool,
 }
 
@@ -785,7 +785,7 @@ const NO_CLAIM: DspClaim = DspClaim {
     rec: 0,
     used: false,
     n: 0,
-    slots: [(0, 0); dkneeds::SLOTS_MAX as usize],
+    slots: [(0, 0); dkheader::SLOTS_MAX as usize],
     sent: false,
 };
 
@@ -862,7 +862,7 @@ impl Backend for DspInstaller {
         if items.slots.is_empty() {
             return Ok(());
         }
-        if items.slots.len() > dkneeds::SLOTS_MAX as usize {
+        if items.slots.len() > dkheader::SLOTS_MAX as usize {
             return Err(E_FORMAT);
         }
         let mut i = 0;
@@ -917,7 +917,7 @@ mod gate_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fake_platform::{Call, FakePlatform};
+    use crate::fake_platform::{FakePlatform, PlatformCall};
     use dkrt_abi::profiles;
     use std::boxed::Box;
     use std::vec;
@@ -995,40 +995,40 @@ mod tests {
         assert_eq!(
             *f.calls.borrow(),
             [
-                Call::Mask,
-                Call::Write {
+                PlatformCall::Mask,
+                PlatformCall::Write {
                     addr: 0x1000_0000,
                     len: 6
                 },
-                Call::Write {
+                PlatformCall::Write {
                     addr: 0x1000_0100,
                     len: 8
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x1000_0000,
                     len: 16
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x1000_0100,
                     len: 16
                 },
-                Call::Word {
+                PlatformCall::Word {
                     addr: 0x2000_0000,
                     value: 0x4100_0080
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x2000_0000,
                     len: 16
                 },
-                Call::Word {
+                PlatformCall::Word {
                     addr: 0x2000_0004,
                     value: 0x4100_0090
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x2000_0000,
                     len: 16
                 },
-                Call::Restore,
+                PlatformCall::Restore,
             ]
         );
         assert_eq!(
@@ -1146,7 +1146,7 @@ mod tests {
             .calls
             .borrow()
             .iter()
-            .any(|c| matches!(c, Call::Write { .. })));
+            .any(|c| matches!(c, PlatformCall::Write { .. })));
         assert_eq!(ins.count(), 0);
     }
 
@@ -1207,11 +1207,14 @@ mod tests {
         assert_eq!(code(&f, 0x1000_0100, 6), sb);
         assert_eq!(code(&f, 0x2000_0000, 4), [0, 0, 0, 0]);
         let c = f.calls.borrow();
-        assert_eq!((c[0], *c.last().unwrap()), (Call::Mask, Call::Restore));
+        assert_eq!(
+            (c[0], *c.last().unwrap()),
+            (PlatformCall::Mask, PlatformCall::Restore)
+        );
         let w = c
             .iter()
             .position(|x| {
-                *x == Call::Word {
+                *x == PlatformCall::Word {
                     addr: 0x2000_0000,
                     value: 0,
                 }
@@ -1219,7 +1222,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             c[w + 1],
-            Call::Flush {
+            PlatformCall::Flush {
                 addr: 0x2000_0000,
                 len: 16
             }
@@ -1258,11 +1261,11 @@ mod tests {
                 .unwrap()
         };
         let c = f.calls.borrow();
-        assert!(c.contains(&Call::Flush {
+        assert!(c.contains(&PlatformCall::Flush {
             addr: 0x1000_0000,
             len: 32
         }));
-        assert!(c.contains(&Call::Flush {
+        assert!(c.contains(&PlatformCall::Flush {
             addr: 0x1000_0100,
             len: 16
         }));
@@ -1412,32 +1415,32 @@ mod tests {
         assert_eq!(
             *f.calls.borrow(),
             [
-                Call::Mask,
-                Call::Write {
+                PlatformCall::Mask,
+                PlatformCall::Write {
                     addr: 0x2000_0100,
                     len: 4
                 },
-                Call::Write {
+                PlatformCall::Write {
                     addr: 0x2000_0200,
                     len: 2
                 },
-                Call::Write {
+                PlatformCall::Write {
                     addr: 0x2000_0300,
                     len: 1
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x2000_0100,
                     len: 16
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x2000_0200,
                     len: 16
                 },
-                Call::Flush {
+                PlatformCall::Flush {
                     addr: 0x2000_0300,
                     len: 16
                 },
-                Call::Restore,
+                PlatformCall::Restore,
             ]
         );
         assert_eq!((ins.patch_count(), ins.count(), f.depth.get()), (3, 0, 0));
@@ -1499,7 +1502,7 @@ mod tests {
             .calls
             .borrow()
             .iter()
-            .any(|c| matches!(c, Call::Write { .. })));
+            .any(|c| matches!(c, PlatformCall::Write { .. })));
         // both stock: both go in
         f.put_code(0x1000_0000, &sa);
         unsafe {
@@ -1539,7 +1542,10 @@ mod tests {
                 )
             };
             assert_eq!(r, Err(E_HOOK_STOCK), "patch_changes {patch_changes}");
-            assert_eq!(*f.calls.borrow(), [Call::Mask, Call::Restore]);
+            assert_eq!(
+                *f.calls.borrow(),
+                [PlatformCall::Mask, PlatformCall::Restore]
+            );
             assert_eq!((ins.count(), ins.patch_count(), f.depth.get()), (0, 0, 0));
         }
     }
@@ -1565,7 +1571,7 @@ mod tests {
             .borrow()
             .iter()
             .filter_map(|c| {
-                if let Call::Write { addr, .. } = c {
+                if let PlatformCall::Write { addr, .. } = c {
                     Some(*addr)
                 } else {
                     None

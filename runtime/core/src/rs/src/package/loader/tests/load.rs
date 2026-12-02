@@ -153,7 +153,7 @@ fn a_module_file_with_provides_or_hooks_is_refused_before_anything_is_allocated(
                 table.provides = &[];
             }
             let mut file = service_file(&table, 0);
-            put(&mut file, dkneeds::H_ROLE, 0);
+            put(&mut file, dkheader::H_ROLE, 0);
             seal(&mut file);
             let mut l = loader_of(Init::Ok, file);
             assert_eq!(l.load(PATH.as_ptr()), E_FORMAT, "hooks_only={hooks_only}");
@@ -218,8 +218,7 @@ fn a_provider_loads_into_its_own_record_publishes_its_exports_and_installs_its_h
         assert_eq!(published[0].used, 0);
         // the export resolves to base + 8; the site jumps to the entry of the hook, base + 4 (4ef9 and the address, big endian)
         assert_eq!(
-            l.exports
-                .resolve(dkneeds::keys::name_hash("dk_svctest_ping")),
+            l.exports.resolve(dkheader::name_hash("dk_svctest_ping")),
             Some(base + 8)
         );
         let t = base + 4;
@@ -245,7 +244,7 @@ fn a_provider_loads_into_its_own_record_publishes_its_exports_and_installs_its_h
         assert!(
             l.p.calls
                 .borrow()
-                .contains(&crate::fake_platform::Call::Mask),
+                .contains(&crate::fake_platform::PlatformCall::Mask),
             "the install runs under the mask"
         );
         // the table copy stays for the record
@@ -256,7 +255,7 @@ fn a_provider_loads_into_its_own_record_publishes_its_exports_and_installs_its_h
 /// A `SLOTS` item may fill a `[[slot]]` word only: the same item naming an `[[info]]` data table refuses the file (`E_FORMAT`) and writes nothing.
 #[test]
 fn a_slot_fill_of_an_info_data_entry_is_refused_and_writes_nothing() {
-    use dkneeds::keys::{name_hash, Slot, Table};
+    use dkheader::{name_hash, Slot, Table};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     static SLOTS: std::sync::OnceLock<[Slot; 1]> = std::sync::OnceLock::new();
     unsafe {
@@ -299,7 +298,7 @@ fn a_slot_fill_of_an_info_data_entry_is_refused_and_writes_nothing() {
                     !l.p.calls
                         .borrow()
                         .iter()
-                        .any(|c| matches!(c, crate::fake_platform::Call::Word { .. })),
+                        .any(|c| matches!(c, crate::fake_platform::PlatformCall::Word { .. })),
                     "no slot word is written"
                 );
             }
@@ -354,7 +353,7 @@ fn the_row_a_service_file_declares_is_added_at_the_commit() {
 
 #[test]
 fn a_row_named_other_than_the_header_provides_refuses_the_load() {
-    use dkneeds::keys::{name_hash, Pair, Table};
+    use dkheader::{name_hash, Pair, Table};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         // the header says it provides "other"; `init` declares the row of "svc-test"
@@ -415,7 +414,7 @@ fn the_real_registry_puts_the_row_into_the_service_table_and_takes_it_out() {
         assert_eq!(r.add(2, Some(source()), None), OK);
         let t = services();
         assert_eq!(t.rows.len(), fixed + 1);
-        assert_eq!(t.rows[fixed].name(), dkneeds::keys::name_hash("svc-test"));
+        assert_eq!(t.rows[fixed].name(), dkheader::name_hash("svc-test"));
         // one row has one owner
         assert_eq!(r.add(3, Some(source()), None), E_PLAN_OWNER);
         // (`RealRegistry::remove` also runs the registry's own remove, which the cleanup tests count: the row part alone here)
@@ -444,12 +443,12 @@ fn a_hook_site_that_is_not_stock_refuses_the_provider_before_anything_is_allocat
 /// site facts are the port file's.
 #[test]
 fn a_bound_service_file_is_refused_before_anything_is_allocated() {
-    use dkneeds::keys::{Bind, Table};
+    use dkheader::{Bind, Table};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let stock = STOCK;
         let bind = [Bind {
-            site: dkneeds::keys::name_hash("hook.a"),
+            site: dkheader::name_hash("hook.a"),
             addr: SITE,
             tramp: 16,
             stock: &stock,
@@ -489,7 +488,7 @@ fn a_hook_the_port_file_does_not_list_or_lists_as_absent_is_refused_unless_it_is
     unsafe {
         let hook = |flags: u8, len: u16| {
             (
-                ("hook.a", SITE, len, dkneeds::keys::SITE_RAW, check8(&STOCK)),
+                ("hook.a", SITE, len, dkheader::SITE_RAW, check8(&STOCK)),
                 flags,
             )
         };
@@ -497,7 +496,7 @@ fn a_hook_the_port_file_does_not_list_or_lists_as_absent_is_refused_unless_it_is
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         put_port(&mut l, &[(("hook.other", SITE, 6, 0, check8(&STOCK)), 0)]);
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_IMPORT);
-        assert_eq!(l.import_hash, dkneeds::keys::name_hash("hook.a"));
+        assert_eq!(l.import_hash, dkheader::name_hash("hook.a"));
         assert_eq!(l.m.allocs, 0);
         // no port file loaded at all
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
@@ -506,26 +505,26 @@ fn a_hook_the_port_file_does_not_list_or_lists_as_absent_is_refused_unless_it_is
         assert_eq!(l.m.allocs, 0);
         // absent on this firmware and required: refused before `init`, the hash kept
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
-        put_port(&mut l, &[hook(dkneeds::keys::FLAG_ABSENT, 0)]);
+        put_port(&mut l, &[hook(dkheader::FLAG_ABSENT, 0)]);
         assert_eq!(
             l.load_provider(PATH.as_ptr(), 0),
             E_IMPORT,
             "a required hook the firmware lacks"
         );
-        assert_eq!(l.import_hash, dkneeds::keys::name_hash("hook.a"));
+        assert_eq!(l.import_hash, dkheader::name_hash("hook.a"));
         assert_eq!((l.m.allocs, l.installer.count()), (0, 0));
         // absent on this firmware and optional: the service loads, installs no site and keeps its export
         // (its `init` declares what the firmware has: the export, not the hook)
         let export_only: Vec<(u16, u32, u32)> = vec![(
             dkrt_abi::service::Declare::EXPORT,
-            dkneeds::keys::name_hash("dk_svctest_ping"),
+            dkheader::name_hash("dk_svctest_ping"),
             8,
         )];
-        let optional: &'static [dkneeds::keys::Pair] = Box::leak(Box::new([dkneeds::keys::Pair {
-            a: dkneeds::keys::name_hash("hook.a"),
-            b: 4 | dkneeds::keys::HOOK_OPTIONAL,
+        let optional: &'static [dkheader::Pair] = Box::leak(Box::new([dkheader::Pair {
+            a: dkheader::name_hash("hook.a"),
+            b: 4 | dkheader::HOOK_OPTIONAL,
         }]));
-        let table = dkneeds::keys::Table {
+        let table = dkheader::Table {
             hooks: optional,
             ..svc_table()
         };
@@ -533,7 +532,7 @@ fn a_hook_the_port_file_does_not_list_or_lists_as_absent_is_refused_unless_it_is
             service_file(&table, 0),
             Init::Declare(Box::leak(export_only.clone().into_boxed_slice())),
         );
-        put_port(&mut l, &[hook(dkneeds::keys::FLAG_ABSENT, 0)]);
+        put_port(&mut l, &[hook(dkheader::FLAG_ABSENT, 0)]);
         assert_eq!(
             l.load_provider(PATH.as_ptr(), 0),
             OK,
@@ -589,7 +588,7 @@ fn a_service_file_gets_the_listing_client_in_init_runs_its_tick_and_loses_both_w
         PROBE_FILES.store(true, SeqCst);
         PROBED_CLIENT.store(0, SeqCst);
         let mut file = service_file(&svc_table(), 0);
-        put(&mut file, dkneeds::H_TICK, 8);
+        put(&mut file, dkheader::H_TICK, 8);
         seal(&mut file);
         let mut l = provider_loader(file, svc_init());
         assert_eq!(l.load_provider(PATH.as_ptr(), 1), OK);
@@ -641,7 +640,8 @@ fn a_provider_whose_init_fails_leaves_no_export_no_site_and_no_block() {
         assert!(
             !l.p.calls.borrow().iter().any(|c| matches!(
                 c,
-                crate::fake_platform::Call::Write { .. } | crate::fake_platform::Call::Mask
+                crate::fake_platform::PlatformCall::Write { .. }
+                    | crate::fake_platform::PlatformCall::Mask
             )),
             "no site was written"
         );
@@ -685,7 +685,7 @@ fn a_service_file_loads_only_as_a_provider_and_a_module_file_only_as_a_module() 
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_FORMAT);
         // a provider whose ABI the registry refuses stops before anything is allocated; the module asks nothing
         let mut svc2 = svc;
-        put(&mut svc2, dkneeds::H_SVC_ABI, 0xabcd_0123);
+        put(&mut svc2, dkheader::H_SVC_ABI, 0xabcd_0123);
         seal(&mut svc2);
         let mut l = provider_loader(svc2, svc_init());
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK);
@@ -694,7 +694,7 @@ fn a_service_file_loads_only_as_a_provider_and_a_module_file_only_as_a_module() 
         assert_eq!(l.load(PATH.as_ptr()), OK);
         assert!(l.r.asked.borrow().is_empty());
         let mut svc3 = service_file(&svc_table(), 0);
-        put(&mut svc3, dkneeds::H_SVC_ABI, 1);
+        put(&mut svc3, dkheader::H_SVC_ABI, 1);
         seal(&mut svc3);
         let mut l = provider_loader(svc3, svc_init());
         l.r.abi = false;
@@ -714,11 +714,7 @@ fn a_module_import_that_the_runtime_lacks_resolves_to_a_published_export_and_not
         let mut l = loader_of(Init::Ok, file);
         assert_eq!(l.load(PATH.as_ptr()), E_IMPORT, "no provider is loaded yet");
         l.exports
-            .publish(
-                MAX_MODULES,
-                dkneeds::keys::name_hash("dk_svctest_ping"),
-                0x7000,
-            )
+            .publish(MAX_MODULES, dkheader::name_hash("dk_svctest_ping"), 0x7000)
             .unwrap();
         assert_eq!(l.load(PATH.as_ptr()), OK);
         let mem = &l.m.live.last().unwrap().1;
@@ -729,10 +725,10 @@ fn a_module_import_that_the_runtime_lacks_resolves_to_a_published_export_and_not
 
 #[test]
 fn a_bound_export_requires_the_named_provider_and_compatible_version() {
-    use dkneeds::keys::{name_hash, Need, Pair, Table};
+    use dkheader::{name_hash, Need, Pair, Table};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let symbol = b"local_ping_value";
-    let hash = dkneeds::keys::name_hash_bytes(symbol);
+    let hash = dkheader::name_hash_bytes(symbol);
     let owner = name_hash("local-ping");
     let wrong_owner = name_hash("other-service");
     let need = Need {
@@ -768,7 +764,7 @@ fn a_bound_export_requires_the_named_provider_and_compatible_version() {
         }
         // A declared binding cannot take over a name the runtime already resolves.
         let known = &KNOWN_IMPORT[..KNOWN_IMPORT.len() - 1];
-        let hash = dkneeds::keys::name_hash_bytes(known);
+        let hash = dkheader::name_hash_bytes(known);
         let table = Table {
             service_imports: &[Pair { a: hash, b: owner }],
             ..bound
@@ -785,13 +781,13 @@ fn a_bound_export_requires_the_named_provider_and_compatible_version() {
 #[test]
 fn a_service_file_with_a_table_outside_the_file_or_of_the_wrong_shape_is_refused_before_anything_is_allocated(
 ) {
-    use dkneeds::keys::{Pair, Table};
+    use dkheader::{Pair, Table};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         // the table lies outside the file
         let mut f = service_file(&svc_table(), 0);
         let end = f.len() as u32;
-        put(&mut f, dkneeds::H_REG_OFF, end + 64);
+        put(&mut f, dkheader::H_REG_OFF, end + 64);
         seal(&mut f);
         let mut l = provider_loader(f, svc_init());
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_FORMAT);
@@ -816,7 +812,7 @@ fn a_service_file_with_a_table_outside_the_file_or_of_the_wrong_shape_is_refused
 #[test]
 fn a_provider_with_an_export_past_the_image_or_a_table_copy_that_does_not_fit_is_refused_and_undone(
 ) {
-    use dkneeds::keys::{name_hash, Pair, Table};
+    use dkheader::{name_hash, Pair, Table};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         // the export entry is the image size (32): past the last byte
@@ -858,7 +854,7 @@ fn a_slot_fill_past_the_image_or_of_a_slot_the_image_lacks_undoes_the_load() {
         let mut l = slot_provider(32);
         l.p.info_entries
             .borrow_mut()
-            .push((dkneeds::keys::name_hash("the.entry"), vec![0]));
+            .push((dkheader::name_hash("the.entry"), vec![0]));
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_FORMAT);
         assert_provider_undone(&l, 0);
         // the image has no such slot
@@ -872,7 +868,7 @@ fn a_slot_fill_past_the_image_or_of_a_slot_the_image_lacks_undoes_the_load() {
 /// filled, and an unmasked slot that the image lacks is still refused.
 #[test]
 fn a_slot_masked_for_another_device_is_skipped_and_an_unmasked_unknown_slot_is_refused() {
-    use dkneeds::keys::SLOT_DEVICES_SHIFT;
+    use dkheader::SLOT_DEVICES_SHIFT;
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let me = masked_slot_provider(0, false).p.device_id();
@@ -885,20 +881,20 @@ fn a_slot_masked_for_another_device_is_skipped_and_an_unmasked_unknown_slot_is_r
             !l.p.calls
                 .borrow()
                 .iter()
-                .any(|c| matches!(c, crate::fake_platform::Call::Word { .. })),
+                .any(|c| matches!(c, crate::fake_platform::PlatformCall::Word { .. })),
             "no slot word is written"
         );
         // for this device (among others): filled; the declared copy has the flags without the mask
         let mut l = masked_slot_provider(bit(me) | bit(other), true);
         l.p.info_entries
             .borrow_mut()
-            .push((dkneeds::keys::name_hash("the.entry"), vec![0]));
+            .push((dkheader::name_hash("the.entry"), vec![0]));
         assert_eq!(l.load_provider(PATH.as_ptr(), 1), OK);
         assert!(
             l.p.calls
                 .borrow()
                 .iter()
-                .any(|c| matches!(c, crate::fake_platform::Call::Word { .. })),
+                .any(|c| matches!(c, crate::fake_platform::PlatformCall::Word { .. })),
             "the slot word is written"
         );
         // for this device but the image lacks it: refused
@@ -918,15 +914,14 @@ fn an_export_name_another_provider_published_undoes_the_load_and_keeps_the_other
         l.exports
             .publish(
                 MAX_MODULES + 1,
-                dkneeds::keys::name_hash("dk_svctest_ping"),
+                dkheader::name_hash("dk_svctest_ping"),
                 0x7000,
             )
             .unwrap();
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_PLAN_OWNER);
         assert_provider_undone(&l, 1);
         assert_eq!(
-            l.exports
-                .resolve(dkneeds::keys::name_hash("dk_svctest_ping")),
+            l.exports.resolve(dkheader::name_hash("dk_svctest_ping")),
             Some(0x7000)
         );
     }
@@ -936,7 +931,7 @@ fn an_export_name_another_provider_published_undoes_the_load_and_keeps_the_other
 /// entry with what `init` declares and jumps to the bare entry.
 #[test]
 fn the_device_mask_in_a_hooks_entry_is_dropped() {
-    use dkneeds::keys::{name_hash, Pair, Table, HOOK_DEVICES_SHIFT};
+    use dkheader::{name_hash, Pair, Table, HOOK_DEVICES_SHIFT};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let me = provider_loader(service_file(&svc_table(), 0), svc_init())
@@ -971,7 +966,7 @@ fn the_device_mask_in_a_hooks_entry_is_dropped() {
 /// have, and `init` declares only that entry. A name whose only item is for another device is skipped (the firmware of this device has no such site).
 #[test]
 fn one_hook_name_with_an_entry_for_each_device_installs_the_entry_of_the_running_device() {
-    use dkneeds::keys::{name_hash, Pair, Table, HOOK_DEVICES_SHIFT};
+    use dkheader::{name_hash, Pair, Table, HOOK_DEVICES_SHIFT};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let me = provider_loader(service_file(&svc_table(), 0), svc_init())
@@ -1045,7 +1040,7 @@ fn one_hook_name_with_an_entry_for_each_device_installs_the_entry_of_the_running
 /// `E_FORMAT` before the installer takes a site: the packer never writes it, and which entry would win is not defined.
 #[test]
 fn two_hook_items_of_one_name_for_the_same_device_are_refused_before_a_site_is_taken() {
-    use dkneeds::keys::{name_hash, Pair, Table, HOOK_DEVICES_SHIFT};
+    use dkheader::{name_hash, Pair, Table, HOOK_DEVICES_SHIFT};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let me = provider_loader(service_file(&svc_table(), 0), svc_init())
@@ -1086,7 +1081,7 @@ fn two_hook_items_of_one_name_for_the_same_device_are_refused_before_a_site_is_t
 #[test]
 fn the_name_of_a_module_event_is_the_part_of_the_id_after_the_slash_cut_to_the_log_width() {
     let field = |id: &[u8]| {
-        let mut f = [0u8; dkneeds::NAME_LEN as usize];
+        let mut f = [0u8; dkheader::NAME_LEN as usize];
         f[..id.len()].copy_from_slice(id);
         f
     };
@@ -1154,12 +1149,7 @@ fn a_provider_refused_at_activation_is_finished_and_a_reload_loads() {
         let rec = MAX_MODULES + 1;
         let other = MAX_MODULES + 2;
         l.exports
-            .publish_with_scope(
-                other,
-                dkneeds::keys::name_hash("dk_svctest_ping"),
-                0x1234,
-                false,
-            )
+            .publish_with_scope(other, dkheader::name_hash("dk_svctest_ping"), 0x1234, false)
             .unwrap();
         assert_eq!(l.load_provider(PATH.as_ptr(), 1), E_PLAN_OWNER);
         assert!(
@@ -1219,7 +1209,7 @@ fn a_service_file_packed_for_runtime_0_11_is_refused_by_load_provider() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let packed_for = |need: u32| {
         let mut f = service_file(&svc_table(), 0);
-        put(&mut f, dkneeds::H_RUNTIME, need);
+        put(&mut f, dkheader::H_RUNTIME, need);
         seal(&mut f);
         f
     };

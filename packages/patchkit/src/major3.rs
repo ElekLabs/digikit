@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 #[derive(Debug)]
 pub struct Sections {
-    /// The keys table of the header (`dkneeds::keys`).
+    /// The keys table of the header (`dkheader::table`).
     pub keys: Vec<u8>,
     pub dsp: Vec<u8>,
     /// A stereo machine (a desc with `DESC_STEREO`): machine contract 1.2.
@@ -74,8 +74,65 @@ fn desc_flags(obj: &Dko, desc: &str) -> Result<bool> {
     Ok(w & dkmdsp::DESC_STEREO != 0)
 }
 
-/// The header table (`dkneeds::keys`) of a module for `device`: the `[uses]` counts, the machine and effect keys and the keys of the `[[record]]` entries (generic
-/// kinds), grouped by kind in the order of the kind numbers. The packer adds the needs of the linked imports.
+/// What `counts` records of each kind (`((service, kind), records)`) claim in all: the `claims` of each kind's `[[service.record]]` times its number of records, one item for each pool
+/// (owner hash, pool name hash), in the order of the pools. A kind no service declares claims nothing.
+pub fn record_claims(counts: &[((u32, u32), u32)]) -> Vec<dkheader::Claim> {
+    let mut out: Vec<dkheader::Claim> = vec![];
+    for &((service, kind), n) in counts {
+        for &(k, owner, resource, units) in dkheader::KIND_CLAIMS.iter() {
+            if (owner, k) != (service, kind) {
+                continue;
+            }
+            let add = units.saturating_mul(n);
+            match out
+                .iter_mut()
+                .find(|c| (c.owner, c.resource) == (owner, resource))
+            {
+                Some(c) => c.count = c.count.saturating_add(add),
+                None => out.push(dkheader::Claim {
+                    owner,
+                    resource,
+                    count: add,
+                }),
+            }
+        }
+    }
+    out.sort_by_key(|c| (c.owner, c.resource));
+    out.retain(|c| c.count != 0);
+    out
+}
+
+/// The claims of a module: the `[uses]` counts (`(pool, units)`) and `derived` (from its records), one item for each pool with the larger of the two, none for 0 units.
+fn merged_claims(uses: &[((u32, u32), u32)], derived: &[dkheader::Claim]) -> Vec<dkheader::Claim> {
+    let mut out: Vec<dkheader::Claim> = vec![];
+    let items = uses
+        .iter()
+        .map(|&((owner, resource), count)| dkheader::Claim {
+            owner,
+            resource,
+            count,
+        })
+        .chain(derived.iter().copied());
+    for c in items {
+        match out
+            .iter_mut()
+            .find(|o| (o.owner, o.resource) == (c.owner, c.resource))
+        {
+            Some(o) => o.count = o.count.max(c.count),
+            None => out.push(c),
+        }
+    }
+    out.retain(|c| c.count != 0);
+    out
+}
+
+/// A pool of the `fx` service as the header names it: the hashes of the owner and of the pool name (`[[service.resource]]` of services/fx).
+fn fx_pool(name: &str) -> (u32, u32) {
+    (dkheader::name_hash("fx"), dkheader::name_hash(name))
+}
+
+/// The header table (`dkheader::table`) of a module for `device`: the `[uses]` counts, the machine and effect keys and the keys of the `[[record]]` entries (generic
+/// kinds), grouped by (service, kind). The packer adds the needs of the linked imports.
 pub(crate) fn header_table(
     mf: &crate::module::Manifest,
     device: &str,
@@ -89,26 +146,27 @@ pub(crate) fn header_table(
         u32::from(u.param_rows),
         u32::from(u.page_rows),
     );
-    // the keys by kind: machines, effects, and the records of generic kinds (`[[record]]`), in the order of the kind numbers
-    let mut groups: std::collections::BTreeMap<u32, Vec<u32>> = std::collections::BTreeMap::new();
+    // the keys by (service, local kind): machines, effects, and the records of generic kinds (`[[record]]`)
+    let mut groups: std::collections::BTreeMap<(u32, u32), Vec<u32>> =
+        std::collections::BTreeMap::new();
     if !mk.is_empty() {
-        groups.insert(dkneeds::KIND_MACHINE, mk);
+        groups.insert((dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE), mk);
     }
     if !fk.is_empty() {
-        groups.insert(dkneeds::KIND_EFFECT, fk);
+        groups.insert((dkheader::SERVICE_EFFECT, dkheader::KIND_EFFECT), fk);
     }
     for r in &mf.records {
-        let kind = dkneeds::KIND_NAMES
+        let kind = dkheader::KIND_NAMES
             .iter()
-            .find(|(n, _)| *n == r.kind)
-            .map(|k| k.1)
+            .find(|(n, _, _)| *n == r.kind)
+            .map(|k| (k.1, k.2))
             .ok_or_else(|| {
                 err!(
-                    "{id}: [[record]] kind {:?} is not in [records.kinds] of sdk/sdk.toml",
+                    "{id}: [[record]] kind {:?} is not in [[service.record]] of the service manifests",
                     r.kind
                 )
             })?;
-        if !dkneeds::GENERIC_KINDS.contains(&kind) {
+        if !dkheader::GENERIC_KINDS.contains(&kind) {
             return Err(err!(
                 "{id}: [[record]] kind {:?} is not generic: its records come from builder calls",
                 r.kind
@@ -125,29 +183,41 @@ pub(crate) fn header_table(
         }
         keys.push(key);
     }
-    let key_groups: Vec<dkneeds::keys::KeyGroup> = groups
+    // a group of version 4 names the service that owns the kind and the kind local to it
+    let key_groups: Vec<dkheader::Group> = groups
         .iter()
-        .map(|(kind, keys)| dkneeds::keys::KeyGroup { kind: *kind, keys })
+        .map(|((service, kind), keys)| dkheader::Group {
+            service: *service,
+            kind: *kind,
+            keys,
+        })
         .collect();
-    let uses: Vec<dkneeds::keys::Use> = [
-        (dkneeds::RES_MACHINE_ROWS, rows.0),
-        (dkneeds::RES_PARAM_ROWS, rows.1),
-        (dkneeds::RES_PAGE_ROWS, rows.2),
-        (dkneeds::RES_RECORD_BYTES, u32::from(u.record_bytes)),
-        (dkneeds::RES_DSP_COST_VOICE, u.dsp_cost_voice),
-        (dkneeds::RES_DSP_COST_FX, u.dsp_cost_fx),
-    ]
-    .into_iter()
-    .filter(|(_, count)| *count != 0)
-    .map(|(resource, count)| dkneeds::keys::Use { resource, count })
-    .collect();
-    let table = dkneeds::keys::Table {
-        uses: &uses,
-        keys: &key_groups,
+    // the claims of the module: what its `[uses]` says (the measured pools, and the rows it counts by hand) and what its records claim (`claims` of the service's
+    // `[[service.record]]`, summed over the records); a pool counted both ways takes the larger, so a module that keeps spare rows keeps them
+    let record_counts: Vec<((u32, u32), u32)> = groups
+        .iter()
+        .map(|(kind, keys)| (*kind, keys.len() as u32))
+        .collect();
+    let claims = merged_claims(
+        &[
+            (dkheader::POOL_MACHINE_ROWS, rows.0),
+            (dkheader::POOL_PARAM_ROWS, rows.1),
+            (dkheader::POOL_PAGE_ROWS, rows.2),
+            (dkheader::POOL_RECORD_BYTES, u32::from(u.record_bytes)),
+            (dkheader::POOL_DSP_COST_VOICE, u.dsp_cost_voice),
+            (dkheader::POOL_DSP_COST_FX, u.dsp_cost_fx),
+            (fx_pool("param_rows"), u32::from(u.fx_param_rows)),
+            (fx_pool("send_rows"), u32::from(u.fx_send_rows)),
+        ],
+        &record_claims(&record_counts),
+    );
+    let table = dkheader::Table {
+        claims: &claims,
+        groups: &key_groups,
         ..Default::default()
     };
-    let mut keys = vec![0u8; dkneeds::keys::table_size(&table)];
-    dkneeds::keys::write_table(&table, &mut keys).map_err(|e| err!("{id}: header table: {e:?}"))?;
+    let mut keys = vec![0u8; dkheader::table_size(&table)];
+    dkheader::write_table(&table, &mut keys).map_err(|e| err!("{id}: header table: {e:?}"))?;
     Ok(keys)
 }
 
@@ -243,7 +313,7 @@ pub fn sections(m: &Module, name: &str, device: &str, dsp_obj: Option<&Dko>) -> 
         let desc = format!("_{c}_desc");
         require(obj, id, &what, &process, "text")?;
         require(obj, id, &what, &desc, "data")?;
-        // the routes and the defaults come from `dk_fx_routes` and the page parameters at commit; the section needs a valid pair here
+        // the routes and the defaults come from `dk_fx_set_routes` and the page parameters at commit; the section needs a valid pair here
         fxs.push(FxSpec {
             process,
             desc,
@@ -355,13 +425,103 @@ mod tests {
         }
     }
 
-    const MACHINE: &str = "[[machine]]\nid = \"foo\"\n[uses.dn2]\nmachine_rows = 1\nparam_rows = 4\npage_rows = 1\nrecord_bytes = 560\ndsp_cost_voice = 6239\n";
+    const MACHINE: &str = "[[machine]]\nid = \"foo\"\n[uses.dn2]\n\"machines.types\" = 1\n\"machines.param_rows\" = 4\n\"machines.page_rows\" = 1\n\"core.arena\" = 560\n\"machines.voice_cost\" = 6239\n";
 
     #[test]
     fn a_tool_without_tables_has_a_head_only_header_table_and_no_dsp() {
         let s = sections(&module(""), "test/m", "dn2", None).unwrap();
-        assert_eq!(s.keys.len(), dkneeds::keys::HEAD);
+        assert_eq!(s.keys.len(), dkheader::table::HEAD);
         assert!(s.dsp.is_empty());
+    }
+
+    #[test]
+    fn a_modules_claims_name_the_pool_and_its_key_groups_name_the_service() {
+        let dev = crate::devdata::all()
+            .iter()
+            .find(|d| d.digikit_id.is_some())
+            .unwrap()
+            .short
+            .clone();
+        let m = module(&format!(
+            "[uses.{dev}]\n\"machines.types\" = 1\n\"machines.param_rows\" = 4\n\"machines.page_rows\" = 1\n\"core.arena\" = 560\n\"machines.voice_cost\" = 6239\n\"fx.param_rows\" = 5\n\"fx.send_rows\" = 1\n[[record]]\nkind = \"lfo_shape\"\nid = \"a\"\n"
+        ));
+        let s = sections(&m, "test/m", &dev, None).unwrap();
+        let k = dkheader::PackageHeader::parse(&s.keys).unwrap();
+        let name = dkheader::name_hash;
+        // the rows are claims on pools of the machines service, the record bytes a claim on the core arena
+        assert_eq!(k.claim_of(name("machines"), name("types")), 1);
+        assert_eq!(k.claim_of(name("machines"), name("param_rows")), 4);
+        assert_eq!(k.claim_of(name("machines"), name("page_rows")), 1);
+        assert_eq!(k.claim_of(name("core"), name("arena")), 560);
+        assert_eq!(k.claim_of(name("machines"), name("voice_cost")), 6239);
+        // the rows of an effect module's knobs and send knobs are claims on the fx service's pools
+        assert_eq!(k.claim_of(name("fx"), name("param_rows")), 5);
+        assert_eq!(k.claim_of(name("fx"), name("send_rows")), 1);
+        // the LFO shape key is a key of the lfo service's shape kind, not of the machines service
+        let key = crate::register::record_key("test/m", "a");
+        assert!(k.provides_key(name("lfo"), dkheader::KIND_LFO_SHAPE, key));
+        assert!(!k.provides_key(name("machines"), dkheader::KIND_LFO_SHAPE, key));
+    }
+
+    /// The claims of a module are derived from its records: each kind's `claims` in the service's manifest times the number of records of the kind.
+    #[test]
+    fn the_claims_of_a_module_are_its_records_times_what_a_record_of_each_kind_claims() {
+        let name = dkheader::name_hash;
+        let c = record_claims(&[
+            ((dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE), 2),
+            ((dkheader::SERVICE_PARAM, dkheader::KIND_PARAM), 5),
+            ((dkheader::SERVICE_ACTION, dkheader::KIND_ACTION), 9),
+            ((dkheader::SERVICE_EFFECT, dkheader::KIND_EFFECT), 1),
+            ((dkheader::SERVICE_LFO_SHAPE, dkheader::KIND_LFO_SHAPE), 3),
+            ((dkheader::SERVICE_SHORTCUT, dkheader::KIND_SHORTCUT), 4),
+            ((name("nothing"), 999), 7),
+        ]);
+        let of = |service: &str, pool: &str| {
+            c.iter()
+                .find(|x| (x.owner, x.resource) == (name(service), name(pool)))
+                .map_or(0, |x| x.count)
+        };
+        assert_eq!(of("machines", "types"), 2);
+        assert_eq!(of("machines", "voice_rows"), 2);
+        assert_eq!(of("machines", "param_rows"), 5);
+        assert_eq!(of("fx", "slots"), 1);
+        assert_eq!(of("lfo", "shapes"), 3);
+        assert_eq!(of("shortcuts", "bindings"), 4);
+        // a kind that claims nothing (the action) and a kind no service declares add no item
+        assert_eq!(c.len(), 6);
+    }
+
+    /// The header table carries the derived claims; a `[uses]` count larger than the derived one is kept (spare rows), a smaller one is raised.
+    #[test]
+    fn the_header_table_takes_the_larger_of_the_uses_count_and_the_derived_claim() {
+        let name = dkheader::name_hash;
+        let dev = crate::devdata::all()
+            .iter()
+            .find(|d| d.digikit_id.is_some())
+            .unwrap()
+            .short
+            .clone();
+        let claims = |rows: u32| {
+            let table = header_table(
+                &module(&format!("[uses.{dev}]\n\"machines.types\" = {rows}\n")).manifest,
+                &dev,
+                vec![1, 2],
+                vec![3],
+            )
+            .unwrap();
+            let k = dkheader::PackageHeader::parse(&table).unwrap();
+            (
+                k.claim_of(name("machines"), name("types")),
+                k.claim_of(name("machines"), name("voice_rows")),
+                k.claim_of(name("fx"), name("slots")),
+            )
+        };
+        assert_eq!(
+            claims(1),
+            (2, 2, 1),
+            "two machines and one effect, whatever the count says"
+        );
+        assert_eq!(claims(8), (8, 2, 1), "spare rows the module keeps stay");
     }
 
     #[test]
@@ -371,7 +531,7 @@ mod tests {
         assert!(e.contains("not generic"), "{e}");
         let m = module("[[record]]\nkind = \"nothing\"\nid = \"a\"\n");
         let e = sections(&m, "test/m", "dn2", None).unwrap_err().to_string();
-        assert!(e.contains("not in [records.kinds]"), "{e}");
+        assert!(e.contains("not in [[service.record]]"), "{e}");
     }
 
     #[test]
@@ -379,8 +539,9 @@ mod tests {
         let m = module("[[record]]\nkind = \"lfo_shape\"\nid = \"ramp\"\n");
         let key = |name: &str| {
             let s = sections(&m, name, "dn2", None).unwrap();
-            let k = dkneeds::keys::Keys::parse(&s.keys).unwrap();
-            k.keys_of(dkneeds::KIND_LFO_SHAPE).collect::<Vec<_>>()
+            let k = dkheader::PackageHeader::parse(&s.keys).unwrap();
+            k.keys_of_service(dkheader::SERVICE_LFO_SHAPE, dkheader::KIND_LFO_SHAPE)
+                .collect::<Vec<_>>()
         };
         // the module id (`test/m`) feeds the key, as in `module_ids.h`: the packed name does not
         assert_eq!(
@@ -407,7 +568,7 @@ mod tests {
         let m = module(MACHINE);
         let s = sections(&m, "test/m", "dn2", Some(&obj)).unwrap();
         assert!(s.stereo);
-        let k = dkneeds::keys::Keys::parse(&s.keys).unwrap();
+        let k = dkheader::PackageHeader::parse(&s.keys).unwrap();
         assert_eq!((k.machine_rows(), k.param_rows(), k.page_rows()), (1, 4, 1));
         assert_eq!(k.record_bytes(), 560);
         assert_eq!((k.dsp_cost_voice(), k.dsp_cost_fx()), (6239, 0));
@@ -429,7 +590,7 @@ mod tests {
         let m = module(MACHINE);
         let obj = dsp_object(&["_foo_render", "_foo_note_on"], &[], &[], 0);
         let s = sections(&m, "test/m-copy", "dn2", Some(&obj)).unwrap();
-        let k = dkneeds::keys::Keys::parse(&s.keys).unwrap();
+        let k = dkheader::PackageHeader::parse(&s.keys).unwrap();
         let key = crate::register::machine_key("test/m-copy", "foo");
         assert!(k.machine_keys().eq([key]));
         assert_ne!(key, crate::register::machine_key("test/m", "foo"));
@@ -464,16 +625,17 @@ mod tests {
         let off = u32::from_be_bytes(f[0x90..0x94].try_into().unwrap()) as usize;
         let size = u32::from_be_bytes(f[0x94..0x98].try_into().unwrap()) as usize;
         // the packer adds the needs of the file: a hard need on the machines service (a file, R12-6) for the machine and page records of KEYS; the rest is the table of `sections`
-        let packed = dkneeds::keys::Keys::parse(&f[off..off + size]).unwrap();
-        let built = dkneeds::keys::Keys::parse(&s.keys).unwrap();
-        assert!(
-            packed
-                .key_groups()
-                .map(|(k, v)| (k, v.collect::<Vec<_>>()))
-                .eq(built.key_groups().map(|(k, v)| (k, v.collect::<Vec<_>>())))
-        );
-        assert!(packed.uses().eq(built.uses()));
-        let mach = dkneeds::keys::name_hash("machines");
+        let packed = dkheader::PackageHeader::parse(&f[off..off + size]).unwrap();
+        let built = dkheader::PackageHeader::parse(&s.keys).unwrap();
+        let groups = |k: &dkheader::PackageHeader| {
+            (0..k.count(dkheader::tag::KEYS))
+                .filter_map(|g| k.group_ref(g))
+                .map(|g| (g.service, g.kind, g.keys.iter().collect::<Vec<_>>()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(groups(&packed), groups(&built));
+        assert!(packed.claims().eq(built.claims()));
+        let mach = dkheader::name_hash("machines");
         assert!(
             packed.needs().any(|n| n.service == mach && n.hard),
             "a hard need on the machines service"
@@ -535,7 +697,7 @@ mod tests {
         );
         let m = module("[[machine]]\nid = \"foo\"\ndsp = \"sn\"\n");
         let s = sections(&m, "test/m", "dn2", Some(&obj)).unwrap();
-        let k = dkneeds::keys::Keys::parse(&s.keys).unwrap();
+        let k = dkheader::PackageHeader::parse(&s.keys).unwrap();
         assert!(
             k.machine_keys()
                 .eq([crate::register::machine_key("test/m", "foo")])

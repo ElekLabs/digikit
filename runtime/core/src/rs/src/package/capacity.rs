@@ -1,4 +1,5 @@
-//! `dkrt_capacity`: the entries of the CAPACITY command and the DIGIKIT menu's MEMORY page, and the limit each kind takes from the loaded services or the image.
+//! `dkrt_capacity`: the entries of the CAPACITY command and the DIGIKIT menu's MEMORY page. A kind that reports a service pool (`pool` of the kind in sdk/sdk.toml) takes its limit and
+//! used units from the resource ledger; the other kinds take them from the runtime's own figures, from a loaded service's `Describe::cap`, or from the image's `cap_<kind>` word.
 
 use crate::package::dsp;
 use crate::package::handlers::services;
@@ -27,7 +28,7 @@ unsafe fn heap_row() -> (u8, u32, u32, u32) {
     )
 }
 
-/// The value of capacity kind number `k` (the index in `CAP_KINDS`): `base` is the runtime's own row for it. A loaded service that counts the kind answers for it
+/// The value of capacity kind number `k` (the index in `CAP_KINDS`) when the ledger holds no pool for it: `base` is the runtime's own row for it. A loaded service that counts the kind answers for it
 /// and owns `used`; else the image's `cap_<kind>` info entry (an `[[info]]` of the image adapter that reserves the capacity, a pointer to a u32 limit word)
 /// gives the limit with `used` 0; else `base` (zeros for a kind with no row). The runtime names no service and no adapter: only the generic `cap_<kind>` name.
 pub(crate) unsafe fn kind_value<P: PackagePlatform>(
@@ -47,6 +48,20 @@ pub(crate) unsafe fn kind_value<P: PackagePlatform>(
     }
     // never more than the consumers' arrays hold (`ceiling` of the kind in sdk.toml)
     (kind, read_volatile(w).min(CAP_CEILING[k]), 0, 0)
+}
+
+/// The entry of capacity kind number `k` from the resource ledger: the limit and the used units of the service pool the kind reports (`CAP_POOLS` of the kind), looked up by
+/// `pool` (service hash, pool name hash). `None` for a kind with no pool, a core pool (the runtime reports its own figures) or a pool the ledger does not hold (its service is not loaded).
+pub(crate) fn ledger_value(
+    k: usize,
+    pool: impl Fn(u32, u32) -> Option<(u32, u32)>,
+) -> Option<(u8, u32, u32, u32)> {
+    use dkrt_sdk::proto::{CAP_KINDS, CAP_POOLS};
+    let (owner, name) = CAP_POOLS[k];
+    if owner == 0 || owner == dkrt_abi::plan::CORE {
+        return None;
+    }
+    pool(owner, name).map(|(limit, used)| (CAP_KINDS[k], limit, used, 0))
 }
 
 /// `dkrt_capacity(out, max)`: the entries of the CAPACITY command (one `DkrtCap` per resource, kinds in sdk/sdk.toml `[capacity.kinds]`), at most
@@ -71,8 +86,8 @@ pub unsafe extern "C" fn dkrt_capacity(out: *mut DkrtCap, max: u32) -> u32 {
     // the store: its area in KiB (0 when the card is too small for it), and what the headers say is used (a card with no header: nothing)
     let (st_total, st_used) = store::capacity();
     let (set_limit, set_used) = settings::capacity();
-    // the DSP load: the headroom and the voices of the device profile; the load is the boot plan's (the module set is fixed per session)
-    let (dsp_used, dsp_top) = crate::package::loader::planned_dsp();
+    // the DSP load: the headroom and the voices of the device profile; the load is the ledger's (the pool `core.dsp_cost`)
+    let (dsp_used, dsp_top) = crate::package::lifecycle::dsp_load();
     // the services declare their own counts (machine, voice, parameter and page rows, effect and send slots, map entries), per kind
     let table = services();
     // the values of each kind (a table, not a `match`: a jump table would put data in .text)
@@ -113,7 +128,9 @@ pub unsafe extern "C" fn dkrt_capacity(out: *mut DkrtCap, max: u32) -> u32 {
             }
             e += 1;
         }
-        v = kind_value(&crate::package::resident::platform::PLATFORM, &table, k, v);
+        v = ledger_value(k, crate::package::lifecycle::service_pool).unwrap_or_else(|| {
+            kind_value(&crate::package::resident::platform::PLATFORM, &table, k, v)
+        });
         *out.add(k) = DkrtCap {
             kind: kind as u32,
             limit: v.1,
@@ -158,6 +175,37 @@ mod tests {
                 .unwrap()
         };
         [g(CAPK_MACHINE_ROWS), g(CAPK_PARAM_ROWS), g(CAPK_PAGE_ROWS)]
+    }
+
+    /// A kind that reports a service pool takes the ledger's limit and used units; a core pool, a kind with no pool and a pool of a service that is not loaded take none.
+    #[test]
+    fn a_service_pool_kind_takes_its_figures_from_the_ledger_and_the_others_do_not() {
+        let (machines, types) = (
+            dkheader::name_hash("machines"),
+            dkheader::name_hash("types"),
+        );
+        let ask = |owner: u32, name: u32| (owner == machines && name == types).then_some((8, 3));
+        let at = |kind: u8| CAP_KINDS.iter().position(|k| *k == kind).unwrap();
+        assert_eq!(
+            ledger_value(at(CAPK_MACHINE_ROWS), ask),
+            Some((CAPK_MACHINE_ROWS, 8, 3, 0))
+        );
+        assert_eq!(
+            ledger_value(at(CAPK_ARENA), ask),
+            None,
+            "a core pool keeps the runtime's figures"
+        );
+        assert_eq!(
+            ledger_value(at(CAPK_MAP_ENTRIES), ask),
+            None,
+            "a kind with no pool"
+        );
+        assert_eq!(
+            ledger_value(at(CAPK_FX_SLOTS), ask),
+            None,
+            "fx.slots is not in the ledger"
+        );
+        assert_eq!(ledger_value(at(CAPK_MACHINE_ROWS), |_, _| None), None);
     }
 
     /// The HEAP row is the last walk's sample from the boot record (taken = total - free, largest free block), and hidden (limit 0) before the first walk.

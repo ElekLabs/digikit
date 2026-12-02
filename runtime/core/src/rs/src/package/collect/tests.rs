@@ -1,6 +1,6 @@
 use super::*;
 use crate::test_lock::LOCK;
-use dkrt_sdk::records::KIND_PARAM;
+use dkrt_sdk::records::{KIND_PARAM, SERVICE_LFO_SHAPE, SERVICE_PARAM};
 
 const KEY: u32 = 0x00ab_cd00;
 const FXID: u32 = 0x1234;
@@ -45,18 +45,30 @@ fn a_generic_record_of_an_unknown_or_a_typed_kind_is_refused_and_the_error_is_ke
     let body = [0u8; 0x100];
     // no service owns kind 999
     let mut a = Collect::new();
-    assert_eq!(a.add_record(999, body.as_ptr(), 8), E_FORMAT);
+    assert_eq!(
+        a.add_record(SERVICE_LFO_SHAPE, 999, body.as_ptr(), 8),
+        E_FORMAT
+    );
     assert_eq!(a.err, E_FORMAT);
     assert_eq!(a.ng, 0);
     // a typed kind has its builders: even with the right length it is not taken as a generic record
     let mut b = Collect::new();
-    assert_eq!(b.add_record(KIND_PARAM, body.as_ptr(), 0x50 - 8), E_FORMAT);
+    assert_eq!(
+        b.add_record(SERVICE_PARAM, KIND_PARAM, body.as_ptr(), 0x50 - 8),
+        E_FORMAT
+    );
     assert_eq!(b.ng, 0);
     // without an active collection the import refuses and changes nothing
     unsafe {
         end();
         assert_eq!(
-            dk_record_add(core::ptr::null_mut(), KIND_PARAM, body.as_ptr(), 8),
+            dk_record_add(
+                core::ptr::null_mut(),
+                SERVICE_PARAM,
+                KIND_PARAM,
+                body.as_ptr(),
+                8
+            ),
             E_CONTEXT
         );
     }
@@ -70,7 +82,7 @@ fn a_header_table_of_runtime_0_7_or_none_is_a_contract_error_and_a_damaged_one_a
     assert_eq!(KeysCopy::from_bytes(&old).err(), Some(E_CONTRACT));
     // the current table: rows from USES, keys from KEYS
     let mut t = [0u8; 128];
-    let n = dkneeds::keys::write_keys((2, 5, 1), 0, &[0x100, 0x200], &[7], &mut t).unwrap();
+    let n = dkheader::write_keys((2, 5, 1), 0, &[0x100, 0x200], &[7], &mut t).unwrap();
     let k = KeysCopy::from_bytes(&t[..n]).unwrap();
     assert_eq!(
         (k.machine_rows, k.param_rows, k.page_rows, k.nm, k.nf),
@@ -83,7 +95,7 @@ fn a_header_table_of_runtime_0_7_or_none_is_a_contract_error_and_a_damaged_one_a
 
 #[test]
 fn what_init_declared_must_be_what_the_header_table_carries() {
-    use dkneeds::keys::{write_table, KindDecl, Pair, Slot, Table};
+    use dkheader::{write_table, KindDecl, Pair, Slot, Table};
     // a header table with one kind (kind 90, 24 bytes, handler at image offset 0x40), one slot (entry 0x60) and one export
     let t = Table {
         kinds: &[KindDecl {
@@ -205,7 +217,7 @@ fn a_service_file_declares_one_row_in_init_and_only_there() {
 #[test]
 fn a_patch_is_declared_in_init_with_a_length_that_fits_its_value_and_matches_a_hooks_item_with_the_patch_entry(
 ) {
-    use dkneeds::keys::HOOK_ENTRY_PATCH;
+    use dkheader::HOOK_ENTRY_PATCH;
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let base = 0x4100_0000;
     unsafe {
@@ -276,12 +288,22 @@ fn the_generic_records_are_appended_to_the_block_the_services_write_in_the_order
     let mut shape = std::vec![0u8; LEN_LFO_SHAPE as usize - 8];
     shape[3] = 7;
     assert_eq!(
-        c.add_record(KIND_LFO_SHAPE, shape.as_ptr(), shape.len() as u32),
+        c.add_record(
+            SERVICE_LFO_SHAPE,
+            KIND_LFO_SHAPE,
+            shape.as_ptr(),
+            shape.len() as u32
+        ),
         OK
     );
     shape[3] = 9;
     assert_eq!(
-        c.add_record(KIND_LFO_SHAPE, shape.as_ptr(), shape.len() as u32),
+        c.add_record(
+            SERVICE_LFO_SHAPE,
+            KIND_LFO_SHAPE,
+            shape.as_ptr(),
+            shape.len() as u32
+        ),
         OK
     );
     let mut measured = RecordSink::measure();
@@ -299,8 +321,15 @@ fn the_generic_records_are_appended_to_the_block_the_services_write_in_the_order
         "the pass that writes sizes what the pass that measures counted"
     );
     let at = RecordSink::HEADER;
-    assert_eq!(&buf[at..at + 4], &KIND_LFO_SHAPE.to_be_bytes());
-    assert_eq!(&buf[at + 4..at + 8], &LEN_LFO_SHAPE.to_be_bytes());
+    // the head of version 2: the service that owns the kind, then the local kind and the length of the record
+    assert_eq!(
+        &buf[at..at + 4],
+        &dkrt_sdk::records::SERVICE_LFO_SHAPE.to_be_bytes()
+    );
+    assert_eq!(
+        &buf[at + 4..at + 8],
+        &(KIND_LFO_SHAPE << 16 | LEN_LFO_SHAPE).to_be_bytes()
+    );
     assert_eq!(buf[at + 8 + 3], 7);
     assert_eq!(buf[at + LEN_LFO_SHAPE as usize + 8 + 3], 9);
 }
@@ -309,7 +338,7 @@ fn the_generic_records_are_appended_to_the_block_the_services_write_in_the_order
 /// the device it runs on.
 #[test]
 fn a_plain_hook_declaration_matches_the_entry_of_the_table_for_its_own_device() {
-    use dkneeds::keys::HOOK_DEVICES_SHIFT;
+    use dkheader::HOOK_DEVICES_SHIFT;
     let base = 0x1000;
     // the table: one name with an entry for each of two devices (ids 1 and 2), a hook of the first only, a hook for every device
     let table = |device: u32| {
@@ -377,7 +406,7 @@ fn a_plain_hook_declaration_matches_the_entry_of_the_table_for_its_own_device() 
 /// More items set aside than `KeysCopy::FOREIGN_MAX` are refused with `E_PLAN_FIT`: the comparison is never made with the part that did not fit dropped.
 #[test]
 fn overflowing_the_set_aside_items_is_refused() {
-    use dkneeds::keys::HOOK_DEVICES_SHIFT;
+    use dkheader::HOOK_DEVICES_SHIFT;
     let make = |hooks: u32| {
         let mut k = KeysCopy::empty();
         for h in 0..hooks {

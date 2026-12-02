@@ -223,7 +223,7 @@ struct AdapterPeerAudio {
     param_slots: Vec<u64>,
 }
 
-/// The payload header of a peer voice (`dkneeds::peer_voice::HEADER_BYTES`) that precedes the code in a voice slot.
+/// The payload header of a peer voice (`dkheader::peer_voice::HEADER_BYTES`) that precedes the code in a voice slot.
 const PEER_VOICE_HEADER_BYTES: u64 = 56;
 
 impl AdapterPeerAudio {
@@ -413,6 +413,12 @@ struct Limits {
     /// Added LFO wave numbers (`core/lfo-table`); absent: 0 (a device whose LFO has no table to extend).
     #[serde(default)]
     lfo_waves: u64,
+    /// Rows of the platform table `machine_types` from the first run-time type (`core/rows`); absent: 0 (no such table).
+    #[serde(default)]
+    machine_type_rows: u64,
+    /// Key bindings of all modules together in the shortcuts service (a pool of its manifest); absent: 0.
+    #[serde(default)]
+    shortcut_bindings: u64,
 }
 #[derive(Deserialize)]
 struct Dev {
@@ -786,6 +792,7 @@ struct LimitsF {
     param_rows: u64,
     page_rows: u64,
     lfo_waves: u64,
+    machine_type_rows: u64,
 }
 #[derive(Debug)]
 struct BoardF {
@@ -1023,6 +1030,7 @@ impl Facts {
                             param_rows: l.param_rows,
                             page_rows: l.page_rows,
                             lfo_waves: l.lfo_waves,
+                            machine_type_rows: l.machine_type_rows,
                         },
                         adapter,
                         sample_pool,
@@ -1109,6 +1117,12 @@ fn check_limits(
         ("param_rows", l.param_rows, max.param_rows),
         ("page_rows", l.page_rows, max.page_rows),
         ("machine_rows", l.machine_rows, max.machine_rows),
+        (
+            "shortcut_bindings",
+            l.shortcut_bindings,
+            max.shortcut_bindings,
+        ),
+        ("lfo_waves", l.lfo_waves, max.lfo_waves),
         ("stage_bytes", l.stage_bytes, max.stage_bytes),
         (
             "[digikit] dsp_area_bytes",
@@ -1978,6 +1992,12 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "{dev}: [limits] machine_rows (or the [rows] reservation of a device without a DSP) is {have}, but core/rows types.toml reserves {n} run-time machine types (dynamic_first ..= last)"
         ));
     }
+    if has_types && e.limits.machine_type_rows < n {
+        return Err(err!(
+            "{dev}: [limits] machine_type_rows is {}, below the {n} run-time machine types of core/rows types.toml",
+            e.limits.machine_type_rows
+        ));
+    }
     let name_word = k
         .name
         .bytes()
@@ -2036,6 +2056,11 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "DYN_TYPES",
             n,
             "run-time machine types; core/rows reserves one machine row and core/dyndsp one voice row for each",
+        ),
+        c(
+            "MACHINE_TYPE_ROWS",
+            e.limits.machine_type_rows,
+            "[limits] machine_type_rows (rows of the platform table machine_types from the first run-time type; the types behind DYN_TYPES are gap rows)",
         ),
         c(
             "CONSOLE_UART_BASE",
@@ -2860,6 +2885,52 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
         "\n/// The `[capabilities] dsp` word of each device file, by device id (`DspKind::of`). Kept beside the profiles, outside the service ABI files.\npub const DSP_KINDS: [(u32, DspKind); {}] =\n    [{}];",
         kinds.len(),
         kinds.join(", ")
+    );
+    // the profile keys of each device (`profile:<key>` limits of the services' pools), by the hash of the key
+    let values = crate::devdata::profile_values();
+    let mut limit_names = vec![];
+    for (dev, e) in &facts.docs {
+        let Some((_, keys)) = values.iter().find(|(short, _)| short == dev) else {
+            continue;
+        };
+        let mut items: Vec<(u32, u64)> = keys
+            .iter()
+            .map(|(k, v)| (dkheader::name_hash(k), *v))
+            .collect();
+        items.sort();
+        let up = dev.to_uppercase();
+        let _ = writeln!(
+            s,
+            "\n/// `{dev}`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.\npub const LIMITS_{up}: [(u32, u32); {}] = [",
+            items.len()
+        );
+        for (h, v) in items {
+            let _ = writeln!(s, "    ({}, {v}),", hex(h as i64));
+        }
+        let _ = writeln!(s, "];");
+        limit_names.push((e.digikit.id, up));
+    }
+    // laid out as rustfmt does: one line when it fits in 100 columns, else the list on a line of its own
+    let decl = format!(
+        "const LIMIT_TABLES: [(u32, &[(u32, u32)]); {}] =",
+        limit_names.len()
+    );
+    let list = format!(
+        "[{}];",
+        limit_names
+            .iter()
+            .map(|(id, up)| format!("({id}, &LIMITS_{up})"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let table = if decl.len() + 1 + list.len() <= 100 {
+        format!("{decl} {list}")
+    } else {
+        format!("{decl}\n    {list}")
+    };
+    let _ = writeln!(
+        s,
+        "\n/// The profile limits of the device with runtime id `id` (`LIMITS_<DEV>`); empty for a device the files do not list.\npub fn limits(id: u32) -> &'static [(u32, u32)] {{\n    let mut i = 0;\n    while i < LIMIT_TABLES.len() {{\n        if LIMIT_TABLES[i].0 == id {{\n            return LIMIT_TABLES[i].1;\n        }}\n        i += 1;\n    }}\n    &[]\n}}\n\n{table}"
     );
     let peer_types = facts
         .docs

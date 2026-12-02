@@ -2,6 +2,7 @@
 // files the user imported. Transfer sees `TransferLibrary`: a list of files and their bytes. A repository module or package is listed from its manifest
 // (`LibraryFile.uncompiled`: no packing, no compiling) and compiled for the device when `read` is asked for it, which the install does for the ticked
 // modules only; the services and port files come from the repository's library as before.
+import type { HeaderReader } from '../modules/header-reader.ts';
 import type { BlobStore } from '../blob-store.ts';
 import {
   createImportedPageLoader,
@@ -38,6 +39,8 @@ export interface ModulesTransferDeps {
   /** The `.dkmod` reader, the needs reader and the compiler; no compiler where the toolchain is not available. Asked once, at the first use; `note` shows a line in the list's progress text (the compiler waiting for the toolchain build). */
   load: (note: (text: string | undefined) => void) => Promise<{
     dkmod: DkmodReader & { page?(bytes: Uint8Array): Uint8Array };
+    /** The header decoder (`DkNeeds`). */
+    headers: HeaderReader;
     needsOf?: (file: Uint8Array) => Needs | null;
     compiler?: CompilerProvider;
   }>;
@@ -92,7 +95,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   const start = () => {
     ready ??= (async () => {
       base = await deps.base();
-      const { dkmod, needsOf, compiler } = await deps.load(say);
+      const { dkmod, headers, needsOf, compiler } = await deps.load(say);
       const sources: LibrarySource[] = [];
       if (base) {
         const repo = transferLibrarySource('repo', base);
@@ -116,6 +119,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
         sources,
         blobs: deps.blobs,
         dkmod,
+        headers,
         refuseKnown: { devices: deps.devices },
         ...(deps.keepMap ? { keepMap: deps.keepMap } : {}),
         ...(compiler ? { compiler } : {}),

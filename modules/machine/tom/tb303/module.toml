@@ -33,14 +33,13 @@ sources = ["src/dsp/tb303.s"]
 place = "dsp.l2"
 
 [uses.dt2]
-machine_rows = 1
-param_rows = 6
-page_rows = 0
-record_bytes = 604
-dsp_cost_voice = 8037
+"machines.param_rows" = 6
+"machines.page_rows" = 0
+"core.arena" = 604
+"machines.voice_cost" = 8037
 
 [uses.dn2]
-machine_rows = 8
-param_rows = 16
-page_rows = 8
-record_bytes = 0
+"machines.types" = 8
+"machines.param_rows" = 16
+"machines.page_rows" = 8
+"core.arena" = 0

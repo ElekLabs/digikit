@@ -3,7 +3,7 @@ use super::pending_watch::PendingWatch;
 use super::reload_state::ReloadState;
 use super::session::Handle;
 use super::RtTrace;
-use super::{RtHost, RtInstallers, RtLinker, RtManifest, RtPlacer, Session};
+use super::{RtInstallers, RtLinker, RtManifest, RtPackageCode, RtPackageMemory, Session};
 use crate::package::admission::Admission;
 use crate::package::dsp;
 use crate::package::handlers::ServiceTable;
@@ -14,7 +14,10 @@ use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::MAX_MODULES;
-use dkrt_lifecycle::{LifecycleError, PackageManager, Phase, Refusal, Report, Step, Trace, Traced};
+use dkrt_fit::ledger::Owner;
+use dkrt_lifecycle::{
+    LifecycleError, OperationReport, PackageManager, Phase, Refusal, Step, Trace, TracedSeam,
+};
 use dkrt_sdk::sel::Record;
 use dkrt_sdk::*;
 
@@ -25,10 +28,10 @@ const ATTACH_PASSES: u32 = 6000;
 /// The package manager of the runtime over its seams.
 pub type Manager<P, M, R> = PackageManager<
     RtManifest<P, M, R>,
-    Traced<RtPlacer<P, M, R>, RtTrace<P, M, R>>,
-    Traced<RtLinker<P, M, R>, RtTrace<P, M, R>>,
-    Traced<RtInstallers<P, M, R>, RtTrace<P, M, R>>,
-    Traced<RtHost<P, M, R>, RtTrace<P, M, R>>,
+    TracedSeam<RtPackageMemory<P, M, R>, RtTrace<P, M, R>>,
+    TracedSeam<RtLinker<P, M, R>, RtTrace<P, M, R>>,
+    TracedSeam<RtInstallers<P, M, R>, RtTrace<P, M, R>>,
+    TracedSeam<RtPackageCode<P, M, R>, RtTrace<P, M, R>>,
 >;
 
 /// The runtime's package lifecycle: the session the seams share and the manager over them. It lives for the whole run: the boot brings the selection up through it, the live job loads,
@@ -221,22 +224,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// As for `init`; the boot hook's task, once per boot, after `read_tables` and `loader::find_providers`.
     #[inline(never)]
     pub unsafe fn boot(&mut self, rec: &Record) {
-        let mut caps = [DkrtCap {
-            kind: 0,
-            limit: 0,
-            used: 0,
-            largest: 0,
-        }; CAP_MAX];
-        let n = crate::package::loader::boot_caps(&mut caps);
-        self.boot_with(rec, &caps[..n]);
-    }
-
-    /// `boot` against the capacity `caps` (`loader::boot_caps`): the host tests give the capacity of the device they boot.
-    ///
-    /// # Safety
-    /// As for `boot`.
-    #[inline(never)]
-    pub unsafe fn boot_with(&mut self, rec: &Record, caps: &[DkrtCap]) {
         let count = (rec.count as usize).min(SEL_MAX);
         let mut paths = [None; MAX_MODULES];
         for k in 0..count.min(MAX_MODULES) {
@@ -245,7 +232,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let op = self.next_op();
         self.enter_op(op);
         let init = self.init(&paths, count);
-        self.session.begin_boot(caps, count);
+        self.session.begin_boot(count);
         for k in 0..count {
             crate::package::resident::boot::note_boot_path(k, rec.paths[k].as_ptr());
         }
@@ -262,7 +249,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             let id = PackageId((MAX_MODULES + j) as u8);
             if !l
                 .package_table(id)
-                .is_some_and(|t| dkneeds::keys::Keys::parse(t).is_ok())
+                .is_some_and(|t| dkheader::PackageHeader::parse(t).is_ok())
             {
                 roots[n] = id;
                 n += 1;
@@ -319,14 +306,23 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         } else {
             id
         };
-        verdict_of(why, self.session.reason(id), self.provided_name(service))
+        verdict_of(
+            why,
+            self.session.reason(id),
+            self.provided_name(service),
+            |p| self.provided_name(p),
+        )
     }
 
     /// The boot record and the log from what the manager did.
     #[inline(never)]
-    unsafe fn report_boot(&mut self, rec: &Record, report: Result<Report, LifecycleError>) {
+    unsafe fn report_boot(
+        &mut self,
+        rec: &Record,
+        report: Result<OperationReport, LifecycleError>,
+    ) {
         let count = (rec.count as usize).min(SEL_MAX);
-        let empty = Report::default();
+        let empty = OperationReport::default();
         let (report, failed) = match &report {
             Ok(r) => (r, None),
             Err(e) => (&empty, Some(*e)),
@@ -494,27 +490,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// Load the file at `path` into selection index `k` as module record `k` (`Loader::live_prepare`, then `PackageManager::load`). `OK`, `LOADING` (the DSP part follows), or the
     /// refusal in the loader's codes.
     pub unsafe fn live_load(&mut self, k: usize, path: *const u8) -> i32 {
-        let mut caps = [DkrtCap {
-            kind: 0,
-            limit: 0,
-            used: 0,
-            largest: 0,
-        }; CAP_MAX];
-        let n = crate::package::loader::live_capacity(
-            &mut caps,
-            (0, 0),
-            crate::package::loader::dkrt_capacity_into,
-        );
-        self.live_load_with(k, path, &caps[..n])
-    }
-
-    /// `live_load` against the live capacity `caps` (`loader::live_capacity`): the host tests give the capacity of the device they boot.
-    pub unsafe fn live_load_with(&mut self, k: usize, path: *const u8, caps: &[DkrtCap]) -> i32 {
         let r = self.loader().live_prepare(k, path);
         if r != OK {
             return r;
         }
-        let r = self.load_prepared(k, path, caps);
+        let r = self.load_prepared(k, path);
         if r != OK && r != LOADING {
             // the acceptance of the index goes and no free record keeps it
             self.loader().retire_index(k);
@@ -524,35 +504,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
     /// Load the new file of a reload into record `rec`, which `unload` took down (`Loader::reload_prepare`, then `PackageManager::load`).
     pub unsafe fn reload_load(&mut self, rec: usize, path: *const u8) -> i32 {
-        let mut caps = [DkrtCap {
-            kind: 0,
-            limit: 0,
-            used: 0,
-            largest: 0,
-        }; CAP_MAX];
-        let n = crate::package::loader::live_capacity(
-            &mut caps,
-            (0, 0),
-            crate::package::loader::dkrt_capacity_into,
-        );
-        self.reload_load_with(rec, path, &caps[..n])
-    }
-
-    /// `reload_load` against the live capacity `caps` (the old module's own blocks are given back already: it was taken down before).
-    pub unsafe fn reload_load_with(
-        &mut self,
-        rec: usize,
-        path: *const u8,
-        caps: &[DkrtCap],
-    ) -> i32 {
         let r = self.loader().reload_prepare(rec, path);
         if r != OK {
             return r;
         }
-        self.load_prepared(rec, path, caps)
+        self.load_prepared(rec, path)
     }
 
-    unsafe fn load_prepared(&mut self, rec: usize, path: *const u8, caps: &[DkrtCap]) -> i32 {
+    unsafe fn load_prepared(&mut self, rec: usize, path: *const u8) -> i32 {
         let id = PackageId(rec as u8);
         self.session.modules[rec] = path;
         self.session.outcome[rec] = super::session::Outcome::NONE;
@@ -561,8 +520,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let Some(m) = self.mgr() else {
             return E_NOT_FOUND;
         };
-        // the rules of the core judge the module against the live set: the capacity as the live check counts it, and every live module has taken its share
-        self.session.admission = Admission::new(caps);
+        // the rules of the core judge the module against the live set: every live module has taken its keys
+        self.session.admission = Admission::new();
         l.seed_live(&mut self.session.admission, rec);
         self.session.reasons[rec] = None;
         self.session.admitted[rec] = false;
@@ -612,7 +571,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     }
 
     /// One retry of the pending take-down that logs nothing itself (the loader runs it as a quiet operation: the seams and the gate log nothing): a note says when the wait starts or changes and when it ends.
-    unsafe fn retry_quietly(&mut self, m: &mut Manager<P, M, R>) -> Result<Report, LifecycleError> {
+    unsafe fn retry_quietly(
+        &mut self,
+        m: &mut Manager<P, M, R>,
+    ) -> Result<OperationReport, LifecycleError> {
         let Some(package) = m.restore_pending() else {
             return m.retry_pending();
         };
@@ -641,13 +603,18 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     }
 
     /// The modules `report` took down are marked taken down (`E_MISSING`) in the boot record; whether every one's memory is back.
-    unsafe fn settle_down(&mut self, id: PackageId, report: &Report) -> bool {
+    unsafe fn settle_down(&mut self, id: PackageId, report: &OperationReport) -> bool {
         self.settle_down_once(id, report, &mut 0)
     }
 
     /// `settle_down` for several refusals of one report: `done` holds the consumers already settled (bit n for module n), so a consumer in the `taken_down` list of every refusal is
     /// dropped once, not once per refused package (a second drop of a `Dropped` processor job would not be reclaimed).
-    unsafe fn settle_down_once(&mut self, id: PackageId, report: &Report, done: &mut u32) -> bool {
+    unsafe fn settle_down_once(
+        &mut self,
+        id: PackageId,
+        report: &OperationReport,
+        done: &mut u32,
+    ) -> bool {
         let mut reclaimed = true;
         for &d in report.taken_down().as_slice() {
             reclaimed &= !self.session.retained(d);
@@ -806,6 +773,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// package's closure down through the manager (`take_down_dsp`) before the loader tells the boot record and starts the next load. After a permanent failure or the `GUARD_TICKS`
     /// timeout `dsp_down` is cleared while the manager keeps its pending take-down and retries it silently (acceptable: the retained state ends the session).
     pub unsafe fn dsp_step(&mut self, l: ServiceTable) {
+        // the reader clock counts this pass, then the tables free the rows that are idle: before the manager's step, so a take-down that waits for them can end in it
+        if let Some(t) = crate::package::tables::get() {
+            t.clock().pass();
+            t.sweep();
+        }
         self.step_attaches();
         if let Some(m) = self.mgr() {
             // a take-down that another path ended leaves no stale wait behind
@@ -884,8 +856,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 }
 
 /// The verdict the module states show for a package the manager refused for `why`: the planner's reasons for a refusal that is the graph's or the rules of the core's, none for a
-/// failure of a step (its code is its result). `admission` is why the rules of the core refused the package, `service` the name hash of the service a need refused.
-pub(crate) fn verdict_of(why: &LifecycleError, admission: Option<Reason>, service: u32) -> Verdict {
+/// failure of a step (its code is its result). `admission` is why the rules of the core refused the package, `service` the name hash of the service a need refused, `named` the name hash of
+/// the service a package provides (0: none): the service of a `Short` is the owner of a service pool, or the holder of a platform pool.
+pub(crate) fn verdict_of(
+    why: &LifecycleError,
+    admission: Option<Reason>,
+    service: u32,
+    named: impl Fn(PackageId) -> u32,
+) -> Verdict {
     // if-let chains, not a `match`: a dense match becomes a PC-relative jump table, which is not ColdFire code
     if let LifecycleError::Graph(Refusal::Unmet { service, .. }) = *why {
         Verdict::Refused(Reason::NeedMissing(service))
@@ -894,7 +872,16 @@ pub(crate) fn verdict_of(why: &LifecycleError, admission: Option<Reason>, servic
     } else if let LifecycleError::Graph(Refusal::Cycle { .. }) = *why {
         Verdict::Refused(Reason::NeedMissing(0))
     } else if let LifecycleError::Graph(Refusal::DuplicateService { service, .. }) = *why {
-        Verdict::Refused(Reason::DuplicateOwner(service))
+        // the name is held by the first provider: the one place of `core.services`
+        Verdict::Refused(Reason::Short(service, dkrt_abi::plan::POOL_SERVICES))
+    } else if let LifecycleError::Short { short, .. } = *why {
+        let pool = short.pool();
+        let holder = match pool.owner() {
+            Owner::Package(o) => Some(o),
+            Owner::Core => short.holder(),
+        };
+        let service = holder.map_or(dkheader::name_hash("core"), |o| named(PackageId(o.0)));
+        Verdict::Refused(Reason::Short(service, pool.name()))
     } else if let LifecycleError::Admission { .. } = *why {
         admission.map_or(Verdict::Accepted, Verdict::Refused)
     } else if let LifecycleError::NeedRefused { .. } = *why {
@@ -936,6 +923,8 @@ mod device {
 
     /// Start the lifecycle in its place and run the boot's load (once per boot).
     pub unsafe fn boot(rec: &Record) {
+        // the platform tables of the image (its descriptors) are bound before the first service starts; an image without them, or a descriptor that is refused, leaves every table verb at `E_MISSING`
+        let _ = crate::package::tables::boot();
         start(crate::package::loader::real());
         if let Some(rt) = get() {
             rt.boot(rec);
@@ -1099,7 +1088,7 @@ mod tests {
     #[test]
     fn the_graphs_refusals_are_the_planners_verdicts() {
         let p = PackageId(1);
-        let graph = |r| verdict_of(&LifecycleError::Graph(r), None, 0);
+        let graph = |r| verdict_of(&LifecycleError::Graph(r), None, 0, |_| 0);
         assert_eq!(
             graph(Refusal::Unmet {
                 package: p,
@@ -1118,13 +1107,13 @@ mod tests {
             graph(Refusal::Cycle { package: p }),
             Verdict::Refused(Reason::NeedMissing(0))
         );
-        // a second provider of one service: the planner's `DuplicateOwner` with the service's hash
+        // a second provider of one service: `Short` of the one place of `core.services`, which the first provider holds
         assert_eq!(
             graph(Refusal::DuplicateService {
                 package: p,
                 service: 7
             }),
-            Verdict::Refused(Reason::DuplicateOwner(7))
+            Verdict::Refused(Reason::Short(7, dkrt_abi::plan::POOL_SERVICES))
         );
         assert_eq!(
             graph(Refusal::DuplicateService {
@@ -1132,7 +1121,7 @@ mod tests {
                 service: 7
             })
             .result(),
-            E_PLAN_OWNER
+            E_PLAN_FIT
         );
     }
 }

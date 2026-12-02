@@ -47,7 +47,13 @@ fn run(file: &str, lib: &Library, ids: &[&str]) -> Option<patchkit::Result<Appli
     ))
 }
 
-/// Memory of the patched MAIN OS: the image plus the segment chain behind it.
+/// A `[limits]` key of the device that owns the image (`devices/*.toml`, the file the patch reads); `rows_limit_<key>` is the `[rows] reservation` value of that key.
+fn device_limit(raw: &[u8], key: &str) -> u32 {
+    let device = patchkit::devdata::by_syx_id(Firmware::parse(raw).unwrap().device_id).unwrap();
+    device.limit_of(key).unwrap() as u32
+}
+
+/// Memory of the patched MAIN OS: the image plus the segment chain behind it (a fill record is a segment of the rows the loader builds).
 struct Main {
     data: Vec<u8>,
     base: u32,
@@ -59,7 +65,7 @@ impl Main {
         let fw = Firmware::parse(syx).unwrap();
         let s = fw.section(3).unwrap();
         let data = s.data.clone();
-        let mut segs = vec![];
+        let mut segs: Vec<(u32, Vec<u8>)> = vec![];
         let mut at = stock_len;
         loop {
             let len = u32::from_be_bytes(data[at..at + 4].try_into().unwrap());
@@ -67,6 +73,17 @@ impl Main {
                 break;
             }
             let dest = u32::from_be_bytes(data[at + 4..at + 8].try_into().unwrap());
+            if len == patchkit::boot_fill::FILL_MARK {
+                // the loader builds the hole at `dest` from the row before it
+                let row = u32::from_be_bytes(data[at + 8..at + 12].try_into().unwrap()) as usize;
+                let bytes = u32::from_be_bytes(data[at + 12..at + 16].try_into().unwrap()) as usize;
+                let (d, p) = segs.last().unwrap();
+                assert_eq!(d + p.len() as u32, dest, "the hole follows its segment");
+                let src: Vec<u8> = p[p.len() - row..].to_vec();
+                segs.push((dest, src.iter().copied().cycle().take(bytes).collect()));
+                at += 16;
+                continue;
+            }
             segs.push((dest, data[at + 12..at + 12 + len as usize].to_vec()));
             at += 12 + len as usize;
         }
@@ -204,6 +221,43 @@ fn the_image_keeps_only_the_machine_hooks_that_stay_in_it() {
                 .and_then(|d| d.limit_of("machine_rows"))
                 .unwrap()
         );
+        // the page rows' name and title are std::string pointers: a free row and the gap row point at a static empty rep (refcount -1), never at a bare NUL that
+        // is the row's own next words; the runtime's free page row writes the same rep
+        let pages = reg(&p, "pages");
+        let main = Main::new(
+            &a.syx,
+            Firmware::parse(&image(file).unwrap())
+                .unwrap()
+                .section(3)
+                .unwrap()
+                .data
+                .len(),
+        );
+        let gap = pages["gaps"].as_array().map_or(0, |g| g.len()) as u64;
+        let gap_row = pages["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == "gpg")
+            .map(|e| e["index"].as_u64().unwrap())
+            .unwrap_or_else(|| panic!("{file}: no gap row of the page rows ({gap} gaps)"));
+        let first = pages["first"].as_u64().unwrap();
+        let stride = pages["row_size"].as_u64().unwrap();
+        let row = pages["addr"].as_u64().unwrap() + (gap_row - first) * stride;
+        for (name, off) in [("name", 0u64), ("title", 4)] {
+            let ptr = main.u32s((row + off) as u32, 1)[0];
+            let rep = main.u32s(ptr - 12, 3);
+            assert_eq!(
+                rep,
+                [0, 0, 0xffff_ffff],
+                "{file}: the gap row's {name} is not a static empty rep"
+            );
+            assert_eq!(
+                main.read(ptr, 1),
+                [0],
+                "{file}: the gap row's {name} is not empty"
+            );
+        }
         // no DSP selector table and no per-type byte on the Digitone II
         assert!(
             p["sections"]

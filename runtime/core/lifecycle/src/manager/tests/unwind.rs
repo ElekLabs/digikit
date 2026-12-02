@@ -5,10 +5,10 @@ use crate::State;
 use dkrt_abi::provider::Limit;
 use dkrt_fit::ledger::LedgerError;
 use dkrt_sdk::E_MISSING;
-use Call::*;
+use SeamCall::*;
 
 /// `ref` (1) is up; the log is cleared; loading `a` (2) fails with `fault`.
-fn load_a_failing(fault: Call) -> (Vec<Call>, FakeManager, LifecycleError) {
+fn load_a_failing(fault: SeamCall) -> (Vec<SeamCall>, FakeManager, LifecycleError) {
     let (mut pm, probe) = world(&[reference(), user(2)]);
     pm.boot(&[id(1)]).unwrap();
     probe.clear();
@@ -304,7 +304,7 @@ fn a_claim_that_fails_releases_what_the_package_took() {
 #[test]
 fn a_start_that_declares_other_pools_than_the_header_is_refused_and_unwound() {
     let (mut pm, probe) = world(&[reference()]);
-    pm.host.declares(id(1), std::vec![(7, Limit::Fixed(4))]);
+    pm.host.declares(id(1), std::vec![(7, Limit::Init)]);
     assert_eq!(
         err(pm.load(id(1))),
         LifecycleError::Declaration { package: id(1) }
@@ -369,4 +369,38 @@ fn activate_fails_after_install_so_the_entries_are_restored_and_nothing_was_atta
     );
     assert_eq!(e, failed(State::Activated));
     assert_clean(&pm);
+}
+
+#[test]
+fn a_service_that_declares_no_header_pool_loads_and_one_that_declares_one_is_refused() {
+    // the header pools (number, profile, table) come from the header: `start` declares only the pools whose limit it gives
+    let (mut pm, _) = world(&[reference()]);
+    pm.load(id(1)).unwrap();
+
+    let (mut pm, _) = world(&[reference()]);
+    let slots = dkheader::name_hash("slots");
+    pm.host.declares(id(1), std::vec![(slots, Limit::Fixed(4))]);
+    assert_eq!(
+        err(pm.load(id(1))),
+        LifecycleError::Declaration { package: id(1) }
+    );
+}
+
+#[test]
+fn an_init_pool_must_be_declared_by_start_by_name_whatever_its_limit() {
+    let init = || Pkg::service(1, "ref", V1).init_resource("late", 0);
+    let (mut pm, _) = world(&[init()]);
+    pm.load(id(1)).unwrap();
+
+    let (mut pm, _) = world(&[init()]);
+    pm.host.declares(id(1), std::vec![]);
+    assert_eq!(
+        err(pm.load(id(1))),
+        LifecycleError::Declaration { package: id(1) }
+    );
+
+    let (mut pm, _) = world(&[init()]);
+    let late = dkheader::name_hash("late");
+    pm.host.declares(id(1), std::vec![(late, Limit::Fixed(9))]);
+    pm.load(id(1)).unwrap();
 }

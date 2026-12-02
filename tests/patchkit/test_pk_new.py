@@ -9,8 +9,8 @@ from tools.patchkit import pk_new
 EXPECTED_TYPE = {
     "machine": "machine",
     "fx": "fx",
-    "tool": "service",
-    "lfo-shape": "service",
+    "tool": "tool",
+    "lfo-shape": "lfo-shape",
 }
 
 

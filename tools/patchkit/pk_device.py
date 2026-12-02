@@ -146,10 +146,10 @@ def limits(short: str) -> Limits:
 
 
 def shared_limits() -> Limits:
-    """The limits every digikit device agrees on, except the per-device ones (`dsp_area_bytes`, `fx_slots`, `page_rows`), which are
-    taken from the first DSP device. Raises when a shared limit differs: the runtime is one image for all devices. The module count and
-    the arena and staging sizes are the runtime's static arrays and are checked on every runtime target; the machine and parameter rows
-    exist only where there is a DSP, and are checked on those."""
+    """The limits every digikit device agrees on, except the per-device ones (`dsp_area_bytes`, `fx_slots`, `page_rows`, `param_rows`, `machine_type_rows`),
+    which are taken from the first DSP device and must be read with `limits(device)` for the device at hand. Raises when a shared limit differs: the
+    runtime is one image for all devices. The module count and the arena and staging sizes are the runtime's static arrays and are checked on every
+    runtime target; the machine rows exist only where there is a DSP, and are checked on those."""
     dsp = dsp_devices()
     first = limits(dsp[0])
     for key, devs in (
@@ -157,7 +157,6 @@ def shared_limits() -> Limits:
         ("arena_bytes", runtime_devices()),
         ("stage_bytes", runtime_devices()),
         ("machine_rows", dsp),
-        ("param_rows", dsp),
     ):
         want = getattr(first, key)
         for d in devs:

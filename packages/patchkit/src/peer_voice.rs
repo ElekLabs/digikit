@@ -12,7 +12,7 @@
 
 use crate::dko::Dko;
 use crate::{error::*, major3::Sections, module::Module, register};
-use dkneeds::machine as sdk;
+use dkheader::machine as sdk;
 
 pub const PLACE: &str = "peer.voice";
 pub const MAGIC: u32 = u32::from_be_bytes(*b"DKPV");

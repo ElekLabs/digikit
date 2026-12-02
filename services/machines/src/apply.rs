@@ -5,14 +5,15 @@ use crate::build::ApplyArgs;
 use crate::native_page::record;
 use crate::native_page::PageTable;
 use crate::parking::Parking;
-use crate::registry::{
-    copy_text, machine_text, set_mach_owner, KNOBS, KNOB_PARAM, MAX_PAGE, MAX_PARAM,
-};
+use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_PAGE, MAX_PARAM};
 use crate::slots::Slots;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_abi::provider::Consumer;
-use dkrt_sdk::records::{KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM};
+use dkrt_sdk::records::{
+    KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM, SERVICE_ACTION, SERVICE_MACHINE,
+    SERVICE_PAGE, SERVICE_PARAM,
+};
 use dkrt_sdk::*;
 use dkrt_svc_rows::rows_info::{w, RegState, MACH_TEXT};
 
@@ -67,7 +68,7 @@ impl Applied {
         // a machine whose key has no run-time type number (none assigned, or one outside the range) is refused before any row is written, as `ck_rows` does at load: the rows are
         // indexed by the number
         let mut refused = OK;
-        for body in consumer.records(KIND_MACHINE) {
+        for body in consumer.records(SERVICE_MACHINE, KIND_MACHINE) {
             let b = body.as_ptr();
             if refused == OK {
                 let t = crate::assign::resolve(core, rd32(b));
@@ -87,38 +88,48 @@ impl Applied {
         let mut codes = [0u32; MAX_PARAM];
         let mut rows = [0usize; MAX_PARAM]; // the file's parameter i sits in row rows[i]
         let mut np = 0usize;
-        for body in consumer.records(KIND_PARAM) {
+        for body in consumer.records(SERVICE_PARAM, KIND_PARAM) {
             let b = body.as_ptr();
+            // the first free row of the table: the strings of the row are the service's buffers of that place, so the place is chosen before the row is written
+            let first = s.params.first();
             let mut k = 0;
-            while k < MAX_PARAM && s.param_owner[k] != 0 {
+            while k < MAX_PARAM && s.params.consumer(core, first + k as u32) != 0 {
                 k += 1;
             }
             if k == MAX_PARAM {
                 continue; // cannot happen after `check`
             }
-            s.param_owner[k] = owner;
-            let code = iw(inf, w::P_DYN0) + k as u32;
-            codes[np] = code;
-            rows[np] = k;
-            np += 1;
+            let code = first + k as u32;
             copy_text(s.s.param_name[k].as_mut_ptr(), b.add(24), 32);
             copy_text(s.s.param_short[k].as_mut_ptr(), b.add(56), 16);
-            dkrt_svc_rows::write_param_row(
-                core,
-                inf,
-                code,
+            let (name, short) = (
+                s.s.param_name[k].as_ptr() as u32,
+                s.s.param_short[k].as_ptr() as u32,
+            );
+            let (tpl, slot, min, max, def) = (
                 rd32(b.add(4)),
                 rd32(b.add(8)),
                 rd32(b.add(12)),
                 rd32(b.add(16)),
                 rd32(b.add(20)),
-                s.s.param_name[k].as_ptr() as u32,
-                s.s.param_short[k].as_ptr() as u32,
             );
+            // the table row, with the registry row of core/rows as its second column (published last)
+            let row =
+                dkrt_svc_rows::lower_param_row(core, inf, tpl, slot, min, max, def, name, short);
+            // the key of a module's parameter is the module and its place in the file
+            if let Err(e) =
+                s.params
+                    .add_at(core, code, owner, (owner as u32) << 16 | np as u32, &row)
+            {
+                return e;
+            }
+            codes[np] = code;
+            rows[np] = k;
+            np += 1;
         }
         // click actions: the callback's address is the module's load address plus its image offset
         let mut ai = 0usize;
-        for body in consumer.records(KIND_ACTION) {
+        for body in consumer.records(SERVICE_ACTION, KIND_ACTION) {
             let b = body.as_ptr();
             slots.set(rows[rd32(b) as usize], base + rd32(b.add(4)));
             if let Some(a) = args {
@@ -128,7 +139,7 @@ impl Applied {
         }
         // pages (on a device whose machine pages register before their machine): the machine is published below, so they sit unused until then
         let slot_base = iw(inf, w::SLOT_BASE);
-        for body in consumer.records(KIND_PAGE) {
+        for body in consumer.records(SERVICE_PAGE, KIND_PAGE) {
             let b = body.as_ptr();
             let mut k = 0;
             while k < MAX_PAGE && s.page_owner[k] != 0 {
@@ -186,55 +197,56 @@ impl Applied {
         }
         // machines
         let knobs = iw(inf, w::KNOBS) as usize;
-        for body in consumer.records(KIND_MACHINE) {
+        for body in consumer.records(SERVICE_MACHINE, KIND_MACHINE) {
             let b = body.as_ptr();
             let t = crate::assign::resolve(core, rd32(b));
-            let clone = rd32(b.add(4));
             let k = (t - iw(inf, w::M_DYN0)) as usize;
-            let row = iw(inf, w::M_ROWS) + (t - iw(inf, w::M_FIRST)) * iw(inf, w::M_ROW_SIZE);
-            let f0 = row + iw(inf, w::O_F0);
-            let mut j = 0;
-            while j < knobs {
-                let kn = rd32(b.add(20 + 4 * j));
-                core.wr(
-                    f0 + 4 * j as u32,
-                    if kn & KNOB_PARAM != 0 {
-                        codes[(kn & !KNOB_PARAM) as usize]
-                    } else {
-                        kn
-                    },
-                );
-                j += 1;
-            }
-            core.wr(f0 + 4 * knobs as u32, rd32(b.add(16))); // the level, the field after the knobs
-            core.wr(row + iw(inf, w::O_CLONE), clone);
-            core.wr(row + iw(inf, w::O_POS), rd32(b.add(8)));
-            core.wr(row + iw(inf, w::O_OWN), rd32(b.add(12)));
-            // strings
-            let (long, short) = machine_text(s, k, b.add(52), b.add(52 + MACH_TEXT), true);
-            core.wr(row + iw(inf, w::O_LONG), long);
-            core.wr(row + iw(inf, w::O_SHORT), short);
-            core.wr(row + iw(inf, w::O_SNAME), s.s.mach_short[k].as_ptr() as u32);
-            // the firmware's per-type tables (names, permission, byte, page map, reverse maps): the clone's rows, our names and our knobs' parameters
-            let mut knob_codes = [0u32; KNOBS];
+            // the machine's knob words: the code of its own parameter, or the stock code or value the record names
+            let mut fields = [0u32; KNOBS];
             let mut j = 0;
             while j < knobs && j < KNOBS {
-                knob_codes[j] = core.rd(f0 + 4 * j as u32);
+                let kn = rd32(b.add(20 + 4 * j));
+                fields[j] = if kn & KNOB_PARAM != 0 {
+                    codes[(kn & !KNOB_PARAM) as usize]
+                } else {
+                    kn
+                };
                 j += 1;
             }
-            crate::type_tables::fill(
-                core,
-                inf,
-                t,
-                clone,
+            // strings
+            let (long, short) = machine_text(s, k, b.add(52), b.add(52 + MACH_TEXT), true);
+            let (name, sname) = (
                 s.s.mach_name[k].as_ptr() as u32,
                 s.s.mach_short[k].as_ptr() as u32,
-                &knob_codes[..knobs.min(KNOBS)],
             );
-            // publish: the name pointer marks the row as used (one aligned store)
-            set_mach_owner(core, k, owner);
+            // the whole row of the machine-type table: the machine row (the name pointer in it marks the row as used) and the firmware's per-type tables (names, permission,
+            // byte, page map, reverse maps): the clone's rows, our names and our knobs' parameters. The table writes the columns and publishes the machine row last.
+            let n = knobs.min(KNOBS);
+            let row = crate::type_tables::lower(
+                core,
+                inf,
+                &s.params,
+                &crate::type_tables::Machine {
+                    clone: rd32(b.add(4)),
+                    pos: rd32(b.add(8)),
+                    own: rd32(b.add(12)),
+                    long,
+                    short,
+                    sname,
+                    name,
+                    fields: &fields[..n],
+                    level: rd32(b.add(16)),
+                    names: (name, sname),
+                    knob_codes: &fields[..n],
+                    placeholder: false,
+                },
+            );
+            // the number is the type's own: a row held for it (the placeholder of an absent machine) is taken over with no vacant state between
+            if let Err(e) = s.types.add_at(core, t, owner, t, &row) {
+                return e;
+            }
+            crate::modules::publish(core, &s.types);
             parking.row_filled(k);
-            core.wr(row + iw(inf, w::O_NAME), s.s.mach_name[k].as_ptr() as u32);
         }
         // what the native pages need when the walker reaches them in file order
         self.codes = codes;
@@ -266,8 +278,11 @@ impl Applied {
         let mut count = 0;
         for (index, code) in codes[..np].iter().enumerate() {
             let mut owned = false;
-            for (k, offset) in [(KIND_MACHINE, 20), (KIND_PAGE, 4)] {
-                for body in consumer.records(k) {
+            for (service, k, offset) in [
+                (SERVICE_MACHINE, KIND_MACHINE, 20),
+                (SERVICE_PAGE, KIND_PAGE, 4),
+            ] {
+                for body in consumer.records(service, k) {
                     let row = body.as_ptr();
                     if rd32(row) == machine {
                         for j in 0..8 {

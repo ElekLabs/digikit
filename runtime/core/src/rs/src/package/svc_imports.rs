@@ -22,8 +22,8 @@ pub mod shims {
         REAL_CORE.boot_index()
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_keys_of(at: u32, kind: u32, out: *mut u32) -> u32 {
-        REAL_CORE.keys_of(at, kind, &mut *(out as *mut [u32; 8])) as u32
+    pub unsafe extern "C" fn dkc_keys_of(at: u32, service: u32, kind: u32, out: *mut u32) -> u32 {
+        REAL_CORE.keys_of(at, service, kind, &mut *(out as *mut [u32; 8])) as u32
     }
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_legacy_state(out: *mut u8) {
@@ -245,6 +245,114 @@ pub mod shims {
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_link_run(owner: Owner, seq: *const Sequence) -> bool {
         REAL_CORE.link_run(owner, &*seq)
+    }
+
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table(name: u32) -> i32 {
+        REAL_CORE.table(name)
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table_info(
+        handle: u32,
+        out: *mut dkrt_abi::table_info::TableInfo,
+    ) -> i32 {
+        match REAL_CORE.table_info(handle) {
+            Ok(info) => {
+                *out = info;
+                dkrt_sdk::OK
+            }
+            Err(e) => e,
+        }
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table_add(
+        handle: u32,
+        consumer: u8,
+        key: u32,
+        row: *const u8,
+        len: u32,
+    ) -> i32 {
+        REAL_CORE.table_add(handle, consumer, key, bytes(row, len))
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table_add_at(
+        handle: u32,
+        at: u32,
+        consumer: u8,
+        key: u32,
+        row: *const u8,
+        len: u32,
+    ) -> i32 {
+        REAL_CORE.table_add_at(handle, at, consumer, key, bytes(row, len))
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table_hold(
+        handle: u32,
+        at: u32,
+        key: u32,
+        row: *const u8,
+        len: u32,
+    ) -> i32 {
+        REAL_CORE.table_hold(handle, at, key, bytes(row, len))
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table_hold_free(
+        handle: u32,
+        key: u32,
+        row: *const u8,
+        len: u32,
+    ) -> i32 {
+        REAL_CORE.table_hold_free(handle, key, bytes(row, len))
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table_park(handle: u32, at: u32, row: *const u8, len: u32) -> i32 {
+        REAL_CORE.table_park(handle, at, bytes(row, len))
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table_put(
+        handle: u32,
+        at: u32,
+        column: u8,
+        data: *const u8,
+        len: u32,
+    ) -> i32 {
+        REAL_CORE.table_put(handle, at, column, bytes(data, len))
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table_read(
+        handle: u32,
+        at: u32,
+        column: u8,
+        out: *mut u8,
+        len: u32,
+    ) -> i32 {
+        let out = if len == 0 {
+            &mut []
+        } else {
+            core::slice::from_raw_parts_mut(out, len as usize)
+        };
+        REAL_CORE.table_read(handle, at, column, out)
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table_release(handle: u32, at: u32) -> i32 {
+        REAL_CORE.table_release(handle, at)
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table_row(handle: u32, key: u32) -> i32 {
+        REAL_CORE.table_row(handle, key)
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_table_consumer(handle: u32, at: u32) -> u8 {
+        REAL_CORE.table_consumer(handle, at)
+    }
+
+    /// `len` bytes at `p` (a null pointer with length 0 is the empty slice).
+    unsafe fn bytes<'a>(p: *const u8, len: u32) -> &'a [u8] {
+        if len == 0 {
+            &[]
+        } else {
+            core::slice::from_raw_parts(p, len as usize)
+        }
     }
 
     /// The provider row a service file declares in `init` (the declarations of the collection).

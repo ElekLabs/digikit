@@ -78,3 +78,17 @@ resource = "cf.input.site.key_event_walk"
 [[info]]
 name = "input_keys_info"
 symbol = "input_keys_info"
+
+# The key subscribers as a platform table (docs/plans/extensibility.md section 3.3): the platform's one shared table. The firmware's key walker reads it in the UI task only, so a service's
+# rows never wait: a row is one routine pointer, null when free. The memory is `key_slots` of key_subscribers.c; its capacity, `KEY_SUBSCRIBER_SLOTS`, is the device's `[limits]
+# key_subscribers` (tools/nx/key-slots.mjs checks that they are one number).
+[[table]]
+name = "key_subscribers"
+limit = "key_subscribers"
+first = "0"
+shared = true
+readers = ["ui"]
+[[table.column]]
+base = "key_slots"
+bytes = "4"
+vacant_word = 0

@@ -1,6 +1,6 @@
 //! The firmware calls of the machines service file: `DkFw`, the firmware's parameter page as the service reaches it (`dkrt_abi::fw::Fw`; the page's vtable slots as
 //! `RuntimeFw` did, the same offsets, and the three firmware functions through the `dkfw` crate, whose names `patchkit pack` turns into `dk_fw_` imports that the port file
-//! resolves), and the entries that use it: the page's key and turn (called by the hooks), and the exports `dk_param_get` and `dk_param_set`. A host build has no firmware, and a firmware function that is not bound (address 0, `guard.rs`):
+//! resolves), and the entries that use it: the page's key and turn (called by the hooks), and the exports `dk_machine_param_get` and `dk_machine_param_set`. A host build has no firmware, and a firmware function that is not bound (address 0, `guard.rs`):
 //! the calls are no-ops with the neutral answer.
 use core::ptr::read_volatile;
 use dkrt_abi::fw::{Fw, MODE_KEYS};
@@ -18,10 +18,17 @@ impl DkFw {
     }
 }
 
-/// The three firmware functions of the click flow (`cf.input.fn.key_down`, `cf.param.fn.set_value`, `cf.page.fn.view_track`).
+/// The firmware functions of the click flow (`cf.input.fn.key_down`, `cf.param.fn.set_value`, `cf.page.fn.view_track`) and the firmware's allocator (`cf.mem.fn.new`).
 #[cfg(target_arch = "m68k")]
 mod native {
     use crate::guard::call_if_bound;
+
+    /// A buffer of `bytes` from the firmware's operator new (0 when it is not bound).
+    pub unsafe fn alloc(bytes: u32) -> u32 {
+        call_if_bound(dkfw::mem::new as usize, 0, || {
+            dkfw::mem::new(bytes) as usize as u32
+        })
+    }
 
     pub unsafe fn key_down(key: u32) -> u32 {
         call_if_bound(dkfw::input::key_down as usize, 0, || {
@@ -41,6 +48,9 @@ mod native {
 }
 #[cfg(not(target_arch = "m68k"))]
 mod native {
+    pub unsafe fn alloc(_: u32) -> u32 {
+        0
+    }
     pub unsafe fn key_down(_: u32) -> u32 {
         0
     }
@@ -139,8 +149,8 @@ pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8,
     }
 }
 
-/// The tick of the file (the UI task, once per pass; `tick =` of `service!`): the click that waits runs outside the owner, so its callback may call `dk_param_get` and
-/// `dk_param_set`, which enter it (SHOT's open-picker reads the current slot). The owner only takes the click; before `init` and after `fini` there is none.
+/// The tick of the file (the UI task, once per pass; `tick =` of `service!`): the click that waits runs outside the owner, so its callback may call `dk_machine_param_get` and
+/// `dk_machine_param_set`, which enter it (SHOT's open-picker reads the current slot). The owner only takes the click; before `init` and after `fini` there is none.
 pub unsafe extern "C" fn tick(_ctx: *mut u8) {
     click_tick(|click| click.run());
 }
@@ -168,38 +178,28 @@ pub unsafe extern "C" fn dks_page_turn(view: *const u8, ev: *const u8) -> u32 {
     }
 }
 
-/// The copy at the end of the firmware's machine list getter (C ABI `copy(begin, end, dest)`, result d0 = the end of the copy): the `jsr` of a device with a slot map is pointed here by a patch
-/// (`list_copy_target`), the hook `mf_copy` of a device with page rows calls it. It leaves out the reserved machine rows that have no name; it reads the registry words bound by `start` and
-/// needs no owner.
+/// The machine list getter (`cf.machine.hook.list.getter`, `mf_list_getter`): the firmware's getter returns a `std::vector<int>` through the pointer it was given (the hidden result of
+/// the C++ call), which the caller frees with the firmware's operator delete. The hook builds the list from the rows and the stock order (`list::Registry::vector`) in a buffer of the
+/// firmware's allocator `cf.mem.fn.new`, and leaves the stock builder, its static vector, the sort and the copy unrun. It reads the registry words bound by `start` and needs no owner.
 #[no_mangle]
-pub unsafe extern "C" fn dks_list_copy(begin: u32, end: u32, dest: u32) -> u32 {
-    dkrt_svc_machines::list::copy_listed(
-        &ImportCore,
-        &dkrt_svc_machines::list::Reserved::bound(),
-        begin,
-        end,
-        dest,
-    )
+pub unsafe extern "C" fn dks_list_getter(slot: u32) {
+    dkrt_svc_machines::list::Registry::bound()
+        .vector(&ImportCore, slot, |bytes| native::alloc(bytes));
 }
 
-/// The value of the patch that points the list copy of a device with a slot map here (`service!`).
-pub fn list_copy_target(_: &dkrt_svc_machines::machines::Machines) -> u32 {
-    dks_list_copy as *const () as usize as u32
-}
-
-/// `dk_param_get` (an `[[export]]` of the file): the value of a parameter word in the flow of a click. Without an owner there is no flow (`E_STATE`).
+/// `dk_machine_param_get` (an `[[export]]` of the file): the value of a parameter word in the flow of a click. Without an owner there is no flow (`E_STATE`).
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_param_get(track: u32, word: u32) -> i32 {
+pub unsafe extern "C" fn dk_machine_param_get(track: u32, word: u32) -> i32 {
     param_get(DkFw::new, track, word)
 }
 
-/// `dk_param_set`, as `dk_param_get`.
+/// `dk_machine_param_set`, as `dk_machine_param_get`.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_param_set(track: u32, word: u32, raw: i32) -> i32 {
+pub unsafe extern "C" fn dk_machine_param_set(track: u32, word: u32, raw: i32) -> i32 {
     param_set(DkFw::new, track, word, raw)
 }
 
-/// `dk_param_get` over any `Fw` made from the token: the owner resolves the target, the page is read outside it.
+/// `dk_machine_param_get` over any `Fw` made from the token: the owner resolves the target, the page is read outside it.
 pub unsafe fn param_get<F: Fw>(make: impl FnOnce(&Outside) -> F, track: u32, word: u32) -> i32 {
     crate::DK_SVC_OWNER
         .step(
@@ -213,7 +213,7 @@ pub unsafe fn param_get<F: Fw>(make: impl FnOnce(&Outside) -> F, track: u32, wor
         .unwrap_or(paramapi::E_STATE)
 }
 
-/// `dk_param_set` over any `Fw` made from the token, as `param_get`: the stock setter fires hooks, which find the owner idle.
+/// `dk_machine_param_set` over any `Fw` made from the token, as `param_get`: the stock setter fires hooks, which find the owner idle.
 pub unsafe fn param_set<F: Fw>(
     make: impl FnOnce(&Outside) -> F,
     track: u32,

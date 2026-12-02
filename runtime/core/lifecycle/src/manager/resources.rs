@@ -3,10 +3,10 @@
 use super::bring_up::refused_need;
 use super::refused::RefusedList;
 use super::{LifecycleError, PackageManager};
-use crate::seams::{Linker, Manifest, PackageInstaller, Placer, ProviderHost};
+use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 use crate::steps::Steps;
 use crate::{PackageId, MAX_PACKAGES};
-use dkrt_abi::provider::{Declarations, Limit};
+use dkrt_abi::provider::Declarations;
 use dkrt_fit::ledger::{
     Aggregate, ClaimError, FitError, LedgerError, Owner, OwnerId, ResourceDecl, Want, MAX_POOLS,
 };
@@ -21,13 +21,24 @@ pub(super) fn owner_id(p: PackageId) -> OwnerId {
 impl<M, P, L, I, H> PackageManager<M, P, L, I, H>
 where
     M: Manifest,
-    P: Placer,
+    P: PackageMemory,
     L: Linker,
     I: PackageInstaller,
-    H: ProviderHost,
+    H: PackageCode,
 {
-    /// Declares the pools of `p`'s header.
+    /// Declares the pools of `p`'s header: the platform pools it names that are not declared yet, then its own.
     pub(super) fn declare_resources(&mut self, p: PackageId) -> Result<(), LifecycleError> {
+        for w in self.manifest.platform_claims(p) {
+            let name = w.pool().name();
+            if self.ledger.has(w.pool()) {
+                continue;
+            }
+            let decl =
+                ResourceDecl::new(name, self.manifest.platform_capacity(name), Aggregate::Sum);
+            self.ledger
+                .declare(Owner::Core, &decl)
+                .map_err(|error| LifecycleError::Ledger { package: p, error })?;
+        }
         for r in self.manifest.resources(p) {
             self.ledger
                 .declare(Owner::Package(owner_id(p)), r)
@@ -49,23 +60,28 @@ where
             })
     }
 
-    /// Returns the claims of `p` and removes its pools. The graph takes a service down after its consumers, so no claim names its pools any more.
+    /// Returns the claims of `p` and removes its pools, and the platform pools it named that nothing claims any more (a pool another package still claims stays). The graph takes a
+    /// service down after its consumers, so no claim names its pools any more.
     pub(super) fn release_resources(&mut self, p: PackageId) {
         self.ledger.release(owner_id(p));
         let _ = self.ledger.withdraw(Owner::Package(owner_id(p)));
+        for w in self.manifest.platform_claims(p) {
+            let _ = self.ledger.retire(w.pool());
+        }
     }
 
-    /// Whether what `p`'s `start` declared is what its header says: the same pools, the same fixed limits. `Init` limits are decided by the service after
-    /// `start`, so only the name is compared.
+    /// Whether what `p`'s `start` declared is what its header says. Only the pools whose limit is decided at `start` (`limit_src` init) are declared there, and only
+    /// their names are compared: every other pool takes its limit from the header, the profile or a table, so the service declares none of them.
     pub(super) fn declaration_matches(&self, p: PackageId, d: &Declarations) -> bool {
-        let header = self.manifest.resources(p);
-        d.resources().len() == header.len()
-            && header.iter().all(|r| {
-                d.resources().iter().any(|&(name, limit)| match limit {
-                    Limit::Fixed(n) => name == r.name() && n == r.limit(),
-                    Limit::Init => name == r.name(),
-                })
-            })
+        let from_init = |name: u32| self.manifest.limit_from_init(p, name);
+        d.resources().len()
+            == self
+                .manifest
+                .resources(p)
+                .iter()
+                .filter(|r| from_init(r.name()))
+                .count()
+            && d.resources().iter().all(|&(name, _)| from_init(name))
     }
 
     /// The packages of `order` that the manifest admits (`Manifest::admit`: the rules of the core, owners, keys and capacity), in order. A package whose service was
@@ -104,6 +120,25 @@ where
         refused: &mut RefusedList,
     ) -> Steps {
         const FILLER: ResourceDecl = ResourceDecl::new(0, 0, Aggregate::Sum);
+        // the platform pools that the packages of the plan claim and the ledger does not have yet: each once, declared when the first package that claims it is planned
+        let mut platform = [FILLER; MAX_POOLS];
+        let mut nplatform = 0;
+        for &p in order.as_slice() {
+            for w in self.manifest.platform_claims(p) {
+                let name = w.pool().name();
+                if !self.ledger.has(w.pool())
+                    && nplatform < MAX_POOLS
+                    && !platform[..nplatform].iter().any(|d| d.name() == name)
+                {
+                    platform[nplatform] = ResourceDecl::new(
+                        name,
+                        self.manifest.platform_capacity(name),
+                        Aggregate::Sum,
+                    );
+                    nplatform += 1;
+                }
+            }
+        }
         let mut pending = [(Owner::Core, &FILLER); MAX_POOLS];
         let mut pools = 0;
         let mut wants: [(OwnerId, &[Want]); MAX_PACKAGES] = [(OwnerId(0), &[]); MAX_PACKAGES];
@@ -121,7 +156,26 @@ where
                 continue;
             }
             let own_pools = self.manifest.resources(p);
-            if pools + own_pools.len() > MAX_POOLS {
+            // the platform pools it claims that no earlier package of the plan declared
+            let mut fresh = [None; MAX_POOLS];
+            let mut nfresh = 0;
+            for w in self.manifest.platform_claims(p) {
+                let name = w.pool().name();
+                let declared = pending[..pools]
+                    .iter()
+                    .any(|(o, d)| *o == Owner::Core && d.name() == name);
+                let known = platform[..nplatform].iter().find(|d| d.name() == name);
+                if let (false, Some(decl), true) = (declared, known, nfresh < MAX_POOLS) {
+                    if !fresh[..nfresh]
+                        .iter()
+                        .any(|d: &Option<&ResourceDecl>| d.is_some_and(|d| d.name() == name))
+                    {
+                        fresh[nfresh] = Some(decl);
+                        nfresh += 1;
+                    }
+                }
+            }
+            if pools + nfresh + own_pools.len() > MAX_POOLS {
                 refused.push(
                     p,
                     LifecycleError::Ledger {
@@ -130,6 +184,11 @@ where
                     },
                 );
                 continue;
+            }
+            let before = pools;
+            for r in fresh[..nfresh].iter().flatten() {
+                pending[pools] = (Owner::Core, *r);
+                pools += 1;
             }
             for r in own_pools {
                 pending[pools] = (Owner::Package(owner_id(p)), r);
@@ -143,7 +202,7 @@ where
             {
                 Ok(()) => fitted.push(p),
                 Err(e) => {
-                    pools -= own_pools.len();
+                    pools = before;
                     owners -= 1;
                     refused.push(
                         p,

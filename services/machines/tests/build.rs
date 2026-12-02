@@ -3,10 +3,12 @@
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{ConsumerId, Provider, Records};
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
+use dkrt_sdk::records::{KIND_ACTION, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, SERVICE_MACHINE};
 use dkrt_sdk::*;
 use dkrt_svc_machines::build::*;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w;
+use dkrt_svc_rows::{RowTable, MACHINE};
 use dkrt_test_support::FakeCore;
 use std::boxed::Box;
 use std::vec::Vec;
@@ -66,6 +68,11 @@ fn keys(mk: &[u32], rows: (u32, u32, u32)) -> KeysCopy {
 
 fn rd(b: &[u8], at: usize) -> u32 {
     u32::from_be_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
+}
+
+/// The local kind in the head of the record at `at` (the head is the service hash, then the kind and the length as two halves).
+fn kind(b: &[u8], at: usize) -> u32 {
+    rd(b, at + 4) >> 16
 }
 
 /// A machine with three params on one page.
@@ -255,7 +262,7 @@ fn a_bad_text_is_an_error_at_commit_not_a_failed_call() {
 
 #[test]
 fn a_handle_of_another_service_is_refused_where_a_machine_call_needs_its_own() {
-    // a pointer that is no element of the collection and no placeholder: an effect's page given to `dk_page_add_param`, an effect's parameter given to `dk_param_on_click`
+    // a pointer that is no element of the collection and no placeholder: an effect's page given to `dk_machine_page_add_param`, an effect's parameter given to `dk_machine_param_on_click`
     let other = std::boxed::Box::new([0u8; 8]);
     let foreign = other.as_ptr() as *mut u8;
     let mut b = analog();
@@ -353,7 +360,12 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
     assert_eq!(buf.len(), 16 + 3 * 0x50 + 0x6c);
     // PARAM 1 (Decay): the encoder row 0xcc, slot = knob position of word 1 = 2, range 0..100, default 80, raw (x 256)
     let p1 = 16 + 0x50;
-    assert_eq!((rd(&buf, p1), rd(&buf, p1 + 8)), (1, 1));
+    assert_eq!(
+        rd(&buf, p1),
+        SERVICE_MACHINE,
+        "every record names its service"
+    );
+    assert_eq!((kind(&buf, p1), rd(&buf, p1 + 8)), (1, 1));
     assert_eq!((rd(&buf, p1 + 12), rd(&buf, p1 + 16)), (0xcc, 2));
     assert_eq!(
         (rd(&buf, p1 + 20), rd(&buf, p1 + 24), rd(&buf, p1 + 28)),
@@ -364,7 +376,7 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
     // MACHINE: key, clone, position 255; knobs: tune on 0, the params on 1, 2 and 4 (B C E), LEV on 7
     let m = 16 + 3 * 0x50;
     assert_eq!(
-        (rd(&buf, m), rd(&buf, m + 8), rd(&buf, m + 16)),
+        (kind(&buf, m), rd(&buf, m + 8), rd(&buf, m + 16)),
         (2, KEY, 255),
         "kind, key, position"
     );
@@ -435,22 +447,22 @@ fn a_digitone_machine_with_canvas_pages_lowers_pages_and_native_records() {
     );
     assert_eq!(rd(&buf, 16 + 0x50 + 8 + 8), 25 + 2);
     let page = 16 + 2 * 0x50 + 0x6c;
-    assert_eq!(rd(&buf, page), 3);
+    assert_eq!(kind(&buf, page), 3);
     let act = page + 0x60;
     assert_eq!(
-        (rd(&buf, act), rd(&buf, act + 8), rd(&buf, act + 12)),
-        (5, 0, 0x100),
+        (kind(&buf, act), rd(&buf, act + 8), rd(&buf, act + 12)),
+        (KIND_ACTION, 0, 0x100),
         "action: param 0, image offset"
     );
     let n0 = act + 0x10;
     assert_eq!(
         (
-            rd(&buf, n0),
+            kind(&buf, n0),
             rd(&buf, n0 + 8),
             rd(&buf, n0 + 16),
             rd(&buf, n0 + 20)
         ),
-        (7, 2, 0x200, 0x300)
+        (KIND_NATIVE_PAGE_V2, 2, 0x200, 0x300)
     );
     assert_eq!(
         (rd(&buf, n0 + 8 + 40), rd(&buf, n0 + 8 + 44)),
@@ -491,7 +503,11 @@ fn one_canvas_page_without_flags_is_a_v1_page() {
     b.page_bind_local(g, 3, 5);
     let (buf, _, _) = lowered(&b, &DN2, &keys(&[KEY], (1, 3, 1)), 0);
     let n = buf.len() - 0x90;
-    assert_eq!((rd(&buf, n), rd(&buf, n + 8)), (6, 1), "kind 6, version 1");
+    assert_eq!(
+        (kind(&buf, n), rd(&buf, n + 8)),
+        (KIND_NATIVE_PAGE, 1),
+        "native page, version 1"
+    );
     assert_eq!(
         (
             rd(&buf, n + 8 + 40),
@@ -511,9 +527,9 @@ fn a_flagged_canvas_page_alone_is_an_incomplete_v2_pair_that_the_registry_refuse
     b.page_bind_local(g, 0, 0);
     let (buf, _, _) = lowered(&b, &DN2, &keys(&[KEY], (1, 3, 1)), 0);
     let n = buf.len() - 0x98;
-    assert_eq!(rd(&buf, n), 7);
+    assert_eq!(kind(&buf, n), KIND_NATIVE_PAGE_V2);
     let mut set = dkrt_svc_machines::native_page::PageSet::<8>::new();
-    assert!(set.claim(7, KEY, rd(&buf, n + 8 + 40)));
+    assert!(set.claim(KIND_NATIVE_PAGE_V2, KEY, rd(&buf, n + 8 + 40)));
     assert!(!set.complete());
 }
 
@@ -553,7 +569,7 @@ fn a_digitone_knob_page_has_the_short_name_and_title_it_was_given() {
     let b = sine();
     let (buf, _, _) = lowered(&b, &DN2, &keys(&[KEY], (1, 1, 1)), 0);
     let page = 16 + 0x50 + 0x6c;
-    assert_eq!(rd(&buf, page), 3);
+    assert_eq!(kind(&buf, page), 3);
     assert_eq!(&buf[page + 8 + 4 * 10..][..5], b"SNE\0\0");
     assert_eq!(&buf[page + 8 + 4 * 10 + 24..][..5], b"Sine\0");
 }
@@ -570,7 +586,7 @@ fn sine() -> Box<Build> {
 
 /// The words of `rows_info` the commit reads: the profile of `p` (version 3) and the rows the registry has (8 machines, 16 parameters, 8 pages).
 fn rows_info(p: &Profile) -> Vec<u32> {
-    let mut t = std::vec![0u32; 96];
+    let mut t = std::vec![0u32; w::WORDS];
     t[w::VERSION] = 3;
     t[w::DEVICE] = p.device;
     t[w::PG_ROWS] = p.pages as u32;
@@ -585,6 +601,15 @@ fn rows_info(p: &Profile) -> Vec<u32> {
     t[w::P_NSLOTS] = p.nslots;
     t[w::P_SLOTS..w::P_SLOTS + 8].copy_from_slice(&p.slots);
     t[w::P_TPL..w::P_TPL + 6].copy_from_slice(&p.tpl);
+    // the machine rows of core/rows (64 bytes), from type 0
+    t[w::M_ROWS] = 0x30_0000;
+    t[w::M_ROW_SIZE] = 64;
+    t[w::O_F0] = 8;
+    t[w::O_CLONE] = 44;
+    t[w::O_POS] = 48;
+    t[w::O_OWN] = 52;
+    t[w::O_NAME] = 56;
+    t[w::O_SNAME] = 60;
     t[w::M_DYN_N] = 8;
     t[w::P_DYN_N] = 16;
     t[w::PG_DYN_N] = 8;
@@ -635,6 +660,10 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
     let mut owner = Box::new(Machines::new());
     let mut core = FakeCore::new();
     core.set_rows_info(rows_info(&DT2));
+    core.place_param_blocks(dkrt_svc_rows::image_tables);
+    owner.bind_params_for_test(
+        core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
+    );
     collect_analog(&mut owner, &core);
     let k = keys(&[KEY], (1, 2, 0));
     let mut measured = RecordSink::measure();
@@ -660,8 +689,8 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
     assert_eq!((out.count, out.at, out.rows), (4, measured.at, [1, 2, 0]));
     let act = 16 + 2 * 0x50 + 0x6c;
     assert_eq!(
-        (rd(&buf, act), rd(&buf, act + 8), rd(&buf, act + 12)),
-        (5, 1, 0x2000 - 0x1000),
+        (kind(&buf, act), rd(&buf, act + 8), rd(&buf, act + 12)),
+        (KIND_ACTION, 1, 0x2000 - 0x1000),
         "the action of the second param, as an image offset"
     );
     // the callback argument waits for `apply`
@@ -701,6 +730,10 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
     // an error of the calls is the commit's result, before anything is checked
     let mut core = FakeCore::new();
     core.set_rows_info(rows_info(&DT2));
+    core.place_param_blocks(dkrt_svc_rows::image_tables);
+    owner.bind_params_for_test(
+        core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
+    );
     collect_analog(&mut owner, &core);
     unsafe {
         owner
@@ -734,6 +767,10 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
     // a provider adds no machine row of its own
     let mut core = FakeCore::new();
     core.set_rows_info(rows_info(&DT2));
+    core.place_param_blocks(dkrt_svc_rows::image_tables);
+    owner.bind_params_for_test(
+        core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
+    );
     collect_analog(&mut owner, &core);
     unsafe {
         owner.builder().begin(dkrt_abi::MAX_MODULES);
@@ -783,7 +820,8 @@ fn golden_case(name: &str, b: &Build, p: &Profile, k: &KeysCopy, base: u32) -> s
     let mut at = 16;
     let mut recs = 0;
     while at < buf.len() {
-        let (kind, len) = (rd(&buf, at), rd(&buf, at + 4) as usize);
+        let kind_len = rd(&buf, at + 4);
+        let (kind, len) = (kind_len >> 16, (kind_len & 0xffff) as usize);
         writeln!(s, "record {kind} {}", hex(&buf[at..at + len])).unwrap();
         at += len;
         recs += 1;
@@ -893,7 +931,11 @@ fn mine(line: &str) -> bool {
     line.starts_with("case ")
         || line.starts_with("voice ")
         || line.starts_with("args ")
-        || (line.starts_with("record ") && !line.starts_with("record 4 "))
+        || (line.starts_with("record ")
+            && line
+                .split(' ')
+                .nth(2)
+                .is_some_and(|h| h.starts_with(&std::format!("{SERVICE_MACHINE:08x}"))))
 }
 
 #[test]
@@ -915,6 +957,10 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
     let mut owner = Box::new(Machines::new());
     let mut core = FakeCore::new();
     core.set_rows_info(rows_info(&DN2));
+    core.place_param_blocks(dkrt_svc_rows::image_tables);
+    owner.bind_params_for_test(
+        core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
+    );
     // a pinned number is a run-time type of the device's profile
     core.device = dkrt_abi::profiles::DN2.id;
     // the module DSP part claimed a voice row for the pinned machine type 0x12, which has a note_on routine

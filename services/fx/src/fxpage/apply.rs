@@ -75,7 +75,13 @@ pub unsafe fn apply<C: CoreApi>(core: &C, owner: u8, b: *const u8) -> i32 {
             continue; // a word without a knob
         };
         let idx = value_index(inf, k, j);
-        write_knob_row(core, s, k, j, code, tpl, idx, def_n);
+        let r = write_knob_row(core, s, owner, k, j, code, tpl, idx, def_n);
+        if r != OK {
+            // the rows already leased for this effect go back: the failed apply leaves nothing of it (`remove` only finds an effect that has its owner, which is set below), and a retry
+            // meets free rows
+            give_back_knob_rows(core, s, owner, first, j);
+            return r;
+        }
         j += 1;
     }
     s.nknob[k] = n as u8;
@@ -165,11 +171,6 @@ pub unsafe fn remove<C: CoreApi>(core: &C, owner: u8) {
             publish_row(core, inf, k, 0);
             j = 0;
             while j < WORDS {
-                dkrt_svc_rows::reset_param_row(
-                    core,
-                    dkrt_svc_rows::rows_info(core),
-                    iw(inf, w::P_FIRST) + (k * WORDS + j) as u32,
-                );
                 s.cur[k][j] = 0;
                 s.def[k][j] = 0;
                 s.dsp[k][j] = -1;

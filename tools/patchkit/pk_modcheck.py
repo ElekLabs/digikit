@@ -24,15 +24,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 from tools import python_env  # noqa: E402
-from tools.patchkit import modroots, pk_conform  # noqa: E402
+from tools.patchkit import modroots, pk_conform, pk_uses_keys  # noqa: E402
 
-USES_KEYS = ("machine_rows", "param_rows", "page_rows", "record_bytes")
+USES_KEYS = pk_uses_keys.COUNTED
 
 
 # The DSP cost of a module (docs/plans/sdk.md section 9), instructions per block, from the conformance run: the worst steady block of one voice of a machine and the
 # worst process call of an effect. They are keys of the same `[uses.<device>]` tables and become the `DSP_COST_VOICE` and `DSP_COST_FX` entries of the header table.
-COST_VOICE = "dsp_cost_voice"
-COST_FX = "dsp_cost_fx"
+COST_VOICE = pk_uses_keys.VOICE_COST
+COST_FX = pk_uses_keys.FX_COST
 
 
 def write_uses(toml_path: Path, uses: dict[str, dict[str, int]]) -> bool:
@@ -52,7 +52,7 @@ def write_uses(toml_path: Path, uses: dict[str, dict[str, int]]) -> bool:
 def _write_table(text: str, dev: str, uses: dict[str, int]) -> str:
     head = f"[uses.{dev}]"
     keys = tuple(uses)
-    want = [f"{k} = {int(uses[k])}" for k in keys]
+    want = [pk_uses_keys.line(k, uses[k]) for k in keys]
     lines = text.split("\n")
     start = next((i for i, ln in enumerate(lines) if ln.strip() == head), None)
     if start is None:
@@ -73,20 +73,20 @@ def _write_table(text: str, dev: str, uses: dict[str, int]) -> str:
     have = {
         m.group(1): m.group(2)
         for ln in body
-        if (m := re.match(r"\s*(\w+)\s*=\s*(\d+)\s*(?:#.*)?$", ln))
+        if (m := re.match(r'\s*"([\w.]+)"\s*=\s*(\d+)\s*(?:#.*)?$', ln))
     }
     if all(have.get(k) == str(int(uses[k])) for k in keys):
         return text
     # keep comments and blank lines of the table; the count lines take their place, missing ones follow the last count
     out, seen = [], set()
     for ln in body:
-        m = re.match(r"\s*(\w+)\s*=", ln)
+        m = re.match(r'\s*"([\w.]+)"\s*=', ln)
         if m and m.group(1) in keys:
             seen.add(m.group(1))
-            out.append(f"{m.group(1)} = {int(uses[m.group(1)])}")
+            out.append(pk_uses_keys.line(m.group(1), uses[m.group(1)]))
         else:
             out.append(ln)
-    missing = [w for w in want if w.split(" ")[0] not in seen]
+    missing = [w for k, w in zip(keys, want, strict=True) if k not in seen]
     trail = 0
     while out and out[-1].strip() == "":
         out.pop()
@@ -132,7 +132,9 @@ def commit_stage(mid: str, devices: list[str]) -> bool:
     )
     # The measuring build takes the device limits as its `[uses]`: the loader refuses a module whose tables are absent, zero or lower than what its
     # init declares, so a new or changed module could not be measured with its own numbers. The measured rows replace them below.
-    write_uses(manifest_path, {d: seed_uses(d) for d in devices})
+    # an effect module's rows are measured too: none are claimed while it is measured, so a count kept from an earlier measurement cannot refuse the new one
+    fx_seed = {k: 0 for k in pk_uses_keys.FX_ROWS} if "[[fx]]" in original else {}
+    write_uses(manifest_path, {d: {**seed_uses(d), **fx_seed} for d in devices})
     try:
         per = _measure(mid, devices)
     except BaseException:
@@ -158,7 +160,13 @@ def commit_stage(mid: str, devices: list[str]) -> bool:
     write_uses(
         manifest_path,
         {
-            d: {k: int(kept[d].get(k, 0)) for k in USES_KEYS}
+            d: {
+                k: int(kept[d].get(k, 0))
+                for k in (
+                    *USES_KEYS,
+                    *(f for f in pk_uses_keys.FX_ROWS if f in kept[d]),
+                )
+            }
             for d in devices
             if d not in per and d in kept
         },
@@ -248,7 +256,7 @@ def write_costs_rust(
 
     costs = measured_costs(mid, devices, since)
     for dev, c in sorted(costs.items()):
-        flags = [x for k, v in c.items() for x in (f"--{k.replace('_', '-')}", str(v))]
+        flags = [x for k, v in c.items() for x in (pk_uses_keys.COST_FLAGS[k], str(v))]
         r = patchkit.run(
             ["uses", "set", "--id", mid, "--device", dev, *flags], capture=True
         )
@@ -269,10 +277,9 @@ def seed_uses(dev: str) -> dict[str, int]:
 
     lim = pk_device.limits(dev)
     return {
-        "machine_rows": lim.machine_rows,
-        "param_rows": lim.param_rows,
-        "page_rows": lim.page_rows,
-        "record_bytes": 0,  # the loader does not check it; the measured size replaces it
+        pk_uses_keys.PARAM_ROWS: lim.param_rows,
+        pk_uses_keys.PAGE_ROWS: lim.page_rows,
+        pk_uses_keys.ARENA: 0,  # the loader does not check it; the measured size replaces it
     }
 
 
@@ -533,7 +540,7 @@ def device_caps(dev: str) -> dict[str, dict[str, int]]:
 
 
 def needs_lines(dkm: bytes, dev: str) -> list[str]:
-    """What a load of a packed module takes, inferred from the file (docs/design/digikit-dkm.md: `patchkit needs`, packages/dkneeds), and whether it
+    """What a load of a packed module takes, inferred from the file (docs/design/digikit-dkm.md: `patchkit needs`, packages/dkheader), and whether it
     fits the empty device DEV (the fit rule, `dkneeds.fit`)."""
     from tools.device import dkneeds
 

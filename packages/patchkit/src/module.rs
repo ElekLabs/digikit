@@ -28,6 +28,10 @@ pub struct Manifest {
     /// `[[info]]`: data tables of this module that a service reads through `dkc_info`. Each is an entry of `dkrt_info_table`, with the address of `symbol`.
     #[serde(default)]
     pub info: Vec<InfoDef>,
+    /// `[[table]]`: platform tables of this module's firmware arrays. Each becomes a flashed descriptor the runtime binds at boot, and the image's `tables` entry lists them all
+    /// (`platform_tables`).
+    #[serde(default)]
+    pub table: Vec<crate::platform_tables::TableDef>,
     #[serde(default)]
     pub claim: Vec<Claim>,
     /// `[[repack]]`: container sections of a read-only role that this module unpacks before they are used, so that patchkit may store them packed
@@ -55,14 +59,14 @@ pub struct Manifest {
     pub native_page: Vec<crate::typed::NativePageDef>,
     #[serde(skip)]
     pub voice: Vec<crate::typed::VoiceDef>,
-    /// `[[machine]] id = "..."`: the machines the module declares in init (`dk_module_ctx_add_machine`); the id is all the manifest says of one. Their keys go in the
-    /// `.dkm` keys table (`dkneeds::keys`).
+    /// `[[machine]] id = "..."`: the machines the module declares in init (`dk_machine_add`); the id is all the manifest says of one. Their keys go in the
+    /// `.dkm` keys table (`dkheader::table`).
     #[serde(default, rename = "machine")]
     pub machines: Vec<IdRef>,
-    /// `[[fx]] id = "..."`: the same for effects (`dk_module_ctx_add_fx`).
+    /// `[[fx]] id = "..."`: the same for effects (`dk_fx_add`).
     #[serde(default, rename = "fx")]
     pub fxs: Vec<IdRef>,
-    /// `[[record]] kind = "lfo_shape", id = "ramp"`: a record of a generic kind (`[records.kinds]` `generic = true`) that `init` emits with `dk_record_add`. Its key is
+    /// `[[record]] kind = "lfo_shape", id = "ramp"`: a record of a generic kind (`[[service.record]]` `generic = true`) that `init` emits with `dk_record_add`. Its key is
     /// `hash24(<module id>:<id>) << 8`, like a machine key; `patchkit gen` writes it as `DK_KEY_<ID>` in `build/gen/module_ids.h` and `init` writes that constant as the
     /// first word of the record's body. The keys go in the KEYS entry of the header table, where the boot planner checks that the kind has an owner and that no other module has the key.
     #[serde(default, rename = "record")]
@@ -208,7 +212,7 @@ impl Manifest {
         ] {
             if old.is_some() {
                 return Err(err!(
-                    "[[{name}]] is no longer read: declare machines and effects with `dk_module_ctx_add_machine` / `dk_module_ctx_add_fx` in init and list their ids as [[machine]] / [[fx]] in module.toml"
+                    "[[{name}]] is no longer read: declare machines and effects with `dk_machine_add` / `dk_fx_add` in init and list their ids as [[machine]] / [[fx]] in module.toml"
                 ));
             }
         }
@@ -470,10 +474,10 @@ impl Manifest {
                 .iter()
                 .filter(|(_, d)| d.is_empty() || dev.is_some_and(|x| d.iter().any(|y| y == x)))
                 .count();
-            if n > dkneeds::SERVICE_PATCHES_MAX as usize {
+            if n > dkheader::SERVICE_PATCHES_MAX as usize {
                 return Err(err!(
                     "{id}: {n} [[patch]] entries, over the {} a service file may take",
-                    dkneeds::SERVICE_PATCHES_MAX
+                    dkheader::SERVICE_PATCHES_MAX
                 ));
             }
         }
@@ -525,13 +529,14 @@ impl Manifest {
                 }
             }
         }
-        if fills.len() + dsp_fills.len() > dkneeds::SLOTS_MAX as usize {
+        if fills.len() + dsp_fills.len() > dkheader::SLOTS_MAX as usize {
             return Err(err!(
                 "{id}: {} [[fill]] entries, over the {} a service file fills",
                 fills.len() + dsp_fills.len(),
-                dkneeds::SLOTS_MAX
+                dkheader::SLOTS_MAX
             ));
         }
+        let pools = crate::service_pools::lower(service, &self.service)?;
         Ok(Some(crate::dkm::Provided {
             service: service.clone(),
             callback_order: self.module.callback_order,
@@ -546,6 +551,9 @@ impl Manifest {
             patches,
             fills,
             dsp_fills,
+            pools: pools.resources,
+            labels: pools.labels,
+            uses: pools.claims,
         }))
     }
 }
@@ -670,7 +678,7 @@ pub struct ServicePatch {
     pub when: Option<BTreeMap<String, String>>,
 }
 
-/// An entry of `[[record]]`: the kind by its lower-case name (`dkneeds::KIND_NAMES`) and the local id of one record of it (the key derives from the module id and this id).
+/// An entry of `[[record]]`: the kind by its lower-case name (`dkheader::KIND_NAMES`) and the local id of one record of it (the key derives from the module id and this id).
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct RecordKey {
@@ -715,21 +723,27 @@ impl UsesByDevice {
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Uses {
-    #[serde(default)]
+    #[serde(default, rename = "machines.types")]
     pub machine_rows: u16,
-    #[serde(default)]
+    #[serde(default, rename = "machines.param_rows")]
     pub param_rows: u16,
-    #[serde(default)]
+    #[serde(default, rename = "machines.page_rows")]
     pub page_rows: u16,
     /// Payload bytes of the record block `init` commits (the `module_commit` event's `records_size`): the keys table's `record_bytes`.
-    #[serde(default)]
+    #[serde(default, rename = "core.arena")]
     pub record_bytes: u16,
     /// DSP instructions per block of one voice of the module's machines, the worst steady block `module:check` measured (the keys table's `DSP_COST_VOICE`).
-    #[serde(default)]
+    #[serde(default, rename = "machines.voice_cost")]
     pub dsp_cost_voice: u32,
     /// DSP instructions per block of the module's effects, summed (the keys table's `DSP_COST_FX`).
-    #[serde(default)]
+    #[serde(default, rename = "fx.cost")]
     pub dsp_cost_fx: u32,
+    /// Parameter rows of the module's effects (the knobs of their pages and one MIX row each), counted from what `init` declared (the `MODULE_FX_ROWS` event `module:check` reads).
+    #[serde(default, rename = "fx.param_rows")]
+    pub fx_param_rows: u16,
+    /// Rows of the send knobs of the module's effects that may run on a send bus (one each), counted the same way.
+    #[serde(default, rename = "fx.send_rows")]
+    pub fx_send_rows: u16,
 }
 
 /// One generated file of device data: `kind` is `gas-dkdv` (the runtime's device object `dkrt_dev`, one file per device) or `gas-dkdv-offsets` (its field offsets, one file), `gas` (a ColdFire assembler
@@ -853,12 +867,20 @@ pub struct RegistryDef {
     /// Field values of a gap row (the registry's field defaults fill the rest).
     #[serde(default)]
     pub gap: Option<BTreeMap<String, toml::Value>>,
+    /// A device limit (with an `index_table`): the registry spans at least this many rows from the table's `dynamic_first`. Rows behind the last allocated number are gap rows, so a
+    /// platform table can have more rows than the types the DSP has voice rows for (`machine_type_rows`).
+    #[serde(default)]
+    pub reserve_limit: Option<String>,
     /// The registry takes no entry from a patched-in module: its rows are made at run time. The text says why and is part of the error that a module with an entry gets.
     #[serde(default)]
     pub refuse_entries: Option<String>,
     /// Modules that may still add entries to a registry with `refuse_entries` (`core/rows` reserves the rows that run-time machines fill).
     #[serde(default)]
     pub refuse_entries_except: Vec<String>,
+    /// The `cstr` fields are `std::string` pointers (the firmware may copy or destroy them): the empty string is a static rep (length 0, capacity 0, refcount -1) in the
+    /// pool, as the runtime's free page row writes it, and the field points past its header. Other strings stay bare C strings.
+    #[serde(default)]
+    pub static_empty_rep: bool,
 }
 
 /// The parsed `index_table` of a registry: device -> numbers.
@@ -963,7 +985,11 @@ pub struct EntryDef {
 pub enum ModuleKind {
     Machine,
     Fx,
-    Service,
+    /// A tool: a run-time module without machines or effects (the folder `modules/tool`).
+    Tool,
+    /// An LFO shape pack (the folder `modules/lfo-shape`).
+    #[serde(rename = "lfo-shape")]
+    LfoShape,
     Raw,
     Framework,
 }
@@ -1041,12 +1067,16 @@ pub struct NeededWhen {
 }
 
 impl ModuleInfo {
-    /// A module the run-time loader takes as a `.dkm`: not `core`, not a framework, and dynamic, raw or a service
+    /// A module the run-time loader takes as a `.dkm`: not `core`, not a framework, and dynamic, raw, a tool or an LFO shape pack
     /// (the rule of the workbench library and of `apps/web/src/data/shipped.mjs`).
     pub fn is_runtime(&self) -> bool {
         self.category != "core"
             && !matches!(self.kind, ModuleKind::Framework)
-            && (self.dynamic || matches!(self.kind, ModuleKind::Raw | ModuleKind::Service))
+            && (self.dynamic
+                || matches!(
+                    self.kind,
+                    ModuleKind::Raw | ModuleKind::Tool | ModuleKind::LfoShape
+                ))
     }
 
     /// Whether the module builds for the device `short` (`dt2`): no `ports`, or a port of that device.
@@ -2073,12 +2103,18 @@ mod manifest_tests {
     #[test]
     fn a_service_declares_resources_and_records_that_are_checked() {
         let m = load_service(
-            "[[service.resource]]\nname = \"slots\"\nlimit = \"profile:fx_slots\"\n[[service.record]]\nname = \"row\"\nkind = 1\nlen = 8\n",
+            "[[service.resource]]\nname = \"slots\"\nlimit = \"profile:fx_slots\"\nlimit_kind = \"format\"\n[[service.record]]\nname = \"row\"\nkind = 1\nlen = 8\n",
         )
         .unwrap();
         assert_eq!((m.service.resource.len(), m.service.record.len()), (1, 1));
+        // a pool says why its limit is what it is
+        let e =
+            load_service("[[service.resource]]\nname = \"slots\"\nlimit = \"profile:fx_slots\"\n")
+                .unwrap_err()
+                .to_string();
+        assert!(e.contains("`limit_kind` is required"), "{e}");
         let e = load_service(
-            "[[service.resource]]\nname = \"slots\"\nlimit = \"profile:no_such_key\"\n",
+            "[[service.resource]]\nname = \"slots\"\nlimit = \"profile:no_such_key\"\nlimit_kind = \"format\"\n",
         )
         .unwrap_err()
         .to_string();
@@ -2098,7 +2134,7 @@ mod manifest_tests {
 
     #[test]
     fn machine_fx_and_uses_are_read() {
-        let m = load("[[machine]]\nid = \"analog\"\n[[machine]]\nid = \"b-2_x\"\n[[fx]]\nid = \"fshift\"\n[uses.dt2]\nmachine_rows = 2\npage_rows = 3\nrecord_bytes = 700\ndsp_cost_voice = 6239\ndsp_cost_fx = 4200\n[uses.dn2]\nmachine_rows = 2\npage_rows = 4\n").unwrap();
+        let m = load("[[machine]]\nid = \"analog\"\n[[machine]]\nid = \"b-2_x\"\n[[fx]]\nid = \"fshift\"\n[uses.dt2]\n\"machines.types\" = 2\n\"machines.page_rows\" = 3\n\"core.arena\" = 700\n\"machines.voice_cost\" = 6239\n\"fx.cost\" = 4200\n\"fx.param_rows\" = 5\n\"fx.send_rows\" = 1\n[uses.dn2]\n\"machines.types\" = 2\n\"machines.page_rows\" = 4\n").unwrap();
         let ids = |v: &[IdRef]| v.iter().map(|r| r.id.clone()).collect::<Vec<_>>();
         assert_eq!(ids(&m.machines), ["analog", "b-2_x"]);
         assert_eq!(ids(&m.fxs), ["fshift"]);
@@ -2110,11 +2146,13 @@ mod manifest_tests {
                 page_rows: 3,
                 record_bytes: 700,
                 dsp_cost_voice: 6239,
-                dsp_cost_fx: 4200
+                dsp_cost_fx: 4200,
+                fx_param_rows: 5,
+                fx_send_rows: 1
             }
         );
         assert_eq!(m.uses.for_device("dn2").page_rows, 4);
-        let m = load("[uses.dn2]\nparam_rows = 1\n").unwrap();
+        let m = load("[uses.dn2]\n\"machines.param_rows\" = 1\n").unwrap();
         assert_eq!(m.uses.for_device("dt2"), Uses::default());
     }
 
@@ -2151,9 +2189,9 @@ mod manifest_tests {
         let e = load("[uses.dn2]\nvoices = 1\n").unwrap_err();
         assert!(e.to_string().contains("unknown field"), "{e}");
         // one table for all devices, and a device that does not exist
-        let e = load("[uses]\nmachine_rows = 1\n").unwrap_err();
+        let e = load("[uses]\n\"machines.types\" = 1\n").unwrap_err();
         assert!(e.to_string().contains("invalid type"), "{e}");
-        let e = load("[uses.dt3]\nmachine_rows = 1\n").unwrap_err();
+        let e = load("[uses.dt3]\n\"machines.types\" = 1\n").unwrap_err();
         assert!(e.to_string().contains("unknown device"), "{e}");
     }
 
@@ -2232,12 +2270,12 @@ mod manifest_tests {
         let e = load(&patch("cf.a.hook.p")).unwrap_err();
         assert!(e.to_string().contains("[[patch]]"), "{e}");
         // the loader keeps a bounded number from `init` to the install
-        let many: String = (0..=dkneeds::SERVICE_PATCHES_MAX)
+        let many: String = (0..=dkheader::SERVICE_PATCHES_MAX)
             .map(|i| patch(&format!("cf.a.hook.p{i}")))
             .collect();
         let e = load_service(&many).unwrap_err();
         assert!(e.to_string().contains("a service file may take"), "{e}");
-        let ok: String = (0..dkneeds::SERVICE_PATCHES_MAX)
+        let ok: String = (0..dkheader::SERVICE_PATCHES_MAX)
             .map(|i| patch(&format!("cf.a.hook.p{i}")))
             .collect();
         assert!(load_service(&ok).is_ok());

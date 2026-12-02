@@ -575,9 +575,59 @@ fn tables() -> &'static (Vec<Identity>, Vec<DeviceInfo>) {
     })
 }
 
+/// The profile keys a device file does not write as an integer of its own: `dsp_voices` is `[adapter.machine] voices` (0 on a device with no machine adapter).
+pub const DERIVED_PROFILE_KEYS: [&str; 1] = ["dsp_voices"];
+
+/// The profile of every runtime-target device (a file with `[digikit]`): (short name, every profile key with its value, sorted by key). The keys are the integers of
+/// `[limits]` and `[digikit]` and the derived ones ([`DERIVED_PROFILE_KEYS`]). The runtime resolves a `profile:<key>` limit from this table by the hash of the key.
+pub fn profile_values() -> Vec<(String, Vec<(String, u64)>)> {
+    let mut out = vec![];
+    for (n, text) in DEVICE_FILES {
+        let Ok(raw) = toml::from_str::<toml::Table>(text) else {
+            panic!("devices/{n}: embedded device file does not parse")
+        };
+        if !raw.contains_key("digikit") {
+            continue;
+        }
+        let Some(short) = raw
+            .get("device")
+            .and_then(|d| d.get("short"))
+            .and_then(|s| s.as_str())
+        else {
+            continue;
+        };
+        let mut keys: BTreeMap<String, u64> = BTreeMap::new();
+        for table in ["limits", "digikit"] {
+            for (k, v) in raw
+                .get(table)
+                .and_then(|t| t.as_table())
+                .into_iter()
+                .flatten()
+            {
+                if let Some(i) = v.as_integer().and_then(|i| u64::try_from(i).ok()) {
+                    keys.insert(k.clone(), i);
+                }
+            }
+        }
+        let voices = raw
+            .get("adapter")
+            .and_then(|a| a.get("machine"))
+            .and_then(|m| m.get("voices"))
+            .and_then(|v| v.as_integer())
+            .and_then(|v| u64::try_from(v).ok())
+            .unwrap_or(0);
+        keys.insert("dsp_voices".to_string(), voices);
+        out.push((short.to_string(), keys.into_iter().collect()));
+    }
+    out
+}
+
 /// Whether `key` is an integer in `[limits]` or `[digikit]` of every device file that is a runtime target (has `[digikit]`): the names a service
 /// manifest may write as `profile:<key>`.
 pub fn has_profile_key(key: &str) -> bool {
+    if DERIVED_PROFILE_KEYS.contains(&key) {
+        return true;
+    }
     let mut any = false;
     for (n, text) in DEVICE_FILES {
         let Ok(raw) = toml::from_str::<toml::Table>(text) else {
@@ -737,10 +787,10 @@ mod tests {
     fn a_limits_key_that_is_no_integer_is_refused_by_name() {
         let dev_file = DEVICE_FILES
             .iter()
-            .find(|(_, t)| t.contains("param_rows = 16"))
+            .find(|(_, t)| t.contains("param_rows = 32"))
             .unwrap()
             .1;
-        let text = edit(dev_file, "param_rows = 16", "param_rows = \"sixteen\"");
+        let text = edit(dev_file, "param_rows = 32", "param_rows = \"sixteen\"");
         let e = parse(&[("limits.toml", text.as_str())])
             .unwrap_err()
             .to_string();
@@ -748,7 +798,7 @@ mod tests {
             e.contains("[limits] param_rows must be a non-negative integer"),
             "{e}"
         );
-        let text = edit(dev_file, "param_rows = 16", "param_rows = -1");
+        let text = edit(dev_file, "param_rows = 32", "param_rows = -1");
         assert!(parse(&[("limits.toml", text.as_str())]).is_err());
     }
 

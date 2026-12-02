@@ -26,7 +26,8 @@ export const packsFor = (manifests, id, dev) =>
   !!manifests.get(id) && packDevices(manifests.get(id).manifest).includes(dev);
 // Shipped module that is loaded at run time: it gets test-conformance.
 export const isFixture = (m) => m.category === 'test';
-export const isUploadable = (m) => !isFixture(m) && !!(m.dynamic || m.host || m.type === 'service');
+export const isUploadable = (m) =>
+  !isFixture(m) && !!(m.dynamic || m.host || m.type === 'tool' || m.type === 'lfo-shape');
 const leaf = (id) => id.split('/').at(-1);
 export const dkm = (dev, id) => `dist/modules/${dev}/${leaf(id)}.dkm`;
 // The module's address map (docs/ADDRMAP.md), written by `patchkit pack --addrmap` next to the .dkm.
@@ -64,7 +65,7 @@ export const manifestClosure = (byId, ids) => {
 export const manifestArgs = (files) => files.map((file) => `--manifest ${file}`).join(' ');
 
 // Gaps between a module's manifest and its generated gallery (build/gen/gallery.json): a device of [targets], [module] ports or an
-// object's `devices` that a machine does not list, or lists with no parameter (unless `[uses.DEVICE] param_rows = 0` declares none), has no knob slots there. `module:check` writes the
+// object's `devices` that a machine does not list, or lists with no parameter (unless `[uses.DEVICE] "machines.param_rows" = 0` declares none), has no knob slots there. `module:check` writes the
 // gallery, so a gap is fixed by running it again. Returns one message per gap; a module without machines or gallery has none.
 // The gallery rule is the rig kit's (packages/sharc-rig-kit/src/gallery-gaps.mjs); this reads the file of a module directory.
 export const galleryGaps = (root, manifest) => {

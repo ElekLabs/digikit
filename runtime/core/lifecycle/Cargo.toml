@@ -16,4 +16,5 @@ fake = []
 dkrt-abi = { path = "../abi" }
 dkrt-fit = { path = "../fit" }
 dkrt-sdk = { path = "../sdk" }
-dkneeds = { path = "../../../packages/dkneeds" }
+dkrt-tables = { path = "../tables" }
+dkheader = { path = "../../../packages/dkheader" }

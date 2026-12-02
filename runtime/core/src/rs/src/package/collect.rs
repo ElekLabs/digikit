@@ -13,14 +13,15 @@ use dkrt_abi::MAX_MODULES;
 use dkrt_sdk::*;
 
 /// The most records of a module and the bytes of the generic records' bodies one `init` may emit.
-pub const MAX_RECORDS: usize = dkneeds::MAX_RECORDS as usize;
+pub const MAX_RECORDS: usize = dkheader::MAX_RECORDS as usize;
 /// The most generic records (`dk_record_add`) and the bytes of their bodies one `init` may emit.
 pub const MAX_G: usize = 8;
 pub const G_BYTES: usize = 640;
 
-/// A generic record: its kind and where its body is in `Collect::gbytes`.
+/// A generic record: its service, its local kind and where its body is in `Collect::gbytes`.
 #[derive(Clone, Copy)]
 pub struct GRec {
+    pub service: u32,
     pub kind: u32,
     pub at: u16,
     pub len: u16,
@@ -29,7 +30,7 @@ pub struct GRec {
 /// What `init` declared.
 pub struct Collect {
     pub err: i32,
-    /// the generic records (`dk_record_add`): kind and body, appended to the `register` section as they came
+    /// the generic records (`dk_record_add`): service, local kind and body, appended to the `register` section as they came
     pub grecs: [GRec; MAX_G],
     pub ng: usize,
     /// what a service module declared in `init` (`dk_service_declare_*`), compared with its header table at the commit
@@ -40,13 +41,14 @@ pub struct Collect {
 
 // The host tests' tables (`COLLECT_BYTES`, sdk/sdk.toml `[limits.format]`) are for the ColdFire layout; the host's 64-bit pointers pad it more.
 #[cfg(target_pointer_width = "32")]
-const _: () = assert!(core::mem::size_of::<Collect>() == dkneeds::COLLECT_BYTES as usize);
+const _: () = assert!(core::mem::size_of::<Collect>() == dkheader::COLLECT_BYTES as usize);
 
 impl Collect {
     pub const fn new() -> Collect {
         Collect {
             err: 0,
             grecs: [GRec {
+                service: 0,
                 kind: 0,
                 at: 0,
                 len: 0,
@@ -58,12 +60,12 @@ impl Collect {
         }
     }
 
-    /// `dk_record_add`: keep one record of a generic kind (`[records.kinds]` `generic = true`; the typed kinds have their builders). The body is
+    /// `dk_record_add`: keep one record of a generic kind (`generic = true` in the `[[service.record]]` of its service; the typed kinds have their builders). The body is
     /// copied; its length is the kind's record length less the 8-byte header. The owning service checks the record at the commit. Returns OK
     /// or the error that the commit reports too.
-    pub fn add_record(&mut self, kind: u32, bytes: *const u8, len: u32) -> i32 {
-        let want = match crate::package::handlers::len(kind) {
-            Some(l) if is_generic(kind) => l,
+    pub fn add_record(&mut self, service: u32, kind: u32, bytes: *const u8, len: u32) -> i32 {
+        let want = match crate::package::handlers::len(service, kind) {
+            Some(l) if is_generic(service, kind) => l,
             _ => {
                 self.fail(E_FORMAT);
                 return E_FORMAT;
@@ -83,6 +85,7 @@ impl Collect {
             i += 1;
         }
         self.grecs[self.ng] = GRec {
+            service,
             kind,
             at: self.gat as u16,
             len: len as u16,
@@ -103,7 +106,7 @@ impl Collect {
         let mut g = 0;
         while g < self.ng {
             let r = self.grecs[g];
-            o.head(r.kind, 8 + r.len as usize);
+            o.head(r.service, r.kind, 8 + r.len as usize);
             o.bytes(&self.gbytes[r.at as usize..r.at as usize + r.len as usize]);
             g += 1;
         }
@@ -134,9 +137,15 @@ unsafe fn active() -> Option<&'static mut Collect> {
     }
 }
 
-pub unsafe extern "C" fn dk_record_add(ctx: *mut u8, kind: u32, bytes: *const u8, len: u32) -> i32 {
+pub unsafe extern "C" fn dk_record_add(
+    ctx: *mut u8,
+    service: u32,
+    kind: u32,
+    bytes: *const u8,
+    len: u32,
+) -> i32 {
     match active() {
-        Some(c) if crate::package::entry::is_ctx(ctx) => c.add_record(kind, bytes, len),
+        Some(c) if crate::package::entry::is_ctx(ctx) => c.add_record(service, kind, bytes, len),
         _ => E_CONTEXT,
     }
 }
@@ -268,11 +277,11 @@ pub unsafe extern "C" fn dk_service_declare_resource(
 
 pub use dkrt_abi::keys::KeysCopy;
 
-/// Whether `kind` is a generic kind: a record a module emits with `dk_record_add` (`[records.kinds]` `generic = true`).
-fn is_generic(kind: u32) -> bool {
+/// Whether `kind` of `service` is a generic kind: a record a module emits with `dk_record_add` (`generic = true` in its `[[service.record]]`).
+fn is_generic(service: u32, kind: u32) -> bool {
     let mut i = 0;
     while i < dkrt_sdk::records::GENERIC_KINDS.len() {
-        if dkrt_sdk::records::GENERIC_KINDS[i] == kind {
+        if dkrt_sdk::records::GENERIC_KINDS[i] == (service, kind) {
             return true;
         }
         i += 1;
@@ -290,7 +299,7 @@ fn declared_offsets(c: &Collect, keys: &KeysCopy, base: u32) -> Declare {
     while i < d.n {
         let it = d.items[i];
         let entry = if it.tag == Declare::PATCH {
-            dkneeds::keys::HOOK_ENTRY_PATCH
+            dkheader::HOOK_ENTRY_PATCH
         } else {
             it.b.wrapping_sub(base)
         };
@@ -344,9 +353,12 @@ fn declared_offsets(c: &Collect, keys: &KeysCopy, base: u32) -> Declare {
             DeclItem {
                 tag: Declare::HOOK,
                 a,
-                b: dkneeds::keys::HOOK_ENTRY_PATCH,
+                b: dkheader::HOOK_ENTRY_PATCH,
                 c: 0,
             }
+        } else if tag == Declare::RESOURCE {
+            // the limit of a pool `init` declares is a run-time fact: the table has the name only (`KeysCopy::from_bytes`)
+            DeclItem { tag, a, b: 0, c: 0 }
         } else {
             DeclItem { tag, a, b, c: e }
         };

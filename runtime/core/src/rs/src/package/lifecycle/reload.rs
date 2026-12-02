@@ -1,6 +1,6 @@
 //! The reload of a service and its consumers through the manager (`Rt::reload_closure`): the live job's one step for a service file. The manager takes the consumers and the
 //! service down, the service comes up from the new file and the consumers come back (`PackageManager::reload`). The new file was checked first (`Loader::provider_check`), the
-//! services number the keys again before the first consumer starts (`ProviderHost::services_up`), and nothing here has a rollback: a failure after the take-down leaves the
+//! services number the keys again before the first consumer starts (`PackageCode::services_up`), and nothing here has a rollback: a failure after the take-down leaves the
 //! closure down (the job reports it as torn).
 use super::codes::code_of;
 use super::rt::Rt;
@@ -11,7 +11,7 @@ use crate::package::loader::{records, Images, PhaseKind, Registry, TABLE_MAX};
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::{MAX_MODULES, REC_MAX};
-use dkrt_lifecycle::{LifecycleError, Report, State};
+use dkrt_lifecycle::{LifecycleError, OperationReport, State};
 use dkrt_sdk::*;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
@@ -155,30 +155,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// `OK`; `E_BUSY` while a restore waits for a task to park (nothing is lost, the job asks again and the same call finishes it); or the refusal in the loader's codes. A refusal
     /// before the take-down leaves everything as it was (`reload_torn()` false); after it the closure is down.
     pub unsafe fn reload_closure(&mut self, rec: usize, path: *const u8) -> i32 {
-        let mut caps = [DkrtCap {
-            kind: 0,
-            limit: 0,
-            used: 0,
-            largest: 0,
-        }; CAP_MAX];
-        let mut members = [0usize; REC_MAX];
-        let n = self.closure(rec, &mut members);
-        let own = self.loader().closure_own(&members[..n]);
-        let k = crate::package::loader::live_capacity(
-            &mut caps,
-            own,
-            crate::package::loader::dkrt_capacity_into,
-        );
-        self.reload_closure_with(rec, path, &caps[..k])
-    }
-
-    /// `reload_closure` against the live capacity `caps` (the members' own blocks counted as given back): the host tests give the capacity of the device they boot.
-    pub unsafe fn reload_closure_with(
-        &mut self,
-        rec: usize,
-        path: *const u8,
-        caps: &[DkrtCap],
-    ) -> i32 {
         let id = PackageId(rec as u8);
         let Some(m) = self.mgr() else {
             return E_NOT_FOUND;
@@ -197,7 +173,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 // an attach was refused or did not end, and the manager took the closure down: the reload did not end well
                 return self.reload_end(Err(LifecycleError::NotLive { package: id }), rec, &[]);
             }
-            return self.reload_end(Ok(Report::default()), rec, &[]);
+            return self.reload_end(Ok(OperationReport::default()), rec, &[]);
         }
         if !is_service_rec(rec) || !m.live().contains(id) {
             return E_NOT_FOUND;
@@ -226,17 +202,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             return carry;
         }
         self.reload.call();
-        let mut live = [DkrtCap {
-            kind: 0,
-            limit: 0,
-            used: 0,
-            largest: 0,
-        }; CAP_MAX];
-        let k = caps.len().min(CAP_MAX);
-        live[..k].copy_from_slice(&caps[..k]);
-        // the blocks stay taken until the new copies are up: they are not part of what the reload gives back
-        hold_in(&mut live[..k], self.session.carried.held_bytes());
-        let caps = &live[..k];
         for &r in members {
             // a consumer comes back from the file it came from; the path pointer a live load gave is the job's buffer, which holds this job's path now
             if !is_service_rec(r) {
@@ -246,7 +211,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             self.session.reasons[r] = None;
             self.session.admitted[r] = false;
         }
-        self.session.admission = Admission::new(caps);
+        self.session.admission = Admission::new();
         l.seed_live_without(&mut self.session.admission, members);
         l.clear_failure_detail();
         m.manifest_mut().reread(SEL_MAX);
@@ -276,8 +241,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let code = self.reload_end(out, rec, members);
         l.provider_table_restore(rec, &old[..old_len]);
         m.manifest_mut().reread(SEL_MAX);
-        let _ = m.refresh_graph();
-        code
+        super::codes::after_restore(code, m.refresh_graph())
     }
 
     /// The reload failed and the restore is not pending: the members that are not back are down for good. The boot record says what is true for each: a consumer that was ACTIVE is
@@ -310,7 +274,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// The end of one call of the reload: the code, and whether a restore keeps the rest pending.
     unsafe fn reload_end(
         &mut self,
-        out: Result<Report, LifecycleError>,
+        out: Result<OperationReport, LifecycleError>,
         root: usize,
         members: &[usize],
     ) -> i32 {
@@ -350,16 +314,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 }
                 code
             }
-        }
-    }
-}
-
-/// `caps` with `held` more arena bytes in use (the state blocks of a reload): the arena's `used` and its largest free block.
-fn hold_in(caps: &mut [DkrtCap], held: u32) {
-    for c in caps.iter_mut() {
-        if c.kind == dkrt_sdk::proto::CAPK_ARENA as u32 {
-            c.used = c.used.saturating_add(held);
-            c.largest = c.largest.saturating_sub(held);
         }
     }
 }

@@ -16,6 +16,25 @@ conflicts = []
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
 
+# What the service owns (docs/plans/extensibility.md section 6): the record kinds it checks, applies and removes, and the pools modules claim from. A service with none says so.
+# `patchkit gen` writes the kind tables of the SDK and the catalogue (sdk/gen/catalogue.json) from these lines; the packer writes the pools into the header table of the file and derives the
+# claims of a module from its records (`claims`: units of a pool of this service that one record takes).
+#
+# [[service.record]]
+# name = "thing"          # the kind is named by it in a module's `[[record]]` (`generic = true`) and in the generated tables
+# kind = 1                # a number of this service: each service numbers its kinds from 1
+# len = 24                # the whole record, the 8-byte head included
+# claims = { things = 1 }
+#
+# [[service.resource]]
+# name = "things"
+# limit = "profile:thing_slots"   # a number, `profile:<key>` (a key of `[limits]` in devices/*.toml), `table:<name>` (a platform table) or `init` (the service reports it from `declare`)
+# limit_kind = "budget"           # why the limit is what it is: format, physical, budget or slots
+# label = "THNG"                  # at most 4 characters, for the device menu
+# unit = "things"                 # what one unit is, for the catalogue
+#
+# `aggregate = "max"` with `scale` and `draws_from = "core.dsp_cost"` make a pool counted by the largest claim and charged to the core's DSP time (see services/machines).
+
 # The functions the file exports to other modules are not listed here: they are the `provided = true` imports of the service in sdk/sdk.toml (`patchkit gen` writes
 # `dks/src/gen_exports.rs`, and `service!` takes `exports = gen_exports::exports()`).
 #

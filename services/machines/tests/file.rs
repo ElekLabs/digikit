@@ -1,22 +1,24 @@
 //! The service file's own code over the owner cell, on the host: the builder exports reach the owner through `DK_SVC_OWNER.with` and answer the neutral way when there is none (a
-//! null handle, no effect), `dk_param_get` and `dk_param_set` answer "no flow" without an owner, the machine page's hooks pass without one, and the file's `init` step refuses an
+//! null handle, no effect), `dk_machine_param_get` and `dk_machine_param_set` answer "no flow" without an owner, the machine page's hooks pass without one, and the file's `init` step refuses an
 //! image without the machines table and leaves the cell empty. The imports of the file (`dkc_*`) are stubs here, and the stub image has no tables.
 use core::ptr::{null, null_mut};
 use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::paramapi::E_STATE;
+use dkrt_svc_rows::RowTable;
 use std::sync::Mutex;
 
 // the service file's source, as the ColdFire build has it: the builder calls reach the owner as `crate::DK_SVC_OWNER`
 #[path = "../dks/src/lib.rs"]
 pub mod file;
 use file::builder::{
-    dk_machine_add_page, dk_module_ctx_add_machine, dk_page_add_param, dk_page_bind,
-    dk_page_bind_local, dk_param_glyph, dk_param_latched, dk_param_range,
+    dk_machine_add, dk_machine_add_page, dk_machine_page_add_param, dk_machine_page_bind,
+    dk_machine_page_bind_local, dk_machine_param_set_glyph, dk_machine_param_set_latched,
+    dk_machine_param_set_range,
 };
 use file::fw::{
-    click_tick, dk_param_get, dk_param_set, dks_page_key, dks_page_turn, page_key, param_get,
-    param_set,
+    click_tick, dk_machine_param_get, dk_machine_param_set, dks_page_key, dks_page_turn, page_key,
+    param_get, param_set,
 };
 pub use file::{builder, fw, native, DK_SVC_OWNER};
 use file::{dk_svc_start, dk_svc_stop};
@@ -34,7 +36,13 @@ impl Started {
     fn new() -> Started {
         DK_SVC_OWNER
             .start(|slot| {
-                slot.write(Machines::new());
+                let mut m = Machines::new();
+                // the table of the parameter rows, as `start_in` opens it (the stub core answers every call with zero)
+                m.bind_params_for_test(
+                    RowTable::open(&dkrt_svc_rt::ImportCore, "machine_param_rows")
+                        .expect("the stub core opens the table"),
+                );
+                slot.write(m);
                 Ok(())
             })
             .expect("start");
@@ -56,16 +64,16 @@ fn without_an_owner_a_builder_call_has_no_handle_and_the_flow_calls_say_no_flow(
     assert!(DK_SVC_OWNER.with(|_| ()).is_none());
     // SAFETY: the calls read nothing when the cell is empty
     unsafe {
-        assert!(dk_module_ctx_add_machine(null_mut(), 0, NAME, NAME).is_null());
+        assert!(dk_machine_add(null_mut(), 0, NAME, NAME).is_null());
         assert!(dk_machine_add_page(null_mut(), NAME, NAME).is_null());
-        assert!(dk_page_add_param(null_mut(), NAME, NAME, 1).is_null());
-        dk_param_range(null_mut(), 0, 1);
-        dk_param_glyph(null_mut(), 1);
-        dk_param_latched(null_mut());
-        dk_page_bind(null_mut(), null_mut(), 0);
-        dk_page_bind_local(null_mut(), 0, 0);
-        assert_eq!(dk_param_get(0, 0), E_STATE);
-        assert_eq!(dk_param_set(0, 0, 1), E_STATE);
+        assert!(dk_machine_page_add_param(null_mut(), NAME, NAME, 1).is_null());
+        dk_machine_param_set_range(null_mut(), 0, 1);
+        dk_machine_param_set_glyph(null_mut(), 1);
+        dk_machine_param_set_latched(null_mut());
+        dk_machine_page_bind(null_mut(), null_mut(), 0);
+        dk_machine_page_bind_local(null_mut(), 0, 0);
+        assert_eq!(dk_machine_param_get(0, 0), E_STATE);
+        assert_eq!(dk_machine_param_set(0, 0, 1), E_STATE);
         // the hooks pass: no click is looked for, and no turn is consumed
         dks_page_key(null(), null());
         assert_eq!(dks_page_turn(null(), null()), 0);
@@ -87,11 +95,11 @@ fn the_exports_reach_the_started_owner() {
     let ph = DK_SVC_OWNER.with(|m| m.builder().placeholder()).unwrap();
     // SAFETY: the calls compare the pointers and read no memory while the gate is closed
     unsafe {
-        assert_eq!(dk_module_ctx_add_machine(null_mut(), 0, NAME, NAME), ph);
+        assert_eq!(dk_machine_add(null_mut(), 0, NAME, NAME), ph);
         assert_eq!(dk_machine_add_page(ph, NAME, NAME), ph);
-        assert_eq!(dk_page_add_param(ph, NAME, NAME, 1), ph);
+        assert_eq!(dk_machine_page_add_param(ph, NAME, NAME, 1), ph);
         // no click flow is open: the owner says so, as the cell did
-        assert_eq!(dk_param_get(0, 0), E_STATE);
+        assert_eq!(dk_machine_param_get(0, 0), E_STATE);
         // the turn reaches the native handler (the stub image binds none, so nothing is consumed); the hook reads the view first, so it is a zeroed one
         let (view, ev) = ([0u32; 64], [0u32; 8]);
         assert_eq!(
@@ -137,7 +145,8 @@ fn describe_answers_while_the_owner_is_busy_in_another_call() {
         &dkrt_svc_rt::ImportCore as *const dkrt_svc_rt::ImportCore as *const core::ffi::c_void;
     dkrt_svc_machines::rows::reset();
     dkrt_svc_machines::rows::vrows().mod_rows[1] = 0b101;
-    dkrt_svc_machines::records::publish(&dkrt_svc_rt::ImportCore);
+    let types = DK_SVC_OWNER.with(|m| m.reg().types).unwrap();
+    dkrt_svc_machines::records::publish(&dkrt_svc_rt::ImportCore, &types);
     let ask = || {
         let mut w = [0u32; 8];
         // SAFETY: `core` is the file's `ImportCore`, a zero-sized value
@@ -240,7 +249,13 @@ fn a_click_maps_to_the_module_code_when_the_page_enters_the_owner() {
     assert_eq!(fw.refused.get(), 0, "the page never found the owner busy");
 }
 
+/// The parameter rows the click reads belong to module record `owner` - 1 (0: none): what the table answers for `table_consumer`.
+fn own_rows(owner: u32) {
+    stubs::CONSUMER.store(owner, std::sync::atomic::Ordering::SeqCst);
+}
+
 fn open_flow() {
+    own_rows(2);
     DK_SVC_OWNER
         .with(|m| {
             m.open_flow_for_test(dkrt_svc_machines::paramapi::Ctx {
@@ -252,7 +267,7 @@ fn open_flow() {
         .unwrap();
 }
 
-/// `dk_param_get` reads the page outside the owner: a getter that enters the owner (as a hook does) is answered.
+/// `dk_machine_param_get` reads the page outside the owner: a getter that enters the owner (as a hook does) is answered.
 #[test]
 fn param_get_reads_the_page_while_the_owner_is_idle() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -264,7 +279,7 @@ fn param_get_reads_the_page_while_the_owner_is_idle() {
     assert_eq!(fw.refused.get(), 0);
 }
 
-/// `dk_param_set` stores through the stock setter outside the owner: the hooks the setter fires reach the service.
+/// `dk_machine_param_set` stores through the stock setter outside the owner: the hooks the setter fires reach the service.
 #[test]
 fn param_set_stores_while_the_owner_is_idle() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -275,7 +290,8 @@ fn param_set_stores_while_the_owner_is_idle() {
     assert_eq!(r, 0);
     assert_eq!(fw.refused.get(), 0);
     assert!(fw.stored.get().is_some(), "the setter ran");
-    let none = unsafe { param_get(|_| fw.clone(), 3, 9) };
+    // the stub core says every row is the module's, so the word past the last row is the one it lacks
+    let none = unsafe { param_get(|_| fw.clone(), 3, dkrt_sdk::limits::PARAM_ROWS as u32) };
     assert_eq!(
         none,
         dkrt_svc_machines::paramapi::E_ARG,
@@ -283,7 +299,7 @@ fn param_set_stores_while_the_owner_is_idle() {
     );
 }
 
-/// A module's click callback (SHOT's open-picker) reads the page with `dk_param_get`: the click runs outside the owner, so the call is answered, not refused with `E_STATE`.
+/// A module's click callback (SHOT's open-picker) reads the page with `dk_machine_param_get`: the click runs outside the owner, so the call is answered, not refused with `E_STATE`.
 #[test]
 fn a_click_callback_that_reads_a_parameter_gets_the_value() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -291,7 +307,7 @@ fn a_click_callback_that_reads_a_parameter_gets_the_value() {
     // the stub image has no registry: code 1 is parameter row 2, action slot 2
     DK_SVC_OWNER
         .with(|m| {
-            m.own_row_for_test(2, 3);
+            own_rows(3);
             m.clicks().set(2, 0x4000);
         })
         .unwrap();
@@ -446,7 +462,7 @@ fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
         let _o = Started::new();
         DK_SVC_OWNER
             .with(|m| {
-                m.own_row_for_test(2, 3);
+                own_rows(3);
                 m.clicks().set(2, 0x4000);
             })
             .unwrap();
@@ -460,7 +476,7 @@ fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
                 if clear_action {
                     m.clicks().set(2, 0);
                 } else {
-                    m.own_row_for_test(2, 0);
+                    own_rows(0);
                 }
             })
             .unwrap();

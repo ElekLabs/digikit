@@ -9,7 +9,7 @@ use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::fxpage;
 use dkrt_svc_fx::rows::frows;
 use dkrt_test_support::contract::locked;
-use dkrt_test_support::{Call, FakeCore};
+use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::MutexGuard;
 
 // A `FakeCore` has no `rows_info` table (`info_tables` is empty): an image without effect pages.
@@ -127,7 +127,10 @@ fn clearing_a_module_sends_the_free_pc_first_and_frees_the_row() {
     DspPart::release(&mut fx, &core, REC);
     assert_eq!(frows().fx_owner[1], 0);
 
-    assert!(!core.calls().iter().any(|c| matches!(c, Call::Log { .. })));
+    assert!(!core
+        .calls()
+        .iter()
+        .any(|c| matches!(c, ServiceCall::Log { .. })));
 }
 
 /// An effect is torn down on any route (route 0 is the master chain) and is never what holds up a reload or an unload: the service refuses nothing, for its own
@@ -205,8 +208,9 @@ fn section(n: usize) -> Vec<u8> {
     s[12..16].copy_from_slice(&(n as u32).to_be_bytes());
     for _ in 0..n {
         let mut rec = vec![0u8; fxpage::LEN_EFFECT as usize];
-        rec[0..4].copy_from_slice(&fxpage::KIND_EFFECT.to_be_bytes());
-        rec[4..8].copy_from_slice(&fxpage::LEN_EFFECT.to_be_bytes());
+        rec[0..4].copy_from_slice(&dkrt_sdk::records::SERVICE_EFFECT.to_be_bytes());
+        rec[4..8]
+            .copy_from_slice(&((fxpage::KIND_EFFECT << 16) | fxpage::LEN_EFFECT).to_be_bytes());
         s.extend(rec);
     }
     s
@@ -261,6 +265,7 @@ fn the_effects_step_needs_the_pages_and_the_rule_of_each_record() {
     let mut with = FakeCore::new();
     with.device = dkrt_svc_fx::fxpage::all_device_facts()[0].device;
     with.set_rows_blocks(&[(2, 40, 24, 0x75), (3, 90, 2, 0x75)]);
+    with.place_param_blocks(dkrt_svc_rows::param_blocks);
     assert_eq!(
         run_check(&mut fx, &with, check_step::EFFECTS, &section(1)),
         Err(E_FORMAT)

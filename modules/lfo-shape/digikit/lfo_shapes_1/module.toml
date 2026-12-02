@@ -3,7 +3,7 @@ id = "digikit/lfo_shapes_1"
 version = "0.1.0"
 name = "LFO Shapes 1"
 category = "lfo"
-type = "service"
+type = "lfo-shape"
 author = "digikit"
 status = "experimental"
 summary = "Seven LFO shapes: staircase, pulse, half sine, rectified sine, soft square, sidechain duck and wobble."
@@ -48,10 +48,10 @@ id = "wobl"
 
 # The record block `init` commits: the register section header (16 bytes) and one record (80 bytes) per shape; `module:check` writes the measured size.
 [uses.dt2]
-record_bytes = 576
+"core.arena" = 576
 
 [uses.dn2]
-record_bytes = 576
+"core.arena" = 576
 
 # C, built by `patchkit build`; the runtime loads it from the card store.
 [[object]]

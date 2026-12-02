@@ -12,7 +12,7 @@
 use super::role::role_ok;
 use super::TABLE_MAX;
 use super::{Images, Staged};
-use dkneeds::keys::{name_hash, name_hash_bytes, tag, Keys};
+use dkheader::{name_hash, name_hash_bytes, tag, PackageHeader};
 use dkrt_sdk::{DkrtStoreEntry, PROVIDER_MAX};
 
 /// Whether service name hash `h` is one the runtime provides itself (the `runtime` floor and the services of the image): a need of it is no provider's to meet,
@@ -148,12 +148,12 @@ fn stem_of(path: &[u8]) -> Option<&[u8]> {
 /// Check the staged file `file` as a provider and put its table, without the FW, FWNAMES and SITES entries, into slot `k` of `out`; false when the file is not a usable provider.
 fn table_of(file: &[u8], k: usize, out: &mut Found, role: u32, fw: Option<[u8; 8]>) -> bool {
     let be = |p: usize| u32::from_be_bytes([file[p], file[p + 1], file[p + 2], file[p + 3]]);
-    if file.len() < dkneeds::H_REG_SIZE as usize + 4 || be(dkneeds::H_ROLE as usize) != role {
+    if file.len() < dkheader::H_REG_SIZE as usize + 4 || be(dkheader::H_ROLE as usize) != role {
         return false;
     }
     let (off, len) = (
-        be(dkneeds::H_REG_OFF as usize) as usize,
-        be(dkneeds::H_REG_SIZE as usize) as usize,
+        be(dkheader::H_REG_OFF as usize) as usize,
+        be(dkheader::H_REG_SIZE as usize) as usize,
     );
     if len < 8 || off > file.len() || len > file.len() - off {
         return false;
@@ -162,7 +162,7 @@ fn table_of(file: &[u8], k: usize, out: &mut Found, role: u32, fw: Option<[u8; 8
     // The full table must parse (heads and sizes fit, the entries use it up exactly). The planner's copy is the table without its FW, FWNAMES and SITES entries: the
     // port file's table has many names and is over TABLE_MAX, and the planner never needs them (the load reads them). The entries are in ascending tag order and these
     // have the highest tags, so they are the last entries: the copy is the table up to the first of them, with fewer entries.
-    let full = match Keys::parse(src) {
+    let full = match PackageHeader::parse(src) {
         Ok(k) => k,
         Err(_) => return false,
     };
@@ -237,21 +237,21 @@ unsafe fn read_provider<C: Cards>(
 /// carries the ABI fingerprint, which `FIRMWARE_REFERENCES` changed, so the refusal is `E_SVC_ABI`; a C service has the word 0 and is `E_FORMAT`.
 fn stale(file: &[u8]) -> Option<(i32, u32)> {
     let be = |p: usize| u32::from_be_bytes([file[p], file[p + 1], file[p + 2], file[p + 3]]);
-    if file.len() < dkneeds::HEADER as usize || be(dkneeds::H_ROLE as usize) != 1 {
+    if file.len() < dkheader::HEADER as usize || be(dkheader::H_ROLE as usize) != 1 {
         return None;
     }
     let (off, len) = (
-        be(dkneeds::H_REG_OFF as usize) as usize,
-        be(dkneeds::H_REG_SIZE as usize) as usize,
+        be(dkheader::H_REG_OFF as usize) as usize,
+        be(dkheader::H_REG_SIZE as usize) as usize,
     );
     if len < 8 || off > file.len() || len > file.len() - off {
         return None;
     }
-    let keys = Keys::parse(&file[off..off + len]).ok()?;
+    let keys = PackageHeader::parse(&file[off..off + len]).ok()?;
     if keys.count(tag::BIND) == 0 && keys.count(tag::FW) == 0 {
         return None;
     }
-    let code = if be(dkneeds::H_SVC_ABI as usize) != 0 {
+    let code = if be(dkheader::H_SVC_ABI as usize) != 0 {
         dkrt_sdk::E_SVC_ABI
     } else {
         dkrt_sdk::E_FORMAT
@@ -399,7 +399,7 @@ unsafe fn search<C: Cards>(cards: &mut C, want: &[u32], fw: Option<[u8; 8]>, out
                 out.c_used[c] = true;
                 if read_provider(cards, c, out, 1, None) {
                     let k = out.n;
-                    if let Ok(t) = Keys::parse(&out.tables[k][..out.table_len[k]]) {
+                    if let Ok(t) = PackageHeader::parse(&out.tables[k][..out.table_len[k]]) {
                         let mut ni = 0;
                         while let Some(n) = t.words(tag::NEEDS, ni) {
                             ni += 1;
@@ -496,14 +496,15 @@ pub(crate) mod fake {
 mod tests {
     use super::fake::{cards, FakeCards};
     use super::*;
-    use dkneeds::keys::{name_hash, write_table, Need, Pair, Table};
+    use dkheader::{name_hash, write_table, Need, Pair, Table};
     use std::vec;
     use std::vec::Vec;
 
     const KEEP: Table<'static> = Table {
         needs: &[],
-        uses: &[],
-        keys: &[],
+        platform_needs: &[],
+        claims: &[],
+        groups: &[],
         kinds: &[],
         slots: &[],
         hooks: &[],
@@ -517,21 +518,23 @@ mod tests {
         callback_order: None,
         service_imports: &[],
         payloads: &[],
+        labels: &[],
     };
 
     /// A role `role` file with `table` as it is.
     fn raw_file(role: u32, table: &[u8]) -> Vec<u8> {
         let off = 0xa0usize;
         let mut f = vec![0u8; off];
-        f[dkneeds::H_ROLE as usize..][..4].copy_from_slice(&role.to_be_bytes());
-        f[dkneeds::H_REG_OFF as usize..][..4].copy_from_slice(&(off as u32).to_be_bytes());
-        f[dkneeds::H_REG_SIZE as usize..][..4].copy_from_slice(&(table.len() as u32).to_be_bytes());
+        f[dkheader::H_ROLE as usize..][..4].copy_from_slice(&role.to_be_bytes());
+        f[dkheader::H_REG_OFF as usize..][..4].copy_from_slice(&(off as u32).to_be_bytes());
+        f[dkheader::H_REG_SIZE as usize..][..4]
+            .copy_from_slice(&(table.len() as u32).to_be_bytes());
         f.extend_from_slice(table);
         f
     }
 
     fn table_of_t(t: &Table) -> Vec<u8> {
-        let mut b = vec![0u8; dkneeds::keys::table_size(t)];
+        let mut b = vec![0u8; dkheader::table_size(t)];
         write_table(t, &mut b).unwrap();
         b
     }
@@ -582,7 +585,7 @@ mod tests {
 
     /// A port file (role 2) for the firmware `fw`: the table of the port file with one name and one site.
     fn port_file(fw: [u8; 8]) -> Vec<u8> {
-        use dkneeds::keys::{NameRec, SiteRec};
+        use dkheader::{NameRec, SiteRec};
         let names = [NameRec {
             hash: 1,
             addr: 0x100,
@@ -633,7 +636,7 @@ mod tests {
         assert_eq!(out.n, 1);
         assert_eq!(out.path(0), b"ports/z-any-name.dkport");
         // the planner's copy keeps the PROVIDES item and not the firmware entries
-        let keys = Keys::parse(out.table(0)).unwrap();
+        let keys = PackageHeader::parse(out.table(0)).unwrap();
         assert_eq!(keys.words(tag::PROVIDES, 0).unwrap().0, name_hash("port"));
         assert_eq!(
             (keys.fw_count(), keys.site_count(), keys.name_count()),
@@ -706,7 +709,7 @@ mod tests {
     fn a_service_file_of_the_old_format_is_named_with_the_code_that_refuses_it() {
         let table = |abi: u32| {
             let stock = [0u8; 6];
-            let binds = [dkneeds::keys::Bind {
+            let binds = [dkheader::Bind {
                 site: 1,
                 addr: 0x1000,
                 tramp: 0x20,
@@ -725,7 +728,7 @@ mod tests {
                 }),
             );
             f.resize(0xa0 + f.len().max(0), 0);
-            f[dkneeds::H_SVC_ABI as usize..][..4].copy_from_slice(&abi.to_be_bytes());
+            f[dkheader::H_SVC_ABI as usize..][..4].copy_from_slice(&abi.to_be_bytes());
             f
         };
         // a Rust service carries the ABI word that the port file change moved, a C service has 0
@@ -760,7 +763,7 @@ mod tests {
         let out = run(&mut fs, &["lfo"]);
         assert_eq!(out.n, 1);
         assert_eq!(out.path(0), b"services/lfo.dks");
-        let keys = Keys::parse(out.table(0)).unwrap();
+        let keys = PackageHeader::parse(out.table(0)).unwrap();
         assert_eq!(keys.words(tag::PROVIDES, 0).unwrap().0, name_hash("lfo"));
         assert_eq!(run(&mut fs, &["missing"]).n, 0);
     }
@@ -777,8 +780,8 @@ mod tests {
 
     /// The port file with `n` names: its table is over `TABLE_MAX` (12 bytes a name).
     fn big_port_file(n: usize) -> Vec<u8> {
-        let names: Vec<dkneeds::keys::NameRec> = (0..n)
-            .map(|i| dkneeds::keys::NameRec {
+        let names: Vec<dkheader::NameRec> = (0..n)
+            .map(|i| dkheader::NameRec {
                 hash: i as u32 + 1,
                 addr: 0x1000 + i as u32,
                 n: 0,
@@ -803,14 +806,14 @@ mod tests {
     #[test]
     fn a_port_file_whose_full_table_is_over_the_table_limit_is_found_and_its_need_is_met() {
         let f = big_port_file(80);
-        let full =
-            u32::from_be_bytes(f[dkneeds::H_REG_SIZE as usize..][..4].try_into().unwrap()) as usize;
+        let full = u32::from_be_bytes(f[dkheader::H_REG_SIZE as usize..][..4].try_into().unwrap())
+            as usize;
         assert!(full > TABLE_MAX, "{full}");
         let mut fs = cards(vec![("ports/big.dkport".into(), f)]);
         let out = run_fw(&mut fs, &["port"], Some(FW_A));
         assert_eq!(out.n, 1);
         // the planner's copy is the table without FW, FWNAMES and SITES (their tags are the highest), with its one PROVIDES
-        let keys = Keys::parse(out.table(0)).unwrap();
+        let keys = PackageHeader::parse(out.table(0)).unwrap();
         assert_eq!(
             (keys.count(tag::FW), keys.name_count(), keys.site_count()),
             (0, 0, 0)
@@ -1028,23 +1031,23 @@ mod tests {
         // the table offset is past the file end, and the table runs past it
         let mut past = good.clone();
         let end = past.len() as u32;
-        past[dkneeds::H_REG_OFF as usize..][..4].copy_from_slice(&(end + 4).to_be_bytes());
+        past[dkheader::H_REG_OFF as usize..][..4].copy_from_slice(&(end + 4).to_be_bytes());
         assert_eq!(run(&mut store(past), &["bad"]).n, 0);
         let mut runs_over = good.clone();
         let len = u32::from_be_bytes(
-            runs_over[dkneeds::H_REG_SIZE as usize..][..4]
+            runs_over[dkheader::H_REG_SIZE as usize..][..4]
                 .try_into()
                 .unwrap(),
         );
-        runs_over[dkneeds::H_REG_SIZE as usize..][..4].copy_from_slice(&(len + 4).to_be_bytes());
+        runs_over[dkheader::H_REG_SIZE as usize..][..4].copy_from_slice(&(len + 4).to_be_bytes());
         assert_eq!(run(&mut store(runs_over), &["bad"]).n, 0);
         // a table of less than a head, and a file shorter than the header words
         let mut tiny = good.clone();
-        tiny[dkneeds::H_REG_SIZE as usize..][..4].copy_from_slice(&4u32.to_be_bytes());
+        tiny[dkheader::H_REG_SIZE as usize..][..4].copy_from_slice(&4u32.to_be_bytes());
         assert_eq!(run(&mut store(tiny), &["bad"]).n, 0);
         assert_eq!(
             run(
-                &mut store(good[..dkneeds::H_REG_SIZE as usize].to_vec()),
+                &mut store(good[..dkheader::H_REG_SIZE as usize].to_vec()),
                 &["bad"]
             )
             .n,

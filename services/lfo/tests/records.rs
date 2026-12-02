@@ -3,6 +3,7 @@
 //! so each test takes `LOCK` and starts from an empty table.
 //! The runtime's own tests (`handlers/lfo_tests.rs` in the runtime crate) drive the same service through the collector, the registry walkers and the planner.
 use dkrt_abi::mem::FwMem;
+use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
 use dkrt_abi::service::{check_step, CheckCtx, SettleCtx};
 use dkrt_sdk::records::{KIND_LFO_SHAPE, LEN_LFO_SHAPE};
@@ -10,30 +11,22 @@ use dkrt_sdk::*;
 use dkrt_svc_lfo::graph;
 use dkrt_svc_lfo::lfo::Lfo;
 use dkrt_svc_lfo::records::{MAX_SHAPES, NAME_LEN, RANGE, SAMPLES, SETTING};
-use dkrt_svc_lfo::shapes::{
-    highest, interp, name_into, name_of, owner_of, shape, unipolar_of, used,
-};
+use dkrt_svc_lfo::shapes::{highest, interp, name_into, name_of, shape, unipolar_of, used};
 use dkrt_svc_lfo::wave::{set_firmware, wave_max};
-use dkrt_test_support::FakeCore;
-use std::sync::atomic::Ordering;
+use dkrt_test_support::{FakeCore, Write};
 use std::sync::{Mutex, MutexGuard};
 use std::vec::Vec;
 
-#[path = "support/fake_wave_table.rs"]
-mod fake_wave_table;
-use fake_wave_table::{Call, FakeWaveTable, NO_TABLE, WAVES};
+mod support;
 
-/// The owner over the fake table of added waves.
-type Owner = Lfo<FakeWaveTable>;
+type Owner = Lfo;
 
 static LOCK: Mutex<()> = Mutex::new(());
 
 /// The lock, with an empty shape table and no settled keys, and a started owner object.
 fn fresh() -> (MutexGuard<'static, ()>, FakeCore, Owner) {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let core = FakeCore::new();
-    NO_TABLE.store(false, Ordering::SeqCst);
-    WAVES.store(8, Ordering::SeqCst);
+    let core = support::core_with_waves(8);
     set_firmware(0, [0; 3]);
     let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
     for owner in 0..=8u8 {
@@ -41,13 +34,15 @@ fn fresh() -> (MutexGuard<'static, ()>, FakeCore, Owner) {
     }
     Provider::settle(&mut lfo, &core, &SettleCtx::new());
     assert_eq!(used(), 0);
-    lfo.table_mut().forget();
     (g, core, lfo)
 }
 
-/// A module goes down: `Provider::detach`.
+/// A module goes down as the lifecycle takes it: `Provider::detach`, then the platform tables vacate the module's rows (a consumer id is the record + 1).
 fn detach(lfo: &mut Owner, core: &FakeCore, owner: u8) {
     Provider::detach(lfo, core, ConsumerId::new(owner));
+    if let Some(record) = owner.checked_sub(1) {
+        core.tables().vacate(PackageId(record), false);
+    }
 }
 
 /// `settle` over modules that provide these shape keys (module `k` at selection index `k`).
@@ -55,7 +50,12 @@ fn settle(lfo: &mut Owner, core: &FakeCore, modules: &[&[u32]]) {
     let mut sel = SettleCtx::new();
     sel.count = modules.len();
     for (k, keys) in modules.iter().enumerate() {
-        core.set_keys(k as u32, KIND_LFO_SHAPE, keys);
+        core.set_keys(
+            k as u32,
+            dkrt_sdk::records::SERVICE_LFO_SHAPE,
+            KIND_LFO_SHAPE,
+            keys,
+        );
     }
     Provider::settle(lfo, core, &sel);
 }
@@ -70,13 +70,15 @@ fn body(key: u32, name: &[u8; NAME_LEN], from: i16) -> Vec<u8> {
     b
 }
 
-/// A `register` section of shape records: the 16-byte header (the count at word 3), then each record's kind, length and body.
+/// A `register` section of shape records: the 16-byte header (the count at word 3), then each record's service hash, kind, length and body.
 fn section(shapes: &[(u32, i16)]) -> Vec<u8> {
     let mut s = vec![0u8; 16];
     s[12..16].copy_from_slice(&(shapes.len() as u32).to_be_bytes());
     for (i, (key, from)) in shapes.iter().enumerate() {
-        s.extend_from_slice(&KIND_LFO_SHAPE.to_be_bytes());
-        s.extend_from_slice(&LEN_LFO_SHAPE.to_be_bytes());
+        s.extend_from_slice(&dkrt_sdk::records::SERVICE_LFO_SHAPE.to_be_bytes());
+        s.extend_from_slice(
+            &(((KIND_LFO_SHAPE as u16 as u32) << 16) | LEN_LFO_SHAPE).to_be_bytes(),
+        );
         s.extend_from_slice(&body(*key, &[b'T', b'S', b'A' + i as u8, b'T'], *from));
     }
     s
@@ -91,7 +93,7 @@ fn check(lfo: &mut Owner, core: &FakeCore, step: u32, sec: &[u8]) -> i32 {
 }
 
 fn apply(lfo: &mut Owner, core: &FakeCore, owner: u8, kind: u32, body: &[u8]) -> i32 {
-    let records = [(kind, body)];
+    let records = [(dkrt_sdk::records::SERVICE_LFO_SHAPE, kind, body)];
     Records::apply(
         lfo,
         core,
@@ -142,7 +144,7 @@ fn a_shape_gets_a_number_goes_through_check_apply_and_remove() {
     );
     let s = shape(7).expect("Records::apply kept the shape");
     assert_eq!((s[0], s[1], s[31]), (-1000, -900, 2100));
-    assert_eq!((owner_of(7), used()), (1, 1));
+    assert_eq!((lfo.waves().consumer(&core, 7), used()), (1, 1));
     assert_eq!(name_of(7), Some(*b"RAMP"));
     assert!(!unipolar_of(7), "a shape with a negative sample is bipolar");
     assert!(
@@ -153,7 +155,10 @@ fn a_shape_gets_a_number_goes_through_check_apply_and_remove() {
     assert_eq!(used(), 1, "another module's removal keeps the shape");
     assert!(graph::tiles_of(7).is_some());
     detach(&mut lfo, &core, 1);
-    assert_eq!((shape(7), owner_of(7), used()), (None, 0, 0));
+    assert_eq!(
+        (shape(7), lfo.waves().consumer(&core, 7), used()),
+        (None, 0, 0)
+    );
     assert!(
         graph::tiles_of(7).is_none(),
         "the tiles are withdrawn with the shape"
@@ -282,17 +287,112 @@ fn a_slot_of_another_module_is_not_overwritten() {
         E_TYPE_USED
     );
     assert_eq!(
-        owner_of(lfo.number_of(0, KEY_A)),
+        lfo.waves().consumer(&core, lfo.number_of(0, KEY_A)),
         1,
         "the holder is unchanged"
     );
-    core.live_op.set(1);
+    // the holder goes down (a reload's teardown comes first): its row is free at once and the number is the other module's
+    detach(&mut lfo, &core, 1);
     assert_eq!(
         apply(&mut lfo, &core, 2, KIND_LFO_SHAPE, &body(KEY_A, b"B   ", 0)),
+        OK
+    );
+    assert_eq!(lfo.waves().consumer(&core, 7), 2);
+}
+
+/// The module being replaced (`live_op`) still holds its wave while the new file applies: the row goes to the new file, and the old module's teardown (`detach`) leaves it alone.
+#[test]
+fn the_module_being_replaced_hands_its_wave_to_the_new_file() {
+    let (_g, core, mut lfo) = fresh();
+    settle(&mut lfo, &core, &[&[KEY_A]]);
+    core.boot_index.set(0);
+    assert_eq!(
+        apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
+        OK
+    );
+    core.live_op.set(1);
+    assert_eq!(
+        apply(
+            &mut lfo,
+            &core,
+            2,
+            KIND_LFO_SHAPE,
+            &body(KEY_A, b"B   ", 100)
+        ),
         OK,
-        "the module being reloaded"
+        "the module being replaced"
     );
     core.live_op.set(0);
+    assert_eq!(lfo.waves().consumer(&core, 7), 2);
+    assert_eq!(support::playing(&core, 7).unwrap()[1], 200);
+    // the teardown of the old module finds nothing of its own: the new file's shape stays
+    detach(&mut lfo, &core, 1);
+    assert_eq!(
+        (lfo.waves().consumer(&core, 7), used(), shape(7).is_some()),
+        (2, 1, true)
+    );
+}
+
+/// A refusal of the table while the new file takes the wave over changes nothing: the module being replaced still plays and keeps the wave it had.
+#[test]
+fn a_refused_takeover_leaves_the_old_wave_as_it_was() {
+    let (_g, core, mut lfo) = fresh();
+    settle(&mut lfo, &core, &[&[KEY_A]]);
+    core.boot_index.set(0);
+    assert_eq!(
+        apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
+        OK
+    );
+    let before = support::playing(&core, 7).unwrap();
+    core.live_op.set(1);
+    core.tables().writer_mut().fail_fills(1);
+    let r = apply(
+        &mut lfo,
+        &core,
+        2,
+        KIND_LFO_SHAPE,
+        &body(KEY_A, b"B   ", 100),
+    );
+    core.live_op.set(0);
+    assert!(r < 0, "the refusal is the table's");
+    assert_eq!(
+        lfo.waves().consumer(&core, 7),
+        1,
+        "the old module keeps the row"
+    );
+    assert_eq!(support::playing(&core, 7), Some(before));
+    assert_eq!(shape(7), Some(before), "and the shape of the service");
+    // a retry of the takeover then works
+    core.live_op.set(1);
+    assert_eq!(
+        apply(
+            &mut lfo,
+            &core,
+            2,
+            KIND_LFO_SHAPE,
+            &body(KEY_A, b"B   ", 100)
+        ),
+        OK
+    );
+    core.live_op.set(0);
+    assert_eq!(lfo.waves().consumer(&core, 7), 2);
+}
+
+/// A leased row is not put again, not even by its own consumer (`PlatformTable::add_at` takes a free row or a held one): a replacement releases first.
+#[test]
+fn a_leased_wave_row_is_busy_for_a_second_put() {
+    let (_g, core, mut lfo) = fresh();
+    settle(&mut lfo, &core, &[&[KEY_A]]);
+    core.boot_index.set(0);
+    assert_eq!(
+        apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
+        OK
+    );
+    let samples = [5i16; SAMPLES];
+    assert_eq!(lfo.waves().put(&core, 7, 1, KEY_A, &samples), Err(E_BUSY));
+    assert_eq!(lfo.waves().put(&core, 7, 2, KEY_A, &samples), Err(E_BUSY));
+    lfo.waves().release(&core, 7).unwrap();
+    assert_eq!(lfo.waves().put(&core, 7, 1, KEY_A, &samples), Ok(()));
 }
 
 /// A reload of a module that keeps shapes: its own shapes are still in the table at the check of its new file (the teardown that precedes the load gives them back),
@@ -366,7 +466,7 @@ fn a_shape_reaches_the_wave_table_when_it_is_applied_and_leaves_it_when_the_modu
     settle(&mut lfo, &core, &[&[KEY_A]]);
     core.boot_index.set(0);
     assert_eq!(
-        lfo.table().playing(7),
+        support::playing(&core, 7),
         None,
         "an empty wave plays the stock sine"
     );
@@ -381,42 +481,64 @@ fn a_shape_reaches_the_wave_table_when_it_is_applied_and_leaves_it_when_the_modu
         OK
     );
     assert_eq!(
-        lfo.table().playing(7),
+        support::playing(&core, 7),
         shape(7),
         "the wave plays the samples of the shape"
     );
-    assert_eq!(lfo.table().calls(), [Call::Set(7, -1000, 2100)]);
-    detach(&mut lfo, &core, 1);
-    assert_eq!(lfo.table().playing(7), None, "the wave is the sine again");
+    let shape_samples = shape(7);
     assert_eq!(
-        lfo.table().calls(),
-        [Call::Set(7, -1000, 2100), Call::Clear(7, true)],
-        "the graph of the shape is withdrawn before its wave is cleared"
+        support::writes(&core),
+        [Write::Fill { row: 0, column: 0 }],
+        "one fill of the wave's row"
     );
-    // a module that kept nothing clears nothing
+    // the service's `detach` withdraws the graph and leaves the row to the lifecycle, which vacates it next: the wave plays until then
+    Provider::detach(&mut lfo, &core, ConsumerId::new(1));
+    assert!(
+        graph::tiles_of(7).is_none(),
+        "the graph of the shape is withdrawn first"
+    );
+    assert_eq!(
+        support::playing(&core, 7),
+        shape_samples,
+        "the row is untouched by detach"
+    );
+    core.tables().vacate(PackageId(0), false);
+    assert_eq!(
+        support::playing(&core, 7),
+        None,
+        "the wave is the sine again"
+    );
+    assert_eq!(
+        support::writes(&core),
+        [Write::Fill { row: 0, column: 0 }, Write::Vacate { row: 0 }]
+    );
+    // a module that kept nothing writes nothing
     detach(&mut lfo, &core, 2);
-    assert_eq!(lfo.table().calls().len(), 2);
+    assert_eq!(support::writes(&core).len(), 2);
 }
 
 #[test]
 fn a_table_with_fewer_waves_than_the_service_has_numbers_refuses_the_rest_as_full() {
     let (_g, core, lfo) = fresh();
-    WAVES.store(1, Ordering::SeqCst);
-    let mut lfo = {
-        drop(lfo);
-        *dkrt_test_support::start_boxed::<Owner>(&core).unwrap()
-    };
+    // the image's table has one wave now (the first, 7)
+    drop(lfo);
+    support::with_waves(&core, 1);
+    let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
     settle(&mut lfo, &core, &[&[KEY_A], &[KEY_B]]);
     core.boot_index.set(1);
-    assert_eq!((lfo.number_of(0, KEY_A), lfo.number_of(1, KEY_B)), (7, 8));
-    // wave 8 is no wave of the table: the check says so, and apply changes nothing
+    // the numbers are the table's: the second key finds none left
+    assert_eq!((lfo.number_of(0, KEY_A), lfo.number_of(1, KEY_B)), (7, 0));
+    // KEY_B has no wave of the table: the check says so, and apply changes nothing
     let sec = section(&[(KEY_B, 0)]);
     assert_eq!(check(&mut lfo, &core, check_step::ROWS, &sec), E_TABLE_FULL);
     assert_eq!(
         apply(&mut lfo, &core, 2, KIND_LFO_SHAPE, &body(KEY_B, b"UP  ", 0)),
         E_TABLE_FULL
     );
-    assert_eq!((used(), shape(8), lfo.table().calls().len()), (0, None, 0));
+    assert_eq!(
+        (used(), shape(8), support::writes(&core).len()),
+        (0, None, 0)
+    );
     // wave 7 is
     core.boot_index.set(0);
     let sec = section(&[(KEY_A, 0)]);
@@ -430,14 +552,12 @@ fn a_table_with_fewer_waves_than_the_service_has_numbers_refuses_the_rest_as_ful
 
 #[test]
 fn an_image_without_the_wave_table_does_not_start_the_service() {
-    let (_g, core, lfo) = fresh();
+    let (_g, _core, lfo) = fresh();
     drop(lfo);
-    NO_TABLE.store(true, Ordering::SeqCst);
     assert_eq!(
-        dkrt_test_support::start_boxed::<Owner>(&core).err(),
-        Some(E_NO_REGISTRY)
+        dkrt_test_support::start_boxed::<Owner>(&FakeCore::new()).err(),
+        Some(E_MISSING)
     );
-    NO_TABLE.store(false, Ordering::SeqCst);
 }
 
 #[test]
@@ -504,7 +624,14 @@ fn the_name_formatters_get_the_name_of_a_loaded_shape_and_stock_behaviour_otherw
         "empty wave above the highest"
     );
     // stock numbers, numbers above the range and negative values: no name, nothing written
-    for value in [6 << 8, 15 << 8, 127 << 8, -1, i32::MIN, 0] {
+    for value in [
+        6 << 8,
+        (RANGE.hi as i32 + 1) << 8,
+        127 << 8,
+        -1,
+        i32::MIN,
+        0,
+    ] {
         let (n, buf) = name(value, 4);
         assert_eq!((n, buf), (0, [0xaa; 8]), "value {value:#x}");
     }
@@ -688,7 +815,8 @@ fn a_service_started_again_numbers_the_same_keys_with_the_same_waves_and_finds_t
         OK
     );
     let (a, b) = (shape(7).unwrap(), shape(8).unwrap());
-    let calls = lfo.table().calls();
+    let played = (support::playing(&core, 7), support::playing(&core, 8));
+    assert_eq!(played, (Some(a), Some(b)));
     assert_eq!(wave_words(&core), [0x800; 3]);
     // the closure goes down, consumers first: nothing of the shapes or the raised maximum is left when the service stops
     detach(&mut lfo, &core, 2);
@@ -700,6 +828,10 @@ fn a_service_started_again_numbers_the_same_keys_with_the_same_waves_and_finds_t
         "the stock maximum is back before the old service stops"
     );
     drop(lfo);
+    // the service stops: the table takes down the rows it wrote (it wrote none: the consumers' rows were vacated with them)
+    core.tables()
+        .vacate(dkrt_test_support::SERVICE_PACKAGE, true);
+    assert_eq!(support::playing(&core, 7), None, "the sine, with no shape");
     // the new owner object (`Provider::start_in` makes it from zero bytes) and the consumers back in the other order
     image_with_rows(&mut core);
     let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
@@ -730,13 +862,9 @@ fn a_service_started_again_numbers_the_same_keys_with_the_same_waves_and_finds_t
         "the same waves hold the same shapes"
     );
     assert_eq!(
-        lfo.table().calls(),
-        calls,
-        "the new owner asks its table for the same waves with the same samples"
-    );
-    assert_eq!(
-        (lfo.table().playing(7), lfo.table().playing(8)),
-        (Some(a), Some(b))
+        (support::playing(&core, 7), support::playing(&core, 8)),
+        played,
+        "the new owner puts the same samples in the same waves"
     );
     assert_eq!(wave_words(&core), [0x800; 3]);
     detach(&mut lfo, &core, 1);
@@ -867,7 +995,7 @@ fn a_second_settle_over_the_live_set_keeps_every_number_and_numbers_an_added_sha
 fn saves(core: &FakeCore) -> usize {
     core.calls()
         .iter()
-        .filter(|c| matches!(c, dkrt_test_support::Call::SettingsPut(k, _) if k == SETTING))
+        .filter(|c| matches!(c, dkrt_test_support::ServiceCall::SettingsPut(k, _) if k == SETTING))
         .count()
 }
 
@@ -906,6 +1034,30 @@ fn a_module_that_never_attached_detaches_without_touching_another_modules_shapes
     load(&mut lfo, &core, 1, KEY_A, b"RAMP");
     detach(&mut lfo, &core, 5);
     detach(&mut lfo, &core, 5);
-    assert_eq!((used(), owner_of(7)), (1, 1));
+    assert_eq!((used(), lfo.waves().consumer(&core, 7)), (1, 1));
     assert!(graph::tiles_of(7).is_some());
+}
+
+/// The numbers a boot hands out are the table's: a device with 16 waves numbers 7 to 22 and leaves the 17th key without; one with the ceiling numbers on to 38.
+#[test]
+fn the_numbers_follow_the_capacity_of_the_table_not_the_size_of_the_store() {
+    let keys: Vec<u32> = (1..=17u32).map(|n| n << 12).collect();
+    let numbers = |waves: u16| {
+        let (_g, core, lfo) = fresh();
+        drop(lfo);
+        support::with_waves(&core, waves);
+        let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
+        let modules: Vec<&[u32]> = keys.chunks(8).collect();
+        settle(&mut lfo, &core, &modules);
+        keys.iter()
+            .enumerate()
+            .map(|(i, &k)| lfo.number_of((i / 8) as u32, k))
+            .collect::<Vec<u32>>()
+    };
+    let narrow = numbers(16);
+    assert_eq!(narrow[..16], (7..=22).collect::<Vec<u32>>()[..]);
+    assert_eq!(narrow[16], 0, "no wave left");
+    let wide = numbers(MAX_SHAPES as u16);
+    assert_eq!(wide[16], 23);
+    assert!(wide.iter().all(|&n| n >= 7 && n <= RANGE.hi));
 }

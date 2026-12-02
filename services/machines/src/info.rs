@@ -109,21 +109,3 @@ pub unsafe fn bind_table<C: CoreApi>(core: &C, dst: *mut u32) -> i32 {
     write_volatile(dst, MAGIC);
     OK
 }
-
-/// Build the machine list and the rank pairs (`list`) from the bound table and the stock order in the image. `None` when the table has no stock list or the registry does not fit.
-///
-/// # Safety
-/// `bind` has run: `DKRT_MF_TAB` holds the image table.
-pub unsafe fn build_list<C: CoreApi>(core: &C) -> Option<usize> {
-    let t = core::ptr::addr_of!(DKRT_MF_TAB) as *const u32;
-    let word = |i: usize| read_volatile(t.add(i));
-    crate::list::from_image(
-        core,
-        word(w::LIST_STOCK),
-        word(w::FIRST),
-        word(w::COUNT),
-        word(w::ROWS),
-        word(w::ROW_SIZE),
-        word(w::O_POS),
-    )
-}

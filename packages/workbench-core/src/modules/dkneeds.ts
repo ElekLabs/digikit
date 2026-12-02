@@ -1,15 +1,17 @@
-// What a .dkm takes of the device (arena, DSP area, rows), from `pk_needs` of patchkit.wasm: the Rust code (packages/dkneeds) that infers it from
+// What a .dkm takes of the device (arena, DSP area, rows) from `pk_needs`, and the decoded header of a file from `pk_decode_header`, of patchkit.wasm: the Rust code (packages/dkheader) that infers it from
 // the file's own contents and that the DIGIKIT menu runs on the card's files, and the fit rule of those needs (`pk_fit`, fit.ts). There is no
 // TypeScript copy of the arithmetic.
 // Written without TS-only runtime syntax so node can import it for the tests.
 import type { DkmodInfo } from '../library/dkmod-reader.ts';
 import type { FitAnswer, FitRequest, KeysCheck, Needs } from './fit.ts';
+import type { DecodedHeader, HeaderReader } from './header-reader.ts';
 
 interface Exports {
   memory: WebAssembly.Memory;
   pk_alloc(n: number): number;
   pk_free(p: number, n: number): void;
   pk_needs(p: number, n: number): number;
+  pk_decode_header(p: number, n: number): number;
   pk_fit(p: number, n: number): number;
   pk_dkmod_read(p: number, n: number): number;
   pk_dkmod_page(p: number, n: number): number;
@@ -23,10 +25,10 @@ interface Exports {
 }
 
 /** What the apps use of the needs reader; a test gives a stub of it where real wasm is not needed. */
-export type NeedsLike = Pick<DkNeeds, 'read' | 'fit' | 'of' | 'keys'>;
+export type NeedsLike = Pick<DkNeeds, 'read' | 'fit' | 'of' | 'keys' | 'header'>;
 
 /** The needs reader: one instance of patchkit.wasm (no bundle is needed: the function reads the bytes it is given and nothing else). */
-export class DkNeeds {
+export class DkNeeds implements HeaderReader {
   private x: Exports;
   private constructor(x: Exports) {
     this.x = x;
@@ -47,6 +49,18 @@ export class DkNeeds {
       new Uint8Array(this.x.memory.buffer, p, bytes.length).set(bytes);
       if (this.x.pk_needs(p, bytes.length) !== 0) return { error: this.text(this.x.pk_err_ptr(), this.x.pk_err_len()) };
       return { needs: JSON.parse(this.text(this.x.pk_plan_ptr(), this.x.pk_plan_len())) as Needs };
+    } finally {
+      this.x.pk_free(p, bytes.length);
+    }
+  }
+
+  /** The header and header table of a .dkm, .dks or port file (or of a prefix that holds them: `pk_decode_header`); null when the bytes are not a file of the format. */
+  header(bytes: Uint8Array): DecodedHeader | null {
+    const p = this.x.pk_alloc(bytes.length);
+    try {
+      new Uint8Array(this.x.memory.buffer, p, bytes.length).set(bytes);
+      if (this.x.pk_decode_header(p, bytes.length) !== 0) return null;
+      return JSON.parse(this.text(this.x.pk_plan_ptr(), this.x.pk_plan_len())) as DecodedHeader;
     } finally {
       this.x.pk_free(p, bytes.length);
     }

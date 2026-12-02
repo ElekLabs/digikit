@@ -35,6 +35,7 @@ pub use file::{builder, DK_SVC_OWNER};
 struct FxRecipe;
 
 impl Recipe for FxRecipe {
+    const VACATES_ON_DETACH: bool = true;
     type P = Fx;
     const NAME: &'static str = "fx";
     fn parts(b: RowBuilder<Fx>) -> RowBuilder<Fx> {
@@ -320,6 +321,7 @@ fn image(core: &mut FakeCore) {
     d[dkrt_svc_rows::rows_info::w::P_TEMPLATE_OFF] = 8;
     core.set_rows_info(d);
     core.set_rows_blocks(&[(2, 40, 24, 0x75), (3, 90, 2, 0x75)]);
+    core.place_param_blocks(dkrt_svc_rows::param_blocks);
     core.set_dynfx(6, 4);
     unsafe { assert_eq!(fxpage::bind_facts(core, &facts(0), [0, 0]), dkrt_sdk::OK) };
 }
@@ -355,6 +357,7 @@ fn fixture(device: u32) -> Fixture {
     Fixture {
         name: "dyn-fx-gain",
         device,
+        service: dkrt_sdk::records::SERVICE_EFFECT,
         kinds: &KINDS_FX,
         image,
         state,

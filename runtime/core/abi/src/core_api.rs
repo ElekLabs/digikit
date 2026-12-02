@@ -31,9 +31,10 @@ pub trait CoreApi: crate::mem::FwMem {
     fn legacy_state(&self) -> [u8; 32];
     /// Zero those bytes in the record on the card, once the service has its state in its own settings key; `OK` or an error (the service tries again at the next boot).
     unsafe fn legacy_state_clear(&self) -> i32;
-    /// The keys of record kind `kind` in the header table of the module at selection index `at` of the boot's plan (`out` takes at most 8): the keys a service numbers
-    /// or checks a record against. None for an index the plan refused, one without a table, and a kind the table does not list. The core reads the table and names no kind.
-    fn keys_of(&self, at: u32, kind: u32, out: &mut [u32; 8]) -> usize;
+    /// The keys of the local record kind `kind` of `service` in the header table of the module at selection index `at` of the boot's plan (`out` takes at most 8): the keys a
+    /// service numbers or checks a record against. None for an index the plan refused, one without a table, and a (service, kind) the table does not list. The core reads the
+    /// table and names no kind.
+    fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize;
 
     /// The module that a live operation changes (`reload::phase`): its owner (module record index + 1), or 0 when none runs. Today the only operation is a reload (E5); E5c
     /// (enable and disable from the menu) will extend the value to say which operation runs. From the checks of the new file until the job ends. A service
@@ -114,10 +115,40 @@ pub trait CoreApi: crate::mem::FwMem {
     // ---- the DSP loader's state and tables -------------------------------------------------------------------------------
     /// The DSP loader's state (the module ranges and the load in flight); the voice and effect rows are the services' own.
     fn dsp(&self) -> &'static mut DspState;
-    /// The words of the entry `name_hash` of the image's one table `dkrt_info_table` (`dkneeds::keys::name_hash` of the name that an adapter's `[[info]]` gives): the data
+    /// The words of the entry `name_hash` of the image's one table `dkrt_info_table` (`dkheader::name_hash` of the name that an adapter's `[[info]]` gives): the data
     /// table of an image adapter, such as `rows_info`. Null when the image has no such entry or the core does not serve it. The caller checks the words (magic, device).
     /// The core forwards to `Platform::info`; it names no service and no table.
     unsafe fn info(&self, name_hash: u32) -> *const u32;
+
+    // ---- the platform tables (docs/plans/extensibility.md, section 3.2) -------------------------------------------------------
+    // A service reaches the rows of a firmware table only through a handle. The core writes the row (masked, published last), records who wrote it and who leases it, and
+    // vacates it when the service or the consumer stops. Row numbers are the firmware's (`TableInfo::first` plus the place), keys are the service's own. A verb answers a
+    // negative load status when it refuses (`E_MISSING` no such table, `E_TABLE_FULL`, `E_EXISTS`, `E_BUSY`, `E_PTR_RANGE`, `E_CONTEXT`, `E_RANGE`, `E_NOT_FOUND`).
+    /// A handle on the table `name` (`dkheader::name_hash` of its name) for the provider that is starting: only inside `start_in`. The handle is not negative.
+    fn table(&self, name: u32) -> i32;
+    /// The capacity, first number, columns and use of the table of `handle`.
+    fn table_info(&self, handle: u32) -> Result<crate::table_info::TableInfo, i32>;
+    /// Lease the first free row to `consumer` (a module record + 1) under `key`, filled from `row` (the columns one after the other). The row number.
+    fn table_add(&self, handle: u32, consumer: u8, key: u32, row: &[u8]) -> i32;
+    /// Lease row `at` to `consumer`: it is free, or held by the caller (taken over with no vacant state between).
+    fn table_add_at(&self, handle: u32, at: u32, consumer: u8, key: u32, row: &[u8]) -> i32;
+    /// Make the free row `at` a service-owned row with no consumer (a placeholder for a saved number).
+    fn table_hold(&self, handle: u32, at: u32, key: u32, row: &[u8]) -> i32;
+    /// Make the first free row a service-owned row with no consumer (a subscriber). The row number.
+    fn table_hold_free(&self, handle: u32, key: u32, row: &[u8]) -> i32;
+    /// A leased row becomes a held row filled from `row`, at once.
+    fn table_park(&self, handle: u32, at: u32, row: &[u8]) -> i32;
+    /// Rewrite one column of a leased or held row.
+    fn table_put(&self, handle: u32, at: u32, column: u8, bytes: &[u8]) -> i32;
+    /// Vacate one row.
+    fn table_release(&self, handle: u32, at: u32) -> i32;
+    /// Read the first `out.len()` bytes of column `column` of row `at` into `out` (at most the column's stride): the bytes the firmware reads there now, a free row's vacant value
+    /// too. The table is the one owner of the bytes of its rows, so a service that needs a row back asks here. 0 or a negative status.
+    fn table_read(&self, handle: u32, at: u32, column: u8, out: &mut [u8]) -> i32;
+    /// The row number of `key`, or `E_NOT_FOUND`.
+    fn table_row(&self, handle: u32, key: u32) -> i32;
+    /// The consumer of row `at` (module record + 1; 0: free, held or not in the table). One byte: callable from any task.
+    fn table_consumer(&self, handle: u32, at: u32) -> u8;
 
     // ---- the DSP link ----------------------------------------------------------------------------------------------------
     /// Set the live value of `slot`. The core sends it (the newest value only) and sends it again when a write failed.

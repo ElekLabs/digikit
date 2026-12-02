@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { RESOURCE_POOL, TABLE_VERSION } from '@digi/dk-session';
 import { expect, test } from 'vitest';
 import {
   edits,
@@ -11,7 +12,7 @@ import {
   usesCountAt,
 } from '../../../runtime/core/tests/refusal/dkm-patch.ts';
 
-/** A file with the header fields the edits touch and a header table of a NEEDS, a USES and a KEYS entry (the layout of packages/dkneeds/src/keys.rs). */
+/** A file with the header fields the edits touch and a header table of a NEEDS, a USES and a KEYS entry (the layout of packages/dkheader/src/table.rs). */
 function fixture(): Buffer {
   const f = Buffer.alloc(0x100);
   f.writeUInt32BE(0x444b4d46, H.MAGIC);
@@ -20,7 +21,7 @@ function fixture(): Buffer {
   const table = 0xa0;
   f.writeUInt32BE(table, H.KEYS_OFF);
   f.writeUInt32BE(0x444b5442, table); // DKTB
-  f.writeUInt16BE(1, table + 4);
+  f.writeUInt16BE(TABLE_VERSION, table + 4);
   f.writeUInt16BE(3, table + 6);
   let at = table + 8;
   // NEEDS: one item (hash, version, flags)
@@ -31,23 +32,25 @@ function fixture(): Buffer {
   f.writeUInt32BE(0x000700, at + 12);
   f.writeUInt32BE(1, at + 16);
   at += 8 + 12;
-  // USES: machine rows 1, param rows 3
+  // USES: machine rows 1, param rows 3 (owner hash, pool name hash, count)
   f.writeUInt16BE(2, at);
   f.writeUInt16BE(2, at + 2);
-  f.writeUInt32BE(16, at + 4);
-  f.writeUInt32BE(1, at + 8);
-  f.writeUInt32BE(1, at + 12);
-  f.writeUInt32BE(2, at + 16);
-  f.writeUInt32BE(3, at + 20);
-  at += 8 + 16;
-  // KEYS: one group, kind 1, one key
+  f.writeUInt32BE(24, at + 4);
+  [RESOURCE_POOL.MACHINE_ROWS, RESOURCE_POOL.PARAM_ROWS].forEach(([owner, pool], k) => {
+    f.writeUInt32BE(owner, at + 8 + 12 * k);
+    f.writeUInt32BE(pool, at + 12 + 12 * k);
+    f.writeUInt32BE(k === 0 ? 1 : 3, at + 16 + 12 * k);
+  });
+  at += 8 + 24;
+  // KEYS: one group (service hash, local kind 1, n = 1), one key
   f.writeUInt16BE(3, at);
   f.writeUInt16BE(1, at + 2);
-  f.writeUInt32BE(12, at + 4);
-  f.writeUInt32BE(1, at + 8);
+  f.writeUInt32BE(16, at + 4);
+  f.writeUInt32BE(nameHash('machines'), at + 8);
   f.writeUInt32BE(1, at + 12);
-  f.writeUInt32BE(0xa6513f00, at + 16);
-  f.writeUInt32BE(table + 8 + 12 + 8 + 16 + 8 + 12 - table, H.KEYS_SIZE);
+  f.writeUInt32BE(1, at + 16);
+  f.writeUInt32BE(0xa6513f00, at + 20);
+  f.writeUInt32BE(8 + 20 + 32 + 24, H.KEYS_SIZE);
   return f;
 }
 
@@ -85,7 +88,7 @@ test('each edit changes exactly the field of its stage', () => {
   const need = entry(base, TAG.NEEDS).at;
   expect(diff(edits.needsNewerRuntime)).toEqual([need, need + 4]);
   expect(diff(edits.needsMissingService)).toEqual([need, need + 4]);
-  expect(diff(edits.unownedKind(90))).toEqual([entry(base, TAG.KEYS).at]);
+  expect(diff(edits.unownedKind(90))).toEqual([entry(base, TAG.KEYS).at + 4]);
   expect(diff(edits.machineRows(1, 99))).toEqual([usesCountAt(base, 1)]);
   expect(patched(base, 'x', edits.newerRuntime).readUInt32BE(H.RUNTIME)).toBe(0x010802);
 });
@@ -94,11 +97,12 @@ test('entry and usesCountAt find the payloads and say so when an entry is missin
   const f = fixture();
   expect(entry(f, TAG.USES).count).toBe(2);
   expect(f.readUInt32BE(usesCountAt(f, 2))).toBe(3);
+  expect(f.readUInt32BE(usesCountAt(f, 1))).toBe(1);
   expect(() => usesCountAt(f, 9)).toThrow(/resource 9/);
   expect(() => entry(f, 7)).toThrow(/tag 7/);
 });
 
-test('nameHash is the FNV-1a of dkneeds', () => {
+test('nameHash is the FNV-1a of dkheader', () => {
   expect(nameHash('')).toBe(0x811c9dc5);
   expect(nameHash('a')).toBe(0xe40c292c);
 });

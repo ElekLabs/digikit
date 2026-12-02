@@ -1,5 +1,5 @@
 /* Neutral SDK fixture: the second native page reuses two saved words.
- * LOCAL zoom is UI-only state, independent per source track. The turn callback calls the machines service (dk_param_get), which a native page's turn reaches outside the
+ * LOCAL zoom is UI-only state, independent per source track. The turn callback calls the machines service (dk_machine_param_get), which a native page's turn reaches outside the
  * service's owner. A page turn ends the click flow, so the answer is DK_PARAM_E_STATE: the status itself is the observed value. */
 #include <stddef.h>
 #include <dk/gen/machine.h>
@@ -34,7 +34,7 @@ static int32_t zoom[16];
 /* Exported measurements let the harness check state without inferring numbers from pixels. */
 uint32_t native_draws, native_events, native_track;
 int32_t native_start_seen, native_end_seen, native_zoom_seen, native_level_seen;
-/* What dk_param_get answered in the last turn callback (0x7fffffff before any). */
+/* What dk_machine_param_get answered in the last turn callback (0x7fffffff before any). */
 int32_t native_param_seen = 0x7fffffff;
 
 /* Read-only test observation; no parameter or UI mutations through RPC. */
@@ -65,15 +65,15 @@ static int32_t status(uint32_t cmd, uint32_t seq, const void *request, uint32_t 
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_machine *m = dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_NATIVE, "NATIVE", "NAT");
+    dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_NATIVE, "NATIVE", "NAT");
     dk_page *knobs = dk_machine_add_page(m, "Native proof", "NAT");
-    dk_param *start = dk_page_add_param(knobs, "Start", "START", 16);
-    dk_param *end = dk_page_add_param(knobs, "End", "END", 112);
+    dk_param *start = dk_machine_page_add_param(knobs, "Start", "START", 16);
+    dk_param *end = dk_machine_page_add_param(knobs, "End", "END", 112);
     dk_page *page = dk_machine_add_page(m, "Native proof", "NAT");
-    dk_page_canvas(page, 0, native_draw, native_event, NULL);
-    dk_page_bind(page, start, 0);
-    dk_page_bind_local(page, 0, 2);
-    dk_page_bind(page, end, 7);
+    dk_machine_page_set_canvas(page, 0, native_draw, native_event, NULL);
+    dk_machine_page_bind(page, start, 0);
+    dk_machine_page_bind_local(page, 0, 2);
+    dk_machine_page_bind(page, end, 7);
     return dk_host_register(0x3e, 1, status);
 }
 
@@ -125,7 +125,7 @@ static void native_event(void *arg, const dk_page_event *event)
     if (event->version != 1 || event->size < sizeof(*event) || event->track >= 16 ||
         event->control != 0)
         return;
-    native_param_seen = dk_param_get(event->track, 0);
+    native_param_seen = dk_machine_param_get(event->track, 0);
     int next = zoom[event->track] + event->delta;
     zoom[event->track] = next < 0 ? 0 : next > 127 ? 127 : next;
     native_events++;

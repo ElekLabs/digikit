@@ -85,21 +85,38 @@ unsafe fn apply_row<C: CoreApi>(core: &C, k: usize, owner: u8, tab: *const u8) {
         }
         copy(&mut s.name[c], name.as_ptr(), 16);
         let code = iw(inf, w::P_SEND) + c as u32;
-        dkrt_svc_rows::write_send_param_row(
-            core,
-            dkrt_svc_rows::rows_info(core),
-            code,
+        let rows = dkrt_svc_rows::rows_info(core);
+        let (class, name, short) = (
             iw(inf, w::TPL_PERCENT),
-            iw(inf, w::TEMPLATE),
-            iw(inf, w::IDX0 + c),
             s.name[c].as_ptr() as u32,
             s.short[c].as_ptr() as u32,
         );
-        core.wr(iw(inf, w::ROW) + 8 + 4 * c as u32, code);
-        // every Sound array gets the stored amounts before it is read
-        s.restore = 0xffff;
-        s.kit = 0;
-        publish_count(core, inf);
+        // the table row (with the registry row of core/rows as its second column, published last), leased to the module whose effect it is
+        let row = dkrt_svc_rows::lower_send_param_row(
+            core,
+            rows,
+            class,
+            iw(inf, w::TEMPLATE),
+            iw(inf, w::IDX0 + c),
+            name,
+            short,
+        );
+        if fxpage::send_rows()
+            .add_at(core, code, owner, code, &row)
+            .is_ok()
+        {
+            core.wr(iw(inf, w::ROW) + 8 + 4 * c as u32, code);
+            // every Sound array gets the stored amounts before it is read
+            s.restore = 0xffff;
+            s.kit = 0;
+            publish_count(core, inf);
+        } else {
+            // the table refused the row: the effect stays on the master and the cell is not used
+            s.row[c] = 0;
+            s.cell[k] = 0;
+            s.route[k] = 0;
+            s.used -= 1;
+        }
     }
     fxdsp::fx_set_route(core, k, s.route[k] as u32, s.dsp[k]);
     // the FX view lists the send effects first: the list is built again now that the route is known
@@ -114,11 +131,8 @@ unsafe fn release<C: CoreApi>(core: &C, inf: *const u32, k: usize) {
     }
     let c = s.cell[k] as usize - 1;
     core.wr(iw(inf, w::ROW) + 8 + 4 * c as u32, 0);
-    dkrt_svc_rows::reset_param_row(
-        core,
-        dkrt_svc_rows::rows_info(core),
-        iw(inf, w::P_SEND) + c as u32,
-    );
+    let code = iw(inf, w::P_SEND) + c as u32;
+    fxpage::send_rows().release(core, code);
     s.row[c] = 0;
     s.cell[k] = 0;
     s.route[k] = 0;

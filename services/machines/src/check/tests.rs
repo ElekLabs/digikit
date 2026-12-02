@@ -10,13 +10,13 @@ use std::vec::Vec;
 
 type Rec = (u32, Vec<u8>);
 
-/// A section of `recs`: the 16-byte header with the count at 12, then each record as kind, total length and body.
+/// A section of `recs`: the 16-byte header with the count at 12, then each record as service hash, kind, total length and body.
 fn section(recs: &[Rec]) -> Vec<u8> {
     let mut s = std::vec![0u8; 16];
     s[12..16].copy_from_slice(&(recs.len() as u32).to_be_bytes());
     for (kind, body) in recs {
-        s.extend_from_slice(&kind.to_be_bytes());
-        s.extend_from_slice(&(8 + body.len() as u32).to_be_bytes());
+        s.extend_from_slice(&dkrt_sdk::records::SERVICE_MACHINE.to_be_bytes());
+        s.extend_from_slice(&((*kind << 16) | (8 + body.len() as u32)).to_be_bytes());
         s.extend_from_slice(body);
     }
     s

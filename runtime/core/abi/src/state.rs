@@ -235,10 +235,9 @@ mod tests {
         let cases = [
             (Reason::NeedMissing(0x5eed), [0x5eed, 0]),
             (Reason::NeedVersion, [0, 0]),
-            (Reason::UnownedKind(90), [90, 0]),
-            (Reason::DuplicateOwner(7), [7, 0]),
+            (Reason::UnownedKind(0x5e7, 90), [0x5e7, 90]),
+            (Reason::Short(0x5e7, 0xb001), [0x5e7, 0xb001]),
             (Reason::DuplicateKey(5, 0x1234), [5, 0x1234]),
-            (Reason::Fit(3), [3, 0]),
         ];
         for (k, (why, detail)) in cases.iter().enumerate() {
             assert!(b.planned(k, Verdict::Refused(*why)));
@@ -263,7 +262,7 @@ mod tests {
         assert!(!b.dsp_done(0, OK));
         b.planned(0, Verdict::Accepted);
         assert!(
-            !b.planned(0, Verdict::Refused(Reason::Fit(1))),
+            !b.planned(0, Verdict::Refused(Reason::NeedVersion)),
             "a planned module cannot be refused later"
         );
         assert_eq!(b.states[0], STATE_PLANNED);
@@ -317,10 +316,9 @@ mod tests {
         for r in [
             Reason::NeedMissing(1),
             Reason::NeedVersion,
-            Reason::UnownedKind(1),
-            Reason::DuplicateOwner(1),
+            Reason::UnownedKind(1, 1),
+            Reason::Short(1, 1),
             Reason::DuplicateKey(1, 2),
-            Reason::Fit(1),
         ] {
             assert_eq!(classify(r.code()), STATE_FAILED);
         }

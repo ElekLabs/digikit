@@ -12,3 +12,6 @@ path = "src/lib.rs"
 dkrt-abi = { path = "../abi" }
 dkrt-sdk = { path = "../sdk" }
 dkrt-link = { path = "../link", features = ["fake"] }
+dkrt-tables = { path = "../tables" }
+dkrt-table-fakes = { path = "../table-fakes" }
+dkheader = { path = "../../../packages/dkheader" }

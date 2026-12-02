@@ -24,8 +24,9 @@ use dkrt_abi::dsp::{
 };
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::link::{Owner, Sequence};
+use dkrt_abi::package::PackageId;
 use dkrt_abi::regcheck::check_layout;
-use dkrt_abi::registry::each;
+use dkrt_abi::registry::each_record;
 use dkrt_abi::service::{
     check_step, commit_phase, ApplyCtx, CheckCtx, Claim, Declare, ModuleCommitCtx, RecordSink,
     SettleCtx, TableFault,
@@ -98,7 +99,7 @@ pub struct Module {
     /// The module's index in the boot's selection (`CoreApi::boot_index` while it loads; `settle` gets the keys of every module of the fixture in this order).
     pub sel: u32,
     pub keys: fn() -> KeysCopy,
-    /// The keys of other record kinds the header table lists, (kind, keys): what `CoreApi::keys_of` gives a service that numbers or checks them.
+    /// The keys of other record kinds of the service under test that the header table lists, (local kind, keys): what `CoreApi::keys_of` gives a service that numbers or checks them.
     pub groups: &'static [(u32, &'static [u32])],
     pub init: fn(&mut Init),
     pub dsp: Dsp,
@@ -149,12 +150,21 @@ fn excuses_equal_loads(stateless: bool, salt_same: &[(&str, &str)]) -> bool {
 /// The tag of a memory word in a snapshot that held a pointer into the owner object: `OWNER_PTR_TAG | offset in the object` (`Driver::owner_range`).
 pub const OWNER_PTR_TAG: u32 = 0xc0de_0000;
 
-/// What a service gives the suite: the profile, the kinds it owns (`[records.kinds]`), the image tables its core has, its modules and a view of its own state.
+impl Fixture {
+    /// The `name_hash` of the service that owns `kinds` (the head of each of its records names it); 0 for a service with no kind.
+    pub fn service(&self) -> u32 {
+        self.service
+    }
+}
+
+/// What a service gives the suite: the profile, the kinds it owns (`[[service.record]]`), the image tables its core has, its modules and a view of its own state.
 pub struct Fixture {
     pub name: &'static str,
     /// The device id of the profile (`dkrt_abi::profiles::ALL`).
     pub device: u32,
-    /// The record kinds of `[records.kinds]` of the service: (kind, whole record length).
+    /// The `name_hash` of the service under test (`dkrt_sdk::records::SERVICE_*`): the service of `kinds`, which are local to it. 0 for a service with no kind.
+    pub service: u32,
+    /// The record kinds of `[[service.record]]` of the service, local to it: (kind, whole record length).
     pub kinds: &'static [(u32, u32)],
     /// The image's tables of the profile (`info_tables`, `host`), set before the first module loads.
     pub image: fn(&mut FakeCore),
@@ -272,6 +282,14 @@ impl Snapshot {
     pub fn without_placeholders(&self, rows: &Rows) -> Snapshot {
         let mut out = self.clone();
         out.rows = (rows.without_placeholders)(&self.rows);
+        out
+    }
+
+    /// This snapshot with the memory words that `start` holds the same left out: what was written since `start`, for a service whose free rows are not zero (the image's gap rows)
+    /// and so are in the start state.
+    pub fn without_start(&self, start: &Snapshot) -> Snapshot {
+        let mut out = self.clone();
+        out.mem.retain(|k, v| start.mem.get(k) != Some(v));
         out
     }
 
@@ -613,7 +631,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             sel.nkeys[i] = k.nm.min(8) as u8;
             sel.keys[i][..k.nm.min(8)].copy_from_slice(&k.mk[..k.nm.min(8)]);
             for (kind, keys) in m.groups {
-                l.core.set_keys(i as u32, *kind, keys);
+                l.core.set_keys(i as u32, f.service(), *kind, keys);
             }
         }
         unsafe { l.driver.settle(&l.core, &sel) };
@@ -629,7 +647,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             sel.nkeys[i] = k.nm.min(8) as u8;
             sel.keys[i][..k.nm.min(8)].copy_from_slice(&k.mk[..k.nm.min(8)]);
             for (kind, keys) in m.groups {
-                self.core.set_keys(i as u32, *kind, keys);
+                self.core.set_keys(i as u32, self.f.service(), *kind, keys);
             }
         }
         unsafe { self.driver.settle(&self.core, &sel) };
@@ -798,7 +816,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         };
         let generic = |o: &mut RecordSink| {
             for (kind, body) in &init.records {
-                o.head(*kind, 8 + body.len());
+                o.head(self.f.service(), *kind, 8 + body.len());
                 o.bytes(body);
             }
         };
@@ -836,7 +854,12 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             if out.at != size || out.count != count {
                 return Err(E_FORMAT); // a service wrote another size than it measured
             }
-            for (at, word) in [(0, 0x444b_5247u32), (4, 1), (8, self.f.device), (12, count)] {
+            for (at, word) in [
+                (0, 0x444b_5247u32),
+                (4, dkrt_abi::regcheck::VERSION),
+                (8, self.f.device),
+                (12, count),
+            ] {
                 buf[at..at + 4].copy_from_slice(&word.to_be_bytes());
             }
             self.at.set("registry check");
@@ -871,8 +894,8 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             self.applied.set(0);
             let mut r = self.driver.apply(core, &c);
             if r == OK {
-                each(buf.as_ptr(), |kind, b| {
-                    if r == OK {
+                each_record(buf.as_ptr(), |service, kind, b| {
+                    if r == OK && service == self.f.service() {
                         r = self.driver.apply_record(core, kind, b, &c);
                         if r == OK {
                             self.applied.set(self.applied.get() + 1);
@@ -895,9 +918,16 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
     /// service's check steps in order.
     pub fn walk_check(&self, sec: &[u8]) -> i32 {
         let r = unsafe {
-            check_layout(sec.as_ptr(), sec.len() as u32, self.f.device, |kind| {
-                self.f.kinds.iter().find(|k| k.0 == kind).map(|k| k.1)
-            })
+            check_layout(
+                sec.as_ptr(),
+                sec.len() as u32,
+                self.f.device,
+                |service, kind| {
+                    (service == self.f.service())
+                        .then(|| self.f.kinds.iter().find(|k| k.0 == kind).map(|k| k.1))
+                        .flatten()
+                },
+            )
         };
         if r != OK {
             return r;
@@ -1013,6 +1043,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 }
                 Err(e) => {
                     self.driver.remove(core, owner);
+                    core.tables().vacate(PackageId(owner - 1), false);
                     if dsp {
                         self.driver.dsp_clear(core, rec);
                         self.driver.dsp_release(core, rec);
@@ -1051,6 +1082,8 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         unsafe {
             assert!(self.driver.dsp_clear(core, rec), "the DSP rows clear");
             self.driver.remove(core, rec as u8 + 1);
+            // the lifecycle's next step: the platform tables vacate the module's rows (free at once)
+            core.tables().vacate(PackageId(rec as u8), false);
             self.driver.dsp_release(core, rec);
         }
         self.used.set(self.used.get() & !(1 << rec));
@@ -1145,12 +1178,13 @@ fn bodies_of(sec: &[u8], kind: u32) -> Vec<&[u8]> {
     let mut at = RecordSink::HEADER;
     while at + 8 <= sec.len() {
         let word = |o: usize| u32::from_be_bytes(sec[o..o + 4].try_into().unwrap());
-        let len = word(at + 4) as usize;
+        // the head of a record: the service hash, then the local kind and the length as two 16-bit halves
+        let len = (word(at + 4) & 0xffff) as usize;
         assert!(
             len >= 8 && at + len <= sec.len(),
             "the section has a record of length {len} at {at}"
         );
-        if word(at) == kind {
+        if word(at + 4) >> 16 == kind {
             bodies.push(&sec[at + 8..at + len]);
         }
         at += len;
@@ -1320,8 +1354,10 @@ fn expect_small(what: &str, f: &Fixture, a: &Snapshot, b: &Snapshot) {
 /// unload `B` is the start for the capacity counts and the service's view.
 fn another_module_is_untouched<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
+    let start = l.snapshot();
     assert_eq!(l.load(1, &f.b), OK, "{}: module B is refused", f.name);
-    let b_alone = l.snapshot();
+    // what B wrote: the words that are not the start's (a service's free rows are the start state, and may not be zero)
+    let b_alone = l.snapshot().without_start(&start);
     assert_eq!(
         l.load(0, &f.a),
         OK,

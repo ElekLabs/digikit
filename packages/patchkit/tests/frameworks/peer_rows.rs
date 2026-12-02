@@ -3,7 +3,7 @@
 use super::*;
 use coldfire::{Bus, BusError, Cpu};
 use dkrt_abi::mem::FwMem;
-use dkrt_svc_rows::{rows_info::w, write_param_row};
+use dkrt_svc_rows::{lower_param_row, rows_info::w};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -214,11 +214,11 @@ fn peer_rows_reach_the_patched_firmware_readers_without_changing_stock_fallbacks
     let neighbor = copy + (code + 1) * stride;
     let neighbor_owner = mem.read32(neighbor).unwrap();
     const SHORT_LABEL: u32 = 0x4700_3000;
-    unsafe {
-        write_param_row(
+    // the service gives the row to the platform table, which writes it at the parameter table's row of `code`: the same words, at that place
+    let row = unsafe {
+        lower_param_row(
             &ServiceMemory(RefCell::new(&mut mem)),
             info.as_ptr(),
-            code,
             template,
             7,
             0,
@@ -226,7 +226,11 @@ fn peer_rows_reach_the_patched_firmware_readers_without_changing_stock_fallbacks
             0x500,
             0,
             SHORT_LABEL,
-        );
+        )
+    };
+    for i in 0..stride as usize / 4 {
+        mem.write32(copy + code * stride + 4 * i as u32, row.word(i))
+            .unwrap();
     }
     assert_eq!(mem.read32(neighbor).unwrap(), neighbor_owner);
     // knob position 7 is table index 26 (the 8th SYN knob: devices/syntakt.toml [modules.frame])
@@ -261,7 +265,7 @@ fn peer_rows_reach_the_patched_firmware_readers_without_changing_stock_fallbacks
 
 #[test]
 fn the_packed_machines_service_carries_no_stock_hooks_and_no_dsp_section_on_the_peer() {
-    use dkneeds::keys::Keys;
+    use dkheader::PackageHeader;
     use patchkit::pack::{PackOptions, pack_module};
 
     let Some(lib) = library(vec![]) else { return };
@@ -272,7 +276,7 @@ fn the_packed_machines_service_carries_no_stock_hooks_and_no_dsp_section_on_the_
             .dkm
     };
     let peer = pack("st");
-    let keys = Keys::parse(&peer.register).unwrap();
+    let keys = PackageHeader::parse(&peer.register).unwrap();
     assert_eq!(
         keys.hooks().count(),
         0,

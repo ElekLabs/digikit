@@ -1,6 +1,6 @@
-/* <dk/page/page.h>: what a canvas page callback receives (`dk_page_canvas`, `dk_page_bind`) and the page flags. Hand-written.
-   A page is built in `init` with the builder calls of <dk/gen/imports.h> (`dk_machine_add_page`, `dk_fx_add_page`, `dk_page_add_param`,
-   `dk_param_glyph`, `dk_page_canvas`). The glyph and route constants are in <dk/gen/page_consts.h>. */
+/* <dk/page/page.h>: what a canvas page callback receives (`dk_machine_page_set_canvas`, `dk_machine_page_bind`) and the page flags. Hand-written.
+   A page is built in `init` with the builder calls of <dk/gen/imports.h> (`dk_machine_add_page`, `dk_fx_add_page`, `dk_machine_page_add_param`,
+   `dk_machine_param_set_glyph`, `dk_machine_page_set_canvas`). The glyph and route constants are in <dk/gen/page_consts.h>. */
 #ifndef DK_PAGE_H
 #define DK_PAGE_H
 #include <stdint.h>

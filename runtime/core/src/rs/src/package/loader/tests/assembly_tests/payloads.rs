@@ -4,7 +4,7 @@
 //! (`payloads.rs` of the loader tests); here is what needs the packed files. The host runs no ColdFire code: `init` of the service replays its declarations and the row is the fixture's.
 use super::*;
 use crate::package::lifecycle::{Rt, RtManifest, Session};
-use dkneeds::keys::{name_hash, Keys};
+use dkheader::{name_hash, PackageHeader};
 use dkrt_abi::package::PackageId;
 use dkrt_lifecycle::State;
 
@@ -22,7 +22,14 @@ fn seen() -> [u32; 6] {
         .expect("the row of local-payload is in the table");
     let mut reply = [0u8; dkrt_fixture_local_payload::SEEN_LEN];
     assert_eq!(
-        unsafe { h.query(dkrt_fixture_local_payload::OP_SEEN, &[], &mut reply) },
+        unsafe {
+            h.query(
+                crate::package::core_api::testing::core_ptr(),
+                dkrt_fixture_local_payload::OP_SEEN,
+                &[],
+                &mut reply,
+            )
+        },
         reply.len() as i32
     );
     let mut out = [0u32; 6];
@@ -40,7 +47,7 @@ fn seen() -> [u32; 6] {
 /// The offset of the body of payload `i` of the packed file (its item in the header table).
 fn body_at(file: &[u8], i: usize) -> usize {
     let t = table_of(file);
-    Keys::parse(&t)
+    PackageHeader::parse(&t)
         .unwrap()
         .payload(i)
         .expect("the file has the payload")
@@ -163,7 +170,7 @@ fn each_payload_goes_to_its_owner_by_kind_and_a_pending_install_is_stepped_to_ac
             assert_eq!(seen(), [1, 1, 0, 5, 1, 1], "{}", dev.name);
             assert_eq!(
                 run.pm.step(),
-                Report::default(),
+                OperationReport::default(),
                 "{}: nothing waits any more",
                 dev.name
             );
@@ -310,8 +317,8 @@ fn an_owner_without_the_payloads_part_refuses_a_consumer_that_names_it() {
             let (mut l, plan) = planned_edited(dev, &image, &|f| {
                 let t = {
                     let (off, len) = (
-                        be(f, dkneeds::keys::H_KEYS_OFF) as usize,
-                        be(f, dkneeds::keys::H_KEYS_SIZE) as usize,
+                        be(f, dkheader::H_KEYS_OFF) as usize,
+                        be(f, dkheader::H_KEYS_SIZE) as usize,
                     );
                     off..off + len
                 };
@@ -379,10 +386,9 @@ fn a_reload_check_asks_the_owner_about_the_new_file() {
                     .1
                     .clone();
             l.m.files.iter_mut().find(|(n, _)| *n == path).unwrap().1 = bad;
-            let caps = live_cap(&l);
             let p = b"modules/local-payload-user.dkm\0";
             assert_eq!(
-                l.reload_check(USER, p.as_ptr(), &caps),
+                l.reload_check(USER, p.as_ptr()),
                 dkrt_sdk::E_FORMAT,
                 "{}: the owner refuses the body before anything is taken down",
                 dev.name
@@ -394,7 +400,7 @@ fn a_reload_check_asks_the_owner_about_the_new_file() {
             );
             l.m.files.iter_mut().find(|(n, _)| *n == path).unwrap().1 = good;
             assert_eq!(
-                l.reload_check(USER, p.as_ptr(), &caps),
+                l.reload_check(USER, p.as_ptr()),
                 OK,
                 "{}: the unchanged file passes",
                 dev.name

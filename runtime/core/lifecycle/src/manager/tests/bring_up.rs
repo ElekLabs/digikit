@@ -1,6 +1,6 @@
 use super::*;
 use crate::State;
-use Call::*;
+use SeamCall::*;
 
 #[test]
 fn load_brings_services_up_first_and_each_package_through_every_step() {
@@ -57,7 +57,7 @@ fn boot_brings_up_every_root_in_graph_order() {
     let (mut pm, probe) = world(&[user(3), reference(), user(2)]);
     let r = pm.boot(&[id(3), id(2)]).unwrap();
     assert_eq!(brought(&r), ids(&[1, 2, 3]));
-    let starts: Vec<Call> = probe
+    let starts: Vec<SeamCall> = probe
         .calls()
         .into_iter()
         .filter(|c| matches!(c, Start(_)))
@@ -323,24 +323,24 @@ fn a_module_with_a_soft_need_on_a_refused_service_comes_up() {
 #[test]
 fn a_package_with_keys_for_a_kind_comes_up_after_the_package_that_declares_it() {
     const KIND: u32 = 90;
-    // module 0 has keys for the kind, module 3 declares it: the owner is first, whatever the ids say
+    // module 0 has keys for the kind of the service `kinds`, package 3 is that service and declares it: the owner is first, whatever the ids say
     let (mut pm, _) = world(&[
-        Pkg::module(0).emits_kind(KIND),
-        Pkg::module(3).owns_kind(KIND),
+        Pkg::module(0).emits_kind("kinds", KIND),
+        Pkg::service(3, "kinds", V1).owns_kind(KIND),
     ]);
     let report = pm.boot(&[id(0), id(3)]).unwrap();
     assert_eq!(brought(&report), ids(&[3, 0]));
     // a service that declares the kind comes up for a module that has keys for it and needs nothing else
     let (mut pm, _) = world(&[
         Pkg::service(1, "kinds", V1).owns_kind(KIND),
-        Pkg::module(0).emits_kind(KIND),
+        Pkg::module(0).emits_kind("kinds", KIND),
     ]);
     let report = pm.boot(&[id(0)]).unwrap();
     assert_eq!(brought(&report), ids(&[1, 0]));
     // when the owner is not up, the package with keys is still tried: the rules of the core say the kind has no owner
     let (mut pm, probe) = world(&[
         Pkg::service(1, "kinds", V1).owns_kind(KIND),
-        Pkg::module(0).emits_kind(KIND),
+        Pkg::module(0).emits_kind("kinds", KIND),
     ]);
     probe.fail(Admit(id(1)), dkrt_sdk::E_PLAN_OWNER);
     let report = pm.boot(&[id(0)]).unwrap();

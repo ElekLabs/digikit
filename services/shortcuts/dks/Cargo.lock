@@ -3,14 +3,14 @@
 version = 4
 
 [[package]]
-name = "dkneeds"
+name = "dkheader"
 version = "0.1.0"
 
 [[package]]
 name = "dkrt-abi"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-sdk",
 ]
 
@@ -22,7 +22,7 @@ version = "0.1.0"
 name = "dkrt-svc-rows"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
 ]
@@ -39,7 +39,7 @@ dependencies = [
 name = "dkrt-svc-shortcuts"
 version = "0.1.0"
 dependencies = [
- "dkneeds",
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rows",

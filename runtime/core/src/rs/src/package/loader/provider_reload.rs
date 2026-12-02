@@ -74,26 +74,26 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         rec: usize,
         file: &[u8],
     ) -> Result<(usize, usize), i32> {
-        if file.len() < H_NAME + dkneeds::NAME_LEN as usize
-            || file[H_NAME..H_NAME + dkneeds::NAME_LEN as usize] != records::module(rec).name[..]
+        if file.len() < H_NAME + dkheader::NAME_LEN as usize
+            || file[H_NAME..H_NAME + dkheader::NAME_LEN as usize] != records::module(rec).name[..]
         {
             return Err(E_FORMAT); // another name is another service
         }
         let (off, len) = table_span(file).ok_or(E_FORMAT)?;
-        if file.len() >= dkneeds::HEADER as usize && rd32(file.as_ptr().add(H_DSP_SIZE)) != 0 {
+        if file.len() >= dkheader::HEADER as usize && rd32(file.as_ptr().add(H_DSP_SIZE)) != 0 {
             return Err(E_BOOT_ONLY);
         }
         if len > TABLE_MAX {
             return Err(E_TOO_BIG);
         }
-        let new = Keys::parse(&file[off..off + len]).map_err(|_| E_FORMAT)?;
-        let old = Keys::parse(self.found.table(j)).map_err(|_| E_NOT_FOUND)?;
+        let new = PackageHeader::parse(&file[off..off + len]).map_err(|_| E_FORMAT)?;
+        let old = PackageHeader::parse(self.found.table(j)).map_err(|_| E_NOT_FOUND)?;
         let mut w = 0;
-        let mut dropped = old.first_missing_key(&new).is_some();
-        while let Some(e) = old.words(dkneeds::keys::tag::EXPORTS, w) {
+        let mut dropped = old.first_missing(&new).is_some();
+        while let Some(e) = old.words(dkheader::tag::EXPORTS, w) {
             let mut kept = false;
             let mut i = 0;
-            while let Some(n) = new.words(dkneeds::keys::tag::EXPORTS, i) {
+            while let Some(n) = new.words(dkheader::tag::EXPORTS, i) {
                 kept |= n.0 == e.0;
                 i += 1;
             }
@@ -115,21 +115,21 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// Does a hook of the table `keys` (for this device) sit at a site the port file declares `interrupt` (`CTX_IRQ`)? Such a hook is entered from an interrupt handler: no
     /// task can be parked out of it, so the closure reload cannot take it down safely (`E_BOOT_ONLY`: a restart reloads the service). A hook the port file does not list is no
     /// interrupt entry here (the load refuses it elsewhere).
-    unsafe fn interrupt_entered(&self, keys: &Keys) -> bool {
+    unsafe fn interrupt_entered(&self, keys: &PackageHeader) -> bool {
         let Some((port, ..)) = self.port_keys() else {
             return false;
         };
         let mut i = 0;
-        while let Some((hash, entry, _)) = keys.words(dkneeds::keys::tag::HOOKS, i) {
+        while let Some((hash, entry, _)) = keys.words(dkheader::tag::HOOKS, i) {
             i += 1;
-            if !dkneeds::keys::hook_for_device(entry, self.p.device_id())
-                || dkneeds::keys::hook_is_patch(entry)
+            if !dkheader::hook_for_device(entry, self.p.device_id())
+                || dkheader::hook_is_patch(entry)
             {
                 continue;
             }
             if let Some(s) = port.find_site(hash) {
-                if s.flags & dkneeds::keys::FLAG_ABSENT == 0
-                    && dkneeds::keys::site_context(s.flags) == dkneeds::keys::CTX_IRQ
+                if s.flags & dkheader::FLAG_ABSENT == 0
+                    && dkheader::site_context(s.flags) == dkheader::CTX_IRQ
                 {
                     return true;
                 }
@@ -162,7 +162,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         let mut i = 0;
         while i < self.found.n.min(PROVIDER_MAX) {
-            let usable = i == j || (!self.unusable[i] && Keys::parse(self.found.table(i)).is_ok());
+            let usable =
+                i == j || (!self.unusable[i] && PackageHeader::parse(self.found.table(i)).is_ok());
             if usable && n < GRAPH_MAX {
                 let id = PackageId((MAX_MODULES + i) as u8);
                 tables[n] = (id, if i == j { new } else { self.found.table(i) });
@@ -174,11 +175,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             i += 1;
         }
-        let core = crate::package::lifecycle::CoreApis::new();
+        let core = self.platform_set();
         let mut g = MaybeUninit::<PackageGraph>::uninit();
-        if let Err(e) =
-            PackageGraph::init_from_tables(g.as_mut_ptr(), &tables[..n], core.as_slice())
-        {
+        if let Err(e) = PackageGraph::init_from_tables(g.as_mut_ptr(), &tables[..n], core.apis()) {
             return crate::package::lifecycle::code_of(&dkrt_lifecycle::LifecycleError::Graph(e));
         }
         match (*g.as_ptr()).bring_up_order(&roots[..nr], &LiveSet::new()) {
@@ -223,28 +222,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
     pub(crate) unsafe fn arena_free(&mut self, addr: dkrt_abi::dev_addr::DevAddr) {
         self.m.free(addr)
-    }
-
-    /// What the records of `members` (a closure: a service and its consumers) hold that its reload gives back before the files load again: (arena bytes of the image blocks and
-    /// record blocks, DSP area bytes), as `own_use` counts them for one module.
-    pub(crate) unsafe fn closure_own(&self, members: &[usize]) -> (u32, u32) {
-        let block = |n: u32| {
-            if n == 0 {
-                0
-            } else {
-                dkneeds::arena_block(n).unwrap_or(n)
-            }
-        };
-        let mut own = (0u32, 0u32);
-        for &rec in members {
-            let (a, d) = if !records::is_service_rec(rec) {
-                super::live::own_use(rec)
-            } else {
-                (block(records::module(rec).size), dsp::ds().mod_len[rec])
-            };
-            own = (own.0 + a, own.1 + d);
-        }
-        own
     }
 
     /// The admission a closure reload starts from (see `seed_live`): the providers that are up and the live modules have taken their share, but not the members of the closure,

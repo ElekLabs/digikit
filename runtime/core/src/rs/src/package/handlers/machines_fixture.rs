@@ -6,7 +6,7 @@ pub(crate) fn vrows() -> &'static mut dkrt_svc_machines::rows::VoiceRows {
     dkrt_svc_machines::rows::vrows()
 }
 
-/// The builder call `dk_module_ctx_add_machine` of the module whose context is `ctx` (its `init` is open), for the machine of `index` of its header table.
+/// The builder call `dk_machine_add` of the module whose context is `ctx` (its `init` is open), for the machine of `index` of its header table.
 pub(crate) unsafe fn add_machine(ctx: *mut u8, index: u32) {
     crate::package::handlers::dks_decls::machines_add_machine(ctx, index);
 }

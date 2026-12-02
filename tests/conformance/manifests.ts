@@ -4,11 +4,11 @@ import { parse } from 'smol-toml';
 
 export interface RuntimeModule {
   id: string;
-  /** SDK contract slot the module fills: 1 machine, 2 effect, 3 service. */
+  /** SDK contract slot the module fills: 1 machine, 2 effect, 3 tool or LFO shape pack. */
   contract: 1 | 2 | 3;
   /** Whether the module carries a DSP image (a dynamic machine or effect). */
   dsp: boolean;
-  type: 'machine' | 'fx' | 'service';
+  type: 'machine' | 'fx' | 'tool' | 'lfo-shape';
   /** Follow the owning module's pack devices; absent or empty means both. */
   ports?: string[];
 }
@@ -46,8 +46,9 @@ function readModule(manifest: string, scoped = false): RuntimeModule | undefined
     throw new Error(`${manifest}: missing [module] table`);
   }
   const { id, type, dynamic, host } = table;
-  if (!(dynamic === true || host === true || type === 'service')) return;
-  if (type !== 'machine' && type !== 'fx' && type !== 'service') return;
+  const shipsCode = type === 'tool' || type === 'lfo-shape';
+  if (!(dynamic === true || host === true || shipsCode)) return;
+  if (type !== 'machine' && type !== 'fx' && !shipsCode) return;
   if (typeof id !== 'string' || !/^[^/\s]+\/[^/\s]+$/.test(id)) {
     throw new Error(`${manifest}: invalid module id`);
   }
@@ -59,7 +60,7 @@ function readModule(manifest: string, scoped = false): RuntimeModule | undefined
     id,
     type,
     contract: type === 'machine' ? 1 : type === 'fx' ? 2 : 3,
-    dsp: dynamic === true && type !== 'service',
+    dsp: dynamic === true && !shipsCode,
     ports: (ports as string[] | undefined) ?? [],
   };
 }

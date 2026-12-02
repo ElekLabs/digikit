@@ -4,11 +4,14 @@ use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 
 pub static DEVICE: AtomicU32 = AtomicU32::new(0);
 pub static RUNNING: AtomicU32 = AtomicU32::new(0);
+/// The consumer `dkc_table_consumer` answers for every row (a test says which module leases the rows it reads).
+pub static CONSUMER: AtomicU32 = AtomicU32::new(0);
 
 fn answer<T: Copy>(name: &str, zero: T) -> T {
     let set = match name {
         "dkc_device_id" => DEVICE.load(SeqCst),
         "dkc_module_of" => RUNNING.load(SeqCst),
+        "dkc_table_consumer" => CONSUMER.load(SeqCst),
         _ => return zero,
     };
     // both imports return an integer of at most 32 bits, little or big endian: read it back through the integer

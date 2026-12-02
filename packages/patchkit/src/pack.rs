@@ -458,6 +458,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         &crate::dkm::Declared {
             service_imports: &m.manifest.service_imports,
             runtime_floor,
+            platform_requires: &platform_requires(lib, m),
         },
     )?;
     let dkm = crate::dkm::Dkm::parse(&bytes)?;
@@ -468,6 +469,27 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         cf: service_obj.or(cf.first().map(|c| c.0.clone())),
         dsp: dsp_obj,
     })
+}
+
+/// The ids a module `requires` that are platform modules of the image (`category = "core"`, `role = "adapter"`): each is a platform need of the file, which the image's
+/// `platform_set` meets. The other `requires` order a build and are no need of the file. A service file's `requires` are not packed as needs yet: the images carry no `platform_set`
+/// until `patchkit apply` writes it (the tables lane), and every service of the repository requires a platform module, so each would be refused by every image.
+fn platform_requires(lib: &Library, m: &crate::module::Module) -> Vec<String> {
+    if m.manifest.module.role == Some(crate::module::ModuleRole::Service) {
+        return Vec::new();
+    }
+    m.manifest
+        .module
+        .requires
+        .iter()
+        .filter(|id| {
+            lib.get(id).is_some_and(|r| {
+                r.manifest.module.category == "core"
+                    && r.manifest.module.role == Some(crate::module::ModuleRole::Adapter)
+            })
+        })
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -490,6 +512,9 @@ mod tests {
             patches: vec![],
             fills: vec![],
             dsp_fills: vec![],
+            pools: vec![],
+            labels: vec![],
+            uses: vec![],
         }
     }
 
@@ -579,6 +604,9 @@ mod tests {
             fills: vec![],
             dsp_fills: vec![],
             patches: vec![],
+            pools: vec![],
+            labels: vec![],
+            uses: vec![],
         };
         let names = |s: crate::dkm::Provided| s.hooks.into_iter().map(|h| h.0).collect::<Vec<_>>();
         let mut default = source.clone();

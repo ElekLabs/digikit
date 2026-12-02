@@ -2,11 +2,13 @@
 //! page map of 132 bytes per type and the three boot-built reverse maps of 10 longs per type.
 use super::*;
 use dkrt_abi::mem::FwMem;
+use dkrt_svc_rows::RowTable;
 use dkrt_test_support::FakeCore;
 
 const NAMES: u32 = 0x10_0000;
 const PERMIT: u32 = 0x11_0000;
 const PERTYPE: u32 = 0x12_0000;
+const M_ROWS: u32 = 0x30_0000;
 const PAGEMAP: u32 = 0x13_0000;
 const RAM: [u32; 3] = [0x14_0000, 0x15_0000, 0x16_0000];
 const P_TABLE: u32 = 0x20_0000;
@@ -23,6 +25,17 @@ const SHORT: u32 = 0x5100;
 
 fn core() -> FakeCore {
     let mut t = std::vec![0u32; w::WORDS];
+    t[w::M_ROWS] = M_ROWS;
+    t[w::M_ROW_SIZE] = 64;
+    t[w::O_LONG] = 0;
+    t[w::O_SHORT] = 4;
+    t[w::O_F0] = 8;
+    t[w::O_CLONE] = 44;
+    t[w::O_POS] = 48;
+    t[w::O_OWN] = 52;
+    t[w::O_NAME] = 56;
+    t[w::O_SNAME] = 60;
+    t[w::KNOBS] = 8;
     t[w::M_DYN0] = FIRST_DYN;
     t[w::M_DYN_N] = 8;
     t[w::NAMES] = NAMES;
@@ -43,6 +56,7 @@ fn core() -> FakeCore {
     t[w::P_DYN_N] = 64;
     let mut c = FakeCore::new();
     c.set_rows_info(t);
+    c.place_param_blocks(dkrt_svc_rows::image_tables);
     let mut m = c.mem.borrow_mut();
     // the stock digital machine (type 0) and a stock analog one (type 8); the gap row below the run-time range empties everything
     m.insert(PERMIT, DIGITAL);
@@ -87,6 +101,44 @@ fn core() -> FakeCore {
     c
 }
 
+/// The tables as the service opens them in its start: the machines' parameter rows and the machine-type rows.
+fn open(c: &FakeCore) -> (RowTable, RowTable) {
+    c.as_service(|| {
+        (
+            RowTable::open(c, dkrt_svc_rows::MACHINE).unwrap(),
+            RowTable::open(c, dkrt_svc_rows::TYPES).unwrap(),
+        )
+    })
+}
+
+/// A machine of type `FIRST_DYN` cloned from `clone` with `knobs`, named `long` and `short`, given to the table as `apply` does.
+fn fill(c: &FakeCore, clone: u32, long: u32, short: u32, knobs: &[u32]) {
+    let (params, types) = open(c);
+    unsafe {
+        let inf = dkrt_svc_rows::rows_info(c);
+        let row = lower(
+            c,
+            inf,
+            &params,
+            &Machine {
+                clone,
+                pos: 3,
+                own: 0,
+                long: 0x6000,
+                short: 0x6100,
+                sname: short,
+                name: long,
+                fields: knobs,
+                level: 10,
+                names: (long, short),
+                knob_codes: knobs,
+                placeholder: false,
+            },
+        );
+        types.add_at(c, FIRST_DYN, 1, FIRST_DYN, &row).unwrap();
+    }
+}
+
 /// The machine's knobs: position 0 is the stock TUNE row, positions 6 and 7 are the machine's two parameters.
 const KNOBS: [u32; 8] = [TUNE, 0, 0, 0, 0, 0, DYN_ROWS, DYN_ROWS + 1];
 
@@ -101,10 +153,7 @@ fn ram(c: &FakeCore, table: usize, ty: u32, index: u32) -> u32 {
 #[test]
 fn a_machine_row_takes_the_clones_permission_so_the_type_is_offered_on_the_digital_tracks_only() {
     let c = core();
-    unsafe {
-        let inf = dkrt_svc_rows::rows_info(&c);
-        fill(&c, inf, FIRST_DYN, CLONE, LONG, SHORT, &KNOBS);
-    }
+    fill(&c, CLONE, LONG, SHORT, &KNOBS);
     assert_eq!(rd(&c, NAMES + 8 * FIRST_DYN), LONG);
     assert_eq!(rd(&c, NAMES + 8 * FIRST_DYN + 4), SHORT);
     assert_eq!(
@@ -133,10 +182,7 @@ fn a_machine_row_takes_the_clones_permission_so_the_type_is_offered_on_the_digit
 #[test]
 fn a_run_time_types_permit_row_equals_its_clones_and_never_reaches_an_analog_track() {
     let c = core();
-    unsafe {
-        let inf = dkrt_svc_rows::rows_info(&c);
-        fill(&c, inf, FIRST_DYN, CLONE, LONG, SHORT, &KNOBS);
-    }
+    fill(&c, CLONE, LONG, SHORT, &KNOBS);
     let row = rd(&c, PERMIT + 4 * FIRST_DYN);
     assert_eq!(row, rd(&c, PERMIT + 4 * CLONE), "the clone's whole row");
     // finding 175: the low three bits are the analog classes, the digital machines' mask has none of them, so the stock setter refuses the type on tracks 9 to 12
@@ -151,10 +197,7 @@ fn a_run_time_types_permit_row_equals_its_clones_and_never_reaches_an_analog_tra
 #[test]
 fn the_page_map_row_lists_the_clones_targets_with_the_machines_parameters_at_the_clones_slots() {
     let c = core();
-    unsafe {
-        let inf = dkrt_svc_rows::rows_info(&c);
-        fill(&c, inf, FIRST_DYN, CLONE, LONG, SHORT, &KNOBS);
-    }
+    fill(&c, CLONE, LONG, SHORT, &KNOBS);
     let row: std::vec::Vec<u32> = (0..7)
         .map(|i| rd(&c, PAGEMAP + 132 * FIRST_DYN + 4 * i))
         .collect();
@@ -166,18 +209,7 @@ fn the_page_map_row_lists_the_clones_targets_with_the_machines_parameters_at_the
 #[test]
 fn a_clone_parameter_the_machine_has_no_knob_for_reads_as_none_in_the_page_map() {
     let c = core();
-    unsafe {
-        let inf = dkrt_svc_rows::rows_info(&c);
-        fill(
-            &c,
-            inf,
-            FIRST_DYN,
-            CLONE,
-            LONG,
-            SHORT,
-            &[TUNE, 0, 0, 0, 0, 0, DYN_ROWS, 0],
-        );
-    }
+    fill(&c, CLONE, LONG, SHORT, &[TUNE, 0, 0, 0, 0, 0, DYN_ROWS, 0]);
     assert_eq!(rd(&c, PAGEMAP + 132 * FIRST_DYN + 8), DYN_ROWS);
     assert_eq!(rd(&c, PAGEMAP + 132 * FIRST_DYN + 12), NONE);
 }
@@ -185,10 +217,7 @@ fn a_clone_parameter_the_machine_has_no_knob_for_reads_as_none_in_the_page_map()
 #[test]
 fn the_reverse_maps_answer_the_machines_rows_for_its_type_and_no_other() {
     let c = core();
-    unsafe {
-        let inf = dkrt_svc_rows::rows_info(&c);
-        fill(&c, inf, FIRST_DYN, CLONE, LONG, SHORT, &KNOBS);
-    }
+    fill(&c, CLONE, LONG, SHORT, &KNOBS);
     // A by the row's slot (first key 0x11), B by the key halfword (0x10), C by the key (0x80)
     assert_eq!(
         [
@@ -228,12 +257,46 @@ fn the_reverse_maps_answer_the_machines_rows_for_its_type_and_no_other() {
 }
 
 #[test]
-fn a_released_type_is_the_free_row_again() {
+fn a_released_type_is_the_free_row_again_and_a_placeholder_has_the_words_of_type_0() {
     let c = core();
+    fill(&c, CLONE, LONG, SHORT, &KNOBS);
+    let (_, types) = open(&c);
+    // the table's vacate: every column holds the gap row's words
+    assert_eq!(types.release(&c, FIRST_DYN), 0);
+    assert_eq!(
+        rd(&c, NAMES + 8 * FIRST_DYN),
+        rd(&c, NAMES + 8 * (FIRST_DYN - 1))
+    );
+    assert_eq!(
+        rd(&c, PERMIT + 4 * FIRST_DYN),
+        rd(&c, PERMIT + 4 * (FIRST_DYN - 1))
+    );
+    assert!((0..10).all(|i| (0..3).all(|t| ram(&c, t, FIRST_DYN, i) == 0)));
+    assert!((0..33).all(|i| rd(&c, PAGEMAP + 132 * FIRST_DYN + 4 * i) == NONE));
+    // the placeholder of an absent machine: the names are the row's own buffers, the tables those of type 0, the page map the gap row's, no reverse map
+    let (params, types) = open(&c);
     unsafe {
         let inf = dkrt_svc_rows::rows_info(&c);
-        fill(&c, inf, FIRST_DYN, CLONE, LONG, SHORT, &KNOBS);
-        release(&c, inf, FIRST_DYN, 0x7000, 0x7000);
+        let row = lower(
+            &c,
+            inf,
+            &params,
+            &Machine {
+                clone: 0,
+                pos: 0xffff_ffff,
+                own: 1,
+                long: 1,
+                short: 2,
+                sname: 0x7100,
+                name: 0x7200,
+                fields: &[],
+                level: 10,
+                names: (0x7000, 0x7100),
+                knob_codes: &[],
+                placeholder: true,
+            },
+        );
+        types.hold(&c, FIRST_DYN, FIRST_DYN, &row).unwrap();
     }
     assert_eq!(rd(&c, NAMES + 8 * FIRST_DYN), 0x7000);
     assert_eq!(
@@ -243,6 +306,11 @@ fn a_released_type_is_the_free_row_again() {
     );
     assert!((0..10).all(|i| (0..3).all(|t| ram(&c, t, FIRST_DYN, i) == 0)));
     assert!((0..33).all(|i| rd(&c, PAGEMAP + 132 * FIRST_DYN + 4 * i) == NONE));
+    assert_eq!(
+        rd(&c, M_ROWS + 64 * FIRST_DYN + 52),
+        1,
+        "own_dsp 1: reads MISSING"
+    );
 }
 
 #[test]
@@ -260,14 +328,12 @@ fn a_device_without_the_tables_fills_the_names_alone() {
     t[w::RAM_B] = 0;
     t[w::RAM_C] = 0;
     t[w::NAME_STRIDE] = 12; // names of three words: the third is the clone's
-    c.mem.borrow_mut().insert(NAMES + 12 * CLONE + 8, 0x99);
     let mut c2 = FakeCore::new();
     c2.set_rows_info(t);
+    c2.place_param_blocks(dkrt_svc_rows::image_tables);
     *c2.mem.borrow_mut() = c.mem.borrow().clone();
-    unsafe {
-        let inf = dkrt_svc_rows::rows_info(&c2);
-        fill(&c2, inf, FIRST_DYN, CLONE, LONG, SHORT, &KNOBS);
-    }
+    c2.mem.borrow_mut().insert(NAMES + 12 * CLONE + 8, 0x99);
+    fill(&c2, CLONE, LONG, SHORT, &KNOBS);
     assert_eq!(rd(&c2, NAMES + 12 * FIRST_DYN), LONG);
     assert_eq!(rd(&c2, NAMES + 12 * FIRST_DYN + 8), 0x99);
     assert_eq!(
@@ -280,4 +346,48 @@ fn a_device_without_the_tables_fills_the_names_alone() {
         0,
         "no reverse map was written"
     );
+}
+
+#[test]
+fn the_row_has_the_bytes_of_the_columns_the_device_has() {
+    let c = core();
+    let inf = unsafe { dkrt_svc_rows::rows_info(&c) };
+    // the machine row 64, names 8, permit 4, byte 1, page map 132, three maps of 40
+    assert_eq!(unsafe { row_bytes(inf) }, 64 + 8 + 4 + 1 + 132 + 120);
+    let table = dkrt_svc_rows::machine_types(&c);
+    assert_eq!(table.row_bytes(), unsafe { row_bytes(inf) });
+}
+
+/// The machine row is 16 words, the first column of the table: the words `rows_info` names (the two names, the knobs and the level after them, the clone, position, own DSP flag and
+/// the two name pointers) tile it exactly, and its stride is the descriptor's.
+#[test]
+fn the_words_rows_info_names_tile_the_machine_row_the_descriptor_gives() {
+    let c = core();
+    let inf = unsafe { dkrt_svc_rows::rows_info(&c) };
+    let table = dkrt_svc_rows::machine_types(&c);
+    let stride = table
+        .columns()
+        .next()
+        .expect("the machine row column")
+        .stride as usize;
+    assert_eq!(stride, 4 * 16);
+    assert_eq!(stride, unsafe { iw(inf, w::M_ROW_SIZE) } as usize);
+    let knobs = unsafe { iw(inf, w::KNOBS) } as usize;
+    let mut taken = [0u8; 16];
+    for (word, len) in [
+        (w::O_LONG, 1),
+        (w::O_SHORT, 1),
+        (w::O_F0, knobs + 1),
+        (w::O_CLONE, 1),
+        (w::O_POS, 1),
+        (w::O_OWN, 1),
+        (w::O_NAME, 1),
+        (w::O_SNAME, 1),
+    ] {
+        let first = unsafe { iw(inf, word) } as usize / 4;
+        for t in &mut taken[first..first + len] {
+            *t += 1;
+        }
+    }
+    assert_eq!(taken, [1; 16], "each word of the row is named once");
 }

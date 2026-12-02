@@ -16,6 +16,7 @@ import {
   type LibraryModule,
   type TransferEvent,
 } from '@digi/workbench-core/modules/dktransfer.ts';
+import type { HeaderReader } from '@digi/workbench-core/modules/header-reader.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
 import { entries, waitForRuntime } from './default-modules-data';
 
@@ -26,7 +27,12 @@ export type CompileLibrary = (
 ) => Promise<{ library: LibraryModule[]; failed: string[] }>;
 
 /** The operations of the install run over a session; `compile` gives the library with the modules built for the device (cached or compiled); with `deps` each module comes with the services it needs. */
-export function sessionOps(s: DkSession, compile: CompileLibrary, deps?: InstallDeps): DefaultOps {
+export function sessionOps(
+  s: DkSession,
+  headers: HeaderReader,
+  compile: CompileLibrary,
+  deps?: InstallDeps,
+): DefaultOps {
   let library: LibraryModule[] = [];
   return {
     async build(ids, progress) {
@@ -42,7 +48,7 @@ export function sessionOps(s: DkSession, compile: CompileLibrary, deps?: Install
     pathOf: (id) => library.find((m) => m.id === id)?.path,
     waitForRuntime: () => waitForRuntime(s),
     async upload(id) {
-      const r = await install(s, [id], library, undefined, deps);
+      const r = await install(s, headers, [id], library, undefined, deps);
       if (r.refused?.length)
         throw new Error(
           `not installed: it needs the ${r.refused[0]!.service} service and the workbench has no matching one (${r.refused[0]!.kind})`,
@@ -65,14 +71,15 @@ export function createDesktopDefaultModules(
   return {
     entries: (device) => entries(edition, device),
     async install(where, device, ids, progress: (p: DefaultProgress) => void, opts) {
-      const { target, connection, loadCompiled, installDeps } = app();
+      const { target, connection, loadCompiled, installDeps, headers } = app();
       // after a flash the device re-enumerated: the port handle may be the one before the restart
       if (where === 'device') await target.reconnect();
       const s = await (where === 'emulator' ? target.emulatorSession() : target.session());
       const deps = await installDeps(device);
+      const reader = await headers();
       return connection.asked(() =>
         installDefaults(
-          sessionOps(s, (want, emit) => loadCompiled(device, want, emit), deps),
+          sessionOps(s, reader, (want, emit) => loadCompiled(device, want, emit), deps),
           ids,
           progress,
           opts,

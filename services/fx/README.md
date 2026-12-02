@@ -9,7 +9,7 @@ Layout (the template is `services/shortcuts`, see its README for the pattern):
 ```text
 src/fx.rs         the owner `Fx`: the builder collection and the guard memory (private), `Provider` (start, detach), `Ticker` and `Describe` (cap, table_check, describe) in one block each
 src/records.rs    the `Records` part of the owner (begin, commit, check, apply) and the free `validate`, the entry that `patchkit records --check` calls
-src/builder.rs    the builder calls (`dk_module_ctx_add_fx`, `dk_fx_add_page`, `dk_page_add_fx_param`, `dk_fx_routes`, `dk_fx_mix`): `Builder` holds the collection of one module's
+src/builder.rs    the builder calls (`dk_fx_add`, `dk_fx_add_page`, `dk_fx_page_add_param`, `dk_fx_set_routes`, `dk_fx_set_mix`): `Builder` holds the collection of one module's
                   `init` and the gate, lowers it to the effect records and declares the route flags and defaults at the commit; the owner gives it out with `Fx::builder()`
 src/rule.rs       the rule for the effect records (`effects`), shared by `Records::check` and `validate`
 src/dsp/          the effect rows of the DSP loader (`mod.rs`) and the `DspPart` of the owner (`part.rs`: check_sections, check_rows, claim, release, clear, row_step, attribute, diag)
@@ -60,3 +60,12 @@ each of the route it runs on, the route the settings give it now, the routes its
 the owner: it reads the tables of the service by name (`DKRT_FXP` page owner, `DKRT_FXS` route, allowed and default: one byte each, so a task switch cannot tear a word) and one settings value (`fx/route/<id>`, a
 byte of the settings record, which the UI task writes on a pick); the longest read is the four rows and four settings reads of the table. A module with no effect row gives no word, so no section. This replaces the
 `dkrt_fx` bridge (`fx_entry`; the export `dk_fx_routes_entry` is gone, and `dkrt_fx` answers `E_NOT_FOUND`).
+
+Parameter rows (Phase 2 lane B): the service opens the platform tables `fx_param_rows` (the effects' knob rows) and `send_param_rows` (the send knobs' rows) in `bind`
+(`fxpage::bind_rows`, inside `start_in`) and writes a row only through the table (`lower_fx_param_row`, `lower_send_param_row`, `RowTable::add_at` with the effect's module as consumer); the
+registry row of core/rows is the table's second column, so it is written and vacated with the table row. The pools `param_rows` and `send_rows` take their limit from the capacity of those tables
+(`table:fx_param_rows`, `table:send_param_rows`). The page, list and kit-tail data are not tables (decision K).
+
+Measured claims: `wants::RowWants::of` counts from the builder calls the rows a module's effects take (the knobs of each page and one MIX row; one send row for each effect with a page that may run
+on a send bus). The `DECLARE` pass of the commit logs them as `MODULE_FX_ROWS`; `module:check` writes them as `"fx.param_rows"` and `"fx.send_rows"` in `[uses]`, the packer claims them in the
+header, and the ledger refuses a shortage before the load. The lease at apply time stays as the backstop.

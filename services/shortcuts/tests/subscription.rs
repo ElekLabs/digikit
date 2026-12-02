@@ -1,103 +1,75 @@
-//! The service's subscription to the platform's key walk (`KeyEvents`) over `UnwiredKeys`: it subscribes when it starts and unsubscribes when it stops, a refusal fails the start, and the words of
-//! the image's `input_keys_info` are read as `KeyTable` says.
-use core::mem::MaybeUninit;
-use dkrt_abi::provider::Provider;
-use dkrt_sdk::{E_EXISTS, E_NO_REGISTRY, E_TABLE_FULL};
-use dkrt_svc_shortcuts::key_abi;
-use dkrt_svc_shortcuts::key_table::{KeyTable, WORDS};
-use dkrt_svc_shortcuts::shortcuts::Shortcuts;
-use dkrt_svc_shortcuts::unwired_keys::UnwiredKeys;
-use dkrt_test_support::FakeCore;
+//! The service's row of the shared table `key_subscribers` (`core/input`), over the fake table of `FakeCore`: it takes one row when it starts and holds the address of the key
+//! routine; the table clears that row when the service stops; a start refuses when the image has no table or no row is left.
+mod support;
 
-/// A started owner over the fake, in its slot, or the refusal of the start.
-fn start<const REFUSAL: i32>(
-    slot: &mut MaybeUninit<Shortcuts<UnwiredKeys<REFUSAL>>>,
-) -> Result<&mut Shortcuts<UnwiredKeys<REFUSAL>>, i32> {
-    Provider::start_in(&FakeCore::new(), slot)?;
-    // SAFETY: `start_in` made the instance
-    Ok(unsafe { slot.assume_init_mut() })
+use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::package::PackageId;
+use dkrt_abi::provider::{name_hash, Provider};
+use dkrt_sdk::{E_EXISTS, E_MISSING, E_TABLE_FULL};
+use dkrt_svc_shortcuts::subscription::TABLE;
+use dkrt_test_support::{start_boxed, FakeCore, Quiet, SERVICE_PACKAGE};
+use support::{core_with_table, Owner, FIRST, ROUTINE, ROWS};
+
+/// The row the service holds, as the bytes of its one column.
+fn column(core: &FakeCore, at: u16) -> Vec<u8> {
+    let t = core.tables();
+    let d = *t.tables().table(name_hash(TABLE)).unwrap().desc();
+    t.writer().column(&d, at - FIRST, 0)
 }
 
 #[test]
-fn the_service_subscribes_when_it_starts_and_unsubscribes_when_it_stops() {
-    let mut slot = MaybeUninit::uninit();
-    let s = start::<0>(&mut slot).expect("the start");
-    assert!(s.keys().subscribed());
+fn the_service_takes_one_row_with_the_routine_address_when_it_starts() {
+    let core = core_with_table();
+    let _s = start_boxed::<Owner>(&core).expect("the start");
+    let report = core.tables().tables().report().next().unwrap();
+    // a held row: the service's, with no consumer
+    assert_eq!((report.held, report.leased, report.capacity), (1, 0, ROWS));
+    assert_eq!(column(&core, FIRST), ROUTINE.to_be_bytes());
+}
+
+#[test]
+fn the_table_clears_the_row_when_the_service_stops_and_the_service_writes_no_vacant_value() {
+    let core = core_with_table();
+    let mut s = start_boxed::<Owner>(&core).unwrap();
+    // `stop` of the service changes no row: the table does it
+    Provider::stop(&mut *s, &core);
+    assert_eq!(column(&core, FIRST), ROUTINE.to_be_bytes());
+    assert_eq!(core.tables().vacate(SERVICE_PACKAGE, true), 1);
+    assert_eq!(core.tables().quiet(SERVICE_PACKAGE), Quiet::Yes);
+    assert_eq!(column(&core, FIRST), [0; 4], "null: the walker skips it");
+}
+
+#[test]
+fn an_image_without_the_table_refuses_the_start() {
+    let core = FakeCore::new();
+    assert_eq!(start_boxed::<Owner>(&core).err(), Some(E_MISSING));
+}
+
+/// A second service of the shared table (`OTHER`) holds `n` rows under keys of its own.
+fn other_service_holds(core: &FakeCore, n: u32) {
+    core.tables().begin_start(PackageId(SERVICE_PACKAGE.0 + 1));
+    let h = core.table(name_hash(TABLE));
+    for k in 0..n {
+        assert!(core.table_hold_free(h as u32, 100 + k, &[0, 0, 0, 1]) >= 0);
+    }
+    core.tables().end_start();
+}
+
+#[test]
+fn a_shared_table_admits_the_service_while_a_row_is_left_and_a_second_copy_is_refused() {
+    let core = core_with_table();
+    other_service_holds(&core, ROWS as u32 - 1);
+    let _first = start_boxed::<Owner>(&core).expect("the last row");
     assert_eq!(
-        (s.keys().subscribes(), s.keys().unsubscribes()),
-        (1, 0),
-        "one subscribe, made by the start"
+        start_boxed::<Owner>(&core).err(),
+        Some(E_EXISTS),
+        "same key"
     );
-    Provider::stop(s, &FakeCore::new());
-    assert!(!s.keys().subscribed());
-    assert_eq!(s.keys().unsubscribes(), 1);
-}
-
-/// The refusal of the start over a fake that refuses every subscribe with `REFUSAL`.
-fn refusal_of<const REFUSAL: i32>() -> Option<i32> {
-    let mut slot = MaybeUninit::uninit();
-    start::<REFUSAL>(&mut slot).err()
 }
 
 #[test]
-fn a_refused_subscription_fails_the_start() {
-    assert_eq!(refusal_of::<{ E_NO_REGISTRY }>(), Some(E_NO_REGISTRY));
-    assert_eq!(refusal_of::<{ E_TABLE_FULL }>(), Some(E_TABLE_FULL));
-    assert_eq!(refusal_of::<{ E_EXISTS }>(), Some(E_EXISTS));
-}
-
-#[test]
-fn the_table_words_of_the_image_are_read_and_a_foreign_table_is_refused() {
-    let words = [
-        key_abi::MAGIC,
-        key_abi::VERSION,
-        4,
-        0x4011_0000,
-        0x4011_0040,
-    ];
-    let t = KeyTable::parse(&words).expect("the table");
-    assert_eq!(
-        (t.slots(), t.subscribe(), t.unsubscribe()),
-        (4, 0x4011_0000, 0x4011_0040)
-    );
-    let bad = |i: usize, v: u32| {
-        let mut w = words;
-        w[i] = v;
-        assert_eq!(KeyTable::parse(&w), None, "word {i} = {v:#x}");
-    };
-    bad(0, 0x4c46_4f54); // another table
-    bad(1, 2); // another version
-    bad(2, 0); // no slot
-    bad(3, 0); // no subscribe entry
-    bad(4, 0); // no unsubscribe entry
-    assert_eq!(WORDS, words.len());
-}
-
-#[test]
-fn the_answers_of_key_subscribe_map_to_the_status_of_the_start() {
-    assert_eq!(KeyTable::subscribe_result(0), Ok(()));
-    assert_eq!(KeyTable::subscribe_result(3), Ok(()));
-    assert_eq!(KeyTable::subscribe_result(key_abi::FULL), Err(E_TABLE_FULL));
-    assert_eq!(
-        KeyTable::subscribe_result(key_abi::DUPLICATE),
-        Err(E_EXISTS)
-    );
-    assert_eq!(KeyTable::subscribe_result(-3), Err(E_NO_REGISTRY));
-}
-
-#[test]
-fn the_table_is_found_by_the_name_hash_of_the_image_info_or_not_at_all() {
-    let mut core = FakeCore::new();
-    assert_eq!(KeyTable::find(&core), None, "an image without the table");
-    let words = vec![
-        key_abi::MAGIC,
-        key_abi::VERSION,
-        4,
-        0x4011_0000,
-        0x4011_0040,
-    ];
-    core.info_tables
-        .push((dkneeds::keys::name_hash("input_keys_info"), words));
-    let t = KeyTable::find(&core).expect("the table");
-    assert_eq!((t.slots(), t.subscribe()), (4, 0x4011_0000));
+fn a_table_with_no_row_left_refuses_the_start() {
+    let core = core_with_table();
+    other_service_holds(&core, ROWS as u32);
+    assert_eq!(start_boxed::<Owner>(&core).err(), Some(E_TABLE_FULL));
 }

@@ -1,15 +1,15 @@
-//! `Lfo<T>`: the owner object of the service. It keeps the keys of the boot's selection and the wave numbers `settle` gave them, the image's table of added waves (`T`, a
-//! [`WaveTable`]) and is the `Provider` of the file: `start` (in the file's `init`: it binds the table, and refuses without one), `settle` (the boot's plan of numbers, kept in
-//! the settings key `lfo.shapes`) and `detach` (a module's shapes go: the page's picture first, then the wave back to the sine). The `Records` part is in `records.rs`. The
-//! table of shapes stays a named static (`shapes::SHAPES`: the UI hooks of the file reach it by symbol), and so does the table of the WAVE rows (`wave::WAVE`, set at `start`).
+//! `Lfo`: the owner object of the service. It keeps the keys of the boot's selection and the wave numbers `settle` gave them, its rows of the platform table `lfo_waves`
+//! ([`Waves`]) and is the `Provider` of the file: `start` (in the file's `init`: it binds the table, and refuses without one), `settle` (the boot's plan of numbers, kept in
+//! the settings key `lfo.shapes`) and `detach` (a module's shapes go: the page's picture first; the lifecycle then vacates its rows, which gives the waves back to the sine). The `Records` part
+//! is in `records.rs`, the `Query` part in `query.rs`. The table of shapes stays a named static (`shapes::SHAPES`: the UI hooks of the file reach it by symbol), and so does the table of the WAVE rows (`wave::WAVE`, set at `start`).
 use crate::records::{MAX_SHAPES, RANGE, SETTING};
 use crate::shapes;
-use crate::wave_table::WaveTable;
+use crate::waves::Waves;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{ConsumerId, Provider, Status};
 use dkrt_abi::service::SettleCtx;
-use dkrt_sdk::records::KIND_LFO_SHAPE;
+use dkrt_sdk::records::{KIND_LFO_SHAPE, SERVICE_LFO_SHAPE};
 use dkrt_sdk::sticky::{assign, clean, Event, MAX_KEYS};
 use dkrt_sdk::*;
 
@@ -20,8 +20,8 @@ extern "C" {
     static DKRT_LFO_FW: [u32; 4];
 }
 
-/// The owner object: no key settled, no module in the selection, the table not bound. All-zero bytes are this state (`Provider::start_in`; `WaveTable`'s contract).
-pub struct Lfo<T: WaveTable> {
+/// The owner object: no key settled, no module in the selection, the table not bound. All-zero bytes are this state (`Provider::start_in`).
+pub struct Lfo {
     /// keys in the lists below
     n: usize,
     /// selection index of the module of each key
@@ -31,19 +31,21 @@ pub struct Lfo<T: WaveTable> {
     num: [u32; MAX_KEYS],
     /// modules of the selection
     modules: usize,
-    /// the image's table of added waves
-    table: T,
+    /// the service's rows of the platform table `lfo_waves`
+    waves: Waves,
 }
 
-impl<T: WaveTable> Lfo<T> {
-    /// The table of added waves (for a test or a query).
-    pub fn table(&self) -> &T {
-        &self.table
+impl Lfo {
+    /// The service's rows of the table of added waves.
+    pub fn waves(&self) -> &Waves {
+        &self.waves
     }
 
-    /// The table of added waves, to change it.
-    pub fn table_mut(&mut self) -> &mut T {
-        &mut self.table
+    /// Shapes that the module with consumer id `owner` keeps (0 when `owner` is 0: no live job runs), by the table's consumers.
+    pub(crate) fn own_shapes<C: CoreApi>(&self, core: &C, owner: u8) -> usize {
+        (0..MAX_SHAPES as u32)
+            .filter(|i| owner != 0 && self.waves.consumer(core, RANGE.lo + i) == owner)
+            .count()
     }
 
     /// The wave number of the shape key `key` of the module at selection index `at` (0: none was given).
@@ -104,7 +106,10 @@ fn words(raw: &[u8; MAX_SHAPES * 4]) -> [u32; MAX_SHAPES] {
 fn stored<C: CoreApi>(core: &C) -> [u32; MAX_SHAPES] {
     let mut raw = [0u8; MAX_SHAPES * 4];
     // SAFETY: a plain read of a setting into `raw`
-    if unsafe { core.settings_get(SETTING, &mut raw) } == raw.len() as i32 {
+    let got = unsafe { core.settings_get(SETTING, &mut raw) };
+    // a map saved for fewer waves (an older file, a narrower ceiling) is a map with the rest empty; anything else is no map
+    if got > 0 && got as usize % 4 == 0 && got as usize <= raw.len() {
+        raw[got as usize..].fill(0);
         words(&raw)
     } else {
         [0; MAX_SHAPES]
@@ -122,30 +127,29 @@ fn save<C: CoreApi>(core: &C, map: &[u32; MAX_SHAPES]) -> bool {
     unsafe { core.settings_put(SETTING, &raw) == OK }
 }
 
-impl<C: CoreApi, T: WaveTable> Provider<C> for Lfo<T> {
-    /// The state is made where it lives: all-zero bytes are the initial state (`WaveTable`'s contract; `tests/state.rs` checks it), so this is one fill. Then the table of the
-    /// image is bound: without one the service does not start (`E_NO_REGISTRY`), so no shape is ever accepted that no LFO could play.
-    fn start_in(core: &C, slot: &mut MaybeUninit<Lfo<T>>) -> Result<(), Status> {
+impl<C: CoreApi> Provider<C> for Lfo {
+    /// The state is made where it lives: all-zero bytes are the initial state (`tests/state.rs` checks it), so this is one fill. Then the table of the
+    /// image is bound: without one the service does not start (`E_MISSING`), so no shape is ever accepted that no LFO could play.
+    fn start_in(core: &C, slot: &mut MaybeUninit<Lfo>) -> Result<(), Status> {
         bind_firmware();
-        // SAFETY: every field of `Lfo` is valid as zero bytes (integers, arrays of them and the table, by the contract of `WaveTable`).
+        // SAFETY: every field of `Lfo` is valid as zero bytes (integers, arrays of them and the unbound `Waves`).
         let lfo = unsafe {
             slot.as_mut_ptr().write_bytes(0, 1);
             &mut *slot.as_mut_ptr()
         };
-        lfo.table.open(core)
+        lfo.waves.open(core)
     }
 
-    /// A module unloads (also one that never attached, or only in part): its shapes leave, the page's picture first, then the wave goes back to the sine, and the WAVE maximum
-    /// follows the highest number that is left (the stock pair when none is).
+    /// A module unloads (also one that never attached, or only in part): its shapes leave, the page's picture first, and the WAVE maximum follows the highest number that is left
+    /// (the stock pair when none is). The wave goes back to the sine when the lifecycle vacates the module's rows, which comes after this call and writes no value of the service's.
     fn detach(&mut self, core: &C, consumer: ConsumerId) {
         let owner = consumer.get();
         let mut i = 0;
         while i < MAX_SHAPES {
-            if shapes::owner_at(i) == owner {
+            if self.waves.consumer(core, RANGE.lo + i as u32) == owner {
                 // the hook gives the page the stock picture first
                 // SAFETY: `i` is a slot of the table; one writer at a time
                 unsafe { crate::graph::retract(i) };
-                self.table.clear(RANGE.lo + i as u32);
                 shapes::free(i);
             }
             i += 1;
@@ -159,14 +163,16 @@ impl<C: CoreApi, T: WaveTable> Provider<C> for Lfo<T> {
     fn settle(&mut self, core: &C, sel: &SettleCtx) {
         self.n = 0;
         self.modules = sel.count.min(dkrt_sdk::SEL_MAX);
+        // the numbers of this device: its table's (the widest range when the table is unbound, which `start` refuses)
+        let range = self.waves.range(core).unwrap_or(RANGE);
         let from = stored(core);
         let mut map = [0u32; MAX_SHAPES];
-        clean(RANGE, &from, &mut map);
+        clean(range, &from, &mut map);
         let mut k = 0;
         while k < self.modules {
             // the shape keys of the module (none for one the plan refused)
             let mut keys = [0u32; 8];
-            let have = core.keys_of(k as u32, KIND_LFO_SHAPE, &mut keys);
+            let have = core.keys_of(k as u32, SERVICE_LFO_SHAPE, KIND_LFO_SHAPE, &mut keys);
             let mut i = 0;
             while i < have && self.n < MAX_KEYS {
                 self.at[self.n] = k as u8;
@@ -179,7 +185,7 @@ impl<C: CoreApi, T: WaveTable> Provider<C> for Lfo<T> {
         }
         let n = self.n;
         let dirty = assign(
-            RANGE,
+            range,
             &from,
             &mut map,
             &self.key,

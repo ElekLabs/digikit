@@ -1,27 +1,26 @@
-// Services (.dks files) as dependencies of modules (.dkm): read the NEEDS and PROVIDES of a header table, pick the services an
+// Services (.dks files) as dependencies of modules (.dkm): name the NEEDS and PROVIDES of a decoded header table (the decoder is `HeaderReader`), pick the services an
 // install needs (dependencies first), refuse a module whose services do not fit, and plan which files a delete takes with it.
-// Pure: no I/O. The runtime fingerprint and the firmware identity of the device arrive through a seam (RuntimeIdentity).
+// No I/O. The runtime fingerprint and the firmware identity of the device arrive through a seam (RuntimeIdentity).
 //
 // A service file names the firmware by imports and hooks and holds none of its bytes; the runtime resolves them from the port file whose FW item equals the device's fw_id
 // (docs/plans/port-file.md). A service that names the firmware has a hard need of `port`, which is met by a port file of the workbench, never by a service.
-import { HEADER_BYTES, TABLE_MAGIC, TABLE_VERSION, fmtVersion, readRuntimeWord } from '@digi/dk-session';
+import { fmtVersion } from '@digi/dk-session';
 import type { Needs } from './fit.ts';
+import { ROLE_PORT, ROLE_SERVICE, type HeaderReader } from './header-reader.ts';
 
 /** The most services one install set may hold. */
 export const PROVIDER_MAX = 8;
-
-const NEEDS_TAG = 1;
-const PROVIDES_TAG = 9;
-const FW_TAG = 11;
-const ROLE_SERVICE = 1;
-const ROLE_PORT = 2;
 
 /** The name a port file provides: the hard need of `port` is met by a port file (a provider, not a service). */
 export const PORT_NAME = 'port';
 
 const abiHex = (h: number) => (h >>> 0).toString(16).padStart(8, '0');
 
+/** What a need names: a service (a `.dks`, a port file or the runtime's own), or a firmware module, the platform capability of the image that no file provides. */
+export type NeedKind = 'service' | 'firmware module';
+
 export interface Need {
+  kind: NeedKind;
   hash32: number;
   /** Packed major<<16|minor<<8|patch. */
   minVersion: number;
@@ -94,7 +93,7 @@ export interface ServiceRef {
   needs?: Needs;
 }
 
-/** FNV-1a 32 of the name (packages/dkneeds/src/keys.rs name_hash). */
+/** FNV-1a 32 of the name (packages/dkheader/src/name_hash.rs). */
 export function nameHash(s: string): number {
   let h = 0x811c9dc5;
   for (const b of new TextEncoder().encode(s)) {
@@ -104,79 +103,59 @@ export function nameHash(s: string): number {
   return h >>> 0;
 }
 
-/** The items of one tag of the header table (header 0x90/0x94 pair); [] without a table of a version the runtime reads. */
-function tableItems(f: Uint8Array, tag: number, itemBytes: number): DataView[] {
-  if (f.length < HEADER_BYTES) return [];
-  const v = new DataView(f.buffer, f.byteOffset, f.length);
-  const off = v.getUint32(0x90);
-  const size = v.getUint32(0x94);
-  if (size < 8 || off + size > f.length || v.getUint32(off) !== TABLE_MAGIC) return [];
-  const version = v.getUint16(off + 4);
-  if (version < 1 || version > TABLE_VERSION) return [];
-  const out: DataView[] = [];
-  let at = off + 8;
-  for (let i = v.getUint16(off + 6); i > 0 && at + 8 <= off + size; i--) {
-    const t = v.getUint16(at);
-    const count = v.getUint16(at + 2);
-    const len = v.getUint32(at + 4);
-    if (t === tag) {
-      for (let j = 0; j < count && (j + 1) * itemBytes <= len && at + 8 + (j + 1) * itemBytes <= off + size; j++)
-        out.push(new DataView(f.buffer, f.byteOffset + at + 8 + j * itemBytes, itemBytes));
-    }
-    at += 8 + len;
-  }
-  return out;
+/** The NEEDS of a file: the service needs, then the platform capability needs (kind "firmware module": the image meets them, no service does). [] when the file has no header table. */
+export function readNeeds(reader: HeaderReader, bytes: Uint8Array): Need[] {
+  const t = reader.header(bytes)?.table;
+  if (!t) return [];
+  const of =
+    (kind: NeedKind) =>
+    (n: [number, number, boolean]): Need => ({
+      kind,
+      hash32: n[0],
+      minVersion: n[1],
+      hard: n[2],
+    });
+  return [...t.needs.map(of('service')), ...t.platformNeeds.map(of('firmware module'))];
 }
 
-/** The NEEDS of a file (tag 1, items of hash, min version, flags with bit 0 = hard); [] when there is no table. */
-export function readNeeds(bytes: Uint8Array): Need[] {
-  return tableItems(bytes, NEEDS_TAG, 12).map((d) => ({
-    hash32: d.getUint32(0),
-    minVersion: d.getUint32(4),
-    hard: (d.getUint32(8) & 1) !== 0,
-  }));
+/** The first PROVIDES item of a file (hash, version); null when there is none. */
+export function readProvides(reader: HeaderReader, bytes: Uint8Array): { hash32: number; version: number } | null {
+  const p = reader.header(bytes)?.table?.provides[0];
+  return p ? { hash32: p[0], version: p[1] } : null;
 }
 
-/** The PROVIDES item of a service file (tag 9: hash, version); null when there is none. */
-export function readProvides(bytes: Uint8Array): { hash32: number; version: number } | null {
-  const [d] = tableItems(bytes, PROVIDES_TAG, 8);
-  return d ? { hash32: d.getUint32(0), version: d.getUint32(4) } : null;
-}
-
-/** The service a .dks file holds: header role word 1 (u32 BE at 0x38) and a PROVIDES item; null otherwise. */
-export function serviceFileOf(stem: string, bytes: Uint8Array, hash: string): ServiceFile | null {
-  if (bytes.length < HEADER_BYTES) return null;
-  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-  if (v.getUint32(0x38) !== ROLE_SERVICE) return null;
-  const p = readProvides(bytes);
+/** The service a .dks file holds: header role word 1 and a PROVIDES item; null otherwise. */
+export function serviceFileOf(reader: HeaderReader, stem: string, bytes: Uint8Array, hash: string): ServiceFile | null {
+  const h = reader.header(bytes);
+  if (h?.role !== ROLE_SERVICE) return null;
+  const p = h.table?.provides[0];
   if (!p) return null;
   return {
     stem,
     label: `${stem} service`,
-    hash32: p.hash32,
-    version: p.version,
-    abi: v.getUint32(0x3c),
-    builtFor: readRuntimeWord(bytes)?.version ?? 0,
+    hash32: p[0],
+    version: p[1],
+    abi: h.abi,
+    builtFor: h.runtime & 0x7fffffff,
     path: `services/${stem}.dks`,
     bytes,
     file_size: bytes.length,
     hash,
-    needs: readNeeds(bytes),
+    needs: readNeeds(reader, bytes),
   };
 }
 
-/** The FW item of a port file (tag 11: the first 8 bytes of the stock firmware's SHA-256) as 16 hex digits; null when there is none. */
-export function readFw(bytes: Uint8Array): string | null {
-  const [d] = tableItems(bytes, FW_TAG, 8);
-  return d ? Array.from({ length: 8 }, (_, i) => d.getUint8(i).toString(16).padStart(2, '0')).join('') : null;
+/** The FW item of a port file (the first 8 bytes of the stock firmware's SHA-256) as 16 hex digits; null when there is none. */
+export function readFw(reader: HeaderReader, bytes: Uint8Array): string | null {
+  return reader.header(bytes)?.table?.fw ?? null;
 }
 
-/** The port file a .dkport holds: header role word 2 (u32 BE at 0x38), a PROVIDES item and a FW item; null otherwise. */
-export function portFileOf(stem: string, bytes: Uint8Array, hash: string): PortFile | null {
-  if (bytes.length < HEADER_BYTES) return null;
-  if (new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(0x38) !== ROLE_PORT) return null;
-  const fw = readFw(bytes);
-  if (!fw || readProvides(bytes)?.hash32 !== nameHash(PORT_NAME)) return null;
+/** The port file a .dkport holds: header role word 2, a PROVIDES item and a FW item; null otherwise. */
+export function portFileOf(reader: HeaderReader, stem: string, bytes: Uint8Array, hash: string): PortFile | null {
+  const h = reader.header(bytes);
+  if (h?.role !== ROLE_PORT) return null;
+  const fw = h.table?.fw;
+  if (!fw || h.table?.provides[0]?.[0] !== nameHash(PORT_NAME)) return null;
   return { stem, label: `${stem} port file`, fw, path: `ports/${stem}.dkport`, bytes, file_size: bytes.length, hash };
 }
 
@@ -230,7 +209,7 @@ export function resolveServices(
     const seen = new Set<ServiceFile>();
     const visit = (ns: Need[]): ServiceRefusal | null => {
       for (const n of ns) {
-        if (!n.hard) continue;
+        if (!n.hard || n.kind === 'firmware module') continue;
         if (n.hash32 === PORT_HASH) {
           if (!port)
             return { module: id, service: PORT_NAME, kind: 'no-port', ...(rt.fw === null ? {} : { fw: rt.fw }) };

@@ -1,7 +1,7 @@
 use super::Probe;
 use crate::install::Entry;
 use crate::{Api, Manifest, PackageId};
-use dkneeds::keys::{name_hash, write_table, KeyGroup, KindDecl, Need as KNeed, Pair, Table};
+use dkheader::{name_hash, write_table, Group, KindDecl, Need as KNeed, Pair, Table};
 use dkrt_abi::provider::Status;
 use dkrt_fit::ledger::{Aggregate, Owner, OwnerId, PoolKey, ResourceDecl, Want};
 use std::vec;
@@ -15,8 +15,12 @@ pub struct Pkg {
     needs: Vec<(&'static str, u32, bool)>,
     /// The record kinds this package declares (`KINDS`) and the kinds it has keys for (`KEYS`).
     owns: Vec<u32>,
-    emits: Vec<u32>,
+    emits: Vec<(&'static str, u32)>,
     pub(super) resources: Vec<ResourceDecl>,
+    /// The names of the pools of `resources` whose limit is the service's to give at `start`.
+    pub(super) init: Vec<u32>,
+    /// The claims on platform pools (`takes`, `shares`) and the capacity of each pool.
+    platform: Vec<(Want, u32)>,
     wants: Vec<Want>,
     pub(super) dsp: bool,
     pub(super) rank: Option<u32>,
@@ -31,6 +35,8 @@ impl Pkg {
             owns: Vec::new(),
             emits: Vec::new(),
             resources: Vec::new(),
+            init: Vec::new(),
+            platform: Vec::new(),
             wants: Vec::new(),
             dsp: false,
             rank: None,
@@ -63,9 +69,9 @@ impl Pkg {
         self
     }
 
-    /// This package has keys for record kind `kind`.
-    pub fn emits_kind(mut self, kind: u32) -> Pkg {
-        self.emits.push(kind);
+    /// This package has keys for local record kind `kind` of `service`.
+    pub fn emits_kind(mut self, service: &'static str, kind: u32) -> Pkg {
+        self.emits.push((service, kind));
         self
     }
 
@@ -88,6 +94,24 @@ impl Pkg {
         self
     }
 
+    /// A pool this package declares, summed, whose limit the service gives at `start`: its `start` declares it, and only its name is compared.
+    pub fn init_resource(mut self, name: &str, limit: u32) -> Pkg {
+        self.init.push(name_hash(name));
+        self.resource(name, limit)
+    }
+
+    /// This package takes the hook site or slot `name`: a platform pool of capacity 1 (declared when the first package names it) that it claims.
+    pub fn takes(self, name: &str) -> Pkg {
+        self.shares(name, 1, 1)
+    }
+
+    /// This package claims `units` of the platform pool `name` (a table) of `capacity` rows, which several packages may share.
+    pub fn shares(mut self, name: &str, capacity: u32, units: u32) -> Pkg {
+        let key = PoolKey::new(Owner::Core, name_hash(name));
+        self.platform.push((Want::new(key, units), capacity));
+        self
+    }
+
     /// This package claims `units` of the pool `name` that package `owner` declares.
     pub fn wants(mut self, owner: u8, name: &str, units: u32) -> Pkg {
         let key = PoolKey::new(Owner::Package(OwnerId(owner)), name_hash(name));
@@ -100,7 +124,10 @@ impl Pkg {
 pub struct FakeManifest {
     tables: Vec<(PackageId, &'static [u8])>,
     resources: Vec<(PackageId, Vec<ResourceDecl>)>,
-    wants: Vec<(PackageId, Vec<Want>)>,
+    init: Vec<(PackageId, Vec<u32>)>,
+    /// The wants of each package, the claims on platform pools first, and how many of them those are.
+    wants: Vec<(PackageId, Vec<Want>, usize)>,
+    capacities: Vec<(u32, u32)>,
     probe: Option<Probe>,
 }
 
@@ -109,7 +136,9 @@ impl FakeManifest {
         let mut m = FakeManifest {
             tables: Vec::new(),
             resources: Vec::new(),
+            init: Vec::new(),
             wants: Vec::new(),
+            capacities: Vec::new(),
             probe: None,
         };
         for p in pkgs {
@@ -117,14 +146,25 @@ impl FakeManifest {
             let bytes: &'static [u8] = vec::Vec::leak(table_of(p));
             m.tables.push((p.id, bytes));
             m.resources.push((p.id, p.resources.clone()));
-            m.wants.push((p.id, p.wants.clone()));
+            m.init.push((p.id, p.init.clone()));
+            m.put_wants(p);
         }
         m
     }
 }
 
 impl FakeManifest {
-    /// `admit` records into `probe` (`Call::Admit`) and fails as the probe's faults say.
+    fn put_wants(&mut self, p: &Pkg) {
+        let mut all: Vec<Want> = p.platform.iter().map(|(w, _)| *w).collect();
+        all.extend(p.wants.iter().copied());
+        for (w, capacity) in &p.platform {
+            self.capacities.retain(|(n, _)| *n != w.pool().name());
+            self.capacities.push((w.pool().name(), *capacity));
+        }
+        self.wants.push((p.id, all, p.platform.len()));
+    }
+
+    /// `admit` records into `probe` (`SeamCall::Admit`) and fails as the probe's faults say.
     pub fn with_probe(mut self, probe: Probe) -> FakeManifest {
         self.probe = Some(probe);
         self
@@ -137,8 +177,10 @@ impl FakeManifest {
         self.tables.push((pkg.id, bytes));
         self.resources.retain(|(id, _)| *id != pkg.id);
         self.resources.push((pkg.id, pkg.resources.clone()));
-        self.wants.retain(|(id, _)| *id != pkg.id);
-        self.wants.push((pkg.id, pkg.wants.clone()));
+        self.init.retain(|(id, _)| *id != pkg.id);
+        self.init.push((pkg.id, pkg.init.clone()));
+        self.wants.retain(|(id, _, _)| *id != pkg.id);
+        self.put_wants(pkg);
     }
 
     /// The pools and wants of `pkg` become those of the package of the same id (its header tables stay): a package whose next build claims differently.
@@ -146,8 +188,12 @@ impl FakeManifest {
         for (_, r) in self.resources.iter_mut().filter(|(id, _)| *id == pkg.id) {
             *r = pkg.resources.clone();
         }
-        for (_, w) in self.wants.iter_mut().filter(|(id, _)| *id == pkg.id) {
-            *w = pkg.wants.clone();
+        let n = pkg.platform.len();
+        let mut all: Vec<Want> = pkg.platform.iter().map(|(w, _)| *w).collect();
+        all.extend(pkg.wants.iter().copied());
+        for (_, w, k) in self.wants.iter_mut().filter(|(id, _, _)| *id == pkg.id) {
+            *w = all.clone();
+            *k = n;
         }
     }
 }
@@ -179,16 +225,20 @@ fn table_of(p: &Pkg) -> Vec<u8> {
             entry: 8,
         })
         .collect();
-    let keys: Vec<KeyGroup> = p
+    let keys: Vec<Group> = p
         .emits
         .iter()
-        .map(|&kind| KeyGroup { kind, keys: &[5] })
+        .map(|&(service, kind)| Group {
+            service: name_hash(service),
+            kind,
+            keys: &[5],
+        })
         .collect();
     let t = Table {
         needs: &needs,
         provides: &provides,
         kinds: &kinds,
-        keys: &keys,
+        groups: &keys,
         ..Table::default()
     };
     let mut out = vec![0u8; 512];
@@ -217,11 +267,31 @@ impl Manifest for FakeManifest {
             .map_or(&[], |(_, r)| r)
     }
 
+    fn limit_from_init(&self, package: PackageId, name: u32) -> bool {
+        self.init
+            .iter()
+            .any(|(p, names)| *p == package && names.contains(&name))
+    }
+
+    fn platform_claims(&self, package: PackageId) -> &[Want] {
+        self.wants
+            .iter()
+            .find(|(p, _, _)| *p == package)
+            .map_or(&[], |(_, w, n)| &w[..*n])
+    }
+
+    fn platform_capacity(&self, name: u32) -> u32 {
+        self.capacities
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map_or(1, |(_, c)| *c)
+    }
+
     fn wants(&self, package: PackageId) -> &[Want] {
         self.wants
             .iter()
-            .find(|(p, _)| *p == package)
-            .map_or(&[], |(_, w)| w)
+            .find(|(p, _, _)| *p == package)
+            .map_or(&[], |(_, w, _)| w)
     }
 
     fn entries(&self, _package: PackageId) -> &[Entry] {

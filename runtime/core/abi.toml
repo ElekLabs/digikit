@@ -82,8 +82,20 @@ doc = "dkrt_live op: replace the loaded content module that came from a store pa
 [[const]]
 name = "CAP_MAX"
 type = "usize"
-value = 20
+value = 32
 doc = "Room for the entries a caller of dkrt_capacity gives (the runtime has 18 kinds; new kinds are appended)."
+
+[[const]]
+name = "POOL_MAX"
+type = "usize"
+value = 64
+doc = "Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (CAP_MAX)."
+
+[[const]]
+name = "CLAIM_MAX"
+type = "usize"
+value = 128
+doc = "Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value."
 
 [[const]]
 name = "ARENA_BYTES"
@@ -94,7 +106,7 @@ doc = "The module arena: a static array of the runtime's bss. Every device has t
 [[const]]
 name = "PACKAGE_BYTES"
 type = "usize"
-value = 344064
+value = 393216
 doc = "The system package block: a static array of the runtime's bss, outside the module arena. Stage 1 places the package in it (a body whose placed size is larger is refused, by patchkit at build and by stage 1 at load)."
 
 [[const]]
@@ -684,7 +696,7 @@ fields = [
 
 [[struct]]
 name = "DkrtScan"
-doc = "One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkneeds). The need_* fields are valid when SCAN_NEEDS is set."
+doc = "One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields are valid when SCAN_NEEDS is set."
 derive = ["Clone", "Copy"]
 fields = [
     "u8 path[64] // store path, NUL-terminated, for example modules/dyn-demo.dkm",

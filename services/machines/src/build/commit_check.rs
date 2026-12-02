@@ -58,8 +58,11 @@ pub unsafe fn free_rows<C: dkrt_abi::core_api::CoreApi>(
     inf: *const u32,
 ) -> Free {
     Free {
-        machine_rows: capacity::free_rows(&crate::registry::mach_owners(core), iw(inf, w::M_DYN_N)),
-        param_rows: capacity::free_rows(&s.param_owner, iw(inf, w::P_DYN_N)),
+        machine_rows: capacity::free_rows(
+            &crate::registry::mach_owners(core, &s.types),
+            iw(inf, w::M_DYN_N),
+        ),
+        param_rows: s.params.free(core),
         page_rows: capacity::free_rows(&s.page_owner, iw(inf, w::PG_DYN_N)),
     }
 }

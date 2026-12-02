@@ -1,12 +1,11 @@
 //! The owner `Machines` itself: what `start` and `start_in` do (the image table is bound into `DKRT_MF_TAB`, or the file is refused; the state is made where it lives, over
 //! whatever the slot held), and what a new owner holds (nothing collected, the gate closed, no action armed, nothing parked).
 use core::mem::MaybeUninit;
-use dkrt_abi::provider::Provider;
 use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::info::{self, w, DKRT_MF_TAB};
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w as r;
-use dkrt_test_support::FakeCore;
+use dkrt_test_support::{start_in_as_service, FakeCore, SERVICE_PACKAGE};
 use std::sync::Mutex;
 
 /// `DKRT_MF_TAB` is one table of the crate: the tests that bind it take turns.
@@ -19,10 +18,22 @@ fn table(device: u32) -> Vec<u32> {
     t[r::M_ROWS] = 0x4200_0000;
     t[r::LIST_STOCK] = 0x4700_0000;
     t[r::M_ROW_SIZE] = 64;
+    t[r::O_LONG] = 0;
+    t[r::O_SHORT] = 4;
+    t[r::O_F0] = 8;
+    t[r::O_CLONE] = 44;
     t[r::O_POS] = 48;
+    t[r::O_OWN] = 52;
     t[r::O_NAME] = 56;
+    t[r::O_SNAME] = 60;
     t[r::M_FIRST] = 7;
+    t[r::M_DYN0] = 7;
+    t[r::M_DYN_N] = 8;
     t[r::READER_REAL] = 0x4000_2000;
+    // the machines' parameter rows: the table the service opens in `start_in`
+    t[r::P_DYN0] = 100;
+    t[r::P_DYN_N] = 4;
+    t[r::PF_SIZE] = 60;
     t
 }
 
@@ -31,6 +42,7 @@ fn core_with(words: Option<Vec<u32>>, device: u32) -> FakeCore {
     c.device = device;
     if let Some(t) = words {
         c.set_rows_info(t);
+        c.place_param_blocks(dkrt_svc_rows::image_tables);
     }
     c
 }
@@ -60,7 +72,7 @@ fn a_new_owner_has_nothing_collected_queued_or_parked() {
 /// Start in place, in a box that keeps its address (the rows point into the state): the way `init` and the test driver start it.
 fn started(core: &FakeCore) -> Result<Box<Machines>, dkrt_abi::provider::Status> {
     let mut slot = Box::new(MaybeUninit::<Machines>::uninit());
-    <Machines as Provider<FakeCore>>::start_in(core, &mut slot)?;
+    start_in_as_service::<Machines>(core, &mut slot)?;
     // SAFETY: `start_in` wrote the whole value; `MaybeUninit<T>` and `T` have one layout
     Ok(unsafe { Box::from_raw(Box::into_raw(slot) as *mut Machines) })
 }
@@ -79,7 +91,7 @@ fn start_refuses_an_image_without_a_usable_table_and_binds_a_good_one() {
         assert!(matches!(started(&core), Err(E_NO_REGISTRY)));
         let mut slot = MaybeUninit::<Machines>::uninit();
         assert_eq!(
-            <Machines as Provider<FakeCore>>::start_in(&core, &mut slot),
+            start_in_as_service::<Machines>(&core, &mut slot),
             Err(E_NO_REGISTRY)
         );
     }
@@ -109,18 +121,16 @@ fn start_in_makes_the_state_where_it_lives_over_whatever_the_slot_held() {
     // a slot that held a former owner's bytes
     // SAFETY: the slot is plain memory of the size of `Machines`
     unsafe { slot.as_mut_ptr().write_bytes(0xa5, 1) };
-    assert_eq!(
-        <Machines as Provider<FakeCore>>::start_in(&core, &mut slot),
-        Ok(())
-    );
+    assert_eq!(start_in_as_service::<Machines>(&core, &mut slot), Ok(()));
     // SAFETY: `start_in` made the state in place
     let m = unsafe { slot.assume_init_mut() };
     assert_initial(m);
 }
 
-/// The four list patches get 4 bytes per listed type (a gap row is not listed) and the addresses of the service's list buffer, and `start` leaves the buffer holding the order.
+/// `start` finds a stock order and a registry that fit the list, and the list the getter's hook builds from them is the order with the rows by position (a gap row is not listed), as
+/// many words as the types listed.
 #[test]
-fn start_builds_the_list_and_gives_the_patches_their_bytes() {
+fn start_binds_the_registry_the_getter_builds_the_list_from() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let mut t = table(1);
     t[r::M_COUNT] = 3;
@@ -129,24 +139,31 @@ fn start_builds_the_list_and_gives_the_patches_their_bytes() {
     t[r::M_ROW_SIZE] = 64;
     t[r::O_POS] = 48;
     let core = core_with(Some(t), 1);
-    // seven stock types in order 0 .. 6; the rows: position 2, a gap row, the end
+    // seven stock types in order 0 .. 6; the rows: position 2, a gap row, the end; the two listed rows have a name
     for i in 0..7u32 {
         core.mem.borrow_mut().insert(0x4700_0000 + 4 * i, i);
     }
+    core.mem.borrow_mut().insert(0x4800_0000, 0x5000_0000);
     for (k, p) in [2u32, 0xffff_ffff, 255].iter().enumerate() {
         core.mem
             .borrow_mut()
             .insert(0x4200_0000 + 64 * k as u32 + 48, *p);
+        core.mem
+            .borrow_mut()
+            .insert(0x4200_0000 + 64 * k as u32 + 56, 0x4800_0000);
     }
-    let m = started(&core).unwrap();
+    let _m = started(&core).unwrap();
+    // SAFETY: the test holds the turn; nothing else reads the table
+    let registry = unsafe { dkrt_svc_machines::list::Registry::bound() };
+    let n = unsafe { registry.list(&core, 0x4900_0000) };
+    let list: Vec<u32> = (0..n)
+        .map(|i| core.mem.borrow()[&(0x4900_0000 + 4 * i)])
+        .collect();
     assert_eq!(
-        m.list_bytes(),
-        9 * 4,
+        list,
+        [0, 1, 7, 2, 3, 4, 5, 6, 9],
         "seven stock types and two listed rows"
     );
-    assert_eq!(m.list_end(), m.list_start() + 9 * 4);
-    let list = unsafe { *core::ptr::addr_of!(dkrt_svc_machines::list::DKRT_MF_LIST) };
-    assert_eq!(&list[..9], [0, 1, 7, 2, 3, 4, 5, 6, 9]);
 }
 
 /// The page half of `mf_ensure` is the service's: `start` makes the reserved page rows free rows with a string name, in the place and by `start_in` alike.
@@ -172,7 +189,7 @@ fn start_makes_the_reserved_page_rows_free_rows() {
         core.mem.borrow_mut().insert(ROWS + 0x54 + 0x2c, 5);
         // the rows point at the empty string of the owner, so the owner must stay at its address: the in-place start
         let mut slot = Box::new(MaybeUninit::<Machines>::uninit());
-        <Machines as Provider<FakeCore>>::start_in(&core, &mut slot).unwrap();
+        start_in_as_service::<Machines>(&core, &mut slot).unwrap();
         unsafe {
             let owner = slot.assume_init_ref();
             let rep = core::ptr::addr_of!(owner.reg().empty_rep) as u32 + 12;
@@ -182,47 +199,58 @@ fn start_makes_the_reserved_page_rows_free_rows() {
     }
 }
 
-/// The descriptor strings of a machine row were buffers of this file: `stop` takes them out of the reserved rows (the dispatch of core/rows gives a row with none the empty one), and
-/// leaves the rows before them and their other words alone.
+/// The placeholder of an absent machine is a row the service holds, and its strings are buffers of this file: when the service stops the table rewrites the row to the gap row, so
+/// no row of the table points into the file (the dispatch of core/rows gives a row with none the empty string), and the rows before the reserved ones are left alone.
 #[test]
-fn stop_takes_the_descriptor_strings_out_of_the_reserved_rows() {
-    use dkrt_abi::mem::FwMem;
-    let (rows, size) = (0x4200_0000u32, 64u32);
+fn a_stopped_service_leaves_no_machine_row_pointing_into_it() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let mut t = table(2);
-    t[r::M_ROWS] = rows;
-    t[r::M_ROW_SIZE] = size;
-    t[r::M_FIRST] = 5;
-    t[r::M_DYN0] = 7;
     t[r::M_DYN_N] = 2;
-    t[r::O_SHORT] = 4;
-    t[r::O_NAME] = 56;
+    t[r::EMPTY] = 0x5000_0000;
     let core = core_with(Some(t), 2);
-    // rows for types 5 .. 8: the descriptor strings (words 0 and 1) point at a buffer of the file, the name pointer (word 14) at a name
-    for k in 0..4u32 {
-        let mut m = core.mem.borrow_mut();
-        m.insert(rows + k * size, 0x5000_0000 + k);
-        m.insert(rows + k * size + 4, 0x5000_0100 + k);
-        m.insert(rows + k * size + 56, 0x5000_0200 + k);
-    }
-    Provider::<FakeCore>::stop(&mut Machines::new(), &core);
-    let word = |k: u32, off: u32| unsafe { core.rd(rows + k * size + off) };
-    assert_eq!(
-        (word(0, 0), word(1, 0)),
-        (0x5000_0000, 0x5000_0001),
-        "the rows before the reserved ones keep theirs"
+    let mut owner = started(&core).expect("starts");
+    unsafe { owner.hold_missing_for_test(&core, 1) };
+    let strings = core::ptr::addr_of!(owner.reg().s) as u32;
+    let state = strings..strings + core::mem::size_of_val(&owner.reg().s) as u32;
+    let in_service = || {
+        let t = core.tables();
+        let d = *t
+            .tables()
+            .table(dkrt_abi::provider::name_hash(dkrt_svc_rows::TYPES))
+            .unwrap()
+            .desc();
+        t.writer().words_in(&d, state.clone())
+    };
+    assert!(
+        in_service() > 0,
+        "the placeholder has the row's own strings"
     );
-    assert_eq!(
-        (word(2, 0), word(2, 4), word(3, 0), word(3, 4)),
-        (0, 0, 0, 0)
-    );
-    assert_eq!(
-        (word(2, 56), word(3, 56)),
-        (0x5000_0202, 0x5000_0203),
-        "nothing else of a row changes"
-    );
+    assert_eq!(owner.reg().types.used(&core), 1, "one held row");
+    // the service stops: the held row holds the gap row at once, whatever the grace
+    core.tables().vacate(SERVICE_PACKAGE, true);
+    assert_eq!(in_service(), 0, "no row points into the service");
+    assert_eq!(owner.reg().types.used(&core), 0);
 }
 
-/// The row layout words of the bound table (`DKRT_MF_TAB`) come from `rows_info` of the image, and `Reserved::bound` carries them to the list copy.
+/// A placeholder that is held again (a row reset to MISSING twice) is never vacant between the two: the second reset writes nothing that frees the row.
+#[test]
+fn holding_a_placeholder_again_leaves_no_vacant_state() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut t = table(2);
+    t[r::M_DYN_N] = 2;
+    t[r::EMPTY] = 0x5000_0000;
+    let core = core_with(Some(t), 2);
+    let mut owner = started(&core).expect("starts");
+    unsafe { owner.hold_missing_for_test(&core, 1) };
+    assert_eq!(owner.reg().types.used(&core), 1, "one held row");
+    core.tables().writer_mut().clear_log();
+    unsafe { owner.hold_missing_for_test(&core, 1) };
+    let log = format!("{:?}", core.tables().writer().log());
+    assert!(!log.contains("Vacate"), "the row was vacated: {log}");
+    assert_eq!(owner.reg().types.used(&core), 1, "still held");
+}
+
+/// The row layout words of the bound table (`DKRT_MF_TAB`) come from `rows_info` of the image, and `Registry::bound` carries them to the list.
 #[test]
 fn the_row_layout_words_come_from_rows_info() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -233,7 +261,7 @@ fn the_row_layout_words_come_from_rows_info() {
     let core = core_with(Some(t), 2);
     let _owner = started(&core).expect("starts");
     // SAFETY: the test holds the turn; nothing else reads the table
-    let res = unsafe { dkrt_svc_machines::list::Reserved::bound() };
+    let res = unsafe { dkrt_svc_machines::list::Registry::bound() };
     assert_eq!((res.o_name, res.row_size), (40, 72));
     let bound = unsafe { *core::ptr::addr_of!(DKRT_MF_TAB) };
     assert_eq!((bound[w::O_NAME], bound[w::O_POS]), (40, 44));

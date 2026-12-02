@@ -59,7 +59,7 @@ def test_the_header_has_no_contract_pairs(packed):
     }
     source = (ROOT / "tests/fixtures/modules/dyn-fx-gain/src/module.c").read_text()
     linked = {n for n in re.findall(r"\b(dk_\w+)\(", source) if n in since}
-    assert linked == {"dk_module_ctx_add_fx", "dk_fx_add_page", "dk_page_add_fx_param"}
+    assert linked == {"dk_fx_add", "dk_fx_add_page", "dk_fx_page_add_param"}
     want = max(
         int(a) << 16 | int(b_) << 8 | int(c)
         for a, b_, c in (since[n].split(".") for n in linked)
@@ -77,7 +77,7 @@ def effect_ids(dkm: bytes) -> list[int]:
     off, size = struct.unpack_from(">II", dkm, 0x90)
     magic, version, entries = struct.unpack_from(">IHH", dkm, off)
     assert magic == dkproto.TABLE_MAGIC
-    assert version == 1  # an ordinary module stays table version 1
+    assert version == dkproto.TABLE_VERSION
     ids: list[int] = []
     at = off + 8
     for _ in range(entries):
@@ -85,10 +85,13 @@ def effect_ids(dkm: bytes) -> list[int]:
         if tag == 3:
             g = at + 8
             for _ in range(count):
-                kind, n = struct.unpack_from(">II", dkm, g)
-                if kind == dkproto.RECORD_KIND["EFFECT"]:
-                    ids += struct.unpack_from(f">{n}I", dkm, g + 8)
-                g += 8 + 4 * n
+                service, kind, n = struct.unpack_from(">III", dkm, g)
+                if (service, kind) == (
+                    dkproto.RECORD_SERVICE["EFFECT"],
+                    dkproto.RECORD_KIND["EFFECT"],
+                ):
+                    ids += struct.unpack_from(f">{n}I", dkm, g + 12)
+                g += 12 + 4 * n
         at += 8 + length
     assert at == off + size
     return ids

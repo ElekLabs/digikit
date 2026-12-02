@@ -20,28 +20,28 @@
    "addend": 0,
    "offset": 14,
    "section": ".text.key_subscribe",
-   "symbol": ".sec..bss.slots",
+   "symbol": ".sec..bss.key_slots",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 18,
    "section": ".text.key_unsubscribe",
-   "symbol": ".sec..bss.slots",
+   "symbol": ".sec..bss.key_slots",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 4,
    "section": ".text.key_walk",
-   "symbol": ".sec..bss.slots",
+   "symbol": ".sec..bss.key_slots",
    "type": "cf.32"
   },
   {
-   "addend": 16,
+   "addend": 64,
    "offset": 18,
    "section": ".text.key_walk",
-   "symbol": ".sec..bss.slots",
+   "symbol": ".sec..bss.key_slots",
    "type": "cf.32"
   },
   {
@@ -69,14 +69,14 @@
   },
   {
    "align": 2,
-   "hex": "2f0a2f02226f000c4a89673841f90000000070ff428124482410b489672a58884a82660874ffb4806602200152817404b48166e472ffb280670425890c00241f245f4e7570fd60f670fe60f2",
+   "hex": "2f0a2f02226f000c4a89673841f90000000070ff428124482410b489672a58884a82660874ffb4806602200152817410b48166e472ffb280670425890c00241f245f4e7570fd60f670fe60f2",
    "kind": "text",
    "name": ".text.key_subscribe",
    "size": 76
   },
   {
    "align": 2,
-   "hex": "2f02222f00084a81660670fd241f4e7541f90000000042802248b290660842b10c00428060e6588852807404b48066ea60d8",
+   "hex": "2f02222f00084a81660670fd241f4e7541f90000000042802248b290660842b10c00428060e6588852807410b48066ea60d8",
    "kind": "text",
    "name": ".text.key_unsubscribe",
    "size": 50
@@ -90,7 +90,7 @@
   },
   {
    "align": 2,
-   "hex": "4b45595300000001000000040000000000000000",
+   "hex": "4b45595300000001000000100000000000000000",
    "kind": "data",
    "name": ".rodata.input_keys_info",
    "size": 20
@@ -99,16 +99,16 @@
    "align": 2,
    "hex": "",
    "kind": "bss",
-   "name": ".bss.slots",
-   "size": 16
+   "name": ".bss.key_slots",
+   "size": 64
   }
  ],
- "source_sha256": "61bb36df89678fc64186afe79c305e52f41d401ba36477c41d29ca7e72240b50",
+ "source_sha256": "1a6615a9c216aec69804b990a3aebb9635beeda62e0974bc79902bf0e18d8ba1",
  "symbols": [
   {
    "global": false,
-   "name": ".sec..bss.slots",
-   "section": ".bss.slots",
+   "name": ".sec..bss.key_slots",
+   "section": ".bss.key_slots",
    "value": 0
   },
   {
@@ -143,6 +143,12 @@
   },
   {
    "global": true,
+   "name": "key_slots",
+   "section": ".bss.key_slots",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "key_subscribe",
    "section": ".text.key_subscribe",
    "value": 0
@@ -158,12 +164,6 @@
    "name": "key_walk",
    "section": ".text.key_walk",
    "value": 0
-  },
-  {
-   "global": false,
-   "name": "slots",
-   "section": ".bss.slots",
-   "value": 0
   }
  ],
  "toolchain": {
@@ -171,7 +171,7 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
   "instructions_redecoded": "92",
-  "isa_check": "425c9b701db4893d440f461899c49ce5d4f082429e8094566dacf72056662664",
+  "isa_check": "1e5d65d2b79a8904ea49e8b7ba322debb745504875ee4a5ce6161062607f0c29",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

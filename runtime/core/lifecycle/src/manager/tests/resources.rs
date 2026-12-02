@@ -1,6 +1,6 @@
 use super::*;
 use dkrt_fit::ledger::PoolReport;
-use Call::*;
+use SeamCall::*;
 
 fn rows(pm: &FakeManager) -> Vec<PoolReport> {
     let mut out = [PoolReport::EMPTY; 20];
@@ -112,4 +112,89 @@ fn a_service_declares_its_pools_before_its_consumer_claims() {
     pm.load(id(2)).unwrap();
     assert!(before(&probe.calls(), Start(id(1)), Start(id(2))));
     assert_eq!(rows(&pm)[0].used(), 1);
+}
+
+fn holder_service(pm: &FakeManager, short: dkrt_fit::ledger::PoolShort) -> Option<PackageId> {
+    let _ = pm;
+    short.holder().map(|o| id(o.0))
+}
+
+#[test]
+fn a_hook_site_is_a_pool_of_one_and_the_second_claimant_is_short_naming_the_holder() {
+    use dkheader::name_hash;
+    use dkrt_fit::ledger::Owner;
+    // two services take one hook site: the first holds it, the second is refused with the first named
+    let (mut pm, probe) = world(&[
+        Pkg::service(1, "first", V1).takes("site.x"),
+        Pkg::service(2, "second", V1).takes("site.x"),
+        Pkg::module(3).needs("first", V1),
+        Pkg::module(4).needs("second", V1),
+    ]);
+    let report = pm.boot(&[id(3), id(4)]).unwrap();
+    assert_eq!(brought(&report), ids(&[1, 3]));
+    let refused: Vec<_> = report.refused().iter().map(|r| r.package).collect();
+    assert_eq!(refused, ids(&[2, 4]));
+    let LifecycleError::Short { package, short } = report.refused()[0].reason else {
+        panic!("{:?}", report.refused()[0].reason)
+    };
+    assert_eq!(package, id(2));
+    assert_eq!(
+        short.pool().owner(),
+        Owner::Core,
+        "a site is a platform pool"
+    );
+    assert_eq!(short.pool().name(), name_hash("site.x"));
+    assert_eq!((short.need(), short.free()), (1, 0));
+    assert_eq!(
+        holder_service(&pm, short),
+        Some(id(1)),
+        "the refusal names the holder"
+    );
+    assert!(!probe.calls().contains(&Place(id(2))));
+}
+
+#[test]
+fn a_platform_pool_is_declared_when_first_named_and_retired_with_its_last_claim() {
+    use dkheader::name_hash;
+    use dkrt_fit::ledger::{Owner, PoolKey};
+    let site = PoolKey::new(Owner::Core, name_hash("site.y"));
+    let (mut pm, _) = world(&[
+        Pkg::service(1, "svc", V1).takes("site.y"),
+        Pkg::module(2).needs("svc", V1),
+    ]);
+    assert!(
+        !pm.ledger().has(site),
+        "nothing is declared before the first package is planned"
+    );
+    pm.boot(&[id(2)]).unwrap();
+    assert!(pm.ledger().has(site));
+    assert_eq!(
+        rows(&pm).iter().find(|r| r.pool() == site).unwrap().used(),
+        1
+    );
+    pm.unload(id(2)).unwrap();
+    assert!(
+        !pm.ledger().has(site),
+        "the site goes with the service that held it"
+    );
+}
+
+#[test]
+fn a_shared_table_admits_services_up_to_its_capacity() {
+    let (mut pm, _) = world(&[
+        Pkg::service(1, "a", V1).shares("table.keys", 3, 2),
+        Pkg::service(2, "b", V1).shares("table.keys", 3, 1),
+        Pkg::service(3, "c", V1).shares("table.keys", 3, 1),
+        Pkg::module(4).needs("a", V1).needs("b", V1),
+        Pkg::module(5).needs("c", V1),
+    ]);
+    let report = pm.boot(&[id(4), id(5)]).unwrap();
+    // a and b take 3 of 3 rows; c is short and so is the module that needs it
+    assert_eq!(brought(&report), ids(&[1, 2, 4]));
+    let refused: Vec<_> = report.refused().iter().map(|r| r.package).collect();
+    assert_eq!(refused, ids(&[3, 5]));
+    let LifecycleError::Short { short, .. } = report.refused()[0].reason else {
+        panic!("{:?}", report.refused()[0].reason)
+    };
+    assert_eq!((short.need(), short.free()), (1, 0));
 }

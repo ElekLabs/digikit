@@ -26,7 +26,7 @@ pub fn services() -> ServiceTable {
 #[cfg(test)]
 pub(crate) mod test_seams {
     pub(crate) use dkrt_svc_lfo::records::{MAX_SHAPES, SAMPLES};
-    pub(crate) use dkrt_svc_lfo::shapes::{owner_of, shape, used};
+    pub(crate) use dkrt_svc_lfo::shapes::{shape, used};
     pub(crate) use dkrt_svc_machines::assign::seed_for_test;
     pub(crate) fn machines_row() -> crate::package::provider_rows::RowSource<'static> {
         crate::package::handlers::dks_decls::machines_source()
@@ -37,16 +37,19 @@ pub(crate) mod test_seams {
             Some(m) => {
                 dkrt_svc_machines::rows::vrows().mod_rows[rec] = m;
                 // what a DSP load does when it is complete: the MODULES reply reads the published entry
-                dkrt_svc_machines::records::publish(&dkrt_test_support::FakeCore::new());
+                dkrt_svc_machines::records::publish(
+                    &dkrt_test_support::FakeCore::new(),
+                    &dkrt_svc_rows::RowTable::CLOSED,
+                );
             }
             None => dkrt_svc_machines::rows::reset(),
         }
     }
 }
 
-/// The length of a record of `kind`; `E_FORMAT`-worthy kinds are `None`. For the builder lowering (`collect`).
-pub fn len(kind: u32) -> Option<u32> {
-    services().len(kind)
+/// The length of a record of the local `kind` of `service`; `E_FORMAT`-worthy kinds are `None`. For the builder lowering (`collect`).
+pub fn len(service: u32, kind: u32) -> Option<u32> {
+    services().len(service, kind)
 }
 
 #[cfg(test)]

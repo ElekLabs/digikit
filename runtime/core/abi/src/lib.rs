@@ -1,7 +1,7 @@
 //! dkrt-abi: the interfaces of the digikit runtime (docs/ARCHITECTURE.md, "Three interfaces") and the pure types and constants they share.
 //!
 //! - `core_api`: interface C, `CoreApi`: what a service calls in the core (parameter rows, the module table, settings, the log, jobs, the DSP link).
-//! - `core_imports`: interface C as the `dkc_*` imports of a service file (one macro list; `dkrt-svc-rt` and the runtime expand it).
+//! - `core_imports`: interface C as the `dkc_*` imports of a service file (one macro list; `dkrt-svc-rt` and the runtime expand it); `gen_core_tables`: the platform-table verbs at its end, generated from `sdk/sdk.toml`.
 //! - `service`: interface B, `ServiceTable` (the walks over the loaded `ProviderHandle`s) and the context types of the calls; `provider`: the `ProviderRow` of part tables over an owner object.
 //! - `platform`: `Platform`, the interface to the device and the firmware under the core, with `DeviceProfile` (`profiles`: one generated constant per device file).
 //! - `plan`: `Verdict` and `Reason`, the boot planner's answer for a module (R7).
@@ -30,6 +30,7 @@ pub mod dsp;
 pub mod dsp_kind;
 pub mod fw;
 pub mod fw_id;
+pub mod gen_core_tables;
 pub mod gen_svc_abi;
 pub mod handoff;
 pub mod hooks;
@@ -52,6 +53,8 @@ pub mod resident;
 pub mod runtime_state;
 pub mod service;
 mod service_table;
+pub mod table_info;
+pub mod table_place;
 pub use service_table::DESCRIBE_WORDS;
 pub mod sha256;
 pub mod shared;

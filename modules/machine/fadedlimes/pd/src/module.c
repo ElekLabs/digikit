@@ -7,12 +7,12 @@
 
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_machine *m = dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_PD, "Phase Dist", "PD");
+    dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_PD, "Phase Dist", "PD");
     dk_page *p = dk_machine_add_page(m, "PHASE DIST", "PD");
-    dk_page_add_param(p, "Distortion", "PD", 0);
-    dk_page_add_param(p, "Curve", "CURVE", 0);
-    dk_page_add_param(p, "Detune", "DET", 40);
-    dk_page_add_param(p, "Fold", "FOLD", 0);
+    dk_machine_page_add_param(p, "Distortion", "PD", 0);
+    dk_machine_page_add_param(p, "Curve", "CURVE", 0);
+    dk_machine_page_add_param(p, "Detune", "DET", 40);
+    dk_machine_page_add_param(p, "Fold", "FOLD", 0);
     return DK_OK;
 }
 

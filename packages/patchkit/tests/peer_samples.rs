@@ -40,13 +40,13 @@ fn the_peer_samples_artifacts_agree_on_the_emulator_backing() {
     .unwrap();
     let bytes = &packed.bytes;
     let word = |at| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
-    let start = word(dkneeds::H_REG_OFF as usize);
-    let size = word(dkneeds::H_REG_SIZE as usize);
-    let keys = dkneeds::keys::Keys::parse(&bytes[start..start + size]).unwrap();
+    let start = word(dkheader::H_REG_OFF as usize);
+    let size = word(dkheader::H_REG_SIZE as usize);
+    let keys = dkheader::PackageHeader::parse(&bytes[start..start + size]).unwrap();
     let device_id = target.digikit_id.unwrap();
     assert!(
         keys.slots()
-            .all(|slot| !dkneeds::keys::slot_for_device(slot.flags, device_id))
+            .all(|slot| !dkheader::slot_for_device(slot.flags, device_id))
     );
 
     for (set, has_peer) in [("device-peer", false), ("emulator", true), ("device", true)] {
