@@ -3,9 +3,25 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MODE_CORES } from '../resources.mjs';
-import { acquire, holderFile, release, taskCores, taskOf } from '../../devtools/emu-slot.mjs';
+import {
+  MAX_OVERTAKE,
+  acquire,
+  bumpOvertaken,
+  chargeCores,
+  coresKey,
+  holderFile,
+  lastRunCores,
+  orderedWaiters,
+  recordRunCores,
+  release,
+  selectAdmission,
+  taskCores,
+  taskOf,
+} from '../../devtools/emu-slot.mjs';
+import { loadMain } from '../../devtools/emu-slot-loader.mjs';
 
 const dirs = [];
 const tmp = () => {
@@ -237,5 +253,145 @@ describe('taskOf', () => {
     expect(capped.mode).toBe('sharc');
     expect(capped.cores).toBeLessThanOrEqual(MODE_CORES.zero);
     expect(capped.priority).toBe(600);
+  });
+});
+
+describe('selectAdmission', () => {
+  const w = (name, fields = {}) => ({
+    name,
+    cores: 1,
+    overtaken: 0,
+    target: `${name}:t`,
+    ownRunEmpty: false,
+    ...fields,
+  });
+  const round = (waiters, me, extra = {}) =>
+    selectAdmission({ waiters, me, used: 2, inUse: 2, capacity: 12, idle: 10, keep: 4, ...extra });
+
+  it('admits a waiter that fits behind a head that fails the idle check', () => {
+    const waiters = [w('head', { cores: 6 }), w('zero')];
+    const verdict = round(waiters, 'zero', { idle: 6 }); // head needs 4 + 6 idle, zero needs 4 + 1
+    expect(verdict).toMatchObject({ admit: true, overtaken: ['head'] });
+    expect(round(waiters, 'head', { idle: 6 }).decision.reason).toBe('idle 6.0 < 10 (reserve 4 + 6)');
+  });
+
+  it('keeps priority order among the waiters that fit', () => {
+    const waiters = [w('a'), w('b'), w('c')];
+    expect(round(waiters, 'a').admit).toBe(true);
+    expect(round(waiters, 'b')).toMatchObject({ admit: false, decision: { head: 'a:t' } });
+    expect(round(waiters, 'c')).toMatchObject({ admit: false, decision: { head: 'a:t' } });
+  });
+
+  it('asks for one sample only when a decision needs it', () => {
+    expect(round([w('a'), w('b')], 'b', { idle: undefined })).toEqual({ needIdle: true });
+    expect(round([w('a')], 'a', { used: 0, idle: undefined }).admit).toBe(true);
+    expect(round([w('a', { ownRunEmpty: true })], 'a', { idle: undefined }).admit).toBe(true);
+  });
+
+  it('passes over a head that does not fit the budget, up to MAX_OVERTAKE times', () => {
+    const big = (overtaken) => w('big', { cores: 8, overtaken });
+    expect(round([big(0), w('small')], 'small', { inUse: 6 })).toMatchObject({ admit: true, overtaken: ['big'] });
+    expect(round([big(MAX_OVERTAKE), w('small')], 'small', { inUse: 6 })).toMatchObject({
+      admit: false,
+      decision: { head: 'big:t' },
+    });
+  });
+
+  it('stops overtaking a waiter that fails the idle check after MAX_OVERTAKE passes, whatever its rank', () => {
+    const big = (rank, overtaken) => w('big', { cores: 6, rank, overtaken });
+    const idle = { idle: 6 }; // big needs 4 + 6, small needs 4 + 1
+    for (const rank of [0, 1, 2]) {
+      expect(round([big(rank, 0), w('small')], 'small', idle)).toMatchObject({ admit: true, overtaken: ['big'] });
+      expect(round([big(rank, MAX_OVERTAKE), w('small')], 'small', idle)).toMatchObject({
+        admit: false,
+        decision: { head: 'big:t' },
+      });
+    }
+  });
+
+  it('keeps the merge-slot and run order: the first in the given order that fits wins', () => {
+    const waiters = [w('holder', { rank: 2 }), w('other', { priority: 1000 })];
+    expect(round(waiters, 'other').decision.head).toBe('holder:t');
+    const full = round(waiters, 'other', { inUse: 12 });
+    expect(full.decision.reason).toBe('cores 12 in use + 1 > budget 12');
+  });
+});
+
+describe('measured charge', () => {
+  it('charges the declared cores without a record, else the largest recorded p90 rounded up, within [half the declared, declared]', () => {
+    expect(chargeCores(6, [])).toBe(6);
+    expect(chargeCores(6, [1])).toBe(3); // the floor: half the declared charge
+    expect(chargeCores(6, [4.1, 1, 2])).toBe(5); // the max of the last runs, rounded up
+    expect(chargeCores(2, [5])).toBe(2); // never above the declared charge
+    expect(chargeCores(1, [0.2])).toBe(1);
+  });
+
+  it('keeps the last five recorded runs per target, mode and run count', () => {
+    const dir = tmp();
+    const key = (mode, runs) => coresKey('gate:fx.t', mode, runs);
+    for (const p90 of [9, 1, 1, 1, 1, 1]) recordRunCores(dir, key('sharc', 3), p90);
+    expect(lastRunCores(dir, key('sharc', 3))).toEqual([1, 1, 1, 1, 1]); // the old burst has left the window
+    expect(lastRunCores(dir, key('zero', 3))).toEqual([]);
+    expect(lastRunCores(dir, key('sharc', 1))).toEqual([]);
+  });
+
+  it('taskOf charges by the record of its own mode and run count only', () => {
+    const dir = tmp();
+    recordRunCores(dir, coresKey('gate:fx.t', 'sharc', 3), 4);
+    const env = { DIGI_BUDGET: '12', DIGI_EMU_DSP: 'sharc', DIGI_EMU_RUNS: '3' };
+    expect(taskOf(env, dir, 'gate:fx.t', '/lane').cores).toBe(4);
+    expect(taskOf(env, dir, 'gate:other', '/lane').cores).toBe(6);
+    expect(taskOf({ ...env, DIGI_EMU_RUNS: '2' }, dir, 'gate:fx.t', '/lane').cores).toBe(4);
+    expect(taskOf({ ...env, DIGI_EMU_DSP: 'zero' }, dir, 'gate:fx.t', '/lane').cores).toBe(3);
+  });
+
+  const admitted = async (idle, used = 1) => {
+    const dir = tmp();
+    for (let i = 0; i < used; i++) fs.writeFileSync(path.join(dir, `slot-${i}`), String(process.pid));
+    const task = { cores: 2, priority: 1, capacity: 12, reserve: 4, idleCores: async () => idle, ...identity };
+    const got = await acquire(dir, 4, true, quiet, task);
+    release(got.lock);
+    release(got.admit);
+    return got.headroom;
+  };
+
+  it('samples only a run admitted with idle headroom', async () => {
+    expect(await admitted(20)).toBe(true);
+    expect(await admitted(20, 0)).toBe(false); // the first emulator is admitted with no idle check
+  });
+});
+
+describe('overtaken count', () => {
+  it('survives the waiter rewriting its ticket between two passes', () => {
+    const dir = tmp();
+    const name = `wait-${process.pid}.1`;
+    const ticket = path.join(dir, name);
+    const base = { priority: 1, at: 1, cores: 2, overtaken: 0, target: 'p:t' };
+    fs.writeFileSync(ticket, JSON.stringify(base));
+    bumpOvertaken(dir, name);
+    // the waiter records its decision from a ticket it read before the first pass
+    fs.writeFileSync(ticket, JSON.stringify({ ...base, decision: { reason: 'idle' } }));
+    bumpOvertaken(dir, name);
+    expect(orderedWaiters(dir, 1)[0]).toMatchObject({ name, overtaken: 2, decision: { reason: 'idle' } });
+  });
+});
+
+describe('loader copy choice', () => {
+  const copies = ['/main/emu-slot.mjs', '/own/emu-slot.mjs'];
+  const loaderOf = (modules) => async (url) => {
+    const mod = modules[fileURLToPath(url)];
+    if (mod instanceof Error) throw mod;
+    return mod;
+  };
+  it('uses the main copy when it loads, else the own copy', async () => {
+    const main = () => 'main';
+    const own = () => 'own';
+    const log = () => {};
+    const good = loaderOf({ [copies[0]]: { main }, [copies[1]]: { main: own } });
+    expect(await loadMain(copies, good, log)).toBe(main);
+    const throws = loaderOf({ [copies[0]]: new SyntaxError('bad'), [copies[1]]: { main: own } });
+    expect(await loadMain(copies, throws, log)).toBe(own);
+    const noMain = loaderOf({ [copies[0]]: {}, [copies[1]]: { main: own } });
+    expect(await loadMain(copies, noMain, log)).toBe(own);
   });
 });
