@@ -691,20 +691,16 @@ export const redirectTarget = (own, main, env = process.env) => {
 // Signals the wrapper passes on to its child.
 const FORWARDED = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 
-// Exit status of emu-slot-loader.mjs when the copy could not be started (it never ran the wrapped command).
-export const EXIT_NOT_STARTED = 211;
-// Whether the redirect falls back to the own copy: only on that exact status. Any other exit is passed through.
-export const fallsBack = (code, signal) => signal === null && code === EXIT_NOT_STARTED;
-
-// Runs the main worktree's copy through the loader. Resolves false when it could not be started (spawn error, or the
-// loader's exit 211): the caller then runs its own copy. Otherwise the process exits with the copy's status.
-const redirect = (main) =>
+// Runs the main worktree's copy through the loader, which falls back to the own copy itself when the main one does not load.
+// Resolves false only when the loader process cannot be spawned (the caller then runs its own copy); otherwise the process
+// exits with the child's status, unchanged.
+const redirect = (main, own) =>
   new Promise((resolve) => {
     console.error(
       `emu-slot: the main worktree's copy has a higher protocol version; running ${main} (one code version per clone)`,
     );
     const loader = fileURLToPath(new URL('./emu-slot-loader.mjs', import.meta.url));
-    const child = spawn(process.execPath, [loader, main, ...process.argv.slice(2)], {
+    const child = spawn(process.execPath, [loader, main, own, ...process.argv.slice(2)], {
       stdio: 'inherit',
       env: { ...process.env, DIGI_EMU_SLOT_SHIM: '1' },
     });
@@ -715,14 +711,13 @@ const redirect = (main) =>
     };
     child.on('error', (error) => fallback(error.message));
     child.on('close', (code, signal) => {
-      if (fallsBack(code, signal)) return fallback('the main copy did not start');
       process.exit(code ?? 128 + (constants.signals[signal] ?? 0));
     });
   });
 
 export const main = async () => {
   const other = redirectTarget(fileURLToPath(import.meta.url), mainCopy());
-  if (other && (await redirect(other))) return;
+  if (other && (await redirect(other, fileURLToPath(import.meta.url)))) return;
   const argv = process.argv.slice(2);
   const split = argv.indexOf('--');
   const cmd = split < 0 ? [] : argv.slice(split + 1);

@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MODE_CORES } from '../resources.mjs';
 import {
@@ -10,9 +11,7 @@ import {
   acquire,
   bumpOvertaken,
   chargeCores,
-  EXIT_NOT_STARTED,
   coresKey,
-  fallsBack,
   holderFile,
   lastRunCores,
   orderedWaiters,
@@ -22,6 +21,7 @@ import {
   taskCores,
   taskOf,
 } from '../../devtools/emu-slot.mjs';
+import { loadMain } from '../../devtools/emu-slot-loader.mjs';
 
 const dirs = [];
 const tmp = () => {
@@ -376,10 +376,22 @@ describe('overtaken count', () => {
   });
 });
 
-describe('redirect fallback', () => {
-  it('falls back only when the main copy reports it did not start; every other exit passes through', () => {
-    expect(fallsBack(EXIT_NOT_STARTED, null)).toBe(true);
-    for (const code of [0, 1, 2, 127, 210, 212]) expect(fallsBack(code, null)).toBe(false);
-    expect(fallsBack(null, 'SIGTERM')).toBe(false);
+describe('loader copy choice', () => {
+  const copies = ['/main/emu-slot.mjs', '/own/emu-slot.mjs'];
+  const loaderOf = (modules) => async (url) => {
+    const mod = modules[fileURLToPath(url)];
+    if (mod instanceof Error) throw mod;
+    return mod;
+  };
+  it('uses the main copy when it loads, else the own copy', async () => {
+    const main = () => 'main';
+    const own = () => 'own';
+    const log = () => {};
+    const good = loaderOf({ [copies[0]]: { main }, [copies[1]]: { main: own } });
+    expect(await loadMain(copies, good, log)).toBe(main);
+    const throws = loaderOf({ [copies[0]]: new SyntaxError('bad'), [copies[1]]: { main: own } });
+    expect(await loadMain(copies, throws, log)).toBe(own);
+    const noMain = loaderOf({ [copies[0]]: {}, [copies[1]]: { main: own } });
+    expect(await loadMain(copies, noMain, log)).toBe(own);
   });
 });
