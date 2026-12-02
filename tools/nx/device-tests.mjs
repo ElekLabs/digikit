@@ -5,18 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { deviceShortsWhere, noDspShorts } from './device-files.mjs';
 import { packAliasesTarget } from './module-build.mjs';
 import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
-import {
-  CARD_CACHE_USER,
-  DEVICE_INPUTS,
-  VITEST_SETUP,
-  cardBuilderSources,
-  declaredArtifacts,
-  serviceIds,
-  deviceInputs,
-  forDevice,
-  serviceLeaves,
-  withoutDriver,
-} from './device-test-keys.mjs';
+import { declaredArtifacts, serviceIds, deviceInputs, forDevice, serviceLeaves } from './device-test-keys.mjs';
 
 export const IMAGE_BUILD = { target: 'build-objects', projects: ['tag:acceptance-image'] };
 
@@ -428,31 +417,4 @@ export const testOnlyNodes = (
     if (aliasesTarget) targets['pack-aliases'] = aliasesTarget;
     nodes.push([file, { projects: { [root]: { name: config.name, root, tags: config.tags, targets } } }]);
   }
-};
-
-// The node that adds the emulator tests to tests/regression.
-export const regressionNode = (workspaceRoot, importInputs) => {
-  const imports = importInputs([
-    ...globSync('tests/regression/emulator/**/*.test.ts', { cwd: workspaceRoot }),
-    VITEST_SETUP,
-  ]);
-  // files the emulator tests read by path (sharc-semantics.test.ts reads the source of the dsp-facts fixture) and the card builder sources the card cache hashes
-  const REGRESSION_READS = [
-    '{workspaceRoot}/tests/fixtures/modules/dsp-facts/src/facts_seq.inc',
-    ...(imports.includes(CARD_CACHE_USER) ? cardBuilderSources(workspaceRoot) : []),
-  ];
-  return [
-    'tests/regression/project.json',
-    {
-      projects: {
-        'tests/regression': {
-          targets: {
-            'test-device': {
-              inputs: [...DEVICE_INPUTS, '{projectRoot}/project.json', ...REGRESSION_READS, ...withoutDriver(imports)],
-            },
-          },
-        },
-      },
-    },
-  ];
 };

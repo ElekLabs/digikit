@@ -161,8 +161,8 @@ host tests: their checks stay device tests until the logic is split out.
 | `machines/tb303/tests/tb303.device.test.ts` | S:machines |
 | `tests/fixtures/modules/native-page/tests/native-page.device.test.ts` | A:core/ui |
 | `tests/fixtures/modules/ui-demo/tests/zero/ui.device.test.ts` | A:core/ui |
-| `tests/regression/emulator/reply-inflight.test.ts` | C:transport |
-| `tests/regression/emulator/sharc-semantics.test.ts` | C:dsp, M:digikit/probe |
+| `tests/regression/emulator/reply-inflight/reply-inflight.device.test.ts` | C:transport |
+| `tests/regression/emulator/sharc-semantics/sharc-semantics.device.test.ts` | C:dsp, M:digikit/probe |
 | `tools/bootscreen/tests/bootscreen-fault.device.test.ts` | C:boot, M:tools/bootscreen |
 | `tools/bootscreen/tests/bootscreen-safe.device.test.ts` | C:boot, M:tools/bootscreen |
 | `tools/bootscreen/tests/bootscreen.device.test.ts` | C:boot, M:tools/bootscreen |

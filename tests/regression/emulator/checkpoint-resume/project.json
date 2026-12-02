@@ -1,0 +1,23 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "emulator-checkpoint-tests",
+  "tags": ["test-only"],
+  "implicitDependencies": ["digi-control", "digi-coupled", "elektron-native-boot"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["checkpoint-resume.device.test.ts"],
+        "dsp": "sharc",
+        "modules": ["test/sine", "core/services/machines"],
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ],
+        "plusdrive": true,
+        "firmwareOnly": "what the firmware keeps across a checkpoint: the guest's card write and RAM word come back from the restored pair, and the pair runs"
+      }
+    ]
+  }
+}

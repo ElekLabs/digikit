@@ -31,7 +31,6 @@ import {
   checkSubjectCoverage,
   conformanceTarget,
   testOnlyNodes,
-  regressionNode,
 } from './device-tests.mjs';
 import { serviceLeaves, serviceIds } from './device-test-keys.mjs';
 import { standaloneRustTests } from './cargo.mjs';
@@ -283,7 +282,6 @@ export const createNodesV2 = [
     // Every project that a build can list defines `buildSources` (not-build-inputs.mjs).
     for (const [f] of projectFiles) nodes.push([f, { projects: { [dirname(f)]: { ...buildSourcesInput } } }]);
     testOnlyNodes(ctx.workspaceRoot, testOwners, byId, coreBuilds, importInputs, pythonInputs, nodes, imageModules);
-    if (matched.includes('tests/regression/project.json')) nodes.push(regressionNode(ctx.workspaceRoot, importInputs));
     return nodes;
   },
 ];

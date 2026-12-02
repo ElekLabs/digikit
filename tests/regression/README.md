@@ -10,7 +10,7 @@ time (the stock project may run files in parallel, `REGRESSION_JOBS`, set by the
 | --- | --- | --- |
 | `dt2/` | `stock` | Stock DT2 1.17 UI and transport goldens, zero DSP |
 | `scenarios/` | `fx-dn2`, `fx-dt2` | Stock FX oracles (see [scenarios/README.md](scenarios/README.md)) |
-| `emulator/` | device | Emulator checks that belong to no module: stock-firmware reply record, SHARC instruction semantics |
+| `emulator/` | `emulator-checkpoint-tests`, `emulator-reply-tests`, `emulator-sharc-tests` | Emulator checks that belong to no module: checkpoint resume, stock-firmware reply record, SHARC instruction semantics (one folder and `project.json` each) |
 | `runtime/` | none | Helpers only (daemon, card, UI and module-install kits) |
 | `host/` | none (root `regression-host`) | Mocked helper tests, no daemon or firmware |
 
@@ -90,7 +90,7 @@ starts. The device profile (`fxProfile`), the settings seed of a card (`seedSett
 The gate prepares the complete card inventories, including renamed effect packs; manual runs need those
 prepared artifacts, the plusdrive builder and the native patchkit CLI used by store dump.
 
-`emulator/reply-inflight.test.ts` runs stock firmware with the reply-record check. `emulator/sharc-semantics.test.ts`
+`emulator/reply-inflight/reply-inflight.device.test.ts` runs stock firmware with the reply-record check. `emulator/sharc-semantics/sharc-semantics.device.test.ts`
 runs the SHARC probe modules and compares RECIPS, RSQRTS and the dsp-facts values with the device measurements
 in `tests/fixtures/sharc/`.
 

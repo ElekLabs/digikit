@@ -224,21 +224,23 @@ export const ownershipSelection = (
           tsChanged.filter((c) => closure.has(c)).forEach((c) => via.add(c));
         }
       if (!via.size) continue;
-      via.forEach((f) => covered.add(f));
       for (const file of rec.files ?? []) {
         const leaves = leavesOf(file, targets);
-        if (leaves.length) {
-          tests.push({
-            project: name,
-            file,
-            named: [],
-            changed: [...via],
-            dsp: rec.dsp ?? 'zero',
-            targets: leaves,
-            everyDevice: rec.everyDevice === true,
-          });
-        }
+        if (!leaves.length)
+          throw new Error(
+            `${name}: runtimeAcceptance record for ${file} has no device leaf targets (test-device--<file>--<dev>)`,
+          );
+        tests.push({
+          project: name,
+          file,
+          named: [],
+          changed: [...via],
+          dsp: rec.dsp ?? 'zero',
+          targets: leaves,
+          everyDevice: rec.everyDevice === true,
+        });
       }
+      via.forEach((f) => covered.add(f));
     }
   }
   // A touched project no device test names: printed, because a silent drop looks like a pass.

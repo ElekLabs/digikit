@@ -141,9 +141,11 @@ cardRigs('checkpoint resume', { dsp: 'sharc', roots: RT, symbols: [...CARD_SYMBO
  * with a content key and the session marker, saves the card the checkpoint left (overlay, token), and mounts that again in another folder.
  * The unit tests there prove the identity the controller computes for both mounts is equal; this proves the daemon's key is.
  */
+/** The workspace card case runs on DN2 only; the first case above runs on both devices. */
+const WORKSPACE_CARD_DEVICES = ['dn2'] as const;
 cardRigs(
   'checkpoint resume of a workspace card',
-  { dsp: 'sharc', roots: RT, symbols: [...CARD_SYMBOLS], hold: true, devices: ['dn2'] },
+  { dsp: 'sharc', roots: RT, symbols: [...CARD_SYMBOLS], hold: true, devices: WORKSPACE_CARD_DEVICES },
   (h) => {
     test('a card with a content key and the session marker resumes after a remount in another folder', async () => {
       const mod = h.mod('test/sine', 'm0');
