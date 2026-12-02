@@ -280,7 +280,9 @@ def main(argv: list[str] | None = None) -> int:
         # of the daemon path, which moves with every patchkit edit. It holds the guest key, or the full key with DIGI_DAEMON_KEY=full
         # (docs/TESTING.md "Nx cache"); daemon-guest-<device>.key and daemon-full-<device>.key always hold the two.
         # dist/bytes/daemon-test.key lists the full keys of all devices, one `device key` line each.
-        selected = test_keys if os.environ.get("DIGI_DAEMON_KEY") == "full" else guest_keys
+        selected = (
+            test_keys if os.environ.get("DIGI_DAEMON_KEY") == "full" else guest_keys
+        )
         key_file = args.env_out.parent / "bytes" / "daemon-test.key"
         key_file.parent.mkdir(parents=True, exist_ok=True)
         key_file.write_text("".join(f"{d} {k}\n" for d, k in sorted(test_keys.items())))

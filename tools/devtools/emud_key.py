@@ -172,9 +172,7 @@ def is_not_build_input(name: str) -> bool:
     )
 
 
-def patchkit_only_dirs(
-    root: Path = ROOT, features: str = FEATURES
-) -> tuple[str, ...]:
+def patchkit_only_dirs(root: Path = ROOT, features: str = FEATURES) -> tuple[str, ...]:
     """Repository directories (with a trailing slash) of the workspace crates in the daemon's dependency closure that are reached only through
     patchkit: reachable from the daemon crate with patchkit, not without it. From `cargo metadata` (normal and build edges)."""
     from tools.emulator import digi_env
@@ -396,9 +394,7 @@ PLUMBING = tuple(
 
 def is_plumbing(name: str) -> bool:
     """Whether the repository file NAME is on the PLUMBING list."""
-    return any(
-        name.startswith(p) if p.endswith("/") else name == p for p in PLUMBING
-    )
+    return any(name.startswith(p) if p.endswith("/") else name == p for p in PLUMBING)
 
 
 def schema_version(root: Path = ROOT) -> int:

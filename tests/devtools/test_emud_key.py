@@ -319,4 +319,3 @@ def test_the_schema_version_is_read_from_proto(tmp_path: Path) -> None:
     proto.write_text("pub const SCHEMA_VERSION: u32 = 7;\n")
     assert emud_key.schema_version(tmp_path) == 7
     assert emud_key.schema_version() >= 1  # the real file parses
-
