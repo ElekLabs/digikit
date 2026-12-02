@@ -223,3 +223,9 @@ plays without a playhead.
   the stock SAMP (`tests/samp-list.device.test.ts`: the same keys on XFADE and on a stock ONESHOT track give the same screens and slot,
   quick assign, preview, a p-locked slot), page 2's waveform against ONESHOT's on the same slot (`tests/waveform.device.test.ts`) and
   pattern changes to another kit, DIRECT JUMP, STOP / PLAY and fast picks against a stock ONESHOT track (`tests/xfade-jump.device.test.ts`).
+  Note starts (`tests/note-start.device.test.ts`, SPEED 0 and +8): a note after a knob turn is the same note, at the same place after
+  its block, as one without (no early start, no doubled first block). **Open:** a live note (MIDI, the track key, a KEYBOARD key) sounds
+  31 samples later after the block core/voice-pool logged for it than a sequencer trig, and 16 dB lower (peak 0.031 against 0.207 on the
+  test's sine), at SPEED 0 as at +8, so not the stretch; the stock machine's paths are alike (core/voice-pool's note-start test). Onset maps
+  while playing (`tests/xmap-play.device.test.ts`): a held note started before its slot is scanned (the hits stay on time across the switch to the list),
+  32 PARA notes stretching from a mapped slot against the DSP block.
