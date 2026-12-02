@@ -5,7 +5,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MODE_CORES } from '../resources.mjs';
-import { MAX_OVERTAKE, acquire, holderFile, release, selectAdmission, taskCores, taskOf } from '../../devtools/emu-slot.mjs';
+import {
+  MAX_OVERTAKE,
+  acquire,
+  chargeCores,
+  holderFile,
+  release,
+  selectAdmission,
+  taskCores,
+  taskOf,
+} from '../../devtools/emu-slot.mjs';
 
 const dirs = [];
 const tmp = () => {
@@ -241,7 +250,14 @@ describe('taskOf', () => {
 });
 
 describe('selectAdmission', () => {
-  const w = (name, fields = {}) => ({ name, cores: 1, overtaken: 0, target: `${name}:t`, ownRunEmpty: false, ...fields });
+  const w = (name, fields = {}) => ({
+    name,
+    cores: 1,
+    overtaken: 0,
+    target: `${name}:t`,
+    ownRunEmpty: false,
+    ...fields,
+  });
   const round = (waiters, me, extra = {}) =>
     selectAdmission({ waiters, me, used: 2, inUse: 2, capacity: 12, idle: 10, keep: 4, ...extra });
 
@@ -279,5 +295,24 @@ describe('selectAdmission', () => {
     expect(round(waiters, 'other').decision.head).toBe('holder:t');
     const full = round(waiters, 'other', { inUse: 12 });
     expect(full.decision.reason).toBe('cores 12 in use + 1 > budget 12');
+  });
+});
+
+describe('chargeCores', () => {
+  it('charges the declared cores without a record, else the measured use rounded up, between 1 and the declared', () => {
+    expect(chargeCores(6, undefined)).toBe(6);
+    expect(chargeCores(6, 1)).toBe(1);
+    expect(chargeCores(6, 0.33)).toBe(1);
+    expect(chargeCores(6, 2.01)).toBe(3);
+    expect(chargeCores(2, 5)).toBe(2);
+  });
+
+  it('taskOf charges by the recorded use of its target', () => {
+    const dir = tmp();
+    fs.mkdirSync(path.join(dir, 'cores'));
+    fs.writeFileSync(path.join(dir, 'cores', 'gate_fx.t'), '1');
+    const env = { DIGI_BUDGET: '12', DIGI_EMU_DSP: 'sharc', DIGI_EMU_RUNS: '3' };
+    expect(taskOf(env, dir, 'gate:fx.t', '/lane').cores).toBe(1);
+    expect(taskOf(env, dir, 'gate:other', '/lane').cores).toBe(6);
   });
 });

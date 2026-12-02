@@ -218,6 +218,84 @@ export const recordRunSeconds = (dir, target, seconds) => {
   }
 };
 
+// Measured cores of a target: the p90 of its process tree's CPU over its last passed run, one file per target in
+// `<slot dir>/cores/`. At admission a target with a record is charged max(1, ceil(p90)), never more than the declared charge.
+const coresFile = (dir, target) => path.join(dir, 'cores', target.replace(/[^\w.-]/g, '_'));
+export const lastRunCores = (dir, target) => {
+  const cores = Number(lockText(coresFile(dir, target)));
+  return cores > 0 ? cores : undefined;
+};
+export const recordRunCores = (dir, target, cores) => {
+  try {
+    const file = coresFile(dir, target);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    writeAtomic(file, String(cores));
+  } catch {
+    /* a charge hint is advice and never fails a task */
+  }
+};
+export const chargeCores = (declared, measured) =>
+  measured === undefined ? declared : Math.min(declared, Math.max(1, Math.ceil(measured)));
+
+export const percentile = (values, p) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : undefined;
+};
+
+// CPU seconds per pid of `root` and its descendants, from `ps` (cputime is [dd-][hh:]mm:ss[.ff]).
+const cpuSeconds = (text) => {
+  const [days, clock] = text.includes('-') ? text.split('-') : ['0', text];
+  return Number(days) * 86400 + clock.split(':').reduce((acc, n) => acc * 60 + Number(n), 0);
+};
+export const treeCpu = (root) => {
+  const done = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,cputime='], { encoding: 'utf8' });
+  if (done.status !== 0) return new Map();
+  const kids = new Map();
+  const times = new Map();
+  for (const line of done.stdout.split('\n')) {
+    const [pid, ppid, time] = line.trim().split(/\s+/);
+    if (!time) continue;
+    times.set(Number(pid), cpuSeconds(time));
+    (kids.get(Number(ppid)) ?? kids.set(Number(ppid), []).get(Number(ppid))).push(Number(pid));
+  }
+  const tree = new Map();
+  for (const todo = [root]; todo.length;) {
+    const pid = todo.pop();
+    if (times.has(pid)) tree.set(pid, times.get(pid));
+    todo.push(...(kids.get(pid) ?? []));
+  }
+  return tree;
+};
+
+// Samples the CPU cores of a process tree every SAMPLE_EVERY_MS. A process that exits takes its CPU time from the tree, so
+// only the pids present in both samples count. `result()` is the p90 of the samples after the first WARMUP_MS, or undefined
+// with fewer than MIN_SAMPLES (a short run has no measure).
+const SAMPLE_EVERY_MS = 5000;
+const WARMUP_MS = 15_000;
+const MIN_SAMPLES = 3;
+const measureCores = (root) => {
+  const started = Date.now();
+  let before = treeCpu(root);
+  let at = Date.now();
+  const samples = [];
+  const timer = setInterval(() => {
+    const now = treeCpu(root);
+    const t = Date.now();
+    let cpu = 0;
+    for (const [pid, seconds] of now) if (before.has(pid)) cpu += Math.max(0, seconds - before.get(pid));
+    if (t - started >= WARMUP_MS) samples.push(cpu / ((t - at) / 1000));
+    before = now;
+    at = t;
+  }, SAMPLE_EVERY_MS);
+  timer.unref();
+  return {
+    result: () => {
+      clearInterval(timer);
+      return samples.length >= MIN_SAMPLES ? Math.round(percentile(samples, 0.9) * 100) / 100 : undefined;
+    },
+  };
+};
+
 const sumCores = (dir, slots) => {
   let cores = 0;
   for (let i = 0; i < slots; i++) {
@@ -297,7 +375,11 @@ export const selectAdmission = ({ waiters, me, used, inUse, capacity, idle, keep
     if (used > 0) {
       if (inUse + w.cores > capacity) {
         if (w.name !== me && w.overtaken >= MAX_OVERTAKE)
-          return { admit: false, decision: { reason: 'behind a higher-priority waiter', head: w.target }, overtaken: [] };
+          return {
+            admit: false,
+            decision: { reason: 'behind a higher-priority waiter', head: w.target },
+            overtaken: [],
+          };
         if (w.name === me)
           return {
             admit: false,
@@ -363,7 +445,14 @@ export const acquire = async (
   fs.mkdirSync(dir, { recursive: true });
   const ticketName = `wait-${process.pid}.${++tickets}`;
   const ticket = path.join(dir, ticketName);
-  const identity = { protocol: PROTOCOL, target: task.target, lane: task.lane, mode: task.mode, branches: task.branches, run: task.run };
+  const identity = {
+    protocol: PROTOCOL,
+    target: task.target,
+    lane: task.lane,
+    mode: task.mode,
+    branches: task.branches,
+    run: task.run,
+  };
   if (live)
     writeAtomic(
       ticket,
@@ -525,8 +614,9 @@ const recordRetry = (event) => {
 // and a small DIGI_BUDGET caps them).
 export const taskOf = (env, dir, target, lane, branches = []) => {
   const mode = taskMode(env);
+  const declared = taskCores(env);
   return {
-    cores: taskCores(env),
+    cores: chargeCores(declared, lastRunCores(dir, target)),
     capacity: coreCapacity(env),
     priority: lastRunSeconds(dir, target) ?? GUESS_SECONDS[mode],
     target,
@@ -618,9 +708,11 @@ const main = async () => {
         sink.write(chunk);
         tail = (tail + chunk).slice(-MAX_TAIL);
       });
+    const measure = measureCores(child.pid);
     keep(child.stdout, process.stdout);
     keep(child.stderr, process.stderr);
     child.on('close', (code, signal) => {
+      const measured = measure.result();
       const status = code ?? 128 + (constants.signals[signal] ?? 0);
       const decision = signalled ? { retry: false } : retryDecision({ status, attempt: n, output: tail });
       if (decision.retry) {
@@ -635,7 +727,10 @@ const main = async () => {
         recordRetry({ target, attempt: n, passed });
       }
       traceEvent('run', takenAt, Date.now());
-      if (status === 0 && liveCheck()) recordRunSeconds(dir, target, (Date.now() - takenAt) / 1000);
+      if (status === 0 && liveCheck()) {
+        recordRunSeconds(dir, target, (Date.now() - takenAt) / 1000);
+        if (measured !== undefined) recordRunCores(dir, target, measured);
+      }
       process.exit(status);
     });
   };
