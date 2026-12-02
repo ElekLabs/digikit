@@ -22,7 +22,7 @@ cardRigs('input injection', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS]
     await h.boot(card);
     await h.ready();
     const { session } = h.runtime;
-    const PLAY = session.key('PLAY');
+    const KEY = session.key('SRC');
     const HOLD = 2_000_000;
 
     const pressed = async (start: 'cold' | 'snapshot') => {
@@ -30,14 +30,14 @@ cardRigs('input injection', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS]
       const before = await session.frameHash();
       await run(session, 1_000_000); // the clock counts from the load: step so that a count lies in the past
       const elapsed = Number((await session.status()).elapsed);
-      await expect(rpc(session, 'input.button', { code: PLAY, down: true, at_instr: elapsed - 1 })).rejects.toThrow(
+      await expect(rpc(session, 'input.button', { code: KEY, down: true, at_instr: elapsed - 1 })).rejects.toThrow(
         /in the past/,
       );
       const known = (await atCounts(session)).length; // the boot's own presses are in the record already
       const icount = Number((await session.status()).icount);
       const at = elapsed + 1_000_000;
       const placed = await rpc<{ scheduled_at: number; release_at: number }>(session, 'input.tap', {
-        code: PLAY,
+        code: KEY,
         hold: HOLD,
         at_instr: at,
       });
