@@ -70,16 +70,18 @@ export const packInputs = (workspaceRoot, byId, manifests, own, devices) => [
 
 // Like pack, build-objects reads the sources of the module's manifest closure (packSourceInputs) and the patchkit binary it
 // runs, not the production files of every graph dependency (`^production` reached the test harness and its packages).
+// Cached: its outputs are the tracked .dko.json files, so a hit restores the bytes a build of these inputs wrote; a stale committed
+// object is rewritten (and left modified in the tree for the developer to commit), an unchanged one costs nothing.
 export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBuilds, coreManifests) => ({
   executor: 'nx:run-commands',
-  cache: false,
+  cache: true,
   inputs: [
     ...scopedManifestInputs(
       BUILD_INPUTS.filter((input) => input !== `^${BUILD_SOURCES}` && input !== SDK_INCLUDE_GLOB),
       coreManifests,
     ),
     ...packSourceInputs(workspaceRoot, byId, manifestClosure(byId, [m.id])),
-    // The build is not cached: a patchkit source edit must still run it (a changed generator changes the objects).
+    // A changed generator changes the objects: the patchkit sources are inputs besides the binary it runs.
     { input: BUILD_SOURCES, projects: ['patchkit'] },
   ],
   description: 'Check generated sources, then incrementally build committed core objects; may update tracked outputs.',
@@ -107,7 +109,9 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
 const serviceManifests = (byId) =>
   [...byId.values()].filter(({ manifest }) => manifest.role === 'service').map(({ file }) => file);
 
-export const packTarget = (workspaceRoot, byId, m, devices) => {
+// A core module's pack reads its committed objects as files (`load_object` rebuilds stale objects only for content modules), so
+// it runs after the module's own `build-objects` (which in turn runs those of the core modules it requires).
+export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false) => {
   const manifests = manifestClosure(byId, [m.id]);
   return {
     executor: 'nx:run-commands',
@@ -116,7 +120,7 @@ export const packTarget = (workspaceRoot, byId, m, devices) => {
       ...packInputs(workspaceRoot, byId, manifests, m.id, devices),
       ...serviceManifests(byId).map((file) => `{workspaceRoot}/${file}`),
     ],
-    dependsOn: ['patchkit:cli'],
+    dependsOn: ['patchkit:cli', ...(hasObjects ? ['build-objects'] : [])],
     outputs: devices.flatMap((d) => [
       `{workspaceRoot}/${packOut(d, m)}`,
       `{workspaceRoot}/${packMap(d, m)}`,
