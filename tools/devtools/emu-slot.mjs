@@ -218,24 +218,34 @@ export const recordRunSeconds = (dir, target, seconds) => {
   }
 };
 
-// Measured cores of a target: the p90 of its process tree's CPU over its last passed run, one file per target in
-// `<slot dir>/cores/`. At admission a target with a record is charged max(1, ceil(p90)), never more than the declared charge.
-const coresFile = (dir, target) => path.join(dir, 'cores', target.replace(/[^\w.-]/g, '_'));
-export const lastRunCores = (dir, target) => {
-  const cores = Number(lockText(coresFile(dir, target)));
-  return cores > 0 ? cores : undefined;
-};
-export const recordRunCores = (dir, target, cores) => {
+// Measured cores of a target: the p90 of its process tree's CPU over a passed run that was admitted with idle headroom
+// (a run admitted into contention measures the contention, which would lower the next charge and admit more of it). One
+// file per target, DSP mode and DIGI_EMU_RUNS in `<slot dir>/cores/`, holding the p90 of the last RECORDED_RUNS such runs.
+// The charge is the largest of them (at least half the declared charge, at least 1, at most the declared charge).
+const RECORDED_RUNS = 5;
+export const coresKey = (target, mode, runs) => `${target}|${mode}|${runs}`;
+const coresFile = (dir, key) => path.join(dir, 'cores', key.replace(/[^\w.-]/g, '_'));
+export const lastRunCores = (dir, key) => {
   try {
-    const file = coresFile(dir, target);
+    const list = JSON.parse(lockText(coresFile(dir, key)));
+    return Array.isArray(list) ? list.filter((n) => n > 0) : [];
+  } catch {
+    return [];
+  }
+};
+export const recordRunCores = (dir, key, cores) => {
+  try {
+    const file = coresFile(dir, key);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    writeAtomic(file, String(cores));
+    writeAtomic(file, JSON.stringify([...lastRunCores(dir, key), cores].slice(-RECORDED_RUNS)));
   } catch {
     /* a charge hint is advice and never fails a task */
   }
 };
-export const chargeCores = (declared, measured) =>
-  measured === undefined ? declared : Math.min(declared, Math.max(1, Math.ceil(measured)));
+export const chargeCores = (declared, recorded = []) =>
+  recorded.length === 0
+    ? declared
+    : Math.min(declared, Math.max(Math.ceil(Math.max(...recorded)), Math.ceil(declared / 2), 1));
 
 export const percentile = (values, p) => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -267,14 +277,12 @@ export const treeCpu = (root) => {
   return tree;
 };
 
-// Samples the CPU cores of a process tree every SAMPLE_EVERY_MS. A process that exits takes its CPU time from the tree, so
-// only the pids present in both samples count. `result()` is the p90 of the samples after the first WARMUP_MS, or undefined
-// with fewer than MIN_SAMPLES (a short run has no measure).
-const SAMPLE_EVERY_MS = 5000;
-const WARMUP_MS = 15_000;
+// Samples the CPU cores of a process tree every SAMPLE_EVERY_MS from the start (no warm-up: a burst counts). A process that
+// exits takes its CPU time from the tree, so only the pids present in both samples count. `result()` is the p90 of the
+// samples, or undefined with fewer than MIN_SAMPLES (a short run has no measure).
+const SAMPLE_EVERY_MS = 2000;
 const MIN_SAMPLES = 3;
 const measureCores = (root) => {
-  const started = Date.now();
   let before = treeCpu(root);
   let at = Date.now();
   const samples = [];
@@ -283,7 +291,7 @@ const measureCores = (root) => {
     const t = Date.now();
     let cpu = 0;
     for (const [pid, seconds] of now) if (before.has(pid)) cpu += Math.max(0, seconds - before.get(pid));
-    if (t - started >= WARMUP_MS) samples.push(cpu / ((t - at) / 1000));
+    samples.push(cpu / ((t - at) / 1000));
     before = now;
     at = t;
   }, SAMPLE_EVERY_MS);
@@ -444,7 +452,8 @@ const storeIdle = (dir, at, idle) => {
 
 // Take a slot, waiting as long as needed. `task`: { cores, priority, capacity }, the cores of this task, its order
 // among the waiters and the core budget; without `live` (a fixed slot count) none of them counts. Returns { lock, admit }: the slot lock and the admit lock, which
-// the caller releases at exit (it also expires by itself after the ramp interval).
+// the caller releases at exit (it also expires by itself after the ramp interval), and `headroom`: the admission saw idle
+// CPU for this task, so a CPU measure of its run is its own use.
 export const acquire = async (
   dir,
   slots,
@@ -510,16 +519,18 @@ export const acquire = async (
     }
     let overtaking = [];
     let ownRunEmpty = false;
+    let headroom = false;
     if (live) {
       const waiters = orderedWaiters(dir, slots);
       ownRunEmpty = Boolean(waiters.find((w) => w.name === ticketName)?.ownRunEmpty);
+      const sample = cachedIdle(dir);
       const verdict = selectAdmission({
         waiters,
         me: ticketName,
         used,
         inUse: sumCores(dir, slots),
         capacity: task.capacity,
-        idle: cachedIdle(dir),
+        idle: sample,
         keep: task.reserve ?? reserve(),
       });
       if (verdict.needIdle) {
@@ -535,7 +546,9 @@ export const acquire = async (
         await wait(used);
         continue;
       }
-      idle = used > 0 && !ownRunEmpty ? cachedIdle(dir) : undefined;
+      // The decision saw idle >= its need: the run starts with headroom, so its CPU use is its own (not contention).
+      idle = used > 0 && !ownRunEmpty ? sample : undefined;
+      headroom = idle !== undefined;
       overtaking = waiters.filter((w) => verdict.overtaken.includes(w.name));
     }
     for (let i = 0; i < slots; i++) {
@@ -566,7 +579,7 @@ export const acquire = async (
       // Keep the admit lock for the ramp interval; the exit handler releases it earlier if the command ends first.
       if (live) setTimeout(() => release(admit), RAMP_MS).unref();
       else release(admit);
-      return { lock, admit };
+      return { lock, admit, headroom };
     }
     release(admit);
     await wait(used);
@@ -625,8 +638,10 @@ const recordRetry = (event) => {
 export const taskOf = (env, dir, target, lane, branches = []) => {
   const mode = taskMode(env);
   const declared = taskCores(env);
+  const key = coresKey(target, mode, env.DIGI_EMU_RUNS || 1);
   return {
-    cores: chargeCores(declared, lastRunCores(dir, target)),
+    coresKey: key,
+    cores: chargeCores(declared, lastRunCores(dir, key)),
     capacity: coreCapacity(env),
     priority: lastRunSeconds(dir, target) ?? GUESS_SECONDS[mode],
     target,
@@ -708,7 +723,7 @@ const main = async () => {
   const lane = laneRoot();
   const task = taskOf(process.env, dir, target, lane, laneBranches(lane));
   process.on('exit', () => releaseOwn(dir));
-  const { lock, admit } = await acquire(dir, slotCount(), liveCheck(), undefined, task);
+  const { lock, admit, headroom } = await acquire(dir, slotCount(), liveCheck(), undefined, task);
   const takenAt = Date.now();
   traceEvent('wait', enteredAt, takenAt);
   process.on('exit', () => {
@@ -751,7 +766,7 @@ const main = async () => {
       traceEvent('run', takenAt, Date.now());
       if (status === 0 && liveCheck()) {
         recordRunSeconds(dir, target, (Date.now() - takenAt) / 1000);
-        if (measured !== undefined) recordRunCores(dir, target, measured);
+        if (measured !== undefined && headroom) recordRunCores(dir, task.coresKey, measured);
       }
       process.exit(status);
     });

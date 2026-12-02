@@ -9,8 +9,10 @@ import {
   MAX_OVERTAKE,
   acquire,
   chargeCores,
-  chooseCopy,
+  coresKey,
   holderFile,
+  lastRunCores,
+  recordRunCores,
   release,
   selectAdmission,
   taskCores,
@@ -313,33 +315,46 @@ describe('selectAdmission', () => {
   });
 });
 
-describe('chooseCopy', () => {
-  const v = (n) => `export const PROTOCOL_VERSION = ${n};`;
-  it('runs the higher version; a tie, a missing or an older main copy keeps the own', () => {
-    expect(chooseCopy(v(1), v(2))).toBe('main');
-    expect(chooseCopy(v(1), 'no constant')).toBeUndefined();
-    expect(chooseCopy(v(2), v(2))).toBeUndefined();
-    expect(chooseCopy(v(3), v(2))).toBeUndefined();
-    expect(chooseCopy(v(1), undefined)).toBeUndefined();
-    expect(chooseCopy('old', v(1))).toBe('main');
-  });
-});
-
-describe('chargeCores', () => {
-  it('charges the declared cores without a record, else the measured use rounded up, between 1 and the declared', () => {
-    expect(chargeCores(6, undefined)).toBe(6);
-    expect(chargeCores(6, 1)).toBe(1);
-    expect(chargeCores(6, 0.33)).toBe(1);
-    expect(chargeCores(6, 2.01)).toBe(3);
-    expect(chargeCores(2, 5)).toBe(2);
+describe('measured charge', () => {
+  it('charges the declared cores without a record, else the largest recorded p90 rounded up, within [half the declared, declared]', () => {
+    expect(chargeCores(6, [])).toBe(6);
+    expect(chargeCores(6, [1])).toBe(3); // the floor: half the declared charge
+    expect(chargeCores(6, [4.1, 1, 2])).toBe(5); // the max of the last runs, rounded up
+    expect(chargeCores(2, [5])).toBe(2); // never above the declared charge
+    expect(chargeCores(1, [0.2])).toBe(1);
   });
 
-  it('taskOf charges by the recorded use of its target', () => {
+  it('keeps the last five recorded runs per target, mode and run count', () => {
     const dir = tmp();
-    fs.mkdirSync(path.join(dir, 'cores'));
-    fs.writeFileSync(path.join(dir, 'cores', 'gate_fx.t'), '1');
+    const key = (mode, runs) => coresKey('gate:fx.t', mode, runs);
+    for (const p90 of [9, 1, 1, 1, 1, 1]) recordRunCores(dir, key('sharc', 3), p90);
+    expect(lastRunCores(dir, key('sharc', 3))).toEqual([1, 1, 1, 1, 1]); // the old burst has left the window
+    expect(lastRunCores(dir, key('zero', 3))).toEqual([]);
+    expect(lastRunCores(dir, key('sharc', 1))).toEqual([]);
+  });
+
+  it('taskOf charges by the record of its own mode and run count only', () => {
+    const dir = tmp();
+    recordRunCores(dir, coresKey('gate:fx.t', 'sharc', 3), 4);
     const env = { DIGI_BUDGET: '12', DIGI_EMU_DSP: 'sharc', DIGI_EMU_RUNS: '3' };
-    expect(taskOf(env, dir, 'gate:fx.t', '/lane').cores).toBe(1);
+    expect(taskOf(env, dir, 'gate:fx.t', '/lane').cores).toBe(4);
     expect(taskOf(env, dir, 'gate:other', '/lane').cores).toBe(6);
+    expect(taskOf({ ...env, DIGI_EMU_RUNS: '2' }, dir, 'gate:fx.t', '/lane').cores).toBe(4);
+    expect(taskOf({ ...env, DIGI_EMU_DSP: 'zero' }, dir, 'gate:fx.t', '/lane').cores).toBe(3);
+  });
+
+  const admitted = async (idle, used = 1) => {
+    const dir = tmp();
+    for (let i = 0; i < used; i++) fs.writeFileSync(path.join(dir, `slot-${i}`), String(process.pid));
+    const task = { cores: 2, priority: 1, capacity: 12, reserve: 4, idleCores: async () => idle, ...identity };
+    const got = await acquire(dir, 4, true, quiet, task);
+    release(got.lock);
+    release(got.admit);
+    return got.headroom;
+  };
+
+  it('samples only a run admitted with idle headroom', async () => {
+    expect(await admitted(20)).toBe(true);
+    expect(await admitted(20, 0)).toBe(false); // the first emulator is admitted with no idle check
   });
 });
