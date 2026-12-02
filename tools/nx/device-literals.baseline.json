@@ -603,7 +603,7 @@
   "services/fx/src/routing.rs": 1,
   "services/fx/tests/builder.rs": 9,
   "services/fx/tests/contract.rs": 5,
-  "services/fx/tests/device/fx-kit.device.test.ts": 1,
+  "services/fx/tests/device/fx-kit-persist.device.test.ts": 1,
   "services/fx/tests/device/fx-pages.device.test.ts": 1,
   "services/fx/tests/device/fx-routes-persist.device.test.ts": 4,
   "services/fx/tests/device/fx-send.device.test.ts": 6,
