@@ -7,7 +7,14 @@
     "runtimeAcceptance": [
       {
         "files": ["sharc-semantics.device.test.ts"],
-        "modules": ["digikit/probe", "digikit/remote", "test/dsp-facts", "test/sharc-probe", "test/step-beacon"],
+        "modules": [
+          "core/services/fx",
+          "digikit/probe",
+          "digikit/remote",
+          "test/dsp-facts",
+          "test/sharc-probe",
+          "test/step-beacon"
+        ],
         "incidental": [
           {
             "module": "digikit/probe",
@@ -16,6 +23,10 @@
           {
             "module": "digikit/remote",
             "reason": "loaded as a module that registers early; the remote module itself is not exercised"
+          },
+          {
+            "module": "core/services/fx",
+            "reason": "service pack the DSP probe modules require (dsp-facts.services.json); the fx service is not exercised"
           }
         ],
         "sources": ["tests/fixtures/sharc/dsp-facts-values-dt2-1.17.json"]
