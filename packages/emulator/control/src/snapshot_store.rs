@@ -11,6 +11,7 @@
 
 mod boot_lock;
 
+use boot_lock::clean_leftovers;
 pub use boot_lock::{BootClaim, BootWait, claim_boot_for};
 
 use std::fs;
@@ -53,6 +54,7 @@ impl SnapshotStore {
     /// Delete least recently used entries while the store holds more than the cap. `keep` (a new or just used entry) stays.
     /// Dot-prefixed names (staging dirs of a boot in flight) are neither counted nor deleted.
     pub fn evict_except(&self, keep: &Path) {
+        clean_leftovers(&self.root, BootWait::from_env().deadline);
         let Some(cap) = self.cap_bytes else {
             return;
         };

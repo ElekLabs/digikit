@@ -5601,7 +5601,8 @@ impl Actor {
                     );
                     match self.install_patched_audio(install) {
                         Err(e) => {
-                            let (buttons, bytes, card, new, base_sha, base_bytes, mut report, pair) = again;
+                            let (buttons, bytes, card, new, base_sha, base_bytes, mut report, pair) =
+                                again;
                             report["cache_note"] =
                                 format!("waited-for pair unusable: {}", e.message).into();
                             if let Some(pair) = pair {

@@ -222,5 +222,35 @@ fn take_over(lock: &Path, seen: &str) {
     let _ = fs::remove_file(&aside);
 }
 
+/// Remove what a dead or stuck boot left in the store root: a stale `.<entry>.booting` and `.<entry>.tmp-*` or `.<entry>.stale-*`
+/// files older than the deadline. Run when the store is pruned, so the load path scans nothing.
+pub(super) fn clean_leftovers(root: &Path, deadline: Duration) {
+    let Ok(dir) = fs::read_dir(root) else {
+        return;
+    };
+    for item in dir.flatten() {
+        let name = item.file_name().to_string_lossy().into_owned();
+        let path = item.path();
+        if !name.starts_with('.') {
+            continue;
+        }
+        if name.ends_with(".booting") {
+            if let Some(seen) = stale_content(&path, deadline) {
+                take_over(&path, &seen);
+            }
+        } else if (name.contains(".tmp-") || name.contains(".stale-"))
+            && item.metadata().is_ok_and(|m| m.is_file())
+            && item
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age >= deadline)
+        {
+            let _ = fs::remove_file(&path);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

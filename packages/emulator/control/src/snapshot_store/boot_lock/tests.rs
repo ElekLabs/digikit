@@ -199,3 +199,15 @@ fn take_over_puts_back_a_lock_that_is_not_the_one_inspected() {
     assert!(!lock.exists());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn clean_leftovers_removes_a_dead_lock_and_keeps_a_live_one() {
+    let dir = root("clean");
+    let (dead, live) = (dir.join("a"), dir.join("b"));
+    write_lock(&dead, dead_pid(), now_secs());
+    write_lock(&live, std::process::id() as i32, now_secs());
+    clean_leftovers(&dir, Duration::from_secs(600));
+    assert!(!lock_path(&dead).unwrap().exists());
+    assert!(lock_path(&live).unwrap().exists());
+    let _ = fs::remove_dir_all(&dir);
+}
