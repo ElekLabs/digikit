@@ -24,6 +24,7 @@ use dkrt_abi::dsp::{
 };
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::link::{Owner, Sequence};
+use dkrt_abi::package::PackageId;
 use dkrt_abi::regcheck::check_layout;
 use dkrt_abi::registry::each_record;
 use dkrt_abi::service::{
@@ -281,6 +282,14 @@ impl Snapshot {
     pub fn without_placeholders(&self, rows: &Rows) -> Snapshot {
         let mut out = self.clone();
         out.rows = (rows.without_placeholders)(&self.rows);
+        out
+    }
+
+    /// This snapshot with the memory words that `start` holds the same left out: what was written since `start`, for a service whose free rows are not zero (the image's gap rows)
+    /// and so are in the start state.
+    pub fn without_start(&self, start: &Snapshot) -> Snapshot {
+        let mut out = self.clone();
+        out.mem.retain(|k, v| start.mem.get(k) != Some(v));
         out
     }
 
@@ -1034,6 +1043,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 }
                 Err(e) => {
                     self.driver.remove(core, owner);
+                    core.tables().vacate(PackageId(owner - 1), false);
                     if dsp {
                         self.driver.dsp_clear(core, rec);
                         self.driver.dsp_release(core, rec);
@@ -1072,6 +1082,8 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         unsafe {
             assert!(self.driver.dsp_clear(core, rec), "the DSP rows clear");
             self.driver.remove(core, rec as u8 + 1);
+            // the lifecycle's next step: the platform tables vacate the module's rows (free at once)
+            core.tables().vacate(PackageId(rec as u8), false);
             self.driver.dsp_release(core, rec);
         }
         self.used.set(self.used.get() & !(1 << rec));
@@ -1342,8 +1354,10 @@ fn expect_small(what: &str, f: &Fixture, a: &Snapshot, b: &Snapshot) {
 /// unload `B` is the start for the capacity counts and the service's view.
 fn another_module_is_untouched<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
+    let start = l.snapshot();
     assert_eq!(l.load(1, &f.b), OK, "{}: module B is refused", f.name);
-    let b_alone = l.snapshot();
+    // what B wrote: the words that are not the start's (a service's free rows are the start state, and may not be zero)
+    let b_alone = l.snapshot().without_start(&start);
     assert_eq!(
         l.load(0, &f.a),
         OK,

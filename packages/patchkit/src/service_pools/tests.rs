@@ -129,3 +129,23 @@ fn the_items_survive_the_header_table() {
     assert!(k.resources().eq(p.resources.iter().copied()));
     assert!(k.labels().eq(p.labels.iter().copied()));
 }
+
+#[test]
+fn rows_of_a_shared_table_are_uses_items_owned_by_the_table_marker_and_survive_the_header_table() {
+    let p = lowered("[[uses]]\ntable = \"key_subscribers\"\nrows = 2\n");
+    let claim = Claim {
+        owner: dkheader::TABLE_ROWS_OWNER,
+        resource: name_hash("key_subscribers"),
+        count: 2,
+    };
+    assert_eq!(p.claims, [claim]);
+    assert!(p.resources.is_empty());
+    let t = Table {
+        claims: &p.claims,
+        ..Table::default()
+    };
+    let mut out = vec![0u8; table_size(&t)];
+    write_table(&t, &mut out).unwrap();
+    let k = PackageHeader::parse(&out).unwrap();
+    assert!(k.claims().eq([claim]));
+}

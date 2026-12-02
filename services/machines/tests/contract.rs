@@ -29,7 +29,7 @@ mod stubs;
 pub mod file;
 pub use file::{builder, fw, native, DK_SVC_OWNER};
 
-/// The registry state of the owner the suite's driver started: the owners of the parameter and page rows, and the strings the firmware's rows point at. The owner lives as long as the
+/// The registry state of the owner the suite's driver started: the parameter table, the owners of the page rows, and the strings the firmware's rows point at. The owner lives as long as the
 /// `Lifecycle` of the test that calls this, and nothing changes it while the test reads.
 fn reg() -> &'static RegState {
     // SAFETY: the instance is the driver's, live while the test's `Lifecycle` is; the test is the only caller of the owner then
@@ -46,6 +46,7 @@ fn tagged(address: usize) -> u32 {
 struct MachinesRecipe;
 
 impl Recipe for MachinesRecipe {
+    const VACATES_ON_DETACH: bool = true;
     type P = Machines;
     const NAME: &'static str = "machines";
     fn parts(b: RowBuilder<Machines>) -> RowBuilder<Machines> {
@@ -394,6 +395,7 @@ fn image(core: &mut FakeCore) {
     };
     t[w::P_TPL..w::P_TPL + 6].copy_from_slice(&tpl);
     core.set_rows_info(t);
+    core.place_param_blocks(dkrt_svc_rows::image_tables);
     // the per-type tables of the firmware hold the free row's words for every type, and the clone's (type 3) are other: a machine's rows take the clone's words,
     // and a release gives the free row's back
     {
@@ -402,6 +404,24 @@ fn image(core: &mut FakeCore) {
             let clone = t == 3;
             m.insert(0x40_0000 + 12 * t + 8, if clone { 0x99 } else { 0x77 }); // the names table: word 2 of each entry
             m.insert(0x41_0000 + 4 * t, if clone { 0x55 } else { 0x11 }); // the permit table
+        }
+        // the gap row of the machine rows (the row before the first run-time type) is what a free row holds: the level field 10, the empty name, no clone and position -1;
+        // every row of the table starts as it, as the image's free rows are built at boot
+        // (the machine row of type `M_FIRST` lies at `M_ROWS`, and `M_FIRST` is the first run-time type here)
+        let size = 0x100u32;
+        let gap = 0x30_0000 - size;
+        for off in (0..size).step_by(4) {
+            m.insert(gap + off, 0);
+        }
+        m.insert(gap + 0x10 + 4 * 8, 10); // the level, the field after the eight knobs
+        m.insert(gap + 0x44, 0xffff_ffff); // the position
+        m.insert(gap, 0x50_0000); // the name
+        m.insert(gap + 0x4c, 0x50_0000); // the short name
+        for k in 0..limits::MACHINE_ROWS as u32 {
+            for off in (0..size).step_by(4) {
+                let v = m.get(&(gap + off)).copied().unwrap_or(0);
+                m.insert(0x30_0000 + k * size + off, v);
+            }
         }
         for word in 0..64u32 {
             // the per-type bytes: 1 for every type, 5 for type 3
@@ -420,13 +440,18 @@ fn image(core: &mut FakeCore) {
 fn state(core: &FakeCore) -> Vec<u32> {
     let s = reg();
     let mut v: Vec<u32> = (0..limits::MACHINE_ROWS)
-        .map(|k| mach_owner(core, k) as u32)
+        .map(|k| mach_owner(core, &reg().types, k) as u32)
         .collect();
-    v.extend(s.param_owner.iter().map(|o| *o as u32));
+    v.extend(
+        s.params
+            .consumers::<_, { limits::PARAM_ROWS }>(core)
+            .iter()
+            .map(|o| *o as u32),
+    );
     v.extend(s.page_owner.iter().map(|o| *o as u32));
     for owner in 1..=3u8 {
         let mut ids = [0u8; 8];
-        let n = types_of(core, owner, &mut ids) as u32;
+        let n = types_of(core, &reg().types, owner, &mut ids) as u32;
         v.push(n);
         v.extend(ids.iter().take(n as usize).map(|i| *i as u32));
     }

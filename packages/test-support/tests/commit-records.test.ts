@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { commitNameHash, decodeCommitEvent, readBlock } from '../src/commit-records.ts';
+import { commitNameHash, decodeCommitEvent, decodeFxRowsEvent, readBlock } from '../src/commit-records.ts';
 
 test('the commit event gives the counts and the block range', () => {
   const c = decodeCommitEvent({ args: [2, 1 | (4 << 8) | (1 << 16), 0x47e90000, 640, 0] });
@@ -24,4 +24,8 @@ test('the commit event names a module by the hash of its whole id after the last
   assert.notEqual(commitNameHash('test/dyn-fx-gain'), commitNameHash('test/dyn-fx-gain-send'));
   // equal in the first 12 characters
   assert.notEqual(commitNameHash('a/reload-fx-a-one'), commitNameHash('b/reload-fx-a-two'));
+});
+
+test('the fx rows event gives the knob rows and the send rows of an effect module', () => {
+  assert.deepEqual(decodeFxRowsEvent({ args: [3, 4, 1, 0, 0] }), { index: 3, paramRows: 4, sendRows: 1 });
 });

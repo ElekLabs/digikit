@@ -21,10 +21,8 @@ const W: u32 = 0x4700_0000;
 const RAM: usize = 0x20_0000;
 const CODE: u32 = W + 0x1000;
 const STACK_TOP: u32 = W + 0x1f_0000;
-/// `DKRT_MF_TAB`, `DKRT_MF_RANK` and `DKRT_MF_RANKN` of the service.
+/// `DKRT_MF_TAB` of the service.
 const TAB: u32 = W + 0x10_0000;
-const RANK: u32 = W + 0x10_1000;
-const RANKN: u32 = W + 0x10_1800;
 const ROWS: u32 = W + 0x11_0000;
 const ROWSIZE: u32 = 64;
 /// Where a case that returns (`rts`) ends.
@@ -164,7 +162,9 @@ impl Unit {
             if let Some((name, _)) = self.stubs.iter().find(|(_, a)| *a == cpu.pc) {
                 break name.clone();
             }
-            cpu.step(&mut ram).unwrap();
+            let pc = cpu.pc;
+            cpu.step(&mut ram)
+                .unwrap_or_else(|e| panic!("{routine}: {e:?} at {pc:#x}"));
             assert_eq!(cpu.last_exception, None, "{routine}");
             assert!(cpu.pc != 0, "{routine} ran off");
         };
@@ -412,14 +412,8 @@ const TAIL_TYPEARG: &str = "dk_tail_09514a38";
 fn unit_mr() -> Option<Unit> {
     unit(
         &[HOOKS_MR, ABSENT],
+        &[("DKRT_MF_TAB", TAB), ("mf_spt", TYPE_FN)],
         &[
-            ("DKRT_MF_TAB", TAB),
-            ("DKRT_MF_RANK", RANK),
-            ("DKRT_MF_RANKN", RANKN),
-            ("mf_spt", TYPE_FN),
-        ],
-        &[
-            "mf_x_rank",
             TAIL_TYPEARG,
             "mf_x_typearg",
             "mf_x_c5_ne",
@@ -438,24 +432,6 @@ fn mem_mr() -> Vec<(u32, Vec<u8>)> {
     let map: [i32; 10] = [8, 12, 16, 20, -1, -1, 24, 28, 32, 36];
     m.push((SLOTMAP, map.iter().flat_map(|x| be(*x as u32)).collect()));
     m
-}
-
-#[test]
-fn the_rank_hook_gives_the_insert_the_pairs_of_the_service() {
-    let Some(u) = unit_mr() else { return };
-    let mut mem = mem_mr();
-    mem.push((RANKN, be(9).to_vec()));
-    let o = u.run(
-        "mf_rank",
-        &Case {
-            stack: vec![0x1111, 0x2222, 0x3333],
-            mem,
-            ..Case::default()
-        },
-    );
-    assert_eq!(o.stub, "mf_x_rank");
-    // the map argument is untouched; begin and end cover the 9 pairs of 8 bytes
-    assert_eq!(o.stack[..3], [0x1111, RANK, RANK + 8 * 9]);
 }
 
 #[test]
@@ -666,14 +642,8 @@ const TAILS: [(&str, &str); 3] = [
     ("mf_typemap1", "dk_tail_763365db"),
     ("mf_typemap2", "dk_tail_42d651c5"),
 ];
-/// Where the list copy of the test ends: the stand-in of `dks_list_copy`.
-const COPY_FN: u32 = W + 0x12_7000;
-
 fn unit_pg() -> Option<Unit> {
-    let mut values: Vec<(String, u32)> = vec![
-        ("DKRT_MF_TAB".into(), TAB),
-        ("dks_list_copy".into(), COPY_FN),
-    ];
+    let mut values: Vec<(String, u32)> = vec![("DKRT_MF_TAB".into(), TAB)];
     for (i, a) in RC.iter().enumerate() {
         values.push((format!("mf_rc{i}"), *a));
     }
@@ -693,7 +663,6 @@ fn unit_pg() -> Option<Unit> {
             "mf_x_ft",
             "mf_x_rd",
             "mf_x_ow",
-            "mf_x_copy",
         ],
     )
 }
@@ -896,37 +865,78 @@ fn the_owner_test_maps_d3() {
     }
 }
 
-/// The list getter's copy: the hook replaces the library call and the store after it; the arguments are on the stack as at the original call, and the result of the copy is stored in the vector.
+/// The machine list getter (both devices, `hooks-common.s`): the hook replaces the whole function, so it takes the pointer of the returned vector from a0, hands it to the service's
+/// `dks_list_getter` on the stack, and returns the same pointer in d0 through its own `rts`, with the stack and the registers the caller keeps as they were.
+const HOOKS_COMMON: &str = "services/machines/dks/src/hooks-common.s";
+/// Where the stand-in of `dks_list_getter` is.
+const LIST_FN: u32 = W + 0x12_7000;
+
 #[test]
-fn the_list_hook_calls_the_copy_and_stores_its_end_in_the_vector() {
-    let Some(u) = unit_pg() else { return };
-    // the stand-in of `dks_list_copy`: `move.l #END,d0; rts`; a2 is the vector being returned, the three arguments are on the stack
-    let end = W + 0x14_0000;
-    let mut f = vec![0x20, 0x3c];
-    f.extend_from_slice(&be(end));
-    f.extend_from_slice(&[0x4e, 0x75]);
+fn the_list_getter_hook_gives_the_returned_vector_to_the_service_and_returns_it_in_d0() {
+    let values: Vec<(String, u32)> = [
+        ("DKRT_MF_TAB", TAB),
+        ("dks_list_getter", LIST_FN),
+        ("dks_page_key", W + 0x12_7100),
+        ("dks_page_turn", W + 0x12_7200),
+    ]
+    .iter()
+    .map(|(k, v)| (k.to_string(), *v))
+    .collect();
+    let values: Vec<(&str, u32)> = values.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    let Some(u) = unit(
+        &[HOOKS_COMMON, ABSENT],
+        &values,
+        &[
+            "mf_stock_draw",
+            "mf_ret_draw",
+            "mf_ret_code",
+            "mf_ret_turn",
+            "dk_tail_04bb3ae8",
+            "dk_tail_1e264a23",
+            "dk_tail_6113bd45",
+            "dk_tail_d46e3075",
+        ],
+    ) else {
+        return;
+    };
+    // the stand-in of `dks_list_getter(slot)`: fills begin, end and cap of the vector at 4(sp) and returns
     let vector = W + 0x14_1000;
+    let mut f = vec![0x20, 0x6f, 0x00, 0x04]; // movea.l 4(sp),a0
+    for (off, v) in [(0u8, 0x111u32), (4, 0x222), (8, 0x333)] {
+        f.extend_from_slice(&[0x20, 0x3c]); // move.l #v,d0
+        f.extend_from_slice(&be(v));
+        f.extend_from_slice(&[0x21, 0x40, 0x00, off]); // move.l d0,off(a0)
+    }
+    f.extend_from_slice(&[0x4e, 0x75]);
     let o = u.run(
-        "mf_copy",
+        "mf_list_getter",
         &Case {
-            a: [0, 0, vector, 0, 0, 0, 0, 0],
-            stack: vec![0x111, 0x222, 0x333],
-            mem: vec![(COPY_FN, f)],
+            a: [vector, 0, 0, 0, 0, 0, 0, 0],
+            stack: vec![RTS],
+            mem: vec![(LIST_FN, f)],
             ..Case::default()
         },
     );
-    assert_eq!(o.stub, "mf_x_copy");
     assert_eq!(
-        o.ram.word(vector + 4),
-        end,
-        "the end of the copy goes in the vector"
+        o.stub, "rts",
+        "the hook returns to the caller of the getter itself"
     );
     assert_eq!(
-        o.stack[..3],
-        [0x111, 0x222, 0x333],
-        "the arguments are as they were"
+        o.d[0], vector,
+        "the stock getter returns the vector it was given"
     );
-    assert_eq!(o.a[2], vector);
+    assert_eq!(
+        [
+            o.ram.word(vector),
+            o.ram.word(vector + 4),
+            o.ram.word(vector + 8)
+        ],
+        [0x111, 0x222, 0x333]
+    );
+    assert_eq!(
+        o.a[7], STACK_TOP,
+        "the stack is as the caller left it after the return"
+    );
 }
 
 // ---- own parameter pages (registry `pages`) ----------------------------------------------------------------------------------

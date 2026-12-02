@@ -313,6 +313,11 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
             &format!("machine_pages = {}", max.machine_pages),
             "machine_pages = 15",
             1,
+        )
+        .replacen(
+            &format!("lfo_waves = {}", max.lfo_waves),
+            "lfo_waves = 31",
+            1,
         );
     assert_ne!(changed, text);
     let out = render(&changed).unwrap();
@@ -326,6 +331,7 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
     assert!(sdk.contains("MACHINE_TYPES: usize = 33;"));
     assert!(sdk.contains("SHORTCUT_BINDINGS: usize = 17;"));
     assert!(sdk.contains("MACHINE_PAGES: usize = 15;"));
+    assert!(sdk.contains("LFO_WAVES: usize = 31;"));
     assert!(get("gen_proto.ts").contains("MAX_MACHINE_TYPES = 33;"));
     assert!(get("gen_limits.rs").contains("MAX_SHORTCUT_BINDINGS: u32 = 17;"));
     assert!(get("limits.h").contains("DK_MAX_MACHINE_PAGES 15"));

@@ -386,10 +386,9 @@ fn a_reload_check_asks_the_owner_about_the_new_file() {
                     .1
                     .clone();
             l.m.files.iter_mut().find(|(n, _)| *n == path).unwrap().1 = bad;
-            let caps = live_cap(&l);
             let p = b"modules/local-payload-user.dkm\0";
             assert_eq!(
-                l.reload_check(USER, p.as_ptr(), &caps),
+                l.reload_check(USER, p.as_ptr()),
                 dkrt_sdk::E_FORMAT,
                 "{}: the owner refuses the body before anything is taken down",
                 dev.name
@@ -401,7 +400,7 @@ fn a_reload_check_asks_the_owner_about_the_new_file() {
             );
             l.m.files.iter_mut().find(|(n, _)| *n == path).unwrap().1 = good;
             assert_eq!(
-                l.reload_check(USER, p.as_ptr(), &caps),
+                l.reload_check(USER, p.as_ptr()),
                 OK,
                 "{}: the unchanged file passes",
                 dev.name

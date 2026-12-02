@@ -101,3 +101,13 @@ def test_uses_is_one_table_per_device():
             "core.arena": 224,
         },
     }
+
+
+def test_an_effect_module_claims_the_rows_its_init_declared():
+    fx, machine = device([0] * 8, []), device([0] * 8, [])
+    fx["fxRows"] = {"paramRows": 4, "sendRows": 1}
+    uses = pk_committed.uses({"a": fx, "b": machine})
+    assert uses["a"]["fx.param_rows"] == 4
+    assert uses["a"]["fx.send_rows"] == 1
+    # a module without an effect page has no fx claim, so its module.toml gets no fx lines
+    assert not [k for k in uses["b"] if k.startswith("fx.")]

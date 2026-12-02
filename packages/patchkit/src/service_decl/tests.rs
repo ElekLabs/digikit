@@ -115,3 +115,21 @@ fn unknown_fields_and_aggregates_are_refused() {
         toml::from_str::<ServiceDecl>("[[resource]]\nname = \"a\"\naggregate = \"min\"\n").is_err()
     );
 }
+
+#[test]
+fn rows_of_a_shared_table_are_declared_once_for_each_table_and_not_beside_a_table_limit() {
+    check("[[uses]]\ntable = \"key_subscribers\"\nrows = 1\n").unwrap();
+    refused(
+        "[[uses]]\ntable = \"a\"\nrows = 1\n[[uses]]\ntable = \"a\"\nrows = 2\n",
+        "declared twice",
+    );
+    refused("[[uses]]\ntable = \"a\"\nrows = 0\n", "at least 1");
+    refused("[[uses]]\ntable = \"A b\"\nrows = 1\n", "lowercase ascii");
+    refused(
+        "[[resource]]\nname = \"p\"\nlimit = \"table:a\"\n[[uses]]\ntable = \"a\"\nrows = 1\n",
+        "held whole or shared",
+    );
+    // another table's limit does not clash
+    check("[[resource]]\nname = \"p\"\nlimit = \"table:b\"\n[[uses]]\ntable = \"a\"\nrows = 1\n")
+        .unwrap();
+}

@@ -8,6 +8,8 @@
 //! - `service_verbs` (tests): the `CoreApi::table*` verbs as a service sees them.
 //! - `table_pool_scenarios` (tests): the tables as pools of the ledger: the holder's claim, a second claimant refused naming it, a stuck row lowering the limit.
 //! - `ping_scenarios` (tests): the service and its consumers: claims and refusals, module reload, service reload, `Q_LIST`.
+//! - `shortcuts_scenarios` (tests): the shortcuts service on the shared table `key_subscribers`: its one row from start to stop, `Q_LIST` of the bindings across a module reload.
+//! - `lfo_scenarios` (tests): the lfo service on the platform table `lfo_waves`: sticky wave numbers over a module reload and a service reload, `Q_LIST` of the shapes.
 mod image_descriptor;
 mod world;
 
@@ -16,8 +18,12 @@ pub use world::{PingRecipe, World, ALL_KINDS, GRACE, PINGS_LIMIT, SERVICE};
 #[cfg(test)]
 mod image_scenarios;
 #[cfg(test)]
+mod lfo_scenarios;
+#[cfg(test)]
 mod ping_scenarios;
 #[cfg(test)]
 mod service_verbs;
+#[cfg(test)]
+mod shortcuts_scenarios;
 #[cfg(test)]
 mod table_pool_scenarios;

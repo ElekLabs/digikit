@@ -19,6 +19,17 @@ fn rows_are_vacated_after_detach_and_before_the_entries_are_restored() {
     assert!(before(&calls, Stop(id(2)), Free(id(2))));
 }
 
+/// A service's `stop` (the machines service rebuilds the selection view in it) comes after its rows are vacated, so the view is built from rows that no longer point into the file.
+#[test]
+fn a_package_is_vacated_before_its_stop_is_called() {
+    let (mut pm, probe) = world(&[reference(), user(2)]);
+    pm.load(id(2)).unwrap();
+    probe.clear();
+    pm.unload(id(2)).unwrap();
+    assert!(probe.vacated_before(id(2), Stop(id(2))));
+    assert!(probe.vacated_before(id(1), Stop(id(1))));
+}
+
 #[test]
 fn rows_that_are_not_idle_keep_the_take_down_pending_in_retiring() {
     let (mut pm, probe) = world(&[reference(), user(2)]);

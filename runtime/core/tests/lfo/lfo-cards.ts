@@ -27,7 +27,7 @@ export function pinFrame(name: string, hash: string, png: string): void {
 export const SHAPE_A = 'test/lfo-shape';
 export const SHAPE_B = 'test/lfo-shape-b';
 export const storePath = (device: Device, id: string) => moduleStorePath(device, id);
-/** The settings key of the service's sticky map (`records::SETTING`): 8 words, big endian, `hash24 << 8 | wave number`. */
+/** The settings key of the service's sticky map (`records::SETTING`): `MAX_SHAPES` words (`[limits.max] lfo_waves` of sdk/sdk.toml), big endian, `hash24 << 8 | wave number`. */
 export const SHAPES_KEY = 'lfo.shapes';
 
 /** Boot a card that holds `ids` (bound `lfo.dks` goes on it with them) and selects them in this order; every module must load. */
@@ -55,6 +55,8 @@ export async function shapeWords(h: CardRig, rt: TestRuntime): Promise<number[]>
   const hex = settingsMap(decodeSettings(rec!.raw))[SHAPES_KEY];
   expect(hex, `the settings record has ${SHAPES_KEY}`).toBeDefined();
   const bytes = Buffer.from(hex!, 'hex');
-  expect(bytes.length, 'the sticky map is 8 words').toBe(32);
-  return Array.from({ length: 8 }, (_, i) => bytes.readUInt32BE(4 * i));
+  // the map has one word for each wave number the widest device has (`MAX_SHAPES`), so a device's own table (`lfo_waves`) fits in it
+  expect(bytes.length % 4, 'the sticky map is whole words').toBe(0);
+  expect(bytes.length / 4, 'the sticky map has at least the 8 words it had').toBeGreaterThanOrEqual(8);
+  return Array.from({ length: bytes.length / 4 }, (_, i) => bytes.readUInt32BE(4 * i));
 }

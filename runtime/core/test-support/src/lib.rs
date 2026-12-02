@@ -6,9 +6,11 @@ extern crate std;
 pub mod contract;
 mod driver;
 pub mod hook_context;
+mod mem_rows;
 mod pool;
 mod provider_driver;
 pub mod routes;
+mod service_tables;
 mod storage;
 mod subject;
 use core::cell::{Cell, RefCell};
@@ -16,15 +18,20 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+pub use dkrt_abi::table_place::{ColumnPlace, TablePlace, Vacant};
 use dkrt_link::fake::{link, FakeLink};
 use dkrt_link::Link;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 pub use dkrt_table_fakes::{FakeClock, FakeRows, Write};
-use dkrt_tables::{PlatformTables, Row, ServiceTables, TableCall, TableDesc};
+use dkrt_tables::{PlatformTables, Row, ServiceTables, TableCall};
+pub use dkrt_tables::{Quiet, Readers, TableDesc};
 pub use driver::{Driver, Subject};
+pub use mem_rows::MemRows;
 pub use provider_driver::{
-    provider_contract, start_boxed, Provided, ProviderDriver, Recipe, RowBuilder, Started,
+    provider_contract, start_boxed, start_in_as_service, Provided, ProviderDriver, Recipe,
+    RowBuilder, Started,
 };
+pub use service_tables::{starting, SERVICE_PACKAGE};
 use std::boxed::Box;
 use std::string::String;
 use std::vec::Vec;
@@ -148,7 +155,7 @@ struct FakeJob {
 /// wire from `link.borrow().t.wire` and let the model's time pass with `pump`.
 pub struct FakeCore {
     /// The firmware words written so far, by address.
-    pub mem: RefCell<std::collections::BTreeMap<u32, u32>>,
+    pub mem: mem_rows::Memory,
     pub calls: RefCell<Vec<ServiceCall>>,
     pub source: Cell<u8>,
     /// The module `CoreApi::module_of` names for any context: record index + 1 of the code that runs (0: none).
@@ -201,7 +208,7 @@ pub struct FakeCore {
     jobs: RefCell<Vec<FakeJob>>,
     next_job: Cell<u32>,
     dsp: *mut DspState,
-    tables: RefCell<ServiceTables<'static, FakeRows, FakeClock>>,
+    tables: RefCell<ServiceTables<'static, MemRows, FakeClock>>,
 }
 
 impl FakeCore {
@@ -285,8 +292,9 @@ impl FakeCore {
     pub fn new() -> Self {
         // zero is every state's valid initial value (the real objects are zeroed statics)
         let dsp: &'static mut DspState = Box::leak(Box::new(unsafe { core::mem::zeroed() }));
+        let mem: mem_rows::Memory = Default::default();
         FakeCore {
-            mem: RefCell::new(std::collections::BTreeMap::new()),
+            mem: mem.clone(),
             calls: RefCell::new(Vec::new()),
             source: Cell::new(0),
             running: Cell::new(0),
@@ -321,7 +329,7 @@ impl FakeCore {
             dsp,
             tables: RefCell::new(ServiceTables::new(
                 PlatformTables::bind_all([]).expect("no tables"),
-                FakeRows::new(0xee),
+                MemRows::new(FakeRows::new(0xee), mem),
                 FakeClock::default(),
             )),
         }
@@ -335,13 +343,61 @@ impl FakeCore {
         });
         *self.tables.borrow_mut() = ServiceTables::new(
             PlatformTables::bind_all(bound).expect("the test tables bind"),
-            FakeRows::new(vacant),
+            MemRows::new(FakeRows::new(vacant), self.mem.clone()),
             FakeClock::default(),
         );
     }
 
+    /// The image has the tables `places` describe (`core.place_tables(&[..])`; an image gives them as `TablePlace`s: the rows of `core/rows` say where their arrays are), each placed in the
+    /// fake memory with the vacant value of its columns, so a row the table writes is read back by address. A table of no rows is no table. Replaces the tables so far.
+    pub fn place_tables(&self, places: &[TablePlace]) {
+        let places: Vec<&TablePlace> = places.iter().filter(|p| p.rows != 0).collect();
+        let descs: Vec<TableDesc> = places
+            .iter()
+            .map(|p| {
+                let strides: Vec<u16> = p.columns().map(|c| c.stride).collect();
+                TableDesc::new(
+                    dkrt_abi::provider::name_hash(p.name),
+                    p.rows as u16,
+                    p.first as u16,
+                    dkrt_tables::Readers::UI
+                        | dkrt_tables::Readers::TASK
+                        | dkrt_tables::Readers::ABOVE_UI,
+                    0,
+                    0,
+                    &strides,
+                )
+                .expect("the table's descriptor")
+            })
+            .collect();
+        self.set_tables(&descs, 0);
+        for (d, p) in descs.iter().zip(&places) {
+            let columns: Vec<ColumnPlace> = p.columns().copied().collect();
+            self.place_table(d, &columns);
+        }
+    }
+
+    /// The parameter tables of the image as `blocks` gives them (`core.place_param_blocks(dkrt_svc_rows::param_blocks)`): [`place_tables`](Self::place_tables) of what the
+    /// `rows_info` of this fake says.
+    pub fn place_param_blocks<const N: usize>(
+        &self,
+        blocks: impl FnOnce(&FakeCore) -> [TablePlace; N],
+    ) {
+        self.place_tables(&blocks(self));
+    }
+
+    /// Runs `f` as the service that is starting (`begin_start` .. `end_start`): `CoreApi::table` answers only there.
+    pub fn as_service<R>(&self, f: impl FnOnce() -> R) -> R {
+        starting(self, f)
+    }
+
+    /// Place table `d` in the fake memory: its writes land at `columns` as they would in firmware memory (see [`MemRows`]). The table must be one of `set_tables`.
+    pub fn place_table(&self, d: &TableDesc, columns: &[ColumnPlace]) {
+        self.tables.borrow_mut().writer_mut().place(d, columns);
+    }
+
     /// The tables of the image: the lifecycle's verbs (`begin_start`, `vacate`, `sweep`, `quiet`), the rows written (`writer`) and the UI passes (`clock`).
-    pub fn tables(&self) -> core::cell::RefMut<'_, ServiceTables<'static, FakeRows, FakeClock>> {
+    pub fn tables(&self) -> core::cell::RefMut<'_, ServiceTables<'static, MemRows, FakeClock>> {
         self.tables.borrow_mut()
     }
 
@@ -492,6 +548,12 @@ impl CoreApi for FakeCore {
             column,
             bytes,
         })
+    }
+    fn table_read(&self, handle: u32, at: u32, column: u8, out: &mut [u8]) -> i32 {
+        self.tables
+            .borrow_mut()
+            .read(dkrt_tables::TableHandle::from_wire(handle), at, column, out)
+            .map_or_else(|e| e.status(), |()| dkrt_sdk::OK)
     }
     fn table_release(&self, handle: u32, at: u32) -> i32 {
         self.tables

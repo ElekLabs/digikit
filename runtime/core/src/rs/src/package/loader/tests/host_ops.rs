@@ -1,7 +1,7 @@
 //! The live job on the host (`reload::Ops`): the job's steps over the loader and the lifecycle the test built and the capacity of its platform. Where the real system's step reads
 //! only the runtime's own tables, the real one is called; the DSP is not modelled (`without_dsp` modules), and no card transfer is in flight.
 
-use super::assembly_tests::{live_cap, live_cap_with, Boot, Card, DeviceRegistry};
+use super::assembly_tests::{Boot, Card, DeviceRegistry};
 use crate::boot::account_load;
 use crate::fake_platform::FakePlatform;
 use crate::package::lifecycle::Rt;
@@ -36,16 +36,12 @@ impl Ops for HostOps<'_> {
     }
     unsafe fn check(&mut self, op: u32, rec: usize, k: usize, path: *const u8) -> i32 {
         if op == LIVE_LOAD {
-            self.l.live_check_load(k, path, &live_cap(self.l))
+            self.l.live_check_load(k, path)
         } else if rec >= dkrt_abi::MAX_MODULES {
             self.rt.reload_reset();
             self.l.provider_check(rec, path)
         } else {
-            self.l.reload_check(
-                rec,
-                path,
-                &live_cap_with(self.l, crate::package::loader::own_use(rec)),
-            )
+            self.l.reload_check(rec, path)
         }
     }
     fn phase(&mut self, owner: u8) {
@@ -70,10 +66,7 @@ impl Ops for HostOps<'_> {
         RealOps.menu_built(rec)
     }
     unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> i32 {
-        let mut members = [0usize; crate::package::loader::records::REC_MAX];
-        let n = self.rt.closure(rec, &mut members);
-        let caps = live_cap_with(self.l, self.l.closure_own(&members[..n]));
-        self.rt.reload_closure_with(rec, path, &caps)
+        self.rt.reload_closure(rec, path)
     }
     unsafe fn unload(&mut self, rec: usize) -> i32 {
         self.rt.unload(rec)
@@ -88,11 +81,10 @@ impl Ops for HostOps<'_> {
         RealOps.begin_load(k)
     }
     unsafe fn load(&mut self, op: u32, rec: usize, k: usize, path: *const u8) -> i32 {
-        let caps = live_cap(self.l);
         let r = if op == LIVE_LOAD {
-            self.rt.live_load_with(k, path, &caps)
+            self.rt.live_load(k, path)
         } else {
-            self.rt.reload_load_with(rec, path, &caps)
+            self.rt.reload_load(rec, path)
         };
         account_load(k, path, r, self.l.missing(), &self.l.last_name);
         r
