@@ -41,6 +41,13 @@ vi.mock('../../../packages/test-support/src/emulator/devices.ts', async (origina
   ...(await original<object>()),
   rigPlan: () => ({ image: 'listed', dsp: undefined }),
 }));
+// the faked artifact is not a packed file and this unit test loads no wasm: the store path of a module with no records is the Tools folder's
+vi.mock('../../../packages/test-support/src/module-path.ts', async () => {
+  const { modulePath } = await import('../../../packages/workbench-core/src/modules/module-path.ts');
+  return {
+    moduleStorePathOf: (id: string, _bytes: Uint8Array, fileName?: string) => modulePath(id, 'Tools', fileName),
+  };
+});
 import { expectRuntimeUi } from '../runtime/ready.ts';
 import { pollEmulated, withEmulatedProbe } from '../runtime/waits.ts';
 import { expectRemoteEnabled, installRemote, prepareRemote, withRemoteRelease } from '../runtime/remote.ts';

@@ -38,6 +38,11 @@ export class DkNeeds implements HeaderReader {
     return new DkNeeds(instance.exports as unknown as Exports);
   }
 
+  /** The same, synchronously: for a caller that cannot await (a test helper computing a path); node compiles a module of this size on the main thread. */
+  static createSync(wasm: BufferSource): DkNeeds {
+    return new DkNeeds(new WebAssembly.Instance(new WebAssembly.Module(wasm), {}).exports as unknown as Exports);
+  }
+
   private text(ptr: number, len: number): string {
     return new TextDecoder().decode(new Uint8Array(this.x.memory.buffer.slice(ptr, ptr + len)));
   }

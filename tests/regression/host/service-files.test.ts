@@ -16,10 +16,15 @@ const dir = vi.hoisted(() => {
 // the device table reads repository files when it loads; the test needs only its firmware versions
 vi.mock('../../../packages/test-support/src/emulator/devices.ts', () => ({ FIRMWARE: { dt2: '1.17', dn2: '1.12' } }));
 vi.mock('../runtime/addrmap.ts', () => ({ readLoadTable: vi.fn() }));
-vi.mock('@digi/test-support', async (original) => ({
-  ...(await original<object>()),
-  repoRoot: () => dir,
-}));
+vi.mock('@digi/test-support', async (original) => {
+  const { modulePath } = await import('../../../packages/workbench-core/src/modules/module-path.ts');
+  return {
+    ...(await original<object>()),
+    repoRoot: () => dir,
+    // a host test has no patchkit.wasm (CI builds none): the fake package's store path is the Tools folder, as the decoder gives for it
+    moduleStorePathOf: (id: string, _bytes: Uint8Array, fileName?: string) => modulePath(id, 'Tools', fileName),
+  };
+});
 import { installModules } from '../runtime/module-install.ts';
 import { derivedModule, neededServices, cardPortFile, rawModule } from '../runtime/service-files.ts';
 import { bindServiceSymbols, serviceMapEntries } from '../runtime/service-symbols.ts';
