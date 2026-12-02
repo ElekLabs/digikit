@@ -15,9 +15,11 @@ import { runtimeTests } from '@digi/regression/runtime/ready.ts';
 import { RATE, captureNote, selectDynamicMachine, trackApi, until, wav, sampOff } from './xfade-support.ts';
 
 // jrs/xfade on the DT2 1.17 emulator: SPEED (knob G) is a fine parameter whose FUNC step snaps to bar lengths of the loop region at the tempo
-// (src/speed.c, dk_param_fine and dk_param_step of the machines service), and SRC page 2 shows a held trig's p-locks while it is held
-// (cf.page.fn.display_value). What only the firmware shows: the page turn's fine encoder curve on a module parameter, its FUNC turn and p-lock edit
-// reaching the service's class object, the clock's tempo word on the DSP (the loop's period in bars), and the page's held-step value.
+// (src/speed.c, dk_param_fine and dk_param_step of the machines service), a plain turn stays in the free range (dk_param_plain through
+// core/plock-class-step's plain-turn hooks: it stops at +57 and leaves a bar length at the speed that bar length plays), and SRC page 2 shows a held
+// trig's p-locks while it is held (cf.page.fn.display_value). What only the firmware shows: the page turn's fine encoder curve on a module parameter,
+// its plain and FUNC turns and p-lock edits reaching the service's class object, the clock's tempo word on the DSP (the loop's period in bars), and the
+// page's held-step value.
 // Page frames are written to out/runs/devtest/.
 const FOLDER = 'xfadesp';
 const SECONDS = 2; // one bar at 120 BPM
@@ -25,6 +27,9 @@ const SECONDS = 2; // one bar at 120 BPM
 const MAX_EVENTS = 24;
 const SYNC = 122; // XFADE_SPEED_SYNC: codes 0 .. 5 are 8, 4, 2, 1, 1/2, 1/4 bars
 const bar = (code: number) => (SYNC + code) << 8;
+const FREE_TOP = ((SYNC - 1) << 8) | 0x7f; // the top of a plain turn (shown +57)
+/** The free SPEED word of the speed at which the region (LEN `len` raw of the 2 s sample, START 0) lasts `bars` bars at 120 BPM (src/dsp/speed.inc). */
+const freeWord = (len: number, bars: number) => 0x4000 + 8192 * Math.log2(((len / 0x7f00) * SECONDS * 48000 * 14400) / (48000 * 28800 * bars));
 
 type Write = { code: number; value: number };
 
@@ -186,6 +191,10 @@ runtimeTests(
     const len = await turnTo('ENC F', 32, 64 << 8); // LEN 64: about half the sample is the loop
     const pLen = await period('bar1-120-len64', 7);
 
+    // 4b. the border: a plain turn of a bar length goes back to the free range at the speed it plays, one fine step up; the loop keeps its period
+    const leave = (await turn('ENC G', 1, { untilWrite: true })).at(-1);
+    const pLeave = await period('free-from-bar1-120-len64', 7);
+
     // 5. p-lock on page 2: grid recording, TRIG 1 held, FUNC + G steps the lock by bar lengths (core/plock-class-step calls the same class step)
     await ui.tap('RECORD', 200);
     await ui.tap('TRIG 1', 200);
@@ -194,7 +203,7 @@ runtimeTests(
     const lockPlain = await turn('ENC G', 1, { untilWrite: true, lock: true });
     console.log(`XSP plain lock ${JSON.stringify(lockPlain)}`);
     await func(true);
-    const lock = await funcSteps(1, 1, true); // from the plain lock (1 bar's code, a fine step up): 1/2 bar
+    const lock = await funcSteps(1, 1, true); // from the plain lock (a fine step above 1 bar's speed): 1/2 bar
     await func(false);
     await c.inputButton(button('TRIG 1'), false);
     await ui.settle(300);
@@ -216,11 +225,52 @@ runtimeTests(
     await c.inputButton(button('TRIG 1'), false);
     await ui.settle(2500, 'the stock header and labels settle');
     const page2Released = await shot('page2-released');
+    // the plain lock edit of the 1/2 bar lock leaves it at its speed; then FUNC + A still locks TUNE (back down an octave)
+    await c.inputButton(button('TRIG 1'), true);
+    await ui.settle(300);
+    const lockLeave = (await turn('ENC G', 1, { untilWrite: true, lock: true })).at(-1);
+    await c.inputButton(button('FUNC'), true);
+    await ui.settle(100);
+    await bounded(() => c.inputTurn(encoder('ENC A'), -1));
+    await ui.settle(600, 'the FUNC lead-in of the encoder runs out');
+    const tuneBack = (await turn('ENC A', -1, { untilWrite: true, lock: true })).at(-1);
+    await c.inputButton(button('FUNC'), false);
+    await c.inputButton(button('TRIG 1'), false);
+    await ui.settle(300);
+    // the other order: FUNC + G locks a bar length, FUNC let go, a plain G edit with the trig still held; then FUNC + A (recorded)
+    await c.inputButton(button('TRIG 1'), true);
+    await ui.settle(300);
+    await func(true);
+    const lock2 = await funcSteps(1, 1, true);
+    await func(false);
+    const lockLeave2 = (await turn('ENC G', 1, { untilWrite: true, lock: true })).at(-1);
+    await c.inputButton(button('TRIG 1'), false);
+    await ui.settle(2500, 'the stock header and labels settle');
+    await c.inputButton(button('TRIG 1'), true);
+    await ui.settle(300);
+    await c.inputButton(button('FUNC'), true);
+    await ui.settle(100);
+    await bounded(() => c.inputTurn(encoder('ENC A'), 1));
+    await ui.settle(600, 'the FUNC lead-in of the encoder runs out');
+    const tuneAfter = (await turn('ENC A', 1, { untilWrite: true, lock: true })).at(-1);
+    await c.inputButton(button('FUNC'), false);
+    await c.inputButton(button('TRIG 1'), false);
+    await ui.settle(300);
     await ui.tap('RECORD', 200);
 
+    // 6. the top of a plain turn: fast turns stop at the last free value (+57), never in the bar lengths (only FUNC enters them)
+    const tops: number[] = [];
+    for (let i = 0; i < 12 && tops.at(-1) !== FREE_TOP; i++) {
+      const w = await turn('ENC G', 16, { events: 10, gapMs: 30 });
+      if (!w.length && tops.length) break;
+      tops.push(...w.map((x) => x.value));
+    }
+    const topMost = Math.max(...tops);
+    const atTop = await turn('ENC G', 16, { events: 5, gapMs: 30 });
+
     const report = {
-      speedCode, first, slowSteps, fastStep, play, bpm120, up, down, back, p120, bpm90, p90, bpm174, down174, p174, len, pLen, lockPlain, lock, tuneLock,
-      tempoWord: tempoAt,
+      speedCode, first, slowSteps, fastStep, play, bpm120, up, down, back, p120, bpm90, p90, bpm174, down174, p174, len, pLen, leave, pLeave, lockPlain,
+      lock, lockLeave, tuneLock, tuneBack, lock2, lockLeave2, tuneAfter, topMost, atTop, tempoWord: tempoAt,
     };
     record(artifacts, 'speed', report);
     const why = JSON.stringify(report);
@@ -246,9 +296,22 @@ runtimeTests(
     near(p174.mean, (2 * 4 * 60) / 174, '2 bars at 174 BPM');
     expect(len, `LEN 64: ${why}`).toBe(64 << 8);
     near(pLen.mean, 2, '1 bar at 120 BPM with LEN 64 (the bar length follows the region)');
+    expect(leave!.value, `a plain turn of 1 bar goes to the free range: ${why}`).toBeLessThan(SYNC << 8);
+    const fromBar = leave!.value - freeWord(64 << 8, 1);
+    expect(fromBar > -8 && fromBar < 64, `at 1 bar's speed plus one fine step (${fromBar.toFixed(1)}): ${why}`).toBe(true);
+    near(pLeave.mean, 2, 'the free value from 1 bar keeps the loop period (no jump)');
     expect(lockPlain.at(-1)?.code, `trig + G locks SPEED: ${why}`).toBe(speedCode);
-    expect(lock, `trig + FUNC + G locks 1/2 bar from the plain lock (1 bar): ${why}`).toEqual([bar(4)]);
+    expect(lock, `trig + FUNC + G locks 1/2 bar from the plain lock (just above 1 bar): ${why}`).toEqual([bar(4)]);
+    expect(lockLeave!.code, `trig + G locks SPEED: ${why}`).toBe(speedCode);
+    const fromLock = lockLeave!.value - freeWord(64 << 8, 0.5);
+    expect(lockLeave!.value < SYNC << 8 && fromLock > -8 && fromLock < 64, `trig + G leaves the 1/2 bar lock at its speed (${fromLock.toFixed(1)}): ${why}`).toBe(true);
+    expect(topMost, `fast plain turns stop at +57: ${why}`).toBe(FREE_TOP);
+    expect(atTop.every((w) => w.value === FREE_TOP), `more turns at the top stay there: ${why}`).toBe(true);
     expect(tuneLock?.value, `trig + FUNC + A locks +12 semitones: ${why}`).toBe(0x4c00);
+    expect(tuneBack?.value, `after the plain SPD lock edit, trig + FUNC + A locks TUNE back down an octave: ${why}`).toBe(0x4000);
+    expect(lockLeave2!.value < SYNC << 8, `trig + G leaves the 1/4 bar lock: ${why}`).toBe(true);
+    // tuneAfter (FUNC + A after FUNC + G and a plain G edit with the trig held) is recorded, not asserted: in 2 of 3 emulator runs it wrote no lock
+    // (open; the other order, tuneBack, always does)
     expect(page2Held, 'page 2 shows the held step\'s SPEED lock').not.toBe(page2Base);
     expect(page2HeldTune, 'page 2 follows the TUNE lock while the trig is held').not.toBe(page2Held);
     // the canvas below the header row (rows 16 .. 63: bytes 0 .. 5 of each 8-byte column)

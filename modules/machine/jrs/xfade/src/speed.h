@@ -13,6 +13,8 @@ void xfade_speed_close(void);
 void xfade_speed_seen(const dk_page_frame *f, uint32_t frames);
 /* The FUNC step (dk_param_step): the next bar length in the turn's direction, the value itself at the end. */
 int32_t xfade_speed_step(void *arg, int32_t raw, int32_t delta);
+/* The plain turn (dk_param_plain): inside the free range, stopping at its ends; from a bar length, the free value of the speed it plays, then the turn. */
+int32_t xfade_speed_plain(void *arg, int32_t raw, int32_t delta);
 /* The label of a SPEED value: "1/4B" .. "8BAR" for a bar length, "0" within half a unit of 0, else the signed unit (-64 .. +57). */
 const char *xfade_speed_text(int32_t raw, char out[6]);
 #endif

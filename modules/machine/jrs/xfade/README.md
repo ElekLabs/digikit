@@ -11,7 +11,7 @@ and reader) with two additions: a crossfade at the loop point, and a time stretc
 | D | SAMP | (stock) | the stock sample slot | the stock ONESHOT SAMP: list, preview, +Drive, quick assign, p-locks, LFO (see "SAMP") |
 | E | STRT | 2 | 0 to 127, default 0 | first frame and loop start, spread over the whole sample |
 | F | LEN | 3 | 0 to 127, default 127 | the end is STRT + LEN, clamped to the sample's end (as stock); a turn applies at the loop point |
-| G | SPEED | 4 | -64 to +63, default 0 | 0: no time stretch; v: the sample's time at 2^(v / 32) (0.25 to 3.9), the pitch kept |
+| G | SPEED | 4 | -64 to +57 (fine), 8BAR to 1/4B, default 0 | 0: no time stretch; v: the sample's time at 2^(v / 32) (0.25 to 3.5), the pitch kept; FUNC + turn snaps to the bar lengths (the region lasts 8 to 1/4 bars at the tempo). A plain turn stays in -64 .. +57 and leaves a bar length at the speed it plays (`dk_param_plain`, core/plock-class-step's plain-turn hooks, DT2) |
 | H | LEV | (stock) | the track level | the stock LEV |
 
 A project saved with a build before knob D became the stock SAMP (commit `5fd540d41`) holds XFADE's old SAMP word in knob H's Sound word (34), which is now the stock LEV: its XFADE tracks load with LEV at that number (0 for the first sample: silent). Turn LEV up once and save the project. core/voice-pool does not write Sound words (`tests/xfade-pool.device.test.ts` reads all 72 around steals, PARA, ANALOG, the DIGIKIT menu and a project save and load).
