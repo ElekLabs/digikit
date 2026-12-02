@@ -8,9 +8,14 @@ PAGE_ROWS = "machines.page_rows"
 ARENA = "core.arena"
 VOICE_COST = "machines.voice_cost"
 FX_COST = "fx.cost"
+FX_PARAM_ROWS = "fx.param_rows"
+FX_SEND_ROWS = "fx.send_rows"
 
 # the counts one device's emulated run commits (the machine types follow from the records, so they are not written), and the arena bytes of its record block
 COUNTED = (PARAM_ROWS, PAGE_ROWS, ARENA)
+
+# the rows of an effect module's knobs and send knobs, from the `MODULE_FX_ROWS` event of its commit; written only for a module that declares an effect with a page
+FX_ROWS = (FX_PARAM_ROWS, FX_SEND_ROWS)
 
 # the `patchkit uses set` flag that carries each measured cost
 COST_FLAGS = {VOICE_COST: "--dsp-cost-voice", FX_COST: "--dsp-cost-fx"}

@@ -1122,6 +1122,7 @@ fn check_limits(
             l.shortcut_bindings,
             max.shortcut_bindings,
         ),
+        ("lfo_waves", l.lfo_waves, max.lfo_waves),
         ("stage_bytes", l.stage_bytes, max.stage_bytes),
         (
             "[digikit] dsp_area_bytes",

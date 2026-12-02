@@ -266,6 +266,7 @@ fn table_with_needs(
     payloads: &[crate::module::PayloadBody],
     pools: &[dkheader::Resource],
     labels: &[dkheader::Label],
+    uses: &[dkheader::Claim],
 ) -> Result<Vec<u8>> {
     use dkheader::{Group, PackageHeader, Pair, Table, write_table};
     let keys = if reg.is_empty() {
@@ -356,6 +357,7 @@ fn table_with_needs(
     platform_needs.sort_by_key(|n| n.service);
     resources.extend_from_slice(pools);
     label_items.extend_from_slice(labels);
+    claims.extend_from_slice(uses);
     exports.extend_from_slice(exports_add);
     hooks.extend_from_slice(hooks_add);
     slots.extend_from_slice(slots_add);
@@ -499,6 +501,8 @@ pub struct Provided {
     pub pools: Vec<dkheader::Resource>,
     /// The menu text of the pools (`label` of a `[[service.resource]]`): the `LABELS` items.
     pub labels: Vec<dkheader::Label>,
+    /// The rows the service takes of shared platform tables (`[[service.uses]]`): `USES` items owned by `dkheader::TABLE_ROWS_OWNER`.
+    pub uses: Vec<dkheader::Claim>,
 }
 
 /// A fill of a DSP slot (a word of core/dsp-link's slot block): the slot name of the image adapter and the global text symbol of the DSP object whose pc goes in it.
@@ -1085,6 +1089,7 @@ fn pack_inner(
         &o.payloads,
         o.service.as_ref().map_or(&[][..], |s| &s.pools[..]),
         o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
+        o.service.as_ref().map_or(&[][..], |s| &s.uses[..]),
     )?;
     if registration_floor != 0 && table.len() > dkheader::table::BOOT_TABLE_MAX {
         return Err(err!(
@@ -1573,6 +1578,7 @@ pub(crate) mod tests {
                 dsp_fills: vec![],
                 pools: vec![],
                 labels: vec![],
+                uses: vec![],
             }),
             ..opts()
         };
@@ -1673,6 +1679,7 @@ pub(crate) mod tests {
                 dsp_fills: vec![],
                 pools: vec![],
                 labels: vec![],
+                uses: vec![],
             }),
             ..opts()
         };
@@ -1695,6 +1702,7 @@ pub(crate) mod tests {
                 dsp_fills: vec![],
                 pools: vec![],
                 labels: vec![],
+                uses: vec![],
             }),
             ..self::opts()
         };
@@ -1735,6 +1743,26 @@ pub(crate) mod tests {
         assert_eq!(k.version(), dkheader::table::VERSION);
         assert!(k.resources().eq([slots]));
         assert!(k.labels().eq([label]));
+        // the rows a service takes of a shared table are `USES` items of the file
+        let rows = dkheader::Claim {
+            owner: dkheader::TABLE_ROWS_OWNER,
+            resource: dkheader::name_hash("key_subscribers"),
+            count: 1,
+        };
+        let with_rows = Options {
+            service: Some(Provided {
+                uses: vec![rows],
+                ..provided()
+            }),
+            ..self::opts()
+        };
+        let d = Dkm::parse(&pack(&object(), &with_rows).unwrap()).unwrap();
+        assert!(
+            PackageHeader::parse(&d.register)
+                .unwrap()
+                .claims()
+                .eq([rows])
+        );
         // a file with no pools has neither entry
         let plain = pack(&object(), &self::opts()).unwrap();
         let register = Dkm::parse(&plain).unwrap().register;
@@ -1763,6 +1791,7 @@ pub(crate) mod tests {
                         dsp_fills: vec![],
                         pools: vec![],
                         labels: vec![],
+                        uses: vec![],
                     }
                     .for_device(device),
                 ),
@@ -2315,6 +2344,7 @@ pub(crate) mod tests {
             dsp_fills: vec![],
             pools: vec![],
             labels: vec![],
+            uses: vec![],
         }
     }
 
