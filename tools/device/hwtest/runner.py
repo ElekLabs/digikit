@@ -149,11 +149,38 @@ def _open(args: argparse.Namespace, run: Path) -> tuple[Target, Any]:
     return HwTarget(policy, args.port, args.audio), None
 
 
+def params_check(s: Scene, before: dict[str, Any]) -> list[str]:
+    """The self-check of the run: the knobs the run left changed (the PARAM_CHANGE journal) and what of the project's parameters is not as
+    it was at the start (`Scene.fingerprint`). Empty when everything is back."""
+    bad = [f"knob left changed: {d}" for d in s.p.dirty()]
+    now = s.fingerprint()
+    for k, v in before.items():
+        if now.get(k) == v:
+            continue
+        if isinstance(v, list):
+            w = now.get(k) or []
+            diff = [
+                f"track {i // 36 + 1} words {2 * (i % 36)}/{2 * (i % 36) + 1}: {a:#010x} -> {b:#010x}"
+                for i, (a, b) in enumerate(zip(v, w, strict=False))
+                if a != b
+            ]
+            bad.append(f"{k} changed: {'; '.join(diff[:8])}")
+        else:
+            bad.append(f"{k} looks different")
+    return bad
+
+
 def teardown(
-    t: Target, p: Panel | None, dk: Digikit | None, s: Scene | None, level: int | None
+    t: Target,
+    p: Panel | None,
+    dk: Digikit | None,
+    s: Scene | None,
+    level: int | None,
+    before: dict[str, Any] | None = None,
 ) -> list[str]:
-    """Stop the transport, let go of every key and note, put back the DIGIKIT settings and the log level. Every step runs even when one fails;
-    returns what did not work."""
+    """Stop the transport, let go of every key and note, put back the DIGIKIT settings, the patterns the run selected (FUNC + NO: every
+    knob, trig and the tempo from the temp area) and the log level, then check the project's parameters against the start. Every step
+    runs even when one fails; returns what did not work."""
     t.deadline = None
     bad: list[str] = []
 
@@ -170,6 +197,10 @@ def teardown(
         step("notes off", p.all_off)
     if dk is not None:
         step("restore DIGIKIT settings", lambda: _restore(dk, bad))
+    if s is not None:
+        step("restore patterns", s.restore)
+        if before is not None:
+            step("parameter self-check", lambda: bad.extend(params_check(s, before)))
     if p is not None and level is not None:
         step("log level", lambda: p.logcfg(level))
     if p is not None:
@@ -254,6 +285,7 @@ def main(argv: list[str] | None = None) -> int:
     t, e = _open(args, run)
     p = dk = s = None
     level = None
+    before: dict[str, Any] | None = None
     aborted = ""
     try:
         up = t.uploader()
@@ -287,6 +319,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
         if any(i != "boot" for i in ids):
+            before = s.fingerprint()  # the project's parameters at the start, for the self-check of the teardown
             why = audio_preflight(ctx, run)
             if why:
                 aborted = why  # the summary line says it once
@@ -348,7 +381,7 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         aborted = "interrupted"
     finally:
-        notes = teardown(t, p, dk, s, level)
+        notes = teardown(t, p, dk, s, level, before)
         if p is not None:
             with contextlib.suppress(Exception):
                 (run / "log.jsonl").write_text(
@@ -366,6 +399,7 @@ def main(argv: list[str] | None = None) -> int:
         "tests": results,
         "aborted": aborted,
         "teardown": notes,
+        "knobs_restored": s.restored if s is not None else [],
         "sent": dict(t.sent),
         "seconds": round(time.monotonic() - t0, 1),
     }

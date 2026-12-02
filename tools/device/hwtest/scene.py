@@ -11,7 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from tools.device.hwtest import audio
+from tools.device.hwtest import audio, screen
 from tools.device.hwtest.panel import Panel, PanelError
 from tools.device.hwtest.target import Target
 
@@ -29,6 +29,10 @@ class Scene:
         self.t, self.p, self.out = t, p, out
         self._cap_t0 = 0.0
         self._cap_path = out / "capture.wav"
+        self.restored: list[str] = []  # the knobs `restore` found changed and put back
+        self.used: set[int] = (
+            set()
+        )  # the patterns the run selected (and so may have changed)
         self.rate = 1.0  # capture seconds per clock second (the emulator's instruction clock is not exactly its audio clock)
 
     # -- transport and navigation
@@ -41,10 +45,64 @@ class Scene:
 
     def pattern(self, n: int) -> None:
         """Pick pattern N of the bank (stopped: at once)."""
+        self.p.log.poll()
+        keep = {k: list(v) for k, v in self.p.touched.items()}
         self.p.combo("PTN", f"TRIG {n}", after_ms=300)
         self.p.tap("NO", after_ms=150)
+        self.p.forget(keep)
+        self.p.pattern = n
+        self.used.add(n)
+
+    def revert(self, n: int) -> None:
+        """FUNC + NO on pattern N: its sequence, kit (every knob) and tempo come back from the temp area."""
+        self.pattern(n)
+        self.p.combo("FUNC", "NO", after_ms=500)
+        self.p.forget({k: v for k, v in self.p.touched.items() if k[0] != n})
+
+    def restore(self) -> None:
+        """Put back every pattern the run selected (the teardown: also after a failure or a time-out); ends on A01."""
+        self.stop()
+        self.home()
+        self.p.log.poll()
+        self.restored = self.p.dirty()
+        for n in sorted(self.used, reverse=True):
+            self.revert(n)
+        self.pattern(1)
+
+    PAGES = ("SRC", "FLTR", "AMP", "FX")
+
+    def fingerprint(self) -> dict[str, Any]:
+        """What the project's parameters look like now, for the run's self-check: per pattern A01, A02 and track 1, 2 the screen of both
+        pages of FLTR, AMP and FX and page 1 of SRC (the knob values as drawn), and on the emulator every Sound word of the 16 tracks."""
+        out: dict[str, Any] = {}
+        self.stop()
+        for n in (2, 1):
+            self.home()
+            self.pattern(n)
+            words = self.t.sound_words()
+            if words is not None:
+                out[f"A{n:02d} words"] = words
+            for trk in (1, 2):
+                self.track(trk)
+                self.p.tap(
+                    "TRIG", after_ms=350
+                )  # another page first: each key below then opens its page 1
+                for key in self.PAGES:
+                    for page in (
+                        (1, 2) if key != "SRC" else (1,)
+                    ):  # SRC page 2 is a live view (XFADE's waveform and playhead)
+                        self.p.tap(key, after_ms=350)
+                        out[f"A{n:02d} track {trk} {key} page {page}"] = (
+                            screen.region_hash(
+                                self.p.shot(), 0, 11, 128, 64
+                            )  # below the title bar (the tempo is not a parameter of a track)
+                        )
+            self.track(1)
+        self.home()
+        return out
 
     def track(self, n: int) -> None:
+        self.p.log.poll()
         self.p.combo("TRK", f"TRIG {n}", after_ms=250)
 
     def trigs(self, steps: list[int]) -> None:
@@ -57,8 +115,7 @@ class Scene:
     def reset_pattern(self, n: int = 1) -> None:
         self.stop()
         self.home()
-        self.pattern(n)
-        self.p.combo("FUNC", "NO", after_ms=500)  # reload from the temp area
+        self.revert(n)  # from the temp area
         for _ in range(2):
             self.p.combo(
                 "FUNC", "PLAY", after_ms=500

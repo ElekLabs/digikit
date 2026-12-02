@@ -14,6 +14,8 @@ and reader) with two additions: a crossfade at the loop point, and a time stretc
 | G | SPEED | 4 | -64 to +63, default 0 | 0: no time stretch; v: the sample's time at 2^(v / 32) (0.25 to 3.9), the pitch kept |
 | H | LEV | (stock) | the track level | the stock LEV |
 
+A project saved with a build before knob D became the stock SAMP (commit `5fd540d41`) holds XFADE's old SAMP word in knob H's Sound word (34), which is now the stock LEV: its XFADE tracks load with LEV at that number (0 for the first sample: silent). Turn LEV up once and save the project. core/voice-pool does not write Sound words (`tests/xfade-pool.device.test.ts` reads all 72 around steals, PARA, ANALOG, the DIGIKIT menu and a project save and load).
+
 Page 1 is the stock SRC page with the module's glyphs over it (PLAY icon, SPEED's signed value under G; TUNE, SAMP and LEV are stock). Page 2
 shows the waveform with the dotted START and END markers and the inverted playhead, the mini TUNE, PLAY, XFD and SAMP on top, and STRT,
 LEN, SPEED, ZOOM (H, a page-local control) and a mini LEV at the bottom.

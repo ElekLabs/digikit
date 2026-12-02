@@ -100,6 +100,10 @@ class Target:
         """Stop the capture, write its file and return it (frames x 2)."""
         raise NotImplementedError
 
+    def sound_words(self) -> list[int] | None:
+        """Every Sound word of the active pattern's 16 tracks, where the target can read memory (the emulator); else None."""
+        return None
+
     def close(self) -> None:
         pass
 
@@ -265,6 +269,15 @@ class EmuTarget(Target):
 
     def now_ms(self) -> float:
         return self.stepped * 1000 / EMU_IPS
+
+    def sound_words(self) -> list[int] | None:
+        # the 16 Sound objects lie inline in the kit object: track t at *0x80004704 + 0x34 + 0x450 t, 72 parameter halfwords from +0x14
+        kit = self.emu.peek32(0x80004704) or 0
+        return [
+            self.emu.peek32(kit + 0x34 + 0x450 * t + 0x14 + 4 * i) or 0
+            for t in range(16)
+            for i in range(36)
+        ]
 
     def capture_start(self, path: Path) -> None:
         self._capture = str(path.resolve())

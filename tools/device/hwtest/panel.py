@@ -40,6 +40,38 @@ class Panel:
             None  # a folder: a frame that fails a mark is written there
         )
         self.notes: set[tuple[int, int]] = set()
+        # every Sound word a turn moved, read from PARAM_CHANGE: (pattern, track, word index) -> [the value before the run's first
+        # change, the value now]. `Scene` sets `pattern` and forgets a pattern's entries when it reloads the pattern.
+        self.pattern = 1
+        self.touched: dict[tuple[int, int, int], list[int]] = {}
+        self._params: list[tuple[int, int, int, int]] = []
+        log.listeners.append(self._param_change)
+
+    def _param_change(self, d: dict[str, Any]) -> None:
+        f = d["fields"]
+        if d["kind"] != "PARAM_CHANGE" or f["index"] >= 0x1000:
+            return
+        self._params.append(
+            (f["track"], f["index"], signed(f["old"]), signed(f["new"]))
+        )
+        self.touched.setdefault(
+            (self.pattern, f["track"], f["index"]), [signed(f["old"]), 0]
+        )[1] = signed(f["new"])
+
+    def forget(self, keep: dict[tuple[int, int, int], list[int]]) -> None:
+        """Drop the PARAM_CHANGE events of a pattern change or reload (the selected track's words become another kit's, no knob moved):
+        `touched` is KEEP again."""
+        self.log.poll()
+        self._params = []
+        self.touched = keep
+
+    def dirty(self) -> list[str]:
+        """The Sound words that are not at the value they had before the run's first change of them."""
+        return [
+            f"A{pt:02d} track {t + 1} word {i}: {a} -> {b}"
+            for (pt, t, i), (a, b) in sorted(self.touched.items())
+            if a != b
+        ]
 
     # -- pacing
     def wait(self, ms: float) -> None:
@@ -108,6 +140,7 @@ class Panel:
             took += n
             left -= n
         self.t.sleep_ms(after_ms)
+        self.log.poll()  # the change goes into `touched` before another track or a reload takes the watch's snapshot again
         return took
 
     def watch(self) -> None:
@@ -116,19 +149,21 @@ class Panel:
         self.up.logcfg(4)
         self.t.sleep_ms(100)
         self.log.poll()
+        self._params = []
 
     def param_events(self, track: int | None = 0) -> list[tuple[int, int]]:
         """(word index, new value) of the PARAM_CHANGE events since the last poll, of TRACK (0 is track 1; None: any)."""
-        out = []
-        for d in self.log.poll():
-            f = d["fields"]
-            if (
-                d["kind"] == "PARAM_CHANGE"
-                and f["index"] < 0x1000
-                and (track is None or f["track"] == track)
-            ):
-                out.append((f["index"], signed(f["new"])))
-        return out
+        return [
+            (i, new)
+            for t, i, _, new in self.param_changes()
+            if track is None or t == track
+        ]
+
+    def param_changes(self) -> list[tuple[int, int, int, int]]:
+        """(track, word index, old, new) of the PARAM_CHANGE events since the last call."""
+        self.log.poll()
+        got, self._params = self._params, []
+        return got
 
     def knob(
         self, enc: str, target: int, tol: int = 0, unit: int = 256, track: int = 0

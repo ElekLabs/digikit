@@ -10,6 +10,7 @@ import { memory } from '@digi/regression/runtime/memory.ts';
 import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
+import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-kit.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { RATE, amplitude, maxStep, readCapture, selectDynamicMachine, trackApi, wav, sampOff } from './xfade-support.ts';
 
@@ -300,6 +301,71 @@ runtimeTests(
     await poke('vp_para', 0, 0);
     await poke('vp_voices', 0, 1);
     expect(soundDiff(soundKeys, await soundWords()), 'KEYBOARD with VOICES 16, PARA, ANALOG: no Sound word of the XFADE track changes').toEqual([]);
+
+    // ---- The hardware report "LEV at 0 after changing voices": SETTINGS > DIGIKIT > VOICES, PARA and ANALOG of track 1 changed in the
+    // menu itself, with notes held and without, a turn of every encoder while the menu is open, then the project saved and loaded
+    // again: no Sound word of the XFADE track changes (H, the stock LEV, is word 34).
+    const menuBefore = await soundWords();
+    const taps = async (k: string, n = 1, ms = 60) => {
+      for (let i = 0; i < n; i++) await ui.tap(k, ms);
+    };
+    const first = async (name: string) => (await bytes(name, 1))[0]!;
+    const menu: Record<string, unknown> = {};
+    await notes([60, 64], true);
+    await taps('NO', 4, 150);
+    await taps('SETTINGS', 1, 700);
+    await taps('DOWN', 24, 40); // DIGIKIT is the last row of SETTINGS
+    await taps('YES', 1, 700);
+    await taps('UP', 10, 40);
+    await taps('DOWN', 5); // VOICES
+    await taps('YES', 1, 600);
+    await taps('UP', 18, 40); // TRACK 1
+    await taps('RIGHT', 15, 30);
+    menu.voices = await first('vp_voices');
+    await notes([67, 71, 72], true);
+    for (const e of ['ENC A', 'ENC B', 'ENC C', 'ENC D', 'ENC E', 'ENC F', 'ENC G', 'ENC H', 'LEVEL']) {
+      await session.client.inputTurn(encoder(e), -8);
+      await ui.settle(120, 'the firmware takes the turn');
+    }
+    menu.turned = soundDiff(menuBefore, await soundWords());
+    await notes([60, 64, 67, 71, 72], false);
+    await taps('LEFT', 15, 30);
+    menu.voicesBack = await first('vp_voices');
+    await taps('NO', 1, 300);
+    await taps('DOWN'); // PARA
+    await taps('YES', 1, 600);
+    await taps('UP', 18, 40);
+    await taps('YES', 1, 500); // the mode choice
+    await taps('UP', 6, 40);
+    await taps('DOWN');
+    await taps('YES', 1, 400);
+    menu.para = await first('vp_para');
+    await notes([60, 64], true);
+    await taps('YES', 1, 500);
+    await taps('UP', 6, 40);
+    await taps('YES', 1, 400);
+    menu.paraBack = await first('vp_para');
+    await notes([60, 64], false);
+    await taps('NO', 1, 300);
+    await taps('DOWN'); // ANALOG
+    await taps('YES', 1, 600);
+    await taps('UP', 18, 40);
+    await taps('DOWN'); // TRACK 1 (the first row is ALL)
+    await taps('RIGHT', 5, 30);
+    menu.analog = await first('vp_analog');
+    await taps('LEFT', 5, 30);
+    menu.analogBack = await first('vp_analog');
+    await taps('NO', 5, 150);
+    menu.afterMenu = soundDiff(menuBefore, await soundWords());
+    await savePanelProject(runtime);
+    await loadPanelProject(runtime);
+    menu.afterReload = soundDiff(menuBefore, await soundWords());
+    report.menu = menu;
+    console.info(`xfade-pool menu: ${JSON.stringify(menu)}`);
+    expect([menu.voices, menu.voicesBack, menu.para, menu.paraBack, menu.analog, menu.analogBack], `the menu changed the settings: ${JSON.stringify(menu)}`).toEqual([16, 1, 1, 0, 5, 0]);
+    expect(menu.turned, 'an encoder turned inside the DIGIKIT menu changes no Sound word').toEqual([]);
+    expect(menu.afterMenu, 'VOICES, PARA and ANALOG changed in the menu: no Sound word of the XFADE track changes').toEqual([]);
+    expect(menu.afterReload, 'the project saved and loaded: the Sound words are the same').toEqual([]);
 
     report.dsp = { fresh, sixteenVoices: cycles16, thirtyTwoNotes: cycles32, budget: BUDGET };
     record(artifacts, 'xfade-pool', report);

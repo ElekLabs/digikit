@@ -15,7 +15,6 @@ from __future__ import annotations
 from typing import Any
 
 from tools.device.hwtest import audio, screen
-from tools.device.hwtest.health import signed
 from tools.device.hwtest.scene import PLAY
 
 ID = "plock"
@@ -163,11 +162,7 @@ def run(ctx: Any) -> None:
         p.turn("A", 1, after_ms=600)
         for _ in range(TRIES):
             p.turn("A", 4, after_ms=150)
-            got = [
-                (signed(d["fields"]["old"]), signed(d["fields"]["new"]))
-                for d in ctx.log.poll()
-                if d["kind"] == "PARAM_CHANGE" and d["fields"]["index"] < 0x1000
-            ]
+            got = [(old, new) for _, _, old, new in p.param_changes()]
             if got:
                 break
     finally:

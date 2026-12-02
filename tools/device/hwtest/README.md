@@ -13,7 +13,7 @@ mise run hw:test -- --emu                                   # the emulator, head
 ```
 
 stdout is one line per test (`PASS id 12.3s`, `FAIL id: reason`, `SKIP id: reason`) and a summary line. The run folder
-`out/runs/hw/<time>/` holds `results.json` (status, seconds, reason and metrics per test, what was sent, the teardown), one folder per test
+`out/runs/hw/<time>/` holds `results.json` (status, seconds, reason and metrics per test, what was sent, the teardown, the knobs the teardown put back), one folder per test
 (WAVs of every capture, PNGs, `metrics.json`, `fail-diagnosis.json` with HEALTH, guard counters, settings and INFO at a failure, `error.txt`
 with the trace of an unexpected error) and `log.jsonl` (the device log of the run). `out/runs/hw/last.json` is the last run, for `--failed`.
 
@@ -24,6 +24,7 @@ with the trace of an unexpected error) and `log.jsonl` (the device log of the ru
    (0.25 s of 440 Hz, then 220 Hz, 3 s) and copy it to the +Drive with Elektron Transfer.
 3. Make a scratch project (a new project, nothing in it you need): pattern A01, track 1 machine XFADE with the test sample on its SAMP
    (knob D is the stock SAMP: turn D, FUNC + YES, pick the file, as on ONESHOT), track 2 the stock sample machine with the test sample. Save the project, load it again.
+   Check LEV (knob H) of track 1: a scratch project made before knob D became the stock SAMP holds XFADE's old SAMP word there (LEV 0, silent).
 4. Run with `--scratch-ok`. Do not touch the device while the suite runs.
 
 Before the first audio test the suite plays one note on track 1 and checks that it reaches the capture (audio preflight). If the capture is
@@ -55,6 +56,13 @@ it is the PCM tap. The analysis is the same code. Only the USB audio transport i
 - **The project**: the device needs `--scratch-ok`; without it the suite prints one line and stops. Tests change pattern A01 and A02 of the
   loaded project (trigs, the XFADE knobs, the tempo of A01, which `jump` puts back) and never save the project; FUNC + NO reloads the pattern
   at the start of each test.
+- **Knobs and parameters**: every Sound word a turn moves is kept from the debug log's PARAM_CHANGE events (pattern, track, word, the value
+  before the run's first change and the value now; `Panel.touched`). The teardown reloads every pattern the run selected with FUNC + NO
+  (knobs, trigs, machine and tempo from the temp area: what the project loaded with), also after a failure, a time-out or Ctrl-C. Then
+  the self-check compares the project with the start of the run: per pattern A01, A02 and track 1, 2 the screens of page 1 of SRC and both
+  pages of FLTR, AMP and FX (below the title bar), on the emulator also every Sound word of the 16 tracks. A knob left changed or a page that looks
+  different is named in the summary line (`TEARDOWN: ...`) and the run exits 1. The project must be saved and loaded before the run
+  (step 3): edits that were not saved are not in the temp area and are lost with the reload.
 - **DIGIKIT settings**: DIRECT JUMP, VOICES, PARA and ANALOG are read from the settings record at the start, changed through the menu (the
   screen is checked against a mark before every YES) and put back at the end; the summary line names any that could not be.
 - **Exit**: on success, failure, a time-out or Ctrl-C the teardown lets go of every key, stops the transport, sends note off and all notes off
