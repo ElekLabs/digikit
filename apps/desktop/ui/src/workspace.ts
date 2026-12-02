@@ -8,10 +8,12 @@ import type {
 } from '@digi/workbench-core/host/workspace.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { WorkspaceBoot } from './emulator/firmware';
+import { resumable, resumeFacts } from './emulator/resume';
 import { startupPlan } from './startup-plan';
 import { createAutosave } from './workspace-autosave';
 import type { Workspaces } from './workspaces';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
+import { JobBusyError, type JobHandle, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
 
 const UNTITLED = 'Untitled Workspace';
 
@@ -31,6 +33,8 @@ export function createWorkspace(options: {
     closeWorkspace(): Promise<void>;
   };
   workspaces: Workspaces;
+  /** The app's jobs: Choose file runs as one visible job with a step text and a Log line per step. */
+  jobs: Pick<JobsApp, 'runJob'>;
   selectEmulator(): Promise<void>;
   selectTarget(target: Target): Promise<void>;
   /** The app's selected target, and the device id on its MIDI port when that is known (the document keeps both). */
@@ -65,12 +69,17 @@ export function createWorkspace(options: {
     if (!workspace || !mount) return false;
     return (await host.digest(mount)) !== (workspace.document.checkpoint ?? baseline);
   }
-  /** The unsaved slot keeps its card: it is checkpointed when the workspace is left, so leaving it needs no question. */
-  async function checkpointSlot() {
+  /**
+   * The unsaved slot keeps its card: it is checkpointed when the workspace is left, so leaving it needs no question. Leaving also saves the
+   * running state (`resume`), which pauses the emulator for a second or two; the autosave does not.
+   */
+  async function checkpointSlot(resume = false) {
     const workspace = saved();
     const mount = card();
     if (workspace && mount && isSlot()) {
-      const next = await host.save(workspace.root, mount, name());
+      const next = await (resume
+        ? host.save(workspace.root, mount, name(), { resume: true })
+        : host.save(workspace.root, mount, name()));
       accept(next);
       firmware.updateWorkspaceBuild(next.document.firmware.imageSha256);
     }
@@ -134,43 +143,65 @@ export function createWorkspace(options: {
       const path = root ?? (await host.pick('open'));
       if (!path) return;
       const workspace = await host.open(path);
-      await checkpointSlot();
+      await checkpointSlot(true);
       await detach();
       accept(workspace, true);
     });
   }
 
-  async function start(workspace: SavedWorkspace, replacement?: string) {
-    const [next, mount] = await host.mount(workspace.root, replacement);
+  /** One step of a job: its text is the job's detail (status bar and Log) before the work starts, and its duration is logged after. */
+  async function step<T>(job: JobHandle | undefined, text: string, work: () => Promise<T>): Promise<T> {
+    if (!job) return work();
+    job.progress(undefined, text);
+    const began = Date.now();
+    try {
+      return await work();
+    } finally {
+      job.note(`${text.replace(/…$/, '')}: ${((Date.now() - began) / 1000).toFixed(1)} s`);
+    }
+  }
+
+  async function start(workspace: SavedWorkspace, replacement?: string, job?: JobHandle) {
+    const [next, mount] = await step(job, 'Mounting card…', () => host.mount(workspace.root, replacement));
     const pin = next.document.firmware;
     // a card without a checkpoint is fresh: the defaults go on it once, then it is checkpointed (the next open has a used card)
     let latest = next;
     try {
       await moveTarget(() => options.selectEmulator());
       if (
-        !(await firmware.bootWorkspace({
-          path: pin.path,
-          card: mount,
-          runtime: pin.runtime,
-          dsp: pin.dsp,
-          sourceSha256: pin.sha256,
-          imageSha256: pin.imageSha256 ?? undefined,
-          // only a card the app built, with no checkpoint yet, is fresh: an imported one is the user's and gets no defaults
-          fresh: next.document.origin === 'built' && next.document.checkpoint === null,
-          preserve: () => host.preserve(mount),
-          follow: workspaces.isSlot(next.root)
-            ? async () => {
-                const followed = await host.refollow(next.root);
-                accept(followed);
-                return { sourceSha256: followed.document.firmware.sha256 };
-              }
-            : undefined,
-          checkpoint: async () => {
-            latest = await host.save(next.root, mount, name());
-            accept(latest);
-            firmware.updateWorkspaceBuild(latest.document.firmware.imageSha256);
-          },
-        }))
+        !(await step(job, `Loading ${pin.path.split(/[\\/]/).pop() || pin.path}…`, () =>
+          firmware.bootWorkspace({
+            path: pin.path,
+            card: mount,
+            runtime: pin.runtime,
+            dsp: pin.dsp,
+            sourceSha256: pin.sha256,
+            imageSha256: pin.imageSha256 ?? undefined,
+            // only a card the app built, with no checkpoint yet, is fresh: an imported one is the user's and gets no defaults
+            fresh: next.document.origin === 'built' && next.document.checkpoint === null,
+            preserve: () => host.preserve(mount),
+            follow: workspaces.isSlot(next.root)
+              ? async () => {
+                  const followed = await host.refollow(next.root);
+                  accept(followed);
+                  return { sourceSha256: followed.document.firmware.sha256 };
+                }
+              : undefined,
+            resume: () => {
+              const document = saved()?.document;
+              return document && resumeFacts(document);
+            },
+            dropResume: async () => {
+              latest = await host.clearResume(next.root);
+              accept(latest);
+            },
+            checkpoint: async () => {
+              latest = await host.save(next.root, mount, name());
+              accept(latest);
+              firmware.updateWorkspaceBuild(latest.document.firmware.imageSha256);
+            },
+          }),
+        ))
       )
         throw new Error('Could not start the workspace. See the emulator or Log for details.');
     } catch (error) {
@@ -228,21 +259,31 @@ export function createWorkspace(options: {
   /** A firmware (the command line, Choose file) makes a new unsaved workspace that replaces the slot. */
   async function newFromFirmware(input: { path: string; card?: string; runtime?: boolean }) {
     await workspaces.ready;
-    if (!(await mayReplace())) return false;
+    const file = input.path.split(/[\\/]/).pop() || input.path;
     let started = false;
-    await run(async () => {
-      // the new slot is built first: when that fails the old one stays, and so does the app's attachment to it
-      const workspace = await host.createUnsaved({
-        firmware: input.path,
-        card: input.card,
-        runtime: input.runtime ?? firmware.defaultRuntime(),
-        dsp: firmware.defaultDsp(),
+    try {
+      // one job from the first moment: the steps below can take seconds each, and the window shows which one it is on
+      await options.jobs.runJob(`Opening ${file}`, { group: 'library' }, async (job) => {
+        if (!(await step(job, 'Checking the current workspace…', mayReplace))) return;
+        await run(async () => {
+          // the new slot is built first: when that fails the old one stays, and so does the app's attachment to it
+          const workspace = await step(job, 'Creating workspace and building its card…', () =>
+            host.createUnsaved({
+              firmware: input.path,
+              card: input.card,
+              runtime: input.runtime ?? firmware.defaultRuntime(),
+              dsp: firmware.defaultDsp(),
+            }),
+          );
+          await step(job, 'Closing the previous workspace…', detach);
+          accept(workspace, true);
+          await start(workspace, undefined, job);
+          started = true;
+        });
       });
-      await detach();
-      accept(workspace, true);
-      await start(workspace);
-      started = true;
-    });
+    } catch (e) {
+      if (!(e instanceof JobBusyError)) throw e;
+    }
     return started;
   }
 
@@ -312,7 +353,7 @@ export function createWorkspace(options: {
     newWorkspace: async () => {
       if (!(await mayDiscard())) return;
       return run(async () => {
-        await checkpointSlot();
+        await checkpointSlot(true);
         await detach();
         setSaved(undefined);
         setDspWorkspace(undefined);
@@ -344,10 +385,20 @@ export function createWorkspace(options: {
       const workspace = saved();
       if (!workspace) return saveAs();
       return run(async () => {
-        const next = await host.save(workspace.root, card(), name());
+        // Save also saves the running state of the pair, when the runtime is one the emulator can save
+        const mount = card();
+        const next = await (mount
+          ? host.save(workspace.root, mount, name(), { resume: true })
+          : host.save(workspace.root, mount, name()));
         accept(next);
-        if (card()) firmware.updateWorkspaceBuild(next.document.firmware.imageSha256);
-        setNote(card() ? 'Working card checkpoint saved.' : 'Workspace saved.');
+        if (mount) firmware.updateWorkspaceBuild(next.document.firmware.imageSha256);
+        setNote(
+          !mount
+            ? 'Workspace saved.'
+            : resumable(next.document)
+              ? 'Working card checkpoint saved. The next open resumes the running state.'
+              : 'Working card checkpoint saved.',
+        );
       });
     },
     saveDsp: async (module: string, source?: DspReportSource) => {
@@ -389,7 +440,7 @@ export function createWorkspace(options: {
     close: async () => {
       if (!(await mayDiscard())) return;
       return run(async () => {
-        await checkpointSlot();
+        await checkpointSlot(true);
         await detach();
         workspaces.clearLast();
         setSaved(undefined);

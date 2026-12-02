@@ -13,7 +13,7 @@ export const CMD = { LOAD: 1, SELECT: 3, RESTART: 4, SELECT_ONE: 5, CARD_PROBE: 
 const MB_CMD = 0;
 const MB_SEQ = 4;
 const MB_RESULT = 8;
-const MB_ARG = 12;
+export const MB_ARG = 12;
 
 // ---- guest memory and the test mailbox ----------------------------------------------------------------------------------------------
 

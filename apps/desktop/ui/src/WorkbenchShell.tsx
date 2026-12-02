@@ -59,6 +59,7 @@ import { createSavedPerformance } from './saved-performance';
 import { createUtilizationHistory, type UtilizationPoint } from './utilization-history';
 import { percent } from './device-health';
 import type { Page } from './page-core';
+import { markStartup, startupLine, startupMarks } from './startup-timing';
 import { failureEntry, healthChanges, healthStart } from './log-core';
 import { createWorkbenchEmulator } from './emulator/emulator';
 import { themes, palettes, type Appearance } from './appearance';
@@ -66,7 +67,7 @@ import { syncAppIcon } from './app-icon';
 import { createLogFollow, followSession, type FollowEnv } from './log-follow';
 import { createDkProfLoader } from './dkprof-env';
 import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './log-names-backend';
-import { windowShown } from './log-follow-core';
+import { emulatorFollowable, windowShown } from './log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import WorkbenchDrawer from './WorkbenchDrawer';
 import DspPage from './dsp/DspPage';
@@ -499,6 +500,7 @@ export default function WorkbenchShell(
       host: workspaceHost,
       pickFirmware: (start) => props.host.emu.pickSyx(start),
       firmware,
+      jobs: app.jobs,
       workspaces,
       selectEmulator: () => app.target.selectTarget({ kind: 'emulator' }),
       selectTarget: app.target.selectTarget,
@@ -556,6 +558,12 @@ export default function WorkbenchShell(
       size: () => ({ width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }),
     });
     onCleanup(cancelWarmup);
+  });
+  onMount(() => {
+    // The first render of the shell: the start-up timing line, once.
+    markStartup('dk:render');
+    const line = startupLine(startupMarks());
+    if (line) logEvent('firmware', 'info', line);
   });
   onMount(() => window.addEventListener('keydown', onKey));
   onCleanup(() => window.removeEventListener('keydown', onKey));
@@ -647,7 +655,7 @@ export default function WorkbenchShell(
     shown: windowShown,
     drawerOpen: logOpen,
     emulator: props.logSources?.emulator ?? {
-      running: () => !!status() && !paused(),
+      running: () => emulatorFollowable(status(), paused(), !!booting()),
       session: async () => followSession(await emulatorSession()),
       makeNames: () => createEmulatorNames(props.host, dkprof),
     },

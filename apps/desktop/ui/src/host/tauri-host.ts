@@ -67,7 +67,8 @@ export function createTauriHost(): Host {
         return [migrated(workspace), card];
       },
       release: (card) => invoke('workspace_release', { card }),
-      save: (root, card, name) => read(invoke('workspace_save', { root, card, name })),
+      save: (root, card, name, options) =>
+        read(invoke('workspace_save', { root, card, name, resume: options?.resume === true })),
       saveDsp: (root, module, source) => read(invoke('workspace_save_dsp', { root, module, source })),
       preserve: (card) => invoke('workspace_preserve', { card }),
       slotRoot: () => invoke('workspace_slot_root'),
@@ -77,6 +78,7 @@ export function createTauriHost(): Host {
       setRuntime: (root, runtime) => read(invoke('workspace_set_runtime', { root, runtime })),
       setDsp: (root, dsp) => read(invoke('workspace_set_dsp', { root, dsp })),
       setTarget: (root, target) => read(invoke('workspace_set_target', { root, target })),
+      clearResume: (root) => read(invoke('workspace_clear_resume', { root })),
       refollow: (root) => read(invoke('workspace_refollow', { root })),
       attach: (root, source) => read(invoke('workspace_attach', { root, source })),
       readCapture: (root, path) => invoke('workspace_read_capture', { root, path }),

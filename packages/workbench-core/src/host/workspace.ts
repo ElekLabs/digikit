@@ -1,6 +1,15 @@
 /** The emulator, or a device on a MIDI port (`device` is its profile id). */
 export type WorkspaceTarget = { kind: 'emulator' } | { kind: 'device'; device: string; port: string };
 
+/** A checkpoint of the running pair, with the card overlay, the MAIN and the DSP core it was saved on, and when (ms since the epoch). */
+export interface WorkspaceResume {
+  overlay: string | null;
+  token: string;
+  main: string;
+  core: string;
+  savedMs: number;
+}
+
 /** A folder with a portable document and card data. The firmware path is only a hint. */
 export interface WorkspaceDocument {
   schema: 'dk.workspace/2';
@@ -19,6 +28,10 @@ export interface WorkspaceDocument {
   /** Where the card came from: the app built it (an empty card or the device's folder), or the user imported it. Only a built card with no checkpoint is fresh. */
   origin: 'built' | 'imported';
   checkpoint: string | null;
+  /** SHA-256 of the base card image, written with it. The card's identity for the emulator is this and `id`. */
+  baseSha256?: string;
+  /** The running state saved with a checkpoint, while `overlay` is still `checkpoint`: the next open resumes it instead of booting. */
+  resume?: WorkspaceResume;
   attachments: { name: string; kind: 'capture' | 'audio' | 'comparison'; path: string }[];
   dsp?: { module: string; reportFolder?: string };
 }
@@ -78,7 +91,8 @@ export interface WorkspaceHost {
   create(input: CreateWorkspace): Promise<SavedWorkspace>;
   mount(root: string, firmware?: string): Promise<[workspace: SavedWorkspace, card: string]>;
   release(card: string): Promise<void>;
-  save(root: string, card: string | undefined, name: string): Promise<SavedWorkspace>;
+  /** `resume`: also save the running state of the pair with the card, so the next open resumes it (a pause of 1 to 3 s). A runtime that cannot be saved is saved as a card alone. */
+  save(root: string, card: string | undefined, name: string, options?: { resume?: boolean }): Promise<SavedWorkspace>;
   saveDsp(root: string, module: string, source?: DspReportSource): Promise<SavedWorkspace>;
   preserve(card: string): Promise<void>;
   /** The folder of the unsaved slot (it need not exist yet). */
@@ -95,6 +109,8 @@ export interface WorkspaceHost {
   setDsp(root: string, dsp: boolean): Promise<SavedWorkspace>;
   /** Keep what the workspace talks to (the emulator, or a device on a port). */
   setTarget(root: string, target: WorkspaceTarget): Promise<SavedWorkspace>;
+  /** The card's checkpoint was not used (evicted, or a cold boot dropped its name): the document forgets its saved running state. */
+  clearResume(root: string): Promise<SavedWorkspace>;
   /** The unsaved workspace follows its firmware file: the document takes the file as it is now and drops the image pin. */
   refollow(root: string): Promise<SavedWorkspace>;
   attach(root: string, source: string): Promise<SavedWorkspace>;

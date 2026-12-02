@@ -5,9 +5,68 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <title>digikit</title>
+    <script>
+      performance.mark('dk:html');
+    </script>
+    <style>
+      /* The first paint, before any script runs: the app's ground, the brand mark and a quiet "Starting…". The same classes are the app's
+         loading screen, so the hand-over changes nothing on screen. The app is dark only: the ground is the default palette's (lavender), the
+         same as the native window's backgroundColor in tauri.conf.json, so the window, the splash and the app show one color. */
+      :root {
+        --boot-ground: #100f15;
+        --boot-ink: #8d86a6;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--boot-ground);
+      }
+      .boot {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 24px;
+        /* pinned to the window: #app has no height of its own, so a percentage height would collapse to the content at the top */
+        position: fixed;
+        inset: 0;
+        background: var(--boot-ground);
+      }
+      .boot-logo {
+        width: 128px;
+        height: 128px;
+      }
+      .boot-logo svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .boot-mark {
+        font:
+          500 13px/1 'Archivo Variable',
+          'Helvetica Neue',
+          Arial,
+          sans-serif;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--boot-ink);
+      }
+      .boot-error {
+        margin: 1rem;
+        white-space: pre-wrap;
+        font: 14px monospace;
+        color: #ff6b6b;
+      }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="boot" role="status" aria-label="Starting digikit">
+        <div class="boot-logo" aria-hidden="true"><!--brand-mark--></div>
+        <span class="boot-mark">Starting…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

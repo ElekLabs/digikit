@@ -166,6 +166,22 @@ export interface LoadOptions {
   card?: string;
   sourceSha256?: string;
   imageSha256?: string;
+  /** Native desktop only: `cold` boots the firmware instead of restoring a saved ready or checkpointed state. */
+  start?: 'cold';
+}
+/** What a coupled load says about resuming a checkpoint (`status.firmware.runtime.resume`). */
+export interface LoadedResume {
+  /** The load restored a saved pair (a boot cache or a checkpoint). */
+  hit: boolean;
+  /** What the restored pair is: a checkpoint of the card, or its ready pair (a boot's). Null when the load booted. */
+  kind: 'checkpoint' | 'ready' | null;
+  /** The checkpoint the card named when it was loaded (the card's `resume.key`), if any. A load that does not restore it drops the name. */
+  token: string | null;
+  /** Why no pair was restored: `no-token`, `evicted`, `card`, `firmware`, `core`, `unusable` or `cold` (asked to boot). Null on a hit. */
+  reason: string | null;
+  /** The MAIN and DSP core the pair key was made for. */
+  main: string;
+  core: string;
 }
 /** The running image's patch information, or null for stock. `patched` means this load applied the named set. */
 export interface RuntimePatch {
@@ -177,6 +193,8 @@ export interface RuntimePatch {
   modules?: string[];
   seconds?: number;
   reason?: string;
+  /** Present when the load was a coupled pair (the only runtime a checkpoint can save). */
+  resume?: LoadedResume;
 }
 export interface FirmwareInfo {
   runtime: RuntimePatch | null;

@@ -19,10 +19,12 @@ import type { LogWriter } from '../log-state';
 import type { EmuLaunch as Launch } from '@digi/workbench-core/host/host.ts';
 import type { ModuleState } from '@digi/dk-session';
 import { createPrefs } from '../prefs';
+import { resumeOutcome, resumeLine, type ResumeFacts } from './resume';
 import type { SessionRuntime } from './session';
 
 const RUNTIME_KEY = 'digikit.bootRuntime';
 const LOAD_ON_START_KEY = 'digikit.loadOnStart';
+const RESUME_KEY = 'digikit.resumeCheckpoint';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -43,6 +45,10 @@ export interface WorkspaceBoot {
   follow?(): Promise<{ sourceSha256: string }>;
   /** Write the workspace's checkpoint (after the defaults went on a fresh card). */
   checkpoint?(): Promise<void>;
+  /** The card's checkpoint was not used: forget the saved running state (the controller dropped its name from the card). */
+  dropResume?(): Promise<void>;
+  /** What the workspace's document says about its saved running state, as it is now (read at each open, for the Log line). */
+  resume?(): ResumeFacts | undefined;
 }
 
 /** What the open workspace does for for the firmware: the app's start, a new firmware, the runtime tick. */
@@ -146,6 +152,10 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   /** The workspace follows its firmware file (the unsaved one); a saved workspace pins its build. */
   const followsSource = () => !!workspaceBoot()?.follow;
   const [loadOnStart, setLoadOnStart] = createSignal(readPref(LOAD_ON_START_KEY) === 'on');
+  // a global choice (on by default): a workspace opens by restoring its checkpoint when it has one. Off: it always boots.
+  const [resumeOn, setResumeOn] = createSignal(readPref(RESUME_KEY) !== 'off');
+  /** The next open of the workspace boots, once (the Cold boot action). */
+  let coldOnce = false;
   const [info, setInfo] = createSignal<FirmwareInfo>();
   const [startupPrepatched, setStartupPrepatched] = createSignal<boolean>();
   const [emulatorGeneration, setEmulatorGeneration] = createSignal(1);
@@ -180,6 +190,11 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     if (signal.aborted) return;
     setLoadOnStart(on);
     writePref(LOAD_ON_START_KEY, on ? 'on' : 'off');
+  };
+  const chooseResume = (on: boolean) => {
+    if (signal.aborted) return;
+    setResumeOn(on);
+    writePref(RESUME_KEY, on ? 'on' : 'off');
   };
   const toggleWatching = () => {
     if (!signal.aborted) setWatching((on) => !on);
@@ -293,7 +308,14 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   const boot = async (
     path: string,
     file: EmuSource | null,
-    choices: { runtime: boolean; card?: string; dsp?: boolean; sourceSha256?: string; imageSha256?: string },
+    choices: {
+      runtime: boolean;
+      card?: string;
+      dsp?: boolean;
+      sourceSha256?: string;
+      imageSha256?: string;
+      start?: 'cold';
+    },
   ) => {
     const r = runtime();
     if (!r || signal.aborted) return;
@@ -497,11 +519,30 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
         setSource(file ?? undefined);
         lastModified = file?.modified_ms;
         const rBeforeLoad = runtime();
+        // a workspace restores its checkpoint when the load finds one; off (the pref, or the Cold boot action once) it boots
+        const resuming = resumeOn() && !coldOnce;
+        coldOnce = false;
         const ok = await untrack(() =>
-          boot(path, file, options.workspace ?? { runtime: withRuntime, card: options.card }),
+          boot(
+            path,
+            file,
+            options.workspace
+              ? { ...options.workspace, ...(resuming ? {} : { start: 'cold' as const }) }
+              : { runtime: withRuntime, card: options.card },
+          ),
         );
         if (ok && !signal.aborted) {
           setReloadNote(`${why} ${new Date().toLocaleTimeString()}`);
+          if (options.workspace) {
+            const outcome = resumeOutcome({
+              on: resuming,
+              facts: options.workspace.resume?.(),
+              loaded: info()?.runtime?.resume,
+            });
+            logInput({ source: 'firmware', level: 'info', text: resumeLine(outcome) });
+            // the card named a checkpoint this load did not use: its record in the document is stale now
+            if (outcome.kind === 'cold' && outcome.dropToken) await options.workspace.dropResume?.().catch(() => {});
+          }
         }
         // what the Provisioner does after the boot: the package for a patched image this workbench booted, the defaults for a runtime of its own boot
         const device = status()?.device;
@@ -634,16 +675,22 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     if (workspaceBoot() && options.workspaces?.()) return; // the workspace restarts on its new runtime
     void reload('Reloaded with the runtime at');
   };
+  /** A boot owns the source file and its timestamp from its first step to its end: the watcher reads and reloads nothing meanwhile. */
+  const bootOwnsSource = () => busy('emulator') || !!booting();
   const pollSource = async () => {
-    if (signal.aborted || (workspaceBoot() && !followsSource())) return;
+    if (signal.aborted || (workspaceBoot() && !followsSource()) || bootOwnsSource()) return;
     try {
       const file = await emu.sourceInfo();
-      if (signal.aborted) return;
+      // a boot that started while the read was out has set the source and the timestamp itself
+      if (signal.aborted || bootOwnsSource()) return;
       setSource(file ?? undefined);
       if (!file) return;
       const changed = lastModified !== undefined && file.modified_ms !== lastModified;
       lastModified = file.modified_ms;
-      if (changed && watching()) await reload('Reloaded after a change at', true);
+      // with a workspace driver every boot is a workspace's (Choose file, the start): a file that changed with none open is no boot's
+      // to repeat, and a plain boot here would run beside the workspace's, with no card and no defaults
+      const orphan = !!options.workspaces?.() && !workspaceBoot();
+      if (changed && watching() && !orphan) await reload('Reloaded after a change at', true);
     } catch {
       /* the file may be mid-write; the next poll sees it */
     }
@@ -735,6 +782,16 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     updateWorkspaceBuild(imageSha256: string | null) {
       setWorkspaceBoot((current) => (current ? { ...current, imageSha256: imageSha256 ?? undefined } : current));
     },
+    /** The open workspace boots again without restoring its checkpoint, this once. */
+    async coldBoot() {
+      if (!workspaceBoot()) return;
+      coldOnce = true;
+      try {
+        await reload('Cold boot at');
+      } finally {
+        coldOnce = false;
+      }
+    },
     async closeWorkspace() {
       if (!status() && !workspaceBoot()) return;
       await runJob('Closing emulator', { group: 'emulator' }, async () => {
@@ -762,6 +819,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     bootDsp,
     defaultDsp,
     loadOnStart,
+    resumeOn,
+    workspaceOpen: () => !!workspaceBoot(),
     info,
     emulatorGeneration,
     runtimeHere,
@@ -771,6 +830,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     chooseRuntime,
     chooseDsp,
     chooseLoadOnStart,
+    chooseResume,
     toggleWatching,
     update,
     applyLaunch,

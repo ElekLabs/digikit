@@ -6,6 +6,8 @@ import { createRoot, createSignal } from 'solid-js';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createWorkspace } from '../src/workspace';
 import { createWorkspaces } from '../src/workspaces';
+import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
+import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
 import type { WorkspaceBoot } from '../src/emulator/firmware';
 
 function document(root = '/workspaces/demo', name = 'Demo'): SavedWorkspace {
@@ -58,6 +60,7 @@ function setup(
     setRuntime: vi.fn<WorkspaceHost['setRuntime']>().mockResolvedValue(saved),
     setDsp: vi.fn<WorkspaceHost['setDsp']>().mockResolvedValue(saved),
     setTarget: vi.fn<WorkspaceHost['setTarget']>().mockResolvedValue(saved),
+    clearResume: vi.fn<WorkspaceHost['clearResume']>().mockResolvedValue(saved),
     refollow: vi.fn<WorkspaceHost['refollow']>().mockResolvedValue(saved),
     attach: vi.fn<WorkspaceHost['attach']>().mockResolvedValue(saved),
     readCapture: vi.fn<WorkspaceHost['readCapture']>().mockResolvedValue('{}'),
@@ -84,6 +87,8 @@ function setup(
   const selectTarget = vi.fn(async () => {});
   const [target, setTarget] = createSignal<Target>({ kind: 'emulator' });
   const [deviceId, setDeviceId] = createSignal<string | undefined>(undefined);
+  const log: JobLogLine[] = [];
+  const jobs = createJobs((line) => log.push(line));
   const workspace = createRoot((dispose) => {
     onTestFinished(dispose);
     return createWorkspace({
@@ -91,6 +96,7 @@ function setup(
       host,
       firmware,
       workspaces,
+      jobs,
       selectTarget,
       openCapture,
       confirm,
@@ -105,6 +111,8 @@ function setup(
     workspace,
     host,
     firmware,
+    log,
+    jobs,
     openCapture,
     confirm,
     storage,
@@ -134,7 +142,7 @@ test('a saved workspace and its legacy capture open while offline, then Start mo
   expect(firmware.bootWorkspace).not.toHaveBeenCalled();
   await workspace.start();
   await workspace.save();
-  expect(host.save).toHaveBeenLastCalledWith(saved.root, '/private/card.img', saved.document.name);
+  expect(host.save).toHaveBeenLastCalledWith(saved.root, '/private/card.img', saved.document.name, { resume: true });
 });
 
 test('a failed save keeps the active workspace, then Save As redirects future saves to the fork', async () => {
@@ -150,7 +158,7 @@ test('a failed save keeps the active workspace, then Save As redirects future sa
   await workspace.saveAs();
   expect(host.create).toHaveBeenCalledWith(expect.objectContaining({ fork: saved.root, card: '/private/card.img' }));
   await workspace.save();
-  expect(host.save).toHaveBeenLastCalledWith(copy.root, '/private/card.img', copy.document.name);
+  expect(host.save).toHaveBeenLastCalledWith(copy.root, '/private/card.img', copy.document.name, { resume: true });
 });
 
 test('closing or reverting a working card respects the discard choice', async () => {
@@ -375,7 +383,9 @@ test('leaving the unsaved slot for another workspace checkpoints its card, and t
   await workspace.newFromFirmware({ path: '/fw.syx' });
   expect(workspaces.recent()).toEqual([]);
   await workspace.open('/workspaces/demo');
-  expect(host.save).toHaveBeenCalledWith('/state/unsaved', '/private/card.img', 'Untitled Workspace');
+  expect(host.save).toHaveBeenCalledWith('/state/unsaved', '/private/card.img', 'Untitled Workspace', {
+    resume: true,
+  });
   expect(workspaces.recent().map((r) => r.root)).toEqual(['/workspaces/demo']);
 });
 
@@ -434,4 +444,122 @@ test('the target the user selects with a workspace open is written to it; the wo
   host.setTarget.mockClear();
   await workspace.start(); // selects the emulator itself
   expect(host.setTarget).not.toHaveBeenCalled();
+});
+
+/** The document of a workspace whose last save also saved the running state. */
+function resumed(root = '/workspaces/demo'): SavedWorkspace {
+  const base = document(root);
+  const checkpoint = 'c'.repeat(64);
+  return {
+    root,
+    document: {
+      ...base.document,
+      checkpoint,
+      resume: { overlay: checkpoint, token: 't'.repeat(32), main: 'm'.repeat(64), core: 'core', savedMs: 1 },
+    },
+  };
+}
+
+test('Save, and leaving the slot by a switch, close or new workspace, ask for the running state; the autosave never does', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const { workspace, host } = setup();
+  const created = slot();
+  host.createUnsaved.mockResolvedValue(created);
+  host.mount.mockResolvedValue([created, '/private/card.img']);
+  host.save.mockResolvedValue(created);
+  await workspace.newFromFirmware({ path: '/fw.syx' });
+  host.save.mockClear();
+  host.digest.mockResolvedValue('d2');
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(host.save, 'the autosave is the overlay alone').toHaveBeenCalledExactlyOnceWith(
+    '/state/unsaved',
+    '/private/card.img',
+    'Untitled Workspace',
+  );
+  host.save.mockClear();
+  await workspace.save();
+  expect(host.save).toHaveBeenCalledExactlyOnceWith('/state/unsaved', '/private/card.img', 'Untitled Workspace', {
+    resume: true,
+  });
+  host.save.mockClear();
+  await workspace.close();
+  expect(host.save).toHaveBeenCalledExactlyOnceWith('/state/unsaved', '/private/card.img', 'Untitled Workspace', {
+    resume: true,
+  });
+  await workspace.newFromFirmware({ path: '/fw.syx' });
+  host.save.mockClear();
+  await workspace.newWorkspace();
+  expect(host.save).toHaveBeenCalledExactlyOnceWith('/state/unsaved', '/private/card.img', 'Untitled Workspace', {
+    resume: true,
+  });
+});
+
+test('a Save that could not save the running state (stock, no DSP session, a device with no coupled runtime) says only that the card was saved', async () => {
+  const { workspace, host } = setup();
+  await workspace.open();
+  await workspace.start();
+  await workspace.save();
+  expect(workspace.note()).toBe('Working card checkpoint saved.');
+  host.save.mockResolvedValue(resumed());
+  await workspace.save();
+  expect(workspace.note()).toContain('resumes');
+  // a later card-only save moves the card past the saved state: nothing is promised
+  host.save.mockResolvedValue({
+    ...resumed(),
+    document: { ...resumed().document, checkpoint: 'd'.repeat(64) },
+  });
+  await workspace.save();
+  expect(workspace.note()).toBe('Working card checkpoint saved.');
+});
+
+test('the boot of a workspace reads the document as it is at that open, for the Log line', async () => {
+  const { workspace, host, firmware } = setup();
+  host.open.mockResolvedValue(resumed());
+  host.mount.mockResolvedValue([resumed(), '/private/card.img']);
+  await workspace.open('/workspaces/demo');
+  await workspace.start();
+  const facts = firmware.bootWorkspace.mock.calls[0]![0].resume!;
+  expect(facts()?.resume?.token).toBe('t'.repeat(32));
+  host.save.mockResolvedValue({ ...resumed(), document: { ...resumed().document, resume: undefined } });
+  await workspace.save();
+  expect(facts()?.resume).toBeNull();
+});
+
+test("dropping the resume record of the open workspace is the host's and the workspace takes its document", async () => {
+  const { workspace, host, firmware } = setup();
+  host.open.mockResolvedValue(resumed());
+  host.mount.mockResolvedValue([resumed(), '/private/card.img']);
+  const cleared = { ...resumed(), document: { ...resumed().document, resume: undefined } };
+  host.clearResume.mockResolvedValue(cleared);
+  await workspace.open('/workspaces/demo');
+  await workspace.start();
+  await firmware.bootWorkspace.mock.calls[0]![0].dropResume!();
+  expect(host.clearResume).toHaveBeenCalledExactlyOnceWith('/workspaces/demo');
+  expect(workspace.saved()?.document.resume).toBeUndefined();
+});
+
+test('Choose file is one job from the first moment: its steps show in order, a slow step already shows', async () => {
+  const { workspace, host, firmware, jobs, log } = setup();
+  const created = slot();
+  let finish!: (value: SavedWorkspace) => void;
+  host.createUnsaved.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  host.mount.mockResolvedValue([created, '/private/card.img']);
+  const done = workspace.newFromFirmware({ path: '/fw/Chosen_OS1.syx' });
+  await vi.waitFor(() => expect(jobs.currentJob()?.detail).toBe('Creating workspace and building its card…'));
+  expect(jobs.currentJob()?.label).toBe('Opening Chosen_OS1.syx');
+  finish(created);
+  await done;
+  const steps = log.map((line) => line.text).filter((text) => !text.endsWith(' s'));
+  expect(steps).toEqual([
+    'Opening Chosen_OS1.syx',
+    'Checking the current workspace…',
+    'Creating workspace and building its card…',
+    'Closing the previous workspace…',
+    'Mounting card…',
+    'Loading firmware.syx…',
+  ]);
+  expect(log.filter((line) => line.text.endsWith(' s'))).toHaveLength(5);
+  expect(firmware.bootWorkspace).toHaveBeenCalledOnce();
+  expect(jobs.currentJob()).toBeUndefined();
 });

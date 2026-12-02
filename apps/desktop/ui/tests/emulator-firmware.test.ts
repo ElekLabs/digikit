@@ -7,7 +7,7 @@ import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
 import type { EmuLaunch, EmuSource } from '@digi/workbench-core/host/host.ts';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import type { ReloadReport } from '@digi/workbench-core/runtime/reload.ts';
-import type { FirmwareInfo, LoadOptions, RuntimeSnapshot } from '@digi/workbench-core/runtime/runtime.ts';
+import type { FirmwareInfo, LoadedResume, LoadOptions, RuntimeSnapshot } from '@digi/workbench-core/runtime/runtime.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { createRoot, createSignal, onCleanup } from 'solid-js';
@@ -15,6 +15,9 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { DSP_KEY } from '../src/dsp-core';
 import { createEmulatorActions } from '../src/emulator-actions';
 import { createEmulatorFirmware, type WorkspaceBoot } from '../src/emulator/firmware';
+import { createWorkspace } from '../src/workspace';
+import { createWorkspaces } from '../src/workspaces';
+import type { SavedWorkspace, WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 
 const device = registry.runtimeIds[0]!;
 const launch: EmuLaunch = { loaded: false, syx: null, runtime: null, card: null };
@@ -632,5 +635,238 @@ test('a cancel of the setup reaches the service refresh and stops the run before
   expect(refreshSignal?.aborted).toBe(true);
   await booted;
   await vi.waitFor(() => expect(jobs.busy('emulator')).toBe(false));
+  expect(installer.run).not.toHaveBeenCalled();
+});
+
+const coupled = (resume: Partial<LoadedResume>): FirmwareInfo => ({
+  runtime: {
+    patched: true,
+    resume: { hit: false, kind: null, token: null, reason: null, main: 'm'.repeat(64), core: 'core', ...resume },
+  },
+});
+const checkpointHit = { hit: true, kind: 'checkpoint', token: 'tok' } as const;
+const lines = (logInput: { mock: { calls: unknown[][] } }) =>
+  logInput.mock.calls
+    .map(([entry]) => (entry as { text?: string }).text)
+    .filter((t) => /checkpoint|Cold boot|boot cache/.test(t ?? ''));
+
+test('a workspace open restores its checkpoint by default and the Log says it; the Resume pref off boots and says why', async () => {
+  const { firmware, runtime, logWriter, storage } = mountFirmware();
+  runtime.firmwareInfo.mockResolvedValue(coupled(checkpointHit));
+  const facts = {
+    resume: {
+      overlay: 'c',
+      token: 'tok',
+      main: 'm'.repeat(64),
+      core: 'core',
+      savedMs: new Date(2026, 11, 2, 14, 30).getTime(),
+    },
+  };
+  const open = pin({ fresh: false, resume: () => facts });
+  expect(firmware.resumeOn()).toBe(true);
+  await firmware.bootWorkspace(open);
+  expect(runtime.loadPath).toHaveBeenLastCalledWith(
+    '/tmp/workspace.syx',
+    expect.not.objectContaining({ start: 'cold' }),
+  );
+  expect(lines(logWriter.logInput)).toEqual(['Resumed from checkpoint (saved 14:30)']);
+
+  firmware.chooseResume(false);
+  expect(storage.get('digikit.resumeCheckpoint')).toBe('off');
+  await firmware.reload('Reloaded at');
+  expect(runtime.loadPath).toHaveBeenLastCalledWith('/tmp/workspace.syx', expect.objectContaining({ start: 'cold' }));
+  expect(lines(logWriter.logInput).at(-1)).toBe('Cold boot: resume off');
+  firmware.chooseResume(true);
+  expect(storage.get('digikit.resumeCheckpoint')).toBe('on');
+});
+
+test('a card that named a checkpoint this load did not use drops the document record, and says why', async () => {
+  const { firmware, runtime, logWriter } = mountFirmware();
+  runtime.firmwareInfo.mockResolvedValue(coupled({ token: 'tok', reason: 'evicted' }));
+  const dropResume = vi.fn().mockResolvedValue(undefined);
+  await firmware.bootWorkspace(pin({ fresh: false, dropResume }));
+  expect(lines(logWriter.logInput)).toEqual(['Cold boot: checkpoint evicted']);
+  expect(dropResume).toHaveBeenCalledOnce();
+  dropResume.mockClear();
+  runtime.firmwareInfo.mockResolvedValue(coupled({ reason: 'no-token' }));
+  await firmware.reload('Reloaded at');
+  expect(dropResume, 'a card with no token has no record to drop').not.toHaveBeenCalled();
+});
+
+test('the Resume pref is read from the profile at the start', () => {
+  const { firmware } = mountFirmware({ 'digikit.resumeCheckpoint': 'off' });
+  expect(firmware.resumeOn()).toBe(false);
+});
+
+test('Cold boot boots the open workspace once; the next open restores again', async () => {
+  const { firmware, runtime, logWriter } = mountFirmware();
+  runtime.firmwareInfo.mockResolvedValue(coupled({ reason: 'no-token' }));
+  await firmware.coldBoot(); // no workspace open: nothing
+  expect(runtime.loadPath).not.toHaveBeenCalled();
+  await firmware.bootWorkspace(pin({ fresh: false }));
+  runtime.loadPath.mockClear();
+  await firmware.coldBoot();
+  expect(runtime.loadPath).toHaveBeenCalledExactlyOnceWith(
+    '/tmp/workspace.syx',
+    expect.objectContaining({ start: 'cold' }),
+  );
+  expect(lines(logWriter.logInput).at(-1)).toBe('Cold boot: resume off');
+  await firmware.reload('Reloaded at');
+  expect(runtime.loadPath).toHaveBeenLastCalledWith(
+    '/tmp/workspace.syx',
+    expect.not.objectContaining({ start: 'cold' }),
+  );
+  expect(lines(logWriter.logInput).at(-1)).toBe('Cold boot: no checkpoint');
+});
+
+test('a load that is no coupled pair says it cannot resume, and a plain boot logs no resume line', async () => {
+  const { firmware, runtime, logWriter } = mountFirmware();
+  await firmware.bootWorkspace(pin({ fresh: false }));
+  expect(lines(logWriter.logInput)).toEqual(['Cold boot: not supported on this device']);
+  logWriter.logInput.mockClear();
+  runtime.firmwareInfo.mockResolvedValue(coupled(checkpointHit));
+  await firmware.bootPath('/tmp/plain.syx', 'Loaded at');
+  expect(lines(logWriter.logInput)).toEqual([]);
+});
+
+test('a changed source file with a workspace driver and no workspace open starts no plain boot beside the workspace flow', async () => {
+  const driver = {
+    startup: vi.fn(async () => {}),
+    newFromFirmware: vi.fn(async () => true),
+    setRuntime: vi.fn(async () => {}),
+    setDsp: vi.fn(async () => {}),
+  };
+  const { firmware, host, runtime } = mountFirmware({}, undefined, undefined, { driver });
+  const path = '/tmp/watch.syx';
+  host.replies['emu.setSource'] = () => host.replies['emu.sourceInfo'];
+  host.replies['emu.sourceInfo'] = file(path);
+  await firmware.bootPath(path, 'Loaded at');
+  expect(runtime.loadPath).toHaveBeenCalledTimes(1);
+
+  host.replies['emu.sourceInfo'] = file(path, 2);
+  await firmware.pollSource();
+  await firmware.pollSource();
+  expect(runtime.loadPath).toHaveBeenCalledTimes(1);
+});
+
+test('Choose file issues one load: the watcher reads and reloads nothing while the boot owns the source file', async () => {
+  const path = '/tmp/chosen.syx';
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const installed: string[] = [];
+  const { firmware, host, runtime, installer, ticked } = mountFirmware();
+  runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: false, has_runtime: true } });
+  ticked.mockReturnValue(['test/module']);
+  installer.run.mockImplementation(async () => {
+    installed.push('install');
+    return { kind: 'done', ids: ['test/module'], lines: [] };
+  });
+  const sourceInfo = vi.fn(() => file(path, 9));
+  host.replies['emu.sourceInfo'] = sourceInfo;
+  host.replies['emu.setSource'] = async () => {
+    await gate;
+    return file(path, 1);
+  };
+  const checkpoint = vi.fn(async () => {});
+  const booted = firmware.bootWorkspace(pin({ path, checkpoint }));
+  // the 1 s watcher fires while the load is in flight, and again while the defaults go on
+  await firmware.pollSource();
+  expect(sourceInfo).not.toHaveBeenCalled();
+  release();
+  await vi.waitFor(() => expect(runtime.loadPath).toHaveBeenCalledTimes(1));
+  await firmware.pollSource();
+  expect(await booted).toBe(true);
+  await firmware.pollSource();
+
+  // the one running boot provisioned the fresh built card, once, and checkpointed it once
+  expect(runtime.loadPath).toHaveBeenCalledTimes(1);
+  expect(installed).toEqual(['install']);
+  expect(checkpoint).toHaveBeenCalledTimes(1);
+});
+
+test('one Choose file is one boot: the workspace owner starts it once, with the watcher running, and provisions the fresh built card once', async () => {
+  const path = '/tmp/chosen.syx';
+  const slot: SavedWorkspace = {
+    root: '/state/unsaved',
+    document: {
+      schema: 'dk.workspace/2',
+      name: 'Untitled Workspace',
+      id: 'slot',
+      firmware: { path, sha256: 'a'.repeat(64), device, runtime: true, dsp: false, imageSha256: null },
+      target: { kind: 'emulator' },
+      origin: 'built',
+      checkpoint: null,
+      attachments: [],
+    },
+  };
+  const checkpointed = { ...slot, document: { ...slot.document, checkpoint: 'c1' } } as SavedWorkspace;
+  const host = {
+    createUnsaved: vi.fn<WorkspaceHost['createUnsaved']>().mockResolvedValue(slot),
+    mount: vi.fn<WorkspaceHost['mount']>().mockResolvedValue([slot, '/private/card.img']),
+    release: vi.fn<WorkspaceHost['release']>().mockResolvedValue(undefined),
+    save: vi.fn<WorkspaceHost['save']>().mockResolvedValue(checkpointed),
+    preserve: vi.fn<WorkspaceHost['preserve']>().mockResolvedValue(undefined),
+    digest: vi.fn<WorkspaceHost['digest']>().mockResolvedValue('d1'),
+    track: vi.fn<WorkspaceHost['track']>().mockResolvedValue(undefined),
+    setTarget: vi.fn<WorkspaceHost['setTarget']>().mockResolvedValue(slot),
+    refollow: vi.fn<WorkspaceHost['refollow']>().mockResolvedValue(slot),
+    clearResume: vi.fn<WorkspaceHost['clearResume']>().mockResolvedValue(slot),
+    slotRoot: vi.fn<WorkspaceHost['slotRoot']>().mockResolvedValue('/state/unsaved'),
+  } as unknown as WorkspaceHost;
+  const workspaces = createWorkspaces({ storage: memoryKeyValue(), host });
+  let owner!: ReturnType<typeof createWorkspace>;
+  const driver = {
+    startup: async () => {},
+    newFromFirmware: (input: { path: string }) => owner.newFromFirmware(input),
+    setRuntime: async () => {},
+    setDsp: async () => {},
+  };
+  const mounted = mountFirmware({}, undefined, undefined, { driver });
+  const { firmware, runtime, installer, ticked } = mounted;
+  runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: false, has_runtime: true } });
+  ticked.mockReturnValue(['test/module']);
+  installer.run.mockResolvedValue({ kind: 'done', ids: ['test/module'], lines: [] });
+  const sourceInfo = vi.fn(() => file(path, 5));
+  mounted.host.replies['emu.sourceInfo'] = sourceInfo;
+  mounted.host.replies['emu.setSource'] = () => file(path, 1);
+  mounted.host.replies['emu.pickSyx'] = path;
+  owner = createRoot((dispose) => {
+    onTestFinished(dispose);
+    return createWorkspace({
+      host,
+      firmware,
+      workspaces,
+      jobs: mounted.jobs,
+      pickFirmware: async () => path,
+      selectEmulator: async () => {},
+      selectTarget: async () => {},
+      target: { current: () => ({ kind: 'emulator' }) as Target, device: () => undefined },
+      confirm: async () => true,
+      blocked: () => false,
+      openCapture: async () => {},
+      clearCapture: () => {},
+    });
+  });
+  // the 1 s watcher keeps running through the whole Choose file
+  const watcher = setInterval(() => void firmware.pollSource(), 1);
+  onTestFinished(() => clearInterval(watcher));
+
+  await firmware.openFirmware();
+  await vi.waitFor(() => expect(owner.card()).toBe('/private/card.img'));
+
+  // counted at the controller fake: one load for the Choose file, one install on the fresh built card, one checkpoint
+  expect(runtime.loadPath).toHaveBeenCalledTimes(1);
+  expect(installer.run).toHaveBeenCalledTimes(1);
+  expect(host.save).toHaveBeenCalledTimes(1);
+  expect(owner.error()).toBe('');
+});
+
+test('a refused load is an error of the workspace start, not a silent success that skips the defaults', async () => {
+  const { firmware, runtime, installer, ticked, callbacks } = mountFirmware();
+  runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: false, has_runtime: true } });
+  ticked.mockReturnValue(['test/module']);
+  runtime.loadPath.mockRejectedValueOnce(new Error('a job is running; wait for it before loading firmware'));
+  expect(await firmware.bootWorkspace(pin())).toBe(false);
+  expect(callbacks.setError).toHaveBeenLastCalledWith('a job is running; wait for it before loading firmware');
   expect(installer.run).not.toHaveBeenCalled();
 });

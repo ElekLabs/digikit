@@ -59,6 +59,19 @@ pub(super) struct Attachment {
     pub(super) name: String,
 }
 
+/// The running state a checkpoint saved with the card (`checkpoint` RPC of the controller): the next open of the same card restores it
+/// instead of booting. It belongs to the card overlay named by `overlay` (a later overlay-only save leaves it behind, unused), to the
+/// MAIN and the SHARC core it was made on, and carries the time it was saved for the Log.
+#[derive(Clone, Deserialize, Serialize, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Resume {
+    pub(super) overlay: Option<String>,
+    pub(super) token: String,
+    pub(super) main: String,
+    pub(super) core: String,
+    pub(super) saved_ms: u64,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Document {
@@ -71,6 +84,12 @@ pub(super) struct Document {
     #[serde(default)]
     pub(super) origin: Origin,
     pub(super) checkpoint: Option<String>,
+    /// SHA-256 of `card/base.img`, written once with it: the card's content identity (the mount key) never rehashes the image.
+    /// A document from before the field gets it when it is opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) base_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) resume: Option<Resume>,
     #[serde(default)]
     pub(super) attachments: Vec<Attachment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -87,6 +106,8 @@ impl Document {
             target: Target::Emulator,
             origin,
             checkpoint: None,
+            base_sha256: None,
+            resume: None,
             attachments: Vec::new(),
             dsp: None,
         }
@@ -116,6 +137,7 @@ impl Document {
                 .as_deref()
                 .is_some_and(|v| !hash(v))
             || doc.checkpoint.as_deref().is_some_and(|v| !hash(v))
+            || doc.base_sha256.as_deref().is_some_and(|v| !hash(v))
             || doc.dsp.as_ref().is_some_and(|v| !v.valid())
         {
             return Err("not a supported Workbench workspace".into());

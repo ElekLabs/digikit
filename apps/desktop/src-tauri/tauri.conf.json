@@ -20,7 +20,8 @@
         "height": 1000,
         "minWidth": 700,
         "minHeight": 600,
-        "dragDropEnabled": false
+        "dragDropEnabled": false,
+        "backgroundColor": "#100f15"
       }
     ],
     "security": {
