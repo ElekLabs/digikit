@@ -192,7 +192,8 @@ impl PanelLeds {
         w.raw(&self.data);
     }
 
-    pub fn snap_load(&mut self, r: &mut periph::snap::Reader) -> Result<(), String> {
+    /// Loads the state a snapshot of the older `LEDS` section holds: the same tables without the partly received record.
+    pub fn snap_load_tables(&mut self, r: &mut periph::snap::Reader) -> Result<(), String> {
         self.revision = r.u32()?;
         for led in 0..LED_COUNT {
             self.palette[led].copy_from_slice(r.raw(3)?);
@@ -201,13 +202,21 @@ impl PanelLeds {
             self.leds[led] = r.u8()?;
             self.rgb[led].copy_from_slice(r.raw(3)?);
         }
-        self.opcode = r.u8()?;
-        self.need = r.u8()?;
-        self.len = r.u8()?;
-        self.data.copy_from_slice(r.raw(9)?);
-        if self.len as usize > self.data.len() {
+        Ok(())
+    }
+
+    /// Loads the `LED2` section: the tables and the partly received record.
+    pub fn snap_load(&mut self, r: &mut periph::snap::Reader) -> Result<(), String> {
+        self.snap_load_tables(r)?;
+        let opcode = r.u8()?;
+        let need = r.u8()?;
+        let len = r.u8()?;
+        let data = r.raw(9)?;
+        if len as usize + need as usize > self.data.len() {
             return Err("snapshot panel record".into());
         }
+        (self.opcode, self.need, self.len) = (opcode, need, len);
+        self.data.copy_from_slice(data);
         Ok(())
     }
 
@@ -250,6 +259,47 @@ mod tests {
             q.leds[0x1a], 0x11,
             "the record split by the snapshot completes"
         );
+    }
+
+    #[test]
+    fn old_leds_section_loads_without_reading_the_next_section() {
+        let mut p = PanelLeds::default();
+        p.feed(&[0xb9, 0x19, 0x71]);
+        // The layout `LEDS` had before the partial record: the tables only.
+        let mut w = periph::snap::Writer::default();
+        w.tag("LEDS");
+        w.u32(p.revision);
+        for led in 0..LED_COUNT {
+            w.raw(&p.palette[led]);
+            w.raw(&p.state_palette[led]);
+            w.u8(p.states[led]);
+            w.u8(p.leds[led]);
+            w.raw(&p.rgb[led]);
+        }
+        w.tag("BUS_");
+        w.u64(7);
+        let bytes = w.buf;
+        let mut r = periph::snap::Reader::new(&bytes);
+        let mut q = PanelLeds::default();
+        assert!(r.tag_if("LEDS"));
+        q.snap_load_tables(&mut r).unwrap();
+        r.tag("BUS_").unwrap();
+        assert_eq!(r.u64().unwrap(), 7);
+        assert_eq!(q.leds_hex(), p.leds_hex());
+        q.feed(&[0xb9, 0x19, 0x71]);
+        assert_eq!(q.leds[0x19], 0x71, "the decoder is idle between records");
+    }
+
+    #[test]
+    fn corrupt_partial_record_is_rejected() {
+        let mut w = periph::snap::Writer::default();
+        PanelLeds::default().snap_save(&mut w);
+        let mut bytes = w.buf;
+        let n = bytes.len();
+        bytes[n - 11] = 5; // need
+        bytes[n - 10] = 8; // len
+        let mut q = PanelLeds::default();
+        assert!(q.snap_load(&mut periph::snap::Reader::new(&bytes)).is_err());
     }
 
     #[test]

@@ -4971,7 +4971,7 @@ impl Emulator {
         w.u8(c.last_exception.unwrap_or(0));
         w.bool(c.last_exception.is_some());
         self.bus.board.snap_save(&mut w)?;
-        w.tag("LEDS");
+        w.tag("LED2");
         self.panel_leds.snap_save(&mut w);
         w.tag("BUS_");
         w.u32(self.bus.current_pc);
@@ -5168,9 +5168,12 @@ impl Emulator {
         c.last_exception = r.bool()?.then_some(exc);
         c.last_unimplemented = None;
         self.bus.board.snap_load(&mut r)?;
-        // A ready snapshot of an acceptance directory predates the section: its LEDs stay as the decoder holds them.
-        if r.tag_if("LEDS") {
+        // `LEDS` is the layout before the partial record (kept for ready snapshots of acceptance directories);
+        // a snapshot with neither section leaves the LEDs as the decoder holds them.
+        if r.tag_if("LED2") {
             self.panel_leds.snap_load(&mut r)?;
+        } else if r.tag_if("LEDS") {
+            self.panel_leds.snap_load_tables(&mut r)?;
         }
         r.tag("BUS_")?;
         self.bus.current_pc = r.u32()?;
