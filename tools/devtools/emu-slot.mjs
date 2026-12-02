@@ -33,8 +33,8 @@ import { retryDecision } from '../nx/retry.mjs';
 import { MODE_CORES, RAMP_MS, budget, idleCores, reserve, workCores } from '../nx/resources.mjs';
 
 // Version of the ticket and holder files and of the admission rules. Bump it with any change a second copy of this file
-// would misread. Every ticket and holder file carries it.
-export const PROTOCOL_VERSION = 1;
+// would misread, and with any change to the admission rules. Every ticket and holder file carries it.
+export const PROTOCOL_VERSION = 2;
 
 const UNREADABLE_LOCK_MS = 10 * 60_000;
 const POLL_MS = 500;
@@ -678,25 +678,57 @@ export const redirectTarget = (own, main, env = process.env) => {
     return undefined;
   }
 };
-const redirect = (main) => {
-  console.error(
-    `emu-slot: the main worktree's copy has a higher protocol version; running ${main} (one code version per clone)`,
-  );
-  const child = spawn(process.execPath, [main, ...process.argv.slice(2)], {
-    stdio: 'inherit',
-    env: { ...process.env, DIGI_EMU_SLOT_SHIM: '1' },
-  });
-  for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => child.kill(signal));
-  child.on('error', (error) => {
-    console.error(`emu-slot: ${error.message}`);
-    process.exit(127);
-  });
-  child.on('close', (code, signal) => process.exit(code ?? 128 + (constants.signals[signal] ?? 0)));
+// Signals the wrapper passes on to its child.
+const FORWARDED = ['SIGTERM', 'SIGINT', 'SIGHUP'];
+
+// Whether `pid` has put anything in the queue directory: a ticket (waiting) or a holder file (admitted).
+const hasQueued = (dir, pid) => {
+  try {
+    return fs.readdirSync(dir).some((name) => name.startsWith(`wait-${pid}.`) || name === `holder-${pid}.json`);
+  } catch {
+    return false;
+  }
 };
+
+// Runs the main worktree's copy. Resolves false when it did not start (it could not be spawned, or it exited non-zero
+// before it queued anything, e.g. a parse error): the caller then runs its own copy. Otherwise the process exits with its status.
+const redirect = (main, dir) =>
+  new Promise((resolve) => {
+    console.error(
+      `emu-slot: the main worktree's copy has a higher protocol version; running ${main} (one code version per clone)`,
+    );
+    const child = spawn(process.execPath, [main, ...process.argv.slice(2)], {
+      stdio: 'inherit',
+      env: { ...process.env, DIGI_EMU_SLOT_SHIM: '1' },
+    });
+    let signalled = false;
+    let queued = false;
+    const poll = setInterval(() => {
+      queued ||= hasQueued(dir, child.pid);
+    }, 25);
+    for (const signal of FORWARDED)
+      process.on(signal, () => {
+        signalled = true;
+        child.kill(signal);
+      });
+    const fallback = (why) => {
+      clearInterval(poll);
+      console.error(`emu-slot: ${why}; running this copy instead`);
+      resolve(false);
+    };
+    child.on('error', (error) => fallback(error.message));
+    child.on('close', (code, signal) => {
+      clearInterval(poll);
+      queued ||= hasQueued(dir, child.pid);
+      if (code !== 0 && !queued && !signalled && signal === null)
+        return fallback(`the main copy exited ${code} before it queued`);
+      process.exit(code ?? 128 + (constants.signals[signal] ?? 0));
+    });
+  });
 
 const main = async () => {
   const other = redirectTarget(fileURLToPath(import.meta.url), mainCopy());
-  if (other) return redirect(other);
+  if (other && (await redirect(other, slotDir()))) return;
   const argv = process.argv.slice(2);
   const split = argv.indexOf('--');
   const cmd = split < 0 ? [] : argv.slice(split + 1);
@@ -711,8 +743,7 @@ const main = async () => {
     if (child) child.kill(signal);
     else process.exit(128 + constants.signals[signal]); // still waiting: no slot to release
   };
-  process.on('SIGTERM', () => forward('SIGTERM'));
-  process.on('SIGINT', () => forward('SIGINT'));
+  for (const signal of FORWARDED) process.on(signal, () => forward(signal));
   const enteredAt = Date.now();
   const target = process.env.NX_TASK_TARGET_PROJECT
     ? `${process.env.NX_TASK_TARGET_PROJECT}:${process.env.NX_TASK_TARGET_TARGET}`
@@ -733,7 +764,8 @@ const main = async () => {
   // load symptom that earns one rerun (tools/nx/retry.mjs).
   const attempt = (n) => {
     let tail = '';
-    child = spawn(cmd[0], cmd.slice(1), { stdio: ['inherit', 'pipe', 'pipe'] });
+    const { DIGI_EMU_SLOT_SHIM: _shim, ...env } = process.env; // the shim marker is for emu-slot only
+    child = spawn(cmd[0], cmd.slice(1), { stdio: ['inherit', 'pipe', 'pipe'], env });
     child.on('error', (error) => {
       console.error(`emu-slot: ${error.message}`);
       process.exit(127);
