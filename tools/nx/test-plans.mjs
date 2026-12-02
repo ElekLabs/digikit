@@ -2,7 +2,7 @@
 // against its first parent. A later change to the targets, the selection or the gate replays the same samples and diffs the files:
 // the selection of every sample must stay the same, or the difference must be explained.
 //
-//   node tools/nx/test-plans.mjs [--ref origin/main] [--count 8] [--jobs 8] [--out out/test-ledger/plans]
+//   node tools/nx/test-plans.mjs [--ref origin/main] [--count 8] [--jobs 8] [--out dist/test-ledger/plans]
 //   node tools/nx/test-plans.mjs --diff OLD_DIR NEW_DIR        compare two plan directories; exit 1 on a difference
 //
 // Each sample runs the CURRENT checkout's gate and project config, with no checkout, worktree or install: git plumbing builds two
@@ -153,7 +153,7 @@ const planOf = async (base, head, short, seed) => {
     DIGI_GATE_BASE: base,
     DIGI_GATE_HEAD: head,
     DIGI_ROTATION_SEED: seed,
-    DIGI_SUBSET_DIR: `out/test-ledger/scratch/${short}`,
+    DIGI_SUBSET_DIR: `dist/test-ledger/scratch/${short}`, // per worktree: out/ is shared by the lanes
   };
   const gate = await shAsync('node', ['tools/nx/gate.mjs', '--tier', 'merge', '--explain'], env);
   const out = `${gate.stdout}\n${gate.stderr}`;
@@ -198,13 +198,23 @@ const diffDirs = (a, b) => {
   return differs ? 1 : 0;
 };
 
+const USAGE = `usage: node tools/nx/test-plans.mjs [--ref origin/main] [--count 8] [--jobs 8] [--out dist/test-ledger/plans]
+       node tools/nx/test-plans.mjs --diff OLD_DIR NEW_DIR`;
+const KNOWN = new Set(['--ref', '--count', '--jobs', '--out', '--diff']);
+
 const main = async (argv) => {
+  // --help (or any unknown flag) prints usage and runs nothing: a run rewrites the plan directory
+  const unknown = argv.filter((a) => a.startsWith('-') && !KNOWN.has(a));
+  if (unknown.length) {
+    console.log(USAGE);
+    process.exit(unknown.every((a) => a === '--help' || a === '-h') ? 0 : 2);
+  }
   if (argv.includes('--diff')) {
     const at = argv.indexOf('--diff');
     process.exit(diffDirs(resolve(argv[at + 1]), resolve(argv[at + 2])));
   }
   const ref = flag(argv, '--ref', 'origin/main');
-  const out = resolve(ROOT, flag(argv, '--out', 'out/test-ledger/plans'));
+  const out = resolve(ROOT, flag(argv, '--out', 'dist/test-ledger/plans'));
   mkdirSync(out, { recursive: true });
   const list = samples(ref, Number(flag(argv, '--count', '8')));
   if (!list.length) throw new Error(`no merge commits on ${ref}`);
