@@ -185,8 +185,8 @@ const CRATE_TARGETS = {
 // The sources the daemon is built from (SOURCE_GLOBS of tools/devtools/emud_key.py, without the Python tools that run the build).
 // The store keys the binary by content; these inputs make a source edit select the task, and so every task that consumes the binary.
 // This is the one hand list, for the `daemons` target, whose Python recipe (emud_key.py SOURCE_GLOBS) hashes the same files: change both
-// together. `daemon-nodsp` does not use it: it builds one crate, so its inputs are the crate graph (`default`, `^default`) plus the
-// extra files in DAEMON_NODSP_EXTRA, checked against the files cargo read (`node tools/nx/cargo-depfiles.mjs`).
+// together. `daemon-nodsp` uses it too, with DAEMON_NODSP_EXTRA for the files outside the crates (checked against the files cargo read,
+// `node tools/nx/cargo-depfiles.mjs`).
 const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/Cargo.toml',
   '{workspaceRoot}/Cargo.lock',
@@ -278,16 +278,16 @@ const GATE = {
     },
     'daemon-nodsp': {
       executor: 'nx:run-commands',
-      cache: true,
+      cache: false, // like `daemons`: cargo decides (incremental), and the inputs leave plumbing out so a plumbing edit does not select the device tests
       parallelism: true,
       description:
         'Builds digi-emud without a SHARC core (the daemon of the devices with `[capabilities] dsp = "none"`, which boot cold) into dist/bin/digi-emud-nodsp: the binary the daemons target builds for them.',
       inputs: [
-        BUILD_SOURCES,
-        `^${BUILD_SOURCES}`,
+        ...DAEMON_BUILD_SOURCES,
+        ...DAEMON_PLUMBING,
         RUST_ENV_NPM,
         ...DAEMON_NODSP_EXTRA,
-        ...NOT_COMPILED,
+        '{workspaceRoot}/tools/devtools/emud-plumbing.json',
         RUST_PIN,
         '{workspaceRoot}/tools/devtools/emud_key.py',
         { env: 'DIGI_DAEMON_KEY' },
