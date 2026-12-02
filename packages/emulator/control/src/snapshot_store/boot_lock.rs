@@ -18,12 +18,12 @@ pub struct BootWait {
 }
 
 impl BootWait {
-    /// 250 ms polls; the deadline is `DIGI_SNAPSHOT_BOOT_WAIT_S` (default 120: about 3 cold boots of 31 s plus margin).
+    /// 250 ms polls; the deadline is `DIGI_SNAPSHOT_BOOT_WAIT_S` (default 600: cold boots took 85 to 117 s on a busy machine; a dead holder is found at once by its pid).
     pub fn from_env() -> Self {
         let secs = std::env::var("DIGI_SNAPSHOT_BOOT_WAIT_S")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
-            .unwrap_or(120);
+            .unwrap_or(600);
         Self {
             poll: Duration::from_millis(250),
             deadline: Duration::from_secs(secs),
