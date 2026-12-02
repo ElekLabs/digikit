@@ -19,6 +19,7 @@ const _: api::DkParamCoarseFn = crate::builder::dk_param_coarse;
 const _: api::DkParamSnapFn = crate::builder::dk_param_snap;
 const _: api::DkParamStepFn = crate::builder::dk_param_step;
 const _: api::DkParamFineFn = crate::builder::dk_param_fine;
+const _: api::DkParamPlainFn = crate::builder::dk_param_plain;
 const _: api::DkMachineTempoFn = crate::builder::dk_machine_tempo;
 const _: api::DkPageCanvasFn = crate::builder::dk_page_canvas;
 const _: api::DkPageBindFn = crate::builder::dk_page_bind;
@@ -26,7 +27,7 @@ const _: api::DkPageBindLocalFn = crate::builder::dk_page_bind_local;
 const _: api::DkPageBindStockFn = crate::builder::dk_page_bind_stock;
 
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 18] {
+pub fn exports() -> [(u32, *const u8); 19] {
     [
         (dkrt_svc_rt::name_hash("dk_param_get"), crate::fw::dk_param_get as *const u8),
         (dkrt_svc_rt::name_hash("dk_param_set"), crate::fw::dk_param_set as *const u8),
@@ -41,6 +42,7 @@ pub fn exports() -> [(u32, *const u8); 18] {
         (dkrt_svc_rt::name_hash("dk_param_snap"), crate::builder::dk_param_snap as *const u8),
         (dkrt_svc_rt::name_hash("dk_param_step"), crate::builder::dk_param_step as *const u8),
         (dkrt_svc_rt::name_hash("dk_param_fine"), crate::builder::dk_param_fine as *const u8),
+        (dkrt_svc_rt::name_hash("dk_param_plain"), crate::builder::dk_param_plain as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_tempo"), crate::builder::dk_machine_tempo as *const u8),
         (dkrt_svc_rt::name_hash("dk_page_canvas"), crate::builder::dk_page_canvas as *const u8),
         (dkrt_svc_rt::name_hash("dk_page_bind"), crate::builder::dk_page_bind as *const u8),

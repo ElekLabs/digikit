@@ -32,89 +32,131 @@
   },
   {
    "addend": 6,
-   "offset": 130,
+   "offset": 158,
    "section": ".text",
    "symbol": "pcs_site",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 148,
+   "offset": 168,
+   "section": ".text",
+   "symbol": "pcs_value_class",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 208,
+   "section": ".text",
+   "symbol": "pcs_table",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 300,
    "section": ".text",
    "symbol": "pts_key_down",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 162,
+   "offset": 314,
    "section": ".text",
    "symbol": "pts_value_class",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 188,
+   "offset": 340,
    "section": ".text",
    "symbol": "pts_table",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 250,
+   "offset": 402,
    "section": ".text",
    "symbol": "plock_stepped",
    "type": "cf.32"
   },
   {
    "addend": 38,
-   "offset": 256,
-   "section": ".text",
-   "symbol": "pts_site",
-   "type": "cf.32"
-  },
-  {
-   "addend": 6,
-   "offset": 268,
+   "offset": 408,
    "section": ".text",
    "symbol": "pts_site",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 274,
+   "offset": 422,
+   "section": ".text",
+   "symbol": "plock_plain",
+   "type": "cf.32"
+  },
+  {
+   "addend": 38,
+   "offset": 436,
+   "section": ".text",
+   "symbol": "pts_site",
+   "type": "cf.32"
+  },
+  {
+   "addend": 6,
+   "offset": 448,
+   "section": ".text",
+   "symbol": "pts_site",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 454,
    "section": ".text",
    "symbol": "plock_stepped",
    "type": "cf.32"
   },
   {
    "addend": 18,
-   "offset": 288,
+   "offset": 468,
    "section": ".text",
    "symbol": "pli_site",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 294,
+   "offset": 474,
    "section": ".text",
    "symbol": "plock_stepped",
    "type": "cf.32"
   },
   {
    "addend": 6,
-   "offset": 300,
+   "offset": 480,
    "section": ".text",
    "symbol": "pli_site",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 504,
+   "section": ".text",
+   "symbol": "plock_plain",
+   "type": "cf.32"
+  },
+  {
+   "addend": 6,
+   "offset": 522,
+   "section": ".text",
+   "symbol": "ptu_site",
    "type": "cf.32"
   }
  ],
  "sections": [
   {
    "align": 4,
-   "hex": "702cb082677470112f004eb900000000588f4a8067642f024eb900000000588f20404aa8003c67522002ed882202e589908143f900000000d3c02f2900102f29000c2f2900082f2f00182f2f001848680034206800404e90222f000cb0816c022001222f0010b0816f0220014fef0018720113c10000000060024e9320522f034ef9000000004e71702cb083677670112f004eb900000000588f4a8067662f034eb900000000588f20404aa8003c67542003ed882203e589908143f900000000d3c02f2900102f29000c2f2900082f2f00542f0448680034206800404e90222f000cb0816c022001222f0010b0816f0220014fef0018720113c1000000004ef9000000002f0341ef00304ef9000000004a3900000000660c4a2effdb660c4ef9000000004239000000004ef900000000",
+   "hex": "702cb082677470112f004eb900000000588f4a8067642f024eb900000000588f20404aa8003c67522002ed882202e589908143f900000000d3c02f2900102f29000c2f2900082f2f00182f2f001848680034206800404e90222f000cb0816c022001222f0010b0816f0220014fef0018720113c100000000601e4e932f002f2f00102f2f00102f024eba00184fef000c4a8166022017588f20522f034ef9000000002f2f00044eb900000000588f20404aa8003c6766222800380c81646b706c665a202f00042200ed88e589908143f900000000d3c02028003408c0001f2068004042a72f00220f2f2900102f29000c2f2900082f2f00202f2f00202f014e90222f000cb0816c022001222f0010b0816f0220014fef002072014e7572004e75702cb083677670112f004eb900000000588f4a8067662f034eb900000000588f20404aa8003c67542003ed882203e589908143f900000000d3c02f2900102f29000c2f2900082f2f00542f0448680034206800404e90222f000cb0816c022001222f0010b0816f0220014fef0018720113c1000000004ef9000000002f2f00482f042f034eb9000000004fef000c4a8167064ef9000000002f0341ef00304ef9000000004a3900000000660c4a2effdb660c4ef9000000004239000000004ef9000000002f022f0a4e932f002f2f00102f2f00102f024eb9000000004fef000c4a8166022017588f4ef900000000",
    "kind": "text",
    "name": ".text",
-   "size": 304
+   "size": 526
   },
   {
    "align": 4,
@@ -124,7 +166,7 @@
    "size": 4
   }
  ],
- "source_sha256": "f8bdde97a95835ed26d408fd8857d9c8656fcb41a8a44292aec0296eecc9880a",
+ "source_sha256": "fcdaf8d0f8df2b8da28f1acb4ba3ac9715aa0115b4e5a9e6c7c988c5e2f05cfa",
  "symbols": [
   {
    "global": false,
@@ -172,7 +214,13 @@
    "global": true,
    "name": "plock_lead_in_hook",
    "section": ".text",
-   "value": 272
+   "value": 452
+  },
+  {
+   "global": true,
+   "name": "plock_plain",
+   "section": ".text",
+   "value": 162
   },
   {
    "global": true,
@@ -184,7 +232,13 @@
    "global": true,
    "name": "plock_trk_step_hook",
    "section": ".text",
-   "value": 136
+   "value": 288
+  },
+  {
+   "global": true,
+   "name": "plock_turn_step_hook",
+   "section": ".text",
+   "value": 484
   },
   {
    "global": true,
@@ -209,14 +263,20 @@
    "name": "pts_value_class",
    "section": null,
    "value": 0
+  },
+  {
+   "global": true,
+   "name": "ptu_site",
+   "section": null,
+   "value": 0
   }
  ],
  "toolchain": {
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "99",
-  "isa_check": "37362768cbe1ea01d85b4337185b2c473f00c4abb457494f4193f004757eeaab",
+  "instructions_redecoded": "172",
+  "isa_check": "ceeed2e92192ab7c1af7b246ca99f28a39416df7a1fa440b9482065ab546223c",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

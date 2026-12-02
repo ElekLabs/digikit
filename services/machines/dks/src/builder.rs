@@ -134,6 +134,18 @@ pub unsafe extern "C" fn dk_param_step(prm: *mut u8, f: Option<api::ParamStepFn>
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_param_plain(prm: *mut u8, f: Option<api::ParamStepFn>, arg: *mut u8) {
+    crate::DK_SVC_OWNER.with(|m| {
+        m.builder().param_plain(
+            &ImportCore,
+            prm,
+            f.map_or(0, |f| f as usize as u32),
+            arg as usize as u32,
+        )
+    });
+}
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_param_fine(prm: *mut u8) {
     crate::DK_SVC_OWNER.with(|m| m.builder().param_fine(&ImportCore, prm));
 }

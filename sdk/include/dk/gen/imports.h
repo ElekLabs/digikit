@@ -316,6 +316,9 @@ void dk_param_step(dk_param *prm, dk_param_step_fn *fn, void *arg);
 /* A plain turn moves the parameter in fine steps of the raw value (1/256 of a unit) with the stock encoder acceleration of the TUNE knob, instead of whole units: a slow turn is fine, a fast one covers the range. P-locks and the LFO keep the fine value. A device without a TUNE row refuses the machine at the commit. Context: init. Since runtime 0.13.6. */
 void dk_param_fine(dk_param *prm);
 
+/* A plain turn (no FUNC; on the machine page, with a trig held or with TRK) calls `fn(arg, raw, delta)` for the parameter's new raw value instead of adding `delta` (the turn's raw delta after the encoder's acceleration); the result is clamped to the range. For a range with a part that only FUNC enters (bar lengths past a free range). Needs core/plock-class-step's plain-turn hooks (DT2 1.17); without them a plain turn adds and clamps. Device-test build. Context: init. Since runtime 0.13.7. */
+void dk_param_plain(dk_param *prm, dk_param_step_fn *fn, void *arg);
+
 /* The sequencer's current tempo in BPM x 120 (14400 is 120 BPM; 3600 .. 36000): the tempo the clock runs at (the project or pattern tempo, a temporary change, an external clock). 0 where the firmware word is not known. A machine that syncs its DSP to the tempo sends it with dk_dsp_link_page_word_set. Context: any. Since runtime 0.13.6. */
 uint32_t dk_machine_tempo(void);
 

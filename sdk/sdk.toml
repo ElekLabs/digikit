@@ -931,6 +931,16 @@ sig = "void (dk_param *prm)"
 doc = "A plain turn moves the parameter in fine steps of the raw value (1/256 of a unit) with the stock encoder acceleration of the TUNE knob, instead of whole units: a slow turn is fine, a fast one covers the range. P-locks and the LFO keep the fine value. A device without a TUNE row refuses the machine at the commit."
 
 [[import]]
+name = "dk_param_plain"
+service = "machines"
+provided = true
+wrapper = "builder"
+since = "0.13.7"
+context = "init"
+sig = "void (dk_param *prm, param_step_fn fn, void *arg)"
+doc = "A plain turn (no FUNC; on the machine page, with a trig held or with TRK) calls `fn(arg, raw, delta)` for the parameter's new raw value instead of adding `delta` (the turn's raw delta after the encoder's acceleration); the result is clamped to the range. For a range with a part that only FUNC enters (bar lengths past a free range). Needs core/plock-class-step's plain-turn hooks (DT2 1.17); without them a plain turn adds and clamps. Device-test build."
+
+[[import]]
 name = "dk_machine_tempo"
 service = "machines"
 provided = true

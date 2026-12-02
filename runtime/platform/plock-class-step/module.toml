@@ -36,7 +36,7 @@ pcs_site = "cf.param.site.lock_delta.step_call"
 
 [[object]]
 path = "build/plock-dt2.dko.json"
-sources = ["src/hook.s", "src/trk.s", "src/lead_in.s"]
+sources = ["src/hook.s", "src/trk.s", "src/lead_in.s", "src/turn.s"]
 place = "cf.expansion"
 devices = ["dt2"]
 
@@ -50,6 +50,7 @@ pts_value_class = "cf.param.fn.value_class"
 pts_table = "pf_table"
 pts_site = "cf.param.site.lock_set.range_call"
 pli_site = "cf.param.site.page_turn.lead_in"
+ptu_site = "cf.param.site.turn.step_call"
 
 [[op]]
 op = "hook"
@@ -84,3 +85,17 @@ devices = ["dt2"]
 
 [[claim]]
 resource = "cf.param.site.page_turn.lead_in"
+
+# The plain turn: a module parameter with a plain-turn function (dk_param_plain, core/services/machines; its class row has the mark "dkpl") gets the
+# module's value instead of the stock add and clamp, without FUNC on the page (this hook, SoundParameterSet +0x2c), with a trig held (hook.s) and with
+# TRK (trk.s). XFADE's SPD keeps a plain turn in its free range: only FUNC enters the bar lengths. See src/turn.s. DT2 only (the DN2 1.12 site is not
+# declared; there hook.s alone takes the trig-held plain turn).
+
+[[op]]
+op = "hook"
+hook = "cf.param.hook.turn_step"
+to = "plock_turn_step_hook"
+devices = ["dt2"]
+
+[[claim]]
+resource = "cf.param.site.turn.step_call"

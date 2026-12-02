@@ -284,6 +284,15 @@ impl Build {
         }
     }
 
+    /// `dk_param_plain`: the module's plain-turn function.
+    pub fn param_plain(&mut self, h: *mut u8, f: u32, arg: u32) {
+        if let Some(i) = find(&self.params, h) {
+            let s = &mut self.params[i].step;
+            s.pf = f;
+            s.parg = arg;
+        }
+    }
+
     /// `dk_param_fine`: the plain turn in fine steps.
     pub fn param_fine(&mut self, h: *mut u8) {
         if let Some(i) = find(&self.params, h) {

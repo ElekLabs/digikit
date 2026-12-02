@@ -6,7 +6,8 @@
 |
 | FUNC held (key 0x11), the code not 0x2c and a step function in the code's value-class row (+0x3c set): d0 = invoker(row + 0x34, value, delta, min, max,
 | default), as SoundParameterSet +0x2c and the trig-held hook (hook.s) do, then the store (site + 0x26). The class step moves one octave per event for
-| TUNE and stays inside the range at both ends. Otherwise the displaced instructions and the stock add and clamp (site + 6).
+| TUNE and stays inside the range at both ends. Otherwise a plain turn: `plock_plain` (hook.s) where the class takes plain turns, then the store; else
+| the displaced instructions and the stock add and clamp (site + 6).
     .text
     .even
     .globl plock_trk_step_hook
@@ -55,6 +56,14 @@ plock_trk_step_hook:
     move.b  %d1,plock_stepped       | a class step: the page turn re-arms the FUNC lead-in (lead_in.s)
     jmp     pts_site+0x26
 .Lstock:
+    move.l  0x48(%sp),-(%sp)        | a plain turn: the module's plain-turn function, where the class has one
+    move.l  %d4,-(%sp)
     move.l  %d3,-(%sp)
+    jsr     plock_plain
+    lea     12(%sp),%sp
+    tst.l   %d1
+    beq.s   1f
+    jmp     pts_site+0x26
+1:  move.l  %d3,-(%sp)
     lea     0x30(%sp),%a0
     jmp     pts_site+6

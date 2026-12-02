@@ -52,3 +52,27 @@ fn the_declarations_are_checked_against_the_range() {
     assert!(f.valid(min, max) && f.has_class());
     assert!(!STEP0.has_class());
 }
+
+#[test]
+fn a_plain_turn_without_a_function_adds_and_clamps_and_a_func_step_ignores_the_plain_bit() {
+    let mut p = STEP0;
+    p.pf = 0x4000_0000;
+    assert!(p.has_class() && p.has_function() && p.valid(0, 127 * 256));
+    let mut c = STEP0;
+    c.kind = KIND_COARSE;
+    c.coarse = 12 * 256;
+    unsafe {
+        *core::ptr::addr_of_mut!(STEPS[1]) = c;
+        assert_eq!(
+            invoke(1 | PLAIN_BIT, 64 * 256, 7, 0, 127 * 256),
+            64 * 256 + 7
+        );
+        assert_eq!(
+            invoke(1 | PLAIN_BIT, 127 * 256 - 3, 7, 0, 127 * 256),
+            127 * 256
+        );
+        assert_eq!(invoke(1, 64 * 256, 7, 0, 127 * 256), 76 * 256);
+        assert_eq!(invoke(MAX_PARAM as u32 | PLAIN_BIT, 5, 7, 0, 127 * 256), 5);
+        *core::ptr::addr_of_mut!(STEPS[1]) = STEP0;
+    }
+}

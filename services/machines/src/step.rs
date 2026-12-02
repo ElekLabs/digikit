@@ -1,4 +1,5 @@
-//! The FUNC step of a machine parameter (`dk_param_coarse`, `dk_param_snap`, `dk_param_step`) and its fine plain turn (`dk_param_fine`): what the builder keeps, what `apply`
+//! The FUNC step of a machine parameter (`dk_param_coarse`, `dk_param_snap`, `dk_param_step`), its fine plain turn (`dk_param_fine`) and its plain-turn function
+//! (`dk_param_plain`): what the builder keeps, what `apply`
 //! puts into the parameter's own value-class object, and the step the firmware's FUNC turn calls (docs/plans/machine-param-step-and-tempo.md section 1).
 //!
 //! A parameter code answers `cf.param.fn.value_class` with its template's class row (core/rows `pf_t2`), whose step function (`std::function` at +0x34) the FUNC turn calls
@@ -17,6 +18,12 @@ pub const KIND_SNAP: u8 = 2;
 /// `dk_param_step`: the module's function `f(arg, raw, delta)`.
 pub const KIND_FN: u8 = 3;
 
+/// The class row's second functor word (+0x38) of a parameter with a plain-turn function: core/plock-class-step's plain-turn hooks call the invoker for a plain
+/// turn only where they find it ("dkpl"; not a firmware address, so no stock functor holds it).
+pub const PLAIN_MARK: u32 = 0x646b_706c;
+/// Or-ed into the data word of the function object the plain-turn hooks pass to the invoker: a plain turn, not a FUNC step.
+pub const PLAIN_BIT: u32 = 0x8000_0000;
+
 /// The FUNC step and the plain turn of one parameter. Values are raw (unit * 256).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Step {
@@ -29,6 +36,9 @@ pub struct Step {
     /// `KIND_FN`: the module's function and its argument (addresses)
     pub f: u32,
     pub arg: u32,
+    /// `dk_param_plain`: the module's plain-turn function and its argument (addresses; 0: a plain turn adds and clamps)
+    pub pf: u32,
+    pub parg: u32,
 }
 
 pub const STEP0: Step = Step {
@@ -39,12 +49,19 @@ pub const STEP0: Step = Step {
     points: [0; SNAPS],
     f: 0,
     arg: 0,
+    pf: 0,
+    parg: 0,
 };
 
 impl Step {
-    /// The class row needs an object of the service: a FUNC step or the fine turn.
+    /// The class row needs an object of the service: a FUNC step, the fine turn or a plain-turn function.
     pub fn has_class(&self) -> bool {
-        self.kind != KIND_NONE || self.fine
+        self.kind != KIND_NONE || self.fine || self.pf != 0
+    }
+
+    /// The class row's step function is the service's invoker: a FUNC step or a plain-turn function.
+    pub fn has_function(&self) -> bool {
+        self.kind != KIND_NONE || self.pf != 0
     }
 
     /// The declaration is valid for the range `min ..= max` (raw): a coarse step of at least one unit and at most the span, snap points strictly ascending inside the range.
@@ -187,9 +204,9 @@ pub unsafe fn install(
                     }
                 }
             }
-            if step.kind != KIND_NONE {
+            if step.has_function() {
                 obj[0x34 / 4] = k as u32;
-                obj[0x38 / 4] = 0;
+                obj[0x38 / 4] = if step.pf != 0 { PLAIN_MARK } else { 0 };
                 obj[0x3c / 4] = manager;
                 obj[0x40 / 4] = invoke;
             }
@@ -232,15 +249,25 @@ pub unsafe fn apply_row(m: &impl dkrt_abi::mem::FwMem, inf: *const u32, k: usize
     );
 }
 
-/// The FUNC step of row `k` (the data word of its class's step function): the new raw value of `raw` turned by `delta`, clamped to `min ..= max`.
+/// The FUNC step of row `k` (the data word of its class's step function): the new raw value of `raw` turned by `delta`, clamped to `min ..= max`. With
+/// `PLAIN_BIT` in `k` (core/plock-class-step's plain-turn hooks) a plain turn: the module's plain-turn function, or the stock add.
 ///
 /// # Safety
-/// A `KIND_FN` step calls the module's function: the module is loaded while its row has a step (the unload clears it with `apply_row`).
+/// A `KIND_FN` step or a plain-turn function calls the module: the module is loaded while its row has one (the unload clears it with `apply_row`).
 pub unsafe fn invoke(k: u32, raw: i32, delta: i32, min: i32, max: i32) -> i32 {
+    let plain = k & PLAIN_BIT != 0;
+    let k = k & !PLAIN_BIT;
     if k as usize >= MAX_PARAM {
         return raw;
     }
     let s = *core::ptr::addr_of!(STEPS[k as usize]);
+    if plain {
+        if s.pf != 0 {
+            let f: unsafe extern "C" fn(u32, i32, i32) -> i32 = core::mem::transmute(s.pf as usize);
+            return f(s.parg, raw, delta).clamp(min, max);
+        }
+        return raw.saturating_add(delta).clamp(min, max);
+    }
     if s.kind == KIND_FN && s.f != 0 {
         let f: unsafe extern "C" fn(u32, i32, i32) -> i32 = core::mem::transmute(s.f as usize);
         return f(s.arg, raw, delta).clamp(min, max);

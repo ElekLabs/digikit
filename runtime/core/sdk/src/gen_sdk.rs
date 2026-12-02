@@ -625,7 +625,7 @@ pub mod api {
     pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 
     /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-    pub const IMPORT_NAMES: [&str; 148] = [
+    pub const IMPORT_NAMES: [&str; 149] = [
         "memcpy",
         "memset",
         "memcmp",
@@ -706,6 +706,7 @@ pub mod api {
         "dk_param_snap",
         "dk_param_step",
         "dk_param_fine",
+        "dk_param_plain",
         "dk_machine_tempo",
         "dk_page_canvas",
         "dk_page_bind",
@@ -850,7 +851,7 @@ pub mod api {
     ];
 
     /// The imports a service file provides (`provided = true`): (service, import name), in order.
-    pub const PROVIDED: [(&str, &str); 35] = [
+    pub const PROVIDED: [(&str, &str); 36] = [
         ("project", "dk_project_current"),
         ("project", "dk_project_status"),
         ("machines", "dk_param_get"),
@@ -869,6 +870,7 @@ pub mod api {
         ("machines", "dk_param_snap"),
         ("machines", "dk_param_step"),
         ("machines", "dk_param_fine"),
+        ("machines", "dk_param_plain"),
         ("machines", "dk_machine_tempo"),
         ("machines", "dk_page_canvas"),
         ("machines", "dk_page_bind"),
@@ -1097,6 +1099,9 @@ pub mod api {
 
     /// `dk_param_fine`: A plain turn moves the parameter in fine steps of the raw value (1/256 of a unit) with the stock encoder acceleration of the TUNE knob, instead of whole units: a slow turn is fine, a fast one covers the range. P-locks and the LFO keep the fine value. A device without a TUNE row refuses the machine at the commit.
     pub type DkParamFineFn = unsafe extern "C" fn(prm: *mut u8);
+
+    /// `dk_param_plain`: A plain turn (no FUNC; on the machine page, with a trig held or with TRK) calls `fn(arg, raw, delta)` for the parameter's new raw value instead of adding `delta` (the turn's raw delta after the encoder's acceleration); the result is clamped to the range. For a range with a part that only FUNC enters (bar lengths past a free range). Needs core/plock-class-step's plain-turn hooks (DT2 1.17); without them a plain turn adds and clamps. Device-test build.
+    pub type DkParamPlainFn = unsafe extern "C" fn(prm: *mut u8, r#fn: Option<ParamStepFn>, arg: *mut u8);
 
     /// `dk_machine_tempo`: The sequencer's current tempo in BPM x 120 (14400 is 120 BPM; 3600 .. 36000): the tempo the clock runs at (the project or pattern tempo, a temporary change, an external clock). 0 where the firmware word is not known. A machine that syncs its DSP to the tempo sends it with dk_dsp_link_page_word_set.
     pub type DkMachineTempoFn = unsafe extern "C" fn() -> u32;

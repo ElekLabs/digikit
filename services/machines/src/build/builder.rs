@@ -87,6 +87,11 @@ impl Builder {
             self.build.param_step(prm, f, arg);
         }
     }
+    pub unsafe fn param_plain<C: CoreApi>(&mut self, core: &C, prm: *mut u8, f: u32, arg: u32) {
+        if self.build.gate.open_any(core) {
+            self.build.param_plain(prm, f, arg);
+        }
+    }
     pub unsafe fn param_fine<C: CoreApi>(&mut self, core: &C, prm: *mut u8) {
         if self.build.gate.open_any(core) {
             self.build.param_fine(prm);

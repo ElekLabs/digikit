@@ -1447,6 +1447,16 @@ mark = "D"
 rule = "fw/param:cf_func"
 
 [[anchor]]
+name = "cf.param.site.turn.step_call"
+cpu = "cf"
+kind = "code"
+addr = 0x4003baf8
+len = 6
+sha256 = "f4a4df8f7494c1d30a7243d23509d9a4cf5e405d357a3dc3b0aa43d4869fa951"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
 name = "cf.param.sites.descriptor_table.bound.0"
 cpu = "cf"
 kind = "code"
@@ -5243,6 +5253,12 @@ clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 [[hook]]
 name = "cf.param.hook.page_turn_lead_in"
 site = "cf.param.site.page_turn.lead_in"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.param.hook.turn_step"
+site = "cf.param.site.turn.step_call"
 mode = "replace"
 clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 
