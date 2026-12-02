@@ -1600,3 +1600,57 @@ fn a_loaded_page_row_names_its_page_and_title_as_string_representations() {
     }
     assert_eq!(with_rows, 1, "one device has page rows");
 }
+
+/// A service stop frees the service's buffers: after it no word of the firmware's memory points into the owner, though a machine row is still held as a MISSING placeholder (a
+/// plain unload with the number in the sticky map). The table rewrites the held rows when it removes the service (`remove_owner`).
+#[test]
+fn a_service_stop_leaves_no_row_pointing_into_the_service_with_a_missing_row_held() {
+    use dkrt_test_support::contract::locked;
+    let _g = locked();
+    for dev in dkrt_abi::profiles::ALL
+        .iter()
+        .filter(|p| p.has_dsp)
+        .map(|p| p.id)
+    {
+        let f = fixture(dev);
+        let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
+        assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
+        l.unload(0);
+        assert_eq!(missing_row(&l.core), (true, true, true), "dev {dev}: held");
+        let (lo, hi) = l
+            .driver
+            .owner_range()
+            .map(|(lo, hi)| (lo as u32, hi as u32))
+            .expect("the owner");
+        let points_in = |core: &FakeCore| -> Vec<u32> {
+            core.mem
+                .borrow()
+                .iter()
+                .filter(|(_, v)| **v >= lo && **v < hi)
+                .map(|(a, _)| *a)
+                .collect()
+        };
+        assert!(
+            !points_in(&l.core).is_empty(),
+            "dev {dev}: the placeholder points into the service before the stop"
+        );
+        // the device with page rows: the free page rows' name and title are strings of the service too, and the sweep below covers them
+        if unsafe { dkrt_abi::mem::iw(dkrt_svc_rows::rows_info(&l.core), w::PG_ROWS) } != 0 {
+            let name = l.core.rd(0x60_0000);
+            assert!(
+                name >= lo && name < hi,
+                "dev {dev}: a page row names into the service"
+            );
+        }
+        Provider::stop(&mut Machines::new(), &l.core);
+        l.core
+            .tables()
+            .vacate(dkrt_test_support::SERVICE_PACKAGE, true);
+        assert_eq!(
+            points_in(&l.core),
+            Vec::<u32>::new(),
+            "dev {dev}: no firmware word points into the service after the stop"
+        );
+        assert!(missing_row(&l.core).2, "dev {dev}: the number is held");
+    }
+}
