@@ -129,6 +129,20 @@ at a quarter of the speed the last hat of the test break counts as one more onse
 while the grid is slower than the head; above 8 frames a sample (pitched up 3 octaves) the detector cannot keep ahead and the search
 works alone.
 
+Envelope gain, an audition build (`XFADE_ENV` in `src/dsp/env.inc`, off: the main build is the same bytes as without it). With it
+the head's level follows the level at the grid (review item 3 of `out/runs/xfade-stretch-review`): a tail fades over the stretched
+time instead of stepping at each splice. It changes the character: tails scale with time, and a slowed sample's room is lifted
+by up to 12 dB. The head, the grid and a splice's new head each keep a level window (mean |x| of the last 24 hops of 64 frames,
+8 points a hop, cut at the last onset); the gain is grid level / head level within 1/4 .. 4, none inside 1 dB or for cursors
+within 128 frames, one-sided (a head ahead of the grid is only lifted, one behind only lowered), 1 at an onset and during a wrap,
+half way to its target a block, as a ramp in the block's gain ramp. Forward only: REV and REV.L are unchanged. The model is
+`stretch(..., opts=dict(env=True))`; the rig proved the build equal to it bit for bit on 10 cases, which are not in the tree (they
+fail on the main build): `out/runs/xfade-stretch-v3/env/rig_env.py` writes them. Model, envelope error off > on in dB rms: the
+break at SPEED -8, -16, -32, +16, +32: 1.5 > 1.0, 2.1 > 1.2, 2.6 > 1.6, 2.4 > 1.9, 3.8 > 2.2 (attacks unchanged); bass 0.9 > 0.8
+at -16, 1.0 > 0.7 at +32; pluck, chord unchanged, pad 1.3 > 1.4, voice 0.4 > 0.5. Cost: the worst block 10556 (10542), a
+voice's state 2312 bytes (1280). To build it: uncomment the define, `mise run module:pack -- jrs/xfade --device dt2 -o FILE`,
+comment it again. The file has the module's id, so it takes the main build's place.
+
 ## SAMP
 
 Knob D is the track's stock SAMP, as on the stock ONESHOT machine (manual 9.7, 9.7.1, 13.6.1): both canvas pages bind it with

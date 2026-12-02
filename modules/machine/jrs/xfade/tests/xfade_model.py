@@ -244,6 +244,24 @@ CLASSES = (
     (F32(-1), 1024, f32_bits(0x3FB851EC)),  # 1.44
 )
 WRAP_LIFT = f32_bits(0x3F947AE1)  # 1.16: a loop's wrap
+# The envelope gain (the XFADE_ENV build of src/dsp/xfade.s; `opts` env): a level window is the last EV_RING hops of EV_HOP frames
+# behind a cursor, a hop the sum of |x| over EV_PTS points EV_GAP frames apart.
+EV_HOP, EV_PTS, EV_GAP, EV_RING = 64, 8, 8, 24
+EV_HOPS = 3  # hops a window follows its cursor by in a block
+EV_FILL = 8  # hops a block of a starting splice's window
+EV_JUMP = 512  # frames behind its cursor (or any before it) at which a window starts over
+EV_NEAR, EV_FULL = 128, 256  # no gain for cursors within EV_NEAR frames, all of it from EV_FULL more
+STOCK_GAIN_32 = f32_bits(0x3C4F1AA0)  # the stock gain / 32
+
+
+def ev_recip(den):
+    """1 / den as the DSP has it (den > 0): the mantissa m in [1, 2), y = 24/17 - 8/17 m, two Newton steps, times 2^-exponent."""
+    bits = int(F32(den).view(np.uint32))
+    m = f32_bits((bits & 0x007FFFFF) | 0x3F800000)
+    y = F32(f32_bits(0x3FB4B4B5) - F32(m * f32_bits(0x3EF0F0F1)))
+    for _ in range(2):
+        y = F32(y * F32(F32(2) - F32(m * y)))
+    return F32(y * f32_bits((254 - (bits >> 23)) << 23))
 
 
 def wrap_samples(xfd):
@@ -303,8 +321,19 @@ def stretch(
       (the block ramps down) and wraps in a loop.
     Read cursors are clamped to [lo, hi - 1] in a one-shot and to the sample in a loop. Times the stock gain. `splices` collects
     (sample, kind, the head's index, t's index, L) of each splice start and (sample, "onset" or "slow", index) of each onset.
-    `right` returns the right output (the same cursors on `plane_r`)."""
-    o = dict(onsets=True, classes=CLASSES, slow=True, rev=True, noself=True)
+    `right` returns the right output (the same cursors on `plane_r`).
+    `opts` env (the XFADE_ENV build; off: the main build): the head's level follows the grid's, so a tail fades over the stretched
+    time. Forward only (in reverse the gain is 1). Each block that is not a search's, before its samples: the head, the grid and a
+    splice's t each keep a level window (EV_*: it follows its cursor by whole hops, starts over when the cursor jumps, and from
+    the hop that holds the last onset P); a splice that ended gives t's window to the head; a splice that starts fills t's window
+    with the hops behind t, back to P at most, the oldest first, EV_FILL a block (it follows t after that). Level = the window's mean + 32 a point. Target = grid level / head level (the
+    head's fading to t's with the splice's samples), within 1/4 .. 4, 1 inside 0.89 .. 1.12, scaled by the cursors' distance
+    (EV_NEAR, EV_FULL), and one-sided: a head ahead of the grid is only lifted, one behind only lowered. 1 during a wrap (WSYNC),
+    an onset's splice or with an empty window. The gain moves half way to the target a block (to 1 at once in the block a sync
+    point is taken: P moved), as a ramp in the block's gain ramp."""
+    o = dict(
+        onsets=True, classes=CLASSES, slow=True, rev=True, noself=True, env=False
+    )
     o.update(opts or {})
     frames = len(plane)
     x = np.asarray(plane).astype(np.int64)
@@ -339,6 +368,29 @@ def stretch(
     lw = wrap_samples(xfd)
     lwsh = 17 - lw.bit_length()  # arh >> lwsh: lw samples of head frames
     ending = None
+    # the envelope gain: the windows [next hop, hops, sum, ring] of the head, the grid and t; the gain - 1 at the block's end and
+    # start; the P the windows last saw; a splice ended
+    ev = {c: [0, 0, 0, [0] * EV_RING] for c in "hgt"}
+    egx = egx0 = F32(0)
+    evp, moved, fill = 0, False, 0
+
+    def ev_hop(c, base):
+        at = base + EV_GAP * np.arange(EV_PTS)
+        a = (int(np.sum(np.abs(x[at]))) + int(np.sum(np.abs(xr[at])))) >> 1
+        w = ev[c]
+        slot = w[1] % EV_RING
+        if w[1] >= EV_RING:
+            w[2] -= w[3][slot]
+        w[3][slot] = a
+        w[2] += a
+        w[1] += 1
+        if w[1] >= 2 * EV_RING:
+            w[1] -= EV_RING
+
+    def ev_level(c):
+        """A window's hops and its level times them: the sum + 32 a point."""
+        nc = min(ev[c][1], EV_RING)
+        return F32(nc), F32(ev[c][2] + (nc << 8))
 
     def clampi(i):
         return min(max(i, clo), chi)
@@ -728,6 +780,66 @@ def stretch(
                     env = max(e, env - (env >> 4))
                     enva = max(a, enva - (enva >> 4))
                 scan += d * HOP
+        # the envelope gain
+        if o["env"] and d < 0:
+            egx = F32(0)
+        elif o["env"] and not coarse:
+            if moved:
+                ev["h"] = [ev["t"][0], ev["t"][1], ev["t"][2], list(ev["t"][3])]
+                moved, fill = False, 0
+            cur = dict(h=h >> 16, g=g >> 16, t=t >> 16)
+            if n == 1:
+                ev["t"][:3] = [cur["t"], 0, 0]
+                k = min(EV_RING, cur["t"] // EV_HOP)
+                if cur["t"] >= P:
+                    k = min(k, (cur["t"] - P) // EV_HOP)
+                fill = k
+            filling = n and fill
+            if filling:
+                for j in range(fill, max(fill - EV_FILL, 0), -1):
+                    ev_hop("t", ev["t"][0] - j * EV_HOP)
+                fill = max(fill - EV_FILL, 0)
+            for c in "hgt" if n and not filling else "hg":
+                w, f = ev[c], cur[c]
+                if not 0 <= f - w[0] < EV_JUMP:
+                    w[:3] = [f, 0, 0]
+                    continue
+                for _ in range(EV_HOPS):
+                    if f - w[0] < EV_HOP:
+                        break
+                    base = w[0]
+                    w[0] += EV_HOP
+                    if 0 <= P - base < EV_HOP:
+                        w[1] = w[2] = 0  # the hop with the last onset starts the window
+                    ev_hop(c, base)
+            xg = F32(0)
+            sync, evp = P != evp, P
+            if sync:
+                egx = xg
+            else:
+                if not wsync and ev["h"][1] and ev["g"][1] and not (n and L <= SYNC):
+                    (nh, ah), (ng, ag) = ev_level("h"), ev_level("g")
+                    num, den = F32(ag * nh), F32(ah * ng)
+                    if n and ev["t"][1]:
+                        nt, at_ = ev_level("t")
+                        num = F32(num * nt)
+                        a_, b_ = F32(ah * nt), F32(at_ * nh)
+                        wl = F32(F32(n) * inv)
+                        den = F32(F32(a_ + F32(F32(b_ - a_) * wl)) * ng)
+                    tgt = F32(num * ev_recip(den))
+                    tgt = min(max(tgt, F32(0.25)), F32(4))
+                    xg = F32(tgt - F32(1))
+                    if f32_bits(0x3F63D70A) < tgt < f32_bits(0x3F8F5C29):
+                        xg = F32(0)
+                    ahead = cur["h"] - cur["g"]  # in a loop the short way round
+                    if ahead > wrap >> 1:
+                        ahead -= wrap
+                    if ahead < -(wrap >> 1):
+                        ahead += wrap
+                    near = min(max(abs(ahead) - EV_NEAR, 0), EV_FULL)
+                    xg = F32(xg * F32(near / EV_FULL))
+                    xg = max(xg, F32(0)) if ahead > 0 else min(xg, F32(0))
+                egx = F32(egx + F32(F32(xg - egx) * F32(0.5)))
         # 32 samples
         hs, ts_, ws = (np.zeros(32, np.int64) for _ in range(3))
         count = 32
@@ -740,6 +852,7 @@ def stretch(
                 n += 1
                 if n > L:
                     h, n = t, 0
+                    moved = True
                 else:
                     h = (clampi((h + rh) >> 16) << 16) | ((h + rh) & 0xFFFF)
             else:
@@ -797,6 +910,15 @@ def stretch(
         blk = np.zeros(32, np.float32)
         blk[:count] = y
         gain, step = STOCK_GAIN, STOCK_STEP if ending == b else F32(0)
+        if o["env"]:
+            e0 = F32(egx0 + F32(1))
+            gain = F32(STOCK_GAIN * e0)
+            step = (
+                F32(STOCK_STEP * e0)
+                if ending == b
+                else F32(F32(egx0 - egx) * STOCK_GAIN_32)
+            )
+            egx0 = egx
         for i in range(32):
             blk[i] = F32(blk[i] * gain)
             gain = F32(gain - step)

@@ -53,6 +53,7 @@
 #include "dk_para.inc"
 #include "stock_sample.inc"
 #include "speed.inc"
+#include "env.inc"
 
 // Voice state word indices (DM(n, I3) with I3 = the state), as in the layout comment above.
 #define XFADE_ST_START 0
@@ -150,13 +151,48 @@
 #define XFADE_ST_SWAIT 86
 #define XFADE_ST_PERC 87
 #define XFADE_ST_RING 88
-#define XFADE_ST_WORDS 104
 // Byte offsets of the state words that the kernels take as pointers (4 bytes for each word).
 #define XFADE_ST_BASE_L_BYTES 28
 #define XFADE_ST_GAIN_START_BYTES 36
 #define XFADE_ST_OUT_L_BYTES 64
+#ifndef XFADE_ENV
+#define XFADE_ST_WORDS 104
 #define XFADE_ST_BYTES 416
 #define XFADE_ST_BYTES2 832
+#endif
+#ifdef XFADE_ENV
+// The envelope gain (src/dsp/env.inc; the model's `env`): three level windows of 27 words (the next hop's frame, the hops, their sum,
+// 24 slots) for the head, the grid and a splice's t; the gain - 1 at the block's end and at its start; the last onset the gain
+// saw; not 0 when a splice ended (t's window is the head's); the hops t's window still fills.
+#define XFADE_ST_EV_H 104
+#define XFADE_ST_EV_HC 105
+#define XFADE_ST_EV_HS 106
+#define XFADE_ST_EV_G 131
+#define XFADE_ST_EV_GC 132
+#define XFADE_ST_EV_GS 133
+#define XFADE_ST_EV_T 158
+#define XFADE_ST_EV_TC 159
+#define XFADE_ST_EV_TS 160
+#define XFADE_ST_EV_EG 185
+#define XFADE_ST_EV_EG0 186
+#define XFADE_ST_EV_P 187
+#define XFADE_ST_EV_MOVE 188
+#define XFADE_ST_EV_FILL 189
+#define XFADE_EV_WIN 27
+#define XFADE_EV_RING 24
+#define XFADE_EV_RING2 48
+#define XFADE_EV_HOP 64
+#define XFADE_EV_PTS 8
+#define XFADE_EV_GAP 8
+#define XFADE_EV_HOPS 3
+#define XFADE_EV_FILLS 8
+#define XFADE_EV_JUMP 512
+#define XFADE_EV_NEAR 128
+#define XFADE_EV_FULL 256
+#define XFADE_ST_WORDS 190
+#define XFADE_ST_BYTES 760
+#define XFADE_ST_BYTES2 1520
+#endif
 
 // PARA (core/voice-pool, the device-test build: sdk/dsp/contract/dk_para.inc). A voice's state is three blocks of XFADE_ST_BYTES (the
 // first note, then two playheads of the second note: one sounds, the other fades out in the block a new second note takes its place),
@@ -164,6 +200,7 @@
 // of a block: 69 = 1 in a second note's playhead (no playhead store, no offer), 70 and 71 the dk_voice_in and the parameter words of the
 // block (the second note reads them: the dispatch calls it right after the render), 72 the playhead's gain at the end of the last block,
 // 73 = 1 while it sounds.
+#ifndef XFADE_ENV
 #define XFADE_N2_CTL 312
 #define XFADE_N2_GEN 312
 #define XFADE_N2_CUR 313
@@ -176,6 +213,21 @@
 #define XFADE_N2_LIVE0 177
 #define XFADE_N2_LIVE1 281
 #define XFADE_VOICE_BYTES 1280
+#endif
+#ifdef XFADE_ENV
+#define XFADE_N2_CTL 570
+#define XFADE_N2_GEN 570
+#define XFADE_N2_CUR 571
+#define XFADE_N2_FADE 572
+#define XFADE_N2_CALLED 573
+#define XFADE_N2_PREV 574
+#define XFADE_N2_RET 575
+#define XFADE_N2_TGT 576
+#define XFADE_N2_PITCH 577
+#define XFADE_N2_LIVE0 263
+#define XFADE_N2_LIVE1 453
+#define XFADE_VOICE_BYTES 2312
+#endif
 
 // Time stretch (SPEED not 0; README "Time stretch", the model is tests/xfade_model.py `stretch`, which this follows step by step). The grid
 // cursor and the read head that splices back to it are after capicola's Granule (github.com/heavylight-industries/capicola, lib/Granule.h,
@@ -199,6 +251,11 @@
 //     with the power lift 1 + lift (1 - w) w of that class. The searches read the mean of the two planes. A search that finds the
 //     head itself starts no splice.
 // The work words of one block (not kept between blocks) are in _xfade_wv and _xfade_ws.
+//
+// XFADE_ENV (src/dsp/env.inc; off in the main build, which is the same bytes as without it): the envelope gain. The head's level
+// follows the level at the grid, so a tail fades over the stretched time instead of in steps at the splices. It changes the
+// character (tails scale with time; a slowed sample's room is lifted up to 12 dB). Forward only. See _xfade_st_go; the gain is
+// a ramp in the block's gain ramp (_xfade_render_unforced). A voice's state grows by 86 words a block.
 #define XFADE_DRIFT 1024
 #define XFADE_HOLD 64
 #define XFADE_GUARD 512
@@ -2291,6 +2348,279 @@ _xfade_dt_endm:
 _xfade_dt_done:
     DM(XFADE_ST_SCAN, I3) = R7;
 _xfade_st_go:
+#ifdef XFADE_ENV
+    // ---- The envelope gain (the model's `env`), forward only, not in a search's block (the gain holds). The head, the grid and a
+    // splice's t each keep a level window: the sums of |x| of the last 24 hops of 64 frames behind the cursor. Level = the
+    // window's mean + 32 a point. The gain's target is grid level / head level (the head's fading to t's with the splice's
+    // samples), within 1/4 .. 4, 1 inside 0.89 .. 1.12, scaled by the cursors' distance (none within 128 frames, all from 384) and
+    // one-sided: a head ahead of the grid is only lifted, one behind only lowered. 1 during a wrap, an onset's splice or with an
+    // empty window. The gain moves half way to the target a block; to 1 at once in the block a sync point is taken (P moved).
+    R12 = 0;
+    R15 = DM(XFADE_ST_RATE, I3);
+    R15 = PASS R15;
+    IF LT JUMP _xfade_ev_set;
+    R0 = DM(_xfade_wv + XW_COARSE);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_ev_out;
+    R0 = DM(XFADE_ST_EV_MOVE, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_ev_kept;
+    DM(XFADE_ST_EV_MOVE, I3) = R12;        // a splice ended: t's window is the head's
+    DM(XFADE_ST_EV_FILL, I3) = R12;
+    R4 = XFADE_ST_EV_T;
+    R6 = XFADE_ST_EV_H;
+    R13 = XFADE_EV_WIN;
+_xfade_ev_copy:
+    M4 = R4;
+    R0 = DM(M4, I3);
+    M4 = R6;
+    DM(M4, I3) = R0;
+    R4 = R4 + 1;
+    R6 = R6 + 1;
+    R13 = R13 - 1;
+    IF NE JUMP _xfade_ev_copy;
+_xfade_ev_kept:
+    R8 = DM(XFADE_ST_P, I3);
+    R10 = DM(XFADE_ST_T_IDX, I3);
+    R13 = 2;                              // the windows that follow: the head's, the grid's
+    R0 = DM(XFADE_ST_SPL, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_ev_follow;
+    R13 = 3;                              // and t's
+    R4 = 1;
+    COMP(R0, R4);
+    IF NE JUMP _xfade_ev_filling;
+    // a splice starts: t's window is the hops behind t, 24 at most, back to the last onset and the sample's start
+    R0 = 0;
+    DM(XFADE_ST_EV_T, I3) = R10;
+    DM(XFADE_ST_EV_TC, I3) = R0;
+    DM(XFADE_ST_EV_TS, I3) = R0;
+    R3 = LSHIFT R10 BY -6;
+    R6 = XFADE_EV_RING;
+    R3 = MIN(R3, R6);
+    R0 = R10 - R8;
+    R6 = LSHIFT R0 BY -6;
+    R0 = PASS R0;
+    IF LT R6 = PASS R3;
+    R3 = MIN(R3, R6);
+    DM(XFADE_ST_EV_FILL, I3) = R3;
+_xfade_ev_filling:
+    // the oldest first, 8 a block; the window follows t once they are in
+    R3 = DM(XFADE_ST_EV_FILL, I3);
+    R3 = PASS R3;
+    IF EQ JUMP _xfade_ev_follow;
+    R13 = 2;
+    R0 = LSHIFT R3 BY 6;
+    R7 = DM(XFADE_ST_EV_T, I3);
+    R7 = R7 - R0;
+    R2 = XFADE_EV_FILLS;
+    R2 = MIN(R2, R3);
+    R3 = R3 - R2;
+    DM(XFADE_ST_EV_FILL, I3) = R3;
+    R3 = PASS R2;
+    R14 = XFADE_ST_EV_T;
+_xfade_ev_fill:
+    R12 = PASS R7;
+    CALL _xfade_ev_hop;
+    R4 = XFADE_EV_HOP;
+    R7 = R7 + R4;
+    R3 = R3 - 1;
+    IF NE JUMP _xfade_ev_fill;
+_xfade_ev_follow:
+    R14 = XFADE_ST_EV_H;
+    R7 = DM(_xfade_wv + XW_HI);
+    R9 = DM(_xfade_wv + XW_GI);
+_xfade_ev_win:
+    // the window R14 follows its cursor R7 by whole hops, 3 a block; a cursor that jumped (behind the window, or 512 frames
+    // on) starts it over, and so does the hop that holds the last onset
+    M4 = R14;
+    R2 = DM(M4, I3);
+    R4 = R7 - R2;
+    IF LT JUMP _xfade_ev_jump;
+    R6 = XFADE_EV_JUMP;
+    COMP(R4, R6);
+    IF LT JUMP _xfade_ev_hops;
+_xfade_ev_jump:
+    R0 = 0;
+    M4 = R14;
+    DM(M4, I3) = R7;
+    R4 = R14 + 1;
+    M4 = R4;
+    DM(M4, I3) = R0;
+    R4 = R4 + 1;
+    M4 = R4;
+    DM(M4, I3) = R0;
+    JUMP _xfade_ev_next;
+_xfade_ev_hops:
+    R3 = XFADE_EV_HOPS;
+_xfade_ev_more:
+    R4 = R7 - R2;
+    R6 = XFADE_EV_HOP;
+    COMP(R4, R6);
+    IF LT JUMP _xfade_ev_next;
+    R12 = PASS R2;
+    R2 = R2 + R6;
+    M4 = R14;
+    DM(M4, I3) = R2;
+    R4 = R8 - R12;
+    IF LT JUMP _xfade_ev_sum;
+    COMP(R4, R6);
+    IF GE JUMP _xfade_ev_sum;
+    R0 = 0;
+    R4 = R14 + 1;
+    M4 = R4;
+    DM(M4, I3) = R0;
+    R4 = R4 + 1;
+    M4 = R4;
+    DM(M4, I3) = R0;
+_xfade_ev_sum:
+    CALL _xfade_ev_hop;
+    R3 = R3 - 1;
+    IF NE JUMP _xfade_ev_more;
+_xfade_ev_next:
+    R4 = XFADE_EV_WIN;
+    R14 = R14 + R4;
+    R7 = PASS R9;
+    R9 = PASS R10;
+    R13 = R13 - 1;
+    IF NE JUMP _xfade_ev_win;
+    // the target - 1 (F12)
+    R12 = 0;
+    R0 = DM(XFADE_ST_P, I3);
+    R4 = DM(XFADE_ST_EV_P, I3);
+    DM(XFADE_ST_EV_P, I3) = R0;
+    COMP(R0, R4);
+    IF NE JUMP _xfade_ev_set;             // a sync point was taken: 1 at once
+    R0 = DM(XFADE_ST_WSYNC, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_ev_slew;
+    R1 = DM(XFADE_ST_EV_HC, I3);
+    R1 = PASS R1;
+    IF EQ JUMP _xfade_ev_slew;
+    R2 = DM(XFADE_ST_EV_GC, I3);
+    R2 = PASS R2;
+    IF EQ JUMP _xfade_ev_slew;
+    R7 = DM(XFADE_ST_SPL, I3);
+    R7 = PASS R7;
+    IF EQ JUMP _xfade_ev_lv;
+    R0 = DM(XFADE_ST_L1, I3);
+    R4 = 65;
+    COMP(R0, R4);
+    IF LE JUMP _xfade_ev_slew;            // an onset's splice
+_xfade_ev_lv:
+    // a window's level times its hops: its sum + 256 a hop (F8 the grid's, F9 the head's, F11 t's; F1, F2, F3 their hops)
+    R6 = XFADE_EV_RING;
+    R1 = MIN(R1, R6);
+    R2 = MIN(R2, R6);
+    R0 = DM(XFADE_ST_EV_GS, I3);
+    R4 = LSHIFT R2 BY 8;
+    R0 = R0 + R4;
+    F8 = FLOAT R0;
+    R0 = DM(XFADE_ST_EV_HS, I3);
+    R4 = LSHIFT R1 BY 8;
+    R0 = R0 + R4;
+    F9 = FLOAT R0;
+    F1 = FLOAT R1;
+    F2 = FLOAT R2;
+    F8 = F8 * F1;                         // the target's numerator
+    F10 = F9 * F2;                        // and denominator
+    R7 = PASS R7;
+    IF EQ JUMP _xfade_ev_div;
+    R3 = DM(XFADE_ST_EV_TC, I3);
+    R3 = PASS R3;
+    IF EQ JUMP _xfade_ev_div;
+    R3 = MIN(R3, R6);                     // a splice: the head's level fades to t's with its samples (n / L)
+    R0 = DM(XFADE_ST_EV_TS, I3);
+    R4 = LSHIFT R3 BY 8;
+    R0 = R0 + R4;
+    F11 = FLOAT R0;
+    F3 = FLOAT R3;
+    F8 = F8 * F3;
+    F9 = F9 * F3;
+    F11 = F11 * F1;
+    F11 = F11 - F9;
+    F7 = FLOAT R7;
+    F4 = DM(XFADE_ST_INVL, I3);
+    F7 = F7 * F4;
+    F11 = F11 * F7;
+    F9 = F9 + F11;
+    F10 = F9 * F2;
+_xfade_ev_div:
+    // 1 / F10 without the hardware seed (the model follows it bit for bit): the mantissa m in [1, 2), y = 24/17 - 8/17 m, two
+    // Newton steps (error 1e-5), times 2^-exponent
+    R0 = LSHIFT R10 BY -23;
+    R4 = 0x007fffff;
+    R10 = R10 AND R4;
+    R4 = 0x3f800000;
+    R10 = R10 OR R4;
+    R4 = 0x3ef0f0f1;                      // 8 / 17
+    F5 = F10 * F4;
+    R4 = 0x3fb4b4b5;                      // 24 / 17
+    F5 = F4 - F5;
+    R6 = 0x40000000;
+    F4 = F10 * F5;
+    F4 = F6 - F4;
+    F5 = F5 * F4;
+    F4 = F10 * F5;
+    F4 = F6 - F4;
+    F5 = F5 * F4;
+    R4 = 254;
+    R0 = R4 - R0;
+    R0 = LSHIFT R0 BY 23;
+    F5 = F5 * F0;
+    F8 = F8 * F5;                         // grid level / head level
+    R4 = 0x3e800000;
+    F8 = MAX(F8, F4);
+    R4 = 0x40800000;
+    F8 = MIN(F8, F4);
+    R4 = 0x3f800000;
+    F12 = F8 - F4;
+    R4 = 0x3f63d70a;                      // 0.89
+    COMP(F8, F4);
+    IF LE JUMP _xfade_ev_band;
+    R4 = 0x3f8f5c29;                      // 1.12
+    COMP(F8, F4);
+    IF GE JUMP _xfade_ev_band;
+    R12 = 0;
+_xfade_ev_band:
+    // the head's frames ahead of the grid (R0; in a loop the short way round) scale it and choose its side
+    R0 = DM(_xfade_wv + XW_HI);
+    R4 = DM(_xfade_wv + XW_GI);
+    R0 = R0 - R4;
+    R4 = DM(XFADE_ST_LENW, I3);
+    R6 = LSHIFT R4 BY -1;
+    COMP(R0, R6);
+    IF GT R0 = R0 - R4;
+    R6 = -R6;
+    COMP(R0, R6);
+    IF LT R0 = R0 + R4;
+    R4 = ABS R0;
+    R6 = XFADE_EV_NEAR;
+    R4 = R4 - R6;
+    R6 = 0;
+    R4 = MAX(R4, R6);
+    R6 = XFADE_EV_FULL;
+    R4 = MIN(R4, R6);
+    R6 = -8;
+    F4 = FLOAT R4 BY R6;
+    F12 = F12 * F4;
+    R4 = 0;
+    R0 = PASS R0;
+    IF GT JUMP _xfade_ev_lift;
+    F12 = MIN(F12, F4);
+    JUMP _xfade_ev_slew;
+_xfade_ev_lift:
+    F12 = MAX(F12, F4);
+_xfade_ev_slew:
+    F0 = DM(XFADE_ST_EV_EG, I3);
+    F12 = F12 - F0;
+    R4 = 0x3f000000;
+    F12 = F12 * F4;
+    F12 = F0 + F12;
+_xfade_ev_set:
+    DM(XFADE_ST_EV_EG, I3) = F12;
+_xfade_ev_out:
+#endif
     // ---- 32 samples
     R0 = DM(DK_IN_W_OUT, I2);
     I0 = R0;
@@ -2396,6 +2726,9 @@ _xfade_st_adv_t:
     R2 = PASS R14;
     R0 = 0;
     DM(XFADE_ST_SPL, I3) = R0;
+#ifdef XFADE_ENV
+    DM(XFADE_ST_EV_MOVE, I3) = R4;         // (L + 1: not 0) t's level window is the head's
+#endif
     JUMP _xfade_st_adv_g;
 _xfade_st_spl_on:
     DM(XFADE_ST_SPL, I3) = R0;
@@ -2531,6 +2864,66 @@ _xfade_hop_ptr: R11 = PASS R4;
 _xfade_hop_out:
     RTS;
 
+#ifdef XFADE_ENV
+// The hop from frame R12 joins the level window whose first state word is R14 (the next hop's frame, the hops, their sum, 24 slots):
+// the sum of |x| over 8 points 8 frames apart, of a stereo sample the mean of the planes' sums. The window is the last 24 hops (the
+// hops count 24 .. 47 once 24 are in; the slot is the count modulo 24). Clobbers R0, R4, R5, R6, R11, R12.
+_xfade_ev_hop:
+    R5 = 0;
+    R11 = PASS R12;
+    R6 = XFADE_EV_GAP;
+    LCNTR = XFADE_EV_PTS, DO _xfade_ev_pt UNTIL LCE;
+        M4 = R12;
+        R4 = DM(M4, I1) (SWSE);
+        R4 = ABS R4;
+        R12 = R12 + R6;
+_xfade_ev_pt: R5 = R5 + R4;
+    R4 = I1;
+    R0 = I5;
+    COMP(R4, R0);
+    IF EQ JUMP _xfade_ev_push;
+    R12 = PASS R11;
+    LCNTR = XFADE_EV_PTS, DO _xfade_ev_ptr UNTIL LCE;
+        M4 = R12;
+        R4 = DM(M4, I5) (SWSE);
+        R4 = ABS R4;
+        R12 = R12 + R6;
+_xfade_ev_ptr: R5 = R5 + R4;
+    R5 = LSHIFT R5 BY -1;
+_xfade_ev_push:
+    R0 = R14 + 1;
+    M4 = R0;
+    R11 = DM(M4, I3);                     // the hops
+    R0 = R0 + 1;
+    M4 = R0;
+    R12 = DM(M4, I3);                     // the sum
+    R4 = R0 + 1;
+    R4 = R4 + R11;                        // the slot's word
+    R6 = XFADE_EV_RING;
+    COMP(R11, R6);
+    IF LT JUMP _xfade_ev_new;
+    R4 = R4 - R6;
+    M4 = R4;
+    R6 = DM(M4, I3);                      // the hop that leaves
+    R12 = R12 - R6;
+_xfade_ev_new:
+    M4 = R4;
+    DM(M4, I3) = R5;
+    R12 = R12 + R5;
+    M4 = R0;
+    DM(M4, I3) = R12;
+    R11 = R11 + 1;
+    R6 = XFADE_EV_RING2;
+    COMP(R11, R6);
+    IF LT JUMP _xfade_ev_cnt;
+    R11 = XFADE_EV_RING;
+_xfade_ev_cnt:
+    R0 = R0 - 1;
+    M4 = R0;
+    DM(M4, I3) = R11;
+    RTS;
+#endif
+
 // The sums of the ring slot whose number, doubled, is R0: R4 = of |x[p + 4] - x[p]|, R5 = of |x[p]|. Clobbers R6.
 _xfade_ring_at:
     R6 = XFADE_ST_RING;
@@ -2599,6 +2992,9 @@ _xfade_st_reset:
     DM(XFADE_ST_ENDM, I3) = R0;
     DM(XFADE_ST_SWAIT, I3) = R0;
     DM(XFADE_ST_PERC, I3) = R0;
+#ifdef XFADE_ENV
+    DM(XFADE_ST_EV_EG, I3) = R0;           // no envelope gain: a block's ramp back to 1
+#endif
     R0 = XFADE_REFR;
     DM(XFADE_ST_REFR, I3) = R0;
     R0 = XFADE_HOLD;
@@ -2628,12 +3024,33 @@ _xfade_render_unbound:
 _xfade_render_unforced:
     R5 = PASS R5;
     IF NE JUMP _xfade_render_faded;        // done before this block
+#ifndef XFADE_ENV
     R1 = DM(XFADE_ST_DONE, I3);            // done now
     R2 = 0x3c55c8e7;                      // G / 31 = 0.4045 / 31 = 0.013048387 (float32)
     R0 = 0;                               // step 0: a constant gain
     R1 = PASS R1;
     IF NE R0 = PASS R2;                   // the ending block: the end ramp
     R1 = DK_SAMPLE_STOCK_GAIN;
+#endif
+#ifdef XFADE_ENV
+    // the same times the envelope gain e (state: e - 1), which moves from the last block's to this block's over the block: start
+    // G e0, step G (e0 - e1) / 32; the end ramp from G e0. With e = 1 these are the values above, bit for bit.
+    F4 = DM(XFADE_ST_EV_EG0, I3);
+    F6 = DM(XFADE_ST_EV_EG, I3);
+    DM(XFADE_ST_EV_EG0, I3) = F6;
+    F0 = F4 - F6;
+    R2 = 0x3c4f1aa0;                      // G / 32
+    F0 = F0 * F2;
+    R2 = 0x3f800000;
+    F4 = F4 + F2;                         // e0
+    R2 = 0x3c55c8e7;                      // G / 31
+    F2 = F2 * F4;
+    R1 = DM(XFADE_ST_DONE, I3);
+    R1 = PASS R1;
+    IF NE R0 = PASS R2;                   // the ending block: the end ramp
+    R1 = DK_SAMPLE_STOCK_GAIN;
+    F1 = F1 * F4;
+#endif
     DM(XFADE_ST_GAIN_START, I3) = R1;
     DM(XFADE_ST_GAIN_STEP, I3) = R0;
     R4 = DM(DK_IN_W_OUT, I2);
