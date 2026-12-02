@@ -3,7 +3,9 @@
 //! resolves), and the entries that use it: the page's key and turn (called by the hooks), and the exports `dk_machine_param_get` and `dk_machine_param_set`. A host build has no firmware, and a firmware function that is not bound (address 0, `guard.rs`):
 //! the calls are no-ops with the neutral answer.
 use core::ptr::read_volatile;
+use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::fw::{Fw, MODE_KEYS};
+use dkrt_abi::platform::DeviceProfile;
 use dkrt_svc_machines::paramapi;
 use dkrt_svc_machines::slots::{Click, Slots};
 use dkrt_svc_rt::{ImportCore, Outside};
@@ -82,9 +84,14 @@ unsafe fn vcall(obj: usize, off: usize) -> usize {
 
 impl Fw for DkFw {
     fn mode_key_held(&self) -> bool {
-        MODE_KEYS
-            .iter()
-            .any(|&k| unsafe { native::key_down(k) } != 0)
+        // the firmware's key ids of the logical mode keys are the device's: a device without a profile, or without the key, holds none
+        let Some(p) = DeviceProfile::by_id(ImportCore.device_id()) else {
+            return false;
+        };
+        MODE_KEYS.iter().any(|&k| {
+            let id = p.key_code(k);
+            id != 0 && unsafe { native::key_down(id) } != 0
+        })
     }
     fn page_value(&self, view: usize, code: u32) -> i32 {
         unsafe {

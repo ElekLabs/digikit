@@ -7,13 +7,51 @@ const V: usize = 0x1000;
 const PRESS: u32 = F_PRESS;
 const REL: u32 = F_RELEASE;
 
+/// The firmware key id of encoder 0 in these tests (a profile's `ENC1`; `profiles_decode_their_own_encoder_ids` runs every profile).
+const FIRST: u32 = 41;
+
 fn code(e: u32) -> u32 {
-    FIRST_CODE + e
+    FIRST + e
+}
+
+fn detector() -> Detector {
+    Detector::with_first(FIRST)
+}
+
+#[test]
+fn profiles_decode_their_own_encoder_ids() {
+    for p in dkrt_abi::profiles::ALL {
+        let first = p.key_code(dkrt_sdk::keys::ENC1);
+        assert_ne!(first, 0, "every profile has the encoder keys");
+        for e in 0..ENCODERS {
+            assert_eq!(
+                p.key_code(dkrt_sdk::keys::ENC1 + e),
+                first + e,
+                "ENC1..ENC8 are consecutive ids"
+            );
+            let mut d = Detector::new();
+            d.bind(first);
+            d.key(V, first + e, PRESS);
+            assert_eq!(d.key(V, first + e, REL), Some(e));
+        }
+        let mut d = Detector::with_first(first);
+        d.key(V, first + ENCODERS, PRESS);
+        assert_eq!(d.key(V, first + ENCODERS, REL), None);
+    }
+}
+
+#[test]
+fn an_unbound_detector_sees_no_click() {
+    let mut d = Detector::new();
+    for c in 0..=ENCODERS {
+        d.key(V, c, PRESS);
+        assert_eq!(d.key(V, c, REL), None);
+    }
 }
 
 #[test]
 fn press_then_release_is_a_click() {
-    let mut d = Detector::new();
+    let mut d = detector();
     assert_eq!(d.key(V, code(1), PRESS), None);
     assert_eq!(d.key(V, code(1), REL), Some(1));
     assert_eq!(d.key(V, code(1), REL), None, "one click per press");
@@ -21,7 +59,7 @@ fn press_then_release_is_a_click() {
 
 #[test]
 fn a_turn_between_press_and_release_is_a_coarse_step() {
-    let mut d = Detector::new();
+    let mut d = detector();
     d.key(V, code(2), PRESS);
     d.turn(V);
     assert_eq!(d.key(V, code(2), REL), None);
@@ -34,7 +72,7 @@ fn a_turn_between_press_and_release_is_a_coarse_step() {
 fn unused_and_same_encoder_turns_cancel_click_and_flow_before_consumption() {
     for encoder in [1, 4] {
         // A itself and unused D on a replacement page
-        let mut detector = Detector::new();
+        let mut detector = detector();
         let mut held = Held::new();
         held.begin(Ctx {
             view: V,
@@ -52,7 +90,7 @@ fn unused_and_same_encoder_turns_cancel_click_and_flow_before_consumption() {
 
 #[test]
 fn a_turn_without_a_press_is_ignored() {
-    let mut d = Detector::new();
+    let mut d = detector();
     d.turn(V);
     d.key(V, code(0), PRESS);
     assert_eq!(d.key(V, code(0), REL), Some(0));
@@ -60,7 +98,7 @@ fn a_turn_without_a_press_is_ignored() {
 
 #[test]
 fn repeats_neither_start_nor_break_a_click() {
-    let mut d = Detector::new();
+    let mut d = detector();
     d.key(V, code(3), PRESS);
     assert_eq!(d.key(V, code(3), F_REPEAT), None);
     assert_eq!(d.key(V, code(3), PRESS | F_REPEAT), None);
@@ -72,7 +110,7 @@ fn repeats_neither_start_nor_break_a_click() {
 
 #[test]
 fn a_release_of_another_encoder_is_not_a_click() {
-    let mut d = Detector::new();
+    let mut d = detector();
     d.key(V, code(1), PRESS);
     assert_eq!(d.key(V, code(2), REL), None);
     assert_eq!(d.key(V, code(1), REL), None, "the pending press was spent");
@@ -80,7 +118,7 @@ fn a_release_of_another_encoder_is_not_a_click() {
 
 #[test]
 fn another_key_or_another_view_cancels() {
-    let mut d = Detector::new();
+    let mut d = detector();
     d.key(V, code(1), PRESS);
     d.key(V, 0x02, PRESS); // SRC key
     assert_eq!(d.key(V, code(1), REL), None);
@@ -98,7 +136,7 @@ fn another_key_or_another_view_cancels() {
 
 #[test]
 fn a_chord_is_not_a_click() {
-    let mut d = Detector::new();
+    let mut d = detector();
     d.key(V, code(1), PRESS | F_CHORD);
     assert_eq!(d.key(V, code(1), REL), None);
     d.key(V, code(1), PRESS);
@@ -107,11 +145,11 @@ fn a_chord_is_not_a_click() {
 
 #[test]
 fn codes_outside_the_encoders_are_no_click() {
-    let mut d = Detector::new();
-    d.key(V, FIRST_CODE - 1, PRESS);
-    assert_eq!(d.key(V, FIRST_CODE - 1, REL), None);
-    d.key(V, FIRST_CODE + ENCODERS, PRESS);
-    assert_eq!(d.key(V, FIRST_CODE + ENCODERS, REL), None);
+    let mut d = detector();
+    d.key(V, FIRST - 1, PRESS);
+    assert_eq!(d.key(V, FIRST - 1, REL), None);
+    d.key(V, FIRST + ENCODERS, PRESS);
+    assert_eq!(d.key(V, FIRST + ENCODERS, REL), None);
     assert_eq!(d.key(V, 0, REL), None);
 }
 
@@ -247,6 +285,7 @@ fn the_key_hook_halves_ask_the_firmware_between_them_and_not_inside() {
         ..FakeFw::default()
     };
     let mut slots = Slots::new();
+    slots.bind_encoders(FIRST);
     slots.set(2, 0x4000);
     let view = [0u32; 64];
     let v = view.as_ptr() as *const u8;

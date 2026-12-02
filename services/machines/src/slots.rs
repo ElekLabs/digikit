@@ -103,6 +103,11 @@ impl Slots {
         }
     }
 
+    /// Take the device's key id of the click of encoder 0 (`DeviceProfile::key_code(keys::ENC1)`; 0: no encoder keys).
+    pub fn bind_encoders(&mut self, first: u32) {
+        self.det.bind(first);
+    }
+
     /// Set (`addr` != 0) or clear (0) the action of parameter row `k` (a row of core/rows). Called by `apply` and `remove`.
     pub fn set(&mut self, k: usize, addr: u32) {
         if k >= limits::PARAM_ROWS {

@@ -59,14 +59,14 @@ dkrt_dev:
     .long 0x25    /* key_codes[38]: the panel code of logical key 38 (0: none) */
     .long 0x26    /* key_codes[39]: the panel code of logical key 39 (0: none) */
     .long 0x27    /* key_codes[40]: the panel code of logical key 40 (0: none) */
-    .long 0x0    /* key_codes[41]: the panel code of logical key 41 (0: none) */
-    .long 0x0    /* key_codes[42]: the panel code of logical key 42 (0: none) */
-    .long 0x0    /* key_codes[43]: the panel code of logical key 43 (0: none) */
-    .long 0x0    /* key_codes[44]: the panel code of logical key 44 (0: none) */
-    .long 0x0    /* key_codes[45]: the panel code of logical key 45 (0: none) */
-    .long 0x0    /* key_codes[46]: the panel code of logical key 46 (0: none) */
-    .long 0x0    /* key_codes[47]: the panel code of logical key 47 (0: none) */
-    .long 0x0    /* key_codes[48]: the panel code of logical key 48 (0: none) */
+    .long 0x28    /* key_codes[41]: the panel code of logical key 41 (0: none) */
+    .long 0x29    /* key_codes[42]: the panel code of logical key 42 (0: none) */
+    .long 0x2a    /* key_codes[43]: the panel code of logical key 43 (0: none) */
+    .long 0x2b    /* key_codes[44]: the panel code of logical key 44 (0: none) */
+    .long 0x2c    /* key_codes[45]: the panel code of logical key 45 (0: none) */
+    .long 0x2d    /* key_codes[46]: the panel code of logical key 46 (0: none) */
+    .long 0x2e    /* key_codes[47]: the panel code of logical key 47 (0: none) */
+    .long 0x2f    /* key_codes[48]: the panel code of logical key 48 (0: none) */
     .long 0x30    /* key_codes[49]: the panel code of logical key 49 (0: none) */
     .long 0x0    /* key_codes[50]: the panel code of logical key 50 (0: none) */
     .long 0x0    /* key_codes[51]: the panel code of logical key 51 (0: none) */

@@ -30,6 +30,9 @@ mod stubs;
 static TURN: Mutex<()> = Mutex::new(());
 
 /// The owner started in the cell, ended when the guard goes, also when the test fails.
+/// The firmware key id of encoder 0 (`ENC1`) in these tests.
+const ENC1_ID: u32 = 41;
+
 struct Started;
 
 impl Started {
@@ -42,6 +45,8 @@ impl Started {
                     RowTable::open(&dkrt_svc_rt::ImportCore, "machine_param_rows")
                         .expect("the stub core opens the table"),
                 );
+                // this start has no device (the owner is made by hand): it takes the click id of encoder 0 a profile gives
+                m.clicks().bind_encoders(ENC1_ID);
                 slot.write(m);
                 Ok(())
             })
@@ -232,7 +237,7 @@ fn a_click_maps_to_the_module_code_when_the_page_enters_the_owner() {
     DK_SVC_OWNER.with(|m| m.clicks().set(2, 0x4000)).unwrap();
     let view = [0u32; 64];
     let v = view.as_ptr() as *const u8;
-    let ev = |flags: u32| [0u32, 0, 0, 0x29 + 1, flags, 0];
+    let ev = |flags: u32| [0u32, 0, 0, ENC1_ID + 1, flags, 0];
     let (press, release) = (ev(0x01), ev(0x10));
     let fw = ReentrantFw::new();
     // SAFETY: the view and the events are zeroed words of the size the hook reads
@@ -313,7 +318,7 @@ fn a_click_callback_that_reads_a_parameter_gets_the_value() {
         .unwrap();
     let view = [0u32; 64];
     let v = view.as_ptr() as *const u8;
-    let ev = |flags: u32| [0u32, 0, 0, 0x29 + 1, flags, 0];
+    let ev = |flags: u32| [0u32, 0, 0, ENC1_ID + 1, flags, 0];
     let (press, release) = (ev(0x01), ev(0x10));
     let fw = ReentrantFw::new();
     // SAFETY: the view and the events are zeroed words of the size the hook reads
@@ -442,7 +447,7 @@ fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let view = [0u32; 64];
     let v = view.as_ptr() as *const u8;
-    let ev = |flags: u32| [0u32, 0, 0, 0x29 + 1, flags, 0];
+    let ev = |flags: u32| [0u32, 0, 0, ENC1_ID + 1, flags, 0];
     let (press, release) = (ev(0x01), ev(0x10));
     let queue = || {
         let fw = ReentrantFw::new();
