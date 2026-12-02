@@ -31,8 +31,8 @@ path = "build/xfade-dsp.dko.json"
 sources = ["src/dsp/xfade.s"]
 place = "dsp.l2"
 
-# src/dsp/stock_sample.inc imports `_fw_frame`, `_fw_sample_slots` and `_fw_sample_base`: the frame copy and the stock DSP slot table
-# with its pool base, which core/dyndsp exports (`dyndsp_info`; the last two are a device-test addition).
+# src/dsp/stock_sample.inc reads the frame copy and the stock DSP slot table with its pool base through the SDK's dk_stock_sample.inc
+# (`_fw_frame`, `_fw_sample_slots`, `_fw_sample_base`, which core/dyndsp exports; the last two are a device-test addition).
 
 # The frame layout of the machine adapter ([modules.frame], [adapter.machine]) as ADM_* defines: stock_sample.inc reads knob D's halfword.
 [[gen]]

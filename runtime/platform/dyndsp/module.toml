@@ -55,7 +55,7 @@ _fw_frame = "dsp.voice.value.frame_base"
 _fw_param_rec = "dsp.voice.value.param_record_base"
 _fw_release_latch = "dsp.voice.value.release_latch"
 _fw_unpack = "dsp.voice.fn.track_unpack"
-# the stock DSP sample slot table and its pool base: a machine that plays the track's stock sample slot (device-test build, jrs/xfade)
+# the stock DSP sample slot table and its pool base: a machine that plays the track's stock sample slot (device-test build; sdk/dsp/contract/dk_stock_sample.inc)
 _fw_sample_slots = "dsp.voice.value.sample.slot_table"
 _fw_sample_base = "dsp.voice.value.sample.pool_base"
 # and those of the dispatch code of the effect-registry owner

@@ -544,7 +544,7 @@ const void *const sample_pool_info[11] = {
     (const void *)dkpool_peaks,       (const void *)dkpool_window_step,
 };
 
-/* Device-test additions (runtime 0.13.7; a module that analyses the samples of the stock pool in a job, jrs/xfade's onset maps): the
+/* Device-test additions (runtime 0.13.7; a module that analyses the samples of the stock pool in a job, such as a machine's onset maps): the
  * identity of a slot's sample and a read of its PCM by that identity. */
 int32_t dk_sample_stock_key(u32 slot, u32 *key)
 {

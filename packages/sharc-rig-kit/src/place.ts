@@ -169,7 +169,7 @@ function externsFixed(device: string): Record<string, number> {
     _fw_release_latch: RELEASE,
     _fw_unpack: UNPACK_BP,
     _dv_table: TABLE,
-    // the stock sample slot table and its pool base (a module that plays the track's stock slot, jrs/xfade's stock_sample.inc): the rig's frame
+    // the stock sample slot table and its pool base (sdk/dsp/contract/dk_stock_sample.inc, for a module that plays the track's stock slot): the rig's frame
     // holds slot 0 (OFF), so they are never read; 0 stands in
     _fw_sample_slots: 0,
     _fw_sample_base: 0,

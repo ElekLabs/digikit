@@ -7,9 +7,7 @@
 #ifndef XFADE_STOCK_SAMPLE_INC
 #define XFADE_STOCK_SAMPLE_INC
 #include "xfade-adapter-dt2.inc"
-.EXTERN _fw_frame;
-.EXTERN _fw_sample_slots;
-.EXTERN _fw_sample_base;
+#include "dk_stock_sample.inc"
 #define XFADE_STOCK_SAMPLE 1
 // The knob of the sample slot on a SAMPLE clone (devices/digitakt-ii.toml [[modules.knobs.reserved]]); below ADM_PARAM_GROUP, so no gap.
 #define XFADE_STOCK_KNOB 3
