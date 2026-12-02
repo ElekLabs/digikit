@@ -1,0 +1,47 @@
+import { expect, test } from 'vitest';
+import { LOG_KIND } from '@digi/dk-session/gen_proto';
+import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
+import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
+import { RT } from '@digi/regression/runtime/runtime-roots.ts';
+import { ownCard, reach } from './ready-pair.ts';
+
+/**
+ * Controller contract, events: the names and the order of what the tests and the app wait on. The daemon pushes `session.changed` when a
+ * load installs the new session and `firmware.loaded` (ok) when it is ready, the same two in that order for a cold boot and for a restore;
+ * and the guest's log, read over the emulated USB, opens with BOOT_START at sequence 1 and reaches UI_FIRST later, in increasing
+ * sequence order. Firmware only: the log is the runtime's.
+ */
+const KINDS = ['session.changed', 'firmware.loaded', 'cpu.reset'];
+
+cardRigs('events', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS], hold: true }, (h) => {
+  test('a load pushes its events in order and the boot log opens with BOOT_START', async () => {
+    const card = await ownCard(h);
+    await h.boot(card);
+    await h.ready();
+    const { session } = h.runtime;
+    const pushed = async (start: 'cold' | 'snapshot') => {
+      session.client.drainEvents();
+      await reach(session, card, start);
+      return session.client
+        .drainEvents()
+        .map((e) => e.kind)
+        .filter((k) => KINDS.includes(k));
+    };
+    const cold = await pushed('cold');
+    expect(cold.at(-1), 'the cold boot ends with firmware.loaded').toBe('firmware.loaded');
+    expect(cold.indexOf('session.changed'), 'the session changes before it').toBeLessThan(
+      cold.indexOf('firmware.loaded'),
+    );
+    expect(await pushed('snapshot'), 'a restore pushes the same').toEqual(['session.changed', 'firmware.loaded']);
+
+    const log = await h.usb(h.runtime, (dk) => dk.readLog());
+    expect(log[0]?.kind, 'the log opens with BOOT_START').toBe(LOG_KIND.BOOT_START);
+    expect(log[0]?.seq).toBe(1);
+    expect(
+      log.map((e) => e.seq),
+      'sequence numbers increase',
+    ).toEqual([...log.map((e) => e.seq)].sort((a, b) => a - b));
+    const first = log.findIndex((e) => e.kind === LOG_KIND.UI_FIRST);
+    expect(first, 'UI_FIRST follows').toBeGreaterThan(0);
+  }, 900_000);
+});

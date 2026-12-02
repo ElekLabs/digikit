@@ -10,6 +10,7 @@ time (the stock project may run files in parallel, `REGRESSION_JOBS`, set by the
 | --- | --- | --- |
 | `dt2/` | `stock` | Stock DT2 1.17 UI and transport goldens, zero DSP |
 | `scenarios/` | `fx-dn2`, `fx-dt2` | Stock FX oracles (see [scenarios/README.md](scenarios/README.md)) |
+| `../emulator-contract/` | `emulator-contract-tests` | The controller contract suite with `emulator/checkpoint-resume`: boot and restore, input injection, events, the card mirror (one file per guarantee; [TESTING.md](../../docs/TESTING.md), "contract") |
 | `emulator/` | `emulator-checkpoint-tests`, `emulator-reply-tests`, `emulator-sharc-tests` | Emulator checks that belong to no module: checkpoint resume, stock-firmware reply record, SHARC instruction semantics (one folder and `project.json` each) |
 | `runtime/` | none | Helpers only (daemon, card, UI and module-install kits) |
 | `host/` | none (root `regression-host`) | Mocked helper tests, no daemon or firmware |

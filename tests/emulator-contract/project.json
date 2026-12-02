@@ -1,0 +1,54 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "emulator-contract-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "digi-control",
+    "digi-coupled",
+    "elektron-native-boot",
+    "live-audio",
+    "dynlib"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "boot-restore.device.test.ts"
+        ],
+        "dsp": "zero",
+        "modules": [],
+        "plusdrive": true,
+        "firmwareOnly": "the firmware's state after a restore equals its state after a cold boot: the digest, frame and LEDs of the pair are the machine's, read through the daemon"
+      },
+      {
+        "files": [
+          "input.device.test.ts"
+        ],
+        "dsp": "zero",
+        "modules": [],
+        "plusdrive": true,
+        "firmwareOnly": "the frame the firmware draws for a press that the daemon injected at an instruction count, from a cold boot and from a restore"
+      },
+      {
+        "files": [
+          "events.device.test.ts"
+        ],
+        "dsp": "zero",
+        "modules": [],
+        "plusdrive": true,
+        "firmwareOnly": "the runtime's boot log read over the emulated USB opens with BOOT_START and reaches UI_FIRST in sequence order, beside the events the daemon pushes for a load"
+      },
+      {
+        "files": [
+          "card-mirror.device.test.ts"
+        ],
+        "dsp": "zero",
+        "modules": [],
+        "plusdrive": true,
+        "firmwareOnly": "the guest's own card writes (a protocol upload and delete) are what the mirror folder follows"
+      }
+    ]
+  }
+}

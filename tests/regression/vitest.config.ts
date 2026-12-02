@@ -58,6 +58,7 @@ export default defineConfig({
           name: 'runtime',
           include: [
             'emulator/**/*.test.ts',
+            '../emulator-contract/**/*.device.test.ts',
             '../../{modules,runtime,services}/**/tests/**/*.device.test.ts',
             '../fixtures/modules/**/tests/**/*.device.test.ts',
           ],
