@@ -20,7 +20,7 @@
     "build:ui": {
       "cache": true,
       "inputs": [
-        "default",
+        "source",
         {
           "input": "production",
           "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "control-client"]
@@ -76,7 +76,7 @@
       "inputs": [
         "{workspaceRoot}/modules/*/*/*/workbench/**/*",
         "{workspaceRoot}/tests/fixtures/modules/*/workbench/**/*",
-        "default",
+        "source",
         {
           "input": "production",
           "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "control-client"]
@@ -143,7 +143,7 @@
       "inputs": [
         "{workspaceRoot}/modules/*/*/*/workbench/**/*",
         "{workspaceRoot}/tests/fixtures/modules/*/workbench/**/*",
-        "default",
+        "source",
         {
           "input": "production",
           "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "control-client"]

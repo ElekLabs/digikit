@@ -185,6 +185,7 @@
         "{workspaceRoot}/vitest.host/nx-selection.json",
         "{workspaceRoot}/tools/nx/*.{mjs,json}",
         "{workspaceRoot}/tools/nx/tests/*",
+        "!{workspaceRoot}/tools/nx/tests/*.md",
         "{workspaceRoot}/tools/nx/status/*.mjs",
         "{workspaceRoot}/tools/nx/gate-history/*.mjs",
         "{workspaceRoot}/tools/devtools/emu-slot.mjs",

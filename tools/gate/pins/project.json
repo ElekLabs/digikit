@@ -30,6 +30,7 @@
         "{workspaceRoot}/packages/emulator/device-profile/**/*",
         "{workspaceRoot}/packages/emulator/loader/**/*",
         "{workspaceRoot}/packages/emulator/plusdrive/**/*",
+        "!{workspaceRoot}/packages/**/*.md",
         "{workspaceRoot}/packages/emulator/card/**/*",
         "{workspaceRoot}/packages/emulator/machine/**/*",
         "{workspaceRoot}/packages/emulator/periph/**/*",

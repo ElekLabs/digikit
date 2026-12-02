@@ -9,7 +9,7 @@
       "description": "Tests of the desktop app crate. Its inputs are the crate and its Rust dependencies (default, ^production), not the app's TypeScript; tauri embeds ui/dist at compile time, so the UI build runs first.",
       "dependsOn": [{ "projects": ["@digi/desktop"], "target": "build:ui" }],
       "inputs": [
-        "default",
+        "source",
         "^production",
         "{workspaceRoot}/Cargo.toml",
         "{workspaceRoot}/Cargo.lock",

@@ -4,11 +4,13 @@
   "namedInputs": {
     "pythonGate": [
       "{workspaceRoot}/tools/**/*",
+      "!{workspaceRoot}/tools/**/*.md",
       "{workspaceRoot}/tests/**/*",
       "{workspaceRoot}/packages/patchkit/**/*",
       "{workspaceRoot}/packages/dkneeds/**/*",
       "{workspaceRoot}/packages/emulator/control/**/*",
       "{workspaceRoot}/packages/emulator/plusdrive/**/*",
+      "!{workspaceRoot}/packages/**/*.md",
       "{workspaceRoot}/{modules,runtime,services}/**/*",
       "{workspaceRoot}/sdk/**/*",
       "{workspaceRoot}/{devices,ports}/**/*",
