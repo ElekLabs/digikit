@@ -326,6 +326,11 @@ impl<C: CoreApi> Provider<C> for Machines {
         unsafe {
             // no module is loaded; the rows this service holds (the placeholders) were rewritten by the table when it removed the service (`remove_owner`): the lifecycle vacates
             // a package before it calls `stop` (`a_package_is_vacated_before_its_stop_is_called`), so the view is built from rows that no longer point into this file
+            // the page rows are not a platform table: their strings go back to the platform's here, before the service's buffers go
+            let inf = dkrt_svc_rows::rows_info(core);
+            if !inf.is_null() {
+                crate::pagerows::forget_strings(core, inf);
+            }
             selection_view::refresh_view(core)
         }
     }
