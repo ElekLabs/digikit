@@ -59,6 +59,7 @@ import { createSavedPerformance } from './saved-performance';
 import { createUtilizationHistory, type UtilizationPoint } from './utilization-history';
 import { percent } from './device-health';
 import type { Page } from './page-core';
+import { markStartup, startupLine, startupMarks } from './startup-timing';
 import { failureEntry, healthChanges, healthStart } from './log-core';
 import { createWorkbenchEmulator } from './emulator/emulator';
 import { themes, palettes, type Appearance } from './appearance';
@@ -557,6 +558,12 @@ export default function WorkbenchShell(
       size: () => ({ width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }),
     });
     onCleanup(cancelWarmup);
+  });
+  onMount(() => {
+    // The first render of the shell: the start-up timing line, once.
+    markStartup('dk:render');
+    const line = startupLine(startupMarks());
+    if (line) logEvent('firmware', 'info', line);
   });
   onMount(() => window.addEventListener('keydown', onKey));
   onCleanup(() => window.removeEventListener('keydown', onKey));

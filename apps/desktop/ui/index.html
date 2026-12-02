@@ -3,30 +3,57 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <title>digikit</title>
+    <script>
+      performance.mark('dk:html');
+    </script>
     <style>
-      /* The first paint, before any script runs: the default theme's ground and the wordmark. The same classes are the app's loading screen. */
+      /* The first paint, before any script runs: the app's ground, the brand mark and a quiet "Starting…". The same classes are the app's
+         loading screen, so the hand-over changes nothing on screen. Colors follow the default palette (dark) and the system's light scheme. */
+      :root {
+        --boot-ground: #15151a;
+        --boot-ink: #999ba7;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --boot-ground: #f4f4f7;
+          --boot-ink: #6b6d7a;
+        }
+      }
       html,
       body {
         margin: 0;
         height: 100%;
-        background: #100f15;
+        background: var(--boot-ground);
       }
       .boot {
-        display: grid;
-        place-items: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
         height: 100%;
-        background: #100f15;
+        background: var(--boot-ground);
+      }
+      .boot-logo {
+        width: 96px;
+        height: 96px;
+      }
+      .boot-logo svg {
+        display: block;
+        width: 100%;
+        height: 100%;
       }
       .boot-mark {
         font:
-          600 28px/1 'Archivo Variable',
+          500 13px/1 'Archivo Variable',
           'Helvetica Neue',
           Arial,
           sans-serif;
-        letter-spacing: 0.04em;
-        color: #8d86a6;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--boot-ink);
       }
       .boot-error {
         margin: 1rem;
@@ -38,7 +65,10 @@
   </head>
   <body>
     <div id="app">
-      <div class="boot"><span class="boot-mark">digikit</span></div>
+      <div class="boot" role="status" aria-label="Starting digikit">
+        <div class="boot-logo" aria-hidden="true"><!--brand-mark--></div>
+        <span class="boot-mark">Starting…</span>
+      </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

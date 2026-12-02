@@ -1,3 +1,4 @@
+import { markStartup } from './startup-timing';
 import { createAnalyzerWorkers } from './workers';
 import { createAppearance } from './appearance';
 import { ErrorBoundary, Show, Suspense, createResource } from 'solid-js';
@@ -53,13 +54,14 @@ import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
  */
 export function mountWorkbench(createEnvironment: () => Promise<WorkbenchEnvironment>) {
   const container = document.getElementById('app')!;
-  // the page's own first paint (index.html) hands over to the same screen in one step
+  // the page's own first paint (index.html) is the loading screen: it stays in place until the app replaces it
+  const loading = container.querySelector('.boot') ?? loadingScreen();
   container.replaceChildren();
   render(() => {
     const [environment] = createResource(createEnvironment);
     return (
       <ErrorBoundary fallback={(error) => <StartupError error={error} />}>
-        <Suspense fallback={<LoadingScreen />}>
+        <Suspense fallback={{ loading }}>
           <Show when={environment()} keyed>
             {({ host, apps, options }) => <Booted host={host} apps={apps} options={options} />}
           </Show>
@@ -69,12 +71,13 @@ export function mountWorkbench(createEnvironment: () => Promise<WorkbenchEnviron
   }, container);
 }
 
-function LoadingScreen() {
+/** The loading screen when the page brought none of its own. */
+function loadingScreen(): Element {
   return (
     <div class="boot" role="status" aria-label="Starting digikit">
-      <span class="boot-mark">digikit</span>
+      <span class="boot-mark">Starting…</span>
     </div>
-  );
+  ) as Element;
 }
 
 function StartupError(props: { error: unknown }) {
@@ -87,6 +90,7 @@ function StartupError(props: { error: unknown }) {
 }
 
 function Booted(props: { host: Host; apps: DesktopApps; options?: WorkbenchShellOptions }) {
+  markStartup('dk:env');
   const analyzerWorkers = createAnalyzerWorkers();
   const appearance = createAppearance(props.apps.app.storage, document.documentElement);
   installNativeFeel();
