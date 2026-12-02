@@ -37,10 +37,8 @@ cardRigs('events', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS], hold: t
     const log = await h.usb(h.runtime, (dk) => dk.readLog());
     expect(log[0]?.kind, 'the log opens with BOOT_START').toBe(LOG_KIND.BOOT_START);
     expect(log[0]?.seq).toBe(1);
-    expect(
-      log.map((e) => e.seq),
-      'sequence numbers increase',
-    ).toEqual([...log.map((e) => e.seq)].sort((a, b) => a - b));
+    const seqs = log.map((e) => e.seq);
+    expect(seqs, 'sequence numbers increase').toEqual(seqs.toSorted((a, b) => a - b));
     const first = log.findIndex((e) => e.kind === LOG_KIND.UI_FIRST);
     expect(first, 'UI_FIRST follows').toBeGreaterThan(0);
   }, 900_000);
