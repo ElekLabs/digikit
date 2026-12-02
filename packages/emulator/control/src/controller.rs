@@ -42,7 +42,7 @@ use crate::{
     load,
     proto::{Params, RpcError, RpcResult, base64, code},
     runtime_patch,
-    snapshot_store::{BootClaim, BootWait, SnapshotStore, claim_boot_for},
+    snapshot_store::{BootClaim, BootWait, SNAPSHOT_FORMAT, SnapshotStore, claim_boot_for},
 };
 
 mod busy;
@@ -4636,9 +4636,9 @@ impl Actor {
         );
         let zero = self.audio.as_ref().is_some_and(|audio| audio.zero);
         let mode = if zero { "-zero" } else { "" };
-        let cache = self
-            .snapshot_root()
-            .join(format!("{main_sha}{card_key}{mode}.snap"));
+        let cache = self.snapshot_root().join(format!(
+            "{main_sha}{card_key}-f{SNAPSHOT_FORMAT}{mode}.snap"
+        ));
         // With coupled audio inputs for the base: boot the ColdFire and the
         // DSP together (or restore the cached pair).
         match self.load_patched_coupled(
@@ -5028,6 +5028,8 @@ fn patched_pair_key(
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     hash.update(main_sha.as_bytes());
+    // a bump of the host-side snapshot format leaves the stored pairs unreachable (finding 186)
+    hash.update(format!("snapshot-format:{SNAPSHOT_FORMAT}:").as_bytes());
     // what else the cold boot started from: the DSP section it ran with, the card writes of a soft reset
     hash.update(extra);
     // False retains the existing key. A guest-handler boot must not reuse a fatal-exception boot's pair.

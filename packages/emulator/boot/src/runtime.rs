@@ -5168,8 +5168,10 @@ impl Emulator {
         c.last_exception = r.bool()?.then_some(exc);
         c.last_unimplemented = None;
         self.bus.board.snap_load(&mut r)?;
-        r.tag("LEDS")?;
-        self.panel_leds.snap_load(&mut r)?;
+        // A ready snapshot of an acceptance directory predates the section: its LEDs stay as the decoder holds them.
+        if r.tag_if("LEDS") {
+            self.panel_leds.snap_load(&mut r)?;
+        }
         r.tag("BUS_")?;
         self.bus.current_pc = r.u32()?;
         self.bus.current_icount = r.u64()?;
