@@ -36,7 +36,7 @@ Stated once; later sections apply them.
 | Finished: platform needs | `CoreApis` meets every handle-service name, whether or not the image has the module (`manifest.rs:42-59`) | `PlatformSet` from the image |
 | Finished: Query | part exists, no service adopts it [D, `facts-services.md` 1.2] | contract op `Q_LIST`; shortcuts first |
 | Finished: catalogue | `sdk/sdk.toml` lists services, kinds, resources and capacity kinds by hand (`:2123-2196`) | generated from the manifests |
-| Duplication: row owners | owner arrays in each service (`MACH_OWNER`, `param_owner`, `page_owner`, the lfo shapes owner, the key slots) [D] | one `PlatformTable` |
+| Duplication: row owners | owner arrays in each service (`MACH_OWNER` (gone), `param_owner`, `page_owner`, the lfo shapes owner, the key slots) [D] | one `PlatformTable` |
 | Duplication: capacity | three disagreeing copies per limit (image word, generated constant, service constant) [D, `facts-sites.md` 3] | one source per pool |
 | Duplication: fit | `fit::Needs`, `take_fit`, `Reason::Fit(u8)` (`runtime/core/abi/src/plan.rs:20`) beside the ledger | ledger only |
 | Duplication: site owner check | `Reason::DuplicateOwner` for a kind, slot or hook site (`plan.rs:15-16`, `:33-34`) | capacity-1 pools in the ledger |
@@ -272,7 +272,7 @@ A copy the firmware builds from rows (the machine list, the selection view) is n
 | `key_subscribers` | core/input | shared; shortcuts claims 1 row | routine pointer | UI | null | 0 | first free | the subscriber of a service |
 | `lfo_waves` | core/lfo-table | lfo | the descriptor's functions `lfo_table_set`, `lfo_table_clear` [D] | above-UI or interrupt | the stock sine entry | 0 | `add_at`: the saved wave number [D] | none |
 | `machine_types` | core/rows | machines | dispatch row, names, permission, per-type byte, page map, three RAM maps (eight columns, `runtime/core/tables/src/lib.rs:38-39`) | UI, p7, tasks, irq | the gap row of each column | from O2 | `add_at`: the sticky type | MISSING placeholder while a number is held |
-| `param_rows.machine`, `.fx`, `.send` | core/rows | machines; fx; fx | one 60-byte row (52 on Syntakt) | UI, p7, tasks; no irq reader found [V, limits O] | the template row | from O2 | first free | none |
+| `machine_param_rows`, `fx_param_rows`, `send_param_rows` | core/rows | machines; fx; fx | one 60-byte row (52 on Syntakt) | UI, p7, tasks; no irq reader found [V, limits O] | the template row | from O2 | first free | none |
 | `page_rows` (DN2) | core/rows | machines | one 0x2c row | UI [D]; others not enumerated, so treated as task [O] | the fallback row (platform-owned; replaces `empty_rep` in service memory) | from O2 | first free | none |
 
 `machine_types` needs no flashed code if each column's gap row holds exactly what `type_tables::release` and `reset_machine_row` write today. A second agent checks this against image bytes in Phase 1 on all three devices (O5). If a gap row differs, patchkit writes it so.
@@ -329,6 +329,7 @@ A service declares its hooks in its manifest on sites the port file lists. A new
   - Order [V]: only DT2 sorts, so on DT2 the returned order must already be the rank order that `list::build` computes. DN2 returns the stock order plus the service's rows.
   - Result: the service's list state (`DKRT_MF_LIST`, `DKRT_MF_RANK`, `DKRT_MF_RANKN`) goes; the order is built from the rows.
   - Not byte-proven: the boot-time constructor call, the allocation-failure path, and DT2's neighbour stepping in the helper (O4).
+  - Built (Phase 2 lane B): `cf.machine.hook.list.getter` on `cf.machine.fn.list.entry` replaces the whole function on both devices (`mf_list_getter` in `hooks-common.s` hands the returned vector's pointer to `dks_list_getter`, Rust, which builds the list from `LIST_STOCK` and the rows' positions and leaves out the reserved rows with no name, in a buffer of `cf.mem.fn.new`: the allocator `0x4011e954` and `0x401202c8`, the same anchor on both). The getter is stock until the service loads; the allocation-failure path returns an empty vector. Built files: the Digitone II has 12 entries (all hooks), the Digitakt II 8 until the `srcpage` merge. A device run per device for the picker settles the open items above.
 - **Seven rows-only hooks** [V]: DT2 `clone.5`, `param_code.args`; DN2 `group`, `type_reader.load`, `owner_type_load`, `frametype`, `param_code.map`. They read only the core/rows registry words. They stay service hooks and hold no service state.
 - **Hooks that call service code:** the four `source_*` page hooks on both devices, DN2 `type_page.count` and `type_page.desc`, and the new getter hook. The two `type_page` hooks take row-backed pages from `page_rows` and native pages from the service. They bypass the firmware's five-entry type-page table and are not table readers only.
 - **FX** [C]: none of the nine hooks calls service code. Eight call nothing; `page_desc` calls the stock accessor for the send row. They read tables the fx service fills in its own memory and stay as they are (decision K). Whether a view keeps the list pointer of `fx_view_list.load` after the hook is restored is open (O6).
@@ -410,7 +411,7 @@ The limits findings file classifies every limit and lists the internal bounds.
 | Hard-wired today | Replaced by | Phase |
 | --- | --- | --- |
 | `[records.kinds]`, `[records.resources]` (`sdk/sdk.toml:2177-2196`) | local kinds and pools in the service manifests | 1 |
-| `fit::Needs`, `needs_of_uses`, `take_fit`, `Reason::Fit` | USES items and the ledger. Phase 1 adds the ledger path beside the old fit; the old fit is deleted in Phase 2 lane A, after the services declare their pools | 2 |
+| `fit::Needs`, `needs_of_uses`, `take_fit`, `Reason::Fit` | USES items and the ledger. Phase 1 added the ledger path beside the old fit; Phase 2 deleted the old fit's admission side (`take_fit`, `needs_of_uses`, `Reason::Fit`, the `caps` parameters). `dkheader::Needs` stays for the menu and the hosts until Phase 3 (CAPACITY v2) | 2, 3 |
 | module `[uses.<dev>]` fixed keys | measured pools only, keyed by pool name; counted pools derived from items | 1 |
 | `Reason::DuplicateOwner`, `E_PLAN_OWNER` | site, slot and table pools | 1 |
 | owner arrays and capacity constants in services | `PlatformTable` and `table:` limits | 2 |
@@ -443,8 +444,8 @@ Four rules for every service, existing and new:
 | --- | --- | --- | --- |
 | shortcuts | `bindings` (budget, 16 today [D]) | 1 row of `key_subscribers` | handle and `hold_free` replace `key_table.rs`, `key_abi`, subscribe and unsubscribe; `Q_LIST` lists the bindings |
 | lfo | `shapes` = `table:lfo_waves` | `lfo_waves` | `add_at` from the sticky map; drop `MAX_SHAPES` and the owner array; builder `dk_lfo_shape_add`; `Q_LIST` |
-| fx | `slots`, `send_slots` (`profile:`), `param_rows` (`table:`), `cost` | `param_rows.fx`, `.send` | rows through table verbs; the start-time image refusal becomes a platform need; hooks unchanged; `Q_LIST` |
-| machines | `types`, `param_rows`, `page_rows` (`table:`), `voice_rows` (`profile:`), `voice_cost` | `machine_types`, `param_rows.machine`, `page_rows` | owner arrays, `forget_descriptor_strings` and `type_tables::release` become table verbs; MISSING rows through `park` and `hold`; one "max types" value; `Describe` reads `table_consumer`; the getter hook and the `srcpage` merge; `Q_LIST` |
+| fx | `slots`, `send_slots` (`profile:`), `param_rows` (`table:`), `cost` | `fx_param_rows`, `send_param_rows` | rows through table verbs; the start-time image refusal becomes a platform need; hooks unchanged; `Q_LIST` |
+| machines | `types`, `param_rows`, `page_rows` (`table:`), `voice_rows` (`profile:`), `voice_cost` | `machine_types`, `machine_param_rows`, `page_rows` | owner arrays, `forget_descriptor_strings` and `type_tables::release` become table verbs; MISSING rows through `park` and `hold`; one "max types" value; `Describe` reads `table_consumer`; the getter hook and the `srcpage` merge; `Q_LIST` |
 | samples | `tracks` [O: the unit a track-table group claims] | none | a pool; the track table stays on the DSP section (X1) |
 | project | none | none | `tick = glue::tick` becomes the `Tick` part [D]; it is the `State` reference |
 
@@ -660,12 +661,13 @@ Device batch (end of Phase 3): the e2e set, then per table:
   - Phase 1 device batch, one run, one fact each: (a) the grace in UI passes for the table with a task reader, and the observation that would refute it (O2); (b) a service hook inside `vector_191_handler` runs as `frametype` needs, or the flashed pass-through stub is chosen (O3); (c) which task runs Syntakt's two task-context hooks, BgWorker or console (O7, or the Syntakt session if no emulator check settles it).
 
 **Phase 2: services onto the contract. One PR, no reflash.**
-- Lane A: shortcuts, lfo, samples, project onto the suite. The old fit (`fit::Needs`, `needs_of_uses`, `take_fit`, `Reason::Fit`) is deleted here, after lane B's services are on the ledger.
+- Lane A: shortcuts, lfo, samples, project onto the suite. The old fit's admission side (`take_fit`, `needs_of_uses`, `Reason::Fit`, the `caps` parameters) is deleted here, after lane B's services are on the ledger; `fit::Needs` stays for the menu and the hosts until Phase 3.
 - Lane B: machines rows and fx parameter rows through table verbs, with sticky numbers and MISSING placeholders. The list getter hook (one device run per device for the picker). The DT2 `srcpage` merge.
 - Exit proof: each service passes the suite over `FakeRows`; boot-effects snapshot explained; the gate's selected device tests; machine entry and site counts match section 5 in the built files.
 
 **Phase 3: no central edit, Workbench, CAPACITY v2, folder proof, device batch. One PR.**
 - Generated `[[service]]`, kinds and patchkit rules.
+- The old fit's last users go with CAPACITY v2: `Needs` row and DSP-cost fields, `DkrtScan` `need_*`, the menu's `dkrt_fit` and the host fit read per-pool claims (section 14, "The remaining old-fit use"); `MemoryFit` stays for the memory rule.
 - Workbench needs and fit from the catalogue.
 - CAPACITY v2 across the hosts, the menu and Workbench pool pages; the v1 reply and its tables deleted.
 - A fixture service added in its folder only, with `patchkit objdiff` showing the resident object and system package unchanged.
@@ -726,6 +728,12 @@ Em's calls (product or behaviour):
 | E2 | The text for each limit kind in the menu and Workbench | one letter and a reason text per kind | "saved-file format", "DSP time or voices", "device memory", "firmware slots" |
 | E3 | Whether unclaimed hook sites are listed as pools | list all; list only claimed | only claimed |
 | E4 | Whether every service with item kinds must answer `Q_LIST` in Phase 2, or shortcuts only | all four (machines, fx, lfo, shortcuts); shortcuts only | all four: the suite case is the same |
+
+Follow-ups (decided, not in Phase 2):
+
+- **G3: the DT2 source-page merge is deferred (Em).** DT2 stays at 8 machine sites (DN2 has 12 after the list-getter hook replaces the four list sites). The open problem: for an added machine type that has native pages, with page index `1 <= index < n`, a merged draw hook cannot force the knob page without clearing `0x90`, so the DT2 source-page hooks stay separate until that is solved.
+
+- **The remaining old-fit use (Em, 2026-12-02).** Phase 2 deleted `take_fit`, `needs_of_uses`, `Reason::Fit` and the `caps` parameters of boot, live load and reload: counted resources are judged by the ledger (`plan_fit`), and CAPACITY's `DSP_COST` reads the pool `core.dsp_cost` (largest: the largest claim of `machines.voice_cost`). `dkheader::Needs` keeps its row and DSP-cost fields and `DkrtScan` its `need_*` words for the DIGIKIT menu's `dkrt_fit` and the hosts (`patchkit fit`, `fit-vectors.json`, `fit.ts`, `memory-core.ts`, `dktransfer`): a scan entry has no per-pool claims, so they judge a file's counted needs against CAPACITY by kind. Phase 3 replaces them together with CAPACITY v2 (the scan entry then carries per-pool claims, an ABI change), and `fits_now` keeps only the memory rule (`MemoryFit`: file size, arena, DSP area, alignment). A live load and a module reload do judge the fit in their check: `Rt::live_check_load` and `Rt::reload_check` put the new file's table where the manager reads it and ask the ledger (`check_load_fit`, `check_reload_fit_of`) before anything is touched, and a service closure reload checks the same before its take-down.
 
 ## Appendix A. Phase 1a code to rework in Phase 1
 
