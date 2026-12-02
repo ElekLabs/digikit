@@ -189,6 +189,63 @@ cores exist (`DIGI_EMU_SECOND_CORE=0` selects one device; daemon launches (`mise
 - Compare two builds with `sharc_cells` ([testing](../../docs/TESTING.md)); `--env B:DIGI_SHARC_CORE_LIB_DN2=PATH` runs one
   label on another library.
 
+### Core library store
+
+A device with a fresh PGO profile gets a profile-guided library as a store entry of its own key (the profile content is in the key,
+the build is `-Cprofile-use` with `--target`, in the target dir variant `pgo-lib-use`). `native_pgo train` builds the instrumented
+libraries (variant `pgo-lib-instrument`, never stored) and loads them in the training run, so the profile covers the host and the DSP
+hot loop (`packages/emulator/README.md` "Profile-guided libraries"). `verify_build cores --pgo` provides them by hand; `verify_build
+daemons` gives a PGO daemon the library built with its profile and records the plain entry as `DIGI_SHARC_CORE_LIB_<DEV>_PLAIN`
+when it is stored, so the eviction keeps both.
+
+`verify_build cores` keeps the generated SHARC core of each device as a library in
+`<git common dir>/sharc-core-cache/<image>/<key>/` (the library, `key.txt`, `header.json`; the image is the device id). An
+entry is a hit only with all three files. It uses the mechanics of the daemon store (`tools/devtools/store.py`): insert by one
+rename, so two processes that insert one key are safe; the use time is the mtime of `key.txt` (a hit refreshes it, never
+creates it). Eviction keeps the last 4 keys per image, every key that `dist/daemons.json` of any worktree names, and every entry
+used within the last hour; it renames an entry to `.tmp-evict-*` before it removes it and removes `.tmp-*` directories older
+than an hour. `DIGI_SHARC_CORE_STORE` moves the store (tests only).
+
+Key and build come from one description, `core_store.build_plan` (the argv and environment of the cargo call). The key follows the
+daemon key's scheme (`emud_key.key_of`): the content of the files in `CORE_SOURCE_GLOBS` (the three SHARC library
+crates, `Cargo.toml`, `rust-toolchain*`, and `.cargo`), every file in the gen dir, the toolchain and version, target,
+build flags and PGO profile. The pinned Cargo's `metadata --locked --offline` resolves the library manifest. If all
+reachable crates are already covered by the source key, only their checkout-independent resolution is hashed, not
+the workspace lockfile. If metadata is unavailable or the closure includes other crates, the full lockfile remains
+an input. An exact match of the old whole-lockfile key can seed the new entry without recompiling.
+After a build the Cargo dependency file is audited against the key: a file the build read that the key
+does not cover fails the build and stores nothing (add it to `CORE_SOURCE_GLOBS`).
+
+```sh
+uv run python -m tools.devtools.verify_build cores --device dn2,dt2 [--env-out FILE]
+# dn2 core: built 959db07d28b2        (a miss: builds and inserts)
+# dn2 core: restored 959db07d28b2     (a hit)
+# dn2 core: evicted 91350c44d39f      (a key beyond the last 4 that no worktree names and that was not used within the hour)
+```
+
+The build is the documented one, `cargo build --release --locked -p sharc-core-lib` with `SHARC_GEN_DIR` set to the device's core
+(`SHARC_GEN_DIR_<DEV>`, for DN2 also `SHARC_GEN_DIR`, else `out/native/<dev>-audio/gen`), in the target dir of that core, so a
+compiled `sharc-gen` of that core is reused. A stale generated core is refused as `tools/nx/rust-env.mjs --gen` refuses it. The
+library is always a plain build; a profile-guided host accepts it, because the header leaves the PGO flags out.
+`header.json` holds the device, the image name (the `IMAGE` const of the gen dir's `image.rs`), the key, the build flags and the
+header of the built library (read through ctypes from `sharc_core_header`: ABI version, `sharc-rt` sha256, rustc, target, flags,
+layout). The audit of cargo's dependency file runs on every build.
+
+`verify_build daemons` also provides the library of each device (a daemon holds no static core; a library that cannot be built
+fails the command with the build command in the message) and writes `DIGI_SHARC_CORE_LIB_<DEV>` (the store path) into the same `--env-out` file
+(`dist/daemons.json`); the key of the library is part of `dist/bytes/daemon-test-<device>.key` (and the device's line in `dist/bytes/daemon-test.key`), so a core change
+invalidates the merge keys of device tests. The variables reach the daemons as follows: `packages/test-support` (`coreLibEnv`,
+used by `Session.start` for a session with DSP) reads them from the environment or `dist/daemons.json` and passes them to the
+daemon; `tools/nx/daemon-env.mjs` puts the whole file into the environment of the Python harnesses. Every other launcher calls `core_store.library_env` (the same `ensure_core`): `tools/emulator/native_emu.py` for the cores of a
+coupled launch (the desktop app and `--daemon`: the libraries of both devices, so switching device in the app works; one device's failure prints a line and the launch goes on with the other), `tools/emulator/coupled.py`
+(`run_env`: `scenario`, `replay`, `bisect`, `coupled_ab.py`, `fastcov.py`; `cmd_gates`; `--id-out` only restores a library and records `core: none` when none is stored; the gate targets see a core change through `tools/nx/coupled-inputs.mjs`, which hashes `core_store key` of each device or an explicit library by content), `tools/devtools/sharc_cells.py`,
+`sharc_matrix.py`, `rt_matrix.py`, `dual_core_check.py` and `Emu.spawn_coupled`; a variable already in the environment wins and
+nothing is built for that device. A library that cannot be built stops the launch with the build command. The hosts
+(`digi-emud`, `coupled-run`, the app) build into the no-core target dir and compile no `sharc-gen`; the core library, the unit
+tests of `sharc-peer` and `sharc-native`, `sharc-rig` and the browser core link it. Region lists of a DT2 run use the `_2` names
+(`digi_env.resolve_tiers`, `coupledEnv(syx, env, device)`). `tests/devtools/test_core_store.py` covers the key and the store with a
+stand-in library.
+
 ## Headless coupled runner (`coupled-run`) and the matrix
 
 `packages/emulator/coupled` (crate `digi-coupled`) holds the coupled ColdFire + SHARC+ run

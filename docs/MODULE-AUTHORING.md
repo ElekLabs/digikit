@@ -43,7 +43,7 @@ case in `tests/rig/` for the template's sine voice or gain effect. Before
 accepting the results, replace the starter expectations with deterministic
 cases and tolerances for what your DSP is designed to do. Use the generated
 `rigSuite(import.meta.dirname)` entry to run the cases in that folder.
-Use the [sound-check guide](TESTING.md#sound-checks-testsrigtoml) and the
+Use the [sound-check guide](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml) and the
 [FREQ SHIFT cases](../modules/fx/digikit/freqshift/tests/rig/freqshift.toml)
 as starting points.
 `module:check` is the final module check and may boot an emulator. Check
@@ -114,7 +114,7 @@ Use `tests/listening.toml` when a different scene or FX settings make the module
   or replay a fixed project in the emulator and capture its master WAV.
   The CLI's `send/*` scenes exercise the send hook. Its other FX renders
   use named conformance cases on the master insert.
-  [Stereo rig inputs and MIX](TESTING.md#sound-checks-testsrigtoml)
+  [Stereo rig inputs and MIX](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml)
 - **Machine.** Compare the backing alone with the same backing plus the new
   part. Keep a solo render and fix note timing, pitches, velocities and
   parameters across repeated comparisons. Mix a solo rig render over the
@@ -227,7 +227,7 @@ and click **Run target test**. The report shows the observed send amounts and au
 
 Module scenarios are discovered in `tests/target/*.toml`. Version 1 verifies the send route, sets a
 dry send of zero, captures dry, sets a positive send, captures wet, and then runs `check` steps on the two takes.
-A `check` step is a check of the rig's vocabulary ([Sound checks](TESTING.md#sound-checks-testsrigtoml): `kind` and its fields), evaluated
+A `check` step is a check of the rig's vocabulary ([Sound checks](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml): `kind` and its fields), evaluated
 natively by `packages/dsp-quality` for the desktop app, `wb` and USB takes alike, with these fields in addition:
 `take` (`dry` or `wet`), `other` (the second take of `differs` and `band-change`), `relative_to` (a take: the `amp` and `tol` of a
 `tone-fit` are ratios to that take's tone at the same frequency), `onset` (`capture`, the default, or `auto`: the take counts from
@@ -943,7 +943,7 @@ Registers:
 Memory: your code may write `in->out`, its own voice's state, its data stack (`stack_bytes`) and the data and bss of its own object. Data and bss
 are shared by all voices. State that differs per voice goes in `state`. The conformance suite records every store and fails on any other.
 
-The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/rig/sine.toml` (docs/TESTING.md "Sound checks").
+The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/rig/sine.toml` (packages/sharc-rig-kit/README.md "Sound checks").
 
 
 ### 7.2 Effect (`<dk/gen/fx.h>`)

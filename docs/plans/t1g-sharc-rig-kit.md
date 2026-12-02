@@ -1,7 +1,7 @@
 # T1g SHARC-only rig: the Vitest kit
 
-Status: slice done (`packages/sharc-rig`, [TESTING.md](../TESTING.md) "SHARC-only rig"); phases 1 to 3 done (`packages/sharc-rig-kit`,
-[TESTING.md](../TESTING.md) "The Vitest kit"): the machine and effect conformance runs on the rig with the same case lists, pass sets
+Status: slice done (`packages/sharc-rig`, [README.md](../../packages/sharc-rig/README.md) "SHARC-only rig"); phases 1 to 3 done (`packages/sharc-rig-kit`,
+[README.md](../../packages/sharc-rig-kit/README.md) "The Vitest kit"): the machine and effect conformance runs on the rig with the same case lists, pass sets
 and recorded costs as the Python suites. This plan is the rest of T1g in [test-architecture.md](test-architecture.md).
 
 ## What the slice proved
@@ -117,7 +117,7 @@ The reports keep their shape, so only the writer moves: add `patchkit uses set -
 - Per module `<id>:test-dsp` (inferred by `tools/nx/modules.mjs` from `tests/*.rig.test.ts`) runs the module's sound or adapter checks.
 - `pnpm nx:pilot run-many -t test-dsp-conformance` runs the cached module contract checks and the shared FX write-set check. The merge gate
   selects those targets from changed inputs. The full gate uses the kit's uncached `test-dsp-conformance-all` target, which also accepts manual
-  selectors. See [The Vitest kit](../TESTING.md#the-vitest-kit) for the current inputs and commands.
+  selectors. See [The Vitest kit](../../packages/sharc-rig-kit/README.md#the-vitest-kit-packagessharc-rig-kit) for the current inputs and commands.
 - The slice's root `Cargo.toml` and `Cargo.lock` edit changed the daemon key once; later rig edits do not.
 
 ## Retirement list and proofs

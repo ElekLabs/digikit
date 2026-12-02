@@ -228,7 +228,7 @@ To check an install across Transfer and Files, run `node tools/devtools/ui_shots
 
 To check the desktop target switch with fake devices, start the UI preview and run `node tools/devtools/ui_shots.mjs run-target-switch`. The scene opens Remote during an emulator boot, visits Files, and opens the selected device’s Metrics from the footer. It checks the readings and writes a screenshot under `out/runs/ui-shots/`.
 
-`mise run preview-assets` regenerates the README screenshots and the social card (also the README banner) from the preview (`tools/devtools/preview_assets.mjs`, built on `ui_shots.mjs`); usage, outputs and the GitHub social preview upload are in [TESTING.md](TESTING.md) (search "preview-assets").
+`mise run preview-assets` regenerates the README screenshots and the social card (also the README banner) from the preview (`tools/devtools/preview_assets.mjs`, built on `ui_shots.mjs`); usage, outputs and the GitHub social preview upload are in [Desktop UI preview](#desktop-ui-preview).
 
 Host tests can supply `fakeStoreOps` and `demoStore` from `target-ops/fake-store.ts`. In the Workbench preview, Files reads the selected target through the production session store.
 
@@ -303,14 +303,14 @@ pnpm test:host                # host Vitest projects; no device
 pnpm verify:host              # host lint, format, tests and types
 mise run test:all             # the merge gate: every level plus builds and checks of the affected projects
 mise run test:subset -- core/runtime-lfo-tests  # the device tests of a project (and of the projects that name it) plus gate-smoke and gate-pins; add --run to run them (docs/TESTING.md "Named device subset")
-mise run coverage -- --lang rust --project dkupload   # line coverage of the test level per project as lcov and out/coverage/summary.md; a report, no gate (docs/TESTING.md "Coverage")
+mise run coverage -- --lang rust --project dkupload   # line coverage of the test level per project as lcov and out/coverage/summary.md; a report, no gate (docs/DEVELOPMENT.md "Coverage")
 uv run python -m tools.devtools.sharc_cells A=BIN B=BIN --state dn2-reset --seconds 3,6   # paired counter runs of two coupled-run binaries: DSP and ColdFire host instructions per audio second, B/A ratios, parity (docs/TESTING.md)
 DIGI_TRACE=out/traces/NAME.ndjson pnpm nx:pilot run <device test target>   # records a device test as a semantic trace; DIGI_REPLAY=... replays it offline, tools/devtools/trace_compare.mjs A B compares two (docs/TESTING.md "Semantic traces")
 mise run module:check ID      # one module: conformance and its own tests
 mise run lfo:report -- digikit/lfo_shapes_1   # output report of an LFO shape module on the emulator: fit error per shape against its table, swing, verdict, SVG plots (sdk/templates/lfo-shape/README.md "Output report")
 pnpm nx:pilot run-many -t test-dsp-conformance             # cached machine and effect conformance on the SHARC-only rig
-DIGI_RIG_REPORT=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules/machine/fadedlimes/analog/tests/   # verdict, plot.png and wav files for the pinned cases (docs/TESTING.md "Classifying a changed pin")
-node tools/devtools/rig_profile.ts digikit/shot --device dn2 --case sample/stereo-fwd-oneshot/note60   # `wb profile report` of one case on the rig: instructions per function and loop (docs/TESTING.md "SHARC-only rig")
+DIGI_RIG_REPORT=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules/machine/fadedlimes/analog/tests/   # verdict, plot.png and wav files for the pinned cases (packages/sharc-rig-kit/README.md "Classifying a changed pin")
+node tools/devtools/rig_profile.ts digikit/shot --device dn2 --case sample/stereo-fwd-oneshot/note60   # `wb profile report` of one case on the rig: instructions per function and loop (packages/sharc-rig/README.md "SHARC-only rig")
 ```
 
 For offline WAV and JSON exports, use `mise run wb:cli -- module render` and
@@ -323,7 +323,7 @@ To reuse an emulator card, firmware choice and captures, see
 [Workbench workspaces](WORKBENCH-WORKSPACES.md). Inspect a saved folder with
 `mise run wb:cli -- workspace inspect FOLDER`.
 
-For a repository move, capture and compare the [byte manifests](TESTING.md#byte-manifests-for-repository-moves).
+For a repository move, capture and compare the [byte manifests](../tools/nx/README.md#byte-manifests-for-repository-moves).
 Before a refactor of targets, helpers or test files, write a [test ledger](TESTING.md#test-ledger) (`mise run test:ledger`, then `-- --after` and `-- --diff`) and diff it afterwards: no case may disappear unexplained.
 
 Pins are valid only for the firmware and ready state they were recorded with.
@@ -392,12 +392,12 @@ Usage of the port file (`patchkit port build|check`, `patchkit:ports`): [PATCHIN
 Services and the port file (no binding step; `patchkit port build|check|stock`): [PATCHING.md](PATCHING.md#services-and-the-port-file). Which services a module needs (`patchkit services`): [PATCHING.md](PATCHING.md#which-services-a-module-needs).
 Usage of Transfer install, restart and delete with services (`mise run transfer`, `wb transfer install --restart`, `wb transfer delete`): [MODULES.md](MODULES.md#install-with-services-from-the-command-line).
 
-Core library store (`verify_build cores`, `tools/devtools/store.py`, shared with the daemon store): [TESTING.md](TESTING.md#core-library-store).
-Owner hashes of the runtime object (`patchkit owners`, `objdiff --owners`, `runtime/core/owners.toml`): [TESTING.md](TESTING.md#owner-hashes-patchkit-owners).
-The [Pluck test coverage](TESTING.md#pluck-test-coverage) table shows which checks
+Core library store (`verify_build cores`, `tools/devtools/store.py`, shared with the daemon store): [README](../packages/emulator/README.md#core-library-store).
+Owner hashes of the runtime object (`patchkit owners`, `objdiff --owners`, `runtime/core/owners.toml`): [PATCHING.md](PATCHING.md#owner-hashes-patchkit-owners).
+The [Pluck test coverage](../packages/sharc-rig-kit/README.md#pluck-test-coverage) table shows which checks
 to run for a DSP, control declaration or loader edit.
 
-Usage of the SDK-surface coverage (`patchkit imports`, `patchkit coverage`, `patchkit:sdk-coverage`): [TESTING.md](TESTING.md#sdk-surface-coverage).
+Usage of the SDK-surface coverage (`patchkit imports`, `patchkit coverage`, `patchkit:sdk-coverage`): [README](../sdk/README.md#sdk-surface-coverage).
 Usage of the module DSP analysis (`wb module analyse`): [packages/dksharc/README.md](../packages/dksharc/README.md#usage).
 Usage of profiles (`wb profile report`, `wb profile record`, the peer CPU frame split `wb profile report --peer-frames` ([INSTRUMENTATION.md](INSTRUMENTATION.md#profiles)), the `dk.profile/1` artifact, `wb profile calibrate`: [Calibration](INSTRUMENTATION.md#calibration-wb-profile-calibrate)): [INSTRUMENTATION.md](INSTRUMENTATION.md#profiles). Calibration runs (`wb profile calibrate run`, the step and profile files of `devices/calibration/`): [INSTRUMENTATION.md](INSTRUMENTATION.md#calibration-runs-wb-profile-calibrate-run).
 
@@ -505,9 +505,9 @@ A boot screen is a script `x.mjs` that exports `ticks` and `draw(ctx, t)` and dr
 
 On runtime 0.11.4 with the matching Boot screen module, **Animation** lets you save an uploaded file or restore **Stock**. The choice applies on the next restart. With a project settings overlay active, choose the animation in the device menu.
 
-Use [Retiring idle lane builds](TESTING.md#retiring-idle-lane-builds) to see
+Use [Retiring idle lane builds](LANES.md#retiring-idle-lane-builds) to see
 which linked worktrees' Cargo output can be discarded without removing the worktrees.
-Use [Removing finished lanes](TESTING.md#removing-finished-lanes) (`tools/devtools/lane.sh --prune --dry-run`) to delete lanes that are merged, clean, idle and unused. [Disk hygiene of kept lanes](TESTING.md#disk-hygiene-of-kept-lanes) (`--prune` sweep, `--trim-idle`, stray `target/`) and [Run directories and stores in `out/`](TESTING.md#run-directories-and-stores-in-out) (`clean:runs -- --runs-days N`, `DIGI_SNAPSHOT_MAX_GB`) keep the disk from filling.
+Use [Removing finished lanes](LANES.md#removing-finished-lanes) (`tools/devtools/lane.sh --prune --dry-run`) to delete lanes that are merged, clean, idle and unused. [Disk hygiene of kept lanes](LANES.md#disk-hygiene-of-kept-lanes) (`--prune` sweep, `--trim-idle`, stray `target/`) and [Run directories and stores in `out/`](LANES.md#run-directories-and-stores-in-out) (`clean:runs -- --runs-days N`, `DIGI_SNAPSHOT_MAX_GB`) keep the disk from filling.
 
 ## Glyphs
 
@@ -600,6 +600,65 @@ out/               everything generated locally (ignored): builds, runs, caches,
 ```
 
 Who owns what, and planned moves: [docs/LAYOUT.md](LAYOUT.md).
+
+## Coverage
+
+One command reports the line coverage of the `test` level (or `integration`) per project over Rust, TypeScript and Python. It is a
+report: no gate, no Nx target, never cached. It shows gaps and proves that logic moved out of a device test is covered by a lower level.
+
+```sh
+mise run coverage -- [--level test|integration] [--lang rust,ts,py] [--project NAME...]
+mise run coverage -- --lang rust --project dkupload      # one crate: about 15 s
+mise run coverage -- --lang ts --project dk-session      # one Vitest project: about 35 s
+mise run coverage -- --lang py --project tests/devtools  # the test files whose path contains the fragment: about 55 s
+```
+
+Without `--project` it runs everything of the level, which takes as long as the level's tests plus instrumented builds: do not start
+it while a gate runs. Output in `out/coverage/` (ignored): `rust.lcov`, `ts.lcov`, `py.lcov` and `summary.md`, which has per
+project one line `NAME: covered/total lines P%` and the ten largest uncovered source files per language, plain text.
+
+- Rust: `cargo llvm-cov nextest --no-report` per crate, then one `cargo llvm-cov report --lcov`. The `test` crates are the `HERMETIC`
+  list of `tools/nx/cargo.mjs` without their `ARTIFACT_TESTS`; `--level integration` runs those artifact tests (other crates by `--project`).
+  The tools are pinned in `mise.toml` (nextest) and on the `coverage` task in `mise-tasks.toml` (`cargo-llvm-cov`, installed only when that task runs; the toolchain has `llvm-tools-preview`: `rustup component add
+  llvm-tools-preview`). The summary counts a crate's own files only, not the workspace crates its tests also run.
+- TypeScript: each host project of the level (`vitest.host/*.json`, level of its Nx target in `tools/nx/test-levels.mjs`) with
+  `@vitest/coverage-v8` (same version as vitest; not in package.json, because listing it re-keys vitest in the lockfile and so 42
+  `test-device` tasks: install it with `pnpm add -w -D @vitest/coverage-v8@<vitest version>` when the lockfile change is wanted; the
+  command skips TypeScript without it); sources are the project's own `**/*.ts(x)` outside tests.
+- Python: the tracked `test_*.py` files outside `tests/regression`, one pytest process with `-m "not integration"` (`test`) or
+  `-m integration`, `--cov=tools --cov=modules` through `uv run --with coverage --with pytest-cov` (no change to pyproject or uv.lock).
+  The `port` marker (conftest.py) names the Python tests of non-Python code (C host harnesses, DSP and firmware checks, device and emulator scenarios): they are to be ported to Rust or TypeScript and then deleted, and `-m port` lists them. It selects nothing; selection stays diff-based.
+
+Not covered: the C host harness (`dkui-host` and the C unit tests; a follow-up with `gcov` or `llvm-cov` on the C build), the `e2e`
+level, Rust crates that link the generated SHARC core, and code that runs only in a daemon or on the device. Coverage of an
+`integration` run needs its artifacts (`out/`, `dist/`) as the tests do.
+
+## Desktop UI preview
+
+`mise run wb:preview` simulates the Transfer content packs without a ColdFire compiler. Use `mise run wb:preview:real` to exercise actual compiled packs. Both serve the desktop pages
+(`apps/desktop/ui`) at http://127.0.0.1:5199/ over a fake device (state in the address:
+`?dev=ok|empty|noreply|error|slow&folder=files|empty|none&speed=MiB/s&mode=modules|samples`;
+Modules mode also takes `card=orphan|incomplete` (an unused service file; a module whose service is missing) and `live=ok|refuse|fail` (the answer to Load, Unload and Reload; scenes `transfer-live*`).
+`node tools/devtools/ui_shots.mjs --out DIR [--prefix before] [scene ...]` writes one PNG per scene at
+1440x900 and at 700 px wide (`--list` lists scenes). Look at the pictures before and after a UI change.
+`?emudev=<id>` shows another device's toolbar on the Emulator page (default `dn2`).
+
+`mise run preview-assets` regenerates the preview images (`tools/devtools/preview_assets.mjs`). It starts the workbench preview itself when nothing answers on `http://127.0.0.1:5199/` (or use a running `mise run wb:preview`), runs the `readme-*` and `social-card` scenes of `tools/devtools/ui_shots.mjs`, and writes:
+
+- `docs/images/workbench-*.png` and `-thumb.png`: the workbench screenshots, and the table between the `preview-assets` markers in README.md. The Emulator and Remote shots draw `apps/web/public/images/device-*.png` on the faceplate screen.
+- `apps/web/public/images/social-preview.png` (1280x640, under 1 MB): the social card, which doubles as the README banner. The site uses it as its `og:image` and `twitter:image` (`apps/web/src/layouts/Base.astro`, emitted when `DIGI_SITE_ORIGIN` is set). To use it on GitHub, upload it in the repository's Settings > General > Social preview.
+
+The social card is one deterministic frame: the preview opens with `?about=1&about-still=3.2,0.45` (scene seconds, board-wide pulse phase 0 to 1 or -1 for none; seeded pulses, no ticker, no fade-in), and the scene sets `data-ready` on `.about-canvas` once the frame is drawn. `mise run preview-assets -- --device` first recaptures the device screens from a booted DT2 emulator (`mise run site:shots`, about 2.5 min); the site uses the same images.
+
+The Firmware page (`?page=firmware&fwdev=dt2|dn2&fwstate=stock|runtime|noreply|none`) runs the real patchkit checks (`patchkit.wasm`) over a fake
+device that restarts after the last message. `node tools/devtools/firmware_shots.mjs --app desktop|web [--url URL] [--out DIR] [scene ...]` takes its
+pictures for the workbench (this preview) and for the site (`astro dev` or `astro preview`, with a fake Web MIDI port); the firmware shots need the stock files in `firmware/`. The Workbench preview prepares `patchkit.wasm` and the module bundle at startup.
+The same flash against an emulated device at OS UPGRADE: `os_upgrade_rig.py ... --exec` runs `apps/web/tests/firmware-emulator.wasm.test.ts` (finding 75).
+
+To test pages against a running emulator, `node tools/devtools/emu_live.mjs --device dn2 --run-dir DIR`
+starts a daemon, `apps/desktop/ui/preview/live.vite.config.ts` serves the pages over it
+(`DIGI_LIVE_SOCKET=SOCKET`), and `node tools/devtools/memory_live.mjs SOCKET [--check]` measures the
+Memory panel.
 
 ## Documentation map
 

@@ -25,7 +25,7 @@ phase change.
 
 ## Decisions
 
-- **One check vocabulary.** The rig's declarative check kinds (`docs/TESTING.md` "Sound checks") are the language for layers 2 to 4.
+- **One check vocabulary.** The rig's declarative check kinds (`packages/sharc-rig-kit/README.md "Sound checks") are the language for layers 2 to 4.
   Target scenarios use the same `kind` names and fields on a named take. Kinds that only the rig can see (instructions, state words,
   sample-exact pins) are refused in a target scenario.
 - **One analysis core: Rust `packages/dsp-quality`.** It already implements the check kinds for Workbench and `wb module quality`,

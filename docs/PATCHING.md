@@ -91,7 +91,7 @@ mise run patch:mem -- core/rows core/rows --device dt2 --firmware 1.17    # byte
 
 ### Compare two objects after a move
 
-Cargo uses the staged dependency path when identifying a Rust crate. If a directory rename must preserve ColdFire object bytes, set `staged-dir = "old-name"` under `[package.metadata.patchkit]` in the moved dependency’s Cargo manifest. Use its previous directory name. Patchkit accepts ASCII letters, digits, hyphens and underscores. The E8 [byte manifest](TESTING.md#byte-manifests-for-repository-moves) verifies the resulting build.
+Cargo uses the staged dependency path when identifying a Rust crate. If a directory rename must preserve ColdFire object bytes, set `staged-dir = "old-name"` under `[package.metadata.patchkit]` in the moved dependency’s Cargo manifest. Use its previous directory name. Patchkit accepts ASCII letters, digits, hyphens and underscores. The E8 [byte manifest](../tools/nx/README.md#byte-manifests-for-repository-moves) verifies the resulting build.
 
 `patchkit objdiff OLD.dko.json NEW.dko.json [--format text|json] [--strict] [--erase TYPE]...` proves that two ColdFire objects hold the same code when only
 names, order and addresses differ (the check for moving Rust items between modules of the runtime crate). A byte compare of such
@@ -1252,3 +1252,82 @@ that `--module` (id) or `--service` (name) names, in name order. This is the for
 
 With `--pack-dir` it also packs each service for the device as `DIR/<name>.dks` and adds `file`. The device tests, `dk:dev` and `module:check` all call it. The Nx target `<module id>:pack` runs it on each packed file and writes `dist/modules/<device>/<leaf>.services.json` beside it; the device tests read that file (they run no patchkit), take the service as packed from `dist/modules/<device>/` and the port file from `dist/ports/` (Nx `patchkit:ports`; the fixture service takes `dist/ports-test/`). Its Rust tests are
 `packages/patchkit/tests/services.rs` (they skip without the m68k-elf toolchain).
+
+## Digikit boot scenarios
+
+The runtime loads its module set at boot. A TOML file in `tests/digikit/scenarios/` or `modules/*/*/tests/scenarios/` names the device,
+the module sets and the expectations. `uv run python -m tools.patchkit.pk_digikit_scen list|run [NAME ...] [--image IMG] [--tier quick|full]`
+boots the patched firmware through `pk_dkrt_boot` and checks. A scenario file has `[scenario] name, kind, devices, tier`
+and a table named like the kind. Kinds:
+
+| Kind | Checks |
+| --- | --- |
+| `equiv` | Machine, parameter, page and voice rows of a boot with set S equal those of a boot of no module (apart from S's own machines); the note is audible, and the TypeScript cells pin its PCM with a `<case>.pcm.json` fingerprint pin ("PCM pins"; a change in how the note sounds goes to Em). |
+| `upload` | Module upload over USB SysEx: only `rust` is Python. The other parts are in `runtime/core/tests/upload.device.test.ts` and `upload-faults.device.test.ts`. |
+| `menu` | Ticking a set in SETTINGS > DIGIKIT > MODULES and restarting loads the set: the machine is in the list, claims its voice row and plays an audible note. |
+| `pages` | Parameter pages of a machine on track 1: an added machine has one SRC page (no page dots, no sample view) and the stock sample machines keep two. |
+
+Every scenario ends with the write-watch over `cf.expansion` (0 stray writes), the flush check (0 hits)
+and the card-sector check. Tiers: `DIGIKIT_TIER=quick` is the default. The store's cut and tear tests (`runtime/core/tests/transfer/upload-faults.device.test.ts`: upload cuts, torn headers, the CLEAR double fault) are full tier: the default gate skips them. Run them with `DIGIKIT_TIER=full pnpm nx:pilot run core/runtime-tests:test-device--upload-faults` (add `--dt2` or `--dn2` for one device). The default `mise run test:all` gate does not select full-tier tests. `mise run test:full` runs every `test-device` target with `DIGIKIT_TIER=full` (set by the gate, uncached) and the separate `core/runtime-inferred-needs-tests:test-device-full` target; `mise run module:check` sets it for a module's own scenarios.
+Both use the newest image of each device. Cards are cached by content in `out/cache/digikit/cards/`.
+Jobs: `DIGI_JOBS`. `DIGIKIT_PROFILE=1` prints the phase table,
+`DIGIKIT_RUN_SALT=x` forces cold boots.
+
+The memory audit proves that a loaded module set writes no ColdFire memory outside what each module
+owns while the UI is driven. The clean sets and the negative control (`test/dyn-demo-stray` stores one
+word in the arena) are `runtime/core/tests/memaudit.device.test.ts`; `mise run module:audit NAME`
+runs it for one module as `memaudit-module.manual.device.test.ts` (docs/MODULE-AUTHORING.md). The shared code
+is `tests/regression/runtime/memaudit-kit.ts` and `memaudit-suite.ts`. The rig is ColdFire-only. The
+first daemon protects the `cpu = "cf"` regions of `ports/<image>.toml` minus each module's
+block, allows writes only from placed patch code, drives the UI and expects `guard.report` total 0. A
+second daemon boots the same card with the write watch on the same ranges, so the load and `init`
+are audited too. DMA and host writes are not seen. The full-tier variant loads the full synthetic set
+of the capacity tests behind `test/dyn-demo` (`fullSet` in `synth.ts`) and also expects no free arena byte and
+no whole free DSP granule.
+
+The quick TypeScript capacity tests in `runtime/core/tests/capacity/capacity.device.test.ts` fill runtime limits with
+synthetic modules (`patchkit synth-dkm`, built by `tests/regression/runtime/synth.ts`; limits in `[limits]` of `devices/*.toml`) and check refusal codes and
+the reference module's DSP bytes. The separate full-tier `runtime/core/tests/capacity/inferred/inferred-needs.device.test.ts` checks needs inferred
+by `patchkit needs` against real modules and fixtures. The MODULES page (rows, the fit refusal) is a host test of the menu with a fake runtime (`runtime/platform/ui/host/tests/menu.rs`, `menu_mechanism.rs`).
+`tests/patchkit/test_limits.py` keeps tools from repeating a limit as a number.
+
+## DSP budget gate (patchkit smoke)
+
+Every `pk_harness run` cell ends with a DSP measurement: TRIG 1 held for 1 s of audio, the mean busy
+instructions per block from `status.audio.dsp_tiers`, minus the stock baseline of the same device and
+OS (cached in `out/runs/patchkit/dsp/`). Projected load = busy x factor / 666,667. The factors are in
+`devices/cycle-factors.json`. A cell fails when the projected high load exceeds `--dsp-budget`
+(default 85 %); `--no-dsp-budget` skips it. Results go to `out/runs/patchkit/dsp-budget.json`. Unit
+test: `tests/patchkit/test_pk_dsp_budget.py`.
+
+## Owner hashes (`patchkit owners`)
+
+`patchkit owners` writes one hash per owner of the runtime object. The runtime is one object, so `runtime/core/owners.toml` maps the module
+path prefixes of its items to tags (`C:storage`, `S:lfo`, ...) and lists the `shared` set (the standard library, `dkrt_abi`,
+`dkrt_sdk`, the entry points, the platform and others). The longest prefix at a `::` boundary wins. A C symbol is shared. An anonymous
+constant (a string, a table) belongs to the owner of the items that use it when they have one owner, and is shared otherwise. No build
+or test selection reads the hashes: the device gate selects by project ownership ("Nx gate"), and the `patchkit:runtime-owners`
+target is gone. The command and the map stay for diffing the runtime object by owner (`patchkit objdiff --owners`) and have a patchkit
+test (measured: [test-architecture](plans/test-architecture.md#t1e-service-scoped-selection)).
+
+```text
+$ patchkit owners runtime/core/build/runtime.dko.json --out out/owners
+C:boot            22 items  dde8387366edca03
+C:diagnostics     41 items  99fa3153dedc8bf2
+C:dsp             25 items  643005221cbfde5b
+C:loading         82 items  7f3408b9070fbf87
+C:state           23 items  600322bec191c865
+C:storage        119 items  825506877527224f
+C:tick             1 items  d296515fc179902e
+C:transport       37 items  8d22528f8e08036f
+S:lfo              0 items  e3b0c44298fc1c14
+shared           472 items  a7528f325952d65c
+```
+
+The command writes `<tag>.sha256` for every tag and `shared.sha256` into `--out`. `--owners FILE` names another map (default
+`runtime/core/owners.toml`). Each hash is over the sorted position-free signatures of the owner's items (the item signature of
+`patchkit objdiff`), so moving an item inside the object or inside its owner changes nothing; an inlined callee changes its caller's owner.
+A Rust item that no prefix matches is an error that lists the module paths (two components) with their item counts: add them to
+`owners.toml`; when unsure, add the path to `shared`.
+
+`objdiff --owners owners.toml OLD NEW` adds the owner of each differing item (`[C:storage]`, `[shared]`), so it shows why an owner hash changed.

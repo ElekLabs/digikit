@@ -849,7 +849,7 @@ available. Use the matching firmware and module maps to name a running-target ca
 A real run (DN2 1.12 with digikit/pluck, 5487 DSP blocks, one note from the module; the daemon with `sharc-profile`, the report with the ship map and the module's map from `patchkit pack --addrmap`): the whole DSP
 takes 332,039 instructions per block (the stock firmware, near the 334,529 of `stock_busy`), the module 247.4 per block; its `_pk_render` loop (32 passes) takes 200.7 per block, its `_pk_coef` 33.5.
 The map holds assembler labels as functions (`_pk_run` inside the render routine), so the function rows follow the map and the loop rows follow `dksharc`.
-The SHARC-only rig is a second producer of `dk.profile/1` (`tools/devtools/rig_profile.ts`: one conformance case, exact instructions per pc, no emulator; [TESTING.md](TESTING.md), "SHARC-only rig").
+The SHARC-only rig is a second producer of `dk.profile/1` (`tools/devtools/rig_profile.ts`: one conformance case, exact instructions per pc, no emulator; [README.md](../packages/sharc-rig/README.md) "SHARC-only rig").
 `wb addrmap lookup` and `wb module analyse` ([ADDRMAP.md](ADDRMAP.md#usage), [dksharc](../packages/dksharc/README.md#usage)) use the same `dkprof.wasm`.
 
 The workbench runs the same code from the Calibration tab of the right-hand column (`CalibrationPanel.tsx`, `CalibrationSection.tsx`; the run state is owned by the panel, so switching tabs never aborts a run): choose a profile, press Run on the pane's target (the emulator or a device), and Stop ends the run at its next wait after the teardown of the case in progress has played; the captures made are kept. The table shows per case and DSP row the worst block and worst call of the emulator (instructions) and of the device (cycles), and after a fit the factor and the error of each pair. **Save run…** writes the captures of this target as one `dk.calcaptures/1` file (`{ "schema": "dk.calcaptures/1", "profile": NAME, "side": "emu"|"dev", "captures": [dk.profile/1, ...] }`). **Load file…** reads such a file, or the `<case>-<n>.profile.json` files of `wb profile calibrate run` (all of one side), as the run of that side. **Fit with…** loads a file as the missing side and fits it with the run of the other side (`dkprof` `calibrateFit`; plain **Fit** when both sides are there); the section shows fit, budget, worst under, n, leave-one-out (`n/a` with one row), refusals and warnings. **Save calibration…** writes the `dk.calibration/1` file. Cases that press keys, or need SETUP without the debug log, are skipped with their reason, as on the command line. **Active calibration** (top of the tab): **Load…** reads a `dk.calibration/1` file for the target's device (a file of another device, with no DSP fit, or with `device_unit` `insn` is refused with the reason); it is kept per device in the app's KeyValue until **Clear**. While one is active the Profile tab's DSP section (emulator target) adds a header line (`calibrated: DN2 1.12, fit 1.31 ±1.3 %`) and the columns `est. cyc/blk` (instructions times the budget factor) and `% block` (against `key.block_cycles`, `–` when the file has none); rules in `workbench-core/src/profile/calibration-active.ts`. A device target measures cycles itself and gets no estimate. Preview: `mise run wb:preview` with `node tools/devtools/ui_shots.mjs profile-calibration-fit profile-calibration-run profile-calibration-active profile-calibration-estimate` (made-up numbers).
@@ -1189,3 +1189,34 @@ repeat. Compare two passing reports with matching firmware and fixture
 identity. The pair must agree within 2 ms and 1 dB per repeat. This compares
 the Delay shape, not bit-exact PCM or hardware performance. Timing comes
 from sample positions, not emulator wall time.
+
+## The boot window
+
+On a device whose firmware ends its boot with a ConfirmWindow (the Digitakt II: "FILE SYSTEM OK / PRESS Y/N TO CLOSE", after the filesystem check
+of a boot with a card), that window is the top view and takes every panel key until NO or YES answers it. A panel-driven test that starts before
+it is answered sends its keys to the window. The daemon's `auto_no` presses NO once at "ready", without looking at the screen: with relaxed
+readiness (`relaxFs` card rigs) the press can land while the "VERIFYING FILE SYSTEM..." progress view is on top, and the window opens later.
+
+`settleBootWindow` (`packages/test-support/src/boot-window.ts`) answers it from firmware state. It reads the top of the firmware's view stack
+(the facts are the `[ui]` and `[ui.boot_window]` tables of the device file; a device without `[ui.boot_window]` has no window and the step does
+nothing). The firmware decides about the check when the main screen opens: `MainScreenView::vfunc_5` starts it only if the filesystem is mounted
+and the superblock state word is 3 or its checked word is 0 (the "check pending" test of the facts); a successful check writes state 4 and checked 1 back to the
+superblock. Test cards are built verified (`build_superblock` of `plusdrive-format` writes state 4 and checked 1), so on a card built by our tools the check pending test is false at the first main screen and neither the progress view nor the window appears. The step stays as a guard for cards that are not verified (a card image from another source, a superblock the firmware rewrote to checked 0).
+So the step ends on firmware state, never after a quiet time. "Main screen reached" means the bottom view of the list is the MainScreenView: an overlay (the
+help bubble) sits above it whenever no modal is open, so the main screen is not always the top view. Each poll: the main screen at the bottom with no progress view
+or window on top and the check not pending is done; with the check pending it waits (for the progress view and the window, however late they come); a progress view
+means the check runs, so it waits; an unanswered window gets NO (again after 1 s if it is still there) and the step waits until the window is gone; the main screen
+with the check still pending after the window was answered is also done. No Brain, an empty view list, another bottom view and a read that fails (an unmapped
+address, a pointer that is not set yet) are "not yet": the step reads again at the next poll. If the check ends without the window (another ConfirmWindow is on top
+after the progress view while the check stays pending), the log and the error name its vtable pointer and title ("the filesystem check ended without FILE SYSTEM OK").
+It fails after 60 emulated seconds with the sequence seen, and logs the sequence once
+(`boot window: none @0 ms -> main(check pending) @... -> progress @... -> boot-window(unanswered) @... -> tap NO @... -> main(check not pending) @...`).
+The step takes a target with `read(addr, len)`, `ui.tap('NO')` and a clock, so a device can use it with `DkSession.peek`; `emulatorBootTarget` is
+the daemon's target (`mem.cf.peek`, the panel, the emulated clock).
+
+Runtime sessions of a device that has the facts run it themselves: `Session.start` and `reloadRuntimeBaseline` settle after ready and do not ask the
+daemon for `auto_no`, and the card rig's `restart` settles once the new boot has reached its main screen, before the rig's UI checks. `autoNo: false`
+turns it off. A device without the facts, a stock session and a paused baseline (`hold`), whose steps a test counts from the ready point (settling
+would step the emulator), keep the daemon's press of NO at ready as before. A test that restarts the device in another way calls `session.settleBootWindow()`
+after the boot reached the main screen. The rig's restart guard (daemon epoch and `main_ui_reached`) is emulator-only: a device run needs its own "new boot" signal
+(for example a changed Brain pointer). The address facts are checked against the port files by `tests/regression/host/device-facts.test.ts`.

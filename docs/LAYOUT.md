@@ -51,6 +51,38 @@ Python tools live in `tools/<owner>/`, one package per owner above. The reposito
 | Desktop | `digiemu-desktop` depends on `elektron-native-boot`, `emmc-card`, `digi-coupled` and `digi-control`. Through them it pulls in most emulator crates, the loader, plusdrive and patchkit. |
 | Web | `tools/nx/wasm.mjs` builds `packages/emulator/wasm-core` (wasm32), `packages/patchkit` and `packages/dkupload` (C ABI). Output goes to `apps/web/.local` (not committed). |
 
+## Test directories and harness
+
+| Directory | What it tests |
+| --- | --- |
+| `tests/sharc/{semantics,trace,generation,analysis,integration}` | SHARC+ semantics, tracer, assembler and generator, loader and sharcdb, firmware-backed harness and golden hashes |
+| `tests/patchkit` | Patchkit's own tests and module primitives. `smoke/` holds the smoke matrix (`matrix.toml`, `tours/`, `goldens.json`). |
+| `tests/test_*.py` under a module | Python tests whose subject is one module (DSP voice rig, FX, sample pool, proofs, PLUCK). An edit to the module selects them. |
+| `tests/` under a module | A module's own tests, including `*.device.test.ts`. See [Module-owned tests](TESTING.md#module-owned-tests). |
+| `tests/coldfire` | ColdFire analysis tools |
+| `tests/emulator` | Launcher, PGO, coupled runner helpers, live audio, bootstrap |
+| `tests/control` | The control-socket client and daemon |
+| `tests/firmware` | `.syx` container, device profiles, snapshots, +Drive format |
+| `tests/dsp` | DSP maps, FX scenario generators, audio checks |
+| `tests/devtools` | Benchlock, agent guard, render-cache audit, test outcomes |
+| `tests/digikit` | Digikit boot scenarios (below); data in `scenarios/*.toml`, plus `modules/*/*/tests/scenarios/` |
+| `tests/regression` | Native Vitest: `dt2/` (stock), `emulator/` (emulator oracles), `runtime/` (helpers only), `scenarios/` (FX), `host/` (no device) |
+| `tests/conformance` | The shared module-load suite (`load-dt2.device.test.ts`, `load-dn2.device.test.ts`, `load.ts`) |
+| `tests/scenarios` | Stock scenario inputs and PCM pins |
+| `tests/support` | Shared helpers, not collected; `paths.py` gives `REPO_ROOT`, `TESTS`, `TOOLS` |
+| `tests/golden`, `tests/fixtures` | Reference hashes and small fixtures |
+
+Other owners: `apps/web/tests` (web Vitest tests), `packages/control-client/tests`,
+`packages/dk-session/tests`, `packages/test-support/tests`, `apps/desktop/ui/tests` (host Vitest), and
+Rust tests in their crates.
+
+The device-test harness is `packages/test-support/src`, in folders by concern: `emulator/` (daemon start and claim, `devices.ts` with `rigPlan`,
+the one description of a rig's image and DSP mode, watchdog, timing), `rig/` (the runtime rig and its options, image and plan, declared-artifact
+guard, waits, `ui`, setup-only mode), `card/` (card spec, builder, cache, store), `safety/` (write safety, runtime claims) and `guest/` (guest
+memory readers), with the session in `session.ts` and the fakes in `fakes/`. `tests/regression` keeps one-line re-exports at the old paths of
+the moved files (for example `tests/regression/runtime/card-cache.ts`), the stock oracles, the trace replay and the helpers that need the
+regression config; new code imports `@digi/test-support/<folder>/<file>`.
+
 ## Planned moves
 
 | Today | Planned | Status and reason |
@@ -61,7 +93,7 @@ Python tools live in `tools/<owner>/`, one package per owner above. The reposito
 | `tests/` | Domain directories | Done. See `docs/TESTING.md`. |
 | `emu/`, `dt2/` | `tools/firmware/`, `tools/coldfire/`, `tools/sharc_dev/` | Done (pre-publication, 2026-10-16). |
 | `packages/emulator/patchkit` | `packages/patchkit` | Done (2026-10-16): a module toolchain, not an emulator crate. |
-| `modules/core/`, `devices/{fw,ports}/`, and content folders | `runtime/`, `services/`, `ports/`, and `modules/<kind>/<author>/<name>` | Done (E8). See [taxonomy](design/taxonomy.md#repo-layout) and the [byte manifest](TESTING.md#byte-manifests-for-repository-moves). |
+| `modules/core/`, `devices/{fw,ports}/`, and content folders | `runtime/`, `services/`, `ports/`, and `modules/<kind>/<author>/<name>` | Done (E8). See [taxonomy](design/taxonomy.md#repo-layout) and the [byte manifest](../tools/nx/README.md#byte-manifests-for-repository-moves). |
 | `scenarios/` | `tests/scenarios/` | Done (2026-10-16): the scenario files are test oracles. |
 | Root firmware files, `sections/`, `snapshots/`, `scratch/` | `firmware/`, `out/sections/<image>/`, `out/snapshots/`, `out/scratch/` | Done (2026-10-16): local data in one place; tools resolve firmware through `tools/firmware/config.py`. |
 

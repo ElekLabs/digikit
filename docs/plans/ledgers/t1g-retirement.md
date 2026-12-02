@@ -149,7 +149,7 @@ they are (finding 96 cites them); `tools/nx/rig-tests.mjs` now lists them as inp
 
 The Python file is deleted (this PR) after independent review.
 
-Read checks: the rig records loads (`loads: true`, roadmap T1i; docs/TESTING.md "SHARC-only rig") and the file checks them as `LoadRule` data: table, audio-plane and ring-backing address ranges, the ordered-route and helper-reset read bounds and the held period. The rig core runs with `assume_nw32` on by default (`packages/emulator/sharc-rt`), the setting Python enabled per group. The Python step bound of 12000 is kept, though the two cores may count steps differently (longest rig call 4302). 
+Read checks: the rig records loads (`loads: true`, roadmap T1i; packages/sharc-rig/README.md "SHARC-only rig") and the file checks them as `LoadRule` data: table, audio-plane and ring-backing address ranges, the ordered-route and helper-reset read bounds and the held period. The rig core runs with `assume_nw32` on by default (`packages/emulator/sharc-rt`), the setting Python enabled per group. The Python step bound of 12000 is kept, though the two cores may count steps differently (longest rig call 4302). 
 
 Python on main (this branch, `uv run pytest tests/patchkit/test_dsp_stereo_shadow_replay.py -rf`): 23 failed, 21 passed, 44.3 s. The failures are not only `max-steps`: the Python core halts on
 `unsupported full compute opcode 0xe3` (recurrences), `fork (2 successors)` (prepared, 3 + 2 reset cases), `no form matches` (gain, 4), `unsupported full compute opcode 0xc3` (ring, 2), and `max-steps` at 12000
