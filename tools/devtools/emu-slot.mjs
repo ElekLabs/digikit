@@ -691,54 +691,38 @@ export const redirectTarget = (own, main, env = process.env) => {
 // Signals the wrapper passes on to its child.
 const FORWARDED = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 
-// Whether `pid` has put anything in the queue directory: a ticket (waiting) or a holder file (admitted).
-const hasQueued = (dir, pid) => {
-  try {
-    return fs.readdirSync(dir).some((name) => name.startsWith(`wait-${pid}.`) || name === `holder-${pid}.json`);
-  } catch {
-    return false;
-  }
-};
+// Exit status of emu-slot-loader.mjs when the copy could not be started (it never ran the wrapped command).
+export const EXIT_NOT_STARTED = 211;
+// Whether the redirect falls back to the own copy: only on that exact status. Any other exit is passed through.
+export const fallsBack = (code, signal) => signal === null && code === EXIT_NOT_STARTED;
 
-// Runs the main worktree's copy. Resolves false when it did not start (it could not be spawned, or it exited non-zero
-// before it queued anything, e.g. a parse error): the caller then runs its own copy. Otherwise the process exits with its status.
-const redirect = (main, dir) =>
+// Runs the main worktree's copy through the loader. Resolves false when it could not be started (spawn error, or the
+// loader's exit 211): the caller then runs its own copy. Otherwise the process exits with the copy's status.
+const redirect = (main) =>
   new Promise((resolve) => {
     console.error(
       `emu-slot: the main worktree's copy has a higher protocol version; running ${main} (one code version per clone)`,
     );
-    const child = spawn(process.execPath, [main, ...process.argv.slice(2)], {
+    const loader = fileURLToPath(new URL('./emu-slot-loader.mjs', import.meta.url));
+    const child = spawn(process.execPath, [loader, main, ...process.argv.slice(2)], {
       stdio: 'inherit',
       env: { ...process.env, DIGI_EMU_SLOT_SHIM: '1' },
     });
-    let signalled = false;
-    let queued = false;
-    const poll = setInterval(() => {
-      queued ||= hasQueued(dir, child.pid);
-    }, 25);
-    for (const signal of FORWARDED)
-      process.on(signal, () => {
-        signalled = true;
-        child.kill(signal);
-      });
+    for (const signal of FORWARDED) process.on(signal, () => child.kill(signal));
     const fallback = (why) => {
-      clearInterval(poll);
       console.error(`emu-slot: ${why}; running this copy instead`);
       resolve(false);
     };
     child.on('error', (error) => fallback(error.message));
     child.on('close', (code, signal) => {
-      clearInterval(poll);
-      queued ||= hasQueued(dir, child.pid);
-      if (code !== 0 && !queued && !signalled && signal === null)
-        return fallback(`the main copy exited ${code} before it queued`);
+      if (fallsBack(code, signal)) return fallback('the main copy did not start');
       process.exit(code ?? 128 + (constants.signals[signal] ?? 0));
     });
   });
 
-const main = async () => {
+export const main = async () => {
   const other = redirectTarget(fileURLToPath(import.meta.url), mainCopy());
-  if (other && (await redirect(other, slotDir()))) return;
+  if (other && (await redirect(other))) return;
   const argv = process.argv.slice(2);
   const split = argv.indexOf('--');
   const cmd = split < 0 ? [] : argv.slice(split + 1);

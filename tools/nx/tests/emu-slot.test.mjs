@@ -10,7 +10,9 @@ import {
   acquire,
   bumpOvertaken,
   chargeCores,
+  EXIT_NOT_STARTED,
   coresKey,
+  fallsBack,
   holderFile,
   lastRunCores,
   orderedWaiters,
@@ -371,5 +373,13 @@ describe('overtaken count', () => {
     fs.writeFileSync(ticket, JSON.stringify({ ...base, decision: { reason: 'idle' } }));
     bumpOvertaken(dir, name);
     expect(orderedWaiters(dir, 1)[0]).toMatchObject({ name, overtaken: 2, decision: { reason: 'idle' } });
+  });
+});
+
+describe('redirect fallback', () => {
+  it('falls back only when the main copy reports it did not start; every other exit passes through', () => {
+    expect(fallsBack(EXIT_NOT_STARTED, null)).toBe(true);
+    for (const code of [0, 1, 2, 127, 210, 212]) expect(fallsBack(code, null)).toBe(false);
+    expect(fallsBack(null, 'SIGTERM')).toBe(false);
   });
 });
