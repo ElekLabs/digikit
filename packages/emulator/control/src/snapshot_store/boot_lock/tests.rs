@@ -79,6 +79,17 @@ fn a_claim_behind_a_live_boot_waits_and_restores() {
 }
 
 #[test]
+fn an_existing_entry_with_no_lock_held_is_booted_not_restored() {
+    let dir = root("exists");
+    let entry = dir.join("k");
+    publish(&entry);
+    let cancel = AtomicBool::new(false);
+    let got = claim(&entry, quick(500), ready_of(&entry), &cancel);
+    assert!(matches!(got, BootClaim::Boot(_)));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_lock_of_a_dead_process_is_taken_over() {
     let dir = root("dead");
     let entry = dir.join("k");
@@ -161,11 +172,12 @@ fn racing_claims_boot_once() {
 }
 
 #[test]
-fn an_explicit_cold_start_takes_no_lock() {
+fn a_forced_fresh_boot_takes_no_lock_and_never_restores() {
     let dir = root("cold");
     let entry = dir.join("k");
     let cancel = AtomicBool::new(false);
-    let got = claim_boot_for("cold", &entry, quick(500), ready_of(&entry), &cancel);
+    publish(&entry);
+    let got = claim_boot_for(true, &entry, quick(500), ready_of(&entry), &cancel);
     assert!(matches!(got, BootClaim::Unlocked { .. }));
     assert!(!lock_path(&entry).unwrap().exists());
     let _ = fs::remove_dir_all(&dir);

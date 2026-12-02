@@ -5292,7 +5292,11 @@ impl Actor {
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let pair_tmp = self.snapshot_root().join(pair_staging_name(&pair_stem));
         let (worker_pair, worker_tmp) = (pair.clone(), pair_tmp);
-        let worker_start = start.to_string();
+        // A boot that applies this card's overlay or kept RAM, or is asked cold, is not another process's boot to wait for: it
+        // claims no lock and never restores a pair. (A patched DSP's `cold_state` is only an input of the key, not a force.)
+        let forced_fresh = start == "cold"
+            || reset_overlay.is_some()
+            || keep_ram.as_ref().is_some_and(|k| !k.input.is_empty());
         let synced = self.card_synced(card.as_deref());
         let mut inputs = digi_coupled::cold::ColdInputs {
             initial_buttons: initial_buttons.unwrap_or_default().to_vec(),
@@ -5310,7 +5314,7 @@ impl Actor {
             .spawn(move || {
                 // One process boots an entry at a time: another waits for it and restores it (`snapshot_store/boot_lock.rs`).
                 let claim = claim_boot_for(
-                    &worker_start,
+                    forced_fresh,
                     &worker_pair,
                     BootWait::from_env(),
                     || worker_pair.join("digi-audio-m5.snap").is_file(),
