@@ -61,7 +61,7 @@ export function mountWorkbench(createEnvironment: () => Promise<WorkbenchEnviron
     const [environment] = createResource(createEnvironment);
     return (
       <ErrorBoundary fallback={(error) => <StartupError error={error} />}>
-        <Suspense fallback={{ loading }}>
+        <Suspense fallback={loading}>
           <Show when={environment()} keyed>
             {({ host, apps, options }) => <Booted host={host} apps={apps} options={options} />}
           </Show>

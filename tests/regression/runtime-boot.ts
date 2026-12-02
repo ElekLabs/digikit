@@ -32,7 +32,12 @@ export async function expectRuntimeBoot({ session, dk }: PatchedSession): Promis
       if (prepared) {
         expect(status.firmware?.syx_sha256).toBe(prepared.syxSha256);
         expect(status.firmware?.base_sha256).toBe(prepared.baseSha256);
-      } else expect(status.firmware?.runtime).toEqual(identity);
+      } else {
+        // `resume` is the checkpoint report of this boot, not part of the patch identity.
+        const runtime: Record<string, unknown> = { ...status.firmware?.runtime };
+        delete runtime.resume;
+        expect(runtime).toEqual(identity);
+      }
       expect(dk.rpcChunk).toBe(16384);
       await session.expectNoFault('runtime boot');
     },
