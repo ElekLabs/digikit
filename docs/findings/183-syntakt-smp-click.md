@@ -89,3 +89,15 @@ Confidence: steps 1 to 3 high; step 4 medium (thunk hook, shared handler); step 
 ## Riskiest unknown
 
 That `dk_param_set` and the `get`/`set` vtable calls work on a run-time machine row on st (finding 178 open item), and the second whether SourcePageView is the page a SHOT track shows on the Syntakt SRC key. Retire first with a static read of `ParameterPageView::vfunc_17` (slots 21 and 49) and a 20 minute `dk:dev` look at the page class of a SHOT track; the click itself can ship without the pick (`dk_sample_picker_open_pool` with no `smp_pick` writes) if the setter proves wrong.
+
+## Device proof (step 5)
+
+`modules/machine/digikit/shot/tests/syntakt/smp-click.device.test.ts` (st 1.42 emulator, empty pool, one file in the store). The view stack comes from the view observer (VIEW_CHANGED), SMP from the sound object's stored word. Run once: pass, 68 s of run time after the build.
+
+- **[D]** A click (press, release, no turn) on encoder B of the SYN page of a SHOT track opens a view above the main screen (the pool list), with an empty pool; NO closes it and SMP is unchanged.
+- **[D]** Press, turn, release opens no list (the turn hook ends the click).
+- **[D]** The same click on a stock machine's SYN page opens nothing.
+- **[D]** A pick (list, slot 1, the file browser of the store, the file) closes the picker and sets SMP to 1 in the stored block: `dk_param_set` lands on st for a run-time machine row. This closes the open item of finding 178 for SHOT's SMP on st **[O]** until a second agent repeats it.
+- The mode keys (TRK, FUNC, PAGE) are not driven on the device: holding one changes the view by itself, so the view stack cannot show the click's cancel. The detector's unit tests own them (`services/machines/src/slots/tests.rs`).
+- **[C]** Two faults the first runs found, not visible to the static reading: the peer-audio file was packed without a `tick` (the click was detected and queued, never run), and its object had no `[object.externs]` for `mf_ret_turn` (the file was refused `E_IMPORT` at the boot). Both are in `services/machines/dks`.
+- The pool list has 16 rows (`-` when unused) by the picker's host tests (`runtime/platform/ui/host/tests`); the device test does not read the screen text.
