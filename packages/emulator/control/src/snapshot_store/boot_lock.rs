@@ -7,7 +7,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// How long a claim waits, and how often it looks.
@@ -83,8 +83,8 @@ pub fn claim_boot(
                 return BootClaim::Boot(lock);
             }
             Err(Create::Held) => {
-                if is_stale(&lock_path, wait.deadline) {
-                    take_over(&lock_path);
+                if let Some(seen) = stale_content(&lock_path, wait.deadline) {
+                    take_over(&lock_path, &seen);
                     continue;
                 }
             }
@@ -137,6 +137,16 @@ fn now_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// A name part no other call shares, in this process or another: two daemons in one process (a test) must not collide on a temp name.
+fn unique() -> String {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    format!(
+        "{}-{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
 fn host() -> String {
     let mut buf = [0u8; 256];
     // SAFETY: the buffer is valid for its length; gethostname writes at most that many bytes.
@@ -154,7 +164,7 @@ fn try_create(lock: &Path) -> Result<BootLock, Create> {
     if let Some(parent) = lock.parent() {
         fs::create_dir_all(parent).map_err(Create::Unwritable)?;
     }
-    let tmp = lock.with_extension(format!("tmp-{}", std::process::id()));
+    let tmp = lock.with_extension(format!("tmp-{}", unique()));
     fs::write(&tmp, &token).map_err(Create::Unwritable)?;
     let linked = fs::hard_link(&tmp, lock);
     let _ = fs::remove_file(&tmp);
@@ -168,11 +178,14 @@ fn try_create(lock: &Path) -> Result<BootLock, Create> {
     }
 }
 
-/// Dead holder (this host, pid gone), older than the deadline, or unreadable for as long: stale. A lock that vanished is not.
-fn is_stale(lock: &Path, deadline: Duration) -> bool {
-    let Ok(content) = fs::read_to_string(lock) else {
-        return false;
-    };
+/// The content of a stale lock: dead holder (this host, pid gone), older than the deadline, or unreadable for as long. A lock that
+/// vanished is not stale.
+fn stale_content(lock: &Path, deadline: Duration) -> Option<String> {
+    let content = fs::read_to_string(lock).ok()?;
+    is_stale_content(&content, deadline).then_some(content)
+}
+
+fn is_stale_content(content: &str, deadline: Duration) -> bool {
     let mut parts = content.split_whitespace();
     let (pid, host_name, started) = (
         parts.next().and_then(|p| p.parse::<i32>().ok()),
@@ -195,12 +208,18 @@ fn pid_alive(pid: i32) -> bool {
     rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
-/// Rename the stale lock aside (one taker wins the rename), then remove it.
-fn take_over(lock: &Path) {
-    let aside = lock.with_extension(format!("stale-{}", std::process::id()));
-    if fs::rename(lock, &aside).is_ok() {
-        let _ = fs::remove_file(&aside);
+/// Rename the stale lock aside (one taker wins the rename), then remove it. The rename takes whatever is at the path, which may be
+/// a fresh lock a faster taker created after the stale file was inspected: when the renamed file is not the one inspected, put it
+/// back (a hard link, which fails only when yet another lock exists) instead of removing it.
+fn take_over(lock: &Path, seen: &str) {
+    let aside = lock.with_extension(format!("stale-{}", unique()));
+    if fs::rename(lock, &aside).is_err() {
+        return;
     }
+    if fs::read_to_string(&aside).is_ok_and(|c| c != seen) {
+        let _ = fs::hard_link(&aside, lock);
+    }
+    let _ = fs::remove_file(&aside);
 }
 
 #[cfg(test)]

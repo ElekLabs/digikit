@@ -181,3 +181,21 @@ fn a_claim_creates_a_missing_store_dir() {
     };
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn temp_names_differ_within_one_process() {
+    assert_ne!(unique(), unique());
+}
+
+#[test]
+fn take_over_puts_back_a_lock_that_is_not_the_one_inspected() {
+    let dir = root("takeover");
+    let entry = dir.join("k");
+    let lock = lock_path(&entry).unwrap();
+    fs::write(&lock, "fresh").unwrap();
+    take_over(&lock, "the stale content");
+    assert_eq!(fs::read_to_string(&lock).unwrap(), "fresh");
+    take_over(&lock, "fresh");
+    assert!(!lock.exists());
+    let _ = fs::remove_dir_all(&dir);
+}
