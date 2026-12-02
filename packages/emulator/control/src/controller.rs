@@ -6409,8 +6409,8 @@ mod pace_tests {
 #[cfg(all(test, feature = "sharc"))]
 mod tests {
     use super::{
-        Actor, AudioOptions, AudioResolver, CfCore, Config, boot_cache_applies, patched_pair_key,
-        require_peer,
+        Actor, AudioOptions, AudioResolver, CfCore, Config, Instant, Job, JobKind, Ordering,
+        boot_cache_applies, json, mpsc, patched_pair_key, require_peer,
     };
 
     #[test]
