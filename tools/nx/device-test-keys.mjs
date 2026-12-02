@@ -175,9 +175,7 @@ export const DEVICE_INPUTS = [...READ_BY_TESTS, ...BUILT_OUTPUTS, ...DEVICE_COMM
 export const PATCHKIT_WASM_USERS = [
   'tests/regression/runtime/transfer-cli.ts',
   'packages/test-support/src/module-path.ts',
-].map(
-  (file) => `{workspaceRoot}/${file}`,
-);
+].map((file) => `{workspaceRoot}/${file}`);
 
 export const mergeDeviceInputs = (imports, patchkitLive) => [
   ...sharedReads(imports, patchkitLive),
