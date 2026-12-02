@@ -7,6 +7,7 @@
    page 2's waveform. */
 #include "xfade.h"
 #include "module_ids.h"
+#include "map.h"
 
 sample_view xfade_samples;
 
@@ -88,12 +89,14 @@ static int32_t init(dk_module_ctx *ctx)
     sample_view_init(&xfade_samples, pool);
     xfade_stock_view_init(pool);
     xfade_playhead_open(ctx); /* optional: without core/dsp-link page 2 draws no playhead */
+    xfade_map_open(ctx);      /* optional: the onset maps of the stock samples (src/map.c) */
     return DK_OK;
 }
 
 static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
+    xfade_map_close();
     xfade_speed_close();
     xfade_playhead_close();
     xfade_stock_view_init(0);

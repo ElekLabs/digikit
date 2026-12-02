@@ -23,7 +23,7 @@ id = "xfade"
 
 [[object]]
 path = "build/xfade-cf.dko.json"
-sources = ["src/module.c", "src/pages.c", "src/sample_view.c", "src/stock_view.c", "src/playhead.c", "src/speed.c"]
+sources = ["src/module.c", "src/pages.c", "src/sample_view.c", "src/stock_view.c", "src/playhead.c", "src/speed.c", "src/map.c", "src/map_scan.c", "src/map_cache.c"]
 place = "cf.expansion"
 
 [[object]]

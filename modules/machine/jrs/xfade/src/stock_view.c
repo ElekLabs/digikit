@@ -3,6 +3,7 @@
    file in the background), kept here so a draw while it is read again (another slot, or a new sample in the slot) keeps the last one of
    the same slot. SAMP OFF: the module pool's entry 0, which the DSP plays then (src/dsp/stock_sample.inc). */
 #include "xfade.h"
+#include "map.h"
 
 static dk_sample_pool *view_pool;
 static dk_sample_peak stock_bins[DK_SAMPLE_PEAK_BINS];
@@ -29,6 +30,7 @@ const dk_sample_peak *xfade_stock_view_peaks(unsigned slot, unsigned *bins, uint
     *frames = 0;
     if (!slot)
         return 0;
+    xfade_map_hint(slot);
     r = dk_sample_stock_peaks(slot, stock_bins, sizeof(stock_bins), &n);
     if (r > 0 && n) {
         stock_count = (unsigned)r;
