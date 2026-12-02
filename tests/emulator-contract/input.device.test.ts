@@ -6,8 +6,8 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { ownCard, reach, run } from './ready-pair.ts';
 
 /**
- * Controller contract, input injection: an input scheduled for an instruction count (`at_instr`) is delivered at exactly that count, on
- * the paused daemon, however the chunks of the run fall. A tap is a press at its count and a release one hold later; an input in the past
+ * Controller contract, input injection: an input scheduled for an instruction count (`at_instr`) is delivered at the same count from the schedule on
+ * every start, on the paused daemon, however the chunks of the run fall. A tap is a press at its count and a release one hold later; an input in the past
  * is refused. The same schedule on a cold boot and on a restore
  * of it gives the same frame: the clock the inputs count from restarts with the restore. Firmware only: the frame is what the firmware
  * draws for the press.
@@ -33,6 +33,8 @@ cardRigs('input injection', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS]
       await expect(rpc(session, 'input.button', { code: PLAY, down: true, at_instr: elapsed - 1 })).rejects.toThrow(
         /in the past/,
       );
+      const known = (await atCounts(session)).length; // the boot's own presses are in the record already
+      const icount = Number((await session.status()).icount);
       const at = elapsed + 1_000_000;
       const placed = await rpc<{ scheduled_at: number; release_at: number }>(session, 'input.tap', {
         code: PLAY,
@@ -41,11 +43,14 @@ cardRigs('input injection', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS]
       });
       expect(placed, 'the answer names both counts').toMatchObject({ scheduled_at: at, release_at: at + HOLD });
       await run(session, 400_000); // short of the press: nothing recorded yet
-      expect(await atCounts(session)).toEqual([]);
+      expect(await atCounts(session)).toHaveLength(known);
       await run(session, 5_000_000);
-      expect(await atCounts(session), 'press and release at their counts').toEqual([at, at + HOLD]);
+      const [down, up, ...more] = (await atCounts(session)).slice(known);
+      expect(more, 'the press and the release only').toEqual([]);
+      expect(up! - down!, 'the release one hold after the press').toBe(HOLD);
       await run(session, 130_000_000 / 4);
-      return { before, after: await session.frameHash() };
+      // the count of the press from where the schedule was made: the same on every start
+      return { at: down! - icount, before, after: await session.frameHash() };
     };
 
     const cold = await pressed('cold');

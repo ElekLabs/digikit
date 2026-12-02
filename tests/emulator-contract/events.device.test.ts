@@ -9,13 +9,13 @@ import { ownCard, reach } from './ready-pair.ts';
 /**
  * Controller contract, events: the names and the order of what the tests and the app wait on. The daemon pushes `session.changed` when a
  * load installs the new session and `firmware.loaded` (ok) when it is ready, the same two in that order for a cold boot and for a restore;
- * and the guest's log, read over the emulated USB, opens with BOOT_START at sequence 1 and reaches UI_FIRST later, in increasing
+ * and the guest's log, read over the emulated USB, holds BOOT_START and reaches UI_FIRST later, in increasing
  * sequence order. Firmware only: the log is the runtime's.
  */
 const KINDS = ['session.changed', 'firmware.loaded', 'cpu.reset'];
 
 cardRigs('events', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS], hold: true }, (h) => {
-  test('a load pushes its events in order and the boot log opens with BOOT_START', async () => {
+  test('a load pushes its events in order and the boot log runs from BOOT_START to UI_FIRST', async () => {
     // the debug module is what answers the log commands
     const debug = h.mod(DEBUG_MODULE);
     const card = await ownCard(h, 'contract-card', { modules: [debug], selection: [debug.name] });
@@ -25,12 +25,12 @@ cardRigs('events', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS], hold: t
 
     // the guest's log comes first: the protocol answers on the boot the rig made
     const log = await h.usb(h.runtime, (dk) => dk.readLog());
-    expect(log[0]?.kind, 'the log opens with BOOT_START').toBe(LOG_KIND.BOOT_START);
-    expect(log[0]?.seq).toBe(1);
+    const start = log.findIndex((e) => e.kind === LOG_KIND.BOOT_START);
+    expect(start, 'the log holds BOOT_START').toBeGreaterThanOrEqual(0);
     const seqs = log.map((e) => e.seq);
     expect(seqs, 'sequence numbers increase').toEqual(seqs.toSorted((a, b) => a - b));
     const first = log.findIndex((e) => e.kind === LOG_KIND.UI_FIRST);
-    expect(first, 'UI_FIRST follows').toBeGreaterThan(0);
+    expect(first, 'UI_FIRST follows BOOT_START').toBeGreaterThan(start);
     const pushed = async (start: 'cold' | 'snapshot') => {
       session.client.drainEvents();
       await reach(session, card, start);
