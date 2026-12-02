@@ -67,12 +67,18 @@ newest_mtime() {
   echo "$best"
 }
 
-# Print "PID KIND" for processes whose command line or cwd is inside the lane;
+# Print "PID KIND" for processes whose command line, executable or cwd is inside the lane;
 # KIND is "daemon" for an Nx daemon of any kind, else "proc".
 lane_processes() {
   local lane=$1 psout
   psout=$(ps -Ao pid,command)
   {
+    # The executable itself (a binary started by a relative or shadowed argv[0] has no lane path in its command line).
+    ps -Ao pid,comm | awk -v lane="$lane" -v self="$$" '
+      NR > 1 && $1 != self {
+        p = substr($0, index($0, $1) + length($1)); sub(/^ +/, "", p)
+        if (p == lane || index(p, lane "/") == 1) print $1
+      }'
     printf '%s\n' "$psout" | awk -v lane="$lane" -v self="$$" '
       NR > 1 && $1 != self {
         i = index($0, lane)
