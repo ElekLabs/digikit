@@ -2,7 +2,7 @@
 
 Status: rewrite of 2026-12-01 for Em's approval; it replaces the patched revision of the same day. Lane `package-from-need` at `bfdbfbb68` (Phase 0 facts recorded, Phase 1a crates committed). Nothing was built or run for this revision.
 
-Evidence: a plain `file:line` was re-read for this revision in the lane. **[D]** = carried from the previous revision or a fact file, not re-read. **[V]**, **[C]**, **[O]** as in `docs/findings/`. The Phase 0 facts and the classification of every limit are in two findings files ([182-extensibility-phase0-facts.md](../findings/182-extensibility-phase0-facts.md) and [183-extensibility-limits.md](../findings/183-extensibility-limits.md)); this plan cites them and does not repeat them.
+Evidence: a plain `file:line` was re-read for this revision in the lane. **[D]** = carried from the previous revision or a fact file, not re-read. **[V]**, **[C]**, **[O]** as in `docs/findings/`. The Phase 0 facts and the classification of every limit are in two findings files ([184-extensibility-phase0-facts.md](../findings/184-extensibility-phase0-facts.md) and [185-extensibility-limits.md](../findings/185-extensibility-limits.md)); this plan cites them and does not repeat them.
 
 This is not a new architecture. Packages (`.dks`, `.dkm`), the `Provider` lifecycle and its parts, manifest hooks with the generic installer and port data, records, and the planner all stay. The plan finishes the half-built RC3 work and removes duplication.
 
