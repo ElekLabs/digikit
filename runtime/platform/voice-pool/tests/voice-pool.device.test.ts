@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import type { DkSession } from '@digi/dk-session';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { openSamples } from '@digi/dk-session/samples';
-import { button, repoRoot } from '@digi/test-support';
+import { button, encoder, repoRoot } from '@digi/test-support';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { cardStore } from '@digi/regression/runtime/device-data.ts';
 import { encodeSettings } from '@digi/regression/runtime/project-kit.ts';
@@ -1266,4 +1266,71 @@ test(
     await rt.session.expectNoFault('keyboard pool');
   },
   1_200_000,
+);
+
+/** The largest |sample| of x in [from, to). */
+function peakOf(x: Float32Array, from: number, to: number): number {
+  let m = 0;
+  for (let i = Math.max(0, from); i < Math.min(to, x.length); i++) m = Math.max(m, Math.abs(x[i]!));
+  return m;
+}
+
+test(
+  'DT2 1.17 PARA with OVERDRIVE: a note that pairs onto a voice at a low level (its sustain) is never louder than the same note alone',
+  async () => {
+    const rt = await loadSines('para-drive');
+    await rpc(rt.session, 'pcm.tap', { action: 'start' });
+    const LOW = 48;
+    // OVERDRIVE of track 1 up: the knob of the FX page whose turn raises the sound block's +0x5c (src/analog.c)
+    const driveWord = async () => (await dspBytes(rt.session, DSP_FRAME + 0xda + 0x5c, 2)).readUInt16LE(0);
+    // OVER is knob B of the FX page; a steady turn (the stock encoder drops slow single events)
+    await rt.ui.tap('FX', { until: { ms: 300, why: 'the FX page' } });
+    for (let i = 0; i < 60 && (await driveWord()) < 0x7000; i++) {
+      await rt.session.client.inputTurn(encoder('ENC B'), 8);
+      await rt.ui.wait({ ms: 30, why: 'a steady turn' });
+    }
+    await rt.ui.wait({ ms: 200, why: 'the value reaches the frame' });
+    await setAdsr(rt, 0, 40, 20, 16, true); // a short decay to a low sustain: the voice is far below full level when the pair forms
+    expect(await driveWord(), 'OVERDRIVE is up in the frame').toBeGreaterThanOrEqual(0x7000);
+    const join = Math.round(0.1 * RATE);
+    const peaks = (x: Float32Array) => {
+      const out: number[] = [];
+      for (let i = join - 480; i < join + 0.05 * RATE; i += 32) out.push(peakOf(x, i, i + 32));
+      return out;
+    };
+    // the reference: the note alone on a stock voice, through the same overdrive and envelope
+    const single = await capture(rt, 'para-drive-single', async () => {
+      await rt.ui.wait({ ms: 100, why: 'silence' });
+      await sendNote(rt, 1, 60, 100);
+      await rt.ui.wait({ ms: 300, why: 'the note' });
+      await sendNoteOff(rt, 1, 60);
+    });
+    await rt.ui.wait({ ms: 800, why: 'the tail' });
+    await setPara(rt, 0, PARA.time);
+    await sendNote(rt, 1, LOW, 100);
+    await rt.ui.wait({ ms: 2000, why: 'the first note is at its sustain' });
+    const k = (await pool(rt)).log.at(-1)!.slot;
+    const level = (await ampEnv(rt, 2 * k)).level;
+    const x = await capture(rt, 'para-drive', async () => {
+      await rt.ui.wait({ ms: 100, why: 'the first note alone' });
+      await sendNote(rt, 1, 60, 100);
+      await rt.ui.wait({ ms: 300, why: 'the pair' });
+    });
+    const how = (await pool(rt)).log.at(-1)!;
+    await notes(rt, 1, [LOW, 60], false);
+    await rt.ui.wait({ ms: 500, why: 'the tail' });
+    const alone = peakOf(x, 480, join - 480); // the first note at its sustain
+    const [a, b] = [peaks(single), peaks(x)];
+    const top = Math.max(...a);
+    const r = { how, level, alone, single: Math.max(...a), pair: Math.max(...b), over: (Math.max(...b) - alone) / top, a: a.map((v) => +(v / top).toFixed(3)), b: b.map((v) => +(v / top).toFixed(3)) };
+    record(kit.artifacts, 'voice-pool-para-drive', r);
+    console.log(`VPDRIVE ${JSON.stringify(r)}`);
+    expect(how.how, 'the second note pairs').toBe(3);
+    expect(level, 'the voice is well below full level when the pair forms').toBeLessThan(0.3);
+    expect(top, 'the single note sounds').toBeGreaterThan(0.005);
+    expect(r.over, 'in the 50 ms after the pair forms no block is louder than the note alone (over the first note)').toBeLessThan(1.05);
+    await setPara(rt, 0, PARA.off);
+    await rt.session.expectNoFault('para drive');
+  },
+  900_000,
 );

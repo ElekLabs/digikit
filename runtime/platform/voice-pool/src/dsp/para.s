@@ -26,7 +26,8 @@
 // gain ramps, so an envelope costs its stepping and no further multiply per sample. `_vp_amp` (the voice loop's CALL of the generator,
 // dsp.voice.hook.amp_env.call) leaves such a voice's block alone: the envelopes sit before the voice's filter. To keep the output continuous
 // when the first note's envelope moves in front of the filter, `_vp_amp` goes on at the level the voice had (at least 0.25) and raises it to 1
-// by 2^(1/4) per block, and the notes' gains are divided by it. The voice stays in this pair mode until the second note has ended and the
+// by 2^(1/4) per block, and the first note's gain is divided by it (never above the level it had into the filter before). The second note's
+// gain is its envelope alone: it is new, so it rises with the post level (at most 8 blocks) and is never hotter into the filter. The voice stays in this pair mode until the second note has ended and the
 // first note's envelope is below -60 dB in its release, so nothing is handed back while it sounds. A second note ends (its cursor stops) when
 // its envelope is done or below -60 dB in its release, or a block after its slot's words say so (a steal, a new generation).
 // A run-time machine's slot (words 0xD2..) gets the same envelopes: the gains go to the machines dispatch in `_dk_para` words 25 .. 28
@@ -74,7 +75,7 @@
 #define ST_GATE2 10
 // the first note's envelope level at the end of this block / post level
 #define ST_M1 11
-// the second note's (0: it has ended)
+// the second note's envelope level at the end of this block (0: it has ended)
 #define ST_L2 12
 // ST_M1 of the block before (a run-time machine's block: the dispatch ramps)
 #define ST_M1P 13
@@ -618,8 +619,7 @@ _vp_a_e2on:
     R2 = 0x3089705f;                      // 1e-9: a note that plays never has the level 0
     F0 = MAX(F0, F2);
     DM(ST_E2, I2) = R0;
-    R1 = DM(ST_INV, I2);
-    F13 = F0 * F1;
+    R13 = R0;                             // not divided by the post level: a second note is never hotter into the filter than its envelope
 _vp_a_l2:
     DM(ST_L2, I2) = R13;
     R13 = PASS R13;
