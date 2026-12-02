@@ -27,13 +27,15 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 20px;
-        height: 100%;
+        gap: 24px;
+        /* pinned to the window: #app has no height of its own, so a percentage height would collapse to the content at the top */
+        position: fixed;
+        inset: 0;
         background: var(--boot-ground);
       }
       .boot-logo {
-        width: 96px;
-        height: 96px;
+        width: 128px;
+        height: 128px;
       }
       .boot-logo svg {
         display: block;
