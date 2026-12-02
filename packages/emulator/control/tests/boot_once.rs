@@ -65,6 +65,12 @@ fn two_daemons_on_one_card_boot_once_and_the_second_restores() {
         .into_iter()
         .map(|l| l.join().unwrap().unwrap())
         .collect();
+    for r in &reports {
+        eprintln!(
+            "boot_once report: start_used={} cache_hit={} boot_icount={} boot_wait={} resume={}",
+            r["start_used"], r["cache_hit"], r["boot"]["icount"], r["boot_wait"], r["resume"]
+        );
+    }
     let waited = reports
         .iter()
         .filter(|r| r["boot_wait"]["restored"] == true)
