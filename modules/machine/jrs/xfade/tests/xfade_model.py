@@ -494,15 +494,17 @@ def stretch(
                 else min(F32(dg + F32(0.5)), F32(1))
             )
         if n == 0:
-            while queue and (queue[0] - bound) * d >= 0:
-                queue.pop(0)
-            if mapped:
-                # a head past the next onset: it is the last one
-                while queue and not parked and (hi_ - queue[0]) * d >= 0:
+            while queue:
+                if (queue[0] - bound) * d >= 0:
+                    queue.pop(0)
+                elif mapped and not parked and (hi_ - queue[0]) * d >= 0:
+                    # a head past the next onset: it is the last one
                     P = queue.pop(0)
                     hold, stage = HOLD, 0
                     if splices is not None:
                         splices.append((k0, "early", P))
+                else:
+                    break
             sp = queue[0] if queue else bound
             kind = "onset" if queue else ("wrap" if wrap else "end")
             dist_g = (sp - gi) * d
@@ -548,10 +550,12 @@ def stretch(
                         and hi_ > att
                     ):
                         parked = busy = True
+                        dg = max(F32(dg0 - F32(0.5)), F32(0))
+                        if splices is not None:
+                            splices.append((k0, "park", hi_))
                 elif (sp - hi_) <= (arh >> 9) + (arh >> 10) and dist_g > arg >> 8:
                     parked = busy = True
-                if parked and not dg0 < F32(1):
-                    dg = F32(0.5)  # the fade-out starts in this block
+                    dg = max(F32(dg0 - F32(0.5)), F32(0))
                     if splices is not None:
                         splices.append((k0, "park", hi_))
             if kind == "onset" and rev:
@@ -564,6 +568,7 @@ def stretch(
                         ti = rti
                         if parked and dg0 == 0:
                             h = clampi(ti) << 16  # from silence: no splice
+                            hi_ = h >> 16
                             if splices is not None:
                                 splices.append((k0, "unpark", clampi(ti)))
                         elif abs(hi_ - ti) > 16:
@@ -577,6 +582,7 @@ def stretch(
                     m = -(rh * (SYNC + PRE))
                     if parked and dg0 == 0:
                         h = (clampi(sp + (m >> 16)) << 16) | (m & 0xFFFF)
+                        hi_ = h >> 16
                         if splices is not None:
                             splices.append((k0, "unpark", h >> 16))
                     elif abs(hi_ - gi) > TOL and (sp - hi_) * d > 0:

@@ -31,7 +31,7 @@
 // base_r = base_l: the same samples go to both outputs (centred). REV and FWD play once, then the voice ends; the .L modes loop.
 //
 // State per voice (XFADE_ST_WORDS words, all cleared at note-on; 18 .. 25 are the crossfade: X, block-start index and fraction, rate halves, 1 / X, saved I1, I5;
-// 26 .. 40, 44 .. 68 and 76 .. 103 the stretch; 41 .. 43 the loop cycle: the mode it latched, the wrap target taken, a wrap since it started): the word indices are the XFADE_ST_* defines below. Words 0 .. 5 are the cursor of the kernel
+// 26 .. 40, 44 .. 68 and 76 .. 113 the stretch; 41 .. 43 the loop cycle: the mode it latched, the wrap target taken, a wrap since it started): the word indices are the XFADE_ST_* defines below. Words 0 .. 5 are the cursor of the kernel
 // (start, end, index, fraction, rate, done), 6 the epoch (token), 7 base_l, 8 base_r, 9 and 10 the gain pair [start, step] for the gain ramp
 // (written every block), 11 the source rate in Hz, 12 the pool index, 13 the play mode 0 .. 3 (every block), 14 the adapter's return address (I13)
 // across the kernel call, 15 the frame count of the sample, 16 out, 17 out_r (the output pointer pair for the stereo kernel).
@@ -151,33 +151,45 @@
 #define XFADE_ST_SWAIT 86
 #define XFADE_ST_PERC 87
 #define XFADE_ST_RING 88
+// the onset map (see _xfade_map): the note's sample slot, the directory word the voice last saw, 1 while the onsets come from the map,
+// the feeder's cursor into the list and the SCAN (and direction) it belongs to, 1 for a queue that starts over; the wait at a sync
+// point: 1 while the head waits, the output's level (0 full, 1 half, 2 silent) at the end and at the start of the block
+#define XFADE_ST_SLOT 104
+#define XFADE_ST_MAPW 105
+#define XFADE_ST_MAPPED 106
+#define XFADE_ST_MI 107
+#define XFADE_ST_MSCAN 108
+#define XFADE_ST_RST 109
+#define XFADE_ST_PARK 110
+#define XFADE_ST_DK 111
+#define XFADE_ST_DK0 112
 // Byte offsets of the state words that the kernels take as pointers (4 bytes for each word).
 #define XFADE_ST_BASE_L_BYTES 28
 #define XFADE_ST_GAIN_START_BYTES 36
 #define XFADE_ST_OUT_L_BYTES 64
 #ifndef XFADE_ENV
-#define XFADE_ST_WORDS 104
-#define XFADE_ST_BYTES 416
-#define XFADE_ST_BYTES2 832
+#define XFADE_ST_WORDS 114
+#define XFADE_ST_BYTES 456
+#define XFADE_ST_BYTES2 912
 #endif
 #ifdef XFADE_ENV
 // The envelope gain (src/dsp/env.inc; the model's `env`): three level windows of 27 words (the next hop's frame, the hops, their sum,
 // 24 slots) for the head, the grid and a splice's t; the gain - 1 at the block's end and at its start; the last onset the gain
 // saw; not 0 when a splice ended (t's window is the head's); the hops t's window still fills.
-#define XFADE_ST_EV_H 104
-#define XFADE_ST_EV_HC 105
-#define XFADE_ST_EV_HS 106
-#define XFADE_ST_EV_G 131
-#define XFADE_ST_EV_GC 132
-#define XFADE_ST_EV_GS 133
-#define XFADE_ST_EV_T 158
-#define XFADE_ST_EV_TC 159
-#define XFADE_ST_EV_TS 160
-#define XFADE_ST_EV_EG 185
-#define XFADE_ST_EV_EG0 186
-#define XFADE_ST_EV_P 187
-#define XFADE_ST_EV_MOVE 188
-#define XFADE_ST_EV_FILL 189
+#define XFADE_ST_EV_H 114
+#define XFADE_ST_EV_HC 115
+#define XFADE_ST_EV_HS 116
+#define XFADE_ST_EV_G 141
+#define XFADE_ST_EV_GC 142
+#define XFADE_ST_EV_GS 143
+#define XFADE_ST_EV_T 168
+#define XFADE_ST_EV_TC 169
+#define XFADE_ST_EV_TS 170
+#define XFADE_ST_EV_EG 195
+#define XFADE_ST_EV_EG0 196
+#define XFADE_ST_EV_P 197
+#define XFADE_ST_EV_MOVE 198
+#define XFADE_ST_EV_FILL 199
 #define XFADE_EV_WIN 27
 #define XFADE_EV_RING 24
 #define XFADE_EV_RING2 48
@@ -189,9 +201,9 @@
 #define XFADE_EV_JUMP 512
 #define XFADE_EV_NEAR 128
 #define XFADE_EV_FULL 256
-#define XFADE_ST_WORDS 190
-#define XFADE_ST_BYTES 760
-#define XFADE_ST_BYTES2 1520
+#define XFADE_ST_WORDS 200
+#define XFADE_ST_BYTES 800
+#define XFADE_ST_BYTES2 1600
 #endif
 
 // PARA (core/voice-pool, the device-test build: sdk/dsp/contract/dk_para.inc). A voice's state is three blocks of XFADE_ST_BYTES (the
@@ -201,32 +213,32 @@
 // block (the second note reads them: the dispatch calls it right after the render), 72 the playhead's gain at the end of the last block,
 // 73 = 1 while it sounds.
 #ifndef XFADE_ENV
-#define XFADE_N2_CTL 312
-#define XFADE_N2_GEN 312
-#define XFADE_N2_CUR 313
-#define XFADE_N2_FADE 314
-#define XFADE_N2_CALLED 315
-#define XFADE_N2_PREV 316
-#define XFADE_N2_RET 317
-#define XFADE_N2_TGT 318
-#define XFADE_N2_PITCH 319
-#define XFADE_N2_LIVE0 177
-#define XFADE_N2_LIVE1 281
-#define XFADE_VOICE_BYTES 1280
+#define XFADE_N2_CTL 342
+#define XFADE_N2_GEN 342
+#define XFADE_N2_CUR 343
+#define XFADE_N2_FADE 344
+#define XFADE_N2_CALLED 345
+#define XFADE_N2_PREV 346
+#define XFADE_N2_RET 347
+#define XFADE_N2_TGT 348
+#define XFADE_N2_PITCH 349
+#define XFADE_N2_LIVE0 187
+#define XFADE_N2_LIVE1 301
+#define XFADE_VOICE_BYTES 1400
 #endif
 #ifdef XFADE_ENV
-#define XFADE_N2_CTL 570
-#define XFADE_N2_GEN 570
-#define XFADE_N2_CUR 571
-#define XFADE_N2_FADE 572
-#define XFADE_N2_CALLED 573
-#define XFADE_N2_PREV 574
-#define XFADE_N2_RET 575
-#define XFADE_N2_TGT 576
-#define XFADE_N2_PITCH 577
-#define XFADE_N2_LIVE0 263
-#define XFADE_N2_LIVE1 453
-#define XFADE_VOICE_BYTES 2312
+#define XFADE_N2_CTL 600
+#define XFADE_N2_GEN 600
+#define XFADE_N2_CUR 601
+#define XFADE_N2_FADE 602
+#define XFADE_N2_CALLED 603
+#define XFADE_N2_PREV 604
+#define XFADE_N2_RET 605
+#define XFADE_N2_TGT 606
+#define XFADE_N2_PITCH 607
+#define XFADE_N2_LIVE0 273
+#define XFADE_N2_LIVE1 473
+#define XFADE_VOICE_BYTES 2432
 #endif
 
 // Time stretch (SPEED not 0; README "Time stretch", the model is tests/xfade_model.py `stretch`, which this follows step by step). The grid
@@ -256,6 +268,17 @@
 // follows the level at the grid, so a tail fades over the stretched time instead of in steps at the splices. It changes the
 // character (tails scale with time; a slowed sample's room is lifted up to 12 dB). Forward only. See _xfade_st_go; the gain is
 // a ramp in the block's gain ramp (_xfade_render_unforced). A voice's state grows by 86 words a block.
+//
+// The onset map (tests/xfade_map.py is the scan, src/map_scan.c runs it on the ColdFire; the model's `map`). `_xfade_map` is the
+// module's first bss: 1024 directory words, one for each sample slot (0: the pool's entry 0, the rig's), then XFADE_MAP_HEAP heap
+// words. The ColdFire writes a slot's list into the heap and its directory word last. A directory word is
+// 0x5a << 24 | generation << 14 | the heap word of the list (no other top byte is a map: bss may hold anything before the first
+// write); the list is: the frames it covers, the number of onsets, the onsets (frame | strength << 28), ascending. Every block a
+// voice reads its slot's word: while it is a map and the head and the grid are inside the covered frames, the queue is fed from the
+// list (_xfade_fd) and the detector does not run; a change either way starts the queue over from the cursors. With the map an
+// onset is taken 64 + 48 samples before it (the attack is on the grid whatever the hop), a head that reaches the next sync point
+// long before the grid waits there in silence (_xfade_st_parkq: a close pair keeps its second hit on the grid; not in the
+// XFADE_ENV build), a head past the next onset makes it the last one, and a search with no room between two onsets does not start.
 #define XFADE_DRIFT 1024
 #define XFADE_HOLD 64
 #define XFADE_GUARD 512
@@ -292,6 +315,14 @@
 #define XW_E1 64
 #define XW_A1 68
 #define XW_ATT 72
+#define XW_BUSY 76
+#define XW_RTI 80
+#define XW_MOFF 84
+#define XW_WASPK 88
+#define XFADE_MAP_DIR 1024
+#define XFADE_MAP_HEAP 16384
+#define XFADE_MAP_MAGIC 0x5a
+#define XFADE_MAP_LEAD 8192
 
 // One channel of a stretch read (L: plane I1, R: plane I5): F4 = a + f (b - a) at frame R7, neighbor R12, fraction F13. Clobbers R4, R6.
 #define XFADE_ST_READ_L \
@@ -1017,6 +1048,83 @@ _xfade_st_fwd:
     R0 = 0;
     DM(_xfade_wv + XW_COARSE) = R0;
     DM(_xfade_wv + XW_OWED) = R0;
+    DM(_xfade_wv + XW_BUSY) = R0;
+    // ---- the map: the slot's directory word; mapped (R7) while it is a map and both cursors are inside the frames it covers
+    R0 = DM(XFADE_ST_SLOT, I3);
+    R4 = _xfade_map;
+    R4 = LSHIFT R4 BY -2;
+    I0 = R4;
+    M4 = R0;
+    R6 = DM(XFADE_ST_MAPW, I3);
+    R7 = 0;
+    R8 = 0;
+    R4 = DM(M4, I0);
+    COMP(R4, R6);
+    IF NE R8 = R8 + 1;                    // another list
+    DM(XFADE_ST_MAPW, I3) = R4;
+    R0 = LSHIFT R4 BY -24;
+    R6 = XFADE_MAP_MAGIC;
+    COMP(R0, R6);
+    IF NE JUMP _xfade_mp_set;
+    R0 = 0x3fff;
+    R0 = R4 AND R0;
+    R6 = XFADE_MAP_DIR;
+    R0 = R0 + R6;
+    DM(_xfade_wv + XW_MOFF) = R0;         // the list's word in _xfade_map
+    M4 = R0;
+    R0 = MAX(R1, R10);
+    R6 = DM(M4, I0);                      // the frames it covers
+    COMP(R0, R6);
+    IF GE JUMP _xfade_mp_set;
+    R7 = 1;
+_xfade_mp_set:
+    R6 = DM(XFADE_ST_MAPPED, I3);
+    DM(XFADE_ST_MAPPED, I3) = R7;
+    COMP(R6, R7);
+    IF NE JUMP _xfade_mp_restart;
+    R0 = R7 AND R8;
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_mp_kept;
+_xfade_mp_restart:
+    R0 = 0;                               // the queue starts over from the cursors (the feeder or the detector)
+    DM(XFADE_ST_QN, I3) = R0;
+    R0 = 1;
+    DM(XFADE_ST_RST, I3) = R0;
+_xfade_mp_kept:
+#ifndef XFADE_ENV
+    // the wait at a sync point ends when its onset is gone; the output's level moves half a block's way down while the head waits, up
+    // when it does not
+    R0 = DM(XFADE_ST_PARK, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_dk_step;
+    R7 = PASS R7;
+    IF EQ JUMP _xfade_dk_un;
+    R0 = DM(XFADE_ST_QN, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_dk_un;
+    R4 = DM(XFADE_ST_Q0, I3);
+    R4 = R4 - R3;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    R4 = PASS R4;
+    IF LT JUMP _xfade_dk_step;
+_xfade_dk_un:
+    R0 = 0;
+    DM(XFADE_ST_PARK, I3) = R0;
+_xfade_dk_step:
+    R4 = DM(XFADE_ST_DK, I3);
+    DM(XFADE_ST_DK0, I3) = R4;
+    R6 = R4 + 1;
+    R8 = R4 - 1;
+    R0 = DM(XFADE_ST_PARK, I3);
+    R0 = PASS R0;
+    IF EQ R6 = PASS R8;
+    R0 = 0;
+    R6 = MAX(R6, R0);
+    R0 = 2;
+    R6 = MIN(R6, R0);
+    DM(XFADE_ST_DK, I3) = R6;
+#endif
     R0 = DM(XFADE_ST_SPL, I3);
     R0 = PASS R0;
     IF NE JUMP _xfade_st_detect;          // a splice runs: no decision
@@ -1041,6 +1149,26 @@ _xfade_st_sp_bound:
     IF NE R8 = R8 - 1;
     JUMP _xfade_st_sp;
 _xfade_st_sp_onset:
+    // with the map, a head past the next onset (not one that waits for it) makes it the last onset
+    R0 = DM(XFADE_ST_MAPPED, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_st_sp_on;
+    R0 = DM(XFADE_ST_PARK, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_st_sp_on;
+    R4 = R1 - R7;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    R4 = PASS R4;
+    IF LT JUMP _xfade_st_sp_on;
+    DM(XFADE_ST_P, I3) = R7;
+    R0 = XFADE_HOLD;
+    DM(XFADE_ST_HOLD, I3) = R0;
+    R0 = 0;
+    DM(XFADE_ST_STAGE, I3) = R0;
+    CALL _xfade_q_pop;
+    JUMP _xfade_st_qpop;
+_xfade_st_sp_on:
     R8 = 0;
     R15 = PASS R15;
     IF GE JUMP _xfade_st_sp;
@@ -1111,7 +1239,149 @@ _xfade_st_kind:
     R8 = PASS R8;
     IF NE JUMP _xfade_st_bound;
     R15 = PASS R15;
+    IF GE JUMP _xfade_st_parkq;
+    // reverse: where the head starts its run-in, not above the attack before
+    R0 = DM(_xfade_wv + XW_ATT);
+    R12 = PASS R7;
+    R4 = DM(XFADE_ST_P, I3);
+    COMP(R4, R0);
+    IF LE JUMP _xfade_st_rti;
+    R6 = 64;
+    R4 = R4 - R6;
+    R5 = R0 + R6;
+    R4 = MAX(R4, R5);
+    R12 = MIN(R12, R4);
+_xfade_st_rti:
+    DM(_xfade_wv + XW_RTI) = R12;
+_xfade_st_parkq:
+#ifndef XFADE_ENV
+    // ---- The wait at a sync point (with the map). A head that reaches the next onset's sync point long before the grid waits there:
+    // forward within 192 samples of its frames of the onset with the grid more than 256 samples from it, in reverse (not while it
+    // runs in to the last attack) within 64 samples of the run-in's start with the grid more than 128 samples from its turn. The
+    // output fades out (DK), and once it is silent the head is held 128 samples of its frames before the onset (reverse: at the
+    // run-in's start). Nothing else is decided while it waits (XW_BUSY); the onset's own branch below ends the wait.
+    R0 = DM(XFADE_ST_MAPPED, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_st_parked;
+    R0 = DM(XFADE_ST_PARK, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_pk_try;
+    R0 = 1;
+    DM(_xfade_wv + XW_BUSY) = R0;
+    R0 = DM(XFADE_ST_DK0, I3);
+    R4 = 2;
+    COMP(R0, R4);
+    IF NE JUMP _xfade_st_parked;
+    R12 = DM(_xfade_wv + XW_RTI);
+    R4 = LSHIFT R14 BY -9;
+    R0 = R7 - R4;
+    R15 = PASS R15;
+    IF GE R12 = PASS R0;
+    XFADE_ST_CLAMP(R12);
+    R1 = PASS R12;
+    DM(XFADE_ST_INDEX, I3) = R1;
+    DM(_xfade_wv + XW_HI) = R1;
+    R0 = 0;
+    DM(XFADE_ST_FRAC, I3) = R0;
+    JUMP _xfade_st_parked;
+_xfade_pk_try:
+    R15 = PASS R15;
+    IF GE JUMP _xfade_pk_fwd;
+    R4 = DM(XFADE_ST_P, I3);
+    COMP(R1, R4);
+    IF GT JUMP _xfade_st_parked;
+    R0 = DM(_xfade_wv + XW_RTI);
+    R0 = R1 - R0;
+    R4 = LSHIFT R14 BY -10;
+    COMP(R0, R4);
+    IF GT JUMP _xfade_st_parked;
+    R4 = LSHIFT R13 BY -9;
+    COMP(R9, R4);
+    IF LE JUMP _xfade_st_parked;
+    R0 = DM(_xfade_wv + XW_ATT);
+    COMP(R1, R0);
+    IF LE JUMP _xfade_st_parked;
+    JUMP _xfade_pk_on;
+_xfade_pk_fwd:
+    R0 = R7 - R1;
+    R4 = LSHIFT R14 BY -9;
+    R6 = LSHIFT R14 BY -10;
+    R4 = R4 + R6;
+    COMP(R0, R4);
+    IF GT JUMP _xfade_st_parked;
+    R4 = LSHIFT R13 BY -8;
+    COMP(R9, R4);
+    IF LE JUMP _xfade_st_parked;
+_xfade_pk_on:
+    R0 = 1;
+    DM(XFADE_ST_PARK, I3) = R0;
+    DM(_xfade_wv + XW_BUSY) = R0;
+    R0 = DM(XFADE_ST_DK0, I3);
+    R0 = R0 + 1;
+    R4 = 2;
+    R0 = MIN(R0, R4);
+    DM(XFADE_ST_DK, I3) = R0;
+_xfade_st_parked:
+#endif
+    R15 = PASS R15;
     IF LT JUMP _xfade_st_ronset;
+    R0 = DM(XFADE_ST_MAPPED, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_st_fonset;
+    // The map's onset is taken when the grid is 64 + 48 + 16 samples of its frames before it: t starts 64 + 48 samples of head frames
+    // before it (a head at the grid, or past the onset, plays on); a head that waited in silence starts there itself, with no splice.
+    R4 = LSHIFT R13 BY -9;
+    COMP(R9, R4);
+    IF GT JUMP _xfade_st_stage;
+    CALL _xfade_q_pop;
+    DM(XFADE_ST_P, I3) = R7;
+    R0 = XFADE_HOLD;
+    DM(XFADE_ST_HOLD, I3) = R0;
+    R0 = 0;
+    DM(XFADE_ST_STAGE, I3) = R0;
+    R0 = -R15;
+    R4 = 112;
+    R0 = R0 * R4 (SSI);
+    R12 = ASHIFT R0 BY -16;
+    R12 = R7 + R12;
+    R0 = LSHIFT R0 BY 16;
+    XFADE_ST_CLAMP(R12);
+#ifndef XFADE_ENV
+    R4 = DM(XFADE_ST_PARK, I3);
+    R4 = PASS R4;
+    IF EQ JUMP _xfade_mo_live;
+    R4 = 0;
+    DM(XFADE_ST_PARK, I3) = R4;
+    R6 = DM(XFADE_ST_DK0, I3);
+    R5 = R6 - 1;
+    R5 = MAX(R5, R4);
+    DM(XFADE_ST_DK, I3) = R5;
+    R4 = 2;
+    COMP(R6, R4);
+    IF NE JUMP _xfade_mo_live;
+    R1 = PASS R12;
+    DM(XFADE_ST_INDEX, I3) = R1;
+    DM(_xfade_wv + XW_HI) = R1;
+    DM(XFADE_ST_FRAC, I3) = R0;
+    JUMP _xfade_st_hold;
+_xfade_mo_live:
+#endif
+    R4 = R1 - R10;
+    R4 = ABS R4;
+    R6 = XFADE_TOL;
+    COMP(R4, R6);
+    IF LE JUMP _xfade_st_hold;            // the head is at the grid: it plays on
+    R4 = R7 - R1;
+    R4 = PASS R4;
+    IF LE JUMP _xfade_st_hold;            // or past the onset
+    DM(XFADE_ST_T_FRAC, I3) = R0;
+    DM(XFADE_ST_T_IDX, I3) = R12;
+    R0 = 65;
+    R4 = 0x3c800000;                      // 1 / 64
+    R6 = 0;
+    R12 = 0;
+    JUMP _xfade_st_start;
+_xfade_st_fonset:
     // an onset at most 64 + 16 samples of grid frames away is taken
     R4 = LSHIFT R13 BY -10;
     R6 = LSHIFT R13 BY -12;
@@ -1157,26 +1427,46 @@ _xfade_st_ronset:
     COMP(R9, R4);
     IF GT JUMP _xfade_st_stage;
     CALL _xfade_q_pop;
+#ifndef XFADE_ENV
+    R6 = DM(XFADE_ST_PARK, I3);           // the wait ends
+    DM(_xfade_wv + XW_WASPK) = R6;
+    R6 = PASS R6;
+    IF EQ JUMP _xfade_ro_np;
+    R4 = 0;
+    DM(XFADE_ST_PARK, I3) = R4;
+    R6 = DM(XFADE_ST_DK0, I3);
+    R6 = R6 - 1;
+    R6 = MAX(R6, R4);
+    DM(XFADE_ST_DK, I3) = R6;
+_xfade_ro_np:
+#endif
     R0 = DM(_xfade_wv + XW_ATT);
     COMP(R10, R0);
     IF LE JUMP _xfade_st_stage;           // the grid is past the attack
     COMP(R1, R0);
     IF LE JUMP _xfade_st_stage;           // or the head
-    R12 = PASS R7;
-    R4 = DM(XFADE_ST_P, I3);
-    COMP(R4, R0);
-    IF LE JUMP _xfade_st_rtake;
-    R6 = 64;
-    R4 = R4 - R6;
-    R5 = R0 + R6;
-    R4 = MAX(R4, R5);
-    R12 = MIN(R12, R4);
-_xfade_st_rtake:
+    R12 = DM(_xfade_wv + XW_RTI);
     DM(XFADE_ST_P, I3) = R0;
     R0 = XFADE_HOLD;
     DM(XFADE_ST_HOLD, I3) = R0;
     R0 = 0;
     DM(XFADE_ST_STAGE, I3) = R0;
+#ifndef XFADE_ENV
+    R4 = DM(_xfade_wv + XW_WASPK);        // a head that waited in silence starts there itself, with no splice
+    R4 = PASS R4;
+    IF EQ JUMP _xfade_ro_live;
+    R4 = DM(XFADE_ST_DK0, I3);
+    R6 = 2;
+    COMP(R4, R6);
+    IF NE JUMP _xfade_ro_live;
+    XFADE_ST_CLAMP(R12);
+    R1 = PASS R12;
+    DM(XFADE_ST_INDEX, I3) = R1;
+    DM(_xfade_wv + XW_HI) = R1;
+    DM(XFADE_ST_FRAC, I3) = R0;
+    JUMP _xfade_st_hold;
+_xfade_ro_live:
+#endif
     R4 = R1 - R12;
     R4 = ABS R4;
     R6 = 16;
@@ -1307,6 +1597,33 @@ _xfade_st_wlook:
     R12 = 128;
     COMP(R0, R12);
     IF LE JUMP _xfade_st_hold;            // a loop of two hops or less
+    R0 = DM(XFADE_ST_MAPPED, I3);         // with the map, forward: an attack when an onset is within 96 frames of the entry
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_st_wsums;
+    R15 = PASS R15;
+    IF LT JUMP _xfade_st_wsums;
+    CALL _xfade_map_open;
+    R5 = 96;
+    R5 = R6 - R5;
+    CALL _xfade_map_lb;
+    COMP(R9, R12);
+    IF GE JUMP _xfade_st_wnone;
+    R0 = R11 + R9;
+    M4 = R0;
+    R0 = DM(M4, I0);
+    R0 = R0 AND R13;
+    R4 = DM(XFADE_ST_LO, I3);
+    R6 = 96;
+    R4 = R4 + R6;
+    COMP(R0, R4);
+    IF LE JUMP _xfade_st_hold;
+_xfade_st_wnone:
+    R0 = 2;
+    DM(XFADE_ST_PERC, I3) = R0;
+    JUMP _xfade_st_hold;
+_xfade_st_wsums:
+    R4 = DM(XFADE_ST_HI, I3);
+    R6 = DM(XFADE_ST_LO, I3);
     R0 = 65;
     R12 = R4 - R0;                        // the loop's last hop, and the hop from its entry (reverse: the first, and the last)
     R15 = PASS R15;
@@ -1336,6 +1653,9 @@ _xfade_st_wfwd:
     DM(XFADE_ST_PERC, I3) = R0;
     JUMP _xfade_st_hold;
 _xfade_st_stage:
+    R0 = DM(_xfade_wv + XW_BUSY);         // a head that waits decides nothing else
+    R0 = PASS R0;
+    IF NE JUMP _xfade_st_hold;
     R0 = DM(XFADE_ST_STAGE, I3);
     R4 = 3;
     COMP(R0, R4);
@@ -1458,6 +1778,23 @@ _xfade_co_far:
 _xfade_co_win:
     COMP(R2, R3);
     IF LE JUMP _xfade_co_clip;
+    // with the map: no room between the last onset's guard and the next onset, no search (a head inside the region)
+    R0 = DM(XFADE_ST_MAPPED, I3);
+    R0 = PASS R0;
+    IF EQ JUMP _xfade_co_empty;
+    R4 = DM(XFADE_ST_LO, I3);
+    COMP(R1, R4);
+    IF LT JUMP _xfade_co_empty;
+    R4 = DM(XFADE_ST_HI, I3);
+    COMP(R1, R4);
+    IF GE JUMP _xfade_co_empty;
+    R0 = 0;
+    DM(_xfade_wv + XW_COARSE) = R0;
+    DM(XFADE_ST_STAGE, I3) = R0;
+    R0 = XFADE_SELFWAIT;
+    DM(XFADE_ST_SWAIT, I3) = R0;
+    JUMP _xfade_st_hold;
+_xfade_co_empty:
     R0 = LSHIFT R14 BY -8;
     R4 = LSHIFT R14 BY -11;
     R0 = R0 + R4;
@@ -1913,6 +2250,9 @@ _xfade_st_detect:
     IF EQ JUMP _xfade_st_go;
     R1 = DM(XFADE_ST_T_IDX, I3);
 _xfade_dt_on:
+    R0 = DM(XFADE_ST_MAPPED, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_fd;
     R0 = DM(_xfade_wv + XW_COARSE);
     R0 = PASS R0;
     IF NE JUMP _xfade_st_go;
@@ -1929,6 +2269,9 @@ _xfade_dt_on:
     R4 = LSHIFT R14 BY -7;
     R3 = R3 + R4;
     R7 = DM(XFADE_ST_SCAN, I3);
+    R0 = DM(XFADE_ST_RST, I3);            // the queue starts over (the map came or went)
+    R0 = PASS R0;
+    IF NE JUMP _xfade_dt_reset;
     R4 = R2 - R7;
     R15 = PASS R15;
     IF LT R4 = -R4;
@@ -1942,6 +2285,7 @@ _xfade_dt_on:
 _xfade_dt_reset:
     R7 = PASS R2;
     R0 = 0;
+    DM(XFADE_ST_RST, I3) = R0;
     DM(XFADE_ST_VALID, I3) = R0;
     DM(XFADE_ST_QN, I3) = R0;
     R0 = XFADE_REFR;
@@ -2347,6 +2691,113 @@ _xfade_dt_endm:
     CALL _xfade_q_push;
 _xfade_dt_done:
     DM(XFADE_ST_SCAN, I3) = R7;
+    JUMP _xfade_st_go;
+_xfade_fd:
+    // ---- The map's feeder (instead of the detector; also in a search's blocks): the list's onsets from SCAN (R7) to the further
+    // cursor's (R2) lead (the detector's + XFADE_MAP_LEAD frames, inside the region: R8) join the queue in the order of play while it
+    // has room; SCAN is the last one queued, or the lead's end when none is left before it. R9 is the cursor into the list (the next
+    // onset in the order of play), kept while SCAN and the direction are what the feeder left (XFADE_ST_MSCAN), else looked up.
+    R15 = DM(XFADE_ST_RATE, I3);
+    R14 = DM(_xfade_wv + XW_ARH);
+    R13 = DM(_xfade_wv + XW_ARG);
+    R10 = DM(_xfade_wv + XW_GI);
+    R2 = MAX(R1, R10);
+    R4 = MIN(R1, R10);
+    R15 = PASS R15;
+    IF LT R2 = PASS R4;
+    R14 = MAX(R14, R13);
+    R3 = LSHIFT R14 BY -5;
+    R4 = LSHIFT R14 BY -7;
+    R3 = R3 + R4;
+    R4 = XFADE_MAP_LEAD;
+    R3 = R3 + R4;
+    CALL _xfade_map_open;
+    R7 = DM(XFADE_ST_SCAN, I3);
+    R0 = DM(XFADE_ST_RST, I3);
+    R0 = PASS R0;
+    IF NE JUMP _xfade_fd_reset;
+    R4 = R2 - R7;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    R4 = PASS R4;
+    IF GT JUMP _xfade_fd_reset;           // behind the cursors
+    R4 = -R4;
+    R6 = 4096;
+    R6 = R6 + R3;
+    COMP(R4, R6);
+    IF LE JUMP _xfade_fd_to;              // or far ahead of them: from the front again
+_xfade_fd_reset:
+    R7 = PASS R2;
+    R0 = 0;
+    DM(XFADE_ST_RST, I3) = R0;
+    DM(XFADE_ST_QN, I3) = R0;
+    R0 = -1;
+    DM(XFADE_ST_MSCAN, I3) = R0;           // (no SCAN: the cursor is looked up)
+_xfade_fd_to:
+    R8 = R2 + R3;
+    R6 = DM(XFADE_ST_HI, I3);
+    R6 = R6 - 1;
+    R8 = MIN(R8, R6);
+    R15 = PASS R15;
+    IF GE JUMP _xfade_fd_key;
+    R8 = R2 - R3;
+    R6 = DM(XFADE_ST_LO, I3);
+    R8 = MAX(R8, R6);
+_xfade_fd_key:
+    R6 = LSHIFT R7 BY 1;                  // SCAN and the direction, as MSCAN holds them
+    R15 = PASS R15;
+    IF LT R6 = R6 + 1;
+    R9 = DM(XFADE_ST_MI, I3);
+    R0 = DM(XFADE_ST_MSCAN, I3);
+    COMP(R0, R6);
+    IF EQ JUMP _xfade_fd_feed;
+    // forward: the first onset above SCAN; reverse: the last one below it
+    R5 = PASS R7;
+    R15 = PASS R15;
+    IF GE R5 = R5 + 1;
+    CALL _xfade_map_lb;
+    R15 = PASS R15;
+    IF LT R9 = R9 - 1;
+_xfade_fd_feed:
+    R9 = PASS R9;
+    IF LT JUMP _xfade_fd_none;
+    COMP(R9, R12);
+    IF GE JUMP _xfade_fd_none;
+    R0 = R11 + R9;
+    M4 = R0;
+    R10 = DM(M4, I0);
+    R10 = R10 AND R13;
+    R4 = R8 - R10;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    R4 = PASS R4;
+    IF LT JUMP _xfade_fd_none;            // past the lead
+    R0 = DM(XFADE_ST_QN, I3);
+    R4 = 4;
+    COMP(R0, R4);
+    IF GE JUMP _xfade_fd_done;            // the queue is full: SCAN stays
+    CALL _xfade_q_push;
+    R7 = PASS R10;
+    R0 = 0;
+    DM(XFADE_ST_STAGE, I3) = R0;           // an onset drops a search
+    R4 = 1;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    R9 = R9 + R4;
+    JUMP _xfade_fd_feed;
+_xfade_fd_none:
+    R4 = R8 - R7;
+    R15 = PASS R15;
+    IF LT R4 = -R4;
+    R4 = PASS R4;
+    IF GT R7 = PASS R8;
+_xfade_fd_done:
+    DM(XFADE_ST_SCAN, I3) = R7;
+    DM(XFADE_ST_MI, I3) = R9;
+    R6 = LSHIFT R7 BY 1;
+    R15 = PASS R15;
+    IF LT R6 = R6 + 1;
+    DM(XFADE_ST_MSCAN, I3) = R6;
 _xfade_st_go:
 #ifdef XFADE_ENV
     // ---- The envelope gain (the model's `env`), forward only, not in a search's block (the gain holds). The head, the grid and a
@@ -2935,6 +3386,45 @@ _xfade_ring_at:
     R5 = DM(M4, I3);
     RTS;
 
+// The voice's list in _xfade_map (XW_MOFF is set: the voice is mapped): I0 = _xfade_map, R11 = the word of its first onset, R12 = the
+// number of onsets, R13 = the mask of an onset's frame. Clobbers R0, M4.
+_xfade_map_open:
+    R0 = _xfade_map;
+    R0 = LSHIFT R0 BY -2;
+    I0 = R0;
+    R11 = DM(_xfade_wv + XW_MOFF);
+    R11 = R11 + 1;
+    M4 = R11;
+    R13 = 0x0fffffff;
+    R11 = R11 + 1;
+    R12 = DM(M4, I0);
+    R0 = 256;                             // (the scan's cap: a list never holds more)
+    R12 = MIN(R12, R0);
+    RTS;
+
+// R9 = the first onset of the list (after _xfade_map_open) whose frame is R5 or more, R12 when none is. Clobbers R0, R4, R6, M4.
+_xfade_map_lb:
+    R9 = 0;
+    R6 = PASS R12;
+_xfade_map_lbs:
+    COMP(R9, R6);
+    IF GE JUMP _xfade_map_lbd;
+    R4 = R9 + R6;
+    R4 = LSHIFT R4 BY -1;
+    R0 = R11 + R4;
+    M4 = R0;
+    R0 = DM(M4, I0);
+    R0 = R0 AND R13;
+    COMP(R0, R5);
+    IF GE JUMP _xfade_map_lbh;
+    R9 = R4 + 1;
+    JUMP _xfade_map_lbs;
+_xfade_map_lbh:
+    R6 = PASS R4;
+    JUMP _xfade_map_lbs;
+_xfade_map_lbd:
+    RTS;
+
 // R10 joins the queue (the caller has checked that it holds fewer than 4). Clobbers R0, R4.
 _xfade_q_push:
     R0 = DM(XFADE_ST_QN, I3);
@@ -2992,6 +3482,10 @@ _xfade_st_reset:
     DM(XFADE_ST_ENDM, I3) = R0;
     DM(XFADE_ST_SWAIT, I3) = R0;
     DM(XFADE_ST_PERC, I3) = R0;
+    DM(XFADE_ST_MAPPED, I3) = R0;          // the map is looked at again (the queue starts over)
+    DM(XFADE_ST_PARK, I3) = R0;
+    DM(XFADE_ST_DK, I3) = R0;
+    DM(XFADE_ST_DK0, I3) = R0;
 #ifdef XFADE_ENV
     DM(XFADE_ST_EV_EG, I3) = R0;           // no envelope gain: a block's ramp back to 1
 #endif
@@ -3031,6 +3525,29 @@ _xfade_render_unforced:
     R1 = PASS R1;
     IF NE R0 = PASS R2;                   // the ending block: the end ramp
     R1 = DK_SAMPLE_STOCK_GAIN;
+    // the wait at a sync point (the stretch with the map): the level l = 1 - DK / 2 moves from the last block's to this block's over the
+    // block: start G l0, step G (l0 - l1) / 32; the end ramp from G l0. With no wait these are the values above, bit for bit.
+    R4 = DM(XFADE_ST_DK0, I3);
+    R6 = DM(XFADE_ST_DK, I3);
+    R3 = R4 OR R6;
+    R3 = PASS R3;
+    IF EQ JUMP _xfade_gain_set;
+    F8 = FLOAT R4;
+    R2 = 0x3f000000;
+    F8 = F8 * F2;
+    R2 = 0x3f800000;
+    F8 = F2 - F8;                         // l0
+    F1 = F1 * F8;
+    R0 = PASS R0;
+    IF NE JUMP _xfade_gain_end;
+    R4 = R6 - R4;
+    F4 = FLOAT R4;
+    R2 = 0x3bcf1aa0;                      // G / 64
+    F0 = F4 * F2;
+    JUMP _xfade_gain_set;
+_xfade_gain_end:
+    F0 = F0 * F8;
+_xfade_gain_set:
 #endif
 #ifdef XFADE_ENV
     // the same times the envelope gain e (state: e - 1), which moves from the last block's to this block's over the block: start
@@ -3153,6 +3670,7 @@ _xfade_note_on:
     // latched here as the stock one-shot latches it at the trig. A slot plays from the stock pool (src/dsp/stock_sample.inc); OFF (0) falls
     // back to the module pool's entry 0, which only the rig fills (on the device it is empty: OFF is silent, as stock).
     XFADE_STOCK_SLOT;                      // R0 = the slot, 0 .. 0x3ff; I4 is the parameter words again
+    DM(XFADE_ST_SLOT, I3) = R0;            // its onset map (0: the pool's entry 0)
     R0 = PASS R0;
     IF EQ JUMP _xfade_note_pool;
     XFADE_STOCK_BIND(_xfade_note_return);  // the state's frames, rate, planes and XFADE_ST_STOCK; an empty slot stays done
@@ -3458,6 +3976,7 @@ _xfade_n2_mix: DM(I4, M6) = F6;
 .PKDATA _xfade_sample_ctl, 256;                 // 16 control sets of 4 words: closed, count, fault, reserved
 // The stretch's work words of one block: _xfade_ws 0 .. 31 a search's reference segment, 32 .. 124 the coarse search's points; _xfade_wv
 // the block's values (the XW_* offsets).
+.PKBSS _xfade_map, 69632;                        // (the first bss: src/map.c writes it by its offset, 0) the onset maps: see XFADE_MAP_DIR
 .PKBSS _xfade_ws, 512;
 .PKBSS _xfade_wv, 128;
 // PARA scratch, written and read inside one call of `_xfade_note2`: the playhead's output pair, its dk_voice_in, 0 the voice state,

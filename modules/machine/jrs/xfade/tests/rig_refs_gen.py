@@ -115,6 +115,55 @@ ONSETS = [
 ]
 
 
+# The onset map (tests/xfade_map.py; the list is written to `_xfade_map` as src/map.c writes it): (table name, plane, PLAY mode,
+# [(SPEED unit, blocks)], START word, LEN word, XFD word, the model's options). Every hit plays once, within 2 ms of its time.
+#   map-pairs-quarter: a kick 30 ms after a hat and a flam at a quarter of the speed. The head waits for the second hit in silence.
+#   map-pairs-rev-slow: the same reversed and slowed.
+#   map-pairs-late: the list arrives while the note plays (block 200). The queue starts over from the cursors.
+#   map-pairs-cap: the list holds 3 onsets. The detector takes over past the frames it covers.
+#   map-break-loop: SPEED turned twice in a loop that starts on a kick. Its entry is an attack by the map.
+#   map-break-rev-loop, map-break-double, map-pluck-fast: the detector's cases with the map.
+MAPPED = [
+    ("map-pairs-quarter", "pairs", 3, [(0, 2000)], 0, 32512, 0, {}),
+    ("map-pairs-rev-slow", "pairs", 0, [(16, 1420)], 0, 32512, 0, {}),
+    (
+        "map-pairs-late",
+        "pairs",
+        3,
+        [(32, 200), (32, 800)],
+        0,
+        32512,
+        0,
+        {"map_from": 200},
+    ),
+    ("map-pairs-cap", "pairs", 3, [(32, 1000)], 0, 32512, 0, {"cap": 3}),
+    (
+        "map-break-loop",
+        "break",
+        2,
+        [(80, 200), (32, 400), (110, 150)],
+        8192,
+        19456,
+        0,
+        {},
+    ),
+    ("map-break-rev-loop", "break", 1, [(56, 480)], 8192, 19456, 16384, {}),
+    ("map-break-double", "break", 3, [(96, 240)], 0, 32512, 0, {}),
+    ("map-pluck-fast", "pluck", 3, [(80, 320)], 0, 32512, 0, {}),
+]
+MAP_MAGIC = (
+    0x5A << 24
+)  # a directory word: MAP_MAGIC | generation << 14 | the list's heap word
+
+
+def map_words(plane, cap=256):
+    """A sample's list as the heap holds it: the frames covered, the number of onsets, the onsets."""
+    import xfade_map  # type: ignore[import-not-found]
+
+    words, covered = xfade_map.words(plane, cap=cap)
+    return [covered, len(words), *words]
+
+
 def generate(check: bool) -> None:
     sys.path.insert(0, str(HERE))
     import stretch_metrics as sm  # type: ignore[import-not-found]
@@ -405,6 +454,80 @@ def generate(check: bool) -> None:
             assert max(late) <= 2, f"{name}: {max(late)} ms"
         assert np.all(np.isfinite(table)) and np.max(np.abs(table)) < 1
         write(out / (f"{name}-r.f32" if hard_right else f"{name}.f32"), table, check)
+
+    # The onset map.
+    planes["pairs"] = sm.pairs_plane()
+    if not check:
+        (out / "pairs-plane.i16").write_bytes(
+            np.concatenate([planes["pairs"]] * 2).astype("<i2").tobytes()
+        )
+    for name, key, mode, speeds, sw, lw, xw, mo in MAPPED:
+        plane = planes[key]
+        frames = len(plane)
+        forward, loop = mode >= 2, mode in (1, 2)
+        d = 1 if forward else -1
+        lo, hi = m.frames_of(sw, frames), m.frames_of(sw + lw, frames)
+        first, lo = (lo, 0) if mode == 3 else (None, lo)
+        heap = map_words(plane, mo.get("cap", 256))
+        if not check:
+            (out / f"{name}.u32").write_bytes(np.asarray(heap, "<u4").tobytes())
+        rates = [d * m.speed_rate(u) for u, n in speeds for _ in range(n)]
+        splices, trace = [], []
+        table = m.stretch(
+            plane,
+            lo,
+            hi,
+            d * m.rate_of(60),
+            rates,
+            len(rates),
+            loop=loop,
+            first=first,
+            xfd=xw,
+            splices=splices,
+            opts=dict(
+                trace=trace,
+                map=[w & 0x0FFFFFFF for w in heap[2:]],
+                covered=heap[0],
+                map_from=mo.get("map_from", 0),
+            ),
+        )
+        kinds = [s[1] for s in splices]
+        counts = ", ".join(f"{kinds.count(k)} {k}" for k in sorted(set(kinds)))
+        if (
+            not loop and "cap" not in mo
+        ):  # (past the list the detector does what it does with a flam)
+            pos = sm.sounding(trace)
+            hits = [
+                f
+                for f in (
+                    [h[0] for h in sm.PAIRS_HITS]
+                    if key == "pairs"
+                    else sm.PLUCK_NOTES
+                    if key == "pluck"
+                    else [h[0] for h in sm.BREAK_HITS]
+                )
+                if f
+            ]
+            near = 64 if key == "pluck" else 8
+            start = (first or 0) if d > 0 else hi - 1
+            rg = abs(rates[0])
+            late = []
+            for f in hits:
+                at = sm.played(pos, f, d, near, near + 88)
+                assert len(at) == 1, f"{name}: the hit at {f} plays {len(at)} times"
+                late.append(abs(at[0] - abs(start - (f + near)) * 65536 / rg) / 48)
+            print(
+                f"{name}: {counts}; {len(hits)} hits once, at most {max(late):.2f} ms off"
+            )
+            assert max(late) <= 2, f"{name}: {max(late)} ms"
+        else:
+            print(f"{name}: {counts}")
+        if key == "pairs" and "cap" not in mo and "map_from" not in mo:
+            assert "park" in kinds and "unpark" in kinds, f"{name}: no wait"
+        if "cap" in mo:
+            assert "live" in kinds, f"{name}: the detector did not take over"
+        assert np.all(np.isfinite(table)) and np.max(np.abs(table)) < 1
+        write(out / f"{name}.f32", table, check)
 
     # SPEED turned at a loop's wrap: every pass of the loop starts with one splice to the kick (the model's splice log), and the hits
     # before the turn and after it play (the wrap count is the kicks).

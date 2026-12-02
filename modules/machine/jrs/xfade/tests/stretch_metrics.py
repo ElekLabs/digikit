@@ -46,6 +46,28 @@ def break_plane():
     return np.rint(0.6 * 32767 * y[:BREAK_FRAMES]).astype(np.int16)
 
 
+# Close pairs (the onset map's wait): a kick 30 ms after a hat and a snare flam (a grace note at a third of the level, 15 ms before).
+PAIRS_FRAMES = 16000
+PAIRS_HITS = (
+    (0, "hat", 1.0),
+    (2400, "hat", 1.0),
+    (3840, "kick", 1.0),
+    (8000, "snare", 0.35),
+    (8720, "snare", 1.0),
+    (12000, "hat", 1.0),
+)
+
+
+def pairs_plane():
+    """The close pairs as PCM16."""
+    rng = np.random.RandomState(11)
+    y = np.zeros(PAIRS_FRAMES + 2880)
+    fade = np.minimum(1.0, np.arange(2880, 0, -1) / 480)
+    for frame, name, level in PAIRS_HITS:
+        y[frame : frame + 2880] += level * _hit(name, rng.uniform(-1, 1, 2880)) * fade
+    return np.rint(0.6 * 32767 * y[:PAIRS_FRAMES]).astype(np.int16)
+
+
 def chord_plane():
     """An equal-tempered C major triad, four partials a note, as PCM16."""
     t = np.arange(CHORD_FRAMES) / SR

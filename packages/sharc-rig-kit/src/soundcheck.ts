@@ -52,8 +52,12 @@ export interface Step extends Toml {
   blocks?: number;
   trigger?: boolean;
   release?: boolean;
-  /** poke DM words before the first block: `[target, word offset, value]`, the target `rec` or `ctl` (the record or the control words of the first pool entry) */
+  /** poke DM words before the first block: `[target, word offset, value]`, the target `rec` or `ctl` (the record or the control words of the first pool
+   * entry) or a data or bss symbol of the object (a name that starts with `_`) */
   pokes?: [string, number, number][];
+  /** write a file of little-endian uint32 words before the first block (after the step's `pokes`): `[symbol, word offset, file]`, as the
+   * ColdFire writes a block of a module's DSP data */
+  data?: [string, number, string][];
   /** page words of the case's track before the step's first block (`_dk_page_word + 32 track + 4 index`, sdk/dsp/contract/dk_page_word.inc):
    * `{ index = value }`, as core/dsp-link's page-word chunk writes them on the device */
   page_words?: Record<string, number>;
@@ -192,6 +196,11 @@ async function runMachine(
   try {
     const steps: Step[] = c.step ?? [{}];
     const poolAt = (target: string, off: number): number => {
+      if (target.startsWith('_')) {
+        const at = rig.built.data[target];
+        if (at === undefined) throw new Error(`poke: the object has no data symbol ${target}`);
+        return nw(at) + off;
+      }
       const entry = c.pool?.[0];
       if (!entry) throw new Error('a poke of rec or ctl needs a pool entry');
       if (target === 'rec') return nw(rig.built.data[spec.sampleRecords!]!) + 8 * entry.index + off;
@@ -228,6 +237,10 @@ async function runMachine(
     let first = true;
     for (const [si, step] of steps.entries()) {
       for (const [target, off, value] of step.pokes ?? []) rig.poke(poolAt(target, off), value);
+      for (const [symbol, off, file] of step.data ?? []) {
+        const bytes = readFileSync(path.join(dir, file));
+        for (let i = 0; i + 4 <= bytes.length; i += 4) rig.poke(poolAt(symbol, off + i / 4), bytes.readUInt32LE(i));
+      }
       for (const [index, value] of Object.entries(step.page_words ?? {}))
         rig.poke(nw(rig.built.data._dk_page_word!) + 8 * (c.track ?? 0) + Number(index), value);
       if (step.params) rig.setParams(words(step.params));

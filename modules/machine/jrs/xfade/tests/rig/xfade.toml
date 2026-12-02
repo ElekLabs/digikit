@@ -1807,3 +1807,348 @@ atol = 1e-6
 kind = "instructions"
 of = "steady"
 max = 10926
+
+
+# ---- the onset map (rig_refs_gen.py MAPPED): the list is written into `_xfade_map` as the ColdFire writes it (heap word 0 on, then the
+# slot's directory word: 0x5a000000, slot 0 is the pool's entry 0), and the output is the model's with that map
+[[case]]
+name = "with its onset map, close pairs at a quarter of the speed keep their second hit on the grid (the head waits in silence)"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 16000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pairs-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+data = [["_xfade_map", 1024, "ref/map-pairs-quarter.u32"]]
+pokes = [["_xfade_map", 0, 1509949440]]
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 0 }
+blocks = 2000
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-pairs-quarter.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-pairs-quarter.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+[[case]]
+name = "with its onset map, close pairs reversed and slowed keep every cut on the grid"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 16000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pairs-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+data = [["_xfade_map", 1024, "ref/map-pairs-rev-slow.u32"]]
+pokes = [["_xfade_map", 0, 1509949440]]
+params = { play = 0, crossfade = 0, start = 0, length = 32512, speed = 4096 }
+blocks = 1420
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-pairs-rev-slow.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-pairs-rev-slow.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+[[case]]
+name = "an onset map that arrives while the note plays takes over from the detector"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 16000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pairs-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 8192 }
+blocks = 200
+
+[[case.step]]
+trigger = false
+data = [["_xfade_map", 1024, "ref/map-pairs-late.u32"]]
+pokes = [["_xfade_map", 0, 1509949440]]
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 8192 }
+blocks = 800
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-pairs-late.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-pairs-late.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+[[case]]
+name = "past the frames a full onset map covers the detector takes over"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 16000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pairs-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+data = [["_xfade_map", 1024, "ref/map-pairs-cap.u32"]]
+pokes = [["_xfade_map", 0, 1509949440]]
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 8192 }
+blocks = 1000
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-pairs-cap.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-pairs-cap.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+[[case]]
+name = "with its onset map, SPEED turned twice in a drum loop wraps onto the kick"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+data = [["_xfade_map", 1024, "ref/map-break-loop.u32"]]
+pokes = [["_xfade_map", 0, 1509949440]]
+params = { play = 512, crossfade = 0, start = 8192, length = 19456, speed = 20480 }
+blocks = 200
+
+[[case.step]]
+trigger = false
+params = { play = 512, crossfade = 0, start = 8192, length = 19456, speed = 8192 }
+blocks = 400
+
+[[case.step]]
+trigger = false
+params = { play = 512, crossfade = 0, start = 8192, length = 19456, speed = 28160 }
+blocks = 150
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-break-loop.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-break-loop.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+[[case]]
+name = "with its onset map, a reversed drum loop cuts every hit on time"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+data = [["_xfade_map", 1024, "ref/map-break-rev-loop.u32"]]
+pokes = [["_xfade_map", 0, 1509949440]]
+params = { play = 256, crossfade = 16384, start = 8192, length = 19456, speed = 14336 }
+blocks = 480
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-break-rev-loop.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-break-rev-loop.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+[[case]]
+name = "with its onset map, a drum break at double speed plays every hit once"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 15000
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/break-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+data = [["_xfade_map", 1024, "ref/map-break-double.u32"]]
+pokes = [["_xfade_map", 0, 1509949440]]
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 24576 }
+blocks = 240
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-break-double.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-break-double.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
+
+
+[[case]]
+name = "with its onset map, a plucked line starts every note on time"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_xfade_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 14400
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pluck-plane.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+data = [["_xfade_map", 1024, "ref/map-pluck-fast.u32"]]
+pokes = [["_xfade_map", 0, 1509949440]]
+params = { play = 768, crossfade = 0, start = 0, length = 32512, speed = 20480 }
+blocks = 320
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-pluck-fast.f32"
+atol = 1e-6
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/map-pluck-fast.f32"
+channel = "right"
+atol = 1e-6
+
+# the worst block keeps 10 % of the voice's 12140 instructions
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 10926
