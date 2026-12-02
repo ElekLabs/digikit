@@ -1,7 +1,7 @@
 //! A module's own DSP data, written from its ColdFire code (`dk_dsp_data_write`, `dk_dsp_data_busy`; device-test build).
 //!
 //! The words go into the zero-initialised data (bss) of the calling module's DSP object, which lies behind its image in the module's
-//! range of the area: `reserve` notes where (`placed`). A write is copied into `BUF` and queued on the link as one bulk request of
+//! range of the area: `reserve` notes where (`placed`). A write is copied into `BUF`, word by word in the DSP's byte order, and queued on the link as one bulk request of
 //! the core, so the caller's memory is free at once and an unload needs no wait. One write at a time for all modules.
 use super::{ds, range_base};
 use crate::package::link::lk;
@@ -81,7 +81,12 @@ pub unsafe extern "C" fn dk_dsp_data_write(offset: u32, words: *const u8, count:
         return E_BUSY;
     }
     let d = data();
-    core::ptr::copy_nonoverlapping(words, d.buf.as_mut_ptr() as *mut u8, count as usize * 4);
+    // the caller's words in the DSP's byte order (the link sends bytes; the DSP is little endian)
+    let mut i = 0;
+    while i < count as usize {
+        d.buf[i] = core::ptr::read_unaligned(words.add(4 * i) as *const u32).to_le();
+        i += 1;
+    }
     match lk().submit(Owner::Core, &Stream::Bulk { dst, src: d.buf.as_ptr() as *const u8, len: count * 4 }) {
         Some(t) => {
             d.ticket = Some(t);
