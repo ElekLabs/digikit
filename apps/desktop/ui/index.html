@@ -3,23 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="color-scheme" content="dark" />
     <title>digikit</title>
     <script>
       performance.mark('dk:html');
     </script>
     <style>
       /* The first paint, before any script runs: the app's ground, the brand mark and a quiet "Starting…". The same classes are the app's
-         loading screen, so the hand-over changes nothing on screen. Colors follow the default palette (dark) and the system's light scheme. */
+         loading screen, so the hand-over changes nothing on screen. The app is dark only: the ground is the default palette's (lavender), the
+         same as the native window's backgroundColor in tauri.conf.json, so the window, the splash and the app show one color. */
       :root {
-        --boot-ground: #15151a;
-        --boot-ink: #999ba7;
-      }
-      @media (prefers-color-scheme: light) {
-        :root {
-          --boot-ground: #f4f4f7;
-          --boot-ink: #6b6d7a;
-        }
+        --boot-ground: #100f15;
+        --boot-ink: #8d86a6;
       }
       html,
       body {
