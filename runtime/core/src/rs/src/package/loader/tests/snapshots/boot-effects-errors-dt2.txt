@@ -6,11 +6,11 @@
 == boot with a damaged module and a damaged service
 loaded modules 1
 installer calls
-  flush freed:blk1+0 186
-  flush freed:blk1+0 186
-  flush freed:blk1+4 182
-  flush freed:blk4+0 20418
-  flush freed:blk4+0 20418
+  flush freed:blk1+0 174
+  flush freed:blk1+0 174
+  flush freed:blk1+4 170
+  flush freed:blk4+0 39682
+  flush freed:blk4+0 39682
   mask
   write 0x4010c83c 6
   write 0x400e1b68 6
