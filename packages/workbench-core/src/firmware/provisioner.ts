@@ -2,6 +2,7 @@
 // the workbench's direct boot): activate the system package, refresh the services on the card, then install the default modules (ModuleInstaller).
 // The callers keep their routes and their wording; this owns the order and the skips. A system package or target failure throws (nothing after it
 // runs); a service or module failure is logged and reflected in the result, never thrown: the boot or flash before it stays done.
+import { bootProgress, type EmuStatus } from '@digi/dk-session';
 import { activateSystemPackage, type SystemPackage } from '../runtime/activate-system-package.ts';
 import type { FirmwareRun } from './env.ts';
 import type { InstallOutcome, InstallOptions, ModuleInstaller } from './module-installer.ts';
@@ -16,8 +17,8 @@ export interface ProvisionTarget {
   session(): Promise<Parameters<typeof activateSystemPackage>[0]>;
   /** Capture independent restart evidence before the guest RESTART of the package. */
   beforeRestart?: () => Promise<() => Promise<void>>;
-  /** True while the target is visibly booting: the package restart waits on instead of timing out. */
-  stillBooting?: () => boolean;
+  /** The emulator controller's `status`: the package restart waits on while it shows a boot moving (`bootProgress`) instead of timing out. */
+  controllerStatus?: () => Promise<EmuStatus>;
   /** Replace the services the modules on the card need; resolves with the replaced files. */
   refreshServices(signal?: AbortSignal): Promise<string[]>;
   log(entry: FirmwareRun): void;
@@ -71,7 +72,7 @@ export async function provision(
         check,
         signal: target.signal,
         beforeRestart: target.beforeRestart,
-        stillBooting: target.stillBooting,
+        stillBooting: target.controllerStatus && bootProgress(target.controllerStatus),
         progress: report,
       });
     });

@@ -576,13 +576,13 @@ function setupSlowBoot() {
 
 test('a slow boot that still reports progress does not time out', async () => {
   const { session, check, pkg } = setupSlowBoot();
-  await expect(activateSystemPackage(session, pkg, { check, stillBooting: () => true })).resolves.toBe(true);
+  await expect(activateSystemPackage(session, pkg, { check, stillBooting: async () => true })).resolves.toBe(true);
   expect(await session.clock.now()).toBeGreaterThanOrEqual(SLOW_BOOT_MS);
 });
 
 test('a boot that stalls times out with the package recovery wait', async () => {
   const { session, check, pkg } = setupSlowBoot();
-  await expect(activateSystemPackage(session, pkg, { check, stillBooting: () => false })).rejects.toThrow(
+  await expect(activateSystemPackage(session, pkg, { check, stillBooting: async () => false })).rejects.toThrow(
     /Module support after system package restart: not seen/,
   );
   expect(await session.clock.now()).toBeLessThan(SLOW_BOOT_MS);
@@ -591,14 +591,14 @@ test('a boot that stalls times out with the package recovery wait', async () => 
 test('a boot that advances and then stalls fails after one more budget', async () => {
   const { session, check, pkg } = setupSlowBoot();
   let calls = 0;
-  await expect(activateSystemPackage(session, pkg, { check, stillBooting: () => ++calls <= 1 })).rejects.toThrow(
+  await expect(activateSystemPackage(session, pkg, { check, stillBooting: async () => ++calls <= 3 })).rejects.toThrow(
     /not seen/,
   );
 });
 
 test('the wait on the restarted boot passes the progress signal to waitForBoot', async () => {
   const { session, check, pkg } = setupActivation({ actions: ['put', 'verify', 'restart', 'wait_for_boot'] });
-  const stillBooting = () => true;
+  const stillBooting = async () => true;
   await activateSystemPackage(session, pkg, { check, stillBooting });
   expect(session.waitForBoot).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ stillBooting }));
 });

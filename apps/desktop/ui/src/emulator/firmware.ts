@@ -61,7 +61,7 @@ export interface WorkspaceDriver {
 
 type FirmwareRuntime = Pick<
   SessionRuntime,
-  'loadPath' | 'firmwareInfo' | 'cancelJob' | 'reloadModules' | 'restart' | 'pause' | 'resume'
+  'loadPath' | 'firmwareInfo' | 'cancelJob' | 'controllerStatus' | 'reloadModules' | 'restart' | 'pause' | 'resume'
 >;
 
 type Setup = {
@@ -414,7 +414,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
             check,
             signal: stopSignal,
             progress: job.progress,
-            stillBooting: controllerBusy,
+            controllerStatus: async () => (await runtime()?.controllerStatus?.()) ?? {},
             session: () => packageSource!.session(),
             refreshServices: () => refreshServices(setup.device, stopSignal),
             log,

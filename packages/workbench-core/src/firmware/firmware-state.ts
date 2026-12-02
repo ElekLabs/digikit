@@ -422,6 +422,7 @@ export function createFirmwareState({
     progress: () => {},
     refreshServices: (stop) => transfer.backend.refreshServices(device, () => {}, where, stop),
     log: env.log,
+    controllerStatus: where === 'emulator' ? env.emulatorFlash?.status : undefined,
     ...own,
   });
 

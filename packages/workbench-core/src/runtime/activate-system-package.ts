@@ -45,8 +45,8 @@ export async function activateSystemPackage(
     /** Capture independent restart evidence before sending the guest RESTART command. */
     beforeRestart?: () => Promise<() => Promise<void>>;
     progress?: (fraction: number | undefined, detail: string) => void;
-    /** True while the target is visibly booting (the app's boot job runs): a wait then gives up only after `STALL_MS` without it. */
-    stillBooting?: () => boolean;
+    /** Each call is a look: true while the target is visibly booting and moving (see `bootProgress`). A wait then gives up only after `STALL_MS` without it. */
+    stillBooting?: () => Promise<boolean>;
   },
 ): Promise<boolean> {
   const { repair, check, signal, progress } = options;
@@ -63,11 +63,12 @@ export async function activateSystemPackage(
     { retryLegacyModules = false } = {},
   ): Promise<T> => {
     for (;;) {
+      await stillBooting?.(); // the look the next one compares with
       try {
         return await pollOnce(read, done, message, retryLegacyModules);
       } catch (error) {
         // a slow boot that still advances is not a stall: wait on, with a fresh budget
-        if (error instanceof PollTimeout && stillBooting?.()) {
+        if (error instanceof PollTimeout && (await stillBooting?.())) {
           checkTarget();
           continue;
         }

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { bootProgress } from '@digi/dk-session';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { expect, test } from 'vitest';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
@@ -44,6 +45,8 @@ cardRigs('system package install, restart and module support', { dsp: 'sharc', r
     const progress: string[] = [];
     const changed = await activateSystemPackage(dk, pkg, {
       check: () => {},
+      // the app's signal: the daemon's status says a boot job runs and moves
+      stillBooting: bootProgress(() => h.session.status()),
       progress: (_fraction, detail) => progress.push(detail),
       beforeRestart: async () => {
         const epochBefore = Number((await h.session.status()).epoch);

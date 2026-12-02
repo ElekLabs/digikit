@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test, vi } from 'vitest';
-import { emulatedClock, emulatedProbe, poll, steppedClock, INSNS_PER_MS, type EmuStatus } from '@digi/dk-session';
+import {
+  bootProgress,
+  emulatedClock,
+  emulatedProbe,
+  poll,
+  steppedClock,
+  INSNS_PER_MS,
+  type EmuStatus,
+} from '@digi/dk-session';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -208,4 +216,18 @@ test('steppedClock: a step that never resolves fails the pause at the hang bound
   } finally {
     vi.useRealTimers();
   }
+});
+
+test('bootProgress is true only while a job runs and the clock or the job count moved since the last look', async () => {
+  let status: EmuStatus = { elapsed: 0 };
+  const look = bootProgress(async () => status);
+  assert.equal(await look(), false); // the baseline
+  status = { elapsed: INSNS_PER_MS, job: { kind: 'boot', icount: 10 } };
+  assert.equal(await look(), true);
+  status = { elapsed: INSNS_PER_MS, job: { kind: 'boot', icount: 20 } }; // a cold boot may hold the clock still: the job count moves
+  assert.equal(await look(), true);
+  status = { elapsed: INSNS_PER_MS, job: { kind: 'boot', icount: 20 } }; // nothing moved
+  assert.equal(await look(), false);
+  status = { elapsed: 5 * INSNS_PER_MS }; // the job ended (main screen): the clock runs on but nothing boots
+  assert.equal(await look(), false);
 });

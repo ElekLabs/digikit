@@ -312,6 +312,9 @@ export async function createNativeRuntime(
       return {
         heartbeat: status.heartbeat,
         job: status.job ?? null,
+        elapsed: status.elapsed,
+        epoch: status.epoch,
+        cf: status.cf,
         load: loaded && !paused && run === epoch ? status.load : null,
       };
     },
