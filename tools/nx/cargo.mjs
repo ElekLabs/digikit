@@ -87,7 +87,7 @@ const CRATE_TARGETS = {
       description:
         'Builds the SHARC-only rig against the shared generated core into dist/bin/sharc-rig and writes dist/bytes/sharc-rig.sha256 (tools/nx/sharc-rig-bin.mjs).',
       inputs: [
-        'default',
+        'source',
         '^production',
         '{workspaceRoot}/Cargo.toml',
         '{workspaceRoot}/Cargo.lock',
@@ -499,7 +499,7 @@ export const standaloneRustTests = (workspaceRoot, root) => {
 
 const rustInputs = (workspaceRoot, upstream = true) => {
   const inputs = [
-    'default',
+    'source',
     ...(upstream ? ['^production'] : []),
     '{workspaceRoot}/Cargo.toml',
     '{workspaceRoot}/Cargo.lock',
@@ -516,7 +516,7 @@ export const createNodesV2 = [
       const inputs = rustInputs(ctx.workspaceRoot);
       const rust = read(ctx.workspaceRoot, 'mise.toml').tools.rust;
       const hermeticInputs = [
-        'default',
+        'source',
         '^production',
         '{workspaceRoot}/Cargo.toml',
         '{workspaceRoot}/Cargo.lock',

@@ -45,7 +45,7 @@
     "check": {
       "cache": true,
       "inputs": [
-        "default",
+        "source",
         "^production",
         "jsToolchain",
         "{workspaceRoot}/config/emulator.json",

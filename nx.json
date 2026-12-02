@@ -40,9 +40,11 @@
     }
   },
   "namedInputs": {
+    "source": ["default", "!{projectRoot}/**/*.md"],
     "dspTestTooling": ["{workspaceRoot}/packages/sharc-rig-kit/src/**/*"],
     "hostTests": [
       "{projectRoot}/**/*",
+      "!{projectRoot}/**/*.md",
       "jsToolchain",
       "{workspaceRoot}/vitest.host.config.ts",
       "{workspaceRoot}/tsconfig*.json",
@@ -105,7 +107,7 @@
   "targetDefaults": {
     "typecheck": {
       "cache": true,
-      "inputs": ["default", "^production", "jsToolchain"],
+      "inputs": ["source", "^production", "jsToolchain"],
       "outputs": []
     }
   },
