@@ -145,6 +145,32 @@ at -16, 1.0 > 0.7 at +32; pluck, chord unchanged, pad 1.3 > 1.4, voice 0.4 > 0.5
 voice's state 2312 bytes (1280). To build it: uncomment the define, `mise run module:pack -- jrs/xfade --device dt2 -o FILE`,
 comment it again. The file has the module's id, so it takes the main build's place.
 
+## Onset maps (device-test build)
+
+The stretch takes its sync points from a list of the sample's onsets when the sample's slot has one, and from its detectors when
+it has none. A list is exact where the detectors guess: every hit of a break is taken on its frame (timing within 1 to 3 ms where
+the detectors are 6 to 21 ms off), hats under a crash and the second hit of a flam are onsets, and a SPEED that jumps from step to
+step no longer drops or repeats hits (model: 114 dropped and 165 doubled of about 9600 hit plays, with the list 4 and 0).
+
+- The scan (`src/map_scan.c`; the model is `tests/xfade_map.py`): one pass over the PCM in 64-frame hops, integers only. A hard
+  onset is a rise of the level, the first or the second difference against the last 8 hops and the last 43 ms; a soft one is
+  the stretch's slow detector; the next period of a low note is told from a hit by comparing it with the frames one gap back.
+  At most 256 onsets a sample; past them the stretch runs its detectors.
+- Where it runs (`src/map.c`, the module's tick): the keys of the pool's slots are polled; a slot with a new sample is scanned by
+  a job on the loader's worker, 4 KiB a step, the slot of the page and of the 16 tracks first, then the pool. A sample that
+  sits in several slots is scanned once.
+- The DSP (`src/dsp/xfade.s`, `_xfade_map`: the object's first bss, 68 KiB): a directory word a slot and a heap of lists, written
+  by the ColdFire with `dk_dsp_data_write`, the list before its word. A voice reads its slot's word every block, so a list that
+  arrives, changes or goes away takes effect at once, also under a playing note. All tracks and SAMP p-locks share a slot's list.
+- With a list a head that reaches the next onset long before the grid waits for it in silence: a flam or a kick right after a hat
+  keeps its second hit on the grid at slow speeds and in reverse, and the first hit's tail is cut instead.
+- The cache: `data/jrs/xfade/map-XX.bin` in the digikit store, 64 buckets of at most 16 KiB, keyed by the sample's hash and
+  size, most recently used first. A sample is scanned once; a bucket that does not read as one is scanned again.
+
+It needs runtime 0.13.7 (`dk_sample_stock_key`, `dk_sample_stock_read`, `dk_dsp_data_write`). Checks: `tests/test_map_scan.py`
+(the C scan against the model), `tests/test_map_cache.py`, the rig cases named "onset map" in `tests/rig/xfade.toml`, and
+`tests/xmap.device.test.ts` on the emulator (the pool's scan, two tracks on one list, the next boot from the cache).
+
 ## SAMP
 
 Knob D is the track's stock SAMP, as on the stock ONESHOT machine (manual 9.7, 9.7.1, 13.6.1): both canvas pages bind it with
