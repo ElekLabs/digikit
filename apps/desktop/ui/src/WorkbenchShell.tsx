@@ -59,6 +59,9 @@ import { createSavedPerformance } from './saved-performance';
 import { createUtilizationHistory, type UtilizationPoint } from './utilization-history';
 import { percent } from './device-health';
 import type { Page } from './page-core';
+import ScreenFocusView from '@digi/workbench-core/ui/screen/ScreenFocusView.tsx';
+import { createScreenFocus } from '@digi/workbench-core/ui/screen/screen-focus.ts';
+import { createScreenFrame } from '@digi/workbench-core/ui/screen/screen-frame.ts';
 import { markStartup, startupLine, startupMarks } from './startup-timing';
 import { failureEntry, healthChanges, healthStart } from './log-core';
 import { createWorkbenchEmulator } from './emulator/emulator';
@@ -210,6 +213,7 @@ export default function WorkbenchShell(
   );
   const [card, setCard] = createSignal<CardStatus>();
   let live: LivePanelApi | undefined;
+  const screenFrame = createScreenFrame();
   let folderInput: HTMLInputElement | undefined;
   let lastAudio: { produced: number; wall: number } | undefined;
   let health = healthStart();
@@ -390,6 +394,8 @@ export default function WorkbenchShell(
     const d = knownDevice();
     return d !== undefined && Object.hasOwn(panels, d) ? d : defaultFaceplate;
   });
+  // The focus holds on the Run page of the emulator for one device; leaving either ends it.
+  const screenFocus = createScreenFocus(() => (page() === 'run' && isEmulator() ? device() : undefined));
   const panel = () => panels[device()];
   const audioProcessor = () =>
     audioProcessorLabel(registry.ids.includes(device()) ? registry.get(device()) : undefined);
@@ -536,6 +542,10 @@ export default function WorkbenchShell(
     requestAnimationFrame(() => document.getElementById('side-tab-metrics')?.focus());
   };
   const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && screenFocus.focused()) {
+      screenFocus.exit();
+      return;
+    }
     // ⌘J / Ctrl+J opens and closes the Log.
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'j') {
       e.preventDefault();
@@ -870,9 +880,17 @@ export default function WorkbenchShell(
                 aria-label={`${panel().name} front panel`}
                 style={{ visibility: booting() && !knownDevice() ? 'hidden' : undefined }}
               >
-                <div class="surface">
+                <Show when={screenFocus.focused()}>
+                  <ScreenFocusView source={screenFrame} onRestore={screenFocus.exit} />
+                </Show>
+                <div class="surface" hidden={screenFocus.focused()}>
                   <LivePanel
                     panel={panel()}
+                    screen={screenFrame}
+                    onEnlarge={() => {
+                      live?.releaseAll();
+                      screenFocus.enter();
+                    }}
                     runtime={runtime}
                     onError={(e) => setError(e)}
                     ref={(api) => (live = api)}
