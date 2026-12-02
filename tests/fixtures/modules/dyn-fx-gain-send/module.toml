@@ -38,8 +38,12 @@ devices = ["dt2", "dn2"]
 "machines.param_rows" = 0
 "machines.page_rows" = 0
 "core.arena" = 436
+"fx.param_rows" = 2
+"fx.send_rows" = 1
 
 [uses.dn2]
 "machines.param_rows" = 0
 "machines.page_rows" = 0
 "core.arena" = 436
+"fx.param_rows" = 2
+"fx.send_rows" = 1

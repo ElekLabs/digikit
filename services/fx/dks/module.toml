@@ -40,6 +40,18 @@ label = "SEND"
 unit = "effects"
 
 [[service.resource]]
+name = "param_rows"    # parameter rows of the effects' knobs (the rows of the platform table fx_param_rows)
+limit = "table:fx_param_rows"
+limit_kind = "format"
+unit = "rows"
+
+[[service.resource]]
+name = "send_rows"     # parameter rows of the send knobs (the rows of the platform table send_param_rows)
+limit = "table:send_param_rows"
+limit_kind = "format"
+unit = "rows"
+
+[[service.resource]]
 name = "cost"           # DSP instructions per block of the effects of all modules, summed
 aggregate = "sum"
 draws_from = "core.dsp_cost"
