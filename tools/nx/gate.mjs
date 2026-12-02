@@ -8,6 +8,7 @@ import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { levelNameOf } from './test-levels.mjs';
+import { safetyNetWarning } from './safety-net/store.mjs';
 
 const MERGE_TARGETS = [
   'lint',
@@ -339,6 +340,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       }
     } catch {
       /* The PGO status is advice and never fails the gate. */
+    }
+  }
+  // The full-key safety net (tools/nx/safety-net.mjs): a one-line warning at the start and again at the end when its last run is stale.
+  if (tier && !explain) {
+    const warning = safetyNetWarning();
+    if (warning) {
+      console.log(`gate: ${warning}`);
+      process.on('exit', () => console.log(`gate: ${warning}`));
     }
   }
   // Nx prints the quiet `summary` style when it detects an AI agent, so nothing appears until the end.

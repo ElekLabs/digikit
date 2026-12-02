@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { budget, coreCounts, reserve, workCores } from '../resources.mjs';
+import { mergesBehind } from '../safety-net/store.mjs';
 import { busyShare } from './machine.mjs';
 import { parseWorktreeBranches } from './mergelane.mjs';
 import { isClaudeSession, parseLsofCwd, parsePs, parsePsEnv, subtree, wantsCwd } from './processes.mjs';
@@ -131,6 +132,7 @@ export const collectDeps = async (
     extra: psEnv === undefined ? extraCache : parsePsEnv(psEnv),
     cwds: resolveCwds(parsePs(ps), cwdCache, askLsof ? lsof : () => ''),
     commonDir,
+    mergesBehind: (commit) => mergesBehind(commit),
     statusDir: path.join(commonDir ? path.dirname(commonDir) : '.', 'out', 'status'),
     slotDir: process.env.DIGI_EMU_SLOT_DIR ?? path.join(commonDir ?? '.git', 'emu-slots'),
     // benchlock keeps its holders in the main checkout.

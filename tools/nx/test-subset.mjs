@@ -381,6 +381,16 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
+  // `--limit N` (the safety net's bounded run): only the first N device halves of the selection, the smoke set left out.
+  const limitAt = args.indexOf('--limit');
+  const limit = limitAt >= 0 ? Number(args[limitAt + 1]) : undefined;
+  if (limitAt >= 0) {
+    if (!(Number.isInteger(limit) && limit > 0)) {
+      console.error('test:subset: --limit needs a positive number of halves');
+      process.exit(2);
+    }
+    args.splice(limitAt, 2);
+  }
   const run = args.includes('--run');
   const why = args.includes('--why');
   const gate = args.includes('--gate');
@@ -451,7 +461,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   }
   if (guardOnly) process.exit(0);
   const affected = base ? affectedTasks(base) : new Set();
-  const { pairs, fixed, smoke, conformance } = selectedPairs(projects, selection, { base, gate, affected });
+  const picked = selectedPairs(projects, selection, { base, gate, affected });
+  const { fixed, smoke, conformance } = picked;
+  const pairs = limit ? picked.pairs.filter((p) => p.project !== DEVICE_SMOKE.project).slice(0, limit) : picked.pairs;
+  if (limit)
+    console.log(
+      `test:subset: --limit ${limit}: ${pairs.length} halves of ${picked.pairs.length} selected, no smoke set`,
+    );
   console.log(`test:subset: ${[...names, ...(base ? [`--base ${base}`] : [])].join(' ')}`);
   for (const note of selection.areaNotes ?? []) console.log(`  ${note}`);
   for (const { file, project } of mapped.slice(0, 20)) console.log(`  owner ${project} <- ${file}`);
