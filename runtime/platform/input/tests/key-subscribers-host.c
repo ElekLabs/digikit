@@ -43,10 +43,19 @@ static key_subscriber const subs[] = {sub0, sub1, sub2, sub3, sub4};
         return 0;                                                                                  \
     }
 FILLER(0)
-FILLER(1) FILLER(2) FILLER(3) FILLER(4) FILLER(5) FILLER(6) FILLER(7) FILLER(8) FILLER(9) FILLER(10)
-    FILLER(11) static key_subscriber const fillers[] = {filler0, filler1, filler2,  filler3,
-                                                        filler4, filler5, filler6,  filler7,
-                                                        filler8, filler9, filler10, filler11};
+FILLER(1)
+FILLER(2)
+FILLER(3)
+FILLER(4)
+FILLER(5)
+FILLER(6)
+FILLER(7)
+FILLER(8)
+FILLER(9)
+FILLER(10)
+FILLER(11)
+static key_subscriber const fillers[] = {filler0, filler1, filler2, filler3, filler4,  filler5,
+                                         filler6, filler7, filler8, filler9, filler10, filler11};
 #define N_FILLERS (sizeof fillers / sizeof fillers[0])
 
 static void clear(void)
