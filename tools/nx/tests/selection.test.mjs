@@ -136,6 +136,17 @@ describe('a record reached by a change', () => {
     );
   });
 
+  it('skips a full-tier-only record (test-device-full targets) instead of throwing, and counts the change covered', () => {
+    const full = {
+      ...project('full', 'tests/full', ['full']),
+      targets: ['test-device-full', `test-device-full--${DEV}`],
+    };
+    const file = 'tests/full/full.device.test.ts';
+    const got = ownershipSelection([full], { changed: [file] });
+    expect(got.tests).toEqual([]);
+    expect(got.covered).toContain(file);
+  });
+
   it('selects the record with leaves and counts the change covered', () => {
     const file = 'tests/leafy/leafy.device.test.ts';
     const got = ownershipSelection([withLeaves], { changed: [file] });

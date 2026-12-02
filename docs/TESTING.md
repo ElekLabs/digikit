@@ -612,7 +612,7 @@ removed id is not in the allow file (one id per line, `#` comments, a trailing `
 empty and exits 0.
 
 `test:plans` runs the gate in explain mode (`node tools/nx/gate.mjs --tier merge --explain`, `DIGI_GATE_BASE` set to the first parent) in a
-detached worktree of each of the last merge commits and writes the sorted selected tasks to `out/test-ledger/plans/<sha>.txt`: the
+detached worktree of each of the last merge commits and writes the sorted selected tasks to `dist/test-ledger/plans/<sha>.txt` (per worktree): the
 affected tasks from `nx affected --explain=FILE` and the device halves of the ownership selection. A later change to targets or
 selection replays the samples into another directory and compares with `--diff`.
 
