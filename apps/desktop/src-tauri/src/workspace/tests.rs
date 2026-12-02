@@ -1,0 +1,103 @@
+use super::{
+    bundle::{attach, create, digest, open, save, set_target, tests::Card},
+    document::Target,
+    unsaved::create_unsaved,
+};
+use digi_control::firmware::sha256_hex;
+use serde_json::json;
+use std::{fs, path::Path};
+
+/// A firmware image as small as the device check accepts: one SysEx message with a known device byte. `create_unsaved` identifies it
+/// but does not run it.
+fn tiny_firmware() -> Vec<u8> {
+    let registry = device_profile::Registry::load().unwrap();
+    let info = patchkit::devdata::all()
+        .iter()
+        .find(|d| {
+            patchkit::syx::Device::from_id(d.syx_id).is_ok()
+                && registry
+                    .devices()
+                    .iter()
+                    .any(|p| p.short == d.short && p.card.is_some())
+        })
+        .expect("a device with a card");
+    vec![0xf0, 0, 0, 0, info.syx_id, 0xf7]
+}
+
+#[test]
+fn a_workspace_keeps_its_fields_attachment_and_card_through_save_as_edit_save_and_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let firmware = dir.path().join("firmware.syx");
+    let image = dir.path().join("card.img");
+    let bytes = tiny_firmware();
+    fs::write(&firmware, &bytes).unwrap();
+    fs::write(&image, vec![5u8; 1024]).unwrap();
+    let fw_sha = sha256_hex(&bytes);
+    // the running card of the fake reports the firmware it runs
+    let card = Card::new(&fw_sha, &[1, 2, 3]);
+
+    // the unsaved slot
+    let slot = dir.path().join("state").join("unsaved");
+    fs::create_dir(slot.parent().unwrap()).unwrap();
+    let unsaved = create_unsaved(
+        &card,
+        &slot,
+        serde_json::from_value(json!({
+            "firmware": firmware, "card": image, "runtime": false, "dsp": false,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(unsaved.document.firmware.sha256, fw_sha);
+
+    // Save As: a new folder with the slot as its original and the running card's state
+    let destination = dir.path().join("Lifecycle");
+    let saved = create(
+        &card,
+        serde_json::from_value(json!({
+            "destination": destination, "name": "Lifecycle", "firmware": "", "source": "live",
+            "card": "live", "fork": unsaved.root, "runtime": false, "dsp": false,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let opened = open(&saved.root).unwrap();
+    assert_eq!(opened.document.name, "Lifecycle");
+    assert_eq!(opened.document.id, saved.document.id);
+
+    // change a field and attach a file, then save: the card is read again
+    let device = Target::Device {
+        device: opened.document.firmware.device.clone(),
+        port: "port 1".into(),
+    };
+    set_target(&opened.root, device).unwrap();
+    let wav = dir.path().join("take.wav");
+    let wav_bytes = b"RIFF\x04\0\0\0WAVE";
+    fs::write(&wav, wav_bytes).unwrap();
+    attach(opened.root.clone(), wav).unwrap();
+    let changed = Card::new(&fw_sha, &[9, 9]);
+    save(
+        &changed,
+        &opened.root,
+        Some(Path::new("live")),
+        "Lifecycle 2",
+    )
+    .unwrap();
+
+    let again = open(&opened.root).unwrap();
+    let doc = &again.document;
+    assert_eq!(doc.name, "Lifecycle 2");
+    assert_eq!(doc.id, saved.document.id);
+    assert_eq!(doc.firmware.sha256, fw_sha);
+    assert_eq!(doc.firmware.path, firmware.canonicalize().unwrap());
+    assert!(matches!(&doc.target, Target::Device { port, .. } if port == "port 1"));
+    assert_eq!(doc.attachments.len(), 1);
+    assert_eq!(doc.attachments[0].kind, "audio");
+    assert_eq!(
+        fs::read(again.root.join(&doc.attachments[0].path)).unwrap(),
+        wav_bytes
+    );
+    let expected = digest(&changed, Path::new("live")).unwrap();
+    assert_eq!(doc.checkpoint.as_deref(), Some(expected.as_str()));
+    assert_ne!(doc.checkpoint, saved.document.checkpoint);
+}

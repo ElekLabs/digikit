@@ -8,7 +8,12 @@ import { createFirmwareSymbols } from '../firmware-symbols';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
-import { readWorkspaceDocument, type SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
+import {
+  readWorkspaceDocument,
+  WorkspaceMountError,
+  type MountFailureKind,
+  type SavedWorkspace,
+} from '@digi/workbench-core/host/workspace.ts';
 import type { EmuRpc, Host, SymbolImageMap, SymbolRelease } from '@digi/workbench-core/host/host.ts';
 
 const migrated = (workspace: SavedWorkspace): SavedWorkspace => ({
@@ -63,8 +68,15 @@ export function createTauriHost(): Host {
       open: (file) => read(invoke('workspace_open', { file })),
       create: (input) => read(invoke('workspace_create', { input })),
       mount: async (root, firmware) => {
-        const [workspace, card] = await invoke<[SavedWorkspace, string]>('workspace_mount', { root, firmware });
-        return [migrated(workspace), card];
+        try {
+          const [workspace, card] = await invoke<[SavedWorkspace, string]>('workspace_mount', { root, firmware });
+          return [migrated(workspace), card];
+        } catch (failure) {
+          // the command's refusal is { kind, message }; anything else (the bridge itself) stays as it is
+          if (typeof failure === 'object' && failure !== null && 'kind' in failure && 'message' in failure)
+            throw new WorkspaceMountError(failure.kind as MountFailureKind, String(failure.message));
+          throw failure;
+        }
       },
       release: (card) => invoke('workspace_release', { card }),
       save: (root, card, name, options) =>
@@ -83,6 +95,7 @@ export function createTauriHost(): Host {
       attach: (root, source) => read(invoke('workspace_attach', { root, source })),
       readCapture: (root, path) => invoke('workspace_read_capture', { root, path }),
       openAttachment: (root, path) => invoke('workspace_open_attachment', { root, path }),
+      revealFirmware: (root) => invoke('workspace_reveal_firmware', { root }),
     },
     symbols: createFirmwareSymbols(localStorageKeyValue(), {
       pick: (kind) => invoke<string | null>('symbols_pick', { kind }),

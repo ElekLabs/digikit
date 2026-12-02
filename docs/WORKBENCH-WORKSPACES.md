@@ -4,8 +4,10 @@ A workspace is an emulator project. It keeps the card, firmware choice and a
 collection of captures or listening files together. A capture is a recording
 you can still open on its own, with no firmware, card or MIDI connection.
 
-The **Workspace** menu sits beside the firmware picker in the Emulator toolbar.
-Switching to a physical device hides the menu without closing the workspace.
+The **Workspace** menu sits in the title bar, left of the target. It shows for
+every target on every page. While a device is the target, the items that only
+make sense for the emulator (Start Emulator, Revert to Checkpoint, Firmware) are
+hidden; the workspace stays open.
 
 ## Start with the card you already have
 

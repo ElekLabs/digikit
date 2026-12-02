@@ -8,3 +8,6 @@ mod sparse;
 mod unsaved;
 mod working_card;
 pub(crate) use commands::*;
+
+#[cfg(test)]
+mod tests;

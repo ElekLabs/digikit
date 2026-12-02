@@ -1,5 +1,7 @@
+use tauri::AppHandle;
+#[cfg(target_os = "macos")]
 use tauri::{
-    AppHandle, Emitter,
+    Emitter,
     menu::{Menu, MenuItemBuilder, PredefinedMenuItem, Submenu},
 };
 
@@ -7,6 +9,7 @@ use tauri::{
 /// `ui/src/workspace-commands.ts`, which the in-app Workspace menu uses. Change both together.
 /// Close Workspace has no accelerator: CmdOrCtrl+W stays Close Window. Open Recent is in the
 /// in-app menu only: a native submenu would be rebuilt on every change of the list.
+#[cfg(target_os = "macos")]
 const ACTIONS: &[(&str, &str, Option<&str>)] = &[
     ("new", "New Workspace…", Some("CmdOrCtrl+N")),
     ("open", "Open…", Some("CmdOrCtrl+O")),
@@ -17,6 +20,7 @@ const ACTIONS: &[(&str, &str, Option<&str>)] = &[
     ("attach", "Attach File…", None),
 ];
 
+#[cfg(target_os = "macos")]
 fn file_menu(menu: &Menu<tauri::Wry>) -> tauri::Result<Option<Submenu<tauri::Wry>>> {
     Ok(menu.items()?.into_iter().find_map(|item| {
         item.as_submenu()
@@ -25,6 +29,7 @@ fn file_menu(menu: &Menu<tauri::Wry>) -> tauri::Result<Option<Submenu<tauri::Wry
     }))
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     let items = ACTIONS
@@ -59,7 +64,21 @@ pub(crate) async fn workspace_set_actions_enabled(
     app: AppHandle,
     enabled: bool,
 ) -> Result<(), String> {
-    let menu = app.menu().ok_or("Workbench menu not installed")?;
+    // no native menu off macOS: the app's own shortcut handler checks its state
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, enabled);
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    set_enabled(&app, enabled)
+}
+
+#[cfg(target_os = "macos")]
+fn set_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
+    let Some(menu) = app.menu() else {
+        return Ok(());
+    };
     let file = file_menu(&menu)
         .map_err(|e| e.to_string())?
         .ok_or("Workbench File menu not installed")?;
@@ -75,6 +94,7 @@ pub(crate) async fn workspace_set_actions_enabled(
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn dispatch(app: &AppHandle, event: tauri::menu::MenuEvent) {
     if let Some(action) = event.id().as_ref().strip_prefix("workspace-") {
         let _ = app.emit_to("main", "workbench-workspace-action", action);

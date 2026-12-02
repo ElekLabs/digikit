@@ -1,5 +1,5 @@
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
-import type { SavedWorkspace, WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
+import { WorkspaceMountError, type SavedWorkspace, type WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { createRoot, createSignal } from 'solid-js';
@@ -64,6 +64,7 @@ function setup(
     refollow: vi.fn<WorkspaceHost['refollow']>().mockResolvedValue(saved),
     attach: vi.fn<WorkspaceHost['attach']>().mockResolvedValue(saved),
     readCapture: vi.fn<WorkspaceHost['readCapture']>().mockResolvedValue('{}'),
+    revealFirmware: vi.fn<WorkspaceHost['revealFirmware']>().mockResolvedValue(undefined),
     openAttachment: vi.fn<WorkspaceHost['openAttachment']>().mockResolvedValue(undefined),
   };
   const firmware = {
@@ -566,7 +567,7 @@ test('Choose file is one job from the first moment: its steps show in order, a s
 test('a start that fails offers Locate Firmware only when the firmware file is missing', async () => {
   const { workspace, host, firmware } = setup();
   await workspace.open();
-  host.mount.mockRejectedValueOnce(new Error('firmware not found; choose Locate firmware'));
+  host.mount.mockRejectedValueOnce(new WorkspaceMountError('firmware-missing', 'the file is gone'));
   await workspace.start();
   expect(workspace.error()?.action).toBe('locate-firmware');
   firmware.bootWorkspace.mockResolvedValueOnce(false);

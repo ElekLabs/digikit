@@ -3,7 +3,10 @@ import { createEffect, onCleanup, onMount, type Accessor } from 'solid-js';
 import type { createWorkspace } from '../workspace';
 import type { WorkspaceCommandId } from '../workspace-commands';
 
-/** Bind the native File actions to the visible Emulator pane, not the lifetime of its saved workspace. */
+/**
+ * Bind the workspace actions to the visible Emulator pane, not the lifetime of its saved workspace. The native File menu (macOS) sends them as
+ * events; `run` is the same route for the in-app shortcuts elsewhere. Both stop while the actions are disabled.
+ */
 export function bindWorkspaceMenu(options: {
   host: Pick<WorkspaceHost, 'onAction' | 'setActionsEnabled'>;
   actions: Pick<ReturnType<typeof createWorkspace>, 'newWorkspace' | 'open' | 'save' | 'saveAs' | 'close' | 'attach'>;
@@ -32,14 +35,15 @@ export function bindWorkspaceMenu(options: {
     active = false;
     unlisten?.();
   });
+  const run = (action: string) => {
+    const route = routes.get(action as WorkspaceCommandId);
+    // The native menu update may still be in flight after a target switch.
+    if (!active || !enabled() || !route) return;
+    route();
+  };
   onMount(() => {
     void host
-      .onAction?.((action) => {
-        const run = routes.get(action as WorkspaceCommandId);
-        // The native menu update may still be in flight after a target switch.
-        if (!active || !enabled() || !run) return;
-        run();
-      })
+      .onAction?.(run)
       .then((unsubscribe) => {
         if (active) unlisten = unsubscribe;
         else unsubscribe();
@@ -49,4 +53,5 @@ export function bindWorkspaceMenu(options: {
   createEffect(() => {
     void host.setActionsEnabled?.(enabled()).catch(reportIfActive);
   });
+  return { run };
 }

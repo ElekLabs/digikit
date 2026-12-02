@@ -19,6 +19,8 @@ export default function MenuButton(props: {
   label: string;
   title?: string;
   class?: string;
+  /** The button does nothing (a target locked by a running job). */
+  disabled?: boolean;
   api?: (api: MenuButtonApi) => void;
   onTrigger?: (button: HTMLButtonElement) => void;
 }) {
@@ -51,6 +53,7 @@ export default function MenuButton(props: {
         }}
         class={props.class}
         title={props.title}
+        disabled={props.disabled}
         aria-label={props.label}
         aria-haspopup="menu"
         aria-expanded={open()}

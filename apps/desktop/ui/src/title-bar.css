@@ -1,0 +1,216 @@
+/* The title bar (TitleBar.tsx). One bar for all platforms; on macOS (.overlay) it sits under the traffic lights and drags the window.
+   The bar never wraps: when it is narrow the labels go in this order, the Modules label, then the Reload detail, then the Workspace
+   name truncates (always). Container queries on the bar, not viewport media queries. */
+.titlebar {
+  flex-shrink: 0;
+  container: titlebar / inline-size;
+  background: var(--shell-bar);
+  border-bottom: 1px solid var(--shell-divider);
+  user-select: none;
+}
+.titlebar.overlay {
+  height: 44px;
+  padding-left: 78px;
+}
+.titlebar-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  height: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.titlebar.overlay .titlebar-row {
+  padding-left: 0;
+}
+.titlebar .sp {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: stretch;
+}
+.titlebar .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 4px;
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.titlebar .brand > * {
+  pointer-events: none;
+}
+.titlebar .brand-mark {
+  display: inline-block;
+  flex: none;
+}
+.titlebar .brand-mark svg {
+  width: 100%;
+  height: 100%;
+}
+.tb-divider {
+  flex: none;
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--shell-divider);
+}
+.tb-sep {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+/* a 28 px button, radius 6 */
+.tb-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tb-btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.tb-btn:hover:not(:disabled) {
+  background: var(--hover-overlay);
+  color: var(--ink);
+}
+.tb-btn[aria-pressed='true'],
+.tb-btn[aria-expanded='true'] {
+  background: var(--control-selected);
+  color: var(--ink);
+}
+.tb-btn[aria-pressed='true'] svg {
+  color: var(--action);
+}
+.tb-btn:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+.tb-btn:disabled {
+  color: var(--ink-3);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.tb-btn.icon {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.titlebar .muted {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.titlebar .caret {
+  font-size: 10px;
+  color: var(--ink-3);
+}
+
+/* the Workspace and Target buttons */
+.workspace-trigger {
+  flex: 0 1 auto;
+  min-width: 36px;
+  max-width: 100%;
+  color: var(--ink);
+}
+.workspace-trigger .caret,
+.workspace-trigger svg {
+  flex: none;
+}
+.edited-dot,
+.pending-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.target-trigger {
+  color: var(--ink);
+}
+.target-trigger .target-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+.status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.status-dot.connected {
+  background: var(--status-ok-text);
+}
+.status-dot.disconnected {
+  background: var(--bad);
+}
+.status-dot.connecting {
+  background: var(--action);
+}
+
+/* a split button: one rounded shape, the caret behind a divider */
+.split {
+  flex: none;
+  display: inline-flex;
+  border-radius: 6px;
+  background: var(--hover-overlay);
+}
+.split > .tb-btn {
+  border-radius: 0;
+}
+.split > :first-child {
+  border-radius: 6px 0 0 6px;
+}
+.split > :last-child {
+  border-radius: 0 6px 6px 0;
+  border-left: 1px solid var(--shell-divider);
+  padding: 0 6px;
+}
+.split .split-label {
+  color: var(--ink);
+}
+
+.defaults-popover {
+  min-width: 320px;
+  max-width: min(480px, calc(100vw - 16px));
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+
+@container titlebar (max-width: 1000px) {
+  .modules-label {
+    display: none;
+  }
+}
+@container titlebar (max-width: 900px) {
+  .split-detail {
+    display: none;
+  }
+}
+@container titlebar (max-width: 780px) {
+  .target-detail {
+    display: none;
+  }
+}

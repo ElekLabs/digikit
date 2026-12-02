@@ -122,6 +122,9 @@ export default function Menu(props: {
             <Match when={item.kind === 'info'}>
               <div class="menu-info" role="presentation">
                 {'label' in item ? item.label : ''}
+                <Show when={item.kind === 'info' && item.detail}>
+                  <span class="menu-info-detail">{item.kind === 'info' ? item.detail : ''}</span>
+                </Show>
               </div>
             </Match>
             <Match when={item.kind === 'action' || item.kind === 'check' || item.kind === 'submenu'}>
@@ -145,7 +148,11 @@ export default function Menu(props: {
                   </span>
                   <span class="menu-label">{'label' in item ? item.label : ''}</span>
                   <span class="menu-aside">
-                    {item.kind === 'action' ? item.shortcut : item.kind === 'submenu' ? item.detail : ''}
+                    {item.kind === 'action'
+                      ? item.shortcut
+                      : item.kind === 'submenu' || item.kind === 'check'
+                        ? item.detail
+                        : ''}
                   </span>
                   <span class="menu-chevron" aria-hidden="true">
                     {item.kind === 'submenu' ? '›' : ''}

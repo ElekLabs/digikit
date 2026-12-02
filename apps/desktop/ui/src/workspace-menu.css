@@ -1,24 +1,16 @@
 .workbench-workspace {
   position: relative;
+  display: flex;
   min-width: 0;
+  flex: 0 1 auto;
 }
 
-.workspace-trigger {
-  cursor: pointer;
-  background: var(--panel);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 0 0.6rem;
-  line-height: 30px;
-  max-inline-size: clamp(11rem, 25vw, 20rem);
+/* the trigger is a title bar button (title-bar.css); the name is what shrinks first */
+.workspace-trigger .workspace-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.workspace-trigger .workspace-name {
-  margin-inline: 0.4rem;
 }
 
 .workspace-menu-header {

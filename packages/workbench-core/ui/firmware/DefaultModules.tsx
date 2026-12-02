@@ -1,8 +1,9 @@
 // The Default modules drop-down: the run-time modules that are installed and enabled together with the firmware (the desktop app: the edition's list). The same control stands in the Firmware pane and next to the emulator's firmware file. The user can
 // untick an entry; the choice is kept per device (default-modules-state.ts). Renders nothing where the app gives no default modules (the site).
-import { For, Show, createMemo, createSignal, onCleanup, createEffect, type JSX } from 'solid-js';
+import { Show, createMemo, createSignal, onCleanup, createEffect, type JSX } from 'solid-js';
 import { defaultsLabel } from '../../src/firmware/default-modules-core';
 import { useFirmwareApp } from '../../src/transfer/app-context';
+import DefaultModulesList from './DefaultModulesList';
 import './default-modules.css';
 
 export interface DefaultModulesProps {
@@ -16,17 +17,13 @@ export interface DefaultModulesProps {
 
 export default function DefaultModules(props: DefaultModulesProps): JSX.Element {
   const { env, defaults } = useFirmwareApp();
-  const { entriesFor, setTick, tickedFor, unticked } = defaults;
+  const { tickedFor } = defaults;
   const [open, setOpen] = createSignal(false);
   const [left, setLeft] = createSignal(false);
   let root: HTMLSpanElement | undefined;
   let pop: HTMLDivElement | undefined;
   // The rows depend only on the device id: a parent that re-sends the same id must not rebuild them (a click would land on a removed row).
   const dev = createMemo(() => props.device);
-  const entries = createMemo(() => {
-    const d = dev();
-    return d ? entriesFor(d) : [];
-  });
   const ticked = () => {
     const d = dev();
     return d ? tickedFor(d).length : 0;
@@ -73,22 +70,7 @@ export default function DefaultModules(props: DefaultModulesProps): JSX.Element 
         <Show when={open() && dev()}>
           {(device) => (
             <div class="defmods-pop" ref={pop} classList={{ left: left() }} role="dialog" aria-label="Default modules">
-              <For each={entries()} fallback={<p class="defmods-note">This device has no default modules.</p>}>
-                {(e) => (
-                  <label class="defmods-row">
-                    <input
-                      type="checkbox"
-                      checked={!(unticked()[device()] ?? []).includes(e.id)}
-                      onChange={(ev) => setTick(device(), e.id, ev.currentTarget.checked)}
-                    />
-                    <span class="defmods-id">{e.id}</span>
-                    <span class="defmods-sum">{e.summary}</span>
-                  </label>
-                )}
-              </For>
-              <Show when={entries().length > 0}>
-                <p class="defmods-note">{props.note}</p>
-              </Show>
+              <DefaultModulesList device={device()} note={props.note} />
             </div>
           )}
         </Show>

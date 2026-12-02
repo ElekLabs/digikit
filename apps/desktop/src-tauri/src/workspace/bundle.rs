@@ -20,7 +20,7 @@ use tempfile::TempDir;
 #[cfg(test)]
 mod deadline_tests;
 #[cfg(test)]
-mod tests;
+pub(in crate::workspace) mod tests;
 
 #[derive(Serialize)]
 pub(crate) struct OpenWorkspace {

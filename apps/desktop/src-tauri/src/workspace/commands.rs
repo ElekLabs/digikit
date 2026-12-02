@@ -17,6 +17,22 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tempfile::TempDir;
 
+/// A refused mount: `kind` is what the page acts on (`firmware-missing`: offer Locate Firmware), `message` is for the Log.
+#[derive(serde::Serialize)]
+pub(crate) struct MountFailure {
+    kind: &'static str,
+    message: String,
+}
+
+impl MountFailure {
+    fn other(message: impl Into<String>) -> Self {
+        Self {
+            kind: "other",
+            message: message.into(),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Mounts(Mutex<Vec<TempDir>>);
 
@@ -157,26 +173,44 @@ pub(crate) async fn workspace_mount(
     app: AppHandle,
     root: PathBuf,
     firmware: Option<PathBuf>,
-) -> Result<(OpenWorkspace, PathBuf), String> {
-    run(move || {
-        let mut workspace = open(&root)?;
+) -> Result<(OpenWorkspace, PathBuf), MountFailure> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut workspace = open(&root).map_err(MountFailure::other)?;
         let doc = &mut workspace.document;
         let path = firmware.unwrap_or_else(|| doc.firmware.path.clone());
-        let source = fs::read(&path).map_err(|_| "firmware not found; choose Locate firmware")?;
+        let source = fs::read(&path).map_err(|_| MountFailure {
+            kind: "firmware-missing",
+            message: "firmware not found; choose Locate firmware".into(),
+        })?;
         if sha256_hex(&source) != doc.firmware.sha256 {
-            return Err(
-                "this is not the firmware saved in this workspace; choose Locate firmware".into(),
-            );
+            return Err(MountFailure::other(
+                "this is not the firmware saved in this workspace; choose Locate firmware",
+            ));
         }
         if path != doc.firmware.path {
-            doc.firmware.path = path.canonicalize().map_err(problem)?;
-            doc.publish(&workspace.root)?;
+            doc.firmware.path = path
+                .canonicalize()
+                .map_err(|e| MountFailure::other(problem(e)))?;
+            doc.publish(&workspace.root).map_err(MountFailure::other)?;
         }
-        let (dir, image) = mount(&workspace)?;
-        app.state::<Mounts>().0.lock().map_err(problem)?.push(dir);
+        let (dir, image) = mount(&workspace).map_err(MountFailure::other)?;
+        app.state::<Mounts>()
+            .0
+            .lock()
+            .map_err(|e| MountFailure::other(problem(e)))?
+            .push(dir);
         Ok((workspace, image))
     })
     .await
+    .map_err(|e| MountFailure::other(problem(e)))?
+}
+
+/// Show the workspace's firmware file in the system's file manager. The path comes from the workspace document, not from the page.
+#[tauri::command]
+pub(crate) async fn workspace_reveal_firmware(app: AppHandle, root: PathBuf) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let file = run(move || Ok(read(&root)?.document.firmware.path)).await?;
+    app.opener().reveal_item_in_dir(file).map_err(problem)
 }
 
 #[tauri::command]

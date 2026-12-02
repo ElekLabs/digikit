@@ -1,0 +1,64 @@
+# Desktop workbench layout (2026-12-03)
+
+Status: phases 1 to 3b are built on branch `feat/workbench-layout`. Phases 3c, 4 and 5 are open.
+Mockup: https://claude.ai/artifact/F6TrqxW5L1TyNEVguCJ5Sr (artboards "Workbench: Device page" and "Words and icons").
+
+## Goal
+
+Make the workspace the top of the hierarchy. A workspace is a DSP development project for one device model, run on the emulator or on hardware. Its commands and its target sit in one title bar. The instruments stay visible while the user plays the device or runs DSP checks.
+
+## The layout
+
+- **Title bar:** `[Workspace ▾] ▸ [Target ▾]`, then the run controls (Pause/Run, Reload ▾, Modules ▾), then the panel toggles (sidebar, instruments, inspector). The bar never wraps; labels collapse when it is narrow.
+- **Frame:** on macOS, the title bar is drawn in the window's title area (overlay, traffic lights, drag region). On Windows and Linux, the native frame stays, the bar sits below it, and there is no native menu row. The host gives the frame type for each platform.
+- **Shortcuts:** one table, stored as Tauri accelerator strings and shown by `formatShortcut` (⇧⌘S on macOS, Ctrl+Shift+S elsewhere). The workspace commands are native menu items on macOS and in-app elsewhere. The run and panel commands are always in-app. The webview's own reload and zoom-reset keys are always blocked.
+- **Sidebar:** WORKSPACE (Device, DSP) and HARDWARE (Transfer, Files, Firmware). The instruments and inspector show only on the workspace pages.
+- **Instrument dock (phase 4):** Scope, Spectrum, Performance and Log in a bottom dock that can be resized and split into two panes. The inspector (Memory, Profile, Calibration) can be resized. The layout is saved per workspace in its own file, with an app default.
+- **Screen focus:** a click on the device screen fills the stage at the largest whole-pixel scale. A click or Esc restores the faceplate.
+
+## Phases
+
+1. **Screen focus.** Delivered.
+2. **Menus and the Workspace menu.**
+   - Menu, Popover and MenuButton primitives, with keyboard navigation and key routing as pure functions.
+   - The Workspace menu and the native File menu, fed from one command list. The New Workspace dialog.
+   - Workspace actions run as jobs. The notice strip shows only a start failure that has an action.
+   - Delivered.
+3a. **Title bar and run controls.** TitleBar, TargetMenu, RunControls, PanelToggles, the shortcut table and the platform frames. FirmwareToolbar is removed and the sidebar regrouped. Delivered.
+3b. **Settings moves and fixes.**
+   - The Workspace menu shows for every target; emulator-only items hide on hardware.
+   - Open last firmware at start and the default modules are in Settings.
+   - Firmware › Show in the file manager.
+   - A typed start failure.
+   - A Rust test of the workspace sequence (save as, edit, save, open).
+   - Delivered.
+3c. **Workspace across targets: `dk.workspace/3`.** Open.
+   - Top level: `device` (the model) and `target: "emulator" | "hardware"`.
+   - `emulator`: firmware, `restoreCheckpoint`, card, resume.
+   - `hardware`: port, and `lastSeen` {os, runtime, imageId, at}.
+   - Shared: `dsp`, and `attachments` tagged by target.
+   - Both readers migrate v2 to v3. Rust writes v3 with a complete struct, and both sides refuse an unknown target kind.
+   - The shared fixture `ui/tests/fixtures/workspace-documents.json` is compared on every field.
+   - New Workspace asks for the target kind first.
+4. **Dock and inspector.** One dock owner replaces the drawer and side-panel state. The status bar is tidied. The layout is saved in `layout.json` in the workspace folder, with View › Use Layout as Default and Reset Layout. Open.
+5. **Text pass and screenshots.** Open.
+   - Rewrite the remaining text (Transfer, Files, Firmware, Card, Log) per the "Words and icons" rules.
+   - Add preview interaction tests for the menus, focus return, a shortcut that fires once, and screen focus.
+   - Update the `tools/devtools/ui_shots.mjs` scenes and regenerate the screenshots.
+
+## Decisions
+
+- **Reset is removed.** With a workspace, it ran the same code as Reload.
+- **Restore checkpoint** is on by default. It moves into `emulator.restoreCheckpoint` in phase 3c; until then it is an app preference in the Reload menu.
+- **Open last firmware at start** is in Settings › Startup.
+- **Default modules** are in Settings › New workspaces, and on the Firmware page. They apply to a new workspace card only.
+- **Hardware workspaces store no firmware file.** The user flashes from the Firmware page; the workspace records what it last saw.
+- **Words:** one term per concept (Workspace, Emulator/Hardware, Card, Reload, Cold Boot, Restart for hardware only, Pause/Run, Rebuild Modules, Select, +Drive). Use simplified technical English. A tooltip is one sentence plus the shortcut. An error says what failed, then why, then gives one action. Menu items and buttons use Title Case; other text uses sentence case.
+- **Icons:** one icon per meaning (faceplate = Device page, waveform = DSP, arrows = Transfer, folder = Files, document = Firmware, cube = modules, chip = emulator target).
+- **Theme:** only palette tokens; no device accent in app chrome.
+
+## Follow-ups
+
+- Live "Edited" tracking: the dot and header follow real card changes, not only a rename.
+- Native Open Recent on macOS.
+- Only the Tauri host implements `revealFirmware`.

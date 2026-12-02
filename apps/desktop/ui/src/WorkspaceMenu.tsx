@@ -3,6 +3,7 @@
 import { Show, createSignal, untrack } from 'solid-js';
 import MenuButton from '@digi/workbench-core/ui/menu/MenuButton.tsx';
 import Popover from '@digi/workbench-core/ui/menu/Popover.tsx';
+import { Icon, WORKSPACE } from './icons';
 import type { Platform } from '@digi/workbench-core/platform.ts';
 import type { createWorkspace } from './workspace';
 import type { WorkspaceCommandId } from './workspace-commands';
@@ -16,6 +17,7 @@ export interface WorkspaceMenuApi {
 export default function WorkspaceMenu(props: {
   workspace: ReturnType<typeof createWorkspace>;
   platform: Platform;
+  targetKind(): 'emulator' | 'device';
   watching(): boolean;
   firmwarePath(): string | undefined;
   toggleWatching(): void;
@@ -40,6 +42,7 @@ export default function WorkspaceMenu(props: {
     const doc = saved?.document;
     return {
       platform: props.platform,
+      targetKind: props.targetKind(),
       name: s.name(),
       open: !!saved || s.draft(),
       saved: doc && {
@@ -77,6 +80,7 @@ export default function WorkspaceMenu(props: {
       start: () => void s.start(),
       toggleWatching: props.toggleWatching,
       changeFirmware: () => (s.saved() && !s.card() ? void s.locate() : props.openFirmware()),
+      revealFirmware: () => void s.revealFirmware(),
       openAttachment: (index) => {
         const item = s.saved()?.document.attachments[index];
         if (item) void s.openAttachment(item);
@@ -93,9 +97,9 @@ export default function WorkspaceMenu(props: {
   return (
     <div class="workbench-workspace">
       <MenuButton
-        class="workspace-trigger"
+        class="tb-btn workspace-trigger"
         label="Workspace"
-        title={s.name()}
+        title={`Workspace ${s.name()}`}
         items={items()}
         onTrigger={setTrigger}
         header={
@@ -110,7 +114,14 @@ export default function WorkspaceMenu(props: {
           </div>
         }
       >
-        Workspace <span class="workspace-name">{s.name()}</span>
+        <Icon d={WORKSPACE} />
+        <span class="workspace-name">{s.name()}</span>
+        <Show when={s.edited()}>
+          <span class="edited-dot" role="img" aria-label="Edited" />
+        </Show>
+        <span class="caret" aria-hidden="true">
+          ▾
+        </span>
       </MenuButton>
       <Popover
         open={renaming()}

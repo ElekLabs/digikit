@@ -81,6 +81,7 @@ import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { AuditionTarget } from './dsp/Audition';
 import LogPanel from './LogPanel';
 import ImportedFolderSetting from './ImportedFolderSetting';
+import DefaultModules from '@digi/workbench-core/ui/firmware/DefaultModules.tsx';
 import FirmwareSymbols from './FirmwareSymbols';
 import FirmwareCatalog, { type CatalogSelection } from './FirmwareCatalog';
 import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
@@ -96,7 +97,12 @@ import { useFirmwareApp, useTransferApp } from '@digi/workbench-core/transfer/ap
 import { audioProcessorLabel, dspLine } from './dsp-core';
 import { running as flashRunning } from '@digi/workbench-core/firmware/firmware-core.ts';
 import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';
-import FirmwareToolbar from './emulator/FirmwareToolbar';
+import RunControls from './RunControls';
+import { keyOf } from './run-menu-items';
+import { isBrowserChord, resolveShortcut, type ShortcutId } from './shortcuts';
+import { createPrefs } from './prefs';
+import type { DrawerName } from './log-state';
+import { inspectorOpen } from './panel-open';
 import { bindWorkspaceMenu } from './emulator/workspace-menu-actions';
 import Navigation from './shell/Navigation';
 import StatusBar from './shell/StatusBar';
@@ -107,6 +113,8 @@ import { cardLine, folderFiles, startCard, type CardStatus } from '@digi/workben
 import type { ControllerJob } from '@digi/workbench-core/jobs/jobs-core.ts';
 import { isCancelled } from '@digi/workbench-core/modules/backend.ts';
 import { JobBusyError } from '@digi/workbench-core/jobs/jobs.ts';
+
+const SIDEBAR_KEY = 'digikit.sidebar';
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -531,41 +539,90 @@ export default function WorkbenchShell(
   let workspaceMenu: WorkspaceMenuApi | undefined;
   // a modal question (the draft dialog, the confirm) is open: the native workspace actions wait behind it
   const modalOpen = () => !!workspace?.draft() || !!workspaceConfirm.question();
-  const workspacePaneVisible = () => page() === 'run' && isEmulator() && !app.target.switching();
+  // the Workspace menu shows for every target on every page; it waits while the target switches
+  const workspaceMenuVisible = () => !app.target.switching();
+  let workspaceActions: ReturnType<typeof bindWorkspaceMenu> | undefined;
   if (workspace && workspaceHost && untrack(() => props.host.emu.inApp())) {
-    bindWorkspaceMenu({
+    workspaceActions = bindWorkspaceMenu({
       host: workspaceHost,
       actions: workspace,
-      enabled: () => workspacePaneVisible() && !workspace.disabled() && !modalOpen(),
+      enabled: () => workspaceMenuVisible() && !workspace.disabled() && !modalOpen(),
       rename: () => workspaceMenu?.rename(),
       report: setError,
     });
   }
+  // Default Modules… in the Modules menu: the Settings page, scrolled to the section
+  const showDefaultModules = () => {
+    setPage('settings');
+    requestAnimationFrame(() =>
+      document.getElementById('settings-new-workspaces')?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
+    );
+  };
   const showMetrics = () => {
     setPage('run');
     setInspectorTab('metrics');
     setInspectorOpen(true);
     requestAnimationFrame(() => document.getElementById('side-tab-metrics')?.focus());
   };
+  // The panel toggles of the title bar. Phase 4 replaces these owners with a dock.
+  const { readPref, writePref } = createPrefs(untrack(() => app.storage));
+  const [sidebarOpen, setSidebarOpen] = createSignal(readPref(SIDEBAR_KEY) !== 'closed');
+  const toggleSidebar = () => {
+    const next = !sidebarOpen();
+    setSidebarOpen(next);
+    writePref(SIDEBAR_KEY, next ? 'open' : 'closed');
+  };
+  // the Instruments button opens the drawer used last, the Log at first
+  let lastDrawer: DrawerName = 'Log';
+  createEffect(() => {
+    const active = drawer.active();
+    if (active) lastDrawer = active;
+  });
+  const toggleInstruments = () => drawer.select(drawer.active() ? undefined : lastDrawer);
+  const toggleInspector = () => setInspectorOpen(!inspectorOpen());
+  const emulatorFree = () => isEmulator() && !app.target.switching() && !busy('emulator');
+  const canPause = () => !!status() && !app.target.switching() && !busy('emulator') && !!selected().run.pause;
+  const togglePause = () => void runControl(paused() ? 'resume' : 'pause');
+  // The in-app commands by id (shortcuts.ts). A workspace command is the native menu's on macOS: it never gets here from a key.
+  const commands: Record<ShortcutId, () => void> = {
+    reload: () => emulatorFree() && void reload('Reloaded at'),
+    'cold-boot': () => emulatorFree() && firmware.workspaceOpen() && !!status() && void firmware.coldBoot(),
+    'rebuild-modules': () => emulatorFree() && void reloadModules(),
+    pause: () => isEmulator() && canPause() && togglePause(),
+    instruments: toggleInstruments,
+    sidebar: toggleSidebar,
+    inspector: toggleInspector,
+    new: () => workspaceActions?.run('new'),
+    open: () => workspaceActions?.run('open'),
+    save: () => workspaceActions?.run('save'),
+    'save-as': () => workspaceActions?.run('save-as'),
+    rename: () => workspaceActions?.run('rename'),
+    close: () => workspaceActions?.run('close'),
+    attach: () => workspaceActions?.run('attach'),
+  };
+  const typing = (target: EventTarget | null) =>
+    target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && screenFocus.focused()) {
       screenFocus.exit();
       return;
     }
-    // ⌘J / Ctrl+J opens and closes the Log.
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'j') {
-      e.preventDefault();
-      toggleLog();
+    // the webview's own reload and zoom chords never reach it; our command is dispatched only below
+    const chord = isBrowserChord(e, platform);
+    if (chord) e.preventDefault();
+    // a modal question, a text field or an open menu keeps its keys
+    if (modalOpen() || aboutOpen() || typing(e.target) || document.querySelector(':popover-open')) return;
+    const id = resolveShortcut(e, platform);
+    if (!id) return;
+    // the preview in a browser keeps the browser's own reload outside the emulator page
+    if (
+      props.browserPreview &&
+      (id === 'reload' || id === 'cold-boot' || id === 'rebuild-modules') &&
+      (page() !== 'run' || !isEmulator())
+    )
       return;
-    }
-    // ⌘R / Ctrl+R reloads the firmware file, not the page; with Shift it reloads the modules into the running session.
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'r') {
-      if (props.browserPreview && (page() !== 'run' || !isEmulator())) return;
-      e.preventDefault();
-      if (!isEmulator() || app.target.switching() || busy('emulator')) return;
-      if (e.shiftKey) void reloadModules();
-      else void reload('Reloaded at');
-    }
+    e.preventDefault();
+    commands[id]();
   };
   onMount(() => {
     // About opens at the window size: generate its board once the shell is idle.
@@ -584,7 +641,7 @@ export default function WorkbenchShell(
   onMount(() => window.addEventListener('keydown', onKey));
   onCleanup(() => window.removeEventListener('keydown', onKey));
 
-  const runControl = async (op: 'pause' | 'resume' | 'reset') => {
+  const runControl = async (op: 'pause' | 'resume') => {
     try {
       await selected().run[op]?.();
     } catch (error) {
@@ -658,10 +715,7 @@ export default function WorkbenchShell(
     }
   };
 
-  const mac = platform === 'macos';
-  const logKey = mac ? '⌘J' : 'Ctrl+J';
-  const reloadKey = mac ? '⌘R' : 'Ctrl+R';
-  const modulesKey = mac ? '⇧⌘R' : 'Ctrl+Shift+R';
+  const logKey = keyOf('instruments', platform);
   // the runtime logs of the emulator and of the device on the MIDI port chosen last (nothing is read while the emulator is paused)
   const dkprof = createDkProfLoader(props.host);
   const logFollow = createLogFollow({
@@ -787,7 +841,51 @@ export default function WorkbenchShell(
         '--func-legend': panel().func_legend,
       }}
     >
-      <TitleBar onError={(m) => setError(m)} />
+      <TitleBar
+        frame={platform === 'macos' ? 'overlay' : 'native'}
+        platform={platform}
+        sidebarOpen={sidebarOpen()}
+        instrumentsOpen={!!drawer.active()}
+        inspectorOpen={inspectorOpen()}
+        onToggleSidebar={toggleSidebar}
+        onToggleInstruments={toggleInstruments}
+        onToggleInspector={toggleInspector}
+        emulatorDetail={status() ? `${status()!.device.toUpperCase()} ${status()!.version}` : undefined}
+        onError={(m) => setError(m)}
+        workspace={
+          <Show when={workspaceMenuVisible() && workspace}>
+            {(current) => (
+              <WorkspaceMenu
+                workspace={current()}
+                platform={platform}
+                targetKind={() => (isEmulator() ? 'emulator' : 'device')}
+                watching={firmware.watching}
+                firmwarePath={() => firmware.source()?.path}
+                toggleWatching={firmware.toggleWatching}
+                openFirmware={() => void firmware.openFirmware()}
+                api={(api) => (workspaceMenu = api)}
+              />
+            )}
+          </Show>
+        }
+        run={
+          <Show when={isEmulator()}>
+            <RunControls
+              firmware={firmware}
+              platform={platform}
+              device={device()}
+              busy={busy('emulator')}
+              canPause={canPause()}
+              hasCheckpoint={!!workspace?.saved()?.document.checkpoint}
+              checkpointMs={workspace?.saved()?.document.resume?.savedMs}
+              loaded={app.inventory.modules()}
+              onTogglePause={togglePause}
+              onSaveDiagnostics={() => void saveDiagnostics()}
+              onEditDefaults={showDefaultModules}
+            />
+          </Show>
+        }
+      />
       <input
         ref={captureInput}
         type="file"
@@ -816,9 +914,8 @@ export default function WorkbenchShell(
 
       <div class="shell">
         <Navigation
-          storage={app.storage}
+          open={sidebarOpen()}
           page={page()}
-          isEmulator={isEmulator()}
           modules={modulePages()}
           moduleId={moduleId()}
           onNavigate={setPage}
@@ -858,36 +955,6 @@ export default function WorkbenchShell(
           </Show>
           {/* The faceplate stays mounted behind the Transfer and Remote pages: the emulator, its audio and the snapshot pump run on. */}
           <div class="emu-page" hidden={page() !== 'run'}>
-            <FirmwareToolbar
-              firmware={firmware}
-              hidden={!isEmulator()}
-              workspaceMenu={
-                <Show when={workspacePaneVisible() && workspace}>
-                  {(current) => (
-                    <>
-                      <WorkspaceMenu
-                        workspace={current()}
-                        platform={platform}
-                        watching={firmware.watching}
-                        firmwarePath={() => firmware.source()?.path}
-                        toggleWatching={firmware.toggleWatching}
-                        openFirmware={() => void firmware.openFirmware()}
-                        api={(api) => (workspaceMenu = api)}
-                      />
-                    </>
-                  )}
-                </Show>
-              }
-              device={device()}
-              busy={busy('emulator')}
-              reloadKey={reloadKey}
-              modulesKey={modulesKey}
-              canPause={!!status() && !app.target.switching() && !busy('emulator') && !!selected().run.pause}
-              canReset={!!status() && !app.target.switching() && !busy('emulator') && !!selected().run.reset}
-              onTogglePause={() => void runControl(paused() ? 'resume' : 'pause')}
-              onReset={() => void runControl('reset')}
-              onSaveDiagnostics={() => void saveDiagnostics()}
-            />
             <Show when={isEmulator() && safeBootWarning()}>
               {(warning) => (
                 <p class="alert" role="status">
@@ -1087,6 +1154,21 @@ export default function WorkbenchShell(
                   <For each={Object.entries(palettes)}>{([id, label]) => <option value={id}>{label}</option>}</For>
                 </select>
               </label>
+            </section>
+            <section aria-label="Startup">
+              <h3>Startup</h3>
+              <label>
+                <span>Open last firmware at start</span>
+                <input
+                  type="checkbox"
+                  checked={firmware.loadOnStart()}
+                  onChange={(event) => firmware.chooseLoadOnStart(event.currentTarget.checked)}
+                />
+              </label>
+            </section>
+            <section id="settings-new-workspaces" aria-label="New workspaces">
+              <h3>New workspaces</h3>
+              <DefaultModules device={device()} note="Modules to install on a new workspace card." />
             </section>
             <ImportedFolderSetting host={props.host} />
             <Show when={props.host.symbols} keyed>

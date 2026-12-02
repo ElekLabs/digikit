@@ -116,4 +116,20 @@ export interface WorkspaceHost {
   attach(root: string, source: string): Promise<SavedWorkspace>;
   readCapture(root: string, path: string): Promise<string>;
   openAttachment(root: string, path: string): Promise<void>;
+  /** Show the workspace's firmware file in the system's file manager. */
+  revealFirmware(root: string): Promise<void>;
+}
+
+/** What a refused mount is: `firmware-missing` is the pinned firmware file that cannot be read; the page offers Locate Firmware. */
+export type MountFailureKind = 'firmware-missing' | 'other';
+
+/** The error `mount` rejects with: the host's typed refusal, so no one reads the message to tell the cases apart. */
+export class WorkspaceMountError extends Error {
+  constructor(
+    readonly kind: MountFailureKind,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'WorkspaceMountError';
+  }
 }

@@ -524,6 +524,11 @@ export function createWorkspace(options: {
           note(job, 'Attachment copied into the workspace folder.');
         }
       }),
+    revealFirmware: () =>
+      run('Showing firmware', async () => {
+        const workspace = saved();
+        if (workspace) await host.revealFirmware(workspace.root);
+      }),
     openAttachment: (item: WorkspaceDocument['attachments'][number]) =>
       run('Opening attachment', async () => {
         const workspace = saved();

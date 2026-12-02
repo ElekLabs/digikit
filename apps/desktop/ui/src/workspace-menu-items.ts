@@ -2,12 +2,14 @@
 // shortcuts come from workspace-commands.ts, the same ones the native File menu carries.
 import type { MenuItem } from '@digi/workbench-core/ui/menu/menu-item.ts';
 import { formatShortcut } from '@digi/workbench-core/ui/menu/format-shortcut.ts';
-import type { Platform } from '@digi/workbench-core/platform.ts';
+import { fileManagerName, type Platform } from '@digi/workbench-core/platform.ts';
 import { workspaceCommands, type WorkspaceCommandId } from './workspace-commands';
 
 export interface WorkspaceMenuState {
   platform: Platform;
   name: string;
+  /** The selected target: the emulator-only items (start, revert, firmware) show only for the emulator. */
+  targetKind: 'emulator' | 'device';
   /** A saved workspace or a draft is open. */
   open: boolean;
   saved?: {
@@ -32,6 +34,7 @@ export interface WorkspaceMenuActions {
   start(): void;
   toggleWatching(): void;
   changeFirmware(): void;
+  revealFirmware(): void;
   openAttachment(index: number): void;
 }
 
@@ -67,7 +70,8 @@ export function workspaceMenuHeader(state: WorkspaceMenuState) {
 export function workspaceMenuItems(state: WorkspaceMenuState, actions: WorkspaceMenuActions): MenuItem[] {
   const { saved } = state;
   const items: MenuItem[] = [];
-  if (saved && !state.mounted) {
+  const emulator = state.targetKind === 'emulator';
+  if (emulator && saved && !state.mounted) {
     items.push(
       { kind: 'action', id: 'start', label: 'Start Emulator', disabled: state.disabled, run: actions.start },
       { kind: 'separator' },
@@ -96,7 +100,7 @@ export function workspaceMenuItems(state: WorkspaceMenuState, actions: Workspace
     command(state, actions, 'save-as'),
     command(state, actions, 'rename', !state.open),
   );
-  if (saved && state.mounted) {
+  if (emulator && saved && state.mounted) {
     items.push({
       kind: 'action',
       id: 'revert',
@@ -106,21 +110,30 @@ export function workspaceMenuItems(state: WorkspaceMenuState, actions: Workspace
     });
   }
   items.push(command(state, actions, 'close', !state.open), { kind: 'separator' });
-  items.push({
-    kind: 'submenu',
-    label: 'Firmware',
-    detail: saved ? fileName(saved.firmwarePath) : undefined,
-    items: [
-      { kind: 'check', label: 'Reload on Change', checked: state.watching, toggle: actions.toggleWatching },
-      {
-        kind: 'action',
-        id: 'change-firmware',
-        label: 'Change Firmware…',
-        disabled: state.disabled,
-        run: actions.changeFirmware,
-      },
-    ],
-  });
+  if (emulator)
+    items.push({
+      kind: 'submenu',
+      label: 'Firmware',
+      detail: saved ? fileName(saved.firmwarePath) : undefined,
+      items: [
+        { kind: 'check', label: 'Reload on Change', checked: state.watching, toggle: actions.toggleWatching },
+        {
+          kind: 'action',
+          id: 'change-firmware',
+          label: 'Change Firmware…',
+          disabled: state.disabled,
+          run: actions.changeFirmware,
+        },
+        { kind: 'separator' },
+        {
+          kind: 'action',
+          id: 'reveal-firmware',
+          label: `Show in ${fileManagerName(state.platform)}`,
+          disabled: state.disabled || !saved,
+          run: actions.revealFirmware,
+        },
+      ],
+    });
   items.push(command(state, actions, 'attach', !saved));
   if (saved?.attachments.length) {
     saved.attachments.forEach((item, index) =>

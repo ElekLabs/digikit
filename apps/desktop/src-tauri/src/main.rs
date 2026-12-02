@@ -727,9 +727,13 @@ fn main() {
             loaded,
         },
     };
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // the native menu carries the workspace shortcuts on macOS only; elsewhere the app handles them (ui/src/shortcuts.ts)
+    #[cfg(target_os = "macos")]
+    let builder = builder
         .menu(workspace_menu::build)
-        .on_menu_event(workspace_menu::dispatch)
+        .on_menu_event(workspace_menu::dispatch);
+    let app = builder
         .manage(symbols::catalog::CatalogFrame::default())
         .register_uri_scheme_protocol(symbols::catalog::SCHEME, |context, request| {
             use tauri::Manager;
@@ -792,6 +796,7 @@ fn main() {
             workspace::workspace_attach,
             workspace::workspace_read_capture,
             workspace::workspace_open_attachment,
+            workspace::workspace_reveal_firmware,
             emu_build_info,
             emu_audio_status,
             remote_audio::remote_audio_inputs,

@@ -4,7 +4,7 @@ use crate::workspace::resume::{Deadline, QUIT_PATIENCE, SAVE_PATIENCE};
 use digi_control::controller::card_identity;
 use std::time::Duration;
 
-pub(super) struct Card {
+pub(in crate::workspace) struct Card {
     image: String,
     bytes: Vec<u8>,
     /// What a checkpoint does here (none: the default, declining as a runtime with no pair does), and how often it was asked.
@@ -14,7 +14,7 @@ pub(super) struct Card {
 }
 
 impl Card {
-    pub(super) fn new(image: &str, bytes: &[u8]) -> Self {
+    pub(in crate::workspace) fn new(image: &str, bytes: &[u8]) -> Self {
         Self {
             image: image.into(),
             bytes: bytes.to_vec(),
