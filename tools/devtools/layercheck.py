@@ -639,11 +639,13 @@ def check_imports(root: Path) -> list[Violation]:
     return out
 
 
-# Files that may name any module: documentation, agent notes and the fixtures.
+# Files that may name any module: documentation, agent notes, the fixtures and the hardware suite of the
+# device-test image (tools/device/hwtest), which tests the modules that image ships.
 SC_ALLOWED_PREFIXES = (
     "docs/",
     ".agents/",
     "tests/fixtures/modules/",
+    "tools/device/hwtest/",
 )
 # Runtime integration acceptance uses shipped modules as fixtures. Only this test
 # and the runtimeAcceptance metadata may name them; runtime implementation may not.
