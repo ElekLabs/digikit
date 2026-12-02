@@ -773,6 +773,12 @@ Formatting an emulator crate or `dkneeds` changes the daemon key and the PGO key
   and points to `until: { view: 'changed' }` or a runtime event (`packages/dk-session/src/runtime-events.ts`). A fall also fails until the
   smaller baseline is committed: run `node tools/nx/fixed-waits.mjs --write` after replacing a settle with a wait on state. `--report`
   prints the counts by helper and the 20 files with most.
+- Feature-gated Rust tests are checked by `node tools/nx/feature-gated-tests.mjs` (the `workspace:feature-gated-tests` gate command, a dependency of `lint`). Test code
+  behind a cargo feature (`#[cfg(all(test, feature = "x"))]`, a `tests/*.rs` or `tests.rs` file with a feature cfg, `#[cfg(feature = "x")]` on `mod tests` or a `#[test]` fn,
+  `required-features` of a `[[test]]`) is never compiled unless a test target passes the feature. The check fails for a crate and feature that no generated
+  `rust-tests` target builds, with the fix: add `{ crate: 'feature' }` to `TEST_FEATURES` in `tools/nx/cargo.mjs`. The feature then joins that crate's `rust-tests`
+  (cached when the crate is in `HERMETIC`, so the feature must need no artifact; otherwise the uncached `integration` target). `sharc` and `play` of `digi-coupled` and
+  `digi-control` are built there: a Linux runner without a sound library cannot build `play`, which is one reason those crates stay at the `integration` level.
 - Tests have no wall-time limit of their own for runtime start, baseline reload, boot, restart and safe-mode waits. The
   watchdog catches a stopped emulator; a wait on firmware state uses emulated time (`pollUntil`, `pollEmulated` (thin callers of `poll` in
   `packages/dk-session/src/waits.ts`; clock and probe in `emu-clock.ts`; the harness constructor `emulatedOptions`/`emulatorDk` in

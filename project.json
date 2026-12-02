@@ -68,6 +68,24 @@
       },
       "description": "Device tests wait on events, views or emulated time: wall-time waits fail and fixed settles may not grow beyond tools/nx/fixed-waits.baseline.json (`lint` depends on it)."
     },
+    "feature-gated-tests": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tools/nx/feature-gated-tests.mjs",
+        "{workspaceRoot}/tools/nx/cargo.mjs",
+        "{workspaceRoot}/**/*.rs",
+        "{workspaceRoot}/**/Cargo.toml",
+        "{workspaceRoot}/mise.toml",
+        { "externalDependencies": ["smol-toml"] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/feature-gated-tests.mjs",
+        "cwd": "."
+      },
+      "description": "Rust test code gated on a cargo feature (`cfg(all(test, feature = ...))`, a tests file with a feature cfg, `required-features` of a [[test]]) must be built by a generated test target: fails for a gate no target enables (`TEST_FEATURES` in tools/nx/cargo.mjs; `lint` depends on it)."
+    },
     "key-abi": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -203,7 +221,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
     },
     "lint": {
-      "dependsOn": ["device-literals", "project-flow-ports", "env-registry", "fixed-waits", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas", "windows-paths", "layercheck"],
+      "dependsOn": ["device-literals", "project-flow-ports", "env-registry", "fixed-waits", "feature-gated-tests", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas", "windows-paths", "layercheck"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
