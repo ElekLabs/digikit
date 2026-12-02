@@ -74,12 +74,12 @@ describe('the run record', () => {
 describe('reading a run from its output', () => {
   it('finds failed halves in the compactor and the raw Nx lines, once each', () => {
     const lines = [
-      '✔ nx run a:test-device--x--dn2',
-      '✖ b:test-device--y--dt2  at 12 s',
-      '[device] ✖ nx run b:test-device--y--dt2',
+      '✔ nx run a:test-device--x--A',
+      '✖ b:test-device--y--B  at 12 s',
+      '[device] ✖ nx run b:test-device--y--B',
       'noise',
     ];
-    expect(failedHalves(lines)).toEqual(['b:test-device--y--dt2']);
+    expect(failedHalves(lines)).toEqual(['b:test-device--y--B']);
   });
 
   it('counts the halves from the rig preflight line or the finished tasks', () => {
