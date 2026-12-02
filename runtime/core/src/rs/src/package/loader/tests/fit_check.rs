@@ -1,0 +1,151 @@
+//! The ledger's verdict before anything is taken down: a reload and a live check refuse a shortage and touch nothing (docs/plans/extensibility.md section 7).
+use super::*;
+use dkrt_abi::package::PackageId;
+use dkrt_abi::plan::{CORE, POOL_ARENA};
+use dkrt_fit::ledger::{Owner, PoolKey};
+
+const PATH_B_KEYS: [u32; 1] = [9];
+
+/// The arena pool's limit, as the manager's ledger holds it.
+fn arena_limit(
+    rt: &mut crate::package::lifecycle::Rt<FakePlatform, FakeImages, FakeRegistry>,
+) -> u32 {
+    rt.manager()
+        .unwrap()
+        .ledger()
+        .pool_report(PoolKey::new(Owner::Core, POOL_ARENA))
+        .expect("the core declares the arena")
+        .limit()
+}
+
+/// What the arena pool has in use now (the claim of a module and the bytes the loader keeps for its record).
+fn arena_used(
+    rt: &mut crate::package::lifecycle::Rt<FakePlatform, FakeImages, FakeRegistry>,
+) -> u32 {
+    rt.manager()
+        .unwrap()
+        .ledger()
+        .pool_report(PoolKey::new(Owner::Core, POOL_ARENA))
+        .unwrap()
+        .used()
+}
+
+fn put_b(l: &mut Fake, arena: u32) {
+    l.m.files.insert(
+        PATH_B[..PATH_B.len() - 1].to_vec(),
+        claiming_file(b'b', &PATH_B_KEYS, arena),
+    );
+}
+
+#[test]
+fn a_reload_that_needs_more_than_is_free_and_its_own_claim_is_refused_before_the_take_down() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = live_a_with_b();
+        let mut rt = adopt(&mut l, &[0]);
+        let limit = arena_limit(&mut rt);
+        put_b(&mut l, limit / 2);
+        assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
+        let others = arena_used(&mut rt) - limit / 2;
+        let (live, allocs, table) = (l.m.live.len(), l.m.allocs, (l.table_len[1], l.tables[1]));
+        // one more than the pool has once the old claim is back
+        put_b(&mut l, limit - others + 1);
+        assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), E_PLAN_FIT);
+        assert!(rt.manager().unwrap().live().contains(PackageId(1)));
+        assert_eq!(
+            (l.m.live.len(), l.m.allocs, st().modules[1].used),
+            (live, allocs, 1),
+            "nothing was taken down"
+        );
+        assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Fini(..))));
+        assert_eq!((l.table_len[1], l.tables[1]), table, "the old table stays");
+        assert_eq!(
+            arena_limit(&mut rt),
+            limit,
+            "the verdict declared nothing in the ledger"
+        );
+    }
+}
+
+#[test]
+fn a_reload_that_fits_only_with_its_own_claim_returned_is_accepted() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = live_a_with_b();
+        let mut rt = adopt(&mut l, &[0]);
+        let limit = arena_limit(&mut rt);
+        put_b(&mut l, limit * 3 / 4);
+        assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
+        let others = arena_used(&mut rt) - limit * 3 / 4;
+        // the most the pool holds once the old claim is back: more than is free now
+        assert!(limit - others > limit - arena_used(&mut rt));
+        put_b(&mut l, limit - others);
+        assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), OK);
+        assert_eq!(rt.unload(1), OK);
+        assert_eq!(rt.reload_load(1, PATH_B.as_ptr()), OK);
+        assert!(rt.manager().unwrap().live().contains(PackageId(1)));
+    }
+}
+
+#[test]
+fn a_live_check_predicts_the_shortage_the_load_would_meet() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = live_a_with_b();
+        let mut rt = adopt(&mut l, &[0]);
+        let limit = arena_limit(&mut rt);
+        put_b(&mut l, limit / 2);
+        assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
+        // a third module wanting more than the half that is left
+        let c = |l: &mut Fake, arena| {
+            l.m.files.insert(
+                PATH_C[..PATH_C.len() - 1].to_vec(),
+                claiming_file(b'c', &[5], arena),
+            );
+        };
+        let free = limit - arena_used(&mut rt);
+        // a module's record takes the same bytes beside its claim as the first one's did
+        let record = arena_used(&mut rt) - limit / 2;
+        c(&mut l, free + 1);
+        assert_eq!(rt.live_check_load(2, PATH_C.as_ptr()), E_PLAN_FIT);
+        assert_eq!(
+            (l.table_len[2], l.accepted[2], st().modules[2].used),
+            (0, false, 0),
+            "the check kept nothing"
+        );
+        assert_eq!(
+            rt.live_load(2, PATH_C.as_ptr()),
+            E_PLAN_FIT,
+            "the load meets the same shortage"
+        );
+        c(&mut l, free - record);
+        assert_eq!(rt.live_check_load(2, PATH_C.as_ptr()), OK);
+        assert_eq!(rt.live_load(2, PATH_C.as_ptr()), OK);
+    }
+}
+
+/// The verdict of a module is the verdict for that module's package: judging the reload of module 1 lends the new table at index 1 and the manager reads it for package 1, so the
+/// table of module 0 is never replaced or judged, whether the check passes or refuses.
+#[test]
+fn a_verdict_is_given_for_the_package_it_was_asked_for_and_leaves_the_other_tables_alone() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = live_a_with_b();
+        let mut rt = adopt(&mut l, &[0]);
+        let limit = arena_limit(&mut rt);
+        put_b(&mut l, limit / 4);
+        assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
+        let table_of_a = (l.table_len[0], l.tables[0]);
+        let others = arena_used(&mut rt) - limit / 4;
+        // too big for B alone: refused for package 1, though module 0's claims alone would fit it
+        put_b(&mut l, limit - others + 1);
+        assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), E_PLAN_FIT);
+        assert_eq!((l.table_len[0], l.tables[0]), table_of_a);
+        // what fits once B's own claim is back
+        put_b(&mut l, limit - others);
+        assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), OK);
+        assert_eq!((l.table_len[0], l.tables[0]), table_of_a);
+        assert!(rt.manager().unwrap().live().contains(PackageId(0)));
+        assert!(rt.manager().unwrap().live().contains(PackageId(1)));
+    }
+}

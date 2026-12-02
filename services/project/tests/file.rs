@@ -17,14 +17,26 @@ mod stubs;
 /// The cell is one per process: the tests take turns.
 static TURN: Mutex<()> = Mutex::new(());
 
+/// One UI pass of the service in the phase it ticks in, as the runtime's tick calls the part (`ProviderHandle::tick`); with no owner the cell refuses it and nothing happens.
+fn tick() {
+    use dkrt_abi::provider::Ticker;
+    use dkrt_abi::service::tick_phase;
+    DK_SVC_OWNER.with(|p| Ticker::tick(p, &dkrt_svc_rt::ImportCore, tick_phase::LAST));
+}
+
 fn passes() -> Option<u32> {
     DK_SVC_OWNER.with(|p| p.host().passes())
 }
 
 #[test]
-fn the_file_adopts_the_lifecycle_part_only() {
+fn the_file_adopts_the_tick_part_and_no_records() {
+    use dkrt_abi::provider::{PART_TICK, TICK_NEWEST};
     // SAFETY: the row is a static of this binary
     let row = unsafe { check(file::dk_svc_row(), 0..usize::MAX) }.expect("a valid row");
+    assert!(
+        matches!(row.part(PART_TICK, TICK_NEWEST), PartLookup::Found { .. }),
+        "the tick of the pass is the Tick part"
+    );
     assert!(
         !matches!(
             row.part(PART_RECORDS, RECORDS_NEWEST),
@@ -38,9 +50,9 @@ fn the_file_adopts_the_lifecycle_part_only() {
 fn without_an_owner_the_entries_answer_the_neutral_way() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     assert!(DK_SVC_OWNER.with(|_| ()).is_none());
+    tick();
     // SAFETY: the entries take no pointer the test does not give
     unsafe {
-        file::glue::tick(core::ptr::null_mut());
         assert_eq!(file::glue::dk_project_status(), 0);
         assert_eq!(
             file::glue::dk_project_current(core::ptr::null_mut(), core::ptr::null_mut()),
@@ -77,20 +89,17 @@ fn the_tick_and_the_exports_reach_the_one_instance_that_start_made() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     dk_svc_start().expect("start");
     assert_eq!(passes(), Some(0));
+    tick();
+    tick();
     // SAFETY: as above
-    unsafe {
-        file::glue::tick(core::ptr::null_mut());
-        file::glue::tick(core::ptr::null_mut());
-        assert_eq!(file::glue::dk_project_status(), 0);
-    }
+    unsafe { assert_eq!(file::glue::dk_project_status(), 0) };
     assert_eq!(passes(), Some(2), "both ticks reached the same instance");
     // a second start is refused and leaves the instance as it is
     assert!(dk_svc_start().is_err());
     assert_eq!(passes(), Some(2));
     dk_svc_stop();
     assert_eq!(passes(), None, "after fini there is no instance");
-    // SAFETY: as above
-    unsafe { file::glue::tick(core::ptr::null_mut()) };
+    tick();
     assert_eq!(passes(), None);
 }
 
@@ -148,8 +157,7 @@ fn the_status_export_answers_from_the_published_copy_while_the_owner_is_inside_a
         "the export does not go through the guard"
     );
     // the tick publishes what the owner says
-    // SAFETY: as above
-    unsafe { glue::tick(core::ptr::null_mut()) };
+    tick();
     assert_eq!(
         unsafe { glue::dk_project_status() },
         DK_SVC_OWNER.with(|p| p.status()).unwrap()

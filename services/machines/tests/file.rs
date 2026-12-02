@@ -5,6 +5,7 @@ use core::ptr::{null, null_mut};
 use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::paramapi::E_STATE;
+use dkrt_svc_rows::RowTable;
 use std::sync::Mutex;
 
 // the service file's source, as the ColdFire build has it: the builder calls reach the owner as `crate::DK_SVC_OWNER`
@@ -35,7 +36,13 @@ impl Started {
     fn new() -> Started {
         DK_SVC_OWNER
             .start(|slot| {
-                slot.write(Machines::new());
+                let mut m = Machines::new();
+                // the table of the parameter rows, as `start_in` opens it (the stub core answers every call with zero)
+                m.bind_params_for_test(
+                    RowTable::open(&dkrt_svc_rt::ImportCore, "machine_param_rows")
+                        .expect("the stub core opens the table"),
+                );
+                slot.write(m);
                 Ok(())
             })
             .expect("start");
@@ -138,7 +145,8 @@ fn describe_answers_while_the_owner_is_busy_in_another_call() {
         &dkrt_svc_rt::ImportCore as *const dkrt_svc_rt::ImportCore as *const core::ffi::c_void;
     dkrt_svc_machines::rows::reset();
     dkrt_svc_machines::rows::vrows().mod_rows[1] = 0b101;
-    dkrt_svc_machines::records::publish(&dkrt_svc_rt::ImportCore);
+    let types = DK_SVC_OWNER.with(|m| m.reg().types).unwrap();
+    dkrt_svc_machines::records::publish(&dkrt_svc_rt::ImportCore, &types);
     let ask = || {
         let mut w = [0u32; 8];
         // SAFETY: `core` is the file's `ImportCore`, a zero-sized value
@@ -241,7 +249,13 @@ fn a_click_maps_to_the_module_code_when_the_page_enters_the_owner() {
     assert_eq!(fw.refused.get(), 0, "the page never found the owner busy");
 }
 
+/// The parameter rows the click reads belong to module record `owner` - 1 (0: none): what the table answers for `table_consumer`.
+fn own_rows(owner: u32) {
+    stubs::CONSUMER.store(owner, std::sync::atomic::Ordering::SeqCst);
+}
+
 fn open_flow() {
+    own_rows(2);
     DK_SVC_OWNER
         .with(|m| {
             m.open_flow_for_test(dkrt_svc_machines::paramapi::Ctx {
@@ -276,7 +290,8 @@ fn param_set_stores_while_the_owner_is_idle() {
     assert_eq!(r, 0);
     assert_eq!(fw.refused.get(), 0);
     assert!(fw.stored.get().is_some(), "the setter ran");
-    let none = unsafe { param_get(|_| fw.clone(), 3, 9) };
+    // the stub core says every row is the module's, so the word past the last row is the one it lacks
+    let none = unsafe { param_get(|_| fw.clone(), 3, dkrt_sdk::limits::PARAM_ROWS as u32) };
     assert_eq!(
         none,
         dkrt_svc_machines::paramapi::E_ARG,
@@ -292,7 +307,7 @@ fn a_click_callback_that_reads_a_parameter_gets_the_value() {
     // the stub image has no registry: code 1 is parameter row 2, action slot 2
     DK_SVC_OWNER
         .with(|m| {
-            m.own_row_for_test(2, 3);
+            own_rows(3);
             m.clicks().set(2, 0x4000);
         })
         .unwrap();
@@ -447,7 +462,7 @@ fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
         let _o = Started::new();
         DK_SVC_OWNER
             .with(|m| {
-                m.own_row_for_test(2, 3);
+                own_rows(3);
                 m.clicks().set(2, 0x4000);
             })
             .unwrap();
@@ -461,7 +476,7 @@ fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
                 if clear_action {
                     m.clicks().set(2, 0);
                 } else {
-                    m.own_row_for_test(2, 0);
+                    own_rows(0);
                 }
             })
             .unwrap();

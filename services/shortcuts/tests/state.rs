@@ -7,12 +7,13 @@ use dkrt_abi::provider::{ConsumerId, Provider, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_svc_shortcuts::bindings::{Added, Binding, BindingTable, MAX_BINDINGS};
 use dkrt_svc_shortcuts::keys::KeyState;
-use dkrt_svc_shortcuts::shortcuts::{self, key_flags, Verdict};
-use dkrt_svc_shortcuts::unwired_keys::UnwiredKeys;
+use dkrt_svc_shortcuts::shortcuts::{key_flags, Verdict};
 use dkrt_test_support::FakeCore;
 
-/// The owner over the fake subscription: nothing here reaches a platform.
-type Shortcuts = shortcuts::Shortcuts<UnwiredKeys>;
+mod support;
+
+/// The owner over a routine that names no code, on a core whose image has `key_subscribers` (`support`).
+use support::Owner as Shortcuts;
 
 // logical key numbers of these tests, and the panel codes they have on the test device
 const TRK: u8 = 1;
@@ -299,7 +300,7 @@ fn only_one_binding_is_active_and_the_first_owner_of_a_pair_is_the_one_called() 
 
 #[test]
 fn start_makes_an_owner_with_nothing_bound_held_or_queued_and_a_closed_builder() {
-    let core = FakeCore::new();
+    let core = support::core_with_table();
     let mut s = dkrt_test_support::start_boxed::<Shortcuts>(&core).unwrap();
     assert!(s.active().is_none() && s.table().len() == 0 && s.pending() == 0);
     let p = device();
@@ -439,11 +440,14 @@ fn a_detach_of_an_owner_that_never_attached_changes_nothing() {
 #[test]
 fn start_in_gives_the_initial_state_over_whatever_the_slot_held() {
     use core::mem::MaybeUninit;
-    let core = FakeCore::new();
+    let core = support::core_with_table();
     let mut slot = MaybeUninit::<Shortcuts>::uninit();
     // a slot that holds the bytes of an earlier life
     unsafe { slot.as_mut_ptr().write_bytes(0xA5, 1) };
-    <Shortcuts as Provider<FakeCore>>::start_in(&core, &mut slot).unwrap();
+    dkrt_test_support::starting(&core, || {
+        <Shortcuts as Provider<FakeCore>>::start_in(&core, &mut slot)
+    })
+    .unwrap();
     // SAFETY: `start_in` initialised the slot.
     let s = unsafe { slot.assume_init_mut() };
     assert_eq!((s.pending(), s.table().len()), (0, 0));
@@ -467,7 +471,7 @@ fn start_in_gives_the_initial_state_over_whatever_the_slot_held() {
 #[test]
 fn a_service_started_again_passes_the_release_of_a_key_it_never_saw_pressed_and_calls_nothing() {
     let p = device();
-    let core = FakeCore::new();
+    let core = support::core_with_table();
     let mut s = dkrt_test_support::start_boxed::<Shortcuts>(&core).unwrap();
     let mut log = Box::new(Log::new());
     s.table_mut().add(binding(1, [TRK, YES], &mut log));
@@ -478,6 +482,9 @@ fn a_service_started_again_passes_the_release_of_a_key_it_never_saw_pressed_and_
     detach(&mut s, 1);
     assert_eq!(*log, ["on"], "detach calls no module code");
     drop(s);
+    // the service stops: the table clears its row, and the new copy takes a row again
+    core.tables()
+        .vacate(dkrt_test_support::SERVICE_PACKAGE, true);
     let mut s = dkrt_test_support::start_boxed::<Shortcuts>(&core).unwrap();
     assert!(s.active().is_none() && s.table().len() == 0 && s.pending() == 0);
     assert_eq!(key(&mut s, &p, C_YES, RELEASE), Verdict::Pass);

@@ -22,6 +22,7 @@ impl Arena {
         let mut core = FakeCore::new();
         core.device = DEVICE;
         core.set_rows_blocks(&[(2, 40, 24, 0x75), (3, 90, 2, 0x75)]);
+        core.place_param_blocks(dkrt_svc_rows::param_blocks);
         let facts = fxpage::DeviceFacts {
             device: DEVICE,
             page_first: 14,

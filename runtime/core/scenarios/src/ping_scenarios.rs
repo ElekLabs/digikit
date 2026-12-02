@@ -65,3 +65,25 @@ fn a_service_reload_vacates_every_row_it_wrote_waits_the_grace_and_the_new_copy_
     w.attach(1).unwrap();
     assert_eq!(w.list(ALL_KINDS), [(1, ITEM_KIND, 1), (2, ITEM_KIND, 2)]);
 }
+
+#[test]
+fn a_reload_refused_for_a_shortage_leaves_the_closure_up() {
+    use dkrt_fit::ledger::{FitError, OwnerId, Want};
+    let mut w = World::new();
+    w.attach(0).unwrap();
+    w.attach(1).unwrap();
+    // the new copy of 0 wants both units: with its own returned it has one, and the other is 1's
+    let judge = |w: &World, units| {
+        w.ledger
+            .fits_with(&[], &[OwnerId(0)], &[(OwnerId(0), &[Want::new(world::pings(), units)])])
+    };
+    assert!(matches!(judge(&w, 2), Err(FitError::Short(_))));
+    assert!(matches!(judge(&w, 3), Err(FitError::Short(_))));
+    // the verdict took nothing down and changed no claim: both consumers are attached and the pool is as full as it was
+    assert_eq!(w.core.table_info(w.handle()).unwrap().leased, 2);
+    assert_eq!(w.list(ALL_KINDS).len(), 2);
+    assert!(!w.vacant(0) && !w.vacant(1));
+    assert_eq!(w.attach(2), Err(E_PLAN_FIT), "the pool is still full");
+    // the same copy asking for what it holds fits only because its own claim is returned
+    assert!(judge(&w, 1).is_ok());
+}

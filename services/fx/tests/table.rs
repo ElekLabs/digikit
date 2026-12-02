@@ -35,6 +35,15 @@ fn facts(cells: u32) -> DeviceFacts {
 }
 
 /// An image with `rows_info` that holds the blocks of the effect knobs (owner 2) and the send knobs (owner 3) for `device`.
+/// `fxpage::bind` as the lifecycle runs it: inside `start_in`, where the core issues the table handles.
+fn bind_as_service(core: &FakeCore, fw: [u32; 2]) -> i32 {
+    core.tables()
+        .begin_start(dkrt_test_support::SERVICE_PACKAGE);
+    let r = unsafe { fxpage::bind(core, fw) };
+    core.tables().end_start();
+    r
+}
+
 fn core_with_blocks(device: u32) -> FakeCore {
     let mut core = FakeCore::new();
     core.device = device;
@@ -43,6 +52,7 @@ fn core_with_blocks(device: u32) -> FakeCore {
         (2, KNOBS_FIRST, 24, 0x75),
         (3, SEND_FIRST, 5, 0x75),
     ]);
+    core.place_param_blocks(dkrt_svc_rows::param_blocks);
     core
 }
 
@@ -66,7 +76,7 @@ fn the_bound_table_equals_the_generated_facts_of_each_device() {
         unsafe {
             fxpage::unbind();
             let core = core_with_blocks(f.device);
-            assert_eq!(fxpage::bind(&core, [7, 9]), OK, "device {}", f.device);
+            assert_eq!(bind_as_service(&core, [7, 9]), OK, "device {}", f.device);
             let t = bound_words();
             let want: [(usize, u32); 25] = [
                 (0, 0x4658_5047),
@@ -140,14 +150,15 @@ fn without_rows_info_or_with_blocks_that_do_not_fit_the_file_refuses_to_load() {
         // no `rows_info` in the image
         let mut bare = FakeCore::new();
         bare.device = device;
-        assert_eq!(fxpage::bind(&bare, [0, 0]), E_NO_REGISTRY);
+        assert_eq!(bind_as_service(&bare, [0, 0]), E_NO_REGISTRY);
         assert!(!fxpage::available(&bare));
         // `rows_info` without the block of the effect knobs, or without the send block
         for kept in [[(3, SEND_FIRST, 2, 0x75)], [(2, KNOBS_FIRST, 24, 0x75)]] {
             let mut core = FakeCore::new();
             core.device = device;
             core.set_rows_blocks(&kept);
-            assert_eq!(fxpage::bind(&core, [0, 0]), E_NO_REGISTRY, "{kept:?}");
+            core.place_param_blocks(dkrt_svc_rows::param_blocks);
+            assert_eq!(bind_as_service(&core, [0, 0]), E_NO_REGISTRY, "{kept:?}");
         }
         // a knob block that holds fewer rows than 8 for each effect row, a send block that holds fewer rows than the device has cells
         for blocks in [
@@ -157,11 +168,12 @@ fn without_rows_info_or_with_blocks_that_do_not_fit_the_file_refuses_to_load() {
             let mut core = FakeCore::new();
             core.device = device;
             core.set_rows_blocks(&blocks);
-            assert_eq!(fxpage::bind(&core, [0, 0]), E_NO_REGISTRY, "{blocks:?}");
+            core.place_param_blocks(dkrt_svc_rows::param_blocks);
+            assert_eq!(bind_as_service(&core, [0, 0]), E_NO_REGISTRY, "{blocks:?}");
         }
         // a device the generated facts do not name
         assert_eq!(
-            fxpage::bind(&core_with_blocks(0xdead), [0, 0]),
+            bind_as_service(&core_with_blocks(0xdead), [0, 0]),
             E_NO_REGISTRY
         );
         // facts that ask for more rows than the service holds state for
@@ -311,10 +323,10 @@ fn a_second_start_keeps_the_live_table() {
         let tab = std::ptr::addr_of!(fxpage::DKRT_FXP_TAB) as *const u32;
         let before: Vec<u32> = (0..64).map(|i| *tab.add(i)).collect();
         // a reload of the file binds again: the live table stays, it is not made again over it
-        assert_eq!(fxpage::bind(&FakeCore::new(), [1, 2]), OK);
+        assert_eq!(bind_as_service(&core_with_blocks(1), [1, 2]), OK);
         assert!(fxpage::available(&FakeCore::new()));
         // other firmware words and another image do not touch the bound table
-        assert_eq!(fxpage::bind(&core_with_blocks(1), [3, 4]), OK);
+        assert_eq!(bind_as_service(&core_with_blocks(1), [3, 4]), OK);
         let after: Vec<u32> = (0..64).map(|i| *tab.add(i)).collect();
         assert_eq!(before, after);
         assert_eq!((after[10], after[11]), (1, 2));

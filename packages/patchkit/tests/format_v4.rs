@@ -62,6 +62,7 @@ fn service_file() -> Vec<u8> {
         fills: vec![],
         dsp_fills: vec![],
         pools: vec![slots, cost],
+        uses: vec![],
         labels: vec![Label {
             name: slots.name,
             text: *b"FX  ",

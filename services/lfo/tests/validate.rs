@@ -4,9 +4,7 @@ use dkrt_abi::service::Problem;
 use dkrt_sdk::records::KIND_LFO_SHAPE;
 use dkrt_svc_lfo::lfo::Lfo;
 
-#[path = "support/fake_wave_table.rs"]
-mod fake_wave_table;
-type Owner = Lfo<fake_wave_table::FakeWaveTable>;
+type Owner = Lfo;
 use dkrt_svc_lfo::records::MAX_SHAPES;
 use dkrt_svc_lfo::validate::{body_ok, what, BODY_LEN};
 use dkrt_test_support::FakeCore;

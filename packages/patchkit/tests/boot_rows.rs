@@ -31,14 +31,18 @@ fn acceptance_images(reg: &Registry) -> Vec<(String, Vec<u8>)> {
         let Ok(fw) = Firmware::parse(&raw) else {
             continue;
         };
-        let (Some(device), Some(port)) =
-            (patchkit::devdata::by_syx_id(fw.device_id), reg.find(&fw.syx_sha256))
-        else {
+        let (Some(device), Some(port)) = (
+            patchkit::devdata::by_syx_id(fw.device_id),
+            reg.find(&fw.syx_sha256),
+        ) else {
             continue;
         };
         let accepted = device.identity.acceptance.as_ref().map(|a| &a.firmware);
         if accepted == Some(&port.port.version) {
-            out.push((path.file_name().unwrap().to_string_lossy().into_owned(), raw));
+            out.push((
+                path.file_name().unwrap().to_string_lossy().into_owned(),
+                raw,
+            ));
         }
     }
     out

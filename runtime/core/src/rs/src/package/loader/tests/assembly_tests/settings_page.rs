@@ -69,6 +69,7 @@ fn a_settings_page_module_links_the_component_over_existing_imports_and_needs_co
             );
             let bare = Image {
                 entries: Vec::new(),
+                tables: Vec::new(),
                 modules: Vec::new(),
             };
             let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

@@ -322,6 +322,8 @@ fn adapter_of(import: &str) -> Option<String> {
 /// The info table of a patched image (`set-<set>.info`): name, hash, kind (0 data, 1 slot, 2 DSP slot), address (the index in the slot block for a DSP slot) and the words of a data entry.
 pub(super) struct Image {
     entries: Vec<(String, u32, u32, u32, Vec<u32>)>,
+    /// The platform tables of the image: name hash and rows (`set-<set>.tables.json`): what a service pool with a `table:` limit counts.
+    tables: Vec<(u32, u32)>,
     /// The modules of the set (`[patch_sets]` of the device file and what they require): the adapters the image has.
     modules: Vec<String>,
 }
@@ -345,8 +347,28 @@ impl Image {
                 )
             })
             .collect();
+        let tables = repo().join(format!(
+            "dist/bytes/images/{}/set-{set}.tables.json",
+            dev.name
+        ));
+        let tables: Vec<(u32, u32)> = serde_json::from_slice::<serde_json::Value>(&read(
+            &tables,
+            "pnpm nx:pilot run patchkit:device-images",
+        ))
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["hash"].as_u64().unwrap() as u32,
+                t["capacity"].as_u64().unwrap() as u32,
+            )
+        })
+        .collect();
         Image {
             entries,
+            tables,
             modules: set_modules(dev, set),
         }
     }
@@ -354,6 +376,7 @@ impl Image {
     /// The platform of the device with this image's table. `limits`: replacement values of the `cap_<kind>` words.
     fn platform(&self, dev: Dev, limits: &[(u8, u32)]) -> FakePlatform {
         let p = FakePlatform::new(dev.profile);
+        *p.tables.borrow_mut() = self.tables.clone();
         for (_, hash, kind, at, words) in &self.entries {
             let mut words = if words.is_empty() {
                 std::vec![0]
@@ -382,10 +405,6 @@ impl Image {
             .unwrap_or_else(|| panic!("the image table has no {name}"))
             .4
             .clone()
-    }
-
-    fn has(&self, hash: u32) -> bool {
-        self.entries.iter().any(|e| e.1 == hash && !e.4.is_empty())
     }
 }
 
@@ -893,10 +912,15 @@ pub(super) type Boot = Loader<FakePlatform, Card, DeviceRegistry>;
 
 /// The runtime tables of the host tests as a device has them before the boot loads anything: no loaded service (the other tests of the runtime run with the
 /// machines row of `provider_rows::test_machines`; it is put back when the guard goes), no module, no DSP load.
-pub(super) struct Clean(std::sync::MutexGuard<'static, ()>);
+pub(super) struct Clean {
+    // the image's tables go down before the lock is given back (fields drop in order)
+    _image: crate::package::handlers::lfo_tests::WaveImage,
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
 
 pub(super) fn clean() -> Clean {
     let g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let image;
     unsafe {
         let _ = crate::package::handlers::services(); // the first call adds the test row
         for rec in MAX_MODULES..MAX_MODULES + PROVIDER_MAX {
@@ -908,7 +932,7 @@ pub(super) fn clean() -> Clean {
         dsp::init_once();
         CALLED_NEED = [0; NEEDS_LEN];
         // the host image has the lfo table of added waves (a case of an image without it uninstalls it)
-        crate::package::handlers::lfo_tests::image_has_wave_table(true);
+        image = crate::package::handlers::lfo_tests::image_has_wave_table(true);
         // a case that ended early left the instance of the provider fixture started
         dkrt_fixture_local_ping::dk_svc_stop();
         dkrt_fixture_local_payload::dk_svc_stop();
@@ -918,7 +942,10 @@ pub(super) fn clean() -> Clean {
         // whichever test ran before it
         crate::package::cleanup_tests::lenient_tick_drop();
     }
-    Clean(g)
+    Clean {
+        _image: image,
+        _lock: g,
+    }
 }
 
 impl Drop for Clean {
@@ -1173,26 +1200,6 @@ impl Run {
     }
 }
 
-/// The live capacity of the platform of `l` with `own` given back (`loader::live_capacity` over the capacity of the fake platform; `(0, 0)`: what the live check counts).
-pub(super) unsafe fn live_cap_with(l: &Boot, own: (u32, u32)) -> Vec<DkrtCap> {
-    let mut caps = [DkrtCap {
-        kind: 0,
-        limit: 0,
-        used: 0,
-        largest: 0,
-    }; crate::package::loader::CAP_MAX];
-    let c = capacity(&l.p);
-    let n = crate::package::loader::live_capacity(&mut caps, own, |out| {
-        out[..c.len()].copy_from_slice(&c);
-        c.len()
-    });
-    caps[..n].to_vec()
-}
-
-pub(super) unsafe fn live_cap(l: &Boot) -> Vec<DkrtCap> {
-    live_cap_with(l, (0, 0))
-}
-
 /// The boot record of the selection `modules` (`modules/<leaf>.dkm`), as `dkrt_boot` leaves it before the load: empty, with the count.
 pub(super) unsafe fn boot_record(leaves: &[&str]) -> dkrt_sdk::sel::Record {
     let mut rec = dkrt_sdk::sel::Record::empty();
@@ -1224,7 +1231,7 @@ pub(super) unsafe fn boot_run(
         at[k] = Some(p.as_ptr());
     }
     let mut s = Box::new(Session::new(l as *mut _, at));
-    s.begin_boot(&capacity(&l.p), modules.len());
+    s.begin_boot(modules.len());
     let manifest = RtManifest::of(&mut *s, modules.len());
     let (placer, linker, installers, host) = crate::package::lifecycle::traced_seams(&mut *s);
     let mut pm = Manager::new(manifest, placer, linker, installers, host, 50).unwrap();
@@ -1733,7 +1740,7 @@ fn a_closure_reload_of_the_lfo_service_passes_the_provider_rules() {
             let _dsp = dsp_env(*dev, &l, &plan);
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             let lfo = lfo_package(&l, &plan).0 as usize;
             let path = "services/lfo.dks\0";
             assert_eq!(rt.refusal(lfo), None, "{}", dev.name);
@@ -1745,12 +1752,7 @@ fn a_closure_reload_of_the_lfo_service_passes_the_provider_rules() {
             );
             let mut members = [0usize; records::REC_MAX];
             assert_eq!(rt.closure(lfo, &mut members), 2, "{}", dev.name);
-            assert_eq!(
-                rt.reload_closure_with(lfo, path.as_ptr(), &live_cap(&l)),
-                OK,
-                "{}",
-                dev.name
-            );
+            assert_eq!(rt.reload_closure(lfo, path.as_ptr()), OK, "{}", dev.name);
             let m = rt.manager().unwrap();
             assert!(
                 m.live().contains(PackageId(0)) && m.live().contains(PackageId(lfo as u8)),
@@ -1768,10 +1770,10 @@ fn a_closure_reload_of_the_lfo_service_passes_the_provider_rules() {
 #[test]
 fn an_image_without_the_wave_table_refuses_the_lfo_service_at_its_start() {
     let _g = clean();
-    crate::package::handlers::lfo_tests::image_has_wave_table(false);
+    let _image = crate::package::handlers::lfo_tests::image_has_wave_table(false);
     assert_eq!(
         crate::package::handlers::lfo_tests::start_status(),
-        Some(dkrt_sdk::E_NO_REGISTRY)
+        Some(dkrt_sdk::E_MISSING)
     );
 }
 
@@ -2008,15 +2010,13 @@ fn a_packed_module_is_reloaded_twice_through_the_plan_and_a_service_file_is_refu
             let path = "modules/lfo-shape.dkm\0";
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             assert_eq!(crate::boot::info().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
-            let mut caps = capacity(&l.p);
-            crate::package::loader::live_caps(&mut caps, crate::package::loader::own_use(0));
             // a service file is no module: refused, and the module is as it was
             assert_eq!(
-                l.reload_check(0, "services/lfo.dks\0".as_ptr(), &caps),
+                l.reload_check(0, "services/lfo.dks\0".as_ptr()),
                 E_FORMAT,
                 "{}",
                 dev.name
@@ -2024,14 +2024,14 @@ fn a_packed_module_is_reloaded_twice_through_the_plan_and_a_service_file_is_refu
             assert_eq!(records::module(0).used, 1);
             for round in 0..2 {
                 assert_eq!(
-                    l.reload_check(0, path.as_ptr(), &caps),
+                    l.reload_check(0, path.as_ptr()),
                     OK,
                     "{} round {round}",
                     dev.name
                 );
                 assert_eq!(rt.unload(0), OK, "{} round {round}", dev.name);
                 assert_eq!(
-                    rt.reload_load_with(0, path.as_ptr(), &live_cap(&l)),
+                    rt.reload_load(0, path.as_ptr()),
                     OK,
                     "{} round {round}",
                     dev.name
@@ -2059,22 +2059,20 @@ fn a_packed_effect_module_is_reloaded_twice_through_the_plan() {
             let path = "modules/dyn-fx-gain.dkm\0";
             let rec = boot_record(&["dyn-fx-gain"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             assert_eq!(crate::boot::info().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
-            let mut caps = capacity(&l.p);
-            crate::package::loader::live_caps(&mut caps, crate::package::loader::own_use(0));
             for round in 0..2 {
                 assert_eq!(
-                    l.reload_check(0, path.as_ptr(), &caps),
+                    l.reload_check(0, path.as_ptr()),
                     OK,
                     "{} round {round}",
                     dev.name
                 );
                 assert_eq!(rt.unload(0), OK, "{} round {round}", dev.name);
                 assert_eq!(
-                    rt.reload_load_with(0, path.as_ptr(), &live_cap(&l)),
+                    rt.reload_load(0, path.as_ptr()),
                     OK,
                     "{} round {round}",
                     dev.name
@@ -2114,18 +2112,13 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 .push((b"modules/lfo-shape-copy.dkm".to_vec(), bytes));
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             assert_eq!(crate::boot::info().results[0], OK, "{}", dev.name);
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
-            let caps = |l: &Boot| {
-                let mut c = capacity(&l.p);
-                crate::package::loader::live_caps(&mut c, (0, 0));
-                c
-            };
             // the module of that name is loaded: its copy is refused by name, before anything changes
             assert_eq!(
-                l.live_check_load(1, copy.as_ptr(), &caps(&l)),
+                l.live_check_load(1, copy.as_ptr()),
                 E_LOADED,
                 "{}",
                 dev.name
@@ -2140,18 +2133,8 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 "{}",
                 dev.name
             );
-            assert_eq!(
-                l.live_check_load(1, copy.as_ptr(), &caps(&l)),
-                OK,
-                "{}",
-                dev.name
-            );
-            assert_eq!(
-                rt.live_load_with(1, copy.as_ptr(), &live_cap(&l)),
-                OK,
-                "{}",
-                dev.name
-            );
+            assert_eq!(l.live_check_load(1, copy.as_ptr()), OK, "{}", dev.name);
+            assert_eq!(rt.live_load(1, copy.as_ptr()), OK, "{}", dev.name);
             assert_eq!(
                 (records::module(1).used, l.sel_of(1), l.accepted[1]),
                 (1, 1, true),
@@ -2161,18 +2144,8 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
             // and down again, then the first path at its index
             assert_eq!(rt.unload(1), OK, "{}", dev.name);
             l.retire_index(1);
-            assert_eq!(
-                l.live_check_load(0, path.as_ptr(), &caps(&l)),
-                OK,
-                "{}",
-                dev.name
-            );
-            assert_eq!(
-                rt.live_load_with(0, path.as_ptr(), &live_cap(&l)),
-                OK,
-                "{}",
-                dev.name
-            );
+            assert_eq!(l.live_check_load(0, path.as_ptr()), OK, "{}", dev.name);
+            assert_eq!(rt.live_load(0, path.as_ptr()), OK, "{}", dev.name);
             assert_eq!(
                 (
                     records::module(0).used,
@@ -2506,6 +2479,7 @@ fn an_adapter_import_resolves_only_in_an_image_with_the_adapter() {
             );
             let bare = Image {
                 entries: Vec::new(),
+                tables: Vec::new(),
                 modules: Vec::new(),
             };
             let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -2559,6 +2533,7 @@ fn the_image_info_table_holds_the_dsp_and_effect_tables_the_services_read() {
             // an image without the adapters: the platform has no entry of that name
             let bare = Image {
                 entries: Vec::new(),
+                tables: Vec::new(),
                 modules: Vec::new(),
             }
             .platform(*dev, &[]);
@@ -2620,37 +2595,63 @@ fn every_service_of_the_card_loads_together_on_the_emulator_and_the_device_image
     }
 }
 
-/// The capacity limits come from the image's `cap_<kind>` entries before any service file loads: the entries are in the image, and a module is judged by them.
+/// A platform table with fewer rows than a module's records claim refuses the module at the ledger, naming the pool of the service that holds the rows.
 #[test]
-fn the_image_gives_the_limits_the_plan_judges_by() {
+fn a_table_under_the_uses_of_a_module_refuses_it_naming_the_pool() {
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
-        for kind in [
-            CAPK_MACHINE_ROWS,
-            CAPK_PARAM_ROWS,
-            CAPK_PAGE_ROWS,
-            CAPK_FX_SLOTS,
-        ] {
-            assert!(
-                image.has(cap_hash(kind)),
-                "{}: the image has no cap_ entry with a word for capacity kind {kind}",
-                dev.name
-            );
-        }
-        // a limit under the uses of the module refuses it, naming the resource
         unsafe {
-            let (mut l, plan) =
-                planned(*dev, &image, &[(CAPK_MACHINE_ROWS, 0)], &[&SINE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[], &[&SINE], &SERVICES);
+            for t in l.p.tables.borrow_mut().iter_mut() {
+                if t.0 == name_hash("machine_param_rows") {
+                    t.1 = 0;
+                }
+            }
             let run = boot_run(&mut l, &plan, &[&SINE], false);
             assert_eq!(
                 run.verdict(0),
-                Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS)),
+                Verdict::Refused(Reason::Short(
+                    name_hash("machines"),
+                    name_hash("param_rows")
+                )),
                 "{}",
                 dev.name
             );
             assert_eq!(run.verdict(0).result(), E_PLAN_FIT);
             assert_eq!(run.code(0), E_PLAN_FIT);
+        }
+        let _ = clean_state();
+    }
+}
+
+/// The knob rows of an effect module are measured by `module:check` and claimed in its header (`fx.param_rows`): a table with fewer rows than the claim refuses the module at the
+/// ledger, naming the pool of the fx service, before any of its rows is written. The lease at apply time is only the backstop.
+#[test]
+fn an_fx_param_table_under_the_uses_of_an_effect_module_refuses_it_naming_the_pool() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        let table = table_of(&packed(*dev, FX_GAIN.leaf, "dkm", FX_GAIN.nx));
+        let claim = PackageHeader::parse(&table)
+            .unwrap()
+            .claim_of(name_hash("fx"), name_hash("param_rows"));
+        assert!(claim > 0, "{}: the fixture claims its knob rows", dev.name);
+        unsafe {
+            let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
+            for t in l.p.tables.borrow_mut().iter_mut() {
+                if t.0 == name_hash("fx_param_rows") {
+                    t.1 = claim - 1;
+                }
+            }
+            let run = boot_run(&mut l, &plan, &[&FX_GAIN], false);
+            assert_eq!(
+                run.verdict(0),
+                Verdict::Refused(Reason::Short(name_hash("fx"), name_hash("param_rows"))),
+                "{}",
+                dev.name
+            );
+            assert_eq!(run.verdict(0).result(), E_PLAN_FIT);
         }
         let _ = clean_state();
     }
@@ -2825,12 +2826,13 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
             let listed: Vec<u32> = (0..keys.count(tag::EXPORTS))
                 .map(|i| keys.words(tag::EXPORTS, i).unwrap().0)
                 .collect();
-            assert_eq!(
-                listed,
-                [name_hash("dk_shortcut_add")],
-                "{}: the header table's exports",
-                dev.name
-            );
+            // the export of the builder call and the resident query of the service's `Query` part, in hash order
+            let mut want = [
+                name_hash("dk_shortcut_add"),
+                name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY),
+            ];
+            want.sort();
+            assert_eq!(listed, want, "{}: the header table's exports", dev.name);
             assert!(
                 import_names(&packed(*dev, SHORTCUT_DEMO.leaf, "dkm", SHORTCUT_DEMO.nx))
                     .iter()
@@ -3463,7 +3465,7 @@ pub(super) fn clean_state() {
     }
 }
 
-/// The runtime's boot over real files (`Rt::boot_with`): the accepted module loads and is reported to the boot record, the refused one is reported with the reason and detail words of
+/// The runtime's boot over real files (`Rt::boot`): the accepted module loads and is reported to the boot record, the refused one is reported with the reason and detail words of
 /// the rules of the core and its file is never staged.
 #[test]
 fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it() {
@@ -3482,17 +3484,16 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
             continue;
         }
         unsafe {
-            // a machine row limit of 0 refuses `sine` (the rules of the core name the resource); `svc-test-user` needs no machine row
-            let (mut l, _plan) = planned(
-                *dev,
-                &image,
-                &[(CAPK_MACHINE_ROWS, 0)],
-                &[&SVC_USER, &SINE],
-                &SERVICES,
-            );
+            // a platform table with no parameter rows refuses `sine` (the ledger names the pool); `svc-test-user` needs no machine row
+            let (mut l, _plan) = planned(*dev, &image, &[], &[&SVC_USER, &SINE], &SERVICES);
+            for t in l.p.tables.borrow_mut().iter_mut() {
+                if t.0 == name_hash("machine_param_rows") {
+                    t.1 = 0;
+                }
+            }
             let rec = boot_record(&[SVC_USER.leaf, SINE.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
 
             let b = crate::boot::info();
             assert_eq!(b.results[..2], [OK, E_PLAN_FIT], "{}", dev.name);
@@ -3503,7 +3504,12 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
                 "{}",
                 dev.name
             );
-            assert_eq!(b.detail[1], [CAPK_MACHINE_ROWS as u32, 0], "{}", dev.name);
+            assert_eq!(
+                b.detail[1],
+                [name_hash("machines"), name_hash("param_rows")],
+                "{}",
+                dev.name
+            );
             // the services were told which modules stay: the refused one takes no number
             assert_eq!(
                 (l.accepted[0], l.accepted[1]),
@@ -3562,7 +3568,7 @@ fn the_modules_reply_carries_the_version_and_the_needed_runtime_of_each_loaded_f
             let _dsp = dsp_env(*dev, &l, &plan);
             let rec = boot_record(&[LFO_SHAPE.leaf, LOCAL_PING_USER.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             assert_eq!(
                 crate::boot::info().loaded,
                 2,
@@ -3983,15 +3989,15 @@ unsafe fn boot_record_of_edited_lfo(
     swap_module(&mut l, 0, LFO_SHAPE.leaf, f);
     let rec = boot_record(&[LFO_SHAPE.leaf]);
     let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-    rt.boot_with(&rec, &capacity(&l.p));
+    rt.boot(&rec);
     let b = crate::boot::info();
     (b.results[0], b.states[0], b.detail[0])
 }
 
 /// The detail words of `DKRT_BOOT` after a real boot (what the module states and the LOADS command show): E_PLAN_KIND names the kind that has no owner, E_PLAN_FIT the
-/// resource that is full (the arena, for record bytes above what the device has).
+/// pool that is short (the core arena, for record bytes above what the device has).
 #[test]
-fn a_boot_leaves_the_kind_and_the_full_resource_in_the_detail_words_of_a_refusal() {
+fn a_boot_leaves_the_kind_and_the_short_pool_in_the_detail_words_of_a_refusal() {
     let _g = clean();
     const UNOWNED_KIND: u32 = 90;
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
@@ -4028,7 +4034,11 @@ fn a_boot_leaves_the_kind_and_the_full_resource_in_the_detail_words_of_a_refusal
             });
             assert_eq!(
                 b,
-                (E_PLAN_FIT, STATE_REFUSED, [CAPK_ARENA as u32, 0]),
+                (
+                    E_PLAN_FIT,
+                    STATE_REFUSED,
+                    [dkrt_abi::plan::CORE, dkrt_abi::plan::POOL_ARENA]
+                ),
                 "{}",
                 dev.name
             );
@@ -4056,7 +4066,7 @@ fn a_boot_records_a_file_with_a_wrong_hash_as_failed_with_e_sha() {
             l.m.files[at].1[image_off + 2] ^= 1;
             let rec = boot_record(&[LFO_SHAPE.leaf, LFO_SHAPE_B.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
             let b = crate::boot::info();
             assert_eq!(b.results[..2], [OK, E_SHA], "{}", dev.name);
             assert_eq!(
@@ -4105,7 +4115,7 @@ fn a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need() {
             *core::ptr::addr_of_mut!(crate::dlog::DKRT_LOG) = core::mem::zeroed();
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
-            rt.boot_with(&rec, &capacity(&l.p));
+            rt.boot(&rec);
 
             // the provider lines of the log: (first characters of the file name, result, service hash, base), in order
             let mut lines: Vec<(u32, u32, i32, u32, u32)> =
@@ -4165,7 +4175,7 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
         match leaf {
             "shortcuts" => &["bindings"],
             "lfo" => &["shapes"],
-            "fx" => &["slots", "send_slots", "cost"],
+            "fx" => &["slots", "send_slots", "param_rows", "send_rows", "cost"],
             "machines" => &[
                 "types",
                 "param_rows",
@@ -4187,11 +4197,14 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
             .map(|(i, t)| (PackageId((MAX_MODULES + i) as u8), t.as_slice()))
             .collect();
         let headroom = 90_000;
+        // a `table:` limit is the capacity of the table of the image
+        let image = Image::read(*dev, "emulator");
         let sheet = crate::package::lifecycle::PoolSheet::read(
             &tables,
             dev.profile.id,
             dkrt_sdk::ARENA_BYTES as u32,
             headroom,
+            &|name: u32| image.tables.iter().find(|t| t.0 == name).map(|t| t.1),
         );
         let mut l = ResourceLedger::new();
         for d in sheet.core() {
@@ -4271,11 +4284,13 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
             .enumerate()
             .map(|(i, t)| (PackageId((MAX_MODULES + i) as u8), t.as_slice()))
             .collect();
+        let image = Image::read(*dev, "emulator");
         let sheet = crate::package::lifecycle::PoolSheet::read(
             &tables,
             dev.profile.id,
             dkrt_sdk::ARENA_BYTES as u32,
             1000,
+            &|name: u32| image.tables.iter().find(|t| t.0 == name).map(|t| t.1),
         );
         let mut taken: std::collections::BTreeMap<u32, &str> = Default::default();
         let mut sites = 0;
@@ -4297,6 +4312,25 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         }
         // the machines service takes the machine list's sites and the fx service its pages': a table with none would prove nothing
         assert!(sites >= 20, "{}: {sites} claims", dev.name);
+        // the machines service's sites (docs/plans/extensibility.md section 5): one hook on the list getter replaced the patches of the list builder, the rank hook and the copy. A device
+        // without page rows has 8 hook sites (the clone test, the parameter code, the two-page vector of the SRC page, the four page entries and the getter; the SRC page merges into the
+        // draw hook for 7) and 2 DSP slots; a device with page rows has 12 (the group, three page tables, the type reader, the owner test, the frame type, the four page entries and the
+        // getter) and 1 slot. Every entry is a hook or a slot, no patch. A device whose service has no hook (a peer-CPU device) has none of them.
+        let machines = SERVICES.iter().position(|s| s.leaf == "machines").unwrap();
+        let claims = sheet
+            .platform_claims(PackageId((MAX_MODULES + machines) as u8))
+            .len();
+        let page_rows = dkrt_abi::profiles::limits(dev.profile.id)
+            .iter()
+            .any(|&(k, v)| k == name_hash("page_rows") && v > 0);
+        if claims != 0 {
+            assert_eq!(
+                claims,
+                if page_rows { 12 + 1 } else { 8 + 2 },
+                "{}: the machines service's sites and slots",
+                dev.name
+            );
+        }
         // all of them fit one ledger, as the services of one boot do
         let mut l = dkrt_fit::ledger::ResourceLedger::new();
         for (i, _) in SERVICES.iter().enumerate() {

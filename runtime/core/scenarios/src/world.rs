@@ -10,8 +10,8 @@ use dkrt_fixture_local_ping::{LocalPing, TABLE};
 use dkrt_tables::{Readers, TableDesc};
 use dkrt_test_support::{Driver, FakeCore, ProviderDriver, Recipe, RowBuilder};
 
-/// The package id of the `local-ping` service (the first provider record).
-pub const SERVICE: PackageId = PackageId(dkrt_abi::MAX_MODULES as u8);
+/// The package id of the `local-ping` service (the first provider record): the one the fakes start a service as.
+pub const SERVICE: PackageId = dkrt_test_support::SERVICE_PACKAGE;
 /// UI passes a service's rows wait in the test table (a task reads it).
 pub const GRACE: u8 = 2;
 /// Consumers the service keeps a row for: the limit of its `pings` pool (the manifest says 8; the table has fewer rows, so a table refusal is reachable too).
@@ -67,9 +67,7 @@ impl World {
 
     /// The service starts (a new copy): its handle is issued only now, and its pool is declared.
     pub fn start_service(&mut self) {
-        self.core.tables().begin_start(SERVICE);
         self.service = Some(<ProviderDriver<PingRecipe> as Driver>::start(&self.core));
-        self.core.tables().end_start();
         self.ledger
             .declare(
                 Owner::Package(OwnerId(SERVICE.0)),

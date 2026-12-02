@@ -11,8 +11,7 @@ use dkrt_svc_shortcuts::bindings::Callback;
 use dkrt_svc_shortcuts::builder::ShortcutDef;
 use dkrt_svc_shortcuts::records::lacks_key;
 use dkrt_svc_shortcuts::rule::{at, check_set, BODY_LEN};
-use dkrt_svc_shortcuts::shortcuts::{self, Verdict};
-use dkrt_svc_shortcuts::unwired_keys::UnwiredKeys;
+use dkrt_svc_shortcuts::shortcuts::Verdict;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::Mutex;
 
@@ -21,8 +20,10 @@ const IMAGE: u32 = 0x1000;
 /// The logical keys of these tests: the generated numbers of `[keys] order` (sdk/sdk.toml).
 use dkrt_sdk::keys::{NO as OTHER, TRK, YES};
 
-/// The owner over the fake subscription: nothing here reaches a platform.
-type Shortcuts = shortcuts::Shortcuts<UnwiredKeys>;
+mod support;
+
+/// The owner over a routine that names no code, on a core whose image has `key_subscribers` (`support`).
+use support::Owner as Shortcuts;
 
 /// An address of the module image that stands for a callback (never called here).
 fn code(offset: u32) -> Option<Callback> {
@@ -76,7 +77,7 @@ fn a_profile_without_key_codes_lacks_every_key() {
 }
 
 fn fresh() -> (Shortcuts, FakeCore) {
-    let mut core = FakeCore::new();
+    let mut core = support::core_with_table();
     // a device that has the keys of these tests
     core.device = ALL
         .iter()
