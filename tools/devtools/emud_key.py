@@ -378,28 +378,19 @@ def test_key_of(
 # observes the guest through the daemon: what the firmware computes and when a test sees frames, LEDs and PCM. A file on this list
 # orchestrates the host (requests, sockets, event fan-out, stores) and cannot reach the guest, so an edit of it moves the full key
 # (the scheduled full tier, `DIGI_DAEMON_KEY=full`) and the contract suite, not the device halves. The safe default: a file not on the list
-# is guest. An entry is a file, or a directory prefix with a trailing slash. Keep each entry to code that decides none of: when emulated time
+# is guest. The list is tools/devtools/emud-plumbing.json: an entry is a file, or a directory prefix with a trailing slash, with a one-line reason.
+# Keep each entry to code that decides none of: when emulated time
 # advances, when input lands relative to frames, when frames, LEDs or PCM are sampled, which card bytes or defaults the guest starts from.
 # (Left out on purpose: control cli.rs, whose flag defaults pick the audio mode, DSP and link timing; control controller/checkpoint.rs, whose
 # job steps emulated time to a quiet point and so decides the saved state a restore starts from; the control crate's controller.rs, cards.rs,
 # cardmirror.rs, runtime_patch.rs and firmware.rs.) The trace evidence per entry is in docs/TESTING.md "Nx cache".
 _CONTROL = "packages/emulator/control/src/"
-PLUMBING = (
-    # request routing and JSON-RPC types: forwards each request to the controller, which owns when and how it runs
-    f"{_CONTROL}dispatch.rs",
-    f"{_CONTROL}proto.rs",  # its SCHEMA_VERSION is read into the guest key separately (`schema_version`)
-    f"{_CONTROL}server.rs",  # Unix-socket transport: moves request lines, no pacing
-    f"{_CONTROL}events.rs",  # bounded fan-out of events to subscribers: delivery only, no emulated-time effect
-    f"{_CONTROL}health.rs",  # pure observer of chunk reports (stall, fault, underrun events): reads state, never steps or samples it
-    f"{_CONTROL}lifecycle.rs",  # idle-exit and stdin-exit watchers: end the process, nothing before that
-    f"{_CONTROL}load.rs",  # CPU and DSP meters read from counters on a status poll: nothing on the hot path
-    f"{_CONTROL}devicefolders.rs",  # which host folder a device's card mirror uses; the card bytes are built in cards.rs and cardmirror.rs
-    f"{_CONTROL}snapshot_store.rs",  # LRU bound of the patched-image snapshot store: decides what is evicted, not what a snapshot holds
-    f"{_CONTROL}controller/busy.rs",  # the text of the refusal while a job runs
-    f"{_CONTROL}controller/checkpoint/resume.rs",  # which saved pair a load restores (marker and key rules), not what runs after it
-    # the speaker output (cpal ring, resampler, player threads): fed from a copy of the PCM on its own thread, never blocks the producer
-    "packages/emulator/live/",
-    "packages/emulator/dynlib/",  # dlopen/dlsym of the core library, whose own key is in the daemon key
+# The list and the reason for each entry are in emud-plumbing.json, which tools/nx/cargo.mjs reads too (a plumbing-only edit selects no device test).
+PLUMBING = tuple(
+    e["path"]
+    for e in json.loads((ROOT / "tools/devtools/emud-plumbing.json").read_text())[
+        "plumbing"
+    ]
 )
 
 
