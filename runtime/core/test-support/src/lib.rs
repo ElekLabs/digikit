@@ -211,6 +211,9 @@ pub struct FakeCore {
     tables: RefCell<ServiceTables<'static, MemRows, FakeClock>>,
 }
 
+/// At least the words of `rows_info` a reader can look at (`dkrt_svc_rows::rows_info::w::WORDS` is 120).
+const ROWS_INFO_WORDS: usize = 256;
+
 impl FakeCore {
     /// The module at selection index `at` provides these keys of the local record kind `kind` of `service` (`CoreApi::keys_of`).
     pub fn set_keys(&self, at: u32, service: u32, kind: u32, keys: &[u32]) {
@@ -223,6 +226,9 @@ impl FakeCore {
     pub fn set_rows_info(&mut self, mut table: Vec<u32>) {
         table[0] = 0x524f_5753;
         table[1] = 2;
+        // the readers take the words of `dkrt_svc_rows::rows_info::w` through a raw pointer: a test's table shorter than the last word would be read past its end (the heap's
+        // next bytes, which differ by allocator and by what ran before), so the words after it are zero
+        table.resize(table.len().max(ROWS_INFO_WORDS), 0);
         let hash = fnv1a("rows_info");
         self.info_tables.retain(|(h, _)| *h != hash);
         self.info_tables.push((hash, table));

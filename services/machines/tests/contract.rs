@@ -1376,7 +1376,7 @@ fn the_machine_list_is_rebuilt_at_the_end_of_every_reload() {
     let table = |var: u32, build: u32| vec![var, build];
     let run = |words: Vec<u32>, view: u32, phase: u32| {
         let mut core = FakeCore::new();
-        core.set_rows_info(vec![0u32; 112]);
+        core.set_rows_info(vec![0u32; w::WORDS]);
         core.info_tables
             .push((dkheader::name_hash("machine_view"), words));
         core.mem.borrow_mut().insert(VAR, view);
@@ -1422,7 +1422,7 @@ fn stop_builds_the_cached_machine_list_again() {
     let run = |var: u32, build: u32, view: u32| {
         let calls: Rc<RefCell<Vec<(u32, Vec<usize>)>>> = Rc::default();
         let mut core = FakeCore::new();
-        core.set_rows_info(vec![0u32; 112]);
+        core.set_rows_info(vec![0u32; w::WORDS]);
         core.info_tables
             .push((dkheader::name_hash("machine_view"), vec![var, build]));
         core.mem.borrow_mut().insert(VAR, view);

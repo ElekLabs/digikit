@@ -586,7 +586,7 @@ fn sine() -> Box<Build> {
 
 /// The words of `rows_info` the commit reads: the profile of `p` (version 3) and the rows the registry has (8 machines, 16 parameters, 8 pages).
 fn rows_info(p: &Profile) -> Vec<u32> {
-    let mut t = std::vec![0u32; 96];
+    let mut t = std::vec![0u32; w::WORDS];
     t[w::VERSION] = 3;
     t[w::DEVICE] = p.device;
     t[w::PG_ROWS] = p.pages as u32;

@@ -28,7 +28,7 @@ const BASE: u32 = 0x4000;
 
 /// The words of `rows_info` that the parameter, action and native page parts read; no page rows (`PG_ROWS` 0).
 fn table() -> Vec<u32> {
-    let mut t = std::vec![0u32; 96];
+    let mut t = std::vec![0u32; w::WORDS];
     // the machine rows of core/rows (64 bytes: the descriptor fields, the clone, position, own_dsp and the two names), from type 0
     t[w::M_ROWS] = 0x30_0000;
     t[w::M_ROW_SIZE] = 64;
