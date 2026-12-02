@@ -17,11 +17,6 @@ fn the_other_reasons_carry_the_service_in_their_detail_words() {
     assert_eq!(Reason::NeedMissing(9).detail(), [9, 0]);
     assert_eq!(Reason::NeedMissing(9).code(), E_MISSING);
     assert_eq!(Reason::NeedVersion.code(), E_CONTRACT);
-    // the device rule of the capacity stays until the ledger replaces it
-    assert_eq!(
-        (Reason::Fit(3).code(), Reason::Fit(3).detail()),
-        (E_PLAN_FIT, [3, 0])
-    );
 }
 
 #[test]

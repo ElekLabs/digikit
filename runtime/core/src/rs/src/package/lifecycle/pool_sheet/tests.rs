@@ -46,7 +46,7 @@ fn claim(owner: &str, name: &str, count: u32) -> Claim {
 
 fn sheet(tables: &[(PackageId, Vec<u8>)]) -> std::boxed::Box<PoolSheet> {
     let views: Vec<(PackageId, &[u8])> = tables.iter().map(|(i, b)| (*i, b.as_slice())).collect();
-    PoolSheet::read(&views, DEVICE, ARENA, HEADROOM)
+    PoolSheet::read(&views, DEVICE, ARENA, HEADROOM, &NoTables)
 }
 
 #[test]
@@ -111,10 +111,30 @@ fn a_pool_whose_limit_is_not_read_yet_is_declared_with_none_and_refuses_every_cl
         });
         sheet(&[(id(8), svc)]).resources(id(8))[0].limit()
     };
-    // a key the device lacks, a platform table (the descriptors come with the platform tables) and `init`
+    // a key the device lacks, a platform table the image does not bind, and `init`
     assert_eq!(pool_with(limit_src::PROFILE, name_hash("no_such_key")), 0);
     assert_eq!(pool_with(limit_src::TABLE, name_hash("machine_types")), 0);
     assert_eq!(pool_with(limit_src::INIT, 0), 0);
+}
+
+#[test]
+fn a_table_limit_is_the_capacity_of_the_bound_table_of_that_name() {
+    let mut p = pool("param_rows", 0);
+    p.limit_src = limit_src::TABLE;
+    p.limit = name_hash("machine_param_rows");
+    let svc = bytes(&Table {
+        provides: &service("machines"),
+        resources: &[p],
+        ..Table::default()
+    });
+    let views = [(id(8), svc.as_slice())];
+    let bound = |name: u32| (name == name_hash("machine_param_rows")).then_some(32);
+    let s = PoolSheet::read(&views, DEVICE, ARENA, HEADROOM, &bound);
+    assert_eq!(s.resources(id(8))[0].limit(), 32);
+    // a table of another name is not this pool's
+    let other = |name: u32| (name == name_hash("fx_param_rows")).then_some(32);
+    let s = PoolSheet::read(&views, DEVICE, ARENA, HEADROOM, &other);
+    assert_eq!(s.resources(id(8))[0].limit(), 0);
 }
 
 #[test]
@@ -229,6 +249,51 @@ fn a_hook_site_and_a_slot_are_claims_on_platform_pools_of_one_and_two_hooks_of_a
     assert!(s.resources(id(8)).is_empty());
     // a site and a slot of one hash are two pools
     assert_ne!(site_pool(7), slot_pool(7));
+}
+
+#[test]
+fn rows_of_a_shared_table_are_platform_claims_of_that_many_units_before_the_files_claims() {
+    let hook = [Pair { a: 0x1111, b: 0x40 }];
+    let claims = [
+        claim("core", "arena", 16),
+        Claim {
+            owner: dkheader::TABLE_ROWS_OWNER,
+            resource: name_hash("keys"),
+            count: 3,
+        },
+    ];
+    let svc = bytes(&Table {
+        provides: &service("fx"),
+        hooks: &hook,
+        claims: &claims,
+        ..Table::default()
+    });
+    let s = sheet(&[(id(8), svc)]);
+    let table = PoolKey::new(Owner::Core, table_pool(name_hash("keys")));
+    let platform = s.platform_claims(id(8));
+    assert_eq!(
+        platform
+            .iter()
+            .map(|w| (w.pool(), w.units()))
+            .collect::<Vec<_>>(),
+        [
+            (PoolKey::new(Owner::Core, site_pool(0x1111)), 1),
+            (table, 3)
+        ]
+    );
+    // the claim on the arena is the want after them; the table claim is not a want twice
+    assert_eq!(s.wants(id(8)).len(), 3);
+    // the ledger holds the rows of the table: three of a table of four leave one, a second service's two are short
+    let decl = ResourceDecl::new(table_pool(name_hash("keys")), 4, Aggregate::Sum);
+    let other = [Want::new(table, 2)];
+    let l = ResourceLedger::new();
+    let pending = [(Owner::Core, &decl)];
+    let rows = &platform[1..];
+    assert_eq!(l.fits_with(&pending, &[], &[(OwnerId(8), rows)]), Ok(()));
+    assert!(matches!(
+        l.fits_with(&pending, &[], &[(OwnerId(8), rows), (OwnerId(9), &other)]),
+        Err(FitError::Short(_))
+    ));
 }
 
 #[test]

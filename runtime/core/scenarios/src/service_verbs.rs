@@ -86,7 +86,22 @@ fn the_verbs_answer_row_numbers_and_the_statuses_of_a_refusal() {
         (ROWS, FIRST, ROWS, 0, 2)
     );
     assert_eq!(core.table_put(h, FIRST as u32, 1, &[7, 7]), 0);
+    // the service reads a row back through the table: a column at a time, or the first bytes of one
+    let (mut word, mut tag) = ([0u8; 4], [0u8; 2]);
+    assert_eq!(core.table_read(h, FIRST as u32, 0, &mut word), 0);
+    assert_eq!(core.table_read(h, FIRST as u32, 1, &mut tag), 0);
+    assert_eq!((word, tag), (0x1000u32.to_be_bytes(), [7, 7]));
+    assert_eq!(
+        core.table_read(h, FIRST as u32, 1, &mut word),
+        E_RANGE,
+        "longer than the column"
+    );
+    assert_eq!(core.table_read(h, FIRST as u32, 2, &mut tag), E_RANGE);
+    assert_eq!(core.table_read(h, 1, 0, &mut word), E_RANGE);
     assert_eq!(core.table_release(h, FIRST as u32), 0);
+    // a vacated row reads as the vacant value
+    assert_eq!(core.table_read(h, FIRST as u32, 0, &mut word), 0);
+    assert_eq!(word, [0xee; 4]);
     assert_eq!(core.table_consumer(h, FIRST as u32), 0);
 }
 

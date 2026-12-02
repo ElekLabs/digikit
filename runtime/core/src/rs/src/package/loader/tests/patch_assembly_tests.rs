@@ -58,7 +58,7 @@ fn a_service_with_a_patch_installs_it_and_the_firmware_is_stock_after_the_unload
             crate::package::boot_idx::set(u32::MAX);
             assert_eq!(bytes_at(&l, site, 2), stock);
 
-            // a boot, as `Rt::boot_with` runs it: no task has run yet, so the installer does not wait for them
+            // a boot, as `Rt::boot` runs it: no task has run yet, so the installer does not wait for them
             l.set_phase(PhaseKind::Boot);
             let report = pm.boot(&[user]).unwrap();
             l.set_phase(PhaseKind::Closed);

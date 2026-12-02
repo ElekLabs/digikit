@@ -43,6 +43,7 @@ fn facts() -> fxpage::DeviceFacts {
 fn core_for() -> FakeCore {
     let mut core = FakeCore::new();
     core.set_rows_blocks(&[(2, 40, 8 * MAX_FX as u32, 0x75), (3, 90, 2, 0x75)]);
+    core.place_param_blocks(dkrt_svc_rows::param_blocks);
     core
 }
 

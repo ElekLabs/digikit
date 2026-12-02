@@ -162,3 +162,38 @@ fn a_bad_call_writes_nothing_and_changes_no_row() {
     assert_eq!(t.park(&mut w, at(0), &row(0, 0)), Err(TableError::NotLive));
     assert_eq!(t.release(&mut w, at(0)), Err(TableError::NotLive));
 }
+
+#[test]
+fn read_gives_a_column_back_through_the_table_a_free_row_as_its_vacant_value() {
+    let (mut t, mut w, _) = setup(Readers::UI);
+    t.add(&mut w, OWNER, A, 1, &row(0x1234_5678, 7)).unwrap();
+    let mut word = [0u8; 4];
+    t.read(&w, at(0), 0, &mut word).unwrap();
+    assert_eq!(word, 0x1234_5678u32.to_be_bytes());
+    let mut tag = [0u8; 2];
+    t.read(&w, at(0), 1, &mut tag).unwrap();
+    assert_eq!(tag, row(0, 7)[4..]);
+    // a prefix of a column is read too
+    let mut first = [0u8; 2];
+    t.read(&w, at(0), 0, &mut first).unwrap();
+    assert_eq!(first, [0x12, 0x34]);
+    // a free row reads as the vacant value, a vacated one too
+    t.read(&w, at(1), 0, &mut word).unwrap();
+    assert_eq!(word, [0xee; 4]);
+    t.vacate_consumer(&mut w, A);
+    t.read(&w, at(0), 0, &mut word).unwrap();
+    assert_eq!(word, [0xee; 4]);
+}
+
+#[test]
+fn read_refuses_a_row_outside_the_table_a_missing_column_and_a_buffer_longer_than_the_column() {
+    let (t, w, _) = setup(Readers::UI);
+    let mut word = [0u8; 4];
+    assert_eq!(
+        t.read(&w, RowId(FIRST + ROWS), 0, &mut word),
+        Err(TableError::Range)
+    );
+    assert_eq!(t.read(&w, at(0), 2, &mut word), Err(TableError::Column));
+    assert_eq!(t.read(&w, at(0), 0, &mut [0u8; 5]), Err(TableError::Size));
+    assert_eq!(word, [0; 4], "nothing was read");
+}

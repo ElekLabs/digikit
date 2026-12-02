@@ -15,6 +15,7 @@ mod boot_effects_assembly_tests;
 mod check;
 mod commit;
 mod dsp_provider_tests;
+mod fit_check;
 mod golden;
 mod host_boot_env;
 mod host_ops;
@@ -43,7 +44,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 }
 
 /// The package manager over `l` with the records `active` taken as up, as `lifecycle::test_up` does for the cleanup tests (the single-record steps loaded them): the live job's steps
-/// (`Rt::unload`, `reload_load_with`, `live_load_with`) then run through the manager and its seams, which are the production take-down and load.
+/// (`Rt::unload`, `reload_load`, `live_load`) then run through the manager and its seams, which are the production take-down and load.
 unsafe fn adopt(
     l: &mut Fake,
     active: &[usize],
@@ -735,29 +736,8 @@ unsafe fn boot_selection(
     crate::boot::info().count = paths.len() as u32;
     crate::boot::states().begin();
     let mut rt = Box::new(crate::package::lifecycle::Rt::new(l as *mut Fake));
-    rt.boot_with(&rec, &wide_caps());
+    rt.boot(&rec);
     rt
-}
-
-/// A capacity with room for everything the tests take.
-fn wide_caps() -> Vec<DkrtCap> {
-    use dkrt_sdk::proto::*;
-    [
-        CAPK_MODULES,
-        CAPK_SELECTION,
-        CAPK_MACHINE_ROWS,
-        CAPK_PARAM_ROWS,
-        CAPK_PAGE_ROWS,
-        CAPK_ARENA,
-    ]
-    .iter()
-    .map(|k| DkrtCap {
-        kind: *k as u32,
-        limit: 1 << 20,
-        used: 0,
-        largest: 1 << 20,
-    })
-    .collect()
 }
 
 const SVC_PATH: &[u8] = b"services/svc-test.dks";
@@ -873,7 +853,17 @@ const PATH_B: &[u8] = b"mods/b.dkm\0";
 
 /// A module file named `name` with a tick at image offset 8 and the machine keys `keys` in its header table.
 fn keyed_file(name: u8, keys: &[u32]) -> Vec<u8> {
-    use dkheader::{write_table, Table};
+    claiming_file(name, keys, 0)
+}
+
+/// `keyed_file` that also claims `arena` bytes of the core arena pool in its `USES` entry (none for 0).
+fn claiming_file(name: u8, keys: &[u32], arena: u32) -> Vec<u8> {
+    use dkheader::{write_table, Claim, Table};
+    let claims = [Claim {
+        owner: dkrt_abi::plan::CORE,
+        resource: dkrt_abi::plan::POOL_ARENA,
+        count: arena,
+    }];
     let mut v = module_file();
     v.truncate(v.len() - 8);
     let t = Table {
@@ -882,6 +872,7 @@ fn keyed_file(name: u8, keys: &[u32]) -> Vec<u8> {
             dkheader::KIND_MACHINE,
             keys,
         )],
+        claims: if arena == 0 { &[] } else { &claims },
         ..Default::default()
     };
     let at = v.len();
@@ -914,12 +905,6 @@ unsafe fn live_a() -> Fake {
     booted(&mut l, 0, PATH);
     l.phase = Phase::Closed;
     l
-}
-
-fn wide() -> Vec<DkrtCap> {
-    let mut c = wide_caps();
-    live_caps(&mut c, (0, 0));
-    c
 }
 
 unsafe extern "C" fn noop_cmd(_: u32, _: u32, _: *const u8, _: u32, _: *mut u8) -> i32 {

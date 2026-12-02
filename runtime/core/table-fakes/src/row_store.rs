@@ -114,6 +114,17 @@ impl RowWriter for FakeRows {
         self.log.push(Write::Vacate { row });
     }
 
+    fn read(&self, d: &TableDesc, row: u16, column: u8, out: &mut [u8]) -> Result<(), TableError> {
+        if column >= d.columns() {
+            return Err(TableError::Column);
+        }
+        if out.len() > d.stride(column) as usize {
+            return Err(TableError::Size);
+        }
+        out.copy_from_slice(&self.column(d, row, column)[..out.len()]);
+        Ok(())
+    }
+
     fn settled(&mut self, d: &TableDesc, row: u16) -> bool {
         match self.unsettled.get_mut(&(d.name(), row)) {
             Some(n) if *n > 0 => {

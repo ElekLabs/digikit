@@ -178,7 +178,7 @@ fn device_file(dev: &str) -> toml::Table {
 
 /// What each device's image carries, from its device file: the rows of the platform tables are `[limits]` (`key_subscribers`, `machine_type_rows`, `lfo_waves`, `page_rows`, `send_rows`),
 /// the machine parameter rows are `[limits] param_rows` or the `[rows] reservation` of a device that reserves its own, and a table of a count of zero is not built. The effects'
-/// parameter rows (`param_rows.fx`) are a block of the parameter table of a device that has send rows: the count is the module's, so only its presence is expected.
+/// parameter rows (`fx_param_rows`) are a block of the parameter table of a device that has send rows: the count is the module's, so only its presence is expected.
 fn expected(dev: &str) -> Vec<(&'static str, Option<u32>)> {
     let file = device_file(dev);
     let limits = file["limits"].as_table().unwrap();
@@ -193,19 +193,19 @@ fn expected(dev: &str) -> Vec<(&'static str, Option<u32>)> {
     let mut want = vec![
         ("key_subscribers", Some(limit("key_subscribers"))),
         ("machine_types", Some(limit("machine_type_rows"))),
-        ("param_rows.machine", Some(machine_params)),
+        ("machine_param_rows", Some(machine_params)),
     ];
     for (name, rows) in [
         ("lfo_waves", limit("lfo_waves")),
         ("page_rows", limit("page_rows")),
-        ("param_rows.send", limit("send_rows")),
+        ("send_param_rows", limit("send_rows")),
     ] {
         if rows > 0 {
             want.push((name, Some(rows)));
         }
     }
     if limit("send_rows") > 0 {
-        want.push(("param_rows.fx", None));
+        want.push(("fx_param_rows", None));
     }
     want
 }
@@ -371,5 +371,49 @@ fn the_vacant_row_of_machine_types_is_a_gap_row_of_the_registry() {
         };
         assert_eq!(word(O_CLONE), 0, "{dev}: a clone of type 0");
         assert_eq!(word(O_POS), 0xffff_ffff, "{dev}: not in the machine list");
+    }
+}
+
+/// The boot values of the registry rows of `machine_types` (`core/rows`: `[registry.gap]` and the `position` default of the fields): the stock gap row (the vacant row, one before the
+/// first run-time type) has position `0xffffffff`; the reserved rows (`machine_rows`, or the device's own `[rows] reservation`) have position `0xff`, their place in the list left to the
+/// registry's `order`; the rows behind them are gap rows again. Every one of them, the vacated rows of the list included, has the gap row's pointer at the empty string as its name word,
+/// which the machines list reads a byte through (`Registry::list`), never zero.
+#[test]
+fn the_boot_rows_of_machine_types_have_the_gap_position_and_the_reserved_position_and_one_empty_name(
+) {
+    const O_POS: u32 = 48;
+    const O_NAME: u32 = 56;
+    for dev in built_devices() {
+        let dev = dev.as_str();
+        let Some(tables) = tables_of(dev) else {
+            continue;
+        };
+        let file = device_file(dev);
+        let reserved = file
+            .get("rows")
+            .and_then(|r| r.get("reservation"))
+            .and_then(|r| r.get("machine_rows"))
+            .and_then(|v| v.as_integer())
+            .unwrap_or_else(|| file["limits"]["machine_rows"].as_integer().unwrap())
+            as i64;
+        let t = tables.iter().find(|t| t.name == "machine_types").unwrap();
+        let rows = &t.columns[0];
+        let row_word = |r: i64, off: u32| {
+            let at = (rows.base as i64 + r * rows.stride as i64 - rows.span_addr as i64) as usize
+                + off as usize;
+            u32::from_be_bytes(rows.span[at..at + 4].try_into().unwrap())
+        };
+        assert_eq!(row_word(-1, O_POS), 0xffff_ffff, "{dev}: the stock gap row");
+        let empty = row_word(-1, O_NAME);
+        assert_ne!(empty, 0, "{dev}: the gap row names the empty string");
+        for r in 0..i64::from(t.capacity) {
+            let pos = if r < reserved { 0xff } else { 0xffff_ffff };
+            assert_eq!(
+                row_word(r, O_POS),
+                pos,
+                "{dev}: row {r} of {reserved} reserved"
+            );
+            assert_eq!(row_word(r, O_NAME), empty, "{dev}: row {r} is unnamed");
+        }
     }
 }

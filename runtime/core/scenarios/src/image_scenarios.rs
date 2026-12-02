@@ -51,8 +51,75 @@ fn a_machine_row_of_the_flashed_descriptor_is_free_at_once_when_its_module_goes_
         for pass in 1..=desc.grace() as u32 {
             core.tables().clock().pass(1);
             let freed = core.tables().sweep();
-            assert_eq!(freed, (pass == desc.grace() as u32) as u32, "{device}: pass {pass}");
+            assert_eq!(
+                freed,
+                (pass == desc.grace() as u32) as u32,
+                "{device}: pass {pass}"
+            );
         }
         assert_eq!(core.tables().quiet(SERVICE), Quiet::Yes);
+    }
+}
+
+/// The reload of a machine module on the flashed `machine_types` descriptor of each built image: the type number of the machine stays (the service parks the row of the stopped copy as a
+/// held placeholder, the new copy takes the same row back with no vacant state between), a plain stop leaves the row at its boot value at once, and a stop of the service
+/// rewrites what it holds. The service reads its rows back through the table (`table_read`).
+#[test]
+fn a_machine_type_keeps_its_number_over_a_module_reload_and_the_rows_are_the_boot_values_after_the_stops(
+) {
+    use dkrt_table_fakes::Write;
+    for device in built_devices() {
+        let Some(desc) = descriptor(&device, "machine_types") else {
+            continue;
+        };
+        let (core, h) = open(desc);
+        let width: usize = (0..desc.columns()).map(|c| desc.stride(c) as usize).sum();
+        let (loaded, placeholder, again) =
+            (vec![0x11; width], vec![0x22; width], vec![0x33; width]);
+        let (at, key) = (desc.first() as u32 + 3, 0x7e57);
+        let first_column = |core: &FakeCore, row: u32| {
+            let mut b = vec![0u8; desc.stride(0) as usize];
+            assert_eq!(core.table_read(h, row, 0, &mut b), 0, "{device}: read");
+            b
+        };
+        // the module's machine is in its row
+        assert_eq!(core.table_add_at(h, at, MODULE.0 + 1, key, &loaded), 0);
+        assert_eq!(first_column(&core, at), vec![0x11; desc.stride(0) as usize]);
+        // the module reloads: the service keeps the number as its own row, the stop of the old copy leaves it alone
+        assert_eq!(core.table_park(h, at, &placeholder), 0);
+        assert_eq!(
+            core.tables().vacate(MODULE, false),
+            0,
+            "{device}: nothing leased is left"
+        );
+        assert_eq!(core.table_consumer(h, at), 0);
+        assert_eq!(
+            core.table_row(h, key),
+            at as i32,
+            "{device}: the number stays"
+        );
+        assert_eq!(first_column(&core, at), vec![0x22; desc.stride(0) as usize]);
+        // the new copy takes the same row: no row is vacated between
+        core.tables().writer_mut().clear_log();
+        let new = PackageId(1);
+        assert_eq!(core.table_add_at(h, at, new.0 + 1, key, &again), 0);
+        assert!(
+            !core
+                .tables()
+                .writer()
+                .log()
+                .iter()
+                .any(|w| matches!(w, Write::Vacate { .. })),
+            "{device}: the row is never in the vacant state while the number changes hands"
+        );
+        assert_eq!(first_column(&core, at), vec![0x33; desc.stride(0) as usize]);
+        // a plain stop of the module: the row holds its boot value at once and is free (the fake's vacant byte)
+        assert_eq!(core.tables().vacate(new, false), 1);
+        assert_eq!(first_column(&core, at), vec![0xee; desc.stride(0) as usize]);
+        assert_eq!(core.table_row(h, key), E_NOT_FOUND);
+        // an absent module's number is held again; the service's stop rewrites the held row at once
+        assert_eq!(core.table_hold(h, at, key, &placeholder), 0);
+        assert_eq!(core.tables().vacate(SERVICE, true), 1);
+        assert_eq!(first_column(&core, at), vec![0xee; desc.stride(0) as usize]);
     }
 }

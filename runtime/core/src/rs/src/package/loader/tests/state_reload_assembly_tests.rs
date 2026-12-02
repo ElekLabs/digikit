@@ -63,7 +63,7 @@ unsafe fn booted(dev: Dev, image: &Image, file: Vec<u8>) -> Box<Case<'_>> {
     });
     core::ptr::write(&mut case.rt, Rt::new(&mut case.l as *mut _));
     let rec = boot_record(&[LOCAL_PING_USER.leaf]);
-    case.rt.boot_with(&rec, &capacity(&case.l.p));
+    case.rt.boot(&rec);
     assert!(
         case.rt.manager().unwrap().live().contains(id(MAX_MODULES)),
         "{}",
@@ -91,7 +91,7 @@ fn a_closure_reload_keeps_the_count_and_logs_it_as_carried() {
             let mut c = booted(dev, &image, local_ping_v2(dev));
             watch();
             assert_eq!(
-                c.rt.reload_closure_with(MAX_MODULES, c.path.as_ptr(), &live_cap(&c.l)),
+                c.rt.reload_closure(MAX_MODULES, c.path.as_ptr()),
                 dkrt_sdk::OK,
                 "{}",
                 c.dev
@@ -130,7 +130,7 @@ fn a_new_copy_whose_range_excludes_the_old_layout_starts_from_import_none_and_lo
             c.l.m.state_beyond = true;
             watch();
             assert_eq!(
-                c.rt.reload_closure_with(MAX_MODULES, c.path.as_ptr(), &live_cap(&c.l)),
+                c.rt.reload_closure(MAX_MODULES, c.path.as_ptr()),
                 dkrt_sdk::OK,
                 "{}",
                 c.dev
@@ -165,7 +165,7 @@ fn a_carry_that_finds_no_room_refuses_the_reload_and_changes_nothing() {
             c.l.m.fail_alloc = Some(c.l.m.allocs + 1);
             watch();
             assert_eq!(
-                c.rt.reload_closure_with(MAX_MODULES, c.path.as_ptr(), &live_cap(&c.l)),
+                c.rt.reload_closure(MAX_MODULES, c.path.as_ptr()),
                 dkrt_sdk::E_NOMEM,
                 "{}",
                 c.dev
@@ -197,7 +197,7 @@ fn a_carry_that_finds_no_room_refuses_the_reload_and_changes_nothing() {
             // the same reload goes through once memory is there again
             c.l.m.fail_alloc = None;
             assert_eq!(
-                c.rt.reload_closure_with(MAX_MODULES, c.path.as_ptr(), &live_cap(&c.l)),
+                c.rt.reload_closure(MAX_MODULES, c.path.as_ptr()),
                 dkrt_sdk::OK,
                 "{}",
                 c.dev
@@ -234,7 +234,7 @@ fn the_check_of_a_reload_of_the_packed_project_file_is_no_longer_refused_for_the
             });
             core::ptr::write(&mut case.rt, Rt::new(&mut case.l as *mut _));
             let rec = boot_record(&[PROJECT_USER.leaf]);
-            case.rt.boot_with(&rec, &capacity(&case.l.p));
+            case.rt.boot(&rec);
             assert!(
                 case.rt.manager().unwrap().live().contains(id(MAX_MODULES)),
                 "{}: the project file is up",

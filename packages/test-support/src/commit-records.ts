@@ -45,6 +45,21 @@ export function decodeCommitEvent(event: LogEvent): CommitEvent {
   };
 }
 
+/** The rows the effects of a module take, from its `MODULE_FX_ROWS` event (log kind 69): [index, param_rows, send_rows]. */
+export interface FxRowsEvent {
+  index: number;
+  /** Rows for the knobs of the effects' pages and one MIX row each (`fx.param_rows`). */
+  paramRows: number;
+  /** Rows for the send knobs of the effects that may run on a send bus (`fx.send_rows`). */
+  sendRows: number;
+}
+
+/** The one place that knows how `MODULE_FX_ROWS` packs its fields into the five log arguments. The fx service logs it once per module that declares an effect with a page. */
+export function decodeFxRowsEvent(event: LogEvent): FxRowsEvent {
+  const [index, paramRows, sendRows] = event.args as [number, number, number, number, number];
+  return { index, paramRows, sendRows };
+}
+
 /** `size` bytes of guest memory at `addr` (a multiple of 4), from longword reads, big-endian as the guest holds them. */
 export async function readBlock(
   peek: (addr: number) => Promise<number | null>,
