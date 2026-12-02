@@ -19,6 +19,15 @@ cardRigs('events', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS], hold: t
     await h.boot(card);
     await h.ready();
     const { session } = h.runtime;
+
+    // the guest's log comes first: the protocol answers on the boot the rig made
+    const log = await h.usb(h.runtime, (dk) => dk.readLog());
+    expect(log[0]?.kind, 'the log opens with BOOT_START').toBe(LOG_KIND.BOOT_START);
+    expect(log[0]?.seq).toBe(1);
+    const seqs = log.map((e) => e.seq);
+    expect(seqs, 'sequence numbers increase').toEqual(seqs.toSorted((a, b) => a - b));
+    const first = log.findIndex((e) => e.kind === LOG_KIND.UI_FIRST);
+    expect(first, 'UI_FIRST follows').toBeGreaterThan(0);
     const pushed = async (start: 'cold' | 'snapshot') => {
       session.client.drainEvents();
       await reach(session, card, start);
@@ -34,12 +43,5 @@ cardRigs('events', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS], hold: t
     );
     expect(await pushed('snapshot'), 'a restore pushes the same').toEqual(['session.changed', 'firmware.loaded']);
 
-    const log = await h.usb(h.runtime, (dk) => dk.readLog());
-    expect(log[0]?.kind, 'the log opens with BOOT_START').toBe(LOG_KIND.BOOT_START);
-    expect(log[0]?.seq).toBe(1);
-    const seqs = log.map((e) => e.seq);
-    expect(seqs, 'sequence numbers increase').toEqual(seqs.toSorted((a, b) => a - b));
-    const first = log.findIndex((e) => e.kind === LOG_KIND.UI_FIRST);
-    expect(first, 'UI_FIRST follows').toBeGreaterThan(0);
   }, 900_000);
 });

@@ -28,6 +28,7 @@ cardRigs('input injection', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS]
     const pressed = async (start: 'cold' | 'snapshot') => {
       await reach(session, card, start);
       const before = await session.frameHash();
+      await run(session, 1_000_000); // the clock counts from the load: step so that a count lies in the past
       const elapsed = Number((await session.status()).elapsed);
       await expect(rpc(session, 'input.button', { code: PLAY, down: true, at_instr: elapsed - 1 })).rejects.toThrow(
         /in the past/,
