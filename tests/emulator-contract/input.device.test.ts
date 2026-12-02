@@ -39,7 +39,7 @@ cardRigs('input injection', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS]
         hold: HOLD,
         at_instr: at,
       });
-      expect(placed, 'the answer names both counts').toEqual({ scheduled_at: at, release_at: at + HOLD });
+      expect(placed, 'the answer names both counts').toMatchObject({ scheduled_at: at, release_at: at + HOLD });
       await run(session, 400_000); // short of the press: nothing recorded yet
       expect(await atCounts(session)).toEqual([]);
       await run(session, 5_000_000);

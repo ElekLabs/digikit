@@ -13,9 +13,13 @@ import { cardOverlay, linkCard } from '@digi/regression/runtime/write-safety.ts'
 /** One emulated second of the ColdFire (130 M instructions at the base rate): the run after the ready point that the comparisons make. */
 export const SECOND = 130_000_000;
 
-/** A card of its own on a blank module store (no modules, no selection), in the run directory of the rig's daemon. */
-export async function ownCard(h: CardRig, name = 'contract-card'): Promise<string> {
-  const base = await h.card({ modules: [], selection: [], stableBlocks: 300 });
+/** A card of its own on a module store with the spec's modules (default none), in the run directory of the rig's daemon. */
+export async function ownCard(
+  h: CardRig,
+  name = 'contract-card',
+  spec: { modules: { name: string; file: string }[]; selection: string[] } = { modules: [], selection: [] },
+): Promise<string> {
+  const base = await h.card({ ...spec, stableBlocks: 300 });
   return linkCard(base, path.join(h.runtime.session.runDir, name), cardOverlay(base));
 }
 

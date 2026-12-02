@@ -36,7 +36,9 @@
           "events.device.test.ts"
         ],
         "dsp": "zero",
-        "modules": [],
+        "modules": [
+          "digikit/debug"
+        ],
         "plusdrive": true,
         "firmwareOnly": "the runtime's boot log read over the emulated USB opens with BOOT_START and reaches UI_FIRST in sequence order, beside the events the daemon pushes for a load"
       },

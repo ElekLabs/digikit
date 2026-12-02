@@ -3,6 +3,7 @@ import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
+import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { ownCard, reach } from './ready-pair.ts';
 
 /**
@@ -15,7 +16,9 @@ const KINDS = ['session.changed', 'firmware.loaded', 'cpu.reset'];
 
 cardRigs('events', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS], hold: true }, (h) => {
   test('a load pushes its events in order and the boot log opens with BOOT_START', async () => {
-    const card = await ownCard(h);
+    // the debug module is what answers the log commands
+    const debug = h.mod(DEBUG_MODULE);
+    const card = await ownCard(h, 'contract-card', { modules: [debug], selection: [debug.name] });
     await h.boot(card);
     await h.ready();
     const { session } = h.runtime;
