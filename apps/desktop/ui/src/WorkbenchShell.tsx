@@ -499,6 +499,7 @@ export default function WorkbenchShell(
       host: workspaceHost,
       pickFirmware: (start) => props.host.emu.pickSyx(start),
       firmware,
+      jobs: app.jobs,
       workspaces,
       selectEmulator: () => app.target.selectTarget({ kind: 'emulator' }),
       selectTarget: app.target.selectTarget,

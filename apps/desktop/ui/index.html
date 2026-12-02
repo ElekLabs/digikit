@@ -5,9 +5,41 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <title>digikit</title>
+    <style>
+      /* The first paint, before any script runs: the default theme's ground and the wordmark. The same classes are the app's loading screen. */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #100f15;
+      }
+      .boot {
+        display: grid;
+        place-items: center;
+        height: 100%;
+        background: #100f15;
+      }
+      .boot-mark {
+        font:
+          600 28px/1 'Archivo Variable',
+          'Helvetica Neue',
+          Arial,
+          sans-serif;
+        letter-spacing: 0.04em;
+        color: #8d86a6;
+      }
+      .boot-error {
+        margin: 1rem;
+        white-space: pre-wrap;
+        font: 14px monospace;
+        color: #ff6b6b;
+      }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="boot"><span class="boot-mark">digikit</span></div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

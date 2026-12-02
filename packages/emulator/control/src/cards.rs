@@ -148,6 +148,22 @@ pub fn card_key(device: &str, syx: &[u8], dir: &Path, files: &[String]) -> Resul
 pub struct CardInfo {
     pub samples: Vec<String>,
     pub image_bytes_written: u64,
+    /// The image's content identity, hashed from the written ranges alone (the image is mostly holes: hashing the 4 GB file takes
+    /// seconds to tens of seconds). Equal builds give equal identities; it is not the SHA-256 of the file.
+    pub identity: String,
+}
+
+/// SHA-256 over the logical length and the written ranges (offset, length, bytes) of `image`: the hole bytes are never read.
+pub fn image_identity(image: &plusdrive_format::SparseImage) -> String {
+    let mut hash = Sha256::new();
+    hash.update(b"sparse-image-v1\0");
+    hash.update(image.logical_len().to_le_bytes());
+    for (offset, data) in image.ranges() {
+        hash.update(offset.to_le_bytes());
+        hash.update((data.len() as u64).to_le_bytes());
+        hash.update(data);
+    }
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Build the seeded image of the folder `dir` and write it to `image` (through a `.part` file, so a crash never
@@ -179,6 +195,7 @@ pub fn build_card(
         seed.as_ref().map(Dt2Seed::seed),
     )
     .map_err(|e| format!("card image: {e:?}"))?;
+    let identity = image_identity(&built.image);
     let written = write_image_file(&built.image, image)?;
     Ok(CardInfo {
         samples: built
@@ -187,6 +204,7 @@ pub fn build_card(
             .map(|file| file.file_name.clone())
             .collect(),
         image_bytes_written: written,
+        identity,
     })
 }
 
@@ -355,6 +373,25 @@ mod tests {
             [".mmcfs/projects/0000.bin", "digikit/modules/m.dkm"]
         );
         assert!(device_files("nope", &dir).is_err());
+    }
+
+    #[test]
+    fn a_build_names_its_image_by_its_written_ranges() {
+        let dir = scratch("identity");
+        fs::create_dir_all(dir.join("digikit/modules")).unwrap();
+        fs::write(dir.join("digikit/modules/m.dkm"), b"module one").unwrap();
+        let build = |name: &str| {
+            let image = dir.join(name);
+            build_card("dn2", b"", &dir, &image, |_, _| {}).unwrap()
+        };
+        let first = build("a.img");
+        assert_eq!(
+            first.identity,
+            build("b.img").identity,
+            "equal folders, equal identity"
+        );
+        fs::write(dir.join("digikit/modules/m.dkm"), b"module two").unwrap();
+        assert_ne!(first.identity, build("c.img").identity);
     }
 
     /// With the DT2 1.17 .syx (`DT2_SYX`, or the one in `firmware/`): a plus_drive-style folder (three WAVs, a

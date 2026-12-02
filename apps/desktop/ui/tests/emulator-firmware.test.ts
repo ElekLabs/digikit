@@ -836,6 +836,7 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
       host,
       firmware,
       workspaces,
+      jobs: mounted.jobs,
       pickFirmware: async () => path,
       selectEmulator: async () => {},
       selectTarget: async () => {},

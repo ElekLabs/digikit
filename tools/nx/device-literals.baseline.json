@@ -204,7 +204,7 @@
   "packages/emulator/card/tests/card.rs": 2,
   "packages/emulator/coldfire/src/decode_gen.rs": 1,
   "packages/emulator/control/Cargo.toml": 1,
-  "packages/emulator/control/src/cards.rs": 36,
+  "packages/emulator/control/src/cards.rs": 37,
   "packages/emulator/control/src/cli.rs": 1,
   "packages/emulator/control/src/controller.rs": 38,
   "packages/emulator/control/src/controller/checkpoint.rs": 1,

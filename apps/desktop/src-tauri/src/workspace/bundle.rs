@@ -271,7 +271,9 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWo
             .as_deref()
             .filter(|p| p.is_dir())
             .ok_or("choose a +Drive folder")?;
-        build_card(&doc.firmware.device, &firmware_bytes, dir, &base, |_, _| {})?;
+        // the image's identity comes from the builder's ranges: the 4 GB file is never read back
+        let info = build_card(&doc.firmware.device, &firmware_bytes, dir, &base, |_, _| {})?;
+        doc.base_sha256 = Some(info.identity);
     } else {
         let card = match input.source.as_str() {
             "live" => working.path()?,

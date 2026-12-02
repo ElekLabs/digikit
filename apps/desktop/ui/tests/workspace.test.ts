@@ -6,6 +6,8 @@ import { createRoot, createSignal } from 'solid-js';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createWorkspace } from '../src/workspace';
 import { createWorkspaces } from '../src/workspaces';
+import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
+import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
 import type { WorkspaceBoot } from '../src/emulator/firmware';
 
 function document(root = '/workspaces/demo', name = 'Demo'): SavedWorkspace {
@@ -85,6 +87,8 @@ function setup(
   const selectTarget = vi.fn(async () => {});
   const [target, setTarget] = createSignal<Target>({ kind: 'emulator' });
   const [deviceId, setDeviceId] = createSignal<string | undefined>(undefined);
+  const log: JobLogLine[] = [];
+  const jobs = createJobs((line) => log.push(line));
   const workspace = createRoot((dispose) => {
     onTestFinished(dispose);
     return createWorkspace({
@@ -92,6 +96,7 @@ function setup(
       host,
       firmware,
       workspaces,
+      jobs,
       selectTarget,
       openCapture,
       confirm,
@@ -106,6 +111,8 @@ function setup(
     workspace,
     host,
     firmware,
+    log,
+    jobs,
     openCapture,
     confirm,
     storage,
@@ -530,4 +537,29 @@ test("dropping the resume record of the open workspace is the host's and the wor
   await firmware.bootWorkspace.mock.calls[0]![0].dropResume!();
   expect(host.clearResume).toHaveBeenCalledExactlyOnceWith('/workspaces/demo');
   expect(workspace.saved()?.document.resume).toBeUndefined();
+});
+
+test('Choose file is one job from the first moment: its steps show in order, a slow step already shows', async () => {
+  const { workspace, host, firmware, jobs, log } = setup();
+  const created = slot();
+  let finish!: (value: SavedWorkspace) => void;
+  host.createUnsaved.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  host.mount.mockResolvedValue([created, '/private/card.img']);
+  const done = workspace.newFromFirmware({ path: '/fw/Chosen_OS1.syx' });
+  await vi.waitFor(() => expect(jobs.currentJob()?.detail).toBe('Creating workspace and building its card…'));
+  expect(jobs.currentJob()?.label).toBe('Opening Chosen_OS1.syx');
+  finish(created);
+  await done;
+  const steps = log.map((line) => line.text).filter((text) => !text.endsWith(' s'));
+  expect(steps).toEqual([
+    'Opening Chosen_OS1.syx',
+    'Checking the current workspace…',
+    'Creating workspace and building its card…',
+    'Closing the previous workspace…',
+    'Mounting card…',
+    'Loading firmware.syx…',
+  ]);
+  expect(log.filter((line) => line.text.endsWith(' s'))).toHaveLength(5);
+  expect(firmware.bootWorkspace).toHaveBeenCalledOnce();
+  expect(jobs.currentJob()).toBeUndefined();
 });

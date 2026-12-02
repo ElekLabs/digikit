@@ -1,5 +1,6 @@
 import { createAnalyzerWorkers } from './workers';
 import { createAppearance } from './appearance';
+import { ErrorBoundary, Show, Suspense, createResource } from 'solid-js';
 import { render } from 'solid-js/web';
 import '@fontsource-variable/archivo/wdth.css';
 import '@fontsource/jetbrains-mono/400.css';
@@ -41,28 +42,64 @@ import './tooltip.css';
 import WorkbenchShell, { type WorkbenchShellOptions } from './WorkbenchShell';
 import type { DesktopApps } from './desktop-app';
 import type { Host } from '@digi/workbench-core/host/host.ts';
+import type { WorkbenchEnvironment } from './workbench-environment';
 import { installNativeFeel } from './native';
 import { installTooltips } from './tooltip';
 import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
 
-export function mountWorkbench(host: Host, apps: DesktopApps, options: WorkbenchShellOptions = {}) {
+/**
+ * Mounts at once and resolves the environment (the edition is asked of the host first, so nothing boots before the lists are known)
+ * behind a loading screen. A failed start shows its error in the window.
+ */
+export function mountWorkbench(createEnvironment: () => Promise<WorkbenchEnvironment>) {
+  const container = document.getElementById('app')!;
+  // the page's own first paint (index.html) hands over to the same screen in one step
+  container.replaceChildren();
+  render(() => {
+    const [environment] = createResource(createEnvironment);
+    return (
+      <ErrorBoundary fallback={(error) => <StartupError error={error} />}>
+        <Suspense fallback={<LoadingScreen />}>
+          <Show when={environment()} keyed>
+            {({ host, apps, options }) => <Booted host={host} apps={apps} options={options} />}
+          </Show>
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }, container);
+}
+
+function LoadingScreen() {
+  return (
+    <div class="boot" role="status" aria-label="Starting digikit">
+      <span class="boot-mark">digikit</span>
+    </div>
+  );
+}
+
+function StartupError(props: { error: unknown }) {
+  const text = () => (props.error instanceof Error ? (props.error.stack ?? props.error.message) : String(props.error));
+  return (
+    <pre role="alert" class="boot-error">
+      {`Workbench could not start.\n\n${text()}`}
+    </pre>
+  );
+}
+
+function Booted(props: { host: Host; apps: DesktopApps; options?: WorkbenchShellOptions }) {
   const analyzerWorkers = createAnalyzerWorkers();
-  const appearance = createAppearance(apps.app.storage, document.documentElement);
+  const appearance = createAppearance(props.apps.app.storage, document.documentElement);
   installNativeFeel();
   installTooltips();
-
-  render(
-    () => (
-      <AppProvider app={apps.app} firmware={apps.firmware}>
-        <WorkbenchShell
-          {...options}
-          appearance={appearance}
-          host={host}
-          analyzerWorkers={analyzerWorkers}
-          tools={apps}
-        />
-      </AppProvider>
-    ),
-    document.getElementById('app')!,
+  return (
+    <AppProvider app={props.apps.app} firmware={props.apps.firmware}>
+      <WorkbenchShell
+        {...props.options}
+        appearance={appearance}
+        host={props.host}
+        analyzerWorkers={analyzerWorkers}
+        tools={props.apps}
+      />
+    </AppProvider>
   );
 }
