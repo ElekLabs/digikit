@@ -16,6 +16,7 @@ mod guard;
 #[cfg(not(feature = "peer-audio"))]
 mod hooks;
 pub mod native;
+mod page_click;
 
 #[cfg(not(feature = "peer-audio"))]
 dkrt_svc_rt::service!(
@@ -37,8 +38,8 @@ dkrt_svc_rt::service!(
         ("cf.machine.hook.list.getter", hooks::mf_list_getter),
         ("cf.page.hook.source_draw", hooks::mf_draw_hook),
         ("cf.page.hook.source_code", hooks::mf_code_hook),
-        ("cf.page.hook.source_key", hooks::mf_key_hook),
-        ("cf.page.hook.source_turn", hooks::mf_turn_hook),
+        ("cf.page.hook.source_key", page_click::mf_key_hook),
+        ("cf.page.hook.source_turn", page_click::mf_turn_hook),
     ],
     fills = [],
     patches = [],
@@ -52,7 +53,11 @@ dkrt_svc_rt::service!(
     "machines",
     &KINDS_MACHINES,
     parts = [Records, Processor, Tick, Describe],
-    hooks = [],
+    hooks = [
+        ("cf.page.hook.source_key", page_click::mf_key_hook),
+        ("cf.page.hook.source_turn", page_click::mf_turn_hook),
+    ],
     fills = [],
-    exports = gen_exports::exports()
+    exports = gen_exports::exports(),
+    tick = fw::tick
 );

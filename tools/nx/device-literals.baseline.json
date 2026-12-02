@@ -611,6 +611,7 @@
   "services/lfo/dks/module.toml": 4,
   "services/lfo/tests/records.rs": 1,
   "services/machines/dks/module.toml": 7,
+  "services/machines/dks/src/hooks-click.s": 1,
   "services/machines/dks/src/hooks.rs": 6,
   "services/machines/dks/tests/image.rs": 6,
   "services/machines/src/assign.rs": 1,

@@ -29,11 +29,9 @@ macro_rules! entries {
 }
 
 entries! {
-    // both devices: the machine page's draw, code, key and turn (the stock tail is bound per firmware)
+    // both devices: the machine page's draw and code (the stock tail is bound per firmware); the key and turn are `page_click.rs`
     mf_draw_hook,
     mf_code_hook,
-    mf_key_hook,
-    mf_turn_hook,
     // both devices: the machine list getter
     mf_list_getter,
     // Digitakt II
