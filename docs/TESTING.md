@@ -670,6 +670,12 @@ Plain `pnpm nx:pilot run ...` and every gate tier read and write the cache when 
 and sets the Nx variables only when the server answers.
 The store has a 14-day TTL swept daily and no size cap.
 
+The server always starts from the main worktree (the parent of the common git dir) with that checkout's `node_modules`, whichever lane
+launches it first, so removing a lane never takes the server down. `node tools/nx/remote-cache.mjs status` prints the script the running
+server was started from and warns when it is not the main worktree. A server that an earlier launcher started from a lane keeps running
+from there until restarted: once, when no gate or test run is using it, run `node tools/nx/remote-cache.mjs stop && node tools/nx/remote-cache.mjs start`.
+`tools/devtools/lane.sh --prune` keeps a lane that a running process uses, by command line, working directory or executable, and lists the pids.
+
 Cached targets (module `test-device` and `test-conformance`, `gate-stock:stock` and the FX targets; the list is under "Nx cache") key on what the run consumes: the TypeScript import closure of the test files and the Vitest setup file (`tools/nx/ts-imports.mjs`), and the built bytes. The byte files come from build targets:
 
 - `patchkit:device-bytes` writes `dist/bytes/core-objects.sha256`, one line per committed core object with its hash without `source_sha256` (the only field that follows the source text).

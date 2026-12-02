@@ -4,6 +4,7 @@
 // Usage: node tools/nx/remote-cache.mjs exec --access ro|rw [--no-start] -- CMD [ARGS...]
 //        --no-start: use the server only if it already answers; start nothing, say nothing when it is down.
 //        node tools/nx/remote-cache.mjs start | status | stop
+// The server starts from the main worktree (tools/nx/remote-cache-home.mjs); `status` names the script it runs from and flags a lane.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
@@ -19,11 +20,10 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mainWorktree, placement, placementLines, serverScript } from './remote-cache-home.mjs';
 import { walkFiles } from './tree.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const serverDir = join(root, 'tools/nx/cache-server');
-const serverJs = join(serverDir, 'server.mjs');
+const checkout = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const NX_VARS = ['NX_SELF_HOSTED_REMOTE_CACHE_SERVER', 'NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN'];
 
 const cleanEnv = () => {
@@ -33,13 +33,18 @@ const cleanEnv = () => {
 };
 
 const git = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
-  cwd: root,
+  cwd: checkout,
   encoding: 'utf8',
 });
 if (git.status !== 0) {
   console.error('remote-cache: not a git checkout');
   process.exit(1);
 }
+// The server always starts from the main worktree and its node_modules, never from the lane that happened to launch it first.
+const main = mainWorktree(git.stdout.trim());
+const root = main && existsSync(join(main, 'tools/nx/cache-server/server.mjs')) ? main : checkout;
+const serverDir = join(root, 'tools/nx/cache-server');
+const serverJs = join(serverDir, 'server.mjs');
 const state = join(git.stdout.trim(), 'nx-remote-cache');
 mkdirSync(state, { recursive: true });
 const configPath = join(state, 'config.json');
@@ -155,6 +160,13 @@ if (cmd === 'exec') {
   console.log(`url: http://127.0.0.1:${config.port}`);
   console.log(`store: ${config.store}`);
   console.log(`entries: ${count}, bytes: ${bytes}`);
+  if (up && existsSync(pidPath)) {
+    const pid = readFileSync(pidPath, 'utf8').trim();
+    const ps = /^\d+$/.test(pid) ? spawnSync('ps', ['-p', pid, '-o', 'command='], { encoding: 'utf8' }) : null;
+    const script = ps && serverScript(ps.stdout ?? '');
+    if (script) for (const line of placementLines(placement(script, root))) console.log(line);
+    else console.log('server script: unknown (no live process for the pid file)');
+  }
 } else if (cmd === 'stop') {
   let stopped = false;
   if (existsSync(pidPath)) {
