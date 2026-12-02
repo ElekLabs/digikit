@@ -1083,6 +1083,7 @@ dependencies = [
  "dt2-firmware-loader",
  "elektron-native-boot",
  "emmc-card",
+ "libc",
  "patchkit",
  "plusdrive-format",
  "serde_json",

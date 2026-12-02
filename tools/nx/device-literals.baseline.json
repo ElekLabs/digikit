@@ -212,6 +212,7 @@
   "packages/emulator/control/src/firmware.rs": 1,
   "packages/emulator/control/src/load.rs": 8,
   "packages/emulator/control/src/runtime_patch.rs": 13,
+  "packages/emulator/control/tests/boot_once.rs": 8,
   "packages/emulator/control/tests/card_export.rs": 10,
   "packages/emulator/control/tests/card_load.rs": 9,
   "packages/emulator/control/tests/card_overlay.rs": 9,
