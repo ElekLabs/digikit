@@ -7,8 +7,8 @@ import { digest, ownCard, reach, run, SECOND } from './ready-pair.ts';
 /**
  * Controller contract, boot and restore: a card boots cold to ready; the snapshot that boot left restores to ready; and the restored pair
  * is the cold pair. The same card loaded by `start: cold` and by `start: snapshot` reaches ready at one instruction count with one state
- * digest (registers, RAM, peripherals, card), and one emulated second later both digests are still equal. The frame is equal at ready and a second later. The LEDs are not: after a restore `leds.get` reads dark where a cold
- * boot reads the panel's lit state, and a second on the guest does not rewrite them (open: docs/findings/186-restore-leds.md). Firmware only: what the firmware computes after a restore.
+ * digest (registers, RAM, peripherals, card), and one emulated second later both digests are still equal. The frame and the LEDs (`leds.get`) are equal at ready and a second later: the firmware rewrites an LED only when it changes, so the
+ * snapshot carries the panel decoder's state (docs/findings/186-restore-leds.md). Firmware only: what the firmware computes after a restore.
  */
 cardRigs('boot and restore', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS], hold: true }, (h) => {
   test('a cold boot and a restore of the same card are the same machine', async () => {
@@ -17,11 +17,15 @@ cardRigs('boot and restore', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS
     await h.ready();
     const { session } = h.runtime;
     const frame = () => session.frameHash();
-    const seen = async () => ({ frame: await frame() });
+    const leds = async () => {
+      const { leds: lit, rgb } = await session.leds();
+      return { leds: lit, rgb };
+    };
+    const seen = async () => ({ frame: await frame(), ...(await leds()) });
 
     const cold = await reach(session, card, 'cold');
     expect(cold.start_used, 'the first load boots cold').toBe('cold');
-    const coldAtReady = await frame();
+    const coldAtReady = await seen();
     await run(session, SECOND);
     const coldLater = { digest: await digest(session), ...(await seen()) };
 
@@ -30,11 +34,11 @@ cardRigs('boot and restore', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS
     expect(restored.cache_hit).toBe(true);
     expect(restored.icount, 'ready at the same instruction').toBe(cold.icount);
     expect(restored.digest, 'the same state at ready').toBe(cold.digest);
-    expect(await frame(), 'the same frame at ready').toBe(coldAtReady);
+    expect(await seen(), 'the same frame and LEDs at ready').toEqual(coldAtReady);
     await run(session, SECOND);
     expect(
       { digest: await digest(session), ...(await seen()) },
-      'the same state and frame a second later',
+      'the same state, frame and LEDs a second later',
     ).toEqual(coldLater);
   }, 900_000);
 });

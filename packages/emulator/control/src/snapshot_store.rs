@@ -21,7 +21,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// The version of what a stored snapshot holds on the host side (the pair's save and restore, the checkpoint and its key). Bump it
 /// when an existing snapshot would no longer restore the state it was saved from; `tools/nx/contract-pins.mjs` fails until it is
 /// bumped or the pin is updated after such a change.
-pub const SNAPSHOT_FORMAT: u32 = 1;
+pub const SNAPSHOT_FORMAT: u32 = 2;
 
 /// Default cap of the store in GB.
 const DEFAULT_MAX_GB: u64 = 5;
