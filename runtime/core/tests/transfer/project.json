@@ -51,7 +51,6 @@
         "files": [
           "transfer-live.device.test.ts"
         ],
-        "dsp": "sharc",
         "modules": [
           "digikit/debug",
           "test/sine",

@@ -1,23 +1,13 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/services/fx-tests",
-  "tags": [
-    "test-only"
-  ],
-  "implicitDependencies": [
-    "core/services/fx",
-    "core/fx",
-    "core/dynfx",
-    "core/runtime-package",
-    "dkrt-svc-fx"
-  ],
+  "tags": ["test-only"],
+  "implicitDependencies": ["core/services/fx", "core/fx", "core/dynfx", "core/runtime-package", "dkrt-svc-fx"],
   "metadata": {
     "runtimeAcceptance": [
       {
-        "firmwareOnly": "the FX ROUTING row in the stock SETTINGS list, the stock choice popup that returns the picked index, an effect moved to the send bus without a restart, the persisted route on the card and the restarted audio and FX pages (the routes offered at a full send bus are host-tested: services/fx/src/routing/tests.rs, fxsend/tests.rs)",
-        "files": [
-          "fx-routes-persist.device.test.ts"
-        ],
+        "firmwareOnly": "the FX ROUTING row in the stock SETTINGS list, an effect moved to the send bus without a restart, the persisted route on the card and the restarted audio and FX pages",
+        "files": ["fx-routes-persist.device.test.ts"],
         "dsp": "sharc",
         "modules": [
           "test/dyn-fx-gain",
@@ -39,22 +29,53 @@
         ]
       },
       {
-        "firmwareOnly": "the signed FX page words and the MIX endpoints through the firmware pages, the kit save and load and the project save and load reacting to the FX values and effect ids (kit objects of another pattern, Load Kit, project save menu), the storage record of the save hook, and the PCM of the stock FX audio path; the page and row tables exist only in firmware memory (the signed knob range, the page row and the reorder tables are host-tested: services/fx/tests/contract.rs)",
-        "files": [
-          "fx-kit.device.test.ts"
-        ],
+        "firmwareOnly": "the stock choice popup that returns the picked index, and the routes offered at a full send bus (also host-tested: services/fx/src/routing/tests.rs, fxsend/tests.rs)",
+        "files": ["fx-routes-popup.device.test.ts"],
         "dsp": "sharc",
         "modules": [
-          "test/dyn-fx-gain-bipolar",
+          "test/dyn-fx-gain",
+          "test/dyn-fx-gain-send",
+          "test/dyn-fx-gain-sendonly",
+          "test/sine",
+          "core/services/fx",
+          "core/services/machines"
+        ],
+        "aliases": {
+          "test/dyn-fx-gain-send-3": "test/dyn-fx-gain-send"
+        },
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the signed FX page words and the MIX endpoints through the firmware pages, the kit save and load reacting to the signed value, and the PCM of the stock FX audio path; the page and row tables exist only in firmware memory (the signed knob range, the page row and the reorder tables are host-tested: services/fx/tests/contract.rs)",
+        "files": ["fx-bipolar.device.test.ts"],
+        "dsp": "sharc",
+        "modules": ["test/dyn-fx-gain-bipolar", "test/sine", "core/services/machines", "core/services/fx"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "the kit save and load and the project save and load reacting to the FX values and effect ids (kit objects of another pattern, Load Kit, project save menu), and the storage record of the save hook; the page and row tables exist only in firmware memory (the reorder tables are host-tested: services/fx/tests/contract.rs)",
+        "files": ["fx-kit-persist.device.test.ts"],
+        "dsp": "sharc",
+        "modules": [
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-b",
           "test/sine",
           "core/services/machines",
           "core/services/fx"
         ],
-        "sources": [
-          "tools/patchkit/hook_ab.py"
-        ],
+        "sources": ["tools/patchkit/hook_ab.py"],
         "plusdrive": true,
         "incidental": [
           {
@@ -65,16 +86,9 @@
       },
       {
         "firmwareOnly": "stock FUNC pixels, stock PCM, the page list words, the strings in firmware format, the kit and DSP words after a knob turn and removal after SELECT and restart (page row codes and parameter records are host-tested: services/fx/tests/contract.rs)",
-        "files": [
-          "fx-pages.device.test.ts"
-        ],
+        "files": ["fx-pages.device.test.ts"],
         "dsp": "sharc",
-        "modules": [
-          "test/dyn-fx-gain",
-          "test/sine",
-          "core/services/fx",
-          "core/services/machines"
-        ],
+        "modules": ["test/dyn-fx-gain", "test/sine", "core/services/fx", "core/services/machines"],
         "plusdrive": true,
         "incidental": [
           {
@@ -85,23 +99,50 @@
       },
       {
         "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/fxsend/tests.rs; the gain law is on the rig)",
-        "files": [
-          "fx-track-route.device.test.ts"
-        ],
+        "files": ["fx-track-route-pcm.device.test.ts"],
         "aliases": {
           "test/dyn-fx-gain-both-2": "test/dyn-fx-gain-both",
           "test/dyn-fx-gain-both-3": "test/dyn-fx-gain-both"
         },
         "dsp": "sharc",
-        "modules": [
-          "test/dyn-fx-gain-both",
-          "test/sine",
-          "core/services/fx",
-          "core/services/machines"
-        ],
-        "sources": [
-          "tools/patchkit/hook_ab.py"
-        ],
+        "modules": ["test/dyn-fx-gain-both", "test/sine", "core/services/fx", "core/services/machines"],
+        "sources": ["tools/patchkit/hook_ab.py"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/fxsend/tests.rs; the gain law is on the rig)",
+        "files": ["fx-track-route-kit.device.test.ts"],
+        "aliases": {
+          "test/dyn-fx-gain-both-2": "test/dyn-fx-gain-both",
+          "test/dyn-fx-gain-both-3": "test/dyn-fx-gain-both"
+        },
+        "dsp": "sharc",
+        "modules": ["test/dyn-fx-gain-both", "test/sine", "core/services/fx", "core/services/machines"],
+        "sources": ["tools/patchkit/hook_ab.py"],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ]
+      },
+      {
+        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/fxsend/tests.rs; the gain law is on the rig)",
+        "files": ["fx-track-route-send2.device.test.ts"],
+        "aliases": {
+          "test/dyn-fx-gain-both-2": "test/dyn-fx-gain-both",
+          "test/dyn-fx-gain-both-3": "test/dyn-fx-gain-both"
+        },
+        "dsp": "sharc",
+        "modules": ["test/dyn-fx-gain-both", "test/sine", "core/services/fx", "core/services/machines"],
+        "sources": ["tools/patchkit/hook_ab.py"],
         "plusdrive": true,
         "incidental": [
           {
@@ -112,19 +153,10 @@
       },
       {
         "firmwareOnly": "the send bus wired through the patched stock image: zero, other and full amounts as PCM, and on the device that sums the send over voice slots the release-tail chord and free voice slots (the gain law and the slot sum are on the rig)",
-        "files": [
-          "fx-send.device.test.ts"
-        ],
+        "files": ["fx-send.device.test.ts"],
         "dsp": "sharc",
-        "modules": [
-          "test/dyn-fx-gain",
-          "test/sine",
-          "core/services/fx",
-          "core/services/machines"
-        ],
-        "sources": [
-          "tools/patchkit/hook_ab.py"
-        ],
+        "modules": ["test/dyn-fx-gain", "test/sine", "core/services/fx", "core/services/machines"],
+        "sources": ["tools/patchkit/hook_ab.py"],
         "plusdrive": true,
         "incidental": [
           {
