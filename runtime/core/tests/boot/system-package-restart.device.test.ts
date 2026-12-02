@@ -7,13 +7,10 @@ import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { emulatorDk, pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { systemPackageFile } from '@digi/regression/runtime/system-package.ts';
-import {
-  systemPackageReads,
-  systemPackageStore,
-} from '../../../../packages/workbench-core/src/runtime/system-package.ts';
+import { activateSystemPackage } from '../../../../packages/workbench-core/src/runtime/activate-system-package.ts';
 
 /**
- * Install, restart, module support: the sequence the Workbench runs after a system package install (`activateSystemPackage`). The card boots core-only (no package), so the
+ * Install, restart, module support: the Workbench's `activateSystemPackage` itself, over the emulator's USB session. The card boots core-only (no package), so the
  * boot cache holds that boot for the card. The package is put and verified, then the guest restarts (a soft reset) and the daemon boots the card again with the package in
  * its store: the new boot must be a boot of the card as it is now, not the cached one from before the install, so the runtime reports module support.
  *
@@ -36,28 +33,36 @@ cardRigs('system package install, restart and module support', { dsp: 'sharc', r
     const dk = emulatorDk(h.session);
     const initial = await dk.info();
     const bootBefore = initial.boot;
-    const epochBefore = Number((await h.session.status()).epoch);
 
-    // what `activateSystemPackage` does: put and verify the package, restart, wait for the new boot's evidence, then read module support of the new boot
-    const store = systemPackageStore(dk, fs.readFileSync(systemPackageFile()), { info: initial, check: () => {} });
-    await store.put();
-    await store.verify();
-    await dk.restart();
-    await pollEmulated(h.session, async () => Number((await h.session.status()).epoch) > epochBefore, Boolean, {
-      emulatedMs: BOOT_EMULATED_MS,
-      intervalMs: 500,
-      message: 'the daemon installed the new boot (a higher epoch)',
+    // the Workbench's own step: put and verify the package, restart, then confirm module support of the new boot. The planner is the host's (Rust); this is its core-only plan.
+    // The restart evidence is the one the emulator controller gives the app (`beforePackageRestart`): a higher epoch with the main screen reached.
+    const pkg = {
+      runtime: initial.runtime,
+      bytes: fs.readFileSync(systemPackageFile()),
+      plan: async () => ['put', 'verify', 'restart', 'confirm_support'] as const,
+    };
+    const progress: string[] = [];
+    const changed = await activateSystemPackage(dk, pkg, {
+      check: () => {},
+      progress: (_fraction, detail) => progress.push(detail),
+      beforeRestart: async () => {
+        const epochBefore = Number((await h.session.status()).epoch);
+        return async () => {
+          await pollEmulated(
+            h.session,
+            async () => {
+              const status = await h.session.status();
+              return Number(status.epoch) > epochBefore && status.cf?.main_ui_reached === true;
+            },
+            Boolean,
+            { emulatedMs: BOOT_EMULATED_MS, intervalMs: 500, message: 'the daemon installed the new boot and it reached its main screen' },
+          );
+        };
+      },
     });
-    // `waitForBoot` reads counter and stable flag as boot evidence, and this restart leaves both as they were (core-only to package: the reason and cause change), so the new boot is shown by the epoch and the boot report
-    await pollEmulated(h.session, async () => (await h.session.status()).cf?.main_ui_reached === true, Boolean, {
-      emulatedMs: BOOT_EMULATED_MS,
-      intervalMs: 500,
-      message: 'the new boot reached its main screen',
-    });
+    expect(changed, 'the package was installed').toBe(true);
+    expect(progress, 'the app path ran restart and confirmation').toContain('Restarting for system package');
     const current = await dk.info();
-    const reads = systemPackageReads(current, { requireCurrentLayout: true });
-    await reads.command('MODULES', () => dk.modules());
-    expect(reads.coreOnly, 'the new boot answers the package commands: module support').toBe(false);
 
     const info = current;
     expect(info.boot, 'the new boot is not the one before the install').not.toEqual(bootBefore);

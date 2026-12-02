@@ -2280,7 +2280,7 @@ export class DkSession {
             last = 'the new boot has not reached its UI loop';
           } else last = 'the old boot still runs';
         } else if (opts.requireBootEvidence) {
-          // Without the debug module the boot report of INFO is the evidence (counter and stable flag, see `bootChanged`).
+          // Without the debug module the boot report of INFO is the evidence (counter, stable flag, boot level and selection, see `bootChanged`).
           const now = info.boot;
           if (now === undefined) last = 'INFO answered without a boot log or a boot report';
           else if (before === undefined && !silent) {
@@ -2307,9 +2307,19 @@ export class DkSession {
 /**
  * Is `now` the boot report of a later boot than `before`? The counter is the value the record held when the boot began and a boot that does not stay up
  * for the stable period leaves it raised, so the next boot starts with another value; a boot that was stable cleared it, and a new boot is not stable yet.
+ * A restart that changes how the card boots (core-only to a boot with the system package, or a changed selection) leaves counter and stable as they were
+ * and shows in the boot report's level (reason, core cause), sequence and module counts.
  */
 function bootChanged(before: DkBootReport, now: DkBootReport): boolean {
-  return now.counter !== before.counter || (before.stable && !now.stable);
+  return (
+    now.counter !== before.counter ||
+    (before.stable && !now.stable) ||
+    now.reason !== before.reason ||
+    now.coreCause !== before.coreCause ||
+    now.sequence !== before.sequence ||
+    now.selected !== before.selected ||
+    now.loaded !== before.loaded
+  );
 }
 
 /** The size of a .dkm header (docs/design/digikit-dkm.md). */

@@ -16,6 +16,8 @@ export interface ProvisionTarget {
   session(): Promise<Parameters<typeof activateSystemPackage>[0]>;
   /** Capture independent restart evidence before the guest RESTART of the package. */
   beforeRestart?: () => Promise<() => Promise<void>>;
+  /** True while the target is visibly booting: the package restart waits on instead of timing out. */
+  stillBooting?: () => boolean;
   /** Replace the services the modules on the card need; resolves with the replaced files. */
   refreshServices(signal?: AbortSignal): Promise<string[]>;
   log(entry: FirmwareRun): void;
@@ -69,6 +71,7 @@ export async function provision(
         check,
         signal: target.signal,
         beforeRestart: target.beforeRestart,
+        stillBooting: target.stillBooting,
         progress: report,
       });
     });

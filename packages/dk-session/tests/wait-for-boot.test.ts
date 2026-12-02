@@ -25,7 +25,7 @@ class Device {
   silent = false;
   rebooted = false;
   /** INFO's boot report (counter, stable) of the old boot and of the new one; none when unset. */
-  report: { old: [number, number]; fresh: [number, number] } | null = null;
+  report: { old: [number, number, number?]; fresh: [number, number, number?] } | null = null;
   /** The log of the new boot (a test sets a shorter one for an older runtime). */
   bootLog: BootEvent[] = [{ kind: LOG_KIND.BOOT_START }, { kind: LOG_KIND.UI_FIRST }, { kind: LOG_KIND.FW_READY }];
   queue: Uint8Array[] = [];
@@ -38,14 +38,14 @@ class Device {
       const body = [0, 1, 0, 5, ...Buffer.from('dt2\0'), ...be32(1000), ...be32(32768), 0, ...be32(0), ...be32(0)];
       body.push(...be32(0x000500), ...be32(caps), 0, 0, 0, 0, 0, 0, 0, 0);
       if (this.report) {
-        const [counter, stable] = this.rebooted ? this.report.fresh : this.report.old;
+        const [counter, stable, reason = 0] = this.rebooted ? this.report.fresh : this.report.old;
         // svc abi gap, card sectors and state, the empty card guard, then the boot report (DKB1: sequence, counter, reason, cause, stable, selected, loaded)
         body.push(...be32(0), ...be32(0), ...be32(0), ...Array(24).fill(0));
         body.push(
           ...be32(0x444b4231),
           ...be32(1),
           ...be32(counter),
-          ...be32(0),
+          ...be32(reason),
           ...be32(0),
           ...be32(stable),
           ...be32(0),
@@ -128,6 +128,18 @@ test('without the debug module an unchanged boot report is no boot evidence', as
   const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock });
   await s.restart();
   await assert.rejects(s.waitForBoot(2500, { requireBootEvidence: true }), /no new boot.*did not change/);
+});
+
+test('a restart from a core-only boot to a boot with the package shows in the boot level, not in the counter or the stable flag', async () => {
+  const dev = new Device();
+  dev.report = { old: [0, 0, 3], fresh: [0, 0, 0] }; // same counter, still not stable: only the safe-boot reason changes
+  const clock = new FakeClock((n) => {
+    dev.silent = n === 2;
+    dev.rebooted = n >= 2;
+  });
+  const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock });
+  await s.restart();
+  await s.waitForBoot(5000, { requireBootEvidence: true });
 });
 
 test('with the debug module the log shows the new boot: BOOT_START, no RESTART request, then FW_READY', async () => {

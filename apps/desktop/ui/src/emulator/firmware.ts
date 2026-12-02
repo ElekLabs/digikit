@@ -414,6 +414,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
             check,
             signal: stopSignal,
             progress: job.progress,
+            stillBooting: controllerBusy,
             session: () => packageSource!.session(),
             refreshServices: () => refreshServices(setup.device, stopSignal),
             log,
