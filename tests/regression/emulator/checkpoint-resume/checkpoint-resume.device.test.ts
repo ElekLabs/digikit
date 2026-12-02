@@ -30,13 +30,20 @@ type Digests = { cf: string; dsp: string; dsp_state: string; dsp_clock: number; 
 type Immediate = { icount: number; frames: number; digests: Digests };
 
 /** Step the paused daemon in the controller's own chunks until a save is accepted (no DSPI1 interrupt or MIDI byte in flight); the digests there. */
-async function advance(session: Session): Promise<Pick<Immediate, 'icount'> & { tries: number; digests: Digests }> {
+async function advance(
+  session: Session,
+): Promise<Pick<Immediate, 'icount'> & { tries: number; digests: Digests; pcm: { samples: number; sha256: string } }> {
+  // the PCM of the whole continuation: the original and the restored pair must render the same samples
+  await rpc(session, 'pcm.tap', { action: 'start' });
   // one emulated second first (130 M ColdFire instructions), so the continuation is compared far from the restore point
   await rpc(session, 'step', { instructions: 130_000_000 });
   for (let tries = 1; tries <= 40; tries++) {
     await rpc(session, 'step', { instructions: 250_000 });
     const saved = await rpc<Immediate>(session, 'checkpoint', { immediate: true }).catch(() => undefined);
-    if (saved) return { tries, icount: saved.icount, digests: saved.digests };
+    if (saved) {
+      const pcm = await rpc<{ samples: number; sha256: string }>(session, 'pcm.tap', { action: 'report' });
+      return { tries, icount: saved.icount, digests: saved.digests, pcm: { samples: pcm.samples, sha256: pcm.sha256 } };
+    }
   }
   throw new Error('no save point in 40 chunks');
 }
