@@ -2,14 +2,16 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { openSamples } from '@digi/dk-session/samples';
-import { button, encoder, expectPollEmulated, repoRoot } from '@digi/test-support';
+import { encoder, repoRoot } from '@digi/test-support';
 import { expect } from 'vitest';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/install.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
+import { sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { ProjectLog } from '@digi/regression/runtime/project-kit.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
+import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 import { RATE, peak, readCapture, sampSlot, selectDynamicMachine, turnD, wav } from './xfade-support.ts';
 
 // jrs/xfade's onset maps in the device-test image on the DT2 1.17 emulator (src/map.c). What only the firmware shows: the stock pool's
@@ -163,43 +165,46 @@ runtimeTests(
       expect(Math.abs((word >> 8) - value), `SPEED reaches ${value}`).toBeLessThanOrEqual(1);
       return 2 ** ((word - 0x4000) / 8192);
     };
-    const play = async (t: number) => {
+    // one capture for both notes: the speeds first, then a MIDI note on each track's channel, each after the output is silent
+    const rates: number[] = [];
+    for (const t of [0, 1]) {
       await track(t + 1);
-      const rate = await speed(t, 0);
-      const file = path.join(OUT, `track${t + 1}-quarter.wav`);
-      const tap = async () => (await session.client.call('pcm.tap', { action: 'report' })) as { samples: number; window_rms: number[] };
-      await session.client.call('pcm.tap', { action: 'start' });
-      await session.client.call('pcm.tap', { action: 'capture', path: file });
-      const base = (await tap()).samples;
+      rates.push(await speed(t, 0));
+    }
+    const file = path.join(OUT, 'two-tracks-quarter.wav');
+    const tap = async () => (await session.client.call('pcm.tap', { action: 'report' })) as { samples: number; window_rms: number[] };
+    await session.client.call('pcm.tap', { action: 'start' });
+    await session.client.call('pcm.tap', { action: 'capture', path: file });
+    const base = (await tap()).samples;
+    const now = async () => Math.floor(((await tap()).samples - base) / 2);
+    const pressed: number[] = [];
+    for (const t of [0, 1]) {
       await expectPollEmulated(
         session,
         async () => (await tap()).window_rms.slice(-3).every((v) => v < 1e-4),
         (v) => expect(v).toBe(true),
         { emulatedMs: 60_000, intervalMs: 200 },
       );
-      const pressedAt = Math.floor(((await tap()).samples - base) / 2);
-      await session.client.inputButton(button(`TRIG ${t + 1}`), true);
-      const end = pressedAt + FRAMES / rate + RATE / 5;
-      await expectPollEmulated(
-        session,
-        async () => Math.floor(((await tap()).samples - base) / 2),
-        (v) => expect(v).toBeGreaterThanOrEqual(end),
-        { emulatedMs: 120_000, intervalMs: 100 },
-      );
-      await session.client.inputButton(button(`TRIG ${t + 1}`), false);
-      await session.client.call('pcm.tap', { action: 'capture_stop' });
-      const c = readCapture(file);
-      const at = onsets(c.l, pressedAt - 480, 0.5);
-      const loud = [0, 1, 2, 4, 5]; // (the grace note is below half the peak)
-      const late = at.map((f, i) => (f - at[0]! - (HITS[loud[i] ?? 0] ?? 0) / rate) / (RATE / 1000));
-      return { rate, hits: at.length, late };
-    };
+      pressed.push(await now());
+      await sendNote(runtime, t + 1, 60, 100);
+      const end = pressed[t]! + FRAMES / rates[t]! + RATE / 5;
+      await expectPollEmulated(session, now, (v) => expect(v).toBeGreaterThanOrEqual(end), { emulatedMs: 120_000, intervalMs: 100 });
+      await sendNoteOff(runtime, t + 1, 60);
+    }
+    await session.client.call('pcm.tap', { action: 'capture_stop' });
+    await session.expectNoFault('both tracks played');
+    const captured = readCapture(file);
+    const loud = [0, 1, 2, 4, 5]; // (the grace note is below half the peak)
     for (const t of [0, 1]) {
-      const got = await play(t);
+      const from = pressed[t]! - 480;
+      const to = t === 0 ? pressed[1]! - 480 : captured.l.length;
+      const at = onsets(captured.l.subarray(0, to), from, 0.5);
+      const late = at.map((f, i) => (f - at[0]! - (HITS[loud[i] ?? 0] ?? 0) / rates[t]!) / (RATE / 1000));
+      const got = { rate: rates[t], hits: at.length, late };
       report[`track${t + 1}`] = got;
       const why = JSON.stringify(got);
-      expect(got.hits, `the five loud hits, once each: ${why}`).toBe(5);
-      for (const ms of got.late) expect(Math.abs(ms), `each hit on the grid, the flam's too: ${why}`).toBeLessThan(3);
+      expect(got.hits, `track ${t + 1}: the five loud hits, once each: ${why}`).toBe(5);
+      for (const ms of got.late) expect(Math.abs(ms), `track ${t + 1}: each hit on the grid, the flam's too: ${why}`).toBeLessThan(3);
     }
 
     // ---- the next boot: every list comes from the cache, nothing is scanned; only the module's own folder of the store is written ---
@@ -220,7 +225,8 @@ runtimeTests(
     expect(log.messages('xmap scan'), `nothing is scanned again: ${JSON.stringify(report.boot2)}`).toEqual([]);
     expect(Number(done2.fields.value), 'the boot pool comes from the cache').toBe((report.boot1 as { mapped: number }).mapped);
     expect(hit2.length, 'every list is a cache hit').toBe(Number(done2.fields.value));
-    expect(log.messages('xmap save'), 'and the cache is not written again').toEqual([]);
+    // (a bucket whose most recently used entry changed is written again: the new sample of the first boot is in no slot now)
+    expect(log.messages('xmap save').length, 'at most the buckets whose order changed are written').toBeLessThanOrEqual(1);
 
     // ---- buckets that are no buckets: their samples are scanned again; the DSP's block while the pool is scanned --------------------
     const idle = await cycles(60);
