@@ -373,7 +373,7 @@ const orderedWaiters = (dir, slots) => {
 
 // The decision of one round, pure. `waiters` are in serving order and include `me` (a ticket name). The first waiter that
 // fits is admitted; one that does not fit (cores, or idle CPU) never blocks those behind it. The one exception keeps a
-// coupled head from starving: a waiter that does not fit by cores, or a ranked one (rank > 0) that fails the idle check, and
+// coupled head from starving: a waiter that does not fit by cores or fails the idle check (any rank) and
 // was overtaken MAX_OVERTAKE times is a barrier, and the running tasks drain until it fits. `idle` is the machine's idle cores from one sample for the whole round, undefined when
 // not sampled yet: the result is then { needIdle: true } and the caller samples outside the admit lock and asks again.
 // Returns { admit, decision, overtaken: names of the waiters passed over for cores }.
@@ -410,16 +410,14 @@ export const selectAdmission = ({ waiters, me, used, inUse, capacity, idle, keep
               },
               overtaken: [],
             };
-          if (w.rank > 0) {
-            // A ranked waiter (merge-slot holder, run with no emulator) is not overtaken without limit either.
-            if (w.overtaken >= MAX_OVERTAKE)
-              return {
-                admit: false,
-                decision: { reason: 'behind a higher-priority waiter', head: w.target },
-                overtaken: [],
-              };
-            overtaken.push(w.name);
-          }
+          // Whatever its rank, a waiter that fails only the idle check is not overtaken without limit.
+          if (w.overtaken >= MAX_OVERTAKE)
+            return {
+              admit: false,
+              decision: { reason: 'behind a higher-priority waiter', head: w.target },
+              overtaken: [],
+            };
+          overtaken.push(w.name);
           continue;
         }
       }

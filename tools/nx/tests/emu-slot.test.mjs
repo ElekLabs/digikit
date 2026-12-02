@@ -267,7 +267,7 @@ describe('selectAdmission', () => {
   it('admits a waiter that fits behind a head that fails the idle check', () => {
     const waiters = [w('head', { cores: 6 }), w('zero')];
     const verdict = round(waiters, 'zero', { idle: 6 }); // head needs 4 + 6 idle, zero needs 4 + 1
-    expect(verdict).toMatchObject({ admit: true, overtaken: [] });
+    expect(verdict).toMatchObject({ admit: true, overtaken: ['head'] });
     expect(round(waiters, 'head', { idle: 6 }).decision.reason).toBe('idle 6.0 < 10 (reserve 4 + 6)');
   });
 
@@ -293,18 +293,16 @@ describe('selectAdmission', () => {
     });
   });
 
-  it('stops overtaking a ranked waiter that fails the idle check after MAX_OVERTAKE passes', () => {
-    const ranked = (rank, overtaken) => w('ranked', { cores: 6, rank, overtaken });
-    const idle = { idle: 6 }; // ranked needs 4 + 6, small needs 4 + 1
-    for (const rank of [1, 2]) {
-      expect(round([ranked(rank, 0), w('small')], 'small', idle)).toMatchObject({ admit: true, overtaken: ['ranked'] });
-      expect(round([ranked(rank, MAX_OVERTAKE), w('small')], 'small', idle)).toMatchObject({
+  it('stops overtaking a waiter that fails the idle check after MAX_OVERTAKE passes, whatever its rank', () => {
+    const big = (rank, overtaken) => w('big', { cores: 6, rank, overtaken });
+    const idle = { idle: 6 }; // big needs 4 + 6, small needs 4 + 1
+    for (const rank of [0, 1, 2]) {
+      expect(round([big(rank, 0), w('small')], 'small', idle)).toMatchObject({ admit: true, overtaken: ['big'] });
+      expect(round([big(rank, MAX_OVERTAKE), w('small')], 'small', idle)).toMatchObject({
         admit: false,
-        decision: { head: 'ranked:t' },
+        decision: { head: 'big:t' },
       });
     }
-    // an unranked head that fails only the idle check is passed over without limit
-    expect(round([ranked(0, MAX_OVERTAKE), w('small')], 'small', idle).admit).toBe(true);
   });
 
   it('keeps the merge-slot and run order: the first in the given order that fits wins', () => {
