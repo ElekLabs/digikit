@@ -776,6 +776,16 @@ Formatting an emulator crate or `dkneeds` changes the daemon key and the PGO key
   and points to `until: { view: 'changed' }` or a runtime event (`packages/dk-session/src/runtime-events.ts`). A fall also fails until the
   smaller baseline is committed: run `node tools/nx/fixed-waits.mjs --write` after replacing a settle with a wait on state. `--report`
   prints the counts by helper and the 20 files with most.
+- The controller's contract is pinned by `node tools/nx/contract-pins.mjs` (the `workspace:contract-pins` gate command, a dependency of `lint`; `--write` re-pins).
+  `packages/emulator/control/contract-pins.json` holds two hashes of code without its comments, each with the version constant it belongs to. The RPC surface
+  (`proto.rs`, `dispatch.rs` and `Controller::rpc`) is pinned to `SCHEMA_VERSION`: a change fails with "RPC surface changed: bump SCHEMA_VERSION or update the pin". Bump
+  the constant when a call changes meaning (a new call needs no bump); a comment or a body that keeps the meaning only needs `--write`. The snapshot container
+  (`snapshot_store.rs`, the checkpoint save and its resume key, `save_cache`, `restore_state`, `checkpoint_state` and `save_state`/`load_state`) is pinned to `SNAPSHOT_FORMAT`
+  (`snapshot_store.rs`): a change fails with "snapshot format changed: bump SNAPSHOT_FORMAT when a stored snapshot no longer restores the same state, or update the pin". What
+  the peripherals write into a snapshot is guest code and moves the guest's device keys, not this pin. The device proof of both is the controller contract suite
+  (`tests/emulator-contract`, project `emulator-contract-tests`, level `e2e`: it boots firmware): boot and restore (a restore is the cold boot: state digest, frame and LEDs
+  at ready and a second later), checkpoint resume (with the PCM of the continuation), input injection at instruction counts, the pushed events and the boot log, and the card
+  mirror with `card.sync`. A change to the control, coupled, boot, live or dynlib crates selects it by ownership; DT2 halves run in the full tier.
 - Feature-gated Rust tests are checked by `node tools/nx/feature-gated-tests.mjs` (the `workspace:feature-gated-tests` gate command, a dependency of `lint`). Test code
   behind a cargo feature (`#[cfg(all(test, feature = "x"))]`, a `tests/*.rs` or `tests.rs` file with a feature cfg, `#[cfg(feature = "x")]` on `mod tests` or a `#[test]` fn,
   `required-features` of a `[[test]]`) is never compiled unless a test target passes the feature. The check fails for a crate and feature that no generated
