@@ -2,7 +2,8 @@
 //! reader never sees a half-written lock) and holding `pid host start-unix-seconds`. Dot-prefixed, so eviction never counts it.
 //!
 //! `claim` is called before a cold boot that will publish the entry. Held by another live process, it waits for the entry to
-//! appear (the caller restores it as a hit). Held by a dead process (same host, pid gone) or for longer than the deadline, the
+//! appear (the caller restores it as a hit). An entry that already exists with no lock held is not a hit: the caller decided to boot
+//! (a forced fresh boot, a bad cache retried), so it claims the lock and boots; only a wait on another process ends in a restore. Held by a dead process (same host, pid gone) or for longer than the deadline, the
 //! lock is stale and is taken over. Every path ends at the deadline and falls back to booting without the lock, as before.
 
 use std::fs;
@@ -68,15 +69,17 @@ pub fn claim_boot(
         };
     };
     let started = Instant::now();
+    // Set once this claim has seen a lock held by another process and slept on it: only then is a published entry that process's.
+    let mut waited_on_other = false;
     loop {
         let waited = started.elapsed();
-        if ready() {
+        if waited_on_other && ready() {
             return BootClaim::Ready { waited };
         }
         match try_create(&lock_path) {
             Ok(lock) => {
-                // The holder may have published between the ready check and the create.
-                if ready() {
+                // The holder may have published and released between the last check and the create.
+                if waited_on_other && ready() {
                     drop(lock);
                     return BootClaim::Ready { waited };
                 }
@@ -87,6 +90,7 @@ pub fn claim_boot(
                     take_over(&lock_path, &seen);
                     continue;
                 }
+                waited_on_other = true;
             }
             Err(Create::Unwritable(e)) => {
                 eprintln!(
@@ -103,16 +107,16 @@ pub fn claim_boot(
     }
 }
 
-/// `claim_boot` for a load that starts as `start`: an explicit cold start asks for a fresh boot and a checkpoint or snapshot
-/// load boots nothing, so only the loads that can publish claim.
+/// `claim_boot` for a load: one that forces a fresh boot (`fresh`: an explicit cold start, a card overlay or kept RAM to apply)
+/// claims nothing and never restores, so only the loads that can publish for others claim.
 pub fn claim_boot_for(
-    start: &str,
+    fresh: bool,
     entry: &Path,
     wait: BootWait,
     ready: impl Fn() -> bool,
     cancel: &AtomicBool,
 ) -> BootClaim {
-    if start == "cold" {
+    if fresh {
         return BootClaim::Unlocked {
             waited: Duration::ZERO,
         };
