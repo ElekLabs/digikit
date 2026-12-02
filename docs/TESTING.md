@@ -183,6 +183,55 @@ outcomes and skip reasons test by test after moving tests.
 
 `node tools/nx/device-timings.mjs [LOG] [--md] [--top N] [--audit audit.md]` prints the measured run time of each device half of one gate run: half, minutes, coupled or zero-DSP, project, file, and whether it ran or was cached; then the summed run time (coupled and zero-DSP) next to the wall of the run. LOG is a launcher run log (`out/runs/nx/*.log`; default: the newest); run it from the checkout whose `.nx/workspace-data` holds the project graph. The seconds are the ones `tools/devtools/emu-slot.mjs` records when a passed task leaves its emulator slot (`<git common dir>/emu-slots/durations/`, slot wait excluded): Nx's own task spans include the slot wait and cannot rank tests. A file is overwritten by the next passed run, so a row marked `*` was written outside the log's run window; a cached or failed half has no seconds of this run. `--md` prints every half; `--audit` adds the files whose minutes differ from a suite audit table by more than 2x.
 
+### Safety net (full daemon key)
+
+Device tests key on the daemon's guest code and leave out the reviewed plumbing list (`tools/devtools/emud-plumbing.json`), so a file wrongly
+classified as plumbing could hide a regression. The safety net runs the device tests with the **full** key (`DIGI_DAEMON_KEY=full`) on this
+machine; CI has no firmware, so it cannot run there.
+
+```text
+mise run test:safety-net -- --explain        # the selection with the full key; runs nothing
+mise run test:safety-net                      # merge-tier halves of the changes since the last run, plus the smoke set
+mise run test:safety-net -- --full            # the whole device tier (also DIGIKIT_TIER=full)
+mise run test:safety-net -- --limit 2         # a bounded run: the first two halves, no smoke set
+mise run test:safety-net -- --wait 30         # wait up to 30 minutes for the merge slot
+```
+
+Run it in a lane checked out at `origin/main`, with a clean tree: the record names `HEAD`. It uses `tools/nx/test-subset.mjs` and the Nx launcher
+(no runner of its own); the device targets take their emulator admission through `tools/devtools/emu-slot.mjs` like any gate. When
+`.git/merge-slot.json` has a holder the run waits (`--wait MIN`) or exits 75 without a record, so the merge goes first.
+
+**Record.** Each run is appended to `<git common dir>/safety-net.json` (the newest 30 runs, shared by all worktrees): time, commit, base, tier,
+result (pass, fail, none), halves, minutes, and each failed half with `guestKey`: the half is re-run with the guest key (`pass`, `fail`). A
+half that **fails under the full key and passes with the guest key** is the misclassification signal: a file the guest key does not see changed
+what the test observes, so check `PLUMBING` in `emud_key.py`. `node tools/nx/gate-history.mjs --safety-net` lists the runs; the default
+`test:history` report ends with the last one; `mise run status` prints it under WHY IDLE (`safetyNet` in `--json`).
+
+**Staleness.** `mise run status` and every gate tier run print one warning line (the gate at the start and again at the end) when the last
+unbounded run is older than 24 h or more than 5 first-parent merges behind `origin/main` (`MAX_HOURS`, `MAX_MERGES` in `tools/nx/safety-net/record.mjs`),
+when its commit is not in the clone, or when it never ran. A failed last run warns too. A `--limit` run proves only its slice and does not freshen the record. Warnings never fail anything.
+
+**Scheduling (nothing is installed for you).** A launchd agent that runs it nightly from a dedicated lane; replace the lane path, then
+`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.digikit.safety-net.plist` to enable and `launchctl bootout gui/$(id -u)/dev.digikit.safety-net` to remove:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>dev.digikit.safety-net</string>
+  <key>WorkingDirectory</key><string>/Users/em/src/digi/lanes/safety-net</string>
+  <key>ProgramArguments</key><array>
+    <string>/bin/zsh</string><string>-lc</string>
+    <string>git fetch -q origin &amp;&amp; git checkout -q --detach origin/main &amp;&amp; nice mise run test:safety-net -- --wait 120</string>
+  </array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>/tmp/safety-net.log</string>
+  <key>StandardErrorPath</key><string>/tmp/safety-net.log</string>
+</dict></plist>
+```
+
+Without launchd, run `mise run test:safety-net` when status or a gate prints the warning.
+
 ### Machine status
 
 `mise run status` shows where machine time goes while Nx test runs are active (`tools/nx/status.mjs`, read-only: it kills and deletes nothing). It works from a clean checkout and reads the process table, `<git common dir>/emu-slots/`, `out/.benchlock.d/` of the main checkout and the worktrees' `out/runs/nx/*.log`. `-- --watch` redraws every 2 s; `-- --json` prints the snapshot object.

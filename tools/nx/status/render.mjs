@@ -74,5 +74,6 @@ export const render = (s) => {
     '',
     `WHY IDLE    ${s.why}`,
   );
+  if (s.safetyNet) out.push(`  ${s.safetyNet.line}`, ...(s.safetyNet.warning ? [`  ${s.safetyNet.warning}`] : []));
   return out.join('\n');
 };

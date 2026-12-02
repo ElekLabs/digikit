@@ -4,6 +4,7 @@
 //   node tools/nx/gate-history.mjs [--days N] [--top N] [--since EPOCH_MS]
 //   node tools/nx/gate-history.mjs --trace <gate run dir>   (summary and trace.json of one gate run)
 //   node tools/nx/gate-history.mjs --tests [--days N] [--top N] [--runs N]   (per-test records: slowest, flaky, sharc without DSP use)
+//   node tools/nx/gate-history.mjs --safety-net   (the full-key safety-net runs, newest last; the default report ends with its last run)
 //   node tools/nx/gate-history.mjs --all-lanes [--days N] [--top N]   (every worktree: slowest targets, run clusters, tails)
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,6 +14,8 @@ import { allLanesReport } from './gate-history/lanes.mjs';
 import { readTestFiles, testsReport } from './gate-history/tests.mjs';
 import { localStamp } from './gate-history/time.mjs';
 import { listWorktrees } from './status/system.mjs';
+import { describeRun, lastFullRun, misclassified, staleness } from './safety-net/record.mjs';
+import { commonDir, mergesBehind, readRecord } from './safety-net/store.mjs';
 
 const dataDir = () => process.env.NX_WORKSPACE_DATA_DIRECTORY || join(process.cwd(), '.nx/workspace-data');
 
@@ -142,6 +145,21 @@ export function traceSummary(dir, top = 10) {
   return lines.join('\n');
 }
 
+// The safety-net runs, newest last: when, commit, outcome, and each failed half with its guest-key result.
+export function safetyNetReport(record, now = Date.now(), behind) {
+  const lines = [`safety net (${record.runs.length} runs, full daemon key)`];
+  for (const run of record.runs) {
+    lines.push(`  ${localStamp(run.at, true)}  ${describeRun(run, now).replace('safety net: ', '')}`);
+    for (const f of run.failed) lines.push(`    failed ${f.id}: guest key ${f.guestKey}`);
+    const bad = misclassified(run);
+    if (bad.length) lines.push(`    misclassification signal: ${bad.join(' ')}`);
+  }
+  const last = lastFullRun(record);
+  const warning = staleness({ record, now, mergesBehind: last ? behind : undefined });
+  if (warning) lines.push(warning);
+  return lines.join('\n');
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args[0] === '--trace') {
@@ -151,6 +169,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   }
   const flag = (name, fallback) => (args.includes(name) ? Number(args[args.indexOf(name) + 1] || fallback) : fallback);
   const since = args.includes('--since') ? flag('--since') : Date.now() - flag('--days', 14) * 86400000;
+  if (args.includes('--safety-net')) {
+    const record = readRecord(commonDir());
+    const last = lastFullRun(record);
+    console.log(safetyNetReport(record, Date.now(), last ? mergesBehind(last.commit) : undefined));
+    process.exit(0);
+  }
   if (args.includes('--tests')) {
     console.log(
       testsReport(readTestFiles(listWorktrees(), since), { top: flag('--top', 10), lastRuns: flag('--runs', 3) }),
@@ -162,4 +186,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     process.exit(0);
   }
   console.log(report(readRuns(since), flag('--top', 10)));
+  const record = readRecord(commonDir());
+  console.log(describeRun(lastFullRun(record), Date.now()));
 }
