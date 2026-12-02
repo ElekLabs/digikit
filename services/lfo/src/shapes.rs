@@ -1,16 +1,17 @@
-//! `lfo` service, the owner's table of shapes: who keeps each wave number, its name, whether it is unipolar and its 32 samples, and the pure functions over it: the lookups of
-//! the UI task (`shape`, `name_of`, `highest`, ...) and the interpolation the graph uses. The wave the LFO plays is not here: the samples reach the image's table of added
-//! waves through [`crate::wave_table::WaveTable`]. This table is a named static (the UI hooks of the file reach it by symbol), written and read in the UI task only.
+//! `lfo` service, the owner's table of shapes: whether a module keeps each wave number, its name, whether it is unipolar and its 32 samples, and the pure functions over it: the lookups of
+//! the UI task (`shape`, `name_of`, `highest`, ...) and the interpolation the graph uses. Who keeps a number is the platform table's fact (`crate::waves::Waves::consumer`), not
+//! this table's. The wave the LFO plays is not here: the samples reach the platform table `lfo_waves` through [`crate::waves::Waves`]. This table is a named static (the UI hooks of the file
+//! reach it by symbol), written and read in the UI task only.
 use crate::records::{MAX_SHAPES, NAME_LEN, RANGE, SAMPLES};
 use core::ptr::{addr_of, addr_of_mut};
 
-/// `repr(C)` with `owner` first: a loop over the table that compares the address of the `owner` of the element after the last one with a running pointer makes a relocated
+/// `repr(C)` with `kept` first: a loop over the table that compares the address of the `kept` of the element after the last one with a running pointer makes a relocated
 /// word that points at the end of `SHAPES`, not past it (`shift_bss_words` of patchkit accepts a word up to the end of `.bss` only).
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub(crate) struct Shape {
-    /// module record index + 1; 0: free
-    pub(crate) owner: u8,
+    /// a module keeps this wave number: the rest of the entry is valid
+    pub(crate) kept: bool,
     /// the shape is unipolar: no sample is negative
     pub(crate) unipolar: bool,
     pub(crate) name: [u8; NAME_LEN],
@@ -19,13 +20,13 @@ pub(crate) struct Shape {
 }
 
 pub(crate) const FREE: Shape = Shape {
-    owner: 0,
+    kept: false,
     unipolar: false,
     name: [0; NAME_LEN],
     samples: [0; SAMPLES],
 };
 // FREE only initialises the table (zero: `.bss`). Code never copies it: a copy of a whole shape would be a `.rodata` object, which the packer refuses past its alignment
-// (the arena's alignment is 16). A shape is freed by clearing `owner` alone: every reader tests it first.
+// (the arena's alignment is 16). A shape is freed by clearing `kept` alone: every reader tests it first.
 pub(crate) static mut SHAPES: [Shape; MAX_SHAPES] = [FREE; MAX_SHAPES];
 
 pub(crate) fn slot(number: u32) -> Option<usize> {
@@ -35,7 +36,7 @@ pub(crate) fn slot(number: u32) -> Option<usize> {
 /// The table index of `number` when a module keeps a shape there.
 pub(crate) fn kept(t: &[Shape; MAX_SHAPES], number: u32) -> Option<usize> {
     match slot(number) {
-        Some(i) if t[i].owner != 0 => Some(i),
+        Some(i) if t[i].kept => Some(i),
         _ => None,
     }
 }
@@ -44,12 +45,6 @@ pub(crate) fn kept(t: &[Shape; MAX_SHAPES], number: u32) -> Option<usize> {
 pub fn shape(number: u32) -> Option<[i16; SAMPLES]> {
     let t = unsafe { &*addr_of!(SHAPES) };
     kept(t, number).map(|i| t[i].samples)
-}
-
-/// The owner (module record index + 1) of wave number `number`; 0 when no module keeps it.
-pub fn owner_of(number: u32) -> u8 {
-    let t = unsafe { &*addr_of!(SHAPES) };
-    kept(t, number).map_or(0, |i| t[i].owner)
 }
 
 /// The name of the shape with wave number `number` (4 characters), if a module keeps it.
@@ -66,7 +61,7 @@ pub fn highest() -> u32 {
     let mut hi = 0;
     let mut i = 0;
     while i < MAX_SHAPES {
-        if t[i].owner != 0 {
+        if t[i].kept {
             hi = RANGE.lo + i as u32;
         }
         i += 1;
@@ -114,21 +109,7 @@ pub fn used() -> usize {
     let mut n = 0;
     let mut i = 0;
     while i < MAX_SHAPES {
-        if t[i].owner != 0 {
-            n += 1;
-        }
-        i += 1;
-    }
-    n
-}
-
-/// Shapes that module record `owner - 1` keeps (0 when `owner` is 0: no live job runs).
-pub(crate) fn own_shapes(owner: u8) -> usize {
-    let t = unsafe { &*addr_of!(SHAPES) };
-    let mut n = 0;
-    let mut i = 0;
-    while owner != 0 && i < MAX_SHAPES {
-        if t[i].owner == owner {
+        if t[i].kept {
             n += 1;
         }
         i += 1;
@@ -152,29 +133,17 @@ pub fn interp(s: &[i16; SAMPLES], phase: u32) -> i32 {
     (a << 16).wrapping_add(b.wrapping_sub(a).wrapping_mul(f).wrapping_shl(1))
 }
 
-/// The owner (module record index + 1) of table slot `i`; 0 when it is free. `i < MAX_SHAPES`.
-pub(crate) fn owner_at(i: usize) -> u8 {
-    let t = unsafe { &*addr_of!(SHAPES) };
-    t[i].owner
-}
-
-/// Write slot `i`: the shape of module `owner` with `name` and `samples`. `i < MAX_SHAPES`. The owner is written last: every reader tests it first.
-pub(crate) fn put(
-    i: usize,
-    owner: u8,
-    unipolar: bool,
-    name: [u8; NAME_LEN],
-    samples: &[i16; SAMPLES],
-) {
+/// Write slot `i`: the shape with `name` and `samples`. `i < MAX_SHAPES`. `kept` is written last: every reader tests it first.
+pub(crate) fn put(i: usize, unipolar: bool, name: [u8; NAME_LEN], samples: &[i16; SAMPLES]) {
     let t = unsafe { &mut *addr_of_mut!(SHAPES) };
     t[i].unipolar = unipolar;
     t[i].name = name;
     t[i].samples = *samples;
-    t[i].owner = owner;
+    t[i].kept = true;
 }
 
-/// Free slot `i` (clear its owner; every reader tests it first). `i < MAX_SHAPES`.
+/// Free slot `i` (clear `kept`; every reader tests it first). `i < MAX_SHAPES`.
 pub(crate) fn free(i: usize) {
     let t = unsafe { &mut *addr_of_mut!(SHAPES) };
-    t[i].owner = 0;
+    t[i].kept = false;
 }

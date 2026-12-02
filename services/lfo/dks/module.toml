@@ -27,8 +27,8 @@ generic = true
 claims = { shapes = 1 }
 
 [[service.resource]]
-name = "shapes"         # LFO wave numbers the lfo-table platform module adds (`[limits] lfo_waves`); a platform table limit (`table:lfo_waves`) replaces the profile key when the table is declared
-limit = "profile:lfo_waves"
+name = "shapes"         # LFO wave numbers: the rows of the platform table `lfo_waves` that `core/lfo-table` adds (`[limits] lfo_waves`); the number is saved in projects and kits
+limit = "table:lfo_waves"
 limit_kind = "format"   # the wave number is saved in projects and kits
 label = "LFO"
 unit = "shapes"
@@ -47,6 +47,10 @@ optional = true
 [[hook]]
 name = "cf.lfo.hook.graph_vec"
 entry = "lfo_ui_graph"
+
+# The `Query` part (`Q_LIST`): the resident query entry, which the loader binds so a resident app can ask the service for its items.
+[[export]]
+name = "dk_service_query_v1"
 
 # Rust and assembler (`src/hooks-ui.s`), built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/lfo`): the file is `lfo.dks`.
 [[object]]
