@@ -130,6 +130,15 @@ struct InputDoc {
     /// `[input.key_flags]`: the bits of the key event's flags word (+0x10), named by meaning.
     #[serde(default)]
     key_flags: Option<KeyFlagsDoc>,
+    /// `[input.click]`: the encoder push ids of a device that does not name them in `[input.keys]` (the machines service reads them; no other code needs a key name for them).
+    #[serde(default)]
+    click: Option<ClickDoc>,
+}
+/// `[input.click]`: `first_encoder` is the id of encoder A's push in the firmware's key events; B to H follow (the ids are consecutive).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClickDoc {
+    first_encoder: u64,
 }
 /// `[input.key_flags]`: bit numbers (0 to 31) of the flags word of a key event: `press` is set on a press and clear on a release, `func` is set while FUNC is held,
 /// `repeat` marks a held key repeating, `release` is set on a release (the stock list handler acts on it).
@@ -560,6 +569,8 @@ struct Entry {
     input: InputF,
     /// `[input.keys]`: logical key name to the key's id in the firmware's key events (empty: the device has no key names).
     keys: BTreeMap<String, u64>,
+    /// The key id of encoder A's push (`[input.keys] ENC1`, or `[input.click] first_encoder`); 0: the device names none.
+    click_first: u64,
     fx: FxF,
     rows: RowsF,
     profile: ProfileF,
@@ -953,6 +964,7 @@ impl Facts {
                 &crate::sdkgen::limits_max(),
             )?;
             let keys = key_facts(&short, d.input.as_ref().map(|i| &i.keys))?;
+            let click_first = click_facts(&short, d.input.as_ref(), &keys)?;
             let input = input_facts(&short, d.input, d.panel, &keys)?;
             let fx = fx_facts(&short, d.fx, l.fx_slots, l.send_slots)?;
             let rows = rows_facts(&short, d.rows, &l)?;
@@ -1037,6 +1049,7 @@ impl Facts {
                         guard,
                         input,
                         keys,
+                        click_first,
                         fx,
                         rows,
                         profile: profile_facts(&short, models.by_device.get(&short))?,
@@ -1278,6 +1291,43 @@ fn key_facts(short: &str, keys: Option<&BTreeMap<String, u64>>) -> Result<BTreeM
         }
     }
     Ok(keys.clone())
+}
+
+/// The key id of encoder A's push: `[input.keys] ENC1`, or `[input.click] first_encoder` when the device keeps the encoder pushes out of the logical keys (not both). The ids of
+/// B to H follow, so a device that names them has them consecutive. 0: none.
+fn click_facts(short: &str, input: Option<&InputDoc>, keys: &BTreeMap<String, u64>) -> Result<u64> {
+    let named = keys.get("ENC1").copied();
+    let click = input
+        .and_then(|i| i.click.as_ref())
+        .map(|c| c.first_encoder);
+    let first = match (named, click) {
+        (Some(_), Some(_)) => {
+            return Err(err!(
+                "{short}: [input.click] first_encoder and [input.keys] ENC1 both give the encoder click id: use one"
+            ));
+        }
+        (Some(n), None) => {
+            for e in 1..8u64 {
+                if keys.get(&format!("ENC{}", e + 1)) != Some(&(n + e)) {
+                    return Err(err!(
+                        "{short}: [input.keys] ENC1 to ENC8 are consecutive ids (ENC{} is not {})",
+                        e + 1,
+                        n + e
+                    ));
+                }
+            }
+            n
+        }
+        (None, Some(c)) => c,
+        (None, None) => 0,
+    };
+    if first != 0 && !(1..=247).contains(&first) {
+        return Err(err!(
+            "{short}: the encoder click ids {first} to {} must be codes 1 to 255",
+            first + 7
+        ));
+    }
+    Ok(first)
 }
 
 /// The entries of the key table: index 0 is `DK_KEY_NONE`, then one for each logical key name (`DEV_KEYS` of core/runtime/abi.toml: the one definition).
@@ -2947,6 +2997,27 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
 
 /// The device facts of the effect pages as Rust statics, one `DeviceFacts` for each device that has effect pages (`[fx]`): what the fx service binds its table from
 /// (`services/fx/src/fxpage/facts.rs` names the fields). The numbers are the constants of `gas` files (`FX_*`, `LIMIT_*`), so the two cannot differ.
+/// The machines service's own device table: the click id of encoder A of each device (the shared device profile has no such field).
+fn rust_click_ids(module: &str, facts: &Facts, devs: &[&String]) -> String {
+    let mut body = String::new();
+    let mut n = 0;
+    for dev in devs {
+        let e = &facts.docs[*dev];
+        if e.click_first == 0 {
+            continue;
+        }
+        let _ = writeln!(
+            body,
+            "    ClickIds {{\n        device: {},\n        first_encoder: {},\n    }},",
+            e.digikit.id, e.click_first
+        );
+        n += 1;
+    }
+    format!(
+        "// {module}: {NOTE}.\n// The firmware key id of encoder A's push for each device ([input.keys] ENC1 or [input.click] first_encoder of the device files); B to H follow.\n\nuse super::ClickIds;\n\n/// Every device file's click ids.\npub(super) static DEVICES: [ClickIds; {n}] = [\n{body}];\n"
+    )
+}
+
 fn rust_fx_tables(module: &str, per_dev: &[(String, Vec<C>)]) -> Result<String> {
     let mut s = format!(
         "// {module}: {NOTE}.\n// The device facts of the effect pages (`[fx]` of the device files), one entry for each device that has them.\n\nuse super::DeviceFacts;\n"
@@ -3384,6 +3455,14 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     ));
                 }
                 out.push((g.path.clone(), rust_fx_tables(module, &per_dev)?));
+            }
+            "rust-click-ids" => {
+                if g.path.contains("{dev}") {
+                    return Err(err!(
+                        "{module}: a `rust-click-ids` gen is one file for all devices"
+                    ));
+                }
+                out.push((g.path.clone(), rust_click_ids(module, facts, &devs)));
             }
             "rust-profiles" => {
                 if g.path.contains("{dev}") {

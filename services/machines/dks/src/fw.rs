@@ -81,8 +81,10 @@ unsafe fn vcall(obj: usize, off: usize) -> usize {
 }
 
 impl Fw for DkFw {
-    fn key_down(&self, code: u32) -> bool {
-        unsafe { native::key_down(code) != 0 }
+    fn mode_key_held(&self) -> bool {
+        dkrt_svc_machines::mode_keys::mode_key_held(&ImportCore, |k| unsafe {
+            native::key_down(k) != 0
+        })
     }
     fn page_value(&self, view: usize, code: u32) -> i32 {
         unsafe {

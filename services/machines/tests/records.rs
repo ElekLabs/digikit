@@ -205,8 +205,8 @@ fn click(owner: &mut Machines, core: &FakeCore, code: i32, track: u32, enc: u32)
     let event = |flags: u32| [0u32, 0, 0, 0, flags]; // the key code at +0xc, the flags at +0x10
     let mut press = event(slots::F_PRESS);
     let mut release = event(slots::F_RELEASE);
-    // a profile's `ENC1` is the click id of encoder 0; the owner of a test has no start, so it takes the id here
-    let first = dkrt_abi::profiles::ALL[0].key_code(dkrt_sdk::keys::ENC1);
+    // the owner of a test has no start, so it takes the click id of encoder 0 here (the Digitone II's)
+    let first = 41;
     owner.clicks().bind_encoders(first);
     press[3] = first + enc;
     release[3] = first + enc;

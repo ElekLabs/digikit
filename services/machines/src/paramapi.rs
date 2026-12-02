@@ -60,8 +60,6 @@ pub fn row_of_word(owners: &[u8], owner: u8, word: u32) -> Option<usize> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Target {
     ctx: Ctx,
-    /// The device's panel codes of the mode keys (`MODE_KEYS`; 0: the device has no such key), from the owner's state.
-    mode_keys: [u32; 3],
     code: u32,
     track: u32,
 }
@@ -71,7 +69,6 @@ pub fn target(
     ctx: Option<Ctx>,
     owners: &[u8],
     first: u32,
-    mode_keys: [u32; 3],
     track: u32,
     word: u32,
 ) -> Result<Target, i32> {
@@ -82,7 +79,6 @@ pub fn target(
     let k = row_of_word(owners, ctx.owner, word).ok_or(E_ARG)?;
     Ok(Target {
         ctx,
-        mode_keys,
         code: first.wrapping_add(k as u32),
         track,
     })
@@ -104,7 +100,7 @@ pub fn read(fw: &impl Fw, t: &Target) -> i32 {
 
 /// `param_set`, firmware part: the stock setter with `raw` (clamped to the row range by the setter). 0 or a negative status.
 pub fn write(fw: &impl Fw, t: &Target, raw: i32) -> i32 {
-    if t.mode_keys.iter().any(|&k| k != 0 && fw.key_down(k)) {
+    if fw.mode_key_held() {
         return E_HELD;
     }
     let obj = fw.object(t.ctx.view, t.code, t.track);
@@ -115,9 +111,6 @@ pub fn write(fw: &impl Fw, t: &Target, raw: i32) -> i32 {
     0
 }
 
-/// The mode key codes of the one-call forms: any nonzero codes (the fakes of the tests answer `key_down` for every code).
-const TEST_MODE_KEYS: [u32; 3] = [1, 2, 3];
-
 /// Both halves in one call, for a caller that is not an owner (the unit tests).
 pub fn get(
     fw: &impl Fw,
@@ -127,7 +120,7 @@ pub fn get(
     track: u32,
     word: u32,
 ) -> i32 {
-    match target(ctx, owners, first, TEST_MODE_KEYS, track, word) {
+    match target(ctx, owners, first, track, word) {
         Ok(t) => read(fw, &t),
         Err(e) => e,
     }
@@ -143,7 +136,7 @@ pub fn set(
     word: u32,
     raw: i32,
 ) -> i32 {
-    match target(ctx, owners, first, TEST_MODE_KEYS, track, word) {
+    match target(ctx, owners, first, track, word) {
         Ok(t) => write(fw, &t, raw),
         Err(e) => e,
     }

@@ -875,7 +875,7 @@ impl FakeFw {
 }
 
 impl Fw for FakeFw {
-    fn key_down(&self, _: u32) -> bool {
+    fn mode_key_held(&self) -> bool {
         self.held
     }
     fn page_value(&self, view: usize, code: u32) -> i32 {

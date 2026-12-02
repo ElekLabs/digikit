@@ -4,18 +4,13 @@
 //! encoder. The runtime implements it once (`RuntimeFw`, `fw.rs` of the runtime crate: the page's own vtable slots, the key state, the stock
 //! setter); a host test implements it with a fake (`dkrt-test-support::FakeFw`). A function that needs it takes `fw: &impl Fw`.
 
-/// The logical keys (`dk_key`: TRK, FUNC, PAGE) the stock parameter page tests before it writes. The firmware's key id of each is the device's
-/// (`DeviceProfile::key_code`), not a constant.
-pub const MODE_KEYS: [u32; 3] = [
-    dkrt_sdk::keys::TRK,
-    dkrt_sdk::keys::FUNC,
-    dkrt_sdk::keys::PAGE,
-];
+/// Logical key indexes the stock parameter page tests before it writes (FUNC and the trig/track modes).
+pub const MODE_KEYS: [u32; 3] = [0x10, 0x11, 0x16];
 
 /// What the firmware gives a service (one implementation on the device, one fake in the tests).
 pub trait Fw {
-    /// The firmware key with panel code `code` is held (the caller passes the device's ids of `MODE_KEYS`, resolved once at the service start).
-    fn key_down(&self, code: u32) -> bool;
+    /// Any of `MODE_KEYS` is held.
+    fn mode_key_held(&self) -> bool;
     /// The page's own value of `code`, raw (the page's track, no p-lock step).
     fn page_value(&self, view: usize, code: u32) -> i32;
     /// The parameter object of `code` for `track` (0: none).

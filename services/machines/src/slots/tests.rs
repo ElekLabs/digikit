@@ -1,4 +1,5 @@
 use super::*;
+use crate::mode_keys::mode_key_held;
 use dkrt_abi::fw::Fw;
 
 use dkrt_test_support::FakeCore;
@@ -7,7 +8,7 @@ const V: usize = 0x1000;
 const PRESS: u32 = F_PRESS;
 const REL: u32 = F_RELEASE;
 
-/// The firmware key id of encoder 0 in these tests (a profile's `ENC1`; `profiles_decode_their_own_encoder_ids` runs every profile).
+/// The firmware key id of encoder 0 in these tests (the Digitone II's; `the_start_resolves_the_devices_mode_keys_and_encoder_base` runs every device).
 const FIRST: u32 = 41;
 
 fn code(e: u32) -> u32 {
@@ -16,28 +17,6 @@ fn code(e: u32) -> u32 {
 
 fn detector() -> Detector {
     Detector::with_first(FIRST)
-}
-
-#[test]
-fn profiles_decode_their_own_encoder_ids() {
-    for p in dkrt_abi::profiles::ALL {
-        let first = p.key_code(dkrt_sdk::keys::ENC1);
-        assert_ne!(first, 0, "every profile has the encoder keys");
-        for e in 0..ENCODERS {
-            assert_eq!(
-                p.key_code(dkrt_sdk::keys::ENC1 + e),
-                first + e,
-                "ENC1..ENC8 are consecutive ids"
-            );
-            let mut d = Detector::new();
-            d.bind(first);
-            d.key(V, first + e, PRESS);
-            assert_eq!(d.key(V, first + e, REL), Some(e));
-        }
-        let mut d = Detector::with_first(first);
-        d.key(V, first + ENCODERS, PRESS);
-        assert_eq!(d.key(V, first + ENCODERS, REL), None);
-    }
 }
 
 #[test]
@@ -304,33 +283,8 @@ fn the_key_hook_halves_ask_the_firmware_between_them_and_not_inside() {
     assert_eq!((p.callback, p.track, p.code), (0x4000, 5, 202));
 }
 
-/// A page whose `key_down` answers for one panel code only (0: none) (`FakeFw` answers for every code, which would pass a wrong id).
-struct HeldCodes(u32);
-
-impl Fw for HeldCodes {
-    fn key_down(&self, code: u32) -> bool {
-        code == self.0
-    }
-    fn page_value(&self, _: usize, _: u32) -> i32 {
-        0
-    }
-    fn object(&self, _: usize, _: u32, _: u32) -> usize {
-        1
-    }
-    fn object_value(&self, _: usize, _: u32) -> i32 {
-        0
-    }
-    fn store(&self, _: usize, _: u32, _: i32, _: u32) {}
-    fn view_track(&self, _: usize) -> u32 {
-        0
-    }
-    fn param_code(&self, _: usize, _: u32) -> i32 {
-        0
-    }
-}
-
-/// The ids the service start resolves, per device, are the device data's (`devices/*.toml [keys]`): TRK, FUNC and PAGE, and the encoder click base. A held mode key refuses
-/// `param_set` and cancels a click, with the real resolution (`Slots::bind_device`) and not a fake's answer.
+/// The ids the service resolves, per device, are the device data's: the encoder click base from the service's own table (`click_ids`), the mode keys (TRK, FUNC, PAGE) from the
+/// profile. A held mode key (the device's id of it) refuses `param_set` and cancels a click; a key that is not the device's does not.
 #[test]
 fn the_start_resolves_the_devices_mode_keys_and_encoder_base() {
     // (device id, TRK, FUNC, PAGE, encoder base) from the device data
@@ -344,10 +298,23 @@ fn the_start_resolves_the_devices_mode_keys_and_encoder_base() {
         core.device = id;
         let mut s = Slots::new();
         s.bind_device(&core);
-        assert_eq!(s.mode_keys(), modes, "device {id}");
         assert_eq!(s.first_encoder(), base, "device {id}");
 
-        // a held mode key (the device's id of it) cancels a click and refuses a write; a key that is not the device's does not
+        // the firmware answers for one key id only: a wrong id would not be held
+        for mode in modes {
+            assert!(
+                mode_key_held(&core, |k| k == mode),
+                "device {id}: mode key {mode} held"
+            );
+        }
+        assert!(
+            !mode_key_held(&core, |k| k == base),
+            "an encoder click is no mode key"
+        );
+        assert!(!mode_key_held(&core, |k| k == 0));
+        assert!(!mode_key_held(&core, |_| false));
+
+        // a mode key pressed between a press and its release cancels the click
         let v = [0u32; 64];
         let v = v.as_ptr() as *const u8;
         let ev = |code: u32, flags: u32| [0u32, 0, 0, code, flags, 0];
@@ -365,25 +332,6 @@ fn the_start_resolves_the_devices_mode_keys_and_encoder_base() {
                 );
             }
         }
-        s.begin_flow(Ctx {
-            view: V,
-            track: 0,
-            owner: 1,
-        });
-        let t = unsafe { s.param_target(&core, &[1; 4], 0, 0) }.unwrap();
-        for mode in modes {
-            assert_eq!(
-                paramapi::write(&HeldCodes(mode), &t, 0),
-                paramapi::E_HELD,
-                "device {id}: mode key {mode} held"
-            );
-        }
-        assert_eq!(
-            paramapi::write(&HeldCodes(base), &t, 0),
-            0,
-            "device {id}: an encoder click is no mode key"
-        );
-        assert_eq!(paramapi::write(&HeldCodes(0), &t, 0), 0);
     }
 }
 
@@ -394,7 +342,7 @@ fn a_device_without_a_profile_resolves_no_keys() {
     core.device = 0xdead;
     let mut s = Slots::new();
     s.bind_device(&core);
-    assert_eq!(s.mode_keys(), [0; 3]);
+    assert!(!mode_key_held(&core, |_| true));
     assert_eq!(s.first_encoder(), 0);
 }
 
