@@ -45,6 +45,10 @@ pub struct FxpState {
     pub(super) parked_mod: [u32; MAX_FX],
     pub(super) parked_kit: [u32; MAX_FX],
     pub(super) parked_hooks: [u32; MAX_FX],
+    /// The platform tables of the effects' knob rows and of the send knobs' rows, opened in `bind` (`start_in`). A row of either is leased to the module whose effect it is, so the table
+    /// says who has it; all-zero bytes are closed tables.
+    pub(super) knob_rows: dkrt_svc_rows::RowTable,
+    pub(super) send_rows: dkrt_svc_rows::RowTable,
 }
 
 #[no_mangle]
@@ -52,4 +56,9 @@ pub static mut DKRT_FXP: FxpState = unsafe { core::mem::zeroed() };
 
 pub(super) fn fs() -> &'static mut FxpState {
     unsafe { &mut *addr_of_mut!(DKRT_FXP) }
+}
+
+/// The platform table of the send knobs' rows, as `bind_rows` opened it (closed: every verb refuses).
+pub(crate) fn send_rows() -> dkrt_svc_rows::RowTable {
+    fs().send_rows
 }

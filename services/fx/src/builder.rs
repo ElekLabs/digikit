@@ -10,7 +10,7 @@
 //! first error is kept, and the setters ignore a placeholder. The error is reported at the commit.
 use crate::fxpage::{KIND_EFFECT, LEN_EFFECT, SERVICE_EFFECT};
 use dkheader::{FXF_DEFAULT_SEND, FXF_NOMASTER, FXF_SEND};
-use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::Status;
@@ -568,6 +568,21 @@ impl Builder {
                 }
                 f += 1;
             }
+        }
+        // the rows the declarations take, for `module:check` (the events of a machine module's latch masks are the model)
+        let wants = crate::wants::RowWants::of(b);
+        if !wants.is_none() {
+            core.log(
+                logk::MODULE_FX_ROWS,
+                LOG_INFO,
+                [
+                    core.boot_index(),
+                    wants.param_rows(),
+                    wants.send_rows(),
+                    0,
+                    0,
+                ],
+            );
         }
         self.end();
         Ok(())

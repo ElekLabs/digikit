@@ -6,6 +6,7 @@ use crate::fxsend;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::iw;
+use dkrt_sdk::OK;
 
 /// Words of effect row `k` that exist: its knobs and MIX.
 #[inline(never)]
@@ -98,30 +99,49 @@ pub(super) unsafe fn values<C: CoreApi>(core: &C, inf: *const u32) {
 pub(super) unsafe fn write_knob_row<C: CoreApi>(
     c: &C,
     s: &mut FxpState,
+    owner: u8,
     k: usize,
     j: usize,
     code: u32,
     tpl: u32,
     idx: u32,
     def_n: i32,
-) {
+) -> i32 {
     let wi = k * WORDS + j;
-    dkrt_svc_rows::write_fx_param_row(
-        c,
-        dkrt_svc_rows::rows_info(c),
-        code,
-        tpl,
-        idx,
-        0,
-        RAW_MAX as u32,
-        def_n as u32,
-        s.name[wi].as_ptr() as u32,
-        s.short[wi].as_ptr() as u32,
-    );
+    let inf = dkrt_svc_rows::rows_info(c);
+    // an image with no registry has no row to write (a host test of the values only)
+    if !inf.is_null() {
+        let (name, short) = (s.name[wi].as_ptr() as u32, s.short[wi].as_ptr() as u32);
+        let (min, max, def) = (0, RAW_MAX as u32, def_n as u32);
+        // the table row (with the registry row of core/rows as its second column, published last); the row is the effect's and is leased to its module
+        let row = dkrt_svc_rows::lower_fx_param_row(c, inf, tpl, idx, min, max, def, name, short);
+        if let Err(e) = s.knob_rows.add_at(c, code, owner, code, &row) {
+            return e;
+        }
+    }
     s.cur[k][j] = def_n;
     s.def[k][j] = def_n;
     s.dsp[k][j] = def_n; // the DSP row gets the record's defaults (p words) and the mix below
     s.want[k][j] = def_n;
+    OK
+}
+
+/// Gives back the knob rows `first .. first + n` that `owner` leased (the rows an apply that failed part way had written): a row of another consumer, or a free one, stays as it is.
+pub(super) unsafe fn give_back_knob_rows<C: CoreApi>(
+    c: &C,
+    s: &mut FxpState,
+    owner: u8,
+    first: u32,
+    n: usize,
+) {
+    let mut done = 0;
+    while done < n {
+        let at = first + done as u32;
+        if s.knob_rows.consumer(c, at) == owner {
+            let _ = s.knob_rows.release(c, at);
+        }
+        done += 1;
+    }
 }
 
 /// The link slot and the DSP word of word `j` of effect row `k` for the raw value `n`: knob j is word 4 + j (a float in [min, max]), MIX is word 13.
