@@ -63,6 +63,13 @@ export const leavesOf = (file, targets) => {
   );
 };
 
+// Whether a record file runs only in the full tier: `test-device-full--<file>--<dev>` or `test-device-full--<dev>` targets.
+export const fullTierOnly = (file, targets) => {
+  const have = new Set(targets);
+  const stem = stemOf(file);
+  return DEVICES.some((dev) => have.has(`test-device-full--${stem}--${dev}`) || have.has(`test-device-full--${dev}`));
+};
+
 // Fields of a project.json that cannot change what a device test runs: the record's tags, its incidental list (loaded, not exercised),
 // its text-only reason (firmwareOnly), and the project's implicitDependencies (they name subjects: a subject edit moves selection of
 // later changes, not the test).
@@ -226,6 +233,8 @@ export const ownershipSelection = (
       if (!via.size) continue;
       for (const file of rec.files ?? []) {
         const leaves = leavesOf(file, targets);
+        // a full-tier-only project (tag tier:full) has test-device-full--<dev> targets and no merge leaves: the merge gate does not run it
+        if (!leaves.length && fullTierOnly(file, targets)) continue;
         if (!leaves.length)
           throw new Error(
             `${name}: runtimeAcceptance record for ${file} has no device leaf targets (test-device--<file>--<dev>)`,
