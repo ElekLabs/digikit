@@ -11,8 +11,10 @@
 // the cores of the running tasks plus this one fit the core budget (the performance cores, DIGI_BUDGET) and the machine has
 // that many idle cores beside the reserve. Waiters are served by priority: the longest expected run first (its last
 // duration, kept clone-wide beside the slots, else coupled before zero-DSP), so long coupled tasks start first and do not end the gate alone.
-// One waiter at a time holds the `admit` lock, and decides. The first emulator is always admitted. After an admission the
-// lock is kept for RAMP_MS, so the next decision sees the load of the new emulator.
+// One waiter at a time holds the `admit` lock and decides, in serving order (selectAdmission): the first waiter whose needs
+// fit (core budget, then its idle check) is admitted, and one that does not fit never blocks those behind it. The 1 s CPU
+// sample is taken once per round, outside the lock, and shared through `idle.json`. The first emulator is always admitted.
+// After an admission the lock is kept for RAMP_MS, so the next decision sees the load of the new emulator.
 // The lane that holds the merge slot (`<git common dir>/merge-slot.json`, its `branch`) goes first among the waiters: a
 // ticket whose lane branch matches ranks above every priority. A run (DIGI_RUN_DIR, one Nx launcher run) with no emulator
 // yet also ranks above the rest and is admitted at once past the idle check (not the core budget), so a run is never starved.
@@ -247,12 +249,11 @@ const runHasEmulator = (dir, slots, run) => {
   return false;
 };
 
-// The live waiter that goes first: the merge-slot holder's lane, then a run with no emulator, then the highest priority,
-// then the oldest. Dead waiters are removed.
+// The live waiters in the order they are served: the merge-slot holder's lane, then a run with no emulator, then the
+// highest priority, then the oldest. Dead waiters are removed.
 let tickets = 0;
-const firstWaiter = (dir, slots) => {
-  let best;
-  let bestRank = -1;
+const orderedWaiters = (dir, slots) => {
+  const found = [];
   const mergeBranch = mergeHolderBranch(dir);
   for (const name of fs.readdirSync(dir)) {
     if (!name.startsWith('wait-') || name.endsWith('.tmp')) continue;
@@ -267,23 +268,82 @@ const firstWaiter = (dir, slots) => {
     } catch {
       continue;
     }
+    if (!ticket || typeof ticket !== 'object') continue;
+    const runEmpty = Boolean(ticket.run) && !runHasEmulator(dir, slots, ticket.run);
     const rank =
       mergeBranch !== undefined && Array.isArray(ticket.branches) && ticket.branches.includes(mergeBranch)
         ? 2
-        : ticket.run && !runHasEmulator(dir, slots, ticket.run)
+        : runEmpty
           ? 1
           : 0;
-    if (
-      !best ||
-      rank > bestRank ||
-      (rank === bestRank &&
-        (ticket.priority > best.priority || (ticket.priority === best.priority && ticket.at < best.at)))
-    ) {
-      best = { ...ticket, pid, name };
-      bestRank = rank;
-    }
+    found.push({ ...ticket, pid, name, rank, ownRunEmpty: runEmpty });
   }
-  return best;
+  return found.sort((x, y) => y.rank - x.rank || y.priority - x.priority || x.at - y.at);
+};
+
+// The decision of one round, pure. `waiters` are in serving order and include `me` (a ticket name). The first waiter that
+// fits is admitted; one that does not fit (cores, or idle CPU) never blocks those behind it. The one exception keeps a
+// coupled head from starving: a waiter that does not fit by cores and was overtaken MAX_OVERTAKE times is a barrier, and the
+// running tasks drain until it fits. `idle` is the machine's idle cores from one sample for the whole round, undefined when
+// not sampled yet: the result is then { needIdle: true } and the caller samples outside the admit lock and asks again.
+// Returns { admit, decision, overtaken: names of the waiters passed over for cores }.
+export const selectAdmission = ({ waiters, me, used, inUse, capacity, idle, keep }) => {
+  const overtaken = [];
+  for (const w of waiters) {
+    if (used > 0) {
+      if (inUse + w.cores > capacity) {
+        if (w.name !== me && w.overtaken >= MAX_OVERTAKE)
+          return { admit: false, decision: { reason: 'behind a higher-priority waiter', head: w.target }, overtaken: [] };
+        if (w.name === me)
+          return {
+            admit: false,
+            decision: { needed: w.cores, reason: `cores ${inUse} in use + ${w.cores} > budget ${capacity}` },
+            overtaken: [],
+          };
+        overtaken.push(w.name);
+        continue;
+      }
+      if (!w.ownRunEmpty) {
+        if (idle === undefined) return { needIdle: true };
+        if (idle < keep + w.cores) {
+          if (w.name === me)
+            return {
+              admit: false,
+              decision: {
+                idle,
+                needed: keep + w.cores,
+                reason: `idle ${idle.toFixed(1)} < ${keep + w.cores} (reserve ${keep} + ${w.cores})`,
+              },
+              overtaken: [],
+            };
+          continue;
+        }
+      }
+    }
+    if (w.name === me) return { admit: true, overtaken };
+    return { admit: false, decision: { reason: 'behind a higher-priority waiter', head: w.target }, overtaken: [] };
+  }
+  return { admit: true, overtaken: [] }; // no ticket of ours (never expected): do not stall
+};
+
+// One 1 s CPU sample serves every decision of a round: the machine-wide file `idle.json` holds the last one with the
+// time it was taken, and an admission invalidates samples taken before it (its emulator is not in them yet).
+const IDLE_TTL_MS = 1500;
+const cachedIdle = (dir) => {
+  try {
+    const { at, idle } = JSON.parse(lockText(path.join(dir, 'idle.json')));
+    const admitted = Number(lockText(path.join(dir, 'admitted'))) || 0;
+    return Date.now() - at < IDLE_TTL_MS && at >= admitted && Number.isFinite(idle) ? idle : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const storeIdle = (dir, at, idle) => {
+  try {
+    writeAtomic(path.join(dir, 'idle.json'), JSON.stringify({ at, idle }));
+  } catch {
+    /* a shared sample is an optimisation */
+  }
 };
 
 // Take a slot, waiting as long as needed. `task`: { cores, priority, capacity }, the cores of this task, its order
@@ -345,60 +405,47 @@ export const acquire = async (
       await wait(used);
       continue;
     }
-    // The head waiter (the longest expected run) goes first. One that does not fit by cores yet may be overtaken by a
-    // waiter that does, MAX_OVERTAKE times in all; then nothing overtakes and the running tasks drain until the head fits.
-    let overtaking;
-    const head = live ? firstWaiter(dir, slots) : undefined;
-    if (head && head.name !== ticketName) {
-      const blocked = sumCores(dir, slots) + head.cores > task.capacity && head.overtaken < MAX_OVERTAKE;
-      if (!blocked) {
-        decide({ reason: 'behind a higher-priority waiter', head: head.target });
+    let overtaking = [];
+    let ownRunEmpty = false;
+    if (live) {
+      const waiters = orderedWaiters(dir, slots);
+      ownRunEmpty = Boolean(waiters.find((w) => w.name === ticketName)?.ownRunEmpty);
+      const verdict = selectAdmission({
+        waiters,
+        me: ticketName,
+        used,
+        inUse: sumCores(dir, slots),
+        capacity: task.capacity,
+        idle: cachedIdle(dir),
+        keep: task.reserve ?? reserve(),
+      });
+      if (verdict.needIdle) {
+        // Sample outside the admit lock; the next round of every waiter reuses it.
+        release(admit);
+        const at = Date.now();
+        storeIdle(dir, at, await (task.idleCores ?? idleCores)());
+        continue;
+      }
+      if (!verdict.admit) {
+        decide(verdict.decision);
         release(admit);
         await wait(used);
         continue;
       }
-      overtaking = head;
-    }
-    // With no emulator running, work never starves: admit at once.
-    // The first emulator of a run (DIGI_RUN_DIR) skips the idle check, never the core budget.
-    const ownRunEmpty = live && task.run && !runHasEmulator(dir, slots, task.run);
-    if (live && used > 0) {
-      const inUse = sumCores(dir, slots);
-      if (inUse + task.cores > task.capacity) {
-        decide({ needed: task.cores, reason: `cores ${inUse} in use + ${task.cores} > budget ${task.capacity}` });
-        release(admit);
-        await wait(used);
-        continue;
-      }
-    }
-    if (live && used > 0 && !ownRunEmpty) {
-      idle = await (task.idleCores ?? idleCores)();
-      const keep = task.reserve ?? reserve();
-      if (idle < keep + task.cores) {
-        decide({
-          idle,
-          needed: keep + task.cores,
-          reason: `idle ${idle.toFixed(1)} < ${keep + task.cores} (reserve ${keep} + ${task.cores})`,
-        });
-        release(admit);
-        await wait(used);
-        continue;
-      }
+      idle = used > 0 && !ownRunEmpty ? cachedIdle(dir) : undefined;
+      overtaking = waiters.filter((w) => verdict.overtaken.includes(w.name));
     }
     for (let i = 0; i < slots; i++) {
       const lock = path.join(dir, `slot-${i}`);
       if (!tryLock(lock)) continue;
       const idleText =
         (idle === undefined ? '' : `, idle ${idle.toFixed(1)} cores`) + (ownRunEmpty ? ", run's first emulator" : '');
-      if (overtaking) {
-        const file = path.join(dir, overtaking.name);
+      for (const passed of overtaking) {
         try {
-          const ticketFields = { ...overtaking, overtaken: overtaking.overtaken + 1 };
-          delete ticketFields.name;
-          delete ticketFields.pid;
-          writeAtomic(file, JSON.stringify(ticketFields));
+          const { name, pid, rank, ownRunEmpty: _runEmpty, ...fields } = passed;
+          writeAtomic(path.join(dir, name), JSON.stringify({ ...fields, overtaken: passed.overtaken + 1 }));
         } catch {
-          /* the head is gone */
+          /* the waiter is gone */
         }
       }
       try {
@@ -407,6 +454,7 @@ export const acquire = async (
         /* identity is advice for status.mjs */
       }
       if (live) {
+        fs.writeFileSync(path.join(dir, 'admitted'), String(Date.now()));
         fs.writeFileSync(path.join(dir, `cores-${process.pid}`), String(task.cores));
         fs.rmSync(ticket, { force: true });
       }

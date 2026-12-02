@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MODE_CORES } from '../resources.mjs';
-import { acquire, holderFile, release, taskCores, taskOf } from '../../devtools/emu-slot.mjs';
+import { MAX_OVERTAKE, acquire, holderFile, release, selectAdmission, taskCores, taskOf } from '../../devtools/emu-slot.mjs';
 
 const dirs = [];
 const tmp = () => {
@@ -237,5 +237,47 @@ describe('taskOf', () => {
     expect(capped.mode).toBe('sharc');
     expect(capped.cores).toBeLessThanOrEqual(MODE_CORES.zero);
     expect(capped.priority).toBe(600);
+  });
+});
+
+describe('selectAdmission', () => {
+  const w = (name, fields = {}) => ({ name, cores: 1, overtaken: 0, target: `${name}:t`, ownRunEmpty: false, ...fields });
+  const round = (waiters, me, extra = {}) =>
+    selectAdmission({ waiters, me, used: 2, inUse: 2, capacity: 12, idle: 10, keep: 4, ...extra });
+
+  it('admits a waiter that fits behind a head that fails the idle check', () => {
+    const waiters = [w('head', { cores: 6 }), w('zero')];
+    const verdict = round(waiters, 'zero', { idle: 6 }); // head needs 4 + 6 idle, zero needs 4 + 1
+    expect(verdict).toMatchObject({ admit: true, overtaken: [] });
+    expect(round(waiters, 'head', { idle: 6 }).decision.reason).toBe('idle 6.0 < 10 (reserve 4 + 6)');
+  });
+
+  it('keeps priority order among the waiters that fit', () => {
+    const waiters = [w('a'), w('b'), w('c')];
+    expect(round(waiters, 'a').admit).toBe(true);
+    expect(round(waiters, 'b')).toMatchObject({ admit: false, decision: { head: 'a:t' } });
+    expect(round(waiters, 'c')).toMatchObject({ admit: false, decision: { head: 'a:t' } });
+  });
+
+  it('asks for one sample only when a decision needs it', () => {
+    expect(round([w('a'), w('b')], 'b', { idle: undefined })).toEqual({ needIdle: true });
+    expect(round([w('a')], 'a', { used: 0, idle: undefined }).admit).toBe(true);
+    expect(round([w('a', { ownRunEmpty: true })], 'a', { idle: undefined }).admit).toBe(true);
+  });
+
+  it('passes over a head that does not fit the budget, up to MAX_OVERTAKE times', () => {
+    const big = (overtaken) => w('big', { cores: 8, overtaken });
+    expect(round([big(0), w('small')], 'small', { inUse: 6 })).toMatchObject({ admit: true, overtaken: ['big'] });
+    expect(round([big(MAX_OVERTAKE), w('small')], 'small', { inUse: 6 })).toMatchObject({
+      admit: false,
+      decision: { head: 'big:t' },
+    });
+  });
+
+  it('keeps the merge-slot and run order: the first in the given order that fits wins', () => {
+    const waiters = [w('holder', { rank: 2 }), w('other', { priority: 1000 })];
+    expect(round(waiters, 'other').decision.head).toBe('holder:t');
+    const full = round(waiters, 'other', { inUse: 12 });
+    expect(full.decision.reason).toBe('cores 12 in use + 1 > budget 12');
   });
 });
