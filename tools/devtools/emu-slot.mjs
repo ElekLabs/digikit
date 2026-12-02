@@ -32,6 +32,10 @@ import { fileURLToPath } from 'node:url';
 import { retryDecision } from '../nx/retry.mjs';
 import { MODE_CORES, RAMP_MS, budget, idleCores, reserve, workCores } from '../nx/resources.mjs';
 
+// Version of the ticket and holder files and of the admission rules. Bump it with any change a second copy of this file
+// would misread. Every ticket and holder file carries it.
+export const PROTOCOL = 2;
+
 const UNREADABLE_LOCK_MS = 10 * 60_000;
 const POLL_MS = 500;
 const MAX_TAIL = 2_000_000;
@@ -359,7 +363,7 @@ export const acquire = async (
   fs.mkdirSync(dir, { recursive: true });
   const ticketName = `wait-${process.pid}.${++tickets}`;
   const ticket = path.join(dir, ticketName);
-  const identity = { target: task.target, lane: task.lane, mode: task.mode, branches: task.branches, run: task.run };
+  const identity = { protocol: PROTOCOL, target: task.target, lane: task.lane, mode: task.mode, branches: task.branches, run: task.run };
   if (live)
     writeAtomic(
       ticket,
@@ -533,7 +537,41 @@ export const taskOf = (env, dir, target, lane, branches = []) => {
   };
 };
 
+// One code version per clone: the queue and the holder files are shared by all worktrees, so a lane running another copy of
+// this file speaks another protocol. A copy that differs from the main worktree's runs the main worktree's instead (once; the
+// child has DIGI_EMU_SLOT_SHIM set). Copies older than this shim cannot be redirected.
+const mainCopy = () => {
+  const done = spawnSync('git', ['rev-parse', '--git-common-dir'], { encoding: 'utf8' });
+  if (done.status !== 0) return undefined;
+  const common = path.resolve(done.stdout.trim());
+  return path.basename(common) === '.git' ? path.join(path.dirname(common), 'tools/devtools/emu-slot.mjs') : undefined;
+};
+export const redirectTarget = (own, main, env = process.env) => {
+  if (env.DIGI_EMU_SLOT_SHIM || env.DIGI_EMU_SLOT_DIR || !main) return undefined;
+  try {
+    if (fs.realpathSync(main) === fs.realpathSync(own)) return undefined;
+    return fs.readFileSync(main, 'utf8') === fs.readFileSync(own, 'utf8') ? undefined : main;
+  } catch {
+    return undefined; // no main copy to defer to
+  }
+};
+const redirect = (main) => {
+  console.error(`emu-slot: this copy differs from the main worktree's; running ${main} (one code version per clone)`);
+  const child = spawn(process.execPath, [main, ...process.argv.slice(2)], {
+    stdio: 'inherit',
+    env: { ...process.env, DIGI_EMU_SLOT_SHIM: '1' },
+  });
+  for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => child.kill(signal));
+  child.on('error', (error) => {
+    console.error(`emu-slot: ${error.message}`);
+    process.exit(127);
+  });
+  child.on('close', (code, signal) => process.exit(code ?? 128 + (constants.signals[signal] ?? 0)));
+};
+
 const main = async () => {
+  const other = redirectTarget(fileURLToPath(import.meta.url), mainCopy());
+  if (other) return redirect(other);
   const argv = process.argv.slice(2);
   const split = argv.indexOf('--');
   const cmd = split < 0 ? [] : argv.slice(split + 1);
