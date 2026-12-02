@@ -202,7 +202,7 @@ impl ReentrantFw {
 }
 
 impl dkrt_abi::fw::Fw for ReentrantFw {
-    fn mode_key_held(&self) -> bool {
+    fn key_down(&self, _: u32) -> bool {
         false
     }
     fn page_value(&self, _: usize, _: u32) -> i32 {

@@ -259,10 +259,8 @@ impl<C: CoreApi> Provider<C> for Machines {
             core::ptr::addr_of_mut!((*at).clicks).write(Slots::new());
             (*at).reg.params = params;
             (*at).reg.types = types;
-            // the click ids of the encoders are the device's (its `ENC1` key); a device without a profile has no click
-            (*at).clicks.bind_encoders(
-                crate::profile(core).map_or(0, |p| p.key_code(dkrt_sdk::keys::ENC1)),
-            );
+            // the click ids of the encoders and the mode keys are the device's, resolved once here; a device without a profile has no click
+            (*at).clicks.bind_device(core);
             #[cfg(feature = "peer-audio")]
             // made in the slot, field by field: its payload buffers (66 KiB) must never be built or moved on the task's stack
             crate::peer_voices::PeerVoices::init_in(

@@ -303,3 +303,134 @@ fn the_key_hook_halves_ask_the_firmware_between_them_and_not_inside() {
     let p = slots.pending();
     assert_eq!((p.callback, p.track, p.code), (0x4000, 5, 202));
 }
+
+/// A page whose `key_down` answers for one panel code only (0: none) (`FakeFw` answers for every code, which would pass a wrong id).
+struct HeldCodes(u32);
+
+impl Fw for HeldCodes {
+    fn key_down(&self, code: u32) -> bool {
+        code == self.0
+    }
+    fn page_value(&self, _: usize, _: u32) -> i32 {
+        0
+    }
+    fn object(&self, _: usize, _: u32, _: u32) -> usize {
+        1
+    }
+    fn object_value(&self, _: usize, _: u32) -> i32 {
+        0
+    }
+    fn store(&self, _: usize, _: u32, _: i32, _: u32) {}
+    fn view_track(&self, _: usize) -> u32 {
+        0
+    }
+    fn param_code(&self, _: usize, _: u32) -> i32 {
+        0
+    }
+}
+
+/// The ids the service start resolves, per device, are the device data's (`devices/*.toml [keys]`): TRK, FUNC and PAGE, and the encoder click base. A held mode key refuses
+/// `param_set` and cancels a click, with the real resolution (`Slots::bind_device`) and not a fake's answer.
+#[test]
+fn the_start_resolves_the_devices_mode_keys_and_encoder_base() {
+    // (device id, TRK, FUNC, PAGE, encoder base) from the device data
+    let data: [(u32, [u32; 3], u32); 3] = [
+        (1, [16, 17, 22], 41),
+        (2, [16, 17, 22], 41),
+        (3, [1, 2, 18], 40),
+    ];
+    for (id, modes, base) in data {
+        let mut core = FakeCore::new();
+        core.device = id;
+        let mut s = Slots::new();
+        s.bind_device(&core);
+        assert_eq!(s.mode_keys(), modes, "device {id}");
+        assert_eq!(s.first_encoder(), base, "device {id}");
+
+        // a held mode key (the device's id of it) cancels a click and refuses a write; a key that is not the device's does not
+        let v = [0u32; 64];
+        let v = v.as_ptr() as *const u8;
+        let ev = |code: u32, flags: u32| [0u32, 0, 0, code, flags, 0];
+        s.set(2, 0x4000);
+        for mode in modes {
+            let (enc_press, mode_press, enc_release) =
+                (ev(base + 1, PRESS), ev(mode, PRESS), ev(base + 1, REL));
+            unsafe {
+                assert_eq!(s.key_click(v, enc_press.as_ptr() as *const u8), None);
+                assert_eq!(s.key_click(v, mode_press.as_ptr() as *const u8), None);
+                assert_eq!(
+                    s.key_click(v, enc_release.as_ptr() as *const u8),
+                    None,
+                    "device {id}: mode key {mode} pressed in between cancels the click"
+                );
+            }
+        }
+        s.begin_flow(Ctx {
+            view: V,
+            track: 0,
+            owner: 1,
+        });
+        let t = unsafe { s.param_target(&core, &[1; 4], 0, 0) }.unwrap();
+        for mode in modes {
+            assert_eq!(
+                paramapi::write(&HeldCodes(mode), &t, 0),
+                paramapi::E_HELD,
+                "device {id}: mode key {mode} held"
+            );
+        }
+        assert_eq!(
+            paramapi::write(&HeldCodes(base), &t, 0),
+            0,
+            "device {id}: an encoder click is no mode key"
+        );
+        assert_eq!(paramapi::write(&HeldCodes(0), &t, 0), 0);
+    }
+}
+
+/// A device without a profile has no mode key and no click.
+#[test]
+fn a_device_without_a_profile_resolves_no_keys() {
+    let mut core = FakeCore::new();
+    core.device = 0xdead;
+    let mut s = Slots::new();
+    s.bind_device(&core);
+    assert_eq!(s.mode_keys(), [0; 3]);
+    assert_eq!(s.first_encoder(), 0);
+}
+
+/// A turn on another page (AMP or MIDI view, where one turn handler serves several machine pages) ends no press that the SRC view saw, and opens nothing.
+#[test]
+fn a_turn_on_another_view_neither_opens_a_picker_nor_cancels_a_press_on_the_src_view() {
+    let mut core = FakeCore::new();
+    let mut t = std::vec![0; 96];
+    t[dkrt_svc_rows::rows_info::w::P_DYN0] = 200;
+    core.set_rows_info(t);
+    let mut s = Slots::new();
+    s.bind_encoders(FIRST);
+    s.set(2, 0x4000);
+    let src = [0u32; 64];
+    let amp = [0u32; 64];
+    let (src, amp) = (src.as_ptr() as *const u8, amp.as_ptr() as *const u8);
+    let ev = |code: u32, flags: u32| [0u32, 0, 0, code, flags, 0];
+    let turn = |enc: u32| [0u32, 0, 0, enc, 0, 0];
+    unsafe {
+        let press = ev(code(1), PRESS);
+        assert_eq!(s.key_click(src, press.as_ptr() as *const u8), None);
+        for enc in 1..=ENCODERS {
+            s.page_turn_input(amp, turn(enc).as_ptr() as *const u8);
+        }
+        assert_eq!(s.pending().callback, 0, "a turn queues no click");
+        let release = ev(code(1), REL);
+        assert_eq!(
+            s.key_click(src, release.as_ptr() as *const u8),
+            Some(1),
+            "the press on the SRC view still clicks"
+        );
+        s.queue_click(&core, src, 202, 5);
+        assert_eq!(s.pending().callback, 0x4000);
+        // a turn on the SRC view itself does cancel
+        s.key_click(src, press.as_ptr() as *const u8);
+        s.page_turn_input(src, turn(2).as_ptr() as *const u8);
+        assert_eq!(s.key_click(src, release.as_ptr() as *const u8), None);
+    }
+}

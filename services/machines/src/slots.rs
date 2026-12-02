@@ -75,6 +75,8 @@ const NO_CLICK: Pending = Pending {
 /// `param_get` and `param_set` may serve.
 pub struct Slots {
     det: Detector,
+    /// The device's panel codes of the mode keys (`dkrt_abi::fw::MODE_KEYS`; 0: no such key), bound at the service start: `param_set` refuses while one is held.
+    mode_keys: [u32; 3],
     actions: [u32; limits::PARAM_ROWS],
     /// The `arg` of an action registered through `dk_machine_param_on_click` : such a callback is `void fn(void *arg, u32 track)`.
     args: [(bool, u32); limits::PARAM_ROWS],
@@ -95,6 +97,7 @@ impl Slots {
     pub const fn new() -> Slots {
         Slots {
             det: Detector::new(),
+            mode_keys: [0; 3],
             actions: [0; limits::PARAM_ROWS],
             args: [(false, 0); limits::PARAM_ROWS],
             armed: 0,
@@ -103,9 +106,28 @@ impl Slots {
         }
     }
 
-    /// Take the device's key id of the click of encoder 0 (`DeviceProfile::key_code(keys::ENC1)`; 0: no encoder keys).
+    /// Take the click id of encoder 0 alone (the tests that bind an id of their own).
     pub fn bind_encoders(&mut self, first: u32) {
         self.det.bind(first);
+    }
+
+    /// Resolve the device's key ids once, at the service start: the click of encoder 0 (`DeviceProfile::key_code(keys::ENC1)`; 0: no encoder keys) and the mode keys
+    /// (`MODE_KEYS`; 0: the device has no such key). A device without a profile has no click and holds no mode key.
+    pub fn bind_device<C: CoreApi>(&mut self, core: &C) {
+        let p = crate::profile(core);
+        let code = |k: u32| p.map_or(0, |p| p.key_code(k));
+        self.bind_encoders(code(dkrt_sdk::keys::ENC1));
+        self.mode_keys = dkrt_abi::fw::MODE_KEYS.map(code);
+    }
+
+    /// The resolved mode key codes.
+    pub fn mode_keys(&self) -> [u32; 3] {
+        self.mode_keys
+    }
+
+    /// The resolved click id of encoder 0.
+    pub fn first_encoder(&self) -> u32 {
+        self.det.first()
     }
 
     /// Set (`addr` != 0) or clear (0) the action of parameter row `k` (a row of core/rows). Called by `apply` and `remove`.
@@ -231,6 +253,7 @@ impl Slots {
             self.held.ctx(),
             owners,
             crate::records::param_first(core),
+            self.mode_keys,
             track,
             word,
         )

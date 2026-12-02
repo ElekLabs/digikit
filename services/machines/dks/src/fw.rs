@@ -3,9 +3,7 @@
 //! resolves), and the entries that use it: the page's key and turn (called by the hooks), and the exports `dk_machine_param_get` and `dk_machine_param_set`. A host build has no firmware, and a firmware function that is not bound (address 0, `guard.rs`):
 //! the calls are no-ops with the neutral answer.
 use core::ptr::read_volatile;
-use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::fw::{Fw, MODE_KEYS};
-use dkrt_abi::platform::DeviceProfile;
+use dkrt_abi::fw::Fw;
 use dkrt_svc_machines::paramapi;
 use dkrt_svc_machines::slots::{Click, Slots};
 use dkrt_svc_rt::{ImportCore, Outside};
@@ -83,15 +81,8 @@ unsafe fn vcall(obj: usize, off: usize) -> usize {
 }
 
 impl Fw for DkFw {
-    fn mode_key_held(&self) -> bool {
-        // the firmware's key ids of the logical mode keys are the device's: a device without a profile, or without the key, holds none
-        let Some(p) = DeviceProfile::by_id(ImportCore.device_id()) else {
-            return false;
-        };
-        MODE_KEYS.iter().any(|&k| {
-            let id = p.key_code(k);
-            id != 0 && unsafe { native::key_down(id) } != 0
-        })
+    fn key_down(&self, code: u32) -> bool {
+        unsafe { native::key_down(code) != 0 }
     }
     fn page_value(&self, view: usize, code: u32) -> i32 {
         unsafe {
@@ -180,7 +171,7 @@ pub unsafe fn click_tick(run: impl FnOnce(Click)) {
 #[no_mangle]
 pub unsafe extern "C" fn dks_page_turn(view: *const u8, ev: *const u8) -> u32 {
     match crate::DK_SVC_OWNER.with(|m| m.clicks().page_turn_input(view, ev)) {
-        // the peer-audio file has no native pages (the click is its only page hook): it never consumes a turn
+        // the peer-audio file has no native pages (the click is its only page hook): it never consumes a turn. `mf_ret_turn` is then only an import that the hook ABI requires.
         #[cfg(feature = "peer-audio")]
         Some(()) => 0,
         #[cfg(not(feature = "peer-audio"))]

@@ -36,6 +36,11 @@ impl Detector {
         }
     }
 
+    /// The firmware key id of encoder 0's click (0: none).
+    pub fn first(&self) -> u32 {
+        self.first
+    }
+
     /// Take the firmware key id of the click of encoder 0 (`DeviceProfile::key_code(ENC1)`).
     pub fn bind(&mut self, first: u32) {
         self.first = first;

@@ -14,8 +14,8 @@ pub const MODE_KEYS: [u32; 3] = [
 
 /// What the firmware gives a service (one implementation on the device, one fake in the tests).
 pub trait Fw {
-    /// Any of `MODE_KEYS` (the device's ids of them) is held.
-    fn mode_key_held(&self) -> bool;
+    /// The firmware key with panel code `code` is held (the caller passes the device's ids of `MODE_KEYS`, resolved once at the service start).
+    fn key_down(&self, code: u32) -> bool;
     /// The page's own value of `code`, raw (the page's track, no p-lock step).
     fn page_value(&self, view: usize, code: u32) -> i32;
     /// The parameter object of `code` for `track` (0: none).

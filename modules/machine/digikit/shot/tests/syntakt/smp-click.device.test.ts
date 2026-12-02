@@ -1,21 +1,16 @@
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
-import { Sample, prepareUpload } from '@digi/dk-session/dksample';
-import { buildCard } from '@digi/regression/runtime/card-store.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
-import { sampleWav } from '@digi/regression/runtime/fixtures.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
 import { machineHash } from '@digi/regression/runtime/project-kit.ts';
-import { neededServices, cardPortFile, servicePath } from '@digi/regression/runtime/service-files.ts';
+import { storeSampleCard } from './store-sample-card.ts';
 import { landOnPage, storedKnobWord, viewChanged, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { emulatorClock, encoder, repoRoot, waitClock } from '@digi/test-support';
+import { emulatorClock, encoder, waitClock } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
 
 // A click on SHOT's SMP encoder (B on the Syntakt) opens the sample pool list, as on the Digitakt II and Digitone II (shot-picker.device.test.ts). The click is the machines
@@ -47,19 +42,10 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
     dsp: 'cold',
     safety: { policy: 'off' },
     cards: { async cardImage() {
-      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smp-click-'));
-      const sample = await Sample.create(Uint8Array.from(fs.readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
-      const native = path.join(dir, 'sample.bin');
-      fs.writeFileSync(native, prepareUpload(sample, 'click-fixture.wav', sampleWav(1)).stored);
-      const services = neededServices([shotPack.file, debugPack.file]).map(({ service, moduleId }) => ({
-        name: servicePath(service), file: moduleArtifact(device, moduleId),
-      }));
       // The store holds one file and no pool entry names it: the pool is empty.
-      return buildCard(device, {
-        dir,
-        modules: [cardPortFile(device), ...services, shotPack, debugPack, { name: 'samples/click-fixture', file: native }],
-        selection: [shotPack.name, debugPack.name],
-      });
+      const made = await storeSampleCard(device, { prefix: 'smp-click', name: 'click-fixture', shotPack, debugPack });
+      dir = made.dir;
+      return made.card;
     } },
   }).fresh();
 
