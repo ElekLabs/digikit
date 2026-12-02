@@ -5,6 +5,13 @@
 //! An entry is used when a load restores it (`used`: its mtime orders the eviction). After a new entry is published,
 //! `evict_except` deletes least recently used entries until the store is under the cap; the new one is never deleted.
 //! The cap is `DIGI_SNAPSHOT_MAX_GB` (default 5; `0` means no cap).
+//!
+//! A cold boot that will publish an entry first takes that entry's boot lock (`boot_lock.rs`), so two processes loading one card
+//! boot it once: the second waits for the entry and restores it.
+
+mod boot_lock;
+
+pub use boot_lock::{BootClaim, BootWait, claim_boot_for};
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -21,7 +21,7 @@ worktrees, share `<git dir>/snap-cache/<daemon key>/<device>` (the daemon's `DIG
 `<git dir>/snap-cache` for host tests). An entry is named by its content key (firmware, card identity, DSP state). The card identity
 is the card's content id (`card.key` next to `card.img`, written by `cachedCard`), its length and the sha256 of its `overlay.bin`: no path
 and no mtime, so the same card gives the same key in every worktree. A card without `card.key` falls back to path and mtime and can
-only miss. A card boots cold once per daemon build and any later file, run or worktree restores it (about 0.2 s). A coupled cold boot
+only miss. A card boots cold once per daemon build and any later file, run or worktree restores it (about 0.2 s). Concurrent loads of one entry boot it once too: a cold boot that will publish takes a boot lock (`.<entry>.booting` in the store, written with pid, host and start time); another process finds the lock, waits for the entry and restores it, and its load report says `boot_wait`. A lock whose pid is gone, or older than `DIGI_SNAPSHOT_BOOT_WAIT_S` (default 120 s), is taken over, and a wait that reaches that deadline boots without the lock; `start: cold` takes none. A coupled cold boot
 writes its pair into a `.tmp-*` dir of the store and publishes it with one directory rename; the first writer of a stem wins. A claim
 prunes the whole `snap-cache` to 20 GiB (`SNAPSHOT_CAP_GIB_DEFAULT` in `packages/test-support/src/emulator-config.ts`; env `DIGI_SNAP_CAP_GIB` overrides it), oldest entries
 first (a hit touches its entry), at most every 10 minutes. An entry used in the last 2 hours is never pruned. Entries are removed by

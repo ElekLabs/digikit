@@ -42,7 +42,7 @@ use crate::{
     load,
     proto::{Params, RpcError, RpcResult, base64, code},
     runtime_patch,
-    snapshot_store::SnapshotStore,
+    snapshot_store::{BootClaim, BootWait, SnapshotStore, claim_boot_for},
 };
 
 mod busy;
@@ -4843,6 +4843,8 @@ struct PatchBooted {
     frames: usize,
     wall_seconds: f64,
     dsp_start_seconds: f64,
+    /// Seconds this load waited for another process's boot of the same entry; set when it restored that entry instead of booting.
+    waited_seconds: Option<f64>,
 }
 
 const PHASE_DSP: u8 = 0;
@@ -5286,6 +5288,7 @@ impl Actor {
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let pair_tmp = self.snapshot_root().join(pair_staging_name(&pair_stem));
         let (worker_pair, worker_tmp) = (pair.clone(), pair_tmp);
+        let worker_start = start.to_string();
         let synced = self.card_synced(card.as_deref());
         let mut inputs = digi_coupled::cold::ColdInputs {
             initial_buttons: initial_buttons.unwrap_or_default().to_vec(),
@@ -5301,6 +5304,42 @@ impl Actor {
         thread::Builder::new()
             .name("digi-patched-boot".into())
             .spawn(move || {
+                // One process boots an entry at a time: another waits for it and restores it (`snapshot_store/boot_lock.rs`).
+                let claim = claim_boot_for(
+                    &worker_start,
+                    &worker_pair,
+                    BootWait::from_env(),
+                    || worker_pair.join("digi-audio-m5.snap").is_file(),
+                    &worker_cancel,
+                );
+                let (_boot_lock, restored_after) = match claim {
+                    BootClaim::Boot(lock) => (Some(lock), None),
+                    BootClaim::Ready { waited } => (None, Some(waited.as_secs_f64())),
+                    BootClaim::Unlocked { waited } => {
+                        if !waited.is_zero() {
+                            eprintln!(
+                                "snapshot: waited {:.1} s for another process's boot of {}; booting anyway",
+                                waited.as_secs_f64(),
+                                worker_pair.display()
+                            );
+                        }
+                        (None, None)
+                    }
+                };
+                if let Some(waited) = restored_after {
+                    eprintln!(
+                        "snapshot: waited {waited:.1} s for another process's boot of {}",
+                        worker_pair.display()
+                    );
+                    let _ = done_tx.send(Ok(PatchBooted {
+                        icount: 0,
+                        frames: 0,
+                        wall_seconds: 0.0,
+                        dsp_start_seconds: 0.0,
+                        waited_seconds: Some(waited),
+                    }));
+                    return;
+                }
                 let result = card_for(worker_card).and_then(|(mut card_obj, _)| {
                     // A card with saved writes was used before: the firmware skips its filesystem check (see `saved_overlay_applied`).
                     inputs.relax_fs_check |= saved_overlay_applied(card_obj.as_ref(), synced);
@@ -5348,6 +5387,7 @@ impl Actor {
                     frames: r.frames,
                     wall_seconds: r.wall_seconds,
                     dsp_start_seconds: r.dsp_start_seconds,
+                    waited_seconds: None,
                 }));
             })
             .map_err(|e| RpcError::io(format!("boot thread: {e}")))?;
@@ -5532,6 +5572,13 @@ impl Actor {
                     "wall_seconds": booted.wall_seconds,
                     "dsp_start_seconds": booted.dsp_start_seconds,
                 });
+                if let Some(waited) = booted.waited_seconds {
+                    // Another process booted this entry; this load restores it.
+                    install.report["boot_wait"] = json!({"seconds": waited, "restored": true});
+                    install.report["start_used"] = "snapshot-cache".into();
+                    install.report["cache_hit"] = true.into();
+                    install.report["snapshot_ok"] = true.into();
+                }
                 self.install_patched_audio(install)
             }
         };
