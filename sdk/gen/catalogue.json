@@ -209,6 +209,32 @@
         {
           "aggregate": "sum",
           "capacity": null,
+          "draws_from": null,
+          "hash": "0x37b31182",
+          "id": "fx.param_rows",
+          "label": null,
+          "limit": "table:fx_param_rows",
+          "limit_kind": "format",
+          "name": "param_rows",
+          "scale": null,
+          "unit": "rows"
+        },
+        {
+          "aggregate": "sum",
+          "capacity": null,
+          "draws_from": null,
+          "hash": "0x37e4c805",
+          "id": "fx.send_rows",
+          "label": null,
+          "limit": "table:send_param_rows",
+          "limit_kind": "format",
+          "name": "send_rows",
+          "scale": null,
+          "unit": "rows"
+        },
+        {
+          "aggregate": "sum",
+          "capacity": null,
           "draws_from": "core.dsp_cost",
           "hash": "0xe85c3338",
           "id": "fx.cost",
@@ -245,7 +271,7 @@
           "hash": "0xb04f20cf",
           "id": "lfo.shapes",
           "label": "LFO",
-          "limit": "profile:lfo_waves",
+          "limit": "table:lfo_waves",
           "limit_kind": "format",
           "name": "shapes",
           "scale": null,
@@ -296,7 +322,7 @@
           "hash": "0x37b31182",
           "id": "machines.param_rows",
           "label": "PARM",
-          "limit": "profile:param_rows",
+          "limit": "table:machine_param_rows",
           "limit_kind": "budget",
           "name": "param_rows",
           "scale": null,
@@ -312,7 +338,7 @@
           "hash": "0x2fce9006",
           "id": "machines.page_rows",
           "label": "PAGE",
-          "limit": "profile:page_rows",
+          "limit": "table:page_rows",
           "limit_kind": "budget",
           "name": "page_rows",
           "scale": null,
@@ -640,6 +666,12 @@
             "base": "pf_table",
             "bytes": "60",
             "vacant": "params.gp1.index"
+          },
+          {
+            "base": "params.rows",
+            "bytes": "params.row_size",
+            "origin": "params.first",
+            "vacant": "params.gp1.index"
           }
         ],
         "devices": [
@@ -649,7 +681,7 @@
         "first": "params.dp0.index",
         "grace": 4,
         "limit": "rows_b1",
-        "name": "param_rows.machine",
+        "name": "machine_param_rows",
         "readers": [
           "task",
           "ui",
@@ -665,6 +697,12 @@
             "base": "pf_table",
             "bytes": "52",
             "vacant": "params.gp1.index"
+          },
+          {
+            "base": "params.rows",
+            "bytes": "params.row_size",
+            "origin": "params.first",
+            "vacant": "params.gp1.index"
           }
         ],
         "devices": [
@@ -673,7 +711,7 @@
         "first": "params.dp0.index",
         "grace": 4,
         "limit": "rows_b1",
-        "name": "param_rows.machine",
+        "name": "machine_param_rows",
         "readers": [
           "task",
           "ui",
@@ -688,6 +726,12 @@
           {
             "base": "pf_table",
             "bytes": "60",
+            "vacant": "params.gp2.index"
+          },
+          {
+            "base": "params.rows",
+            "bytes": "params.row_size",
+            "origin": "params.first",
             "vacant": "params.gp2.index"
           }
         ],
@@ -698,7 +742,7 @@
         "first": "params.fp0.index",
         "grace": 4,
         "limit": "rows_b2",
-        "name": "param_rows.fx",
+        "name": "fx_param_rows",
         "readers": [
           "task",
           "ui",
@@ -714,6 +758,12 @@
             "base": "pf_table",
             "bytes": "60",
             "vacant": "params.gp2.index"
+          },
+          {
+            "base": "params.rows",
+            "bytes": "params.row_size",
+            "origin": "params.first",
+            "vacant": "params.gp2.index"
           }
         ],
         "devices": [
@@ -723,7 +773,7 @@
         "first": "params.fs0.index",
         "grace": 4,
         "limit": "rows_b3",
-        "name": "param_rows.send",
+        "name": "send_param_rows",
         "readers": [
           "task",
           "ui",

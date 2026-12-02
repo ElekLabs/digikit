@@ -3325,7 +3325,7 @@
         "rust": "dkfw::machine::list_entry"
       },
       "cpu": "cf",
-      "doc": "Entry of the machine list builder; the same function holds the list table pointer, the alloc size and the operand sites.",
+      "doc": "Entry of the machine list getter (returns a std::vector<int> through a0, the hidden result, and d0; three callers on both devices): the machines service replaces the whole function with its own list.",
       "file": "devices/fw/machine.toml",
       "kind": "fn",
       "mark": "D",
@@ -3344,7 +3344,8 @@
       },
       "subsystem": "machine",
       "users": [
-        "core/rows"
+        "core/rows",
+        "core/services/machines"
       ],
       "was": [
         "cf.machine.fn.list_entry",
@@ -3859,25 +3860,31 @@
       "at": {
         "dn2-1.11": [
           {
-            "addr": "0x4004d994"
+            "addr": "0x4004d8b6"
           }
         ],
         "dn2-1.12": [
           {
-            "addr": "0x4004d994"
+            "addr": "0x4004d8b6"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40052a08"
           }
         ]
       },
       "cpu": "cf",
       "devices": [
+        "dt2",
         "dn2"
       ],
-      "doc": "The getter's `jsr (A3); move.l D0,(4,A2)` (6 bytes; a2 = the vector being returned); both are replaced by a routine that copies without unfilled reserved machine types.",
+      "doc": "The machine list getter's entry (a0 = the returned std::vector<int>, begin, end, cap): the service builds the list from the stock order and the registry rows in a buffer of the firmware's allocator and returns the vector in d0.",
       "file": "devices/fw/machine.toml",
       "kind": "hook",
       "mark": "D",
       "mode": "replace",
-      "name": "cf.machine.hook.list.copy_call",
+      "name": "cf.machine.hook.list.getter",
       "regs": {
         "clobbers": [
           "d0",
@@ -3887,42 +3894,10 @@
           "ccr"
         ],
         "in": [
-          "a2"
+          "a0"
         ]
       },
-      "site": "cf.machine.site.list.copy",
-      "subsystem": "machine",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dt2-1.17": [
-          {
-            "addr": "0x400522be"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2"
-      ],
-      "doc": "The jsr of the sort comparator's std::map insert (stack: map, begin, end; d0 free); the hook swaps begin/end for the (type, position) pairs.",
-      "file": "devices/fw/machine.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "replace",
-      "name": "cf.machine.hook.list_rank_insert",
-      "regs": {
-        "clobbers": [
-          "d0",
-          "ccr"
-        ],
-        "in": []
-      },
-      "site": "cf.machine.site.list_rank_insert",
+      "site": "cf.machine.fn.list.entry",
       "subsystem": "machine",
       "users": [
         "core/services/machines"
@@ -4037,200 +4012,6 @@
         ]
       },
       "site": "cf.machine.site.param_code.map",
-      "subsystem": "machine",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x4004d8e2"
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x4004d8e2"
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40052a2e"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
-      "doc": "Patch: the operand word of the list builder's `pea 0x1c.w`, the allocation size of the list buffer: 4 bytes per listed type.",
-      "file": "devices/fw/machine.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "replace",
-      "name": "cf.machine.hook.patch_list_alloc",
-      "offset": 2,
-      "regs": {
-        "clobbers": [],
-        "in": []
-      },
-      "site": "cf.machine.site.list.alloc",
-      "subsystem": "machine",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x4004d90c"
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x4004d90c"
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40052a58"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
-      "doc": "Patch: the address operand in the list builder of the start of the buffer it copies from: the service's list buffer.",
-      "file": "devices/fw/machine.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "replace",
-      "name": "cf.machine.hook.patch_list_buffer",
-      "offset": 12,
-      "regs": {
-        "clobbers": [],
-        "in": []
-      },
-      "site": "cf.machine.site.list.operands",
-      "subsystem": "machine",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x4004d902"
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x4004d902"
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40052a4e"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
-      "doc": "Patch: the address operand in the list builder of the end of the buffer it copies from: the service's list buffer plus 4 bytes per listed type.",
-      "file": "devices/fw/machine.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "replace",
-      "name": "cf.machine.hook.patch_list_buffer_end",
-      "offset": 2,
-      "regs": {
-        "clobbers": [],
-        "in": []
-      },
-      "site": "cf.machine.site.list.operands",
-      "subsystem": "machine",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dt2-1.17": [
-          {
-            "addr": "0x40052b48"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2"
-      ],
-      "doc": "Patch: the absolute target of the `jsr copy(begin, end, dest)` at the end of the machine list getter: the machines service's copy, which leaves out unfilled reserved machine types (C ABI, result d0 = the end of the copy).",
-      "file": "devices/fw/machine.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "replace",
-      "name": "cf.machine.hook.patch_list_copy",
-      "offset": 2,
-      "regs": {
-        "clobbers": [],
-        "in": []
-      },
-      "site": "cf.machine.site.list.copy",
-      "subsystem": "machine",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x4004d908"
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x4004d908"
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40052a54"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
-      "doc": "Patch: the size operand word in the list builder that sets the end of the vector it fills: 4 bytes per listed type.",
-      "file": "devices/fw/machine.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "replace",
-      "name": "cf.machine.hook.patch_list_vector_end",
-      "offset": 8,
-      "regs": {
-        "clobbers": [],
-        "in": []
-      },
-      "site": "cf.machine.site.list.operands",
       "subsystem": "machine",
       "users": [
         "core/services/machines"
@@ -5137,150 +4918,6 @@
     },
     {
       "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x4004d8e0",
-            "len": 4
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x4004d8e0",
-            "len": 4
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40052a2c",
-            "len": 4
-          }
-        ]
-      },
-      "cpu": "cf",
-      "doc": "The list builder's `pea 0x1c.w` (4 bytes), the list buffer size for seven types; core/rows raises it to 4 bytes per type when types are added.",
-      "file": "devices/fw/machine.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.machine.site.list.alloc",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 42
-        },
-        "dt2": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 36
-        }
-      },
-      "subsystem": "machine",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": [
-        "cf.machine.site.list_alloc",
-        "cf.machines.list_alloc"
-      ]
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x4004d994",
-            "len": 6
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x4004d994",
-            "len": 6
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40052b46",
-            "len": 6
-          }
-        ]
-      },
-      "cpu": "cf",
-      "doc": "The copy at the end of the machine list getter (DT2 `jsr copy(begin, end, dest)`; DN2 `jsr (A3); move.l D0,(4,A2)`), 6 bytes; replaced so the copy leaves out unfilled reserved machine types.",
-      "file": "devices/fw/machine.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.machine.site.list.copy",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 222
-        },
-        "dt2": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 318
-        }
-      },
-      "subsystem": "machine",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": [
-        "cf.dynreg.list_copy",
-        "cf.machine.site.list_copy"
-      ]
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x4004d900",
-            "len": 16
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x4004d900",
-            "len": 16
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40052a4c",
-            "len": 16
-          }
-        ]
-      },
-      "cpu": "cf",
-      "doc": "16 bytes in the machine list builder that hold the vector start and end sizes and the list buffer address; core/rows rewrites them so the builder copies its list with the added types.",
-      "file": "devices/fw/machine.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.machine.site.list.operands",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 16,
-          "offset": 74
-        },
-        "dt2": {
-          "kind": "cf_func",
-          "len": 16,
-          "offset": 68
-        }
-      },
-      "subsystem": "machine",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": [
-        "cf.machine.site.list",
-        "cf.machines.list"
-      ]
-    },
-    {
-      "at": {
         "st-1.42": [
           {
             "addr": "0x400264cc",
@@ -5340,40 +4977,6 @@
         "core/rows"
       ],
       "was": []
-    },
-    {
-      "at": {
-        "dt2-1.17": [
-          {
-            "addr": "0x400522be",
-            "len": 6
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2"
-      ],
-      "doc": "The `jsr` of the std::map insert in the machine sort comparator's initialiser; the hook gives the insert the (type, position) pairs of the rank buffer.",
-      "file": "devices/fw/machine.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.machine.site.list_rank_insert",
-      "rule": {
-        "dt2": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 174
-        }
-      },
-      "subsystem": "machine",
-      "users": [
-        "core/services/machines"
-      ],
-      "was": [
-        "cf.machine.site.rank",
-        "cf.machines.rank"
-      ]
     },
     {
       "at": {
@@ -7133,7 +6736,8 @@
       "users": [
         "core/digikit-menu",
         "core/plusdrive-write",
-        "core/runtime"
+        "core/runtime",
+        "core/services/machines"
       ],
       "was": [
         "cf.menu.fn.new",
@@ -30040,7 +29644,7 @@
       "name": "link"
     },
     {
-      "count": 106,
+      "count": 96,
       "cpu": "cf",
       "file": "devices/fw/machine.toml",
       "meaning": "the machine framework: dispatch, names, per-type tables, the run-time registry",
