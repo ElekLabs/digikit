@@ -959,7 +959,7 @@ def stretch(
                         w[1] = w[2] = 0  # the hop with the last onset starts the window
                     ev_hop(c, base)
             xg = F32(0)
-            sync, evp = P != evp, P
+            sync, evp = evp != P, P
             if sync:
                 egx = xg
             else:
