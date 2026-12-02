@@ -241,6 +241,8 @@ const GATE = {
         '{workspaceRoot}/dist/daemons.json',
         '{workspaceRoot}/dist/bytes/daemon-test.key',
         '{workspaceRoot}/dist/bytes/daemon-test-*.key',
+        '{workspaceRoot}/dist/bytes/daemon-guest-*.key',
+        '{workspaceRoot}/dist/bytes/daemon-full-*.key',
       ],
       inputs: [
         ...DAEMON_BUILD_SOURCES,
@@ -270,15 +272,32 @@ const GATE = {
       parallelism: true,
       description:
         'Builds digi-emud without a SHARC core (the daemon of the devices with `[capabilities] dsp = "none"`, which boot cold) into dist/bin/digi-emud-nodsp: the binary the daemons target builds for them.',
-      inputs: [BUILD_SOURCES, `^${BUILD_SOURCES}`, RUST_ENV_NPM, ...DAEMON_NODSP_EXTRA, ...NOT_COMPILED, RUST_PIN],
-      // the binary and its hash: the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of daemon-test-<device>.key)
-      outputs: ['{workspaceRoot}/dist/bin/digi-emud-nodsp', '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256'],
+      inputs: [
+        BUILD_SOURCES,
+        `^${BUILD_SOURCES}`,
+        RUST_ENV_NPM,
+        ...DAEMON_NODSP_EXTRA,
+        ...NOT_COMPILED,
+        RUST_PIN,
+        '{workspaceRoot}/tools/devtools/emud_key.py',
+        { env: 'DIGI_DAEMON_KEY' },
+      ],
+      // the binary and its keys. daemon-nodsp.sha256 is the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of
+      // daemon-test-<device>.key): the guest key, or the full key with DIGI_DAEMON_KEY=full (daemon-nodsp-full.sha256, daemon-nodsp-guest.key).
+      outputs: [
+        '{workspaceRoot}/dist/bin/digi-emud-nodsp',
+        '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256',
+        '{workspaceRoot}/dist/bytes/daemon-nodsp-full.sha256',
+        '{workspaceRoot}/dist/bytes/daemon-nodsp-guest.key',
+      ],
       options: {
         commands: [
           // the no-core target dir and the cf-profile variant of the daemon (every workbench daemon has the run-time ColdFire profile)
           'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} node tools/nx/rust-env.mjs --variant cfprof -- cargo build --release --locked --manifest-path packages/emulator/control/Cargo.toml --bin digi-emud --features cf-profile',
           `mkdir -p dist/bin && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'cp "$CARGO_TARGET_DIR/release/digi-emud" dist/bin/digi-emud-nodsp.tmp.$$ && mv -f dist/bin/digi-emud-nodsp.tmp.$$ dist/bin/digi-emud-nodsp'`,
-          'mkdir -p dist/bytes && shasum -a 256 dist/bin/digi-emud-nodsp | cut -d" " -f1 > dist/bytes/daemon-nodsp.sha256',
+          // the keys come from the files the build read (its dep-info), see tools/devtools/emud_key.py `nodsp-keys`
+          `mkdir -p dist/bytes && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'uv run python -m tools.devtools.emud_key nodsp-keys --depfile "$CARGO_TARGET_DIR/release/digi-emud.d" --target-dir "$CARGO_TARGET_DIR" --out-full dist/bytes/daemon-nodsp-full.sha256 --out-guest dist/bytes/daemon-nodsp-guest.key'`,
+          'if [ "$DIGI_DAEMON_KEY" = full ]; then cp dist/bytes/daemon-nodsp-full.sha256 dist/bytes/daemon-nodsp.sha256; else cp dist/bytes/daemon-nodsp-guest.key dist/bytes/daemon-nodsp.sha256; fi',
         ],
         parallel: false,
         cwd: '.',
