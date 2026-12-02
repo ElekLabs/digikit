@@ -4837,6 +4837,23 @@ struct PatchInstall {
     pair: Option<PairInputs>,
 }
 
+/// Drop an unusable cached pair. Rename it aside first, then remove it: another lane may have republished meanwhile, and a rename
+/// never leaves a mixed pair. A missing entry is fine.
+fn discard_pair(pair: &Path) {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let aside = pair.with_file_name(format!(
+        "{}.bad-{}-{nanos}",
+        pair.file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        std::process::id()
+    ));
+    if std::fs::rename(pair, &aside).is_ok() {
+        let _ = std::fs::remove_dir_all(&aside);
+    }
+}
+
 /// What a finished coupled cold boot reports.
 struct PatchBooted {
     icount: u64,
@@ -5230,20 +5247,7 @@ impl Actor {
                 Err(e) if start != "snapshot" => {
                     // A bad cache: drop it and boot cold.
                     report["cache_note"] = format!("cached pair unusable: {}", e.message).into();
-                    // Rename the pair aside first, then remove it: another lane may have republished
-                    // meanwhile, and a rename never leaves a mixed pair. A missing entry is fine.
-                    let nanos = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map_or(0, |d| d.as_nanos());
-                    let aside = pair.with_file_name(format!(
-                        "{}.bad-{}-{nanos}",
-                        pair.file_name()
-                            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-                        std::process::id()
-                    ));
-                    if std::fs::rename(&pair, &aside).is_ok() {
-                        let _ = std::fs::remove_dir_all(&aside);
-                    }
+                    discard_pair(&pair);
                     return self.load_patched_coupled(
                         bytes,
                         card,
@@ -5573,13 +5577,66 @@ impl Actor {
                     "dsp_start_seconds": booted.dsp_start_seconds,
                 });
                 if let Some(waited) = booted.waited_seconds {
-                    // Another process booted this entry; this load restores it.
+                    // Another process booted this entry; this load restores it, as a cache hit.
+                    if let Some(pair) = install.audio.snapshot.parent() {
+                        SnapshotStore::used(pair);
+                    }
                     install.report["boot_wait"] = json!({"seconds": waited, "restored": true});
                     install.report["start_used"] = "snapshot-cache".into();
                     install.report["cache_hit"] = true.into();
                     install.report["snapshot_ok"] = true.into();
+                    install.report["resume"]["hit"] = true.into();
+                    install.report["resume"]["kind"] = "ready".into();
+                    install.report["resume"]["reason"] = "waited".into();
+                    // The waited-for pair is unusable (gone, evicted, torn): boot cold, as a bad cache hit does.
+                    let again = (
+                        install.initial_buttons.clone(),
+                        install.bytes.clone(),
+                        install.card.clone(),
+                        install.new.clone(),
+                        install.base_sha.clone(),
+                        install.base_bytes.clone(),
+                        install.report.clone(),
+                        install.audio.snapshot.parent().map(Path::to_path_buf),
+                    );
+                    match self.install_patched_audio(install) {
+                        Err(e) => {
+                            let (buttons, bytes, card, new, base_sha, base_bytes, mut report, pair) = again;
+                            report["cache_note"] =
+                                format!("waited-for pair unusable: {}", e.message).into();
+                            if let Some(pair) = pair {
+                                discard_pair(&pair);
+                            }
+                            let reply = job.reply.clone();
+                            match self.load_patched_coupled(
+                                &bytes,
+                                &card,
+                                &new,
+                                &base_sha,
+                                &base_bytes,
+                                &mut report,
+                                "cold",
+                                buttons.as_deref(),
+                                &reply,
+                            ) {
+                                #[cfg(feature = "sharc")]
+                                Ok(CoupledLoad::Started) => {
+                                    self.patch_job.as_mut().expect("started").flash_boot =
+                                        job.flash_boot;
+                                    return;
+                                }
+                                Ok(_) => Err(RpcError::new(
+                                    code::GUEST_FAULT,
+                                    "the cold boot after an unusable waited-for pair did not start",
+                                )),
+                                Err(e) => Err(e),
+                            }
+                        }
+                        done => done,
+                    }
+                } else {
+                    self.install_patched_audio(install)
                 }
-                self.install_patched_audio(install)
             }
         };
         let installed = result.is_ok();
