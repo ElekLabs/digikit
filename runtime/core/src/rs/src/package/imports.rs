@@ -163,12 +163,16 @@ import_table! {
     ("dk_selected_track", row dk_selected_track),
     ("dk_debug_log_sink_set", row dk_debug_log_sink_set),
     ("dk_debug_speed_flags", row dk_debug_speed_flags),
+    ("dk_dsp_data_write", own crate::package::dsp::data::dk_dsp_data_write),
+    ("dk_dsp_data_busy", own crate::package::dsp::data::dk_dsp_data_busy),
 }
 
 const _: () = assert!(names_match(&NAMES, &dkrt_sdk::api::BUILTIN_NAMES), "IMPORTS names differ from [[import]] of sdk/sdk.toml");
 // the imports of this file have the types sdk/sdk.toml gives them (those of the resident core are checked where its rows are built)
 const _: dkrt_sdk::api::DkDspStatsCtlFn = crate::package::dsp_stats::dk_dsp_stats_ctl;
 const _: dkrt_sdk::api::DkDspStatsReadFn = crate::package::dsp_stats::dk_dsp_stats_read;
+const _: dkrt_sdk::api::DkDspDataWriteFn = crate::package::dsp::data::dk_dsp_data_write;
+const _: dkrt_sdk::api::DkDspDataBusyFn = crate::package::dsp::data::dk_dsp_data_busy;
 const _: dkrt_sdk::api::DkFilesReadFn = entry::dk_files_read;
 const _: dkrt_sdk::api::DkHostRegisterFn = imp_host_register;
 const _: dkrt_sdk::api::DkModuleCtxDeviceFn = entry::dk_module_ctx_device;

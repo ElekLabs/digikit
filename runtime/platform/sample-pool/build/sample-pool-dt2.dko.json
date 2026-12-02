@@ -739,6 +739,34 @@
   },
   {
    "addend": 0,
+   "offset": 50,
+   "section": ".text.dk_sample_stock_key",
+   "symbol": "cf.samples.site.slot.keys",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 92,
+   "section": ".text.dk_sample_stock_key",
+   "symbol": "cf.samples.site.slot.stereo",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 104,
+   "section": ".text.dk_sample_stock_read",
+   "symbol": "cf.storage.fn.path.read",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 224,
+   "section": ".text.dk_sample_stock_read",
+   "symbol": "cf.storage.fn.path.read",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 12,
    "section": ".rodata.sample_pool_info",
    "symbol": ".sec..text.dkpool_load",
@@ -951,6 +979,20 @@
   },
   {
    "align": 2,
+   "hex": "598f2f02222f000c2001206f001053800c80000003fe630870d0241f588f4e75707fc0814a8067f04a8867ec2001e98843f9000000002251d3c02011240053822f42000474fdb4af0004652a208021690004000421690008000843f90000000022514a311800670a70022140000c428060a8700160f470ff60a0",
+   "kind": "text",
+   "name": ".text.dk_sample_stock_key",
+   "size": 122
+  },
+  {
+   "align": 2,
+   "hex": "4e56ffa048d7001c262e00144aae0008660c70d04cee001cffa04e5e4e754aae001067ee206e000872012428000c20025380b28065dc20280008783fb88064d22d50ffb042aeffb442aeffb8d4822d41ffbc4aae0018670000a2486effb048780040486effc04eb9000000004fef000c7240b28066000096222effc44a81677420014c4200044c4200004a846666226e00082069000841e8ffc0b2886256206e00182080b0ae000c635c90ae000c2d40ffacb68064042d43ffac262effac486effb0222e000c4c0238004c0128002f032f2e00100682000000402d42ffb44eb9000000004fef000cb6806620202effac6000ff2270fb6000ff1c0680ffffffc04c420000609e42806000ff0a70fd6000ff04",
+   "kind": "text",
+   "name": ".text.dk_sample_stock_read",
+   "size": 274
+  },
+  {
+   "align": 2,
    "hex": "444b535000000001000000000000000000000000000000000000000000000000000000000000000000000000",
    "kind": "data",
    "name": ".rodata.sample_pool_info",
@@ -1048,7 +1090,7 @@
    "size": 4672
   }
  ],
- "source_sha256": "6b2aff8304fe8c5ff321657c1faeac2a3788734644d5b395cafed4cc887246b2",
+ "source_sha256": "d53d4e896ab50a11eb72dbba248253136edd99d2e90d79286295f2405f993392",
  "symbols": [
   {
    "global": false,
@@ -1316,8 +1358,20 @@
   },
   {
    "global": true,
+   "name": "dk_sample_stock_key",
+   "section": ".text.dk_sample_stock_key",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "dk_sample_stock_peaks",
    "section": ".text.dk_sample_stock_peaks",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_sample_stock_read",
+   "section": ".text.dk_sample_stock_read",
    "value": 0
   },
   {
@@ -1541,8 +1595,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "1738",
-  "isa_check": "bccafc458ed83bebeebe0e5e8af53f69256760816a04709013ddfd49141f98b6",
+  "instructions_redecoded": "1866",
+  "isa_check": "8a4aea5c871bf347ae0b7a083eccb4aab71c927bc430a78c8372dd501c9546e6",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

@@ -543,3 +543,54 @@ const void *const sample_pool_info[11] = {
     (const void *)dkpool_free_frames, (const void *)dkpool_tick,        (const void *)dkpool_cancel,
     (const void *)dkpool_peaks,       (const void *)dkpool_window_step,
 };
+
+/* Device-test additions (runtime 0.13.7; a module that analyses the samples of the stock pool in a job, jrs/xfade's onset maps): the
+ * identity of a slot's sample and a read of its PCM by that identity. */
+int32_t dk_sample_stock_key(u32 slot, u32 *key)
+{
+    const u32 *k;
+    if (!slot || slot >= SP_SLOTS || !(slot & 0x7fu) || !key)
+        return DKPOOL_E_CONTRACT;
+    k = keys() + slot * SP_KEY_WORDS;
+    if (k[0] == SP_KEY_FREE || k[0] == 0)
+        return DKPOOL_E_NOT_FOUND;
+    key[0] = k[0];
+    key[1] = k[1];
+    key[2] = k[2];
+    key[3] = stereo_flags()[slot] ? 2u : 1u;
+    return 0;
+}
+
+/* In the caller's job step (the worker task, as stock_step): a read handle on the key's file-system id, the position set for each call. */
+int32_t dk_sample_stock_read(const u32 *key, u32 first, u8 *buf, u32 frames, u32 *total)
+{
+    u32 file[4], fb, most, bytes;
+    if (!key || !buf || (key[3] != 1u && key[3] != 2u) || key[2] < 64u)
+        return DKPOOL_E_CONTRACT;
+    fb = 2u * key[3];
+    ((volatile u32 *)file)[0] = key[0];
+    ((volatile u32 *)file)[1] = 0;
+    ((volatile u32 *)file)[2] = 0;
+    ((volatile u32 *)file)[3] = 1;
+    most = (key[2] - 64u) / fb;
+    if (total) {
+        u8 head[64];
+        u32 pcm;
+        if (dk_fw_storage_path_read(head, 64, file) != 64)
+            return DKPOOL_E_READ;
+        pcm = ((u32)head[4] << 24) | ((u32)head[5] << 16) | ((u32)head[6] << 8) | head[7];
+        if (!pcm || pcm % fb || pcm > key[2] - 64u)
+            return DKPOOL_E_FORMAT;
+        *total = pcm / fb;
+        most = pcm / fb;
+    }
+    if (first >= most)
+        return 0;
+    if (frames > most - first)
+        frames = most - first;
+    bytes = frames * fb;
+    seek_to(file, 64u + first * fb);
+    if (dk_fw_storage_path_read(buf, bytes, file) != (i32)bytes)
+        return DKPOOL_E_READ;
+    return (int32_t)frames;
+}

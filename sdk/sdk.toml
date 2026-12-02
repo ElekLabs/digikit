@@ -8,7 +8,7 @@
 table = "0.13.0"    # the least version a packed `.dkm` needs: `patchkit pack` writes at least this, so the loader refuses a module of an older MINOR (the 0.7 format, no header table, among them) with E_CONTRACT. It is the current MINOR: the loader accepts only the runtime's MAJOR and MINOR, so a module that links no import newer than the last MINOR needs this floor to load (raise it with `version` at every MINOR)
 service_registration = "0.12.1" # minimum runtime for callback ordering and service-local APIs
 resident_query = "0.12.2" # minimum runtime for the optional resident query facet
-version = "0.13.6"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
+version = "0.13.7"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
 # The one-version rule (docs/plans/sdk.md section 5.1): every `[[import]]` has `since`, the runtime version that added it (a string "0.7.0"; S3 is breaking, so every import has 0.7.0).
 # `patchkit pack` writes the newest `since` among the imports a module links into the `.dkm` header (word 0x30, the runtime version the module needs; bit 31 is the trace flag,
 # 0 when the module links no service import). The runtime loads a module only when that version has the runtime's MAJOR and MINOR and a PATCH at most the runtime's; otherwise
@@ -1563,6 +1563,43 @@ sig = "i32 (u32 slot, void *out, u32 capacity, u32 *frames)"
 doc = "Device-test build. The overview of stock sample slot `slot` (1 .. 1023, the value of a stock SAMP knob): PCM16 min/max pairs as dk_sample_pool_peaks (at most 512 bins, `capacity` in bytes) and the sample's frames into `*frames`. Returns the bin count when ready, 0 while the slot's file is read in the background (call again, from a page's draw), or a negative error (an empty slot, a file that cannot be read). The last two slots asked for are kept; a new sample in a slot is read again. DK_E_MISSING without core/sample-pool's stock overview (Digitakt II only)."
 requires = "core/sample-pool"
 absent = "missing"
+
+[[import]]
+name = "dk_sample_stock_key"
+service = "runtime"
+since = "0.13.7"
+context = "any"
+sig = "i32 (u32 slot, u32 *key)"
+doc = "Device-test build. The identity of the sample in stock sample slot `slot` (bank << 7 | index, as the stock SAMP parameter holds it) as four words in `key`: the file-system id of its file, the file's stored hash, its bytes, and its channels (1 or 2). The hash and the bytes name the audio whatever slot or folder holds it; all four change when the slot gets another sample. A read of memory, no file access. 0, DK_E_NOT_FOUND for an empty slot, DK_E_CONTRACT for a slot that is none or no `key`."
+requires = "core/sample-pool"
+absent = "missing"
+
+[[import]]
+name = "dk_sample_stock_read"
+service = "runtime"
+since = "0.13.7"
+context = "any"
+sig = "i32 (const u32 *key, u32 first, void *buf, u32 frames, u32 *total)"
+doc = "Device-test build. Read `frames` frames of the PCM of the sample that `key` names (dk_sample_stock_key) from its file, from frame `first`, into `buf`: big-endian int16, the channels interleaved (frames * 2 * channels bytes). With `total` it reads the file's header first and stores the sample's frame count there. It reads the +Drive, which can wait for the card: call it only from a job step (dk_job_post, the one import a step may call), a few KiB a step, never from the UI task. Returns the frames read (fewer at the sample's end, 0 past it), DK_E_CONTRACT for a bad argument, or a negative read or format error: the file is gone or is another one (ask for the key again)."
+requires = "core/sample-pool"
+absent = "missing"
+
+[[import]]
+name = "dk_dsp_data_write"
+service = "runtime"
+since = "0.13.7"
+context = "ui"
+sig = "i32 (u32 offset, const void *words, u32 count)"
+doc = "Device-test build. Write `count` 32-bit words (at most 512, copied before the call returns) into the calling module's own DSP data: the zero-initialised data (bss) of its DSP object, `offset` bytes from its start (a multiple of 4; the object's first bss symbol is at 0). The words go through the DSP link's queue behind the loads and are in place a few blocks later, a chunk of 171 words a block in order: write what points at a block of data after the data. One write at a time for all modules: 0 when queued, DK_E_BUSY while a write or a module load runs (ask again next pass; dk_dsp_data_busy), DK_E_RANGE outside the module's bss, DK_E_NOT_FOUND for a module without DSP data, DK_E_CONTRACT for a bad argument or a call outside module code."
+
+[[import]]
+name = "dk_dsp_data_busy"
+service = "runtime"
+since = "0.13.7"
+context = "ui"
+sig = "i32 ()"
+doc = "Device-test build. 1 while a dk_dsp_data_write is on its way to the DSP, 0 when the last one is in place (or none was made), a negative code when it failed (the DSP did not take it: write again)."
+
 
 [log]
 f_error = 1        # flags bit 0: error (kept even when debug is off)

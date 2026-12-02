@@ -33,6 +33,8 @@ use dkrt_sdk::*;
 
 pub(crate) use dkrt_abi::dsp::*;
 
+pub mod data;
+
 pub unsafe fn retained() -> bool { ds().phase == PH_RETAINED }
 
 
@@ -414,6 +416,7 @@ pub unsafe fn reserve(rec: usize, job: &Job) -> i32 {
     services().dsp_claim(&mut claim);
     d.mod_off[rec] = off;
     d.mod_len[rec] = len;
+    data::placed(rec, job.image_size, job.bss);
     d.send_base = base;
     d.send_len = job.image_size;
     d.send_buf = block;
@@ -426,6 +429,7 @@ pub(crate) unsafe fn unreserve(rec: usize) {
     let d = ds();
     d.mod_off[rec] = 0;
     d.mod_len[rec] = 0;
+    data::dropped(rec);
 }
 
 /// The byte address in the DSP area where the range of record `rec` starts (`reserve` has run for it).
