@@ -408,6 +408,18 @@ export const ARTIFACT_TESTS = {
   'dkrt-svc-machines': 'test(/::real_host::/)', // dist/modules/st/sine.dkm (test/sine:pack) and a host build of the peer-audio MAIN sources
 };
 
+// Cargo features a crate's `rust-tests` builds with, for test code that is gated on them (`#[cfg(all(test, feature = ...))]`, a `tests/*.rs` file
+// with `#![cfg(feature = ...)]`). Without the feature that code is never compiled, so it can break unseen. `tools/nx/feature-gated-tests.mjs`
+// (the `feature-gated-tests` lint check) fails for a gate no target builds. A feature of a crate in `HERMETIC` keeps the target cached; one of
+// another crate is a feature of its uncached integration `rust-tests` (`sharc` links the native SHARC peer, `play` the audio output).
+export const TEST_FEATURES = {
+  machine: 'trace,cf-profile', // tests/late_dma.rs, peer_cpu.rs profile test
+  'elektron-native-boot': 'diagnostic-profile,diagnostic-events', // telemetry.rs tests
+  'digi-coupled': 'sharc,play', // src/tests.rs, lib.rs tests, audio_out/tests.rs
+  'digi-control': 'sharc', // controller.rs tests, tests/job_cancel.rs
+};
+const withFeatures = (name) => (TEST_FEATURES[name] ? ` --features ${TEST_FEATURES[name]}` : '');
+
 // Files outside the crate embedded by patchkit's source, unit tests and build.rs.
 const COMPILE_SOURCE = {
   patchkit: [
@@ -543,7 +555,7 @@ export const createNodesV2 = [
         name in HERMETIC
           ? cachedTests(
               name,
-              `rustup run ${rust} cargo nextest run -p ${name} --release --locked --offline --target-dir dist/cargo-tests${
+              `rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
                 ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
               }`,
               HERMETIC[name],
@@ -565,7 +577,7 @@ export const createNodesV2 = [
                   ...(FIXTURE_SOURCE[name] ?? []),
                 ],
                 options: {
-                  command: `node tools/nx/rust-env.mjs${name === 'sharc-native' || name === 'sharc-rig' ? ' --gen' : ''} -- cargo nextest run -p ${name} --release --locked --offline`,
+                  command: `node tools/nx/rust-env.mjs${name === 'sharc-native' || name === 'sharc-rig' ? ' --gen' : ''} -- cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline`,
                   cwd: '.',
                 },
               };
