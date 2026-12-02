@@ -4,11 +4,12 @@ import {
   hasCap,
   LegacyModulesReplyError,
   poll,
+  PollTimeout,
   type DkBootReport,
   type DkInfoFull,
   type DkSession,
 } from '@digi/dk-session';
-import { systemPackageReads, systemPackageStore } from './system-package';
+import { systemPackageReads, systemPackageStore } from './system-package.ts';
 
 export type SystemPackageAction = 'put' | 'verify' | 'retry' | 'restart' | 'wait_for_boot' | 'confirm_support';
 
@@ -23,6 +24,9 @@ export interface SystemPackage {
   bytes: Uint8Array;
   plan(input: SystemPackagePlanInput): Promise<readonly SystemPackageAction[]>;
 }
+
+/** A boot wait gives up after this long with no sign of progress; while `stillBooting` holds, the budget starts again. */
+const STALL_MS = 90_000;
 
 type Identity = { device: string; imageId?: string | null };
 
@@ -41,6 +45,8 @@ export async function activateSystemPackage(
     /** Capture independent restart evidence before sending the guest RESTART command. */
     beforeRestart?: () => Promise<() => Promise<void>>;
     progress?: (fraction: number | undefined, detail: string) => void;
+    /** Each call is a look: true while the target is visibly booting and moving (see `bootProgress`). A wait then gives up only after `STALL_MS` without it. */
+    stillBooting?: () => Promise<boolean>;
   },
 ): Promise<boolean> {
   const { repair, check, signal, progress } = options;
@@ -49,14 +55,35 @@ export async function activateSystemPackage(
     check();
   };
   const quick = signal ? { signal } : true;
-  const pollBoot = <T>(
+  const stillBooting = options.stillBooting;
+  const pollBoot = async <T>(
     read: () => Promise<T>,
     done: (value: T) => boolean,
     message: string,
     { retryLegacyModules = false } = {},
+  ): Promise<T> => {
+    for (;;) {
+      await stillBooting?.(); // the look the next one compares with
+      try {
+        return await pollOnce(read, done, message, retryLegacyModules);
+      } catch (error) {
+        // a slow boot that still advances is not a stall: wait on, with a fresh budget
+        if (error instanceof PollTimeout && (await stillBooting?.())) {
+          checkTarget();
+          continue;
+        }
+        throw error;
+      }
+    }
+  };
+  const pollOnce = <T>(
+    read: () => Promise<T>,
+    done: (value: T) => boolean,
+    message: string,
+    retryLegacyModules: boolean,
   ) =>
     poll(session.clock, read, done, {
-      withinMs: 90_000,
+      withinMs: STALL_MS,
       intervalMs: session.clock.pollMs ?? 400,
       message,
       retry: (error) => {
@@ -145,7 +172,7 @@ export async function activateSystemPackage(
       case 'wait_for_boot':
         try {
           if (waitForRestart) await waitForRestart();
-          else await session.waitForBoot(90_000, { signal, requireBootEvidence: true, bootBefore });
+          else await session.waitForBoot(STALL_MS, { signal, requireBootEvidence: true, bootBefore, stillBooting });
         } catch (error) {
           if (!(error instanceof DkError && error.kind === 'timeout')) throw error;
           throw new Error(

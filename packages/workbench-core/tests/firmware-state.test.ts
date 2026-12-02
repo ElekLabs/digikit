@@ -149,6 +149,7 @@ test.each([false, true])('holds both job groups through the emulator flash and s
   } as unknown as TransferApp['target'];
   const env: Partial<FirmwareEnv> = {
     emulatorFlash: {
+      status: async () => ({}),
       probe: async () => ({ kind: 'none', why: 'Test' }),
       async flash(_binding, _p, signal, report) {
         expect(jobs.busy('target')).toBe(true);
@@ -239,6 +240,7 @@ test('reports verified emulator setup through package check, services, and defau
   const { jobs, defaults, state } = page(
     {
       emulatorFlash: {
+        status: async () => ({}),
         probe: async () => ({ kind: 'none', why: 'Test' }),
         async flash(_binding, _p, _signal, report) {
           report({ phase: 'rebooting', rpc: true, stage: 'returning', nowMs: 0, sinceMs: 0 });

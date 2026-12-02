@@ -209,6 +209,10 @@ export interface ControllerStatus {
   heartbeat?: RuntimeHealth;
   job?: ControllerJob | null;
   load?: NativeAudioStatus['load'];
+  /** The daemon's boot-progress fields (see dk-session `bootProgress`). */
+  elapsed?: number;
+  epoch?: number;
+  cf?: { icount?: number } | null;
 }
 
 export interface RuntimeHealth {

@@ -864,7 +864,7 @@ const OPTIONAL_COMMANDS: ReadonlySet<number> = new Set(Object.values(SERVICE_CMD
 export interface BootWaitOptions {
   signal?: AbortSignal;
   /** While true the deadline moves on: the wait gives up only after `timeoutMs` without a reported boot. */
-  stillBooting?: () => boolean;
+  stillBooting?: () => boolean | Promise<boolean>;
   /** Wait of each probe on a link without `emulatedProbe` (default: the 1 s quick probe); a loaded host sets it high. */
   probeTimeoutMs?: number;
   /** Clock ms between rounds (default: the clock's `pollMs`: 100 emulated, 500 wall). */
@@ -2241,7 +2241,7 @@ export class DkSession {
       await stuck(now);
       if (lastNow !== undefined) elapsed += Math.max(0, now - lastNow);
       lastNow = now;
-      if (opts.stillBooting?.()) {
+      if (await opts.stillBooting?.()) {
         elapsed = 0; // the budget starts again; so does the FW_READY grace window
         if (uiFirstAt !== undefined) uiFirstAt = 0;
       }
@@ -2280,7 +2280,7 @@ export class DkSession {
             last = 'the new boot has not reached its UI loop';
           } else last = 'the old boot still runs';
         } else if (opts.requireBootEvidence) {
-          // Without the debug module the boot report of INFO is the evidence (counter and stable flag, see `bootChanged`).
+          // Without the debug module the boot report of INFO is the evidence (counter, stable flag, boot level and selection sequence, see `bootChanged`).
           const now = info.boot;
           if (now === undefined) last = 'INFO answered without a boot log or a boot report';
           else if (before === undefined && !silent) {
@@ -2307,9 +2307,17 @@ export class DkSession {
 /**
  * Is `now` the boot report of a later boot than `before`? The counter is the value the record held when the boot began and a boot that does not stay up
  * for the stable period leaves it raised, so the next boot starts with another value; a boot that was stable cleared it, and a new boot is not stable yet.
+ * A restart that changes how the card boots (core-only to a boot with the system package, or a changed selection) leaves counter and stable as they were
+ * and shows in the boot report's level (reason, core cause), sequence and module counts.
  */
 function bootChanged(before: DkBootReport, now: DkBootReport): boolean {
-  return now.counter !== before.counter || (before.stable && !now.stable);
+  return (
+    now.counter !== before.counter ||
+    (before.stable && !now.stable) ||
+    now.reason !== before.reason ||
+    now.coreCause !== before.coreCause ||
+    now.sequence !== before.sequence
+  );
 }
 
 /** The size of a .dkm header (docs/design/digikit-dkm.md). */

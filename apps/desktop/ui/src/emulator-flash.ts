@@ -15,7 +15,8 @@ export interface FlashStatus {
   epoch: number;
   mode: string;
   job: ControllerJob | null;
-  cf?: { device: string; version: string; ready: boolean };
+  cf?: { device: string; version: string; ready: boolean; icount?: number };
+  elapsed?: number;
   firmware: { base_sha256: string; syx_sha256: string; runtime?: RuntimePatch | null } | null;
   dsp_enabled?: boolean;
   dsp_flag?: boolean | null;
@@ -78,6 +79,7 @@ export function createEmulatorFlash(
   }
 
   return {
+    status,
     async probe(binding) {
       if (binding.target.kind !== 'emulator') throw new Error('The selected target changed.');
       const s = await status();

@@ -24,10 +24,10 @@ const PAUSE_STUCK_PER_MS = 20;
 /** The status fields that show a restart or load making progress (the daemon's `status` reply has more). */
 export interface ProgressStatus {
   job?: {
-    kind?: 'boot' | 'card' | 'step' | 'run_until' | 'firmware.load';
+    kind?: string;
     wall_seconds?: number;
-    phase?: string;
-    progress?: number;
+    phase?: string | null;
+    progress?: number | null;
     icount?: number;
   } | null;
   epoch?: unknown;
@@ -58,6 +58,25 @@ export function restartProgress(status: ProgressStatus | undefined): string {
 export function describeRestart(status: ProgressStatus | undefined): string {
   if (!isLoading(status)) return '';
   return ` (job active: icount ${icount(status?.cf)}, job ${JSON.stringify(status?.job)})`;
+}
+
+/**
+ * Is the emulator booting and moving? A reader of the daemon's `status`: each call is a look and answers true when a job (a cold boot, a card load) runs
+ * and the emulated clock or the job's counts advanced since the previous look (the job's count restarts at 0 when a soft reset reboots it, so any change
+ * counts). The job ends when the main screen is reached, so true means "no main screen yet, and progressing". The first look only sets the baseline.
+ */
+export function bootProgress(read: () => Promise<EmuStatus>): () => Promise<boolean> {
+  let lastMs: number | undefined;
+  let lastToken: string | undefined;
+  return async () => {
+    const status = await read();
+    const ms = emulatedMsOf(status);
+    const token = restartProgress(status);
+    const moved = lastMs !== undefined && (ms > lastMs || token !== lastToken);
+    lastMs = ms;
+    lastToken = token;
+    return moved && isLoading(status);
+  };
 }
 
 /** Emulated milliseconds of a status reply. */

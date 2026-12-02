@@ -560,3 +560,45 @@ test('a desktop flash with no build artifact stops before sending', async () => 
   expect(fw.state.run()).toMatchObject({ phase: 'failed', message: 'System package missing.' });
   expect(send).not.toHaveBeenCalled();
 });
+
+// A boot that is slow under load but advances is waited on; one that stalls fails once the budget passes without progress.
+const SLOW_BOOT_MS = 200_000; // more than the 90 s stall budget
+function setupSlowBoot() {
+  const setup = setupActivation();
+  const { session } = setup;
+  session.info.mockResolvedValue(info);
+  session.modules.mockImplementation(async () => {
+    if ((await session.clock.now()) < SLOW_BOOT_MS) throw pkgAbsent();
+    return [];
+  });
+  return setup;
+}
+
+test('a slow boot that still reports progress does not time out', async () => {
+  const { session, check, pkg } = setupSlowBoot();
+  await expect(activateSystemPackage(session, pkg, { check, stillBooting: async () => true })).resolves.toBe(true);
+  expect(await session.clock.now()).toBeGreaterThanOrEqual(SLOW_BOOT_MS);
+});
+
+test('a boot that stalls times out with the package recovery wait', async () => {
+  const { session, check, pkg } = setupSlowBoot();
+  await expect(activateSystemPackage(session, pkg, { check, stillBooting: async () => false })).rejects.toThrow(
+    /Module support after system package restart: not seen/,
+  );
+  expect(await session.clock.now()).toBeLessThan(SLOW_BOOT_MS);
+});
+
+test('a boot that advances and then stalls fails after one more budget', async () => {
+  const { session, check, pkg } = setupSlowBoot();
+  let calls = 0;
+  await expect(activateSystemPackage(session, pkg, { check, stillBooting: async () => ++calls <= 3 })).rejects.toThrow(
+    /not seen/,
+  );
+});
+
+test('the wait on the restarted boot passes the progress signal to waitForBoot', async () => {
+  const { session, check, pkg } = setupActivation({ actions: ['put', 'verify', 'restart', 'wait_for_boot'] });
+  const stillBooting = async () => true;
+  await activateSystemPackage(session, pkg, { check, stillBooting });
+  expect(session.waitForBoot).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ stillBooting }));
+});
