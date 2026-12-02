@@ -192,7 +192,7 @@ fn is_stale_content(content: &str, deadline: Duration) -> bool {
         parts.next(),
         parts.next().and_then(|t| t.parse::<u64>().ok()),
     );
-    if started.is_none_or(|t| now_secs().saturating_sub(t) >= deadline.as_secs()) {
+    if started.is_none_or(|t| Duration::from_secs(now_secs().saturating_sub(t)) >= deadline) {
         return true;
     }
     match (pid, host_name) {
