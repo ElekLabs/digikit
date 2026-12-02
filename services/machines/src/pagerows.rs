@@ -55,5 +55,26 @@ pub(crate) unsafe fn init<C: CoreApi>(core: &C, s: &mut RegState) {
     }
 }
 
+/// Every reserved page row's name and title back to the platform's: the strings of the stock row below the reserved range, which no service owns. `free_row` points them at this
+/// service's buffer, which the end of the service takes with it. Nothing on a device without page rows, or whose reserved range starts at the first row.
+///
+/// # Safety
+/// `inf` is the image's `rows_info`.
+pub(crate) unsafe fn forget_strings<C: CoreApi>(core: &C, inf: *const u32) {
+    if iw(inf, w::PG_ROWS) == 0 || iw(inf, w::PG_DYN0) <= iw(inf, w::PG_FIRST) {
+        return;
+    }
+    let fallback = row_of(inf, 0) - iw(inf, w::PG_ROW_SIZE);
+    let name = core.rd(fallback + iw(inf, w::PGO_NAME));
+    let title = core.rd(fallback + iw(inf, w::PGO_TITLE));
+    let mut k = 0;
+    while k < iw(inf, w::PG_DYN_N) as usize {
+        let row = row_of(inf, k);
+        core.wr(row + iw(inf, w::PGO_NAME), name);
+        core.wr(row + iw(inf, w::PGO_TITLE), title);
+        k += 1;
+    }
+}
+
 #[cfg(test)]
 mod tests;

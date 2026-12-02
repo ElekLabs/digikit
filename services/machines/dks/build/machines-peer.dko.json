@@ -1054,48 +1054,6 @@
   },
   {
    "addend": 0,
-   "offset": 16,
-   "section": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
-   "symbol": "_RNvXs_NtCskzT1H6dOkni_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCs9bHEvZ9H2Gr_8dkrt_abi8core_api7CoreApi8irq_mask",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 58,
-   "section": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
-   "symbol": "_RNvXs_NtCskzT1H6dOkni_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCs9bHEvZ9H2Gr_8dkrt_abi8core_api7CoreApi11irq_restore",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 76,
-   "section": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
-   "symbol": ".sec..text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines14selection_view12refresh_viewNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 86,
-   "section": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
-   "symbol": "_RNvXs_NtCskzT1H6dOkni_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCs9bHEvZ9H2Gr_8dkrt_abi8core_api7CoreApi8irq_mask",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 108,
-   "section": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
-   "symbol": "_RNvXs_NtCskzT1H6dOkni_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCs9bHEvZ9H2Gr_8dkrt_abi8core_api7CoreApi11irq_restore",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 128,
-   "section": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
-   "symbol": "_RNvXs_NtCskzT1H6dOkni_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCs9bHEvZ9H2Gr_8dkrt_abi8core_api7CoreApi11irq_restore",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
    "offset": 22,
    "section": ".text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines4info6usableNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
    "symbol": "_RNvXs_NtCskzT1H6dOkni_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCs9bHEvZ9H2Gr_8dkrt_abi8core_api7CoreApi9device_id",
@@ -1428,6 +1386,20 @@
    "offset": 6,
    "section": ".text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines8machines14first_reservedNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
    "symbol": ".sec..text._RINvCs9eINkOxIW65_13dkrt_svc_rows9rows_infoNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 40,
+   "section": ".text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines8pagerows14forget_stringsNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "symbol": "_RNvNtCs13FY1hPkCaU_17dkrt_svc_machines8pagerows6row_of",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 84,
+   "section": ".text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines8pagerows14forget_stringsNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "symbol": "_RNvNtCs13FY1hPkCaU_17dkrt_svc_machines8pagerows6row_of",
    "type": "cf.32"
   },
   {
@@ -2870,27 +2842,6 @@
    "offset": 12,
    "section": ".text._RINvXsK_NtNtNtCs6uNbiqmv1Ak_4core4iter6traits5accumjNtB6_3Sum3sumINtNtNtBa_8adapters3map3MapINtNtNtBc_5slice4iter4IterbENCINvNvXs1_NtB16_6filterINtB25_6FilterppENtNtB8_8iterator8Iterator5count8to_usizeRbNCNCINvNtCs13FY1hPkCaU_17dkrt_svc_machines5check9ck_nativeNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreE0s0_0E0EECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
    "symbol": ".sec..text._RINvXs0_NtNtNtCs6uNbiqmv1Ak_4core4iter8adapters3mapINtB6_3MapINtNtNtBc_5slice4iter4IterbENCINvNvXs1_NtB8_6filterINtB1A_6FilterppENtNtNtBa_6traits8iterator8Iterator5count8to_usizeRbNCNCINvNtCs13FY1hPkCaU_17dkrt_svc_machines5check9ck_nativeNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreE0s0_0E0EB23_4foldjNCINvXsK_NtB27_5accumjNtB5a_3Sum3sumBN_E0ECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2,
-   "section": ".text._RNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop",
-   "symbol": ".sec..bss.DK_SVC_OWNER",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 8,
-   "section": ".text._RNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop",
-   "symbol": ".sec..text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2,
-   "section": ".text._RNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_fini",
-   "symbol": ".sec..text._RNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop",
    "type": "cf.32"
   },
   {
@@ -4851,6 +4802,90 @@
    "offset": 12,
    "section": ".text._RNvXNtCscJ8fe5hEM4z_21dkrt_svc_machines_dks6nativeNtB2_6FwViewNtNtNtCs13FY1hPkCaU_17dkrt_svc_machines11native_page4view4View5track",
    "symbol": ".sec..text._RNvNtNtCscJ8fe5hEM4z_21dkrt_svc_machines_dks2fw6native10view_track",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 6,
+   "section": ".text._RNvXs0_NtCs13FY1hPkCaU_17dkrt_svc_machines8machinesNtB5_8MachinesINtNtNtCs9bHEvZ9H2Gr_8dkrt_abi8provider8contract8ProviderNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreE4stopCscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "symbol": ".sec..text._RINvCs9eINkOxIW65_13dkrt_svc_rows9rows_infoNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 24,
+   "section": ".text._RNvXs0_NtCs13FY1hPkCaU_17dkrt_svc_machines8machinesNtB5_8MachinesINtNtNtCs9bHEvZ9H2Gr_8dkrt_abi8provider8contract8ProviderNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreE4stopCscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "symbol": ".sec..text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines8pagerows14forget_stringsNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 36,
+   "section": ".text._RNvXs0_NtCs13FY1hPkCaU_17dkrt_svc_machines8machinesNtB5_8MachinesINtNtNtCs9bHEvZ9H2Gr_8dkrt_abi8provider8contract8ProviderNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreE4stopCscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "symbol": ".sec..text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines14selection_view12refresh_viewNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
+   "symbol": "_RNvXs_NtCskzT1H6dOkni_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCs9bHEvZ9H2Gr_8dkrt_abi8core_api7CoreApi8irq_mask",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 58,
+   "section": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
+   "symbol": "_RNvXs_NtCskzT1H6dOkni_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCs9bHEvZ9H2Gr_8dkrt_abi8core_api7CoreApi11irq_restore",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
+   "symbol": ".sec..text._RNvXs0_NtCs13FY1hPkCaU_17dkrt_svc_machines8machinesNtB5_8MachinesINtNtNtCs9bHEvZ9H2Gr_8dkrt_abi8provider8contract8ProviderNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreE4stopCscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 90,
+   "section": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
+   "symbol": "_RNvXs_NtCskzT1H6dOkni_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCs9bHEvZ9H2Gr_8dkrt_abi8core_api7CoreApi8irq_mask",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 112,
+   "section": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
+   "symbol": "_RNvXs_NtCskzT1H6dOkni_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCs9bHEvZ9H2Gr_8dkrt_abi8core_api7CoreApi11irq_restore",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 132,
+   "section": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
+   "symbol": "_RNvXs_NtCskzT1H6dOkni_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCs9bHEvZ9H2Gr_8dkrt_abi8core_api7CoreApi11irq_restore",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text._RNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop",
+   "symbol": ".sec..bss.DK_SVC_OWNER",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 8,
+   "section": ".text._RNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop",
+   "symbol": ".sec..text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text._RNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_fini",
+   "symbol": ".sec..text._RNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop",
    "type": "cf.32"
   },
   {
@@ -11493,13 +11528,6 @@
   },
   {
    "align": 2,
-   "hex": "598f2f0a2f02246f0010487800014eb900000000142a0005588f4a02665a4a2a00046754122a00061f41000b7201154100062f00487800014eb900000000508f4a2f000b6642487800014eb900000000487800014eb900000000420115410004154100062f00487800014eb9000000004fef0010740160102f00487800014eb900000000508f42027001c082241f245f588f4e75",
-   "kind": "text",
-   "name": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
-   "size": 148
-  },
-  {
-   "align": 2,
    "hex": "598f4aaf000c6718206f000c2ea800082f2f00084eb900000000588fb097670a42007201c081588f4e75206f000c4aa8000c56c0448060ea",
    "kind": "text",
    "name": ".text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines4info6usableNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
@@ -11595,6 +11623,13 @@
    "kind": "text",
    "name": ".text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines8machines14first_reservedNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
    "size": 24
+  },
+  {
+   "align": 2,
+   "hex": "518f2f0a2f02246f00184aaa00c8670a202a00d4b0aa00d06208241f245f508f4e7542a72f0a4eb90000000090aa00cc2040d1ea00dc2f500014d0aa00e020402f500010508f4aaa00d867ce42822f022f0a4eb9000000002040d1ea00dc20af0014d0aa00e0204020af00105282508fb4aa00d865d860a2",
+   "kind": "text",
+   "name": ".text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines8pagerows14forget_stringsNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "size": 120
   },
   {
    "align": 2,
@@ -11980,20 +12015,6 @@
    "kind": "text",
    "name": ".text._RINvXsK_NtNtNtCs6uNbiqmv1Ak_4core4iter6traits5accumjNtB6_3Sum3sumINtNtNtBa_8adapters3map3MapINtNtNtBc_5slice4iter4IterbENCINvNvXs1_NtB16_6filterINtB25_6FilterppENtNtB8_8iterator8Iterator5count8to_usizeRbNCNCINvNtCs13FY1hPkCaU_17dkrt_svc_machines5check9ck_nativeNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreE0s0_0E0EECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
    "size": 22
-  },
-  {
-   "align": 2,
-   "hex": "4879000000004eb900000000588f4e75",
-   "kind": "text",
-   "name": ".text._RNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop",
-   "size": 16
-  },
-  {
-   "align": 2,
-   "hex": "4eb9000000004e75",
-   "kind": "text",
-   "name": ".text._RNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_fini",
-   "size": 8
   },
   {
    "align": 2,
@@ -12610,6 +12631,34 @@
    "kind": "text",
    "name": ".text._RNvXNtCscJ8fe5hEM4z_21dkrt_svc_machines_dks6nativeNtB2_6FwViewNtNtNtCs13FY1hPkCaU_17dkrt_svc_machines11native_page4view4View5track",
    "size": 20
+  },
+  {
+   "align": 2,
+   "hex": "2f2f00084eb900000000588f4a80670e2f002f2f000c4eb900000000508f2f2f00084eb900000000588f4e75",
+   "kind": "text",
+   "name": ".text._RNvXs0_NtCs13FY1hPkCaU_17dkrt_svc_machines8machinesNtB5_8MachinesINtNtNtCs9bHEvZ9H2Gr_8dkrt_abi8provider8contract8ProviderNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreE4stopCscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "size": 44
+  },
+  {
+   "align": 2,
+   "hex": "598f2f0a2f02246f0010487800014eb900000000142a0005588f4a02665e4a2a00046758122a00061f41000b7201154100062f00487800014eb900000000508f4a2f000b664648780001486a00104eb900000000487800014eb900000000420115410004154100062f00487800014eb9000000004fef0014740160102f00487800014eb900000000508f42027001c082241f245f588f4e75",
+   "kind": "text",
+   "name": ".text._RINvMs0_NtCskzT1H6dOkni_11dkrt_svc_rt5ownerINtB6_5OwnerNtNtCs13FY1hPkCaU_17dkrt_svc_machines8machines8MachinesE4stopNCNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop0EB1U_",
+   "size": 152
+  },
+  {
+   "align": 2,
+   "hex": "4879000000004eb900000000588f4e75",
+   "kind": "text",
+   "name": ".text._RNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_stop",
+   "size": 16
+  },
+  {
+   "align": 2,
+   "hex": "4eb9000000004e75",
+   "kind": "text",
+   "name": ".text._RNvCscJ8fe5hEM4z_21dkrt_svc_machines_dks11dk_svc_fini",
+   "size": 8
   },
   {
    "align": 2,
@@ -15076,7 +15125,7 @@
    "size": 24
   }
  ],
- "source_sha256": "32cc3f651dcae66ae929ba01a16aa0cabd50cfe36899d35a4f5d57f9f34e12c8",
+ "source_sha256": "3f6843023c74d6061a0206b89fcb17bc40a96a0a6398d47417b16aa05232621f",
  "symbols": [
   {
    "global": false,
@@ -16226,6 +16275,12 @@
   },
   {
    "global": false,
+   "name": ".sec..text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines8pagerows14forget_stringsNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "section": ".text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines8pagerows14forget_stringsNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines8pagerows4initNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
    "section": ".text._RINvNtCs13FY1hPkCaU_17dkrt_svc_machines8pagerows4initNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreECscJ8fe5hEM4z_21dkrt_svc_machines_dks",
    "value": 0
@@ -17302,6 +17357,12 @@
    "global": false,
    "name": ".sec..text._RNvXs0_NtCs13FY1hPkCaU_17dkrt_svc_machines8machinesNtB5_8MachinesINtNtNtCs9bHEvZ9H2Gr_8dkrt_abi8provider8contract8ProviderNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreE11reload_doneCscJ8fe5hEM4z_21dkrt_svc_machines_dks",
    "section": ".text._RNvXs0_NtCs13FY1hPkCaU_17dkrt_svc_machines8machinesNtB5_8MachinesINtNtNtCs9bHEvZ9H2Gr_8dkrt_abi8provider8contract8ProviderNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreE11reload_doneCscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text._RNvXs0_NtCs13FY1hPkCaU_17dkrt_svc_machines8machinesNtB5_8MachinesINtNtNtCs9bHEvZ9H2Gr_8dkrt_abi8provider8contract8ProviderNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreE4stopCscJ8fe5hEM4z_21dkrt_svc_machines_dks",
+   "section": ".text._RNvXs0_NtCs13FY1hPkCaU_17dkrt_svc_machines8machinesNtB5_8MachinesINtNtNtCs9bHEvZ9H2Gr_8dkrt_abi8provider8contract8ProviderNtNtCskzT1H6dOkni_11dkrt_svc_rt11import_core10ImportCoreE4stopCscJ8fe5hEM4z_21dkrt_svc_machines_dks",
    "value": 0
   },
   {
@@ -18873,8 +18934,8 @@
  ],
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_machine_add dk_machine_add_page dk_machine_page_add_param dk_machine_page_bind dk_machine_page_bind_local dk_machine_page_set_canvas dk_machine_param_get dk_machine_param_on_click dk_machine_param_set dk_machine_param_set_glyph dk_machine_param_set_latched dk_machine_param_set_range dk_module dk_svc_abi dks_list_getter dks_native_code dks_native_descriptor dks_native_draw dks_native_overlay dks_native_page_count dks_page_key dks_page_turn",
-  "instructions_redecoded": "19854",
-  "isa_check": "faad9cf7817f886aea7219f85f40968e1385fb2d81388cea55ba3b3a499271c4",
+  "instructions_redecoded": "19909",
+  "isa_check": "cff1efaa3c47e45ea80feefd0456d8683a9aa302c935a9ce3571aca35602efeb",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",
