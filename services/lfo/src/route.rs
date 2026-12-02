@@ -1,5 +1,5 @@
 //! The index of a wave number in the shape table. The hooks of the LFO tick (`dks/src/hooks-*.s`) run on the cycles where the clamped wave is 6, read the raw wave byte again and test it
-//! against [`RANGE`] inline (the tick is an interrupt and a stock wave must not pay for a call): 7 to 14 is a shape, below it and above it stock code. `tests/route.rs` reads the two
+//! against [`RANGE`] inline (the tick is an interrupt and a stock wave must not pay for a call): `RANGE.lo` to `RANGE.hi` (7 to 38, the widest device) is a shape, below it and above it stock code; a number the device's table lacks has no shape and gets stock code from the service. `tests/route.rs` reads the two
 //! assembler files and asserts that their bounds are `RANGE`.
 use crate::records::{MAX_SHAPES, RANGE};
 

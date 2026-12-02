@@ -8,7 +8,7 @@
     .balignw 4, 0x4e71
 
 | The name formatters `fmt(int value, char *buf)`: sprintf(buf, "%s", name[value >> 8]) for the seven stock waves, sprintf(buf, "ERR") above them. Entry: 4(sp) = value, 8(sp) = buf.
-| The displaced instructions are `link.w a6,#-0x1c; moveq #6,d0` (6 bytes). For a value of 0x700 to 0xeff (the wave numbers 7 to 14) with a loaded shape, `dk_lfo_name(value, buf, width)` writes
+| The displaced instructions are `link.w a6,#-0x1c; moveq #6,d0` (6 bytes). For a value of 0x700 to 0x26ff (the wave numbers 7 to 38, the widest range: `RANGE`, the ceiling of `[limits.max] lfo_waves`; a device's table has fewer, and a number the table lacks has no shape) with a loaded shape, `dk_lfo_name(value, buf, width)` writes
 | the name (`width` characters at most) and the NUL, and the routine returns the number of characters in d0, as the stock sprintf does. Any other value, and a number with no shape, runs the stock code.
 | d1, a0 and a1 (the callee's scratch registers) are saved around the call, so the routine leaves what the stock code leaves untouched until its own calls.
     .macro lfo_name_hook entry, width, exit
@@ -17,7 +17,7 @@
     move.l  4(%sp),%d0
     cmpi.l  #0x700,%d0
     blt.b   9f
-    cmpi.l  #0xeff,%d0
+    cmpi.l  #0x26ff,%d0
     bgt.b   9f
     lea     -12(%sp),%sp
     movem.l %d1/%a0/%a1,(%sp)           | value now at 16(sp), buf at 20(sp)
@@ -43,7 +43,7 @@
 | D6 = 12 * the clamped wave, the base of the firmware's RAM table of seven tile vectors is added, and the accessor picks a tile from the vector. The cell's frame (A6) holds the wave
 | as its argument at 0x18(A6) (unclamped: the cell clamps a copy into D5) and the byte the cell reads for the number of tiles drawn at -0x11(A6). The vtable word of the tiles' class is
 | read from the stock vector: the tail's first instruction is the displaced `addi.l #TABLE,D6` (checked by its opcode word; its immediate is the table), so TABLE + D6 is the stock
-| vector, whose begin is the first stock `Bitmap` and whose first word is the vtable (D6 itself stays, the tail adds it). For a wave of 7 to 14 whose shape has a published graph, `dk_lfo_graph(wave, vtable, &flag)` returns the service's
+| vector, whose begin is the first stock `Bitmap` and whose first word is the vtable (D6 itself stays, the tail adds it). For a wave of 7 to 38 (as above) whose shape has a published graph, `dk_lfo_graph(wave, vtable, &flag)` returns the service's
 | vector and writes the unipolar byte; D6 gets the vector instead of table + 12 * 6 (the RAND tiles). Every other case goes to the tail: the displaced `addi` (the table address is
 | firmware data: bind generates the tail from the user's image), then the stock code.
 | Registers (strict liveness, docs/findings/149-lfo-waveforms.md "Graph"): only the flags are dead at the exit; D0, D1, A0 and A1 are saved and restored around the call, D6 is the output
@@ -58,7 +58,7 @@ lfo_ui_graph:
     bne.b   9f
     move.l  0x18(%a6),%d0               | the unclamped wave
     subq.l  #7,%d0
-    cmpi.l  #7,%d0                      | unsigned: 7 to 14
+    cmpi.l  #31,%d0                     | unsigned: 7 to 38
     bhi.b   9f
     lea     lfo_t_graph,%a0             | the tail starts with the displaced `addi.l #TABLE,D6` (0x0686, then the immediate, 2 byte aligned)
     moveq   #0,%d0

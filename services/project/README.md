@@ -22,7 +22,7 @@ Differences from the shortcuts template:
   test uses a fake. A neutral crate cannot make those calls, and `impl Provider for Project<DkHost>` in the file would break the orphan rule.
 - `start_in` fills the cell with zero bytes, then `open`s the host (a failure is the status of `init`) and sets the overlay (`dkc_settings_overlay_set`); `stop` sets it to null.
   Zero is the initial state of the engine and of `DkHost` (`tests/state.rs` drives a zeroed and a new engine through the same project change). No part but the lifecycle is adopted:
-  `parts = []`. The module-record `tick = glue::tick` stays: it runs once per UI pass, in the place the old file ran it.
+  `parts = []`. The pass is the `Tick` part of the owner (`Project::pass`): it runs in the last service phase, after the files tick and before the settings tick, and publishes the state bits for `dk_project_status`.
 - The statics that stay, each read by name or by an interrupt: `DKRT_PROJECT_PENDING` (`dks/src/hooks.rs`; written by `hooks.s`, taken by the tick) and `SCOPE` (`glue/scope.rs`; the
   table the runtime forwards the settings calls to). Nothing else is static.
 - The write job is not in the owner. Its data (the writer's steps and the file buffer) is `DK_JOB`, a static of the file (`engine/job.rs`, `StoreJob`), and the listing client's handle for

@@ -9,7 +9,8 @@ use crate::engine::{
 };
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::provider::{Provider, State, Status};
+use dkrt_abi::provider::{Provider, State, Status, Ticker};
+use dkrt_abi::service::tick_phase;
 use dkrt_abi::service::SettingsOverlay;
 use dkrt_sdk::E_BUSY;
 
@@ -35,6 +36,9 @@ pub unsafe trait Host: Env {
 
     /// The table that the runtime's settings overlay forwards to (`dkc_settings_overlay_set`).
     fn overlay() -> *const SettingsOverlay;
+
+    /// The state bits as of the end of a pass (`Project::status`): the file publishes a copy that `dk_project_status` reads from any task. A host without exports has nothing to do.
+    fn publish(&mut self, _status: u32) {}
 }
 
 /// The owner object: the engine and the host state. All-zero bytes are its initial state (the cell is `.bss`).
@@ -59,6 +63,14 @@ impl<H: Host> Project<H> {
     pub fn tick(&mut self, pending: &HookRecord, job: &StoreJob) {
         self.host.begin_pass();
         self.engine.tick(&mut self.host, pending, job);
+    }
+
+    /// One UI pass of the service (`Ticker::tick`): the tick of the engine over the file's hook record and write job, then the published copy of the state bits.
+    fn pass(&mut self) {
+        let (pending, job) = (self.host.hook_record(), self.host.job());
+        self.tick(pending, job);
+        let status = self.engine.status();
+        self.host.publish(status);
     }
 
     /// `dk_settings_get` on the project scope.
@@ -155,6 +167,16 @@ impl<C: CoreApi, H: Host> Provider<C> for Project<H> {
     fn stop(&mut self, core: &C) {
         // SAFETY: null takes the table away.
         unsafe { core.settings_overlay_set(core::ptr::null()) };
+    }
+}
+
+/// The service's work of the UI pass. It runs in the last service phase, after the files tick and before the settings tick: the project's writes and the settings overlay follow the module
+/// files of the same pass. (Before the `Tick` part the file's module-record tick did this in the modules phase.)
+impl<C: CoreApi, H: Host> Ticker<C> for Project<H> {
+    fn tick(&mut self, _core: &C, phase: u32) {
+        if phase == tick_phase::LAST {
+            self.pass();
+        }
     }
 }
 
