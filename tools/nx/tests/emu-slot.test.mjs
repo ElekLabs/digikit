@@ -81,6 +81,141 @@ describe('emu-slot identity', () => {
   });
 });
 
+describe('emu-slot order and run guarantee', () => {
+  const ticket = (dir, id, fields) =>
+    fs.writeFileSync(
+      path.join(dir, `wait-${process.pid}.${id}`),
+      JSON.stringify({ at: 1, cores: 1, overtaken: 0, ...fields }),
+    );
+  const headOf = async (parent, holderText) => {
+    const dir = path.join(parent, 'emu-slots');
+    fs.mkdirSync(dir);
+    if (holderText !== undefined) fs.writeFileSync(path.join(parent, 'merge-slot.json'), holderText);
+    ticket(dir, 900, { priority: 1, target: 'low:t', branches: ['lane/x', 'b'] });
+    ticket(dir, 901, { priority: 1000, target: 'high:t', branches: ['x'] });
+    const task = { cores: 1, priority: 1, capacity: 8, ...identity };
+    const taken = acquire(dir, 2, true, quiet, task);
+    let mine;
+    for (let i = 0; i < 100 && !mine?.decision; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      const name = fs.readdirSync(dir).find((n) => /^wait-\d+\.\d+$/.test(n) && !/\.90[01]$/.test(n));
+      if (name) mine = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+    }
+    fs.rmSync(path.join(dir, `wait-${process.pid}.900`));
+    fs.rmSync(path.join(dir, `wait-${process.pid}.901`));
+    const { lock, admit } = await taken;
+    release(lock);
+    release(admit);
+    return mine.decision.head;
+  };
+
+  it('puts the merge-slot holder branch first, whatever the priority', async () => {
+    const parent = tmp();
+    expect(await headOf(parent, JSON.stringify({ holder: 's', branch: 'b' }))).toBe('low:t');
+  });
+
+  it('uses priority when the slot is free, malformed or has no file', async () => {
+    expect(await headOf(tmp(), JSON.stringify({ holder: null, branch: 'b' }))).toBe('high:t');
+    expect(await headOf(tmp(), '{not json')).toBe('high:t');
+    expect(await headOf(tmp(), undefined)).toBe('high:t');
+  });
+
+  const heldBy = (dir, run) => {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'slot-0'), String(process.pid));
+    fs.writeFileSync(holderFile(dir), JSON.stringify({ run, cores: 3 }));
+  };
+
+  it("admits a run's first emulator without the idle check", async () => {
+    const dir = tmp();
+    heldBy(dir, 'other');
+    fs.writeFileSync(path.join(dir, `cores-${process.pid}`), '3');
+    const task = { cores: 3, priority: 1, capacity: 12, idleCores: async () => 0, run: 'mine', ...identity };
+    const { lock, admit } = await acquire(dir, 2, true, quiet, task);
+    expect(fs.existsSync(lock)).toBe(true);
+    release(lock);
+    release(admit);
+  });
+
+  it('waits on the idle check when the run already has an emulator', async () => {
+    const dir = tmp();
+    heldBy(dir, 'mine');
+    const task = {
+      cores: 3,
+      priority: 1,
+      capacity: 12,
+      reserve: 4,
+      idleCores: async () => 0,
+      run: 'mine',
+      ...identity,
+    };
+    const taken = acquire(dir, 2, true, quiet, task);
+    let ticket;
+    for (let i = 0; i < 100 && !ticket?.decision; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      const name = fs.readdirSync(dir).find((n) => /^wait-\d+\.\d+$/.test(n));
+      try {
+        if (name) ticket = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      } catch {
+        /* torn */
+      }
+    }
+    expect(ticket.decision.reason).toBe('idle 0.0 < 7 (reserve 4 + 3)');
+    fs.rmSync(path.join(dir, 'slot-0'));
+    const { lock, admit } = await taken;
+    release(lock);
+    release(admit);
+  });
+
+  it('keeps the core budget for the first emulator of a run', async () => {
+    const dir = tmp();
+    heldBy(dir, 'other');
+    fs.writeFileSync(path.join(dir, `cores-${process.pid}`), '10');
+    const task = { cores: 3, priority: 1, capacity: 12, idleCores: async () => 0, run: 'mine', ...identity };
+    const taken = acquire(dir, 2, true, quiet, task);
+    let ticket;
+    for (let i = 0; i < 100 && !ticket?.decision; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      const name = fs.readdirSync(dir).find((n) => /^wait-\d+\.\d+$/.test(n));
+      try {
+        if (name) ticket = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      } catch {
+        /* torn */
+      }
+    }
+    expect(ticket.decision.reason).toBe('cores 10 in use + 3 > budget 12');
+    fs.rmSync(path.join(dir, 'slot-0'));
+    const { lock, admit } = await taken;
+    release(lock);
+    release(admit);
+  });
+
+  it('makes the waiter of a run with no emulator the head', async () => {
+    const dir = tmp();
+    heldBy(dir, 'r1');
+    ticket(dir, 900, { priority: 1000, target: 'a:t', run: 'r1' });
+    ticket(dir, 901, { priority: 1, target: 'b:t', run: 'r2' });
+    const task = { cores: 1, priority: 1, capacity: 8, idleCores: async () => 100, ...identity };
+    const taken = acquire(dir, 3, true, quiet, task);
+    let mine;
+    for (let i = 0; i < 100 && !mine?.decision; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      const name = fs.readdirSync(dir).find((n) => /^wait-\d+\.\d+$/.test(n) && !/\.90[01]$/.test(n));
+      try {
+        if (name) mine = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      } catch {
+        /* torn */
+      }
+    }
+    expect(mine.decision.head).toBe('b:t');
+    fs.rmSync(path.join(dir, `wait-${process.pid}.900`));
+    fs.rmSync(path.join(dir, `wait-${process.pid}.901`));
+    const { lock, admit } = await taken;
+    release(lock);
+    release(admit);
+  });
+});
+
 describe('taskCores', () => {
   it('multiplies the mode cores by the emulator processes the task starts, capped at the budget', () => {
     const env = { DIGI_BUDGET: '12' };

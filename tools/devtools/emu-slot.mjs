@@ -13,6 +13,9 @@
 // duration, kept clone-wide beside the slots, else coupled before zero-DSP), so long coupled tasks start first and do not end the gate alone.
 // One waiter at a time holds the `admit` lock, and decides. The first emulator is always admitted. After an admission the
 // lock is kept for RAMP_MS, so the next decision sees the load of the new emulator.
+// The lane that holds the merge slot (`<git common dir>/merge-slot.json`, its `branch`) goes first among the waiters: a
+// ticket whose lane branch matches ranks above every priority. A run (DIGI_RUN_DIR, one Nx launcher run) with no emulator
+// yet also ranks above the rest and is admitted at once past the idle check (not the core budget), so a run is never starved.
 // DIGI_EMU_SLOTS=N is a fixed count with no core, idle or order check (for an A/B).
 //
 // Lock rules are those of tests/regression/runtime/run-claim.ts: the lock file appears with the pid in it
@@ -140,6 +143,26 @@ const laneRoot = () => {
   return done.status === 0 ? done.stdout.trim() : process.cwd();
 };
 
+// The branch names of a lane: its local branch and its upstream without the remote prefix (a `lane/NAME` branch may push elsewhere).
+export const laneBranches = (lane) => {
+  const git = (ref) => {
+    const done = spawnSync('git', ['-C', lane, 'rev-parse', '--abbrev-ref', ref], { encoding: 'utf8' });
+    return done.status === 0 ? done.stdout.trim() : '';
+  };
+  const upstream = git('HEAD@{upstream}').replace(/^[^/]+\//, '');
+  return [git('HEAD'), upstream].filter((name) => name !== '');
+};
+
+// The branch of the merge-slot holder (`merge-slot.json` beside the slot directory), or undefined when the slot is free or unknown.
+export const mergeHolderBranch = (dir) => {
+  try {
+    const slot = JSON.parse(fs.readFileSync(path.join(path.dirname(dir), 'merge-slot.json'), 'utf8'));
+    return slot.holder !== null && typeof slot.branch === 'string' && slot.branch !== '' ? slot.branch : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const slotsInUse = (dir, slots) => {
@@ -209,10 +232,28 @@ const writeAtomic = (file, text) => {
   fs.renameSync(tmp, file);
 };
 
-// The live waiter that goes first: the highest priority, then the oldest. Dead waiters are removed.
+// Whether a slot holder of the Nx run `run` is running an emulator.
+const runHasEmulator = (dir, slots, run) => {
+  for (let i = 0; i < slots; i++) {
+    const text = lockText(path.join(dir, `slot-${i}`));
+    if (text === undefined || !held(path.join(dir, `slot-${i}`))) continue;
+    try {
+      const pid = Number.parseInt(text, 10);
+      if (JSON.parse(lockText(holderFile(dir, pid))).run === run) return true;
+    } catch {
+      /* no identity: not this run's */
+    }
+  }
+  return false;
+};
+
+// The live waiter that goes first: the merge-slot holder's lane, then a run with no emulator, then the highest priority,
+// then the oldest. Dead waiters are removed.
 let tickets = 0;
-const firstWaiter = (dir) => {
+const firstWaiter = (dir, slots) => {
   let best;
+  let bestRank = -1;
+  const mergeBranch = mergeHolderBranch(dir);
   for (const name of fs.readdirSync(dir)) {
     if (!name.startsWith('wait-') || name.endsWith('.tmp')) continue;
     const pid = Number.parseInt(name.slice(5), 10);
@@ -226,8 +267,21 @@ const firstWaiter = (dir) => {
     } catch {
       continue;
     }
-    if (!best || ticket.priority > best.priority || (ticket.priority === best.priority && ticket.at < best.at))
+    const rank =
+      mergeBranch !== undefined && Array.isArray(ticket.branches) && ticket.branches.includes(mergeBranch)
+        ? 2
+        : ticket.run && !runHasEmulator(dir, slots, ticket.run)
+          ? 1
+          : 0;
+    if (
+      !best ||
+      rank > bestRank ||
+      (rank === bestRank &&
+        (ticket.priority > best.priority || (ticket.priority === best.priority && ticket.at < best.at)))
+    ) {
       best = { ...ticket, pid, name };
+      bestRank = rank;
+    }
   }
   return best;
 };
@@ -245,7 +299,7 @@ export const acquire = async (
   fs.mkdirSync(dir, { recursive: true });
   const ticketName = `wait-${process.pid}.${++tickets}`;
   const ticket = path.join(dir, ticketName);
-  const identity = { target: task.target, lane: task.lane, mode: task.mode };
+  const identity = { target: task.target, lane: task.lane, mode: task.mode, branches: task.branches, run: task.run };
   if (live)
     writeAtomic(
       ticket,
@@ -294,7 +348,7 @@ export const acquire = async (
     // The head waiter (the longest expected run) goes first. One that does not fit by cores yet may be overtaken by a
     // waiter that does, MAX_OVERTAKE times in all; then nothing overtakes and the running tasks drain until the head fits.
     let overtaking;
-    const head = live ? firstWaiter(dir) : undefined;
+    const head = live ? firstWaiter(dir, slots) : undefined;
     if (head && head.name !== ticketName) {
       const blocked = sumCores(dir, slots) + head.cores > task.capacity && head.overtaken < MAX_OVERTAKE;
       if (!blocked) {
@@ -306,6 +360,8 @@ export const acquire = async (
       overtaking = head;
     }
     // With no emulator running, work never starves: admit at once.
+    // The first emulator of a run (DIGI_RUN_DIR) skips the idle check, never the core budget.
+    const ownRunEmpty = live && task.run && !runHasEmulator(dir, slots, task.run);
     if (live && used > 0) {
       const inUse = sumCores(dir, slots);
       if (inUse + task.cores > task.capacity) {
@@ -314,6 +370,8 @@ export const acquire = async (
         await wait(used);
         continue;
       }
+    }
+    if (live && used > 0 && !ownRunEmpty) {
       idle = await (task.idleCores ?? idleCores)();
       const keep = task.reserve ?? reserve();
       if (idle < keep + task.cores) {
@@ -330,7 +388,8 @@ export const acquire = async (
     for (let i = 0; i < slots; i++) {
       const lock = path.join(dir, `slot-${i}`);
       if (!tryLock(lock)) continue;
-      const idleText = idle === undefined ? '' : `, idle ${idle.toFixed(1)} cores`;
+      const idleText =
+        (idle === undefined ? '' : `, idle ${idle.toFixed(1)} cores`) + (ownRunEmpty ? ", run's first emulator" : '');
       if (overtaking) {
         const file = path.join(dir, overtaking.name);
         try {
@@ -412,7 +471,7 @@ const recordRetry = (event) => {
 
 // The ticket of a task: its mode is the declared one (DIGI_EMU_DSP), never inferred from the cores (DIGI_EMU_RUNS multiplies them
 // and a small DIGI_BUDGET caps them).
-export const taskOf = (env, dir, target, lane) => {
+export const taskOf = (env, dir, target, lane, branches = []) => {
   const mode = taskMode(env);
   return {
     cores: taskCores(env),
@@ -421,6 +480,8 @@ export const taskOf = (env, dir, target, lane) => {
     target,
     lane,
     mode,
+    branches,
+    run: env.DIGI_RUN_DIR || undefined,
   };
 };
 
@@ -446,7 +507,8 @@ const main = async () => {
     ? `${process.env.NX_TASK_TARGET_PROJECT}:${process.env.NX_TASK_TARGET_TARGET}`
     : cmd.join(' ').slice(0, 80);
   const dir = slotDir();
-  const task = taskOf(process.env, dir, target, laneRoot());
+  const lane = laneRoot();
+  const task = taskOf(process.env, dir, target, lane, laneBranches(lane));
   process.on('exit', () => releaseOwn(dir));
   const { lock, admit } = await acquire(dir, slotCount(), liveCheck(), undefined, task);
   const takenAt = Date.now();

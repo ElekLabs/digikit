@@ -214,7 +214,7 @@ Panels: an alerts strip with the WHY IDLE line; a timeline with one swimlane per
 
 Alerts: waiters while 4 or more cores are idle; budget full while the emulators use under 60% of it; one task alone for over 3 minutes at the tail of a run; the same project:target running in two lanes; an orphan `digi-emud` (PPID 1) above 20% CPU (stop only your own); a slot holder using 1.5 times its budgeted cores or more; a slot held for over a minute with under 5% CPU outside a build below it.
 
-Merge slot (read if present): `<git common dir>/merge-slot.json` is `{ "holder": "<session or lane>", "pr": 910, "branch": "<optional>", "since": "<ISO time>", "queue": ["<session or lane>", ...] }`; a null or absent `holder` shows the slot free, an absent or unreadable file shows "unknown". The dashboard only reads it.
+Merge slot (read if present): `<git common dir>/merge-slot.json` is `{ "holder": "<session or lane>", "pr": 910, "branch": "<optional>", "since": "<ISO time>", "queue": ["<session or lane>", ...] }`; a null or absent `holder` shows the slot free, an absent or unreadable file shows "unknown". The dashboard only reads it. Emulator admission (`emu-slot.mjs`) matches `branch` against the lane's branch names, so set it when taking the slot.
 
 #### Per-test records and live task bars
 
@@ -745,6 +745,7 @@ never starves); otherwise it waits while the cores of the running tasks plus its
 idle (that guards against load that is no emulator of ours; the CPU times come from the OS, not the load average). The reserve is the efficiency-core count on Apple Silicon, else max(2, floor(cores/4)); `DIGI_EMU_RESERVE=N`
 sets it. After an admission the lock is kept for 3 s, so the next decision sees the new emulator's load. The log shows
 `emulator slot taken (M of ceiling, idle X.X cores), emulator slot waited N s`. With `DIGI_TRACE_DIR` set, it appends `wait` and `run` spans to `$DIGI_TRACE_DIR/slots-trace.json`. Overrides: `DIGI_BUDGET=N` sets B (cores and slots), `DIGI_EMU_SLOTS=N` is a fixed count with no core, idle or order check, for an A/B.
+The waiter whose lane branch (local or upstream name) equals the `branch` of the merge-slot holder goes first, ahead of every priority. A waiter whose Nx run (`DIGI_RUN_DIR`) has no emulator running ranks next, and is admitted without the idle check (not the core budget), so one run never has zero emulators while others run several.
 Order limit: Nx starts twice as many tasks as slots, so the order holds among the tasks that Nx has started; `mise run test:subset` prints how many coupled and zero-DSP tasks start at once.
 A waiting task prints one line and waits without a limit; a lock of a dead process is taken over. The admit lock is stale after 30 s (`ADMIT_MAX_MS`) even when its pid lives, so a holder that never releases it cannot stop every waiter. The wait is outside
 Vitest, so it does not count against test timeouts. The emulator gate targets are wrapped too (see the job rule below).
