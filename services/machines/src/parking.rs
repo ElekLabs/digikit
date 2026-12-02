@@ -115,7 +115,7 @@ impl Parking {
             return;
         }
         let k = (t - d0) as usize;
-        if mach_owner(core, k) == 0 {
+        if mach_owner(core, &reg.types, k) == 0 {
             reset_machine_row(core, reg, inf, k, false);
             self.log_gap(core, k, t, WHY_GAVE_WAY);
         }
@@ -130,7 +130,7 @@ impl Parking {
         if inf.is_null() || core.live_op() != 0 || core.boot_index() != u32::MAX {
             return;
         }
-        let owners = mach_owners(core);
+        let owners = mach_owners(core, &reg.types);
         let mut changed = false;
         let idle = dsp::loader_idle(core);
         self.busy_passes = if idle {
@@ -177,12 +177,12 @@ impl Parking {
             }
             if parked {
                 self.logged &= !(1 << k);
-                if !reads_missing(core, inf, t) {
+                if !reads_missing(core, reg, inf, t) {
                     reset_machine_row(core, reg, inf, k, true);
                     changed = true;
                 }
             } else if why != 0 {
-                if reads_missing(core, inf, t) {
+                if reads_missing(core, reg, inf, t) {
                     reset_machine_row(core, reg, inf, k, false);
                     changed = true;
                 }
@@ -195,8 +195,8 @@ impl Parking {
     }
 }
 
-/// Whether the machine row of type `t` reads MISSING: hidden from the list, `own_dsp` 1.
-unsafe fn reads_missing<C: CoreApi>(core: &C, inf: *const u32, t: u32) -> bool {
-    let row = iw(inf, w::M_ROWS) + (t - iw(inf, w::M_FIRST)) * iw(inf, w::M_ROW_SIZE);
-    core.rd(row + iw(inf, w::O_NAME)) == iw(inf, w::EMPTY) && core.rd(row + iw(inf, w::O_OWN)) == 1
+/// Whether the machine row of type `t` reads MISSING: hidden from the list, `own_dsp` 1 (the words of the machine row, read through the table that owns it).
+unsafe fn reads_missing<C: CoreApi>(core: &C, reg: &RegState, inf: *const u32, t: u32) -> bool {
+    reg.types.word(core, t, iw(inf, w::O_NAME) as usize / 4) == iw(inf, w::EMPTY)
+        && reg.types.word(core, t, iw(inf, w::O_OWN) as usize / 4) == 1
 }

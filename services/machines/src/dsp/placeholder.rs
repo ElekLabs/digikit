@@ -5,6 +5,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
 use dkrt_abi::link::{Owner, Sequence};
 use dkrt_abi::mem::iw;
+use dkrt_svc_rows::RowTable;
 
 /// Row `k` of the voice table, as the service keeps it, to `owner`, `ty` and `pc` with every other field cleared (a free row, or a placeholder).
 #[inline(never)]
@@ -27,7 +28,7 @@ pub(super) unsafe fn reset_row(d: &mut VoiceRows, k: usize, owner: u8, ty: u32, 
 /// (docs/plans/extension-model.md E5 item 7, E5d). The next module that claims a voice of the same type takes the placeholder row itself (`claim`) and publishes its words
 /// over the disabled one. Any other row is freed (the type word first, so the scan skips the row at once). `free_placeholders` frees a placeholder when its number leaves
 /// the map. A row that was claimed but never published is freed with the module (`release`). False when a write failed: the caller keeps everything.
-pub(crate) unsafe fn clear_rows<C: CoreApi>(core: &C, rec: usize) -> bool {
+pub(crate) unsafe fn clear_rows<C: CoreApi>(core: &C, types: &RowTable, rec: usize) -> bool {
     let d = vrows();
     let first = iw(dyndsp(core), I_VFIRST);
     let reload = core.live_op() != 0;
@@ -44,7 +45,7 @@ pub(crate) unsafe fn clear_rows<C: CoreApi>(core: &C, rec: usize) -> bool {
                 seq.push(WIN_VOICES, at, FREE_TYPE);
             }
             if !core.link_run(Owner::Core, &seq) {
-                crate::modules::publish(core);
+                crate::modules::publish(core, types);
                 return false;
             }
             if park {
@@ -57,7 +58,7 @@ pub(crate) unsafe fn clear_rows<C: CoreApi>(core: &C, rec: usize) -> bool {
         }
         k += 1;
     }
-    crate::modules::publish(core);
+    crate::modules::publish(core, types);
     true
 }
 

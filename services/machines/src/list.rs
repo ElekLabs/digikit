@@ -1,12 +1,9 @@
-//! The machine list the firmware's list builder copies, and the rank pairs its sort comparator takes (RC4-3; they were `mf_ensure` of the image point), and the copy at the end of the list getter that leaves out the reserved rows with no name (RC4-4; it was `dynreg_copy`).
+//! The machine list the firmware's list getter returns (RC4-3, RC4-4; Phase 2 lane B: one hook on the getter replaced the patches of its builder, the sort's rank hook and the copy).
 //!
-//! The firmware builds the list of machine types once, from a buffer of types: the stock order with every entry of the registry inserted at its `position` (a position
-//! above the length is the end; position `0xffff_ffff` is a gap row, a number nobody selected, which the list does not show). `start` builds both tables here; the four
-//! patches of the service point the builder at `DKRT_MF_LIST` and size it, and the hook of the sort's insert reads `DKRT_MF_RANK`. A reserved row with no name is a member of
-//! the list as well: the image's copy leaves it out of what the caller gets until a module fills it.
-//! `build` is pure; `from_image` reads the rows through the core.
-use core::ptr::{addr_of, addr_of_mut};
-use dkrt_abi::core_api::CoreApi;
+//! The getter returns a `std::vector<int>` of machine types, the order of the machine chooser: the stock order with every row of the registry inserted at its `position` (a
+//! position above the length is the end; position `0xffff_ffff` is a gap row, a number nobody selected, which the list does not show), and a reserved row with no name (no module
+//! has filled it) left out. The service's hook builds that order from the rows when the getter is called, so the list state of the service is nothing: no buffer, no rank pairs, no
+//! patched operand. `order` is pure; `list` reads the rows and the stock order through the core's memory; `vector` fills the vector the getter returns.
 use dkrt_abi::mem::FwMem;
 
 /// The most machine types the list holds: the registry's rows and the stock types (`[limits.max] machine_types` of sdk/sdk.toml).
@@ -14,25 +11,9 @@ pub const MAX_TYPES: usize = dkrt_sdk::limits::MACHINE_TYPES;
 /// A row whose position is this one is a gap row: not listed.
 pub const GAP: u32 = 0xffff_ffff;
 
-/// The list buffer the list builder reads (`list.operands` patch), one type per word.
-#[no_mangle]
-pub static mut DKRT_MF_LIST: [u32; MAX_TYPES] = [0; MAX_TYPES];
-/// The (type, display position) pairs the sort's insert takes (the rank hook), 8 bytes each.
-#[no_mangle]
-pub static mut DKRT_MF_RANK: [[u32; 2]; MAX_TYPES] = [[0; 2]; MAX_TYPES];
-/// The number of pairs in `DKRT_MF_RANK`.
-#[no_mangle]
-pub static mut DKRT_MF_RANKN: u32 = 0;
-
-/// The displayed order: `stock` with the type `first + k` inserted at `positions[k]` (clamped to the length so far); a gap row is left out. Writes the order to `list`
-/// and the pairs `(type, index)` to `rank`; returns the length of the order. `list` and `rank` hold at least `stock.len() + positions.len()` items.
-pub fn build(
-    stock: &[u32],
-    positions: &[u32],
-    first: u32,
-    list: &mut [u32],
-    rank: &mut [[u32; 2]],
-) -> usize {
+/// The displayed order: `stock` with the type `first + k` inserted at `positions[k]` (clamped to the length so far); a gap row is left out. Writes the order to `list` (room for
+/// `stock.len() + positions.len()` types) and returns its length.
+pub fn order(stock: &[u32], positions: &[u32], first: u32, list: &mut [u32]) -> usize {
     let mut len = stock.len();
     list[..len].copy_from_slice(stock);
     for (k, &pos) in positions.iter().enumerate() {
@@ -48,102 +29,109 @@ pub fn build(
         list[at] = first + k as u32;
         len += 1;
     }
-    for i in 0..len {
-        rank[i] = [list[i], i as u32];
-    }
     len
 }
 
-/// Read the stock order and the rows' positions from the image and build the tables of this crate. Returns the number of listed types, or `None` when the image gives
-/// no registry, or one that does not fit.
-///
-/// # Safety
-/// `stock` is the address of `first` words (the stock order), `rows` of `count` rows of `row_size` bytes with the position at byte `o_pos`.
-pub unsafe fn from_image<C: CoreApi>(
-    core: &C,
-    stock: u32,
-    first: u32,
-    count: u32,
-    rows: u32,
-    row_size: u32,
-    o_pos: u32,
-) -> Option<usize> {
-    let (first_n, count_n) = (first as usize, count as usize);
-    if stock == 0 || first_n + count_n > MAX_TYPES {
-        return None;
-    }
-    let mut s = [0u32; MAX_TYPES];
-    let mut p = [0u32; MAX_TYPES];
-    for (i, w) in s[..first_n].iter_mut().enumerate() {
-        *w = core.rd(stock + 4 * i as u32);
-    }
-    for (k, w) in p[..count_n].iter_mut().enumerate() {
-        *w = core.rd(rows + k as u32 * row_size + o_pos);
-    }
-    let list = &mut *addr_of_mut!(DKRT_MF_LIST);
-    let rank = &mut *addr_of_mut!(DKRT_MF_RANK);
-    let n = build(&s[..first_n], &p[..count_n], first, list, rank);
-    core::ptr::write_volatile(addr_of_mut!(DKRT_MF_RANKN), n as u32);
-    Some(n)
-}
-
-/// The registry words the list copy needs: the rows (`first`, `rows`, `row_size`) and the reserved types (`dyn0`, `dyn_n`).
+/// The registry words the list needs, as the bound table `DKRT_MF_TAB` holds them: the stock order (`first` words at `stock`), the registry rows (`count` of them from type `first`, at
+/// `rows`, `row_size` bytes each, the position at byte `o_pos`, the name pointer at byte `o_name`) and the reserved types (`dyn0`, `dyn_n`), whose rows are in the list only once a
+/// module has given them a name.
 #[derive(Clone, Copy)]
-pub struct Reserved {
+pub struct Registry {
+    pub stock: u32,
     pub first: u32,
+    pub count: u32,
     pub rows: u32,
     pub row_size: u32,
+    pub o_pos: u32,
     pub dyn0: u32,
     pub dyn_n: u32,
-    /// the offset of the name pointer in a row (`o_name` of `rows_info`)
     pub o_name: u32,
 }
 
-impl Reserved {
+impl Registry {
     /// The words of the bound table `DKRT_MF_TAB`.
     ///
     /// # Safety
     /// `bind` has run.
-    pub unsafe fn bound() -> Reserved {
-        let t = addr_of!(crate::info::DKRT_MF_TAB) as *const u32;
+    pub unsafe fn bound() -> Registry {
+        let t = core::ptr::addr_of!(crate::info::DKRT_MF_TAB) as *const u32;
         let word = |i: usize| core::ptr::read_volatile(t.add(i));
-        Reserved {
+        Registry {
+            stock: word(crate::info::w::LIST_STOCK),
             first: word(crate::info::w::FIRST),
+            count: word(crate::info::w::COUNT),
             rows: word(crate::info::w::ROWS),
             row_size: word(crate::info::w::ROW_SIZE),
+            o_pos: word(crate::info::w::O_POS),
             dyn0: word(crate::info::w::DYN0),
             dyn_n: word(crate::info::w::DYN_N),
             o_name: word(crate::info::w::O_NAME),
         }
     }
-}
 
-/// The copy at the end of the firmware's machine list getter (`std::copy(begin, end, dest)`, result the end of the copy): the types of `begin .. end` go to `dest` except those of
-/// the reserved rows that no module has filled (a row whose name is empty), so a gap row is not in the list the caller gets. Returns the end of the copy.
-///
-/// # Safety
-/// `begin .. end` is a vector of types, `dest` has room for as many, and the rows of `t` are the registry's.
-pub unsafe fn copy_listed(m: &impl FwMem, t: &Reserved, begin: u32, end: u32, dest: u32) -> u32 {
-    let (mut from, mut to) = (begin, dest);
-    while from < end {
-        let ty = m.rd(from);
-        from += 4;
-        if ty.wrapping_sub(t.dyn0) < t.dyn_n {
-            let row = t.rows + (ty - t.first) * t.row_size;
-            // an empty name: the row is free, leave the type out
-            if m.rd8(m.rd(row + t.o_name)) == 0 {
-                continue;
-            }
-        }
-        m.wr(to, ty);
-        to += 4;
+    /// The image gives a stock order and a registry that fits the list.
+    pub fn usable(&self) -> bool {
+        self.stock != 0 && (self.first + self.count) as usize <= MAX_TYPES
     }
-    to
-}
 
-/// The address of the list buffer and its size in bytes for `types` entries (the values of the list patches).
-pub fn list_address() -> u32 {
-    addr_of!(DKRT_MF_LIST) as u32
+    /// Bytes of the longest list: 4 for each of the registry's types and the stock ones.
+    pub fn most_bytes(&self) -> u32 {
+        4 * MAX_TYPES as u32
+    }
+
+    /// Writes the types of the list at `dest` (room for `most_bytes`), one word each, and returns how many: the stock order with the rows by position, without the reserved rows that
+    /// have no name. Nothing when the image gives no stock order or a registry that does not fit.
+    ///
+    /// # Safety
+    /// `stock` is the address of `first` words, `rows` of `count` rows of `row_size` bytes, and `dest` has room for the list.
+    pub unsafe fn list(&self, m: &impl FwMem, dest: u32) -> u32 {
+        let (first, count) = (self.first as usize, self.count as usize);
+        if !self.usable() {
+            return 0;
+        }
+        let mut stock = [0u32; MAX_TYPES];
+        let mut pos = [0u32; MAX_TYPES];
+        for (i, w) in stock[..first].iter_mut().enumerate() {
+            *w = m.rd(self.stock + 4 * i as u32);
+        }
+        for (k, w) in pos[..count].iter_mut().enumerate() {
+            *w = m.rd(self.rows + k as u32 * self.row_size + self.o_pos);
+        }
+        let mut listed = [0u32; MAX_TYPES];
+        let n = order(&stock[..first], &pos[..count], self.first, &mut listed);
+        let mut out = 0;
+        for &ty in &listed[..n] {
+            if ty.wrapping_sub(self.dyn0) < self.dyn_n {
+                // a reserved row with an empty name is free: leave the type out. A vacated reserved row holds the vacant value of the table, the gap row, whose name word is the
+                // pointer at the empty string (never 0: the platform tables test `the_boot_rows_of_machine_types_...` pins it), so the byte read below is the string's terminator
+                let row = self.rows + (ty - self.first) * self.row_size;
+                let name = m.rd(row + self.o_name);
+                if name == 0 || m.rd8(name) == 0 {
+                    continue;
+                }
+            }
+            m.wr(dest + 4 * out, ty);
+            out += 1;
+        }
+        out
+    }
+
+    /// Fills the vector the getter returns (`slot`: `begin`, `end`, `cap` words): a buffer from the firmware's allocator (`alloc(bytes)`, 0 when it has no memory), which the caller
+    /// frees with the firmware's operator delete, and the list in it. An empty vector when the allocator gives nothing.
+    ///
+    /// # Safety
+    /// `slot` is the vector the getter was asked to fill; as for `list`.
+    pub unsafe fn vector(&self, m: &impl FwMem, slot: u32, alloc: impl FnOnce(u32) -> u32) {
+        let begin = alloc(self.most_bytes());
+        let (end, cap) = if begin == 0 {
+            (0, 0)
+        } else {
+            (begin + 4 * self.list(m, begin), begin + self.most_bytes())
+        };
+        m.wr(slot, begin);
+        m.wr(slot + 4, end);
+        m.wr(slot + 8, cap);
+    }
 }
 
 #[cfg(test)]

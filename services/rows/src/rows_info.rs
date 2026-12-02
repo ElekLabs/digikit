@@ -112,12 +112,16 @@ pub struct Strings {
     pub rep_ptitle: [[u8; REP_SIZE]; MAX_PAGE],
 }
 
-/// The registry's state that only the owner of the machines service reads: who owns each reserved parameter and page row (module record index + 1, 0 = free) and the strings
-/// the rows use. The owner of each machine row is not here: it is read outside the owner (the MODULES reply), so it is a `Shared` cell of the service (`registry::MACH_OWNER`).
+/// The registry's state that only the owner of the machines service reads: the parameter and machine-type tables, who owns each reserved page row (module record index + 1, 0 = free) and the strings
+/// the rows use. The owner of each machine row is not here either: the machine-type table (`types`) says who leases it.
 #[repr(C, align(4))]
 pub struct RegState {
     pub magic: u32,
-    pub param_owner: [u8; MAX_PARAM],
+    /// The table of the machines' parameter rows: who leases each row is the table's fact, not an array of the service.
+    pub params: crate::RowTable,
+    /// The table of the machine-type rows (`machine_types`): the machine row and the per-type tables of each run-time type, and who leases or holds each. The service keeps a number
+    /// for a module that is not there as a held row (a MISSING placeholder) of this table.
+    pub types: crate::RowTable,
     pub page_owner: [u8; MAX_PAGE],
     /// An empty std::string representation (length 0, capacity 0, reference count -1, NUL) for a free machine row.
     pub empty_rep: [u32; 4],

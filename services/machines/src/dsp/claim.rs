@@ -5,10 +5,11 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_abi::service::{Claim, RowWrite};
+use dkrt_svc_rows::RowTable;
 
 /// Claim the voice rows (lowest free ones first): the state blocks follow image and bss (8-aligned), one block of `voices * stride`
 /// per voice record, in record order.
-pub(crate) unsafe fn claim<C: CoreApi>(core: &C, c: &mut Claim) {
+pub(crate) unsafe fn claim<C: CoreApi>(core: &C, types: &RowTable, c: &mut Claim) {
     let (rec, job, base, byte_shift) = (c.rec, c.job, c.base, c.byte_shift);
     let d = vrows();
     let mut state_at = c.state_at;
@@ -76,11 +77,11 @@ pub(crate) unsafe fn claim<C: CoreApi>(core: &C, c: &mut Claim) {
     }
     c.state_at = state_at;
     d.mod_rows[rec] = claimed;
-    crate::modules::publish(core);
+    crate::modules::publish(core, types);
 }
 
 /// Give back the voice rows module record `rec` claimed.
-pub(crate) unsafe fn release<C: CoreApi>(core: &C, rec: usize) {
+pub(crate) unsafe fn release<C: CoreApi>(core: &C, types: &RowTable, rec: usize) {
     let d = vrows();
     let mut k = 0;
     while k < MAX_ROWS {
@@ -90,7 +91,7 @@ pub(crate) unsafe fn release<C: CoreApi>(core: &C, rec: usize) {
         k += 1;
     }
     d.mod_rows[rec] = 0;
-    crate::modules::publish(core);
+    crate::modules::publish(core, types);
 }
 
 /// The voice-row word to publish at step `*want` of module `rec`: a row takes `ROW_STEPS` steps (the 8 ranges, the pc, note_on, state

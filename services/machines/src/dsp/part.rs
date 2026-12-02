@@ -36,17 +36,17 @@ impl<C: CoreApi> DspPart<C> for Machines {
 
     fn claim(&mut self, core: &C, c: &mut Claim) {
         // SAFETY: `c` is the loader's claim of one module: its job entries lie in the section checked before
-        unsafe { super::claim(core, c) }
+        unsafe { super::claim(core, &self.reg().types, c) }
     }
 
     fn release(&mut self, core: &C, module: usize) {
         // SAFETY: the rows are the service's own table
-        unsafe { super::release(core, module) }
+        unsafe { super::release(core, &self.reg().types, module) }
     }
 
     fn clear(&mut self, core: &C, module: usize) -> bool {
         // SAFETY: as above
-        unsafe { super::clear_rows(core, module) }
+        unsafe { super::clear_rows(core, &self.reg().types, module) }
     }
 
     fn row_step(

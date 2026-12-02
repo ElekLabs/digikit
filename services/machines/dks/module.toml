@@ -62,15 +62,15 @@ label = "MACH"
 unit = "types"
 
 [[service.resource]]
-name = "param_rows"     # parameter rows core/rows reserves for the machines
-limit = "profile:param_rows"
+name = "param_rows"     # parameter rows core/rows reserves for the machines (the rows of the platform table machine_param_rows)
+limit = "table:machine_param_rows"
 limit_kind = "budget"
 label = "PARM"
 unit = "rows"
 
 [[service.resource]]
-name = "page_rows"      # page rows core/rows reserves
-limit = "profile:page_rows"
+name = "page_rows"      # page rows core/rows reserves (the rows of the platform table page_rows; a device without the table has none)
+limit = "table:page_rows"
 limit_kind = "budget"
 label = "PAGE"
 unit = "rows"
@@ -108,17 +108,12 @@ name = "cf.machine.hook.srcpage"
 entry = "mf_srcpage"
 devices = ["dt2"]
 
+# The machine list getter (both devices): the whole function is replaced by the service's, which builds the list from the stock order and the rows, leaving out the reserved machine rows that
+# no module has filled, in a buffer of the firmware's allocator (`cf.mem.fn.new`).
 [[hook]]
-name = "cf.machine.hook.list_rank_insert"
-entry = "mf_rank"
-devices = ["dt2"]
-
-# The machine list getter's copy: a device whose getter has a call and a store after it replaces them (a hook); the other points its `jsr` at the service's copy (a patch, below). Both leave out the reserved
-# machine rows that no module has filled.
-[[hook]]
-name = "cf.machine.hook.list.copy_call"
-entry = "mf_copy"
-devices = ["dn2"]
+name = "cf.machine.hook.list.getter"
+entry = "mf_list_getter"
+devices = ["dt2", "dn2"]
 
 [[hook]]
 name = "cf.page.hook.source_draw"
@@ -197,27 +192,6 @@ entry = "_dv_run"
 space = "dsp"
 devices = ["dn2"]
 
-# The patches of the machine list builder (ports/fw/machine.toml): `start` builds the list and `Machines::list_*` give the bytes.
-[[patch]]
-name = "cf.machine.hook.patch_list_alloc"
-devices = ["dt2", "dn2"]
-
-[[patch]]
-name = "cf.machine.hook.patch_list_vector_end"
-devices = ["dt2", "dn2"]
-
-[[patch]]
-name = "cf.machine.hook.patch_list_buffer_end"
-devices = ["dt2", "dn2"]
-
-[[patch]]
-name = "cf.machine.hook.patch_list_buffer"
-devices = ["dt2", "dn2"]
-
-[[patch]]
-name = "cf.machine.hook.patch_list_copy"
-devices = ["dt2"]
-
 [[gen]]
 kind = "sharc-adapter"
 path = "build/gen/adapter-{dev}.inc"
@@ -253,8 +227,6 @@ mf_x_typearg = "hook.cf.machine.hook.param_code.args.exit.1"
 mf_x_sp_stock = "hook.cf.machine.hook.srcpage.exit.1"
 mf_x_sp_alt = "hook.cf.machine.hook.srcpage.exit.2"
 mf_spt = "cf.machine.fn.current_track_type"
-mf_x_rank = "hook.cf.machine.hook.list_rank_insert.tail"
-mf_x_copy = "hook.cf.machine.hook.list.copy_call.exit"
 mf_x_g_next = "hook.cf.machine.hook.group.exit"
 mf_x_g_taken = "hook.cf.machine.hook.group.exit.1"
 mf_ret_tm0 = "hook.cf.machine.hook.type_page.count.ret"
