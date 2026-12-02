@@ -28,6 +28,7 @@ HEAD_RATIO_MIN = (
     3.0  # 440 Hz head over 220 Hz body in the first 0.2 s of a forward note
 )
 CLICK_MAX = 2.0  # worst 10 ms window's largest sample step over the median window's
+SPEED_TOL = 96  # SPEED turns in 1/256 steps (dk_param_fine): within 96 raw of a unit; 64 * 256 +- 96 is still "0", the stretch off
 SPEED_CHANGE_MIN = 0.1  # the loop period with the SPEED lock differs from the one without by at least this fraction
 PITCH_TOL_CENTS = 60
 PLAYHEAD_MAX_COLS = 4
@@ -76,7 +77,7 @@ def transport(ctx: Any) -> None:
         s.src_page(1)
         p.knob("B", PLAY[c["play"]])
         p.knob("C", c["xfd"] * 256)
-        p.knob("G", c["speed"] * 256)
+        p.knob("G", c["speed"] * 256, tol=SPEED_TOL)
         levels = []
         for i, (play_ms, stop_ms, stops) in enumerate(CYCLES):
             x = s.play(f"{c['name']}-{i}", play_ms, stops, tail_ms=stop_ms)
@@ -115,7 +116,7 @@ def crossfade(ctx: Any) -> None:
     s.src_page(1)
     p.knob("B", PLAY["FWD.L"])
     p.knob("C", 64 * 256)
-    p.knob("G", 64 * 256)
+    p.knob("G", 64 * 256, tol=SPEED_TOL)
     p.knob("E", 48 * 256)  # STRT: the loop inside the 220 Hz body
     p.knob("F", 8 * 256)  # LEN: a short loop (about 0.19 s), many wraps
 
