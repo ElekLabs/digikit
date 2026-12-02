@@ -837,6 +837,8 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
       firmware,
       workspaces,
       jobs: mounted.jobs,
+      logJob: () => {},
+      announce: () => {},
       pickFirmware: async () => path,
       selectEmulator: async () => {},
       selectTarget: async () => {},
@@ -858,7 +860,7 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
   expect(runtime.loadPath).toHaveBeenCalledTimes(1);
   expect(installer.run).toHaveBeenCalledTimes(1);
   expect(host.save).toHaveBeenCalledTimes(1);
-  expect(owner.error()).toBe('');
+  expect(owner.error()).toBeUndefined();
 });
 
 test('a refused load is an error of the workspace start, not a silent success that skips the defaults', async () => {

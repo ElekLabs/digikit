@@ -9,7 +9,7 @@ export default function WorkspaceConfirm(props: { confirm: ReturnType<typeof cre
           <p>{q().message}</p>
           <div class="workspace-actions">
             <button class="danger" onClick={() => q().answer(true)}>
-              Continue
+              {q().action}
             </button>
             <button onClick={() => q().answer(false)}>Cancel</button>
           </div>

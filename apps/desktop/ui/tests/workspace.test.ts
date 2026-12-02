@@ -88,6 +88,7 @@ function setup(
   const [target, setTarget] = createSignal<Target>({ kind: 'emulator' });
   const [deviceId, setDeviceId] = createSignal<string | undefined>(undefined);
   const log: JobLogLine[] = [];
+  const announced: string[] = [];
   const jobs = createJobs((line) => log.push(line));
   const workspace = createRoot((dispose) => {
     onTestFinished(dispose);
@@ -97,6 +98,8 @@ function setup(
       firmware,
       workspaces,
       jobs,
+      logJob: (line) => log.push(line),
+      announce: (text) => announced.push(text),
       selectTarget,
       openCapture,
       confirm,
@@ -112,6 +115,7 @@ function setup(
     host,
     firmware,
     log,
+    announced,
     jobs,
     openCapture,
     confirm,
@@ -146,13 +150,14 @@ test('a saved workspace and its legacy capture open while offline, then Start mo
 });
 
 test('a failed save keeps the active workspace, then Save As redirects future saves to the fork', async () => {
-  const { workspace, host, saved } = setup();
+  const { workspace, host, saved, log } = setup();
   await workspace.open();
   await workspace.start();
   host.save.mockRejectedValueOnce(new Error('disk full'));
   await workspace.save();
   expect(workspace.saved()).toEqual(saved);
-  expect(workspace.error()).toBe('disk full');
+  expect(log.filter((line) => line.level === 'error')).toEqual([expect.objectContaining({ detail: 'disk full' })]);
+  expect(workspace.error()).toBeUndefined();
   const copy = document('/workspaces/copy', 'Demo Copy');
   host.create.mockResolvedValueOnce(copy);
   await workspace.saveAs();
@@ -292,7 +297,7 @@ test('a card the user imported, or a used one, gets no defaults; the card the ap
 });
 
 test('a new unsaved workspace that cannot be built leaves the old one running and the app attached to it', async () => {
-  const { workspace, host, firmware } = setup();
+  const { workspace, host, firmware, log } = setup();
   const created = slot();
   host.createUnsaved.mockResolvedValueOnce(created);
   host.mount.mockResolvedValue([created, '/private/card.img']);
@@ -301,7 +306,9 @@ test('a new unsaved workspace that cannot be built leaves the old one running an
   host.createUnsaved.mockRejectedValueOnce(new Error('not a supported firmware image'));
   host.digest.mockResolvedValue('d1');
   expect(await workspace.newFromFirmware({ path: '/bad.syx' })).toBe(false);
-  expect(workspace.error()).toBe('not a supported firmware image');
+  expect(log.filter((line) => line.level === 'error')).toEqual([
+    expect.objectContaining({ detail: 'not a supported firmware image' }),
+  ]);
   expect(firmware.closeWorkspace).not.toHaveBeenCalled();
   expect(host.track).not.toHaveBeenCalled();
   expect(workspace.card()).toBe('/private/card.img');
@@ -495,22 +502,13 @@ test('Save, and leaving the slot by a switch, close or new workspace, ask for th
   });
 });
 
-test('a Save that could not save the running state (stock, no DSP session, a device with no coupled runtime) says only that the card was saved', async () => {
-  const { workspace, host } = setup();
+test('a Save of the mounted card says a checkpoint was saved', async () => {
+  const { workspace, announced, log } = setup();
   await workspace.open();
   await workspace.start();
   await workspace.save();
-  expect(workspace.note()).toBe('Working card checkpoint saved.');
-  host.save.mockResolvedValue(resumed());
-  await workspace.save();
-  expect(workspace.note()).toContain('resumes');
-  // a later card-only save moves the card past the saved state: nothing is promised
-  host.save.mockResolvedValue({
-    ...resumed(),
-    document: { ...resumed().document, checkpoint: 'd'.repeat(64) },
-  });
-  await workspace.save();
-  expect(workspace.note()).toBe('Working card checkpoint saved.');
+  expect(announced).toContain('Checkpoint saved.');
+  expect(log.map((line) => line.text)).toContain('Checkpoint saved.');
 });
 
 test('the boot of a workspace reads the document as it is at that open, for the Log line', async () => {
@@ -546,7 +544,7 @@ test('Choose file is one job from the first moment: its steps show in order, a s
   host.createUnsaved.mockReturnValue(new Promise((resolve) => (finish = resolve)));
   host.mount.mockResolvedValue([created, '/private/card.img']);
   const done = workspace.newFromFirmware({ path: '/fw/Chosen_OS1.syx' });
-  await vi.waitFor(() => expect(jobs.currentJob()?.detail).toBe('Creating workspace and building its card…'));
+  await vi.waitFor(() => expect(jobs.currentJob()?.detail).toBe('Building card…'));
   expect(jobs.currentJob()?.label).toBe('Opening Chosen_OS1.syx');
   finish(created);
   await done;
@@ -554,12 +552,26 @@ test('Choose file is one job from the first moment: its steps show in order, a s
   expect(steps).toEqual([
     'Opening Chosen_OS1.syx',
     'Checking the current workspace…',
-    'Creating workspace and building its card…',
+    'Building card…',
     'Closing the previous workspace…',
     'Mounting card…',
     'Loading firmware.syx…',
+    'Working card mounted. Save to write a checkpoint.',
   ]);
   expect(log.filter((line) => line.text.endsWith(' s'))).toHaveLength(5);
   expect(firmware.bootWorkspace).toHaveBeenCalledOnce();
   expect(jobs.currentJob()).toBeUndefined();
+});
+
+test('a start that fails offers Locate Firmware only when the firmware file is missing', async () => {
+  const { workspace, host, firmware } = setup();
+  await workspace.open();
+  host.mount.mockRejectedValueOnce(new Error('firmware not found; choose Locate firmware'));
+  await workspace.start();
+  expect(workspace.error()?.action).toBe('locate-firmware');
+  firmware.bootWorkspace.mockResolvedValueOnce(false);
+  await workspace.start();
+  expect(workspace.error()).toEqual({ message: 'Start failed. See the Log.', action: 'show-log' });
+  await workspace.start();
+  expect(workspace.error()).toBeUndefined();
 });

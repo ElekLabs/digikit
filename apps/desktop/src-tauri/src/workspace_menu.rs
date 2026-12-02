@@ -3,11 +3,18 @@ use tauri::{
     menu::{Menu, MenuItemBuilder, PredefinedMenuItem, Submenu},
 };
 
-const ACTIONS: &[(&str, &str, &str)] = &[
-    ("new", "New Workspace…", "CmdOrCtrl+N"),
-    ("open", "Open Workspace…", "CmdOrCtrl+O"),
-    ("save", "Save Workspace", "CmdOrCtrl+S"),
-    ("save-as", "Save Workspace As…", "CmdOrCtrl+Shift+S"),
+/// The ids, labels and accelerators of the workspace commands: the same list as
+/// `ui/src/workspace-commands.ts`, which the in-app Workspace menu uses. Change both together.
+/// Close Workspace has no accelerator: CmdOrCtrl+W stays Close Window. Open Recent is in the
+/// in-app menu only: a native submenu would be rebuilt on every change of the list.
+const ACTIONS: &[(&str, &str, Option<&str>)] = &[
+    ("new", "New Workspace…", Some("CmdOrCtrl+N")),
+    ("open", "Open…", Some("CmdOrCtrl+O")),
+    ("save", "Save", Some("CmdOrCtrl+S")),
+    ("save-as", "Save As…", Some("CmdOrCtrl+Shift+S")),
+    ("rename", "Rename…", None),
+    ("close", "Close Workspace", None),
+    ("attach", "Attach File…", None),
 ];
 
 fn file_menu(menu: &Menu<tauri::Wry>) -> tauri::Result<Option<Submenu<tauri::Wry>>> {
@@ -23,10 +30,13 @@ pub(crate) fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let items = ACTIONS
         .iter()
         .map(|(id, title, keys)| {
-            MenuItemBuilder::with_id(format!("workspace-{id}"), *title)
-                .accelerator(*keys)
-                .enabled(false)
-                .build(app)
+            let builder =
+                MenuItemBuilder::with_id(format!("workspace-{id}"), *title).enabled(false);
+            match keys {
+                Some(keys) => builder.accelerator(*keys),
+                None => builder,
+            }
+            .build(app)
         })
         .collect::<tauri::Result<Vec<_>>>()?;
     if let Some(file) = file_menu(&menu)? {

@@ -13,6 +13,7 @@ import { cardRefresh } from './card-state';
 import { cardEntry, failureEntry, overlayResetEntry } from './log-core';
 import type { LogWriter } from './log-state';
 import type { Host } from '@digi/workbench-core/host/host.ts';
+import { detectPlatform, fileManagerName } from '@digi/workbench-core/platform.ts';
 import './card-panel.css';
 
 const POLL_MS = 2000;
@@ -148,7 +149,7 @@ export default function CardPanel(props: {
             </button>
           </Show>
           <button type="button" class="act small" disabled={!card()?.folder} onClick={() => void openFolder()}>
-            Show in Finder
+            Show in {fileManagerName(detectPlatform())}
           </button>
           <button type="button" class="act small" disabled={!card()?.continuous || busy()} onClick={() => void sync()}>
             {busy() ? 'Working…' : 'Sync now'}

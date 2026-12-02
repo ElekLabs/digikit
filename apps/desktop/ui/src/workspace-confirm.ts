@@ -3,14 +3,15 @@
 import { createSignal } from 'solid-js';
 
 export function createWorkspaceConfirm() {
-  const [question, setQuestion] = createSignal<{ message: string; answer(ok: boolean): void }>();
+  const [question, setQuestion] = createSignal<{ message: string; action: string; answer(ok: boolean): void }>();
   return {
     question,
-    ask(message: string): Promise<boolean> {
+    ask(message: string, action: string): Promise<boolean> {
       question()?.answer(false);
       return new Promise((resolve) => {
         const entry = {
           message,
+          action,
           answer(ok: boolean) {
             if (question() === entry) setQuestion(undefined);
             resolve(ok);

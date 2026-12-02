@@ -1,21 +1,27 @@
 import type { WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import { createEffect, onCleanup, onMount, type Accessor } from 'solid-js';
 import type { createWorkspace } from '../workspace';
+import type { WorkspaceCommandId } from '../workspace-commands';
 
 /** Bind the native File actions to the visible Emulator pane, not the lifetime of its saved workspace. */
 export function bindWorkspaceMenu(options: {
   host: Pick<WorkspaceHost, 'onAction' | 'setActionsEnabled'>;
-  actions: Pick<ReturnType<typeof createWorkspace>, 'newWorkspace' | 'open' | 'save' | 'saveAs'>;
+  actions: Pick<ReturnType<typeof createWorkspace>, 'newWorkspace' | 'open' | 'save' | 'saveAs' | 'close' | 'attach'>;
   enabled: Accessor<boolean>;
-  reveal(): void;
+  /** Rename opens the menu's own popover, so it is the shell's to run. */
+  rename(): void;
   report(message: string): void;
 }) {
-  const { host, actions, enabled, reveal, report } = options;
-  const routes = new Map<string, () => void>([
+  const { host, actions, enabled, rename, report } = options;
+  // the ids are the workspace commands' (workspace-commands.ts): the native File menu's items carry the same
+  const routes = new Map<WorkspaceCommandId, () => void>([
     ['new', actions.newWorkspace],
-    ['open', actions.open],
+    ['open', () => actions.open()],
     ['save', actions.save],
     ['save-as', actions.saveAs],
+    ['rename', rename],
+    ['close', actions.close],
+    ['attach', actions.attach],
   ]);
   let active = true;
   let unlisten: (() => void) | undefined;
@@ -29,10 +35,9 @@ export function bindWorkspaceMenu(options: {
   onMount(() => {
     void host
       .onAction?.((action) => {
-        const run = routes.get(action);
+        const run = routes.get(action as WorkspaceCommandId);
         // The native menu update may still be in flight after a target switch.
         if (!active || !enabled() || !run) return;
-        reveal();
         run();
       })
       .then((unsubscribe) => {

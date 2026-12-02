@@ -44,7 +44,10 @@ import { bootingStatus } from './boot-core';
 import { createBootMonitor } from './boot-monitor';
 import { bumpCardRefresh, cardRefresh } from './card-state';
 import CardPanel from './CardPanel';
-import WorkspaceMenu from './WorkspaceMenu';
+import WorkspaceMenu, { type WorkspaceMenuApi } from './WorkspaceMenu';
+import WorkspaceDraftDialog from './WorkspaceDraftDialog';
+import WorkspaceNotice from './WorkspaceNotice';
+import { detectPlatform } from '@digi/workbench-core/platform.ts';
 import { modulesLoaded } from './emulator/modules-loaded';
 import { createWorkspace } from './workspace';
 import { createWorkspaces } from './workspaces';
@@ -507,6 +510,8 @@ export default function WorkbenchShell(
       pickFirmware: (start) => props.host.emu.pickSyx(start),
       firmware,
       jobs: app.jobs,
+      logJob: app.env.logJob,
+      announce: setReloadNote,
       workspaces,
       selectEmulator: () => app.target.selectTarget({ kind: 'emulator' }),
       selectTarget: app.target.selectTarget,
@@ -522,16 +527,17 @@ export default function WorkbenchShell(
       openCapture,
       clearCapture: savedPerformance.returnToLive,
     });
-  let workspaceMenu: HTMLDetailsElement | undefined;
+  const platform = detectPlatform();
+  let workspaceMenu: WorkspaceMenuApi | undefined;
+  // a modal question (the draft dialog, the confirm) is open: the native workspace actions wait behind it
+  const modalOpen = () => !!workspace?.draft() || !!workspaceConfirm.question();
   const workspacePaneVisible = () => page() === 'run' && isEmulator() && !app.target.switching();
   if (workspace && workspaceHost && untrack(() => props.host.emu.inApp())) {
     bindWorkspaceMenu({
       host: workspaceHost,
       actions: workspace,
-      enabled: () => workspacePaneVisible() && !workspace.disabled(),
-      reveal: () => {
-        if (workspaceMenu) workspaceMenu.open = true;
-      },
+      enabled: () => workspacePaneVisible() && !workspace.disabled() && !modalOpen(),
+      rename: () => workspaceMenu?.rename(),
       report: setError,
     });
   }
@@ -652,7 +658,7 @@ export default function WorkbenchShell(
     }
   };
 
-  const mac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
+  const mac = platform === 'macos';
   const logKey = mac ? '⌘J' : 'Ctrl+J';
   const reloadKey = mac ? '⌘R' : 'Ctrl+R';
   const modulesKey = mac ? '⇧⌘R' : 'Ctrl+Shift+R';
@@ -841,6 +847,15 @@ export default function WorkbenchShell(
           }}
         />
         <div class="content">
+          <Show when={workspace}>
+            {(current) => (
+              <>
+                <WorkspaceNotice workspace={current()} onShowLog={() => logOpen() || toggleLog()} />
+                <WorkspaceDraftDialog workspace={current()} />
+                <WorkspaceConfirm confirm={workspaceConfirm} />
+              </>
+            )}
+          </Show>
           {/* The faceplate stays mounted behind the Transfer and Remote pages: the emulator, its audio and the snapshot pump run on. */}
           <div class="emu-page" hidden={page() !== 'run'}>
             <FirmwareToolbar
@@ -850,8 +865,15 @@ export default function WorkbenchShell(
                 <Show when={workspacePaneVisible() && workspace}>
                   {(current) => (
                     <>
-                      <WorkspaceMenu workspace={current()} ref={(node) => (workspaceMenu = node)} />
-                      <WorkspaceConfirm confirm={workspaceConfirm} />
+                      <WorkspaceMenu
+                        workspace={current()}
+                        platform={platform}
+                        watching={firmware.watching}
+                        firmwarePath={() => firmware.source()?.path}
+                        toggleWatching={firmware.toggleWatching}
+                        openFirmware={() => void firmware.openFirmware()}
+                        api={(api) => (workspaceMenu = api)}
+                      />
                     </>
                   )}
                 </Show>

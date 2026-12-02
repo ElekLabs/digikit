@@ -5,7 +5,6 @@ import { bindWorkspaceMenu } from '../src/emulator/workspace-menu-actions';
 test('native workspace actions are disabled outside the Emulator pane and ignore a late event', async () => {
   const setActionsEnabled = vi.fn(async (_enabled: boolean) => {});
   const open = vi.fn();
-  const reveal = vi.fn();
   const disposeListener = vi.fn();
   let receive: ((action: string) => void) | undefined;
   const [enabled, setEnabled] = createSignal(false);
@@ -18,9 +17,9 @@ test('native workspace actions are disabled outside the Emulator pane and ignore
           return disposeListener;
         },
       },
-      actions: { newWorkspace: vi.fn(), open, save: vi.fn(), saveAs: vi.fn() },
+      actions: { newWorkspace: vi.fn(), open, save: vi.fn(), saveAs: vi.fn(), close: vi.fn(), attach: vi.fn() },
       enabled,
-      reveal,
+      rename: vi.fn(),
       report: vi.fn(),
     });
     return dispose;
@@ -35,7 +34,6 @@ test('native workspace actions are disabled outside the Emulator pane and ignore
   setEnabled(true);
   expect(setActionsEnabled).toHaveBeenLastCalledWith(true);
   receive?.('open');
-  expect(reveal).toHaveBeenCalledOnce();
   expect(open).toHaveBeenCalledOnce();
 
   setEnabled(false);
