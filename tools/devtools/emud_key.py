@@ -30,7 +30,7 @@ import re
 import subprocess
 import sys
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from tools.firmware import device as device_files
@@ -172,13 +172,13 @@ def is_not_build_input(name: str) -> bool:
     )
 
 
-def patchkit_only_dirs(root: Path = ROOT) -> tuple[str, ...]:
+def patchkit_only_dirs(root: Path = ROOT, features: str = FEATURES) -> tuple[str, ...]:
     """Repository directories (with a trailing slash) of the workspace crates in the daemon's dependency closure that are reached only through
     patchkit: reachable from the daemon crate with patchkit, not without it. From `cargo metadata` (normal and build edges)."""
     from tools.emulator import digi_env
 
     done = subprocess.run(
-        ["rustup", "run", digi_env.TOOLCHAIN, "cargo", "metadata", "--format-version", "1", "--manifest-path", MANIFEST, "--features", FEATURES, "--offline", "--locked"],
+        ["rustup", "run", digi_env.TOOLCHAIN, "cargo", "metadata", "--format-version", "1", "--manifest-path", MANIFEST, "--features", features, "--offline", "--locked"],
         cwd=root, check=True, capture_output=True, text=True,
     )  # fmt: skip
     meta = json.loads(done.stdout)
@@ -264,12 +264,12 @@ def backfill_files(entry: Path, root: Path = ROOT) -> bool:
         return False
 
 
-def cargo_closure(root: Path = ROOT) -> str:
+def cargo_closure(root: Path = ROOT, features: str = FEATURES) -> str:
     """The crates the daemon links, `name vVERSION` per line (workspace paths removed), from `cargo tree` on the pinned toolchain."""
     from tools.emulator import digi_env
 
     done = subprocess.run(
-        ["rustup", "run", digi_env.TOOLCHAIN, "cargo", "tree", "--manifest-path", MANIFEST, "--features", FEATURES, "--offline", "--locked", "-e", "normal,build", "--prefix", "none", "--no-dedupe",
+        ["rustup", "run", digi_env.TOOLCHAIN, "cargo", "tree", "--manifest-path", MANIFEST, "--features", features, "--offline", "--locked", "-e", "normal,build", "--prefix", "none", "--no-dedupe",
          "--format", "{p}"],
         cwd=root, check=True, capture_output=True, text=True,
     )  # fmt: skip
@@ -307,16 +307,21 @@ def non_cell_device_prefixes(
     return tuple(out)
 
 
-def test_key_of(
+# `keep` value: leave no device's files out (the no-DSP daemon serves devices without a cell).
+ALL_DEVICES = "*"
+
+
+def _daemon_record(
     inputs: EmudInputs,
     names: Sequence[str],
     closure: str,
-    root: Path = ROOT,
-    patchkit_only: Sequence[str] = (),
-    keep: str | None = None,
+    root: Path,
+    patchkit_only: Sequence[str],
+    keep: str | None,
+    drop: Callable[[str], bool],
+    extra: Mapping[str, object],
 ) -> str:
-    """The test key: see the comment above. NAMES are repository files (relative to ROOT). KEEP is the device the key is for: the files
-    of every other device are left out (see `non_cell_device_prefixes`); without it only the devices without a cell are."""
+    """sha256 of the daemon key record over the files of NAMES without the test-key exclusions and without those DROP selects."""
     record = {
         "version": 2,
         "files": sorted(
@@ -326,10 +331,15 @@ def test_key_of(
                 (
                     *TEST_KEY_EXCLUDED,
                     *patchkit_only,
-                    *non_cell_device_prefixes(root, keep),
+                    *(
+                        ()
+                        if keep == ALL_DEVICES
+                        else non_cell_device_prefixes(root, keep)
+                    ),
                 )
             )
             and not is_test_source(name)
+            and not drop(name)
         ),
         "closure": closure,
         "gen": {
@@ -341,9 +351,82 @@ def test_key_of(
         "profdata": sha256_file(inputs.profdata) if inputs.profdata else None,
         "rustc": inputs.rustc,
         "flags": dict(sorted(inputs.flags.items())),
+        **extra,
     }
     text = json.dumps(record, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+def test_key_of(
+    inputs: EmudInputs,
+    names: Sequence[str],
+    closure: str,
+    root: Path = ROOT,
+    patchkit_only: Sequence[str] = (),
+    keep: str | None = None,
+) -> str:
+    """The test key (the full daemon key): see the comment above. NAMES are repository files (relative to ROOT). KEEP is the device the key
+    is for: the files of every other device are left out (see `non_cell_device_prefixes`); without it only the devices without a cell are."""
+    return _daemon_record(
+        inputs, names, closure, root, patchkit_only, keep, lambda _name: False, {}
+    )
+
+
+# The guest key (dist/bytes/daemon-guest-<device>.key): the test key without PLUMBING files, plus the RPC contract version. A device test
+# observes the guest through the daemon: what the firmware computes and when a test sees frames, LEDs and PCM. A file on this list
+# orchestrates the host (requests, sockets, event fan-out, stores) and cannot reach the guest, so an edit of it moves the full key
+# (the scheduled full tier, `DIGI_DAEMON_KEY=full`) and the contract suite, not the device halves. The safe default: a file not on the list
+# is guest. The list is tools/devtools/emud-plumbing.json: an entry is a file, or a directory prefix with a trailing slash, with a one-line reason.
+# Keep each entry to code that decides none of: when emulated time
+# advances, when input lands relative to frames, when frames, LEDs or PCM are sampled, which card bytes or defaults the guest starts from.
+# (Left out on purpose: control cli.rs, whose flag defaults pick the audio mode, DSP and link timing; control controller/checkpoint.rs, whose
+# job steps emulated time to a quiet point and so decides the saved state a restore starts from; the control crate's controller.rs, cards.rs,
+# cardmirror.rs, runtime_patch.rs and firmware.rs.) The trace evidence per entry is in docs/TESTING.md "Nx cache".
+_CONTROL = "packages/emulator/control/src/"
+# The list and the reason for each entry are in emud-plumbing.json, which tools/nx/cargo.mjs reads too (a plumbing-only edit selects no device test).
+PLUMBING = tuple(
+    e["path"]
+    for e in json.loads((ROOT / "tools/devtools/emud-plumbing.json").read_text())[
+        "plumbing"
+    ]
+)
+
+
+def is_plumbing(name: str) -> bool:
+    """Whether the repository file NAME is on the PLUMBING list."""
+    return any(name.startswith(p) if p.endswith("/") else name == p for p in PLUMBING)
+
+
+def schema_version(root: Path = ROOT) -> int:
+    """`SCHEMA_VERSION` of the control crate (the RPC contract version), read from proto.rs."""
+    text = (root / _CONTROL / "proto.rs").read_text()
+    match = re.search(r"pub const SCHEMA_VERSION: u32 = (\d+);", text)
+    if not match:
+        raise ValueError("emud_key: SCHEMA_VERSION not found in control proto.rs")
+    return int(match.group(1))
+
+
+def guest_key_of(
+    inputs: EmudInputs,
+    names: Sequence[str],
+    closure: str,
+    root: Path = ROOT,
+    patchkit_only: Sequence[str] = (),
+    keep: str | None = None,
+    schema: int | None = None,
+) -> str:
+    """The guest key: `test_key_of` without the PLUMBING files, plus the control SCHEMA_VERSION (read from ROOT when SCHEMA is None).
+    There is no snapshot format version to add: the snapshot formats are parsed in machine and periph, which are guest files."""
+    return _daemon_record(
+        inputs,
+        names,
+        closure,
+        root,
+        patchkit_only,
+        keep,
+        is_plumbing,
+        {"kind": "guest", "schema": schema_version(root) if schema is None else schema},
+    )
 
 
 def covered_paths(inputs: EmudInputs) -> set[str]:
@@ -498,18 +581,62 @@ def test_key(device: str, entry: Path) -> str:
     )
 
 
+def guest_key(device: str, entry: Path) -> str:
+    """The guest key of DEVICE from the store ENTRY (its `files.txt`)."""
+    names = (entry / "files.txt").read_text().split()
+    return guest_key_of(
+        inputs(device),
+        names,
+        cargo_closure(),
+        patchkit_only=patchkit_only_dirs(),
+        keep=device,
+    )
+
+
+# The no-DSP daemon (Nx `digi-control:daemon-nodsp`): a cf-profile build of the same crate without the SHARC core.
+NODSP_FEATURES = "cf-profile"
+
+
+def nodsp_keys(depfile: Path, target_dir: Path) -> tuple[str, str]:
+    """`(full, guest)` keys of the no-DSP daemon from the dependency file of its build."""
+    from tools.emulator import digi_env
+
+    names = repo_files_of_depfile(depfile.read_text(), ROOT, target_dir)
+    flags = {
+        "manifest": MANIFEST,
+        "features": NODSP_FEATURES,
+        "triple": digi_env.TRIPLE,
+        "profile": "release",
+        "locked": "1",
+        "bin": BIN,
+        "toolchain": digi_env.TOOLCHAIN,
+        "variant": "nodsp",
+    }
+    base = EmudInputs({}, {}, None, rustc_version(), flags)
+    closure = cargo_closure(features=NODSP_FEATURES)
+    only = patchkit_only_dirs(features=NODSP_FEATURES)
+    args = (base, names, closure, ROOT, only, ALL_DEVICES)
+    return test_key_of(*args), guest_key_of(*args)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("key", "test-key", "audit"):
+    for name in ("key", "test-key", "guest-key", "audit"):
         sp = sub.add_parser(name)
         sp.add_argument("--device", required=True, choices=device_files.shorts())
-    sub.choices["test-key"].add_argument(
-        "--entry",
-        type=Path,
-        required=True,
-        help="the store entry directory (holds files.txt)",
-    )
+    for name in ("test-key", "guest-key"):
+        sub.choices[name].add_argument(
+            "--entry",
+            type=Path,
+            required=True,
+            help="the store entry directory (holds files.txt)",
+        )
+    nodsp = sub.add_parser("nodsp-keys")
+    nodsp.add_argument("--depfile", type=Path, required=True)
+    nodsp.add_argument("--target-dir", type=Path, required=True)
+    nodsp.add_argument("--out-full", type=Path, required=True)
+    nodsp.add_argument("--out-guest", type=Path, required=True)
     sub.choices["audit"].add_argument("--depfile", type=Path, required=True)
     sub.choices["audit"].add_argument(
         "--target-dir",
@@ -523,6 +650,14 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "test-key":
             print(test_key(args.device, args.entry))
+            return 0
+        if args.cmd == "guest-key":
+            print(guest_key(args.device, args.entry))
+            return 0
+        if args.cmd == "nodsp-keys":
+            full, guest = nodsp_keys(args.depfile, args.target_dir)
+            args.out_full.write_text(f"{full}\n")
+            args.out_guest.write_text(f"{guest}\n")
             return 0
         from tools.patchkit import pk_emud_pgo
 

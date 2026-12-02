@@ -142,9 +142,9 @@ const SHARED_BUILT = [
 // (dist/daemons.json holds the path of the store entry, which is keyed on the patchkit sources too).
 const DAEMONS_FILE = 'dist/daemons.json';
 const PATCHKIT_BINARIES = ['dist/patchkit/patchkit', DAEMONS_FILE];
-// What a test result follows when it does not run patchkit itself: the patched images, plans and address maps, and the daemon key
-// without the sources that only patchkit reads and without the files of the other devices (`emud_key.test_key_of`, written by
-// `verify_build daemons`). Both files are per device: `{device}` is replaced for each half by `forDevice`.
+// What a test result follows when it does not run patchkit itself: the patched images, plans and address maps, and the daemon's guest key
+// (`emud_key.guest_key_of`, written by `verify_build daemons`: the daemon key without the sources that only patchkit reads, without the files of
+// the other devices and without the host plumbing; `DIGI_DAEMON_KEY=full` writes the full key into the same files, see docs/TESTING.md "Nx cache"). Both files are per device: `{device}` is replaced for each half by `forDevice`.
 const DAEMON_TEST_KEY = 'dist/bytes/daemon-test-{device}.key';
 const DAEMON_NODSP_HASH = 'dist/bytes/daemon-nodsp.sha256';
 const MERGE_BYTES = ['dist/bytes/images-{device}.sha256', DAEMON_TEST_KEY];
