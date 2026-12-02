@@ -1287,11 +1287,12 @@ _xfade_st_parkq:
     R4 = 2;
     COMP(R0, R4);
     IF NE JUMP _xfade_st_parked;
-    R12 = DM(_xfade_wv + XW_RTI);
     R4 = LSHIFT R14 BY -9;
-    R0 = R7 - R4;
+    R12 = R7 - R4;
     R15 = PASS R15;
-    IF GE R12 = PASS R0;
+    IF GE JUMP _xfade_pk_at;
+    R12 = DM(_xfade_wv + XW_RTI);         // (reverse only: forward never wrote it)
+_xfade_pk_at:
     XFADE_ST_CLAMP(R12);
     R1 = PASS R12;
     DM(XFADE_ST_INDEX, I3) = R1;
