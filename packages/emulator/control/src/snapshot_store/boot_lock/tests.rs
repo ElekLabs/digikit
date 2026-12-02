@@ -108,7 +108,7 @@ fn a_lock_older_than_the_deadline_is_taken_over_even_with_a_live_pid() {
 fn a_wait_past_the_deadline_boots_without_the_lock() {
     let dir = root("deadline");
     let entry = dir.join("k");
-    write_lock(&entry, std::process::id() as i32, now_secs());
+    write_lock(&entry, std::process::id() as i32, now_secs() + 60); // whole-second stamp: a later start keeps it fresh across a second boundary
     let cancel = AtomicBool::new(false);
     assert!(matches!(
         claim(&entry, quick(80), ready_of(&entry), &cancel),
