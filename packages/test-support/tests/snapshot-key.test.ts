@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { snapshotKey } from '../src/emulator/snapshot-key.ts';
+import { keyKindOf, snapshotKey } from '../src/emulator/snapshot-key.ts';
 
 const daemonKey = 'd'.repeat(64);
 const guestKey = 'a'.repeat(64);
