@@ -18,12 +18,13 @@ ports = ["dt2-1.17"]
 # The DSP plays frame slot k on its voice pair 2k, 2k+1; the block interrupt (vector 191) fills slot t from track t (docs/plans/voice-pool.md).
 # Three replace hooks in the interrupt (ports/fw/voice.toml): note_on and note_off record the block's note events, frame_end moves the finished
 # frame's track words, sound blocks and mask bits to the slots the pool gave the notes (src/pool.c). One retarget hook in the live recorder makes a
-# pool track record held notes as a chord (NOT2..NOT4), as on a MIDI track. VOICES (vp_voices, 1 at every boot) is set by `voice_pool_ctl`
+# pool track record held notes as a chord (NOT2..NOT4), as on a MIDI track; a second one (the recorder's call) puts the fifth to twelfth
+# note of a held chord on the neighbouring steps (src/rec.c). VOICES (vp_voices, 1 at every boot) is set by `voice_pool_ctl`
 # (the info table entry `voice_pool_info`); the DIGIKIT menu sets it and keeps it in the settings key voice/count.
 
 [[object]]
 path = "build/voice-pool.dko.json"
-sources = ["src/hooks.s", "src/pool.c", "src/analog.c", "src/ctl.c"]
+sources = ["src/hooks.s", "src/pool.c", "src/analog.c", "src/ctl.c", "src/rec.c"]
 place = "cf.expansion"
 
 [object.externs]
@@ -35,6 +36,15 @@ vp_block_ticks = "cf.voice.value.block_ticks"
 vp_track_gates = "cf.voice.value.track_gates"
 vp_stock_not_midi = "cf.voice.fn.track_not_midi"
 vp_rec_lit = "cf.link.site.reply_copy_lit"
+vp_stock_rec = "cf.voice.fn.rec_note"
+vp_rec_pattern = "cf.voice.fn.rec_pattern"
+vp_rec_track = "cf.voice.fn.rec_track"
+vp_trig_on = "cf.voice.fn.trig_on"
+vp_trig_note4 = "cf.voice.fn.trig_note4"
+vp_trig_micro_set = "cf.voice.fn.trig_micro_set"
+vp_track_len = "cf.voice.fn.track_len"
+vp_rec_quantize = "cf.voice.fn.rec_quantize"
+vp_rec_remap = "cf.voice.fn.rec_remap"
 vp_on_site = "cf.voice.site.note_on"
 vp_off_site = "cf.voice.site.note_off"
 vp_frame_site = "cf.voice.site.frame_end"
@@ -92,6 +102,14 @@ to = "voice_pool_frame_hook"
 op = "hook"
 hook = "cf.voice.hook.rec_chord"
 to = "vp_track_not_midi"
+
+[[op]]
+op = "hook"
+hook = "cf.voice.hook.rec_note"
+to = "vp_rec_note"
+
+[[claim]]
+resource = "cf.voice.site.rec_note"
 
 [[claim]]
 resource = "cf.voice.site.note_on"

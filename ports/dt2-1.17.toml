@@ -4093,12 +4093,102 @@ mark = "D"
 rule = "fw/view:cf_literal"
 
 [[anchor]]
+name = "cf.voice.fn.rec_note"
+cpu = "cf"
+kind = "code"
+addr = 0x40048fb2
+len = 4
+sha256 = "4e9eedd2c2ed457b39a60e3fca00ded823bdedd01f39e8ecfeebfd8eba53bbbf"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.fn.rec_pattern"
+cpu = "cf"
+kind = "code"
+addr = 0x400428ea
+len = 4
+sha256 = "554dc056900d8c1606732c66ab1275ac66fbc6726493666e94ced678b257eabb"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.fn.rec_quantize"
+cpu = "cf"
+kind = "code"
+addr = 0x4004caf8
+len = 4
+sha256 = "945e33bb4b14d28a5813755f8106ac0c2dbec82302f81140d3b1bf6fc964d321"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.fn.rec_remap"
+cpu = "cf"
+kind = "code"
+addr = 0x400561ec
+len = 4
+sha256 = "945e33bb4b14d28a5813755f8106ac0c2dbec82302f81140d3b1bf6fc964d321"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.fn.rec_track"
+cpu = "cf"
+kind = "code"
+addr = 0x4003f304
+len = 4
+sha256 = "a97d23e1f073b399364f5cd8db1e978e30ecc713659431c32e37519acf7dd002"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.fn.track_len"
+cpu = "cf"
+kind = "code"
+addr = 0x40054a6c
+len = 4
+sha256 = "008b6ad2bf812686a7fcfe3165470a9784146419036737307819393f7c73eefb"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
 name = "cf.voice.fn.track_not_midi"
 cpu = "cf"
 kind = "code"
 addr = 0x4003630c
 len = 4
 sha256 = "ba6859fa8c805ba2de5a90e1a8fb093a0ee9cbf9ca2a961c59e72a3b434a2dbf"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.fn.trig_micro_set"
+cpu = "cf"
+kind = "code"
+addr = 0x40056d66
+len = 4
+sha256 = "f467eea18c7c737d4ccb9cf58c66adb26f524f460267d95fe322a0cf1b687ccc"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.fn.trig_note4"
+cpu = "cf"
+kind = "code"
+addr = 0x4005680c
+len = 4
+sha256 = "e59cdca0d536f67a27bdb308b1683f2c5d97565cb4d2dfe566afb0c8f6dae402"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.fn.trig_on"
+cpu = "cf"
+kind = "code"
+addr = 0x400542ca
+len = 4
+sha256 = "932bbddb03ada19536fa5af4c9a118f86b4a7731a45a3adc9ad1c578afc93bc7"
 mark = "D"
 rule = "fw/voice:cf_func"
 
@@ -4139,6 +4229,16 @@ kind = "code"
 addr = 0x40049058
 len = 6
 sha256 = "618cff6026f8ca67349476242009337b414e770bca26751cbfac1c2f3a407914"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.site.rec_note"
+cpu = "cf"
+kind = "code"
+addr = 0x40031a60
+len = 6
+sha256 = "8d43265f4453ae8ee8feb95ebf8a34f7bff3788e800765929d8b4d043cc3d929"
 mark = "D"
 rule = "fw/voice:cf_func"
 
@@ -5330,6 +5430,12 @@ name = "cf.voice.hook.rec_chord"
 site = "cf.voice.site.rec_chord"
 mode = "retarget"
 clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.voice.hook.rec_note"
+site = "cf.voice.site.rec_note"
+mode = "retarget"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 
 [[hook]]
 name = "dsp.filter.hook.coef_lookup"

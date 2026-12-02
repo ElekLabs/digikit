@@ -173,3 +173,125 @@ rule = { kind = "cf_func", hash = "3c913dbf102c1ca92387d34629c81aa8", offset = 0
 mark = "D"
 users = ["core/voice-pool"]
 doc = "1 for an audio track (bit `track` of the pattern's MIDI-track mask clear), else 0 (DT2 1.17 0x4003630c)."
+
+# The recorder's caller (the UI task's handler of a recorded note event, FUN_400318c6) calls rec_note with the event's track, note, velocity, the
+# `fresh` flag, step and micro timing. core/voice-pool retargets that call: a fifth to twelfth note of a held chord goes to a neighbouring step.
+[[site]]
+name = "cf.voice.site.rec_note"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "73c488fc1002222e8efd212a7657614e", offset = 0x19a, len = 6 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The `jsr rec_note` (6 bytes; ten arguments on the stack) of the handler of a note played in live recording."
+
+[[hook]]
+name = "cf.voice.hook.rec_note"
+site = "cf.voice.site.rec_note"
+cpu = "cf"
+mode = "retarget"
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+handler = { sig = "void (void *project, u32 track, i32 note, i32 velocity, i32 fresh, i32 step, i32 micro, i32 a, i32 b, i32 c)", args = ["sp+4", "sp+8", "sp+12", "sp+16", "sp+20", "sp+24", "sp+28", "sp+32", "sp+36", "sp+40"] }
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Each note of live recording before it is stored: a module may store it on another step or with another micro timing (call rec_note)."
+
+[[fn]]
+name = "cf.voice.fn.rec_note"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void (void *project, u32 track, i32 note, i32 velocity, i32 fresh, i32 step, i32 micro, i32 a, i32 b, i32 c)"
+rule = { kind = "cf_func", hash = "352d15c2c4edd7717e1afa1924e2754a", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The live recorder (DT2 1.17 0x40048fb2): stores one played note on `step` of the track: a new trig with NOT1 (`fresh` not 0, or an audio track), or the next of NOT2..NOT4 of the step's trig (0x40 + semitones from NOT1; a fifth note is dropped); the velocity and, unquantised, the micro timing `micro` (-23..23 of 24 per step)."
+
+[[fn]]
+name = "cf.voice.fn.rec_pattern"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void *(void *project)"
+rule = { kind = "cf_func", hash = "2cbffb70e16a6459e9657de30ece843f", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The project's current pattern object (DT2 1.17 0x400428ea)."
+
+[[fn]]
+name = "cf.voice.fn.rec_track"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void *(void *pattern, u32 track)"
+rule = { kind = "cf_func", hash = "7dee1fc4b084c30b0d79bd7724e779ee", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The track object of a pattern (DT2 1.17 0x4003f304), the first argument of the step accessors."
+
+[[fn]]
+name = "cf.voice.fn.trig_on"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "u8 (void *track, i32 step)"
+rule = { kind = "cf_func", hash = "09efd8b0f8bb891963214b1ba229c5a4", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Not 0 when the step holds a trig (DT2 1.17 0x400542ca)."
+
+[[fn]]
+name = "cf.voice.fn.trig_note4"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "u8 (void *track, i32 step)"
+rule = { kind = "cf_func", hash = "0b6e2e97e007469efbf746189d6d5fab", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "NOT4 of the step's trig, 0x40 + semitones from NOT1, 0xff when the trig has fewer than four notes (DT2 1.17 0x4005680c)."
+
+[[fn]]
+name = "cf.voice.fn.trig_micro_set"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void (void *track, i32 step, i32 value)"
+rule = { kind = "cf_func", hash = "7c81b216aad9f9b70c7f8040f328a466", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Sets the micro timing of the step's trig: value 0x40 + n, n clamped to -23..23 (n / 24 of a step, the MICRO TIMING menu's 23/384; DT2 1.17 0x40056d66)."
+
+[[fn]]
+name = "cf.voice.fn.track_len"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "i32 (void *track)"
+rule = { kind = "cf_func", hash = "cf359132014117bfee6f2cf0e5fb8ff5", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The track's length in steps (DT2 1.17 0x40054a6c)."
+
+[[fn]]
+name = "cf.voice.fn.rec_quantize"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "i32 (void *obj)"
+rule = { kind = "cf_func", hash = "c76641bf07354a5e01de62e13e98da4a", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Not 0 when live recording is quantised (the recorder calls it with project + 0x30 and then stores no micro timing; DT2 1.17 0x4004caf8)."
+
+[[fn]]
+name = "cf.voice.fn.rec_remap"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "i32 (void *track)"
+rule = { kind = "cf_func", hash = "87b538b86a62a20ded59217b315771fb", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Not 0 when the track maps a recorded step through its step table (the count byte at +0x5a4 of the track's data is not 0; the recorder then stores the note on the mapped step; DT2 1.17 0x400561ec)."

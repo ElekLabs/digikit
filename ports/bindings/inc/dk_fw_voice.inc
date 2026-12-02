@@ -12,3 +12,20 @@
     lea     16(%sp),%sp
     jmp     \next
 .endm
+
+/* cf.voice.hook.rec_note: Each note of live recording before it is stored: a module may store it on another step or with another micro timing (call rec_note). */
+.macro dk_fw_voice_rec_note_hook handler, next
+    move.l  40(%sp),-(%sp)
+    move.l  40(%sp),-(%sp)
+    move.l  40(%sp),-(%sp)
+    move.l  40(%sp),-(%sp)
+    move.l  40(%sp),-(%sp)
+    move.l  40(%sp),-(%sp)
+    move.l  40(%sp),-(%sp)
+    move.l  40(%sp),-(%sp)
+    move.l  40(%sp),-(%sp)
+    move.l  40(%sp),-(%sp)
+    jsr     \handler
+    lea     40(%sp),%sp
+    jmp     \next
+.endm

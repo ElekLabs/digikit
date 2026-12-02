@@ -39,6 +39,8 @@ The voices are hard-wired to frame slots, not to tracks. Every per-track value t
 | `cf.voice.site.frame_end` | `e1711231…` + 0x1456, 6 bytes | `0x4002f162` | `move.w track_gates,d1`: the next block's frame is complete (both USB branches join here) |
 | `cf.voice.site.rec_chord` | `352d15c2…` + 0xa6, 6 bytes | `0x40049058` | the recorder's `jsr track_not_midi`: replace (audio track) or chord (MIDI track) for a note recorded while others are held |
 | `cf.voice.fn.track_not_midi` | `3c913dbf…` + 0 | `0x4003630c` | the stock answer |
+| `cf.voice.site.rec_note` | `73c488fc…` + 0x19a, 6 bytes | `0x40031a60` | the `jsr rec_note` of the UI task's handler of a note played in live recording (FUN_400318c6): ten arguments on the stack |
+| `cf.voice.fn.rec_note`, `rec_pattern`, `rec_track`, `rec_quantize`, `rec_remap`, `trig_on`, `trig_note4`, `trig_micro_set`, `track_len` | function hashes + 0 (`ports/fw/voice.toml`) | `0x40048fb2`, `0x400428ea`, `0x4003f304`, `0x4004caf8`, `0x400561ec`, `0x400542ca`, `0x4005680c`, `0x40056d66`, `0x40054a6c` | the recorder, the project's pattern and its track object, quantised or not, a mapped track, a step's trig, its NOT4, its micro timing, the track's length (section 4b) |
 | `cf.voice.value.*` | `cf_literal` operands of the handler | frame `0x80005348`, pitch `0x8000483c`, velocity `0x800047dc`, gate `0x47db4310`, lengths `0x80004684`, block ticks `0x402b67fc`, track gates `0x800047c2` | the track words the hooks read |
 | `dsp.voice.site.sample_render.call` | reloc hash `47f65f50…` + 0x6d6, 6 bytes | `0x1c6b00` (FUN_1c642a) | the voice loop's CALL of the sample renderer: R4 the voice record, R8 the 32-sample block, R12 = 32, R14 the loop counter |
 | `dsp.voice.value.engine` | reloc hash `55a5d845…` + 0x55c | `0x2412c8` | the engine object (the literal of FUN_1c2b24 at its call of the voice loop) |
@@ -51,7 +53,7 @@ Not anchored, constants of the DT2 1.17 DSP image in `src/dsp/para.s` **[D]**: t
 
 ## 4. Design
 
-Three `replace` hooks with `tail = true` in the block interrupt (`src/hooks.s`: each saves d0, d1, a0, a1, calls C, redoes the displaced instructions) and one `retarget`:
+Three `replace` hooks with `tail = true` in the block interrupt (`src/hooks.s`: each saves d0, d1, a0, a1, calls C, redoes the displaced instructions) and two `retarget` hooks in the live recorder:
 
 1. `note_on` (`vp_note_on`): queue {track, raw note, pitch, velocity, amp length, flags}; for a pool track also NOT2..NOT4 of a sequencer trig (the entry's next links at pool `+0xd000 + 2i`, note bytes `0x40 + semitones`, 0xff none).
 2. `note_off` (`vp_note_off`): queue {track, raw note}.
@@ -63,6 +65,20 @@ Three `replace` hooks with `tail = true` in the block interrupt (`src/hooks.s`: 
    - give a borrowed slot whose note has ended back to its own track;
    - unless every slot holds its own track's latest note (then the frame is left as built, and the slice bounds of a slot written in the last block are put back): copy each slot's track words and sound block (shadowed first), put in the note's pitch (the latest notes follow the track's pitch, slide included, at their interval; older ones keep theirs) and velocity, and write the masks. The stock slice bounds of every slot are kept before a write and restored in the block after the last one.
 4. `rec_chord` (`vp_track_not_midi`): 0 (chord) for a track with VOICES above 1, else the stock answer.
+5. `rec_note` (`vp_rec_note`, `src/rec.c`, section 4b): the recorder's call, for chords of more than four notes.
+
+### 4b. Live recording of more than four held notes **[D]** (emulator)
+
+A trig stores NOT1..NOT4. The stock recorder (`cf.voice.fn.rec_note`, FUN_40048fb2: project, track, note, velocity, `fresh`, step, micro timing, three more) is called once per played note with the note's own step and micro timing. With `fresh` 0 (other notes are held) on a chord track it adds the note to the step's trig as the next of NOT2..NOT4; when the trig has four notes the note is dropped; when the step has no trig (the note fell past a step boundary) it makes a new trig there with the note as NOT1 and the note's own micro timing. Measured before this change, VOICES 16: 16 notes sent 22 ms apart over three steps record as trigs of 2, 4, 4 and 3 notes on four steps, each at its first note's time, and 3 notes are dropped (the fifth and sixth of the second step, the fifth of the third); 6 notes over one step boundary record as 4 and 2.
+
+`vp_rec_note` stands in the recorder's one call site (`cf.voice.site.rec_note`, a retarget). For a pool track, a note with `fresh` 0 whose step holds a trig with four notes goes to a neighbouring step, with the micro timing that puts it at its own time:
+
+- the next step, micro timed to 1/24 step after the note's own time (notes 5 to 8), then the step before, 1/24 step before it (notes 9 to 12); a chord played before its step's grid line (micro timing below 0) takes the step before first. The pattern goes round at the track's length.
+- Never onto the chord's own tick: two trigs of a track that fall on one tick play as one. Measured with the neighbour at the chord's exact time (a chord 5/24 after its grid line, the next step at -19/24): the neighbour's four notes played and the chord's own four did not.
+- The micro timing is n / 24 of a step, n from -23 to 23 (the MICRO TIMING menu's 23/384; `cf.voice.fn.trig_micro_set` clamps). A chord on the grid line (and every quantised chord: the recorder then stores micro timing 0) has notes 5 to 8 1/24 step late (5.2 ms at 120 BPM) and notes 9 to 12 1/24 step early. Off the grid by m / 24 the near side is 1/24 step off and the far side is clamped: (1 + |m|) / 24 step off.
+- A neighbouring step that already holds a trig is not touched, unless it is the trig this chord made there and it has a free note: the note then goes to the other side, and with no side left to the stock recorder (dropped, as before). So notes 13 and up are dropped as before.
+- The recorder stores the note there itself (a new trig with NOT1, then NOT2..NOT4, the velocity); `vp_rec_note` then sets the trig's micro timing, which the recorder leaves out when quantised and for an added note.
+- Not done: a track whose steps are mapped (`cf.voice.fn.rec_remap`: the count byte at +0x5a4 of the track's data) and a track of fewer than three steps go to the stock recorder. The note length of a neighbour trig is the recorder's (the note-off path was not read). **[O]** hardware.
 
 Steal fade: a slot that changes track and has played before is released and its AMP VOL word held at 0 for `VP_FADE` = 2 blocks (1.3 ms), then the new note's trig goes out. A slot that stays with its track retriggers as stock does. Measured: no sample step above the steady 16-voice chord's (largest step 0.0043 against 0.0046 before the steal).
 
@@ -201,6 +217,7 @@ Device tests, DT2 1.17 emulator with the SHARC DSP (`pnpm nx:pilot run core/voic
 
 - `runtime/platform/voice-pool/tests/voice-pool.device.test.ts` (image set `voice-pool`; 440 Hz on track 1 and 300 Hz on track 2 from stock slots 1 and 2 through test/stock-pool, USB MIDI; slot words read from the DSP's copy of the frame, DM `0x2558dc`: what the DSP played):
   - VOICES 1: three held notes, the last one sounds, no slot moves. VOICES 4: C-E-G on three slots with pitch words 0x3c00, 0x4000, 0x4300, sample slot 1 each, the three tones present; the same from three trig keys in the KEYBOARD view. VOICES 16: 16 held notes fill every slot (free slots by release age); track 2's note takes the oldest after the fade and sounds with sample 2; track 1's 17th note takes the next oldest; every note-off releases. Release first: 16 held notes, three let go, two new notes take the oldest releasing slots with no cut. Live recording of a held chord, played back: three notes in one block on three slots. DSP cycles (section 6).
+  - Live recording of chords over four notes (each chord one USB transfer), played back: 6 notes as trigs of 4 and 2, 8 notes as 4 and 4 with the next step taken by a trig of its own (which stays), 12 notes as three trigs of four, 16 notes as the first 12; a neighbour trig 1/24 step from its chord and never on its tick, the 12 notes of a chord on its grid line within 2/24 step (3/24 when it is 1/24 off the line).
   - PARA with OVERDRIVE (OVER at its top, ATK 0, SUS 20): a note that pairs onto a voice at its sustain (envelope level 0.16): in the 50 ms after it no block is louder than the same note alone on a stock voice (measured: 0.69 of its peak, over the first note; the note comes in over about 8 blocks).
   - A saved `voice/count` reaches the module at the boot.
   - PARA: VOICES 16 and PARA TIME, 32 held notes: every voice with a second note (no retrig), no steal, all 32 tones present, no clipping; a 33rd note steals. VOICES 2: TIME pairs a third note with the voice of the latest note, DIST with the nearest in pitch; a second note that was let go gives its place to a new note without a steal. TIME keeps the first note's cursor running, TIME RTRG restarts it. The first note let go, the voice stays held by the second; no step above the steady level when the second joins; the slot's second-note words leave the frame with the voice's tail. 32 notes stay below 90 % of the block budget.

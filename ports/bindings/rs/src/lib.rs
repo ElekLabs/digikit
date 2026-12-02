@@ -1311,6 +1311,9 @@ pub mod view {
 pub mod voice {
     /// Replace or chord for a note recorded while others are held: a module may answer chord (0) for an audio track.
     pub type RecChordHook = unsafe extern "C" fn(obj: *mut core::ffi::c_void, track: u32) -> u32;
+
+    /// Each note of live recording before it is stored: a module may store it on another step or with another micro timing (call rec_note).
+    pub type RecNoteHook = unsafe extern "C" fn(project: *mut core::ffi::c_void, track: u32, note: i32, velocity: i32, fresh: i32, step: i32, micro: i32, a: i32, b: i32, c: i32);
 }
 
 pub mod window {

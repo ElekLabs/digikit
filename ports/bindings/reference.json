@@ -20231,6 +20231,62 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x40031a60"
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_voice_rec_note_hook",
+        "gas": "dk_fw_voice_rec_note_hook",
+        "rust": "dkfw::voice::RecNoteHook"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Each note of live recording before it is stored: a module may store it on another step or with another micro timing (call rec_note).",
+      "file": "devices/fw/voice.toml",
+      "handler": {
+        "args": [
+          "sp+4",
+          "sp+8",
+          "sp+12",
+          "sp+16",
+          "sp+20",
+          "sp+24",
+          "sp+28",
+          "sp+32",
+          "sp+36",
+          "sp+40"
+        ],
+        "sig": "void (void *project, u32 track, i32 note, i32 velocity, i32 fresh, i32 step, i32 micro, i32 a, i32 b, i32 c)"
+      },
+      "kind": "hook",
+      "mark": "D",
+      "mode": "retarget",
+      "name": "cf.voice.hook.rec_note",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "sig": "void (void *project, u32 track, i32 note, i32 velocity, i32 fresh, i32 step, i32 micro, i32 a, i32 b, i32 c)",
+      "site": "cf.voice.site.rec_note",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x4002f162",
             "len": 6
           }
@@ -20343,6 +20399,37 @@
           "kind": "cf_func",
           "len": 6,
           "offset": 166
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40031a60",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The `jsr rec_note` (6 bytes; ten arguments on the stack) of the handler of a note played in live recording.",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.rec_note",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 410
         }
       },
       "subsystem": "voice",
@@ -27072,7 +27159,7 @@
       "name": "view"
     },
     {
-      "count": 8,
+      "count": 10,
       "cpu": "cf",
       "file": "devices/fw/voice.toml",
       "meaning": "the block interrupt's note gates and the block frame's track slots (voice allocation)",

@@ -11,7 +11,7 @@ import { encodeSettings } from '@digi/regression/runtime/project-kit.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
-import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
+import { sendCc, sendMidi, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { dspBytes } from '@digi/regression/runtime/dsp-state.ts';
 import type { Rt } from '@digi/regression/runtime/panel-waits.ts';
@@ -1331,6 +1331,71 @@ test(
     expect(r.over, 'in the 50 ms after the pair forms no block is louder than the note alone (over the first note)').toBeLessThan(1.05);
     await setPara(rt, 0, PARA.off);
     await rt.session.expectNoFault('para drive');
+  },
+  900_000,
+);
+
+test(
+  'DT2 1.17 live recording of a held chord over four notes: notes 5 to 8 on a neighbouring step, 9 to 12 on the other, micro timed onto the chord; a 13th is dropped as before',
+  async () => {
+    const rt = await loadSines('rec-chord');
+    await setVoices(rt, 0, 16);
+    const STEP = (1500 * 60) / 120 / 4; // blocks per step at 120 BPM
+    // chords of 16, 6, 8 and 12 notes on steps 2, 6, 10 and 14; step 11 holds a trig of its own (note 60), so the 8-note chord's notes 5 to 8
+    // go to step 9 and that trig stays. Of 16 notes the first 12 are recorded (three trigs of four).
+    const chords = [16, 6, 8, 12].map((n, c) => Array.from({ length: n }, (_, i) => 24 + 24 * c + i));
+    chords[1] = chords[1]!.map((n) => n + 14); // off note 60
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    await rt.ui.tap('TRIG 12', { until: { ms: 30, why: 'a trig on step 11' } });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    await rt.ui.tap('PLAY', { until: { ms: 30, why: 'live recording starts' }, held: 'RECORD' });
+    await rt.ui.wait({ ms: 179, why: 'the grid line of step 2 (measured: 200 ms lands 5/24 step after it, 174 ms 1/24 before)' });
+    for (const chord of chords) {
+      // one USB transfer: the notes of a chord arrive together (a note of its own takes 20 ms here, 12 of them two steps)
+      await sendMidi(rt, chord.flatMap((n) => [0x90, n, 100]));
+      await rt.ui.wait({ ms: 100, why: 'the chord is held' });
+      await sendMidi(rt, chord.flatMap((n) => [0x80, n, 0]));
+      await rt.ui.wait({ ms: 360, why: 'four steps on' });
+    }
+    await rt.ui.tap('STOP', { until: { ms: 100, why: 'stopped' } });
+    await rt.ui.wait({ ms: 600, why: 'the tails' });
+    const n0 = await u32(rt, planSymbol(kit.plan, 'vp_log_n'));
+    // vp_log keeps 32 note starts: read it after steps 0 to 7 and again after the pattern's end
+    await rt.ui.tap('PLAY', { until: { ms: 950, why: 'steps 0 to 7 play' } });
+    const n1 = await u32(rt, planSymbol(kit.plan, 'vp_log_n'));
+    const half = (await pool(rt)).log.slice(-(n1 - n0));
+    await rt.ui.wait({ ms: 950, why: 'steps 8 to 15 play' });
+    await rt.ui.tap('STOP', { until: { ms: 100, why: 'stopped' } });
+    const n2 = await u32(rt, planSymbol(kit.plan, 'vp_log_n'));
+    const log = [...half, ...(await pool(rt)).log.slice(-(n2 - n1))].filter((l) => l.track === 0);
+    const report: Record<string, unknown> = {};
+    for (const chord of chords) {
+      const got = log.filter((l) => chord.includes(l.note));
+      const blocks = got.map((l) => l.block);
+      const groups = [...new Set(blocks)].sort((a, b) => a - b).map((b) => ({ at: b - Math.min(...blocks), notes: got.filter((l) => l.block === b).map((l) => l.note) }));
+      const main = groups.find((g) => g.notes.includes(chord[0]!))!;
+      const near = Math.min(...groups.filter((g) => g !== main).map((g) => Math.abs(g.at - main.at)));
+      const r = { played: got.length, spread: Math.max(...blocks) - Math.min(...blocks), near, groups };
+      report[`chord${chord.length}`] = r;
+      const why = JSON.stringify(r);
+      expect(got.map((l) => l.note).sort((a, b) => a - b), `${chord.length} notes: the first 12 play back once: ${why}`).toEqual(chord.slice(0, 12));
+      expect(groups.map((g) => g.notes.length).sort(), `${chord.length} notes: trigs of four: ${why}`).toEqual(chord.length === 6 ? [2, 4] : chord.length === 8 ? [4, 4] : [4, 4, 4]);
+      // a neighbour trig is 1/24 step from its chord; the far side of a chord played off the grid line is clamped at 23/24 of its step
+      expect(near, `${chord.length} notes: a neighbour trig 1/24 step (${(STEP / 24).toFixed(1)} blocks) from the chord: ${why}`).toBeLessThan(STEP / 24 + 3);
+      expect(near, `${chord.length} notes: not on the chord's tick: ${why}`).toBeGreaterThan(2);
+      expect(r.spread, `${chord.length} notes: all of it within half a step: ${why}`).toBeLessThan(STEP / 2);
+    }
+    // the first chord is played on its grid line (or 1/24 step off it): its 12 notes within 2/24 (3/24) step
+    expect((report.chord16 as { spread: number }).spread, `12 notes on the grid line: ${JSON.stringify(report.chord16)}`).toBeLessThan((3 * STEP) / 24 + 2);
+    const own = log.filter((l) => !chords.flat().includes(l.note));
+    report.own = own;
+    expect(own.map((l) => l.note), `the trig of step 11 is still its own note: ${JSON.stringify(own)}`).toEqual([60]);
+    const eight = log.filter((l) => chords[2]!.includes(l.note)).map((l) => l.block);
+    expect(own[0]!.block - Math.min(...eight), 'and plays a step after the 8-note chord, whose overflow went to the step before').toBeGreaterThan(STEP / 2);
+    record(kit.artifacts, 'voice-pool-rec-chord', report);
+    console.log(`VPREC ${JSON.stringify(report)}`);
+    await setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('rec chord');
   },
   900_000,
 );

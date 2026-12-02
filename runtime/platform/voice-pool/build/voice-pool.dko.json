@@ -1513,6 +1513,125 @@
    "section": ".rodata.voice_pool_info",
    "symbol": ".sec..text.voice_pool_ctl",
    "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 74,
+   "section": ".text.vp_rec_note",
+   "symbol": ".sec..bss.g_over",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 142,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_stock_rec",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 148,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_voices",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 164,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_rec_pattern",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 174,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_rec_track",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 184,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_track_len",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 194,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_rec_remap",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 230,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_trig_on",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 248,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_trig_note4",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 268,
+   "section": ".text.vp_rec_note",
+   "symbol": ".sec..bss.g_over",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 296,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_rec_quantize",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 342,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_trig_on",
+   "type": "cf.32"
+  },
+  {
+   "addend": 2,
+   "offset": 364,
+   "section": ".text.vp_rec_note",
+   "symbol": ".sec..bss.g_over",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 402,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_trig_note4",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 462,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_stock_rec",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 482,
+   "section": ".text.vp_rec_note",
+   "symbol": "vp_trig_micro_set",
+   "type": "cf.32"
+  },
+  {
+   "addend": 2,
+   "offset": 496,
+   "section": ".text.vp_rec_note",
+   "symbol": ".sec..bss.g_over",
+   "type": "cf.32"
   }
  ],
  "sections": [
@@ -1956,9 +2075,23 @@
    "kind": "data",
    "name": ".rodata.voice_pool_info",
    "size": 8
+  },
+  {
+   "align": 2,
+   "hex": "4fefffc0700f48d77cfc226f0054246f0048266f0044282f00582a6f00642c6f00682f6f004c002c2f6f005000302f4900342f6f005c00382f6f0060003cb08a65104a89674c72ff41f9000000003181ac002f4e00682f4d00642f4400582f4a00482f4b00444cd77cfc2f6f003c00602f6f0038005c2f6f003400542f6f003000502f6f002c004c4fef00404ef90000000041f90000000071b0a800e28867b22f0b4eb9000000002f0a2f004eb9000000002f0026004eb9000000002f032c004eb9000000004fef00144a0066844a846d80bc846f00ff7c7002b0866c00ff742f042f034eb900000000508f4a006700ff622f042f034eb900000000508f71800c80000000ff6700ff4a41f9000000007170ac00b084670a42413184ac003181ac02486b00304eb900000000588f4a006652242f003899cc2e0c4a826c047001b1874a87674220065380d0844c4608052f052f034eb900000000508f4a0067422247200541f1ac005280d1fc000000007390b08167167001b08c6700fed6387c000160b4428260ae700160be2f052f034eb900000000508f71800c80000000ff66d44a87675c7017d4807217b2826c5674172f0e2f0d2f2f00442f022f0542a72f2f00482f2f00482f0a2f0b4eb9000000004fef00282042486800402f052f034eb9000000005285224741f1ac00d1fc0000000010854cef7cfc000c4fef004c4e7570e960a270e9b0826fa674e960a2",
+   "kind": "text",
+   "name": ".text.vp_rec_note",
+   "size": 528
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.g_over",
+   "size": 64
   }
  ],
- "source_sha256": "9172ce2295ca692ae680cab5602ad00fd98700f08bfcd3c13cbe5e7e4a51ce97",
+ "source_sha256": "5c9850303a05581add40ead9aecef1e1f8294adef2d4720d8fce8b7b0e9830f1",
  "symbols": [
   {
    "global": false,
@@ -1994,6 +2127,12 @@
    "global": false,
    "name": ".sec..bss.g_nq",
    "section": ".bss.g_nq",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..bss.g_over",
+   "section": ".bss.g_over",
    "value": 0
   },
   {
@@ -2370,6 +2509,12 @@
   },
   {
    "global": false,
+   "name": "g_over",
+   "section": ".bss.g_over",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "g_q",
    "section": ".bss.g_q",
    "value": 0
@@ -2676,6 +2821,36 @@
   },
   {
    "global": true,
+   "name": "vp_rec_note",
+   "section": ".text.vp_rec_note",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "vp_rec_pattern",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "vp_rec_quantize",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "vp_rec_remap",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "vp_rec_track",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "vp_snd",
    "section": ".bss.vp_snd",
    "value": 0
@@ -2694,7 +2869,19 @@
   },
   {
    "global": true,
+   "name": "vp_stock_rec",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "vp_track_gates",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "vp_track_len",
    "section": null,
    "value": 0
   },
@@ -2702,6 +2889,24 @@
    "global": true,
    "name": "vp_track_not_midi",
    "section": ".text.vp_track_not_midi",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "vp_trig_micro_set",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "vp_trig_note4",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "vp_trig_on",
+   "section": null,
    "value": 0
   },
   {
@@ -2745,8 +2950,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "2591",
-  "isa_check": "f5c8e3c310fa39296357b6c5a89c06a615309cf34cc23efe2a1325d7c1cfe152",
+  "instructions_redecoded": "2758",
+  "isa_check": "6071c34be6e29c863a9113ea546db483dc337aa3496dc191f81c39fe1c5b1913",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
