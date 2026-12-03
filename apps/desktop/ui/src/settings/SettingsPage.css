@@ -1,0 +1,36 @@
+.settings-page {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  background: var(--content-bg);
+  container-type: inline-size;
+}
+.settings-page[hidden] {
+  display: none;
+}
+.settings-layout {
+  display: flex;
+  justify-content: center;
+  gap: var(--sp-6);
+  padding: 0 var(--sp-5);
+}
+.settings-content {
+  flex: 0 1 720px;
+  min-width: 0;
+  display: grid;
+  gap: var(--sp-6);
+  align-content: start;
+  padding: var(--sp-5) 0 40vh;
+}
+.settings-title {
+  margin: 0;
+  font-size: var(--set-t-page);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+}
+@container (max-width: 640px) {
+  .settings-nav {
+    display: none;
+  }
+}

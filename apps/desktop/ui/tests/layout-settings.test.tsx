@@ -25,9 +25,11 @@ test('the pane toggles show the dock state and the key, and flip the dock', () =
     host,
   );
   const boxes = () => [...host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];
-  expect(host.textContent).toContain('Sidebar ⌘0');
-  expect(host.textContent).toContain('Instruments ⌘J');
-  expect(host.textContent).toContain('Inspector ⌥⌘0');
+  const keys = [...host.querySelectorAll('.keycaps')].map((caps) => caps.getAttribute('aria-label'));
+  expect(keys).toEqual(['⌘0', '⌘J', '⌥⌘0']);
+  expect(host.textContent).toContain('Sidebar');
+  expect(host.textContent).toContain('Instruments');
+  expect(host.textContent).toContain('Inspector');
   const flip = (box: HTMLInputElement) => box.dispatchEvent(new Event('change', { bubbles: true }));
   const open = dock.open();
   expect(boxes()[1].checked).toBe(open);

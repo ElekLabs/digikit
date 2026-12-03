@@ -70,7 +70,8 @@ import { createScreenFrame } from '@digi/workbench-core/ui/screen/screen-frame.t
 import { markStartup, startupLine, startupMarks } from './startup-timing';
 import { failureEntry, healthChanges, healthStart } from './log-core';
 import { createWorkbenchEmulator } from './emulator/emulator';
-import { themes, palettes, type Appearance } from './appearance';
+import type { Appearance } from './appearance';
+import SettingsPage from './settings/SettingsPage';
 import { syncAppIcon } from './app-icon';
 import { createLogFollow, followSession, type FollowEnv } from './log-follow';
 import { createDkProfLoader } from './dkprof-env';
@@ -78,20 +79,15 @@ import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './l
 import { emulatorFollowable, windowShown } from './log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import InstrumentDock from './InstrumentDock';
-import LayoutSettings from './LayoutSettings';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
 import { bindWorkspaceLayout, type WorkspaceLayout } from './workspace-layout';
 import { isPaneCommand, isViewCommand } from './view-commands';
-import KeyboardShortcuts from './KeyboardShortcuts';
 import { underrunRate, type UnderrunReading } from './underrun-rate';
 import type { Instrument } from './dock-layout';
 import DspPage from './dsp/DspPage';
 import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { AuditionTarget } from './dsp/Audition';
 import LogPanel from './LogPanel';
-import ImportedFolderSetting from './ImportedFolderSetting';
-import DefaultModules from '@digi/workbench-core/ui/firmware/DefaultModules.tsx';
-import FirmwareSymbols from './FirmwareSymbols';
 import FirmwareCatalog, { type CatalogSelection } from './FirmwareCatalog';
 import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
 import type { Host } from '@digi/workbench-core/host/host.ts';
@@ -1208,75 +1204,27 @@ export default function WorkbenchShell(
               </Show>
             </div>
           </Show>
-          <main class="appearance-page" hidden={page() !== 'settings'} aria-label="Settings">
-            <section>
-              <h2>Settings</h2>
-              <h3>Appearance</h3>
-              <label>
-                Theme
-                <select
-                  value={props.appearance.theme()}
-                  onChange={(event) => props.appearance.selectTheme(event.currentTarget.value)}
-                >
-                  <For each={Object.entries(themes)}>{([id, label]) => <option value={id}>{label}</option>}</For>
-                </select>
-              </label>
-              <label>
-                Palette
-                <select
-                  value={props.appearance.palette()}
-                  onChange={(event) => props.appearance.selectPalette(event.currentTarget.value)}
-                >
-                  <For each={Object.entries(palettes)}>{([id, label]) => <option value={id}>{label}</option>}</For>
-                </select>
-              </label>
-            </section>
-            <section aria-label="Startup">
-              <h3>Startup</h3>
-              <label>
-                <span>Open last firmware at start</span>
-                <input
-                  type="checkbox"
-                  checked={firmware.loadOnStart()}
-                  onChange={(event) => firmware.chooseLoadOnStart(event.currentTarget.checked)}
-                />
-              </label>
-            </section>
-            <section id="settings-new-workspaces" aria-label="New workspaces">
-              <h3>New workspaces</h3>
-              <label>
-                <span>Restore checkpoint</span>
-                <input
-                  type="checkbox"
-                  checked={firmware.defaultRestore()}
-                  onChange={(event) => firmware.chooseDefaultRestore(event.currentTarget.checked)}
-                />
-              </label>
-              <DefaultModules device={device()} note="Modules to install on a new workspace card." />
-            </section>
-            <LayoutSettings
-              platform={platform}
-              panes={{ sidebar: sidebarOpen(), instruments: dock.open(), inspector: dock.inspectorOpen() }}
-              toggle={(id) => commands[id]()}
-              use={commands['use-layout-default']}
-              reset={commands['reset-layout']}
-            />
-            <KeyboardShortcuts platform={platform} />
-            <ImportedFolderSetting host={props.host} />
-            <Show when={props.host.symbols} keyed>
-              {(symbols) => (
-                <FirmwareSymbols
-                  shown={page() === 'settings'}
-                  symbols={symbols}
-                  source={symbolSource()}
-                  imageRevision={isEmulator() ? info() : connectionState()}
-                  imageFor={(binding) => selectedSymbolImage(props.host, binding)}
-                  targetName={targetLabel(target())}
-                  openCatalog={props.host.symbols?.catalogFrame ? (sha256) => openCatalog({ sha256 }) : undefined}
-                />
-              )}
-            </Show>
-          </main>
+          <SettingsPage
+            shown={page() === 'settings'}
+            host={props.host}
+            platform={platform}
+            appearance={props.appearance}
+            startup={firmware}
+            device={device()}
+            layout={{
+              panes: { sidebar: sidebarOpen(), instruments: dock.open(), inspector: dock.inspectorOpen() },
+              toggle: (id) => commands[id](),
+              use: commands['use-layout-default'],
+              reset: commands['reset-layout'],
+            }}
+            symbols={{
+              source: symbolSource(),
+              imageRevision: isEmulator() ? info() : connectionState(),
+              imageFor: (binding) => selectedSymbolImage(props.host, binding),
+              targetName: targetLabel(target()),
+              openCatalog: props.host.symbols?.catalogFrame ? (sha256) => openCatalog({ sha256 }) : undefined,
+            }}
+          />
         </div>
         <Show when={!app.target.switching() && selected()} keyed>
           {(source) => (

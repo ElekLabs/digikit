@@ -1,0 +1,98 @@
+/* Type scale, spacing and the one secondary button of the settings parts (SettingsGroup, SettingRow, PathText, StatusChip, KeyCap, ErrorLine). */
+:root {
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  --set-t-page: 20px;
+  --set-t-section: 15px;
+  --set-t-label: 13px;
+  --set-t-desc: 12px;
+  --set-card-bg: var(--content-inset, var(--panel));
+  --set-card-edge: var(--content-border, var(--shell-divider));
+}
+
+/* the secondary button: every action button of a settings page */
+.set-btn {
+  flex: none;
+  min-height: 28px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--nav-radius, 6px);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--set-t-desc);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.set-btn:hover:not(:disabled) {
+  background: var(--control-selected);
+}
+.set-btn:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 1px;
+}
+.set-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* a native checkbox drawn as a switch */
+.set-switch {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border-radius: 9px;
+  background: var(--panel-3, var(--line-2));
+  border: 1px solid var(--line-2);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.set-switch::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  transition: transform 0.12s ease;
+}
+.set-switch:checked {
+  background: var(--action);
+  border-color: var(--action);
+}
+.set-switch:checked::after {
+  transform: translateX(14px);
+  background: #fff;
+}
+.set-switch:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .set-switch,
+  .set-switch::after {
+    transition: none;
+  }
+}
+
+.set-select {
+  min-height: 28px;
+  padding: 0 var(--sp-2);
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--nav-radius, 6px);
+  font: inherit;
+  font-size: var(--set-t-label);
+}

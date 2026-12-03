@@ -2,6 +2,9 @@
 import { For } from 'solid-js';
 import { formatShortcut } from '@digi/workbench-core/ui/menu/format-shortcut.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
+import KeyCap from '@digi/workbench-core/ui/settings/KeyCap.tsx';
+import SettingRow from '@digi/workbench-core/ui/settings/SettingRow.tsx';
+import SettingsGroup from '@digi/workbench-core/ui/settings/SettingsGroup.tsx';
 import { paneCommands, viewCommands, type PaneCommandId } from './view-commands';
 
 export default function LayoutSettings(props: {
@@ -13,27 +16,29 @@ export default function LayoutSettings(props: {
   reset(): void;
 }) {
   return (
-    <section id="settings-layout" aria-label="Layout">
-      <h3>Layout</h3>
-      <p class="note">Each workspace saves its dock and inspector. New workspaces start with the default layout.</p>
+    <SettingsGroup
+      id="settings-layout"
+      title="Layout"
+      note="Each workspace saves its dock and inspector. New workspaces start with the default layout."
+      footer={
+        <>
+          <button type="button" class="set-btn" onClick={props.reset}>
+            {viewCommands['reset-layout'].label}
+          </button>
+          <button type="button" class="set-btn" onClick={props.use}>
+            {viewCommands['use-layout-default'].label}
+          </button>
+        </>
+      }
+    >
       <For each={Object.entries(paneCommands) as [PaneCommandId, (typeof paneCommands)[PaneCommandId]][]}>
         {([id, spec]) => (
-          <label>
-            <span>
-              {spec.label} <kbd>{formatShortcut(spec.accelerator, props.platform)}</kbd>
-            </span>
-            <input type="checkbox" checked={props.panes[id]} onChange={() => props.toggle(id)} />
-          </label>
+          <SettingRow label={spec.label}>
+            <KeyCap keys={formatShortcut(spec.accelerator, props.platform)} />
+            <input type="checkbox" class="set-switch" checked={props.panes[id]} onChange={() => props.toggle(id)} />
+          </SettingRow>
         )}
       </For>
-      <div class="acts">
-        <button type="button" class="tb" onClick={props.use}>
-          {viewCommands['use-layout-default'].label}
-        </button>
-        <button type="button" class="tb" onClick={props.reset}>
-          {viewCommands['reset-layout'].label}
-        </button>
-      </div>
-    </section>
+    </SettingsGroup>
   );
 }
