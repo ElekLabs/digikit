@@ -1,8 +1,5 @@
-//! The declarations of the real `init` of each Rust service file (`dk_svc_declare` of `service!`, the glue of the file's own crate built for the host), for the assembly
-//! test that compares them with the packed header table. The runtime names the service file crates only here (layercheck `service-crates`).
-
-/// `dk_svc_declare` of a service file: the declarations of `init` without `setup`, (every entry: the filters are the packer's, the commit drops what is not the device's).
-pub type DeclareFn = unsafe fn(*mut u8) -> i32;
+//! The `service!` glue of the service files that the runtime's tests start as the real owner (the fx and machines files: their rows, owners and builder calls). The declarations of
+//! every service file, for the assembly test that compares them with the packed header table, come from the generated crate `dk-service-declarations`, not from a list here.
 
 /// The row of the fx file: what its `service!` call declares.
 pub fn fx_row() -> &'static dkrt_abi::provider::ProviderRow {
@@ -80,16 +77,4 @@ pub unsafe fn machines_add_machine(ctx: *mut u8, index: u32) {
         b"Test\0".as_ptr(),
         b"TST\0".as_ptr(),
     );
-}
-
-/// The Rust service files: (file name, declarations).
-pub fn declarations() -> [(&'static str, DeclareFn); 6] {
-    [
-        ("machines", dkrt_svc_machines_dks::dk_svc_declare),
-        ("fx", dkrt_svc_fx_dks::dk_svc_declare),
-        ("lfo", dkrt_svc_lfo_dks::dk_svc_declare),
-        ("samples", dkrt_svc_samples_dks::dk_svc_declare),
-        ("shortcuts", dkrt_svc_shortcuts_dks::dk_svc_declare),
-        ("project", dkrt_svc_project_dks::dk_svc_declare),
-    ]
 }

@@ -29,6 +29,7 @@ import {
   type SynthSpec,
   type Want,
 } from '@digi/regression/runtime/synth.ts';
+import { needPool, type PoolEntry } from '@digi/dk-session';
 
 /**
  * Capacity of the runtime on the real memory map (docs/plans/capacity-isolation.md; ledger docs/plans/ledgers/debug-card-safe.md, sections capacity,
@@ -59,14 +60,14 @@ async function synthEntries(rig: CardRig, tag: string, mods: { spec: SynthSpec; 
 function expectFull(
   g: Geometry,
   mods: DkModule[],
-  cap: Record<string, { limit: number; used: number; largest: number }>,
+  cap: PoolEntry[],
   machines = true,
   dspLeft = 0,
 ) {
   // the DSP area is used to its last whole granule, but for the other range the services' DSP code leaves (`dspLeft` bytes, none on a card without services)
   const dspLargest = Math.max(dspLeft, DSP_GRANULE - 1);
   if (!machines) {
-    expect(cap.DSP_AREA!.largest, 'the DSP area has no whole granule left').toBeLessThan(DSP_GRANULE);
+    expect(needPool(cap, 'core.dsp_area').largest, 'the DSP area has no whole granule left').toBeLessThan(DSP_GRANULE);
     return;
   }
   const owned = mods.reduce((n, m) => n | m.rows, 0);
@@ -76,10 +77,10 @@ function expectFull(
     'every machine type is in use',
   ).toEqual(Array.from({ length: g.machineRows }, (_, i) => g.typeFirst + i));
   expect(
-    ['MACHINE_ROWS', 'VOICE_ROWS', 'PARAM_ROWS', 'PAGE_ROWS'].map((k) => cap[k]!.used),
+    ['machines.types', 'machines.voice_rows', 'machines.param_rows', 'machines.page_rows'].map((id) => needPool(cap, id).used),
     'CAPACITY counts every machine, voice, parameter and page row as used',
   ).toEqual([g.machineRows, g.machineRows, g.paramRows, g.pageRows]);
-  expect(cap.DSP_AREA!.largest, 'the DSP area is full but for the range the services leave').toBeLessThanOrEqual(dspLargest);
+  expect(needPool(cap, 'core.dsp_area').largest, 'the DSP area is full but for the range the services leave').toBeLessThanOrEqual(dspLargest);
 }
 
 // Keep DSP transfers pending: zero mode advances SSI blocks and times out without a SHARC peer.
@@ -96,7 +97,7 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
         [],
         async (before) => {
           const probe = await synthEntries(rig, 'full-probe', before);
-          return (await bootEntries(rig, 'full-probe', probe)).cap.ARENA!.largest;
+          return needPool((await bootEntries(rig, 'full-probe', probe)).cap, 'core.arena').largest;
         },
         { machines: false },
       );
@@ -105,10 +106,10 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
       const mods = await expectBoot(rig, g, entries, got);
       expectFull(g, mods, got.cap, false);
       // V's and D's blocks and the arena copies of their DSP images (kept on a ColdFire-only rig) are in the arena; F leaves the `Collect` block of the load that follows
-      expect(got.cap.ARENA!.used, 'the arena is full but the block every load needs').toBe(
+      expect(needPool(got.cap, 'core.arena').used, 'the arena is full but the block every load needs').toBe(
         g.arenaFree - COLLECT_BLOCK,
       );
-      expect(got.cap.ARENA!.largest, 'a free block is left for the next load').toBe(COLLECT_BLOCK - ARENA_HDR);
+      expect(needPool(got.cap, 'core.arena').largest, 'a free block is left for the next load').toBe(COLLECT_BLOCK - ARENA_HDR);
     },
   );
 
@@ -121,11 +122,11 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
       await expectBoot(rig, g, [], got);
       expect(g.arenaBytes, 'every device has the 512 KiB arena').toBe(524288);
       expect(
-        [got.cap.ARENA!.limit, got.cap.ARENA!.used, got.cap.ARENA!.largest],
+        [needPool(got.cap, 'core.arena').limit, needPool(got.cap, 'core.arena').used, needPool(got.cap, 'core.arena').largest],
         'the arena has all its bytes free in one block: the package is not in it',
       ).toEqual([g.arenaBytes, 0, g.arenaBytes - ARENA_HDR]);
-      expect(got.cap.PACKAGE!.limit, 'the limit is the claimed block length: PACKAGE_BYTES on a static device, the package need rounded to 16 on a heap device').toBe(packageBlockBytes(g.device));
-      expect(got.cap.PACKAGE!.used, 'the package takes what its body header says: image, and the larger of bss and relocation table').toBe(systemPackagePlacedBytes());
+      expect(needPool(got.cap, 'core.package').limit, 'the limit is the claimed block length: PACKAGE_BYTES on a static device, the package need rounded to 16 on a heap device').toBe(packageBlockBytes(g.device));
+      expect(needPool(got.cap, 'core.package').used, 'the package takes what its body header says: image, and the larger of bss and relocation table').toBe(systemPackagePlacedBytes());
     },
   );
 
@@ -148,7 +149,7 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
       expect(mods[1]!.cf_size, 'the module of the staging buffer size is in the arena with its whole image').toBe(
         g.stageBytes - DKM_FIXTURE_HEADER,
       );
-      expect(got.cap.ARENA!.used, 'the arena holds the two loaded blocks and nothing of the refused files').toBe(
+      expect(needPool(got.cap, 'core.arena').used, 'the arena holds the two loaded blocks and nothing of the refused files').toBe(
         mods.reduce((n, m) => n + block(m.cf_size), 0),
       );
     },
@@ -171,11 +172,11 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
       const got = await bootEntries(rig, 'arena', entries);
       const mods = await expectBoot(rig, g, entries, got);
       expect(
-        [got.cap.ARENA!.used, got.cap.ARENA!.largest, mods.reduce((n, m) => n + block(m.cf_size), 0)],
+        [needPool(got.cap, 'core.arena').used, needPool(got.cap, 'core.arena').largest, mods.reduce((n, m) => n + block(m.cf_size), 0)],
         'the arena is in use but the block every load needs',
       ).toEqual([g.arenaFree - COLLECT_BLOCK, COLLECT_BLOCK - ARENA_HDR, g.arenaFree - COLLECT_BLOCK]);
       expect(
-        [got.cap.DSP_AREA!.used, got.cap.VOICE_ROWS!.used],
+        [needPool(got.cap, 'core.dsp_area').used, needPool(got.cap, 'machines.voice_rows').used],
         'the refused DSP module left no range in the DSP area and no row',
       ).toEqual([0, 0]);
     },
@@ -206,12 +207,12 @@ cardRigs('capacity, coupled', { dsp: 'sharc', roots: COUPLED_ROOTS, hold: true, 
         [usageOf(refNeeds!)],
         async (before) => {
           const probe = await synthEntries(rig, 'coupled-probe', before);
-          return (await bootEntries(rig, 'coupled-probe', [refEntry, ...probe])).cap.ARENA!.largest;
+          return needPool((await bootEntries(rig, 'coupled-probe', [refEntry, ...probe])).cap, 'core.arena').largest;
         },
         {
           dspHolesAfter: async (before) => {
             const probe = await synthEntries(rig, 'coupled-dsp-probe', before);
-            const { DSP_AREA } = (await bootEntries(rig, 'coupled-dsp-probe', [refEntry, ...probe])).cap;
+            const DSP_AREA = needPool((await bootEntries(rig, 'coupled-dsp-probe', [refEntry, ...probe])).cap, 'core.dsp_area');
             dspLeft = DSP_AREA!.limit - DSP_AREA!.used - DSP_AREA!.largest;
             return { largest: DSP_AREA!.largest, free: DSP_AREA!.limit - DSP_AREA!.used };
           },
@@ -222,7 +223,7 @@ cardRigs('capacity, coupled', { dsp: 'sharc', roots: COUPLED_ROOTS, hold: true, 
       const mods = await expectBoot(rig, g, entries, got);
       expectFull(g, mods, got.cap, true, dspLeft);
       // the DSP part of every module is done: the arena holds the blocks of the modules only
-      expect(got.cap.ARENA!.used, 'the copies of the DSP images in the arena are freed').toBeLessThan(g.arenaFree);
+      expect(needPool(got.cap, 'core.arena').used, 'the copies of the DSP images in the arena are freed').toBeLessThan(g.arenaFree);
       const ref = mods[0]!;
       const sec = parseDspSection(fs.readFileSync(refFile));
       const base = g.dspBase + ref.dsp_off;

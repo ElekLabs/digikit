@@ -49,7 +49,7 @@ pub(crate) use manifest::RtManifest;
 pub(crate) use package_code::RtPackageCode;
 pub(crate) use package_memory::RtPackageMemory;
 pub(crate) use platform_set::PlatformSet;
-pub(crate) use pool_figures::{dsp_load, service_pool};
+pub(crate) use pool_figures::{dsp_load, pool_row_at, pool_shape_at};
 #[cfg(test)]
 pub(crate) use pool_sheet::PoolSheet;
 #[cfg(test)]

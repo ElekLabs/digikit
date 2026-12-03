@@ -228,12 +228,38 @@ impl ResourceLedger {
             limit: p.limit,
             used,
             largest,
+            limit_kind: p.limit_kind,
+            label: p.label,
         })
     }
 
     /// The figures of the one pool `key`; `None` when it is not declared. No array of rows is built: a task of a small stack asks this.
     pub fn pool_report(&self, key: PoolKey) -> Option<PoolReport> {
         self.find(key).and_then(|i| self.figures(i))
+    }
+
+    /// The row of the pool in declaration slot `slot` (`None`: the slot is empty or outside the ledger). A paged reader walks the slots, `0..MAX_POOLS`, and keeps no table of rows.
+    pub fn row_at(&self, slot: usize) -> Option<PoolReport> {
+        if slot < MAX_POOLS {
+            self.figures(slot)
+        } else {
+            None
+        }
+    }
+
+    /// How the pool in declaration slot `slot` adds up and what it draws from: the scale of a `Max` pool (0 for a `Sum` pool) and the pool whose limit its value also counts
+    /// against. `None`: the slot is empty.
+    pub fn shape_at(&self, slot: usize) -> Option<(u32, Option<PoolKey>)> {
+        let p = self.pools.get(slot).copied().flatten()?;
+        let scale = match p.aggregate {
+            Aggregate::Sum => 0,
+            Aggregate::Max { scale } => scale,
+        };
+        let parent = p
+            .parent
+            .and_then(|i| self.pools[i])
+            .map(|parent| parent.key);
+        Some((scale, parent))
     }
 
     /// Writes one row per pool, in declaration slots, into `out`; the number of rows (at most `out.len()`).
@@ -280,6 +306,8 @@ fn declare_in(
         limit: r.limit,
         aggregate: r.aggregate,
         parent,
+        limit_kind: r.limit_kind,
+        label: r.label,
     });
     Ok(())
 }

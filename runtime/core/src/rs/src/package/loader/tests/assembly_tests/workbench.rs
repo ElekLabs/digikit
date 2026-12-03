@@ -403,7 +403,7 @@ fn the_packed_project_user_registers_a_descriptor_without_settings_and_four_quer
             dev.name
         );
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&PROJECT_USER], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&PROJECT_USER], &SERVICES);
             // init's own calls are the ones listed here: the host runs no module code. The load fails when the runtime refuses either registration.
             l.m.init_calls = std::vec![
                 Builder::Workbench {

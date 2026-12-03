@@ -39,7 +39,7 @@ fn a_service_with_a_patch_installs_it_and_the_firmware_is_stock_after_the_unload
             dev.name
         );
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PATCH_USER], &[LOCAL_PATCH]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PATCH_USER], &[LOCAL_PATCH]);
             assert_eq!(
                 l.found.n, 2,
                 "{}: the search finds the service and the port file its patch names",
@@ -157,7 +157,7 @@ fn a_patch_site_that_is_not_stock_refuses_the_service_with_the_stock_status_and_
         let image = Image::read(dev, "emulator");
         let (site, _) = patch_site(dev);
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PATCH_USER], &[LOCAL_PATCH]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PATCH_USER], &[LOCAL_PATCH]);
             // another firmware revision, or another patch, left other bytes at the site
             l.p.put_code(site, &[0xff, 0xfd]);
             let before = l.p.code.borrow().clone();
@@ -209,7 +209,7 @@ fn a_patch_declared_with_another_length_than_its_site_is_refused_and_leaves_the_
         let image = Image::read(dev, "emulator");
         let (site, stock) = patch_site(dev);
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PATCH_USER], &[LOCAL_PATCH]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PATCH_USER], &[LOCAL_PATCH]);
             l.m.skew_patch_len = true;
             let path = std::format!("modules/{}.dkm\0", LOCAL_PATCH_USER.leaf).into_bytes();
             let mut at = [None; MAX_MODULES];

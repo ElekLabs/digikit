@@ -10,29 +10,57 @@ fn keys(mk: &[u32], fk: &[u32], rows: (u32, u32, u32)) -> KeysCopy {
     k.machine_rows = rows.0;
     k.param_rows = rows.1;
     k.page_rows = rows.2;
-    k.nm = mk.len();
-    k.nf = fk.len();
-    k.mk[..mk.len()].copy_from_slice(mk);
-    k.fk[..fk.len()].copy_from_slice(fk);
+    for key in mk {
+        k.add_key(dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE, *key)
+            .unwrap();
+    }
+    for key in fk {
+        k.add_key(dkheader::SERVICE_EFFECT, dkheader::KIND_EFFECT, *key)
+            .unwrap();
+    }
     k
+}
+
+fn dsp(k: &KeysCopy, nvoice: usize, voice_key: impl Fn(usize) -> u32, nfx: usize) -> i32 {
+    use crate::package::fixture_provider::Nothing;
+    // the machines row is the test table's own; the effect service is only declared here, with the kind pair the generated table gives it
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _ = crate::package::handlers::services();
+    let rec = dkrt_abi::MAX_MODULES + 1;
+    // SAFETY: the row, its tables and its instance are leaked; the test holds the lock of the package tests
+    unsafe {
+        crate::package::provider_rows::add(
+            rec,
+            Nothing::owning("fx", &dkheader::KINDS_FX).source(),
+            Some(10),
+        );
+    }
+    let r = check_dsp_keys(
+        k.dsp_role_keys(&crate::package::handlers::services()),
+        nvoice,
+        voice_key,
+        nfx,
+    );
+    unsafe { crate::package::provider_rows::remove(rec) };
+    r
 }
 
 #[test]
 fn a_dsp_section_must_match_the_keys_table() {
     let k = keys(&[KEY], &[FXID, 0x77], (1, 0, 0));
-    assert_eq!(check_dsp_keys(&k, 1, |_| KEY, 2), OK);
+    assert_eq!(dsp(&k, 1, |_| KEY, 2), OK);
     assert_eq!(
-        check_dsp_keys(&k, 1, |_| KEY ^ 1, 2),
+        dsp(&k, 1, |_| KEY ^ 1, 2),
         E_DSP_TYPE,
         "a voice of a machine that is not in the table"
     );
     assert_eq!(
-        check_dsp_keys(&k, 1, |_| KEY, 1),
+        dsp(&k, 1, |_| KEY, 1),
         E_DECL_ID,
         "an effect record fewer than the table's effects"
     );
     assert_eq!(
-        check_dsp_keys(&k, 0, |_| 0, 3),
+        dsp(&k, 0, |_| 0, 3),
         E_DECL_ID,
         "an effect record more than the table's effects"
     );
@@ -84,11 +112,15 @@ fn a_header_table_of_runtime_0_7_or_none_is_a_contract_error_and_a_damaged_one_a
     let mut t = [0u8; 128];
     let n = dkheader::write_keys((2, 5, 1), 0, &[0x100, 0x200], &[7], &mut t).unwrap();
     let k = KeysCopy::from_bytes(&t[..n]).unwrap();
+    assert_eq!((k.machine_rows, k.param_rows, k.page_rows), (2, 5, 1));
     assert_eq!(
-        (k.machine_rows, k.param_rows, k.page_rows, k.nm, k.nf),
-        (2, 5, 1, 2, 1)
+        k.keys_of(dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE),
+        &[0x100, 0x200]
     );
-    assert_eq!((k.mk[1], k.fk[0]), (0x200, 7));
+    assert_eq!(
+        k.keys_of(dkheader::SERVICE_EFFECT, dkheader::KIND_EFFECT),
+        &[7]
+    );
     // a damaged table (cut) is a format error, not a contract error
     assert_eq!(KeysCopy::from_bytes(&t[..n - 4]).err(), Some(E_FORMAT));
 }
@@ -275,6 +307,71 @@ fn a_patch_is_declared_in_init_with_a_length_that_fits_its_value_and_matches_a_h
         !decl_matches(&Collect::new(), &table(&[(7, HOOK_ENTRY_PATCH)]), base),
         "a patch the init did not declare"
     );
+}
+
+#[test]
+fn a_kind_is_generic_because_its_service_declares_it_and_the_runtime_names_none() {
+    use crate::package::fixture_provider::Nothing;
+    use dkrt_sdk::records::KIND_GENERIC;
+    // a service the runtime has never heard of: a generic kind (record of 12 bytes, 4 of body) and a typed one; the flag is the service's, in its kind pair
+    static KINDS: [(u32, u32); 2] = [(1, 12 | KIND_GENERIC), (2, 12)];
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _ = crate::package::handlers::services(); // the first call adds the test row
+    let rec = dkrt_abi::MAX_MODULES;
+    // SAFETY: the row, its tables and its instance are leaked; the test holds the lock of the package tests
+    unsafe {
+        crate::package::provider_rows::add(
+            rec,
+            Nothing::owning("some-new-service", &KINDS).source(),
+            Some(10),
+        );
+    }
+    let service = dkheader::name_hash("some-new-service");
+    let body = [0u8; 4];
+    let mut c = Collect::new();
+    assert_eq!(c.add_record(service, 1, body.as_ptr(), 4), OK);
+    assert_eq!(c.ng, 1);
+    // the typed kind of the same service has its builders, a wrong length is refused for the generic one
+    assert_eq!(c.add_record(service, 2, body.as_ptr(), 4), E_FORMAT);
+    let mut d = Collect::new();
+    assert_eq!(d.add_record(service, 1, body.as_ptr(), 8), E_FORMAT);
+    unsafe { crate::package::provider_rows::remove(rec) };
+}
+
+#[test]
+fn a_dsp_section_binds_to_the_kinds_its_service_declares_and_the_runtime_names_none() {
+    use crate::package::fixture_provider::Nothing;
+    use dkrt_sdk::records::{KIND_DSP_FX, KIND_DSP_VOICE};
+    // a service the runtime has never heard of: kind 1 carries the DSP voices, kind 2 the effects, kind 3 neither
+    static KINDS: [(u32, u32); 3] = [(1, 12 | KIND_DSP_VOICE), (2, 12 | KIND_DSP_FX), (3, 12)];
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _ = crate::package::handlers::services(); // the first call adds the test row
+    let rec = dkrt_abi::MAX_MODULES;
+    // SAFETY: the row, its tables and its instance are leaked; the test holds the lock of the package tests
+    unsafe {
+        crate::package::provider_rows::add(
+            rec,
+            Nothing::owning("some-dsp-service", &KINDS).source(),
+            Some(10),
+        );
+    }
+    let service = dkheader::name_hash("some-dsp-service");
+    let mut k = KeysCopy::empty();
+    k.add_key(service, 1, 0xaa).unwrap();
+    k.add_key(service, 2, 0xb1).unwrap();
+    k.add_key(service, 2, 0xb2).unwrap();
+    k.add_key(service, 3, 0xcc).unwrap();
+    let services = crate::package::handlers::services();
+    let (voice, fx) = k.dsp_role_keys(&services);
+    assert_eq!((voice, fx), (&[0xaa][..], &[0xb1, 0xb2][..]));
+    assert_eq!(check_dsp_keys((voice, fx), 1, |_| 0xaa, 2), OK);
+    assert_eq!(check_dsp_keys((voice, fx), 1, |_| 0xcc, 2), E_DSP_TYPE);
+    assert_eq!(check_dsp_keys((voice, fx), 1, |_| 0xaa, 1), E_DECL_ID);
+    // a table with only an undeclared kind binds to nothing
+    let mut other = KeysCopy::empty();
+    other.add_key(service, 3, 1).unwrap();
+    assert_eq!(other.dsp_role_keys(&services), (&[][..], &[][..]));
+    unsafe { crate::package::provider_rows::remove(rec) };
 }
 
 #[test]

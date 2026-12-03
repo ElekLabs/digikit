@@ -66,7 +66,7 @@ unsafe fn planned_edited(dev: Dev, image: &Image, edit: &dyn Fn(&mut Vec<u8>)) -
         .position(|(n, _)| n == "modules/local-payload-user.dkm")
         .unwrap();
     files[at].1 = user.clone();
-    let p = image.platform(dev, &[]);
+    let p = image.platform(dev);
     for (addr, bytes) in stock_sites(dev).values() {
         p.put_code(*addr, bytes);
     }
@@ -101,7 +101,6 @@ fn each_payload_goes_to_its_owner_by_kind_and_a_pending_install_is_stepped_to_ac
             let (mut l, plan) = planned(
                 dev,
                 &image,
-                &[],
                 &[&LOCAL_PAYLOAD_USER],
                 &[LOCAL_PAYLOAD, LOCAL_PING],
             );
@@ -358,7 +357,6 @@ fn a_reload_check_asks_the_owner_about_the_new_file() {
             let (mut l, plan) = planned(
                 dev,
                 &image,
-                &[],
                 &[&LOCAL_PAYLOAD_USER],
                 &[LOCAL_PAYLOAD, LOCAL_PING],
             );

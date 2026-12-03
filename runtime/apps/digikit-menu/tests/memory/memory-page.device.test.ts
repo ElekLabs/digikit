@@ -3,23 +3,24 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
 import { packageSymbol } from '@digi/regression/runtime/runtime-plan.ts';
+import { needPool, poolOf } from '@digi/dk-session';
 import { pollUntil } from '@digi/test-support';
 import { memoryRows } from './memory-rows.ts';
 
 /**
  * SETTINGS > DIGIKIT > MEMORY on a boot that loaded a machine: the rows the menu kept in `MENU_MEM` / `MENU_MEM_N` of the host directory equal the rows computed from the
- * CAPACITY reply of the same boot (so the DSP percent is the same figure, rounded the same way), and MACH and PARAM show the loaded machine.
+ * CAPACITY reply of the same boot (so the DSP percent is the same figure, rounded the same way), and MACH and PARM show the loaded machine.
  * The formatting of one row is the menu's own C code; the firmware shows the CAPACITY figures the runtime holds and the loaded machine's rows.
  */
 
 cardRigs('MEMORY page', { dsp: 'sharc', roots: [...RT, 'core/ui'] }, (rig) => {
-  test('the rows equal the CAPACITY reply of the same boot, and MACH and PARAM show the loaded machine', async () => {
+  test('the rows equal the CAPACITY reply of the same boot, and MACH and PARM show the loaded machine', async () => {
     await rig.first();
     const sine = rig.mod('test/sine');
     const rt = await rig.load('memory-page', { modules: [sine], selection: [sine.name] });
     const { session, ui } = rt;
     const capacity = () => rig.usb(rt, (dk) => dk.capacity());
-    await pollUntil(rt.clock, capacity, (c) => (c['MACHINE_ROWS']?.used ?? 0) >= 1, {
+    await pollUntil(rt.clock, capacity, (c) => (poolOf(c, 'machines.types')?.used ?? 0) >= 1, {
       withinMs: 60_000,
       message: 'the machine of the selection is loaded',
     });
@@ -45,10 +46,10 @@ cardRigs('MEMORY page', { dsp: 'sharc', roots: [...RT, 'core/ui'] }, (rig) => {
     const cap = await capacity();
     const got = await rows();
     expect(got, 'the page rows equal the rows of the CAPACITY reply').toEqual(memoryRows(cap));
-    expect(got.some((r) => r.startsWith('DSP   ')), 'the DSP row is on the page').toBe(true);
-    for (const [label, kind] of [['MACH', 'MACHINE_ROWS'], ['PARAM', 'PARAM_ROWS']] as const) {
-      const used = cap[kind]!.used;
-      expect(used, `${kind} counts the loaded machine`).toBeGreaterThanOrEqual(1);
+    expect(got.some((r) => r.startsWith('DSP  ')), 'the DSP row is on the page').toBe(true);
+    for (const [label, id] of [['MACH', 'machines.types'], ['PARM', 'machines.param_rows']] as const) {
+      const used = needPool(cap, id).used;
+      expect(used, `${id} counts the loaded machine`).toBeGreaterThanOrEqual(1);
       expect(got.some((r) => r.startsWith(`${label} `) && r.includes(` ${used}/`)), `the ${label} row shows ${used}`).toBe(true);
     }
   });

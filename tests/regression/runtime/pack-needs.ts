@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { repoRoot, type Device } from '@digi/test-support';
-import { fxExpectationsWith, GAIN_PAGE_DEFAULTS, type FxExpectations } from './dkm-parse.ts';
+import { fxExpectationsWith, GAIN_PAGE_DEFAULTS, type FxExpectations, type NeedsJson } from './dkm-parse.ts';
 import { moduleArtifact } from './module-artifact.ts';
 
 /**
@@ -17,14 +17,14 @@ const listed = (): string[] =>
     }
   ).modules;
 
-export function committedNeeds(device: Device, id: string): { file: string; needs: Record<string, number> } {
+export function committedNeeds(device: Device, id: string): { file: string; needs: NeedsJson } {
   if (!listed().includes(id))
     throw new Error(`${id} is not in tests/regression/runtime/needs-packs.json: add it, or use needsOf (dkm.ts)`);
   const file = moduleArtifact(device, id);
   const key = `needs:${createHash('sha256').update(fs.readFileSync(file)).digest('hex')}`;
   const verdicts = JSON.parse(
     fs.readFileSync(path.join(repoRoot(), 'dist/bytes/pack-verdicts.json'), 'utf8'),
-  ) as Record<string, Record<string, number>>;
+  ) as Record<string, NeedsJson>;
   const needs = verdicts[key];
   if (!needs) throw new Error(`no precomputed needs for ${file} (${key}): run nx run patchkit:pack-verdicts`);
   return { file, needs };

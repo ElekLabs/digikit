@@ -16,6 +16,7 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { planSymbol, prepareRuntimePlan, type RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { cliInstall, transferCommand } from '@digi/regression/runtime/transfer-cli.ts';
+import { needPool, poolOf } from '@digi/dk-session';
 
 /**
  * An absent machine module reads MISSING and plays silence (docs/plans/extension-model.md E5d), on both devices. The machine is `test/sine` (the machine the other live tests use;
@@ -145,11 +146,11 @@ async function expectJobLeftNothing(rt: TestRuntime, why: string, epoch: number,
   expect(await epochOf(rt), `${why}: a boot happened`).toBe(epoch);
   const [cap, mods] = [await rt.dk.capacity(), await moduleRows(rt)];
   const named = mods.reduce((n, m) => n + popcount(m.rows), 0);
-  expect(cap['VOICE_ROWS']?.used, `${why}: voice rows in use (the row masks of the modules name ${named}; a placeholder is not counted)`).toBe(named);
+  expect(needPool(cap, 'machines.voice_rows')?.used, `${why}: voice rows in use (the row masks of the modules name ${named}; a placeholder is not counted)`).toBe(named);
   expect((await rt.dk.readLog()).filter((e) => e.kind === LOG_KIND.TABLE_BAD), `${why}: a table check failed`).toEqual([]);
 }
 
-const CAPACITY_KINDS = ['MODULES', 'MACHINE_ROWS', 'VOICE_ROWS', 'PARAM_ROWS', 'DSP_AREA', 'ARENA'];
+const CAPACITY_POOLS = ['core.modules', 'machines.types', 'machines.voice_rows', 'machines.param_rows', 'core.dsp_area', 'core.arena'];
 
 /**
  * A code-only module (`test/c-demo`: no service, no menu, no DSP part) on the card and outside the boot selection: `wb transfer load` loads it at a new selection index, LOADS says ACTIVE,
@@ -180,7 +181,7 @@ async function expectLiveCodeOnly(rt: TestRuntime, artifacts: string, shapePath:
   expect(await rt.dk.unloadAndWait(shapePath), '(code-only) unload again').toEqual({ result: 0, unloaded: true });
   await expectJobLeftNothing(rt, '(code-only) unload again', epoch, { result: 0, unloaded: true });
   const end = await rt.dk.capacity();
-  for (const kind of CAPACITY_KINDS) expect(end[kind]?.used, `(code-only) ${kind} in use is as it was before the loads`).toBe(start[kind]?.used);
+  for (const id of CAPACITY_POOLS) expect(poolOf(end, id)?.used, `(code-only) ${id} in use is as it was before the loads`).toBe(poolOf(start, id)?.used);
 }
 
 /**
@@ -285,7 +286,7 @@ async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
   expect(Math.abs(second.hz / first.hz - 1), `the pitch after the load (${second.hz.toFixed(2)} Hz) is the pitch before (${first.hz.toFixed(2)} Hz)`).toBeLessThan(0.01);
   expect(second.peak, `the machine plays again (peak ${second.peak.toFixed(4)} against ${heard.toFixed(4)} before)`).toBeGreaterThan(heard * 0.5);
   const end = await rt.dk.capacity();
-  for (const kind of CAPACITY_KINDS) expect(end[kind]?.used, `${kind} in use is as it was before the unload and the load`).toBe(start[kind]?.used);
+  for (const id of CAPACITY_POOLS) expect(poolOf(end, id)?.used, `${id} in use is as it was before the unload and the load`).toBe(poolOf(start, id)?.used);
   const after = await trackWords(rt, device);
   if (stored) expect(after, "the kit's stored knob bytes are the bytes before the unload (the load restores the sound only)").toEqual(stored);
 

@@ -9,7 +9,7 @@ use core::ptr::{addr_of, read_volatile, write_volatile};
 use dkrt_abi::hooks::{DspArea, ModuleExtra, PackageHooks, CMD_NONE, NO_MODULE, NO_OVERLAY};
 use dkrt_sdk::sel::Record;
 use dkrt_sdk::proto::{E_PROTO, E_STATE};
-use dkrt_sdk::{DkrtCap, DkrtFitOut, DkrtFx, DkrtLive, DkrtModuleHeader, DkrtScan, E_CONTRACT, E_NOT_FOUND, OK};
+use dkrt_sdk::{DkrtFitOut, DkrtFx, DkrtLive, DkrtModuleHeader, DkrtPool, DkrtScan, E_CONTRACT, E_NOT_FOUND, OK};
 
 /// What a core with no package holds: no entry is given, so each caller answers with its documented default. `Option<fn>` is its null pointer when `None`, so the
 /// all-zero table is the empty one.
@@ -180,8 +180,8 @@ pub(crate) unsafe fn fit(entries: *const DkrtScan, n: u32, ticked: *const u8, ou
 }
 
 /// `dkrt_capacity`. Default: 0 entries.
-pub(crate) unsafe fn capacity(out: *mut DkrtCap, max: u32) -> u32 {
-    call!(menu.capacity(out, max), 0)
+pub(crate) unsafe fn capacity(out: *mut DkrtPool, start: u32, max: u32) -> u32 {
+    call!(menu.capacity(out, start, max), 0)
 }
 
 /// `dkrt_live`. Default: `E_STATE`: no job can be queued.

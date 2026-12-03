@@ -160,6 +160,7 @@ impl Images for FakeImages {
                 Ok(Staged {
                     ptr: self.staged.as_ptr(),
                     size: self.staged.len() as u32,
+                    hash: self.staged.len() as u32,
                 })
             }
         }

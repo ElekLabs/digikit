@@ -22,6 +22,7 @@ import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts'
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { prepareRuntimePlan, type RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
+import { needPool } from '@digi/dk-session';
 
 /**
  * Reload, unload and load of an effect module while the device runs (docs/plans/extension-model.md E5b): the fx service tears an effect down on any route, so the effect modules
@@ -97,7 +98,7 @@ async function job(rt: TestRuntime, _plan: RuntimePlan, op: Op, fxId: string, fi
   const want = op === 'unload' ? { fx: 0, send: 0 } : { fx: 1, send };
   const slots = async () => {
     const cap = await rt.dk.capacity();
-    return { fx: cap['FX_SLOTS']?.used, send: cap['SEND_SLOTS']?.used };
+    return { fx: needPool(cap, 'fx.slots')?.used, send: needPool(cap, 'fx.send_slots')?.used };
   };
   let got = await slots();
   try {

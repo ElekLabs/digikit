@@ -41,6 +41,8 @@ pub struct PoolReport {
     pub(super) limit: u32,
     pub(super) used: u32,
     pub(super) largest: u32,
+    pub(super) limit_kind: u8,
+    pub(super) label: [u8; 4],
 }
 
 impl PoolReport {
@@ -60,6 +62,16 @@ impl PoolReport {
         self.largest
     }
 
+    /// Why the limit is what it is (`dkheader::limit_kind`).
+    pub const fn limit_kind(&self) -> u8 {
+        self.limit_kind
+    }
+
+    /// The 4 characters the menu shows for the pool; zero bytes for none.
+    pub const fn label(&self) -> [u8; 4] {
+        self.label
+    }
+
     /// An empty row, to size the buffer of [`ResourceLedger::report`].
     pub const EMPTY: PoolReport = PoolReport {
         pool: PoolKey {
@@ -69,5 +81,7 @@ impl PoolReport {
         limit: 0,
         used: 0,
         largest: 0,
+        limit_kind: 0,
+        label: [0; 4],
     };
 }

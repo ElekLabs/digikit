@@ -35,9 +35,8 @@ dkrt-svc-machines = { path = "../../../../services/machines" }
 dkrt-svc-machines-dks = { path = "../../../../services/machines/dks" }
 dkrt-svc-fx-dks = { path = "../../../../services/fx/dks" }
 dkrt-svc-lfo-dks = { path = "../../../../services/lfo/dks" }
-dkrt-svc-shortcuts-dks = { path = "../../../../services/shortcuts/dks" }
-dkrt-svc-samples-dks = { path = "../../../../services/samples/dks" }
-dkrt-svc-project-dks = { path = "../../../../services/project/dks" }
+# the declarations of every service file, generated from the manifests: a new service needs no line here
+dk-service-declarations = { path = "../../../../packages/service-declarations" }
 dkrt-fixture-local-ping = { path = "../../../../tests/fixtures/modules/local-ping" }
 dkrt-fixture-local-payload = { path = "../../../../tests/fixtures/modules/local-payload" }
 dkrt-fixture-local-step = { path = "../../../../tests/fixtures/modules/local-step" }

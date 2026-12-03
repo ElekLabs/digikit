@@ -20,6 +20,7 @@ import tempfile
 import time
 import tomllib
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -513,30 +514,32 @@ def run_device_targets(mid: str, targets: list[str], device: str | None = None) 
     ).returncode
 
 
-def device_caps(dev: str) -> dict[str, dict[str, int]]:
-    """CAPACITY of an empty device DEV as its device file sets the limits (nothing used): what a module must fit to load on it alone."""
+def device_pools(dev: str) -> list[dict[str, Any]]:
+    """The pools of an empty device DEV as its device file sets the limits (nothing used): what a module must fit to load on it alone, with the words and shapes of
+    the generated catalogue."""
+    from tools.device import dkneeds
     from tools.patchkit import pk_device
 
     lim = pk_device.limits(dev)
     sel = pk_device.contract_max()["modules"]
-
-    def cap(limit: int, largest: int = 0) -> dict[str, int]:
-        return {"limit": limit, "used": 0, "largest": largest}
-
-    return {
-        "MODULES": cap(lim.modules),
-        "SELECTION": cap(sel),
-        "ARENA": cap(lim.arena_bytes),
-        "STAGE": cap(lim.stage_bytes, lim.stage_bytes),
-        "DSP_AREA": cap(lim.dsp_area_bytes),
-        "MACHINE_ROWS": cap(lim.machine_rows),
-        "VOICE_ROWS": cap(lim.machine_rows),
-        "PARAM_ROWS": cap(lim.param_rows),
-        "PAGE_ROWS": cap(lim.page_rows),
-        "FX_SLOTS": cap(lim.fx_slots),
-        "DSP_COST": cap(pk_conform.budget(dev).headroom),
-        "DSP_VOICES": cap(pk_device.load(dev)["adapter"]["machine"]["voices"]),
-    }
+    voices = pk_device.load(dev)["adapter"]["machine"]["voices"]
+    unbounded = 0xFFFFFFFF
+    pools = [
+        dkneeds.pool("core.modules", lim.modules, largest=lim.modules),
+        dkneeds.pool("core.selection", sel, largest=sel),
+        dkneeds.pool("core.arena", lim.arena_bytes),
+        dkneeds.pool("core.stage", lim.stage_bytes, largest=lim.stage_bytes),
+        dkneeds.pool("core.dsp_area", lim.dsp_area_bytes),
+        dkneeds.pool("core.dsp_cost", pk_conform.budget(dev).headroom),
+        dkneeds.pool("machines.types", lim.machine_rows, largest=lim.machine_rows),
+        dkneeds.pool("machines.voice_rows", lim.machine_rows, largest=lim.machine_rows),
+        dkneeds.pool("machines.param_rows", lim.param_rows, largest=lim.param_rows),
+        dkneeds.pool("machines.page_rows", lim.page_rows, largest=lim.page_rows),
+        dkneeds.pool("machines.voice_cost", unbounded),
+        dkneeds.pool("fx.slots", lim.fx_slots, largest=lim.fx_slots),
+        dkneeds.pool("fx.cost", unbounded, largest=unbounded),
+    ]
+    return dkneeds.with_catalogue(pools, voices)
 
 
 def needs_lines(dkm: bytes, dev: str) -> list[str]:
@@ -551,23 +554,23 @@ def needs_lines(dkm: bytes, dev: str) -> list[str]:
             f"{dev}: needs    none: {e}",
             f"{dev}: fits     NO: the loader refuses the file",
         ]
-    shown = ", ".join(
+    memory = [
         f"{label} {n[k]}"
         for label, k in (
             ("CPU memory", "ARENA"),
             ("CPU memory while the DSP code is sent", "ARENA_XFER"),
             ("DSP memory", "DSP_AREA"),
-            ("machines", "MACHINE_ROWS"),
-            ("voices", "VOICE_ROWS"),
-            ("params", "PARAM_ROWS"),
-            ("pages", "PAGE_ROWS"),
-            ("DSP load per voice", "DSP_COST_VOICE"),
-            ("DSP load of effects", "DSP_COST_FX"),
         )
         if n[k]
-    )
-    caps = device_caps(dev)
-    short = dkneeds.fit(caps, [n], empty=True)["each"][0]
+    ]
+    pools = device_pools(dev)
+    titles = {(p["owner"], p["name"]): p.get("title") or p.get("label") for p in pools}
+    claims = []
+    for c in n["claims"]:
+        what = titles.get((c["owner"], c["pool"])) or "pool %#010x" % c["pool"]
+        claims.append(f"{what} {c['units']}")
+    shown = ", ".join(memory + claims)
+    short = dkneeds.fit(pools, [n], empty=True)["each"][0]
     verdict = (
         "fits an empty device"
         if short is None

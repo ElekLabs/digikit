@@ -13,6 +13,7 @@ import {
 } from '@digi/regression/runtime/project-kit.ts';
 import { ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
 import { AMOUNTS, byte, DELAY_MS, ROUTE, SECTOR, SEND, settingsCase, suiteName } from './settings-support.ts';
+import { needPool } from '@digi/dk-session';
 
 /**
  * The settings store of the runtime on the firmware (docs/design/digikit-store.md "The settings record"; port of 6a5bb1ed:tools/patchkit/pk_digikit_settings.py).
@@ -39,7 +40,7 @@ for (const device of DEVICES) {
 
       let ev = await events();
       expect(ev.length, 'the boot read the settings area once').toBe(1);
-      let cap = (await usb((dk) => dk.capacity())).SETTINGS!;
+      let cap = needPool(await usb((dk) => dk.capacity()), 'core.settings');
       expect(cap.limit, 'CAPACITY reports SETTINGS in bytes (the area of one copy)').toBe(16 * SECTOR);
       expect(cap.used, 'CAPACITY used: the header').toBe(18);
       expect(await statusOf(() => usb(settingsRecord)), 'SETTINGS answers E_SET_NOKEY while there is no record').toBe(
@@ -54,7 +55,7 @@ for (const device of DEVICES) {
         [1, byte(1)],
         [16, AMOUNTS],
       ]);
-      cap = (await usb((dk) => dk.capacity())).SETTINGS!;
+      cap = needPool(await usb((dk) => dk.capacity()), 'core.settings');
       expect(cap.used, 'CAPACITY used is the header and the two entries (18 + 29 + 43)').toBe(
         18 + (1 + ROUTE.length + 2 + 1) + (1 + SEND.length + 2 + 16),
       );

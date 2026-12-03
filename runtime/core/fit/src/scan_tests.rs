@@ -8,21 +8,27 @@ fn text(b: &[u8]) -> &str {
     core::str::from_utf8(&b[..n]).unwrap()
 }
 
-fn cap(kind: u8, limit: u32) -> DkrtCap {
-    DkrtCap {
-        kind: kind as u32,
-        limit,
-        used: 0,
-        largest: limit,
+fn pool(i: usize, limit: u32) -> Pool {
+    Pool {
+        row: DkrtPool {
+            owner: CORE,
+            name: core(i),
+            limit,
+            used: 0,
+            largest: limit,
+            limit_kind: 0,
+            label: [0; 4],
+        },
+        shape: Shape::default(),
     }
 }
 
-fn caps() -> Vec<DkrtCap> {
+fn caps() -> Vec<Pool> {
     std::vec![
-        cap(CAPK_MODULES, 8),
-        cap(CAPK_SELECTION, 8),
-        cap(CAPK_ARENA, 524288),
-        cap(CAPK_DSP_AREA, 1_000_000)
+        pool(CORE_POOL_MODULES, 8),
+        pool(CORE_POOL_SELECTION, 8),
+        pool(CORE_POOL_ARENA, 524288),
+        pool(CORE_POOL_DSP_AREA, 1_000_000)
     ]
 }
 
@@ -56,34 +62,6 @@ fn sizes_read_as_the_menu_shows_them() {
 }
 
 #[test]
-fn short_texts_are_the_popup_and_the_row_forms() {
-    let s = Short {
-        kind: CAPK_DSP_AREA,
-        need: 400 * 1024,
-        free: 254 * 1024 + 5,
-    };
-    let mut b = [0u8; 40];
-    short_text(&mut b, &s, false);
-    assert_eq!(text(&b), "DSP 400K > 254K FREE");
-    short_text(&mut b, &s, true);
-    assert_eq!(text(&b), "DSP 400K>254K");
-    let s = Short {
-        kind: CAPK_MACHINE_ROWS,
-        need: 5,
-        free: 2,
-    };
-    short_text(&mut b, &s, false);
-    assert_eq!(text(&b), "MACHINES 5 > 2 FREE");
-    let s = Short {
-        kind: CAPK_STAGE,
-        need: 70_000,
-        free: 65_536,
-    };
-    short_text(&mut b, &s, false);
-    assert_eq!(text(&b), "FILE 69K > 64K MAX");
-}
-
-#[test]
 fn a_ticked_set_is_taken_first_and_the_rest_is_judged_against_it() {
     let both = SCAN_COMPAT | SCAN_NEEDS;
     // two modules of 600 KB DSP each: either fits alone, not both
@@ -110,4 +88,60 @@ fn a_ticked_set_is_taken_first_and_the_rest_is_judged_against_it() {
     // no verdict without needs or without a compatible header
     assert_eq!((o.rows[2].wont, o.rows[3].wont), (0, 0));
     assert_eq!(text(&o.rows[2].mem), "");
+}
+
+/// The needs an entry carries, memory and claims, are the ones the menu's scan wrote; a claim past `SCAN_CLAIMS` is not read.
+#[test]
+fn an_entry_carries_the_memory_and_the_claims_of_its_needs() {
+    let mut n = Needs::default();
+    n.file_size = 77;
+    n.arena = 5;
+    n.arena_xfer = 6;
+    n.dsp_area = 7;
+    n.dsp_align = 8;
+    n.claim(1, 2, 3).unwrap();
+    n.claim(4, 5, 6).unwrap();
+    let mut e = entry(0, 0, 0);
+    set_scan_needs(&mut e, &n);
+    assert_eq!(e.flags & SCAN_NEEDS, SCAN_NEEDS);
+    assert_eq!(scan_needs(&e), n);
+    e.claims_n = 99;
+    assert_eq!(
+        scan_needs(&e).claims().len(),
+        2,
+        "the count is bounded by the entry"
+    );
+}
+
+/// The menu's claim on a module of a pool judges against the ledger's figures like a host does, and a ticked module that takes the last row refuses the next.
+#[test]
+fn a_claim_of_a_ticked_module_is_taken_before_the_others_are_judged() {
+    let mut p = caps();
+    let owner = dkheader::name_hash("machines");
+    let types = dkheader::name_hash("types");
+    p.push(Pool {
+        row: DkrtPool {
+            owner,
+            name: types,
+            limit: 1,
+            used: 0,
+            largest: 1,
+            limit_kind: 0,
+            label: *b"MACH",
+        },
+        shape: Shape::default(),
+    });
+    let mut a = entry(SCAN_COMPAT | SCAN_NEEDS, 0, 0);
+    let mut n = Needs::default();
+    n.claim(owner, types, 1).unwrap();
+    set_scan_needs(&mut a, &n);
+    let e = [a, a];
+    let mut o = out();
+    fit_set(&mut p, &e, &[1, 0], &mut o);
+    assert_eq!((o.rows[0].wont, o.rows[1].wont), (0, 1));
+    assert_eq!(
+        (o.rows[1].short_owner, o.rows[1].short_name),
+        (owner, types)
+    );
+    assert_eq!(text(&o.rows[1].reason), "MACH 1 > 0 FREE");
 }

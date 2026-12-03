@@ -10,14 +10,31 @@ fn report(flags: u32, free: u32, largest: u32) -> DkrtHealth {
 
 #[test]
 fn the_heap_import_returns_the_walks_free_and_largest_bytes() {
-    assert_eq!(heap_words(&report(HEALTH_HEAP, 3_000_000, 1_200_000)), Some([0, 3_000_000, 1_200_000]));
+    assert_eq!(
+        heap_words(&report(HEALTH_HEAP, 3_000_000, 1_200_000)),
+        Some([0, 3_000_000, 1_200_000])
+    );
 }
 
 #[test]
 fn a_cut_or_corrupt_walk_sets_its_flag_bit() {
-    assert_eq!(heap_words(&report(HEALTH_HEAP | HEALTH_HEAP_CUT, 5, 4)).unwrap()[0], HEAP_CUT);
-    assert_eq!(heap_words(&report(HEALTH_HEAP | HEALTH_HEAP_BAD, 5, 4)).unwrap()[0], HEAP_BAD);
-    assert_eq!(heap_words(&report(HEALTH_HEAP | HEALTH_HEAP_CUT | HEALTH_HEAP_BAD, 5, 4)).unwrap()[0], HEAP_CUT | HEAP_BAD);
+    assert_eq!(
+        heap_words(&report(HEALTH_HEAP | HEALTH_HEAP_CUT, 5, 4)).unwrap()[0],
+        HEAP_CUT
+    );
+    assert_eq!(
+        heap_words(&report(HEALTH_HEAP | HEALTH_HEAP_BAD, 5, 4)).unwrap()[0],
+        HEAP_BAD
+    );
+    assert_eq!(
+        heap_words(&report(
+            HEALTH_HEAP | HEALTH_HEAP_CUT | HEALTH_HEAP_BAD,
+            5,
+            4
+        ))
+        .unwrap()[0],
+        HEAP_CUT | HEAP_BAD
+    );
 }
 
 #[test]
@@ -40,7 +57,9 @@ fn the_import_answers_not_found_without_core_health_and_leaves_out_alone() {
 /// One heap walk's figures reach the boot record, and a walk that finds the free lists corrupt keeps `HEALTH_HEAP_BAD` on every later report, light ones (no walk) included.
 #[test]
 fn a_bad_heap_walk_keeps_the_flag_on_the_light_reports_after_it() {
-    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK
+        .lock_with_package()
+        .unwrap_or_else(|e| e.into_inner());
     let mut profile = crate::platform::profile();
     profile.has_store = false;
     crate::platform::with_profile(profile, || unsafe {
@@ -50,7 +69,11 @@ fn a_bad_heap_walk_keeps_the_flag_on_the_light_reports_after_it() {
         dkrt_health_light(&mut h, false);
         assert_eq!(h.flags & HEALTH_HEAP_BAD, 0, "nothing walked");
         dkrt_health_light(&mut h, true);
-        assert_eq!((h.flags & HEALTH_HEAP_BAD, h.heap_total), (0, 1000), "a sound walk");
+        assert_eq!(
+            (h.flags & HEALTH_HEAP_BAD, h.heap_total),
+            (0, 1000),
+            "a sound walk"
+        );
         fake_links::set_bad(true);
         dkrt_health_light(&mut h, true);
         assert_ne!(h.flags & HEALTH_HEAP_BAD, 0, "the bad walk");
@@ -58,7 +81,11 @@ fn a_bad_heap_walk_keeps_the_flag_on_the_light_reports_after_it() {
         for walk in [false, false, true, false] {
             let mut later: DkrtHealth = core::mem::zeroed();
             dkrt_health_light(&mut later, walk);
-            assert_ne!(later.flags & HEALTH_HEAP_BAD, 0, "walk={walk}: the flag stays for the boot");
+            assert_ne!(
+                later.flags & HEALTH_HEAP_BAD,
+                0,
+                "walk={walk}: the flag stays for the boot"
+            );
         }
         fake_links::remove();
         heap_sample().clear();
@@ -68,7 +95,9 @@ fn a_bad_heap_walk_keeps_the_flag_on_the_light_reports_after_it() {
 /// The capacity report reads the heap sample the walks left in the boot record: any number of `dkrt_capacity` calls make no walk, and the HEAP row is the last sample.
 #[test]
 fn the_capacity_report_makes_no_heap_walk_and_shows_the_last_sample() {
-    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK
+        .lock_with_package()
+        .unwrap_or_else(|e| e.into_inner());
     let mut profile = crate::platform::profile();
     profile.has_store = false;
     crate::platform::with_profile(profile, || unsafe {
@@ -78,23 +107,45 @@ fn the_capacity_report_makes_no_heap_walk_and_shows_the_last_sample() {
         let mut h: DkrtHealth = core::mem::zeroed();
         dkrt_health_light(&mut h, true);
         assert_eq!(fake_links::walks(), 1);
-        let mut caps = [DkrtCap { kind: 0, limit: 0, used: 0, largest: 0 }; CAP_MAX];
+        let mut pools = [DkrtPool {
+            owner: 0,
+            name: 0,
+            limit: 0,
+            used: 0,
+            largest: 0,
+            limit_kind: 0,
+            label: [0; 4],
+        }; dkrt_sdk::proto::POOL_PAGE_MAX];
         for _ in 0..5 {
-            let n = crate::package::capacity::dkrt_capacity(caps.as_mut_ptr(), CAP_MAX as u32) as usize;
-            let heap = caps[..n].iter().find(|c| c.kind == dkrt_sdk::proto::CAPK_HEAP as u32).expect("a HEAP row");
+            let n = crate::package::capacity::dkrt_capacity(
+                pools.as_mut_ptr(),
+                0,
+                dkrt_sdk::proto::POOL_PAGE_MAX as u32,
+            ) as usize;
+            let heap_name = dkrt_sdk::proto::CORE_POOLS[dkrt_sdk::proto::CORE_POOL_HEAP].0;
+            let heap = pools[..n]
+                .iter()
+                .find(|c| c.name == heap_name)
+                .expect("a HEAP row");
             assert_eq!((heap.limit, heap.used, heap.largest), (4000, 3000, 600));
         }
         assert_eq!(fake_links::walks(), 1, "the report walked nothing");
         fake_links::remove();
         crate::boot::info().memory_on_heap = 0;
-        (crate::boot::info().heap_total, crate::boot::info().heap_free, crate::boot::info().heap_largest) = (0, 0, 0);
+        (
+            crate::boot::info().heap_total,
+            crate::boot::info().heap_free,
+            crate::boot::info().heap_largest,
+        ) = (0, 0, 0);
     });
 }
 
 /// The boot's one walk fills the sample (the boot record's heap words), and a heap it finds corrupt is latched for every later report, walked or not.
 #[test]
 fn the_boot_walk_fills_the_sample_and_any_walk_sets_the_latch() {
-    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK
+        .lock_with_package()
+        .unwrap_or_else(|e| e.into_inner());
     let mut profile = crate::platform::profile();
     profile.has_store = false;
     crate::platform::with_profile(profile, || unsafe {
@@ -103,7 +154,10 @@ fn the_boot_walk_fills_the_sample_and_any_walk_sets_the_latch() {
         sample_heap_at_boot();
         assert_eq!(fake_links::walks(), 1);
         let b = crate::boot::info();
-        assert_eq!((b.heap_total, b.heap_free, b.heap_largest), (8000, 5000, 2000));
+        assert_eq!(
+            (b.heap_total, b.heap_free, b.heap_largest),
+            (8000, 5000, 2000)
+        );
         fake_links::set_bad(false);
         let mut h: DkrtHealth = core::mem::zeroed();
         dkrt_health_light(&mut h, false);
@@ -127,7 +181,9 @@ fn the_boot_walk_fills_the_sample_and_any_walk_sets_the_latch() {
 /// A display refresh walks at most twice a second (750 blocks of 1500 a second), counted from the latest walk of anyone, and always when there is no counter.
 #[test]
 fn a_display_refresh_walks_at_most_twice_a_second() {
-    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK
+        .lock_with_package()
+        .unwrap_or_else(|e| e.into_inner());
     let mut profile = crate::platform::profile();
     profile.has_store = false;
     crate::platform::with_profile(profile, || unsafe {
@@ -140,7 +196,11 @@ fn a_display_refresh_walks_at_most_twice_a_second() {
             fake_links::set_clock(Some(now));
             dkrt_heap_refresh();
         }
-        assert_eq!(fake_links::walks(), 1, "less than half a second after the walk");
+        assert_eq!(
+            fake_links::walks(),
+            1,
+            "less than half a second after the walk"
+        );
         fake_links::set_clock(Some(1_750));
         dkrt_heap_refresh();
         assert_eq!(fake_links::walks(), 2, "half a second after it");
@@ -160,6 +220,10 @@ fn a_display_refresh_walks_at_most_twice_a_second() {
         fake_links::remove_clock();
         fake_links::remove();
         heap_sample().clear();
-        (crate::boot::info().heap_total, crate::boot::info().heap_free, crate::boot::info().heap_largest) = (0, 0, 0);
+        (
+            crate::boot::info().heap_total,
+            crate::boot::info().heap_free,
+            crate::boot::info().heap_largest,
+        ) = (0, 0, 0);
     });
 }

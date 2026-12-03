@@ -52,6 +52,11 @@ pub fn len(service: u32, kind: u32) -> Option<u32> {
     services().len(service, kind)
 }
 
+/// Whether the local `kind` of `service` is generic, as the loaded service declares it (`dk_record_add` takes only these); no generic kind is named in the runtime.
+pub fn is_generic(service: u32, kind: u32) -> bool {
+    services().is_generic(service, kind)
+}
+
 #[cfg(test)]
 pub(crate) mod dks_decls;
 #[cfg(test)]

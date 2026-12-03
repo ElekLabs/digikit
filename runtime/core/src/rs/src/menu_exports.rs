@@ -3,7 +3,7 @@
 
 use crate::hooks;
 use crate::state::init_once;
-use dkrt_sdk::{DkrtCap, DkrtFitOut, DkrtLive, DkrtScan};
+use dkrt_sdk::{DkrtFitOut, DkrtLive, DkrtPool, DkrtScan};
 
 /// `dkrt_scan(out, max)`: the `.dkm` files of the store under `modules/` (docs in `abi.toml`).
 #[no_mangle]
@@ -20,16 +20,21 @@ pub unsafe extern "C" fn dkrt_scan_reads() -> u32 {
 
 /// `dkrt_fit(entries, n, ticked, out)`: which modules fit.
 #[no_mangle]
-pub unsafe extern "C" fn dkrt_fit(entries: *const DkrtScan, n: u32, ticked: *const u8, out: *mut DkrtFitOut) -> i32 {
+pub unsafe extern "C" fn dkrt_fit(
+    entries: *const DkrtScan,
+    n: u32,
+    ticked: *const u8,
+    out: *mut DkrtFitOut,
+) -> i32 {
     init_once();
     hooks::fit(entries, n, ticked, out)
 }
 
-/// `dkrt_capacity(out, max)`: the entries of the CAPACITY command.
+/// `dkrt_capacity(out, start, max)`: the pools of the CAPACITY command from number `start`.
 #[no_mangle]
-pub unsafe extern "C" fn dkrt_capacity(out: *mut DkrtCap, max: u32) -> u32 {
+pub unsafe extern "C" fn dkrt_capacity(out: *mut DkrtPool, start: u32, max: u32) -> u32 {
     init_once();
-    hooks::capacity(out, max)
+    hooks::capacity(out, start, max)
 }
 
 /// `dkrt_live(op, path)`: queue a live job from the menu.

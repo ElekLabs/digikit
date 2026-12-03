@@ -6,7 +6,9 @@ use dkrt_sdk::proto::{CMD_MODULES, E_PROTO, E_STATE};
 use dkrt_sdk::{E_BOOT_ONLY, E_CONTRACT, E_NOT_FOUND, OK};
 
 fn locked() -> std::sync::MutexGuard<'static, ()> {
-    crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner())
+    crate::test_lock::LOCK
+        .lock_with_package()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 #[test]
@@ -18,7 +20,7 @@ fn the_package_table_has_every_hook() {
         ("boot.find_providers", t.boot.find_providers.is_none()),
         ("boot.load", t.boot.load.is_none()),
         ("tick.tick", t.tick.tick.is_none()),
-                ("command.flags", t.command.flags.is_none()),
+        ("command.flags", t.command.flags.is_none()),
         ("command.registered", t.command.registered.is_none()),
         ("command.run", t.command.run.is_none()),
         ("command.run_registered", t.command.run_registered.is_none()),
@@ -36,16 +38,26 @@ fn the_package_table_has_every_hook() {
         ("diag.publish_words", t.diag.publish_words.is_none()),
         ("diag.attribute", t.diag.attribute.is_none()),
         ("diag.dsp_area", t.diag.dsp_area.is_none()),
-        ("diag.dsp_stats_owner_gone", t.diag.dsp_stats_owner_gone.is_none()),
+        (
+            "diag.dsp_stats_owner_gone",
+            t.diag.dsp_stats_owner_gone.is_none(),
+        ),
         ("settings.in_init", t.settings.in_init.is_none()),
         ("settings.opened", t.settings.opened.is_none()),
         ("settings.overlay_get", t.settings.overlay_get.is_none()),
         ("settings.overlay_put", t.settings.overlay_put.is_none()),
-        ("settings.overlay_remove", t.settings.overlay_remove.is_none()),
+        (
+            "settings.overlay_remove",
+            t.settings.overlay_remove.is_none(),
+        ),
         ("provider.query", t.provider.query.is_none()),
         ("ui.settings_rows", t.ui.settings_rows.is_none()),
     ];
-    let gone: std::vec::Vec<&str> = missing.iter().filter(|(_, none)| *none).map(|(n, _)| *n).collect();
+    let gone: std::vec::Vec<&str> = missing
+        .iter()
+        .filter(|(_, none)| *none)
+        .map(|(n, _)| *n)
+        .collect();
     assert!(gone.is_empty(), "hooks the package does not give: {gone:?}");
     // two words of the table were removed (E1 step 4: the effect list and the loaded-type check come from the services' `Describe` words and the host); they stay as null words
     assert!(t.module.fx_entry.is_none() && t.module.machine_type_loaded.is_none());
@@ -69,8 +81,14 @@ fn with_no_package_every_hook_has_its_default() {
         assert_eq!(command_flags(CMD_MODULES), None);
         assert!(!command_registered(0x40));
         let mut buf = [0u8; 8];
-        assert_eq!(command_run(CMD_MODULES, 1, buf.as_mut_ptr(), buf.as_ptr(), 0), E_PROTO);
-        assert_eq!(command_run_registered(0x40, 1, buf.as_ptr(), 0, buf.as_mut_ptr()), E_PROTO);
+        assert_eq!(
+            command_run(CMD_MODULES, 1, buf.as_mut_ptr(), buf.as_ptr(), 0),
+            E_PROTO
+        );
+        assert_eq!(
+            command_run_registered(0x40, 1, buf.as_ptr(), 0, buf.as_mut_ptr()),
+            E_PROTO
+        );
         // modules
         assert_eq!(ctx_owner(0x1000), E_CONTRACT);
         assert_eq!(module_extra(0), ModuleExtra::default());
@@ -79,13 +97,42 @@ fn with_no_package_every_hook_has_its_default() {
         // the menu's exports
         assert_eq!(scan(core::ptr::null_mut(), 4), E_NOT_FOUND);
         assert_eq!(scan_reads(), 0);
-        assert_eq!(fit(core::ptr::null(), 0, core::ptr::null(), core::ptr::null_mut()), E_NOT_FOUND);
-        assert_eq!(capacity(core::ptr::null_mut(), 8), 0);
+        assert_eq!(
+            fit(
+                core::ptr::null(),
+                0,
+                core::ptr::null(),
+                core::ptr::null_mut()
+            ),
+            E_NOT_FOUND
+        );
+        assert_eq!(capacity(core::ptr::null_mut(), 0, 8), 0);
         assert_eq!(live(1, core::ptr::null()), E_STATE);
-        let mut state = DkrtLive { phase: 9, result: 9, step: 9, unloaded: 9, op: 9, serial: 9, done_serial: 9, done_result: 9 };
+        let mut state = DkrtLive {
+            phase: 9,
+            result: 9,
+            step: 9,
+            unloaded: 9,
+            op: 9,
+            serial: 9,
+            done_serial: 9,
+            done_result: 9,
+        };
         live_state(&mut state);
-        assert_eq!((state.phase, state.result, state.step, state.unloaded, state.op), (0, OK, 0, 0, 0));
-        assert_eq!((state.serial, state.done_serial, state.done_result), (0, 0, OK));
+        assert_eq!(
+            (
+                state.phase,
+                state.result,
+                state.step,
+                state.unloaded,
+                state.op
+            ),
+            (0, OK, 0, 0, 0)
+        );
+        assert_eq!(
+            (state.serial, state.done_serial, state.done_result),
+            (0, 0, OK)
+        );
         // diagnostics
         watch_diag(&[0; DIAG_WORDS]);
         assert_eq!(watch_attribute(1, 2), None);
@@ -134,11 +181,23 @@ fn the_hang_record_is_written_with_no_package() {
     let _g = locked();
     without_package(|| unsafe {
         let none = crate::watch::hang_site(0, 0, 0);
-        assert_eq!((none.0, none.4), (SITE_NONE, None), "no call pending: no site");
+        assert_eq!(
+            (none.0, none.4),
+            (SITE_NONE, None),
+            "no call pending: no site"
+        );
         let voice = crate::watch::hang_site(0, (5 << 16) | 0x21, 0);
-        assert_eq!((voice.0, voice.2, voice.4), (SITE_VOICE, 5, None), "a voice call was pending: its site and type, no module");
+        assert_eq!(
+            (voice.0, voice.2, voice.4),
+            (SITE_VOICE, 5, None),
+            "a voice call was pending: its site and type, no module"
+        );
         let fx = crate::watch::hang_site((3 << 16) | (2 << 8) | 0x11, 0, 0);
-        assert_eq!((fx.0, fx.1, fx.2, fx.4), (2, 0x11, 3, None), "an effect call was pending: its site, stage and offset, no module");
+        assert_eq!(
+            (fx.0, fx.1, fx.2, fx.4),
+            (2, 0x11, 3, None),
+            "an effect call was pending: its site, stage and offset, no module"
+        );
     });
 }
 
@@ -162,7 +221,10 @@ unsafe extern "C" fn record_rows(menu: *mut u8) {
 }
 
 static RECORDING: PackageHooks = PackageHooks {
-    ui: dkrt_abi::hooks::UiHooks { settings_rows: Some(record_rows), record_name: None },
+    ui: dkrt_abi::hooks::UiHooks {
+        settings_rows: Some(record_rows),
+        record_name: None,
+    },
     ..unsafe { core::mem::zeroed() }
 };
 
@@ -171,7 +233,10 @@ fn with_table<R>(table: &'static PackageHooks, minor: u16, f: impl FnOnce() -> R
     unsafe {
         install(table, minor);
         let r = f();
-        install(&crate::package::hooks::HOOKS, dkrt_abi::resident::RESIDENT_MINOR);
+        install(
+            &crate::package::hooks::HOOKS,
+            dkrt_abi::resident::RESIDENT_MINOR,
+        );
         r
     }
 }
@@ -185,15 +250,29 @@ fn the_settings_rows_hook_reaches_the_package_and_has_a_null_default() {
     let _g = locked();
     unsafe {
         RECORDED.store(0, SeqCst);
-        with_table(&RECORDING, UI_HOOKS_SINCE, || ui_settings_rows(0x1234 as *mut u8));
-        assert_eq!(RECORDED.load(SeqCst), 0x1234, "the package's hook got the menu");
+        with_table(&RECORDING, UI_HOOKS_SINCE, || {
+            ui_settings_rows(0x1234 as *mut u8)
+        });
+        assert_eq!(
+            RECORDED.load(SeqCst),
+            0x1234,
+            "the package's hook got the menu"
+        );
 
         RECORDED.store(0, SeqCst);
-        with_table(&RECORDING, UI_HOOKS_SINCE - 1, || ui_settings_rows(0x1234 as *mut u8));
-        assert_eq!(RECORDED.load(SeqCst), 0, "a package built before the group has no entry to read");
+        with_table(&RECORDING, UI_HOOKS_SINCE - 1, || {
+            ui_settings_rows(0x1234 as *mut u8)
+        });
+        assert_eq!(
+            RECORDED.load(SeqCst),
+            0,
+            "a package built before the group has no entry to read"
+        );
 
         static EMPTY: PackageHooks = unsafe { core::mem::zeroed() };
-        with_table(&EMPTY, UI_HOOKS_SINCE, || ui_settings_rows(0x1234 as *mut u8));
+        with_table(&EMPTY, UI_HOOKS_SINCE, || {
+            ui_settings_rows(0x1234 as *mut u8)
+        });
         assert_eq!(RECORDED.load(SeqCst), 0, "a null entry adds nothing");
 
         without_package(|| ui_settings_rows(0x1234 as *mut u8));
@@ -212,7 +291,10 @@ unsafe extern "C" fn name_of_seven(owner: u32, out: *mut u8) -> i32 {
 }
 
 static NAMING: PackageHooks = PackageHooks {
-    ui: dkrt_abi::hooks::UiHooks { record_name: Some(name_of_seven), ..unsafe { core::mem::zeroed() } },
+    ui: dkrt_abi::hooks::UiHooks {
+        record_name: Some(name_of_seven),
+        ..unsafe { core::mem::zeroed() }
+    },
     ..unsafe { core::mem::zeroed() }
 };
 
@@ -224,16 +306,46 @@ fn the_record_name_hook_reaches_the_package_and_refuses_without_one() {
     let _g = locked();
     unsafe {
         let mut out = [0u8; 32];
-        assert_eq!(with_table(&NAMING, UI_RECORD_NAME_SINCE, || ui_record_name(7, out.as_mut_ptr())), 0);
+        assert_eq!(
+            with_table(&NAMING, UI_RECORD_NAME_SINCE, || ui_record_name(
+                7,
+                out.as_mut_ptr()
+            )),
+            0
+        );
         assert_eq!(out[0], b'x', "the package wrote the name");
-        assert_eq!(with_table(&NAMING, UI_RECORD_NAME_SINCE, || ui_record_name(8, out.as_mut_ptr())), E_NOT_FOUND);
+        assert_eq!(
+            with_table(&NAMING, UI_RECORD_NAME_SINCE, || ui_record_name(
+                8,
+                out.as_mut_ptr()
+            )),
+            E_NOT_FOUND
+        );
 
         out[0] = 0;
-        assert_eq!(with_table(&NAMING, UI_RECORD_NAME_SINCE - 1, || ui_record_name(7, out.as_mut_ptr())), E_NOT_FOUND, "a package built before the entry has none to read");
+        assert_eq!(
+            with_table(&NAMING, UI_RECORD_NAME_SINCE - 1, || ui_record_name(
+                7,
+                out.as_mut_ptr()
+            )),
+            E_NOT_FOUND,
+            "a package built before the entry has none to read"
+        );
         assert_eq!(out[0], 0);
 
         static EMPTY: PackageHooks = unsafe { core::mem::zeroed() };
-        assert_eq!(with_table(&EMPTY, UI_RECORD_NAME_SINCE, || ui_record_name(7, out.as_mut_ptr())), E_NOT_FOUND, "a null entry");
-        assert_eq!(without_package(|| ui_record_name(7, out.as_mut_ptr())), E_NOT_FOUND, "no package");
+        assert_eq!(
+            with_table(&EMPTY, UI_RECORD_NAME_SINCE, || ui_record_name(
+                7,
+                out.as_mut_ptr()
+            )),
+            E_NOT_FOUND,
+            "a null entry"
+        );
+        assert_eq!(
+            without_package(|| ui_record_name(7, out.as_mut_ptr())),
+            E_NOT_FOUND,
+            "no package"
+        );
     }
 }

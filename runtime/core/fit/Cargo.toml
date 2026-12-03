@@ -12,5 +12,3 @@ path = "src/lib.rs"
 dkrt-sdk = { path = "../sdk" }
 dkheader = { path = "../../../packages/dkheader" }
 
-[dev-dependencies]
-serde_json = "1"

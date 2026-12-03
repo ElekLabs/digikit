@@ -65,7 +65,7 @@ impl Collect {
     /// or the error that the commit reports too.
     pub fn add_record(&mut self, service: u32, kind: u32, bytes: *const u8, len: u32) -> i32 {
         let want = match crate::package::handlers::len(service, kind) {
-            Some(l) if is_generic(service, kind) => l,
+            Some(l) if crate::package::handlers::is_generic(service, kind) => l,
             _ => {
                 self.fail(E_FORMAT);
                 return E_FORMAT;
@@ -277,18 +277,6 @@ pub unsafe extern "C" fn dk_service_declare_resource(
 
 pub use dkrt_abi::keys::KeysCopy;
 
-/// Whether `kind` of `service` is a generic kind: a record a module emits with `dk_record_add` (`generic = true` in its `[[service.record]]`).
-fn is_generic(service: u32, kind: u32) -> bool {
-    let mut i = 0;
-    while i < dkrt_sdk::records::GENERIC_KINDS.len() {
-        if dkrt_sdk::records::GENERIC_KINDS[i] == (service, kind) {
-            return true;
-        }
-        i += 1;
-    }
-    false
-}
-
 /// What `init` declared (`dk_service_declare_*`, addresses in the loaded image at `base`) with the entries that are addresses made image offsets, as the header table
 /// has them.
 fn declared_offsets(c: &Collect, keys: &KeysCopy, base: u32) -> Declare {
@@ -440,19 +428,19 @@ pub fn decl_diff(c: &Collect, keys: &KeysCopy, base: u32) -> Option<(u32, u32)> 
 /// A module binds its DSP section to the machines and effects of its keys table: each voice record names a machine key of the
 /// table (`voice_key(i)`), and the section has one effect record for each effect id of the table, in the table's order (`fx_ordinal`).
 pub fn check_dsp_keys(
-    keys: &KeysCopy,
+    (machine_keys, fx_ids): (&[u32], &[u32]),
     nvoice: usize,
     voice_key: impl Fn(usize) -> u32,
     nfx: usize,
 ) -> i32 {
     let mut i = 0;
     while i < nvoice {
-        if !contains(&keys.mk[..keys.nm], voice_key(i)) {
+        if !contains(machine_keys, voice_key(i)) {
             return E_DSP_TYPE;
         }
         i += 1;
     }
-    if nfx != keys.nf {
+    if nfx != fx_ids.len() {
         return E_DECL_ID;
     }
     OK

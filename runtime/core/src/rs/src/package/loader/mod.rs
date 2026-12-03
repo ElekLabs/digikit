@@ -101,7 +101,6 @@ pub use live::{live_check_load, reload_check, retire_index, take_refusal};
 pub(crate) use plan::live_settle_ctx;
 use plan::settle_ctx;
 #[cfg(test)]
-pub(crate) use plan::table_keys;
 #[cfg(test)]
 pub(crate) use plan::test_accept;
 pub use plan::{capture, find_providers, keys_of, reset_plan};
