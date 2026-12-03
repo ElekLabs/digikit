@@ -61,15 +61,15 @@ export default function ProjectSettings(props: {
           const view = valueView(entry.value, entry.valueLength);
           return (
             <li class="pm-setting">
-              <span class="name">
-                <span class="nm">{entry.key}</span>
+              <span class="pm-name">
+                <span class="pm-nm">{entry.key}</span>
               </span>
               <span class="pm-value" classList={{ hex: view.hex }}>
                 {view.text}
                 <Show when={view.truncated}>…</Show>
               </span>
               <Show when={view.truncated}>
-                <span class="size">{entry.valueLength} bytes</span>
+                <span class="pm-size">{entry.valueLength} bytes</span>
               </Show>
             </li>
           );
@@ -78,25 +78,25 @@ export default function ProjectSettings(props: {
       <Switch>
         <Match when={state() === 'loading'}>
           <li class="pm-setting" role="status">
-            <span class="empty">Loading…</span>
+            <span class="pm-empty">Loading…</span>
           </li>
         </Match>
         <Match when={state() === 'missing'}>
           <li class="pm-setting">
-            <span class="empty">The project holds no settings for this module.</span>
+            <span class="pm-empty">The project holds no settings for this module.</span>
           </li>
         </Match>
         <Match when={state() === 'error'}>
           <li class="pm-setting" role="alert">
             <span class="pm-error">{error()}</span>
-            <button type="button" class="mini" onClick={() => void ask(next())}>
+            <button type="button" class="set-btn" onClick={() => void ask(next())}>
               Try again
             </button>
           </li>
         </Match>
         <Match when={next() > 0}>
           <li class="pm-setting">
-            <button type="button" class="act small pm-more" onClick={() => void ask(next())}>
+            <button type="button" class="set-btn pm-more" onClick={() => void ask(next())}>
               More
             </button>
           </li>
