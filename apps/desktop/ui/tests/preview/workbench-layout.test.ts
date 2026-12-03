@@ -303,8 +303,8 @@ describe('settings', () => {
     await p.click('.settings-nav a[href="#settings-symbols"]');
     await p.until("document.querySelector('.settings-page').scrollTop > 200");
     await p.until("document.querySelector('.settings-nav a[aria-current=true]')?.textContent === 'Symbols'");
-    await p.click('.settings-nav a[href="#settings-startup"]');
-    await p.until("document.querySelector('.settings-nav a[aria-current=true]')?.textContent === 'Startup'");
+    await p.click('.settings-nav a[href="#settings-layout"]');
+    await p.until("document.querySelector('.settings-nav a[aria-current=true]')?.textContent === 'Layout'");
     await p.eval("document.querySelector('.settings-page').scrollTo({ top: 0 })");
     await p.until("document.querySelector('.settings-nav a[aria-current=true]')?.textContent === 'Appearance'");
   });

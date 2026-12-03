@@ -1,10 +1,22 @@
 import { expect, test } from 'vitest';
-import { currentSection } from '../src/settings/settings-sections';
+import { activeSection } from '../src/settings/settings-sections';
 
-test('the current section is the last one whose top has passed the reading line', () => {
-  const ids = ['a', 'b', 'c'];
-  expect(currentSection(ids, [20, 300, 600], 48)).toBe('a');
-  expect(currentSection(ids, [-260, 20, 320], 48)).toBe('b');
-  expect(currentSection(ids, [-700, -400, 40], 48)).toBe('c');
-  expect(currentSection(ids, [200, 500, 800], 48)).toBe('a');
+const ids = ['a', 'b', 'c'];
+const state = (scrollTop: number, tops = [0, 300, 600]) => ({
+  tops,
+  scrollTop,
+  viewportHeight: 400,
+  scrollHeight: 1000,
+});
+
+test('the active section is the last one whose heading has passed a line a quarter down the viewport', () => {
+  expect(activeSection(ids, state(0))).toBe('a');
+  expect(activeSection(ids, state(150))).toBe('a');
+  expect(activeSection(ids, state(210))).toBe('b');
+  expect(activeSection(ids, state(510))).toBe('c');
+});
+
+test('at the very bottom the last section is active, even when short sections never reach the line', () => {
+  expect(activeSection(ids, state(600, [0, 700, 850]))).toBe('c');
+  expect(activeSection(ids, state(400, [0, 700, 850]))).toBe('a');
 });

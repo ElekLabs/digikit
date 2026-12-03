@@ -2155,6 +2155,7 @@ const SCENES = [
   // Settings: the section index, one column and the Symbols section with a release whose catalog is optional and missing
   ...[
     ['settings', WIDE, null],
+    ['settings-workspaces', WIDE, '#settings-workspaces'],
     ['settings-symbols', WIDE, '#settings-symbols'],
     ['settings-narrow', [900, 700], null],
     ['settings-narrow-symbols', [900, 700], '#settings-symbols'],

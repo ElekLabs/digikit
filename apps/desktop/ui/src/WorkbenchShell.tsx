@@ -652,7 +652,7 @@ export default function WorkbenchShell(
   const showDefaultModules = () => {
     setPage('settings');
     requestAnimationFrame(() =>
-      document.getElementById('settings-new-workspaces')?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
+      document.getElementById('settings-workspaces')?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
     );
   };
   // The panel toggles of the title bar.

@@ -51,3 +51,15 @@
   padding: var(--sp-3) var(--sp-4);
   background: color-mix(in srgb, var(--set-card-bg) 70%, transparent);
 }
+
+.set-subhead {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4) var(--sp-1);
+  font-size: var(--set-t-desc);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink-3);
+}
+.set-card > .set-subhead + * {
+  border-top: 0;
+}

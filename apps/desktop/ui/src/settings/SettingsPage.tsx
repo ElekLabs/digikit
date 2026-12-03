@@ -7,6 +7,7 @@ import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import DefaultModules from '@digi/workbench-core/ui/firmware/DefaultModules.tsx';
 import SettingRow from '@digi/workbench-core/ui/settings/SettingRow.tsx';
 import SettingsGroup from '@digi/workbench-core/ui/settings/SettingsGroup.tsx';
+import SettingsSubhead from '@digi/workbench-core/ui/settings/SettingsSubhead.tsx';
 import { palettes, themes, type Appearance } from '../appearance';
 import FirmwareSymbols from '../FirmwareSymbols';
 import ImportedFolderSetting from '../ImportedFolderSetting';
@@ -14,7 +15,7 @@ import KeyboardShortcuts from '../KeyboardShortcuts';
 import LayoutSettings from '../LayoutSettings';
 import type { PaneCommandId } from '../view-commands';
 import SettingsNav from './SettingsNav';
-import { currentSection, sectionIds } from './settings-sections';
+import { activeSection, sectionIds } from './settings-sections';
 import './SettingsPage.css';
 
 export interface SettingsPageProps {
@@ -46,8 +47,6 @@ export interface SettingsPageProps {
   };
 }
 
-/** How far below the top of the page a section counts as the one being read. */
-const READING_LINE = 48;
 const SETTLE_MS = 600;
 
 export default function SettingsPage(props: SettingsPageProps) {
@@ -58,9 +57,16 @@ export default function SettingsPage(props: SettingsPageProps) {
   let settle: ReturnType<typeof setTimeout> | undefined;
   const follow = () => {
     if (!page || page.hidden || performance.now() < lockedUntil) return;
-    const top = page.getBoundingClientRect().top;
+    const top = page.getBoundingClientRect().top - page.scrollTop;
     const tops = sectionIds.map((id) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) - top);
-    setCurrent(currentSection(sectionIds, tops, READING_LINE));
+    setCurrent(
+      activeSection(sectionIds, {
+        tops,
+        scrollTop: page.scrollTop,
+        viewportHeight: page.clientHeight,
+        scrollHeight: page.scrollHeight,
+      }),
+    );
   };
   onMount(() => {
     let frame = 0;
@@ -111,8 +117,11 @@ export default function SettingsPage(props: SettingsPageProps) {
               </select>
             </SettingRow>
           </SettingsGroup>
-          <SettingsGroup id="settings-startup" title="Startup">
-            <SettingRow label="Open last firmware at start">
+          <SettingsGroup id="settings-workspaces" title="Workspaces">
+            <SettingRow
+              label="Reopen last workspace at start"
+              description="Opens the workspace you used last. A hardware workspace selects its device."
+            >
               <input
                 type="checkbox"
                 class="set-switch"
@@ -120,8 +129,7 @@ export default function SettingsPage(props: SettingsPageProps) {
                 onChange={(event) => props.startup.chooseLoadOnStart(event.currentTarget.checked)}
               />
             </SettingRow>
-          </SettingsGroup>
-          <SettingsGroup id="settings-new-workspaces" title="New workspaces">
+            <SettingsSubhead>New workspaces</SettingsSubhead>
             <SettingRow label="Restore checkpoint" description="Start new workspaces from their last checkpoint.">
               <input
                 type="checkbox"

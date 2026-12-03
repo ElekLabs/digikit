@@ -1,5 +1,5 @@
 // What the run controls of the title bar say and offer, from the emulator's state: pure, so a test reads the decisions without a DOM.
-// Shortcuts come from shortcuts.ts. Open last firmware at start and the default modules are on the Settings page. Restore checkpoint stays an app preference until the workspace takes it over.
+// Shortcuts come from shortcuts.ts. Reopen last workspace at start and the default modules are on the Settings page. Restore checkpoint stays an app preference until the workspace takes it over.
 import type { MenuItem } from '@digi/workbench-core/ui/menu/menu-item.ts';
 import { formatShortcut } from '@digi/workbench-core/ui/menu/format-shortcut.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
