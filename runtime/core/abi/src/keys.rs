@@ -2,8 +2,6 @@
 //! keys and effect ids (the keys table), and the declarations of a service file.
 use crate::service::Declare;
 use dkheader::MAX_RECORDS;
-// The key groups of the header table (the .dkm format, `dkheader::table`), not record kinds: the core reads the table, whoever uses its keys.
-use dkheader::{KIND_EFFECT, KIND_MACHINE, SERVICE_EFFECT, SERVICE_MACHINE};
 use dkrt_sdk::{E_CONTRACT, E_FORMAT, E_PLAN_FIT};
 
 /// A copy of the keys table (the staged file is overwritten by anything `init` reads from the store).
@@ -12,16 +10,33 @@ pub struct KeysCopy {
     pub machine_rows: u32,
     pub param_rows: u32,
     pub page_rows: u32,
-    pub nm: usize,
-    pub nf: usize,
-    pub mk: [u32; MAX_RECORDS as usize],
-    pub fk: [u32; MAX_RECORDS as usize],
+    /// The key groups of the table, one list per (service, local kind): the core reads the table, whoever uses its keys (`KeysCopy::keys_of`).
+    lists: [KeyList; KeysCopy::LISTS_MAX],
+    nlists: usize,
     /// the KINDS, SLOTS, HOOKS and EXPORTS entries of the table, and the RESOURCES whose limit is `init`'s to give, as `init`'s declarations must repeat them (`decl_matches`)
     pub decl: Declare,
     /// The HOOKS and SLOTS items that are not this device's (set aside by `set_aside_foreign_hooks` and the loader's role check) and the optional hooks the port lacks: a service
     /// declares every hook and fill it has, plain, and the commit leaves out the declarations that the table lists for another device only.
     pub foreign: [Aside; KeysCopy::FOREIGN_MAX],
     pub nforeign: usize,
+}
+
+/// The keys of one group (service, local kind) of the table.
+#[derive(Clone, Copy)]
+struct KeyList {
+    service: u32,
+    kind: u32,
+    n: usize,
+    keys: [u32; MAX_RECORDS as usize],
+}
+
+impl KeyList {
+    const EMPTY: KeyList = KeyList {
+        service: 0,
+        kind: 0,
+        n: 0,
+        keys: [0; MAX_RECORDS as usize],
+    };
 }
 
 /// One item of the table that is left out of the comparison with `init`'s declarations, and why the commit may leave out the declaration of it.
@@ -38,16 +53,77 @@ pub enum Aside {
 impl KeysCopy {
     /// Most items set aside for the comparison. A table with more is refused (`E_PLAN_FIT`), never compared with the part dropped.
     pub const FOREIGN_MAX: usize = 24;
+    /// Most key groups (service, kind) of one table. A table with more is `E_FORMAT`.
+    pub const LISTS_MAX: usize = 4;
+
+    /// The keys of the group (`service`, local `kind`): none when the table has no such group. A service asks for the group of its own kind.
+    pub fn keys_of(&self, service: u32, kind: u32) -> &[u32] {
+        let mut i = 0;
+        while i < self.nlists {
+            let l = &self.lists[i];
+            if l.service == service && l.kind == kind {
+                return &l.keys[..l.n];
+            }
+            i += 1;
+        }
+        &[]
+    }
+
+    /// The keys a DSP section binds to: (keys of the group its voice records name, ids of the group its effect records match). A group is the DSP group by what its service
+    /// declares for the kind (`dsp = "voice"` or `"fx"` in its `[[service.record]]`, read through `services`); the core names no service. The first group of a role counts,
+    /// none gives an empty list.
+    pub fn dsp_role_keys(&self, services: &crate::service::ServiceTable) -> (&[u32], &[u32]) {
+        let (mut voice, mut fx): (&[u32], &[u32]) = (&[], &[]);
+        let (mut have_voice, mut have_fx) = (false, false);
+        for (service, kind, keys) in self.groups() {
+            let role = services.dsp_role(service, kind);
+            if role & dkrt_sdk::records::KIND_DSP_VOICE != 0 && !have_voice {
+                (voice, have_voice) = (keys, true);
+            } else if role & dkrt_sdk::records::KIND_DSP_FX != 0 && !have_fx {
+                (fx, have_fx) = (keys, true);
+            }
+        }
+        (voice, fx)
+    }
+
+    /// Every key group of the table: (service, local kind, keys).
+    pub fn groups(&self) -> impl Iterator<Item = (u32, u32, &[u32])> {
+        self.lists[..self.nlists]
+            .iter()
+            .map(|l| (l.service, l.kind, &l.keys[..l.n]))
+    }
+
+    /// Add `key` to the group (`service`, `kind`), opening it when new. `E_FORMAT` when the table has too many groups or a group has too many keys.
+    pub fn add_key(&mut self, service: u32, kind: u32, key: u32) -> Result<(), i32> {
+        let mut i = 0;
+        while i < self.nlists && !(self.lists[i].service == service && self.lists[i].kind == kind) {
+            i += 1;
+        }
+        if i == self.nlists {
+            if i == KeysCopy::LISTS_MAX {
+                return Err(E_FORMAT);
+            }
+            self.lists[i] = KeyList::EMPTY;
+            self.lists[i].service = service;
+            self.lists[i].kind = kind;
+            self.nlists += 1;
+        }
+        let l = &mut self.lists[i];
+        if l.n >= MAX_RECORDS as usize {
+            return Err(E_FORMAT);
+        }
+        l.keys[l.n] = key;
+        l.n += 1;
+        Ok(())
+    }
 
     pub const fn empty() -> KeysCopy {
         KeysCopy {
             machine_rows: 0,
             param_rows: 0,
             page_rows: 0,
-            nm: 0,
-            nf: 0,
-            mk: [0; MAX_RECORDS as usize],
-            fk: [0; MAX_RECORDS as usize],
+            lists: [KeyList::EMPTY; KeysCopy::LISTS_MAX],
+            nlists: 0,
             decl: Declare::new(),
             foreign: [Aside::Free; KeysCopy::FOREIGN_MAX],
             nforeign: 0,
@@ -138,24 +214,10 @@ impl KeysCopy {
         while let Some(group) = keys.group_ref(g) {
             g += 1;
             let (kind, list) = (group.kind, group.keys);
-            // a kind number is local to its service: the group counts for the machine and effect kinds of their own services only
             let mut j = 0;
             while j < list.len() {
-                let v = list.get(j);
+                k.add_key(group.service, kind, list.get(j))?;
                 j += 1;
-                if group.service == SERVICE_MACHINE && kind == KIND_MACHINE {
-                    if k.nm >= MAX_RECORDS as usize {
-                        return Err(E_FORMAT);
-                    }
-                    k.mk[k.nm] = v;
-                    k.nm += 1;
-                } else if group.service == SERVICE_EFFECT && kind == KIND_EFFECT {
-                    if k.nf >= MAX_RECORDS as usize {
-                        return Err(E_FORMAT);
-                    }
-                    k.fk[k.nf] = v;
-                    k.nf += 1;
-                }
             }
         }
         for tg in [

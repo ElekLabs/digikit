@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { poolHash } from '@digi/dk-session';
 
 /**
  * The pure part of the offline oracles over a .dkm (no patchkit): the DSP relocation, a second implementation of the loader's. dkm.ts adds
@@ -7,10 +8,25 @@ import fs from 'node:fs';
 const L2_BYTE_BASE = 0x2000_0000;
 const L2_SW_BASE = 0x00b8_0000;
 
+export type NeedsJson = {
+  file_size: number;
+  ARENA: number;
+  ARENA_XFER: number;
+  DSP_AREA: number;
+  DSP_ALIGN: number;
+  claims: { owner: number; pool: number; units: number }[];
+};
+
+/** The units a file claims of the pool `<owner>.<name>` (`machines.voice_rows`, `fx.slots`), 0 when it lists none. */
+export function claimedUnits(n: Pick<NeedsJson, 'claims'>, id: string): number {
+  const [owner, pool] = [poolHash(id.slice(0, id.indexOf('.'))), poolHash(id.slice(id.indexOf('.') + 1))];
+  return n.claims.filter((c) => c.owner === owner && c.pool === pool).reduce((sum, c) => sum + c.units, 0);
+}
+
 export interface FxExpectations {
   image_hex: string;
   row: number[];
-  needs: Record<string, number>;
+  needs: NeedsJson;
 }
 
 export interface ModuleRange {
@@ -85,7 +101,7 @@ export const GAIN_PAGE_DEFAULTS = [0x3f000000];
 export function fxExpectationsWith(
   file: string,
   base: number,
-  needs: Record<string, number>,
+  needs: NeedsJson,
   pageDefaults = GAIN_PAGE_DEFAULTS,
 ): FxExpectations {
   const sec = parseDspSection(fs.readFileSync(file));

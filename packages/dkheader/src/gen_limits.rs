@@ -198,6 +198,14 @@ pub const FXF_NOMASTER: u32 = 2;
 /// Effect flags: its default route is the send bus.
 pub const FXF_DEFAULT_SEND: u32 = 4;
 
+/// The flag in the length word of a `KINDS_<SERVICE>` pair, of the service's `KINDS` item and of its declaration: the kind is generic, a record a module emits with `dk_record_add` (`generic = true` in its `[[service.record]]`). The runtime reads it from the service; it names no generic kind.
+pub const KIND_GENERIC: u32 = 0x80000000;
+/// The flag in the length word of a kind pair: the records of the kind carry the DSP voices of a module's DSP section, which bind to the keys of this kind (`dsp = "voice"`). The runtime reads it from the service; it names no service.
+pub const KIND_DSP_VOICE: u32 = 0x40000000;
+/// The flag in the length word of a kind pair: the DSP section has one effect record for each key of this kind (`dsp = "fx"`).
+pub const KIND_DSP_FX: u32 = 0x20000000;
+/// Every flag of a kind's length word; the length is the rest.
+pub const KIND_FLAGS: u32 = KIND_GENERIC | KIND_DSP_VOICE | KIND_DSP_FX;
 /// The kind `effect` of the service `fx`: a number local to the service.
 pub const KIND_EFFECT: u32 = 1;
 /// The `name_hash` of the service that owns `KIND_EFFECT`: a record head and a `KEYS` group name it with the kind.
@@ -208,6 +216,11 @@ pub const KIND_LFO_SHAPE: u32 = 1;
 /// The `name_hash` of the service that owns `KIND_LFO_SHAPE`: a record head and a `KEYS` group name it with the kind.
 pub const SERVICE_LFO_SHAPE: u32 = 0x5768d068;
 pub const LEN_LFO_SHAPE: u32 = 0x50;
+/// The kind `local_count_item` of the service `local-count`: a number local to the service.
+pub const KIND_LOCAL_COUNT_ITEM: u32 = 1;
+/// The `name_hash` of the service that owns `KIND_LOCAL_COUNT_ITEM`: a record head and a `KEYS` group name it with the kind.
+pub const SERVICE_LOCAL_COUNT_ITEM: u32 = 0x01930f86;
+pub const LEN_LOCAL_COUNT_ITEM: u32 = 0xc;
 /// The kind `param` of the service `machines`: a number local to the service.
 pub const KIND_PARAM: u32 = 1;
 /// The `name_hash` of the service that owns `KIND_PARAM`: a record head and a `KEYS` group name it with the kind.
@@ -244,9 +257,10 @@ pub const KIND_SHORTCUT: u32 = 1;
 pub const SERVICE_SHORTCUT: u32 = 0xcc015000;
 pub const LEN_SHORTCUT: u32 = 0x44;
 /// Every record kind, by service and number: (local kind, record length with its header, owning service).
-pub const KINDS: [(u32, u32, &str); 9] = [
+pub const KINDS: [(u32, u32, &str); 10] = [
     (KIND_EFFECT, LEN_EFFECT, "fx"),
     (KIND_LFO_SHAPE, LEN_LFO_SHAPE, "lfo"),
+    (KIND_LOCAL_COUNT_ITEM, LEN_LOCAL_COUNT_ITEM, "local-count"),
     (KIND_PARAM, LEN_PARAM, "machines"),
     (KIND_MACHINE, LEN_MACHINE, "machines"),
     (KIND_PAGE, LEN_PAGE, "machines"),
@@ -256,35 +270,40 @@ pub const KINDS: [(u32, u32, &str); 9] = [
     (KIND_SHORTCUT, LEN_SHORTCUT, "shortcuts"),
 ];
 /// What one record of a kind claims: (local kind, `name_hash` of the owning service, `name_hash` of the pool, units). The packer sums them over the records of a module.
-pub const KIND_CLAIMS: [(u32, u32, u32, u32); 7] = [
+pub const KIND_CLAIMS: [(u32, u32, u32, u32); 8] = [
     (KIND_EFFECT, 0x4d22c733, 0x3cfec826, 1),
     (KIND_LFO_SHAPE, 0x5768d068, 0xb04f20cf, 1),
+    (KIND_LOCAL_COUNT_ITEM, 0x01930f86, 0x59ffbb85, 1),
     (KIND_PARAM, 0x55408fa7, 0x37b31182, 1),
     (KIND_MACHINE, 0x55408fa7, 0xffe0c49a, 1),
     (KIND_MACHINE, 0x55408fa7, 0x05fd1bd7, 1),
     (KIND_PAGE, 0x55408fa7, 0x2fce9006, 1),
     (KIND_SHORTCUT, 0xcc015000, 0x1b1cc8c3, 1),
 ];
-/// The kinds of the `machines` service: (kind, record length).
+/// The kinds of the `machines` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
 pub const KINDS_MACHINES: [(u32, u32); 6] = [
     (KIND_PARAM, LEN_PARAM),
-    (KIND_MACHINE, LEN_MACHINE),
+    (KIND_MACHINE, LEN_MACHINE | KIND_DSP_VOICE),
     (KIND_PAGE, LEN_PAGE),
     (KIND_ACTION, LEN_ACTION),
     (KIND_NATIVE_PAGE, LEN_NATIVE_PAGE),
     (KIND_NATIVE_PAGE_V2, LEN_NATIVE_PAGE_V2),
 ];
-/// The kinds of the `fx` service: (kind, record length).
+/// The kinds of the `fx` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
 pub const KINDS_FX: [(u32, u32); 1] = [
-    (KIND_EFFECT, LEN_EFFECT),
+    (KIND_EFFECT, LEN_EFFECT | KIND_DSP_FX),
 ];
-/// The kinds of the `lfo` service: (kind, record length).
+/// The kinds of the `lfo` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
 pub const KINDS_LFO: [(u32, u32); 1] = [
-    (KIND_LFO_SHAPE, LEN_LFO_SHAPE),
+    (KIND_LFO_SHAPE, LEN_LFO_SHAPE | KIND_GENERIC),
 ];
-/// The kinds of the `shortcuts` service: (kind, record length).
+/// The kinds of the `shortcuts` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
 pub const KINDS_SHORTCUTS: [(u32, u32); 1] = [
     (KIND_SHORTCUT, LEN_SHORTCUT),
+];
+/// The kinds of the `local-count` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
+pub const KINDS_LOCAL_COUNT: [(u32, u32); 1] = [
+    (KIND_LOCAL_COUNT_ITEM, LEN_LOCAL_COUNT_ITEM | KIND_GENERIC),
 ];
 /// The services of `[handle] services` that are in the runtime image (not the ones a `.dks` provides): the names a module's `NEEDS` meets without a provider (hashed by `dkheader::name_hash`).
 pub const HANDLE_SERVICES: [&str; 6] = [
@@ -296,9 +315,10 @@ pub const HANDLE_SERVICES: [&str; 6] = [
     "sdhc_large",
 ];
 /// The kind names (the `name` of each `[[service.record]]`) with the owning service and the local number: the `kind` of a `[[record]]` of a module.toml.
-pub const KIND_NAMES: [(&str, u32, u32); 9] = [
+pub const KIND_NAMES: [(&str, u32, u32); 10] = [
     ("effect", SERVICE_EFFECT, KIND_EFFECT),
     ("lfo_shape", SERVICE_LFO_SHAPE, KIND_LFO_SHAPE),
+    ("local_count_item", SERVICE_LOCAL_COUNT_ITEM, KIND_LOCAL_COUNT_ITEM),
     ("param", SERVICE_PARAM, KIND_PARAM),
     ("machine", SERVICE_MACHINE, KIND_MACHINE),
     ("page", SERVICE_PAGE, KIND_PAGE),
@@ -307,9 +327,15 @@ pub const KIND_NAMES: [(&str, u32, u32); 9] = [
     ("native_page_v2", SERVICE_NATIVE_PAGE_V2, KIND_NATIVE_PAGE_V2),
     ("shortcut", SERVICE_SHORTCUT, KIND_SHORTCUT),
 ];
+/// The kinds a DSP section binds to: (owning service, local kind, `KIND_DSP_VOICE` or `KIND_DSP_FX`).
+pub const DSP_KINDS: [(u32, u32, u32); 2] = [
+    (SERVICE_EFFECT, KIND_EFFECT, KIND_DSP_FX),
+    (SERVICE_MACHINE, KIND_MACHINE, KIND_DSP_VOICE),
+];
 /// The kinds a module emits with `dk_record_add`: (owning service, local kind).
-pub const GENERIC_KINDS: [(u32, u32); 1] = [
+pub const GENERIC_KINDS: [(u32, u32); 2] = [
     (SERVICE_LFO_SHAPE, KIND_LFO_SHAPE),
+    (SERVICE_LOCAL_COUNT_ITEM, KIND_LOCAL_COUNT_ITEM),
 ];
 pub const RES_MACHINE_ROWS: u32 = 1;
 /// The pool `machines.types` that `MACHINE_ROWS` claims in header table version 4: (`name_hash` of the owner, of the pool name).
@@ -329,14 +355,22 @@ pub const POOL_DSP_COST_VOICE: (u32, u32) = (0x55408fa7, 0x339de593);
 pub const RES_DSP_COST_FX: u32 = 6;
 /// The pool `fx.cost` that `DSP_COST_FX` claims in header table version 4: (`name_hash` of the owner, of the pool name).
 pub const POOL_DSP_COST_FX: (u32, u32) = (0x4d22c733, 0xe85c3338);
+pub const RES_VOICE_ROWS: u32 = 7;
+/// The pool `machines.voice_rows` that `VOICE_ROWS` claims in header table version 4: (`name_hash` of the owner, of the pool name).
+pub const POOL_VOICE_ROWS: (u32, u32) = (0x55408fa7, 0x05fd1bd7);
+pub const RES_FX_SLOTS: u32 = 8;
+/// The pool `fx.slots` that `FX_SLOTS` claims in header table version 4: (`name_hash` of the owner, of the pool name).
+pub const POOL_FX_SLOTS: (u32, u32) = (0x4d22c733, 0x3cfec826);
 /// The resources of a module's `uses` in the order of their ids: (id, name).
-pub const RESOURCES: [(u32, &str); 6] = [
+pub const RESOURCES: [(u32, &str); 8] = [
     (RES_MACHINE_ROWS, "machine_rows"),
     (RES_PARAM_ROWS, "param_rows"),
     (RES_PAGE_ROWS, "page_rows"),
     (RES_RECORD_BYTES, "record_bytes"),
     (RES_DSP_COST_VOICE, "dsp_cost_voice"),
     (RES_DSP_COST_FX, "dsp_cost_fx"),
+    (RES_VOICE_ROWS, "voice_rows"),
+    (RES_FX_SLOTS, "fx_slots"),
 ];
 
 /// The `[fx]` contract of sdk/sdk.toml (the numbers of <dk/gen/fx_consts.h>).

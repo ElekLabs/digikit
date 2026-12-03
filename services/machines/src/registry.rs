@@ -32,30 +32,6 @@ pub fn param_first<C: CoreApi>(core: &C) -> u32 {
     }
 }
 
-/// The reserved machine, parameter and page rows as (rows the registry has, rows in use); (0, 0) without a registry (for CAPACITY).
-pub(crate) unsafe fn counts<C: CoreApi>(core: &C, s: &RegState) -> [(u32, u32); 3] {
-    let inf = dkrt_svc_rows::rows_info(core);
-    if inf.is_null() {
-        return [(0, 0); 3];
-    }
-    let used = |o: &[u8]| {
-        let mut n = 0;
-        let mut k = 0;
-        while k < o.len() {
-            if o[k] != 0 {
-                n += 1;
-            }
-            k += 1;
-        }
-        n
-    };
-    [
-        (iw(inf, w::M_DYN_N), used(&mach_owners(core, &s.types))),
-        (iw(inf, w::P_DYN_N), s.params.used(core)),
-        (iw(inf, w::PG_DYN_N), used(&s.page_owner)),
-    ]
-}
-
 pub(crate) const KNOB_PARAM: u32 = 0x8000_0000;
 pub(crate) const MAX_MACH: usize = limits::MACHINE_ROWS;
 pub(crate) const MAX_PARAM: usize = limits::PARAM_ROWS;

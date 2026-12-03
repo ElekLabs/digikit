@@ -416,9 +416,6 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
                 .vacate(dkrt_abi::package::PackageId(owner.wrapping_sub(1)), false);
         }
     }
-    unsafe fn cap(&self, core: &FakeCore, kind: u8) -> Option<(u32, u32)> {
-        self.handle().cap(cptr(core), kind)
-    }
     unsafe fn attribute(&self, core: &FakeCore, site: u32, id: u32) -> Option<usize> {
         self.handle().attribute(cptr(core), site, id)
     }

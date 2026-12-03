@@ -157,7 +157,7 @@ impl ProviderHandle {
         self.instance
     }
 
-    /// The record kinds the service owns: (kind, whole record length). None without a records part.
+    /// The record kinds the service owns: (kind, whole record length, with `KIND_GENERIC` set for a generic kind). None without a records part.
     ///
     /// # Safety
     /// The handle's tables are valid.
@@ -225,7 +225,10 @@ impl ProviderHandle {
             return OK;
         };
         match r.kinds().iter().find(|k| k.0 == kind) {
-            Some(&(_, len)) => (r.apply)(self.instance, core, kind, body, len.saturating_sub(8), c),
+            Some(&(_, len)) => {
+                let len = len & !dkrt_sdk::records::KIND_FLAGS;
+                (r.apply)(self.instance, core, kind, body, len.saturating_sub(8), c)
+            }
             None => OK,
         }
     }
@@ -340,11 +343,6 @@ impl ProviderHandle {
 
     // ---- the describe part
 
-    pub unsafe fn cap(&self, core: *const c_void, kind: u8) -> Option<(u32, u32)> {
-        let d = self.describe.as_ref()?;
-        let mut lu = [0u32; 2];
-        (d.cap)(self.instance, core, kind, lu.as_mut_ptr()).then_some((lu[0], lu[1]))
-    }
     pub unsafe fn table_check(&self, core: *const c_void, used: u32, out: &mut TableFault) -> u32 {
         match self.describe.as_ref() {
             Some(d) => (d.table_check)(self.instance, core, used, out),

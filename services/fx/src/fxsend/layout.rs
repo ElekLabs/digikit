@@ -6,7 +6,7 @@ pub(super) const ROUTE_SEND: u8 = dkheader::page::DK_ROUTE_SEND as u8;
 pub(super) use dkheader::{FXF_DEFAULT_SEND, FXF_NOMASTER, FXF_SEND};
 
 /// Cells of the send page the image can have at most (`[limits.max] send_slots`).
-pub const SEND_MAX: usize = dkrt_sdk::proto::CAPMAX_SEND_SLOTS as usize;
+pub const SEND_MAX: usize = dkrt_sdk::proto::MAX_SEND_SLOTS as usize;
 pub(super) const TRACKS: usize = 16;
 /// UI-loop passes the loader counter must be still before the amounts are written back.
 pub(super) const SETTLE: u32 = 4;

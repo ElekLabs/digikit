@@ -105,7 +105,7 @@ fn const_suffix(id: &str) -> String {
 }
 
 /// `build/gen/module_ids.h` of one module, or None when its `module.toml` has no `[[machine]]`, `[[fx]]` and `[[record]]`. The machine and effect values are the
-/// positions of the ids in the `[[machine]]` and `[[fx]]` lists, which are the rows of the keys table; a record's value is its key.
+/// positions of the ids in the `[[machine]]` and `[[fx]]` lists, which are the rows of the keys table; a record's value is its key, and its service, kind and length follow it.
 pub fn module_ids(lib: &Library, module: &str) -> Result<Option<GenFile>> {
     let m = lib
         .get(module)
@@ -131,6 +131,17 @@ pub fn module_ids(lib: &Library, module: &str) -> Result<Option<GenFile>> {
     for r in &man.records {
         let key = crate::register::record_key(module, &r.id);
         t += &format!("#define DK_KEY_{} 0x{key:08x}u\n", const_suffix(&r.id));
+        // the service, the local kind and the whole length of the record's kind, for `dk_record_add` (the kinds of the SDK's services are also in `dk/gen/records.h`; a test service's are not)
+        if let Some((_, service, kind)) = dkheader::KIND_NAMES.iter().find(|k| k.0 == r.kind) {
+            let len = dkheader::KINDS
+                .iter()
+                .find(|k| k.0 == *kind && dkheader::name_hash(k.2) == *service)
+                .map_or(0, |k| k.1);
+            let id = const_suffix(&r.id);
+            t += &format!(
+                "#define DK_RECORD_{id}_SERVICE 0x{service:08x}u\n#define DK_RECORD_{id}_KIND {kind}u\n#define DK_RECORD_{id}_LEN {len}u\n"
+            );
+        }
     }
     Ok(Some(("build/gen/module_ids.h".to_string(), t)))
 }

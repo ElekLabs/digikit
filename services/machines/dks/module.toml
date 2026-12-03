@@ -31,6 +31,7 @@ claims = { param_rows = 1 }
 name = "machine"
 kind = 2
 len = 0x6c
+dsp = "voice"
 claims = { types = 1, voice_rows = 1 }
 
 [[service.record]]
@@ -56,6 +57,7 @@ len = 0x98
 
 [[service.resource]]
 name = "types"          # run-time machine types (registry machine rows)
+title = "machine types"
 limit = "profile:machine_type_rows"
 limit_kind = "budget"
 label = "MACH"
@@ -63,6 +65,7 @@ unit = "types"
 
 [[service.resource]]
 name = "param_rows"     # parameter rows core/rows reserves for the machines (the rows of the platform table machine_param_rows)
+title = "machine parameter rows"
 limit = "table:machine_param_rows"
 limit_kind = "budget"
 label = "PARM"
@@ -70,6 +73,7 @@ unit = "rows"
 
 [[service.resource]]
 name = "page_rows"      # page rows core/rows reserves (the rows of the platform table page_rows; a device without the table has none)
+title = "machine page rows"
 limit = "table:page_rows"
 limit_kind = "budget"
 label = "PAGE"
@@ -77,6 +81,7 @@ unit = "rows"
 
 [[service.resource]]
 name = "voice_rows"     # DSP voice rows
+title = "DSP voice rows"
 limit = "profile:machine_rows"
 limit_kind = "budget"
 label = "VOIC"
@@ -84,6 +89,7 @@ unit = "rows"
 
 [[service.resource]]
 name = "voice_cost"     # DSP instructions per block of one voice: the largest of the machines counts for every voice
+title = "machine DSP load"
 aggregate = "max"
 scale = "profile:dsp_voices"
 draws_from = "core.dsp_cost"

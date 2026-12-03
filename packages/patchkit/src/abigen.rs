@@ -204,8 +204,10 @@ fn layouts(abi: &Abi, sizes: &BTreeMap<String, usize>) -> Result<Vec<Layout>> {
             ));
         }
         for d in &s.derive {
-            if d != "Clone" && d != "Copy" {
-                return Err(err!("{SOURCE}: {what}: derive {d:?} is Clone or Copy"));
+            if !["Clone", "Copy", "Debug", "PartialEq", "Eq"].contains(&d.as_str()) {
+                return Err(err!(
+                    "{SOURCE}: {what}: derive {d:?} is not Clone, Copy, Debug, PartialEq or Eq"
+                ));
             }
         }
         known.insert(s.name.clone(), (off, align));
@@ -553,9 +555,28 @@ fn c_header(abi: &Abi, lays: &[Layout], fns: &[(&FnToml, Sig)], inputs: &AbiInpu
         let d = format!("#define DKRT_STATE_{n} {code}");
         let _ = writeln!(s, "{d:<40} /* {} */", c_text(text));
     }
-    s.push_str("\n/* CAPACITY kinds (DkrtCap.kind), from [capacity.kinds] of sdk/sdk.toml. */\n");
-    for (n, k) in &inputs.kinds {
-        let _ = writeln!(s, "#define DKRT_CAPK_{n} {k}");
+    s.push_str("\n/* Limit kinds (DkrtPool.limit_kind): why a pool's limit is what it is. */\n");
+    for (n, k) in [("FORMAT", 0), ("PHYSICAL", 1), ("BUDGET", 2), ("SLOTS", 3)] {
+        let _ = writeln!(s, "#define DKRT_LIMIT_{n} {k}");
+    }
+    let _ = writeln!(
+        s,
+        "\n/* The owner hash of the core pools (DkrtPool.owner, DkrtClaim.owner). */\n#define DKRT_OWNER_CORE {:#010x}u",
+        dkheader::name_hash("core")
+    );
+    s.push_str("\n/* Core pools (core.<name>, [[core_pool]] of sdk/sdk.toml): the name hash that DkrtPool.name carries. */\n");
+    for (n, _, _, _) in &inputs.core_pools {
+        let _ = writeln!(
+            s,
+            "#define DKRT_POOL_{} {:#010x}u",
+            n.to_uppercase(),
+            dkheader::name_hash(n)
+        );
+    }
+    s.push_str("\n/* The pools a module's claims name ([records.resources]): the owner and pool name hashes of DkrtClaim. */\n");
+    for (n, owner, pool) in &inputs.uses_pools {
+        let _ = writeln!(s, "#define DKRT_USES_{n}_OWNER {owner:#010x}u");
+        let _ = writeln!(s, "#define DKRT_USES_{n}_POOL {pool:#010x}u");
     }
     s.push('\n');
     for l in lays {

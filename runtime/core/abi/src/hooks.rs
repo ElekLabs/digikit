@@ -7,7 +7,7 @@
 //!
 //! The table is not part of the service ABI (`SVC_ABI`): a service never sees it.
 
-use dkrt_sdk::{DkrtCap, DkrtFitOut, DkrtFx, DkrtLive, DkrtModuleHeader, DkrtScan};
+use dkrt_sdk::{DkrtFitOut, DkrtFx, DkrtLive, DkrtModuleHeader, DkrtPool, DkrtScan};
 
 /// `CommandHooks::flags` answer for a command the package does not own.
 pub const CMD_NONE: u32 = u32::MAX;
@@ -123,7 +123,7 @@ pub struct MenuHooks {
             out: *mut DkrtFitOut,
         ) -> i32,
     >,
-    pub capacity: Option<unsafe extern "C" fn(out: *mut DkrtCap, max: u32) -> u32>,
+    pub capacity: Option<unsafe extern "C" fn(out: *mut DkrtPool, start: u32, max: u32) -> u32>,
     pub live: Option<unsafe extern "C" fn(op: u32, path: *const u8) -> i32>,
     pub live_state: Option<unsafe extern "C" fn(out: *mut DkrtLive)>,
 }

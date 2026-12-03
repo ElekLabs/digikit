@@ -7,11 +7,9 @@ use core::ffi::c_void;
 /// The newest version of the describe part the core knows.
 pub const DESCRIBE_NEWEST: u16 = 1;
 
-/// The describe part, version 1 (tag `PART_DESCRIBE`): capacity counts, the check of the service's tables and the words of a consumer for diagnostics.
+/// The describe part, version 1 (tag `PART_DESCRIBE`): the check of the service's tables and the words of a consumer for diagnostics.
 #[repr(C)]
 pub struct DescribeV1 {
-    /// `out` points at two words: limit, used.
-    pub cap: unsafe extern "C" fn(*mut c_void, *const c_void, u8, *mut u32) -> bool,
     pub table_check: unsafe extern "C" fn(*mut c_void, *const c_void, u32, *mut TableFault) -> u32,
     /// The core, the consumer's owner id, then `cap` words at `out`: the count of words written. It never enters the owner (`Describe::describe` has no object): it runs in any task.
     pub describe: unsafe extern "C" fn(*const c_void, u8, *mut u32, u32) -> u32,
@@ -30,26 +28,9 @@ impl DescribeV1 {
     pub const fn of_in<P: Provider<C> + Describe<C>, C: CoreApi + 'static, G: Enter<P>>(
     ) -> DescribeV1 {
         DescribeV1 {
-            cap: cap::<C, P, G>,
             table_check: table_check::<C, P, G>,
             describe: describe::<C, P, G>,
         }
-    }
-}
-
-unsafe extern "C" fn cap<C: CoreApi, P: Provider<C> + Describe<C>, G: Enter<P>>(
-    inst: *mut c_void,
-    core: *const c_void,
-    kind: u8,
-    out: *mut u32,
-) -> bool {
-    match G::enter(inst, None, |p: &mut P| p.cap(&*(core as *const C), kind)) {
-        Some((l, u)) => {
-            *out = l;
-            *out.add(1) = u;
-            true
-        }
-        None => false,
     }
 }
 

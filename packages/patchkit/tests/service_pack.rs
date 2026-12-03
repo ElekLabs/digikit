@@ -283,7 +283,7 @@ fn lfo_packs_to_a_dks_that_owns_lfo_shape_and_its_users_need_it() {
     // the kind and its handler (the glue declares init as the handler of every kind)
     assert!(k.kinds().eq([dkheader::KindDecl {
         kind: dkheader::KIND_LFO_SHAPE,
-        len: dkheader::LEN_LFO_SHAPE,
+        len: dkheader::LEN_LFO_SHAPE | dkheader::KIND_GENERIC,
         entry: dkm.init.unwrap(),
     }]));
     // the ABI word: set, and the value the runtime object carries (`dkrt_abi::SVC_ABI` of the ColdFire build, which the INFO reply reports)
@@ -324,7 +324,7 @@ fn fx_packs_to_a_dks_that_owns_effect_and_takes_nine_hooks_by_entry() {
     );
     assert!(k.kinds().eq([dkheader::KindDecl {
         kind: dkheader::KIND_EFFECT,
-        len: dkheader::LEN_EFFECT,
+        len: dkheader::LEN_EFFECT | dkheader::KIND_DSP_FX,
         entry: dkm.init.unwrap(),
     }]));
     // the nine hooks of the effect pages, each by the offset of its entry in the image (the port file of the firmware lists the sites before the service is loaded)

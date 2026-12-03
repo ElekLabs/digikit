@@ -24,9 +24,7 @@ pub const LIVE_LOAD: u32 = 1;
 pub const LIVE_UNLOAD: u32 = 2;
 /// dkrt_live op: replace the loaded content module that came from a store path by the file now at that path.
 pub const LIVE_RELOAD: u32 = 3;
-/// Room for the entries a caller of dkrt_capacity gives (the runtime has 18 kinds; new kinds are appended).
-pub const CAP_MAX: usize = 32;
-/// Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (CAP_MAX).
+/// Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (POOL_PAGE_MAX).
 pub const POOL_MAX: usize = 64;
 /// Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value.
 pub const CLAIM_MAX: usize = 128;
@@ -134,9 +132,11 @@ pub const DIAG_MAGIC: u32 = 0x44494147;
 pub const STORE_LEASES: usize = 24;
 /// Entries of a dkrt_scan and rows of a dkrt_fit.
 pub const SCAN_MAX: usize = 32;
+/// Claims of one DkrtScan entry (the most a file may list: NEED_CLAIMS of dkheader).
+pub const SCAN_CLAIMS: usize = 8;
 /// DkrtScan.flags: the file's header does not refuse this runtime or device (a file that is not a .dkm or cannot be read passes: the runtime names the reason at boot).
 pub const SCAN_COMPAT: u32 = 1;
-/// DkrtScan.flags: the need_* fields are valid (a readable .dkm of this format).
+/// DkrtScan.flags: the need_* fields and the claims are valid (a readable .dkm of this format).
 pub const SCAN_NEEDS: u32 = 2;
 /// DkrtScan.flags: the runtime has the file loaded in this boot.
 pub const SCAN_LOADED: u32 = 4;
@@ -265,21 +265,40 @@ const _: () = assert!(offset_of!(DkrtStatus, dsp_size) == 52, "DkrtStatus.dsp_si
 const _: () = assert!(offset_of!(DkrtStatus, dsp_free) == 56, "DkrtStatus.dsp_free");
 const _: () = assert!(offset_of!(DkrtStatus, dsp_largest) == 60, "DkrtStatus.dsp_largest");
 
-/// One entry of dkrt_capacity (the CAPACITY command's entries; kind is a CAPK_* number). largest is 0 where a largest piece has no meaning. The layout only grows at the end.
+/// One pool of dkrt_capacity (the CAPACITY command's entries): owner and name are name hashes (the service or `core`, and the pool), limits and used units are in the pool's unit, largest is 0 where a largest piece has no meaning, limit_kind is a DKRT_LIMIT_* number (why the limit is what it is) and label the 4 characters the menu shows (zero bytes: no row). The layout only grows at the end.
 #[repr(C)]
-#[derive(Clone, Copy)]
-pub struct DkrtCap {
-    /// CAPK_*
-    pub kind: u32,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DkrtPool {
+    pub owner: u32,
+    pub name: u32,
     pub limit: u32,
     pub used: u32,
     pub largest: u32,
+    /// DKRT_LIMIT_*
+    pub limit_kind: u32,
+    pub label: [u8; 4],
 }
-const _: () = assert!(size_of::<DkrtCap>() == 16, "DkrtCap size");
-const _: () = assert!(offset_of!(DkrtCap, kind) == 0, "DkrtCap.kind");
-const _: () = assert!(offset_of!(DkrtCap, limit) == 4, "DkrtCap.limit");
-const _: () = assert!(offset_of!(DkrtCap, used) == 8, "DkrtCap.used");
-const _: () = assert!(offset_of!(DkrtCap, largest) == 12, "DkrtCap.largest");
+const _: () = assert!(size_of::<DkrtPool>() == 28, "DkrtPool size");
+const _: () = assert!(offset_of!(DkrtPool, owner) == 0, "DkrtPool.owner");
+const _: () = assert!(offset_of!(DkrtPool, name) == 4, "DkrtPool.name");
+const _: () = assert!(offset_of!(DkrtPool, limit) == 8, "DkrtPool.limit");
+const _: () = assert!(offset_of!(DkrtPool, used) == 12, "DkrtPool.used");
+const _: () = assert!(offset_of!(DkrtPool, largest) == 16, "DkrtPool.largest");
+const _: () = assert!(offset_of!(DkrtPool, limit_kind) == 20, "DkrtPool.limit_kind");
+const _: () = assert!(offset_of!(DkrtPool, label) == 24, "DkrtPool.label");
+
+/// One claim of a module on a pool: the pool's owner and name hashes and the units the module takes. The owner is the service or `core`; a claim on the rows of a shared platform table has the owner `table` and the table's name hash.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct DkrtClaim {
+    pub owner: u32,
+    pub name: u32,
+    pub units: u32,
+}
+const _: () = assert!(size_of::<DkrtClaim>() == 12, "DkrtClaim size");
+const _: () = assert!(offset_of!(DkrtClaim, owner) == 0, "DkrtClaim.owner");
+const _: () = assert!(offset_of!(DkrtClaim, name) == 4, "DkrtClaim.name");
+const _: () = assert!(offset_of!(DkrtClaim, units) == 8, "DkrtClaim.units");
 
 /// The per-device data object `dkrt_dev` (the device files' facts, written by `patchkit gen` as the `gas-dkdv` kind of core/runtime's module.toml and placed in cf.expansion with the runtime). The runtime and the services read their facts from it; nothing in them names a device. The layout only grows at the end.
 #[repr(C)]
@@ -719,7 +738,7 @@ pub struct DkrtModuleHeader {
 const _: () = assert!(size_of::<DkrtModuleHeader>() == 4, "DkrtModuleHeader size");
 const _: () = assert!(offset_of!(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
 
-/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields are valid when SCAN_NEEDS is set.
+/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields and the claims are valid when SCAN_NEEDS is set.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DkrtScan {
@@ -740,17 +759,12 @@ pub struct DkrtScan {
     /// DSP area bytes: image, bss and voice states (0: no DSP section)
     pub need_dsp_area: u32,
     pub need_dsp_align: u32,
-    pub need_machine_rows: u32,
-    pub need_voice_rows: u32,
-    pub need_param_rows: u32,
-    pub need_page_rows: u32,
-    pub need_fx_slots: u32,
-    /// the module's DSP cost of one voice, instructions per block (header table, USES; 0: none)
-    pub need_dsp_cost_voice: u32,
-    /// the module's DSP cost of its effects, instructions per block (0: none)
-    pub need_dsp_cost_fx: u32,
+    /// valid entries of claims
+    pub claims_n: u32,
+    /// the module's claims on counted pools (its USES, the voice and effect rows of its DSP section)
+    pub claims: [DkrtClaim; SCAN_CLAIMS],
 }
-const _: () = assert!(size_of::<DkrtScan>() == 124, "DkrtScan size");
+const _: () = assert!(size_of::<DkrtScan>() == 196, "DkrtScan size");
 const _: () = assert!(offset_of!(DkrtScan, path) == 0, "DkrtScan.path");
 const _: () = assert!(offset_of!(DkrtScan, first) == 64, "DkrtScan.first");
 const _: () = assert!(offset_of!(DkrtScan, size) == 68, "DkrtScan.size");
@@ -760,20 +774,16 @@ const _: () = assert!(offset_of!(DkrtScan, need_arena) == 80, "DkrtScan.need_are
 const _: () = assert!(offset_of!(DkrtScan, need_arena_xfer) == 84, "DkrtScan.need_arena_xfer");
 const _: () = assert!(offset_of!(DkrtScan, need_dsp_area) == 88, "DkrtScan.need_dsp_area");
 const _: () = assert!(offset_of!(DkrtScan, need_dsp_align) == 92, "DkrtScan.need_dsp_align");
-const _: () = assert!(offset_of!(DkrtScan, need_machine_rows) == 96, "DkrtScan.need_machine_rows");
-const _: () = assert!(offset_of!(DkrtScan, need_voice_rows) == 100, "DkrtScan.need_voice_rows");
-const _: () = assert!(offset_of!(DkrtScan, need_param_rows) == 104, "DkrtScan.need_param_rows");
-const _: () = assert!(offset_of!(DkrtScan, need_page_rows) == 108, "DkrtScan.need_page_rows");
-const _: () = assert!(offset_of!(DkrtScan, need_fx_slots) == 112, "DkrtScan.need_fx_slots");
-const _: () = assert!(offset_of!(DkrtScan, need_dsp_cost_voice) == 116, "DkrtScan.need_dsp_cost_voice");
-const _: () = assert!(offset_of!(DkrtScan, need_dsp_cost_fx) == 120, "DkrtScan.need_dsp_cost_fx");
+const _: () = assert!(offset_of!(DkrtScan, claims_n) == 96, "DkrtScan.claims_n");
+const _: () = assert!(offset_of!(DkrtScan, claims) == 100, "DkrtScan.claims");
 
-/// The fit verdict of one DkrtScan entry. wont is 1 when the module does not fit next to the ticked ones; then short_* is the first short resource (a CAPK_* kind, what the module needs and what is free) and the texts say it. mem is the memory the module takes (arena and DSP area) as text.
+/// The fit verdict of one DkrtScan entry. wont is 1 when the module does not fit next to the ticked ones; then short_* is the first short pool (its owner and name hashes, what the module needs and what is free) and the texts say it. mem is the memory the module takes (arena and DSP area) as text.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DkrtFitRow {
     pub wont: u32,
-    pub short_kind: u32,
+    pub short_owner: u32,
+    pub short_name: u32,
     pub short_need: u32,
     pub short_free: u32,
     /// upper case, for a popup: DSP 400K > 254K FREE
@@ -783,14 +793,15 @@ pub struct DkrtFitRow {
     /// <1K, 259K, 1.2M; empty without SCAN_NEEDS
     pub mem: [u8; FIT_MEM],
 }
-const _: () = assert!(size_of::<DkrtFitRow>() == 96, "DkrtFitRow size");
+const _: () = assert!(size_of::<DkrtFitRow>() == 100, "DkrtFitRow size");
 const _: () = assert!(offset_of!(DkrtFitRow, wont) == 0, "DkrtFitRow.wont");
-const _: () = assert!(offset_of!(DkrtFitRow, short_kind) == 4, "DkrtFitRow.short_kind");
-const _: () = assert!(offset_of!(DkrtFitRow, short_need) == 8, "DkrtFitRow.short_need");
-const _: () = assert!(offset_of!(DkrtFitRow, short_free) == 12, "DkrtFitRow.short_free");
-const _: () = assert!(offset_of!(DkrtFitRow, reason) == 16, "DkrtFitRow.reason");
-const _: () = assert!(offset_of!(DkrtFitRow, brief) == 56, "DkrtFitRow.brief");
-const _: () = assert!(offset_of!(DkrtFitRow, mem) == 88, "DkrtFitRow.mem");
+const _: () = assert!(offset_of!(DkrtFitRow, short_owner) == 4, "DkrtFitRow.short_owner");
+const _: () = assert!(offset_of!(DkrtFitRow, short_name) == 8, "DkrtFitRow.short_name");
+const _: () = assert!(offset_of!(DkrtFitRow, short_need) == 12, "DkrtFitRow.short_need");
+const _: () = assert!(offset_of!(DkrtFitRow, short_free) == 16, "DkrtFitRow.short_free");
+const _: () = assert!(offset_of!(DkrtFitRow, reason) == 20, "DkrtFitRow.reason");
+const _: () = assert!(offset_of!(DkrtFitRow, brief) == 60, "DkrtFitRow.brief");
+const _: () = assert!(offset_of!(DkrtFitRow, mem) == 92, "DkrtFitRow.mem");
 
 /// dkrt_fit result: one row per entry and the load line of the ticked set.
 #[repr(C)]
@@ -801,7 +812,7 @@ pub struct DkrtFitOut {
     pub line: [u8; FIT_LINE],
     pub rows: [DkrtFitRow; SCAN_MAX],
 }
-const _: () = assert!(size_of::<DkrtFitOut>() == 3100, "DkrtFitOut size");
+const _: () = assert!(size_of::<DkrtFitOut>() == 3228, "DkrtFitOut size");
 const _: () = assert!(offset_of!(DkrtFitOut, count) == 0, "DkrtFitOut.count");
 const _: () = assert!(offset_of!(DkrtFitOut, line) == 4, "DkrtFitOut.line");
 const _: () = assert!(offset_of!(DkrtFitOut, rows) == 28, "DkrtFitOut.rows");
@@ -838,8 +849,8 @@ pub mod sig {
     /// Walk the firmware heap again for a display (the MEMORY page, the CAPACITY command) so that the HEAP row of dkrt_capacity shows a current sample: at most twice a second (a walk less than half a second old is kept). dkrt_capacity itself never walks. UI or mailbox task.
     pub type dkrt_heap_refresh = unsafe extern "C" fn();
 
-    /// The CAPACITY command's entries (limit, used, largest per resource); how many were written, at most max.
-    pub type dkrt_capacity = unsafe extern "C" fn(out: *mut DkrtCap, max: u32) -> u32;
+    /// The CAPACITY command's pools from number start (limit, used, largest, limit kind and label per pool), at most max into out: how many were written. A caller that wants every pool asks again from start + n until it gets 0.
+    pub type dkrt_capacity = unsafe extern "C" fn(out: *mut DkrtPool, start: u32, max: u32) -> u32;
 
     /// DSP blocks since boot (a 1500 Hz clock); 0 without core/health.
     pub type dkrt_blocks = unsafe extern "C" fn() -> u32;
@@ -916,7 +927,7 @@ pub mod sig {
     /// The sector reads the last dkrt_scan made to read the needs (the cost of opening a list of modules).
     pub type dkrt_scan_reads = unsafe extern "C" fn() -> u32;
 
-    /// Which modules fit. The ticked set loads at the next boot into an empty runtime: start from the limits (nothing used) and take in the ticked entries (ticked[i] != 0) in list order; a ticked one that does not fit is flagged and not taken. Then each unticked entry is checked against what the ticked ones leave. An entry without SCAN_COMPAT or without SCAN_NEEDS has no verdict (wont 0). n is at most SCAN_MAX. OK.
+    /// Which modules fit. The ticked set loads at the next boot into an empty runtime: start from the limits (nothing used) and take in the ticked entries (ticked[i] != 0) in list order; a ticked one that does not fit is flagged and not taken. Then each unticked entry is checked against what the ticked ones leave. An entry without SCAN_COMPAT or without SCAN_NEEDS has no verdict (wont 0). n is at most SCAN_MAX. OK, or E_PLAN_FIT when the pools the entries claim do not fit the working set (no partial verdict).
     pub type dkrt_fit = unsafe extern "C" fn(entries: *const DkrtScan, n: u32, ticked: *const u8, out: *mut DkrtFitOut) -> i32;
 
     /// Adapter to runtime: queue a job on the background worker (owner 0). step is the address of i32 step(u8 *ctx), run in the worker task: it returns 1 to be called again, 0 when finished, or a negative error. done is the address of void done(u8 *ctx, i32 status) (or 0), called once in the UI task with the final status, or -80 after a cancel. Returns a job id > 0, E_BUSY when the queue is full or E_CONTRACT for a null step.

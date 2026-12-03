@@ -28,6 +28,7 @@ claims = { shapes = 1 }
 
 [[service.resource]]
 name = "shapes"         # LFO wave numbers: the rows of the platform table `lfo_waves` that `core/lfo-table` adds (`[limits] lfo_waves`); the number is saved in projects and kits
+title = "LFO shapes"
 limit = "table:lfo_waves"
 limit_kind = "format"   # the wave number is saved in projects and kits
 label = "LFO"

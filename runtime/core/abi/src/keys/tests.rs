@@ -97,8 +97,14 @@ fn the_machine_and_effect_keys_are_those_of_the_groups_of_the_service_that_owns_
         ..Table::default()
     });
     let k = KeysCopy::from_bytes(&b).unwrap();
-    assert_eq!(&k.mk[..k.nm], [0x11, 0x22]);
-    assert_eq!(&k.fk[..k.nf], [0x33]);
+    assert_eq!(
+        k.keys_of(dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE),
+        [0x11, 0x22]
+    );
+    assert_eq!(
+        k.keys_of(dkheader::SERVICE_EFFECT, dkheader::KIND_EFFECT),
+        [0x33]
+    );
     let mut out = [0u32; 8];
     assert_eq!(
         keys_of(

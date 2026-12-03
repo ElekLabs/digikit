@@ -123,13 +123,16 @@ def test_the_inferred_needs_are_one_effect_slot_and_the_state_in_the_range(packe
     _, out = packed
     b = out.read_bytes()
     n = dkneeds.needs_of(b)
-    assert n["FX_SLOTS"] == 1
-    assert (n["MACHINE_ROWS"], n["VOICE_ROWS"], n["PARAM_ROWS"], n["PAGE_ROWS"]) == (
-        0,
-        0,
-        0,
-        0,
-    )
+    assert dkneeds.claim_of(n, "fx.slots") == 1
+    assert [
+        dkneeds.claim_of(n, p)
+        for p in (
+            "machines.types",
+            "machines.voice_rows",
+            "machines.param_rows",
+            "machines.page_rows",
+        )
+    ] == [0, 0, 0, 0]
     sec = pk_dkrt_machine.parse_dsp_section(b)
     # image, bss and the state (4 bytes -> 8) rounded to the 64-byte granule: the packer's `range_len` and the file's needs agree
     want = (len(sec["image"]) + sec["bss"] + 7) & ~7
@@ -142,14 +145,20 @@ def test_the_fit_rule_counts_the_effect_slots_of_the_device(packed):
     n = dkneeds.needs_of(out.read_bytes())
     slots = pk_device.limits("dt2").fx_slots
     assert slots == 3  # the Digitakt II profile: three run-time effects
-    caps = {"FX_SLOTS": {"limit": slots, "used": 0, "largest": 0}}
-    assert dkneeds.fit(caps, [n])["each"][0] is None
-    caps["FX_SLOTS"]["used"] = slots
-    short = dkneeds.fit(caps, [n])["each"][0]
-    assert (short["resource"], short["need"], short["free"]) == ("FX_SLOTS", 1, 0)
+    pools = dkneeds.with_catalogue([dkneeds.pool("fx.slots", slots, 0, slots)])
+    assert dkneeds.fit(pools, [n])["each"][0] is None
+    pools = dkneeds.with_catalogue([dkneeds.pool("fx.slots", slots, slots, 0)])
+    short = dkneeds.fit(pools, [n])["each"][0]
+    fx_owner, fx_name = dkneeds.split_id("fx.slots")
+    assert (short["owner"], short["pool"], short["need"], short["free"]) == (
+        fx_owner,
+        fx_name,
+        1,
+        0,
+    )
     assert short["describe"] == "effect slots 1 needed, 0 free"
     assert short["text"] == "FX 1 > 0 FREE"
-    # (a set of four effects stops at the fourth: the "sets" vectors of runtime/core/vectors/fit-vectors.json, tested in runtime/core/fit)
+    # (a set of effects stops at the first that finds no slot: `a_set_loads_its_modules_in_turn`, tested in runtime/core/fit)
 
 
 def test_the_effect_packs_for_the_digitone_too(packed, tmp_path):

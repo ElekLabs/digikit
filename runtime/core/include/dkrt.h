@@ -29,9 +29,7 @@
 #define DKRT_LIVE_UNLOAD 2
 /* dkrt_live op: replace the loaded content module that came from a store path by the file now at that path. */
 #define DKRT_LIVE_RELOAD 3
-/* Room for the entries a caller of dkrt_capacity gives (the runtime has 18 kinds; new kinds are appended). */
-#define DKRT_CAP_MAX 32
-/* Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (CAP_MAX). */
+/* Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (POOL_PAGE_MAX). */
 #define DKRT_POOL_MAX 64
 /* Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value. */
 #define DKRT_CLAIM_MAX 128
@@ -139,9 +137,11 @@
 #define DKRT_STORE_LEASES 24
 /* Entries of a dkrt_scan and rows of a dkrt_fit. */
 #define DKRT_SCAN_MAX 32
+/* Claims of one DkrtScan entry (the most a file may list: NEED_CLAIMS of dkheader). */
+#define DKRT_SCAN_CLAIMS 8
 /* DkrtScan.flags: the file's header does not refuse this runtime or device (a file that is not a .dkm or cannot be read passes: the runtime names the reason at boot). */
 #define DKRT_SCAN_COMPAT 1
-/* DkrtScan.flags: the need_* fields are valid (a readable .dkm of this format). */
+/* DkrtScan.flags: the need_* fields and the claims are valid (a readable .dkm of this format). */
 #define DKRT_SCAN_NEEDS 2
 /* DkrtScan.flags: the runtime has the file loaded in this boot. */
 #define DKRT_SCAN_LOADED 4
@@ -288,25 +288,45 @@
 #define DKRT_STATE_SKIPPED 7             /* not loaded on purpose: this boot is in safe mode */
 #define DKRT_STATE_UNLOADED 8            /* taken down at run time by an unload (it can be loaded again) */
 
-/* CAPACITY kinds (DkrtCap.kind), from [capacity.kinds] of sdk/sdk.toml. */
-#define DKRT_CAPK_MODULES 1
-#define DKRT_CAPK_SELECTION 2
-#define DKRT_CAPK_ARENA 3
-#define DKRT_CAPK_STAGE 4
-#define DKRT_CAPK_DSP_AREA 5
-#define DKRT_CAPK_MACHINE_ROWS 6
-#define DKRT_CAPK_VOICE_ROWS 7
-#define DKRT_CAPK_PARAM_ROWS 8
-#define DKRT_CAPK_PAGE_ROWS 9
-#define DKRT_CAPK_FX_SLOTS 10
-#define DKRT_CAPK_MAP_ENTRIES 11
-#define DKRT_CAPK_STORE 12
-#define DKRT_CAPK_SETTINGS 13
-#define DKRT_CAPK_SEND_SLOTS 14
-#define DKRT_CAPK_DSP_COST 15
-#define DKRT_CAPK_DSP_VOICES 16
-#define DKRT_CAPK_PACKAGE 17
-#define DKRT_CAPK_HEAP 18
+/* Limit kinds (DkrtPool.limit_kind): why a pool's limit is what it is. */
+#define DKRT_LIMIT_FORMAT 0
+#define DKRT_LIMIT_PHYSICAL 1
+#define DKRT_LIMIT_BUDGET 2
+#define DKRT_LIMIT_SLOTS 3
+
+/* The owner hash of the core pools (DkrtPool.owner, DkrtClaim.owner). */
+#define DKRT_OWNER_CORE 0xdd5e607eu
+
+/* Core pools (core.<name>, [[core_pool]] of sdk/sdk.toml): the name hash that DkrtPool.name carries. */
+#define DKRT_POOL_MODULES 0x5e3126aau
+#define DKRT_POOL_SELECTION 0x4364e615u
+#define DKRT_POOL_ARENA 0x65bba5e8u
+#define DKRT_POOL_STAGE 0x885a9a2du
+#define DKRT_POOL_DSP_AREA 0xb6f9ab7cu
+#define DKRT_POOL_DSP_COST 0xaf9953a0u
+#define DKRT_POOL_STORE 0xc7e7bc2eu
+#define DKRT_POOL_SETTINGS 0x68067b08u
+#define DKRT_POOL_PACKAGE 0x913b2bfbu
+#define DKRT_POOL_HEAP 0x266938dfu
+#define DKRT_POOL_MAP_ENTRIES 0xadb4db72u
+
+/* The pools a module's claims name ([records.resources]): the owner and pool name hashes of DkrtClaim. */
+#define DKRT_USES_DSP_COST_FX_OWNER 0x4d22c733u
+#define DKRT_USES_DSP_COST_FX_POOL 0xe85c3338u
+#define DKRT_USES_DSP_COST_VOICE_OWNER 0x55408fa7u
+#define DKRT_USES_DSP_COST_VOICE_POOL 0x339de593u
+#define DKRT_USES_FX_SLOTS_OWNER 0x4d22c733u
+#define DKRT_USES_FX_SLOTS_POOL 0x3cfec826u
+#define DKRT_USES_MACHINE_ROWS_OWNER 0x55408fa7u
+#define DKRT_USES_MACHINE_ROWS_POOL 0xffe0c49au
+#define DKRT_USES_PAGE_ROWS_OWNER 0x55408fa7u
+#define DKRT_USES_PAGE_ROWS_POOL 0x2fce9006u
+#define DKRT_USES_PARAM_ROWS_OWNER 0x55408fa7u
+#define DKRT_USES_PARAM_ROWS_POOL 0x37b31182u
+#define DKRT_USES_RECORD_BYTES_OWNER 0xdd5e607eu
+#define DKRT_USES_RECORD_BYTES_POOL 0x65bba5e8u
+#define DKRT_USES_VOICE_ROWS_OWNER 0x55408fa7u
+#define DKRT_USES_VOICE_ROWS_POOL 0x05fd1bd7u
 
 /* dkrt_status result. The caller owns the memory; the layout only grows at the end. */
 typedef struct DkrtStatus {
@@ -328,13 +348,23 @@ typedef struct DkrtStatus {
     uint32_t dsp_largest;                        /* the largest free range */
 } DkrtStatus;
 
-/* One entry of dkrt_capacity (the CAPACITY command's entries; kind is a CAPK_* number). largest is 0 where a largest piece has no meaning. The layout only grows at the end. */
-typedef struct DkrtCap {
-    uint32_t kind;                               /* CAPK_* */
+/* One pool of dkrt_capacity (the CAPACITY command's entries): owner and name are name hashes (the service or `core`, and the pool), limits and used units are in the pool's unit, largest is 0 where a largest piece has no meaning, limit_kind is a DKRT_LIMIT_* number (why the limit is what it is) and label the 4 characters the menu shows (zero bytes: no row). The layout only grows at the end. */
+typedef struct DkrtPool {
+    uint32_t owner;
+    uint32_t name;
     uint32_t limit;
     uint32_t used;
     uint32_t largest;
-} DkrtCap;
+    uint32_t limit_kind;                         /* DKRT_LIMIT_* */
+    uint8_t label[4];
+} DkrtPool;
+
+/* One claim of a module on a pool: the pool's owner and name hashes and the units the module takes. The owner is the service or `core`; a claim on the rows of a shared platform table has the owner `table` and the table's name hash. */
+typedef struct DkrtClaim {
+    uint32_t owner;
+    uint32_t name;
+    uint32_t units;
+} DkrtClaim;
 
 /* The per-device data object `dkrt_dev` (the device files' facts, written by `patchkit gen` as the `gas-dkdv` kind of core/runtime's module.toml and placed in cf.expansion with the runtime). The runtime and the services read their facts from it; nothing in them names a device. The layout only grows at the end. */
 typedef struct DkrtDevice {
@@ -510,7 +540,7 @@ typedef struct DkrtModuleHeader {
     uint32_t version;                            /* the module's version, major << 16 | minor << 8 | patch */
 } DkrtModuleHeader;
 
-/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields are valid when SCAN_NEEDS is set. */
+/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields and the claims are valid when SCAN_NEEDS is set. */
 typedef struct DkrtScan {
     uint8_t path[64];                            /* store path, NUL-terminated, for example modules/dyn-demo.dkm */
     uint32_t first;                              /* first sector (relative to the store) */
@@ -521,19 +551,15 @@ typedef struct DkrtScan {
     uint32_t need_arena_xfer;                    /* the arena block of the relocated DSP image, held while it is sent (0: no DSP section) */
     uint32_t need_dsp_area;                      /* DSP area bytes: image, bss and voice states (0: no DSP section) */
     uint32_t need_dsp_align;
-    uint32_t need_machine_rows;
-    uint32_t need_voice_rows;
-    uint32_t need_param_rows;
-    uint32_t need_page_rows;
-    uint32_t need_fx_slots;
-    uint32_t need_dsp_cost_voice;                /* the module's DSP cost of one voice, instructions per block (header table, USES; 0: none) */
-    uint32_t need_dsp_cost_fx;                   /* the module's DSP cost of its effects, instructions per block (0: none) */
+    uint32_t claims_n;                           /* valid entries of claims */
+    DkrtClaim claims[DKRT_SCAN_CLAIMS];          /* the module's claims on counted pools (its USES, the voice and effect rows of its DSP section) */
 } DkrtScan;
 
-/* The fit verdict of one DkrtScan entry. wont is 1 when the module does not fit next to the ticked ones; then short_* is the first short resource (a CAPK_* kind, what the module needs and what is free) and the texts say it. mem is the memory the module takes (arena and DSP area) as text. */
+/* The fit verdict of one DkrtScan entry. wont is 1 when the module does not fit next to the ticked ones; then short_* is the first short pool (its owner and name hashes, what the module needs and what is free) and the texts say it. mem is the memory the module takes (arena and DSP area) as text. */
 typedef struct DkrtFitRow {
     uint32_t wont;
-    uint32_t short_kind;
+    uint32_t short_owner;
+    uint32_t short_name;
     uint32_t short_need;
     uint32_t short_free;
     uint8_t reason[DKRT_FIT_REASON];             /* upper case, for a popup: DSP 400K > 254K FREE */
@@ -565,11 +591,18 @@ _Static_assert(offsetof(DkrtStatus, state) == 48, "DkrtStatus.state");
 _Static_assert(offsetof(DkrtStatus, dsp_size) == 52, "DkrtStatus.dsp_size");
 _Static_assert(offsetof(DkrtStatus, dsp_free) == 56, "DkrtStatus.dsp_free");
 _Static_assert(offsetof(DkrtStatus, dsp_largest) == 60, "DkrtStatus.dsp_largest");
-_Static_assert(sizeof(DkrtCap) == 16, "DkrtCap size");
-_Static_assert(offsetof(DkrtCap, kind) == 0, "DkrtCap.kind");
-_Static_assert(offsetof(DkrtCap, limit) == 4, "DkrtCap.limit");
-_Static_assert(offsetof(DkrtCap, used) == 8, "DkrtCap.used");
-_Static_assert(offsetof(DkrtCap, largest) == 12, "DkrtCap.largest");
+_Static_assert(sizeof(DkrtPool) == 28, "DkrtPool size");
+_Static_assert(offsetof(DkrtPool, owner) == 0, "DkrtPool.owner");
+_Static_assert(offsetof(DkrtPool, name) == 4, "DkrtPool.name");
+_Static_assert(offsetof(DkrtPool, limit) == 8, "DkrtPool.limit");
+_Static_assert(offsetof(DkrtPool, used) == 12, "DkrtPool.used");
+_Static_assert(offsetof(DkrtPool, largest) == 16, "DkrtPool.largest");
+_Static_assert(offsetof(DkrtPool, limit_kind) == 20, "DkrtPool.limit_kind");
+_Static_assert(offsetof(DkrtPool, label) == 24, "DkrtPool.label");
+_Static_assert(sizeof(DkrtClaim) == 12, "DkrtClaim size");
+_Static_assert(offsetof(DkrtClaim, owner) == 0, "DkrtClaim.owner");
+_Static_assert(offsetof(DkrtClaim, name) == 4, "DkrtClaim.name");
+_Static_assert(offsetof(DkrtClaim, units) == 8, "DkrtClaim.units");
 _Static_assert(sizeof(DkrtDevice) == 336, "DkrtDevice size");
 _Static_assert(offsetof(DkrtDevice, magic) == 0, "DkrtDevice.magic");
 _Static_assert(offsetof(DkrtDevice, version) == 4, "DkrtDevice.version");
@@ -711,7 +744,7 @@ _Static_assert(offsetof(DkrtDiag, fault_rows) == 72, "DkrtDiag.fault_rows");
 _Static_assert(offsetof(DkrtDiag, fault_text) == 76, "DkrtDiag.fault_text");
 _Static_assert(sizeof(DkrtModuleHeader) == 4, "DkrtModuleHeader size");
 _Static_assert(offsetof(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
-_Static_assert(sizeof(DkrtScan) == 124, "DkrtScan size");
+_Static_assert(sizeof(DkrtScan) == 196, "DkrtScan size");
 _Static_assert(offsetof(DkrtScan, path) == 0, "DkrtScan.path");
 _Static_assert(offsetof(DkrtScan, first) == 64, "DkrtScan.first");
 _Static_assert(offsetof(DkrtScan, size) == 68, "DkrtScan.size");
@@ -721,22 +754,18 @@ _Static_assert(offsetof(DkrtScan, need_arena) == 80, "DkrtScan.need_arena");
 _Static_assert(offsetof(DkrtScan, need_arena_xfer) == 84, "DkrtScan.need_arena_xfer");
 _Static_assert(offsetof(DkrtScan, need_dsp_area) == 88, "DkrtScan.need_dsp_area");
 _Static_assert(offsetof(DkrtScan, need_dsp_align) == 92, "DkrtScan.need_dsp_align");
-_Static_assert(offsetof(DkrtScan, need_machine_rows) == 96, "DkrtScan.need_machine_rows");
-_Static_assert(offsetof(DkrtScan, need_voice_rows) == 100, "DkrtScan.need_voice_rows");
-_Static_assert(offsetof(DkrtScan, need_param_rows) == 104, "DkrtScan.need_param_rows");
-_Static_assert(offsetof(DkrtScan, need_page_rows) == 108, "DkrtScan.need_page_rows");
-_Static_assert(offsetof(DkrtScan, need_fx_slots) == 112, "DkrtScan.need_fx_slots");
-_Static_assert(offsetof(DkrtScan, need_dsp_cost_voice) == 116, "DkrtScan.need_dsp_cost_voice");
-_Static_assert(offsetof(DkrtScan, need_dsp_cost_fx) == 120, "DkrtScan.need_dsp_cost_fx");
-_Static_assert(sizeof(DkrtFitRow) == 96, "DkrtFitRow size");
+_Static_assert(offsetof(DkrtScan, claims_n) == 96, "DkrtScan.claims_n");
+_Static_assert(offsetof(DkrtScan, claims) == 100, "DkrtScan.claims");
+_Static_assert(sizeof(DkrtFitRow) == 100, "DkrtFitRow size");
 _Static_assert(offsetof(DkrtFitRow, wont) == 0, "DkrtFitRow.wont");
-_Static_assert(offsetof(DkrtFitRow, short_kind) == 4, "DkrtFitRow.short_kind");
-_Static_assert(offsetof(DkrtFitRow, short_need) == 8, "DkrtFitRow.short_need");
-_Static_assert(offsetof(DkrtFitRow, short_free) == 12, "DkrtFitRow.short_free");
-_Static_assert(offsetof(DkrtFitRow, reason) == 16, "DkrtFitRow.reason");
-_Static_assert(offsetof(DkrtFitRow, brief) == 56, "DkrtFitRow.brief");
-_Static_assert(offsetof(DkrtFitRow, mem) == 88, "DkrtFitRow.mem");
-_Static_assert(sizeof(DkrtFitOut) == 3100, "DkrtFitOut size");
+_Static_assert(offsetof(DkrtFitRow, short_owner) == 4, "DkrtFitRow.short_owner");
+_Static_assert(offsetof(DkrtFitRow, short_name) == 8, "DkrtFitRow.short_name");
+_Static_assert(offsetof(DkrtFitRow, short_need) == 12, "DkrtFitRow.short_need");
+_Static_assert(offsetof(DkrtFitRow, short_free) == 16, "DkrtFitRow.short_free");
+_Static_assert(offsetof(DkrtFitRow, reason) == 20, "DkrtFitRow.reason");
+_Static_assert(offsetof(DkrtFitRow, brief) == 60, "DkrtFitRow.brief");
+_Static_assert(offsetof(DkrtFitRow, mem) == 92, "DkrtFitRow.mem");
+_Static_assert(sizeof(DkrtFitOut) == 3228, "DkrtFitOut size");
 _Static_assert(offsetof(DkrtFitOut, count) == 0, "DkrtFitOut.count");
 _Static_assert(offsetof(DkrtFitOut, line) == 4, "DkrtFitOut.line");
 _Static_assert(offsetof(DkrtFitOut, rows) == 28, "DkrtFitOut.rows");
@@ -770,8 +799,8 @@ void dkrt_health(DkrtHealth *out);
 /* Walk the firmware heap again for a display (the MEMORY page, the CAPACITY command) so that the HEAP row of dkrt_capacity shows a current sample: at most twice a second (a walk less than half a second old is kept). dkrt_capacity itself never walks. UI or mailbox task. */
 void dkrt_heap_refresh(void);
 
-/* The CAPACITY command's entries (limit, used, largest per resource); how many were written, at most max. */
-uint32_t dkrt_capacity(DkrtCap *out, uint32_t max);
+/* The CAPACITY command's pools from number start (limit, used, largest, limit kind and label per pool), at most max into out: how many were written. A caller that wants every pool asks again from start + n until it gets 0. */
+uint32_t dkrt_capacity(DkrtPool *out, uint32_t start, uint32_t max);
 
 /* DSP blocks since boot (a 1500 Hz clock); 0 without core/health. */
 uint32_t dkrt_blocks(void);
@@ -848,7 +877,7 @@ int32_t dkrt_scan(DkrtScan *out, uint32_t max);
 /* The sector reads the last dkrt_scan made to read the needs (the cost of opening a list of modules). */
 uint32_t dkrt_scan_reads(void);
 
-/* Which modules fit. The ticked set loads at the next boot into an empty runtime: start from the limits (nothing used) and take in the ticked entries (ticked[i] != 0) in list order; a ticked one that does not fit is flagged and not taken. Then each unticked entry is checked against what the ticked ones leave. An entry without SCAN_COMPAT or without SCAN_NEEDS has no verdict (wont 0). n is at most SCAN_MAX. OK. */
+/* Which modules fit. The ticked set loads at the next boot into an empty runtime: start from the limits (nothing used) and take in the ticked entries (ticked[i] != 0) in list order; a ticked one that does not fit is flagged and not taken. Then each unticked entry is checked against what the ticked ones leave. An entry without SCAN_COMPAT or without SCAN_NEEDS has no verdict (wont 0). n is at most SCAN_MAX. OK, or E_PLAN_FIT when the pools the entries claim do not fit the working set (no partial verdict). */
 int32_t dkrt_fit(const DkrtScan *entries, uint32_t n, const uint8_t *ticked, DkrtFitOut *out);
 
 /* Adapter to runtime: queue a job on the background worker (owner 0). step is the address of i32 step(u8 *ctx), run in the worker task: it returns 1 to be called again, 0 when finished, or a negative error. done is the address of void done(u8 *ctx, i32 status) (or 0), called once in the UI task with the final status, or -80 after a cancel. Returns a job id > 0, E_BUSY when the queue is full or E_CONTRACT for a null step. */

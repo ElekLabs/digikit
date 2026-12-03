@@ -95,7 +95,7 @@ pub fn abi_boundaries(root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Record kinds that no service has a rule for, as `(kind number, owner)`: add the owner to `record_rules::owner_rule`.
+/// Record kinds that no service has a rule for, as `(kind number, owner)`: a service that owns a kind has a `records::validate` and `patchkit gen` writes its rule.
 #[cfg(all(feature = "record-rules", not(target_arch = "wasm32")))]
 pub fn record_owners() -> Result<()> {
     let missing = crate::record_rules::unruled_kinds();
@@ -107,7 +107,7 @@ pub fn record_owners() -> Result<()> {
         missing
             .iter()
             .map(|(kind, owner)| format!(
-                "{kind} (owner {owner:?}): add it to record_rules::owner_rule"
+                "{kind} (owner {owner:?}): the service crate has no `records::validate`, or `patchkit gen` has not run"
             ))
             .collect::<Vec<_>>()
             .join("; ")

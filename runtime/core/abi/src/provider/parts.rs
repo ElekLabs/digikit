@@ -138,12 +138,8 @@ pub trait Query<C: CoreApi> {
     fn query(&self, core: &C, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status>;
 }
 
-/// What the service tells the core about itself: its capacity counts, the check of its tables and the words a consumer contributes to diagnostics.
+/// What the service tells the core about itself: the check of its tables and the words a consumer contributes to diagnostics.
 pub trait Describe<C: CoreApi>: Sized {
-    /// `(limit, used)` of capacity kind `kind` (`proto::CAPK_*`) if this service counts it; a kind two services count is the sum of their counts.
-    fn cap(&self, _core: &C, _kind: u8) -> Option<(u32, u32)> {
-        None
-    }
     /// The service's tables against the module records: bit `i` of `used` is set when module record `i` is used. 0 when the tables agree; else a number (not 0) and the
     /// first mismatch in `out`.
     fn table_check(&self, _core: &C, _used: u32, _out: &mut TableFault) -> u32 {

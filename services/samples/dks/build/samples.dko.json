@@ -6838,14 +6838,14 @@
    "addend": 0,
    "offset": 6,
    "section": ".text._RNvMNtCs9bHEvZ9H2Gr_8dkrt_abi8dsp_kindNtB2_7DspKind2of",
-   "symbol": ".sec..rodata.global.16",
+   "symbol": ".sec..rodata.global.15",
    "type": "cf.32"
   },
   {
    "addend": 18,
    "offset": 12,
    "section": ".text._RNvMNtCs9bHEvZ9H2Gr_8dkrt_abi8dsp_kindNtB2_7DspKind2of",
-   "symbol": ".sec..rodata.global.16",
+   "symbol": ".sec..rodata.global.15",
    "type": "cf.32"
   },
   {
@@ -8833,7 +8833,7 @@
   },
   {
    "align": 2,
-   "hex": "77691657",
+   "hex": "f000fe5e",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -9556,7 +9556,7 @@
    "align": 2,
    "hex": "000000020100000000010100000000030200",
    "kind": "data",
-   "name": ".rodata.global.16",
+   "name": ".rodata.global.15",
    "size": 18
   },
   {
@@ -9966,7 +9966,7 @@
    "size": 24
   }
  ],
- "source_sha256": "1941e2b5a1aa43ebde76445ed4a2f91b53fdc9bc09eff31a3be117b36a470c4a",
+ "source_sha256": "159b8f9b035a41822c399080301e7e443313e6a42a117e8435380d13d53dd6ee",
  "symbols": [
   {
    "global": false,
@@ -10030,8 +10030,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.global.16",
-   "section": ".rodata.global.16",
+   "name": ".sec..rodata.global.15",
+   "section": ".rodata.global.15",
    "value": 0
   },
   {
@@ -12318,7 +12318,7 @@
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_module dk_sample_pool_add dk_sample_pool_clear dk_sample_pool_info dk_sample_pool_open dk_sample_pool_path dk_sample_pool_peaks dk_sample_pool_peaks_window dk_sample_pool_set dk_sample_pool_status dk_svc_abi pool_done_fill pool_lost_fill",
   "instructions_redecoded": "13357",
-  "isa_check": "8430f14467c0b555a9379ae5d9b93c1a8f7da1954ba0a95341f99fe06780d84a",
+  "isa_check": "d30c254a77a9ea3819a8601f7462c3ae55f2a21f8586724163c7a6b0f9d23dc7",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

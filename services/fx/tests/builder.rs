@@ -24,8 +24,9 @@ const DK_BIPOLAR: u32 = 2;
 
 fn keys(fk: &[u32]) -> KeysCopy {
     let mut k = KeysCopy::empty();
-    k.nf = fk.len();
-    k.fk[..fk.len()].copy_from_slice(fk);
+    for id in fk {
+        k.add_key(SERVICE_EFFECT, KIND_EFFECT, *id).unwrap();
+    }
     k
 }
 

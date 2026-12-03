@@ -1,82 +1,184 @@
 {
   "core": [
     {
-      "capacity": {
-        "id": 1,
-        "name": "MODULES"
-      },
       "hash": "0x5e3126aa",
       "id": "core.modules",
-      "label": "module records",
+      "label": "MODS",
       "limit_kind": "format",
       "name": "modules",
       "owner_hash": "0xdd5e607e",
+      "title": "module records",
       "unit": "records"
     },
     {
-      "capacity": {
-        "id": 2,
-        "name": "SELECTION"
-      },
       "hash": "0x4364e615",
       "id": "core.selection",
-      "label": "selection paths",
+      "label": null,
       "limit_kind": "format",
       "name": "selection",
       "owner_hash": "0xdd5e607e",
+      "title": "selection paths",
       "unit": "paths"
     },
     {
-      "capacity": {
-        "id": 3,
-        "name": "ARENA"
-      },
       "hash": "0x65bba5e8",
       "id": "core.arena",
-      "label": "CPU memory",
+      "label": "CPU",
       "limit_kind": "budget",
       "name": "arena",
       "owner_hash": "0xdd5e607e",
+      "title": "CPU memory",
       "unit": "bytes"
     },
     {
-      "capacity": {
-        "id": 4,
-        "name": "STAGE"
-      },
       "hash": "0x885a9a2d",
       "id": "core.stage",
-      "label": "file",
+      "label": null,
       "limit_kind": "budget",
       "name": "stage",
       "owner_hash": "0xdd5e607e",
+      "title": "file",
       "unit": "bytes"
     },
     {
-      "capacity": {
-        "id": 5,
-        "name": "DSP_AREA"
-      },
       "hash": "0xb6f9ab7c",
       "id": "core.dsp_area",
-      "label": "DSP memory",
+      "label": "DSP",
       "limit_kind": "budget",
       "name": "dsp_area",
       "owner_hash": "0xdd5e607e",
+      "title": "DSP memory",
       "unit": "bytes"
     },
     {
-      "capacity": {
-        "id": 15,
-        "name": "DSP_COST"
-      },
       "hash": "0xaf9953a0",
       "id": "core.dsp_cost",
-      "label": "DSP load",
+      "label": "LOAD",
       "limit_kind": "physical",
       "name": "dsp_cost",
       "owner_hash": "0xdd5e607e",
+      "title": "DSP load",
       "unit": "instructions"
+    },
+    {
+      "hash": "0xc7e7bc2e",
+      "id": "core.store",
+      "label": null,
+      "limit_kind": "budget",
+      "name": "store",
+      "owner_hash": "0xdd5e607e",
+      "title": "module and sample store",
+      "unit": "KiB"
+    },
+    {
+      "hash": "0x68067b08",
+      "id": "core.settings",
+      "label": null,
+      "limit_kind": "budget",
+      "name": "settings",
+      "owner_hash": "0xdd5e607e",
+      "title": "settings record",
+      "unit": "bytes"
+    },
+    {
+      "hash": "0x913b2bfb",
+      "id": "core.package",
+      "label": null,
+      "limit_kind": "budget",
+      "name": "package",
+      "owner_hash": "0xdd5e607e",
+      "title": "system package",
+      "unit": "bytes"
+    },
+    {
+      "hash": "0x266938df",
+      "id": "core.heap",
+      "label": "RAM",
+      "limit_kind": "budget",
+      "name": "heap",
+      "owner_hash": "0xdd5e607e",
+      "title": "firmware heap",
+      "unit": "bytes"
+    },
+    {
+      "hash": "0xadb4db72",
+      "id": "core.map_entries",
+      "label": null,
+      "limit_kind": "format",
+      "name": "map_entries",
+      "owner_hash": "0xdd5e607e",
+      "title": "sticky machine types",
+      "unit": "entries"
+    },
+    {
+      "hash": "0xf146e1a3",
+      "id": "core.table.key_subscribers",
+      "label": null,
+      "limit_kind": "budget",
+      "name": "table.key_subscribers",
+      "owner_hash": "0xdd5e607e",
+      "title": "key_subscribers rows",
+      "unit": "rows"
+    },
+    {
+      "hash": "0xffdfb26a",
+      "id": "core.table.lfo_waves",
+      "label": null,
+      "limit_kind": "budget",
+      "name": "table.lfo_waves",
+      "owner_hash": "0xdd5e607e",
+      "title": "lfo_waves rows",
+      "unit": "rows"
+    },
+    {
+      "hash": "0x92e8b827",
+      "id": "core.table.machine_types",
+      "label": null,
+      "limit_kind": "budget",
+      "name": "table.machine_types",
+      "owner_hash": "0xdd5e607e",
+      "title": "machine_types rows",
+      "unit": "rows"
+    },
+    {
+      "hash": "0x2dcac10f",
+      "id": "core.table.machine_param_rows",
+      "label": null,
+      "limit_kind": "budget",
+      "name": "table.machine_param_rows",
+      "owner_hash": "0xdd5e607e",
+      "title": "machine_param_rows rows",
+      "unit": "rows"
+    },
+    {
+      "hash": "0x0453b73c",
+      "id": "core.table.fx_param_rows",
+      "label": null,
+      "limit_kind": "budget",
+      "name": "table.fx_param_rows",
+      "owner_hash": "0xdd5e607e",
+      "title": "fx_param_rows rows",
+      "unit": "rows"
+    },
+    {
+      "hash": "0x2256ead0",
+      "id": "core.table.send_param_rows",
+      "label": null,
+      "limit_kind": "budget",
+      "name": "table.send_param_rows",
+      "owner_hash": "0xdd5e607e",
+      "title": "send_param_rows rows",
+      "unit": "rows"
+    },
+    {
+      "hash": "0x65520bd9",
+      "id": "core.table.page_rows",
+      "label": null,
+      "limit_kind": "budget",
+      "name": "table.page_rows",
+      "owner_hash": "0xdd5e607e",
+      "title": "page_rows rows",
+      "unit": "rows"
     }
   ],
   "devices": {
@@ -176,10 +278,6 @@
       "pools": [
         {
           "aggregate": "sum",
-          "capacity": {
-            "id": 10,
-            "name": "FX_SLOTS"
-          },
           "draws_from": null,
           "hash": "0x3cfec826",
           "id": "fx.slots",
@@ -188,14 +286,11 @@
           "limit_kind": "format",
           "name": "slots",
           "scale": null,
+          "title": "effects in the chain",
           "unit": "effects"
         },
         {
           "aggregate": "sum",
-          "capacity": {
-            "id": 14,
-            "name": "SEND_SLOTS"
-          },
           "draws_from": null,
           "hash": "0x2e5ef27d",
           "id": "fx.send_slots",
@@ -204,11 +299,11 @@
           "limit_kind": "format",
           "name": "send_slots",
           "scale": null,
+          "title": "send effects",
           "unit": "effects"
         },
         {
           "aggregate": "sum",
-          "capacity": null,
           "draws_from": null,
           "hash": "0x37b31182",
           "id": "fx.param_rows",
@@ -217,11 +312,11 @@
           "limit_kind": "format",
           "name": "param_rows",
           "scale": null,
+          "title": "effect knob rows",
           "unit": "rows"
         },
         {
           "aggregate": "sum",
-          "capacity": null,
           "draws_from": null,
           "hash": "0x37e4c805",
           "id": "fx.send_rows",
@@ -230,11 +325,11 @@
           "limit_kind": "format",
           "name": "send_rows",
           "scale": null,
+          "title": "send knob rows",
           "unit": "rows"
         },
         {
           "aggregate": "sum",
-          "capacity": null,
           "draws_from": "core.dsp_cost",
           "hash": "0xe85c3338",
           "id": "fx.cost",
@@ -243,6 +338,7 @@
           "limit_kind": "physical",
           "name": "cost",
           "scale": null,
+          "title": "effect DSP load",
           "unit": "instructions"
         }
       ],
@@ -251,6 +347,7 @@
           "claims": {
             "slots": 1
           },
+          "dsp": "fx",
           "generic": false,
           "kind": 1,
           "len": 420,
@@ -266,7 +363,6 @@
       "pools": [
         {
           "aggregate": "sum",
-          "capacity": null,
           "draws_from": null,
           "hash": "0xb04f20cf",
           "id": "lfo.shapes",
@@ -275,6 +371,7 @@
           "limit_kind": "format",
           "name": "shapes",
           "scale": null,
+          "title": "LFO shapes",
           "unit": "shapes"
         }
       ],
@@ -283,6 +380,7 @@
           "claims": {
             "shapes": 1
           },
+          "dsp": null,
           "generic": true,
           "kind": 1,
           "len": 80,
@@ -298,10 +396,6 @@
       "pools": [
         {
           "aggregate": "sum",
-          "capacity": {
-            "id": 6,
-            "name": "MACHINE_ROWS"
-          },
           "draws_from": null,
           "hash": "0xffe0c49a",
           "id": "machines.types",
@@ -310,14 +404,11 @@
           "limit_kind": "budget",
           "name": "types",
           "scale": null,
+          "title": "machine types",
           "unit": "types"
         },
         {
           "aggregate": "sum",
-          "capacity": {
-            "id": 8,
-            "name": "PARAM_ROWS"
-          },
           "draws_from": null,
           "hash": "0x37b31182",
           "id": "machines.param_rows",
@@ -326,14 +417,11 @@
           "limit_kind": "budget",
           "name": "param_rows",
           "scale": null,
+          "title": "machine parameter rows",
           "unit": "rows"
         },
         {
           "aggregate": "sum",
-          "capacity": {
-            "id": 9,
-            "name": "PAGE_ROWS"
-          },
           "draws_from": null,
           "hash": "0x2fce9006",
           "id": "machines.page_rows",
@@ -342,14 +430,11 @@
           "limit_kind": "budget",
           "name": "page_rows",
           "scale": null,
+          "title": "machine page rows",
           "unit": "rows"
         },
         {
           "aggregate": "sum",
-          "capacity": {
-            "id": 7,
-            "name": "VOICE_ROWS"
-          },
           "draws_from": null,
           "hash": "0x05fd1bd7",
           "id": "machines.voice_rows",
@@ -358,11 +443,11 @@
           "limit_kind": "budget",
           "name": "voice_rows",
           "scale": null,
+          "title": "DSP voice rows",
           "unit": "rows"
         },
         {
           "aggregate": "max",
-          "capacity": null,
           "draws_from": "core.dsp_cost",
           "hash": "0x339de593",
           "id": "machines.voice_cost",
@@ -371,6 +456,7 @@
           "limit_kind": "physical",
           "name": "voice_cost",
           "scale": "profile:dsp_voices",
+          "title": "machine DSP load",
           "unit": "instructions"
         }
       ],
@@ -379,6 +465,7 @@
           "claims": {
             "param_rows": 1
           },
+          "dsp": null,
           "generic": false,
           "kind": 1,
           "len": 80,
@@ -389,6 +476,7 @@
             "types": 1,
             "voice_rows": 1
           },
+          "dsp": "voice",
           "generic": false,
           "kind": 2,
           "len": 108,
@@ -398,6 +486,7 @@
           "claims": {
             "page_rows": 1
           },
+          "dsp": null,
           "generic": false,
           "kind": 3,
           "len": 96,
@@ -405,6 +494,7 @@
         },
         {
           "claims": {},
+          "dsp": null,
           "generic": false,
           "kind": 4,
           "len": 16,
@@ -412,6 +502,7 @@
         },
         {
           "claims": {},
+          "dsp": null,
           "generic": false,
           "kind": 5,
           "len": 144,
@@ -419,6 +510,7 @@
         },
         {
           "claims": {},
+          "dsp": null,
           "generic": false,
           "kind": 6,
           "len": 152,
@@ -450,7 +542,6 @@
       "pools": [
         {
           "aggregate": "sum",
-          "capacity": null,
           "draws_from": null,
           "hash": "0x1b1cc8c3",
           "id": "shortcuts.bindings",
@@ -459,6 +550,7 @@
           "limit_kind": "budget",
           "name": "bindings",
           "scale": null,
+          "title": "key bindings",
           "unit": "bindings"
         }
       ],
@@ -467,6 +559,7 @@
           "claims": {
             "bindings": 1
           },
+          "dsp": null,
           "generic": false,
           "kind": 1,
           "len": 68,

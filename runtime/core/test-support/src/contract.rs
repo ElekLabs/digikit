@@ -59,7 +59,11 @@ impl Init<'_> {
 
     /// `dk_record_add`: a generic record of one of the service's kinds. The first error is kept and refuses the commit, as the collector does.
     pub fn record(&mut self, kind: u32, body: &[u8]) -> i32 {
-        let want = self.kinds.iter().find(|k| k.0 == kind).map(|k| k.1);
+        let want = self
+            .kinds
+            .iter()
+            .find(|k| k.0 == kind)
+            .map(|k| k.1 & !dkrt_sdk::records::KIND_FLAGS);
         let r = match want {
             Some(l) if l as usize == body.len() + 8 => OK,
             _ => E_FORMAT,
@@ -260,7 +264,8 @@ pub struct Snapshot {
     /// The last word on the link at each of `Fixture::enable` (0: none).
     enable: Vec<u32>,
     settings: Vec<(Vec<u8>, Vec<u8>)>,
-    caps: Vec<(u8, u32, u32)>,
+    /// The capacity the platform tables report (the pools the ledger takes from them): per table its name, capacity and the rows in use (leased).
+    pools: Vec<(u32, u16, u16)>,
     state: Vec<u32>,
     /// What the service keeps on purpose after a module's unload (`Fixture::survives`); never part of a comparison between two snapshots (its `PartialEq` is always true).
     survives: Survivors,
@@ -305,8 +310,8 @@ impl Snapshot {
         (rows.placeholder_rows)(&self.rows)
     }
 
-    fn small(&self) -> (Vec<(u8, u32, u32)>, Vec<u32>) {
-        (self.caps.clone(), self.state.clone())
+    fn small(&self) -> (Vec<(u32, u16, u16)>, Vec<u32>) {
+        (self.pools.clone(), self.state.clone())
     }
 
     /// What `self` wrote and `other` does not hold any more: every word, link word and DSP state byte that is not 0 in `self` and has another value in `other`.
@@ -532,11 +537,11 @@ impl Snapshot {
                 other.settings.len()
             ));
         }
-        if self.caps != other.caps {
+        if self.pools != other.pools {
             out.push_str(&std::format!(
-                "  caps {:?} -> {:?}\n",
-                self.caps,
-                other.caps
+                "  pools {:?} -> {:?}\n",
+                self.pools,
+                other.pools
             ));
         }
         if self.state != other.state {
@@ -628,8 +633,11 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         for (i, m) in mods.iter().enumerate() {
             let k = (m.keys)();
             sel.count = i + 1;
-            sel.nkeys[i] = k.nm.min(8) as u8;
-            sel.keys[i][..k.nm.min(8)].copy_from_slice(&k.mk[..k.nm.min(8)]);
+            for (service, kind, keys) in k.groups() {
+                for key in keys {
+                    sel.add_key(i, service, kind, *key);
+                }
+            }
             for (kind, keys) in m.groups {
                 l.core.set_keys(i as u32, f.service(), *kind, keys);
             }
@@ -644,8 +652,11 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         for (i, m) in mods.iter().enumerate() {
             let k = (m.keys)();
             sel.count = i + 1;
-            sel.nkeys[i] = k.nm.min(8) as u8;
-            sel.keys[i][..k.nm.min(8)].copy_from_slice(&k.mk[..k.nm.min(8)]);
+            for (service, kind, keys) in k.groups() {
+                for key in keys {
+                    sel.add_key(i, service, kind, *key);
+                }
+            }
             for (kind, keys) in m.groups {
                 self.core.set_keys(i as u32, self.f.service(), *kind, keys);
             }
@@ -675,12 +686,12 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         let reqs = core.link.borrow().requests_in_use();
         let mut settings = core.settings.borrow().clone();
         settings.sort();
-        let mut caps = Vec::new();
-        for kind in 0..32u8 {
-            if let Some((l, u)) = unsafe { self.driver.cap(core, kind) } {
-                caps.push((kind, l, u));
-            }
-        }
+        let pools: Vec<(u32, u16, u16)> = core
+            .tables()
+            .tables()
+            .report()
+            .map(|t| (t.name, t.capacity, t.leased))
+            .collect();
         if let Some(absent) = self.f.absent_rows {
             let (rows, held) = absent(core);
             assert!(
@@ -718,7 +729,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 .collect(),
             link,
             settings,
-            caps,
+            pools,
             state: (self.f.state)(core),
             survives: Survivors(self.f.survives.map_or_else(Vec::new, |f| f(core))),
         }
@@ -752,10 +763,14 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         let mut fxs = std::vec![0u8; FX_REC as usize * m.dsp.fxs as usize];
         let mut voices = std::vec![0u8; VOICE_V3 as usize * m.dsp.voices as usize];
         let keys = (m.keys)();
+        let mach: &[u32] = keys
+            .groups()
+            .find(|g| g.0 == self.f.service())
+            .map_or(&[], |g| g.2);
         let salt = m.dsp.salt;
         for i in 0..m.dsp.voices as usize {
             let e = VOICE_V3 as usize * i;
-            let key = keys.mk.get(i).copied().unwrap_or(0);
+            let key = mach.get(i).copied().unwrap_or(0);
             let mut put =
                 |at: u32, v: u32| voices[e + at as usize..][..4].copy_from_slice(&v.to_be_bytes());
             put(VOICE_TYPE, key);
@@ -924,7 +939,13 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 self.f.device,
                 |service, kind| {
                     (service == self.f.service())
-                        .then(|| self.f.kinds.iter().find(|k| k.0 == kind).map(|k| k.1))
+                        .then(|| {
+                            self.f
+                                .kinds
+                                .iter()
+                                .find(|k| k.0 == kind)
+                                .map(|k| k.1 & !dkrt_sdk::records::KIND_FLAGS)
+                        })
                         .flatten()
                 },
             )
@@ -1338,11 +1359,11 @@ fn reload_equivalence<S: Subject>(f: &Fixture) {
 fn expect_small(what: &str, f: &Fixture, a: &Snapshot, b: &Snapshot) {
     if a.small() != b.small() {
         panic!(
-            "{} ({}): {what}: capacity counts or the service's view are not back at their start\n  caps {:?} -> {:?}\n  state {:x?} -> {:x?}",
+            "{} ({}): {what}: the table pools or the service's view are not back at their start\n  pools {:?} -> {:?}\n  state {:x?} -> {:x?}",
             f.name,
             profile(f),
-            a.caps,
-            b.caps,
+            a.pools,
+            b.pools,
             a.state,
             b.state
         );

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { COLLECT_BYTES } from '../../../packages/dk-session/src/gen_proto.ts';
 import { repoRoot, type Device } from '@digi/test-support';
 import { parse } from 'smol-toml';
+import { claimedUnits, type NeedsJson } from './dkm-parse.ts';
 import { deviceProfile } from './device-data.ts';
 import { patchkit } from './patchkit.ts';
 import { servicesSidecar } from './service-files.ts';
@@ -200,14 +201,14 @@ export interface Usage {
   pages: number;
 }
 
-export function usageOf(n: Record<string, number>): Usage {
+export function usageOf(n: NeedsJson): Usage {
   return {
-    dspLen: n.DSP_AREA!,
-    dspAlign: n.DSP_ALIGN!,
-    rows: n.VOICE_ROWS!,
-    machines: n.MACHINE_ROWS!,
-    params: n.PARAM_ROWS!,
-    pages: n.PAGE_ROWS!,
+    dspLen: n.DSP_AREA,
+    dspAlign: n.DSP_ALIGN,
+    rows: claimedUnits(n, 'machines.voice_rows'),
+    machines: claimedUnits(n, 'machines.types'),
+    params: claimedUnits(n, 'machines.param_rows'),
+    pages: claimedUnits(n, 'machines.page_rows'),
   };
 }
 
