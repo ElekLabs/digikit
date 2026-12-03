@@ -407,6 +407,7 @@ fn send_all(
 fn device(p: &Prepared, want: &str, package: Option<&Artifact>) -> Result<()> {
     let name = find_port(&out_names()?, want)?;
     println!("port {name:?}");
+    retire_midi(p, &name, package)?;
     let mut link = open(&name)?;
     let t0 = Instant::now();
     send_all(p, |m| link.send(m))?;
@@ -431,6 +432,7 @@ fn device_rpc(
     println!("port {name:?}");
     println!("{}", rpc_instructions(p));
     ask_flash(p, &device_name(p), yes)?;
+    retire_midi(p, &name, package)?;
     let mut link = open(&name)?;
     let t0 = Instant::now();
     run_rpc(p, chunk, &mut link)?;
@@ -440,6 +442,17 @@ fn device_rpc(
     );
     drop(link);
     after_device_flash(p, &name, t0, package)
+}
+
+/// Before sending an image with the runtime: the running image removes a system package of another build from the card (`system_package::retire_before_flash`).
+fn retire_midi(p: &Prepared, name: &str, package: Option<&Artifact>) -> Result<()> {
+    if package.is_none() {
+        return Ok(());
+    }
+    let mut s = Session::new(open(name)?);
+    s.timeout = Duration::from_secs(2);
+    s.retries = 1;
+    system_package::retire_before_flash(&mut s, p)
 }
 
 fn rpc_instructions(p: &Prepared) -> String {
@@ -572,7 +585,7 @@ fn after_device_flash(
         }
     }
     if let Some(info) = seen {
-        return check_info(p, &info);
+        return stale_answer(p, &info);
     }
     Err(Error(if left {
         format!(
@@ -692,6 +705,22 @@ fn wait_port(name: &str, present: bool, within: Duration) -> Result<()> {
         "the port {name:?} did not {} within {} s",
         if present { "come back" } else { "go away" },
         within.as_secs()
+    )))
+}
+
+/// The verdict when the wait ran out and the only INFO answers were not the flashed image. An answer with another image id came from the image that ran
+/// before the flash (the restart was not seen, or the new image never reached the runtime): that is not a runtime mismatch of the new image, and the
+/// system package step did not run.
+fn stale_answer(p: &Prepared, info: &Info) -> Result<()> {
+    if info.image_id == p.image_id {
+        return check_info(p, info);
+    }
+    Err(Error(format!(
+        "only the image from before the flash answered INFO (runtime {}, image id {}); the new image (id {}) never answered, so the system package was not installed. Look at the device screen: if it does not start, follow docs/PATCHING.md, Recovery (then `patchkit syspkg install`)",
+        patchkit::dkm::fmt_runtime(info.runtime()),
+        info.image_id
+            .map_or("none".into(), |i| patchkit::error::hex(&i)),
+        p.image_id_hex().unwrap_or_else(|| "none".into())
     )))
 }
 
@@ -899,8 +928,17 @@ fn emulator(
     package: Option<&Artifact>,
 ) -> Result<()> {
     let mut emu = Emu::connect(sock)?;
-    let t0 = Instant::now();
     emu.call("midi.usb.out", json!({}))?; // starts the USB capture
+    if package.is_some() {
+        let mut s = Session::new(EmuLink {
+            emu: &mut emu,
+            buf: vec![],
+        });
+        s.timeout = Duration::from_secs(1);
+        s.retries = 0;
+        system_package::retire_before_flash(&mut s, p)?;
+    }
+    let t0 = Instant::now();
     if let Some(chunk) = rpc {
         let mut link = EmuRpcLink {
             emu: &mut emu,
@@ -1093,6 +1131,36 @@ mod tests {
         }
     }
 
+    fn info(p: &Prepared, runtime: u32, id: [u8; 8]) -> Info {
+        let mut body = vec![0, 1, 0, 0];
+        body.extend_from_slice(p.device.as_bytes());
+        body.push(0);
+        body.extend_from_slice(&[0; 9 + 8]);
+        body.extend_from_slice(&runtime.to_be_bytes());
+        body.extend_from_slice(&[0; 4]);
+        body.extend_from_slice(&id);
+        dkupload::proto::parse_info(&body).unwrap()
+    }
+
+    #[test]
+    fn an_answer_only_from_the_old_image_is_not_reported_as_a_runtime_mismatch() {
+        // the incident: INFO of the image before the flash (runtime 0.13.6, its image id) was the verdict, as "the runtime version differs"
+        let mut p = prepared(false);
+        p.image_id = Some([0xd6; 8]);
+        let e = stale_answer(&p, &info(&p, 0x000d06, [0xb2; 8]))
+            .unwrap_err()
+            .0;
+        assert!(
+            e.contains("only the image from before the flash answered")
+                && e.contains("not installed"),
+            "{e}"
+        );
+        // the flashed image with another runtime is a real mismatch
+        let e = stale_answer(&p, &info(&p, 0x000d06, [0xd6; 8]))
+            .unwrap_err()
+            .0;
+        assert!(e.contains("runtime version differs"), "{e}");
+    }
     #[test]
     fn the_question_names_the_device_the_os_and_what_is_flashed() {
         // the name comes from the device file of the prepared image, whatever the device

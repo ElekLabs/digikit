@@ -330,3 +330,31 @@ fn midi_boot_proof_requires_the_endpoint_to_return_or_a_changed_boot_log() {
     assert!(!boot.ready(None, None));
     assert!(boot.ready(Some(true), None));
 }
+
+#[test]
+fn before_a_flash_the_old_image_removes_its_package_and_the_same_image_keeps_it() {
+    // the incident: the card kept the package of the old image, and the new image booted with it
+    let mut target = Target::new(Status::Ok, 0);
+    target
+        .store
+        .files
+        .push((STORE_PATH.into(), b"old package".to_vec()));
+    let mut other = prepared();
+    other.image_id = Some([2; 8]);
+    retire_before_flash(&mut Session::new(&mut target), &other).unwrap();
+    assert!(target.store.files.is_empty());
+
+    // a reflash of the image that runs: its package stays (install verifies it)
+    target
+        .store
+        .files
+        .push((STORE_PATH.into(), b"same build".to_vec()));
+    retire_before_flash(&mut Session::new(&mut target), &prepared()).unwrap();
+    assert_eq!(target.store.files.len(), 1);
+
+    // a read-only card: nothing is sent
+    target.flags = 4;
+    let error = retire_before_flash(&mut Session::new(&mut target), &other).unwrap_err();
+    assert!(error.0.contains("nothing is sent"), "{}", error.0);
+    assert_eq!(target.store.files.len(), 1);
+}

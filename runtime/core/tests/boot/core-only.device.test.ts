@@ -18,7 +18,7 @@ import { SYSTEM_PACKAGE_STORE_PATH, systemPackageFile } from '@digi/regression/r
  * The counter is cleared by the same core path for an upload and for RETRY, and for a card that crashed as for one without the package: RETRY is run on the crash card
  * (the only one with a counter to clear); the missing-package card shows that nothing is counted and that the upload recovers it.
  */
-const { SAFE_CORE_ONLY, CORE_CRASHES, CORE_MISSING, CORE_ONLY_AFTER } = BOOT_LEVEL;
+const { SAFE_CORE_ONLY, CORE_CRASHES, CORE_MISSING, CORE_INCOMPATIBLE, CORE_ONLY_AFTER } = BOOT_LEVEL;
 const PACKAGE = SYSTEM_PACKAGE_STORE_PATH;
 
 cardRigs('core-only boots and recovery', { uploads: true, roots: RT, symbols: CARD_SYMBOLS }, (h) => {
@@ -96,6 +96,30 @@ cardRigs('core-only boots and recovery', { uploads: true, roots: RT, symbols: CA
     expect(await counter(), 'RETRY clears the counter').toBe(0);
     expect(await h.usb(rt, (dk) => dk.list()), 'and writes no file').toEqual(before);
     await normalAfter(rt);
+  });
+
+  test('a package built against another resident table (the card of an older build after a reflash) is core-only, not run; the matching package recovers it', async () => {
+    // the incident of 0.13.7: a reflash left the older build's package on the card and the new core ran it (a layout it did not have): the boot crashed every time.
+    // The package's header names its resident table (bytes 8-9: the major); one major older is what the card of the build before held.
+    const rt = await h.boot(await h.card({ selection: [] }));
+    await h.ready();
+    await rpc(h.session, 'run.mode', { mode: 'paused' });
+    const stale = Buffer.from(package_());
+    stale.writeUInt16BE(stale.readUInt16BE(8) - 1, 8);
+    await h.usb(rt, (dk) => dk.put(PACKAGE, stale));
+    const again = await h.restart(rt, { coreOnly: true });
+    const info = await h.ready(true);
+    expect(info, 'the boot is core-only for the incompatible package and loads nothing').toMatchObject({
+      safe: 1,
+      reason: SAFE_CORE_ONLY,
+      coreCause: CORE_INCOMPATIBLE,
+      uiReached: 1,
+      loaded: 0,
+    });
+    await rpc(h.session, 'run.mode', { mode: 'paused' });
+    expect(await counter(), 'an incompatible package is a card state: the boot is not counted').toBe(0);
+    await h.usb(again, (dk) => dk.put(PACKAGE, package_()));
+    await normalAfter(again);
   });
 
   test('a card without the package is core-only at once, not counted; uploading the package recovers it', async () => {

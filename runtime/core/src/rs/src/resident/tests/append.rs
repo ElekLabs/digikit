@@ -225,17 +225,17 @@ fn observer_imports_extend_the_resident_2_4_prefix() {
     assert_eq!((refused.reason, refused.found, refused.need), (Reason::Minor, 4, 5));
 }
 
-/// `PackageState.package_bytes` was appended to a shared view (RC2s-3): a view layout change is a major bump (`resident.rs`, "Shared views"), so the major is 2. A package built
-/// for major 2 is refused by a core of major 1 (which has the shorter `PackageState`) and by a core of a later major, with the version reason: no package reads a view
-/// laid out for another major.
+/// A layout change is a major version (`resident.rs`): `PackageState.package_bytes` was appended to a shared view (RC2s-3, major 2), and in 0.13.7 the generated
+/// `optional` row at the start of `LinkRows` grew from 42 to 44 entries, which moved every later row of the group under the same 2.5 (a 0.13.6 package then called
+/// `dl_tick_cb_drop` at the row that had become `dyndsp_info` and the boot crashed). `optional` is now the last row (a const assert in `LinkRows`) and the major is 3:
+/// a package of another major is refused with the version reason, so stage 1 runs the core alone, never the package.
 #[test]
-fn a_change_of_a_shared_view_layout_is_a_major_version() {
-    assert_eq!(dkrt_abi::resident::RESIDENT_MAJOR, 2, "package_bytes was appended to PackageState: the major is 2");
-    let mut previous_core = copy();
-    previous_core.header.major = 1;
-    let refused = open(&previous_core, RESIDENT_MINOR).err().expect("a major-2 package on a major-1 core is refused");
-    assert_eq!((refused.reason, refused.found, refused.need), (Reason::Major, 1, 2));
-    let mut newer_core = copy();
-    newer_core.header.major = 3;
-    assert_eq!(open(&newer_core, RESIDENT_MINOR).err().map(|r| r.reason), Some(Reason::Major));
+fn a_change_of_a_group_or_view_layout_is_a_major_version() {
+    assert_eq!(dkrt_abi::resident::RESIDENT_MAJOR, 3, "LinkRows.optional moved to the end of the group: the major is 3");
+    for (major, built) in [(2u16, 3u32), (4, 3)] {
+        let mut core = copy();
+        core.header.major = major;
+        let refused = open(&core, RESIDENT_MINOR).err().expect("a package of another major is refused");
+        assert_eq!((refused.reason, refused.found, refused.need), (Reason::Major, major as u32, built));
+    }
 }

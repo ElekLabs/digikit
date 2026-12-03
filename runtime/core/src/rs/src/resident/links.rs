@@ -33,7 +33,6 @@ macro_rules! device_row {
 }
 
 pub(super) static ROWS: Group<LinkRows> = Group::new(LinkRows {
-    optional: optional_link::ADDRESSES,
     dl_send: device_row!(dl_send),
     dl_send_win: device_row!(dl_send_win),
     dl_poll: device_row!(dl_poll),
@@ -41,4 +40,5 @@ pub(super) static ROWS: Group<LinkRows> = Group::new(LinkRows {
     // the host tests give these two themselves (`package/cleanup_tests.rs`)
     dl_stats_hook: dl_stats_hook as *const (),
     dl_tick_cb_drop: dl_tick_cb_drop as *const (),
+    optional: optional_link::ADDRESSES,
 });

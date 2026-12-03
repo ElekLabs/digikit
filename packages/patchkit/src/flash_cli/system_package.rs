@@ -104,6 +104,47 @@ pub(super) fn after_emu_flash(
     )
 }
 
+/// Before a flash, while the old image still runs: remove `digikit/system.dksp` when the running image is not the one being flashed. The new core refuses a package
+/// of another resident table, but not one of the same table from another build, an older core may check less, and the flash can fail and leave the old image: without a package
+/// on the card, whichever image boots next runs core-only (not counted as a crash) and answers INFO, and `install` then puts the matching package. A device that
+/// does not answer INFO (stock firmware, the OS UPGRADE screen) is left as it is. A read-only card stops the flash.
+pub(super) fn retire_before_flash<T: Transport>(
+    session: &mut Session<T>,
+    prepared: &Prepared,
+) -> Result<()> {
+    let Ok(info) = session.info() else {
+        println!("no digikit runtime answers INFO: {STORE_PATH} on the card (if any) stays");
+        return Ok(());
+    };
+    if is_patched(prepared, &info) {
+        return Ok(());
+    }
+    let listed = if info.has_cap(CAP_FOLDERS) {
+        session.list_prefix(STORE_PATH)
+    } else {
+        session.list()
+    };
+    if !upload(listed, "listing the system package")?
+        .iter()
+        .any(|e| e.path == STORE_PATH)
+    {
+        return Ok(());
+    }
+    writable(&info).map_err(|e| {
+        Error(format!(
+            "{e}: the old {STORE_PATH} cannot be removed before the flash, and the new image would boot with it; nothing is sent"
+        ))
+    })?;
+    upload(
+        session.delete(STORE_PATH),
+        "removing the old system package before the flash",
+    )?;
+    println!(
+        "removed the old {STORE_PATH} (the next boot runs core-only until the new package is installed)"
+    );
+    Ok(())
+}
+
 fn after_flash(result: Result<()>) -> Result<()> {
     result.map_err(|e| Error(format!(
         "firmware flash verified, but system package setup failed: {e}\n         If the target boots in core-only mode, use patchkit syspkg install to recover module support."
