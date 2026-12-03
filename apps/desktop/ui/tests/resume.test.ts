@@ -96,9 +96,12 @@ test('the document record is stale exactly when the card named a checkpoint the 
 });
 
 test('the saved running state counts only while the card is the overlay it was saved with', () => {
-  const document = { checkpoint: 'c1', resume: saved } as unknown as WorkspaceDocument;
+  const emulator = { card: { checkpoint: 'c1' }, resume: saved };
+  const document = { emulator } as unknown as WorkspaceDocument;
+  const with_ = (change: object) => ({ emulator: { ...emulator, ...change } }) as unknown as WorkspaceDocument;
   expect(resumable(document)).toBe(saved);
-  expect(resumable({ ...document, checkpoint: 'c2' })).toBeUndefined();
-  expect(resumable({ ...document, resume: undefined })).toBeUndefined();
-  expect(resumeFacts({ ...document, resume: undefined })).toEqual({ resume: null });
+  expect(resumable(with_({ card: { checkpoint: 'c2' } }))).toBeUndefined();
+  expect(resumable(with_({ resume: undefined }))).toBeUndefined();
+  expect(resumeFacts(with_({ resume: undefined }))).toEqual({ resume: null });
+  expect(resumeFacts({} as WorkspaceDocument)).toEqual({ resume: null });
 });

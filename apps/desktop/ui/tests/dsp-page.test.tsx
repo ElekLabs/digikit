@@ -50,11 +50,16 @@ const savedFolder = (bytes: ArrayBuffer) => `dsp/${createHash('sha256').update(n
 const savedWorkspace = (root: string, module: string, reportFolder?: string): SavedWorkspace => ({
   root,
   document: {
-    schema: 'dk.workspace/2',
+    schema: 'dk.workspace/3',
     id: root,
     name: 'Workspace',
-    firmware: { path: '/test.syx', sha256: '', device: '', runtime: true, dsp: true, imageSha256: null },
-    checkpoint: null,
+    device: '',
+    target: 'emulator',
+    emulator: {
+      firmware: { path: '/test.syx', sha256: '', runtime: true, dsp: true, imageSha256: null },
+      restoreCheckpoint: true,
+      card: { origin: 'imported', checkpoint: null },
+    },
     attachments: [],
     dsp: { module, reportFolder },
   },

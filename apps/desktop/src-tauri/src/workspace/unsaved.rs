@@ -1,7 +1,7 @@
 //! The unsaved slot: the workspace every run starts in. A new one is built beside the old one and swapped in, so a build that fails
 //! leaves the old slot (and the app attached to it) as it was.
 use super::{
-    bundle::{Create, OpenWorkspace, WorkingCard, create, identify},
+    bundle::{Create, OpenWorkspace, WorkingCard, create, create_hardware, identify},
     document::{Origin, problem},
 };
 use serde::Deserialize;
@@ -50,9 +50,9 @@ pub(super) fn create_unsaved(
     if staging.exists() {
         fs::remove_dir_all(&staging).map_err(problem)?;
     }
-    let (firmware, _) = identify(input.firmware.clone(), input.runtime, input.dsp)?;
+    let (_, device, _) = identify(input.firmware.clone(), input.runtime, input.dsp)?;
     let empty = tempfile::tempdir().map_err(problem)?;
-    let (card, origin) = card_for(working, &firmware.device, input.card, empty.path());
+    let (card, origin) = card_for(working, &device, input.card, empty.path());
     let staged = create(
         working,
         Create::unsaved(
@@ -65,6 +65,26 @@ pub(super) fn create_unsaved(
         ),
     )
     .inspect_err(|_| {
+        let _ = fs::remove_dir_all(&staging);
+    })?;
+    swap(&staged.root, slot)?;
+    Ok(OpenWorkspace {
+        root: slot.to_path_buf(),
+        document: staged.document,
+    })
+}
+
+/// The slot of a hardware-only workspace: just the document. Built beside the old slot and swapped in like any other.
+pub(super) fn create_unsaved_hardware(
+    slot: &Path,
+    device: &str,
+    port: &str,
+) -> Result<OpenWorkspace, String> {
+    let staging = slot.with_file_name("unsaved.staging");
+    if staging.exists() {
+        fs::remove_dir_all(&staging).map_err(problem)?;
+    }
+    let staged = create_hardware(&staging, "", device, port).inspect_err(|_| {
         let _ = fs::remove_dir_all(&staging);
     })?;
     swap(&staged.root, slot)?;

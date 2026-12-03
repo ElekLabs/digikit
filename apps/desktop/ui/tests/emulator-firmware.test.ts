@@ -789,17 +789,26 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
   const slot: SavedWorkspace = {
     root: '/state/unsaved',
     document: {
-      schema: 'dk.workspace/2',
+      schema: 'dk.workspace/3',
       name: 'Untitled Workspace',
       id: 'slot',
-      firmware: { path, sha256: 'a'.repeat(64), device, runtime: true, dsp: false, imageSha256: null },
-      target: { kind: 'emulator' },
-      origin: 'built',
-      checkpoint: null,
+      device,
+      target: 'emulator',
+      emulator: {
+        firmware: { path, sha256: 'a'.repeat(64), runtime: true, dsp: false, imageSha256: null },
+        restoreCheckpoint: true,
+        card: { origin: 'built', checkpoint: null },
+      },
       attachments: [],
     },
   };
-  const checkpointed = { ...slot, document: { ...slot.document, checkpoint: 'c1' } } as SavedWorkspace;
+  const checkpointed = {
+    ...slot,
+    document: {
+      ...slot.document,
+      emulator: { ...slot.document.emulator!, card: { origin: 'built', checkpoint: 'c1' } },
+    },
+  } as SavedWorkspace;
   const host = {
     createUnsaved: vi.fn<WorkspaceHost['createUnsaved']>().mockResolvedValue(slot),
     mount: vi.fn<WorkspaceHost['mount']>().mockResolvedValue([slot, '/private/card.img']),

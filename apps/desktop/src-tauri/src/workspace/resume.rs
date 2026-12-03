@@ -1,5 +1,5 @@
 //! What a workspace keeps of a checkpoint of the running pair, and when it is still good.
-use super::document::{Document, Resume};
+use super::document::{Emulator, Resume};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// What the controller's `checkpoint` answers for the pair it saved.
@@ -67,24 +67,17 @@ impl Deadline {
     }
 }
 
-impl Document {
+impl Emulator {
     /// The checkpoint of the running pair belongs to this document's card overlay now.
     pub(super) fn keep_resume(&mut self, point: ResumePoint) {
-        self.resume = Some(Resume {
-            overlay: self.checkpoint.clone(),
-            token: point.token,
-            main: point.main,
-            core: point.core,
-            saved_ms: SystemTime::now()
+        self.set_resume(Some(Resume::new(
+            self.overlay_name(),
+            point.token,
+            point.main,
+            point.core,
+            SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_millis() as u64),
-        });
-    }
-
-    /// The saved running state, while the card is still the overlay it was saved with. A later overlay-only save moves the card on.
-    pub(super) fn live_resume(&self) -> Option<&Resume> {
-        self.resume
-            .as_ref()
-            .filter(|resume| resume.overlay == self.checkpoint)
+        )));
     }
 }

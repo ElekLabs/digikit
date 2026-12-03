@@ -32,7 +32,7 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
    - A typed start failure.
    - A Rust test of the workspace sequence (save as, edit, save, open).
    - Delivered.
-3c. **Workspace across targets: `dk.workspace/3`.** Open.
+3c. **Workspace across targets: `dk.workspace/3`.** 3c-1 (the format, the Rust and TypeScript readers with migration, the host commands) is delivered; the UI flows (3c-2) are open.
    - Top level: `device` (the model) and `target: "emulator" | "hardware"`.
    - `emulator`: firmware, `restoreCheckpoint`, card, resume.
    - `hardware`: port, and `lastSeen` {os, runtime, imageId, at}.

@@ -248,15 +248,14 @@ pub(super) fn save(
         Some(source) => Some(copy_report(&workspace.root, &source, &module)?),
         None => workspace
             .document
-            .dsp
-            .take()
+            .take_dsp()
             .filter(|dsp| dsp.module == module)
             .and_then(|dsp| dsp.report_folder),
     };
-    workspace.document.dsp = Some(Dsp {
+    workspace.document.set_dsp(Some(Dsp {
         module,
         report_folder,
-    });
+    }));
     workspace.document.publish(&workspace.root)?;
     Ok(workspace)
 }

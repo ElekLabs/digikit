@@ -4,8 +4,8 @@ import type {
   SavedWorkspace,
   WorkspaceDocument,
   WorkspaceHost,
-  WorkspaceTarget,
 } from '@digi/workbench-core/host/workspace.ts';
+import { emulatorOf } from '@digi/workbench-core/host/workspace.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { WorkspaceBoot } from './emulator/firmware';
 import { resumeFacts } from './emulator/resume';
@@ -77,7 +77,7 @@ export function createWorkspace(options: {
     const workspace = saved();
     const mount = card();
     if (!workspace || !mount) return false;
-    return (await host.digest(mount)) !== (workspace.document.checkpoint ?? baseline);
+    return (await host.digest(mount)) !== (emulatorOf(workspace.document).card.checkpoint ?? baseline);
   }
   /**
    * The unsaved slot keeps its card: it is checkpointed when the workspace is left, so leaving it needs no question. Leaving also saves the
@@ -91,7 +91,7 @@ export function createWorkspace(options: {
         ? host.save(workspace.root, mount, name(), { resume: true })
         : host.save(workspace.root, mount, name()));
       accept(next);
-      firmware.updateWorkspaceBuild(next.document.firmware.imageSha256);
+      firmware.updateWorkspaceBuild(emulatorOf(next.document).firmware.imageSha256);
     }
   }
   async function mayDiscard() {
@@ -190,7 +190,7 @@ export function createWorkspace(options: {
 
   async function bootCard(workspace: SavedWorkspace, job: JobHandle, replacement?: string) {
     const [next, mount] = await step(job, 'Mounting card…', () => host.mount(workspace.root, replacement));
-    const pin = next.document.firmware;
+    const pin = emulatorOf(next.document).firmware;
     // a card without a checkpoint is fresh: the defaults go on it once, then it is checkpointed (the next open has a used card)
     let latest = next;
     try {
@@ -205,13 +205,14 @@ export function createWorkspace(options: {
             sourceSha256: pin.sha256,
             imageSha256: pin.imageSha256 ?? undefined,
             // only a card the app built, with no checkpoint yet, is fresh: an imported one is the user's and gets no defaults
-            fresh: next.document.origin === 'built' && next.document.checkpoint === null,
+            fresh:
+              emulatorOf(next.document).card.origin === 'built' && emulatorOf(next.document).card.checkpoint === null,
             preserve: () => host.preserve(mount),
             follow: workspaces.isSlot(next.root)
               ? async () => {
                   const followed = await host.refollow(next.root);
                   accept(followed);
-                  return { sourceSha256: followed.document.firmware.sha256 };
+                  return { sourceSha256: emulatorOf(followed.document).firmware.sha256 };
                 }
               : undefined,
             resume: () => {
@@ -225,7 +226,7 @@ export function createWorkspace(options: {
             checkpoint: async () => {
               latest = await host.save(next.root, mount, name());
               accept(latest);
-              firmware.updateWorkspaceBuild(latest.document.firmware.imageSha256);
+              firmware.updateWorkspaceBuild(emulatorOf(latest.document).firmware.imageSha256);
             },
           }),
         ))
@@ -273,7 +274,7 @@ export function createWorkspace(options: {
         // the copy pins its build and the quit checkpoint is its own now, not the slot's
         firmware.setWorkspaceFollow(undefined);
         void host.track(null, null).catch(() => {});
-        firmware.updateWorkspaceBuild(created.document.firmware.imageSha256);
+        firmware.updateWorkspaceBuild(emulatorOf(created.document).firmware.imageSha256);
       }
       note(job, card() ? 'Card now saves to this copy. Earlier captures stay in the original.' : 'Saved.');
     });
@@ -321,14 +322,14 @@ export function createWorkspace(options: {
       ([target, deviceId]) => {
         const workspace = untrack(saved);
         if (!workspace || moving > 0) return;
-        const known = workspace.document.target;
+        const { document } = workspace;
         // A device target is written once its id is known; until then the previous one stays (this runs again when the id arrives).
         if (target.kind === 'midi' && !deviceId) return;
-        const next: WorkspaceTarget =
-          target.kind === 'midi' ? { kind: 'device', port: target.port, device: deviceId! } : { kind: 'emulator' };
-        if (JSON.stringify(next) === JSON.stringify(known)) return;
+        const next = target.kind === 'midi' ? 'hardware' : 'emulator';
+        const port = target.kind === 'midi' ? target.port : undefined;
+        if (next === document.target && (port === undefined || port === document.hardware?.port)) return;
         void host
-          .setTarget(workspace.root, next)
+          .setTarget(workspace.root, next, port)
           .then((updated) => {
             if (untrack(saved)?.root === updated.root) setSaved(updated);
           })
@@ -373,7 +374,7 @@ export function createWorkspace(options: {
     captureContext: () => {
       const workspace = saved()?.document;
       return card() && workspace
-        ? { id: workspace.id, saved_checkpoint: workspace.checkpoint, working_card: true }
+        ? { id: workspace.id, saved_checkpoint: workspace.emulator?.card.checkpoint ?? null, working_card: true }
         : undefined;
     },
     /** Leave the new-workspace dialog without choosing: no workspace stays open. */
@@ -421,7 +422,7 @@ export function createWorkspace(options: {
           ? host.save(workspace.root, mount, name(), { resume: true })
           : host.save(workspace.root, mount, name()));
         accept(next);
-        if (mount) firmware.updateWorkspaceBuild(next.document.firmware.imageSha256);
+        if (mount) firmware.updateWorkspaceBuild(emulatorOf(next.document).firmware.imageSha256);
         note(job, mount ? 'Checkpoint saved.' : 'Workspace saved.');
       });
     },
@@ -444,7 +445,7 @@ export function createWorkspace(options: {
       run('Starting emulator', async (job) => {
         const workspace = saved();
         if (!workspace || card()) return;
-        const path = await options.pickFirmware(workspace.document.firmware.path);
+        const path = await options.pickFirmware(emulatorOf(workspace.document).firmware.path);
         if (path) await start(workspace, job, path);
       }),
     revert: async () => {

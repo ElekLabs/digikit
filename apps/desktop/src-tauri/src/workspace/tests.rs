@@ -1,6 +1,6 @@
 use super::{
     bundle::{attach, create, digest, open, save, set_target, tests::Card},
-    document::Target,
+    document::TargetKind,
     unsaved::create_unsaved,
 };
 use digi_control::firmware::sha256_hex;
@@ -48,7 +48,7 @@ fn a_workspace_keeps_its_fields_attachment_and_card_through_save_as_edit_save_an
         .unwrap(),
     )
     .unwrap();
-    assert_eq!(unsaved.document.firmware.sha256, fw_sha);
+    assert_eq!(unsaved.document.firmware().unwrap().sha256(), fw_sha);
 
     // Save As: a new folder with the slot as its original and the running card's state
     let destination = dir.path().join("Lifecycle");
@@ -62,19 +62,15 @@ fn a_workspace_keeps_its_fields_attachment_and_card_through_save_as_edit_save_an
     )
     .unwrap();
     let opened = open(&saved.root).unwrap();
-    assert_eq!(opened.document.name, "Lifecycle");
-    assert_eq!(opened.document.id, saved.document.id);
+    assert_eq!(opened.document.name(), "Lifecycle");
+    assert_eq!(opened.document.id(), saved.document.id());
 
     // change a field and attach a file, then save: the card is read again
-    let device = Target::Device {
-        device: opened.document.firmware.device.clone(),
-        port: "port 1".into(),
-    };
-    set_target(&opened.root, device).unwrap();
+    set_target(&opened.root, TargetKind::Hardware, Some("port 1".into())).unwrap();
     let wav = dir.path().join("take.wav");
     let wav_bytes = b"RIFF\x04\0\0\0WAVE";
     fs::write(&wav, wav_bytes).unwrap();
-    attach(opened.root.clone(), wav).unwrap();
+    attach(opened.root.clone(), wav, Some(TargetKind::Hardware)).unwrap();
     let changed = Card::new(&fw_sha, &[9, 9]);
     save(
         &changed,
@@ -86,18 +82,22 @@ fn a_workspace_keeps_its_fields_attachment_and_card_through_save_as_edit_save_an
 
     let again = open(&opened.root).unwrap();
     let doc = &again.document;
-    assert_eq!(doc.name, "Lifecycle 2");
-    assert_eq!(doc.id, saved.document.id);
-    assert_eq!(doc.firmware.sha256, fw_sha);
-    assert_eq!(doc.firmware.path, firmware.canonicalize().unwrap());
-    assert!(matches!(&doc.target, Target::Device { port, .. } if port == "port 1"));
-    assert_eq!(doc.attachments.len(), 1);
-    assert_eq!(doc.attachments[0].kind, "audio");
+    assert_eq!(doc.name(), "Lifecycle 2");
+    assert_eq!(doc.id(), saved.document.id());
+    assert_eq!(doc.firmware().unwrap().sha256(), fw_sha);
     assert_eq!(
-        fs::read(again.root.join(&doc.attachments[0].path)).unwrap(),
+        doc.firmware().unwrap().path(),
+        firmware.canonicalize().unwrap()
+    );
+    assert_eq!(doc.target(), TargetKind::Hardware);
+    assert_eq!(doc.hardware().unwrap().port(), "port 1");
+    assert_eq!(doc.attachments().len(), 1);
+    assert_eq!(doc.attachments()[0].kind(), "audio");
+    assert_eq!(
+        fs::read(again.root.join(doc.attachments()[0].path())).unwrap(),
         wav_bytes
     );
     let expected = digest(&changed, Path::new("live")).unwrap();
-    assert_eq!(doc.checkpoint.as_deref(), Some(expected.as_str()));
-    assert_ne!(doc.checkpoint, saved.document.checkpoint);
+    assert_eq!(doc.checkpoint(), Some(expected.as_str()));
+    assert_ne!(doc.checkpoint(), saved.document.checkpoint());
 }

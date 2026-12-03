@@ -13,7 +13,7 @@ import { CHIP, Icon } from './icons';
 
 export default function TargetMenu(props: {
   disabled: boolean;
-  /** The emulator's device and firmware ("DN2 1.12"), once a firmware runs. */
+  /** The emulator's device and firmware version, once a firmware runs. */
   emulatorDetail?: string;
   onError?: (message: string) => void;
 }): JSX.Element {

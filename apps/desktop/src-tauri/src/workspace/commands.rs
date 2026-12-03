@@ -1,13 +1,14 @@
 //! Desktop dialog and controller adapters for workspace bundles.
 use super::{
     bundle::{
-        Create, OpenWorkspace, WorkingCard, attach, clear_resume, create, digest, mount, open,
-        read, refollow, save_resumable, set_dsp, set_runtime, set_target,
+        Create, OpenWorkspace, WorkingCard, attach, clear_resume, create, create_hardware, digest,
+        mount, open, read, refollow, save_resumable, set_dsp, set_last_seen,
+        set_restore_checkpoint, set_runtime, set_target,
     },
-    document::{LEGACY_MANIFEST, MANIFEST, Target, asset, atomic, problem},
+    document::{LEGACY_MANIFEST, LastSeen, MANIFEST, TargetKind, asset, atomic, problem},
     dsp,
     resume::{QUIT_PATIENCE, SAVE_PATIENCE},
-    unsaved::{Unsaved, create_unsaved},
+    unsaved::{Unsaved, create_unsaved, create_unsaved_hardware},
 };
 use crate::state_dirs::StateDirs;
 use digi_control::Handle;
@@ -177,20 +178,29 @@ pub(crate) async fn workspace_mount(
     tauri::async_runtime::spawn_blocking(move || {
         let mut workspace = open(&root).map_err(MountFailure::other)?;
         let doc = &mut workspace.document;
-        let path = firmware.unwrap_or_else(|| doc.firmware.path.clone());
+        let pinned = doc
+            .emulator()
+            .map_err(|e| MountFailure::other(e.to_string()))?
+            .firmware()
+            .clone();
+        let path = firmware.unwrap_or_else(|| pinned.path().to_path_buf());
         let source = fs::read(&path).map_err(|_| MountFailure {
             kind: "firmware-missing",
             message: "firmware not found; choose Locate firmware".into(),
         })?;
-        if sha256_hex(&source) != doc.firmware.sha256 {
+        if sha256_hex(&source) != pinned.sha256() {
             return Err(MountFailure::other(
                 "this is not the firmware saved in this workspace; choose Locate firmware",
             ));
         }
-        if path != doc.firmware.path {
-            doc.firmware.path = path
+        if path != pinned.path() {
+            let moved = path
                 .canonicalize()
                 .map_err(|e| MountFailure::other(problem(e)))?;
+            doc.emulator_mut()
+                .map_err(|e| MountFailure::other(e.to_string()))?
+                .firmware_mut()
+                .set_path(moved);
             doc.publish(&workspace.root).map_err(MountFailure::other)?;
         }
         let (dir, image) = mount(&workspace).map_err(MountFailure::other)?;
@@ -209,7 +219,15 @@ pub(crate) async fn workspace_mount(
 #[tauri::command]
 pub(crate) async fn workspace_reveal_firmware(app: AppHandle, root: PathBuf) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    let file = run(move || Ok(read(&root)?.document.firmware.path)).await?;
+    let file = run(move || {
+        Ok(read(&root)?
+            .document
+            .emulator()?
+            .firmware()
+            .path()
+            .to_path_buf())
+    })
+    .await?;
     app.opener().reveal_item_in_dir(file).map_err(problem)
 }
 
@@ -278,8 +296,9 @@ pub(crate) async fn workspace_preserve(
 pub(crate) async fn workspace_attach(
     root: PathBuf,
     source: PathBuf,
+    target: Option<TargetKind>,
 ) -> Result<OpenWorkspace, String> {
-    run(move || attach(root, source)).await
+    run(move || attach(root, source, target)).await
 }
 
 #[tauri::command]
@@ -288,9 +307,9 @@ pub(crate) async fn workspace_read_capture(root: PathBuf, path: String) -> Resul
         let workspace = read(&root)?;
         if !workspace
             .document
-            .attachments
+            .attachments()
             .iter()
-            .any(|a| a.path == path && a.kind == "capture")
+            .any(|a| a.path() == path && a.kind() == "capture")
         {
             return Err("not a capture attached to this workspace".into());
         }
@@ -310,9 +329,9 @@ pub(crate) async fn workspace_open_attachment(
         let workspace = read(&root)?;
         if !workspace
             .document
-            .attachments
+            .attachments()
             .iter()
-            .any(|a| a.path == path && matches!(a.kind.as_str(), "audio" | "comparison"))
+            .any(|a| a.path() == path && matches!(a.kind(), "audio" | "comparison"))
         {
             return Err("not an audio artifact attached to this workspace".into());
         }
@@ -383,9 +402,48 @@ pub(crate) async fn workspace_clear_resume(root: PathBuf) -> Result<OpenWorkspac
 #[tauri::command]
 pub(crate) async fn workspace_set_target(
     root: PathBuf,
-    target: Target,
+    target: TargetKind,
+    port: Option<String>,
 ) -> Result<OpenWorkspace, String> {
-    run(move || set_target(&root, target)).await
+    run(move || set_target(&root, target, port)).await
+}
+
+#[tauri::command]
+pub(crate) async fn workspace_set_restore_checkpoint(
+    root: PathBuf,
+    restore: bool,
+) -> Result<OpenWorkspace, String> {
+    run(move || set_restore_checkpoint(&root, restore)).await
+}
+
+#[tauri::command]
+pub(crate) async fn workspace_set_last_seen(
+    root: PathBuf,
+    seen: LastSeen,
+) -> Result<OpenWorkspace, String> {
+    run(move || set_last_seen(&root, seen)).await
+}
+
+/// A workspace for a device alone (no card, no checkpoint) in the new folder `root`.
+#[tauri::command]
+pub(crate) async fn workspace_create_hardware(
+    root: PathBuf,
+    name: String,
+    device: String,
+    port: String,
+) -> Result<OpenWorkspace, String> {
+    run(move || create_hardware(&root, &name, &device, &port)).await
+}
+
+/// Replace the unsaved slot with a hardware-only workspace.
+#[tauri::command]
+pub(crate) async fn workspace_create_unsaved_hardware(
+    dirs: State<'_, StateDirs>,
+    device: String,
+    port: String,
+) -> Result<OpenWorkspace, String> {
+    let dirs = dirs.inner().clone();
+    run(move || create_unsaved_hardware(&slot_dir(&dirs)?, &device, &port)).await
 }
 
 /// The unsaved workspace follows its firmware file: the document takes the file as it is now.

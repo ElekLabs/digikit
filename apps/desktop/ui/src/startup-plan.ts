@@ -25,8 +25,8 @@ export function startupPlan(
     };
   }
   if (!prefs.loadOnStart || !last) return { kind: 'idle' };
-  const { target } = last.document;
-  if (target.kind === 'device')
-    return { kind: 'select-device', target: { kind: 'midi', port: target.port }, workspace: last };
+  const { target, hardware } = last.document;
+  if (target === 'hardware' && hardware)
+    return { kind: 'select-device', target: { kind: 'midi', port: hardware.port }, workspace: last };
   return { kind: 'open', workspace: last };
 }

@@ -57,7 +57,7 @@ export function createWorkspaces(options: { storage: KeyValue; host: Pick<Worksp
       storage.set(LAST, root);
       if (isSlot(root)) return;
       const updated = [
-        { root, name: document.name, device: document.firmware.device },
+        { root, name: document.name, device: document.device },
         ...recent().filter((r) => r.root !== root),
       ].slice(0, MAX_RECENT);
       setRecent(updated);

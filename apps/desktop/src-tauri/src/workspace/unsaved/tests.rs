@@ -79,3 +79,26 @@ fn a_slot_that_cannot_be_built_leaves_the_old_slot_and_no_staging_folder() {
     assert!(slot.join("old").is_file());
     assert!(!dir.path().join("unsaved.staging").exists());
 }
+
+#[test]
+fn the_slot_of_a_hardware_workspace_holds_just_the_document_and_a_bad_one_keeps_the_old_slot() {
+    let dir = tempfile::tempdir().unwrap();
+    let slot = dir.path().join("unsaved");
+    fs::create_dir(&slot).unwrap();
+    fs::write(slot.join("old"), "old").unwrap();
+    assert!(create_unsaved_hardware(&slot, "no-such-device", "Port").is_err());
+    assert!(slot.join("old").is_file());
+    assert!(!dir.path().join("unsaved.staging").exists());
+
+    let device = device_profile::Registry::load().unwrap().devices()[0]
+        .short
+        .clone();
+    let made = create_unsaved_hardware(&slot, &device, "Port").unwrap();
+    assert_eq!(made.root, slot);
+    let names: Vec<_> = fs::read_dir(&slot)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(names, ["workspace.json"]);
+    assert!(made.document.emulator().is_err());
+}

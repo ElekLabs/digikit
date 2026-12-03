@@ -89,7 +89,7 @@ fn a_quit_with_a_hanging_checkpoint_and_a_hanging_cancel_ends_by_its_deadline_wi
         [1, 2, 3],
         "the overlay read first is saved"
     );
-    assert!(saved.document.resume.is_none());
+    assert!(saved.document.resume().is_none());
     assert!(
         card.limit_of("job.cancel").unwrap() <= Duration::from_millis(50),
         "at quit the late job is told to stop without waiting for it"
@@ -150,7 +150,7 @@ fn a_save_waits_for_a_late_checkpoint_to_be_stopped_and_the_card_stops_naming_it
         !mount_dir.path().join(RESUME_KEY).exists(),
         "the live card no longer names a checkpoint the document does not hold"
     );
-    assert!(saved.document.resume.is_none());
+    assert!(saved.document.resume().is_none());
     assert_eq!(saved_overlay(&saved), [1, 2, 3]);
 }
 
@@ -166,7 +166,7 @@ fn a_failed_checkpoint_still_writes_the_overlay_and_leaves_the_card_as_it_is() {
     };
     let saved = save_resumable(&card, folder.path(), Some(&image), "", Some(QUIT)).unwrap();
     assert_eq!(saved_overlay(&saved), [1, 2, 3]);
-    assert!(saved.document.resume.is_none());
+    assert!(saved.document.resume().is_none());
     assert!(
         mount_dir.path().join(RESUME_KEY).exists(),
         "an answer says the job ended: nothing wrote meanwhile"
@@ -193,8 +193,8 @@ fn an_autosave_of_an_unchanged_overlay_keeps_the_checkpoint_valid() {
     assert!(checkpointed.document.live_resume().is_some());
     let autosaved = save(&working, folder.path(), Some(&image), "").unwrap();
     assert_eq!(
-        autosaved.document.checkpoint,
-        checkpointed.document.checkpoint
+        autosaved.document.checkpoint(),
+        checkpointed.document.checkpoint()
     );
     assert!(
         autosaved.document.live_resume().is_some(),
@@ -215,8 +215,14 @@ fn a_save_never_hashes_the_base_card_only_an_open_does() {
     )
     .unwrap();
     assert!(
-        saved.document.base_sha256.is_none(),
+        saved.document.base_sha256().is_none(),
         "a document from before the field is left as it is by a save"
     );
-    assert!(open(folder.path()).unwrap().document.base_sha256.is_some());
+    assert!(
+        open(folder.path())
+            .unwrap()
+            .document
+            .base_sha256()
+            .is_some()
+    );
 }

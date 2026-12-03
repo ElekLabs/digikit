@@ -1,7 +1,7 @@
 # Workbench workspaces
 
-A workspace is an emulator project. It keeps the card, firmware choice and a
-collection of captures or listening files together. A capture is a recording
+A workspace is a DSP development project for one device model, on the emulator or on hardware.
+It keeps the card, firmware choice and a collection of captures or listening files together. A capture is a recording
 you can still open on its own, with no firmware, card or MIDI connection.
 
 The **Workspace** menu sits in the title bar, left of the target. It shows for
@@ -129,9 +129,47 @@ written to its document; the global preferences are the defaults of a new worksp
 Auto-load firmware ticked, the app opens the last workspace again at start (or only selects
 its device when the workspace's target is a device).
 
+## The document, `dk.workspace/3`
+
+`workspace.json` holds the model, the active target and one section for each target:
+
+```jsonc
+{
+  "schema": "dk.workspace/3",
+  "id": "…", "name": "…",
+  "device": "<device profile id>",        // the model
+  "target": "emulator" | "hardware",      // the active target
+  "emulator": {                           // absent in a hardware-only workspace
+    "firmware": { "path", "sha256", "imageSha256", "runtime", "dsp" },
+    "restoreCheckpoint": true,            // an open restores the saved checkpoint
+    "card": { "origin": "built" | "imported", "baseSha256"?, "checkpoint" },
+    "resume"?: { "overlay", "token", "main", "core", "savedMs" }
+  },
+  "hardware"?: { "port", "lastSeen"?: { "os", "runtime"?, "imageId"?, "at" } },
+  "dsp"?: { "module", "reportFolder"? },
+  "attachments": [ { "name", "kind", "path", "target"?: "emulator" | "hardware" } ]
+}
+```
+
+Switching the target keeps both sections: the card and the checkpoint stay while a device is
+the target. A hardware-only workspace has no `emulator` section, no card and no checkpoint;
+an operation that needs the emulator (Start emulator, runtime and DSP choices, Reload) is
+refused with an error. The firmware path is a hint; the hashes pin the build.
+
+The host reads only the fields above: a field it does not name is not kept when the document
+is saved. An unknown schema, or a target other than `emulator` or `hardware`, is refused.
+
 The older name was "session". Folders with a `session.json` (`dk.session/1` or
-`dk.session/2`) still open; the next save writes `workspace.json` (`dk.workspace/2`) and
-removes the old file. The local list keys `digikit.sessions.*` move to `digikit.workspaces.*`
+`dk.session/2`) and workspaces of `dk.workspace/2` still open and migrate when read:
+
+- the firmware, `origin`, `checkpoint`, `baseSha256` and `resume` move under `emulator`
+  (`origin`, `baseSha256` and `checkpoint` under `emulator.card`);
+- `device` comes from the old `firmware.device`;
+- a device target `{ device, port }` becomes `target: "hardware"` with `hardware.port`; the
+  emulator target and a `dk.session/1` document become `target: "emulator"`;
+- `restoreCheckpoint` is `true`.
+
+The next save writes `workspace.json` (`dk.workspace/3`) and removes the old file. The local list keys `digikit.sessions.*` move to `digikit.workspaces.*`
 once. `~/Music/Digikit Sessions` stays the start folder of the pickers until
 `Digikit Workspaces` exists. The emulator controller keeps its own names (its private card
 marker is `.workbench-session`).

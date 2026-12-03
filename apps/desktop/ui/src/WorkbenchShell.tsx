@@ -876,8 +876,8 @@ export default function WorkbenchShell(
               device={device()}
               busy={busy('emulator')}
               canPause={canPause()}
-              hasCheckpoint={!!workspace?.saved()?.document.checkpoint}
-              checkpointMs={workspace?.saved()?.document.resume?.savedMs}
+              hasCheckpoint={!!workspace?.saved()?.document.emulator?.card.checkpoint}
+              checkpointMs={workspace?.saved()?.document.emulator?.resume?.savedMs}
               loaded={app.inventory.modules()}
               onTogglePause={togglePause}
               onSaveDiagnostics={() => void saveDiagnostics()}

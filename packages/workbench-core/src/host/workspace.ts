@@ -1,5 +1,5 @@
-/** The emulator, or a device on a MIDI port (`device` is its profile id). */
-export type WorkspaceTarget = { kind: 'emulator' } | { kind: 'device'; device: string; port: string };
+/** Which target is active: the workspace's emulator, or a device on a MIDI port. Both sections are kept when it changes. */
+export type WorkspaceTargetKind = 'emulator' | 'hardware';
 
 /** A checkpoint of the running pair, with the card overlay, the MAIN and the DSP core it was saved on, and when (ms since the epoch). */
 export interface WorkspaceResume {
@@ -10,48 +10,242 @@ export interface WorkspaceResume {
   savedMs: number;
 }
 
-/** A folder with a portable document and card data. The firmware path is only a hint. */
-export interface WorkspaceDocument {
-  schema: 'dk.workspace/2';
-  id: string;
-  name: string;
-  firmware: {
-    path: string;
-    sha256: string;
-    device: string;
-    runtime: boolean;
-    dsp: boolean;
-    imageSha256: string | null;
-  };
-  /** What the workspace talks to. A document of the older `dk.session/1` has none: it is the emulator. */
-  target: WorkspaceTarget;
-  /** Where the card came from: the app built it (an empty card or the device's folder), or the user imported it. Only a built card with no checkpoint is fresh. */
-  origin: 'built' | 'imported';
-  checkpoint: string | null;
-  /** SHA-256 of the base card image, written with it. The card's identity for the emulator is this and `id`. */
-  baseSha256?: string;
-  /** The running state saved with a checkpoint, while `overlay` is still `checkpoint`: the next open resumes it instead of booting. */
-  resume?: WorkspaceResume;
-  attachments: { name: string; kind: 'capture' | 'audio' | 'comparison'; path: string }[];
-  dsp?: { module: string; reportFolder?: string };
+export interface WorkspaceFirmware {
+  path: string;
+  sha256: string;
+  runtime: boolean;
+  dsp: boolean;
+  imageSha256: string | null;
 }
 
-/** A document as stored: version 1 has no target. It is migrated on read, so the app only sees version 2. */
-export function readWorkspaceDocument(raw: unknown): WorkspaceDocument {
-  const doc = raw as Omit<WorkspaceDocument, 'schema' | 'target' | 'origin'> & {
-    schema: string;
-    target?: WorkspaceTarget;
-    origin?: string;
+/** The emulator section. A hardware-only workspace has none. */
+export interface WorkspaceEmulator {
+  firmware: WorkspaceFirmware;
+  /** Whether an open restores the saved checkpoint instead of booting. */
+  restoreCheckpoint: boolean;
+  card: {
+    /** The app built the card (an empty card or the device's folder), or the user imported it. Only a built card with no checkpoint is fresh. */
+    origin: 'built' | 'imported';
+    /** SHA-256 of the base card image, written with it. The card's identity for the emulator is this and `id`. */
+    baseSha256?: string;
+    checkpoint: string | null;
   };
-  if (!['dk.session/1', 'dk.session/2', 'dk.workspace/2'].includes(doc.schema))
-    throw new Error('not a supported Workbench workspace');
-  const t = doc.target;
-  const target: WorkspaceTarget =
-    doc.schema !== 'dk.session/1' && t?.kind === 'device' && typeof t.device === 'string' && typeof t.port === 'string'
-      ? { kind: 'device', device: t.device, port: t.port }
-      : { kind: 'emulator' };
-  // a document from before the field has a card nobody built here
-  return { ...doc, schema: 'dk.workspace/2', target, origin: doc.origin === 'built' ? 'built' : 'imported' };
+  /** The running state saved with a checkpoint, while `overlay` is still `card.checkpoint`: the next open resumes it instead of booting. */
+  resume?: WorkspaceResume;
+}
+
+/** What the device showed when the workspace last used it. */
+export interface WorkspaceLastSeen {
+  os: string;
+  runtime?: string;
+  imageId?: string;
+  at: string;
+}
+
+/** The hardware section: present once the workspace was used with a device. */
+export interface WorkspaceHardware {
+  port: string;
+  lastSeen?: WorkspaceLastSeen;
+}
+
+export interface WorkspaceAttachment {
+  name: string;
+  kind: 'capture' | 'audio' | 'comparison';
+  path: string;
+  /** The target the file came from, when it is known. */
+  target?: WorkspaceTargetKind;
+}
+
+/** A DSP development project for one device model, on the emulator or on hardware: a folder with a portable document and card data. The firmware path is only a hint. */
+export interface WorkspaceDocument {
+  schema: 'dk.workspace/3';
+  id: string;
+  name: string;
+  /** The device model (a device profile id). */
+  device: string;
+  target: WorkspaceTargetKind;
+  emulator?: WorkspaceEmulator;
+  hardware?: WorkspaceHardware;
+  dsp?: { module: string; reportFolder?: string };
+  attachments: WorkspaceAttachment[];
+}
+
+/** An operation that needs the emulator section, asked of a hardware-only workspace. */
+export class NoEmulatorError extends Error {
+  constructor() {
+    super('this workspace has no emulator section');
+    this.name = 'NoEmulatorError';
+  }
+}
+
+/** The emulator section, or a typed error for a hardware-only workspace. */
+export function emulatorOf(doc: WorkspaceDocument): WorkspaceEmulator {
+  if (!doc.emulator) throw new NoEmulatorError();
+  return doc.emulator;
+}
+
+const refused = () => new Error('not a supported Workbench workspace');
+const obj = (v: unknown): Record<string, unknown> => {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw refused();
+  return v as Record<string, unknown>;
+};
+const str = (v: unknown): string => {
+  if (typeof v !== 'string') throw refused();
+  return v;
+};
+const bool = (v: unknown, otherwise?: boolean): boolean => {
+  if (v === undefined && otherwise !== undefined) return otherwise;
+  if (typeof v !== 'boolean') throw refused();
+  return v;
+};
+const optStr = (v: unknown): string | undefined => (v === undefined || v === null ? undefined : str(v));
+
+function readFirmware(raw: unknown): WorkspaceFirmware {
+  const f = obj(raw);
+  return {
+    path: str(f.path),
+    sha256: str(f.sha256),
+    runtime: bool(f.runtime),
+    dsp: bool(f.dsp),
+    imageSha256: optStr(f.imageSha256) ?? null,
+  };
+}
+
+function readResume(raw: unknown): WorkspaceResume {
+  const r = obj(raw);
+  if (typeof r.savedMs !== 'number') throw refused();
+  return {
+    overlay: optStr(r.overlay) ?? null,
+    token: str(r.token),
+    main: str(r.main),
+    core: str(r.core),
+    savedMs: r.savedMs,
+  };
+}
+
+function readAttachment(raw: unknown): WorkspaceAttachment {
+  const a = obj(raw);
+  const target = a.target === undefined ? undefined : readTarget(a.target);
+  return {
+    name: str(a.name),
+    kind: str(a.kind) as WorkspaceAttachment['kind'],
+    path: str(a.path),
+    ...(target && { target }),
+  };
+}
+
+function readTarget(raw: unknown): WorkspaceTargetKind {
+  if (raw !== 'emulator' && raw !== 'hardware') throw refused();
+  return raw;
+}
+
+const origin = (raw: unknown): 'built' | 'imported' => (raw === 'built' ? 'built' : 'imported');
+
+/** A document of the older formats: the emulator's fields are at the top and the one target is the emulator or a device on a port. */
+function migrate(d: Record<string, unknown>, v1: boolean): WorkspaceDocument {
+  const old = obj(d.firmware);
+  const t = d.target === undefined || d.target === null ? { kind: 'emulator' } : obj(d.target);
+  let target: WorkspaceTargetKind = 'emulator';
+  let hardware: WorkspaceHardware | undefined;
+  if (t.kind === 'device') {
+    str(t.device);
+    // a version 1 document has no target: it is the emulator
+    if (!v1) {
+      target = 'hardware';
+      hardware = { port: str(t.port) };
+    }
+  } else if (t.kind !== 'emulator') throw refused();
+  const baseSha256 = optStr(d.baseSha256);
+  return finish({
+    schema: 'dk.workspace/3',
+    id: str(d.id),
+    name: str(d.name),
+    device: str(old.device),
+    target,
+    emulator: {
+      firmware: readFirmware(old),
+      restoreCheckpoint: true,
+      card: { origin: origin(d.origin), ...(baseSha256 && { baseSha256 }), checkpoint: optStr(d.checkpoint) ?? null },
+      ...(d.resume != null && { resume: readResume(d.resume) }),
+    },
+    ...(hardware && { hardware }),
+    ...(d.dsp != null && { dsp: readDsp(d.dsp) }),
+    attachments: Array.isArray(d.attachments) ? d.attachments.map(readAttachment) : [],
+  });
+}
+
+function readDsp(raw: unknown): NonNullable<WorkspaceDocument['dsp']> {
+  const d = obj(raw);
+  const reportFolder = optStr(d.reportFolder);
+  return { module: str(d.module), ...(reportFolder && { reportFolder }) };
+}
+
+/** The active target needs its section. */
+function finish(doc: WorkspaceDocument): WorkspaceDocument {
+  if (!doc.id || !doc.device) throw refused();
+  if (doc.target === 'emulator' ? !doc.emulator : !doc.hardware) throw refused();
+  return doc;
+}
+
+function readV3(d: Record<string, unknown>): WorkspaceDocument {
+  const e = d.emulator === undefined ? undefined : obj(d.emulator);
+  const card = e && obj(e.card);
+  const h = d.hardware === undefined ? undefined : obj(d.hardware);
+  const seen = h?.lastSeen === undefined ? undefined : obj(h.lastSeen);
+  return finish({
+    schema: 'dk.workspace/3',
+    id: str(d.id),
+    name: str(d.name),
+    device: str(d.device),
+    target: readTarget(d.target),
+    ...(e &&
+      card && {
+        emulator: {
+          firmware: readFirmware(e.firmware),
+          restoreCheckpoint: bool(e.restoreCheckpoint, true),
+          card: {
+            origin: origin(card.origin),
+            ...(optStr(card.baseSha256) && { baseSha256: optStr(card.baseSha256) }),
+            checkpoint: optStr(card.checkpoint) ?? null,
+          },
+          ...(e.resume != null && { resume: readResume(e.resume) }),
+        },
+      }),
+    ...(h && {
+      hardware: {
+        port: str(h.port),
+        ...(seen && {
+          lastSeen: {
+            os: str(seen.os),
+            ...(optStr(seen.runtime) && { runtime: optStr(seen.runtime) }),
+            ...(optStr(seen.imageId) && { imageId: optStr(seen.imageId) }),
+            at: str(seen.at),
+          },
+        }),
+      },
+    }),
+    ...(d.dsp != null && { dsp: readDsp(d.dsp) }),
+    attachments: Array.isArray(d.attachments) ? d.attachments.map(readAttachment) : [],
+  });
+}
+
+/**
+ * A document as stored. The older formats (`dk.session/1`, `dk.session/2`, `dk.workspace/2`) migrate on read, so the app only sees
+ * version 3. A schema or target of another kind is refused, and fields the format does not name are dropped (as the host's reader does).
+ */
+export function readWorkspaceDocument(raw: unknown): WorkspaceDocument {
+  const d = obj(raw);
+  switch (d.schema) {
+    case 'dk.workspace/3':
+      return readV3(d);
+    case 'dk.session/1':
+      return migrate(d, true);
+    case 'dk.session/2':
+    case 'dk.workspace/2':
+      return migrate(d, false);
+    default:
+      throw refused();
+  }
 }
 
 export interface SavedWorkspace {
@@ -107,13 +301,21 @@ export interface WorkspaceHost {
   setRuntime(root: string, runtime: boolean): Promise<SavedWorkspace>;
   /** Set the workspace's DSP choice; its image pin is dropped. */
   setDsp(root: string, dsp: boolean): Promise<SavedWorkspace>;
-  /** Keep what the workspace talks to (the emulator, or a device on a port). */
-  setTarget(root: string, target: WorkspaceTarget): Promise<SavedWorkspace>;
+  /** Switch the active target; both sections are kept. Switching to hardware stores `port` (the first time it is required). */
+  setTarget(root: string, target: WorkspaceTargetKind, port?: string): Promise<SavedWorkspace>;
+  /** Keep whether an open restores the saved checkpoint instead of booting. */
+  setRestoreCheckpoint(root: string, restore: boolean): Promise<SavedWorkspace>;
+  /** Keep what the device showed when the workspace last used it. */
+  setLastSeen(root: string, seen: WorkspaceLastSeen): Promise<SavedWorkspace>;
+  /** A workspace for a device alone (no card, no checkpoint) in the new folder `root`. */
+  createHardware(root: string, name: string, device: string, port: string): Promise<SavedWorkspace>;
+  /** Replace the unsaved slot with a hardware-only workspace. */
+  createUnsavedHardware(device: string, port: string): Promise<SavedWorkspace>;
   /** The card's checkpoint was not used (evicted, or a cold boot dropped its name): the document forgets its saved running state. */
   clearResume(root: string): Promise<SavedWorkspace>;
   /** The unsaved workspace follows its firmware file: the document takes the file as it is now and drops the image pin. */
   refollow(root: string): Promise<SavedWorkspace>;
-  attach(root: string, source: string): Promise<SavedWorkspace>;
+  attach(root: string, source: string, target?: WorkspaceTargetKind): Promise<SavedWorkspace>;
   readCapture(root: string, path: string): Promise<string>;
   openAttachment(root: string, path: string): Promise<void>;
   /** Show the workspace's firmware file in the system's file manager. */
@@ -125,11 +327,10 @@ export type MountFailureKind = 'firmware-missing' | 'other';
 
 /** The error `mount` rejects with: the host's typed refusal, so no one reads the message to tell the cases apart. */
 export class WorkspaceMountError extends Error {
-  constructor(
-    readonly kind: MountFailureKind,
-    message: string,
-  ) {
+  readonly kind: MountFailureKind;
+  constructor(kind: MountFailureKind, message: string) {
     super(message);
+    this.kind = kind;
     this.name = 'WorkspaceMountError';
   }
 }

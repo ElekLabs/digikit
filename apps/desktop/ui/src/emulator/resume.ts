@@ -8,11 +8,15 @@ export interface ResumeFacts {
   resume: WorkspaceResume | null;
 }
 
-export const resumeFacts = (document: WorkspaceDocument): ResumeFacts => ({ resume: document.resume ?? null });
+export const resumeFacts = (document: WorkspaceDocument): ResumeFacts => ({
+  resume: document.emulator?.resume ?? null,
+});
 
 /** The document's saved running state, while the card is still the overlay it was saved with. */
 export const resumable = (document: WorkspaceDocument): WorkspaceResume | undefined =>
-  document.resume && document.resume.overlay === document.checkpoint ? document.resume : undefined;
+  document.emulator?.resume && document.emulator.resume.overlay === document.emulator.card.checkpoint
+    ? document.emulator.resume
+    : undefined;
 
 export type ColdReason =
   | 'no checkpoint'

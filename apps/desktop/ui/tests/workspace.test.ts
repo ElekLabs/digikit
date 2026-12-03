@@ -1,5 +1,10 @@
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
-import { WorkspaceMountError, type SavedWorkspace, type WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
+import {
+  emulatorOf,
+  WorkspaceMountError,
+  type SavedWorkspace,
+  type WorkspaceHost,
+} from '@digi/workbench-core/host/workspace.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { createRoot, createSignal } from 'solid-js';
@@ -14,20 +19,22 @@ function document(root = '/workspaces/demo', name = 'Demo'): SavedWorkspace {
   return {
     root,
     document: {
-      schema: 'dk.workspace/2',
+      schema: 'dk.workspace/3',
       name,
       id: 'fixture',
-      firmware: {
-        path: '/firmware.syx',
-        sha256: 'a'.repeat(64),
-        device: 'fixture',
-        runtime: true,
-        dsp: true,
-        imageSha256: null,
+      device: 'fixture',
+      target: 'emulator',
+      emulator: {
+        firmware: {
+          path: '/firmware.syx',
+          sha256: 'a'.repeat(64),
+          runtime: true,
+          dsp: true,
+          imageSha256: null,
+        },
+        restoreCheckpoint: true,
+        card: { origin: 'built', checkpoint: null },
       },
-      target: { kind: 'emulator' },
-      origin: 'built',
-      checkpoint: null,
       attachments: [{ name: 'old.profile.json', kind: 'capture', path: 'attachments/legacy.capture.json' }],
     },
   };
@@ -60,6 +67,10 @@ function setup(
     setRuntime: vi.fn<WorkspaceHost['setRuntime']>().mockResolvedValue(saved),
     setDsp: vi.fn<WorkspaceHost['setDsp']>().mockResolvedValue(saved),
     setTarget: vi.fn<WorkspaceHost['setTarget']>().mockResolvedValue(saved),
+    setRestoreCheckpoint: vi.fn<WorkspaceHost['setRestoreCheckpoint']>().mockResolvedValue(saved),
+    setLastSeen: vi.fn<WorkspaceHost['setLastSeen']>().mockResolvedValue(saved),
+    createHardware: vi.fn<WorkspaceHost['createHardware']>().mockResolvedValue(saved),
+    createUnsavedHardware: vi.fn<WorkspaceHost['createUnsavedHardware']>().mockResolvedValue(saved),
     clearResume: vi.fn<WorkspaceHost['clearResume']>().mockResolvedValue(saved),
     refollow: vi.fn<WorkspaceHost['refollow']>().mockResolvedValue(saved),
     attach: vi.fn<WorkspaceHost['attach']>().mockResolvedValue(saved),
@@ -203,7 +214,8 @@ test('saving a DSP selection leaves the working card and the draft name alone', 
 
 const slot = (checkpoint: string | null = null) => {
   const doc = document('/state/unsaved', 'Untitled Workspace');
-  return { ...doc, document: { ...doc.document, checkpoint } };
+  const emulator = emulatorOf(doc.document);
+  return { ...doc, document: { ...doc.document, emulator: { ...emulator, card: { ...emulator.card, checkpoint } } } };
 };
 
 test('a firmware makes a new unsaved workspace: a fresh card is mounted as fresh and the host tracks it for quit', async () => {
@@ -279,7 +291,15 @@ test('a new firmware asks first only when the slot card changed since its checkp
 
 test('a card the user imported, or a used one, gets no defaults; the card the app built gets them once', async () => {
   const { workspace, host, firmware } = setup();
-  const imported = { ...slot(), document: { ...slot().document, origin: 'imported' as const } };
+  const built0 = slot();
+  const emulator = emulatorOf(built0.document);
+  const imported = {
+    ...built0,
+    document: {
+      ...built0.document,
+      emulator: { ...emulator, card: { ...emulator.card, origin: 'imported' as const } },
+    },
+  };
   host.createUnsaved.mockResolvedValue(imported);
   host.mount.mockResolvedValue([imported, '/private/card.img']);
   await workspace.newFromFirmware({ path: '/fw.syx', card: '/card.img' });
@@ -326,7 +346,13 @@ test('the unsaved workspace follows its firmware file and a saved one pins it', 
   expect(follow).toBeDefined();
   const followed = {
     ...created,
-    document: { ...created.document, firmware: { ...created.document.firmware, sha256: 'f'.repeat(64) } },
+    document: {
+      ...created.document,
+      emulator: {
+        ...emulatorOf(created.document),
+        firmware: { ...emulatorOf(created.document).firmware, sha256: 'f'.repeat(64) },
+      },
+    },
   };
   host.refollow.mockResolvedValue(followed);
   expect(await follow!()).toEqual({ sourceSha256: 'f'.repeat(64) });
@@ -410,7 +436,9 @@ test('the start follows the plan: the last workspace opens and starts, a device 
   const device = { ...slot('c'.repeat(64)), root: '/workspaces/dev' };
   device.document = {
     ...device.document,
-    target: { kind: 'device', device: registry.runtimeIds[0]!, port: 'Digitone II' },
+    device: registry.runtimeIds[0]!,
+    target: 'hardware',
+    hardware: { port: 'Digitone II' },
   };
   const { workspace, host, firmware, selectTarget, storage } = setup();
   await workspace.startup({ syx: null, card: null, runtime: null }, true);
@@ -448,7 +476,7 @@ test('the target the user selects with a workspace open is written to it; the wo
   setTarget({ kind: 'midi', port: 'Port' });
   expect(host.setTarget).not.toHaveBeenCalled(); // the device id is not known yet: the previous target stays
   setDeviceId('dn2');
-  expect(host.setTarget).toHaveBeenCalledExactlyOnceWith(saved.root, { kind: 'device', port: 'Port', device: 'dn2' });
+  expect(host.setTarget).toHaveBeenCalledExactlyOnceWith(saved.root, 'hardware', 'Port');
   host.setTarget.mockClear();
   await workspace.start(); // selects the emulator itself
   expect(host.setTarget).not.toHaveBeenCalled();
@@ -462,8 +490,11 @@ function resumed(root = '/workspaces/demo'): SavedWorkspace {
     root,
     document: {
       ...base.document,
-      checkpoint,
-      resume: { overlay: checkpoint, token: 't'.repeat(32), main: 'm'.repeat(64), core: 'core', savedMs: 1 },
+      emulator: {
+        ...emulatorOf(base.document),
+        card: { ...emulatorOf(base.document).card, checkpoint },
+        resume: { overlay: checkpoint, token: 't'.repeat(32), main: 'm'.repeat(64), core: 'core', savedMs: 1 },
+      },
     },
   };
 }
@@ -520,7 +551,10 @@ test('the boot of a workspace reads the document as it is at that open, for the 
   await workspace.start();
   const facts = firmware.bootWorkspace.mock.calls[0]![0].resume!;
   expect(facts()?.resume?.token).toBe('t'.repeat(32));
-  host.save.mockResolvedValue({ ...resumed(), document: { ...resumed().document, resume: undefined } });
+  host.save.mockResolvedValue({
+    ...resumed(),
+    document: { ...resumed().document, emulator: { ...emulatorOf(resumed().document), resume: undefined } },
+  });
   await workspace.save();
   expect(facts()?.resume).toBeNull();
 });
@@ -529,13 +563,16 @@ test("dropping the resume record of the open workspace is the host's and the wor
   const { workspace, host, firmware } = setup();
   host.open.mockResolvedValue(resumed());
   host.mount.mockResolvedValue([resumed(), '/private/card.img']);
-  const cleared = { ...resumed(), document: { ...resumed().document, resume: undefined } };
+  const cleared = {
+    ...resumed(),
+    document: { ...resumed().document, emulator: { ...emulatorOf(resumed().document), resume: undefined } },
+  };
   host.clearResume.mockResolvedValue(cleared);
   await workspace.open('/workspaces/demo');
   await workspace.start();
   await firmware.bootWorkspace.mock.calls[0]![0].dropResume!();
   expect(host.clearResume).toHaveBeenCalledExactlyOnceWith('/workspaces/demo');
-  expect(workspace.saved()?.document.resume).toBeUndefined();
+  expect(workspace.saved()?.document.emulator?.resume).toBeUndefined();
 });
 
 test('Choose file is one job from the first moment: its steps show in order, a slow step already shows', async () => {
