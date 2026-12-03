@@ -19,7 +19,7 @@ impl Controller {
         // What the running firmware wrote (a pending debounce) goes to its own device's folder before the next load switches the
         // mirror to the folder of the device it loads.
         self.mirror_flush();
-        self.next_auto = None;
+        self.folder_state.clear_next_auto();
         let started = Instant::now();
         let start = p.opt_str("start")?.unwrap_or("auto");
         if !matches!(start, "auto" | "snapshot" | "cold") {

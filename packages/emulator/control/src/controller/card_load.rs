@@ -128,7 +128,7 @@ impl Controller {
             .and_then(|ready| self.install_card(&job.syx, &job.name, ready, seconds, job.sync));
         match &result {
             Ok(report) => {
-                self.auto_card = None;
+                self.folder_state.clear_auto_card();
                 self.card_folder = report["card"].as_str().map(|image| CardFolder {
                     image: PathBuf::from(image),
                     dir: job.dir.clone(),

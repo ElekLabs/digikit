@@ -66,6 +66,7 @@ mod firmware_load;
 mod firmware_patched;
 mod firmware_stock;
 mod flash_boot;
+mod folder_state;
 mod frames;
 mod handle;
 mod held;
@@ -112,6 +113,7 @@ use dev_reload::*;
 use device_folders::*;
 pub use firmware_load::MAX_SYX;
 use flash_boot::*;
+use folder_state::*;
 pub use handle::{Handle, spawn};
 use held::*;
 use initial_buttons::*;
@@ -178,22 +180,8 @@ struct Controller {
     /// The +Drive folder the loaded card was built from, with the card image it belongs to:
     /// `card.export` without a `dir` writes there, and a quit does so when `sync` was set.
     card_folder: Option<CardFolder>,
-    /// The module store mirrored to the folder of the loaded device (`card.folder`, `card.sync`); `mirror_select` follows the device.
-    mirror: Option<Mirror>,
-    /// The mirror runs (`--mirror-dir` or the device folders with sync).
-    mirror_on: bool,
-    /// `--mirror-dir`: the folder of the first device that loads.
-    mirror_first: Option<PathBuf>,
-    /// The folder of each device (the user's choices and the defaults).
-    folders: DeviceFolders,
-    /// Build the card of a load from the device's folder (`device_folders` is set).
-    device_cards: bool,
-    /// Export the card's changes to the device's folder on quit (`device_folders.sync`).
-    folder_sync: bool,
-    /// The running card was built from this device folder: (image, folder). A card the user chose (samples) is not.
-    auto_card: Option<(PathBuf, PathBuf)>,
-    /// The card `default_card` just built from a device folder, taken by the load that mounts it.
-    next_auto: Option<(PathBuf, PathBuf)>,
+    /// The device folders of the card, the mirror that follows them and the card built from one.
+    folder_state: FolderState,
     /// Press NO once the runtime is ready (closes DT2's FILE SYSTEM OK modal).
     auto_no: bool,
     /// `firmware.load {auto_no}`: press NO once the runtime it installs is ready.
@@ -240,17 +228,6 @@ struct Controller {
     reset_ram: Option<Vec<u8>>,
 }
 
-/// `plus_drive/` for the device folders: `$DIGI_PLUS_DRIVE`, else the repository's (the app runs from a checkout). None outside one.
-fn default_plus_drive_root(repo_root: Option<&Path>) -> Option<PathBuf> {
-    std::env::var_os("DIGI_PLUS_DRIVE")
-        .map(PathBuf::from)
-        .or_else(|| {
-            runtime_patch::find_root(repo_root)
-                .ok()
-                .map(|root| root.join("plus_drive"))
-        })
-}
-
 impl Controller {
     fn new(rx: mpsc::Receiver<Command>, config: Config) -> Self {
         Self {
@@ -285,23 +262,11 @@ impl Controller {
             working: Arc::new(AtomicBool::new(false)),
             card_last: json!({"state": "idle"}),
             card_folder: None,
-            mirror: None,
-            mirror_on: config.mirror_dir.is_some()
-                || config.device_folders.as_ref().is_some_and(|f| f.sync),
-            mirror_first: config.mirror_dir,
-            device_cards: config.device_folders.is_some(),
-            folder_sync: config.device_folders.as_ref().is_some_and(|f| f.sync),
-            folders: match &config.device_folders {
-                Some(f) => DeviceFolders::new(
-                    f.root
-                        .clone()
-                        .or_else(|| default_plus_drive_root(config.repo_root.as_deref())),
-                    f.choices.clone(),
-                ),
-                None => DeviceFolders::default(),
-            },
-            auto_card: None,
-            next_auto: None,
+            folder_state: FolderState::new(
+                config.device_folders.as_ref(),
+                config.mirror_dir,
+                config.repo_root.as_deref(),
+            ),
             auto_no: false,
             want_auto_no: false,
             pacing: Pacing::new(config.pace_free, config.playback),

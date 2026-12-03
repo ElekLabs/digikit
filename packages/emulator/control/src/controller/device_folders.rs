@@ -31,27 +31,27 @@ impl Controller {
             .as_ref()
             .is_some_and(|f| f.sync && f.image == image)
             || self.startup_card_folder.as_ref().is_some_and(|s| s.sync)
-            || (self.folder_sync && self.next_auto.as_ref().is_some_and(|(i, _)| i == image))
+            || (self.folder_state.sync() && self.folder_state.next_auto_is(image))
     }
 
     /// The first load that mounts a card image takes the startup `--card-folder`: that card's +Drive folder.
     pub(super) fn adopt_card_folder(&mut self, card: Option<&PathBuf>) {
         // A card `default_card` built from the device's folder: that folder is its +Drive folder.
-        self.auto_card = None;
+        self.folder_state.clear_auto_card();
         if card.is_some_and(|image| cards::private_card(image).is_some()) {
             self.card_folder = None;
             return;
         }
-        if let Some((image, dir)) = self.next_auto.take()
+        if let Some((image, dir)) = self.folder_state.take_next_auto()
             && card == Some(&image)
         {
             self.card_folder = Some(CardFolder {
                 image: image.clone(),
                 dir: dir.clone(),
-                sync: self.folder_sync,
+                sync: self.folder_state.sync(),
                 out: None,
             });
-            self.auto_card = Some((image, dir));
+            self.folder_state.set_auto_card(image, dir);
             return;
         }
         let (Some(card), Some(source)) = (card, self.startup_card_folder.take()) else {
@@ -82,14 +82,14 @@ impl Controller {
     ///    session must not mount it).
     /// `stock` is the unpatched image when `bytes` is a patched one: the card belongs to the stock firmware.
     pub(super) fn default_card(&mut self, bytes: &[u8], stock: Option<&[u8]>) -> Option<PathBuf> {
-        self.next_auto = None;
+        self.folder_state.clear_next_auto();
         let device = runtime_patch::device_short(bytes)?;
         let running = self
             .loaded
             .as_ref()
             .filter(|l| runtime_patch::device_short(&l.current) == Some(device))
             .and_then(|l| l.card.clone());
-        let own = self.auto_card.as_ref().map(|(image, _)| image);
+        let own = self.folder_state.auto_card_image();
         if let Some(card) = running.as_ref().filter(|card| Some(*card) != own) {
             return Some(card.clone());
         }
@@ -107,10 +107,14 @@ impl Controller {
     /// The folder a card of `device` is built from, with the files it takes: the device's folder (the user's choice, the launcher's,
     /// else `plus_drive/<device>/`) when it exists and holds something the device's card takes.
     fn device_card_folder(&self, device: &str) -> Option<(PathBuf, Vec<String>)> {
-        if !self.device_cards {
+        if !self.folder_state.device_cards() {
             return None;
         }
-        let dir = self.folders.folder(device).filter(|d| d.is_dir())?;
+        let dir = self
+            .folder_state
+            .folders()
+            .folder(device)
+            .filter(|d| d.is_dir())?;
         let files = cards::device_files(device, &dir)
             .ok()
             .filter(|f| !f.is_empty())?;
@@ -159,7 +163,7 @@ impl Controller {
                     display_path(&dir),
                     files.len()
                 );
-                self.next_auto = Some((paths.image.clone(), dir));
+                self.folder_state.set_next_auto(paths.image.clone(), dir);
                 Some(paths.image)
             }
             Err(error) => {
@@ -176,7 +180,7 @@ impl Controller {
     /// with a path filesystem takes the new folder when its card is built again, at the next load). `overlay`: the loaded card has a saved
     /// `overlay.bin` (`card.reset_overlay` can set it aside).
     pub(super) fn rpc_card_folder(&mut self) -> RpcResult {
-        let mut status = match &self.mirror {
+        let mut status = match self.folder_state.mirror() {
             Some(m) => m.status(plusdrive_format::mirror::folder_files(&m.dir)),
             None => {
                 json!({"folder": null, "continuous": false, "files": [], "last_sync": null, "error": null})
@@ -189,23 +193,25 @@ impl Controller {
             .is_some_and(|image| overlay_path(image).is_file())
             .into();
         if let Some(device) = self.loaded_device() {
-            let next = self.folders.folder(device);
+            let next = self.folder_state.folders().folder(device);
             status["device"] = device.into();
             status["default_folder"] = self
-                .folders
+                .folder_state
+                .folders()
                 .default_folder(device)
                 .map(|p| p.display().to_string())
                 .into();
-            status["custom"] = self.folders.choice(device).is_some().into();
+            status["custom"] = self.folder_state.folders().choice(device).is_some().into();
             status["chosen_missing"] = self
-                .folders
+                .folder_state
+                .folders()
                 .missing_choice(device)
                 .map(|p| p.display().to_string())
                 .into();
             status["next_folder"] = next.as_ref().map(|p| p.display().to_string()).into();
             status["reload_needed"] = (self
-                .mirror
-                .as_ref()
+                .folder_state
+                .mirror()
                 .is_some_and(|m| Some(&m.dir) != next.as_ref()))
             .into();
         }
@@ -236,10 +242,11 @@ impl Controller {
         if dir.as_ref().is_some_and(|d| !d.is_absolute()) {
             return Err(RpcError::bad_params("dir must be an absolute path"));
         }
-        self.folders
+        self.folder_state
+            .folders_mut()
             .set_choice(&device, dir.as_deref())
             .map_err(RpcError::bad_params)?;
-        if self.mirror_on && self.loaded_device() == Some(device.as_str()) {
+        if self.folder_state.mirror_on() && self.loaded_device() == Some(device.as_str()) {
             let path_fs = self.card_layout().is_ok_and(|l| l.path_fs.is_some());
             if !path_fs {
                 self.mirror_flush();

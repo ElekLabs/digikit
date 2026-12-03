@@ -49,7 +49,7 @@ impl Controller {
                     Err(mpsc::RecvTimeoutError::Timeout) => continue,
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 }
-            } else if self.mirror.as_ref().is_some_and(Mirror::pending) {
+            } else if self.folder_state.mirror().is_some_and(Mirror::pending) {
                 // a card write waits for its quiet period: wake up to mirror the store
                 match self.rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(command) => Some(command),

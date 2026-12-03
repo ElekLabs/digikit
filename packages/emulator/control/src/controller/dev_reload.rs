@@ -99,7 +99,7 @@ impl Controller {
                 ))
             })?;
         let card = {
-            let own = self.auto_card.as_ref().map(|(image, _)| image);
+            let own = self.folder_state.auto_card_image();
             loaded
                 .card
                 .as_ref()

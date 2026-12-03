@@ -48,34 +48,34 @@ impl Controller {
             .and_then(|l| l.card.as_deref())
             .is_some_and(|image| cards::private_card(image).is_some())
         {
-            self.mirror = None;
+            self.folder_state.set_mirror(None);
             return;
         }
-        if !self.mirror_on {
+        if !self.folder_state.mirror_on() {
             return;
         }
         let Some(device) = self.loaded_device() else {
             return;
         };
-        if let Some(dir) = self.mirror_first.take() {
-            self.folders.set_session(device, dir);
+        if let Some(dir) = self.folder_state.take_mirror_first() {
+            self.folder_state.folders_mut().set_session(device, dir);
         }
-        let Some(dir) = self.folders.folder(device) else {
-            self.mirror = None;
+        let Some(dir) = self.folder_state.folders().folder(device) else {
+            self.folder_state.set_mirror(None);
             return;
         };
         if let Err(e) = std::fs::create_dir_all(&dir) {
             eprintln!("card: {}: {e}", dir.display());
         }
-        if self.mirror.as_ref().map(|m| &m.dir) != Some(&dir) {
-            self.mirror = Some(Mirror::new(dir));
+        if self.folder_state.mirror().map(|m| &m.dir) != Some(&dir) {
+            self.folder_state.set_mirror(Some(Mirror::new(dir)));
         }
     }
 
     /// A new runtime: the mirror starts from the store the card holds now (an image's, and what a soft reset carried over), and from the
     /// runtime's own write count.
     pub(super) fn mirror_reset(&mut self) {
-        if self.mirror.is_none() {
+        if self.folder_state.mirror().is_none() {
             return;
         }
         let seen = match self.mirror_view() {
@@ -88,7 +88,7 @@ impl Controller {
             Err(_) => Default::default(),
         };
         let writes = self.runtime.as_ref().map_or(0, |r| r.card_write_count());
-        if let Some(m) = self.mirror.as_mut() {
+        if let Some(m) = self.folder_state.mirror_mut() {
             m.reset(seen, writes);
         }
     }
@@ -99,7 +99,7 @@ impl Controller {
             return;
         };
         let now = Instant::now();
-        let due = match self.mirror.as_mut() {
+        let due = match self.folder_state.mirror_mut() {
             Some(m) => {
                 m.note_writes(writes, now);
                 m.due(now)
@@ -114,7 +114,7 @@ impl Controller {
     /// Mirror the store now. The outcome is kept for `card.folder`.
     pub(super) fn mirror_pass(&mut self) -> Result<(), String> {
         let now = Instant::now();
-        let Some(dir) = self.mirror.as_ref().map(|m| m.dir.clone()) else {
+        let Some(dir) = self.folder_state.mirror().map(|m| m.dir.clone()) else {
             return Err("no folder is set for the module store".into());
         };
         let outcome = (|| {
@@ -133,19 +133,19 @@ impl Controller {
             );
             let backup = out.join("backup").join(format!("mirror-{stamp}"));
             let mut seen = self
-                .mirror
-                .as_mut()
+                .folder_state
+                .mirror_mut()
                 .map(|m| std::mem::take(&mut m.seen))
                 .unwrap_or_default();
             let report =
                 plusdrive_format::mirror::mirror_store(&view, &range, &dir, &backup, &mut seen);
-            if let Some(m) = self.mirror.as_mut() {
+            if let Some(m) = self.folder_state.mirror_mut() {
                 m.seen = seen;
             }
             report
         })();
         let result = outcome.as_ref().map(|_| ()).map_err(Clone::clone);
-        if let Some(m) = self.mirror.as_mut() {
+        if let Some(m) = self.folder_state.mirror_mut() {
             m.done(outcome, now);
         }
         result
@@ -154,8 +154,8 @@ impl Controller {
     /// At the end of the session: mirror what the quiet period had not reached yet.
     pub(super) fn mirror_flush(&mut self) {
         if self
-            .mirror
-            .as_ref()
+            .folder_state
+            .mirror()
             .is_some_and(|m| m.pending() || m.behind())
             && self.runtime.is_some()
         {

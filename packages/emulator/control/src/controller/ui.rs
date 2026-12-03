@@ -139,7 +139,7 @@ impl Controller {
         }
         // what the running firmware wrote goes to its own device's folder before the next firmware takes over
         self.mirror_flush();
-        self.next_auto = None;
+        self.folder_state.clear_next_auto();
         self.cancel_card();
         self.audio = self.audio_for_base(&cards::sha256_hex(&bytes));
         self.card_last = json!({"state": "idle"});

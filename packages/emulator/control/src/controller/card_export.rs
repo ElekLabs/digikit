@@ -95,7 +95,7 @@ impl Controller {
         };
         let ready = runtime.status().ready;
         if !ready || self.overlay_set_aside {
-            if self.card_folder.is_some() || self.mirror.is_some() {
+            if self.card_folder.is_some() || self.folder_state.mirror().is_some() {
                 eprintln!(
                     "card: the card changes of this session were not saved because {}",
                     if self.overlay_set_aside {

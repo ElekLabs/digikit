@@ -15,7 +15,7 @@ impl Controller {
         };
         // The card stays when the user chose it; a card built from the device's folder is built again from the folder as it is now
         // (a folder chosen in the Card panel applies here).
-        let own = self.auto_card.as_ref().map(|(image, _)| image);
+        let own = self.folder_state.auto_card_image();
         let params = json!({
             "bytes": true, "force": true, "start": "auto", "restart": true,
             "auto_no": p.opt_bool("auto_no")?.unwrap_or(false),
