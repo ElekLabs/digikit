@@ -34,11 +34,11 @@ mod package_memory;
 mod pending_watch;
 mod platform_set;
 mod pool_figures;
-mod service_claims;
 mod pool_sheet;
 mod reload;
 mod reload_state;
 mod rt;
+mod service_claims;
 mod service_copy;
 mod session;
 mod trace;
@@ -51,7 +51,6 @@ pub(crate) use package_code::RtPackageCode;
 pub(crate) use package_memory::RtPackageMemory;
 pub(crate) use platform_set::PlatformSet;
 pub(crate) use pool_figures::{dsp_load, pool_row_at, pool_shape_at};
-pub(crate) use service_claims::{claim as claim_service_pool, release as release_service_pool};
 #[cfg(test)]
 pub(crate) use pool_sheet::PoolSheet;
 #[cfg(test)]
@@ -59,6 +58,7 @@ pub(crate) use rt::test_up;
 pub(crate) use rt::{boot, dsp_step, get};
 #[cfg(test)]
 pub(crate) use rt::{verdict_of, Manager, Rt};
+pub(crate) use service_claims::{claim as claim_service_pool, release as release_service_pool};
 pub(crate) use session::Session;
 pub(crate) use trace::{
     emit as trace_emit, on as trace_on, stem_hash, traced_seams, RtTrace,
