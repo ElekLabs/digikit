@@ -162,6 +162,28 @@ fn an_effect_short_name_longer_than_its_tab_label_is_refused_not_cut() {
 }
 
 #[test]
+fn a_module_fills_the_chain_with_full_pages_and_the_call_past_it_is_refused() {
+    // every effect slot of a chain with a page of seven knobs: no count of records of its own
+    let (mut b, core) = opened(0);
+    unsafe {
+        for i in 0..dkrt_abi::dsp::MAX_FX {
+            let f = b.add_fx(&core, 4 as *mut u8, i as u32, c(b"A\0"), c(b"A\0"));
+            let pg = b.fx_add_page(&core, f, c(b"A\0"), c(b"A\0"));
+            for _ in 0..FX_KNOBS {
+                assert_ne!(
+                    b.page_add_fx_param(&core, pg, c(b"K\0"), c(b"K\0"), 1, 0.0, 1.0, 0.5),
+                    b.placeholder()
+                );
+            }
+        }
+        assert_eq!(b.build().err, 0, "every slot and knob fits");
+        let f = b.add_fx(&core, 4 as *mut u8, 9, c(b"A\0"), c(b"A\0"));
+        assert_eq!(f, b.placeholder());
+    }
+    assert_eq!(b.build().err, E_DECL_FULL);
+}
+
+#[test]
 fn commit_refuses_an_effect_index_the_keys_table_lacks() {
     let b = effect(0, None);
     let f = b.build();

@@ -16,7 +16,8 @@
     "runtimeAcceptance": [
       {
         "files": [
-          "peer-store-sample.device.test.ts"
+          "peer-store-sample.device.test.ts",
+          "smp-click.device.test.ts"
         ],
         "devices": { "where": "capabilities.dsp", "is": "peer" },
         "firmwareOnly": "SHOT's peer voice plays a store sample on the real peer CPU image, chosen through the firmware's own machine commit on two tracks, and the stock TUNE knob folds into its pitch",

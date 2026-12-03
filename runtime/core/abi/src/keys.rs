@@ -1,8 +1,15 @@
 //! A copy of the header table of a `.dkm` that the loader keeps for the commit, and what a service may read of it (`ModuleCommitCtx::keys`): the `[uses]` row counts, the machine
 //! keys and effect ids (the keys table), and the declarations of a service file.
 use crate::service::Declare;
-use dkheader::MAX_RECORDS;
-use dkrt_sdk::{E_CONTRACT, E_FORMAT, E_PLAN_FIT};
+use dkrt_sdk::{limits, E_CONTRACT, E_FORMAT, E_PLAN_FIT};
+
+/// The keys one group of the table can list: the larger of the device's machine rows (`[limits.max] machine_rows`) and its effect slots (`DK_FX_MAX`), the groups the services
+/// of the runtime list. A group with more keys than any row set holds is a damaged table (`E_FORMAT`).
+pub const GROUP_KEYS: usize = if limits::MACHINE_ROWS > dkheader::MAX_FX as usize {
+    limits::MACHINE_ROWS
+} else {
+    dkheader::MAX_FX as usize
+};
 
 /// A copy of the keys table (the staged file is overwritten by anything `init` reads from the store).
 #[derive(Clone, Copy)]
@@ -27,7 +34,7 @@ struct KeyList {
     service: u32,
     kind: u32,
     n: usize,
-    keys: [u32; MAX_RECORDS as usize],
+    keys: [u32; GROUP_KEYS],
 }
 
 impl KeyList {
@@ -35,7 +42,7 @@ impl KeyList {
         service: 0,
         kind: 0,
         n: 0,
-        keys: [0; MAX_RECORDS as usize],
+        keys: [0; GROUP_KEYS],
     };
 }
 
@@ -109,7 +116,7 @@ impl KeysCopy {
             self.nlists += 1;
         }
         let l = &mut self.lists[i];
-        if l.n >= MAX_RECORDS as usize {
+        if l.n >= GROUP_KEYS {
             return Err(E_FORMAT);
         }
         l.keys[l.n] = key;

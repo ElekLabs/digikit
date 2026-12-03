@@ -422,7 +422,6 @@ struct FormatLayout {
 struct FormatLimits {
     dkm_header: u32,
     dsp_header: u32,
-    max_records: u32,
     max_relocs: u32,
     max_imports: u32,
     max_cf_imports: u32,
@@ -457,7 +456,6 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
     vec![
         ("DKM_HEADER", f.dkm_header),
         ("DSP_HEADER", f.dsp_header),
-        ("MAX_RECORDS", f.max_records),
         ("MAX_RELOCS", f.max_relocs),
         ("MAX_IMPORTS", f.max_imports),
         ("MAX_CF_IMPORTS", f.max_cf_imports),

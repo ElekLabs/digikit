@@ -4,7 +4,6 @@
 
 #define DK_DKM_HEADER 160
 #define DK_DSP_HEADER 64
-#define DK_MAX_RECORDS 32
 #define DK_MAX_RELOCS 4096
 #define DK_MAX_IMPORTS 32
 #define DK_MAX_CF_IMPORTS 128

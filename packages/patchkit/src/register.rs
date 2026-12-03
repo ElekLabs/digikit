@@ -53,7 +53,6 @@ pub const EFFECT_TITLE: usize = 24;
 pub const EFFECT_NAME: usize = 24;
 pub const EFFECT_SHORT: usize = 8;
 pub const EFFECT_SHORT_MAX: usize = 6;
-pub const MAX_RECORDS: usize = dkheader::MAX_RECORDS as usize;
 /// Encoders on a page: an array length, so a const (the test `the_record_format_constants_come_from_the_contract_maxima` in packages/patchkit/tests/sdkgen.rs keeps it equal to `DK_PAGE_KNOBS` of sdk/sdk.toml).
 pub const KNOBS: usize = 8;
 pub const KNOB_PARAM: u32 = 0x8000_0000;
@@ -653,7 +652,7 @@ impl Register {
             || self.pages.len() > max_pages
         {
             return Err(err!(
-                "at most {max_params} params, {max_machines} machines and {max_pages} pages per module"
+                "at most {max_params} params (param_rows), {max_machines} machines (machine_rows) and {max_pages} pages (page_rows) per module"
             ));
         }
         for p in &self.params {
@@ -690,17 +689,9 @@ impl Register {
             acted.push(param);
         }
         let max_effects = max.fx_slots as usize;
-        if self.effects.len() > max_effects
-            || self.params.len()
-                + self.actions.len()
-                + self.machines.len()
-                + self.pages.len()
-                + self.effects.len()
-                + self.native_pages.len()
-                > MAX_RECORDS
-        {
+        if self.effects.len() > max_effects {
             return Err(err!(
-                "at most {max_effects} effect pages and {MAX_RECORDS} records per module"
+                "at most {max_effects} effect pages per module (the device's fx_slots)"
             ));
         }
         let mut fxs = vec![];
@@ -1033,6 +1024,51 @@ mod tests {
             title: "Syn".into(),
         });
         r
+    }
+
+    #[test]
+    fn a_module_may_fill_every_pool_of_the_contract_and_is_refused_past_one_naming_it() {
+        // 8 machines, 16 pages and 48 parameters in one module: 72 records, bounded by the pools and by no count of records
+        let mut r = with_page();
+        let max = crate::sdkgen::limits_max();
+        let (m, pg, pa) = (
+            max.machine_rows as usize,
+            max.page_rows as usize,
+            max.param_rows as usize,
+        );
+        r.machines = (0..m)
+            .map(|i| Machine {
+                type_no: 16 + i as u32,
+                name: format!("M{i}"),
+                ..r.machines[0].clone()
+            })
+            .collect();
+        r.pages = (0..pg)
+            .map(|i| Page {
+                type_no: 16 + (i % m) as u32,
+                ..r.pages[0].clone()
+            })
+            .collect();
+        r.params = (0..pa)
+            .map(|i| Param {
+                index: i as u32,
+                ..r.params[0].clone()
+            })
+            .collect();
+        assert!(m + pg + pa > 32, "more records than the old bound of 32");
+        r.check().unwrap();
+        let mut over = r.clone();
+        over.params.push(r.params[0].clone());
+        assert!(over.check().unwrap_err().0.contains("param_rows"));
+        let mut over = r.clone();
+        over.machines.push(Machine {
+            type_no: 99,
+            ..r.machines[0].clone()
+        });
+        assert!(over.check().unwrap_err().0.contains("machine_rows"));
+        let mut over = r.clone();
+        over.pages.push(r.pages[0].clone());
+        assert!(over.check().unwrap_err().0.contains("page_rows"));
     }
 
     #[test]

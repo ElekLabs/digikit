@@ -77,3 +77,14 @@ fn a_record_head_is_the_service_then_the_kind_and_the_length_of_the_record() {
     let head = &sec[16..24];
     assert_eq!(head, [0xaa, 0xaa, 0x00, 0x01, 0x00, 0x02, 0x00, 0x18]);
 }
+
+#[test]
+fn a_section_holds_as_many_records_as_its_bytes_do() {
+    // the pools of the largest device filled by one module: 8 machines, 16 pages and 48 parameters
+    let many = std::vec![(A, 1, 16); 72];
+    assert_eq!(check(&section(&many)), OK);
+    // a count that the section's bytes cannot hold is refused before the walk
+    let mut sec = section(&[(A, 1, 16)]);
+    sec[12..16].copy_from_slice(&u32::MAX.to_be_bytes());
+    assert_eq!(check(&sec), E_FORMAT);
+}

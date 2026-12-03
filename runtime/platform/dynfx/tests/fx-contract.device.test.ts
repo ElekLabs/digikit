@@ -158,7 +158,7 @@ for (const device of DEVICES) {
         const full = await fixture.reload(context.baseline('full'));
         const fullState = await inspectFxBoot(full, plan, [SINE, ...effects.slice(0, slots)], artifacts, 'full-boot', [
           ...Array(1 + slots).fill(0),
-          -34,
+          loadCode('E_PLAN_FIT'), // the plan refuses the effect past the pool `fx.slots` (limit fx_slots) before the loader's DSP row check (-34) is reached
         ]);
         rememberEpoch(fullState.epoch);
         expect(fullState.modules).toHaveLength(1 + slots);

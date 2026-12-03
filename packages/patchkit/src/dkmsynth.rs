@@ -17,6 +17,7 @@
 //! params = 0            # parameters, spread over the machines (machine i gets params / machines, the first params % machines one more)
 //! pages = 0             # the [uses] page rows (Digitone II: one for each machine, so `machines` or more)
 //! oversize = false      # allow a file over the staging buffer
+//! voice_claim = 0       # the header's `machines.voice_rows` claim when not one per [[dsp.voice]] (a module that understates its voices)
 //! [dsp]                 # a DSP section (optional)
 //! image = 64            # bytes (a multiple of 4)
 //! bss = 0               # DSP bss bytes (a multiple of 4)
@@ -57,6 +58,9 @@ pub struct Spec {
     pub pages: u32,
     #[serde(default)]
     pub oversize: bool,
+    /// The `machines.voice_rows` the header claims, when it is not the number of `[[dsp.voice]]` entries: a module whose header understates its voices (the loader's own
+    /// row check refuses it, as the plan would not).
+    pub voice_claim: Option<u32>,
     pub dsp: Option<DspSpec>,
 }
 
@@ -245,8 +249,48 @@ pub fn synth(spec: &Spec, dev: &str, models: &Models, decl: Option<&Dko>) -> Res
     }
     let rows = (spec.machines as u32, spec.params as u32, spec.pages as u32);
     let rbytes = record_bytes(spec, dev);
-    let mut keys = vec![0u8; dkheader::keys_size(rows, rbytes, machine_keys.len(), 0)];
-    dkheader::write_keys(rows, rbytes, &machine_keys, &[], &mut keys)
+    // the claims: the row counts and the record bytes, and one `machines.voice_rows` for each voice row of the DSP section (a voice row follows the DSP section's entry, not a machine
+    // record: a module of pinned types has rows and no machine)
+    let voice_rows = spec
+        .voice_claim
+        .unwrap_or_else(|| spec.dsp.as_ref().map_or(0, |d| d.voice.len() as u32));
+    let claims: Vec<dkheader::Claim> = [
+        (dkheader::POOL_MACHINE_ROWS, rows.0),
+        (dkheader::POOL_PARAM_ROWS, rows.1),
+        (dkheader::POOL_PAGE_ROWS, rows.2),
+        (dkheader::POOL_RECORD_BYTES, rbytes),
+        (
+            (
+                dkheader::name_hash("machines"),
+                dkheader::name_hash("voice_rows"),
+            ),
+            voice_rows,
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, count)| *count != 0)
+    .map(|(pool, count)| dkheader::Claim {
+        owner: pool.0,
+        resource: pool.1,
+        count,
+    })
+    .collect();
+    let groups = [dkheader::Group {
+        service: dkheader::SERVICE_MACHINE,
+        kind: dkheader::KIND_MACHINE,
+        keys: &machine_keys,
+    }];
+    let table = dkheader::Table {
+        claims: &claims,
+        groups: if machine_keys.is_empty() {
+            &[]
+        } else {
+            &groups
+        },
+        ..Default::default()
+    };
+    let mut keys = vec![0u8; dkheader::table_size(&table)];
+    dkheader::write_table(&table, &mut keys)
         .map_err(|e| err!("{}: keys table: {e:?}", spec.name))?;
     let reg_bytes = keys;
 
@@ -410,6 +454,18 @@ mod tests {
                 (k.machine_rows(), k.param_rows(), k.page_rows()),
                 (8, 16, pages)
             );
+            // a voice of the DSP section claims a voice row, and a machine without voices claims none
+            let name = dkheader::name_hash;
+            let claim = |toml: &str| {
+                let f = make(toml, dev);
+                let d = Dkm::parse(&f).unwrap();
+                let k = dkheader::PackageHeader::parse(&d.register).unwrap();
+                k.claim_of(name("machines"), name("voice_rows"))
+            };
+            let voices = "name = \"cap/v\"\n[dsp]\nimage = 64\n[[dsp.voice]]\ntype = 16\n[[dsp.voice]]\ntype = 17\n";
+            assert_eq!(claim(voices), 2);
+            assert_eq!(claim(&format!("voice_claim = 0\n{voices}")), 0);
+            assert_eq!(claim("name = \"cap/m\"\nmachines = 2\nparams = 4\n"), 0);
             // a machine's key is the hashed key of "<module>:m<i>"
             assert_eq!(
                 k.machine_keys().nth(3),

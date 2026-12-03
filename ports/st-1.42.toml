@@ -944,6 +944,26 @@ mark = "O"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.page.fn.source_key"
+cpu = "cf"
+kind = "code"
+addr = 0x4004488e
+len = 6
+sha256 = "a0bc85f38bf33beef535bbd9bea6ca4b992e1c983de822e7a1baca45faaf1b2e"
+mark = "V"
+rule = "fw/page:cf_vtable_slot"
+
+[[anchor]]
+name = "cf.page.fn.source_turn"
+cpu = "cf"
+kind = "code"
+addr = 0x40030070
+len = 8
+sha256 = "d43e64e0210fdd98e9dd8476d7cea57c93492ec611d50eddcbf6fd90ea80cef7"
+mark = "V"
+rule = "fw/page:cf_func"
+
+[[anchor]]
 name = "cf.page.fn.view_track"
 cpu = "cf"
 kind = "code"
@@ -3110,6 +3130,24 @@ name = "cf.midi.hook.rx"
 site = "cf.midi.site.rx"
 mode = "before"
 clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.page.hook.source_key"
+site = "cf.page.fn.source_key"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 6
+kind = "tail"
+check = "a0bc85f38bf33bee"
+
+[[hook]]
+name = "cf.page.hook.source_turn"
+site = "cf.page.fn.source_turn"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 8
+kind = "tail"
+check = "d43e64e0210fdd98"
 
 [[hook]]
 name = "cf.param.hook.value_class"

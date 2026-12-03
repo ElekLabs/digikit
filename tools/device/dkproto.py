@@ -14,7 +14,6 @@ POOL_PAGE_MAX = 36
 # the .dkm loader's format limits ([limits.format])
 DKM_HEADER = 160
 DSP_HEADER = 64
-MAX_RECORDS = 32
 MAX_RELOCS = 4096
 MAX_IMPORTS = 32
 MAX_CF_IMPORTS = 128

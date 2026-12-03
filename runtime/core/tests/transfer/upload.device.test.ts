@@ -256,10 +256,12 @@ async function opsFull(rig: CardRig, files: Files): Promise<void> {
 
   // CLEAR
   await dk.clear();
+  // CLEAR drops every file but the system package (`digikit/system.dksp`), which stays: the card is as at boot.
   clearFiles(files);
+  Object.assign(files, systemPackageFiles());
   await expectCard(rig, 'CLEAR', files);
   const cleared = await dk.info();
-  check('CLEAR gives the space back', cleared.free_bytes === rig.freeFresh(), JSON.stringify(cleared));
+  check('CLEAR gives the space back', cleared.free_bytes === rig.freeWithPackage(), JSON.stringify(cleared));
   // one gap: a file of exactly the free bytes is accepted (the table goes beside it)
   check(
     'BEGIN of exactly the free bytes is accepted',

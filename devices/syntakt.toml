@@ -467,7 +467,7 @@ backend = "panel-uart"
 # The names that the panel labels the same way as the SDK's logical keys (sdk/sdk.toml `[keys] order`) are listed too, so that a service can bind them (core/services/shortcuts):
 # each id is the table word of the decoder table (0x401d7a48, indexed by the wire position) at the key's position, read from the image **[D]**; the ids do not follow the wire code
 # by a formula: SETTINGS (panel code 25 in syntakt-leds.toml) = 6, TRK 18 = 1, FUNC 17 = 2, PTN 34 = 3, PLAY 37 = 10, STOP 38 = 11, trig keys 1..16 = 24..39 (finding 138 "Safe key").
-# A name the panel has no key for (SRC, MOD, PRESET, PAGE_TRIG, KEYBOARD, SONG, ENC1..8) is absent and maps to 0.
+# A name the panel has no key for (SRC, MOD, PRESET, PAGE_TRIG, KEYBOARD, SONG, ENC1..8: see [input.click]) is absent and maps to 0.
 [input.keys]
 TRK = 1
 FUNC = 2
@@ -504,6 +504,12 @@ TRIG14 = 37
 TRIG15 = 38
 TRIG16 = 39
 LEVEL_PUSH = 48
+
+# The encoder pushes A to H: panel codes 45,44,47,46,43,42,41,48 through the decoder table's channel 5 (46,45,44,41,40,43,42,47 for bits 0 to 7) give the ids 40 to 47 (finding 183 **[V]**;
+# the other devices have 41 to 48; every device gives its base here). They are not logical keys here (nothing binds them as shortcuts, and a name would change the profile every service is built against): only the machines
+# service reads the first id, as the base of a page click, from its own generated table.
+[input.click]
+first_encoder = 40
 
 # The bits of the flags word (+0x10) of a key event, by meaning (Digitakt II finding 71, finding 155). Same handler on this device: the accessors 0x400f97e4 (`and #1`, ids 15, 16
 # and 17: bit 0 is the press bit) and 0x400f97b4 (`lsr #4; and #1`, ids 12 and 0x30: bit 4 is the release bit) **[D]**; that NO (13) acts on bit 4 too is **[O]**.

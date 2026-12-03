@@ -46,6 +46,8 @@ export interface SynthSpec {
   pages?: number;
   /** Allow a file over the staging buffer. */
   oversize?: boolean;
+  /** The `machines.voice_rows` the header claims, when not one per voice (a header that understates its voices). */
+  voiceClaim?: number;
   dsp?: SynthDsp;
 }
 
@@ -55,6 +57,7 @@ export function synthToml(spec: SynthSpec): string {
   for (const key of ['pad', 'bss', 'machines', 'params', 'pages'] as const)
     if (spec[key]) lines.push(`${key} = ${spec[key]}`);
   if (spec.fill !== undefined) lines.push(`fill = ${spec.fill}`);
+  if (spec.voiceClaim !== undefined) lines.push(`voice_claim = ${spec.voiceClaim}`);
   if (spec.oversize) lines.push('oversize = true');
   if (spec.dsp) {
     lines.push('[dsp]', `image = ${spec.dsp.image}`);
@@ -240,11 +243,11 @@ export function fullSet(
   const rowsLeft = g.machineRows - sum('rows');
   const paramsLeft = g.paramRows - sum('params');
   const pagesLeft = g.pageRows - sum('pages');
+  // M may claim every pool's records in one module: a module has no count of records of its own, the device's pools bound it (a page row is claimed by `[uses]`, the machines
+  // put one page each on the rows they use)
   if (machines) {
     if (rowsLeft > MAX_VOICES || rowsLeft < 1 || typesLeft < 1)
       throw new Error(`the references leave ${rowsLeft} rows and ${typesLeft} types`);
-    if (pagesLeft > typesLeft)
-      throw new Error(`${pagesLeft} page rows left, but only ${typesLeft} machines to put them on`);
   }
   const firstPinned = g.typeFirst + sum('rows');
   // the DSP area: references, then V (one granule), then D takes every whole granule left (first fit from the area's start, each range at the
@@ -288,13 +291,14 @@ export function fullSet(
     { spec: { name: 'cap/full-f', bss: fTotal - CODE }, want: LOADED },
     // X: a raw module that needs more than the largest free block (the hole of M is smaller than the block the `Collect` takes)
     { spec: { name: 'cap/full-x', bss: 2 * COLLECT_BLOCK }, want: E_NOMEM },
-    // Y is refused for want of voice rows (E_DSP_ROWS: V holds every row, and the rows are checked before the types). It pins the type just below the run-time
+    // Y is refused for want of voice rows (E_DSP_ROWS: V holds every row, and the rows are checked before the types). Its header claims no voice row (V's claims fill the
+    // pool, so a header that told the truth is refused by the plan, E_PLAN_FIT): the loader's own row check is what this case reaches. It pins the type just below the run-time
     // range: no reference or M or V holds it (the references take the lowest numbers of the range, V the pinned numbers above them), so no key of the set is
     // repeated and the plan (E_PLAN_KEY) lets Y through to the row check that the case names.
     ...(machines
       ? [
           {
-            spec: { name: 'cap/full-y', dsp: { image: 64, voices: pinned([g.typeFirst - 1]) } },
+            spec: { name: 'cap/full-y', voiceClaim: 0, dsp: { image: 64, voices: pinned([g.typeFirst - 1]) } },
             want: E_DSP_ROWS as Want,
           },
         ]

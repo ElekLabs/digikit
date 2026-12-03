@@ -202,33 +202,63 @@ fn a_ninth_knob_is_an_error_kept_for_the_commit() {
     assert_eq!(b.err, E_FORMAT);
 }
 
-#[test]
-fn the_collection_is_bounded_by_max_records_and_the_call_past_it_returns_the_placeholder() {
+/// A module that fills every pool of the largest device: 8 machines, 16 pages and 48 parameters (72 records, no count of records of its own); its page handles.
+fn full_pools() -> (Box<Build>, Vec<*mut u8>) {
     let mut b = Box::new(Build::new());
     let mut machines = std::vec::Vec::new();
-    for _ in 0..MAX_M {
-        machines.push(b.add_machine(0, c(b"A\0"), c(b"A\0")));
+    for i in 0..MAX_M {
+        machines.push(b.add_machine(i as u32, c(b"A\0"), c(b"A\0")));
     }
-    let mut first = core::ptr::null_mut();
+    let mut pages = std::vec::Vec::new();
     for i in 0..MAX_PG {
-        let g = b.machine_add_page(machines[i % MAX_M], c(b"G\0"), c(b"S\0"));
-        if i == 0 {
-            first = g;
-        }
+        pages.push(b.machine_add_page(machines[i % MAX_M], c(b"G\0"), c(b"S\0")));
     }
-    for _ in 0..(MAX_PA - MAX_M - MAX_PG) {
+    for i in 0..MAX_PA {
         assert_ne!(
-            b.page_add_param(first, c(b"P\0"), c(b"P\0"), 0),
+            b.page_add_param(pages[i % MAX_PG], c(b"P\0"), c(b"P\0"), 0),
             b.placeholder()
         );
     }
-    assert_eq!(b.err, 0, "exactly MAX_PA records fit");
-    assert_eq!(b.records(), MAX_PA);
+    (b, pages)
+}
+
+#[test]
+fn a_module_that_fills_every_pool_is_checked_against_its_uses_and_one_that_understates_them_is_refused(
+) {
+    let (b, _) = full_pools();
+    assert_eq!(b.err, 0, "every pool fills");
+    assert_eq!((b.nm, b.np, b.nparam), (MAX_M, MAX_PG, MAX_PA));
+    let all: Vec<u32> = (0..MAX_M as u32).collect();
+    let uses = (MAX_M as u32, MAX_PA as u32, MAX_M as u32);
+    let free = Free {
+        machine_rows: uses.0,
+        param_rows: uses.1,
+        page_rows: uses.2,
+    };
+    assert_eq!(check_paged(&b, &keys(&all, uses), &free), OK);
+    // a module whose [uses] say fewer rows than its calls made: refused, whichever pool it understates
+    for under in [
+        (7, uses.1, uses.2),
+        (uses.0, 47, uses.2),
+        (uses.0, uses.1, 7),
+    ] {
+        assert_eq!(
+            check_paged(&b, &keys(&all, under), &free),
+            E_DECL_USES,
+            "{under:?}"
+        );
+    }
+}
+
+#[test]
+fn the_call_past_a_pool_returns_the_placeholder_and_changes_nothing() {
+    let (mut b, pages) = full_pools();
+    let first = pages[0];
     let over = b.page_add_param(first, c(b"P\0"), c(b"P\0"), 0);
     assert_eq!(over, b.placeholder());
     assert_eq!(b.err, E_DECL_FULL);
     // setters on it and a call that takes it change nothing
-    let before = (b.np, b.nparam, b.records());
+    let before = (b.np, b.nparam);
     b.param_range(over, 5, 6);
     b.param_latched(over);
     b.param_on_click(over, 4, 8);
@@ -239,10 +269,11 @@ fn the_collection_is_bounded_by_max_records_and_the_call_past_it_returns_the_pla
         b.page_add_param(over, c(b"X\0"), c(b"X\0"), 1),
         b.placeholder()
     );
-    assert_eq!((b.np, b.nparam, b.records()), before);
+    assert_eq!((b.np, b.nparam), before);
     // a 17th page is the same
+    let machine0 = &mut b.machines[0] as *mut CMachine as *mut u8;
     assert_eq!(
-        b.machine_add_page(machines[0], c(b"G\0"), c(b"S\0")),
+        b.machine_add_page(machine0, c(b"G\0"), c(b"S\0")),
         b.placeholder()
     );
 }
@@ -287,36 +318,37 @@ fn a_handle_of_another_service_is_refused_where_a_machine_call_needs_its_own() {
     assert_eq!(b.err, 0);
 }
 
+/// `check_commit` for a device with page rows.
+fn check_paged(b: &Build, k: &KeysCopy, free: &Free) -> i32 {
+    check_commit(b, &DN2, k, free)
+}
+
 #[test]
 fn commit_refuses_more_rows_than_uses_an_unknown_id_and_no_free_row() {
     let b = analog();
     let ok = keys(&[KEY], (1, 3, 1));
-    assert_eq!(check_commit(&b, &DN2, &ok, &FREE), OK);
+    assert_eq!(check_paged(&b, &ok, &FREE), OK);
     // more rows than [uses]
     assert_eq!(
-        check_commit(&b, &DN2, &keys(&[KEY], (1, 2, 1)), &FREE),
+        check_paged(&b, &keys(&[KEY], (1, 2, 1)), &FREE),
         E_DECL_USES
     );
     assert_eq!(
-        check_commit(&b, &DN2, &keys(&[KEY], (0, 3, 1)), &FREE),
+        check_paged(&b, &keys(&[KEY], (0, 3, 1)), &FREE),
         E_DECL_USES
     );
     // a page device needs a page row for the machine; a machine-row device none
     assert_eq!(
-        check_commit(&b, &DN2, &keys(&[KEY], (1, 3, 0)), &FREE),
+        check_paged(&b, &keys(&[KEY], (1, 3, 0)), &FREE),
         E_DECL_USES
     );
     assert_eq!(check_commit(&b, &DT2, &keys(&[KEY], (1, 3, 0)), &FREE), OK);
     // a machine index that is no row of the header's keys table
-    assert_eq!(
-        check_commit(&b, &DN2, &keys(&[], (1, 3, 1)), &FREE),
-        E_DECL_ID
-    );
+    assert_eq!(check_paged(&b, &keys(&[], (1, 3, 1)), &FREE), E_DECL_ID);
     // no free row
     assert_eq!(
-        check_commit(
+        check_paged(
             &b,
-            &DN2,
             &ok,
             &Free {
                 machine_rows: 0,
@@ -326,9 +358,8 @@ fn commit_refuses_more_rows_than_uses_an_unknown_id_and_no_free_row() {
         E_TYPE_USED
     );
     assert_eq!(
-        check_commit(
+        check_paged(
             &b,
-            &DN2,
             &ok,
             &Free {
                 param_rows: 2,
@@ -338,9 +369,8 @@ fn commit_refuses_more_rows_than_uses_an_unknown_id_and_no_free_row() {
         E_PARAM_FULL
     );
     assert_eq!(
-        check_commit(
+        check_paged(
             &b,
-            &DN2,
             &ok,
             &Free {
                 page_rows: 0,

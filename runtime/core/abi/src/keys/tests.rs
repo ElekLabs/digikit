@@ -121,3 +121,28 @@ fn the_machine_and_effect_keys_are_those_of_the_groups_of_the_service_that_owns_
     assert_eq!(keys_of(&b, machines, dkheader::KIND_EFFECT, &mut out), 1);
     assert_eq!(out[0], 0x77);
 }
+
+#[test]
+fn a_group_fills_the_keys_a_group_can_list_and_one_more_is_a_damaged_table() {
+    // a group of the table is bounded by the device's rows (`GROUP_KEYS`), not by a count of records
+    let keys: Vec<u32> = (1..=GROUP_KEYS as u32).collect();
+    let table = |m: &[u32]| {
+        bytes(&Table {
+            groups: &[dkheader::Group::of_kind(
+                dkheader::SERVICE_MACHINE,
+                dkheader::KIND_MACHINE,
+                m,
+            )],
+            ..Table::default()
+        })
+    };
+    let k = KeysCopy::from_bytes(&table(&keys)).unwrap();
+    assert_eq!(
+        k.keys_of(dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE)
+            .len(),
+        GROUP_KEYS
+    );
+    let mut more = keys.clone();
+    more.push(99);
+    assert_eq!(KeysCopy::from_bytes(&table(&more)).err(), Some(E_FORMAT));
+}

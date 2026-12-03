@@ -12,8 +12,6 @@ use dkrt_abi::service::{DeclItem, Declare, RecordSink};
 use dkrt_abi::MAX_MODULES;
 use dkrt_sdk::*;
 
-/// The most records of a module and the bytes of the generic records' bodies one `init` may emit.
-pub const MAX_RECORDS: usize = dkheader::MAX_RECORDS as usize;
 /// The most generic records (`dk_record_add`) and the bytes of their bodies one `init` may emit.
 pub const MAX_G: usize = 8;
 pub const G_BYTES: usize = 640;

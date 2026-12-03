@@ -205,8 +205,11 @@ fn click(owner: &mut Machines, core: &FakeCore, code: i32, track: u32, enc: u32)
     let event = |flags: u32| [0u32, 0, 0, 0, flags]; // the key code at +0xc, the flags at +0x10
     let mut press = event(slots::F_PRESS);
     let mut release = event(slots::F_RELEASE);
-    press[3] = slots::FIRST_CODE + enc;
-    release[3] = slots::FIRST_CODE + enc;
+    // the owner of a test has no start, so it takes the click id of encoder 0 here (the Digitone II's)
+    let first = 41;
+    owner.clicks().bind_encoders(first);
+    press[3] = first + enc;
+    release[3] = first + enc;
     unsafe {
         // the view's track reference word (`view + 0x74`) is read before the page is asked: a block of words stands in for the view
         let view = [0u32; 0x40];
