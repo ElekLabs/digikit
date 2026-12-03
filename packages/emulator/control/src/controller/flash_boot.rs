@@ -35,5 +35,15 @@ impl FlashBoot {
     }
 }
 
+impl Controller {
+    pub(super) fn install_flash_boot(&mut self, boot: Option<FlashBoot>) {
+        if let (Some(boot), Some(loaded)) = (boot, &self.loaded)
+            && boot.syx_sha256 == firmware::sha256_hex(&loaded.current)
+        {
+            self.flash_boot = Some(boot);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

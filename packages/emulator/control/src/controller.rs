@@ -349,14 +349,6 @@ impl Controller {
         }
     }
 
-    fn install_flash_boot(&mut self, boot: Option<FlashBoot>) {
-        if let (Some(boot), Some(loaded)) = (boot, &self.loaded)
-            && boot.syx_sha256 == firmware::sha256_hex(&loaded.current)
-        {
-            self.flash_boot = Some(boot);
-        }
-    }
-
     // ----- shared helpers -------------------------------------------------
 
     /// Give the webview a frame a control chunk consumed.
