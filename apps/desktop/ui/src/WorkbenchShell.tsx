@@ -9,7 +9,6 @@ import { createScenePreparer } from './shell/about-prep';
 import type { PreparedScene } from './shell/about-scene';
 import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
 import {
-  For,
   Match,
   Show,
   Switch,
