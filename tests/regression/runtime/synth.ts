@@ -239,11 +239,11 @@ export function fullSet(
   const rowsLeft = g.machineRows - sum('rows');
   const paramsLeft = g.paramRows - sum('params');
   const pagesLeft = g.pageRows - sum('pages');
+  // M may claim every pool's records in one module: a module has no count of records of its own, the device's pools bound it (a page row is claimed by `[uses]`, the machines
+  // put one page each on the rows they use)
   if (machines) {
     if (rowsLeft > MAX_VOICES || rowsLeft < 1 || typesLeft < 1)
       throw new Error(`the references leave ${rowsLeft} rows and ${typesLeft} types`);
-    if (pagesLeft > typesLeft)
-      throw new Error(`${pagesLeft} page rows left, but only ${typesLeft} machines to put them on`);
   }
   const firstPinned = g.typeFirst + sum('rows');
   // the DSP area: references, then V (one granule), then D takes every whole granule left (first fit from the area's start, each range at the

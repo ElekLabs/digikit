@@ -77,7 +77,7 @@ export const ROWS: Record<string, Row> = {
   E_DECL_ID: { fail: { file: ASSEMBLY, test: 'a_machine_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leaves_nothing' }, pass: { file: COMMIT, test: 'the commit event and record block agree' } },
   E_DECL_USES: { fail: { file: ASSEMBLY, test: 'a_machine_declared_beyond_its_uses_is_refused_with_e_decl_uses_and_leaves_nothing' }, pass: { file: COMMIT, test: 'the commit event and record block agree' } },
   E_FX_ID_DUP: { kind: 'reserved', reason: 'the rules of the core refuse a repeated effect id (E_PLAN_KEY) at the boot and at a live load or reload (admission.rs `an_effect_id_a_live_module_has_is_refused_like_any_key`); never returned' },
-  E_DECL_FULL: { kind: 'host', reason: 'more builder calls than the record limit', covered: [{ file: MACHINES_BUILD, test: 'E_DECL_FULL' }] },
+  E_DECL_FULL: { kind: 'host', reason: 'more builder calls than the device has rows or slots in a pool (machines, pages, parameters, effects)', covered: [{ file: MACHINES_BUILD, test: 'E_DECL_FULL' }] },
   E_PLAN_KIND: { fail: { file: ASSEMBLY, test: 'a_boot_leaves_the_kind_and_the_short_pool_in_the_detail_words_of_a_refusal' }, pass: loads },
   E_PLAN_OWNER: { kind: 'reserved', reason: 'a hook site, a slot or a service name that two packages take is a pool of the ledger: the second claimant is E_PLAN_FIT with the holder named (Reason::Short; providers.device.test.ts); the plan no longer returns this status' },
   E_PLAN_KEY: { fail: { file: MANAGER, test: 'of_two_lfo_shapes_with_one_key_the_first_loads_and_the_second_is_refused_by_the_boot' }, pass: loads },
