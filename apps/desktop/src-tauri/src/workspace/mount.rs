@@ -1,6 +1,8 @@
 //! The working card of a workspace: a disposable folder with the card image (the base, linked or cloned), the overlay the document names
 //! and, when the document has a saved running state to restore, the snapshot pair expanded to plain files for `firmware.load`.
-use super::{blob::Blob, bundle::OpenWorkspace, document::problem, gzip, sparse, working::Places};
+use super::{
+    blob::Blob, bundle::OpenWorkspace, document::problem, gzip, sparse, store, working::Places,
+};
 use digi_control::cards::PRIVATE_CARD_MARKER;
 use serde::Serialize;
 use std::{
@@ -31,7 +33,18 @@ fn find(places: &Places, blob: &Blob) -> Option<Vec<PathBuf>> {
 
 /// Mount the card the workspace's document describes. The base and the overlay are found in the working folder first, then in the saved
 /// folder. The controller writes the card's resume key when it imports the pair; the mount does not.
+#[cfg(test)]
 pub(super) fn mount(workspace: &OpenWorkspace, places: &Places) -> Result<Mounted, String> {
+    mount_with_store(workspace, places, None)
+}
+
+/// `mount`, with the controller's snapshot store at `store` as the last place a legacy resume's pair is looked for: the store's plain
+/// files are copied into the mount folder, so the store can change while the controller imports them.
+pub(super) fn mount_with_store(
+    workspace: &OpenWorkspace,
+    places: &Places,
+    store: Option<&Path>,
+) -> Result<Mounted, String> {
     let emulator = workspace.document.emulator()?;
     let base_sha = emulator
         .base_sha256()
@@ -82,12 +95,21 @@ pub(super) fn mount(workspace: &OpenWorkspace, places: &Places) -> Result<Mounte
     let pair = resume
         .filter(|_| emulator.restore_checkpoint())
         .and_then(|resume| {
-            let files = find(places, &Blob::Snapshot(resume.token().into()));
-            let Some(files) = files else {
-                eprintln!("workspace: the saved running state is missing, the card boots cold");
-                return None;
+            let token = resume.token();
+            let held = find(places, &Blob::Snapshot(token.into()));
+            let expanded = match held {
+                Some(files) => expand_pair(dir.path(), &files),
+                None => match store.and_then(|root| store::find(root, token)) {
+                    Some(plain) => copy_pair(dir.path(), &plain),
+                    None => {
+                        eprintln!(
+                            "workspace: the saved running state is missing, the card boots cold"
+                        );
+                        return None;
+                    }
+                },
             };
-            expand_pair(dir.path(), &files)
+            expanded
                 .map_err(|e| {
                     eprintln!(
                         "workspace: the saved running state is unreadable, the card boots cold: {e}"
@@ -103,6 +125,13 @@ pub(super) fn mount(workspace: &OpenWorkspace, places: &Places) -> Result<Mounte
                 })
         });
     Ok(Mounted { dir, image, pair })
+}
+
+fn copy_pair(dir: &Path, (snap, dsp): &(PathBuf, PathBuf)) -> Result<(PathBuf, PathBuf), String> {
+    let (to_snap, to_dsp) = (dir.join("resume.snap"), dir.join("resume.snap.dsp"));
+    fs::copy(snap, &to_snap).map_err(problem)?;
+    fs::copy(dsp, &to_dsp).map_err(problem)?;
+    Ok((to_snap, to_dsp))
 }
 
 fn expand_pair(dir: &Path, files: &[PathBuf]) -> Result<(PathBuf, PathBuf), String> {

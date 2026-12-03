@@ -9,7 +9,7 @@ use super::{
     document::{Attachment, Document, Emulator, LEGACY_MANIFEST, MANIFEST, TargetKind, problem},
     dsp, layout,
     location::Location,
-    mount::{Mounted, ResumePair, mount},
+    mount::{Mounted, ResumePair, mount_with_store},
     resume::QUIT_PATIENCE,
     save::{Save, quit_save, save},
     save_as::{SaveAs, save_as},
@@ -286,7 +286,8 @@ pub(crate) async fn workspace_mount(
         let places = Places::for_document(&workspaces, &slot, &workspace.root, &workspace.document)
             .map_err(MountFailure::other)?;
         let Mounted { dir, image, pair } =
-            mount(&workspace, &places).map_err(MountFailure::other)?;
+            mount_with_store(&workspace, &places, Some(&store::root(&dirs.run())))
+                .map_err(MountFailure::other)?;
         app.state::<Mounts>()
             .0
             .lock()

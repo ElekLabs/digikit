@@ -435,6 +435,11 @@ fn a_real_slot_copy_opens_mounts_and_persists() {
         .iter()
         .map(|(_, b, f)| Source::Files(b.clone(), f.clone()))
         .collect();
+    // before the persist the pair is only in the store: the mount offers it from there (copies of the plain files)
+    let mounted =
+        crate::workspace::mount::mount_with_store(&opened, &places, Some(Path::new(&store)))
+            .unwrap();
+    eprintln!("mount pair {:?}", mounted.pair.as_ref().map(|p| &p.snap));
     persist(&Disk, &location, &opened.document, &sources, &[]).unwrap();
     if let Some(token) = &token {
         assert!(

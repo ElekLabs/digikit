@@ -13,7 +13,7 @@ use crate::workspace::{
     source::Source,
 };
 use digi_control::{cards::RESUME_KEY, controller::card_identity};
-use std::{cell::RefCell, time::Duration};
+use std::{cell::RefCell, fs, time::Duration};
 
 struct App {
     dir: tempfile::TempDir,
