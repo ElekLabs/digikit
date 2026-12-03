@@ -31,7 +31,7 @@ impl ImportPair {
     /// Put the pair into the store under the key of this load. The refusal is the reason to report: `firmware` (another MAIN),
     /// `core` (another SHARC core), `token` (the files are not the pair the token names) or `card` (nothing to name the pair by).
     ///
-    /// The card's `resume.key` is written first, because the key hashes it.
+    /// The card's `resume.key` is written first, because the key hashes it; a failure puts the previous `resume.key` back.
     pub(super) fn admit(
         &self,
         root: &Path,
@@ -52,8 +52,23 @@ impl ImportPair {
             return Err("token");
         }
         let card = card.ok_or("card")?;
-        std::fs::write(card.with_file_name(RESUME_KEY), &self.token).map_err(|_| "card")?;
-        let pair = root.join(key().map_err(|_| "card")?);
+        let key_file = card.with_file_name(RESUME_KEY);
+        let before = std::fs::read(&key_file).ok();
+        std::fs::write(&key_file, &self.token).map_err(|_| "card")?;
+        // the pair's key hashes the new token, so it is written first and put back when the pair does not land
+        let restore = || match &before {
+            Some(old) => {
+                let _ = std::fs::write(&key_file, old);
+            }
+            None => {
+                let _ = std::fs::remove_file(&key_file);
+            }
+        };
+        let Ok(name) = key() else {
+            restore();
+            return Err("card");
+        };
+        let pair = root.join(name);
         let ready = |dir: &Path| dir.join(SNAPSHOT).is_file();
         if ready(&pair) {
             return Ok(());
@@ -67,9 +82,14 @@ impl ImportPair {
         });
         if staged.is_err() {
             let _ = std::fs::remove_dir_all(&tmp);
+            restore();
             return Err("card");
         }
-        crate::controller::publish_pair(&tmp, &pair).map_err(|_| "card")?;
+        if crate::controller::publish_pair(&tmp, &pair).is_err() {
+            let _ = std::fs::remove_dir_all(&tmp);
+            restore();
+            return Err("card");
+        }
         Ok(())
     }
 }

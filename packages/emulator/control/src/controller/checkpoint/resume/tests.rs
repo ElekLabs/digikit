@@ -240,3 +240,35 @@ fn an_offered_pair_of_another_main_or_core_or_token_is_refused_and_boots_cold() 
         );
     }
 }
+
+#[test]
+fn a_refused_offered_pair_does_not_resume_the_pair_of_an_older_key() {
+    let store = Store::new("import-stale");
+    store.checkpoint("old-token");
+    let pair = store.offer(("other", "core"), None);
+    let load = store.plan_with(&pair, ("main", "core"));
+    assert!(!load.hit);
+    assert_eq!(load.report["reason"], "firmware");
+    assert_eq!(store.token(), None);
+}
+
+#[test]
+fn a_failed_publish_keeps_the_previous_resume_key() {
+    let store = Store::new("import-publish-fails");
+    let key_file = store.card.with_file_name(RESUME_KEY);
+    let pair = store.offer(("main", "core"), None);
+    // a file where the pair directory belongs under the offered token's key: the publish cannot land
+    std::fs::write(&key_file, &pair.token).unwrap();
+    std::fs::write(store.root.join(store.key("main", "core").unwrap()), b"x").unwrap();
+    std::fs::write(&key_file, "old-token").unwrap();
+    let result = pair.admit(&store.root, Some(&store.card), ("main", "core"), &|| {
+        store.key("main", "core")
+    });
+    assert_eq!(result, Err("card"));
+    assert_eq!(store.token().as_deref(), Some("old-token"));
+    assert_eq!(
+        std::fs::read_dir(&store.root).unwrap().count(),
+        1,
+        "staging is removed"
+    );
+}

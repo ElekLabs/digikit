@@ -200,6 +200,8 @@ If the pair does not match, nothing is imported and the load boots cold. `resume
 `firmware` (another MAIN), `core` (another SHARC core), `token` (the files are not the pair the token names, or cannot be read)
 or `card` (no card to name the pair by, or the store cannot be written). `resume.imported` is `true` only when the pair was
 taken in. With `start: cold` the pair is ignored. Without `resume_pair` nothing changes.
+A refused pair also drops the card's old `resume.key`, so the boot is cold and never resumes an older pair. A pair already
+stored under the key is trusted without a byte check, and the token hash (about 66 MB) runs on the RPC thread.
 
 Errors (JSON-RPC `code`): `-32602` bad params, `1` no firmware, `2` stale
 session, `3` busy, `4` firmware rejected, `5` audio unavailable, `6` guest

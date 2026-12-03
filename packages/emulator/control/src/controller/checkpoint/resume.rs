@@ -78,11 +78,16 @@ pub(in crate::controller) fn plan_resume(
         None => None,
     };
     let refused = admitted.and_then(Result::err);
+    // a refused pair boots cold: the card's older token must not resume an older pair
+    if let (Some(_), Some(card)) = (refused, card) {
+        let _ = std::fs::remove_file(card.with_file_name(RESUME_KEY));
+    }
     let token = card.and_then(resume_token);
     // a key with the card's token holds its checkpoint or nothing: another pair there is no checkpoint, and is not restored
     let restores = |stem: &str| {
         let entry = root.join(stem);
         start != "cold"
+            && refused.is_none()
             && entry.join(SNAPSHOT).is_file()
             && token
                 .as_ref()
