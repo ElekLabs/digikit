@@ -3,7 +3,7 @@
 use crate::{
     package_header::{u32_at, PackageHeader},
     table::tag,
-    HeaderError, MAX_RECORDS,
+    HeaderError,
 };
 
 /// Bytes of the head of a `KEYS` group (service hash, local kind, count).
@@ -35,7 +35,8 @@ pub struct KeyId {
     pub key: u32,
 }
 
-/// Whether the `count` key groups of the entry `body` (each service, kind, n, keys) fill it exactly and none has more keys than a file may.
+/// Whether the `count` key groups of the entry `body` (each service, kind, n, keys) fill it exactly. A group has as many keys as fit the entry: the rows of the device
+/// bound how many a module may use, not the format.
 pub(crate) fn groups_ok(body: &[u8], count: usize) -> Result<(), HeaderError> {
     let len = body.len();
     let mut g = 0;
@@ -44,13 +45,11 @@ pub(crate) fn groups_ok(body: &[u8], count: usize) -> Result<(), HeaderError> {
             return Err(HeaderError::Size);
         }
         let nk = u32_at(body, g + 8) as usize;
-        if nk > MAX_RECORDS as usize {
-            return Err(HeaderError::Count);
-        }
-        g += GROUP_HEAD + 4 * nk;
-        if g > len {
+        // the keys' bytes against what is left of the entry (no multiplication that a 32-bit `n` could overflow)
+        if nk > (len - g - GROUP_HEAD) / 4 {
             return Err(HeaderError::Size);
         }
+        g += GROUP_HEAD + 4 * nk;
     }
     if g != len {
         return Err(HeaderError::Size);

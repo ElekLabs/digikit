@@ -2,7 +2,6 @@
 
 pub const HEADER: u32 = 160;
 pub const DSP_HEADER: u32 = 64;
-pub const MAX_RECORDS: u32 = 32;
 pub const MAX_RELOCS: u32 = 4096;
 pub const MAX_IMPORTS: u32 = 32;
 pub const MAX_CF_IMPORTS: u32 = 128;

@@ -62,9 +62,9 @@ fn an_old_or_empty_table_is_the_wrong_format_and_a_damaged_one_is_refused() {
     more[6..8].copy_from_slice(&5u16.to_be_bytes()); // more entries than the bytes hold
     assert!(PackageHeader::parse(&more[..n]).is_err());
     let mut many = out;
-    // the machine key group's n: above MAX_RECORDS
+    // the machine key group's n: more keys than the entry holds
     let g = HEAD + ENTRY_HEAD + USE_BYTES + ENTRY_HEAD + 8;
-    many[g..g + 4].copy_from_slice(&33u32.to_be_bytes());
+    many[g..g + 4].copy_from_slice(&u32::MAX.to_be_bytes());
     assert!(PackageHeader::parse(&many[..n]).is_err());
     assert_eq!(
         write_keys((0, 0, 0), 0, &[1], &[2], &mut out[..HEAD]),
@@ -105,4 +105,17 @@ fn a_table_cut_at_any_length_is_an_error_never_a_panic() {
     for n in 0..whole.len() {
         assert!(PackageHeader::parse(&whole[..n]).is_err(), "cut at {n}");
     }
+}
+
+#[test]
+fn a_key_group_holds_as_many_keys_as_fit_its_entry() {
+    let keys: Vec<u32> = (1..=72).collect();
+    let groups = [Group::of_kind(5, 1, &keys)];
+    let whole = written(&Table {
+        groups: &groups,
+        ..Table::default()
+    });
+    let parsed = PackageHeader::parse(&whole).unwrap();
+    let group = parsed.group_ref(0).unwrap();
+    assert_eq!(group.keys.len(), 72);
 }

@@ -2303,7 +2303,6 @@ dkm_header = 160    # 0xa0: the header of a `.dkm` (init, fini, menu and tick of
 # A HOOKS item whose entry is `HOOK_ENTRY_PATCH` (the 23 offset bits all set) is a patch: its site is a `patch` SITES item and the service gives the bytes in `init` (`dk_service_declare_patch`).
 # A module that needs and keeps nothing has the 8-byte head. A file with no table, or another magic, is the format of runtime 0.7: E_CONTRACT.
 dsp_header = 64     # 0x40: the header of the DSP section
-max_records = 32    # records of the `register` table
 max_relocs = 4096   # ColdFire relocations
 max_imports = 32    # imports of the DSP section
 max_cf_imports = 128  # imports of the ColdFire import table (a different table from the DSP section's); machines.dks used 63 of 64 before its builder calls moved in

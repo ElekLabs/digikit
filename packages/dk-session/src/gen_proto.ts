@@ -12,7 +12,6 @@ export const QUERY_REPLY_MAX = 870;
 /** The `.dkm` loader's format limits (`[limits.format]`). */
 export const DKM_HEADER = 160;
 export const DSP_HEADER = 64;
-export const MAX_RECORDS = 32;
 export const MAX_RELOCS = 4096;
 export const MAX_IMPORTS = 32;
 export const MAX_CF_IMPORTS = 128;
