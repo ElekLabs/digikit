@@ -129,22 +129,28 @@ def test_patched_image_boots_and_the_module_runs_in_place(fw, base_sha, tmp_path
 @pytest.mark.parametrize("fw", ["Digitakt_II_OS1.17.syx"])
 def test_machines_shims_live_in_the_expansion_region_not_the_cave(fw, tmp_path):
     """The native core executes from DDR (finding 07): core/rows keeps its code in cf.expansion and the flash cave holds
-    the expansion loader only (56 bytes), with the machines framework alone."""
+    the expansion loader only: the cave use equals core/expansion's own, whatever size its loader object has."""
     firmware = config.stock(fw)
     if not firmware.exists():
         pytest.skip(f"{fw} missing")
-    plan_path = tmp_path / "plan.json"
-    patchkit(
-        "apply",
-        "--firmware",
-        firmware,
-        "--modules",
-        "core/rows",
-        "-o",
-        tmp_path / "out.syx",
-        "--plan",
-        plan_path,
-    )
-    regions = json.loads(plan_path.read_text())["regions"]
-    assert regions["cf.flash_cave"][0] <= 56, regions
-    assert regions["cf.expansion"][0] > 600, regions
+
+    def regions_of(modules, name):
+        plan_path = tmp_path / f"{name}.json"
+        patchkit(
+            "apply",
+            "--firmware",
+            firmware,
+            "--modules",
+            modules,
+            "-o",
+            tmp_path / f"{name}.syx",
+            "--plan",
+            plan_path,
+        )
+        return json.loads(plan_path.read_text())["regions"]
+
+    regions = regions_of("core/rows", "rows")
+    loader_only = regions_of("core/expansion", "expansion")
+    # The loader object grows with its boot work (it builds free rows from stored ones), so the bound is its own use.
+    assert regions["cf.flash_cave"][0] == loader_only["cf.flash_cave"][0], regions
+    assert regions["cf.expansion"][0] > loader_only["cf.expansion"][0], regions
