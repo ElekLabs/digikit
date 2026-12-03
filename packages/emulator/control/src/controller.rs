@@ -45,7 +45,6 @@ use crate::{
     snapshot_store::{BootClaim, BootWait, SNAPSHOT_FORMAT, SnapshotStore, claim_boot_for},
 };
 
-//@mods
 mod audio_inputs;
 mod boot_reset;
 mod busy;
@@ -136,7 +135,6 @@ use scenario_run::*;
 pub use scenario_run::{ScenarioSetup, load_scenario};
 use schedule::*;
 use status::*;
-//@end
 
 struct Controller {
     rx: mpsc::Receiver<Command>,
