@@ -74,7 +74,7 @@ Rules:
 - While another session or an audit has the machine (`out/device-window` exists), run only `node tools/nx/gate.mjs --level test`.
 - Do not repeat passed checks without a new change or an unresolved concern.
 - An "undeclared artifact" error means fix the test's record (modules, aliases, sources), never the test.
-- Code moves and renames merge on static proof: the moved-lines check plus the ledger (`mise run test:ledger` before and after, then `--diff`). A change to targets or gate rules also replays `mise run test:plans` and diffs ([testing](docs/TESTING.md) "Test ledger").
+- Code moves and renames merge on static proof: the moved-lines check (`node tools/nx/moved-lines.mjs --strict`) plus the ledger (`mise run test:ledger` before and after, then `--diff`). A change to targets or gate rules also replays `mise run test:plans` and diffs ([testing](docs/TESTING.md) "Test ledger").
 - Before/after device proof of a refactor records `DIGI_TRACE=<dir>/` on both sides and compares with `node tools/devtools/trace_compare.mjs BEFORE_DIR AFTER_DIR`.
 - Each assertion sits at the lowest level that can see it. A device test asserts only what the firmware or hardware shows, and its record names that reason.
 - Device tests wait on firmware events, view changes or emulated time, never wall time. A flaky test is fixed to wait on an event, never given a longer timeout or a retry.

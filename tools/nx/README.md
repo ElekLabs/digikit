@@ -27,3 +27,11 @@ node tools/nx/byte-manifest.mjs compare --baseline DIR --move-map docs/plans/e8-
 Each manifest records the device's image, plan and address-map hashes for its patch sets and static acceptance root sets, and its packs (including aliases). Both record the pack verdicts, every output checked by `patchkit gen --check`, every tracked `build/*.dko.json` and the entries in `dist/bytes/core-objects.sha256`. The tool also rebuilds each tracked object in a temporary directory and records the fresh hash. For the tracked and fresh objects it masks only the value of `source_sha256`. The generated-file list comes directly from `patchkit gen --check --paths`.
 
 If preparation refreshes a tracked object, the command reports its path and exits. Review the object diff before running the comparison again. A matching comparison prints both devices and exits zero. Missing, unexpected, stale or changed artifacts fail the command. Both commands prepare packs, images and checksum lists through their Nx targets, with the regular cache and build locks. They start no emulator. Store the reports under ignored `out/` or outside the repository.
+
+## Moved lines
+
+```sh
+node tools/nx/moved-lines.mjs --strict [BASE] [HEAD]
+```
+
+Static proof for a code move or split: removed and added lines match as multisets across files; the report lists counts, then new and gone lines per file, and shows import and visibility changes apart. `--strict` exits 1 when anything is new or gone. See [docs/TESTING.md](../../docs/TESTING.md) "Moved lines".
