@@ -630,6 +630,10 @@ reuses a fixture before it adds one. Layers: **host** (Vitest or pytest, no devi
 | `rust-demo` | *Patch-time.* A Rust crate in `cf.expansion` | assembly |
 | `registry-demo` | *Patch-time.* The generic primitives: a registry, a section copied from the image with appended rows, a counting hook | assembly, host |
 
+## Moved lines
+
+`node tools/nx/moved-lines.mjs [--strict] [BASE] [HEAD]` (defaults `origin/main`, `HEAD`; diff from the merge-base) is the static proof of a code move or split: it matches removed against added lines (trimmed, blanks dropped) as multisets across all files and reports the counts, then the `new` and `gone` lines per file with line numbers. `use`/`import`/`mod` lines and visibility-only changes (`fn` to `pub(crate) fn`) are listed apart as noise. Exit 0 always, or 1 with `--strict` when a line is new or gone. `--help` prints usage.
+
 ## Test ledger
 
 The ledger lists every test case of the repository with its runner, Nx project, target and level, so a refactor of targets, helpers or
