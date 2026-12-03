@@ -165,7 +165,6 @@ impl Document {
         &self.attachments
     }
 
-    /// Give a hardware-only workspace its emulator section (a firmware and a card still to come); the active target stays.
     // The reads of the emulator section's fields; a hardware-only workspace has none of them.
 
     #[cfg(test)]

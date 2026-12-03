@@ -62,7 +62,7 @@ fn a_save_as_to_a_new_folder_takes_the_base_and_the_card_from_the_old_folder() {
         },
     )
     .unwrap();
-    let copy = Location::new(&written.root());
+    let copy = Location::new(written.root());
     let doc = copy.read_document().unwrap();
     assert_eq!((doc.id(), doc.name()), ("copy", "Copy"));
     assert!(doc.attachments().is_empty() && doc.resume().is_none());
@@ -111,7 +111,7 @@ fn a_save_as_with_the_live_card_writes_its_overlay_and_pins_the_image() {
         },
     )
     .unwrap();
-    let doc = Location::new(&written.root()).read_document().unwrap();
+    let doc = Location::new(written.root()).read_document().unwrap();
     assert_eq!(
         doc.emulator().unwrap().firmware().image_sha256(),
         Some("1".repeat(64).as_str())
@@ -164,7 +164,7 @@ fn a_save_as_of_a_hardware_workspace_takes_its_unsaved_attachment_from_the_worki
         },
     )
     .unwrap();
-    let doc = Location::new(&written.root()).read_document().unwrap();
+    let doc = Location::new(written.root()).read_document().unwrap();
     assert_eq!(doc.attachments().len(), 1);
     assert!(written.root().join(doc.attachments()[0].path()).is_file());
     assert!(!written.root().join("card").exists());

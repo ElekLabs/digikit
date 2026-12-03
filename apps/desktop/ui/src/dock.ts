@@ -68,6 +68,7 @@ export function createDock(storage: KeyValue, options: { wide?: boolean } = {}) 
     setSplit: (ratio: number) => dock({ split: clampSplit(ratio) }),
     inspectorOpen: () => state().inspector.open,
     inspectorTab: (): InspectorTab => state().inspector.tab,
+    /** The saved width (the view keeps it within its window: `clampInspectorIn`). */
     inspectorWidth: () => state().inspector.width,
     setInspectorOpen: (open: boolean) => inspector({ open }),
     toggleInspector: () => inspector({ open: !state().inspector.open }),

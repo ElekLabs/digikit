@@ -1,16 +1,40 @@
+import { createSignal } from 'solid-js';
 import { describe, expect, test } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { createDock } from '../src/dock.ts';
-import { createLog } from '../src/log.ts';
+import { createLog, createLogView } from '../src/log.ts';
 import { filterEntries, transferEntry } from '../src/log-core.ts';
 
 /** A log on the dock the app gives it: the Log is showing when a pane has it, and an error that needs attention shows it. */
 const workbench = (storage = memoryKeyValue()) => {
   const dock = createDock(storage);
-  return { dock, ...createLog(storage, { shown: () => dock.shows('Log'), show: () => dock.show('Log') }) };
+  return {
+    dock,
+    ...createLog(
+      storage,
+      createLogView(dock, () => true),
+    ),
+  };
 };
 
 describe('Workbench log', () => {
+  test('while the dock is not on screen an error stays unread, the Log is not marked seen and nothing opens', () => {
+    const dock = createDock(memoryKeyValue());
+    const [visible, setVisible] = createSignal(false);
+    const { log, logWriter } = createLog(memoryKeyValue(), createLogView(dock, visible));
+    dock.show('Log');
+    logWriter.logEvent('transfer', 'error', 'Upload failed');
+    expect(log.unread()).toBe(1);
+    dock.hide('Log');
+    logWriter.logEvent('transfer', 'error', 'Upload failed again');
+    expect(log.unread()).toBe(2);
+    expect(dock.shows('Log')).toBe(false);
+    setVisible(true);
+    logWriter.logInput({ source: 'build', level: 'error', text: 'Build failed' });
+    expect(dock.shows('Log')).toBe(true);
+    expect(log.unread()).toBe(0);
+  });
+
   test('a finished or failed Transfer run (Add of a package) is an entry of the Transfer source and an error counts as unread', () => {
     const { dock, log, logWriter } = workbench();
     const run = { what: 'Adding', target: 'the device', lines: ['Added hello.dkmod (you/hello 0.1.0) to the list'] };

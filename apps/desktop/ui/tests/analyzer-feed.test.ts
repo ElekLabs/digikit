@@ -69,7 +69,7 @@ test('showing the views opens one stream and one worker; hiding them closes both
 test('a USB target reads the remote source, and a target change reopens it', async () => {
   const { host, setTarget, dispose } = setup({ active: true });
   await vi.advanceTimersByTimeAsync(100);
-  setTarget({ kind: 'midi', port: 'Elektron Digitone II' } as Target);
+  setTarget({ kind: 'midi', port: 'USB MIDI Port' } as Target);
   await vi.advanceTimersByTimeAsync(200);
   expect(host.open.mock.calls.map(([source]) => source)).toEqual(['emulator', 'remote']);
   dispose();

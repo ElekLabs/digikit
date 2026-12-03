@@ -18,10 +18,20 @@ const FOLLOW_KEY = 'digikit.logFollow';
 
 /** The part of the dock the log uses. */
 export interface LogView {
-  /** A pane shows the Log now. */
+  /** The dock is on screen (a workspace page shows it). */
+  visible(): boolean;
+  /** A pane shows the Log now, and the dock is on screen: only then is an error seen. */
   shown(): boolean;
   /** Show the Log in a pane. */
   show(): void;
+}
+
+/** The view of a dock: the Log is shown when a pane has it and `visible` (the page that holds the dock is the one on screen). */
+export function createLogView(
+  dock: { shows(instrument: 'Log'): boolean; show(instrument: 'Log'): void },
+  visible: () => boolean,
+): LogView {
+  return { visible, shown: () => visible() && dock.shows('Log'), show: () => dock.show('Log') };
 }
 
 export interface LogReader {
@@ -50,9 +60,10 @@ export function createLog(storage: KeyValue, view: LogView): { log: LogReader; l
   const logInputs = (inputs: LogInput[]) =>
     batch(() => {
       setState((current) => addEntries(current, inputs, Date.now()));
-      // what arrives while the Log is on screen is seen; an error opens it
+      // what arrives while the Log is on screen is seen; an error opens it. While the dock is not on screen (another page) nothing is
+      // seen and nothing opens: the unread count stays for the status bar and the Log button, and the page does not change.
       if (untrack(view.shown)) markSeen();
-      else if (inputs.some(autoOpens)) {
+      else if (untrack(view.visible) && inputs.some(autoOpens)) {
         view.show();
         markSeen();
       }

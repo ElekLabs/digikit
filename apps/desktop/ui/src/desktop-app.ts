@@ -1,5 +1,6 @@
 // The desktop workbench's apps: the Transfer app (target, connection, jobs, page state) and the Firmware app on it, built once at startup from
 // the Host (host/host.ts) and the webview's storage. main.tsx gives them to the pages (packages/workbench-core/ui/transfer/AppProvider.tsx).
+import { createSignal } from 'solid-js';
 import { DkSession } from '@digi/dk-session';
 import type { Edition } from '@digi/workbench-core/edition/edition.ts';
 import { createFirmwareApp, type FirmwareApp } from '@digi/workbench-core/firmware/app.ts';
@@ -16,13 +17,15 @@ import { indexedDbBlobStore } from '@digi/workbench-core/blob-store.ts';
 import { createDesktopFirmwareEnv } from './desktop-firmware';
 import { createDock, type Dock } from './dock';
 import { WIDE_PX } from './dock-layout';
-import { createLog, type LogReader, type LogWriter } from './log';
+import { createLog, createLogView, type LogReader, type LogWriter } from './log';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 
 export interface DesktopApps {
   app: TransferApp;
   firmware: FirmwareApp;
   dock: Dock;
+  /** The shell says whether the dock is on screen (a workspace page): the Log marks errors seen only then. */
+  setDockVisible(visible: boolean): void;
   log: LogReader;
   logWriter: LogWriter;
   emulatorActions: ReturnType<typeof createEmulatorActions>;
@@ -40,7 +43,8 @@ export function createDesktopApps(
   },
 ): DesktopApps {
   const dock = createDock(storage, { wide: window.innerWidth >= WIDE_PX });
-  const tools = createLog(storage, { shown: () => dock.shows('Log'), show: () => dock.show('Log') });
+  const [dockVisible, setDockVisible] = createSignal(false);
+  const tools = createLog(storage, createLogView(dock, dockVisible));
   const emulatorActions = createEmulatorActions();
   let app!: TransferApp;
   const getApp = () => app;
@@ -69,6 +73,7 @@ export function createDesktopApps(
   return {
     ...tools,
     dock,
+    setDockVisible,
     emulatorActions,
     app,
     firmware: createFirmwareApp(createDesktopFirmwareEnv(host, getApp, tools.logWriter, emulatorActions, edition), app),

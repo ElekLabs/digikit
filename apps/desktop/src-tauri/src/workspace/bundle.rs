@@ -42,6 +42,7 @@ pub(super) fn read(root: &Path) -> Result<OpenWorkspace, String> {
 
 /// `read` for the open of a workspace: a document from before the base hash gets it now, hashing the base card once. Nothing is
 /// written: the folder changes only at Save, which names the base by this hash. Only an open hashes the base: a save never does.
+#[cfg(test)]
 pub(super) fn open(root: &Path) -> Result<OpenWorkspace, String> {
     open_at(&Location::new(root))
 }

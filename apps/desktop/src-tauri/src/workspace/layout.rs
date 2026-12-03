@@ -8,6 +8,12 @@ use tempfile::Builder;
 
 /// The file in the workspace folder. `persist` keeps it (persist/sweep.rs).
 pub(super) const LAYOUT: &str = "layout.json";
+const PART_PREFIX: &str = "layout-";
+const PART_SUFFIX: &str = ".part";
+/// The name pattern of the temp file `write` makes: a write that stopped leaves one (the sweep of `persist` takes it once it is old).
+pub(super) fn is_part(name: &str) -> bool {
+    name.starts_with(PART_PREFIX) && name.ends_with(PART_SUFFIX)
+}
 /// A layout is a few hundred bytes; this is a guard against a page that sends something else.
 const MAX_BYTES: usize = 64 * 1024;
 
@@ -34,8 +40,8 @@ pub(super) fn write(root: &Path, layout: &Value) -> Result<(), String> {
         return Err("the layout is too large".into());
     }
     let mut temp = Builder::new()
-        .prefix("layout-")
-        .suffix(".part")
+        .prefix(PART_PREFIX)
+        .suffix(PART_SUFFIX)
         .tempfile_in(root)
         .map_err(problem)?;
     temp.write_all(&bytes).map_err(problem)?;

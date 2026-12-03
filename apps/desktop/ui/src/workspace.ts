@@ -13,6 +13,7 @@ import type { WorkspaceBoot } from './emulator/firmware';
 import { startupPlan } from './startup-plan';
 import { resumeFacts } from './emulator/resume';
 import { createAutosaver } from './workspace-autosaver';
+import type { WorkspaceLayout } from './workspace-layout';
 import { createLeave, type SlowChoice } from './workspace-leave';
 import { createWorkspaceTarget } from './workspace-target';
 import { createWorkspaceDocument } from './workspace-document';
@@ -91,8 +92,14 @@ export function createWorkspace(options: {
   blocked(): boolean;
   openCapture(file: Pick<File, 'name' | 'text'>): Promise<void>;
   clearCapture(): void;
+  /**
+   * The owner of the open workspace's layout file (workspace-layout.ts). A Save As and a Close write what waits to the workspace it was made in
+   * first, and a Save As keeps the layout in memory across the new folder.
+   */
+  layout?: WorkspaceLayout;
 }) {
   const { host, firmware, workspaces } = options;
+  const layout: WorkspaceLayout = options.layout ?? { flush: async () => {}, duringSaveAs: (save) => save() };
   /** The open workspace: its document as the user has it, and the copy last saved to its folder. Nothing reaches the disk on an edit. */
   const document = createWorkspaceDocument();
   /** The open workspace with its current document (the name `saved` is the folder's: a workspace that has one). */
@@ -445,6 +452,8 @@ export function createWorkspace(options: {
       if (!(await mayLeave(action))) return false;
       let closed = false;
       await run('Closing workspace', async () => {
+        // the layout belongs to the folder it was made in: before anything of it goes
+        await layout.flush();
         await checkpointSlot(true);
         await detach();
         batch(() => {
@@ -485,25 +494,29 @@ export function createWorkspace(options: {
       const original = document.current()?.id;
       const wasSlot = isSlot();
       // after a persist that runs, and before any other: the copy is made from the latest document, so what is not saved yet goes with it
-      const created = await persister.exclusive(() => {
-        const doc = document.current();
-        return host.create({
-          destination,
-          name: copyName,
-          firmware: file ?? '',
-          source: 'live',
-          card: card(),
-          fork: document.root(),
-          // the copy is a new workspace: its id is new (the working folder is named by it), and the edits go with it
-          ...(doc && { document: forkedDocument(doc, newWorkspaceId(), copyName) }),
-          runtime: firmware.defaultRuntime(),
-          dsp: firmware.defaultDsp(),
+      // (the layout owner writes what waits to the old folder first, and keeps the layout as the dock has it across the root change)
+      const created = await layout.duringSaveAs(async () => {
+        const made = await persister.exclusive(() => {
+          const doc = document.current();
+          return host.create({
+            destination,
+            name: copyName,
+            firmware: file ?? '',
+            source: 'live',
+            card: card(),
+            fork: document.root(),
+            // the copy is a new workspace: its id is new (the working folder is named by it), and the edits go with it
+            ...(doc && { document: forkedDocument(doc, newWorkspaceId(), copyName) }),
+            runtime: firmware.defaultRuntime(),
+            dsp: firmware.defaultDsp(),
+          });
         });
+        // A live fork has the same immutable base and the same working writes.
+        // Keep playing. All subsequent saves go to the copy, not the original.
+        if (made) accept(made, true);
+        return made;
       });
       if (!created) return;
-      // A live fork has the same immutable base and the same working writes.
-      // Keep playing. All subsequent saves go to the copy, not the original.
-      accept(created, true);
       // the edits live in the copy now: the original's recovery copy has nothing the user wants back
       if (original && !wasSlot) void host.discardRecovery(original).catch(() => {});
       if (card()) {
@@ -572,7 +585,12 @@ export function createWorkspace(options: {
     /** The document has changes the folder does not have (a changed card is asked separately). What a device showed is not one. */
     edited,
     /** The app is asked to close or quit: whether it may now (`workspace-leave.ts`). */
-    quit: leave.quit,
+    quit: async () => {
+      const may = await leave.quit();
+      // the page's last layout change is written before the app goes
+      if (may) await layout.flush();
+      return may;
+    },
     /** The work found in the working folder when the workspace was opened, if it is worth offering (the notice strip offers it). */
     recovered,
     /** Why the workspace just started cold, if that is worth a line (the notice strip shows it). */

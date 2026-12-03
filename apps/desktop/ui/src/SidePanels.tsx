@@ -1,6 +1,6 @@
 // The selected target’s inspector. Each binding owns its panel reads and calibration run.
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import { For, Show, createEffect, createSignal, on, type JSX } from 'solid-js';
+import { For, Show, createEffect, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import MemoryPanel from './MemoryPanel';
 import type { SpanRecording } from './span-recording';
@@ -12,7 +12,7 @@ import { createCalibrationHub } from './calibration-hub';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { TAB_LABEL, shownTab, type InspectorTab } from './inspector-core';
 import type { Dock } from './dock';
-import { INSPECTOR_MAX_PX, INSPECTOR_MIN_PX, clampInspector } from './dock-layout';
+import { INSPECTOR_MIN_PX, clampInspectorIn, inspectorMax } from './dock-layout';
 import './card-panel.css';
 
 export default function SidePanels(props: {
@@ -63,7 +63,15 @@ export default function SidePanels(props: {
   // the width: the saved one, or what the tab gives (the CSS width); a drag shows at once and is saved when it ends
   let column: HTMLDivElement | undefined;
   const [dragWidth, setDragWidth] = createSignal<number>();
-  const widthPx = () => dragWidth() ?? dock.inspectorWidth();
+  // the window's width: the column never takes more than its share of it, and a saved width is kept within it when the window shrinks
+  const [windowPx, setWindowPx] = createSignal(window.innerWidth);
+  const onResize = () => setWindowPx(window.innerWidth);
+  onMount(() => window.addEventListener('resize', onResize));
+  onCleanup(() => window.removeEventListener('resize', onResize));
+  const widthPx = () => {
+    const px = dragWidth() ?? dock.inspectorWidth();
+    return px === undefined ? undefined : clampInspectorIn(px, windowPx());
+  };
   const measured = () => Math.round(column?.getBoundingClientRect().width ?? INSPECTOR_MIN_PX);
   // the line under the chosen tab slides to it
   let tabsEl: HTMLDivElement | undefined;
@@ -96,7 +104,7 @@ export default function SidePanels(props: {
           aria-orientation="vertical"
           aria-label="Resize the inspector"
           aria-valuemin={INSPECTOR_MIN_PX}
-          aria-valuemax={INSPECTOR_MAX_PX}
+          aria-valuemax={inspectorMax(windowPx())}
           aria-valuenow={widthPx()}
           tabIndex={0}
           onPointerDown={(e) => {
@@ -106,7 +114,7 @@ export default function SidePanels(props: {
           }}
           onPointerMove={(e) => {
             if (dragWidth() === undefined || !column) return;
-            setDragWidth(clampInspector(column.getBoundingClientRect().right - e.clientX));
+            setDragWidth(clampInspectorIn(column.getBoundingClientRect().right - e.clientX, windowPx()));
           }}
           onPointerUp={() => {
             const px = dragWidth();
@@ -120,7 +128,7 @@ export default function SidePanels(props: {
             const step = e.key === 'ArrowLeft' ? 24 : e.key === 'ArrowRight' ? -24 : 0;
             if (!step) return;
             e.preventDefault();
-            dock.setInspectorWidth((widthPx() ?? measured()) + step);
+            dock.setInspectorWidth(clampInspectorIn((widthPx() ?? measured()) + step, windowPx()));
           }}
         />
       </Show>

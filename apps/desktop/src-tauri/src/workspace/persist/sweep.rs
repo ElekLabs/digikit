@@ -5,7 +5,7 @@ use crate::workspace::{
     blob::{Blob, Writer, is_temporary},
     document::LEGACY_MANIFEST,
     dsp::hex_digest,
-    layout::LAYOUT,
+    layout::{LAYOUT, is_part},
     location::{LEGACY_BASE, Location},
 };
 use std::{
@@ -14,6 +14,9 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
+
+/// Whether a file of a folder of the layout is a blob.
+type Ours = fn(&str) -> bool;
 
 /// What was written this recently before the persist began is left for the next one.
 const GRACE: Duration = Duration::from_secs(120);
@@ -36,7 +39,7 @@ pub(super) fn sweep(
     };
     let mut doomed = Vec::new();
     // each folder of the layout, and the files in it that are blobs (`ours`)
-    let folders: [(&str, fn(&str) -> bool); 5] = [
+    let folders: [(&str, Ours); 5] = [
         ("", |_| false),
         ("card", |n| n.ends_with(".overlay")),
         ("card/base", |n| n.ends_with(".img")),
@@ -57,7 +60,7 @@ pub(super) fn sweep(
             if folder.is_empty() && name == LAYOUT {
                 continue;
             }
-            let leftover = is_temporary(&name);
+            let leftover = is_temporary(&name) || (folder.is_empty() && is_part(&name));
             if (leftover || (ours(&name) && !keep.contains(&path))) && old(&path) {
                 doomed.push(path);
             }

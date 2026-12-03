@@ -7,6 +7,19 @@ import type { Dock } from './dock';
 
 /** How long after the last change the layout is written. */
 export const LAYOUT_WRITE_MS = 1000;
+/** The host's refusal of a folder that holds no workspace (Rust `layout::write`). */
+const NOT_A_WORKSPACE = /not a workspace folder/i;
+
+/** What the layout owner offers the rest of the shell. */
+export interface WorkspaceLayout {
+  /** Write what waits now, to the workspace it was made in; resolves when the write is done (it never rejects: a failure goes to `report`). */
+  flush(): Promise<void>;
+  /**
+   * Run a Save As: what waits is written to the old workspace first, and the new root that follows keeps the layout in memory (it is the truth;
+   * the new folder got a copy that this writes again, so a failed copy loses nothing) instead of reading the folder.
+   */
+  duringSaveAs<T>(save: () => Promise<T>): Promise<T>;
+}
 
 export function bindWorkspaceLayout(options: {
   host: Pick<WorkspaceHost, 'readLayout' | 'writeLayout'>;
@@ -15,9 +28,12 @@ export function bindWorkspaceLayout(options: {
   root: Accessor<string | undefined>;
   /** A write or read that failed: for the Log. Nothing else shows it. */
   report(message: string): void;
+  /** A write that does not matter (default: dropped). */
+  debug?(message: string): void;
   delayMs?: number;
-}) {
+}): WorkspaceLayout {
   const { host, dock, report } = options;
+  const debug = options.debug ?? (() => {});
   // a memo: the workspace changes with every edit of its document, and only a new location is a new workspace
   const root = createMemo(options.root);
   const delay = options.delayMs ?? LAYOUT_WRITE_MS;
@@ -27,27 +43,49 @@ export function bindWorkspaceLayout(options: {
   let pending: { root: string; text: string } | undefined;
   let opening = 0;
 
+  /** The writes that run: `flush` waits for them. */
+  const running = new Set<Promise<void>>();
   const send = (target: { root: string; text: string }) => {
     if (!host.writeLayout) return;
-    void host.writeLayout(target.root, JSON.parse(target.text)).catch((error: unknown) => {
-      report(`The layout could not be saved: ${error instanceof Error ? error.message : String(error)}`);
-    });
+    const write: Promise<void> = host
+      .writeLayout(target.root, JSON.parse(target.text))
+      .catch((error: unknown) => {
+        const text = error instanceof Error ? error.message : String(error);
+        // a folder that is gone (the workspace closed or removed while a write waited) is nothing to tell the user
+        if (NOT_A_WORKSPACE.test(text)) debug(`The layout was not saved: ${text}`);
+        else report(`The layout could not be saved: ${text}`);
+      })
+      .finally(() => running.delete(write));
+    running.add(write);
   };
   /** Write what waits now (before the workspace changes: the layout belongs to the one it was made in). */
-  const flush = () => {
+  const flushNow = () => {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     const waiting = pending;
     pending = undefined;
     if (waiting) send(waiting);
   };
+  const flush = async () => {
+    flushNow();
+    await Promise.all(running);
+  };
+  /** Set while a Save As runs: the root that changes is the same workspace, in a new folder. */
+  let savingAs = false;
 
   // a workspace opens: its layout, else the app default
   createEffect(
     on(root, (next) => {
-      flush();
+      flushNow();
       place = undefined;
       const mine = ++opening;
+      if (next !== undefined && savingAs) {
+        // Save As: what the dock shows is the layout; the folder only gets it again
+        const text = JSON.stringify(dock.layout());
+        place = { root: next, written: text };
+        send({ root: next, text });
+        return;
+      }
       if (next === undefined || !host.readLayout) return;
       void host
         .readLayout(next)
@@ -80,7 +118,19 @@ export function bindWorkspaceLayout(options: {
     ),
   );
   onCleanup(() => {
-    untrack(flush);
+    untrack(flushNow);
     opening++;
   });
+  return {
+    flush,
+    async duringSaveAs(save) {
+      await flush();
+      savingAs = true;
+      try {
+        return await save();
+      } finally {
+        savingAs = false;
+      }
+    },
+  };
 }

@@ -11,6 +11,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createWorkspace } from '../src/workspace';
 import type { HardwareFacts, LeaveChoice } from '../src/workspace-decisions';
+import type { WorkspaceLayout } from '../src/workspace-layout';
 import type { SlowChoice } from '../src/workspace-leave';
 import { createWorkspaces } from '../src/workspaces';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
@@ -47,6 +48,7 @@ function setup(
     loaded?: boolean;
     confirm?: boolean;
     blocked?: () => boolean;
+    layout?: WorkspaceLayout;
     selectEmulator?: (setTarget: (t: Target) => void) => Promise<void>;
     choice?: LeaveChoice;
   } = {},
@@ -144,6 +146,7 @@ function setup(
       slow,
       pickFirmware: vi.fn().mockResolvedValue('/firmware.syx'),
       blocked: options.blocked ?? (() => false),
+      layout: options.layout,
       hardware,
       selectEmulator: () => options.selectEmulator?.(setTarget) ?? Promise.resolve(),
       clearCapture: () => {},
@@ -1161,4 +1164,50 @@ test('a Close with a write that takes too long names Close Anyway', async () => 
   await closing;
   expect(slow).toHaveBeenCalledWith(expect.objectContaining({ leave: 'Close Anyway' }));
   expect(workspace.saved(), 'Cancel keeps the workspace open').toBeDefined();
+});
+
+/** A layout owner that writes down the order of what the workspace asks of it and of the host. */
+function orderedLayout(order: string[]): WorkspaceLayout {
+  return {
+    flush: async () => void order.push('layout flushed'),
+    duringSaveAs: async (save) => {
+      order.push('layout flushed');
+      try {
+        return await save();
+      } finally {
+        order.push('save as done');
+      }
+    },
+  };
+}
+
+test('Save As flushes the layout before the copy is made, Close before the card and the document go, and a quit that may go before it goes', async () => {
+  const order: string[] = [];
+  const { workspace, host, firmware, saved } = setup({ layout: orderedLayout(order) });
+  await workspace.open();
+  await workspace.start();
+  host.create.mockImplementationOnce(async () => {
+    order.push('copy made');
+    return document('/workspaces/copy', 'Demo Copy');
+  });
+  await workspace.saveAs();
+  expect(host.create).toHaveBeenCalledWith(expect.objectContaining({ fork: saved.root }));
+  expect(order).toEqual(['layout flushed', 'copy made', 'save as done']);
+  order.length = 0;
+  firmware.closeWorkspace.mockImplementationOnce(async () => void order.push('card closed'));
+  await workspace.close();
+  expect(order).toEqual(['layout flushed', 'card closed']);
+  order.length = 0;
+  expect(await workspace.quit()).toBe(true);
+  expect(order).toEqual(['layout flushed']);
+});
+
+test('a quit that is cancelled flushes nothing', async () => {
+  const order: string[] = [];
+  const { workspace, setTarget, setDeviceId } = setup({ choice: 'cancel', layout: orderedLayout(order) });
+  await workspace.open();
+  setTarget({ kind: 'midi', port: 'USB' });
+  setDeviceId('fixture');
+  expect(await workspace.quit()).toBe(false);
+  expect(order).toEqual([]);
 });

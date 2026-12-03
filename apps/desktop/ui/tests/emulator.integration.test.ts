@@ -34,7 +34,7 @@ test('Reload with runtime patches the running stock firmware and makes Transfer 
   const actions = createEmulatorActions();
   const app = createFakeTransferApp({ storage, env: { extras: { reloadWithRuntime: actions.reloadWithRuntime } } });
   const noop = () => {};
-  const { log, logWriter } = createLog(storage, { shown: () => false, show: noop });
+  const { log, logWriter } = createLog(storage, { visible: () => true, shown: () => false, show: noop });
 
   vi.useFakeTimers();
   const { dispose, firmware } = createRoot((dispose) => ({

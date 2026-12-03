@@ -14,6 +14,8 @@ export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.8;
 export const INSPECTOR_MIN_PX = 240;
 export const INSPECTOR_MAX_PX = 720;
+/** The inspector never takes more of the window's width than this share (the page keeps the rest). */
+export const INSPECTOR_MAX_SHARE = 0.4;
 
 /** The whole layout as a plain value: what is saved in a workspace's `layout.json` and as the app default. */
 export interface Layout {
@@ -46,6 +48,14 @@ const between = (n: number, low: number, high: number) => Math.min(high, Math.ma
 export const clampSplit = (ratio: number): number =>
   Number.isFinite(ratio) ? between(ratio, SPLIT_MIN, SPLIT_MAX) : 0.5;
 export const clampInspector = (px: number): number => Math.round(between(px, INSPECTOR_MIN_PX, INSPECTOR_MAX_PX));
+/** The widest inspector for a window `windowPx` wide: the share of it, within the absolute limits (the minimum wins in a narrow window). */
+export const inspectorMax = (windowPx: number): number =>
+  Number.isFinite(windowPx)
+    ? Math.max(INSPECTOR_MIN_PX, Math.min(INSPECTOR_MAX_PX, Math.floor(windowPx * INSPECTOR_MAX_SHARE)))
+    : INSPECTOR_MAX_PX;
+/** `px` kept within the inspector limits and the window's: also for a saved width when the window is narrower than the one it was made in. */
+export const clampInspectorIn = (px: number, windowPx: number): number =>
+  Math.round(between(px, INSPECTOR_MIN_PX, inspectorMax(windowPx)));
 export const clampHeight = (px: number): number => Math.round(Math.max(DOCK_MIN_PX, px));
 
 const positive = (value: unknown): number | undefined =>

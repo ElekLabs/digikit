@@ -5,6 +5,8 @@ import {
   INSPECTOR_MAX_PX,
   INSPECTOR_MIN_PX,
   builtInLayout,
+  clampInspectorIn,
+  inspectorMax,
   closePane,
   parseLayout,
   setPane,
@@ -79,5 +81,16 @@ describe('the steps', () => {
     expect(setPane(two(), 1, 'Spectrum').dock.panes).toEqual(['Scope', 'Spectrum']);
     expect(setPane(two(), 0, 'Log').dock.panes).toEqual(['Log', 'Scope']);
     expect(setPane(two(), 0, 'Scope')).toEqual(two());
+  });
+});
+
+describe('the inspector against the window', () => {
+  test('at most 40% of the window, within the absolute limits, and the minimum wins in a narrow window', () => {
+    expect(inspectorMax(1000)).toBe(400);
+    expect(inspectorMax(3000)).toBe(INSPECTOR_MAX_PX);
+    expect(inspectorMax(400)).toBe(INSPECTOR_MIN_PX);
+    expect(clampInspectorIn(700, 1000)).toBe(400);
+    expect(clampInspectorIn(100, 1000)).toBe(INSPECTOR_MIN_PX);
+    expect(clampInspectorIn(500, 1600)).toBe(500);
   });
 });

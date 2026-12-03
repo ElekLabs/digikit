@@ -80,7 +80,7 @@ import type { DesktopApps } from './desktop-app';
 import InstrumentDock from './InstrumentDock';
 import LayoutSettings from './LayoutSettings';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
-import { bindWorkspaceLayout } from './workspace-layout';
+import { bindWorkspaceLayout, type WorkspaceLayout } from './workspace-layout';
 import { isViewCommand } from './view-commands';
 import { underrunRate, type UnderrunReading } from './underrun-rate';
 import type { Instrument } from './dock-layout';
@@ -157,7 +157,7 @@ export default function WorkbenchShell(
   });
   onCleanup(app.connection.dispose);
   const fw = useFirmwareApp();
-  const { dock, log, logWriter, emulatorActions } = untrack(() => props.tools);
+  const { dock, log, logWriter, emulatorActions, setDockVisible } = untrack(() => props.tools);
   const { logEvent, logInput } = logWriter;
   const savedPerformance = createSavedPerformance();
   // the preview starts with a dock of this height
@@ -295,6 +295,7 @@ export default function WorkbenchShell(
   const sidePanelsShown = createMemo(() => page() === 'run');
   // the dock and the inspector belong to the workspace pages: the device and the DSP checks
   const workspacePage = createMemo(() => page() === 'run' || page() === 'dsp');
+  createEffect(() => setDockVisible(workspacePage()));
   const logOpen = () => workspacePage() && dock.shows('Log');
   const performanceOpen = () => workspacePage() && dock.shows('Performance');
   // the Log on screen: what arrives is seen
@@ -544,12 +545,19 @@ export default function WorkbenchShell(
     showCaptureControls(capture.dsp ? 'DSP blocks' : capture.trace ? 'Timeline' : 'Spans');
   };
   const workspaceHost = untrack(() => props.host.workspaces);
+  // the layout owner (bound below, once the workspace exists) is what Save, Close and quit reach through this
+  let layoutOwner: WorkspaceLayout | undefined;
+  const layoutLink: WorkspaceLayout = {
+    flush: () => layoutOwner?.flush() ?? Promise.resolve(),
+    duringSaveAs: (save) => (layoutOwner ? layoutOwner.duringSaveAs(save) : save()),
+  };
   const workspaceConfirm = createWorkspaceConfirm();
   const workspaces = workspaceHost && createWorkspaces({ storage: app.storage, host: workspaceHost });
   const workspace =
     workspaceHost &&
     workspaces &&
     createWorkspace({
+      layout: layoutLink,
       host: workspaceHost,
       pickFirmware: (start) => props.host.emu.pickSyx(start),
       firmware,
@@ -622,11 +630,12 @@ export default function WorkbenchShell(
   if (workspace && workspaceHost) bindQuit({ host: workspaceHost, decide: workspace.quit, report: setError });
   // the layout of the open workspace, kept in its own file; the View commands of the native menu (macOS)
   if (workspace && workspaceHost) {
-    bindWorkspaceLayout({
+    layoutOwner = bindWorkspaceLayout({
       host: workspaceHost,
       dock,
       root: () => workspace.saved()?.root,
       report: (text) => logEvent('emulator', 'info', text),
+      debug: (text) => console.debug(text),
     });
     onMount(() => {
       let stop: (() => void) | undefined;

@@ -20,7 +20,7 @@ const MAX_MEDIA_FILES: usize = 1024;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Dsp {
+pub(crate) struct Dsp {
     pub(super) module: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) report_folder: Option<String>,

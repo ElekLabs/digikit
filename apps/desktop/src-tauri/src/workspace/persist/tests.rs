@@ -304,6 +304,25 @@ fn the_sweep_keeps_the_window_layout_however_old_it_is() {
 }
 
 #[test]
+fn the_sweep_takes_an_old_layout_part_left_by_a_write_that_stopped_and_not_a_new_one() {
+    let scratch = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let location = Location::new(dir.path());
+    let v = version(scratch.path(), &[1, 2, 3], b"RIFF\x04\0\0\0WAVE");
+    write(&location, &v, scratch.path()).unwrap();
+    let (old, new) = (
+        dir.path().join("layout-aaaa.part"),
+        dir.path().join("layout-bbbb.part"),
+    );
+    fs::write(&old, "{").unwrap();
+    fs::write(&new, "{").unwrap();
+    age(&old);
+    write(&location, &v, scratch.path()).unwrap();
+    assert!(!old.exists());
+    assert!(new.exists());
+}
+
+#[test]
 fn a_missing_blob_refuses_the_persist_and_commits_nothing() {
     let scratch = tempfile::tempdir().unwrap();
     let dir = fixture();

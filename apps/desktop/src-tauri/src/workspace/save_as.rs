@@ -74,8 +74,14 @@ pub(super) fn save_as(
     let stage = Staged::begin(&input.destination)?;
     let root = stage.finish(&document, &sources)?;
     // the copy looks as the workspace it copies does
-    if let Some(from) = &input.from {
-        layout::copy(from, &root)?;
+    // (the folder is committed: a layout that does not copy is logged and never fails the Save As)
+    if let Some(from) = &input.from
+        && let Err(error) = layout::copy(from, &root)
+    {
+        eprintln!(
+            "workspace: the layout was not copied to {}: {error}",
+            root.display()
+        );
     }
     Ok(Written::new(root, &document))
 }

@@ -75,8 +75,7 @@ fn a_report_is_copied_into_the_working_folder_and_survives_a_save_and_a_move_and
     replacement["outcome"] = json!("pass");
     fs::write(&report_file, serde_json::to_vec(&replacement).unwrap()).unwrap();
     let stale = copy(working.path(), "some/fx", &report_source())
-        .err()
-        .expect("stale report must be rejected");
+        .expect_err("stale report must be rejected");
     assert!(stale.contains("changed since it was opened"));
     fs::write(&report_file, &report_bytes).unwrap();
     fs::write(source.path().join(&media[1].0), b"changed").unwrap();

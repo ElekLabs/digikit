@@ -677,16 +677,16 @@ fn main() {
     // A scenario replay loads its firmware here (it is stock and must start at once); otherwise the webview starts the first load
     // (`emu_launch`), so the window shows without waiting for the runtime patch and the boot.
     let loaded = has_scenario && startup.syx.is_some();
-    if let Some(path) = startup.syx.clone().filter(|_| has_scenario) {
-        if let Err(error) = load_startup(
+    if let Some(path) = startup.syx.clone().filter(|_| has_scenario)
+        && let Err(error) = load_startup(
             &handle,
             &path,
             startup.card_image.as_deref(),
             startup.runtime.unwrap_or(false),
-        ) {
-            eprintln!("emulator startup: {error}");
-            process::exit(2);
-        }
+        )
+    {
+        eprintln!("emulator startup: {error}");
+        process::exit(2);
     }
     #[cfg(unix)]
     // The control socket is on unless `--no-control` (design question 3).
