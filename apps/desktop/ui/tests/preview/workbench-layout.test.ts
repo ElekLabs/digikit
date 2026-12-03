@@ -291,3 +291,21 @@ describe('close question', () => {
     expect((await quits()).map((c) => c.args)).toEqual([{ confirm: false }, { confirm: true }]);
   });
 });
+
+describe('settings', () => {
+  test('a click on the section index scrolls to the section and marks it; scrolling back marks the first', async () => {
+    const p = await page('page=emulator&symbolReleases', [1100, 700]);
+    await p.click('nav button[aria-label=Settings]');
+    await p.until("!!document.querySelector('.settings-page:not([hidden]) #settings-symbols')");
+    const current = () =>
+      p.eval<string>("document.querySelector('.settings-nav a[aria-current=true]')?.textContent ?? ''");
+    expect(await current()).toBe('Appearance');
+    await p.click('.settings-nav a[href="#settings-symbols"]');
+    await p.until("document.querySelector('.settings-page').scrollTop > 200");
+    await p.until("document.querySelector('.settings-nav a[aria-current=true]')?.textContent === 'Symbols'");
+    await p.click('.settings-nav a[href="#settings-startup"]');
+    await p.until("document.querySelector('.settings-nav a[aria-current=true]')?.textContent === 'Startup'");
+    await p.eval("document.querySelector('.settings-page').scrollTo({ top: 0 })");
+    await p.until("document.querySelector('.settings-nav a[aria-current=true]')?.textContent === 'Appearance'");
+  });
+});

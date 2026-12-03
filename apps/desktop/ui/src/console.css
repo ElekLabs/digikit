@@ -163,8 +163,13 @@ body {
 .status-readings > .reading:hover {
   background: var(--panel-2);
 }
+.status-readings > :not(.muted):not(.sp) {
+  flex: none;
+}
+/* the message gives way first; its title shows the whole text */
 .statusbar .muted {
   display: block;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

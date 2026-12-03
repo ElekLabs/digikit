@@ -2152,6 +2152,40 @@ const SCENES = [
       await p.until("document.querySelector('.screen-focus canvas')", 'The screen did not enlarge');
     },
   },
+  // Settings: the section index, one column and the Symbols section with a release whose catalog is optional and missing
+  ...[
+    ['settings', WIDE, null],
+    ['settings-symbols', WIDE, '#settings-symbols'],
+    ['settings-narrow', [900, 700], null],
+    ['settings-narrow-symbols', [900, 700], '#settings-symbols'],
+  ].map(([name, size, section]) => ({
+    name,
+    q: 'page=emulator&symbolReleases',
+    size,
+    steps: async (p) => {
+      await p.eval("document.querySelector('nav button[aria-label=Settings]').click()");
+      await p.until("document.querySelector('.settings-page:not([hidden]) .set-card')", 'Settings did not open');
+      if (!section) return;
+      await p.until(
+        "document.querySelector('.symbols-body, #settings-symbols ~ .set-group, .firmware-symbols .set-group')",
+        'No symbol groups',
+      );
+      await p.click(new RegExp('^' + section.slice(10, 11).toUpperCase() + section.slice(11) + '$'), '.settings-nav a');
+      await p.wait(900);
+    },
+  })),
+  {
+    // the sidebar and the inspector folded to their rails: the top bands line up
+    name: 'rails-folded',
+    q: 'page=emulator',
+    size: WIDE,
+    steps: async (p) => {
+      await p.eval("document.querySelector('nav .side-fold[aria-expanded=true]')?.click()");
+      await p.until("document.querySelector('nav.sidebar.closed')", 'The sidebar did not fold');
+      await fold(p);
+      await p.wait(400);
+    },
+  },
   {
     name: 'settings-layout',
     q: 'page=emulator',
