@@ -837,6 +837,8 @@ mod tests {
         use crate::package::loader::records;
         let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
         unsafe {
+            // the loader tests leave provider records behind (each starts from `reset`): this one counts the running services, so it starts with none
+            records::reset();
             crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
             let used: Vec<u32> = (0..dkrt_abi::MAX_MODULES)
                 .map(|i| crate::package::resident::state::st().modules[i].used)
