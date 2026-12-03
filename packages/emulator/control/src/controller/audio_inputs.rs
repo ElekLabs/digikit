@@ -3,7 +3,7 @@
 use super::*;
 
 /// SHA-256 of the .syx the ready inputs of `audio` were made for: `SOURCE.json` next to the DSP image, else the file `expected_syx`.
-pub(super) fn ready_inputs_sha(audio: &AudioOptions) -> Option<String> {
+fn ready_inputs_sha(audio: &AudioOptions) -> Option<String> {
     let source = audio
         .image
         .parent()
@@ -42,6 +42,29 @@ pub(super) fn first_coupled_stock_base(
         ));
     }
     Ok(Some(bytes))
+}
+
+impl Controller {
+    /// The launch audio options of the device whose firmware has SHA-256 `base_sha` (the stock image a patched one is made from): the
+    /// default or the alternate whose ready inputs were made for it, else the default (which then reports why it cannot be used).
+    pub(super) fn audio_for_base(&self, base_sha: &str) -> Option<AudioOptions> {
+        if let Some(resolver) = &self.audio_resolver {
+            return match resolver(base_sha) {
+                Ok(options) => Some(options),
+                Err(reason) => {
+                    self.emit("audio.unavailable", json!({"reason": reason}));
+                    None
+                }
+            };
+        }
+        let default = self.audio_default.as_ref();
+        default
+            .into_iter()
+            .chain(self.audio_alt.iter())
+            .find(|a| ready_inputs_sha(a).is_some_and(|sha| sha == base_sha))
+            .or(default)
+            .cloned()
+    }
 }
 
 #[cfg(test)]

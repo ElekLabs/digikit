@@ -349,27 +349,6 @@ impl Controller {
         }
     }
 
-    /// The launch audio options of the device whose firmware has SHA-256 `base_sha` (the stock image a patched one is made from): the
-    /// default or the alternate whose ready inputs were made for it, else the default (which then reports why it cannot be used).
-    fn audio_for_base(&self, base_sha: &str) -> Option<AudioOptions> {
-        if let Some(resolver) = &self.audio_resolver {
-            return match resolver(base_sha) {
-                Ok(options) => Some(options),
-                Err(reason) => {
-                    self.emit("audio.unavailable", json!({"reason": reason}));
-                    None
-                }
-            };
-        }
-        let default = self.audio_default.as_ref();
-        default
-            .into_iter()
-            .chain(self.audio_alt.iter())
-            .find(|a| ready_inputs_sha(a).is_some_and(|sha| sha == base_sha))
-            .or(default)
-            .cloned()
-    }
-
     fn install_flash_boot(&mut self, boot: Option<FlashBoot>) {
         if let (Some(boot), Some(loaded)) = (boot, &self.loaded)
             && boot.syx_sha256 == firmware::sha256_hex(&loaded.current)
