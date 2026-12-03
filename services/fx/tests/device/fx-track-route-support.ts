@@ -61,7 +61,7 @@ function makeTrackRoute(
         const pool = poolOf(await withPausedFxProtocol(runtime, (dk) => dk.capacity()), 'fx.send_slots');
         // the pool is the fx service's: with the service not loaded (the stock cards) there is no pool and nothing is used
         if (!pool && used === 0) return;
-        expect(pool).toMatchObject({ limit: context.sendSlots, used, largest: 0 });
+        expect(pool).toMatchObject({ limit: context.sendSlots, used, largest: context.sendSlots - used }); // largest: the units still free
       };
       const settings = async (runtime: TestRuntime, tag: string) => {
         const overlay = path.join(context.artifacts, `${tag}.overlay.bin`);
