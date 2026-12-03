@@ -154,6 +154,23 @@ describe('screen focus', () => {
   });
 });
 
+describe('title bar', () => {
+  test('a real click on the Instruments and Inspector toggles flips them (nothing in the page art swallows it)', async () => {
+    const p = await page();
+    const pressed = (label: string) =>
+      p.eval<string | null>(`document.querySelector('.tb-btn[aria-label="${label}"]').getAttribute('aria-pressed')`);
+    const inspectorBefore = await pressed('Inspector');
+    const dockBefore = await dockShown(p);
+    await p.click('.tb-btn[aria-label="Instruments"]');
+    await p.until(`!!document.querySelector('.workbench-dock') === ${!dockBefore}`);
+    expect(await pressed('Instruments')).toBe(String(!dockBefore));
+    await p.click('.tb-btn[aria-label="Inspector"]');
+    await p.until(
+      `document.querySelector('.tb-btn[aria-label="Inspector"]').getAttribute('aria-pressed') !== ${JSON.stringify(inspectorBefore)}`,
+    );
+  });
+});
+
 describe('dock', () => {
   test('split, an instrument in each pane and the resize survive a reload', async () => {
     const p = await page();

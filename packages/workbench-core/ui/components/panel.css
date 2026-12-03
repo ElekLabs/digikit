@@ -132,7 +132,7 @@
 .key-face,
 .key-legend,
 .trig-underline,
-.icon {
+g.icon {
   pointer-events: none;
 }
 .key-face {
