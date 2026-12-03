@@ -28,6 +28,7 @@ import {
   withRestoreCheckpoint,
   withRuntime,
   withTarget,
+  withoutImagePin,
   withoutResume,
 } from './workspace-edits';
 import { createLifecycle } from './workspace-lifecycle';
@@ -35,7 +36,7 @@ import { createPersister, type JobOutcome, type PersistRequest } from './workspa
 import type { Workspaces } from './workspaces';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
 import { JobBusyError, type JobHandle, type JobLogger, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
-import { saveFailure, startFailure, type WorkspaceFailure } from './workspace-failure';
+import { onRefusedStart, saveFailure, StartRefused, startFailure, type WorkspaceFailure } from './workspace-failure';
 import {
   lastSeenText,
   recoveryOffer,
@@ -67,6 +68,8 @@ export function createWorkspace(options: {
     setWorkspaceFollow(follow: WorkspaceBoot['follow']): void;
     updateWorkspaceBuild(imageSha256: string | null): void;
     closeWorkspace(): Promise<void>;
+    /** Why the last load failed, when it did. */
+    lastFailure?(): string | undefined;
   };
   workspaces: Workspaces;
   /** The app's jobs: every workspace action runs as one visible job with a step text and a Log line per step. */
@@ -405,15 +408,15 @@ export function createWorkspace(options: {
     booting = mount;
     try {
       await moveTarget(() => options.selectEmulator());
-      if (
-        !(await step(job, `Loading ${pin.path.split(/[\\/]/).pop() || pin.path}…`, () =>
+      const boot = (imageSha256: string | null) =>
+        step(job, `Loading ${pin.path.split(/[\\/]/).pop() || pin.path}…`, () =>
           firmware.bootWorkspace({
             path: moved,
             card: mount,
             runtime: pin.runtime,
             dsp: pin.dsp,
             sourceSha256: pin.sha256,
-            imageSha256: pin.imageSha256 ?? undefined,
+            imageSha256: imageSha256 ?? undefined,
             // the saved running state, when the document restores it: the controller takes it into its store if it matches the boot
             ...(resumePair && { resumePair }),
             // only a card the app built, with no checkpoint yet, is fresh: an imported one is the user's and gets no defaults
@@ -436,9 +439,15 @@ export function createWorkspace(options: {
             },
             coldNotice: (text) => setColdNote(text ?? droppedNote),
           }),
-        ))
-      )
-        throw new Error('Start failed. See the Log.');
+        );
+      if (!(await boot(pin.imageSha256))) {
+        const reason = firmware.lastFailure?.();
+        // the unsaved workspace follows the current build: it drops the pin and starts again. A saved one keeps its pin and offers the action.
+        const again =
+          onRefusedStart(reason, workspaces.isSlot(workspace.root)) === 'retry-unpinned' &&
+          (document.edit(withoutImagePin), await boot(null));
+        if (!again) throw new StartRefused(reason);
+      }
     } catch (error) {
       await host.release(mount).catch(() => {});
       throw error;
@@ -739,6 +748,14 @@ export function createWorkspace(options: {
       run('Starting emulator', async (job) => {
         const workspace = saved();
         if (workspace?.document.emulator && !card()) await start(workspace, job);
+      }),
+    /** The saved workspace takes the current build: the pin goes and the start runs again (after a refused start). */
+    useCurrentFirmware: () =>
+      run('Starting emulator', async (job) => {
+        const workspace = saved();
+        if (!workspace?.document.emulator || card()) return;
+        document.edit(withoutImagePin);
+        await start(untrack(saved) ?? workspace, job);
       }),
     locate: () =>
       run('Starting emulator', async (job) => {

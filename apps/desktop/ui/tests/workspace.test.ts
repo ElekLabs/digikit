@@ -101,6 +101,7 @@ function setup(
     setWorkspaceFollow: vi.fn(),
     updateWorkspaceBuild: vi.fn(),
     closeWorkspace: vi.fn().mockResolvedValue(undefined),
+    lastFailure: vi.fn<() => string | undefined>().mockReturnValue(undefined),
   };
   const storage = memoryKeyValue();
   const openCapture = vi.fn(async (file: Pick<File, 'name' | 'text'>) => {
@@ -413,6 +414,62 @@ test('the unsaved workspace follows its firmware file and a saved one pins it', 
   await workspace.saveAs();
   expect(firmware.setWorkspaceFollow).toHaveBeenCalledWith(undefined);
   expect(host.track).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Copy' }), '/workspaces/copy');
+});
+
+const STALE_IMAGE = 'loading fw.syx failed: the patched image differs from the saved session';
+
+function refuseOnce(firmware: ReturnType<typeof setup>['firmware']) {
+  firmware.bootWorkspace.mockImplementationOnce(async () => false);
+  firmware.lastFailure.mockReturnValueOnce(STALE_IMAGE);
+}
+
+test('the unsaved workspace with a stale image pin starts on the current build and drops the pin', async () => {
+  const { workspace, host, firmware } = setup();
+  const created = slot();
+  const pinned = {
+    ...created,
+    document: {
+      ...created.document,
+      emulator: {
+        ...emulatorOf(created.document),
+        firmware: { ...emulatorOf(created.document).firmware, imageSha256: 'b'.repeat(64) },
+      },
+    },
+  };
+  host.createUnsaved.mockResolvedValue(pinned);
+  host.mount.mockResolvedValue([pinned, '/private/card.img']);
+  refuseOnce(firmware);
+  await workspace.newFromFirmware({ path: '/fw.syx' });
+  expect(firmware.bootWorkspace.mock.calls.map(([pin]) => pin.imageSha256)).toEqual(['b'.repeat(64), undefined]);
+  expect(emulatorOf(workspace.saved()!.document).firmware.imageSha256).toBeNull();
+  expect(workspace.error()).toBeUndefined();
+});
+
+test('a saved workspace with a stale image pin is refused with one action, and Use Current Firmware starts it', async () => {
+  const { workspace, host, firmware, saved } = setup();
+  const pinned = {
+    ...saved,
+    document: {
+      ...saved.document,
+      emulator: {
+        ...emulatorOf(saved.document),
+        firmware: { ...emulatorOf(saved.document).firmware, imageSha256: 'b'.repeat(64) },
+      },
+    },
+  };
+  host.open.mockResolvedValue(pinned);
+  host.mount.mockResolvedValue([pinned, '/private/card.img']);
+  await workspace.open('/workspaces/demo');
+  refuseOnce(firmware);
+  await workspace.start().catch(() => {});
+  expect(firmware.bootWorkspace).toHaveBeenCalledTimes(1);
+  expect(workspace.error()).toEqual({
+    message: 'Firmware changed since this workspace was saved.',
+    action: 'use-current-firmware',
+  });
+  await workspace.useCurrentFirmware();
+  expect(firmware.bootWorkspace.mock.calls[1]![0].imageSha256).toBeUndefined();
+  expect(emulatorOf(workspace.saved()!.document).firmware.imageSha256).toBeNull();
 });
 
 test('the unsaved workspace is checkpointed every two minutes when its card changed, and not while a job holds the emulator', async () => {

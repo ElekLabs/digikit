@@ -324,6 +324,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     bumpCardRefresh();
     refreshCardAfterQuietPeriod();
   };
+  /** The reason the last `firmware.load` failed, for the workspace's notice. */
+  let lastLoadError: string | undefined;
   /** Start a new firmware session through the controller's `firmware.load`. */
   const boot = async (
     path: string,
@@ -340,6 +342,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   ) => {
     const r = runtime();
     if (!r || signal.aborted) return;
+    lastLoadError = undefined;
     const name = file?.name ?? path;
     const starting = startBoot(name, file?.device ?? undefined);
     releaseHeldKeys();
@@ -391,6 +394,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
         return false;
       }
       const detail = message(e);
+      lastLoadError = detail;
       setError(detail);
       setFailed(starting);
       setReloadNote(loadFailure(name, detail));
@@ -801,6 +805,10 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     /** The workspace follows its firmware file (`follow`), or pins its build (none): Save As of the unsaved workspace makes it a pinned one. */
     setWorkspaceFollow(follow: WorkspaceBoot['follow']) {
       setWorkspaceBoot((current) => (current ? { ...current, follow } : current));
+    },
+    /** Why the last load failed (the Log has it in full), for the workspace's start notice. */
+    lastFailure(): string | undefined {
+      return lastLoadError;
     },
     updateWorkspaceBuild(imageSha256: string | null) {
       setWorkspaceBoot((current) => (current ? { ...current, imageSha256: imageSha256 ?? undefined } : current));

@@ -85,6 +85,14 @@ export function withFollow(doc: WorkspaceDocument, sha256: string, device: strin
     : doc;
 }
 
+/** The patched image is the current build: the document drops the pin that named an older one. */
+export function withoutImagePin(doc: WorkspaceDocument): WorkspaceDocument {
+  const emulator = doc.emulator;
+  return emulator && emulator.firmware.imageSha256 !== null
+    ? { ...doc, emulator: { ...emulator, firmware: { ...emulator.firmware, imageSha256: null } } }
+    : doc;
+}
+
 /** The firmware file was found in another place (Locate Firmware): the path is a hint, the hashes pin the build. */
 export function withFirmwarePath(doc: WorkspaceDocument, path: string): WorkspaceDocument {
   const emulator = doc.emulator;

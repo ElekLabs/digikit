@@ -41,6 +41,11 @@ export default function WorkspaceNotice(props: { workspace: ReturnType<typeof cr
                 Locate Firmware…
               </button>
             </Show>
+            <Show when={failure().action === 'use-current-firmware'}>
+              <button type="button" disabled={s.disabled()} onClick={() => void s.useCurrentFirmware()}>
+                Use Current Firmware
+              </button>
+            </Show>
             <button type="button" onClick={props.onShowLog}>
               Show Log
             </button>
