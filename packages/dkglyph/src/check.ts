@@ -64,6 +64,8 @@ export function checkSet(set: LoadedSet): CheckReport {
   for (const g of set.glyphs)
     if (!listed.has(g.id)) warnings.push({ id: g.id, text: 'glyph id is missing from catalogue.toml' });
   const absent = set.catalogue.filter((c) => !seen.has(c.id));
+  if (set.isDefault)
+    for (const c of absent) errors.push({ id: c.id, text: 'the default set must provide every catalogue id' });
   return {
     errors,
     warnings,

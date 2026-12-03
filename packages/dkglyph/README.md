@@ -1,22 +1,28 @@
 # dkglyph: glyph authoring
 
-Glyphs are 1-bit pixel icons and animated value glyphs (knobs, switches, waveforms) kept as source files in the SDK under `sdk/glyphs/<set>/`. The tool builds frames from them, checks them and shows them in a preview that reloads when a glyph file changes. It has no device integration and no C output yet.
+Glyphs are 1-bit pixel icons and animated value glyphs (knobs, switches, waveforms) kept as source files in the SDK design root `sdk/design/`. The tool builds frames from them, checks them and shows them in a preview that reloads when a glyph file changes. It has no device integration and no C output yet.
 
-## A set
+## The design root and its sets
 
-A set is a directory:
+The design root holds what every set shares; each set is a folder under `sets/`:
 
 ```text
-sdk/glyphs/digikit/
-  set.toml            name, title, description, [sizes] classname = [w, h]
-  catalogue.toml      [[glyph]] id, group, v1 = true|false, note  (the glyphs the set should have)
-  STYLE.md            drawing rules
-  control/knob.glyph.mjs
+sdk/design/
+  design.toml         default_set = "digikit"
+  tokens.toml         [sizes] classname = [w, h], [margins]  (shared by every set)
+  catalogue.toml      [[glyph]] id, group, v1 = true|false, note  (the ids every set provides)
+  sets/digikit/
+    set.toml          name, title, description
+    STYLE.md          drawing rules
+    glyphs/widget/knob.glyph.mjs
+    fonts/digits.glyph.mjs
 ```
 
-Every `**/*.glyph.mjs` is a glyph. Its id is the path without the suffix (`control/knob`) and its group is the first path segment. A file exports a definition as `default`; `glyph()` from `@digi/dkglyph` only types it. `draw` functions get a `Raster` (`px line rect frame circle arc poly plot invert flipX flipY blit`). Angles in `arc` start at the right and grow clockwise on the screen. `plot` takes `dotted: true` in its box for a secondary copy of a curve (even columns, no joins). One broken file shows as an error and never stops the rest of the set.
+The default set must provide every catalogue id (`check` reports a missing id as an error). Another set may be partial: its missing ids are reported as coverage. `glyphs/` is required in a set; `fonts/` is optional.
 
-Size is `[w, h]` or the name of a class in `set.toml`. `[margins]` in `set.toml` gives the empty outer ring in px per class (missing class: 1) that `check` expects of an invertible glyph. Common optional fields: `title`, `tags`, `invertible` (default true: the glyph is meant to be shown inverted on a selection bar).
+Every `glyphs/**/*.glyph.mjs` of a set is a glyph. Its id is the path under `glyphs/` without the suffix (`widget/knob`) and its group is the first path segment. Every `fonts/**/*.glyph.mjs` is a font glyph with the id `fonts/<path>` (`fonts/digits`). A file exports a definition as `default`; `glyph()` from `@digi/dkglyph` only types it. `draw` functions get a `Raster` (`px line rect frame circle arc poly plot invert flipX flipY blit`). Angles in `arc` start at the right and grow clockwise on the screen. `plot` takes `dotted: true` in its box for a secondary copy of a curve (even columns, no joins). One broken file shows as an error and never stops the rest of the set.
+
+Size is `[w, h]` or the name of a class in `tokens.toml`. `[margins]` in `tokens.toml` gives the empty outer ring in px per class (missing class: 1) that `check` expects of an invertible glyph. Common optional fields: `title`, `tags`, `invertible` (default true: the glyph is meant to be shown inverted on a selection bar).
 
 ### Static
 
@@ -52,14 +58,17 @@ export default {
 
 ## Commands
 
-From a clean checkout (`pnpm install` once). SET defaults to `sdk/glyphs/digikit`.
+From a clean checkout (`pnpm install` once). ROOT is a design root and defaults to `sdk/design`; `--set NAME` picks a folder under `sets/` and defaults to `default_set` in `design.toml`. `check` without `--set` checks every set and prints a line per set.
 
 ```sh
-mise run glyphs -- check [SET]            # errors, warnings, coverage; exit 1 on errors
-mise run glyphs -- sheet [SET] [-o PNG]   # contact sheet, default out/glyphs/<set>.png
-mise run glyphs -- dev [SET] [--no-open] [--port N]   # live preview
-mise run glyphs -- json [SET]             # the built set as JSON on stdout (what dev serves)
+mise run glyphs                                   # no arguments: live preview of the default set (same as glyphs:dev)
+mise run glyphs:dev [--set NAME] [--no-open] [--port N]   # live preview
+mise run glyphs:check [--set NAME]                # errors, warnings, coverage; exit 1 on errors
+mise run glyphs:sheet [--set NAME] [-o PNG]       # contact sheet, default out/glyphs/<set>.png
+mise run glyphs:json [--set NAME]                 # the built set as JSON on stdout (what dev serves)
 ```
+
+The preview and every command run from the worktree you are in. A ROOT other than `sdk/design` goes after the options with `node packages/dkglyph/cli/glyphs.mjs COMMAND ROOT`.
 
 Helper modules (any non-`.glyph.mjs` file in the set that glyph files import) are allowed; `dev` rebuilds the set in a fresh process, so helper edits reload too.
 

@@ -202,7 +202,23 @@ description = "Boot screen authoring without a device: mise run bootscreen (no a
 
 ["glyphs"]
 run = "node packages/dkglyph/cli/glyphs.mjs"
-description = "Glyph authoring without a device: mise run glyphs -- check [SET] (errors, warnings, coverage) | -- sheet [SET] [-o PNG] | -- json [SET] (built set as JSON) | -- dev [SET] [--no-open] [--port N] (live preview); SET defaults to sdk/glyphs/digikit"
+description = "Glyph authoring without a device: mise run glyphs (no arguments: live preview of the default set, from this worktree; --set NAME, --no-open, --port N pass through) | glyphs:check [--set NAME] (errors, warnings, coverage; every set without --set) | glyphs:sheet [--set NAME] [-o PNG] | glyphs:json [--set NAME] (built set as JSON) | glyphs:dev; an optional ROOT is a design root and defaults to sdk/design, NAME defaults to default_set in design.toml"
+
+["glyphs:dev"]
+run = "node packages/dkglyph/cli/glyphs.mjs dev"
+description = "Glyph live preview that reloads when a glyph file changes"
+
+["glyphs:check"]
+run = "node packages/dkglyph/cli/glyphs.mjs check"
+description = "Check glyph sets: errors, warnings, coverage"
+
+["glyphs:sheet"]
+run = "node packages/dkglyph/cli/glyphs.mjs sheet"
+description = "Write a glyph contact sheet PNG (default out/glyphs/<set>.png)"
+
+["glyphs:json"]
+run = "node packages/dkglyph/cli/glyphs.mjs json"
+description = "Print the built glyph set as JSON"
 
 # --- scenarios (tests/scenarios/README.md) ---
 

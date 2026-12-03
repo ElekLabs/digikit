@@ -1,16 +1,9 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parse } from 'smol-toml';
+import { type CatalogueEntry, type DesignRoot, isDirectory, readToml } from './design.ts';
 import { renderGlyph, type RenderedGlyph, type SizeClasses } from './frames.ts';
 import { type GlyphDef, glyph } from './glyph.ts';
-
-export interface CatalogueEntry {
-  id: string;
-  group: string;
-  v1: boolean;
-  note: string;
-}
 
 export interface GlyphError {
   message: string;
@@ -28,30 +21,23 @@ export interface LoadedGlyph {
 }
 
 export interface LoadedSet {
+  /** the set folder */
   dir: string;
   name: string;
   title: string;
   description: string;
+  /** the default set must cover the catalogue; another set may be partial */
+  isDefault: boolean;
   sizes: SizeClasses;
   /** empty outer ring in px per size class; a missing class keeps 1 */
   margins: Readonly<Record<string, number>>;
   catalogue: CatalogueEntry[];
   glyphs: LoadedGlyph[];
-  /** set-level problems (set.toml, sizes, margins, catalogue) that check reports as errors */
+  /** set-level problems (tokens.toml, sizes, margins, catalogue) that check reports as errors */
   errors: string[];
 }
 
 const SUFFIX = '.glyph.mjs';
-
-/** The parsed file, or undefined when it does not exist. */
-function readToml(file: string): Record<string, unknown> | undefined {
-  try {
-    return parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw new Error(`${path.basename(file)}: ${(e as Error).message}`);
-  }
-}
 
 function glyphFiles(dir: string, rel = ''): string[] {
   const out: string[] = [];
@@ -73,8 +59,8 @@ function errorOf(e: unknown, file: string): GlyphError {
   return { message: err.message, where };
 }
 
-async function loadGlyph(dir: string, rel: string, sizes: SizeClasses): Promise<LoadedGlyph> {
-  const id = rel.slice(0, -SUFFIX.length);
+async function loadGlyph(dir: string, rel: string, prefix: string, sizes: SizeClasses): Promise<LoadedGlyph> {
+  const id = prefix + rel.slice(0, -SUFFIX.length);
   const file = path.join(dir, rel);
   const out: LoadedGlyph = { id, group: id.split('/')[0]!, file };
   try {
@@ -89,46 +75,34 @@ async function loadGlyph(dir: string, rel: string, sizes: SizeClasses): Promise<
   return out;
 }
 
-/** Load a set directory. A broken glyph file becomes an error entry; the rest of the set loads. */
-export async function loadSet(dir: string): Promise<LoadedSet> {
-  const abs = path.resolve(dir);
-  const errors: string[] = [];
-  const metaFile = readToml(path.join(abs, 'set.toml'));
-  if (!metaFile) errors.push('set.toml is missing');
-  const meta = metaFile ?? {};
-  const posInt = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 1;
-  const sizes: Record<string, readonly [number, number]> = {};
-  for (const [k, v] of Object.entries((meta.sizes as Record<string, unknown>) ?? {}))
-    if (Array.isArray(v) && v.length === 2 && posInt(v[0]) && posInt(v[1])) sizes[k] = [v[0] as number, v[1] as number];
-    else errors.push(`set.toml: [sizes] ${k} must be [w, h] with positive integers`);
-  const margins: Record<string, number> = {};
-  for (const [k, v] of Object.entries((meta.margins as Record<string, unknown>) ?? {}))
-    if (typeof v === 'number' && Number.isInteger(v) && v >= 0) margins[k] = v;
-    else errors.push(`set.toml: [margins] ${k} must be a non-negative integer`);
-  const cat = readToml(path.join(abs, 'catalogue.toml')) ?? {};
-  const catalogue: CatalogueEntry[] = [];
-  ((cat.glyph as Array<Record<string, unknown>>) ?? []).forEach((g, i) => {
-    if (typeof g.id !== 'string') {
-      errors.push(`catalogue.toml: entry ${i + 1} has no string id`);
-      return;
-    }
-    catalogue.push({
-      id: g.id,
-      group: String(g.group ?? g.id.split('/')[0]),
-      v1: g.v1 === true,
-      note: String(g.note ?? ''),
-    });
-  });
+/** Load one set of a design root. A broken glyph file becomes an error entry; the rest of the set loads. */
+export async function loadSet(design: DesignRoot, name: string): Promise<LoadedSet> {
+  if (!design.sets.includes(name)) throw new Error(`no set ${name} under ${path.join(design.dir, 'sets')}`);
+  const dir = path.join(design.dir, 'sets', name);
+  const errors = [...design.errors];
+  const meta = readToml(path.join(dir, 'set.toml'));
+  if (!meta) throw new Error(`${path.join(dir, 'set.toml')} is missing`);
   const glyphs: LoadedGlyph[] = [];
-  for (const rel of glyphFiles(abs)) glyphs.push(await loadGlyph(abs, rel, sizes));
+  for (const [base, prefix] of [
+    ['glyphs', ''],
+    ['fonts', 'fonts/'],
+  ] as const) {
+    const baseDir = path.join(dir, base);
+    if (!isDirectory(baseDir)) {
+      if (base === 'glyphs') errors.push('glyphs/ is missing');
+      continue;
+    }
+    for (const rel of glyphFiles(baseDir)) glyphs.push(await loadGlyph(baseDir, rel, prefix, design.sizes));
+  }
   return {
-    dir: abs,
-    name: String(meta.name ?? path.basename(abs)),
-    title: String(meta.title ?? meta.name ?? path.basename(abs)),
+    dir,
+    name: String(meta.name ?? name),
+    title: String(meta.title ?? meta.name ?? name),
     description: String(meta.description ?? ''),
-    sizes,
-    margins,
-    catalogue,
+    isDefault: name === design.defaultSet,
+    sizes: design.sizes,
+    margins: design.margins,
+    catalogue: design.catalogue,
     glyphs,
     errors,
   };

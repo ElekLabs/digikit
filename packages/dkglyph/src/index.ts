@@ -1,4 +1,5 @@
 export { checkSet, type CheckReport, type Message } from './check.ts';
+export { loadDesign, type CatalogueEntry, type DesignRoot } from './design.ts';
 export { hexOf, OFF, ON, setJson, sheetPng, type GlyphJson, type SetJson } from './export.ts';
 export {
   pixelRows,
@@ -20,4 +21,4 @@ export {
   type ValueGlyphDef,
 } from './glyph.ts';
 export { Raster, type PlotBox } from './raster.ts';
-export { loadSet, type CatalogueEntry, type GlyphError, type LoadedGlyph, type LoadedSet } from './set.ts';
+export { loadSet, type GlyphError, type LoadedGlyph, type LoadedSet } from './set.ts';

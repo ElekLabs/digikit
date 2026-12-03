@@ -1,0 +1,2 @@
+# The one place that picks the set the tools and the SDK use by default.
+default_set = "digikit"
