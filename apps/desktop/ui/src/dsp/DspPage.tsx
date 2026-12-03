@@ -1,4 +1,5 @@
 import { For, Show, batch, createEffect, createMemo, createResource, createSignal, on, onCleanup } from 'solid-js';
+import { settled } from '@digi/workbench-core/ui/settled.ts';
 import { deviceNameOf, registry } from '@digi/workbench-core/data/device-profiles.ts';
 import type { FsHost, Host } from '@digi/workbench-core/host/host.ts';
 import type { TargetFixtureOutcome } from '@digi/workbench-core/host/target-fixture.ts';
@@ -74,7 +75,9 @@ export default function DspPage(props: {
       }
     },
   );
-  const choices = () => catalog()?.modules ?? [];
+  // a resource read while it loads suspends the root and brings back the boot screen: read it only once it has a value
+  const settledCatalog = () => settled(catalog);
+  const choices = () => settledCatalog()?.modules ?? [];
   const moduleChoice = () => choices().find((choice) => choice.id === moduleId());
   const canRun = () => !!props.rig && !catalog.loading && !!moduleChoice() && moduleChoice()?.hasRigCases !== false;
   const otherChoices = createMemo(() => {

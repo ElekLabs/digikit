@@ -171,6 +171,38 @@ describe('title bar', () => {
   });
 });
 
+describe('side panes', () => {
+  test('real clicks fold the sidebar to a rail, a rail icon switches page, and the inspector arrow folds too', async () => {
+    const p = await page();
+    const sidebarRail = () => p.eval<boolean>("document.querySelector('.sidebar').classList.contains('closed')");
+    const current = () =>
+      p.eval<string | null>(
+        "document.querySelector('.sidebar [aria-current=page]')?.getAttribute('aria-label') ?? null",
+      );
+    const inspector = () =>
+      p.eval<string | null>(
+        "document.querySelector('.side-fold[aria-label$=\"inspector\"]')?.getAttribute('aria-expanded') ?? null",
+      );
+    const first = await inspector();
+    await p.click('.side-fold[aria-label$="inspector"]');
+    await p.until(
+      `document.querySelector('.side-fold[aria-label$="inspector"]')?.getAttribute('aria-expanded') !== ${JSON.stringify(first)}`,
+    );
+    expect(await sidebarRail()).toBe(false);
+    await p.click('.sidebar .side-fold');
+    await p.until("document.querySelector('.sidebar').classList.contains('closed')");
+    expect(await p.eval("document.querySelector('.tb-btn[aria-label=\"Sidebar\"]').getAttribute('aria-pressed')")).toBe(
+      'false',
+    );
+    const before = await current();
+    await p.click('.sidebar .side[aria-label="Transfer"]');
+    await p.until(`document.querySelector('.sidebar [aria-current=page]')?.getAttribute('aria-label') === 'Transfer'`);
+    expect(before).not.toBe('Transfer');
+    await p.click('.sidebar .side-fold');
+    await p.until("!document.querySelector('.sidebar').classList.contains('closed')");
+  });
+});
+
 describe('dock', () => {
   test('split, an instrument in each pane and the resize survive a reload', async () => {
     const p = await page();

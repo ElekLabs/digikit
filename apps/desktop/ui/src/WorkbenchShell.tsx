@@ -1026,6 +1026,7 @@ export default function WorkbenchShell(
           page={page()}
           modules={modulePages()}
           moduleId={moduleId()}
+          onToggle={toggleSidebar}
           onNavigate={setPage}
           onOpenModule={openModule}
           onAbout={() => setAboutOpen(true)}

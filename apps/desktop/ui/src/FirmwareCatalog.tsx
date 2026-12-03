@@ -1,4 +1,5 @@
 import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount } from 'solid-js';
+import { settled } from '@digi/workbench-core/ui/settled.ts';
 import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 import type { FirmwareProfile, SymbolsHost } from '@digi/workbench-core/host/host.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
@@ -35,11 +36,11 @@ export default function FirmwareCatalog(props: {
     const hash = await props.imageFor(request.source).catch(() => undefined);
     return { request, hash };
   });
-  const profiles = () => (state.error ? [] : (state.latest ?? []));
+  const profiles = () => (state.error ? [] : (settled(state) ?? []));
   const hash = () => {
     if (props.selection) return props.selection.sha256;
     if (activeImage.loading) return;
-    const active = activeImage.latest;
+    const active = settled(activeImage);
     const matched = active?.request === imageRequest() ? active?.hash : undefined;
     return (
       profiles().find((profile) => profile.sha256 === matched)?.sha256 ??

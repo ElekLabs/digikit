@@ -1,4 +1,5 @@
 import { For, Show, createMemo, createResource, createSignal } from 'solid-js';
+import { settled } from '@digi/workbench-core/ui/settled.ts';
 import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 import type { FirmwareProfile, ProfileSymbolKind, SymbolsHost } from '@digi/workbench-core/host/host.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
@@ -56,20 +57,20 @@ export default function FirmwareSymbols(props: {
     }
   });
   const activeHash = () => {
-    const current = image.latest;
+    const current = settled(image);
     return current?.request === imageRequest() ? current?.sha256 : undefined;
   };
   const busy = () => working() || sources.loading;
   const extraSources = () => {
-    const managed = new Set(sources.latest?.profiles.map(({ sha256 }) => sha256));
+    const managed = new Set(settled(sources)?.profiles.map(({ sha256 }) => sha256));
     return (
-      sources.latest?.files.filter(
+      settled(sources)?.files.filter(
         (file) => file.kind === 'map' || !file.images.length || file.images.some(({ sha256 }) => !managed.has(sha256)),
       ) ?? []
     );
   };
   const matched = () =>
-    sources.latest?.profiles.some(
+    settled(sources)?.profiles.some(
       ({ sha256, sources }) => sha256 === activeHash() && Object.values(sources).some((row) => !row.error),
     ) ||
     extraSources().some(
@@ -78,8 +79,8 @@ export default function FirmwareSymbols(props: {
   const imageStatus = () => {
     if (imageRequest() && image.loading) return 'Identifying firmware…';
     if (!activeHash()) return 'Firmware image unidentified';
-    if (sources.loading && !sources.latest) return 'Reading sources…';
-    if (sources.latest?.error) return 'Firmware identified';
+    if (sources.loading && !settled(sources)) return 'Reading sources…';
+    if (settled(sources)?.error) return 'Firmware identified';
     return matched() ? 'Matching symbols available' : 'No matching symbols';
   };
 
@@ -133,17 +134,17 @@ export default function FirmwareSymbols(props: {
               Refresh Sources
             </button>
           </div>
-          <Show when={actionError() || sources.latest?.error}>
+          <Show when={actionError() || settled(sources)?.error}>
             <p class="symbols-error" role="alert">
-              {actionError() || sources.latest?.error}
+              {actionError() || settled(sources)?.error}
             </p>
           </Show>
-          <Show when={sources.loading && !sources.latest}>
+          <Show when={sources.loading && !settled(sources)}>
             <p role="status">Reading sources…</p>
           </Show>
-          <Show when={sources.latest && !sources.latest.error}>
+          <Show when={!settled(sources)?.error && settled(sources)}>
             <div class="symbol-profiles">
-              <For each={sources.latest?.profiles}>
+              <For each={settled(sources)?.profiles}>
                 {(profile) => (
                   <ReleaseSettings
                     profile={profile}

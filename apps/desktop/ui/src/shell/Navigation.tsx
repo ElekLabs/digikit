@@ -10,14 +10,38 @@ export default function Navigation(props: {
   moduleId: string;
   onNavigate(page: Exclude<Page, 'module'>): void;
   onOpenModule(id: string): void;
+  /** The sidebar's own fold arrow: the same state as the title bar's Sidebar button. */
+  onToggle(): void;
   onAbout(): void;
   /** The About entry is pointed at or focused: a chance to load the scene before it is opened. */
   onAboutHover?(): void;
 }) {
   return (
     <nav class="sidebar" classList={{ closed: !props.open }} aria-label="Pages">
+      <div class="side-head">
+        <button
+          type="button"
+          class="side-fold"
+          aria-expanded={props.open}
+          aria-label={props.open ? 'Fold sidebar' : 'Expand sidebar'}
+          title={props.open ? 'Fold the sidebar to icons.' : 'Expand the sidebar.'}
+          onClick={() => props.onToggle()}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M10 3L5 8L10 13"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
       <span class="side-group">Workspace</span>
       <NavButton
+        open={props.open}
         page={props.page}
         id="run"
         label="Device"
@@ -26,6 +50,7 @@ export default function Navigation(props: {
         go={props.onNavigate}
       />
       <NavButton
+        open={props.open}
         page={props.page}
         id="dsp"
         label="DSP"
@@ -35,6 +60,7 @@ export default function Navigation(props: {
       />
       <span class="side-group">Hardware</span>
       <NavButton
+        open={props.open}
         page={props.page}
         id="transfer"
         label="Transfer"
@@ -43,6 +69,7 @@ export default function Navigation(props: {
         go={props.onNavigate}
       />
       <NavButton
+        open={props.open}
         page={props.page}
         id="files"
         label="Files"
@@ -51,6 +78,7 @@ export default function Navigation(props: {
         go={props.onNavigate}
       />
       <NavButton
+        open={props.open}
         page={props.page}
         id="firmware"
         label="Firmware"
@@ -67,6 +95,7 @@ export default function Navigation(props: {
               class="side"
               classList={{ on: props.page === 'module' && props.moduleId === item.id }}
               aria-current={props.page === 'module' && props.moduleId === item.id ? 'page' : undefined}
+              aria-label={item.name}
               title={item.name}
               onClick={() => props.onOpenModule(item.id)}
             >
@@ -105,6 +134,7 @@ export default function Navigation(props: {
 }
 
 function NavButton(props: {
+  open: boolean;
   page: Page;
   id: Exclude<Page, 'module' | 'settings'>;
   label: string;
@@ -118,7 +148,8 @@ function NavButton(props: {
       class="side"
       classList={{ on: props.page === props.id }}
       aria-current={props.page === props.id ? 'page' : undefined}
-      title={props.title}
+      aria-label={props.label}
+      title={props.open ? props.title : props.label}
       onClick={() => props.go(props.id)}
     >
       <Icon d={props.icon} width={NAV_STROKE} />

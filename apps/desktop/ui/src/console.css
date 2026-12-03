@@ -315,6 +315,23 @@ body {
 .sidebar.closed {
   width: 46px;
 }
+/* the fold band: the inspector's header height and arrow, mirrored; the arrow points to the edge the pane folds to */
+.sidebar .side-head {
+  margin: -8px -8px 6px;
+  padding: 0 4px;
+  justify-content: flex-start;
+}
+.sidebar.closed .side-head {
+  padding: 0;
+  justify-content: center;
+}
+.sidebar.closed .side-fold svg {
+  transform: rotate(180deg);
+}
+.sidebar .side:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
 @media (prefers-reduced-motion: reduce) {
   .sidebar {
     transition: none;
