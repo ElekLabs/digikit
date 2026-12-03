@@ -3,7 +3,7 @@ import { asciiOf } from '@digi/dk-session';
 import { bootInfo, bootInfoLoaded } from '@digi/regression/runtime/guest-mailbox.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
-import { RT } from '@digi/regression/runtime/runtime-roots.ts';
+import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
 import { intro, lastFrame, spec, valid } from './bootscreen-support.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -15,7 +15,7 @@ import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
  * This file: the intro of a valid or an unusable file, and the tick order. Safe mode and the fault halt are in bootscreen-safe and bootscreen-fault.
  */
 
-cardRigs('boot screen', { relaxFs: true, roots: RT, symbols: CARD_SYMBOLS }, (h) => {
+cardRigs('boot screen', { relaxFs: true, roots: rootsOf('rt-ui'), symbols: CARD_SYMBOLS } /* the module requires core/ui: a platform need the image must meet */, (h) => {
   test(
     'a valid file with active set: the intro shows its frames and the boot reaches the UI',
     async () => {

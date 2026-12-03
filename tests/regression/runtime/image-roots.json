@@ -19,7 +19,7 @@
     },
     {
       "id": "ib",
-      "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/introblank"]
+      "roots": ["core/runtime", "core/rows", "core/dyndsp", "core/ui", "core/introblank"]
     },
     {
       "id": "rt-usb-bulk",

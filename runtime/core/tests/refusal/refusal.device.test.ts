@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { moduleStateText, type ModuleState } from '@digi/dk-session';
-import { RECORD_KIND } from '@digi/dk-session/gen_proto';
+import { RECORD_SERVICE } from '@digi/dk-session/gen_proto';
 import { expect, test } from 'vitest';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
@@ -122,7 +122,7 @@ cardRigs('refusal fixtures and module states', { dsp: 'cold', roots: COUPLED_LFO
     const s = await seen();
     expectModule(s, 1, 'FAILED', loadCode('E_SHA'));
     expectModule(s, 2, 'REFUSED', loadCode('E_PLAN_KEY'));
-    expect(s.detail[2]![0], 'the kind: lfo_shape').toBe(RECORD_KIND.LFO_SHAPE);
+    expect(s.detail[2]![0], 'the owner of the repeated key: the lfo service').toBe(RECORD_SERVICE.LFO_SHAPE);
     expect(s.loads[2]!.detail, 'LOADS carries the same words as DKRT_BOOT').toEqual(s.detail[2]);
   });
 

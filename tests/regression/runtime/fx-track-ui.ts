@@ -2,7 +2,8 @@ import { encoder, type Session, word, wordBase } from '@digi/test-support';
 import type { TestRuntime } from '../test-runtime.ts';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
 import { bounded } from './guest-access.ts';
-import { captureNote } from './note-capture.ts';
+import { captureNote, pausedTrigger } from './note-capture.ts';
+import { frames } from './dsp-state.ts';
 import type { FxProfile } from './fx-session.ts';
 
 export async function halfword(session: Session, address: number): Promise<number> {
@@ -47,7 +48,10 @@ export async function setAmount(rt: Rt, profile: FxProfile, enc: string, track: 
 
 /** Already-selected input: legacy note boundary offset and 1500-frame hold, without reopening the machine list. */
 export async function trackNote(runtime: TestRuntime, file: string, triggerFrame: number): Promise<void> {
-  await captureNote(runtime.session, { file, trigger: triggerFrame, tag: 'track send note' });
+  // the fixed frame when the setup (boot and UI legs) is done before it; otherwise a trigger a lead past the stopped clock, never a wait for a later fixed frame
+  const now = await frames(runtime.session);
+  const trigger = now < triggerFrame - 20 ? triggerFrame : (await pausedTrigger(runtime.session)).trigger;
+  await captureNote(runtime.session, { file, trigger, tag: 'track send note' });
 }
 
 export async function selectTrack(rt: Rt, n: number) {

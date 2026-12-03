@@ -192,10 +192,7 @@
         },
         {
           "aggregate": "sum",
-          "capacity": {
-            "id": 14,
-            "name": "SEND_SLOTS"
-          },
+          "capacity": null,
           "draws_from": null,
           "hash": "0x2e5ef27d",
           "id": "fx.send_slots",
