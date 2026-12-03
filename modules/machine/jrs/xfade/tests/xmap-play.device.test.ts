@@ -13,7 +13,7 @@ import { ProjectLog } from '@digi/regression/runtime/project-kit.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
-import { RATE, peak, readCapture, sampSlot, selectDynamicMachine, turnD, wav } from './xfade-support.ts';
+import { RATE, peak, readCapture, sampSlot, selectDynamicMachine, turnD, wav, unitsTo } from './xfade-support.ts';
 
 // jrs/xfade playing a looped break from a stock slot with an onset map, in the device-test image on the DT2 1.17 emulator (src/map.c,
 // src/dsp/xfade.s). What only the firmware shows: a held note that starts while the module's scan job still reads the new sample, and the
@@ -76,8 +76,9 @@ runtimeTests(
     await log.until('MOD_LOG', (e) => e.fields.msg === 'xmap done' && Number(e.fields.value) > 0, { withinMs: 240_000, what: 'the boot pool has its lists' });
 
     const turnTo = async (enc: string, word: number, unit: number, tol = 0) => {
+      let d = 8;
       for (let i = 0; i < 200; i++) {
-        const d = unit - ((await mem.soundParam(0, word)) >> 8);
+        d = unitsTo(await mem.soundParam(0, word), unit, d, word === 33);
         if (Math.abs(d) <= tol) break;
         await c.inputTurn(encoder(enc), Math.max(-8, Math.min(8, d)));
         await ui.settle(120, 'the firmware takes the turn');

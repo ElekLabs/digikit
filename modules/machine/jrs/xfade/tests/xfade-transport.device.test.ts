@@ -10,7 +10,7 @@ import { memory } from '@digi/regression/runtime/memory.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { RATE, amplitude, peak, readCapture, selectDynamicMachine, trackApi, wav, sampOff } from './xfade-support.ts';
+import { RATE, amplitude, peak, readCapture, selectDynamicMachine, trackApi, wav, sampOff, unitsTo } from './xfade-support.ts';
 
 // jrs/xfade in the device-test image (patch set `devtest`) on the DT2 1.17 emulator: a looping track (PLAY FWD.L, a trig on step 1) plays
 // after every STOP and PLAY of the transport, on VOICES 1 and on the voice pool (VOICES 4). What only the firmware shows: the sequencer's
@@ -48,8 +48,9 @@ runtimeTests(
     /** Turns knob `name` until the track's Sound word `index` (25 + the knob slot) is `value` knob units. SPEED turns in fine steps (dk_param_fine):
      * a slow event moves it a fraction of a unit, so the bound is that of SPEED. */
     const set = async (name: string, index: number, value: number): Promise<void> => {
+      let d = 8;
       for (let i = 0; i < 240; i++) {
-        const d = value - ((await mem.soundParam(0, index)) >> 8);
+        d = unitsTo(await mem.soundParam(0, index), value, d, index === 33);
         if (Math.abs(d) <= 2) return; // small turns move the stored value by steps of 2 or not at all: close enough
         await session.client.inputTurn(encoder(name), Math.max(-8, Math.min(8, d)));
         await ui.settle(120, 'the firmware takes the turn');

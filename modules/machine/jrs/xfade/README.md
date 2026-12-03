@@ -11,10 +11,18 @@ and reader) with two additions: a crossfade at the loop point, and a time stretc
 | D | SAMP | (stock) | the stock sample slot | the stock ONESHOT SAMP: list, preview, +Drive, quick assign, p-locks, LFO (see "SAMP") |
 | E | STRT | 2 | 0 to 127, default 0 | first frame and loop start, spread over the whole sample |
 | F | LEN | 3 | 0 to 127, default 127 | the end is STRT + LEN, clamped to the sample's end (as stock); a turn applies at the loop point |
-| G | SPEED | 4 | -64 to +57 (fine), 8BAR to 1/4B, default 0 | 0: no time stretch; v: the sample's time at 2^(v / 32) (0.25 to 3.5), the pitch kept; FUNC + turn snaps to the bar lengths (the region lasts 8 to 1/4 bars at the tempo). A plain turn stays in -64 .. +57 and leaves a bar length at the speed it plays (`dk_param_plain`, core/plock-class-step's plain-turn hooks, DT2) |
+| G | SPEED | 4 | -64 to +57 (fine), 8BAR to 1/4B, default 0 | 0: no time stretch; v: the sample's time at 2^(v / 32) (0.25 to 3.5), the pitch kept; FUNC + turn snaps to the bar lengths (the region lasts 8 to 1/4 bars at the tempo). A plain turn sweeps -64 .. +57 with the bar lengths in it, each where its speed falls for the tempo, STRT and LEN (see below; `dk_param_plain`, core/plock-class-step's plain-turn hooks, DT2) |
 | H | LEV | (stock) | the track level | the stock LEV |
 
 A project saved with a build before knob D became the stock SAMP (commit `5fd540d41`) holds XFADE's old SAMP word in knob H's Sound word (34), which is now the stock LEV: its XFADE tracks load with LEV at that number (0 for the first sample: silent). Turn LEV up once and save the project. core/voice-pool does not write Sound words (`tests/xfade-pool.device.test.ts` reads all 72 around steals, PARA, ANALOG, the DIGIKIT menu and a project save and load).
+
+SPEED's plain turn (src/speed_sweep.c, the same on the page knob, a held trig's lock and TRK + knob): a bar length whose speed lies inside the free range
+sits between the free value just below that speed and the one just above it, one ordinary step: a slow turn passes `-32`, `1BAR`, `-31` (120 BPM, LEN
+64 of a 2 s sample). On it the stored value is the bar length (tempo-locked); a step onto or off it changes the speed by at most the step. A step of at
+most one unit stops on a bar length it passes; a faster (accelerated) step passes it. The places move with the tempo, STRT and LEN; the stored
+value does not. A bar length outside the free range (slower than -64 or faster than +57) is not in the sweep: only FUNC reaches it, and any plain turn
+of it goes to the nearest end (-64 or +57). FUNC + turn steps from bar length to bar length (from a free value: the next one in the turn's direction),
+skipping those that need less than 0.25x or more than 4x.
 
 Page 1 is the stock SRC page with the module's glyphs over it (PLAY icon, SPEED's signed value under G; TUNE, SAMP and LEV are stock). Page 2
 shows the waveform with the dotted START and END markers and the inverted playhead, the mini TUNE, PLAY, XFD and SAMP on top, and STRT,

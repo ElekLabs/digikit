@@ -256,3 +256,7 @@ export async function sampOff(runtime: Pick<TestRuntime, 'session' | 'ui'>, trac
   }
   expect(await sampSlot(runtime, track), 'SAMP is OFF').toBe(0);
 }
+
+/** The knob units a turn still has to go from Sound word `word` to `value`. SPEED (`speed`) holds the bar lengths in its plain sweep (units 122 and
+ * up, each where its speed falls: src/speed_sweep.c); on one the turn goes on by `last`, past it. */
+export const unitsTo = (word: number, value: number, last: number, speed: boolean) => (speed && word >> 8 >= 122 ? last : value - (word >> 8));

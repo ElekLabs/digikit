@@ -11,7 +11,7 @@ import { sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { RATE, captureNote, peak, selectDynamicMachine, trackApi, until, wav, sampOff } from './xfade-support.ts';
+import { RATE, captureNote, peak, selectDynamicMachine, trackApi, until, wav, sampOff, unitsTo } from './xfade-support.ts';
 
 // jrs/xfade's time stretch in the device-test image on the DT2 1.17 emulator. The sample is 8 hits 125 ms apart (bursts of a 2.5 kHz
 // sine with a sharp attack). What only the firmware shows: the stretch on the track's real voice (the adapter's pitch and parameter
@@ -64,8 +64,9 @@ runtimeTests(
     /** Turns SPEED (knob G, Sound word 33, a fine parameter: a turn moves it by fractions of a unit) to within 2 of `value` knob units;
      * returns the stretch's rate, 2^((word - 0x4000) / 8192). */
     const speed = async (value: number): Promise<number> => {
+      let d = 8;
       for (let i = 0; i < 200; i++) {
-        const d = value - ((await mem.soundParam(0, 33)) >> 8);
+        d = unitsTo(await mem.soundParam(0, 33), value, d, true);
         if (Math.abs(d) <= 2) break;
         await session.client.inputTurn(encoder('ENC G'), Math.max(-8, Math.min(8, d)));
         await ui.settle(120, 'the firmware takes the turn');

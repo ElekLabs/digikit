@@ -12,7 +12,7 @@ import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { ProjectLog } from '@digi/regression/runtime/project-kit.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
-import { RATE, peak, readCapture, sampSlot, selectDynamicMachine, turnD, wav } from './xfade-support.ts';
+import { RATE, peak, readCapture, sampSlot, selectDynamicMachine, turnD, wav, unitsTo } from './xfade-support.ts';
 
 // jrs/xfade's onset maps in the device-test image on the DT2 1.17 emulator (src/map.c). What only the firmware shows: the stock pool's
 // slot keys and files reach the module's scan job (dk_sample_stock_key, dk_sample_stock_read on the loader's worker); the lists reach
@@ -155,8 +155,9 @@ runtimeTests(
 
     // ---- both tracks at a quarter of the speed: the flam's main hit is on the grid (60 ms after the grace note), as only the list gives
     const speed = async (t: number, value: number) => {
+      let d = 8;
       for (let i = 0; i < 200; i++) {
-        const d = value - ((await mem.soundParam(t, 33)) >> 8);
+        d = unitsTo(await mem.soundParam(t, 33), value, d, true);
         if (Math.abs(d) <= 1) break;
         await session.client.inputTurn(encoder('ENC G'), Math.max(-8, Math.min(8, d)));
         await ui.settle(120, 'the firmware takes the turn');

@@ -12,7 +12,7 @@ import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/ready.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-kit.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { RATE, amplitude, maxStep, readCapture, selectDynamicMachine, trackApi, wav, sampOff } from './xfade-support.ts';
+import { RATE, amplitude, maxStep, readCapture, selectDynamicMachine, trackApi, wav, sampOff, unitsTo } from './xfade-support.ts';
 
 // jrs/xfade in the device-test image (patch set `devtest`) with core/voice-pool on the DT2 1.17 emulator: an XFADE track takes the 16 voices
 // (VOICES 16) and, with PARA, 16 second notes through XFADE's `_xfade_note2` (a second playhead of the voice: the dispatch calls the entry
@@ -49,8 +49,9 @@ runtimeTests(
 
     /** Turns knob `name` until the track's Sound word `index` is within 2 of `value` knob units (PLAY B 26, XFD C 27). */
     const set = async (name: string, index: number, value: number): Promise<void> => {
+      let d = 8;
       for (let i = 0; i < 40; i++) {
-        const d = value - ((await mem.soundParam(0, index)) >> 8);
+        d = unitsTo(await mem.soundParam(0, index), value, d, index === 33);
         if (Math.abs(d) <= 2) return;
         await session.client.inputTurn(encoder(name), Math.max(-8, Math.min(8, d)));
         await ui.settle(120, 'the firmware takes the turn');

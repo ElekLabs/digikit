@@ -1,17 +1,14 @@
 /* speed.c: XFADE's SPEED knob (speed.h). The DSP plays a bar length from its own words and the tempo page word (src/dsp/speed.inc); this file
-   picks the bar length a FUNC turn snaps to: the next one, in the turn's direction, whose speed lies past the current one, as the stock FUNC + TUNE
-   snaps to the next octave. The region a page last drew of the selected track (its sample's frames, STRT and LEN; a held trig's p-locks while it is
-   held) and the tempo give each bar length's speed; one that needs more than 4x or less than 0.25x is skipped. A plain turn (xfade_speed_plain) stays in
-   the free range and stops at its ends; from a bar length it goes back to the free value that plays the speed the bar length plays now. */
+   gives the turns the free word each bar length plays now and leaves the order to src/speed_sweep.c: a FUNC turn snaps to the next bar length in
+   the turn's direction, as the stock FUNC + TUNE snaps to the next octave; a plain turn sweeps the free range with the bar lengths in it, each where
+   its speed falls. The region a page last drew of the selected track (its sample's frames, STRT and LEN; a held trig's p-locks while it is held) and
+   the tempo give each bar length's speed. */
 #include "xfade.h"
+#include "speed_sweep.h"
 #include <dk/platform/dsp_link.h>
 #include <dk/platform/ui.h>
 
-#define BARS 6        /* codes 0 .. 5: 8, 4, 2, 1, 1/2, 1/4 bars (log2 of the bars: 3 - code) */
-#define LOG_MAX 16384 /* speeds as 8192 * log2(speed): the stretch's range 0.25x .. 4x */
 #define TEMPO_MS 20
-#define FREE_TOP                                                                                   \
-    (((XFADE_SPEED_SYNC - 1) << 8) | 0x7f) /* the top of a plain turn: the last word shown +57 */
 
 static struct {
     uint32_t frames;
@@ -103,64 +100,37 @@ static int synced_word(uint32_t track, int code, int32_t *out)
     return 1;
 }
 
-int32_t xfade_speed_plain(void *arg, int32_t raw, int32_t delta)
+/* The free words the bar lengths of the selected track's region play now (speed_sweep.h), or 0 without a region. */
+static const int32_t *track_stops(int32_t out[XFADE_BARS])
 {
-    (void)arg;
-    if (raw >= XFADE_SPEED_SYNC << 8) {
-        /* a bar length: the free value of the speed it plays (else the top, the free value next to the bar lengths), then the turn */
-        int code = (raw >> 8) - XFADE_SPEED_SYNC;
-        int32_t track = dk_selected_track(), w;
-        if (code > BARS - 1)
-            code = BARS - 1;
-        raw = track >= 0 && synced_word((uint32_t)track, code, &w) ? w : FREE_TOP;
-    }
-    raw += delta;
-    return raw < 0 ? 0 : raw > FREE_TOP ? FREE_TOP : raw;
+    int32_t track = dk_selected_track(), one;
+    if (track < 0 || !synced_word((uint32_t)track, 3, &one))
+        return 0;
+    for (int c = 0; c < XFADE_BARS; c++)
+        out[c] = one - 8192 * (3 - c);
+    return out;
 }
 
-static int32_t bar_word(int code)
+int32_t xfade_speed_plain(void *arg, int32_t raw, int32_t delta)
 {
-    return (XFADE_SPEED_SYNC + code) << 8;
+    int32_t stops[XFADE_BARS];
+    (void)arg;
+    return xfade_sweep_plain(raw, delta, track_stops(stops));
 }
 
 int32_t xfade_speed_step(void *arg, int32_t raw, int32_t delta)
 {
+    int32_t stops[XFADE_BARS];
     (void)arg;
-    int dir = delta > 0 ? 1 : delta < 0 ? -1 : 0;
-    int sync = raw >= XFADE_SPEED_SYNC << 8;
-    int code = sync ? (raw >> 8) - XFADE_SPEED_SYNC : -1;
-    int32_t one;
-    if (!dir)
-        return raw;
-    if (code > BARS - 1)
-        code = BARS - 1;
-    int32_t track = dk_selected_track();
-    if (track < 0 || !synced_word((uint32_t)track, 3, &one)) {
-        /* no region known: the bar lengths in order, entered at one bar */
-        if (!sync)
-            return bar_word(3);
-        code += dir;
-        return bar_word(code < 0 ? 0 : code > BARS - 1 ? BARS - 1 : code);
-    }
-    one -= 0x4000; /* 8192 * log2 of one bar's speed */
-    int32_t cur = sync ? one - 8192 * (3 - code) : raw - 0x4000;
-    for (int i = 0; i < BARS; i++) {
-        int c = dir > 0 ? i : BARS - 1 - i;
-        int32_t at = one - 8192 * (3 - c);
-        if (at < -LOG_MAX || at > LOG_MAX)
-            continue;
-        if (dir > 0 ? at > cur : at < cur)
-            return bar_word(c);
-    }
-    return raw;
+    return xfade_sweep_func(raw, delta, track_stops(stops));
 }
 
 const char *xfade_speed_text(int32_t raw, char out[6])
 {
-    static const char *const bars[BARS] = {"8BAR", "4BAR", "2BAR", "1BAR", "1/2B", "1/4B"};
+    static const char *const bars[XFADE_BARS] = {"8BAR", "4BAR", "2BAR", "1BAR", "1/2B", "1/4B"};
     if (raw >= XFADE_SPEED_SYNC << 8) {
         int code = (raw >> 8) - XFADE_SPEED_SYNC;
-        return bars[code > BARS - 1 ? BARS - 1 : code];
+        return bars[code > XFADE_BARS - 1 ? XFADE_BARS - 1 : code];
     }
     int v = ((raw + 0x80) >> 8) - XFADE_SPEED_ZERO;
     unsigned m = (unsigned)(v < 0 ? -v : v), n = 0;
