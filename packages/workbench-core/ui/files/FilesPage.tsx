@@ -26,6 +26,7 @@ import {
   type TreeNode,
 } from '../../src/target-ops/store';
 import { ListRow } from '../transfer/TransferParts';
+import '../settings/settings.css';
 import '../transfer/transfer-page.css';
 import './files-page.css';
 
@@ -425,7 +426,14 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
           <dl>
             <Field k="Path" v={n.path} />
             <Field k="Size" v={`${formatBytes(n.size)} (${n.size} bytes)`} />
-            <Field k="Hash" v={<span class="hash">{n.hash}</span>} />
+            <Field
+              k="Hash"
+              v={
+                <span class="hash" title={n.hash ?? undefined}>
+                  {n.hash}
+                </span>
+              }
+            />
             <Field k="Category" v={cat} plain />
             <Show when={mark()}>
               <Field

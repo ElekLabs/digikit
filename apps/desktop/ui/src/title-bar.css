@@ -171,24 +171,24 @@
 }
 
 /* a split button: one rounded shape, the caret behind a divider */
-.split {
+.tb-split {
   flex: none;
   display: inline-flex;
   border-radius: 6px;
   background: var(--hover-overlay);
 }
-.split > .tb-btn {
+.tb-split > .tb-btn {
   border-radius: 0;
 }
-.split > :first-child {
+.tb-split > :first-child {
   border-radius: 6px 0 0 6px;
 }
-.split > :last-child {
+.tb-split > :last-child {
   border-radius: 0 6px 6px 0;
   border-left: 1px solid var(--shell-divider);
   padding: 0 6px;
 }
-.split .split-label {
+.tb-split .split-label {
   color: var(--ink);
 }
 

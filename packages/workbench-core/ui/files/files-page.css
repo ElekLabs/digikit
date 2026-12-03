@@ -36,7 +36,8 @@
 }
 .files-page .info dl {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  /* one label column for every list of the pane, so the values line up */
+  grid-template-columns: 7.5rem 1fr;
   gap: 4px 12px;
   margin: 0;
   font-size: 12px;
@@ -54,7 +55,10 @@
   font-family: inherit;
 }
 .files-page .info .hash {
-  word-break: break-all;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .files-page .info .acts {
   display: flex;

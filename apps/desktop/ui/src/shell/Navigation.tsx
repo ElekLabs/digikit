@@ -1,6 +1,7 @@
 import { For, Show } from 'solid-js';
 import { DEVICE, FIRMWARE, FOLDER, Icon, INFO, MODULES, NAV_STROKE, SETTINGS, TRANSFER, WAVEFORM } from '../icons';
 import type { Page } from '../page-core';
+import './page-layout.css';
 
 export default function Navigation(props: {
   /** Expanded with labels, or folded to icons (the title bar's sidebar toggle owns it). */

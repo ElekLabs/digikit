@@ -105,7 +105,7 @@ export default function RunControls(props: {
       >
         <Icon d={f.paused() ? PLAY : PAUSE} />
       </button>
-      <span class="split reload-split">
+      <span class="tb-split reload-split">
         <button
           type="button"
           class="tb-btn split-main"
@@ -126,7 +126,7 @@ export default function RunControls(props: {
           </span>
         </MenuButton>
       </span>
-      <span class="split modules-split">
+      <span class="tb-split modules-split">
         <button
           type="button"
           class="tb-btn split-main"

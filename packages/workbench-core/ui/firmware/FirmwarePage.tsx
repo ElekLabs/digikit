@@ -13,6 +13,7 @@ import {
   onMount,
   type JSX,
 } from 'solid-js';
+import ErrorLine from '../settings/ErrorLine';
 import Segmented from '../components/Segmented';
 import AutoRefresh from '../transfer/AutoRefresh';
 import ConnectionBadge from '../transfer/ConnectionBadge';
@@ -42,6 +43,7 @@ import {
   groups,
   type StepMark,
 } from '../../src/firmware/firmware-core';
+import '../settings/settings.css';
 import './firmware-page.css';
 
 const SEND_OPTIONS = [
@@ -333,9 +335,7 @@ export default function FirmwarePage(): JSX.Element {
                   {(p) => (
                     <>
                       <span class="fname">{p().name}</span>
-                      <span class="bad" role="alert">
-                        {p().message}
-                      </span>
+                      <ErrorLine message={p().message} />
                     </>
                   )}
                 </Match>
@@ -346,7 +346,9 @@ export default function FirmwarePage(): JSX.Element {
                       <span class="dim">
                         {shortName(p().p.device)} {p().p.os}
                       </span>
-                      <span class="okt">stock ✓ (sha {shortSha(p().p.shaStock)})</span>
+                      <span class="okt">
+                        stock ✓ <span class="dim">sha {shortSha(p().p.shaStock)}</span>
+                      </span>
                     </>
                   )}
                 </Match>
@@ -461,9 +463,7 @@ export default function FirmwarePage(): JSX.Element {
               <span class="okt">{match().text} ✓</span>
             </Show>
             <Show when={match().text && (match().state === 'mismatch' || match().state === 'unknown')}>
-              <span class="bad" role="alert">
-                {match().text}
-              </span>
+              <ErrorLine message={match().text} />
             </Show>
           </div>
           <Show when={match().os}>
@@ -480,7 +480,7 @@ export default function FirmwarePage(): JSX.Element {
           hold={run().phase === 'idle'}
           summary={
             emulator()
-              ? 'Workbench handles the restart'
+              ? 'digikit handles the restart'
               : route() === 'rpc'
                 ? 'Connect power. Keep USB connected.'
                 : 'The device shows WAITING FOR SYSEX'
@@ -489,7 +489,7 @@ export default function FirmwarePage(): JSX.Element {
           <Switch>
             <Match when={emulator()}>
               <p class="dim">
-                Boot the emulator from your stock file. Workbench sends the update and restarts the emulator.
+                Boot the emulator from your stock file. digikit sends the update and restarts the emulator.
               </p>
             </Match>
             <Match when={route() === 'rpc'}>
@@ -591,7 +591,7 @@ export default function FirmwarePage(): JSX.Element {
                 <Show when={flash().ok && ready()}>
                   <span class="dim">
                     {emulator()
-                      ? `Sends ${fmtMB(ready()!.p.image.length)}. Then the emulator restarts and Workbench verifies.`
+                      ? `Sends ${fmtMB(ready()!.p.image.length)}. Then the emulator restarts and digikit checks it.`
                       : route() === 'rpc'
                         ? `Sends ${fmtMB(ready()!.p.image.length)}. The device checks, flashes and restarts.`
                         : `Sends ${groups(ready()!.p.ends.length)} messages in about ${sendSeconds(ready()!.p)} s. The device flashes and restarts.`}
@@ -617,11 +617,7 @@ export default function FirmwarePage(): JSX.Element {
                 <>
                   <Show
                     when={s().phase === 'done'}
-                    fallback={
-                      <p class="bad" role="alert">
-                        {(s() as { message: string }).message}
-                      </p>
-                    }
+                    fallback={<ErrorLine message={(s() as { message: string }).message} />}
                   >
                     <p class="okt">{(s() as { message: string }).message}</p>
                     <ul class="plain">
@@ -638,7 +634,7 @@ export default function FirmwarePage(): JSX.Element {
             <Match when={emulator() && setup()}>
               {(s) => (
                 <>
-                  <p class="okt">Firmware verified. Workbench is finishing emulator setup.</p>
+                  <p class="okt">Firmware verified. digikit is finishing the emulator setup.</p>
                   <Show when={postRun().kind === 'working'} fallback={<SetupProgress progress={s()} />}>
                     <PostRunView />
                   </Show>
@@ -708,11 +704,7 @@ function PostRunView(): JSX.Element {
         )}
       </Match>
       <Match when={postRun().kind === 'failed' && (postRun() as { message: string })}>
-        {(r) => (
-          <p class="bad" role="alert">
-            {r().message}
-          </p>
-        )}
+        {(r) => <ErrorLine message={r().message} />}
       </Match>
     </Switch>
   );
