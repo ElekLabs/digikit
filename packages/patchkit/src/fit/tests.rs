@@ -120,3 +120,15 @@ fn a_claim_on_a_pool_the_request_lacks_is_not_judged_and_bad_requests_are_refuse
     assert!(fit_json(b"{}").is_err());
     assert!(fit_json(b"[").is_err());
 }
+
+#[test]
+fn a_label_shorter_than_four_characters_gives_the_whole_device_text() {
+    // the label of the effect slots is `FX`: the runtime pads labels with spaces, and so does the request, or the popup text would end after the label
+    let got = ask(json!({
+        "pools": [pool("fx", "slots", 3, 3, "FX")],
+        "needs": [{"claims": [claim("fx", "slots", 1)]}],
+    }));
+    let s = &got["each"][0];
+    assert_eq!(s["text"], json!("FX 1 > 0 FREE"));
+    assert_eq!(s["brief"], json!("FX 1>0"));
+}

@@ -47,7 +47,11 @@ fn pools_of(v: &Value) -> Result<Vec<Titled>> {
     };
     let mut out = vec![];
     for p in a {
-        let mut label = [0u8; 4];
+        // the runtime's labels are 4 characters padded with spaces (the `LABELS` item); a shorter one from a host is padded the same way, or the text would end at its first zero byte
+        let mut label = [b' '; 4];
+        if p["label"].as_str().is_none_or(str::is_empty) {
+            label = [0u8; 4];
+        }
         if let Some(l) = p["label"].as_str() {
             for (i, b) in l.bytes().take(4).enumerate() {
                 label[i] = b;
