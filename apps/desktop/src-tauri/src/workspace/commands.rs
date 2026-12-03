@@ -7,7 +7,7 @@ use super::{
     bundle::{Followed, OpenWorkspace, WorkingCard, digest, open_at, read, refollow},
     create::{Create, create, create_hardware},
     document::{Attachment, Document, Emulator, LEGACY_MANIFEST, MANIFEST, TargetKind, problem},
-    dsp,
+    dsp, layout,
     location::Location,
     mount::{Mounted, ResumePair, mount},
     resume::QUIT_PATIENCE,
@@ -480,6 +480,18 @@ pub(crate) async fn workspace_read_capture(
         fs::read_to_string(asset_of(&dirs, &root, &path)?).map_err(problem)
     })
     .await
+}
+
+/// The window layout of the workspace in `root` (its `layout.json`): the JSON the page wrote, or none.
+#[tauri::command]
+pub(crate) async fn workspace_layout_read(root: PathBuf) -> Result<Option<Value>, String> {
+    run(move || layout::read(&root.canonicalize().map_err(problem)?)).await
+}
+
+/// Write the window layout of the workspace in `root`, alone: it is not part of the document and `persist` never touches it.
+#[tauri::command]
+pub(crate) async fn workspace_layout_write(root: PathBuf, layout: Value) -> Result<(), String> {
+    run(move || layout::write(&root.canonicalize().map_err(problem)?, &layout)).await
 }
 
 #[tauri::command]

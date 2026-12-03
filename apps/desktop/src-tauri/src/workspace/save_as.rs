@@ -4,6 +4,7 @@ use super::{
     bundle::WorkingCard,
     capture::{Mode, capture},
     document::Document,
+    layout,
     persist::Staged,
     source::Source,
     working::Places,
@@ -72,6 +73,10 @@ pub(super) fn save_as(
     }
     let stage = Staged::begin(&input.destination)?;
     let root = stage.finish(&document, &sources)?;
+    // the copy looks as the workspace it copies does
+    if let Some(from) = &input.from {
+        layout::copy(from, &root)?;
+    }
     Ok(Written::new(root, &document))
 }
 

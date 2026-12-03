@@ -11,6 +11,7 @@ mod create;
 mod document;
 mod dsp;
 mod gzip;
+mod layout;
 mod location;
 mod mount;
 mod persist;

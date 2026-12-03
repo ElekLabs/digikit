@@ -46,6 +46,7 @@ fn a_save_as_to_a_new_folder_takes_the_base_and_the_card_from_the_old_folder() {
         None,
     )
     .unwrap();
+    layout::write(old.path(), &json!({"version": 1})).unwrap();
     let held = Location::new(old.path()).read_document().unwrap();
     let destination = app.path().join("Copy");
     let written = save_as(
@@ -67,6 +68,10 @@ fn a_save_as_to_a_new_folder_takes_the_base_and_the_card_from_the_old_folder() {
     assert!(doc.attachments().is_empty() && doc.resume().is_none());
     assert_eq!(doc.checkpoint(), held.checkpoint());
     assert!(copy.holds(&Blob::Base(base_sha())));
+    assert_eq!(
+        layout::read(copy.root()).unwrap(),
+        Some(json!({"version": 1}))
+    );
     assert!(copy.holds(&Blob::Overlay(doc.checkpoint().unwrap().into())));
     // the folder cannot be made twice, and a refusal leaves no staging folder
     let again = SaveAs {

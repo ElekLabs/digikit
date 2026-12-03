@@ -5,6 +5,7 @@ use crate::workspace::{
     blob::{Blob, Writer, is_temporary},
     document::LEGACY_MANIFEST,
     dsp::hex_digest,
+    layout::LAYOUT,
     location::{LEGACY_BASE, Location},
 };
 use std::{
@@ -52,6 +53,10 @@ pub(super) fn sweep(
         for entry in entries.flatten() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
+            // the window layout is the page's own file, written outside `persist`: never ours to take
+            if folder.is_empty() && name == LAYOUT {
+                continue;
+            }
             let leftover = is_temporary(&name);
             if (leftover || (ours(&name) && !keep.contains(&path))) && old(&path) {
                 doomed.push(path);

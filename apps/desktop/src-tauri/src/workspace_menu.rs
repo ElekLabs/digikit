@@ -20,6 +20,23 @@ const ACTIONS: &[(&str, &str, Option<&str>)] = &[
     ("attach", "Attach File…", None),
 ];
 
+/// The View commands: the same list as `ui/src/view-commands.ts` (ids and labels). Change both together. They are always enabled: the
+/// page applies them to the layout it has.
+#[cfg(target_os = "macos")]
+const VIEW_ACTIONS: &[(&str, &str)] = &[
+    ("use-layout-default", "Use Layout as Default"),
+    ("reset-layout", "Reset Layout"),
+];
+
+#[cfg(target_os = "macos")]
+fn view_menu(menu: &Menu<tauri::Wry>) -> tauri::Result<Option<Submenu<tauri::Wry>>> {
+    Ok(menu.items()?.into_iter().find_map(|item| {
+        item.as_submenu()
+            .filter(|m| m.text().is_ok_and(|t| t == "View"))
+            .cloned()
+    }))
+}
+
 #[cfg(target_os = "macos")]
 fn file_menu(menu: &Menu<tauri::Wry>) -> tauri::Result<Option<Submenu<tauri::Wry>>> {
     Ok(menu.items()?.into_iter().find_map(|item| {
@@ -56,6 +73,22 @@ pub(crate) fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         }
         menu.insert(&file, usize::from(cfg!(target_os = "macos")))?;
     }
+    let view_items = VIEW_ACTIONS
+        .iter()
+        .map(|(id, title)| MenuItemBuilder::with_id(format!("view-{id}"), *title).build(app))
+        .collect::<tauri::Result<Vec<_>>>()?;
+    let view = match view_menu(&menu)? {
+        Some(view) => view,
+        None => {
+            let view = Submenu::new(app, "View", true)?;
+            menu.insert(&view, 3)?;
+            view
+        }
+    };
+    for (i, item) in view_items.iter().enumerate() {
+        view.insert(item, i)?;
+    }
+    view.insert(&PredefinedMenuItem::separator(app)?, view_items.len())?;
     Ok(menu)
 }
 
@@ -96,7 +129,10 @@ fn set_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
 
 #[cfg(target_os = "macos")]
 pub(crate) fn dispatch(app: &AppHandle, event: tauri::menu::MenuEvent) {
-    if let Some(action) = event.id().as_ref().strip_prefix("workspace-") {
+    let id = event.id().as_ref();
+    if let Some(action) = id.strip_prefix("workspace-") {
         let _ = app.emit_to("main", "workbench-workspace-action", action);
+    } else if let Some(action) = id.strip_prefix("view-") {
+        let _ = app.emit_to("main", "workbench-view-action", action);
     }
 }

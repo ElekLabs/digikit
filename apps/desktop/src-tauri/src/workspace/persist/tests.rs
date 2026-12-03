@@ -288,6 +288,22 @@ fn the_sweep_keeps_every_named_blob_and_takes_the_rest_but_not_what_is_new_or_a_
 }
 
 #[test]
+fn the_sweep_keeps_the_window_layout_however_old_it_is() {
+    let scratch = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let location = Location::new(dir.path());
+    let v = version(scratch.path(), &[1, 2, 3], b"RIFF\x04\0\0\0WAVE");
+    write(&location, &v, scratch.path()).unwrap();
+    crate::workspace::layout::write(dir.path(), &serde_json::json!({"version": 1})).unwrap();
+    age(&dir.path().join(crate::workspace::layout::LAYOUT));
+    write(&location, &v, scratch.path()).unwrap();
+    assert_eq!(
+        crate::workspace::layout::read(dir.path()).unwrap(),
+        Some(serde_json::json!({"version": 1}))
+    );
+}
+
+#[test]
 fn a_missing_blob_refuses_the_persist_and_commits_nothing() {
     let scratch = tempfile::tempdir().unwrap();
     let dir = fixture();

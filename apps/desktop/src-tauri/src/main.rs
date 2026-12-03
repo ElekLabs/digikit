@@ -815,6 +815,8 @@ fn main() {
             workspace::workspace_refollow,
             workspace::workspace_attach,
             workspace::workspace_read_capture,
+            workspace::workspace_layout_read,
+            workspace::workspace_layout_write,
             workspace::workspace_open_attachment,
             workspace::workspace_reveal_firmware,
             emu_build_info,
