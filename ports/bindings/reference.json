@@ -9937,6 +9937,12 @@
             "addr": "0x400181fe",
             "len": 8
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4004488e",
+            "len": 6
+          }
         ]
       },
       "bindings": {
@@ -9944,7 +9950,7 @@
         "rust": "dkfw::page::source_key"
       },
       "cpu": "cf",
-      "doc": "Key handler (vfunc_2) of the machine's parameter page: `SourcePageView::vfunc_2` on the Digitakt II, `MultiSourcePageView::vfunc_2` on the Digitone II. Stack: 4(sp) = the view, 8(sp) = the key event (code at +0xc, flags at +0x10: 0x01 press, 0x02 chord, 0x08 repeat, 0x10 release; encoder clicks are codes 0x29 to 0x30). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x24(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions).",
+      "doc": "Key handler (vfunc_2) of the machine's parameter page: `SourcePageView::vfunc_2` on the Digitakt II, `MultiSourcePageView::vfunc_2` on the Digitone II, and on the Syntakt the 6-byte `jmp.l` thunk 0x4004488e of `SourcePageView` slot 2 (it jumps to the shared `MachineParameterPageView::vfunc_2` 0x400311d4, which the AMP page also uses, so the thunk is the site that only the SRC page reaches; finding 183). Stack: 4(sp) = the view, 8(sp) = the key event (code at +0xc, flags at +0x10: 0x01 press, 0x02 chord, 0x08 repeat, 0x10 release; encoder clicks are codes 0x29 to 0x30). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x24(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions).",
       "file": "devices/fw/page.toml",
       "kind": "fn",
       "mark": "D",
@@ -9958,6 +9964,12 @@
         "dt2": {
           "kind": "cf_func",
           "len": 8,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_vtable_slot",
+          "len": 6,
+          "mark": "V",
           "offset": 0
         }
       },
@@ -9986,6 +9998,12 @@
             "addr": "0x400184ea",
             "len": 8
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40030070",
+            "len": 8
+          }
         ]
       },
       "bindings": {
@@ -9993,7 +10011,7 @@
         "rust": "dkfw::page::source_turn"
       },
       "cpu": "cf",
-      "doc": "Encoder turn handler (vfunc_17) of the machine's parameter page (`SourcePageView` on the Digitakt II, `MultiSourcePageView` on the Digitone II). Stack: 4(sp) = the view, 8(sp) = the event; the encoder is `event[3] - 1` (0 to 7). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x30(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions).",
+      "doc": "Encoder turn handler (vfunc_17) of the machine's parameter page (`SourcePageView` on the Digitakt II, `MultiSourcePageView` on the Digitone II; on the Syntakt the shared `MachineParameterPageView` 0x40030070, inherited by `SourcePageView` and the MIDI page, so a hook there sees the turns of every such page: the service ends a click only for the view whose press it saw). Stack: 4(sp) = the view, 8(sp) = the event; the encoder is `event[3] - 1` (0 to 7). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x30(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions).",
       "file": "devices/fw/page.toml",
       "kind": "fn",
       "mark": "D",
@@ -10007,6 +10025,12 @@
         "dt2": {
           "kind": "cf_func",
           "len": 8,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "mark": "V",
           "offset": 0
         }
       },
@@ -10554,13 +10578,14 @@
           {
             "addr": "0x400181fe"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4004488e"
+          }
         ]
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "Entry of the machine page's key handler; the hook sees every key event of the page and never consumes one.",
       "file": "devices/fw/page.toml",
       "kind": "hook",
@@ -10600,13 +10625,14 @@
           {
             "addr": "0x400184ea"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40030070"
+          }
         ]
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "Entry of the machine page's encoder turn handler; ordinary PARAM turns continue natively, while opt-in native-page LOCAL/unused turns return one to consume.",
       "file": "devices/fw/page.toml",
       "kind": "hook",
