@@ -19,7 +19,7 @@ import { readCapture, selectDynamicMachine, trackApi, wav, sampOff } from './xfa
 // one block early with its first block doubled. What only the firmware shows: the stock note paths (sequencer, MIDI, the track key, a
 // KEYBOARD key) through core/voice-pool's note start to XFADE's voice, and a knob's word reaching the voice before or with the note. Each note
 // is placed by the block core/voice-pool logged for its start (vp_log): every note must sound the same number of samples after that block,
-// with the sequencer trig's first 96 samples. Captures and the report: out/runs/xfade-note-start/.
+// with the sequencer trig's first 96 samples and its level. Captures and the report: out/runs/xfade-note-start/.
 const FOLDER = 'xfadens';
 const OUT = path.join(repoRoot(), 'out/runs/xfade-note-start');
 const HEAD = 96;
@@ -37,6 +37,9 @@ runtimeTests(
     const plan = await prepareRuntimePlan(session, artifacts, ['vp_log_n', 'vp_log']);
     await selectDynamicMachine(runtime, artifacts);
     await sampOff(runtime); // XFADE plays its pool entry 0 with the stock SAMP OFF
+    // the other tracks muted (FUNC + TRIG): the project's other tracks have trigs on step 1, which PLAY sounds with track 1's trig (their mix
+    // read as a sequencer trig 16 dB louder and a block earlier than a live note)
+    for (let t = 2; t <= 16; t++) await runtime.ui.tap(`TRIG ${t}`, { until: { drained: true }, held: 'FUNC' });
     await ui.settle(2500);
     mkdirSync(OUT, { recursive: true });
     const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
@@ -130,7 +133,8 @@ runtimeTests(
       }
       await c.call('pcm.tap', { action: 'capture_stop' });
       const { n: n1, out } = await log();
-      const starts = out.slice(-(n1 - n0)).filter((l) => l.track === 0);
+      const all = out.slice(-(n1 - n0));
+      const starts = all.filter((l) => l.track === 0);
       const x = readCapture(file).l;
       const on: number[] = []; // where the output leaves 100 ms below -60 dB
       let quiet = 4800;
@@ -148,6 +152,7 @@ runtimeTests(
       return {
         on,
         starts: starts.map((s) => [s.block, s.how]),
+        others: all.length - starts.length,
         delay: delay.map((d) => d - delay[0]!),
         diff: heads0.map((h) => Math.max(...h.map((v, i) => Math.abs(v - heads0[0]![i]!))) / peak),
         // the first block against the second: a doubled block repeats its 32 samples
@@ -171,8 +176,8 @@ runtimeTests(
     const why = JSON.stringify(report);
     console.info(`xfade-note-start: ${why}`);
     // (a) a note after a knob turn is the note of its path without one: the same samples, the same place after its block. (b) a live note (MIDI,
-    // the track key, a KEYBOARD key) against a sequencer trig is measured and recorded (report.json `delay`, `level`), not asserted: on XFADE they
-    // differ at SPEED 0 as at +8 (open, see the module README), while core/voice-pool's own test shows the stock machine's paths alike.
+    // the track key, a KEYBOARD key) is the sequencer trig's note: the same samples, level and place after its block, as on the stock machine
+    // (core/voice-pool's note-start test).
     const same = (p: string, r: Awaited<ReturnType<typeof pass>>, a: number, b: number) => {
       const ha = heads[p]![a]!;
       const hb = heads[p]![b]!;
@@ -183,9 +188,8 @@ runtimeTests(
       const r = report[p] as Awaited<ReturnType<typeof pass>>;
       expect(r.on.length, `${p}: every note sounds: ${why}`).toBe(cases.length);
       expect(r.starts.length, `${p}: every note has its start in the pool's log: ${why}`).toBe(cases.length);
-      // (the first sequencer note of the session, at SPEED 0, ramps in over about 60 samples: recorded, not asserted)
-      const pairs: [number, number][] = [[4, 6], [5, 6], [1, 6], [2, 6], [3, 6]];
-      if (p === 'speed8') pairs.push([7, 0]);
+      expect(r.others, `${p}: only track 1 starts notes (the other tracks are muted): ${why}`).toBe(0);
+      const pairs: [number, number][] = [[4, 6], [5, 6], [1, 6], [2, 6], [3, 6], [0, 6], [7, 6]];
       for (const [a, b] of pairs) {
         const s = same(p, r, a, b);
         expect(s.delay, `${p}: ${cases[a]![0]} sounds as many samples after its block as ${cases[b]![0]}: ${why}`).toBe(0);
