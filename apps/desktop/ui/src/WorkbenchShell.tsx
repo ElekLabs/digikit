@@ -145,7 +145,7 @@ export default function WorkbenchShell(
     appearance: Appearance;
     host: Host;
     analyzerWorkers: WorkerFactory<'analyzer'>;
-    tools: Pick<DesktopApps, 'dock' | 'log' | 'logWriter' | 'emulatorActions'>;
+    tools: Pick<DesktopApps, 'dock' | 'log' | 'logWriter' | 'emulatorActions' | 'setDockVisible'>;
   },
 ) {
   const app = useTransferApp();
