@@ -20148,6 +20148,41 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x401f07a8",
+            "len": 516
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_voice_len_table",
+        "rust": "dkfw::voice::LEN_TABLE"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The note length table (s32 x 129): a trig's amp and filter length counters start at word len + 1 (len 0..127 from the note entry, else the track's +0x481); the block interrupt's `lea table,a1`.",
+      "file": "devices/fw/voice.toml",
+      "kind": "data",
+      "mark": "D",
+      "name": "cf.voice.data.len_table",
+      "rule": {
+        "dt2": {
+          "kind": "cf_ptr",
+          "len": 516,
+          "offset": 1810
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x4002f162"
           }
         ]
@@ -20171,6 +20206,55 @@
         "in": []
       },
       "site": "cf.voice.site.frame_end",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40059152"
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_voice_not_resize_hook",
+        "gas": "dk_fw_voice_not_resize_hook",
+        "rust": "dkfw::voice::NotResizeHook"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The resize of a step's list before a NOTn edit: a module may keep a longer list (call vec_resize to pad).",
+      "file": "devices/fw/voice.toml",
+      "handler": {
+        "args": [
+          "sp+4",
+          "sp+8",
+          "sp+12"
+        ],
+        "sig": "void (void *vec, u32 n, const void *fill)"
+      },
+      "kind": "hook",
+      "mark": "D",
+      "mode": "retarget",
+      "name": "cf.voice.hook.not_resize",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "sig": "void (void *vec, u32 n, const void *fill)",
+      "site": "cf.voice.site.not_resize",
       "subsystem": "voice",
       "users": [
         "core/voice-pool"
@@ -20301,6 +20385,57 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x40046efc"
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_voice_rec_len_hook",
+        "gas": "dk_fw_voice_rec_len_hook",
+        "rust": "dkfw::voice::RecLenHook"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The length of a note let go in live recording: a module may set it on that note only (the note at 0x10(a6)); else call len_set_all.",
+      "file": "devices/fw/voice.toml",
+      "handler": {
+        "args": [
+          "sp+4",
+          "sp+8",
+          "sp+12"
+        ],
+        "sig": "void (void *track, i32 step, i32 len)"
+      },
+      "kind": "hook",
+      "mark": "D",
+      "mode": "retarget",
+      "name": "cf.voice.hook.rec_len",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a6"
+        ]
+      },
+      "sig": "void (void *track, i32 step, i32 len)",
+      "site": "cf.voice.site.rec_len",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x40031a60"
           }
         ]
@@ -20357,6 +20492,40 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x4005942e"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "A trig reset clears NOT2..NOT4: a module may cut the step's list to four entries first (redo the two pushes, exit 1).",
+      "file": "devices/fw/voice.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.voice.hook.reset_notes",
+      "regs": {
+        "clobbers": [
+          "ccr"
+        ],
+        "in": [
+          "d2",
+          "a2"
+        ]
+      },
+      "site": "cf.voice.site.reset_notes",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x4002f162",
             "len": 6
           }
@@ -20376,6 +20545,37 @@
           "kind": "cf_func",
           "len": 6,
           "offset": 5206
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40059152",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The `jsr vec_resize` (6 bytes; vector, 4, fill on the stack) of the NOTn setter (DT2 1.17 0x40059100): the step's list is cut or padded to four entries before NOTn is set.",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.not_resize",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 82
         }
       },
       "subsystem": "voice",
@@ -20481,6 +20681,37 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x40046efc",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The live recorder's note-off (DT2 1.17 0x40046cbc(project, track, note, duration)): `jsr len_set_all` (6 bytes; track object, step, length on the stack) sets the length of every entry of the step the note was recorded on; the note is the function's third argument, 0x10(a6).",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.rec_len",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 576
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x40031a60",
             "len": 6
           }
@@ -20500,6 +20731,37 @@
           "kind": "cf_func",
           "len": 6,
           "offset": 410
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4005942e",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The trig reset (DT2 1.17 0x4005937c; a2 the track object, d2 the step): `pea (-1).w; move.l d2,-(sp)` (6 bytes, a branch target) start its NOT2 = none call, after the NOT1 call of a step without a trig.",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.reset_notes",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 178
         }
       },
       "subsystem": "voice",
@@ -27229,7 +27491,7 @@
       "name": "view"
     },
     {
-      "count": 10,
+      "count": 17,
       "cpu": "cf",
       "file": "devices/fw/voice.toml",
       "meaning": "the block interrupt's note gates and the block frame's track slots (voice allocation)",

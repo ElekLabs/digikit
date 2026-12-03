@@ -6,8 +6,14 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/* The note length table (s32 x 129): a trig's amp and filter length counters start at word len + 1 (len 0..127 from the note entry, else the track's +0x481); the block interrupt's `lea table,a1`. */
+extern const uint8_t dk_fw_voice_len_table __asm__("cf.voice.data.len_table");
+/* The resize of a step's list before a NOTn edit: a module may keep a longer list (call vec_resize to pad). */
+typedef void dk_fw_voice_not_resize_hook(void *vec, uint32_t n, const void *fill);
 /* Replace or chord for a note recorded while others are held: a module may answer chord (0) for an audio track. */
 typedef uint32_t dk_fw_voice_rec_chord_hook(void *obj, uint32_t track);
+/* The length of a note let go in live recording: a module may set it on that note only (the note at 0x10(a6)); else call len_set_all. */
+typedef void dk_fw_voice_rec_len_hook(void *track, int32_t step, int32_t len);
 /* Each note of live recording before it is stored: a module may store it on another step or with another micro timing (call rec_note). */
 typedef void dk_fw_voice_rec_note_hook(void *project, uint32_t track, int32_t note, int32_t velocity, int32_t fresh, int32_t step, int32_t micro, int32_t a, int32_t b, int32_t c);
 

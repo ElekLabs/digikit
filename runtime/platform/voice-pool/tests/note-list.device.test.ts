@@ -200,3 +200,73 @@ test(
   },
   900_000,
 );
+
+test(
+  'DT2 1.17 note lists: a bass overdubbed under a recorded chord keeps the chord, with its own velocity and its own length, held longer or shorter than the chord',
+  async () => {
+    const rt = await vr.loadSines('overdub');
+    await vr.setVoices(rt, 0, 8);
+    await setAmp(rt, 8, 1); // ADSR, REL 8: a note ends about 50 ms after its length
+    const report: Record<string, unknown> = {};
+    // pass 1: C-E-G (vel 100) on step 2 held 4 steps, on step 10 held 1 step; pass 2: a bass C2 (vel 50) on step 2 held 1 step, on step 10 held 5 steps
+    const s10 = STEP2_MS + 8 * STEP_MS;
+    await recordPass(rt, [
+      { at: STEP2_MS, notes: [60, 64, 67], vel: 100, hold: 4 * STEP_MS },
+      { at: s10, notes: [60, 64, 67], vel: 100, hold: STEP_MS },
+    ]);
+    await recordPass(rt, [
+      { at: STEP2_MS, notes: [48], vel: 50, hold: STEP_MS },
+      { at: s10, notes: [48], vel: 50, hold: 5 * STEP_MS },
+    ]);
+    const l2 = notesOf(await list(rt, 0, 2));
+    const l10 = notesOf(await list(rt, 0, 10));
+    report.lists = { l2, l10, raw2: await list(rt, 0, 2) };
+    for (const [name, l, bassLonger] of [['step 2', l2, false], ['step 10', l10, true]] as const) {
+      const why = JSON.stringify(l);
+      expect(l.map((n) => n.note).sort((a, b) => a - b), `${name}: the chord stays, the bass is added: ${why}`).toEqual([48, 60, 64, 67]);
+      const bass = l.find((n) => n.note === 48)!;
+      const ch = l.filter((n) => n.note !== 48);
+      for (const n of ch) expect(n.vel, `${name}: the chord's velocity: ${why}`).toBe(100);
+      expect(bass.vel, `${name}: the bass's own velocity: ${why}`).toBe(50);
+      expect(new Set(ch.map((n) => n.len)).size, `${name}: the chord's notes one length: ${why}`).toBe(1);
+      if (bassLonger) expect(bass.len, `${name}: the bass held longer has the longer length: ${why}`).toBeGreaterThan(ch[0]!.len);
+      else expect(bass.len, `${name}: the bass held shorter has the shorter length: ${why}`).toBeLessThan(ch[0]!.len);
+    }
+    // playback: every note sounds, the bass at its own level and for its own length
+    await rpc(rt.session, 'pcm.tap', { action: 'start' });
+    const n0 = await u32(rt, vr.sym('vp_log_n'));
+    const x = await vr.capture(rt, 'overdub', async () => {
+      await rt.ui.tap('PLAY', { until: { ms: 2050, why: 'one round' } });
+      await rt.ui.tap('STOP', { until: { ms: 300, why: 'stopped, the tails' } });
+    });
+    const n1 = await u32(rt, vr.sym('vp_log_n'));
+    const log = (await vr.pool(rt)).log.slice(-(n1 - n0)).filter((l) => l.track === 0);
+    report.log = log;
+    expect(log.map((l) => l.note).sort((a, b) => a - b), 'eight notes start: the two chords and the two basses').toEqual([48, 48, 60, 60, 64, 64, 67, 67]);
+    const blocks = [...new Set(log.map((l) => l.block))];
+    expect(blocks.length, 'each trig starts its four notes in one block').toBe(2);
+    // the capture starts with PLAY: step 2's trig at about 0.125 s * 2, step 10's at 1.25 s; windows that hold one trig each
+    const half = Math.round(1.1 * RATE);
+    const m: Record<string, { ms: number; peak: number }> = {};
+    for (const [w, from, to] of [['2', 0, half], ['10', half, x.length]] as const)
+      for (const n of [48, 60, 64, 67]) m[`${w}:${n}`] = sounding(x, hzOf(HZ.t1, n), from, to);
+    report.measured = m;
+    const why = JSON.stringify(m);
+    // levels: velocity 50 against 100 is about 16 dB down on stock's 40 dB curve (voice-pool PARA_LOG2_VEL)
+    for (const w of ['2', '10']) {
+      const chordPeak = Math.min(m[`${w}:60`]!.peak, m[`${w}:64`]!.peak, m[`${w}:67`]!.peak);
+      const ratio = m[`${w}:48`]!.peak / chordPeak;
+      expect(ratio, `step ${w}: the bass at its own velocity, well below the chord: ${why}`).toBeLessThan(0.4);
+      expect(ratio, `step ${w}: but it sounds: ${why}`).toBeGreaterThan(0.05);
+    }
+    // lengths: step 2's bass shorter than its chord, step 10's longer
+    expect(m['2:48']!.ms, `step 2: the bass ends before the chord: ${why}`).toBeLessThan(m['2:60']!.ms - 150);
+    expect(m['10:48']!.ms, `step 10: the bass sounds on after the chord: ${why}`).toBeGreaterThan(m['10:60']!.ms + 200);
+    report.stats = await bytes(rt, vr.sym('vp_nl_stats'), 16);
+    record(kit.artifacts, 'note-list-overdub', report);
+    console.log(`NLOVERDUB ${JSON.stringify(report)}`);
+    await vr.setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('overdub');
+  },
+  900_000,
+);

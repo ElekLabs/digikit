@@ -45,3 +45,16 @@ voice_pool_frame_hook:
     lea     8(%sp),%sp
     move.w  vp_track_gates,%d1
     jmp     vp_frame_site+6
+
+| cf.voice.hook.rec_len, a retarget of the live recorder's `jsr len_set_all` (track object, step, length on the stack) in FUN_40046cbc(project,
+| track, note, duration): calls vp_rec_len(track object, step, length, note, project), the note and project from the recorder's frame (a6).
+    .globl vp_rec_len_shim
+vp_rec_len_shim:
+    move.l  8(%a6),-(%sp)
+    move.l  0x10(%a6),-(%sp)
+    move.l  20(%sp),-(%sp)
+    move.l  20(%sp),-(%sp)
+    move.l  20(%sp),-(%sp)
+    jsr     vp_rec_len
+    lea     20(%sp),%sp
+    rts

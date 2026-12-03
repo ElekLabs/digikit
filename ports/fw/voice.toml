@@ -295,3 +295,122 @@ rule = { kind = "cf_func", hash = "87b538b86a62a20ded59217b315771fb", offset = 0
 mark = "D"
 users = ["core/voice-pool"]
 doc = "Not 0 when the track maps a recorded step through its step table (the count byte at +0x5a4 of the track's data is not 0; the recorder then stores the note on the mapped step; DT2 1.17 0x400561ec)."
+
+# Note lists (out/runs/note-list): the pattern's note pool keeps a linked list of 6-byte entries {track, step, note, velocity, length, micro} per
+# step; a stock trig is 4 entries. A list is read into a vector of 4-byte elements {note, velocity, length, micro} and written back whole.
+[[fn]]
+name = "cf.voice.fn.pool_write"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void (void *pool, u32 track, i32 step, const void *vec)"
+rule = { kind = "cf_func", hash = "01b88b7519ea3d3e5f357a73eb57fb75", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Writes the list of (track, step) from a vector {begin, end, cap} of 4-byte elements: frees the old entries, takes free entries upward from the last and links them; a full pool cuts the list (DT2 1.17 0x400392be, NotePoolStepChangedInfo)."
+
+[[fn]]
+name = "cf.voice.fn.vec_resize"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void (void *vec, u32 n, const void *fill)"
+rule = { kind = "cf_func", hash = "1c500e44b4f27517c8dc702157870087", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Resizes a vector of 4-byte elements to n, new elements a copy of *fill (DT2 1.17 0x401ad19e)."
+
+[[site]]
+name = "cf.voice.site.not_resize"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "471cc4e21b56cb4c33a1fdc447204ae3", offset = 0x52, len = 6 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The `jsr vec_resize` (6 bytes; vector, 4, fill on the stack) of the NOTn setter (DT2 1.17 0x40059100): the step's list is cut or padded to four entries before NOTn is set."
+
+[[hook]]
+name = "cf.voice.hook.not_resize"
+site = "cf.voice.site.not_resize"
+cpu = "cf"
+mode = "retarget"
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+handler = { sig = "void (void *vec, u32 n, const void *fill)", args = ["sp+4", "sp+8", "sp+12"] }
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The resize of a step's list before a NOTn edit: a module may keep a longer list (call vec_resize to pad)."
+
+[[site]]
+name = "cf.voice.site.reset_notes"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "79dd5189adabfd030d0d6bd18db59631", offset = 0xb2, len = 6 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The trig reset (DT2 1.17 0x4005937c; a2 the track object, d2 the step): `pea (-1).w; move.l d2,-(sp)` (6 bytes, a branch target) start its NOT2 = none call, after the NOT1 call of a step without a trig."
+
+[[hook]]
+name = "cf.voice.hook.reset_notes"
+site = "cf.voice.site.reset_notes"
+cpu = "cf"
+mode = "replace"
+tail = true
+exits = ["cf.voice.site.reset_notes + 6"]
+regs = { in = ["d2", "a2"], clobbers = ["ccr"] }
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "A trig reset clears NOT2..NOT4: a module may cut the step's list to four entries first (redo the two pushes, exit 1)."
+
+[[site]]
+name = "cf.voice.site.rec_len"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "a9a4a5c8846a62d88fab856690bd68ba", offset = 0x240, len = 6 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The live recorder's note-off (DT2 1.17 0x40046cbc(project, track, note, duration)): `jsr len_set_all` (6 bytes; track object, step, length on the stack) sets the length of every entry of the step the note was recorded on; the note is the function's third argument, 0x10(a6)."
+
+[[hook]]
+name = "cf.voice.hook.rec_len"
+site = "cf.voice.site.rec_len"
+cpu = "cf"
+mode = "retarget"
+regs = { in = ["a6"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+handler = { sig = "void (void *track, i32 step, i32 len)", args = ["sp+4", "sp+8", "sp+12"] }
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The length of a note let go in live recording: a module may set it on that note only (the note at 0x10(a6)); else call len_set_all."
+
+[[fn]]
+name = "cf.voice.fn.len_set_all"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void (void *track, i32 step, i32 len)"
+rule = { kind = "cf_func", hash = "0ce31a288b6d61127f86a1b6d2c53227", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Sets the length byte of every entry of the step's list (DT2 1.17 0x40056b9e)."
+
+[[fn]]
+name = "cf.voice.fn.rec_step_map"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "i32 (void *track, i32 step)"
+rule = { kind = "cf_func", hash = "c66ad224d335b396e6a6181262e3d721", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The step a recorded step maps to when rec_remap is not 0 (DT2 1.17 0x40056220)."
+
+[[data]]
+name = "cf.voice.data.len_table"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_ptr", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x712, len = 516 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The note length table (s32 x 129): a trig's amp and filter length counters start at word len + 1 (len 0..127 from the note entry, else the track's +0x481); the block interrupt's `lea table,a1`."

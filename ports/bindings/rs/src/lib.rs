@@ -1309,8 +1309,20 @@ pub mod view {
 }
 
 pub mod voice {
+    unsafe extern "C" {
+        /// The note length table (s32 x 129): a trig's amp and filter length counters start at word len + 1 (len 0..127 from the note entry, else the track's +0x481); the block interrupt's `lea table,a1`.
+        #[link_name = "cf.voice.data.len_table"]
+        pub static LEN_TABLE: u8;
+    }
+
+    /// The resize of a step's list before a NOTn edit: a module may keep a longer list (call vec_resize to pad).
+    pub type NotResizeHook = unsafe extern "C" fn(vec: *mut core::ffi::c_void, n: u32, fill: *const core::ffi::c_void);
+
     /// Replace or chord for a note recorded while others are held: a module may answer chord (0) for an audio track.
     pub type RecChordHook = unsafe extern "C" fn(obj: *mut core::ffi::c_void, track: u32) -> u32;
+
+    /// The length of a note let go in live recording: a module may set it on that note only (the note at 0x10(a6)); else call len_set_all.
+    pub type RecLenHook = unsafe extern "C" fn(track: *mut core::ffi::c_void, step: i32, len: i32);
 
     /// Each note of live recording before it is stored: a module may store it on another step or with another micro timing (call rec_note).
     pub type RecNoteHook = unsafe extern "C" fn(project: *mut core::ffi::c_void, track: u32, note: i32, velocity: i32, fresh: i32, step: i32, micro: i32, a: i32, b: i32, c: i32);

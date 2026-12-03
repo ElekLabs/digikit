@@ -4103,6 +4103,37 @@ mark = "D"
 rule = "fw/view:cf_literal"
 
 [[anchor]]
+name = "cf.voice.data.len_table"
+cpu = "cf"
+kind = "data"
+addr = 0x401f07a8
+src = 0x4002e41e
+len = 516
+sha256 = "48609d222850632b6bb85273866714daf5bfae01c25bccda160edefe68575ee1"
+mark = "D"
+rule = "fw/voice:cf_ptr"
+
+[[anchor]]
+name = "cf.voice.fn.len_set_all"
+cpu = "cf"
+kind = "code"
+addr = 0x40056b9e
+len = 4
+sha256 = "f467eea18c7c737d4ccb9cf58c66adb26f524f460267d95fe322a0cf1b687ccc"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.fn.pool_write"
+cpu = "cf"
+kind = "code"
+addr = 0x400392be
+len = 4
+sha256 = "188dd025af029850021cf5b936da66da8ec1466393acf64e1d7edb12d61211f5"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
 name = "cf.voice.fn.rec_note"
 cpu = "cf"
 kind = "code"
@@ -4139,6 +4170,16 @@ kind = "code"
 addr = 0x400561ec
 len = 4
 sha256 = "945e33bb4b14d28a5813755f8106ac0c2dbec82302f81140d3b1bf6fc964d321"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.fn.rec_step_map"
+cpu = "cf"
+kind = "code"
+addr = 0x40056220
+len = 4
+sha256 = "e59cdca0d536f67a27bdb308b1683f2c5d97565cb4d2dfe566afb0c8f6dae402"
 mark = "D"
 rule = "fw/voice:cf_func"
 
@@ -4203,12 +4244,32 @@ mark = "D"
 rule = "fw/voice:cf_func"
 
 [[anchor]]
+name = "cf.voice.fn.vec_resize"
+cpu = "cf"
+kind = "code"
+addr = 0x401ad19e
+len = 4
+sha256 = "0cd39586bd902803b64368f889228704e19038fe049bad80049a8479e221d2d9"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
 name = "cf.voice.site.frame_end"
 cpu = "cf"
 kind = "code"
 addr = 0x4002f162
 len = 6
 sha256 = "b67fa1acf97458b964ad799fe2a73275d7347db13352a6023b2b98fcdf059d94"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.site.not_resize"
+cpu = "cf"
+kind = "code"
+addr = 0x40059152
+len = 6
+sha256 = "8f32c21580a28f9d3d9b45efad1b4657746064f4fd4d6cc2cbf03bf5e39c053e"
 mark = "D"
 rule = "fw/voice:cf_func"
 
@@ -4243,12 +4304,32 @@ mark = "D"
 rule = "fw/voice:cf_func"
 
 [[anchor]]
+name = "cf.voice.site.rec_len"
+cpu = "cf"
+kind = "code"
+addr = 0x40046efc
+len = 6
+sha256 = "b9d1132753a7415afb4c78b994d3b579e0933b56ecf4b1bf70f9b5d141f83d87"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
 name = "cf.voice.site.rec_note"
 cpu = "cf"
 kind = "code"
 addr = 0x40031a60
 len = 6
 sha256 = "8d43265f4453ae8ee8feb95ebf8a34f7bff3788e800765929d8b4d043cc3d929"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.site.reset_notes"
+cpu = "cf"
+kind = "code"
+addr = 0x4005942e
+len = 6
+sha256 = "18ec2e9a3e0b6dfa081236308c0b0d2f647926bb95014ec823e84f3a4bcd8b09"
 mark = "D"
 rule = "fw/voice:cf_func"
 
@@ -5430,6 +5511,12 @@ mode = "replace"
 clobbers = ["d0", "d1", "ccr"]
 
 [[hook]]
+name = "cf.voice.hook.not_resize"
+site = "cf.voice.site.not_resize"
+mode = "retarget"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
 name = "cf.voice.hook.note_off"
 site = "cf.voice.site.note_off"
 mode = "replace"
@@ -5448,10 +5535,22 @@ mode = "retarget"
 clobbers = ["ccr"]
 
 [[hook]]
+name = "cf.voice.hook.rec_len"
+site = "cf.voice.site.rec_len"
+mode = "retarget"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
 name = "cf.voice.hook.rec_note"
 site = "cf.voice.site.rec_note"
 mode = "retarget"
 clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.voice.hook.reset_notes"
+site = "cf.voice.site.reset_notes"
+mode = "replace"
+clobbers = ["ccr"]
 
 [[hook]]
 name = "dsp.filter.hook.coef_lookup"

@@ -9,6 +9,7 @@
    word goes to 0 for VP_FADE blocks, then the new note starts. With every track at VOICES 1 the slots never move and the frame is the stock one. */
 #include <stdint.h>
 
+#include "notes.h"
 #include "pool.h"
 
 #pragma GCC optimize("no-jump-tables", "no-tree-loop-distribute-patterns")
@@ -19,7 +20,9 @@ extern volatile int32_t vp_pitch[16];     /* cf.voice.value.pitch: the last note
 extern volatile uint16_t vp_velocity[16]; /* cf.voice.value.velocity */
 extern volatile int32_t
     vp_amp_left[32]; /* cf.voice.value.amp_left: [t] the amp length, [16 + t] the filter length */
-extern volatile int32_t vp_block_ticks;                       /* cf.voice.value.block_ticks */
+extern volatile int32_t vp_block_ticks; /* cf.voice.value.block_ticks */
+extern const int32_t
+    vp_len_table[129]; /* cf.voice.data.len_table: a length's counter at [len + 1] (len -1: [0]) */
 extern uint32_t vp_stock_not_midi(void *obj, uint32_t track); /* cf.voice.fn.track_not_midi */
 extern volatile uint32_t
     vp_rec_lit; /* cf.link.site.reply_copy_lit: the literal is the address of the copy of the DSP's last reply record */
@@ -100,6 +103,8 @@ typedef struct {
     uint8_t prel;  /* a release came for the pending note */
     uint8_t
         fresh; /* the note started this block: its pitch word is worked out once even when a newer note already took `cur` */
+    uint8_t
+        own; /* a note of a trig's list after NOT1: it ends at its own length, not with the track's (stock) gate */
     int8_t note;    /* the raw note byte of the note (note-off match) */
     uint8_t pn;     /* the transposed note, 0..127 */
     uint16_t pword; /* the pitch word (frozen when not cur) */
@@ -138,13 +143,22 @@ typedef struct {
     uint8_t kind; /* 1 on, 2 off */
     uint8_t track;
     int8_t note;
-    uint8_t nchord;
-    int8_t chord[3]; /* semitones from the note */
+    int16_t idx;         /* a sequencer trig on a pool track: its first entry in `pool`; else -1 */
+    const uint8_t *pool; /* the pattern's note pool */
+    const uint8_t *tdat; /* the track's data (+0x480 its velocity, +0x481 its length) */
     uint16_t flags;
     uint16_t vel;
     int32_t pitch;
     int32_t acd;
 } event;
+
+/* A note of a trig: semitones from NOT1, its velocity word and its length's ticks (0 none). */
+typedef struct {
+    int8_t d;
+    uint8_t own;
+    uint16_t vel;
+    int32_t acd;
+} tnote;
 
 uint8_t vp_voices[16]; /* VOICES per track; 0 and 1: one voice */
 uint8_t vp_para[16];   /* PARA per track: VP_PARA_OFF, _TIME, _TIME_RTRG, _DIST, _DIST_RTRG */
@@ -257,7 +271,7 @@ void vp_note_on(uint32_t track, const uint8_t *entry, uint8_t *ev)
     e->pitch = vp_pitch[track];
     e->vel = vp_velocity[track];
     e->acd = vp_amp_left[track];
-    e->nchord = 0;
+    e->idx = -1;
     /* A held key's note-on (held_key) restarts nothing: the track's LFOs and filter envelope lose their trig, unless a note-off of that key
        is already queued in this block (the key was struck again). */
     int second = 0;
@@ -278,20 +292,45 @@ void vp_note_on(uint32_t track, const uint8_t *entry, uint8_t *ev)
         if (pair)
             *(uint32_t *)(ev + 0x38) = flags & ~(uint32_t)(FLAG_LFO | FLAG_FILTER);
     }
-    /* NOT2..NOT4 of a sequencer trig: the next entries of the trig's list, 0x40 + semitones from NOT1 (0xff none). Only for a pool track: a
-       stock track plays NOT1 alone. */
+    /* The other notes of a sequencer trig are the next entries of its list (notes.h), read in vp_frame (the same interrupt: the list cannot
+       change in between). Only for a pool track: a stock track plays NOT1 alone. */
     int32_t idx = *(const int32_t *)(ev + 0x20);
-    if (lim(track) > 1 && idx >= 0) {
-        const uint8_t *pool = *(const uint8_t *const *)(ev + 0x1c);
-        for (uint32_t n = 0; n < 3; n++) {
-            idx = *(const int16_t *)(pool + 0xd000 + 2 * idx);
-            if (idx < 0)
-                break;
-            uint8_t b = pool[6 * idx + 2];
-            if (b != 0xff && e->nchord < 3)
-                e->chord[e->nchord++] = (int8_t)(b - 0x40);
-        }
+    if (lim(track) > 1 && idx >= 0 && idx < NL_ENTRIES) {
+        e->idx = (int16_t)idx;
+        e->pool = *(const uint8_t *const *)(ev + 0x1c);
+        e->tdat = *(const uint8_t *const *)(ev + 0x2c);
     }
+}
+
+/* The notes of a note-on event: NOT1 as the stock code played it, then each further note of the trig's list with its own velocity and length (the
+   track's for a byte with bit 7 set, as the block interrupt does for NOT1). */
+static uint32_t trig_notes(const event *e, tnote *out)
+{
+    uint32_t n = 1;
+    out[0].d = 0;
+    out[0].own = 0;
+    out[0].vel = e->vel;
+    out[0].acd = e->acd;
+    if (e->idx < 0)
+        return 1;
+    const uint8_t *p = e->pool;
+    int32_t i = e->idx;
+    for (uint32_t guard = 0; n < NL_MAX && guard < 4 * NL_MAX; guard++) {
+        i = *(const int16_t *)(p + NL_LINK + 2 * i);
+        if (i < 0 || i >= NL_ENTRIES)
+            break;
+        const uint8_t *en = p + 6 * i;
+        if (en[2] == NL_NONE)
+            continue;
+        int32_t v = (int8_t)en[3] >= 0 ? en[3] : (int8_t)e->tdat[0x480];
+        int32_t l = (int8_t)en[4] >= 0 ? en[4] : (int8_t)e->tdat[0x481];
+        out[n].d = (int8_t)(en[2] - NL_REL);
+        out[n].own = 1;
+        out[n].vel = (uint16_t)(v << 8);
+        out[n].acd = vp_len_table[(l < -1 ? -1 : l > 127 ? 127 : l) + 1];
+        n++;
+    }
+    return n;
 }
 
 void vp_note_off(uint32_t track, const uint8_t *entry, const uint8_t *ev)
@@ -479,6 +518,7 @@ static void start(voice *v, uint32_t track, int8_t note, uint32_t pn, uint16_t v
     v->acd = acd;
     v->t_on = g_now;
     v->fresh = 1;
+    v->own = 0;
     v->n1 = 1;
     v->p_on = 0;
     v->p_gate = 0;
@@ -486,14 +526,15 @@ static void start(voice *v, uint32_t track, int8_t note, uint32_t pn, uint16_t v
     v->vv = (uint8_t)vp_analog_assign(track, vv_held(track, v));
 }
 
-/* Bits of `mask` (one per track) moved to the slots of each track's latest note-on. */
-static uint16_t remap(uint16_t mask)
+/* Bits of `mask` (one per track) moved to the slots of each track's latest note-on; with `gate`, not to a trig's further notes (they end at their own
+   length). */
+static uint16_t remap(uint16_t mask, int gate)
 {
     uint16_t out = 0;
     if (!mask)
         return 0;
     for (uint32_t k = 0; k < 16; k++)
-        if (g_v[k].cur && !g_v[k].pend && (mask >> g_v[k].owner & 1))
+        if (g_v[k].cur && !g_v[k].pend && !(gate && g_v[k].own) && (mask >> g_v[k].owner & 1))
             out |= (uint16_t)(1u << k);
     return out;
 }
@@ -549,8 +590,10 @@ void vp_frame(void)
         voice *v = &g_v[k];
         if (v->pend) {
             if (--v->pend == 0) { /* the fade is over: the pending note starts */
+                uint8_t own = v->own;
                 start(v, v->owner, v->n_note, v->n_pn, v->n_vel, v->n_acd, v->n_flags,
-                      vp_amp_left[16 + v->owner]);
+                      own ? v->n_acd : vp_amp_left[16 + v->owner]);
+                v->own = own;
                 trig |= (uint16_t)(1u << k);
                 if (v->fgate)
                     ftrig |= (uint16_t)(1u << k);
@@ -562,11 +605,11 @@ void vp_frame(void)
             }
             continue;
         }
-        if (v->acd > 0 && (v->acd -= q) < 1 && !v->cur)
+        if (v->acd > 0 && (v->acd -= q) < 1 && (!v->cur || v->own))
             rel |= (uint16_t)(1u << k);
         if (v->p_on && v->p_acd > 0 && (v->p_acd -= q) < 1 && !v->p_cur)
             rel2 |= (uint16_t)(1u << k);
-        if (v->fcd > 0 && (v->fcd -= q) < 1 && !v->cur)
+        if (v->fcd > 0 && (v->fcd -= q) < 1 && (!v->cur || v->own))
             frel |= (uint16_t)(1u << k);
     }
 
@@ -629,8 +672,11 @@ void vp_frame(void)
         }
         started |= (uint16_t)(1u << t);
         int32_t base = e->pitch >> 16;
-        for (uint32_t c = 0; c <= e->nchord; c++) {
-            int32_t pn = base + (c ? e->chord[c - 1] : 0);
+        tnote tn[NL_MAX];
+        uint32_t nn = trig_notes(e, tn);
+        for (uint32_t c = 0; c < nn; c++) {
+            int8_t nt = (int8_t)(e->note + tn[c].d);
+            int32_t pn = base + tn[c].d;
             pn = pn < 0 ? 0 : pn > 127 ? 127 : pn;
             int pair = 0;
             uint32_t k = pick(t, taken, (uint32_t)pn, &pair);
@@ -640,12 +686,12 @@ void vp_frame(void)
             if (pair) { /* the note joins the voice as its second note */
                 v->p_on = 1;
                 v->p_gate = 1;
-                v->p_cur = 1;
+                v->p_cur = !tn[c].own;
                 v->p_gen++;
-                v->p_note = c ? (int8_t)(e->note + e->chord[c - 1]) : e->note;
+                v->p_note = nt;
                 v->p_pn = (uint8_t)pn;
-                v->p_acd = e->acd;
-                v->p_vel = e->vel;
+                v->p_acd = tn[c].acd;
+                v->p_vel = tn[c].vel;
                 v->p_t_on = g_now;
                 v->p_vv = (uint8_t)vp_analog_assign(t, vv_held(t, 0));
                 if (para_rtrg(
@@ -674,18 +720,20 @@ void vp_frame(void)
                 v->pend = VP_FADE;
                 v->prel = 0;
                 v->cur = 1;
-                v->n_note = c ? (int8_t)(e->note + e->chord[c - 1]) : e->note;
+                v->own = tn[c].own;
+                v->n_note = nt;
                 v->n_pn = (uint8_t)pn;
-                v->n_vel = e->vel;
+                v->n_vel = tn[c].vel;
                 v->n_flags = e->flags;
-                v->n_acd = e->acd;
+                v->n_acd = tn[c].acd;
                 v->t_on = g_now;
                 vp_stats[2]++;
                 continue;
             }
-            start(v, t, c ? (int8_t)(e->note + e->chord[c - 1]) : e->note, (uint32_t)pn, e->vel,
-                  e->acd, e->flags, vp_amp_left[16 + t]);
+            start(v, t, nt, (uint32_t)pn, tn[c].vel, tn[c].acd, e->flags,
+                  tn[c].own ? tn[c].acd : vp_amp_left[16 + t]);
             v->cur = 1;
+            v->own = tn[c].own;
             trig |= (uint16_t)(1u << k);
             if (v->fgate)
                 ftrig |= (uint16_t)(1u << k);
@@ -699,9 +747,9 @@ void vp_frame(void)
 
     /* The stock masks, moved with the slots. A filter trig without a note-on goes to the track's latest notes. A release of every track (a stop
        that kills the sound) releases every slot. */
-    uint16_t rm = R == 0xffff ? 0xffff : remap(R);
+    uint16_t rm = R == 0xffff ? 0xffff : remap(R, 1);
     for (uint32_t k = 0; k < 16; k++)
-        if (g_v[k].pend && g_v[k].cur && (R >> g_v[k].owner & 1))
+        if (g_v[k].pend && g_v[k].cur && (R == 0xffff || !g_v[k].own) && (R >> g_v[k].owner & 1))
             g_v[k].prel = 1;
     rel |= rm;
     rel2 |= R == 0xffff ? 0xffff : remap2(R);
@@ -719,9 +767,9 @@ void vp_frame(void)
         if (!v->n1 && !(v->p_on && v->p_gate))
             off |= b;
     }
-    ftrig |= remap((uint16_t)(F & ~noted));
-    frel |= remap(FR);
-    uint16_t evt1 = remap(M);
+    ftrig |= remap((uint16_t)(F & ~noted), 0);
+    frel |= remap(FR, 1);
+    uint16_t evt1 = remap(M, 0);
     for (uint32_t k = 0; k < 16; k++) {
         voice *v = &g_v[k];
         if (rel >> k & 1)
