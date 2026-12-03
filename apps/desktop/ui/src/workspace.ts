@@ -193,17 +193,24 @@ export function createWorkspace(options: {
     });
   }
 
-  /** A workspace whose target is a device selects it (no emulator starts). A port that is not there stays in the document; the Log says so. */
+  /**
+   * Opening selects the workspace's own target and writes nothing: a device workspace selects its port (one that is not there stays in the
+   * document; the Log says so), an emulator workspace selects the emulator (it starts with Start).
+   */
   async function selectDevice(workspace: SavedWorkspace) {
     const { target, hardware } = workspace.document;
-    if (target !== 'hardware' || !hardware) return;
+    const label = target === 'hardware' && hardware ? hardware.port : 'the emulator';
     try {
-      await moveTarget(() => options.selectTarget({ kind: 'midi', port: hardware.port }));
+      if (target === 'hardware' && hardware) {
+        await moveTarget(() => options.selectTarget({ kind: 'midi', port: hardware.port }));
+      } else if (target === 'emulator') {
+        await moveTarget(() => options.selectEmulator());
+      }
     } catch (e) {
       options.logJob({
         group: 'library',
         level: 'error',
-        text: `Selecting ${hardware.port} failed`,
+        text: `Selecting ${label} failed`,
         detail: e instanceof Error ? e.message : String(e),
       });
     }

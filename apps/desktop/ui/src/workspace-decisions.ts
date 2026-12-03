@@ -13,7 +13,7 @@ export interface TargetWrite {
 
 /**
  * What the document records when the user selects `target` (`deviceId`: the device on its port, once known). Nothing when the document
- * has it already, when a device is not identified yet (this runs again when it is), or when the emulator is asked of a workspace that has
+ * has it already, when a device is not identified yet or is another model than the workspace's (this runs again when it is), or when the emulator is asked of a workspace that has
  * none. Both sections stay in the document: a switch back finds the settings of that side as they were.
  */
 export function targetWrite(
@@ -24,6 +24,8 @@ export function targetWrite(
   if (target.kind === 'midi' && !deviceId) return undefined;
   const kind = targetKindOf(target);
   if (kind === 'emulator') return doc.emulator && doc.target !== 'emulator' ? { kind } : undefined;
+  // a device of another model is never recorded as this workspace's (the Target menu warns instead)
+  if (deviceId !== doc.device) return undefined;
   const port = (target as { port: string }).port;
   return doc.target === 'hardware' && doc.hardware?.port === port ? undefined : { kind, port };
 }
@@ -61,9 +63,9 @@ export interface HardwareFacts {
   imageId?: string;
 }
 
-/** The last-seen record of a device read now: nothing to write when it says what the document has (only the time differs). */
+/** The last-seen record of a device read now (only while the workspace's target is the device): nothing to write when it says what the document has (only the time differs). */
 export function lastSeenWrite(doc: WorkspaceDocument, facts: HardwareFacts, now: Date): WorkspaceLastSeen | undefined {
-  if (facts.model !== doc.device || !doc.hardware) return undefined;
+  if (doc.target !== 'hardware' || facts.model !== doc.device || !doc.hardware) return undefined;
   const seen = doc.hardware.lastSeen;
   const os = facts.os ?? 'unknown';
   if (seen && seen.os === os && seen.runtime === facts.runtime && seen.imageId === facts.imageId) return undefined;

@@ -493,7 +493,7 @@ test('the target the user selects with a workspace open is written to it; the wo
   setTarget({ kind: 'emulator' });
   setTarget({ kind: 'midi', port: 'Port' });
   expect(host.setTarget).not.toHaveBeenCalled(); // the device id is not known yet: the previous target stays
-  setDeviceId('dn2');
+  setDeviceId('fixture');
   expect(host.setTarget).toHaveBeenCalledExactlyOnceWith(saved.root, 'hardware', 'Port');
   host.setTarget.mockClear();
   await workspace.start(); // selects the emulator itself
@@ -800,4 +800,36 @@ test("the restore choice is the open workspace's, and a new workspace takes the 
   await workspace.setRestoreCheckpoint(false);
   expect(host.setRestoreCheckpoint).toHaveBeenCalledWith(saved.root, false);
   expect(workspace.restoreCheckpoint()).toBe(false);
+});
+
+test("opening selects the workspace's own target and writes nothing", async () => {
+  const device = setup({ selectEmulator: async (set) => set({ kind: 'emulator' }) });
+  device.host.open.mockResolvedValue(bench());
+  await device.workspace.open();
+  expect(device.selectTarget).toHaveBeenCalledWith({ kind: 'midi', port: 'USB' });
+  device.setDeviceId('fixture');
+  await Promise.resolve();
+  expect(device.host.setTarget).not.toHaveBeenCalled();
+  expect(device.host.setLastSeen).not.toHaveBeenCalled();
+
+  const emulator = setup({ selectEmulator: async (set) => set({ kind: 'emulator' }) });
+  emulator.setTarget({ kind: 'midi', port: 'USB' });
+  emulator.setDeviceId('fixture');
+  await emulator.workspace.open();
+  await Promise.resolve();
+  expect(emulator.selectTarget).not.toHaveBeenCalled();
+  expect(emulator.host.setTarget).not.toHaveBeenCalled();
+  expect(emulator.host.setLastSeen).not.toHaveBeenCalled();
+});
+
+test('a failed Set Up Emulator start shows the start-failure notice and leaves the document as it is', async () => {
+  const { workspace, host, firmware, saved } = setup();
+  host.open.mockResolvedValue(bench(saved.root));
+  await workspace.open();
+  host.addEmulator.mockResolvedValue(saved);
+  firmware.bootWorkspace.mockResolvedValue(false);
+  await workspace.setUpEmulator();
+  expect(workspace.error()).toEqual({ message: 'Start failed. See the Log.', action: 'show-log' });
+  expect(host.setTarget).not.toHaveBeenCalled();
+  expect(workspace.card()).toBeUndefined();
 });

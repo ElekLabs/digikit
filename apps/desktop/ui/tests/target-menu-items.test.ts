@@ -7,7 +7,7 @@ const state: TargetMenuState = {
   emulator: true,
   ports: ['A', 'B'],
   labels: { A: 'MIDI: A', B: 'MIDI: B' },
-  emulatorDetail: 'DN2 1.12',
+  emulatorDetail: 'Model A 1.12',
   setUpEmulator: false,
 };
 const actions = () => ({ pick: vi.fn(), setUpEmulator: vi.fn(), rescan: vi.fn() });
@@ -30,10 +30,10 @@ test('the Emulator entry switches to the emulator, or sets it up when the worksp
 
 test('the device in use shows what the workspace saw last, and a model warning is listed', () => {
   const items = targetMenuItems(
-    { ...state, hardwareDetail: 'OS 1.12 · Runtime 0.5.2', warning: 'Workspace is for DT2.' },
+    { ...state, hardwareDetail: 'OS 1.12 · Runtime 0.5.2', warning: 'Workspace is for Model B.' },
     actions(),
   );
   expect(find(items, 'MIDI: A')).toMatchObject({ checked: true, detail: 'OS 1.12 · Runtime 0.5.2' });
   expect(find(items, 'MIDI: B')).toMatchObject({ checked: false, detail: undefined });
-  expect(find(items, 'Workspace is for DT2.')).toMatchObject({ kind: 'info' });
+  expect(find(items, 'Workspace is for Model B.')).toMatchObject({ kind: 'info' });
 });
