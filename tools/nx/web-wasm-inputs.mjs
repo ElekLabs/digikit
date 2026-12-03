@@ -4,6 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import { testImportInputs } from './ts-imports.mjs';
@@ -52,7 +53,7 @@ export const coreObjectSources = (workspaceRoot) => {
     const name = JSON.parse(readFileSync(join(workspaceRoot, file), 'utf8')).name;
     if (name) roots.set(name, dirname(file));
   }
-  for (const root of read(workspaceRoot, 'Cargo.toml').workspace?.members ?? [])
+  for (const root of workspaceMembers(workspaceRoot))
     roots.set(read(workspaceRoot, join(root, 'Cargo.toml')).package.name, root);
   return packSourceInputs(workspaceRoot, byId, core).flatMap((input) => {
     if (typeof input === 'string') return [input];

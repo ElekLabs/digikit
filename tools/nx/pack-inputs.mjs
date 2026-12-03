@@ -2,6 +2,7 @@
 import { existsSync, globSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { pathDeps } from './cargo.mjs';
+import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './module-manifests.mjs';
 import { BUILD_SOURCES, NOT_BUILD_INPUTS } from './not-build-inputs.mjs';
 
@@ -60,7 +61,7 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
   const owners = [...byId].map(([name, module]) => ({ name, root: dirname(module.file) }));
   const cargo = join(workspaceRoot, 'Cargo.toml');
   if (existsSync(cargo))
-    for (const root of read(workspaceRoot, 'Cargo.toml').workspace?.members ?? []) {
+    for (const root of workspaceMembers(workspaceRoot)) {
       if (isAbsolute(root) || bounded(root) !== root || /[?*[]/.test(root))
         throw new Error(`Ambiguous Cargo workspace member ${root}`);
       owners.push({ name: read(workspaceRoot, join(root, 'Cargo.toml')).package.name, root });

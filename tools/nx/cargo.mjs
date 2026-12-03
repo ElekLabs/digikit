@@ -7,6 +7,7 @@ import { join, normalize } from 'node:path';
 import { DependencyType } from '@nx/devkit';
 import { BUILD_SOURCES, NOT_BUILD_INPUTS, buildSourcesInput } from './not-build-inputs.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
+import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
 
 // The packs whose `needs` verdict tests read from dist/bytes/pack-verdicts.json (one list: tests/regression/runtime/needs-packs.json).
@@ -354,6 +355,8 @@ const NO_TESTS = new Set([
   'digi-wasm-core',
   'dynlib',
   'sharc-core-lib',
+  'dk-service-rules',
+  'dk-service-declarations',
 ]);
 
 // The shared fixtures (`tests/fixtures/modules`) whose `init` the contract suite of a service crate mirrors with a call list (`tests/contract.rs`): a change of a
@@ -381,7 +384,7 @@ export const HERMETIC = {
   dkheader: [],
   dksharc: [],
   'dkrt-sdk': ['{workspaceRoot}/runtime/core/vectors/settings-vectors.json'],
-  'dkrt-fit': ['{workspaceRoot}/runtime/core/vectors/fit-vectors.json'],
+  'dkrt-fit': [],
   'dkrt-lifecycle': [],
   'dkrt-tables': [],
   'device-profile': ['{workspaceRoot}/devices/*.toml'],
@@ -456,7 +459,6 @@ const COMPILE_SOURCE = {
     '{workspaceRoot}/sdk/sdk.toml',
     '{workspaceRoot}/sdk/proto/**/*', // wasm.rs `include_str!` of dk/options.proto; the build of a module with Workbench queries and generated.rs tests read it
     '{workspaceRoot}/runtime/core/abi.toml',
-    '{workspaceRoot}/runtime/core/vectors/fit-vectors.json',
     '{workspaceRoot}/runtime/core/vectors/settings-vectors.json',
     '{workspaceRoot}/tests/fixtures/ping-vectors.json', // flash_rpc.rs: `include_str!` in its unit test
     '{workspaceRoot}/devices/*.toml',
@@ -642,7 +644,7 @@ export const createNodesV2 = [
         },
       });
       const projects = {};
-      for (const root of read(ctx.workspaceRoot, f).workspace?.members ?? []) {
+      for (const root of workspaceMembers(ctx.workspaceRoot)) {
         const { name } = read(ctx.workspaceRoot, join(root, 'Cargo.toml')).package;
         projects[root] = {
           name,

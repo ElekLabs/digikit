@@ -16,7 +16,8 @@ import {
 } from './rust-text.mjs';
 import { lineOf, violation } from './violation.mjs';
 
-const SERVICES = 'services';
+// the crates of the services of the runtime and of the test services (a service is a folder under one of them)
+const SERVICE_ROOTS = ['services', 'tests/fixtures/services'];
 // dkrt-svc-rows is the parameter row writers that machines and fx share; dkrt-svc-bitmap the firmware tile objects of lfo
 const DEPS = new Set(['dkrt-abi', 'dkrt-sdk', 'dkheader', 'dkrt-svc-rows', 'dkrt-svc-bitmap']);
 const DEV_DEPS = new Set([...DEPS, 'dkrt-test-support', 'dkrt-svc-rt']);
@@ -75,7 +76,7 @@ const subdirs = (dir) =>
 
 export function checkServiceCrates(root) {
   const out = [];
-  for (const crate of subdirs(join(root, SERVICES))) {
+  for (const crate of SERVICE_ROOTS.flatMap((dir) => subdirs(join(root, dir)))) {
     const manifest = join(crate, 'Cargo.toml');
     if (!isFile(manifest)) continue;
     const text = readFileSync(manifest, 'utf8');

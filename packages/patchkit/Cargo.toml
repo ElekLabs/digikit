@@ -62,18 +62,17 @@ emmc-card = { path = "../emulator/card" }
 dkprof = { path = "../dkprof" }
 # Native system package validation uses the resident ABI of this build.
 dkrt-abi = { path = "../../runtime/core/abi" }
-# `patchkit records --check` runs the inherent `validate` of the service that owns each record kind (src/record_rules.rs): no core, no host fake.
-# They are optional (feature `record-rules`): a library user (digi-control, the app) does not build them.
-dkrt-svc-lfo = { path = "../../services/lfo", optional = true }
-dkrt-svc-shortcuts = { path = "../../services/shortcuts", optional = true }
-dkrt-svc-fx = { path = "../../services/fx", optional = true }
-dkrt-svc-machines = { path = "../../services/machines", optional = true }
+# `patchkit records --check` runs the inherent `validate` of the service that owns each record kind (src/record_rules.rs): no core, no host fake. The crate `service-rules` names
+# the service crates (generated from the manifests). It is optional (feature `record-rules`): a library user (digi-control, the app) does not build them.
+dk-service-rules = { path = "../service-rules", optional = true }
 
 [features]
 # `patchkit records --check`: the validators of the services. Enabled for the patchkit binary build and the patchkit tests (tools/nx/cargo.mjs), not for
 # library users (the daemons), so the services' sources are no build input of a daemon. Not for wasm32.
-record-rules = ["dep:dkrt-svc-lfo", "dep:dkrt-svc-shortcuts", "dep:dkrt-svc-fx", "dep:dkrt-svc-machines"]
+record-rules = ["dep:dk-service-rules"]
 
 [dev-dependencies]
 dkrt-svc-rows = { path = "../../services/rows" }
+# tests/lfo_graph.rs builds the LFO shape tiles the service draws.
+dkrt-svc-lfo = { path = "../../services/lfo" }
 machine = { path = "../emulator/machine" }

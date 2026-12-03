@@ -63,6 +63,9 @@ pub struct ServiceResource {
     /// The text the menu shows for the pool: 1 to 4 printable ASCII characters (written to `LABELS`).
     #[serde(default)]
     pub label: Option<String>,
+    /// What a person calls the pool (Workbench, the module's needs): a few plain words. Required by `patchkit gen` of every service of the repository, with the unit.
+    #[serde(default)]
+    pub title: Option<String>,
     /// What one unit of the pool is, in the words of a person ("rows", "effects", "bytes"): the catalogue shows it beside the numbers. `patchkit gen` requires it
     /// of every service of the repository.
     #[serde(default)]

@@ -22,8 +22,7 @@ parameter table and the rows reserved in it. The description below is for the st
   offsets of a machine row's fields; the parameter table and registry rows with the first code and the first block; the 15-word recipe of a parameter row (`[rows] recipe`: 0 to 0x3c copies that word of the template's
   row, 0x100 min, 0x101 max, 0x102 default, 0x103 name, 0x104 short, 0x105 to 0x108 computed words); the knobs of a machine and the slot of knob 0; the page rows with their layout; the builder profile (the machine facts of the
   device file's `[modules]`, `PROFILE_*`); the slot map, the copy of the type reader and the stock list order; the three parameter blocks (owner number, first code, rows, template of a free row) and the four capacity
-  words (`[rows] caps`, keys of `[limits]`). The `[[info]]` names `cap_machine_rows`, `cap_param_rows`, `cap_page_rows` and `cap_send_slots` are the admission's: it reads `cap_<kind>` for each kind of
-  `[capacity.kinds]` in `sdk/sdk.toml`, so the names stay.
+  words (`[rows] caps`, keys of `[limits]`); the core pools report the limits, so no `cap_<kind>` info entry names them.
 
 The effect-registry owner finds its two blocks (the effect knobs and the send knobs) by owner number with `dkrt_svc_rows::block::block`; no image point holds a table for it. The machine selection view is `core/ui`'s (`machine_view`).
 
