@@ -543,9 +543,9 @@ pub fn spawn(config: Config) -> (Handle, thread::JoinHandle<()>) {
     let join = thread::Builder::new()
         .name("digi-controller".into())
         .spawn(move || {
-            let mut actor = Actor::new(receiver, config);
-            actor.working = shared;
-            actor.run();
+            let mut controller = Controller::new(receiver, config);
+            controller.working = shared;
+            controller.run();
         })
         .expect("spawn controller thread");
     (
@@ -839,7 +839,7 @@ fn first_coupled_stock_base(
     Ok(Some(bytes))
 }
 
-struct Actor {
+struct Controller {
     rx: mpsc::Receiver<Command>,
     /// The audio options in force: a loaded card's own ready state replaces the
     /// launch options' until a firmware is loaded without a card.
@@ -1038,7 +1038,7 @@ fn sink_underruns(_runtime: &Runtime) -> Option<u64> {
     None
 }
 
-impl Actor {
+impl Controller {
     fn new(rx: mpsc::Receiver<Command>, config: Config) -> Self {
         Self {
             rx,
@@ -5060,7 +5060,7 @@ fn patched_pair_key(
     ))
 }
 
-impl Actor {
+impl Controller {
     /// A patched MAIN with DSP audio. The ColdFire boots from the patched
     /// bytes with its DSP initialized before ColdFire startup. The ready pair
     /// is cached under `<snapshot root>/<MAIN>-<key>/`.
@@ -5834,7 +5834,7 @@ fn run_card_job(
     })
 }
 
-impl Actor {
+impl Controller {
     fn card_status(&self) -> Value {
         match &self.card_job {
             Some(job) => {
@@ -6520,7 +6520,7 @@ mod pace_tests {
 #[cfg(all(test, feature = "sharc"))]
 mod tests {
     use super::{
-        Actor, AudioOptions, AudioResolver, CfCore, Config, Instant, Job, JobKind, Ordering,
+        Controller, AudioOptions, AudioResolver, CfCore, Config, Instant, Job, JobKind, Ordering,
         boot_cache_applies, json, mpsc, patched_pair_key, require_peer,
     };
 
@@ -6538,11 +6538,11 @@ mod tests {
     #[test]
     fn a_running_job_is_published_as_working() {
         let (_commands, rx) = mpsc::channel();
-        let mut actor = Actor::new(rx, Config::new(None));
-        actor.publish_working();
-        assert!(!actor.working.load(Ordering::Relaxed));
+        let mut controller = Controller::new(rx, Config::new(None));
+        controller.publish_working();
+        assert!(!controller.working.load(Ordering::Relaxed));
         let (reply, _result) = mpsc::channel();
-        actor.job = Some(Job {
+        controller.job = Some(Job {
             kind: JobKind::Steps { end: 1 },
             flash_boot: None,
             reply,
@@ -6551,11 +6551,11 @@ mod tests {
             partial: json!({}),
             label: "step",
         });
-        actor.publish_working();
-        assert!(actor.working.load(Ordering::Relaxed));
-        actor.job = None;
-        actor.publish_working();
-        assert!(!actor.working.load(Ordering::Relaxed));
+        controller.publish_working();
+        assert!(controller.working.load(Ordering::Relaxed));
+        controller.job = None;
+        controller.publish_working();
+        assert!(!controller.working.load(Ordering::Relaxed));
     }
 
     #[test]
@@ -6576,8 +6576,8 @@ mod tests {
         }
     }
 
-    fn actor(config: Config) -> Actor {
-        Actor::new(std::sync::mpsc::channel().1, config)
+    fn controller(config: Config) -> Controller {
+        Controller::new(std::sync::mpsc::channel().1, config)
     }
 
     #[test]
@@ -6586,9 +6586,9 @@ mod tests {
         let resolver: AudioResolver = std::sync::Arc::new(|_| Ok(options("resolved")));
         let mut config = Config::new(Some(options("default")));
         config.audio_resolver = Some(resolver);
-        let image = actor(config).audio_for_base(&sha).map(|a| a.image);
+        let image = controller(config).audio_for_base(&sha).map(|a| a.image);
         assert_eq!(image, Some("resolved".into()));
-        let plain = actor(Config::new(Some(options("default"))));
+        let plain = controller(Config::new(Some(options("default"))));
         assert_eq!(
             plain.audio_for_base(&sha).map(|a| a.image),
             Some("default".into())
@@ -6596,7 +6596,7 @@ mod tests {
         let failing: AudioResolver = std::sync::Arc::new(|_| Err("no".into()));
         let mut config = Config::new(Some(options("default")));
         config.audio_resolver = Some(failing);
-        assert!(actor(config).audio_for_base(&sha).is_none());
+        assert!(controller(config).audio_for_base(&sha).is_none());
     }
 
     #[test]
@@ -6848,7 +6848,7 @@ mod reset_tests {
     #[test]
     fn cold_fire_publishes_a_guest_flash_receipt_only_after_a_successful_boot() {
         let (_commands, rx) = mpsc::channel();
-        let mut controller = Actor::new(rx, Config::new(None));
+        let mut controller = Controller::new(rx, Config::new(None));
         let (reply, _result) = mpsc::channel();
         let flashed = b"flashed image";
         for (image, result, publishes) in [
@@ -6887,7 +6887,7 @@ mod reset_tests {
     #[test]
     fn usb_midi_with_an_epoch_requires_the_same_idle_runtime() {
         let (_commands, rx) = mpsc::channel();
-        let mut controller = Actor::new(rx, Config::new(None));
+        let mut controller = Controller::new(rx, Config::new(None));
         controller.epoch = 4;
         let current = json!({"epoch": 4, "bytes": "f0f7"});
         let stale = json!({"epoch": 3, "bytes": "f0f7"});
@@ -6916,7 +6916,7 @@ mod reset_tests {
     #[test]
     fn job_cancel_ends_a_stepping_job_with_cancelled() {
         let (_commands, rx) = mpsc::channel();
-        let mut controller = Actor::new(rx, Config::new(None));
+        let mut controller = Controller::new(rx, Config::new(None));
         let (reply, result) = mpsc::channel();
         controller
             .start_job(JobKind::Steps { end: 100 }, &reply, None, json!({}), "step")
@@ -6932,7 +6932,7 @@ mod reset_tests {
     fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache() {
         // These controller transitions do not execute guest instructions.
         let (_commands, rx) = mpsc::channel();
-        let mut controller = Actor::new(rx, Config::new(None));
+        let mut controller = Controller::new(rx, Config::new(None));
         let (reply, result) = mpsc::channel();
         controller
             .start_job(JobKind::Steps { end: 100 }, &reply, None, json!({}), "step")
@@ -7005,19 +7005,19 @@ mod reset_tests {
             let mut config = Config::new(None);
             config.run_dir = dir.clone();
             let (_tx, rx) = mpsc::channel();
-            let mut actor = Actor::new(rx, config);
+            let mut controller = Controller::new(rx, config);
             let cache = dir
                 .join("patched")
                 .join(format!("{}.snap", new.main_sha256().unwrap()));
             std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
             std::fs::write(&cache, b"initial cache must remain untouched").unwrap();
-            actor.reset_overlay = Some(overlay.clone());
-            actor.reset_ram = Some(ram.clone());
+            controller.reset_overlay = Some(overlay.clone());
+            controller.reset_ram = Some(ram.clone());
             let (reply, result) = mpsc::channel();
             let mut report = json!({});
-            actor.reset_ram = Some(vec![0; 3]);
+            controller.reset_ram = Some(vec![0; 3]);
             assert!(
-                actor
+                controller
                     .load_patched(
                         bytes.clone(),
                         None,
@@ -7032,18 +7032,18 @@ mod reset_tests {
                     .is_err()
             );
             assert_eq!(
-                actor.reset_overlay.as_ref(),
+                controller.reset_overlay.as_ref(),
                 Some(&overlay),
                 "failed construction keeps captured card state"
             );
             assert_eq!(
-                actor.reset_ram.as_deref(),
+                controller.reset_ram.as_deref(),
                 Some(&[0; 3][..]),
                 "failed construction keeps captured RAM"
             );
-            actor.reset_ram = Some(ram.clone());
+            controller.reset_ram = Some(ram.clone());
             assert!(
-                actor
+                controller
                     .load_patched(
                         bytes.clone(),
                         None,
@@ -7057,7 +7057,7 @@ mod reset_tests {
                     )
                     .unwrap()
             );
-            let runtime = actor.runtime.as_mut().unwrap();
+            let runtime = controller.runtime.as_mut().unwrap();
             assert_eq!(
                 runtime.elapsed_instructions(),
                 0,
@@ -7075,50 +7075,50 @@ mod reset_tests {
             );
             assert!(
                 matches!(
-                    actor.job.as_ref().unwrap().kind,
+                    controller.job.as_ref().unwrap().kind,
                     JobKind::Boot { cache: None, .. }
                 ),
                 "reset must not write the cache when ready"
             );
-            assert!(actor.reset_overlay.is_none() && actor.reset_ram.is_none());
+            assert!(controller.reset_overlay.is_none() && controller.reset_ram.is_none());
             assert_eq!(
                 std::fs::read(&cache).unwrap(),
                 b"initial cache must remain untouched"
             );
-            actor.job = None;
-            actor.mode = Mode::Paused;
-            actor.soft_reset();
+            controller.job = None;
+            controller.mode = Mode::Paused;
+            controller.soft_reset();
             assert!(
-                actor.mode == Mode::Free,
+                controller.mode == Mode::Free,
                 "guest reset resumes free running after the boot job"
             );
-            let runtime = actor.runtime.as_mut().unwrap();
+            let runtime = controller.runtime.as_mut().unwrap();
             assert_eq!(runtime.elapsed_instructions(), 0);
             assert_eq!(runtime.peek_ram(base, size), ram);
             assert_eq!(runtime.card_overlay(), overlay);
             assert!(matches!(
-                actor.job.as_ref().unwrap().kind,
+                controller.job.as_ref().unwrap().kind,
                 JobKind::Boot { cache: None, .. }
             ));
-            actor.boot_resets = 7;
-            actor.reset_pending = true;
-            actor.handle_reset();
-            assert_eq!(actor.boot_resets, 8, "the eighth reset still starts a boot");
-            assert!(actor.job.is_some() && !actor.reset_pending);
-            assert_eq!(actor.runtime.as_ref().unwrap().elapsed_instructions(), 0);
-            actor.job.as_mut().unwrap().reply = reply.clone();
-            actor.loaded.as_mut().unwrap().card = Some(dir.join("missing-card.img"));
-            actor.soft_reset();
+            controller.boot_resets = 7;
+            controller.reset_pending = true;
+            controller.handle_reset();
+            assert_eq!(controller.boot_resets, 8, "the eighth reset still starts a boot");
+            assert!(controller.job.is_some() && !controller.reset_pending);
+            assert_eq!(controller.runtime.as_ref().unwrap().elapsed_instructions(), 0);
+            controller.job.as_mut().unwrap().reply = reply.clone();
+            controller.loaded.as_mut().unwrap().card = Some(dir.join("missing-card.img"));
+            controller.soft_reset();
             assert!(
                 result.try_recv().unwrap().is_err(),
                 "terminal reset failure replies to the original boot caller"
             );
             assert!(
-                actor.reset_overlay.is_none() && actor.reset_ram.is_none(),
+                controller.reset_overlay.is_none() && controller.reset_ram.is_none(),
                 "terminal reset state cannot leak into a new load"
             );
-            actor.job = None;
-            actor
+            controller.job = None;
+            controller
                 .load_patched(
                     bytes,
                     None,
@@ -7132,14 +7132,14 @@ mod reset_tests {
                 )
                 .unwrap();
             assert!(
-                matches!(&actor.job.as_ref().unwrap().kind, JobKind::Boot { cache: Some(path), .. } if path == &cache),
+                matches!(&controller.job.as_ref().unwrap().kind, JobKind::Boot { cache: Some(path), .. } if path == &cache),
                 "ordinary initial cold boots still save the MAIN cache"
             );
             assert_eq!(
-                actor.boot_resets, 0,
+                controller.boot_resets, 0,
                 "independent loads start a fresh reset sequence"
             );
-            let runtime = actor.runtime.as_mut().unwrap();
+            let runtime = controller.runtime.as_mut().unwrap();
             assert!(
                 runtime.card_overlay().is_empty(),
                 "fresh default card has none of the failed reset's writes"
@@ -7175,24 +7175,24 @@ mod framebuffer_tests {
     #[test]
     fn a_rejected_load_keeps_the_dsp_choice() {
         let (_commands, rx) = mpsc::channel();
-        let mut actor = Actor::new(rx, Config::new(None));
+        let mut controller = Controller::new(rx, Config::new(None));
         let (reply, _answers) = mpsc::channel();
-        let before = actor.dsp;
+        let before = controller.dsp;
         let params = json!({"replace": true, "dsp": !before});
-        let e = actor
+        let e = controller
             .firmware_load(&Params(&params), b"not firmware".to_vec(), &reply)
             .unwrap_err();
         assert_eq!(e.code, code::FIRMWARE_REJECTED);
-        assert_eq!(actor.dsp, before);
+        assert_eq!(controller.dsp, before);
     }
 
     #[test]
     fn source_is_validated_before_runtime_access_with_current_as_default() {
         let (_commands, rx) = mpsc::channel();
-        let mut actor = Actor::new(rx, Config::new(None));
+        let mut controller = Controller::new(rx, Config::new(None));
         for params in [json!({"source":"history"}), json!({"source":true})] {
             assert_eq!(
-                actor.rpc_framebuffer(&Params(&params)).unwrap_err().code,
+                controller.rpc_framebuffer(&Params(&params)).unwrap_err().code,
                 code::BAD_PARAMS
             );
         }
@@ -7202,7 +7202,7 @@ mod framebuffer_tests {
             json!({"source":"intro"}),
         ] {
             assert_ne!(
-                actor.rpc_framebuffer(&Params(&params)).unwrap_err().code,
+                controller.rpc_framebuffer(&Params(&params)).unwrap_err().code,
                 code::BAD_PARAMS
             );
         }
@@ -7216,7 +7216,7 @@ mod ddr_monitor_tests {
     #[test]
     fn ddr_monitor_bad_params_are_rejected_before_runtime_access() {
         let (_commands, rx) = mpsc::channel();
-        let mut actor = Actor::new(rx, Config::new(None));
+        let mut controller = Controller::new(rx, Config::new(None));
         for params in [
             json!({"action":"unknown"}),
             json!({"action":3}),
@@ -7227,7 +7227,7 @@ mod ddr_monitor_tests {
             json!({"action":"arm","start":0x80000000u64,"end":0xa0000001u64}),
         ] {
             assert_eq!(
-                actor
+                controller
                     .rpc_dsp_ddr_monitor(&Params(&params))
                     .unwrap_err()
                     .code,
@@ -7243,7 +7243,7 @@ mod ddr_monitor_tests {
             json!({"action":"arm","start":0x80000000u64,"end":0xa0000000u64}),
         ] {
             assert_ne!(
-                actor
+                controller
                     .rpc_dsp_ddr_monitor(&Params(&params))
                     .unwrap_err()
                     .code,
