@@ -1,5 +1,6 @@
 //! The ledger's verdict before anything is taken down: a reload and a live check refuse a shortage and touch nothing (docs/plans/extensibility.md section 7).
 use super::*;
+use crate::package::refusal_detail::*;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::plan::{CORE, POOL_ARENA};
 use dkrt_fit::ledger::{Owner, PoolKey};
@@ -108,6 +109,8 @@ fn a_live_check_predicts_the_shortage_the_load_would_meet() {
         let record = arena_used(&mut rt) - limit / 2;
         c(&mut l, free + 1);
         assert_eq!(rt.live_check_load(2, PATH_C.as_ptr()), E_PLAN_FIT);
+        let d = l.take_refusal();
+        assert_eq!(d.rule(), RULE_POOL_SHORT, "the detail says a pool is short");
         assert_eq!(
             (l.table_len[2], l.accepted[2], st().modules[2].used),
             (0, false, 0),

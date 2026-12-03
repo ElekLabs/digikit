@@ -44,6 +44,9 @@ impl Ops for HostOps<'_> {
             self.l.reload_check(rec, path)
         }
     }
+    unsafe fn refusal_detail(&mut self) -> u32 {
+        self.l.take_refusal().word()
+    }
     fn phase(&mut self, owner: u8) {
         RealOps.phase(owner)
     }

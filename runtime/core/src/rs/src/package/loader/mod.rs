@@ -4,8 +4,10 @@ use crate::package::admission::Admission;
 use crate::package::boot_idx;
 use crate::package::dsp;
 use crate::package::handlers::{services, ServiceTable};
+use crate::package::refusal_detail::RefusalDetail;
 use crate::package::resident::platform::TablePlatform;
 use crate::package::resident::state::st;
+use core::cell::Cell;
 use core::ptr::addr_of_mut;
 use discover::Found;
 use dkheader::PackageHeader;
@@ -95,7 +97,7 @@ use dkrt_abi::image::{self, in_file};
 pub use images::{Block, Images, RealImages, Staged};
 pub(crate) use images::{DeviceImages, DEVICE_IMAGES};
 pub(crate) use live::live_indices;
-pub use live::{live_check_load, reload_check, retire_index};
+pub use live::{live_check_load, reload_check, retire_index, take_refusal};
 pub(crate) use plan::live_settle_ctx;
 use plan::settle_ctx;
 #[cfg(test)]
@@ -222,6 +224,8 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     /// The providers the boot tried and refused (the admission, or the manager's bring-up): the live check does not count them. A provider that is only not up (nothing needed it, or
     /// the manager took it down when its last consumer went) is not here: a live load brings it up again.
     unusable: [bool; PROVIDER_MAX],
+    /// Why the last live check refused, for the log (`RefusalDetail`); `take_refusal` reads it and clears it.
+    refusal: Cell<RefusalDetail>,
     /// The table copy of each provider record (`role.rs`).
     provs: [ProvRec; PROVIDER_MAX],
     /// The functions the loaded providers offer by name; an import that the runtime's table lacks resolves here.
@@ -380,6 +384,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             last_name: [0; LOG_NAME],
             last_hash: 0,
             unusable: [false; PROVIDER_MAX],
+            refusal: Cell::new(RefusalDetail::NONE),
             provs: [ProvRec::EMPTY; PROVIDER_MAX],
             exports: Exports::new(),
             installer: Installer::new(),

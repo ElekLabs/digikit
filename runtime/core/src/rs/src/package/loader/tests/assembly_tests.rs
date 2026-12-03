@@ -31,6 +31,7 @@ use std::vec::Vec;
 mod block_clock;
 mod lfo_closure_reload;
 mod lifecycle_events;
+mod live_dsp_owner;
 mod payloads;
 mod platform_tables;
 mod processor;

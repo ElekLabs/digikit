@@ -13,6 +13,8 @@ pub(super) struct Checked {
     pub(super) reg_size: u32,
     pub(super) keys: crate::package::collect::KeysCopy,
     pub(super) dsp_size: u32,
+    /// The DSP section's entries were refused for want of an owner (`E_MISSING`: a service that owns voices or effects is not up). The place step checks again with the services up.
+    pub(super) dsp_unowned: bool,
     pub(super) processor: Option<processor::Section>,
     pub(super) job: dsp::Job,
 }
@@ -49,6 +51,7 @@ impl Checked {
             reg_size: 0,
             keys: crate::package::collect::KeysCopy::empty(),
             dsp_size: 0,
+            dsp_unowned: false,
             processor: None,
             job: dsp::Job::empty(),
         }
@@ -319,6 +322,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if dsp_size != 0 {
             let r = dsp::check(f, dsp_off, dsp_size, size, &mut c.job);
             if r != OK {
+                c.dsp_unowned = r == E_MISSING;
                 return r;
             }
             let (v, stride) = (c.job.voices, c.job.vstride as usize);

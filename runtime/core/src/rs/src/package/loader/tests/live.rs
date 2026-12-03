@@ -1,5 +1,6 @@
 //! A reload and a live load: the checks over the live set, the teardown and the load into the old record.
 use super::*;
+use crate::package::refusal_detail::*;
 
 #[test]
 fn a_reload_check_accepts_a_file_that_keeps_the_keys_and_changes_nothing() {
@@ -644,6 +645,20 @@ fn a_live_check_answers_e_missing_for_a_service_nobody_provides_before_it_looks_
             E_MISSING,
             "the plan answers before the imports are resolved"
         );
+        assert_eq!(
+            l.take_refusal(),
+            RefusalDetail::need(
+                RULE_NEED_UNMET,
+                dkrt_abi::package::PackageId(1),
+                name_hash("no-such-service")
+            ),
+            "the detail names the package with the need and the service"
+        );
+        assert_eq!(
+            l.take_refusal(),
+            RefusalDetail::NONE,
+            "reading it clears it"
+        );
         // the same file with no unmet need is refused by its import, as a load refuses it
         l.m.files.insert(
             PATH_C[..PATH_C.len() - 1].to_vec(),
@@ -722,6 +737,7 @@ fn a_live_check_answers_e_missing_when_the_card_has_no_such_service_and_a_servic
         l.m.files.remove(&SVC_PATH.to_vec());
         assert_eq!(l.live_check_load(1, PATH_B.as_ptr()), E_MISSING);
         assert_eq!(l.found.n, 0);
+        assert_eq!(l.take_refusal().rule(), RULE_NEED_UNMET);
         // a service that fails when it comes up (its hook site is not stock) refuses the module with the service's own code
         let mut l = card_without_the_service();
         let mut rt = boot_selection(&mut l, &[PATH]);
@@ -799,6 +815,7 @@ fn a_live_load_refuses_a_service_that_registers_the_settings_overlay_and_keeps_t
         );
         l.m.files.insert(SVC_PATH.to_vec(), f);
         assert_eq!(l.live_check_load(1, PATH_B.as_ptr()), E_BOOT_ONLY);
+        assert_eq!(l.take_refusal().rule(), RULE_BOOT_ONLY);
         assert_eq!(
             records::module(MAX_MODULES).used,
             0,

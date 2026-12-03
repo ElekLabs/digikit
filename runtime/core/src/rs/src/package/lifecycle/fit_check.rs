@@ -1,7 +1,8 @@
 //! The ledger's verdict on a module's reload or load before anything is taken down (docs/plans/extensibility.md section 7).
-use super::codes::{after_restore, code_of};
+use super::codes::{after_restore, code_of, detail_of};
 use super::rt::Rt;
 use crate::package::loader::{Images, Registry};
+use crate::package::refusal_detail::*;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_sdk::OK;
@@ -46,7 +47,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let l = self.loader();
         let lent = match l.lend_table(table, path) {
             Ok(lent) => lent,
-            Err(code) => return code,
+            Err(code) => {
+                l.note_refusal(RefusalDetail::new(RULE_FILE, id.0, code as u32));
+                return code;
+            }
         };
         m.manifest_mut().reread(SEL_MAX);
         let out = if let Err(e) = m.refresh_graph() {
@@ -60,7 +64,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         m.manifest_mut().reread(SEL_MAX);
         let verdict = match out {
             Ok(()) => OK,
-            Err(e) => code_of(&e),
+            Err(e) => {
+                l.note_refusal(detail_of(&e));
+                code_of(&e)
+            }
         };
         after_restore(verdict, m.refresh_graph())
     }

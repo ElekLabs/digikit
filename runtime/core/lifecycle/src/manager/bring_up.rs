@@ -21,7 +21,8 @@ pub(super) struct Request<'a> {
     pub(super) roots: &'a [PackageId],
     pub(super) pin: bool,
     pub(super) stop_on_failure: bool,
-    /// A boot or a reload: the host plans what the services keep once every service has been tried ([`PackageCode::services_up`]).
+    /// A boot or a reload: the host plans what the services keep once every service has been tried ([`PackageCode::services_up`]), even when none came up. A load asks
+    /// only when it brought a service up: that service has no number for the keys of the packages already live, or of the module that loads.
     pub(super) numbering: bool,
 }
 
@@ -154,11 +155,13 @@ where
         let admitted = self.admit_order(order, &mut report.refused);
         let kept = self.plan_fit(&admitted, request.roots, &[], &mut report.refused);
         let mut started = Steps::new();
-        let mut services_done = !request.numbering;
+        let mut services_done = false;
         for (k, &p) in kept.as_slice().iter().enumerate() {
             if !services_done && !self.graph.node(p).is_some_and(|n| n.provides().is_some()) {
                 services_done = true;
-                self.host.services_up(&self.graph, &self.live);
+                if request.numbering || !started.is_empty() {
+                    self.host.services_up(&self.graph, &self.live);
+                }
             }
             if let Some(service) = refused_need(&self.graph, p, &report.refused) {
                 report.refused.push(
@@ -200,7 +203,7 @@ where
                 }
             }
         }
-        if !services_done {
+        if !services_done && (request.numbering || !started.is_empty()) {
             self.host.services_up(&self.graph, &self.live);
         }
         if request.pin {
