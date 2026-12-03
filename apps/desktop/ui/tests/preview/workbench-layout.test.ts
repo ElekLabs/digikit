@@ -180,7 +180,8 @@ describe('side panes', () => {
         "document.querySelector('.sidebar [aria-current=page]')?.getAttribute('aria-label') ?? null",
       );
     // The sidebar's width eases; a click aimed at a moving arrow misses it, so a click waits until the width stops changing.
-    const sidebarAt = (width: number) => `document.querySelector('.sidebar').getBoundingClientRect().width === ${width}`;
+    const sidebarAt = (width: number) =>
+      `document.querySelector('.sidebar').getBoundingClientRect().width === ${width}`;
     const inspector = () =>
       p.eval<string | null>(
         "document.querySelector('.side-fold[aria-label$=\"inspector\"]')?.getAttribute('aria-expanded') ?? null",
