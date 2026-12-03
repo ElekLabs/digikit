@@ -1,11 +1,15 @@
 //! What `init` declared of the machines: the collected machines, pages and parameters (`Build`).
 use dkrt_sdk::*;
-use dkrt_svc_rows::builder::{fail, find, put_text, room, Gate};
+use dkrt_svc_rows::builder::{fail, find, put_text, Gate};
 
-/// The most machines, pages and records (machines, pages, parameters and click actions together) of one module.
+/// The most machines, pages and parameters of one module: the device's own pools (`[limits.max]` machine_rows, machine_pages and param_rows), as the collection's arrays. A module
+/// has no bound of its own: a call past a pool is the module declaring more than any device has rows for (`E_DECL_FULL`), and what it uses is checked against its `[uses]`
+/// counts and the free rows at the commit. A click action belongs to a parameter, so the parameters bound the actions too.
 pub const MAX_M: usize = limits::MACHINE_ROWS;
 pub const MAX_PG: usize = limits::MACHINE_PAGES;
-pub const MAX_PA: usize = dkheader::MAX_RECORDS as usize;
+pub const MAX_PA: usize = limits::PARAM_ROWS;
+// the lowering's plan indexes the parameters with a byte
+const _: () = assert!(MAX_PA <= u8::MAX as usize);
 pub(super) const TEXT: usize = 24;
 pub(super) const KNOBS: usize = limits::PAGE_KNOBS;
 pub(super) const KNOB_PARAM: u32 = 0x8000_0000;
@@ -89,7 +93,6 @@ pub struct Build {
     pub np: usize,
     pub params: [CParam; MAX_PA],
     pub nparam: usize,
-    records: usize,
     /// Whose `init` is open, and the placeholder handle of a refused call (a handle is the address of an element of the collection, so the placeholder is none).
     pub(super) gate: Gate,
 }
@@ -104,7 +107,6 @@ impl Build {
             np: 0,
             params: [P0; MAX_PA],
             nparam: 0,
-            records: 0,
             gate: Gate::new(),
         }
     }
@@ -119,22 +121,12 @@ impl Build {
         self.nm + self.np + self.nparam == 0
     }
 
-    /// The records of the collection so far (machines, pages, parameters, click actions).
-    pub fn records(&self) -> usize {
-        self.records
-    }
-
     fn fail(&mut self, e: i32) {
         fail(&mut self.err, e);
     }
 
-    /// One more record of the bounded collection; false (error kept) when full.
-    fn room(&mut self) -> bool {
-        room(&mut self.err, &mut self.records, MAX_PA)
-    }
-
     pub fn add_machine(&mut self, index: u32, name: *const u8, short: *const u8) -> *mut u8 {
-        if self.nm >= MAX_M || !self.room() {
+        if self.nm >= MAX_M {
             self.fail(E_DECL_FULL);
             return self.placeholder();
         }
@@ -157,7 +149,7 @@ impl Build {
             Some(i) => i,
             None => return self.placeholder(),
         };
-        if self.np >= MAX_PG || !self.room() {
+        if self.np >= MAX_PG {
             self.fail(E_DECL_FULL);
             return self.placeholder();
         }
@@ -192,7 +184,7 @@ impl Build {
                 return self.placeholder();
             }
         };
-        if self.nparam >= MAX_PA || !self.room() {
+        if self.nparam >= MAX_PA {
             self.fail(E_DECL_FULL);
             return self.placeholder();
         }
@@ -239,9 +231,6 @@ impl Build {
     pub fn param_on_click(&mut self, h: *mut u8, f: u32, arg: u32) {
         match find(&self.params, h) {
             Some(i) => {
-                if self.params[i].click == 0 && f != 0 && !self.room() {
-                    return;
-                }
                 self.params[i].click = f;
                 self.params[i].click_arg = arg;
             }

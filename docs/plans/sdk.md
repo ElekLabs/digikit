@@ -396,7 +396,7 @@ header: reserve copies the DSP image into its own arena block and fills the voic
 
 The `.dkm` header stays 0xa0 bytes. The pair at 0x90 and 0x94 is `table_off` and `table_size`. They point to the header table, a versioned, tagged table (R7; layout in `packages/dkheader/src/keys.rs` and `sdk/sdk.toml` `[limits.format]`): magic `DKTB`, version, then entries in tag order, each `u16 tag, u16 count, u32 payload bytes, payload`. NEEDS lists the services the linked imports name with the newest `since` of each and whether the need is hard; USES lists `(resource id, count)` for the `[uses]` counts and `record_bytes`; KEYS lists `(kind, n, keys)` for the machine keys, the effect ids and the keys of `[[record]]` entries; KINDS, SLOTS, HOOKS, EXPORTS and RESOURCES are the entries of a service module (R12). All fields are big-endian, like the rest of the header. `dkheader::needs_of` and the device menu read USES from the table; `needs_of` adds the arena block of `record_bytes` (rounded to 16, plus the 16-byte block header, as `arena::alloc` takes it) to `ARENA`. Every `.dkm` has a table (a module that needs and keeps nothing has the 8-byte head); a file with no table or another magic is the format of runtime 0.7 and the loader refuses it with `E_CONTRACT`. The packer writes at least 0.8.0 as the version the module needs. The version is the runtime 0.8.0.
 
-The runtime collects the builder calls during `init`, in the module's arena share, bounded by `MAX_RECORDS` (32) and by the size of the `Collect` block, `collect_bytes` (7206 in `sdk.toml` `[limits.format]`, asserted at compile time in `collect.rs`). A shot-like
+The runtime collects the builder calls during `init`, in the module's arena share, bounded by the device's pools (no count of records; `max_records` was removed) and by the size of the `Collect` block, `collect_bytes` (7206 in `sdk.toml` `[limits.format]`, asserted at compile time in `collect.rs`). A shot-like
 machine needs about 10 records, the other modules 3 to 7. The collection is refused with `E_DECL_ID` (-27: an index outside the keys table), `E_DECL_USES` (-28: more rows than `[uses]` says) or `E_DECL_FULL` (-74: more calls than the limits allow). When `init` returns `DK_OK`:
 
 1. Check the collection (device limits, `[uses]`, the keys in the header; a repeated key or effect id is refused by the planner before the load: `E_PLAN_KEY`), lower it to records and check the records with the `registry::check` rules.
@@ -621,7 +621,7 @@ Work packages, in this order:
 
 - **A. Interfaces first.** Sections 5, 6 and 10 of this text, the `sdk.toml` entries for the builder calls and callback types, and the
   header layout (the keys table of 6.3). B to D start only after A is merged into the lane.
-- **B. Runtime commit path.** Collect builder calls during `init` in the module's arena share (`MAX_RECORDS` stays 32); commit as in
+- **B. Runtime commit path.** Collect builder calls during `init` in the module's arena share (no record bound of its own: the device's pools); commit as in
   6.3, with DSP check and reserve unchanged before `init`; refuse a duplicate FX id across loaded modules. After F the runtime loads
   only files with a keys table, and a module is refused when the runtime version it needs has another major or minor, or a higher patch
   (runtime 0.7.0).
@@ -639,7 +639,7 @@ Work packages, in this order:
   `sdk/patched-in/include`, which patchkit adds to the include path of patched-in (not `dynamic`) modules only; a follow-up deletes the
   patched-in content path.
 - Check: every module's and fixture's device tests on both devices; SHARC golden hashes and PCM pins unchanged; refusal cases for "more
-  than `[uses]`", "unknown machine id", "missing DSP entry symbol", "duplicate FX id" and "no free row". `MAX_RECORDS` check: no module
+  than `[uses]`", "unknown machine id", "missing DSP entry symbol", "duplicate FX id" and "no free row". Record bound: removed; no module
   collects more than 32 records (the largest, `shot`, about 10: 1 machine, 5 params, 1 page, 1 click action, 2 canvas pages); the
   runtime refuses a module that overflows it, and a refusal test covers that case.
 - Size: about 4 agent days. Risk: medium, because it changes the boot path; lower than first planned, because DSP binding stays

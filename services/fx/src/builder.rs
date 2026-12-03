@@ -17,13 +17,15 @@ use dkrt_abi::provider::Status;
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
 use dkrt_abi::MAX_MODULES;
 use dkrt_sdk::*;
-use dkrt_svc_rows::builder::{fail, find, len_of, put_text, room, Gate};
+use dkrt_svc_rows::builder::{fail, find, len_of, put_text, Gate};
 
-const MAX_PA: usize = dkheader::MAX_RECORDS as usize;
 const TEXT: usize = 24;
 /// The characters of an effect's short name (the tab label of its page record).
 const FX_SHORT: usize = 3;
 pub const FX_KNOBS: usize = 7;
+/// The most parameters of one module: every effect of a chain with a full page (`MAX_FX` effects, `FX_KNOBS` knobs each). A module has no count of records of its own; a call past
+/// this is the module declaring more than any device has slots for (`E_DECL_FULL`).
+const MAX_PA: usize = MAX_FX * FX_KNOBS;
 pub const ROUTE_MASTER: u32 = dkheader::page::DK_ROUTE_MASTER;
 pub const ROUTE_SEND: u32 = dkheader::page::DK_ROUTE_SEND;
 /// `DK_BIPOLAR` of the display kind of `dk_fx_page_add_param` (`DK_PERCENT` is 1).
@@ -95,7 +97,6 @@ pub struct Build {
     pub np: usize,
     pub params: [CParam; MAX_PA],
     pub nparam: usize,
-    records: usize,
 }
 
 impl Build {
@@ -108,7 +109,6 @@ impl Build {
             np: 0,
             params: [P0; MAX_PA],
             nparam: 0,
-            records: 0,
         }
     }
 
@@ -121,11 +121,6 @@ impl Build {
         fail(&mut self.err, e);
     }
 
-    /// One more record of the bounded collection; false (error kept) when full.
-    fn room(&mut self) -> bool {
-        room(&mut self.err, &mut self.records, MAX_PA)
-    }
-
     pub fn add_fx(
         &mut self,
         gate: &Gate,
@@ -133,7 +128,7 @@ impl Build {
         name: *const u8,
         short: *const u8,
     ) -> *mut u8 {
-        if self.nf >= MAX_FX || !self.room() {
+        if self.nf >= MAX_FX {
             self.fail(E_DECL_FULL);
             return gate.placeholder();
         }
@@ -165,7 +160,7 @@ impl Build {
             Some(i) => i,
             None => return gate.placeholder(),
         };
-        if self.np >= MAX_FX || !self.room() {
+        if self.np >= MAX_FX {
             self.fail(E_DECL_FULL);
             return gate.placeholder();
         }
@@ -213,7 +208,7 @@ impl Build {
                 return gate.placeholder();
             }
         };
-        if self.nparam >= MAX_PA || !self.room() {
+        if self.nparam >= MAX_PA {
             self.fail(E_DECL_FULL);
             return gate.placeholder();
         }

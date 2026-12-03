@@ -11,7 +11,7 @@ use crate::{
     table::{tag, valid_tag, ENTRY_HEAD, HEAD, MAGIC, VERSION},
     table_size,
     uses::USE_BYTES,
-    Claim, Group, HeaderError, PackageHeader, Table, MAX_RECORDS,
+    Claim, Group, HeaderError, PackageHeader, Table,
 };
 
 fn put32(out: &mut [u8], at: &mut usize, v: u32) {
@@ -28,11 +28,10 @@ fn put_group(out: &mut [u8], at: &mut usize, service: u32, kind: u32, keys: &[u3
     }
 }
 
-/// Writes the table (version 4, always) to `out` and returns its size. A key group is checked against `MAX_RECORDS`, a bind item against `BIND_STOCK_MAX`,
+/// Writes the table (version 4, always) to `out` and returns its size. A bind item against `BIND_STOCK_MAX`,
 /// a resource against the values its fields may have and a label against its characters.
 pub fn write_table(t: &Table, out: &mut [u8]) -> Result<usize, HeaderError> {
-    if t.groups.iter().any(|g| g.keys.len() > MAX_RECORDS as usize)
-        || t.bind.iter().any(|b| b.stock.len() > BIND_STOCK_MAX)
+    if t.bind.iter().any(|b| b.stock.len() > BIND_STOCK_MAX)
         || t.resources.iter().any(|r| !resource_ok(r))
         || t.labels.iter().any(|l| !label_ok(&l.text))
     {

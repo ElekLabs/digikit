@@ -133,7 +133,7 @@ The SHOT machine (`modules/machine/digikit/shot`) uses most of the surface: a kn
 
 ### The calls collect; the commit decides
 
-During `init` the calls only record. The machine calls (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, ...) are exports of `machines.dks` and the effect calls (`dk_fx_add`, ...) exports of `fx.dks`: each service keeps its own collection in its state, bounded by `max_records` (32). `dk_record_add` and the service declarations record into one `Collect` block in the arena, bounded by the size `collect_bytes` (1618, checked at compile time against the ColdFire layout).
+During `init` the calls only record. The machine calls (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, ...) are exports of `machines.dks` and the effect calls (`dk_fx_add`, ...) exports of `fx.dks`: each service keeps its own collection in its state, bounded by the device's pools (machine rows, page rows, parameter rows, effect slots) and not by a count of records: a module may fill every pool, and a call past a pool is refused (`E_DECL_FULL`) at the commit. `dk_record_add` and the service declarations record into one `Collect` block in the arena, bounded by the size `collect_bytes` (1618, checked at compile time against the ColdFire layout).
 
 A call never fails on its own. On overflow, a bad argument, a call outside `init` or a handle that is not ours, it returns a placeholder handle. The first error is kept. The setters ignore a placeholder. The error is reported when `init` returns.
 

@@ -619,7 +619,7 @@
   "services/machines/src/info.rs": 6,
   "services/machines/src/slots/tests.rs": 1,
   "services/machines/tests/assign.rs": 13,
-  "services/machines/tests/build.rs": 51,
+  "services/machines/tests/build.rs": 44,
   "services/machines/tests/contract.rs": 40,
   "services/machines/tests/guard.rs": 1,
   "services/machines/tests/records.rs": 2,
