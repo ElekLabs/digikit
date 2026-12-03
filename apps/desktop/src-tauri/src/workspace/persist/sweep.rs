@@ -4,6 +4,7 @@
 use crate::workspace::{
     blob::{Blob, Writer, is_temporary},
     document::LEGACY_MANIFEST,
+    dsp::hex_digest,
     location::{LEGACY_BASE, Location},
 };
 use std::{
@@ -42,7 +43,9 @@ pub(super) fn sweep(
         ("attachments", |_| true),
     ];
     for (folder, ours) in folders {
-        let dir = location.root().join(folder);
+        let Some(dir) = plain_folder(location.root(), folder) else {
+            continue;
+        };
         let Ok(entries) = fs::read_dir(&dir) else {
             continue;
         };
@@ -55,10 +58,13 @@ pub(super) fn sweep(
             }
         }
     }
-    if let Ok(entries) = fs::read_dir(location.root().join("dsp")) {
+    if let Some(dir) = plain_folder(location.root(), "dsp")
+        && let Ok(entries) = fs::read_dir(dir)
+    {
         for entry in entries.flatten() {
             let path = entry.path();
-            if !keep.contains(&path) && old(&path) {
+            let report = hex_digest(&entry.file_name().to_string_lossy());
+            if report && !keep.contains(&path) && old(&path) {
                 doomed.push(path);
             }
         }
@@ -81,4 +87,21 @@ pub(super) fn sweep(
         writer.remove(&path)?;
     }
     Ok(())
+}
+
+/// `root/folder` when no part of it below the root is a symbolic link: a link could lead the sweep out of the location. A link is logged and
+/// the folder is left alone.
+fn plain_folder(root: &Path, folder: &str) -> Option<PathBuf> {
+    let mut at = root.to_path_buf();
+    for part in folder.split('/').filter(|p| !p.is_empty()) {
+        at.push(part);
+        if fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
+            eprintln!(
+                "workspace: not sweeping {}: it is a symbolic link",
+                at.display()
+            );
+            return None;
+        }
+    }
+    Some(at)
 }

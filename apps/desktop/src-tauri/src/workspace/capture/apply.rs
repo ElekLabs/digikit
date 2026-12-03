@@ -12,7 +12,7 @@ impl Capture {
         fw.pin(self.image.clone(), runtime, self.dsp_enabled);
         emulator.set_checkpoint(self.overlay.as_ref().map(|o| o.sha256.clone()));
         if let Some(s) = &self.snapshot {
-            emulator.keep_resume(s.token.clone(), s.main.clone(), s.core.clone());
+            emulator.keep_resume(s.token.clone(), s.main.clone(), s.core.clone(), s.taken_ms);
         }
         Ok(())
     }

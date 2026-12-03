@@ -2,7 +2,7 @@
 use super::document::{Emulator, Resume};
 use std::{
     path::PathBuf,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 /// What the controller's `checkpoint` answers for the pair it saved: the token, the MAIN and core it was saved on, and the store folder
@@ -74,15 +74,14 @@ impl Deadline {
 
 impl Emulator {
     /// The checkpoint of the running pair belongs to this document's card overlay now.
-    pub(super) fn keep_resume(&mut self, token: String, main: String, core: String) {
+    /// `taken_ms` is when the capture was made (ms since the epoch), not when it is written.
+    pub(super) fn keep_resume(&mut self, token: String, main: String, core: String, taken_ms: u64) {
         self.set_resume(Some(Resume::new(
             self.overlay_name(),
             token,
             main,
             core,
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |d| d.as_millis() as u64),
+            taken_ms,
         )));
     }
 }

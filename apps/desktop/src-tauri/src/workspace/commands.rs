@@ -4,14 +4,14 @@
 use super::{
     add_emulator::add_emulator,
     attach::attach,
-    bundle::{Followed, OpenWorkspace, WorkingCard, digest, open, read, refollow},
+    bundle::{Followed, OpenWorkspace, WorkingCard, digest, open_at, read, refollow},
     create::{Create, create, create_hardware},
     document::{Attachment, Document, Emulator, LEGACY_MANIFEST, MANIFEST, TargetKind, problem},
     dsp,
     location::Location,
     mount::{Mounted, ResumePair, mount},
     resume::QUIT_PATIENCE,
-    save::{Save, save},
+    save::{Save, quit_save, save},
     save_as::{SaveAs, save_as},
     unsaved::{Unsaved, create_unsaved, create_unsaved_hardware},
     working::{self, Places},
@@ -57,6 +57,24 @@ pub(crate) struct Mounts(Mutex<Vec<TempDir>>);
 pub(crate) struct Tracked(Mutex<Option<(Document, PathBuf)>>);
 
 impl Tracked {
+    /// Hold `document` (at `root`), or nothing.
+    fn hold(&self, held: Option<(Document, PathBuf)>) -> Result<(), String> {
+        *self.0.lock().map_err(problem)? = held;
+        Ok(())
+    }
+
+    /// Forget the document when it is the workspace `id`: its working folder was just discarded, and a quit must not recreate it.
+    fn forget(&self, id: &str) -> Result<(), String> {
+        let mut held = self.0.lock().map_err(problem)?;
+        if held
+            .as_ref()
+            .is_some_and(|(document, _)| document.id() == id)
+        {
+            *held = None;
+        }
+        Ok(())
+    }
+
     /// The quit with no answer from the page: the tracked document and the working card's overlay (no running state: nothing waits for a
     /// pause) go to the working folder, or the slot, within the quit's deadline. A saved workspace whose document is as saved has nothing
     /// to keep.
@@ -66,22 +84,15 @@ impl Tracked {
         };
         let run = || -> Result<(), String> {
             let (workspaces, slot) = paths(dirs)?;
-            let places = Places::for_document(&workspaces, &slot, &root, &document)?;
-            if places.saved.root() != places.working.root()
-                && places
-                    .saved
-                    .read_document()
-                    .is_ok_and(|saved| working::same(&saved, &document))
-            {
-                return Ok(());
-            }
             let card = host.handle.path().ok();
-            save(
+            quit_save(
                 &host.handle,
                 &workspaces,
                 &slot,
-                Save::quit(root, document, card)?,
-                Some(QUIT_PATIENCE),
+                root,
+                document,
+                card,
+                QUIT_PATIENCE,
             )
             .map(drop)
         };
@@ -210,8 +221,8 @@ pub(crate) async fn workspace_open(
                     .into(),
             );
         };
-        let mut opened = open(root)?;
-        let places = places(&dirs, &opened.root)?;
+        let places = places(&dirs, root)?;
+        let mut opened = open_at(&places.saved)?;
         opened.recovery = working::recovery(&places.working, &places.saved, &opened.document);
         Ok(opened)
     })
@@ -534,8 +545,7 @@ pub(crate) async fn workspace_track(
         (Some(document), Some(root)) => Some((Document::from_value(document)?, root)),
         _ => None,
     };
-    *tracked.0.lock().map_err(problem)? = held;
-    Ok(())
+    tracked.hold(held)
 }
 
 /// A workspace for a device alone (no card, no checkpoint) in the new folder `root`.
@@ -576,19 +586,23 @@ pub(crate) async fn workspace_read_working(
     run(move || Location::working(&paths(&dirs)?.0, &id)?.read_document()).await
 }
 
-/// Delete the working folder of the workspace `id` (none is not an error).
+/// Delete the working folder of the workspace `id` (none is not an error), and stop the quit from keeping its tracked document.
 #[tauri::command]
 pub(crate) async fn workspace_discard_working(
     dirs: State<'_, StateDirs>,
+    tracked: State<'_, Tracked>,
     id: String,
 ) -> Result<(), String> {
     let dirs = dirs.inner().clone();
+    // first: a quit after this must not write the document again
+    tracked.forget(&id)?;
     run(move || working::discard(&Location::working(&paths(&dirs)?.0, &id)?)).await
 }
 
 #[cfg(test)]
 mod tests {
-    use super::MountFailure;
+    use super::{MountFailure, Tracked};
+    use crate::workspace::bundle::tests::document;
 
     /// The wire shape of a refused mount, shared with the page's parse test.
     #[test]
@@ -605,5 +619,15 @@ mod tests {
             serde_json::to_value(MountFailure::other("not this firmware")).unwrap(),
             fixture["other"]
         );
+    }
+
+    #[test]
+    fn discarding_a_workspace_drops_its_tracked_document_and_only_its_own() {
+        let tracked = Tracked::default();
+        tracked.hold(Some((document(), "/folder".into()))).unwrap();
+        tracked.forget("another").unwrap();
+        assert!(tracked.0.lock().unwrap().is_some());
+        tracked.forget("fixture").unwrap();
+        assert!(tracked.0.lock().unwrap().is_none());
     }
 }

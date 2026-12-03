@@ -1,6 +1,7 @@
 //! A location: a folder that holds one workspace. A workspace folder (the user's), the unsaved slot, or a working folder (the app's own
 //! folder for the work of a saved workspace that is not saved yet). All three have the same layout; this is the one owner of it.
 use super::{
+    base_hash::BaseHash,
     blob::Blob,
     document::{Document, MANIFEST, problem},
 };
@@ -16,11 +17,16 @@ pub(super) const LEGACY_BASE: &str = "card/base.img";
 #[derive(Clone, Debug)]
 pub(super) struct Location {
     root: PathBuf,
+    /// Where the hash of the legacy base is kept (none: not kept).
+    hashes: BaseHash,
 }
 
 impl Location {
     pub(super) fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            hashes: BaseHash::default(),
+        }
     }
 
     /// The working folder of the workspace `id` under the app's workspaces folder. An id that is not one plain folder name is refused: it
@@ -35,6 +41,12 @@ impl Location {
             return Err("invalid workspace id".into());
         }
         Ok(Self::new(workspaces.join("working").join(id)))
+    }
+
+    /// This location with the hash of its legacy base kept in the working folder `working`.
+    pub(super) fn hashed_in(mut self, working: &Path) -> Self {
+        self.hashes = BaseHash::in_folder(working);
+        self
     }
 
     pub(super) fn root(&self) -> &Path {
@@ -55,12 +67,20 @@ impl Location {
     }
 
     /// The places of `blob` here if it is all here: a symbolic link is not a blob. A base written before the hash names are is found as
-    /// well.
+    /// well, when its content is the base asked for.
     pub(super) fn find(&self, blob: &Blob) -> Option<Vec<PathBuf>> {
         self.found(blob.parts()).or_else(|| match blob {
-            Blob::Base(_) => self.found(vec![LEGACY_BASE.into()]),
+            Blob::Base(sha) => self
+                .found(vec![LEGACY_BASE.into()])
+                .filter(|files| self.hashes.of(&files[0]).is_ok_and(|have| &have == sha)),
             _ => None,
         })
+    }
+
+    /// The hash of the legacy base here, when there is one (kept; see `BaseHash`).
+    pub(super) fn legacy_base_sha256(&self) -> Option<std::io::Result<String>> {
+        let file = self.found(vec![LEGACY_BASE.into()])?.remove(0);
+        Some(self.hashes.of(&file))
     }
 
     fn found(&self, parts: Vec<PathBuf>) -> Option<Vec<PathBuf>> {

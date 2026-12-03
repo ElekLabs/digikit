@@ -42,7 +42,7 @@ impl Dsp {
     }
 }
 
-fn hex_digest(value: &str) -> bool {
+pub(super) fn hex_digest(value: &str) -> bool {
     value.len() == 64
         && value
             .bytes()

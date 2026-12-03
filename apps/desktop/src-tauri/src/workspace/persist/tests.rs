@@ -24,6 +24,17 @@ fn files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     into
 }
 
+/// Every file under `dir` by relative name, with its modification time.
+fn mtimes(dir: &Path) -> BTreeMap<String, std::time::SystemTime> {
+    files(dir)
+        .keys()
+        .map(|name| {
+            let at = fs::metadata(dir.join(name)).unwrap().modified().unwrap();
+            (name.clone(), at)
+        })
+        .collect()
+}
+
 /// Make a file look as old as an orphan left by an earlier run, so the sweep may take it.
 fn age(path: &Path) {
     let old = std::time::SystemTime::now() - Duration::from_secs(3600);
@@ -33,7 +44,10 @@ fn age(path: &Path) {
 
 fn held_base(dir: &Path) -> Source<'static> {
     let file = dir.join("held-base");
-    fs::write(&file, BASE_BYTES).unwrap();
+    // the first persist links this file in: writing it again would write the location's base through the link
+    if !file.exists() {
+        fs::write(&file, BASE_BYTES).unwrap();
+    }
     Source::Held(Blob::Base(base_sha()), file)
 }
 
@@ -111,8 +125,11 @@ fn persisting_twice_gives_identical_files() {
     let v = version(scratch.path(), &[1, 2, 3], b"RIFF\x04\0\0\0WAVE");
     write(&location, &v, scratch.path()).unwrap();
     let first = files(dir.path());
+    let times = mtimes(dir.path());
+    std::thread::sleep(Duration::from_millis(20));
     write(&location, &v, scratch.path()).unwrap();
     assert_eq!(files(dir.path()), first);
+    assert_eq!(mtimes(dir.path()), times, "no file was rewritten");
     assert!(first.contains_key("workspace.json"));
     assert!(first.keys().any(|k| k.starts_with("card/base/")));
     assert!(first.keys().any(|k| k.ends_with(".overlay")));
@@ -240,9 +257,13 @@ fn the_sweep_keeps_every_named_blob_and_takes_the_rest_but_not_what_is_new_or_a_
         fs::write(dir.path().join(orphan), "x").unwrap();
         age(&dir.path().join(orphan));
     }
-    fs::create_dir_all(dir.path().join("dsp/0000")).unwrap();
-    fs::write(dir.path().join("dsp/0000/quality.json"), "{}").unwrap();
-    age(&dir.path().join("dsp/0000"));
+    let orphan = format!("dsp/{}", "0".repeat(64));
+    fs::create_dir_all(dir.path().join(&orphan)).unwrap();
+    fs::write(dir.path().join(&orphan).join("quality.json"), "{}").unwrap();
+    age(&dir.path().join(&orphan));
+    // not named like a report: not ours
+    fs::create_dir_all(dir.path().join("dsp/notes")).unwrap();
+    age(&dir.path().join("dsp/notes"));
     // written a moment ago: a page may be about to name it
     fs::write(dir.path().join("attachments/fresh.wav"), "x").unwrap();
     // not the layout's: left alone
@@ -261,7 +282,8 @@ fn the_sweep_keeps_every_named_blob_and_takes_the_rest_but_not_what_is_new_or_a_
     ] {
         assert!(!after.contains_key(gone), "{gone}");
     }
-    assert!(!dir.path().join("dsp/0000").exists());
+    assert!(!dir.path().join(&orphan).exists());
+    assert!(dir.path().join("dsp/notes").exists());
     assert!(after.contains_key("attachments/fresh.wav") && after.contains_key("notes.txt"));
 }
 
@@ -361,4 +383,50 @@ fn a_folder_with_the_legacy_manifest_opens_and_the_next_persist_moves_it_to_the_
         Location::new(&root).read_document().unwrap().id(),
         "fixture"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_sweep_does_not_follow_a_layout_folder_that_is_a_link() {
+    let scratch = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    for name in ["stale.wav", "old.snap.gz"] {
+        fs::write(elsewhere.path().join(name), "mine").unwrap();
+        age(&elsewhere.path().join(name));
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let location = Location::new(dir.path());
+    let v = version(scratch.path(), &[1, 2, 3], b"RIFF\x04\0\0\0WAVE");
+    write(&location, &v, scratch.path()).unwrap();
+    fs::remove_dir_all(dir.path().join("attachments")).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), dir.path().join("attachments")).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), dir.path().join("snapshots")).unwrap();
+    let plain = edited(&v.document, |d| d["attachments"] = serde_json::json!([]));
+    persist(
+        &Disk,
+        &location,
+        &plain,
+        &[Source::Capture(&v.capture)],
+        &[],
+    )
+    .unwrap();
+    for name in ["stale.wav", "old.snap.gz"] {
+        assert!(elsewhere.path().join(name).exists(), "{name}");
+    }
+}
+
+#[test]
+fn a_new_location_clears_the_old_staging_folders_a_crashed_create_left_but_not_a_recent_one() {
+    let parent = tempfile::tempdir().unwrap();
+    let stale = parent.path().join(".digikit-workspace-stale");
+    let recent = parent.path().join(".digikit-workspace-recent");
+    let other = parent.path().join(".other-old");
+    for dir in [&stale, &recent, &other] {
+        fs::create_dir(dir).unwrap();
+    }
+    age(&stale);
+    age(&other);
+    let _stage = Staged::begin(&parent.path().join("New")).unwrap();
+    assert!(!stale.exists());
+    assert!(recent.exists() && other.exists());
 }

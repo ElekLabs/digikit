@@ -1,7 +1,7 @@
 //! Portable bundle IO. No dialogs, window lifecycle or UI state.
 use super::{
-    document::{Document, Firmware, asset, problem},
-    location::LEGACY_BASE,
+    document::{Document, Firmware, problem},
+    location::Location,
     resume::{Deadline, Declined, ResumePoint},
     working::Recovery,
 };
@@ -43,13 +43,18 @@ pub(super) fn read(root: &Path) -> Result<OpenWorkspace, String> {
 /// `read` for the open of a workspace: a document from before the base hash gets it now, hashing the base card once. Nothing is
 /// written: the folder changes only at Save, which names the base by this hash. Only an open hashes the base: a save never does.
 pub(super) fn open(root: &Path) -> Result<OpenWorkspace, String> {
-    let mut workspace = read(root)?;
+    open_at(&Location::new(root))
+}
+
+/// `open` of a location that keeps the hash of its legacy base (the hash of a 4 GB file is read once, not at every open).
+pub(super) fn open_at(location: &Location) -> Result<OpenWorkspace, String> {
+    let mut workspace = read(location.root())?;
     let document = &mut workspace.document;
     if let Ok(emulator) = document.emulator_mut()
         && emulator.base_sha256().is_none()
-        && let Ok(base) = asset(&workspace.root, LEGACY_BASE)
+        && let Some(hash) = location.legacy_base_sha256()
     {
-        emulator.set_base_sha256(Some(file_sha256(&base).map_err(problem)?));
+        emulator.set_base_sha256(Some(hash.map_err(problem)?));
     }
     Ok(workspace)
 }

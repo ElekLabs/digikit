@@ -10,8 +10,32 @@ use crate::workspace::{
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::{Duration, SystemTime},
 };
 use tempfile::TempDir;
+
+const PREFIX: &str = ".digikit-workspace-";
+
+/// A staging folder this old was left by a create that crashed.
+const STALE: Duration = Duration::from_secs(600);
+
+/// Remove the staging folders of ours in `parent` that a crashed create left (by the name, and not touched for ten minutes).
+fn remove_stale(parent: &Path) {
+    let Ok(entries) = fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let stale = entry.file_name().to_string_lossy().starts_with(PREFIX)
+            && entry.file_type().is_ok_and(|t| t.is_dir())
+            && entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|at| at + STALE < SystemTime::now());
+        if stale {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
 
 pub(in crate::workspace) struct Staged {
     dir: TempDir,
@@ -33,8 +57,9 @@ impl Staged {
         if target.exists() {
             return Err("choose a new folder name; Save As does not overwrite workspaces".into());
         }
+        remove_stale(&parent);
         let dir = tempfile::Builder::new()
-            .prefix(".digikit-workspace-")
+            .prefix(PREFIX)
             .tempdir_in(&parent)
             .map_err(problem)?;
         Ok(Self { dir, target })

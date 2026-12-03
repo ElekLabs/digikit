@@ -234,3 +234,31 @@ fn a_saved_workspace_moved_to_another_folder_opens_with_its_document_card_and_pa
             .is_err()
     );
 }
+
+#[test]
+fn a_save_after_a_card_rebuild_writes_the_new_base_not_the_legacy_one_under_its_hash() {
+    use crate::workspace::bundle::tests::{BASE_BYTES, document, legacy_fixture};
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("state")).unwrap();
+    let app = App { dir };
+    let folder = legacy_fixture();
+    let rebuilt = vec![9u8; 512];
+    let sha = sha256_hex(&rebuilt);
+    // the rebuilt base is a blob of the working folder; the document names it
+    let working = Location::working(&app.workspaces(), "fixture").unwrap();
+    working.create().unwrap();
+    fs::create_dir_all(working.root().join("card/base")).unwrap();
+    fs::write(
+        working.root().join(format!("card/base/{sha}.img")),
+        &rebuilt,
+    )
+    .unwrap();
+    let page = edited(&document(), |v| {
+        v["emulator"]["card"]["baseSha256"] = sha.clone().into();
+    });
+    let card = Card::new(&"0".repeat(64), &[1]);
+    app.save(&card, folder.path(), Target::Folder, &page, Mode::None);
+    let saved = fs::read(folder.path().join(format!("card/base/{sha}.img"))).unwrap();
+    assert_eq!(saved, rebuilt);
+    assert_ne!(saved, BASE_BYTES);
+}

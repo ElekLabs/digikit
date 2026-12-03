@@ -65,7 +65,10 @@ pub(super) fn persist(
         }
     }
     // 3. commit
-    writer.commit(location.root(), MANIFEST, &bytes)?;
+    // the same bytes are already the document: persisting again changes nothing (not even the file's time)
+    if fs::read(location.document_file()).ok().as_deref() != Some(bytes.as_slice()) {
+        writer.commit(location.root(), MANIFEST, &bytes)?;
+    }
     // 4. sweep
     sweep::sweep(writer, location, &named, started)
 }

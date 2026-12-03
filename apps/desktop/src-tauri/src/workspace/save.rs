@@ -32,6 +32,10 @@ pub(crate) struct Save {
     capture: Mode,
     /// The mounted working card, read when `capture` asks.
     card: Option<PathBuf>,
+    /// Write nothing when the document, as the capture leaves it, is the one saved in the folder (a working copy of it would hold nothing
+    /// new). The quit asks for this; the page's own saves never do.
+    #[serde(skip)]
+    unless_saved: bool,
 }
 
 impl Save {
@@ -49,6 +53,7 @@ impl Save {
             document,
             capture: mode,
             card,
+            unless_saved: false,
         }
     }
 
@@ -68,7 +73,38 @@ impl Save {
                 Mode::None
             },
             card,
+            unless_saved: true,
         })
+    }
+}
+
+/// What the quit keeps when the page cannot answer: the tracked document and the working card's overlay, to the working folder (or the
+/// slot). A capture that fails (another firmware, a card that does not answer in time) does not lose the document: it is kept then
+/// without the card.
+pub(super) fn quit_save(
+    working: &impl WorkingCard,
+    workspaces: &Path,
+    slot: &Path,
+    root: PathBuf,
+    document: Document,
+    card: Option<PathBuf>,
+    patience: Patience,
+) -> Result<Written, String> {
+    let with_card = Save::quit(root.clone(), document.clone(), card.clone())?;
+    match save(working, workspaces, slot, with_card, Some(patience)) {
+        Err(why) if card.is_some() => {
+            eprintln!(
+                "workspace: the card could not be captured at quit ({why}): keeping the document alone"
+            );
+            save(
+                working,
+                workspaces,
+                slot,
+                Save::quit(root, document, None)?,
+                None,
+            )
+        }
+        done => done,
     }
 }
 
@@ -98,6 +134,15 @@ pub(super) fn save(
     };
     if let Some(captured) = &captured {
         captured.apply(&mut document)?;
+    }
+    if input.unless_saved
+        && places.working.root() != places.saved.root()
+        && places
+            .saved
+            .read_document()
+            .is_ok_and(|saved| super::working::same(&saved, &document))
+    {
+        return Ok(Written::new(places.saved.root().to_path_buf(), &document));
     }
     let mut sources: Vec<Source> = captured.iter().map(Source::Capture).collect();
     let (location, backing) = match input.target {

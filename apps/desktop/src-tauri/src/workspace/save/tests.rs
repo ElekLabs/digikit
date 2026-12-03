@@ -375,3 +375,67 @@ fn a_quit_asks_only_for_the_overlay_and_ends_by_its_deadline() {
         doc.emulator().unwrap().checkpoint().unwrap().into()
     )));
 }
+
+fn quit(app: &App, root: &Path, doc: &Document, card: Option<&Card>) -> Result<Written, String> {
+    let fake = Card::new(&"1".repeat(64), &[1, 2, 3]);
+    quit_save(
+        card.unwrap_or(&fake),
+        &app.workspaces(),
+        &app.slot(),
+        root.into(),
+        doc.clone(),
+        card.map(|_| "live".into()),
+        QUIT_PATIENCE,
+    )
+}
+
+fn working_of(app: &App, id: &str) -> Location {
+    Location::working(&app.workspaces(), id).unwrap()
+}
+
+#[test]
+fn a_quit_whose_capture_fails_still_keeps_the_document() {
+    let app = App::new();
+    let folder = fixture();
+    let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
+    // the card runs another firmware than the document pins: the capture is refused
+    let page = edited(&document(), |v| {
+        v["name"] = "Edited".into();
+        v["emulator"]["firmware"]["sha256"] = "3".repeat(64).into();
+    });
+    assert!(
+        app.save(
+            &card,
+            folder.path(),
+            Target::Working,
+            &page,
+            Mode::Overlay,
+            None
+        )
+        .is_err()
+    );
+    quit(&app, folder.path(), &page, Some(&card)).unwrap();
+    let kept = working_of(&app, "fixture").read_document().unwrap();
+    assert_eq!(kept.name(), "Edited");
+    assert!(kept.emulator().unwrap().checkpoint().is_none());
+}
+
+#[test]
+fn a_quit_keeps_a_card_that_changed_under_a_document_that_equals_the_saved_one_and_nothing_when_neither_did()
+ {
+    let app = App::new();
+    let folder = fixture();
+    let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
+    // the same document, no card: nothing to keep
+    quit(&app, folder.path(), &document(), None).unwrap();
+    assert!(!working_of(&app, "fixture").exists());
+    // the same document, a card with writes: the overlay is kept
+    quit(&app, folder.path(), &document(), Some(&card)).unwrap();
+    let kept = working_of(&app, "fixture");
+    let doc = kept.read_document().unwrap();
+    let sha = doc.emulator().unwrap().checkpoint().unwrap().to_string();
+    assert_eq!(
+        fs::read(kept.root().join(format!("card/{sha}.overlay"))).unwrap(),
+        [1, 2, 3]
+    );
+}
