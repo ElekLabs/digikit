@@ -13,6 +13,7 @@ import {
   onMount,
   type JSX,
 } from 'solid-js';
+import ErrorLine from '@digi/module-ui/ui/ErrorLine.tsx';
 import Segmented from '../components/Segmented';
 import AutoRefresh from '../transfer/AutoRefresh';
 import ConnectionBadge from '../transfer/ConnectionBadge';
@@ -42,17 +43,18 @@ import {
   groups,
   type StepMark,
 } from '../../src/firmware/firmware-core';
+import '@digi/module-ui/ui/settings.css';
 import './firmware-page.css';
 
 const SEND_OPTIONS = [
-  { id: 'patch', label: 'Patch and flash' },
-  { id: 'restore', label: 'Restore stock', title: 'Send the stock file itself, to take digikit off the device' },
+  { id: 'patch', label: 'Patch and Flash' },
+  { id: 'restore', label: 'Restore Stock', title: 'Send the stock file to remove digikit.' },
 ] as const;
 
 const EMULATOR_STAGES = {
-  leaving: 'Writing the image to the emulator’s flash…',
-  returning: 'Waiting for the emulator to restart and verifying the firmware…',
-  asking: 'The emulator booted the flashed firmware.',
+  leaving: 'Writing the image to the emulator flash…',
+  returning: 'Restarting the emulator and verifying…',
+  asking: 'The emulator booted the new firmware.',
 };
 
 /**
@@ -251,9 +253,7 @@ export default function FirmwarePage(): JSX.Element {
           <Show
             when={emulator()}
             fallback={
-              restore()
-                ? 'Send the stock file itself, to take digikit off the device.'
-                : 'Patch the stock firmware and flash it over MIDI.'
+              restore() ? 'Send the stock file to remove digikit.' : 'Patch the stock firmware and flash it over MIDI.'
             }
           >
             {restore()
@@ -335,9 +335,7 @@ export default function FirmwarePage(): JSX.Element {
                   {(p) => (
                     <>
                       <span class="fname">{p().name}</span>
-                      <span class="bad" role="alert">
-                        {p().message}
-                      </span>
+                      <ErrorLine message={p().message} />
                     </>
                   )}
                 </Match>
@@ -348,7 +346,9 @@ export default function FirmwarePage(): JSX.Element {
                       <span class="dim">
                         {shortName(p().p.device)} {p().p.os}
                       </span>
-                      <span class="okt">stock ✓ (sha {shortSha(p().p.shaStock)})</span>
+                      <span class="okt">
+                        stock ✓ <span class="dim">sha {shortSha(p().p.shaStock)}</span>
+                      </span>
                     </>
                   )}
                 </Match>
@@ -359,9 +359,7 @@ export default function FirmwarePage(): JSX.Element {
             </button>
             <DefaultModules
               device={modelId()}
-              off={
-                restore() ? 'Not used when the stock firmware is restored' : running(run()) ? 'A flash is running' : ''
-              }
+              off={restore() ? 'Not used for Restore Stock.' : running(run()) ? 'A flash is running.' : ''}
               note="Uploaded and enabled after the flash."
             />
           </div>
@@ -390,7 +388,7 @@ export default function FirmwarePage(): JSX.Element {
               <>
                 <Show when={fw.env.runInEmulator && !ready()!.p.restore}>
                   <button type="button" class="act small" onClick={() => void runInEmulator()}>
-                    Run in emulator
+                    Run in Emulator
                   </button>
                 </Show>
                 <button type="button" class="act small" onClick={() => void downloadImage()}>
@@ -465,9 +463,7 @@ export default function FirmwarePage(): JSX.Element {
               <span class="okt">{match().text} ✓</span>
             </Show>
             <Show when={match().text && (match().state === 'mismatch' || match().state === 'unknown')}>
-              <span class="bad" role="alert">
-                {match().text}
-              </span>
+              <ErrorLine message={match().text} />
             </Show>
           </div>
           <Show when={match().os}>
@@ -484,17 +480,16 @@ export default function FirmwarePage(): JSX.Element {
           hold={run().phase === 'idle'}
           summary={
             emulator()
-              ? 'Workbench handles the restart'
+              ? 'digikit handles the restart'
               : route() === 'rpc'
-                ? 'Power adapter in, USB cable stays in'
+                ? 'Connect power. Keep USB connected.'
                 : 'The device shows WAITING FOR SYSEX'
           }
         >
           <Switch>
             <Match when={emulator()}>
               <p class="dim">
-                Boot the emulator from your stock file and let it run. Workbench sends the update and restarts the
-                emulator automatically.
+                Boot the emulator from your stock file. digikit sends the update and restarts the emulator.
               </p>
             </Match>
             <Match when={route() === 'rpc'}>
@@ -503,7 +498,7 @@ export default function FirmwarePage(): JSX.Element {
               </ol>
               <RecoveryNote />
               <button type="button" class="linkbtn" disabled={running(run())} onClick={() => setRoute('menu')}>
-                Use the OS UPGRADE menu instead
+                Use the OS UPGRADE Menu
               </button>
             </Match>
             <Match when={true}>
@@ -521,7 +516,7 @@ export default function FirmwarePage(): JSX.Element {
                 <span>The device shows WAITING FOR SYSEX</span>
               </label>
               <button type="button" class="linkbtn" disabled={running(run())} onClick={() => setRoute('rpc')}>
-                Send directly instead (no menu on the device)
+                Send Directly
               </button>
             </Match>
           </Switch>
@@ -566,7 +561,7 @@ export default function FirmwarePage(): JSX.Element {
                     </div>
                     <span class="ptext">{rebootText(s())}</span>
                     <button type="button" class="act" onClick={cancelFlash}>
-                      Stop waiting
+                      Stop Waiting
                     </button>
                   </div>
                 </Show>
@@ -584,10 +579,10 @@ export default function FirmwarePage(): JSX.Element {
                 <button type="button" class="act primary" disabled={!flash().ok} onClick={() => void startFlash()}>
                   {emulator()
                     ? restore()
-                      ? 'Restore stock on emulator'
+                      ? 'Restore Stock on Emulator'
                       : 'Flash emulator'
                     : restore()
-                      ? 'Restore stock'
+                      ? 'Restore Stock'
                       : 'Flash'}
                 </button>
                 <Show when={!flash().ok}>
@@ -596,10 +591,10 @@ export default function FirmwarePage(): JSX.Element {
                 <Show when={flash().ok && ready()}>
                   <span class="dim">
                     {emulator()
-                      ? `Sends ${fmtMB(ready()!.p.image.length)} to the ${deviceName()} emulator, then verifies the image after it restarts.`
+                      ? `Sends ${fmtMB(ready()!.p.image.length)}. Then the emulator restarts and digikit checks it.`
                       : route() === 'rpc'
-                        ? `Sends ${fmtMB(ready()!.p.image.length)} to your ${deviceName()}; the device checks it, then flashes and restarts.`
-                        : `Sends ${groups(ready()!.p.ends.length)} messages, about ${sendSeconds(ready()!.p)} s. The device then writes its flash and restarts.`}
+                        ? `Sends ${fmtMB(ready()!.p.image.length)}. The device checks, flashes and restarts.`
+                        : `Sends ${groups(ready()!.p.ends.length)} messages in about ${sendSeconds(ready()!.p)} s. The device flashes and restarts.`}
                   </span>
                 </Show>
               </div>
@@ -622,11 +617,7 @@ export default function FirmwarePage(): JSX.Element {
                 <>
                   <Show
                     when={s().phase === 'done'}
-                    fallback={
-                      <p class="bad" role="alert">
-                        {(s() as { message: string }).message}
-                      </p>
-                    }
+                    fallback={<ErrorLine message={(s() as { message: string }).message} />}
                   >
                     <p class="okt">{(s() as { message: string }).message}</p>
                     <ul class="plain">
@@ -643,7 +634,7 @@ export default function FirmwarePage(): JSX.Element {
             <Match when={emulator() && setup()}>
               {(s) => (
                 <>
-                  <p class="okt">Firmware verified. Workbench is finishing emulator setup.</p>
+                  <p class="okt">Firmware verified. digikit is finishing the emulator setup.</p>
                   <Show when={postRun().kind === 'working'} fallback={<SetupProgress progress={s()} />}>
                     <PostRunView />
                   </Show>
@@ -655,7 +646,7 @@ export default function FirmwarePage(): JSX.Element {
                 <>
                   <p class="dim">{rebootText(s())}</p>
                   <button type="button" class="act small" onClick={cancelFlash}>
-                    Stop waiting
+                    Stop Waiting
                   </button>
                 </>
               )}
@@ -663,8 +654,8 @@ export default function FirmwarePage(): JSX.Element {
             <Match when={true}>
               <p class="dim">
                 {emulator()
-                  ? 'Workbench shows the running firmware here after verification.'
-                  : 'After the restart the page asks the device which image it runs.'}
+                  ? 'The running firmware shows here after verification.'
+                  : 'After the restart, this page asks the device for its firmware.'}
               </p>
             </Match>
           </Switch>
@@ -713,11 +704,7 @@ function PostRunView(): JSX.Element {
         )}
       </Match>
       <Match when={postRun().kind === 'failed' && (postRun() as { message: string })}>
-        {(r) => (
-          <p class="bad" role="alert">
-            {r().message}
-          </p>
-        )}
+        {(r) => <ErrorLine message={r().message} />}
       </Match>
     </Switch>
   );

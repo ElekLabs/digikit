@@ -1,4 +1,6 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal } from 'solid-js';
+import { ErrorLine, SettingRow, SettingsGroup } from '@digi/module-ui/ui';
+import { settled } from '../settled.ts';
 import type { DynamicSettings, FileNameSetting } from '@digi/module-ui';
 import { moduleFilePath } from '../../src/modules/dktransfer';
 import { errorLine } from '../../src/modules/backend';
@@ -49,7 +51,7 @@ export default function FileChoice(props: {
       })
       .map(({ name }) => name),
   );
-  const snapshot = () => (saved.error ? undefined : saved.latest);
+  const snapshot = () => (saved.error ? undefined : settled(saved));
   const missing = () => {
     const value = snapshot()?.value;
     return value && !choices().includes(value) ? value : undefined;
@@ -68,65 +70,59 @@ export default function FileChoice(props: {
       setNotice(props.field.apply === 'next-restart' ? 'Saved. Applies on next restart.' : 'Saved.');
     });
 
+  const blocked = () => !!props.ctx.busy() || saved.loading || !!saved.error || !snapshot();
+  const description = () => notice() || (props.field.apply === 'next-restart' ? 'Applies on next restart.' : undefined);
   return (
     <div class="module-file-choice">
-      <label>
-        <span>{props.field.label}</span>
-        <select
-          value={choice()}
-          disabled={!!props.ctx.busy() || saved.loading || !!saved.error || !snapshot()}
-          onChange={(event) => {
-            setChoice(event.currentTarget.value);
-            setNotice('');
-          }}
-        >
-          <option value="" selected={choice() === ''}>
-            {props.field.resetLabel}
-          </option>
-          <Show when={missing()}>
-            {(name) => (
-              <option value={name()} selected={choice() === name()} disabled>
-                {name()} (missing)
-              </option>
-            )}
+      <SettingsGroup title="Settings">
+        <SettingRow label={props.field.label} description={description()}>
+          <select
+            class="set-select"
+            value={choice()}
+            disabled={blocked()}
+            onChange={(event) => {
+              setChoice(event.currentTarget.value);
+              setNotice('');
+            }}
+          >
+            <option value="" selected={choice() === ''}>
+              {props.field.resetLabel}
+            </option>
+            <Show when={missing()}>
+              {(name) => (
+                <option value={name()} selected={choice() === name()} disabled>
+                  {name()} (missing)
+                </option>
+              )}
+            </Show>
+            <For each={choices()}>
+              {(name) => (
+                <option value={name} selected={choice() === name}>
+                  {name}
+                </option>
+              )}
+            </For>
+          </select>
+          <button
+            type="button"
+            class="set-btn primary"
+            disabled={blocked() || saved.loading || !!saved.error || !dirty()}
+            onClick={() => void save()}
+          >
+            Save
+          </button>
+          <Show when={saved.error}>
+            <button type="button" class="set-btn" onClick={() => void refetch()}>
+              Read Again
+            </button>
           </Show>
-          <For each={choices()}>
-            {(name) => (
-              <option value={name} selected={choice() === name}>
-                {name}
-              </option>
-            )}
-          </For>
-        </select>
-      </label>
-      <button
-        type="button"
-        class="act primary"
-        disabled={!!props.ctx.busy() || saved.loading || !!saved.error || !dirty()}
-        onClick={() => void save()}
-      >
-        Save
-      </button>
-      <Show when={saved.error}>
-        <p class="err" role="alert">
-          {errorLine(saved.error)}
-        </p>
-        <button type="button" class="act" onClick={() => void refetch()}>
-          Read again
-        </button>
-      </Show>
-      <Show
-        when={notice()}
-        fallback={
-          <Show when={props.field.apply === 'next-restart'}>
-            <p class="meta">Applies on next restart.</p>
-          </Show>
-        }
-      >
-        <p class="meta" role="status">
-          {notice()}
-        </p>
-      </Show>
+        </SettingRow>
+        <Show when={saved.error}>
+          <div class="module-file-error">
+            <ErrorLine message={errorLine(saved.error)} />
+          </div>
+        </Show>
+      </SettingsGroup>
     </div>
   );
 }

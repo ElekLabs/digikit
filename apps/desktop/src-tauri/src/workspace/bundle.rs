@@ -1,55 +1,74 @@
 //! Portable bundle IO. No dialogs, window lifecycle or UI state.
 use super::{
-    document::{Attachment, BASE, Document, Firmware, Origin, Target, asset, atomic, problem},
-    resume::{Deadline, Declined, Patience, ResumePoint},
-    sparse,
+    document::{Document, Firmware, problem},
+    location::Location,
+    resume::{Deadline, Declined, ResumePoint},
+    working::Recovery,
 };
-use digi_control::{
-    cards::{PRIVATE_CARD_MARKER, RESUME_KEY, build_card},
-    controller::overlay_path,
-    firmware::sha256_hex,
-};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use digi_control::firmware::sha256_hex;
+use serde::Serialize;
 use std::{
     fs,
     path::{Path, PathBuf},
 };
-use tempfile::TempDir;
 
 #[cfg(test)]
-mod deadline_tests;
-#[cfg(test)]
-mod tests;
+pub(in crate::workspace) mod tests;
 
+/// A workspace as read from a location: its folder and its document. `recovery` is set by an open that found work in the working folder.
 #[derive(Serialize)]
 pub(crate) struct OpenWorkspace {
     pub(super) root: PathBuf,
     pub(super) document: Document,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) recovery: Option<Recovery>,
+    /// The document named a saved running state (`resume`) that is nowhere to be found, so the open dropped it: the next start is cold.
+    #[serde(
+        rename = "checkpointDropped",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub(super) checkpoint_dropped: bool,
+}
+
+impl OpenWorkspace {
+    pub(super) fn new(root: PathBuf, document: Document) -> Self {
+        Self {
+            root,
+            document,
+            recovery: None,
+            checkpoint_dropped: false,
+        }
+    }
 }
 
 pub(super) fn read(root: &Path) -> Result<OpenWorkspace, String> {
     let root = root.canonicalize().map_err(problem)?;
     let document = Document::open(&root)?;
-    Ok(OpenWorkspace { root, document })
+    Ok(OpenWorkspace::new(root, document))
 }
 
-/// `read` for the open of a workspace: a document from before the base hash gets it now, hashing the base card once, and keeps it (a
-/// folder that cannot be written is hashed again at the next open). Only an open hashes the base: a save at quit never does.
+/// `read` for the open of a workspace: a document from before the base hash gets it now, hashing the base card once. Nothing is
+/// written: the folder changes only at Save, which names the base by this hash. Only an open hashes the base: a save never does.
+#[cfg(test)]
 pub(super) fn open(root: &Path) -> Result<OpenWorkspace, String> {
-    let mut workspace = read(root)?;
+    open_at(&Location::new(root))
+}
+
+/// `open` of a location (a document that names no base gets the content hash of its legacy base file).
+pub(super) fn open_at(location: &Location) -> Result<OpenWorkspace, String> {
+    let mut workspace = read(location.root())?;
     let document = &mut workspace.document;
-    if document.base_sha256.is_none()
-        && let Ok(base) = asset(&workspace.root, BASE)
+    if let Ok(emulator) = document.emulator_mut()
+        && emulator.base_sha256().is_none()
+        && let Some(hash) = location.legacy_base_sha256()
     {
-        document.base_sha256 = Some(file_sha256(&base).map_err(problem)?);
-        let _ = document.publish(&workspace.root);
+        emulator.set_base_sha256(Some(hash.map_err(problem)?));
     }
     Ok(workspace)
 }
 
 /// SHA-256 of a file, read in blocks (a card image is large).
-fn file_sha256(path: &Path) -> std::io::Result<String> {
+pub(super) fn file_sha256(path: &Path) -> std::io::Result<String> {
     use sha2::{Digest, Sha256};
     use std::io::Read;
     let mut file = fs::File::open(path)?;
@@ -64,51 +83,11 @@ fn file_sha256(path: &Path) -> std::io::Result<String> {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Create {
-    destination: PathBuf,
-    name: String,
-    firmware: PathBuf,
-    source: String,
-    card: Option<PathBuf>,
-    fork: Option<PathBuf>,
-    runtime: bool,
-    dsp: bool,
-    /// What the user chose is imported; the unsaved slot says when the app built the card.
-    #[serde(skip)]
-    origin: Origin,
-}
-
-impl Create {
-    /// The unsaved slot: a card image or +Drive folder (a folder of nothing for none).
-    pub(super) fn unsaved(
-        destination: PathBuf,
-        firmware: PathBuf,
-        card: PathBuf,
-        origin: Origin,
-        runtime: bool,
-        dsp: bool,
-    ) -> Self {
-        Self {
-            origin,
-            destination,
-            name: String::new(),
-            firmware,
-            source: if card.is_dir() { "folder" } else { "image" }.into(),
-            card: Some(card),
-            fork: None,
-            runtime,
-            dsp,
-        }
-    }
-}
-
 pub(super) fn identify(
     path: PathBuf,
     runtime: bool,
     dsp: bool,
-) -> Result<(Firmware, Vec<u8>), String> {
+) -> Result<(Firmware, String, Vec<u8>), String> {
     let path = path.canonicalize().map_err(problem)?;
     let bytes = fs::read(&path).map_err(problem)?;
     let device = digi_control::runtime_patch::device_short(&bytes)
@@ -123,14 +102,8 @@ pub(super) fn identify(
         return Err("this firmware has no emulated card support".into());
     }
     Ok((
-        Firmware {
-            path,
-            sha256: sha256_hex(&bytes),
-            device: device.into(),
-            runtime,
-            dsp,
-            image_sha256: None,
-        },
+        Firmware::new(path, sha256_hex(&bytes), runtime, dsp),
+        device.into(),
         bytes,
     ))
 }
@@ -175,199 +148,18 @@ impl CardCheckpoint {
         self.bytes
     }
 
-    fn pin(self, fw: &mut Firmware) -> Result<Vec<u8>, String> {
-        if fw.sha256 != self.image && fw.sha256 != self.base {
-            return Err("the running firmware does not match the workspace firmware".into());
-        }
-        if fw
-            .image_sha256
-            .as_deref()
-            .is_some_and(|expected| expected != self.image)
-        {
-            return Err("the running patch image has changed".into());
-        }
-        fw.runtime = self.image != fw.sha256;
-        fw.image_sha256 = Some(self.image);
-        fw.dsp = self.dsp;
-        Ok(self.bytes)
+    pub(super) fn image(&self) -> &str {
+        &self.image
     }
-}
 
-pub(super) fn write_overlay(root: &Path, doc: &mut Document, bytes: &[u8]) -> Result<(), String> {
-    let sha = sha256_hex(bytes);
-    let dir = root.join("card");
-    if dir.canonicalize().map_err(problem)? != dir {
-        return Err("workspace card folder must not be a symlink".into());
+    pub(super) fn base(&self) -> &str {
+        &self.base
     }
-    atomic(&dir, &format!("{sha}.overlay"), bytes)?;
-    doc.checkpoint = Some(sha);
-    Ok(())
-}
 
-pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWorkspace, String> {
-    let destination = input.destination;
-    let parent = destination
-        .parent()
-        .ok_or("pick a parent folder")?
-        .canonicalize()
-        .map_err(problem)?;
-    let leaf = destination
-        .file_name()
-        .ok_or("pick a new workspace folder name")?;
-    let root = parent.join(leaf);
-    if root.exists() {
-        return Err("choose a new folder name; Save As does not overwrite workspaces".into());
+    /// The image, whether the DSP runs, and the overlay bytes.
+    pub(super) fn into_parts(self) -> (String, bool, Vec<u8>) {
+        (self.image, self.dsp, self.bytes)
     }
-    let staging = tempfile::Builder::new()
-        .prefix(".digikit-workspace-")
-        .tempdir_in(&parent)
-        .map_err(problem)?;
-    let stage = staging.path();
-    let base = stage.join(BASE);
-    fs::create_dir(stage.join("card")).map_err(problem)?;
-    let previous = input.fork.as_deref().map(read).transpose()?;
-    let (firmware, firmware_bytes) = if let Some(previous) = &previous {
-        (previous.document.firmware.clone(), Vec::new())
-    } else {
-        identify(input.firmware, input.runtime, input.dsp)?
-    };
-    let id = stage
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    let name = input.name.trim();
-    let mut doc = Document::new(
-        id,
-        if name.is_empty() {
-            "Untitled Workspace".into()
-        } else {
-            name.into()
-        },
-        firmware,
-        // a fork keeps the card of its original
-        previous
-            .as_ref()
-            .map_or(input.origin, |p| p.document.origin),
-    );
-    let mut overlay = None;
-    if let Some(previous) = &previous {
-        doc.dsp = previous.document.dsp.as_ref().map(|dsp| dsp.selection());
-        sparse::copy(&asset(&previous.root, BASE)?, &base).map_err(problem)?;
-        doc.base_sha256 = previous.document.base_sha256.clone();
-        overlay = if let Some(card) = &input.card {
-            Some(working.read(card)?.pin(&mut doc.firmware)?)
-        } else {
-            previous
-                .document
-                .overlay(&previous.root)?
-                .map(fs::read)
-                .transpose()
-                .map_err(problem)?
-        };
-    } else if input.source == "folder" {
-        let dir = input
-            .card
-            .as_deref()
-            .filter(|p| p.is_dir())
-            .ok_or("choose a +Drive folder")?;
-        // the image's identity comes from the builder's ranges: the 4 GB file is never read back
-        let info = build_card(&doc.firmware.device, &firmware_bytes, dir, &base, |_, _| {})?;
-        doc.base_sha256 = Some(info.identity);
-    } else {
-        let card = match input.source.as_str() {
-            "live" => working.path()?,
-            "image" => input.card.ok_or("choose a card image")?,
-            _ => return Err("unknown card source".into()),
-        };
-        let meta = fs::metadata(&card).map_err(problem)?;
-        if !meta.is_file() || meta.len() == 0 || meta.len() % 512 != 0 {
-            return Err("card image must be a nonempty, 512-byte-aligned file".into());
-        }
-        sparse::copy(&card, &base).map_err(problem)?;
-        if input.source == "live" {
-            overlay = Some(working.read(&card)?.pin(&mut doc.firmware)?);
-        }
-    }
-    if doc.base_sha256.is_none() {
-        doc.base_sha256 = Some(file_sha256(&base).map_err(problem)?);
-    }
-    if let Some(bytes) = overlay {
-        write_overlay(stage, &mut doc, &bytes)?;
-    }
-    doc.publish(stage)?;
-    fs::rename(stage, &root).map_err(problem)?;
-    Ok(OpenWorkspace {
-        root,
-        document: doc,
-    })
-}
-
-#[cfg(test)]
-pub(super) fn save(
-    working: &impl WorkingCard,
-    root: &Path,
-    card: Option<&Path>,
-    name: &str,
-) -> Result<OpenWorkspace, String> {
-    save_resumable(working, root, card, name, None)
-}
-
-/// `save`, and with `resume` (how long the whole save may take) the running pair is saved too, so the next open resumes it. A pair the
-/// controller cannot save, or does not save in time, leaves the save as it is without one: the overlay read first is always saved.
-pub(super) fn save_resumable(
-    working: &impl WorkingCard,
-    root: &Path,
-    card: Option<&Path>,
-    name: &str,
-    resume: Option<Patience>,
-) -> Result<OpenWorkspace, String> {
-    let deadline = resume.map(Deadline::start);
-    let mut workspace = read(root)?;
-    let doc = &mut workspace.document;
-    if let Some(card) = card {
-        let read = match &deadline {
-            Some(deadline) => working.read_by(card, deadline)?,
-            None => working.read(card)?,
-        };
-        let bytes = read.pin(&mut doc.firmware)?;
-        let point = deadline.as_ref().and_then(|deadline| match working.checkpoint(card, deadline) {
-            Ok(point) => Some(point),
-            Err(Declined::Unsupported) => None,
-            Err(Declined::Failed(why)) => {
-                eprintln!(
-                    "workspace: no checkpoint of the running state, saving the card alone: {why}"
-                );
-                None
-            }
-            Err(Declined::TimedOut) => {
-                eprintln!(
-                    "workspace: the checkpoint of the running state ran late, saving the card alone"
-                );
-                // The late job may have written the card's token and overlay: the live card no longer names a checkpoint, as the
-                // document does not
-                let _ = fs::remove_file(card.with_file_name(RESUME_KEY));
-                None
-            }
-        });
-        match point {
-            // The card as the checkpoint left it: the overlay file it wrote is the one the key hashes, so it is the one saved. With
-            // no file the card has no writes at all (a card with none has the "-" identity, not that of an empty file).
-            Some(point) => {
-                match fs::read(overlay_path(card)) {
-                    Ok(saved) => write_overlay(&workspace.root, doc, &saved)?,
-                    Err(_) => doc.checkpoint = None,
-                }
-                doc.keep_resume(point);
-            }
-            None => write_overlay(&workspace.root, doc, &bytes)?,
-        }
-    }
-    if !name.trim().is_empty() {
-        doc.name = name.trim().into();
-    }
-    doc.publish(&workspace.root)?;
-    Ok(workspace)
 }
 
 /// The digest of the live card's state: what a checkpoint of it would be named (the checkpoint's own name is this digest).
@@ -375,134 +167,20 @@ pub(super) fn digest(working: &impl WorkingCard, card: &Path) -> Result<String, 
     Ok(sha256_hex(&working.read(card)?.bytes))
 }
 
-/// Keep the workspace's runtime choice in its document. The image pin belongs to the old choice.
-pub(super) fn set_runtime(root: &Path, runtime: bool) -> Result<OpenWorkspace, String> {
-    edit(root, |doc| {
-        doc.firmware.runtime = runtime;
-        doc.firmware.image_sha256 = None;
+/// What the unsaved workspace's firmware file is now: its hash and device. The caller keeps them in the document (an edit that drops the image
+/// pin, so the next checkpoint of the card matches the rebuilt firmware); nothing is written here.
+#[derive(Serialize)]
+pub(crate) struct Followed {
+    sha256: String,
+    device: String,
+}
+
+pub(super) fn refollow(root: &Path) -> Result<Followed, String> {
+    let workspace = read(root)?;
+    let old = workspace.document.emulator()?.firmware();
+    let (firmware, device, _) = identify(old.path().to_path_buf(), old.runtime(), old.dsp())?;
+    Ok(Followed {
+        sha256: firmware.sha256().to_string(),
+        device,
     })
-}
-
-/// Keep the workspace's DSP choice in its document. The image pin belongs to the old choice.
-pub(super) fn set_dsp(root: &Path, dsp: bool) -> Result<OpenWorkspace, String> {
-    edit(root, |doc| {
-        doc.firmware.dsp = dsp;
-        doc.firmware.image_sha256 = None;
-    })
-}
-
-/// The card's checkpoint was not used: the document forgets its saved running state.
-pub(super) fn clear_resume(root: &Path) -> Result<OpenWorkspace, String> {
-    edit(root, |doc| doc.resume = None)
-}
-
-/// Keep what the workspace talks to (the emulator, or a device on a port).
-pub(super) fn set_target(root: &Path, target: Target) -> Result<OpenWorkspace, String> {
-    edit(root, |doc| doc.target = target)
-}
-
-/// The unsaved workspace follows its source file: the document takes the file as it is now (its hash and device) and drops the image pin,
-/// so the next checkpoint of the card matches the rebuilt firmware.
-pub(super) fn refollow(root: &Path) -> Result<OpenWorkspace, String> {
-    let mut workspace = read(root)?;
-    let doc = &mut workspace.document;
-    let (firmware, _) = identify(
-        doc.firmware.path.clone(),
-        doc.firmware.runtime,
-        doc.firmware.dsp,
-    )?;
-    doc.firmware.sha256 = firmware.sha256;
-    doc.firmware.device = firmware.device;
-    doc.firmware.image_sha256 = None;
-    doc.publish(&workspace.root)?;
-    Ok(workspace)
-}
-
-fn edit(root: &Path, change: impl FnOnce(&mut Document)) -> Result<OpenWorkspace, String> {
-    let mut workspace = read(root)?;
-    change(&mut workspace.document);
-    workspace.document.publish(&workspace.root)?;
-    Ok(workspace)
-}
-
-pub(super) fn mount(workspace: &OpenWorkspace) -> Result<(TempDir, PathBuf), String> {
-    let base = asset(&workspace.root, BASE)?;
-    let overlay = workspace.document.overlay(&workspace.root)?;
-    let dir = tempfile::Builder::new()
-        .prefix("digikit-mount-")
-        .tempdir()
-        .map_err(problem)?;
-    let image = dir.path().join("card.img");
-    if fs::hard_link(&base, &image).is_err() {
-        sparse::copy(&base, &image).map_err(problem)?;
-    }
-    // The card's identity is its content (this workspace on this base image), not where or when it was mounted: the controller keys its
-    // saved states by it, so a remount in another folder finds the state a checkpoint saved.
-    let base_sha = workspace
-        .document
-        .base_sha256
-        .as_deref()
-        .ok_or("the workspace has no base card hash")?;
-    let key = format!("workbench:{}:{base_sha}", workspace.document.id);
-    fs::write(dir.path().join("card.key"), key).map_err(problem)?;
-    // a checkpoint of the running pair is the card of a used session, and its token names the state the controller resumes
-    let resume = workspace.document.live_resume();
-    fs::write(
-        dir.path().join(PRIVATE_CARD_MARKER),
-        if overlay.is_some() || resume.is_some() {
-            "used"
-        } else {
-            "fresh"
-        },
-    )
-    .map_err(problem)?;
-    if let Some(resume) = resume {
-        fs::write(dir.path().join(RESUME_KEY), &resume.token).map_err(problem)?;
-    }
-    if let Some(src) = overlay {
-        fs::copy(src, dir.path().join("overlay.bin")).map_err(problem)?;
-    }
-    Ok((dir, image))
-}
-
-pub(super) fn attach(root: PathBuf, source: PathBuf) -> Result<OpenWorkspace, String> {
-    let mut workspace = read(&root)?;
-    let name = source
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or("invalid file name")?
-        .to_string();
-    let bytes = fs::read(&source).map_err(problem)?;
-    let (kind, ext) = if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WAVE") {
-        ("audio", "wav")
-    } else {
-        let value: Value = serde_json::from_slice(&bytes).map_err(problem)?;
-        match value["schema"].as_str() {
-            Some("dk.profile/1" | "dk.calcaptures/1") => ("capture", "capture.json"),
-            Some("dk.audio-render/1" | "dk.audio-compare/1") => ("comparison", "json"),
-            _ => return Err("not a supported capture, WAV or audio report".into()),
-        }
-    };
-    let leaf = format!("{}.{ext}", sha256_hex(&bytes));
-    let dir = workspace.root.join("attachments");
-    fs::create_dir_all(&dir).map_err(problem)?;
-    if dir.canonicalize().map_err(problem)? != dir {
-        return Err("workspace attachments folder must not be a symlink".into());
-    }
-    atomic(&dir, &leaf, &bytes)?;
-    let path = format!("attachments/{leaf}");
-    if !workspace
-        .document
-        .attachments
-        .iter()
-        .any(|a| a.path == path)
-    {
-        workspace.document.attachments.push(Attachment {
-            name,
-            kind: kind.into(),
-            path,
-        });
-        workspace.document.publish(&workspace.root)?;
-    }
-    Ok(workspace)
 }

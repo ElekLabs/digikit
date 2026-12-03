@@ -157,6 +157,8 @@ test('with a workspace driver the start, Choose file and the Runtime tick go to 
     newFromFirmware: vi.fn(async () => true),
     setRuntime: vi.fn(async () => {}),
     setDsp: vi.fn(async () => {}),
+    restoreCheckpoint: () => undefined,
+    setRestoreCheckpoint: vi.fn(async () => {}),
   };
   const { firmware, runtime, host, storage } = mountFirmware({ 'digikit.loadOnStart': 'on' }, undefined, undefined, {
     driver,
@@ -327,7 +329,7 @@ test('the unsaved workspace follows its source file and module reload; a saved w
   callbacks.setError.mockClear();
   await firmware.reloadModules();
   expect(runtime.reloadModules).toHaveBeenCalledTimes(2);
-  expect(callbacks.setError).toHaveBeenCalledWith(expect.stringContaining('pinned firmware build'));
+  expect(callbacks.setError).toHaveBeenCalledWith(expect.stringContaining('fixed firmware build'));
   expect(jobs.busy('emulator')).toBe(false);
 });
 
@@ -735,6 +737,8 @@ test('a changed source file with a workspace driver and no workspace open starts
     newFromFirmware: vi.fn(async () => true),
     setRuntime: vi.fn(async () => {}),
     setDsp: vi.fn(async () => {}),
+    restoreCheckpoint: () => undefined,
+    setRestoreCheckpoint: vi.fn(async () => {}),
   };
   const { firmware, host, runtime } = mountFirmware({}, undefined, undefined, { driver });
   const path = '/tmp/watch.syx';
@@ -789,17 +793,26 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
   const slot: SavedWorkspace = {
     root: '/state/unsaved',
     document: {
-      schema: 'dk.workspace/2',
+      schema: 'dk.workspace/3',
       name: 'Untitled Workspace',
       id: 'slot',
-      firmware: { path, sha256: 'a'.repeat(64), device, runtime: true, dsp: false, imageSha256: null },
-      target: { kind: 'emulator' },
-      origin: 'built',
-      checkpoint: null,
+      device,
+      target: 'emulator',
+      emulator: {
+        firmware: { path, sha256: 'a'.repeat(64), runtime: true, dsp: false, imageSha256: null },
+        restoreCheckpoint: true,
+        card: { origin: 'built', checkpoint: null },
+      },
       attachments: [],
     },
   };
-  const checkpointed = { ...slot, document: { ...slot.document, checkpoint: 'c1' } } as SavedWorkspace;
+  const checkpointed = {
+    ...slot,
+    document: {
+      ...slot.document,
+      emulator: { ...slot.document.emulator!, card: { origin: 'built', checkpoint: 'c1' } },
+    },
+  } as SavedWorkspace;
   const host = {
     createUnsaved: vi.fn<WorkspaceHost['createUnsaved']>().mockResolvedValue(slot),
     mount: vi.fn<WorkspaceHost['mount']>().mockResolvedValue([slot, '/private/card.img']),
@@ -808,9 +821,8 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
     preserve: vi.fn<WorkspaceHost['preserve']>().mockResolvedValue(undefined),
     digest: vi.fn<WorkspaceHost['digest']>().mockResolvedValue('d1'),
     track: vi.fn<WorkspaceHost['track']>().mockResolvedValue(undefined),
-    setTarget: vi.fn<WorkspaceHost['setTarget']>().mockResolvedValue(slot),
-    refollow: vi.fn<WorkspaceHost['refollow']>().mockResolvedValue(slot),
-    clearResume: vi.fn<WorkspaceHost['clearResume']>().mockResolvedValue(slot),
+    refollow: vi.fn<WorkspaceHost['refollow']>().mockResolvedValue({ sha256: 'f'.repeat(64), device: 'model-a' }),
+    discardRecovery: vi.fn<WorkspaceHost['discardRecovery']>().mockResolvedValue(undefined),
     slotRoot: vi.fn<WorkspaceHost['slotRoot']>().mockResolvedValue('/state/unsaved'),
   } as unknown as WorkspaceHost;
   const workspaces = createWorkspaces({ storage: memoryKeyValue(), host });
@@ -820,6 +832,8 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
     newFromFirmware: (input: { path: string }) => owner.newFromFirmware(input),
     setRuntime: async () => {},
     setDsp: async () => {},
+    restoreCheckpoint: () => owner.restoreCheckpoint(),
+    setRestoreCheckpoint: (on: boolean) => owner.setRestoreCheckpoint(on),
   };
   const mounted = mountFirmware({}, undefined, undefined, { driver });
   const { firmware, runtime, installer, ticked } = mounted;
@@ -837,11 +851,16 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
       firmware,
       workspaces,
       jobs: mounted.jobs,
+      logJob: () => {},
+      announce: () => {},
       pickFirmware: async () => path,
       selectEmulator: async () => {},
       selectTarget: async () => {},
+      hardware: { read: async () => ({ model: 'fixture' }) },
       target: { current: () => ({ kind: 'emulator' }) as Target, device: () => undefined },
       confirm: async () => true,
+      decide: async () => 'discard',
+      slow: async () => 'leave',
       blocked: () => false,
       openCapture: async () => {},
       clearCapture: () => {},
@@ -858,7 +877,7 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
   expect(runtime.loadPath).toHaveBeenCalledTimes(1);
   expect(installer.run).toHaveBeenCalledTimes(1);
   expect(host.save).toHaveBeenCalledTimes(1);
-  expect(owner.error()).toBe('');
+  expect(owner.error()).toBeUndefined();
 });
 
 test('a refused load is an error of the workspace start, not a silent success that skips the defaults', async () => {

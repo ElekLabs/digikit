@@ -163,7 +163,7 @@ Every result includes `session`, `icount` (absolute ColdFire count) and
 |---|---|---|
 | `hello` | `[min_schema]` | versions, features, methods |
 | `status` | | cheap status + mode, job, audio summary; never syncs the DSP |
-| `firmware.load` | `syx`, `[base_sha256]`, `[start: auto\|snapshot\|cold]`, `[dsp: {image,state,snapshot}\|"none"\|"default"]`, `[card]` | `{session, start_used, main_changed, sections_changed, snapshot_ok, seconds}`; see Injection |
+| `firmware.load` | `syx`, `[base_sha256]`, `[start: auto\|snapshot\|cold]`, `[dsp: {image,state,snapshot}\|"none"\|"default"]`, `[card]`, `[resume_pair]` | `{session, start_used, main_changed, sections_changed, snapshot_ok, seconds}`; see Injection |
 | `restart` | | same inputs, new session |
 | `run.mode` | `mode: ui\|free\|paused` | previous mode |
 | `step` | `instructions`, `[then]` | runs exactly N (job) |
@@ -188,6 +188,20 @@ Every result includes `session`, `icount` (absolute ColdFire count) and
 | `captures` | | active captures |
 | `events.subscribe` | `[kinds]`, `[frame_every]` | notifications follow |
 | `quit` | | flushes captures, exits |
+
+`firmware.load {resume_pair: {token, main, core, snap, dsp}}` offers a snapshot pair that lives outside the controller's snapshot
+store (a desktop workspace keeps its pair in its own folder). `snap` and `dsp` are paths of plain, uncompressed files: the
+ColdFire snapshot and the DSP state. `token` is the first 32 hex of sha256 over the `snap` bytes followed by the `dsp` bytes.
+`main` and `core` are the MAIN sha256 and the SHARC core identity the pair was saved on (the `main` and `core` fields of the
+`resume` report). The controller checks them against the boot it plans. If they match, it copies the pair into the store under
+the key it computes for the card, writes the card's `resume.key`, and restores it as a checkpoint hit. The store stays a cache.
+
+If the pair does not match, nothing is imported and the load boots cold. `resume.reason` in the load report says why:
+`firmware` (another MAIN), `core` (another SHARC core), `token` (the files are not the pair the token names, or cannot be read)
+or `card` (no card to name the pair by, or the store cannot be written). `resume.imported` is `true` only when the pair was
+taken in. With `start: cold` the pair is ignored. Without `resume_pair` nothing changes.
+A refused pair also drops the card's old `resume.key`, so the boot is cold and never resumes an older pair. A pair already
+stored under the key is trusted without a byte check, and the token hash (about 66 MB) runs on the RPC thread.
 
 Errors (JSON-RPC `code`): `-32602` bad params, `1` no firmware, `2` stale
 session, `3` busy, `4` firmware rejected, `5` audio unavailable, `6` guest

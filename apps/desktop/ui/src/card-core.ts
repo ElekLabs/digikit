@@ -53,10 +53,10 @@ export function agoText(lastSync: number | null, now: number): string {
 
 /** The status line under the file list. */
 export function statusText(c: CardFolder, now: number): string {
-  if (!c.continuous) return 'The card is not mirrored to a folder.';
-  if (c.error) return `Sync failed: ${c.error}`;
+  if (!c.continuous) return 'The card does not copy to a folder.';
+  if (c.error) return `Sync failed. ${c.error}`;
   const when = `Last sync ${agoText(c.last_sync, now)}`;
-  return c.behind ? `${when}; the card has changes not synced yet` : when;
+  return c.behind ? `${when}. Some card changes are not synced.` : when;
 }
 
 /** The folder's shortened path for the header: the last two parts, the whole path stays the tooltip. */
@@ -69,10 +69,9 @@ export function shortFolder(folder: string | null): string {
 /** What waits for a reload, or what is wrong with the saved choice; '' when there is nothing to say. */
 export function folderNotice(c: CardFolder): string {
   if (c.reload_needed && c.next_folder) {
-    return `The card is built from its folder when it loads. A reload makes it use ${shortFolder(c.next_folder)}; until then changes go to ${shortFolder(c.folder)}.`;
+    return `Reload to use ${shortFolder(c.next_folder)}. Until then, changes go to ${shortFolder(c.folder)}.`;
   }
-  if (c.chosen_missing)
-    return `The folder you chose, ${shortFolder(c.chosen_missing)}, is missing. The default folder is used.`;
+  if (c.chosen_missing) return `Folder ${shortFolder(c.chosen_missing)} not found. Using the default folder.`;
   return '';
 }
 

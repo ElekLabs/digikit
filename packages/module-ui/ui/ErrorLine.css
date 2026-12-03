@@ -1,0 +1,35 @@
+.error-line {
+  min-width: 0;
+  font-size: var(--set-t-desc);
+  line-height: 1.5;
+  color: var(--bad);
+}
+.error-line.muted {
+  color: var(--ink-3);
+}
+.error-line summary {
+  display: inline;
+  cursor: pointer;
+}
+.error-line summary::marker {
+  content: '';
+}
+.error-line .error-more {
+  margin-left: var(--sp-2);
+  color: var(--ink-3);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.error-line details[open] .error-more {
+  color: var(--ink-2);
+}
+.error-line pre {
+  margin: var(--sp-1) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--nav-radius, 6px);
+  background: var(--panel);
+  color: var(--ink-2);
+  font: 11px/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -8,7 +8,19 @@ import { createFirmwareSymbols } from '../firmware-symbols';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
-import { readWorkspaceDocument, type SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
+import { mountFailure } from './mount-failure';
+import {
+  readWorkspaceAttachment,
+  readWorkspaceDocument,
+  readWorkspaceEmulator,
+  withWritten,
+  type SavedWorkspace,
+  type WorkspaceCapture,
+  type WorkspaceDocument,
+  type WorkspacePersistTarget,
+  type WorkspaceResumePair,
+  type WorkspaceWritten,
+} from '@digi/workbench-core/host/workspace.ts';
 import type { EmuRpc, Host, SymbolImageMap, SymbolRelease } from '@digi/workbench-core/host/host.ts';
 
 const migrated = (workspace: SavedWorkspace): SavedWorkspace => ({
@@ -16,6 +28,20 @@ const migrated = (workspace: SavedWorkspace): SavedWorkspace => ({
   document: readWorkspaceDocument(workspace.document),
 });
 const read = async (pending: Promise<SavedWorkspace>) => migrated(await pending);
+
+/** One persist of `document` (the host checks it and answers the emulator section as committed), as the saved workspace it makes. */
+async function persist(
+  target: WorkspacePersistTarget,
+  root: string,
+  card: string | undefined,
+  document: WorkspaceDocument,
+  capture: WorkspaceCapture,
+): Promise<SavedWorkspace> {
+  const written = await invoke<WorkspaceWritten>('workspace_persist', {
+    input: { root, target, document, capture, card: card ?? null },
+  });
+  return { root, document: withWritten(document, written) };
+}
 
 const timeout = (ms: number) => ({ timeoutMs: Math.max(1, Math.round(ms)) });
 
@@ -46,6 +72,13 @@ export function createTauriHost(): Host {
     workspaceMenuTail = result.catch(() => {});
     return result;
   }
+  // the check marks of the native View menu, in order: a late older state never replaces a newer one
+  let viewChecksTail = Promise.resolve();
+  function setViewChecks(checks: Record<string, boolean>) {
+    const result = viewChecksTail.then(() => invoke<void>('workspace_set_view_checks', { checks }));
+    viewChecksTail = result.catch(() => {});
+    return result;
+  }
   function catalogFrame(path: string, sha256: string, entry?: number) {
     const result = catalogTail.then(() => invoke<string>('symbols_catalog_frame', { path, sha256, entry }));
     catalogTail = result.then(
@@ -59,30 +92,83 @@ export function createTauriHost(): Host {
     workspaces: {
       onAction: (receive) => listen<string>('workbench-workspace-action', ({ payload }) => receive(payload)),
       setActionsEnabled: setWorkspaceActionsEnabled,
+      setViewChecks,
+      // the host holds the quit back until the page says (workspace/quit.rs): the page resets it when it starts, then the acknowledgement,
+      // then the decision. A request that comes while the page decides is acknowledged and left to the decision that runs.
+      onQuitRequested: async (decide) => {
+        await invoke('workspace_quit_listen');
+        let deciding = false;
+        return listen('workbench-quit-requested', async () => {
+          await invoke('workspace_quit_ack');
+          if (deciding) return;
+          deciding = true;
+          try {
+            // a failed decision or quit never traps the user: the host's fallback persists the tracked document and exits
+            const quit = await decide();
+            await invoke('workspace_quit', { confirm: quit });
+          } catch {
+            await invoke('workspace_quit_fallback').catch(() => {});
+          } finally {
+            deciding = false;
+          }
+        });
+      },
       pick: (kind, name) => invoke('workspace_pick', { kind, name }),
       open: (file) => read(invoke('workspace_open', { file })),
-      create: (input) => read(invoke('workspace_create', { input })),
-      mount: async (root, firmware) => {
-        const [workspace, card] = await invoke<[SavedWorkspace, string]>('workspace_mount', { root, firmware });
-        return [migrated(workspace), card];
+      create: async (input) => {
+        if (input.fork === undefined) return read(invoke('workspace_create', { input }));
+        // Save As: the page's document under a new id, written as a new folder that takes the card and the blobs of the original
+        if (!input.document) throw new Error('Save As needs the document it copies');
+        const { document } = input;
+        const written = await invoke<WorkspaceWritten>('workspace_save_as', {
+          input: {
+            destination: input.destination,
+            document,
+            capture: input.card ? 'overlay' : 'none',
+            card: input.card ?? null,
+            from: input.fork,
+          },
+        });
+        return { root: written.root, document: withWritten(document, written) };
+      },
+      mount: async (root, document, firmware) => {
+        try {
+          const [workspace, card, pair] = await invoke<[SavedWorkspace, string, WorkspaceResumePair | null]>(
+            'workspace_mount',
+            { root, document, firmware },
+          );
+          return [migrated(workspace), card, pair];
+        } catch (failure) {
+          throw mountFailure(failure);
+        }
       },
       release: (card) => invoke('workspace_release', { card }),
-      save: (root, card, name, options) =>
-        read(invoke('workspace_save', { root, card, name, resume: options?.resume === true })),
-      saveDsp: (root, module, source) => read(invoke('workspace_save_dsp', { root, module, source })),
+      save: (root, card, document, options) =>
+        persist('folder', root, card, document, !card ? 'none' : options?.resume === true ? 'snapshot' : 'overlay'),
+      copyDspReport: (root, module, source) => invoke('workspace_copy_dsp_report', { root, module, source }),
       preserve: (card) => invoke('workspace_preserve', { card }),
       slotRoot: () => invoke('workspace_slot_root'),
       createUnsaved: (input) => read(invoke('workspace_create_unsaved', { input })),
       digest: (card) => invoke('workspace_card_digest', { card }),
-      track: (root, card) => invoke('workspace_track', { root, card }),
-      setRuntime: (root, runtime) => read(invoke('workspace_set_runtime', { root, runtime })),
-      setDsp: (root, dsp) => read(invoke('workspace_set_dsp', { root, dsp })),
-      setTarget: (root, target) => read(invoke('workspace_set_target', { root, target })),
-      clearResume: (root) => read(invoke('workspace_clear_resume', { root })),
-      refollow: (root) => read(invoke('workspace_refollow', { root })),
-      attach: (root, source) => read(invoke('workspace_attach', { root, source })),
+      track: (document, root) => invoke('workspace_track', { document, root }),
+      createHardware: (root, name, device, port) =>
+        read(invoke('workspace_create_hardware', { root, name, device, port })),
+      createUnsavedHardware: (device, port) => read(invoke('workspace_create_unsaved_hardware', { device, port })),
+      addEmulator: async (root, firmware, runtime, dsp) =>
+        readWorkspaceEmulator(await invoke('workspace_add_emulator', { root, firmware, runtime, dsp })),
+      refollow: (root) => invoke('workspace_refollow', { root }),
+      attach: async (root, source, target) =>
+        readWorkspaceAttachment(await invoke('workspace_attach', { root, source, target })),
       readCapture: (root, path) => invoke('workspace_read_capture', { root, path }),
+      readLayout: (root) => invoke('workspace_layout_read', { root }),
+      writeLayout: (root, layout) => invoke('workspace_layout_write', { root, layout }),
+      onViewAction: (receive) => listen<string>('workbench-view-action', ({ payload }) => receive(payload)),
       openAttachment: (root, path) => invoke('workspace_open_attachment', { root, path }),
+      revealFirmware: (root) => invoke('workspace_reveal_firmware', { root }),
+      saveRecovery: async (root, card, document) =>
+        (await persist('working', root, card, document, card ? 'overlay' : 'none')).document,
+      restoreRecovery: async (_root, id) => readWorkspaceDocument(await invoke('workspace_read_working', { id })),
+      discardRecovery: (id) => invoke('workspace_discard_working', { id }),
     },
     symbols: createFirmwareSymbols(localStorageKeyValue(), {
       pick: (kind) => invoke<string | null>('symbols_pick', { kind }),
@@ -221,6 +307,7 @@ export function createTauriHost(): Host {
       openCardFolder: () => invoke('card_open_folder'),
       openRunFolder: (run) => invoke('dsp_run_open_folder', { run }),
       openRepository: () => invoke('app_open_repository'),
+      revealPath: (path) => invoke('reveal_path', { path }),
       setAppIcon: (png) => invoke('app_set_icon', png),
     },
   };

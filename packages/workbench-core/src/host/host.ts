@@ -231,6 +231,8 @@ export interface ShellHost {
   openRunFolder(run: string): Promise<void>;
   /** Open the project repository in the default browser; the address is the app's own, not the page's. */
   openRepository(): Promise<void>;
+  /** Show an existing file or folder in the file manager; rejects when the path does not exist. Absent where the host has no file manager. */
+  revealPath?(path: string): Promise<void>;
   /** Set the app's icon (Dock, taskbar, app switcher) from PNG bytes. */
   setAppIcon(png: Uint8Array): Promise<void>;
 }

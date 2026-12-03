@@ -1,21 +1,56 @@
-import { batch, createEffect, createSignal, getOwner, on, onCleanup, untrack } from 'solid-js';
+import { batch, createEffect, createRoot, createSignal, untrack } from 'solid-js';
 import type {
   DspReportSource,
   SavedWorkspace,
   WorkspaceDocument,
   WorkspaceHost,
-  WorkspaceTarget,
+  WorkspaceRecoveryOffer,
 } from '@digi/workbench-core/host/workspace.ts';
+import { emulatorOf, forkedDocument } from '@digi/workbench-core/host/workspace.ts';
+import { validModuleId } from '@digi/workbench-core/host/module-id.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { WorkspaceBoot } from './emulator/firmware';
-import { resumable, resumeFacts } from './emulator/resume';
 import { startupPlan } from './startup-plan';
-import { createAutosave } from './workspace-autosave';
+import { resumeFacts } from './emulator/resume';
+import { createAutosaver } from './workspace-autosaver';
+import type { WorkspaceLayout } from './workspace-layout';
+import { createLeave, type SlowChoice } from './workspace-leave';
+import { createWorkspaceTarget } from './workspace-target';
+import { createWorkspaceDocument } from './workspace-document';
+import {
+  withAttachment,
+  withDsp,
+  withDspModule,
+  withEmulator,
+  withFirmwarePath,
+  withFollow,
+  withName,
+  withRestoreCheckpoint,
+  withRuntime,
+  withTarget,
+  withoutImagePin,
+  withoutResume,
+} from './workspace-edits';
+import { createLifecycle } from './workspace-lifecycle';
+import { createPersister, type JobOutcome, type PersistRequest } from './workspace-persister';
 import type { Workspaces } from './workspaces';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
-import { JobBusyError, type JobHandle, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
+import { JobBusyError, type JobHandle, type JobLogger, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
+import { onRefusedStart, saveFailure, StartRefused, startFailure, type WorkspaceFailure } from './workspace-failure';
+import {
+  lastSeenText,
+  recoveryOffer,
+  saveScope,
+  type LeaveAction,
+  type LeaveChoice,
+  targetKindOf,
+  type HardwareFacts,
+} from './workspace-decisions';
 
 const UNTITLED = 'Untitled Workspace';
+const CHECKPOINT_DROPPED = 'Checkpoint not found. The next start is a cold boot.';
+/** The id of a new workspace: one plain folder name (the host names the working folder by it). */
+const newWorkspaceId = () => `ws-${crypto.randomUUID()}`;
 
 export function createWorkspace(options: {
   host: WorkspaceHost;
@@ -25,133 +60,343 @@ export function createWorkspace(options: {
     emulatorLoaded(): boolean;
     defaultRuntime(): boolean;
     defaultDsp(): boolean;
+    /** The default of a new workspace: restore its checkpoint on open (the Settings choice). */
+    defaultRestore(): boolean;
     bootWorkspace(pin: WorkspaceBoot): Promise<boolean>;
     setWorkspaceRuntime(runtime: boolean): Promise<void>;
     setWorkspaceDsp(dsp: boolean): Promise<void>;
     setWorkspaceFollow(follow: WorkspaceBoot['follow']): void;
     updateWorkspaceBuild(imageSha256: string | null): void;
     closeWorkspace(): Promise<void>;
+    /** Why the last load failed, when it did. */
+    lastFailure?(): string | undefined;
   };
   workspaces: Workspaces;
-  /** The app's jobs: Choose file runs as one visible job with a step text and a Log line per step. */
-  jobs: Pick<JobsApp, 'runJob'>;
+  /** The app's jobs: every workspace action runs as one visible job with a step text and a Log line per step. */
+  jobs: Pick<JobsApp, 'runJob' | 'busy' | 'currentJob' | 'jobs'>;
+  /** Where a failed action writes its error line (the app's Log). */
+  logJob: JobLogger;
+  /** The shell's last-event text in the status bar. */
+  announce(text: string): void;
   selectEmulator(): Promise<void>;
+  /**
+   * The device on the selected target: its model, OS, runtime and image id. With a port, that port is selected first (the New Workspace dialog
+   * identifies the device it is given). Rejects when no device answers.
+   */
+  hardware: { read(port?: string): Promise<HardwareFacts> };
   selectTarget(target: Target): Promise<void>;
   /** The app's selected target, and the device id on its MIDI port when that is known (the document keeps both). */
   target: { current(): Target; device(): string | undefined };
   /** Asks in the app's own UI (no browser dialog). */
-  confirm(message: string): Promise<boolean>;
+  confirm(message: string, action: string): Promise<boolean>;
+  /** The question of leaving a workspace with changes: Save, Don't Save or Cancel. */
+  decide(prompt: { message: string; save: string; discard: string }): Promise<LeaveChoice>;
+  /** The question of a write that takes too long to end: leave without it, keep waiting, or Cancel. */
+  slow(prompt: { message: string; leave: string; wait: string }): Promise<SlowChoice>;
   blocked(): boolean;
   openCapture(file: Pick<File, 'name' | 'text'>): Promise<void>;
   clearCapture(): void;
+  /**
+   * The owner of the open workspace's layout file (workspace-layout.ts). A Save As and a Close write what waits to the workspace it was made in
+   * first, and a Save As keeps the layout in memory across the new folder.
+   */
+  layout?: WorkspaceLayout;
 }) {
   const { host, firmware, workspaces } = options;
-  const [saved, setSaved] = createSignal<SavedWorkspace>();
+  const layout: WorkspaceLayout = options.layout ?? { flush: async () => {}, duringSaveAs: (save) => save() };
+  /** The open workspace: its document as the user has it, and the copy last saved to its folder. Nothing reaches the disk on an edit. */
+  const document = createWorkspaceDocument();
+  /** The open workspace with its current document (the name `saved` is the folder's: a workspace that has one). */
+  const saved = () => document.workspace();
   const [dspWorkspace, setDspWorkspace] = createSignal<SavedWorkspace>();
   const [card, setCard] = createSignal<string>();
-  const [name, setName] = createSignal(UNTITLED);
-  const [busy, setBusy] = createSignal(false);
-  const [error, setError] = createSignal('');
-  const [note, setNote] = createSignal('');
+  const [draftName, setDraftName] = createSignal(UNTITLED);
+  const name = () => document.current()?.name ?? draftName();
+  const setName = (next: string) =>
+    document.root() ? document.edit((doc) => withName(doc, next)) : setDraftName(next);
+  /** A start that failed and has an action for the user; any other failure is in the Log. */
+  const [error, setError] = createSignal<WorkspaceFailure>();
+  /** The work the open found in the working folder, offered by the notice strip. */
+  const [recovered, setRecovered] = createSignal<WorkspaceRecoveryOffer>();
+  /** Why the workspace just started cold, when that is worth a line in the notice strip. */
+  const [coldNote, setColdNote] = createSignal<string>();
+  /** What the open said about a checkpoint it dropped: it stays the note until a start gives a reason of its own. */
+  let droppedNote: string | undefined;
+  const life = createLifecycle();
+  const busy = () => options.jobs.busy('library') || options.jobs.busy('emulator');
+  /** The running workspace job, for the progress text of the draft dialog. */
+  const job = () => {
+    const current = options.jobs.currentJob();
+    return current && (current.group === 'library' || current.group === 'emulator') ? current : undefined;
+  };
   const [draft, setDraft] = createSignal(false);
   const disabled = () => busy() || options.blocked();
   /** The digest of the live card when its workspace started: what "unchanged" means while no checkpoint exists yet. */
   let baseline: string | undefined;
-  const dirty = () => !!card() || name() !== (saved()?.document.name ?? UNTITLED);
+  /** The document has changes the folder does not have (a changed card is asked separately). */
+  const edited = () => document.changed();
   const isSlot = () => {
-    const root = saved()?.root;
+    const root = document.root();
     return root !== undefined && workspaces.isSlot(root);
   };
-  /** Whether the live card differs from the last checkpoint (before the first one, from the card as it started). */
-  async function changed() {
-    const workspace = saved();
+
+  /** The card being started: the checkpoint of its first boot (the defaults) is written before it is the workspace's card. */
+  let booting: string | undefined;
+  /** One write of the latest document, as the request says (the Persister runs it as a job). */
+  async function write(request: PersistRequest, job: JobHandle) {
+    const root = document.root();
+    const sent = document.current();
+    if (!root || !sent) return;
+    const mount = request.capture !== 'none' && sent.emulator ? (card() ?? booting) : undefined;
+    if (request.target === 'working') {
+      // the recovery copy: the saved folder does not change
+      await host.saveRecovery(root, mount, sent);
+      return;
+    }
+    const next = await (request.capture === 'snapshot' && mount
+      ? host.save(root, mount, sent, { resume: true })
+      : host.save(root, mount, sent));
+    autosaver.saved(next.document);
+    workspaces.note(next);
+    if (mount && next.document.emulator) firmware.updateWorkspaceBuild(next.document.emulator.firmware.imageSha256);
+    document.markSaved(next, sent);
+    // what was saved is all there is: the recovery copy has nothing the folder lacks. An edit made while saving keeps it (the autosave
+    // rewrites it from the edit).
+    if (!isSlot() && !document.changed())
+      await host.discardRecovery(sent.id).catch(logFailure('Deleting the recovery copy'));
+    if (!request.quiet) note(job, mount ? 'Checkpoint saved.' : 'Workspace saved.');
+  }
+  /** The workspace job that is running (a step of an open, a close, a save): a write it makes goes inside it, not as a job of its own. */
+  let inside: JobHandle | undefined;
+  const persister = createPersister({
+    write,
+    job: async (request, label, work) => {
+      if (inside && !request.background) {
+        // asked by a step of the job that runs: its failure is that step's
+        try {
+          await work(inside);
+          return 'done';
+        } catch (e) {
+          logFailure(`${label} failed`)(e);
+          if (!request.background) setError(saveFailure(e));
+          return 'failed';
+        }
+      }
+      // a user's save does not start while a job holds the emulator; the autosave never runs beside another job
+      if (disabled() || inside) return 'busy';
+      const result = await attempt(label, work);
+      if (result.outcome === 'failed' && !request.background) setError(saveFailure(result.failure));
+      return result.outcome;
+    },
+  });
+  /** What the page asks of a persist: the card's part follows what is mounted and whether the emulator runs. */
+  function saveRequest(quiet: boolean): PersistRequest {
+    const mount = document.current()?.emulator ? card() : undefined;
+    const scope = saveScope({ mounted: !!mount, emulatorRunning: firmware.emulatorLoaded() });
+    return {
+      target: 'folder',
+      capture: !scope.card ? 'none' : scope.resume ? 'snapshot' : 'overlay',
+      quiet,
+      background: false,
+    };
+  }
+  // The host keeps the latest document and its place in memory: when this page cannot answer at quit, the host persists it.
+  createEffect(() => {
+    const doc = document.current();
+    const root = document.root();
+    void host.track(doc && root ? doc : null, doc && root ? root : null).catch(() => {});
+  });
+
+  /** The digest of the live card when it differs from the last checkpoint (before the first one, from the card as it started). */
+  async function cardChange(): Promise<string | undefined> {
     const mount = card();
-    if (!workspace || !mount) return false;
-    return (await host.digest(mount)) !== (workspace.document.checkpoint ?? baseline);
+    const emulator = document.current()?.emulator;
+    if (!mount || !emulator) return undefined;
+    const digest = await host.digest(mount);
+    return digest !== (emulator.card.checkpoint ?? baseline) ? digest : undefined;
   }
   /**
-   * The unsaved slot keeps its card: it is checkpointed when the workspace is left, so leaving it needs no question. Leaving also saves the
-   * running state (`resume`), which pauses the emulator for a second or two; the autosave does not.
+   * The unsaved slot keeps its card: it is persisted when the workspace is left, so leaving it needs no question; its document is written
+   * with it. Leaving also saves the running state (`snapshot`), which pauses the emulator for a second or two; the autosave does not.
    */
-  async function checkpointSlot(resume = false) {
-    const workspace = saved();
+  async function checkpointSlot(snapshot = false) {
+    if (!isSlot()) return;
     const mount = card();
-    if (workspace && mount && isSlot()) {
-      const next = await (resume
-        ? host.save(workspace.root, mount, name(), { resume: true })
-        : host.save(workspace.root, mount, name()));
-      accept(next);
-      firmware.updateWorkspaceBuild(next.document.firmware.imageSha256);
-    }
+    if (!mount && !document.changed()) return;
+    const capture = !mount ? 'none' : snapshot ? 'snapshot' : 'overlay';
+    if (!(await persister.persist({ target: 'folder', capture, quiet: true, background: false })))
+      throw new Error('Keeping the unsaved workspace failed.');
   }
-  async function mayDiscard() {
-    if (!card() && !dirty()) return true;
-    if (isSlot() && card()) return true;
-    return options.confirm('Close this workspace and discard any changes since the last checkpoint?');
-  }
+  const leave = createLeave({
+    persister,
+    document,
+    card,
+    isSlot,
+    name,
+    saveRequest,
+    checkpointSlot,
+    decide: options.decide,
+    slow: options.slow,
+    discardWorking: (id) => host.discardRecovery(id).catch(logFailure('Deleting the recovery copy')),
+    logFailure: (text) => logFailure(text),
+  });
+  const { mayLeave } = leave;
   /** A new firmware replaces the unsaved slot: ask first when its card changed since its last checkpoint. */
   async function mayReplace() {
-    const workspace = saved();
-    const mount = card();
-    if (workspace && mount && isSlot()) {
+    if (card() && isSlot()) {
       return (
-        !(await changed()) ||
-        options.confirm('Replace the unsaved workspace? Its card changed since the last checkpoint.')
+        !(await cardChange()) ||
+        options.confirm('Replace this workspace? Unsaved card changes are lost.', 'Replace Workspace')
       );
     }
-    return mayDiscard();
+    return mayLeave('replace');
   }
 
   function accept(workspace: SavedWorkspace, switched = false) {
-    const { document } = workspace;
     batch(() => {
-      setSaved(workspace);
+      document.open(workspace);
+      leave.resume();
       if (switched) setDspWorkspace(workspace);
-      setName(document.name);
+      setRecovered(undefined);
+      droppedNote = workspace.checkpointDropped ? CHECKPOINT_DROPPED : undefined;
+      setColdNote(droppedNote);
       setDraft(false);
+      life.opened();
     });
     workspaces.note(workspace);
+    offerRecovery(workspace);
   }
 
-  async function run(task: () => Promise<void>) {
-    if (disabled()) return;
-    setBusy(true);
-    setError('');
-    setNote('');
+  /**
+   * The open said the working folder holds work the saved folder lacks: offer it when it is newer, delete it when the folder was saved since.
+   * The working document is read only if the user restores it.
+   */
+  function offerRecovery(workspace: SavedWorkspace) {
+    if (workspaces.isSlot(workspace.root)) return;
+    const verdict = recoveryOffer(workspace.recovery);
+    if (verdict === 'offer') setRecovered(workspace.recovery);
+    else if (verdict === 'discard') void host.discardRecovery(workspace.document.id).catch(() => {});
+  }
+
+  /** An error line in the Log for a failure that is not a job's own. */
+  const logFailure = (text: string) => (e: unknown) =>
+    options.logJob({
+      group: 'library',
+      level: 'error',
+      text,
+      detail: e instanceof Error ? e.message : String(e),
+    });
+
+  /** Run `task` as a library job: what came of it, and the failure when it failed (the Log has it). */
+  async function attempt(
+    label: string,
+    task: (job: JobHandle) => Promise<void>,
+  ): Promise<{ outcome: JobOutcome; failure?: unknown }> {
     try {
-      await task();
+      await options.jobs.runJob(label, { group: 'library' }, async (job) => {
+        inside = job;
+        try {
+          await task(job);
+        } finally {
+          inside = undefined;
+        }
+      });
+      return { outcome: 'done' };
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
+      if (e instanceof JobBusyError) return { outcome: 'busy' };
+      logFailure(`${label} failed`)(e);
+      return { outcome: 'failed', failure: e };
     }
   }
+  /** Run a workspace action as a library job. Returns the failure of the job, or nothing; a busy group runs nothing. */
+  async function run(label: string, task: (job: JobHandle) => Promise<void>): Promise<unknown> {
+    if (disabled()) return;
+    setError(undefined);
+    return (await attempt(label, task)).failure;
+  }
+  /**
+   * A new firmware file while the workspace is starting or loading: the running start stops (each library or emulator job that can be
+   * cancelled is cancelled, which stops the controller's boot) and this resolves once nothing runs and no open or close step is in flight,
+   * so the new file's start never overlaps the old one. Nothing running: resolves at once.
+   */
+  async function stopRunning(): Promise<void> {
+    const running = untrack(() =>
+      options.jobs.jobs().list.filter((j) => (j.group === 'library' || j.group === 'emulator') && j.cancel),
+    );
+    for (const job of running) job.cancel?.();
+    const idle = () => !busy() && life.state() !== 'opening' && life.state() !== 'closing';
+    if (untrack(idle)) return;
+    await new Promise<void>((resolve) =>
+      createRoot((dispose) =>
+        createEffect(() => {
+          if (!idle()) return;
+          dispose();
+          resolve();
+        }),
+      ),
+    );
+  }
+  /** A line in the Log (through the job) and the status bar's last-event text. */
+  function note(job: JobHandle, text: string) {
+    job.note(text);
+    options.announce(text);
+  }
+
+  /** A new workspace takes the app's default of restoring its checkpoint (the document's own after that). Not a fork: it keeps its original's. */
+  const restoreDefault = () => (firmware.defaultRestore() ? {} : { restoreCheckpoint: false });
 
   async function detach() {
     const mount = card();
     baseline = undefined;
     if (mount) await firmware.closeWorkspace();
     setCard(undefined);
-    void host.track(null, null).catch(() => {});
     if (mount) await host.release(mount);
     options.clearCapture();
   }
 
   async function open(root?: string) {
-    if (!(await mayDiscard())) return;
-    await run(async () => {
-      const path = root ?? (await host.pick('open'));
-      if (!path) return;
-      const workspace = await host.open(path);
-      await checkpointSlot(true);
-      await detach();
-      accept(workspace, true);
+    await life.run('open', async () => {
+      if (!(await mayLeave('open'))) return false;
+      let opened = false;
+      await run('Opening workspace', async () => {
+        const path = root ?? (await host.pick('open'));
+        if (!path) return;
+        const workspace = await host.open(path);
+        await checkpointSlot(true);
+        await detach();
+        accept(workspace, true);
+        await selectDevice(workspace);
+        opened = true;
+      });
+      return opened;
     });
   }
 
+  /**
+   * Opening selects the workspace's own target and writes nothing: a device workspace selects its port (one that is not there stays in the
+   * document; the Log says so), an emulator workspace selects the emulator (it starts with Start).
+   */
+  async function selectDevice(workspace: SavedWorkspace) {
+    const { target, hardware } = workspace.document;
+    const label = target === 'hardware' && hardware ? hardware.port : 'the emulator';
+    try {
+      if (target === 'hardware' && hardware) {
+        await moveTarget(() => options.selectTarget({ kind: 'midi', port: hardware.port }));
+      } else if (target === 'emulator') {
+        await moveTarget(() => options.selectEmulator());
+      }
+    } catch (e) {
+      options.logJob({
+        group: 'library',
+        level: 'error',
+        text: `Selecting ${label} failed`,
+        detail: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
   /** One step of a job: its text is the job's detail (status bar and Log) before the work starts, and its duration is logged after. */
-  async function step<T>(job: JobHandle | undefined, text: string, work: () => Promise<T>): Promise<T> {
-    if (!job) return work();
+  async function step<T>(job: JobHandle, text: string, work: () => Promise<T>): Promise<T> {
     job.progress(undefined, text);
     const began = Date.now();
     try {
@@ -161,173 +406,210 @@ export function createWorkspace(options: {
     }
   }
 
-  async function start(workspace: SavedWorkspace, replacement?: string, job?: JobHandle) {
-    const [next, mount] = await step(job, 'Mounting card…', () => host.mount(workspace.root, replacement));
-    const pin = next.document.firmware;
-    // a card without a checkpoint is fresh: the defaults go on it once, then it is checkpointed (the next open has a used card)
-    let latest = next;
+  async function start(opened: SavedWorkspace, job: JobHandle, replacement?: string) {
+    // the document as the user has it now, not as it was when the action was asked for
+    const latest = untrack(saved);
+    const workspace = latest?.root === opened.root ? latest : opened;
+    try {
+      await bootCard(workspace, job, replacement);
+    } catch (e) {
+      setError(startFailure(e));
+      throw e;
+    }
+  }
+
+  async function bootCard(workspace: SavedWorkspace, job: JobHandle, replacement?: string) {
+    // the card is built from the document as the user has it: the pin (runtime, DSP), the checkpoint and the saved running state
+    const [mounted, mount, resumePair] = await step(job, 'Mounting card…', () =>
+      host.mount(workspace.root, workspace.document, replacement),
+    );
+    const pin = emulatorOf(workspace.document).firmware;
+    const moved = emulatorOf(mounted.document).firmware.path;
+    if (moved !== pin.path) document.edit((doc) => withFirmwarePath(doc, moved));
+    const origin = emulatorOf(workspace.document);
+    booting = mount;
     try {
       await moveTarget(() => options.selectEmulator());
-      if (
-        !(await step(job, `Loading ${pin.path.split(/[\\/]/).pop() || pin.path}…`, () =>
+      const boot = (imageSha256: string | null) =>
+        step(job, `Loading ${pin.path.split(/[\\/]/).pop() || pin.path}…`, () =>
           firmware.bootWorkspace({
-            path: pin.path,
+            path: moved,
             card: mount,
             runtime: pin.runtime,
             dsp: pin.dsp,
             sourceSha256: pin.sha256,
-            imageSha256: pin.imageSha256 ?? undefined,
+            imageSha256: imageSha256 ?? undefined,
+            // the saved running state, when the document restores it: the controller takes it into its store if it matches the boot
+            ...(resumePair && { resumePair }),
             // only a card the app built, with no checkpoint yet, is fresh: an imported one is the user's and gets no defaults
-            fresh: next.document.origin === 'built' && next.document.checkpoint === null,
+            fresh: origin.card.origin === 'built' && origin.card.checkpoint === null,
             preserve: () => host.preserve(mount),
-            follow: workspaces.isSlot(next.root)
+            follow: workspaces.isSlot(workspace.root)
               ? async () => {
-                  const followed = await host.refollow(next.root);
-                  accept(followed);
-                  return { sourceSha256: followed.document.firmware.sha256 };
+                  const followed = await host.refollow(workspace.root);
+                  document.edit((doc) => withFollow(doc, followed.sha256, followed.device));
+                  return { sourceSha256: followed.sha256 };
                 }
               : undefined,
             resume: () => {
-              const document = saved()?.document;
-              return document && resumeFacts(document);
+              const doc = document.current();
+              return doc && resumeFacts(doc);
             },
-            dropResume: async () => {
-              latest = await host.clearResume(next.root);
-              accept(latest);
-            },
+            dropResume: async () => document.edit(withoutResume),
             checkpoint: async () => {
-              latest = await host.save(next.root, mount, name());
-              accept(latest);
-              firmware.updateWorkspaceBuild(latest.document.firmware.imageSha256);
+              await persister.persist({ target: 'folder', capture: 'overlay', quiet: true, background: false });
             },
+            coldNotice: (text) => setColdNote(text ?? droppedNote),
           }),
-        ))
-      )
-        throw new Error('Could not start the workspace. See the emulator or Log for details.');
+        );
+      if (!(await boot(pin.imageSha256))) {
+        const reason = firmware.lastFailure?.();
+        // the unsaved workspace follows the current build: it drops the pin and starts again. A saved one keeps its pin and offers the action.
+        const again =
+          onRefusedStart(reason, workspaces.isSlot(workspace.root)) === 'retry-unpinned' &&
+          (document.edit(withoutImagePin), await boot(null));
+        if (!again) throw new StartRefused(reason);
+      }
     } catch (error) {
       await host.release(mount).catch(() => {});
       throw error;
+    } finally {
+      booting = undefined;
     }
-    accept(latest);
     setCard(mount);
     baseline = await host.digest(mount).catch(() => undefined);
-    void host
-      .track(workspaces.isSlot(latest.root) ? latest.root : null, workspaces.isSlot(latest.root) ? mount : null)
-      .catch(() => {});
-    setNote('Working card mounted. Save to write a checkpoint.');
+    note(job, 'Card mounted. Save to write a checkpoint.');
+  }
+
+  /**
+   * The Close step: ask when the workspace has changes, wait for the persists that run, keep the unsaved slot, and let go of the card and the
+   * document. `after` is what the caller leaves in place (the dialog of a new workspace, or nothing).
+   */
+  async function closeWorkspace(action: LeaveAction, after: () => void) {
+    await life.run('close', async () => {
+      if (!(await mayLeave(action))) return false;
+      let closed = false;
+      await run('Closing workspace', async () => {
+        // the layout belongs to the folder it was made in: before anything of it goes
+        await layout.flush();
+        await checkpointSlot(true);
+        await detach();
+        batch(() => {
+          document.close();
+          life.closed();
+          setDspWorkspace(undefined);
+          setDraftName(UNTITLED);
+          setRecovered(undefined);
+          setColdNote(undefined);
+          droppedNote = undefined;
+          after();
+        });
+        closed = true;
+      });
+      return closed;
+    });
+  }
+
+  /** An action that makes a workspace the open one, as a job and as the lifecycle's open step. */
+  function opening(label: string, task: (job: JobHandle) => Promise<void>) {
+    return life.run('open', async () => {
+      await run(label, task);
+      return true;
+    });
   }
 
   async function saveAs() {
-    await run(async () => {
+    await run('Saving workspace', async (job) => {
       const workspace = saved();
       const file = firmware.source()?.path;
       if (!workspace && (!file || !firmware.emulatorLoaded())) {
         setDraft(true);
-        setNote('Boot firmware with its default card, or choose a card for a new workspace.');
+        note(job, 'Boot with the default card, or choose a card.');
         return;
       }
       const copyName = workspace ? `${name()} Copy` : name();
       const destination = await host.pick('save', copyName);
       if (!destination) return;
-      const created = await host.create({
-        destination,
-        name: copyName,
-        firmware: file ?? '',
-        source: 'live',
-        card: card(),
-        fork: workspace?.root,
-        runtime: firmware.defaultRuntime(),
-        dsp: firmware.defaultDsp(),
+      const original = document.current()?.id;
+      const wasSlot = isSlot();
+      // after a persist that runs, and before any other: the copy is made from the latest document, so what is not saved yet goes with it
+      // (the layout owner writes what waits to the old folder first, and keeps the layout as the dock has it across the root change)
+      const created = await layout.duringSaveAs(async () => {
+        const made = await persister.exclusive(() => {
+          const doc = document.current();
+          return host.create({
+            destination,
+            name: copyName,
+            firmware: file ?? '',
+            source: 'live',
+            card: card(),
+            fork: document.root(),
+            // the copy is a new workspace: its id is new (the working folder is named by it), and the edits go with it
+            ...(doc && { document: forkedDocument(doc, newWorkspaceId(), copyName) }),
+            runtime: firmware.defaultRuntime(),
+            dsp: firmware.defaultDsp(),
+          });
+        });
+        // A live fork has the same immutable base and the same working writes.
+        // Keep playing. All subsequent saves go to the copy, not the original.
+        if (made) accept(made, true);
+        return made;
       });
-      // A live fork has the same immutable base and the same working writes.
-      // Keep playing. All subsequent saves go to the copy, not the original.
-      accept(created, true);
+      if (!created) return;
+      // the edits live in the copy now: the original's recovery copy has nothing the user wants back
+      if (original && !wasSlot) void host.discardRecovery(original).catch(() => {});
       if (card()) {
         // the copy pins its build and the quit checkpoint is its own now, not the slot's
         firmware.setWorkspaceFollow(undefined);
-        void host.track(null, null).catch(() => {});
-        firmware.updateWorkspaceBuild(created.document.firmware.imageSha256);
+        firmware.updateWorkspaceBuild(emulatorOf(created.document).firmware.imageSha256);
       }
-      setNote(
-        card()
-          ? 'Working card now saves to this copy. Previous captures stayed in the original.'
-          : 'Saved. Start the workspace to switch from the default card to the saved copy.',
-      );
+      note(job, card() ? 'Saved. The card now saves to this copy.' : 'Saved.');
     });
   }
 
   /** A firmware (the command line, Choose file) makes a new unsaved workspace that replaces the slot. */
   async function newFromFirmware(input: { path: string; card?: string; runtime?: boolean }) {
     await workspaces.ready;
+    await stopRunning();
     const file = input.path.split(/[\\/]/).pop() || input.path;
     let started = false;
-    try {
+    await life.run('open', async () => {
       // one job from the first moment: the steps below can take seconds each, and the window shows which one it is on
-      await options.jobs.runJob(`Opening ${file}`, { group: 'library' }, async (job) => {
+      await run(`Opening ${file}`, async (job) => {
         if (!(await step(job, 'Checking the current workspace…', mayReplace))) return;
-        await run(async () => {
-          // the new slot is built first: when that fails the old one stays, and so does the app's attachment to it
-          const workspace = await step(job, 'Creating workspace and building its card…', () =>
-            host.createUnsaved({
-              firmware: input.path,
-              card: input.card,
-              runtime: input.runtime ?? firmware.defaultRuntime(),
-              dsp: firmware.defaultDsp(),
-            }),
-          );
-          await step(job, 'Closing the previous workspace…', detach);
-          accept(workspace, true);
-          await start(workspace, undefined, job);
-          started = true;
-        });
+        // the new slot is built first: when that fails the old one stays, and so does the app's attachment to it
+        const workspace = await step(job, 'Building card…', () =>
+          host.createUnsaved({
+            firmware: input.path,
+            card: input.card,
+            runtime: input.runtime ?? firmware.defaultRuntime(),
+            dsp: firmware.defaultDsp(),
+            ...restoreDefault(),
+          }),
+        );
+        await step(job, 'Closing the previous workspace…', detach);
+        accept(workspace, true);
+        await start(workspace, job);
+        started = true;
       });
-    } catch (e) {
-      if (!(e instanceof JobBusyError)) throw e;
-    }
+      return started;
+    });
     return started;
   }
 
-  // The target the user selects while a workspace is open is the workspace's. A change the workspace makes itself (starting the emulator,
-  // opening a device workspace) is the document's already.
-  let moving = 0;
-  async function moveTarget(change: () => Promise<void>) {
-    moving++;
-    try {
-      await change();
-    } finally {
-      moving--;
-    }
-  }
-  createEffect(
-    on(
-      () => [options.target.current(), options.target.device()] as const,
-      ([target, deviceId]) => {
-        const workspace = untrack(saved);
-        if (!workspace || moving > 0) return;
-        const known = workspace.document.target;
-        // A device target is written once its id is known; until then the previous one stays (this runs again when the id arrives).
-        if (target.kind === 'midi' && !deviceId) return;
-        const next: WorkspaceTarget =
-          target.kind === 'midi' ? { kind: 'device', port: target.port, device: deviceId! } : { kind: 'emulator' };
-        if (JSON.stringify(next) === JSON.stringify(known)) return;
-        void host
-          .setTarget(workspace.root, next)
-          .then((updated) => {
-            if (untrack(saved)?.root === updated.root) setSaved(updated);
-          })
-          .catch((e) => setError(e instanceof Error ? e.message : String(e)));
-      },
-      { defer: true },
-    ),
-  );
-  // The unsaved workspace is checkpointed now and then, so a crash loses little. Not while a job holds the emulator or the workspace is busy.
-  const stopAutosave = createAutosave({
-    ready: () => !disabled() && isSlot() && !!card(),
-    save: async () => {
-      if (await changed()) await checkpointSlot();
-    },
+  const autosaver = createAutosaver({
+    ready: () => !disabled() && life.isOpen() && !leave.leaving(),
+    persister,
+    document,
+    isSlot,
+    card,
+    cardChange,
   });
-  if (getOwner()) onCleanup(stopAutosave);
+  const { moveTarget, warning } = createWorkspaceTarget({
+    target: options.target,
+    document,
+    hardware: options.hardware,
+  });
 
   const api = {
     saved,
@@ -337,32 +619,78 @@ export function createWorkspace(options: {
     setName,
     recent: workspaces.recent,
     busy,
+    job,
     error,
-    note,
     draft,
-    dirty,
+    /** The document has changes the folder does not have (a changed card is asked separately). What a device showed is not one. */
+    edited,
+    /** The app is asked to close or quit: whether it may now (`workspace-leave.ts`). */
+    quit: async () => {
+      const may = await leave.quit();
+      // the page's last layout change is written before the app goes
+      if (may) await layout.flush();
+      return may;
+    },
+    /** The work found in the working folder when the workspace was opened, if it is worth offering (the notice strip offers it). */
+    recovered,
+    /** Why the workspace just started cold, if that is worth a line (the notice strip shows it). */
+    coldNote,
+    dismissColdNote: () => setColdNote(undefined),
     disabled,
     open,
     saveAs,
-    captureContext: () => {
+    /** The workspace a capture belongs to: on the emulator with its working card; on hardware just the workspace and the target (no checkpoint). */
+    captureContext: (target: 'emulator' | 'hardware') => {
       const workspace = saved()?.document;
-      return card() && workspace
-        ? { id: workspace.id, saved_checkpoint: workspace.checkpoint, working_card: true }
+      if (!workspace) return undefined;
+      if (target === 'hardware') return { id: workspace.id, saved_checkpoint: null, working_card: false, target };
+      return card()
+        ? {
+            id: workspace.id,
+            saved_checkpoint: workspace.emulator?.card.checkpoint ?? null,
+            working_card: true,
+            target,
+          }
         : undefined;
     },
+    hasEmulator: () => !!saved()?.document.emulator,
+    /** The Target menu's warning: the connected device is another model than the workspace's. */
+    warning,
+    /** The Target menu's detail of the device: what the workspace saw on it last. */
+    hardwareDetail: () => lastSeenText(saved()?.document.hardware?.lastSeen),
+    /** Whether the open workspace restores its checkpoint on open; none without an emulator section. */
+    restoreCheckpoint: () => saved()?.document.emulator?.restoreCheckpoint,
+    setRestoreCheckpoint: async (restore: boolean) => document.edit((doc) => withRestoreCheckpoint(doc, restore)),
+    /** Leave the new-workspace dialog without choosing: no workspace stays open. */
+    dismissDraft: () => setDraft(false),
+    /** Dismiss the notice strip's error. */
+    dismissError: () => setError(undefined),
+    /** Restore Unsaved Changes: the recovery copy's document becomes the current one (a change to Save); a mounted card restarts on its card. */
+    restoreRecovery: () =>
+      run('Restoring unsaved changes', async (job) => {
+        const workspace = saved();
+        if (!workspace || !recovered()) return;
+        const restored = await host.restoreRecovery(workspace.root, workspace.document.id);
+        setRecovered(undefined);
+        document.edit(() => restored);
+        if (card()) {
+          await detach();
+          await start(untrack(saved) ?? workspace, job);
+        }
+      }),
+    /** Discard the recovery copy offered on open. */
+    discardRecovery: async () => {
+      const id = saved()?.document.id;
+      setRecovered(undefined);
+      if (id) await host.discardRecovery(id).catch(() => {});
+    },
     newWorkspace: async () => {
-      if (!(await mayDiscard())) return;
-      return run(async () => {
-        await checkpointSlot(true);
-        await detach();
-        setSaved(undefined);
-        setDspWorkspace(undefined);
-        setName(UNTITLED);
-        setDraft(true);
-      });
+      // no workspace: the dialog; one that opens or closes: refused
+      if (life.state() === 'closed') return void batch(() => (setDraftName(UNTITLED), setDraft(true)));
+      await closeWorkspace('open', () => setDraft(true));
     },
     create: (source: 'image' | 'folder') =>
-      run(async () => {
+      opening('Building card', async (job) => {
         const path = await options.pickFirmware(firmware.source()?.path ?? null);
         if (!path) return;
         const input = await host.pick(source);
@@ -377,94 +705,127 @@ export function createWorkspace(options: {
           card: input,
           runtime: firmware.defaultRuntime(),
           dsp: firmware.defaultDsp(),
+          ...restoreDefault(),
         });
         accept(next, true);
-        setNote('Saved. Start the workspace when you are ready.');
+        note(job, 'Saved.');
       }),
-    save: () => {
-      const workspace = saved();
-      if (!workspace) return saveAs();
-      return run(async () => {
-        // Save also saves the running state of the pair, when the runtime is one the emulator can save
-        const mount = card();
-        const next = await (mount
-          ? host.save(workspace.root, mount, name(), { resume: true })
-          : host.save(workspace.root, mount, name()));
-        accept(next);
-        if (mount) firmware.updateWorkspaceBuild(next.document.firmware.imageSha256);
-        setNote(
-          !mount
-            ? 'Workspace saved.'
-            : resumable(next.document)
-              ? 'Working card checkpoint saved. The next open resumes the running state.'
-              : 'Working card checkpoint saved.',
+    /**
+     * A new workspace for the device on `port` (the draft dialog's Hardware kind): its model is the identified device's. A folder of its own
+     * (`saveTo` folder), or the unsaved slot. The device's OS and runtime are written once the workspace is open (`last seen`).
+     */
+    createHardware: (port: string, saveTo: 'folder' | 'slot') =>
+      opening('Creating hardware workspace', async (job) => {
+        const facts = await step(job, 'Identifying the device…', () => options.hardware.read(port));
+        let next: SavedWorkspace;
+        if (saveTo === 'folder') {
+          const destination = await host.pick('save', name());
+          if (!destination) return;
+          next = await host.createHardware(destination, name(), facts.model, port);
+        } else {
+          next = await host.createUnsavedHardware(facts.model, port);
+        }
+        accept(next, true);
+        note(job, saveTo === 'folder' ? 'Saved.' : 'Workspace created.');
+      }),
+    /**
+     * Set Up Emulator…: choose a firmware, build its card into the open workspace (default modules go on it) and switch to the emulator.
+     * The section is an edit: the card is in the folder, the document has it after Save (a card built and not saved is an orphan).
+     */
+    setUpEmulator: () =>
+      run('Setting up emulator', async (job) => {
+        const workspace = saved();
+        if (!workspace || workspace.document.emulator || card()) return;
+        const path = await options.pickFirmware(firmware.source()?.path ?? null);
+        if (!path) return;
+        const emulator = await step(job, 'Building card…', () =>
+          host.addEmulator(workspace.root, path, firmware.defaultRuntime(), firmware.defaultDsp()),
         );
-      });
+        document.edit((doc) => withEmulator(doc, emulator));
+        if (!firmware.defaultRestore()) document.edit((doc) => withRestoreCheckpoint(doc, false));
+        await start(untrack(saved) ?? workspace, job);
+        document.edit((doc) => withTarget(doc, 'emulator'));
+      }),
+    save: async () => {
+      if (!saved()) return saveAs();
+      if (!life.isOpen()) return;
+      // Save writes the document whatever the target, in one persist with the card. With a card it also writes the card, and the running
+      // state when the emulator runs and the runtime is one the emulator can save. A persist that runs already takes this one as its
+      // follow-up. The Persister runs it as a job, deletes the recovery copy when nothing is left unsaved, and the Log has a failure.
+      await persister.persist(saveRequest(false));
     },
+    /** The DSP selection is an edit; a report folder is copied into the workspace folder first and its name goes into the document. */
     saveDsp: async (module: string, source?: DspReportSource) => {
-      const root = saved()?.root;
+      const root = document.root();
       if (!root || disabled()) return;
-      await run(async () => {
-        const next = await host.saveDsp(root, module, source);
-        setSaved(next);
-        setNote(source ? 'DSP report saved.' : 'DSP selection saved.');
+      if (!validModuleId(module)) throw new Error('Use a lowercase module ID like author/name.');
+      if (!source) return document.edit((doc) => withDspModule(doc, module));
+      const failure = await run('Saving DSP', async (job) => {
+        const folder = await host.copyDspReport(root, module, source);
+        document.edit((doc) => withDspModule(doc, module, folder));
+        note(job, 'DSP report copied. Save to keep the selection.');
       });
-      const failure = error();
-      if (failure) throw new Error(failure);
+      if (failure) throw failure instanceof Error ? failure : new Error(String(failure));
     },
     start: () =>
-      run(async () => {
+      run('Starting emulator', async (job) => {
         const workspace = saved();
-        if (workspace && !card()) await start(workspace);
+        if (workspace?.document.emulator && !card()) await start(workspace, job);
       }),
-    locate: () =>
-      run(async () => {
+    /** The saved workspace takes the current build: the pin goes and the start runs again (after a refused start). */
+    useCurrentFirmware: () =>
+      run('Starting emulator', async (job) => {
         const workspace = saved();
-        if (!workspace || card()) return;
-        const path = await options.pickFirmware(workspace.document.firmware.path);
-        if (path) await start(workspace, path);
+        if (!workspace?.document.emulator || card()) return;
+        document.edit(withoutImagePin);
+        await start(untrack(saved) ?? workspace, job);
       }),
+    /** Change Firmware… of a saved workspace that has no card: pick first (Cancel changes nothing, a running start goes on), then stop it. */
+    locate: async () => {
+      const emulator = untrack(saved)?.document.emulator;
+      if (!emulator || untrack(card)) return;
+      const path = await options.pickFirmware(emulator.firmware.path);
+      if (!path) return;
+      await stopRunning();
+      return run('Starting emulator', async (job) => {
+        const workspace = saved();
+        if (!workspace?.document.emulator || card()) return;
+        await start(workspace, job, path);
+      });
+    },
     revert: async () => {
       const workspace = saved();
       if (
-        !workspace ||
+        !workspace?.document.emulator ||
         !card() ||
-        !(await options.confirm('Discard the working card changes and reload the last saved checkpoint?'))
+        !(await options.confirm('Revert to the checkpoint? Card changes are lost.', 'Revert'))
       )
         return;
-      return run(async () => {
+      return run('Reverting to checkpoint', async (job) => {
         await detach();
-        await start(workspace);
+        await start(workspace, job);
       });
     },
     close: async () => {
-      if (!(await mayDiscard())) return;
-      return run(async () => {
-        await checkpointSlot(true);
-        await detach();
+      await closeWorkspace('close', () => {
         workspaces.clearLast();
-        setSaved(undefined);
-        setDspWorkspace(undefined);
-        setName(UNTITLED);
         setDraft(false);
       });
     },
     newFromFirmware,
-    /** The runtime tick with a workspace open: the document keeps the choice and the workspace restarts on it. */
+    /** The runtime tick with a workspace open: the document has the choice (saved with the next save) and the workspace restarts on it. */
     setRuntime: async (on: boolean) => {
-      const workspace = saved();
-      if (!workspace || !card()) return;
-      await run(async () => {
-        setSaved(await host.setRuntime(workspace.root, on));
+      if (!document.root() || !card()) return;
+      await run('Restarting emulator', async () => {
+        document.edit((doc) => withRuntime(doc, on));
         await firmware.setWorkspaceRuntime(on);
       });
     },
-    /** The DSP tick with a workspace open: the document keeps the choice and the workspace restarts on it. */
+    /** The DSP tick with a workspace open: the document has the choice (saved with the next save) and the workspace restarts on it. */
     setDsp: async (on: boolean) => {
-      const workspace = saved();
-      if (!workspace || !card()) return;
-      await run(async () => {
-        setSaved(await host.setDsp(workspace.root, on));
+      if (!document.root() || !card()) return;
+      await run('Restarting emulator', async () => {
+        document.edit((doc) => withDsp(doc, on));
         await firmware.setWorkspaceDsp(on);
       });
     },
@@ -479,30 +840,41 @@ export function createWorkspace(options: {
       if (plan.kind === 'new-unsaved') {
         await newFromFirmware({ path: plan.firmware, card: plan.card, runtime: plan.runtime });
       } else if (plan.kind === 'open') {
-        await run(async () => {
-          accept(plan.workspace, true);
-          await start(plan.workspace);
+        await life.run('open', async () => {
+          await run('Starting emulator', async (job) => {
+            accept(plan.workspace, true);
+            await start(plan.workspace, job);
+          });
+          return true;
         });
       } else if (plan.kind === 'select-device') {
-        await run(async () => {
-          accept(plan.workspace, true);
-          await moveTarget(() => options.selectTarget(plan.target));
+        await life.run('open', async () => {
+          await run('Opening workspace', async () => {
+            accept(plan.workspace, true);
+            await moveTarget(() => options.selectTarget(plan.target));
+          });
+          return true;
         });
       }
     },
     attach: () =>
-      run(async () => {
+      run('Attaching file', async (job) => {
         const workspace = saved();
         if (!workspace) return;
         const path = await host.pick('attachment');
         if (path) {
-          const next = await host.attach(workspace.root, path);
-          setSaved(next);
-          setNote('Attachment copied into the workspace folder.');
+          const entry = await host.attach(workspace.root, path, targetKindOf(options.target.current()));
+          document.edit((doc) => withAttachment(doc, entry));
+          note(job, 'Attachment copied. Save to keep it.');
         }
       }),
+    revealFirmware: () =>
+      run('Showing firmware', async () => {
+        const workspace = saved();
+        if (workspace) await host.revealFirmware(workspace.root);
+      }),
     openAttachment: (item: WorkspaceDocument['attachments'][number]) =>
-      run(async () => {
+      run('Opening attachment', async () => {
         const workspace = saved();
         if (!workspace) return;
         if (item.kind === 'capture') {

@@ -18,7 +18,6 @@ body {
   font-size: 13px;
 }
 /* Toolbar and status icons; the panel drawing sizes itself. */
-.page-head svg,
 .statusbar svg,
 .metrics svg,
 .log-drawer svg {
@@ -27,109 +26,6 @@ body {
   flex-shrink: 0;
 }
 
-/* The title bar over every page (TitleBar.tsx): the name, then the one target selector the pages share. */
-.titlebar {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 46px;
-  padding: 6px 12px 6px 16px;
-  background: var(--shell-bar);
-  border-bottom: 1px solid var(--shell-divider);
-}
-.titlebar .brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--font-display);
-  font-stretch: 125%;
-  font-weight: 700;
-  font-size: 15px;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-.titlebar .brand-sub {
-  font-family: var(--font-body);
-  font-stretch: 100%;
-  font-weight: 400;
-  font-size: 13px;
-  letter-spacing: 0;
-  color: var(--ink-3);
-}
-.titlebar .brand-mark {
-  display: inline-block;
-  flex: none;
-}
-.titlebar .brand-mark svg {
-  width: 100%;
-  height: 100%;
-}
-.titlebar .conn .word,
-.titlebar .conn .part {
-  display: none;
-}
-.titlebar .conn {
-  display: inline-flex;
-  align-items: center;
-}
-.titlebar .target-select {
-  gap: 8px;
-}
-.titlebar .target-select .dim {
-  font-family: var(--font-display);
-  font-stretch: 125%;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-.titlebar .target-select select {
-  height: 30px;
-  min-width: 200px;
-  padding: 0 8px;
-  border-color: var(--line-2);
-  border-radius: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.titlebar .target-select .act {
-  height: 30px;
-  padding: 0 11px;
-  border: 1px solid var(--line-2);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 12.5px;
-}
-.titlebar .target-select .act:hover:not(:disabled) {
-  background: var(--panel-2);
-  color: var(--ink);
-}
-.titlebar .target-select > .dim:last-child {
-  font-family: var(--font-mono);
-  font-stretch: 100%;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--action);
-}
-
-/* A page's own header row (the Emulator page here; Transfer, Remote and Firmware have theirs in their own CSS). */
-.page-head {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 10px;
-  padding: 10px 14px 10px 18px;
-  border-bottom: 1px solid var(--content-track);
-}
-.page-head h2 {
-  margin: 0 4px 0 0;
-  font-size: 18px;
-}
 .emu-page {
   flex: 1;
   min-height: 0;
@@ -138,162 +34,6 @@ body {
 }
 .emu-page[hidden] {
   display: none;
-}
-.file-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 48px;
-  max-width: 100%;
-  height: 32px;
-  padding: 0 4px 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  color: var(--ink-3);
-  overflow: hidden;
-}
-.file-open {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.file-open:hover .path {
-  text-decoration: underline;
-}
-.file-open:focus-visible {
-  outline: 2px solid var(--ink-3);
-  outline-offset: 2px;
-}
-.file-chip .path {
-  min-width: 0;
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Buttons that belong together share one outline (no overflow clip: the Default modules list opens below its button). */
-.tb-group {
-  flex-shrink: 0;
-  display: inline-flex;
-  border: 1px solid var(--line-2);
-  border-radius: 8px;
-}
-.tb-group > .tb,
-.tb-group .defmods-btn {
-  height: 30px;
-  border: 0;
-  border-radius: 0;
-}
-.tb-group > * + * {
-  border-left: 1px solid var(--line-2);
-}
-.tb-group > :first-child,
-.tb-group > :first-child .defmods-btn {
-  border-top-left-radius: 7px;
-  border-bottom-left-radius: 7px;
-}
-.tb-group > :last-child,
-.tb-group > :last-child .defmods-btn {
-  border-top-right-radius: 7px;
-  border-bottom-right-radius: 7px;
-}
-.tb kbd {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--ink-3);
-}
-.tag {
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  border-radius: 5px;
-  padding: 2px 7px;
-  border: 1px solid var(--control-outline);
-  color: var(--ink-2);
-  background: transparent;
-  white-space: nowrap;
-}
-.tag.device {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--ground);
-}
-.tag.runtime.on {
-  color: var(--status-ok);
-  border-color: var(--status-ok-border);
-  background: var(--status-ok-inset);
-}
-.tag.opt {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  cursor: pointer;
-}
-.tag.opt input {
-  margin: 0;
-  accent-color: var(--accent);
-}
-.tag.opt {
-  height: 32px;
-  padding: 0 10px;
-  border-color: var(--line);
-  border-radius: 8px;
-  font-family: var(--font-body);
-  font-size: 12.5px;
-}
-.tag.opt .rt {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--ink-3);
-}
-.tag.opt .rt.on {
-  color: var(--status-ok);
-}
-.tag.opt .rt.pending {
-  color: var(--action);
-}
-.tb.pending {
-  position: relative;
-}
-.tb.pending::after {
-  content: '';
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--action);
-}
-.tag.watch {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  color: var(--status-ok);
-  border-color: var(--status-ok-border);
-  background: var(--status-ok-inset);
-  cursor: pointer;
-}
-.tag.watch i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.tag.watch.off {
-  color: var(--ink-3);
-  border-color: var(--control-outline);
-  background: transparent;
 }
 .sp {
   flex-grow: 1;
@@ -318,32 +58,6 @@ body {
 .tb:disabled {
   color: var(--ink-3);
   cursor: not-allowed;
-}
-.tb .lbl {
-  white-space: nowrap;
-}
-.tag.opt .short {
-  display: none;
-}
-/* a narrow window: the buttons keep their icons and lose their words (the tooltips stay), the runtime option gets short */
-@media (max-width: 1340px) {
-  .emu-head .tb .lbl {
-    display: none;
-  }
-  .emu-head .tb {
-    padding-inline: 8px;
-  }
-  .tag.opt .long {
-    display: none;
-  }
-  .tag.opt .short {
-    display: inline;
-  }
-}
-.tb.icon {
-  width: 30px;
-  padding: 0;
-  justify-content: center;
 }
 
 .alert {
@@ -424,6 +138,7 @@ body {
   scrollbar-width: thin;
 }
 .status-readings > span,
+.status-readings > .reading,
 .statusbar > button {
   display: flex;
   align-items: center;
@@ -436,8 +151,25 @@ body {
   padding: 0;
   border: 0;
 }
+.status-readings > .reading {
+  border-top: 0;
+  border-bottom: 0;
+  border-left: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.status-readings > .reading:hover {
+  background: var(--panel-2);
+}
+.status-readings > :not(.muted):not(.sp) {
+  flex: none;
+}
+/* the message gives way first; its title shows the whole text */
 .statusbar .muted {
   display: block;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -461,7 +193,7 @@ body {
 .statusbar .job .more {
   color: var(--ink-3);
 }
-/* a long status line gives way: the Log and Metrics buttons stay in view */
+/* a long status line gives way: the new-errors button stays in view */
 .statusbar > button {
   flex-shrink: 0;
 }
@@ -532,7 +264,7 @@ body {
   background: var(--ink);
 }
 
-/* The Metrics tab of the right-hand column (WorkbenchShell.tsx, SidePanels.tsx). */
+/* The readings of the Metrics view in the Performance instrument (WorkbenchShell.tsx, PerformancePanel.tsx). */
 .metrics .poll {
   margin: 0;
   font-family: var(--font-mono);
@@ -588,6 +320,23 @@ body {
 .sidebar.closed {
   width: 46px;
 }
+/* the fold band: the inspector's header height and arrow, mirrored; the arrow points to the edge the pane folds to */
+.sidebar .side-head {
+  margin: -8px -8px 6px;
+  padding: 0 4px;
+  justify-content: flex-start;
+}
+.sidebar.closed .side-head {
+  padding: 0;
+  justify-content: center;
+}
+.sidebar.closed .side-fold svg {
+  transform: rotate(180deg);
+}
+.sidebar .side:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
 @media (prefers-reduced-motion: reduce) {
   .sidebar {
     transition: none;
@@ -627,10 +376,6 @@ body {
   opacity: 0.45;
   cursor: not-allowed;
 }
-.sidebar .toggle {
-  margin-bottom: 6px;
-  color: var(--ink-3);
-}
 .sidebar .side-group {
   padding: 12px 9px 4px;
   font-family: var(--font-display);
@@ -669,8 +414,7 @@ body {
   display: flex;
 }
 .emu-row[hidden],
-.emu-row > .stage[hidden],
-.emu-head[hidden] {
+.emu-row > .stage[hidden] {
   display: none;
 }
 .emu-row > .stage {
@@ -678,7 +422,7 @@ body {
   min-width: 0;
 }
 
-/* the Log dock: a panel along the bottom, full width, above the status bar; the page above it takes the rest of the height */
+/* the dock: a panel along the bottom, full width, above the status bar, with one or two panes of instruments; the page above it takes the rest of the height */
 .sb .badge {
   font-weight: 600;
   font-size: 11px;
@@ -688,7 +432,7 @@ body {
   color: var(--danger-ink);
   background: var(--bad);
 }
-.workbench-drawer,
+.workbench-dock,
 .log-drawer {
   position: relative;
   flex: none;
@@ -722,6 +466,92 @@ body {
 .console.dock-dragging {
   cursor: row-resize;
   user-select: none;
+}
+/* the Log in a pane: the drawer's own rules for its header and fields, without the drawer's frame */
+.log-drawer.log-body {
+  flex: 1;
+  border-top: 0;
+  background: none;
+}
+.dock-panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.dock-panes.dragging {
+  user-select: none;
+}
+.dock-slot {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.dock-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dock-pane-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 6px 0 8px;
+  border-bottom: 1px solid var(--panel-3);
+}
+.dock-picker {
+  display: flex;
+  gap: 2px;
+}
+.dock-pick,
+.dock-button {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dock-pick:hover,
+.dock-button:hover {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+.dock-pick[aria-pressed='true'] {
+  background: var(--control-selected);
+  color: var(--ink);
+  font-weight: 600;
+}
+.dock-pick:focus-visible,
+.dock-button:focus-visible,
+.dock-divider:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+.dock-pane-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* the line between two panes */
+.dock-divider {
+  flex: none;
+  width: 5px;
+  margin: 0 -2px;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  background: linear-gradient(var(--panel-3), var(--panel-3)) center / 1px 100% no-repeat;
+}
+.dock-divider:hover {
+  background-color: var(--dock-handle-active);
 }
 .log-drawer header {
   flex-shrink: 0;
@@ -1063,39 +893,4 @@ body {
   color: var(--action);
   cursor: pointer;
   text-decoration: underline;
-}
-.appearance-page {
-  flex: 1;
-  overflow: auto;
-  padding: 20px;
-  background: var(--content-bg);
-}
-.appearance-page h2 {
-  font-size: 18px;
-}
-.appearance-page h3 {
-  margin: 24px 0 12px;
-  font-size: 14px;
-}
-.appearance-page label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  max-width: 420px;
-  padding: 12px;
-  background: var(--content-inset);
-  border: 1px solid var(--content-border);
-  border-radius: var(--nav-radius);
-}
-.appearance-page label + label {
-  margin-top: 8px;
-}
-.appearance-page select {
-  padding: 5px 8px;
-  color: var(--ink);
-  background: var(--panel-2);
-  border: 1px solid var(--line-2);
-  border-radius: var(--nav-radius);
-  font: inherit;
 }

@@ -6,18 +6,22 @@ import { startupPlan } from '../src/startup-plan';
 const workspace = (target: SavedWorkspace['document']['target']): SavedWorkspace => ({
   root: '/s',
   document: {
-    schema: 'dk.workspace/2',
+    schema: 'dk.workspace/3',
     id: 'x',
     name: 'S',
-    firmware: { path: '/f.syx', sha256: 'a'.repeat(64), device: 'd', runtime: true, dsp: false, imageSha256: null },
+    device: registry.runtimeIds[0]!,
     target,
-    origin: 'built',
-    checkpoint: null,
+    emulator: {
+      firmware: { path: '/f.syx', sha256: 'a'.repeat(64), runtime: true, dsp: false, imageSha256: null },
+      restoreCheckpoint: true,
+      card: { origin: 'built', checkpoint: null },
+    },
+    hardware: { port: 'Port' },
     attachments: [],
   },
 });
-const emulator = workspace({ kind: 'emulator' });
-const device = workspace({ kind: 'device', device: registry.runtimeIds[0]!, port: 'Port' });
+const emulator = workspace('emulator');
+const device = workspace('hardware');
 const none = { syx: null, card: null, runtime: null };
 
 test.each([

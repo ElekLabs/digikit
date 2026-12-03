@@ -1,12 +1,17 @@
 //! What a workspace keeps of a checkpoint of the running pair, and when it is still good.
-use super::document::{Document, Resume};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use super::document::{Emulator, Resume};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
-/// What the controller's `checkpoint` answers for the pair it saved.
+/// What the controller's `checkpoint` answers for the pair it saved: the token, the MAIN and core it was saved on, and the store folder
+/// that holds the pair (the ColdFire snapshot and the DSP state, plain files).
 pub(super) struct ResumePoint {
     pub(super) token: String,
     pub(super) main: String,
     pub(super) core: String,
+    pub(super) dir: PathBuf,
 }
 
 /// Why a checkpoint of the running pair was not made. The save goes on with the card overlay alone either way.
@@ -67,24 +72,16 @@ impl Deadline {
     }
 }
 
-impl Document {
+impl Emulator {
     /// The checkpoint of the running pair belongs to this document's card overlay now.
-    pub(super) fn keep_resume(&mut self, point: ResumePoint) {
-        self.resume = Some(Resume {
-            overlay: self.checkpoint.clone(),
-            token: point.token,
-            main: point.main,
-            core: point.core,
-            saved_ms: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |d| d.as_millis() as u64),
-        });
-    }
-
-    /// The saved running state, while the card is still the overlay it was saved with. A later overlay-only save moves the card on.
-    pub(super) fn live_resume(&self) -> Option<&Resume> {
-        self.resume
-            .as_ref()
-            .filter(|resume| resume.overlay == self.checkpoint)
+    /// `taken_ms` is when the capture was made (ms since the epoch), not when it is written.
+    pub(super) fn keep_resume(&mut self, token: String, main: String, core: String, taken_ms: u64) {
+        self.set_resume(Some(Resume::new(
+            self.overlay_name(),
+            token,
+            main,
+            core,
+            taken_ms,
+        )));
     }
 }

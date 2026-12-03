@@ -1,0 +1,32 @@
+.settings-nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: grid;
+  gap: 2px;
+  flex: none;
+  width: 168px;
+  padding: var(--sp-5) 0;
+}
+.settings-nav a {
+  display: block;
+  padding: 5px var(--sp-3);
+  border-radius: var(--nav-radius, 6px);
+  color: var(--ink-2);
+  font-size: var(--set-t-label);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.settings-nav a:hover {
+  background: var(--control-selected);
+  color: var(--ink);
+}
+.settings-nav a:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+.settings-nav a[aria-current='true'] {
+  background: var(--control-selected);
+  color: var(--ink);
+  font-weight: 600;
+}

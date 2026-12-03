@@ -1,11 +1,147 @@
 # Workbench workspaces
 
-A workspace is an emulator project. It keeps the card, firmware choice and a
-collection of captures or listening files together. A capture is a recording
+A workspace is a DSP development project for one device model, on the emulator or on hardware.
+It keeps the card, firmware choice and a collection of captures or listening files together. A capture is a recording
 you can still open on its own, with no firmware, card or MIDI connection.
 
-The **Workspace** menu sits beside the firmware picker in the Emulator toolbar.
-Switching to a physical device hides the menu without closing the workspace.
+The **Workspace** menu sits in the title bar, left of the target. It shows for
+every target on every page. While a device is the target, or when the workspace has no
+emulator section, the items that only make sense for the emulator (Start Emulator, Revert to
+Checkpoint, Firmware) are hidden; the workspace stays open.
+
+## Targets
+
+A workspace is for one device model and has two sides: the emulator and the hardware. The
+**Target** menu switches between them. A switch edits the active target of the open document and
+keeps both sections, so switching back finds that side's settings. A switch to hardware does
+not stop the emulator and does not release its card: the emulator keeps running and the
+mounted card stays mounted.
+
+- **Save** always writes the document. When a card is mounted it also saves the card, and the
+  running state when the emulator runs. The target does not matter; Save never fails because
+  the target is hardware. With no card (a hardware workspace) it only writes the document.
+- **Close**, switching workspaces and **quitting** ask when a card is mounted (whatever the
+  target) or the document has changes that are not saved. The question names the action and
+  offers **Save**, **Don't Save** and **Cancel**. Save leaves only if the save worked. Don't Save
+  deletes the unsaved changes (the working folder). The unsaved workspace is written when you
+  leave it, with its running state, and asks nothing.
+- **Quit.** The window's close button (the frame on Windows and Linux, the red button on macOS) and
+  Cmd+Q (macOS) go through the page: the app holds the request back and the page asks the question
+  above. If the page does not answer within 3 seconds, the app quits and keeps the last document the
+  page sent to its working folder, with the card's overlay.
+- Save, Close and the native menu wait while the target switches.
+
+### New Workspace
+
+**New Workspace…** asks for the kind first.
+
+- **Emulator**: choose firmware and a card, as before.
+- **Hardware**: choose a device from the ports. The app selects it and reads its model; the
+  workspace is for that model. **Create…** makes a folder; **Use Without Saving** replaces the
+  unsaved workspace. The dialog says "No hardware connected." when no port is listed.
+
+### A hardware workspace and the emulator
+
+A hardware workspace has no firmware file, card or checkpoint; you flash from the Firmware
+page. The emulator items are hidden. In the Target menu the Emulator entry reads **Set Up
+Emulator…**: it asks for a firmware (it must be for the workspace's model), builds the card
+into the open workspace, installs the default modules, starts the emulator and switches to it.
+The hardware side stays.
+
+### What the device showed
+
+When the hardware target connects with a workspace open, the app reads the device's OS,
+runtime and image id and keeps them in `hardware.lastSeen`. This is a fact, not an edit: it
+does not mark the workspace changed, and it is written with the next save. The Target menu shows the OS and
+runtime on that device. If the connected model differs from the workspace's, nothing is
+written and the menu says "Workspace is for <model>."
+
+### Captures and Restore Checkpoint
+
+Attach, and the captures recorded in the workspace, carry their target (`emulator` or
+`hardware`). A hardware capture names the workspace and the target and has no checkpoint.
+
+**Restore Checkpoint** in the Reload menu is `emulator.restoreCheckpoint` of the open
+workspace; the Reload button's label follows it. **Settings › New workspaces › Restore
+checkpoint** is the default of a new workspace.
+
+## How a workspace is saved
+
+The app works like a document application. The open workspace is one document in memory (one
+owner, `workspace-document.ts`) with a copy of what the folder holds. Every change is an edit of
+that document: a switch of target, the name, the Runtime, DSP and Restore Checkpoint choices, an
+attachment, a DSP selection, Set Up Emulator. **An edit writes nothing to the disk.**
+
+- **Changed.** The document is changed when its content differs from the saved copy. The header's
+  "Edited" marker and the Close, quit and switch questions follow it, together with the mounted
+  card. Two kinds of fact never make it changed and are written with the next save: what a device
+  showed (`hardware.lastSeen`) and the saved running state of the card (`emulator.resume`, which
+  a start drops when its checkpoint cannot be used).
+- **Save.** One Persister (`workspace-persister.ts`) runs every write of the open workspace (Save,
+  the autosave, the unsaved slot, the quit), one at a time, each as a job. A write requested while
+  one runs becomes one follow-up of the latest document, and a failure is in the Log and leaves the
+  document changed. Save is one host
+  call (`workspace_persist`, target `folder`): it captures the card (when a card is mounted: the
+  overlay, and the running state as a gzip snapshot pair while the emulator runs), writes the blobs
+  the document names that the folder lacks, replaces `workspace.json` atomically, and sweeps what
+  the document does not name ([workspace-persistence.md](design/workspace-persistence.md)). The
+  host refuses a document that `Document::parse` would refuse, one that belongs to another
+  workspace, and one that names a file nobody has. A crash leaves the old version or the new one,
+  never a mix. A failed save leaves the document changed.
+- **Save As** waits for the running write and then forks the latest document under a new id, so
+  edits that are not saved go with the copy; the copy is the open workspace afterwards.
+- **Lifecycle.** A workspace is Closed, Opening, Open or Closing (`workspace-lifecycle.ts`). An
+  open or a close that is asked while another runs is refused. Close waits for the running writes.
+- **Files added before a Save.** Attach, a DSP report copy and Set Up Emulator write their files into
+  the workspace's working folder (`<app>/workspaces/working/<id>`; the unsaved slot for an unsaved
+  workspace) at once and answer with data (the attachment entry, the report folder name, the
+  emulator section) that the app puts into the document as an edit. The saved folder does not
+  change; Save copies the files the document names into it. A file added and never saved is swept
+  by a later persist of that working folder (not within two minutes of being written).
+- **What changes the disk, and when.**
+
+  | Event | Folder of a saved workspace | Folder of the unsaved slot | Working folder (recovery) |
+  | --- | --- | --- | --- |
+  | An edit | nothing | nothing | document, a few seconds later |
+  | Autosave (4 s after an edit, and every 2 min) | nothing | card overlay and document, when changed | card overlay and document, when changed |
+  | Save | card, snapshot, blobs, document | not applicable | working folder deleted, unless an edit came meanwhile |
+  | Leave or quit | nothing | card, running state and document | nothing |
+  | Don't Save | nothing | not applicable | working folder deleted |
+
+  When the page cannot answer at quit, the host persists the document the page last sent
+  (`workspace_track`) to the slot or, for a saved workspace, to its working folder. It adds the
+  card's overlay (no running state); if the card cannot be read, the document is kept without it.
+  A working folder that was just deleted is not written again.
+
+### Recovery copy
+
+A saved workspace's folder changes only at Save, so its unsaved edits are persisted to the
+workspace's working folder in the app's own data folder (`workspaces/working/<workspace id>/`).
+The folder holds the document and, once the autosave tick found the card changed, the card's
+overlay: the same layout a saved folder has, without the card base (a mount finds that in the saved
+folder). `workspace_persist` with target `working` writes it. The document is written four seconds
+after the last edit, and the card's overlay with it; a two-minute tick covers a card that changed
+without an edit. The slot has no copy: it is its own recovery.
+
+An open answers whether the working folder holds a document that differs from the saved one. If so,
+the copy is offered in the notice strip: **Restore Unsaved Changes** reads the working folder's
+document (`workspace_read_working`) and makes it the current document (the folder is not written; a
+mounted card restarts on the recovered checkpoint) and **Discard** deletes the working folder
+(`workspace_discard_working`). The open reports a copy only when its document differs from the
+folder's; a copy older than the folder is deleted without a question. `recoveryOffer` in
+`workspace-decisions.ts` makes that decision. Save and Don't Save delete the working folder.
+
+### The window layout
+
+Where the dock and the inspector are (open or closed, sizes, the instruments in each pane, the inspector tab) is saved in `layout.json` in the workspace's location: its saved folder, or the unsaved slot. The file is outside the document. A change of the layout never marks the workspace changed and needs no Save. The page writes it by itself one second after the last change (`workspace_layout_write`: a temp file whose name does not start with `.tmp`, then a rename; the JSON is checked and capped at 64 KiB). `persist` never writes it, and its sweep always keeps it. Save As copies the file to the new folder.
+
+When a workspace opens, the page applies its `layout.json`; a workspace without one takes the app default (**View → Use Layout as Default**, kept in the profile storage), else the built-in layout. **View → Reset Layout** goes back to that default. Both commands are in the native View menu on macOS and in **Settings → Layout** on every platform.
+
+### Cold start notice
+
+When a workspace that saved its running state starts cold, the notice strip says why in one line,
+for example "Started cold: firmware changed since the checkpoint." (the firmware, the DSP core, the
+card or the checkpoint itself). A start that never had a checkpoint says nothing.
 
 ## Start with the card you already have
 
@@ -35,7 +171,7 @@ also want the guest writes that might sit beside that image.
   match. Once a working card has been saved, the loaded image hash is pinned
   too. A changed checkout build is refused instead of silently substituted.
 - **Save** writes the working card's overlay as a checkpoint and then
-  replaces the document. If a save fails before the document is published,
+  replaces the document (see "How a workspace is saved"). If a save fails before the document is published,
   the previous checkpoint remains the one that opens. Save does not capture
   firmware RAM. If a pattern was edited, save it on the instrument first.
 - **Reload firmware** and the emulator's **Reset** keep the working card.
@@ -67,8 +203,9 @@ Reopening or switching workspaces restores the selected module and its saved
 report without running the checks again. To carry listening media from a CLI
 run, export with `mise run wb:cli -- module quality AUTHOR/NAME --emit json,html --out FOLDER`.
 A report with links to media outside its folder can still show its checks.
-Workbench displays unavailable media beside the comparison. Saving DSP
-updates the workspace document independently of the card checkpoint.
+Workbench displays unavailable media beside the comparison. Choosing a module is an edit and
+the report copy goes into the workspace folder at once; both reach the document with the next
+Save, like every other edit.
 
 ## Captures and the CLI
 
@@ -115,21 +252,60 @@ Its card is a command-line card (imported), else the device's folder as the emul
 choose it (`plus_drive/<device>/`, the folder chosen in the Card panel), else an empty card.
 
 The slot follows its firmware file: the file watch and **Reload modules** work and keep the
-card. A saved workspace pins its firmware image and refuses both. The slot checkpoints its
-card every two minutes when it changed (not while a job holds the emulator), when the app
-quits and before you switch workspaces; a saved workspace is written only by Save.
+card. A saved workspace pins its firmware image and refuses both. The slot writes its card and
+document every two minutes when either changed (not while a job holds the emulator), when the
+app quits and before you switch workspaces; a saved workspace's folder is written only by Save.
 
 The default modules are installed once on a fresh card, then the card is checkpointed. Fresh
 means the app built the card (`origin` `built` in `workspace.json`) and no checkpoint exists:
 an imported image, folder or command-line card, a used card, and a document from before the
 field get none. The Runtime, DSP and Target choices made while a workspace is open are
-written to its document; the global preferences are the defaults of a new workspace. With
+edits of its document; the global preferences are the defaults of a new workspace. With
 Auto-load firmware ticked, the app opens the last workspace again at start (or only selects
 its device when the workspace's target is a device).
 
+## The document, `dk.workspace/3`
+
+`workspace.json` holds the model, the active target and one section for each target:
+
+```jsonc
+{
+  "schema": "dk.workspace/3",
+  "id": "…", "name": "…",
+  "device": "<device profile id>",        // the model
+  "target": "emulator" | "hardware",      // the active target
+  "emulator": {                           // absent in a hardware-only workspace
+    "firmware": { "path", "sha256", "imageSha256", "runtime", "dsp" },
+    "restoreCheckpoint": true,            // an open restores the saved checkpoint
+    "card": { "origin": "built" | "imported", "baseSha256"?, "checkpoint" },
+    "resume"?: { "overlay", "token", "main", "core", "savedMs" }
+  },
+  "hardware"?: { "port", "lastSeen"?: { "os", "runtime"?, "imageId"?, "at" } },
+  "dsp"?: { "module", "reportFolder"? },
+  "attachments": [ { "name", "kind", "path", "target"?: "emulator" | "hardware" } ]
+}
+```
+
+Switching the target keeps both sections: the card and the checkpoint stay while a device is
+the target. A hardware-only workspace has no `emulator` section, no card and no checkpoint;
+the menus hide the operations that need the emulator, and the host refuses them with a
+typed error. **Set Up Emulator…** builds the card (`workspace_add_emulator`) and the app adds the returned section to
+the document. The firmware path is a hint; the hashes pin the build.
+
+The host reads only the fields above: a field it does not name is not kept when the document
+is saved. An unknown schema, or a target other than `emulator` or `hardware`, is refused.
+
 The older name was "session". Folders with a `session.json` (`dk.session/1` or
-`dk.session/2`) still open; the next save writes `workspace.json` (`dk.workspace/2`) and
-removes the old file. The local list keys `digikit.sessions.*` move to `digikit.workspaces.*`
+`dk.session/2`) and workspaces of `dk.workspace/2` still open and migrate when read:
+
+- the firmware, `origin`, `checkpoint`, `baseSha256` and `resume` move under `emulator`
+  (`origin`, `baseSha256` and `checkpoint` under `emulator.card`);
+- `device` comes from the old `firmware.device`;
+- a device target `{ device, port }` becomes `target: "hardware"` with `hardware.port`; the
+  emulator target and a `dk.session/1` document become `target: "emulator"`;
+- `restoreCheckpoint` is `true`.
+
+The next save writes `workspace.json` (`dk.workspace/3`) and removes the old file. The local list keys `digikit.sessions.*` move to `digikit.workspaces.*`
 once. `~/Music/Digikit Sessions` stays the start folder of the pickers until
 `Digikit Workspaces` exists. The emulator controller keeps its own names (its private card
 marker is `.workbench-session`).

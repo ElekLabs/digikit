@@ -1,0 +1,4 @@
+{
+  "firmware-missing": { "kind": "firmware-missing", "message": "firmware not found; choose Locate firmware" },
+  "other": { "kind": "other", "message": "not this firmware" }
+}

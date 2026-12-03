@@ -947,6 +947,8 @@ struct Actor {
     reset_pending: bool,
     /// The card writes of the run that asked for the reset, for the cold boot that follows (the card keeps its contents).
     reset_overlay: Option<Vec<emmc_card::CardOverlaySector>>,
+    /// The pair `firmware.load {resume_pair}` offers the load in progress; the first coupled plan takes it.
+    resume_import: Option<checkpoint::ImportPair>,
     /// `card.reset_overlay` set the saved overlay aside: this session's card writes are not saved or exported at quit. A new
     /// runtime (the reload that follows) clears it.
     overlay_set_aside: bool,
@@ -1125,6 +1127,7 @@ impl Actor {
             health_tick: 0,
             reset_pending: false,
             reset_overlay: None,
+            resume_import: None,
             overlay_set_aside: false,
             boot_resets: 0,
             deliver_exceptions: false,
@@ -4124,6 +4127,7 @@ impl Actor {
             return Err(RpcError::bad_params("start is auto, snapshot or cold"));
         }
         let initial_buttons = parse_initial_buttons(p.get("initial_buttons"))?;
+        self.resume_import = parse_resume_pair(p.get("resume_pair"))?;
         let force = p.opt_bool("force")?.unwrap_or(false);
         self.want_auto_no = p.opt_bool("auto_no")?.unwrap_or(false);
         let mut base_param = p.opt_str("base_sha256")?.map(str::to_ascii_lowercase);
@@ -4941,6 +4945,26 @@ fn pair_staging_name(stem: &str) -> String {
     )
 }
 
+/// `firmware.load`'s `resume_pair {token, main, core, snap, dsp}`: a snapshot pair from outside the store.
+fn parse_resume_pair(value: Option<&Value>) -> Result<Option<checkpoint::ImportPair>, RpcError> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let field = |name: &str| {
+        value[name]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| RpcError::bad_params(format!("resume_pair.{name} is a string")))
+    };
+    Ok(Some(checkpoint::ImportPair {
+        token: field("token")?.to_string(),
+        main: field("main")?.to_string(),
+        core: field("core")?.to_string(),
+        snap: field("snap")?.into(),
+        dsp: field("dsp")?.into(),
+    }))
+}
+
 /// Publish the staged ready pair `tmp` as `pair` with one directory rename, so a reader never sees a `.dsp` of one boot with a
 /// `.snap` of another. When `pair` already holds a snapshot, the first writer wins: `tmp` is removed and this gives `Ok(false)`.
 /// A `pair` dir without a snapshot is an incomplete leftover: it is removed and the rename is tried once more.
@@ -5190,6 +5214,7 @@ impl Actor {
             start,
             report.get("cache_note").is_some(),
             (main_sha, &core),
+            self.resume_import.take().as_ref(),
             || {
                 patched_pair_key(
                     main_sha,

@@ -7,7 +7,7 @@
       "firmware": {
         "path": "/firmware.syx",
         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "device": "dn2",
+        "device": "fixture-device",
         "runtime": true,
         "dsp": false,
         "imageSha256": null
@@ -22,18 +22,56 @@
       "firmware": {
         "path": "/firmware.syx",
         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "device": "dn2",
+        "device": "fixture-device",
         "runtime": true,
         "dsp": false,
         "imageSha256": null
       },
       "target": {
         "kind": "device",
-        "device": "dn2",
-        "port": "Digitone II"
+        "device": "fixture-device",
+        "port": "Port A"
       },
       "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "attachments": []
+    },
+    "v2": {
+      "schema": "dk.workspace/2",
+      "id": "four",
+      "name": "Two",
+      "firmware": {
+        "path": "/firmware.syx",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "device": "fixture-device",
+        "runtime": true,
+        "dsp": true,
+        "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "target": {
+        "kind": "emulator"
+      },
+      "origin": "built",
+      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "resume": {
+        "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "token": "tok",
+        "main": "m",
+        "core": "c",
+        "savedMs": 1700000000000
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav"
+        }
+      ],
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "dsp/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "unknown": 1
     },
     "current": {
       "schema": "dk.workspace/2",
@@ -42,52 +80,776 @@
       "firmware": {
         "path": "/firmware.syx",
         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "device": "dn2",
+        "device": "fixture-device",
         "runtime": true,
         "dsp": false,
         "imageSha256": null
       },
       "target": {
         "kind": "device",
-        "device": "dn2",
-        "port": "Digitone II"
+        "device": "fixture-device",
+        "port": "Port A"
       },
       "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "attachments": [],
       "origin": "built"
+    },
+    "full": {
+      "schema": "dk.workspace/3",
+      "id": "five",
+      "name": "Full",
+      "device": "fixture-device",
+      "target": "hardware",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": true,
+          "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "restoreCheckpoint": false,
+        "card": {
+          "origin": "built",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "resume": {
+          "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "token": "tok",
+          "main": "m",
+          "core": "c",
+          "savedMs": 1700000000000
+        }
+      },
+      "hardware": {
+        "port": "Port A",
+        "lastSeen": {
+          "os": "1.12",
+          "runtime": "0.3",
+          "imageId": "img",
+          "at": "2026-12-03T10:00:00Z"
+        }
+      },
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "dsp/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav",
+          "target": "hardware"
+        }
+      ]
+    },
+    "hardwareOnly": {
+      "schema": "dk.workspace/3",
+      "id": "six",
+      "name": "Bench",
+      "device": "fixture-device",
+      "target": "hardware",
+      "hardware": {
+        "port": "Port A"
+      },
+      "attachments": []
+    },
+    "nulls": {
+      "schema": "dk.workspace/3",
+      "id": "seven",
+      "name": "Bench",
+      "device": "fixture-device",
+      "target": "hardware",
+      "hardware": {
+        "port": "Port A",
+        "lastSeen": null
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav",
+          "target": null
+        }
+      ],
+      "emulator": null,
+      "dsp": null
     }
   },
   "expect": {
     "v1": {
+      "schema": "dk.workspace/3",
+      "id": "one",
       "name": "Old",
-      "target": {
-        "kind": "emulator"
+      "device": "fixture-device",
+      "target": "emulator",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": false,
+          "imageSha256": null
+        },
+        "restoreCheckpoint": true,
+        "card": {
+          "origin": "imported",
+          "checkpoint": null
+        }
       },
-      "checkpoint": null,
-      "schema": "dk.workspace/2",
-      "origin": "imported"
+      "attachments": []
     },
     "legacy2": {
+      "schema": "dk.workspace/3",
+      "id": "two",
       "name": "Legacy",
-      "target": {
-        "kind": "device",
-        "device": "dn2",
-        "port": "Digitone II"
+      "device": "fixture-device",
+      "target": "hardware",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": false,
+          "imageSha256": null
+        },
+        "restoreCheckpoint": true,
+        "card": {
+          "origin": "imported",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
       },
-      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "schema": "dk.workspace/2",
-      "origin": "imported"
+      "hardware": {
+        "port": "Port A"
+      },
+      "attachments": []
+    },
+    "v2": {
+      "schema": "dk.workspace/3",
+      "id": "four",
+      "name": "Two",
+      "device": "fixture-device",
+      "target": "emulator",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": true,
+          "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "restoreCheckpoint": true,
+        "card": {
+          "origin": "built",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "resume": {
+          "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "token": "tok",
+          "main": "m",
+          "core": "c",
+          "savedMs": 1700000000000
+        }
+      },
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "dsp/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav"
+        }
+      ]
     },
     "current": {
+      "schema": "dk.workspace/3",
+      "id": "three",
       "name": "New",
-      "target": {
-        "kind": "device",
-        "device": "dn2",
-        "port": "Digitone II"
+      "device": "fixture-device",
+      "target": "hardware",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": false,
+          "imageSha256": null
+        },
+        "restoreCheckpoint": true,
+        "card": {
+          "origin": "built",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
       },
-      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "hardware": {
+        "port": "Port A"
+      },
+      "attachments": []
+    },
+    "full": {
+      "schema": "dk.workspace/3",
+      "id": "five",
+      "name": "Full",
+      "device": "fixture-device",
+      "target": "hardware",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": true,
+          "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "restoreCheckpoint": false,
+        "card": {
+          "origin": "built",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "resume": {
+          "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "token": "tok",
+          "main": "m",
+          "core": "c",
+          "savedMs": 1700000000000
+        }
+      },
+      "hardware": {
+        "port": "Port A",
+        "lastSeen": {
+          "os": "1.12",
+          "runtime": "0.3",
+          "imageId": "img",
+          "at": "2026-12-03T10:00:00Z"
+        }
+      },
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "dsp/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav",
+          "target": "hardware"
+        }
+      ]
+    },
+    "hardwareOnly": {
+      "schema": "dk.workspace/3",
+      "id": "six",
+      "name": "Bench",
+      "device": "fixture-device",
+      "target": "hardware",
+      "hardware": {
+        "port": "Port A"
+      },
+      "attachments": []
+    },
+    "nulls": {
+      "schema": "dk.workspace/3",
+      "id": "seven",
+      "name": "Bench",
+      "device": "fixture-device",
+      "target": "hardware",
+      "hardware": {
+        "port": "Port A"
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav"
+        }
+      ]
+    }
+  },
+  "refused": {
+    "unknownTargetV2": {
       "schema": "dk.workspace/2",
-      "origin": "built"
+      "id": "four",
+      "name": "Two",
+      "firmware": {
+        "path": "/firmware.syx",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "device": "fixture-device",
+        "runtime": true,
+        "dsp": true,
+        "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "target": {
+        "kind": "cloud"
+      },
+      "origin": "built",
+      "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "resume": {
+        "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "token": "tok",
+        "main": "m",
+        "core": "c",
+        "savedMs": 1700000000000
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav"
+        }
+      ],
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "dsp/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "unknown": 1
+    },
+    "unknownTargetV3": {
+      "schema": "dk.workspace/3",
+      "id": "five",
+      "name": "Full",
+      "device": "fixture-device",
+      "target": "cloud",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": true,
+          "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "restoreCheckpoint": false,
+        "card": {
+          "origin": "built",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "resume": {
+          "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "token": "tok",
+          "main": "m",
+          "core": "c",
+          "savedMs": 1700000000000
+        }
+      },
+      "hardware": {
+        "port": "Port A",
+        "lastSeen": {
+          "os": "1.12",
+          "runtime": "0.3",
+          "imageId": "img",
+          "at": "2026-12-03T10:00:00Z"
+        }
+      },
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "dsp/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav",
+          "target": "hardware"
+        }
+      ]
+    },
+    "unknownSchema": {
+      "schema": "dk.workspace/9",
+      "id": "five",
+      "name": "Full",
+      "device": "fixture-device",
+      "target": "hardware",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": true,
+          "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "restoreCheckpoint": false,
+        "card": {
+          "origin": "built",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "resume": {
+          "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "token": "tok",
+          "main": "m",
+          "core": "c",
+          "savedMs": 1700000000000
+        }
+      },
+      "hardware": {
+        "port": "Port A",
+        "lastSeen": {
+          "os": "1.12",
+          "runtime": "0.3",
+          "imageId": "img",
+          "at": "2026-12-03T10:00:00Z"
+        }
+      },
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "dsp/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav",
+          "target": "hardware"
+        }
+      ]
+    },
+    "checkpointIsPath": {
+      "schema": "dk.workspace/3",
+      "id": "five",
+      "name": "Full",
+      "device": "fixture-device",
+      "target": "hardware",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": true,
+          "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "restoreCheckpoint": false,
+        "card": {
+          "origin": "built",
+          "checkpoint": "../x",
+          "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "resume": {
+          "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "token": "tok",
+          "main": "m",
+          "core": "c",
+          "savedMs": 1700000000000
+        }
+      },
+      "hardware": {
+        "port": "Port A",
+        "lastSeen": {
+          "os": "1.12",
+          "runtime": "0.3",
+          "imageId": "img",
+          "at": "2026-12-03T10:00:00Z"
+        }
+      },
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "dsp/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav",
+          "target": "hardware"
+        }
+      ]
+    },
+    "shortSha256": {
+      "schema": "dk.workspace/3",
+      "id": "five",
+      "name": "Full",
+      "device": "fixture-device",
+      "target": "hardware",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaa",
+          "runtime": true,
+          "dsp": true,
+          "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "restoreCheckpoint": false,
+        "card": {
+          "origin": "built",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "resume": {
+          "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "token": "tok",
+          "main": "m",
+          "core": "c",
+          "savedMs": 1700000000000
+        }
+      },
+      "hardware": {
+        "port": "Port A",
+        "lastSeen": {
+          "os": "1.12",
+          "runtime": "0.3",
+          "imageId": "img",
+          "at": "2026-12-03T10:00:00Z"
+        }
+      },
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "dsp/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav",
+          "target": "hardware"
+        }
+      ]
+    },
+    "nonHexSha256": {
+      "schema": "dk.workspace/3",
+      "id": "five",
+      "name": "Full",
+      "device": "fixture-device",
+      "target": "hardware",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+          "runtime": true,
+          "dsp": true,
+          "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "restoreCheckpoint": false,
+        "card": {
+          "origin": "built",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "resume": {
+          "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "token": "tok",
+          "main": "m",
+          "core": "c",
+          "savedMs": 1700000000000
+        }
+      },
+      "hardware": {
+        "port": "Port A",
+        "lastSeen": {
+          "os": "1.12",
+          "runtime": "0.3",
+          "imageId": "img",
+          "at": "2026-12-03T10:00:00Z"
+        }
+      },
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "dsp/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav",
+          "target": "hardware"
+        }
+      ]
+    },
+    "badDspModule": {
+      "schema": "dk.workspace/3",
+      "id": "five",
+      "name": "Full",
+      "device": "fixture-device",
+      "target": "hardware",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": true,
+          "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "restoreCheckpoint": false,
+        "card": {
+          "origin": "built",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "resume": {
+          "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "token": "tok",
+          "main": "m",
+          "core": "c",
+          "savedMs": 1700000000000
+        }
+      },
+      "hardware": {
+        "port": "Port A",
+        "lastSeen": {
+          "os": "1.12",
+          "runtime": "0.3",
+          "imageId": "img",
+          "at": "2026-12-03T10:00:00Z"
+        }
+      },
+      "dsp": {
+        "module": "Acme/fx",
+        "reportFolder": "dsp/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav",
+          "target": "hardware"
+        }
+      ]
+    },
+    "reportFolderNotDsp": {
+      "schema": "dk.workspace/3",
+      "id": "five",
+      "name": "Full",
+      "device": "fixture-device",
+      "target": "hardware",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": true,
+          "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "restoreCheckpoint": false,
+        "card": {
+          "origin": "built",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "resume": {
+          "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "token": "tok",
+          "main": "m",
+          "core": "c",
+          "savedMs": 1700000000000
+        }
+      },
+      "hardware": {
+        "port": "Port A",
+        "lastSeen": {
+          "os": "1.12",
+          "runtime": "0.3",
+          "imageId": "img",
+          "at": "2026-12-03T10:00:00Z"
+        }
+      },
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "x/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav",
+          "target": "hardware"
+        }
+      ]
+    },
+    "reportFolderUppercase": {
+      "schema": "dk.workspace/3",
+      "id": "five",
+      "name": "Full",
+      "device": "fixture-device",
+      "target": "hardware",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": true,
+          "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "restoreCheckpoint": false,
+        "card": {
+          "origin": "built",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "resume": {
+          "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "token": "tok",
+          "main": "m",
+          "core": "c",
+          "savedMs": 1700000000000
+        }
+      },
+      "hardware": {
+        "port": "Port A",
+        "lastSeen": {
+          "os": "1.12",
+          "runtime": "0.3",
+          "imageId": "img",
+          "at": "2026-12-03T10:00:00Z"
+        }
+      },
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "dsp/EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE"
+      },
+      "attachments": [
+        {
+          "name": "take",
+          "kind": "audio",
+          "path": "attachments/x.wav",
+          "target": "hardware"
+        }
+      ]
+    },
+    "attachmentsNull": {
+      "schema": "dk.workspace/3",
+      "id": "five",
+      "name": "Full",
+      "device": "fixture-device",
+      "target": "hardware",
+      "emulator": {
+        "firmware": {
+          "path": "/firmware.syx",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime": true,
+          "dsp": true,
+          "imageSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "restoreCheckpoint": false,
+        "card": {
+          "origin": "built",
+          "checkpoint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "baseSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "resume": {
+          "overlay": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "token": "tok",
+          "main": "m",
+          "core": "c",
+          "savedMs": 1700000000000
+        }
+      },
+      "hardware": {
+        "port": "Port A",
+        "lastSeen": {
+          "os": "1.12",
+          "runtime": "0.3",
+          "imageId": "img",
+          "at": "2026-12-03T10:00:00Z"
+        }
+      },
+      "dsp": {
+        "module": "acme/fx",
+        "reportFolder": "dsp/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "attachments": null
     }
   }
 }

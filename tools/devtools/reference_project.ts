@@ -72,19 +72,16 @@ async function writeWorkspace(options: ProjectOptions, destination: string, name
   await mkdir(path.join(destination, 'attachments'));
   await writeFile(path.join(destination, attachment), options.wav, { flag: 'wx' });
   const document: WorkspaceDocument = {
-    schema: 'dk.workspace/2',
+    schema: 'dk.workspace/3',
     id: randomUUID(),
     name,
-    firmware: {
-      path: firmware,
-      sha256: stock.sha256,
-      device: profile.id,
-      runtime: true,
-      dsp: true,
-      imageSha256: null,
+    device: profile.id,
+    target: 'emulator',
+    emulator: {
+      firmware: { path: firmware, sha256: stock.sha256, runtime: true, dsp: true, imageSha256: null },
+      restoreCheckpoint: true,
+      card: { origin: 'imported', checkpoint: null },
     },
-    target: { kind: 'emulator' },
-    checkpoint: null,
     attachments: [{ name: fixture.fixture, kind: 'audio', path: attachment }],
   };
   const manifest = path.join(destination, 'workspace.json');

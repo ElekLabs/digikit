@@ -27,7 +27,7 @@ import { usageOf, type StoreUsage } from '@digi/workbench-core/target-ops/store.
 import type { TransferBulk } from '@digi/workbench-core/transfer/env.ts';
 import type { LinkState } from '@digi/workbench-core/transfer/link-core.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import type { LogWriter } from '../log-state';
+import type { LogWriter } from '../log';
 
 export interface SampleDevice {
   name: string;

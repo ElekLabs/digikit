@@ -139,6 +139,28 @@
         "cwd": "."
       }
     },
+    "preview-assets": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "The module packs and wasm files the UI preview serves (dist/workbench-preview; the mise task wb:preview-assets).",
+      "dependsOn": [
+        { "projects": ["@digi/web"], "target": "patchkit-wasm" },
+        { "projects": ["dkprof"], "target": "wasm" }
+      ],
+      "options": { "command": "node apps/web/scripts/gen-modules.mjs --workbench-preview", "cwd": "." }
+    },
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: the UI preview in headless Chromium (menus, shortcuts, screen focus, dock, close question). Needs Chromium (CHROME or /Applications).",
+      "dependsOn": ["preview-assets"],
+      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/desktop-preview-integration.json"],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project desktop-preview-integration",
+        "cwd": "."
+      }
+    },
     "typecheck": {
       "inputs": [
         "{workspaceRoot}/modules/*/*/*/workbench/**/*",

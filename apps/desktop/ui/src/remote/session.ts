@@ -15,14 +15,14 @@ export function remoteNotice(state: RemoteState | undefined, error?: unknown, li
   if (error instanceof DkError) {
     if (error.status === 'E_PROTO') {
       if (listed === true) return '';
-      return 'digikit/remote is not loaded on this device. Install it on the Transfer page, select it in MODULES on the device, apply and restart.';
+      return 'digikit/remote is not loaded. 1. Install it on Transfer. 2. Select it in MODULES. 3. Restart the device.';
     }
     return error.message;
   }
   if (error) return String(error);
   if (!state) return 'Reading the state of digikit/remote…';
   if (!state.enabled)
-    return 'digikit/remote reports itself off. On the device, check it in SETTINGS > DIGIKIT > MODULES, apply and restart.';
+    return 'digikit/remote is off. Select it in SETTINGS > DIGIKIT > MODULES, then restart the device.';
   return '';
 }
 
@@ -69,7 +69,7 @@ export const remoteListed = (loaded: readonly { name: string }[] | undefined): b
 /** The lasting line for a failed key or turn: without the module (E_PROTO) it says what to do; anything else is the error's own text. */
 export function keyErrorLine(e: unknown, target: string): string {
   if (isRemoteMissing(e))
-    return 'Keys need digikit/remote: install it on the Transfer page, select it in MODULES, apply and restart.';
+    return 'Keys need digikit/remote. 1. Install it on Transfer. 2. Select it in MODULES. 3. Restart the device.';
   return failureLine(e, target);
 }
 

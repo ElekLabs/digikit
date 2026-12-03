@@ -1,5 +1,6 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 import type { ModuleClient } from '@digi/module-ui';
+import { StatusChip } from '@digi/module-ui/ui';
 import { ProjectManager, type ListReply } from './gen/project_manager_pb.js';
 import { projectTitle, queryErrorText } from './project-text';
 
@@ -48,10 +49,10 @@ export default function ProjectList(props: {
   return (
     <section class="pm-list" aria-label="Projects">
       <div class="pm-list-head">
-        <h3>Projects</h3>
+        <h3 class="pm-title">Projects</h3>
         <button
           type="button"
-          class="act small"
+          class="set-btn"
           disabled={props.checked.size === 0 || props.saving}
           onClick={() => props.onSave(items().filter((item) => props.checked.has(item.slot)))}
         >
@@ -64,7 +65,7 @@ export default function ProjectList(props: {
         </p>
       </Show>
       <Show when={items().length}>
-        <ul class="rows">
+        <ul class="pm-rows">
           <For each={items()}>
             {(item) => (
               <li classList={{ sel: props.selected === item.slot }} onClick={() => props.onSelect(item.slot)}>
@@ -76,22 +77,22 @@ export default function ProjectList(props: {
                   onClick={(event) => event.stopPropagation()}
                   onChange={(event) => props.onCheck(item.slot, event.currentTarget.checked)}
                 />
-                <span class="name">
-                  <button type="button" class="nm pm-project" aria-pressed={props.selected === item.slot}>
+                <span class="pm-name">
+                  <button type="button" class="pm-nm pm-project" aria-pressed={props.selected === item.slot}>
                     {projectTitle(item.slot, item.name)}
                   </button>
                   <Show when={item.current}>
-                    <span class="rtag ok">current</span>
+                    <StatusChip tone="ok">current</StatusChip>
                   </Show>
                   <Show
                     when={item.dataUnknown}
                     fallback={
                       <Show when={!item.hasData}>
-                        <span class="rtag">no digikit data</span>
+                        <StatusChip tone="muted">no digikit data</StatusChip>
                       </Show>
                     }
                   >
-                    <span class="rtag">…</span>
+                    <StatusChip tone="muted">…</StatusChip>
                   </Show>
                 </span>
               </li>
@@ -102,13 +103,13 @@ export default function ProjectList(props: {
       <Show when={error()}>
         <p class="pm-error" role="alert">
           {error()}{' '}
-          <button type="button" class="mini" onClick={() => void load(next())} disabled={busy()}>
+          <button type="button" class="set-btn" onClick={() => void load(next())} disabled={busy()}>
             Try again
           </button>
         </p>
       </Show>
       <Show when={!error() && next() > 0}>
-        <button type="button" class="act small pm-more" onClick={() => void load(next())} disabled={busy()}>
+        <button type="button" class="set-btn pm-more" onClick={() => void load(next())} disabled={busy()}>
           More projects
         </button>
       </Show>

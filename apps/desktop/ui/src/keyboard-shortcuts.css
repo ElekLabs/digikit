@@ -1,0 +1,31 @@
+.shortcut-group-title {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4) var(--sp-1);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.shortcut-list {
+  margin: 0;
+  padding: 0;
+}
+.shortcut-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  min-height: 38px;
+  padding: 0 var(--sp-4);
+}
+.shortcut-list > div + div {
+  border-top: 1px solid color-mix(in srgb, var(--shell-divider) 60%, transparent);
+}
+.shortcut-list dt {
+  font-size: var(--set-t-label);
+  color: var(--ink);
+}
+.shortcut-list dd {
+  margin: 0;
+}

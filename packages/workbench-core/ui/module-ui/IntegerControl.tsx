@@ -15,26 +15,27 @@ export default function IntegerControl(props: { field: IntegerSetting; model: Se
     }),
   );
   return (
-    <label>
-      <span>{props.field.label}</span>
-      <small>
-        {shownInteger(props.field, props.field.min)} to {shownInteger(props.field, props.field.max)}
-        {props.field.unit ? ` ${props.field.unit}` : ''}
-      </small>
-      <span class="module-unit">
-        <input
-          ref={input}
-          type="number"
-          min={shownInteger(props.field, props.field.min)}
-          max={shownInteger(props.field, props.field.max)}
-          step={shownInteger(props.field, props.field.step)}
-          disabled={!props.model.saved() || props.model.busy()}
-          onInput={(e) => props.model.edit(e.currentTarget.valueAsNumber)}
-        />
-        <Show when={props.field.unit}>
-          <span aria-hidden="true">{props.field.unit}</span>
-        </Show>
-      </span>
-    </label>
+    <>
+      <input
+        ref={input}
+        class="set-input narrow"
+        type="number"
+        aria-label={props.field.label}
+        min={shownInteger(props.field, props.field.min)}
+        max={shownInteger(props.field, props.field.max)}
+        step={shownInteger(props.field, props.field.step)}
+        disabled={!props.model.saved() || props.model.busy()}
+        onInput={(e) => props.model.edit(e.currentTarget.valueAsNumber)}
+      />
+      <Show when={props.field.unit}>
+        <span class="module-unit" aria-hidden="true">
+          {props.field.unit}
+        </span>
+      </Show>
+    </>
   );
 }
+
+/** The range line under an integer setting's label. */
+export const integerRange = (field: IntegerSetting) =>
+  `${shownInteger(field, field.min)} to ${shownInteger(field, field.max)}${field.unit ? ` ${field.unit}` : ''}`;

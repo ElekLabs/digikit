@@ -6,7 +6,7 @@ import { createRoot } from 'solid-js';
 import { expect, test, vi } from 'vitest';
 import { createEmulatorActions } from '../src/emulator-actions';
 import { createWorkbenchEmulator } from '../src/emulator/emulator';
-import { createLogDrawer } from '../src/log-state';
+import { createLog } from '../src/log';
 
 test('Reload with runtime patches the running stock firmware and makes Transfer available', async () => {
   const file = { name: 'stock.syx', path: '/tmp/stock.syx', modified_ms: 1, bytes: 1024 };
@@ -33,8 +33,8 @@ test('Reload with runtime patches the running stock firmware and makes Transfer 
   const storage = memoryKeyValue({ 'digikit.bootRuntime': 'off' });
   const actions = createEmulatorActions();
   const app = createFakeTransferApp({ storage, env: { extras: { reloadWithRuntime: actions.reloadWithRuntime } } });
-  const { log, logWriter } = createLogDrawer(storage);
   const noop = () => {};
+  const { log, logWriter } = createLog(storage, { visible: () => true, shown: () => false, show: noop });
 
   vi.useFakeTimers();
   const { dispose, firmware } = createRoot((dispose) => ({

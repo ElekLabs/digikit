@@ -1,6 +1,6 @@
 // The selected target’s inspector. Each binding owns its panel reads and calibration run.
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import { For, Show, createEffect, createSignal, on, type JSX } from 'solid-js';
+import { For, Show, createEffect, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import MemoryPanel from './MemoryPanel';
 import type { SpanRecording } from './span-recording';
@@ -11,7 +11,8 @@ import CalibrationPanel from './CalibrationPanel';
 import { createCalibrationHub } from './calibration-hub';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { TAB_LABEL, shownTab, type InspectorTab } from './inspector-core';
-import { inspectorOpen, inspectorTab, setInspectorOpen, setInspectorTab } from './panel-open';
+import type { Dock } from './dock';
+import { INSPECTOR_MIN_PX, clampInspectorIn, inspectorMax } from './dock-layout';
 import './card-panel.css';
 
 export default function SidePanels(props: {
@@ -24,30 +25,27 @@ export default function SidePanels(props: {
   savedCapture?: PerformanceCapture;
   showCaptureControls?(view?: PerformanceView): void;
   openCapture?(): void;
-  captureContext?(): { id: string; saved_checkpoint: string | null; working_card: boolean } | undefined;
+  captureContext?: import('./profile/recorder').SessionCaptureContextOf;
   profileGeneration?: number;
   onSpanRecording?(recording?: SpanRecording): void;
   openCatalog?(path: string, sha256: string, entry: number): void;
-  metrics?: JSX.Element;
+  /** The layout owner: whether the column is open, its tab and width. */
+  dock: Dock;
   source: TargetBinding;
 }): JSX.Element {
+  const { dock } = props;
   // shared by the Profile and Calibration tabs: a run in progress, and the calibration kept per device
   const hub = createCalibrationHub(useTransferApp().storage);
-  const offered = (): InspectorTab[] => [
-    'memory',
-    ...(props.metrics ? (['metrics'] as const) : []),
-    'profile',
-    ...(props.host ? (['calibration'] as const) : []),
-  ];
-  const tab = () => shownTab(inspectorTab(), offered());
-  const shown = (t: InspectorTab) => props.visible && inspectorOpen() && tab() === t;
+  const offered = (): InspectorTab[] => ['memory', 'profile', ...(props.host ? (['calibration'] as const) : [])];
+  const tab = () => shownTab(dock.inspectorTab(), offered());
+  const shown = (t: InspectorTab) => props.visible && dock.inspectorOpen() && tab() === t;
   const reads = (t: InspectorTab) => shown(t) && (props.active ?? true);
   const tabpanel = (t: InspectorTab) =>
     offered().length > 1 ? { id: `side-panel-${t}`, labelledBy: `side-tab-${t}` } : undefined;
   const pick = (t: InspectorTab, focus = false) => {
     // a column with one tab must not overwrite the choice made on the Emulator page
-    if (offered().length > 1) setInspectorTab(t);
-    setInspectorOpen(true);
+    if (offered().length > 1) dock.setInspectorTab(t);
+    dock.setInspectorOpen(true);
     if (focus) requestAnimationFrame(() => document.getElementById(`side-tab-${t}`)?.focus());
   };
   const onTabKey = (e: KeyboardEvent) => {
@@ -62,12 +60,25 @@ export default function SidePanels(props: {
     e.preventDefault();
     pick(next, true);
   };
+  // the width: the saved one, or what the tab gives (the CSS width); a drag shows at once and is saved when it ends
+  let column: HTMLDivElement | undefined;
+  const [dragWidth, setDragWidth] = createSignal<number>();
+  // the window's width: the column never takes more than its share of it, and a saved width is kept within it when the window shrinks
+  const [windowPx, setWindowPx] = createSignal(window.innerWidth);
+  const onResize = () => setWindowPx(window.innerWidth);
+  onMount(() => window.addEventListener('resize', onResize));
+  onCleanup(() => window.removeEventListener('resize', onResize));
+  const widthPx = () => {
+    const px = dragWidth() ?? dock.inspectorWidth();
+    return px === undefined ? undefined : clampInspectorIn(px, windowPx());
+  };
+  const measured = () => Math.round(column?.getBoundingClientRect().width ?? INSPECTOR_MIN_PX);
   // the line under the chosen tab slides to it
   let tabsEl: HTMLDivElement | undefined;
   const [ink, setInk] = createSignal({ x: 0, w: 0 });
   // measured again when the column shows (a hidden column measures 0)
   createEffect(
-    on([tab, inspectorOpen, () => offered().length, () => props.visible], () =>
+    on([tab, dock.inspectorOpen, () => offered().length, () => props.visible], () =>
       requestAnimationFrame(() => {
         const chosen = tabsEl?.querySelector<HTMLElement>('.side-tab.on');
         if (chosen) setInk({ x: chosen.offsetLeft, w: chosen.offsetWidth });
@@ -77,11 +88,52 @@ export default function SidePanels(props: {
   return (
     <div
       class="side-col"
-      classList={{ rail: !inspectorOpen(), wide: inspectorOpen() && (tab() === 'profile' || tab() === 'calibration') }}
+      ref={column}
+      classList={{
+        rail: !dock.inspectorOpen(),
+        wide: dock.inspectorOpen() && (tab() === 'profile' || tab() === 'calibration'),
+        resizing: dragWidth() !== undefined,
+      }}
+      style={dock.inspectorOpen() ? { width: widthPx() !== undefined ? `${widthPx()}px` : undefined } : undefined}
       hidden={!props.visible}
     >
+      <Show when={dock.inspectorOpen()}>
+        <div
+          class="side-resize"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize inspector"
+          aria-valuemin={INSPECTOR_MIN_PX}
+          aria-valuemax={inspectorMax(windowPx())}
+          aria-valuenow={widthPx()}
+          tabIndex={0}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setDragWidth(measured());
+          }}
+          onPointerMove={(e) => {
+            if (dragWidth() === undefined || !column) return;
+            setDragWidth(clampInspectorIn(column.getBoundingClientRect().right - e.clientX, windowPx()));
+          }}
+          onPointerUp={() => {
+            const px = dragWidth();
+            if (px !== undefined) dock.setInspectorWidth(px);
+            setDragWidth(undefined);
+          }}
+          onPointerCancel={() => setDragWidth(undefined)}
+          onDblClick={() => dock.setInspectorWidth(undefined)}
+          onKeyDown={(e) => {
+            // the handle is on the left edge: an arrow towards the page makes the column wider
+            const step = e.key === 'ArrowLeft' ? 24 : e.key === 'ArrowRight' ? -24 : 0;
+            if (!step) return;
+            e.preventDefault();
+            dock.setInspectorWidth(clampInspectorIn((widthPx() ?? measured()) + step, windowPx()));
+          }}
+        />
+      </Show>
       <div class="side-head">
-        <Show when={inspectorOpen()}>
+        <Show when={dock.inspectorOpen()}>
           <Show
             when={offered().length > 1}
             fallback={
@@ -120,12 +172,12 @@ export default function SidePanels(props: {
         <button
           type="button"
           class="side-fold"
-          aria-expanded={inspectorOpen()}
-          aria-label={inspectorOpen() ? 'Fold the column' : 'Open the column'}
-          title={inspectorOpen() ? 'Fold the column' : `Open the column (${TAB_LABEL[tab()]})`}
+          aria-expanded={dock.inspectorOpen()}
+          aria-label={dock.inspectorOpen() ? 'Close inspector' : 'Open inspector'}
+          title={dock.inspectorOpen() ? 'Close the inspector.' : `Open the inspector on ${TAB_LABEL[tab()]}.`}
           onClick={() => {
-            const opening = !inspectorOpen();
-            setInspectorOpen(opening);
+            const opening = !dock.inspectorOpen();
+            dock.setInspectorOpen(opening);
             if (opening) requestAnimationFrame(() => document.getElementById(`side-tab-${tab()}`)?.focus());
           }}
         >
@@ -141,7 +193,7 @@ export default function SidePanels(props: {
           </svg>
         </button>
       </div>
-      <Show when={!inspectorOpen()}>
+      <Show when={!dock.inspectorOpen()}>
         <div class="side-rail-tabs">
           <For each={offered()}>
             {(t) => (
@@ -158,9 +210,7 @@ export default function SidePanels(props: {
           </For>
         </div>
       </Show>
-      <Show
-        when={props.visible && inspectorOpen() && !(props.active ?? true) && tab() !== 'metrics' && tab() !== 'profile'}
-      >
+      <Show when={props.visible && dock.inspectorOpen() && !(props.active ?? true) && tab() !== 'profile'}>
         <p class="side-empty">The emulator is not running.</p>
       </Show>
       <MemoryPanel visible={reads('memory')} source={props.source} tabpanel={tabpanel('memory')} />
@@ -192,17 +242,6 @@ export default function SidePanels(props: {
           hub={hub}
           tabpanel={tabpanel('calibration')}
         />
-      </Show>
-      <Show when={props.metrics}>
-        <div
-          class="card-panel metrics-panel"
-          role="tabpanel"
-          id="side-panel-metrics"
-          aria-labelledby="side-tab-metrics"
-          hidden={!(props.visible && inspectorOpen() && tab() === 'metrics')}
-        >
-          {props.metrics}
-        </div>
       </Show>
     </div>
   );

@@ -4,6 +4,7 @@ import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-insta
 import { provision, type ProvisionTarget } from '@digi/workbench-core/firmware/provisioner.ts';
 import { hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import type { EmuLaunch, EmuSource, Host } from '@digi/workbench-core/host/host.ts';
+import type { WorkspaceResumePair } from '@digi/workbench-core/host/workspace.ts';
 import { JobBusyError, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
 import { isCancelled } from '@digi/workbench-core/modules/backend.ts';
 import { activateSystemPackage, type SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
@@ -15,11 +16,11 @@ import { EMULATOR_NO_RUNTIME, type TargetApp } from '@digi/workbench-core/transf
 import { booting as startBoot, bootingScreen, loadFailure, type Booting } from '../boot-core';
 import { dspPending, hasDspChoice, readDspChoice, startupDsp, writeDspChoice } from '../dsp-core';
 import { contractLine, duration, failureEntry, firmwareEntry, reloadEntry, reloadFailureEntry } from '../log-core';
-import type { LogWriter } from '../log-state';
+import type { LogWriter } from '../log';
 import type { EmuLaunch as Launch } from '@digi/workbench-core/host/host.ts';
 import type { ModuleState } from '@digi/dk-session';
 import { createPrefs } from '../prefs';
-import { resumeOutcome, resumeLine, type ResumeFacts } from './resume';
+import { coldNotice, resumeOutcome, resumeLine, type ResumeFacts } from './resume';
 import type { SessionRuntime } from './session';
 
 const RUNTIME_KEY = 'digikit.bootRuntime';
@@ -35,6 +36,8 @@ export interface WorkspaceBoot {
   dsp: boolean;
   sourceSha256: string;
   imageSha256?: string;
+  /** The workspace's saved running state as plain files (the mount expanded it), offered to the load when the document restores it. */
+  resumePair?: WorkspaceResumePair;
   /** The card has no checkpoint: the defaults are installed once, then the card is checkpointed. */
   fresh?: boolean;
   preserve(): Promise<void>;
@@ -49,6 +52,8 @@ export interface WorkspaceBoot {
   dropResume?(): Promise<void>;
   /** What the workspace's document says about its saved running state, as it is now (read at each open, for the Log line). */
   resume?(): ResumeFacts | undefined;
+  /** A line for the notice strip when a workspace that saved its running state started cold (and why); none clears it. */
+  coldNotice?(text: string | undefined): void;
 }
 
 /** What the open workspace does for for the firmware: the app's start, a new firmware, the runtime tick. */
@@ -57,6 +62,9 @@ export interface WorkspaceDriver {
   newFromFirmware(input: { path: string }): Promise<boolean>;
   setRuntime(on: boolean): Promise<void>;
   setDsp(on: boolean): Promise<void>;
+  /** The open workspace's choice to restore its checkpoint on open (its document has it); none while no workspace with an emulator is open. */
+  restoreCheckpoint(): boolean | undefined;
+  setRestoreCheckpoint(on: boolean): Promise<void>;
 }
 
 type FirmwareRuntime = Pick<
@@ -152,8 +160,10 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   /** The workspace follows its firmware file (the unsaved one); a saved workspace pins its build. */
   const followsSource = () => !!workspaceBoot()?.follow;
   const [loadOnStart, setLoadOnStart] = createSignal(readPref(LOAD_ON_START_KEY) === 'on');
-  // a global choice (on by default): a workspace opens by restoring its checkpoint when it has one. Off: it always boots.
-  const [resumeOn, setResumeOn] = createSignal(readPref(RESUME_KEY) !== 'off');
+  // the default of a new workspace (on by default); an open workspace's document holds its own: it opens by restoring its checkpoint when it
+  // has one, and off it always boots
+  const [defaultRestore, setDefaultRestore] = createSignal(readPref(RESUME_KEY) !== 'off');
+  const resumeOn = () => options.workspaces?.()?.restoreCheckpoint() ?? defaultRestore();
   /** The next open of the workspace boots, once (the Cold boot action). */
   let coldOnce = false;
   const [info, setInfo] = createSignal<FirmwareInfo>();
@@ -191,10 +201,20 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     setLoadOnStart(on);
     writePref(LOAD_ON_START_KEY, on ? 'on' : 'off');
   };
+  const chooseDefaultRestore = (on: boolean) => {
+    if (signal.aborted) return;
+    setDefaultRestore(on);
+    writePref(RESUME_KEY, on ? 'on' : 'off');
+  };
   const chooseResume = (on: boolean) => {
     if (signal.aborted) return;
-    setResumeOn(on);
-    writePref(RESUME_KEY, on ? 'on' : 'off');
+    // with a workspace open the choice is the workspace's (its document); without one it is the default of the next
+    const driver = options.workspaces?.();
+    if (driver?.restoreCheckpoint() !== undefined) {
+      void driver.setRestoreCheckpoint(on).catch((e) => setError(message(e)));
+      return;
+    }
+    chooseDefaultRestore(on);
   };
   const toggleWatching = () => {
     if (!signal.aborted) setWatching((on) => !on);
@@ -304,6 +324,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     bumpCardRefresh();
     refreshCardAfterQuietPeriod();
   };
+  /** The reason the last `firmware.load` failed, for the workspace's notice. */
+  let lastLoadError: string | undefined;
   /** Start a new firmware session through the controller's `firmware.load`. */
   const boot = async (
     path: string,
@@ -315,10 +337,12 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       sourceSha256?: string;
       imageSha256?: string;
       start?: 'cold';
+      resumePair?: WorkspaceResumePair;
     },
   ) => {
     const r = runtime();
     if (!r || signal.aborted) return;
+    lastLoadError = undefined;
     const name = file?.name ?? path;
     const starting = startBoot(name, file?.device ?? undefined);
     releaseHeldKeys();
@@ -364,12 +388,13 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     } catch (e) {
       if (signal.aborted) return false;
       if (isCancelled(e) || isCancelled((e as { cause?: unknown })?.cause)) {
-        setReloadNote(`Load cancelled: ${name}`);
+        setReloadNote(`Load of ${name} cancelled.`);
         logInput({ source: 'firmware', level: 'info', text: `loading ${name} cancelled` });
         if (status()) await refreshInfo();
         return false;
       }
       const detail = message(e);
+      lastLoadError = detail;
       setError(detail);
       setFailed(starting);
       setReloadNote(loadFailure(name, detail));
@@ -452,7 +477,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
         if (signal.aborted) return;
         const { defaults } = result;
         if (defaults.kind === 'done') {
-          setReloadNote(`Default modules ready: ${defaults.ids.join(', ')}`);
+          setReloadNote(`Default modules ready. ${defaults.ids.join(', ')}`);
           installed = true;
         } else if (defaults.kind === 'failed')
           setReloadNote(`${defaults.moduleId ? `default module ${defaults.moduleId}` : 'default modules'} failed`);
@@ -475,10 +500,10 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
           : message(e);
       if (!packageDone) {
         const detail = `${problem} If the target is still core-only, choose Transfer → Modules → Install system package. Otherwise reload the firmware again.`;
-        setReloadNote(`System package setup failed. ${detail}`);
+        setReloadNote(`System package install failed. ${detail}`);
         logInput(failureEntry('firmware', 'system package setup', detail));
       } else {
-        setReloadNote(`Default modules failed: ${problem}`);
+        setReloadNote(`Default modules failed. ${problem}`);
         logInput(failureEntry('firmware', 'default modules', problem));
       }
     } finally {
@@ -504,7 +529,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   ) => {
     if (signal.aborted) return;
     if (workspaceBoot() && !options.workspace) {
-      setError('Close the current workspace before opening another firmware.');
+      setError('Close the workspace to open other firmware.');
       return;
     }
     const pinned = options.workspace;
@@ -541,6 +566,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
               loaded: info()?.runtime?.resume,
             });
             logInput({ source: 'firmware', level: 'info', text: resumeLine(outcome) });
+            options.workspace.coldNotice?.(coldNotice(outcome, !!options.workspace.resume?.()?.resume));
             // the card named a checkpoint this load did not use: its record in the document is stale now
             if (outcome.kind === 'cold' && outcome.dropToken) await options.workspace.dropResume?.().catch(() => {});
           }
@@ -632,7 +658,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
    * error is one short line in the status area; the Log has it with the compiler output as its detail. */
   const reloadModules = async () => {
     if (workspaceBoot() && !followsSource()) {
-      setError('This workspace uses a pinned firmware build. Close it before reloading modules from the checkout.');
+      setError('This workspace uses a fixed firmware build. Close it to rebuild modules.');
       return;
     }
     const r = runtime();
@@ -655,7 +681,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
         } catch (e) {
           if (signal.aborted) return;
           if (isCancelled(e)) {
-            setReloadNote('Module reload cancelled');
+            setReloadNote('Module rebuild cancelled.');
             logInput({ source: 'firmware', level: 'info', text: 'module reload cancelled' });
             return;
           }
@@ -780,6 +806,10 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     setWorkspaceFollow(follow: WorkspaceBoot['follow']) {
       setWorkspaceBoot((current) => (current ? { ...current, follow } : current));
     },
+    /** Why the last load failed (the Log has it in full), for the workspace's start notice. */
+    lastFailure(): string | undefined {
+      return lastLoadError;
+    },
     updateWorkspaceBuild(imageSha256: string | null) {
       setWorkspaceBoot((current) => (current ? { ...current, imageSha256: imageSha256 ?? undefined } : current));
     },
@@ -821,6 +851,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     defaultDsp,
     loadOnStart,
     resumeOn,
+    defaultRestore,
+    chooseDefaultRestore,
     workspaceOpen: () => !!workspaceBoot(),
     info,
     emulatorGeneration,

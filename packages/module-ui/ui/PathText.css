@@ -1,0 +1,46 @@
+.path-text {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.path-name {
+  flex: 0 1 auto;
+  display: flex;
+  min-width: 0;
+  font: 12px/1.5 var(--font-mono);
+  color: var(--ink-2);
+  white-space: pre;
+  user-select: text;
+}
+.path-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.path-tail {
+  flex: none;
+}
+.path-actions {
+  flex: none;
+  display: flex;
+  gap: var(--sp-1);
+}
+.path-act {
+  padding: 0 var(--sp-2);
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.path-act:hover {
+  background: var(--control-selected);
+  color: var(--ink);
+}
+.path-act:focus-visible {
+  outline: 2px solid var(--action);
+}

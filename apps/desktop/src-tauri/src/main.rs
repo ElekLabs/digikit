@@ -677,16 +677,16 @@ fn main() {
     // A scenario replay loads its firmware here (it is stock and must start at once); otherwise the webview starts the first load
     // (`emu_launch`), so the window shows without waiting for the runtime patch and the boot.
     let loaded = has_scenario && startup.syx.is_some();
-    if let Some(path) = startup.syx.clone().filter(|_| has_scenario) {
-        if let Err(error) = load_startup(
+    if let Some(path) = startup.syx.clone().filter(|_| has_scenario)
+        && let Err(error) = load_startup(
             &handle,
             &path,
             startup.card_image.as_deref(),
             startup.runtime.unwrap_or(false),
-        ) {
-            eprintln!("emulator startup: {error}");
-            process::exit(2);
-        }
+        )
+    {
+        eprintln!("emulator startup: {error}");
+        process::exit(2);
     }
     #[cfg(unix)]
     // The control socket is on unless `--no-control` (design question 3).
@@ -727,9 +727,25 @@ fn main() {
             loaded,
         },
     };
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // the native menu carries the workspace shortcuts on macOS only; elsewhere the app handles them (ui/src/shortcuts.ts)
+    #[cfg(target_os = "macos")]
+    let builder = builder
         .menu(workspace_menu::build)
-        .on_menu_event(workspace_menu::dispatch)
+        .on_menu_event(workspace_menu::dispatch);
+    let app = builder
+        // the frame's close button (Windows and Linux; the red button on macOS): the page decides (workspace/quit.rs)
+        .on_window_event(|window, event| {
+            use tauri::Manager;
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
+                && !window
+                    .state::<workspace::Quit>()
+                    .allows(window.app_handle())
+            {
+                api.prevent_close();
+            }
+        })
         .manage(symbols::catalog::CatalogFrame::default())
         .register_uri_scheme_protocol(symbols::catalog::SCHEME, |context, request| {
             use tauri::Manager;
@@ -742,6 +758,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(workspace::Mounts::default())
         .manage(workspace::Tracked::default())
+        .manage(workspace::Quit::default())
         .manage(dsp_fixture::Fixtures::default())
         .manage(
             dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
@@ -772,26 +789,37 @@ fn main() {
             emu_set_source,
             emu_pick_syx,
             workspace::workspace_pick,
+            workspace::workspace_add_emulator,
             workspace::workspace_open,
             workspace::workspace_create,
             workspace::workspace_mount,
             workspace_menu::workspace_set_actions_enabled,
+            workspace_menu::workspace_set_view_checks,
             workspace::workspace_release,
-            workspace::workspace_save,
-            workspace::workspace_save_dsp,
+            workspace::workspace_persist,
+            workspace::workspace_save_as,
+            workspace::workspace_copy_dsp_report,
+            workspace::workspace_read_working,
+            workspace::workspace_discard_working,
+            workspace::workspace_quit_listen,
+            workspace::workspace_quit_ack,
+            workspace::workspace_quit_cancel,
+            workspace::workspace_quit_fallback,
+            workspace::workspace_quit,
             workspace::workspace_preserve,
             workspace::workspace_slot_root,
             workspace::workspace_create_unsaved,
             workspace::workspace_card_digest,
             workspace::workspace_track,
-            workspace::workspace_set_runtime,
-            workspace::workspace_set_dsp,
-            workspace::workspace_set_target,
-            workspace::workspace_clear_resume,
+            workspace::workspace_create_hardware,
+            workspace::workspace_create_unsaved_hardware,
             workspace::workspace_refollow,
             workspace::workspace_attach,
             workspace::workspace_read_capture,
+            workspace::workspace_layout_read,
+            workspace::workspace_layout_write,
             workspace::workspace_open_attachment,
+            workspace::workspace_reveal_firmware,
             emu_build_info,
             emu_audio_status,
             remote_audio::remote_audio_inputs,
@@ -829,6 +857,7 @@ fn main() {
             emu_card_load,
             card_open_folder,
             app_open_repository,
+            reveal_path,
             app_icon::app_set_icon,
             firmware::firmware_prepare,
             firmware::system_package,
@@ -884,11 +913,21 @@ fn main() {
     // The window closed: let the controller end the session (`quit`: the module store is mirrored once more and the card's changes
     // are exported to the +Drive folder) before the process goes. Without it the controller thread is cut off mid-export.
     app.run(move |app, event| {
+        // Cmd+Q on macOS: a quit with no code of ours. The page decides; app.exit(0) after its answer comes back here with a code.
+        if let tauri::RunEvent::ExitRequested {
+            api, code: None, ..
+        } = &event
+        {
+            use tauri::Manager;
+            if !app.state::<workspace::Quit>().allows(app) {
+                api.prevent_exit();
+            }
+        }
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
             // the unsaved workspace keeps its card for the next start, before the controller ends
             app.state::<workspace::Tracked>()
-                .checkpoint(&app.state::<Host>());
+                .checkpoint(&app.state::<Host>(), &app.state::<state_dirs::StateDirs>());
             app.state::<dsp_fixture::Fixtures>().shutdown();
             app.state::<dsp_capture::DspCapture>().shutdown();
             app.state::<remote_audio::RemoteAudio>().shutdown();
@@ -931,6 +970,20 @@ async fn app_open_repository(app: tauri::AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     app.opener()
         .open_url(env!("CARGO_PKG_REPOSITORY"), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// Show an existing file or folder in the system's file manager (Finder, Explorer, or the Linux file manager), through the opener plugin.
+#[tauri::command]
+async fn reveal_path(app: tauri::AppHandle, path: PathBuf) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    // the file manager takes a plain path, not a `\\?\` one
+    let path = dunce::simplified(&path).to_path_buf();
+    if !path.exists() {
+        return Err("Path not found.".into());
+    }
+    app.opener()
+        .reveal_item_in_dir(path)
         .map_err(|e| e.to_string())
 }
 

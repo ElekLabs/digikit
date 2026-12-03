@@ -1,18 +1,8 @@
-import { For, Show, Suspense, createEffect, createMemo, createSignal, lazy, on, onCleanup, untrack } from 'solid-js';
-import type { AnalyzerHost } from '@digi/workbench-core/host/host.ts';
+import { For, Show, Suspense, createEffect, createMemo, createSignal, lazy, on } from 'solid-js';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
-import type { WorkerFactory, WorkerPort } from '@digi/workbench-core/workers.ts';
 import type { AnalyzerMode } from './AnalyzerPlot';
-import {
-  FFT_SIZE,
-  MIN_PITCH_CYCLES,
-  SPECTRUM_FLOOR,
-  dbfs,
-  frequencyAt,
-  type AnalyzerInput,
-  type AnalyzerResult,
-} from './frame';
-import { createAnalyzerStream, type AnalyzerStatus } from './stream';
+import { FFT_SIZE, MIN_PITCH_CYCLES, SPECTRUM_FLOOR, dbfs, frequencyAt, type AnalyzerResult } from './frame';
+import type { AnalyzerFeed } from './analyzer-feed';
 import './analyzer-panel.css';
 
 const AnalyzerPlot = lazy(() => import('./AnalyzerPlot'));
@@ -26,34 +16,26 @@ function formatHz(value: number) {
   return value >= 1000 ? `${(value / 1000).toFixed(2)} kHz` : `${value.toFixed(1)} Hz`;
 }
 
-function pcmTail(samples: number[], count: number) {
-  return Float32Array.from(samples.slice(samples.length - count), (value) => (Number.isFinite(value) ? value : 0));
-}
-
-export default function AnalyzerPanel(props: {
-  host: AnalyzerHost;
-  target: Target;
-  workers: WorkerFactory<'analyzer'>;
-}) {
-  const [mode, setMode] = createSignal<AnalyzerMode>('Scope');
-  const [status, setStatus] = createSignal<AnalyzerStatus>(
-    { kind: 'pending' },
-    {
-      equals: (before, after) => before.kind === after.kind && before.kind !== 'error',
-    },
-  );
-  const [trigger, setTrigger] = createSignal(true);
-  const [hold, setHold] = createSignal(false);
-  const [heldRevision, setHeldRevision] = createSignal(0);
-  const [live, setLive] = createSignal<AnalyzerResult | null>(null);
+/** One view of the shared analyzer feed (analyzer-feed.ts): the Scope or the Spectrum. What it keeps itself is the frozen plot and the cursor. */
+export default function AnalyzerPanel(props: { feed: AnalyzerFeed; mode: AnalyzerMode; target: Target }) {
+  const { feed } = props;
+  const mode = () => props.mode;
+  const status = feed.status;
+  const live = feed.live;
   const [frozen, setFrozen] = createSignal<AnalyzerResult | null>(null);
   const [cursor, setCursor] = createSignal<number | null>(null);
   const [renderError, setRenderError] = createSignal('');
-  let revision = 0;
-  let generation: number | undefined;
-  let rate: number | undefined;
-  let busy = false;
-  let worker: WorkerPort | undefined;
+  // a cleared display (another source, no audio) takes the frozen plot and the cursor with it
+  createEffect(
+    on(
+      feed.clears,
+      () => {
+        setFrozen(null);
+        setCursor(null);
+      },
+      { defer: true },
+    ),
+  );
 
   const result = () => frozen() ?? live();
   const frame = () => result()?.frame;
@@ -71,85 +53,6 @@ export default function AnalyzerPanel(props: {
     const frequency = frequencyAt(index / (data[0].length - 1), current.rate);
     const level = (sample: number) => (sample <= SPECTRUM_FLOOR ? `≤ ${SPECTRUM_FLOOR}` : formatDb(sample));
     return `${formatHz(frequency)} · L ${level(data[0][index])} dBFS · R ${level(data[1][index])} dBFS`;
-  });
-
-  function clearDisplay() {
-    revision++;
-    setLive(null);
-    setFrozen(null);
-    setCursor(null);
-  }
-
-  const stream = createAnalyzerStream(
-    untrack(() => props.host),
-    (_, pcm) => {
-      if (!worker) return;
-      if (generation !== pcm.generation || rate !== pcm.rate) {
-        generation = pcm.generation;
-        rate = pcm.rate;
-        clearDisplay();
-      }
-      const count = Math.min(FFT_SIZE, pcm.left.length, pcm.right.length);
-      const left = pcmTail(pcm.left, count);
-      const right = pcmTail(pcm.right, count);
-      const message: AnalyzerInput = {
-        revision,
-        rate: pcm.rate,
-        left,
-        right,
-        trigger: trigger(),
-        hold: hold(),
-        holdRevision: heldRevision(),
-      };
-      busy = true;
-      worker.postMessage(message, [left.buffer, right.buffer]);
-    },
-    () => !!worker && !busy,
-    (update) => {
-      if ((update.kind === 'waiting' || update.kind === 'error') && status().kind !== update.kind) clearDisplay();
-      setStatus(update);
-    },
-  );
-
-  function workerFailed(message: string) {
-    stream.select(null);
-    worker?.terminate();
-    worker = undefined;
-    busy = false;
-    clearDisplay();
-    setStatus({ kind: 'error', message });
-  }
-
-  createEffect(
-    on(
-      () => [props.target.kind, props.target.kind === 'midi' ? props.target.port : ''] as const,
-      ([kind]) => {
-        generation = undefined;
-        rate = undefined;
-        clearDisplay();
-        try {
-          if (kind !== 'none' && !worker) {
-            worker = props.workers.create('analyzer');
-            worker.onmessage = ({ data }: MessageEvent<AnalyzerResult>) => {
-              busy = false;
-              if (data.revision !== revision) return;
-              setLive(data);
-            };
-            worker.onerror = (error) => workerFailed(error.message);
-          }
-          stream.select(kind === 'none' ? null : kind === 'midi' ? 'remote' : 'emulator');
-        } catch (error) {
-          workerFailed(error instanceof Error ? error.message : String(error));
-        }
-      },
-    ),
-  );
-
-  onCleanup(() => {
-    revision++;
-    stream.select(null);
-    worker?.terminate();
-    worker = undefined;
   });
 
   const activity = () => {
@@ -181,38 +84,22 @@ export default function AnalyzerPanel(props: {
   return (
     <section class="analyzer-panel" aria-label="Audio analyzer">
       <div class="analyzer-controls">
-        <div class="analyzer-modes" role="group" aria-label="Plot mode">
-          <For each={['Scope', 'Spectrum'] as const}>
-            {(item) => (
-              <button
-                type="button"
-                aria-pressed={mode() === item}
-                onClick={() => {
-                  setMode(item);
-                  setCursor(null);
-                }}
-              >
-                {item}
-              </button>
-            )}
-          </For>
-        </div>
         <Show
           when={mode() === 'Scope'}
           fallback={
             <button
               type="button"
-              aria-pressed={hold()}
+              aria-pressed={feed.hold()}
               onClick={() => {
-                setHold(!hold());
-                setHeldRevision((before) => before + 1);
+                feed.setHold(!feed.hold());
+                feed.restartHold();
               }}
             >
               Peak hold
             </button>
           }
         >
-          <button type="button" aria-pressed={trigger()} onClick={() => setTrigger(!trigger())}>
+          <button type="button" aria-pressed={feed.trigger()} onClick={() => feed.setTrigger(!feed.trigger())}>
             Rising trigger
           </button>
         </Show>
@@ -248,7 +135,7 @@ export default function AnalyzerPanel(props: {
                 frame={frame() ?? null}
                 mode={mode()}
                 cursor={traces() ? cursor() : null}
-                showHold={hold() && result()?.holdRevision === heldRevision()}
+                showHold={feed.hold() && result()?.holdRevision === feed.heldRevision()}
                 unavailable={setRenderError}
               />
             </Suspense>
@@ -277,7 +164,7 @@ export default function AnalyzerPanel(props: {
               />
             </label>
             <output>{cursorReadout() || '—'}</output>
-            <Show when={mode() === 'Scope' && trigger() && frame()}>
+            <Show when={mode() === 'Scope' && feed.trigger() && frame()}>
               <span class="analyzer-trigger-status">{frame()?.triggered ? 'Triggered' : 'Free-running'}</span>
             </Show>
           </div>

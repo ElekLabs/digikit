@@ -1,23 +1,44 @@
 // The question the workspace asks in the app's own UI (WorkspaceConfirm.tsx): a promise that settles when the user answers. A new question
-// while one waits answers the old one with no.
+// while one waits is answered with Cancel.
 import { createSignal } from 'solid-js';
 
+/** One button of a question; Cancel is always there as well. */
+export interface Choice<T> {
+  label: string;
+  value: T;
+  /** Shown as a destructive action. */
+  danger?: boolean;
+}
+
+interface Question {
+  message: string;
+  choices: Choice<unknown>[];
+  /** Answer with the value of a button, or Cancel. */
+  answer(...given: [] | [unknown]): void;
+}
+
 export function createWorkspaceConfirm() {
-  const [question, setQuestion] = createSignal<{ message: string; answer(ok: boolean): void }>();
+  const [question, setQuestion] = createSignal<Question>();
+  /** Ask `message` with `choices`; Cancel (or a newer question) answers `cancel`. */
+  function choose<T>(message: string, choices: Choice<T>[], cancel: T): Promise<T> {
+    question()?.answer();
+    return new Promise((resolve) => {
+      const entry: Question = {
+        message,
+        choices,
+        answer(...given) {
+          if (question() === entry) setQuestion(undefined);
+          resolve(given.length > 0 ? (given[0] as T) : cancel);
+        },
+      };
+      setQuestion(entry);
+    });
+  }
   return {
     question,
-    ask(message: string): Promise<boolean> {
-      question()?.answer(false);
-      return new Promise((resolve) => {
-        const entry = {
-          message,
-          answer(ok: boolean) {
-            if (question() === entry) setQuestion(undefined);
-            resolve(ok);
-          },
-        };
-        setQuestion(entry);
-      });
-    },
+    choose,
+    /** One action or Cancel. */
+    ask: (message: string, action: string): Promise<boolean> =>
+      choose(message, [{ label: action, value: true, danger: true }], false),
   };
 }

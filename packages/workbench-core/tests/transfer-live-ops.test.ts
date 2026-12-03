@@ -102,6 +102,9 @@ test('both panes use one grouping; the device adds "Not in library" for a card-o
     ['Machines', ['modules/pluck.dkm']],
     [NOT_IN_LIBRARY, ['modules/orphan.dkm']],
   ]);
+  // the group's heading says it: its rows carry no "not in library" tag
+  const lost = groups.find((g) => g.group === NOT_IN_LIBRARY)!.rows;
+  expect(lost.flatMap((r) => deviceTags(r).map((t) => t.text))).not.toContain('not in library');
   // the same function with no extra group keeps a card-only module under its header group
   expect(groupRows(v.card_only.filter((r) => !r.path.endsWith('.dks')))[1]?.rows.map((r) => r.path)).toEqual([
     'modules/orphan.dkm',

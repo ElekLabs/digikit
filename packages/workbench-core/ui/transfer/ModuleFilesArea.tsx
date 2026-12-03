@@ -9,7 +9,7 @@ import SplitPane from './SplitPane';
 import { countLabel } from '../../src/transfer/transfer-core';
 import type { ModuleFileClient } from '@digi/module-ui';
 
-const SENT_NOTE = "Choose it in the device's module settings; it applies on next restart.";
+const SENT_NOTE = "Select it in the device's MODULES menu. It loads at the next restart.";
 
 interface Local {
   name: string;
@@ -162,7 +162,7 @@ export default function ModuleFilesArea(props: {
                 type="button"
                 class="act primary"
                 disabled={!!busy() || !canSend()}
-                title={canSend() ? 'Send the ticked files to the device' : 'Tick a valid file to send'}
+                title={canSend() ? 'Send the selected files to the device' : 'Select a valid file to send'}
                 onClick={() => void send()}
               >
                 {busy() === 'Sending' ? 'Sending…' : countLabel('Send', ticked().length)}
@@ -206,7 +206,7 @@ export default function ModuleFilesArea(props: {
               n={dsel().size}
               busy={busy()}
               confirming={confirm.confirming()}
-              title="Delete the ticked files from the device"
+              title="Delete the selected files from the device"
               onClick={() => confirm.click(() => void removeSelected())}
             />
           }

@@ -1,26 +1,43 @@
+//! Shared fakes and fixtures of the workspace tests: a working card that answers from values, a saved folder in the layout, and the
+//! controller's side of a checkpoint.
 use super::*;
-use crate::workspace::document::MANIFEST;
-use crate::workspace::resume::{Deadline, QUIT_PATIENCE, SAVE_PATIENCE};
-use digi_control::controller::card_identity;
-use std::time::Duration;
+use crate::workspace::{
+    blob::{Blob, Disk},
+    document::Origin,
+    location::Location,
+    persist::persist,
+    source::Source,
+};
+use digi_control::{
+    cards::{PRIVATE_CARD_MARKER, RESUME_KEY},
+    controller::overlay_path,
+};
+use serde_json::Value;
+use std::cell::{Cell, RefCell};
+use tempfile::TempDir;
 
-pub(super) struct Card {
-    image: String,
-    bytes: Vec<u8>,
+type CheckpointFn = Box<dyn Fn(&Path) -> Result<ResumePoint, Declined>>;
+
+pub(in crate::workspace) struct Card {
+    pub(in crate::workspace) image: String,
+    bytes: RefCell<Vec<u8>>,
     /// What a checkpoint does here (none: the default, declining as a runtime with no pair does), and how often it was asked.
-    pub(super) checkpoint:
-        std::cell::RefCell<Option<Box<dyn Fn(&Path) -> Result<ResumePoint, Declined>>>>,
-    asked: std::cell::Cell<usize>,
+    pub(in crate::workspace) checkpoint: RefCell<Option<CheckpointFn>>,
+    pub(in crate::workspace) asked: Cell<usize>,
 }
 
 impl Card {
-    pub(super) fn new(image: &str, bytes: &[u8]) -> Self {
+    pub(in crate::workspace) fn new(image: &str, bytes: &[u8]) -> Self {
         Self {
             image: image.into(),
-            bytes: bytes.to_vec(),
+            bytes: RefCell::new(bytes.to_vec()),
             checkpoint: Default::default(),
             asked: Default::default(),
         }
+    }
+
+    pub(in crate::workspace) fn write(&self, bytes: &[u8]) {
+        *self.bytes.borrow_mut() = bytes.to_vec();
     }
 }
 
@@ -31,7 +48,7 @@ impl WorkingCard for Card {
 
     fn read(&self, _: &Path) -> Result<CardCheckpoint, String> {
         Ok(CardCheckpoint::new(
-            self.bytes.clone(),
+            self.bytes.borrow().clone(),
             self.image.clone(),
             "0".repeat(64),
             true,
@@ -47,460 +64,110 @@ impl WorkingCard for Card {
     }
 }
 
-pub(super) fn fixture() -> TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    fs::create_dir(dir.path().join("card")).unwrap();
-    fs::write(dir.path().join(BASE), vec![7; 512]).unwrap();
-    let fw = Firmware {
-        path: "/missing/firmware.syx".into(),
-        sha256: "0".repeat(64),
-        device: "fixture".into(),
-        runtime: true,
-        dsp: false,
-        image_sha256: None,
-    };
-    Document::new(
+/// The page's edit of a document: its JSON changed by `change`, read back by the rules of a document read from a folder.
+pub(in crate::workspace) fn edited(doc: &Document, change: impl FnOnce(&mut Value)) -> Document {
+    let mut value = serde_json::to_value(doc).unwrap();
+    change(&mut value);
+    Document::from_value(value).unwrap()
+}
+
+/// The base card of the fixtures.
+pub(in crate::workspace) const BASE_BYTES: [u8; 512] = [7; 512];
+
+pub(in crate::workspace) fn base_sha() -> String {
+    sha256_hex(&BASE_BYTES)
+}
+
+/// A document of an emulator workspace on `/missing/firmware.syx` whose base card is `BASE_BYTES`.
+pub(in crate::workspace) fn document() -> Document {
+    let fw = Firmware::new("/missing/firmware.syx".into(), "0".repeat(64), true, false);
+    let mut doc = Document::new(
         "fixture".into(),
         "Untitled Workspace".into(),
+        "fixture".into(),
         fw,
         Origin::Built,
+    );
+    doc.emulator_mut()
+        .unwrap()
+        .set_base_sha256(Some(base_sha()));
+    doc
+}
+
+/// A saved workspace folder in the layout: the document and its base card.
+pub(in crate::workspace) fn fixture() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let base = Blob::Base(base_sha());
+    let file = dir.path().join("held-base");
+    fs::write(&file, BASE_BYTES).unwrap();
+    let location = Location::new(dir.path());
+    persist(
+        &Disk,
+        &location,
+        &document(),
+        &[Source::Held(base, file.clone())],
+        &[],
     )
-    .publish(dir.path())
     .unwrap();
+    fs::remove_file(file).unwrap();
     dir
 }
 
-#[test]
-fn checkpoint_mount_is_disposable_and_failed_save_keeps_previous_manifest() {
-    let folder = fixture();
-    let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
-    let workspace = save(&card, folder.path(), Some(Path::new("live")), "Example").unwrap();
-    let first = workspace.document.checkpoint.clone().unwrap();
-    let (mount_dir, working_image) = mount(&open(&workspace.root).unwrap()).unwrap();
-    assert_eq!(fs::read(&working_image).unwrap(), vec![7; 512]);
-    assert_eq!(
-        fs::read(mount_dir.path().join("overlay.bin")).unwrap(),
-        card.bytes
-    );
-    fs::write(mount_dir.path().join("overlay.bin"), [42]).unwrap();
-    assert_eq!(
-        fs::read(
-            workspace
-                .document
-                .overlay(&workspace.root)
-                .unwrap()
-                .unwrap()
-        )
-        .unwrap(),
-        card.bytes,
-    );
-    let changed = Card::new(&"2".repeat(64), &[42]);
-    assert!(save(&changed, folder.path(), Some(&working_image), "Wrong").is_err());
-    let again = read(folder.path()).unwrap();
-    assert_eq!(again.document.name, "Example");
-    assert_eq!(again.document.checkpoint.as_deref(), Some(first.as_str()));
+/// A saved folder as it was written before the hash names: `card/base.img`, and a document with no base hash.
+pub(in crate::workspace) fn legacy_fixture() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("card")).unwrap();
+    fs::write(dir.path().join("card/base.img"), BASE_BYTES).unwrap();
+    let mut value = serde_json::to_value(document()).unwrap();
+    value["emulator"]["card"]
+        .as_object_mut()
+        .unwrap()
+        .remove("baseSha256");
+    fs::write(dir.path().join("workspace.json"), value.to_string()).unwrap();
+    dir
 }
 
-#[test]
-fn dsp_report_survives_a_move_and_failed_copies_keep_the_last_save() {
-    use crate::workspace::{document::MANIFEST, dsp};
-    use serde_json::json;
+/// The identity a built card is named by: the builder's, not the file's content hash.
+pub(in crate::workspace) const BUILT_IDENTITY: &str =
+    "ac471f52ac471f52ac471f52ac471f52ac471f52ac471f52ac471f52ac471f52";
 
-    let origin = fixture();
-    let card = Card::new(&"1".repeat(64), &[1]);
-    let workspace = save(&card, origin.path(), Some(Path::new("live")), "Example").unwrap();
-    let checkpoint = workspace.document.checkpoint;
-    let selected = dsp::save(origin.path(), "some/fx".into(), None).unwrap();
-    assert_eq!(selected.document.dsp.unwrap().module, "some/fx");
-    assert_eq!(selected.document.checkpoint, checkpoint);
-    let source = tempfile::tempdir().unwrap();
-    fs::create_dir(source.path().join("quality-media")).unwrap();
-    let media = [
-        ("comparison", "json", &b"{}"[..]),
-        ("audio", "wav", &b"RIFF"[..]),
-        ("plot", "png", &b"PNG"[..]),
-    ]
-    .map(|(name, ext, bytes)| {
-        let relative = format!("quality-media/{name}-{}.{ext}", sha256_hex(bytes));
-        fs::write(source.path().join(&relative), bytes).unwrap();
-        (relative, bytes)
-    });
-    let unreferenced = format!("quality-media/audio-{}.wav", "0".repeat(64));
-    fs::write(source.path().join(&unreferenced), b"unreferenced").unwrap();
-    let report = json!({
-        "schema": "dk.module-quality/1",
-        "module": "some/fx",
-        "scope": "declarative SHARC rig checks",
-        "sampleRate": 48000,
-        "outcome": "fail",
-        "diagnostics": [],
-        "files": [],
-        "comparisons": [{
-            "file": media[0].0,
-            "baseline": { "file": "outside.wav", "wav": media[1].0 },
-            "candidate": { "file": "../../outside.wav", "wav": "../../outside.wav" },
-            "plots": [media[2].0]
-        }]
-    });
-    let report_bytes = serde_json::to_vec_pretty(&report).unwrap();
-    let report_file = source.path().join("quality.json");
-    fs::write(&report_file, &report_bytes).unwrap();
-    let report_source = || {
-        Some(dsp::ReportSource {
-            folder: source.path().to_owned(),
-            sha256: sha256_hex(&report_bytes),
-        })
-    };
-    let with_report = dsp::save(origin.path(), "some/fx".into(), report_source()).unwrap();
-    let report_folder = with_report.document.dsp.unwrap().report_folder.unwrap();
-    assert_eq!(report_folder, format!("dsp/{}", sha256_hex(&report_bytes)));
-    let same_module = dsp::save(origin.path(), "some/fx".into(), None).unwrap();
-    assert_eq!(
-        same_module.document.dsp.unwrap().report_folder.as_deref(),
-        Some(report_folder.as_str())
-    );
-
-    let manifest = fs::read(origin.path().join(MANIFEST)).unwrap();
-    assert!(dsp::save(origin.path(), "another/fx".into(), report_source()).is_err());
-    let mut replacement = report;
-    replacement["outcome"] = json!("pass");
-    fs::write(&report_file, serde_json::to_vec(&replacement).unwrap()).unwrap();
-    let replaced = dsp::save(origin.path(), "some/fx".into(), report_source())
-        .err()
-        .expect("stale report must be rejected");
-    assert!(replaced.contains("changed since it was opened"));
-    assert_eq!(fs::read(origin.path().join(MANIFEST)).unwrap(), manifest);
-    fs::write(report_file, &report_bytes).unwrap();
-    fs::write(source.path().join(&media[1].0), b"changed").unwrap();
-    assert!(dsp::save(origin.path(), "some/fx".into(), report_source()).is_err());
-    #[cfg(unix)]
-    {
-        let path = source.path().join(&media[1].0);
-        let external = tempfile::NamedTempFile::new().unwrap();
-        fs::write(external.path(), media[1].1).unwrap();
-        fs::remove_file(&path).unwrap();
-        std::os::unix::fs::symlink(external.path(), path).unwrap();
-        assert!(dsp::save(origin.path(), "some/fx".into(), report_source()).is_err());
-    }
-    assert_eq!(fs::read(origin.path().join(MANIFEST)).unwrap(), manifest);
-    drop(source);
-    let dest = tempfile::tempdir().unwrap();
-    let moved = dest.path().join("moved");
-    fs::rename(origin.path(), &moved).unwrap();
-    let reopened = read(&moved).unwrap();
-    assert_eq!(reopened.document.checkpoint, checkpoint);
-    assert_eq!(
-        reopened.document.dsp.unwrap().report_folder.as_deref(),
-        Some(report_folder.as_str())
-    );
-    let bundle = moved.join(report_folder);
-    assert_eq!(fs::read(bundle.join("quality.json")).unwrap(), report_bytes);
-    for (relative, bytes) in media {
-        assert_eq!(fs::read(bundle.join(relative)).unwrap(), bytes);
-    }
-    assert!(!bundle.join(unreferenced).exists());
+/// A saved folder of a built card before the hash names: `card/base.img`, and a document that names the builder's identity, which
+/// differs from the file's content hash.
+pub(in crate::workspace) fn built_legacy_fixture() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("card")).unwrap();
+    fs::write(dir.path().join("card/base.img"), BASE_BYTES).unwrap();
+    let mut doc = document();
+    doc.emulator_mut()
+        .unwrap()
+        .set_base_sha256(Some(BUILT_IDENTITY.into()));
+    fs::write(dir.path().join("workspace.json"), doc.bytes().unwrap()).unwrap();
+    dir
 }
 
-#[test]
-fn fork_keeps_base_and_checkpoint_but_does_not_copy_old_results() {
-    use crate::workspace::dsp;
-
-    let original_dir = fixture();
-    open(original_dir.path()).unwrap();
-    let card = Card::new(&"1".repeat(64), &[1]);
-    let original = save(
-        &card,
-        original_dir.path(),
-        Some(Path::new("live")),
-        "Recorded",
-    )
-    .unwrap();
-    let output = tempfile::tempdir().unwrap();
-    let source = output.path().join("old.profile.json");
-    fs::write(
-        &source,
-        br#"{"schema":"dk.profile/1","run":{"id":"first"}}"#,
-    )
-    .unwrap();
-    let original = attach(original.root, source).unwrap();
-    let report =
-        br#"{"schema":"dk.module-quality/1","module":"some/fx","outcome":"pass","comparisons":[]}"#;
-    fs::write(output.path().join("quality.json"), report).unwrap();
-    let source = dsp::ReportSource {
-        folder: output.path().to_owned(),
-        sha256: sha256_hex(report),
-    };
-    let original = dsp::save(&original.root, "some/fx".into(), Some(source)).unwrap();
-    let copy = create(
-        &card,
-        Create {
-            destination: output.path().join("Copy"),
-            name: "Recorded Copy".into(),
-            firmware: PathBuf::new(),
-            source: "live".into(),
-            card: None,
-            fork: Some(original.root.clone()),
-            runtime: false,
-            dsp: false,
-            origin: Origin::Imported,
-        },
-    )
-    .unwrap();
-    assert_ne!(original.document.id, copy.document.id);
-    assert_eq!(original.document.checkpoint, copy.document.checkpoint);
-    assert_eq!(
-        original.document.base_sha256, copy.document.base_sha256,
-        "the copy has the same base image, so the same hash"
-    );
-    assert!(
-        copy.document.resume.is_none(),
-        "a copy is another card: nothing resumes on it"
-    );
-    assert_eq!(original.document.attachments.len(), 1);
-    assert!(copy.document.attachments.is_empty());
-    assert!(original.document.dsp.unwrap().report_folder.is_some());
-    let dsp = copy.document.dsp.unwrap();
-    assert_eq!(dsp.module, "some/fx");
-    assert!(dsp.report_folder.is_none());
-    assert!(!copy.root.join("dsp").exists());
-    let next = Card::new(&card.image, &[2]);
-    let copy = save(&next, &copy.root, Some(Path::new("live")), "Copy").unwrap();
-    assert_ne!(
-        read(&original.root).unwrap().document.checkpoint,
-        copy.document.checkpoint
-    );
-}
-
-#[test]
-fn offline_workspace_accepts_a_legacy_capture_and_rejects_an_escaping_asset() {
-    let folder = fixture();
-    let foreign = tempfile::tempdir().unwrap();
-    let source = foreign.path().join("legacy.profile.json");
-    let data = br#"{"schema":"dk.calcaptures/1","cases":[]}"#;
-    fs::write(&source, data).unwrap();
-    let workspace = attach(folder.path().into(), source).unwrap();
-    let capture = &workspace.document.attachments[0];
-    assert_eq!(capture.kind, "capture");
-    assert_eq!(
-        fs::read(asset(&workspace.root, &capture.path).unwrap()).unwrap(),
-        data
-    );
-    assert!(asset(&workspace.root, "../workspace.json").is_err());
-}
-
-#[test]
-fn the_digest_of_a_card_names_its_checkpoint_and_the_choices_drop_the_image_pin() {
-    let folder = fixture();
-    let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
-    let saved = save(&card, folder.path(), Some(Path::new("live")), "").unwrap();
-    assert_eq!(
-        saved.document.checkpoint.as_deref(),
-        Some(digest(&card, Path::new("live")).unwrap().as_str())
-    );
-    let other = Card::new(&"1".repeat(64), &[9]);
-    assert_ne!(
-        saved.document.checkpoint.unwrap(),
-        digest(&other, Path::new("live")).unwrap()
-    );
-    let pinned = |root: &Path| {
-        let mut workspace = read(root).unwrap();
-        workspace.document.firmware.image_sha256 = Some("2".repeat(64));
-        workspace.document.publish(&workspace.root).unwrap();
-    };
-    pinned(folder.path());
-    let workspace = set_runtime(folder.path(), false).unwrap();
-    assert!(!workspace.document.firmware.runtime);
-    assert_eq!(workspace.document.firmware.image_sha256, None);
-    pinned(folder.path());
-    let workspace = set_dsp(folder.path(), false).unwrap();
-    assert!(!workspace.document.firmware.dsp);
-    assert_eq!(workspace.document.firmware.image_sha256, None);
-    assert!(workspace.document.checkpoint.is_some());
-}
-
-#[test]
-fn the_target_is_kept_in_the_document() {
-    let folder = fixture();
-    let device = Target::Device {
-        device: "fixture".into(),
-        port: "Port".into(),
-    };
-    assert_eq!(
-        set_target(folder.path(), device.clone())
-            .unwrap()
-            .document
-            .target,
-        device
-    );
-    assert_eq!(read(folder.path()).unwrap().document.target, device);
-    assert_eq!(
-        set_target(folder.path(), Target::Emulator)
-            .unwrap()
-            .document
-            .target,
-        Target::Emulator
-    );
-}
-
-/// The controller's side of a checkpoint, as far as the card goes: the merged overlay, the marker and the token written beside the
-/// image in the mount, and the identity the controller keys the saved state by.
-pub(super) fn controller_checkpoint(
+/// The controller's side of a checkpoint, as far as the card goes: the merged overlay, the marker and the token written beside the image
+/// in the mount, the pair in a store folder, and the identity the controller keys the saved state by.
+pub(in crate::workspace) fn controller_checkpoint(
     mount: &Path,
+    store: &Path,
     overlay: &[u8],
-    identity: &std::cell::RefCell<String>,
+    pair: (&[u8], &[u8]),
+    identity: &RefCell<String>,
 ) -> ResumePoint {
     let card = mount.join("card.img");
+    if !card.exists() {
+        fs::write(&card, BASE_BYTES).unwrap();
+    }
     fs::write(overlay_path(&card), overlay).unwrap();
     fs::write(mount.join(PRIVATE_CARD_MARKER), "used").unwrap();
     fs::write(mount.join(RESUME_KEY), "token-1").unwrap();
-    *identity.borrow_mut() = card_identity(&card).unwrap();
+    fs::write(store.join("digi-audio-m5.snap"), pair.0).unwrap();
+    fs::write(store.join("digi-audio-m5.snap.dsp"), pair.1).unwrap();
+    *identity.borrow_mut() = digi_control::controller::card_identity(&card).unwrap();
     ResumePoint {
         token: "token-1".into(),
         main: "m".repeat(64),
         core: "core".into(),
+        dir: store.to_path_buf(),
     }
-}
-
-#[test]
-fn the_mount_key_is_the_content_of_the_card_not_the_place_or_time_of_the_mount() {
-    let folder = fixture();
-    let workspace = open(folder.path()).unwrap();
-    let (first, first_card) = mount(&workspace).unwrap();
-    // a later mount sees the base image with another mtime, as after a touch, a copy or a restore
-    let later = std::time::SystemTime::now() + Duration::from_secs(7200);
-    fs::File::options()
-        .write(true)
-        .open(folder.path().join(BASE))
-        .unwrap()
-        .set_modified(later)
-        .unwrap();
-    let (second, second_card) = mount(&workspace).unwrap();
-    assert_ne!(first.path(), second.path());
-    assert_eq!(
-        card_identity(&first_card).unwrap(),
-        card_identity(&second_card).unwrap(),
-        "the controller keys both mounts as one card"
-    );
-    assert!(
-        fs::read_to_string(first.path().join("card.key"))
-            .unwrap()
-            .ends_with(workspace.document.base_sha256.as_deref().unwrap()),
-        "the key names the base image by its hash"
-    );
-}
-
-#[test]
-fn a_workspace_without_a_base_hash_gets_it_when_opened_and_keeps_it() {
-    let folder = fixture();
-    let manifest = fs::read_to_string(folder.path().join(MANIFEST)).unwrap();
-    assert!(
-        !manifest.contains("baseSha256"),
-        "the fixture is a document from before the field"
-    );
-    let opened = open(folder.path()).unwrap();
-    let sha = opened.document.base_sha256.clone().unwrap();
-    assert_eq!(sha, sha256_hex(&[7; 512]));
-    assert!(
-        fs::read_to_string(folder.path().join(MANIFEST))
-            .unwrap()
-            .contains(&sha)
-    );
-}
-
-#[test]
-fn only_a_save_that_asks_for_a_checkpoint_asks_the_runtime_and_the_unsupported_ones_save_the_card_alone()
- {
-    let folder = fixture();
-    let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
-    let plain = save(&card, folder.path(), Some(Path::new("live")), "").unwrap();
-    assert_eq!(card.asked.get(), 0, "an autosave never asks");
-    assert!(plain.document.resume.is_none());
-    // a runtime that cannot be checkpointed (stock, no DSP session): the save is the overlay alone, with nothing said
-    let unsupported = save_resumable(
-        &card,
-        folder.path(),
-        Some(Path::new("live")),
-        "",
-        Some(SAVE_PATIENCE),
-    )
-    .unwrap();
-    assert_eq!(card.asked.get(), 1);
-    assert!(unsupported.document.resume.is_none());
-    assert_eq!(unsupported.document.checkpoint, plain.document.checkpoint);
-}
-
-#[test]
-fn a_checkpoint_that_fails_or_times_out_saves_the_overlay_alone_and_keeps_an_earlier_one_for_the_card_it_matches()
- {
-    let folder = fixture();
-    let identity = std::cell::RefCell::new(String::new());
-    let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
-    let workspace = open(folder.path()).unwrap();
-    let (mount_dir, image) = mount(&workspace).unwrap();
-    let mount_path = mount_dir.path().to_path_buf();
-    *card.checkpoint.borrow_mut() = Some(Box::new(move |_| {
-        Ok(controller_checkpoint(&mount_path, &[1, 2, 3], &identity))
-    }));
-    let first =
-        save_resumable(&card, folder.path(), Some(&image), "", Some(SAVE_PATIENCE)).unwrap();
-    assert!(first.document.live_resume().is_some());
-    *card.checkpoint.borrow_mut() = Some(Box::new(|_| {
-        Err(Declined::Failed(
-            "checkpoint did not finish within 5 s".into(),
-        ))
-    }));
-    // the same card: the overlay is what the checkpoint saved, so the earlier checkpoint still holds
-    let same = save_resumable(&card, folder.path(), Some(&image), "", Some(SAVE_PATIENCE)).unwrap();
-    assert!(same.document.live_resume().is_some());
-    // the card moved on: the overlay is saved, and the old checkpoint no longer belongs to it
-    let moved = Card::new(&"1".repeat(64), &[4, 5, 6]);
-    *moved.checkpoint.borrow_mut() = Some(Box::new(|_| Err(Declined::Failed("timed out".into()))));
-    let after =
-        save_resumable(&moved, folder.path(), Some(&image), "", Some(QUIT_PATIENCE)).unwrap();
-    assert_eq!(
-        fs::read(after.document.overlay(&after.root).unwrap().unwrap()).unwrap(),
-        [4, 5, 6]
-    );
-    assert!(after.document.resume.is_some() && after.document.live_resume().is_none());
-}
-
-#[test]
-fn the_saved_overlay_is_the_one_the_checkpoint_wrote_so_a_remount_has_the_checkpoints_identity() {
-    let folder = fixture();
-    let workspace = open(folder.path()).unwrap();
-    let (mount_dir, image) = mount(&workspace).unwrap();
-    assert_eq!(
-        fs::read_to_string(mount_dir.path().join(PRIVATE_CARD_MARKER)).unwrap(),
-        "fresh"
-    );
-    let identity = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
-    // what the runtime would dump (`card.overlay`) differs from the file the checkpoint wrote: the file wins
-    let card = Card::new(&"1".repeat(64), &[9, 9]);
-    let (mount_path, at_checkpoint) = (mount_dir.path().to_path_buf(), identity.clone());
-    *card.checkpoint.borrow_mut() = Some(Box::new(move |_| {
-        Ok(controller_checkpoint(
-            &mount_path,
-            &[1, 2, 3],
-            &at_checkpoint,
-        ))
-    }));
-    let saved =
-        save_resumable(&card, folder.path(), Some(&image), "", Some(SAVE_PATIENCE)).unwrap();
-    assert_eq!(
-        fs::read(saved.document.overlay(&saved.root).unwrap().unwrap()).unwrap(),
-        [1, 2, 3]
-    );
-    let again = open(folder.path()).unwrap();
-    let (remounted, remounted_card) = mount(&again).unwrap();
-    assert_ne!(remounted.path(), mount_dir.path());
-    assert_eq!(
-        card_identity(&remounted_card).unwrap(),
-        *identity.borrow(),
-        "the controller computes the identity the checkpoint was published under"
-    );
-    // an overlay-only save after it drops the token from the card: nothing resumes a state the card moved past
-    let moved = Card::new(&"1".repeat(64), &[7]);
-    let after = save(&moved, folder.path(), Some(&image), "").unwrap();
-    let (third, _) = mount(&after).unwrap();
-    assert!(!third.path().join(RESUME_KEY).exists());
 }

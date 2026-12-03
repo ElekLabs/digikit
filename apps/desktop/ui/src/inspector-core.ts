@@ -1,10 +1,9 @@
-// The pure rules of the right-hand column's tabs (SidePanels.tsx, panel-open.ts).
+// The pure rules of the right-hand column's tabs (SidePanels.tsx, dock.ts).
 
-export type InspectorTab = 'memory' | 'metrics' | 'profile' | 'calibration';
-export const TABS: InspectorTab[] = ['memory', 'metrics', 'profile', 'calibration'];
+export type InspectorTab = 'memory' | 'profile' | 'calibration';
+export const TABS: InspectorTab[] = ['memory', 'profile', 'calibration'];
 export const TAB_LABEL: Record<InspectorTab, string> = {
   memory: 'Memory',
-  metrics: 'Metrics',
   profile: 'Profile',
   calibration: 'Calibration',
 };
