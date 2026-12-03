@@ -43,3 +43,6 @@ pub(super) fn first_coupled_stock_base(
     }
     Ok(Some(bytes))
 }
+
+#[cfg(test)]
+mod tests;

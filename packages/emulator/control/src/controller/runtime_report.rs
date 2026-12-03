@@ -37,3 +37,6 @@ pub(super) fn load_runtime_report(requested: Option<Value>, kept: Option<Value>)
         other => kept.or(other),
     }
 }
+
+#[cfg(test)]
+mod tests;

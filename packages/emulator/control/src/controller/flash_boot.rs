@@ -34,3 +34,6 @@ impl FlashBoot {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

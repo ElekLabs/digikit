@@ -53,3 +53,6 @@ pub(super) fn card_snapshot_key(card: Option<&Path>, relax_fs: bool) -> String {
     }
     format!("-{:x}", hash.finalize())[..17].to_string()
 }
+
+#[cfg(test)]
+mod tests;

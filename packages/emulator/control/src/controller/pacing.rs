@@ -14,3 +14,6 @@ pub(super) fn pace_ahead(wall_s: f64, executed: Option<u64>, ips: u64) -> Option
         Some(seconds > wall_s)
     }
 }
+
+#[cfg(test)]
+mod tests;

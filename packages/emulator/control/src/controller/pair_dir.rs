@@ -58,3 +58,6 @@ pub(super) fn publish_pair(tmp: &Path, pair: &Path) -> std::io::Result<bool> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

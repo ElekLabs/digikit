@@ -34,3 +34,6 @@ pub(super) fn require_peer(has_peer_cpu: bool) -> Result<(), RpcError> {
         ))
     }
 }
+
+#[cfg(all(test, feature = "sharc"))]
+mod tests;

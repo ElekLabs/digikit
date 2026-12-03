@@ -52,3 +52,6 @@ impl LoadOffers {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -46,3 +46,6 @@ pub(super) fn bytes_param(p: &Params) -> Result<Vec<u8>, RpcError> {
     };
     Ok(data)
 }
+
+#[cfg(test)]
+mod tests;

@@ -86,3 +86,6 @@ pub(super) fn patched_pair_key(
         &key[..16]
     ))
 }
+
+#[cfg(test)]
+mod tests;

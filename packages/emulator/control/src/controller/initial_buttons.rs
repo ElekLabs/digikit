@@ -60,3 +60,6 @@ pub(super) fn validate_initial_buttons(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
