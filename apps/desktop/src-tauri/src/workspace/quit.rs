@@ -4,7 +4,8 @@
 //! to stay. A page that does not acknowledge within the deadline is not there: the quit goes on, and the exit fallback
 //! (`Tracked::checkpoint`) keeps the tracked document. The page cannot hold the quit forever: it resets the state when it starts
 //! (`workspace_quit_listen`, a reload forgets its question), a close or quit while it decides asks it again (it must acknowledge within
-//! the deadline or the fallback runs), and it hands the question back with `workspace_quit_cancel` when its decision fails.
+//! the deadline or the fallback runs), `workspace_quit_cancel` is the user's Cancel. A decision or quit that fails takes `workspace_quit_fallback` at once: the exit fallback
+//! keeps the tracked document and the app exits, so a page that always fails cannot trap the user.
 use std::{sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -112,6 +113,11 @@ impl Quit {
         quit
     }
 
+    /// The page's decision failed: the quit goes on at once, to the exit fallback. Whether to exit now.
+    pub(super) fn fail(&self) -> bool {
+        self.answer(true)
+    }
+
     /// A close or quit request came in: true when it may go on, false when it is held back for the page.
     pub(crate) fn allows(&self, app: &AppHandle) -> bool {
         match self.request() {
@@ -155,10 +161,22 @@ pub(crate) async fn workspace_quit_listen(quit: State<'_, Quit>) -> Result<(), S
     Ok(())
 }
 
-/// The page cannot decide (its decision failed) or the user stays: the request is over.
+/// The user stays (Cancel): the request is over.
 #[tauri::command]
 pub(crate) async fn workspace_quit_cancel(quit: State<'_, Quit>) -> Result<(), String> {
     quit.answer(false);
+    Ok(())
+}
+
+/// The page's decision or quit failed: exit now; the exit fallback (`Tracked::checkpoint`) keeps the tracked document.
+#[tauri::command]
+pub(crate) async fn workspace_quit_fallback(
+    app: AppHandle,
+    quit: State<'_, Quit>,
+) -> Result<(), String> {
+    if quit.fail() {
+        app.exit(0);
+    }
     Ok(())
 }
 

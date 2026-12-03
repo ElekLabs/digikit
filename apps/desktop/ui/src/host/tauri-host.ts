@@ -95,12 +95,11 @@ export function createTauriHost(): Host {
           if (deciding) return;
           deciding = true;
           try {
-            // a page that fails to decide hands the request back: the host asks again at the next close, and its own fallback keeps
-            // the tracked document when the page does not answer
+            // a failed decision or quit never traps the user: the host's fallback persists the tracked document and exits
             const quit = await decide();
             await invoke('workspace_quit', { confirm: quit });
           } catch {
-            await invoke('workspace_quit_cancel').catch(() => {});
+            await invoke('workspace_quit_fallback').catch(() => {});
           } finally {
             deciding = false;
           }

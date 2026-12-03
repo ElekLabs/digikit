@@ -113,3 +113,12 @@ fn a_page_that_starts_after_the_quit_was_approved_does_not_undo_it() {
     quit.listen();
     assert_eq!(quit.request(), Request::Allow);
 }
+
+#[test]
+fn a_failed_decision_takes_the_fallback_and_the_exit() {
+    let quit = Quit::default();
+    assert!(matches!(quit.request(), Request::Ask(_)));
+    quit.ack();
+    assert!(quit.fail(), "the failure exits");
+    assert_eq!(quit.request(), Request::Allow, "the exit is not held back");
+}

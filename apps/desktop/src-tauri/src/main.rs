@@ -803,6 +803,7 @@ fn main() {
             workspace::workspace_quit_listen,
             workspace::workspace_quit_ack,
             workspace::workspace_quit_cancel,
+            workspace::workspace_quit_fallback,
             workspace::workspace_quit,
             workspace::workspace_preserve,
             workspace::workspace_slot_root,
