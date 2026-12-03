@@ -11,7 +11,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(fileURLToPath(import.meta.url), '../../..');
-const previewUrl = 'http://127.0.0.1:5199/';
+// DIGI_PREVIEW_URL: a preview that already runs elsewhere (another port, for a lane); it is used as it is and never started.
+const previewUrl = process.env.DIGI_PREVIEW_URL ?? 'http://127.0.0.1:5199/';
 const START = '<!-- preview-assets:start -->';
 const END = '<!-- preview-assets:end -->';
 
@@ -128,7 +129,17 @@ async function main() {
     [thumb, 0.5, scenes.map((s) => s.scene)],
     [card, 1, [CARD.scene]],
   ])
-    if (names.length) run('node', ['tools/devtools/ui_shots.mjs', '--out', dir, '--scale', String(scale), ...names]);
+    if (names.length)
+      run('node', [
+        'tools/devtools/ui_shots.mjs',
+        '--url',
+        previewUrl,
+        '--out',
+        dir,
+        '--scale',
+        String(scale),
+        ...names,
+      ]);
 
   fs.mkdirSync(abs('docs/images'), { recursive: true });
   for (const s of scenes) {

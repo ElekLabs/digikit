@@ -235,6 +235,10 @@ export const control = {
       }
     }
   },
+  /** Switch the target as the Target menu does. The preview has no saved workspace, so its menu offers no Emulator row to come back to. */
+  selectTarget(target: { kind: 'emulator' } | { kind: 'midi'; port: string }): Promise<void> {
+    return simApp.app!.target.selectTarget(target);
+  },
   /** A file appears in the samples folder (the folder poll or the focus read must show it). */
   addLocal(name: string, size = 1.5 * MiB): void {
     added = [...added, { name, size, kind: name.endsWith('.wav') ? 'converted' : 'unchanged' }];

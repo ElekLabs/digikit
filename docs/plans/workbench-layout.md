@@ -1,6 +1,6 @@
 # Desktop workbench layout (2026-12-03)
 
-Status: phases 1 to 4 are built on branch `feat/workbench-layout`. Phase 5 is open.
+Status: phases 1 to 5 are built on branch `feat/workbench-layout`.
 Mockup: https://claude.ai/artifact/F6TrqxW5L1TyNEVguCJ5Sr (artboards "Workbench: Device page" and "Words and icons").
 
 ## Goal
@@ -55,10 +55,10 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
    - The status bar has no drawer buttons. The rate (`0.44× real time`), the underruns (per minute) and the CF and DSP load open Performance. The job and new errors open the Log.
    - The layout of a workspace is `layout.json` in its location, with the app default and the View commands (see Decisions).
 
-5. **Text pass and screenshots.** Open.
-   - Rewrite the remaining text (Transfer, Files, Firmware, Card, Log) per the "Words and icons" rules.
-   - Add preview interaction tests for the menus, focus return, a shortcut that fires once, and screen focus.
-   - Update the `tools/devtools/ui_shots.mjs` scenes and regenerate the screenshots.
+5. **Text pass and screenshots.** Delivered.
+   - The remaining text is rewritten per the "Words and icons" rules.
+   - Preview interaction tests (`apps/desktop/ui/tests/preview/`, level integration, target `@digi/desktop:test-host-integration`): the menus' keys and focus return, one shortcut press doing one thing, screen focus, the dock's split, pickers and resize across a reload, and the close question on the fake host.
+   - `tools/devtools/ui_shots.mjs` follows the new layout and has scenes for the title bar menus, the split dock, screen focus, Settings › Layout and the New Workspace dialog. The README images are regenerated except the Transfer one (see the follow-ups).
 
 ## Decisions
 
@@ -81,3 +81,9 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
 - Live "Edited" tracking: the dot and header follow real card changes, not only a rename.
 - Native Open Recent on macOS.
 - Only the Tauri host implements `revealFirmware`.
+- The preview's Transfer page lists an empty library (Machines "None."), so the `modules-*` scenes that tick library rows, `workbench-card-roundtrip` and `readme-transfer` fail or draw an empty list; `docs/images/workbench-transfer*.png` are the older pictures until this is fixed. The samples scenes miss the storage bar.
+- The preview has no Emulator row in the Target menu (its workspace has no emulator section); a scene returns to the emulator through `window.__sim.selectTarget`.
+- The stock-firmware scene (`run-stock-remote`) never leaves "Identifying the device…": the preview emulator boots stock firmware without finishing.
+- `workspace.ts` is still about 815 lines: split it by behaviour.
+- The `PREPARE_STEPS` and `RECOVERY_STEPS` text in `packages/workbench-core/src` still needs the words pass.
+- Pointer drags of the dock separators are tested by keyboard: a synthetic pointer from the DevTools protocol does not keep its capture on the separator.

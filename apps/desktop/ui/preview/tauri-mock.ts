@@ -8,6 +8,7 @@ import sampleUrl from '../../../web/public/dksample.wasm?url';
 import * as firmware from './firmware-mock';
 import { sim } from './sim';
 import { previewSymbolImage } from './symbols-mock';
+import { workspaceCommand } from './workspace-mock';
 
 const query = new URLSearchParams(location.search);
 // `seed`: a fixed clock, so time-relative views (the utilization window) are the same on every run
@@ -46,6 +47,8 @@ const symbolsSnapshot: RuntimeSnapshot = {
 };
 
 export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: Record<string, string> }): Promise<T> {
+  const workspace = workspaceCommand(cmd, args);
+  if (workspace) return workspace.value as T;
   switch (cmd) {
     case 'emu_launch':
       return (symbols ? { loaded: true } : emulator.launch) as T;
@@ -171,12 +174,6 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       if (method === 'midi.usb.out') return { hex: firmware.midi.usbOut() } as T;
       return {} as T;
     }
-    case 'workspace_layout_read':
-      return null as T; // the preview keeps its layout in the page's storage only
-    case 'workspace_layout_write':
-      return undefined as T;
-    case 'workspace_set_actions_enabled':
-      return undefined as T; // the native Session menu; the preview has none
     default:
       throw new Error(`preview: no mock for the Tauri command ${cmd}`);
   }

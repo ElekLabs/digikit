@@ -1,0 +1,239 @@
+// Level integration: the desktop UI preview (the fake host) in Chromium. What it proves is what only a real page shows: keyboard focus and
+// the top layer in the menus, one shortcut press doing one thing, the enlarged screen, the dock's panes and their survival of a reload,
+// and the close question. The pure rules behind them are host tests (menu-keys, shortcuts, dock-layout, workspace-decisions).
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { closePrompt } from '../../src/workspace-decisions';
+import { startPreview, type Preview, type PreviewPage } from './preview';
+
+let preview: Preview;
+beforeAll(async () => {
+  preview = await startPreview();
+});
+afterAll(() => preview?.stop());
+
+async function page(query = 'page=emulator', size?: [number, number]): Promise<PreviewPage> {
+  const p = await preview.newPage(size);
+  await p.openClean(query);
+  return p;
+}
+
+const WORKSPACE_BUTTON = '.workspace-trigger';
+const WORKSPACE_MENU = '.menu-popover[aria-label="Workspace"]';
+const menuOpen = (p: PreviewPage, menu = WORKSPACE_MENU) =>
+  p.eval<boolean>(`document.querySelector(${JSON.stringify(menu)})?.matches(':popover-open') ?? false`);
+const focusedRow = (p: PreviewPage) =>
+  p.eval<string>(`document.activeElement?.classList.contains('menu-row') ? document.activeElement.textContent : ''`);
+const buttonFocused = (p: PreviewPage) =>
+  p.eval<boolean>(`document.activeElement === document.querySelector(${JSON.stringify(WORKSPACE_BUTTON)})`);
+/** The dock is on screen, and how often it appeared or went away since `watchDock`. */
+const dockShown = (p: PreviewPage) => p.eval<boolean>("!!document.querySelector('.workbench-dock')");
+const watchDock = (p: PreviewPage) =>
+  p.eval(`(() => {
+    window.__dockChanges = 0;
+    let shown = !!document.querySelector('.workbench-dock');
+    new MutationObserver(() => {
+      const now = !!document.querySelector('.workbench-dock');
+      if (now !== shown) window.__dockChanges++;
+      shown = now;
+    }).observe(document.body, { childList: true, subtree: true });
+  })()`);
+const dockChanges = (p: PreviewPage) => p.eval<number>('window.__dockChanges');
+const panes = (p: PreviewPage) =>
+  p.eval<string[]>(
+    `[...document.querySelectorAll('.dock-pane')].map((pane) => pane.querySelector('.dock-pick[aria-pressed=true]')?.textContent)`,
+  );
+const pick = (p: PreviewPage, pane: number, instrument: string) =>
+  p.eval(
+    `[...document.querySelectorAll('.dock-pane')][${pane}].querySelectorAll('.dock-pick').forEach((b) => b.textContent === ${JSON.stringify(instrument)} && b.click())`,
+  );
+
+describe('menus', () => {
+  test('the Workspace menu opens from its button and Escape returns focus to it', async () => {
+    const p = await page();
+    expect(await menuOpen(p)).toBe(false);
+    await p.click(WORKSPACE_BUTTON);
+    await p.until(`document.querySelector('${WORKSPACE_MENU}').matches(':popover-open')`);
+    await p.key('Escape');
+    await p.until(`!document.querySelector('${WORKSPACE_MENU}').matches(':popover-open')`);
+    expect(await buttonFocused(p)).toBe(true);
+  });
+
+  test('the arrow keys move between rows and Enter runs the row on the fake host', async () => {
+    const p = await page();
+    await p.eval(`document.querySelector('${WORKSPACE_BUTTON}').focus()`);
+    await p.key('ArrowDown');
+    await p.until(`document.activeElement?.classList.contains('menu-row')`);
+    const first = await focusedRow(p);
+    await p.key('ArrowDown');
+    await p.until(`document.activeElement.textContent !== ${JSON.stringify(first)}`);
+    const second = await focusedRow(p);
+    await p.key('ArrowUp');
+    await p.until(`document.activeElement.textContent === ${JSON.stringify(first)}`);
+    // the second row is Open…: Enter runs it, the menu closes and the host is asked to pick a folder once
+    expect(await p.calls('workspace_pick')).toHaveLength(0);
+    await p.key('ArrowDown');
+    await p.until(`document.activeElement.textContent === ${JSON.stringify(second)}`);
+    await p.key('Enter');
+    await p.until(`window.__hostCalls.some((c) => c.cmd === 'workspace_pick')`);
+    expect(await p.calls('workspace_pick')).toHaveLength(1);
+    expect(await menuOpen(p)).toBe(false);
+  });
+
+  test('ArrowRight opens a submenu into its first row and ArrowLeft closes it back to the parent row', async () => {
+    const p = await page();
+    await p.eval(`document.querySelector('${WORKSPACE_BUTTON}').focus()`);
+    await p.key('ArrowDown');
+    await p.until(`document.activeElement?.classList.contains('menu-row')`);
+    // a letter jumps to the row that starts with it: the Firmware submenu
+    await p.key('f');
+    await p.until(`document.activeElement.getAttribute('aria-haspopup') === 'menu'`);
+    const parent = await focusedRow(p);
+    await p.key('ArrowRight');
+    await p.until(`document.activeElement.closest('.menu-popover') !== document.querySelector('${WORKSPACE_MENU}')`);
+    expect(await menuOpen(p, '.menu-popover[aria-label="Firmware"]')).toBe(true);
+    await p.key('ArrowLeft');
+    await p.until(`document.activeElement.textContent === ${JSON.stringify(parent)}`);
+    expect(await menuOpen(p, '.menu-popover[aria-label="Firmware"]')).toBe(false);
+    expect(await menuOpen(p)).toBe(true);
+  });
+});
+
+describe('shortcuts', () => {
+  test('the dock shortcut toggles the dock exactly once per press', async () => {
+    const p = await page();
+    const before = await dockShown(p);
+    await watchDock(p);
+    await p.key('j', { shortcut: true });
+    await p.until(`!!document.querySelector('.workbench-dock') === ${!before}`);
+    expect(await dockChanges(p)).toBe(1);
+    await p.key('j', { shortcut: true });
+    await p.until(`!!document.querySelector('.workbench-dock') === ${before}`);
+    expect(await dockChanges(p)).toBe(2);
+  });
+
+  test('the in-app shortcut does not fire while a text field has focus or a menu is open', async () => {
+    const p = await page();
+    const before = await dockShown(p);
+    await watchDock(p);
+    // a text field of the page
+    await p.eval(
+      `(() => { const input = document.createElement('input'); input.id = 'probe'; document.body.append(input); input.focus(); })()`,
+    );
+    await p.key('j', { shortcut: true });
+    await p.eval(`document.getElementById('probe').remove()`);
+    // an open menu
+    await p.click(WORKSPACE_BUTTON);
+    await p.until(`document.querySelector('${WORKSPACE_MENU}').matches(':popover-open')`);
+    await p.key('j', { shortcut: true });
+    await p.key('Escape');
+    await p.until(`!document.querySelector('${WORKSPACE_MENU}').matches(':popover-open')`);
+    expect(await dockChanges(p)).toBe(0);
+    // with neither, the same press works: the two refusals were the guards, not a dead shortcut
+    await p.key('j', { shortcut: true });
+    await p.until(`!!document.querySelector('.workbench-dock') === ${!before}`);
+    expect(await dockChanges(p)).toBe(1);
+  });
+});
+
+describe('screen focus', () => {
+  test('a click on the device screen enlarges it; Escape and a click restore it', async () => {
+    const p = await page();
+    const focused = () => p.eval<boolean>("!!document.querySelector('.screen-focus')");
+    await p.until("document.querySelector('.screen-enlarge')");
+    await p.click('.screen-enlarge');
+    await p.until("document.querySelector('.screen-focus')");
+    expect(await p.eval("document.querySelector('.surface').hidden")).toBe(true);
+    await p.key('Escape');
+    await p.until("!document.querySelector('.screen-focus')");
+    expect(await p.eval("document.querySelector('.surface').hidden")).toBe(false);
+    await p.click('.screen-enlarge');
+    await p.until("document.querySelector('.screen-focus')");
+    await p.click('.screen-focus-button');
+    await p.until("!document.querySelector('.screen-focus')");
+    expect(await focused()).toBe(false);
+  });
+});
+
+describe('dock', () => {
+  test('split, an instrument in each pane and the resize survive a reload', async () => {
+    const p = await page();
+    if (!(await dockShown(p))) {
+      await p.key('j', { shortcut: true });
+      await p.until("document.querySelector('.workbench-dock')");
+    }
+    await p.until('document.querySelector(\'.dock-button[title^="Split"]\')');
+    await p.click('.dock-button[title^="Split"]');
+    await p.until("document.querySelectorAll('.dock-pane').length === 2");
+    await pick(p, 0, 'Log');
+    await pick(p, 1, 'Performance');
+    await p.until(`document.querySelectorAll('.dock-pane .dock-pick[aria-pressed=true]').length === 2`);
+    expect(await panes(p)).toEqual(['Log', 'Performance']);
+
+    const heightBefore = await p.eval<number>("document.querySelector('.workbench-dock').offsetHeight");
+    // the keyboard resizes (a synthetic pointer does not keep its capture on the separator)
+    await p.eval("document.querySelector('.dock-handle').focus()");
+    for (let i = 0; i < 3; i++) await p.key('ArrowUp');
+    await p.until(`document.querySelector('.workbench-dock').offsetHeight > ${heightBefore}`);
+    const height = await p.eval<number>("document.querySelector('.workbench-dock').offsetHeight");
+    const splitBefore = await p.eval<number>(
+      "Number(document.querySelector('.dock-divider').getAttribute('aria-valuenow'))",
+    );
+    await p.eval("document.querySelector('.dock-divider').focus()");
+    for (let i = 0; i < 2; i++) await p.key('ArrowRight');
+    await p.until(`Number(document.querySelector('.dock-divider').getAttribute('aria-valuenow')) > ${splitBefore}`);
+    const split = await p.eval<number>("Number(document.querySelector('.dock-divider').getAttribute('aria-valuenow'))");
+
+    await p.reload();
+    await p.until("document.querySelectorAll('.dock-pane').length === 2");
+    expect(await panes(p)).toEqual(['Log', 'Performance']);
+    expect(await p.eval("document.querySelector('.workbench-dock').offsetHeight")).toBe(height);
+    expect(await p.eval("Number(document.querySelector('.dock-divider').getAttribute('aria-valuenow'))")).toBe(split);
+  });
+});
+
+describe('close question', () => {
+  test("a close request of a changed workspace asks Save, Don't Save or Cancel; Cancel keeps the window", async () => {
+    const p = await page();
+    // Open… finds the fake host's saved workspace; Rename… then changes its document
+    await p.click(WORKSPACE_BUTTON);
+    await p.until(`document.querySelector('${WORKSPACE_MENU}').matches(':popover-open')`);
+    await p.eval(`[...document.querySelectorAll('.menu-row')].find((r) => r.textContent.startsWith('Open…')).click()`);
+    await p.until(`window.__hostCalls.some((c) => c.cmd === 'workspace_open')`);
+    await p.until(`document.querySelector('${WORKSPACE_BUTTON}').textContent.startsWith('Demo')`);
+    await p.click(WORKSPACE_BUTTON);
+    await p.until(`document.querySelector('${WORKSPACE_MENU}').matches(':popover-open')`);
+    await p.eval(`[...document.querySelectorAll('.menu-row')].find((r) => r.textContent.startsWith('Rename')).click()`);
+    await p.until("document.querySelector('.workspace-rename input')");
+    await p.eval(`(() => {
+      const input = document.querySelector('.workspace-rename input');
+      input.value = 'Renamed';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    })()`);
+    await p.until(`document.querySelector('${WORKSPACE_BUTTON}').textContent.startsWith('Renamed')`);
+
+    const question = closePrompt({ mounted: false, slot: false, changed: true, name: 'Renamed' }, 'quit')!;
+    const choices = "[...document.querySelectorAll('[role=alertdialog] button')].map((b) => b.textContent)";
+    await p.closeRequest();
+    await p.until(`document.querySelector('[role=alertdialog]')`);
+    expect(await p.eval(choices)).toEqual([question.save, question.discard, 'Cancel']);
+
+    // Cancel: the host is told not to quit, and the window stays as it was
+    const quits = () => p.calls('workspace_quit');
+    await p.eval(
+      `[...document.querySelectorAll('[role=alertdialog] button')].find((b) => b.textContent === 'Cancel').click()`,
+    );
+    await p.until(`window.__hostCalls.some((c) => c.cmd === 'workspace_quit')`);
+    expect((await quits()).map((c) => c.args)).toEqual([{ confirm: false }]);
+    expect(await p.eval("!!document.querySelector('[role=alertdialog]')")).toBe(false);
+    expect(await p.eval(`document.querySelector('${WORKSPACE_BUTTON}').textContent.startsWith('Renamed')`)).toBe(true);
+
+    // Don't Save: the host may quit
+    await p.closeRequest();
+    await p.until(`document.querySelector('[role=alertdialog]')`);
+    await p.eval(
+      `[...document.querySelectorAll('[role=alertdialog] button')].find((b) => b.textContent === ${JSON.stringify(question.discard)}).click()`,
+    );
+    await p.until(`window.__hostCalls.filter((c) => c.cmd === 'workspace_quit').length === 2`);
+    expect((await quits()).map((c) => c.args)).toEqual([{ confirm: false }, { confirm: true }]);
+  });
+});
