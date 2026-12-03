@@ -319,3 +319,11 @@ def test_the_schema_version_is_read_from_proto(tmp_path: Path) -> None:
     proto.write_text("pub const SCHEMA_VERSION: u32 = 7;\n")
     assert emud_key.schema_version(tmp_path) == 7
     assert emud_key.schema_version() >= 1  # the real file parses
+
+
+def test_a_plumbing_entry_that_matches_no_file_is_reported(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "x.rs").write_text("")
+    (tmp_path / "d").mkdir()
+    entries = ["a/x.rs", "a/gone.rs", "d/", "e/"]
+    assert emud_key.stale_plumbing(entries, tmp_path) == ["a/gone.rs", "e/"]
