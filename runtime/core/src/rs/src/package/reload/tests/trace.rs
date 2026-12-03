@@ -2,6 +2,7 @@
 use super::*;
 use crate::dlog::{self, Ev};
 use crate::package::lifecycle::stem_hash;
+use crate::package::refusal_detail::*;
 use crate::test_lock::LOCK;
 use dkrt_lifecycle::{Phase, Step};
 
@@ -17,6 +18,17 @@ unsafe extern "C" fn keep(e: *const Ev) {
 
 /// The (phase, step, status) of each event of one job over `s`, with the operation numbers it carried.
 fn events_of(s: &mut Script, op: u32) -> (std::vec::Vec<(u32, u32, i32)>, std::vec::Vec<u32>) {
+    let seen = run_events(s, op);
+    (
+        seen.iter()
+            .map(|e| (e.a[2] & 0xff, e.a[2] >> 8 & 0xff, e.a[3] as i32))
+            .collect(),
+        seen.iter().map(|e| e.a[0]).collect(),
+    )
+}
+
+/// The events of one job over `s`.
+fn run_events(s: &mut Script, op: u32) -> std::vec::Vec<Ev> {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         (*core::ptr::addr_of_mut!(SEEN)).clear();
@@ -32,13 +44,7 @@ fn events_of(s: &mut Script, op: u32) -> (std::vec::Vec<(u32, u32, i32)>, std::v
             n += 1;
         }
         dlog::test_reset_sinks();
-        let seen = &*core::ptr::addr_of!(SEEN);
-        (
-            seen.iter()
-                .map(|e| (e.a[2] & 0xff, e.a[2] >> 8 & 0xff, e.a[3] as i32))
-                .collect(),
-            seen.iter().map(|e| e.a[0]).collect(),
-        )
+        (*core::ptr::addr_of!(SEEN)).clone()
     }
 }
 
@@ -98,5 +104,38 @@ fn a_reload_passes_quiesce_unload_and_load_in_order() {
             Step::JobLoad
         ]
         .map(|s| s as u32)
+    );
+}
+
+#[test]
+fn a_refused_check_carries_the_detail_the_check_gave_in_its_end_and_done_events() {
+    let mut s = Script::new();
+    s.found = None;
+    s.check = E_MISSING;
+    s.check_detail = RefusalDetail::new(RULE_NEED_UNMET, 2, 0x1234).word();
+    let seen = run_events(&mut s, LIVE_LOAD);
+    let details: std::vec::Vec<(u32, u32)> = seen
+        .iter()
+        .filter(|e| e.a[2] & 0xff != Phase::Begin as u32)
+        .map(|e| (e.a[2] >> 8 & 0xff, e.a[4]))
+        .collect();
+    let d = s.check_detail;
+    assert_eq!(
+        details,
+        [(Step::JobCheck as u32, d), (Step::JobDone as u32, d)],
+        "the check's end and the job's note"
+    );
+}
+
+#[test]
+fn a_refusal_before_the_checks_has_the_status_as_its_detail() {
+    let mut s = Script::new();
+    s.found = None;
+    s.alloc = Err(E_SEL_COUNT);
+    let seen = run_events(&mut s, LIVE_LOAD);
+    let last = seen.last().unwrap();
+    assert_eq!(
+        last.a[4],
+        RefusalDetail::new(RULE_OTHER, 0xff, E_SEL_COUNT as u32).word()
     );
 }

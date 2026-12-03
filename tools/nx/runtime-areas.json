@@ -32,6 +32,7 @@
         "runtime/core/src/rs/src/package/loader/install/**",
         "runtime/core/src/rs/src/package/lifecycle/**",
         "runtime/core/src/rs/src/package/reload/**",
+        "runtime/core/src/rs/src/package/refusal_detail.rs",
         "runtime/core/lifecycle/src/live.rs",
         "runtime/core/lifecycle/src/manager/reload.rs",
         "runtime/core/build/package.dko.json"

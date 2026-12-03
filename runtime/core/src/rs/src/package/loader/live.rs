@@ -3,8 +3,10 @@
 //! core (owners, keys, capacity) are `Admission`, over every live module with the new table at its index.
 use super::*;
 use crate::package::admission::Admission;
+use crate::package::lifecycle::graph_detail;
+use crate::package::refusal_detail::*;
 use core::mem::MaybeUninit;
-use dkrt_lifecycle::{LiveSet, PackageGraph};
+use dkrt_lifecycle::{LiveSet, PackageGraph, Refusal as GraphRefusal};
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The selection indices of the modules that are loaded, and `extra` (the index a reload is about to load into).
@@ -63,12 +65,55 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let core = self.platform_set();
         let mut g = MaybeUninit::<PackageGraph>::uninit();
         if let Err(r) = PackageGraph::init_from_tables(g.as_mut_ptr(), &tables[..n], core.apis()) {
-            return crate::package::lifecycle::code_of(&dkrt_lifecycle::LifecycleError::Graph(r));
+            return self.graph_refused(r);
         }
         match (*g.as_ptr()).bring_up_order(&[PackageId(k as u8)], &LiveSet::new()) {
             Ok(_) => OK,
-            Err(r) => crate::package::lifecycle::code_of(&dkrt_lifecycle::LifecycleError::Graph(r)),
+            Err(r) => self.graph_refused(r),
         }
+    }
+
+    /// The graph refused: the planner's code, and the detail of the refusal. An unmet need whose provider is on the card but was refused at the boot is the rule
+    /// `RULE_PROVIDER_REFUSED` (the provider is not startable), not `RULE_NEED_UNMET` (nothing offers it).
+    fn graph_refused(&self, r: GraphRefusal) -> i32 {
+        let mut d = graph_detail(r);
+        if let GraphRefusal::Unmet { package, service } = r {
+            if self.refused_provider_of(service) {
+                d = RefusalDetail::need(RULE_PROVIDER_REFUSED, package, service);
+            }
+        }
+        self.refusal.set(d);
+        crate::package::lifecycle::code_of(&dkrt_lifecycle::LifecycleError::Graph(r))
+    }
+
+    /// Is a provider of the service (name hash) in the search and refused by the boot?
+    fn refused_provider_of(&self, service: u32) -> bool {
+        let mut j = 0;
+        while j < self.found.n.min(PROVIDER_MAX) {
+            if self.unusable[j] {
+                if let Ok(p) = PackageHeader::parse(self.found.table(j)) {
+                    let mut w = 0;
+                    while let Some(h) = p.words(dkheader::tag::PROVIDES, w) {
+                        if h.0 == service {
+                            return true;
+                        }
+                        w += 1;
+                    }
+                }
+            }
+            j += 1;
+        }
+        false
+    }
+
+    /// Why the last live check refused (`RefusalDetail`), kept until the next check or `take_refusal`.
+    pub(crate) fn note_refusal(&self, d: RefusalDetail) {
+        self.refusal.set(d);
+    }
+
+    /// The detail of the last live check's refusal, and none from now on.
+    pub(crate) fn take_refusal(&self) -> RefusalDetail {
+        self.refusal.replace(RefusalDetail::NONE)
     }
 
     /// Search the card for the services the table `new` needs that no provider of the boot's search offers (the boot looks only for what its selection needs, so a service file
@@ -175,6 +220,40 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         false
     }
 
+    /// Does the file's header table have a hard need that a provider of the search meets, that is usable and not up yet (the load brings it up)?
+    unsafe fn hard_need_down(&self, f: *const u8, size: u32) -> bool {
+        let file = core::slice::from_raw_parts(f, size as usize);
+        let Some(table) = table_of_file(file) else {
+            return false;
+        };
+        let Ok(t) = PackageHeader::parse(table) else {
+            return false;
+        };
+        let mut i = 0;
+        while let Some(n) = t.words(dkheader::tag::NEEDS, i) {
+            i += 1;
+            if n.2 & 1 == 0 {
+                continue;
+            }
+            let mut j = 0;
+            while j < self.found.n.min(PROVIDER_MAX) {
+                if !self.unusable[j] && records::module(MAX_MODULES + j).used == 0 {
+                    if let Ok(p) = PackageHeader::parse(self.found.table(j)) {
+                        let mut w = 0;
+                        while let Some(h) = p.words(dkheader::tag::PROVIDES, w) {
+                            if h.0 == n.0 {
+                                return true;
+                            }
+                            w += 1;
+                        }
+                    }
+                }
+                j += 1;
+            }
+        }
+        false
+    }
+
     /// Is the import `import` (name hash), which the last file check could not resolve (`import_name`), exported by a provider of `found` that is not up yet? Only then does the
     /// refusal wait for the manager, which brings the service up and links the module; any other unresolved import stays a refusal.
     unsafe fn needs_service_down(&self, import: u32) -> bool {
@@ -233,11 +312,21 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         // the new file first, then any live module that no longer fits with it
         if !verdicts[k].is_accepted() {
+            self.refusal.set(RefusalDetail::new(
+                RULE_ADMISSION,
+                k as u8,
+                verdicts[k].result() as u32,
+            ));
             return verdicts[k].result();
         }
         let mut i = 0;
         while i < SEL_MAX {
             if mods[i].is_some() && !verdicts[i].is_accepted() {
+                self.refusal.set(RefusalDetail::new(
+                    RULE_ADMISSION,
+                    i as u8,
+                    verdicts[i].result() as u32,
+                ));
                 return verdicts[i].result();
             }
             i += 1;
@@ -415,10 +504,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 self.number_keys(k, file);
             }
         }
-        boot_idx::with(k as u32, || {
+        self.refusal.set(RefusalDetail::NONE);
+        let r = boot_idx::with(k as u32, || {
             self.missing = [0; NEEDS_LEN];
             self.live_check_load_inner(k, path)
-        })
+        });
+        // a refusal that no rule above explained is the file's own (`check_file`, its payload owners, a loaded name)
+        if r != OK && self.refusal.get() == RefusalDetail::NONE {
+            self.refusal
+                .set(RefusalDetail::new(RULE_FILE, k as u8, r as u32));
+        }
+        r
     }
 
     unsafe fn live_check_load_inner(&mut self, k: usize, path: *const u8) -> i32 {
@@ -444,6 +540,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                     // the search stages the provider files, so the module's file is staged again after it
                     let r = self.live_find(table);
                     if r != OK {
+                        self.refusal
+                            .set(RefusalDetail::new(RULE_STORE_BUSY, k as u8, 0));
                         // a busy store: nothing is known about the card, the job asks again later (not "no such service")
                         return r;
                     }
@@ -458,6 +556,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                                 }
                                 // (the staged bytes are replaced by this look at the providers' files: `table` is not used after it)
                                 if self.live_brings_up_overlay(table) {
+                                    self.refusal.set(RefusalDetail::new(
+                                        RULE_BOOT_ONLY,
+                                        k as u8,
+                                        0,
+                                    ));
                                     return E_BOOT_ONLY;
                                 }
                             }
@@ -475,6 +578,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             r = self.check_head(path, Slot::Free, &mut c);
             if r == OK {
                 r = self.check_body(&mut c);
+            }
+        }
+        if r == E_MISSING && c.dsp_unowned {
+            // the voices or effects of the DSP section belong to a service: while it is not up nothing owns them (`dsp::check`). A load whose needs the plan accepted brings the service
+            // up first, and its place step checks the section again with the service up; a section nothing on the card would own stays refused
+            if self.hard_need_down(c.f, c.size) {
+                r = OK;
+            } else {
+                self.refusal
+                    .set(RefusalDetail::new(RULE_DSP_OWNER, k as u8, 0));
             }
         }
         if r != OK {
@@ -558,6 +671,11 @@ pub unsafe fn reload_check(rec: usize, path: *const u8) -> i32 {
 /// The checks of a load of the file at `path` into selection index `k` (`Loader::live_check_load`).
 pub unsafe fn live_check_load(k: usize, path: *const u8) -> i32 {
     loader().live_check_load(k, path)
+}
+
+/// Why the last live check refused (`Loader::take_refusal`).
+pub unsafe fn take_refusal() -> crate::package::refusal_detail::RefusalDetail {
+    loader().take_refusal()
 }
 
 /// Selection index `k` has no module any more (`Loader::retire_index`).

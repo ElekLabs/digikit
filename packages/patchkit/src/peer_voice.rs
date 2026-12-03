@@ -209,7 +209,13 @@ pub fn sections(module: &Module, name: &str, device: &str, object: &Dko) -> Resu
     header.device = register::device_id(device)?;
     header.machine_key = key;
     let gate = header.contract & sdk::DK_MACHINE_GATE != 0;
-    let keys = crate::major3::header_table(manifest, device, vec![key], vec![])?;
+    let keys = crate::major3::header_table(
+        manifest,
+        device,
+        crate::major3::Voice::Peer,
+        vec![key],
+        vec![],
+    )?;
     let mut dsp = header.encode();
     dsp.extend_from_slice(&code);
     Ok(Sections {

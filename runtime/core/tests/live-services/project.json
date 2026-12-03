@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/runtime-live-services-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": ["core/runtime-package", "core/services/machines", "test/sine", "dkrt-svc-machines", "dkrt-lifecycle", "sdk"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "live-service-start.device.test.ts"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "digikit/debug",
+          "test/sine",
+          "core/services/machines"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "the only module selected at boot; its log gives the boot-ready event"
+          }
+        ],
+        "plusdrive": true,
+        "firmwareOnly": "a live load with a DSP section starts a service that was not selected at boot: the DSP part reaches the SHARC and the service rows reach the firmware's tables; the check, the service bring-up order and the refusal detail are host and assembly tests (live.rs, live_dsp_owner.rs)"
+      }
+    ]
+  }
+}

@@ -17,6 +17,7 @@ fn load_brings_services_up_first_and_each_package_through_every_step() {
             Install(id(1)),
             Activate(id(1)),
             Attach(id(1)),
+            ServicesUp,
             Place(id(2)),
             Link(id(2)),
             Start(id(2)),
@@ -39,6 +40,10 @@ fn load_skips_services_that_are_up() {
     let r = pm.load(id(3)).unwrap();
     assert_eq!(brought(&r), ids(&[3]));
     assert!(!probe.calls().contains(&Place(id(1))));
+    assert!(
+        !probe.calls().contains(&ServicesUp),
+        "nothing came up that needs numbers"
+    );
     assert!(probe.calls().contains(&Attach(id(3))));
 }
 
@@ -268,7 +273,7 @@ fn the_manifest_admits_each_package_in_bring_up_order_and_a_refusal_takes_its_co
 }
 
 #[test]
-fn the_host_hears_services_up_once_per_boot_between_the_services_and_the_first_module_and_never_for_a_load(
+fn the_host_hears_services_up_once_per_boot_between_the_services_and_the_first_module_and_only_for_a_load_that_brings_a_service_up(
 ) {
     let pkgs = [
         reference(),
@@ -290,10 +295,13 @@ fn the_host_hears_services_up_once_per_boot_between_the_services_and_the_first_m
         probe.calls().iter().filter(|c| **c == ServicesUp).count(),
         1
     );
-    // a load needs no numbering: the live job has its own
+    // a load that brings a service up numbers the keys once that service is up and before the module is placed: the service knows no number of its own yet
     let (mut pm, probe) = world(&pkgs);
     pm.load(id(2)).unwrap();
-    assert!(!probe.calls().contains(&ServicesUp));
+    let calls = probe.calls();
+    assert_eq!(calls.iter().filter(|c| **c == ServicesUp).count(), 1);
+    assert!(position(&calls, Activate(id(1))) < position(&calls, ServicesUp));
+    assert!(position(&calls, ServicesUp) < position(&calls, Place(id(2))));
 }
 
 #[test]

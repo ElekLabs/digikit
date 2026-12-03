@@ -1,5 +1,7 @@
 //! The load status that the boot record and the live job report for a manager refusal: the codes the loader answered before the manager existed, so Transfer and the menu
 //! show the same for the same cause.
+use crate::package::refusal_detail::*;
+use dkrt_fit::ledger::{Owner, PoolShort};
 use dkrt_lifecycle::{InstallError, LifecycleError, Refusal};
 use dkrt_sdk::*;
 
@@ -42,6 +44,44 @@ pub(crate) fn code_of(reason: &LifecycleError) -> i32 {
         // `Busy`, `RestoreFailed`, `RestorePending`, `NothingPending`
         E_BUSY
     }
+}
+
+/// The detail word of a manager refusal (`RefusalDetail`): which package, which need or pool, and the rule that refused. Causes with no more to say than their status give `RULE_OTHER`.
+pub(crate) fn detail_of(reason: &LifecycleError) -> RefusalDetail {
+    if let LifecycleError::Graph(g) = *reason {
+        graph_detail(g)
+    } else if let LifecycleError::Short { short, .. } = *reason {
+        pool_detail(short)
+    } else if let LifecycleError::NeedRefused { package, service } = *reason {
+        RefusalDetail::new(RULE_NEED_REFUSED, service.0, package.0 as u32)
+    } else if let LifecycleError::Admission { package, status } = *reason {
+        RefusalDetail::new(RULE_ADMISSION, package.0, status as u32)
+    } else {
+        RefusalDetail::new(RULE_OTHER, 0xff, code_of(reason) as u32)
+    }
+}
+
+/// The detail word of a refusal of the graph.
+pub(crate) fn graph_detail(g: Refusal) -> RefusalDetail {
+    if let Refusal::Unmet { package, service } = g {
+        RefusalDetail::need(RULE_NEED_UNMET, package, service)
+    } else if let Refusal::Incompatible { package, service } = g {
+        RefusalDetail::need(RULE_NEED_VERSION, package, service)
+    } else if let Refusal::Cycle { package } = g {
+        RefusalDetail::new(RULE_NEED_CYCLE, package.0, 0)
+    } else {
+        RefusalDetail::new(RULE_OTHER, 0xff, graph_code(g) as u32)
+    }
+}
+
+fn pool_detail(short: PoolShort) -> RefusalDetail {
+    let key = short.pool();
+    let owner = if let Owner::Package(o) = key.owner() {
+        o.0
+    } else {
+        0xff
+    };
+    RefusalDetail::new(RULE_POOL_SHORT, owner, key.name())
 }
 
 /// The code of a call that kept the old tables and rebuilt the graph from them (`restored`): `verdict` when the graph is back, else the failure of the rebuild. A graph that does not

@@ -107,7 +107,7 @@ impl JobTrace {
                     package,
                     hash,
                     if finished { job.result } else { 0 },
-                    0,
+                    if finished { job.detail } else { 0 },
                 );
             }
             if plan.note {
@@ -118,7 +118,7 @@ impl JobTrace {
                     package,
                     hash,
                     job.result,
-                    0,
+                    job.detail,
                 );
             }
             if let Some(s) = plan.begin {
