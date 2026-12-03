@@ -128,12 +128,12 @@ devices = ["dt2", "dn2"]
 [[hook]]
 name = "cf.page.hook.source_key"
 entry = "mf_key_hook"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 
 [[hook]]
 name = "cf.page.hook.source_turn"
 entry = "mf_turn_hook"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 
 [[hook]]
 name = "cf.machine.hook.group"
@@ -196,6 +196,10 @@ devices = ["dn2"]
 kind = "sharc-adapter"
 path = "build/gen/adapter-{dev}.inc"
 
+[[gen]]
+kind = "rust-click-ids"
+path = "../src/click_ids/tables.rs"
+
 [[object]]
 path = "build/machines-dsp-dt2.dko.json"
 sources = ["dsp/dispatch-dt2.s"]
@@ -251,3 +255,7 @@ sources = ["Cargo.toml"]
 place = "cf.expansion"
 features = ["peer-audio"]
 devices = ["st"]
+
+# The peer file takes only the page click (hooks-click.s), whose turn entry leaves through the `ret` of its hook: this object has its own aliases.
+[object.externs]
+mf_ret_turn = "hook.cf.page.hook.source_turn.ret"

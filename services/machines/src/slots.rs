@@ -103,6 +103,21 @@ impl Slots {
         }
     }
 
+    /// Take the click id of encoder 0 alone (the tests that bind an id of their own).
+    pub fn bind_encoders(&mut self, first: u32) {
+        self.det.bind(first);
+    }
+
+    /// Resolve the click id of encoder 0 once, at the service start, from the machines service's device table (`click_ids`; 0: the device has none, so no click).
+    pub fn bind_device<C: CoreApi>(&mut self, core: &C) {
+        self.bind_encoders(crate::click_ids::first_encoder(core.device_id()));
+    }
+
+    /// The resolved click id of encoder 0.
+    pub fn first_encoder(&self) -> u32 {
+        self.det.first()
+    }
+
     /// Set (`addr` != 0) or clear (0) the action of parameter row `k` (a row of core/rows). Called by `apply` and `remove`.
     pub fn set(&mut self, k: usize, addr: u32) {
         if k >= limits::PARAM_ROWS {

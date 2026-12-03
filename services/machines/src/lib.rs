@@ -9,7 +9,7 @@
 //! `validate`), `dsp/` (the `DspPart` and the voice rows' loader steps), `apply` (`attach` and the per-record `apply`: the rows of a module), `check/` (the load check),
 //! `unload` and `parking` (give rows back; absent numbers), `registry` (the registry state), `slots/` (the click state; host tests in `slots/tests.rs`), `build/` (the builder
 //! calls and their commit), `assign` (sticky type numbers), `guard` (the machine guard's diagnostics), `modules` (the MODULES reply), `validate` (the record rules), `rows` (the
-//! voice rows), `info` (the image table), `device_profile` (the device's profile), `list` (the machine list and rank tables), `selection_view` (the machine selection view), `pagerows` (the free page rows at the start), `native_page/` (the native page record, its checks, the page logic and the page table the owner holds), `paramapi`. Tests that cross the
+//! voice rows), `info` (the image table), `device_profile` (the device's profile), `click_ids` (the click id of encoder A for each device, generated), `mode_keys` (the keys that refuse a write), `list` (the machine list and rank tables), `selection_view` (the machine selection view), `pagerows` (the free page rows at the start), `native_page/` (the native page record, its checks, the page logic and the page table the owner holds), `paramapi`. Tests that cross the
 //! crate are in `tests/`.
 #![no_std]
 #[cfg(test)]
@@ -19,12 +19,14 @@ pub mod apply;
 pub mod assign;
 pub mod build;
 pub mod check;
+mod click_ids;
 pub mod device_profile;
 pub mod dsp;
 pub mod guard;
 pub mod info;
 pub mod list;
 pub mod machines;
+pub mod mode_keys;
 pub mod modules;
 pub mod native_page;
 pub mod pagerows;

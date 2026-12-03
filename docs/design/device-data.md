@@ -131,7 +131,7 @@ A module that reads a table of the device file declares it in `[module] needs_de
 `ui-<dev>.inc` holds the ids of its four keys and the flag bits). Every device file with a patch set that includes the module (as a root or through `requires`; a device with no
 `[digikit]` too) must have the table, or `patchkit gen`, `patchkit build`, `patchkit pack` and the module's own generator refuse, naming the device, the patch
 set, the module and the table. A module id in a patch set that the library lacks is an error. `[input.keys]` must name YES, NO, RIGHT and LEVEL_PUSH (the second YES key) for core/ui; `patchkit gen` refuses a device that names keys
-without one of them. `[input.key_flags]` (required with `[input]`) gives the bit numbers (0 to 31, all different) of a key event's flags word by meaning: `press`
+without one of them. `[input.click] first_encoder` (every device that has page clicks; the same field on all devices) is the firmware key id of encoder A's push, with B to H following; only the `machines` service reads it, from its own table that `patchkit gen` (kind `rust-click-ids`) writes, so it is not a logical key and changes no shared profile. `[input.key_flags]` (required with `[input]`) gives the bit numbers (0 to 31, all different) of a key event's flags word by meaning: `press`
 (set on a press, clear on a release), `func` (FUNC held), `repeat` (a held key repeating) and `release` (set on a release). Services and core/ui read them
 (`DeviceProfile.key_flags`, `KEY_FLAG_*` of the generated constants); no code holds a flag literal.
 

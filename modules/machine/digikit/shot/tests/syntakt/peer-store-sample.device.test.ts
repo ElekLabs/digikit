@@ -1,16 +1,12 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { SetupRefused, trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
-import { Sample, prepareUpload } from '@digi/dk-session/dksample';
-import { buildCard } from '@digi/regression/runtime/card-store.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
-import { sampleWav } from '@digi/regression/runtime/fixtures.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
-import { neededServices, cardPortFile, servicePath } from '@digi/regression/runtime/service-files.ts';
+import { storeSampleCard } from './store-sample-card.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
 import { landOnPage, peerKnobWord, storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -59,19 +55,9 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       dsp: 'cold',
       safety: { policy: 'off' },
       cards: { async cardImage() {
-        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peer-store-sample-'));
-        const wasm = path.join(repoRoot(), 'apps/web/public/dksample.wasm');
-        const sample = await Sample.create(Uint8Array.from(fs.readFileSync(wasm)));
-        const native = path.join(dir, 'sample.bin');
-        fs.writeFileSync(native, prepareUpload(sample, 'peer-fixture.wav', sampleWav(1)).stored);
-        const services = neededServices([shotPack.file, debugPack.file]).map(({ service, moduleId }) => ({
-          name: servicePath(service), file: moduleArtifact(device, moduleId),
-        }));
-        const card = await buildCard(device, {
-          dir,
-          modules: [cardPortFile(device), ...services, shotPack, debugPack, { name: `samples/${samplePath}`, file: native }],
-          selection: [shotPack.name, debugPack.name],
-        });
+        const made = await storeSampleCard(device, { prefix: 'peer-store-sample', name: samplePath, shotPack, debugPack });
+        dir = made.dir;
+        const card = made.card;
         // The pool entry that SHOT's SMP default selects (entry 0) holds the store sample.
         seedSettingsCard(card, device, [[`${shot}/pool.0`, Buffer.from(samplePath).toString('hex')]]);
         return card;
