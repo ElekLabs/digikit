@@ -100,7 +100,7 @@ export const POOLS: readonly PoolInfo[] = [
     limitKind: 'format',
     label: 'SEND',
     unit: 'effects',
-    capacityKind: 14,
+    capacityKind: null,
   },
   {
     id: 'fx.param_rows',
