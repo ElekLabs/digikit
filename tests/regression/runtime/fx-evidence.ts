@@ -113,7 +113,7 @@ export async function inspect(
       rows: count,
       dsp_len,
     })),
-    capacity: needPool(capacity, 'fx.slots'),
+    capacity: poolOf(capacity, 'fx.slots') ?? null,
     freeRows: chain.filter((row) => row[0] === FREE_PC).length,
     settings: settings === null ? null : Buffer.from(settings).toString('hex'),
     input: { pending: status.cf.input_pending, scheduled: status.scheduled_inputs },
