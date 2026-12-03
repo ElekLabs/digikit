@@ -30,8 +30,6 @@ function labels(): { label: Map<string, string>; id: Map<string, string> } {
 }
 
 const PERCENT = new Set(['core.arena', 'core.dsp_area', 'core.heap', 'core.dsp_cost']);
-/** The letters of `LIMIT_KIND`: format, physical, budget, slots (`limit_letter` of menu.c). */
-const LETTER = ['F', 'P', 'B', 'S'];
 
 export function memoryRows(pools: readonly PoolEntry[]): string[] {
   const { label, id } = labels();
@@ -44,7 +42,7 @@ export function memoryRows(pools: readonly PoolEntry[]): string[] {
     const full = Math.floor((used * 8) / p.limit);
     const bar = '|'.repeat(full) + '.'.repeat(8 - full);
     const tail = PERCENT.has(id.get(key)!) ? `${Math.floor((used * 100) / p.limit)}%` : `${p.used}/${p.limit}`;
-    rows.push(`${text.padEnd(4)} ${bar} ${tail} ${LETTER[p.limitKind] ?? 'B'}`);
+    rows.push(`${text.padEnd(4)} ${bar} ${tail}`);
   }
   return rows;
 }

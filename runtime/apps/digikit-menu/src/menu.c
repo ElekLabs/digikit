@@ -806,25 +806,13 @@ static void fill_about(dk_ui_menu *m, void *ctx)
 /* ---- MEMORY ---------------------------------------------------------------------------------------------------------- */
 
 /* One row for every pool the runtime reports that has a menu label and a limit (a pool with no limit, the firmware heap of a device with static memory, has no row): the label
-   (4 characters), an 8-character bar (| used, . free: both are 2 pixels wide, so the bar keeps its width; # is 6 pixels and a full bar runs off the row), the figure and a letter
-   that says why the limit is what it is: F a number saved in projects and kits (format), P the device's DSP time (physical), B a memory we reserve (budget), S a firmware slot
-   count (slots). The figure is a percent for bytes and DSP load, used/limit for counts. CPU is the module arena alone: the system package has its own block and is not in it, so
+   (4 characters), an 8-character bar (| used, . free: both are 2 pixels wide, so the bar keeps its width; # is 6 pixels and a full bar runs off the row), the figure.
+   The figure is a percent for bytes and DSP load, used/limit for counts. CPU is the module arena alone: the system package has its own block and is not in it, so
    the row reads 0% with no modules. RAM is the firmware heap, reported only on a device whose runtime memory comes from it. The health page reads no heap figures: this row is
    their one place. The pools without a label (the staging buffer, the selection, the store) have no row. */
 static int pool_is(const DkrtPool *e, uint32_t name)
 {
     return e->owner == DKRT_OWNER_CORE && e->name == name;
-}
-
-static char limit_letter(uint32_t kind)
-{
-    if (kind == DKRT_LIMIT_FORMAT)
-        return 'F';
-    if (kind == DKRT_LIMIT_PHYSICAL)
-        return 'P';
-    if (kind == DKRT_LIMIT_SLOTS)
-        return 'S';
-    return 'B';
 }
 
 static void mem_row(dk_ui_menu *m, const DkrtPool *e)
@@ -849,8 +837,6 @@ static void mem_row(dk_ui_menu *m, const DkrtPool *e)
         t_c(&t, '/');
         t_num(&t, e->limit);
     }
-    t_c(&t, ' ');
-    t_c(&t, limit_letter(e->limit_kind));
     if (DK_MEM_N < MEM_ROWS)
         keep(DK_MEM[DK_MEM_N++], t.b);
     dk_ui_menu_add_text(m, t.b);

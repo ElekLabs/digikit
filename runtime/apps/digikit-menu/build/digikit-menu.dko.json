@@ -2874,14 +2874,14 @@
   },
   {
    "addend": 0,
-   "offset": 370,
+   "offset": 322,
    "section": ".text.fill_mem",
    "symbol": ".sec..bss.DK_MEM_N",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 376,
+   "offset": 328,
    "section": ".text.fill_mem",
    "symbol": ".sec..bss.DK_MEM",
    "type": "cf.32"
@@ -2895,51 +2895,72 @@
   },
   {
    "addend": 0,
-   "offset": 40,
+   "offset": 44,
    "section": ".text.fill_mem",
    "symbol": "dkrt_capacity",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 142,
+   "offset": 148,
    "section": ".text.fill_mem",
    "symbol": ".sec..text.t_c.isra.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 200,
+   "offset": 198,
    "section": ".text.fill_mem",
    "symbol": ".sec..text.t_c.part.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 258,
+   "offset": 228,
+   "section": ".text.fill_mem",
+   "symbol": ".sec..text.t_c.isra.0",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 270,
    "section": ".text.fill_mem",
    "symbol": ".sec..text.t_num.isra.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 346,
+   "offset": 300,
    "section": ".text.fill_mem",
    "symbol": ".sec..bss.DK_MEM_N",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 384,
+   "offset": 336,
    "section": ".text.fill_mem",
    "symbol": ".sec..text.keep",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 398,
+   "offset": 350,
    "section": ".text.fill_mem",
    "symbol": "dk_ui_menu_add_text",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 420,
+   "section": ".text.fill_mem",
+   "symbol": ".sec..text.t_num.isra.0",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 440,
+   "section": ".text.fill_mem",
+   "symbol": ".sec..text.t_num.isra.0",
    "type": "cf.32"
   },
   {
@@ -6453,10 +6474,10 @@
   },
   {
    "align": 2,
-   "hex": "4feffe9848d77cfc42b9000000004eb90000000042854def0034487800082f0545ef00902f0a4eb9000000004fef000c2c004a80670001cc42874a2a001867000154262a00084a836700014a286a000c2803b9c36402280c2004e7882200203cdd5e607e4c4310012f410030b09266000150242a00040c8265bba5e8670a0c82b6f9ab7c660001207401420141f90000000097cb42af00842a481f4100341032b818660270207100528b2f002f0e2f4800344e90508f7004206f002cb08b66de487800202f0e47f9000000004e93508f4280b0af0030640000ee727c73012f012f0e2f4000344e95202f003472085280508fb28066dc487800202f0e4e93508f41f9000000004a82670000c274644c0248004c4340042f042f0e4e90487800252f0e4e934fef0010487800202f0e4e93508f202a00144a80670000b67201b280670000b457804a80670000b2704271002f002f0e4e95508f203900000000723fb2806522240072184c0108002f0e528223c2000000000680000000002f004eb900000000508f2f0e2f2f01704eb900000000508f528745ea001cbe866600fe9cda866000fe760c82266938df6700feda0c82af9953a057c2750244826000fecc42826000fec6722e6000ff122f0c2f0e2f4800344e904878002f2f0e4e932f032f0e206f00444e904fef00186000ff3a70466000ff5a70506000ff5470536000ff4e4cd77cfc4fef01684e75",
+   "hex": "4feffe9c48d77cfc42b9000000004eb900000000240f4286068200000030487800082f0645ef008c2f0a4eb9000000004fef000c2e004a806700018c99cc4a2a001867000120262a00084a83670001162a6a000c2803bbc36402280d2a04e78d4c435005203cdd5e607eb092660001242c6a0004bdfc65bba5e8670abdfcb6f9ab7c660000f23c7c0001420142af008097cb41f9000000001f4100301032b818660270207100528b2f002f022f4800344e90508f7004206f002cb08b66de487800202f0247f9000000004e93508f4280b085640000c4727c73012f012f022f4000344eb900000000202f003472085280508fb28066da487800202f024e93508f4a8e6700009a70644c00480041f9000000004c4340042f042f024e90487800252f024e934fef0010723f203900000000b2806522204072184c0108002f02528823c8000000000680000000002f004eb900000000508f2f022f2f016c4eb900000000508f528c45ea001cb9c76600fed0dc876000feaabdfc266938df6700ff08bdfcaf9953a057c0710044802c406000fefa9dce6000fef4722e6000ff3c2f0d2f0241f9000000004e904878002f2f024e932f032f0241f9000000004e904fef00186000ff644cd77cfc4fef01644e75",
    "kind": "text",
    "name": ".text.fill_mem",
-   "size": 524
+   "size": 464
   },
   {
    "align": 1,
@@ -7236,7 +7257,7 @@
    "size": 4
   }
  ],
- "source_sha256": "26c9ac62698ced4f540a1114838f67249bfbec5cd58df6ad59dc7ba753549463",
+ "source_sha256": "28dc616396a74ad6c952cb3ea0bb2b2139d478c36fb138170a2664709575db3f",
  "symbols": [
   {
    "global": false,
@@ -9451,8 +9472,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "3948",
-  "isa_check": "f535bf7422dc03978dec2ac9dca74106d1c4e9d7a64c5f06af325cebff0de86c",
+  "instructions_redecoded": "3922",
+  "isa_check": "3031ca9fe0a8cf6ef8aa9989c72595d4ad64a7a69a4e4f5a83ce1d8b03b12b34",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
