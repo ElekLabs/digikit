@@ -24,7 +24,7 @@ impl Controller {
             &bytes,
             card.clone(),
             self.audio.as_ref(),
-            self.host_playback,
+            self.pacing.playback(),
             self.card_synced(card.as_deref()),
         )
         .map_err(|e| RpcError::new(code::FIRMWARE_REJECTED, e))?;
@@ -75,7 +75,7 @@ impl Controller {
             &base_bytes,
             card.clone(),
             self.audio.as_ref(),
-            self.host_playback,
+            self.pacing.playback(),
             self.card_synced(card.as_deref()),
         )
         .map_err(|e| RpcError::new(code::FIRMWARE_REJECTED, e))?;

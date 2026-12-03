@@ -83,7 +83,7 @@ impl Controller {
         let playback = self
             .audio
             .as_ref()
-            .map_or(self.host_playback, |audio| audio.playback);
+            .map_or(self.pacing.playback(), |audio| audio.playback);
         let mut runtime =
             Runtime::new_patched(&bytes, card_obj, &base_sha, playback).map_err(&rejected)?;
         if zero {

@@ -17,24 +17,67 @@ fn pace_ahead(wall_s: f64, executed: Option<u64>, ips: u64) -> Option<bool> {
     }
 }
 
+/// Pacing of a free-running runtime without audio against the wall clock, and whether the host plays the audio.
+pub(super) struct Pacing {
+    /// The wall clock and the emulated instruction count at the start of the current paced stretch (see `must_wait_for_clock`).
+    anchor: Option<(Instant, u64)>,
+    /// `Config::pace_free`.
+    pub(super) free: bool,
+    /// `Config::playback`.
+    pub(super) playback: bool,
+}
+
+impl Pacing {
+    pub(super) fn new(free: bool, playback: bool) -> Self {
+        Self {
+            anchor: None,
+            free,
+            playback,
+        }
+    }
+
+    fn is_free(&self) -> bool {
+        self.free
+    }
+
+    pub(super) fn playback(&self) -> bool {
+        self.playback
+    }
+
+    /// End the paced stretch.
+    pub(super) fn reset(&mut self) {
+        self.anchor = None;
+    }
+
+    /// The start of the paced stretch: now, at `elapsed` instructions, when none runs.
+    fn anchor_or_start(&mut self, now: Instant, elapsed: u64) -> (Instant, u64) {
+        *self.anchor.get_or_insert((now, elapsed))
+    }
+
+    /// Start a new stretch at `now`, `elapsed` instructions.
+    pub(super) fn restart(&mut self, now: Instant, elapsed: u64) {
+        self.anchor = Some((now, elapsed));
+    }
+}
+
 impl Controller {
     /// Whether a free-running runtime without DSP audio is ahead of the wall clock (`Config::pace_free`). The paced stretch starts at the
     /// first check and again after any pause, job or clock rebase; a stretch that fell more than `PACE_SLACK_S` behind (a slow host, a
     /// long command) starts again instead of catching up in a burst.
     pub(super) fn must_wait_for_clock(&mut self) -> bool {
-        let paced = self.pace_free
+        let paced = self.pacing.is_free()
             && self.mode == Mode::Free
             && self.job.is_none()
             && self.runtime.as_ref().is_some_and(|r| !r.has_audio());
         let (elapsed, ips) = match self.runtime.as_ref() {
             Some(r) if paced => (r.elapsed_instructions(), r.cf_ips()),
             _ => {
-                self.pace_anchor = None;
+                self.pacing.reset();
                 return false;
             }
         };
         let now = Instant::now();
-        let (start, base) = *self.pace_anchor.get_or_insert((now, elapsed));
+        let (start, base) = self.pacing.anchor_or_start(now, elapsed);
         match pace_ahead(
             now.duration_since(start).as_secs_f64(),
             elapsed.checked_sub(base),
@@ -43,7 +86,7 @@ impl Controller {
             Some(ahead) => ahead,
             // the clock went back (rebased) or the stretch lags: start a new one
             None => {
-                self.pace_anchor = Some((now, elapsed));
+                self.pacing.restart(now, elapsed);
                 false
             }
         }

@@ -155,7 +155,7 @@ impl Controller {
             &bytes,
             image.clone(),
             self.audio.as_ref(),
-            self.host_playback,
+            self.pacing.playback(),
             self.card_synced(image.as_deref()),
         )?;
         self.adopt_card_folder(image.as_ref());
@@ -189,7 +189,7 @@ impl Controller {
             &bytes,
             image,
             self.audio.as_ref(),
-            self.host_playback,
+            self.pacing.playback(),
             synced,
         )?;
         self.session = next_session;

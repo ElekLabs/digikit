@@ -169,7 +169,7 @@ impl Controller {
             syx,
             Some(ready.paths.image.clone()),
             audio.as_ref(),
-            self.host_playback,
+            self.pacing.playback(),
             sync,
         )?;
         let has_audio = runtime.has_audio();

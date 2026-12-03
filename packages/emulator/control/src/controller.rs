@@ -120,6 +120,7 @@ use loaded::*;
 pub use mode::Mode;
 pub use overlay::overlay_path;
 use overlay::*;
+use pacing::*;
 use pair_dir::*;
 #[cfg(feature = "sharc")]
 use pair_key::*;
@@ -210,12 +211,8 @@ struct Controller {
     auto_no: bool,
     /// `firmware.load {auto_no}`: press NO once the runtime it installs is ready.
     want_auto_no: bool,
-    /// `Config::playback`.
-    host_playback: bool,
-    /// `Config::pace_free`.
-    pace_free: bool,
-    /// The wall clock and the emulated instruction count at the start of the current paced stretch (see `must_wait_for_clock`).
-    pace_anchor: Option<(Instant, u64)>,
+    /// The pacing of a free-running runtime and `Config::playback`.
+    pacing: Pacing,
     /// Taken by the first load that mounts a card image.
     startup_card_folder: Option<CardSource>,
     repo_root: Option<PathBuf>,
@@ -332,9 +329,7 @@ impl Controller {
             next_auto: None,
             auto_no: false,
             want_auto_no: false,
-            host_playback: config.playback,
-            pace_free: config.pace_free,
-            pace_anchor: None,
+            pacing: Pacing::new(config.pace_free, config.playback),
             startup_card_folder: config.card_folder,
             repo_root: config.repo_root,
             runtime_cache_dir: config.runtime_cache_dir,
