@@ -74,6 +74,9 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       return {} as T;
     case 'local_pick_folder':
       return (await pickFolder()) as T;
+    case 'reveal_path':
+      console.log('reveal_path', args);
+      return undefined as T;
     case 'card_open_folder':
     case 'app_open_repository':
     case 'app_set_icon':

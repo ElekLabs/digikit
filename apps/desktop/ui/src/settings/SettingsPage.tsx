@@ -139,7 +139,13 @@ export default function SettingsPage(props: SettingsPageProps) {
           <ImportedFolderSetting host={props.host} platform={props.platform} />
           <Show when={props.host.symbols} keyed>
             {(symbols) => (
-              <FirmwareSymbols shown={props.shown} symbols={symbols} platform={props.platform} {...props.symbols} />
+              <FirmwareSymbols
+                shown={props.shown}
+                symbols={symbols}
+                platform={props.platform}
+                reveal={props.host.shell.revealPath}
+                {...props.symbols}
+              />
             )}
           </Show>
         </div>

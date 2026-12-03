@@ -10,7 +10,10 @@ import StatusChip from '@digi/workbench-core/ui/settings/StatusChip.tsx';
 import { chooseImportedFolder, useDefaultImportedFolder } from './imported-folder-core';
 
 /** The Settings section for the folder of imported modules: the `.dkmod` and `.dkm` files added in Transfer are kept there. */
-export default function ImportedFolderSetting(props: { host: Pick<Host, 'fs' | 'imported'>; platform: Platform }) {
+export default function ImportedFolderSetting(props: {
+  host: Pick<Host, 'fs' | 'imported' | 'shell'>;
+  platform: Platform;
+}) {
   const [folder, { mutate }] = createResource(() => props.host.imported.folder());
   // read only once it has a value: reading a pending resource suspends the root and shows the boot screen
   const current = () => settled(folder);
@@ -54,7 +57,14 @@ export default function ImportedFolderSetting(props: { host: Pick<Host, 'fs' | '
         }
         description={
           <Show when={current()} fallback={<span>{folder.error ? String(folder.error) : 'Reading the folder'}</span>}>
-            {(f) => <PathText path={f().path} platform={props.platform} testId="imported-folder" />}
+            {(f) => (
+              <PathText
+                path={f().path}
+                platform={props.platform}
+                reveal={props.host.shell.revealPath}
+                testId="imported-folder"
+              />
+            )}
           </Show>
         }
       />

@@ -36,6 +36,8 @@ export default function FirmwareSymbols(props: {
   imageFor(source: TargetBinding): Promise<string | undefined>;
   targetName: string;
   platform: Platform;
+  /** Shows a path in the file manager; no action when the host has none. */
+  reveal?(path: string): Promise<void>;
   openCatalog?(sha256: string): void;
 }) {
   const [working, setWorking] = createSignal(false);
@@ -171,6 +173,7 @@ export default function FirmwareSymbols(props: {
               matches={profile.sha256 === activeHash()}
               busy={busy()}
               platform={props.platform}
+              reveal={props.reveal}
               choose={(kind) => void run(() => props.symbols.chooseProfile!(profile.sha256, kind))}
               reset={(kind) => void run(() => props.symbols.resetProfile!(profile.sha256, kind))}
               openCatalog={props.openCatalog ? () => props.openCatalog!(profile.sha256) : undefined}
@@ -195,7 +198,11 @@ export default function FirmwareSymbols(props: {
                       }
                       description={
                         <>
-                          <PathText path={source.path} platform={props.platform} />
+                          <PathText
+                            path={source.path}
+                            platform={props.platform}
+                            reveal={source.error ? undefined : props.reveal}
+                          />
                           <Show when={source.error}>
                             <ErrorLine message={explainError(source.error!, source.path)} detail={source.error} />
                           </Show>
@@ -258,6 +265,7 @@ function ReleaseSettings(props: {
   matches: boolean;
   busy: boolean;
   platform: Platform;
+  reveal?(path: string): Promise<void>;
   choose(kind: ProfileSymbolKind): void;
   reset(kind: ProfileSymbolKind): void;
   openCatalog?(): void;
@@ -289,7 +297,11 @@ function ReleaseSettings(props: {
                   }
                   description={
                     <>
-                      <PathText path={row().path} platform={props.platform} />
+                      <PathText
+                        path={row().path}
+                        platform={props.platform}
+                        reveal={row().error ? undefined : props.reveal}
+                      />
                       <Show when={state().message}>
                         {(message) => (
                           <ErrorLine

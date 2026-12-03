@@ -31,9 +31,18 @@ export interface PathTextProps {
 
 export default function PathText(props: PathTextProps) {
   const [copied, setCopied] = createSignal(false);
+  const [revealFailed, setRevealFailed] = createSignal(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(timer));
   const parts = () => splitPath(props.path);
+  async function reveal() {
+    try {
+      await props.reveal!(props.path);
+      setRevealFailed(false);
+    } catch {
+      setRevealFailed(true);
+    }
+  }
   async function copy() {
     try {
       await (props.copy ?? copyToClipboard)(props.path);
@@ -61,9 +70,9 @@ export default function PathText(props: PathTextProps) {
             type="button"
             class="path-act"
             aria-label={`Show ${props.path} in ${fileManagerName(props.platform ?? 'linux')}`}
-            onClick={() => void props.reveal!(props.path)}
+            onClick={() => void reveal()}
           >
-            Show in {fileManagerName(props.platform ?? 'linux')}
+            {revealFailed() ? 'Not found' : `Show in ${fileManagerName(props.platform ?? 'linux')}`}
           </button>
         </Show>
       </span>

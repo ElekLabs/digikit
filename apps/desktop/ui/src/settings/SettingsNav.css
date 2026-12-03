@@ -3,14 +3,10 @@
   top: 0;
   align-self: start;
   display: grid;
-  gap: var(--sp-3);
+  gap: 2px;
   flex: none;
   width: 168px;
   padding: var(--sp-5) 0;
-}
-.settings-nav-group {
-  display: grid;
-  gap: 2px;
 }
 .settings-nav a {
   display: block;
@@ -33,15 +29,4 @@
   background: var(--control-selected);
   color: var(--ink);
   font-weight: 600;
-}
-.settings-nav .nav-group-label {
-  padding: 0 var(--sp-3);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-.settings-nav .nav-sub {
-  padding-left: var(--sp-4);
 }

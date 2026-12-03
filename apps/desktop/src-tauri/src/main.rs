@@ -857,6 +857,7 @@ fn main() {
             emu_card_load,
             card_open_folder,
             app_open_repository,
+            reveal_path,
             app_icon::app_set_icon,
             firmware::firmware_prepare,
             firmware::system_package,
@@ -969,6 +970,20 @@ async fn app_open_repository(app: tauri::AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     app.opener()
         .open_url(env!("CARGO_PKG_REPOSITORY"), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// Show an existing file or folder in the system's file manager (Finder, Explorer, or the Linux file manager), through the opener plugin.
+#[tauri::command]
+async fn reveal_path(app: tauri::AppHandle, path: PathBuf) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    // the file manager takes a plain path, not a `\\?\` one
+    let path = dunce::simplified(&path).to_path_buf();
+    if !path.exists() {
+        return Err("Path not found.".into());
+    }
+    app.opener()
+        .reveal_item_in_dir(path)
         .map_err(|e| e.to_string())
 }
 
