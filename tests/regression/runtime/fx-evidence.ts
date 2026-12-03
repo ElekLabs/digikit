@@ -65,7 +65,12 @@ export async function inspect(
     (c) => (poolOf(c, 'fx.slots')?.used ?? 0) === (wet ? 1 : 0),
     { emulatedMs: 10_000, intervalMs: 200, message: 'the fx.slots in use' },
   );
-  if (wet || poolOf(capacity, 'fx.slots')) expect(needPool(capacity, 'fx.slots')).toMatchObject({ limit: slots, used: wet ? 1 : 0, largest: slots - (wet ? 1 : 0) }); // largest of a pool that adds up: the units still free
+  if (wet || poolOf(capacity, 'fx.slots'))
+    expect(needPool(capacity, 'fx.slots')).toMatchObject({
+      limit: slots,
+      used: wet ? 1 : 0,
+      largest: slots - (wet ? 1 : 0),
+    }); // largest of a pool that adds up: the units still free
   const settings = await bounded(() => readSettingsRecordIfPresent(dk));
   expect(settings === null ? null : settingsValue(settings, 'dk/fault')).toBeNull();
   await drainInputs(session);
