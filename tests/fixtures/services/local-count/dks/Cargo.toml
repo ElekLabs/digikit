@@ -1,0 +1,24 @@
+[package]
+name = "dkrt-fixture-local-count-dks"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The fixture service local-count as a service file (.dks)"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+dkrt-sdk = { path = "../../../../../runtime/core/sdk" }
+dkrt-svc-rt = { path = "../../../../../runtime/core/svc-rt" }
+dkrt-fixture-local-count = { path = ".." }
+
+# This crate sits inside the repository's cargo workspace tree but is built on its own (`patchkit build`).
+[workspace]
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+lto = false
+codegen-units = 1
+debug = false

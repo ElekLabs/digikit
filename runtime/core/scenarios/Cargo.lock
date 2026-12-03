@@ -23,6 +23,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-fixture-local-count"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkrt-fixture-local-ping"
 version = "0.1.0"
 dependencies = [
@@ -55,6 +63,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-fit",
+ "dkrt-fixture-local-count",
  "dkrt-fixture-local-ping",
  "dkrt-lifecycle",
  "dkrt-sdk",
