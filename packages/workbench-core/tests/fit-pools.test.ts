@@ -90,3 +90,10 @@ test("the fit request carries the live pools and the needs; the verdict is the r
   expect(poolTitle(poolHash('core'), poolHash('arena'))).toBe('CPU memory');
   expect(poolTitle(1, 2)).toBeUndefined();
 });
+
+test('a pool of a service is named from the generated catalogue by the two hashes the device reports', () => {
+  // the default catalogue path (`poolByHash`): the effect slots of the fx service, as a CAPACITY reply names them
+  const [slots] = fitPools([entry('fx.slots', 3, 3, 0)]);
+  expect(slots).toMatchObject({ label: 'FX', title: 'effects in the chain', limit: 3, used: 3 });
+  expect(poolTitle(slots!.owner, slots!.name)).toBe('effects in the chain');
+});

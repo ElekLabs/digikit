@@ -187,7 +187,7 @@ for (const device of DEVICES) {
           pool: poolHash('slots'),
           need: 1,
           free: 0,
-          describe: 'effect slots 1 needed, 0 free',
+          describe: 'effects in the chain 1 needed, 0 free',
           text: 'FX 1 > 0 FREE',
         });
         expect(fit.empty.set).toMatchObject({ index: slots, owner: poolHash('fx'), pool: poolHash('slots'), need: 1, free: 0 });

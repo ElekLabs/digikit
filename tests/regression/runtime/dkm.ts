@@ -1,4 +1,5 @@
 import { RESOURCE_POOL, type PoolEntry } from '@digi/dk-session';
+import { fitPools } from '../../../packages/workbench-core/src/modules/fit-pools.ts';
 import { patchkit } from './patchkit.ts';
 import {
   fxExpectationsWith,
@@ -57,7 +58,8 @@ export function recordBytesOf(bytes: Buffer): number {
  * EMPTY makes them the pools of a runtime that loaded nothing.
  */
 export async function fit(pools: readonly PoolEntry[], needs: NeedsJson[], empty = false) {
-  const request = { pools: pools.map(({ limitKind: _kind, ...p }) => p), needs, empty };
+  // the words of each pool come from the generated catalogue, as a host builds the request (`fitPools`): the fit text names a pool by its label and title, never by its hash
+  const request = { pools: fitPools(pools), needs, empty };
   const { stdout } = await patchkit(['fit', '--json', '-'], { input: JSON.stringify(request) });
   return JSON.parse(stdout);
 }
