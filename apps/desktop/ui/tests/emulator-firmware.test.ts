@@ -821,9 +821,8 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
     preserve: vi.fn<WorkspaceHost['preserve']>().mockResolvedValue(undefined),
     digest: vi.fn<WorkspaceHost['digest']>().mockResolvedValue('d1'),
     track: vi.fn<WorkspaceHost['track']>().mockResolvedValue(undefined),
-    setTarget: vi.fn<WorkspaceHost['setTarget']>().mockResolvedValue(slot),
-    refollow: vi.fn<WorkspaceHost['refollow']>().mockResolvedValue(slot),
-    clearResume: vi.fn<WorkspaceHost['clearResume']>().mockResolvedValue(slot),
+    refollow: vi.fn<WorkspaceHost['refollow']>().mockResolvedValue({ sha256: 'f'.repeat(64), device: 'model-a' }),
+    discardRecovery: vi.fn<WorkspaceHost['discardRecovery']>().mockResolvedValue(undefined),
     slotRoot: vi.fn<WorkspaceHost['slotRoot']>().mockResolvedValue('/state/unsaved'),
   } as unknown as WorkspaceHost;
   const workspaces = createWorkspaces({ storage: memoryKeyValue(), host });

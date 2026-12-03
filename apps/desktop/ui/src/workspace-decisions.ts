@@ -1,7 +1,13 @@
 // The decisions of the workspace around its target, as pure functions: what the document records when the app's target changes, what Save
 // and Close do, what a connected device does to the document. workspace.ts runs them; the tests read them without a host.
-import type { WorkspaceDocument, WorkspaceLastSeen, WorkspaceTargetKind } from '@digi/workbench-core/host/workspace.ts';
+import type {
+  WorkspaceDocument,
+  WorkspaceLastSeen,
+  WorkspaceRecovery,
+  WorkspaceTargetKind,
+} from '@digi/workbench-core/host/workspace.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
+import { sameContent } from './workspace-document';
 
 /** The document's target kind of the app's target (the site's `none` is the emulator's side, as before). */
 export const targetKindOf = (target: Target): WorkspaceTargetKind => (target.kind === 'midi' ? 'hardware' : 'emulator');
@@ -39,11 +45,23 @@ export function saveScope(state: { mounted: boolean; emulatorRunning: boolean })
 }
 
 /**
- * Whether closing (or replacing) the workspace asks first. A mounted card asks whatever the target, unless it is the unsaved slot (that is
- * checkpointed when it is left); with no card, only an edited name asks.
+ * Whether closing, quitting or switching away from the workspace asks first. The unsaved slot never asks: it is written when it is left.
+ * Any other workspace asks when its card is mounted (the live card may differ from the checkpoint) or its document has changes.
  */
-export function closeAsks(state: { mounted: boolean; slot: boolean; nameEdited: boolean }): boolean {
-  return state.mounted ? !state.slot : state.nameEdited;
+export function closeAsks(state: { mounted: boolean; slot: boolean; changed: boolean }): boolean {
+  return !state.slot && (state.mounted || state.changed);
+}
+
+/**
+ * What to do with the recovery copy found for a workspace that is opened: offer it, delete it (it is older than the saved folder, or holds
+ * nothing the folder does not), or nothing (there is none).
+ */
+export function recoveryOffer(
+  found: WorkspaceRecovery | undefined,
+  saved: WorkspaceDocument,
+): 'offer' | 'discard' | 'none' {
+  if (!found) return 'none';
+  return found.recoveredMs > found.savedMs && !sameContent(found.document, saved) ? 'offer' : 'discard';
 }
 
 /** The warning of the Target menu when the connected device is another model than the workspace's. */

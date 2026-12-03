@@ -1,6 +1,6 @@
 use super::*;
 use crate::workspace::{
-    bundle::{CardCheckpoint, create_hardware, set_target},
+    bundle::{CardCheckpoint, create_hardware},
     document::TargetKind,
     tests::tiny_firmware,
 };
@@ -33,23 +33,48 @@ fn a_hardware_workspace_gets_an_emulator_and_keeps_its_target_and_port() {
     let made = create_hardware(&dir.path().join("Bench"), "Bench", &device, "Port 1").unwrap();
     let pin = Firmware::new("/fw.syx".into(), sha256_hex(&bytes), true, false);
 
-    let added = add_card(made, pin, Origin::Built, |base| {
+    let root = made.root.clone();
+    let emulator = add_card(made, pin, Origin::Built, |base| {
         fs::write(base, vec![7u8; 512]).unwrap();
         Ok("a".repeat(64))
     })
     .unwrap();
-    let doc = &added.document;
-    assert_eq!(doc.target(), TargetKind::Hardware);
-    assert_eq!(doc.hardware().unwrap().port(), "Port 1");
-    let fw = doc.firmware().unwrap();
+    let fw = emulator.firmware();
     assert_eq!(fw.sha256(), sha256_hex(&bytes));
     assert!(fw.runtime() && !fw.dsp());
-    assert_eq!(doc.base_sha256(), Some("a".repeat(64).as_str()));
-    assert!(doc.checkpoint().is_none());
-    // what was written is what a reader gets, and the emulator can be the target now
-    let again = read(&added.root).unwrap();
-    assert!(again.document.emulator().unwrap().restore_checkpoint());
-    set_target(&added.root, TargetKind::Emulator, None).unwrap();
+    assert_eq!(emulator.base_sha256(), Some("a".repeat(64).as_str()));
+    assert!(emulator.checkpoint().is_none());
+    assert!(emulator.restore_checkpoint());
+    // the card is in the folder, the document is not written: the section reaches the folder with the next save
+    assert!(root.join("card/base.img").is_file());
+    let again = read(&root).unwrap().document;
+    assert!(again.emulator().is_err());
+    assert_eq!(again.target(), TargetKind::Hardware);
+    assert_eq!(again.hardware().unwrap().port(), "Port 1");
+}
+
+#[test]
+fn a_card_built_and_not_saved_is_replaced_by_the_next_set_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let bytes = tiny_firmware();
+    let device = firmware_device(&bytes);
+    let made = create_hardware(&dir.path().join("Bench"), "Bench", &device, "Port").unwrap();
+    let pin = || Firmware::new("/fw.syx".into(), sha256_hex(&bytes), true, false);
+    let root = made.root.clone();
+    add_card(read(&root).unwrap(), pin(), Origin::Built, |base| {
+        fs::write(base, vec![1u8; 512]).unwrap();
+        Ok("a".repeat(64))
+    })
+    .unwrap();
+    add_card(read(&root).unwrap(), pin(), Origin::Built, |base| {
+        fs::write(base, vec![2u8; 512]).unwrap();
+        Ok("b".repeat(64))
+    })
+    .unwrap();
+    assert_eq!(
+        fs::read(root.join("card/base.img")).unwrap(),
+        vec![2u8; 512]
+    );
 }
 
 #[test]

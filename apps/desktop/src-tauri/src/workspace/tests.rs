@@ -1,11 +1,16 @@
 use super::{
-    bundle::{attach, create, digest, open, save, set_target, tests::Card},
+    bundle::{
+        attach, create, digest, open, save_document,
+        tests::{Card, edited},
+    },
     document::TargetKind,
     unsaved::create_unsaved,
 };
 use digi_control::firmware::sha256_hex;
 use serde_json::json;
 use std::{fs, path::Path};
+
+use super::document::Document;
 
 /// A firmware image as small as the device check accepts: one SysEx message with a known device byte. `create_unsaved` identifies it
 /// but does not run it.
@@ -65,20 +70,20 @@ fn a_workspace_keeps_its_fields_attachment_and_card_through_save_as_edit_save_an
     assert_eq!(opened.document.name(), "Lifecycle");
     assert_eq!(opened.document.id(), saved.document.id());
 
-    // change a field and attach a file, then save: the card is read again
-    set_target(&opened.root, TargetKind::Hardware, Some("port 1".into())).unwrap();
+    // edit the document in memory (target, name) and attach a file; nothing is written until the save, which reads the card again
     let wav = dir.path().join("take.wav");
     let wav_bytes = b"RIFF\x04\0\0\0WAVE";
     fs::write(&wav, wav_bytes).unwrap();
-    attach(opened.root.clone(), wav, Some(TargetKind::Hardware)).unwrap();
+    let entry = attach(opened.root.clone(), wav, Some(TargetKind::Hardware)).unwrap();
+    assert_eq!(open(&opened.root).unwrap().document.attachments().len(), 0);
+    let held: Document = edited(&opened.document, |v| {
+        v["target"] = "hardware".into();
+        v["hardware"] = json!({"port": "port 1"});
+        v["name"] = "Lifecycle 2".into();
+        v["attachments"] = json!([entry]);
+    });
     let changed = Card::new(&fw_sha, &[9, 9]);
-    save(
-        &changed,
-        &opened.root,
-        Some(Path::new("live")),
-        "Lifecycle 2",
-    )
-    .unwrap();
+    save_document(&changed, &opened.root, held, Some(Path::new("live")), None).unwrap();
 
     let again = open(&opened.root).unwrap();
     let doc = &again.document;

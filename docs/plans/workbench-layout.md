@@ -33,6 +33,7 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
    - A Rust test of the workspace sequence (save as, edit, save, open).
    - Delivered.
 3c. **Workspace across targets: `dk.workspace/3`.** 3c-1 (the format, the Rust and TypeScript readers with migration, the host commands) and the UI flows (3c-2) are delivered.
+   - Save model: one document owner in the UI, edits in memory, one saver and one host write call; Rust is the file and card layer; a saved workspace has a recovery copy in the app data folder (docs/WORKBENCH-WORKSPACES.md, "How a workspace is saved").
    - Top level: `device` (the model) and `target: "emulator" | "hardware"`.
    - `emulator`: firmware, `restoreCheckpoint`, card, resume.
    - `hardware`: port, and `lastSeen` {os, runtime, imageId, at}.

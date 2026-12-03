@@ -17,6 +17,8 @@ pub(crate) struct Unsaved {
     card: Option<PathBuf>,
     runtime: bool,
     dsp: bool,
+    #[serde(default)]
+    restore_checkpoint: Option<bool>,
 }
 
 /// The card of a new slot: a card the user gave (a command-line card) wins and is imported; else the device's folder as the controller
@@ -62,6 +64,7 @@ pub(super) fn create_unsaved(
             origin,
             input.runtime,
             input.dsp,
+            input.restore_checkpoint,
         ),
     )
     .inspect_err(|_| {

@@ -221,9 +221,29 @@ function finish(doc: WorkspaceDocument): WorkspaceDocument {
   return doc;
 }
 
+/** The emulator section as the host's reader gives it (inside a document, or alone, as `addEmulator` answers). */
+export function readWorkspaceEmulator(raw: unknown): WorkspaceEmulator {
+  const e = obj(raw);
+  const card = obj(e.card);
+  const emulator: WorkspaceEmulator = {
+    firmware: readFirmware(e.firmware),
+    restoreCheckpoint: bool(e.restoreCheckpoint, true),
+    card: {
+      origin: origin(card.origin),
+      ...(optStr(card.baseSha256) !== undefined && { baseSha256: optStr(card.baseSha256) }),
+      checkpoint: optStr(card.checkpoint) ?? null,
+    },
+    ...(e.resume != null && { resume: readResume(e.resume) }),
+  };
+  if (!validEmulator(emulator)) throw refused();
+  return emulator;
+}
+
+/** An attachment entry as the host's `attach` answers. */
+export const readWorkspaceAttachment = readAttachment;
+
 function readV3(d: Record<string, unknown>): WorkspaceDocument {
   const e = optObj(d.emulator);
-  const card = e && obj(e.card);
   const h = optObj(d.hardware);
   const seen = h && optObj(h.lastSeen);
   return finish({
@@ -232,19 +252,7 @@ function readV3(d: Record<string, unknown>): WorkspaceDocument {
     name: str(d.name),
     device: str(d.device),
     target: readTarget(d.target),
-    ...(e &&
-      card && {
-        emulator: {
-          firmware: readFirmware(e.firmware),
-          restoreCheckpoint: bool(e.restoreCheckpoint, true),
-          card: {
-            origin: origin(card.origin),
-            ...(optStr(card.baseSha256) !== undefined && { baseSha256: optStr(card.baseSha256) }),
-            checkpoint: optStr(card.checkpoint) ?? null,
-          },
-          ...(e.resume != null && { resume: readResume(e.resume) }),
-        },
-      }),
+    ...(e && { emulator: readWorkspaceEmulator(e) }),
     ...(h && {
       hardware: {
         port: str(h.port),
@@ -299,8 +307,12 @@ export interface CreateWorkspace {
   source: 'live' | 'image' | 'folder';
   card?: string;
   fork?: string;
+  /** A fork's original as the page holds it, with edits that are not saved: it replaces the document the original's folder has. */
+  document?: WorkspaceDocument;
   runtime: boolean;
   dsp: boolean;
+  /** Whether an open restores the checkpoint (the app's default for a new workspace). A fork keeps its original's. */
+  restoreCheckpoint?: boolean;
 }
 
 /** A new workspace for the unsaved slot: a firmware, and a card image or +Drive folder (none: an empty card). */
@@ -309,6 +321,20 @@ export interface UnsavedWorkspace {
   card?: string;
   runtime: boolean;
   dsp: boolean;
+  restoreCheckpoint?: boolean;
+}
+
+/** A recovery copy of a saved workspace: the document with the edits that were never saved, and when it and the saved document were written (ms). */
+export interface WorkspaceRecovery {
+  document: WorkspaceDocument;
+  recoveredMs: number;
+  savedMs: number;
+}
+
+/** What the unsaved workspace's firmware file is now. */
+export interface FollowedFirmware {
+  sha256: string;
+  device: string;
 }
 
 export interface WorkspaceHost {
@@ -317,11 +343,26 @@ export interface WorkspaceHost {
   pick(kind: 'open' | 'save' | 'image' | 'folder' | 'attachment', name?: string): Promise<string | null>;
   open(file: string): Promise<SavedWorkspace>;
   create(input: CreateWorkspace): Promise<SavedWorkspace>;
-  mount(root: string, firmware?: string): Promise<[workspace: SavedWorkspace, card: string]>;
+  /** Mount the working card for `document` as the user has it (its pin, checkpoint and saved running state), saved or not. The answer's document has the firmware's new place when it moved (Locate Firmware); nothing is written to the folder. */
+  mount(
+    root: string,
+    document: WorkspaceDocument,
+    firmware?: string,
+  ): Promise<[workspace: SavedWorkspace, card: string]>;
   release(card: string): Promise<void>;
-  /** `resume`: also save the running state of the pair with the card, so the next open resumes it (a pause of 1 to 3 s). A runtime that cannot be saved is saved as a card alone. */
-  save(root: string, card: string | undefined, name: string, options?: { resume?: boolean }): Promise<SavedWorkspace>;
-  saveDsp(root: string, module: string, source?: DspReportSource): Promise<SavedWorkspace>;
+  /**
+   * Save `document` as the workspace in `root`: the card's checkpoint first (with `card`; with `resume` also the running state, a pause of 1 to
+   * 3 s, and a runtime that cannot be saved is saved as a card alone), then the document, atomically. The host refuses a document a folder
+   * would not read. The answer is what was written: the card's fields (checkpoint, resume, image pin) are the save's.
+   */
+  save(
+    root: string,
+    card: string | undefined,
+    document: WorkspaceDocument,
+    options?: { resume?: boolean },
+  ): Promise<SavedWorkspace>;
+  /** Copy a DSP report folder into the workspace folder; its name there (`dsp/<digest>`) goes into the document as an edit. */
+  copyDspReport(root: string, module: string, source: DspReportSource): Promise<string>;
   preserve(card: string): Promise<void>;
   /** The folder of the unsaved slot (it need not exist yet). */
   slotRoot(): Promise<string>;
@@ -331,31 +372,31 @@ export interface WorkspaceHost {
   digest(card: string): Promise<string>;
   /** Tell the host which mounted card of the unsaved slot to checkpoint when the app quits (null: none). */
   track(root: string | null, card: string | null): Promise<void>;
-  /** Set the workspace's runtime choice (the document is the truth); its image pin is dropped. */
-  setRuntime(root: string, runtime: boolean): Promise<SavedWorkspace>;
-  /** Set the workspace's DSP choice; its image pin is dropped. */
-  setDsp(root: string, dsp: boolean): Promise<SavedWorkspace>;
-  /** Switch the active target; both sections are kept. Switching to hardware stores `port` (the first time it is required). */
-  setTarget(root: string, target: WorkspaceTargetKind, port?: string): Promise<SavedWorkspace>;
-  /** Keep whether an open restores the saved checkpoint instead of booting. */
-  setRestoreCheckpoint(root: string, restore: boolean): Promise<SavedWorkspace>;
-  /** Keep what the device showed when the workspace last used it. */
-  setLastSeen(root: string, seen: WorkspaceLastSeen): Promise<SavedWorkspace>;
   /** A workspace for a device alone (no card, no checkpoint) in the new folder `root`. */
   createHardware(root: string, name: string, device: string, port: string): Promise<SavedWorkspace>;
   /** Replace the unsaved slot with a hardware-only workspace. */
   createUnsavedHardware(device: string, port: string): Promise<SavedWorkspace>;
-  /** Set up the emulator in a workspace that has none (a hardware workspace): the firmware's card is built into its folder. The target stays. */
-  addEmulator(root: string, firmware: string, runtime: boolean, dsp: boolean): Promise<SavedWorkspace>;
-  /** The card's checkpoint was not used (evicted, or a cold boot dropped its name): the document forgets its saved running state. */
-  clearResume(root: string): Promise<SavedWorkspace>;
-  /** The unsaved workspace follows its firmware file: the document takes the file as it is now and drops the image pin. */
-  refollow(root: string): Promise<SavedWorkspace>;
-  attach(root: string, source: string, target?: WorkspaceTargetKind): Promise<SavedWorkspace>;
+  /** Build the card of the emulator in a workspace that has none (a hardware workspace) into its folder; the section it answers goes into the document as an edit. */
+  addEmulator(root: string, firmware: string, runtime: boolean, dsp: boolean): Promise<WorkspaceEmulator>;
+  /** What the unsaved workspace's firmware file is now; the document takes it as an edit that drops the image pin. */
+  refollow(root: string): Promise<FollowedFirmware>;
+  /** Copy a file into the workspace folder; the entry it answers goes into the document as an edit. */
+  attach(root: string, source: string, target?: WorkspaceTargetKind): Promise<WorkspaceAttachment>;
   readCapture(root: string, path: string): Promise<string>;
   openAttachment(root: string, path: string): Promise<void>;
   /** Show the workspace's firmware file in the system's file manager. */
   revealFirmware(root: string): Promise<void>;
+  /**
+   * The recovery copy of a saved workspace: written while it has edits that are not saved, in the app's own folder (the saved folder changes
+   * only at Save). `card` adds the card's overlay as it is now.
+   */
+  saveRecovery(card: string | undefined, document: WorkspaceDocument): Promise<WorkspaceDocument>;
+  /** The recovery copy of workspace `id` saved in `root`, if there is one. */
+  findRecovery(root: string, id: string): Promise<WorkspaceRecovery | undefined>;
+  /** Bring the recovery copy's card files into the workspace folder; its document comes back to be taken as edits. */
+  restoreRecovery(root: string, id: string): Promise<WorkspaceDocument>;
+  /** Delete the recovery copy (none is not an error). */
+  discardRecovery(id: string): Promise<void>;
 }
 
 /** What a refused mount is: `firmware-missing` is the pinned firmware file that cannot be read; the page offers Locate Firmware. */

@@ -73,6 +73,7 @@ fn a_slot_that_cannot_be_built_leaves_the_old_slot_and_no_staging_folder() {
             card: None,
             runtime: true,
             dsp: false,
+            restore_checkpoint: None,
         },
     );
     assert!(result.is_err());

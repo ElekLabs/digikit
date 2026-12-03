@@ -1,8 +1,6 @@
 //! Portable bundle IO. No dialogs, window lifecycle or UI state.
 use super::{
-    document::{
-        Attachment, BASE, Document, Firmware, LastSeen, Origin, TargetKind, asset, atomic, problem,
-    },
+    document::{Attachment, BASE, Document, Firmware, Origin, TargetKind, asset, atomic, problem},
     resume::{Deadline, Declined, Patience, ResumePoint},
     sparse,
 };
@@ -28,6 +26,12 @@ pub(in crate::workspace) mod tests;
 pub(crate) struct OpenWorkspace {
     pub(super) root: PathBuf,
     pub(super) document: Document,
+}
+
+impl OpenWorkspace {
+    pub(super) fn new(root: PathBuf, document: Document) -> Self {
+        Self { root, document }
+    }
 }
 
 pub(super) fn read(root: &Path) -> Result<OpenWorkspace, String> {
@@ -78,6 +82,12 @@ pub(crate) struct Create {
     fork: Option<PathBuf>,
     runtime: bool,
     dsp: bool,
+    /// Whether an open of the new workspace restores its checkpoint (the app's default for a new workspace; a fork keeps its original's).
+    #[serde(default)]
+    restore_checkpoint: Option<bool>,
+    /// A fork's original as the page holds it, with edits not saved: it replaces the document the original's folder has.
+    #[serde(default)]
+    document: Option<Value>,
     /// What the user chose is imported; the unsaved slot says when the app built the card.
     #[serde(skip)]
     origin: Origin,
@@ -92,6 +102,7 @@ impl Create {
         origin: Origin,
         runtime: bool,
         dsp: bool,
+        restore_checkpoint: Option<bool>,
     ) -> Self {
         Self {
             origin,
@@ -103,6 +114,8 @@ impl Create {
             fork: None,
             runtime,
             dsp,
+            restore_checkpoint,
+            document: None,
         }
     }
 }
@@ -220,7 +233,10 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWo
     let stage = staging.path();
     let base = stage.join(BASE);
     fs::create_dir(stage.join("card")).map_err(problem)?;
-    let previous = input.fork.as_deref().map(read).transpose()?;
+    let mut previous = input.fork.as_deref().map(read).transpose()?;
+    if let (Some(previous), Some(held)) = (previous.as_mut(), input.document) {
+        previous.document = Document::from_value(held)?;
+    }
     if let Some(previous) = previous.as_ref().filter(|p| p.document.emulator().is_err()) {
         return fork_hardware(stage, &root, &input.name, previous);
     }
@@ -305,6 +321,11 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWo
     if doc.base_sha256().is_none() {
         doc.emulator_mut()?
             .set_base_sha256(Some(file_sha256(&base).map_err(problem)?));
+    }
+    if previous.is_none()
+        && let Some(restore) = input.restore_checkpoint
+    {
+        doc.emulator_mut()?.set_restore_checkpoint(restore);
     }
     if let Some(bytes) = overlay {
         write_overlay(stage, &mut doc, &bytes)?;
@@ -439,6 +460,7 @@ pub(super) fn save(
 
 /// `save`, and with `resume` (how long the whole save may take) the running pair is saved too, so the next open resumes it. A pair the
 /// controller cannot save, or does not save in time, leaves the save as it is without one: the overlay read first is always saved.
+/// This saves the document the folder has (the quit of the unsaved slot): `name` replaces its name unless it is empty.
 pub(super) fn save_resumable(
     working: &impl WorkingCard,
     root: &Path,
@@ -446,8 +468,39 @@ pub(super) fn save_resumable(
     name: &str,
     resume: Option<Patience>,
 ) -> Result<OpenWorkspace, String> {
-    let deadline = resume.map(Deadline::start);
     let mut workspace = read(root)?;
+    if !name.trim().is_empty() {
+        workspace.document.set_name(name.trim().into());
+    }
+    save_into(working, workspace, card, resume)
+}
+
+/// Save `document` as the workspace in `root`: the card's overlay (and with `resume` the running state) first, then the document, atomically,
+/// so a crash leaves either the old document with the old card or the new one with the new card. The folder's own document must be this
+/// workspace's (the same id), or none (a recovery folder). The caller has parsed the document (`Document::from_value`).
+pub(super) fn save_document(
+    working: &impl WorkingCard,
+    root: &Path,
+    document: Document,
+    card: Option<&Path>,
+    resume: Option<Patience>,
+) -> Result<OpenWorkspace, String> {
+    let root = root.canonicalize().map_err(problem)?;
+    if let Ok(on_disk) = Document::open(&root)
+        && on_disk.id() != document.id()
+    {
+        return Err("this folder holds another workspace".into());
+    }
+    save_into(working, OpenWorkspace { root, document }, card, resume)
+}
+
+fn save_into(
+    working: &impl WorkingCard,
+    mut workspace: OpenWorkspace,
+    card: Option<&Path>,
+    resume: Option<Patience>,
+) -> Result<OpenWorkspace, String> {
+    let deadline = resume.map(Deadline::start);
     let doc = &mut workspace.document;
     if let Some(card) = card {
         let read = match &deadline {
@@ -487,9 +540,6 @@ pub(super) fn save_resumable(
             None => write_overlay(&workspace.root, doc, &bytes)?,
         }
     }
-    if !name.trim().is_empty() {
-        doc.set_name(name.trim().into());
-    }
     doc.publish(&workspace.root)?;
     Ok(workspace)
 }
@@ -499,72 +549,22 @@ pub(super) fn digest(working: &impl WorkingCard, card: &Path) -> Result<String, 
     Ok(sha256_hex(&working.read(card)?.bytes))
 }
 
-/// Keep the workspace's runtime choice in its document. The image pin belongs to the old choice.
-pub(super) fn set_runtime(root: &Path, runtime: bool) -> Result<OpenWorkspace, String> {
-    edit(root, |doc| {
-        doc.emulator_mut()?.firmware_mut().set_runtime(runtime);
-        Ok(())
-    })
+/// What the unsaved workspace's firmware file is now: its hash and device. The caller keeps them in the document (an edit that drops the image
+/// pin, so the next checkpoint of the card matches the rebuilt firmware); nothing is written here.
+#[derive(Serialize)]
+pub(crate) struct Followed {
+    sha256: String,
+    device: String,
 }
 
-/// Keep the workspace's DSP choice in its document. The image pin belongs to the old choice.
-pub(super) fn set_dsp(root: &Path, dsp: bool) -> Result<OpenWorkspace, String> {
-    edit(root, |doc| {
-        doc.emulator_mut()?.firmware_mut().set_dsp(dsp);
-        Ok(())
-    })
-}
-
-/// The card's checkpoint was not used: the document forgets its saved running state.
-pub(super) fn clear_resume(root: &Path) -> Result<OpenWorkspace, String> {
-    edit(root, |doc| {
-        doc.emulator_mut()?.set_resume(None);
-        Ok(())
-    })
-}
-
-/// Switch the active target (the emulator, or the device on `port`). Both sections stay: a switch loses nothing.
-pub(super) fn set_target(
-    root: &Path,
-    target: TargetKind,
-    port: Option<String>,
-) -> Result<OpenWorkspace, String> {
-    edit(root, |doc| doc.set_target(target, port))
-}
-
-/// Keep whether an open restores the saved checkpoint instead of booting.
-pub(super) fn set_restore_checkpoint(root: &Path, restore: bool) -> Result<OpenWorkspace, String> {
-    edit(root, |doc| Ok(doc.set_restore_checkpoint(restore)?))
-}
-
-/// Keep what the device showed when the workspace last used it.
-pub(super) fn set_last_seen(root: &Path, seen: LastSeen) -> Result<OpenWorkspace, String> {
-    edit(root, |doc| doc.set_last_seen(seen))
-}
-
-/// The unsaved workspace follows its source file: the document takes the file as it is now (its hash and device) and drops the image pin,
-/// so the next checkpoint of the card matches the rebuilt firmware.
-pub(super) fn refollow(root: &Path) -> Result<OpenWorkspace, String> {
-    let mut workspace = read(root)?;
-    let doc = &mut workspace.document;
-    let old = doc.emulator()?.firmware();
+pub(super) fn refollow(root: &Path) -> Result<Followed, String> {
+    let workspace = read(root)?;
+    let old = workspace.document.emulator()?.firmware();
     let (firmware, device, _) = identify(old.path().to_path_buf(), old.runtime(), old.dsp())?;
-    doc.emulator_mut()?
-        .firmware_mut()
-        .follow(firmware.sha256().to_string());
-    doc.set_device(device);
-    doc.publish(&workspace.root)?;
-    Ok(workspace)
-}
-
-fn edit(
-    root: &Path,
-    change: impl FnOnce(&mut Document) -> Result<(), String>,
-) -> Result<OpenWorkspace, String> {
-    let mut workspace = read(root)?;
-    change(&mut workspace.document)?;
-    workspace.document.publish(&workspace.root)?;
-    Ok(workspace)
+    Ok(Followed {
+        sha256: firmware.sha256().to_string(),
+        device,
+    })
 }
 
 pub(super) fn mount(workspace: &OpenWorkspace) -> Result<(TempDir, PathBuf), String> {
@@ -606,12 +606,14 @@ pub(super) fn mount(workspace: &OpenWorkspace) -> Result<(TempDir, PathBuf), Str
     Ok((dir, image))
 }
 
+/// Copy a capture, WAV or audio report into the workspace folder and return its list entry. The document is the caller's: the entry goes into
+/// it as an edit and reaches the folder at the next save. A file copied and not saved stays in the folder, unused.
 pub(super) fn attach(
     root: PathBuf,
     source: PathBuf,
     target: Option<TargetKind>,
-) -> Result<OpenWorkspace, String> {
-    let mut workspace = read(&root)?;
+) -> Result<Attachment, String> {
+    let root = root.canonicalize().map_err(problem)?;
     let name = source
         .file_name()
         .and_then(|n| n.to_str())
@@ -629,18 +631,16 @@ pub(super) fn attach(
         }
     };
     let leaf = format!("{}.{ext}", sha256_hex(&bytes));
-    let dir = workspace.root.join("attachments");
+    let dir = root.join("attachments");
     fs::create_dir_all(&dir).map_err(problem)?;
     if dir.canonicalize().map_err(problem)? != dir {
         return Err("workspace attachments folder must not be a symlink".into());
     }
     atomic(&dir, &leaf, &bytes)?;
-    let path = format!("attachments/{leaf}");
-    if workspace
-        .document
-        .attach(Attachment::new(name, kind.into(), path, target))
-    {
-        workspace.document.publish(&workspace.root)?;
-    }
-    Ok(workspace)
+    Ok(Attachment::new(
+        name,
+        kind.into(),
+        format!("attachments/{leaf}"),
+        target,
+    ))
 }

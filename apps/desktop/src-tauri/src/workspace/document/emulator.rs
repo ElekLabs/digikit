@@ -47,18 +47,6 @@ impl Firmware {
         self.image_sha256.as_deref()
     }
 
-    /// The runtime choice changes: the image pin belongs to the old choice.
-    pub(crate) fn set_runtime(&mut self, runtime: bool) {
-        self.runtime = runtime;
-        self.image_sha256 = None;
-    }
-
-    /// The DSP choice changes: the image pin belongs to the old choice.
-    pub(crate) fn set_dsp(&mut self, dsp: bool) {
-        self.dsp = dsp;
-        self.image_sha256 = None;
-    }
-
     /// The running pair's image: its pin, and the choices it was built with.
     pub(crate) fn pin(&mut self, image: String, runtime: bool, dsp: bool) {
         self.runtime = runtime;
@@ -66,19 +54,8 @@ impl Firmware {
         self.dsp = dsp;
     }
 
-    /// The firmware file is another build now (or in another place): the pin goes.
-    pub(crate) fn follow(&mut self, sha256: String) {
-        self.sha256 = sha256;
-        self.image_sha256 = None;
-    }
-
     pub(crate) fn set_path(&mut self, path: PathBuf) {
         self.path = path;
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_image_sha256(&mut self, sha: Option<String>) {
-        self.image_sha256 = sha;
     }
 }
 
@@ -204,7 +181,7 @@ impl Emulator {
         self.restore_checkpoint
     }
 
-    pub(super) fn set_restore_checkpoint(&mut self, restore: bool) {
+    pub(crate) fn set_restore_checkpoint(&mut self, restore: bool) {
         self.restore_checkpoint = restore;
     }
 

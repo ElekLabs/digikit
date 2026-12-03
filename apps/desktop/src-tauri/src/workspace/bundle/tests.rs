@@ -47,7 +47,14 @@ impl WorkingCard for Card {
     }
 }
 
-pub(super) fn fixture() -> TempDir {
+/// The page's edit of a document: its JSON changed by `change`, read back by the rules of a document read from a folder.
+pub(in crate::workspace) fn edited(doc: &Document, change: impl FnOnce(&mut Value)) -> Document {
+    let mut value = serde_json::to_value(doc).unwrap();
+    change(&mut value);
+    Document::from_value(value).unwrap()
+}
+
+pub(in crate::workspace) fn fixture() -> TempDir {
     let dir = tempfile::tempdir().unwrap();
     fs::create_dir(dir.path().join("card")).unwrap();
     fs::write(dir.path().join(BASE), vec![7; 512]).unwrap();
@@ -104,7 +111,10 @@ fn dsp_report_survives_a_move_and_failed_copies_keep_the_last_save() {
     let card = Card::new(&"1".repeat(64), &[1]);
     let workspace = save(&card, origin.path(), Some(Path::new("live")), "Example").unwrap();
     let checkpoint = workspace.document.checkpoint();
-    let selected = dsp::save(origin.path(), "some/fx".into(), None).unwrap();
+    let selection = edited(&workspace.document, |v| {
+        v["dsp"] = json!({"module": "some/fx"});
+    });
+    let selected = save_document(&card, origin.path(), selection, None, None).unwrap();
     assert_eq!(selected.document.dsp().unwrap().module, "some/fx");
     assert_eq!(selected.document.checkpoint(), checkpoint);
     let source = tempfile::tempdir().unwrap();
@@ -139,40 +149,40 @@ fn dsp_report_survives_a_move_and_failed_copies_keep_the_last_save() {
     let report_bytes = serde_json::to_vec_pretty(&report).unwrap();
     let report_file = source.path().join("quality.json");
     fs::write(&report_file, &report_bytes).unwrap();
-    let report_source = || {
-        Some(dsp::ReportSource {
-            folder: source.path().to_owned(),
-            sha256: sha256_hex(&report_bytes),
-        })
+    let report_source = || dsp::ReportSource {
+        folder: source.path().to_owned(),
+        sha256: sha256_hex(&report_bytes),
     };
-    let with_report = dsp::save(origin.path(), "some/fx".into(), report_source()).unwrap();
-    let report_folder = with_report
-        .document
-        .dsp()
-        .unwrap()
-        .report_folder
-        .clone()
-        .unwrap();
+    let report_folder = dsp::copy(origin.path(), "some/fx", &report_source()).unwrap();
     assert_eq!(report_folder, format!("dsp/{}", sha256_hex(&report_bytes)));
-    let same_module = dsp::save(origin.path(), "some/fx".into(), None).unwrap();
+    // the copy writes no document: the folder name goes in with the next save
     assert_eq!(
-        same_module.document.dsp().unwrap().report_folder.as_deref(),
-        Some(report_folder.as_str())
+        read(origin.path())
+            .unwrap()
+            .document
+            .dsp()
+            .unwrap()
+            .report_folder,
+        None
     );
+    let with_report = edited(&selected.document, |v| {
+        v["dsp"]["reportFolder"] = json!(report_folder);
+    });
+    save_document(&card, origin.path(), with_report, None, None).unwrap();
 
     let manifest = fs::read(origin.path().join(MANIFEST)).unwrap();
-    assert!(dsp::save(origin.path(), "another/fx".into(), report_source()).is_err());
+    assert!(dsp::copy(origin.path(), "another/fx", &report_source()).is_err());
     let mut replacement = report;
     replacement["outcome"] = json!("pass");
     fs::write(&report_file, serde_json::to_vec(&replacement).unwrap()).unwrap();
-    let replaced = dsp::save(origin.path(), "some/fx".into(), report_source())
+    let replaced = dsp::copy(origin.path(), "some/fx", &report_source())
         .err()
         .expect("stale report must be rejected");
     assert!(replaced.contains("changed since it was opened"));
     assert_eq!(fs::read(origin.path().join(MANIFEST)).unwrap(), manifest);
     fs::write(report_file, &report_bytes).unwrap();
     fs::write(source.path().join(&media[1].0), b"changed").unwrap();
-    assert!(dsp::save(origin.path(), "some/fx".into(), report_source()).is_err());
+    assert!(dsp::copy(origin.path(), "some/fx", &report_source()).is_err());
     #[cfg(unix)]
     {
         let path = source.path().join(&media[1].0);
@@ -180,7 +190,7 @@ fn dsp_report_survives_a_move_and_failed_copies_keep_the_last_save() {
         fs::write(external.path(), media[1].1).unwrap();
         fs::remove_file(&path).unwrap();
         std::os::unix::fs::symlink(external.path(), path).unwrap();
-        assert!(dsp::save(origin.path(), "some/fx".into(), report_source()).is_err());
+        assert!(dsp::copy(origin.path(), "some/fx", &report_source()).is_err());
     }
     assert_eq!(fs::read(origin.path().join(MANIFEST)).unwrap(), manifest);
     drop(source);
@@ -222,7 +232,7 @@ fn fork_keeps_base_and_checkpoint_but_does_not_copy_old_results() {
         br#"{"schema":"dk.profile/1","run":{"id":"first"}}"#,
     )
     .unwrap();
-    let original = attach(original.root, source, None).unwrap();
+    let entry = attach(original.root.clone(), source, None).unwrap();
     let report =
         br#"{"schema":"dk.module-quality/1","module":"some/fx","outcome":"pass","comparisons":[]}"#;
     fs::write(output.path().join("quality.json"), report).unwrap();
@@ -230,7 +240,12 @@ fn fork_keeps_base_and_checkpoint_but_does_not_copy_old_results() {
         folder: output.path().to_owned(),
         sha256: sha256_hex(report),
     };
-    let original = dsp::save(&original.root, "some/fx".into(), Some(source)).unwrap();
+    let report_folder = dsp::copy(&original.root, "some/fx", &source).unwrap();
+    let held = edited(&original.document, |v| {
+        v["attachments"] = serde_json::json!([entry]);
+        v["dsp"] = serde_json::json!({"module": "some/fx", "reportFolder": report_folder});
+    });
+    let original = save_document(&card, &original.root, held, None, None).unwrap();
     let copy = create(
         &card,
         Create {
@@ -242,6 +257,8 @@ fn fork_keeps_base_and_checkpoint_but_does_not_copy_old_results() {
             fork: Some(original.root.clone()),
             runtime: false,
             dsp: false,
+            restore_checkpoint: None,
+            document: None,
             origin: Origin::Imported,
         },
     )
@@ -279,18 +296,20 @@ fn offline_workspace_accepts_a_legacy_capture_and_rejects_an_escaping_asset() {
     let source = foreign.path().join("legacy.profile.json");
     let data = br#"{"schema":"dk.calcaptures/1","cases":[]}"#;
     fs::write(&source, data).unwrap();
-    let workspace = attach(folder.path().into(), source, None).unwrap();
-    let capture = &workspace.document.attachments()[0];
+    let capture = attach(folder.path().into(), source, None).unwrap();
     assert_eq!(capture.kind(), "capture");
+    let root = folder.path().canonicalize().unwrap();
     assert_eq!(
-        fs::read(asset(&workspace.root, capture.path()).unwrap()).unwrap(),
+        fs::read(asset(&root, capture.path()).unwrap()).unwrap(),
         data
     );
-    assert!(asset(&workspace.root, "../workspace.json").is_err());
+    assert!(asset(&root, "../workspace.json").is_err());
+    // the document is the page's: the copy does not write it
+    assert!(read(&root).unwrap().document.attachments().is_empty());
 }
 
 #[test]
-fn the_digest_of_a_card_names_its_checkpoint_and_the_choices_drop_the_image_pin() {
+fn the_digest_of_a_card_names_its_checkpoint() {
     let folder = fixture();
     let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
     let saved = save(&card, folder.path(), Some(Path::new("live")), "").unwrap();
@@ -303,57 +322,27 @@ fn the_digest_of_a_card_names_its_checkpoint_and_the_choices_drop_the_image_pin(
         saved.document.checkpoint().unwrap(),
         digest(&other, Path::new("live")).unwrap()
     );
-    let pinned = |root: &Path| {
-        let mut workspace = read(root).unwrap();
-        workspace
-            .document
-            .emulator_mut()
-            .unwrap()
-            .firmware_mut()
-            .set_image_sha256(Some("2".repeat(64)));
-        workspace.document.publish(&workspace.root).unwrap();
-    };
-    pinned(folder.path());
-    let workspace = set_runtime(folder.path(), false).unwrap();
-    assert!(!workspace.document.firmware().unwrap().runtime());
-    assert_eq!(workspace.document.firmware().unwrap().image_sha256(), None);
-    pinned(folder.path());
-    let workspace = set_dsp(folder.path(), false).unwrap();
-    assert!(!workspace.document.firmware().unwrap().dsp());
-    assert_eq!(workspace.document.firmware().unwrap().image_sha256(), None);
-    assert!(workspace.document.checkpoint().is_some());
 }
 
 #[test]
-fn the_target_is_kept_in_the_document() {
-    let folder = fixture();
-    let hardware = set_target(folder.path(), TargetKind::Hardware, Some("Port".into())).unwrap();
-    assert_eq!(hardware.document.target(), TargetKind::Hardware);
-    let doc = read(folder.path()).unwrap().document;
-    assert_eq!(doc.target(), TargetKind::Hardware);
-    assert_eq!(doc.hardware().unwrap().port(), "Port");
-    assert_eq!(
-        set_target(folder.path(), TargetKind::Emulator, None)
-            .unwrap()
-            .document
-            .target(),
-        TargetKind::Emulator
-    );
-}
-
-#[test]
-fn a_switch_to_hardware_and_back_keeps_the_emulator_section_and_its_checkpoint() {
+fn a_saved_switch_to_hardware_and_back_keeps_the_emulator_section_and_its_checkpoint() {
     let folder = fixture();
     let card = Card::new(&"0".repeat(64), &[1, 2, 3]);
     let saved = save(&card, folder.path(), Some(Path::new("live")), "").unwrap();
     let checkpoint = saved.document.checkpoint().map(str::to_string).unwrap();
-    set_restore_checkpoint(folder.path(), false).unwrap();
-    set_target(folder.path(), TargetKind::Hardware, Some("Port".into())).unwrap();
-    // while on hardware, the card and the checkpoint are still there, and the port is kept
+    let to_hardware = edited(&saved.document, |v| {
+        v["target"] = "hardware".into();
+        v["hardware"] = serde_json::json!({"port": "Port"});
+        v["emulator"]["restoreCheckpoint"] = false.into();
+    });
+    // a save without the card (the card is not mounted on hardware) keeps the checkpoint as the document names it
+    save_document(&card, folder.path(), to_hardware, None, None).unwrap();
     let on_hardware = read(folder.path()).unwrap().document;
+    assert_eq!(on_hardware.target(), TargetKind::Hardware);
     assert_eq!(on_hardware.checkpoint(), Some(checkpoint.as_str()));
     assert_eq!(on_hardware.hardware().unwrap().port(), "Port");
-    set_target(folder.path(), TargetKind::Emulator, None).unwrap();
+    let back = edited(&on_hardware, |v| v["target"] = "emulator".into());
+    save_document(&card, folder.path(), back, None, None).unwrap();
     let reread = read(folder.path()).unwrap();
     let back = reread.document;
     assert_eq!(back.target(), TargetKind::Emulator);
@@ -361,6 +350,64 @@ fn a_switch_to_hardware_and_back_keeps_the_emulator_section_and_its_checkpoint()
     assert!(!back.emulator().unwrap().restore_checkpoint());
     assert_eq!(back.hardware().unwrap().port(), "Port");
     assert!(back.overlay(&reread.root).unwrap().is_some());
+}
+
+#[test]
+fn the_write_refuses_a_document_that_a_folder_would_not_read_and_one_of_another_workspace() {
+    let folder = fixture();
+    let card = Card::new(&"0".repeat(64), &[]);
+    let good = read(folder.path()).unwrap().document;
+    let value = |change: fn(&mut Value)| {
+        let mut value = serde_json::to_value(&good).unwrap();
+        change(&mut value);
+        value
+    };
+    let before = fs::read(folder.path().join(MANIFEST)).unwrap();
+    // the active target needs its section; a hash must be a hash; the schema must be ours
+    for bad in [
+        value(|v| v["target"] = "hardware".into()),
+        value(|v| v["emulator"]["firmware"]["sha256"] = "xyz".into()),
+        value(|v| v["schema"] = "dk.other/1".into()),
+        value(|v| v["id"] = "".into()),
+    ] {
+        assert!(Document::from_value(bad).is_err());
+    }
+    // another workspace's document does not replace this folder's
+    let other = edited(&good, |v| v["id"] = "another".into());
+    assert!(save_document(&card, folder.path(), other, None, None).is_err());
+    // a card that is not the document's firmware writes nothing, not even the document
+    let wrong = Card::new(&"9".repeat(64), &[1]);
+    let renamed = edited(&good, |v| {
+        v["name"] = "Renamed".into();
+        v["emulator"]["firmware"]["sha256"] = "1".repeat(64).into();
+    });
+    assert!(
+        save_document(
+            &wrong,
+            folder.path(),
+            renamed,
+            Some(Path::new("live")),
+            None
+        )
+        .is_err()
+    );
+    assert_eq!(fs::read(folder.path().join(MANIFEST)).unwrap(), before);
+    assert!(fs::read_dir(folder.path().join("card")).unwrap().count() == 1);
+}
+
+#[test]
+fn the_write_publishes_the_document_by_replacing_the_file_and_leaves_no_temporary_one() {
+    let folder = fixture();
+    let card = Card::new(&"0".repeat(64), &[1]);
+    let good = read(folder.path()).unwrap().document;
+    let renamed = edited(&good, |v| v["name"] = "Renamed".into());
+    save_document(&card, folder.path(), renamed, None, None).unwrap();
+    assert_eq!(read(folder.path()).unwrap().document.name(), "Renamed");
+    let names: Vec<_> = fs::read_dir(folder.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names.len(), 2, "{names:?}"); // card, workspace.json
 }
 
 #[test]
@@ -377,24 +424,22 @@ fn a_hardware_only_workspace_has_no_card_and_refuses_emulator_operations() {
     assert!(!made.root.join("card").exists());
     assert!(made.root.join(MANIFEST).is_file());
     // the typed refusals: no panic, and nothing written
-    assert!(set_runtime(&made.root, false).is_err());
-    assert!(set_dsp(&made.root, false).is_err());
-    assert!(clear_resume(&made.root).is_err());
-    assert!(set_restore_checkpoint(&made.root, false).is_err());
     assert!(refollow(&made.root).is_err());
     assert!(mount(&made).is_err());
-    assert!(set_target(&made.root, TargetKind::Emulator, None).is_err());
     // the last seen state is kept; a save with no card only renames
-    let seen: LastSeen = serde_json::from_value(
+    let seen: crate::workspace::document::LastSeen = serde_json::from_value(
         serde_json::json!({"os": "1.0", "imageId": "x", "at": "2026-12-03T10:00:00Z"}),
     )
     .unwrap();
-    set_last_seen(&made.root, seen.clone()).unwrap();
-    let saved = save(
+    let with_seen = edited(&made.document, |v| {
+        v["hardware"]["lastSeen"] = serde_json::to_value(&seen).unwrap();
+    });
+    let saved = save_document(
         &Card::new(&"0".repeat(64), &[]),
         &made.root,
+        edited(&with_seen, |v| v["name"] = "Renamed".into()),
         None,
-        "Renamed",
+        None,
     )
     .unwrap();
     assert_eq!(saved.document.name(), "Renamed");
@@ -586,15 +631,19 @@ fn save_as_of_a_hardware_workspace_copies_its_document_attachments_and_dsp_selec
         .short
         .clone();
     let original = create_hardware(&parent.path().join("Bench"), "Bench", &device, "Port").unwrap();
-    let seen: LastSeen = serde_json::from_value(
+    let seen: crate::workspace::document::LastSeen = serde_json::from_value(
         serde_json::json!({"os": "1.0", "imageId": "x", "at": "2026-12-03T10:00:00Z"}),
     )
     .unwrap();
-    set_last_seen(&original.root, seen.clone()).unwrap();
     let wav = parent.path().join("take.wav");
     fs::write(&wav, b"RIFF\x04\0\0\0WAVE").unwrap();
-    attach(original.root.clone(), wav, Some(TargetKind::Hardware)).unwrap();
-    let original = crate::workspace::dsp::save(&original.root, "some/fx".into(), None).unwrap();
+    let entry = attach(original.root.clone(), wav, Some(TargetKind::Hardware)).unwrap();
+    let held = edited(&original.document, |v| {
+        v["hardware"]["lastSeen"] = serde_json::to_value(&seen).unwrap();
+        v["attachments"] = serde_json::json!([entry]);
+        v["dsp"] = serde_json::json!({"module": "some/fx"});
+    });
+
     let copy = create(
         &Card::new(&"0".repeat(64), &[]),
         Create {
@@ -606,6 +655,9 @@ fn save_as_of_a_hardware_workspace_copies_its_document_attachments_and_dsp_selec
             fork: Some(original.root.clone()),
             runtime: false,
             dsp: false,
+            restore_checkpoint: None,
+            // the original as the page holds it: its edits are not saved in the folder
+            document: Some(serde_json::to_value(&held).unwrap()),
             origin: Origin::Imported,
         },
     )
@@ -621,15 +673,4 @@ fn save_as_of_a_hardware_workspace_copies_its_document_attachments_and_dsp_selec
     assert!(copy.root.join(doc.attachments()[0].path()).is_file());
     // the folder reads back as written
     assert_eq!(read(&copy.root).unwrap().document.id(), doc.id());
-}
-
-#[test]
-fn switching_to_hardware_with_an_empty_port_is_refused() {
-    let doc = fixture();
-    assert!(set_target(doc.path(), TargetKind::Hardware, Some(" ".into())).is_err());
-    assert!(set_target(doc.path(), TargetKind::Hardware, Some(String::new())).is_err());
-    assert_eq!(
-        read(doc.path()).unwrap().document.target(),
-        TargetKind::Emulator
-    );
 }

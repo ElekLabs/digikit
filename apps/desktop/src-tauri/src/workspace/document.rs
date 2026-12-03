@@ -151,10 +151,6 @@ impl Document {
         &self.device
     }
 
-    pub(super) fn set_device(&mut self, device: String) {
-        self.device = device;
-    }
-
     #[cfg(test)]
     pub(crate) fn target(&self) -> TargetKind {
         self.target
@@ -181,50 +177,8 @@ impl Document {
         self.dsp = dsp;
     }
 
-    pub(super) fn take_dsp(&mut self) -> Option<Dsp> {
-        self.dsp.take()
-    }
-
     pub(crate) fn attachments(&self) -> &[Attachment] {
         &self.attachments
-    }
-
-    /// Add a file to the list; false when its path is there already.
-    pub(super) fn attach(&mut self, attachment: Attachment) -> bool {
-        if self
-            .attachments
-            .iter()
-            .any(|a| a.path() == attachment.path())
-        {
-            return false;
-        }
-        self.attachments.push(attachment);
-        true
-    }
-
-    /// Switch the active target and keep both sections. Switching to hardware needs a port the first time; with none given, the port
-    /// the section has is kept. The emulator needs its section.
-    pub(super) fn set_target(
-        &mut self,
-        target: TargetKind,
-        port: Option<String>,
-    ) -> Result<(), String> {
-        match target {
-            TargetKind::Emulator => {
-                self.emulator()?;
-            }
-            TargetKind::Hardware => match (
-                port.filter(|p| !p.trim().is_empty()),
-                self.hardware.as_mut(),
-            ) {
-                (Some(port), Some(hardware)) => hardware.set_port(port),
-                (Some(port), None) => self.hardware = Some(Hardware::new(port)),
-                (None, Some(_)) => {}
-                (None, None) => return Err("choose the port of the device".into()),
-            },
-        }
-        self.target = target;
-        Ok(())
     }
 
     /// Give a hardware-only workspace its emulator section (a firmware and a card still to come); the active target stays.
@@ -237,19 +191,6 @@ impl Document {
             return Err("this workspace has an emulator already".into());
         }
         Ok(self.emulator.insert(Emulator::new(firmware, origin)))
-    }
-
-    pub(super) fn set_restore_checkpoint(&mut self, restore: bool) -> Result<(), NoEmulator> {
-        self.emulator_mut()?.set_restore_checkpoint(restore);
-        Ok(())
-    }
-
-    pub(super) fn set_last_seen(&mut self, seen: LastSeen) -> Result<(), String> {
-        self.hardware
-            .as_mut()
-            .ok_or("this workspace has no hardware section")?
-            .set_last_seen(seen);
-        Ok(())
     }
 
     // The reads of the emulator section's fields; a hardware-only workspace has none of them.
@@ -284,7 +225,11 @@ impl Document {
 
     /// Read a document; the older formats and the legacy names migrate on the way in. A target or schema of another kind is refused.
     pub(super) fn parse(bytes: &[u8]) -> Result<Self, String> {
-        let raw: Value = serde_json::from_slice(bytes).map_err(problem)?;
+        Self::from_value(serde_json::from_slice(bytes).map_err(problem)?)
+    }
+
+    /// `parse` of a value the page sent: the same rules.
+    pub(super) fn from_value(raw: Value) -> Result<Self, String> {
         let schema = raw["schema"].as_str().map(str::to_string);
         let doc = match schema.as_deref() {
             Some(SCHEMA) => serde_json::from_value::<Self>(raw).map_err(problem)?,

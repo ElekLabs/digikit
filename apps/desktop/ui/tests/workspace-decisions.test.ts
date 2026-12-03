@@ -5,6 +5,7 @@ import {
   lastSeenText,
   lastSeenWrite,
   modelWarning,
+  recoveryOffer,
   saveScope,
   targetWrite,
 } from '../src/workspace-decisions';
@@ -62,11 +63,33 @@ test('Save writes the card whenever one is mounted and the running state only wh
   expect(saveScope({ mounted: false, emulatorRunning: true })).toEqual({ card: false, resume: false });
 });
 
-test('Close asks about a mounted card, except the unsaved slot, and about an edited name without one', () => {
-  expect(closeAsks({ mounted: true, slot: false, nameEdited: false })).toBe(true);
-  expect(closeAsks({ mounted: true, slot: true, nameEdited: true })).toBe(false);
-  expect(closeAsks({ mounted: false, slot: false, nameEdited: true })).toBe(true);
-  expect(closeAsks({ mounted: false, slot: false, nameEdited: false })).toBe(false);
+test('Close, quit and switch ask about a mounted card or a changed document, except for the unsaved slot', () => {
+  expect(closeAsks({ mounted: true, slot: false, changed: false })).toBe(true);
+  expect(closeAsks({ mounted: false, slot: false, changed: true })).toBe(true);
+  expect(closeAsks({ mounted: false, slot: false, changed: false })).toBe(false);
+  // the slot is written when it is left
+  expect(closeAsks({ mounted: true, slot: true, changed: true })).toBe(false);
+  expect(closeAsks({ mounted: false, slot: true, changed: true })).toBe(false);
+});
+
+test('a recovery copy is offered only when it is newer than the saved workspace and holds something the folder does not', () => {
+  const saved = doc({});
+  const edited = { ...saved, name: 'Edited' };
+  const found = (document: WorkspaceDocument, recoveredMs: number, savedMs = 1000) => ({
+    document,
+    recoveredMs,
+    savedMs,
+  });
+  expect(recoveryOffer(undefined, saved)).toBe('none');
+  expect(recoveryOffer(found(edited, 2000), saved)).toBe('offer');
+  expect(recoveryOffer(found(edited, 900), saved), 'older than the folder').toBe('discard');
+  expect(recoveryOffer(found(edited, 1000), saved), 'not newer').toBe('discard');
+  expect(recoveryOffer(found({ ...saved }, 2000), saved), 'the same content').toBe('discard');
+  const seen = { port: 'A', lastSeen: { os: '1', at: 'now' } };
+  const bench = doc({ target: 'hardware', emulator: undefined, hardware: { port: 'A' } });
+  expect(recoveryOffer(found({ ...bench, hardware: seen }, 2000), bench), 'a device seen is not a change').toBe(
+    'discard',
+  );
 });
 
 test('a connected device of another model gives the warning and no last-seen record', () => {

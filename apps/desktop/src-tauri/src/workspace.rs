@@ -4,6 +4,7 @@ mod bundle;
 mod commands;
 mod document;
 mod dsp;
+mod recovery;
 mod resume;
 mod sparse;
 mod unsaved;

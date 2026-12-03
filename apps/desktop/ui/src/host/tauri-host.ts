@@ -9,7 +9,13 @@ import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
 import { mountFailure } from './mount-failure';
-import { readWorkspaceDocument, type SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
+import {
+  readWorkspaceAttachment,
+  readWorkspaceDocument,
+  readWorkspaceEmulator,
+  type SavedWorkspace,
+  type WorkspaceRecovery,
+} from '@digi/workbench-core/host/workspace.ts';
 import type { EmuRpc, Host, SymbolImageMap, SymbolRelease } from '@digi/workbench-core/host/host.ts';
 
 const migrated = (workspace: SavedWorkspace): SavedWorkspace => ({
@@ -63,39 +69,50 @@ export function createTauriHost(): Host {
       pick: (kind, name) => invoke('workspace_pick', { kind, name }),
       open: (file) => read(invoke('workspace_open', { file })),
       create: (input) => read(invoke('workspace_create', { input })),
-      mount: async (root, firmware) => {
+      mount: async (root, document, firmware) => {
         try {
-          const [workspace, card] = await invoke<[SavedWorkspace, string]>('workspace_mount', { root, firmware });
+          const [workspace, card] = await invoke<[SavedWorkspace, string]>('workspace_mount', {
+            root,
+            document,
+            firmware,
+          });
           return [migrated(workspace), card];
         } catch (failure) {
           throw mountFailure(failure);
         }
       },
       release: (card) => invoke('workspace_release', { card }),
-      save: (root, card, name, options) =>
-        read(invoke('workspace_save', { root, card, name, resume: options?.resume === true })),
-      saveDsp: (root, module, source) => read(invoke('workspace_save_dsp', { root, module, source })),
+      save: (root, card, document, options) =>
+        read(invoke('workspace_save', { root, card, document, resume: options?.resume === true })),
+      copyDspReport: (root, module, source) => invoke('workspace_copy_dsp_report', { root, module, source }),
       preserve: (card) => invoke('workspace_preserve', { card }),
       slotRoot: () => invoke('workspace_slot_root'),
       createUnsaved: (input) => read(invoke('workspace_create_unsaved', { input })),
       digest: (card) => invoke('workspace_card_digest', { card }),
       track: (root, card) => invoke('workspace_track', { root, card }),
-      setRuntime: (root, runtime) => read(invoke('workspace_set_runtime', { root, runtime })),
-      setDsp: (root, dsp) => read(invoke('workspace_set_dsp', { root, dsp })),
-      setTarget: (root, target, port) => read(invoke('workspace_set_target', { root, target, port })),
-      setRestoreCheckpoint: (root, restore) => read(invoke('workspace_set_restore_checkpoint', { root, restore })),
-      setLastSeen: (root, seen) => read(invoke('workspace_set_last_seen', { root, seen })),
       createHardware: (root, name, device, port) =>
         read(invoke('workspace_create_hardware', { root, name, device, port })),
       createUnsavedHardware: (device, port) => read(invoke('workspace_create_unsaved_hardware', { device, port })),
-      addEmulator: (root, firmware, runtime, dsp) =>
-        read(invoke('workspace_add_emulator', { root, firmware, runtime, dsp })),
-      clearResume: (root) => read(invoke('workspace_clear_resume', { root })),
-      refollow: (root) => read(invoke('workspace_refollow', { root })),
-      attach: (root, source, target) => read(invoke('workspace_attach', { root, source, target })),
+      addEmulator: async (root, firmware, runtime, dsp) =>
+        readWorkspaceEmulator(await invoke('workspace_add_emulator', { root, firmware, runtime, dsp })),
+      refollow: (root) => invoke('workspace_refollow', { root }),
+      attach: async (root, source, target) =>
+        readWorkspaceAttachment(await invoke('workspace_attach', { root, source, target })),
       readCapture: (root, path) => invoke('workspace_read_capture', { root, path }),
       openAttachment: (root, path) => invoke('workspace_open_attachment', { root, path }),
       revealFirmware: (root) => invoke('workspace_reveal_firmware', { root }),
+      saveRecovery: async (card, document) =>
+        readWorkspaceDocument(await invoke('workspace_save_recovery', { card, document })),
+      findRecovery: async (root, id) => {
+        const found = await invoke<(Omit<WorkspaceRecovery, 'document'> & { document: unknown }) | null>(
+          'workspace_find_recovery',
+          { root, id },
+        );
+        return found ? { ...found, document: readWorkspaceDocument(found.document) } : undefined;
+      },
+      restoreRecovery: async (root, id) =>
+        readWorkspaceDocument(await invoke('workspace_restore_recovery', { root, id })),
+      discardRecovery: (id) => invoke('workspace_discard_recovery', { id }),
     },
     symbols: createFirmwareSymbols(localStorageKeyValue(), {
       pick: (kind) => invoke<string | null>('symbols_pick', { kind }),

@@ -34,16 +34,8 @@ impl Hardware {
         &self.port
     }
 
-    pub(super) fn set_port(&mut self, port: String) {
-        self.port = port;
-    }
-
     #[cfg(test)]
     pub(crate) fn last_seen(&self) -> Option<&LastSeen> {
         self.last_seen.as_ref()
-    }
-
-    pub(super) fn set_last_seen(&mut self, seen: LastSeen) {
-        self.last_seen = Some(seen);
     }
 }
