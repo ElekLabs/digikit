@@ -29,7 +29,7 @@ import {
   type SynthSpec,
   type Want,
 } from '@digi/regression/runtime/synth.ts';
-import { needPool, type PoolEntry } from '@digi/dk-session';
+import { needPool, poolOf, type PoolEntry } from '@digi/dk-session';
 
 /**
  * Capacity of the runtime on the real memory map (docs/plans/capacity-isolation.md; ledger docs/plans/ledgers/debug-card-safe.md, sections capacity,
@@ -176,7 +176,7 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
         'the arena is in use but the block every load needs',
       ).toEqual([g.arenaFree - COLLECT_BLOCK, COLLECT_BLOCK - ARENA_HDR, g.arenaFree - COLLECT_BLOCK]);
       expect(
-        [needPool(got.cap, 'core.dsp_area').used, needPool(got.cap, 'machines.voice_rows').used],
+        [needPool(got.cap, 'core.dsp_area').used, poolOf(got.cap, 'machines.voice_rows')?.used ?? 0],
         'the refused DSP module left no range in the DSP area and no row',
       ).toEqual([0, 0]);
     },
