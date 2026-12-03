@@ -1,21 +1,24 @@
-//! Desktop dialog and controller adapters for workspace bundles.
+//! Desktop dialog and controller adapters for workspaces: the Tauri commands. Each is one step of a contract (docs/design/workspace-persistence.md):
+//! open and the read of a working document answer a document; `persist` and Save As answer what they wrote; the rest move blobs or keep
+//! a value in memory.
 use super::{
     add_emulator::add_emulator,
-    bundle::{
-        Create, Followed, OpenWorkspace, WorkingCard, attach, create, create_hardware, digest,
-        mount, open, read, refollow, save_document, save_resumable,
-    },
-    document::{
-        Attachment, Document, Emulator, LEGACY_MANIFEST, MANIFEST, TargetKind, asset, atomic,
-        problem,
-    },
-    dsp, recovery,
-    resume::{QUIT_PATIENCE, SAVE_PATIENCE},
+    attach::attach,
+    bundle::{Followed, OpenWorkspace, WorkingCard, digest, open, read, refollow},
+    create::{Create, create, create_hardware},
+    document::{Attachment, Document, Emulator, LEGACY_MANIFEST, MANIFEST, TargetKind, problem},
+    dsp,
+    location::Location,
+    mount::{Mounted, ResumePair, mount},
+    resume::QUIT_PATIENCE,
+    save::{Save, save},
+    save_as::{SaveAs, save_as},
     unsaved::{Unsaved, create_unsaved, create_unsaved_hardware},
+    working::{self, Places},
+    written::Written,
 };
 use crate::state_dirs::StateDirs;
-use digi_control::Handle;
-use digi_control::{cards::PRIVATE_CARD_MARKER, firmware::sha256_hex};
+use digi_control::{Handle, cards::PRIVATE_CARD_MARKER, firmware::sha256_hex};
 use serde_json::Value;
 use std::{fs, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Manager, State};
@@ -48,28 +51,63 @@ impl MountFailure {
 #[derive(Default)]
 pub(crate) struct Mounts(Mutex<Vec<TempDir>>);
 
-/// The mounted card of the unsaved slot, checkpointed when the app quits.
+/// The page's latest document and where it is (the folder or the slot), kept in memory for the quit: when the page cannot answer, the app
+/// writes this to the working folder. The page sends every new document.
 #[derive(Default)]
-pub(crate) struct Tracked(Mutex<Option<(PathBuf, PathBuf)>>);
+pub(crate) struct Tracked(Mutex<Option<(Document, PathBuf)>>);
 
 impl Tracked {
-    pub(crate) fn checkpoint(&self, host: &crate::Host) {
-        let Some((root, card)) = self.0.lock().ok().and_then(|t| t.clone()) else {
+    /// The quit with no answer from the page: the tracked document and the working card's overlay (no running state: nothing waits for a
+    /// pause) go to the working folder, or the slot, within the quit's deadline. A saved workspace whose document is as saved has nothing
+    /// to keep.
+    pub(crate) fn checkpoint(&self, host: &crate::Host, dirs: &StateDirs) {
+        let Some((document, root)) = self.0.lock().ok().and_then(|t| t.clone()) else {
             return;
         };
-        // the running state goes with the card, but the app waits for it only so long
-        if let Err(error) =
-            save_resumable(&host.handle, &root, Some(&card), "", Some(QUIT_PATIENCE))
-        {
-            eprintln!("workspace: could not checkpoint the unsaved workspace: {error}");
+        let run = || -> Result<(), String> {
+            let (workspaces, slot) = paths(dirs)?;
+            let places = Places::for_document(&workspaces, &slot, &root, &document)?;
+            if places.saved.root() != places.working.root()
+                && places
+                    .saved
+                    .read_document()
+                    .is_ok_and(|saved| working::same(&saved, &document))
+            {
+                return Ok(());
+            }
+            let card = host.handle.path().ok();
+            save(
+                &host.handle,
+                &workspaces,
+                &slot,
+                Save::quit(root, document, card)?,
+                Some(QUIT_PATIENCE),
+            )
+            .map(drop)
+        };
+        if let Err(error) = run() {
+            eprintln!("workspace: could not keep the workspace at quit: {error}");
         }
     }
 }
 
-fn slot_dir(dirs: &StateDirs) -> Result<PathBuf, String> {
+/// The app's workspaces folder and the unsaved slot in it (neither need exist yet, the folder is created).
+fn paths(dirs: &StateDirs) -> Result<(PathBuf, PathBuf), String> {
     let parent = dirs.workspaces();
     fs::create_dir_all(&parent).map_err(problem)?;
-    Ok(parent.canonicalize().map_err(problem)?.join("unsaved"))
+    let parent = parent.canonicalize().map_err(problem)?;
+    let slot = parent.join("unsaved");
+    Ok((parent, slot))
+}
+
+fn slot_dir(dirs: &StateDirs) -> Result<PathBuf, String> {
+    Ok(paths(dirs)?.1)
+}
+
+/// The saved and working places of the workspace in `root`.
+fn places(dirs: &StateDirs, root: &std::path::Path) -> Result<Places, String> {
+    let (workspaces, slot) = paths(dirs)?;
+    Places::of(&workspaces, &slot, root)
 }
 
 async fn run<T: Send + 'static>(
@@ -149,8 +187,14 @@ pub(crate) async fn workspace_pick(
     pick.map(|p| p.into_path().map_err(problem)).transpose()
 }
 
+/// Read a location: the document, and whether the workspace's working folder holds work the saved folder does not (the recovery offer).
+/// Nothing is written.
 #[tauri::command]
-pub(crate) async fn workspace_open(file: PathBuf) -> Result<OpenWorkspace, String> {
+pub(crate) async fn workspace_open(
+    dirs: State<'_, StateDirs>,
+    file: PathBuf,
+) -> Result<OpenWorkspace, String> {
+    let dirs = dirs.inner().clone();
     run(move || {
         let root = if file.is_dir() {
             &file
@@ -166,7 +210,10 @@ pub(crate) async fn workspace_open(file: PathBuf) -> Result<OpenWorkspace, Strin
                     .into(),
             );
         };
-        open(root)
+        let mut opened = open(root)?;
+        let places = places(&dirs, &opened.root)?;
+        opened.recovery = working::recovery(&places.working, &places.saved, &opened.document);
+        Ok(opened)
     })
     .await
 }
@@ -181,15 +228,18 @@ pub(crate) async fn workspace_create(
 }
 
 /// Mount the working card of the workspace in `root` for the page's `document` (its firmware pin, checkpoint and saved running state decide
-/// the card; it need not be saved). The answer holds the document with the firmware's place when it moved (Locate firmware); nothing is
+/// the card; it need not be saved). The answer holds the document with the firmware's place when it moved (Locate firmware), the card,
+/// and the snapshot pair to offer the boot (`firmware.load {resume_pair}`) when the document restores its running state. Nothing is
 /// written to the folder.
 #[tauri::command]
 pub(crate) async fn workspace_mount(
     app: AppHandle,
+    dirs: State<'_, StateDirs>,
     root: PathBuf,
     document: Value,
     firmware: Option<PathBuf>,
-) -> Result<(OpenWorkspace, PathBuf), MountFailure> {
+) -> Result<(OpenWorkspace, PathBuf, Option<ResumePair>), MountFailure> {
+    let dirs = dirs.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let root = root
             .canonicalize()
@@ -218,13 +268,17 @@ pub(crate) async fn workspace_mount(
                 .firmware_mut()
                 .set_path(moved);
         }
-        let (dir, image) = mount(&workspace).map_err(MountFailure::other)?;
+        let (workspaces, slot) = paths(&dirs).map_err(MountFailure::other)?;
+        let places = Places::for_document(&workspaces, &slot, &workspace.root, &workspace.document)
+            .map_err(MountFailure::other)?;
+        let Mounted { dir, image, pair } =
+            mount(&workspace, &places).map_err(MountFailure::other)?;
         app.state::<Mounts>()
             .0
             .lock()
             .map_err(|e| MountFailure::other(problem(e)))?
             .push(dir);
-        Ok((workspace, image))
+        Ok((workspace, image, pair))
     })
     .await
     .map_err(|e| MountFailure::other(problem(e)))?
@@ -252,18 +306,31 @@ pub(crate) async fn workspace_reveal_firmware(app: AppHandle, root: PathBuf) -> 
     app.opener().reveal_item_in_dir(file).map_err(problem)
 }
 
-/// Build the card of the emulator for the open workspace (a hardware workspace has none) into its folder and return the emulator section;
-/// the page puts it into its document.
+/// Build the card of the emulator for the open workspace (a hardware workspace has none) as a blob in its working folder and return the
+/// emulator section; the page puts it into its document, and Save copies the card into the folder.
 #[tauri::command]
 pub(crate) async fn workspace_add_emulator(
     host: State<'_, crate::Host>,
+    dirs: State<'_, StateDirs>,
     root: PathBuf,
     firmware: PathBuf,
     runtime: bool,
     dsp: bool,
 ) -> Result<Emulator, String> {
     let handle = host.handle.clone();
-    run(move || add_emulator(&handle, &root, firmware, runtime, dsp)).await
+    let dirs = dirs.inner().clone();
+    run(move || {
+        let places = places(&dirs, &root)?;
+        add_emulator(
+            &handle,
+            &places.saved,
+            &places.working,
+            firmware,
+            runtime,
+            dsp,
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -287,39 +354,57 @@ pub(crate) async fn workspace_release(
     .await
 }
 
-/// Save the page's document as the workspace in `root`: the card's checkpoint first (with `card`; with `resume` also the running state), then
-/// the document, atomically. The document is checked as a document read from a folder is. The answer is what was written: the card's
-/// fields (checkpoint, resume, image pin) are the save's.
+/// Persist the page's document: into the workspace folder (or the slot) or into its working folder (`target`), with a capture of the working
+/// card (`capture`: none, the overlay, or the overlay and the running state; a pause of one to three seconds, and a runtime that cannot be
+/// saved is saved as a card alone). The document is checked as a document read from a folder is. The answer is what was written: the
+/// emulator section with the card's own fields (checkpoint, running state, image pin).
 #[tauri::command]
-pub(crate) async fn workspace_save(
+pub(crate) async fn workspace_persist(
     host: State<'_, crate::Host>,
-    root: PathBuf,
-    card: Option<PathBuf>,
-    document: Value,
-    resume: Option<bool>,
-) -> Result<OpenWorkspace, String> {
+    dirs: State<'_, StateDirs>,
+    input: Save,
+) -> Result<Written, String> {
     let handle = host.handle.clone();
-    let bound = resume.unwrap_or(false).then_some(SAVE_PATIENCE);
+    let dirs = dirs.inner().clone();
     run(move || {
-        save_document(
-            &handle,
-            &root,
-            Document::from_value(document)?,
-            card.as_deref(),
-            bound,
-        )
+        let (workspaces, slot) = paths(&dirs)?;
+        save(&handle, &workspaces, &slot, input, None)
     })
     .await
 }
 
-/// Copy a DSP report folder into the workspace folder and return its name there (`dsp/<digest>`).
+/// Save As and the new workspace of a document: the page's document (under a new id) written as a new folder that must not exist. The blobs
+/// come from the capture, and from the workspace it copies (its working folder and its folder).
+#[tauri::command]
+pub(crate) async fn workspace_save_as(
+    host: State<'_, crate::Host>,
+    dirs: State<'_, StateDirs>,
+    input: SaveAs,
+) -> Result<Written, String> {
+    let handle = host.handle.clone();
+    let dirs = dirs.inner().clone();
+    run(move || {
+        let (workspaces, slot) = paths(&dirs)?;
+        save_as(&handle, &workspaces, &slot, input)
+    })
+    .await
+}
+
+/// Copy a DSP report folder into the workspace's working folder and return its name there (`dsp/<digest>`); Save copies it into the folder.
 #[tauri::command]
 pub(crate) async fn workspace_copy_dsp_report(
+    dirs: State<'_, StateDirs>,
     root: PathBuf,
     module: String,
     source: dsp::ReportSource,
 ) -> Result<String, String> {
-    run(move || dsp::copy(&root, &module, &source)).await
+    let dirs = dirs.inner().clone();
+    run(move || {
+        let working = places(&dirs, &root)?.working;
+        working.create()?;
+        dsp::copy(working.root(), &module, &source)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -334,30 +419,54 @@ pub(crate) async fn workspace_preserve(
             return Err("not a workspace mount".into());
         }
         let bytes = handle.read(&card)?.into_bytes();
-        atomic(dir, "overlay.bin", &bytes)?;
-        atomic(dir, PRIVATE_CARD_MARKER, b"used")
+        crate::workspace::blob::atomic(dir, "overlay.bin", &bytes)?;
+        crate::workspace::blob::atomic(dir, PRIVATE_CARD_MARKER, b"used")
     })
     .await
 }
 
+/// Copy a capture, WAV or audio report into the workspace's working folder and return its list entry for the page's document.
 #[tauri::command]
 pub(crate) async fn workspace_attach(
+    dirs: State<'_, StateDirs>,
     root: PathBuf,
     source: PathBuf,
     target: Option<TargetKind>,
 ) -> Result<Attachment, String> {
-    run(move || attach(root, source, target)).await
+    let dirs = dirs.inner().clone();
+    run(move || {
+        let working = places(&dirs, &root)?.working;
+        working.create()?;
+        attach(&working, source, target)
+    })
+    .await
+}
+
+/// A file of the workspace by its name in the document: the working folder has the newer ones, the saved folder the rest.
+fn asset_of(dirs: &StateDirs, root: &std::path::Path, path: &str) -> Result<PathBuf, String> {
+    let places = places(dirs, root)?;
+    let found = places.search().into_iter().find_map(|at| {
+        at.root()
+            .canonicalize()
+            .ok()
+            .and_then(|r| Location::new(r).asset(path).ok())
+    });
+    found.ok_or_else(|| format!("workspace asset is not a file inside the workspace: {path}"))
 }
 
 #[tauri::command]
-pub(crate) async fn workspace_read_capture(root: PathBuf, path: String) -> Result<String, String> {
+pub(crate) async fn workspace_read_capture(
+    dirs: State<'_, StateDirs>,
+    root: PathBuf,
+    path: String,
+) -> Result<String, String> {
+    let dirs = dirs.inner().clone();
     run(move || {
         // the document may hold the entry only in the page (not saved yet): the file's place and name decide
         if !path.starts_with("attachments/") || !path.ends_with(".capture.json") {
             return Err("not a capture attached to this workspace".into());
         }
-        let root = root.canonicalize().map_err(problem)?;
-        fs::read_to_string(asset(&root, &path)?).map_err(problem)
+        fs::read_to_string(asset_of(&dirs, &root, &path)?).map_err(problem)
     })
     .await
 }
@@ -365,10 +474,12 @@ pub(crate) async fn workspace_read_capture(root: PathBuf, path: String) -> Resul
 #[tauri::command]
 pub(crate) async fn workspace_open_attachment(
     app: AppHandle,
+    dirs: State<'_, StateDirs>,
     root: PathBuf,
     path: String,
 ) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
+    let dirs = dirs.inner().clone();
     let file = run(move || {
         if !path.starts_with("attachments/")
             || !(path.ends_with(".wav") || path.ends_with(".json"))
@@ -376,7 +487,7 @@ pub(crate) async fn workspace_open_attachment(
         {
             return Err("not an audio artifact attached to this workspace".into());
         }
-        asset(&root.canonicalize().map_err(problem)?, &path)
+        asset_of(&dirs, &root, &path)
     })
     .await?;
     app.opener()
@@ -412,13 +523,18 @@ pub(crate) async fn workspace_card_digest(
     run(move || digest(&handle, &card)).await
 }
 
+/// Keep the page's latest document and its location in memory for the quit (none: nothing is open). Nothing is written.
 #[tauri::command]
 pub(crate) async fn workspace_track(
     tracked: State<'_, Tracked>,
+    document: Option<Value>,
     root: Option<PathBuf>,
-    card: Option<PathBuf>,
 ) -> Result<(), String> {
-    *tracked.0.lock().map_err(problem)? = root.zip(card);
+    let held = match (document, root) {
+        (Some(document), Some(root)) => Some((Document::from_value(document)?, root)),
+        _ => None,
+    };
+    *tracked.0.lock().map_err(problem)? = held;
     Ok(())
 }
 
@@ -450,59 +566,24 @@ pub(crate) async fn workspace_refollow(root: PathBuf) -> Result<Followed, String
     run(move || refollow(&root)).await
 }
 
-fn recovery_dir(dirs: &StateDirs, id: &str) -> Result<PathBuf, String> {
-    recovery::folder(&dirs.workspaces(), id)
-}
-
-/// Write the recovery copy of the saved workspace `document` (and with `card`, the card's overlay as it is now). The saved folder is not
-/// touched.
+/// The working folder's document of the workspace `id` (the page takes it as its live document, marked changed).
 #[tauri::command]
-pub(crate) async fn workspace_save_recovery(
-    host: State<'_, crate::Host>,
+pub(crate) async fn workspace_read_working(
     dirs: State<'_, StateDirs>,
-    card: Option<PathBuf>,
-    document: Value,
-) -> Result<Document, String> {
-    let handle = host.handle.clone();
-    let dirs = dirs.inner().clone();
-    run(move || {
-        let document = Document::from_value(document)?;
-        let folder = recovery_dir(&dirs, document.id())?;
-        fs::create_dir_all(folder.join("card")).map_err(problem)?;
-        Ok(save_document(&handle, &folder, document, card.as_deref(), None)?.document)
-    })
-    .await
-}
-
-/// The recovery copy of the workspace `id` saved in `root`, if there is one.
-#[tauri::command]
-pub(crate) async fn workspace_find_recovery(
-    dirs: State<'_, StateDirs>,
-    root: PathBuf,
-    id: String,
-) -> Result<Option<recovery::Recovery>, String> {
-    let dirs = dirs.inner().clone();
-    run(move || Ok(recovery::find(&recovery_dir(&dirs, &id)?, &root))).await
-}
-
-/// Bring the recovery copy's card files into the workspace folder and return its document (the page takes it as its edits).
-#[tauri::command]
-pub(crate) async fn workspace_restore_recovery(
-    dirs: State<'_, StateDirs>,
-    root: PathBuf,
     id: String,
 ) -> Result<Document, String> {
     let dirs = dirs.inner().clone();
-    run(move || recovery::restore(&recovery_dir(&dirs, &id)?, &root)).await
+    run(move || Location::working(&paths(&dirs)?.0, &id)?.read_document()).await
 }
 
+/// Delete the working folder of the workspace `id` (none is not an error).
 #[tauri::command]
-pub(crate) async fn workspace_discard_recovery(
+pub(crate) async fn workspace_discard_working(
     dirs: State<'_, StateDirs>,
     id: String,
 ) -> Result<(), String> {
     let dirs = dirs.inner().clone();
-    run(move || recovery::discard(&recovery_dir(&dirs, &id)?)).await
+    run(move || working::discard(&Location::working(&paths(&dirs)?.0, &id)?)).await
 }
 
 #[cfg(test)]

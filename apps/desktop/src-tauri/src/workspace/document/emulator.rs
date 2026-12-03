@@ -115,6 +115,14 @@ impl Resume {
     pub(crate) fn token(&self) -> &str {
         &self.token
     }
+
+    pub(crate) fn main(&self) -> &str {
+        &self.main
+    }
+
+    pub(crate) fn core(&self) -> &str {
+        &self.core
+    }
 }
 
 fn yes() -> bool {
@@ -135,7 +143,7 @@ pub(crate) struct Emulator {
 }
 
 impl Emulator {
-    pub(super) fn new(firmware: Firmware, origin: Origin) -> Self {
+    pub(in crate::workspace) fn new(firmware: Firmware, origin: Origin) -> Self {
         Self {
             firmware,
             restore_checkpoint: true,
@@ -176,17 +184,12 @@ impl Emulator {
         &mut self.firmware
     }
 
-    #[cfg(test)]
     pub(crate) fn restore_checkpoint(&self) -> bool {
         self.restore_checkpoint
     }
 
     pub(crate) fn set_restore_checkpoint(&mut self, restore: bool) {
         self.restore_checkpoint = restore;
-    }
-
-    pub(crate) fn origin(&self) -> Origin {
-        self.card.origin
     }
 
     pub(crate) fn base_sha256(&self) -> Option<&str> {
@@ -205,7 +208,6 @@ impl Emulator {
         self.card.checkpoint = sha;
     }
 
-    #[cfg(test)]
     pub(crate) fn resume(&self) -> Option<&Resume> {
         self.resume.as_ref()
     }

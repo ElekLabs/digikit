@@ -52,21 +52,3 @@ fn unknown_fields_are_not_carried_through_a_parse_and_publish() {
         fixture["expect"]["full"]
     );
 }
-
-#[test]
-fn a_legacy_manifest_opens_and_the_next_save_moves_it_to_the_new_name() {
-    let fixture: Value = serde_json::from_str(FIXTURE).unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    fs::write(
-        dir.path().join(LEGACY_MANIFEST),
-        fixture["documents"]["v1"].to_string(),
-    )
-    .unwrap();
-    let root = dir.path().canonicalize().unwrap();
-    let doc = Document::open(&root).unwrap();
-    doc.publish(&root).unwrap();
-    assert!(!root.join(LEGACY_MANIFEST).exists());
-    let saved: Value = serde_json::from_slice(&fs::read(root.join(MANIFEST)).unwrap()).unwrap();
-    assert_eq!(saved["schema"], "dk.workspace/3");
-    assert_eq!(Document::open(&root).unwrap().name(), "Old");
-}

@@ -1,9 +1,12 @@
-//! Set up the emulator in a workspace that has none (a hardware workspace): the firmware is identified and a card is built beside the
-//! document. The emulator section comes back to the caller, who adds it to its document as an edit; the folder has the card, not the
-//! section, until the next save. A card built and not saved is an orphan: the next set-up replaces it.
+//! Set up the emulator in a workspace that has none (a hardware workspace): the firmware is identified and a card is built as a blob in
+//! the working folder (the slot for an unsaved one), under its identity. The emulator section comes back to the caller, who adds it to
+//! its document as an edit; the saved folder has the card only after the next Save. Nothing is deleted: a card built and not saved is
+//! swept by a later persist that does not name it.
 use super::{
-    bundle::{OpenWorkspace, WorkingCard, identify, read},
-    document::{BASE, Emulator, Firmware, Origin, problem},
+    blob::Blob,
+    bundle::{WorkingCard, identify},
+    document::{Emulator, Firmware, Origin, problem},
+    location::Location,
     unsaved::card_for,
 };
 use digi_control::cards::build_card;
@@ -12,57 +15,61 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Build the card of the emulator for the workspace in `root` and return its emulator section. The firmware must be for the workspace's
-/// device model. The card is built from the device's +Drive folder, else empty, as for a new unsaved workspace. A failure leaves the folder
-/// as it was.
+/// Build the card of the emulator for the workspace saved in `saved` into `into` and return its emulator section. The firmware must be
+/// for the workspace's device model. The card is built from the device's +Drive folder, else empty, as for a new unsaved workspace.
 pub(super) fn add_emulator(
     working: &impl WorkingCard,
-    root: &Path,
+    saved: &Location,
+    into: &Location,
     firmware: PathBuf,
     runtime: bool,
     dsp: bool,
 ) -> Result<Emulator, String> {
-    let workspace = read(root)?;
-    if workspace.document.emulator().is_ok() {
+    let document = saved.read_document()?;
+    if document.emulator().is_ok() {
         return Err("this workspace has an emulator already".into());
     }
     let (pin, device, bytes) = identify(firmware, runtime, dsp)?;
-    if device != workspace.document.device() {
+    if device != document.device() {
         return Err(format!(
             "this firmware is for {device}, but the workspace is for {}",
-            workspace.document.device()
+            document.device()
         ));
     }
     let empty = tempfile::tempdir().map_err(problem)?;
     let (source, origin) = card_for(working, &device, None, empty.path());
-    add_card(workspace, pin, origin, |base| {
+    add_card(into, pin, origin, |base| {
         build_card(&device, &bytes, &source, base, |_, _| {}).map(|info| info.identity)
     })
 }
 
-/// Give `workspace` the emulator section for `pin` and the card `build` writes to the base image path (it returns the card's identity).
-/// The section is returned; the folder's document is not written. A card folder the document does not know is an orphan and goes.
+/// The emulator section for `pin`, with the card `build` writes to the path it is given (it returns the card's identity) put into `into`
+/// under that identity. A card of that identity that is there already stays.
 fn add_card(
-    mut workspace: OpenWorkspace,
+    into: &Location,
     pin: Firmware,
     origin: Origin,
     build: impl FnOnce(&Path) -> Result<String, String>,
 ) -> Result<Emulator, String> {
-    let card_dir = workspace.root.join("card");
-    if card_dir.exists() {
-        fs::remove_dir_all(&card_dir).map_err(problem)?;
+    let dir = into.root().join("card").join("base");
+    fs::create_dir_all(&dir).map_err(problem)?;
+    let tmp = tempfile::Builder::new()
+        .prefix(".tmp")
+        .tempdir_in(&dir)
+        .map_err(problem)?;
+    let built = tmp.path().join("base.img");
+    let identity = build(&built)?;
+    let part = Blob::Base(identity.clone()).parts().remove(0);
+    let place = into.root().join(part);
+    if !place.exists() {
+        fs::File::open(&built)
+            .and_then(|f| f.sync_all())
+            .map_err(problem)?;
+        fs::rename(&built, &place).map_err(problem)?;
     }
-    fs::create_dir(&card_dir).map_err(problem)?;
-    let built = (|| {
-        let identity = build(&workspace.root.join(BASE))?;
-        let emulator = workspace.document.add_emulator(pin, origin)?;
-        emulator.set_base_sha256(Some(identity));
-        Ok(emulator.clone())
-    })();
-    if built.is_err() {
-        let _ = fs::remove_dir_all(&card_dir);
-    }
-    built
+    let mut emulator = Emulator::new(pin, origin);
+    emulator.set_base_sha256(Some(identity));
+    Ok(emulator)
 }
 
 #[cfg(test)]

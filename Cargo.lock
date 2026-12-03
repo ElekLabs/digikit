@@ -1137,6 +1137,7 @@ dependencies = [
  "elektron-native-boot",
  "emmc-card",
  "fixed-resample",
+ "flate2",
  "libc",
  "midir",
  "objc2",

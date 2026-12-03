@@ -4,14 +4,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     fmt, fs,
-    io::Write,
     path::{Component, Path, PathBuf},
 };
-use tempfile::NamedTempFile;
 
 use super::dsp::Dsp;
 
 mod attachment;
+mod blobs;
 mod emulator;
 mod hardware;
 mod legacy;
@@ -19,7 +18,7 @@ mod target;
 
 pub(crate) use attachment::Attachment;
 pub(crate) use emulator::{Emulator, Firmware, Origin, Resume};
-pub(crate) use hardware::{Hardware, LastSeen};
+pub(crate) use hardware::Hardware;
 pub(crate) use target::TargetKind;
 
 const SCHEMA: &str = "dk.workspace/3";
@@ -30,7 +29,6 @@ const WORKSPACE_V2: &str = "dk.workspace/2";
 pub(super) const MANIFEST: &str = "workspace.json";
 /// The manifest of a folder written before the rename; it moves to `MANIFEST` at the next save.
 pub(super) const LEGACY_MANIFEST: &str = "session.json";
-pub(super) const BASE: &str = "card/base.img";
 
 /// An operation that needs the emulator section, asked of a hardware-only workspace.
 #[derive(Debug, PartialEq, Eq)]
@@ -126,25 +124,13 @@ impl Document {
         )
     }
 
-    /// A copy of this document under a new id and name (the fork of a workspace without an emulator section).
-    pub(super) fn forked(&self, id: String, name: String) -> Self {
-        Self {
-            id,
-            name,
-            ..self.clone()
-        }
-    }
-
     pub(crate) fn id(&self) -> &str {
         &self.id
     }
 
+    #[cfg(test)]
     pub(crate) fn name(&self) -> &str {
         &self.name
-    }
-
-    pub(super) fn set_name(&mut self, name: String) {
-        self.name = name;
     }
 
     pub(crate) fn device(&self) -> &str {
@@ -169,30 +155,17 @@ impl Document {
         self.hardware.as_ref()
     }
 
+    #[cfg(test)]
     pub(crate) fn dsp(&self) -> Option<&Dsp> {
         self.dsp.as_ref()
     }
 
-    pub(super) fn set_dsp(&mut self, dsp: Option<Dsp>) {
-        self.dsp = dsp;
-    }
-
+    #[cfg(test)]
     pub(crate) fn attachments(&self) -> &[Attachment] {
         &self.attachments
     }
 
     /// Give a hardware-only workspace its emulator section (a firmware and a card still to come); the active target stays.
-    pub(super) fn add_emulator(
-        &mut self,
-        firmware: Firmware,
-        origin: Origin,
-    ) -> Result<&mut Emulator, String> {
-        if self.emulator.is_some() {
-            return Err("this workspace has an emulator already".into());
-        }
-        Ok(self.emulator.insert(Emulator::new(firmware, origin)))
-    }
-
     // The reads of the emulator section's fields; a hardware-only workspace has none of them.
 
     #[cfg(test)]
@@ -200,10 +173,12 @@ impl Document {
         self.emulator.as_ref().map(Emulator::firmware)
     }
 
+    #[cfg(test)]
     pub(crate) fn checkpoint(&self) -> Option<&str> {
         self.emulator.as_ref().and_then(Emulator::checkpoint)
     }
 
+    #[cfg(test)]
     pub(crate) fn base_sha256(&self) -> Option<&str> {
         self.emulator.as_ref().and_then(Emulator::base_sha256)
     }
@@ -252,26 +227,11 @@ impl Document {
         Ok(doc)
     }
 
-    pub(super) fn publish(&self, root: &Path) -> Result<(), String> {
+    /// The bytes `persist` commits as the document.
+    pub(super) fn bytes(&self) -> Result<Vec<u8>, String> {
         let mut bytes = serde_json::to_vec_pretty(self).map_err(problem)?;
         bytes.push(b'\n');
-        atomic(root, MANIFEST, &bytes)?;
-        // one manifest only: the legacy one is superseded
-        let _ = fs::remove_file(root.join(LEGACY_MANIFEST));
-        Ok(())
-    }
-
-    pub(super) fn overlay(&self, root: &Path) -> Result<Option<PathBuf>, String> {
-        self.checkpoint()
-            .map(|sha| {
-                let file = asset(root, &format!("card/{sha}.overlay"))?;
-                let bytes = fs::read(&file).map_err(problem)?;
-                if digi_control::firmware::sha256_hex(&bytes) != sha {
-                    return Err("saved card checkpoint failed its checksum".into());
-                }
-                Ok(file)
-            })
-            .transpose()
+        Ok(bytes)
     }
 }
 
@@ -289,18 +249,6 @@ pub(super) fn asset(root: &Path, relative: &str) -> Result<PathBuf, String> {
         ));
     }
     Ok(path)
-}
-
-pub(super) fn atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
-    let mut tmp = NamedTempFile::new_in(dir).map_err(problem)?;
-    tmp.write_all(bytes).map_err(problem)?;
-    tmp.as_file().sync_all().map_err(problem)?;
-    tmp.persist(dir.join(name)).map_err(problem)?;
-    #[cfg(unix)]
-    fs::File::open(dir)
-        .and_then(|f| f.sync_all())
-        .map_err(problem)?;
-    Ok(())
 }
 
 pub(super) fn problem(error: impl std::fmt::Display) -> String {

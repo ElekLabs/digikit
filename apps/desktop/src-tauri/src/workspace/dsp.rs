@@ -1,5 +1,5 @@
 //! Copy the report and its portable listening evidence into the workspace folder. The folder name goes into the document as an edit.
-use super::document::{atomic, problem};
+use super::{blob::atomic, document::problem};
 use crate::dsp_quality::parse_report;
 use digi_control::firmware::sha256_hex;
 use dsp_fixture::valid_module_id;
@@ -39,13 +39,6 @@ impl Dsp {
                 .report_folder
                 .as_ref()
                 .is_none_or(|folder| folder.strip_prefix("dsp/").is_some_and(hex_digest))
-    }
-
-    pub(super) fn selection(&self) -> Self {
-        Self {
-            module: self.module.clone(),
-            report_folder: None,
-        }
     }
 }
 
@@ -240,3 +233,6 @@ pub(super) fn copy(root: &Path, module: &str, source: &ReportSource) -> Result<S
     }
     copy_report(&root.canonicalize().map_err(problem)?, source, module)
 }
+
+#[cfg(test)]
+mod tests;

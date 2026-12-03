@@ -782,12 +782,11 @@ fn main() {
             workspace::workspace_mount,
             workspace_menu::workspace_set_actions_enabled,
             workspace::workspace_release,
-            workspace::workspace_save,
+            workspace::workspace_persist,
+            workspace::workspace_save_as,
             workspace::workspace_copy_dsp_report,
-            workspace::workspace_save_recovery,
-            workspace::workspace_find_recovery,
-            workspace::workspace_restore_recovery,
-            workspace::workspace_discard_recovery,
+            workspace::workspace_read_working,
+            workspace::workspace_discard_working,
             workspace::workspace_preserve,
             workspace::workspace_slot_root,
             workspace::workspace_create_unsaved,
@@ -896,7 +895,7 @@ fn main() {
             use tauri::Manager;
             // the unsaved workspace keeps its card for the next start, before the controller ends
             app.state::<workspace::Tracked>()
-                .checkpoint(&app.state::<Host>());
+                .checkpoint(&app.state::<Host>(), &app.state::<state_dirs::StateDirs>());
             app.state::<dsp_fixture::Fixtures>().shutdown();
             app.state::<dsp_capture::DspCapture>().shutdown();
             app.state::<remote_audio::RemoteAudio>().shutdown();

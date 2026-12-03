@@ -1,12 +1,17 @@
 //! What a workspace keeps of a checkpoint of the running pair, and when it is still good.
 use super::document::{Emulator, Resume};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
 
-/// What the controller's `checkpoint` answers for the pair it saved.
+/// What the controller's `checkpoint` answers for the pair it saved: the token, the MAIN and core it was saved on, and the store folder
+/// that holds the pair (the ColdFire snapshot and the DSP state, plain files).
 pub(super) struct ResumePoint {
     pub(super) token: String,
     pub(super) main: String,
     pub(super) core: String,
+    pub(super) dir: PathBuf,
 }
 
 /// Why a checkpoint of the running pair was not made. The save goes on with the card overlay alone either way.
@@ -69,12 +74,12 @@ impl Deadline {
 
 impl Emulator {
     /// The checkpoint of the running pair belongs to this document's card overlay now.
-    pub(super) fn keep_resume(&mut self, point: ResumePoint) {
+    pub(super) fn keep_resume(&mut self, token: String, main: String, core: String) {
         self.set_resume(Some(Resume::new(
             self.overlay_name(),
-            point.token,
-            point.main,
-            point.core,
+            token,
+            main,
+            core,
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_millis() as u64),

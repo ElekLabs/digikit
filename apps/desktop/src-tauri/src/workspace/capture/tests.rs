@@ -1,0 +1,263 @@
+//! The time a capture may take with a checkpoint: the quit has one deadline over the read, the checkpoint and stopping a late job, and a
+//! Save waits for a late checkpoint to be stopped so the card and the document agree.
+use super::*;
+use crate::workspace::{
+    bundle::tests::{Card, controller_checkpoint, document},
+    document::Document,
+    resume::Patience,
+    working_card::Controller,
+};
+use digi_control::{
+    cards::PRIVATE_CARD_MARKER,
+    proto::{RpcError, RpcResult, code},
+};
+use serde_json::{Value, json};
+use std::{
+    cell::RefCell,
+    time::{Duration, Instant},
+};
+
+/// A controller that answers from a script: `hang` methods wait out their limit and time out, as a controller that is busy would.
+#[derive(Default)]
+struct Scripted {
+    hang: &'static [&'static str],
+    fail: &'static [&'static str],
+    calls: RefCell<Vec<(String, Option<Duration>)>>,
+}
+
+impl Scripted {
+    fn limit_of(&self, method: &str) -> Option<Duration> {
+        self.calls
+            .borrow()
+            .iter()
+            .find(|(m, _)| m == method)
+            .and_then(|(_, limit)| *limit)
+    }
+}
+
+impl Controller for Scripted {
+    fn call_within(&self, method: &str, params: Value, limit: Option<Duration>) -> RpcResult {
+        self.calls.borrow_mut().push((method.into(), limit));
+        if self.hang.contains(&method) {
+            std::thread::sleep(limit.expect("a call that can hang is given a limit"));
+            return Err(RpcError::new(code::TIMEOUT, format!("{method} timed out")));
+        }
+        if self.fail.contains(&method) {
+            return Err(RpcError::new(code::GUEST_FAULT, format!("{method} failed")));
+        }
+        match method {
+            "card.overlay" => {
+                fs::write(params["path"].as_str().unwrap(), [1, 2, 3]).unwrap();
+                Ok(
+                    json!({"syx_sha256": "1".repeat(64), "base_sha256": "0".repeat(64), "dsp_enabled": true}),
+                )
+            }
+            "checkpoint" => {
+                Ok(json!({"resume": "t", "main": "m", "core": "c", "dir": "/no/such/store"}))
+            }
+            _ => Ok(json!({"cancelled": null})),
+        }
+    }
+}
+
+const QUIT: Patience = Patience {
+    total: Duration::from_secs(1),
+    reserve: Duration::from_millis(500),
+    grace: Duration::ZERO,
+};
+
+fn pin() -> Firmware {
+    document().emulator().unwrap().firmware().clone()
+}
+
+fn overlay_bytes(captured: &Capture) -> Vec<u8> {
+    fs::read(captured.overlay.as_ref().unwrap().file.path()).unwrap()
+}
+
+#[test]
+fn a_quit_with_a_hanging_checkpoint_and_a_hanging_cancel_ends_by_its_deadline_with_the_overlay_kept()
+ {
+    let card = Scripted {
+        hang: &["checkpoint", "job.cancel"],
+        ..Default::default()
+    };
+    let started = Instant::now();
+    let captured = capture(&card, Path::new("live"), Mode::Snapshot, &pin(), Some(QUIT))
+        .unwrap()
+        .unwrap();
+    assert!(
+        started.elapsed() < QUIT.total,
+        "the quit ends by its deadline, took {:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        overlay_bytes(&captured),
+        [1, 2, 3],
+        "the overlay read first is kept"
+    );
+    assert!(captured.snapshot.is_none());
+    assert!(
+        card.limit_of("job.cancel").unwrap() <= Duration::from_millis(50),
+        "at quit the late job is told to stop without waiting for it"
+    );
+}
+
+#[test]
+fn a_quit_bounds_the_read_of_the_card_by_the_same_deadline() {
+    let card = Scripted {
+        hang: &["card.overlay"],
+        ..Default::default()
+    };
+    let started = Instant::now();
+    assert!(capture(&card, Path::new("live"), Mode::Overlay, &pin(), Some(QUIT)).is_err());
+    assert!(started.elapsed() < QUIT.total);
+    assert!(
+        card.limit_of("card.overlay").unwrap() <= QUIT.total - QUIT.reserve,
+        "the read is given what the deadline has"
+    );
+    assert!(
+        !card.calls.borrow().iter().any(|(m, _)| m == "checkpoint"),
+        "no checkpoint is asked of a card that could not be read"
+    );
+}
+
+#[test]
+fn a_save_waits_for_a_late_checkpoint_to_be_stopped_and_the_card_stops_naming_it() {
+    let mount = tempfile::tempdir().unwrap();
+    // an earlier checkpoint names the card, and the late one rewrote the token meanwhile
+    fs::write(mount.path().join(RESUME_KEY), "late-token").unwrap();
+    let patience = Patience {
+        total: Duration::from_millis(200),
+        reserve: Duration::ZERO,
+        grace: Duration::from_secs(5),
+    };
+    let card = Scripted {
+        hang: &["checkpoint"],
+        ..Default::default()
+    };
+    let captured = capture(
+        &card,
+        &mount.path().join("card.img"),
+        Mode::Snapshot,
+        &pin(),
+        Some(patience),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(
+        card.limit_of("job.cancel").unwrap() > Duration::from_secs(4),
+        "a Save gives the stop the grace after the deadline"
+    );
+    assert!(
+        !mount.path().join(RESUME_KEY).exists(),
+        "the live card no longer names a checkpoint the document does not hold"
+    );
+    assert!(captured.snapshot.is_none());
+    assert_eq!(overlay_bytes(&captured), [1, 2, 3]);
+}
+
+#[test]
+fn a_failed_checkpoint_still_captures_the_overlay_and_leaves_the_card_as_it_is() {
+    let mount = tempfile::tempdir().unwrap();
+    fs::write(mount.path().join(RESUME_KEY), "earlier").unwrap();
+    let card = Scripted {
+        fail: &["checkpoint"],
+        ..Default::default()
+    };
+    let captured = capture(
+        &card,
+        &mount.path().join("card.img"),
+        Mode::Snapshot,
+        &pin(),
+        Some(QUIT),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(overlay_bytes(&captured), [1, 2, 3]);
+    assert!(captured.snapshot.is_none());
+    assert!(
+        mount.path().join(RESUME_KEY).exists(),
+        "an answer says the job ended: nothing wrote meanwhile"
+    );
+    assert!(card.calls.borrow().iter().all(|(m, _)| m != "job.cancel"));
+}
+
+#[test]
+fn the_overlay_is_the_one_the_checkpoint_wrote_and_the_pair_is_read_back_from_the_store() {
+    let mount = tempfile::tempdir().unwrap();
+    let store = tempfile::tempdir().unwrap();
+    let identity = RefCell::new(String::new());
+    let card = Card::new(&"1".repeat(64), &[9, 9]);
+    let (m, s) = (mount.path().to_path_buf(), store.path().to_path_buf());
+    *card.checkpoint.borrow_mut() = Some(Box::new(move |_| {
+        Ok(controller_checkpoint(
+            &m,
+            &s,
+            &[1, 2, 3],
+            (b"cf", b"dsp"),
+            &identity,
+        ))
+    }));
+    let captured = capture(
+        &card,
+        &mount.path().join("card.img"),
+        Mode::Snapshot,
+        &pin(),
+        Some(QUIT),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(overlay_bytes(&captured), [1, 2, 3]);
+    let pair = captured.snapshot.as_ref().unwrap();
+    assert_eq!(pair.token, "token-1");
+    let plain = tempfile::NamedTempFile::new().unwrap();
+    gzip::expand(pair.snap.path(), plain.path()).unwrap();
+    assert_eq!(fs::read(plain.path()).unwrap(), b"cf");
+    gzip::expand(pair.dsp.path(), plain.path()).unwrap();
+    assert_eq!(fs::read(plain.path()).unwrap(), b"dsp");
+    assert_eq!(
+        fs::read_to_string(mount.path().join(PRIVATE_CARD_MARKER)).unwrap(),
+        "used"
+    );
+}
+
+#[test]
+fn a_capture_of_the_same_overlay_leaves_the_running_state_belonging_to_the_card() {
+    let mount = tempfile::tempdir().unwrap();
+    let store = tempfile::tempdir().unwrap();
+    let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
+    let (m, s) = (mount.path().to_path_buf(), store.path().to_path_buf());
+    let identity = RefCell::new(String::new());
+    *card.checkpoint.borrow_mut() = Some(Box::new(move |_| {
+        Ok(controller_checkpoint(
+            &m,
+            &s,
+            &[1, 2, 3],
+            (b"cf", b"dsp"),
+            &identity,
+        ))
+    }));
+    let image = mount.path().join("card.img");
+    let mut doc: Document = document();
+    capture(&card, &image, Mode::Snapshot, &pin(), Some(QUIT))
+        .unwrap()
+        .unwrap()
+        .apply(&mut doc)
+        .unwrap();
+    assert!(doc.live_resume().is_some());
+    // an autosave of the same card: the overlay is the same blob, so the pair is still its own
+    capture(&card, &image, Mode::Overlay, &pin(), None)
+        .unwrap()
+        .unwrap()
+        .apply(&mut doc)
+        .unwrap();
+    assert!(doc.live_resume().is_some());
+    // the card moved on
+    card.write(&[7]);
+    capture(&card, &image, Mode::Overlay, &pin(), None)
+        .unwrap()
+        .unwrap()
+        .apply(&mut doc)
+        .unwrap();
+    assert!(doc.resume().is_some() && doc.live_resume().is_none());
+}

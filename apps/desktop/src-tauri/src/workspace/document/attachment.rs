@@ -31,6 +31,7 @@ impl Attachment {
         &self.path
     }
 
+    #[cfg(test)]
     pub(crate) fn kind(&self) -> &str {
         &self.kind
     }

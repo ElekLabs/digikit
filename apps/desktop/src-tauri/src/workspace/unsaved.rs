@@ -1,7 +1,8 @@
 //! The unsaved slot: the workspace every run starts in. A new one is built beside the old one and swapped in, so a build that fails
 //! leaves the old slot (and the app attached to it) as it was.
 use super::{
-    bundle::{Create, OpenWorkspace, WorkingCard, create, create_hardware, identify},
+    bundle::{OpenWorkspace, WorkingCard, identify},
+    create::{Create, create, create_hardware},
     document::{Origin, problem},
 };
 use serde::Deserialize;
@@ -71,10 +72,7 @@ pub(super) fn create_unsaved(
         let _ = fs::remove_dir_all(&staging);
     })?;
     swap(&staged.root, slot)?;
-    Ok(OpenWorkspace {
-        root: slot.to_path_buf(),
-        document: staged.document,
-    })
+    Ok(OpenWorkspace::new(slot.to_path_buf(), staged.document))
 }
 
 /// The slot of a hardware-only workspace: just the document. Built beside the old slot and swapped in like any other.
@@ -91,10 +89,7 @@ pub(super) fn create_unsaved_hardware(
         let _ = fs::remove_dir_all(&staging);
     })?;
     swap(&staged.root, slot)?;
-    Ok(OpenWorkspace {
-        root: slot.to_path_buf(),
-        document: staged.document,
-    })
+    Ok(OpenWorkspace::new(slot.to_path_buf(), staged.document))
 }
 
 /// Put `staged` in the place of `slot`; the old slot comes back when that fails.
