@@ -74,6 +74,17 @@ export function closePrompt(
   };
 }
 
+/** The question when the writes that run do not end in time: leave without them, keep waiting, or (Cancel) stay. */
+export function slowPrompt(action: LeaveAction): { message: string; leave: string; wait: string } {
+  const leave: Record<LeaveAction, string> = {
+    close: 'Close Anyway',
+    quit: 'Quit Anyway',
+    open: 'Leave Anyway',
+    replace: 'Leave Anyway',
+  };
+  return { message: 'Saving is taking too long.', leave: leave[action], wait: 'Keep Waiting' };
+}
+
 /** The user's answer to the question. */
 export type LeaveChoice = 'save' | 'discard' | 'cancel';
 

@@ -85,14 +85,27 @@ export function createTauriHost(): Host {
     workspaces: {
       onAction: (receive) => listen<string>('workbench-workspace-action', ({ payload }) => receive(payload)),
       setActionsEnabled: setWorkspaceActionsEnabled,
-      // the host holds the quit back until the page says (workspace/quit.rs): the acknowledgement first, then the decision
-      onQuitRequested: (decide) =>
-        listen('workbench-quit-requested', async () => {
+      // the host holds the quit back until the page says (workspace/quit.rs): the page resets it when it starts, then the acknowledgement,
+      // then the decision. A request that comes while the page decides is acknowledged and left to the decision that runs.
+      onQuitRequested: async (decide) => {
+        await invoke('workspace_quit_listen');
+        let deciding = false;
+        return listen('workbench-quit-requested', async () => {
           await invoke('workspace_quit_ack');
-          // a page that fails to decide must not trap the user: the host's own fallback keeps the tracked document
-          const quit = await decide().catch(() => true);
-          await invoke('workspace_quit', { confirm: quit });
-        }),
+          if (deciding) return;
+          deciding = true;
+          try {
+            // a page that fails to decide hands the request back: the host asks again at the next close, and its own fallback keeps
+            // the tracked document when the page does not answer
+            const quit = await decide();
+            await invoke('workspace_quit', { confirm: quit });
+          } catch {
+            await invoke('workspace_quit_cancel').catch(() => {});
+          } finally {
+            deciding = false;
+          }
+        });
+      },
       pick: (kind, name) => invoke('workspace_pick', { kind, name }),
       open: (file) => read(invoke('workspace_open', { file })),
       create: async (input) => {

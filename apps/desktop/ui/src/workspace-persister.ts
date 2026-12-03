@@ -45,6 +45,11 @@ export function createPersister(options: {
 }) {
   let running: Promise<boolean> | undefined;
   let waiting: PersistRequest | undefined;
+  /** An exclusive run holds `running`: a persist asked meanwhile answers when its own write is done, so it is kept here. */
+  let exclusiveRuns = false;
+  let held: ((ok: boolean) => void)[] = [];
+  /** The exclusive runs in line: one at a time. */
+  let exclusiveTail: Promise<unknown> = Promise.resolve();
 
   async function drain(first: PersistRequest): Promise<boolean> {
     let next: PersistRequest | undefined = first;
@@ -68,6 +73,29 @@ export function createPersister(options: {
     return ok;
   }
 
+  async function runExclusive<T>(work: () => Promise<T>): Promise<T> {
+    while (running) await running;
+    let release!: (ok: boolean) => void;
+    running = new Promise<boolean>((resolve) => (release = resolve));
+    exclusiveRuns = true;
+    waiting = undefined;
+    try {
+      return await work();
+    } finally {
+      const follow = waiting;
+      const askers = held;
+      exclusiveRuns = false;
+      running = undefined;
+      waiting = undefined;
+      held = [];
+      release(true);
+      if (follow) {
+        const done = self.persist(follow);
+        for (const resolve of askers) void done.then(resolve);
+      }
+    }
+  }
+
   const self = {
     /**
      * Persist the latest document. A persist that runs already takes this request as its one follow-up. The answer settles when the write
@@ -76,7 +104,8 @@ export function createPersister(options: {
     persist(request: PersistRequest): Promise<boolean> {
       if (running) {
         waiting = waiting ? mergeRequests(waiting, request) : request;
-        return running;
+        // under an exclusive run `running` ends before the follow-up has written: that answer is the follow-up's
+        return exclusiveRuns ? new Promise<boolean>((resolve) => held.push(resolve)) : running;
       }
       // `drain` first yields at its first `await`, after `running` is set
       const started = drain(request);
@@ -87,26 +116,26 @@ export function createPersister(options: {
      * Run `work` alone: after the persist that runs, and with the requests made meanwhile held back as one follow-up (Save As makes the copy
      * from the latest document, and no write of the old workspace lands after it).
      */
-    async exclusive<T>(work: () => Promise<T>): Promise<T> {
-      while (running) await running;
-      let release!: (ok: boolean) => void;
-      running = new Promise<boolean>((resolve) => (release = resolve));
-      waiting = undefined;
-      try {
-        return await work();
-      } finally {
-        const follow = waiting;
-        running = undefined;
-        waiting = undefined;
-        release(true);
-        if (follow) void self.persist(follow);
-      }
+    exclusive<T>(work: () => Promise<T>): Promise<T> {
+      const turn = exclusiveTail.then(() => runExclusive(work));
+      exclusiveTail = turn.catch(() => {});
+      return turn;
     },
     /** Whether a persist runs or waits. */
     busy: () => running !== undefined,
     /** Settles when nothing runs or waits (a Close waits for it). */
     async idle(): Promise<void> {
       while (running) await running;
+    },
+    /** `idle`, for at most `ms`: whether nothing runs or waits by then. The write itself is never stopped. */
+    async idleWithin(ms: number): Promise<boolean> {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), ms)));
+      try {
+        return await Promise.race([self.idle().then(() => true as const), late]);
+      } finally {
+        clearTimeout(timer);
+      }
     },
   };
   return self;

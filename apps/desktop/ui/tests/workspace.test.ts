@@ -11,6 +11,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createWorkspace } from '../src/workspace';
 import type { HardwareFacts, LeaveChoice } from '../src/workspace-decisions';
+import type { SlowChoice } from '../src/workspace-leave';
 import { createWorkspaces } from '../src/workspaces';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
@@ -108,6 +109,9 @@ function setup(
   const decide = vi
     .fn<(prompt: { message: string; save: string; discard: string }) => Promise<LeaveChoice>>()
     .mockResolvedValue(options.choice ?? ((options.confirm ?? true) ? 'discard' : 'cancel'));
+  const slow = vi
+    .fn<(prompt: { message: string; leave: string; wait: string }) => Promise<SlowChoice>>()
+    .mockResolvedValue('leave');
   const workspaces = createWorkspaces({ storage, host });
   const selectTarget = vi.fn(async () => {});
   const hardware = {
@@ -137,6 +141,7 @@ function setup(
       openCapture,
       confirm,
       decide,
+      slow,
       pickFirmware: vi.fn().mockResolvedValue('/firmware.syx'),
       blocked: options.blocked ?? (() => false),
       hardware,
@@ -155,6 +160,7 @@ function setup(
     openCapture,
     confirm,
     decide,
+    slow,
     storage,
     workspaces,
     selectTarget,
@@ -1076,4 +1082,83 @@ test("closing with changes asks; Save writes then closes, Cancel stays, and Don'
   expect(host.discardRecovery).toHaveBeenCalledExactlyOnceWith(saved.document.id);
   expect(host.save).toHaveBeenCalledOnce();
   expect(workspace.saved()).toBeUndefined();
+});
+
+test("Don't Save deletes the working folder only after the autosave write that runs has ended, and nothing writes it back", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const { workspace, host, decide, saved } = setup();
+  await workspace.open();
+  workspace.setName('Changed');
+  const order: string[] = [];
+  let finish!: () => void;
+  host.saveRecovery.mockImplementationOnce(
+    (_root, _card, doc) =>
+      new Promise((resolve) => {
+        order.push('write starts');
+        finish = () => {
+          order.push('write ends');
+          resolve(doc);
+        };
+      }),
+  );
+  host.discardRecovery.mockImplementation(async () => void order.push('discard'));
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(order).toEqual(['write starts']);
+  decide.mockResolvedValueOnce('discard');
+  const quitting = workspace.quit();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(order, 'the folder is not deleted under a write that runs').toEqual(['write starts']);
+  finish();
+  expect(await quitting).toBe(true);
+  expect(order).toEqual(['write starts', 'write ends', 'discard']);
+  workspace.setName('Late edit');
+  await vi.advanceTimersByTimeAsync(130_000);
+  expect(host.saveRecovery, 'the autosave is off once the changes are being dropped').toHaveBeenCalledOnce();
+  expect(host.discardRecovery).toHaveBeenCalledExactlyOnceWith(saved.document.id);
+});
+
+test('a write that takes more than 30 s asks before quit goes on: Keep Waiting waits again, Quit Anyway goes on, Cancel stays', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const { workspace, host, decide, slow } = setup();
+  await workspace.open();
+  workspace.setName('Changed');
+  host.saveRecovery.mockImplementationOnce(() => new Promise(() => {}));
+  await vi.advanceTimersByTimeAsync(4000);
+  decide.mockResolvedValue('discard');
+  slow.mockResolvedValueOnce('wait').mockResolvedValueOnce('cancel');
+  const quitting = workspace.quit();
+  await vi.advanceTimersByTimeAsync(29_999);
+  expect(slow).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(slow).toHaveBeenCalledExactlyOnceWith({
+    message: 'Saving is taking too long.',
+    leave: 'Quit Anyway',
+    wait: 'Keep Waiting',
+  });
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(slow, 'Keep Waiting asks again after the next 30 s').toHaveBeenCalledTimes(2);
+  expect(await quitting, 'Cancel stays').toBe(false);
+  expect(host.discardRecovery).not.toHaveBeenCalled();
+  slow.mockResolvedValueOnce('leave');
+  const again = workspace.quit();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(await again, 'Quit Anyway').toBe(true);
+});
+
+test('a Close with a write that takes too long names Close Anyway', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const { workspace, host, slow } = setup();
+  await workspace.open();
+  workspace.setName('Changed');
+  host.saveRecovery.mockImplementationOnce(() => new Promise(() => {}));
+  await vi.advanceTimersByTimeAsync(4000);
+  slow.mockResolvedValueOnce('cancel');
+  const closing = workspace.close();
+  await vi.advanceTimersByTimeAsync(30_000);
+  await closing;
+  expect(slow).toHaveBeenCalledWith(expect.objectContaining({ leave: 'Close Anyway' }));
+  expect(workspace.saved(), 'Cancel keeps the workspace open').toBeDefined();
 });

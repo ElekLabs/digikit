@@ -2,7 +2,9 @@
 //! or to quit the app (Cmd+Q on macOS, an `ExitRequested` with no code) is held back and sent to the page as an event. The page answers
 //! at once that it is handling it (`workspace_quit_ack`); then it may ask the user, save, and finally calls `workspace_quit` to quit or
 //! to stay. A page that does not acknowledge within the deadline is not there: the quit goes on, and the exit fallback
-//! (`Tracked::checkpoint`) keeps the tracked document.
+//! (`Tracked::checkpoint`) keeps the tracked document. The page cannot hold the quit forever: it resets the state when it starts
+//! (`workspace_quit_listen`, a reload forgets its question), a close or quit while it decides asks it again (it must acknowledge within
+//! the deadline or the fallback runs), and it hands the question back with `workspace_quit_cancel` when its decision fails.
 use std::{sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -31,7 +33,7 @@ pub(super) enum Request {
     Allow,
     /// Hold it back and send the page the event; the deadline for its acknowledgement starts (`id`).
     Ask(u64),
-    /// Hold it back: the page has been asked already.
+    /// Hold it back: the page has been asked and the deadline of its acknowledgement runs.
     Wait,
 }
 
@@ -55,13 +57,23 @@ impl Quit {
         };
         match state.0 {
             Phase::Approved => Request::Allow,
-            Phase::Asked { .. } => Request::Wait,
-            Phase::Idle => {
+            Phase::Asked { acked: false, .. } => Request::Wait,
+            // the page decides, or a page that reloaded forgot: ask again (it brings the question forward) and start a new deadline
+            Phase::Asked { acked: true, .. } | Phase::Idle => {
                 state.1 += 1;
                 let id = state.1;
                 state.0 = Phase::Asked { id, acked: false };
                 Request::Ask(id)
             }
+        }
+    }
+
+    /// The page started and listens: a question it was asked before is forgotten (a reload), so it is asked again by the next request.
+    pub(super) fn listen(&self) {
+        if let Ok(mut state) = self.state.lock()
+            && matches!(state.0, Phase::Asked { .. })
+        {
+            state.0 = Phase::Idle;
         }
     }
 
@@ -106,6 +118,11 @@ impl Quit {
             Request::Allow => true,
             Request::Wait => false,
             Request::Ask(id) => {
+                // a window behind others or minimized shows its question
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
                 if app.emit(EVENT, ()).is_err() {
                     self.answer(true);
                     return true;
@@ -128,6 +145,20 @@ impl Quit {
 #[tauri::command]
 pub(crate) async fn workspace_quit_ack(quit: State<'_, Quit>) -> Result<(), String> {
     quit.ack();
+    Ok(())
+}
+
+/// The page started: it listens for the quit request and knows of none that is open.
+#[tauri::command]
+pub(crate) async fn workspace_quit_listen(quit: State<'_, Quit>) -> Result<(), String> {
+    quit.listen();
+    Ok(())
+}
+
+/// The page cannot decide (its decision failed) or the user stays: the request is over.
+#[tauri::command]
+pub(crate) async fn workspace_quit_cancel(quit: State<'_, Quit>) -> Result<(), String> {
+    quit.answer(false);
     Ok(())
 }
 

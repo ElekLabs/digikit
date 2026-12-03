@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal, getOwner, on, onCleanup, untrack } from 'solid-js';
+import { batch, createEffect, createSignal, untrack } from 'solid-js';
 import type {
   DspReportSource,
   SavedWorkspace,
@@ -12,7 +12,9 @@ import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { WorkspaceBoot } from './emulator/firmware';
 import { startupPlan } from './startup-plan';
 import { resumeFacts } from './emulator/resume';
-import { createAutosave } from './workspace-autosave';
+import { createAutosaver } from './workspace-autosaver';
+import { createLeave, type SlowChoice } from './workspace-leave';
+import { createWorkspaceTarget } from './workspace-target';
 import { createWorkspaceDocument } from './workspace-document';
 import {
   withAttachment,
@@ -21,7 +23,6 @@ import {
   withEmulator,
   withFirmwarePath,
   withFollow,
-  withLastSeen,
   withName,
   withRestoreCheckpoint,
   withRuntime,
@@ -35,17 +36,12 @@ import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
 import { JobBusyError, type JobHandle, type JobLogger, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
 import { startFailure, type WorkspaceFailure } from './workspace-failure';
 import {
-  closePrompt,
   lastSeenText,
-  lastSeenWrite,
-  leaveVerdict,
-  modelWarning,
   recoveryOffer,
   saveScope,
   type LeaveAction,
   type LeaveChoice,
   targetKindOf,
-  targetWrite,
   type HardwareFacts,
 } from './workspace-decisions';
 
@@ -90,6 +86,8 @@ export function createWorkspace(options: {
   confirm(message: string, action: string): Promise<boolean>;
   /** The question of leaving a workspace with changes: Save, Don't Save or Cancel. */
   decide(prompt: { message: string; save: string; discard: string }): Promise<LeaveChoice>;
+  /** The question of a write that takes too long to end: leave without it, keep waiting, or Cancel. */
+  slow(prompt: { message: string; leave: string; wait: string }): Promise<SlowChoice>;
   blocked(): boolean;
   openCapture(file: Pick<File, 'name' | 'text'>): Promise<void>;
   clearCapture(): void;
@@ -131,11 +129,6 @@ export function createWorkspace(options: {
 
   /** The card being started: the checkpoint of its first boot (the defaults) is written before it is the workspace's card. */
   let booting: string | undefined;
-  /** What the last working-folder write had: the same document and card need no second one. */
-  /** The document a write to the folder last made current: not an edit. */
-  let settled: WorkspaceDocument | undefined;
-  let copied: { doc: WorkspaceDocument | undefined; digest: string | undefined } | undefined;
-
   /** One write of the latest document, as the request says (the Persister runs it as a job). */
   async function write(request: PersistRequest, job: JobHandle) {
     const root = document.root();
@@ -150,8 +143,7 @@ export function createWorkspace(options: {
     const next = await (request.capture === 'snapshot' && mount
       ? host.save(root, mount, sent, { resume: true })
       : host.save(root, mount, sent));
-    copied = undefined;
-    settled = next.document;
+    autosaver.saved(next.document);
     workspaces.note(next);
     if (mount && next.document.emulator) firmware.updateWorkspaceBuild(next.document.emulator.firmware.imageSha256);
     document.markSaved(next, sent);
@@ -219,27 +211,20 @@ export function createWorkspace(options: {
     if (!(await persister.persist({ target: 'folder', capture, quiet: true, background: false })))
       throw new Error('The unsaved workspace could not be kept.');
   }
-  /** Delete the working folder: the unsaved changes the user chose not to keep. */
-  async function discardWorking() {
-    const id = document.current()?.id;
-    if (id) await host.discardRecovery(id).catch(logFailure('Deleting the recovery copy'));
-  }
-  /**
-   * Leaving the open workspace (Close, Open, New, Quit): asks Save, Don't Save or Cancel when it has changes or a live card. Save leaves only when
-   * it worked; Don't Save deletes the working folder.
-   */
-  async function mayLeave(action: LeaveAction): Promise<boolean> {
-    const prompt = closePrompt(
-      { mounted: !!card(), slot: isSlot(), changed: document.changed(), name: name() },
-      action,
-    );
-    if (!prompt) return true;
-    const choice = await options.decide(prompt);
-    const saved = choice === 'save' && (await persister.persist(saveRequest(false)));
-    const verdict = leaveVerdict(choice, saved);
-    if (verdict.discardWorking) await discardWorking();
-    return verdict.leave;
-  }
+  const leave = createLeave({
+    persister,
+    document,
+    card,
+    isSlot,
+    name,
+    saveRequest,
+    checkpointSlot,
+    decide: options.decide,
+    slow: options.slow,
+    discardWorking: (id) => host.discardRecovery(id).catch(logFailure('Deleting the recovery copy')),
+    logFailure: (text) => logFailure(text),
+  });
+  const { mayLeave } = leave;
   /** A new firmware replaces the unsaved slot: ask first when its card changed since its last checkpoint. */
   async function mayReplace() {
     if (card() && isSlot()) {
@@ -254,6 +239,7 @@ export function createWorkspace(options: {
   function accept(workspace: SavedWorkspace, switched = false) {
     batch(() => {
       document.open(workspace);
+      leave.resume();
       if (switched) setDspWorkspace(workspace);
       setRecovered(undefined);
       setColdNote(undefined);
@@ -457,7 +443,6 @@ export function createWorkspace(options: {
   async function closeWorkspace(action: LeaveAction, after: () => void) {
     await life.run('close', async () => {
       if (!(await mayLeave(action))) return false;
-      await persister.idle();
       let closed = false;
       await run('Closing workspace', async () => {
         await checkpointSlot(true);
@@ -559,78 +544,19 @@ export function createWorkspace(options: {
     return started;
   }
 
-  // The target the user selects while a workspace is open is the workspace's. A change the workspace makes itself (starting the emulator,
-  // opening a device workspace) is the document's already.
-  let moving = 0;
-  async function moveTarget(change: () => Promise<void>) {
-    moving++;
-    try {
-      await change();
-    } finally {
-      moving--;
-    }
-  }
-  createEffect(
-    on(
-      () => [options.target.current(), options.target.device()] as const,
-      ([target, deviceId]) => {
-        const doc = untrack(document.current);
-        if (!doc || moving > 0) return;
-        const write = targetWrite(doc, target, deviceId);
-        if (write) document.edit((current) => withTarget(current, write.kind, write.port));
-      },
-      { defer: true },
-    ),
-  );
-  // A device connects while a workspace of its model is open: the document keeps what it shows (OS, runtime, image id). It is a fact, not an
-  // edit: it does not mark the workspace changed and is written with the next save. Another model writes nothing; the Target menu says so
-  // (`warning`).
-  let reading = 0;
-  const root = createMemo(() => document.root());
-  createEffect(
-    on(
-      () => [options.target.current(), options.target.device(), root()] as const,
-      async ([target, deviceId, root]) => {
-        const attempt = ++reading;
-        if (!root || target.kind !== 'midi' || !deviceId) return;
-        if (modelWarning(untrack(document.current), deviceId)) return;
-        const facts = await options.hardware.read().catch(() => undefined);
-        const doc = untrack(document.current);
-        if (!facts || attempt !== reading || untrack(document.root) !== root || !doc) return;
-        const seen = lastSeenWrite(doc, facts, new Date());
-        if (seen) document.edit((current) => withLastSeen(current, seen));
-      },
-      { defer: true },
-    ),
-  );
-  // A few seconds after an edit and on a slow tick, the workspace is written where a crash loses little: the unsaved workspace to its slot, a
-  // saved one to its working folder (its recovery copy; the saved folder changes only at Save). Not while a job holds the emulator.
-  const stopAutosave = createAutosave({
-    ready: () => !disabled() && life.isOpen(),
-    edited: document.current,
-    save: async (why) => {
-      // what a Save or a slot write just made the document is not an edit
-      if (why === 'edit' && document.current() === settled) return;
-      const slot = isSlot();
-      const digest = await cardChange();
-      if (!document.changed() && !digest) return;
-      const doc = document.current();
-      const last = copied;
-      if (!slot && last !== undefined && last.doc === doc && last.digest === digest) return;
-      const done = await persister.persist({
-        target: slot ? 'folder' : 'working',
-        capture: card() ? 'overlay' : 'none',
-        quiet: true,
-        background: true,
-      });
-      copied = done && !slot ? { doc, digest } : undefined;
-    },
+  const autosaver = createAutosaver({
+    ready: () => !disabled() && life.isOpen() && !leave.leaving(),
+    persister,
+    document,
+    isSlot,
+    card,
+    cardChange,
   });
-  if (getOwner()) onCleanup(stopAutosave);
-
-  const warning = createMemo(() =>
-    options.target.current().kind === 'midi' ? modelWarning(document.current(), options.target.device()) : undefined,
-  );
+  const { moveTarget, warning } = createWorkspaceTarget({
+    target: options.target,
+    document,
+    hardware: options.hardware,
+  });
 
   const api = {
     saved,
@@ -645,20 +571,8 @@ export function createWorkspace(options: {
     draft,
     /** The document has changes the folder does not have (a changed card is asked separately). What a device showed is not one. */
     edited,
-    /**
-     * The app is asked to close or quit: whether it may now. The unsaved workspace is persisted to the slot with its running state, with no
-     * question; a saved workspace with changes or a live card asks Save, Don't Save or Cancel (Don't Save deletes the working folder).
-     */
-    quit: async (): Promise<boolean> => {
-      await persister.idle();
-      if (!document.root()) return true;
-      if (isSlot()) {
-        // a slot that cannot be written is kept by the host's own fallback at quit
-        await checkpointSlot(true).catch(logFailure('Saving the unsaved workspace failed'));
-        return true;
-      }
-      return mayLeave('quit');
-    },
+    /** The app is asked to close or quit: whether it may now (`workspace-leave.ts`). */
+    quit: leave.quit,
     /** The work found in the working folder when the workspace was opened, if it is worth offering (the notice strip offers it). */
     recovered,
     /** Why the workspace just started cold, if that is worth a line (the notice strip shows it). */

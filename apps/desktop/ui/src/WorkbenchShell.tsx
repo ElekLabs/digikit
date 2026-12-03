@@ -53,6 +53,7 @@ import { createWorkspace } from './workspace';
 import { createWorkspaces } from './workspaces';
 import { createWorkspaceConfirm } from './workspace-confirm';
 import type { LeaveChoice } from './workspace-decisions';
+import type { SlowChoice } from './workspace-leave';
 import WorkspaceConfirm from './WorkspaceConfirm';
 import { connectionView } from '@digi/workbench-core/transfer/connection-core.ts';
 import { sameTarget, targetLabel } from '@digi/workbench-core/transfer/target.ts';
@@ -552,6 +553,15 @@ export default function WorkbenchShell(
           [
             { label: prompt.save, value: 'save' },
             { label: prompt.discard, value: 'discard', danger: true },
+          ],
+          'cancel',
+        ),
+      slow: (prompt) =>
+        workspaceConfirm.choose<SlowChoice>(
+          prompt.message,
+          [
+            { label: prompt.leave, value: 'leave', danger: true },
+            { label: prompt.wait, value: 'wait' },
           ],
           'cancel',
         ),

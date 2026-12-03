@@ -1,5 +1,5 @@
 import type { JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
   createPersister,
   mergeRequests,
@@ -125,4 +125,75 @@ test('a write to the folder covers one to the working folder, the larger capture
   expect(persistLabel(request({ target: 'working' }))).toBe('Autosaving workspace');
   expect(persistLabel(request())).toBe('Saving workspace');
   expect(persistLabel(request({ capture: 'overlay' }))).toBe('Saving checkpoint');
+});
+
+test('a persist asked during an exclusive run answers when its own write is done, and a failed one answers false', async () => {
+  const { persister, writes } = setup();
+  let release!: () => void;
+  const exclusive = persister.exclusive(() => new Promise<void>((resolve) => (release = resolve)));
+  await settle();
+  const asked = persister.persist(request({ capture: 'overlay' }));
+  let answer: boolean | undefined;
+  void asked.then((ok) => (answer = ok));
+  release();
+  await exclusive;
+  await settle();
+  expect(writes, 'the follow-up writes after the exclusive run').toHaveLength(1);
+  expect(answer, 'nothing was written yet').toBeUndefined();
+  writes[0]!.fail(new Error('disk'));
+  expect(await asked).toBe(false);
+});
+
+test('exclusive runs go one at a time, in the order asked', async () => {
+  const { persister } = setup();
+  const order: string[] = [];
+  const releases: (() => void)[] = [];
+  const run = (name: string) =>
+    persister.exclusive(async () => {
+      order.push(`${name} start`);
+      await new Promise<void>((resolve) => releases.push(resolve));
+      order.push(`${name} end`);
+    });
+  const first = run('a');
+  const second = run('b');
+  await settle();
+  expect(order).toEqual(['a start']);
+  releases[0]!();
+  await first;
+  await settle();
+  expect(order).toEqual(['a start', 'a end', 'b start']);
+  releases[1]!();
+  await second;
+  expect(order.at(-1)).toBe('b end');
+});
+
+test('a failed exclusive run does not stop the next one', async () => {
+  const { persister } = setup();
+  await expect(persister.exclusive(() => Promise.reject(new Error('copy')))).rejects.toThrow('copy');
+  expect(await persister.exclusive(async () => 'ok')).toBe('ok');
+});
+
+test('idleWithin answers true when the persist ends in time and false after the limit, and never stops the write', async () => {
+  vi.useFakeTimers();
+  try {
+    const { persister, writes } = setup();
+    expect(await persister.idleWithin(1000), 'nothing runs').toBe(true);
+    const asked = persister.persist(request());
+    await vi.advanceTimersByTimeAsync(0);
+    const waited = persister.idleWithin(30_000);
+    await vi.advanceTimersByTimeAsync(29_999);
+    writes[0]!.finish();
+    expect(await waited).toBe(true);
+    await asked;
+    void persister.persist(request());
+    await vi.advanceTimersByTimeAsync(0);
+    const slow = persister.idleWithin(30_000);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await slow).toBe(false);
+    expect(persister.busy(), 'the write goes on').toBe(true);
+    writes[1]!.finish();
+    await persister.idle();
+  } finally {
+    vi.useRealTimers();
+  }
 });
