@@ -73,8 +73,7 @@ function setup(
     attach: vi
       .fn<WorkspaceHost['attach']>()
       .mockResolvedValue({ name: 'take.wav', kind: 'audio', path: 'attachments/take.wav' }),
-    saveRecovery: vi.fn<WorkspaceHost['saveRecovery']>().mockImplementation(async (_card, doc) => doc),
-    findRecovery: vi.fn<WorkspaceHost['findRecovery']>().mockResolvedValue(undefined),
+    saveRecovery: vi.fn<WorkspaceHost['saveRecovery']>().mockImplementation(async (_root, _card, doc) => doc),
     restoreRecovery: vi.fn<WorkspaceHost['restoreRecovery']>().mockResolvedValue(saved.document),
     discardRecovery: vi.fn<WorkspaceHost['discardRecovery']>().mockResolvedValue(undefined),
     readCapture: vi.fn<WorkspaceHost['readCapture']>().mockResolvedValue('{}'),
@@ -252,7 +251,7 @@ const slot = (checkpoint: string | null = null) => {
   return { ...doc, document: { ...doc.document, emulator: { ...emulator, card: { ...emulator.card, checkpoint } } } };
 };
 
-test('a firmware makes a new unsaved workspace: a fresh card is mounted as fresh and the host tracks it for quit', async () => {
+test('a firmware makes a new unsaved workspace: a fresh card is mounted as fresh and the host tracks its document for quit', async () => {
   const { workspace, host, firmware } = setup({ loaded: false });
   await workspace.startup({ syx: '/fw.syx', card: '/card.img', runtime: false }, false);
   expect(host.createUnsaved).toHaveBeenCalledWith({
@@ -263,7 +262,10 @@ test('a firmware makes a new unsaved workspace: a fresh card is mounted as fresh
   });
   const pin = firmware.bootWorkspace.mock.calls[0]![0];
   expect(pin).toMatchObject({ card: '/private/card.img', fresh: true });
-  expect(host.track).toHaveBeenLastCalledWith('/state/unsaved', '/private/card.img');
+  expect(host.track).toHaveBeenLastCalledWith(
+    expect.objectContaining({ name: 'Untitled Workspace' }),
+    '/state/unsaved',
+  );
 });
 
 test('the checkpoint after the defaults saves the card and the workspace keeps the saved document', async () => {
@@ -280,7 +282,7 @@ test('the checkpoint after the defaults saves the card and the workspace keeps t
   await workspace.newFromFirmware({ path: '/fw.syx' });
   expect(host.save).toHaveBeenCalledWith('/state/unsaved', '/private/card.img', created.document);
   expect(workspace.saved()).toBe(checkpointed);
-  expect(host.track).toHaveBeenLastCalledWith('/state/unsaved', '/private/card.img');
+  expect(host.track).toHaveBeenLastCalledWith(checkpointed.document, '/state/unsaved');
 });
 
 test('a used card is mounted as not fresh', async () => {
@@ -393,7 +395,7 @@ test('the unsaved workspace follows its firmware file and a saved one pins it', 
   host.create.mockResolvedValueOnce(document('/workspaces/copy', 'Copy'));
   await workspace.saveAs();
   expect(firmware.setWorkspaceFollow).toHaveBeenCalledWith(undefined);
-  expect(host.track).toHaveBeenLastCalledWith(null, null);
+  expect(host.track).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Copy' }), '/workspaces/copy');
 });
 
 test('the unsaved workspace is checkpointed every two minutes when its card changed, and not while a job holds the emulator', async () => {
@@ -429,7 +431,7 @@ test('a saved workspace is not autosaved: its changed card is copied to the reco
   await workspace.start();
   host.digest.mockResolvedValue('d2');
   await vi.advanceTimersByTimeAsync(120_000);
-  expect(host.saveRecovery).toHaveBeenCalledExactlyOnceWith('/private/card.img', saved.document);
+  expect(host.saveRecovery).toHaveBeenCalledExactlyOnceWith(saved.root, '/private/card.img', saved.document);
   await vi.advanceTimersByTimeAsync(480_000);
   expect(host.saveRecovery).toHaveBeenCalledOnce(); // the card is as it was at the copy
   expect(host.save).not.toHaveBeenCalled();
@@ -881,11 +883,11 @@ function recoveryOf(saved: SavedWorkspace, overrides: { recoveredMs?: number; sa
 test('a recovery copy newer than the saved workspace is offered on open; Restore makes it the current document, still to be saved', async () => {
   const { workspace, host, saved } = setup();
   const found = recoveryOf(saved);
-  host.findRecovery.mockResolvedValue(found);
+  host.open.mockResolvedValue({ ...saved, recovery: { recoveredMs: found.recoveredMs, savedMs: found.savedMs } });
   host.restoreRecovery.mockResolvedValue(found.document);
   await workspace.open();
-  expect(host.findRecovery).toHaveBeenCalledWith(saved.root, saved.document.id);
-  expect(workspace.recovered()).toBe(found);
+  expect(host.restoreRecovery).toHaveBeenCalledWith(saved.root, saved.document.id);
+  expect(workspace.recovered()).toEqual(found);
   expect(workspace.edited()).toBe(false);
   await workspace.restoreRecovery();
   expect(host.restoreRecovery).toHaveBeenCalledWith(saved.root, saved.document.id);
@@ -897,7 +899,9 @@ test('a recovery copy newer than the saved workspace is offered on open; Restore
 
 test('Discard of the offer deletes the recovery copy; a copy older than the saved workspace, or equal to it, is deleted unasked', async () => {
   const { workspace, host, saved } = setup();
-  host.findRecovery.mockResolvedValue(recoveryOf(saved));
+  const offer = recoveryOf(saved);
+  host.open.mockResolvedValue({ ...saved, recovery: { recoveredMs: offer.recoveredMs, savedMs: offer.savedMs } });
+  host.restoreRecovery.mockResolvedValue(offer.document);
   await workspace.open();
   await workspace.discardRecovery();
   expect(host.discardRecovery).toHaveBeenCalledExactlyOnceWith(saved.document.id);
@@ -905,7 +909,11 @@ test('Discard of the offer deletes the recovery copy; a copy older than the save
 
   for (const stale of [recoveryOf(saved, { recoveredMs: 500 }), { ...recoveryOf(saved), document: saved.document }]) {
     const next = setup();
-    next.host.findRecovery.mockResolvedValue(stale);
+    next.host.open.mockResolvedValue({
+      ...saved,
+      recovery: { recoveredMs: stale.recoveredMs, savedMs: stale.savedMs },
+    });
+    next.host.restoreRecovery.mockResolvedValue(stale.document);
     await next.workspace.open();
     expect(next.workspace.recovered()).toBeUndefined();
     expect(next.host.discardRecovery).toHaveBeenCalledExactlyOnceWith(saved.document.id);
@@ -923,7 +931,11 @@ test('a saved workspace copies its edits to the recovery copy a few seconds afte
   await vi.advanceTimersByTimeAsync(3000);
   expect(host.saveRecovery).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(1000);
-  expect(host.saveRecovery).toHaveBeenCalledExactlyOnceWith(undefined, expect.objectContaining({ name: 'Two' }));
+  expect(host.saveRecovery).toHaveBeenCalledExactlyOnceWith(
+    saved.root,
+    undefined,
+    expect.objectContaining({ name: 'Two' }),
+  );
   expect(host.save, 'the folder is written only by Save').not.toHaveBeenCalled();
 
   await workspace.save();
@@ -948,5 +960,5 @@ test('the unsaved slot keeps no recovery copy: it is its own', async () => {
   workspace.setName('Slot edit');
   await vi.advanceTimersByTimeAsync(10_000);
   expect(host.saveRecovery).not.toHaveBeenCalled();
-  expect(host.findRecovery).not.toHaveBeenCalled();
+  expect(host.restoreRecovery).not.toHaveBeenCalled();
 });

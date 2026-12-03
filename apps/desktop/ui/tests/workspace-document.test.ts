@@ -1,4 +1,10 @@
-import { emulatorOf, NoEmulatorError, readWorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
+import {
+  emulatorOf,
+  forkedDocument,
+  NoEmulatorError,
+  readWorkspaceDocument,
+  withWritten,
+} from '@digi/workbench-core/host/workspace.ts';
 import { expect, test } from 'vitest';
 import fixture from './fixtures/workspace-documents.json';
 
@@ -36,4 +42,36 @@ test('a target without its section is refused', () => {
 
 test('the emulator section of a hardware-only workspace is a typed error', () => {
   expect(() => emulatorOf(readWorkspaceDocument(fixture.documents.hardwareOnly))).toThrow(NoEmulatorError);
+});
+
+test('Save As copies the card, so nothing resumes on the copy and the original keeps its captures and report', () => {
+  const doc = readWorkspaceDocument({
+    ...fixture.documents.full,
+    attachments: [{ name: 'take', kind: 'audio', path: `attachments/${'a'.repeat(64)}.wav` }],
+    dsp: { module: 'some/fx', reportFolder: `dsp/${'b'.repeat(64)}` },
+  });
+  const copy = forkedDocument(doc, 'new-id', 'Copy');
+  expect([copy.id, copy.name]).toEqual(['new-id', 'Copy']);
+  expect(copy.emulator?.resume).toBeUndefined();
+  expect(copy.emulator?.card).toEqual(doc.emulator?.card);
+  expect(copy.attachments).toEqual([]);
+  expect(copy.dsp).toEqual({ module: 'some/fx' });
+});
+
+test('Save As of a workspace without an emulator keeps its attachments and report with it', () => {
+  const doc = readWorkspaceDocument({
+    ...fixture.documents.hardwareOnly,
+    attachments: [{ name: 'take', kind: 'audio', path: `attachments/${'a'.repeat(64)}.wav` }],
+    dsp: { module: 'some/fx', reportFolder: `dsp/${'b'.repeat(64)}` },
+  });
+  expect(forkedDocument(doc, 'new-id', 'Copy')).toEqual({ ...doc, id: 'new-id', name: 'Copy' });
+});
+
+test('what a persist answers replaces the emulator section and nothing else', () => {
+  const doc = readWorkspaceDocument(fixture.documents.full);
+  const emulator = { ...doc.emulator!, card: { ...doc.emulator!.card, checkpoint: 'c'.repeat(64) } };
+  const written = withWritten({ ...doc, name: 'Edited' }, { root: '/r', emulator });
+  expect(written.name).toBe('Edited');
+  expect(written.emulator?.card.checkpoint).toBe('c'.repeat(64));
+  expect(withWritten(doc, { root: '/r' })).toBe(doc);
 });

@@ -290,9 +290,61 @@ export function readWorkspaceDocument(raw: unknown): WorkspaceDocument {
   }
 }
 
+/** Work the app kept for the workspace that its folder does not have: when the working copy of the document and the saved one were written (ms). */
+export interface WorkspaceRecoveryOffer {
+  recoveredMs: number;
+  savedMs: number;
+}
+
 export interface SavedWorkspace {
   root: string;
   document: WorkspaceDocument;
+  /** Only an open answers it: the working folder holds a document that differs from the saved one. */
+  recovery?: WorkspaceRecoveryOffer;
+}
+
+/** The snapshot pair of a saved running state as `firmware.load {resume_pair}` takes it: plain files the mount expanded. */
+export interface WorkspaceResumePair {
+  token: string;
+  main: string;
+  core: string;
+  snap: string;
+  dsp: string;
+}
+
+/** What the card captures for a persist: nothing, the overlay, or the overlay and the running state (a pause of 1 to 3 s). */
+export type WorkspaceCapture = 'none' | 'overlay' | 'snapshot';
+
+/** Where a persist writes: the workspace folder (or the slot), or the workspace's working folder. */
+export type WorkspacePersistTarget = 'folder' | 'working';
+
+/** What a persist answers: where it wrote, and the emulator section as it was committed (the card's own fields are the capture's). */
+export interface WorkspaceWritten {
+  root: string;
+  emulator?: unknown;
+}
+
+/** The document that was persisted, with the emulator section the host committed (the checkpoint, the running state, the image pin). */
+export function withWritten(doc: WorkspaceDocument, written: WorkspaceWritten): WorkspaceDocument {
+  return written.emulator === undefined ? doc : { ...doc, emulator: readWorkspaceEmulator(written.emulator) };
+}
+
+/**
+ * The document of Save As: the copy of `doc` under a new id and name. A workspace with an emulator copies its card, so nothing resumes on
+ * it and the original's captures and DSP reports stay with the original (the report selection keeps its module). A hardware-only
+ * workspace has no card to copy: its attachments and report go with it.
+ */
+export function forkedDocument(doc: WorkspaceDocument, id: string, name: string): WorkspaceDocument {
+  if (!doc.emulator) return { ...doc, id, name };
+  const { resume: _dropped, ...emulator } = doc.emulator;
+  return {
+    ...doc,
+    id,
+    name,
+    emulator,
+    attachments: [],
+    ...(doc.dsp && { dsp: { module: doc.dsp.module } }),
+  };
 }
 
 export interface DspReportSource {
@@ -306,8 +358,8 @@ export interface CreateWorkspace {
   firmware: string;
   source: 'live' | 'image' | 'folder';
   card?: string;
+  /** Save As: the folder of the workspace this is a copy of; `document` is it as the page holds it (edits not saved included). */
   fork?: string;
-  /** A fork's original as the page holds it, with edits that are not saved: it replaces the document the original's folder has. */
   document?: WorkspaceDocument;
   runtime: boolean;
   dsp: boolean;
@@ -343,12 +395,12 @@ export interface WorkspaceHost {
   pick(kind: 'open' | 'save' | 'image' | 'folder' | 'attachment', name?: string): Promise<string | null>;
   open(file: string): Promise<SavedWorkspace>;
   create(input: CreateWorkspace): Promise<SavedWorkspace>;
-  /** Mount the working card for `document` as the user has it (its pin, checkpoint and saved running state), saved or not. The answer's document has the firmware's new place when it moved (Locate Firmware); nothing is written to the folder. */
+  /** Mount the working card for `document` as the user has it (its pin, checkpoint and saved running state), saved or not. The answer's document has the firmware's new place when it moved (Locate Firmware); nothing is written to the folder. The pair is the saved running state to offer the boot (`resume_pair`), when the document restores it. */
   mount(
     root: string,
     document: WorkspaceDocument,
     firmware?: string,
-  ): Promise<[workspace: SavedWorkspace, card: string]>;
+  ): Promise<[workspace: SavedWorkspace, card: string, resumePair?: WorkspaceResumePair | null]>;
   release(card: string): Promise<void>;
   /**
    * Save `document` as the workspace in `root`: the card's checkpoint first (with `card`; with `resume` also the running state, a pause of 1 to
@@ -370,8 +422,8 @@ export interface WorkspaceHost {
   createUnsaved(input: UnsavedWorkspace): Promise<SavedWorkspace>;
   /** The digest of the mounted card's state; a checkpoint of it is named by it (the document's `checkpoint`). */
   digest(card: string): Promise<string>;
-  /** Tell the host which mounted card of the unsaved slot to checkpoint when the app quits (null: none). */
-  track(root: string | null, card: string | null): Promise<void>;
+  /** Tell the host the latest document and its location (memory only): when the page cannot answer at quit, the host persists it to the working folder (the slot for an unsaved workspace). null: nothing is open. */
+  track(document: WorkspaceDocument | null, root: string | null): Promise<void>;
   /** A workspace for a device alone (no card, no checkpoint) in the new folder `root`. */
   createHardware(root: string, name: string, device: string, port: string): Promise<SavedWorkspace>;
   /** Replace the unsaved slot with a hardware-only workspace. */
@@ -387,15 +439,13 @@ export interface WorkspaceHost {
   /** Show the workspace's firmware file in the system's file manager. */
   revealFirmware(root: string): Promise<void>;
   /**
-   * The recovery copy of a saved workspace: written while it has edits that are not saved, in the app's own folder (the saved folder changes
-   * only at Save). `card` adds the card's overlay as it is now.
+   * The recovery copy of a saved workspace in `root`: persisted to its working folder while it has edits that are not saved (the saved folder
+   * changes only at Save). `card` adds the card's overlay as it is now.
    */
-  saveRecovery(card: string | undefined, document: WorkspaceDocument): Promise<WorkspaceDocument>;
-  /** The recovery copy of workspace `id` saved in `root`, if there is one. */
-  findRecovery(root: string, id: string): Promise<WorkspaceRecovery | undefined>;
-  /** Bring the recovery copy's card files into the workspace folder; its document comes back to be taken as edits. */
+  saveRecovery(root: string, card: string | undefined, document: WorkspaceDocument): Promise<WorkspaceDocument>;
+  /** The working folder's document of workspace `id`; the page takes it as its edits. Its card files are found there by a mount. */
   restoreRecovery(root: string, id: string): Promise<WorkspaceDocument>;
-  /** Delete the recovery copy (none is not an error). */
+  /** Delete the working folder (none is not an error). */
   discardRecovery(id: string): Promise<void>;
 }
 

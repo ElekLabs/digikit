@@ -291,6 +291,7 @@ export async function createNativeRuntime(
             ...(options?.sourceSha256 ? { source_sha256: options.sourceSha256 } : {}),
             ...(options?.imageSha256 ? { image_sha256: options.imageSha256 } : {}),
             ...(options?.start ? { start: options.start } : {}),
+            ...(options?.resumePair ? { resume_pair: options.resumePair } : {}),
           },
           token,
         );

@@ -61,9 +61,16 @@ A snapshot pair is about 72 MB raw and about 3 MB as gzip (measured 2026-12-03).
 3. **Commit:** replace `workspace.json` (write a temp file, fsync it, rename it, fsync the folder).
 4. **Sweep:** delete the blobs the document does not name and any leftover temp files.
 
-`persist` never reads the old document and never merges into it. The document passed in is the complete truth.
+`persist` never reads the old document and never merges into it. The document passed in is the complete truth. (The command that persists to a workspace folder first refuses a folder whose document has another id: that is a check of the target, not a merge.)
 
 A new location (a new workspace, or Save As) is built in a staging folder next to the target, then renamed into place. The target must not exist.
+
+Two details of the desktop implementation (`apps/desktop/src-tauri/src/workspace/`):
+
+- **Backing.** A persist into a working folder takes the saved folder as backing: a blob the backing has is not copied (a working folder
+  never copies the 4 GB card base), and a mount looks in the working folder first, then in the saved folder.
+- **Sweep grace.** The sweep leaves files written within the two minutes before the persist began, and anything written after it began.
+  A page that copied an attachment while a persist of an older document ran does not lose it; a later persist takes the orphan.
 
 ### restore(location, document, mount)
 
@@ -105,6 +112,19 @@ A saved workspace gets a new snapshot only on Save. Opening it resumes from the 
   - Save, Save As and Autosave run while the workspace is Open.
   - Close waits for running persists.
   - The page sends every new document to Rust with `workspace_track` (memory only), for the quit path.
+
+## Commands (desktop)
+
+| Command | Does |
+| --- | --- |
+| `workspace_open(file)` | Reads a location; answers the document and, when the working folder's document differs, `recovery: {recoveredMs, savedMs}`. A document from before the base hash gets it, hashed once; nothing is written. |
+| `workspace_persist({root, target: folder\|working, document, capture: none\|overlay\|snapshot, card})` | capture, then `persist`; answers `{root, emulator}`, the section as committed. |
+| `workspace_save_as({destination, document, capture, card, from})` | `persist` into a staged new folder; sources: the capture, the working folder and the folder of `from`. |
+| `workspace_create`, `workspace_create_unsaved`, `workspace_create_hardware`, `workspace_create_unsaved_hardware` | Build a new location (the card is built beside it first, so the base is linked in); answer it as `open` does. |
+| `workspace_attach`, `workspace_copy_dsp_report`, `workspace_add_emulator` | Write a blob into the working folder; answer data. |
+| `workspace_mount(root, document, firmware)` | Mounts the card; answers the workspace, the card and, when the document restores its running state, the expanded `resume_pair` for `firmware.load`. |
+| `workspace_read_working(id)`, `workspace_discard_working(id)` | The working folder's document; delete the working folder. |
+| `workspace_track(document, root)` | Memory only: the quit fallback. |
 
 ## Tests
 

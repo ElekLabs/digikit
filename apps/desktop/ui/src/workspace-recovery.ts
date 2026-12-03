@@ -40,9 +40,10 @@ export function createWorkspaceRecovery(options: {
 
   async function write(card?: string) {
     const doc = document.current();
-    if (!doc) return;
+    const root = document.root();
+    if (!doc || !root) return;
     const sent = !card && withCard ? withSavedCard(doc, withCard) : doc;
-    const result = await host.saveRecovery(card, sent);
+    const result = await host.saveRecovery(root, card, sent);
     if (card) withCard = result;
     written = true;
   }

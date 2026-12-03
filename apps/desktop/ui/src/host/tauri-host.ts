@@ -10,11 +10,17 @@ import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.t
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
 import { mountFailure } from './mount-failure';
 import {
+  forkedDocument,
   readWorkspaceAttachment,
   readWorkspaceDocument,
   readWorkspaceEmulator,
+  withWritten,
   type SavedWorkspace,
-  type WorkspaceRecovery,
+  type WorkspaceCapture,
+  type WorkspaceDocument,
+  type WorkspacePersistTarget,
+  type WorkspaceResumePair,
+  type WorkspaceWritten,
 } from '@digi/workbench-core/host/workspace.ts';
 import type { EmuRpc, Host, SymbolImageMap, SymbolRelease } from '@digi/workbench-core/host/host.ts';
 
@@ -23,6 +29,20 @@ const migrated = (workspace: SavedWorkspace): SavedWorkspace => ({
   document: readWorkspaceDocument(workspace.document),
 });
 const read = async (pending: Promise<SavedWorkspace>) => migrated(await pending);
+
+/** One persist of `document` (the host checks it and answers the emulator section as committed), as the saved workspace it makes. */
+async function persist(
+  target: WorkspacePersistTarget,
+  root: string,
+  card: string | undefined,
+  document: WorkspaceDocument,
+  capture: WorkspaceCapture,
+): Promise<SavedWorkspace> {
+  const written = await invoke<WorkspaceWritten>('workspace_persist', {
+    input: { root, target, document, capture, card: card ?? null },
+  });
+  return { root, document: withWritten(document, written) };
+}
 
 const timeout = (ms: number) => ({ timeoutMs: Math.max(1, Math.round(ms)) });
 
@@ -68,28 +88,42 @@ export function createTauriHost(): Host {
       setActionsEnabled: setWorkspaceActionsEnabled,
       pick: (kind, name) => invoke('workspace_pick', { kind, name }),
       open: (file) => read(invoke('workspace_open', { file })),
-      create: (input) => read(invoke('workspace_create', { input })),
+      create: async (input) => {
+        if (input.fork === undefined) return read(invoke('workspace_create', { input }));
+        // Save As: the page's document under a new id, written as a new folder that takes the card and the blobs of the original
+        if (!input.document) throw new Error('Save As needs the document it copies');
+        const document = forkedDocument(input.document, `ws-${crypto.randomUUID()}`, input.name);
+        const written = await invoke<WorkspaceWritten>('workspace_save_as', {
+          input: {
+            destination: input.destination,
+            document,
+            capture: input.card ? 'overlay' : 'none',
+            card: input.card ?? null,
+            from: input.fork,
+          },
+        });
+        return { root: written.root, document: withWritten(document, written) };
+      },
       mount: async (root, document, firmware) => {
         try {
-          const [workspace, card] = await invoke<[SavedWorkspace, string]>('workspace_mount', {
-            root,
-            document,
-            firmware,
-          });
-          return [migrated(workspace), card];
+          const [workspace, card, pair] = await invoke<[SavedWorkspace, string, WorkspaceResumePair | null]>(
+            'workspace_mount',
+            { root, document, firmware },
+          );
+          return [migrated(workspace), card, pair];
         } catch (failure) {
           throw mountFailure(failure);
         }
       },
       release: (card) => invoke('workspace_release', { card }),
       save: (root, card, document, options) =>
-        read(invoke('workspace_save', { root, card, document, resume: options?.resume === true })),
+        persist('folder', root, card, document, !card ? 'none' : options?.resume === true ? 'snapshot' : 'overlay'),
       copyDspReport: (root, module, source) => invoke('workspace_copy_dsp_report', { root, module, source }),
       preserve: (card) => invoke('workspace_preserve', { card }),
       slotRoot: () => invoke('workspace_slot_root'),
       createUnsaved: (input) => read(invoke('workspace_create_unsaved', { input })),
       digest: (card) => invoke('workspace_card_digest', { card }),
-      track: (root, card) => invoke('workspace_track', { root, card }),
+      track: (document, root) => invoke('workspace_track', { document, root }),
       createHardware: (root, name, device, port) =>
         read(invoke('workspace_create_hardware', { root, name, device, port })),
       createUnsavedHardware: (device, port) => read(invoke('workspace_create_unsaved_hardware', { device, port })),
@@ -101,18 +135,10 @@ export function createTauriHost(): Host {
       readCapture: (root, path) => invoke('workspace_read_capture', { root, path }),
       openAttachment: (root, path) => invoke('workspace_open_attachment', { root, path }),
       revealFirmware: (root) => invoke('workspace_reveal_firmware', { root }),
-      saveRecovery: async (card, document) =>
-        readWorkspaceDocument(await invoke('workspace_save_recovery', { card, document })),
-      findRecovery: async (root, id) => {
-        const found = await invoke<(Omit<WorkspaceRecovery, 'document'> & { document: unknown }) | null>(
-          'workspace_find_recovery',
-          { root, id },
-        );
-        return found ? { ...found, document: readWorkspaceDocument(found.document) } : undefined;
-      },
-      restoreRecovery: async (root, id) =>
-        readWorkspaceDocument(await invoke('workspace_restore_recovery', { root, id })),
-      discardRecovery: (id) => invoke('workspace_discard_recovery', { id }),
+      saveRecovery: async (root, card, document) =>
+        (await persist('working', root, card, document, card ? 'overlay' : 'none')).document,
+      restoreRecovery: async (_root, id) => readWorkspaceDocument(await invoke('workspace_read_working', { id })),
+      discardRecovery: (id) => invoke('workspace_discard_working', { id }),
     },
     symbols: createFirmwareSymbols(localStorageKeyValue(), {
       pick: (kind) => invoke<string | null>('symbols_pick', { kind }),

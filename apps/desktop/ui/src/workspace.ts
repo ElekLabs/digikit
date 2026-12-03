@@ -133,6 +133,12 @@ export function createWorkspace(options: {
       return next;
     },
   });
+  // The host keeps the latest document and its place in memory: when this page cannot answer at quit, the host persists it.
+  createEffect(() => {
+    const doc = document.current();
+    const root = document.root();
+    void host.track(doc && root ? doc : null, doc && root ? root : null).catch(() => {});
+  });
   /** Save the latest document with what `request` adds. */
   const writeDocument = (request: SaveRequest) => saver.save(request);
 
@@ -198,8 +204,14 @@ export function createWorkspace(options: {
   /** Whether the workspace just opened has a recovery copy worth offering; a copy that is not worth it is deleted. */
   async function checkRecovery(workspace: SavedWorkspace) {
     if (workspaces.isSlot(workspace.root)) return;
-    const { root, document: opened } = workspace;
-    const found = await host.findRecovery(root, opened.id).catch(() => undefined);
+    const { root, document: opened, recovery: offer } = workspace;
+    // the open said the working folder holds a document that differs from the saved one; its document is what the offer is about
+    const found: WorkspaceRecovery | undefined = offer
+      ? await host
+          .restoreRecovery(root, opened.id)
+          .then((document) => ({ ...offer, document }))
+          .catch(() => undefined)
+      : undefined;
     const verdict = recoveryOffer(found, opened);
     if (document.root() !== root) return;
     if (verdict === 'offer') setRecovered(found);
@@ -242,7 +254,6 @@ export function createWorkspace(options: {
     baseline = undefined;
     if (mount) await firmware.closeWorkspace();
     setCard(undefined);
-    void host.track(null, null).catch(() => {});
     if (mount) await host.release(mount);
     options.clearCapture();
   }
@@ -310,7 +321,7 @@ export function createWorkspace(options: {
 
   async function bootCard(workspace: SavedWorkspace, job: JobHandle, replacement?: string) {
     // the card is built from the document as the user has it: the pin (runtime, DSP), the checkpoint and the saved running state
-    const [mounted, mount] = await step(job, 'Mounting card…', () =>
+    const [mounted, mount, resumePair] = await step(job, 'Mounting card…', () =>
       host.mount(workspace.root, workspace.document, replacement),
     );
     const pin = emulatorOf(workspace.document).firmware;
@@ -329,6 +340,8 @@ export function createWorkspace(options: {
             dsp: pin.dsp,
             sourceSha256: pin.sha256,
             imageSha256: pin.imageSha256 ?? undefined,
+            // the saved running state, when the document restores it: the controller takes it into its store if it matches the boot
+            ...(resumePair && { resumePair }),
             // only a card the app built, with no checkpoint yet, is fresh: an imported one is the user's and gets no defaults
             fresh: origin.card.origin === 'built' && origin.card.checkpoint === null,
             preserve: () => host.preserve(mount),
@@ -359,10 +372,6 @@ export function createWorkspace(options: {
     }
     setCard(mount);
     baseline = await host.digest(mount).catch(() => undefined);
-    const latest = untrack(saved) ?? workspace;
-    void host
-      .track(workspaces.isSlot(latest.root) ? latest.root : null, workspaces.isSlot(latest.root) ? mount : null)
-      .catch(() => {});
     note(job, 'Working card mounted. Save to write a checkpoint.');
   }
 
@@ -403,7 +412,6 @@ export function createWorkspace(options: {
       if (card()) {
         // the copy pins its build and the quit checkpoint is its own now, not the slot's
         firmware.setWorkspaceFollow(undefined);
-        void host.track(null, null).catch(() => {});
         firmware.updateWorkspaceBuild(emulatorOf(created.document).firmware.imageSha256);
       }
       note(job, card() ? 'Card now saves to this copy. Earlier captures stay in the original.' : 'Saved.');

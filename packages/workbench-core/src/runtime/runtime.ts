@@ -168,6 +168,11 @@ export interface LoadOptions {
   imageSha256?: string;
   /** Native desktop only: `cold` boots the firmware instead of restoring a saved ready or checkpointed state. */
   start?: 'cold';
+  /**
+   * Native desktop only: a snapshot pair that lives outside the controller's store (a workspace's saved running state), as plain files. The
+   * load restores it when its MAIN and core match the boot; otherwise the boot is cold and `resume.reason` says why.
+   */
+  resumePair?: { token: string; main: string; core: string; snap: string; dsp: string };
 }
 /** What a coupled load says about resuming a checkpoint (`status.firmware.runtime.resume`). */
 export interface LoadedResume {

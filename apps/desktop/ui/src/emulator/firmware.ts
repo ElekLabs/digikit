@@ -4,6 +4,7 @@ import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-insta
 import { provision, type ProvisionTarget } from '@digi/workbench-core/firmware/provisioner.ts';
 import { hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import type { EmuLaunch, EmuSource, Host } from '@digi/workbench-core/host/host.ts';
+import type { WorkspaceResumePair } from '@digi/workbench-core/host/workspace.ts';
 import { JobBusyError, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
 import { isCancelled } from '@digi/workbench-core/modules/backend.ts';
 import { activateSystemPackage, type SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
@@ -35,6 +36,8 @@ export interface WorkspaceBoot {
   dsp: boolean;
   sourceSha256: string;
   imageSha256?: string;
+  /** The workspace's saved running state as plain files (the mount expanded it), offered to the load when the document restores it. */
+  resumePair?: WorkspaceResumePair;
   /** The card has no checkpoint: the defaults are installed once, then the card is checkpointed. */
   fresh?: boolean;
   preserve(): Promise<void>;
@@ -330,6 +333,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       sourceSha256?: string;
       imageSha256?: string;
       start?: 'cold';
+      resumePair?: WorkspaceResumePair;
     },
   ) => {
     const r = runtime();

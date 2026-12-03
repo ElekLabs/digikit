@@ -74,47 +74,52 @@ attachment, a DSP selection, Set Up Emulator. **An edit writes nothing to the di
   a start drops when its checkpoint cannot be used).
 - **Save.** One saver (`workspace-saver.ts`) runs one save at a time, as a library job. A save
   requested while one runs becomes one follow-up save of the latest document. Save is one host
-  call (`workspace_save`): it writes the card's checkpoint first (when a card is mounted; with the
-  running state while the emulator runs), then the document, atomically. The host refuses a
-  document that `Document::parse` would refuse, and one that belongs to another workspace. A
-  crash leaves the old document with the old card or the new one with the new card, never a
-  mix. A failed save leaves the document changed.
+  call (`workspace_persist`, target `folder`): it captures the card (when a card is mounted: the
+  overlay, and the running state as a gzip snapshot pair while the emulator runs), writes the blobs
+  the document names that the folder lacks, replaces `workspace.json` atomically, and sweeps what
+  the document does not name ([workspace-persistence.md](design/workspace-persistence.md)). The
+  host refuses a document that `Document::parse` would refuse, one that belongs to another
+  workspace, and one that names a file nobody has. A crash leaves the old version or the new one,
+  never a mix. A failed save leaves the document changed.
 - **Save As** waits for a running save and then forks the latest document, so edits that are not
   saved go with the copy; the copy is the open workspace afterwards.
-- **Files copied before a Save.** Attach, a DSP report copy and Set Up Emulator copy or build
-  files in the workspace folder at once and answer with data (the attachment entry, the report
-  folder name, the emulator section) that the app puts into the document as an edit. Until the
-  next Save the folder holds files its document does not name. Such orphans are accepted: a
-  card built for a Set Up Emulator that was not saved is replaced by the next one; an attachment
-  or report that was not saved stays unused in its folder.
+- **Files added before a Save.** Attach, a DSP report copy and Set Up Emulator write their files into
+  the workspace's working folder (`<app>/workspaces/working/<id>`; the unsaved slot for an unsaved
+  workspace) at once and answer with data (the attachment entry, the report folder name, the
+  emulator section) that the app puts into the document as an edit. The saved folder does not
+  change; Save copies the files the document names into it. A file added and never saved is swept
+  by a later persist of that working folder (not within two minutes of being written).
 - **What changes the disk, and when.**
 
-  | Event | Folder of a saved workspace | Folder of the unsaved slot | App data (recovery) |
+  | Event | Folder of a saved workspace | Folder of the unsaved slot | Working folder (recovery) |
   | --- | --- | --- | --- |
   | An edit | nothing | nothing | document, a few seconds later |
   | Autosave tick (2 min) | nothing | card and document, when changed | card overlay, when the card changed |
-  | Save | card, then document | not applicable | recovery copy deleted |
+  | Save | card, snapshot, blobs, document | not applicable | recovery copy deleted |
   | Leave or quit | nothing | card, running state and document | nothing |
-  | Close that discards | nothing | not applicable | recovery copy deleted |
+  | Close that discards | nothing | not applicable | working folder deleted |
 
-  At quit the host checkpoints the slot's card with the document it holds on disk, so a change
-  made less than two minutes before is not in it. Every other write of the slot carries the
-  document.
+  When the page cannot answer at quit, the host persists the document the page last sent
+  (`workspace_track`) with the card's overlay (no running state) to the slot, or for a saved
+  workspace whose document changed to its working folder.
 
 ### Recovery copy
 
-A saved workspace's folder changes only at Save, so its unsaved edits are copied to the app's own
-data folder (`workspaces/recovery/<workspace id>/`). The copy holds the document and, once the
-autosave tick found the card changed, the card's overlay: the same files a save writes, without
-the base image (`workspace_save_recovery` is the save command aimed at that folder). The document
-is written four seconds after the last edit; the card follows the two-minute cadence of the
-unsaved slot. The slot has no copy: it is its own recovery.
+A saved workspace's folder changes only at Save, so its unsaved edits are persisted to the
+workspace's working folder in the app's own data folder (`workspaces/working/<workspace id>/`).
+The folder holds the document and, once the autosave tick found the card changed, the card's
+overlay: the same layout a saved folder has, without the card base (a mount finds that in the saved
+folder). `workspace_persist` with target `working` writes it. The document is written four seconds
+after the last edit; the card follows the two-minute cadence of the unsaved slot. The slot has no
+copy: it is its own recovery.
 
-On open, a copy newer than the saved `workspace.json` that differs from it is offered in the
-notice strip: **Restore Unsaved Changes** makes it the current document (the folder is not
-written; a mounted card restarts on the recovered checkpoint) and **Discard** deletes it. A copy
-older than the folder, or equal to it, is deleted without a question. `recoveryOffer` in
-`workspace-decisions.ts` makes that decision. Save and a Close that discards delete the copy.
+An open answers whether the working folder holds a document that differs from the saved one. If so,
+the copy is offered in the notice strip: **Restore Unsaved Changes** reads the working folder's
+document (`workspace_read_working`) and makes it the current document (the folder is not written; a
+mounted card restarts on the recovered checkpoint) and **Discard** deletes the working folder
+(`workspace_discard_working`). A copy older than the folder, or equal to it, is deleted without a
+question. `recoveryOffer` in `workspace-decisions.ts` makes that decision. Save and a Close that
+discards delete the working folder.
 
 ## Start with the card you already have
 
