@@ -392,6 +392,23 @@ PLUMBING = tuple(
 )
 
 
+def stale_plumbing(entries: Sequence[str], root: Path) -> list[str]:
+    """The PLUMBING entries that exist below ROOT (a file entry that is no file, a directory prefix that is no directory)."""
+    return [
+        e
+        for e in entries
+        if not ((root / e).is_dir() if e.endswith("/") else (root / e).is_file())
+    ]
+
+
+_STALE = stale_plumbing(PLUMBING, ROOT)
+if _STALE:
+    raise ValueError(
+        f"emud_key: tools/devtools/emud-plumbing.json lists paths that match no file ({', '.join(_STALE)}): "
+        "a moved or renamed file needs its entry updated"
+    )
+
+
 def is_plumbing(name: str) -> bool:
     """Whether the repository file NAME is on the PLUMBING list."""
     return any(name.startswith(p) if p.endswith("/") else name == p for p in PLUMBING)

@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Actor {
+impl Controller {
     /// The BUSY error for the running job. `before` is what the caller was about to do ("loading firmware"); empty
     /// when the request has no such phrase.
     pub(super) fn busy(&self, before: &str) -> RpcError {

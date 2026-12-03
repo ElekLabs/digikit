@@ -68,7 +68,7 @@ impl CheckpointJob {
     }
 }
 
-impl Actor {
+impl Controller {
     /// `checkpoint {within_s?, card?}`: step up to `within_s` emulated seconds (default 10) to a quiet point, then save the pair.
     #[cfg(feature = "sharc")]
     pub(super) fn rpc_checkpoint(
