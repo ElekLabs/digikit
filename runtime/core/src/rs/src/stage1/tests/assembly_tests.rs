@@ -180,6 +180,8 @@ mod package_block {
             // a buddy block that is not 16-byte aligned, as the firmware's allocator may give
             crate::memory::test_claim::claim_heap(HEAP + 4).expect("the heap has the arena block");
             arena::init();
+            // the placer is the one writer of the placed size and other tests place packages without releasing: a heap run starts from none
+            crate::platform::st().package_bytes = 0;
             fake_heap(package_at);
             let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<DeviceSource>::new(), &mut chunk);
             let status = s.load(crate::memory::boot_memory());
