@@ -71,8 +71,7 @@ export default function FileChoice(props: {
     });
 
   const blocked = () => !!props.ctx.busy() || saved.loading || !!saved.error || !snapshot();
-  const description = () =>
-    notice() || (props.field.apply === 'next-restart' ? 'Applies on next restart.' : undefined);
+  const description = () => notice() || (props.field.apply === 'next-restart' ? 'Applies on next restart.' : undefined);
   return (
     <div class="module-file-choice">
       <SettingsGroup title="Settings">
