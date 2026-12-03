@@ -109,8 +109,6 @@ pub use config::{AudioResolver, CardSource, Config};
 use dev_reload::*;
 use device_folders::*;
 pub use firmware_load::MAX_SYX;
-#[cfg_attr(not(feature = "sharc"), allow(unused_imports))]
-use firmware_patched::*;
 use flash_boot::*;
 pub use handle::{Handle, spawn};
 use initial_buttons::*;
@@ -533,6 +531,3 @@ fn save_cache(runtime: &mut Runtime, path: &Path) -> Result<Option<String>, RpcE
     std::fs::rename(&partial, path).map_err(|e| RpcError::io(format!("{path:?}: {e}")))?;
     Ok(Some(path.display().to_string()))
 }
-
-#[cfg(test)]
-mod tests;

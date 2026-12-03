@@ -4,7 +4,7 @@ use super::*;
 
 impl Controller {
     /// Tell `Handle::working` whether a job is running.
-    pub(super) fn publish_working(&self) {
+    fn publish_working(&self) {
         let working = self.job.is_some() || self.card_job.is_some() || self.patch_job.is_some();
         self.working.store(working, Ordering::Relaxed);
     }
@@ -232,3 +232,6 @@ impl Controller {
         self.handle_reset();
     }
 }
+
+#[cfg(all(test, feature = "sharc"))]
+mod tests;

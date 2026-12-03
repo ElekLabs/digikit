@@ -95,3 +95,6 @@ impl Controller {
         Ok(json!({"injected": injected, "seconds": started.elapsed().as_secs_f64()}))
     }
 }
+
+#[cfg(test)]
+mod tests;

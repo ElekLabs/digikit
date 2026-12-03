@@ -161,3 +161,6 @@ impl Controller {
         Ok(json!({"events": events, "regs": hex}))
     }
 }
+
+#[cfg(test)]
+mod tests;

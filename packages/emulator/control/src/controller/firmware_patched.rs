@@ -4,7 +4,7 @@ use super::*;
 
 /// Whether the ready-state snapshot cache of a patched MAIN applies: not to a device whose second CPU will run (the DSP choice
 /// is on and the runtime has a peer CPU), because a snapshot does not carry that CPU.
-pub(super) fn boot_cache_applies(dsp: bool, has_peer_cpu: bool) -> bool {
+fn boot_cache_applies(dsp: bool, has_peer_cpu: bool) -> bool {
     !(dsp && has_peer_cpu)
 }
 
@@ -198,3 +198,6 @@ impl Controller {
         Ok(false)
     }
 }
+
+#[cfg(all(test, feature = "sharc"))]
+mod tests;

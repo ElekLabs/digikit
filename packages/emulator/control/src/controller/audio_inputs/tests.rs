@@ -50,3 +50,36 @@ fn first_coupled_base_leaves_nonautomatic_and_absent_audio_unchanged() {
         None
     );
 }
+
+#[cfg(feature = "sharc")]
+fn options(name: &str) -> AudioOptions {
+    AudioOptions {
+        image: name.into(),
+        ..AudioOptions::default()
+    }
+}
+
+#[cfg(feature = "sharc")]
+fn controller(config: Config) -> Controller {
+    Controller::new(std::sync::mpsc::channel().1, config)
+}
+
+#[cfg(feature = "sharc")]
+#[test]
+fn the_audio_resolver_replaces_the_launch_audio_and_its_absence_keeps_it() {
+    let sha = "ab".repeat(32);
+    let resolver: AudioResolver = std::sync::Arc::new(|_| Ok(options("resolved")));
+    let mut config = Config::new(Some(options("default")));
+    config.audio_resolver = Some(resolver);
+    let image = controller(config).audio_for_base(&sha).map(|a| a.image);
+    assert_eq!(image, Some("resolved".into()));
+    let plain = controller(Config::new(Some(options("default"))));
+    assert_eq!(
+        plain.audio_for_base(&sha).map(|a| a.image),
+        Some("default".into())
+    );
+    let failing: AudioResolver = std::sync::Arc::new(|_| Err("no".into()));
+    let mut config = Config::new(Some(options("default")));
+    config.audio_resolver = Some(failing);
+    assert!(controller(config).audio_for_base(&sha).is_none());
+}

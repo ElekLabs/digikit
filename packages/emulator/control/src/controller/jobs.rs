@@ -186,3 +186,6 @@ impl Controller {
         None
     }
 }
+
+#[cfg(test)]
+mod tests;

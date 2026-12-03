@@ -65,3 +65,6 @@ impl Controller {
 }
 
 mod inner;
+
+#[cfg(test)]
+mod tests;
