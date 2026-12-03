@@ -706,7 +706,11 @@ mod tests {
                 body.extend_from_slice(&buf[..n]);
             }
             set_describe(None);
-            assert_eq!(body.len(), 18 + (61 + 1) * 3, "no section on a service record");
+            assert_eq!(
+                body.len(),
+                18 + (61 + 1) * 3,
+                "no section on a service record"
+            );
             let service_json = |i: u8, name: &str, version: u32, hash: u32, base: u32| {
                 std::format!(
                     "{{\"index\": {i}, \"name\": \"{name}\", \"version\": {version}, \"hash\": \"{hash:08x}\", \"cf_base\": {base}, \"cf_size\": 4096}}"
@@ -854,25 +858,63 @@ mod tests {
             svc.version = 0x0001_0001;
             records::set_hash(first + 2, 0xa5a5_0001);
             let ask = |body: &[u8]| {
-                let mut msg = [0xf0, 0x7d, 0x64, 0x6b, VERSION, CMD_MODULES as u8, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                let mut msg = [
+                    0xf0,
+                    0x7d,
+                    0x64,
+                    0x6b,
+                    VERSION,
+                    CMD_MODULES as u8,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ];
                 let n = pack(body.as_ptr(), body.len(), msg.as_mut_ptr().add(7));
                 msg[7 + n] = 0xf7;
                 assert_eq!(dkrt_midi_rx(msg.as_ptr(), 8 + n as u32, 0), 1);
-                let rb = core::slice::from_raw_parts((addr_of!(RBODY) as *const u8).add(1), 18 + 62 * 2);
+                let rb =
+                    core::slice::from_raw_parts((addr_of!(RBODY) as *const u8).add(1), 18 + 62 * 2);
                 rb.to_vec()
             };
             let plain = ask(&[0]);
-            assert_eq!((plain[16], plain[17]), (1, 1), "without the flag: the module only");
+            assert_eq!(
+                (plain[16], plain[17]),
+                (1, 1),
+                "without the flag: the module only"
+            );
             let all = ask(&[0, 1]);
-            assert_eq!((all[16], all[17]), (2, 2), "with the flag: the module and the service, both counted");
+            assert_eq!(
+                (all[16], all[17]),
+                (2, 2),
+                "with the flag: the module and the service, both counted"
+            );
             let rec = &all[18 + 62..];
             assert_eq!(rec[0] as usize, first + 2, "the loader's record index");
             assert_eq!(&rec[1..4], b"lfo");
-            assert_eq!(u32::from_be_bytes(rec[33..37].try_into().unwrap()), 0x0001_0001);
-            assert_eq!(u32::from_be_bytes(rec[41..45].try_into().unwrap()), 0xa5a5_0001, "the file hash");
+            assert_eq!(
+                u32::from_be_bytes(rec[33..37].try_into().unwrap()),
+                0x0001_0001
+            );
+            assert_eq!(
+                u32::from_be_bytes(rec[41..45].try_into().unwrap()),
+                0xa5a5_0001,
+                "the file hash"
+            );
             assert_eq!(rec[61], 0, "no sections");
             let from = ask(&[first as u8, 1]);
-            assert_eq!((from[16], from[17]), (2, 1), "paging from the services' range");
+            assert_eq!(
+                (from[16], from[17]),
+                (2, 1),
+                "paging from the services' range"
+            );
             *records::module(first + 2) = core::mem::zeroed();
             for (i, u) in used.into_iter().enumerate() {
                 crate::package::resident::state::st().modules[i].used = u;
