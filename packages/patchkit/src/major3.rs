@@ -131,11 +131,21 @@ fn fx_pool(name: &str) -> (u32, u32) {
     (dkheader::name_hash("fx"), dkheader::name_hash(name))
 }
 
+/// The voice a pack carries, which decides whether its machine records claim a SHARC voice row.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Voice {
+    /// A SHARC voice object (`dsp.l2`): each machine record claims `machines.voice_rows`.
+    Sharc,
+    /// A peer-CPU voice object (`peer.voice`): the peer has no DSP voice rows, so no `voice_rows` claim (the peer path keeps its own runtime check).
+    Peer,
+}
+
 /// The header table (`dkheader::table`) of a module for `device`: the `[uses]` counts, the machine and effect keys and the keys of the `[[record]]` entries (generic
 /// kinds), grouped by (service, kind). The packer adds the needs of the linked imports.
 pub(crate) fn header_table(
     mf: &crate::module::Manifest,
     device: &str,
+    voice: Voice,
     mk: Vec<u32>,
     fk: Vec<u32>,
 ) -> Result<Vec<u8>> {
@@ -198,6 +208,14 @@ pub(crate) fn header_table(
         .iter()
         .map(|(kind, keys)| (*kind, keys.len() as u32))
         .collect();
+    let mut derived = record_claims(&record_counts);
+    if voice == Voice::Peer {
+        let voice_rows = (
+            dkheader::name_hash("machines"),
+            dkheader::name_hash("voice_rows"),
+        );
+        derived.retain(|c| (c.owner, c.resource) != voice_rows);
+    }
     let claims = merged_claims(
         &[
             (dkheader::POOL_MACHINE_ROWS, rows.0),
@@ -209,7 +227,7 @@ pub(crate) fn header_table(
             (fx_pool("param_rows"), u32::from(u.fx_param_rows)),
             (fx_pool("send_rows"), u32::from(u.fx_send_rows)),
         ],
-        &record_claims(&record_counts),
+        &derived,
     );
     let table = dkheader::Table {
         claims: &claims,
@@ -231,7 +249,7 @@ pub fn sections(m: &Module, name: &str, device: &str, dsp_obj: Option<&Dko>) -> 
         if mf.machines.is_empty() && mf.fxs.is_empty() {
             // a tool or a service: no machine or effect keys, no DSP section (a header table with the records and the uses it has)
             return Ok(Sections {
-                keys: header_table(mf, device, vec![], vec![])?,
+                keys: header_table(mf, device, Voice::Sharc, vec![], vec![])?,
                 dsp: vec![],
                 stereo: false,
                 gate: false,
@@ -339,7 +357,7 @@ pub fn sections(m: &Module, name: &str, device: &str, dsp_obj: Option<&Dko>) -> 
         .iter()
         .map(|y| crate::register::effect_id(name, &y.id))
         .collect();
-    let keys = header_table(mf, device, mk, fk)?;
+    let keys = header_table(mf, device, Voice::Sharc, mk, fk)?;
     Ok(Sections {
         keys,
         dsp,
@@ -505,6 +523,7 @@ mod tests {
             let table = header_table(
                 &module(&format!("[uses.{dev}]\n\"machines.types\" = {rows}\n")).manifest,
                 &dev,
+                Voice::Sharc,
                 vec![1, 2],
                 vec![3],
             )
@@ -522,6 +541,32 @@ mod tests {
             "two machines and one effect, whatever the count says"
         );
         assert_eq!(claims(8), (8, 2, 1), "spare rows the module keeps stay");
+    }
+
+    #[test]
+    fn a_peer_voice_pack_claims_no_voice_row_and_a_sharc_pack_one_for_each_machine() {
+        let name = dkheader::name_hash;
+        let dev = crate::devdata::all()
+            .iter()
+            .find(|d| d.digikit_id.is_some())
+            .unwrap()
+            .short
+            .clone();
+        let voice_rows = |voice: Voice| {
+            let m = module("");
+            let table = header_table(&m.manifest, &dev, voice, vec![1], vec![]).unwrap();
+            let k = dkheader::PackageHeader::parse(&table).unwrap();
+            (
+                k.claim_of(name("machines"), name("types")),
+                k.claim_of(name("machines"), name("voice_rows")),
+            )
+        };
+        assert_eq!(voice_rows(Voice::Sharc), (1, 1));
+        assert_eq!(
+            voice_rows(Voice::Peer),
+            (1, 0),
+            "the types are claimed, the SHARC voice rows are not"
+        );
     }
 
     #[test]

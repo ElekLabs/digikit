@@ -719,6 +719,7 @@ Open items (each listed once):
 | O12 | Interrupt handlers installed through variables, and the indirect calls of the `vector_191_handler`, may add readers. Rests on: the reader list of section 4.2 and the `frametype` row (O3) | Phase 1 device batch (O3) for `frametype`; a static pointer scan in Phase 2 |
 | O13 | Sites outside Ghidra functions are unclassified (DT2 `0x4005da60`, `0x400183ee`, `0x40104344`; DN2 `0x400dc4e2`, `0x4002db2c`; Syntakt `0x400a6724`, `0x400a6422`), and the Syntakt pair is assumed interrupt-reachable. Rests on: the Syntakt machine hook contexts in section 5 | Phase 2 reads; Syntakt hardware session |
 | O14 | Who posts to the MIDI input task (p7). Rests on: section 4.2's claim that p7 reads rows above the UI task and the masked write that covers it | Phase 2 reads; the masked, publish-last write holds either way |
+| O15 | Peer voice slots as a ledger pool: `machines.voice_rows` counts SHARC voice rows only, so a machine packed for a peer-CPU device makes no `voice_rows` claim and the peer path keeps its own runtime check; a pool for the peer voice slots would put that check in the plan | when a second peer-CPU machine needs the slots |
 
 Em's calls (product or behaviour):
 
