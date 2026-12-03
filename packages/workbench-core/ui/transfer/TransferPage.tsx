@@ -220,11 +220,11 @@ export default function TransferPage(props: {
             <span class="msg">{message()}</span>
             <CopyErrorButton text={message()} />
             <button type="button" class="act small" disabled={!!busy()} onClick={readNow}>
-              Try again
+              Try Again
             </button>
             <Show when={noRuntime() && target().kind === 'emulator' && env.extras?.reloadWithRuntime}>
               <button type="button" class="act small" onClick={() => env.extras?.reloadWithRuntime?.()}>
-                Reload with runtime
+                Reload with Runtime
               </button>
             </Show>
           </p>

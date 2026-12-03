@@ -131,7 +131,7 @@ export default function RunControls(props: {
           type="button"
           class="tb-btn split-main"
           disabled={!canRebuild()}
-          title={`Build changed modules and load them. (${keyOf('rebuild-modules', props.platform)})`}
+          title={`Build changed modules and load them. ${keyOf('rebuild-modules', props.platform)}`}
           onClick={() => void f.reloadModules()}
         >
           <Icon d={MODULES} />

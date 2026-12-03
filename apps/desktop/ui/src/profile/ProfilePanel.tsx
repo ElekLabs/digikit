@@ -159,13 +159,13 @@ export default function ProfilePanel(props: {
               <Show when={props.openCapture}>
                 {(open) => (
                   <button type="button" class="act quiet" onClick={() => open()()}>
-                    Open capture…
+                    Open Capture…
                   </button>
                 )}
               </Show>
               <Show when={props.savedCapture?.spans}>
                 <button type="button" class="act quiet" onClick={() => show()('Spans')}>
-                  View spans
+                  View Spans
                 </button>
               </Show>
               <Show when={props.savedCapture?.dsp}>
@@ -175,7 +175,7 @@ export default function ProfilePanel(props: {
               </Show>
               <Show when={props.savedCapture?.trace}>
                 <button type="button" class="act quiet" onClick={() => show()('Timeline')}>
-                  View timeline
+                  View Timeline
                 </button>
               </Show>
             </div>

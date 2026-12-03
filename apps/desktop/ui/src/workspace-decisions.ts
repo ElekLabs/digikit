@@ -68,7 +68,7 @@ export function closePrompt(
 ): { message: string; save: string; discard: string } | undefined {
   if (!closeAsks(state)) return undefined;
   return {
-    message: `Save the changes to ${state.name} before ${GERUND[action]}? They are lost if you do not save.`,
+    message: `Save changes to ${state.name} before ${GERUND[action]}? Unsaved changes are lost.`,
     save: 'Save',
     discard: "Don't Save",
   };

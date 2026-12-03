@@ -95,7 +95,7 @@ export default function FirmwareCatalog(props: {
       <header class="firmware-catalog-controls">
         <Show when={props.back}>
           <button type="button" onClick={props.back}>
-            Back to profile
+            Back to Profile
           </button>
         </Show>
         <label>
@@ -120,11 +120,11 @@ export default function FirmwareCatalog(props: {
           </select>
         </label>
         <button type="button" onClick={props.settings}>
-          Firmware settings
+          Firmware Settings
         </button>
         <Show when={selection() && props.symbols.openReview}>
           <button type="button" onClick={() => void openInBrowser()}>
-            Open in browser
+            Open in Browser
           </button>
         </Show>
       </header>

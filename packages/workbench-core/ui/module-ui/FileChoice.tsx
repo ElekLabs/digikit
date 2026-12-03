@@ -112,7 +112,7 @@ export default function FileChoice(props: {
           {errorLine(saved.error)}
         </p>
         <button type="button" class="act" onClick={() => void refetch()}>
-          Read again
+          Read Again
         </button>
       </Show>
       <Show

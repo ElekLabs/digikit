@@ -329,7 +329,7 @@ test('the unsaved workspace follows its source file and module reload; a saved w
   callbacks.setError.mockClear();
   await firmware.reloadModules();
   expect(runtime.reloadModules).toHaveBeenCalledTimes(2);
-  expect(callbacks.setError).toHaveBeenCalledWith(expect.stringContaining('pinned firmware build'));
+  expect(callbacks.setError).toHaveBeenCalledWith(expect.stringContaining('fixed firmware build'));
   expect(jobs.busy('emulator')).toBe(false);
 });
 

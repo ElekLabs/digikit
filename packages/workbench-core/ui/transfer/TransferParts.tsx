@@ -509,7 +509,7 @@ export function DeleteButton(props: {
       class="act"
       classList={{ danger: props.confirming }}
       disabled={!!props.busy || props.n === 0}
-      title={props.n ? props.title : 'Tick the rows to delete'}
+      title={props.n ? props.title : 'Select the rows to delete.'}
       onClick={props.onClick}
     >
       {props.busy === 'Deleting'

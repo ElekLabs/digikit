@@ -762,7 +762,7 @@ test('Choose file is one job from the first moment: its steps show in order, a s
     'Closing the previous workspace…',
     'Mounting card…',
     'Loading firmware.syx…',
-    'Working card mounted. Save to write a checkpoint.',
+    'Card mounted. Save to write a checkpoint.',
   ]);
   expect(log.filter((line) => line.text.endsWith(' s'))).toHaveLength(5);
   expect(firmware.bootWorkspace).toHaveBeenCalledOnce();

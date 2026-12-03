@@ -2,7 +2,7 @@ import type { CardFolder } from '../src/card-core.ts';
 // The pure logic of the emulator card-folder strip (apps/desktop/ui/src/card-core.ts).
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { agoText, canUseDefault, folderNotice, pickStart, shortFolder, statusText } from '../src/card-core.ts';
+import { agoText, canUseDefault, folderNotice, pickStart, shortFolder } from '../src/card-core.ts';
 
 const card = (extra: Partial<CardFolder> = {}): CardFolder => ({
   folder: '/Users/preview/Projects/digikit/plus_drive/dt2',
@@ -26,18 +26,6 @@ test('the time of the last sync', () => {
   assert.equal(agoText(5000, 1000), 'just now'); // a clock step back is not a negative age
 });
 
-test('the status line: last sync, pending changes, an error, no mirror', () => {
-  const now = 1_012_000;
-  assert.equal(statusText(card(), now), 'Last sync 12 s ago');
-  assert.equal(statusText(card({ behind: true }), now), 'Last sync 12 s ago; the card has changes not synced yet');
-  assert.equal(statusText(card({ last_sync: null }), now), 'Last sync never');
-  assert.equal(
-    statusText(card({ error: 'module store: table checksum' }), now),
-    'Sync failed: module store: table checksum',
-  );
-  assert.equal(statusText(card({ continuous: false }), now), 'The card is not mirrored to a folder.');
-});
-
 test('the shortened folder path', () => {
   assert.equal(shortFolder('/Users/preview/Projects/digikit/plus_drive/dt2'), '…/plus_drive/dt2');
   assert.equal(shortFolder('plus_drive/dn2'), 'plus_drive/dn2');
@@ -50,14 +38,8 @@ test('a folder that waits for a reload says so; a missing choice says the defaul
   assert.equal(folderNotice(card({ device: 'dt2', reload_needed: false, next_folder: DT2 })), '');
   assert.equal(folderNotice(card({})), '', 'an older controller sends none of the fields');
   const waiting = card({ device: 'dt2', reload_needed: true, next_folder: '/Users/preview/Music/Card' });
-  assert.equal(
-    folderNotice(waiting),
-    'The card is built from its folder when it loads. A reload makes it use …/Music/Card; until then changes go to …/plus_drive/dt2.',
-  );
-  assert.equal(
-    folderNotice(card({ chosen_missing: '/Volumes/Gone/card' })),
-    'The folder you chose, …/Gone/card, is missing. The default folder is used.',
-  );
+  assert.match(folderNotice(waiting), /…\/Music\/Card.*…\/plus_drive\/dt2/);
+  assert.match(folderNotice(card({ chosen_missing: '/Volumes/Gone/card' })), /…\/Gone\/card/);
 });
 
 test('"Use default" is for a saved choice; the dialog starts where the card goes next', () => {

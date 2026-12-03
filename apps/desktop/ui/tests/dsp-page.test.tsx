@@ -279,14 +279,14 @@ test('the picker refreshes on opening, shows catalog failures, and runs the sele
   setActive(true);
   expect(root.textContent).toContain('Loading modules…');
   await vi.waitFor(() => expect(root.textContent).toContain('No source machines or effects'));
-  expect(button(root, 'Run rig report').disabled).toBe(true);
+  expect(button(root, 'Run Rig Report').disabled).toBe(true);
   setActive(false);
   setActive(true);
   await vi.waitFor(() => expect(root.querySelector('[role="alert"]')?.textContent).toContain('Checkout missing'));
-  button(root, 'Refresh modules').click();
+  button(root, 'Refresh Modules').click();
   await vi.waitFor(() => expect(root.textContent).toContain(`${module.name} (${module.id})`));
   selectModule(root, module.id);
-  button(root, 'Run rig report').click();
+  button(root, 'Run Rig Report').click();
   await vi.waitFor(() => expect(moduleReport(root)).toBe(module.id));
   expect(run).toHaveBeenCalledWith(module.id, expect.any(Function));
   dispose();
@@ -319,8 +319,8 @@ test('runs a prepared fixture for a source module without declarative rig cases'
   try {
     await vi.waitFor(() => expect(root.textContent).toContain(module.name));
     selectModule(root, module.id);
-    expect(button(root, 'Run rig report').disabled).toBe(true);
-    button(root, 'Run target test').click();
+    expect(button(root, 'Run Rig Report').disabled).toBe(true);
+    button(root, 'Run Target Test').click();
     await vi.waitFor(() => expect(root.textContent).toContain('Wet capture is silent.'));
     expect(root.textContent).toContain('/fixture');
     expect(runFixture).toHaveBeenCalledWith(
@@ -365,7 +365,7 @@ test('cancelling a running target test aborts it and shows the outcome', async (
   try {
     await vi.waitFor(() => expect(root.textContent).toContain(module.name));
     selectModule(root, module.id);
-    button(root, 'Run target test').click();
+    button(root, 'Run Target Test').click();
     await vi.waitFor(() => expect(root.textContent).toContain('Booting a private fixture'));
     button(root, 'Cancel').click();
     await vi.waitFor(() => expect(root.textContent).toContain('Target fixture cancelled.'));
@@ -409,9 +409,9 @@ test('a workspace saves a selection before a run and restores its report after a
   );
   const select = root.querySelector('select')!;
   expect(select.value).toBe('selected/fx');
-  const save = button(root, 'Save to workspace');
+  const save = button(root, 'Save to Workspace');
   save.click();
-  await vi.waitFor(() => expect(root.textContent).toContain('DSP selection saved to workspace.'));
+  await vi.waitFor(() => expect(root.textContent).toContain('DSP selection saved to the workspace.'));
   expect(saveDsp).toHaveBeenCalledWith('selected/fx', undefined);
   setWorkspace(savedWorkspace('/old', 'old/fx', savedFolder(old)));
   await vi.waitFor(() =>
@@ -421,7 +421,7 @@ test('a workspace saves a selection before a run and restores its report after a
   await vi.waitFor(() => expect(moduleReport(root)).toBe('new/fx'));
   expect(select.value).toBe('new/fx');
   expect(select.selectedOptions[0]?.textContent).toContain('(unavailable)');
-  expect(button(root, 'Run rig report').disabled).toBe(true);
+  expect(button(root, 'Run Rig Report').disabled).toBe(true);
   expect(fs.read).toHaveBeenCalledWith('/moved', `${savedFolder(moved)}/quality.json`, expect.any(Number));
   release(old);
   await delayed;
@@ -448,7 +448,7 @@ test('a workspace saves a selection before a run and restores its report after a
     }),
   );
   await vi.waitFor(() => expect(save.disabled).toBe(false));
-  button(root, 'Open report folder').click();
+  button(root, 'Open Report Folder').click();
   expect(fs.pickFolder).toHaveBeenCalledWith(expect.objectContaining({ start: `/moved/${savedFolder(moved)}` }));
   await vi.waitFor(() => expect(fs.read).toHaveBeenCalledWith('/picked', 'quality.json', expect.any(Number)));
   await vi.waitFor(() => expect(save.disabled).toBe(false));
@@ -494,7 +494,7 @@ test('live rig progress follows its module and yields to the saved report when t
   try {
     await vi.waitFor(() => expect(root.textContent).toContain(a.name));
     selectModule(root, a.id);
-    button(root, 'Run rig report').click();
+    button(root, 'Run Rig Report').click();
     expect(rig.run).toHaveBeenCalledWith(a.id, expect.any(Function));
     expect(root.textContent).toContain('Running SHARC rig checks');
     receive({ type: 'stage', stage: 'preparing' });
@@ -569,7 +569,7 @@ test('live rig progress follows its module and yields to the saved report when t
     expect(live()).toBeNull();
 
     selectModule(root, b.id);
-    button(root, 'Run rig report').click();
+    button(root, 'Run Rig Report').click();
     await vi.waitFor(() =>
       expect(root.querySelector('[role="alert"]')?.textContent).toContain(`Expected a report for ${b.id}`),
     );
@@ -577,12 +577,12 @@ test('live rig progress follows its module and yields to the saved report when t
 
     let rejectRun!: (error: Error) => void;
     rig.run.mockImplementationOnce(() => new Promise((_resolve, reject) => (rejectRun = reject)));
-    button(root, 'Run rig report').click();
+    button(root, 'Run Rig Report').click();
     expect(root.textContent).not.toContain(`Expected a report for ${b.id}`);
     selectModule(root, a.id);
     expect(root.textContent).toContain(`Running rig for ${b.id}`);
     rejectRun(new Error('Could not write quality.json'));
-    await vi.waitFor(() => expect(button(root, 'Run rig report').disabled).toBe(false));
+    await vi.waitFor(() => expect(button(root, 'Run Rig Report').disabled).toBe(false));
     expect(root.textContent).not.toContain('Could not write quality.json');
     selectModule(root, b.id);
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('Could not write quality.json');
@@ -613,7 +613,7 @@ test('imports load under their report module and cannot update a replacement wor
     root,
   );
   await vi.waitFor(() => expect(root.textContent).toContain(b.name));
-  const open = button(root, 'Open report folder');
+  const open = button(root, 'Open Report Folder');
   open.click();
   await vi.waitFor(() => expect(fs.read).toHaveBeenCalledWith('/picked/b', 'quality.json', expect.any(Number)));
   selectModule(root, b.id);
@@ -686,12 +686,12 @@ test('DSP report history loads the newest report and preserves explicit choices 
     await vi.waitFor(() => expect(history()?.value).toBe(first.folder));
     expect(summary()).toContain(first.folder);
 
-    button(root, 'Open report folder').click();
+    button(root, 'Open Report Folder').click();
     await vi.waitFor(() => expect(history().value).toBe('/imported'));
     expect(summary()).toContain('/imported');
 
     // Even if the post-run history snapshot has yet to see the new folder, keep it selected.
-    button(root, 'Run rig report').click();
+    button(root, 'Run Rig Report').click();
     await vi.waitFor(() => expect(summary()).toContain(generated.folder));
     await vi.waitFor(() => expect(history()?.value).toBe(generated.folder));
     expect(listReports.mock.calls.filter(([module]) => module === a.id)).toHaveLength(3);

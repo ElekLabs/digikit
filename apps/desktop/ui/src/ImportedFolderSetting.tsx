@@ -18,7 +18,7 @@ export default function ImportedFolderSetting(props: { host: Pick<Host, 'fs' | '
   return (
     <section aria-label="Imported modules">
       <h3>Imported modules</h3>
-      <p>The module files you add in Transfer are kept in this folder.</p>
+      <p>Module files you add on Transfer are kept in this folder.</p>
       <Show when={folder()} fallback={<p>{folder.error ? String(folder.error) : 'Reading the folder'}</p>}>
         {(f) => (
           <p>
@@ -27,11 +27,11 @@ export default function ImportedFolderSetting(props: { host: Pick<Host, 'fs' | '
         )}
       </Show>
       <button type="button" onClick={() => void run(() => chooseImportedFolder(props.host))}>
-        Choose folder
+        Choose Folder
       </button>
       <Show when={folder()?.custom}>
         <button type="button" onClick={() => void run(() => useDefaultImportedFolder(props.host))}>
-          Use the default folder
+          Use Default Folder
         </button>
       </Show>
       <Show when={error()}>

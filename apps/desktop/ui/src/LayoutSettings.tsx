@@ -5,9 +5,7 @@ export default function LayoutSettings(props: { use(): void; reset(): void }) {
   return (
     <section id="settings-layout" aria-label="Layout">
       <h3>Layout</h3>
-      <p class="note">
-        The dock and the inspector are saved with each workspace. A new workspace starts with the default layout.
-      </p>
+      <p class="note">Each workspace saves its dock and inspector. New workspaces start with the default layout.</p>
       <div class="acts">
         <button type="button" class="tb" onClick={props.use}>
           {viewCommands['use-layout-default'].label}

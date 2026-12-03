@@ -102,7 +102,7 @@ export default function SidePanels(props: {
           class="side-resize"
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize the inspector"
+          aria-label="Resize inspector"
           aria-valuemin={INSPECTOR_MIN_PX}
           aria-valuemax={inspectorMax(windowPx())}
           aria-valuenow={widthPx()}
@@ -173,8 +173,8 @@ export default function SidePanels(props: {
           type="button"
           class="side-fold"
           aria-expanded={dock.inspectorOpen()}
-          aria-label={dock.inspectorOpen() ? 'Fold the column' : 'Open the column'}
-          title={dock.inspectorOpen() ? 'Fold the column' : `Open the column (${TAB_LABEL[tab()]})`}
+          aria-label={dock.inspectorOpen() ? 'Close inspector' : 'Open inspector'}
+          title={dock.inspectorOpen() ? 'Close the inspector.' : `Open the inspector on ${TAB_LABEL[tab()]}.`}
           onClick={() => {
             const opening = !dock.inspectorOpen();
             dock.setInspectorOpen(opening);

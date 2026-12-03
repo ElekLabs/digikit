@@ -323,7 +323,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
     const mark = marks().get(n.path);
     if (mark) out.push({ text: mark, tone: mark === 'other version' ? 'warn' : 'dim' });
     if (orphans().has(n.path))
-      out.push({ text: 'orphan', tone: 'warn', title: 'No module on the card owns this file' });
+      out.push({ text: 'orphan', tone: 'warn', title: 'No module on the card owns this file.' });
     return out;
   };
 
@@ -513,7 +513,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
               class="act small"
               onClick={() => void navigator.clipboard?.writeText(n.path).catch(() => {})}
             >
-              Copy path
+              Copy Path
             </button>
           </div>
           <Show when={verifyText()}>
@@ -533,7 +533,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
               class="act small"
               onClick={() => void navigator.clipboard?.writeText(n.path).catch(() => {})}
             >
-              Copy path
+              Copy Path
             </button>
           </div>
         </Show>
@@ -574,11 +574,8 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       </Show>
       <Show when={snap()?.coreOnly}>
         <p class="note">
-          Workbench cannot read module support on this target.
-          <Show when={app.env.extras?.systemPackage}>
-            {' '}
-            Choose Transfer → Modules → Install system package to restore module support.
-          </Show>
+          Module support not found.
+          <Show when={app.env.extras?.systemPackage}> Install the system package on the Transfer page.</Show>
         </p>
       </Show>
       <Show when={props.halted?.()}>{(why) => <p class="note">{why()}</p>}</Show>
@@ -588,7 +585,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
             <span class="msg">{message()}</span>
             <CopyErrorButton text={message()} />
             <button type="button" class="act small" disabled={busy()} onClick={() => void load()}>
-              Try again
+              Try Again
             </button>
           </p>
         )}

@@ -10,7 +10,7 @@ export default function WorkspaceNotice(props: { workspace: ReturnType<typeof cr
     <>
       <Show when={s.recovered()}>
         <div class="workspace-notice" role="status">
-          This workspace has unsaved changes from an earlier session.
+          This workspace has unsaved changes from last time.
           <span class="spacer" />
           <button type="button" disabled={s.disabled()} onClick={() => void s.restoreRecovery()}>
             Restore Unsaved Changes

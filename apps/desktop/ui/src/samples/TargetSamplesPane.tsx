@@ -135,7 +135,7 @@ export default function TargetSamplesPane(props: Props): JSX.Element {
         <Show when={writable()}>
           <Show when={deviceInfo()?.canMkdir}>
             <button type="button" class="act" disabled={!!busy()} onClick={() => setNaming(!naming())}>
-              New folder
+              New Folder
             </button>
           </Show>
           <DeleteButton
@@ -143,7 +143,7 @@ export default function TargetSamplesPane(props: Props): JSX.Element {
             busy={busy()}
             confirming={confirm.confirming()}
             confirmLabel={confirmDeleteLabel(deleteRows(rows(), sampleTicks()))}
-            title="Delete the selected files and folders, with everything in them, from the device"
+            title="Delete the selected items and their contents."
             onClick={() => confirm.click(() => void untrack(() => props.removeSelected()))}
           />
         </Show>
@@ -170,16 +170,14 @@ export default function TargetSamplesPane(props: Props): JSX.Element {
         <Show when={location()}>
           <Show when={location()?.apply === 'restart'}>
             <p class="empty note" role="status">
-              <span>
-                The device reads its samples when it starts. Added and deleted samples are used after a restart.
-              </span>{' '}
+              <span>Sample changes apply after a restart.</span>{' '}
               {/* The button needs the runtime. A stock device gets a text: the user restarts it by hand. */}
               <Show
                 when={deviceInfo()?.hasRuntime}
-                fallback={<span>Restart the {deviceInfo()?.name} to play new samples.</span>}
+                fallback={<span>Restart the {deviceInfo()?.name} to apply sample changes.</span>}
               >
                 <button type="button" class="act small" disabled={!!busy()} onClick={() => void props.restart()}>
-                  Restart device
+                  Restart Device
                 </button>
               </Show>
             </p>

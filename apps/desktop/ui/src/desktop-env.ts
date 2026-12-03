@@ -25,8 +25,7 @@ import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import type { TransferLibrary } from '@digi/workbench-core/transfer/env.ts';
 import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
 import { MidiPortTransport } from '@digi/workbench-core/host/midi-transport.ts';
-export const PAUSED =
-  'The emulator is paused: nothing would run the transfer. Resume it (the Run button of the workbench), then try again.';
+export const PAUSED = 'The emulator is paused, so the transfer cannot run. Press Run, then try again.';
 
 /** The USB port table addresses of the firmware the status reports (`cf` is absent while no firmware runs: no bulk link). */
 export async function portsOfStatus(

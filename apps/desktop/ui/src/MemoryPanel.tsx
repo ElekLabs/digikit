@@ -250,7 +250,7 @@ export default function MemoryPanel(props: {
         <Show when={noRuntime() && emulatorRead()}>
           <div class="acts">
             <button type="button" class="act small" onClick={() => app.env.extras?.reloadWithRuntime?.()}>
-              Reload with runtime
+              Reload with Runtime
             </button>
           </div>
         </Show>

@@ -216,7 +216,7 @@ export function createWorkspace(options: {
     if (!mount && !document.changed()) return;
     const capture = !mount ? 'none' : snapshot ? 'snapshot' : 'overlay';
     if (!(await persister.persist({ target: 'folder', capture, quiet: true, background: false })))
-      throw new Error('The unsaved workspace could not be kept.');
+      throw new Error('Keeping the unsaved workspace failed.');
   }
   const leave = createLeave({
     persister,
@@ -440,7 +440,7 @@ export function createWorkspace(options: {
     }
     setCard(mount);
     baseline = await host.digest(mount).catch(() => undefined);
-    note(job, 'Working card mounted. Save to write a checkpoint.');
+    note(job, 'Card mounted. Save to write a checkpoint.');
   }
 
   /**
@@ -485,7 +485,7 @@ export function createWorkspace(options: {
       const file = firmware.source()?.path;
       if (!workspace && (!file || !firmware.emulatorLoaded())) {
         setDraft(true);
-        note(job, 'Boot firmware with its default card, or choose a card for a new workspace.');
+        note(job, 'Boot with the default card, or choose a card.');
         return;
       }
       const copyName = workspace ? `${name()} Copy` : name();
@@ -524,7 +524,7 @@ export function createWorkspace(options: {
         firmware.setWorkspaceFollow(undefined);
         firmware.updateWorkspaceBuild(emulatorOf(created.document).firmware.imageSha256);
       }
-      note(job, card() ? 'Card now saves to this copy. Earlier captures stay in the original.' : 'Saved.');
+      note(job, card() ? 'Saved. The card now saves to this copy.' : 'Saved.');
     });
   }
 
@@ -718,12 +718,12 @@ export function createWorkspace(options: {
     saveDsp: async (module: string, source?: DspReportSource) => {
       const root = document.root();
       if (!root || disabled()) return;
-      if (!validModuleId(module)) throw new Error('Choose a lowercase module ID in author/name form.');
+      if (!validModuleId(module)) throw new Error('Use a lowercase module ID like author/name.');
       if (!source) return document.edit((doc) => withDspModule(doc, module));
       const failure = await run('Saving DSP', async (job) => {
         const folder = await host.copyDspReport(root, module, source);
         document.edit((doc) => withDspModule(doc, module, folder));
-        note(job, 'DSP report copied into the workspace. Save to keep the selection.');
+        note(job, 'DSP report copied. Save to keep the selection.');
       });
       if (failure) throw failure instanceof Error ? failure : new Error(String(failure));
     },
@@ -812,7 +812,7 @@ export function createWorkspace(options: {
         if (path) {
           const entry = await host.attach(workspace.root, path, targetKindOf(options.target.current()));
           document.edit((doc) => withAttachment(doc, entry));
-          note(job, 'Attachment copied into the workspace folder. Save to keep it in the workspace.');
+          note(job, 'Attachment copied. Save to keep it.');
         }
       }),
     revealFirmware: () =>

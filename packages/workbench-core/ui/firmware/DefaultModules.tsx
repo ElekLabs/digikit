@@ -28,7 +28,8 @@ export default function DefaultModules(props: DefaultModulesProps): JSX.Element 
     const d = dev();
     return d ? tickedFor(d).length : 0;
   };
-  const off = () => props.off || (props.device ? '' : 'Choose the firmware file first: the list is the device’s');
+  const off = () =>
+    props.off || (props.device ? '' : 'Choose the firmware file first. The list depends on the device.');
   // The list opens to the left of the button, or to its right when that would leave the window.
   createEffect(() => {
     if (!open()) return;
@@ -62,7 +63,7 @@ export default function DefaultModules(props: DefaultModulesProps): JSX.Element 
           aria-haspopup="true"
           aria-expanded={open()}
           disabled={!!off()}
-          title={off() || 'The modules installed and enabled together with the firmware'}
+          title={off() || 'Modules installed and enabled with the firmware.'}
           onClick={() => setOpen(!open())}
         >
           {defaultsLabel(ticked())} <span aria-hidden="true">▾</span>

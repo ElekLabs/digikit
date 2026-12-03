@@ -36,7 +36,7 @@ export default function SettingField(props: {
       <Show when={model.error()}>
         <span role="alert">{model.error()}</span>
         <button class="btn" disabled={model.busy()} onClick={() => void model.read()}>
-          Read again
+          Read Again
         </button>
       </Show>
     </div>

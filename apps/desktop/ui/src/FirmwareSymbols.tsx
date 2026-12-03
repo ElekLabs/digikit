@@ -130,7 +130,7 @@ export default function FirmwareSymbols(props: {
               )}
             </For>
             <button type="button" disabled={busy()} onClick={() => void run(refresh)}>
-              Refresh sources
+              Refresh Sources
             </button>
           </div>
           <Show when={actionError() || sources.latest?.error}>
@@ -246,7 +246,7 @@ function ReleaseSettings(props: {
                   <div class="symbols-actions">
                     <Show when={kind === 'catalog' && props.profile.review && props.openCatalog}>
                       <button type="button" onClick={props.openCatalog}>
-                        Open catalog
+                        Open Catalog
                       </button>
                     </Show>
                     <button
@@ -259,7 +259,7 @@ function ReleaseSettings(props: {
                     </button>
                     <Show when={row().override}>
                       <button type="button" disabled={props.busy} onClick={() => props.reset(kind)}>
-                        Use default
+                        Use Default
                       </button>
                     </Show>
                   </div>

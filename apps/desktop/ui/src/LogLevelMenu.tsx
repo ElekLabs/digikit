@@ -122,7 +122,7 @@ export default function LogLevelMenu(props: LogLevelMenuProps) {
         aria-haspopup="true"
         aria-expanded={open()}
         disabled={!!props.off()}
-        title={props.off() || `Set the log levels of the ${props.origin()}; they start again at its next boot`}
+        title={props.off() || `Set the log levels of the ${props.origin()}. They reset at its next boot.`}
         onClick={() => setOpen(!open())}
       >
         {label()} <span aria-hidden="true">▾</span>

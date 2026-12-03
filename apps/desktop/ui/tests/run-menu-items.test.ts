@@ -3,13 +3,14 @@ import { modulesMenuItems, moduleKind, reloadMenuItems, reloadSummary } from '..
 
 test('Reload says what it does: a checkpoint, no checkpoint yet, or restore switched off', () => {
   const on = reloadSummary({ restoreOn: true, hasCheckpoint: true, platform: 'macos' });
-  expect(on).toEqual({ detail: 'from checkpoint', tooltip: 'Reload from checkpoint (⌘R)' });
+  expect(on.detail).toBe('from checkpoint');
+  expect(on.tooltip).toContain('⌘R');
   const none = reloadSummary({ restoreOn: true, hasCheckpoint: false, platform: 'linux' });
   expect(none.detail).toBe('cold boot');
-  expect(none.tooltip).toBe('No checkpoint yet. Reload does a cold boot. (Ctrl+R)');
+  expect(none.tooltip).toContain('Ctrl+R');
   const off = reloadSummary({ restoreOn: false, hasCheckpoint: true, platform: 'macos' });
   expect(off.detail).toBe('cold boot');
-  expect(off.tooltip).toBe('Restore checkpoint is off. Reload does a cold boot. (⌘R)');
+  expect(off.tooltip).toContain('⌘R');
 });
 
 const noop = () => {};

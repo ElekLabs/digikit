@@ -23,7 +23,7 @@ export interface LogPanelProps {
   toggleKey: string;
 }
 
-const NO_RUNTIME = 'The selected target has no digikit runtime';
+const NO_RUNTIME = 'The target has no digikit runtime.';
 const followable = (running: boolean, status: OriginStatus) =>
   running && status !== 'no-runtime' && status !== 'absent';
 
@@ -98,11 +98,9 @@ export default function LogPanel(props: LogPanelProps) {
   const debugTitle = () => {
     const origin = levelTarget();
     const on = debugState();
-    if (!origin) return 'Choose Emulator or Device in Source: the debug module is loaded on one of them';
-    if (on === undefined) return `The ${origin} has not reported whether the debug module is loaded`;
-    return on
-      ? `The debug module (digikit/debug) is loaded on the ${origin}: it keeps the log and answers the levels`
-      : `The debug module (digikit/debug) is not loaded on the ${origin}: only crash reports are available`;
+    if (!origin) return 'Choose Emulator or Device as Source to see the debug state.';
+    if (on === undefined) return `The ${origin} has not reported its debug state.`;
+    return on ? `Debug is on. The ${origin} keeps the log.` : `Debug is off. The ${origin} gives crash reports only.`;
   };
   // an origin that answers but has no debug module: the list says so
   const noDebugOrigin = () => {
@@ -190,7 +188,7 @@ export default function LogPanel(props: LogPanelProps) {
           classList={{ on: followOn() && canFollow() }}
           aria-pressed={followOn() && canFollow()}
           disabled={!canFollow()}
-          title={canFollow() ? 'Read the runtime log of the emulator and of the device on the MIDI port' : NO_RUNTIME}
+          title={canFollow() ? 'Read the runtime log of the emulator and the device.' : NO_RUNTIME}
           onClick={() => setFollowOn(!followOn())}
         >
           Follow
@@ -206,10 +204,10 @@ export default function LogPanel(props: LogPanelProps) {
             'dbg-unknown': debugState() === undefined,
           }}
           role="status"
-          aria-label={`Debug module: ${debugState() === undefined ? 'unknown' : debugState() ? 'loaded' : 'not loaded'}`}
+          aria-label={`Debug ${debugState() === undefined ? 'unknown' : debugState() ? 'on' : 'off'}`}
           title={debugTitle()}
         >
-          {debugState() === false ? 'Debug module: not loaded' : debugState() ? 'Debug module: loaded' : 'Debug module'}{' '}
+          {debugState() === false ? 'Debug off' : debugState() ? 'Debug on' : 'Debug'}{' '}
           <i class="debug-dot" aria-hidden="true" />
         </span>
         <button
@@ -231,7 +229,7 @@ export default function LogPanel(props: LogPanelProps) {
           type="button"
           class="tb small"
           disabled={visibleLog().length === 0}
-          title="Save the entries shown to a file (the format of dklog follow)"
+          title="Save the shown entries to a file."
           onClick={() => void saveLog()}
         >
           {note() === 'Saved' || note() === 'Save failed' ? note() : 'Save'}
@@ -240,7 +238,7 @@ export default function LogPanel(props: LogPanelProps) {
           type="button"
           class="tb small"
           disabled={visibleLog().length === 0}
-          title="Copy the entries shown, with their details"
+          title="Copy the shown entries with their details."
           onClick={() => void copyLog()}
         >
           {note() === 'Copied' ? 'Copied' : 'Copy'}
@@ -274,7 +272,7 @@ export default function LogPanel(props: LogPanelProps) {
         }}
       >
         <Show when={noDebugOrigin()}>
-          <li class="empty notice">The debug module is not loaded: only crash reports are available.</li>
+          <li class="empty notice">Debug is off. Only crash reports show.</li>
         </Show>
         <For
           each={visibleLog()}

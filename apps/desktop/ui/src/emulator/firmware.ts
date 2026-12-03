@@ -385,7 +385,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     } catch (e) {
       if (signal.aborted) return false;
       if (isCancelled(e) || isCancelled((e as { cause?: unknown })?.cause)) {
-        setReloadNote(`Load cancelled: ${name}`);
+        setReloadNote(`Load of ${name} cancelled.`);
         logInput({ source: 'firmware', level: 'info', text: `loading ${name} cancelled` });
         if (status()) await refreshInfo();
         return false;
@@ -473,7 +473,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
         if (signal.aborted) return;
         const { defaults } = result;
         if (defaults.kind === 'done') {
-          setReloadNote(`Default modules ready: ${defaults.ids.join(', ')}`);
+          setReloadNote(`Default modules ready. ${defaults.ids.join(', ')}`);
           installed = true;
         } else if (defaults.kind === 'failed')
           setReloadNote(`${defaults.moduleId ? `default module ${defaults.moduleId}` : 'default modules'} failed`);
@@ -496,10 +496,10 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
           : message(e);
       if (!packageDone) {
         const detail = `${problem} If the target is still core-only, choose Transfer → Modules → Install system package. Otherwise reload the firmware again.`;
-        setReloadNote(`System package setup failed. ${detail}`);
+        setReloadNote(`System package install failed. ${detail}`);
         logInput(failureEntry('firmware', 'system package setup', detail));
       } else {
-        setReloadNote(`Default modules failed: ${problem}`);
+        setReloadNote(`Default modules failed. ${problem}`);
         logInput(failureEntry('firmware', 'default modules', problem));
       }
     } finally {
@@ -525,7 +525,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   ) => {
     if (signal.aborted) return;
     if (workspaceBoot() && !options.workspace) {
-      setError('Close the current workspace before opening another firmware.');
+      setError('Close the workspace to open other firmware.');
       return;
     }
     const pinned = options.workspace;
@@ -654,7 +654,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
    * error is one short line in the status area; the Log has it with the compiler output as its detail. */
   const reloadModules = async () => {
     if (workspaceBoot() && !followsSource()) {
-      setError('This workspace uses a pinned firmware build. Close it before reloading modules from the checkout.');
+      setError('This workspace uses a fixed firmware build. Close it to rebuild modules.');
       return;
     }
     const r = runtime();
@@ -677,7 +677,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
         } catch (e) {
           if (signal.aborted) return;
           if (isCancelled(e)) {
-            setReloadNote('Module reload cancelled');
+            setReloadNote('Module rebuild cancelled.');
             logInput({ source: 'firmware', level: 'info', text: 'module reload cancelled' });
             return;
           }

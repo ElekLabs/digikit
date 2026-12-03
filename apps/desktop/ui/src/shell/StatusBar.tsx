@@ -60,13 +60,13 @@ export default function StatusBar(props: {
           </span>
         </Show>
         <Show when={props.dspOff}>
-          <span title="Emulated audio speed is available when the DSP is running.">DSP off</span>
+          <span title="Audio speed shows while the DSP runs.">DSP off</span>
         </Show>
         <Show when={props.isEmulator && props.rate !== undefined}>
           <button
             type="button"
             class="reading"
-            title="Emulated audio seconds per wall second. Show the metrics"
+            title="Emulated audio seconds per real second. Click for history."
             onClick={() => props.onShowPerformance('Metrics')}
           >
             {props.rate!.toFixed(2)}× real time
@@ -86,7 +86,7 @@ export default function StatusBar(props: {
             type="button"
             class="reading"
             classList={{ warn: (props.underrunRate ?? 0) > 0 }}
-            title="Audio buffer underruns in the last minute. Show the metrics"
+            title="Audio underruns in the last minute. Click for history."
             onClick={() => props.onShowPerformance('Metrics')}
           >
             {formatUnderrunRate(props.underrunRate!)}
@@ -96,7 +96,7 @@ export default function StatusBar(props: {
           <button
             type="button"
             class="reading"
-            title="Estimated load of the real chips, from the manuals' cycle tables. Show the utilization"
+            title="Estimated ColdFire load of the real chip. Click for history."
             onClick={() => props.onShowPerformance('Utilization')}
           >
             CF {Math.round(props.load!.cf.real_pct)}%
@@ -106,7 +106,7 @@ export default function StatusBar(props: {
             <button
               type="button"
               class="reading"
-              title="Estimated DSP load of the real chip. The model figure (as the HEALTH page shows in the emulator) and the window peak are in the Metrics view. Show the utilization"
+              title="Estimated SHARC load. Click for history."
               onClick={() => props.onShowPerformance('Utilization')}
             >
               DSP est. {Math.round(props.load!.dsp!.real_pct)}%

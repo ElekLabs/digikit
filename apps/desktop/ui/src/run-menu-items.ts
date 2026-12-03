@@ -11,10 +11,10 @@ export const keyOf = (id: KeyedCommandId, platform: Platform) => formatShortcut(
 export function reloadSummary(input: { restoreOn: boolean; hasCheckpoint: boolean; platform: Platform }) {
   const key = keyOf('reload', input.platform);
   if (input.restoreOn && input.hasCheckpoint)
-    return { detail: 'from checkpoint', tooltip: `Reload from checkpoint (${key})` };
+    return { detail: 'from checkpoint', tooltip: `Reload from the checkpoint. ${key}` };
   if (!input.restoreOn)
-    return { detail: 'cold boot', tooltip: `Restore checkpoint is off. Reload does a cold boot. (${key})` };
-  return { detail: 'cold boot', tooltip: `No checkpoint yet. Reload does a cold boot. (${key})` };
+    return { detail: 'cold boot', tooltip: `Restore checkpoint is off. Reload does a cold boot. ${key}` };
+  return { detail: 'cold boot', tooltip: `No checkpoint yet. Reload does a cold boot. ${key}` };
 }
 
 export interface ReloadMenuState {

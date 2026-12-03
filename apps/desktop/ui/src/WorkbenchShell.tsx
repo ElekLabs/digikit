@@ -746,10 +746,10 @@ export default function WorkbenchShell(
         `digiemu-${report.device}-diagnostics.json`,
         JSON.stringify(report, null, 2),
       );
-      setReloadNote(`Diagnostics saved to ${path}`);
+      setReloadNote(`Diagnostics saved to ${path}.`);
       logEvent('emulator', 'info', `diagnostics saved to ${path}`);
     } catch (e) {
-      setError(`Diagnostics failed: ${message(e)}`);
+      setError(`Diagnostics failed. ${message(e)}`);
       logInput(failureEntry('emulator', 'diagnostics', message(e)));
     }
   };
@@ -759,7 +759,7 @@ export default function WorkbenchShell(
     try {
       await props.host.shell.openRepository();
     } catch (e) {
-      setError(`Opening the repository failed: ${message(e)}`);
+      setError(`Repository open failed. ${message(e)}`);
       logInput(failureEntry('emulator', 'open repository', message(e)));
     }
   };
@@ -795,7 +795,7 @@ export default function WorkbenchShell(
     } catch (e) {
       if (e instanceof JobBusyError) return;
       if (isCancelled(e)) {
-        setReloadNote('Sample card load cancelled');
+        setReloadNote('Sample load cancelled.');
         logEvent('card', 'info', 'sample folder: cancelled');
         return;
       }
@@ -846,7 +846,7 @@ export default function WorkbenchShell(
     <div class="card-body metrics">
       <p class="poll">1 s poll</p>
       <Show when={!status()}>
-        <p class="note">The emulator is not running: no readings yet.</p>
+        <p class="note">The emulator is not running.</p>
       </Show>
       <dl>
         <dt>Firmware</dt>
@@ -871,7 +871,7 @@ export default function WorkbenchShell(
         <dd>{audio() ? `${audio()!.source_audio_seconds.toFixed(2)} s` : '—'}</dd>
         <dt>CF load</dt>
         <dd>{load_() ? `${Math.round(load_()!.cf.real_pct)} %` : '—'}</dd>
-        <dt title="Estimate for the real chip. The model figure counts one cycle per instruction, as the on-device HEALTH page does in the emulator.">
+        <dt title="Estimated load of the real chip. The model figure counts one cycle per instruction.">
           DSP load (est.)
         </dt>
         <dd>
@@ -879,7 +879,7 @@ export default function WorkbenchShell(
             ? `${Math.round(load_()!.dsp!.real_pct)} % est. (worst ${Math.round(load_()!.dsp!.real_high_pct)} %), model ${Math.round(load_()!.dsp!.model_pct)} %`
             : '—'}
         </dd>
-        <dt title="Largest estimated DSP load of any window since the meter was reset">DSP window peak</dt>
+        <dt title="Highest estimated DSP load since the meter reset.">DSP window peak</dt>
         <dd>{load_()?.dsp?.peak_pct !== undefined ? `${Math.round(load_()!.dsp!.peak_pct!)} % est.` : '—'}</dd>
       </dl>
       <Show when={reloadNote()}>
@@ -908,10 +908,10 @@ export default function WorkbenchShell(
             type="button"
             class="tb"
             disabled={!status() || busy('emulator')}
-            title="Pick a plus_drive-style folder: WAVs become samples (track N plays file N, sorted by name), .mmcfs/ and digikit/ are used as they are"
+            title="Choose a +Drive folder. WAV file N plays on track N."
             onClick={() => folderInput?.click()}
           >
-            Sample folder…
+            Use +Drive Folder…
           </button>
         </div>
       </Show>
@@ -1156,7 +1156,7 @@ export default function WorkbenchShell(
                 refresh={cardRefresh}
                 halted={() =>
                   target().kind === 'emulator' && paused()
-                    ? 'The emulator is paused. Resume it to read its card.'
+                    ? 'The emulator is paused. Press Run to read its card.'
                     : null
                 }
                 save={(name, bytes) => props.host.fs.saveLog(bytes, name, 'file')}
