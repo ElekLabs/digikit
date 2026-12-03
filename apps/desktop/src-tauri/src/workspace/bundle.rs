@@ -22,6 +22,12 @@ pub(crate) struct OpenWorkspace {
     pub(super) document: Document,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) recovery: Option<Recovery>,
+    /// The document named a saved running state (`resume`) that is nowhere to be found, so the open dropped it: the next start is cold.
+    #[serde(
+        rename = "checkpointDropped",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub(super) checkpoint_dropped: bool,
 }
 
 impl OpenWorkspace {
@@ -30,6 +36,7 @@ impl OpenWorkspace {
             root,
             document,
             recovery: None,
+            checkpoint_dropped: false,
         }
     }
 }

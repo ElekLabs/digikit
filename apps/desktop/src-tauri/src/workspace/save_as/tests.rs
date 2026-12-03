@@ -59,6 +59,7 @@ fn a_save_as_to_a_new_folder_takes_the_base_and_the_card_from_the_old_folder() {
             capture: Mode::None,
             card: None,
             from: Some(old.path().into()),
+            store: None,
         },
     )
     .unwrap();
@@ -80,6 +81,7 @@ fn a_save_as_to_a_new_folder_takes_the_base_and_the_card_from_the_old_folder() {
         capture: Mode::None,
         card: None,
         from: Some(old.path().into()),
+        store: None,
     };
     assert!(save_as(&card, &workspaces, &slot, again).is_err());
     let names: Vec<_> = fs::read_dir(app.path())
@@ -108,6 +110,7 @@ fn a_save_as_with_the_live_card_writes_its_overlay_and_pins_the_image() {
             capture: Mode::Overlay,
             card: Some("live".into()),
             from: Some(old.path().into()),
+            store: None,
         },
     )
     .unwrap();
@@ -161,6 +164,7 @@ fn a_save_as_of_a_hardware_workspace_takes_its_unsaved_attachment_from_the_worki
             capture: Mode::None,
             card: None,
             from: Some(original.root.clone()),
+            store: None,
         },
     )
     .unwrap();

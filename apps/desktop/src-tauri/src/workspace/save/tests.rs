@@ -385,6 +385,7 @@ fn quit(app: &App, root: &Path, doc: &Document, card: Option<&Card>) -> Result<W
         root.into(),
         doc.clone(),
         card.map(|_| "live".into()),
+        app.workspaces().join("no-store"),
         QUIT_PATIENCE,
     )
 }

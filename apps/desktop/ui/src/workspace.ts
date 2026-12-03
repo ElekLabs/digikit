@@ -47,6 +47,7 @@ import {
 } from './workspace-decisions';
 
 const UNTITLED = 'Untitled Workspace';
+const CHECKPOINT_DROPPED = 'Checkpoint not found. The next start is a cold boot.';
 /** The id of a new workspace: one plain folder name (the host names the working folder by it). */
 const newWorkspaceId = () => `ws-${crypto.randomUUID()}`;
 
@@ -116,6 +117,8 @@ export function createWorkspace(options: {
   const [recovered, setRecovered] = createSignal<WorkspaceRecoveryOffer>();
   /** Why the workspace just started cold, when that is worth a line in the notice strip. */
   const [coldNote, setColdNote] = createSignal<string>();
+  /** What the open said about a checkpoint it dropped: it stays the note until a start gives a reason of its own. */
+  let droppedNote: string | undefined;
   const life = createLifecycle();
   const busy = () => options.jobs.busy('library') || options.jobs.busy('emulator');
   /** The running workspace job, for the progress text of the draft dialog. */
@@ -252,7 +255,8 @@ export function createWorkspace(options: {
       leave.resume();
       if (switched) setDspWorkspace(workspace);
       setRecovered(undefined);
-      setColdNote(undefined);
+      droppedNote = workspace.checkpointDropped ? CHECKPOINT_DROPPED : undefined;
+      setColdNote(droppedNote);
       setDraft(false);
       life.opened();
     });
@@ -430,7 +434,7 @@ export function createWorkspace(options: {
             checkpoint: async () => {
               await persister.persist({ target: 'folder', capture: 'overlay', quiet: true, background: false });
             },
-            coldNotice: setColdNote,
+            coldNotice: (text) => setColdNote(text ?? droppedNote),
           }),
         ))
       )
@@ -466,6 +470,7 @@ export function createWorkspace(options: {
           setDraftName(UNTITLED);
           setRecovered(undefined);
           setColdNote(undefined);
+          droppedNote = undefined;
           after();
         });
         closed = true;

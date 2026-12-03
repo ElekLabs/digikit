@@ -301,6 +301,8 @@ export interface SavedWorkspace {
   document: WorkspaceDocument;
   /** Only an open answers it: the working folder holds a document that differs from the saved one. */
   recovery?: WorkspaceRecoveryOffer;
+  /** Only an open answers it: the document named a saved running state that is nowhere, so the open dropped it (the next start is cold). */
+  checkpointDropped?: boolean;
 }
 
 /** The snapshot pair of a saved running state as `firmware.load {resume_pair}` takes it: plain files the mount expanded. */

@@ -7,6 +7,7 @@ use super::{
     persist::persist,
     resume::{Patience, SAVE_PATIENCE},
     source::Source,
+    store::legacy_pair,
     working::Places,
     written::Written,
 };
@@ -36,9 +37,17 @@ pub(crate) struct Save {
     /// new). The quit asks for this; the page's own saves never do.
     #[serde(skip)]
     unless_saved: bool,
+    /// The controller's snapshot store: where a legacy running state is found (see `store`). Set by the command, never by the page.
+    #[serde(skip)]
+    store: Option<PathBuf>,
 }
 
 impl Save {
+    pub(super) fn with_store(mut self, store: PathBuf) -> Self {
+        self.store = Some(store);
+        self
+    }
+
     #[cfg(test)]
     pub(super) fn new(
         root: PathBuf,
@@ -54,6 +63,7 @@ impl Save {
             capture: mode,
             card,
             unless_saved: false,
+            store: None,
         }
     }
 
@@ -74,6 +84,7 @@ impl Save {
             },
             card,
             unless_saved: true,
+            store: None,
         })
     }
 }
@@ -81,6 +92,7 @@ impl Save {
 /// What the quit keeps when the page cannot answer: the tracked document and the working card's overlay, to the working folder (or the
 /// slot). A capture that fails (another firmware, a card that does not answer in time) does not lose the document: it is kept then
 /// without the card.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn quit_save(
     working: &impl WorkingCard,
     workspaces: &Path,
@@ -88,9 +100,11 @@ pub(super) fn quit_save(
     root: PathBuf,
     document: Document,
     card: Option<PathBuf>,
+    store: PathBuf,
     patience: Patience,
 ) -> Result<Written, String> {
-    let with_card = Save::quit(root.clone(), document.clone(), card.clone())?;
+    let with_card =
+        Save::quit(root.clone(), document.clone(), card.clone())?.with_store(store.clone());
     match save(working, workspaces, slot, with_card, Some(patience)) {
         Err(why) if card.is_some() => {
             eprintln!(
@@ -100,7 +114,7 @@ pub(super) fn quit_save(
                 working,
                 workspaces,
                 slot,
-                Save::quit(root, document, None)?,
+                Save::quit(root, document, None)?.with_store(store),
                 None,
             )
         }
@@ -145,6 +159,14 @@ pub(super) fn save(
         return Ok(Written::new(places.saved.root().to_path_buf(), &document));
     }
     let mut sources: Vec<Source> = captured.iter().map(Source::Capture).collect();
+    // a running state only the controller's store has (a workspace from before snapshots lived in the workspace) is copied in
+    let legacy = legacy_pair(input.store.as_deref(), &document, |blob| {
+        captured.as_ref().is_some_and(|c| c.find(blob).is_some())
+            || places.search().iter().any(|at| at.has(blob))
+    })?;
+    if let Some((_, blob, files)) = &legacy {
+        sources.push(Source::Files(blob.clone(), files.clone()));
+    }
     let (location, backing) = match input.target {
         Target::Working if places.working.root() != places.saved.root() => {
             places.working.create()?;

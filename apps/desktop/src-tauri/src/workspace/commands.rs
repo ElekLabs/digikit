@@ -13,6 +13,7 @@ use super::{
     resume::QUIT_PATIENCE,
     save::{Save, quit_save, save},
     save_as::{SaveAs, save_as},
+    store,
     unsaved::{Unsaved, create_unsaved, create_unsaved_hardware},
     working::{self, Places},
     written::Written,
@@ -92,6 +93,7 @@ impl Tracked {
                 root,
                 document,
                 card,
+                store::root(&dirs.run()),
                 QUIT_PATIENCE,
             )
             .map(drop)
@@ -224,6 +226,7 @@ pub(crate) async fn workspace_open(
         let places = places(&dirs, root)?;
         let mut opened = open_at(&places.saved)?;
         opened.recovery = working::recovery(&places.working, &places.saved, &opened.document);
+        store::settle(&mut opened, &places, &store::root(&dirs.run()));
         Ok(opened)
     })
     .await
@@ -379,7 +382,13 @@ pub(crate) async fn workspace_persist(
     let dirs = dirs.inner().clone();
     run(move || {
         let (workspaces, slot) = paths(&dirs)?;
-        save(&handle, &workspaces, &slot, input, None)
+        save(
+            &handle,
+            &workspaces,
+            &slot,
+            input.with_store(store::root(&dirs.run())),
+            None,
+        )
     })
     .await
 }
@@ -396,7 +405,12 @@ pub(crate) async fn workspace_save_as(
     let dirs = dirs.inner().clone();
     run(move || {
         let (workspaces, slot) = paths(&dirs)?;
-        save_as(&handle, &workspaces, &slot, input)
+        save_as(
+            &handle,
+            &workspaces,
+            &slot,
+            input.with_store(store::root(&dirs.run())),
+        )
     })
     .await
 }

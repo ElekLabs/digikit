@@ -72,6 +72,14 @@ Two details of the desktop implementation (`apps/desktop/src-tauri/src/workspace
 - **Sweep grace.** The sweep leaves files written within the two minutes before the persist began, and anything written after it began.
   A page that copied an attachment while a persist of an older document ran does not lose it; a later persist takes the orphan.
 
+**Legacy resume (v2 migration).** A `dk.workspace/2` document with a `resume` kept its snapshot pair only in the controller's snapshot store, never in the workspace. Under this contract `resume.token` names `snapshots/<token>.*` in the location, so the open settles a resume whose pair is not there (nothing is written):
+
+- The pair is in the location, its working folder or its backing folder: nothing to do.
+- Else the open scans the controller's store (`DIGI_SNAPSHOT_DIR`, else `<run>/patched`) for the entry whose `checkpoint.json` token equals `resume.token`. If found, the next persist, Save As and quit save take that entry as a source: its `digi-audio-m5.snap` and `.snap.dsp` are copied gzip into `snapshots/<token>.*`, and the workspace is self-contained from then on.
+- Else the open returns the document without `resume` and `checkpointDropped: true`. The page shows "Checkpoint not found. The next start is a cold boot." The drop is machine state: it is not a change the user made, and it is written with the next persist.
+
+`persist` itself never edits the document.
+
 ### restore(location, document, mount)
 
 At start, if `emulator.restoreCheckpoint` is on and `emulator.resume` is set:

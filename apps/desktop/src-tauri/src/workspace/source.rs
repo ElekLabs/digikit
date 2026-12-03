@@ -8,6 +8,8 @@ pub(super) enum Source<'a> {
     Location(&'a Location),
     /// One blob held as a file of the caller's.
     Held(Blob, PathBuf),
+    /// A blob held as files of the caller's, one per part (a snapshot staged from the controller's store).
+    Files(Blob, Vec<PathBuf>),
 }
 
 impl Source<'_> {
@@ -17,6 +19,7 @@ impl Source<'_> {
             Self::Capture(capture) => capture.find(blob),
             Self::Location(location) => location.find(blob),
             Self::Held(held, path) => (held == blob).then(|| vec![path.clone()]),
+            Self::Files(held, paths) => (held == blob).then(|| paths.clone()),
         }
     }
 }

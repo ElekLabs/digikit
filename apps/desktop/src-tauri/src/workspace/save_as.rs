@@ -7,6 +7,7 @@ use super::{
     layout,
     persist::Staged,
     source::Source,
+    store::legacy_pair,
     working::Places,
     written::Written,
 };
@@ -24,9 +25,17 @@ pub(crate) struct SaveAs {
     card: Option<PathBuf>,
     /// The folder of the workspace this is a copy of, when there is one.
     from: Option<PathBuf>,
+    /// The controller's snapshot store (see `store`). Set by the command, never by the page.
+    #[serde(skip)]
+    store: Option<PathBuf>,
 }
 
 impl SaveAs {
+    pub(super) fn with_store(mut self, store: PathBuf) -> Self {
+        self.store = Some(store);
+        self
+    }
+
     #[cfg(test)]
     pub(super) fn new(
         destination: PathBuf,
@@ -41,6 +50,7 @@ impl SaveAs {
             capture: mode,
             card,
             from,
+            store: None,
         }
     }
 }
@@ -70,6 +80,15 @@ pub(super) fn save_as(
     let mut sources: Vec<Source> = captured.iter().map(Source::Capture).collect();
     if let Some(places) = &previous {
         sources.extend(places.search().into_iter().map(Source::Location));
+    }
+    let legacy = legacy_pair(input.store.as_deref(), &document, |blob| {
+        captured.as_ref().is_some_and(|c| c.find(blob).is_some())
+            || previous
+                .as_ref()
+                .is_some_and(|p| p.search().iter().any(|at| at.has(blob)))
+    })?;
+    if let Some((_, blob, files)) = &legacy {
+        sources.push(Source::Files(blob.clone(), files.clone()));
     }
     let stage = Staged::begin(&input.destination)?;
     let root = stage.finish(&document, &sources)?;

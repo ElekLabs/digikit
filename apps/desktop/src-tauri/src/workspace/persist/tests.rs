@@ -405,10 +405,17 @@ fn a_real_slot_copy_opens_mounts_and_persists() {
     let root = Path::new(&root);
     let location = Location::new(root);
     let mut opened = crate::workspace::bundle::open_at(&location).unwrap();
-    // the slot names a running state whose files are not in it: a save with no new capture cannot keep it, so the test drops it
-    if opened.document.live_resume().is_some() {
-        opened.document.emulator_mut().unwrap().set_resume(None);
-    }
+    // the slot's running state is in the controller's store (`DK_SLOT_STORE`, a clone of it) or nowhere: the open settles it as the app does
+    let store = std::env::var("DK_SLOT_STORE").unwrap_or_else(|_| "/nonexistent".into());
+    let places =
+        crate::workspace::working::Places::of(&root.join("../w"), &root.join("../none"), root)
+            .unwrap();
+    crate::workspace::store::settle(&mut opened, &places, Path::new(&store));
+    let token = opened.document.resume().map(|r| r.token().to_string());
+    eprintln!(
+        "resume token {token:?}, dropped {}",
+        opened.checkpoint_dropped
+    );
     let sha = opened
         .document
         .emulator()
@@ -419,7 +426,22 @@ fn a_real_slot_copy_opens_mounts_and_persists() {
     let blob = Blob::Base(sha.clone());
     let found = location.find(&blob).expect("the base is found");
     eprintln!("found {}", found[0].display());
-    persist(&Disk, &location, &opened.document, &[], &[]).unwrap();
+    let legacy =
+        crate::workspace::store::legacy_pair(Some(Path::new(&store)), &opened.document, |b| {
+            location.has(b)
+        })
+        .unwrap();
+    let sources: Vec<Source> = legacy
+        .iter()
+        .map(|(_, b, f)| Source::Files(b.clone(), f.clone()))
+        .collect();
+    persist(&Disk, &location, &opened.document, &sources, &[]).unwrap();
+    if let Some(token) = &token {
+        assert!(
+            location.holds(&Blob::Snapshot(token.clone())),
+            "the pair was migrated"
+        );
+    }
     assert!(location.holds(&blob));
     assert!(!root.join("card/base.img").exists());
     assert!(root.join(format!("card/base/{sha}.img")).is_file());

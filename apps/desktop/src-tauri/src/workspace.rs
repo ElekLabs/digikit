@@ -20,6 +20,7 @@ mod save;
 mod save_as;
 mod source;
 mod sparse;
+mod store;
 mod unsaved;
 mod working;
 mod working_card;
