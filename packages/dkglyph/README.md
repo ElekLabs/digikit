@@ -62,10 +62,20 @@ From a clean checkout (`pnpm install` once). ROOT is a design root and defaults 
 
 ```sh
 mise run glyphs                                   # no arguments: live preview of the default set (same as glyphs:dev)
-mise run glyphs:dev [--set NAME] [--no-open] [--port N]   # live preview
-mise run glyphs:check [--set NAME]                # errors, warnings, coverage; exit 1 on errors
+mise run glyphs:dev [--set NAME] [--module DIR] [--no-open] [--port N]   # live preview
+mise run glyphs:check [--set NAME] [--module DIR] # errors, warnings, coverage; exit 1 on errors
 mise run glyphs:sheet [--set NAME] [-o PNG]       # contact sheet, default out/glyphs/<set>.png
-mise run glyphs:json [--set NAME]                 # the built set as JSON on stdout (what dev serves)
+mise run glyphs:json [--set NAME] [--module DIR]  # the built set as JSON on stdout (what dev serves)
+```
+
+### Module overlays
+
+A module folder may hold its own glyphs as `glyphs/<family>/<name>.glyph.mjs`; the id is the path under that `glyphs/` folder, as in a set. `--module DIR` (on `check`, `json` and `dev`) resolves the set with those glyphs laid over it: a module glyph replaces the set glyph of the same id, and a new id is added (`loadOverlay(set, moduleDir)` in the API; each glyph's `origin` is `set` or `module`). A parameter resolves its own glyph id, then the module overlay, then the default set.
+
+`check` reports as errors an override that changes the replaced glyph's size, its kind (static, value, states), a value glyph's range, or a states glyph's state names or their order. A new id must use a size class from `tokens.toml`; it is listed as an `info` line (module-local glyph). Build errors in module files are errors as in a set.
+
+```sh
+mise run glyphs:check --module modules/<kind>/<author>/<name>
 ```
 
 The preview and every command run from the worktree you are in. A ROOT other than `sdk/design` goes after the options with `node packages/dkglyph/cli/glyphs.mjs COMMAND ROOT`.

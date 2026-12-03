@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { type CatalogueEntry, type DesignRoot, isDirectory, readToml } from './design.ts';
 import { renderGlyph, type RenderedGlyph, type SizeClasses } from './frames.ts';
 import { type GlyphDef, glyph } from './glyph.ts';
+import type { Overlay } from './overlay.ts';
 
 export interface GlyphError {
   message: string;
@@ -15,6 +16,8 @@ export interface LoadedGlyph {
   id: string;
   group: string;
   file: string;
+  /** where the glyph came from; unset in a set loaded without an overlay */
+  origin?: 'set' | 'module';
   def?: GlyphDef;
   rendered?: RenderedGlyph;
   error?: GlyphError;
@@ -35,11 +38,13 @@ export interface LoadedSet {
   glyphs: LoadedGlyph[];
   /** set-level problems (tokens.toml, sizes, margins, catalogue) that check reports as errors */
   errors: string[];
+  /** set when a module's glyphs were laid over the set */
+  overlay?: Overlay;
 }
 
 const SUFFIX = '.glyph.mjs';
 
-function glyphFiles(dir: string, rel = ''): string[] {
+export function glyphFiles(dir: string, rel = ''): string[] {
   const out: string[] = [];
   for (const e of readdirSync(path.join(dir, rel), { withFileTypes: true }).sort((a, b) =>
     a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
@@ -59,7 +64,7 @@ function errorOf(e: unknown, file: string): GlyphError {
   return { message: err.message, where };
 }
 
-async function loadGlyph(dir: string, rel: string, prefix: string, sizes: SizeClasses): Promise<LoadedGlyph> {
+export async function loadGlyph(dir: string, rel: string, prefix: string, sizes: SizeClasses): Promise<LoadedGlyph> {
   const id = prefix + rel.slice(0, -SUFFIX.length);
   const file = path.join(dir, rel);
   const out: LoadedGlyph = { id, group: id.split('/')[0]!, file };

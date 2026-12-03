@@ -20,5 +20,6 @@ export {
   type TransitionDef,
   type ValueGlyphDef,
 } from './glyph.ts';
+export { loadOverlay, type Overlay } from './overlay.ts';
 export { Raster, type PlotBox } from './raster.ts';
 export { loadSet, type GlyphError, type LoadedGlyph, type LoadedSet } from './set.ts';

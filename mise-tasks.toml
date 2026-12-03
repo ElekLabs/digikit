@@ -202,7 +202,7 @@ description = "Boot screen authoring without a device: mise run bootscreen (no a
 
 ["glyphs"]
 run = "node packages/dkglyph/cli/glyphs.mjs"
-description = "Glyph authoring without a device: mise run glyphs (no arguments: live preview of the default set, from this worktree; --set NAME, --no-open, --port N pass through) | glyphs:check [--set NAME] (errors, warnings, coverage; every set without --set) | glyphs:sheet [--set NAME] [-o PNG] | glyphs:json [--set NAME] (built set as JSON) | glyphs:dev; an optional ROOT is a design root and defaults to sdk/design, NAME defaults to default_set in design.toml"
+description = "Glyph authoring without a device: mise run glyphs (no arguments: live preview of the default set, from this worktree; --set NAME, --module DIR, --no-open, --port N pass through) | glyphs:check [--set NAME] [--module DIR] (errors, warnings, coverage; every set without --set; --module lays that module's glyphs/ over the set, e.g. mise run glyphs:check --module modules/<kind>/<author>/<name>) | glyphs:sheet [--set NAME] [-o PNG] | glyphs:json [--set NAME] [--module DIR] (built set as JSON) | glyphs:dev; an optional ROOT is a design root and defaults to sdk/design, NAME defaults to default_set in design.toml"
 
 ["glyphs:dev"]
 run = "node packages/dkglyph/cli/glyphs.mjs dev"

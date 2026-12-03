@@ -30,6 +30,10 @@ Common fields: `title`, `size` (a class name from `tokens.toml`), `tags`, `inver
 
 `mise run glyphs` (no arguments, same as `glyphs:dev`) opens a browser preview, served from the worktree you are in, that updates when any file in the set changes: scale, pixel grid, inverted look, value slider, state buttons, and a 128x64 mock screen.
 
+## Module glyphs
+
+A module draws its own glyph in `<module>/glyphs/<family>/<name>.glyph.mjs` (for example `modules/<kind>/<author>/<name>/glyphs/play/mode.glyph.mjs`). The id is the path under that `glyphs/`. Same id as a set glyph: it replaces it and must keep its size, kind, a value glyph's range, and a states glyph's state names in order. New id: it is added and must use a size class from `tokens.toml`. Check with `mise run glyphs:check --module <module dir>`; `glyphs:dev --module <dir>` previews it.
+
 ## New set
 
 Copy `sdk/design/sets/digikit/set.toml` to `sdk/design/sets/<name>/set.toml` and edit it, then draw glyphs under `sets/<name>/glyphs/` (ids are the catalogue's; fonts optional). A non-default set may be partial. `mise run glyphs:check --set <name>` must show full coverage before `default_set` in `design.toml` is flipped to it.

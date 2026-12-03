@@ -1,3 +1,4 @@
+import { kindOf } from './glyph.ts';
 import type { Raster } from './raster.ts';
 import type { LoadedGlyph, LoadedSet } from './set.ts';
 
@@ -9,6 +10,8 @@ export interface Message {
 export interface CheckReport {
   errors: Message[];
   warnings: Message[];
+  /** notes that are neither errors nor warnings: module-local glyphs */
+  infos: Message[];
   /** catalogue ids with no glyph file */
   missing: string[];
   /** catalogue ids marked v1 with no glyph file */
@@ -47,28 +50,60 @@ function touchesMargin(f: Raster, m: number): boolean {
   return false;
 }
 
+function overlayMessages(set: LoadedSet, errors: Message[], infos: Message[]): void {
+  if (!set.overlay) return;
+  for (const { glyph: g, replaced } of set.overlay.overrides) {
+    if (!g.def || !replaced.def) continue;
+    const err = (text: string) => errors.push({ id: g.id, text });
+    const [a, b] = [replaced.def, g.def];
+    if (JSON.stringify(a.size) !== JSON.stringify(b.size))
+      err(
+        `a module glyph must keep the size of the set glyph, which is ${JSON.stringify(a.size)}, not ${JSON.stringify(b.size)}`,
+      );
+    if (kindOf(a) !== kindOf(b)) {
+      err(`a module glyph must keep the kind of the set glyph, which is ${kindOf(a)}, not ${kindOf(b)}`);
+      continue;
+    }
+    if ('range' in a && 'range' in b && a.range !== b.range)
+      err(`a module value glyph must keep the range of the set glyph, which is ${a.range}, not ${b.range}`);
+    if ('states' in a && 'states' in b && a.states.join(',') !== b.states.join(','))
+      err(
+        `a module states glyph must keep the states of the set glyph in order: ${a.states.join(', ')}, not ${b.states.join(', ')}`,
+      );
+  }
+  for (const g of set.overlay.additions) {
+    if (g.def && !(typeof g.def.size === 'string' && g.def.size in set.sizes))
+      errors.push({ id: g.id, text: 'a module-local glyph must use a size class from tokens.toml' });
+    infos.push({ id: g.id, text: 'module-local glyph (not in the set)' });
+  }
+}
+
 export function checkSet(set: LoadedSet): CheckReport {
   const errors: Message[] = [];
   const warnings: Message[] = [];
+  const infos: Message[] = [];
   for (const text of set.errors) errors.push({ id: '(set)', text });
   const seen = new Set<string>();
   for (const g of set.glyphs) {
     seen.add(g.id);
     glyphMessages(g, set.margins, errors, warnings);
   }
+  overlayMessages(set, errors, infos);
   const listed = new Set<string>();
   for (const c of set.catalogue) {
     if (listed.has(c.id)) errors.push({ id: c.id, text: 'duplicate catalogue id' });
     listed.add(c.id);
   }
   for (const g of set.glyphs)
-    if (!listed.has(g.id)) warnings.push({ id: g.id, text: 'glyph id is missing from catalogue.toml' });
+    if (!listed.has(g.id) && g.origin !== 'module')
+      warnings.push({ id: g.id, text: 'glyph id is missing from catalogue.toml' });
   const absent = set.catalogue.filter((c) => !seen.has(c.id));
   if (set.isDefault)
     for (const c of absent) errors.push({ id: c.id, text: 'the default set must provide every catalogue id' });
   return {
     errors,
     warnings,
+    infos,
     missing: absent.map((c) => c.id),
     missingV1: absent.filter((c) => c.v1).map((c) => c.id),
   };

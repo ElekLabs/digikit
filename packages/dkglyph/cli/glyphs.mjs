@@ -2,19 +2,21 @@
 // Glyph authoring without a device. ROOT is a design root (default sdk/design); NAME is a folder under ROOT/sets
 // (default: default_set in design.toml). No command means dev, the live preview.
 //
-//     node packages/dkglyph/cli/glyphs.mjs check [ROOT] [--set NAME]      errors, warnings, coverage; every set without --set; exit 1 on errors
+// --module DIR (check, json, dev) lays that module folder's glyphs/ over the set: its glyphs replace or add to the set's.
+//
+//     node packages/dkglyph/cli/glyphs.mjs check [ROOT] [--set NAME] [--module DIR]   errors, warnings, coverage; every set without --set; exit 1 on errors
 //     node packages/dkglyph/cli/glyphs.mjs sheet [ROOT] [--set NAME] [-o PNG]   contact sheet, default out/glyphs/<set>.png
-//     node packages/dkglyph/cli/glyphs.mjs json [ROOT] [--set NAME]       the built set as JSON on stdout
-//     node packages/dkglyph/cli/glyphs.mjs dev [ROOT] [--set NAME] [--no-open] [--port N]   Vite preview that reloads when a glyph file changes
+//     node packages/dkglyph/cli/glyphs.mjs json [ROOT] [--set NAME] [--module DIR]       the built set as JSON on stdout
+//     node packages/dkglyph/cli/glyphs.mjs dev [ROOT] [--set NAME] [--module DIR] [--no-open] [--port N]   Vite preview that reloads when a glyph file changes
 import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, watch, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkSet, loadDesign, loadSet, setJson, sheetPng } from '../src/index.ts';
+import { checkSet, loadDesign, loadOverlay, loadSet, setJson, sheetPng } from '../src/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const usage =
-  'usage: node packages/dkglyph/cli/glyphs.mjs [dev] [ROOT] [--set NAME] [--no-open] [--port N] (default command) | check [ROOT] [--set NAME] | sheet [ROOT] [--set NAME] [-o PNG] | json [ROOT] [--set NAME]';
+  'usage: node packages/dkglyph/cli/glyphs.mjs [dev] [ROOT] [--set NAME] [--module DIR] [--no-open] [--port N] (default command) | check [ROOT] [--set NAME] [--module DIR] | sheet [ROOT] [--set NAME] [-o PNG] | json [ROOT] [--set NAME] [--module DIR]';
 
 function fail(message) {
   console.error(`error: ${message}`);
@@ -27,7 +29,7 @@ function usageError(message) {
 }
 
 function parseArgs(argv) {
-  const flags = { open: true, port: undefined, out: undefined, set: undefined };
+  const flags = { open: true, port: undefined, out: undefined, set: undefined, module: undefined };
   const positional = [];
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -40,6 +42,10 @@ function parseArgs(argv) {
       const v = argv[++i];
       if (v === undefined) usageError('--set needs a set name');
       flags.set = v;
+    } else if (a === '--module') {
+      const v = argv[++i];
+      if (v === undefined) usageError('--module needs a module folder');
+      flags.module = path.resolve(v);
     } else if (a === '-o') {
       const v = argv[++i];
       if (v === undefined) usageError('-o needs a file name');
@@ -56,9 +62,16 @@ function open(dir, name) {
   return { design, name: name ?? design.defaultSet };
 }
 
+/** The set, with the module's glyphs laid over it when a module folder is given. */
+async function load(design, name, module) {
+  const set = await loadSet(design, name);
+  return module ? loadOverlay(set, module) : set;
+}
+
 function printReport(set, report) {
   for (const m of report.errors) console.log(`error: ${m.id}: ${m.text}`);
   for (const m of report.warnings) console.log(`warning: ${m.id}: ${m.text}`);
+  for (const m of report.infos) console.log(`info: ${m.id}: ${m.text}`);
   const loaded = set.glyphs.filter((g) => g.rendered).length;
   console.log(
     `${set.name}: ${set.glyphs.length} glyph files, ${loaded} built, ${report.errors.length} errors, ${report.warnings.length} warnings`,
@@ -71,11 +84,11 @@ function printReport(set, report) {
   if (other.length) console.log(`missing: ${other.join(', ')}`);
 }
 
-async function check(dir, name) {
+async function check(dir, name, module) {
   const design = loadDesign(dir);
   let failed = false;
   for (const n of name ? [name] : design.sets) {
-    const set = await loadSet(design, n);
+    const set = await load(design, n, module);
     const report = checkSet(set);
     printReport(set, report);
     if (report.errors.length) failed = true;
@@ -92,9 +105,9 @@ async function sheet(dir, name, out) {
   console.log(`wrote ${path.relative(process.cwd(), file) || file}`);
 }
 
-async function json(dir, name) {
+async function json(dir, name, module) {
   const { design, name: n } = open(dir, name);
-  const set = await loadSet(design, n);
+  const set = await load(design, n, module);
   const report = checkSet(set);
   const errors = set.glyphs.filter((g) => g.error).map((g) => ({ id: g.id, ...g.error }));
   process.stdout.write(JSON.stringify({ ...setJson(set), report, errors, catalogue: set.catalogue }));
@@ -119,7 +132,14 @@ async function dev(dir, name, flags) {
     new Promise((resolve) => {
       execFile(
         process.execPath,
-        [fileURLToPath(import.meta.url), 'json', dir, '--set', name],
+        [
+          fileURLToPath(import.meta.url),
+          'json',
+          dir,
+          '--set',
+          name,
+          ...(flags.module ? ['--module', flags.module] : []),
+        ],
         { cwd: root, env: process.env, maxBuffer: 256 * 1024 * 1024 },
         (err, stdout, stderr) => {
           if (err) {
@@ -162,16 +182,17 @@ async function dev(dir, name, flags) {
         res.end(body);
       });
       let timer;
-      watch(dir, { recursive: true }, (_event, name) => {
-        if (name && !/\.(mjs|toml)$/.test(name)) return;
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          console.log(`changed: ${name ?? dir}`);
-          generation += 1;
-          cached = undefined;
-          server.ws.send({ type: 'custom', event: 'glyphs:update', data: {} });
-        }, 50);
-      }).unref();
+      for (const watched of flags.module ? [dir, flags.module] : [dir])
+        watch(watched, { recursive: true }, (_event, name) => {
+          if (name && !/\.(mjs|toml)$/.test(name)) return;
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            console.log(`changed: ${name ?? watched}`);
+            generation += 1;
+            cached = undefined;
+            server.ws.send({ type: 'custom', event: 'glyphs:update', data: {} });
+          }, 50);
+        }).unref();
     },
   };
   const server = await createServer({
@@ -188,8 +209,8 @@ async function dev(dir, name, flags) {
 
 const [command = 'dev', ...rest] = process.argv.slice(2);
 const { flags, dir } = parseArgs(rest);
-if (command === 'check') await check(dir, flags.set);
+if (command === 'check') await check(dir, flags.set, flags.module);
 else if (command === 'sheet') await sheet(dir, flags.set, flags.out);
-else if (command === 'json') await json(dir, flags.set);
+else if (command === 'json') await json(dir, flags.set, flags.module);
 else if (command === 'dev') await dev(dir, open(dir, flags.set).name, flags);
 else fail(`unknown command ${command}\n${usage}`);
