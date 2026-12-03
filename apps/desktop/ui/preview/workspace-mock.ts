@@ -1,15 +1,22 @@
 // The workspace commands of the browser preview: one saved hardware workspace on disk that Open… finds, and the quit handshake of the
 // window. Every call is recorded in `window.__hostCalls` ({ cmd, args }), so a script reads what the page asked of the host.
+import { deviceNameOf, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
+
 const ROOT = '/preview/workspaces/demo';
+const DEFAULT_DEVICE = runtimeDeviceIds[0]!;
+/** The device a firmware file's name says (the first word of a device's registry name), else the default device. */
+const deviceOfFirmware = (firmware: string) =>
+  runtimeDeviceIds.find((id) => firmware.toLowerCase().includes(deviceNameOf(id).split(' ')[0]!.toLowerCase())) ??
+  DEFAULT_DEVICE;
 const saved = () => ({
   root: ROOT,
   document: {
     schema: 'dk.workspace/3',
     id: 'preview-demo',
     name: 'Demo',
-    device: 'dn2',
+    device: DEFAULT_DEVICE,
     target: 'hardware',
-    hardware: { port: 'Elektron Digitone II' },
+    hardware: { port: `Elektron ${deviceNameOf(DEFAULT_DEVICE)}` },
     attachments: [],
   },
 });
@@ -22,7 +29,7 @@ const unsaved = (input: { firmware: string; runtime: boolean; dsp: boolean }) =>
     schema: 'dk.workspace/3',
     id: 'preview-unsaved',
     name: 'Untitled Workspace',
-    device: /digitakt/i.test(input.firmware) ? 'dt2' : 'dn2',
+    device: deviceOfFirmware(input.firmware),
     target: 'emulator',
     emulator: {
       firmware: {
@@ -54,7 +61,7 @@ export function workspaceCommand(cmd: string, args: any): { value: unknown } | u
     case 'workspace_mount':
       return { value: [{ root: args.root, document: args.document }, '/preview/card', null] };
     case 'workspace_refollow':
-      return { value: { sha256: 'a'.repeat(64), device: 'dn2' } };
+      return { value: { sha256: 'a'.repeat(64), device: DEFAULT_DEVICE } };
     case 'workspace_card_digest':
       return { value: 'preview-digest' };
     case 'workspace_pick':
