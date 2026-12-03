@@ -1,4 +1,5 @@
-// The in-memory workbench log and the selection shared by its tool drawers.
+// The in-memory workbench log: its entries, the errors not seen yet and the Follow choice. The Log instrument (LogPanel.tsx) shows it; the dock
+// (dock.ts) says whether it is showing, and an entry that needs attention asks it to show the Log (`view`).
 import { batch, createSignal, untrack } from 'solid-js';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import {
@@ -15,17 +16,19 @@ import {
 
 const FOLLOW_KEY = 'digikit.logFollow';
 
-export type DrawerName = 'Log' | 'Analyzer' | 'Performance';
-
-export interface DrawerSelection {
-  active(): DrawerName | undefined;
-  select(name: DrawerName | undefined): void;
-  toggle(name: DrawerName): void;
+/** The part of the dock the log uses. */
+export interface LogView {
+  /** A pane shows the Log now. */
+  shown(): boolean;
+  /** Show the Log in a pane. */
+  show(): void;
 }
 
 export interface LogReader {
   entries(): LogEntry[];
   unread(): number;
+  /** The errors so far are seen (the Log is on screen). */
+  markSeen(): void;
   followOn(): boolean;
   setFollowOn(on: boolean): void;
   clear(): void;
@@ -37,34 +40,30 @@ export interface LogWriter {
   logEvent(source: LogSource, level: LogLevel, text: string, detail?: string): void;
 }
 
-export function createLogDrawer(storage: KeyValue): { drawer: DrawerSelection; log: LogReader; logWriter: LogWriter } {
-  const [active, setActive] = createSignal<DrawerName>();
+export function createLog(storage: KeyValue, view: LogView): { log: LogReader; logWriter: LogWriter } {
   const [state, setState] = createSignal(emptyLog());
   const [seenId, setSeenId] = createSignal(0);
   const [followOn, setFollow] = createSignal(storage.get(FOLLOW_KEY) !== 'off');
 
-  const select = (name: DrawerName | undefined) =>
-    batch(() => {
-      setActive(name);
-      if (name === 'Log') setSeenId(untrack(state).nextId - 1);
-    });
+  const markSeen = () => setSeenId(untrack(state).nextId - 1);
 
   const logInputs = (inputs: LogInput[]) =>
     batch(() => {
       setState((current) => addEntries(current, inputs, Date.now()));
-      if (untrack(active) === 'Log' || inputs.some(autoOpens)) select('Log');
+      // what arrives while the Log is on screen is seen; an error opens it
+      if (untrack(view.shown)) markSeen();
+      else if (inputs.some(autoOpens)) {
+        view.show();
+        markSeen();
+      }
     });
   const logInput = (input: LogInput) => logInputs([input]);
 
   return {
-    drawer: {
-      active,
-      select,
-      toggle: (name) => select(untrack(active) === name ? undefined : name),
-    },
     log: {
       entries: () => state().entries,
-      unread: () => (active() === 'Log' ? 0 : unseenErrors(state().entries, seenId())),
+      unread: () => unseenErrors(state().entries, seenId()),
+      markSeen: () => batch(markSeen),
       followOn,
       setFollowOn(on) {
         setFollow(on);

@@ -4,7 +4,9 @@ import { expect, test, vi } from 'vitest';
 import { render } from 'solid-js/web';
 import StatusBar from '../src/shell/StatusBar';
 
-const bar = (over: Record<string, unknown>, onToggleDrawer = vi.fn()) => {
+const bar = (over: Record<string, unknown>) => {
+  const onShowLog = vi.fn();
+  const onShowPerformance = vi.fn();
   const root = document.createElement('div');
   document.body.append(root);
   render(
@@ -17,17 +19,15 @@ const bar = (over: Record<string, unknown>, onToggleDrawer = vi.fn()) => {
         dspOff={false}
         jobCount={1}
         reloadNote=""
-        hasAnalyzer={false}
-        logKey="L"
         unreadErrors={0}
-        onToggleDrawer={onToggleDrawer}
-        onShowMetrics={() => {}}
+        onShowLog={onShowLog}
+        onShowPerformance={onShowPerformance}
         {...(over as object)}
       />
     ),
     root,
   );
-  return { root, onToggleDrawer };
+  return { root, onShowLog, onShowPerformance };
 };
 const job = (progress?: number) => ({
   id: 1,
@@ -38,13 +38,13 @@ const job = (progress?: number) => ({
 });
 
 test('a job shows a meter, its percent and +N only; the label is the tooltip; a click opens the Log', () => {
-  const { root, onToggleDrawer } = bar({ currentJob: job(0.42), jobCount: 3 });
+  const { root, onShowLog } = bar({ currentJob: job(0.42), jobCount: 3 });
   const el = root.querySelector('.job') as HTMLButtonElement;
   expect(el.textContent?.replace(/\s/g, '')).toBe('42%+2');
   expect(el.title).toBe('Importing hello.dkmod');
   expect(el.querySelector('.meter.indeterminate')).toBeNull();
   el.click();
-  expect(onToggleDrawer).toHaveBeenCalledWith('Log');
+  expect(onShowLog).toHaveBeenCalledOnce();
 });
 
 test('a job without progress shows an indeterminate meter and no text', () => {
@@ -52,4 +52,42 @@ test('a job without progress shows an indeterminate meter and no text', () => {
   const el = root.querySelector('.job') as HTMLElement;
   expect(el.textContent).toBe('');
   expect(el.querySelector('.meter.indeterminate')).not.toBeNull();
+});
+
+const emulator = {
+  isEmulator: true,
+  rate: 0.444,
+  underrunRate: 3,
+  load: { cf: { real_pct: 41.2 }, dsp: { real_pct: 20, real_high_pct: 35 } },
+};
+const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim();
+
+test('the rate reads "0.44× real time" and the underruns are a rate; both open the Metrics view of Performance', () => {
+  const { root, onShowPerformance } = bar(emulator);
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>('.reading')];
+  expect(buttons.map(text)).toEqual(['0.44× real time', '3 underruns/min', 'CF 41%', 'DSP est. 20%']);
+  buttons[0]!.click();
+  buttons[1]!.click();
+  expect(onShowPerformance.mock.calls).toEqual([['Metrics'], ['Metrics']]);
+  expect(buttons[1]!.classList.contains('warn')).toBe(true);
+});
+
+test('the CF and DSP load open the utilization; a quiet audio path does not warn', () => {
+  const { root, onShowPerformance } = bar({ ...emulator, underrunRate: 0 });
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>('.reading')];
+  buttons[2]!.click();
+  buttons[3]!.click();
+  expect(onShowPerformance.mock.calls).toEqual([['Utilization'], ['Utilization']]);
+  expect(text(buttons[1]!)).toBe('0 underruns/min');
+  expect(buttons[1]!.classList.contains('warn')).toBe(false);
+});
+
+test('the bar has no drawer buttons; new errors show as a button that opens the Log', () => {
+  const quiet = bar({});
+  expect(quiet.root.querySelector('button.sb')).toBeNull();
+  const { root, onShowLog } = bar({ unreadErrors: 2 });
+  const errors = root.querySelector<HTMLButtonElement>('button.sb')!;
+  expect(text(errors)).toBe('2! new errors');
+  errors.click();
+  expect(onShowLog).toHaveBeenCalledOnce();
 });

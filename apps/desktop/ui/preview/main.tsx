@@ -75,7 +75,7 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
   }
   if (query.has('mode')) apps.app.state.setMode(sim.mode);
   (window as unknown as { __sim: typeof control }).__sim = control;
-  if (page === 'log') apps.drawer.select('Log');
+  if (page === 'log') apps.dock.show('Log');
 
   return {
     host,

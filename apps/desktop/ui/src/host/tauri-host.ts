@@ -152,6 +152,9 @@ export function createTauriHost(): Host {
       attach: async (root, source, target) =>
         readWorkspaceAttachment(await invoke('workspace_attach', { root, source, target })),
       readCapture: (root, path) => invoke('workspace_read_capture', { root, path }),
+      readLayout: (root) => invoke('workspace_layout_read', { root }),
+      writeLayout: (root, layout) => invoke('workspace_layout_write', { root, layout }),
+      onViewAction: (receive) => listen<string>('workbench-view-action', ({ payload }) => receive(payload)),
       openAttachment: (root, path) => invoke('workspace_open_attachment', { root, path }),
       revealFirmware: (root) => invoke('workspace_reveal_firmware', { root }),
       saveRecovery: async (root, card, document) =>

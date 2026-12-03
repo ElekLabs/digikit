@@ -1,5 +1,5 @@
-// The inside of the Log drawer: the header (Source, Errors only, Follow, the debug module state, Level, Save, Copy, Clear, Close) and the list. The dock around it (its height and
-// its handle) is in WorkbenchDrawer.tsx, and the preview puts it in a dock of its own. The rules are in log-core.ts, the runtime logs in log-follow.ts.
+// The Log instrument: the header (Source, Errors only, Follow, the debug module state, Level, Save, Copy, Clear, Close) and the list. The dock around it (its panes and
+// its handle) is Dock.tsx, and the preview puts it in a dock of its own. The rules are in log-core.ts, the runtime logs in log-follow.ts.
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { copyText, filterEntries, formatTime, sourceMenu, type Origin } from './log-core';
 import { saveLog as saveLogEntries } from './log-save';
@@ -9,7 +9,7 @@ import { levelOrigin, levelsOff } from './log-level-core';
 import LogLevelMenu from './LogLevelMenu';
 import type { LogFollow } from './log-follow';
 import type { OriginStatus } from './log-follow-core';
-import type { LogReader } from './log-state';
+import type { LogReader } from './log';
 
 export interface LogPanelProps {
   host: Host;
@@ -19,7 +19,7 @@ export interface LogPanelProps {
   /** Something is there to follow: the emulator runs, the MIDI port was chosen. */
   emulatorRunning(): boolean;
   devicePort(): string | undefined;
-  /** The key that toggles the drawer, as the status bar shows it (⌘J, Ctrl+J). */
+  /** The key that toggles the dock, as the status bar shows it (⌘J, Ctrl+J). */
   toggleKey: string;
 }
 

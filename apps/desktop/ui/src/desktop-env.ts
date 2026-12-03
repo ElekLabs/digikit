@@ -13,7 +13,7 @@ import { hostWasmSource } from './desktop-wasm';
 import { windowPageEnv } from './page-modules';
 import { TauriBulkLink } from '@digi/workbench-core/host/bulk-link.ts';
 import { EmuUsbTransport, emulatorMode } from '@digi/workbench-core/host/emu-transport.ts';
-import type { LogWriter } from './log-state';
+import type { LogWriter } from './log';
 import { jobEntry, transferEntry } from './log-core';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { BlobStore } from '@digi/workbench-core/blob-store.ts';

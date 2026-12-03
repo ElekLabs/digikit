@@ -434,6 +434,15 @@ export interface WorkspaceHost {
   /** Copy a file into the workspace folder; the entry it answers goes into the document as an edit. */
   attach(root: string, source: string, target?: WorkspaceTargetKind): Promise<WorkspaceAttachment>;
   readCapture(root: string, path: string): Promise<string>;
+  /**
+   * The window layout of the workspace in `root` (its `layout.json`): the JSON the page last wrote, or null when there is none. It is the page's
+   * own view of the workspace, outside the document: writing it is never an edit and `save` leaves it alone.
+   */
+  readLayout?(root: string): Promise<unknown | null>;
+  /** Replace the layout file of the workspace in `root`, alone and atomically. */
+  writeLayout?(root: string, layout: unknown): Promise<void>;
+  /** The native View menu's commands (macOS): the ids of `view-commands.ts`. The returned function stops listening. */
+  onViewAction?(receive: (action: string) => void): Promise<() => void>;
   openAttachment(root: string, path: string): Promise<void>;
   /** Show the workspace's firmware file in the system's file manager. */
   revealFirmware(root: string): Promise<void>;

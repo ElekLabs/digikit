@@ -2,6 +2,7 @@
 // elsewhere; the run and panel commands are always handled here. Accelerators are in Tauri's format ("CmdOrCtrl+Shift+R").
 import { matchShortcut, type KeyEventLike } from '@digi/workbench-core/ui/menu/match-shortcut.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
+import { viewCommands, type ViewCommandId } from './view-commands';
 import { workspaceCommands, type WorkspaceCommandId } from './workspace-commands';
 
 export const appCommands = {
@@ -12,9 +13,13 @@ export const appCommands = {
   instruments: { label: 'Instruments', accelerator: 'CmdOrCtrl+J' },
   sidebar: { label: 'Sidebar', accelerator: 'CmdOrCtrl+0' },
   inspector: { label: 'Inspector', accelerator: 'CmdOrCtrl+Alt+0' },
-} as const satisfies Record<string, { label: string; accelerator: string }>;
+  // the View commands (view-commands.ts): in the native View menu on macOS and in Settings › Layout; no shortcut
+  ...viewCommands,
+} as const satisfies Record<string, { label: string; accelerator?: string }>;
 
 export type AppCommandId = keyof typeof appCommands;
+/** The app commands that have a shortcut. */
+export type KeyedCommandId = Exclude<AppCommandId, ViewCommandId>;
 export type ShortcutId = AppCommandId | WorkspaceCommandId;
 
 export interface Shortcut {
@@ -28,11 +33,9 @@ export function shortcutTable(platform: Platform): Shortcut[] {
   const workspace = (Object.entries(workspaceCommands) as [WorkspaceCommandId, { accelerator?: string }][]).flatMap(
     ([id, spec]) => (spec.accelerator ? [{ id, accelerator: spec.accelerator, native: platform === 'macos' }] : []),
   );
-  const app = (Object.entries(appCommands) as [AppCommandId, { accelerator: string }][]).map(([id, spec]) => ({
-    id,
-    accelerator: spec.accelerator,
-    native: false,
-  }));
+  const app = (Object.entries(appCommands) as [AppCommandId, { accelerator?: string }][]).flatMap(([id, spec]) =>
+    spec.accelerator ? [{ id, accelerator: spec.accelerator, native: false }] : [],
+  );
   return [...workspace, ...app];
 }
 

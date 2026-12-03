@@ -16,7 +16,7 @@ import { EMULATOR_NO_RUNTIME, type TargetApp } from '@digi/workbench-core/transf
 import { booting as startBoot, bootingScreen, loadFailure, type Booting } from '../boot-core';
 import { dspPending, hasDspChoice, readDspChoice, startupDsp, writeDspChoice } from '../dsp-core';
 import { contractLine, duration, failureEntry, firmwareEntry, reloadEntry, reloadFailureEntry } from '../log-core';
-import type { LogWriter } from '../log-state';
+import type { LogWriter } from '../log';
 import type { EmuLaunch as Launch } from '@digi/workbench-core/host/host.ts';
 import type { ModuleState } from '@digi/dk-session';
 import { createPrefs } from '../prefs';

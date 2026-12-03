@@ -138,6 +138,7 @@ body {
   scrollbar-width: thin;
 }
 .status-readings > span,
+.status-readings > .reading,
 .statusbar > button {
   display: flex;
   align-items: center;
@@ -149,6 +150,18 @@ body {
 .status-readings > .sp {
   padding: 0;
   border: 0;
+}
+.status-readings > .reading {
+  border-top: 0;
+  border-bottom: 0;
+  border-left: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.status-readings > .reading:hover {
+  background: var(--panel-2);
 }
 .statusbar .muted {
   display: block;
@@ -175,7 +188,7 @@ body {
 .statusbar .job .more {
   color: var(--ink-3);
 }
-/* a long status line gives way: the Log and Metrics buttons stay in view */
+/* a long status line gives way: the new-errors button stays in view */
 .statusbar > button {
   flex-shrink: 0;
 }
@@ -246,7 +259,7 @@ body {
   background: var(--ink);
 }
 
-/* The Metrics tab of the right-hand column (WorkbenchShell.tsx, SidePanels.tsx). */
+/* The readings of the Metrics view in the Performance instrument (WorkbenchShell.tsx, PerformancePanel.tsx). */
 .metrics .poll {
   margin: 0;
   font-family: var(--font-mono);
@@ -387,7 +400,7 @@ body {
   min-width: 0;
 }
 
-/* the Log dock: a panel along the bottom, full width, above the status bar; the page above it takes the rest of the height */
+/* the dock: a panel along the bottom, full width, above the status bar, with one or two panes of instruments; the page above it takes the rest of the height */
 .sb .badge {
   font-weight: 600;
   font-size: 11px;
@@ -397,7 +410,7 @@ body {
   color: var(--danger-ink);
   background: var(--bad);
 }
-.workbench-drawer,
+.workbench-dock,
 .log-drawer {
   position: relative;
   flex: none;
@@ -431,6 +444,92 @@ body {
 .console.dock-dragging {
   cursor: row-resize;
   user-select: none;
+}
+/* the Log in a pane: the drawer's own rules for its header and fields, without the drawer's frame */
+.log-drawer.log-body {
+  flex: 1;
+  border-top: 0;
+  background: none;
+}
+.dock-panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.dock-panes.dragging {
+  user-select: none;
+}
+.dock-slot {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.dock-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dock-pane-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 6px 0 8px;
+  border-bottom: 1px solid var(--panel-3);
+}
+.dock-picker {
+  display: flex;
+  gap: 2px;
+}
+.dock-pick,
+.dock-button {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dock-pick:hover,
+.dock-button:hover {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+.dock-pick[aria-pressed='true'] {
+  background: var(--control-selected);
+  color: var(--ink);
+  font-weight: 600;
+}
+.dock-pick:focus-visible,
+.dock-button:focus-visible,
+.dock-divider:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+.dock-pane-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* the line between two panes */
+.dock-divider {
+  flex: none;
+  width: 5px;
+  margin: 0 -2px;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  background: linear-gradient(var(--panel-3), var(--panel-3)) center / 1px 100% no-repeat;
+}
+.dock-divider:hover {
+  background-color: var(--dock-handle-active);
 }
 .log-drawer header {
   flex-shrink: 0;
@@ -778,6 +877,11 @@ body {
   overflow: auto;
   padding: 20px;
   background: var(--content-bg);
+}
+.appearance-page .acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .appearance-page h2 {
   font-size: 18px;

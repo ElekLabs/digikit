@@ -131,6 +131,12 @@ mounted card restarts on the recovered checkpoint) and **Discard** deletes the w
 folder's; a copy older than the folder is deleted without a question. `recoveryOffer` in
 `workspace-decisions.ts` makes that decision. Save and Don't Save delete the working folder.
 
+### The window layout
+
+Where the dock and the inspector are (open or closed, sizes, the instruments in each pane, the inspector tab) is saved in `layout.json` in the workspace's location: its saved folder, or the unsaved slot. The file is outside the document. A change of the layout never marks the workspace changed and needs no Save. The page writes it by itself one second after the last change (`workspace_layout_write`: a temp file whose name does not start with `.tmp`, then a rename; the JSON is checked and capped at 64 KiB). `persist` never writes it, and its sweep always keeps it. Save As copies the file to the new folder.
+
+When a workspace opens, the page applies its `layout.json`; a workspace without one takes the app default (**View → Use Layout as Default**, kept in the profile storage), else the built-in layout. **View → Reset Layout** goes back to that default. Both commands are in the native View menu on macOS and in **Settings → Layout** on every platform.
+
 ### Cold start notice
 
 When a workspace that saved its running state starts cold, the notice strip says why in one line,

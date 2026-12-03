@@ -2,9 +2,9 @@ import { Show, type JSX } from 'solid-js';
 import type { Job } from '@digi/workbench-core/jobs/jobs-core.ts';
 import type { NativeAudioStatus } from '@digi/workbench-core/runtime/runtime.ts';
 import { percent, type DeviceHealth } from '../device-health';
-import { DOWN, Icon, SPEAKER, UP, WARNING } from '../icons';
-import type { DrawerName } from '../log-state';
+import { Icon, SPEAKER, WARNING } from '../icons';
 import { pgoWarning, type BuildInfo } from '../pgo-warning';
+import { formatUnderrunRate } from '../underrun-rate';
 
 function Meter(props: { value: number; worst?: number; tone?: 'teal' | 'amber'; indeterminate?: boolean }) {
   const pct = (v: number) => `${Math.max(0, Math.min(100, v))}%`;
@@ -27,18 +27,18 @@ export default function StatusBar(props: {
   dspOff: boolean;
   rate?: number;
   buildInfo?: BuildInfo;
-  underruns?: number;
+  /** Underruns per minute over the last minute (underrun-rate.ts). */
+  underrunRate?: number;
   load?: NativeAudioStatus['load'];
   remoteHealth?: Pick<DeviceHealth, 'cpu' | 'dsp'>;
   currentJob?: Job;
   jobCount: number;
   reloadNote: string;
-  activeDrawer?: DrawerName;
-  hasAnalyzer: boolean;
-  logKey: string;
   unreadErrors: number;
-  onToggleDrawer(name: DrawerName): void;
-  onShowMetrics(): void;
+  /** The readings are buttons: they open the Performance instrument in the dock, on its Metrics view (the rate, the underruns) or on the utilization. */
+  onShowPerformance(view: 'Utilization' | 'Metrics'): void;
+  /** The job and the new errors open the Log in the dock. */
+  onShowLog(): void;
 }) {
   return (
     <footer class="statusbar">
@@ -63,10 +63,15 @@ export default function StatusBar(props: {
           <span title="Emulated audio speed is available when the DSP is running.">DSP off</span>
         </Show>
         <Show when={props.isEmulator && props.rate !== undefined}>
-          <span title="Emulated audio seconds per wall second">
-            {props.rate!.toFixed(2)}× RT
+          <button
+            type="button"
+            class="reading"
+            title="Emulated audio seconds per wall second. Show the metrics"
+            onClick={() => props.onShowPerformance('Metrics')}
+          >
+            {props.rate!.toFixed(2)}× real time
             <Meter value={props.rate! * 100} tone="amber" />
-          </span>
+          </button>
         </Show>
         <Show when={props.isEmulator && pgoWarning(props.buildInfo)}>
           {(w) => (
@@ -76,24 +81,56 @@ export default function StatusBar(props: {
             </span>
           )}
         </Show>
-        <Show when={props.isEmulator && props.underruns !== undefined}>
-          <span classList={{ warn: (props.underruns ?? 0) > 0 }}>underruns {props.underruns}</span>
+        <Show when={props.isEmulator && props.underrunRate !== undefined}>
+          <button
+            type="button"
+            class="reading"
+            classList={{ warn: (props.underrunRate ?? 0) > 0 }}
+            title="Audio buffer underruns in the last minute. Show the metrics"
+            onClick={() => props.onShowPerformance('Metrics')}
+          >
+            {formatUnderrunRate(props.underrunRate!)}
+          </button>
         </Show>
         <Show when={props.isEmulator && props.load}>
-          <span title="Estimated load of the real chips, from the manuals' cycle tables">
+          <button
+            type="button"
+            class="reading"
+            title="Estimated load of the real chips, from the manuals' cycle tables. Show the utilization"
+            onClick={() => props.onShowPerformance('Utilization')}
+          >
             CF {Math.round(props.load!.cf.real_pct)}%
             <Meter value={props.load!.cf.real_pct} />
-          </span>
+          </button>
           <Show when={props.load!.dsp}>
-            <span title="Estimated DSP load of the real chip. Model figure (as the HEALTH page shows in the emulator) and window peak are in the Metrics tab">
+            <button
+              type="button"
+              class="reading"
+              title="Estimated DSP load of the real chip. The model figure (as the HEALTH page shows in the emulator) and the window peak are in the Metrics view. Show the utilization"
+              onClick={() => props.onShowPerformance('Utilization')}
+            >
               DSP est. {Math.round(props.load!.dsp!.real_pct)}%
               <Meter value={props.load!.dsp!.real_pct} worst={props.load!.dsp!.real_high_pct} />
-            </span>
+            </button>
           </Show>
         </Show>
         <Show when={!props.isEmulator}>
-          <span>CF {percent(props.remoteHealth?.cpu)}</span>
-          <span>DSP {percent(props.remoteHealth?.dsp)}</span>
+          <button
+            type="button"
+            class="reading"
+            title="Show the utilization"
+            onClick={() => props.onShowPerformance('Utilization')}
+          >
+            CF {percent(props.remoteHealth?.cpu)}
+          </button>
+          <button
+            type="button"
+            class="reading"
+            title="Show the utilization"
+            onClick={() => props.onShowPerformance('Utilization')}
+          >
+            DSP {percent(props.remoteHealth?.dsp)}
+          </button>
         </Show>
         <span class="sp" />
         <Show
@@ -112,7 +149,7 @@ export default function StatusBar(props: {
               class="job"
               title={job().label}
               aria-label={`${job().label}, open the Log`}
-              onClick={() => props.activeDrawer !== 'Log' && props.onToggleDrawer('Log')}
+              onClick={props.onShowLog}
             >
               <Meter value={(job().progress ?? 0) * 100} tone="amber" indeterminate={job().progress === undefined} />
               <Show when={job().progress !== undefined}>
@@ -125,49 +162,14 @@ export default function StatusBar(props: {
           )}
         </Show>
       </div>
-      <Show when={props.hasAnalyzer}>
-        <button
-          type="button"
-          class="sb"
-          aria-expanded={props.activeDrawer === 'Analyzer'}
-          title="Show the selected target’s audio analyzer"
-          onClick={() => props.onToggleDrawer('Analyzer')}
-        >
-          Analyzer <Icon d={props.activeDrawer === 'Analyzer' ? DOWN : UP} />
-        </button>
-      </Show>
-      <button
-        type="button"
-        class="sb"
-        aria-expanded={props.activeDrawer === 'Performance'}
-        title="Show CF and DSP utilization history"
-        onClick={() => props.onToggleDrawer('Performance')}
-      >
-        Performance <Icon d={props.activeDrawer === 'Performance' ? DOWN : UP} />
-      </button>
-      <button
-        type="button"
-        class="sb"
-        aria-expanded={props.activeDrawer === 'Log'}
-        title={`Log (${props.logKey})`}
-        onClick={() => props.onToggleDrawer('Log')}
-      >
-        Log
-        <Show when={props.unreadErrors > 0}>
+      <Show when={props.unreadErrors > 0}>
+        <button type="button" class="sb errors" title="Show the Log" onClick={props.onShowLog}>
           <b class="badge" aria-label={`${props.unreadErrors} new error${props.unreadErrors === 1 ? '' : 's'}`}>
             {props.unreadErrors}!
-          </b>
-        </Show>
-        <Icon d={props.activeDrawer === 'Log' ? DOWN : UP} />
-      </button>
-      <button
-        type="button"
-        class="sb"
-        title="Show Metrics for the selected target"
-        onClick={() => props.onShowMetrics()}
-      >
-        Metrics
-      </button>
+          </b>{' '}
+          {props.unreadErrors === 1 ? 'new error' : 'new errors'}
+        </button>
+      </Show>
     </footer>
   );
 }

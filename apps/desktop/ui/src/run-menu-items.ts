@@ -3,9 +3,9 @@
 import type { MenuItem } from '@digi/workbench-core/ui/menu/menu-item.ts';
 import { formatShortcut } from '@digi/workbench-core/ui/menu/format-shortcut.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
-import { appCommands, type AppCommandId } from './shortcuts';
+import { appCommands, type KeyedCommandId } from './shortcuts';
 
-export const keyOf = (id: AppCommandId, platform: Platform) => formatShortcut(appCommands[id].accelerator, platform);
+export const keyOf = (id: KeyedCommandId, platform: Platform) => formatShortcut(appCommands[id].accelerator, platform);
 
 /** The Reload button: what it does at the moment, as a short detail and a tooltip. */
 export function reloadSummary(input: { restoreOn: boolean; hasCheckpoint: boolean; platform: Platform }) {

@@ -14,13 +14,15 @@ import { createDesktopEnv, type ModuleBuildDeps } from './desktop-env';
 import { createCompileWorkers } from './workers';
 import { indexedDbBlobStore } from '@digi/workbench-core/blob-store.ts';
 import { createDesktopFirmwareEnv } from './desktop-firmware';
-import { createLogDrawer, type DrawerSelection, type LogReader, type LogWriter } from './log-state';
+import { createDock, type Dock } from './dock';
+import { WIDE_PX } from './dock-layout';
+import { createLog, type LogReader, type LogWriter } from './log';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 
 export interface DesktopApps {
   app: TransferApp;
   firmware: FirmwareApp;
-  drawer: DrawerSelection;
+  dock: Dock;
   log: LogReader;
   logWriter: LogWriter;
   emulatorActions: ReturnType<typeof createEmulatorActions>;
@@ -37,7 +39,8 @@ export function createDesktopApps(
     blobs: indexedDbBlobStore('digikit-desktop', 'module-builds'),
   },
 ): DesktopApps {
-  const tools = createLogDrawer(storage);
+  const dock = createDock(storage, { wide: window.innerWidth >= WIDE_PX });
+  const tools = createLog(storage, { shown: () => dock.shows('Log'), show: () => dock.show('Log') });
   const emulatorActions = createEmulatorActions();
   let app!: TransferApp;
   const getApp = () => app;
@@ -65,6 +68,7 @@ export function createDesktopApps(
   );
   return {
     ...tools,
+    dock,
     emulatorActions,
     app,
     firmware: createFirmwareApp(createDesktopFirmwareEnv(host, getApp, tools.logWriter, emulatorActions, edition), app),

@@ -2,7 +2,7 @@ import DspBlocks from './DspBlocks';
 import TraceTimeline from './TraceTimeline';
 import CaptureToolbar from './CaptureToolbar';
 import type { PerformanceCapture } from '@digi/workbench-core/profile/performance-capture.ts';
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
 import { Application, Graphics } from 'pixi.js';
 import 'pixi.js/unsafe-eval';
 import { percent } from './device-health';
@@ -24,7 +24,7 @@ function hasValue(value: number | null): value is number {
   return value !== null && Number.isFinite(value);
 }
 
-const views = ['Utilization', 'Spans', 'Timeline', 'DSP blocks'] as const;
+const views = ['Utilization', 'Spans', 'Timeline', 'DSP blocks', 'Metrics'] as const;
 export type PerformanceView = (typeof views)[number];
 
 interface PerformanceProps {
@@ -37,6 +37,8 @@ interface PerformanceProps {
   recording?: SpanRecording;
   activeTarget: boolean;
   savedPerformance: ReturnType<typeof createSavedPerformance>;
+  /** The Metrics view: what the target measures (the shell reads it from the emulator or the device). */
+  metrics: JSX.Element;
 }
 
 export default function PerformancePanel(props: PerformanceProps) {
@@ -75,6 +77,7 @@ export default function PerformancePanel(props: PerformanceProps) {
         'performance-panel-timeline': props.view === 'Timeline',
         'performance-panel-dsp': props.view === 'DSP blocks',
         'performance-panel-saved-spans': !!savedSpansView(),
+        'performance-panel-metrics': props.view === 'Metrics',
       }}
       aria-label="Performance"
     >
@@ -102,49 +105,56 @@ export default function PerformancePanel(props: PerformanceProps) {
           <span class="performance-source">{props.estimated ? 'Estimated utilization' : 'Measured utilization'}</span>
         </Show>
       </header>
-      <CaptureToolbar
-        recording={props.recording}
-        activeTarget={props.activeTarget}
-        saved={props.savedPerformance}
-        onSelect={selectSaved}
-        showProfile={props.showProfile}
-      />
+      <Show when={props.view !== 'Metrics'}>
+        <CaptureToolbar
+          recording={props.recording}
+          activeTarget={props.activeTarget}
+          saved={props.savedPerformance}
+          onSelect={selectSaved}
+          showProfile={props.showProfile}
+        />
+      </Show>
       <Show
-        when={savedSpansView()}
-        fallback={
-          <Show when={captureView()} fallback={<UtilizationChart {...props} />}>
-            <Show
-              when={props.view === 'Timeline'}
-              fallback={
+        when={props.view !== 'Metrics'}
+        fallback={<div class="performance-metrics card-panel">{props.metrics}</div>}
+      >
+        <Show
+          when={savedSpansView()}
+          fallback={
+            <Show when={captureView()} fallback={<UtilizationChart {...props} />}>
+              <Show
+                when={props.view === 'Timeline'}
+                fallback={
+                  <Show
+                    when={dsp()}
+                    fallback={
+                      <p role="status">
+                        {saved()
+                          ? 'This capture has no DSP block counters.'
+                          : liveStatus(props.recording?.dspBlockStatus())}
+                      </p>
+                    }
+                  >
+                    {(capture) => <DspBlocks capture={capture()} />}
+                  </Show>
+                }
+              >
                 <Show
-                  when={dsp()}
+                  when={trace()}
                   fallback={
                     <p role="status">
-                      {saved()
-                        ? 'This capture has no DSP block counters.'
-                        : liveStatus(props.recording?.dspBlockStatus())}
+                      {saved() ? 'This capture has no Main CPU trace.' : liveStatus(props.recording?.timelineStatus())}
                     </p>
                   }
                 >
-                  {(capture) => <DspBlocks capture={capture()} />}
+                  {(capture) => <TraceTimeline trace={capture().trace} names={capture().names} />}
                 </Show>
-              }
-            >
-              <Show
-                when={trace()}
-                fallback={
-                  <p role="status">
-                    {saved() ? 'This capture has no Main CPU trace.' : liveStatus(props.recording?.timelineStatus())}
-                  </p>
-                }
-              >
-                {(capture) => <TraceTimeline trace={capture().trace} names={capture().names} />}
               </Show>
             </Show>
-          </Show>
-        }
-      >
-        {(capture) => <SavedSpanSummary spans={capture().spans} label={capture().label} />}
+          }
+        >
+          {(capture) => <SavedSpanSummary spans={capture().spans} label={capture().label} />}
+        </Show>
       </Show>
     </section>
   );

@@ -11,7 +11,7 @@ import { canUseDefault, folderNotice, shortFolder, statusText, type CardFolder }
 import { cardApi } from './card-api';
 import { cardRefresh } from './card-state';
 import { cardEntry, failureEntry, overlayResetEntry } from './log-core';
-import type { LogWriter } from './log-state';
+import type { LogWriter } from './log';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import { detectPlatform, fileManagerName } from '@digi/workbench-core/platform.ts';
 import './card-panel.css';

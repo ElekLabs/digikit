@@ -1,91 +1,89 @@
 import { describe, expect, test } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
-import { createLogDrawer } from '../src/log-state.ts';
+import { createDock } from '../src/dock.ts';
+import { createLog } from '../src/log.ts';
 import { filterEntries, transferEntry } from '../src/log-core.ts';
 
-const workbench = (storage = memoryKeyValue()) => createLogDrawer(storage);
+/** A log on the dock the app gives it: the Log is showing when a pane has it, and an error that needs attention shows it. */
+const workbench = (storage = memoryKeyValue()) => {
+  const dock = createDock(storage);
+  return { dock, ...createLog(storage, { shown: () => dock.shows('Log'), show: () => dock.show('Log') }) };
+};
 
-describe('Workbench log drawer', () => {
-  test('a finished or failed Transfer run (Add of a package) is an entry of the Transfer source and an error counts on the Log button', () => {
-    const { drawer, log, logWriter } = workbench();
+describe('Workbench log', () => {
+  test('a finished or failed Transfer run (Add of a package) is an entry of the Transfer source and an error counts as unread', () => {
+    const { dock, log, logWriter } = workbench();
     const run = { what: 'Adding', target: 'the device', lines: ['Added hello.dkmod (you/hello 0.1.0) to the list'] };
     logWriter.logInput(transferEntry(run));
     expect(filterEntries(log.entries(), { source: 'transfer', errorsOnly: false })).toHaveLength(1);
-    expect(drawer.active()).toBeUndefined();
+    expect(dock.open()).toBe(false);
     logWriter.logInput(transferEntry({ ...run, lines: [], error: 'The module compiler did not answer within 10 s' }));
     expect(log.entries()).toHaveLength(2);
     expect(log.unread()).toBe(1);
   });
 
-  test('ordinary errors are unread and leave the drawer closed', () => {
-    const { drawer, log, logWriter } = workbench();
+  test('ordinary errors are unread and leave the dock closed', () => {
+    const { dock, log, logWriter } = workbench();
 
     logWriter.logEvent('card', 'info', 'Card attached');
     logWriter.logEvent('card', 'error', 'Sync failed');
 
-    expect(drawer.active()).toBeUndefined();
+    expect(dock.open()).toBe(false);
     expect(log.unread()).toBe(1);
   });
 
-  test('opening Log marks earlier entries and new arrivals seen', () => {
-    const { drawer, log, logWriter } = workbench();
+  test('errors are seen once the Log shows, and what arrives while it shows is seen', () => {
+    const { dock, log, logWriter } = workbench();
     logWriter.logEvent('transfer', 'error', 'Upload failed');
 
-    drawer.toggle('Log');
-    expect(drawer.active()).toBe('Log');
+    dock.show('Log');
+    log.markSeen();
     expect(log.unread()).toBe(0);
     logWriter.logEvent('transfer', 'error', 'Retry failed');
-    drawer.toggle('Log');
-
-    expect(drawer.active()).toBeUndefined();
     expect(log.unread()).toBe(0);
+    dock.hide('Log');
+
     logWriter.logEvent('transfer', 'error', 'Another upload failed');
     expect(log.unread()).toBe(1);
   });
 
-  test('a qualifying single entry or batch opens Log in place of another tool', () => {
-    const { drawer, log, logWriter } = workbench();
-    drawer.toggle('Analyzer');
+  test('a qualifying single entry or batch shows the Log in a pane, in place of another instrument', () => {
+    const { dock, log, logWriter } = workbench();
+    dock.show('Scope');
 
     logWriter.logInput({ source: 'build', level: 'error', text: 'Build failed' });
-    expect(drawer.active()).toBe('Log');
+    expect(dock.shows('Log')).toBe(true);
+    expect(dock.panes()).toEqual(['Log']);
     expect(log.unread()).toBe(0);
 
-    drawer.toggle('Performance');
+    dock.show('Performance');
+    expect(dock.shows('Log')).toBe(false);
     logWriter.logInputs([
       { source: 'device', level: 'error', text: 'A runtime warning', rt: { origin: 'device', module: '' } },
     ]);
-    expect(drawer.active()).toBe('Performance');
+    expect(dock.shows('Log')).toBe(false);
     expect(log.unread()).toBe(1);
 
     logWriter.logInputs([
       { source: 'device', level: 'info', text: 'Started', rt: { origin: 'device', module: '' } },
       { source: 'device', level: 'error', text: 'fault: stopped', rt: { origin: 'device', module: '' } },
     ]);
-    expect(drawer.active()).toBe('Log');
+    expect(dock.shows('Log')).toBe(true);
     expect(log.unread()).toBe(0);
   });
 
-  test('selecting a tool closes Log and toggling the active tool closes the drawer', () => {
-    const { drawer } = workbench();
+  test('with two panes the Log takes the second and leaves the first', () => {
+    const { dock, logWriter } = workbench();
+    dock.show('Scope');
+    dock.split();
+    dock.setPane(1, 'Performance');
 
-    drawer.toggle('Log');
-    drawer.toggle('Analyzer');
-    expect(drawer.active()).toBe('Analyzer');
-    drawer.toggle('Analyzer');
-    expect(drawer.active()).toBeUndefined();
+    logWriter.logInput({ source: 'build', level: 'error', text: 'Build failed' });
 
-    drawer.toggle('Log');
-    drawer.toggle('Performance');
-    expect(drawer.active()).toBe('Performance');
-    drawer.toggle('Analyzer');
-    expect(drawer.active()).toBe('Analyzer');
-    drawer.toggle('Performance');
-    drawer.toggle('Performance');
-    expect(drawer.active()).toBeUndefined();
+    expect(dock.panes()).toEqual(['Scope', 'Log']);
   });
 
-  test('workbenches keep separate log, drawer, and Follow state', () => {
+  test('workbenches keep separate log, dock, and Follow state', () => {
     const firstStorage = memoryKeyValue({ 'digikit.logFollow': 'off' });
     const secondStorage = memoryKeyValue();
     const first = workbench(firstStorage);
@@ -101,15 +99,15 @@ describe('Workbench log drawer', () => {
     expect(secondStorage.get('digikit.logFollow')).toBe('off');
 
     first.logWriter.logEvent('card', 'error', 'First window error');
-    second.drawer.toggle('Analyzer');
-    expect(first.drawer.active()).toBeUndefined();
+    second.dock.show('Scope');
+    expect(first.dock.open()).toBe(false);
     expect(first.log.unread()).toBe(1);
     expect(second.log.unread()).toBe(0);
     expect(second.log.entries()).toEqual([]);
     second.logWriter.logEvent('build', 'error', 'Second window error');
-    expect(second.drawer.active()).toBe('Log');
+    expect(second.dock.shows('Log')).toBe(true);
     expect(second.log.entries().map((entry) => entry.text)).toEqual(['Second window error']);
-    expect(first.drawer.active()).toBeUndefined();
+    expect(first.dock.open()).toBe(false);
     expect(first.log.unread()).toBe(1);
     expect(first.log.entries().map((entry) => entry.text)).toEqual(['First window error']);
   });

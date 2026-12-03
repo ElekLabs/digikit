@@ -1,6 +1,6 @@
 # Desktop workbench layout (2026-12-03)
 
-Status: phases 1 to 3d are built on branch `feat/workbench-layout`. Phases 4 and 5 are open.
+Status: phases 1 to 4 are built on branch `feat/workbench-layout`. Phase 5 is open.
 Mockup: https://claude.ai/artifact/F6TrqxW5L1TyNEVguCJ5Sr (artboards "Workbench: Device page" and "Words and icons").
 
 ## Goal
@@ -47,7 +47,14 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
    - Page: a Persister per workspace (single flight, latest wins, a job), a lifecycle owner (Closed, Opening, Open, Closing), autosave 4 s after an edit and every 2 minutes, Save, Save As with a new id, Save / Don't Save / Cancel on close and quit, the recovery offer and the cold-start line.
    - Quit: the window close and Cmd+Q go through the page; the Rust fallback keeps the tracked document.
    - Delivered.
-4. **Dock and inspector.** One dock owner replaces the drawer and side-panel state. The status bar is tidied. The layout is saved in `layout.json` in the workspace folder, with View › Use Layout as Default and Reset Layout. Open.
+4. **Dock and inspector.** Delivered.
+   - One dock owner (`dock.ts`, pure steps in `dock-layout.ts`) replaces the drawer and the side-panel state. It holds the bottom dock (open, height, one or two panes, the split) and the inspector (open, tab, width) as one plain value, `layout()`, with `apply(layout)`.
+   - The bottom dock has one or two panes with an instrument picker (Scope, Spectrum, Performance, Log), a split button and a draggable divider. ⌘J toggles it. An error that needs attention shows the Log in a pane (in the second pane when the dock is split).
+   - The inspector has the tabs Memory, Profile and Calibration, a drag handle with a clamped width, and the fold to a rail.
+   - The dock and the inspector show on the Device and DSP pages only. The status bar shows on every page. The Log owner is `log.ts`.
+   - The status bar has no drawer buttons. The rate (`0.44× real time`), the underruns (per minute) and the CF and DSP load open Performance. The job and new errors open the Log.
+   - The layout of a workspace is `layout.json` in its location, with the app default and the View commands (see Decisions).
+
 5. **Text pass and screenshots.** Open.
    - Rewrite the remaining text (Transfer, Files, Firmware, Card, Log) per the "Words and icons" rules.
    - Add preview interaction tests for the menus, focus return, a shortcut that fires once, and screen focus.
@@ -63,6 +70,11 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
 - **Words:** one term per concept (Workspace, Emulator/Hardware, Card, Reload, Cold Boot, Restart for hardware only, Pause/Run, Rebuild Modules, Select, +Drive). Use simplified technical English. A tooltip is one sentence plus the shortcut. An error says what failed, then why, then gives one action. Menu items and buttons use Title Case; other text uses sentence case.
 - **Icons:** one icon per meaning (faceplate = Device page, waveform = DSP, arrows = Transfer, folder = Files, document = Firmware, cube = modules, chip = emulator target).
 - **Theme:** only palette tokens; no device accent in app chrome.
+
+- **Metrics moved into Performance.** The inspector's Metrics tab is now the Metrics view of the Performance instrument. A click on the rate or the underruns in the status bar opens it.
+- **The View commands are native on macOS and also in Settings › Layout.** "Use Layout as Default" and "Reset Layout" are items of the native View menu on macOS, and buttons in Settings › Layout on every platform. They have no shortcut. Their ids and labels are in `view-commands.ts` and in `workspace_menu.rs`.
+- **`layout.json` is written silently.** It is outside the document and the persist model, so it never marks a workspace changed. The page writes it one second after the last change. Save As copies it in Rust. A Save As made less than a second after a layout change can copy the layout from just before the change.
+- **The analyzer stream is shared.** Scope and Spectrum are two views over one feed (`analyzer/analyzer-feed.ts`): one capture stream and one worker, started only while a pane shows Scope or Spectrum. A frame holds both the scope and the spectrum traces, so both views read the same frame. Trigger and peak hold are options of the feed.
 
 ## Follow-ups
 

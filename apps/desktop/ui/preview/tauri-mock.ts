@@ -171,6 +171,10 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       if (method === 'midi.usb.out') return { hex: firmware.midi.usbOut() } as T;
       return {} as T;
     }
+    case 'workspace_layout_read':
+      return null as T; // the preview keeps its layout in the page's storage only
+    case 'workspace_layout_write':
+      return undefined as T;
     case 'workspace_set_actions_enabled':
       return undefined as T; // the native Session menu; the preview has none
     default:
