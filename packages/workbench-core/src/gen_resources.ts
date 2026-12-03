@@ -146,7 +146,7 @@ export const POOLS: readonly PoolInfo[] = [
     id: 'machines.types',
     ownerHash: 0x55408fa7,
     hash: 0xffe0c49a,
-    limit: 'profile:machine_rows',
+    limit: 'profile:machine_type_rows',
     limitKind: 'budget',
     label: 'MACH',
     unit: 'types',

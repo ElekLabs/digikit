@@ -56,7 +56,7 @@ len = 0x98
 
 [[service.resource]]
 name = "types"          # run-time machine types (registry machine rows)
-limit = "profile:machine_rows"
+limit = "profile:machine_type_rows"
 limit_kind = "budget"
 label = "MACH"
 unit = "types"

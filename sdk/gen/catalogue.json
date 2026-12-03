@@ -306,7 +306,7 @@
           "hash": "0xffe0c49a",
           "id": "machines.types",
           "label": "MACH",
-          "limit": "profile:machine_rows",
+          "limit": "profile:machine_type_rows",
           "limit_kind": "budget",
           "name": "types",
           "scale": null,
