@@ -535,22 +535,22 @@ Setters change the parameter that a call returned:
 | Call | Effect |
 | --- | --- |
 | `dk_machine_param_set_range(prm, min, max)` | The range in knob units, 0 to 127. |
-| `dk_machine_param_set_glyph(prm, glyph)` | The look, the value text and the step of the knob. One glyph per parameter. The range must fit the glyph. Default: `DK_GLYPH_ENCODER`. |
+| `dk_machine_param_set_row(prm, row)` | The look, the value text and the step of the knob (the row template). One row template per parameter. The range must fit the template. Default: `DK_ROW_ENCODER`. `dk_machine_param_set_glyph` is the same call under its import name. |
 | `dk_machine_param_set_latched(prm)` | Snapshots the effective, clamped value at the actual `note_on`. `render` sees it until the next trigger; other words stay live. Snapshots are per adapter voice, including overlapping DN2 notes from the same source track. See [parameter views](design/param-views.md). |
 | `dk_machine_param_on_click(prm, fn, arg)` | A click on the knob (press and release, no turn between) calls `fn(arg, track)` in the UI task. `fn` may open a `<dk/platform/ui.h>` menu over the page. One click handler per parameter; a knob without one keeps the stock click. `arg` points at module memory, never at the stack. Details: [machine-page-click.md](design/machine-page-click.md). |
 
-The glyph constants are in `<dk/gen/page_consts.h>`:
+The row template constants are in `<dk/gen/page_consts.h>`:
 
-| Glyph | Range | Notes |
+| Row template | Range | Notes |
 | --- | --- | --- |
-| `DK_GLYPH_ENCODER` (default) | 0 .. 127 | plain encoder |
-| `DK_GLYPH_FADER` | 0 .. 127 | fader |
-| `DK_GLYPH_PAN` | 0 .. 127 | centre 64, shows L/R |
-| `DK_GLYPH_ONOFF` | 0 .. 1 | on/off switch |
-| `DK_GLYPH_TUNE` | 4 .. 124 | centre 64, one unit = one semitone |
-| `DK_GLYPH_PLAY` | 0 .. 3 | REV, REV.L, FWD.L, FWD; the Digitone II has no PLAY row and shows 0 .. 3 |
+| `DK_ROW_ENCODER` (default) | 0 .. 127 | plain encoder |
+| `DK_ROW_FADER` | 0 .. 127 | fader |
+| `DK_ROW_PAN` | 0 .. 127 | centre 64, shows L/R |
+| `DK_ROW_ONOFF` | 0 .. 1 | on/off switch |
+| `DK_ROW_TUNE` | 4 .. 124 | centre 64, one unit = one semitone |
+| `DK_ROW_PLAY` | 0 .. 3 | REV, REV.L, FWD.L, FWD; the Digitone II has no PLAY row and shows 0 .. 3 |
 
-Glyphs on effect parameters are not supported yet.
+Row templates on effect parameters are not supported yet.
 
 Scaling the word: the stock DSP converts a word to a float with the scale 1/32512 (0x7f00 = 1.0). Your routine may use any scale. Document
 it in the source header, as `modules/machine/digikit/pluck/src/dsp/pluck.s` does.
@@ -650,7 +650,7 @@ dk_machine_page_bind(wave, start, 4);
 dk_machine_page_bind_local(wave, 0, 6);
 ```
 
-SHOT has a knob page with five parameters (and `dk_machine_param_set_range`, `dk_machine_param_set_glyph`, `dk_machine_param_set_latched`, `dk_machine_param_on_click` on them) and two canvas
+SHOT has a knob page with five parameters (and `dk_machine_param_set_range`, `dk_machine_param_set_row`, `dk_machine_param_set_latched`, `dk_machine_param_on_click` on them) and two canvas
 pages. A machine has one knob page and may add canvas pages.
 
 | Call | Meaning |
@@ -872,7 +872,7 @@ The generated files are in `sdk/include/dk/gen/`, `sdk/dsp/contract/` and `sdk/i
 | `<dk/gen/machine.h>` | `dk_voice_in`, `dk_machine_desc` and the constants. | The machine's DSP data and C helpers. |
 | `<dk/gen/fx.h>` | `dk_fx_in`, `dk_fx_desc` and the constants. | The effect's DSP data and C helpers. |
 | `<dk/page/page.h>` | `dk_page_frame`, `dk_page_event`, the canvas and the page flags of a canvas page. | Modules with a canvas page. |
-| `<dk/gen/page_consts.h>` | The knob glyphs (`DK_GLYPH_*`), the display of an effect parameter (`DK_PERCENT`, `DK_BIPOLAR`) and the routes (`DK_ROUTE_*`). | Modules with a glyph or an effect. |
+| `<dk/gen/page_consts.h>` | The row templates (`DK_ROW_*`), the display of an effect parameter (`DK_PERCENT`, `DK_BIPOLAR`) and the routes (`DK_ROUTE_*`). | Modules with a glyph or an effect. |
 | `sdk/dsp/contract/dk_machine.inc` | The machine constants and field offsets for assembly. | The machine's `.s`. |
 | `sdk/dsp/contract/dk_fx.inc` | The effect constants and field offsets for assembly. | The effect's `.s`. |
 | `<dk/core/status.h>` | The status codes `DK_E_*` (`[load.status]` in `sdk/sdk.toml`): the results of loading and of module calls. | Modules that check a status. |
