@@ -72,6 +72,13 @@ export function createTauriHost(): Host {
     workspaceMenuTail = result.catch(() => {});
     return result;
   }
+  // the check marks of the native View menu, in order: a late older state never replaces a newer one
+  let viewChecksTail = Promise.resolve();
+  function setViewChecks(checks: Record<string, boolean>) {
+    const result = viewChecksTail.then(() => invoke<void>('workspace_set_view_checks', { checks }));
+    viewChecksTail = result.catch(() => {});
+    return result;
+  }
   function catalogFrame(path: string, sha256: string, entry?: number) {
     const result = catalogTail.then(() => invoke<string>('symbols_catalog_frame', { path, sha256, entry }));
     catalogTail = result.then(
@@ -85,6 +92,7 @@ export function createTauriHost(): Host {
     workspaces: {
       onAction: (receive) => listen<string>('workbench-workspace-action', ({ payload }) => receive(payload)),
       setActionsEnabled: setWorkspaceActionsEnabled,
+      setViewChecks,
       // the host holds the quit back until the page says (workspace/quit.rs): the page resets it when it starts, then the acknowledgement,
       // then the decision. A request that comes while the page decides is acknowledged and left to the decision that runs.
       onQuitRequested: async (decide) => {

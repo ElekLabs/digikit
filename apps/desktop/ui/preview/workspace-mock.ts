@@ -79,6 +79,7 @@ export function workspaceCommand(cmd: string, args: any): { value: unknown } | u
     case 'workspace_preserve':
     case 'workspace_discard_working':
     case 'workspace_set_actions_enabled':
+    case 'workspace_set_view_checks':
     case 'workspace_layout_write':
       return { value: undefined };
     case 'workspace_layout_read':

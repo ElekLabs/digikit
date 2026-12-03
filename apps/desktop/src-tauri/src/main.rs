@@ -794,6 +794,7 @@ fn main() {
             workspace::workspace_create,
             workspace::workspace_mount,
             workspace_menu::workspace_set_actions_enabled,
+            workspace_menu::workspace_set_view_checks,
             workspace::workspace_release,
             workspace::workspace_persist,
             workspace::workspace_save_as,

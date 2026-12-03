@@ -2,7 +2,7 @@ use tauri::AppHandle;
 #[cfg(target_os = "macos")]
 use tauri::{
     Emitter,
-    menu::{Menu, MenuItemBuilder, PredefinedMenuItem, Submenu},
+    menu::{CheckMenuItemBuilder, Menu, MenuItemBuilder, PredefinedMenuItem, Submenu},
 };
 
 /// The ids, labels and accelerators of the workspace commands: the same list as
@@ -26,6 +26,15 @@ const ACTIONS: &[(&str, &str, Option<&str>)] = &[
 const VIEW_ACTIONS: &[(&str, &str)] = &[
     ("use-layout-default", "Use Layout as Default"),
     ("reset-layout", "Reset Layout"),
+];
+
+/// The pane toggles: the same ids, labels and accelerators as `paneCommands` in `ui/src/view-commands.ts`. Change both together. On
+/// macOS the menu owns these keys (the page does not handle them); the page tells the check state with `workspace_set_view_checks`.
+#[cfg(target_os = "macos")]
+const PANE_ACTIONS: &[(&str, &str, &str)] = &[
+    ("sidebar", "Sidebar", "CmdOrCtrl+0"),
+    ("instruments", "Instruments", "CmdOrCtrl+J"),
+    ("inspector", "Inspector", "CmdOrCtrl+Alt+0"),
 ];
 
 #[cfg(target_os = "macos")]
@@ -73,6 +82,15 @@ pub(crate) fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         }
         menu.insert(&file, usize::from(cfg!(target_os = "macos")))?;
     }
+    let pane_items = PANE_ACTIONS
+        .iter()
+        .map(|(id, title, keys)| {
+            CheckMenuItemBuilder::with_id(format!("view-{id}"), *title)
+                .accelerator(*keys)
+                .checked(true)
+                .build(app)
+        })
+        .collect::<tauri::Result<Vec<_>>>()?;
     let view_items = VIEW_ACTIONS
         .iter()
         .map(|(id, title)| MenuItemBuilder::with_id(format!("view-{id}"), *title).build(app))
@@ -85,10 +103,18 @@ pub(crate) fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             view
         }
     };
-    for (i, item) in view_items.iter().enumerate() {
+    for (i, item) in pane_items.iter().enumerate() {
         view.insert(item, i)?;
     }
-    view.insert(&PredefinedMenuItem::separator(app)?, view_items.len())?;
+    view.insert(&PredefinedMenuItem::separator(app)?, pane_items.len())?;
+    let after_panes = pane_items.len() + 1;
+    for (i, item) in view_items.iter().enumerate() {
+        view.insert(item, after_panes + i)?;
+    }
+    view.insert(
+        &PredefinedMenuItem::separator(app)?,
+        after_panes + view_items.len(),
+    )?;
     Ok(menu)
 }
 
@@ -105,6 +131,45 @@ pub(crate) async fn workspace_set_actions_enabled(
     }
     #[cfg(target_os = "macos")]
     set_enabled(&app, enabled)
+}
+
+/// The page shows these panes: set the check marks of the native View menu to match. No native menu off macOS.
+#[tauri::command]
+pub(crate) async fn workspace_set_view_checks(
+    app: AppHandle,
+    checks: std::collections::HashMap<String, bool>,
+) -> Result<(), String> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, checks);
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    set_view_checks(&app, &checks)
+}
+
+#[cfg(target_os = "macos")]
+fn set_view_checks(
+    app: &AppHandle,
+    checks: &std::collections::HashMap<String, bool>,
+) -> Result<(), String> {
+    let Some(menu) = app.menu() else {
+        return Ok(());
+    };
+    let view = view_menu(&menu)
+        .map_err(|e| e.to_string())?
+        .ok_or("Workbench View menu not installed")?;
+    for (id, _, _) in PANE_ACTIONS {
+        let Some(&on) = checks.get(*id) else { continue };
+        let item = view
+            .get(&format!("view-{id}"))
+            .ok_or("pane action not installed")?;
+        item.as_check_menuitem()
+            .ok_or("unexpected pane menu item")?
+            .set_checked(on)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]

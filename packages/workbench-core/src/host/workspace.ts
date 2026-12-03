@@ -445,6 +445,8 @@ export interface WorkspaceHost {
   writeLayout?(root: string, layout: unknown): Promise<void>;
   /** The native View menu's commands (macOS): the ids of `view-commands.ts`. The returned function stops listening. */
   onViewAction?(receive: (action: string) => void): Promise<() => void>;
+  /** The check marks of the native View menu's pane items (macOS), by pane id: the page tells the host what it shows. */
+  setViewChecks?(checks: Record<string, boolean>): Promise<void>;
   openAttachment(root: string, path: string): Promise<void>;
   /** Show the workspace's firmware file in the system's file manager. */
   revealFirmware(root: string): Promise<void>;

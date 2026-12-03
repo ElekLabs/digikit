@@ -81,7 +81,8 @@ import InstrumentDock from './InstrumentDock';
 import LayoutSettings from './LayoutSettings';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
 import { bindWorkspaceLayout, type WorkspaceLayout } from './workspace-layout';
-import { isViewCommand } from './view-commands';
+import { isPaneCommand, isViewCommand } from './view-commands';
+import KeyboardShortcuts from './KeyboardShortcuts';
 import { underrunRate, type UnderrunReading } from './underrun-rate';
 import type { Instrument } from './dock-layout';
 import DspPage from './dsp/DspPage';
@@ -612,6 +613,8 @@ export default function WorkbenchShell(
       clearCapture: savedPerformance.returnToLive,
     });
   const platform = detectPlatform();
+  // the native menu owns its keys on macOS in the app; the browser preview has none (browserPreview)
+  const nativeMenu = platform === 'macos' && !props.browserPreview;
   let workspaceMenu: WorkspaceMenuApi | undefined;
   // a modal question (the draft dialog, the confirm) is open: the native workspace actions wait behind it
   const modalOpen = () => !!workspace?.draft() || !!workspaceConfirm.question();
@@ -641,7 +644,7 @@ export default function WorkbenchShell(
       let stop: (() => void) | undefined;
       let gone = false;
       void workspaceHost
-        .onViewAction?.((action) => isViewCommand(action) && commands[action]())
+        .onViewAction?.((action) => (isViewCommand(action) || isPaneCommand(action)) && commands[action]())
         .then((unlisten) => (gone ? unlisten() : (stop = unlisten)))
         .catch((error: unknown) => setError(String(error)));
       onCleanup(() => {
@@ -667,6 +670,11 @@ export default function WorkbenchShell(
   };
   const toggleInstruments = dock.toggle;
   const toggleInspector = dock.toggleInspector;
+  // the check marks of the native View menu follow the panes, whichever way they changed
+  createEffect(() => {
+    const checks = { sidebar: sidebarOpen(), instruments: dock.open(), inspector: dock.inspectorOpen() };
+    void workspaceHost?.setViewChecks?.(checks).catch((error: unknown) => setError(String(error)));
+  });
   const emulatorFree = () => isEmulator() && !app.target.switching() && !busy('emulator');
   const canPause = () => !!status() && !app.target.switching() && !busy('emulator') && !!selected().run.pause;
   const togglePause = () => void runControl(paused() ? 'resume' : 'pause');
@@ -701,7 +709,7 @@ export default function WorkbenchShell(
     if (chord) e.preventDefault();
     // a modal question, a text field or an open menu keeps its keys
     if (modalOpen() || aboutOpen() || typing(e.target) || document.querySelector(':popover-open')) return;
-    const id = resolveShortcut(e, platform);
+    const id = resolveShortcut(e, platform, nativeMenu);
     if (!id) return;
     // the preview in a browser keeps the browser's own reload outside the emulator page
     if (
@@ -1246,7 +1254,14 @@ export default function WorkbenchShell(
               </label>
               <DefaultModules device={device()} note="Modules to install on a new workspace card." />
             </section>
-            <LayoutSettings use={commands['use-layout-default']} reset={commands['reset-layout']} />
+            <LayoutSettings
+              platform={platform}
+              panes={{ sidebar: sidebarOpen(), instruments: dock.open(), inspector: dock.inspectorOpen() }}
+              toggle={(id) => commands[id]()}
+              use={commands['use-layout-default']}
+              reset={commands['reset-layout']}
+            />
+            <KeyboardShortcuts platform={platform} />
             <ImportedFolderSetting host={props.host} />
             <Show when={props.host.symbols} keyed>
               {(symbols) => (

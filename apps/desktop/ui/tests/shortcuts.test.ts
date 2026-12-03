@@ -19,8 +19,24 @@ test('workspace commands are native on macOS and in the app elsewhere; run comma
     shortcutTable(platform)
       .filter((s) => s.native)
       .map((s) => s.id);
-  expect(native('macos')).toEqual(['new', 'open', 'save', 'save-as']);
+  expect(native('macos')).toEqual(['new', 'open', 'save', 'save-as', 'sidebar', 'instruments', 'inspector']);
   expect(native('linux')).toEqual([]);
+});
+
+test('the pane keys are the native View menu on macOS and the page elsewhere; a key has exactly one handler', () => {
+  const pane = (platform: 'macos' | 'linux' | 'windows', nativeMenu?: boolean) =>
+    shortcutTable(platform, nativeMenu).filter((s) => ['sidebar', 'instruments', 'inspector'].includes(s.id));
+  expect(pane('macos').map((s) => s.native)).toEqual([true, true, true]);
+  expect(pane('linux').map((s) => s.native)).toEqual([false, false, false]);
+  expect(pane('windows').map((s) => s.native)).toEqual([false, false, false]);
+  // the browser preview on a Mac has no native menu: the page handles the keys
+  expect(pane('macos', false).map((s) => s.native)).toEqual([false, false, false]);
+  // once per press: on macOS the page does not run the key (the menu event does); elsewhere only the page does
+  expect(resolveShortcut(ev('j', { meta: true }), 'macos')).toBeUndefined();
+  expect(resolveShortcut(ev('0', { meta: true }), 'macos')).toBeUndefined();
+  expect(resolveShortcut(ev('º', { meta: true, alt: true }, 'Digit0'), 'macos')).toBeUndefined();
+  expect(resolveShortcut(ev('j', { meta: true }), 'macos', false)).toBe('instruments');
+  expect(resolveShortcut(ev('j', { ctrl: true }), 'linux')).toBe('instruments');
 });
 
 test('a key runs one command, and a native one is not run by the app', () => {
