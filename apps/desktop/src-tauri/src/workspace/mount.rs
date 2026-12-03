@@ -37,14 +37,20 @@ pub(super) fn mount(workspace: &OpenWorkspace, places: &Places) -> Result<Mounte
         .base_sha256()
         .ok_or("the workspace has no base card hash")?;
     let base = find(places, &Blob::Base(base_sha.into()))
-        .ok_or("the workspace has no base card image")?
+        .ok_or_else(|| {
+            eprintln!("workspace: no card image named {base_sha} in the working or saved folder");
+            "Card image not found."
+        })?
         .remove(0);
     let overlay = emulator
         .checkpoint()
         .map(|sha| {
             find(places, &Blob::Overlay(sha.into()))
                 .map(|mut found| found.remove(0))
-                .ok_or("the saved card checkpoint is missing")
+                .ok_or_else(|| {
+                    eprintln!("workspace: no card checkpoint {sha} in the working or saved folder");
+                    "Card checkpoint not found."
+                })
         })
         .transpose()?;
     let dir = tempfile::Builder::new()

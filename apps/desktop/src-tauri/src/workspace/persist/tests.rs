@@ -378,6 +378,54 @@ fn a_base_from_before_the_hash_names_is_written_under_its_hash_and_the_old_file_
 }
 
 #[test]
+fn a_built_legacy_base_is_found_by_the_name_its_document_gives_and_moves_there() {
+    use crate::workspace::bundle::tests::{BUILT_IDENTITY, built_legacy_fixture};
+    let dir = built_legacy_fixture();
+    let location = Location::new(dir.path());
+    let opened = crate::workspace::bundle::open(dir.path()).unwrap();
+    assert_eq!(opened.document.base_sha256(), Some(BUILT_IDENTITY));
+    let blob = Blob::Base(BUILT_IDENTITY.into());
+    assert!(location.has(&blob));
+    // another name is not served by the file: a folder whose document names one base never serves it as another
+    assert!(!location.has(&Blob::Base(base_sha())));
+    persist(&Disk, &location, &opened.document, &[], &[]).unwrap();
+    assert!(location.holds(&blob));
+    assert!(!dir.path().join("card/base.img").exists());
+    assert_eq!(
+        fs::read(dir.path().join(format!("card/base/{BUILT_IDENTITY}.img"))).unwrap(),
+        BASE_BYTES
+    );
+}
+
+/// The open, mount and persist path against a copy of a real slot (`DK_SLOT_COPY`): run by hand, never against the slot itself.
+#[test]
+#[ignore = "needs DK_SLOT_COPY, a clone of a real workspace folder"]
+fn a_real_slot_copy_opens_mounts_and_persists() {
+    let root = std::env::var("DK_SLOT_COPY").expect("DK_SLOT_COPY");
+    let root = Path::new(&root);
+    let location = Location::new(root);
+    let mut opened = crate::workspace::bundle::open_at(&location).unwrap();
+    // the slot names a running state whose files are not in it: a save with no new capture cannot keep it, so the test drops it
+    if opened.document.live_resume().is_some() {
+        opened.document.emulator_mut().unwrap().set_resume(None);
+    }
+    let sha = opened
+        .document
+        .emulator()
+        .unwrap()
+        .base_sha256()
+        .unwrap()
+        .to_string();
+    let blob = Blob::Base(sha.clone());
+    let found = location.find(&blob).expect("the base is found");
+    eprintln!("found {}", found[0].display());
+    persist(&Disk, &location, &opened.document, &[], &[]).unwrap();
+    assert!(location.holds(&blob));
+    assert!(!root.join("card/base.img").exists());
+    assert!(root.join(format!("card/base/{sha}.img")).is_file());
+}
+
+#[test]
 fn a_backing_location_counts_as_holding_a_blob_without_a_copy() {
     let saved = fixture();
     let working = tempfile::tempdir().unwrap();

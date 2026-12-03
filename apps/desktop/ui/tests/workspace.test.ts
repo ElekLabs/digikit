@@ -207,7 +207,7 @@ test('a failed save keeps the active workspace, then Save As redirects future sa
   host.save.mockRejectedValueOnce(new Error('disk full'));
   await workspace.save();
   expect(workspace.edited(), 'a failed save leaves the document changed').toBe(true);
-  expect(workspace.error()).toBeUndefined();
+  expect(workspace.error()).toEqual({ message: 'Workspace not saved. disk full.', action: 'show-log' });
   const copy = document('/workspaces/copy', 'Demo Copy');
   host.create.mockResolvedValueOnce(copy);
   await workspace.saveAs();

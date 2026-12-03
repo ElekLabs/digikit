@@ -185,6 +185,15 @@ fn the_base_overlay_and_pair_are_found_in_the_working_folder_before_the_saved_on
 }
 
 #[test]
+fn a_built_legacy_base_mounts_by_the_identity_its_document_names() {
+    let app = App::new();
+    let legacy = crate::workspace::bundle::tests::built_legacy_fixture();
+    let opened = open(legacy.path()).unwrap();
+    let mounted = mount(&opened, &app.places(&opened.root)).unwrap();
+    assert_eq!(fs::read(&mounted.image).unwrap(), BASE_BYTES);
+}
+
+#[test]
 fn a_base_from_before_the_hash_names_is_mounted_and_a_mount_without_a_base_is_refused() {
     let app = App::new();
     let legacy = crate::workspace::bundle::tests::legacy_fixture();

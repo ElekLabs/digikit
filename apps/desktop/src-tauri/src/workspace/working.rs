@@ -22,7 +22,6 @@ impl Places {
     pub(super) fn of(workspaces: &Path, slot: &Path, root: &Path) -> Result<Self, String> {
         let saved = Location::new(root.canonicalize().map_err(problem)?);
         if is_slot(slot, saved.root()) {
-            let saved = saved.clone().hashed_in(saved.root());
             return Ok(Self {
                 working: saved.clone(),
                 saved,
@@ -30,10 +29,7 @@ impl Places {
         }
         let id = saved.read_document()?.id().to_string();
         let working = Location::working(workspaces, &id)?;
-        Ok(Self {
-            saved: saved.hashed_in(working.root()),
-            working,
-        })
+        Ok(Self { saved, working })
     }
 
     /// The places for a document the page holds: its id names the working folder.
@@ -45,17 +41,13 @@ impl Places {
     ) -> Result<Self, String> {
         let saved = Location::new(root.canonicalize().map_err(problem)?);
         if is_slot(slot, saved.root()) {
-            let saved = saved.clone().hashed_in(saved.root());
             return Ok(Self {
                 working: saved.clone(),
                 saved,
             });
         }
         let working = Location::working(workspaces, document.id())?;
-        Ok(Self {
-            saved: saved.hashed_in(working.root()),
-            working,
-        })
+        Ok(Self { saved, working })
     }
 
     /// The places blobs are looked for, the working folder first (it holds what is newer).

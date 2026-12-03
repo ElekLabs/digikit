@@ -35,7 +35,7 @@ import { createPersister, type JobOutcome, type PersistRequest } from './workspa
 import type { Workspaces } from './workspaces';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
 import { JobBusyError, type JobHandle, type JobLogger, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
-import { startFailure, type WorkspaceFailure } from './workspace-failure';
+import { saveFailure, startFailure, type WorkspaceFailure } from './workspace-failure';
 import {
   lastSeenText,
   recoveryOffer,
@@ -172,12 +172,15 @@ export function createWorkspace(options: {
           return 'done';
         } catch (e) {
           logFailure(`${label} failed`)(e);
+          if (!request.background) setError(saveFailure(e));
           return 'failed';
         }
       }
       // a user's save does not start while a job holds the emulator; the autosave never runs beside another job
       if (disabled() || inside) return 'busy';
-      return (await attempt(label, work)).outcome;
+      const result = await attempt(label, work);
+      if (result.outcome === 'failed' && !request.background) setError(saveFailure(result.failure));
+      return result.outcome;
     },
   });
   /** What the page asks of a persist: the card's part follows what is mounted and whether the emulator runs. */

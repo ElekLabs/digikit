@@ -127,6 +127,24 @@ pub(in crate::workspace) fn legacy_fixture() -> TempDir {
     dir
 }
 
+/// The identity a built card is named by: the builder's, not the file's content hash.
+pub(in crate::workspace) const BUILT_IDENTITY: &str =
+    "ac471f52ac471f52ac471f52ac471f52ac471f52ac471f52ac471f52ac471f52";
+
+/// A saved folder of a built card before the hash names: `card/base.img`, and a document that names the builder's identity, which
+/// differs from the file's content hash.
+pub(in crate::workspace) fn built_legacy_fixture() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("card")).unwrap();
+    fs::write(dir.path().join("card/base.img"), BASE_BYTES).unwrap();
+    let mut doc = document();
+    doc.emulator_mut()
+        .unwrap()
+        .set_base_sha256(Some(BUILT_IDENTITY.into()));
+    fs::write(dir.path().join("workspace.json"), doc.bytes().unwrap()).unwrap();
+    dir
+}
+
 /// The controller's side of a checkpoint, as far as the card goes: the merged overlay, the marker and the token written beside the image
 /// in the mount, the pair in a store folder, and the identity the controller keys the saved state by.
 pub(in crate::workspace) fn controller_checkpoint(

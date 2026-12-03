@@ -47,7 +47,7 @@ pub(super) fn open(root: &Path) -> Result<OpenWorkspace, String> {
     open_at(&Location::new(root))
 }
 
-/// `open` of a location that keeps the hash of its legacy base (the hash of a 4 GB file is read once, not at every open).
+/// `open` of a location (a document that names no base gets the content hash of its legacy base file).
 pub(super) fn open_at(location: &Location) -> Result<OpenWorkspace, String> {
     let mut workspace = read(location.root())?;
     let document = &mut workspace.document;

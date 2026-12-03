@@ -2,7 +2,6 @@
 //! (docs/design/workspace-persistence.md). The page owns the live document; this side stores and reads files.
 mod add_emulator;
 mod attach;
-mod base_hash;
 mod blob;
 mod bundle;
 mod capture;
