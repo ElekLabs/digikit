@@ -5,8 +5,8 @@ use super::*;
 /// A frame a control chunk produced and the panel LED values (and RGB) it consumed, kept until the webview's next snapshot.
 #[derive(Default)]
 pub(super) struct Held {
-    pub(super) frame: Option<Vec<u8>>,
-    pub(super) leds: Option<(String, Option<String>)>,
+    frame: Option<Vec<u8>>,
+    leds: Option<(String, Option<String>)>,
 }
 
 impl Held {

@@ -5,19 +5,19 @@
 /// counters of a read restarted that many times.
 pub(super) struct Profiling {
     /// DSP blocks, instructions and idle-skipped instructions the worker had counted when `sharc.profile` started counting.
-    pub(super) sharc_base: (u64, u64, u64),
+    sharc_base: (u64, u64, u64),
     #[cfg(feature = "cf-profile")]
-    pub(super) cf_wanted: bool,
+    cf_wanted: bool,
     #[cfg(feature = "cf-profile")]
-    pub(super) peer_wanted: bool,
+    peer_wanted: bool,
     #[cfg(feature = "sharc-profile")]
-    pub(super) sharc_wanted: bool,
+    sharc_wanted: bool,
     #[cfg(feature = "cf-profile")]
-    pub(super) cf_restarts: u64,
+    cf_restarts: u64,
     #[cfg(feature = "cf-profile")]
-    pub(super) peer_restarts: u64,
+    peer_restarts: u64,
     #[cfg(feature = "sharc-profile")]
-    pub(super) sharc_restarts: u64,
+    sharc_restarts: u64,
 }
 
 impl Profiling {

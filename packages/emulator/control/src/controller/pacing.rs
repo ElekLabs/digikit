@@ -22,9 +22,9 @@ pub(super) struct Pacing {
     /// The wall clock and the emulated instruction count at the start of the current paced stretch (see `must_wait_for_clock`).
     anchor: Option<(Instant, u64)>,
     /// `Config::pace_free`.
-    pub(super) free: bool,
+    free: bool,
     /// `Config::playback`.
-    pub(super) playback: bool,
+    playback: bool,
 }
 
 impl Pacing {

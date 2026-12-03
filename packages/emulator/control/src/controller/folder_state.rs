@@ -16,17 +16,17 @@ fn default_plus_drive_root(repo_root: Option<&Path>) -> Option<PathBuf> {
 
 pub(super) struct FolderState {
     /// The module store mirrored to the folder of the loaded device (`card.folder`, `card.sync`); `mirror_select` follows the device.
-    pub(super) mirror: Option<Mirror>,
+    mirror: Option<Mirror>,
     /// The mirror runs (`--mirror-dir` or the device folders with sync).
-    pub(super) mirror_on: bool,
+    mirror_on: bool,
     /// `--mirror-dir`: the folder of the first device that loads.
     mirror_first: Option<PathBuf>,
     /// The folder of each device (the user's choices and the defaults).
-    pub(super) folders: DeviceFolders,
+    folders: DeviceFolders,
     /// Build the card of a load from the device's folder (`device_folders` is set).
-    pub(super) device_cards: bool,
+    device_cards: bool,
     /// Export the card's changes to the device's folder on quit (`device_folders.sync`).
-    pub(super) sync: bool,
+    sync: bool,
     /// The running card was built from this device folder: (image, folder). A card the user chose (samples) is not.
     auto_card: Option<(PathBuf, PathBuf)>,
     /// The card `default_card` just built from a device folder, taken by the load that mounts it.
