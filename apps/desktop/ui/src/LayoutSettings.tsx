@@ -2,9 +2,9 @@
 import { For } from 'solid-js';
 import { formatShortcut } from '@digi/workbench-core/ui/menu/format-shortcut.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
-import KeyCap from '@digi/workbench-core/ui/settings/KeyCap.tsx';
-import SettingRow from '@digi/workbench-core/ui/settings/SettingRow.tsx';
-import SettingsGroup from '@digi/workbench-core/ui/settings/SettingsGroup.tsx';
+import KeyCap from '@digi/module-ui/ui/KeyCap.tsx';
+import SettingRow from '@digi/module-ui/ui/SettingRow.tsx';
+import SettingsGroup from '@digi/module-ui/ui/SettingsGroup.tsx';
 import { paneCommands, viewCommands, type PaneCommandId } from './view-commands';
 
 export default function LayoutSettings(props: {

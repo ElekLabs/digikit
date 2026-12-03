@@ -23,7 +23,13 @@ import {
 import { pageOpenActions, type ModulePageLinks } from '../../src/module-ui/page-open-action';
 import { bootSelectionText } from '../../src/transfer/boot-selection';
 import { LIVE_LABEL, liveActions, liveResult, serviceAction, type LiveOp } from '../../src/transfer/live-ops';
-import { portLine, unusedServices, unusedServicesText } from '../../src/transfer/pane-groups';
+import {
+  NOT_IN_LIBRARY,
+  NOT_IN_LIBRARY_NOTE,
+  portLine,
+  unusedServices,
+  unusedServicesText,
+} from '../../src/transfer/pane-groups';
 import { activateSystemPackage } from '../../src/runtime/activate-system-package';
 import { noteActivity } from '../../src/transfer/activity';
 import { readLibrary } from '../../src/transfer/read-library';
@@ -433,6 +439,8 @@ export default function ModulesMode(props: {
   const lists = (
     <SplitPane id="transfer">
       <LocalPane
+        title="Library"
+        note="Modules digikit can install"
         onDrop={(f) => {
           if (addToList() || (!coreOnly() && !localOnly())) void addFiles(f);
         }}
@@ -605,6 +613,37 @@ export default function ModulesMode(props: {
       <Show when={!env.targets.inHeader || !localOnly()} fallback={<section class="col" aria-label="On device" />}>
         <DevicePane
           ctx={props.ctx}
+          title="On device"
+          note={
+            <Show when={lastView()}>
+              <Show when={port()}>
+                {(pl) => (
+                  <p
+                    class="unused-services port-line"
+                    classList={{ ok: pl().state === 'ok' }}
+                    role="status"
+                    title="The port file lets services run on this firmware."
+                  >
+                    <span>{pl().text}</span>
+                    <Show when={pl().stale.length}>
+                      <button
+                        type="button"
+                        class="rowlink"
+                        disabled={writing(busy())}
+                        title="Select the port files of other firmware for Delete."
+                        onClick={() => {
+                          setDelTicks(new Set(pl().stale));
+                          confirm.stop();
+                        }}
+                      >
+                        Select for Delete
+                      </button>
+                    </Show>
+                  </p>
+                )}
+              </Show>
+            </Show>
+          }
           select={dsel}
           selectAll={
             <SelectAll
@@ -656,32 +695,6 @@ export default function ModulesMode(props: {
           </Show>
           <WaitNotice active={!!busy()} cancel={busy() !== 'Installing' && !readingAfterJob()} />
           <Show when={lastView()}>
-            <Show when={port()}>
-              {(pl) => (
-                <p
-                  class="unused-services port-line"
-                  classList={{ ok: pl().state === 'ok' }}
-                  role="status"
-                  title="The port file lets services run on this firmware."
-                >
-                  <span>{pl().text}</span>
-                  <Show when={pl().stale.length}>
-                    <button
-                      type="button"
-                      class="rowlink"
-                      disabled={writing(busy())}
-                      title="Select the port files of other firmware for Delete."
-                      onClick={() => {
-                        setDelTicks(new Set(pl().stale));
-                        confirm.stop();
-                      }}
-                    >
-                      Select for Delete
-                    </button>
-                  </Show>
-                </p>
-              )}
-            </Show>
             <Show when={unused().paths.length}>
               <p class="unused-services" role="status">
                 <span>{unusedServicesText(unused())}</span>
@@ -713,6 +726,9 @@ export default function ModulesMode(props: {
                 {(g) => (
                   <div class="group">
                     <h4>{g.group}</h4>
+                    <Show when={g.group === NOT_IN_LIBRARY}>
+                      <p class="group-note">{NOT_IN_LIBRARY_NOTE}</p>
+                    </Show>
                     <ul class="rows">
                       <For each={g.rows}>
                         {(r) => (

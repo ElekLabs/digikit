@@ -61,6 +61,8 @@ export default function LocalSamplesPane(props: Props): JSX.Element {
 
   return (
     <LocalPane
+      title="On your computer"
+      note="Samples ready to upload"
       onDrop={addFiles}
       select={lsel}
       selectAll={

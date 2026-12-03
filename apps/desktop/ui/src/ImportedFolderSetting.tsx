@@ -2,11 +2,11 @@ import { Show, createResource, createSignal } from 'solid-js';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
-import ErrorLine from '@digi/workbench-core/ui/settings/ErrorLine.tsx';
-import PathText from '@digi/workbench-core/ui/settings/PathText.tsx';
-import SettingRow from '@digi/workbench-core/ui/settings/SettingRow.tsx';
-import SettingsGroup from '@digi/workbench-core/ui/settings/SettingsGroup.tsx';
-import StatusChip from '@digi/workbench-core/ui/settings/StatusChip.tsx';
+import ErrorLine from '@digi/module-ui/ui/ErrorLine.tsx';
+import PathText from '@digi/module-ui/ui/PathText.tsx';
+import SettingRow from '@digi/module-ui/ui/SettingRow.tsx';
+import SettingsGroup from '@digi/module-ui/ui/SettingsGroup.tsx';
+import StatusChip from '@digi/module-ui/ui/StatusChip.tsx';
 import { chooseImportedFolder, useDefaultImportedFolder } from './imported-folder-core';
 
 /** The Settings section for the folder of imported modules: the `.dkmod` and `.dkm` files added in Transfer are kept there. */

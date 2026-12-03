@@ -862,3 +862,35 @@
 .transfer-page .storage-bar.over .storage-text {
   color: var(--status-caution);
 }
+/* the title of a column, in the type of the page section headings, and the muted line under it */
+.transfer-page .pane-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: var(--sp-2);
+}
+.transfer-page .pane-title h3 {
+  margin: 0;
+  font-size: var(--set-t-section);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.transfer-page .pane-note {
+  font-size: var(--set-t-desc);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.transfer-page .pane-note .unused-services {
+  margin: 0;
+  padding: 0;
+}
+.transfer-page .group-note {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--set-t-desc);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.transfer-page .pane-note:empty {
+  display: none;
+}

@@ -1,7 +1,7 @@
 // A file path in one line, shortened in the middle: the start gives way (with an ellipsis) and the last two segments stay. The full path is its title.
 // Copy and Show in Finder/Explorer are actions the parent gives, so a test gives fakes.
 import { Show, createSignal, onCleanup } from 'solid-js';
-import { fileManagerName, type Platform } from '../../src/platform.ts';
+import { fileManagerName, type FileManagerPlatform as Platform } from './file-manager-name.ts';
 import './settings.css';
 import './PathText.css';
 

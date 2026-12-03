@@ -112,6 +112,7 @@ export default function TargetSamplesPane(props: Props): JSX.Element {
 
   return (
     <DevicePane
+      title="On device"
       ctx={props.ctx}
       select={dsel}
       drop={{ onDrop: props.onDrop, disabled: () => !writable() || writing(busy()) }}

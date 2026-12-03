@@ -13,7 +13,7 @@ import {
   onMount,
   type JSX,
 } from 'solid-js';
-import ErrorLine from '../settings/ErrorLine';
+import ErrorLine from '@digi/module-ui/ui/ErrorLine.tsx';
 import Segmented from '../components/Segmented';
 import AutoRefresh from '../transfer/AutoRefresh';
 import ConnectionBadge from '../transfer/ConnectionBadge';
@@ -43,7 +43,7 @@ import {
   groups,
   type StepMark,
 } from '../../src/firmware/firmware-core';
-import '../settings/settings.css';
+import '@digi/module-ui/ui/settings.css';
 import './firmware-page.css';
 
 const SEND_OPTIONS = [

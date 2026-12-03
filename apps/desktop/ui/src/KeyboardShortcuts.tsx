@@ -1,8 +1,8 @@
 // Settings › Keyboard shortcuts: the shortcut table as a read-only list, for every platform. Label on the left, the key caps on the right.
 import { For } from 'solid-js';
 import type { Platform } from '@digi/workbench-core/platform.ts';
-import KeyCap from '@digi/workbench-core/ui/settings/KeyCap.tsx';
-import SettingsGroup from '@digi/workbench-core/ui/settings/SettingsGroup.tsx';
+import KeyCap from '@digi/module-ui/ui/KeyCap.tsx';
+import SettingsGroup from '@digi/module-ui/ui/SettingsGroup.tsx';
 import { shortcutGroups } from './shortcut-list';
 import './keyboard-shortcuts.css';
 

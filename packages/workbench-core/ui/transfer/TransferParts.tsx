@@ -555,7 +555,20 @@ const selectProps = (sel?: PaneSelect) =>
 
 /** The left column: what is on the computer. `actions` are its controls (they sit in its header); files dropped on it from outside add files.
  * `select` makes it an explorer list (click, Shift, Cmd, marquee, keys). */
+/** The title of a Transfer column, in the type of the page section headings, with an optional muted line (or any element) under it. */
+function PaneTitle(props: { title: string; note?: JSX.Element }): JSX.Element {
+  return (
+    <div class="pane-title">
+      <h3>{props.title}</h3>
+      {props.note !== undefined && <div class="pane-note">{props.note}</div>}
+    </div>
+  );
+}
+
 export function LocalPane(props: {
+  /** The column title; the Files page has none. */
+  title?: string;
+  note?: string;
   /** The select-all checkbox, before the heading. */
   selectAll: JSX.Element;
   actions: JSX.Element;
@@ -568,7 +581,7 @@ export function LocalPane(props: {
     <section
       class="col"
       classList={{ over: over() }}
-      aria-label="On your computer"
+      aria-label={props.title ?? 'On your computer'}
       {...selectProps(props.select)}
       onDragOver={(e) => {
         // only files from outside are taken here; the rows of this list are dragged to the other pane
@@ -587,6 +600,7 @@ export function LocalPane(props: {
         props.onDrop(d.files, d.folders);
       }}
     >
+      <Show when={props.title}>{(t) => <PaneTitle title={t()} note={props.note} />}</Show>
       <div class="colhead">
         <div class="hl">{props.selectAll}</div>
         <div class="acts">{props.actions}</div>
@@ -611,6 +625,9 @@ export interface DeviceDrop {
  * `drop` takes uploads dragged onto it (the pane, or one of its folder rows or the Up row, which light up). */
 export function DevicePane(props: {
   ctx: PageCtx;
+  /** The column title; the Files page has none. `note` goes under it (the port line of Modules mode). */
+  title?: string;
+  note?: JSX.Element;
   selectAll: JSX.Element;
   actions: JSX.Element;
   select?: PaneSelect;
@@ -634,7 +651,7 @@ export function DevicePane(props: {
     <section
       class="col"
       classList={{ over: over() && dropHover() === undefined }}
-      aria-label="On device"
+      aria-label={props.title ?? 'On device'}
       {...selectProps(props.select)}
       onDragOver={(e) => {
         if (taken(e) === 'none') return;
@@ -655,6 +672,7 @@ export function DevicePane(props: {
         props.drop?.onDrop(kind, folder, e);
       }}
     >
+      <Show when={props.title}>{(t) => <PaneTitle title={t()} note={props.note} />}</Show>
       <div class="colhead">
         <div class="hl">{props.selectAll}</div>
         <div class="acts">{props.actions}</div>

@@ -35,7 +35,7 @@ import { formatBytes } from '../../src/modules/backend';
 import { readLibrary } from '../../src/transfer/read-library';
 import { cancellable, cancelJob, runTransfer } from '../../src/transfer/run-transfer';
 import { writing, type PageCtx } from './TransferParts';
-import '../settings/settings.css';
+import '@digi/module-ui/ui/settings.css';
 import './transfer-page.css';
 
 /** The host supplies navigation for service refusal recovery: `onFlash` starts the Flash flow, `onEmulator` opens the Emulator page. */

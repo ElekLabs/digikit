@@ -1,7 +1,7 @@
 // What Settings › Symbols shows for one symbol file: the chip, and the error as one sentence with its raw text. The host reports a read failure as
 // text ("<path>: <reason>"); a missing file is a failure for the databases but not for the SHARC catalog, which only adds the Open Catalog link.
 import type { ProfileSymbolKind } from '@digi/workbench-core/host/host.ts';
-import type { ChipTone } from '@digi/workbench-core/ui/settings/StatusChip.tsx';
+import type { ChipTone } from '@digi/module-ui/ui/StatusChip.tsx';
 
 export interface SymbolFileState {
   chip: { label: string; tone: ChipTone };

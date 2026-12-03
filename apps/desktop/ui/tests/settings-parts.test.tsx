@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-// The shared settings parts (packages/workbench-core/ui/settings): what a user sees and clicks, not how it is drawn.
+// The shared settings parts (packages/module-ui/ui): what a user sees and clicks, not how it is drawn.
 import { render } from 'solid-js/web';
 import { expect, test, vi } from 'vitest';
-import ErrorLine from '@digi/workbench-core/ui/settings/ErrorLine.tsx';
-import { keyCaps } from '@digi/workbench-core/ui/settings/KeyCap.tsx';
-import PathText, { splitPath } from '@digi/workbench-core/ui/settings/PathText.tsx';
+import ErrorLine from '@digi/module-ui/ui/ErrorLine.tsx';
+import { keyCaps } from '@digi/module-ui/ui/KeyCap.tsx';
+import PathText, { splitPath } from '@digi/module-ui/ui/PathText.tsx';
 
 function mount(view: () => any) {
   const host = document.createElement('div');

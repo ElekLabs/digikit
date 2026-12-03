@@ -10,7 +10,4 @@ export function detectPlatform(
   return 'linux';
 }
 
-/** What the platform calls its file manager, for "Show in …". */
-export function fileManagerName(platform: Platform): string {
-  return platform === 'macos' ? 'Finder' : platform === 'windows' ? 'Explorer' : 'File Manager';
-}
+export { fileManagerName } from '@digi/module-ui/ui/file-manager-name.ts';

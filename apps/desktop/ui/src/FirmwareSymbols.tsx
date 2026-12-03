@@ -4,11 +4,11 @@ import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 import type { FirmwareProfile, ProfileSymbolKind, SymbolsHost } from '@digi/workbench-core/host/host.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
-import ErrorLine from '@digi/workbench-core/ui/settings/ErrorLine.tsx';
-import PathText, { copyToClipboard } from '@digi/workbench-core/ui/settings/PathText.tsx';
-import SettingRow from '@digi/workbench-core/ui/settings/SettingRow.tsx';
-import SettingsGroup from '@digi/workbench-core/ui/settings/SettingsGroup.tsx';
-import StatusChip from '@digi/workbench-core/ui/settings/StatusChip.tsx';
+import ErrorLine from '@digi/module-ui/ui/ErrorLine.tsx';
+import PathText, { copyToClipboard } from '@digi/module-ui/ui/PathText.tsx';
+import SettingRow from '@digi/module-ui/ui/SettingRow.tsx';
+import SettingsGroup from '@digi/module-ui/ui/SettingsGroup.tsx';
+import StatusChip from '@digi/module-ui/ui/StatusChip.tsx';
 import { explainError, symbolFileState } from './settings/symbol-file-state';
 import './firmware-symbols.css';
 

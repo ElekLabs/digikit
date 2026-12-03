@@ -26,7 +26,7 @@ import {
   type TreeNode,
 } from '../../src/target-ops/store';
 import { ListRow } from '../transfer/TransferParts';
-import '../settings/settings.css';
+import '@digi/module-ui/ui/settings.css';
 import '../transfer/transfer-page.css';
 import './files-page.css';
 
