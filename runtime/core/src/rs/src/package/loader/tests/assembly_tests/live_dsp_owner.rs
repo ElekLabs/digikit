@@ -1,6 +1,6 @@
 //! A live load of a machine whose DSP voices belong to a service that is not up (the machines service, which the boot did not need): the file check cannot ask the owner to take the
-//! voices, so it must not refuse the file for it. The load brings the service up, and its place step checks the section again with the service up (on the device: DN2, the
-//! machines service started by the live load of `fadedlimes/analog` and `digikit/shot`; the host's place step does not model the service's rows, so only the check is asserted here).
+//! voices, so it must not refuse the file for it. The load brings the service up, and its place step checks the section again with the service up (on the device the
+//! machines service started by the live load of a shipped machine; the host's place step does not model the service's rows, so only the check is asserted here).
 use super::*;
 use crate::package::refusal_detail::RefusalDetail;
 

@@ -7,7 +7,7 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 
 /**
  * A live load that starts a service (docs/plans/extension-model.md, live load): the card holds `services/machines.dks` and its port file, but the boot selection is the debug
- * module alone, so the machines service is not up. `LOAD` of the machine `digikit/pluck` (it has a DSP section and its owner is the startable machines service) ends with result 0,
+ * module alone, so the machines service is not up. `LOAD` of the machine `test/sine` (it has a DSP section and its owner is the startable machines service) ends with result 0,
  * the module is in MODULES and the machine row exists (MACHINE_ROWS is the machines service's table, so a row there says the service came up and its rows reached the firmware).
  * The same load used to end in a refusal (the DSP check saw no owner) and, once past it, left the service half up (no `services_up`).
  *
@@ -26,13 +26,13 @@ runtimeTests(
     await dk.put(port.name, fs.readFileSync(port.file));
     const service = fs.readFileSync(moduleArtifact(device, 'core/services/machines'));
     await dk.put(servicePath('machines'), service);
-    const bytes = fs.readFileSync(moduleArtifact(device, 'digikit/pluck'));
-    const path = moduleStorePath(device, 'digikit/pluck');
+    const bytes = fs.readFileSync(moduleArtifact(device, 'test/sine'));
+    const path = moduleStorePath(device, 'test/sine');
     await dk.put(path, bytes);
     expect(await dk.verifyFile(path, bytes), 'the module reads back from the card').toBe(true);
 
     expect(await dk.loadAndWait(path), 'the load ended with the module in').toEqual({ result: 0, unloaded: false });
-    expect((await dk.modules()).map((m) => m.name), 'the module is loaded').toContain('digikit/pluck');
+    expect((await dk.modules()).map((m) => m.name), 'the module is loaded').toContain('test/sine');
     const after = await dk.capacity();
     expect(after.MACHINE_ROWS?.used, 'the machine row of the module exists: the machines service is up').toBeGreaterThan(0);
     await session.expectNoFault('live load that starts a service');

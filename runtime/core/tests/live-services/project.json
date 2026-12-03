@@ -4,7 +4,7 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/runtime-package", "core/services/machines", "digikit/pluck", "dkrt-svc-machines", "dkrt-lifecycle", "sdk"],
+  "implicitDependencies": ["core/runtime-package", "core/services/machines", "test/sine", "dkrt-svc-machines", "dkrt-lifecycle", "sdk"],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -14,7 +14,7 @@
         "dsp": "sharc",
         "modules": [
           "digikit/debug",
-          "digikit/pluck",
+          "test/sine",
           "core/services/machines"
         ],
         "incidental": [
