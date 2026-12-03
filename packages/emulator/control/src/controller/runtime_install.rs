@@ -18,20 +18,20 @@ impl Controller {
         if !self.dsp && runtime.has_peer_cpu() {
             runtime.use_peer_responder();
         }
-        self.sharc_profile_base = (0, 0, 0);
+        self.profiling.set_sharc_base((0, 0, 0));
         #[cfg(feature = "cf-profile")]
-        if self.cf_profile_wanted {
+        if self.profiling.cf_wanted() {
             runtime.set_cf_profile(true);
-            self.cf_profile_restarts += 1;
+            self.profiling.cf_rearmed();
         }
         #[cfg(feature = "cf-profile")]
-        if self.cf_profile_peer_wanted && runtime.set_peer_profile(true) {
-            self.cf_profile_peer_restarts += 1;
+        if self.profiling.peer_wanted() && runtime.set_peer_profile(true) {
+            self.profiling.peer_rearmed();
         }
         // A runtime without a DSP session answers false: it does not count and does not fail the install.
         #[cfg(feature = "sharc-profile")]
-        if self.sharc_profile_wanted && runtime.set_sharc_profile(true) {
-            self.sharc_profile_restarts += 1;
+        if self.profiling.sharc_wanted() && runtime.set_sharc_profile(true) {
+            self.profiling.sharc_rearmed();
         }
         if let Some(source) = &self.pcm_source {
             runtime.observe_pcm_windows(source);

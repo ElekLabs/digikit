@@ -87,6 +87,7 @@ mod patch_job;
 mod patched_coupled;
 mod probes;
 mod profile;
+mod profiling;
 mod run_loop;
 mod runtime_access;
 mod runtime_figures;
@@ -125,6 +126,7 @@ use pair_dir::*;
 #[cfg(feature = "sharc")]
 use pair_key::*;
 use patch_job::*;
+use profiling::*;
 use runtime_access::*;
 use runtime_figures::*;
 use runtime_report::*;
@@ -150,23 +152,8 @@ struct Controller {
     on_quit: Option<Box<dyn Fn() + Send>>,
     runtime: Option<Runtime>,
     pcm_source: Option<Arc<PcmSource>>,
-    /// DSP blocks, instructions and idle-skipped instructions the worker had counted when `sharc.profile` started counting.
-    sharc_profile_base: (u64, u64, u64),
-    /// `cf.profile` and `sharc.profile` were switched on and not off since: a new runtime (firmware load, restart) starts them again.
-    #[cfg(feature = "cf-profile")]
-    cf_profile_wanted: bool,
-    #[cfg(feature = "cf-profile")]
-    cf_profile_peer_wanted: bool,
-    #[cfg(feature = "sharc-profile")]
-    sharc_profile_wanted: bool,
-    /// How many times a new runtime re-armed each profile since the last explicit `enable` of that profile: the counters of a
-    /// read restarted that many times, and the reader can tell its recording has a gap.
-    #[cfg(feature = "cf-profile")]
-    cf_profile_restarts: u64,
-    #[cfg(feature = "cf-profile")]
-    cf_profile_peer_restarts: u64,
-    #[cfg(feature = "sharc-profile")]
-    sharc_profile_restarts: u64,
+    /// The profilers a client switched on, for the runtimes that follow.
+    profiling: Profiling,
     /// The session id the webview protocol checks.
     session: u64,
     /// Raised whenever the runtime is replaced, whoever asked.
@@ -278,19 +265,7 @@ impl Controller {
             on_quit: config.on_quit,
             runtime: None,
             pcm_source: config.pcm_source,
-            sharc_profile_base: (0, 0, 0),
-            #[cfg(feature = "cf-profile")]
-            cf_profile_wanted: false,
-            #[cfg(feature = "cf-profile")]
-            cf_profile_peer_wanted: false,
-            #[cfg(feature = "sharc-profile")]
-            sharc_profile_wanted: false,
-            #[cfg(feature = "cf-profile")]
-            cf_profile_restarts: 0,
-            #[cfg(feature = "cf-profile")]
-            cf_profile_peer_restarts: 0,
-            #[cfg(feature = "sharc-profile")]
-            sharc_profile_restarts: 0,
+            profiling: Profiling::new(),
             session: 0,
             epoch: 0,
             loaded: None,

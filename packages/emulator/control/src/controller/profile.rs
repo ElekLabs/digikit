@@ -47,11 +47,10 @@ impl Controller {
             if core == CfCore::Peer {
                 return self.rpc_cf_profile_peer(enable);
             }
-            let restarts = self.cf_profile_restarts;
+            let restarts = self.profiling.cf_restarts();
             // Set before the runtime call: a stop always clears the flag, a start is kept until a runtime arms it.
             if let Some(on) = enable {
-                self.cf_profile_wanted = on;
-                self.cf_profile_restarts = 0;
+                self.profiling.want_cf(on);
             }
             self.with_runtime(|r| {
                 if let Some(on) = enable {
@@ -78,12 +77,11 @@ impl Controller {
     /// The `core: "peer"` half of `cf.profile`.
     #[cfg(feature = "cf-profile")]
     fn rpc_cf_profile_peer(&mut self, enable: Option<bool>) -> RpcResult {
-        let restarts = self.cf_profile_peer_restarts;
+        let restarts = self.profiling.peer_restarts();
         let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
         require_peer(runtime.has_peer_cpu())?;
         if let Some(on) = enable {
-            self.cf_profile_peer_wanted = on;
-            self.cf_profile_peer_restarts = 0;
+            self.profiling.want_peer(on);
             runtime.set_peer_profile(on);
             return Ok(json!({"enabled": on, "core": "peer"}));
         }
@@ -102,11 +100,10 @@ impl Controller {
         #[cfg(feature = "sharc-profile")]
         {
             let enable = p.opt_bool("enable")?;
-            let started = self.sharc_profile_base;
-            let restarts = self.sharc_profile_restarts;
+            let started = self.profiling.sharc_base();
+            let restarts = self.profiling.sharc_restarts();
             if let Some(on) = enable {
-                self.sharc_profile_wanted = on;
-                self.sharc_profile_restarts = 0;
+                self.profiling.want_sharc(on);
             }
             let mut now = None;
             let answer = self.with_runtime(|r| {
@@ -165,7 +162,7 @@ impl Controller {
                 Ok(v)
             })?;
             if let Some(base) = now {
-                self.sharc_profile_base = base;
+                self.profiling.set_sharc_base(base);
             }
             Ok(answer)
         }
