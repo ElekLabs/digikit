@@ -98,7 +98,16 @@ The controller's snapshot store is a cache. The workspace's pair is the source o
 | Open | none | none | none | Reads the document. Offers recovery when the working folder's document differs from the folder's. |
 | Restore recovery | none | none | none | The page takes the working folder's document as its live document, marked changed. |
 
-A saved workspace gets a new snapshot only on Save. Opening it resumes from the state it was saved in.
+A saved workspace gets a new snapshot only on Save.
+
+## Accepted deviations from the first draft
+
+- `create*` (`workspace_create`, `workspace_create_unsaved`, the hardware ones) answer the opened document, as `open` does, not a `Written`.
+- The sweep skips files younger than two minutes (see "Sweep grace" above), so a persist never takes a blob a page is about to name.
+- A working folder takes the saved folder as backing for the card base: it never copies the base, and a mount looks in the working folder first.
+- The snapshot import writes `resume.key` before it publishes the pair, so a crash between the two costs one cold boot and never a wrong resume.
+- A base from before the hash names (`card/base.img`) is found for a hash only when its content has that hash. Its hash is read once and kept in the working folder (`base-hash.json`, keyed by place, size and time).
+- The quit is held back for the page (`workbench-quit-requested`, `workspace_quit_ack`, `workspace_quit`); a page that does not acknowledge within 3 s lets the quit go on to the fallback. Opening it resumes from the state it was saved in.
 
 ## The page side
 

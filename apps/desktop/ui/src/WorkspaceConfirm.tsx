@@ -1,4 +1,4 @@
-import { Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 import type { createWorkspaceConfirm } from './workspace-confirm';
 
 export default function WorkspaceConfirm(props: { confirm: ReturnType<typeof createWorkspaceConfirm> }) {
@@ -8,10 +8,14 @@ export default function WorkspaceConfirm(props: { confirm: ReturnType<typeof cre
         <div class="workspace-confirm" role="alertdialog" aria-label="Confirm">
           <p>{q().message}</p>
           <div class="workspace-actions">
-            <button class="danger" onClick={() => q().answer(true)}>
-              {q().action}
-            </button>
-            <button onClick={() => q().answer(false)}>Cancel</button>
+            <For each={q().choices}>
+              {(choice) => (
+                <button class={choice.danger ? 'danger' : undefined} onClick={() => q().answer(choice.value)}>
+                  {choice.label}
+                </button>
+              )}
+            </For>
+            <button onClick={() => q().answer()}>Cancel</button>
           </div>
         </div>
       )}

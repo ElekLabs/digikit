@@ -859,6 +859,7 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
       hardware: { read: async () => ({ model: 'fixture' }) },
       target: { current: () => ({ kind: 'emulator' }) as Target, device: () => undefined },
       confirm: async () => true,
+      decide: async () => 'discard',
       blocked: () => false,
       openCapture: async () => {},
       clearCapture: () => {},

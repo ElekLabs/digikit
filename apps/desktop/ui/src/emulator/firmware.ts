@@ -20,7 +20,7 @@ import type { LogWriter } from '../log-state';
 import type { EmuLaunch as Launch } from '@digi/workbench-core/host/host.ts';
 import type { ModuleState } from '@digi/dk-session';
 import { createPrefs } from '../prefs';
-import { resumeOutcome, resumeLine, type ResumeFacts } from './resume';
+import { coldNotice, resumeOutcome, resumeLine, type ResumeFacts } from './resume';
 import type { SessionRuntime } from './session';
 
 const RUNTIME_KEY = 'digikit.bootRuntime';
@@ -52,6 +52,8 @@ export interface WorkspaceBoot {
   dropResume?(): Promise<void>;
   /** What the workspace's document says about its saved running state, as it is now (read at each open, for the Log line). */
   resume?(): ResumeFacts | undefined;
+  /** A line for the notice strip when a workspace that saved its running state started cold (and why); none clears it. */
+  coldNotice?(text: string | undefined): void;
 }
 
 /** What the open workspace does for for the firmware: the app's start, a new firmware, the runtime tick. */
@@ -560,6 +562,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
               loaded: info()?.runtime?.resume,
             });
             logInput({ source: 'firmware', level: 'info', text: resumeLine(outcome) });
+            options.workspace.coldNotice?.(coldNotice(outcome, !!options.workspace.resume?.()?.resume));
             // the card named a checkpoint this load did not use: its record in the document is stale now
             if (outcome.kind === 'cold' && outcome.dropToken) await options.workspace.dropResume?.().catch(() => {});
           }

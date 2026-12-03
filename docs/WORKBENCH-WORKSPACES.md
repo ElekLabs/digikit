@@ -20,10 +20,15 @@ mounted card stays mounted.
 - **Save** always writes the document. When a card is mounted it also saves the card, and the
   running state when the emulator runs. The target does not matter; Save never fails because
   the target is hardware. With no card (a hardware workspace) it only writes the document.
-- **Close** and switching workspaces ask when a card is mounted (whatever the target) or the
-  document has changes that are not saved. The unsaved workspace is written when you leave it and
-  asks nothing. `quitAsks()` of the workspace answers the same question for quitting; the
-  window's close request does not ask it yet.
+- **Close**, switching workspaces and **quitting** ask when a card is mounted (whatever the
+  target) or the document has changes that are not saved. The question names the action and
+  offers **Save**, **Don't Save** and **Cancel**. Save leaves only if the save worked. Don't Save
+  deletes the unsaved changes (the working folder). The unsaved workspace is written when you
+  leave it, with its running state, and asks nothing.
+- **Quit.** The window's close button (the frame on Windows and Linux, the red button on macOS) and
+  Cmd+Q (macOS) go through the page: the app holds the request back and the page asks the question
+  above. If the page does not answer within 3 seconds, the app quits and keeps the last document the
+  page sent to its working folder, with the card's overlay.
 - Save, Close and the native menu wait while the target switches.
 
 ### New Workspace
@@ -72,8 +77,10 @@ attachment, a DSP selection, Set Up Emulator. **An edit writes nothing to the di
   card. Two kinds of fact never make it changed and are written with the next save: what a device
   showed (`hardware.lastSeen`) and the saved running state of the card (`emulator.resume`, which
   a start drops when its checkpoint cannot be used).
-- **Save.** One saver (`workspace-saver.ts`) runs one save at a time, as a library job. A save
-  requested while one runs becomes one follow-up save of the latest document. Save is one host
+- **Save.** One Persister (`workspace-persister.ts`) runs every write of the open workspace (Save,
+  the autosave, the unsaved slot, the quit), one at a time, each as a job. A write requested while
+  one runs becomes one follow-up of the latest document, and a failure is in the Log and leaves the
+  document changed. Save is one host
   call (`workspace_persist`, target `folder`): it captures the card (when a card is mounted: the
   overlay, and the running state as a gzip snapshot pair while the emulator runs), writes the blobs
   the document names that the folder lacks, replaces `workspace.json` atomically, and sweeps what
@@ -81,8 +88,10 @@ attachment, a DSP selection, Set Up Emulator. **An edit writes nothing to the di
   host refuses a document that `Document::parse` would refuse, one that belongs to another
   workspace, and one that names a file nobody has. A crash leaves the old version or the new one,
   never a mix. A failed save leaves the document changed.
-- **Save As** waits for a running save and then forks the latest document, so edits that are not
-  saved go with the copy; the copy is the open workspace afterwards.
+- **Save As** waits for the running write and then forks the latest document under a new id, so
+  edits that are not saved go with the copy; the copy is the open workspace afterwards.
+- **Lifecycle.** A workspace is Closed, Opening, Open or Closing (`workspace-lifecycle.ts`). An
+  open or a close that is asked while another runs is refused. Close waits for the running writes.
 - **Files added before a Save.** Attach, a DSP report copy and Set Up Emulator write their files into
   the workspace's working folder (`<app>/workspaces/working/<id>`; the unsaved slot for an unsaved
   workspace) at once and answer with data (the attachment entry, the report folder name, the
@@ -94,14 +103,15 @@ attachment, a DSP selection, Set Up Emulator. **An edit writes nothing to the di
   | Event | Folder of a saved workspace | Folder of the unsaved slot | Working folder (recovery) |
   | --- | --- | --- | --- |
   | An edit | nothing | nothing | document, a few seconds later |
-  | Autosave tick (2 min) | nothing | card and document, when changed | card overlay, when the card changed |
-  | Save | card, snapshot, blobs, document | not applicable | recovery copy deleted |
+  | Autosave (4 s after an edit, and every 2 min) | nothing | card overlay and document, when changed | card overlay and document, when changed |
+  | Save | card, snapshot, blobs, document | not applicable | working folder deleted, unless an edit came meanwhile |
   | Leave or quit | nothing | card, running state and document | nothing |
-  | Close that discards | nothing | not applicable | working folder deleted |
+  | Don't Save | nothing | not applicable | working folder deleted |
 
   When the page cannot answer at quit, the host persists the document the page last sent
-  (`workspace_track`) with the card's overlay (no running state) to the slot, or for a saved
-  workspace whose document changed to its working folder.
+  (`workspace_track`) to the slot or, for a saved workspace, to its working folder. It adds the
+  card's overlay (no running state); if the card cannot be read, the document is kept without it.
+  A working folder that was just deleted is not written again.
 
 ### Recovery copy
 
@@ -110,16 +120,22 @@ workspace's working folder in the app's own data folder (`workspaces/working/<wo
 The folder holds the document and, once the autosave tick found the card changed, the card's
 overlay: the same layout a saved folder has, without the card base (a mount finds that in the saved
 folder). `workspace_persist` with target `working` writes it. The document is written four seconds
-after the last edit; the card follows the two-minute cadence of the unsaved slot. The slot has no
-copy: it is its own recovery.
+after the last edit, and the card's overlay with it; a two-minute tick covers a card that changed
+without an edit. The slot has no copy: it is its own recovery.
 
 An open answers whether the working folder holds a document that differs from the saved one. If so,
 the copy is offered in the notice strip: **Restore Unsaved Changes** reads the working folder's
 document (`workspace_read_working`) and makes it the current document (the folder is not written; a
 mounted card restarts on the recovered checkpoint) and **Discard** deletes the working folder
-(`workspace_discard_working`). A copy older than the folder, or equal to it, is deleted without a
-question. `recoveryOffer` in `workspace-decisions.ts` makes that decision. Save and a Close that
-discards delete the working folder.
+(`workspace_discard_working`). The open reports a copy only when its document differs from the
+folder's; a copy older than the folder is deleted without a question. `recoveryOffer` in
+`workspace-decisions.ts` makes that decision. Save and Don't Save delete the working folder.
+
+### Cold start notice
+
+When a workspace that saved its running state starts cold, the notice strip says why in one line,
+for example "Started cold: firmware changed since the checkpoint." (the firmware, the DSP core, the
+card or the checkpoint itself). A start that never had a checkpoint says nothing.
 
 ## Start with the card you already have
 

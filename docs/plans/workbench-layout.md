@@ -1,6 +1,6 @@
 # Desktop workbench layout (2026-12-03)
 
-Status: phases 1 to 3c are built on branch `feat/workbench-layout`. Phases 4 and 5 are open.
+Status: phases 1 to 3d are built on branch `feat/workbench-layout`. Phases 4 and 5 are open.
 Mockup: https://claude.ai/artifact/F6TrqxW5L1TyNEVguCJ5Sr (artboards "Workbench: Device page" and "Words and icons").
 
 ## Goal
@@ -42,6 +42,10 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
    - The shared fixture `ui/tests/fixtures/workspace-documents.json` is compared on every field.
    - New Workspace asks for the target kind first.
    - The UI flows: a target switch keeps the emulator and its card as they are; Save and Close follow the mounted card, not the target; a hardware-only workspace hides the emulator items and the Target menu offers Set Up Emulator…; the model of a hardware workspace is the identified device's; the Target menu shows what the device showed last and warns on another model; attachments and captures carry their target; Restore Checkpoint is the workspace's, and Settings › New workspaces holds its default.
+   - Delivered.
+3d. **Workspace persistence** (docs/design/workspace-persistence.md). Blobs and one atomic document; Rust persists, the page owns the document.
+   - Page: a Persister per workspace (single flight, latest wins, a job), a lifecycle owner (Closed, Opening, Open, Closing), autosave 4 s after an edit and every 2 minutes, Save, Save As with a new id, Save / Don't Save / Cancel on close and quit, the recovery offer and the cold-start line.
+   - Quit: the window close and Cmd+Q go through the page; the Rust fallback keeps the tracked document.
    - Delivered.
 4. **Dock and inspector.** One dock owner replaces the drawer and side-panel state. The status bar is tidied. The layout is saved in `layout.json` in the workspace folder, with View › Use Layout as Default and Reset Layout. Open.
 5. **Text pass and screenshots.** Open.

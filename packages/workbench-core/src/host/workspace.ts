@@ -358,7 +358,7 @@ export interface CreateWorkspace {
   firmware: string;
   source: 'live' | 'image' | 'folder';
   card?: string;
-  /** Save As: the folder of the workspace this is a copy of; `document` is it as the page holds it (edits not saved included). */
+  /** Save As: the folder of the workspace this is a copy of; `document` is the copy as the page made it (a new id, the edits not saved included). */
   fork?: string;
   document?: WorkspaceDocument;
   runtime: boolean;
@@ -376,13 +376,6 @@ export interface UnsavedWorkspace {
   restoreCheckpoint?: boolean;
 }
 
-/** A recovery copy of a saved workspace: the document with the edits that were never saved, and when it and the saved document were written (ms). */
-export interface WorkspaceRecovery {
-  document: WorkspaceDocument;
-  recoveredMs: number;
-  savedMs: number;
-}
-
 /** What the unsaved workspace's firmware file is now. */
 export interface FollowedFirmware {
   sha256: string;
@@ -392,6 +385,12 @@ export interface FollowedFirmware {
 export interface WorkspaceHost {
   onAction?(receive: (action: string) => void): Promise<() => void>;
   setActionsEnabled?(enabled: boolean): Promise<void>;
+  /**
+   * The app is asked to close or quit (the window's close button; Cmd+Q on macOS): the host holds the request back and calls `decide`, the
+   * page's answer to whether the app may quit now (after it asked the user and saved). A host that gets no call back in time quits anyway.
+   * The returned function stops listening.
+   */
+  onQuitRequested?(decide: () => Promise<boolean>): Promise<() => void>;
   pick(kind: 'open' | 'save' | 'image' | 'folder' | 'attachment', name?: string): Promise<string | null>;
   open(file: string): Promise<SavedWorkspace>;
   create(input: CreateWorkspace): Promise<SavedWorkspace>;

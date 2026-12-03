@@ -10,7 +10,7 @@ import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createWorkspace } from '../src/workspace';
-import type { HardwareFacts } from '../src/workspace-decisions';
+import type { HardwareFacts, LeaveChoice } from '../src/workspace-decisions';
 import { createWorkspaces } from '../src/workspaces';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
@@ -47,6 +47,7 @@ function setup(
     confirm?: boolean;
     blocked?: () => boolean;
     selectEmulator?: (setTarget: (t: Target) => void) => Promise<void>;
+    choice?: LeaveChoice;
   } = {},
 ) {
   const saved = document();
@@ -103,6 +104,10 @@ function setup(
     await file.text();
   });
   const confirm = vi.fn().mockResolvedValue(options.confirm ?? true);
+  // Don't Save when the test lets changes go, Cancel when it does not (a test of Save sets `choice`)
+  const decide = vi
+    .fn<(prompt: { message: string; save: string; discard: string }) => Promise<LeaveChoice>>()
+    .mockResolvedValue(options.choice ?? ((options.confirm ?? true) ? 'discard' : 'cancel'));
   const workspaces = createWorkspaces({ storage, host });
   const selectTarget = vi.fn(async () => {});
   const hardware = {
@@ -131,6 +136,7 @@ function setup(
       selectTarget,
       openCapture,
       confirm,
+      decide,
       pickFirmware: vi.fn().mockResolvedValue('/firmware.syx'),
       blocked: options.blocked ?? (() => false),
       hardware,
@@ -148,6 +154,7 @@ function setup(
     jobs,
     openCapture,
     confirm,
+    decide,
     storage,
     workspaces,
     selectTarget,
@@ -201,13 +208,14 @@ test('a failed save keeps the active workspace, then Save As redirects future sa
 });
 
 test('closing or reverting a working card respects the discard choice', async () => {
-  const { workspace, firmware, confirm } = setup({ confirm: false });
+  const { workspace, firmware, confirm, decide } = setup({ confirm: false });
   await workspace.open();
   await workspace.start();
   await workspace.close();
   await workspace.revert();
   expect(firmware.closeWorkspace).not.toHaveBeenCalled();
-  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(decide).toHaveBeenCalledOnce();
+  expect(confirm).toHaveBeenCalledOnce();
   expect(workspace.card()).toBe('/private/card.img');
 });
 
@@ -531,15 +539,91 @@ test('a switch of target, then Save, writes once with the latest document', asyn
   expect(workspace.edited()).toBe(false);
 });
 
-test('quitting asks to save when only the target changed, and not for a device seen alone', async () => {
-  const { workspace, setTarget, setDeviceId } = setup();
+test("quitting asks when only the target changed, and not for a device seen alone; Cancel stays, Save writes, Don't Save deletes the working folder", async () => {
+  const { workspace, setTarget, setDeviceId, decide, host } = setup({ choice: 'cancel' });
   await workspace.open();
-  expect(workspace.quitAsks()).toBe(false);
+  expect(await workspace.quit()).toBe(true);
+  expect(decide).not.toHaveBeenCalled();
   setTarget({ kind: 'midi', port: 'USB' });
   setDeviceId('fixture');
-  expect(workspace.quitAsks()).toBe(true);
-  await workspace.save();
-  expect(workspace.quitAsks()).toBe(false);
+  expect(await workspace.quit(), 'Cancel').toBe(false);
+  expect(decide).toHaveBeenCalledWith(expect.objectContaining({ save: 'Save', discard: "Don't Save" }));
+  expect(host.save).not.toHaveBeenCalled();
+  expect(host.discardRecovery).not.toHaveBeenCalled();
+  decide.mockResolvedValueOnce('save');
+  expect(await workspace.quit(), 'Save').toBe(true);
+  expect(host.save).toHaveBeenCalledOnce();
+  expect(workspace.edited()).toBe(false);
+});
+
+test("quitting with Don't Save deletes the working folder, and a Save that fails stays open", async () => {
+  const { workspace, host, decide, saved } = setup();
+  await workspace.open();
+  workspace.setName('Changed');
+  decide.mockResolvedValueOnce('save');
+  host.save.mockRejectedValueOnce(new Error('disk full'));
+  expect(await workspace.quit(), 'a failed Save does not quit').toBe(false);
+  expect(workspace.edited()).toBe(true);
+  decide.mockResolvedValueOnce('discard');
+  expect(await workspace.quit()).toBe(true);
+  expect(host.discardRecovery).toHaveBeenCalledExactlyOnceWith(saved.document.id);
+});
+
+test('the unsaved workspace quits without a question, after one persist to the slot with its running state', async () => {
+  const { workspace, host, decide } = setup();
+  const created = slot();
+  host.createUnsaved.mockResolvedValue(created);
+  host.mount.mockResolvedValue([created, '/private/card.img']);
+  host.save.mockResolvedValue(created);
+  await workspace.newFromFirmware({ path: '/fw.syx' });
+  host.save.mockClear();
+  expect(await workspace.quit()).toBe(true);
+  expect(decide).not.toHaveBeenCalled();
+  expect(host.save).toHaveBeenCalledExactlyOnceWith('/state/unsaved', '/private/card.img', created.document, {
+    resume: true,
+  });
+});
+
+test('an edit made while Save runs stays, the workspace stays changed, and the autosave writes it to the working folder', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const { workspace, host, saved } = setup();
+  await workspace.open();
+  workspace.setName('One');
+  let finish!: () => void;
+  host.save.mockImplementationOnce(
+    (root, _card, doc) => new Promise((resolve) => (finish = () => resolve({ root, document: doc }))),
+  );
+  const saving = workspace.save();
+  await vi.advanceTimersByTimeAsync(0);
+  workspace.setName('Two');
+  finish();
+  await saving;
+  expect(host.save).toHaveBeenCalledOnce();
+  expect(workspace.name()).toBe('Two');
+  expect(workspace.edited()).toBe(true);
+  expect(host.discardRecovery, 'the copy stays: it holds the edit').not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(host.saveRecovery).toHaveBeenCalledExactlyOnceWith(
+    saved.root,
+    undefined,
+    expect.objectContaining({ name: 'Two' }),
+  );
+});
+
+test('Save As gives the copy a new id, keeps the edits not saved yet, and the copy is the open workspace', async () => {
+  const { workspace, host, saved } = setup();
+  await workspace.open();
+  workspace.setName('Edited');
+  const copy = document('/workspaces/copy', 'Edited Copy');
+  host.create.mockResolvedValueOnce(copy);
+  await workspace.saveAs();
+  const given = host.create.mock.calls[0]![0];
+  expect(given.fork).toBe(saved.root);
+  expect(given.document?.id).not.toBe(saved.document.id);
+  expect(given.document?.name).toBe('Edited Copy');
+  expect(workspace.saved()).toBe(copy);
+  expect(host.discardRecovery).toHaveBeenCalledWith(saved.document.id);
 });
 
 /** The document of a workspace whose last save also saved the running state. */
@@ -566,7 +650,11 @@ test('Save, and leaving the slot by a switch, close or new workspace, ask for th
   const created = slot();
   host.createUnsaved.mockResolvedValue(created);
   host.mount.mockResolvedValue([created, '/private/card.img']);
-  host.save.mockResolvedValue(created);
+  // the host's answer names the checkpoint of the card it read
+  host.save.mockImplementation(async (root, _card, doc) => ({
+    root,
+    document: { ...doc, emulator: { ...emulatorOf(doc), card: { ...emulatorOf(doc).card, checkpoint: 'd2' } } },
+  }));
   await workspace.newFromFirmware({ path: '/fw.syx' });
   host.save.mockClear();
   host.digest.mockResolvedValue('d2');
@@ -578,20 +666,35 @@ test('Save, and leaving the slot by a switch, close or new workspace, ask for th
   );
   host.save.mockClear();
   await workspace.save();
-  expect(host.save).toHaveBeenCalledExactlyOnceWith('/state/unsaved', '/private/card.img', created.document, {
-    resume: true,
-  });
+  expect(host.save).toHaveBeenCalledExactlyOnceWith(
+    '/state/unsaved',
+    '/private/card.img',
+    expect.objectContaining({ id: created.document.id }),
+    {
+      resume: true,
+    },
+  );
   host.save.mockClear();
   await workspace.close();
-  expect(host.save).toHaveBeenCalledExactlyOnceWith('/state/unsaved', '/private/card.img', created.document, {
-    resume: true,
-  });
+  expect(host.save).toHaveBeenCalledExactlyOnceWith(
+    '/state/unsaved',
+    '/private/card.img',
+    expect.objectContaining({ id: created.document.id }),
+    {
+      resume: true,
+    },
+  );
   await workspace.newFromFirmware({ path: '/fw.syx' });
   host.save.mockClear();
   await workspace.newWorkspace();
-  expect(host.save).toHaveBeenCalledExactlyOnceWith('/state/unsaved', '/private/card.img', created.document, {
-    resume: true,
-  });
+  expect(host.save).toHaveBeenCalledExactlyOnceWith(
+    '/state/unsaved',
+    '/private/card.img',
+    expect.objectContaining({ id: created.document.id }),
+    {
+      resume: true,
+    },
+  );
 });
 
 test('a Save of the mounted card says a checkpoint was saved', async () => {
@@ -871,53 +974,42 @@ test('a failed Set Up Emulator start shows the start-failure notice and leaves t
   expect(workspace.card()).toBeUndefined();
 });
 
-/** A recovery copy of the demo workspace: its document with another name, written after the saved one. */
-function recoveryOf(saved: SavedWorkspace, overrides: { recoveredMs?: number; savedMs?: number } = {}) {
-  return {
-    document: { ...saved.document, name: 'Edited before the crash' },
-    recoveredMs: overrides.recoveredMs ?? 2000,
-    savedMs: overrides.savedMs ?? 1000,
-  };
-}
+/** What the open reports when the working folder holds a document that differs from the saved one. */
+const found = (overrides: { recoveredMs?: number; savedMs?: number } = {}) => ({
+  recoveredMs: overrides.recoveredMs ?? 2000,
+  savedMs: overrides.savedMs ?? 1000,
+});
 
-test('a recovery copy newer than the saved workspace is offered on open; Restore makes it the current document, still to be saved', async () => {
+test('work in the working folder that is newer than the saved workspace is offered on open and read only when restored; Restore makes it the current document, still to be saved', async () => {
   const { workspace, host, saved } = setup();
-  const found = recoveryOf(saved);
-  host.open.mockResolvedValue({ ...saved, recovery: { recoveredMs: found.recoveredMs, savedMs: found.savedMs } });
-  host.restoreRecovery.mockResolvedValue(found.document);
+  const working = { ...saved.document, name: 'Edited before the crash' };
+  host.open.mockResolvedValue({ ...saved, recovery: found() });
+  host.restoreRecovery.mockResolvedValue(working);
   await workspace.open();
-  expect(host.restoreRecovery).toHaveBeenCalledWith(saved.root, saved.document.id);
-  expect(workspace.recovered()).toEqual(found);
+  expect(host.restoreRecovery, 'the working document is not read for an offer').not.toHaveBeenCalled();
+  expect(workspace.recovered()).toEqual(found());
   expect(workspace.edited()).toBe(false);
   await workspace.restoreRecovery();
-  expect(host.restoreRecovery).toHaveBeenCalledWith(saved.root, saved.document.id);
+  expect(host.restoreRecovery).toHaveBeenCalledExactlyOnceWith(saved.root, saved.document.id);
   expect(workspace.name()).toBe('Edited before the crash');
   expect(workspace.edited()).toBe(true);
   expect(workspace.recovered()).toBeUndefined();
   expect(host.save).not.toHaveBeenCalled();
 });
 
-test('Discard of the offer deletes the recovery copy; a copy older than the saved workspace, or equal to it, is deleted unasked', async () => {
+test('Discard of the offer deletes the working folder; work older than the saved workspace is deleted unasked', async () => {
   const { workspace, host, saved } = setup();
-  const offer = recoveryOf(saved);
-  host.open.mockResolvedValue({ ...saved, recovery: { recoveredMs: offer.recoveredMs, savedMs: offer.savedMs } });
-  host.restoreRecovery.mockResolvedValue(offer.document);
+  host.open.mockResolvedValue({ ...saved, recovery: found() });
   await workspace.open();
   await workspace.discardRecovery();
   expect(host.discardRecovery).toHaveBeenCalledExactlyOnceWith(saved.document.id);
   expect(workspace.recovered()).toBeUndefined();
 
-  for (const stale of [recoveryOf(saved, { recoveredMs: 500 }), { ...recoveryOf(saved), document: saved.document }]) {
-    const next = setup();
-    next.host.open.mockResolvedValue({
-      ...saved,
-      recovery: { recoveredMs: stale.recoveredMs, savedMs: stale.savedMs },
-    });
-    next.host.restoreRecovery.mockResolvedValue(stale.document);
-    await next.workspace.open();
-    expect(next.workspace.recovered()).toBeUndefined();
-    expect(next.host.discardRecovery).toHaveBeenCalledExactlyOnceWith(saved.document.id);
-  }
+  const next = setup();
+  next.host.open.mockResolvedValue({ ...saved, recovery: found({ recoveredMs: 500 }) });
+  await next.workspace.open();
+  expect(next.workspace.recovered()).toBeUndefined();
+  expect(next.host.discardRecovery).toHaveBeenCalledExactlyOnceWith(saved.document.id);
 });
 
 test('a saved workspace copies its edits to the recovery copy a few seconds after the last edit, and Save and a discarding Close delete the copy', async () => {
@@ -960,5 +1052,28 @@ test('the unsaved slot keeps no recovery copy: it is its own', async () => {
   workspace.setName('Slot edit');
   await vi.advanceTimersByTimeAsync(10_000);
   expect(host.saveRecovery).not.toHaveBeenCalled();
-  expect(host.restoreRecovery).not.toHaveBeenCalled();
+  expect(host.save, 'the slot is written in place').toHaveBeenCalledExactlyOnceWith(
+    '/state/unsaved',
+    '/private/card.img',
+    expect.objectContaining({ name: 'Slot edit' }),
+  );
+});
+
+test("closing with changes asks; Save writes then closes, Cancel stays, and Don't Save deletes the working folder and closes", async () => {
+  const { workspace, host, decide, saved } = setup({ choice: 'cancel' });
+  await workspace.open();
+  workspace.setName('Changed');
+  await workspace.close();
+  expect(decide).toHaveBeenCalledOnce();
+  expect(workspace.saved(), 'Cancel stays').toBeDefined();
+  decide.mockResolvedValueOnce('save');
+  host.save.mockRejectedValueOnce(new Error('disk full'));
+  await workspace.close();
+  expect(workspace.saved(), 'a failed Save stays').toBeDefined();
+  expect(host.discardRecovery).not.toHaveBeenCalled();
+  decide.mockResolvedValueOnce('discard');
+  await workspace.close();
+  expect(host.discardRecovery).toHaveBeenCalledExactlyOnceWith(saved.document.id);
+  expect(host.save).toHaveBeenCalledOnce();
+  expect(workspace.saved()).toBeUndefined();
 });

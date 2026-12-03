@@ -20,6 +20,17 @@ export default function WorkspaceNotice(props: { workspace: ReturnType<typeof cr
           </button>
         </div>
       </Show>
+      <Show when={s.coldNote()}>
+        {(text) => (
+          <div class="workspace-notice" role="status">
+            {text()}
+            <span class="spacer" />
+            <button type="button" aria-label="Dismiss" onClick={s.dismissColdNote}>
+              ×
+            </button>
+          </div>
+        )}
+      </Show>
       <Show when={s.error()}>
         {(failure) => (
           <div class="workspace-notice error" role="alert">

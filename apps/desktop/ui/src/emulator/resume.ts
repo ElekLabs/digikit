@@ -75,3 +75,20 @@ export function resumeLine(outcome: ResumeOutcome): string {
   if (outcome.kind === 'boot-cache') return 'Started from the boot cache (no checkpoint)';
   return `Cold boot: ${outcome.reason}`;
 }
+
+/**
+ * The line the notice strip shows when a workspace that saved its running state started cold, and why: only a change the user can know about
+ * (the firmware, the core, the checkpoint itself). Not for a start that never had a checkpoint, or one that was set to boot cold.
+ */
+export function coldNotice(outcome: ResumeOutcome, saved: boolean): string | undefined {
+  if (outcome.kind !== 'cold' || !saved) return undefined;
+  const why: Partial<Record<ColdReason, string>> = {
+    'firmware changed': 'firmware changed since the checkpoint',
+    'core changed': 'DSP core changed since the checkpoint',
+    'card changed': 'card changed since the checkpoint',
+    'checkpoint evicted': 'the checkpoint was removed',
+    'checkpoint unusable': 'the checkpoint cannot be used',
+  };
+  const text = why[outcome.reason];
+  return text && `Started cold: ${text}.`;
+}

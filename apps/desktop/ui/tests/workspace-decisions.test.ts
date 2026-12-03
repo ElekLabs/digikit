@@ -2,8 +2,10 @@ import type { WorkspaceDocument } from '@digi/workbench-core/host/workspace.ts';
 import { expect, test } from 'vitest';
 import {
   closeAsks,
+  closePrompt,
   lastSeenText,
   lastSeenWrite,
+  leaveVerdict,
   modelWarning,
   recoveryOffer,
   saveScope,
@@ -72,24 +74,24 @@ test('Close, quit and switch ask about a mounted card or a changed document, exc
   expect(closeAsks({ mounted: false, slot: true, changed: true })).toBe(false);
 });
 
-test('a recovery copy is offered only when it is newer than the saved workspace and holds something the folder does not', () => {
-  const saved = doc({});
-  const edited = { ...saved, name: 'Edited' };
-  const found = (document: WorkspaceDocument, recoveredMs: number, savedMs = 1000) => ({
-    document,
-    recoveredMs,
-    savedMs,
-  });
-  expect(recoveryOffer(undefined, saved)).toBe('none');
-  expect(recoveryOffer(found(edited, 2000), saved)).toBe('offer');
-  expect(recoveryOffer(found(edited, 900), saved), 'older than the folder').toBe('discard');
-  expect(recoveryOffer(found(edited, 1000), saved), 'not newer').toBe('discard');
-  expect(recoveryOffer(found({ ...saved }, 2000), saved), 'the same content').toBe('discard');
-  const seen = { port: 'A', lastSeen: { os: '1', at: 'now' } };
-  const bench = doc({ target: 'hardware', emulator: undefined, hardware: { port: 'A' } });
-  expect(recoveryOffer(found({ ...bench, hardware: seen }, 2000), bench), 'a device seen is not a change').toBe(
-    'discard',
-  );
+test("closing asks Save, Don't Save or Cancel with the action named, or nothing; each answer leaves or stays as the save went", () => {
+  const state = { mounted: false, slot: false, changed: true, name: 'Demo' };
+  expect(closePrompt({ ...state, changed: false }, 'close')).toBeUndefined();
+  expect(closePrompt({ ...state, slot: true }, 'quit')).toBeUndefined();
+  expect(closePrompt(state, 'quit')).toMatchObject({ save: 'Save', discard: "Don't Save" });
+  expect(closePrompt(state, 'quit')?.message).toContain('quitting');
+  expect(closePrompt(state, 'close')?.message).toContain('closing');
+  expect(leaveVerdict('save', true)).toEqual({ leave: true, discardWorking: false });
+  expect(leaveVerdict('save', false), 'a failed save loses nothing').toEqual({ leave: false, discardWorking: false });
+  expect(leaveVerdict('discard', false)).toEqual({ leave: true, discardWorking: true });
+  expect(leaveVerdict('cancel', true)).toEqual({ leave: false, discardWorking: false });
+});
+
+test('work in the working folder is offered only when it is newer than the saved folder, else deleted; none is nothing', () => {
+  expect(recoveryOffer(undefined)).toBe('none');
+  expect(recoveryOffer({ recoveredMs: 2000, savedMs: 1000 })).toBe('offer');
+  expect(recoveryOffer({ recoveredMs: 900, savedMs: 1000 }), 'older than the folder').toBe('discard');
+  expect(recoveryOffer({ recoveredMs: 1000, savedMs: 1000 }), 'not newer').toBe('discard');
 });
 
 test('a connected device of another model gives the warning and no last-seen record', () => {

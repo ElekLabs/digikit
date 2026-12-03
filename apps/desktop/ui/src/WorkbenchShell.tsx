@@ -52,6 +52,7 @@ import { modulesLoaded } from './emulator/modules-loaded';
 import { createWorkspace } from './workspace';
 import { createWorkspaces } from './workspaces';
 import { createWorkspaceConfirm } from './workspace-confirm';
+import type { LeaveChoice } from './workspace-decisions';
 import WorkspaceConfirm from './WorkspaceConfirm';
 import { connectionView } from '@digi/workbench-core/transfer/connection-core.ts';
 import { sameTarget, targetLabel } from '@digi/workbench-core/transfer/target.ts';
@@ -104,6 +105,7 @@ import { createPrefs } from './prefs';
 import type { DrawerName } from './log-state';
 import { inspectorOpen } from './panel-open';
 import { bindWorkspaceMenu } from './emulator/workspace-menu-actions';
+import { bindQuit } from './workspace-quit';
 import Navigation from './shell/Navigation';
 import StatusBar from './shell/StatusBar';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
@@ -544,6 +546,15 @@ export default function WorkbenchShell(
         },
       },
       confirm: workspaceConfirm.ask,
+      decide: (prompt) =>
+        workspaceConfirm.choose<LeaveChoice>(
+          prompt.message,
+          [
+            { label: prompt.save, value: 'save' },
+            { label: prompt.discard, value: 'discard', danger: true },
+          ],
+          'cancel',
+        ),
       // not while the target switches: the workspace's card and target are settling
       blocked: () => app.target.switching() || busy('target') || busy('emulator') || !!spanRecording()?.running(),
       openCapture,
@@ -565,6 +576,7 @@ export default function WorkbenchShell(
       report: setError,
     });
   }
+  if (workspace && workspaceHost) bindQuit({ host: workspaceHost, decide: workspace.quit, report: setError });
   // Default Modules… in the Modules menu: the Settings page, scrolled to the section
   const showDefaultModules = () => {
     setPage('settings');

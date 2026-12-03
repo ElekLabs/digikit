@@ -10,7 +10,6 @@ import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.t
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
 import { mountFailure } from './mount-failure';
 import {
-  forkedDocument,
   readWorkspaceAttachment,
   readWorkspaceDocument,
   readWorkspaceEmulator,
@@ -86,13 +85,21 @@ export function createTauriHost(): Host {
     workspaces: {
       onAction: (receive) => listen<string>('workbench-workspace-action', ({ payload }) => receive(payload)),
       setActionsEnabled: setWorkspaceActionsEnabled,
+      // the host holds the quit back until the page says (workspace/quit.rs): the acknowledgement first, then the decision
+      onQuitRequested: (decide) =>
+        listen('workbench-quit-requested', async () => {
+          await invoke('workspace_quit_ack');
+          // a page that fails to decide must not trap the user: the host's own fallback keeps the tracked document
+          const quit = await decide().catch(() => true);
+          await invoke('workspace_quit', { confirm: quit });
+        }),
       pick: (kind, name) => invoke('workspace_pick', { kind, name }),
       open: (file) => read(invoke('workspace_open', { file })),
       create: async (input) => {
         if (input.fork === undefined) return read(invoke('workspace_create', { input }));
         // Save As: the page's document under a new id, written as a new folder that takes the card and the blobs of the original
         if (!input.document) throw new Error('Save As needs the document it copies');
-        const document = forkedDocument(input.document, `ws-${crypto.randomUUID()}`, input.name);
+        const { document } = input;
         const written = await invoke<WorkspaceWritten>('workspace_save_as', {
           input: {
             destination: input.destination,
