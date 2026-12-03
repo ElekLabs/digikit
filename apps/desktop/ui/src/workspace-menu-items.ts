@@ -16,6 +16,8 @@ export interface WorkspaceMenuState {
     device: string;
     target: 'emulator' | 'device';
     firmwarePath: string;
+    /** The document has an emulator section: a hardware-only workspace has none, and the emulator's items are hidden. */
+    hasEmulator: boolean;
     checkpointMs?: number;
     hasCheckpoint: boolean;
     attachments: { name: string }[];
@@ -70,7 +72,7 @@ export function workspaceMenuHeader(state: WorkspaceMenuState) {
 export function workspaceMenuItems(state: WorkspaceMenuState, actions: WorkspaceMenuActions): MenuItem[] {
   const { saved } = state;
   const items: MenuItem[] = [];
-  const emulator = state.targetKind === 'emulator';
+  const emulator = state.targetKind === 'emulator' && (saved?.hasEmulator ?? true);
   if (emulator && saved && !state.mounted) {
     items.push(
       { kind: 'action', id: 'start', label: 'Start Emulator', disabled: state.disabled, run: actions.start },

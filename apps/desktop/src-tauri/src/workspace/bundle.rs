@@ -221,6 +221,9 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWo
     let base = stage.join(BASE);
     fs::create_dir(stage.join("card")).map_err(problem)?;
     let previous = input.fork.as_deref().map(read).transpose()?;
+    if let Some(previous) = previous.as_ref().filter(|p| p.document.emulator().is_err()) {
+        return fork_hardware(stage, &root, &input.name, previous);
+    }
     let (firmware, device, firmware_bytes) = if let Some(previous) = &previous {
         (
             previous.document.emulator()?.firmware().clone(),
@@ -312,6 +315,59 @@ pub(super) fn create(working: &impl WorkingCard, input: Create) -> Result<OpenWo
         root,
         document: doc,
     })
+}
+
+/// The fork of a workspace with no emulator section: the document (its hardware section, DSP selection and attachment list) under a new
+/// id, and the files the attachments and the DSP reports name. There is no card to copy.
+fn fork_hardware(
+    stage: &Path,
+    root: &Path,
+    name: &str,
+    previous: &OpenWorkspace,
+) -> Result<OpenWorkspace, String> {
+    for folder in ["attachments", "dsp"] {
+        let from = previous.root.join(folder);
+        if from.is_dir() {
+            copy_folder(&from, &stage.join(folder))?;
+        }
+    }
+    let _ = fs::remove_dir(stage.join("card"));
+    let id = stage
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let name = name.trim();
+    let doc = previous.document.forked(
+        id,
+        if name.is_empty() {
+            previous.document.name().to_string()
+        } else {
+            name.into()
+        },
+    );
+    doc.publish(stage)?;
+    fs::rename(stage, root).map_err(problem)?;
+    Ok(OpenWorkspace {
+        root: root.to_path_buf(),
+        document: doc,
+    })
+}
+
+fn copy_folder(from: &Path, to: &Path) -> Result<(), String> {
+    fs::create_dir_all(to).map_err(problem)?;
+    for entry in fs::read_dir(from).map_err(problem)? {
+        let entry = entry.map_err(problem)?;
+        let target = to.join(entry.file_name());
+        // a link is not followed: only the workspace's own files are copied
+        let kind = entry.file_type().map_err(problem)?;
+        if kind.is_dir() {
+            copy_folder(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            fs::copy(entry.path(), &target).map_err(problem)?;
+        }
+    }
+    Ok(())
 }
 
 /// A workspace for a device on `port` and nothing else: a folder with the document, no card and no checkpoint. `root` is a new folder.

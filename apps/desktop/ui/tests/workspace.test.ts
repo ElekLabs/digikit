@@ -10,6 +10,7 @@ import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createWorkspace } from '../src/workspace';
+import type { HardwareFacts } from '../src/workspace-decisions';
 import { createWorkspaces } from '../src/workspaces';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
@@ -71,6 +72,7 @@ function setup(
     setLastSeen: vi.fn<WorkspaceHost['setLastSeen']>().mockResolvedValue(saved),
     createHardware: vi.fn<WorkspaceHost['createHardware']>().mockResolvedValue(saved),
     createUnsavedHardware: vi.fn<WorkspaceHost['createUnsavedHardware']>().mockResolvedValue(saved),
+    addEmulator: vi.fn<WorkspaceHost['addEmulator']>().mockResolvedValue(saved),
     clearResume: vi.fn<WorkspaceHost['clearResume']>().mockResolvedValue(saved),
     refollow: vi.fn<WorkspaceHost['refollow']>().mockResolvedValue(saved),
     attach: vi.fn<WorkspaceHost['attach']>().mockResolvedValue(saved),
@@ -78,12 +80,18 @@ function setup(
     revealFirmware: vi.fn<WorkspaceHost['revealFirmware']>().mockResolvedValue(undefined),
     openAttachment: vi.fn<WorkspaceHost['openAttachment']>().mockResolvedValue(undefined),
   };
+  // a started workspace is a loaded emulator
+  let running = options.loaded ?? true;
   const firmware = {
     source: () => ({ path: '/firmware.syx' }),
-    emulatorLoaded: () => options.loaded ?? true,
+    emulatorLoaded: () => running,
     defaultRuntime: () => true,
     defaultDsp: () => true,
-    bootWorkspace: vi.fn<(pin: WorkspaceBoot) => Promise<boolean>>().mockResolvedValue(true),
+    defaultRestore: () => true,
+    bootWorkspace: vi.fn<(pin: WorkspaceBoot) => Promise<boolean>>().mockImplementation(async () => {
+      running = true;
+      return true;
+    }),
     setWorkspaceRuntime: vi.fn().mockResolvedValue(undefined),
     setWorkspaceDsp: vi.fn().mockResolvedValue(undefined),
     setWorkspaceFollow: vi.fn(),
@@ -97,6 +105,14 @@ function setup(
   const confirm = vi.fn().mockResolvedValue(options.confirm ?? true);
   const workspaces = createWorkspaces({ storage, host });
   const selectTarget = vi.fn(async () => {});
+  const hardware = {
+    read: vi.fn<(port?: string) => Promise<HardwareFacts>>().mockResolvedValue({
+      model: 'fixture',
+      os: '1.12',
+      runtime: '0.5.2',
+      imageId: 'ab12',
+    }),
+  };
   const [target, setTarget] = createSignal<Target>({ kind: 'emulator' });
   const [deviceId, setDeviceId] = createSignal<string | undefined>(undefined);
   const log: JobLogLine[] = [];
@@ -117,6 +133,7 @@ function setup(
       confirm,
       pickFirmware: vi.fn().mockResolvedValue('/firmware.syx'),
       blocked: options.blocked ?? (() => false),
+      hardware,
       selectEmulator: () => options.selectEmulator?.(setTarget) ?? Promise.resolve(),
       clearCapture: () => {},
     });
@@ -136,6 +153,7 @@ function setup(
     selectTarget,
     setTarget,
     setDeviceId,
+    hardware,
   };
 }
 
@@ -612,4 +630,174 @@ test('a start that fails offers Locate Firmware only when the firmware file is m
   expect(workspace.error()).toEqual({ message: 'Start failed. See the Log.', action: 'show-log' });
   await workspace.start();
   expect(workspace.error()).toBeUndefined();
+});
+
+/** A workspace for a device alone: no emulator section. */
+function bench(root = '/workspaces/bench'): SavedWorkspace {
+  const { emulator: _emulator, ...rest } = document(root).document;
+  return { root, document: { ...rest, target: 'hardware', hardware: { port: 'USB' } } };
+}
+
+/** The host's `setTarget` as the Rust document does it: the target changes, both sections stay. */
+function followTarget(host: ReturnType<typeof setup>['host'], base: SavedWorkspace) {
+  let current = base.document;
+  host.setTarget.mockImplementation(async (root, target, port) => {
+    current = { ...current, target, hardware: { ...current.hardware, port: port ?? current.hardware?.port ?? 'USB' } };
+    return { root, document: current };
+  });
+  host.setLastSeen.mockImplementation(async (root, lastSeen) => {
+    current = { ...current, hardware: { port: current.hardware?.port ?? 'USB', lastSeen } };
+    return { root, document: current };
+  });
+}
+
+test('a switch to hardware and back leaves the emulator and its card running and records each target', async () => {
+  const { workspace, host, firmware, setTarget, setDeviceId, saved } = setup();
+  followTarget(host, saved);
+  await workspace.open();
+  await workspace.start();
+  setTarget({ kind: 'midi', port: 'USB' });
+  setDeviceId('fixture');
+  await vi.waitFor(() => expect(workspace.saved()?.document.target).toBe('hardware'));
+  expect(host.setTarget).toHaveBeenLastCalledWith(saved.root, 'hardware', 'USB');
+  expect(firmware.closeWorkspace).not.toHaveBeenCalled();
+  expect(workspace.card()).toBe('/private/card.img');
+  expect(workspace.hasEmulator()).toBe(true);
+  setTarget({ kind: 'emulator' });
+  setDeviceId(undefined);
+  await vi.waitFor(() => expect(workspace.saved()?.document.target).toBe('emulator'));
+  expect(host.setTarget).toHaveBeenLastCalledWith(saved.root, 'emulator', undefined);
+  expect(workspace.saved()?.document.hardware?.port).toBe('USB');
+  expect(workspace.card()).toBe('/private/card.img');
+});
+
+test('Save on hardware writes the document, and the mounted card with its running state; a hardware workspace saves no card', async () => {
+  const { workspace, host, setTarget, setDeviceId, saved, log } = setup();
+  followTarget(host, saved);
+  await workspace.open();
+  await workspace.start();
+  setTarget({ kind: 'midi', port: 'USB' });
+  setDeviceId('fixture');
+  await vi.waitFor(() => expect(workspace.saved()?.document.target).toBe('hardware'));
+  await workspace.save();
+  expect(host.save).toHaveBeenLastCalledWith(saved.root, '/private/card.img', saved.document.name, { resume: true });
+  expect(log.filter((line) => line.level === 'error')).toEqual([]);
+
+  const only = setup();
+  only.host.open.mockResolvedValue(bench());
+  only.host.save.mockResolvedValue(bench());
+  await only.workspace.open();
+  expect(only.workspace.card()).toBeUndefined();
+  await only.workspace.save();
+  expect(only.host.save).toHaveBeenLastCalledWith('/workspaces/bench', undefined, 'Demo');
+  expect(only.log.filter((line) => line.level === 'error')).toEqual([]);
+  // nothing here asks for an emulator: start and revert do nothing, and no error comes up
+  await only.workspace.start();
+  await only.workspace.revert();
+  expect(only.host.mount).not.toHaveBeenCalled();
+  expect(only.workspace.error()).toBeUndefined();
+});
+
+test('a new hardware workspace takes the model of the identified device, in a folder or in the unsaved slot', async () => {
+  const { workspace, host, hardware } = setup();
+  const made = bench('/chosen');
+  host.createHardware.mockResolvedValue(made);
+  await workspace.createHardware('USB', 'folder');
+  expect(hardware.read).toHaveBeenCalledWith('USB');
+  expect(host.createHardware).toHaveBeenCalledWith('/chosen', 'Untitled Workspace', 'fixture', 'USB');
+  expect(workspace.saved()).toBe(made);
+  expect(workspace.card()).toBeUndefined();
+
+  const slotted = bench('/state/unsaved');
+  host.createUnsavedHardware.mockResolvedValue(slotted);
+  await workspace.createHardware('USB', 'slot');
+  expect(host.createUnsavedHardware).toHaveBeenCalledWith('fixture', 'USB');
+  expect(workspace.saved()).toBe(slotted);
+
+  // a device that does not answer makes no workspace
+  host.createHardware.mockClear();
+  hardware.read.mockRejectedValueOnce(new Error('no answer'));
+  await workspace.createHardware('USB', 'folder');
+  expect(host.createHardware).not.toHaveBeenCalled();
+});
+
+test('Set Up Emulator builds the card into the open workspace, starts it and switches to the emulator', async () => {
+  const { workspace, host, firmware, saved } = setup();
+  host.open.mockResolvedValue(bench(saved.root));
+  await workspace.open();
+  expect(workspace.hasEmulator()).toBe(false);
+  host.addEmulator.mockResolvedValue(saved);
+  host.setTarget.mockResolvedValue(saved);
+  await workspace.setUpEmulator();
+  expect(host.addEmulator).toHaveBeenCalledWith(saved.root, '/firmware.syx', true, true);
+  expect(host.mount).toHaveBeenCalledWith(saved.root, undefined);
+  expect(firmware.bootWorkspace).toHaveBeenCalledOnce();
+  expect(host.setTarget).toHaveBeenLastCalledWith(saved.root, 'emulator');
+  expect(workspace.hasEmulator()).toBe(true);
+  expect(workspace.card()).toBe('/private/card.img');
+  // a workspace that has the emulator does not set it up again
+  host.addEmulator.mockClear();
+  await workspace.setUpEmulator();
+  expect(host.addEmulator).not.toHaveBeenCalled();
+});
+
+test('a connected device of the workspace model is recorded; another model is not, and the Target menu warns', async () => {
+  const { workspace, host, setTarget, setDeviceId, hardware } = setup();
+  host.open.mockResolvedValue(bench());
+  host.setLastSeen.mockImplementation(async (root, seen) => ({
+    root,
+    document: { ...bench().document, hardware: { port: 'USB', lastSeen: seen } },
+  }));
+  await workspace.open();
+  setTarget({ kind: 'midi', port: 'USB' });
+  setDeviceId('fixture');
+  await vi.waitFor(() => expect(host.setLastSeen).toHaveBeenCalledOnce());
+  expect(host.setLastSeen).toHaveBeenCalledWith(
+    '/workspaces/bench',
+    expect.objectContaining({ os: '1.12', runtime: '0.5.2', imageId: 'ab12' }),
+  );
+  await vi.waitFor(() => expect(workspace.hardwareDetail()).toBe('OS 1.12 · Runtime 0.5.2'));
+  expect(workspace.warning()).toBeUndefined();
+
+  const other = setup();
+  other.host.open.mockResolvedValue(bench());
+  await other.workspace.open();
+  other.setTarget({ kind: 'midi', port: 'USB' });
+  other.setDeviceId('another');
+  await Promise.resolve();
+  expect(other.workspace.warning()).toBe('Workspace is for FIXTURE.');
+  await Promise.resolve();
+  expect(other.hardware.read).not.toHaveBeenCalled();
+  expect(other.host.setLastSeen).not.toHaveBeenCalled();
+  expect(hardware.read).toHaveBeenCalledOnce();
+});
+
+test('an attachment carries the target it came from, and a capture context names the target and has no checkpoint on hardware', async () => {
+  const { workspace, host, setTarget, saved } = setup();
+  await workspace.open();
+  await workspace.attach();
+  expect(host.attach).toHaveBeenLastCalledWith(saved.root, '/chosen', 'emulator');
+  setTarget({ kind: 'midi', port: 'USB' });
+  await workspace.attach();
+  expect(host.attach).toHaveBeenLastCalledWith(saved.root, '/chosen', 'hardware');
+  expect(workspace.captureContext('hardware')).toEqual({
+    id: 'fixture',
+    saved_checkpoint: null,
+    working_card: false,
+    target: 'hardware',
+  });
+  expect(workspace.captureContext('emulator')).toBeUndefined(); // no card mounted
+});
+
+test("the restore choice is the open workspace's, and a new workspace takes the app default", async () => {
+  const { workspace, host, saved } = setup();
+  await workspace.open();
+  expect(workspace.restoreCheckpoint()).toBe(true);
+  host.setRestoreCheckpoint.mockResolvedValue({
+    ...saved,
+    document: { ...saved.document, emulator: { ...emulatorOf(saved.document), restoreCheckpoint: false } },
+  });
+  await workspace.setRestoreCheckpoint(false);
+  expect(host.setRestoreCheckpoint).toHaveBeenCalledWith(saved.root, false);
+  expect(workspace.restoreCheckpoint()).toBe(false);
 });

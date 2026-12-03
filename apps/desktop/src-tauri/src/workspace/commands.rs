@@ -1,5 +1,6 @@
 //! Desktop dialog and controller adapters for workspace bundles.
 use super::{
+    add_emulator::add_emulator,
     bundle::{
         Create, OpenWorkspace, WorkingCard, attach, clear_resume, create, create_hardware, digest,
         mount, open, read, refollow, save_resumable, set_dsp, set_last_seen,
@@ -26,6 +27,13 @@ pub(crate) struct MountFailure {
 }
 
 impl MountFailure {
+    pub(crate) fn firmware_missing() -> Self {
+        Self {
+            kind: "firmware-missing",
+            message: "firmware not found; choose Locate firmware".into(),
+        }
+    }
+
     fn other(message: impl Into<String>) -> Self {
         Self {
             kind: "other",
@@ -184,19 +192,14 @@ pub(crate) async fn workspace_mount(
             .firmware()
             .clone();
         let path = firmware.unwrap_or_else(|| pinned.path().to_path_buf());
-        let source = fs::read(&path).map_err(|_| MountFailure {
-            kind: "firmware-missing",
-            message: "firmware not found; choose Locate firmware".into(),
-        })?;
+        let source = fs::read(&path).map_err(|_| MountFailure::firmware_missing())?;
         if sha256_hex(&source) != pinned.sha256() {
             return Err(MountFailure::other(
                 "this is not the firmware saved in this workspace; choose Locate firmware",
             ));
         }
         if path != pinned.path() {
-            let moved = path
-                .canonicalize()
-                .map_err(|e| MountFailure::other(problem(e)))?;
+            let moved = dunce::canonicalize(&path).map_err(|e| MountFailure::other(problem(e)))?;
             doc.emulator_mut()
                 .map_err(|e| MountFailure::other(e.to_string()))?
                 .firmware_mut()
@@ -220,15 +223,34 @@ pub(crate) async fn workspace_mount(
 pub(crate) async fn workspace_reveal_firmware(app: AppHandle, root: PathBuf) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let file = run(move || {
-        Ok(read(&root)?
+        let path = read(&root)?
             .document
             .emulator()?
             .firmware()
             .path()
-            .to_path_buf())
+            .to_path_buf();
+        // the file manager takes a plain path: the document may hold a `\\?\` one (what `canonicalize` returns on Windows)
+        let path = dunce::simplified(&path).to_path_buf();
+        if !path.exists() {
+            return Err("Firmware file not found.".into());
+        }
+        Ok(path)
     })
     .await?;
     app.opener().reveal_item_in_dir(file).map_err(problem)
+}
+
+/// Set up the emulator in the open workspace (a hardware workspace has none): the firmware's card is built into its folder.
+#[tauri::command]
+pub(crate) async fn workspace_add_emulator(
+    host: State<'_, crate::Host>,
+    root: PathBuf,
+    firmware: PathBuf,
+    runtime: bool,
+    dsp: bool,
+) -> Result<OpenWorkspace, String> {
+    let handle = host.handle.clone();
+    run(move || add_emulator(&handle, &root, firmware, runtime, dsp)).await
 }
 
 #[tauri::command]
@@ -450,4 +472,26 @@ pub(crate) async fn workspace_create_unsaved_hardware(
 #[tauri::command]
 pub(crate) async fn workspace_refollow(root: PathBuf) -> Result<OpenWorkspace, String> {
     run(move || refollow(&root)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MountFailure;
+
+    /// The wire shape of a refused mount, shared with the page's parse test.
+    #[test]
+    fn a_mount_failure_serializes_as_kind_and_message() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../ui/tests/fixtures/mount-failures.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(MountFailure::firmware_missing()).unwrap(),
+            fixture["firmware-missing"]
+        );
+        assert_eq!(
+            serde_json::to_value(MountFailure::other("not this firmware")).unwrap(),
+            fixture["other"]
+        );
+    }
 }

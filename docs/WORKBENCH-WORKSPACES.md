@@ -5,9 +5,57 @@ It keeps the card, firmware choice and a collection of captures or listening fil
 you can still open on its own, with no firmware, card or MIDI connection.
 
 The **Workspace** menu sits in the title bar, left of the target. It shows for
-every target on every page. While a device is the target, the items that only
-make sense for the emulator (Start Emulator, Revert to Checkpoint, Firmware) are
-hidden; the workspace stays open.
+every target on every page. While a device is the target, or when the workspace has no
+emulator section, the items that only make sense for the emulator (Start Emulator, Revert to
+Checkpoint, Firmware) are hidden; the workspace stays open.
+
+## Targets
+
+A workspace is for one device model and has two sides: the emulator and the hardware. The
+**Target** menu switches between them. A switch writes the active target to the document and
+keeps both sections, so switching back finds that side's settings. A switch to hardware does
+not stop the emulator and does not release its card: the emulator keeps running and the
+mounted card stays mounted.
+
+- **Save** always writes the document. When a card is mounted it also saves the card, and the
+  running state when the emulator runs. The target does not matter; Save never fails because
+  the target is hardware. With no card (a hardware workspace) it only writes the document.
+- **Close** asks about unsaved card changes whenever a card is mounted, whatever the target.
+  The unsaved workspace is checkpointed when you leave it and asks nothing.
+- Save, Close and the native menu wait while the target switches.
+
+### New Workspace
+
+**New Workspace…** asks for the kind first.
+
+- **Emulator**: choose firmware and a card, as before.
+- **Hardware**: choose a device from the ports. The app selects it and reads its model; the
+  workspace is for that model. **Create…** makes a folder; **Use Without Saving** replaces the
+  unsaved workspace. The dialog says "No hardware connected." when no port is listed.
+
+### A hardware workspace and the emulator
+
+A hardware workspace has no firmware file, card or checkpoint; you flash from the Firmware
+page. The emulator items are hidden. In the Target menu the Emulator entry reads **Set Up
+Emulator…**: it asks for a firmware (it must be for the workspace's model), builds the card
+into the open workspace, installs the default modules, starts the emulator and switches to it.
+The hardware side stays.
+
+### What the device showed
+
+When the hardware target connects with a workspace open, the app reads the device's OS,
+runtime and image id and writes them to `hardware.lastSeen`. The Target menu shows the OS and
+runtime on that device. If the connected model differs from the workspace's, nothing is
+written and the menu says "Workspace is for <model>."
+
+### Captures and Restore Checkpoint
+
+Attach, and the captures recorded in the workspace, carry their target (`emulator` or
+`hardware`). A hardware capture names the workspace and the target and has no checkpoint.
+
+**Restore Checkpoint** in the Reload menu is `emulator.restoreCheckpoint` of the open
+workspace; the Reload button's label follows it. **Settings › New workspaces › Restore
+checkpoint** is the default of a new workspace.
 
 ## Start with the card you already have
 
@@ -153,8 +201,8 @@ its device when the workspace's target is a device).
 
 Switching the target keeps both sections: the card and the checkpoint stay while a device is
 the target. A hardware-only workspace has no `emulator` section, no card and no checkpoint;
-an operation that needs the emulator (Start emulator, runtime and DSP choices, Reload) is
-refused with an error. The firmware path is a hint; the hashes pin the build.
+the menus hide the operations that need the emulator, and the host refuses them with a
+typed error. **Set Up Emulator…** adds the section (`workspace_add_emulator`). The firmware path is a hint; the hashes pin the build.
 
 The host reads only the fields above: a field it does not name is not kept when the document
 is saved. An unknown schema, or a target other than `emulator` or `hardware`, is refused.

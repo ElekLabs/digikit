@@ -1,4 +1,5 @@
 //! Workbench workspaces. Only publishing workspace.json changes the saved checkpoint.
+mod add_emulator;
 mod bundle;
 mod commands;
 mod document;

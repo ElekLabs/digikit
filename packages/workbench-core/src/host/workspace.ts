@@ -311,6 +311,8 @@ export interface WorkspaceHost {
   createHardware(root: string, name: string, device: string, port: string): Promise<SavedWorkspace>;
   /** Replace the unsaved slot with a hardware-only workspace. */
   createUnsavedHardware(device: string, port: string): Promise<SavedWorkspace>;
+  /** Set up the emulator in a workspace that has none (a hardware workspace): the firmware's card is built into its folder. The target stays. */
+  addEmulator(root: string, firmware: string, runtime: boolean, dsp: boolean): Promise<SavedWorkspace>;
   /** The card's checkpoint was not used (evicted, or a cold boot dropped its name): the document forgets its saved running state. */
   clearResume(root: string): Promise<SavedWorkspace>;
   /** The unsaved workspace follows its firmware file: the document takes the file as it is now and drops the image pin. */

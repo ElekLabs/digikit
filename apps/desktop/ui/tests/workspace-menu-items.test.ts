@@ -26,6 +26,7 @@ const saved: WorkspaceMenuState = {
     device: 'dev1',
     target: 'emulator',
     firmwarePath: '/fw/dev1_1.12.syx',
+    hasEmulator: true,
     hasCheckpoint: true,
     attachments: [],
   },
@@ -121,4 +122,16 @@ test('the Firmware submenu shows the file in the platform file manager', () => {
   expect(reveal).toMatchObject({ kind: 'action' });
   if (reveal?.kind === 'action') reveal.run();
   expect(a.revealFirmware).toHaveBeenCalledOnce();
+});
+
+test('a workspace without an emulator section hides the emulator-only items even while the emulator is selected', () => {
+  const bench: WorkspaceMenuState = {
+    ...saved,
+    saved: { ...saved.saved!, hasEmulator: false, firmwarePath: '', hasCheckpoint: false },
+  };
+  const items = workspaceMenuItems(bench, actions());
+  expect(find(items, 'Start Emulator')).toBeUndefined();
+  expect(find(items, 'Firmware')).toBeUndefined();
+  expect(find(workspaceMenuItems({ ...bench, mounted: true }, actions()), 'Revert to Checkpoint')).toBeUndefined();
+  expect(find(items, 'Save')).toBeDefined();
 });

@@ -48,6 +48,7 @@ export default function WorkspaceMenu(props: {
       saved: doc && {
         device: doc.device,
         target: doc.target === 'hardware' ? 'device' : 'emulator',
+        hasEmulator: !!doc.emulator,
         firmwarePath: doc.emulator?.firmware.path || props.firmwarePath() || '',
         checkpointMs: doc.emulator?.resume?.savedMs,
         hasCheckpoint: !!doc.emulator?.card.checkpoint,

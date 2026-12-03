@@ -1133,6 +1133,7 @@ dependencies = [
  "dkmidi",
  "dsp-fixture",
  "dsp-quality",
+ "dunce",
  "elektron-native-boot",
  "emmc-card",
  "fixed-resample",

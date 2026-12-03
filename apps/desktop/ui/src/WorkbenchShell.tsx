@@ -22,7 +22,7 @@ import {
   onMount,
   untrack,
 } from 'solid-js';
-import { emulatedClock, emuMidiSink, RuntimeEvents, type EmuStatus } from '@digi/dk-session';
+import { emulatedClock, emuMidiSink, identifyDevice, RuntimeEvents, type EmuStatus } from '@digi/dk-session';
 import CopyErrorButton from '@digi/workbench-core/ui/components/CopyErrorButton.tsx';
 import ModulePageView from '@digi/workbench-core/ui/module-ui/ModulePageView.tsx';
 import { hasModuleEntry } from '@digi/workbench-core/module-ui/module-page-tabs.ts';
@@ -54,7 +54,7 @@ import { createWorkspaces } from './workspaces';
 import { createWorkspaceConfirm } from './workspace-confirm';
 import WorkspaceConfirm from './WorkspaceConfirm';
 import { connectionView } from '@digi/workbench-core/transfer/connection-core.ts';
-import { targetLabel } from '@digi/workbench-core/transfer/target.ts';
+import { sameTarget, targetLabel } from '@digi/workbench-core/transfer/target.ts';
 import { createTargetHealth } from './target-health';
 import type { SpanRecording } from './span-recording';
 import type { PerformanceView } from './PerformancePanel';
@@ -522,6 +522,19 @@ export default function WorkbenchShell(
       announce: setReloadNote,
       workspaces,
       selectEmulator: () => app.target.selectTarget({ kind: 'emulator' }),
+      hardware: {
+        read: async (port) => {
+          if (port && !sameTarget(app.target.target(), { kind: 'midi', port }))
+            await app.target.selectTarget({ kind: 'midi', port });
+          const identity = await identifyDevice(await app.target.session(), registry);
+          return {
+            model: identity.id,
+            os: identity.os,
+            runtime: identity.runtime ?? undefined,
+            imageId: identity.info?.image_id ?? undefined,
+          };
+        },
+      },
       selectTarget: app.target.selectTarget,
       target: {
         current: app.target.target,
@@ -531,7 +544,8 @@ export default function WorkbenchShell(
         },
       },
       confirm: workspaceConfirm.ask,
-      blocked: () => busy('target') || busy('emulator') || !!spanRecording()?.running(),
+      // not while the target switches: the workspace's card and target are settling
+      blocked: () => app.target.switching() || busy('target') || busy('emulator') || !!spanRecording()?.running(),
       openCapture,
       clearCapture: savedPerformance.returnToLive,
     });
@@ -852,6 +866,7 @@ export default function WorkbenchShell(
         onToggleInspector={toggleInspector}
         emulatorDetail={status() ? `${status()!.device.toUpperCase()} ${status()!.version}` : undefined}
         onError={(m) => setError(m)}
+        targetWorkspace={workspace}
         workspace={
           <Show when={workspaceMenuVisible() && workspace}>
             {(current) => (
@@ -1168,6 +1183,14 @@ export default function WorkbenchShell(
             </section>
             <section id="settings-new-workspaces" aria-label="New workspaces">
               <h3>New workspaces</h3>
+              <label>
+                <span>Restore checkpoint</span>
+                <input
+                  type="checkbox"
+                  checked={firmware.defaultRestore()}
+                  onChange={(event) => firmware.chooseDefaultRestore(event.currentTarget.checked)}
+                />
+              </label>
               <DefaultModules device={device()} note="Modules to install on a new workspace card." />
             </section>
             <ImportedFolderSetting host={props.host} />

@@ -776,6 +776,7 @@ fn main() {
             emu_set_source,
             emu_pick_syx,
             workspace::workspace_pick,
+            workspace::workspace_add_emulator,
             workspace::workspace_open,
             workspace::workspace_create,
             workspace::workspace_mount,

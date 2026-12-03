@@ -57,6 +57,9 @@ export interface WorkspaceDriver {
   newFromFirmware(input: { path: string }): Promise<boolean>;
   setRuntime(on: boolean): Promise<void>;
   setDsp(on: boolean): Promise<void>;
+  /** The open workspace's choice to restore its checkpoint on open (its document has it); none while no workspace with an emulator is open. */
+  restoreCheckpoint(): boolean | undefined;
+  setRestoreCheckpoint(on: boolean): Promise<void>;
 }
 
 type FirmwareRuntime = Pick<
@@ -152,8 +155,10 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   /** The workspace follows its firmware file (the unsaved one); a saved workspace pins its build. */
   const followsSource = () => !!workspaceBoot()?.follow;
   const [loadOnStart, setLoadOnStart] = createSignal(readPref(LOAD_ON_START_KEY) === 'on');
-  // a global choice (on by default): a workspace opens by restoring its checkpoint when it has one. Off: it always boots.
-  const [resumeOn, setResumeOn] = createSignal(readPref(RESUME_KEY) !== 'off');
+  // the default of a new workspace (on by default); an open workspace's document holds its own: it opens by restoring its checkpoint when it
+  // has one, and off it always boots
+  const [defaultRestore, setDefaultRestore] = createSignal(readPref(RESUME_KEY) !== 'off');
+  const resumeOn = () => options.workspaces?.()?.restoreCheckpoint() ?? defaultRestore();
   /** The next open of the workspace boots, once (the Cold boot action). */
   let coldOnce = false;
   const [info, setInfo] = createSignal<FirmwareInfo>();
@@ -191,10 +196,20 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     setLoadOnStart(on);
     writePref(LOAD_ON_START_KEY, on ? 'on' : 'off');
   };
+  const chooseDefaultRestore = (on: boolean) => {
+    if (signal.aborted) return;
+    setDefaultRestore(on);
+    writePref(RESUME_KEY, on ? 'on' : 'off');
+  };
   const chooseResume = (on: boolean) => {
     if (signal.aborted) return;
-    setResumeOn(on);
-    writePref(RESUME_KEY, on ? 'on' : 'off');
+    // with a workspace open the choice is the workspace's (its document); without one it is the default of the next
+    const driver = options.workspaces?.();
+    if (driver?.restoreCheckpoint() !== undefined) {
+      void driver.setRestoreCheckpoint(on).catch((e) => setError(message(e)));
+      return;
+    }
+    chooseDefaultRestore(on);
   };
   const toggleWatching = () => {
     if (!signal.aborted) setWatching((on) => !on);
@@ -821,6 +836,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     defaultDsp,
     loadOnStart,
     resumeOn,
+    defaultRestore,
+    chooseDefaultRestore,
     workspaceOpen: () => !!workspaceBoot(),
     info,
     emulatorGeneration,

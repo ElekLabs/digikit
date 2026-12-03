@@ -2,7 +2,6 @@
 // emulator or a MIDI device. The list is the site pages' (target-choices.ts); the ports are scanned as in TargetSelect (port-list.ts).
 import { Show, createMemo, type JSX } from 'solid-js';
 import MenuButton from '@digi/workbench-core/ui/menu/MenuButton.tsx';
-import type { MenuItem } from '@digi/workbench-core/ui/menu/menu-item.ts';
 import { createPortList } from '@digi/workbench-core/ui/transfer/port-list.ts';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { connectionView } from '@digi/workbench-core/transfer/connection-core.ts';
@@ -10,12 +9,20 @@ import { targetLabel, sameTarget, type Target } from '@digi/workbench-core/trans
 import { targetChoices } from '@digi/workbench-core/transfer/target-choices.ts';
 import { errorLine } from '@digi/workbench-core/modules/backend.ts';
 import { CHIP, Icon } from './icons';
+import { targetMenuItems } from './target-menu-items';
 
 export default function TargetMenu(props: {
   disabled: boolean;
   /** The emulator's device and firmware version, once a firmware runs. */
   emulatorDetail?: string;
   onError?: (message: string) => void;
+  /** The open workspace's side of the menu (none: no workspace). */
+  workspace?: {
+    hasEmulator(): boolean;
+    hardwareDetail(): string | undefined;
+    warning(): string | undefined;
+    setUpEmulator(): void;
+  };
 }): JSX.Element {
   const app = useTransferApp();
   const { target, selectTarget } = app.target;
@@ -33,34 +40,25 @@ export default function TargetMenu(props: {
     return t.kind === 'emulator' ? 'Emulator' : t.kind === 'none' ? 'No device' : t.port;
   };
   const detail = () => (target().kind === 'emulator' ? props.emulatorDetail : undefined);
-  const items = (): MenuItem[] => {
+  const items = () => {
     const c = choices();
-    const t = target();
-    const device = (port: string): MenuItem => ({
-      kind: 'check',
-      label: c.labels[port] ?? port,
-      checked: t.kind === 'midi' && t.port === port,
-      toggle: () => pick({ kind: 'midi', port }),
-    });
-    return [
-      ...(c.emulator
-        ? ([
-            { kind: 'header', label: 'EMULATOR' },
-            {
-              kind: 'check',
-              label: 'Emulator',
-              checked: t.kind === 'emulator',
-              detail: props.emulatorDetail,
-              toggle: () => pick({ kind: 'emulator' }),
-            },
-            { kind: 'separator' },
-          ] satisfies MenuItem[])
-        : []),
-      { kind: 'header', label: 'DEVICES' },
-      ...(c.ports.length ? c.ports.map(device) : ([{ kind: 'info', label: 'No devices' }] satisfies MenuItem[])),
-      { kind: 'separator' },
-      { kind: 'action', id: 'rescan', label: 'Rescan Devices', run: () => void rescanButton() },
-    ];
+    return targetMenuItems(
+      {
+        current: target(),
+        emulator: c.emulator,
+        ports: c.ports,
+        labels: c.labels,
+        emulatorDetail: props.emulatorDetail,
+        setUpEmulator: props.workspace ? !props.workspace.hasEmulator() : false,
+        hardwareDetail: props.workspace?.hardwareDetail(),
+        warning: props.workspace?.warning(),
+      },
+      {
+        pick,
+        setUpEmulator: () => props.workspace?.setUpEmulator(),
+        rescan: () => void rescanButton(),
+      },
+    );
   };
   return (
     <MenuButton

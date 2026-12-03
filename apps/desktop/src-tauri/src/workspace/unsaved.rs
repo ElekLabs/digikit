@@ -21,7 +21,7 @@ pub(crate) struct Unsaved {
 
 /// The card of a new slot: a card the user gave (a command-line card) wins and is imported; else the device's folder as the controller
 /// would choose it for a load (`default_card`); else an empty folder. Both of the last two are built here.
-fn card_for(
+pub(super) fn card_for(
     working: &impl WorkingCard,
     device: &str,
     given: Option<PathBuf>,

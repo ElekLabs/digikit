@@ -24,7 +24,7 @@ export default function SidePanels(props: {
   savedCapture?: PerformanceCapture;
   showCaptureControls?(view?: PerformanceView): void;
   openCapture?(): void;
-  captureContext?(): { id: string; saved_checkpoint: string | null; working_card: boolean } | undefined;
+  captureContext?: import('./profile/recorder').SessionCaptureContextOf;
   profileGeneration?: number;
   onSpanRecording?(recording?: SpanRecording): void;
   openCatalog?(path: string, sha256: string, entry: number): void;

@@ -1,6 +1,6 @@
 # Desktop workbench layout (2026-12-03)
 
-Status: phases 1 to 3b are built on branch `feat/workbench-layout`. Phases 3c, 4 and 5 are open.
+Status: phases 1 to 3c are built on branch `feat/workbench-layout`. Phases 4 and 5 are open.
 Mockup: https://claude.ai/artifact/F6TrqxW5L1TyNEVguCJ5Sr (artboards "Workbench: Device page" and "Words and icons").
 
 ## Goal
@@ -32,7 +32,7 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
    - A typed start failure.
    - A Rust test of the workspace sequence (save as, edit, save, open).
    - Delivered.
-3c. **Workspace across targets: `dk.workspace/3`.** 3c-1 (the format, the Rust and TypeScript readers with migration, the host commands) is delivered; the UI flows (3c-2) are open.
+3c. **Workspace across targets: `dk.workspace/3`.** 3c-1 (the format, the Rust and TypeScript readers with migration, the host commands) and the UI flows (3c-2) are delivered.
    - Top level: `device` (the model) and `target: "emulator" | "hardware"`.
    - `emulator`: firmware, `restoreCheckpoint`, card, resume.
    - `hardware`: port, and `lastSeen` {os, runtime, imageId, at}.
@@ -40,6 +40,8 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
    - Both readers migrate v2 to v3. Rust writes v3 with a complete struct, and both sides refuse an unknown target kind.
    - The shared fixture `ui/tests/fixtures/workspace-documents.json` is compared on every field.
    - New Workspace asks for the target kind first.
+   - The UI flows: a target switch keeps the emulator and its card as they are; Save and Close follow the mounted card, not the target; a hardware-only workspace hides the emulator items and the Target menu offers Set Up Emulator…; the model of a hardware workspace is the identified device's; the Target menu shows what the device showed last and warns on another model; attachments and captures carry their target; Restore Checkpoint is the workspace's, and Settings › New workspaces holds its default.
+   - Delivered.
 4. **Dock and inspector.** One dock owner replaces the drawer and side-panel state. The status bar is tidied. The layout is saved in `layout.json` in the workspace folder, with View › Use Layout as Default and Reset Layout. Open.
 5. **Text pass and screenshots.** Open.
    - Rewrite the remaining text (Transfer, Files, Firmware, Card, Log) per the "Words and icons" rules.
@@ -49,7 +51,7 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
 ## Decisions
 
 - **Reset is removed.** With a workspace, it ran the same code as Reload.
-- **Restore checkpoint** is on by default. It moves into `emulator.restoreCheckpoint` in phase 3c; until then it is an app preference in the Reload menu.
+- **Restore checkpoint** is on by default. It is `emulator.restoreCheckpoint` of the open workspace (the Reload menu reads and writes it); the app preference in Settings › New workspaces is the default of a new workspace.
 - **Open last firmware at start** is in Settings › Startup.
 - **Default modules** are in Settings › New workspaces, and on the Firmware page. They apply to a new workspace card only.
 - **Hardware workspaces store no firmware file.** The user flashes from the Firmware page; the workspace records what it last saw.

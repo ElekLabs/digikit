@@ -8,12 +8,8 @@ import { createFirmwareSymbols } from '../firmware-symbols';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
-import {
-  readWorkspaceDocument,
-  WorkspaceMountError,
-  type MountFailureKind,
-  type SavedWorkspace,
-} from '@digi/workbench-core/host/workspace.ts';
+import { mountFailure } from './mount-failure';
+import { readWorkspaceDocument, type SavedWorkspace } from '@digi/workbench-core/host/workspace.ts';
 import type { EmuRpc, Host, SymbolImageMap, SymbolRelease } from '@digi/workbench-core/host/host.ts';
 
 const migrated = (workspace: SavedWorkspace): SavedWorkspace => ({
@@ -72,10 +68,7 @@ export function createTauriHost(): Host {
           const [workspace, card] = await invoke<[SavedWorkspace, string]>('workspace_mount', { root, firmware });
           return [migrated(workspace), card];
         } catch (failure) {
-          // the command's refusal is { kind, message }; anything else (the bridge itself) stays as it is
-          if (typeof failure === 'object' && failure !== null && 'kind' in failure && 'message' in failure)
-            throw new WorkspaceMountError(failure.kind as MountFailureKind, String(failure.message));
-          throw failure;
+          throw mountFailure(failure);
         }
       },
       release: (card) => invoke('workspace_release', { card }),
@@ -95,6 +88,8 @@ export function createTauriHost(): Host {
       createHardware: (root, name, device, port) =>
         read(invoke('workspace_create_hardware', { root, name, device, port })),
       createUnsavedHardware: (device, port) => read(invoke('workspace_create_unsaved_hardware', { device, port })),
+      addEmulator: (root, firmware, runtime, dsp) =>
+        read(invoke('workspace_add_emulator', { root, firmware, runtime, dsp })),
       clearResume: (root) => read(invoke('workspace_clear_resume', { root })),
       refollow: (root) => read(invoke('workspace_refollow', { root })),
       attach: (root, source, target) => read(invoke('workspace_attach', { root, source, target })),

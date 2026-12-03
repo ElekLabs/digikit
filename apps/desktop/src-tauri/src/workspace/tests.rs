@@ -9,7 +9,7 @@ use std::{fs, path::Path};
 
 /// A firmware image as small as the device check accepts: one SysEx message with a known device byte. `create_unsaved` identifies it
 /// but does not run it.
-fn tiny_firmware() -> Vec<u8> {
+pub(super) fn tiny_firmware() -> Vec<u8> {
     let registry = device_profile::Registry::load().unwrap();
     let info = patchkit::devdata::all()
         .iter()

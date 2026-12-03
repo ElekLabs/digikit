@@ -126,11 +126,19 @@ impl Document {
         )
     }
 
+    /// A copy of this document under a new id and name (the fork of a workspace without an emulator section).
+    pub(super) fn forked(&self, id: String, name: String) -> Self {
+        Self {
+            id,
+            name,
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn id(&self) -> &str {
         &self.id
     }
 
-    #[cfg(test)]
     pub(crate) fn name(&self) -> &str {
         &self.name
     }
@@ -205,7 +213,10 @@ impl Document {
             TargetKind::Emulator => {
                 self.emulator()?;
             }
-            TargetKind::Hardware => match (port, self.hardware.as_mut()) {
+            TargetKind::Hardware => match (
+                port.filter(|p| !p.trim().is_empty()),
+                self.hardware.as_mut(),
+            ) {
                 (Some(port), Some(hardware)) => hardware.set_port(port),
                 (Some(port), None) => self.hardware = Some(Hardware::new(port)),
                 (None, Some(_)) => {}
@@ -214,6 +225,18 @@ impl Document {
         }
         self.target = target;
         Ok(())
+    }
+
+    /// Give a hardware-only workspace its emulator section (a firmware and a card still to come); the active target stays.
+    pub(super) fn add_emulator(
+        &mut self,
+        firmware: Firmware,
+        origin: Origin,
+    ) -> Result<&mut Emulator, String> {
+        if self.emulator.is_some() {
+            return Err("this workspace has an emulator already".into());
+        }
+        Ok(self.emulator.insert(Emulator::new(firmware, origin)))
     }
 
     pub(super) fn set_restore_checkpoint(&mut self, restore: bool) -> Result<(), NoEmulator> {

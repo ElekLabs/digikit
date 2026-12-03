@@ -2,7 +2,7 @@
 // (emulator only) and the panel toggles. On macOS the window has no native title bar (`frame: 'overlay'`, tauri.conf.json): the bar leaves room
 // for the traffic lights and is the drag region. Elsewhere (`native`) the system frame stays and the bar is plain. Pages talk to the
 // target picked here (target.ts), so it sits above them. The ports are read when the window gets focus and every 10 s.
-import { Show, onCleanup, onMount, type JSX } from 'solid-js';
+import { Show, onCleanup, onMount, type ComponentProps, type JSX } from 'solid-js';
 import DigikitMark from '@digi/workbench-core/ui/brand/DigikitMark.tsx';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { canAutoRefresh, focusReadDue } from '@digi/workbench-core/transfer/refresh-core.ts';
@@ -34,6 +34,8 @@ export default function TitleBar(props: {
   /** The emulator's device and firmware version as one short label. */
   emulatorDetail?: string;
   onError?: (message: string) => void;
+  /** The open workspace's side of the Target menu. */
+  targetWorkspace?: ComponentProps<typeof TargetMenu>['workspace'];
 }): JSX.Element {
   const app = useTransferApp();
   const { rescanTargets } = app.target;
@@ -83,7 +85,12 @@ export default function TitleBar(props: {
           </span>
         </Show>
         {/* a running install, upload or firmware flash keeps its target: the menu is locked until it ends */}
-        <TargetMenu disabled={locked()} emulatorDetail={props.emulatorDetail} onError={props.onError} />
+        <TargetMenu
+          disabled={locked()}
+          emulatorDetail={props.emulatorDetail}
+          onError={props.onError}
+          workspace={props.targetWorkspace}
+        />
         <span class="sp" data-tauri-drag-region={drag()} />
         {props.run}
         <span class="tb-divider" data-tauri-drag-region={drag()} />

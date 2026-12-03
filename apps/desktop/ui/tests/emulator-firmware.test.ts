@@ -157,6 +157,8 @@ test('with a workspace driver the start, Choose file and the Runtime tick go to 
     newFromFirmware: vi.fn(async () => true),
     setRuntime: vi.fn(async () => {}),
     setDsp: vi.fn(async () => {}),
+    restoreCheckpoint: () => undefined,
+    setRestoreCheckpoint: vi.fn(async () => {}),
   };
   const { firmware, runtime, host, storage } = mountFirmware({ 'digikit.loadOnStart': 'on' }, undefined, undefined, {
     driver,
@@ -735,6 +737,8 @@ test('a changed source file with a workspace driver and no workspace open starts
     newFromFirmware: vi.fn(async () => true),
     setRuntime: vi.fn(async () => {}),
     setDsp: vi.fn(async () => {}),
+    restoreCheckpoint: () => undefined,
+    setRestoreCheckpoint: vi.fn(async () => {}),
   };
   const { firmware, host, runtime } = mountFirmware({}, undefined, undefined, { driver });
   const path = '/tmp/watch.syx';
@@ -829,6 +833,8 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
     newFromFirmware: (input: { path: string }) => owner.newFromFirmware(input),
     setRuntime: async () => {},
     setDsp: async () => {},
+    restoreCheckpoint: () => owner.restoreCheckpoint(),
+    setRestoreCheckpoint: (on: boolean) => owner.setRestoreCheckpoint(on),
   };
   const mounted = mountFirmware({}, undefined, undefined, { driver });
   const { firmware, runtime, installer, ticked } = mounted;
@@ -851,6 +857,7 @@ test('one Choose file is one boot: the workspace owner starts it once, with the 
       pickFirmware: async () => path,
       selectEmulator: async () => {},
       selectTarget: async () => {},
+      hardware: { read: async () => ({ model: 'fixture' }) },
       target: { current: () => ({ kind: 'emulator' }) as Target, device: () => undefined },
       confirm: async () => true,
       blocked: () => false,

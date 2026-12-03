@@ -578,3 +578,58 @@ fn the_saved_overlay_is_the_one_the_checkpoint_wrote_so_a_remount_has_the_checkp
     let (third, _) = mount(&after).unwrap();
     assert!(!third.path().join(RESUME_KEY).exists());
 }
+
+#[test]
+fn save_as_of_a_hardware_workspace_copies_its_document_attachments_and_dsp_selection() {
+    let parent = tempfile::tempdir().unwrap();
+    let device = device_profile::Registry::load().unwrap().devices()[0]
+        .short
+        .clone();
+    let original = create_hardware(&parent.path().join("Bench"), "Bench", &device, "Port").unwrap();
+    let seen: LastSeen = serde_json::from_value(
+        serde_json::json!({"os": "1.0", "imageId": "x", "at": "2026-12-03T10:00:00Z"}),
+    )
+    .unwrap();
+    set_last_seen(&original.root, seen.clone()).unwrap();
+    let wav = parent.path().join("take.wav");
+    fs::write(&wav, b"RIFF\x04\0\0\0WAVE").unwrap();
+    attach(original.root.clone(), wav, Some(TargetKind::Hardware)).unwrap();
+    let original = crate::workspace::dsp::save(&original.root, "some/fx".into(), None).unwrap();
+    let copy = create(
+        &Card::new(&"0".repeat(64), &[]),
+        Create {
+            destination: parent.path().join("Copy"),
+            name: "Bench Copy".into(),
+            firmware: PathBuf::new(),
+            source: "live".into(),
+            card: None,
+            fork: Some(original.root.clone()),
+            runtime: false,
+            dsp: false,
+            origin: Origin::Imported,
+        },
+    )
+    .unwrap();
+    let doc = &copy.document;
+    assert_ne!(doc.id(), original.document.id());
+    assert_eq!(doc.name(), "Bench Copy");
+    assert!(doc.emulator().is_err() && !copy.root.join("card").exists());
+    assert_eq!(doc.target(), TargetKind::Hardware);
+    assert_eq!(doc.hardware().unwrap().last_seen(), Some(&seen));
+    assert_eq!(doc.dsp().unwrap().module, "some/fx");
+    assert_eq!(doc.attachments().len(), 1);
+    assert!(copy.root.join(doc.attachments()[0].path()).is_file());
+    // the folder reads back as written
+    assert_eq!(read(&copy.root).unwrap().document.id(), doc.id());
+}
+
+#[test]
+fn switching_to_hardware_with_an_empty_port_is_refused() {
+    let doc = fixture();
+    assert!(set_target(doc.path(), TargetKind::Hardware, Some(" ".into())).is_err());
+    assert!(set_target(doc.path(), TargetKind::Hardware, Some(String::new())).is_err());
+    assert_eq!(
+        read(doc.path()).unwrap().document.target(),
+        TargetKind::Emulator
+    );
+}

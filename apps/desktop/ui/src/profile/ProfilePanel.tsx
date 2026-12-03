@@ -57,7 +57,7 @@ export default function ProfilePanel(props: {
   savedCapture?: PerformanceCapture;
   showCaptureControls?(view?: PerformanceView): void;
   openCapture?(): void;
-  captureContext?(): import('./recorder').SessionCaptureContext | undefined;
+  captureContext?: import('./recorder').SessionCaptureContextOf;
   onSpanRecording?(recording?: SpanRecording): void;
   openCatalog?(path: string, sha256: string, entry: number): void;
   source: TargetBinding;
@@ -76,7 +76,7 @@ export default function ProfilePanel(props: {
   const recorder = createRecorder({
     session: () => source.session(),
     rpc: onEmulator ? host?.rpc : undefined,
-    sessionContext: onEmulator ? props.captureContext : undefined,
+    sessionContext: () => props.captureContext?.(onEmulator ? 'emulator' : 'hardware'),
     loadLibrary: app.loadLibrary,
     prof,
     names: host && prof ? (onEmulator ? createEmulatorNames : createDeviceNames)(host, prof) : undefined,
