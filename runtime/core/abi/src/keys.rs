@@ -1,10 +1,15 @@
 //! A copy of the header table of a `.dkm` that the loader keeps for the commit, and what a service may read of it (`ModuleCommitCtx::keys`): the `[uses]` row counts, the machine
 //! keys and effect ids (the keys table), and the declarations of a service file.
 use crate::service::Declare;
-use dkheader::MAX_RECORDS;
 // The key groups of the header table (the .dkm format, `dkheader::table`), not record kinds: the core reads the table, whoever uses its keys.
 use dkheader::{KIND_EFFECT, KIND_MACHINE, SERVICE_EFFECT, SERVICE_MACHINE};
-use dkrt_sdk::{E_CONTRACT, E_FORMAT, E_PLAN_FIT};
+use dkrt_sdk::{limits, E_CONTRACT, E_FORMAT, E_PLAN_FIT};
+
+/// The machine keys a module can list: the machine rows of the device (`[limits.max] machine_rows`). A module with more machines than the device has rows lists more keys
+/// than it can use; the table is refused (`E_FORMAT`).
+pub const MACHINE_KEYS: usize = limits::MACHINE_ROWS;
+/// The effect ids a module can list: the effect slots of a chain (`[limits.max] fx_slots`, `DK_FX_MAX`).
+pub const FX_KEYS: usize = dkheader::MAX_FX as usize;
 
 /// A copy of the keys table (the staged file is overwritten by anything `init` reads from the store).
 #[derive(Clone, Copy)]
@@ -14,8 +19,8 @@ pub struct KeysCopy {
     pub page_rows: u32,
     pub nm: usize,
     pub nf: usize,
-    pub mk: [u32; MAX_RECORDS as usize],
-    pub fk: [u32; MAX_RECORDS as usize],
+    pub mk: [u32; MACHINE_KEYS],
+    pub fk: [u32; FX_KEYS],
     /// the KINDS, SLOTS, HOOKS and EXPORTS entries of the table, and the RESOURCES whose limit is `init`'s to give, as `init`'s declarations must repeat them (`decl_matches`)
     pub decl: Declare,
     /// The HOOKS and SLOTS items that are not this device's (set aside by `set_aside_foreign_hooks` and the loader's role check) and the optional hooks the port lacks: a service
@@ -46,8 +51,8 @@ impl KeysCopy {
             page_rows: 0,
             nm: 0,
             nf: 0,
-            mk: [0; MAX_RECORDS as usize],
-            fk: [0; MAX_RECORDS as usize],
+            mk: [0; MACHINE_KEYS],
+            fk: [0; FX_KEYS],
             decl: Declare::new(),
             foreign: [Aside::Free; KeysCopy::FOREIGN_MAX],
             nforeign: 0,
@@ -144,13 +149,13 @@ impl KeysCopy {
                 let v = list.get(j);
                 j += 1;
                 if group.service == SERVICE_MACHINE && kind == KIND_MACHINE {
-                    if k.nm >= MAX_RECORDS as usize {
+                    if k.nm >= MACHINE_KEYS {
                         return Err(E_FORMAT);
                     }
                     k.mk[k.nm] = v;
                     k.nm += 1;
                 } else if group.service == SERVICE_EFFECT && kind == KIND_EFFECT {
-                    if k.nf >= MAX_RECORDS as usize {
+                    if k.nf >= FX_KEYS {
                         return Err(E_FORMAT);
                     }
                     k.fk[k.nf] = v;

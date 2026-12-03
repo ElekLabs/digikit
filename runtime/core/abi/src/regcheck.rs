@@ -4,7 +4,6 @@ use crate::mem::rd32;
 use dkrt_sdk::{E_FORMAT, E_REG_DEVICE, OK};
 
 const REG_MAGIC: u32 = 0x444b_5247; // "DKRG"
-const MAX_RECORDS: u32 = dkheader::MAX_RECORDS;
 /// The version of the section: 2 has the record head of the owning service and a local kind (version 1 had a global kind and a 32-bit length).
 pub const VERSION: u32 = 2;
 /// Bytes of a record head: u32 service hash, u16 local kind, u16 length (the head included).
@@ -25,8 +24,9 @@ pub unsafe fn check_layout(
     if rd32(reg.add(8)) != device {
         return E_REG_DEVICE;
     }
+    // no count bound of its own: every record is at least a head, so the count cannot exceed what the section's bytes hold (the walk below checks the exact length)
     let n = rd32(reg.add(12));
-    if n > MAX_RECORDS {
+    if n > (size - 16) / RECORD_HEAD as u32 {
         return E_FORMAT;
     }
     let mut at: u32 = 16;

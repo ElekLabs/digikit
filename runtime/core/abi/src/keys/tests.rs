@@ -115,3 +115,33 @@ fn the_machine_and_effect_keys_are_those_of_the_groups_of_the_service_that_owns_
     assert_eq!(keys_of(&b, machines, dkheader::KIND_EFFECT, &mut out), 1);
     assert_eq!(out[0], 0x77);
 }
+
+#[test]
+fn the_keys_fill_the_device_rows_and_one_more_is_a_damaged_table() {
+    // a module's machine keys and effect ids are bounded by the device's machine rows and effect slots, not by a count of records
+    let machines: Vec<u32> = (1..=MACHINE_KEYS as u32).collect();
+    let effects: Vec<u32> = (1..=FX_KEYS as u32).collect();
+    let table = |m: &[u32], f: &[u32]| {
+        bytes(&Table {
+            groups: &[
+                dkheader::Group::of_kind(dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE, m),
+                dkheader::Group::of_kind(dkheader::SERVICE_EFFECT, dkheader::KIND_EFFECT, f),
+            ],
+            ..Table::default()
+        })
+    };
+    let k = KeysCopy::from_bytes(&table(&machines, &effects)).unwrap();
+    assert_eq!((k.nm, k.nf), (MACHINE_KEYS, FX_KEYS));
+    let mut more_m = machines.clone();
+    more_m.push(99);
+    assert_eq!(
+        KeysCopy::from_bytes(&table(&more_m, &effects)).err(),
+        Some(E_FORMAT)
+    );
+    let mut more_f = effects.clone();
+    more_f.push(99);
+    assert_eq!(
+        KeysCopy::from_bytes(&table(&machines, &more_f)).err(),
+        Some(E_FORMAT)
+    );
+}
