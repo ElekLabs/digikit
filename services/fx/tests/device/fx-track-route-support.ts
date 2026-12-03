@@ -58,11 +58,10 @@ function makeTrackRoute(
         return Array.from({ length: 16 }, (_, track) => (words[track >> 2]! >>> (8 * (track % 4))) & 0xff);
       };
       const capacity = async (runtime: TestRuntime, used: number) => {
-        expect(poolOf(await withPausedFxProtocol(runtime, (dk) => dk.capacity()), 'fx.send_slots')).toMatchObject({
-          limit: context.sendSlots,
-          used,
-          largest: 0,
-        });
+        const pool = poolOf(await withPausedFxProtocol(runtime, (dk) => dk.capacity()), 'fx.send_slots');
+        // the pool is the fx service's: with the service not loaded (the stock cards) there is no pool and nothing is used
+        if (!pool && used === 0) return;
+        expect(pool).toMatchObject({ limit: context.sendSlots, used, largest: 0 });
       };
       const settings = async (runtime: TestRuntime, tag: string) => {
         const overlay = path.join(context.artifacts, `${tag}.overlay.bin`);

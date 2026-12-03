@@ -156,6 +156,23 @@ impl ResourceLedger {
         }
     }
 
+    /// Returns `units` of what `consumer` claimed on the pool `key` (all of it when it holds fewer): the release that goes with a claim made at run time, one unit at a time. A
+    /// consumer that holds nothing on the pool, or a pool that is not declared, is nothing to do.
+    pub fn release_units(&mut self, consumer: OwnerId, key: PoolKey, units: u32) {
+        let Some(i) = self.find(key) else {
+            return;
+        };
+        for c in self.claims.iter_mut() {
+            let Some(x) = c else { continue };
+            if x.consumer() == consumer && x.pool() == i {
+                x.units = x.units.saturating_sub(units);
+                if x.units == 0 {
+                    *c = None;
+                }
+            }
+        }
+    }
+
     /// Removes every pool of `owner`. Refused while a claim names one of them or another owner's pool draws from one.
     pub fn withdraw(&mut self, owner: Owner) -> Result<(), LedgerError> {
         let mine = |s: &Self, i: usize| matches!(s.pools[i], Some(p) if p.key.owner == owner);

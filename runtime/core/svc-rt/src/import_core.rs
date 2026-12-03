@@ -213,6 +213,12 @@ impl CoreApi for ImportCore {
     fn table_release(&self, handle: u32, at: u32) -> i32 {
         unsafe { dkc_table_release(handle, at) }
     }
+    fn pool_claim(&self, service: u32, pool: u32, units: u32) -> i32 {
+        unsafe { dkc_pool_claim(service, pool, units) }
+    }
+    fn pool_release(&self, service: u32, pool: u32, units: u32) -> i32 {
+        unsafe { dkc_pool_release(service, pool, units) }
+    }
     fn table_row(&self, handle: u32, key: u32) -> i32 {
         unsafe { dkc_table_row(handle, key) }
     }

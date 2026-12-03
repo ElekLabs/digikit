@@ -117,6 +117,12 @@ impl CoreApi for RealCore {
     fn table_release(&self, handle: u32, at: u32) -> i32 {
         self.tables(|t| t.call(TableCall::Release { handle, at }))
     }
+    fn pool_claim(&self, service: u32, pool: u32, units: u32) -> i32 {
+        crate::package::lifecycle::claim_service_pool(service, pool, units)
+    }
+    fn pool_release(&self, service: u32, pool: u32, units: u32) -> i32 {
+        crate::package::lifecycle::release_service_pool(service, pool, units)
+    }
     fn table_row(&self, handle: u32, key: u32) -> i32 {
         self.tables(|t| t.call(TableCall::Row { handle, key }))
     }

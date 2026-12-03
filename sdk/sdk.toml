@@ -2299,6 +2299,19 @@ args = "handle: u32, at: u32"
 ret = "u8"
 doc = "The consumer of row `at` as one byte (package id plus one; 0: free or held), callable from any task."
 
+# The pools of a service, claimed at run time (docs/plans/extensibility.md section 11): a unit that no record of a module claims because the device chooses it while it runs.
+[[core_table]]
+name = "dkc_pool_claim"
+args = "service: u32, pool: u32, units: u32"
+ret = "i32"
+doc = "Take `units` of the pool `pool` (a name hash) of the service `service` (its name hash), as that service: 0, `E_MISSING` (the service is not up) or `E_PLAN_FIT` (the pool's limit is spent). The units show in CAPACITY as used and go back when the service stops."
+
+[[core_table]]
+name = "dkc_pool_release"
+args = "service: u32, pool: u32, units: u32"
+ret = "i32"
+doc = "Return `units` of what the service took of its pool `pool` with `dkc_pool_claim`: 0 or `E_MISSING`."
+
 
 # BEGIN GENERATED SERVICES (patchkit gen; do not edit)
 [[service]]

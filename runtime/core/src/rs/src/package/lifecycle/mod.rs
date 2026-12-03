@@ -34,6 +34,7 @@ mod package_memory;
 mod pending_watch;
 mod platform_set;
 mod pool_figures;
+mod service_claims;
 mod pool_sheet;
 mod reload;
 mod reload_state;
@@ -50,6 +51,7 @@ pub(crate) use package_code::RtPackageCode;
 pub(crate) use package_memory::RtPackageMemory;
 pub(crate) use platform_set::PlatformSet;
 pub(crate) use pool_figures::{dsp_load, pool_row_at, pool_shape_at};
+pub(crate) use service_claims::{claim as claim_service_pool, release as release_service_pool};
 #[cfg(test)]
 pub(crate) use pool_sheet::PoolSheet;
 #[cfg(test)]

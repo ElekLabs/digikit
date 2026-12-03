@@ -169,6 +169,10 @@ pub struct FakeCore {
     /// The bytes `CoreApi::legacy_state` hands out; `legacy_state_clear` zeroes them (and answers `legacy_clear_result`).
     pub legacy: Cell<[u8; 32]>,
     pub legacy_clear_result: Cell<i32>,
+    /// The units the service took of its pools (`CoreApi::pool_claim`): (service, pool, units held). A claim past `pool_limit` answers `E_FULL`.
+    pub pool_claims: RefCell<Vec<(u32, u32, u32)>>,
+    /// The limit `pool_claim` enforces for every pool (none: no limit).
+    pub pool_limit: Cell<Option<u32>>,
     /// What `settings_put` answers (0: stored); a stored value is read back by `settings_get`.
     pub put_result: Cell<i32>,
     pub settings: RefCell<Vec<(Vec<u8>, Vec<u8>)>>,
@@ -309,6 +313,8 @@ impl FakeCore {
             keys: RefCell::new(Vec::new()),
             legacy: Cell::new([0; 32]),
             legacy_clear_result: Cell::new(0),
+            pool_claims: RefCell::new(Vec::new()),
+            pool_limit: Cell::new(None),
             put_result: Cell::new(0),
             settings: RefCell::new(Vec::new()),
             link: RefCell::new(Box::leak(Box::new(link()))),
@@ -560,6 +566,32 @@ impl CoreApi for FakeCore {
             .borrow_mut()
             .read(dkrt_tables::TableHandle::from_wire(handle), at, column, out)
             .map_or_else(|e| e.status(), |()| dkrt_sdk::OK)
+    }
+    fn pool_claim(&self, service: u32, pool: u32, units: u32) -> i32 {
+        let mut claims = self.pool_claims.borrow_mut();
+        let held = claims
+            .iter()
+            .find(|c| c.0 == service && c.1 == pool)
+            .map_or(0, |c| c.2);
+        if self.pool_limit.get().is_some_and(|l| held + units > l) {
+            return dkrt_sdk::E_PLAN_FIT;
+        }
+        match claims.iter_mut().find(|c| c.0 == service && c.1 == pool) {
+            Some(c) => c.2 += units,
+            None => claims.push((service, pool, units)),
+        }
+        dkrt_sdk::OK
+    }
+    fn pool_release(&self, service: u32, pool: u32, units: u32) -> i32 {
+        if let Some(c) = self
+            .pool_claims
+            .borrow_mut()
+            .iter_mut()
+            .find(|c| c.0 == service && c.1 == pool)
+        {
+            c.2 = c.2.saturating_sub(units);
+        }
+        dkrt_sdk::OK
     }
     fn table_release(&self, handle: u32, at: u32) -> i32 {
         self.tables

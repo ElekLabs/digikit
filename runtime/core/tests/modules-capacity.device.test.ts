@@ -93,7 +93,7 @@ async function expectModulesReply(runtime: PatchedSession): Promise<void> {
     'core.arena': arenaHi - arenaLo,
     'core.stage': file.limits.stage_bytes,
     'core.dsp_area': file.digikit.dsp_area_bytes - DSP_SLOT_BYTES, // window 0 starts with the slot block of core/dsp-link
-    'machines.types': file.limits.machine_rows,
+    'machines.types': file.limits.machine_type_rows,
     'machines.voice_rows': file.limits.machine_rows,
     'machines.param_rows': file.limits.param_rows,
     'machines.page_rows': file.limits.page_rows,

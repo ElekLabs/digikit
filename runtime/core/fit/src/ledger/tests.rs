@@ -714,3 +714,25 @@ fn lower_takes_capacity_from_the_limit_and_keeps_existing_claims() {
     assert_eq!(l.pool_report(tokens).unwrap().limit, 0);
     l.lower(key(Owner::Core, LIMITS), 1);
 }
+
+#[test]
+fn units_claimed_one_at_a_time_are_released_one_at_a_time() {
+    let mut l = ResourceLedger::new();
+    let key = PoolKey::new(Owner::Core, 7);
+    l.declare(Owner::Core, &ResourceDecl::new(7, 3, Aggregate::Sum))
+        .unwrap();
+    let who = OwnerId(2);
+    let one = [Want::new(key, 1)];
+    l.claim(who, &one).unwrap();
+    l.claim(who, &one).unwrap();
+    assert_eq!(l.pool_report(key).unwrap().used(), 2);
+    l.release_units(who, key, 1);
+    assert_eq!(l.pool_report(key).unwrap().used(), 1);
+    // the last unit drops the row, so the claims table holds nothing for the pair
+    l.release_units(who, key, 1);
+    assert_eq!(l.pool_report(key).unwrap().used(), 0);
+    // more than held, and a consumer that holds nothing: nothing to do
+    l.release_units(who, key, 5);
+    l.release_units(OwnerId(9), key, 1);
+    assert_eq!(l.pool_report(key).unwrap().used(), 0);
+}
