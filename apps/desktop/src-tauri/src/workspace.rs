@@ -14,6 +14,7 @@ mod gzip;
 mod location;
 mod mount;
 mod persist;
+mod quit;
 mod resume;
 mod save;
 mod save_as;
@@ -24,6 +25,7 @@ mod working;
 mod working_card;
 mod written;
 pub(crate) use commands::*;
+pub(crate) use quit::*;
 
 #[cfg(test)]
 mod tests;

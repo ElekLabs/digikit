@@ -734,6 +734,18 @@ fn main() {
         .menu(workspace_menu::build)
         .on_menu_event(workspace_menu::dispatch);
     let app = builder
+        // the frame's close button (Windows and Linux; the red button on macOS): the page decides (workspace/quit.rs)
+        .on_window_event(|window, event| {
+            use tauri::Manager;
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
+                && !window
+                    .state::<workspace::Quit>()
+                    .allows(window.app_handle())
+            {
+                api.prevent_close();
+            }
+        })
         .manage(symbols::catalog::CatalogFrame::default())
         .register_uri_scheme_protocol(symbols::catalog::SCHEME, |context, request| {
             use tauri::Manager;
@@ -746,6 +758,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(workspace::Mounts::default())
         .manage(workspace::Tracked::default())
+        .manage(workspace::Quit::default())
         .manage(dsp_fixture::Fixtures::default())
         .manage(
             dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
@@ -787,6 +800,8 @@ fn main() {
             workspace::workspace_copy_dsp_report,
             workspace::workspace_read_working,
             workspace::workspace_discard_working,
+            workspace::workspace_quit_ack,
+            workspace::workspace_quit,
             workspace::workspace_preserve,
             workspace::workspace_slot_root,
             workspace::workspace_create_unsaved,
@@ -891,6 +906,16 @@ fn main() {
     // The window closed: let the controller end the session (`quit`: the module store is mirrored once more and the card's changes
     // are exported to the +Drive folder) before the process goes. Without it the controller thread is cut off mid-export.
     app.run(move |app, event| {
+        // Cmd+Q on macOS: a quit with no code of ours. The page decides; app.exit(0) after its answer comes back here with a code.
+        if let tauri::RunEvent::ExitRequested {
+            api, code: None, ..
+        } = &event
+        {
+            use tauri::Manager;
+            if !app.state::<workspace::Quit>().allows(app) {
+                api.prevent_exit();
+            }
+        }
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
             // the unsaved workspace keeps its card for the next start, before the controller ends
