@@ -1,0 +1,140 @@
+# Digikit design system
+
+Status: agreed 2026-12-04; phase R (renames and moves) in progress.
+
+## 1. Goal
+
+A digikit design system for module UI on the device and in the apps.
+
+- One glyph set, authored in TypeScript (`.glyph.mjs`, previewed live). It is generated into the SDK as C and into the apps as JSON.
+- SDK UI components with two styles. The stock style is the firmware's own components, the default look of each device. The digikit style is drawn with our glyphs and looks the same on every device.
+- Our own machines and FX default to the digikit glyphs for their parameters, with overrides.
+
+## 2. Vocabulary
+
+| Term | Meaning |
+| --- | --- |
+| glyph | 1-bit artwork from the set. Kinds: static, value, states. |
+| row template | The stock parameter row a param borrows (`DK_ROW_*`; formerly `DK_GLYPH_*`, kept as deprecated aliases). |
+| component | An SDK UI element with a device-neutral API. |
+| stock style | A component drawn by the firmware's own code. |
+| digikit style | A component drawn with our glyphs. |
+| overlay | A module's own `glyphs/` folder. |
+
+## 3. Layout
+
+| Path | Owner of |
+| --- | --- |
+| `sdk/design/` | The design system root. Screen geometry comes from `devices/*.toml` `[screen]` (added later). |
+| `sdk/design/design.toml` | `default_set`: the one place that picks the set. |
+| `sdk/design/tokens.toml` | Size classes and margins, shared by every set. |
+| `sdk/design/catalogue.toml` | The glyph ids every set provides (the contract), shared. |
+| `sdk/design/sets/<name>/set.toml`, `STYLE.md` | A set's name, title and description, and its drawing rules. |
+| `sdk/design/sets/<name>/glyphs/<family>/<name>.glyph.mjs` | The set's glyphs, in families by concept (below). |
+| `sdk/design/sets/<name>/fonts/` | Digits now; a letter font later. Font ids are `fonts/<name>`. |
+| `sdk/design/project.json` | Its own Nx project, so a change there selects no device tests. |
+| `packages/dkglyph` | The tool: `check`, `sheet`, `json`, `dev`; later export to C and the TS `<Glyph>` component. |
+| `sdk/include/dk/ui/<component>.h` | One header per component, device-neutral API. Replaces `widgets.h` in phase 3. |
+| `runtime/platform/ui/src/stock/<component>.c` | Stock implementation of a component. |
+| `runtime/platform/ui/src/digikit/<component>.c` | Digikit implementation of a component. |
+| `ports/fw/ui.toml` | Firmware declarations for stock components. Per-device differences live in `devices/*.toml` `[ui]` and `[capabilities]`; code branches on capabilities, never on a device name. |
+
+Nothing derived from firmware is copied: the stock style calls the firmware at run time.
+
+Glyph families:
+
+| Family | Glyphs |
+| --- | --- |
+| widget | knob, knob-bipolar, fader, pan, tune, bar, steps, switch, check, led (the row-template defaults) |
+| toggle | latch, link, lock, mute, solo |
+| status | busy, progress, health, load |
+| kind | machine, effect, service, tool |
+| media | card, usb |
+| nav | back, enter |
+| menu | edit, settings, track, log, bootscreen |
+| pitch | detune, bend, slide, sub |
+| tone | bright, drive, fold, pd, fm |
+| voice | accent, pluck |
+| unchanged | env, filter, fx (gains, mix), lfo, mod, play, transport, wave |
+
+## 4. Glyph resolution
+
+There is no `extends`. A module's `glyphs/` folder overlays the default set by id.
+
+Order: the param's declared glyph id, then the module overlay, then the default set (`default_set` in `sdk/design/design.toml`).
+
+- A selectable set must cover the catalogue. There is no fallback between sets.
+- An override keeps the size class and kind of the glyph it replaces. `glyphs check` enforces this.
+- A param with no glyph falls back by row template:
+
+| Row template | Fallback glyph |
+| --- | --- |
+| encoder | widget/knob |
+| fader | widget/fader |
+| pan | widget/pan |
+| onoff | widget/switch |
+| tune | widget/tune |
+| play | play/mode |
+
+- `module:check` suggests glyphs from tags. The device never matches by name.
+
+## 5. Parameter glyph record (phase 2)
+
+A new builder call (machines and FX) names a glyph id. patchkit lowers it into a separate record joined to the param (precedent: `dk_desc_param_latched`), so the 80-byte PARAM record is unchanged.
+
+patchkit resolves ids at pack time and embeds the frames, deduplicated through `valueMap`. This bumps the contract.
+
+## 6. Components (phase 3)
+
+Stock style wraps the firmware components that finding 187 verified on DT2 1.17, DN2 1.12 and ST 1.42:
+
+- confirm, multichoice, message, popup, progress, text window, name view, lists, toast, scrollbar, draw primitives.
+- Large confirm (DT2, ST) and blocker (DT2) sit behind `[capabilities]`.
+- ST's vertical menu has its own implementation.
+
+The knob cell grid, page dots and FX page tab are paint code inside the stock parameter page, not components. The SDK reproduces their geometry from primitives (stock style) or with glyphs (digikit style).
+
+Canvas gains `blit` and `glyph`. `dk_page_canvas_v1` and `dk_canvas` converge into one `dk_canvas`.
+
+Device components: title bar, selection row, page dots, scrollbar, value bar, progress, toast/hint, knob-page cell.
+
+Param metadata: units and enum labels, paired with states glyphs.
+
+## 7. Lifetimes
+
+- Views own their components. A component made in a view is registered with it and released when the view closes. Modules never free UI objects.
+- Release means close, then let the firmware sweep run detach and release the `shared_ptr` (finding 187).
+- A wrapper reads the control-block shape (`make_shared` or `_Sp_counted_ptr`) per instance, never per class.
+- No push, pop or close from a destructor or a detach callback.
+- Pop-top skips detach, so wrappers close or remove by pointer.
+- Short-lived handles use `DK_AUTO(type)` (gcc cleanup attribute).
+
+## 8. Tests
+
+| Level | Test | Proves |
+| --- | --- | --- |
+| unit | `packages/dkglyph` | Overlay resolution, override rule, export. |
+| unit (`sdk:test-host`) | Host build | Generated headers compile; drawing stays in bounds. |
+| unit (`runtime/platform/ui/host`) | Fake firmware | Stock wrapper calls, lifetime order, both control-block shapes. |
+| integration | patchkit | Glyph record round trip. |
+| e2e | `ui-demo` fixture extended into a component gallery | Components on dt2, dn2 and st, `dsp: 'zero'`. |
+
+- Module device results replay from the cache when their built bytes do not change.
+- Renames are proven by identical pack bytes, the moved-lines check and the test ledger.
+- Open: whether a machine page can be drawn with `dsp: 'zero'`.
+
+## 9. Phases
+
+| Phase | Scope |
+| --- | --- |
+| R (this phase) | Renames and moves: `sdk/glyphs/digikit` to `sdk/design`; glyph families by concept; `DK_GLYPH_*` to `DK_ROW_*` with deprecated aliases; docs and skills updated. No behaviour change. |
+| 1 | Overlays, C and JSON export, `<Glyph>` component, gallery knob-page mock. Missing glyphs: filter/cutoff, env/amount, wave/select, voice/pick or tone/colour (per review), pitch/ratio, mod/direction, fx/density, media/sample; module icons. |
+| 2 | Param glyph record and packing, units, enum labels. |
+| 3 | Canvas blit; components (stock and digikit); `widgets.h` generated and split; migrations of track-manager and menu. |
+| 4 | Spike: glyphs on stock knob rows (static evidence first). |
+
+## 10. Open items
+
+- `native_page/dots.rs` draws page dots unlike any stock caller (finding 187). Separate fix.
+- ST on/off and play rows are unconfirmed.
+- Row-to-glyph painters on all devices.
