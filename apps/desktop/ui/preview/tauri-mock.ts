@@ -109,7 +109,7 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
     case 'imported_scan':
       return [] as T;
     case 'app_edition':
-      return { listsRepoModules: false } as T;
+      return { listsRepoModules: true } as T;
     case 'dkprof_wasm':
       return (await (await fetch(dkprofUrl)).arrayBuffer()) as T;
     case 'sample_wasm':

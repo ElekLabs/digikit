@@ -58,7 +58,7 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
 5. **Text pass and screenshots.** Delivered.
    - The remaining text is rewritten per the "Words and icons" rules.
    - Preview interaction tests (`apps/desktop/ui/tests/preview/`, level integration, target `@digi/desktop:test-host-integration`): the menus' keys and focus return, one shortcut press doing one thing, screen focus, the dock's split, pickers and resize across a reload, and the close question on the fake host.
-   - `tools/devtools/ui_shots.mjs` follows the new layout and has scenes for the title bar menus, the split dock, screen focus, Settings › Layout and the New Workspace dialog. The README images are regenerated except the Transfer one (see the follow-ups).
+   - `tools/devtools/ui_shots.mjs` follows the new layout and has scenes for the title bar menus, the split dock, screen focus, Settings › Layout and the New Workspace dialog. The README images are regenerated.
 
 ## Decisions
 
@@ -81,7 +81,8 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
 - Live "Edited" tracking: the dot and header follow real card changes, not only a rename.
 - Native Open Recent on macOS.
 - Only the Tauri host implements `revealFirmware`.
-- The preview's Transfer page lists an empty library (Machines "None."), so the `modules-*` scenes that tick library rows, `workbench-card-roundtrip` and `readme-transfer` fail or draw an empty list; `docs/images/workbench-transfer*.png` are the older pictures until this is fixed. The samples scenes miss the storage bar.
+- Scenes that still fail (they also fail on main): `workbench-card-roundtrip` (the installed module is missing from the device listing: the preview has no compiler, so installing a manifest-listed module builds nothing), `modules-device-deps` (the installed shot services are missing from the destination tooltip) and `run-stock-remote` (the stock device never displays its screenshot: the preview emulator boots stock firmware without finishing). The preview now lists the library from manifests made from the pack fixtures and reports the developer edition, so `transfer-live`, `transfer-live-ticked` and the samples scenes pass.
+- In the preview's Transfer page the device pane is narrower than its container (the right column stops near 60% of the width).
 - The preview has no Emulator row in the Target menu (its workspace has no emulator section); a scene returns to the emulator through `window.__sim.selectTarget`.
 - The stock-firmware scene (`run-stock-remote`) never leaves "Identifying the device…": the preview emulator boots stock firmware without finishing.
 - `workspace.ts` is still about 815 lines: split it by behaviour.

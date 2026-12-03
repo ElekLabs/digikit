@@ -11,7 +11,7 @@ interface Pack {
 }
 
 interface SiteIndex {
-  modules: { id: string; version: string; devices: Record<string, Pack> }[];
+  modules: { id: string; version: string; kind: string; devices: Record<string, Pack> }[];
   services?: Record<string, Pack[]>;
   ports?: Record<string, Pack[]>;
 }
@@ -39,8 +39,17 @@ export function createPreviewLibrary() {
   const bytes = new Map<string, Promise<ArrayBuffer>>();
 
   const library = {
+    // the library lists a repository module from its manifest; a preview module has only its fixture, so the manifest is made from that
     async manifests() {
-      return [];
+      return index.modules.map((m) => ({
+        id: m.id,
+        version: m.version,
+        type: m.kind === 'machines' ? 'machine' : m.kind === 'fx' ? 'fx' : 'raw',
+        ports: Object.keys(m.devices).map((d) => `${d}-preview`),
+        needs: [],
+        requires: [],
+        runtime: true,
+      }));
     },
     async package(id) {
       throw new Error(`The preview has no module folder for ${id}`);
