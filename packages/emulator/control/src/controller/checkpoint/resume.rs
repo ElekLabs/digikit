@@ -12,6 +12,9 @@ use super::{RESUME_KEY, resume_token};
 use serde_json::{Value, json};
 use std::path::Path;
 
+mod import;
+pub(in crate::controller) use import::{ImportPair, pair_token};
+
 /// The marker file of a checkpoint entry.
 pub(in crate::controller) const MARKER: &str = "checkpoint.json";
 const SNAPSHOT: &str = "digi-audio-m5.snap";
@@ -65,8 +68,16 @@ pub(in crate::controller) fn plan_resume(
     start: &str,
     unusable: bool,
     (main, core): (&str, &str),
+    import: Option<&ImportPair>,
     key: impl Fn() -> Result<String, String>,
 ) -> Result<ResumeLoad, String> {
+    // An offered pair goes into the store first (it writes the card's token), then the load goes on as a normal checkpoint hit.
+    // A refusal boots cold with its reason.
+    let admitted = match import.filter(|_| start != "cold") {
+        Some(pair) => Some(pair.admit(root, card, (main, core), &key)),
+        None => None,
+    };
+    let refused = admitted.and_then(Result::err);
     let token = card.and_then(resume_token);
     // a key with the card's token holds its checkpoint or nothing: another pair there is no checkpoint, and is not restored
     let restores = |stem: &str| {
@@ -101,7 +112,7 @@ pub(in crate::controller) fn plan_resume(
     } else {
         "ready"
     });
-    let reason = reason.or_else(|| match (hit, &token) {
+    let reason = refused.or(reason).or_else(|| match (hit, &token) {
         (false, None) if start == "cold" => Some("cold"),
         (false, None) => Some("no-token"),
         _ => None,
@@ -111,6 +122,7 @@ pub(in crate::controller) fn plan_resume(
         hit,
         report: json!({
             "hit": hit, "kind": kind, "token": token, "reason": reason,
+            "imported": admitted.is_some_and(|a| a.is_ok()),
             "main": main, "core": core,
         }),
     })

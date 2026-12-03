@@ -18,7 +18,7 @@ use super::*;
 mod resume;
 pub(super) use crate::cards::RESUME_KEY;
 #[cfg_attr(not(feature = "sharc"), allow(unused_imports))]
-pub(super) use resume::{MARKER, marker_bytes, plan_resume};
+pub(super) use resume::{ImportPair, MARKER, marker_bytes, pair_token, plan_resume};
 /// The token a card names its checkpoint by (`resume.key` next to the image), when it has one.
 pub(super) fn resume_token(card: &Path) -> Option<String> {
     let text = std::fs::read_to_string(card.with_file_name(RESUME_KEY)).ok()?;
@@ -227,7 +227,6 @@ impl Actor {
     /// The pair at this instant: state, card overlay, identity files, publish.
     #[cfg(feature = "sharc")]
     fn checkpoint_save(&mut self, waited_instructions: u64) -> RpcResult {
-        use sha2::{Digest, Sha256};
         let started = Instant::now();
         let loaded = self.loaded.as_ref().ok_or_else(RpcError::no_firmware)?;
         let image = loaded.card.clone().ok_or_else(RpcError::no_firmware)?;
@@ -277,21 +276,15 @@ impl Actor {
             if marker.is_file() {
                 write_whole(&marker, b"used").map_err(|e| io(&marker, e))?;
             }
-            let token = format!(
-                "{:x}",
-                Sha256::new()
-                    .chain_update(&cf)
-                    .chain_update(&dsp)
-                    .finalize()
-            );
+            let token = pair_token(&cf, &dsp);
             let path = image.with_file_name(RESUME_KEY);
-            write_whole(&path, token[..32].as_bytes()).map_err(|e| io(&path, e))?;
+            write_whole(&path, token.as_bytes()).map_err(|e| io(&path, e))?;
             // what a later load reads to tell this entry from a ready pair, and to say why it missed
             let main = &pair.main_sha;
             let core = sharc_core_identity(&loaded_base);
             let at = tmp.join(MARKER);
-            std::fs::write(&at, marker_bytes(&token[..32], main, &core)).map_err(|e| io(&at, e))?;
-            Ok::<_, RpcError>(token[..32].to_string())
+            std::fs::write(&at, marker_bytes(&token, main, &core)).map_err(|e| io(&at, e))?;
+            Ok::<_, RpcError>(token)
         })();
         let token = match identity_files {
             Ok(token) => token,
