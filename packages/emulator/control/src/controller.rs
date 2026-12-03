@@ -45,799 +45,74 @@ use crate::{
     snapshot_store::{BootClaim, BootWait, SNAPSHOT_FORMAT, SnapshotStore, claim_boot_for},
 };
 
+//@mods
+mod audio_inputs;
+mod boot_reset;
 mod busy;
+mod byte_params;
+mod card_identity;
+mod card_image;
+mod card_job;
 mod checkpoint;
+mod command;
+mod config;
+mod dev_reload;
+mod device_folders;
+mod firmware_load;
+mod flash_boot;
+mod handle;
+mod initial_buttons;
+mod job;
+mod load_offers;
+mod loaded;
+mod mode;
+mod overlay;
+mod pacing;
+mod pair_dir;
+mod pair_key;
+mod patch_job;
+mod profile;
+mod runtime_access;
+mod runtime_figures;
+mod runtime_report;
+mod scenario_run;
+mod schedule;
 
-pub const MAX_SYX: usize = 32 * 1024 * 1024;
-/// Guest instructions NO is held when the controller closes the boot modal.
-const NO_HOLD: u64 = 2_000_000;
-/// How far a paced runtime may lag the wall clock before its stretch starts again, in seconds.
-const PACE_SLACK_S: f64 = 0.05;
-
-/// Pacing of a free-running runtime without audio: after `wall_s` seconds of wall clock a runtime that executed `executed` instructions
-/// (`None`: its count went back) is ahead of the clock (`Some(true)`: wait), on time or a little behind (`Some(false)`: step), or
-/// lagging by more than the slack (`None`: start the stretch again).
-fn pace_ahead(wall_s: f64, executed: Option<u64>, ips: u64) -> Option<bool> {
-    let seconds = executed? as f64 / ips as f64;
-    if seconds + PACE_SLACK_S < wall_s {
-        None
-    } else {
-        Some(seconds > wall_s)
-    }
-}
-
-/// Most guest instructions a cold boot may take before it is called stuck.
-const BOOT_LIMIT: u64 = 3_000_000_000;
-
-type InitialButtons = Vec<(u8, bool)>;
-
-fn parse_initial_buttons(value: Option<&Value>) -> Result<Option<InitialButtons>, RpcError> {
-    let Some(value) = value else { return Ok(None) };
-    let values = value
-        .as_array()
-        .ok_or_else(|| RpcError::bad_params("initial_buttons must be an array"))?;
-    if values.len() > 32 {
-        return Err(RpcError::bad_params(
-            "initial_buttons exceeds 32 transitions",
-        ));
-    }
-    values
-        .iter()
-        .map(|value| {
-            let code = value
-                .get("code")
-                .and_then(Value::as_u64)
-                .and_then(|n| u8::try_from(n).ok())
-                .ok_or_else(|| {
-                    RpcError::bad_params("initial_buttons code must be a logical u8 button")
-                })?;
-            let down = value
-                .get("down")
-                .and_then(Value::as_bool)
-                .ok_or_else(|| RpcError::bad_params("initial_buttons down must be boolean"))?;
-            Ok((code, down))
-        })
-        .collect::<Result<Vec<_>, _>>()
-        .map(Some)
-}
-
-fn validate_initial_buttons(
-    panel: &plusdrive_format::device_profile::PanelProfile,
-    buttons: &[(u8, bool)],
-) -> Result<(), RpcError> {
-    let mut held = [0u8; 16];
-    for &(code, down) in buttons {
-        let (channel, bit) = panel
-            .button(code)
-            .ok_or_else(|| RpcError::bad_params("unknown initial logical button"))?;
-        let mask = &mut held[channel as usize];
-        let was_down = *mask & (1 << bit) != 0;
-        if was_down == down {
-            return Err(RpcError::bad_params(
-                "initial_buttons must be transitions from the initial released state",
-            ));
-        }
-        if down {
-            *mask |= 1 << bit;
-        } else {
-            *mask &= !(1 << bit);
-        }
-    }
-    Ok(())
-}
-
-struct FileBacking {
-    file: Mutex<File>,
-    len: u64,
-    error: Arc<Mutex<Option<String>>>,
-}
-impl RandomAccessRead for FileBacking {
-    fn len(&self) -> u64 {
-        self.len
-    }
-    fn read_at(&self, offset: u64, destination: &mut [u8]) -> usize {
-        let mut file = match self.file.lock() {
-            Ok(file) => file,
-            Err(_) => return 0,
-        };
-        if let Err(error) = file
-            .seek(SeekFrom::Start(offset))
-            .and_then(|_| file.read_exact(destination))
-        {
-            *self.error.lock().expect("backing error mutex") = Some(error.to_string());
-            return 0;
-        }
-        destination.len()
-    }
-}
-type ReadError = Arc<Mutex<Option<String>>>;
-
-fn card(path: PathBuf) -> Result<(Card, ReadError), String> {
-    let metadata = std::fs::metadata(&path).map_err(|e| format!("card image: {e}"))?;
-    if !metadata.is_file() || metadata.len() % 512 != 0 {
-        return Err("card image must be a regular 512-byte aligned file".into());
-    }
-    let identity = CardIdentity::from_env()?;
-    let blocks = u32::try_from(metadata.len() / 512).map_err(|_| "card image is too large")?;
-    if blocks > identity.blocks() {
-        return Err(format!(
-            "card image has {blocks:#x} sectors, more than the {} identity's {:#x}",
-            identity.name(),
-            identity.blocks()
-        ));
-    }
-    let error = Arc::new(Mutex::new(None));
-    let backing = FileBacking {
-        file: Mutex::new(File::open(&path).map_err(|e| format!("card image: {e}"))?),
-        len: metadata.len(),
-        error: error.clone(),
-    };
-    let mut card = Card::with_backing(identity, Some(Box::new(backing)))
-        .map_err(|e| format!("card: {e:?}"))?;
-    apply_saved_overlay(&mut card, &path);
-    Ok((card, error))
-}
-
-/// Where a card image keeps the firmware's writes between sessions.
-pub fn overlay_path(image: &Path) -> PathBuf {
-    image.with_file_name("overlay.bin")
-}
-
-/// Whether `card` took a saved overlay (`apply_saved_overlay`) when it was built and comes from a synced card folder: a card an earlier
-/// boot used. The DT2 does not run its filesystem check again on such a card (docs/findings/37-boot-load.md), so the strict readiness
-/// contract (`main-panel-fs-check-v1`) can never complete and the boot gets the relaxed one, as after a soft reset. A fresh card has no
-/// writes and stays strict. Only a synced folder writes `overlay.bin` at quit; a test card has overlay data too, but its firmware has
-/// not run the check yet, so it stays strict (tests that want the relaxed check ask for it).
-fn saved_overlay_applied(card: Option<&Card>, synced: bool) -> bool {
-    synced && card.is_some_and(|c| c.overlay_len() > 0)
-}
-
-/// Rename the saved overlay of `image` to `overlay.bin.set-aside-<ms since the epoch>` beside it; its new path, or `None` when
-/// there is none. The card key hashes the overlay file, so the next load keys as a card without one.
-fn set_aside_overlay(image: &Path) -> std::io::Result<Option<PathBuf>> {
-    let path = overlay_path(image);
-    if !path.is_file() {
-        return Ok(None);
-    }
-    let ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis());
-    let aside = path.with_file_name(format!("overlay.bin.set-aside-{ms}"));
-    std::fs::rename(&path, &aside)?;
-    Ok(Some(aside))
-}
-
-/// Put the writes a synced session saved next to `image` (`overlay.bin`) back on a fresh card. A damaged or
-/// foreign file is ignored with a message. A ready snapshot restored afterwards brings its own overlay.
-fn apply_saved_overlay(card: &mut Card, image: &Path) {
-    let path = overlay_path(image);
-    let Ok(bytes) = std::fs::read(&path) else {
-        return;
-    };
-    let result = plusdrive_format::parse_overlay(&bytes)
-        .map_err(|e| e.to_string())
-        .and_then(|sectors| apply_overlay_sectors(card, &sectors));
-    if let Err(error) = result {
-        eprintln!("card: ignoring {}: {error}", path.display());
-    }
-}
-
-/// Lay sectors the guest wrote over a fresh card.
-fn apply_overlay_sectors(
-    card: &mut Card,
-    sectors: &[emmc_card::CardOverlaySector],
-) -> Result<(), String> {
-    let state = emmc_card::CardCheckpoint {
-        blocks: card.blocks(),
-        rca: card.rca(),
-        selected: card.selected(),
-        overlay: Default::default(),
-    };
-    card.restore_checkpoint_sectors(&state, sectors)
-        .map_err(|e| format!("{e:?}"))
-}
-
-/// A digest of an overlay, for the key of a cached cold boot that started from it.
+use audio_inputs::*;
+use boot_reset::*;
+use byte_params::*;
+pub use card_identity::card_identity;
+use card_identity::*;
+use card_image::*;
+use card_job::*;
+pub use command::{Command, JsonReply, Reply, RpcReply};
+pub use config::{AudioResolver, CardSource, Config};
+use dev_reload::*;
+use device_folders::*;
+pub use firmware_load::MAX_SYX;
+use flash_boot::*;
+pub use handle::{Handle, spawn};
+use initial_buttons::*;
+use job::*;
+use load_offers::*;
+use loaded::*;
+pub use mode::Mode;
+pub use overlay::overlay_path;
+use overlay::*;
+use pacing::*;
+use pair_dir::*;
 #[cfg(feature = "sharc")]
-fn overlay_digest(sectors: &[emmc_card::CardOverlaySector]) -> Vec<u8> {
-    use sha2::{Digest, Sha256};
-    let mut hash = Sha256::new();
-    for s in sectors {
-        hash.update(s.sector.to_le_bytes());
-        hash.update(&s.written);
-        hash.update(&s.data);
-    }
-    hash.finalize().to_vec()
-}
-
-fn card_for(image: Option<PathBuf>) -> Result<(Option<Card>, Option<ReadError>), String> {
-    match image {
-        Some(path) => card(path).map(|(card, error)| (Some(card), Some(error))),
-        None => Ok((None, None)),
-    }
-}
-
-fn runtime_from(
-    bytes: &[u8],
-    image: Option<PathBuf>,
-    audio: Option<&AudioOptions>,
-    host_playback: bool,
-    synced: bool,
-) -> Result<(Runtime, Option<ReadError>), String> {
-    let (card, error) = card_for(image)?;
-    let used_card = saved_overlay_applied(card.as_ref(), synced);
-    let mut runtime = Runtime::with_host_playback(bytes, card, audio, host_playback)?;
-    if used_card {
-        runtime.relax_fs_check();
-    }
-    Ok((runtime, error))
-}
-
-pub type Reply = mpsc::Sender<Result<Snapshot, String>>;
-pub type JsonReply = mpsc::Sender<Result<Value, String>>;
-pub type RpcReply = mpsc::Sender<RpcResult>;
-
-/// What a host sends the controller. The first group is the desktop app's
-/// webview protocol (session-checked, one `Snapshot` per answer); `Rpc` is the
-/// control protocol.
-pub enum Command {
-    Diagnostics {
-        session: u64,
-        reply: JsonReply,
-    },
-    AudioStatus {
-        session: u64,
-        reply: JsonReply,
-    },
-    Startup {
-        reply: Reply,
-    },
-    Load {
-        session: u64,
-        bytes: Vec<u8>,
-        card: Option<PathBuf>,
-        reply: Reply,
-    },
-    Restart {
-        session: u64,
-        next_session: u64,
-        reply: Reply,
-    },
-    Step {
-        session: u64,
-        budget: u32,
-        reply: Reply,
-    },
-    Button {
-        session: u64,
-        code: u8,
-        down: bool,
-        reply: Reply,
-    },
-    Turn {
-        session: u64,
-        encoder: u8,
-        detents: i32,
-        reply: Reply,
-    },
-    Tap {
-        session: u64,
-        code: u8,
-        hold: u32,
-        reply: Reply,
-    },
-    Stop {
-        session: u64,
-        reply: Reply,
-    },
-    Rpc {
-        method: String,
-        params: Value,
-        reply: RpcReply,
-    },
-}
-
-/// Who advances the guest.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    /// The webview pump's `emu_step` (desktop scenario runs).
-    Ui,
-    /// Nobody; `emu_step` returns the status without stepping.
-    Paused,
-    /// The controller, chunk after chunk, whenever it is idle, waiting while
-    /// the output audio queue is at its target (the desktop default).
-    Free,
-}
-
-impl Mode {
-    pub fn name(self) -> &'static str {
-        match self {
-            Mode::Ui => "ui",
-            Mode::Paused => "paused",
-            Mode::Free => "free",
-        }
-    }
-    pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "ui" => Some(Mode::Ui),
-            "paused" => Some(Mode::Paused),
-            "free" => Some(Mode::Free),
-            _ => None,
-        }
-    }
-}
-
-/// A scenario to run in the `Step` path (the desktop `--scenario` mode); the
-/// controller raises `scenario.done` when it ends.
-pub struct ScenarioSetup {
-    pub scenario: Scenario,
-}
-
-pub fn load_scenario(spec: &str) -> Result<Scenario, String> {
-    if Path::new(spec).is_file() {
-        let text = std::fs::read_to_string(spec).map_err(|e| format!("scenario file: {e}"))?;
-        let value: Value =
-            serde_json::from_str(&text).map_err(|e| format!("scenario file: {e}"))?;
-        let found = scenario::find_scenario(&value)
-            .ok_or("scenario file has no scenario (need \"scenarios\" or a scenario object)")?;
-        scenario::parse_scenario(found)
-    } else {
-        scenario::parse_scenarios(scenario::DEFAULT_SCENARIOS)?
-            .into_iter()
-            .find(|candidate| candidate.name == spec)
-            .ok_or_else(|| format!("unknown scenario: {spec}"))
-    }
-}
-
-/// The audio inputs for the firmware with the given base SHA-256 (hex), or why there are none.
-pub type AudioResolver = Arc<dyn Fn(&str) -> Result<AudioOptions, String> + Send + Sync>;
-
-pub struct Config {
-    pub audio: Option<AudioOptions>,
-    /// The desktop analyzer source, when the host supplies one.
-    pub pcm_source: Option<Arc<PcmSource>>,
-    /// The ready inputs (DSP image, DSP state, ColdFire snapshot) of other devices than `audio`'s, for a build with
-    /// the second generated core: a firmware loaded for one of them boots coupled (audio, DSP, restart) instead of
-    /// ColdFire only. Matched by the firmware the inputs were made for (`SOURCE.json`, else `expected_syx`).
-    pub audio_alt: Vec<AudioOptions>,
-    /// Resolves the audio inputs per firmware load from the base firmware's SHA-256 (the desktop app, from the device profile).
-    /// An `Err` is reported as an `audio.unavailable` event and the load runs ColdFire only. None: `audio` and `audio_alt` apply.
-    pub audio_resolver: Option<AudioResolver>,
-    pub scenario: Option<ScenarioSetup>,
-    pub mode: Mode,
-    /// The run directory. Patched-firmware snapshots are cached in `Config::snapshot_dir`, else `<run_dir>/patched`, or in `DIGI_SNAPSHOT_DIR` when it is set
-    /// (a store that many run dirs share: its entries are named by their content key).
-    pub run_dir: PathBuf,
-    /// An explicit snapshot store; it takes precedence over `DIGI_SNAPSHOT_DIR` and `<run_dir>/patched`. A host that gives
-    /// identical cards a shared boot cache sets it, instead of the process environment.
-    pub snapshot_dir: Option<PathBuf>,
-    pub events: Events,
-    /// Called on the controller thread when `quit` arrives, after the reply.
-    pub on_quit: Option<Box<dyn Fn() + Send>>,
-    /// Free running without a DSP audio session (a ColdFire-only runtime, as a DT2 opened in a session that has the DN2's audio inputs)
-    /// waits for the wall clock: one emulated second per second. Without it such a runtime runs as fast as the CPU allows (about 20 times
-    /// real time), and a mouse click on the faceplate lasts seconds of emulated time: the firmware sees a long press, so SETTINGS opens
-    /// nothing. The desktop app sets it; the daemon and the tests keep the full speed.
-    pub pace_free: bool,
-    /// The host plays live audio (the desktop app; the daemon and the tests do not). A runtime built from `AudioOptions` follows
-    /// `AudioOptions::playback` (the desktop sets both from `--no-audio`); a runtime built without options, a device with no
-    /// SHARC+ profile, follows this, so every device's player (SHARC or peer CPU) has the one setting.
-    pub playback: bool,
-    /// The +Drive folder the startup card (`firmware.load`'s `card`) was built from: `card.export` writes
-    /// there, and with `sync` a quit does so too.
-    pub card_folder: Option<CardSource>,
-    /// The folder the module store is mirrored to for the first load of the session (`--mirror-dir`); with `device_folders` it is only
-    /// the default for the first device: a load of another device uses that device's folder. None: the device's own folder.
-    pub mirror_dir: Option<PathBuf>,
-    /// One folder per device (`plus_drive/<device>/` or the user's choice): the module store is mirrored to it, and the card of a load
-    /// without a `card` is built from it (`devicefolders.rs`). None: only `mirror_dir`, if given.
-    pub device_folders: Option<DeviceFoldersConfig>,
-    /// The repository root that `firmware.load {runtime: true}` reads the module library and device files from
-    /// (default: `$DIGI_REPO_ROOT`, else the working directory's repository; see `runtime_patch::find_root`).
-    pub repo_root: Option<PathBuf>,
-    /// The DSP choice the launcher asked for (`--no-dsp`, `--dsp-on`); the loads that do not name one use it (`firmware.load {dsp}`),
-    /// None meaning on. On: coupled DSP audio when its inputs are set, a peer CPU that runs its program. Off: no DSP session, and the
-    /// mailbox responder for a peer CPU. A webview reads it as `status.dsp_flag` and adopts it instead of its own saved choice.
-    pub dsp: Option<bool>,
-    /// Where runtime patching caches patched images (default `<repo root>/out/runtime-cache`); the desktop app uses its state directory.
-    pub runtime_cache_dir: Option<PathBuf>,
-    /// Where +Drive exports and mirror backups go when the request names none. `$DIGI_PLUSDRIVE_OUT` still wins;
-    /// None: `out/plusdrive`.
-    pub plusdrive_out_dir: Option<PathBuf>,
-}
-
-/// A +Drive folder and what to do with the firmware's changes to its card.
-#[derive(Clone, Debug)]
-pub struct CardSource {
-    pub dir: PathBuf,
-    /// Export the changes to `dir` when the session ends.
-    pub sync: bool,
-    /// Where exports and backups go (default `$DIGI_PLUSDRIVE_OUT` or `out/plusdrive`).
-    pub out: Option<PathBuf>,
-}
-
-impl Config {
-    pub fn new(audio: Option<AudioOptions>) -> Self {
-        Self {
-            audio,
-            pcm_source: None,
-            audio_alt: Vec::new(),
-            audio_resolver: None,
-            scenario: None,
-            mode: Mode::Ui,
-            run_dir: PathBuf::from("out/native/run"),
-            snapshot_dir: None,
-            events: Events::default(),
-            on_quit: None,
-            playback: false,
-            pace_free: false,
-            card_folder: None,
-            mirror_dir: None,
-            device_folders: None,
-            repo_root: None,
-            dsp: None,
-            runtime_cache_dir: None,
-            plusdrive_out_dir: None,
-        }
-    }
-}
-
-/// A cloneable way to talk to a running controller.
-#[derive(Clone)]
-pub struct Handle {
-    sender: mpsc::Sender<Command>,
-    events: Events,
-    /// Set by the controller while a job (a step run, a card or a patched boot) is running.
-    working: Arc<AtomicBool>,
-}
-
-impl Handle {
-    pub fn sender(&self) -> &mpsc::Sender<Command> {
-        &self.sender
-    }
-    pub fn events(&self) -> &Events {
-        &self.events
-    }
-    /// Whether a job is running now. A long job asks nothing of its clients, so this counts as activity for `--idle-exit`.
-    pub fn working(&self) -> bool {
-        self.working.load(Ordering::Relaxed)
-    }
-    /// Run one protocol method and wait for its result. A job method
-    /// (`step`, `run_until`, a cold-boot `firmware.load`) answers when it ends.
-    pub fn call(&self, method: &str, params: Value) -> RpcResult {
-        self.call_within(method, params, None)
-    }
-
-    /// `call`, giving up after `limit` of wall time with a `TIMEOUT` error. The method keeps running in the controller: a caller that
-    /// gives up on a job method cancels it (`job.cancel`).
-    pub fn call_within(&self, method: &str, params: Value, limit: Option<Duration>) -> RpcResult {
-        let (reply, response) = mpsc::channel();
-        self.sender
-            .send(Command::Rpc {
-                method: method.to_string(),
-                params,
-                reply,
-            })
-            .map_err(|_| RpcError::io("emulator controller stopped"))?;
-        let dropped = || RpcError::io("emulator controller dropped the reply");
-        match limit {
-            None => response.recv().map_err(|_| dropped())?,
-            Some(limit) => match response.recv_timeout(limit) {
-                Ok(result) => result,
-                Err(mpsc::RecvTimeoutError::Timeout) => Err(RpcError::new(
-                    code::TIMEOUT,
-                    format!("{method} did not finish within {} s", limit.as_secs()),
-                )),
-                Err(mpsc::RecvTimeoutError::Disconnected) => Err(dropped()),
-            },
-        }
-    }
-}
-
-/// Start the controller thread.
-pub fn spawn(config: Config) -> (Handle, thread::JoinHandle<()>) {
-    let (sender, receiver) = mpsc::channel();
-    let events = config.events.clone();
-    let working = Arc::new(AtomicBool::new(false));
-    let shared = Arc::clone(&working);
-    let join = thread::Builder::new()
-        .name("digi-controller".into())
-        .spawn(move || {
-            let mut controller = Controller::new(receiver, config);
-            controller.working = shared;
-            controller.run();
-        })
-        .expect("spawn controller thread");
-    (
-        Handle {
-            sender,
-            events,
-            working,
-        },
-        join,
-    )
-}
-
-/// What the controller knows about the firmware it is running.
-/// What a swap leaves behind: the image now running is the baseline with module code written over it, and the boot cache holds the
-/// baseline's ready state, not the running image's.
-struct ReloadState {
-    /// SHA-256 of the image running after the last `dev.reload`. The state is valid while `Loaded::current` still is that image.
-    running_sha: String,
-    /// The image whose ready pair is in the boot cache: the last image that was booted or restored from it.
-    baseline: Vec<u8>,
-}
-
-/// A `dev.reload` reply with the build report of `build: true` added.
-fn with_build(mut reply: Value, build: &Option<Value>) -> Value {
-    if let Some(b) = build {
-        reply["build"] = b.clone();
-    }
-    reply
-}
-
-/// The modules `dev.reload` swaps without a boot, besides every module that requires `core/ui`.
-const SWAP_DEFAULT: &[&str] = &["core/ui", "core/digikit-menu"];
-
-/// Identity of an image recovered from guest-programmed flash and installed by a soft reset.
-struct FlashBoot {
-    from_epoch: u64,
-    container_sha256: String,
-    syx_sha256: String,
-}
-
-impl FlashBoot {
-    fn read(
-        flash: &[u8],
-        like: &[u8],
-        from_epoch: u64,
-    ) -> patchkit::error::Result<(Vec<u8>, Self)> {
-        let image = patchkit::flash::image_from_flash(flash, like)?;
-        // This is the container just validated and reconstructed from flash, without the erased tail.
-        let container = patchkit::flash::container_of(&image)?;
-        let boot = Self {
-            from_epoch,
-            container_sha256: firmware::sha256_hex(&container),
-            syx_sha256: firmware::sha256_hex(&image),
-        };
-        Ok((image, boot))
-    }
-
-    fn receipt(&self) -> Value {
-        json!({
-            "from_epoch": self.from_epoch,
-            "container_sha256": self.container_sha256,
-            "syx_sha256": self.syx_sha256,
-        })
-    }
-}
-
-fn includes_runtime(modules: &[String]) -> bool {
-    modules
-        .iter()
-        .any(|module| patchkit::live::owner_id(module) == "core/runtime")
-}
-
-fn patch_runtime_info(image: &[u8]) -> Option<Value> {
-    patchkit::verify::patch_record(image)
-        .ok()
-        .flatten()
-        .map(|record| {
-            json!({
-                "patched": false, "reason": "the image has a patch record",
-                "has_runtime": includes_runtime(&record.modules),
-                "modules": record.modules, "base_sha256": record.base_sha256,
-            })
-        })
-}
-
-fn installed_runtime_info(image: &[u8], report: &Value) -> Option<Value> {
-    report
-        .get("runtime")
-        .filter(|r| r["patched"] == true && r["set"].is_string())
-        .cloned()
-        .or_else(|| patch_runtime_info(image))
-}
-
-/// The runtime report of a load. A report this load built (`patched: true`) is the answer. Otherwise the report kept for the same installed image (a restart) stays: an input that
-/// already has a patch record reports `patched: false` without a set, which would replace the kept report with less.
-fn load_runtime_report(requested: Option<Value>, kept: Option<Value>) -> Option<Value> {
-    match requested {
-        Some(r) if r["patched"] == true => Some(r),
-        other => kept.or(other),
-    }
-}
-
-struct Loaded {
-    /// The .syx the DSP audio profile and the device profile belong to, when
-    /// known (a first load of an already patched .syx has none).
-    base: Option<Vec<u8>>,
-    base_sha: String,
-    /// The firmware as running now (the base plus injected changes).
-    current: Vec<u8>,
-    /// The patch report belongs to these installed bytes, never to a load still in progress.
-    runtime_info: Option<Value>,
-    card: Option<PathBuf>,
-    base_analysis: Option<Analysis>,
-    current_analysis: Option<Analysis>,
-    /// What the key of this load's ready pair came from, without the card: `checkpoint` publishes under the key the next load of the
-    /// same card computes. `None` unless a coupled patched load installed the runtime.
-    pair: Option<PairInputs>,
-}
-
-/// The inputs of a ready pair's key besides the card (see `patched_pair_key`): what a later load of the same firmware repeats.
-/// The soft-reset overlay and the kept RAM of a boot that followed a guest reset are not here: a fresh load has none.
-#[derive(Clone)]
-#[cfg_attr(not(feature = "sharc"), allow(dead_code))]
-struct PairInputs {
-    main_sha: String,
-    image: PathBuf,
-    cold_state: PathBuf,
-    stable_extra: Vec<u8>,
-    deliver_exceptions: bool,
-    initial_buttons: Vec<(u8, bool)>,
-}
-
-impl Loaded {
-    fn stock(bytes: Vec<u8>, card: Option<PathBuf>) -> Self {
-        Self {
-            base_sha: firmware::sha256_hex(&bytes),
-            base: Some(bytes.clone()),
-            runtime_info: patch_runtime_info(&bytes),
-            current: bytes,
-            card,
-            base_analysis: None,
-            current_analysis: None,
-            pair: None,
-        }
-    }
-    /// A patched image loaded as stock (the daemon's command line) is its own base here. Its patch record names the real base:
-    /// take the stock image of that SHA-256 from `firmware/` (the ready inputs and the DSP at boot belong to the base).
-    fn find_base(&mut self) -> Result<(), String> {
-        if self.base.as_deref() != Some(self.current.as_slice()) {
-            return Ok(());
-        }
-        let Some(record) = patchkit::verify::patch_record(&self.current).ok().flatten() else {
-            return Ok(());
-        };
-        if record.base_sha256 == self.base_sha {
-            return Ok(());
-        }
-        let registry =
-            plusdrive_format::device_profile::Registry::load().map_err(|e| e.to_string())?;
-        let name = registry
-            .identify(&record.base_sha256)
-            .map_err(|e| format!("the patched image's base is not a known firmware: {e}"))?
-            .1
-            .filename
-            .clone()
-            .ok_or("the base firmware has no file name in its device file")?;
-        // `$DIGI_FIRMWARE_DIR`, else `firmware/` of the working directory or an ancestor of the executable (as `devices/`)
-        let mut dirs: Vec<PathBuf> = Vec::new();
-        if let Some(dir) = std::env::var_os("DIGI_FIRMWARE_DIR") {
-            dirs.push(dir.into());
-        } else {
-            if let Ok(cwd) = std::env::current_dir() {
-                dirs.extend(cwd.ancestors().map(|a| a.join("firmware")));
-            }
-            if let Ok(exe) = std::env::current_exe() {
-                dirs.extend(exe.ancestors().skip(1).map(|a| a.join("firmware")));
-            }
-        }
-        let bytes = dirs
-            .iter()
-            .find_map(|dir| std::fs::read(dir.join(&name)).ok())
-            .ok_or_else(|| format!("the patched image's base firmware/{name} was not found"))?;
-        if firmware::sha256_hex(&bytes) != record.base_sha256 {
-            return Err(format!(
-                "firmware/{name} is not the base this image was patched from"
-            ));
-        }
-        self.base_sha = record.base_sha256;
-        self.base = Some(bytes);
-        self.base_analysis = None;
-        Ok(())
-    }
-    fn ensure_analysis(&mut self) -> Result<(), String> {
-        if self.current_analysis.is_none() {
-            self.current_analysis = Some(Analysis::of(&self.current)?);
-        }
-        if self.base_analysis.is_none() {
-            self.base_analysis = match &self.base {
-                Some(base) if *base == self.current => self.current_analysis.clone(),
-                Some(base) => Some(Analysis::of(base)?),
-                None => None,
-            };
-        }
-        Ok(())
-    }
-}
-
-struct Scheduled {
-    at: u64,
-    action: Action,
-}
-
-enum Until {
-    Elapsed(u64),
-    Icount(u64),
-    Frames(u64),
-}
-
-enum JobKind {
-    Steps {
-        end: u64,
-    },
-    Until(Until),
-    /// A cold boot to the ready state; saves the snapshot cache when given.
-    Boot {
-        cache: Option<PathBuf>,
-        limit: u64,
-    },
-    /// Step to a quiet point and save the running pair (`checkpoint.rs`).
-    Checkpoint(checkpoint::CheckpointJob),
-}
-
-struct Job {
-    kind: JobKind,
-    /// A ColdFire-only guest flash publishes its receipt when the boot reaches ready.
-    flash_boot: Option<FlashBoot>,
-    reply: RpcReply,
-    started: Instant,
-    wall_limit: Option<f64>,
-    /// Fields merged into the final result (the `firmware.load` report).
-    partial: Value,
-    /// A scenario-style label for events.
-    label: &'static str,
-}
-
-struct ScenarioRun {
-    scenario: Scenario,
-    next: usize,
-    started: Option<Instant>,
-}
-
-/// SHA-256 of the .syx the ready inputs of `audio` were made for: `SOURCE.json` next to the DSP image, else the file `expected_syx`.
-fn ready_inputs_sha(audio: &AudioOptions) -> Option<String> {
-    let source = audio
-        .image
-        .parent()
-        .and_then(|dir| std::fs::read_to_string(dir.join("SOURCE.json")).ok())
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|v| v["syx_sha256"].as_str().map(str::to_string));
-    source.or_else(|| {
-        let bytes = std::fs::read(audio.expected_syx.as_ref()?).ok()?;
-        Some(cards::sha256_hex(&bytes))
-    })
-}
-
-/// A first patched coupled load has no retained stock bytes for its DSP diff. Use only the configured
-/// automatic profile's explicit stock path, and validate its identity before the existing loader sees it.
-fn first_coupled_stock_base(
-    audio: Option<&AudioOptions>,
-    base_sha: &str,
-) -> Result<Option<Vec<u8>>, String> {
-    let Some(audio) = audio.filter(|a| a.automatic && !a.zero) else {
-        return Ok(None);
-    };
-    let path = audio
-        .expected_syx
-        .as_ref()
-        .ok_or("first patched coupled load requires an explicit stock profile")?;
-    let bytes = std::fs::read(path).map_err(|e| {
-        format!(
-            "cannot read first coupled stock profile {}: {e}",
-            path.display()
-        )
-    })?;
-    if firmware::sha256_hex(&bytes) != base_sha {
-        return Err(format!(
-            "first coupled stock profile {} does not match declared base_sha256 {base_sha}",
-            path.display()
-        ));
-    }
-    Ok(Some(bytes))
-}
+use pair_key::*;
+use patch_job::*;
+#[cfg_attr(not(feature = "cf-profile"), allow(unused_imports))]
+use profile::*;
+use runtime_access::*;
+use runtime_figures::*;
+use runtime_report::*;
+use scenario_run::*;
+pub use scenario_run::{ScenarioSetup, load_scenario};
+use schedule::*;
+//@end
 
 struct Controller {
     rx: mpsc::Receiver<Command>,
@@ -973,69 +248,6 @@ fn default_plus_drive_root(repo_root: Option<&Path>) -> Option<PathBuf> {
                 .ok()
                 .map(|root| root.join("plus_drive"))
         })
-}
-
-fn no_firmware<T>() -> Result<T, RpcError> {
-    Err(RpcError::no_firmware())
-}
-
-/// The ColdFire core a `cf.profile` call addresses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(feature = "cf-profile"), allow(dead_code))]
-enum CfCore {
-    Main,
-    Peer,
-}
-
-#[cfg_attr(not(feature = "cf-profile"), allow(dead_code))]
-impl CfCore {
-    fn parse(core: Option<&str>) -> Result<Self, RpcError> {
-        match core {
-            None | Some("main") => Ok(Self::Main),
-            Some("peer") => Ok(Self::Peer),
-            Some(other) => Err(RpcError::bad_params(format!(
-                "core is \"main\" or \"peer\", not \"{other}\""
-            ))),
-        }
-    }
-}
-
-/// The peer profile needs a peer core in the runtime (its presence comes from the device profile).
-#[cfg_attr(not(feature = "cf-profile"), allow(dead_code))]
-fn require_peer(has_peer_cpu: bool) -> Result<(), RpcError> {
-    if has_peer_cpu {
-        Ok(())
-    } else {
-        Err(RpcError::bad_params(
-            "no peer CPU in this runtime (the device has none, or it runs the mailbox responder)",
-        ))
-    }
-}
-
-#[cfg(feature = "sharc")]
-fn frames(runtime: &Runtime) -> u64 {
-    runtime.frames_sent()
-}
-#[cfg(not(feature = "sharc"))]
-fn frames(_runtime: &Runtime) -> u64 {
-    0
-}
-
-#[cfg(feature = "sharc")]
-fn dsp_halted(runtime: &Runtime) -> Option<String> {
-    runtime.dsp_halted()
-}
-#[cfg(not(feature = "sharc"))]
-fn dsp_halted(_runtime: &Runtime) -> Option<String> {
-    None
-}
-#[cfg(feature = "sharc")]
-fn sink_underruns(runtime: &Runtime) -> Option<u64> {
-    runtime.sink_underruns()
-}
-#[cfg(not(feature = "sharc"))]
-fn sink_underruns(_runtime: &Runtime) -> Option<u64> {
-    None
 }
 
 impl Controller {
@@ -4794,271 +4006,7 @@ impl Controller {
     }
 }
 
-/// Bytes from a hex string (no separators; an even number of digits).
-fn decode_hex(text: &str) -> Result<Vec<u8>, String> {
-    if !text.len().is_multiple_of(2) || !text.is_ascii() {
-        return Err("hex is an even number of hex digits".into());
-    }
-    (0..text.len())
-        .step_by(2)
-        .map(|i| {
-            u8::from_str_radix(&text[i..i + 2], 16).map_err(|_| format!("hex: bad digits at {i}"))
-        })
-        .collect()
-}
-
 // ----- patched MAIN with DSP audio: the coupled cold boot ---------------------
-
-/// What `load_patched_coupled` did.
-enum CoupledLoad {
-    /// Installed now (a cached ready pair).
-    #[cfg(feature = "sharc")]
-    Done,
-    /// A worker is cold booting; the reply comes when it is ready.
-    #[cfg(feature = "sharc")]
-    Started,
-    /// No coupled inputs for this base; the ColdFire-only path takes over.
-    Unavailable(String),
-}
-
-/// Everything `install_patched_audio` needs once the ready pair exists.
-struct PatchInstall {
-    initial_buttons: Option<InitialButtons>,
-    bytes: Vec<u8>,
-    card: Option<PathBuf>,
-    new: Analysis,
-    base_sha: String,
-    base_bytes: Option<Vec<u8>>,
-    /// The launch options with the snapshot and DSP state of this MAIN.
-    audio: AudioOptions,
-    report: Value,
-    /// The cold boot ran with the DSP patch already applied: the saved DSP state has it.
-    dsp_in_boot: bool,
-    pair: Option<PairInputs>,
-}
-
-/// Drop an unusable cached pair. Rename it aside first, then remove it: another lane may have republished meanwhile, and a rename
-/// never leaves a mixed pair. A missing entry is fine.
-fn discard_pair(pair: &Path) {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let aside = pair.with_file_name(format!(
-        "{}.bad-{}-{nanos}",
-        pair.file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-        std::process::id()
-    ));
-    if std::fs::rename(pair, &aside).is_ok() {
-        let _ = std::fs::remove_dir_all(&aside);
-    }
-}
-
-/// What a finished coupled cold boot reports.
-struct PatchBooted {
-    icount: u64,
-    frames: usize,
-    wall_seconds: f64,
-    dsp_start_seconds: f64,
-    /// Seconds this load waited for another process's boot of the same entry; set when it restored that entry instead of booting.
-    waited_seconds: Option<f64>,
-}
-
-const PHASE_DSP: u8 = 0;
-const PHASE_COLDFIRE: u8 = 1;
-#[cfg(feature = "sharc")]
-const PHASE_STARTING: u8 = 2;
-
-struct PatchJob {
-    done: mpsc::Receiver<Result<PatchBooted, String>>,
-    cancel: Arc<AtomicBool>,
-    reply: RpcReply,
-    started: Instant,
-    /// Instruction count of the running boot, stored by the worker's progress callback.
-    /// It restarts at 0 when a soft reset reboots the job, so a client counts any change as progress.
-    progress: Arc<AtomicU64>,
-    /// Estimated boot fraction 0..1 (`f64` bits), stored with `progress`.
-    fraction: Arc<AtomicU64>,
-    /// The boot phase: `PHASE_DSP`, `PHASE_COLDFIRE`, or `PHASE_STARTING` before the first callback.
-    phase: Arc<AtomicU8>,
-    install: PatchInstall,
-    flash_boot: Option<FlashBoot>,
-    /// The card writes of a boot that ended in a soft reset (see `digi_coupled::cold::SOFT_RESET`).
-    reset_out: Arc<Mutex<Option<Vec<emmc_card::CardOverlaySector>>>>,
-    /// The kept RAM range of a boot that ended in a soft reset (see `digi_coupled::cold::KeepRam`).
-    keep_out: Arc<Mutex<Option<Vec<u8>>>>,
-}
-
-/// The identity of a card for snapshot keys: its content id, its length and the SHA-256 of its saved overlay (`overlay.bin`, "-"
-/// without one). `None` when the card file's metadata cannot be read.
-/// The content id is the text of `card.key` next to the image. The card builder writes it (`tests/regression/runtime/card-cache.ts`):
-/// it is derived from the inputs that make the card, so the same card in two worktrees gives the same key without hashing its bytes.
-/// A card without `card.key` (a desktop card, a custom image) falls back to its path and mtime with a `p:` prefix. Such an entry
-/// never matches in another worktree: it can miss, never restore a wrong state.
-pub fn card_identity(card: &Path) -> Option<String> {
-    use sha2::{Digest, Sha256};
-    let meta = std::fs::metadata(card).ok()?;
-    let overlay = std::fs::read(overlay_path(card))
-        .map_or_else(|_| "-".to_string(), |b| format!("{:x}", Sha256::digest(&b)));
-    let content = match std::fs::read_to_string(card.with_file_name("card.key")) {
-        Ok(id) if !id.trim().is_empty() => format!("k:{}", id.trim()),
-        _ => {
-            let modified = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_secs());
-            format!("p:{}:{modified}", card.display())
-        }
-    };
-    let private = cards::private_card(card).map_or("", |used| {
-        if used {
-            ":session-used"
-        } else {
-            ":session-fresh"
-        }
-    });
-    // A checkpoint (`checkpoint.rs`) names its saved running state here, so it never replaces the ready pair of the same card.
-    let resume =
-        checkpoint::resume_token(card).map_or_else(String::new, |t| format!(":resume-{t}"));
-    Some(format!(
-        "{content}:{}:{overlay}{private}{resume}",
-        meta.len()
-    ))
-}
-
-/// A staging dir name inside the snapshot root for the cold boot of `stem`: unique per process and call.
-#[cfg_attr(not(feature = "sharc"), allow(dead_code))]
-fn pair_staging_name(stem: &str) -> String {
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    format!(
-        ".tmp-{stem}-{}-{nanos:x}-{}",
-        std::process::id(),
-        SEQ.fetch_add(1, Ordering::Relaxed)
-    )
-}
-
-/// Publish the staged ready pair `tmp` as `pair` with one directory rename, so a reader never sees a `.dsp` of one boot with a
-/// `.snap` of another. When `pair` already holds a snapshot, the first writer wins: `tmp` is removed and this gives `Ok(false)`.
-/// A `pair` dir without a snapshot is an incomplete leftover: it is removed and the rename is tried once more.
-/// On an error `tmp` is removed too.
-#[cfg_attr(not(feature = "sharc"), allow(dead_code))]
-fn publish_pair(tmp: &Path, pair: &Path) -> std::io::Result<bool> {
-    let mut retried = false;
-    loop {
-        match std::fs::rename(tmp, pair) {
-            Ok(()) => return Ok(true),
-            Err(_) if pair.join("digi-audio-m5.snap").is_file() => {
-                let _ = std::fs::remove_dir_all(tmp);
-                return Ok(false);
-            }
-            Err(e) if retried => {
-                let _ = std::fs::remove_dir_all(tmp);
-                return Err(e);
-            }
-            Err(_) => {
-                retried = true;
-                let _ = std::fs::remove_dir_all(pair);
-            }
-        }
-    }
-}
-
-/// What identifies the generated SHARC core a coupled session of the firmware `base_sha` runs: its image, the digest of the
-/// sources it was transpiled from and its generator version (`none` when no core library is named or the firmware has no DSP
-/// profile; the boot then fails on its own).
-#[cfg(feature = "sharc")]
-fn sharc_core_identity(base_sha: &str) -> String {
-    let Ok(registry) = plusdrive_format::device_profile::Registry::load() else {
-        return "none".into();
-    };
-    let Ok((device, firmware)) = registry.identify(base_sha) else {
-        return "none".into();
-    };
-    let Some(dsp) = &firmware.dsp else {
-        return "none".into();
-    };
-    match sharc_peer::dsp_core::core_for_device(&device.short, &dsp.image) {
-        Ok(core) => core_identity_text(
-            core.image,
-            core.image_sha256,
-            core.core_sha256,
-            core.generator_version,
-        ),
-        Err(_) => "none".into(),
-    }
-}
-
-/// The identity text of a core: the key part of the coupled pair.
-#[cfg(feature = "sharc")]
-fn core_identity_text(image: &str, image_sha: &str, core_sha: &str, generator: u32) -> String {
-    format!("{image}:{image_sha}:{core_sha}:{generator}")
-}
-
-/// The file name suffix of a ColdFire-only ready state for `card` (empty without a card): the card file's identity and its saved
-/// overlay, and the readiness contract the boot ran with.
-fn card_snapshot_key(card: Option<&Path>, relax_fs: bool) -> String {
-    use sha2::{Digest, Sha256};
-    let Some(card) = card else {
-        return String::new();
-    };
-    let mut hash = Sha256::new();
-    if let Some(identity) = card_identity(card) {
-        hash.update(format!("{identity}:{relax_fs}").as_bytes());
-    }
-    format!("-{:x}", hash.finalize())[..17].to_string()
-}
-
-/// The file name stem of the ready pair of a (MAIN, DSP inputs, card): the
-/// SHA-256 of the MAIN digest, of the DSP image and selected startup state, and
-/// of the card file's identity and its saved overlay.
-#[cfg(feature = "sharc")]
-fn patched_pair_key(
-    main_sha: &str,
-    image: &Path,
-    cold_state: &Path,
-    card: Option<&Path>,
-    extra: &[u8],
-    deliver_exceptions: bool,
-    initial_buttons: &[(u8, bool)],
-) -> Result<String, String> {
-    use sha2::{Digest, Sha256};
-    let mut hash = Sha256::new();
-    hash.update(main_sha.as_bytes());
-    // a bump of the host-side snapshot format leaves the stored pairs unreachable (finding 186)
-    hash.update(format!("snapshot-format:{SNAPSHOT_FORMAT}:").as_bytes());
-    // what else the cold boot started from: the DSP section it ran with, the card writes of a soft reset
-    hash.update(extra);
-    // False retains the existing key. A guest-handler boot must not reuse a fatal-exception boot's pair.
-    if deliver_exceptions {
-        hash.update(b"deliver-exceptions:");
-    }
-    if !initial_buttons.is_empty() {
-        hash.update(b"initial-buttons:");
-        hash.update((initial_buttons.len() as u32).to_be_bytes());
-        for &(code, down) in initial_buttons {
-            hash.update([code, u8::from(down)]);
-        }
-    }
-    for path in [image, cold_state] {
-        let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        hash.update(Sha256::digest(&data));
-    }
-    if let Some(card) = card {
-        let identity = card_identity(card)
-            .ok_or_else(|| format!("{}: cannot read card metadata", card.display()))?;
-        hash.update(identity.as_bytes());
-    }
-    let key = format!("{:x}", hash.finalize());
-    Ok(format!(
-        "{}-{}",
-        &main_sha[..16.min(main_sha.len())],
-        &key[..16]
-    ))
-}
 
 impl Controller {
     /// A patched MAIN with DSP audio. The ColdFire boots from the patched
@@ -5677,163 +4625,6 @@ impl Controller {
 
 // ----- cards: a folder of WAV files to a running DT2 -------------------------
 
-/// What a finished card job hands to the controller.
-struct CardReady {
-    paths: CardPaths,
-    samples: usize,
-    /// The ready snapshot and DSP state, when the app has coupled audio.
-    ready: Option<(PathBuf, PathBuf)>,
-    card_cached: bool,
-    ready_cached: bool,
-    build_seconds: f64,
-    boot_seconds: f64,
-}
-
-/// Where the loaded card came from and whether a quit writes the firmware's changes back to it.
-struct CardFolder {
-    image: PathBuf,
-    dir: PathBuf,
-    sync: bool,
-    /// Where exports and backups go (`card.load {export_out}`); default `$DIGI_PLUSDRIVE_OUT` or `out/plusdrive`.
-    out: Option<PathBuf>,
-}
-
-struct CardJob {
-    status: Arc<Mutex<Value>>,
-    done: mpsc::Receiver<Result<CardReady, String>>,
-    cancel: Arc<AtomicBool>,
-    reply: Option<RpcReply>,
-    started: Instant,
-    syx: Vec<u8>,
-    /// What the UI calls the card (the chosen folder's name).
-    name: String,
-    /// The folder the card is built from, and `sync`: write the firmware's changes back to it on quit.
-    dir: PathBuf,
-    sync: bool,
-    export_out: Option<PathBuf>,
-}
-
-/// A path as shown in a log line: relative to the working directory when it is below it.
-fn display_path(path: &Path) -> String {
-    std::env::current_dir()
-        .ok()
-        .and_then(|cwd| path.strip_prefix(cwd).ok().map(|p| p.display().to_string()))
-        .unwrap_or_else(|| path.display().to_string())
-}
-
-fn set_status(status: &Mutex<Value>, value: Value) {
-    if let Ok(mut slot) = status.lock() {
-        *slot = value;
-    }
-}
-
-/// Build the card of `dir` and its ready state; runs on a worker thread.
-fn run_card_job(
-    syx: Vec<u8>,
-    dir: PathBuf,
-    run_dir: PathBuf,
-    audio: Option<AudioOptions>,
-    status: &Mutex<Value>,
-    cancel: &AtomicBool,
-) -> Result<CardReady, String> {
-    let started = Instant::now();
-    set_status(
-        status,
-        json!({"state": "working", "phase": "scanning", "message": "Reading the +Drive folder", "fraction": 0.0}),
-    );
-    let files = cards::list_files(&dir)?;
-    let (paths, card_cached, total) =
-        cards::ensure_card("dt2", &run_dir, &syx, &dir, &files, |done, total| {
-            set_status(
-                status,
-                json!({
-                    "state": "working", "phase": "building",
-                    "message": format!("Building the card ({done}/{total} files)"),
-                    "fraction": 0.1 * done as f64 / total.max(1) as f64,
-                    "done": done, "total": total,
-                }),
-            );
-        })?;
-    let build_seconds = started.elapsed().as_secs_f64();
-    if cancel.load(Ordering::Relaxed) {
-        return Err("cancelled".into());
-    }
-    let ready_cached = paths.ready_cached();
-    #[allow(unused_mut)] // assigned only with the sharc feature
-    let mut boot_seconds = 0.0;
-    let mut ready = None;
-    // Zero DSP has no DSP image and no card ready pair: the runtime restores
-    // the base snapshot and attaches the card on the ColdFire side only.
-    if let Some(audio) = audio.as_ref().filter(|a| !a.zero) {
-        if ready_cached {
-            set_status(
-                status,
-                json!({"state": "working", "phase": "restoring", "message": "Restoring the cached ready state", "fraction": 0.95}),
-            );
-        } else {
-            #[cfg(feature = "sharc")]
-            {
-                let image = std::fs::canonicalize(&audio.image)
-                    .map_err(|e| format!("DSP image {}: {e}", audio.image.display()))?;
-                let cold_idle = image
-                    .parent()
-                    .map(|parent| parent.join("cold-idle.dsp"))
-                    .filter(|path| path.is_file())
-                    .ok_or("cold-idle.dsp not found next to the DSP image (run `mise run emu:ready -- dt2` once)")?;
-                let card = elektron_native_boot::card_file::card_from_image(&paths.image)?;
-                let boot_started = Instant::now();
-                digi_coupled::cold::boot_to_ready(
-                    &syx,
-                    card,
-                    &digi_coupled::cold::ColdInputs {
-                        initial_buttons: Vec::new(),
-                        deliver_exceptions: false,
-                        image,
-                        cold_idle,
-                        cold_state: None,
-                        dsp_patch: None,
-                        relax_fs_check: false,
-                        reset_out: None,
-                        keep_ram: None,
-                    },
-                    &paths.ready,
-                    cancel,
-                    |progress| {
-                        set_status(
-                            status,
-                            json!({
-                                "state": "working", "phase": "booting",
-                                "message": format!(
-                                    "Booting the Digitakt II with the card ({:.0}%)",
-                                    100.0 * (0.1 + 0.85 * progress.fraction)
-                                ),
-                                "fraction": 0.1 + 0.85 * progress.fraction,
-                                "icount": progress.icount, "wall_seconds": progress.wall_seconds,
-                            }),
-                        );
-                    },
-                )?;
-                boot_seconds = boot_started.elapsed().as_secs_f64();
-            }
-            #[cfg(not(feature = "sharc"))]
-            {
-                let _ = audio;
-                return Err("this build has no coupled audio to boot the card with".into());
-            }
-        }
-        ready = Some((paths.snapshot(), paths.dsp_state()));
-    }
-    Ok(CardReady {
-        paths,
-        samples: total,
-        ready,
-        card_cached,
-        ready_cached,
-        build_seconds,
-        boot_seconds,
-    })
-}
-
 impl Controller {
     fn card_status(&self) -> Value {
         match &self.card_job {
@@ -6044,35 +4835,6 @@ impl Controller {
     }
 }
 
-/// `newer` laid over the writes of an older `overlay.bin` (byte by byte, by mask).
-fn merge_overlay(
-    older: Option<Vec<u8>>,
-    newer: Vec<emmc_card::CardOverlaySector>,
-) -> Vec<emmc_card::CardOverlaySector> {
-    let mut sectors: std::collections::BTreeMap<u64, emmc_card::CardOverlaySector> = older
-        .and_then(|bytes| plusdrive_format::parse_overlay(&bytes).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|s| (s.sector, s))
-        .collect();
-    for new in newer {
-        match sectors.get_mut(&new.sector) {
-            Some(old) => {
-                for i in 0..512 {
-                    if new.written[i / 8] & (1 << (i % 8)) != 0 {
-                        old.written[i / 8] |= 1 << (i % 8);
-                        old.data[i] = new.data[i];
-                    }
-                }
-            }
-            None => {
-                sectors.insert(new.sector, new);
-            }
-        }
-    }
-    sectors.into_values().collect()
-}
-
 /// Whether the ready-state snapshot cache of a patched MAIN applies: not to a device whose second CPU will run (the DSP choice
 /// is on and the runtime has a peer CPU), because a snapshot does not carry that CPU.
 fn boot_cache_applies(dsp: bool, has_peer_cpu: bool) -> bool {
@@ -6134,59 +4896,6 @@ fn summarize_audio(runtime: &mut Runtime) -> Value {
         "dsp_tiers": report["dsp_tiers"], "dsp_core": report["dsp_core"],
         "continuity": report["continuity"],
     })
-}
-
-/// What the device of a firmware image offers the caller: the preferences of a load (`runtime`, `dsp`) apply only where it does.
-/// An image that cannot be identified offers everything: the load then fails or proceeds on its own checks, as it always did.
-struct LoadOffers {
-    /// `[digikit]` is in the device file: the digikit runtime can be patched in.
-    runtime: bool,
-    /// The device has a DSP (`[capabilities] dsp = "sharc"`) or a peer CPU (`[emulator] peer`): there is something to switch.
-    dsp_choice: bool,
-    /// The device registry did not parse: the offers fall back to everything, and the load report carries this error.
-    registry_error: Option<String>,
-}
-
-impl LoadOffers {
-    fn of(syx: &[u8]) -> Self {
-        let all = Self {
-            runtime: true,
-            dsp_choice: true,
-            registry_error: None,
-        };
-        let Ok(fw) = patchkit::firmware::Firmware::parse(syx) else {
-            return all;
-        };
-        let short = fw.device.short();
-        let Some(id) = patchkit::devdata::identities()
-            .iter()
-            .find(|i| i.short == short)
-        else {
-            return all;
-        };
-        let registry = match plusdrive_format::device_profile::Registry::load() {
-            Ok(registry) => registry,
-            Err(error) => {
-                return Self {
-                    registry_error: Some(format!("device registry: {error}")),
-                    ..all
-                };
-            }
-        };
-        let peer = registry
-            .devices()
-            .iter()
-            .any(|d| d.short == short && d.peer.is_some());
-        Self::from_device(id.runtime_target, &id.capabilities.dsp, peer)
-    }
-
-    fn from_device(runtime_target: bool, dsp: &str, peer: bool) -> Self {
-        Self {
-            runtime: runtime_target,
-            dsp_choice: dsp == "sharc" || peer,
-            registry_error: None,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -6520,7 +5229,7 @@ mod pace_tests {
 #[cfg(all(test, feature = "sharc"))]
 mod tests {
     use super::{
-        Controller, AudioOptions, AudioResolver, CfCore, Config, Instant, Job, JobKind, Ordering,
+        AudioOptions, AudioResolver, CfCore, Config, Controller, Instant, Job, JobKind, Ordering,
         boot_cache_applies, json, mpsc, patched_pair_key, require_peer,
     };
 
@@ -7103,9 +5812,15 @@ mod reset_tests {
             controller.boot_resets = 7;
             controller.reset_pending = true;
             controller.handle_reset();
-            assert_eq!(controller.boot_resets, 8, "the eighth reset still starts a boot");
+            assert_eq!(
+                controller.boot_resets, 8,
+                "the eighth reset still starts a boot"
+            );
             assert!(controller.job.is_some() && !controller.reset_pending);
-            assert_eq!(controller.runtime.as_ref().unwrap().elapsed_instructions(), 0);
+            assert_eq!(
+                controller.runtime.as_ref().unwrap().elapsed_instructions(),
+                0
+            );
             controller.job.as_mut().unwrap().reply = reply.clone();
             controller.loaded.as_mut().unwrap().card = Some(dir.join("missing-card.img"));
             controller.soft_reset();
@@ -7192,7 +5907,10 @@ mod framebuffer_tests {
         let mut controller = Controller::new(rx, Config::new(None));
         for params in [json!({"source":"history"}), json!({"source":true})] {
             assert_eq!(
-                controller.rpc_framebuffer(&Params(&params)).unwrap_err().code,
+                controller
+                    .rpc_framebuffer(&Params(&params))
+                    .unwrap_err()
+                    .code,
                 code::BAD_PARAMS
             );
         }
@@ -7202,7 +5920,10 @@ mod framebuffer_tests {
             json!({"source":"intro"}),
         ] {
             assert_ne!(
-                controller.rpc_framebuffer(&Params(&params)).unwrap_err().code,
+                controller
+                    .rpc_framebuffer(&Params(&params))
+                    .unwrap_err()
+                    .code,
                 code::BAD_PARAMS
             );
         }
@@ -7251,36 +5972,4 @@ mod ddr_monitor_tests {
             );
         }
     }
-}
-
-/// The `bytes` (hex string or array of numbers) or `file` of the input methods.
-fn bytes_param(p: &Params) -> Result<Vec<u8>, RpcError> {
-    let data = match (p.get("bytes"), p.opt_str("file")?) {
-        (Some(Value::String(hex)), None) => {
-            let digits: Vec<u8> = hex.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
-            if digits.len() % 2 != 0 || !digits.iter().all(u8::is_ascii_hexdigit) {
-                return Err(RpcError::bad_params(
-                    "bytes is an even number of hex digits",
-                ));
-            }
-            digits
-                .chunks(2)
-                .map(|c| u8::from_str_radix(std::str::from_utf8(c).unwrap_or("0"), 16).unwrap_or(0))
-                .collect::<Vec<u8>>()
-        }
-        (Some(Value::Array(items)), None) => items
-            .iter()
-            .map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok()))
-            .collect::<Option<Vec<u8>>>()
-            .ok_or_else(|| RpcError::bad_params("bytes holds numbers 0..255"))?,
-        (None, Some(path)) => {
-            std::fs::read(path).map_err(|e| RpcError::io(format!("{path}: {e}")))?
-        }
-        _ => {
-            return Err(RpcError::bad_params(
-                "give bytes (hex string or array) or file",
-            ));
-        }
-    };
-    Ok(data)
 }
