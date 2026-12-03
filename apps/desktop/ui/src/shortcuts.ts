@@ -53,8 +53,13 @@ export function resolveShortcut(
     ?.id;
 }
 
-/** The webview's own reload and zoom-reset chords (no native menu on Windows and Linux): always suppressed, whatever the focus; only our command is skipped. */
-export function isBrowserChord(event: KeyEventLike, platform: Platform): boolean {
+/**
+ * The webview's own reload and zoom-reset chords (no native menu on Windows and Linux): suppressed whatever the focus; only our command is skipped.
+ * Never a chord the native menu owns: WKWebView reports a key the page prevented as handled, so the menu item would not fire.
+ */
+export function isBrowserChord(event: KeyEventLike, platform: Platform, nativeMenu = platform === 'macos'): boolean {
+  if (shortcutTable(platform, nativeMenu).some((s) => s.native && matchShortcut(event, s.accelerator, platform)))
+    return false;
   if (event.key === 'F5') return true;
   const mod = platform === 'macos' ? event.metaKey : event.ctrlKey;
   return mod && !event.altKey && /^(r|0)$/i.test(event.key);

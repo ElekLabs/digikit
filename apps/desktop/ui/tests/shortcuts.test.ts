@@ -55,7 +55,42 @@ test('the browser reload and zoom-reset chords are always suppressed, and are no
   expect(isBrowserChord(ev('r', { ctrl: true }), 'linux')).toBe(true);
   expect(isBrowserChord(ev('R', { ctrl: true, shift: true }), 'windows')).toBe(true);
   expect(isBrowserChord(ev('F5', {}), 'linux')).toBe(true);
-  expect(isBrowserChord(ev('0', { meta: true }), 'macos')).toBe(true);
   expect(isBrowserChord(ev('º', { ctrl: true, alt: true }, 'Digit0'), 'linux')).toBe(false);
   expect(isBrowserChord(ev('j', { ctrl: true }), 'linux')).toBe(false);
+});
+
+test('on macOS with the native menu Cmd+0 falls through to the menu: not suppressed, not resolved in the page', () => {
+  expect(isBrowserChord(ev('0', { meta: true }), 'macos', true)).toBe(false);
+  expect(resolveShortcut(ev('0', { meta: true }), 'macos', true)).toBeUndefined();
+});
+
+test('without the native menu the page owns Cmd/Ctrl+0: the sidebar, suppressed once', () => {
+  for (const [platform, mods] of [
+    ['macos', { meta: true }],
+    ['windows', { ctrl: true }],
+    ['linux', { ctrl: true }],
+  ] as const) {
+    const e = ev('0', mods);
+    const nativeMenu = false;
+    expect(resolveShortcut(e, platform, nativeMenu)).toBe('sidebar');
+    expect(isBrowserChord(e, platform, nativeMenu)).toBe(true);
+  }
+});
+
+test('no native accelerator is suppressed in the page on macOS', () => {
+  const native = shortcutTable('macos', true).filter((s) => s.native);
+  expect(native.length).toBeGreaterThan(0);
+  for (const s of native) {
+    const parts = s.accelerator.split('+');
+    const key = parts[parts.length - 1]!;
+    const mods = {
+      meta: parts.some((p) => /^(cmd|meta|mod|cmdorctrl|command)$/i.test(p)),
+      ctrl: false,
+      shift: parts.some((p) => /^shift$/i.test(p)),
+      alt: parts.some((p) => /^(alt|option)$/i.test(p)),
+    };
+    const e = ev(key, mods, /^[0-9]$/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`);
+    expect(resolveShortcut(e, 'macos', true), s.id).toBeUndefined();
+    expect(isBrowserChord(e, 'macos', true), s.id).toBe(false);
+  }
 });

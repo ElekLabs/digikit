@@ -700,7 +700,7 @@ export default function WorkbenchShell(
       return;
     }
     // the webview's own reload and zoom chords never reach it; our command is dispatched only below
-    const chord = isBrowserChord(e, platform);
+    const chord = isBrowserChord(e, platform, nativeMenu);
     if (chord) e.preventDefault();
     // a modal question, a text field or an open menu keeps its keys
     if (modalOpen() || aboutOpen() || typing(e.target) || document.querySelector(':popover-open')) return;
