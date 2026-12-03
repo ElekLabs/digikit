@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'vitest';
 import { cardCacheRoot, hasDsp, hasPrebuiltImages, noDspDaemon, repoRoot, type Device } from '../index.ts';
+import { snapshotKey, guestKeyOf, keyKindOf, snapshotFormat } from './snapshot-key.ts';
 import { claimDir, newestFirst, pruneKeyDirs, type RunDirClaim } from './run-claim.ts';
 
 /** What a file without `devices` runs on: the devices with a ready snapshot. A device with a cold boot only (`st`) is named by the file. */
@@ -52,13 +53,20 @@ export function daemonKey(binary: string): string | undefined {
 }
 
 /**
- * `<git dir>/snap-cache/<daemon key>/<device>`: the boot snapshots of one daemon build, shared by every worktree (the daemon's
- * `DIGI_SNAPSHOT_DIR`). It sits next to the `emud-cache` of BINARY. `DIGI_SNAP_STORE` replaces `<git dir>/snap-cache` (tests only).
- * A custom binary has no build key: undefined.
+ * `<git dir>/snap-cache/<store key>/<device>`: the boot snapshots of every daemon build with the same guest key and snapshot format
+ * (`snapshotKey`; the daemon build key when either is unknown), shared by every worktree (the daemon's `DIGI_SNAPSHOT_DIR`). It sits next
+ * to the `emud-cache` of BINARY. `DIGI_SNAP_STORE` replaces `<git dir>/snap-cache` (tests only). A custom binary has no build key: undefined.
  */
 export function snapshotStore(binary: string, device: Device): string | undefined {
-  const key = daemonKey(binary);
-  if (!key) return undefined;
+  const built = daemonKey(binary);
+  if (!built) return undefined;
+  const kind = keyKindOf();
+  const key = snapshotKey({
+    daemonKey: built,
+    guestKey: guestKeyOf(binary, device, kind),
+    format: snapshotFormat(),
+    kind,
+  });
   const override = process.env.DIGI_SNAP_STORE;
   if (override) return path.join(override, key, device);
   const parts = path.resolve(binary).split(path.sep);
@@ -97,7 +105,7 @@ function sessionBase(device: Device): string | undefined {
 /** One run dir per device and vitest worker process at a time, so no two daemons share it. Dirs are reused
  * across processes (a pid lock file marks a dir as claimed). With a daemon from the shared build store the dirs sit below the daemon's
  * build key (`dist/session-cache/<key12>/<device>-<n>`). The booted-snapshot store they use is the one of the daemon build in the git dir
- * (`snapshotStore`, see run-claim.ts): snapshots carry no version, so a new daemon build must not load those of an older one.
+ * (`snapshotStore`, see run-claim.ts): keyed on the guest key and snapshot format, so a build that changed only host plumbing keeps them.
  * Used by `liveSessionFiles` (not wiped). */
 export function cachedRunDir(device: Device): { dir: string; snapshotDir: string } {
   const known = claimedRunDirs.get(device);

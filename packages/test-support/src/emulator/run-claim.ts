@@ -6,8 +6,8 @@ import { snapshotCapBytes } from '../index.ts';
  * Persistent run dirs of the device fixtures. A dir is claimed with a pid lock file (`<dir>.lock`) while a daemon runs in it. What the
  * daemon cached for a card (`cards/`) stays for the next claim; everything else is per run and is removed at the claim.
  * The booted-state snapshots are not in the run dir: every run dir of a daemon build and device, in every worktree, shares the store
- * `<git dir>/snap-cache/<daemon key>/<device>` (`DIGI_SNAPSHOT_DIR`, see `snapshotStore` in devices.ts). Its entries are named by their
- * content key, so any daemon of the build may use any entry.
+ * `<git dir>/snap-cache/<store key>/<device>` (`DIGI_SNAPSHOT_DIR`, see `snapshotStore` in devices.ts). Its entries are named by their
+ * content key, so any daemon with that store key (guest key and snapshot format, else its build key) may use any entry.
  */
 
 /** Names in a run dir that survive from one claim to the next. */
@@ -259,7 +259,7 @@ export interface RunDirClaim {
  * Claim the first free `<device>-<n>` dir in BASE. `wipe` removes everything but the daemon's caches. A `.dirty` marker is written at the
  * claim and removed by a clean release only: a dir that still has it (the process was killed, timed out or exited with the file unfinished)
  * is renamed like a failed one, so its snapshots are not reused.
- * `shared` is the snapshot store `<root>/<daemon key>/<device>`. Without it (a daemon with no build key) the store is private to BASE.
+ * `shared` is the snapshot store `<root>/<store key>/<device>`. Without it (a daemon with no build key) the store is private to BASE.
  */
 export function claimDir(base: string, device: string, wipe: boolean, shared?: string): RunDirClaim {
   fs.mkdirSync(base, { recursive: true });
