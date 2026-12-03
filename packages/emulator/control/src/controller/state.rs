@@ -52,8 +52,7 @@ impl Controller {
         })?;
         runtime.resume_watch();
         self.flash_boot = None;
-        self.held_frame = None;
-        self.held_leds = None;
+        self.held.clear();
         self.epoch += 1;
         Ok(
             json!({"path": path.display().to_string(), "bytes": data.len(), "icount": runtime.icount()}),

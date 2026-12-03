@@ -3,24 +3,6 @@
 use super::*;
 
 impl Controller {
-    /// Give the webview a frame a control chunk consumed.
-    pub(super) fn with_held(&mut self, mut snapshot: Snapshot) -> Snapshot {
-        if snapshot.frame.is_none() {
-            snapshot.frame = self.held_frame.take();
-        } else {
-            self.held_frame = None;
-        }
-        if snapshot.leds.is_none() {
-            if let Some((leds, rgb)) = self.held_leds.take() {
-                snapshot.leds = Some(leds);
-                snapshot.rgb = rgb;
-            }
-        } else {
-            self.held_leds = None;
-        }
-        snapshot
-    }
-
     /// `framebuffer.get {hash?, data?, source?}`: the frame; `hash: true` adds the SHA-256
     /// of its bytes, `data: false` omits them.
     pub(super) fn rpc_framebuffer(&mut self, p: &Params) -> RpcResult {

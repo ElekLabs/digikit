@@ -124,7 +124,7 @@ impl Controller {
             .as_mut()
             .ok_or_else(|| missing.to_string())
             .map(Runtime::snapshot)?;
-        Ok(self.with_held(snapshot))
+        Ok(self.held.give(snapshot))
     }
 
     pub(super) fn ui_load(
@@ -216,7 +216,7 @@ impl Controller {
             .ok_or_else(|| "No firmware selected".to_string())?;
         action(runtime)?;
         let snapshot = runtime.snapshot();
-        Ok(self.with_held(snapshot))
+        Ok(self.held.give(snapshot))
     }
 
     fn ui_tap(&mut self, code: u8, hold: u32) -> Result<Snapshot, String> {
@@ -258,7 +258,7 @@ impl Controller {
         };
         let released = runtime.button(code, false);
         match (result, released) {
-            (Ok(snapshot), Ok(())) => Ok(self.with_held(snapshot)),
+            (Ok(snapshot), Ok(())) => Ok(self.held.give(snapshot)),
             (Err(error), _) | (_, Err(error)) => Err(error),
         }
     }
@@ -271,7 +271,7 @@ impl Controller {
         if self.mode == Mode::Free && self.job.is_none() {
             // Do not wait for the DSP frames in flight while free running.
             let snapshot = self.runtime.as_mut().expect("runtime").peek();
-            let mut snapshot = self.with_held(snapshot);
+            let mut snapshot = self.held.give(snapshot);
             snapshot.polled = true;
             return Ok(snapshot);
         }
@@ -293,7 +293,7 @@ impl Controller {
         if let Some(error) = self.card_error() {
             Err(format!("card image read: {error}"))
         } else {
-            Ok(self.with_held(snapshot))
+            Ok(self.held.give(snapshot))
         }
     }
 }

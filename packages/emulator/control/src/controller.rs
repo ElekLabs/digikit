@@ -68,6 +68,7 @@ mod firmware_stock;
 mod flash_boot;
 mod frames;
 mod handle;
+mod held;
 mod initial_buttons;
 mod input;
 mod job;
@@ -111,6 +112,7 @@ use device_folders::*;
 pub use firmware_load::MAX_SYX;
 use flash_boot::*;
 pub use handle::{Handle, spawn};
+use held::*;
 use initial_buttons::*;
 use job::*;
 use load_offers::*;
@@ -175,10 +177,8 @@ struct Controller {
     mode: Mode,
     job: Option<Job>,
     schedule: Vec<Scheduled>,
-    /// A frame a control chunk produced that the webview has not seen yet.
-    held_frame: Option<Vec<u8>>,
-    /// Panel LED values (and RGB) a control chunk consumed that the webview has not seen yet.
-    held_leds: Option<(String, Option<String>)>,
+    /// What a control chunk produced that the webview has not seen yet.
+    held: Held,
     /// A card being built and booted on a worker thread.
     card_job: Option<CardJob>,
     /// A patched MAIN being cold booted with DSP audio on a worker thread.
@@ -307,8 +307,7 @@ impl Controller {
             mode: config.mode,
             job: None,
             schedule: Vec::new(),
-            held_frame: None,
-            held_leds: None,
+            held: Held::default(),
             card_job: None,
             patch_job: None,
             working: Arc::new(AtomicBool::new(false)),
@@ -503,17 +502,7 @@ impl Controller {
             hook();
         }
     }
-
-    // ----- the module store as a folder (cardmirror.rs, plusdrive mirror.rs) -------------------------------------------
 }
-
-// ----- patched MAIN with DSP audio: the coupled cold boot ---------------------
-
-impl Controller {}
-
-// ----- cards: a folder of WAV files to a running DT2 -------------------------
-
-impl Controller {}
 
 /// Save a ready runtime's ColdFire snapshot; the path on success.
 fn save_cache(runtime: &mut Runtime, path: &Path) -> Result<Option<String>, RpcError> {

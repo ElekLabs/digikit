@@ -211,12 +211,7 @@ impl Controller {
         }
         let snapshot = runtime.step_chunk(budget.max(1) as u32);
         self.watch(&snapshot.status);
-        if snapshot.frame.is_some() {
-            self.held_frame = snapshot.frame.clone();
-        }
-        if let Some(leds) = &snapshot.leds {
-            self.held_leds = Some((leds.clone(), snapshot.rgb.clone()));
-        }
+        self.held.keep(&snapshot);
         if let Some(error) = snapshot.status.error.clone() {
             self.finish_job(Err(RpcError::new(code::GUEST_FAULT, error)));
             self.mode = Mode::Paused;

@@ -181,8 +181,7 @@ impl Controller {
         // The webview's pump never sees the restore; hand it the first frame.
         if let Some(runtime) = self.runtime.as_mut() {
             let first = runtime.snapshot();
-            self.held_frame = first.frame;
-            self.held_leds = first.leds.map(|leds| (leds, first.rgb));
+            self.held.first(first);
         }
         self.emit("session.changed", json!({"reason": "card"}));
         Ok(json!({

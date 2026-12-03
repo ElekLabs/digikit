@@ -44,8 +44,7 @@ impl Controller {
             self.auto_no = true;
         }
         self.schedule.clear();
-        self.held_frame = None;
-        self.held_leds = None;
+        self.held.clear();
         self.epoch += 1;
         self.load_meter.reset();
         self.mirror_select();
