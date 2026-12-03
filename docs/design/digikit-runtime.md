@@ -63,7 +63,7 @@ results.
                                                     //   module count, ticks, last result, loads, slot calls
     int32_t dkrt_module(uint32_t index, DkrtModule *out);   // name, version, base, size, slot mask, store path; E_NOT_FOUND past the end
     void    dkrt_health(DkrtHealth *out);   // CPU load, DSP block time, heap, arena, DSP area (finding 41; needs core/health for the first three)
-    uint32_t dkrt_capacity(DkrtCap *out, uint32_t max);   // the CAPACITY entries (kind, limit, used, largest); returns how many (0.2.3, finding 57)
+    uint32_t dkrt_capacity(DkrtPool *out, uint32_t start, uint32_t max);   // the CAPACITY pools (owner, name, limit, used, largest, limit kind, label) from index `start`, at most `max`; returns how many written, 0 past the end: page until 0
     int      dkrt_settings_get(const char *key, uint8_t *buf, uint32_t cap);      // digikit's settings record (0.5.1, finding 63): the value's length, or a negative E_SET_* code
     int      dkrt_settings_put(const char *key, const uint8_t *value, uint32_t len);  // 0 or E_SET_*; written to the card 2 s after the last change
     int      dkrt_settings_remove(const char *key);                               // 0 (also when the key was not there)

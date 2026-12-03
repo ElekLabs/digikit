@@ -203,7 +203,7 @@ The header pair at 0x90 and 0x94 is `table_off` and `table_size`. The table is v
 | Entry | What it holds |
 | --- | --- |
 | NEEDS | the services the linked imports name, the newest `since` of each, hard or optional (the packer derives them) |
-| USES | `(resource id, count)`: the `[uses]` rows and `core.arena` (resource ids are in `sdk.toml` `[records.resources]`; `DSP_COST_VOICE` and `DSP_COST_FX` are the measured DSP cost; the broker takes the largest voice cost times the voices plus the sum of the effect costs, [sdk.md](plans/sdk.md) section 9) |
+| USES | `(resource id, count)`: the `[uses]` rows and `core.arena` (each resource id names one pool of the CAPACITY v2 ledger as `owner.pool`, listed in `sdk.toml` `[records.resources]`; `DSP_COST_VOICE` and `DSP_COST_FX` are the measured DSP cost; the broker takes the largest voice cost times the voices plus the sum of the effect costs, [sdk.md](plans/sdk.md) section 9) |
 | KEYS | `(kind, n, keys)`: the machine keys, the effect ids, and the keys of `[[record]]` entries (the shape id of an `lfo_shape`) |
 | KINDS, SLOTS, HOOKS, EXPORTS, RESOURCES | what a service module provides (R12; the runtime compares the `dk_service_declare_*` calls of `init` with them) |
 
