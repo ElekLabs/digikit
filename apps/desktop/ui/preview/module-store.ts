@@ -19,7 +19,7 @@ import type { HeaderReader } from '@digi/workbench-core/modules/header-reader.ts
 import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { fakeDkm } from '@digi/workbench-core/target-ops/fake-store.ts';
 import { noteActivity } from '@digi/workbench-core/transfer/activity.ts';
-import { heapCapacity } from './heap-capacity';
+import { heapCapacity, pool } from './heap-capacity';
 import type { PreviewLibrary } from './module-library';
 import { MODULE_FILES } from '@digi/workbench-core/transfer/module-files.generated.ts';
 import { deviceRevision, sim } from './sim';
@@ -37,7 +37,7 @@ const caps = [
   CAP.MODULES,
   CAP.MODULE_UI,
   CAP.LOADS,
-  CAP.CAPACITY,
+  CAP.POOLS,
   CAP.RESTART,
   CAP.FW_ID,
 ].reduce<number>((mask, bit) => mask | (1 << bit), 0);
@@ -332,26 +332,26 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
           boot: { modules },
           selected,
         } = await store();
-        const cap = (limit: number, used = 0) => ({ limit, used, largest: limit - used });
-        return {
-          STORE: cap(limit, await used()),
-          MODULES: cap(8, modules.length),
-          SELECTION: cap(8, selected.size),
-          ARENA: cap(
+        const cap = (id: string, limit: number, used = 0, kind = 2) => pool(id, limit, used, limit - used, kind);
+        return [
+          cap('core.store', limit, await used()),
+          cap('core.modules', 8, modules.length, 0),
+          cap('core.selection', 8, selected.size, 0),
+          cap(
+            'core.arena',
             512 * KiB,
             modules.reduce((total, module) => total + module.cf_size, 0),
           ),
-          STAGE: cap(256 * KiB),
-          DSP_AREA: cap(512 * KiB),
-          MACHINE_ROWS: cap(8, modules.length),
-          VOICE_ROWS: cap(8, modules.length),
-          PARAM_ROWS: cap(16),
-          PAGE_ROWS: cap(8),
-          FX_SLOTS: cap(3),
-          DSP_COST: cap(92_796),
-          DSP_VOICES: cap(16),
+          cap('core.stage', 256 * KiB),
+          cap('core.dsp_area', 512 * KiB),
+          cap('machines.types', 8, modules.length, 1),
+          cap('machines.voice_rows', 8, modules.length),
+          cap('machines.param_rows', 16),
+          cap('machines.page_rows', 8),
+          cap('fx.slots', 3, 0, 0),
+          cap('core.dsp_cost', 92_796, 0, 1),
           ...heapCapacity(profile.short),
-        };
+        ];
       },
       async select(paths) {
         const card = await store();

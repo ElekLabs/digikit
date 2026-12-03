@@ -2,7 +2,8 @@
 // `DkSession`: files, a selection, a log, modules, and a RESTART that is silent for a while and then boots again. Shared by the site's dktransfer.test.ts and
 // the screenshot runs of the site's Transfer page (tools/devtools/web_transfer_shots.mjs).
 import { be32, concat, decode8in7, encode8in7, fileHash, hexOf, serviceHash, type DkTransport } from '@digi/dk-session';
-import { CAP, CAPACITY_KINDS, CMD, LOG_KIND, SERVICE_CMD } from '@digi/dk-session/gen_proto';
+import { CAP, CMD, LIMIT_KIND, LOG_KIND, SERVICE_CMD } from '@digi/dk-session/gen_proto';
+import { poolHash } from '@digi/dk-session';
 
 export const cs = (s: string): Uint8Array => concat(Buffer.from(s), Uint8Array.of(0));
 
@@ -31,13 +32,13 @@ export class FakeDevice implements DkTransport {
   log: LogEvent[] = bootLog();
   queue: Uint8Array[] = [];
   free = 1 << 20; // INFO's u32 free_bytes
-  storeKib: number | null = null; // CAPACITY's STORE limit in KiB (null: the entry is left out); 1024 KiB are used
+  storeKib: number | null = null; // CAPACITY's core.store limit in KiB (null: the entry is left out); 1024 KiB are used
   caps: number | null = null; // INFO's capability word (null: every capability)
   loadFailures: { name: string; result: number; needs?: string; state?: number; detail?: [number, number] }[] = []; // LOADS: the modules of the boot selection that did not load (state: [load.state], default FAILED; version 2 record)
   imageId: string | null = null; // INFO's image id as 16 hex digits (null: the runtime before 0.5.2, which sends none)
   svcAbi: number | null = null; // INFO's service ABI fingerprint after the image id (null: none; needs `imageId`)
   fwId: string | null = null; // INFO's firmware identity as 16 hex digits after `svcAbi` (null: none; needs `svcAbi`)
-  arenaLimit = 1000; // CAPACITY's ARENA and DSP_AREA limits (bytes)
+  arenaLimit = 1000; // CAPACITY's core.arena and core.dsp_area limits (bytes)
   dspLimit = 1000;
   arenaLargest = 300; // the largest free block of each
   dspLargest = 50;
@@ -285,25 +286,17 @@ export class FakeDevice implements DkTransport {
         );
       }
       case CMD.CAPACITY: {
-        const store = this.storeKib === null ? [] : [[CAPACITY_KINDS.STORE], be32(this.storeKib), be32(1024), be32(0)];
-        return ok(
-          concat(
-            [1, 3 + (this.storeKib === null ? 0 : 1)],
-            [CAPACITY_KINDS.MODULES],
-            be32(8),
-            be32(this.loaded.length),
-            be32(0),
-            [CAPACITY_KINDS.ARENA],
-            be32(this.arenaLimit),
-            be32(0),
-            be32(this.arenaLargest),
-            [CAPACITY_KINDS.DSP_AREA],
-            be32(this.dspLimit),
-            be32(0),
-            be32(this.dspLargest),
-            ...store,
-          ),
-        );
+        // the v2 reply: every pool in one page (the page request is not read)
+        const pool = (id: string, limit: number, used: number, largest: number, kind: number) =>
+          concat(be32(poolHash('core')), be32(poolHash(id)), be32(limit), be32(used), be32(largest), [kind, 0, 0, 0]);
+        const pools = [
+          pool('modules', 8, this.loaded.length, 0, LIMIT_KIND.FORMAT),
+          pool('arena', this.arenaLimit, 0, this.arenaLargest, LIMIT_KIND.BUDGET),
+          pool('dsp_area', this.dspLimit, 0, this.dspLargest, LIMIT_KIND.BUDGET),
+          ...(this.storeKib === null ? [] : [pool('store', this.storeKib, 1024, 0, LIMIT_KIND.BUDGET)]),
+        ];
+        const u16 = (n: number) => [n >> 8, n & 255];
+        return ok(concat(u16(pools.length), u16(0), u16(pools.length), ...pools));
       }
       case SERVICE_CMD.LOG: {
         const from = new DataView(body.buffer, body.byteOffset).getUint32(0);

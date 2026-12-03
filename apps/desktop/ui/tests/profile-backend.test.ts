@@ -2,7 +2,7 @@
 // Stop, Reset and Export do on the emulator and on a device.
 import assert from 'node:assert/strict';
 import { describe, test } from 'vitest';
-import { DkError } from '@digi/dk-session';
+import { DkError, poolHash } from '@digi/dk-session';
 import { CAP, LOG_KIND } from '@digi/dk-session/gen_proto';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import type { EmuRpc } from '@digi/workbench-core/host/host.ts';
@@ -54,7 +54,9 @@ function fakeSession(st: FakeState): ProfileSession {
       { index: 0, name: 'test/saw' },
       { index: 1, name: 'someone/mystery' },
     ],
-    capacity: async () => ({ DSP_COST: { limit: 92_796, used: 0, largest: 0 } }),
+    capacity: async () => [
+      { owner: poolHash('core'), name: poolHash('dsp_cost'), limit: 92_796, used: 0, largest: 0, limitKind: 1 },
+    ],
     profileDsp: async () => {
       throw new DkError({ error: 'unknown command', kind: 'device', status: 'E_PROTO' });
     },

@@ -226,3 +226,16 @@ test('fakeStoreOps: snapshot with usage, readAll in chunks with progress', async
   assert.equal(await ops.verify('samples/k/a.wav'), fileHashHex(data));
   assert.equal((await ops.header('modules/a.dkm'))!.name, 'em/a');
 });
+
+test('libraryMarks: a port file is matched against the library like a service', () => {
+  const entries = [
+    { path: 'ports/dev-1.12.dkport', size: 1, hash: 'aa' },
+    { path: 'ports/other-1.17.dkport', size: 1, hash: 'bb' },
+    { path: 'ports/notes.txt', size: 1, hash: 'cc' },
+  ];
+  const marks = libraryMarks(entries, [
+    { path: 'ports/dev-1.12.dkport', hash: 'aa' },
+    { path: 'ports/other-1.17.dkport', hash: 'b2' },
+  ]);
+  assert.deepEqual(Array.from(marks), [['ports/other-1.17.dkport', 'other version']]);
+});

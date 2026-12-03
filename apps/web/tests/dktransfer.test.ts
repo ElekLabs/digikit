@@ -39,7 +39,7 @@ import {
   type PortFile,
   type ServiceFile,
 } from '@digi/workbench-core/modules/services.ts';
-import { concat, fileHashHex, hexOf } from '@digi/dk-session';
+import { concat, fileHashHex, hexOf, poolHash, poolOf } from '@digi/dk-session';
 import {
   deletePaths,
   dependencyBadge,
@@ -126,11 +126,14 @@ test('session: info with caps, list in pages, modules, capacity, read, verify, s
     (await s.modules()).map((m) => [m.name, m.types, m.needs]),
     [['someone/machine', [17], 0x204]],
   );
-  assert.deepEqual(await s.capacity(), {
-    MODULES: { limit: 8, used: 1, largest: 0 },
-    ARENA: { limit: 1000, used: 0, largest: 300 },
-    DSP_AREA: { limit: 1000, used: 0, largest: 50 },
-  });
+  const pools = await s.capacity();
+  const figures = (id: string) => {
+    const p = poolOf(pools, id)!;
+    return { limit: p.limit, used: p.used, largest: p.largest };
+  };
+  assert.deepEqual(figures('core.modules'), { limit: 8, used: 1, largest: 0 });
+  assert.deepEqual(figures('core.arena'), { limit: 1000, used: 0, largest: 300 });
+  assert.deepEqual(figures('core.dsp_area'), { limit: 1000, used: 0, largest: 50 });
   const h = await s.header('modules/b.dkm');
   assert.equal(h.length, 0xa0);
   assert.deepEqual(h, dev.files.get('modules/b.dkm')!.subarray(0, 0xa0));
@@ -281,18 +284,25 @@ test('Modules mode lists the modules/ folder only: the samples/ of a version 3 s
   assert.equal(dev.files.size, 5);
 });
 
-test('free space above 4 GiB: INFO saturates at 2^32 - 1, CAPACITY STORE (KiB) does not, and the view uses it', async () => {
+test('free space above 4 GiB: INFO saturates at 2^32 - 1, CAPACITY core.store (KiB) does not, and the view uses it', async () => {
   const dev = new FakeDevice();
   dev.free = 0xffffffff; // what the runtime sends for a 19 GiB store
   dev.storeKib = 20_000_000; // 19 GiB: more than a u32 holds in bytes
   const s = session(dev);
   assert.equal((await s.info()).free_bytes, 4294967295);
-  assert.deepEqual((await s.capacity()).STORE, { limit: 20_000_000, used: 1024, largest: 0 });
+  assert.deepEqual(poolOf(await s.capacity(), 'core.store'), {
+    owner: poolHash('core'),
+    name: poolHash('store'),
+    limit: 20_000_000,
+    used: 1024,
+    largest: 0,
+    limitKind: 2,
+  });
   assert.deepEqual(await storeSpace(s), { free: (20_000_000 - 1024) * 1024, total: 20_000_000 * 1024 });
   const view = await buildView(s, headers, []);
   assert.equal(view.free_bytes, (20_000_000 - 1024) * 1024);
   assert.ok(view.free_bytes > 2 ** 32);
-  // a runtime without the STORE entry (or without CAPACITY): INFO's bytes
+  // a runtime without the core.store pool (or without CAPACITY): INFO's bytes
   dev.storeKib = null;
   assert.deepEqual(await storeSpace(s), { free: 4294967295, total: null });
   assert.equal((await buildView(s, headers, [])).free_bytes, 4294967295);
@@ -301,17 +311,17 @@ test('free space above 4 GiB: INFO saturates at 2^32 - 1, CAPACITY STORE (KiB) d
 test('LOADS version 2: a module the boot plan refused says what is full and is tagged refused', async () => {
   const dev = new FakeDevice();
   dev.files.set('modules/pluck.dkm', dkm('someone/pluck', { size: 900 }));
-  // state REFUSED (2), result E_PLAN_FIT (-78), detail: capacity kind 6 (machine rows)
-  dev.loadFailures = [{ name: 'pluck.dkm', result: -78, state: 2, detail: [6, 0] }];
+  // state REFUSED (2), result E_PLAN_FIT (-78), detail: the service and the pool that is short, by hash
+  dev.loadFailures = [{ name: 'pluck.dkm', result: -78, state: 2, detail: [0x5e77, 0xb001] }];
   const s = session(dev);
   assert.deepEqual(await s.loadStates(), [
-    { index: 0, name: 'pluck.dkm', state: 'REFUSED', result: -78, detail: [6, 0] },
+    { index: 0, name: 'pluck.dkm', state: 'REFUSED', result: -78, detail: [0x5e77, 0xb001] },
   ]);
   assert.deepEqual(await s.loadFailures(), [{ name: 'pluck.dkm', result: -78 }]);
   const row = (await buildView(s, headers, [])).card_only.find((r) => r.path === 'modules/pluck.dkm')!;
   assert.equal(
     row.not_loaded,
-    'pluck refused: no room: the machine rows that the earlier modules of the selection left is not enough',
+    'pluck refused: no room: pool 0xb001 of 0x5e77 is full (what is short is held by its owner)',
   );
   assert.equal(row.load_state, 'REFUSED');
 });
@@ -629,7 +639,8 @@ test('install with services: the same bytes on the card are not sent again', asy
   await install(session(dev), headers, ['someone/pluck'], [pluck], (e) => events.push(e), depsOf([fx]));
   assert.ok(events.some((e) => e.event === 'skip' && e.kind === 'service'));
   assert.ok(!events.some((e) => e.event === 'progress' && e.kind === 'service'));
-  assert.ok(events.some((e) => e.event === 'verify' && e.kind === 'service' && e.ok));
+  // the card's LIST holds the hash of the file it keeps (uploadProviders): nothing is sent and nothing is verified
+  assert.ok(!events.some((e) => e.event === 'verify' && e.kind === 'service'));
 });
 
 test('install with services: a module the services cannot serve is named and skipped, the other ticked module installs', async () => {

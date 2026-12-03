@@ -4,9 +4,9 @@
 // The page only puts files on the card (upload and verify) and restarts the device. Which modules the device loads is its own
 // selection, made in SETTINGS > DIGIKIT > MODULES on the device and applied there.
 
-import { fmtVersion } from '@digi/dk-session';
+import { fmtVersion, type PoolEntry } from '@digi/dk-session';
 import { formatBytes } from '../modules/backend.ts';
-import { fitsNow, type Caps } from '../modules/fit.ts';
+import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
 import { PROVIDER_MAX } from '../modules/services.ts';
@@ -207,6 +207,8 @@ export function eventText(e: TransferEvent): string {
       return `Uploading ${e.path} (${e.bytes} bytes)`;
     case 'skip':
       return `${e.kind === 'service' ? (e.path ?? e.id) : e.id}: already on the card, not uploaded`;
+    case 'held':
+      return `${e.path ?? e.id} is running and differs from the workbench's copy: it updates on its next reload`;
     case 'progress':
       return `Uploading ${e.kind === 'service' ? (e.path ?? e.id) : e.id}`;
     case 'refuse':
@@ -333,7 +335,7 @@ export function localTags(r: TransferRow): RowTag[] {
  * The hint on a device row that is on the card and not loaded: which runtime resource is short now (`DSP memory 146 KiB short`, `machine rows 1 short`),
  * from the needs of its contents and the CAPACITY next to the modules loaded now. Only a hint: the runtime's refusal at Load is authoritative.
  */
-export function capacityTag(r: TransferRow, cap?: Caps | null): RowTag | undefined {
+export function capacityTag(r: TransferRow, cap?: readonly PoolEntry[] | null): RowTag | undefined {
   if (!cap || !r.id || r.loaded || r.on_card === 'no' || !r.needs) return undefined;
   const short = fitsNow(r.needs, cap);
   if (!short) return undefined;
@@ -390,7 +392,7 @@ export function dependencyItems(
 
 /** The tags of a file of the "On device" list: a loaded module says so first, a selected one that failed to load says why (`not_loaded`); a file the library does not have, and one that differs from
  * the library's build. A file that matches the library has no tag (that is the usual state), and one that is only going there has none yet. */
-export function deviceTags(r: TransferRow, cap?: Caps | null): RowTag[] {
+export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): RowTag[] {
   const out: RowTag[] = [];
   if (r.loaded) out.push({ text: 'loaded', title: 'Loaded by the device until the next restart', tone: 'ok' });
   if (r.not_loaded)

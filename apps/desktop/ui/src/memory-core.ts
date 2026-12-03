@@ -1,16 +1,18 @@
-// The pure logic of the Memory panel (no DOM, no Tauri): the resources a device limits, one bar each, split into one segment per loaded module.
+// The pure logic of the Memory panel (no DOM, no Tauri): the pools a device reports, one bar each, split into one segment per loaded module.
 // Host tests: apps/desktop/ui/tests/memory.test.ts.
 //
-// The data is CAPACITY (limit and used per resource), MODULES (which modules are loaded) and, per module, what its file takes (`needs_of` of
-// packages/dkheader, through patchkit.wasm: packages/workbench-core/src/modules/dkneeds.ts) from the matching file of the local library. What `used` holds beyond
-// the known modules (the runtime's own, a module that is not in the library) is one "other" segment. Nothing that is only ticked or pending
-// is shown: the bars are what the device holds now.
+// The data is CAPACITY (every pool: limit, used, largest, limit kind), MODULES (which modules are loaded) and, per module, what its file takes (`needs_of` of
+// packages/dkheader, through patchkit.wasm: packages/workbench-core/src/modules/dkneeds.ts): the memory and the claims on pools, from the matching file of the local
+// library. What `used` holds beyond the known modules (the runtime's own, a module that is not in the library) is one "other" segment. Nothing that is only ticked or
+// pending is shown: the bars are what the device holds now. Pools are named from the generated catalogue (workbench-core `gen_resources.ts`).
 
 import { ARENA_HDR } from '@digi/dk-session/gen_proto';
 import { HEALTH_FLAG } from '@digi/dk-session/gen_host_dir';
-import type { Caps, Needs } from '@digi/workbench-core/modules/fit.ts';
+import type { PoolEntry } from '@digi/dk-session';
+import { POOLS, type PoolInfo } from '@digi/workbench-core/gen_resources.ts';
+import type { Needs } from '@digi/workbench-core/modules/fit.ts';
 
-// ARENA_HDR (the arena's block header): the `largest` of the ARENA is a payload, while `free` adds up block sizes. DSP_AREA's `largest` is a raw gap.
+// ARENA_HDR (the arena's block header): the `largest` of `core.arena` is a payload, while `free` adds up block sizes. `core.dsp_area`'s `largest` is a raw gap.
 
 /** The type of a module, which sets its colour: the library's groups. A module that is not in the library is `other`. */
 export type SegmentKind = 'machine' | 'effect' | 'tool' | 'other';
@@ -32,18 +34,20 @@ export interface Segment {
 }
 
 export interface Bar {
-  /** The CAPACITY kind. */
+  /** The pool: `<owner>.<name>` of the catalogue, or its two hashes in hex for a pool it does not have. */
   resource: string;
-  /** The name the user sees. */
+  /** The name the user sees: the catalogue's title, else the menu label, else the id. */
   label: string;
-  /** What the bar counts, as a hover text; empty when its name says it. */
+  /** What the bar counts and why its limit is what it is, as a hover text. */
   hint: string;
+  /** Why the limit is what it is: `format`, `physical`, `budget` or `slots` (the catalogue; the device reports the same number). */
+  limitKind: string;
   /** Bytes (shown in KiB) or a count. */
   bytes: boolean;
   limit: number;
   /** What the device says is used. It can be above `limit`: then `over` is set and the segments add up to `used`. */
   used: number;
-  /** One per loaded module that takes some of the resource, then `other` for the rest of `used`. */
+  /** One per loaded module that takes some of the pool, then `other` for the rest of `used`. */
   segments: Segment[];
   free: number;
   /** The largest single free block (never above `free`). The fit check needs one block, not the total. */
@@ -54,38 +58,26 @@ export interface Bar {
   over: boolean;
 }
 
-interface Spec {
-  resource: string;
-  label: string;
-  hint?: string;
-  bytes: boolean;
-  /** What a loaded module takes of the resource. */
-  take: (n: Needs) => number;
-}
+/** Why a limit is what it is, in the words of the hover text of a bar. */
+const WHY: Record<string, string> = {
+  format: 'a number saved in projects and kits, so it stays',
+  physical: "the device's DSP voices and time",
+  budget: 'memory this device reserves for it',
+  slots: 'a count the firmware has; the runtime goes around it',
+};
 
-/**
- * The resources the device limits, in the order of the panel. A resource whose limit is 0 or that CAPACITY lacks has no bar (the Digitakt II has
- * no page rows). The arena figure is the module's own block: the block of its relocated DSP image is freed once the transfer to the DSP ends.
- * The rows are those of the DIGIKIT menu's MEMORY page (DSP, CPU, MODS, MACH, VOICE, PARAM, PAGE, RAM) with longer names. The selection paths, the effect
- * slots and the staging buffer are not shown there either (nothing a user can act on). The firmware heap has a bar only on a device whose runtime
- * memory comes from it (CAPACITY has HEAP with a limit above 0); no module takes a part of it by name, so its bar is `used` as one "other" part.
- */
-export const SPECS: Spec[] = [
-  { resource: 'DSP_AREA', label: 'DSP memory', bytes: true, take: (n) => n.DSP_AREA ?? 0 },
-  { resource: 'ARENA', label: 'Runtime memory', bytes: true, take: (n) => n.ARENA ?? 0 },
-  { resource: 'HEAP', label: 'Firmware heap', bytes: true, take: () => 0 },
-  { resource: 'MACHINE_ROWS', label: 'Machines', bytes: false, take: (n) => n.MACHINE_ROWS ?? 0 },
-  { resource: 'VOICE_ROWS', label: 'Voices', bytes: false, take: (n) => n.VOICE_ROWS ?? 0 },
-  {
-    resource: 'PARAM_ROWS',
-    label: 'Parameter rows',
-    hint: 'The total across all machines, not per machine.',
-    bytes: false,
-    take: (n) => n.PARAM_ROWS ?? 0,
-  },
-  { resource: 'PAGE_ROWS', label: 'Pages', bytes: false, take: (n) => n.PAGE_ROWS ?? 0 },
-  { resource: 'MODULES', label: 'Loaded modules', bytes: false, take: () => 1 },
-];
+/** A pool that reports no limit (the cost pools draw from another pool) has this limit. */
+const NO_LIMIT = 0xffffffff;
+
+/** What a loaded module takes of the pool `info`: its memory for the two memory pools, one for the module count, its claims for any other. */
+function take(n: Needs, info: PoolInfo): number {
+  if (info.id === 'core.dsp_area') return n.DSP_AREA ?? 0;
+  if (info.id === 'core.arena') return n.ARENA ?? 0;
+  if (info.id === 'core.modules') return 1;
+  return (n.claims ?? [])
+    .filter((c) => c.owner === info.ownerHash && c.pool === info.hash)
+    .reduce((a, c) => a + c.units, 0);
+}
 
 const KINDS: Record<KnownModule['group'], SegmentKind> = {
   Machines: 'machine',
@@ -96,16 +88,27 @@ const KINDS: Record<KnownModule['group'], SegmentKind> = {
   Services: 'tool',
 };
 
-/** Only byte resources name a largest block; a count (rows, slots, modules) has `largest` 0 by contract (abi.toml) and is never split. */
+/** Only byte pools name a largest block; a count (rows, slots, modules) has `largest` 0 by contract (abi.toml) and is never split. */
 const isSplit = (bytes: boolean, largest: number, header: number, free: number): boolean =>
   bytes && largest + header < free;
 
-/** The bars for a device: `caps` is CAPACITY, `loaded` the names MODULES reports (in its order), `library` the local library's modules. */
-export function buildBars(caps: Caps, loaded: string[], library: KnownModule[]): Bar[] {
+/**
+ * The bars for a device, in the order of the reply: a bar for every pool the device reports that has a menu label in the catalogue (the DIGIKIT menu's MEMORY page shows the
+ * same pools) and a limit (the Digitakt II has no page rows; the firmware heap has a bar only on a device whose runtime memory comes from it, and no module takes a part
+ * of it, so its bar is `used` as one "other" part). The selection paths, the staging buffer and the store say nothing a user can act on. `pools` is CAPACITY, `loaded` the names
+ * MODULES reports (in its order), `library` the local library's modules.
+ */
+export function buildBars(
+  pools: readonly PoolEntry[],
+  loaded: string[],
+  library: KnownModule[],
+  catalogue: readonly PoolInfo[] = POOLS,
+): Bar[] {
   const bars: Bar[] = [];
-  for (const spec of SPECS) {
-    const c = caps[spec.resource];
-    if (!c || c.limit === 0) continue;
+  for (const c of pools) {
+    const info = catalogue.find((p) => p.ownerHash === c.owner && p.hash === c.name);
+    if (!info?.label || c.limit === 0 || c.limit === NO_LIMIT) continue;
+    const bytes = info.unit === 'bytes';
     const used = c.used;
     const free = Math.max(0, c.limit - used);
     const segments: Segment[] = [];
@@ -113,23 +116,25 @@ export function buildBars(caps: Caps, loaded: string[], library: KnownModule[]):
     for (const name of loaded) {
       const m = library.find((x) => x.name === name);
       if (!m?.needs) continue;
-      const amount = Math.min(spec.take(m.needs), used - known);
+      const amount = Math.min(take(m.needs, info), used - known);
       if (amount <= 0) continue;
       segments.push({ id: name, label: m.label, kind: KINDS[m.group] ?? 'other', amount });
       known += amount;
     }
     if (used > known) segments.push({ id: 'other', label: 'Other', kind: 'other', amount: used - known });
+    const why = WHY[info.limitKind ?? ''];
     bars.push({
-      resource: spec.resource,
-      label: spec.label,
-      hint: spec.hint ?? '',
-      bytes: spec.bytes,
+      resource: info.id,
+      label: info.title ?? info.label.trim(),
+      hint: `Why this limit: ${why ?? 'not classified'} (${info.limitKind ?? 'unknown'}).`,
+      limitKind: info.limitKind ?? 'unknown',
+      bytes,
       limit: c.limit,
       used,
       segments,
       free,
       largest: Math.max(0, Math.min(c.largest, free)),
-      split: isSplit(spec.bytes, c.largest, spec.resource === 'ARENA' ? ARENA_HDR : 0, free),
+      split: isSplit(bytes, c.largest, info.id === 'core.arena' ? ARENA_HDR : 0, free),
       over: used > c.limit,
     });
   }
@@ -179,7 +184,7 @@ export interface ModuleRow {
 
 /**
  * The per-module rows of a bar, largest first, `Other` last: the same segments the bar draws, with their amounts in words. They come from the
- * device's fixed capacity (CAPACITY) and the needs of each loaded module's file (`buildBars`); no other data source.
+ * device's pools (CAPACITY) and the needs of each loaded module's file (`buildBars`); no other data source.
  */
 export function moduleRows(bar: Bar): ModuleRow[] {
   const rows = bar.segments.map((s) => ({

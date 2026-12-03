@@ -1,7 +1,7 @@
 // The samples API (samples.ts) over both backends with fake transports: the backend follows the profile's `[storage] samples` value, and the same calls give the same
 // shapes on a fake +Drive (stock MidiRpc, support/fakedrive.ts) and a fake digikit store session.
 import assert from 'node:assert/strict';
-import { DkError, DkSession, fileHashHex } from '@digi/dk-session';
+import { DkError, DkSession, fileHashHex, poolHash } from '@digi/dk-session';
 import type { Prepared } from '@digi/dk-session/dksample';
 import { VERIFY_PIECE, openSamples, type SamplesOptions } from '@digi/dk-session/samples';
 import { test } from 'vitest';
@@ -12,7 +12,7 @@ const hex8 = (n: number) => (n >>> 0).toString(16).padStart(8, '0');
 const concat = (a: Uint8Array, b: Uint8Array) => Uint8Array.from([...a, ...b]);
 const ZERO = '0'.repeat(64);
 const FOLDERS = 1 << 10;
-const CAPACITY = 1 << 6;
+const POOLS = 1 << 23;
 
 /** The part of `DkSession` the digikit backend uses, on an in-memory store; `calls` records the commands. */
 class FakeStore {
@@ -22,7 +22,7 @@ class FakeStore {
   dirs = new Set<string>();
   calls: string[] = [];
   corrupt: [string, number] | null = null; // [path, offset]: the card holds a flipped byte there
-  constructor({ caps = FOLDERS | CAPACITY, limitKib = 1000 } = {}) {
+  constructor({ caps = FOLDERS | POOLS, limitKib = 1000 } = {}) {
     this.caps = caps;
     this.limitKib = limitKib;
   }
@@ -63,7 +63,7 @@ class FakeStore {
   }
   async capacity() {
     const used = Math.ceil([...this.files.values()].reduce((n, b) => n + b.length, 0) / 1024);
-    return { STORE: { limit: this.limitKib, used, largest: 0 } };
+    return [{ owner: poolHash('core'), name: poolHash('store'), limit: this.limitKib, used, largest: 0, limitKind: 2 }];
   }
 }
 

@@ -19,7 +19,7 @@ export function sessionStoreOps(session: () => Promise<DkSession>, check?: () =>
       const info = await read(() => s.info());
       const entries = await read(() => s.list());
       const pkg = systemPackageReads(info);
-      const cap = await read(() => pkg.command('CAPACITY', () => s.capacity()));
+      const cap = await read(() => pkg.command('POOLS', () => s.capacity()));
       const modules = await read(() => pkg.command('MODULES', () => s.modules()));
       const states = await read(() => pkg.command('LOADS', () => s.loadStates()));
       return {

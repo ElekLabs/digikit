@@ -1,5 +1,5 @@
 // The Transfer panes' groups, the service files behind them, and the live change actions (load, unload, reload) over fakes.
-import { DkError, type DkInfoFull } from '@digi/dk-session';
+import { DkError, poolHash, type DkInfoFull } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { expect, test, vi } from 'vitest';
 import { addToBootSelection, mergeSelection } from '../src/transfer/boot-selection';
@@ -142,9 +142,10 @@ test('a port file is no row; the header shows it, warns when it is for another f
   expect(portLine(view({ modules: [], card_only: [] }))).toBeUndefined();
 });
 
-test('the library side carries no capacity tag; a not-loaded device row names the short resource', () => {
+test('the library side carries no capacity tag; a not-loaded device row names the short pool', () => {
   const short: Short = {
-    resource: 'DSP_AREA',
+    owner: poolHash('core'),
+    pool: poolHash('dsp_area'),
     need: 400,
     free: 254,
     text: '',
@@ -154,7 +155,16 @@ test('the library side carries no capacity tag; a not-loaded device row names th
   };
   let answer: Short | null = short;
   setFitReader({ fit: () => ({ each: [answer], set: null, line: '' }) });
-  const cap = { DSP_AREA: { limit: 1000, used: 746, largest: 254 } };
+  const cap = [
+    {
+      owner: poolHash('core'),
+      name: poolHash('dsp_area'),
+      limit: 1000,
+      used: 746,
+      largest: 254,
+      limitKind: 2,
+    },
+  ];
   const r = row({
     id: 'a/big',
     path: 'modules/big.dkm',
@@ -400,7 +410,9 @@ test('a boot selection keeps the old entries, adds without duplicates and refuse
   );
   expect(selected).toHaveLength(1);
   if (!(r instanceof Error))
-    expect(r.failed).toEqual([{ path: 'modules/ascend.dkm', reason: expect.stringContaining('service') }]);
+    expect(r.failed).toEqual([
+      { path: 'modules/ascend.dkm', reason: expect.stringContaining('Something the module needs is missing') },
+    ]);
 });
 
 test('a module that did not compile is told with its log, leaves the steps, and an install of only such modules is an error', () => {

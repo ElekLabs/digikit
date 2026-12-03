@@ -16,16 +16,19 @@ import {
   storeFree,
   type ModuleState,
   type ModuleStateName,
+  type PoolEntry,
   type RuntimeWords,
 } from '@digi/dk-session';
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
 import type { ManifestNeed } from '../library/manifest.ts';
+import { logMark, refusalWord } from './refusal-word.ts';
 import { KIND_FOLDER, modulePath, type Group } from './module-path.ts';
 import { ROLE_PORT, type HeaderReader } from './header-reader.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import type { StoreUsage } from '../target-ops/store.ts';
 import { usageOf } from '../target-ops/store.ts';
-import { fitsNow, keyWarnings, type Caps, type Needs } from './fit.ts';
+import { fitsNow, keyWarnings, type Needs } from './fit.ts';
+import { poolTitle } from './fit-pools.ts';
 import {
   PORT_NAME,
   nameHash,
@@ -42,7 +45,7 @@ import {
   type ServiceRef,
   type ServiceRefusal,
 } from './services.ts';
-import type { DkEntry, DkInfoFull, DkModule } from '@digi/dk-session';
+import type { DkEntry, DkInfoFull, DkModule, DkService } from '@digi/dk-session';
 import {
   OLDER_RUNTIME_TEXT,
   checkCardFile,
@@ -106,7 +109,7 @@ export interface TransferView {
   free_bytes: number;
   loaded: string[];
   /** CAPACITY of the device (null: it has none): the figures the fit of each module is judged by. */
-  capacity?: Caps | null;
+  capacity?: readonly PoolEntry[] | null;
   /** The resident core is running without the system package. */
   coreOnly?: boolean;
   modules: TransferRow[];
@@ -135,7 +138,7 @@ export interface InstallDeps {
 /**
  * The events of install and delete. `upload`, `skip`, `progress` and `verify` of a service carry `kind: 'service'` (absent: a module); a service-aware
  * install also emits `{ event: 'refuse', refusal }` (a module that fails the service check), a delete emits `{ event: 'delete', path, why?: 'unused-service' }`
- * and `{ event: 'keep', path, by }` (a `.dks` that a module on the card still needs).
+ * and `{ event: 'keep', path, by }` (a `.dks` that a module on the card still needs). A service that runs now keeps its card file: `{ event: 'held', id, kind: 'service', path }`.
  */
 export interface TransferEvent {
   event: string;
@@ -267,7 +270,7 @@ export const GROUP_ORDER: Group[] = ['Machines', 'Effects', 'Filters', 'LFO shap
  * short and whether the module fits the device when the loaded ones are left out (the next boot loads the selection into an empty runtime).
  * Only a warning: the device refuses a load that does not fit.
  */
-export function fitWarnings(row: { loaded: boolean; needs?: Needs }, cap: Caps | null): string[] {
+export function fitWarnings(row: { loaded: boolean; needs?: Needs }, cap: readonly PoolEntry[] | null): string[] {
   if (!cap || row.loaded || !row.needs) return [];
   const now = fitsNow(row.needs, cap);
   if (!now) return [];
@@ -370,7 +373,7 @@ export function mergeView(
   library: LibraryModule[],
   card: { path: string; size: number; hash: string }[],
   loaded: string[],
-  cap: Caps | null,
+  cap: readonly PoolEntry[] | null,
   headers: Record<string, Uint8Array | null>,
   states: ModuleState[] = [],
   sv?: ServiceView,
@@ -384,7 +387,7 @@ export function mergeView(
     const head = headers[path];
     const built = head && readRuntimeWord(head);
     const words = deviceRuntime !== undefined && built ? { built: built.version, device: deviceRuntime } : undefined;
-    const text = f && moduleStateText(f, words);
+    const text = f && moduleStateText(f, words, poolTitle);
     return f && text ? { not_loaded: text, load_state: f.state } : {};
   };
   const onCard = new Map(card.map((c) => [c.path, c]));
@@ -825,7 +828,7 @@ export async function buildView(
     ...mergeView(reader, library, modules, loaded, null, {}),
   });
   const card = [...modules, ...(await listServices(s, info, everything)), ...(await listPorts(s, info, everything))];
-  const capacity = await pkg.command('CAPACITY', () => s.capacity());
+  const capacity = await pkg.command('POOLS', () => s.capacity());
   const states = (await pkg.command('LOADS', () => s.loadStates())) ?? [];
   const cap = pkg.coreOnly ? null : (capacity ?? null);
   // If the package disappeared after MODULES, clear the inventory without sending another package command.
@@ -974,6 +977,89 @@ async function warnAboutKeys(
 }
 
 /**
+ * The services that run now, by the hash of their name: the runtime's own list (MODULES with the services flag), needed by a loaded module or not. Empty when the runtime does
+ * not list services (a host then cannot tell, and treats none as running).
+ */
+async function runningServices(s: DkSession): Promise<Map<number, DkService>> {
+  const { services } = await s.loaded();
+  return new Map((services ?? []).map((svc) => [nameHash(svc.name), svc]));
+}
+
+/**
+ * The port file first (the services resolve their firmware names from it), then each service in `order`, to their card paths: the same bytes on the card are skipped, and each
+ * file is verified when the runtime can. A service that runs now (`runningServices`) is not uploaded: the running copy serves, and when the
+ * workbench's file differs from the one it was loaded from a `held` event says it takes effect at the next reload of that service.
+ */
+async function uploadProviders(
+  s: DkSession,
+  info: DkInfoFull,
+  order: ServiceFile[],
+  port: PortFile | null,
+  emit: Emit,
+): Promise<void> {
+  const files: { id: string; path: string; bytes: Uint8Array }[] = [
+    ...(port ? [{ id: port.stem, path: port.path, bytes: port.bytes }] : []),
+    ...order.map((f) => ({ id: f.stem, path: servicePath(f.stem), bytes: f.bytes })),
+  ];
+  const canVerify = hasCap(info, 'VERIFY');
+  const onCard = new Map([...(await listServices(s, info)), ...(await listPorts(s, info))].map((c) => [c.path, c]));
+  let running: Map<number, DkService> | undefined;
+  for (const f of files) {
+    const hash = fileHashHex(f.bytes);
+    const there = onCard.get(f.path);
+    if (there && there.size === f.bytes.length && there.hash === hash) {
+      // the card's LIST holds the hash of the file it keeps: nothing to send and nothing to verify
+      emit({ event: 'upload', id: f.id, kind: 'service', path: f.path, bytes: f.bytes.length });
+      emit({ event: 'skip', id: f.id, kind: 'service', reason: 'same hash on the card' });
+      continue;
+    }
+    if (f.path.endsWith(SERVICE_EXT)) {
+      running ??= await runningServices(s);
+      const live = running.get(nameHash(f.id));
+      if (live) {
+        if (hash.startsWith(live.hash))
+          emit({ event: 'skip', id: f.id, kind: 'service', reason: 'running the same file' });
+        else emit({ event: 'held', id: f.id, kind: 'service', path: f.path });
+        continue;
+      }
+    }
+    emit({ event: 'upload', id: f.id, kind: 'service', path: f.path, bytes: f.bytes.length });
+    await s.put(f.path, f.bytes, uploadProgress(emit, f.id, f.bytes.length, 'service'));
+    if (canVerify) {
+      const got = await s.verify(f.path);
+      const ok = got === hash;
+      emit({ event: 'verify', id: f.id, kind: 'service', path: f.path, ok });
+      if (!ok)
+        throw new DkError({
+          error: `${f.path}: the device reads back hash ${got.slice(0, 8)}, expected ${hash.slice(0, 8)}: the card did not keep the file`,
+          kind: 'verify',
+        });
+    }
+  }
+}
+
+/**
+ * The services and the port file that the modules on the card at `paths` need, put on the card before a live Load when the card lacks them (from the services of `deps`). A module whose
+ * needs cannot be met by the workbench's services is named in a `refuse` event and left to the runtime's own refusal; nothing else is touched. Returns the refusals.
+ */
+export async function ensureNeededServices(
+  s: DkSession,
+  reader: HeaderReader,
+  paths: string[],
+  deps: InstallDeps,
+  emit: Emit = () => {},
+): Promise<ServiceRefusal[]> {
+  const info = await s.info();
+  const mods = [];
+  for (const path of paths.filter((p) => p.endsWith('.dkm')))
+    mods.push({ id: path, needs: readNeeds(reader, await readStoreFile(s, path)) });
+  const plan = resolveServices(mods, deps.services, deps.runtimeIdentity(info), deps.runtimeServices, deps.ports);
+  for (const refusal of plan.refused) emit({ event: 'refuse', refusal });
+  if (plan.order.length || plan.port) await uploadProviders(s, info, plan.order, plan.port, emit);
+  return plan.refused;
+}
+
+/**
  * For each of `ids`, in order: upload unless the card has the same file hash (a `skip` event), then VERIFY (the device hashes the file from a
  * fresh read of the card; a mismatch is an error). Nothing else: the device's selection is not touched.
  *
@@ -1042,34 +1128,7 @@ export async function install(
     port = plan.port;
   }
   emit({ event: 'start', device: info.port, modules: ids });
-  if (deps && (order.length || port)) {
-    // the port file first: the services resolve their firmware names from it, and a refusal at the check above has uploaded nothing
-    const files: { id: string; path: string; bytes: Uint8Array }[] = [
-      ...(port ? [{ id: port.stem, path: port.path, bytes: port.bytes }] : []),
-      ...order.map((f) => ({ id: f.stem, path: servicePath(f.stem), bytes: f.bytes })),
-    ];
-    const onCard = new Map([...(await listServices(s, info)), ...(await listPorts(s, info))].map((c) => [c.path, c]));
-    for (const f of files) {
-      const hash = fileHashHex(f.bytes);
-      emit({ event: 'upload', id: f.id, kind: 'service', path: f.path, bytes: f.bytes.length });
-      const there = onCard.get(f.path);
-      if (there && there.size === f.bytes.length && there.hash === hash) {
-        emit({ event: 'skip', id: f.id, kind: 'service', reason: 'same hash on the card' });
-      } else {
-        await s.put(f.path, f.bytes, uploadProgress(emit, f.id, f.bytes.length, 'service'));
-      }
-      if (canVerify) {
-        const got = await s.verify(f.path);
-        const ok = got === hash;
-        emit({ event: 'verify', id: f.id, kind: 'service', path: f.path, ok });
-        if (!ok)
-          throw new DkError({
-            error: `${f.path}: the device reads back hash ${got.slice(0, 8)}, expected ${hash.slice(0, 8)}: the card did not keep the file`,
-            kind: 'verify',
-          });
-      }
-    }
-  }
+  if (deps && (order.length || port)) await uploadProviders(s, info, order, port, emit);
   const have = new Map((await listModules(s, info)).map((c) => [c.path, c]));
   // the modules of the device's selection (the next boot loads them together with the new file): LOADS names them by file name
   const selected = new Set(hasCap(info, 'LOADS') ? (await s.loadStates()).map((x) => x.name) : []);
@@ -1281,17 +1340,26 @@ export async function liveModules(
   const run = op === 'load' ? s.loadAndWait : op === 'unload' ? s.unloadAndWait : s.reloadAndWait;
   for (const path of paths) {
     emit({ event: op, path });
+    const mark = await logMark(s);
     try {
       const { result, unloaded } = await run.call(s, path, opts);
       if (result === 0) done.push(path);
       else if (unloaded) {
         const needs = await reportedNeeds(s, path);
-        failed.push({ path, result, ...(needs ? { needs } : {}) });
+        const refusal = await refusalWord(s, path, mark);
+        failed.push({ path, result, ...(needs ? { needs } : {}), ...(refusal !== undefined ? { refusal } : {}) });
         emit({ event: `${op}-failed`, path, result });
       } else {
         const words = result === E_CONTRACT ? await contractWords(s, path, info.runtime) : undefined;
         const needs = await reportedNeeds(s, path);
-        refused.push({ path, result, ...(words ? { words } : {}), ...(needs ? { needs } : {}) });
+        const refusal = await refusalWord(s, path, mark);
+        refused.push({
+          path,
+          result,
+          ...(words ? { words } : {}),
+          ...(needs ? { needs } : {}),
+          ...(refusal !== undefined ? { refusal } : {}),
+        });
         emit({ event: `${op}-refused`, path, result });
       }
     } catch (e) {
@@ -1326,6 +1394,8 @@ export interface ReloadOutcome {
   words?: RuntimeWords;
   /** E_IMPORT only: the platform module the runtime reports as missing from the image (without the `core/` prefix), when it reported one. */
   needs?: string;
+  /** The refusal detail word of the runtime's log (`refusalDetail`: rule, package, argument), when the debug module logged one. */
+  refusal?: number;
 }
 
 /** The module the runtime reports its imports need that is not in the image, for the module at `path`; none when it reported nothing or cannot be asked. */

@@ -22,7 +22,14 @@ import {
 } from './TransferParts';
 import { pageOpenActions, type ModulePageLinks } from '../../src/module-ui/page-open-action';
 import { bootSelectionText } from '../../src/transfer/boot-selection';
-import { LIVE_LABEL, liveActions, liveResult, serviceAction, type LiveOp } from '../../src/transfer/live-ops';
+import {
+  LIVE_LABEL,
+  liveActions,
+  liveResult,
+  refusalNamesOf,
+  serviceAction,
+  type LiveOp,
+} from '../../src/transfer/live-ops';
 import { portLine, unusedServices, unusedServicesText } from '../../src/transfer/pane-groups';
 import { activateSystemPackage } from '../../src/runtime/activate-system-package';
 import { noteActivity } from '../../src/transfer/activity';
@@ -327,7 +334,10 @@ export default function ModulesMode(props: {
   const live = (op: LiveOp, path: string) =>
     run(`${LIVE_LABEL[op]}ing`, async () => {
       const out = await transferBackend.live(op, [path]);
-      setLiveResults({ ...liveResults(), [path]: liveResult(op, path, out, platformRequiresOf(path)) });
+      setLiveResults({
+        ...liveResults(),
+        [path]: liveResult(op, path, out, platformRequiresOf(path), refusalNamesOf(lastView())),
+      });
     });
   /** Add one module to the boot selection (the old entries stay), restart and report what loaded: for a Load that needs a boot. */
   const addToBoot = (paths: string[]) =>

@@ -22,12 +22,12 @@ export async function readMemory(
   loadLibrary: (device: string) => Promise<LibraryModule[]>,
 ): Promise<MemoryReading> {
   const info = await s.info();
-  if (!hasCap(info, 'CAPACITY'))
+  if (!hasCap(info, 'POOLS'))
     throw new DkError({
-      error: 'this runtime does not report its memory (no CAPACITY); update the runtime',
+      error: 'this runtime does not report its memory (no CAPACITY pools); update the runtime',
       kind: 'request',
     });
-  const caps = await s.capacity();
+  const pools = await s.capacity();
   const loaded = hasCap(info, 'MODULES') ? (await s.modules()).map((m) => m.name) : [];
   let known: KnownModule[] = [];
   if (loaded.length)
@@ -45,7 +45,7 @@ export async function readMemory(
   const health = hasCap(info, 'LOG') ? await latestDeviceHealth(s).catch(() => undefined) : undefined;
   return {
     port: info.port,
-    bars: buildBars(caps, loaded, known),
+    bars: buildBars(pools, loaded, known),
     loaded: loaded.length,
     warning: memoryWarning(health?.flags ?? null),
   };
