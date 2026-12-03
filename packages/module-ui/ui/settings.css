@@ -42,6 +42,15 @@
   cursor: default;
 }
 
+.set-btn.primary {
+  background: var(--action);
+  border-color: var(--action);
+  color: #fff;
+}
+.set-btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--action) 85%, #fff);
+}
+
 /* a native checkbox drawn as a switch */
 .set-switch {
   appearance: none;
@@ -95,4 +104,29 @@
   border-radius: var(--nav-radius, 6px);
   font: inherit;
   font-size: var(--set-t-label);
+}
+
+/* a text or number field of a row */
+.set-input {
+  box-sizing: border-box;
+  min-height: 28px;
+  width: 14rem;
+  padding: 0 var(--sp-2);
+  color: var(--ink);
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--nav-radius, 6px);
+  font: inherit;
+  font-size: var(--set-t-label);
+}
+.set-input.narrow {
+  width: 6rem;
+}
+.set-input:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 1px;
+}
+.set-input:disabled,
+.set-select:disabled {
+  opacity: 0.55;
 }
