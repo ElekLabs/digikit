@@ -88,6 +88,23 @@ pub(crate) unsafe fn put_record(
         return None;
     }
     let sections = put_sections(table, fixed.index + 1, &mut out[RECORD_FIXED..])?;
+    put_fixed(fixed, out);
+    Some(RECORD_FIXED + sections)
+}
+
+/// One loaded service as a record of the MODULES reply into `out`: the fixed part of a module record with the service's name, version, extent and, in place of the Workbench
+/// token, the content hash of the file it was loaded from (`Fixed::token`), and no sections. The record index is the loader's record (`MAX_MODULES` and up), which is how a host
+/// tells a service from a module. The length written, or `None` when it does not fit `out`.
+pub(crate) fn put_service_record(fixed: &Fixed, out: &mut [u8]) -> Option<usize> {
+    if out.len() <= RECORD_FIXED {
+        return None;
+    }
+    put_fixed(fixed, out);
+    out[RECORD_FIXED] = 0;
+    Some(RECORD_FIXED + 1)
+}
+
+fn put_fixed(fixed: &Fixed, out: &mut [u8]) {
     out[0] = fixed.index;
     out[1..33].copy_from_slice(&fixed.name);
     let words = [
@@ -104,7 +121,6 @@ pub(crate) unsafe fn put_record(
         out[33 + 4 * k..37 + 4 * k].copy_from_slice(&words[k].to_be_bytes());
         k += 1;
     }
-    Some(RECORD_FIXED + sections)
 }
 
 /// MODULES: the loaded modules and what they hold. Body: `u8 start` (a module record index). Reply: `u32 arena_free, arena_largest, dsp_free,
@@ -112,11 +128,15 @@ pub(crate) unsafe fn put_record(
 /// version the module needs, then its Workbench instance token, 0 if it has no descriptor), `u32 cf_base, cf_size, dsp_off, dsp_len` (the fixed part ends here, 61 bytes), `u8 n_sections`
 /// and per section `u32 service name hash, u8 n, n words` (`put_sections`: what the loaded services hold for the record, by their `Describe` part; a service with nothing gives
 /// no section; the core reads no meaning into the words). A reply holds the records from `start` on that fit; the host asks again from the last index + 1 until it has `total`.
+///
+/// With a second body byte whose bit 0 is set (`FLAG_SERVICES`, capability `SERVICE_LIST`) the reply goes on with the loaded services after the modules: one record each
+/// (`put_service_record`) of index `MAX_MODULES` + slot, and `total` counts them too. The records of a request without the flag are the same as before.
 pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 {
     if blen < 1 {
         return reply(CMD_MODULES, seq, E_MSG, 0);
     }
     let start = *body as usize;
+    let with_services = blen >= 2 && *body.add(1) & FLAG_SERVICES != 0;
     let s = crate::package::resident::state::st();
     let rb = rbody().add(1);
     let (af, al) = crate::package::resident::arena::stats();
@@ -132,6 +152,15 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
             total += 1;
         }
         i += 1;
+    }
+    if with_services {
+        i = dkrt_abi::MAX_MODULES;
+        while i < dkrt_abi::REC_MAX {
+            if crate::package::loader::records::module(i).used != 0 {
+                total += 1;
+            }
+            i += 1;
+        }
     }
     *rb.add(16) = total;
     let room = dkrt_abi::command::REPLY_BODY_MAX - 1;
@@ -169,9 +198,42 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
         n += 1;
         i += 1;
     }
+    if with_services {
+        i = start.max(dkrt_abi::MAX_MODULES);
+        while i < dkrt_abi::REC_MAX {
+            let m = crate::package::loader::records::module(i);
+            if m.used == 0 {
+                i += 1;
+                continue;
+            }
+            let fixed = Fixed {
+                index: i as u8,
+                name: m.name,
+                version: m.version,
+                needs: 0,
+                token: crate::package::loader::records::hash(i),
+                cf_base: m.base,
+                cf_size: m.size,
+                dsp_off: 0,
+                dsp_len: 0,
+            };
+            let Some(len) = put_service_record(
+                &fixed,
+                core::slice::from_raw_parts_mut(rb.add(at), room.saturating_sub(at)),
+            ) else {
+                break;
+            };
+            at += len;
+            n += 1;
+            i += 1;
+        }
+    }
     *rb.add(17) = n;
     reply(CMD_MODULES, seq, OK, at)
 }
+
+/// Bit 0 of the second MODULES body byte: list the loaded services after the modules.
+const FLAG_SERVICES: u8 = 1;
 
 /// The bytes of the fixed part of a MODULES record: `u8 index` to `u32 dsp_len`.
 const RECORD_FIXED: usize = 61;
@@ -609,6 +671,65 @@ mod tests {
                 want
             );
         }
+
+        fn service(index: u8, name: &str, version: u32, hash: u32, base: u32) -> Fixed {
+            let mut f = record(index, name, base);
+            f.version = version;
+            f.needs = 0;
+            f.token = hash;
+            f.dsp_off = 0;
+            f.dsp_len = 0;
+            f
+        }
+
+        /// A reply asked with the services flag: one module record, then two service records (the machines service and the lfo service) of index `MAX_MODULES` and up, the
+        /// hash of the file where a module has its Workbench token, and no sections. `tests/fixtures/protocol/modules-reply-services.json`, read by the TypeScript and Python decoders.
+        #[test]
+        fn the_services_reply_bytes_are_the_fixture_the_host_decoders_read() {
+            let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+            set_describe(Some(&[]));
+            let t = table(std::vec![]);
+            let mut body = std::vec::Vec::new();
+            for w in [1000u32, 500, 2000, 1500] {
+                body.extend_from_slice(&w.to_be_bytes());
+            }
+            body.extend_from_slice(&[3, 3]);
+            let mut buf = [0u8; 200];
+            let n = unsafe { put_record(&t, &record(0, "sine", 0x4000_0000), &mut buf) }.unwrap();
+            body.extend_from_slice(&buf[..n]);
+            let m = dkrt_abi::MAX_MODULES as u8;
+            for f in [
+                service(m, "machines", 0x0002_0000, 0xdead_beef, 0x4001_0000),
+                service(m + 3, "lfo", 0x0001_0001, 0x0000_00a5, 0x4002_0000),
+            ] {
+                let n = put_service_record(&f, &mut buf).unwrap();
+                body.extend_from_slice(&buf[..n]);
+            }
+            set_describe(None);
+            assert_eq!(body.len(), 18 + (61 + 1) * 3, "no section on a service record");
+            let service_json = |i: u8, name: &str, version: u32, hash: u32, base: u32| {
+                std::format!(
+                    "{{\"index\": {i}, \"name\": \"{name}\", \"version\": {version}, \"hash\": \"{hash:08x}\", \"cf_base\": {base}, \"cf_size\": 4096}}"
+                )
+            };
+            let want = std::format!(
+                "{{\n  \"hex\": \"{}\",\n  \"total\": 3,\n  \"modules\": [\"sine\"],\n  \"services\": [\n    {},\n    {}\n  ]\n}}\n",
+                hex(&body),
+                service_json(m, "machines", 0x0002_0000, 0xdead_beef, 0x4001_0000),
+                service_json(m + 3, "lfo", 0x0001_0001, 0xa5, 0x4002_0000),
+            );
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../../tests/fixtures/protocol/modules-reply-services.json");
+            if std::env::var_os("UPDATE_GOLDENS").is_some() {
+                std::fs::write(&path, &want).unwrap();
+            }
+            assert_eq!(
+                std::fs::read_to_string(&path).expect(
+                    "tests/fixtures/protocol/modules-reply-services.json (UPDATE_GOLDENS=1 writes it)"
+                ),
+                want
+            );
+        }
     }
     use super::*;
     use crate::test_lock::LOCK;
@@ -703,6 +824,54 @@ mod tests {
                 (3, 0),
                 "past the end: no record, the total stays"
             );
+            for (i, u) in used.into_iter().enumerate() {
+                crate::package::resident::state::st().modules[i].used = u;
+            }
+        }
+    }
+
+    /// MODULES with the services flag lists the services that are loaded, needed by a module or not, after the modules and counts them in `total`; without the flag the reply is the
+    /// modules' alone. The record carries the loader's record index, the service's name and version and the hash of the file it was loaded from.
+    #[test]
+    fn modules_with_the_flag_lists_the_running_services_after_the_modules() {
+        use crate::package::loader::records;
+        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        unsafe {
+            crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
+            let used: Vec<u32> = (0..dkrt_abi::MAX_MODULES)
+                .map(|i| crate::package::resident::state::st().modules[i].used)
+                .collect();
+            for i in 0..dkrt_abi::MAX_MODULES {
+                crate::package::resident::state::st().modules[i].used = u32::from(i < 1);
+            }
+            let first = dkrt_abi::MAX_MODULES;
+            let svc = records::module(first + 2);
+            svc.used = 1;
+            svc.name = [0; 32];
+            svc.name[..3].copy_from_slice(b"lfo");
+            svc.version = 0x0001_0001;
+            records::set_hash(first + 2, 0xa5a5_0001);
+            let ask = |body: &[u8]| {
+                let mut msg = [0xf0, 0x7d, 0x64, 0x6b, VERSION, CMD_MODULES as u8, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                let n = pack(body.as_ptr(), body.len(), msg.as_mut_ptr().add(7));
+                msg[7 + n] = 0xf7;
+                assert_eq!(dkrt_midi_rx(msg.as_ptr(), 8 + n as u32, 0), 1);
+                let rb = core::slice::from_raw_parts((addr_of!(RBODY) as *const u8).add(1), 18 + 62 * 2);
+                rb.to_vec()
+            };
+            let plain = ask(&[0]);
+            assert_eq!((plain[16], plain[17]), (1, 1), "without the flag: the module only");
+            let all = ask(&[0, 1]);
+            assert_eq!((all[16], all[17]), (2, 2), "with the flag: the module and the service, both counted");
+            let rec = &all[18 + 62..];
+            assert_eq!(rec[0] as usize, first + 2, "the loader's record index");
+            assert_eq!(&rec[1..4], b"lfo");
+            assert_eq!(u32::from_be_bytes(rec[33..37].try_into().unwrap()), 0x0001_0001);
+            assert_eq!(u32::from_be_bytes(rec[41..45].try_into().unwrap()), 0xa5a5_0001, "the file hash");
+            assert_eq!(rec[61], 0, "no sections");
+            let from = ask(&[first as u8, 1]);
+            assert_eq!((from[16], from[17]), (2, 1), "paging from the services' range");
+            *records::module(first + 2) = core::mem::zeroed();
             for (i, u) in used.into_iter().enumerate() {
                 crate::package::resident::state::st().modules[i].used = u;
             }

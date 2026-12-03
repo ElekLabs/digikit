@@ -61,6 +61,7 @@ from tools.device.dkproto import (
     CMD_VERIFY,
     LOAD_STATUS,
     MAX_CHUNK,
+    POOL_ENTRY_BYTES,
     READ_MAX,
     VERSION,
 )
@@ -453,42 +454,61 @@ class Uploader:
             if first >= total or n == 0:
                 return out
 
-    def modules(self) -> dict[str, Any]:
+    def modules(self, services: bool = False) -> dict[str, Any]:
         """MODULES (runtime 0.2.0, capability MODULES): the arena and DSP-area figures and the loaded modules, every page. Returns
         `{arena_free, arena_largest, dsp_free, dsp_largest, total, modules: [...]}`; a module is what `modules_reply.decode_page` reads: the record's fixed part
         (`index, name, version, needs, cf_base, cf_size, dsp_off, dsp_len`), `sections` (what each loaded service holds for it, by the hex of its name hash) and, read from
-        the `machines` and `fx` sections, `rows`, `types`, `faults`, `guard_off` and `effects` (runtime 0.13.0 and later)."""
+        the `machines` and `fx` sections, `rows`, `types`, `faults`, `guard_off` and `effects` (runtime 0.13.0 and later). With `services` (capability `SERVICE_LIST`) the loaded
+        services come back in `services` too (`modules_reply.decode_page`)."""
         info = self.info()
         if not has_cap(info, "MODULE_SECTIONS"):
             raise UploadError(0, modules_reply.OLD_MODULES)
-        out: dict[str, Any] = {"modules": []}
+        if services and not has_cap(info, "SERVICE_LIST"):
+            raise UploadError(0, "the runtime does not list its services")
+        out: dict[str, Any] = {"modules": [], "services": []}
         start = 0
         while True:
+            body = bytes((start, 1)) if services else bytes((start,))
             page = modules_reply.decode_page(
-                self._ok(CMD_MODULES, "modules", bytes((start,))), info["caps"]
+                self._ok(CMD_MODULES, "modules", body), info["caps"]
             )
-            out.update({k: v for k, v in page.items() if k != "modules"})
+            out.update(
+                {k: v for k, v in page.items() if k not in ("modules", "services")}
+            )
+            out["services"].extend(page["services"])
             for m in page["modules"]:
                 out["modules"].append(m)
-                start = m["index"] + 1
-            if len(out["modules"]) >= page["total"] or not page["modules"]:
+            last = (page["modules"] + page["services"])[-1:]
+            if last:
+                start = last[0]["index"] + 1
+            if len(out["modules"]) + len(out["services"]) >= page["total"] or not last:
                 return out
 
-    def capacity(self) -> dict[str, dict[str, int]]:
-        """CAPACITY (runtime 0.2.2, capability CAPACITY): per resource `{limit, used, largest}`, keyed by the kind's name (`MODULES`, `ARENA`,
-        `DSP_AREA`, `MACHINE_ROWS`, `VOICE_ROWS` ..., sdk/sdk.toml `[capacity.kinds]`); a kind this tool does not know is `kind<N>`.
-        Arena and DSP figures are bytes; `largest` is 0 where it has no meaning. Raises `UploadError` on a runtime without the command."""
-        b = self._ok(CMD_CAPACITY, "capacity")
-        names = {v: k for k, v in dkproto.CAPACITY_KINDS.items()}
-        out: dict[str, dict[str, int]] = {}
-        for i in range(b[1]):
-            kind, limit, used, largest = struct.unpack_from(">BIII", b, 2 + 13 * i)
-            out[names.get(kind, f"kind{kind}")] = {
-                "limit": limit,
-                "used": used,
-                "largest": largest,
-            }
-        return out
+    def capacity(self) -> list[dict[str, int]]:
+        """CAPACITY (v2, capability POOLS): every pool of the device, paged by start index until the reply's total is reached. A pool is `{owner, name, limit, used,
+        largest, limit_kind}`: owner and name are name hashes (`dkneeds.pool_of(pools, "core.arena")` finds one), the figures are in the pool's unit (KiB for
+        `core.store`, bytes for `core.arena` and `core.dsp_area`), `largest` is 0 where it has no meaning and `limit_kind` is why the limit is what it is
+        (`dkproto.LIMIT_KIND`). Raises `UploadError` on a runtime without the command."""
+        out: list[dict[str, int]] = []
+        while True:
+            b = self._ok(CMD_CAPACITY, "capacity", struct.pack(">H", len(out)))
+            total, _start, n = struct.unpack_from(">HHH", b, 0)
+            for i in range(n):
+                owner, name, limit, used, largest, kind = struct.unpack_from(
+                    ">IIIIIB", b, 6 + POOL_ENTRY_BYTES * i
+                )
+                out.append(
+                    {
+                        "owner": owner,
+                        "name": name,
+                        "limit": limit,
+                        "used": used,
+                        "largest": largest,
+                        "limit_kind": kind,
+                    }
+                )
+            if n == 0 or len(out) >= total:
+                return out
 
     def log_page(
         self, from_seq: int
@@ -829,16 +849,41 @@ class Uploader:
         self.end()
 
 
-def capacity_lines(cap: dict[str, dict[str, int]]) -> list[str]:
-    """The `info` command's capacity lines: `KIND used/limit` (and the largest free piece where there is one)."""
+def capacity_lines(pools: list[dict[str, int]]) -> list[str]:
+    """The `info` command's capacity lines: `owner.name used/limit` with the limit kind (and the largest free piece where there is one). A pool the catalogue
+    knows is named by it, any other by its hashes."""
+    names = _pool_names()
     out = []
-    for k, v in cap.items():
-        tail = f"  largest free {v['largest']}" if v["largest"] else ""
-        unit = (
-            " KiB" if k == "STORE" else ""
-        )  # the store is counted in KiB: it can be 22 GiB
-        out.append(f"capacity {k.lower()}: {v['used']}/{v['limit']}{unit}{tail}")
+    for p in pools:
+        name = (
+            names.get((p["owner"], p["name"]))
+            or f"{p['owner']:#010x}.{p['name']:#010x}"
+        )
+        tail = f"  largest free {p['largest']}" if p["largest"] else ""
+        # the store is counted in KiB: it can be 22 GiB
+        unit = " KiB" if name == "core.store" else ""
+        kind = next(
+            (k.lower() for k, v in dkproto.LIMIT_KIND.items() if v == p["limit_kind"]),
+            f"kind {p['limit_kind']}",
+        )
+        out.append(
+            f"capacity {name}: {p['used']}/{p['limit']}{unit} ({kind} limit){tail}"
+        )
     return out
+
+
+def _pool_names() -> dict[tuple[int, int], str]:
+    """The pool ids of the generated catalogue by (owner hash, name hash)."""
+    from tools.device import dkneeds
+
+    doc = json.loads((dkneeds.ROOT / "sdk/gen/catalogue.json").read_text())
+    names: dict[tuple[int, int], str] = {}
+    for c in doc["core"]:
+        names[(int(c["owner_hash"], 16), int(c["hash"], 16))] = c["id"]
+    for svc in doc["services"]:
+        for p in svc["pools"]:
+            names[(int(svc["hash"], 16), int(p["hash"], 16))] = p["id"]
+    return names
 
 
 def modules_lines(m: dict[str, Any]) -> list[str]:
@@ -853,6 +898,12 @@ def modules_lines(m: dict[str, Any]) -> list[str]:
             f"{x['index']}  {x['name']}  v{v >> 16}.{v >> 8 & 255}.{v & 255}  needs {n >> 16}.{n >> 8 & 255}.{n & 255}  "
             f"cf {x['cf_base']:#x}+{x['cf_size']:#x}  dsp {x['dsp_off']:#x}+{x['dsp_len']:#x}  rows {x['rows']:#x}  "
             f"types {','.join(map(str, x['types'])) or '-'}  faults {x['faults']}{'  GUARD OFF' if x['guard_off'] else ''}"
+        )
+    for x in m.get("services", []):
+        v = x["version"]
+        out.append(
+            f"{x['index']}  {x['name']}  service v{v >> 16}.{v >> 8 & 255}.{v & 255}  "
+            f"cf {x['cf_base']:#x}+{x['cf_size']:#x}  file {x['hash']}"
         )
     return out
 
@@ -1036,11 +1087,11 @@ def main(argv: list[str] | None = None) -> int:
             info = up.info()
             for line in info_lines(info):
                 print(line)
-            if has_cap(info, "CAPACITY"):
+            if has_cap(info, "POOLS"):
                 for line in capacity_lines(up.capacity()):
                     print(line)
             else:
-                print("capacity: not reported by this runtime (needs 0.2.2)")
+                print("capacity: not reported by this runtime (needs 0.16.0)")
         elif args.cmd == "ls":
             for path, size, sha in up.ls(args.prefix):
                 print(f"{path}\t{size}\t{sha}")
@@ -1049,7 +1100,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "mv":
             up.rename(args.src, args.dst)
         elif args.cmd == "modules":
-            for line in modules_lines(up.modules()):
+            for line in modules_lines(
+                up.modules(services=has_cap(up.info(), "SERVICE_LIST"))
+            ):
                 print(line)
         elif args.cmd == "put":
             path = args.path or f"modules/{args.file.name}"

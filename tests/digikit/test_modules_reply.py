@@ -45,3 +45,13 @@ def test_the_capability_bit_is_the_generated_one():
     from tools.device import dkproto
 
     assert dkproto.CAP["MODULE_SECTIONS"] == modules_reply.CAP_MODULE_SECTIONS
+
+
+def test_a_reply_asked_with_the_services_flag_lists_the_running_services_apart():
+    fixture = json.loads((FIXTURE.parent / "modules-reply-services.json").read_text())
+    page = modules_reply.decode_page(
+        bytes.fromhex(fixture["hex"]), 1 << modules_reply.CAP_MODULE_SECTIONS
+    )
+    assert page["total"] == fixture["total"]
+    assert [m["name"] for m in page["modules"]] == fixture["modules"]
+    assert page["services"] == [{"kind": "service", **s} for s in fixture["services"]]

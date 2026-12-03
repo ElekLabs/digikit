@@ -7,6 +7,8 @@ The runtime reads no meaning into the words; this module does, for the two servi
 import struct
 from typing import Any
 
+from tools.device import dkproto
+
 #: The INFO `caps` bit of a runtime whose records end with sections (`sdk/sdk.toml` `[caps]` `MODULE_SECTIONS`).
 CAP_MODULE_SECTIONS = 21
 
@@ -68,12 +70,16 @@ def decode_page(b: bytes, caps: int | None) -> dict[str, Any]:
 
     A module is `{index, name, version, needs (the runtime version it needs, packed major << 16 | minor << 8 | patch), uiInstance (only with a Workbench token), cf_base, cf_size,
     dsp_off, dsp_len, sections ({service hash in 8 hex digits: words}), rows (voice-row mask), types (machine types), faults (the guard's count for them), guard_off (the guard
-    switched one off), effects ([{row, running, saved, allowed, dflt}])}`."""
+    switched one off), effects ([{row, running, saved, allowed, dflt}])}`.
+
+    A reply asked with the services flag (capability `SERVICE_LIST`) also holds the loaded services, as records of index `MAX_SELECTION` and up with the content hash of the loaded
+    file in the token word and no sections: they come back apart in `services`, each `{kind: "service", index, name, version, hash (8 hex digits), cf_base, cf_size}`."""
     if caps is None or not caps >> CAP_MODULE_SECTIONS & 1:
         raise OldModulesLayout(OLD_MODULES)
     af, al, df, dl = struct.unpack_from(">IIII", b, 0)
     total, n = b[16], b[17]
     modules: list[dict[str, Any]] = []
+    services: list[dict[str, Any]] = []
     at = 18
     for _ in range(n):
         name = b[at + 1 : at + 33].split(b"\0")[0].decode()
@@ -89,6 +95,20 @@ def decode_page(b: bytes, caps: int | None) -> dict[str, Any]:
             count = b[p + 4]
             sections[f"{h:08x}"] = list(struct.unpack_from(f">{count}I", b, p + 5))
             p += 5 + 4 * count
+        if b[at] >= dkproto.MAX_SELECTION:
+            services.append(
+                {
+                    "kind": "service",
+                    "index": b[at],
+                    "name": name,
+                    "version": version,
+                    "hash": f"{token:08x}",
+                    "cf_base": cf_base,
+                    "cf_size": cf_size,
+                }
+            )
+            at = p
+            continue
         module: dict[str, Any] = {
             "index": b[at],
             "name": name,
@@ -115,4 +135,5 @@ def decode_page(b: bytes, caps: int | None) -> dict[str, Any]:
         "dsp_largest": dl,
         "total": total,
         "modules": modules,
+        "services": services,
     }

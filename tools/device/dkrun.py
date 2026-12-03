@@ -249,20 +249,21 @@ def module_results(
 
 def check_fit(up: D.Uploader, info: dict[str, Any], data: bytes) -> str | None:
     """Why the packed module DATA will not load on the device, or None. `run` selects it as the only module of the next boot, which loads it into
-    an empty runtime: its needs, inferred from the file (`patchkit needs`, docs/design/digikit-dkm.md), against the device's limits (CAPACITY; the
-    fit rule, `dkneeds.fit`). A file that has no needs is one the loader refuses. A device without CAPACITY, or one that does not answer it, gets no
+    an empty runtime: its needs, inferred from the file (`patchkit needs`, docs/design/digikit-dkm.md), against the device's pools (CAPACITY; the
+    fit rule, `dkneeds.fit`). A file that has no needs is one the loader refuses. A device without POOLS, or one that does not answer it, gets no
     verdict on the limits."""
     try:
         needs = N.needs_of(data)
     except N.NeedsError as e:
         return f"the file is not one the loader accepts: {e}"
-    if not D.has_cap(info, "CAPACITY"):
+    if not D.has_cap(info, "POOLS"):
         return None
     try:
-        caps = up.capacity()
+        pools = up.capacity()
     except D.UploadError:
         return None
-    short = N.fit(caps, [needs], empty=True)["each"][0]
+    # the shape of the DSP cost pools needs the device's voices, which INFO does not say: those pools stay sums here (the device's own planner judges them at the boot)
+    short = N.fit(N.with_catalogue(pools), [needs], empty=True)["each"][0]
     return short["describe"] if short else None
 
 

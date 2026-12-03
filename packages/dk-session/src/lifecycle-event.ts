@@ -49,7 +49,6 @@ const REFUSAL_RULES: Readonly<Record<number, string>> = {
   5: 'pool short',
   6: 'store busy',
   7: 'admission refused',
-  8: 'boot only',
   9: 'file refused',
   10: 'needed service refused',
   11: 'refused',

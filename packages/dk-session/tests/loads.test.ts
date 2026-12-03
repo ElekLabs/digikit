@@ -67,13 +67,13 @@ const mod = (over: Partial<ModuleState>): ModuleState => ({
 });
 
 test('each refusal of the boot plan says what to change, in words about the module', () => {
-  expect(moduleStateText(mod({ result: code('E_PLAN_FIT'), detail: [6, 0] }))).toBe(
-    'm refused: no room: the machine rows that the earlier modules of the selection left is not enough',
-  );
-  expect(moduleReason(mod({ result: code('E_PLAN_FIT'), detail: [15, 0] }))).toContain('DSP load');
-  // a pool that is short names the service that has what the module lacks and the pool, by hash
+  // a pool that is short names the pool, by the host's words when it has them and by hash when it has not
   expect(moduleReason(mod({ result: code('E_PLAN_FIT'), detail: [0x5e77, 0xb001] }))).toBe(
-    'no room: the pool 0xb001 of the service 0x5e77 is full (what is short is held by that service)',
+    'no room: pool 0xb001 of 0x5e77 is full (what is short is held by its owner)',
+  );
+  const names = (owner: number, name: number) => (owner === 0x5e77 && name === 0xb001 ? 'the effect slots' : undefined);
+  expect(moduleStateText(mod({ result: code('E_PLAN_FIT'), detail: [0x5e77, 0xb001] }), undefined, names)).toBe(
+    'm refused: no room: the effect slots is full (what is short is held by its owner)',
   );
   expect(moduleReason(mod({ result: code('E_PLAN_KIND'), detail: [0x5e77, 90] }))).toBe(
     'its records of kind 90 of the service 0x5e77 have no owner: no loaded service takes that kind',

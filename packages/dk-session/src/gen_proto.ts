@@ -8,6 +8,8 @@ export const MAX_REQUEST_WIRE = 40960;
 export const MAX_REPLY_WIRE = 1024;
 export const QUERY_REQUEST_MAX = 149;
 export const QUERY_REPLY_MAX = 870;
+export const POOL_ENTRY_BYTES = 24;
+export const POOL_PAGE_MAX = 36;
 
 /** The `.dkm` loader's format limits (`[limits.format]`). */
 export const DKM_HEADER = 160;
@@ -47,6 +49,7 @@ export const RUNTIME_SERVICE_NAMES = ['runtime', 'ui', 'input', 'usb_bulk', 'dsp
 export const RECORD_KIND = {
   EFFECT: 1,
   LFO_SHAPE: 1,
+  LOCAL_COUNT_ITEM: 1,
   PARAM: 1,
   MACHINE: 2,
   PAGE: 3,
@@ -60,6 +63,7 @@ export const RECORD_KIND = {
 export const RECORD_SERVICE = {
   EFFECT: 0x4d22c733,
   LFO_SHAPE: 0x5768d068,
+  LOCAL_COUNT_ITEM: 0x01930f86,
   PARAM: 0x55408fa7,
   MACHINE: 0x55408fa7,
   PAGE: 0x55408fa7,
@@ -77,6 +81,8 @@ export const RESOURCE = {
   RECORD_BYTES: 4,
   DSP_COST_VOICE: 5,
   DSP_COST_FX: 6,
+  VOICE_ROWS: 7,
+  FX_SLOTS: 8,
 } as const;
 
 /** The pool (owner hash, name hash) each resource is in header table version 4: a USES item names a pool. */
@@ -87,6 +93,8 @@ export const RESOURCE_POOL = {
   RECORD_BYTES: [0xdd5e607e, 0x65bba5e8],
   DSP_COST_VOICE: [0x55408fa7, 0x339de593],
   DSP_COST_FX: [0x4d22c733, 0xe85c3338],
+  VOICE_ROWS: [0x55408fa7, 0x05fd1bd7],
+  FX_SLOTS: [0x4d22c733, 0x3cfec826],
 } as const;
 
 export const CMD = {
@@ -306,6 +314,8 @@ export const CAP = {
   MODULE_UI: 20,
   MODULE_SECTIONS: 21,
   MODULE_QUERIES: 22,
+  POOLS: 23,
+  SERVICE_LIST: 24,
 } as const;
 
 /** The command numbers a module may register: [first, last]. */
@@ -325,44 +335,13 @@ export const RANGES = {
   usb_fast: [0x36, 0x37],
 } as const;
 
-export const CAPACITY_KINDS = {
-  MODULES: 1,
-  SELECTION: 2,
-  ARENA: 3,
-  STAGE: 4,
-  DSP_AREA: 5,
-  MACHINE_ROWS: 6,
-  VOICE_ROWS: 7,
-  PARAM_ROWS: 8,
-  PAGE_ROWS: 9,
-  FX_SLOTS: 10,
-  MAP_ENTRIES: 11,
-  STORE: 12,
-  SETTINGS: 13,
-  SEND_SLOTS: 14,
-  DSP_COST: 15,
-  DSP_VOICES: 16,
-  PACKAGE: 17,
-  HEAP: 18,
+/** Why a pool's limit is what it is: the `limit kind` byte of a CAPACITY entry (`dkheader::limit_kind`). */
+export const LIMIT_KIND = {
+  FORMAT: 0,
+  PHYSICAL: 1,
+  BUDGET: 2,
+  SLOTS: 3,
 } as const;
-
-/** What a person calls a capacity kind a fit looks at, by kind number. */
-export const CAPACITY_LABELS: Record<number, string> = {
-  1: 'module records',
-  2: 'selection paths',
-  3: 'CPU memory',
-  4: 'file',
-  5: 'DSP memory',
-  6: 'machine rows',
-  7: 'voice rows',
-  8: 'parameter rows',
-  9: 'page rows',
-  10: 'effect slots',
-  15: 'DSP load',
-  16: 'DSP voices',
-  17: 'system package',
-  18: 'firmware heap',
-};
 
 /** The `kind` of a LOG event. */
 export const LOG_KIND = {
