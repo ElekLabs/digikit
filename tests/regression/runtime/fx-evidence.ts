@@ -61,10 +61,11 @@ export async function inspect(
   const capacity = await pollEmulated(
     session,
     () => bounded(() => dk.capacity()),
-    (c) => poolOf(c, 'fx.slots')?.used === (wet ? 1 : 0),
+    // the pool is the fx service's: a card without an effect has no fx service and no pool, so nothing is used
+    (c) => (poolOf(c, 'fx.slots')?.used ?? 0) === (wet ? 1 : 0),
     { emulatedMs: 10_000, intervalMs: 200, message: 'the fx.slots in use' },
   );
-  expect(needPool(capacity, 'fx.slots')).toMatchObject({ limit: slots, used: wet ? 1 : 0, largest: slots - (wet ? 1 : 0) }); // largest of a pool that adds up: the units still free
+  if (wet || poolOf(capacity, 'fx.slots')) expect(needPool(capacity, 'fx.slots')).toMatchObject({ limit: slots, used: wet ? 1 : 0, largest: slots - (wet ? 1 : 0) }); // largest of a pool that adds up: the units still free
   const settings = await bounded(() => readSettingsRecordIfPresent(dk));
   expect(settings === null ? null : settingsValue(settings, 'dk/fault')).toBeNull();
   await drainInputs(session);
