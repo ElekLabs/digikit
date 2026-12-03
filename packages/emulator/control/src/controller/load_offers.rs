@@ -44,7 +44,7 @@ impl LoadOffers {
         Self::from_device(id.runtime_target, &id.capabilities.dsp, peer)
     }
 
-    pub(super) fn from_device(runtime_target: bool, dsp: &str, peer: bool) -> Self {
+    fn from_device(runtime_target: bool, dsp: &str, peer: bool) -> Self {
         Self {
             runtime: runtime_target,
             dsp_choice: dsp == "sharc" || peer,

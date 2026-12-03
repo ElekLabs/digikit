@@ -30,12 +30,7 @@ pub(super) fn sharc_core_identity(base_sha: &str) -> String {
 
 /// The identity text of a core: the key part of the coupled pair.
 #[cfg(feature = "sharc")]
-pub(super) fn core_identity_text(
-    image: &str,
-    image_sha: &str,
-    core_sha: &str,
-    generator: u32,
-) -> String {
+fn core_identity_text(image: &str, image_sha: &str, core_sha: &str, generator: u32) -> String {
     format!("{image}:{image_sha}:{core_sha}:{generator}")
 }
 
