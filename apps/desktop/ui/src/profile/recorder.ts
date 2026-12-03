@@ -4,7 +4,7 @@
 // The preview replaces this module (preview/profile-backend.mock.ts). Host tests: tests/profile-backend.test.ts.
 import { latestDeviceHealth } from '../device-health';
 import { CAP } from '@digi/dk-session/gen_proto';
-import { DkError, type DkSession, type PollSlot } from '@digi/dk-session';
+import { DkError, poolOf, type DkSession, type PollSlot } from '@digi/dk-session';
 import type { DkProf, LoadTableJson } from '@digi/dk-session/dkprof';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import type { EmuRpc } from '@digi/workbench-core/host/host.ts';
@@ -430,7 +430,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
     if (!(blocks > 0)) return undefined;
     let headroom: number | undefined;
     try {
-      headroom = (await s.capacity()).DSP_COST?.limit || undefined;
+      headroom = poolOf(await s.capacity(), 'core.dsp_cost')?.limit || undefined;
     } catch {
       // the device does not report it: the bar is relative to the total
     }

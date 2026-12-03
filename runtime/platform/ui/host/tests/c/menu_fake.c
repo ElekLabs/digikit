@@ -111,15 +111,21 @@ void dkrt_heap_refresh(void)
 {
 }
 
-uint32_t dkrt_capacity(DkrtCap *out, uint32_t max)
+/* The pools the fake reports: one with a label and a limit (CPU memory), one with no limit (a pool the page hides) and one with no label (it has no row). */
+static const DkrtPool fake_pools[3] = {
+    {DKRT_OWNER_CORE, DKRT_POOL_ARENA, 200, 50, 150, DKRT_LIMIT_BUDGET, {'C', 'P', 'U', ' '}},
+    {DKRT_OWNER_CORE, DKRT_POOL_HEAP, 0, 0, 0, DKRT_LIMIT_BUDGET, {'R', 'A', 'M', ' '}},
+    {DKRT_OWNER_CORE, DKRT_POOL_STAGE, 100, 0, 100, DKRT_LIMIT_BUDGET, {0, 0, 0, 0}},
+};
+
+uint32_t dkrt_capacity(DkrtPool *out, uint32_t start, uint32_t max)
 {
-    if (max < 1)
-        return 0;
-    out[0].kind = DKRT_CAPK_SEND_SLOTS;
-    out[0].limit = 0;
-    out[0].used = 0;
-    out[0].largest = 0;
-    return 1;
+    uint32_t n = 0;
+    while (n < max && start + n < 3) {
+        out[n] = fake_pools[start + n];
+        n++;
+    }
+    return n;
 }
 
 uint32_t dkrt_blocks(void)
@@ -371,8 +377,16 @@ void fk_add(const char *path, uint32_t flags, uint32_t arena, uint32_t fx_slots,
     e->flags = flags;
     e->size = arena / 2;
     e->need_arena = arena;
-    e->need_fx_slots = fx_slots;
-    e->need_machine_rows = machines;
+    if (fx_slots) {
+        e->claims[e->claims_n].owner = DKRT_USES_FX_SLOTS_OWNER;
+        e->claims[e->claims_n].name = DKRT_USES_FX_SLOTS_POOL;
+        e->claims[e->claims_n++].units = fx_slots;
+    }
+    if (machines) {
+        e->claims[e->claims_n].owner = DKRT_USES_MACHINE_ROWS_OWNER;
+        e->claims[e->claims_n].name = DKRT_USES_MACHINE_ROWS_POOL;
+        e->claims[e->claims_n++].units = machines;
+    }
     fk.arena[fk.n] = arena;
     fk.n++;
 }

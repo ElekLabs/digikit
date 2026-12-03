@@ -12,6 +12,9 @@ use std::collections::BTreeSet;
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ServiceDecl {
+    /// A test-only service (a fixture): its `[[service]]` row is marked `test = true`, so the public SDK headers, docs and templates leave it out.
+    #[serde(default)]
+    pub test: bool,
     #[serde(default)]
     pub resource: Vec<ServiceResource>,
     #[serde(default)]

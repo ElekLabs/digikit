@@ -42,6 +42,7 @@ import {
   type SynthSpec,
   type Want,
 } from './synth.ts';
+import { needPool } from '@digi/dk-session';
 
 /**
  * The ColdFire memory audit as a device test (port of the `memaudit` part of pk_digikit_memaudit.py; protected ranges and allowed writers: memaudit-kit.ts).
@@ -161,7 +162,7 @@ export function defineMemaudit(set: (device: Device) => AuditSet | undefined, o:
                 async (before) => {
                   const probe = { modules: [...mods, ...(await packFill(before, 'probe'))] };
                   const rt = await h.load('audit-probe', { ...probe, selection: probe.modules.map((m) => m.name) });
-                  return (await pausedProtocol(rt, async (dk) => (await dk.capacity()).ARENA!)).largest;
+                  return (await pausedProtocol(rt, async (dk) => needPool(await dk.capacity(), 'core.arena'))).largest;
                 },
               );
               for (const [i, m] of (await packFill(fill, 'full')).entries()) {
@@ -196,10 +197,13 @@ export function defineMemaudit(set: (device: Device) => AuditSet | undefined, o:
 
             if (spec.full) {
               expect(
-                cap.ARENA!.largest,
+                needPool(cap, 'core.arena').largest,
                 'the full set uses the arena but the block that every load needs (the holes the declaring modules leave before their record blocks are smaller or equal)',
               ).toBe(COLLECT_BLOCK - ARENA_HDR);
-              expect(cap.DSP_AREA!.largest, 'the DSP area is used to its last whole granule').toBeLessThan(DSP_GRANULE);
+              expect(
+                needPool(cap, 'core.dsp_area').largest,
+                'the DSP area is used to its last whole granule',
+              ).toBeLessThan(DSP_GRANULE);
             }
 
             // the files of the services are blocks of the arena as well: their code and statics are not strays

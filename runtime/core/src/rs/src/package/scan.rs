@@ -252,6 +252,10 @@ pub unsafe extern "C" fn dkrt_scan_reads() -> u32 {
     core::ptr::read_volatile(addr_of!(READS))
 }
 
+/// The most pools a `dkrt_fit` holds: the ledger's `MAX_POOLS` (`POOL_MAX` of runtime/core/abi.toml), the one bound of every pool list: the core pools and the pools the entries
+/// claim are ledger slots, so there are never more (more is `E_PLAN_FIT`).
+const FIT_POOLS: usize = dkrt_fit::ledger::MAX_POOLS;
+
 /// `dkrt_fit(entries, n, ticked, out)`: the verdict per entry and the load line of the ticked set (`dkrt_fit::fit_set`). 0.
 pub unsafe extern "C" fn dkrt_fit(
     entries: *const DkrtScan,
@@ -265,13 +269,6 @@ pub unsafe extern "C" fn dkrt_fit(
     } else {
         n as usize
     };
-    let mut caps = [DkrtCap {
-        kind: 0,
-        limit: 0,
-        used: 0,
-        largest: 0,
-    }; CAP_MAX];
-    let k = crate::package::capacity::dkrt_capacity(caps.as_mut_ptr(), CAP_MAX as u32) as usize;
     let (e, t): (&[DkrtScan], &[u8]) = if n == 0 {
         (&[], &[])
     } else {
@@ -280,7 +277,27 @@ pub unsafe extern "C" fn dkrt_fit(
             core::slice::from_raw_parts(ticked, n),
         )
     };
-    fit::fit_set(&mut caps[..k], e, t, &mut *out);
+    const NIL: dkrt_fit::Pool = dkrt_fit::Pool {
+        row: DkrtPool {
+            owner: 0,
+            name: 0,
+            limit: 0,
+            used: 0,
+            largest: 0,
+            limit_kind: 0,
+            label: [0; 4],
+        },
+        shape: dkrt_fit::Shape {
+            scale: 0,
+            parent_owner: 0,
+            parent_name: 0,
+        },
+    };
+    let mut pools = [NIL; FIT_POOLS];
+    let Ok(k) = crate::package::capacity::fit_pools(&mut pools, e) else {
+        return E_PLAN_FIT;
+    };
+    fit::fit_set(&mut pools[..k], e, t, &mut *out);
     OK
 }
 

@@ -31,7 +31,7 @@ fn a_boot_logs_a_begin_and_an_end_for_each_step_of_a_module_and_its_service() {
         let image = Image::read(dev, "emulator");
         unsafe {
             (*core::ptr::addr_of_mut!(SEEN)).clear();
-            let (mut l, plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             l.capture(
                 0,
                 &packed(dev, LOCAL_PING_USER.leaf, "dkm", LOCAL_PING_USER.nx),

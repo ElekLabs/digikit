@@ -31,7 +31,7 @@ fn a_bad_type_or_view_is_refused() {
 }
 
 #[test]
-fn bad_protocol_ranges_commands_and_capacity_kinds_are_refused() {
+fn bad_protocol_ranges_commands_and_core_pools_are_refused() {
     let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
     // a command range a module may register that overlaps a command or leaves the 6-bit numbers is refused
     for bad in [
@@ -49,10 +49,19 @@ fn bad_protocol_ranges_commands_and_capacity_kinds_are_refused() {
     let broken = text.replace("REMOTE_KEY = 0x38 ", "REMOTE_KEY = 0x10 ");
     assert_ne!(broken, text);
     assert!(render(&broken).is_err());
-    // two kinds with one number, or kind 0, are refused
-    let dup = text.replace("ARENA = { id = 3,", "ARENA = { id = 2,");
+    // two core pools with one name, or a limit kind that is none of the four, are refused
+    let dup = text.replace(
+        "name = \"stage\"\nlimit_kind",
+        "name = \"arena\"\nlimit_kind",
+    );
     assert_ne!(dup, text);
-    assert!(render(&dup).unwrap_err().0.contains("capacity kind"));
+    assert!(render(&dup).unwrap_err().0.contains("core pool"));
+    let kind = text.replace(
+        "limit_kind = \"physical\"\nunit = \"instructions\"\nlabel = \"LOAD\"",
+        "limit_kind = \"big\"\nunit = \"instructions\"\nlabel = \"LOAD\"",
+    );
+    assert_ne!(kind, text);
+    assert!(render(&kind).unwrap_err().0.contains("limit_kind"));
 }
 
 #[test]

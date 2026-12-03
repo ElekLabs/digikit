@@ -2,35 +2,33 @@
 // The rule exists once, in Rust (runtime/core/fit: the code the DIGIKIT menu runs). This file only calls it through `pk_fit` of
 // patchkit.wasm (dkneeds.ts) and gives the types. The reader is set once, where patchkit.wasm is loaded (`setFitReader`), so the callers stay
 // synchronous. Written without TS-only runtime syntax so node can import it.
+import type { PoolEntry } from '@digi/dk-session';
+import { fitPools, type FitPool } from './fit-pools.ts';
 
-/** CAPACITY as the session returns it: kind name -> limit, used, largest free piece. */
-export type Caps = Record<string, { limit: number; used: number; largest: number }>;
-
-/** The needs of a .dkm as `dkheader` infers them: `file_size` and these fields (`Needs::fields` in packages/dkheader). Missing = 0. */
-export type Needs = { file_size?: number } & Partial<
-  Record<
-    | 'ARENA'
-    | 'ARENA_XFER'
-    | 'DSP_AREA'
-    | 'DSP_ALIGN'
-    | 'MACHINE_ROWS'
-    | 'VOICE_ROWS'
-    | 'PARAM_ROWS'
-    | 'PAGE_ROWS'
-    | 'FX_SLOTS'
-    | 'DSP_COST_VOICE'
-    | 'DSP_COST_FX',
-    number
-  >
->;
+/** One claim of a module on a pool: the pool's owner and name hashes (`name_hash`) and the units it takes. */
+export type Claim = { owner: number; pool: number; units: number };
 
 /**
- * The first short resource: its CAPACITY kind name, what the module needs and what is free (bytes, or a count), and its texts. `text` and `brief`
+ * The needs of a .dkm as `dkheader` infers them (`pk_needs`): the memory (`MemoryFit`: the file against the staging buffer, the arena blocks, the DSP range and its
+ * alignment, which a count cannot express) and the claims on counted pools (`USES` of the header table, and the voice and effect rows of its DSP section). Missing = 0.
+ */
+export type Needs = {
+  file_size?: number;
+  ARENA?: number;
+  ARENA_XFER?: number;
+  DSP_AREA?: number;
+  DSP_ALIGN?: number;
+  claims?: Claim[];
+};
+
+/**
+ * The first short pool: its owner and name hashes, what the module needs and what is free (bytes, or a count), and its texts. `text` and `brief`
  * are the ones the device shows (`DSP 400K > 254K FREE`, `DSP 400K>254K`); `describe` is `DSP memory 400 KiB needed, 254 KiB free` and
  * `describe_by` is `DSP memory 146 KiB short`.
  */
 export type Short = {
-  resource: string;
+  owner: number;
+  pool: number;
   need: number;
   free: number;
   text: string;
@@ -39,13 +37,13 @@ export type Short = {
   describe_by: string;
 };
 
-/** A request to the rule. With `empty` the capacity first becomes the one of a runtime that has loaded nothing (the next boot). */
-export type FitRequest = { caps: Caps; needs: Needs[]; empty?: boolean };
+/** A request to the rule (`pk_fit`). With `empty` the pools first become those of a runtime that has loaded nothing (the next boot). */
+export type FitRequest = { pools: FitPool[]; needs: Needs[]; empty?: boolean };
 
 /**
- * The answer: `each` is per need (null: it fits the capacity alone), `set` is null when the needs fit in turn (the sum rule: it does not model
+ * The answer: `each` is per need (null: it fits the pools alone), `set` is null when the needs fit in turn (the sum rule: it does not model
  * fragmentation, so it is conservative), else the index of the first that does not and what it is short of. `line` is the load line
- * (`DSP 52% CPU 1%`) of the capacity once the needs that fit are taken.
+ * (`DSP 52% CPU 1%`) of the pools once the needs that fit are taken.
  */
 export type FitAnswer = { each: (Short | null)[]; set: (Short & { index: number }) | null; line: string };
 
@@ -70,14 +68,19 @@ export function fit(req: FitRequest): FitAnswer {
   return reader.fit(req);
 }
 
-/** null when the module fits `caps`, else the first short resource. */
-export function fitsNow(n: Needs, caps: Caps, empty = false): Short | null {
-  return fit({ caps, needs: [n], empty }).each[0] ?? null;
+/** null when the module fits the `pools` the device reports, else the first short pool. `voices`: the device's DSP voices when known (see `fitPools`). */
+export function fitsNow(n: Needs, pools: readonly PoolEntry[], empty = false, voices?: number): Short | null {
+  return fit({ pools: fitPools(pools, voices), needs: [n], empty }).each[0] ?? null;
 }
 
-/** null when all the modules fit in turn into the empty runtime of the next boot (`empty`) or into `caps`, else the first that does not. */
-export function fitsSet(needs: Needs[], caps: Caps, empty = false): (Short & { index: number }) | null {
-  return fit({ caps, needs, empty }).set;
+/** null when all the modules fit in turn into the empty runtime of the next boot (`empty`) or into `pools`, else the first that does not. */
+export function fitsSet(
+  needs: Needs[],
+  pools: readonly PoolEntry[],
+  empty = false,
+  voices?: number,
+): (Short & { index: number }) | null {
+  return fit({ pools: fitPools(pools, voices), needs, empty }).set;
 }
 
 /** The key rules of the module file `bytes` against `other` (see `KeysCheck`); throws when the reader is not loaded or a file is not a module. */

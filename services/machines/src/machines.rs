@@ -14,9 +14,6 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::WordSink;
 use dkrt_abi::provider::{Consumer, ConsumerId, Describe, Provider, Status, Ticker};
 use dkrt_abi::service::{tick_phase, SettleCtx, TableFault};
-use dkrt_sdk::proto::{
-    CAPK_MACHINE_ROWS, CAPK_MAP_ENTRIES, CAPK_PAGE_ROWS, CAPK_PARAM_ROWS, CAPK_VOICE_ROWS,
-};
 use dkrt_sdk::records::KINDS_MACHINES;
 use dkrt_sdk::{E_NO_REGISTRY, OK};
 use dkrt_svc_rows::rows_info::RegState;
@@ -387,26 +384,6 @@ impl<C: CoreApi> Ticker<C> for Machines {
 }
 
 impl<C: CoreApi> Describe<C> for Machines {
-    fn cap(&self, core: &C, kind: u8) -> Option<(u32, u32)> {
-        // SAFETY: reads the image's tables through the core and the registry this crate owns
-        unsafe {
-            // an if chain, not a `match`: a dense match becomes a PC-relative jump table, which is not ColdFire code
-            if kind == CAPK_MACHINE_ROWS {
-                Some(registry::counts(core, &self.reg)[0])
-            } else if kind == CAPK_VOICE_ROWS {
-                Some(dsp::rows_counts(core))
-            } else if kind == CAPK_PARAM_ROWS {
-                Some(registry::counts(core, &self.reg)[1])
-            } else if kind == CAPK_PAGE_ROWS {
-                Some(registry::counts(core, &self.reg)[2])
-            } else if kind == CAPK_MAP_ENTRIES {
-                Some((dkrt_sdk::sel::MAP_N as u32, assign::map_used()))
-            } else {
-                None
-            }
-        }
-    }
-
     fn table_check(&self, _core: &C, used: u32, out: &mut TableFault) -> u32 {
         // SAFETY: reads the rows this crate owns
         unsafe { dsp::table_check(used, out) }

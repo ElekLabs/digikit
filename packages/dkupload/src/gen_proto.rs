@@ -10,6 +10,8 @@ pub const MAX_REQUEST_WIRE: usize = 40960;
 pub const MAX_REPLY_WIRE: usize = 1024;
 pub const QUERY_REQUEST_MAX: usize = 149;
 pub const QUERY_REPLY_MAX: usize = 870;
+pub const POOL_ENTRY_BYTES: usize = 24;
+pub const POOL_PAGE_MAX: usize = 36;
 pub const CMD_MODULE_UI: u8 = 0x00;
 pub const CMD_INFO: u8 = 0x01;
 pub const CMD_LIST: u8 = 0x02;
@@ -96,130 +98,46 @@ pub const CAP_LIVE: u32 = 1 << 19;
 pub const CAP_MODULE_UI: u32 = 1 << 20;
 pub const CAP_MODULE_SECTIONS: u32 = 1 << 21;
 pub const CAP_MODULE_QUERIES: u32 = 1 << 22;
-pub const CAPK_MODULES: u8 = 1;
-pub const CAPK_SELECTION: u8 = 2;
-pub const CAPK_ARENA: u8 = 3;
-pub const CAPK_STAGE: u8 = 4;
-pub const CAPK_DSP_AREA: u8 = 5;
-pub const CAPK_MACHINE_ROWS: u8 = 6;
-pub const CAPK_VOICE_ROWS: u8 = 7;
-pub const CAPK_PARAM_ROWS: u8 = 8;
-pub const CAPK_PAGE_ROWS: u8 = 9;
-pub const CAPK_FX_SLOTS: u8 = 10;
-pub const CAPK_MAP_ENTRIES: u8 = 11;
-pub const CAPK_STORE: u8 = 12;
-pub const CAPK_SETTINGS: u8 = 13;
-pub const CAPK_SEND_SLOTS: u8 = 14;
-pub const CAPK_DSP_COST: u8 = 15;
-pub const CAPK_DSP_VOICES: u8 = 16;
-pub const CAPK_PACKAGE: u8 = 17;
-pub const CAPK_HEAP: u8 = 18;
-/// Every CAPACITY kind in the order of its number: the runtime answers each one.
-pub const CAP_KINDS: [u8; 18] = [
-    CAPK_MODULES,
-    CAPK_SELECTION,
-    CAPK_ARENA,
-    CAPK_STAGE,
-    CAPK_DSP_AREA,
-    CAPK_MACHINE_ROWS,
-    CAPK_VOICE_ROWS,
-    CAPK_PARAM_ROWS,
-    CAPK_PAGE_ROWS,
-    CAPK_FX_SLOTS,
-    CAPK_MAP_ENTRIES,
-    CAPK_STORE,
-    CAPK_SETTINGS,
-    CAPK_SEND_SLOTS,
-    CAPK_DSP_COST,
-    CAPK_DSP_VOICES,
-    CAPK_PACKAGE,
-    CAPK_HEAP,
+pub const CAP_POOLS: u32 = 1 << 23;
+pub const CAP_SERVICE_LIST: u32 = 1 << 24;
+/// The core pools of `[[core_pool]]`, in file order: (`name_hash` of the pool name, `dkheader::limit_kind`, the 4 menu characters padded with spaces, or 4 zero bytes for none).
+pub const CORE_POOLS: [(u32, u8, [u8; 4]); 11] = [
+    (0x5e3126aa, 0, [77, 79, 68, 83]), // core.modules
+    (0x4364e615, 0, [0, 0, 0, 0]), // core.selection
+    (0x65bba5e8, 2, [67, 80, 85, 32]), // core.arena
+    (0x885a9a2d, 2, [0, 0, 0, 0]), // core.stage
+    (0xb6f9ab7c, 2, [68, 83, 80, 32]), // core.dsp_area
+    (0xaf9953a0, 1, [76, 79, 65, 68]), // core.dsp_cost
+    (0xc7e7bc2e, 2, [0, 0, 0, 0]), // core.store
+    (0x68067b08, 2, [0, 0, 0, 0]), // core.settings
+    (0x913b2bfb, 2, [0, 0, 0, 0]), // core.package
+    (0x266938df, 2, [82, 65, 77, 32]), // core.heap
+    (0xadb4db72, 0, [0, 0, 0, 0]), // core.map_entries
 ];
-/// The `name_hash` of `cap_<kind>` (the kind name in lower case) for each kind of `CAP_KINDS`: the name of the `[[info]]` entry of the image's info table that gives the kind's limit when no service answers (docs/PATCHING.md).
-pub const CAP_INFO_HASHES: [u32; 18] = [
-    0x88b64095,
-    0x4905a3e2,
-    0x60285193,
-    0x5627108a,
-    0x981eb135,
-    0x0a60b4af,
-    0x240dcf06,
-    0x643dd0fb,
-    0x3a439d6d,
-    0x54f81d48,
-    0x8788708d,
-    0xc8a8f6fd,
-    0x549f20b1,
-    0x8a4e9248,
-    0x4ebaf5d9,
-    0xcb8f5ab7,
-    0xb6dc3d64,
-    0x4192a7ea,
-];
-/// The pool of the resource ledger each kind of `CAP_KINDS` reports, as (`name_hash` of the owner, `name_hash` of the pool name); (0, 0): a kind with no pool. The owner is a service, or `core`.
-pub const CAP_POOLS: [(u32, u32); 18] = [
-    (0xdd5e607e, 0x5e3126aa),
-    (0xdd5e607e, 0x4364e615),
-    (0xdd5e607e, 0x65bba5e8),
-    (0xdd5e607e, 0x885a9a2d),
-    (0xdd5e607e, 0xb6f9ab7c),
-    (0x55408fa7, 0xffe0c49a),
-    (0x55408fa7, 0x05fd1bd7),
-    (0x55408fa7, 0x37b31182),
-    (0x55408fa7, 0x2fce9006),
-    (0x4d22c733, 0x3cfec826),
-    (0x00000000, 0x00000000),
-    (0x00000000, 0x00000000),
-    (0x00000000, 0x00000000),
-    (0x00000000, 0x00000000),
-    (0xdd5e607e, 0xaf9953a0),
-    (0x00000000, 0x00000000),
-    (0x00000000, 0x00000000),
-    (0x00000000, 0x00000000),
-];
-/// The most a kind's limit may report (`ceiling` of the kind, a key of `[limits.max]`): the size of the arrays that hold its rows. `u32::MAX`: none.
-pub const CAPMAX_MACHINE_ROWS: u32 = 8;
-pub const CAPMAX_VOICE_ROWS: u32 = 8;
-pub const CAPMAX_PARAM_ROWS: u32 = 48;
-pub const CAPMAX_PAGE_ROWS: u32 = 16;
-pub const CAPMAX_FX_SLOTS: u32 = 4;
-pub const CAPMAX_MAP_ENTRIES: u32 = 8;
-pub const CAPMAX_SEND_SLOTS: u32 = 2;
-pub const CAP_CEILING: [u32; 18] = [
-    4294967295,
-    4294967295,
-    4294967295,
-    4294967295,
-    4294967295,
-    8,
-    8,
-    48,
-    16,
-    4,
-    8,
-    4294967295,
-    4294967295,
-    2,
-    4294967295,
-    4294967295,
-    4294967295,
-    4294967295,
-];
-/// The resources a fit looks at: name, kind and what a person calls it.
-pub const CAP_FIT: [(&str, u8, &str); 12] = [
-    ("MODULES", CAPK_MODULES, "module records"),
-    ("SELECTION", CAPK_SELECTION, "selection paths"),
-    ("ARENA", CAPK_ARENA, "CPU memory"),
-    ("STAGE", CAPK_STAGE, "file"),
-    ("DSP_AREA", CAPK_DSP_AREA, "DSP memory"),
-    ("MACHINE_ROWS", CAPK_MACHINE_ROWS, "machine rows"),
-    ("VOICE_ROWS", CAPK_VOICE_ROWS, "voice rows"),
-    ("PARAM_ROWS", CAPK_PARAM_ROWS, "parameter rows"),
-    ("PAGE_ROWS", CAPK_PAGE_ROWS, "page rows"),
-    ("FX_SLOTS", CAPK_FX_SLOTS, "effect slots"),
-    ("DSP_COST", CAPK_DSP_COST, "DSP load"),
-    ("DSP_VOICES", CAPK_DSP_VOICES, "DSP voices"),
-];
+/// `CORE_POOLS[0]`: the pool `core.modules`.
+pub const CORE_POOL_MODULES: usize = 0;
+/// `CORE_POOLS[1]`: the pool `core.selection`.
+pub const CORE_POOL_SELECTION: usize = 1;
+/// `CORE_POOLS[2]`: the pool `core.arena`.
+pub const CORE_POOL_ARENA: usize = 2;
+/// `CORE_POOLS[3]`: the pool `core.stage`.
+pub const CORE_POOL_STAGE: usize = 3;
+/// `CORE_POOLS[4]`: the pool `core.dsp_area`.
+pub const CORE_POOL_DSP_AREA: usize = 4;
+/// `CORE_POOLS[5]`: the pool `core.dsp_cost`.
+pub const CORE_POOL_DSP_COST: usize = 5;
+/// `CORE_POOLS[6]`: the pool `core.store`.
+pub const CORE_POOL_STORE: usize = 6;
+/// `CORE_POOLS[7]`: the pool `core.settings`.
+pub const CORE_POOL_SETTINGS: usize = 7;
+/// `CORE_POOLS[8]`: the pool `core.package`.
+pub const CORE_POOL_PACKAGE: usize = 8;
+/// `CORE_POOLS[9]`: the pool `core.heap`.
+pub const CORE_POOL_HEAP: usize = 9;
+/// `CORE_POOLS[10]`: the pool `core.map_entries`.
+pub const CORE_POOL_MAP_ENTRIES: usize = 10;
+/// The most effects that run on a send bus (`[limits.max] send_slots`): the size of the send arrays of the fx service.
+pub const MAX_SEND_SLOTS: u32 = 2;
 /// The command ranges a module may register, as (first, last).
 pub const RANGES: [(u8, u8); 13] = [
     (0x20, 0x22), // debug

@@ -56,7 +56,6 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
             let (mut l, _plan) = planned(
                 dev,
                 &image,
-                &[],
                 &[&LOCAL_PING_USER, &LOCAL_PING_USER_B],
                 &[LOCAL_PING],
             );
@@ -209,7 +208,7 @@ fn a_packed_service_is_an_owner_and_its_unload_reaches_the_observers() {
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let path = std::format!("modules/{}.dkm\0", LOCAL_PING_USER.leaf).into_bytes();
             let mut at = [None; MAX_MODULES];
             at[0] = Some(path.as_ptr());
@@ -278,7 +277,7 @@ fn the_manager_installs_the_hooks_of_a_service_and_the_firmware_is_stock_after_t
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&SVC_USER], &[SVC_TEST]);
+            let (mut l, _plan) = planned(dev, &image, &[&SVC_USER], &[SVC_TEST]);
             assert_eq!(
                 l.found.n, 2,
                 "{}: the search finds the service the consumer needs and the port file",
@@ -369,7 +368,7 @@ fn a_provider_row_with_a_part_newer_than_the_core_knows_is_refused_and_leaves_no
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             l.m.newer_parts = true;
             let path = std::format!("modules/{}.dkm\0", LOCAL_PING_USER.leaf).into_bytes();
             let mut at = [None; MAX_MODULES];
@@ -421,7 +420,7 @@ fn a_provider_row_that_names_another_service_is_refused_and_its_owner_is_stopped
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             l.m.wrong_name = true;
             let path = std::format!("modules/{}.dkm\0", LOCAL_PING_USER.leaf).into_bytes();
             let mut at = [None; MAX_MODULES];
@@ -455,7 +454,6 @@ fn the_boot_continues_with_the_rest_when_a_service_does_not_come_up_and_reports_
             let (mut l, _plan) = planned(
                 dev,
                 &image,
-                &[],
                 &[&LOCAL_PING_USER, &SVC_USER],
                 &[LOCAL_PING, SVC_TEST],
             );
@@ -513,7 +511,6 @@ fn a_failed_dsp_part_takes_down_the_closure_of_its_package_and_marks_the_modules
             let (mut l, _plan) = planned(
                 dev,
                 &image,
-                &[],
                 &[&LOCAL_PING_USER, &LOCAL_PING_USER_B],
                 &[LOCAL_PING],
             );
@@ -579,7 +576,7 @@ fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_l
         let image = Image::read(dev, "emulator");
         unsafe {
             // the service has hooks: its take-down restores them (a package without entries has nothing to restore)
-            let (mut l, _plan) = planned(dev, &image, &[], &[&SVC_USER], &[SVC_TEST]);
+            let (mut l, _plan) = planned(dev, &image, &[&SVC_USER], &[SVC_TEST]);
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
@@ -651,7 +648,7 @@ fn a_take_down_that_completes_after_the_guard_still_marks_the_modules_that_went_
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&SVC_USER], &[SVC_TEST]);
+            let (mut l, _plan) = planned(dev, &image, &[&SVC_USER], &[SVC_TEST]);
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
@@ -709,7 +706,7 @@ fn a_dsp_part_that_fails_while_a_queued_take_down_is_pending_waits_and_does_not_
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&SVC_USER], &[SVC_TEST]);
+            let (mut l, _plan) = planned(dev, &image, &[&SVC_USER], &[SVC_TEST]);
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
@@ -771,7 +768,6 @@ fn the_live_jobs_steps_unload_a_module_and_load_it_again_and_another_with_the_se
             let (mut l, _plan) = planned(
                 dev,
                 &image,
-                &[],
                 &[&LOCAL_PING_USER, &LOCAL_PING_USER_B],
                 &[LOCAL_PING],
             );
@@ -894,7 +890,7 @@ fn a_service_reload_runs_the_new_file_and_the_consumer_binds_to_its_export() {
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
@@ -1022,7 +1018,7 @@ fn a_service_reload_that_is_refused_before_the_take_down_leaves_both_up_and_a_me
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
@@ -1067,7 +1063,7 @@ fn a_service_reload_is_refused_while_a_member_of_the_closure_holds_a_processor()
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
@@ -1099,7 +1095,7 @@ fn a_consumer_taken_down_with_its_service_keeps_its_processor_job_until_acknowle
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
@@ -1129,7 +1125,7 @@ fn a_service_reload_that_leaves_the_consumer_down_says_so_in_the_boot_record() {
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
@@ -1189,7 +1185,7 @@ fn a_service_reload_waits_while_a_member_is_not_ready_to_retire_and_changes_noth
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
@@ -1270,7 +1266,7 @@ fn the_live_job_reloads_a_service_file_with_its_consumer_and_refuses_a_closure_w
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
@@ -1338,7 +1334,7 @@ fn a_busy_module_keeps_its_tick_and_stays_loaded_when_the_live_job_asks_the_mana
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
@@ -1389,7 +1385,6 @@ fn the_live_plan_counts_a_service_the_boot_took_down_when_its_consumer_was_refus
             let (mut l, _plan) = planned(
                 dev,
                 &image,
-                &[],
                 &[&LOCAL_PING_USER, &LOCAL_PING_USER_B],
                 &[LOCAL_PING],
             );
@@ -1432,7 +1427,6 @@ fn a_refused_live_load_leaves_no_module_in_the_live_plan_and_frees_its_index() {
             let (mut l, _plan) = planned(
                 dev,
                 &image,
-                &[],
                 &[&LOCAL_PING_USER, &LOCAL_PING_USER_B],
                 &[LOCAL_PING],
             );
@@ -1474,7 +1468,7 @@ fn a_module_the_boot_refused_for_a_missing_service_loads_live_once_the_service_i
         let image = Image::read(dev, "emulator");
         unsafe {
             // the service's file is damaged after the plan: the boot refuses its consumer (the plan's verdict says E_MISSING after the settle)
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let file =
                 l.m.files
                     .iter_mut()
@@ -1518,13 +1512,7 @@ fn a_live_load_refused_before_anything_is_placed_logs_its_own_detail_and_not_tha
         let image = Image::read(dev, "emulator");
         unsafe {
             // module 1 needs `local-ping`, which the search did not find: the graph refuses it before any step runs
-            let (mut l, _plan) = planned(
-                dev,
-                &image,
-                &[],
-                &[&SVC_USER, &LOCAL_PING_USER],
-                &[SVC_TEST],
-            );
+            let (mut l, _plan) = planned(dev, &image, &[&SVC_USER, &LOCAL_PING_USER], &[SVC_TEST]);
             let mut rec = boot_record(&[SVC_USER.leaf]);
             rec.count = 1;
             crate::boot::info().count = 1;
@@ -1566,7 +1554,6 @@ fn a_live_load_finds_a_packed_service_on_the_card_that_the_boot_selection_did_no
             let (mut l, _plan) = planned(
                 dev,
                 &image,
-                &[],
                 &[&SVC_USER, &LOCAL_PING_USER],
                 &[SVC_TEST, LOCAL_PING],
             );
@@ -1605,7 +1592,7 @@ fn a_selected_file_that_is_not_on_the_card_is_reported_and_the_rest_of_the_selec
         let image = Image::read(dev, "emulator");
         for gone_first in [false, true] {
             unsafe {
-                let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+                let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
                 let leaves: [&str; 2] = if gone_first {
                     ["gone", LOCAL_PING_USER.leaf]
                 } else {
@@ -1654,7 +1641,7 @@ fn the_debug_module_loads_from_a_card_with_no_service_and_no_port_file() {
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&DEBUG], &[]);
+            let (mut l, _plan) = planned(dev, &image, &[&DEBUG], &[]);
             l.m.files.retain(|(n, _)| !n.ends_with(b".dkport"));
             l.reset_plan();
             l.capture(0, &packed(dev, DEBUG.leaf, "dkm", DEBUG.nx));
@@ -1682,7 +1669,7 @@ fn of_two_lfo_shapes_with_one_key_the_first_loads_and_the_second_is_refused_by_t
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(dev, &image, &[], &[&LFO_SHAPE, &LFO_SHAPE], &SERVICES);
+            let (mut l, _plan) = planned(dev, &image, &[&LFO_SHAPE, &LFO_SHAPE], &SERVICES);
             let rec = boot_record(&[LFO_SHAPE.leaf, LFO_SHAPE.leaf]);
             let mut rt = Box::new(Rt::new(&mut l as *mut _));
             rt.boot(&rec);

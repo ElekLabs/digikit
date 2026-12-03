@@ -1,7 +1,7 @@
 // The LOADS reply in words: the state of each module of the boot selection and why a module is not active (docs/plans/runtime-and-services.md section 8,
 // item R11). The numbers are `[load.state]` and `[load.status]` of sdk/sdk.toml (gen_proto.ts). Written without TS-only runtime syntax so node can import it.
 import { contractRefusal, E_CONTRACT, type RuntimeWords } from './runtime-refusal.ts';
-import { CAPACITY_LABELS, LOAD_STATE, LOAD_STATUS } from './gen_proto.ts';
+import { LOAD_STATE, LOAD_STATUS } from './gen_proto.ts';
 
 export type ModuleStateName =
   'SELECTED' | 'PLANNED' | 'REFUSED' | 'INIT' | 'DSP_LOADING' | 'ACTIVE' | 'FAILED' | 'SKIPPED' | 'UNLOADED';
@@ -84,22 +84,23 @@ export function parseLoads(b: Uint8Array): ModuleState[] {
 /** The module name without its `.dkm`: `usb-fast.dkm` is `usb-fast`. */
 export const stateModule = (m: Pick<ModuleState, 'name'>): string => m.name.replace(/\.dkm$/, '');
 
+/** What a host calls the pool (owner hash, name hash): its title from the catalogue; undefined for a hash it does not know. */
+export type PoolName = (owner: number, name: number) => string | undefined;
+
 const hex = (n: number): string => `0x${n.toString(16)}`;
 
 /** Why a module is not active, in words about the module; undefined for ACTIVE. The one place of these texts: Transfer shows it, the menu's short forms follow it. */
-export function moduleReason(m: ModuleState, words?: RuntimeWords): string | undefined {
+export function moduleReason(m: ModuleState, words?: RuntimeWords, poolName?: PoolName): string | undefined {
   if (m.state === 'ACTIVE') return undefined;
   if (m.state === 'DSP_LOADING') return 'its DSP part is still loading';
   if (m.state === 'SELECTED' || m.state === 'PLANNED' || m.state === 'INIT') return 'loading has not finished';
   if (m.state === 'SKIPPED') return 'this boot is in safe mode, so no module is loaded';
   if (m.state === 'UNLOADED') return 'it was unloaded while the device was running; its file is still on the card';
   if (m.state === 'REFUSED') {
-    if (m.result === E_PLAN_FIT && m.detail[1] !== 0) {
-      return `no room: the pool ${hex(m.detail[1])} of the service ${hex(m.detail[0])} is full (what is short is held by that service)`;
-    }
     if (m.result === E_PLAN_FIT) {
-      const what = CAPACITY_LABELS[m.detail[0]] ?? `resource ${m.detail[0]}`;
-      return `no room: the ${what} that the earlier modules of the selection left is not enough`;
+      const named = poolName?.(m.detail[0], m.detail[1]);
+      const what = named ?? `pool ${hex(m.detail[1])} of ${hex(m.detail[0])}`;
+      return `no room: ${what} is full (what is short is held by its owner)`;
     }
     if (m.result === E_PLAN_KIND)
       return `its records of kind ${m.detail[1]} of the service ${hex(m.detail[0])} have no owner: no loaded service takes that kind`;
@@ -127,8 +128,8 @@ export function loadResultText(code: number): string {
 }
 
 /** One line for the Transfer list and the log: `pluck refused: no room: ...`, `usb-fast not loaded: ...`. Undefined for a module that is active or loading. */
-export function moduleStateText(m: ModuleState, words?: RuntimeWords): string | undefined {
-  const why = moduleReason(m, words);
+export function moduleStateText(m: ModuleState, words?: RuntimeWords, poolName?: PoolName): string | undefined {
+  const why = moduleReason(m, words, poolName);
   if (why === undefined || m.state === 'DSP_LOADING') return undefined;
   const lead = m.state === 'REFUSED' ? 'refused' : m.state === 'SKIPPED' ? 'skipped' : 'not loaded';
   return `${stateModule(m)} ${lead}: ${why}`;

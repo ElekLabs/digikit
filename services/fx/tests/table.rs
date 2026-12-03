@@ -1,8 +1,7 @@
 //! Host tests of the fx service over `FakeCore`: the table of the effect pages (the device facts and the blocks of `rows_info`), the send limit that comes from it, and what the service does
 //! when the blocks are missing or do not fit (the file refuses to load). The page rows and the hooks write raw 32-bit firmware addresses, which a host cannot
 //! reach: the device tests (`core/fx`, with `fx.dks` on the card) cover those.
-use dkrt_abi::provider::{Describe, DspPart};
-use dkrt_sdk::proto::{CAPK_FX_SLOTS, CAPK_SEND_SLOTS};
+use dkrt_abi::provider::DspPart;
 use dkrt_sdk::{E_NO_REGISTRY, OK};
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::fxpage::{self, DeviceFacts};
@@ -210,24 +209,26 @@ fn the_owner_starts_over_the_blocks_of_the_image_and_refuses_the_file_without_th
 }
 
 #[test]
-fn the_effect_slots_are_the_rows_of_the_chain_in_use_and_the_image_has() {
+fn the_effect_rows_are_the_free_rows_of_the_image_and_the_chain_in_use() {
     let _g = dkrt_test_support::contract::locked();
     dkrt_svc_fx::rows::reset();
     let mut core = core_with_blocks(1);
     core.set_dynfx(6, 4);
-    let fx = Fx::new();
+    let counts = |core: &FakeCore| unsafe {
+        (
+            dkrt_svc_fx::dsp::fx_free_rows(core),
+            dkrt_svc_fx::dsp::fx_used(core),
+        )
+    };
     // an image without core/dynfx has no effect rows; with it, the free rows of its table
-    assert_eq!(
-        Describe::cap(&fx, &FakeCore::new(), CAPK_FX_SLOTS),
-        Some((0, 0))
-    );
-    assert_eq!(Describe::cap(&fx, &core, CAPK_FX_SLOTS), Some((4, 0)));
+    assert_eq!(counts(&FakeCore::new()), (0, 0));
+    assert_eq!(counts(&core), (4, 0));
     // a row a module claimed is in use; once its module gives it back it is not (a freed row is not counted)
     dkrt_svc_fx::rows::frows().fx_owner[1] = 3;
-    assert_eq!(Describe::cap(&fx, &core, CAPK_FX_SLOTS), Some((4, 1)));
-    let mut fx = fx;
+    assert_eq!(counts(&core), (4, 1));
+    let mut fx = Fx::new();
     DspPart::release(&mut fx, &core, 2);
-    assert_eq!(Describe::cap(&fx, &core, CAPK_FX_SLOTS), Some((4, 0)));
+    assert_eq!(counts(&core), (4, 0));
 }
 
 #[test]
@@ -240,10 +241,14 @@ fn a_current_table_binds_and_gives_the_pages_and_the_send_limit() {
         assert!(fxpage::available(&core));
         // pages reserved by the image, none in use
         assert_eq!(fxpage::counts(&core), (3, 0));
-        // the CAPACITY kind of the send cells comes from the table; another kind is not this service's
-        let fx = Fx::new();
-        assert_eq!(Describe::cap(&fx, &core, CAPK_SEND_SLOTS), Some((2, 0)));
-        assert_eq!(Describe::cap(&fx, &core, 0xee), None);
+        // the send cells the image reserves come from the table, none in use
+        assert_eq!(
+            (
+                dkrt_svc_fx::fxsend::slots(&core),
+                dkrt_svc_fx::fxsend::used()
+            ),
+            (2, 0)
+        );
     }
 }
 

@@ -1,5 +1,6 @@
 export * from './bytes.ts';
 export * from './dkupload-core.ts';
+export * from './pools.ts';
 export type { DkBootReport } from './boot-report.ts';
 export {
   H_ROLE,

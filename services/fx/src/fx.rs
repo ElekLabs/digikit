@@ -9,7 +9,6 @@ use crate::routing::{self, Routing};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{ConsumerId, Describe, Provider, Reentry, Status, Ticker, WordSink};
 use dkrt_abi::service::{tick_phase, TableFault};
-use dkrt_sdk::proto::{CAPK_FX_SLOTS, CAPK_SEND_SLOTS};
 
 /// The fx service: nothing collected, nothing logged. The file's cell holds the one instance (`Provider::start_in`).
 pub struct Fx {
@@ -103,19 +102,6 @@ impl<C: CoreApi> Reentry<C> for Fx {
 }
 
 impl<C: CoreApi> Describe<C> for Fx {
-    fn cap(&self, core: &C, kind: u8) -> Option<(u32, u32)> {
-        // SAFETY: reads the image's tables through the core and the rows this crate owns
-        unsafe {
-            if kind == CAPK_FX_SLOTS {
-                Some((crate::dsp::fx_free_rows(core), crate::dsp::fx_used(core)))
-            } else if kind == CAPK_SEND_SLOTS {
-                Some((fxsend::slots(core), fxsend::used()))
-            } else {
-                None
-            }
-        }
-    }
-
     fn table_check(&self, _core: &C, used: u32, out: &mut TableFault) -> u32 {
         // SAFETY: reads the rows this crate owns
         unsafe { crate::dsp::table_check(used, out) }

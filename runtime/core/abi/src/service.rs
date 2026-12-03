@@ -250,22 +250,89 @@ pub struct ModuleCommitCtx<'a> {
     pub sink: *mut RecordSink,
 }
 
-/// What the loader gives `settle`: the keys of each module of the boot's selection that a service numbers (the keys table of its header; `nkeys[k]` of the 8 words of
-/// `keys[k]`), in selection order. A module whose file could not be read has none. What the keys name is the service's business.
+/// What the loader gives `settle`: the keys of each module of the boot's selection, as the key groups (service, local kind) of its header table, in selection order. A module
+/// whose file could not be read has none. A service asks for the group of its own kind (`SettleCtx::keys_of`); what the keys name is its business.
 #[repr(C)]
 pub struct SettleCtx {
     /// The modules of the selection.
     pub count: usize,
-    pub nkeys: [u8; dkrt_sdk::SEL_MAX],
-    pub keys: [[u32; 8]; dkrt_sdk::SEL_MAX],
+    pub lists: [[SettleList; SettleCtx::LISTS_MAX]; dkrt_sdk::SEL_MAX],
+}
+
+/// The keys of one group of a module's table, at most 8 (the rest is not handed over).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct SettleList {
+    pub service: u32,
+    pub kind: u32,
+    pub n: usize,
+    pub keys: [u32; 8],
+}
+
+impl SettleList {
+    pub const EMPTY: SettleList = SettleList {
+        service: 0,
+        kind: 0,
+        n: 0,
+        keys: [0; 8],
+    };
 }
 
 impl SettleCtx {
+    /// Most key groups of one module that `settle` hands over; a group past it is not handed over.
+    pub const LISTS_MAX: usize = 3;
+
+    /// The keys of the group (`service`, local `kind`) of module `k` of the selection: none when it has no such group.
+    pub fn keys_of(&self, k: usize, service: u32, kind: u32) -> &[u32] {
+        if k >= self.lists.len() {
+            return &[];
+        }
+        for l in &self.lists[k] {
+            if l.n != 0 && l.service == service && l.kind == kind {
+                return &l.keys[..l.n];
+            }
+        }
+        &[]
+    }
+
+    /// Take the key groups of the header table `table` (empty or damaged: none) as the lists of module `k`.
+    pub fn set_table(&mut self, k: usize, table: &[u8]) {
+        let keys = match dkheader::PackageHeader::parse(table) {
+            Ok(keys) => keys,
+            Err(_) => return,
+        };
+        let mut g = 0;
+        while let Some(group) = keys.group_ref(g) {
+            g += 1;
+            let mut j = 0;
+            while j < group.keys.len() {
+                self.add_key(k, group.service, group.kind, group.keys.get(j));
+                j += 1;
+            }
+        }
+    }
+
+    /// Add `key` to the group (`service`, `kind`) of module `k`. A key past the 8th of a group, or a group past `LISTS_MAX`, is not handed over.
+    pub fn add_key(&mut self, k: usize, service: u32, kind: u32, key: u32) {
+        let lists = &mut self.lists[k];
+        let at = lists
+            .iter()
+            .position(|l| l.n != 0 && l.service == service && l.kind == kind)
+            .or_else(|| lists.iter().position(|l| l.n == 0));
+        let Some(at) = at else { return };
+        let l = &mut lists[at];
+        if l.n < l.keys.len() {
+            l.service = service;
+            l.kind = kind;
+            l.keys[l.n] = key;
+            l.n += 1;
+        }
+    }
+
     pub const fn new() -> SettleCtx {
         SettleCtx {
             count: 0,
-            nkeys: [0; dkrt_sdk::SEL_MAX],
-            keys: [[0; 8]; dkrt_sdk::SEL_MAX],
+            lists: [[SettleList::EMPTY; SettleCtx::LISTS_MAX]; dkrt_sdk::SEL_MAX],
         }
     }
 }

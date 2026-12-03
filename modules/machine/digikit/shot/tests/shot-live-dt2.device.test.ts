@@ -9,6 +9,7 @@ import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { AUDIBLE, RATE, captureNote, onset, selectDynamicMachine, tone, trackApi, until, wav } from './shot-support.ts';
+import { poolOf } from '@digi/dk-session';
 
 // DT2 1.17: unload and load of a module that uses the sample pool (docs/plans/extension-model.md E5c, the sample-pool case of the live proof). `digikit/shot` needs two services
 // (machines and samples), and its pool table belongs to it: the unload takes down the machine row, its voice rows and the pool table in one job, and the load puts them back.
@@ -90,8 +91,8 @@ runtimeTests(
 
     // 4: the counts are those before the cycle
     const end = await dk.capacity();
-    for (const kind of ['MODULES', 'MACHINE_ROWS', 'VOICE_ROWS', 'PARAM_ROWS', 'DSP_AREA', 'ARENA']) {
-      expect(end[kind]?.used, `${kind} in use after the cycle`).toBe(start[kind]?.used);
+    for (const id of ['core.modules', 'machines.types', 'machines.voice_rows', 'machines.param_rows', 'core.dsp_area', 'core.arena']) {
+      expect(poolOf(end, id)?.used, `${id} in use after the cycle`).toBe(poolOf(start, id)?.used);
     }
     record(artifacts, 'live-samples', { before: l, after, again: back });
   },

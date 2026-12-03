@@ -10,7 +10,7 @@ pub const USE_BYTES: usize = 12;
 pub const TABLE_ROWS_OWNER: u32 = crate::name_hash("table");
 
 /// One `USES` item: the module claims `count` of the pool `resource` (`name_hash`) of `owner` (a service, or `core`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Claim {
     pub owner: u32,
     pub resource: u32,

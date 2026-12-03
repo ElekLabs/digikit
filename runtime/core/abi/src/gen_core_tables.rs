@@ -31,6 +31,10 @@ macro_rules! core_table_imports {
             fn dkc_table_row(handle: u32, key: u32) -> i32;
             // The consumer of row `at` as one byte (package id plus one; 0: free or held), callable from any task.
             fn dkc_table_consumer(handle: u32, at: u32) -> u8;
+            // Take `units` of the pool `pool` (a name hash) of the service `service` (its name hash), as that service: 0, `E_MISSING` (the service is not up) or `E_PLAN_FIT` (the pool's limit is spent). The units show in CAPACITY as used and go back when the service stops.
+            fn dkc_pool_claim(service: u32, pool: u32, units: u32) -> i32;
+            // Return `units` of what the service took of its pool `pool` with `dkc_pool_claim`: 0 or `E_MISSING`.
+            fn dkc_pool_release(service: u32, pool: u32, units: u32) -> i32;
         }
     };
 }

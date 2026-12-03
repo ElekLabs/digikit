@@ -25,7 +25,8 @@ const COMMANDS: Record<Cap, readonly number[]> = {
   SELECT: [CMD.SELECT],
   RESTART: [CMD.RESTART],
   MODULES: [CMD.MODULES],
-  CAPACITY: [CMD.CAPACITY],
+  CAPACITY: [],
+  POOLS: [CMD.CAPACITY],
   READ: [CMD.READ],
   VERIFY: [CMD.VERIFY],
   SERVICE_CMDS: [],
@@ -42,6 +43,7 @@ const COMMANDS: Record<Cap, readonly number[]> = {
   MODULE_UI: [CMD.MODULE_UI],
   MODULE_SECTIONS: [],
   MODULE_QUERIES: [],
+  SERVICE_LIST: [],
 };
 
 // What Workbench does with each reply: the real parser of this command, or none yet (the command is then only checked for a reply).

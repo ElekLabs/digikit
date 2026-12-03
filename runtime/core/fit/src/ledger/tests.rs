@@ -2,7 +2,6 @@ extern crate std;
 
 use super::*;
 use crate::check_selection;
-use serde_json::Value;
 use std::vec::Vec;
 
 fn pkg(n: u8) -> OwnerId {
@@ -18,8 +17,6 @@ const LIMITS: u32 = 2;
 const VOICE: u32 = 10;
 const FX: u32 = 11;
 const DSP: u32 = 12;
-const JUDGED: usize = 11;
-const SKIPPED: usize = 37;
 
 fn sum(name: u32, limit: u32) -> ResourceDecl {
     ResourceDecl {
@@ -27,6 +24,8 @@ fn sum(name: u32, limit: u32) -> ResourceDecl {
         limit,
         aggregate: Aggregate::Sum,
         draws_from: None,
+        limit_kind: 2,
+        label: [0; 4],
     }
 }
 
@@ -198,6 +197,8 @@ fn draws_from_counts_against_parent() {
         limit: 0,
         used: 0,
         largest: 0,
+        limit_kind: 0,
+        label: [0; 4],
     }; 4];
     let n = l.report(&mut rows);
     assert_eq!(n, 3);
@@ -222,6 +223,8 @@ fn dsp_ledger(voices: u32, headroom: u32) -> (ResourceLedger, PoolKey, PoolKey) 
             limit: u32::MAX,
             aggregate: Aggregate::Max { scale: voices },
             draws_from: draw,
+            limit_kind: 1,
+            label: [0; 4],
         },
     )
     .unwrap();
@@ -271,111 +274,91 @@ fn voice_rule_matches_check_selection_over_a_grid() {
     assert_eq!(asked, 12);
 }
 
-/// The verdicts of the shared vectors (`runtime/core/vectors/fit-vectors.json`) for the DSP load: the cases and sets whose modules need only DSP cost.
-/// The ledger is loaded with the capacity's start (`used`, `largest`), claims each module in turn and must refuse the same module with the same
-/// need and free as the device rule.
+/// The ledger and the fit rule of the menu and the hosts (`crate::fits_now`, over the same pools and shapes) refuse the same module of a set with the same need and free: the
+/// DSP load of cases that start from some load (`largest` per-voice cost, the effects as the rest) and load modules of (voice cost, effect cost) in turn.
 #[test]
-fn voice_rule_matches_check_selection() {
-    let v: Value = serde_json::from_str(include_str!("../../../vectors/fit-vectors.json")).unwrap();
-    let base = &v["caps_base"];
-    let mut judged = 0;
-    let mut skipped = 0;
-    let all = v["cases"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .chain(v["sets"].as_array().unwrap());
-    for case in all {
-        let modules: Vec<&Value> = match &case["needs"] {
-            Value::Array(a) => a.iter().collect(),
-            one => std::vec![one],
-        };
-        let only_dsp = |n: &Value| {
-            n.as_object()
-                .unwrap()
-                .keys()
-                .all(|k| matches!(k.as_str(), "DSP_COST_VOICE" | "DSP_COST_FX" | "times"))
-        };
-        let caps = case.get("caps").and_then(Value::as_object);
-        let only_dsp_caps = caps.is_none_or(|c| {
-            c.iter()
-                .all(|(k, v)| k == "DSP_COST" || (k == "DSP_VOICES" && !v.is_null()))
-        });
-        if !modules.iter().all(|n| only_dsp(n)) || !only_dsp_caps {
-            skipped += 1;
-            continue;
-        }
-        let cap = |name: &str| {
-            case.get("caps")
-                .and_then(|c| c.get(name))
-                .unwrap_or(&base[name])
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|x| x.as_u64().unwrap() as u32)
-                .collect::<Vec<_>>()
-        };
-        let (headroom, used, largest) = {
-            let c = cap("DSP_COST");
-            (c[0], c[1], c[2])
-        };
-        let voices = cap("DSP_VOICES")[0];
+fn the_ledger_and_the_fit_rule_refuse_the_same_module_with_the_same_figures() {
+    use crate::{Needs, Pool, Shape};
+    // (voices, headroom, largest voice cost loaded, effect cost loaded, modules)
+    let cases: [(u32, u32, u32, u32, &[(u32, u32)]); 6] = [
+        (4, 1000, 0, 0, &[(250, 0)]),
+        (4, 1000, 0, 0, &[(251, 0)]),
+        (4, 1000, 0, 0, &[(200, 0), (0, 200)]),
+        (4, 1000, 0, 0, &[(200, 0), (0, 201)]),
+        (4, 1000, 100, 100, &[(150, 0), (0, 300), (0, 101)]),
+        (8, 900, 50, 0, &[(60, 10), (60, 10), (100, 0), (0, 400)]),
+    ];
+    for (n, (voices, headroom, largest, fx_used, modules)) in cases.into_iter().enumerate() {
         let (mut l, voice, fxp) = dsp_ledger(voices, headroom);
-        // what the capacity already holds: the largest voice cost, and the effects as the rest of `used`
-        let fx_used = used - largest * voices;
         l.claim(pkg(3), &[want(voice, largest)]).unwrap();
         l.claim(pkg(4), &[want(fxp, fx_used)]).unwrap();
-        let mut first_short = None;
-        let mut index = 0usize;
-        let mut consumer = 5u8;
-        'set: for n in &modules {
-            for _ in 0..n.get("times").and_then(Value::as_u64).unwrap_or(1) {
-                let g = |k: &str| n.get(k).and_then(Value::as_u64).unwrap_or(0) as u32;
-                let mut wants = Vec::new();
-                if g("DSP_COST_VOICE") > 0 {
-                    wants.push(want(voice, g("DSP_COST_VOICE")));
+        let dsp = Shape {
+            scale: 0,
+            parent_owner: 1,
+            parent_name: DSP,
+        };
+        let pool =
+            |owner: u32, name: u32, limit: u32, used: u32, largest: u32, shape: Shape| Pool {
+                row: dkrt_sdk::DkrtPool {
+                    owner,
+                    name,
+                    limit,
+                    used,
+                    largest,
+                    limit_kind: 0,
+                    label: [0; 4],
+                },
+                shape,
+            };
+        let mut pools = std::vec![
+            pool(
+                1,
+                DSP,
+                headroom,
+                largest * voices + fx_used,
+                largest,
+                Shape::default()
+            ),
+            pool(
+                2,
+                VOICE,
+                u32::MAX,
+                largest * voices,
+                largest,
+                Shape {
+                    scale: voices,
+                    ..dsp
                 }
-                if g("DSP_COST_FX") > 0 {
-                    wants.push(want(fxp, g("DSP_COST_FX")));
+            ),
+            pool(3, FX, u32::MAX, fx_used, 0, dsp),
+        ];
+        let mut ledger_short = None;
+        let mut fit_short = None;
+        for (i, &(vc, fc)) in modules.iter().enumerate() {
+            let mut wants = Vec::new();
+            let mut need = Needs::default();
+            if vc > 0 {
+                wants.push(want(voice, vc));
+                need.claim(2, VOICE, vc).unwrap();
+            }
+            if fc > 0 {
+                wants.push(want(fxp, fc));
+                need.claim(3, FX, fc).unwrap();
+            }
+            if ledger_short.is_none() {
+                if let Err(ClaimError::Short(s)) = l.claim(pkg(5 + i as u8), &wants) {
+                    ledger_short = Some((i, s.need, s.free));
                 }
-                if let Err(e) = l.claim(pkg(consumer), &wants) {
-                    let ClaimError::Short(s) = e else {
-                        panic!("{}: {e:?}", case["name"])
-                    };
-                    first_short = Some((index, s));
-                    break 'set;
+            }
+            if fit_short.is_none() {
+                match crate::fits_now(&need, &pools) {
+                    Some(s) => fit_short = Some((i, s.need, s.free)),
+                    None => crate::take(&need, &mut pools),
                 }
-                consumer += 1;
-                index += 1;
             }
         }
-        let is_set = case["want"].as_array().is_some_and(|w| w.len() == 4)
-            || (case["want"].is_null() && case["needs"].is_array());
-        match (&case["want"], first_short) {
-            (Value::Null, None) => {}
-            (Value::Array(w), Some((i, s))) => {
-                let (need, free) = (
-                    w[w.len() - 2].as_u64().unwrap(),
-                    w[w.len() - 1].as_u64().unwrap(),
-                );
-                assert_eq!(s.pool, key(Owner::Core, DSP), "{}", case["name"]);
-                assert_eq!(
-                    (s.need as u64, s.free as u64),
-                    (need, free),
-                    "{}",
-                    case["name"]
-                );
-                if is_set {
-                    assert_eq!(i as u64, w[0].as_u64().unwrap(), "{}", case["name"]);
-                }
-            }
-            (want, got) => panic!("{}: want {want}, ledger {got:?}", case["name"]),
-        }
-        judged += 1;
+        assert_eq!(ledger_short, fit_short, "case {n}");
     }
-    // the DSP cases and sets of the file are judged; the others need resources the ledger has no pool for here. A new vector changes these counts: judge it or
-    // skip it on purpose.
-    assert_eq!((judged, skipped), (JUDGED, SKIPPED));
 }
 
 #[test]
@@ -400,6 +383,8 @@ fn sum_pool_outside_the_dsp_rule_adds_claims() {
         limit: 0,
         used: 0,
         largest: 0,
+        limit_kind: 0,
+        label: [0; 4],
     }; 1];
     assert_eq!(l.report(&mut rows), 1);
     assert_eq!((rows[0].used, rows[0].largest), (10, 0));
@@ -482,8 +467,8 @@ fn full_claims_table_is_not_a_pool_shortage() {
 
 #[test]
 fn the_ledger_bounds_are_budget_values_not_the_capacity_reply() {
-    // a platform pool for each claimed hook site of the services fits beside the core and the service pools, and is not tied to the CAPACITY entries
-    assert!(MAX_POOLS > dkrt_sdk::CAP_MAX);
+    // a platform pool for each claimed hook site of the services fits beside the core and the service pools, and is not tied to a page of CAPACITY entries (a reply pages)
+    assert!(MAX_POOLS > dkrt_sdk::proto::POOL_PAGE_MAX);
     assert_eq!(MAX_POOLS, dkrt_sdk::POOL_MAX);
     assert_eq!(MAX_CLAIMS, dkrt_sdk::CLAIM_MAX);
 }
@@ -728,4 +713,26 @@ fn lower_takes_capacity_from_the_limit_and_keeps_existing_claims() {
     l.lower(tokens, 9);
     assert_eq!(l.pool_report(tokens).unwrap().limit, 0);
     l.lower(key(Owner::Core, LIMITS), 1);
+}
+
+#[test]
+fn units_claimed_one_at_a_time_are_released_one_at_a_time() {
+    let mut l = ResourceLedger::new();
+    let key = PoolKey::new(Owner::Core, 7);
+    l.declare(Owner::Core, &ResourceDecl::new(7, 3, Aggregate::Sum))
+        .unwrap();
+    let who = OwnerId(2);
+    let one = [Want::new(key, 1)];
+    l.claim(who, &one).unwrap();
+    l.claim(who, &one).unwrap();
+    assert_eq!(l.pool_report(key).unwrap().used(), 2);
+    l.release_units(who, key, 1);
+    assert_eq!(l.pool_report(key).unwrap().used(), 1);
+    // the last unit drops the row, so the claims table holds nothing for the pair
+    l.release_units(who, key, 1);
+    assert_eq!(l.pool_report(key).unwrap().used(), 0);
+    // more than held, and a consumer that holds nothing: nothing to do
+    l.release_units(who, key, 5);
+    l.release_units(OwnerId(9), key, 1);
+    assert_eq!(l.pool_report(key).unwrap().used(), 0);
 }

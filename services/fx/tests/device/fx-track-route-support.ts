@@ -14,6 +14,7 @@ import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { symbolsOf } from '@digi/regression/runtime/service-symbols.ts';
 import type { Device } from '@digi/test-support';
+import { poolOf } from '@digi/dk-session';
 
 // Shared setup of the track FX send page device tests (fx-track-route-*.device.test.ts). Every file runs its legs from an overlay-free card
 // and ready snapshot and boots on its own; the image without the fx service closes before the regular image starts, and only artifacts cross that
@@ -57,11 +58,10 @@ function makeTrackRoute(
         return Array.from({ length: 16 }, (_, track) => (words[track >> 2]! >>> (8 * (track % 4))) & 0xff);
       };
       const capacity = async (runtime: TestRuntime, used: number) => {
-        expect((await withPausedFxProtocol(runtime, (dk) => dk.capacity())).SEND_SLOTS).toEqual({
-          limit: context.sendSlots,
-          used,
-          largest: 0,
-        });
+        const pool = poolOf(await withPausedFxProtocol(runtime, (dk) => dk.capacity()), 'fx.send_slots');
+        // the pool is the fx service's: with the service not loaded (the stock cards) there is no pool and nothing is used
+        if (!pool && used === 0) return;
+        expect(pool).toMatchObject({ limit: context.sendSlots, used, largest: context.sendSlots - used }); // largest: the units still free
       };
       const settings = async (runtime: TestRuntime, tag: string) => {
         const overlay = path.join(context.artifacts, `${tag}.overlay.bin`);

@@ -9,7 +9,7 @@ use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::{DN2, DT2};
 use dkrt_abi::provider::Provider;
 use dkrt_sdk::limits;
-use dkrt_sdk::records::KINDS_MACHINES;
+use dkrt_sdk::records::{KINDS_MACHINES, KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_svc_machines::dsp::dyndsp;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::records::{mach_owner, types_of};
@@ -290,8 +290,9 @@ fn keys_of(mk: &[u32]) -> KeysCopy {
     k.machine_rows = 1;
     k.param_rows = 2;
     k.page_rows = 1;
-    k.nm = mk.len();
-    k.mk[..mk.len()].copy_from_slice(mk);
+    for key in mk {
+        k.add_key(SERVICE_MACHINE, KIND_MACHINE, *key).unwrap();
+    }
     k
 }
 fn keys_a() -> KeysCopy {
@@ -720,10 +721,8 @@ fn a_voice_row_of_an_absent_module_is_a_disabled_placeholder_that_keeps_its_type
         );
         assert_eq!(voice_row_word(&l.core, row, 1), Some(PLACEHOLDER_PC));
         // a placeholder row is no row in use in the CAPACITY figure (it gives way to a real load, so the planner counts it free): the device test reads that figure against the row masks
-        let used = |l: &Lifecycle<Provided<MachinesRecipe>>| {
-            unsafe { l.driver.cap(&l.core, dkrt_sdk::proto::CAPK_VOICE_ROWS) }
-                .unwrap()
-                .1
+        let used = |l: &Lifecycle<Provided<MachinesRecipe>>| unsafe {
+            dkrt_svc_machines::dsp::rows_counts(&l.core).1
         };
         assert_eq!(
             (used(&l), vrows().mod_rows[0]),
@@ -1184,10 +1183,8 @@ fn many_types_loaded_and_reloaded_do_not_use_up_the_voice_rows() {
     let _g = locked();
     let f = fixture(DT2.id);
     let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
-    let used = |l: &Lifecycle<Provided<MachinesRecipe>>| {
-        unsafe { l.driver.cap(&l.core, dkrt_sdk::proto::CAPK_VOICE_ROWS) }
-            .unwrap()
-            .1
+    let used = |l: &Lifecycle<Provided<MachinesRecipe>>| unsafe {
+        dkrt_svc_machines::dsp::rows_counts(&l.core).1
     };
     for round in 0..24 {
         for (rec, m) in [(0usize, &f.a), (1, &f.b)] {

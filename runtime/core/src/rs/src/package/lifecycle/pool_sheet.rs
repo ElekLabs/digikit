@@ -166,6 +166,11 @@ impl PoolSheet {
                 limit_of(&pool, limits, tables_bound),
                 aggregate_of(&pool, limits),
             );
+            // why the limit is what it is and the menu's text for the pool: both ride in the file's header table
+            decl = decl.with_limit_kind(pool.limit_kind);
+            if let Some(label) = keys.labels().find(|l| l.name == pool.name) {
+                decl = decl.with_label(label.text);
+            }
             if pool.draws_owner != 0 || pool.draws_name != 0 {
                 let owner = if pool.draws_owner == CORE {
                     Owner::Core

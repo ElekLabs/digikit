@@ -5,7 +5,7 @@
 //! runtime object (`runtime/core/build/runtime.dko.json`, the immediate of its ABI check) and the info table of the patched image
 //! (`dist/bytes/images/<device>/set-<set>.info`, written by `patchkit:device-images` from the plan of `patchkit apply`). They go through the code of the boot:
 //! the search for providers on the card, the package manager's boot (the graph's order and needs, the rules of the core for owners of kinds and keys, capacity limits from the
-//! `cap_<kind>` entries), the role checks of a provider file (ABI word, stock bytes of every hook site), the install of its hooks and slots over `FakePlatform`, and the load of
+//! core pools), the role checks of a provider file (ABI word, stock bytes of every hook site), the install of its hooks and slots over `FakePlatform`, and the load of
 //! a module without a DSP section.
 //!
 //! What the host cannot show stays out: no ColdFire code runs (in the loader cases the `init` of a service replays what its header table declares; one case runs the glue of each Rust service file natively and compares), and the DSP part of a module is
@@ -32,6 +32,7 @@ mod block_clock;
 mod lfo_closure_reload;
 mod lifecycle_events;
 mod live_dsp_owner;
+mod local_count;
 mod payloads;
 mod platform_tables;
 mod processor;
@@ -374,19 +375,16 @@ impl Image {
         }
     }
 
-    /// The platform of the device with this image's table. `limits`: replacement values of the `cap_<kind>` words.
-    fn platform(&self, dev: Dev, limits: &[(u8, u32)]) -> FakePlatform {
+    /// The platform of the device with this image's table.
+    fn platform(&self, dev: Dev) -> FakePlatform {
         let p = FakePlatform::new(dev.profile);
         *p.tables.borrow_mut() = self.tables.clone();
         for (_, hash, kind, at, words) in &self.entries {
-            let mut words = if words.is_empty() {
+            let words = if words.is_empty() {
                 std::vec![0]
             } else {
                 words.clone()
             };
-            if let Some((_, v)) = limits.iter().find(|(k, _)| *hash == cap_hash(*k)) {
-                words[0] = *v;
-            }
             p.info_entries.borrow_mut().push((*hash, words));
             if *kind == 0 {
                 p.info_data.borrow_mut().push(*hash);
@@ -407,50 +405,6 @@ impl Image {
             .4
             .clone()
     }
-}
-
-fn cap_hash(kind: u8) -> u32 {
-    CAP_INFO_HASHES[CAP_KINDS.iter().position(|k| *k == kind).unwrap()]
-}
-
-/// The capacity before anything loads, as `dkrt_capacity` builds it: the limits of the kinds the runtime counts itself are as large as they can be here (their
-/// unit tests own them), the rest come from the image's `cap_<kind>` entries and the rows of the services loaded so far.
-pub(super) unsafe fn capacity(p: &FakePlatform) -> Vec<DkrtCap> {
-    let table = crate::package::handlers::services();
-    (0..CAP_KINDS.len())
-        .map(|k| {
-            let kind = CAP_KINDS[k];
-            let big = 1 << 20;
-            let base = if kind == CAPK_MODULES {
-                (kind, MAX_MODULES as u32, 0, 0)
-            } else if kind == CAPK_SELECTION {
-                (kind, SEL_MAX as u32, 0, SEL_MAX as u32)
-            } else if kind == CAPK_DSP_COST {
-                (kind, p.profile.dsp_headroom, 0, 0)
-            } else if kind == CAPK_DSP_VOICES {
-                (kind, p.profile.dsp_voices, 0, 0)
-            } else if [
-                CAPK_ARENA,
-                CAPK_STAGE,
-                CAPK_DSP_AREA,
-                CAPK_STORE,
-                CAPK_SETTINGS,
-            ]
-            .contains(&kind)
-            {
-                (kind, big, 0, big)
-            } else {
-                (kind, 0, 0, 0)
-            };
-            let v = crate::package::capacity::kind_value(p, &table, k, base);
-            DkrtCap {
-                kind: kind as u32,
-                limit: v.1,
-                used: v.2,
-                largest: v.3,
-            }
-        })
-        .collect()
 }
 
 // ---- the loader over a card ---------------------------------------------------------------------------------------------------
@@ -638,6 +592,7 @@ impl Images for Card {
                 Ok(Staged {
                     ptr: self.staged.as_ptr(),
                     size: self.staged.len() as u32,
+                    hash: self.staged.len() as u32,
                 })
             }
         }
@@ -1110,12 +1065,11 @@ pub(super) struct Plan {
 pub(super) unsafe fn planned(
     dev: Dev,
     image: &Image,
-    limits: &[(u8, u32)],
     modules: &[&Fixture],
     services: &[Fixture],
 ) -> (Boot, Plan) {
     let files = card_of(dev, modules, services);
-    let p = image.platform(dev, limits);
+    let p = image.platform(dev);
     // the stock bytes of every hook site are live in the firmware (the check values of the port file are of them)
     for (addr, bytes) in stock_sites(dev).values() {
         p.put_code(*addr, bytes);
@@ -1430,7 +1384,7 @@ pub(super) unsafe fn dsp_env(dev: Dev, l: &Boot, plan: &Plan) -> Option<DspEnv> 
 /// ABI word, the stock bytes of every hook site), their hooks and slots are installed as their bind records say, and a module without a DSP section loads.
 unsafe fn fits(dev: Dev, set: &str, modules: &[&Fixture], want: &[&str]) {
     let image = Image::read(dev, set);
-    let (mut l, plan) = planned(dev, &image, &[], modules, &SERVICES);
+    let (mut l, plan) = planned(dev, &image, modules, &SERVICES);
     let what = std::format!(
         "{} {set} {:?}",
         dev.name,
@@ -1529,13 +1483,13 @@ fn a_selected_consumer_loads_a_service_declared_outside_the_sdk() {
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (l, plan) = planned(dev, &image, &[], &[], &[LOCAL_PING]);
+            let (l, plan) = planned(dev, &image, &[], &[LOCAL_PING]);
             assert!(
                 found(&l, &plan).is_empty(),
                 "an unneeded provider on the card is not loaded"
             );
 
-            let (mut l, plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[]);
+            let (mut l, plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[]);
             assert!(found(&l, &plan).is_empty());
             let service = name_hash("local-ping");
             assert_eq!(
@@ -1543,7 +1497,7 @@ fn a_selected_consumer_loads_a_service_declared_outside_the_sdk() {
                 Verdict::Refused(Reason::NeedMissing(service))
             );
 
-            let (mut l, plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             assert_eq!(
                 found(&l, &plan),
                 BTreeSet::from(["services/local-ping.dks".into()])
@@ -1737,7 +1691,7 @@ fn a_closure_reload_of_the_lfo_service_passes_the_provider_rules() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&LFO_SHAPE], &SERVICES);
             let _dsp = dsp_env(*dev, &l, &plan);
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
@@ -1793,7 +1747,7 @@ fn an_lfo_service_file_of_another_abi_is_refused_before_anything_is_written() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&LFO_SHAPE], &SERVICES);
             let lfo = lfo_package(&l, &plan);
             let at =
                 l.m.files
@@ -1831,7 +1785,7 @@ fn an_lfo_init_that_declares_another_kind_handler_than_the_table_is_refused() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&LFO_SHAPE], &SERVICES);
             let lfo = lfo_package(&l, &plan);
             l.m.skew_kind_handler = true;
             let run = boot_run(&mut l, &plan, &[&LFO_SHAPE], true);
@@ -1903,7 +1857,7 @@ fn the_optional_lfo_hook_installs_only_where_the_port_declares_its_site() {
         );
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&LFO_SHAPE], &SERVICES);
             let run = boot_run(&mut l, &plan, &[&LFO_SHAPE], true);
             assert_eq!(
                 run.verdict(0),
@@ -1959,7 +1913,7 @@ fn two_lfo_shapes_with_different_keys_are_both_accepted() {
             "the second fixture has its own key"
         );
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE, &LFO_SHAPE_B], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&LFO_SHAPE, &LFO_SHAPE_B], &SERVICES);
             let _dsp = dsp_env(*dev, &l, &plan);
             let run = boot_run(&mut l, &plan, &[&LFO_SHAPE, &LFO_SHAPE_B], false);
             assert_eq!(run.verdict(0), Verdict::Accepted, "{}", dev.name);
@@ -1984,7 +1938,7 @@ fn an_lfo_shape_without_the_lfo_service_file_is_refused_naming_the_service() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &others);
+            let (mut l, plan) = planned(*dev, &image, &[&LFO_SHAPE], &others);
             let run = boot_run(&mut l, &plan, &[&LFO_SHAPE], false);
             assert_eq!(
                 run.verdict(0),
@@ -2006,7 +1960,7 @@ fn a_packed_module_is_reloaded_twice_through_the_plan_and_a_service_file_is_refu
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&LFO_SHAPE], &SERVICES);
             let _dsp = dsp_env(*dev, &l, &plan);
             let path = "modules/lfo-shape.dkm\0";
             let rec = boot_record(&["lfo-shape"]);
@@ -2053,7 +2007,7 @@ fn a_packed_effect_module_is_reloaded_twice_through_the_plan() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&FX_GAIN], &SERVICES);
             // the host models no DSP rows and no effect registry: the file without its DSP part, as the boot-effects scenario takes it
             swap_module(&mut l, 0, FX_GAIN.leaf, without_dsp(*dev, &FX_GAIN));
             let _dsp = dsp_env(*dev, &l, &plan);
@@ -2099,7 +2053,7 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&LFO_SHAPE], &SERVICES);
             let _dsp = dsp_env(*dev, &l, &plan);
             let (path, copy) = ("modules/lfo-shape.dkm\0", "modules/lfo-shape-copy.dkm\0");
             let bytes =
@@ -2194,7 +2148,7 @@ fn a_sample_pool_user_is_refused_without_the_samples_service_file() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&TRACK_SELECT], &[]);
+            let (mut l, plan) = planned(*dev, &image, &[&TRACK_SELECT], &[]);
             let run = boot_run(&mut l, &plan, &[&TRACK_SELECT], false);
             assert_ne!(
                 run.verdict(0),
@@ -2222,7 +2176,7 @@ fn a_sample_pool_user_is_refused_when_the_image_has_no_sample_pool_adapter() {
             "the set is expected to leave the adapter out"
         );
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&TRACK_SELECT], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&TRACK_SELECT], &SERVICES);
             // the search finds the file and cannot tell what the image lacks: the file fills a slot of the sample-pool adapter, the image has no such slot, so the file is refused at its activation (`E_FORMAT`) and the module then misses its service; the stand-in address of its optional imports plays no part
             assert_eq!(plan.np, 1);
             let run = boot_run(&mut l, &plan, &[&TRACK_SELECT], false);
@@ -2390,7 +2344,7 @@ fn a_project_user_is_refused_without_the_project_service_file_and_every_site_sta
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&PROJECT_USER], &[]);
+            let (mut l, plan) = planned(*dev, &image, &[&PROJECT_USER], &[]);
             let run = boot_run(&mut l, &plan, &[&PROJECT_USER], false);
             assert_ne!(
                 run.verdict(0),
@@ -2419,7 +2373,7 @@ fn the_project_service_is_refused_when_a_site_of_its_hooks_is_not_stock() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&PROJECT_USER], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&PROJECT_USER], &SERVICES);
             let port = (0..plan.np)
                 .find(|j| l.found.path(*j).starts_with(b"ports/"))
                 .expect("the port file is found");
@@ -2471,7 +2425,7 @@ fn an_adapter_import_resolves_only_in_an_image_with_the_adapter() {
         let image = Image::read(*dev, "emulator");
         let file = packed(*dev, TRACK_SELECT.leaf, "dkm", TRACK_SELECT.nx);
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&TRACK_SELECT], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&TRACK_SELECT], &SERVICES);
             let _run = boot_run(&mut l, &plan, &[&TRACK_SELECT], true);
             assert!(
                 imports_resolve(&mut l, &image, &file, "track-select"),
@@ -2537,14 +2491,14 @@ fn the_image_info_table_holds_the_dsp_and_effect_tables_the_services_read() {
                 tables: Vec::new(),
                 modules: Vec::new(),
             }
-            .platform(*dev, &[]);
+            .platform(*dev);
             unsafe {
                 use dkrt_abi::platform::Platform;
                 assert!(
                     Platform::info(&bare, name_hash("dyndsp_info")).is_null()
                         && Platform::info(&bare, name_hash("dynfx_info")).is_null()
                 );
-                let full = image.platform(*dev, &[]);
+                let full = image.platform(*dev);
                 assert!(
                     !Platform::info(&full, name_hash("dyndsp_info")).is_null()
                         && !Platform::info(&full, name_hash("dynfx_info")).is_null()
@@ -2603,7 +2557,7 @@ fn a_table_under_the_uses_of_a_module_refuses_it_naming_the_pool() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&SINE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&SINE], &SERVICES);
             for t in l.p.tables.borrow_mut().iter_mut() {
                 if t.0 == name_hash("machine_param_rows") {
                     t.1 = 0;
@@ -2639,7 +2593,7 @@ fn an_fx_param_table_under_the_uses_of_an_effect_module_refuses_it_naming_the_po
             .claim_of(name_hash("fx"), name_hash("param_rows"));
         assert!(claim > 0, "{}: the fixture claims its knob rows", dev.name);
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&FX_GAIN], &SERVICES);
             for t in l.p.tables.borrow_mut().iter_mut() {
                 if t.0 == name_hash("fx_param_rows") {
                     t.1 = claim - 1;
@@ -2664,7 +2618,7 @@ fn a_card_without_the_service_file_refuses_its_user_naming_the_service() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&SINE], &SERVICES[..1]); // fx only
+            let (mut l, plan) = planned(*dev, &image, &[&SINE], &SERVICES[..1]); // fx only
             let run = boot_run(&mut l, &plan, &[&SINE], false);
             assert_eq!(
                 run.verdict(0),
@@ -2692,8 +2646,8 @@ fn the_same_machine_key_in_two_packed_modules_is_refused_by_the_boot_plan() {
             .next()
             .expect("the sine fixture has a machine key");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&SINE, &SINE], &SERVICES[1..2]); // machines only
-                                                                                              // without the DSP section, which the host does not load: the first module goes up (the keys are the same bytes)
+            let (mut l, plan) = planned(*dev, &image, &[&SINE, &SINE], &SERVICES[1..2]); // machines only
+                                                                                         // without the DSP section, which the host does not load: the first module goes up (the keys are the same bytes)
             swap_module(&mut l, 0, SINE.leaf, without_dsp(*dev, &SINE));
             swap_module(&mut l, 1, SINE.leaf, without_dsp(*dev, &SINE));
             let _dsp = dsp_env(*dev, &l, &plan);
@@ -2718,7 +2672,7 @@ fn the_same_machine_key_in_two_packed_modules_is_refused_by_the_boot_plan() {
             let both = blocks(&l);
             drop(_dsp);
             let _ = clean_state();
-            let (mut alone, plan) = planned(*dev, &image, &[], &[&SINE], &SERVICES[1..2]);
+            let (mut alone, plan) = planned(*dev, &image, &[&SINE], &SERVICES[1..2]);
             swap_module(&mut alone, 0, SINE.leaf, without_dsp(*dev, &SINE));
             let _dsp = dsp_env(*dev, &alone, &plan);
             let run = boot_run(&mut alone, &plan, &[&SINE], false);
@@ -2741,7 +2695,7 @@ fn a_card_without_the_fx_service_file_refuses_an_effect_naming_the_service() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES[1..]); // machines, lfo and the test service
+            let (mut l, plan) = planned(*dev, &image, &[&FX_GAIN], &SERVICES[1..]); // machines, lfo and the test service
             let run = boot_run(&mut l, &plan, &[&FX_GAIN], false);
             assert_eq!(
                 run.verdict(0),
@@ -2805,7 +2759,7 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
         let image = Image::read(*dev, "emulator");
         unsafe {
             // with the file on the card the module is accepted and the file is the provider that loads, and its builder import is one of its exports
-            let (mut l, plan) = planned(*dev, &image, &[], &[&SHORTCUT_DEMO], &SERVICES[5..6]);
+            let (mut l, plan) = planned(*dev, &image, &[&SHORTCUT_DEMO], &SERVICES[5..6]);
             assert!(
                 found(&l, &plan).contains("services/shortcuts.dks"),
                 "{}",
@@ -2845,7 +2799,7 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
         let _ = clean_state();
         unsafe {
             // a card without the file refuses it, naming the service
-            let (mut l, plan) = planned(*dev, &image, &[], &[&SHORTCUT_DEMO], &SERVICES[..5]);
+            let (mut l, plan) = planned(*dev, &image, &[&SHORTCUT_DEMO], &SERVICES[..5]);
             let run = boot_run(&mut l, &plan, &[&SHORTCUT_DEMO], false);
             assert_eq!(
                 run.verdict(0),
@@ -2893,7 +2847,7 @@ fn the_builder_calls_of_a_module_resolve_to_the_exports_of_the_service_that_owns
             let builders = builders_of(service);
             let image = Image::read(*dev, "emulator");
             unsafe {
-                let (mut l, plan) = planned(*dev, &image, &[], &[module], &SERVICES);
+                let (mut l, plan) = planned(*dev, &image, &[module], &SERVICES);
                 let _dsp = dsp_env(*dev, &l, &plan);
                 let _run = boot_run(&mut l, &plan, &[module], true);
                 let file = packed(*dev, module.leaf, "dkm", module.nx);
@@ -2991,7 +2945,7 @@ fn the_service_query_is_private_to_its_provider_and_reaches_its_typed_dispatcher
         assert_eq!(export.b & dkheader::EXPORT_FLAGS, dkheader::EXPORT_FLAGS);
         let version = keys.words(tag::PROVIDES, 0).unwrap().1;
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let (mut l, plan) = planned(*dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             assert_eq!(l.resident_query(name, version), Err(E_MISSING));
             let _run = boot_run(&mut l, &plan, &[&LOCAL_PING_USER], true);
             let j = (0..plan.np)
@@ -3080,7 +3034,7 @@ fn a_provider_with_another_abi_word_or_a_site_that_is_not_stock_is_refused_befor
         let image = Image::read(*dev, "emulator");
         unsafe {
             // the word of the file is not the one of the runtime object
-            let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&FX_GAIN], &SERVICES);
             let j = (0..plan.np)
                 .find(|j| l.found.path(*j) == b"services/fx.dks")
                 .expect("fx.dks is found");
@@ -3104,7 +3058,7 @@ fn a_provider_with_another_abi_word_or_a_site_that_is_not_stock_is_refused_befor
         let _ = clean_state();
         unsafe {
             // a hook site whose live bytes are not the stock bytes of the port file's check value: the port file loads first, then the file that takes the site
-            let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&FX_GAIN], &SERVICES);
             let port = (0..plan.np)
                 .find(|j| l.found.path(*j).starts_with(b"ports/"))
                 .expect("the port file is found");
@@ -3183,7 +3137,7 @@ fn the_port_file_carries_the_identity_of_its_image_and_a_port_file_for_another_f
         );
         unsafe {
             // the search takes it
-            let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&FX_GAIN], &SERVICES);
             let ppath = std::format!("ports/{}.dkport", dev.port());
             assert!(
                 (0..plan.np).any(|j| l.found.path(j) == ppath.as_bytes()),
@@ -3271,7 +3225,11 @@ fn every_hook_and_firmware_import_of_a_service_file_is_listed_by_the_port_file()
             let needs_port = keys
                 .needs()
                 .any(|n| n.service == name_hash("port") && n.hard);
-            assert_eq!(names_fw, needs_port, "{} {}: a service that names the firmware has a hard need of `port`, and no other has", dev.name, s.leaf);
+            assert_eq!(
+                names_fw, needs_port,
+                "{} {}: a service that names the firmware has a hard need of `port`, and no other has",
+                dev.name, s.leaf
+            );
         }
         assert!(
             checked > 0,
@@ -3346,10 +3304,18 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
     // the entries a service declares are host functions here: the map gives them device addresses
     let map = crate::fake_platform::address_map::AddressMap::new();
     let _space = map.install();
-    let services: Vec<(&Fixture, crate::package::handlers::dks_decls::DeclareFn)> =
-        crate::package::handlers::dks_decls::declarations()
+    let services: Vec<(Fixture, dk_service_declarations::DeclareFn)> =
+        dk_service_declarations::declarations()
             .iter()
-            .map(|(leaf, declare)| (SERVICES.iter().find(|s| s.leaf == *leaf).unwrap(), *declare))
+            .map(|d| {
+                (
+                    Fixture {
+                        leaf: d.leaf(),
+                        nx: d.module(),
+                    },
+                    d.declare(),
+                )
+            })
             .collect();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         for (s, declare) in &services {
@@ -3486,7 +3452,7 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
         }
         unsafe {
             // a platform table with no parameter rows refuses `sine` (the ledger names the pool); `svc-test-user` needs no machine row
-            let (mut l, _plan) = planned(*dev, &image, &[], &[&SVC_USER, &SINE], &SERVICES);
+            let (mut l, _plan) = planned(*dev, &image, &[&SVC_USER, &SINE], &SERVICES);
             for t in l.p.tables.borrow_mut().iter_mut() {
                 if t.0 == name_hash("machine_param_rows") {
                     t.1 = 0;
@@ -3565,7 +3531,7 @@ fn the_modules_reply_carries_the_version_and_the_needed_runtime_of_each_loaded_f
                     nx: LOCAL_PING.nx,
                 },
             ];
-            let (mut l, plan) = planned(*dev, &image, &[], &selection, &services);
+            let (mut l, plan) = planned(*dev, &image, &selection, &services);
             let _dsp = dsp_env(*dev, &l, &plan);
             let rec = boot_record(&[LFO_SHAPE.leaf, LOCAL_PING_USER.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
@@ -3627,7 +3593,11 @@ fn the_modules_reply_carries_the_version_and_the_needed_runtime_of_each_loaded_f
             }
             // every packed file needs at least the runtime's `[runtime] table` floor, so two files need the same version unless one links a newer import; the two fixtures
             // differ in their own version, so a swapped or constant version field shows
-            assert_ne!(versions[0], versions[1], "{}: the two fixtures have different versions, so a swapped or constant field shows", dev.name);
+            assert_ne!(
+                versions[0], versions[1],
+                "{}: the two fixtures have different versions, so a swapped or constant field shows",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
@@ -3823,7 +3793,7 @@ fn an_effect_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leave
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&FX_GAIN], &SERVICES);
             assert_eq!(
                 dkheader::PackageHeader::parse(&table_of(&packed(
                     *dev,
@@ -3868,7 +3838,7 @@ fn a_machine_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leave
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&SINE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&SINE], &SERVICES);
             assert_eq!(
                 PackageHeader::parse(&table_of(&packed(*dev, SINE.leaf, "dkm", SINE.nx)))
                     .unwrap()
@@ -3903,7 +3873,7 @@ fn a_machine_declared_beyond_its_uses_is_refused_with_e_decl_uses_and_leaves_not
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&SINE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&SINE], &SERVICES);
             let mut f = without_dsp(*dev, &SINE);
             let (at, n) = entry_of(&f, 2).expect("the fixture has uses");
             // a USES item is the owner and the name of a pool and the count (12 bytes)
@@ -3954,7 +3924,7 @@ fn an_init_that_returns_non_zero_is_refused_with_e_init_and_leaves_nothing() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&LFO_SHAPE], &SERVICES);
             let mut f = packed(*dev, LFO_SHAPE.leaf, "dkm", LFO_SHAPE.nx);
             assert_eq!(
                 be(&f, dkheader::H_DSP_SIZE),
@@ -3984,7 +3954,7 @@ unsafe fn boot_record_of_edited_lfo(
     image: &Image,
     edit: impl Fn(&mut Vec<u8>),
 ) -> (i32, u8, [u32; 2]) {
-    let (mut l, _plan) = planned(dev, image, &[], &[&LFO_SHAPE], &SERVICES);
+    let (mut l, _plan) = planned(dev, image, &[&LFO_SHAPE], &SERVICES);
     let mut f = packed(dev, LFO_SHAPE.leaf, "dkm", LFO_SHAPE.nx);
     edit(&mut f);
     swap_module(&mut l, 0, LFO_SHAPE.leaf, f);
@@ -4057,7 +4027,7 @@ fn a_boot_records_a_file_with_a_wrong_hash_as_failed_with_e_sha() {
         let image = Image::read(*dev, "emulator");
         unsafe {
             // a byte of the image changed after the file was sealed: the loader's hash check fails, the good module before it loads
-            let (mut l, _plan) = planned(*dev, &image, &[], &[&LFO_SHAPE, &LFO_SHAPE_B], &SERVICES);
+            let (mut l, _plan) = planned(*dev, &image, &[&LFO_SHAPE, &LFO_SHAPE_B], &SERVICES);
             let at =
                 l.m.files
                     .iter()
@@ -4091,7 +4061,7 @@ fn a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
-            let (mut l, _plan) = planned(*dev, &image, &[], &[&SVC_USER], &SERVICES);
+            let (mut l, _plan) = planned(*dev, &image, &[&SVC_USER], &SERVICES);
             // the hook of the test service and its item in the port file's SITES entry: one byte of the check value
             let hook =
                 PackageHeader::parse(&table_of(&service_file(*dev, SVC_TEST.leaf, SVC_TEST.nx)))

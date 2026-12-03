@@ -101,18 +101,16 @@ It does not read the image, the tables' entries, the records' bodies or the DSP 
 | `ARENA_XFER` | arena bytes held only while the DSP code is sent: the same for the relocated DSP image (its `image_size`); 0 without a DSP section |
 | `DSP_AREA` | the DSP range: `align8(image + bss)` plus the voice states (`voices * align8(state_bytes)` per voice record of version 3 and 4) and the effect states (`align8(state_bytes)` per version 4 effect record), rounded up to the 64-byte granule; 0 without a DSP section |
 | `DSP_ALIGN` | the range's placement alignment (the DSP section's `align`): the range starts at the next multiple of it, so up to `DSP_ALIGN - 8` bytes of the free range can be lost; 0 without a DSP section |
-| `MACHINE_ROWS`, `PARAM_ROWS`, `PAGE_ROWS` | the `[uses]` counts of the header table (an effect's page counts nothing: it belongs to the effect slot of its DSP record) |
-| `VOICE_ROWS` | the number of voice records of the DSP section |
-| `FX_SLOTS` | effect slots: the number of effect records of the DSP section (version 4) |
+| `claims` | one `{owner, pool, units}` for each pool the file claims, by name hash: the `[uses]` counts of the header table (machine, parameter and page rows; an effect's page counts nothing: it belongs to the effect slot of its DSP record), the voice records and the effect slots of the DSP section (version 4), and the service pools it declares. The pools are the ledger's: see CAPACITY (v2) in [digikit-upload.md](digikit-upload.md) |
 
-Names that are capacity kinds (`[capacity.kinds]` of `sdk/sdk.toml`) are in the unit of that kind's CAPACITY entry, so "fits" is need <= limit - used, with the largest free block for the arena and the DSP area.
+Each claim is in the unit of that pool's CAPACITY entry, so "fits" is need <= limit - used, with the largest free block for the arena and the DSP area.
 
 Who calls it: the DIGIKIT menu (`runtime/apps/digikit-menu`, on the card's files, once per open of the menu); patchkit (`patchkit needs [--json] FILE.dkm...`, and a `needs` line of `dkm-info`);
 `patchkit.wasm` (`pk_needs`, read by the Transfer page through `apps/web/src/modules/dkneeds.ts`); the Python tools through the command line (`tools/device/dkneeds.py`: `dk run`, `module:check`, `dktransfer`). The arithmetic exists once.
 
 The rule that compares the needs with a device is `fits_now` (docs/plans/what-fits.md; `dkrt_fit` in `runtime/core/fit`, vectors in `runtime/core/vectors/fit-vectors.json`; the compare and the needs are each written once, in Rust: the web app calls the compare through `pk_fit` and the tools through `patchkit fit --json -`): the staging buffer holds the file, a module record and a selection path are free,
-the DSP range (with up to `DSP_ALIGN - 8` bytes for alignment) is at most the largest free range, the arena holds the module's block and the block of its DSP image together (each block at most the largest free block), and every row count is at most
-limit - used. A kind that a device's CAPACITY lacks is not judged.
+the DSP range (with up to `DSP_ALIGN - 8` bytes for alignment) is at most the largest free range, the arena holds the module's block and the block of its DSP image together (each block at most the largest free block), and every claimed pool's units are at most
+limit - used. A pool that a device's CAPACITY lacks is not judged.
 
 The key rules (`Keys::first_repeat`, `first_shared_key`, `first_missing_key`: the planner's and the reload's) are asked by the Transfer page before an upload through `pk_keys_check` of `patchkit.wasm` (`keyWarnings` in `packages/workbench-core/src/modules/fit.ts`): a key the file has twice, a key of another module that is on the card, a key of the version on the card that the new file lacks. They show as `keys` events of the install, which only warn: the device refuses the module itself.
 The `inferred needs` tests of `runtime/core/tests/capacity/inferred/inferred-needs.device.test.ts` (full tier) load a set of run-time modules and fixtures alone, coupled, and compare
@@ -181,7 +179,7 @@ and has invalidated its instruction caches), publishes the voice rows (window 1:
 last; a free row has type `0xffffffff`, which no machine equals, so the DSP's render scan never sees a half-written row). The machine and parameter rows are written later, at commit after `init`.
 
 **Effect rows.** An effect record takes a free row of the effect chain of `core/fx` (`core/dynfx` reserves one for each of the device's `fx_slots`: 3 on the Digitakt II; a free row has pc
-`0xffffffff`, which the adapter skips). The runtime claims the lowest free rows when it reserves the range (CAPACITY `FX_SLOTS` counts them from then on) and publishes each row
+`0xffffffff`, which the adapter skips). The runtime claims the lowest free rows when it reserves the range (the `fx.slots` pool of CAPACITY counts them from then on) and publishes each row
 after the code is acknowledged, through **window 2** of `core/dsp-link` (the whole table of the registry `fx`, 24 words a row; **one word per transfer**): the parameter words p0 to p7, desc, state, `enabled` = 1
 the 4 amount words and the route (a send effect never runs on the master, finding 64) and the pc last (word indices 4 to 11, 1, 2, 3, 19 to 22, 18, 0 of the row; 24 words: 0 pc, 1 desc, 2 state, 3 enabled, 4 to 11 p0 to p7, 12 `was`, 14 `dis`, 15 to 17 the fault window and counts, 18 route (0 master chain, 1 send bus; Digitakt II, finding 62), 19 to 22 the 16 send amounts as bytes, 23 spare).
 A row is freed the other way round: the pc to `0xffffffff` first, then the route and the amounts, `was`, `dis` and the fault window to 0. `dynfx_info` (core/dynfx) is the table the runtime reads: 0 `DFXI`, 4 version, 8 device,

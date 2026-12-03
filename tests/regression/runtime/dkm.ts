@@ -1,18 +1,25 @@
-import { RESOURCE_POOL } from '@digi/dk-session';
+import { RESOURCE_POOL, type PoolEntry } from '@digi/dk-session';
+import { fitPools } from '../../../packages/workbench-core/src/modules/fit-pools.ts';
 import { patchkit } from './patchkit.ts';
-import { fxExpectationsWith, GAIN_PAGE_DEFAULTS, type FxExpectations, type ModuleRange } from './dkm-parse.ts';
+import {
+  fxExpectationsWith,
+  GAIN_PAGE_DEFAULTS,
+  type FxExpectations,
+  type ModuleRange,
+  type NeedsJson,
+} from './dkm-parse.ts';
 
 export * from './dkm-parse.ts';
 
 /** Offline oracles over a .dkm. The needs and the fit rule are the Rust ones (`patchkit needs|fit`). */
 
 /** What a load of each file takes, from `patchkit needs --json`; throws for a file the loader would refuse. */
-export async function needsOf(files: string[]): Promise<Record<string, number>[]> {
+export async function needsOf(files: string[]): Promise<NeedsJson[]> {
   const { stdout } = await patchkit(['needs', '--json', ...files]).catch((error: { stdout?: string }) => {
     if (error.stdout) return { stdout: error.stdout };
     throw error;
   });
-  const out = JSON.parse(stdout) as Record<string, Record<string, number> & { error?: string }>;
+  const out = JSON.parse(stdout) as Record<string, NeedsJson & { error?: string }>;
   return files.map((file) => {
     if ('error' in out[file]!) throw new Error(`patchkit needs ${file}: ${out[file]!.error}`);
     return out[file]!;
@@ -46,9 +53,14 @@ export function recordBytesOf(bytes: Buffer): number {
   return 0;
 }
 
-/** The fit rule (`patchkit fit --json -`) for NEEDS against CAPS; EMPTY makes CAPS the capacity of a runtime that loaded nothing. */
-export async function fit(caps: unknown, needs: Record<string, number>[], empty = false) {
-  const { stdout } = await patchkit(['fit', '--json', '-'], { input: JSON.stringify({ caps, needs, empty }) });
+/**
+ * The fit rule (`patchkit fit --json -`) for NEEDS against the POOLS of a CAPACITY reply (every pool a sum: the cost pools that draw from the DSP load are not shaped here);
+ * EMPTY makes them the pools of a runtime that loaded nothing.
+ */
+export async function fit(pools: readonly PoolEntry[], needs: NeedsJson[], empty = false) {
+  // the words of each pool come from the generated catalogue, as a host builds the request (`fitPools`): the fit text names a pool by its label and title, never by its hash
+  const request = { pools: fitPools(pools), needs, empty };
+  const { stdout } = await patchkit(['fit', '--json', '-'], { input: JSON.stringify(request) });
   return JSON.parse(stdout);
 }
 
@@ -69,7 +81,7 @@ function rangesOk(mods: ModuleRange[]): boolean {
 }
 
 /** Range and native fit oracles of the full FX chain: the last effect against the live capacity, all of them against an empty device. */
-export async function chainCheck(snapshot: { modules: ModuleRange[]; capacity: unknown }, effectFiles: string[]) {
+export async function chainCheck(snapshot: { modules: ModuleRange[]; capacity: PoolEntry[] }, effectFiles: string[]) {
   const needs = await needsOf(effectFiles);
   return {
     ranges_ok: rangesOk(snapshot.modules),

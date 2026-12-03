@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { TABLE_VERSION, fileHashHex, type ModuleState } from '@digi/dk-session';
+import { TABLE_VERSION, fileHashHex, poolHash, type ModuleState } from '@digi/dk-session';
 import { checkCardFile } from '@digi/workbench-core/library/compatibility.ts';
 import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import { headerInfo, libraryModule, mergeView } from '@digi/workbench-core/modules/dktransfer.ts';
@@ -37,7 +37,7 @@ test('header, library module, the merged list (the real fit rule)', async () => 
     [(await libraryModule(reader, mach, () => null))!],
     [],
     [],
-    { MODULES: { limit: 8, used: 8, largest: 0 } },
+    [{ owner: poolHash('core'), name: poolHash('modules'), limit: 8, used: 8, largest: 0, limitKind: 0 }],
     {},
   );
   assert.deepEqual([unknown.modules[0].warnings, unknown.modules[0].needs], [[], undefined]);
@@ -54,11 +54,15 @@ test('header, library module, the merged list (the real fit rule)', async () => 
     'modules/junk.dkm': null,
   };
   // the device has 1000 bytes of DSP area, 50 of them in one free piece (a loaded module sits in the rest)
-  const cap = {
-    MODULES: { limit: 8, used: 1, largest: 0 },
-    ARENA: { limit: 1000, used: 0, largest: 300 },
-    DSP_AREA: { limit: 1000, used: 0, largest: 50 },
-  };
+  const pool = (id: string, limit: number, used: number, largest: number) => ({
+    owner: poolHash(id.split('.')[0]!),
+    name: poolHash(id.split('.')[1]!),
+    limit,
+    used,
+    largest,
+    limitKind: 2,
+  });
+  const cap = [pool('core.modules', 8, 1, 0), pool('core.arena', 1000, 0, 300), pool('core.dsp_area', 1000, 0, 50)];
   const v = mergeView(reader, library, card, ['someone/machine', 'someone/effect'], cap, headers);
   assert.deepEqual(
     v.modules.map((r) => r.id),
@@ -97,8 +101,8 @@ test('header, library module, the merged list (the real fit rule)', async () => 
     mergeView(reader, [huge], [], [], cap, {}).modules[0]!.warnings![0],
     /DSP memory .* short; more than this device has/,
   );
-  // a capacity without a kind (an older runtime) does not judge it
-  assert.equal(mergeView(reader, library, [], [], { MODULES: cap.MODULES }, {}).modules[1].fits, true);
+  // a capacity without a pool (an older runtime) does not judge it
+  assert.equal(mergeView(reader, library, [], [], [cap[0]!], {}).modules[1].fits, true);
   const extra = Object.fromEntries(v.card_only.map((r) => [r.path, r]));
   assert.deepEqual(
     [extra['modules/other.dkm'].group, extra['modules/other.dkm'].loaded, extra['modules/other.dkm'].name],

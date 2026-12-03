@@ -140,7 +140,7 @@ effect-row order. Facts of the firmware and the measurements are in `docs/findin
   knobs (template by display: `template_percent` or `template_bipolar`, range 0 to 0x7f00, default `round((default - min) / (max - min) * 0x7f00)`, names; mirror index `value_indices[8k + j]`), MIX
   as row `8k + 7` (template `template_mix`, name "Mix", short "MIX", default `mix * 256`), the page row (tab, title, the knob codes at their positions, MIX on the level slot), then the page list and its
   count (stock pages first). `remove` takes the page out of the list first, then resets the rows (the same order as machines). Rows are claimed with the effect row, so a page needs no row of
-  its own in CAPACITY: it is counted by the effect slot (`FX_SLOTS`).
+  its own in CAPACITY: it is counted by the effect slot (the `fx.slots` pool).
 - **Values.** The firmware's page code reads and writes the kit's array of s16 values at the rows' mirror index, so the display, the turn and the long name (`Gain=98`) are the firmware's. The kit's array holds the defaults
   from the initialiser hook (or the stored values from the loader hook); the runtime polls the array once per UI-loop pass and
   sends a changed value to the row in the DSP: knob j as the float `min + (max - min) * raw / 0x7f00` into p_j, MIX as `raw / 0x7f00` into the row's mix word, about 3 ms after a turn (one word per

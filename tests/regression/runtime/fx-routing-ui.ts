@@ -15,6 +15,7 @@ import { type RuntimePlan } from './runtime-plan.ts';
 import { symbolsOf } from './service-symbols.ts';
 import fs from 'node:fs';
 import path from 'node:path';
+import { poolOf } from '@digi/dk-session';
 
 export const MASTER = 0;
 export const SEND_ROUTE = 1;
@@ -112,7 +113,7 @@ export function routingUi(runtime: Rt, plan: RuntimePlan, artifacts: string, slo
         what: `the DSP rows run on routes ${want}`,
       }),
     countCell: () => word(session, sym('fxp_send_count')),
-    sendUsed: async () => (await withPausedFxProtocol(runtime, (dk) => dk.capacity())).SEND_SLOTS,
+    sendUsed: async () => poolOf(await withPausedFxProtocol(runtime, (dk) => dk.capacity()), 'fx.send_slots'),
     /** Wait until the live job of the last pick ended, and give its state (`result` 0 is ok; `op` 3 is a reload). */
     job: async () => {
       let last: { phase: number; result: number; step: number; unloaded: boolean; op: number } | undefined;

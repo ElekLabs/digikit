@@ -50,7 +50,7 @@ struct Doc {
     patch_sets: BTreeMap<String, Vec<String>>,
 }
 /// `[rows]`: the reservation of the parameter table (`runtime/platform/rows`): `ROWS_BLOCKS` numbered blocks, the recipe of a row (`ROWS_RECIPE_WORDS`
-/// words) and the `[limits]` keys whose values are the capacity words of the table (`caps`, in the order of the info entries `cap_<kind>` of the module).
+/// words) and the `[limits]` keys whose values are the capacity words of the table (`caps`, the words at the end of `rows_info`).
 /// The platform knows no owner: a block's owner is a number, its size a `[limits]` key times `per`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

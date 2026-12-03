@@ -8,7 +8,8 @@ use crate::steps::Steps;
 use crate::{PackageId, MAX_PACKAGES};
 use dkrt_abi::provider::Declarations;
 use dkrt_fit::ledger::{
-    Aggregate, ClaimError, FitError, LedgerError, Owner, OwnerId, ResourceDecl, Want, MAX_POOLS,
+    Aggregate, ClaimError, FitError, LedgerError, Owner, OwnerId, PoolKey, ResourceDecl, Want,
+    MAX_POOLS,
 };
 
 // A package id is a ledger consumer: the ledger must have a row for every record the loader can hold.
@@ -33,8 +34,10 @@ where
             if self.ledger.has(w.pool()) {
                 continue;
             }
+            // a hook site or a slot (one claimant) or a shared table: the firmware's own count
             let decl =
-                ResourceDecl::new(name, self.manifest.platform_capacity(name), Aggregate::Sum);
+                ResourceDecl::new(name, self.manifest.platform_capacity(name), Aggregate::Sum)
+                    .with_limit_kind(dkheader::limit_kind::SLOTS);
             self.ledger
                 .declare(Owner::Core, &decl)
                 .map_err(|error| LifecycleError::Ledger { package: p, error })?;
@@ -58,6 +61,44 @@ where
                     error: dkrt_fit::ledger::LedgerError::Full,
                 },
             })
+    }
+
+    /// The package that provides the service named `service` (a name hash), when it is in the graph.
+    fn package_providing(&self, service: u32) -> Option<PackageId> {
+        (0..dkrt_abi::REC_MAX)
+            .map(|i| PackageId(i as u8))
+            .find(|&id| {
+                self.graph
+                    .node(id)
+                    .and_then(|n| n.provides())
+                    .is_some_and(|api| api.name() == service)
+            })
+    }
+
+    /// Claims `units` of the pool `pool` (a name hash) of the service `service`, as that service: what it takes at run time and no record of a module claims (a send cell, whose
+    /// route is chosen while the device runs). `None`: no such service is up. `Some(Err)`: the pool's limit is spent.
+    pub fn claim_service_units(
+        &mut self,
+        service: u32,
+        pool: u32,
+        units: u32,
+    ) -> Option<Result<(), ClaimError>> {
+        let p = self.package_providing(service)?;
+        let want = Want::new(PoolKey::new(Owner::Package(owner_id(p)), pool), units);
+        Some(self.ledger.claim(owner_id(p), &[want]))
+    }
+
+    /// Returns `units` of what the service `service` took of its pool `pool` with [`Self::claim_service_units`]. `false`: no such service is up.
+    pub fn release_service_units(&mut self, service: u32, pool: u32, units: u32) -> bool {
+        let Some(p) = self.package_providing(service) else {
+            return false;
+        };
+        self.ledger.release_units(
+            owner_id(p),
+            PoolKey::new(Owner::Package(owner_id(p)), pool),
+            units,
+        );
+        true
     }
 
     /// Returns the claims of `p` and removes its pools, and the platform pools it named that nothing claims any more (a pool another package still claims stays). The graph takes a
@@ -134,7 +175,8 @@ where
                         name,
                         self.manifest.platform_capacity(name),
                         Aggregate::Sum,
-                    );
+                    )
+                    .with_limit_kind(dkheader::limit_kind::SLOTS);
                     nplatform += 1;
                 }
             }

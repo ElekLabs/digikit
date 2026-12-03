@@ -26,6 +26,8 @@ export interface TransferApp {
   /** The Transfer logic over the selected target (`transferBackend`) and the built modules (`loadLibrary`). */
   backend: TransferBackendApp['transferBackend'];
   loadLibrary: TransferBackendApp['loadLibrary'];
+  /** The built modules, services and port files of the library by store path and hash (`loadLibraryFiles`): what the Files page compares the card with. */
+  loadLibraryFiles: TransferBackendApp['loadLibraryFiles'];
   /** The library with the given modules compiled for the device (`transferBackend.install`'s own step). */
   loadCompiled: TransferBackendApp['loadCompiled'];
   /** The service-aware install inputs for a device, or none when the library has no service (`transferBackend.installDeps`). */
@@ -75,7 +77,7 @@ export function createTransferApp(
     },
   );
   const target = createTarget({ env, storage, sessions, connection });
-  const { transferBackend, loadLibrary, loadCompiled, installDeps, headers } = createTransferBackend({
+  const { transferBackend, loadLibrary, loadLibraryFiles, loadCompiled, installDeps, headers } = createTransferBackend({
     env,
     target,
     inventory,
@@ -94,6 +96,7 @@ export function createTransferApp(
     state,
     backend: transferBackend,
     loadLibrary,
+    loadLibraryFiles,
     loadCompiled,
     installDeps,
     headers,

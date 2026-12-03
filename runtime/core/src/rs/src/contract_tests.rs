@@ -110,7 +110,12 @@ fn machine_keys_of_file(f: &[u8], out: &mut [u32; 8]) -> usize {
         be(dkheader::H_KEYS_OFF as usize),
         be(dkheader::H_KEYS_SIZE as usize),
     );
-    crate::package::loader::table_keys(&f[off..off + len], out)
+    dkrt_abi::keys::keys_of(
+        &f[off..off + len],
+        dkheader::SERVICE_MACHINE,
+        dkheader::KIND_MACHINE,
+        out,
+    )
 }
 
 /// Run the runtime's check of the DSP section of `f` on a DSP of `device`: the result code and what the check found.
@@ -490,20 +495,6 @@ mod service_fixtures {
             be(f, dkheader::H_REG_SIZE) as usize,
         );
         &f[off..off + size]
-    }
-
-    fn caps() -> Vec<DkrtCap> {
-        let c = |kind: u8, limit: u32| DkrtCap {
-            kind: kind as u32,
-            limit,
-            used: 0,
-            largest: limit,
-        };
-        vec![
-            c(proto::CAPK_MODULES, 8),
-            c(proto::CAPK_SELECTION, 8),
-            c(proto::CAPK_ARENA, 1 << 20),
-        ]
     }
 
     #[test]

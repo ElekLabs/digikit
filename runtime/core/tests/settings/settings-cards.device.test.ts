@@ -24,6 +24,7 @@ import {
 } from './settings-support.ts';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { SYSTEM_PACKAGE_STORE_PATH } from '@digi/regression/runtime/system-package.ts';
+import { needPool } from '@digi/dk-session';
 
 const { SAFE_CORE_ONLY, CORE_UNREADABLE } = BOOT_LEVEL;
 
@@ -99,7 +100,7 @@ for (const device of DEVICES) {
         'the module of the selection loads, no safe mode, the selection is kept',
       ).toEqual([[0], 0, 1, 1]);
       const cap = await usb((dk) => dk.capacity());
-      expect(cap.SETTINGS!.limit).toBe(8192);
+      expect(needPool(cap, 'core.settings').limit).toBe(8192);
       expect(
         (await usb((dk) => dk.list())).map((e) => e.path).sort(),
         'the store reports its file and the package',

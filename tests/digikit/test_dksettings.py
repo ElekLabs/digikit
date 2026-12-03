@@ -31,7 +31,6 @@ def test_the_limits_are_the_contract():
     assert S.kind_of(b"fx/send/core/fx") == "u8x16"
     assert S.kind_of(b"fx/send/") == ""
     assert S.kind_of(b"other") == ""
-    assert dkproto.CAPACITY_KINDS["SETTINGS"] == 13
     assert dkproto.CMD_SETTINGS == 0x19
 
 

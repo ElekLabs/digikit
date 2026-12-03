@@ -69,7 +69,7 @@ SELECT also answers the selection record's own codes (runtime codes -40 to -49):
 | 0x01 | INFO | (none) | `u16 protocol 1, u16 RUNTIME_VERSION (4 since SELECT and RESTART, 5 since the DSP guard: voice rows of 16 words, DSP sections of version 2, 24 DSP diagnostic words, log events 27 and 28; the commands are unchanged), device id NUL ("dt2", "dn2", "st"; the runtime writes it in a 4-byte field, so a name of fewer than 3 characters is followed by more NULs), u32 free_bytes, u32 max_chunk 32768, u8 flags, u32 log_oldest, u32 log_newest` (flags: bit 0 safe mode, bit 1 upload open, bit 2 card read-only, bit 3 the debug module is loaded (a log sink is set), bit 4 a crash record was found at this boot; the runtime sends 0 and 0 for the two sequence numbers: the log is the debug module's, and its LOG reply has the oldest and newest sequence number; runtime 2 stops after the flags; later runtimes append `u32` the packed runtime version, `u32` the capability bits and, from runtime 0.5.2, `u8 image_id[8]`: the id of the flashed image that patchkit stamps into the runtime (definition: `docs/design/device-bridge.md` 3.3), all zero when the image carries none; then `u32 svc_abi` (the ABI fingerprint of service files, when `caps` bit `SVC_ABI` is set), `u8 fw_id[8]` (the firmware identity that names the port file, when bit `FW_ID` is set) and `u32 card_sectors` (the card's capacity in sectors; 0xFFFFFFFF: the driver is not ready) with `u32 card_state` (0 unknown, 1 ours, 2 blank, 3 foreign, 4 unreadable, 5 too small). The fields follow each other in this order and the bit-gated ones are present only when their bit is set; a host reads each appended field only when the reply is long enough after the fields before it, so a reply without the card fields has a null capacity and state; after `card_state` come six `u32` of the card write guard (`core/card-guard`, `docs/plans/card-write-guard.md`): `version` (0: the module is not in the image, and the other five words are 0), the number of refused block writes, the number of refused block erases, and the last refused request: its first sector, its length in sectors and `class | kind << 8` (class 0 stock caller, 1 the runtime's raw write; kind 0 write, 1 erase); a host reads them only when the reply is long enough after the card fields) |
 | 0x02 | LIST | `u32 first`, then optionally `prefix NUL` (1 to 159 bytes; runtime 0.3.0, capability bit 10) | `u32 total, u8 n`, then n entries `path NUL, u32 size, hash[32]` from index `first`, as many as fit the reply. Without a prefix: every entry of the table, `first` is a table index. With one: only the entries whose path starts with it (files, and folders with nothing in them), `first` and `total` count those. A folder entry has size 0 and a zero hash (a file of size 0 has the hash of nothing, `43fa243b`, never zero). The 32-byte hash is the file hash slot: the +Drive content hash `| 1` (`dksample::content_hash`, a lookup3 variant over big-endian words) as 4 big-endian bytes, then 28 zero bytes (capability bit 12, FILEHASH; a host that finds the bit missing stops with "Update the firmware: this runtime uses the old store format"). The host pages until it has `total`. A prefix without its NUL: E_MSG. |
 | 0x03 | MODULES (runtime 0.2.0, capability bit 5) | `u8 start` (a module record index) | `u32 arena_free, u32 arena_largest, u32 dsp_free, u32 dsp_largest, u8 total, u8 n`, then `n` records (below). The loaded modules and what they hold; see "MODULES". |
-| 0x04 | CAPACITY (runtime 0.2.2, capability bit 6) | (none) | `u8 version 1, u8 n`, then `n` entries `u8 kind, u32 limit, u32 used, u32 largest`. Per resource of the runtime; see "CAPACITY". |
+| 0x04 | CAPACITY (capability bit 6; the v2 reply since runtime 0.16.0, capability bit 23 `POOLS`) | `u16 start` (none: 0) | `u16 total, u16 start, u16 n`, then `n` entries of 24 bytes. Every pool of the runtime; see "CAPACITY". |
 | 0x10 | BEGIN | `path NUL, u32 size, hash[32]` (the file hash slot, see LIST) | (none). Opens an upload; a BEGIN while one is open drops the old one. |
 | 0x11 | DATA | `u32 offset, bytes` | (none). |
 | 0x12 | END | (none) | (none). Verifies, then commits (below). |
@@ -142,31 +142,19 @@ no body). A reply of a service command is logged as an UPLOAD event only when it
 
 ## CAPACITY
 
-A read-only command like MODULES (every state, no card read, not logged as an UPLOAD event); INFO's `caps` bit 6 (`CAP_CAPACITY`) says the runtime has it. The reply is `u8 version` (1), `u8 n`, then `n` entries of
-`u8 kind, u32 limit, u32 used, u32 largest` (big endian, 13 bytes). The kinds are `[capacity.kinds]` of `sdk/sdk.toml` (generated: `dkproto.CAPACITY_KINDS`, `CAPK_*` in `gen_proto.rs`); a host skips a kind it does not know, and a
-kind is appended, never renumbered. `used` and `largest` come from the same tables as MODULES; `largest` is 0 where a largest free piece has no meaning.
+A read-only command like MODULES (every state, no card read, not logged as an UPLOAD event); INFO's `caps` bit 6 (`CAP_CAPACITY`) says the runtime has it and bit 23 (`CAP_POOLS`) says the reply is the v2 reply below (runtime 0.16.0: the v1 reply by kind byte is gone, and the command number stays because the 6-bit command space has no other free one). The request body is an optional `u16 start`. The reply is `u16 total`, `u16 start`, `u16 n`, then `n` entries of `POOL_ENTRY_BYTES` (24):
 
-| kind | name | limit | used | largest |
-|---|---|---|---|---|
-| 1 | MODULES | module records (`[limits] modules`) | loaded | 0 |
-| 2 | SELECTION | paths of the selection record (`SEL_MAX`) | paths this boot loaded | 0 |
-| 3 | ARENA | ColdFire arena bytes | taken, headers included | payload of the largest free block |
-| 4 | STAGE | staging buffer: the largest .dkm file | 0 | the limit |
-| 5 | DSP_AREA | DSP run-time area bytes (0 without a DSP loader) | taken; alignment gaps count as free | the largest free range |
-| 6 | MACHINE_ROWS | run-time machine types the registry reserves | in use | 0 |
-| 7 | VOICE_ROWS | DSP voice rows | in use | 0 |
-| 8 | PARAM_ROWS | parameter rows core/rows reserves | in use | 0 |
-| 9 | PAGE_ROWS | page rows core/rows reserves (0 on the Digitakt II) | in use | 0 |
-| 10 | FX_SLOTS | effects in the chain (`[limits] fx_slots`) | 0 (run-time effects do not exist) | 0 |
-| 11 | MAP_ENTRIES | sticky machine-type map entries (`MAP_N`) | in use | 0 |
-| 12 | STORE | the store area in **KiB** (a store can be 22 GiB; 0 when the card is too small for it) | KiB the headers say are used (header A, the table, the files); a card with no header: 0 | 0 (BEGIN answers E_FULL with the free bytes; a fragmented store can refuse a file smaller than the sum of its gaps) |
-| 13 | SETTINGS | the settings record's area of one copy, in **bytes** (`[settings] sectors` x 512: 8192) | the record's bytes, header included (an empty record: 18) | 0 |
-| 14 | SEND_SLOTS | effects that can run on a send bus: the send page's cells (`[limits] send_slots`: 2 on the Digitakt II; 0 on an image without the send page, so on the Digitone II for now) | loaded effects on the send route (the setting `fx/route/<module id>`, finding 64) | 0 |
-| 15 | DSP_COST | DSP instructions per block: the device's headroom (the block at 85 percent less the stock firmware's load; `patchkit budget`) | the load of the boot's modules: `max(per-voice machine cost) * DSP_VOICES + sum(effect costs)` | the largest per-voice machine cost loaded |
-| 16 | DSP_VOICES | the voices the machine cost counts for (`[adapter.machine] voices`) | 0 | 0 |
+| bytes | field |
+|---|---|
+| 0 to 3 | owner hash: `name_hash` of the service that declares the pool, or of `core` (the core pools and the platform pools of hook sites, slots and tables) |
+| 4 to 7 | name hash of the pool |
+| 8 to 11 | limit |
+| 12 to 15 | used units |
+| 16 to 19 | largest free piece, 0 where it has no meaning (the largest claim of a pool that counts its largest claim for every unit) |
+| 20 | limit kind: 0 format, 1 physical, 2 budget, 3 slots (why the limit is what it is, `LIMIT_KIND` in `gen_proto.ts`) |
+| 21 to 23 | zero |
 
-`Uploader.capacity()` returns `{name: {limit, used, largest}}`; `mise run dk:store -- --emu info` prints one line per kind (and says "not reported" for a runtime without the bit). The Rust client (`packages/dkupload`) has no MODULES
-or CAPACITY request yet; it gets the generated numbers only (P5).
+The pools are the core pools of `[[core_pool]]` in `sdk/sdk.toml` first (modules, selection, arena, stage, dsp_area, dsp_cost, store in KiB, settings, package, heap: the runtime's own figures; heap has limit 0 on a device with static runtime memory), then every other pool of the resource ledger in slot order: the platform pools (`site.*`, `slot.*` and `table.*` of the services' claims) and the pools of each loaded service. A reply holds at most `POOL_PAGE_MAX` (36) entries; a host asks again from `start + n` until `start + n` reaches `total`. A host names a pool from the generated catalogue (`sdk/gen/catalogue.json`, `gen_resources.ts`: title, label, unit, aggregate and the pool a pool draws from) and shows a hash it does not know in hex. Pools differ per boot (a service that is not loaded has none), so a host never indexes by position.
 
 ## Workbench settings
 
@@ -221,6 +209,16 @@ alone is not the gate: the bit is, like the other layout-changing capabilities (
 
 Runtime 0.11.4 and earlier ended a record with `u32 rows`, `u8 n_types`, the type bytes, `u32 faults` and `u8 flags` instead (71 + `n_types` bytes); the hosts read only the new layout and refuse the old one (`packages/dk-session/src/modules-reply.ts`,
 `tools/device/modules_reply.py`; both test against `tests/fixtures/protocol/modules-reply.json`, which the encoder test of the runtime writes). `dkupload --port NAME modules` (`mise run dk:store -- --port NAME modules`) prints a header with the free space and one line per module.
+
+### The loaded services (`SERVICE_LIST`)
+
+INFO's `caps` bit 24 (`CAP_SERVICE_LIST`) says MODULES takes an optional second body byte, `u8 flags`, whose bit 0 asks for the services: after the module records the reply lists every loaded service (a `.dks` the loader brought up,
+needed by a module or not) in the same record shape, in loader record order, and `total` counts modules and services together. A request without the flag, and a runtime without the bit, give modules only, as before; the layout of a record does not
+change, so `MODULE_SECTIONS` stays the layout gate. A service record is told from a module record by its `index`: modules are 0 to `MAX_SELECTION - 1`, services `MAX_SELECTION` (the loader's record `MAX_SELECTION` + provider slot) and up.
+In a service record `name` is the header's name field, `version` its packed version, `cf_base` and `cf_size` its block, the `u32` at offset 41 is the content hash of the file it was loaded from (what the card's LIST holds for that file, 4 bytes; 8 hex digits), `runtime_required`, `dsp_off` and `dsp_len` are 0 and
+`n_sections` is 0. A host pages from the last index + 1 as for modules. `DkSession.loaded()` (`modules` and `services`, `services` null on a runtime without the bit) and `Uploader.modules(services=True)` read it; `DkSession.modules()` stays the
+content modules, so no module list shows a service. Workbench's service upload (`uploadProviders`) skips a service that is in the list and says `held` when its file differs ("updates on its next reload"). The encoder test writes
+`tests/fixtures/protocol/modules-reply-services.json`, which the TypeScript and Python decoders read.
 
 ## The debug log (LOG and PEEK; finding 46)
 

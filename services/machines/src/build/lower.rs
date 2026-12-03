@@ -58,12 +58,10 @@ impl Plan {
 
 /// The key of a machine of the collection: the keys table row at its index (`check_commit` refused an index outside the table).
 pub fn machine_key(keys: &KeysCopy, m: &CMachine) -> u32 {
-    let i = m.index as usize;
-    if i < keys.nm {
-        keys.mk[i]
-    } else {
-        0
-    }
+    keys.keys_of(SERVICE_MACHINE, KIND_MACHINE)
+        .get(m.index as usize)
+        .copied()
+        .unwrap_or(0)
 }
 
 /// The knob page of machine `m`: the index of its only non-canvas page, None without one; Err when it has two.

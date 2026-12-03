@@ -32,7 +32,6 @@ pub trait Driver: Sized {
     unsafe fn apply_record(&self, core: &FakeCore, kind: u32, body: *const u8, c: &ApplyCtx)
         -> i32;
     unsafe fn remove(&self, core: &FakeCore, owner: u8);
-    unsafe fn cap(&self, core: &FakeCore, kind: u8) -> Option<(u32, u32)>;
     unsafe fn attribute(&self, core: &FakeCore, site: u32, id: u32) -> Option<usize>;
     unsafe fn diag(&self, core: &FakeCore, words: &[u32; DIAG_WORDS]);
     unsafe fn table_check(&self, core: &FakeCore, used: u32, out: &mut TableFault) -> u32;

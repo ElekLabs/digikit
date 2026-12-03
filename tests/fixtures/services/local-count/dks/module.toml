@@ -1,0 +1,38 @@
+[module]
+id = "test/local-count"
+version = "0.1.0"
+name = "local-count service"
+category = "test"
+role = "service"
+service = "local-count"
+callback_order = 800
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Fixture service added in its own folder only: a pool, a record kind and a provider; the proof that a service needs no central edit"
+requires = []
+conflicts = []
+
+# A test service: its `[[service]]` row is marked `test = true`, so the public SDK headers, docs and templates leave its imports out (it has none).
+[service]
+test = true
+
+[[service.resource]]
+name = "counts"         # items the consumers hold together
+title = "items the consumers hold together"
+limit = 4
+limit_kind = "budget"
+label = "CNT"
+unit = "counts"
+
+[[service.record]]
+name = "local_count_item"   # one big-endian key word (not 0)
+kind = 1
+len = 12
+generic = true   # a module emits it with `dk_record_add`; the service's kind pair carries the flag (`KIND_GENERIC`), so the runtime names no generic kind
+claims = { counts = 1 }
+
+[[object]]
+path = "build/local-count.dko.json"
+sources = ["Cargo.toml"]
+place = "cf.expansion"

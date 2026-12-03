@@ -46,14 +46,10 @@ members = [
     "runtime/core/table-fakes",
     "runtime/core/svc-rt",
     "runtime/core/test-support",
-    "services/rows",
-    "services/bitmap",
-    "services/fx",
-    "services/machines",
-    "services/lfo",
-    "services/shortcuts",
-    "services/samples",
-    "services/project",
+    # every service is a folder: the crates of services/ and of the test services, and the rules crate that names them (generated)
+    "services/*",
+    "tests/fixtures/services/*",
+    "packages/service-rules",
     # host test harness for <dk/platform/ui.h> (fake dk_ui_* calls, driver, C sample)
     "runtime/platform/ui/host",
     "ports/bindings/rs",

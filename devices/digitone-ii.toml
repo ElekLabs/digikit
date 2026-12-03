@@ -218,7 +218,7 @@ shortcut_bindings = 16  # key bindings of all modules together in the shortcuts 
 # the blocks by number only: `owner` is the number a service finds its block by, the rows are `per` times the `[limits]` key `limit`, `template` the
 # stock parameter code whose row a free row copies. `recipe`: how each of the 15 words of a row is made (0 .. 0x3c: that word of the template's row,
 # 0x100 min, 0x101 max, 0x102 default, 0x103 name pointer, 0x104 short pointer, then 0x108 the slot itself; the words 0x18 and 0x1c are the template's). `caps`: the `[limits]` keys whose values are the capacity
-# words the admission reads (the order of the `cap_<kind>` entries of the module; the kind names are the admission's, sdk/sdk.toml `[capacity.kinds]`).
+# words at the end of `rows_info` (core pools report them).
 [rows]
 recipe = [0x00, 0x108, 0x100, 0x101, 0x102, 0x14, 0x18, 0x1c, 0x20, 0x24, 0x103, 0x2c, 0x104, 0x34, 0x38]
 caps = ["machine_rows", "param_rows", "page_rows", "send_slots"]

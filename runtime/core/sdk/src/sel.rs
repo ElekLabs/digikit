@@ -29,6 +29,9 @@ pub struct Record {
 /// Entries of the sticky type map.
 pub const MAP_N: usize = crate::gen_sdk::limits::MAP_N; // `[limits.max] map_entries` of sdk/sdk.toml
 
+/// The settings key that holds the sticky type map: `MAP_N` words, big endian (written by the machines service; the pool `core.map_entries` counts its used entries).
+pub const MAP_KEY: &[u8] = b"machines.types";
+
 /// Byte offset of map entry `i`.
 pub const fn map_at(i: usize) -> usize {
     if i == 0 {

@@ -98,3 +98,26 @@ test('a modern section truncated to a legacy record length fails as a protocol e
     (error) => error instanceof DkError && error.kind === 'protocol',
   );
 });
+
+const withServices = JSON.parse(
+  readFileSync(new URL('../../../tests/fixtures/protocol/modules-reply-services.json', import.meta.url), 'utf8'),
+) as { hex: string; total: number; modules: string[]; services: Record<string, unknown>[] };
+
+test('a reply asked with the services flag lists the running services apart from the modules, with the hash of the loaded file', () => {
+  const page = decodeModulesPage(Uint8Array.from(Buffer.from(withServices.hex, 'hex')), NEW_CAPS);
+  assert.equal(page.total, withServices.total);
+  assert.deepEqual(
+    page.modules.map((m) => m.name),
+    withServices.modules,
+  );
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(page.services)),
+    withServices.services.map((s) => ({ kind: 'service', ...s })),
+  );
+});
+
+test('a record index past the services range is malformed', () => {
+  const body = Uint8Array.from(Buffer.from(withServices.hex, 'hex'));
+  body[18 + 62 * 2] = 200;
+  assert.throws(() => decodeModulesPage(body, NEW_CAPS), DkError);
+});

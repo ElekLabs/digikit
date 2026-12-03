@@ -54,7 +54,7 @@ struct Case<'a> {
 
 /// Boot the consumer and the service; the count is 1 (the consumer attached once).
 unsafe fn booted(dev: Dev, image: &Image, file: Vec<u8>) -> Box<Case<'_>> {
-    let (l, _plan) = planned(dev, image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+    let (l, _plan) = planned(dev, image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
     let mut case = Box::new(Case {
         l,
         rt: core::mem::zeroed(),
@@ -225,7 +225,7 @@ fn the_check_of_a_reload_of_the_packed_project_file_is_no_longer_refused_for_the
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (l, _plan) = planned(dev, &image, &[], &[&PROJECT_USER], &[PROJECT]);
+            let (l, _plan) = planned(dev, &image, &[&PROJECT_USER], &[PROJECT]);
             let mut case = Box::new(Case {
                 l,
                 rt: core::mem::zeroed(),

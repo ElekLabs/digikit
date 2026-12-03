@@ -57,6 +57,19 @@ pub(super) fn firmware_slot() -> Option<u32> {
         }
     }
 }
+/// Does the port resolve the slot byte (its address is not 0)? `firmware_slot` is `None` for no project and for an unresolved byte alike.
+#[cfg(target_arch = "m68k")]
+pub(super) fn slot_readable() -> bool {
+    extern "C" {
+        static project_slot_byte: u8;
+    }
+    // SAFETY: only the address is taken.
+    unsafe { core::hint::black_box(addr_of!(project_slot_byte) as usize) != 0 }
+}
+#[cfg(not(target_arch = "m68k"))]
+pub(super) fn slot_readable() -> bool {
+    false
+}
 #[cfg(not(target_arch = "m68k"))]
 pub(super) fn firmware_slot() -> Option<u32> {
     None

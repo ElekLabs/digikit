@@ -372,7 +372,7 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
           if (cache.runtime === null) return undefined;
           const { s } = cache;
           const info = await request(() => s.info())();
-          const cap = hasCap(info, 'CAPACITY') ? await request(() => s.capacity())() : null;
+          const cap = hasCap(info, 'POOLS') ? await request(() => s.capacity())() : null;
           return usageOf(await request(() => s.list())(), storeFree(info, cap));
         }),
       async release() {

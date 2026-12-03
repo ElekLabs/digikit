@@ -21,4 +21,18 @@ pub struct ServiceRecord {
     /// A module emits the record with `dk_record_add` (the typed kinds have their builders).
     #[serde(default)]
     pub generic: bool,
+    /// The record carries the DSP code of its service: `"voice"` (a module's DSP voices bind to the keys of this kind) or `"fx"` (its DSP effect records match the ids of this
+    /// kind). The runtime names no service: it reads the role from the kind the service declares (`KIND_DSP_VOICE`, `KIND_DSP_FX`).
+    #[serde(default)]
+    pub dsp: Option<DspRole>,
+}
+
+/// What a DSP section binds to a record kind (`dsp = "..."` in `[[service.record]]`).
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DspRole {
+    /// The voice records of the section name a key of this kind.
+    Voice,
+    /// The section has one effect record for each key of this kind, in the table's order.
+    Fx,
 }

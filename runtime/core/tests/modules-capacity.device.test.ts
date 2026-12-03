@@ -14,6 +14,7 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { ofKind } from '@digi/regression/runtime/runtime-menu.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { DSP_SLOT_BYTES } from '@digi/regression/runtime/synth.ts';
+import { needPool } from '@digi/dk-session';
 
 /** MODULES (protocol command 3): after a boot with two modules with DSP code (dyn-dn2 and sine, then the debug module) the reply lists them with ranges
  * inside the arena and the DSP area, the contract bytes and version of the file and the assigned machine types; it is not logged as an UPLOAD event.
@@ -30,7 +31,7 @@ async function expectModulesReply(runtime: PatchedSession): Promise<void> {
     { device, session }, // the machines need machines.dks on the card, whose DSP part needs the SHARC
   );
   const info = await dk.info();
-  expect(hasCap(info, 'MODULES') && hasCap(info, 'CAPACITY'), 'INFO sets the MODULES and CAPACITY capabilities').toBe(
+  expect(hasCap(info, 'MODULES') && hasCap(info, 'POOLS'), 'INFO sets the MODULES and POOLS capabilities').toBe(
     true,
   );
   const uploadsBefore = ofKind(await dk.readLog(), LOG_KIND.UPLOAD).length;
@@ -52,7 +53,7 @@ async function expectModulesReply(runtime: PatchedSession): Promise<void> {
     expect(m.cf_base + m.cf_size, 'the range lies inside the arena').toBeLessThanOrEqual(arenaHi);
   }
   expect(disjoint([pl.cf_base, pl.cf_size], [xs.cf_base, xs.cf_size]), 'the ColdFire ranges do not overlap').toBe(true);
-  const arena = cap.ARENA!;
+  const arena = needPool(cap, 'core.arena');
   const arenaFree = arena.limit - arena.used;
   expect(arena.used, 'the arena use covers the modules').toBeGreaterThanOrEqual(
     modules.reduce((n, m) => n + m.cf_size, 0),
@@ -60,7 +61,7 @@ async function expectModulesReply(runtime: PatchedSession): Promise<void> {
   expect(arena.largest).toBeGreaterThan(0);
   expect(arena.largest).toBeLessThanOrEqual(arenaFree);
 
-  const dsp = cap.DSP_AREA!;
+  const dsp = needPool(cap, 'core.dsp_area');
   expect(pl.dsp_len).toBeGreaterThan(0);
   expect(xs.dsp_len).toBeGreaterThan(0);
   expect(dsp.limit - dsp.used, 'the free DSP area leaves room').toBeGreaterThan(0);
@@ -74,27 +75,38 @@ async function expectModulesReply(runtime: PatchedSession): Promise<void> {
   for (const m of [pl, xs]) expect([m.faults, m.guard_off], `${m.name}: no guard fault`).toEqual([0, false]);
 
   const file = deviceProfile(device);
-  const limits = Object.fromEntries(Object.entries(cap).map(([k, v]) => [k, v.limit]));
+  const poolIds = [
+    'core.modules',
+    'core.arena',
+    'core.stage',
+    'core.dsp_area',
+    'machines.types',
+    'machines.voice_rows',
+    'machines.param_rows',
+    'machines.page_rows',
+    'core.settings',
+    'core.selection',
+  ];
+  const limits = Object.fromEntries(poolIds.map((id) => [id, needPool(cap, id).limit]));
   expect(limits, "CAPACITY lists the device file's limits").toMatchObject({
-    MODULES: file.limits.modules,
-    ARENA: arenaHi - arenaLo,
-    STAGE: file.limits.stage_bytes,
-    DSP_AREA: file.digikit.dsp_area_bytes - DSP_SLOT_BYTES, // window 0 starts with the slot block of core/dsp-link
-    MACHINE_ROWS: file.limits.machine_rows,
-    VOICE_ROWS: file.limits.machine_rows,
-    PARAM_ROWS: file.limits.param_rows,
-    PAGE_ROWS: file.limits.page_rows,
-    SETTINGS: 16 * 512,
+    'core.modules': file.limits.modules,
+    'core.arena': arenaHi - arenaLo,
+    'core.stage': file.limits.stage_bytes,
+    'core.dsp_area': file.digikit.dsp_area_bytes - DSP_SLOT_BYTES, // window 0 starts with the slot block of core/dsp-link
+    'machines.types': file.limits.machine_type_rows,
+    'machines.voice_rows': file.limits.machine_rows,
+    'machines.param_rows': file.limits.param_rows,
+    'machines.page_rows': file.limits.page_rows,
+    'core.settings': 16 * 512,
   });
-  const used = Object.fromEntries(Object.entries(cap).map(([k, v]) => [k, v.used]));
+  const used = Object.fromEntries(poolIds.map((id) => [id, needPool(cap, id).used]));
   expect(used, 'CAPACITY use agrees with MODULES: three modules, two voice rows and machine types').toMatchObject({
-    MODULES: 3,
-    SELECTION: 3,
-    VOICE_ROWS: 2,
-    MACHINE_ROWS: 2,
-    MAP_ENTRIES: 2,
+    'core.modules': 3,
+    'core.selection': 3,
+    'machines.voice_rows': 2,
+    'machines.types': 2,
   });
-  expect(used.PARAM_ROWS).toBeGreaterThan(0);
+  expect(used['machines.param_rows']).toBeGreaterThan(0);
 
   expect(ofKind(await dk.readLog(), LOG_KIND.UPLOAD), 'MODULES is not logged as an UPLOAD event').toHaveLength(
     uploadsBefore,

@@ -160,7 +160,7 @@ fn provider_kinds(
         Regex::new(r#"service!\s*\(\s*[A-Za-z_]\w*\s*,\s*"[^"]*"\s*,\s*([^,]*?)\s*,\s*parts\s*="#)
             .unwrap();
     let kinds = call.captures(&dks_lib)?[1].to_string();
-    let list = format!("&KINDS_{}", name.to_uppercase());
+    let list = format!("&KINDS_{}", name.to_uppercase().replace('-', "_"));
     let own = kinds
         .strip_prefix('&')
         .is_some_and(|k| k.rsplit("::").next() == Some(&list[1..]));

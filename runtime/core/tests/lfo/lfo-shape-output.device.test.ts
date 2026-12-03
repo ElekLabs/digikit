@@ -24,6 +24,7 @@ import {
   WAVE,
   type Fit,
 } from './lfo-rig.ts';
+import { needPool } from '@digi/dk-session';
 
 /**
  * E6 on the device: what the LFO of track 1 outputs for a shape (docs/plans/extension-model.md, E6 "Tests"). The firmware's own output is read from the Sound array
@@ -123,16 +124,16 @@ cardRigs(
       const before = await h.usb(await h.first(), async (dk) => ({ modules: await dk.modules(), cap: await dk.capacity() }));
       const rt = await bootWith(h, 'capacity', [SHAPE_A]);
       const loaded = await h.usb(rt, async (dk) => ({ cap: await dk.capacity(), failures: await dk.loadFailures() }));
-      expect(loaded.cap.MODULES!.used, 'one module record').toBe(before.cap.MODULES!.used + 1);
-      expect(loaded.cap.ARENA!.used, 'the module and its record block take arena').toBeGreaterThan(before.cap.ARENA!.used);
+      expect(needPool(loaded.cap, 'core.modules').used, 'one module record').toBe(needPool(before.cap, 'core.modules').used + 1);
+      expect(needPool(loaded.cap, 'core.arena').used, 'the module and its record block take arena').toBeGreaterThan(needPool(before.cap, 'core.arena').used);
       expect(loaded.failures, 'nothing was refused').toEqual([]);
       // unload: no selection, a restart: MODULES and CAPACITY are what they were before the first load
       await h.usb(rt, (dk) => dk.select([]));
       const rt2 = await h.restart(rt);
       const after = await h.usb(rt2, async (dk) => ({ modules: await dk.modules(), cap: await dk.capacity() }));
       expect(after.modules.map((m) => m.name), 'MODULES as before').toEqual(before.modules.map((m) => m.name));
-      for (const kind of ['MODULES', 'SELECTION', 'ARENA'] as const) {
-        expect(after.cap[kind]!.used, `${kind} is as before`).toBe(before.cap[kind]!.used);
+      for (const id of ['core.modules', 'core.selection', 'core.arena']) {
+        expect(needPool(after.cap, id).used, `${id} is as before`).toBe(needPool(before.cap, id).used);
       }
       await rt2.session.expectNoFault('lfo shape capacity');
     }, 900_000);

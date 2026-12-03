@@ -108,6 +108,11 @@ pub trait Env {
     fn firmware_slot(&self) -> Option<u32> {
         None
     }
+    /// Can the firmware's current slot be read at all (the port resolves `cf.project.value.slot_byte`)? `firmware_slot` is `None` both for no project and for a value that
+    /// cannot be read; this tells them apart. A start in a live job needs it: the stock setter has run already and will not name the project.
+    fn slot_readable(&self) -> bool {
+        true
+    }
     /// Start the listing of `projects/`; a negative status is a refusal (`E_NOT_FOUND`: the folder does not exist).
     fn list_start(&mut self) -> i32;
     fn list_next(&mut self, row: &mut ListRow) -> ListPoll;

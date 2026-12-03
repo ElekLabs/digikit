@@ -13,8 +13,12 @@ pub struct ServiceFile {
     pub service: String,
     /// The manifest, relative to the repository root.
     pub path: String,
+    /// `[module] id`: the module project of the service file (its pack target), and its last segment names the packed file.
+    pub module: String,
     /// `[module] version`.
     pub version: String,
+    /// `[module] callback_order`: the order of the services' callbacks, which is also the order of their generated `[[service]]` rows.
+    pub callback_order: u32,
     pub decl: ServiceDecl,
 }
 
@@ -30,6 +34,8 @@ struct ModuleHead {
     id: String,
     #[serde(default)]
     version: String,
+    #[serde(default)]
+    callback_order: u32,
     #[serde(default)]
     role: Option<String>,
     #[serde(default)]
@@ -53,20 +59,28 @@ pub fn parse(path: &str, text: &str) -> Result<Option<ServiceFile>> {
     Ok(Some(ServiceFile {
         service,
         path: path.to_string(),
+        module: head.module.id.clone(),
         version: head.module.version,
+        callback_order: head.module.callback_order,
         decl: head.service,
     }))
 }
 
-/// Every service manifest under `root/services/*/dks/`, in folder order.
+/// The folders that hold one folder for each service (`<root>/<name>/dks/module.toml`): the services of the runtime and the fixture services of the tests.
+pub const ROOTS: [&str; 2] = ["services", "tests/fixtures/services"];
+
+/// Every service manifest under `root/<ROOTS>/*/dks/`, in folder order. A folder of `ROOTS` that does not exist holds none.
 pub fn read(root: &Path) -> Result<Vec<ServiceFile>> {
-    let dir = root.join("services");
-    let mut folders: Vec<_> = std::fs::read_dir(&dir)
-        .map_err(|e| err!("{}: {e}", dir.display()))?
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .collect();
-    folders.sort();
+    let mut folders: Vec<std::path::PathBuf> = vec![];
+    for rel in ROOTS {
+        let dir = root.join(rel);
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut here: Vec<_> = entries.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+        here.sort();
+        folders.extend(here);
+    }
     let mut out: Vec<ServiceFile> = vec![];
     for folder in folders {
         let manifest = folder.join("dks/module.toml");

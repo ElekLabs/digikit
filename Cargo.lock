@@ -1201,6 +1201,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dk-service-rules"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-fixture-local-count",
+ "dkrt-svc-fx",
+ "dkrt-svc-lfo",
+ "dkrt-svc-machines",
+ "dkrt-svc-shortcuts",
+]
+
+[[package]]
 name = "dkaddrmap"
 version = "0.1.0"
 dependencies = [
@@ -1265,7 +1277,15 @@ version = "0.1.0"
 dependencies = [
  "dkheader",
  "dkrt-sdk",
- "serde_json",
+]
+
+[[package]]
+name = "dkrt-fixture-local-count"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-test-support",
 ]
 
 [[package]]
@@ -3600,17 +3620,15 @@ name = "patchkit"
 version = "0.1.0"
 dependencies = [
  "coldfire",
+ "dk-service-rules",
  "dkaddrmap",
  "dkheader",
  "dkprof",
  "dkrt-abi",
  "dkrt-fit",
  "dkrt-sdk",
- "dkrt-svc-fx",
  "dkrt-svc-lfo",
- "dkrt-svc-machines",
  "dkrt-svc-rows",
- "dkrt-svc-shortcuts",
  "dksharc",
  "dkupload",
  "dt2-firmware-loader",

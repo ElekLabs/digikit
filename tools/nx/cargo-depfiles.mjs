@@ -8,12 +8,13 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
 import { matchesGlob } from 'node:path';
+import { workspaceMembers } from './cargo-members.mjs';
 import { DAEMON_NODSP_EXTRA, HERMETIC, LIB_TESTS, pathDeps } from './cargo.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = '{workspaceRoot}/';
 
-const members = parse(readFileSync(join(root, 'Cargo.toml'), 'utf8')).workspace?.members ?? [];
+const members = workspaceMembers(root);
 const byName = new Map();
 const rootToName = new Map();
 for (const r of members) {

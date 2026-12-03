@@ -5,7 +5,7 @@ import { expectNoGuardHits } from '../free-region-guard.ts';
 import { type PatchedSession } from '../test-runtime.ts';
 import { record } from './artifacts.ts';
 import { dspBytes, FREE_PC, rows } from './dsp-state.ts';
-import type { FxExpectations } from './dkm-parse.ts';
+import { claimedUnits, type FxExpectations } from './dkm-parse.ts';
 import { drainInputs } from './fx-session.ts';
 import { bounded, rpc } from './guest-access.ts';
 import { word } from '@digi/test-support';
@@ -16,6 +16,7 @@ import { moduleResultsNote } from './runtime-menu.ts';
 import { planSymbol, validateRuntimePlan, type RuntimePlan } from './runtime-plan.ts';
 import { serviceSymbol } from './service-symbols.ts';
 import { pollEmulated } from './waits.ts';
+import { needPool, poolOf } from '@digi/dk-session';
 
 export function expectGainRow(row: number[], oracle: FxExpectations): void {
   expect(row.slice(0, 12), 'exact process/descriptor/state/default words').toEqual(oracle.row);
@@ -60,10 +61,16 @@ export async function inspect(
   const capacity = await pollEmulated(
     session,
     () => bounded(() => dk.capacity()),
-    (c) => c.FX_SLOTS?.used === (wet ? 1 : 0),
-    { emulatedMs: 10_000, intervalMs: 200, message: 'the FX_SLOTS in use' },
+    // the pool is the fx service's: a card without an effect has no fx service and no pool, so nothing is used
+    (c) => (poolOf(c, 'fx.slots')?.used ?? 0) === (wet ? 1 : 0),
+    { emulatedMs: 10_000, intervalMs: 200, message: 'the fx.slots in use' },
   );
-  expect(capacity.FX_SLOTS).toEqual({ limit: slots, used: wet ? 1 : 0, largest: 0 });
+  if (wet || poolOf(capacity, 'fx.slots'))
+    expect(needPool(capacity, 'fx.slots')).toMatchObject({
+      limit: slots,
+      used: wet ? 1 : 0,
+      largest: slots - (wet ? 1 : 0),
+    }); // largest of a pool that adds up: the units still free
   const settings = await bounded(() => readSettingsRecordIfPresent(dk));
   expect(settings === null ? null : settingsValue(settings, 'dk/fault')).toBeNull();
   await drainInputs(session);
@@ -89,8 +96,8 @@ export async function inspect(
     oracle = committedFxExpectations(session.options.device, GAIN, base); // the module that the card was built from
     record(artifacts, `${tag}-expected-gain`, oracle);
     expect(effect.dsp_len, 'MODULES range agrees with independently inferred needs').toBe(oracle.needs.DSP_AREA);
-    expect(oracle.needs.FX_SLOTS).toBe(1);
-    expect(capacity.FX_SLOTS!.used).toBe(oracle.needs.FX_SLOTS);
+    expect(claimedUnits(oracle.needs, 'fx.slots')).toBe(1);
+    expect(needPool(capacity, 'fx.slots').used).toBe(claimedUnits(oracle.needs, 'fx.slots'));
     expect(
       (await dspBytes(session, base, oracle.image_hex.length / 2)).toString('hex'),
       'independent relocated DSP image',
@@ -111,7 +118,7 @@ export async function inspect(
       rows: count,
       dsp_len,
     })),
-    capacity: capacity.FX_SLOTS,
+    capacity: poolOf(capacity, 'fx.slots') ?? null,
     freeRows: chain.filter((row) => row[0] === FREE_PC).length,
     settings: settings === null ? null : Buffer.from(settings).toString('hex'),
     input: { pending: status.cf.input_pending, scheduled: status.scheduled_inputs },

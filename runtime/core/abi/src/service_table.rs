@@ -36,7 +36,7 @@ impl ServiceTable {
             core: core as *const C as *const c_void,
         }
     }
-    /// The length of a record of local kind `kind` of `service` (the whole record, header included) and the row that owns it; `None` when that service has no such kind.
+    /// The length word of a record of local kind `kind` of `service` (the whole record, header included, with `KIND_GENERIC` when set) and the row that owns it; `None` when that service has no such kind.
     #[inline]
     fn owns(&self, service: u32, kind: u32) -> Option<(ProviderHandle, u32)> {
         let mut i = 0;
@@ -65,7 +65,22 @@ impl ServiceTable {
     /// The length of a record of local kind `kind` of `service` (the whole record, header included); `None` when that service has no such kind.
     #[inline]
     pub fn len(&self, service: u32, kind: u32) -> Option<u32> {
-        self.owns(service, kind).map(|(_, len)| len)
+        self.owns(service, kind)
+            .map(|(_, len)| len & !dkrt_sdk::records::KIND_FLAGS)
+    }
+    /// Whether local kind `kind` of `service` is generic, as the service declares it (`KIND_GENERIC` in the length word of its kind): a module may emit its records with `dk_record_add`.
+    /// `false` when that service has no such kind. The runtime names no generic kind.
+    #[inline]
+    pub fn is_generic(&self, service: u32, kind: u32) -> bool {
+        self.owns(service, kind)
+            .is_some_and(|(_, len)| len & dkrt_sdk::records::KIND_GENERIC != 0)
+    }
+    /// The DSP role flag of local kind `kind` of `service` (`KIND_DSP_VOICE`, `KIND_DSP_FX`), as the service declares it; 0 when the kind carries no DSP code or does not exist.
+    #[inline]
+    pub fn dsp_role(&self, service: u32, kind: u32) -> u32 {
+        self.owns(service, kind).map_or(0, |(_, len)| {
+            len & (dkrt_sdk::records::KIND_DSP_VOICE | dkrt_sdk::records::KIND_DSP_FX)
+        })
     }
     #[inline]
     pub unsafe fn check(&self, step: u32, c: &CheckCtx) -> i32 {
@@ -142,22 +157,6 @@ impl ServiceTable {
             i -= 1;
             self.rows[i].detach(self.core, owner);
         }
-    }
-    /// `(limit, used)` of capacity kind `kind`: the sum of the counts of the services that count it; `None` when none does.
-    #[inline]
-    pub unsafe fn cap(&self, kind: u8) -> Option<(u32, u32)> {
-        let mut r: Option<(u32, u32)> = None;
-        let mut i = 0;
-        while i < self.rows.len() {
-            if let Some((l, u)) = self.rows[i].cap(self.core, kind) {
-                r = Some(match r {
-                    Some((a, b)) => (a + l, b + u),
-                    None => (l, u),
-                });
-            }
-            i += 1;
-        }
-        r
     }
     #[inline]
     pub unsafe fn attribute(&self, site: u32, id: u32) -> Option<usize> {

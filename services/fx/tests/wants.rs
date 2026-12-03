@@ -5,6 +5,7 @@ use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
 use dkrt_sdk::*;
 use dkrt_svc_fx::builder::*;
 use dkrt_svc_fx::fx::Fx;
+use dkrt_svc_fx::fxpage::{KIND_EFFECT, SERVICE_EFFECT};
 use dkrt_svc_fx::wants::RowWants;
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{FakeCore, ServiceCall};
@@ -100,8 +101,7 @@ fn the_declare_pass_logs_the_rows_for_module_check() {
         }
     }
     let mut k = KeysCopy::empty();
-    k.nf = 1;
-    k.fk[0] = 0x1234;
+    k.add_key(SERVICE_EFFECT, KIND_EFFECT, 0x1234).unwrap();
     let mut sink = RecordSink::measure();
     let mut declare = |fx: &mut Fx, phase| {
         let ctx = ModuleCommitCtx {

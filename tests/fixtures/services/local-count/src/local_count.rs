@@ -1,0 +1,59 @@
+//! The owner `LocalCount`: what the consumers that came up hold, counted. Private state; the `Provider` and `Records` parts are one block each.
+use crate::records::{self, key_of};
+use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records, Status};
+use dkrt_abi::service::Problem;
+use dkrt_sdk::E_FORMAT;
+
+/// The most items the service remembers (the `counts` pool of its manifest has the same limit).
+const ITEMS: usize = 4;
+
+/// The owner object: the items of the consumers that are up, as (consumer id, key) pairs.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct LocalCount {
+    items: [(u8, u32); ITEMS],
+}
+
+impl LocalCount {
+    /// The items held now.
+    pub fn held(&self) -> usize {
+        self.items.iter().filter(|i| i.0 != 0).count()
+    }
+
+    /// The key of the item the consumer `id` holds, if any.
+    pub fn key_of(&self, id: u8) -> Option<u32> {
+        self.items.iter().find(|i| i.0 == id).map(|i| i.1)
+    }
+}
+
+impl<C: CoreApi> Provider<C> for LocalCount {
+    fn start_in(_core: &C, slot: &mut core::mem::MaybeUninit<LocalCount>) -> Result<(), Status> {
+        slot.write(LocalCount::default());
+        Ok(())
+    }
+
+    fn detach(&mut self, _core: &C, consumer: ConsumerId) {
+        for item in self.items.iter_mut().filter(|i| i.0 == consumer.get()) {
+            *item = (0, 0);
+        }
+    }
+}
+
+impl<C: CoreApi> Records<C> for LocalCount {
+    fn validate(kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
+        records::validate(kind, bodies, report)
+    }
+
+    fn apply(
+        &mut self,
+        _core: &C,
+        _kind: u32,
+        body: &[u8],
+        consumer: &Consumer<'_>,
+    ) -> Result<(), Status> {
+        let key = key_of(body).ok_or(E_FORMAT)?;
+        let free = self.items.iter_mut().find(|i| i.0 == 0).ok_or(E_FORMAT)?;
+        *free = (consumer.id().get(), key);
+        Ok(())
+    }
+}

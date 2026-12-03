@@ -1,27 +1,21 @@
 //! The rule for the records of a built module: for each record kind, the validator of the service that owns the kind.
 //!
-//! `dkheader::KINDS` names the owner of each kind (`[[service.record]]` of the service manifests). The services are Rust crates and the map from an owner's name to its crate is written by hand
-//! below, one line each (`owner_rule`); `patchkit catalog-check` fails for an owner without a line. Each line names the free `validate` of the service's `records.rs` (`dkrt_svc_lfo::records::validate`), which is the function the
+//! `dkheader::KINDS` names the owner of each kind (`[[service.record]]` of the service manifests). The services are Rust crates and the map from an owner's name to its crate is generated
+//! from the manifests (`dk-service-rules`, `patchkit gen`); `patchkit catalog-check` fails for an owner without a rule. The rule of a service is the free `validate` of its `records.rs` (`dkrt_svc_lfo::records::validate`), which is the function the
 //! service's `Records::validate` runs, so patchkit needs no core and no host fake to call it.
 //!
 //! What the validators cover is what the records' own bytes decide: each service's `validate` module names its checks. What needs the device, the module's image, another record kind or the registry
 //! state stays in the service's `check` at load, so a module that passes here can still be refused at load for those. Not for wasm32: the services are host and ColdFire crates.
 use dkrt_abi::service::Problem;
 
-type Rule = fn(u32, &[&[u8]], &mut dyn FnMut(Problem));
+type Rule = dk_service_rules::Rule;
 
-/// The services that own record kinds, by the name of `[[service]]` in sdk/sdk.toml. Add a line when a service gets a kind: `patchkit catalog-check` fails until then.
+/// The rule of the service `owner`: the rules crate's, which `patchkit gen` writes from the manifests.
 fn owner_rule(owner: &str) -> Option<Rule> {
-    match owner {
-        "lfo" => Some(dkrt_svc_lfo::records::validate),
-        "shortcuts" => Some(dkrt_svc_shortcuts::records::validate),
-        "fx" => Some(dkrt_svc_fx::records::validate),
-        "machines" => Some(dkrt_svc_machines::records::validate),
-        _ => None,
-    }
+    dk_service_rules::rule(owner)
 }
 
-/// The record kinds whose owner has no rule, as `(kind, owner)`: empty when each owner has a line in `owner_rule`.
+/// The record kinds whose owner has no rule, as `(kind, owner)`: empty when each owner has a rule.
 pub fn unruled_kinds() -> Vec<(u32, &'static str)> {
     dkheader::KINDS
         .iter()

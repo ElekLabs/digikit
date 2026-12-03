@@ -261,8 +261,8 @@ pub unsafe extern "C" fn pk_check(
     set(check_bundle(fw, bundle).map(|j| (vec![], j)))
 }
 
-/// What a load of a `.dkm` takes (arena, DSP area, rows), inferred from the file's contents (`dkheader`, the code the device's menu runs): JSON
-/// `{file_size, ARENA, ARENA_XFER, DSP_AREA, DSP_ALIGN, MACHINE_ROWS, VOICE_ROWS, PARAM_ROWS, PAGE_ROWS, FX_SLOTS}` in `pk_plan_*`, or the reason in
+/// What a load of a `.dkm` takes, inferred from the file's contents (`dkheader`, the code the device's menu runs): JSON `{file_size, ARENA, ARENA_XFER, DSP_AREA, DSP_ALIGN,
+/// claims: [{owner, pool, units}]}` in `pk_plan_*` (the pools it claims, as name hashes that `pk_fit` takes), or the reason in
 /// `pk_err_*` (1) for a file the loader would refuse.
 ///
 /// # Safety

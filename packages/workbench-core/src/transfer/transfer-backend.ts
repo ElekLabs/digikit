@@ -22,6 +22,7 @@ import {
   deleteFiles,
   install,
   libraryModule,
+  ensureNeededServices,
   liveModules,
   listModuleFiles,
   mergeView,
@@ -185,6 +186,18 @@ export function createTransferBackend({
       }
     }
     return { services, ports };
+  }
+
+  /** Every file of the library for the device as the card stores it: the built modules, the services and the port files, by store path and hash (what the Files page matches the card against). */
+  async function loadLibraryFiles(device: string): Promise<{ path: string; hash: string }[]> {
+    const files = await env.library.scan(device);
+    const modules = await loadLibrary(device, files);
+    const { services, ports } = await loadProviders(device, files);
+    return [
+      ...modules.map((m) => ({ path: m.path, hash: m.hash })),
+      ...services.map((f) => ({ path: f.path, hash: f.hash })),
+      ...ports.map((f) => ({ path: f.path, hash: f.hash })),
+    ];
   }
 
   /** The service-aware install and view inputs for the device, or none when the library has no service. */
@@ -403,7 +416,14 @@ export function createTransferBackend({
       const selected = target();
       await asked(async () => checkRuntime(selected));
       const s = await asked(running);
-      return asked(() => liveModules(s, op, paths, onEvent));
+      return asked(async () => {
+        // a Load first puts the services the module needs on the card when it lacks them (the library's); the runtime then refuses for its own reasons
+        if (op === 'load') {
+          const deps = await installDeps((await s.info()).port);
+          if (deps) await ensureNeededServices(s, await needs(), paths, deps, onEvent);
+        }
+        return liveModules(s, op, paths, onEvent);
+      });
     },
     /** RESTART the emulated device, wait for the boot and report what loaded. */
     async restart(onEvent: (e: TransferEvent) => void): Promise<void> {
@@ -435,6 +455,6 @@ export function createTransferBackend({
     },
   };
 
-  return { transferBackend, loadLibrary, loadCompiled, installDeps, headers: needs };
+  return { transferBackend, loadLibrary, loadLibraryFiles, loadCompiled, installDeps, headers: needs };
 }
 export type TransferBackendApp = ReturnType<typeof createTransferBackend>;

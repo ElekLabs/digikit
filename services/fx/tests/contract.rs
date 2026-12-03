@@ -10,7 +10,7 @@ use dkrt_abi::dsp::{
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::{ALL, DT2};
-use dkrt_sdk::records::KINDS_FX;
+use dkrt_sdk::records::{KINDS_FX, KIND_EFFECT, SERVICE_EFFECT};
 use dkrt_svc_fx::builder::{ROUTE_MASTER, ROUTE_SEND};
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::fxpage::{self, DeviceFacts};
@@ -262,8 +262,7 @@ const LIVE: Option<fn(&FakeCore)> = Some(|core| unsafe {
 
 fn keys_of(id: u32) -> KeysCopy {
     let mut k = KeysCopy::empty();
-    k.nf = 1;
-    k.fk[0] = id;
+    k.add_key(SERVICE_EFFECT, KIND_EFFECT, id).unwrap();
     k
 }
 fn keys_a() -> KeysCopy {
@@ -274,10 +273,9 @@ fn keys_b() -> KeysCopy {
 }
 fn keys_four() -> KeysCopy {
     let mut k = keys_of(ID_L1);
-    k.nf = 4;
-    k.fk[1] = ID_L1 + 1;
-    k.fk[2] = ID_L1 + 2;
-    k.fk[3] = ID_L1 + 3;
+    for i in 1..4 {
+        k.add_key(SERVICE_EFFECT, KIND_EFFECT, ID_L1 + i).unwrap();
+    }
     k
 }
 /// A keys table without the effect's row: `init` names an effect index the table does not have, which the commit refuses.

@@ -16,6 +16,11 @@ std::thread_local! {
     pub static HOOKS: &'static HookRecord = Box::leak(Box::new(HookRecord::default()));
     pub static JOB: &'static StoreJob = Box::leak(Box::new(StoreJob::new()));
     /// What `post` answers: a negative status is a full job table.
+    /// Whether the port resolves the firmware's slot byte, and the slot it holds (a test sets them before `start`).
+    pub static SLOT_READABLE: Cell<bool> = const { Cell::new(true) };
+    /// The runtime's live job phase (0: none runs; a live bring-up has one).
+    pub static LIVE_PHASE: Cell<u32> = const { Cell::new(0) };
+    pub static FIRMWARE_SLOT: Cell<Option<u32>> = const { Cell::new(None) };
     pub static POST_STATUS: Cell<i32> = const { Cell::new(0) };
 }
 
@@ -27,6 +32,12 @@ impl Env for TestHost {
     }
     fn live_op(&self) -> u32 {
         0
+    }
+    fn slot_readable(&self) -> bool {
+        SLOT_READABLE.with(|s| s.get())
+    }
+    fn firmware_slot(&self) -> Option<u32> {
+        FIRMWARE_SLOT.with(|s| s.get())
     }
     fn now_ms(&self) -> u32 {
         0
@@ -73,7 +84,7 @@ impl Env for TestHost {
     }
     fn live_job(&self) -> LiveJob {
         LiveJob {
-            phase: 0,
+            phase: LIVE_PHASE.with(|s| s.get()),
             result: 0,
             op: 0,
         }

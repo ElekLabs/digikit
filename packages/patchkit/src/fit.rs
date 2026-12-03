@@ -1,34 +1,29 @@
-//! The fit rule for hosts: does a module (its `dkheader`) fit the capacity of a device? The rule is `dkrt-fit` (runtime/core/fit), the code
+//! The fit rule for hosts: does a module (its `dkheader`) fit the pools of a device? The rule is `dkrt-fit` (runtime/core/fit), the code
 //! the DIGIKIT menu runs; the web app calls this through `pk_fit` (wasm) and the device tools through `patchkit fit --json -`. Only the wordings
 //! for a person (`describe`, `describe_by`) are written here.
 //!
-//! Request: `{caps: {KIND: {limit, used, largest}}, needs: [{file_size?, ARENA?, ...}], empty?: bool}`. With `empty` the capacity first becomes
-//! the one of a runtime that has loaded nothing (the next boot). Kinds that are not resources of a load are ignored; a kind the capacity lacks
-//! is not judged.
+//! Request: `{pools: [{owner, name, limit, used, largest, scale?, parentOwner?, parentName?, title?, label?}], needs: [{file_size?, ARENA?, ARENA_XFER?, DSP_AREA?,
+//! DSP_ALIGN?, claims?: [{owner, pool, units}]}], empty?: bool}`. A pool is a CAPACITY entry (hashes as numbers) with its shape from the generated catalogue: `scale` is the
+//! factor of a pool that counts its largest claim for every unit (the DSP voices; none: a sum) and `parentOwner`, `parentName` the pool it draws from. `title` is what a person
+//! calls it. A claim names a pool by owner and name hashes (the `USES` of a header, as `pk_needs` reports them). With `empty` the pools first become those of a runtime that has
+//! loaded nothing (the next boot). A pool the request lacks is not judged.
 //!
 //! Response: `{each, set, line}`.
-//! - `each`: per need, null or the short resource when that need alone does not fit the capacity.
+//! - `each`: per need, null or the short pool when that need alone does not fit.
 //! - `set`: null when the needs fit in turn (the sum rule), else `{index, ...short}` of the first that does not.
-//! - `line`: the load line (`DSP 52% CPU 1%`) of the capacity once every need that fits is taken, in order; a need that does not fit is skipped.
+//! - `line`: the load line (`DSP 52% CPU 1%`) of the pools once every need that fits is taken, in order; a need that does not fit is skipped.
 //!
-//! A short resource is `{resource, need, free, text, brief, describe, describe_by}`: `text` and `brief` are the device's texts (popup and list
+//! A short pool is `{owner, pool, need, free, text, brief, describe, describe_by}`: `text` and `brief` are the device's texts (popup and list
 //! row), `describe` is `DSP memory 400 KiB needed, 254 KiB free` and `describe_by` is `DSP memory 146 KiB short`.
 
 use crate::Result;
-use dkrt_fit::{LINE_MAX, Needs, Short, empty, fits_now, fits_set, load_line, short_text, take};
-use dkrt_sdk::DkrtCap;
+use dkrt_fit::{
+    LINE_MAX, Needs, Pool, Shape, Short, empty, empty_claimed, fits_now, fits_set, load_line,
+    short_text, take,
+};
+use dkrt_sdk::DkrtPool;
 use dkrt_sdk::proto::*;
 use serde_json::{Map, Value, json};
-
-// The resources a fit looks at, with what a person calls each: `CAP_FIT`, from `[capacity.kinds]` of sdk/sdk.toml.
-
-fn name_of(kind: u8) -> &'static str {
-    CAP_FIT.iter().find(|k| k.1 == kind).map_or("", |k| k.0)
-}
-
-fn label_of(name: &str) -> &str {
-    CAP_FIT.iter().find(|l| l.0 == name).map_or(name, |l| l.2)
-}
 
 fn u32_of(v: &Value, what: &str) -> Result<u32> {
     match v {
@@ -40,21 +35,46 @@ fn u32_of(v: &Value, what: &str) -> Result<u32> {
     }
 }
 
-fn caps_of(v: &Value) -> Result<Vec<DkrtCap>> {
-    let Some(o) = v.as_object() else {
-        return Err(err!("fit: caps is not an object"));
+/// One pool of the request, and what a person calls it.
+struct Titled {
+    pool: Pool,
+    title: String,
+}
+
+fn pools_of(v: &Value) -> Result<Vec<Titled>> {
+    let Some(a) = v.as_array() else {
+        return Err(err!("fit: pools is not an array"));
     };
     let mut out = vec![];
-    for (name, c) in o {
-        // an unknown name is ignored
-        let Some(&(_, kind, _)) = CAP_FIT.iter().find(|k| k.0 == name) else {
-            continue;
-        };
-        out.push(DkrtCap {
-            kind: kind as u32,
-            limit: u32_of(&c["limit"], "limit")?,
-            used: u32_of(&c["used"], "used")?,
-            largest: u32_of(&c["largest"], "largest")?,
+    for p in a {
+        // the runtime's labels are 4 characters padded with spaces (the `LABELS` item); a shorter one from a host is padded the same way, or the text would end at its first zero byte
+        let mut label = [b' '; 4];
+        if p["label"].as_str().is_none_or(str::is_empty) {
+            label = [0u8; 4];
+        }
+        if let Some(l) = p["label"].as_str() {
+            for (i, b) in l.bytes().take(4).enumerate() {
+                label[i] = b;
+            }
+        }
+        out.push(Titled {
+            pool: Pool {
+                row: DkrtPool {
+                    owner: u32_of(&p["owner"], "owner")?,
+                    name: u32_of(&p["name"], "name")?,
+                    limit: u32_of(&p["limit"], "limit")?,
+                    used: u32_of(&p["used"], "used")?,
+                    largest: u32_of(&p["largest"], "largest")?,
+                    limit_kind: 0,
+                    label,
+                },
+                shape: Shape {
+                    scale: u32_of(&p["scale"], "scale")?,
+                    parent_owner: u32_of(&p["parentOwner"], "parentOwner")?,
+                    parent_name: u32_of(&p["parentName"], "parentName")?,
+                },
+            },
+            title: p["title"].as_str().unwrap_or("").to_string(),
         });
     }
     Ok(out)
@@ -62,20 +82,23 @@ fn caps_of(v: &Value) -> Result<Vec<DkrtCap>> {
 
 fn needs_of(v: &Value) -> Result<Needs> {
     let g = |k: &str| u32_of(&v[k], k);
-    Ok(Needs {
-        file_size: g("file_size")?,
-        arena: g("ARENA")?,
-        arena_xfer: g("ARENA_XFER")?,
-        dsp_area: g("DSP_AREA")?,
-        dsp_align: g("DSP_ALIGN")?,
-        machine_rows: g("MACHINE_ROWS")?,
-        voice_rows: g("VOICE_ROWS")?,
-        param_rows: g("PARAM_ROWS")?,
-        page_rows: g("PAGE_ROWS")?,
-        fx_slots: g("FX_SLOTS")?,
-        dsp_cost_voice: g("DSP_COST_VOICE")?,
-        dsp_cost_fx: g("DSP_COST_FX")?,
-    })
+    let mut n = Needs::default();
+    n.file_size = g("file_size")?;
+    n.arena = g("ARENA")?;
+    n.arena_xfer = g("ARENA_XFER")?;
+    n.dsp_area = g("DSP_AREA")?;
+    n.dsp_align = g("DSP_ALIGN")?;
+    if let Some(claims) = v["claims"].as_array() {
+        for c in claims {
+            n.claim(
+                u32_of(&c["owner"], "owner")?,
+                u32_of(&c["pool"], "pool")?,
+                u32_of(&c["units"], "units")?,
+            )
+            .map_err(|_| err!("fit: a need lists more claims than a header can"))?;
+        }
+    }
+    Ok(n)
 }
 
 /// `400 KiB` for a size (rounded up for what is needed, down for what is free); bytes below 1 KiB.
@@ -89,32 +112,59 @@ fn fmt_size(bytes: u32, up: bool) -> String {
     }
 }
 
-/// One line for a person: `DSP memory 400 KiB needed, 254 KiB free`.
-fn describe(name: &str, need: u32, free: u32) -> String {
-    let label = label_of(name);
-    match name {
-        "STAGE" => format!(
-            "{label} {} needed, {} at most",
-            fmt_size(need, true),
-            fmt_size(free, false)
-        ),
-        "DSP_AREA" | "ARENA" => format!(
-            "{label} {} needed, {} free",
-            fmt_size(need, true),
-            fmt_size(free, false)
-        ),
-        _ => format!("{label} {need} needed, {free} free"),
+/// The core pool `i` of `CORE_POOLS` is the short pool.
+fn is(s: &Short, i: usize) -> bool {
+    s.is_core(i)
+}
+
+/// What a person calls the short pool: the request's title, else the label, else the hash.
+fn name_of(s: &Short, pools: &[Titled]) -> String {
+    if let Some(t) = pools
+        .iter()
+        .find(|t| t.pool.row.owner == s.owner && t.pool.row.name == s.name)
+        .map(|t| t.title.as_str())
+        .filter(|t| !t.is_empty())
+    {
+        return t.to_string();
+    }
+    let label: String = String::from_utf8_lossy(&s.label)
+        .trim_matches(|c: char| c == '\0' || c == ' ')
+        .to_string();
+    if label.is_empty() {
+        format!("pool {:#010x}", s.name)
+    } else {
+        label
     }
 }
 
-/// How much a short resource is over: `CPU memory 3 KiB short`, `parameter rows 2 short`, `file 5 KiB too large`.
-fn describe_by(name: &str, need: u32, free: u32) -> String {
-    let label = label_of(name);
-    let over = need.saturating_sub(free);
-    match name {
-        "STAGE" => format!("{label} {} too large", fmt_size(over, true)),
-        "DSP_AREA" | "ARENA" => format!("{label} {} short", fmt_size(over, true)),
-        _ => format!("{label} {over} short"),
+/// One line for a person: `DSP memory 400 KiB needed, 254 KiB free`.
+fn describe(s: &Short, name: &str) -> String {
+    if is(s, CORE_POOL_STAGE) {
+        format!(
+            "{name} {} needed, {} at most",
+            fmt_size(s.need, true),
+            fmt_size(s.free, false)
+        )
+    } else if is(s, CORE_POOL_DSP_AREA) || is(s, CORE_POOL_ARENA) {
+        format!(
+            "{name} {} needed, {} free",
+            fmt_size(s.need, true),
+            fmt_size(s.free, false)
+        )
+    } else {
+        format!("{name} {} needed, {} free", s.need, s.free)
+    }
+}
+
+/// How much a short pool is over: `CPU memory 3 KiB short`, `parameter rows 2 short`, `file 5 KiB too large`.
+fn describe_by(s: &Short, name: &str) -> String {
+    let over = s.need.saturating_sub(s.free);
+    if is(s, CORE_POOL_STAGE) {
+        format!("{name} {} too large", fmt_size(over, true))
+    } else if is(s, CORE_POOL_DSP_AREA) || is(s, CORE_POOL_ARENA) {
+        format!("{name} {} short", fmt_size(over, true))
+    } else {
+        format!("{name} {over} short")
     }
 }
 
@@ -123,52 +173,56 @@ fn text(buf: &[u8]) -> String {
     String::from_utf8_lossy(&buf[..n]).into_owned()
 }
 
-/// The fields of a short resource (see the module docs).
-pub fn short_json(s: &Short) -> Map<String, Value> {
-    let name = name_of(s.kind);
+/// The fields of a short pool (see the module docs).
+fn short_json(s: &Short, pools: &[Titled]) -> Map<String, Value> {
+    let name = name_of(s, pools);
     let mut buf = [0u8; 48];
     short_text(&mut buf, s, false);
     let long = text(&buf);
     short_text(&mut buf, s, true);
     let mut o = Map::new();
-    o.insert("resource".into(), name.into());
+    o.insert("owner".into(), s.owner.into());
+    o.insert("pool".into(), s.name.into());
     o.insert("need".into(), s.need.into());
     o.insert("free".into(), s.free.into());
     o.insert("text".into(), long.into());
     o.insert("brief".into(), text(&buf).into());
-    o.insert("describe".into(), describe(name, s.need, s.free).into());
-    o.insert(
-        "describe_by".into(),
-        describe_by(name, s.need, s.free).into(),
-    );
+    o.insert("describe".into(), describe(s, &name).into());
+    o.insert("describe_by".into(), describe_by(s, &name).into());
     o
 }
 
 /// Answer one request (see the module docs).
 pub fn fit_json(req: &[u8]) -> Result<Value> {
     let req: Value = serde_json::from_slice(req)?;
-    let mut caps = caps_of(&req["caps"])?;
-    if req["empty"].as_bool().unwrap_or(false) {
-        empty(&mut caps);
-    }
+    let titled = pools_of(&req["pools"])?;
+    let mut pools: Vec<Pool> = titled.iter().map(|t| t.pool).collect();
     let set: Vec<Needs> = match req["needs"].as_array() {
         Some(a) => a.iter().map(needs_of).collect::<Result<_>>()?,
         None => return Err(err!("fit: needs is not an array")),
     };
+    if req["empty"].as_bool().unwrap_or(false) {
+        empty(&mut pools);
+        for n in &set {
+            empty_claimed(&mut pools, n);
+        }
+    }
     let each: Vec<Value> = set
         .iter()
-        .map(|n| fits_now(n, &caps).map_or(Value::Null, |s| Value::Object(short_json(&s))))
+        .map(|n| {
+            fits_now(n, &pools).map_or(Value::Null, |s| Value::Object(short_json(&s, &titled)))
+        })
         .collect();
-    let mut left = caps.clone();
+    let mut left = pools.clone();
     let in_turn = match fits_set(&set, &mut left) {
         None => Value::Null,
         Some((index, s)) => {
-            let mut o = short_json(&s);
+            let mut o = short_json(&s, &titled);
             o.insert("index".into(), index.into());
             Value::Object(o)
         }
     };
-    let mut taken = caps;
+    let mut taken = pools;
     for n in &set {
         if fits_now(n, &taken).is_none() {
             take(n, &mut taken);
@@ -180,103 +234,4 @@ pub fn fit_json(req: &[u8]) -> Result<Value> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn vectors() -> Value {
-        serde_json::from_str(include_str!(
-            "../../../runtime/core/vectors/fit-vectors.json"
-        ))
-        .unwrap()
-    }
-
-    /// A vector capacity (`[limit, used, largest]` per kind, null: left out) as a request's `caps`.
-    fn caps(base: &Value, over: Option<&Value>) -> Value {
-        let mut out = Map::new();
-        for (k, v) in base.as_object().unwrap() {
-            let v = over.and_then(|o| o.get(k)).unwrap_or(v);
-            if !v.is_null() {
-                out.insert(
-                    k.clone(),
-                    json!({"limit": v[0], "used": v[1], "largest": v[2]}),
-                );
-            }
-        }
-        Value::Object(out)
-    }
-
-    fn ask(req: Value) -> Value {
-        fit_json(req.to_string().as_bytes()).unwrap()
-    }
-
-    #[test]
-    fn a_need_that_does_not_fit_is_named_with_its_texts() {
-        let v = vectors();
-        let case = v["cases"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["name"] == "one byte over the largest free range")
-            .unwrap();
-        let got =
-            ask(json!({"caps": caps(&v["caps_base"], case.get("caps")), "needs": [case["needs"]]}));
-        let s = &got["each"][0];
-        assert_eq!(
-            (s["resource"].clone(), s["need"].clone(), s["free"].clone()),
-            (json!("DSP_AREA"), json!(524288), json!(524284))
-        );
-        assert_eq!(s["text"], "DSP 512K > 511K FREE");
-        assert_eq!(got["set"]["index"], 0);
-    }
-
-    #[test]
-    fn a_set_that_fits_in_turn_and_its_load_line() {
-        let v = vectors();
-        let n = json!({"file_size": 2308, "ARENA": 32, "ARENA_XFER": 1392, "DSP_AREA": 265600, "DSP_ALIGN": 64, "MACHINE_ROWS": 1});
-        let got = ask(json!({"caps": caps(&v["caps_base"], None), "needs": [n], "empty": true}));
-        assert_eq!(got["each"][0], Value::Null);
-        assert_eq!(got["set"], Value::Null);
-        assert_eq!(got["line"], "DSP 51% CPU 1%");
-    }
-
-    #[test]
-    fn the_second_pluck_finds_half_the_dsp_area() {
-        let v = vectors();
-        let set = v["sets"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|s| s["name"].as_str().unwrap().starts_with("two pluck-like"))
-            .unwrap();
-        let got = ask(json!({"caps": caps(&v["caps_base"], None), "needs": set["needs"]}));
-        assert_eq!(got["each"], json!([null, null]));
-        assert_eq!(got["set"]["index"], 1);
-        assert_eq!(got["set"]["resource"], "DSP_AREA");
-    }
-
-    #[test]
-    fn the_host_wordings_on_the_vectors() {
-        let v = vectors();
-        for c in v["shorts"].as_array().unwrap() {
-            let s = Short {
-                kind: CAP_FIT.iter().find(|k| k.0 == c["resource"]).unwrap().1,
-                need: c["need"].as_u64().unwrap() as u32,
-                free: c["free"].as_u64().unwrap() as u32,
-            };
-            let got = short_json(&s);
-            for k in ["text", "brief", "describe", "describe_by"] {
-                assert_eq!(got[k], c[k], "{} {k}", c["resource"]);
-            }
-        }
-    }
-
-    #[test]
-    fn unknown_kinds_are_ignored_and_bad_requests_are_refused() {
-        let got = ask(
-            json!({"caps": {"NOPE": {"limit": 1, "used": 0, "largest": 1}}, "needs": [{"ARENA": 9}]}),
-        );
-        assert_eq!(got["each"], json!([null]));
-        assert!(fit_json(b"{}").is_err());
-        assert!(fit_json(b"[").is_err());
-    }
-}
+mod tests;

@@ -473,6 +473,7 @@ pub(crate) mod fake {
                     Ok(Staged {
                         ptr: self.staged.as_ptr(),
                         size: self.staged.len() as u32,
+                        hash: self.staged.len() as u32,
                     })
                 }
                 None => Err(dkrt_sdk::E_NOT_FOUND),

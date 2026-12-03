@@ -10,7 +10,7 @@ fn a_machine_whose_voice_owner_is_down_but_on_the_card_passes_the_live_check() {
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
-            let (mut l, plan) = planned(dev, &image, &[], &[&LFO_SHAPE, &SINE], &SERVICES);
+            let (mut l, plan) = planned(dev, &image, &[&LFO_SHAPE, &SINE], &SERVICES);
             let _dsp = dsp_env(dev, &l, &plan);
             // both are on the card and in the plan; the boot starts the first only
             let rec = boot_record(&[LFO_SHAPE.leaf]);

@@ -1,0 +1,44 @@
+[module]
+id = "test/local-count-user"
+version = "0.1.0"
+name = "Local count client"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Fixture: a module with three records of the kind `local_count_item` of the test service local-count, so it claims three of the pool `counts` (limit 4); no firmware effect"
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# The records the module emits: their keys derive from the module id and these ids (`DK_KEY_A` in build/gen/module_ids.h). Each record claims one unit of `local-count.counts`
+# (`claims` of the kind in the service's manifest), so the module claims three.
+[[record]]
+kind = "local_count_item"
+id = "a"
+
+[[record]]
+kind = "local_count_item"
+id = "b"
+
+[[record]]
+kind = "local_count_item"
+id = "c"
+
+# The record block `init` commits: the register section header (16 bytes) and three records (12 bytes each).
+[uses.dt2]
+"core.arena" = 52
+
+[uses.dn2]
+"core.arena" = 52
+
+# C, built by `patchkit build`; the runtime loads it from the card store.
+[[object]]
+path = "build/local-count-user.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"

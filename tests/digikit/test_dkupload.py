@@ -301,33 +301,39 @@ def test_modules_pages_by_start_index_and_decodes_the_records():
     )
 
 
-def test_capacity_decodes_the_entries_by_kind_name_and_prints_them():
-    """CAPACITY (protocol command 4): `u8 version, u8 n`, then n entries of u8 kind, u32 limit, u32 used, u32 largest; a kind the tool does not
-    know is `kind<N>`; the `info` command prints one line each."""
+def test_capacity_pages_the_pools_by_start_index_and_prints_them():
+    """CAPACITY (protocol command 4, v2): the request body is `u16 start`; the reply is `u16 total, u16 start, u16 n` and n entries of 24 bytes (owner hash,
+    name hash, limit, used, largest, limit kind, 3 zero bytes). The tool asks again from where the last page ended; the `info` command prints one line each."""
     import struct
 
+    from tools.device import dkneeds
     from tools.device.midisniff import unpack_8in7
     from tools.firmware.build import encode_8in7
 
-    k = D.dkproto.CAPACITY_KINDS
+    def entry(pool_id, limit, used, largest, kind):
+        owner, name = dkneeds.split_id(pool_id)
+        return struct.pack(">IIIIIB3x", owner, name, limit, used, largest, kind)
+
     entries = [
-        (k["MODULES"], 8, 3, 0),
-        (k["ARENA"], 524288, 4096, 520000),
-        (99, 1, 2, 3),
+        entry("core.modules", 8, 3, 0, 0),
+        entry("core.arena", 524288, 4096, 520000, 2),
+        struct.pack(">IIIIIB3x", 0x1234, 0x5678, 1, 2, 3, 3),
         # a 19 GiB store: KiB fit a u32 where bytes (INFO's free_bytes, saturated at 2^32 - 1) do not
-        (k["STORE"], 20_000_000, 1024, 0),
+        entry("core.store", 20_000_000, 1024, 0, 2),
     ]
 
     class Fake:
         def __init__(self):
             self.queue: list[bytes] = []
+            self.starts: list[int] = []
 
         def send(self, msg: bytes) -> None:
             cmd, seq = msg[5], msg[6]
-            assert cmd == D.CMD_CAPACITY == 0x04 and unpack_8in7(msg[7:-1]) == b""
-            body = bytes([1, len(entries)]) + b"".join(
-                struct.pack(">BIII", *e) for e in entries
-            )
+            (start,) = struct.unpack(">H", unpack_8in7(msg[7:-1]))
+            assert cmd == D.CMD_CAPACITY == 0x04
+            self.starts.append(start)
+            page = entries[start : start + 3]  # three entries a reply
+            body = struct.pack(">HHH", len(entries), start, len(page)) + b"".join(page)
             self.queue.append(
                 msg[:4]
                 + bytes([1, cmd | 0x40, seq])
@@ -338,21 +344,25 @@ def test_capacity_decodes_the_entries_by_kind_name_and_prints_them():
         def recv(self) -> bytes:
             return self.queue.pop(0)
 
-    cap = D.Uploader(Fake()).capacity()
-    assert cap == {
-        "MODULES": {"limit": 8, "used": 3, "largest": 0},
-        "ARENA": {"limit": 524288, "used": 4096, "largest": 520000},
-        "kind99": {"limit": 1, "used": 2, "largest": 3},
-        "STORE": {"limit": 20_000_000, "used": 1024, "largest": 0},
-    }
-    assert cap["STORE"]["limit"] * 1024 > 2**32
-    assert D.capacity_lines(cap) == [
-        "capacity modules: 3/8",
-        "capacity arena: 4096/524288  largest free 520000",
-        "capacity kind99: 2/1  largest free 3",
-        "capacity store: 1024/20000000 KiB",
+    fake = Fake()
+    pools = D.Uploader(fake).capacity()
+    assert fake.starts == [0, 3]
+    assert [(p["limit"], p["used"], p["largest"], p["limit_kind"]) for p in pools] == [
+        (8, 3, 0, 0),
+        (524288, 4096, 520000, 2),
+        (1, 2, 3, 3),
+        (20_000_000, 1024, 0, 2),
     ]
-    assert D.CAP["CAPACITY"] == 6
+    store = dkneeds.pool_of(pools, "core.store")
+    assert store is not None and store["limit"] * 1024 > 2**32
+    assert dkneeds.pool_of(pools, "machines.types") is None
+    assert D.capacity_lines(pools) == [
+        "capacity core.modules: 3/8 (format limit)",
+        "capacity core.arena: 4096/524288 (budget limit)  largest free 520000",
+        "capacity 0x00001234.0x00005678: 2/1 (slots limit)  largest free 3",
+        "capacity core.store: 1024/20000000 KiB (budget limit)",
+    ]
+    assert D.CAP["POOLS"] == 23
 
 
 def _read_fake(files: dict[str, bytes]):
@@ -454,7 +464,6 @@ def test_folders_prefix_lists_ranged_verify_and_a_streamed_put(tmp_path):
     from tools.firmware.build import encode_8in7
 
     assert D.CMD_MKDIR == 0x18 and D.CAP["FOLDERS"] == 10
-    assert D.dkproto.CAPACITY_KINDS["STORE"] == 12
     seen: list[tuple[int, bytes]] = []
     entries = [("samples/a.wav", 5, b"\x11" * 32), ("samples/b", 0, bytes(32))]
 
@@ -492,9 +501,11 @@ def test_folders_prefix_lists_ranged_verify_and_a_streamed_put(tmp_path):
     assert seen[-1] == (D.CMD_MKDIR, b"samples/new\0")
     up.verify("samples/a.wav", 512, 100)
     assert seen[-1] == (D.CMD_VERIFY, b"samples/a.wav\0" + struct.pack(">II", 512, 100))
-    assert D.capacity_lines({"STORE": {"limit": 1000, "used": 10, "largest": 0}}) == [
-        "capacity store: 10/1000 KiB"
-    ]
+    from tools.device import dkneeds
+
+    assert D.capacity_lines(
+        [dkneeds.pool("core.store", 1000, 10) | {"limit_kind": 2}]
+    ) == ["capacity core.store: 10/1000 KiB (budget limit)"]
     # put_file: BEGIN carries the size and the file hash of the whole file; the chunks are read from disk
     src = tmp_path / "s.bin"
     data = bytes(range(256)) * 300  # 76,800 bytes: three chunks of 32 KiB

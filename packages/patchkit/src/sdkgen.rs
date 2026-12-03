@@ -86,7 +86,7 @@ struct Sdk {
     protocol: Protocol,
     limits: LimitsSection,
     format: FormatLayout,
-    capacity: Capacity,
+    core_pool: Vec<CorePoolDecl>,
     records: Records,
     service: Vec<ServiceDecl>,
     settings: Settings,
@@ -297,10 +297,12 @@ struct ProtoLimits {
     max_reply_wire: u32,
     query_request_max: u32,
     query_reply_max: u32,
+    pool_entry_bytes: u32,
+    pool_page_max: u32,
 }
 impl ProtoLimits {
     /// (generated name, value) in file order.
-    fn all(&self) -> [(&'static str, u32); 7] {
+    fn all(&self) -> [(&'static str, u32); 9] {
         [
             ("MAX_CHUNK", self.max_chunk),
             ("READ_MAX", self.read_max),
@@ -309,31 +311,26 @@ impl ProtoLimits {
             ("MAX_REPLY_WIRE", self.max_reply_wire),
             ("QUERY_REQUEST_MAX", self.query_request_max),
             ("QUERY_REPLY_MAX", self.query_reply_max),
+            ("POOL_ENTRY_BYTES", self.pool_entry_bytes),
+            ("POOL_PAGE_MAX", self.pool_page_max),
         ]
     }
 }
-/// `[capacity]`: the kinds of a CAPACITY entry.
+/// One `[[core_pool]]`: a pool of the core (`core.<name>`) that the CAPACITY reply reports from the runtime's own figures.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Capacity {
-    kinds: BTreeMap<String, CapKind>,
-}
-/// One kind of `[capacity.kinds]`: its number, and for a resource a fit looks at (`fit = true`) what it is called to a person.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CapKind {
-    id: u8,
-    #[serde(default)]
-    fit: bool,
+struct CorePoolDecl {
+    name: String,
+    /// Why the limit is what it is: `format`, `physical`, `budget` or `slots`.
+    limit_kind: String,
+    /// What one unit is.
+    unit: String,
+    /// At most 4 characters for the device menu; none: the menu shows no row.
     label: Option<String>,
-    /// The key of `[limits.max]` that is the most the consumers of this kind can hold (their array sizes): the reported limit never exceeds it.
-    ceiling: Option<String>,
-    /// The pool of the resource ledger this kind reports, `<owner>.<name>` (a service and its pool, or `core`): the runtime fills the entry from the ledger when the pool is declared.
-    pool: Option<String>,
-    /// Core pools only: why the pool's limit is what it is (`format`, `physical`, `budget`).
-    pool_kind: Option<String>,
-    /// Core pools only: what one unit is.
-    unit: Option<String>,
+    /// What a person reads in Workbench.
+    title: String,
+    #[allow(dead_code)]
+    doc: String,
 }
 /// `[records]`: the record kinds of the `register` section and the resources of a module's `uses` (R7).
 #[derive(Deserialize)]
@@ -363,6 +360,9 @@ struct RecKind {
     /// A module emits the record with `dk_record_add`.
     #[serde(default)]
     generic: bool,
+    /// The DSP role of the kind (`dsp` of the `[[service.record]]`).
+    #[serde(default)]
+    dsp: Option<crate::service_record::DspRole>,
     /// What one record claims: units of a pool of the owning service, by pool name.
     #[serde(default)]
     claims: BTreeMap<String, u32>,
@@ -372,18 +372,9 @@ struct RecKind {
 #[serde(deny_unknown_fields)]
 struct Resource {
     id: u32,
-    capacity: Option<String>,
     /// The pool of header table version 4 this resource is a claim on: the owning service (or `core`) and the pool's name.
     owner: String,
     pool: String,
-}
-/// The kind numbers by name.
-fn kind_ids(sdk: &Sdk) -> BTreeMap<String, u8> {
-    sdk.capacity
-        .kinds
-        .iter()
-        .map(|(n, k)| (n.clone(), k.id))
-        .collect()
 }
 /// `[settings]`: the settings record's area and its keys (docs/design/digikit-store.md, "The settings record").
 #[derive(Clone, Debug, Deserialize)]
@@ -500,6 +491,29 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
 /// owning service) and `RESOURCES` (id, name), with `indent`. The runtime (`gen_sdk.rs`) and dkheader (`gen_limits.rs`) carry the same text.
 fn records_consts(sdk: &Sdk, indent: &str) -> String {
     let mut s = String::new();
+    let _ = writeln!(
+        s,
+        "{indent}/// The flag in the length word of a `KINDS_<SERVICE>` pair, of the service's `KINDS` item and of its declaration: the kind is generic, a record a module emits with `dk_record_add` (`generic = true` in its `[[service.record]]`). The runtime reads it from the service; it names no generic kind."
+    );
+    let _ = writeln!(s, "{indent}pub const KIND_GENERIC: u32 = 0x80000000;");
+    let _ = writeln!(
+        s,
+        "{indent}/// The flag in the length word of a kind pair: the records of the kind carry the DSP voices of a module's DSP section, which bind to the keys of this kind (`dsp = \"voice\"`). The runtime reads it from the service; it names no service."
+    );
+    let _ = writeln!(s, "{indent}pub const KIND_DSP_VOICE: u32 = 0x40000000;");
+    let _ = writeln!(
+        s,
+        "{indent}/// The flag in the length word of a kind pair: the DSP section has one effect record for each key of this kind (`dsp = \"fx\"`)."
+    );
+    let _ = writeln!(s, "{indent}pub const KIND_DSP_FX: u32 = 0x20000000;");
+    let _ = writeln!(
+        s,
+        "{indent}/// Every flag of a kind's length word; the length is the rest."
+    );
+    let _ = writeln!(
+        s,
+        "{indent}pub const KIND_FLAGS: u32 = KIND_GENERIC | KIND_DSP_VOICE | KIND_DSP_FX;"
+    );
     let mut kinds: Vec<_> = sdk.records.kinds.iter().collect();
     kinds.sort_by(|a, b| (&a.1.service, a.1.id).cmp(&(&b.1.service, b.1.id)));
     for (n, k) in &kinds {
@@ -563,17 +577,26 @@ fn records_consts(sdk: &Sdk, indent: &str) -> String {
         }
         let _ = writeln!(
             s,
-            "{indent}/// The kinds of the `{}` service: (kind, record length).",
+            "{indent}/// The kinds of the `{}` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).",
             d.name
         );
         let _ = writeln!(
             s,
             "{indent}pub const KINDS_{}: [(u32, u32); {}] = [",
-            d.name.to_uppercase(),
+            d.name.to_uppercase().replace('-', "_"),
             own.len()
         );
-        for (n, _) in &own {
-            let _ = writeln!(s, "{indent}    (KIND_{n}, LEN_{n}),");
+        for (n, k) in &own {
+            let mut len = format!("LEN_{n}");
+            if k.generic {
+                len.push_str(" | KIND_GENERIC");
+            }
+            match k.dsp {
+                Some(crate::service_record::DspRole::Voice) => len.push_str(" | KIND_DSP_VOICE"),
+                Some(crate::service_record::DspRole::Fx) => len.push_str(" | KIND_DSP_FX"),
+                None => {}
+            }
+            let _ = writeln!(s, "{indent}    (KIND_{n}, {len}),");
         }
         let _ = writeln!(s, "{indent}];");
     }
@@ -607,6 +630,24 @@ fn records_consts(sdk: &Sdk, indent: &str) -> String {
             "{indent}    ({:?}, SERVICE_{n}, KIND_{n}),",
             n.to_lowercase()
         );
+    }
+    let _ = writeln!(s, "{indent}];");
+    let dsp: Vec<_> = kinds.iter().filter(|(_, k)| k.dsp.is_some()).collect();
+    let _ = writeln!(
+        s,
+        "{indent}/// The kinds a DSP section binds to: (owning service, local kind, `KIND_DSP_VOICE` or `KIND_DSP_FX`)."
+    );
+    let _ = writeln!(
+        s,
+        "{indent}pub const DSP_KINDS: [(u32, u32, u32); {}] = [",
+        dsp.len()
+    );
+    for (n, k) in &dsp {
+        let flag = match k.dsp {
+            Some(crate::service_record::DspRole::Voice) => "KIND_DSP_VOICE",
+            _ => "KIND_DSP_FX",
+        };
+        let _ = writeln!(s, "{indent}    (SERVICE_{n}, KIND_{n}, {flag}),");
     }
     let _ = writeln!(s, "{indent}];");
     let generic: Vec<_> = kinds.iter().filter(|(_, k)| k.generic).collect();
@@ -1073,6 +1114,7 @@ fn with_services(mut sdk: Sdk, services: &[crate::service_catalogue::ServiceFile
                 len: r.len,
                 service: f.service.clone(),
                 generic: r.generic,
+                dsp: r.dsp,
                 claims: r.claims.clone(),
             };
             if !sdk.service.iter().any(|d| d.name == f.service) {
@@ -1174,20 +1216,25 @@ fn parse(text: &str) -> Result<Sdk> {
             return Err(err!("{SOURCE}: protocol cap bit {v} ({n}) twice"));
         }
     }
-    for (i, (n, k)) in sdk.capacity.kinds.iter().enumerate() {
-        let v = k.id;
-        if v == 0
-            || sdk
-                .capacity
-                .kinds
-                .iter()
-                .skip(i + 1)
-                .any(|(_, w)| w.id == v)
-        {
-            return Err(err!("{SOURCE}: capacity kind {v} ({n}) is 0 or twice"));
+    for (i, c) in sdk.core_pool.iter().enumerate() {
+        let n = &c.name;
+        if !matches!(
+            c.limit_kind.as_str(),
+            "format" | "physical" | "budget" | "slots"
+        ) {
+            return Err(err!(
+                "{SOURCE}: core pool {n}: `limit_kind` is format, physical, budget or slots"
+            ));
         }
-        if k.fit && k.label.is_none() {
-            return Err(err!("{SOURCE}: capacity kind {n}: a fit kind has a label"));
+        if c.label.as_deref().is_some_and(|l| {
+            l.is_empty() || l.len() > 4 || !l.bytes().all(|b| (0x20..=0x7e).contains(&b))
+        }) {
+            return Err(err!(
+                "{SOURCE}: core pool {n}: a label is 1 to 4 printable ASCII characters"
+            ));
+        }
+        if sdk.core_pool.iter().skip(i + 1).any(|w| w.name == c.name) {
+            return Err(err!("{SOURCE}: core pool {n} twice"));
         }
     }
     match (
@@ -1247,13 +1294,8 @@ fn parse(text: &str) -> Result<Sdk> {
                 .iter()
                 .skip(i + 1)
                 .any(|(_, w)| w.id == r.id)
-            || r.capacity
-                .as_ref()
-                .is_some_and(|c| !sdk.capacity.kinds.contains_key(c))
         {
-            return Err(err!(
-                "{SOURCE}: resource {n}: the number is 0 or twice, or its capacity kind is unknown"
-            ));
+            return Err(err!("{SOURCE}: resource {n}: the number is 0 or twice"));
         }
     }
     let st = &sdk.settings;
@@ -1349,101 +1391,46 @@ fn proto_consts(sdk: &Sdk, indent: &str, status_ty: &str) -> String {
     for (n, bit) in by_value(&p.caps) {
         let _ = writeln!(s, "{indent}pub const CAP_{n}: u32 = 1 << {bit};");
     }
-    for (n, k) in by_value(&kind_ids(sdk)) {
-        let _ = writeln!(s, "{indent}pub const CAPK_{n}: u8 = {k};");
-    }
     let _ = writeln!(
         s,
-        "{indent}/// Every CAPACITY kind in the order of its number: the runtime answers each one."
-    );
-    let ids = kind_ids(sdk);
-    let kinds = by_value(&ids);
-    let _ = writeln!(s, "{indent}pub const CAP_KINDS: [u8; {}] = [", kinds.len());
-    for (n, _) in &kinds {
-        let _ = writeln!(s, "{indent}    CAPK_{n},");
-    }
-    let _ = writeln!(s, "{indent}];");
-    let _ = writeln!(
-        s,
-        "{indent}/// The `name_hash` of `cap_<kind>` (the kind name in lower case) for each kind of `CAP_KINDS`: the name of the `[[info]]` entry of the image's info table that gives the kind's limit when no service answers (docs/PATCHING.md)."
+        "{indent}/// The core pools of `[[core_pool]]`, in file order: (`name_hash` of the pool name, `dkheader::limit_kind`, the 4 menu characters padded with spaces, or 4 zero bytes for none)."
     );
     let _ = writeln!(
         s,
-        "{indent}pub const CAP_INFO_HASHES: [u32; {}] = [",
-        kinds.len()
+        "{indent}pub const CORE_POOLS: [(u32, u8, [u8; 4]); {}] = [",
+        sdk.core_pool.len()
     );
-    for (n, _) in &kinds {
-        let _ = writeln!(
-            s,
-            "{indent}    {:#010x},",
-            dkheader::name_hash(&format!("cap_{}", n.to_lowercase()))
-        );
-    }
-    let _ = writeln!(s, "{indent}];");
-    let _ = writeln!(
-        s,
-        "{indent}/// The pool of the resource ledger each kind of `CAP_KINDS` reports, as (`name_hash` of the owner, `name_hash` of the pool name); (0, 0): a kind with no pool. The owner is a service, or `core`."
-    );
-    let _ = writeln!(
-        s,
-        "{indent}pub const CAP_POOLS: [(u32, u32); {}] = [",
-        kinds.len()
-    );
-    for (n, _) in &kinds {
-        let (owner, pool) = match sdk.capacity.kinds[*n].pool.as_deref() {
-            None => (0, 0),
-            Some(p) => {
-                let (o, n) = p.split_once('.').unwrap_or(("", p));
-                (dkheader::name_hash(o), dkheader::name_hash(n))
+    for c in &sdk.core_pool {
+        let kind = limit_kind_number(&c.limit_kind);
+        let label = match &c.label {
+            None => [0u8; 4],
+            Some(l) => {
+                let mut t = [b' '; 4];
+                t[..l.len()].copy_from_slice(l.as_bytes());
+                t
             }
         };
-        let _ = writeln!(s, "{indent}    ({owner:#010x}, {pool:#010x}),");
-    }
-    let _ = writeln!(s, "{indent}];");
-    let _ = writeln!(
-        s,
-        "{indent}/// The most a kind's limit may report (`ceiling` of the kind, a key of `[limits.max]`): the size of the arrays that hold its rows. `u32::MAX`: none."
-    );
-    for (n, _) in &kinds {
-        if let Some(key) = &sdk.capacity.kinds[*n].ceiling {
-            let c = limits_max_value(&sdk.limits.max, key).unwrap_or(0);
-            let _ = writeln!(s, "{indent}pub const CAPMAX_{n}: u32 = {c};");
-        }
-    }
-    let _ = writeln!(
-        s,
-        "{indent}pub const CAP_CEILING: [u32; {}] = [",
-        kinds.len()
-    );
-    for (n, _) in &kinds {
-        let c = match &sdk.capacity.kinds[*n].ceiling {
-            None => u32::MAX as u64,
-            Some(key) => limits_max_value(&sdk.limits.max, key).unwrap_or_else(|| {
-                panic!("capacity kind {n}: ceiling {key:?} is no key of [limits.max]")
-            }),
-        };
-        let _ = writeln!(s, "{indent}    {c},");
-    }
-    let _ = writeln!(s, "{indent}];");
-    let mut fit: Vec<_> = sdk.capacity.kinds.iter().filter(|(_, k)| k.fit).collect();
-    fit.sort_by_key(|(_, k)| k.id);
-    let _ = writeln!(
-        s,
-        "{indent}/// The resources a fit looks at: name, kind and what a person calls it."
-    );
-    let _ = writeln!(
-        s,
-        "{indent}pub const CAP_FIT: [(&str, u8, &str); {}] = [",
-        fit.len()
-    );
-    for (n, k) in &fit {
         let _ = writeln!(
             s,
-            "{indent}    ({n:?}, CAPK_{n}, {:?}),",
-            k.label.as_deref().unwrap_or("")
+            "{indent}    ({:#010x}, {kind}, {label:?}), // core.{}",
+            dkheader::name_hash(&c.name),
+            c.name
         );
     }
     let _ = writeln!(s, "{indent}];");
+    for (i, c) in sdk.core_pool.iter().enumerate() {
+        let _ = writeln!(
+            s,
+            "{indent}/// `CORE_POOLS[{i}]`: the pool `core.{}`.\n{indent}pub const CORE_POOL_{}: usize = {i};",
+            c.name,
+            c.name.to_uppercase()
+        );
+    }
+    let _ = writeln!(
+        s,
+        "{indent}/// The most effects that run on a send bus (`[limits.max] send_slots`): the size of the send arrays of the fx service.\n{indent}pub const MAX_SEND_SLOTS: u32 = {};",
+        sdk.limits.max.send_slots
+    );
     let _ = writeln!(
         s,
         "{indent}/// The command ranges a module may register, as (first, last)."
@@ -1634,6 +1621,14 @@ fn py_status(s: &mut String, name: &str, st: &Status) {
     }
 }
 
+/// The limit kinds of a pool, by name: the one list the Python and TypeScript tables are written from.
+const LIMIT_KINDS: [(&str, u8); 4] = [
+    ("FORMAT", dkheader::limit_kind::FORMAT),
+    ("PHYSICAL", dkheader::limit_kind::PHYSICAL),
+    ("BUDGET", dkheader::limit_kind::BUDGET),
+    ("SLOTS", dkheader::limit_kind::SLOTS),
+];
+
 /// `tools/device/dkproto.py`: the protocol numbers and the status texts.
 fn python_proto(sdk: &Sdk) -> String {
     let p = &sdk.protocol;
@@ -1701,19 +1696,19 @@ fn python_proto(sdk: &Sdk) -> String {
     for (n, bit) in by_value(&p.caps) {
         let _ = writeln!(s, "    {n:?}: {bit},");
     }
+    s.push_str("}\n\n# why a pool's limit is what it is: the `limit kind` byte of a CAPACITY entry (dkheader::limit_kind)\nLIMIT_KIND: dict[str, int] = {\n");
+    for (n, v) in LIMIT_KINDS {
+        let _ = writeln!(s, "    {n:?}: {v},");
+    }
     s.push_str("}\n\nRANGES: dict[str, tuple[int, int]] = {\n");
     for (n, [first, last]) in &p.ranges {
         let _ = writeln!(s, "    {n:?}: (0x{first:02X}, 0x{last:02X}),");
     }
     s.push_str("}\n");
-    s.push_str("\nCAPACITY_KINDS: dict[str, int] = {\n");
-    for (n, k) in by_value(&kind_ids(sdk)) {
-        let _ = writeln!(s, "    {n:?}: {k},");
-    }
     let st = &sdk.settings;
     let _ = write!(
         s,
-        "}}\n\nSETTINGS_SECTORS = {}  # one copy of the settings record\nSETTINGS_COPIES = {}\nSETTINGS_KEY_MAX = {}\nSETTINGS_VALUE_MAX = {}\n",
+        "\nSETTINGS_SECTORS = {}  # one copy of the settings record\nSETTINGS_COPIES = {}\nSETTINGS_KEY_MAX = {}\nSETTINGS_VALUE_MAX = {}\n",
         st.sectors, st.copies, st.key_max, st.value_max
     );
     s.push_str("\n# (prefix, how a host reader decodes the value)\nSETTINGS_KEYS: tuple[tuple[str, str], ...] = (\n");
@@ -1860,27 +1855,11 @@ fn ts_proto(sdk: &Sdk) -> String {
     for (n, [first, last]) in &p.ranges {
         let _ = writeln!(s, "  {n}: [{first:#04x}, {last:#04x}],");
     }
-    s.push_str("} as const;\n\nexport const CAPACITY_KINDS = {\n");
-    for (n, k) in by_value(&kind_ids(sdk)) {
-        let _ = writeln!(s, "  {n}: {k},");
+    s.push_str("} as const;\n\n/** Why a pool's limit is what it is: the `limit kind` byte of a CAPACITY entry (`dkheader::limit_kind`). */\nexport const LIMIT_KIND = {\n");
+    for (n, v) in LIMIT_KINDS {
+        let _ = writeln!(s, "  {n}: {v},");
     }
-    s.push_str("} as const;\n\n/** What a person calls a capacity kind a fit looks at, by kind number. */\nexport const CAPACITY_LABELS: Record<number, string> = {\n");
-    let mut named: Vec<_> = sdk
-        .capacity
-        .kinds
-        .values()
-        .filter(|k| k.label.is_some())
-        .collect();
-    named.sort_by_key(|k| k.id);
-    for k in named {
-        let _ = writeln!(
-            s,
-            "  {}: {},",
-            k.id,
-            ts_str(k.label.as_deref().unwrap_or(""))
-        );
-    }
-    s.push_str("};\n\n/** The `kind` of a LOG event. */\nexport const LOG_KIND = {\n");
+    s.push_str("} as const;\n\n/** The `kind` of a LOG event. */\nexport const LOG_KIND = {\n");
     for k in &sdk.log.kind {
         let _ = writeln!(s, "  {}: {},", k.name, k.id);
     }
@@ -3431,37 +3410,53 @@ fn log_kinds_h(sdk: &Sdk) -> String {
     s
 }
 
+/// Whether the service `name` is a test service (`[[service]] test = true`).
+fn is_test_service(sdk: &Sdk, name: &str) -> bool {
+    sdk.service.iter().any(|d| d.name == name && d.test)
+}
+
+/// The three `#define` lines of the kind `n`: the owning service, the local number and the record length.
+fn record_defines(s: &mut String, n: &str, k: &RecKind) {
+    let _ = writeln!(
+        s,
+        "#define DK_RECORD_SERVICE_{n} 0x{:08x}u /* the service that owns the kind */",
+        dkheader::name_hash(&k.service)
+    );
+    let _ = writeln!(
+        s,
+        "#define DK_RECORD_KIND_{n} {}{} /* local to the service */",
+        k.id,
+        if k.generic {
+            ""
+        } else {
+            " /* not generic: a builder writes it */"
+        }
+    );
+    let _ = writeln!(
+        s,
+        "#define DK_RECORD_LEN_{n} {} /* with the 8-byte record header */",
+        k.len
+    );
+}
+
 /// `sdk/include/dk/gen/records.h`: the record kinds (`[[service.record]]`) for `dk_record_add`.
 fn records_h(sdk: &Sdk) -> String {
     let mut s = format!(
         "/* {HEADER} */\n/* sdk/include/dk/gen/records.h -- the record kinds of the `register` section; a module passes the service and the kind of a generic one to dk_record_add; the typed call `dk_<kind>_add` of a generic kind passes them. */\n#ifndef DK_GEN_RECORDS_H\n#define DK_GEN_RECORDS_H\n\n#include <stdint.h>\n#include <dk/gen/imports.h>\n\n"
     );
-    let mut kinds: Vec<_> = sdk.records.kinds.iter().collect();
+    // the public header lists the kinds of the services of the SDK; the kinds of a test service are not in it (a test module gets the constants of its records in its own `build/gen/module_ids.h`)
+    let mut kinds: Vec<_> = sdk
+        .records
+        .kinds
+        .iter()
+        .filter(|(_, k)| !is_test_service(sdk, &k.service))
+        .collect();
     kinds.sort_by(|a, b| (&a.1.service, a.1.id).cmp(&(&b.1.service, b.1.id)));
-    for (n, k) in kinds {
-        let _ = writeln!(
-            s,
-            "#define DK_RECORD_SERVICE_{n} 0x{:08x}u /* the service that owns the kind */",
-            dkheader::name_hash(&k.service)
-        );
-        let _ = writeln!(
-            s,
-            "#define DK_RECORD_KIND_{n} {}{} /* local to the service */",
-            k.id,
-            if k.generic {
-                ""
-            } else {
-                " /* not generic: a builder writes it */"
-            }
-        );
-        let _ = writeln!(
-            s,
-            "#define DK_RECORD_LEN_{n} {} /* with the 8-byte record header */",
-            k.len
-        );
+    for (n, k) in &kinds {
+        record_defines(&mut s, n, k);
     }
     // the typed call of a generic kind: the service and the kind are the call's, not the module's
-    for (n, k) in sdk.records.kinds.iter().filter(|(_, k)| k.generic) {
+    for (n, k) in kinds.iter().filter(|(_, k)| k.generic) {
         let _ = write!(
             s,
             "\n/* Declare one `{lower}` record: {len} bytes less its 8-byte header (dk_record_add with the service and the kind of the record). */\nstatic inline int32_t dk_{lower}_add(dk_module_ctx *ctx, const void *bytes, uint32_t len)\n{{\n    return dk_record_add(ctx, DK_RECORD_SERVICE_{n}, DK_RECORD_KIND_{n}, bytes, len);\n}}\n",
@@ -3488,16 +3483,70 @@ fn page_consts_h(sdk: &Sdk) -> String {
     s
 }
 
-/// The outputs from the text of `sdk/sdk.toml`: (path relative to the repository root, text).
+/// The first line of the generated `[[service]]` rows of `sdk/sdk.toml`.
+const SERVICES_BEGIN: &str = "# BEGIN GENERATED SERVICES";
+/// The last line of the generated `[[service]]` rows of `sdk/sdk.toml`.
+const SERVICES_END: &str = "# END GENERATED SERVICES";
+
+/// `text` with the lines between the two markers of the generated `[[service]]` rows replaced by one row for each service manifest, in callback order. A hand-written row
+/// outside the markers may name only a service that has no manifest (a test service of the SDK imports): a manifest and a row for one name are refused.
+fn with_generated_service_rows(
+    text: &str,
+    services: &[crate::service_catalogue::ServiceFile],
+) -> Result<String> {
+    let (Some(begin), Some(end)) = (text.find(SERVICES_BEGIN), text.find(SERVICES_END)) else {
+        return Err(err!(
+            "{SOURCE}: the generated [[service]] rows lack their `{SERVICES_BEGIN}` and `{SERVICES_END}` lines"
+        ));
+    };
+    let begin_line_end = text[begin..]
+        .find('\n')
+        .map_or(text.len(), |i| begin + i + 1);
+    if end < begin_line_end {
+        return Err(err!(
+            "{SOURCE}: `{SERVICES_END}` comes before `{SERVICES_BEGIN}`"
+        ));
+    }
+    let hand = parse(&format!("{}{}", &text[..begin], &text[end..]))?;
+    for d in &hand.service {
+        if let Some(f) = services.iter().find(|f| f.service == d.name) {
+            return Err(err!(
+                "{SOURCE}: [[service]] {:?} is written by hand and has a manifest ({}): delete the row, `patchkit gen` writes it",
+                d.name,
+                f.path
+            ));
+        }
+    }
+    let mut order: Vec<&crate::service_catalogue::ServiceFile> = services.iter().collect();
+    order.sort_by_key(|f| (f.callback_order, f.service.as_str()));
+    let mut rows = String::new();
+    for f in order {
+        let _ = writeln!(rows, "[[service]]\nname = {:?}", f.service);
+        if f.decl.test {
+            rows.push_str("test = true\n");
+        }
+        rows.push('\n');
+    }
+    Ok(format!(
+        "{}{}{}",
+        &text[..begin_line_end],
+        rows,
+        &text[end..]
+    ))
+}
+
+/// The outputs from the text of `sdk/sdk.toml`: (path relative to the repository root, text). `sdk/sdk.toml` itself is one of them: its generated `[[service]]` rows.
 pub fn render(
     text: &str,
     services: &[crate::service_catalogue::ServiceFile],
 ) -> Result<Vec<(String, String)>> {
+    let text = &with_generated_service_rows(text, services)?;
     let sdk = with_services(parse(text)?, services)?;
     let mut gen_sdk = rust(&sdk);
     gen_sdk.push('\n');
     gen_sdk.push_str(&rust_api(&sdk)?);
     Ok(vec![
+        (SOURCE.to_string(), text.clone()),
         (RUST_OUT.to_string(), gen_sdk),
         (PY_OUT.to_string(), python(&sdk)?),
         (INC_OUT.to_string(), machine_inc(&sdk)),
@@ -3531,8 +3580,10 @@ pub fn render(
 pub(crate) struct AbiInputs {
     /// (name, code, text) from -1 down.
     pub(crate) codes: Vec<(String, i32, String)>,
-    /// (name, kind) in kind order.
-    pub(crate) kinds: Vec<(String, u8)>,
+    /// (name, limit kind number, label, title) of the `[[core_pool]]`s in file order.
+    pub(crate) core_pools: Vec<(String, u8, Option<String>, String)>,
+    /// (name, owner hash, pool name hash) of the `[records.resources]`: the pools a module's claims name.
+    pub(crate) uses_pools: Vec<(String, u32, u32)>,
     /// (name, code, text) of `[load.state]` in code order.
     pub(crate) states: Vec<(String, u8, String)>,
     pub(crate) sel_max: u64,
@@ -3547,9 +3598,29 @@ pub(crate) fn abi_inputs(text: &str) -> Result<AbiInputs> {
             .into_iter()
             .map(|(n, s)| (n.clone(), s.code, s.text.clone()))
             .collect(),
-        kinds: by_value(&kind_ids(&sdk))
-            .into_iter()
-            .map(|(n, k)| (n.clone(), k))
+        core_pools: sdk
+            .core_pool
+            .iter()
+            .map(|c| {
+                (
+                    c.name.clone(),
+                    limit_kind_number(&c.limit_kind),
+                    c.label.clone(),
+                    c.title.clone(),
+                )
+            })
+            .collect(),
+        uses_pools: sdk
+            .records
+            .resources
+            .iter()
+            .map(|(n, r)| {
+                (
+                    n.clone(),
+                    dkheader::name_hash(&r.owner),
+                    dkheader::name_hash(&r.pool),
+                )
+            })
             .collect(),
         states: {
             let mut v: Vec<_> = sdk
@@ -3650,30 +3721,17 @@ fn catalogue_files(
     root: &std::path::Path,
 ) -> Result<Vec<(String, String)>> {
     use crate::catalogue::{CorePool, PlatformTable, Sources};
-    let mut core = vec![];
-    let mut capacity = vec![];
-    for (n, k) in &sdk.capacity.kinds {
-        let Some(pool) = &k.pool else { continue };
-        if pool.starts_with("core.") {
-            let (Some(kind), Some(unit)) = (&k.pool_kind, &k.unit) else {
-                return Err(err!(
-                    "{SOURCE}: capacity kind {n}: a core pool says its `pool_kind` and `unit`"
-                ));
-            };
-            core.push(CorePool {
-                pool: pool.clone(),
-                capacity: n.clone(),
-                capacity_id: k.id,
-                label: k.label.clone().unwrap_or_else(|| n.to_lowercase()),
-                limit_kind: kind.clone(),
-                unit: unit.clone(),
-            });
-        } else {
-            capacity.push((n.clone(), k.id, pool.clone()));
-        }
-    }
-    core.sort_by_key(|c| c.capacity_id);
-    capacity.sort_by_key(|c| c.1);
+    let core = sdk
+        .core_pool
+        .iter()
+        .map(|c| CorePool {
+            pool: format!("core.{}", c.name),
+            title: c.title.clone(),
+            label: c.label.clone(),
+            limit_kind: c.limit_kind.clone(),
+            unit: c.unit.clone(),
+        })
+        .collect();
     let devices = crate::devdata::profile_values()
         .into_iter()
         .map(|(short, keys)| {
@@ -3721,7 +3779,6 @@ fn catalogue_files(
         tables,
         services,
         core,
-        capacity,
     })?;
     Ok(vec![
         (
@@ -3740,6 +3797,7 @@ pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
     let path = root.join(SOURCE);
     let text = std::fs::read_to_string(&path).map_err(|e| err!("{}: {e}", path.display()))?;
     let services = crate::service_catalogue::read(root)?;
+    let text = with_generated_service_rows(&text, &services)?;
     let mut files = render(&text, &services)?;
     let abi_path = root.join(crate::abigen::SOURCE);
     let abi =
@@ -3757,6 +3815,7 @@ pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
         &services,
         root,
     )?);
+    files.extend(crate::service_registry::generate(root, &services)?);
     // the device files are read from disk: not in the browser build
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -3764,4 +3823,14 @@ pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
         files.push((C_KEYS_OUT.to_string(), crate::devgen::keys_h(&facts)?));
     }
     Ok(files)
+}
+
+/// The number of a `limit_kind` name (`dkheader::limit_kind`).
+fn limit_kind_number(name: &str) -> u8 {
+    match name {
+        "format" => dkheader::limit_kind::FORMAT,
+        "physical" => dkheader::limit_kind::PHYSICAL,
+        "slots" => dkheader::limit_kind::SLOTS,
+        _ => dkheader::limit_kind::BUDGET,
+    }
 }

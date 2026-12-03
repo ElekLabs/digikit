@@ -9,10 +9,10 @@ import { be32, concat, hexOf } from './bytes.ts';
 import { parseBootReport, type DkBootReport } from './boot-report.ts';
 import { wireModuleSettings } from './module-settings.ts';
 import { wireModuleQueries } from './module-queries.ts';
+import { decodePoolPage, poolOf, type PoolEntry } from './pools.ts';
 import { decodeModulesPage, OLD_MODULES } from './modules-reply.ts';
 import {
   CAP as GCAP,
-  CAPACITY_KINDS,
   CMD as GCMD,
   LOAD_STATUS,
   LOG_KIND,
@@ -816,6 +816,20 @@ export interface DkModule {
   effects: DkEffectRow[];
 }
 
+/** A loaded service as MODULES lists it (capability SERVICE_LIST): the service file the runtime brought up, whether or not a module needs it. */
+export interface DkService {
+  kind: 'service';
+  /** The loader's record index (MAX_SELECTION and up). */
+  index: number;
+  /** The service's name (the header's name field). */
+  name: string;
+  version: number;
+  /** The content hash of the file it was loaded from, 8 hex digits: the form of the card's LIST for a runtime with FILEHASH. */
+  hash: string;
+  cf_base: number;
+  cf_size: number;
+}
+
 /** One effect row of a module: the routes are bit masks (1 master, 2 send). */
 export interface DkEffectRow {
   row: number;
@@ -933,18 +947,15 @@ export function hasCap(info: DkInfoFull, name: keyof typeof GCAP): boolean {
   return info.caps !== null && ((info.caps >>> GCAP[name]) & 1) === 1;
 }
 
-/** One CAPACITY entry: `limit` and `used` in the unit of the resource (KiB for STORE, bytes for ARENA and DSP_AREA). */
-export type CapacityEntry = { limit: number; used: number; largest: number };
-
 /**
  * The free space of the store, in bytes: the one source for every page. INFO's `free_bytes` is a u32 that the runtime saturates at 4 GiB
- * (a DN2 store is about 19 GiB), so it is only the answer of a runtime without CAPACITY. CAPACITY's STORE entry is in KiB.
+ * (a DN2 store is about 19 GiB), so it is only the answer of a runtime without CAPACITY. CAPACITY's `core.store` pool is in KiB.
  */
 export function storeFree(
   info: Pick<DkInfoFull, 'caps' | 'free_bytes'>,
-  cap: Record<string, CapacityEntry> | null,
+  cap: readonly PoolEntry[] | null,
 ): { free: number; total: number | null } {
-  const st = cap?.STORE;
+  const st = cap ? poolOf(cap, 'core.store') : undefined;
   if (st) return { free: Math.max(0, st.limit - st.used) * 1024, total: st.limit * 1024 };
   return { free: info.free_bytes, total: null };
 }
@@ -955,11 +966,11 @@ export async function storeSpace(
   info?: DkInfoFull,
 ): Promise<{ free: number; total: number | null }> {
   const i = info ?? (await s.info());
-  if (hasCap(i, 'CAPACITY')) {
+  if (hasCap(i, 'POOLS')) {
     try {
       return storeFree(i, await s.capacity());
     } catch (e) {
-      // The resident core advertises CAPACITY even when the card has no system package to handle it.
+      // The resident core advertises POOLS even when the card has no system package to handle it.
       if (!(e instanceof DkError) || e.status !== 'E_PROTO') throw e;
     }
   }
@@ -1464,6 +1475,29 @@ export class DkSession {
     }
   }
 
+  /**
+   * The loaded modules and the loaded services (MODULES with the services flag, capability SERVICE_LIST). `services` is `null` when the runtime does not list them: a host
+   * then cannot tell what runs. Every page is read.
+   */
+  async loaded(quick: Quick = false): Promise<{ modules: DkModule[]; services: DkService[] | null }> {
+    const caps = this.lastCaps !== undefined ? this.lastCaps : (await this.info(quick)).caps;
+    if (caps === null || ((caps >>> GCAP.SERVICE_LIST) & 1) === 0)
+      return { modules: await this.modules(quick), services: null };
+    const modules: DkModule[] = [];
+    const services: DkService[] = [];
+    let start = 0;
+    for (;;) {
+      const b = await this.ok(GCMD.MODULES, 'modules', Uint8Array.of(start, 1), quick);
+      const page = decodeModulesPage(b, caps);
+      modules.push(...page.modules);
+      services.push(...page.services);
+      const last = [...page.modules, ...page.services].at(-1);
+      if (!last) return { modules, services };
+      start = last.index + 1;
+      if (modules.length + services.length >= page.total) return { modules, services };
+    }
+  }
+
   moduleSettings(slot: number, instance: number, current: () => boolean) {
     return wireModuleSettings(this, slot, instance, current);
   }
@@ -1472,20 +1506,16 @@ export class DkSession {
     return wireModuleQueries(this, slot, instance, current);
   }
 
-  /** CAPACITY (runtime 0.2.2): per resource `{limit, used, largest}`, keyed by the kind's name. */
-  async capacity(): Promise<Record<string, CapacityEntry>> {
-    const b = await this.ok(GCMD.CAPACITY, 'capacity');
-    const names = new Map(Object.entries(CAPACITY_KINDS).map(([n, k]) => [k as number, n]));
-    const out: Record<string, CapacityEntry> = {};
-    for (let i = 0; i < b[1]!; i++) {
-      const at = 2 + 13 * i;
-      out[names.get(b[at]!) ?? `kind${b[at]}`] = {
-        limit: u32(b, at + 1),
-        used: u32(b, at + 5),
-        largest: u32(b, at + 9),
-      };
+  /** CAPACITY (v2, capability POOLS): every pool of the device, paged by start index until the reply's total is reached. Find one with `poolOf(pools, 'core.arena')`. */
+  async capacity(): Promise<PoolEntry[]> {
+    const out: PoolEntry[] = [];
+    for (;;) {
+      const page = decodePoolPage(
+        await this.ok(GCMD.CAPACITY, 'capacity', Uint8Array.of(out.length >> 8, out.length & 255)),
+      );
+      out.push(...page.entries);
+      if (page.entries.length === 0 || out.length >= page.total) return out;
     }
-    return out;
   }
 
   /**

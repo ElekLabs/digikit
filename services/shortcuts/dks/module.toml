@@ -29,6 +29,7 @@ claims = { bindings = 1 }
 
 [[service.resource]]
 name = "bindings"       # key bindings of all modules together
+title = "key bindings"
 limit = "profile:shortcut_bindings"
 limit_kind = "budget"   # the table of the service holds this many (`MAX_BINDINGS`)
 label = "KEYS"

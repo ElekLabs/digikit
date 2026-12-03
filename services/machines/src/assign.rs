@@ -20,12 +20,13 @@
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::service::SettleCtx;
+use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_sdk::sel::MAP_N;
 use dkrt_sdk::sticky::{assign, clean, in_range, Event, Range, MAX_KEYS};
 use dkrt_sdk::*;
 
 /// The settings key of the map: `MAP_N` words, big endian.
-pub const SETTING: &[u8] = b"machines.types";
+pub const SETTING: &[u8] = dkrt_sdk::sel::MAP_KEY;
 
 /// The boot's assignment, peekable by the proof tools (`DKRT_ASSIGN`): `magic` "DKAS", `n` machines planned, `dirty` 1 when the map changed.
 #[repr(C, align(4))]
@@ -67,7 +68,7 @@ pub fn range<C: CoreApi>(core: &C) -> Range {
     }
 }
 
-/// Entries of the sticky map in use now (for CAPACITY).
+/// Entries of the sticky map in use now.
 pub fn map_used() -> u32 {
     let mut n = 0;
     let mut i = 0;
@@ -158,10 +159,11 @@ pub unsafe fn plan<C: CoreApi>(core: &C, sel: &SettleCtx) {
     // the machines of the selection, in load order
     let mut k = 0;
     while k < sel.count {
+        let keys = sel.keys_of(k, SERVICE_MACHINE, KIND_MACHINE);
         let mut i = 0;
-        while i < sel.nkeys[k] as usize && a.n < MAX_KEYS {
+        while i < keys.len() && a.n < MAX_KEYS {
             a.idx[a.n] = k as u32;
-            a.key[a.n] = sel.keys[k][i];
+            a.key[a.n] = keys[i];
             a.ty[a.n] = 0;
             a.n += 1;
             i += 1;

@@ -8,11 +8,11 @@
 // The fake answers as the runtime does: a HEAP row only on a device whose runtime memory is the firmware heap.
 // The figures go through the app's own `buildBars`, so the picture is what a device with these modules shows.
 import { stockFirmware } from '@digi/devices';
-import type { Caps } from '@digi/workbench-core/modules/fit.ts';
+import { poolHash } from '@digi/dk-session';
 import { isDeviceId, registry, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 import { HEALTH_FLAG } from '@digi/dk-session/gen_host_dir';
 import { buildBars, memoryWarning, type KnownModule } from '../src/memory-core';
-import { heapCapacity } from './heap-capacity';
+import { heapCapacity, pool } from './heap-capacity';
 import { PAUSED } from '../src/desktop-env';
 
 export { PAUSED };
@@ -34,6 +34,13 @@ const LOADED: Record<string, string[]> = {
 };
 const KiB = 1024;
 
+/** One claim of a module on the pool `<owner>.<name>`. */
+const claim = (id: string, units: number) => ({
+  owner: poolHash(id.slice(0, id.indexOf('.'))),
+  pool: poolHash(id.slice(id.indexOf('.') + 1)),
+  units,
+});
+
 const machine = (name: string, label: string, size: number, dsp: number): KnownModule => ({
   name,
   label,
@@ -44,9 +51,7 @@ const machine = (name: string, label: string, size: number, dsp: number): KnownM
     ARENA_XFER: 2048,
     DSP_AREA: dsp * KiB,
     DSP_ALIGN: 8,
-    MACHINE_ROWS: 1,
-    VOICE_ROWS: 1,
-    PARAM_ROWS: 4,
+    claims: [claim('machines.types', 1), claim('machines.voice_rows', 1), claim('machines.param_rows', 4)],
   },
 });
 const known: KnownModule[] = [
@@ -61,30 +66,39 @@ const known: KnownModule[] = [
 export async function readMemory(...args: Parameters<typeof readTargetMemory>): Promise<MemoryReading> {
   if (!mem) return readTargetMemory(...args);
   const names = LOADED[mem] ?? [];
-  const used = { ARENA: 0, DSP_AREA: 0, MACHINE_ROWS: 0, PARAM_ROWS: 0, PAGE_ROWS: 0 };
+  const used = { arena: 0, dspArea: 0, types: 0, params: 0 };
+  const units = (needs: KnownModule['needs'], id: string) =>
+    needs?.claims
+      ?.filter((c) => c.owner === poolHash(id.split('.')[0]!) && c.pool === poolHash(id.split('.')[1]!))
+      .reduce((a, c) => a + c.units, 0) ?? 0;
   for (const n of names) {
     const m = known.find((module) => module.name === n);
     // a module that is not in the library takes arena, DSP memory and rows of its own (the panel shows them as "other")
-    const needs = m?.needs ?? { ARENA: 12 * KiB, DSP_AREA: 40 * KiB, MACHINE_ROWS: 1, PARAM_ROWS: 2 };
-    used.ARENA += needs.ARENA ?? 0;
-    used.DSP_AREA += needs.DSP_AREA ?? 0;
-    used.MACHINE_ROWS += needs.MACHINE_ROWS ?? 0;
-    used.PARAM_ROWS += needs.PARAM_ROWS ?? 0;
+    const needs = m?.needs ?? {
+      ARENA: 12 * KiB,
+      DSP_AREA: 40 * KiB,
+      claims: [claim('machines.types', 1), claim('machines.param_rows', 2)],
+    };
+    used.arena += needs.ARENA ?? 0;
+    used.dspArea += needs.DSP_AREA ?? 0;
+    used.types += units(needs, 'machines.types');
+    used.params += units(needs, 'machines.param_rows');
   }
-  if (names.length) used.ARENA += 6 * KiB; // the runtime's own blocks
-  const c = (limit: number, u: number) => ({ limit, used: u, largest: limit - u });
+  if (names.length) used.arena += 6 * KiB; // the runtime's own blocks
   const limit = (key: string) => device.limits[key] ?? 0;
-  const caps: Caps = {
-    MODULES: c(limit('modules'), names.length),
-    ARENA: c(limit('arena_bytes'), used.ARENA),
-    DSP_AREA: c(device.dspAreaBytes ?? 0, used.DSP_AREA),
-    MACHINE_ROWS: c(limit('machine_rows'), used.MACHINE_ROWS),
-    PARAM_ROWS: c(limit('param_rows'), used.PARAM_ROWS),
-    PAGE_ROWS: c(limit('page_rows'), 0),
-  };
-  Object.assign(caps, heapCapacity(device.id, 3 * 1024 * KiB + used.ARENA));
-  if (mem === 'split') caps.ARENA.largest = 90 * KiB;
-  if (mem === 'over') caps.DSP_AREA.used += 80 * KiB;
+  const free = (limit: number, u: number) => limit - u;
+  const caps = [
+    pool('core.modules', limit('modules'), names.length, 0, 0),
+    pool('core.arena', limit('arena_bytes'), used.arena, free(limit('arena_bytes'), used.arena)),
+    pool('core.dsp_area', device.dspAreaBytes ?? 0, used.dspArea, free(device.dspAreaBytes ?? 0, used.dspArea)),
+    pool('machines.types', limit('machine_rows'), used.types, 0, 1),
+    pool('machines.param_rows', limit('param_rows'), used.params),
+    pool('machines.page_rows', limit('page_rows'), 0),
+    ...heapCapacity(device.id, 3 * 1024 * KiB + used.arena),
+  ];
+  const at = (id: string) => caps.find((p) => p.name === poolHash(id.split('.')[1]!))!;
+  if (mem === 'split') at('core.arena').largest = 90 * KiB;
+  if (mem === 'over') at('core.dsp_area').used += 80 * KiB;
   await new Promise((r) => setTimeout(r, 120));
   return {
     port: `${device.id}-${stockFirmware(device)?.version ?? ''}`,

@@ -8,33 +8,29 @@ from tools.device import dkneeds
 from tools.patchkit import pk_device, pk_modcheck
 
 
-def needs(**n):
-    """All the fields of `patchkit needs`, 0 unless given."""
-    names = (
-        "ARENA",
-        "ARENA_XFER",
-        "DSP_AREA",
-        "DSP_ALIGN",
-        "MACHINE_ROWS",
-        "VOICE_ROWS",
-        "PARAM_ROWS",
-        "PAGE_ROWS",
-        "FX_SLOTS",
-        "DSP_COST_VOICE",
-        "DSP_COST_FX",
-    )
-    return {"file_size": 600, **dict.fromkeys(names, 0), **n}
+def needs(claims=(), **n):
+    """All the fields of `patchkit needs`, 0 unless given; CLAIMS are (`<owner>.<name>`, units) pairs."""
+    names = ("ARENA", "ARENA_XFER", "DSP_AREA", "DSP_ALIGN")
+    listed = []
+    for pool_id, units in claims:
+        owner, name = dkneeds.split_id(pool_id)
+        listed.append({"owner": owner, "pool": name, "units": units})
+    return {"file_size": 600, **dict.fromkeys(names, 0), **n, "claims": listed}
 
 
 def test_a_module_that_fits_and_one_that_does_not(monkeypatch):
     stub = {}
     monkeypatch.setattr(dkneeds, "needs_of", lambda data: stub[data])
-    stub[b"ok"] = needs(ARENA=48, DSP_AREA=4096, DSP_ALIGN=8, VOICE_ROWS=1)
+    stub[b"ok"] = needs(
+        [("machines.voice_rows", 1)], ARENA=48, DSP_AREA=4096, DSP_ALIGN=8
+    )
     ok = pk_modcheck.needs_lines(b"ok", "dt2")
-    assert ok[0] == "dt2: needs    CPU memory 48, DSP memory 4096, voices 1"
+    assert ok[0] == "dt2: needs    CPU memory 48, DSP memory 4096, DSP voice rows 1"
     assert ok[1] == "dt2: fits     fits an empty device"
     big = pk_device.limits("dt2").dsp_area_bytes + 64
-    stub[b"big"] = needs(ARENA=48, DSP_AREA=big, DSP_ALIGN=8, VOICE_ROWS=1)
+    stub[b"big"] = needs(
+        [("machines.voice_rows", 1)], ARENA=48, DSP_AREA=big, DSP_ALIGN=8
+    )
     no = pk_modcheck.needs_lines(b"big", "dt2")
     assert no[1].startswith(
         "dt2: fits     DOES NOT FIT even an empty device: DSP memory "
@@ -66,7 +62,7 @@ def test_the_lines_of_a_real_packed_module(tmp_path):
         == 0
     )
     lines = pk_modcheck.needs_lines(out.read_bytes(), "dt2")
-    assert "DSP memory 4096" in lines[0] and "voices 1" in lines[0]
+    assert "DSP memory 4096" in lines[0] and "DSP voice rows 1" in lines[0]
     assert lines[1] == "dt2: fits     fits an empty device"
     # the same fields the command line reports
     assert dkneeds.needs_of(out.read_bytes())["DSP_AREA"] == 4096

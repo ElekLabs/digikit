@@ -362,12 +362,10 @@ impl Builder {
 
 /// The id of an effect of the collection: the keys table row at its index.
 pub fn fx_id(keys: &KeysCopy, f: &CFx) -> u32 {
-    let i = f.index as usize;
-    if i < keys.nf {
-        keys.fk[i]
-    } else {
-        0
-    }
+    keys.keys_of(SERVICE_EFFECT, KIND_EFFECT)
+        .get(f.index as usize)
+        .copied()
+        .unwrap_or(0)
 }
 
 /// Lower the collection into `o`: the EFFECT record of each effect with a page (its tab label is the first three characters of its short name). `o` without a buffer only
@@ -491,7 +489,7 @@ pub fn check_commit(b: &Build, keys: &KeysCopy) -> i32 {
     // every effect index of a builder call is a row of the keys table
     let mut i = 0;
     while i < b.nf {
-        if b.fxs[i].index as usize >= keys.nf {
+        if b.fxs[i].index as usize >= keys.keys_of(SERVICE_EFFECT, KIND_EFFECT).len() {
             return E_DECL_ID;
         }
         i += 1;

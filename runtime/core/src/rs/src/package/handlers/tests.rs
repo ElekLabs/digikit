@@ -7,7 +7,6 @@ use crate::package::registry::{apply_with, check_with, each_record, remove_with}
 use dkrt_abi::provider::{
     Consumer, ConsumerId, Describe, DspPart, Provider, Records, Status, Ticker, WordSink,
 };
-use dkrt_sdk::proto::CAPK_FX_SLOTS;
 use dkrt_sdk::*;
 use std::vec::Vec;
 
@@ -196,10 +195,6 @@ impl<const N: u8, C: CoreApi> Ticker<C> for Fake<N> {
 }
 
 impl<const N: u8, C: CoreApi> Describe<C> for Fake<N> {
-    fn cap(&self, _: &C, kind: u8) -> Option<(u32, u32)> {
-        (kind == CAPK_FX_SLOTS).then_some((10 * N as u32, N as u32))
-    }
-
     /// By default service 1 holds two words for every consumer and service 2 one word for consumer 3 only (it is silent for the others); `set_describe` replaces that.
     fn describe(_: &C, who: ConsumerId, out: &mut WordSink) {
         let set = unsafe { &*core::ptr::addr_of!(DESCRIBE) };
@@ -430,15 +425,6 @@ fn the_walker_refuses_a_kind_no_service_declared_and_a_wrong_length() {
 }
 
 #[test]
-fn capacity_sums_the_declared_counts() {
-    unsafe {
-        // 10 + 20 slots, 1 + 2 used: two services declare the same kind
-        assert_eq!(two().cap(CAPK_FX_SLOTS), Some((30, 3)));
-        assert_eq!(two().cap(CAPK_FX_SLOTS + 1), None);
-    }
-}
-
-#[test]
 fn attribution_asks_the_services_in_order_until_one_answers() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
@@ -580,11 +566,7 @@ mod table {
             false
         }
     }
-    impl<C: CoreApi> Describe<C> for B {
-        fn cap(&self, _: &C, kind: u8) -> Option<(u32, u32)> {
-            (kind == 3).then_some((6, 1))
-        }
-    }
+    impl<C: CoreApi> Describe<C> for B {}
 
     fn a() -> ProviderHandle {
         Fixture::of::<A>("a")
@@ -677,15 +659,26 @@ mod table {
             );
         }
     }
+}
 
-    #[test]
-    fn a_kind_two_services_count_is_the_sum_of_their_counts() {
-        let two_b = table(std::vec![b("b1", &[]), b("b2", &[])]);
-        let one_b = table(std::vec![a(), b("b", &[(2, 12)])]);
-        unsafe {
-            assert_eq!(two_b.cap(3), Some((12, 2)));
-            assert_eq!(one_b.cap(3), Some((6, 1)));
-            assert_eq!(one_b.cap(4), None);
-        }
-    }
+#[test]
+fn a_kind_is_generic_when_its_service_declares_it_and_the_length_has_no_flag() {
+    // the runtime names no generic kind: the service's kind pair carries the flag (`KIND_GENERIC` in the length word)
+    use dkrt_sdk::records::KIND_GENERIC;
+    static KINDS_G: [(u32, u32); 2] = [(101, 12 | KIND_GENERIC), (102, 16)];
+    let t = table(std::vec![fake::<1>("fake1", &KINDS_G)]);
+    let s = service_of(1);
+    assert!(t.is_generic(s, 101));
+    assert!(!t.is_generic(s, 102), "a typed kind");
+    assert!(!t.is_generic(s, 103), "a kind the service does not own");
+    assert!(
+        !t.is_generic(service_of(2), 101),
+        "a service that is not in the table"
+    );
+    assert_eq!(
+        t.len(s, 101),
+        Some(12),
+        "the length is the record's, without the flag"
+    );
+    assert_eq!(t.len(s, 102), Some(16));
 }

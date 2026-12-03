@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'vitest';
-import { H_ROLE, TABLE_VERSION } from '@digi/dk-session';
+import { H_ROLE, TABLE_VERSION, poolHash } from '@digi/dk-session';
 import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import type { Needs } from '@digi/workbench-core/modules/fit.ts';
 import { patchkit, readBytes, wasmPath, workDir } from './support/patchkit-env.ts';
@@ -31,14 +31,18 @@ test.skipIf(!existsSync(wasmPath))(
       assert.equal(n.file_size, bytes.length, id);
       seen[id] = n;
     }
-    // what the modules are: a machine with DSP code takes a DSP range, a block for its relocated image, a voice row and a machine row
+    // what the modules are: a machine with DSP code takes a DSP range, a block for its relocated image and claims a voice row and a machine row
     const sine = seen['test/sine'];
     assert.ok(sine.DSP_AREA > 0 && sine.DSP_AREA % 64 === 0, 'the DSP range is whole granules');
-    assert.ok(sine.ARENA_XFER > 0 && sine.VOICE_ROWS >= 1 && sine.MACHINE_ROWS >= 1);
+    const claimed = (n: Required<Needs>, id: string) =>
+      n.claims
+        .filter((c) => c.owner === poolHash(id.split('.')[0]!) && c.pool === poolHash(id.split('.')[1]!))
+        .reduce((a, c) => a + c.units, 0);
+    assert.ok(sine.ARENA_XFER > 0 && claimed(sine, 'machines.voice_rows') >= 1 && claimed(sine, 'machines.types') >= 1);
     assert.equal(sine.ARENA % 16, 0);
     // a tool with no DSP code and no records takes the arena block only
     const remote = seen['digikit/remote'];
-    assert.deepEqual([remote.DSP_AREA, remote.ARENA_XFER, remote.VOICE_ROWS, remote.MACHINE_ROWS], [0, 0, 0, 0]);
+    assert.deepEqual([remote.DSP_AREA, remote.ARENA_XFER, remote.claims], [0, 0, []]);
     assert.ok(remote.ARENA > 0);
   },
 );

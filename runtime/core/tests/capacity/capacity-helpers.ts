@@ -9,6 +9,7 @@ import { packageSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { LOADED, packageBlockBytes, type Geometry, type Want } from '@digi/regression/runtime/synth.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { stateName, statesFor } from '@digi/regression/runtime/load-states.ts';
+import { needPool, poolOf } from '@digi/dk-session';
 
 /** One module of a card in boot order: its file, the name it reports and the result the loader must give. */
 export interface Entry {
@@ -89,24 +90,28 @@ export async function expectBoot(
     'DSP ranges lie in the area and do not overlap',
   ).toBe(true);
   const rows = mods.reduce((n, m) => n | m.rows, 0);
-  expect(cap.MODULES!, 'CAPACITY modules').toMatchObject({ limit: g.modules, used: loaded.length });
-  expect(cap.SELECTION!.used, 'CAPACITY selection').toBe(entries.length);
-  expect(cap.ARENA!.limit, 'CAPACITY arena').toBe(g.arenaFree);
+  expect(needPool(cap, 'core.modules'), 'CAPACITY modules').toMatchObject({ limit: g.modules, used: loaded.length });
+  expect(needPool(cap, 'core.selection').used, 'CAPACITY selection').toBe(entries.length);
+  expect(needPool(cap, 'core.arena').limit, 'CAPACITY arena').toBe(g.arenaFree);
   // the system package has a block of its own: it is reported apart and never counted in the arena
-  expect(cap.PACKAGE!.limit, 'CAPACITY package block').toBe(packageBlockBytes(g.device));
-  expect(cap.PACKAGE!.used, 'the placed package takes part of its block').toBeGreaterThan(0);
-  expect(cap.PACKAGE!.used).toBeLessThanOrEqual(packageBlockBytes(g.device));
-  expect(cap.STAGE!, 'CAPACITY stage').toMatchObject({ limit: g.stageBytes, largest: g.stageBytes });
-  expect(cap.DSP_AREA!.limit, 'CAPACITY DSP area').toBe(g.dspArea);
-  expect(cap.VOICE_ROWS!, 'CAPACITY voice rows are the owned rows').toMatchObject({
-    limit: g.machineRows,
-    used: popcount(rows),
-  });
-  expect([cap.MACHINE_ROWS!.limit, cap.PARAM_ROWS!.limit, cap.PAGE_ROWS!.limit], 'CAPACITY registry rows').toEqual([
-    g.machineRows,
-    g.paramRows,
-    g.pageRows,
-  ]);
+  expect(needPool(cap, 'core.package').limit, 'CAPACITY package block').toBe(packageBlockBytes(g.device));
+  expect(needPool(cap, 'core.package').used, 'the placed package takes part of its block').toBeGreaterThan(0);
+  expect(needPool(cap, 'core.package').used).toBeLessThanOrEqual(packageBlockBytes(g.device));
+  expect(needPool(cap, 'core.stage'), 'CAPACITY stage').toMatchObject({ limit: g.stageBytes, largest: g.stageBytes });
+  expect(needPool(cap, 'core.dsp_area').limit, 'CAPACITY DSP area').toBe(g.dspArea);
+  // the machines service reports its pools whenever it is loaded; a card without it (the ColdFire-only rig takes none) has none of them
+  if (poolOf(cap, 'machines.types')) {
+    expect(needPool(cap, 'machines.voice_rows'), 'CAPACITY voice rows are the owned rows').toMatchObject({
+      limit: g.machineRows,
+      used: popcount(rows),
+    });
+    expect(
+      [needPool(cap, 'machines.types').limit, needPool(cap, 'machines.param_rows').limit, needPool(cap, 'machines.page_rows').limit],
+      'CAPACITY registry rows: each pool reports its own limit',
+    ).toEqual([g.typeRows, g.paramRows, g.pageRows]);
+  } else {
+    expect(poolOf(cap, 'machines.voice_rows'), 'no machines service, no machines pools').toBeUndefined();
+  }
   const bad = (await word(rt.session, await packageSymbol(rt.session, rig.plan, 'TABLE_BAD'))) >>> 24;
   expect(
     [bad, (await ringEvents(rt.session, rig.plan, 'TABLE_BAD')).length],

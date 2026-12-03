@@ -60,6 +60,8 @@ impl<'a> View<'a> {
             limit: r.limit,
             aggregate: r.aggregate,
             parent: r.draws_from.and_then(|k| self.find_before(k, i)),
+            limit_kind: r.limit_kind,
+            label: r.label,
         })
     }
 

@@ -9,7 +9,7 @@ import {
 
 export const SYSTEM_PACKAGE_PATH = 'digikit/system.dksp';
 
-type PackageCommand = 'CAPACITY' | 'MODULES' | 'LOADS';
+type PackageCommand = 'POOLS' | 'MODULES' | 'LOADS';
 
 /** Package commands may be unavailable with a missing or incompatible package. Use one reader per INFO snapshot. */
 export function systemPackageReads(info: DkInfoFull, { requireCurrentLayout = false } = {}) {

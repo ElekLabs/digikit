@@ -3,6 +3,7 @@
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Provider;
 use dkrt_abi::service::SettleCtx;
+use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_sdk::sel::MAP_N;
 use dkrt_sdk::{E_BUSY, OK};
 use dkrt_svc_machines::assign::{map_used, resolve, SETTING};
@@ -30,8 +31,9 @@ fn selection(modules: &[&[u32]]) -> SettleCtx {
     let mut s = SettleCtx::new();
     s.count = modules.len();
     for (k, keys) in modules.iter().enumerate() {
-        s.nkeys[k] = keys.len() as u8;
-        s.keys[k][..keys.len()].copy_from_slice(keys);
+        for key in keys.iter() {
+            s.add_key(k, SERVICE_MACHINE, KIND_MACHINE, *key);
+        }
     }
     s
 }

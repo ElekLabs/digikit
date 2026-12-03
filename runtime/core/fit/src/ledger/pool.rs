@@ -49,6 +49,10 @@ pub struct ResourceDecl {
     pub(super) aggregate: Aggregate,
     /// The pool whose limit this pool's value also counts against (it must be declared already).
     pub(super) draws_from: Option<PoolKey>,
+    /// Why the limit is what it is (`dkheader::limit_kind`): what CAPACITY reports and the menu shows as the reason for the limit.
+    pub(super) limit_kind: u8,
+    /// The 4 characters the menu shows for the pool (the `LABELS` item), or 4 zero bytes for none.
+    pub(super) label: [u8; 4],
 }
 
 impl ResourceDecl {
@@ -59,7 +63,21 @@ impl ResourceDecl {
             limit,
             aggregate,
             draws_from: None,
+            limit_kind: dkheader::limit_kind::BUDGET,
+            label: [0; 4],
         }
+    }
+
+    /// Why the limit is what it is (`dkheader::limit_kind`).
+    pub const fn with_limit_kind(mut self, limit_kind: u8) -> ResourceDecl {
+        self.limit_kind = limit_kind;
+        self
+    }
+
+    /// The 4 characters the menu shows for the pool.
+    pub const fn with_label(mut self, label: [u8; 4]) -> ResourceDecl {
+        self.label = label;
+        self
     }
 
     pub const fn name(&self) -> u32 {
@@ -83,4 +101,6 @@ pub(super) struct Pool {
     pub(super) limit: u32,
     pub(super) aggregate: Aggregate,
     pub(super) parent: Option<usize>,
+    pub(super) limit_kind: u8,
+    pub(super) label: [u8; 4],
 }

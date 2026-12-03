@@ -43,6 +43,7 @@ import {
   usbSend,
   usbTake,
 } from '@digi/regression/runtime/upload-kit.ts';
+import { needPool, poolOf } from '@digi/dk-session';
 
 /** Python tools/patchkit/pk_digikit_upload.py: the `quick`, `ops`, `folders`, `stock`, `txfull` and `screenshot` parts. */
 
@@ -292,7 +293,7 @@ async function folders(rig: CardRig): Promise<void> {
   const status = (cmd: number, body?: Uint8Array) => rig.status(cmd, body);
   check('INFO: capability FOLDERS', hasCap(await dk.info(), 'FOLDERS'));
   const totalKib = Math.floor(rig.store.limit / 2);
-  const cap = (await dk.capacity()).STORE;
+  const cap = poolOf(await dk.capacity(), 'core.store');
   check(
     "CAPACITY: a STORE entry with the area's size in KiB, only the system package used, largest 0",
     cap !== undefined && cap.limit === totalKib && cap.used === systemPackageUsedKib() && cap.largest === 0,
@@ -358,7 +359,7 @@ async function folders(rig: CardRig): Promise<void> {
     free0 - free1 > 0 && free0 - free1 <= big.length + 2 * 512 + 512,
     `${free0} -> ${free1}`,
   );
-  const cap1 = (await dk.capacity()).STORE!;
+  const cap1 = needPool(await dk.capacity(), 'core.store');
   check(
     'CAPACITY: STORE used grew by the file in KiB',
     cap1.limit === totalKib && mib * 1024 <= cap1.used - systemPackageUsedKib() && cap1.used - systemPackageUsedKib() <= mib * 1024 + 8,
@@ -395,7 +396,7 @@ async function folders(rig: CardRig): Promise<void> {
     free0 <= freeBack && freeBack <= free0 + 1024, // the empty table needs no sector
     `${freeBack} vs ${free0}`,
   );
-  const cap2 = (await dk.capacity()).STORE!;
+  const cap2 = needPool(await dk.capacity(), 'core.store');
   check('CAPACITY: STORE used fell again', cap2.used - systemPackageUsedKib() < 16, JSON.stringify(cap2));
   await put(dk, files, 'samples/second.wav', blob(mib * MIB + 77, 22));
   rows = await verify('a file of the same size', []);

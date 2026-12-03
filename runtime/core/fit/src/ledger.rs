@@ -156,6 +156,23 @@ impl ResourceLedger {
         }
     }
 
+    /// Returns `units` of what `consumer` claimed on the pool `key` (all of it when it holds fewer): the release that goes with a claim made at run time, one unit at a time. A
+    /// consumer that holds nothing on the pool, or a pool that is not declared, is nothing to do.
+    pub fn release_units(&mut self, consumer: OwnerId, key: PoolKey, units: u32) {
+        let Some(i) = self.find(key) else {
+            return;
+        };
+        for c in self.claims.iter_mut() {
+            let Some(x) = c else { continue };
+            if x.consumer() == consumer && x.pool() == i {
+                x.units = x.units.saturating_sub(units);
+                if x.units == 0 {
+                    *c = None;
+                }
+            }
+        }
+    }
+
     /// Removes every pool of `owner`. Refused while a claim names one of them or another owner's pool draws from one.
     pub fn withdraw(&mut self, owner: Owner) -> Result<(), LedgerError> {
         let mine = |s: &Self, i: usize| matches!(s.pools[i], Some(p) if p.key.owner == owner);
@@ -228,12 +245,38 @@ impl ResourceLedger {
             limit: p.limit,
             used,
             largest,
+            limit_kind: p.limit_kind,
+            label: p.label,
         })
     }
 
     /// The figures of the one pool `key`; `None` when it is not declared. No array of rows is built: a task of a small stack asks this.
     pub fn pool_report(&self, key: PoolKey) -> Option<PoolReport> {
         self.find(key).and_then(|i| self.figures(i))
+    }
+
+    /// The row of the pool in declaration slot `slot` (`None`: the slot is empty or outside the ledger). A paged reader walks the slots, `0..MAX_POOLS`, and keeps no table of rows.
+    pub fn row_at(&self, slot: usize) -> Option<PoolReport> {
+        if slot < MAX_POOLS {
+            self.figures(slot)
+        } else {
+            None
+        }
+    }
+
+    /// How the pool in declaration slot `slot` adds up and what it draws from: the scale of a `Max` pool (0 for a `Sum` pool) and the pool whose limit its value also counts
+    /// against. `None`: the slot is empty.
+    pub fn shape_at(&self, slot: usize) -> Option<(u32, Option<PoolKey>)> {
+        let p = self.pools.get(slot).copied().flatten()?;
+        let scale = match p.aggregate {
+            Aggregate::Sum => 0,
+            Aggregate::Max { scale } => scale,
+        };
+        let parent = p
+            .parent
+            .and_then(|i| self.pools[i])
+            .map(|parent| parent.key);
+        Some((scale, parent))
     }
 
     /// Writes one row per pool, in declaration slots, into `out`; the number of rows (at most `out.len()`).
@@ -280,6 +323,8 @@ fn declare_in(
         limit: r.limit,
         aggregate: r.aggregate,
         parent,
+        limit_kind: r.limit_kind,
+        label: r.label,
     });
     Ok(())
 }

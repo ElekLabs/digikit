@@ -68,6 +68,6 @@ pub(crate) unsafe fn h_reload_state(
     cmd_reload_state(seq)
 }
 
-pub(crate) unsafe fn h_capacity(seq: u32, _buf: *mut u8, _body: *const u8, _blen: usize) -> i32 {
-    crate::package::capacity::cmd_capacity(seq)
+pub(crate) unsafe fn h_capacity(seq: u32, _buf: *mut u8, body: *const u8, blen: usize) -> i32 {
+    crate::package::capacity::cmd_capacity(seq, body, blen)
 }

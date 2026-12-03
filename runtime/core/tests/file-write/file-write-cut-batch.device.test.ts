@@ -9,6 +9,7 @@ import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { systemPackageFiles } from '@digi/regression/runtime/system-package.ts';
 import { deviceListing } from '@digi/regression/runtime/upload-kit.ts';
 import { BATCH_N, BATCH_SIZE, batchPath, cutRig, oldModule, runBatch, shifted } from './file-write-cut-support.ts';
+import { needPool } from '@digi/dk-session';
 
 // An N-file batch commit cut at sampled card writes: the old store, or the new one with all N files (setup and the host sweep: file-write-cut-support.ts).
 
@@ -27,7 +28,7 @@ for (const device of DEVICES) {
 
       // no cut: the number of card writes W of the whole job (the repair of header A, the data writes, the table, header B, header A)
       const first = await rig.pausedBoot(base);
-      const usedBefore = (await first.capacity()).STORE!.used;
+      const usedBefore = needPool(await first.capacity(), 'core.store').used;
       const ref = await runBatch(rig, first);
       expect([ref.job, ref.commit], 'no cut: the job and its commit end ok').toEqual([0, 0]);
       const W = await word(rig.session, planSymbol(rig.plan, 'DKRT_UPLOAD_WRITES'));
@@ -54,7 +55,7 @@ for (const device of DEVICES) {
         const next = await rig.pausedBoot(card);
         expect(await deviceListing(next), `${label}: the next boot reads the old store, or the new one with all ${BATCH_N} files`).toEqual(listing(want));
         if (!committed) {
-          expect((await next.capacity()).STORE!.used, `${label}: the space of the pending files is free again`).toBe(usedBefore);
+          expect(needPool(await next.capacity(), 'core.store').used, `${label}: the space of the pending files is free again`).toBe(usedBefore);
         } else {
           const view = await rig.view(`batchcut${k}-v`);
           expect(listing(view.files), `${label}: plusdrive reads the same from the card ${view.head}`).toEqual(listing(want));

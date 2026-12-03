@@ -159,67 +159,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         OK
     }
 
-    /// Would the load of the table `new` bring up, at run time, a service that keeps per-project state? Such a service registers the settings overlay (its file imports
-    /// `dkc_settings_overlay_set`) and learns the current project only from the next project load event, so a bring-up in the middle of a project would run it unbound.
-    /// The firmware's current project is not cheap to read from here, so the load is refused (`E_BOOT_ONLY`: the service belongs to the boot's set) and a restart brings it up
-    /// bound. Only the providers the new file reaches through its hard needs count: found, not up, usable.
-    unsafe fn live_brings_up_overlay(&mut self, new: &[u8]) -> bool {
-        use dkheader::tag;
-        let Ok(t) = PackageHeader::parse(new) else {
-            return false;
-        };
-        let mut reach = [0u32; plan::WANT_MAX];
-        let mut nr = plan::unmet_needs(&[Some(t)], &mut reach);
-        let mut seen = [false; PROVIDER_MAX];
-        let mut grew = true;
-        while grew {
-            grew = false;
-            let mut j = 0;
-            while j < self.found.n.min(PROVIDER_MAX) {
-                if !seen[j] && !self.unusable[j] && records::module(MAX_MODULES + j).used == 0 {
-                    let mut hit = false;
-                    if let Ok(p) = PackageHeader::parse(self.found.table(j)) {
-                        let mut w = 0;
-                        while let Some(h) = p.words(tag::PROVIDES, w) {
-                            hit |= reach[..nr].contains(&h.0);
-                            w += 1;
-                        }
-                        if hit {
-                            let mut i = 0;
-                            while let Some(n) = p.words(tag::NEEDS, i) {
-                                i += 1;
-                                if n.2 & 1 != 0
-                                    && !reach[..nr].contains(&n.0)
-                                    && nr < plan::WANT_MAX
-                                {
-                                    reach[nr] = n.0;
-                                    nr += 1;
-                                }
-                            }
-                        }
-                    }
-                    if hit {
-                        seen[j] = true;
-                        grew = true;
-                        let at = self.found.path(j).len();
-                        let mut path = [0u8; discover::PATH_CAP + 1];
-                        path[..at].copy_from_slice(self.found.path(j));
-                        if let Ok(s) = self.m.stage(path.as_ptr()) {
-                            if imports_name(
-                                core::slice::from_raw_parts(s.ptr, s.size as usize),
-                                b"dkc_settings_overlay_set",
-                            ) {
-                                return true;
-                            }
-                        }
-                    }
-                }
-                j += 1;
-            }
-        }
-        false
-    }
-
     /// Does the file's header table have a hard need that a provider of the search meets, that is usable and not up yet (the load brings it up)?
     unsafe fn hard_need_down(&self, f: *const u8, size: u32) -> bool {
         let file = core::slice::from_raw_parts(f, size as usize);
@@ -553,15 +492,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                                 let r = self.live_plan(k, table);
                                 if r != OK {
                                     return r;
-                                }
-                                // (the staged bytes are replaced by this look at the providers' files: `table` is not used after it)
-                                if self.live_brings_up_overlay(table) {
-                                    self.refusal.set(RefusalDetail::new(
-                                        RULE_BOOT_ONLY,
-                                        k as u8,
-                                        0,
-                                    ));
-                                    return E_BOOT_ONLY;
                                 }
                             }
                         }

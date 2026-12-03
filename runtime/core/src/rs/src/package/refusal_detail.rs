@@ -18,8 +18,6 @@ pub const RULE_POOL_SHORT: u8 = 5;
 pub const RULE_STORE_BUSY: u8 = 6;
 /// The file is refused by the rules of the core (owners, keys, capacity); `arg`: the status.
 pub const RULE_ADMISSION: u8 = 7;
-/// The load would bring up a service that belongs to the boot's set (the settings overlay).
-pub const RULE_BOOT_ONLY: u8 = 8;
 /// The file itself did not pass its checks; `arg`: the status.
 pub const RULE_FILE: u8 = 9;
 /// A service this package needs was refused when it was tried; `package`: that service.

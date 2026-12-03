@@ -1,9 +1,10 @@
 // Live changes of the modules on the device (no boot), as the Transfer page offers them: which action a row gets, and what its result says.
 // The change itself is `liveModules` (src/modules/dktransfer.ts), the function `wb transfer load|unload|reload` calls too.
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
-import { contractRefusal, E_CONTRACT, type RuntimeWords } from '@digi/dk-session';
+import { RUNTIME_SERVICE_NAMES, contractRefusal, E_CONTRACT, type RuntimeWords } from '@digi/dk-session';
 import type { LiveOp, ReloadOutcome, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { CardServiceRef } from '../modules/dktransfer.ts';
+import { refusalReason, type RefusalNames } from './refusal-text.ts';
 
 const E_IMPORT = -7;
 
@@ -20,8 +21,11 @@ export interface LiveResult {
   needsBoot?: boolean;
 }
 
-/** The sentence of a live Load that ended -73 or -45. */
-export const NEEDS_BOOT_TEXT = 'Needs a restart to load (a service starts at boot).';
+/** The sentences of a live Load that ended -73 or -45 when the runtime's log gave no detail (the debug module is not loaded): each says what its code means, not that a restart is the cure. */
+const MISSING_TEXT =
+  'Something the module needs is missing (a service that is not loaded, or what a service reads when it starts), and the runtime did not say which. Load the debug module for the exact one.';
+const BOOT_ONLY_TEXT =
+  'The module would start a service that only the boot can start, and the runtime did not say which.';
 
 /** The outcome lists of `liveModules` for one path. */
 export interface LiveOutcome {
@@ -68,7 +72,7 @@ const PLAIN = new Map<number, string>([
   [-44, 'The device is in safe mode: no module can load. Restart it.'],
   [-45, 'This module can only load at boot. Restart the device.'],
   [-48, 'The module was built for another runtime version.'],
-  [-73, 'A service the module needs is not loaded.'],
+  [-73, 'Something the module needs is missing.'],
   [-81, 'A service file was built for another runtime. Upload it again.'],
   [-82, 'A service does not fit this firmware (other version or patched).'],
   [-87, 'The DSP loader could not release the module. Restart the device.'],
@@ -105,14 +109,22 @@ export function liveResult(
   path: string,
   out: LiveOutcome,
   platformRequires: readonly string[] = [],
+  names: RefusalNames = { services: [] },
 ): LiveResult {
   const refused = out.refused.find((r) => r.path === path);
+  /** The reason of an outcome: the runtime's exact refusal when it logged one, else the plain sentence of the code. */
+  const reason = (r: ReloadOutcome): string => {
+    const requires = requiresOf(r, platformRequires);
+    const platform = r.result === E_IMPORT && requires.length > 0;
+    const exact = r.result === E_CONTRACT || platform ? undefined : refusalReason(r.refusal, path, names);
+    return exact ?? liveReason(r.result, r.words, requires);
+  };
   const boot = op === 'load' ? (refused ?? out.failed.find((r) => r.path === path)) : undefined;
   if (boot && (boot.result === -73 || boot.result === -45))
     return {
       op,
       kind: 'refused',
-      text: NEEDS_BOOT_TEXT,
+      text: refusalReason(boot.refusal, path, names) ?? (boot.result === -73 ? MISSING_TEXT : BOOT_ONLY_TEXT),
       detail: `Load: ${liveCode(boot.result)}`,
       needsBoot: true,
     };
@@ -120,7 +132,7 @@ export function liveResult(
     return {
       op,
       kind: 'refused',
-      text: `${liveReason(refused.result, refused.words, requiresOf(refused, platformRequires))} Nothing changed.`,
+      text: `${reason(refused)} Nothing changed.`,
       detail: `${LIVE_LABEL[op]} refused: ${liveCode(refused.result)}`,
     };
   const failed = out.failed.find((r) => r.path === path);
@@ -128,7 +140,7 @@ export function liveResult(
     return {
       op,
       kind: 'failed',
-      text: `${liveReason(failed.result, failed.words, requiresOf(failed, platformRequires))} The module is not loaded.`,
+      text: `${reason(failed)} The module is not loaded.`,
       detail: `${LIVE_LABEL[op]} failed: ${liveCode(failed.result)}`,
     };
   if (!out.done.includes(path)) return { op, kind: 'failed', text: `${LIVE_LABEL[op]} did not finish.` };
@@ -161,4 +173,15 @@ export function reconcileLiveResults(
     return res.op === 'load' ? !loaded : loaded;
   };
   return Object.fromEntries(Object.entries(results).filter(keep));
+}
+
+/** The service names a refusal's 16-bit hashes resolve against: the services the rows need (library and card), the `.dks` files on the card and the runtime's own. */
+export function refusalNamesOf(view: TransferView | undefined): RefusalNames {
+  const names = new Set<string>(RUNTIME_SERVICE_NAMES);
+  for (const r of [...(view?.modules ?? []), ...(view?.card_only ?? [])]) {
+    for (const sv of r.services ?? []) names.add(sv.stem);
+    for (const sv of r.card_services ?? []) names.add(sv.label);
+    if (r.path.endsWith('.dks')) names.add((r.path.split('/').pop() ?? r.path).slice(0, -4));
+  }
+  return { services: [...names] };
 }

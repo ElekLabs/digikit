@@ -44,7 +44,7 @@ own! {
     dkrt_scan = scan::dkrt_scan: fn(out: *mut DkrtScan, max: u32) -> i32;
     dkrt_scan_reads = scan::dkrt_scan_reads: fn() -> u32;
     dkrt_fit = scan::dkrt_fit: fn(entries: *const DkrtScan, n: u32, ticked: *const u8, out: *mut DkrtFitOut) -> i32;
-    dkrt_capacity = capacity::dkrt_capacity: fn(out: *mut DkrtCap, max: u32) -> u32;
+    dkrt_capacity = capacity::dkrt_capacity: fn(out: *mut DkrtPool, start: u32, max: u32) -> u32;
     dkrt_live = reload::dkrt_live: fn(op: u32, path: *const u8) -> i32;
     dkrt_live_state = reload::dkrt_live_state: fn(out: *mut DkrtLive);
 }

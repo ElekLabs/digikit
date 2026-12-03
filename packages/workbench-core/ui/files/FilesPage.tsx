@@ -32,7 +32,7 @@ import './files-page.css';
 export interface FilesPageProps {
   /** The store to read; default: sessionStoreOps(() => app.target.session()), which follows the selected target. */
   store?: StoreOps;
-  /** The built modules of the library for a device id (StoreFacts.device); default: app.loadLibrary. Errors only drop the library marks. */
+  /** The built modules, services and port files of the library for a device id (StoreFacts.device); default: app.loadLibraryFiles. Errors only drop the library marks. */
   library?: (device: string) => Promise<readonly { path: string; hash: string }[]>;
   /** Read again when this value changes (desktop: cardRefresh after a Transfer job). */
   refresh?: () => unknown;
@@ -65,7 +65,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
   const app = useTransferApp();
   const { target } = app.target;
   const store = props.store ?? sessionStoreOps(() => app.target.session());
-  const library = props.library ?? ((device: string) => app.loadLibrary(device));
+  const library = props.library ?? ((device: string) => app.loadLibraryFiles(device));
 
   const [snap, setSnap] = createSignal<StoreSnapshot>();
   const [busy, setBusy] = createSignal(false);

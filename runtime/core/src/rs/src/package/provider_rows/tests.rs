@@ -357,7 +357,6 @@ fn a_part_the_provider_did_not_adopt_is_skipped() {
         table.module_begin(3);
         assert_eq!(table.module_commit(3, &ctx), OK);
         table.tick(0);
-        assert_eq!(table.cap(1), None);
         assert!(table.dsp_clear(3));
     }
     assert_eq!(

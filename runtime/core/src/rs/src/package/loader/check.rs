@@ -5,6 +5,8 @@ use super::*;
 pub(super) struct Checked {
     pub(super) f: *const u8,
     pub(super) size: u32,
+    /// The content hash of the file as the store lists it (`Staged::hash`).
+    pub(super) hash: u32,
     pub(super) head: image::Head,
     pub(super) role: u32,
     /// The address of each import of the file (the runtime's table, or a provider's export).
@@ -31,6 +33,7 @@ impl Checked {
         Checked {
             f: core::ptr::null(),
             size: 0,
+            hash: 0,
             head: image::Head {
                 needs: 0,
                 image_off: 0,
@@ -131,6 +134,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let size = staged.size;
         c.f = f;
         c.size = size;
+        c.hash = staged.hash;
         self.last_name = [0; LOG_NAME];
         self.last_hash = 0;
 
@@ -327,7 +331,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             let (v, stride) = (c.job.voices, c.job.vstride as usize);
             let r = crate::package::collect::check_dsp_keys(
-                &c.keys,
+                c.keys.dsp_role_keys(&crate::package::handlers::services()),
                 c.job.nvoice as usize,
                 |i| rd32(v.add(stride * i)),
                 c.job.nfx as usize,

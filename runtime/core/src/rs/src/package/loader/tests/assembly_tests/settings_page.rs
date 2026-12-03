@@ -60,7 +60,7 @@ fn a_settings_page_module_links_the_component_over_existing_imports_and_needs_co
             dev.name
         );
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[], &[&SETTINGS_PAGE], &SERVICES);
+            let (mut l, plan) = planned(*dev, &image, &[&SETTINGS_PAGE], &SERVICES);
             let _run = boot_run(&mut l, &plan, &[&SETTINGS_PAGE], true);
             assert!(
                 imports_resolve(&mut l, &image, &file, "settings-page"),

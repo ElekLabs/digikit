@@ -7,6 +7,19 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::{cstr_len, iw};
 
+/// The pool of the send cells in the ledger (`send_slots` of this service's manifest): a send effect takes one unit while it holds a cell.
+const SEND_SLOTS: u32 = dkheader::name_hash("send_slots");
+
+/// Take the ledger unit of a send cell (the pool's limit is the device's send slots); false when the pool is spent.
+pub(super) fn claim_cell<C: CoreApi>(core: &C) -> bool {
+    core.pool_claim(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1) == dkrt_sdk::OK
+}
+
+/// Return the ledger unit of a send cell.
+pub(super) fn release_cell<C: CoreApi>(core: &C) {
+    core.pool_release(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1);
+}
+
 /// Effect row `k` (module record `owner - 1`, tab string `tab`) has been registered: read its route and amounts from the settings and, for a send effect within the limit, give it a
 /// cell of the send page. The route and the four amount words go to the DSP with the row (`dsp::fx_set_route`).
 pub unsafe fn apply<C: CoreApi>(core: &C, k: usize, owner: u8, tab: *const u8) {
@@ -63,7 +76,7 @@ unsafe fn apply_row<C: CoreApi>(core: &C, k: usize, owner: u8, tab: *const u8) {
     while c < cells && s.row[c] != 0 {
         c += 1;
     }
-    if want && c < cells {
+    if want && c < cells && claim_cell(core) {
         s.route[k] = 1;
         s.cell[k] = c as u8 + 1;
         s.row[c] = k as u8 + 1;
@@ -116,6 +129,7 @@ unsafe fn apply_row<C: CoreApi>(core: &C, k: usize, owner: u8, tab: *const u8) {
             s.cell[k] = 0;
             s.route[k] = 0;
             s.used -= 1;
+            release_cell(core);
         }
     }
     fxdsp::fx_set_route(core, k, s.route[k] as u32, s.dsp[k]);
@@ -137,6 +151,7 @@ unsafe fn release<C: CoreApi>(core: &C, inf: *const u32, k: usize) {
     s.cell[k] = 0;
     s.route[k] = 0;
     s.used -= 1;
+    release_cell(core);
     let mut t = 0;
     while t < TRACKS {
         s.shown[c][t] = -1;

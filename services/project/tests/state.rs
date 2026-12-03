@@ -1,13 +1,13 @@
 //! The owner's lifecycle over a `FakeCore`: the state is made in place from zero bytes, `start` opens the host and sets the settings overlay, `stop` takes it away, a failed
 //! `open` leaves the core untouched.
 use core::mem::MaybeUninit;
-use dkrt_abi::provider::Provider;
+use dkrt_abi::provider::{Provider, State};
 use dkrt_svc_project::engine::{HookRecord, Pending, ProjectService, StoreJob};
-use dkrt_svc_project::project::Project;
+use dkrt_svc_project::project::{Host, Project};
 use dkrt_test_support::FakeCore;
 
 mod host;
-use host::{TestHost, OPEN_FAILS, TABLE};
+use host::{TestHost, FIRMWARE_SLOT, LIVE_PHASE, OPEN_FAILS, SLOT_READABLE, TABLE};
 
 type Owner = Project<TestHost>;
 
@@ -71,4 +71,92 @@ fn a_failed_open_is_the_status_of_start_and_sets_no_overlay() {
     OPEN_FAILS.with(|f| f.set(0));
     assert_eq!(r, Err(-73));
     assert!(core.settings_overlay.get().is_null());
+}
+
+/// The first start of a live bring-up: `start_in`, then `import(None)` as the runtime calls them.
+fn first_start(core: &FakeCore, live: bool) -> (Box<MaybeUninit<Owner>>, Result<(), i32>) {
+    start_with(core, live, None)
+}
+
+/// `start_in`, then `import(from)`.
+fn start_with(
+    core: &FakeCore,
+    live: bool,
+    from: Option<&[u8]>,
+) -> (Box<MaybeUninit<Owner>>, Result<(), i32>) {
+    LIVE_PHASE.with(|s| s.set(live as u32));
+    let mut slot = Box::new(MaybeUninit::<Owner>::uninit());
+    Provider::start_in(core, &mut slot).expect("start");
+    // SAFETY: `start_in` made it
+    let owner = unsafe { slot.assume_init_mut() };
+    let r = State::import(owner, core, from);
+    LIVE_PHASE.with(|s| s.set(0));
+    (slot, r)
+}
+
+/// A start in a live job: the stock setter has run, so the service binds from the firmware's slot byte.
+#[test]
+fn a_live_start_binds_the_project_that_is_current_from_the_slot_byte() {
+    let core = FakeCore::new();
+    FIRMWARE_SLOT.with(|s| s.set(Some(3)));
+    let (mut slot, r) = first_start(&core, true);
+    FIRMWARE_SLOT.with(|s| s.set(None));
+    r.expect("start");
+    // SAFETY: made by `first_start`
+    let owner = unsafe { slot.assume_init_mut() };
+    FIRMWARE_SLOT.with(|s| s.set(Some(3)));
+    let job = owner.host().job();
+    for _ in 0..6 {
+        owner.tick(&HookRecord::default(), job);
+    }
+    FIRMWARE_SLOT.with(|s| s.set(None));
+    assert_eq!(owner.engine().slot(), 3, "bound with no setter call");
+}
+
+/// Where the port does not resolve the slot byte a live first start would run unbound, so its start fails (the loader reports a start failure).
+#[test]
+fn a_live_start_without_a_readable_slot_refuses_its_own_start() {
+    let core = FakeCore::new();
+    SLOT_READABLE.with(|s| s.set(false));
+    let (_slot, r) = first_start(&core, true);
+    SLOT_READABLE.with(|s| s.set(true));
+    assert_eq!(r, Err(dkrt_sdk::E_MISSING));
+}
+
+/// A start at the boot needs no read: the setter names the project later.
+#[test]
+fn a_boot_start_does_not_need_the_slot_byte() {
+    let core = FakeCore::new();
+    SLOT_READABLE.with(|s| s.set(false));
+    let (_slot, r) = first_start(&core, false);
+    SLOT_READABLE.with(|s| s.set(true));
+    r.expect("start");
+    assert_eq!(core.settings_overlay.get(), &TABLE as *const _);
+}
+
+/// A carry that the checks refuse during a live job is a start with none: the project is bound from the slot byte, as the setter will not run for it.
+#[test]
+fn a_refused_carry_in_a_live_job_binds_from_the_slot_byte() {
+    let core = FakeCore::new();
+    FIRMWARE_SLOT.with(|s| s.set(Some(3)));
+    let (mut slot, r) = start_with(&core, true, Some(&[1, 2, 3]));
+    r.expect("start");
+    // SAFETY: made by `start_with`
+    let owner = unsafe { slot.assume_init_mut() };
+    let job = owner.host().job();
+    for _ in 0..6 {
+        owner.tick(&HookRecord::default(), job);
+    }
+    FIRMWARE_SLOT.with(|s| s.set(None));
+    assert_eq!(owner.engine().slot(), 3);
+}
+
+/// The same refused carry with an unreadable slot byte fails the start, like a first one.
+#[test]
+fn a_refused_carry_in_a_live_job_without_a_readable_slot_refuses_its_own_start() {
+    let core = FakeCore::new();
+    SLOT_READABLE.with(|s| s.set(false));
+    let (_slot, r) = start_with(&core, true, Some(&[1, 2, 3]));
+    SLOT_READABLE.with(|s| s.set(true));
+    assert_eq!(r, Err(dkrt_sdk::E_MISSING));
 }

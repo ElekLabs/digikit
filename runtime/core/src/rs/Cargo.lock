@@ -3,6 +3,19 @@
 version = 4
 
 [[package]]
+name = "dk-service-declarations"
+version = "0.1.0"
+dependencies = [
+ "dkrt-fixture-local-count-dks",
+ "dkrt-svc-fx-dks",
+ "dkrt-svc-lfo-dks",
+ "dkrt-svc-machines-dks",
+ "dkrt-svc-project-dks",
+ "dkrt-svc-samples-dks",
+ "dkrt-svc-shortcuts-dks",
+]
+
+[[package]]
 name = "dkfw"
 version = "0.1.0"
 
@@ -14,6 +27,7 @@ version = "0.1.0"
 name = "dkrt"
 version = "0.1.0"
 dependencies = [
+ "dk-service-declarations",
  "dkfw",
  "dkheader",
  "dkrt-abi",
@@ -30,11 +44,8 @@ dependencies = [
  "dkrt-svc-lfo-dks",
  "dkrt-svc-machines",
  "dkrt-svc-machines-dks",
- "dkrt-svc-project-dks",
  "dkrt-svc-rows",
  "dkrt-svc-rt",
- "dkrt-svc-samples-dks",
- "dkrt-svc-shortcuts-dks",
  "dkrt-tables",
  "dkrt-test-support",
  "serde_json",
@@ -55,6 +66,23 @@ version = "0.1.0"
 dependencies = [
  "dkheader",
  "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-fixture-local-count"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-fixture-local-count-dks"
+version = "0.1.0"
+dependencies = [
+ "dkrt-fixture-local-count",
+ "dkrt-sdk",
+ "dkrt-svc-rt",
 ]
 
 [[package]]

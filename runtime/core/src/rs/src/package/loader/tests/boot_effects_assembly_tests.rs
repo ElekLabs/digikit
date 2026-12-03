@@ -110,7 +110,13 @@ impl Phases {
                     })
                     .find(|stem| dkheader::name_hash(stem) == hash)
                     .unwrap_or_else(|| std::format!("{hash:#010x}"));
-            g.line(std::format!("  {} kinds {:?}", name, provider.kinds()))
+            // the record lengths: the generic flag is how the service's kind pair says a kind is generic, not a length
+            let kinds: Vec<(u32, u32)> = provider
+                .kinds()
+                .iter()
+                .map(|&(kind, len)| (kind, len & !dkrt_sdk::records::KIND_FLAGS))
+                .collect();
+            g.line(std::format!("  {} kinds {:?}", name, kinds))
         }
         g.line("arena blocks");
         for (addr, mem) in &l.m.live {
@@ -357,7 +363,7 @@ fn device_run(dev: Dev) -> Golden {
     let mut phases = Phases::new();
     unsafe {
         let selection = [&SINE, &FX_GAIN, &LFO_SHAPE, &LOCAL_PING_USER, &ENTRY_DEMO];
-        let (mut l, plan) = planned(dev, &image, &[], &selection, &services);
+        let (mut l, plan) = planned(dev, &image, &selection, &services);
         // the host runs no DSP and no module code: the DSP parts of the machine and the effect are left out, and their `init` declares nothing (what the load of a real machine and
         // effect declares needs the DSP rows and the registry of the image, which the host does not model: RC2s-0b)
         for (k, m) in [(0, &SINE), (1, &FX_GAIN)] {
@@ -448,7 +454,7 @@ fn device_errors_run(dev: Dev) -> Golden {
     let mut phases = Phases::new();
     unsafe {
         let selection = [&LFO_SHAPE, &LOCAL_PING_USER, &ENTRY_DEMO];
-        let (mut l, plan) = planned(dev, &image, &[], &selection, &services);
+        let (mut l, plan) = planned(dev, &image, &selection, &services);
         let _dsp = dsp_env(dev, &l, &plan);
         let leaves = ["lfo-shape", "local-ping-user", "entry-demo"];
         // the files of the card: one module and one service are damaged (a torn write: the first byte), so the loader finds no table for the module and no provider for the other

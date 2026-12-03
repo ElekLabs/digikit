@@ -235,8 +235,14 @@ fn the_services_are_handed_the_keys_of_admitted_modules_only() {
         a
     };
     let sel = settle_ctx(&accepted, &tables, &lens, 2);
-    assert_eq!((sel.count, sel.nkeys[0], sel.nkeys[1]), (2, 2, 0));
-    assert_eq!(sel.keys[0][..2], keys);
+    assert_eq!(sel.count, 2);
+    assert_eq!(
+        sel.keys_of(0, dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE),
+        &keys
+    );
+    assert!(sel
+        .keys_of(1, dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE)
+        .is_empty());
 }
 
 #[test]

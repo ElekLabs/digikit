@@ -686,8 +686,21 @@ mod tests {
             "a hard need on the machines service"
         );
         let n = crate::dkm::needs(&f).unwrap();
-        assert_eq!((n.machine_rows, n.param_rows, n.page_rows), (1, 4, 1));
-        assert_eq!(n.voice_rows, 1);
+        let claimed = |pool: (u32, u32)| {
+            n.claims()
+                .iter()
+                .find(|c| (c.owner, c.resource) == pool)
+                .map_or(0, |c| c.count)
+        };
+        assert_eq!(
+            (
+                claimed(dkheader::POOL_MACHINE_ROWS),
+                claimed(dkheader::POOL_PARAM_ROWS),
+                claimed(dkheader::POOL_PAGE_ROWS)
+            ),
+            (1, 4, 1)
+        );
+        assert_eq!(claimed(dkheader::POOL_VOICE_ROWS), 1);
         crate::dkm::Dkm::parse(&f).unwrap();
         // a table that is not a keys table is refused
         assert!(crate::dkm::pack_keys(None, &[1, 2, 3], &s.dsp, &o).is_err());

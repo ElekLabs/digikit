@@ -1,15 +1,11 @@
-//! The fit rule: does a module, from the needs inferred from its `.dkm` (`dkheader`), fit the capacity of the device (docs/plans/what-fits.md)?
+//! The fit rule: does a module, from the needs inferred from its `.dkm` (`dkheader`), fit the pools of the device (docs/plans/extensibility.md sections 4 and 6)?
 //!
-//! The runtime's CAPACITY entries (`dkrt_capacity`) give limit, used and largest free piece per resource; `dkheader::needs_of` (docs/design/digikit-dkm.md,
-//! "Needs are inferred from the contents") gives what a load takes. `fits_now` compares them and names the first short resource; `take` takes a module's needs out of a capacity,
-//! so a set is checked by loading its modules in turn (the sum rule: fragmentation is not modelled, so it is conservative). The rule exists only here:
-//! the web app uses it through patchkit.wasm and the device tools through `patchkit fit` (packages/patchkit/src/fit.rs).
-//! `runtime/core/vectors/fit-vectors.json` holds its test vectors.
-//!
-//! DSP load is not a sum: every voice may run any selected machine, so the largest per-voice cost counts for all voices, and the effects add up. The rule is
-//! [`check_selection`]: `max(machine costs) * voices + sum(effect costs) <= headroom` (instructions per block; docs/plans/sdk.md section 9). A capacity carries it
-//! as `CAPK_DSP_COST` (limit: the headroom, used: the load so far, largest: the largest per-voice cost so far) and `CAPK_DSP_VOICES` (limit: the voices), so
-//! the planner, the menu and the host tools check a selection in the same way with the same integers.
+//! The runtime's CAPACITY pools (`dkrt_capacity`: owner, name, limit, used, largest) say what each pool has; a [`Shape`] says how a pool adds up (a sum, or the largest claim counted
+//! for every unit of a scale: the DSP voices) and which pool it draws from (`core.dsp_cost`), as the ledger or the generated catalogue knows it. `dkheader::needs_of` gives what a
+//! load takes: memory (`MemoryFit`: the file against the staging buffer, the arena blocks, the DSP range and its alignment, which a count cannot express) and its claims on pools
+//! (its `USES`, and the voice and effect rows of its DSP section). [`fits_now`] compares them and names the first short pool; [`take`] takes a module's needs out of the pools, so
+//! a set is checked by loading its modules in turn (the sum rule: fragmentation is not modelled, so it is conservative). The rule exists only here: the web app uses it
+//! through patchkit.wasm and the device tools through `patchkit fit` (packages/patchkit/src/fit.rs).
 //!
 //! The runtime's module set is fixed per session, so the menu checks a selection against the limits with the other ticked modules taken out
 //! (the next boot loads them into an empty runtime), and a host checks against CAPACITY as the device reports it.
@@ -17,33 +13,157 @@
 
 pub mod ledger;
 
-use dkrt_sdk::proto::*;
-use dkrt_sdk::{DkrtCap, DkrtFitOut, DkrtScan, SCAN_COMPAT, SCAN_MAX, SCAN_NEEDS};
+use dkrt_sdk::proto::{
+    CORE_POOLS, CORE_POOL_ARENA, CORE_POOL_DSP_AREA, CORE_POOL_DSP_COST, CORE_POOL_MODULES,
+    CORE_POOL_SELECTION, CORE_POOL_STAGE,
+};
+use dkrt_sdk::{
+    DkrtClaim, DkrtFitOut, DkrtPool, DkrtScan, SCAN_CLAIMS, SCAN_COMPAT, SCAN_MAX, SCAN_NEEDS,
+};
 
 pub use dkheader::{Needs, ARENA_HDR};
 
-/// The first short resource: its CAPACITY kind (`CAPK_*`), what the module needs and what is free (bytes, or a count).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Short {
-    pub kind: u8,
-    pub need: u32,
-    pub free: u32,
+/// The owner hash of the core pools.
+const CORE: u32 = dkheader::name_hash("core");
+
+/// The name hash of the core pool at `CORE_POOLS[i]`.
+const fn core(i: usize) -> u32 {
+    CORE_POOLS[i].0
 }
 
-/// The order the first short resource is looked for in: the loader's own order of refusals, with the slots first.
-const ORDER: [u8; 11] = [
-    CAPK_STAGE,
-    CAPK_MODULES,
-    CAPK_SELECTION,
-    CAPK_DSP_AREA,
-    CAPK_ARENA,
-    CAPK_VOICE_ROWS,
-    CAPK_MACHINE_ROWS,
-    CAPK_PARAM_ROWS,
-    CAPK_PAGE_ROWS,
-    CAPK_FX_SLOTS,
-    CAPK_DSP_COST,
-];
+/// How a pool adds up and what it draws from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shape {
+    /// 0: the pool is the sum of its claims. Else the largest claim counts for each of `scale` units (the DSP voices): the pool's value is `largest * scale`.
+    pub scale: u32,
+    /// The pool whose value this one adds to (`core.dsp_cost`), as owner and name hashes; name 0: none.
+    pub parent_owner: u32,
+    pub parent_name: u32,
+}
+
+/// A pool as the fit holds it: the CAPACITY figures and the shape.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pool {
+    pub row: DkrtPool,
+    pub shape: Shape,
+}
+
+/// The first short pool: who it is, what the module needs and what is free (bytes, or a count), and the pool's menu label for the texts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Short {
+    pub owner: u32,
+    pub name: u32,
+    pub need: u32,
+    pub free: u32,
+    pub label: [u8; 4],
+}
+
+impl Short {
+    /// Whether this is the core pool `i` of `CORE_POOLS`.
+    pub fn is_core(&self, i: usize) -> bool {
+        self.owner == CORE && self.name == core(i)
+    }
+}
+
+/// The index of the pool (`owner`, `name`) in `pools`. A claim on the rows of a shared platform table names the table: its pool is `core.table.<name>`.
+fn find(pools: &[Pool], owner: u32, name: u32) -> Option<usize> {
+    let (owner, name) = if owner == dkheader::TABLE_ROWS_OWNER {
+        (CORE, name ^ dkheader::TABLE_ROWS_OWNER)
+    } else {
+        (owner, name)
+    };
+    pools
+        .iter()
+        .position(|p| p.row.owner == owner && p.row.name == name)
+}
+
+fn core_at(pools: &[Pool], i: usize) -> Option<usize> {
+    find(pools, CORE, core(i))
+}
+
+fn free(r: &DkrtPool) -> u32 {
+    r.limit.saturating_sub(r.used)
+}
+
+fn short(p: &Pool, need: u32, room: u32) -> Short {
+    Short {
+        owner: p.row.owner,
+        name: p.row.name,
+        need,
+        free: room,
+        label: p.row.label,
+    }
+}
+
+/// What a claim of `units` on pool `i` adds to it and to the pools it draws from: (the pool's new value, its new largest claim). A `Sum` pool adds `units` and its largest
+/// piece is what is left; a `Max` pool is `largest * scale`.
+fn after(pools: &[Pool], i: usize, units: u32) -> (u32, u32) {
+    let p = &pools[i];
+    if p.shape.scale == 0 {
+        (
+            p.row.used.saturating_add(units),
+            p.row.largest.saturating_sub(units),
+        )
+    } else {
+        let top = if units > p.row.largest {
+            units
+        } else {
+            p.row.largest
+        };
+        (top.saturating_mul(p.shape.scale), top)
+    }
+}
+
+/// The pool a pool draws from, when it is in `pools`.
+fn parent(pools: &[Pool], i: usize) -> Option<usize> {
+    let s = pools[i].shape;
+    if s.parent_name == 0 {
+        None
+    } else {
+        find(pools, s.parent_owner, s.parent_name)
+    }
+}
+
+/// None when a claim of `units` on the pool (`owner`, `name`) fits it and the pools it draws from, else the first short pool. A pool the capacity lacks is not judged.
+fn claim_fits(pools: &[Pool], owner: u32, name: u32, units: u32) -> Option<Short> {
+    let i = find(pools, owner, name)?;
+    let (value, _) = after(pools, i, units);
+    let added = value.saturating_sub(pools[i].row.used);
+    if value > pools[i].row.limit {
+        return Some(short(&pools[i], added, free(&pools[i].row)));
+    }
+    let mut at = parent(pools, i);
+    let mut depth = 0;
+    while let Some(j) = at {
+        if added > free(&pools[j].row) {
+            return Some(short(&pools[j], added, free(&pools[j].row)));
+        }
+        at = parent(pools, j);
+        depth += 1;
+        if depth == 4 {
+            break;
+        }
+    }
+    None
+}
+
+/// Takes `units` into pool `i` and into the pools it draws from.
+fn claim_take(pools: &mut [Pool], i: usize, units: u32) {
+    let (value, largest) = after(pools, i, units);
+    let added = value.saturating_sub(pools[i].row.used);
+    pools[i].row.used = value;
+    pools[i].row.largest = largest;
+    let mut at = parent(pools, i);
+    let mut depth = 0;
+    while let Some(j) = at {
+        pools[j].row.used = pools[j].row.used.saturating_add(added);
+        at = parent(pools, j);
+        depth += 1;
+        if depth == 4 {
+            break;
+        }
+    }
+}
 
 /// What a selection takes of the DSP block, in instructions per block, and whether it fits the headroom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,154 +200,134 @@ pub fn check_selection(voices: u32, headroom: u32, machines: &[u32], fx: &[u32])
     }
 }
 
-/// The DSP state of `caps`: (voices, headroom, used, largest). None when the capacity has no DSP load entry or no voices (an older runtime: not judged).
-fn dsp_state(caps: &[DkrtCap]) -> Option<(u32, u32, u32, u32)> {
-    let c = cap(caps, CAPK_DSP_COST)?;
-    let v = cap(caps, CAPK_DSP_VOICES)?;
-    Some((v.limit, c.limit, c.used, c.largest))
-}
-
-/// The load once a module with these costs is taken: (load, largest per-voice cost). The effects are what `used` holds beyond `largest * voices`.
-fn dsp_after(voices: u32, used: u32, largest: u32, voice: u32, fx: u32) -> (u32, u32) {
-    let fx_sum = used.saturating_sub(largest.saturating_mul(voices));
-    let top = if voice > largest { voice } else { largest };
-    (dsp_own(voices, top, fx_sum.saturating_add(fx)), top)
-}
-
-/// The entry of `kind`; None when the capacity has none (an older runtime without that kind): it is not judged.
-fn cap(caps: &[DkrtCap], kind: u8) -> Option<DkrtCap> {
-    for c in caps {
-        if c.kind == kind as u32 {
-            return Some(*c);
+/// None when the module fits `pools`, else the first short pool: the memory first (the loader's own order of refusals: the staging buffer, the module records, the selection, the DSP area,
+/// the arena), then its claims in the order its header lists them. An `if` chain, not a `match`: dense arms become a PC-relative jump table, which is not ColdFire code.
+pub fn fits_now(n: &Needs, pools: &[Pool]) -> Option<Short> {
+    if let Some(i) = core_at(pools, CORE_POOL_STAGE) {
+        if n.file_size > pools[i].row.largest {
+            return Some(short(&pools[i], n.file_size, pools[i].row.largest));
         }
     }
-    None
-}
-
-fn free(c: &DkrtCap) -> u32 {
-    c.limit.saturating_sub(c.used)
-}
-
-/// None when the module fits `caps`, else the first short resource.
-pub fn fits_now(n: &Needs, caps: &[DkrtCap]) -> Option<Short> {
-    for kind in ORDER {
-        let Some(c) = cap(caps, kind) else {
-            continue;
-        };
-        // an `if` chain, not a `match`: dense arms become a PC-relative jump table, which is not ColdFire code
-        let (need, room) = if kind == CAPK_STAGE {
-            (n.file_size, c.largest)
-        } else if kind == CAPK_MODULES || kind == CAPK_SELECTION {
-            (1, free(&c))
-        } else if kind == CAPK_DSP_AREA {
-            (n.dsp_need(), free(&c).min(c.largest))
-        } else if kind == CAPK_ARENA {
-            // the module's block and the block of its DSP image are in the arena together until the transfer ends
-            let total = n.arena.saturating_add(n.arena_xfer);
-            if total > free(&c) {
-                return Some(Short {
-                    kind,
-                    need: total,
-                    free: free(&c),
-                });
+    for k in [CORE_POOL_MODULES, CORE_POOL_SELECTION] {
+        if let Some(i) = core_at(pools, k) {
+            if 1 > free(&pools[i].row) {
+                return Some(short(&pools[i], 1, free(&pools[i].row)));
             }
-            (n.arena.max(n.arena_xfer), c.largest + ARENA_HDR)
-        } else if kind == CAPK_VOICE_ROWS {
-            (n.voice_rows, free(&c))
-        } else if kind == CAPK_MACHINE_ROWS {
-            (n.machine_rows, free(&c))
-        } else if kind == CAPK_PARAM_ROWS {
-            (n.param_rows, free(&c))
-        } else if kind == CAPK_PAGE_ROWS {
-            (n.page_rows, free(&c))
-        } else if kind == CAPK_FX_SLOTS {
-            (n.fx_slots, free(&c))
-        } else {
-            // the DSP load: what this module adds, against what the headroom has left
-            let Some((voices, headroom, used, largest)) = dsp_state(caps) else {
-                continue;
-            };
-            let (load, _) = dsp_after(voices, used, largest, n.dsp_cost_voice, n.dsp_cost_fx);
-            (load.saturating_sub(used), headroom.saturating_sub(used))
-        };
-        if need > room {
-            return Some(Short {
-                kind,
-                need,
-                free: room,
-            });
+        }
+    }
+    if let Some(i) = core_at(pools, CORE_POOL_DSP_AREA) {
+        let room = free(&pools[i].row).min(pools[i].row.largest);
+        if n.dsp_need() > room {
+            return Some(short(&pools[i], n.dsp_need(), room));
+        }
+    }
+    if let Some(i) = core_at(pools, CORE_POOL_ARENA) {
+        let r = &pools[i].row;
+        // the module's block and the block of its DSP image are in the arena together until the transfer ends
+        let total = n.arena.saturating_add(n.arena_xfer);
+        if total > free(r) {
+            return Some(short(&pools[i], total, free(r)));
+        }
+        let room = r.largest + ARENA_HDR;
+        if n.arena.max(n.arena_xfer) > room {
+            return Some(short(&pools[i], n.arena.max(n.arena_xfer), room));
+        }
+    }
+    for c in n.claims() {
+        if let Some(s) = claim_fits(pools, c.owner, c.resource, c.count) {
+            return Some(s);
         }
     }
     None
 }
 
-/// Make `caps` the capacity of a runtime that has loaded nothing: every resource unused and its whole limit free, as the next boot sees it (the
-/// module set is fixed per session). The arena starts one block header short of its limit and the DSP area 8 bytes short (its first range starts at
-/// an offset that is not 8-aligned); the staging buffer is not a resource that a load uses up.
-pub fn empty(caps: &mut [DkrtCap]) {
-    for c in caps.iter_mut() {
-        if c.kind == CAPK_STAGE as u32 {
+/// Make `pools` the pools of a runtime that has loaded nothing as far as the modules of a set go: the core pools unused and their whole limit free, as the next boot sees
+/// them (the module set is fixed per session). The arena starts one block header short of its limit and the DSP area 8 bytes short (its first range starts at an offset that is not
+/// 8-aligned); the staging buffer is not a pool that a load uses up. The pools the modules claim are emptied by [`empty_claimed`].
+pub fn empty(pools: &mut [Pool]) {
+    for k in [
+        CORE_POOL_MODULES,
+        CORE_POOL_SELECTION,
+        CORE_POOL_ARENA,
+        CORE_POOL_DSP_AREA,
+        CORE_POOL_DSP_COST,
+    ] {
+        let Some(i) = core_at(pools, k) else {
             continue;
-        }
-        c.used = 0;
-        c.largest = if c.kind == CAPK_DSP_COST as u32 {
+        };
+        let r = &mut pools[i].row;
+        r.used = 0;
+        r.largest = if k == CORE_POOL_DSP_COST {
             0
-        } else if c.kind == CAPK_ARENA as u32 {
-            c.limit.saturating_sub(ARENA_HDR)
-        } else if c.kind == CAPK_DSP_AREA as u32 {
-            c.limit.saturating_sub(dkheader::DSP_SLACK)
+        } else if k == CORE_POOL_ARENA {
+            r.limit.saturating_sub(ARENA_HDR)
+        } else if k == CORE_POOL_DSP_AREA {
+            r.limit.saturating_sub(dkheader::DSP_SLACK)
         } else {
-            c.limit
+            r.limit
         };
     }
 }
 
-/// Take the module's needs out of `caps` (what is left once it is loaded). An entry the capacity lacks is ignored.
-pub fn take(n: &Needs, caps: &mut [DkrtCap]) {
-    let mut use_ = |kind: u8, amount: u32| {
-        for c in caps.iter_mut() {
-            if c.kind == kind as u32 {
-                c.used = c.used.saturating_add(amount);
-                c.largest = c.largest.saturating_sub(amount);
+/// Empties the pools that `n` claims: they hold the claims of the modules that are loaded now, which the next boot makes again. The value the pool contributed leaves the pools
+/// it draws from. Call it for every module of the set before the first [`fits_now`].
+pub fn empty_claimed(pools: &mut [Pool], n: &Needs) {
+    for c in n.claims() {
+        let Some(i) = find(pools, c.owner, c.resource) else {
+            continue;
+        };
+        let gone = pools[i].row.used;
+        let mut at = parent(pools, i);
+        let mut depth = 0;
+        while let Some(j) = at {
+            pools[j].row.used = pools[j].row.used.saturating_sub(gone);
+            at = parent(pools, j);
+            depth += 1;
+            if depth == 4 {
+                break;
             }
+        }
+        let p = &mut pools[i];
+        p.row.used = 0;
+        p.row.largest = if p.shape.scale == 0 { p.row.limit } else { 0 };
+    }
+}
+
+/// Take the module's needs out of `pools` (what is left once it is loaded). A pool the capacity lacks is ignored.
+pub fn take(n: &Needs, pools: &mut [Pool]) {
+    let mut use_ = |k: usize, amount: u32| {
+        if let Some(i) = core_at(pools, k) {
+            let r = &mut pools[i].row;
+            r.used = r.used.saturating_add(amount);
+            r.largest = r.largest.saturating_sub(amount);
         }
     };
-    use_(CAPK_MODULES, 1);
-    use_(CAPK_SELECTION, 1);
-    use_(CAPK_ARENA, n.arena.saturating_add(n.arena_xfer));
-    use_(CAPK_DSP_AREA, n.dsp_need());
-    use_(CAPK_VOICE_ROWS, n.voice_rows);
-    use_(CAPK_MACHINE_ROWS, n.machine_rows);
-    use_(CAPK_PARAM_ROWS, n.param_rows);
-    use_(CAPK_PAGE_ROWS, n.page_rows);
-    use_(CAPK_FX_SLOTS, n.fx_slots);
-    // the DSP load: `largest` is the state of the per-voice maximum, `used` the whole load
-    if let Some((voices, _, used, largest)) = dsp_state(caps) {
-        let (load, top) = dsp_after(voices, used, largest, n.dsp_cost_voice, n.dsp_cost_fx);
-        for c in caps.iter_mut() {
-            if c.kind == CAPK_DSP_COST as u32 {
-                c.used = load;
-                c.largest = top;
-            }
+    use_(CORE_POOL_MODULES, 1);
+    use_(CORE_POOL_SELECTION, 1);
+    use_(CORE_POOL_ARENA, n.arena.saturating_add(n.arena_xfer));
+    use_(CORE_POOL_DSP_AREA, n.dsp_need());
+    for c in n.claims() {
+        if let Some(i) = find(pools, c.owner, c.resource) {
+            claim_take(pools, i, c.count);
         }
     }
 }
 
-/// Load the modules of a set in order: None when all fit, else the index of the first that does not and what it is short of. `caps` is left as
-/// the capacity after the modules that fit.
-pub fn fits_set(set: &[Needs], caps: &mut [DkrtCap]) -> Option<(usize, Short)> {
+/// Load the modules of a set in order: None when all fit, else the index of the first that does not and what it is short of. `pools` is left as
+/// the pools after the modules that fit.
+pub fn fits_set(set: &[Needs], pools: &mut [Pool]) -> Option<(usize, Short)> {
     for (i, n) in set.iter().enumerate() {
-        if let Some(s) = fits_now(n, caps) {
+        if let Some(s) = fits_now(n, pools) {
             return Some((i, s));
         }
-        take(n, caps);
+        take(n, pools);
     }
     None
 }
 
-/// The resources the load line shows, in this order, with the label the device shows: the two a user can act on (DSP memory, CPU memory).
+/// The pools the load line shows, in this order, with the label the device shows: the two a user can act on (DSP memory, CPU memory).
 /// The module records, the row tables, the staging buffer, the selection paths, the voice rows and the effect slots are not shown.
-const LINE: [(u8, &[u8]); 2] = [(CAPK_DSP_AREA, b"DSP"), (CAPK_ARENA, b"CPU")];
+const LINE: [(usize, &[u8]); 2] = [(CORE_POOL_DSP_AREA, b"DSP"), (CORE_POOL_ARENA, b"CPU")];
 /// The longest load line: two labels of three letters, two percents of four characters and a space between.
 pub const LINE_MAX: usize = 17;
 
@@ -241,9 +341,9 @@ fn percent(used: u32, limit: u32) -> u32 {
 }
 
 /// The load line of a selection (the MODULES page, above APPLY & RESTART): `DSP 52% CPU 1%`, always the DSP memory and then the CPU memory of
-/// `caps`, which is the capacity once the ticked modules are taken out of an empty one (`empty`, `take`). A resource the capacity lacks or that has
+/// `pools`, which are the pools once the ticked modules are taken out of an empty set (`empty`, `take`). A pool the capacity lacks or that has
 /// no limit is left out. Writes into `out` and returns the length (0 when the capacity has neither).
-pub fn load_line(caps: &[DkrtCap], out: &mut [u8; LINE_MAX]) -> usize {
+pub fn load_line(pools: &[Pool], out: &mut [u8; LINE_MAX]) -> usize {
     let mut n = 0;
     let mut put = |bytes: &[u8]| {
         for &b in bytes {
@@ -252,10 +352,11 @@ pub fn load_line(caps: &[DkrtCap], out: &mut [u8; LINE_MAX]) -> usize {
         }
     };
     let mut first = true;
-    for &(kind, label) in LINE.iter() {
-        let Some(c) = cap(caps, kind) else {
+    for &(k, label) in LINE.iter() {
+        let Some(i) = core_at(pools, k) else {
             continue;
         };
+        let c = &pools[i].row;
         if c.limit == 0 {
             continue;
         }
@@ -281,38 +382,41 @@ pub fn load_line(caps: &[DkrtCap], out: &mut [u8; LINE_MAX]) -> usize {
 
 // ---- the verdict of a scanned list (`dkrt_fit`) and its texts ---------------------------------------------------------------
 
-/// The needs a `DkrtScan` entry carries (valid when `SCAN_NEEDS` is set).
+/// The needs a `DkrtScan` entry carries (valid when `SCAN_NEEDS` is set): the memory and the claims.
 pub fn scan_needs(e: &DkrtScan) -> Needs {
-    Needs {
-        file_size: e.need_file_size,
-        arena: e.need_arena,
-        arena_xfer: e.need_arena_xfer,
-        dsp_area: e.need_dsp_area,
-        dsp_align: e.need_dsp_align,
-        machine_rows: e.need_machine_rows,
-        voice_rows: e.need_voice_rows,
-        param_rows: e.need_param_rows,
-        page_rows: e.need_page_rows,
-        fx_slots: e.need_fx_slots,
-        dsp_cost_voice: e.need_dsp_cost_voice,
-        dsp_cost_fx: e.need_dsp_cost_fx,
+    let mut n = Needs::default();
+    n.file_size = e.need_file_size;
+    n.arena = e.need_arena;
+    n.arena_xfer = e.need_arena_xfer;
+    n.dsp_area = e.need_dsp_area;
+    n.dsp_align = e.need_dsp_align;
+    let k = (e.claims_n as usize).min(SCAN_CLAIMS);
+    for c in &e.claims[..k] {
+        // the entry was filled from a `Needs`, so it holds at most as many claims as a `Needs` does
+        let _ = n.claim(c.owner, c.name, c.units);
     }
+    n
 }
 
-/// Put `n` into the `need_*` fields of `e` and set `SCAN_NEEDS`.
+/// Put `n` into the `need_*` fields and the claims of `e` and set `SCAN_NEEDS`.
 pub fn set_scan_needs(e: &mut DkrtScan, n: &Needs) {
     e.need_file_size = n.file_size;
     e.need_arena = n.arena;
     e.need_arena_xfer = n.arena_xfer;
     e.need_dsp_area = n.dsp_area;
     e.need_dsp_align = n.dsp_align;
-    e.need_machine_rows = n.machine_rows;
-    e.need_voice_rows = n.voice_rows;
-    e.need_param_rows = n.param_rows;
-    e.need_page_rows = n.page_rows;
-    e.need_fx_slots = n.fx_slots;
-    e.need_dsp_cost_voice = n.dsp_cost_voice;
-    e.need_dsp_cost_fx = n.dsp_cost_fx;
+    let mut k = 0;
+    for c in n.claims() {
+        if k < SCAN_CLAIMS {
+            e.claims[k] = DkrtClaim {
+                owner: c.owner,
+                name: c.resource,
+                units: c.count,
+            };
+            k += 1;
+        }
+    }
+    e.claims_n = k as u32;
     e.flags |= SCAN_NEEDS;
 }
 
@@ -364,11 +468,32 @@ pub fn size_k(out: &mut [u8], n: u32) {
     }
 }
 
-/// The names of the CAPACITY kinds a fit can be short of, by kind number (0 and the kinds that cannot be short: empty).
-const SHORT_NAME: [&str; 17] = [
-    "", "MODULES", "SELECTED", "CPU", "FILE", "DSP", "MACHINES", "VOICES", "PARAMS", "PAGES", "FX",
-    "", "", "", "", "DSP LOAD", "",
-];
+/// The text a short pool is named by: the core pools by what a person calls them, any other by the 4 characters of its label (`POOL` when it has none).
+fn short_name(out: &mut Out, s: &Short) {
+    let named: [(usize, &[u8]); 6] = [
+        (CORE_POOL_MODULES, b"MODULES"),
+        (CORE_POOL_SELECTION, b"SELECTED"),
+        (CORE_POOL_ARENA, b"CPU"),
+        (CORE_POOL_STAGE, b"FILE"),
+        (CORE_POOL_DSP_AREA, b"DSP"),
+        (CORE_POOL_DSP_COST, b"DSP LOAD"),
+    ];
+    for (i, t) in named {
+        if s.is_core(i) {
+            out.s(t);
+            return;
+        }
+    }
+    if s.label == [0; 4] {
+        out.s(b"POOL");
+    } else {
+        let mut end = 4;
+        while end > 0 && s.label[end - 1] == b' ' {
+            end -= 1;
+        }
+        out.s(&s.label[..end]);
+    }
+}
 
 /// What is short, in K for bytes and as numbers for rows and slots (the need rounded up, what is free rounded down): `DSP 400K > 254K FREE`, in a
 /// popup; `compact` for a list row: `DSP 400K>254K`. `out` is zero-filled first.
@@ -377,14 +502,10 @@ pub fn short_text(out: &mut [u8], s: &Short, compact: bool) {
         *b = 0;
     }
     let mut t = Out { b: out, n: 0 };
-    let k = s.kind as usize;
-    t.s(if k < SHORT_NAME.len() {
-        SHORT_NAME[k].as_bytes()
-    } else {
-        b""
-    })
-    .s(b" ");
-    let bytes = s.kind == CAPK_ARENA || s.kind == CAPK_DSP_AREA || s.kind == CAPK_STAGE;
+    short_name(&mut t, s);
+    t.s(b" ");
+    let bytes =
+        s.is_core(CORE_POOL_ARENA) || s.is_core(CORE_POOL_DSP_AREA) || s.is_core(CORE_POOL_STAGE);
     let gt: &[u8] = if compact { b">" } else { b" > " };
     if bytes {
         t.num(s.need.div_ceil(1024))
@@ -396,7 +517,7 @@ pub fn short_text(out: &mut [u8], s: &Short, compact: bool) {
         t.num(s.need).s(gt).num(s.free);
     }
     if !compact {
-        t.s(if s.kind == CAPK_STAGE {
+        t.s(if s.is_core(CORE_POOL_STAGE) {
             b" MAX"
         } else {
             b" FREE"
@@ -407,7 +528,7 @@ pub fn short_text(out: &mut [u8], s: &Short, compact: bool) {
 /// Which entries fit. A module set is fixed per session, so the ticked set loads at the next boot into an empty runtime: `caps` becomes the limits
 /// (nothing used), the ticked entries are taken in list order (one that no longer fits is flagged and not taken), then each unticked entry is
 /// checked against what the ticked ones leave. An entry without `SCAN_COMPAT` or `SCAN_NEEDS` has no verdict. At most `SCAN_MAX` entries.
-pub fn fit_set(caps: &mut [DkrtCap], entries: &[DkrtScan], ticked: &[u8], out: &mut DkrtFitOut) {
+pub fn fit_set(pools: &mut [Pool], entries: &[DkrtScan], ticked: &[u8], out: &mut DkrtFitOut) {
     // SAFETY: `DkrtFitOut` is plain integers; all zero is a valid value
     unsafe { core::ptr::write_bytes(out as *mut DkrtFitOut, 0, 1) };
     let n = if entries.len() > SCAN_MAX {
@@ -416,7 +537,12 @@ pub fn fit_set(caps: &mut [DkrtCap], entries: &[DkrtScan], ticked: &[u8], out: &
         entries.len()
     };
     out.count = n as u32;
-    empty(caps);
+    empty(pools);
+    for e in entries.iter().take(n) {
+        if e.flags & SCAN_NEEDS != 0 {
+            empty_claimed(pools, &scan_needs(e));
+        }
+    }
     let tick = |i: usize| i < ticked.len() && ticked[i] != 0;
     for i in 0..n {
         if entries[i].flags & SCAN_NEEDS != 0 {
@@ -433,7 +559,7 @@ pub fn fit_set(caps: &mut [DkrtCap], entries: &[DkrtScan], ticked: &[u8], out: &
             }
             if any {
                 let mut buf = [0u8; LINE_MAX];
-                let len = load_line(caps, &mut buf);
+                let len = load_line(pools, &mut buf);
                 out.line[..len].copy_from_slice(&buf[..len]);
             }
         }
@@ -443,16 +569,17 @@ pub fn fit_set(caps: &mut [DkrtCap], entries: &[DkrtScan], ticked: &[u8], out: &
                 continue;
             }
             let nd = scan_needs(e);
-            match fits_now(&nd, caps) {
+            match fits_now(&nd, pools) {
                 None => {
                     if pass == 0 {
-                        take(&nd, caps);
+                        take(&nd, pools);
                     }
                 }
                 Some(s) => {
                     let r = &mut out.rows[i];
                     r.wont = 1;
-                    r.short_kind = s.kind as u32;
+                    r.short_owner = s.owner;
+                    r.short_name = s.name;
                     r.short_need = s.need;
                     r.short_free = s.free;
                     short_text(&mut r.reason, &s, false);

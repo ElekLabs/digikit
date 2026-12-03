@@ -338,6 +338,14 @@ pub mod shims {
         REAL_CORE.table_release(handle, at)
     }
     #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_pool_claim(service: u32, pool: u32, units: u32) -> i32 {
+        REAL_CORE.pool_claim(service, pool, units)
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_pool_release(service: u32, pool: u32, units: u32) -> i32 {
+        REAL_CORE.pool_release(service, pool, units)
+    }
+    #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_table_row(handle: u32, key: u32) -> i32 {
         REAL_CORE.table_row(handle, key)
     }

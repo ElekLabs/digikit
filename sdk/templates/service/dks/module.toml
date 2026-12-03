@@ -25,6 +25,7 @@ conflicts = []
 # kind = 1                # a number of this service: each service numbers its kinds from 1
 # len = 24                # the whole record, the 8-byte head included
 # claims = { things = 1 }
+# dsp = "voice"          # optional: the DSP code of a module binds to this kind ("voice": its voices name a key of it; "fx": it has one effect record per key)
 #
 # [[service.resource]]
 # name = "things"

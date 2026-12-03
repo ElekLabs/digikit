@@ -87,7 +87,7 @@ fn the_closure_reload_of_the_lfo_service_brings_the_shape_module_up_again_throug
         let image = Image::read(dev, "emulator");
         unsafe {
             SEEN.with(|s| s.borrow_mut().clear());
-            let (mut l, plan) = planned(dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
+            let (mut l, plan) = planned(dev, &image, &[&LFO_SHAPE], &SERVICES);
             let _dsp = dsp_env(dev, &l, &plan);
             let rec = boot_record(&[LFO_SHAPE.leaf]);
             let mut rt = Box::new(Rt::new(&mut l as *mut _));
@@ -140,7 +140,11 @@ fn the_closure_reload_of_the_lfo_service_brings_the_shape_module_up_again_throug
             let all: Vec<Ev> = SEEN.with(|s| s.borrow().clone());
             let seen: Vec<_> = all.iter().map(parts).collect();
             let tail = &seen[before.min(seen.len())..];
-            assert!(phase == 2 && at == step::DONE, "{}: the job did not end in {polls} polls: phase {phase} step {at}; events of the reload: {tail:?}", dev.name);
+            assert!(
+                phase == 2 && at == step::DONE,
+                "{}: the job did not end in {polls} polls: phase {phase} step {at}; events of the reload: {tail:?}",
+                dev.name
+            );
             assert_eq!(result, OK, "{}: the reload ended {result}", dev.name);
 
             let boot_op = seen[0].0;

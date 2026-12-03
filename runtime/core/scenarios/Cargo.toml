@@ -22,6 +22,7 @@ dkrt-fixture-local-ping = { path = "../../../tests/fixtures/modules/local-ping" 
 # the real services, started over the fakes: the scenarios of the services that were put on the contract in Phase 2
 dkrt-svc-shortcuts = { path = "../../../services/shortcuts" }
 dkrt-svc-lfo = { path = "../../../services/lfo" }
+dkrt-fixture-local-count = { path = "../../../tests/fixtures/services/local-count" }
 dkheader = { path = "../../../packages/dkheader" }
 
 # Like the runtime crate, it depends on a fixture that is a workspace of its own: it is built on its own.

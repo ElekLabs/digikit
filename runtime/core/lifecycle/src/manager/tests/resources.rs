@@ -198,3 +198,29 @@ fn a_shared_table_admits_services_up_to_its_capacity() {
     };
     assert_eq!((short.need(), short.free()), (1, 0));
 }
+
+#[test]
+fn a_service_takes_and_returns_units_of_its_own_pool_at_run_time() {
+    // a unit no record claims (a send cell): the service claims it while the device runs and gives it back; what it still holds goes with the service
+    let (mut pm, _) = world(&[reference()]);
+    pm.boot(&[id(1)]).unwrap();
+    let (svc, slots) = (dkheader::name_hash("ref"), dkheader::name_hash("slots"));
+    for _ in 0..4 {
+        assert_eq!(pm.claim_service_units(svc, slots, 1), Some(Ok(())));
+    }
+    assert_eq!(rows(&pm)[0].used(), 4);
+    assert!(
+        matches!(pm.claim_service_units(svc, slots, 1), Some(Err(_))),
+        "the fifth unit is past the limit"
+    );
+    assert!(pm.release_service_units(svc, slots, 1));
+    assert_eq!(rows(&pm)[0].used(), 3);
+    assert_eq!(pm.claim_service_units(svc, slots, 1), Some(Ok(())));
+    assert_eq!(
+        pm.claim_service_units(0xdead, slots, 1),
+        None,
+        "no such service"
+    );
+    pm.unload(id(1)).unwrap();
+    assert!(rows(&pm).is_empty(), "the claims go with the service");
+}

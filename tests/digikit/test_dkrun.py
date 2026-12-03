@@ -4,7 +4,7 @@ import pytest
 
 from tests.support import synth_spec as P
 from tools.device import dklog as L
-from tools.device import dkproto
+from tools.device import dkneeds, dkproto
 from tools.device import dkrun as R
 from tools.device import dkupload as D
 from tools.patchkit import patchkit as PK
@@ -60,13 +60,13 @@ def _dkm(tmp_path, dsp_area=0):
     return out.read_bytes()
 
 
-CAPS = {
-    "MODULES": {"limit": 8, "used": 5, "largest": 0},
-    "SELECTION": {"limit": 8, "used": 5, "largest": 0},
-    "ARENA": {"limit": 524288, "used": 400000, "largest": 100000},
-    "STAGE": {"limit": 65536, "used": 0, "largest": 65536},
-    "DSP_AREA": {"limit": 524288, "used": 400000, "largest": 100000},
-}
+CAPS = [
+    dkneeds.pool("core.modules", 8, 5),
+    dkneeds.pool("core.selection", 8, 5),
+    dkneeds.pool("core.arena", 524288, 400000, 100000),
+    dkneeds.pool("core.stage", 65536, 0, 65536),
+    dkneeds.pool("core.dsp_area", 524288, 400000, 100000),
+]
 
 
 class FitUp:
@@ -81,7 +81,7 @@ class FitUp:
             "free_bytes": 1,
             "safe": False,
         }
-        self.info_["caps"] = (1 << dkproto.CAP["CAPACITY"]) if with_cap else 0
+        self.info_["caps"] = (1 << dkproto.CAP["POOLS"]) if with_cap else 0
         self.sent = []
 
     def info(self):

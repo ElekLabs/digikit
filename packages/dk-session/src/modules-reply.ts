@@ -1,8 +1,8 @@
-// The MODULES reply (runtime 0.13.0): its fixed part per record ends at dsp_len, then `u8 n_sections` and per section `u32 service name hash, u8 n, n words`. The runtime reads no
+// The MODULES reply (runtime 0.13.0; with the SERVICE_LIST capability a request whose second body byte has bit 0 set also lists the loaded services, as records of index MAX_SELECTION and up with the file hash in the token word and no sections; tests/fixtures/protocol/modules-reply-services.json): its fixed part per record ends at dsp_len, then `u8 n_sections` and per section `u32 service name hash, u8 n, n words`. The runtime reads no
 // meaning into the words; this file does, for the two services a host knows: `machines` (five words) and `fx` (one word per effect row). The fixture
 // tests/fixtures/protocol/modules-reply.json is written by the runtime's encoder test and read by every decoder (here and tools/device/dkupload.py).
-import { CAP, MAX_SELECTION } from './gen_proto.ts';
-import { DkError, type DkEffectRow, type DkModule } from './dkupload-core.ts';
+import { CAP, MAX_SELECTION, PROVIDER_MAX } from './gen_proto.ts';
+import { DkError, type DkEffectRow, type DkModule, type DkService } from './dkupload-core.ts';
 
 /** What a host says when the device's MODULES records end at `dsp_len` (a runtime before 0.13.0 does not set the `MODULE_SECTIONS` capability). */
 export const OLD_MODULES = 'Update the firmware: this runtime lists modules in an older layout';
@@ -75,13 +75,16 @@ function effects(words: number[]): DkEffectRow[] {
  * One page of the MODULES reply (the body after the status): the number of loaded modules and the records of this page. `caps` is the INFO capability word of the
  * device: without the `MODULE_SECTIONS` bit the records are of the older layout and are refused with `OLD_MODULES`, never read as the new one.
  */
-export function decodeModulesPage(b: Uint8Array, caps: number | null): { total: number; modules: DkModule[] } {
+export function decodeModulesPage(
+  b: Uint8Array,
+  caps: number | null,
+): { total: number; modules: DkModule[]; services: DkService[] } {
   if (caps === null || ((caps >>> CAP.MODULE_SECTIONS) & 1) === 0) throw new Error(OLD_MODULES);
   const total = b[16]!;
   const n = b[17]!;
   if (b.length >= PAGE_HEADER && total <= MAX_SELECTION && n <= total) {
-    const modules = decodeRecords(b, n);
-    if (modules) return { total, modules };
+    const records = decodeRecords(b, n);
+    if (records) return { total, ...records };
     if (isLegacyPage(b, n)) throw new LegacyModulesReplyError();
   }
   throw new DkError({
@@ -90,15 +93,16 @@ export function decodeModulesPage(b: Uint8Array, caps: number | null): { total: 
   });
 }
 
-function decodeRecords(b: Uint8Array, n: number): DkModule[] | undefined {
+function decodeRecords(b: Uint8Array, n: number): { modules: DkModule[]; services: DkService[] } | undefined {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const modules: DkModule[] = [];
+  const services: DkService[] = [];
   let at = PAGE_HEADER;
   let previous = -1;
   for (let i = 0; i < n; i++) {
     if (at + MODULE_FIXED >= b.length) return;
     const index = b[at]!;
-    if (index <= previous || index >= MAX_SELECTION) return;
+    if (index <= previous || index >= MAX_SELECTION + PROVIDER_MAX) return;
     const name = new TextDecoder().decode(b.subarray(at + 1, at + 33)).split('\0')[0]!;
     const token = v.getUint32(at + 41);
     const sections: Record<string, number[]> = {};
@@ -113,6 +117,21 @@ function decodeRecords(b: Uint8Array, n: number): DkModule[] | undefined {
       const words: number[] = [];
       for (let k = 0; k < count; k++, p += 4) words.push(v.getUint32(p));
       sections[hash.toString(16).padStart(8, '0')] = words;
+    }
+    if (index >= MAX_SELECTION) {
+      // a service record: the token word is the content hash of the file it was loaded from
+      services.push({
+        kind: 'service',
+        index,
+        name,
+        version: v.getUint32(at + 33),
+        hash: token.toString(16).padStart(8, '0'),
+        cf_base: v.getUint32(at + 45),
+        cf_size: v.getUint32(at + 49),
+      });
+      at = p;
+      previous = index;
+      continue;
     }
     modules.push({
       index,
@@ -131,5 +150,5 @@ function decodeRecords(b: Uint8Array, n: number): DkModule[] | undefined {
     at = p;
     previous = index;
   }
-  if (at === b.length) return modules;
+  if (at === b.length) return { modules, services };
 }

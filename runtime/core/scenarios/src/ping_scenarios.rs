@@ -74,8 +74,11 @@ fn a_reload_refused_for_a_shortage_leaves_the_closure_up() {
     w.attach(1).unwrap();
     // the new copy of 0 wants both units: with its own returned it has one, and the other is 1's
     let judge = |w: &World, units| {
-        w.ledger
-            .fits_with(&[], &[OwnerId(0)], &[(OwnerId(0), &[Want::new(world::pings(), units)])])
+        w.ledger.fits_with(
+            &[],
+            &[OwnerId(0)],
+            &[(OwnerId(0), &[Want::new(world::pings(), units)])],
+        )
     };
     assert!(matches!(judge(&w, 2), Err(FitError::Short(_))));
     assert!(matches!(judge(&w, 3), Err(FitError::Short(_))));

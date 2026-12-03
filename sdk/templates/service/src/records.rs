@@ -10,8 +10,8 @@ pub struct __CAMEL__;
 
 impl __CAMEL__ {
     /// The rule for the records of kind `kind` of one module (`bodies`: the bodies after the 8-byte header, in file order), as far as the bodies alone decide it: report each
-    /// problem, do not stop at the first. `Records::validate` runs it, so the load (`check`) and `patchkit records --check` on a built module (`module:check`, through the owner map
-    /// in packages/patchkit/src/record_rules.rs, which needs one line for a service that owns a kind) cannot differ on these rules. A rule for a kind `KIND_X` looks like this:
+    /// problem, do not stop at the first. `Records::validate` runs it, so the load (`check`) and `patchkit records --check` on a built module (`module:check`, through the rule map
+    /// that `patchkit gen` writes into packages/service-rules from the service manifests) cannot differ on these rules. A rule for a kind `KIND_X` looks like this:
     ///
     /// ```ignore
     /// if kind == KIND_X && bodies.len() > 8 {

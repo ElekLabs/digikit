@@ -210,6 +210,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             dst[i] = if i < plen { *path.add(i) } else { 0 };
             i += 1;
         }
+        records::set_hash(rec, c.hash);
         m.version = rd32(f.add(H_VERSION));
         records::set_runtime(rec, needs & !dkrt_abi::runtime_state::FLAG_TRACE);
         m.base = base;

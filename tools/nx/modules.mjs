@@ -5,7 +5,7 @@
 // This file wires the plugin. Build and pack targets are in module-build.mjs, device-test cache keys in
 // device-test-keys.mjs, and the shape of device, conformance and test-only targets in device-tests.mjs.
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, matchesGlob } from 'node:path';
 import {
   read,
   records,
@@ -132,7 +132,10 @@ export const createNodesV2 = [
           const owners = [].concat(entry.projects ?? []);
           const m = /^(.+):pack$/.exec(named);
           const ids = m ? [m[1]] : named === 'pack' ? owners : [];
-          for (const id of ids) if (byId.has(id)) packable.add(id);
+          // a pattern (`core/services/*`) names every module whose id matches: a new service needs no line in the project
+          for (const id of ids)
+            for (const have of byId.keys())
+              if (have === id || (id.includes('*') && matchesGlob(have, id))) packable.add(have);
         }
       }
     }

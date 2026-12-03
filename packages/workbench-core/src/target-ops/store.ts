@@ -129,7 +129,10 @@ export function buildTree(entries: DkEntry[]): TreeNode {
 /** How a module or service file on the store compares with the built modules of the library (matched by store path). */
 export type LibraryMark = 'other version' | 'not in library';
 
-/** The mark of each file under `modules/` and `services/`: 'other version' when the library has the path with another hash, 'not in library' when it lacks the path. Files that match get no entry. */
+/** The port files (`ports/<device>-<version>.dkport`) are the library's too. */
+const isPortFile = (path: string): boolean => path.startsWith('ports/') && path.endsWith('.dkport');
+
+/** The mark of each file under `modules/` and `services/` and each port file: 'other version' when the library has the path with another hash, 'not in library' when it lacks the path. Files that match get no entry. */
 export function libraryMarks(
   entries: DkEntry[],
   library: readonly { path: string; hash: string }[],
@@ -139,7 +142,7 @@ export function libraryMarks(
   for (const e of entries) {
     if (isDirEntry(e)) continue;
     const key = categoryOf(e.path);
-    if (key !== 'modules' && key !== 'services') continue;
+    if (key !== 'modules' && key !== 'services' && !isPortFile(e.path)) continue;
     const hash = built.get(e.path);
     if (hash === undefined) marks.set(e.path, 'not in library');
     else if (hash !== e.hash) marks.set(e.path, 'other version');

@@ -22,6 +22,7 @@ import { FIRMWARE, describeOn } from '@digi/regression/runtime/devices.ts';
 import { buildPanelProject, dynType, loadPanelProject, savePanelProject, trackType } from '@digi/regression/runtime/project-kit.ts';
 import { planSymbol, prepareRuntimePlan, type RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
+import { needPool, poolOf } from '@digi/dk-session';
 
 /**
  * Reload of a content module (docs/plans/extension-model.md E5): `RELOAD` swaps the code, DSP and keys of a loaded module without a boot.
@@ -89,7 +90,7 @@ async function expectReloadLeftNothing(rt: TestRuntime, plan: RuntimePlan, why: 
   expect(await epochOf(rt), `${why}: a boot happened`).toBe(epoch);
   const [cap, mods] = [await rt.dk.capacity(), await moduleRows(rt)];
   const named = mods.reduce((n, m) => n + popcount(m.rows), 0);
-  expect(cap['VOICE_ROWS']?.used, `${why}: voice rows in use (the row masks of the modules name ${named}; a placeholder row would be one more)`).toBe(named);
+  expect(needPool(cap, 'machines.voice_rows')?.used, `${why}: voice rows in use (the row masks of the modules name ${named}; a placeholder row would be one more)`).toBe(named);
   // the runtime's table checks ran over the real firmware tables (host tests run them over fakes only)
   expect((await rt.dk.readLog()).filter((e) => e.kind === LOG_KIND.TABLE_BAD), `${why}: a table check failed`).toEqual([]);
   const info = planSymbol(plan, 'ui_machine_view_info');
@@ -300,8 +301,8 @@ async function expectReloadPitchSoak(rt: TestRuntime): Promise<void> {
     expect(m.faults, `cycle ${cycle}: the guard counted a fault`).toBe(0);
     await expectReloadLeftNothing(rt, plan, `soak cycle ${cycle}`, epoch);
     const cap = await rt.dk.capacity();
-    for (const kind of ['MODULES', 'MACHINE_ROWS', 'VOICE_ROWS', 'PARAM_ROWS', 'DSP_AREA', 'ARENA'])
-      expect(cap[kind]?.used, `soak cycle ${cycle}: ${kind} in use changed`).toBe(start[kind]?.used);
+    for (const id of ['core.modules', 'machines.types', 'machines.voice_rows', 'machines.param_rows', 'core.dsp_area', 'core.arena'])
+      expect(poolOf(cap, id)?.used, `soak cycle ${cycle}: ${id} in use changed`).toBe(poolOf(start, id)?.used);
   }
   record(artifacts, 'pitch-soak', { cycles: SOAK_CYCLES, hz: seen, capacity: await rt.dk.capacity() });
 }

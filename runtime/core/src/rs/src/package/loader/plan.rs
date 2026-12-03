@@ -178,7 +178,7 @@ pub(crate) fn settle_ctx(
     let mut i = 0;
     while i < n {
         if accepted[i] {
-            sel.nkeys[i] = table_keys(&tables[i][..lens[i]], &mut sel.keys[i]) as u8;
+            sel.set_table(i, &tables[i][..lens[i]]);
         }
         i += 1;
     }
@@ -226,23 +226,11 @@ pub(crate) fn live_settle_ctx(
     while i < SEL_MAX {
         if live[i] {
             sel.count = i + 1;
-            sel.nkeys[i] = table_keys(&tables[i][..lens[i]], &mut sel.keys[i]) as u8;
+            sel.set_table(i, &tables[i][..lens[i]]);
         }
         i += 1;
     }
     sel
-}
-
-/// The keys of a module's header table that `settle` hands to the services (`table` empty: none), at most 8; their count.
-#[inline(never)]
-pub(crate) fn table_keys(table: &[u8], out: &mut [u32; 8]) -> usize {
-    let k = match dkrt_abi::keys::KeysCopy::from_bytes(table) {
-        Ok(k) => k,
-        Err(_) => return 0,
-    };
-    let n = k.nm.min(8);
-    out[..n].copy_from_slice(&k.mk[..n]);
-    n
 }
 
 /// The header tables of the first `n` providers the search found.

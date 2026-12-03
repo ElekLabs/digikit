@@ -1,6 +1,14 @@
 extern crate std;
 
 use super::*;
+
+/// What the needs claim of the pool (owner hash, name hash): 0 when they list none.
+fn claimed(n: &Needs, pool: (u32, u32)) -> u32 {
+    n.claims()
+        .iter()
+        .find(|c| (c.owner, c.resource) == pool)
+        .map_or(0, |c| c.count)
+}
 use std::vec;
 use std::vec::Vec;
 
@@ -103,11 +111,11 @@ fn a_coldfire_only_module_takes_an_arena_block() {
             n.arena_xfer,
             n.dsp_area,
             n.dsp_align,
-            n.machine_rows,
-            n.voice_rows,
-            n.param_rows,
-            n.page_rows,
-            n.fx_slots
+            claimed(&n, POOL_MACHINE_ROWS),
+            claimed(&n, POOL_VOICE_ROWS),
+            claimed(&n, POOL_PARAM_ROWS),
+            claimed(&n, POOL_PAGE_ROWS),
+            claimed(&n, POOL_FX_SLOTS)
         ),
         (0, 0, 0, 0, 0, 0, 0, 0)
     );
@@ -125,12 +133,22 @@ fn the_rows_come_from_the_keys_table() {
         t[..size].to_vec()
     };
     let n = of(&dkm(4, 0, &t, &[])).unwrap();
-    assert_eq!((n.machine_rows, n.param_rows, n.page_rows), (2, 9, 3));
+    assert_eq!(
+        (
+            claimed(&n, POOL_MACHINE_ROWS),
+            claimed(&n, POOL_PARAM_ROWS),
+            claimed(&n, POOL_PAGE_ROWS)
+        ),
+        (2, 9, 3)
+    );
     // the record block is one more arena block: 0x1b0 payload bytes and the header
     let plain = of(&dkm(4, 0, &[], &[])).unwrap().arena;
     assert_eq!(n.arena, plain + arena_block(0x1b0).unwrap());
     // a module with no machine and no effect has the head only
-    assert_eq!(of(&dkm(4, 0, &[], &[])).unwrap().machine_rows, 0);
+    assert_eq!(
+        claimed(&of(&dkm(4, 0, &[], &[])).unwrap(), POOL_MACHINE_ROWS),
+        0
+    );
     // a file without a table (the format of runtime 0.7 with no machine) is refused
     let mut old = dkm(4, 0, &[], &[]);
     put(&mut old, H_REG_SIZE as usize, 0);
@@ -157,10 +175,22 @@ fn the_dsp_cost_comes_from_the_uses_of_the_keys_table() {
     let mut t = vec![0u8; table_size(&table)];
     write_table(&table, &mut t).unwrap();
     let n = of(&dkm(4, 0, &t, &[])).unwrap();
-    assert_eq!((n.dsp_cost_voice, n.dsp_cost_fx), (6239, 5282));
+    assert_eq!(
+        (
+            claimed(&n, POOL_DSP_COST_VOICE),
+            claimed(&n, POOL_DSP_COST_FX)
+        ),
+        (6239, 5282)
+    );
     // a module that lists none has no cost
     let n = of(&dkm(4, 0, &[], &[])).unwrap();
-    assert_eq!((n.dsp_cost_voice, n.dsp_cost_fx), (0, 0));
+    assert_eq!(
+        (
+            claimed(&n, POOL_DSP_COST_VOICE),
+            claimed(&n, POOL_DSP_COST_FX)
+        ),
+        (0, 0)
+    );
 }
 
 #[test]
@@ -190,7 +220,10 @@ fn the_menu_reader_reads_the_one_table_version_and_refuses_every_other() {
     let mut t = vec![0u8; table_size(&table)];
     write_table(&table, &mut t).unwrap();
     assert_eq!(t[5], 4);
-    assert_eq!(of(&dkm(4, 0, &t, &[])).unwrap().machine_rows, 3);
+    assert_eq!(
+        claimed(&of(&dkm(4, 0, &t, &[])).unwrap(), POOL_MACHINE_ROWS),
+        3
+    );
     // the versions of the packers before version 4 and a newer one are refused
     for v in [1, 2, 3, 5] {
         t[5] = v;
@@ -204,15 +237,20 @@ fn a_dsp_section_takes_a_range_a_block_and_voice_rows() {
     let f = dkm(4, 0, &[], &dsp_section(3, 8, 100, &[(20, 3)]));
     let n = of(&f).unwrap();
     assert_eq!(
-        (n.dsp_area, n.dsp_align, n.voice_rows, n.arena_xfer),
+        (
+            n.dsp_area,
+            n.dsp_align,
+            claimed(&n, POOL_VOICE_ROWS),
+            n.arena_xfer
+        ),
         (192, 16, 1, 16 + ARENA_HDR)
     );
     // version 2 voices have no state: 108 -> 112 -> granule 128
     let n = of(&dkm(4, 0, &[], &dsp_section(2, 8, 100, &[(0, 0), (0, 0)]))).unwrap();
-    assert_eq!((n.dsp_area, n.voice_rows), (128, 2));
+    assert_eq!((n.dsp_area, claimed(&n, POOL_VOICE_ROWS)), (128, 2));
     // version 1 too
     let n = of(&dkm(4, 0, &[], &dsp_section(1, 8, 0, &[(0, 0)]))).unwrap();
-    assert_eq!((n.dsp_area, n.voice_rows), (64, 1));
+    assert_eq!((n.dsp_area, claimed(&n, POOL_VOICE_ROWS)), (64, 1));
     // two voice records of version 3: the states of each, in turn
     let n = of(&dkm(4, 0, &[], &dsp_section(3, 64, 0, &[(8, 2), (12, 1)]))).unwrap();
     assert_eq!(n.dsp_area, (64u32 + 16 + 16).div_ceil(GRANULE) * GRANULE);
@@ -257,23 +295,29 @@ fn effect_records_take_effect_slots_and_their_state() {
     // image 8, bss 100 (108 -> 112), one effect with 20 bytes of state (24): 136, granule 192; no voice row
     let n = of(&dkm(4, 0, &[], &dsp_section_v4(8, 100, &[20]))).unwrap();
     assert_eq!(
-        (n.fx_slots, n.voice_rows, n.dsp_area, n.arena_xfer),
+        (
+            claimed(&n, POOL_FX_SLOTS),
+            claimed(&n, POOL_VOICE_ROWS),
+            n.dsp_area,
+            n.arena_xfer
+        ),
         (1, 0, 192, 16 + ARENA_HDR)
     );
     // an effect with no state adds none; three effects count three slots and add their states in turn
     let n = of(&dkm(4, 0, &[], &dsp_section_v4(8, 0, &[0]))).unwrap();
-    assert_eq!((n.fx_slots, n.dsp_area), (1, 64));
+    assert_eq!((claimed(&n, POOL_FX_SLOTS), n.dsp_area), (1, 64));
     let n = of(&dkm(4, 0, &[], &dsp_section_v4(64, 0, &[8, 12, 16]))).unwrap();
-    assert_eq!(n.fx_slots, 3);
+    assert_eq!(claimed(&n, POOL_FX_SLOTS), 3);
     assert_eq!(
         n.dsp_area,
         (64u32 + 8 + 16 + 16).div_ceil(GRANULE) * GRANULE
     );
     // versions before 4 take no slot
     assert_eq!(
-        of(&dkm(4, 0, &[], &dsp_section(3, 8, 0, &[(0, 0)])))
-            .unwrap()
-            .fx_slots,
+        claimed(
+            &of(&dkm(4, 0, &[], &dsp_section(3, 8, 0, &[(0, 0)]))).unwrap(),
+            POOL_FX_SLOTS
+        ),
         0
     );
     // more than DK_FX_MAX records, a table outside the section and an absurd state are refused
@@ -294,29 +338,26 @@ fn effect_records_take_effect_slots_and_their_state() {
 }
 
 #[test]
-fn the_fields_have_the_capacity_names() {
-    let n = Needs {
-        file_size: 1,
-        arena: 2,
-        arena_xfer: 3,
-        dsp_area: 4,
-        dsp_align: 5,
-        machine_rows: 6,
-        voice_rows: 7,
-        param_rows: 8,
-        page_rows: 9,
-        fx_slots: 10,
-        dsp_cost_voice: 11,
-        dsp_cost_fx: 12,
-    };
-    let f = n.fields();
-    assert_eq!(f[0], ("ARENA", 2));
-    assert_eq!(f[8], ("FX_SLOTS", 10));
-    assert_eq!((f[9], f[10]), (("DSP_COST_VOICE", 11), ("DSP_COST_FX", 12)));
+fn the_claims_of_a_file_add_up_per_pool_and_more_pools_than_a_header_holds_are_refused() {
+    let mut n = Needs::default();
+    assert_eq!(n.claims(), []);
+    n.claim(1, 2, 3).unwrap();
+    n.claim(1, 2, 4).unwrap();
+    n.claim(5, 6, 0).unwrap();
     assert_eq!(
-        f.iter().map(|x| x.1).sum::<u32>(),
-        2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12
+        n.claims(),
+        [Claim {
+            owner: 1,
+            resource: 2,
+            count: 7
+        }],
+        "one pool adds up; zero units is no claim"
     );
+    for i in 1..NEED_CLAIMS as u32 {
+        n.claim(10, i, 1).unwrap();
+    }
+    assert_eq!(n.claim(11, 0, 1), Err(Error::Sizes));
+    assert_eq!(n.claims().len(), NEED_CLAIMS);
 }
 
 #[test]
@@ -554,7 +595,10 @@ fn sample_track_record_v5_needs_kind_2_zero_blocks_and_no_overlap() {
     for (i, w) in [2u32, 7, 0, 512, 0, 0, 0, 0].iter().enumerate() {
         dsp[record_off + i * 4..record_off + i * 4 + 4].copy_from_slice(&w.to_le_bytes());
     }
-    assert_eq!(of(&dkm(4, 0, &[], &dsp)).unwrap().fx_slots, 1);
+    assert_eq!(
+        claimed(&of(&dkm(4, 0, &[], &dsp)).unwrap(), POOL_FX_SLOTS),
+        1
+    );
     for (word, value) in [
         (0, 1u32),
         (0, 3),
@@ -615,9 +659,13 @@ fn a_peer_voice_is_keyed_to_one_machine_and_uses_no_sharc_rows() {
     assert_eq!(voice.section(), &payload[..]);
     let file = dkm(32, 0, &table, &payload);
     let needs = needs_of(&mut &file[..]).unwrap();
-    assert_eq!(needs.machine_rows, 1);
+    assert_eq!(claimed(&needs, POOL_MACHINE_ROWS), 1);
     assert_eq!(
-        (needs.voice_rows, needs.dsp_area, needs.arena_xfer),
+        (
+            claimed(&needs, POOL_VOICE_ROWS),
+            needs.dsp_area,
+            needs.arena_xfer
+        ),
         (0, 0, 0)
     );
 

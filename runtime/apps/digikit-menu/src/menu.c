@@ -36,12 +36,14 @@ uint8_t NOK[MAX_ENT];
 uint8_t LOADED[MAX_ENT];
 /* The pending selection: 1 when the row is checked. It starts as the saved selection. */
 uint8_t TICK[MAX_ENT];
+/* Rows of the MEMORY page: one for each pool that has a menu label (the core pools and the pools of the loaded services). The ledger holds at most DKRT_POOL_MAX pools, so every pool has a row. */
+#define MEM_ROWS DKRT_POOL_MAX
 /* Diagnostic previews (first 23 bytes of each label) and row counts. */
 uint8_t DK_LOAD[40][24];
 uint32_t DK_LOAD_N;
 uint8_t DK_ABOUT[24][24];
 uint32_t DK_ABOUT_N;
-uint8_t DK_MEM[8][24];
+uint8_t DK_MEM[MEM_ROWS][24];
 uint32_t DK_MEM_N;
 uint8_t DK_LINES[12][24];
 /* The last dialog the menu opened: title, text and how many were opened. */
@@ -316,24 +318,44 @@ static void status_text(txt *t, int32_t code)
     }
 }
 
-/* The short name of a CAPACITY kind (DKRT_CAPK_*), for "REFUSED FULL <name>": at most 10 characters. */
-static const char *const fit_label[17] = {
-    "",          "MODULES",    "SELECTION",  "CPU MEMORY", "FILE",       "DSP MEMORY",
-    "MACH ROWS", "VOICE ROWS", "PARAM ROWS", "PAGE ROWS",  "FX SLOTS",   "MAP",
-    "STORE",     "SETTINGS",   "SEND SLOTS", "DSP LOAD",   "DSP VOICES",
-};
+/* Pools the runtime reports at a time: a page of dkrt_capacity. */
+#define POOL_PAGE 8
+
+/* The menu label of the pool (owner, name) as the runtime reports it, without the padding, or POOL for a pool with none: for "REFUSED FULL <name>". Walks the pages of dkrt_capacity. */
+static void pool_name(txt *t, uint32_t owner, uint32_t name)
+{
+    DkrtPool pools[POOL_PAGE];
+    uint32_t at = 0;
+    for (;;) {
+        uint32_t n = dkrt_capacity(pools, at, POOL_PAGE);
+        if (n == 0)
+            break;
+        for (uint32_t k = 0; k < n; k++) {
+            if (pools[k].owner != owner || pools[k].name != name || pools[k].label[0] == 0)
+                continue;
+            uint32_t len = 4;
+            while (len > 0 && pools[k].label[len - 1] == ' ')
+                len--;
+            for (uint32_t i = 0; i < len; i++)
+                t_c(t, (char)pools[k].label[i]);
+            return;
+        }
+        at += n;
+    }
+    t_s(t, "POOL");
+}
 
 /* The text of a module's state and result at boot (the runtime's DkrtBootInfo.states, .results, .needs and .detail of that selection index):
-   OK, LOADING (the DSP part is still going), UNLOADED (taken down at run time), REFUSED <reason> (the boot plan refused it; E_PLAN_FIT names the resource that is full), NEEDS <module>
+   OK, LOADING (the DSP part is still going), UNLOADED (taken down at run time), REFUSED <reason> (the boot plan refused it; E_PLAN_FIT names the pool that is full by its label), NEEDS <module>
    when the load failed because a module it imports from is not in the image, or the code's text. A refusal has no "- " lead: the row is 23 characters. */
 static void result_text(txt *t, uint32_t state, int32_t code, const uint8_t *needs,
                         const uint32_t *detail)
 {
     if (state == DKRT_STATE_REFUSED) {
         t_s(t, "REFUSED ");
-        if (code == DKRT_E_PLAN_FIT && detail[0] < 17) {
+        if (code == DKRT_E_PLAN_FIT && detail[1] != 0) {
             t_s(t, "FULL ");
-            t_s(t, fit_label[detail[0]]);
+            pool_name(t, detail[0], detail[1]);
         } else {
             status_text(t, code);
         }
@@ -595,10 +617,28 @@ static void scan_store(void)
     map_boot_names();
 }
 
-/* Which modules fit next to the checked ones: the runtime judges them. */
+/* The runtime judges which of the entries fit next to the `ticked` ones. A refused plan (more pools than the ledger holds) leaves no verdict of an earlier call: every row is
+   marked as not fitting, with the reason, and the line is empty. */
+static void fit_into(const uint8_t *ticked)
+{
+    if (dkrt_fit(g_ent, NENT, ticked, &g_fit) == 0)
+        return;
+    g_fit.count = NENT;
+    for (uint32_t k = 0; k < DKRT_SCAN_MAX; k++) {
+        DkrtFitRow *r = &g_fit.rows[k];
+        r->wont = 1;
+        r->short_owner = r->short_name = r->short_need = r->short_free = 0;
+        copy_text(r->reason, DKRT_FIT_REASON, "TOO MANY POOLS");
+        copy_text(r->brief, DKRT_FIT_BRIEF, "POOLS");
+        copy_text(r->mem, DKRT_FIT_MEM, "");
+    }
+    copy_text(g_fit.line, DKRT_FIT_LINE, "");
+}
+
+/* Which modules fit next to the checked ones. */
 static void refit(void)
 {
-    dkrt_fit(g_ent, NENT, TICK, &g_fit);
+    fit_into(TICK);
 }
 
 static int wont(int i)
@@ -765,29 +805,28 @@ static void fill_about(dk_ui_menu *m, void *ctx)
 
 /* ---- MEMORY ---------------------------------------------------------------------------------------------------------- */
 
-/* CPU is the module arena alone: the system package has its own block (CAPK_PACKAGE) and is not in it, so the row reads 0% with no modules.
-   The resources the page shows, in order: the CAPACITY kind, the row label and 1 when the row shows a percent (bytes), 0 for used/limit.
-   RAM is the firmware heap (CAPK_HEAP): the runtime reports it only on a device whose runtime memory comes from it, and the page shows no row for a limit of 0.
-   The health page reads no heap figures: this row is their one place.
-   Left out: the staging buffer, the selection, the effect slots and the map entries (they say nothing a user can act on). */
-#define MEM_ROWS 8
-static const uint8_t mem_kind[MEM_ROWS] = {
-    DKRT_CAPK_DSP_AREA,   DKRT_CAPK_ARENA,      DKRT_CAPK_MODULES,   DKRT_CAPK_MACHINE_ROWS,
-    DKRT_CAPK_VOICE_ROWS, DKRT_CAPK_PARAM_ROWS, DKRT_CAPK_PAGE_ROWS, DKRT_CAPK_HEAP};
-static const char *const mem_label[MEM_ROWS] = {"DSP   ", "CPU   ", "MODS  ", "MACH  ",
-                                                "VOICE ", "PARAM ", "PAGE  ", "RAM   "};
-static const uint8_t mem_pct[MEM_ROWS] = {1, 1, 0, 0, 0, 0, 0, 1};
+/* One row for every pool the runtime reports that has a menu label and a limit (a pool with no limit, the firmware heap of a device with static memory, has no row): the label
+   (4 characters), an 8-character bar (| used, . free: both are 2 pixels wide, so the bar keeps its width; # is 6 pixels and a full bar runs off the row), the figure.
+   The figure is a percent for bytes and DSP load, used/limit for counts. CPU is the module arena alone: the system package has its own block and is not in it, so
+   the row reads 0% with no modules. RAM is the firmware heap, reported only on a device whose runtime memory comes from it. The health page reads no heap figures: this row is
+   their one place. The pools without a label (the staging buffer, the selection, the store) have no row. */
+static int pool_is(const DkrtPool *e, uint32_t name)
+{
+    return e->owner == DKRT_OWNER_CORE && e->name == name;
+}
 
-/* One MEMORY row: the label, a ten-character bar (| used, . free: both are 2 pixels wide, so the bar keeps its width; # is 6 pixels
-   and a full bar runs off the row), then a percent or used/limit. */
-static void mem_row(dk_ui_menu *m, const char *label, const DkrtCap *e, int pct)
+static void mem_row(dk_ui_menu *m, const DkrtPool *e)
 {
     uint32_t used = e->used > e->limit ? e->limit : e->used;
-    uint32_t full = used * 10 / e->limit;
+    uint32_t full = used * 8 / e->limit;
+    int pct = pool_is(e, DKRT_POOL_ARENA) || pool_is(e, DKRT_POOL_DSP_AREA) ||
+              pool_is(e, DKRT_POOL_HEAP) || pool_is(e, DKRT_POOL_DSP_COST);
     txt t;
     t_init(&t);
-    t_s(&t, label);
-    for (uint32_t k = 0; k < 10; k++)
+    for (uint32_t k = 0; k < 4; k++)
+        t_c(&t, e->label[k] ? (char)e->label[k] : ' ');
+    t_c(&t, ' ');
+    for (uint32_t k = 0; k < 8; k++)
         t_c(&t, k < full ? '|' : '.');
     t_c(&t, ' ');
     if (pct) {
@@ -798,7 +837,7 @@ static void mem_row(dk_ui_menu *m, const char *label, const DkrtCap *e, int pct)
         t_c(&t, '/');
         t_num(&t, e->limit);
     }
-    if (DK_MEM_N < 8)
+    if (DK_MEM_N < MEM_ROWS)
         keep(DK_MEM[DK_MEM_N++], t.b);
     dk_ui_menu_add_text(m, t.b);
 }
@@ -807,14 +846,18 @@ static void fill_mem(dk_ui_menu *m, void *ctx)
 {
     (void)ctx;
     DK_MEM_N = 0;
-    DkrtCap caps[DKRT_CAP_MAX];
+    DkrtPool pools[POOL_PAGE];
     dkrt_heap_refresh(); /* a current heap sample for the RAM row (at most twice a second) */
-    uint32_t n = dkrt_capacity(caps, DKRT_CAP_MAX);
-    for (int r = 0; r < MEM_ROWS; r++)
+    uint32_t at = 0;
+    for (;;) {
+        uint32_t n = dkrt_capacity(pools, at, POOL_PAGE);
+        if (n == 0)
+            break;
         for (uint32_t k = 0; k < n; k++)
-            /* a resource the device does not have (limit 0) has no row */
-            if (caps[k].kind == mem_kind[r] && caps[k].limit != 0)
-                mem_row(m, mem_label[r], &caps[k], mem_pct[r]);
+            if (pools[k].label[0] != 0 && pools[k].limit != 0)
+                mem_row(m, &pools[k]);
+        at += n;
+    }
 }
 
 /* ---- HEALTH (finding 41) --------------------------------------------------------------------------------------------- */
@@ -1036,14 +1079,23 @@ static void open_health(void *ctx, int32_t arg)
 
 /* ---- MODULES --------------------------------------------------------------------------------------------------------- */
 
+/* Whether the module claims units of the pool (owner, name). */
+static int claims(const DkrtScan *e, uint32_t owner, uint32_t name)
+{
+    for (uint32_t k = 0; k < e->claims_n && k < DKRT_SCAN_CLAIMS; k++)
+        if (e->claims[k].owner == owner && e->claims[k].name == name && e->claims[k].units != 0)
+            return 1;
+    return 0;
+}
+
 static const char *kind_text(int i)
 {
     const DkrtScan *e = &g_ent[i];
     if (!(e->flags & DKRT_SCAN_NEEDS))
         return "----";
-    if (e->need_fx_slots)
+    if (claims(e, DKRT_USES_FX_SLOTS_OWNER, DKRT_USES_FX_SLOTS_POOL))
         return "FX";
-    if (e->need_machine_rows)
+    if (claims(e, DKRT_USES_MACHINE_ROWS_OWNER, DKRT_USES_MACHINE_ROWS_POOL))
         return "MACH";
     return "TOOL";
 }
@@ -1449,7 +1501,7 @@ static void fill_info(dk_ui_menu *m, void *ctx)
     static uint8_t only[MAX_ENT];
     for (uint32_t k = 0; k < MAX_ENT; k++)
         only[k] = (int)k == i;
-    dkrt_fit(g_ent, NENT, only, &g_fit);
+    fit_into(only);
     t_init(&t);
     const uint8_t *line = g_fit.line;
     int cut = 0;
@@ -1471,7 +1523,7 @@ static void fill_info(dk_ui_menu *m, void *ctx)
     /* does it fit next to the checked ones */
     for (uint32_t k = 0; k < MAX_ENT; k++)
         only[k] = TICK[k] || (int)k == i;
-    dkrt_fit(g_ent, NENT, only, &g_fit);
+    fit_into(only);
     t_init(&t);
     if (NOK[i]) {
         t_s(&t, "FIT: NOT COMPATIBLE");

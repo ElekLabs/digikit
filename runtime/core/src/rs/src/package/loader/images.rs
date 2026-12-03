@@ -9,6 +9,8 @@ use dkrt_abi::module::Ctx;
 pub struct Staged {
     pub ptr: *const u8,
     pub size: u32,
+    /// The content hash of the file (the first four bytes of the store entry's hash slot, big endian); 0 when the images do not know it.
+    pub hash: u32,
 }
 
 /// An arena block: the host pointer to write through, and the device address the module sees (the same value on the device).
@@ -74,6 +76,7 @@ impl Images for RealImages {
         Ok(Staged {
             ptr: crate::package::resident::store::stage() as *const u8,
             size: found.size,
+            hash: u32::from_be_bytes([found.sha[0], found.sha[1], found.sha[2], found.sha[3]]),
         })
     }
     unsafe fn list(

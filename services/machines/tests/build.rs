@@ -3,7 +3,9 @@
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{ConsumerId, Provider, Records};
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
-use dkrt_sdk::records::{KIND_ACTION, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, SERVICE_MACHINE};
+use dkrt_sdk::records::{
+    KIND_ACTION, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, SERVICE_MACHINE,
+};
 use dkrt_sdk::*;
 use dkrt_svc_machines::build::*;
 use dkrt_svc_machines::machines::Machines;
@@ -61,8 +63,9 @@ fn keys(mk: &[u32], rows: (u32, u32, u32)) -> KeysCopy {
     k.machine_rows = rows.0;
     k.param_rows = rows.1;
     k.page_rows = rows.2;
-    k.nm = mk.len();
-    k.mk[..mk.len()].copy_from_slice(mk);
+    for key in mk {
+        k.add_key(SERVICE_MACHINE, KIND_MACHINE, *key).unwrap();
+    }
     k
 }
 
