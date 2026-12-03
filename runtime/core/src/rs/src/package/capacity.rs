@@ -212,7 +212,10 @@ mod tests {
     /// A pool wider than the kind's `ceiling` (the machine types against the voice rows) reports the ceiling.
     #[test]
     fn a_pool_limit_is_held_to_the_ceiling_of_the_kind() {
-        let at = CAP_KINDS.iter().position(|k| *k == CAPK_MACHINE_ROWS).unwrap();
+        let at = CAP_KINDS
+            .iter()
+            .position(|k| *k == CAPK_MACHINE_ROWS)
+            .unwrap();
         let wide = CAP_CEILING[at] + 8;
         let got = ledger_value(at, |_, _| Some((wide, 3))).unwrap();
         assert_eq!((got.1, got.2), (CAP_CEILING[at], 3));
