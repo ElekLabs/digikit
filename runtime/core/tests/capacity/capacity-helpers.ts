@@ -9,7 +9,7 @@ import { packageSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { LOADED, packageBlockBytes, type Geometry, type Want } from '@digi/regression/runtime/synth.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { stateName, statesFor } from '@digi/regression/runtime/load-states.ts';
-import { needPool } from '@digi/dk-session';
+import { needPool, poolOf } from '@digi/dk-session';
 
 /** One module of a card in boot order: its file, the name it reports and the result the loader must give. */
 export interface Entry {
@@ -99,15 +99,19 @@ export async function expectBoot(
   expect(needPool(cap, 'core.package').used).toBeLessThanOrEqual(packageBlockBytes(g.device));
   expect(needPool(cap, 'core.stage'), 'CAPACITY stage').toMatchObject({ limit: g.stageBytes, largest: g.stageBytes });
   expect(needPool(cap, 'core.dsp_area').limit, 'CAPACITY DSP area').toBe(g.dspArea);
-  expect(needPool(cap, 'machines.voice_rows'), 'CAPACITY voice rows are the owned rows').toMatchObject({
-    limit: g.machineRows,
-    used: popcount(rows),
-  });
-  expect([needPool(cap, 'machines.types').limit, needPool(cap, 'machines.param_rows').limit, needPool(cap, 'machines.page_rows').limit], 'CAPACITY registry rows').toEqual([
-    g.machineRows,
-    g.paramRows,
-    g.pageRows,
-  ]);
+  // the machines service reports its pools whenever it is loaded; a card without it (the ColdFire-only rig takes none) has none of them
+  if (poolOf(cap, 'machines.types')) {
+    expect(needPool(cap, 'machines.voice_rows'), 'CAPACITY voice rows are the owned rows').toMatchObject({
+      limit: g.machineRows,
+      used: popcount(rows),
+    });
+    expect(
+      [needPool(cap, 'machines.types').limit, needPool(cap, 'machines.param_rows').limit, needPool(cap, 'machines.page_rows').limit],
+      'CAPACITY registry rows: each pool reports its own limit',
+    ).toEqual([g.typeRows, g.paramRows, g.pageRows]);
+  } else {
+    expect(poolOf(cap, 'machines.voice_rows'), 'no machines service, no machines pools').toBeUndefined();
+  }
   const bad = (await word(rt.session, await packageSymbol(rt.session, rig.plan, 'TABLE_BAD'))) >>> 24;
   expect(
     [bad, (await ringEvents(rt.session, rig.plan, 'TABLE_BAD')).length],

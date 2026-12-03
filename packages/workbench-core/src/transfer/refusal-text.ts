@@ -1,7 +1,7 @@
 // What a refused live load says, from the runtime's refusal detail word (dk-session `refusalDetail`: rule << 24 | package << 16 | arg16).
 // The words name the service, file or pool the rule is about; a name the workbench cannot resolve from its 16-bit hash is told by the hash.
 import { refusalDetail, nameHash } from '@digi/dk-session';
-import { POOLS, type PoolInfo } from '../gen_resources';
+import { POOLS, type PoolInfo } from '../gen_resources.ts';
 
 /** The core's record in a refusal word: a pool owned by the runtime itself. */
 const CORE_PACKAGE = 0xff;

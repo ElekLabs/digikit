@@ -109,6 +109,8 @@ export interface Geometry {
   arenaBytes: number;
   modules: number;
   machineRows: number;
+  /** The rows of the platform table `machine_types` (`[limits] machine_type_rows`): the limit of the pool `machines.types`, which is more than the voice rows on a device whose types outnumber its DSP's rows. */
+  typeRows: number;
   paramRows: number;
   pageRows: number;
   typeFirst: number;
@@ -156,6 +158,7 @@ export function geometryOf(device: Device, plan: RuntimePlan): Geometry {
     arenaBytes: lim.arena_bytes!,
     modules: lim.modules!,
     machineRows: lim.machine_rows!,
+    typeRows: lim.machine_type_rows!,
     paramRows: lim.param_rows!,
     pageRows: lim.page_rows!,
     typeFirst: first,

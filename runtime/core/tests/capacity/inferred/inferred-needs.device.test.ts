@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { expect, test } from 'vitest';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { claimedUnits, needsOf, recordBytesOf } from '@digi/regression/runtime/dkm.ts';
-import { needPool } from '@digi/dk-session';
+import { needPool, poolOf } from '@digi/dk-session';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { neededServices, cardPortFile } from '@digi/regression/runtime/service-files.ts';
 import { entry, nameHash } from '../../refusal/dkm-patch.ts';
@@ -62,6 +62,7 @@ cardRigs('inferred needs', { dsp: 'sharc', roots: COUPLED_ROOTS, hold: true, ful
         const entries: Entry[] = [{ name: id, file, want: LOADED }];
         const got = await bootEntries(rig, `needs-${id.replace(/\//g, '-')}`, entries);
         const mods = await expectBoot(rig, g, entries, got);
+        // a service reports its pools only when the module needs it (the card holds the services a module needs): a pool of a service not loaded counts none
         // the DSP part is done: the arena holds the module's block only (the DSP image's copy is freed) and every row is in the registry
         const counted = [
           'machines.types',
@@ -74,7 +75,7 @@ cardRigs('inferred needs', { dsp: 'sharc', roots: COUPLED_ROOTS, hold: true, ful
           {
             'core.arena': needPool(got.cap, 'core.arena').used,
             'core.dsp_area': needPool(got.cap, 'core.dsp_area').used,
-            ...Object.fromEntries(counted.map((id) => [id, needPool(got.cap, id).used])),
+            ...Object.fromEntries(counted.map((id) => [id, poolOf(got.cap, id)?.used ?? 0])),
           },
           `taken (CAPACITY), inferred ${JSON.stringify(n)}`,
         ).toEqual({
