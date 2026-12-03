@@ -109,7 +109,7 @@ export function trackRouteSuite(
   for (const device of DEVICES) {
     describe(`${device.toUpperCase()} ${FIRMWARE[device]} track FX send page`, () => {
       const base = { hash: '', pages: [] as string[], pcm: '' };
-      // one frame for the base and the hooked capture (their PCM is compared); the hooked image's boot and its UI legs reach frame 7122 on the DN2, past the shared 7000
+      // one frame for the base and the hooked capture (their PCM is compared); the hooked image's boot and its UI legs reach frame 7122 on the device with the shorter shared trigger (7000)
       const triggerFrame = Math.max(triggerFor(device), 7500);
       if (opts.base) {
         describe('image without the page hook', () => {
