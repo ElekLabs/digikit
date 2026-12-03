@@ -17,16 +17,18 @@ ports = ["dt2-1.17"]
 
 # The DSP plays frame slot k on its voice pair 2k, 2k+1; the block interrupt (vector 191) fills slot t from track t (docs/plans/voice-pool.md).
 # Note lists (src/notes.c, src/rec.c): a pool track's trig plays every note of its list, each with its own velocity and length; live recording adds
-# a note to the trig of its step (overdub) with its own velocity and sets its length when its own key is let go (cf.voice.hook.rec_len).
+# a note to the trig of its step (overdub) with its own velocity and sets its length when its own key is let go (cf.voice.hook.rec_len). Up to
+# 16 notes per trig: the NOTn setter's resize keeps a longer list (cf.voice.hook.not_resize) and a trig reset cuts it to four
+# (cf.voice.hook.reset_notes), src/guard.c.
 # Three replace hooks in the interrupt (ports/fw/voice.toml): note_on and note_off record the block's note events, frame_end moves the finished
 # frame's track words, sound blocks and mask bits to the slots the pool gave the notes (src/pool.c). One retarget hook in the live recorder makes a
-# pool track record held notes as a chord (NOT2..NOT4), as on a MIDI track; a second one (the recorder's call) puts the fifth to twelfth
-# note of a held chord on the neighbouring steps (src/rec.c). VOICES (vp_voices, 1 at every boot) is set by `voice_pool_ctl`
+# pool track record held notes as a chord, as on a MIDI track; a second one (the recorder's call) adds a recorded note to its step's
+# trig (src/rec.c). VOICES (vp_voices, 1 at every boot) is set by `voice_pool_ctl`
 # (the info table entry `voice_pool_info`); the DIGIKIT menu sets it and keeps it in the settings key voice/count.
 
 [[object]]
 path = "build/voice-pool.dko.json"
-sources = ["src/hooks.s", "src/pool.c", "src/analog.c", "src/ctl.c", "src/rec.c", "src/notes.c"]
+sources = ["src/hooks.s", "src/pool.c", "src/analog.c", "src/ctl.c", "src/rec.c", "src/notes.c", "src/guard.c"]
 place = "cf.expansion"
 
 [object.externs]
@@ -42,15 +44,14 @@ vp_stock_rec = "cf.voice.fn.rec_note"
 vp_rec_pattern = "cf.voice.fn.rec_pattern"
 vp_rec_track = "cf.voice.fn.rec_track"
 vp_trig_on = "cf.voice.fn.trig_on"
-vp_trig_note4 = "cf.voice.fn.trig_note4"
-vp_trig_micro_set = "cf.voice.fn.trig_micro_set"
 vp_track_len = "cf.voice.fn.track_len"
-vp_rec_quantize = "cf.voice.fn.rec_quantize"
 vp_rec_remap = "cf.voice.fn.rec_remap"
 vp_rec_step_map = "cf.voice.fn.rec_step_map"
 vp_pool_write = "cf.voice.fn.pool_write"
 vp_len_set_all = "cf.voice.fn.len_set_all"
 vp_len_table = "cf.voice.data.len_table"
+vp_vec_resize = "cf.voice.fn.vec_resize"
+vp_reset_site = "cf.voice.site.reset_notes"
 vp_on_site = "cf.voice.site.note_on"
 vp_off_site = "cf.voice.site.note_off"
 vp_frame_site = "cf.voice.site.frame_end"
@@ -124,6 +125,22 @@ to = "vp_rec_len_shim"
 
 [[claim]]
 resource = "cf.voice.site.rec_len"
+
+[[op]]
+op = "hook"
+hook = "cf.voice.hook.not_resize"
+to = "vp_not_resize"
+
+[[claim]]
+resource = "cf.voice.site.not_resize"
+
+[[op]]
+op = "hook"
+hook = "cf.voice.hook.reset_notes"
+to = "voice_pool_reset_hook"
+
+[[claim]]
+resource = "cf.voice.site.reset_notes"
 
 [[claim]]
 resource = "cf.voice.site.note_on"

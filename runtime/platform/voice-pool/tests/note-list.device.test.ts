@@ -7,6 +7,7 @@ import { sendCc, sendMidi } from '@digi/regression/runtime/midi.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-kit.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import type { Rt } from '@digi/regression/runtime/panel-waits.ts';
+import { button } from '@digi/test-support';
 import { HZ, RATE, bytes, hzOf, poke, tone, u32, voiceRig } from './rig.ts';
 
 /**
@@ -269,4 +270,128 @@ test(
     await rt.session.expectNoFault('overdub');
   },
   900_000,
+);
+
+/** Hold `trig` (in GRID RECORDING), then FUNC + `key`, let go. */
+async function trigFunc(rt: Rt, trig: string, key: string) {
+  await rt.session.client.inputButton(button(trig), true);
+  await rt.ui.wait({ ms: 60, why: 'the trig is held' });
+  await rt.ui.tap(key, { until: { ms: 150, why: 'the command' }, held: 'FUNC' });
+  await rt.session.client.inputButton(button(trig), false);
+  await rt.ui.wait({ ms: 100, why: 'let go' });
+}
+/** Every list of track 1 is a well-formed chain: owner bytes match, no entry twice, every linked entry marked used. */
+async function lists16(rt: Rt): Promise<Record<number, Entry[]>> {
+  const out: Record<number, Entry[]> = {};
+  for (let s = 0; s < 16; s++) out[s] = await list(rt, 0, s);
+  return out;
+}
+
+test(
+  'DT2 1.17 note lists of 16: a held 16-note chord records as one trig and plays as one; the stock NOTn setter, save and load, pattern reload, trig and pattern copy and paste and a cleared trig keep or remove the whole list; a full pool drops the new note',
+  async () => {
+    const rt = await vr.loadSines('sixteen');
+    await vr.setVoices(rt, 0, 16);
+    const report: Record<string, unknown> = {};
+    const chord16 = Array.from({ length: 16 }, (_, i) => 48 + i);
+    // 1. a 16-note chord held over step 2 (one USB transfer): one trig of 16 notes, every entry with entry 0's micro
+    await rt.session.client.pcProbeSet({ keep: 64, probes: [
+      { pc: 0x400392be, label: 'write', stack: 5 },
+      { pc: 0x401ad19e, label: 'resize', stack: 4 },
+      { pc: 0x4005937c, label: 'reset', stack: 3 },
+      { pc: vr.sym('vp_rec_note'), label: 'vp_rec', stack: 8 },
+      { pc: vr.sym('vp_not_resize'), label: 'vp_resize', stack: 4 },
+    ] });
+    await recordPass(rt, [{ at: STEP2_MS + 20, notes: chord16, vel: 90, hold: 200 }]);
+    const l = await list(rt, 0, 2);
+    report.recorded = l;
+    const why = JSON.stringify({ l, stats: await bytes(rt, vr.sym('vp_nl_stats'), 16) });
+    console.log(`NLDBG ${why} ${JSON.stringify(await rt.session.client.pcProbeReport())}`);
+    await rt.session.client.pcProbeClear();
+    expect(notesOf(l).map((n) => n.note).sort((a, b) => a - b), `the 16 notes on step 2: ${why}`).toEqual(chord16);
+    expect(new Set(l.map((e) => e.micro)).size, `one micro on every entry: ${why}`).toBe(1);
+    for (const s of [1, 3]) expect(notesOf(await list(rt, 0, s)), `no note spilled onto step ${s}`).toEqual([]);
+    // 2. playback: 16 notes start in one block on 16 slots
+    const n0 = await u32(rt, vr.sym('vp_log_n'));
+    await rt.ui.tap('PLAY', { until: { ms: 600, why: 'step 2 plays' } });
+    await rt.ui.tap('STOP', { until: { ms: 400, why: 'stopped' } });
+    const n1 = await u32(rt, vr.sym('vp_log_n'));
+    const log = (await vr.pool(rt)).log.slice(-(n1 - n0)).filter((x) => x.track === 0);
+    report.played = log;
+    expect(log.map((x) => x.note).sort((a, b) => a - b), `16 notes play: ${JSON.stringify(log)}`).toEqual(chord16);
+    expect(new Set(log.map((x) => x.block)).size, 'in one block').toBe(1);
+    expect(new Set(log.map((x) => x.slot)).size, 'on 16 slots').toBe(16);
+    // 3. the stock NOTn setter on the 16-note trig: the same note as NOT1 again (vel 70) makes the stock recorder set NOT1 and NOT2..NOT4 (each
+    // a resize of the list to four, cf.voice.hook.not_resize); the list stays 16 and NOT1 takes the new velocity
+    const kept0 = await u32(rt, vr.sym('vp_nl_kept'));
+    await recordPass(rt, [{ at: STEP2_MS + 20, notes: [48], vel: 70, hold: 60 }], 600);
+    const noted = await list(rt, 0, 2);
+    report.noted = { noted, kept: (await u32(rt, vr.sym('vp_nl_kept'))) - kept0 };
+    expect(noted.length, `still 16 entries: ${JSON.stringify(noted)}`).toBe(16);
+    expect(noted[0]!.vel, 'NOT1 took the new velocity').toBe(70);
+    expect((await u32(rt, vr.sym('vp_nl_kept'))) - kept0, 'the stock setter resized the 16-entry list to four and the guard kept it').toBeGreaterThan(0);
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    // 4. trig copy (hold the trig, FUNC + RECORD) and paste onto step 6 (FUNC + STOP)
+    await trigFunc(rt, 'TRIG 3', 'RECORD');
+    await trigFunc(rt, 'TRIG 7', 'STOP');
+    const pasted = await list(rt, 0, 6);
+    report.pasted = pasted;
+    expect(pasted.map((e) => [e.note, e.vel, e.len, e.micro]), 'the pasted trig holds the whole list').toEqual(noted.map((e) => [e.note, e.vel, e.len, e.micro]));
+    // 5. a cleared trig (tap it off) leaves no notes behind: placed again it is a fresh trig of four
+    await rt.ui.tap('TRIG 7', { until: { ms: 300, why: 'the trig off' } });
+    const cleared = await list(rt, 0, 6);
+    expect(notesOf(cleared), `a cleared trig leaves no notes: ${JSON.stringify(cleared)}`).toEqual([]);
+    expect(cleared.length, 'its list cut to four entries').toBeLessThanOrEqual(4);
+    await rt.ui.tap('TRIG 7', { until: { ms: 300, why: 'a new trig' } });
+    const fresh = await list(rt, 0, 6);
+    report.fresh = { cleared, fresh };
+    expect(notesOf(fresh).length, `a new trig on the cleared step holds no old note: ${JSON.stringify(fresh)}`).toBeLessThanOrEqual(1);
+    expect(fresh.length, 'of four entries').toBe(4);
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    // 6. save, then add a note (overdub) and reload the pattern (FUNC + NO): the saved 16 come back; load the project: the same
+    await savePanelProject(rt);
+    await rt.ui.tap('PAGE TRIG', { until: { ms: 100, why: 'the main screen' } });
+    const saved = await list(rt, 0, 2);
+    await vr.setVoices(rt, 0, 16);
+    await rt.ui.tap('NO', { until: { ms: 600, why: 'pattern reload' }, held: 'FUNC' });
+    expect((await list(rt, 0, 2)).map((e) => [e.note, e.vel, e.len, e.micro]), 'pattern reload keeps the 16').toEqual(saved.map((e) => [e.note, e.vel, e.len, e.micro]));
+    await loadPanelProject(rt);
+    expect((await list(rt, 0, 2)).map((e) => [e.note, e.vel, e.len, e.micro]), 'project load keeps the 16').toEqual(saved.map((e) => [e.note, e.vel, e.len, e.micro]));
+    // 7. pattern copy (FUNC + RECORD) to A02 (FUNC + STOP there): A02's step 2 holds the 16
+    await rt.ui.tap('RECORD', { until: { ms: 300, why: 'pattern copied' }, held: 'FUNC' });
+    await rt.ui.tap('TRIG 2', { until: { ms: 300, why: 'A02' }, held: 'PTN' });
+    await rt.ui.tap('STOP', { until: { ms: 300, why: 'pattern pasted' }, held: 'FUNC' });
+    report.patternOn = (await patternBase(rt)).toString(16);
+    expect(await patternBase(rt), 'A02 is on').toBe(PATTERNS + PATTERN_SIZE);
+    expect((await list(rt, 0, 2)).map((e) => [e.note, e.vel, e.len, e.micro]), 'the pasted pattern holds the 16').toEqual(saved.map((e) => [e.note, e.vel, e.len, e.micro]));
+    // 8. a full pool: only two entries free; a held 7-note chord on step 10 records as a trig of four (stock), the next two notes take the two
+    // free entries, the last is dropped; the lists stay whole
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    await rt.ui.tap('TRIG 11', { until: { ms: 30, why: 'a trig on step 10' } });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    const pool = await poolBase(rt);
+    const keep = (await freeEntries(rt, 2)).slice(0, 2);
+    const bitmap = await bytes(rt, pool + 0x11000, 0x400);
+    const full = Array(0x400).fill(0);
+    for (const i of keep) full[(i >> 5) * 4 + 3 - ((i & 31) >> 3)] |= 1 << (i & 7);
+    await poke(rt, pool + 0x11000, full);
+    const st0 = await bytes(rt, vr.sym('vp_nl_stats'), 16);
+    await recordPass(rt, [{ at: STEP2_MS + 8 * STEP_MS, notes: [62, 63, 64, 65, 66, 67, 68], vel: 80, hold: 100 }]);
+    const st1 = await bytes(rt, vr.sym('vp_nl_stats'), 16);
+    const l10 = await list(rt, 0, 10);
+    report.full = { l10, st0, st1, keep };
+    expect(l10.length, `step 10: four entries and the two free ones: ${JSON.stringify(l10)}`).toBe(6);
+    expect(l10.every((e) => e.micro === l10[0]!.micro), 'one micro').toBe(true);
+    expect(notesOf(l10).length, 'six notes').toBe(6);
+    expect(st1[11]! - st0[11]!, 'the pool-full drops are counted').toBeGreaterThan(0);
+    expect((await list(rt, 0, 2)).length, 'step 2 still 16').toBe(16);
+    // the bitmap back as it was, less the two entries now used
+    for (const i of keep) bitmap[(i >> 5) * 4 + 3 - ((i & 31) >> 3)]! &= ~(1 << (i & 7));
+    await poke(rt, pool + 0x11000, bitmap);
+    record(kit.artifacts, 'note-list-sixteen', report);
+    console.log(`NLSIXTEEN ${JSON.stringify(report)}`);
+    await vr.setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('sixteen');
+  },
+  1_200_000,
 );

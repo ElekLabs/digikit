@@ -58,3 +58,19 @@ vp_rec_len_shim:
     jsr     vp_rec_len
     lea     20(%sp),%sp
     rts
+
+| cf.voice.hook.reset_notes, in place of `pea (-1).w; move.l d2,-(sp)` in the trig reset (a2 the track object, d2 the step): the step's list is cut to
+| four entries (vp_reset_notes, guard.c) before the reset sets NOT2..NOT4 to none.
+    .globl voice_pool_reset_hook
+voice_pool_reset_hook:
+    lea     -16(%sp),%sp
+    movem.l %d0-%d1/%a0-%a1,(%sp)
+    move.l  %d2,-(%sp)
+    move.l  %a2,-(%sp)
+    jsr     vp_reset_notes
+    addq.l  #8,%sp
+    movem.l (%sp),%d0-%d1/%a0-%a1
+    lea     16(%sp),%sp
+    move.l  #-1,-(%sp)
+    move.l  %d2,-(%sp)
+    jmp     vp_reset_site+6

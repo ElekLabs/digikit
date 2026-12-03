@@ -7,7 +7,7 @@
 #define VOICE_POOL_NOTES_H
 #include <stdint.h>
 
-#define NL_MAX 4   /* notes a trig holds */
+#define NL_MAX 16  /* notes a trig holds */
 #define NL_STOCK 4 /* elements of a stock trig */
 #define NL_READ 32 /* elements read at most (a longer list is cut on the next write) */
 #define NL_NONE 0xff

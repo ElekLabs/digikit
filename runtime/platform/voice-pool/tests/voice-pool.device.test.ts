@@ -1336,13 +1336,12 @@ test(
 );
 
 test(
-  'DT2 1.17 live recording of a held chord over four notes: notes 5 to 8 on a neighbouring step, 9 to 12 on the other, micro timed onto the chord; a 13th is dropped as before',
+  'DT2 1.17 live recording of a held chord over four notes: one trig holds the whole chord (up to 16 notes, a note list) and plays it in one block; a neighbouring trig is left alone',
   async () => {
     const rt = await loadSines('rec-chord');
     await setVoices(rt, 0, 16);
     const STEP = (1500 * 60) / 120 / 4; // blocks per step at 120 BPM
-    // chords of 16, 6, 8 and 12 notes on steps 2, 6, 10 and 14; step 11 holds a trig of its own (note 60), so the 8-note chord's notes 5 to 8
-    // go to step 9 and that trig stays. Of 16 notes the first 12 are recorded (three trigs of four).
+    // chords of 16, 6, 8 and 12 notes on steps 2, 6, 10 and 14; step 11 holds a trig of its own (note 60), which stays.
     const chords = [16, 6, 8, 12].map((n, c) => Array.from({ length: n }, (_, i) => 24 + 24 * c + i));
     chords[1] = chords[1]!.map((n) => n + 14); // off note 60
     await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
@@ -1372,26 +1371,17 @@ test(
     for (const chord of chords) {
       const got = log.filter((l) => chord.includes(l.note));
       const blocks = got.map((l) => l.block);
-      const groups = [...new Set(blocks)].sort((a, b) => a - b).map((b) => ({ at: b - Math.min(...blocks), notes: got.filter((l) => l.block === b).map((l) => l.note) }));
-      const main = groups.find((g) => g.notes.includes(chord[0]!))!;
-      const near = Math.min(...groups.filter((g) => g !== main).map((g) => Math.abs(g.at - main.at)));
-      const r = { played: got.length, spread: Math.max(...blocks) - Math.min(...blocks), near, groups };
+      const r = { played: got.length, spread: Math.max(...blocks) - Math.min(...blocks) };
       report[`chord${chord.length}`] = r;
       const why = JSON.stringify(r);
-      expect(got.map((l) => l.note).sort((a, b) => a - b), `${chord.length} notes: the first 12 play back once: ${why}`).toEqual(chord.slice(0, 12));
-      expect(groups.map((g) => g.notes.length).sort(), `${chord.length} notes: trigs of four: ${why}`).toEqual(chord.length === 6 ? [2, 4] : chord.length === 8 ? [4, 4] : [4, 4, 4]);
-      // a neighbour trig is 1/24 step from its chord; the far side of a chord played off the grid line is clamped at 23/24 of its step
-      expect(near, `${chord.length} notes: a neighbour trig 1/24 step (${(STEP / 24).toFixed(1)} blocks) from the chord: ${why}`).toBeLessThan(STEP / 24 + 3);
-      expect(near, `${chord.length} notes: not on the chord's tick: ${why}`).toBeGreaterThan(2);
-      expect(r.spread, `${chord.length} notes: all of it within half a step: ${why}`).toBeLessThan(STEP / 2);
+      expect(got.map((l) => l.note).sort((a, b) => a - b), `${chord.length} notes: every note plays back once: ${why}`).toEqual(chord);
+      expect(r.spread, `${chord.length} notes: from one trig, in one block: ${why}`).toBe(0);
     }
-    // the first chord is played on its grid line (or 1/24 step off it): its 12 notes within 2/24 (3/24) step
-    expect((report.chord16 as { spread: number }).spread, `12 notes on the grid line: ${JSON.stringify(report.chord16)}`).toBeLessThan((3 * STEP) / 24 + 2);
     const own = log.filter((l) => !chords.flat().includes(l.note));
     report.own = own;
     expect(own.map((l) => l.note), `the trig of step 11 is still its own note: ${JSON.stringify(own)}`).toEqual([60]);
     const eight = log.filter((l) => chords[2]!.includes(l.note)).map((l) => l.block);
-    expect(own[0]!.block - Math.min(...eight), 'and plays a step after the 8-note chord, whose overflow went to the step before').toBeGreaterThan(STEP / 2);
+    expect(own[0]!.block - Math.min(...eight), 'and plays a step after the 8-note chord').toBeGreaterThan(STEP / 2);
     record(kit.artifacts, 'voice-pool-rec-chord', report);
     console.log(`VPREC ${JSON.stringify(report)}`);
     await setVoices(rt, 0, 1);
@@ -1401,14 +1391,14 @@ test(
 );
 
 test(
-  'DT2 1.17 live recording of a chord over four notes: the neighbour trig keeps the chord\'s note length; quantised recording puts the chord on its grid line and the neighbour 1/24 step after it',
+  'DT2 1.17 live recording of a chord over four notes: every note of the trig has the chord\'s length; quantised recording puts the chord on its grid line',
   async () => {
     const rt = await loadSines('rec-chord-len');
     await setVoices(rt, 0, 16);
     await setAmp(rt, 8, 1); // ADSR, REL 8: a note ends 50 ms after its length
     const STEP = (1500 * 60) / 120 / 4; // blocks per step at 120 BPM
     const STEP_FRAMES = 32 * STEP;
-    // two 6-note chords: notes 5 and 6 of each go to the next step. A held 3 steps (live), B held about 1.5 steps (quantised, played 6/24 late)
+    // two 6-note chords, one trig each. A held 3 steps (live), B held about 1.5 steps (quantised, played 6/24 late)
     const a = [47, 51, 55, 59, 63, 67]; // (not 60: the step-0 trig's note)
     const b = [49, 53, 57, 61, 65, 69];
     await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
@@ -1475,16 +1465,15 @@ test(
       };
       report[name] = r;
       const why = JSON.stringify(r);
-      expect(main.length, `${name}: four notes on the chord's trig: ${why}`).toBe(4);
-      expect(side.length, `${name}: notes 5 and 6 on the neighbour trig: ${why}`).toBe(2);
+      expect(main.length, `${name}: the six notes on the chord's trig: ${why}`).toBe(6);
+      expect(side.length, `${name}: none elsewhere: ${why}`).toBe(0);
       const mainLen = len(main[0]!);
       expect(mainLen, `${name}: the chord's notes have a length (gate measured): ${why}`).toBeGreaterThan(0.5);
-      for (const l of [...main, ...side]) expect(Math.abs(len(l) - mainLen), `${name}: every note of the chord, the neighbour trig's too, has the chord's length: ${why}`).toBeLessThan(0.1);
+      for (const l of main) expect(Math.abs(len(l) - mainLen), `${name}: every note of the chord has the chord's length: ${why}`).toBeLessThan(0.1);
     }
-    const q = report.quantised as { grid: number; side: [number, number][] };
+    const q = report.quantised as { grid: number };
     // (played about 6/24 step off a grid line: measured on step 7's; unquantised it would sit that far off it)
     expect(Math.abs(q.grid - Math.round(q.grid)) * STEP, `quantised: the chord on a grid line: ${JSON.stringify(q)}`).toBeLessThan(2);
-    for (const [, d] of q.side) expect(Math.abs(d - STEP / 24), `quantised: the neighbour 1/24 step after the chord: ${JSON.stringify(q)}`).toBeLessThan(3);
     record(kit.artifacts, 'voice-pool-rec-chord-len', report);
     console.log(`VPRECLEN ${JSON.stringify(report)}`);
     await setVoices(rt, 0, 1);
