@@ -1,4 +1,5 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal } from 'solid-js';
+import { settled } from '../settled.ts';
 import type { DynamicSettings, FileNameSetting } from '@digi/module-ui';
 import { moduleFilePath } from '../../src/modules/dktransfer';
 import { errorLine } from '../../src/modules/backend';
@@ -49,7 +50,7 @@ export default function FileChoice(props: {
       })
       .map(({ name }) => name),
   );
-  const snapshot = () => (saved.error ? undefined : saved.latest);
+  const snapshot = () => (saved.error ? undefined : settled(saved));
   const missing = () => {
     const value = snapshot()?.value;
     return value && !choices().includes(value) ? value : undefined;
