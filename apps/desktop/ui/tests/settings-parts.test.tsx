@@ -14,8 +14,8 @@ function mount(view: () => any) {
 }
 
 test('a long path keeps its last two segments and gives its start to the ellipsis; a short path is not split', () => {
-  expect(splitPath('/Users/me/src/digi/out/firmware/dt2-1.17/dsp/review.html')).toEqual({
-    head: '/Users/me/src/digi/out/firmware/dt2-1.17',
+  expect(splitPath('/Users/me/src/digi/out/firmware/fw-1.17/dsp/review.html')).toEqual({
+    head: '/Users/me/src/digi/out/firmware/fw-1.17',
     tail: '/dsp/review.html',
   });
   expect(splitPath('C:\\Users\\me\\Documents\\modules\\imported')).toEqual({
@@ -26,7 +26,7 @@ test('a long path keeps its last two segments and gives its start to the ellipsi
 });
 
 test('PathText shows the full path on hover, and Copy and Show in the file manager call what the parent gave', async () => {
-  const path = '/Users/me/src/digi/out/firmware/dt2-1.17/dsp/review.html';
+  const path = '/Users/me/src/digi/out/firmware/fw-1.17/dsp/review.html';
   const copy = vi.fn();
   const reveal = vi.fn();
   const { host, dispose } = mount(() => <PathText path={path} copy={copy} reveal={reveal} platform="windows" />);
