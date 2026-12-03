@@ -41,6 +41,29 @@ export function nameHash(file: string): number {
   return h;
 }
 
+const REFUSAL_RULES: Readonly<Record<number, string>> = {
+  1: 'need not met',
+  2: 'need at another version',
+  3: 'need cycle',
+  4: 'provider not startable',
+  5: 'pool short',
+  6: 'store busy',
+  7: 'admission refused',
+  8: 'boot only',
+  9: 'file refused',
+  10: 'needed service refused',
+  11: 'refused',
+  12: 'dsp entries have no owner',
+};
+
+/** The refusal a LIFECYCLE `detail` word of a refused live check carries (`runtime/core` `refusal_detail.rs`): `rule << 24 | package << 16 | arg`. `arg` is the low 16 bits of the
+ * needed service's or pool's name hash (a need rule, a pool rule) or a status. `null` for 0: no refusal detail. */
+export function refusalDetail(word: number): { rule: string; package: number; arg: number } | null {
+  const rule = (word >>> 24) & 0xff;
+  if (rule === 0) return null;
+  return { rule: REFUSAL_RULES[rule] ?? `rule ${rule}`, package: (word >>> 16) & 0xff, arg: word & 0xffff };
+}
+
 /** The fields of a LIFECYCLE event: `hash` is the package's `nameHash` (the runtime sends no name; the load of the same package names it later in MOD_LOAD). */
 export function lifecycleFields(a: readonly number[]): Record<string, FieldValue> {
   const info = a[2] ?? 0;

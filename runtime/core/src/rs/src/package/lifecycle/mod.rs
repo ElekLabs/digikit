@@ -42,7 +42,7 @@ mod service_copy;
 mod session;
 mod trace;
 
-pub(crate) use codes::code_of;
+pub(crate) use codes::{code_of, graph_detail};
 pub(crate) use install::{RtColdFire, RtInstallers, RtSharc};
 pub(crate) use linker::RtLinker;
 pub(crate) use manifest::RtManifest;

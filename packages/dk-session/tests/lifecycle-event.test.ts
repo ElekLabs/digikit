@@ -1,4 +1,4 @@
-import { nameHash, runtimeEvent } from '@digi/dk-session';
+import { nameHash, refusalDetail, runtimeEvent } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect, test } from 'vitest';
 
@@ -30,4 +30,14 @@ test('a service and a package that has no record yet read as such', () => {
 test('the name hash is the FNV-1a of the file stem, the same for a path and a bare name', () => {
   expect(nameHash('services/ping.dks')).toBe(nameHash('ping'));
   expect(nameHash('a')).toBe(0xe40c292c);
+});
+
+test('the detail word of a refused check reads as its rule, package and argument', () => {
+  expect(refusalDetail(0)).toBeNull();
+  expect(refusalDetail(((1 << 24) | (2 << 16) | 0x1234) >>> 0)).toEqual({
+    rule: 'need not met',
+    package: 2,
+    arg: 0x1234,
+  });
+  expect(refusalDetail(((5 << 24) | (0xff << 16) | 7) >>> 0)).toMatchObject({ rule: 'pool short', package: 0xff });
 });

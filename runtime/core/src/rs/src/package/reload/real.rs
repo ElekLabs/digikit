@@ -147,6 +147,9 @@ impl Ops for RealOps {
             }
         }
     }
+    unsafe fn refusal_detail(&mut self) -> u32 {
+        crate::package::loader::take_refusal().word()
+    }
     fn phase(&mut self, owner: u8) {
         set_phase(owner)
     }

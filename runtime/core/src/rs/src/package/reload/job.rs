@@ -1,4 +1,5 @@
 //! The live job: one job with three operations (load, unload, reload), run by `poll` one step per UI pass over `Ops`.
+use crate::package::refusal_detail::*;
 use dkrt_sdk::*;
 
 /// What the live job asks of the system, one call per step. `op` is `LIVE_LOAD`, `LIVE_UNLOAD` or `LIVE_RELOAD`; a module of a load has no record yet (`None`). The real one (`RealOps`) calls the loader, the services and the boot record; a host test scripts it.
@@ -16,6 +17,10 @@ pub trait Ops {
     /// The checks of the file before anything changes: `Loader::reload_check` of a reload (`Loader::provider_check` for a service), `Loader::live_check_load` of a load at index `k`.
     /// An unload has no file to check.
     unsafe fn check(&mut self, op: u32, rec: usize, k: usize, path: *const u8) -> i32;
+    /// Why the last `check` refused (`RefusalDetail::word`: the rule, the package and the need or pool), and none until the next refusal. Called after every check.
+    unsafe fn refusal_detail(&mut self) -> u32 {
+        0
+    }
     /// The reload phase (`CoreApi::live_op`) of the module with this owner (record index + 1), or off (0).
     fn phase(&mut self, owner: u8);
     /// `Loader::reload_quiesce`; for a service record, of every member of its closure.
@@ -116,6 +121,8 @@ pub struct Job {
     progress: u32,
     /// The refusals before the file's own checks passed (`check` runs them once; a busy answer of the checks asks again on a later pass).
     pre: bool,
+    /// Why the job was refused (`RefusalDetail::word`), 0 for a job that was not; the events of the refusal carry it.
+    detail: u32,
     /// Which step the log has a begin of ([`JobTrace`]).
     trace: JobTrace,
 }
@@ -175,6 +182,7 @@ impl Job {
             passes: 0,
             progress: 0,
             pre: false,
+            detail: 0,
             trace: JobTrace::new(),
         }
     }
@@ -227,6 +235,7 @@ impl Job {
         self.passes = 0;
         self.start = None;
         self.pre = false;
+        self.detail = 0;
         self.trace.queued(o.next_op());
         OK
     }
@@ -254,6 +263,9 @@ impl Job {
 
     /// The job ended before anything changed: a refusal or a failed check.
     fn refused(&mut self, result: i32) {
+        if self.detail == 0 {
+            self.detail = RefusalDetail::new(RULE_OTHER, 0xff, result as u32).word();
+        }
         self.result = result;
         self.step = step::DONE;
         self.phase = 2;
@@ -323,6 +335,7 @@ impl Job {
         }
         if !is_unload(self.op) {
             let r = o.check(self.op as u32, self.rec, self.sel, path);
+            self.detail = o.refusal_detail();
             if r == E_BUSY && !self.busy(o) {
                 // the store was busy: nothing changed, the checks run again on a later pass
                 return;

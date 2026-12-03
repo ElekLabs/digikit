@@ -14,6 +14,8 @@ struct Script {
     /// `refusal` answers `E_BUSY` this many times first (`u32::MAX`: always).
     refusal_busy: u32,
     check: i32,
+    /// The detail word the refused check gave.
+    check_detail: u32,
     /// `quiesce` answers `E_BUSY` this many times, then `OK` (`u32::MAX`: always busy).
     quiesce_busy: u32,
     /// `unload` answers `E_BUSY` this many times, then `OK`.
@@ -60,6 +62,7 @@ impl Script {
             refusal: None,
             refusal_busy: 0,
             check: OK,
+            check_detail: 0,
             quiesce_busy: 0,
             unload_busy: 0,
             can_abort: true,
@@ -127,6 +130,9 @@ impl Ops for Script {
             return Some(E_BUSY);
         }
         self.refusal
+    }
+    unsafe fn refusal_detail(&mut self) -> u32 {
+        self.check_detail
     }
     unsafe fn check(&mut self, _: u32, _: usize, _: usize, _: *const u8) -> i32 {
         self.log.push("check");

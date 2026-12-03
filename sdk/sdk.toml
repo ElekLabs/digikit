@@ -1945,7 +1945,7 @@ args = ["scope", "key", "old", "new", "generation"]
 # `info` bytes, low to high: phase (0 begin, 1 end, 2 note: a point with no end), step (`Step` of runtime/core/lifecycle: 1 place, 2 link, 3 start, 4 install, 5 activate, 6 attach, 7 detach,
 # 8 deactivate, 9 restore, 10 export_state, 11 import_state, 12 stop, 13 free, 14 dsp_load, 15 can_stop, 16 unbind, 17 park_wait, 18 busy_retry, 32 to 37 the steps of a live job: check, quiesce,
 # unload, load, dsp, done), kind (0 module, 1 service), package (the record number, 0xff when there is none: a load before its file is placed, a park wait). `status`: the status the call answered (0 success), on an end event.
-# `detail`: for a park wait the place of the task that is not parked in the port file's list, else 0. A begin without its end is a step that has not returned.
+# `detail`: for a park wait the place of the task that is not parked in the port file's list; on the check end and the done note of a refused live job `rule << 24 | package << 16 | arg` (runtime/core `refusal_detail.rs`: rule 1 need not met, 2 need at another version, 3 need cycle, 4 provider not startable, 5 pool short, 6 store busy, 7 admission refused, 8 boot only, 9 file refused, 10 needed service refused, 11 other, 12 dsp entries have no owner; `arg` the low 16 bits of the service or pool name hash, or a status); else 0. A begin without its end is a step that has not returned.
 [[log.kind]]
 id = 66
 name = "LIFECYCLE"
