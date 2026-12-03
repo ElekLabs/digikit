@@ -1,3 +1,6 @@
+import { validModuleId } from './module-id.ts';
+import { isReportDigest, isSha256Hex } from './sha256-hex.ts';
+
 /** Which target is active: the workspace's emulator, or a device on a MIDI port. Both sections are kept when it changes. */
 export type WorkspaceTargetKind = 'emulator' | 'hardware';
 
@@ -98,7 +101,10 @@ const bool = (v: unknown, otherwise?: boolean): boolean => {
   if (typeof v !== 'boolean') throw refused();
   return v;
 };
-const optStr = (v: unknown): string | undefined => (v === undefined || v === null ? undefined : str(v));
+/** JSON null is an absent optional field, as in the host's reader. */
+const present = (v: unknown): unknown => (v === null ? undefined : v);
+const optStr = (v: unknown): string | undefined => (present(v) === undefined ? undefined : str(v));
+const optObj = (v: unknown): Record<string, unknown> | undefined => (present(v) === undefined ? undefined : obj(v));
 
 function readFirmware(raw: unknown): WorkspaceFirmware {
   const f = obj(raw);
@@ -125,7 +131,7 @@ function readResume(raw: unknown): WorkspaceResume {
 
 function readAttachment(raw: unknown): WorkspaceAttachment {
   const a = obj(raw);
-  const target = a.target === undefined ? undefined : readTarget(a.target);
+  const target = present(a.target) === undefined ? undefined : readTarget(a.target);
   return {
     name: str(a.name),
     kind: str(a.kind) as WorkspaceAttachment['kind'],
@@ -138,6 +144,13 @@ function readTarget(raw: unknown): WorkspaceTargetKind {
   if (raw !== 'emulator' && raw !== 'hardware') throw refused();
   return raw;
 }
+
+/** `attachments` may be absent, but not null or another kind. */
+const readAttachments = (raw: unknown): WorkspaceAttachment[] => {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw refused();
+  return raw.map(readAttachment);
+};
 
 const origin = (raw: unknown): 'built' | 'imported' => (raw === 'built' ? 'built' : 'imported');
 
@@ -165,33 +178,54 @@ function migrate(d: Record<string, unknown>, v1: boolean): WorkspaceDocument {
     emulator: {
       firmware: readFirmware(old),
       restoreCheckpoint: true,
-      card: { origin: origin(d.origin), ...(baseSha256 && { baseSha256 }), checkpoint: optStr(d.checkpoint) ?? null },
+      card: {
+        origin: origin(d.origin),
+        ...(baseSha256 !== undefined && { baseSha256 }),
+        checkpoint: optStr(d.checkpoint) ?? null,
+      },
       ...(d.resume != null && { resume: readResume(d.resume) }),
     },
     ...(hardware && { hardware }),
     ...(d.dsp != null && { dsp: readDsp(d.dsp) }),
-    attachments: Array.isArray(d.attachments) ? d.attachments.map(readAttachment) : [],
+    attachments: readAttachments(d.attachments),
   });
 }
 
 function readDsp(raw: unknown): NonNullable<WorkspaceDocument['dsp']> {
   const d = obj(raw);
   const reportFolder = optStr(d.reportFolder);
-  return { module: str(d.module), ...(reportFolder && { reportFolder }) };
+  return { module: str(d.module), ...(reportFolder !== undefined && { reportFolder }) };
 }
 
-/** The active target needs its section. */
+function validEmulator(e: WorkspaceEmulator): boolean {
+  const { firmware, card } = e;
+  return (
+    isSha256Hex(firmware.sha256) &&
+    [firmware.imageSha256, card.checkpoint, card.baseSha256].every((v) => v == null || isSha256Hex(v))
+  );
+}
+
+function validDsp(d: NonNullable<WorkspaceDocument['dsp']>): boolean {
+  return (
+    validModuleId(d.module) &&
+    (d.reportFolder === undefined ||
+      (d.reportFolder.startsWith('dsp/') && isReportDigest(d.reportFolder.slice('dsp/'.length))))
+  );
+}
+
+/** The active target needs its section, and the sections must be valid as the host's reader requires. */
 function finish(doc: WorkspaceDocument): WorkspaceDocument {
   if (!doc.id || !doc.device) throw refused();
+  if ((doc.emulator && !validEmulator(doc.emulator)) || (doc.dsp && !validDsp(doc.dsp))) throw refused();
   if (doc.target === 'emulator' ? !doc.emulator : !doc.hardware) throw refused();
   return doc;
 }
 
 function readV3(d: Record<string, unknown>): WorkspaceDocument {
-  const e = d.emulator === undefined ? undefined : obj(d.emulator);
+  const e = optObj(d.emulator);
   const card = e && obj(e.card);
-  const h = d.hardware === undefined ? undefined : obj(d.hardware);
-  const seen = h?.lastSeen === undefined ? undefined : obj(h.lastSeen);
+  const h = optObj(d.hardware);
+  const seen = h && optObj(h.lastSeen);
   return finish({
     schema: 'dk.workspace/3',
     id: str(d.id),
@@ -205,7 +239,7 @@ function readV3(d: Record<string, unknown>): WorkspaceDocument {
           restoreCheckpoint: bool(e.restoreCheckpoint, true),
           card: {
             origin: origin(card.origin),
-            ...(optStr(card.baseSha256) && { baseSha256: optStr(card.baseSha256) }),
+            ...(optStr(card.baseSha256) !== undefined && { baseSha256: optStr(card.baseSha256) }),
             checkpoint: optStr(card.checkpoint) ?? null,
           },
           ...(e.resume != null && { resume: readResume(e.resume) }),
@@ -217,15 +251,15 @@ function readV3(d: Record<string, unknown>): WorkspaceDocument {
         ...(seen && {
           lastSeen: {
             os: str(seen.os),
-            ...(optStr(seen.runtime) && { runtime: optStr(seen.runtime) }),
-            ...(optStr(seen.imageId) && { imageId: optStr(seen.imageId) }),
+            ...(optStr(seen.runtime) !== undefined && { runtime: optStr(seen.runtime) }),
+            ...(optStr(seen.imageId) !== undefined && { imageId: optStr(seen.imageId) }),
             at: str(seen.at),
           },
         }),
       },
     }),
     ...(d.dsp != null && { dsp: readDsp(d.dsp) }),
-    attachments: Array.isArray(d.attachments) ? d.attachments.map(readAttachment) : [],
+    attachments: readAttachments(d.attachments),
   });
 }
 
