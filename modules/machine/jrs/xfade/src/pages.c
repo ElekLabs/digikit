@@ -1,4 +1,5 @@
 #include "xfade.h"
+#include "knob_glyph.h"
 
 /* UI-only state. The STRT/LEN words continue through native editing;
    zoom consumes its own turn and never writes a parameter or sample epoch. */
@@ -8,6 +9,9 @@
 #define SPEED_X1 70
 #define SPEED_Y0 48
 #define SPEED_Y1 52
+/* G's encoder tile on page 1 (canvas pixels, 17 x 17): the stock glyph's place. */
+#define SPEED_KNOB_X 52
+#define SPEED_KNOB_Y 29
 #define ZOOM_STEPS_MAX 128    /* 16 doublings */
 static int32_t page_zoom[16]; /* per track step index z: ratio 2^(z/8), one detent = one step */
 static uint32_t last_start[16], last_end[16]; /* words seen at the last draw */
@@ -101,8 +105,8 @@ void xfade_controls_draw(const dk_page_frame *f)
         return;
     const dk_page_canvas_v1 *c = &f->canvas;
     left_range[f->track] = 1;
-    /* B gets the stock PLAY icon, G SPEED's signed value. A (the stock TUNE), D (the stock SAMP), H (the stock LEV), the native labels and
-       the C, E, F, G encoders stay stock; without the stock binding A gets the TUNE glyph at its rest value. */
+    /* B gets the stock PLAY icon, G SPEED's signed value and its indicator (xfade_speed_knob). A (the stock TUNE), D (the stock SAMP), H (the stock LEV), the native labels and
+       the C, E, F encoders stay stock; without the stock binding A gets the TUNE glyph at its rest value. */
     if (!XFADE_STOCK_TUNE) {
         c->fill_rect(0, 0, 23, 19, 0);
         dk_page_tune(c, 1, 2, 0);
@@ -120,6 +124,9 @@ void xfade_controls_draw(const dk_page_frame *f)
     xfade_speed_seen(
         f, frames); /* the region FUNC + SPEED snaps to bar lengths of (frames at 48 kHz) */
     speed_label(c, f->word_values[XFADE_P_SPEED]);
+    /* G's indicator: the stock glyph at the knob position of the value (a bar length at its speed's place, not its raw top value) */
+    xfade_knob_glyph(c, SPEED_KNOB_X, SPEED_KNOB_Y,
+                     xfade_speed_knob(f->track, f->word_values[XFADE_P_SPEED]));
 }
 
 /* "x" + ratio: one decimal below 10 (x1.4), none from 10 (x512), xMAX above 9999. 5 characters at most. */

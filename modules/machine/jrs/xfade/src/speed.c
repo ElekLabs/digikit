@@ -100,10 +100,10 @@ static int synced_word(uint32_t track, int code, int32_t *out)
     return 1;
 }
 
-/* The free words the bar lengths of the selected track's region play now (speed_sweep.h), or 0 without a region. */
-static const int32_t *track_stops(int32_t out[XFADE_BARS])
+/* The free words the bar lengths of the track's region play now (speed_sweep.h), or 0 without a region. */
+static const int32_t *track_stops(int32_t track, int32_t out[XFADE_BARS])
 {
-    int32_t track = dk_selected_track(), one;
+    int32_t one;
     if (track < 0 || !synced_word((uint32_t)track, 3, &one))
         return 0;
     for (int c = 0; c < XFADE_BARS; c++)
@@ -115,14 +115,21 @@ int32_t xfade_speed_plain(void *arg, int32_t raw, int32_t delta)
 {
     int32_t stops[XFADE_BARS];
     (void)arg;
-    return xfade_sweep_plain(raw, delta, track_stops(stops));
+    return xfade_sweep_plain(raw, delta, track_stops(dk_selected_track(), stops));
 }
 
 int32_t xfade_speed_step(void *arg, int32_t raw, int32_t delta)
 {
     int32_t stops[XFADE_BARS];
     (void)arg;
-    return xfade_sweep_func(raw, delta, track_stops(stops));
+    return xfade_sweep_func(raw, delta, track_stops(dk_selected_track(), stops));
+}
+
+unsigned xfade_speed_knob(uint32_t track, int32_t raw)
+{
+    int32_t stops[XFADE_BARS];
+    int32_t w = xfade_sweep_place(raw, track_stops((int32_t)track, stops));
+    return (unsigned)((w * 127 + XFADE_FREE_TOP / 2) / XFADE_FREE_TOP);
 }
 
 const char *xfade_speed_text(int32_t raw, char out[6])

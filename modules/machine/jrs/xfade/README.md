@@ -22,9 +22,14 @@ sits between the free value just below that speed and the one just above it, one
 most one unit stops on a bar length it passes; a faster (accelerated) step passes it. The places move with the tempo, STRT and LEN; the stored
 value does not. A bar length outside the free range (slower than -64 or faster than +57) is not in the sweep: only FUNC reaches it, and any plain turn
 of it goes to the nearest end (-64 or +57). FUNC + turn steps from bar length to bar length (from a free value: the next one in the turn's direction),
-skipping those that need less than 0.25x or more than 4x.
+skipping those that need less than 0.25x or more than 4x; 0 (the free value, no stretch) is one more FUNC stop in speed order among them (1BAR, 0,
+1/2B when 0 lies between), stored as the free value 0. A bar length on 0's speed stays a separate stop, just above 0.
 
-Page 1 is the stock SRC page with the module's glyphs over it (PLAY icon, SPEED's signed value under G; TUNE, SAMP and LEV are stock). Page 2
+SPEED's knob indicator on page 1 (the module draws G's encoder over the stock one, the same circle and needle): the free range -64 .. +57 spans
+the whole travel (0 sits a little right of the top); a bar length is drawn at the place of its speed for the tempo, STRT and LEN (with the free
+values next to it; at the nearest end when it lies outside the free range), and moves with them while the page is shown.
+
+Page 1 is the stock SRC page with the module's glyphs over it (PLAY icon, SPEED's signed value and indicator under G; TUNE, SAMP and LEV are stock). Page 2
 shows the waveform with the dotted START and END markers and the inverted playhead, the mini TUNE, PLAY, XFD and SAMP on top, and STRT,
 LEN, SPEED, ZOOM (H, a page-local control) and a mini LEV at the bottom.
 

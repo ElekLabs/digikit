@@ -28,6 +28,7 @@ const MAX_EVENTS = 24;
 const SYNC = 122; // XFADE_SPEED_SYNC: codes 0 .. 5 are 8, 4, 2, 1, 1/2, 1/4 bars
 const bar = (code: number) => (SYNC + code) << 8;
 const FREE_TOP = ((SYNC - 1) << 8) | 0x7f; // the top of a plain turn (shown +57)
+const ZERO = 64 << 8; // the free value 0 (no stretch), a FUNC stop among the bar lengths
 const SPEED_WORD = 33; // knob G's sound word
 /** The free SPEED word of the speed at which the region (LEN `len` raw of the 2 s sample, START 0) lasts `bars` bars at `bpm` (src/dsp/speed.inc). */
 const freeWord = (len: number, bars: number, bpm = 120) =>
@@ -187,13 +188,14 @@ runtimeTests(
     // 2. PLAY FWD.L (B) for the captures, which loop the region (period sets it)
     const play = await turnTo('ENC B', 26, 2 << 8);
 
-    // 3. FUNC + G at 120 BPM over the whole sample (2 s): 1/2 bar is the next speed up from ~1x, then down to the slowest bar length in range
+    // 3. FUNC + G at 120 BPM over the whole sample (2 s): 1/2 bar is the next speed up from ~1x, then down to the slowest bar length in range; 0 (1x) is
+    // a stop of its own just below 1 bar (1 bar's place is above its word, 0x4000)
     const bpm120 = await setTempo(120);
     await ui.settle(1000, 'the encoder\'s acceleration of the fast turn runs out');
     await func(true);
     const up = await funcSteps(1, 1);
-    const down = await funcSteps(-1, 4); // 1 bar, 2, 4, then 8 needs 0.125x: held at 4
-    const back = await funcSteps(1, 2); // 2 bars, 1 bar
+    const down = await funcSteps(-1, 4); // 1 bar, 0, 2 bars, 4 (8 needs 0.125x)
+    const back = await funcSteps(1, 3); // 2 bars, 0, 1 bar
     await func(false);
     await ui.tap('SRC', 300); // page 1
     await ui.tap('SRC', 300); // page 2
@@ -205,12 +207,12 @@ runtimeTests(
     const p90 = await period('bar1-90', 8);
     const bpm174 = await setTempo(174);
     await func(true);
-    const down174 = await funcSteps(-1, 1); // 2 bars
+    const down174 = await funcSteps(-1, 2); // 0, 2 bars
     await func(false);
     const p174 = await period('bar2-174', 8);
     await setTempo(120);
     await func(true);
-    await funcSteps(1, 1); // 1 bar
+    await funcSteps(1, 2); // 0, 1 bar
     await func(false);
     const len = await turnTo('ENC F', 32, 64 << 8); // LEN 64: about half the sample is the loop
     const pLen = await period('bar1-120-len64', 7);
@@ -239,7 +241,7 @@ runtimeTests(
     const lockPlain = await turn('ENC G', 1, { untilWrite: true, lock: true });
     console.log(`XSP plain lock ${JSON.stringify(lockPlain)}`);
     await func(true);
-    const lock = await funcSteps(1, 1, true); // from the plain lock (a fine step above 1 bar's speed): 1/2 bar
+    const lock = await funcSteps(1, 2, true); // from the plain lock (a fine step above 1 bar's speed): 0, 1/2 bar
     await func(false);
     await c.inputButton(button('TRIG 1'), false);
     await ui.settle(300);
@@ -352,8 +354,8 @@ runtimeTests(
     expect(play, `PLAY FWD.L: ${why}`).toBe(2 << 8);
     expect(bpm120).toBe(120);
     expect(up, `FUNC + G from ~1x: 1/2 bar: ${why}`).toEqual([bar(4)]);
-    expect(down, `FUNC - G: 1, 2, 4 bars, then held (8 bars needs 0.125x): ${why}`).toEqual([bar(3), bar(2), bar(1), bar(1)]);
-    expect(back, `FUNC + G: 2 bars, 1 bar: ${why}`).toEqual([bar(2), bar(3)]);
+    expect(down, `FUNC - G: 1 bar, 0, 2 bars, 4 bars (8 bars needs 0.125x): ${why}`).toEqual([bar(3), ZERO, bar(2), bar(1)]);
+    expect(back, `FUNC + G: 2 bars, 0, 1 bar: ${why}`).toEqual([bar(2), ZERO, bar(3)]);
     expect(page1Bar, 'the label shows the bar length').not.toBe(page1Plain);
     const near = (got: number, want: number, what: string) =>
       expect(Math.abs(got / want - 1), `${what}: ${got.toFixed(4)} s against ${want.toFixed(4)} s: ${why}`).toBeLessThan(0.015);
@@ -361,7 +363,7 @@ runtimeTests(
     expect(bpm90).toBe(90);
     near(p90.mean, (4 * 60) / 90, '1 bar at 90 BPM (the stored bar length follows the tempo)');
     expect(bpm174).toBe(174);
-    expect(down174, `FUNC - G at 174 BPM: 2 bars: ${why}`).toEqual([bar(2)]);
+    expect(down174, `FUNC - G at 174 BPM: 0, 2 bars: ${why}`).toEqual([ZERO, bar(2)]);
     near(p174.mean, (2 * 4 * 60) / 174, '2 bars at 174 BPM');
     expect(len, `LEN 64: ${why}`).toBe(64 << 8);
     near(pLen.mean, 2, '1 bar at 120 BPM with LEN 64 (the bar length follows the region)');
@@ -377,7 +379,7 @@ runtimeTests(
     expect(Math.abs(tempoLeave - freeWord(64 << 8, 1, 90)), `at 90 BPM 1 bar sits at a slower free word: ${why}`).toBeLessThan(4);
     expect(tempoBack, `a fine step back lands on 1BAR at its new place: ${why}`).toBe(bar(3));
     expect(lockPlain.at(-1)?.code, `trig + G locks SPEED: ${why}`).toBe(speedCode);
-    expect(lock, `trig + FUNC + G locks 1/2 bar from the plain lock (just above 1 bar): ${why}`).toEqual([bar(4)]);
+    expect(lock, `trig + FUNC + G locks 0, then 1/2 bar from the plain lock (just above 1 bar): ${why}`).toEqual([ZERO, bar(4)]);
     expect(lockLeave!.code, `trig + G locks SPEED: ${why}`).toBe(speedCode);
     const fromLock = lockLeave!.value - freeWord(64 << 8, 0.5);
     expect(lockLeave!.value < SYNC << 8 && fromLock > -2 && fromLock < 4, `trig + G leaves the 1/2 bar lock one step above its speed (${fromLock.toFixed(1)}): ${why}`).toBe(true);

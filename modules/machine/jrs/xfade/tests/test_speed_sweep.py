@@ -1,6 +1,6 @@
 """src/speed_sweep.c: a plain turn of SPEED sweeps the free words with each bar length in its place (between the free word below its speed
 and the one above), lands on it with a step of at most one unit and passes it on a faster one, leaves it by one step, sends a bar length outside
-the free range to the nearest end; FUNC steps bar length to bar length."""
+the free range to the nearest end; FUNC steps bar length to bar length with 0 among them in speed order; the knob place of a value."""
 
 import shutil
 import subprocess
@@ -64,8 +64,26 @@ int main(void) {
     assert(xfade_sweep_func(0x4000, 1, s) == BAR(4) && xfade_sweep_func(0x4000, -1, s) == BAR(3));
     assert(xfade_sweep_func(8284, 1, s) == BAR(3) && xfade_sweep_func(8285, -1, s) == BAR(3) && xfade_sweep_func(8284, -1, s) == BAR(2));
     assert(xfade_sweep_func(BAR(3), -1, s) == BAR(2) && xfade_sweep_func(BAR(2), -1, s) == BAR(2)); /* 4 bars need less than 0.25x */
-    assert(xfade_sweep_func(BAR(3), 1, s) == BAR(4) && xfade_sweep_func(BAR(5), 1, s) == BAR(5));
+    assert(xfade_sweep_func(BAR(4), 1, s) == BAR(5) && xfade_sweep_func(BAR(5), 1, s) == BAR(5));
+    /* 0 (word 0x4000, no stretch) is a stop in speed order: 1 bar (8284), 0, 1/2 bar (16476) */
+    assert(xfade_sweep_func(BAR(3), 1, s) == 0x4000 && xfade_sweep_func(BAR(4), -1, s) == 0x4000);
+    assert(xfade_sweep_func(8000, 1, s) == BAR(3) && xfade_sweep_func(9000, 1, s) == 0x4000 && xfade_sweep_func(20000, -1, s) == BAR(4));
+    assert(xfade_sweep_func(0x3fff, 1, s) == 0x4000 && xfade_sweep_func(0x4001, -1, s) == 0x4000);
+    /* a bar length on 0's word or one word off: two stops, the bar length's place (above its word) after 0's or before it */
+    at(0x4000, s);
+    assert(xfade_sweep_func(0x3000, 1, s) == 0x4000 && xfade_sweep_func(0x4000, 1, s) == BAR(3) && xfade_sweep_func(BAR(3), -1, s) == 0x4000);
+    assert(xfade_sweep_func(BAR(3), 1, s) == BAR(4) && xfade_sweep_func(BAR(4), -1, s) == BAR(3) && xfade_sweep_func(0x4000, -1, s) == BAR(2));
+    at(0x3fff, s);
+    assert(xfade_sweep_func(BAR(2), 1, s) == BAR(3) && xfade_sweep_func(BAR(3), 1, s) == 0x4000 && xfade_sweep_func(0x4000, -1, s) == BAR(3));
+    at(0x4001, s);
+    assert(xfade_sweep_func(0x4000, 1, s) == BAR(3) && xfade_sweep_func(BAR(3), -1, s) == 0x4000);
+    at(8284, s);
     assert(xfade_sweep_func(BAR(0), 1, s) == BAR(2)); /* from a bar length out of range: the next one in range */
+    /* the knob's place: a free value at itself, a bar length at its word, outside the free range at the nearest end, without stops at the top */
+    assert(xfade_sweep_place(77, s) == 77 && xfade_sweep_place(BAR(3), s) == 8284 && xfade_sweep_place(BAR(0), s) == 0);
+    at(8284 + 7163, s);
+    assert(xfade_sweep_place(BAR(5), s) == TOP && xfade_sweep_place(BAR(4), s) == 8284 + 7163 + 8192 && xfade_sweep_place(BAR(3), 0) == TOP);
+    at(8284, s);
     assert(xfade_sweep_func(0x4000, 1, 0) == BAR(3) && xfade_sweep_func(BAR(3), 1, 0) == BAR(4) && xfade_sweep_func(BAR(0), -1, 0) == BAR(0));
     return 0;
 }

@@ -64,15 +64,26 @@ int32_t xfade_sweep_func(int32_t raw, int32_t delta, const int32_t *stops)
         code += dir;
         return bar_word(code < 0 ? 0 : code > XFADE_BARS - 1 ? XFADE_BARS - 1 : code);
     }
-    for (int i = 0; i < XFADE_BARS; i++) {
-        int c = dir > 0 ? i : XFADE_BARS - 1 - i;
-        int32_t w = stops[c];
-        if (w < 0 || w > 0x8000)
+    /* places in half words: a free value w at 2w, a bar length between its word w and w + 1 at 2w + 1, so 0 and a bar length on its word stay
+       two stops in speed order */
+    int32_t at = code >= 0 ? 2 * stops[code] + 1 : 2 * raw, best = raw, best_at = 0;
+    int found = 0;
+    for (int c = -1; c < XFADE_BARS; c++) {
+        int32_t w = c < 0 ? XFADE_SPEED_ZERO << 8 : stops[c], place = c < 0 ? 2 * w : 2 * w + 1;
+        if ((c >= 0 && c == code) || w < 0 || w > 0x8000)
             continue; /* needs less than 0.25x or more than 4x */
-        /* from a free value: the bar length past it, its place between w and w + 1 */
-        int past = code >= 0 ? (dir > 0 ? c > code : c < code) : (dir > 0 ? w >= raw : w < raw);
-        if (past)
-            return bar_word(c);
+        if ((place - at) * dir > 0 && (!found || (place - best_at) * dir < 0)) {
+            best = c < 0 ? w : bar_word(c);
+            best_at = place;
+            found = 1;
+        }
     }
-    return raw;
+    return best;
+}
+
+int32_t xfade_sweep_place(int32_t raw, const int32_t *stops)
+{
+    int code = bar_code(raw);
+    int32_t w = code < 0 ? raw : stops ? stops[code] : XFADE_FREE_TOP;
+    return w < 0 ? 0 : w > XFADE_FREE_TOP ? XFADE_FREE_TOP : w;
 }
