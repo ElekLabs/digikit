@@ -12,7 +12,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{Provider, State, Status, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_abi::service::SettingsOverlay;
-use dkrt_sdk::E_BUSY;
+use dkrt_sdk::{E_BUSY, E_MISSING};
 
 /// What the owner needs from the service file besides the engine: the engine's environment (`Env`, in the UI task), the handles it opens at the start and the table of the
 /// settings overlay. The write job's file client is not here: the I/O task reads it from the file's own statics.
@@ -197,8 +197,14 @@ impl<C: CoreApi, H: Host> State<C> for Project<H> {
 
     /// Takes the carried bytes; `None` (or bytes of another layout that the runtime let through) starts named and unbound: module writes go to the settings record only.
     fn import(&mut self, _: &C, from: Option<&[u8]>) -> Result<(), Status> {
+        // A live job that takes no carry (a first start, or a carry the checks refused) finds the project that is current already, and the stock setter is not called for it:
+        // without the slot byte the service would run unbound (a first save would look like a save-as). The start fails then (the loader reports a start failure and rolls back).
+        // A carry that is taken, and a start at the boot (it waits for the setter), need no read.
         let hooks = self.host.hook_record();
-        self.engine.import_state(&mut self.host, hooks, from);
+        let taken = self.engine.import_state(&mut self.host, hooks, from);
+        if !taken && self.host.live_job().phase != 0 && !self.host.slot_readable() {
+            return Err(E_MISSING);
+        }
         Ok(())
     }
 }

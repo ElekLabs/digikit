@@ -1,6 +1,6 @@
 //! `Env` of the engine for `DkHost`: the engine's environment over the runtime's core, the firmware's slot records and the SDK imports (the UI task).
 use super::c_strings::{cpath, cstr};
-use super::firmware_project::{firmware_listing, firmware_mmcfs, firmware_slot};
+use super::firmware_project::{firmware_listing, firmware_mmcfs, firmware_slot, slot_readable};
 use super::host::DkHost;
 use super::sdk_imports as sys;
 use super::sdk_imports::{FILE_KIND, POLL_END, POLL_ROW, STORE};
@@ -42,6 +42,9 @@ impl Env for DkHost {
     }
     fn firmware_slot(&self) -> Option<u32> {
         firmware_slot()
+    }
+    fn slot_readable(&self) -> bool {
+        slot_readable()
     }
     fn slot_record(&self, slot: u32) -> Option<SlotRecord> {
         let layout = firmware_listing()?;

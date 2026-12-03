@@ -24,7 +24,7 @@ import type { TestRuntime } from '@digi/regression/test-runtime.ts';
  * - DF-S1: after the reload the project has the same slot and name, is dirty, the module reads the unsaved value, and a stock save (the hooks of the new copy) writes it;
  * - DF-S2: a stock save started while the job runs is saved: the service refuses its take-down (`can_stop`: E_BUSY) while hook work is queued, and a save that starts later runs on the new copy's carried hooks, so the file holds the value and the job ends well;
  * - DF-S3: no module is live-loaded again (no PROJECT_MODULE, the same module list);
- * - DF-S5: a module that needs the project service is refused at run time with E_BOOT_ONLY when the service was not loaded at the boot (the first live load).
+ * - DF-S5: the project service started live (the first live load of a module that needs it) binds to the project that is current: PROJECT_LOADED of its slot.
  * Not driven here: carried bytes of an older layout (DF-S4). A second file of the service in an older layout is a build variant of the crate (`packModuleVariant` copies one module
  * directory, the service crate lives beside it), and the stock project menus never produce such bytes. The drop of refused bytes (named, unbound, one log line, one toast) is the unit
  * test `a_first_start_is_unbound_and_silent_and_dropped_state_is_one_toast_and_one_log_line`.
@@ -43,7 +43,6 @@ const STABLE_BLOCKS = 300;
 const WITHIN_MS = 30_000;
 /** A hang guard of the whole reload (wall time); the job's end is what the wait is for. */
 const RELOAD_WITHIN_MS = 1_800_000;
-const E_BOOT_ONLY = -45;
 /** `dk_project_status` bits: 0 file loaded, 1 dirty. */
 const BIT_LOADED = 1;
 const BIT_DIRTY = 2;
@@ -160,15 +159,21 @@ cardRigs(
       await rt.session.expectNoFault('project reload during a save');
     }, 1_800_000);
 
-    test('DF-S5: a module that needs the project service is refused with E_BOOT_ONLY when the service did not start at the boot', async () => {
+    test('DF-S5: the project service started live binds to the project that is current', async () => {
       const rt = await run.load('project-live-first', spec([DEBUG, SINE]));
       const log = await ProjectLog.openBoot(usbOf(rt), rt.clock, []);
       await log.until('STABLE', () => true, { what: 'STABLE at the start' });
+      // the stock project is saved at slot 0 with no service loaded: the firmware lists it and holds it as current (no PROJECT event exists yet)
+      await savePanelProject(rt, { from: SLOT });
       const before = await modules(rt);
       expect(before, 'the project user is not loaded').not.toContain(USER);
+      const since = await log.mark();
       const end = await run.usb(rt, (dk) => dk.loadAndWait(run.mod(USER).name));
-      expect(end.result, 'the first live load of the project service is refused').toBe(E_BOOT_ONLY);
-      expect(await modules(rt), 'nothing was loaded').toEqual(before);
+      expect(end.result, 'the first live load of the project service is taken').toBe(0);
+      // the service has no setter call to learn the project from: it reads the firmware's current slot and loads it
+      const loaded = await log.until('PROJECT_LOADED', (e) => e.args[0] === SLOT, { since, what: `PROJECT_LOADED slot ${SLOT}` });
+      expect(loaded.args[0], 'the current project is bound').toBe(SLOT);
+      expect(await modules(rt), 'the project user is loaded').toContain(USER);
       await rt.session.expectNoFault('first live load');
     }, 1_800_000);
   },

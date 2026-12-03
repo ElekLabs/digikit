@@ -256,6 +256,24 @@ fn a_failed_import_fails_the_start_and_leaves_the_rest_down() {
     assert_unwound_after_import(&calls, id(1));
 }
 
+/// The import runs before the pools are declared and claimed, and the old copy's claims went with its take-down: a refused import leaves no ledger row of the closure.
+#[test]
+fn a_failed_import_leaves_no_claim_and_no_pool_of_the_closure_in_the_ledger() {
+    let (mut pm, probe) = world(&[reference(), user(2).wants(1, "slots", 3)]);
+    pm.boot(&[id(1), id(2)]).unwrap();
+    probe.fail(ImportState(id(1)), dkrt_sdk::E_MISSING);
+    assert!(matches!(
+        err(pm.reload(id(1))),
+        LifecycleError::Failed { status, .. } if status == dkrt_sdk::E_MISSING
+    ));
+    let mut rows = [dkrt_fit::ledger::PoolReport::EMPTY; 20];
+    let n = pm.ledger().report(&mut rows);
+    assert!(
+        rows[..n].iter().all(|r| r.used() == 0),
+        "no claim of the failed closure stays"
+    );
+}
+
 #[test]
 fn a_busy_import_is_not_retried_it_is_a_clean_failure() {
     // a copy that has just started has nothing in flight, so busy is not a wait the manager can offer: the start fails like any other, the closure goes down whole

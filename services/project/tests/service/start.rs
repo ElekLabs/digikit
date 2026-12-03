@@ -61,3 +61,38 @@ fn a_project_whose_record_is_not_listed_yet_is_bound_when_the_record_appears() {
     r.settle();
     assert_eq!(r.p.slot(), 5);
 }
+
+#[test]
+fn a_first_start_in_a_live_bring_up_binds_the_project_the_firmware_has_current_and_restores_its_modules(
+) {
+    let mut r = Rig::new();
+    r.rec(5, b"MY SONG", 0x777);
+    r.f.store.insert(
+        path(5, b"MY SONG"),
+        file_with_modules(5, b"MY SONG", 0x777, 2, &[(b"a/x", 1)]),
+    );
+    r.f.firmware_slot = Some(5);
+    // the live job of the bring-up runs
+    r.f.job.phase = 1;
+    r.p = Box::new(ProjectService::new());
+    r.p.import_state(&mut r.f, &r.pend, None);
+    r.f.job.phase = 0;
+    r.settle();
+    assert_eq!(r.p.slot(), 5);
+    assert_eq!(r.f.count(PROJECT_LOADED), 1);
+    assert!(
+        !r.f.live_loads.is_empty() || r.f.count(dkrt_sdk::logk::PROJECT_MODULE) > 0,
+        "the module list of the project is restored as at a restart"
+    );
+}
+
+#[test]
+fn a_first_start_at_boot_stays_named_and_reads_no_slot() {
+    let mut r = Rig::new();
+    r.rec(5, b"MY SONG", 0x777);
+    r.f.firmware_slot = Some(5);
+    r.p = Box::new(ProjectService::new());
+    r.p.import_state(&mut r.f, &r.pend, None);
+    r.settle();
+    assert_eq!(r.p.slot(), -1, "no setter call yet: not bound");
+}

@@ -33,8 +33,10 @@ where
             if self.ledger.has(w.pool()) {
                 continue;
             }
+            // a hook site or a slot (one claimant) or a shared table: the firmware's own count
             let decl =
-                ResourceDecl::new(name, self.manifest.platform_capacity(name), Aggregate::Sum);
+                ResourceDecl::new(name, self.manifest.platform_capacity(name), Aggregate::Sum)
+                    .with_limit_kind(dkheader::limit_kind::SLOTS);
             self.ledger
                 .declare(Owner::Core, &decl)
                 .map_err(|error| LifecycleError::Ledger { package: p, error })?;
@@ -134,7 +136,8 @@ where
                         name,
                         self.manifest.platform_capacity(name),
                         Aggregate::Sum,
-                    );
+                    )
+                    .with_limit_kind(dkheader::limit_kind::SLOTS);
                     nplatform += 1;
                 }
             }

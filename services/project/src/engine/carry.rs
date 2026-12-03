@@ -58,17 +58,23 @@ impl ProjectService {
     }
 
     /// Take the bytes of `export_state` of a copy of the same layout and put its hooks' record into `hooks`. `None` (a first start) gives the start of a project that is named and
-    /// unbound; bytes that do not parse, or hold a value a file's checks refuse, give the same start with one `PROJECT_IGNORED` log line (slot 0x80, `Ignore::CarryDropped`) and one
-    /// toast. The fields change in place.
+    /// unbound, or in a live job (the runtime's live job runs) one that the tick binds from the firmware's current slot; bytes that do not parse, or hold a value a file's checks refuse, give the same start with one `PROJECT_IGNORED` log line (slot 0x80, `Ignore::CarryDropped`) and one
+    /// toast. The fields change in place. The result tells that a carry was taken (`false`: the start is fresh, bound or named as above).
     pub fn import_state<E: Env + ?Sized>(
         &mut self,
         env: &mut E,
         hooks: &HookRecord,
         from: Option<&[u8]>,
-    ) {
+    ) -> bool {
         let taken = from.and_then(|bytes| self.take(env, hooks, bytes));
         if taken.is_none() {
-            self.bound.start_unbound();
+            // A start during a live job (the runtime's live bring-up or reload) that took no carry (none handed over, or one the checks refused) binds from the firmware's current
+            // slot: the project is already current and the stock setter does not run for it. At boot no job has run, so a start stays named and the setter's next call names the project.
+            if env.live_job().phase != 0 {
+                self.bound.start_live();
+            } else {
+                self.bound.start_unbound();
+            }
             self.restore.start_empty();
             self.clock.restore_deferred(false);
             // Carried state that was dropped is not silent: `None` is a first start (nothing was carried).
@@ -78,6 +84,7 @@ impl ProjectService {
                 env.toast(reason);
             }
         }
+        taken.is_some()
     }
 
     fn take<E: Env + ?Sized>(&mut self, env: &E, hooks: &HookRecord, bytes: &[u8]) -> Option<()> {

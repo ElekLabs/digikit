@@ -110,6 +110,16 @@ impl BoundProject {
 
     /// No project is current and the start is named: module writes go to the settings record until the setter names a project. The image is empty.
     pub(in crate::engine) fn start_unbound(&mut self) {
+        self.start_with(StartBind::Named);
+    }
+
+    /// A first start in a live bring-up: no project is bound yet and the start stays unnamed, so the tick binds the project the firmware has current (its slot byte) once the
+    /// slot's record is listed. A setter call before that names it instead.
+    pub(in crate::engine) fn start_live(&mut self) {
+        self.start_with(StartBind::Unnamed);
+    }
+
+    fn start_with(&mut self, start: StartBind) {
         self.live.0.fill(0);
         self.binding = Binding::None;
         self.live_stamp = None;
@@ -118,7 +128,7 @@ impl BoundProject {
         self.generation = 0;
         self.ignored = false;
         self.frozen_generation = 0;
-        self.start = StartBind::Named;
+        self.start = start;
         self.epoch = 0;
     }
 }

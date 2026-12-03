@@ -333,10 +333,13 @@ fn a_reloads_settle_gets_the_keys_of_the_live_modules_and_the_new_file_in_its_sl
         let sel = live_settle_ctx(&l.tables, &l.table_len, &l.live_at(0));
         assert_eq!(sel.count, 2);
         assert_eq!(
-            (sel.nkeys[0], sel.keys[0][..3].to_vec()),
-            (3, vec![1, 2, 5])
+            sel.keys_of(0, dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE),
+            &[1, 2, 5]
         );
-        assert_eq!((sel.nkeys[1], sel.keys[1][0]), (1, 9));
+        assert_eq!(
+            sel.keys_of(1, dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE),
+            &[9]
+        );
         // a selection index with no live module hands over nothing, and the count stops at the last live one
         assert_eq!(
             l.live_at(SEL_MAX),
@@ -346,7 +349,15 @@ fn a_reloads_settle_gets_the_keys_of_the_live_modules_and_the_new_file_in_its_sl
         let mut only_b = [false; SEL_MAX];
         only_b[1] = true;
         let sel = live_settle_ctx(&l.tables, &l.table_len, &only_b);
-        assert_eq!((sel.count, sel.nkeys[0], sel.nkeys[1]), (2, 0, 1));
+        assert_eq!(sel.count, 2);
+        assert!(sel
+            .keys_of(0, dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE)
+            .is_empty());
+        assert_eq!(
+            sel.keys_of(1, dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE)
+                .len(),
+            1
+        );
     }
 }
 
@@ -798,34 +809,6 @@ fn an_unrelated_missing_import_refuses_early_even_when_a_found_service_is_not_up
         seal(&mut b);
         l.m.files.insert(PATH_B[..PATH_B.len() - 1].to_vec(), b);
         assert_eq!(l.live_check_load(1, PATH_B.as_ptr()), E_IMPORT);
-    }
-}
-
-#[test]
-fn a_live_load_refuses_a_service_that_registers_the_settings_overlay_and_keeps_the_reboot_path() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    unsafe {
-        let mut l = card_without_the_service();
-        let _rt = boot_selection(&mut l, &[PATH]);
-        // the service file imports the overlay registration: it keeps per-project state and would run unbound
-        let f = service_file_of(
-            module_file_with(&[], &[b"dkc_settings_overlay_set"]),
-            &svc_table(),
-            0,
-        );
-        l.m.files.insert(SVC_PATH.to_vec(), f);
-        assert_eq!(l.live_check_load(1, PATH_B.as_ptr()), E_BOOT_ONLY);
-        assert_eq!(l.take_refusal().rule(), RULE_BOOT_ONLY);
-        assert_eq!(
-            records::module(MAX_MODULES).used,
-            0,
-            "nothing was brought up"
-        );
-        // a module that does not reach it is not refused
-        l.m.files.remove(&SVC_PATH.to_vec());
-        l.m.files
-            .insert(SVC_PATH.to_vec(), service_file(&svc_table(), 0));
-        assert_eq!(l.live_check_load(1, PATH_B.as_ptr()), OK);
     }
 }
 
