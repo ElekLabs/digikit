@@ -119,7 +119,7 @@ dk_machine_add / dk_fx_add
     dk_machine_page_add_param / dk_fx_page_add_param
 ```
 
-Setters refine them: `dk_machine_param_set_range`, `dk_machine_param_set_row`, `dk_machine_param_set_latched`, `dk_machine_param_on_click`, `dk_machine_page_set_canvas`, `dk_machine_page_bind`, `dk_machine_page_bind_local`, `dk_fx_set_routes`, `dk_fx_set_mix`. The signatures are in `sdk/sdk.toml`.
+Setters refine them: `dk_machine_param_set_range`, `dk_machine_param_set_glyph`, `dk_machine_param_set_latched`, `dk_machine_param_on_click`, `dk_machine_page_set_canvas`, `dk_machine_page_bind`, `dk_machine_page_bind_local`, `dk_fx_set_routes`, `dk_fx_set_mix`. The signatures are in `sdk/sdk.toml`.
 
 The Analog machine (`modules/machine/fadedlimes/analog/src/module.c`) is the shortest example: one machine, one page, four parameters.
 

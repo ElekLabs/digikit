@@ -1126,7 +1126,7 @@ pub mod api {
     /// `dk_machine_param_set_range`: Set the range of a machine parameter (default 0 to 127).
     pub type DkMachineParamSetRangeFn = unsafe extern "C" fn(prm: *mut u8, min: u32, max: u32);
 
-    /// `dk_machine_param_set_glyph`: Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module. `dk_machine_param_set_row` is the same call.
+    /// `dk_machine_param_set_glyph`: Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module.
     pub type DkMachineParamSetGlyphFn = unsafe extern "C" fn(prm: *mut u8, glyph: u32);
 
     /// `dk_machine_param_set_latched`: Latch the parameter at note_on (machines 0.8.2).

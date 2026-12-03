@@ -286,7 +286,7 @@ dk_param *dk_machine_page_add_param(dk_page *p, const char *name, const char *sh
 /* Set the range of a machine parameter (default 0 to 127). Context: init. Since runtime 0.8.2. */
 void dk_machine_param_set_range(dk_param *prm, uint32_t min, uint32_t max);
 
-/* Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module. `dk_machine_param_set_row` is the same call. Context: init. Since runtime 0.8.2. */
+/* Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module. Context: init. Since runtime 0.8.2. */
 void dk_machine_param_set_glyph(dk_param *prm, uint32_t glyph);
 
 /* Latch the parameter at note_on (machines 0.8.2). Context: init. Since runtime 0.8.2. */
