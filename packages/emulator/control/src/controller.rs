@@ -852,16 +852,6 @@ impl Controller {
         }
     }
 
-    fn with_runtime<T>(
-        &mut self,
-        action: impl FnOnce(&mut Runtime) -> Result<T, RpcError>,
-    ) -> Result<T, RpcError> {
-        match self.runtime.as_mut() {
-            Some(runtime) => action(runtime),
-            None => no_firmware(),
-        }
-    }
-
     /// `state.save {path}`: the ColdFire state (registers, RAM, peripherals, the card's write overlay)
     /// as a snapshot file, written whole (`.part`, then renamed). The scenario clock restarts here
     /// (`rebase_clock`), as after a cold boot that reached ready, so a run that goes on after the save
