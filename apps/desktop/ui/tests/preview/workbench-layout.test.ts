@@ -179,6 +179,8 @@ describe('side panes', () => {
       p.eval<string | null>(
         "document.querySelector('.sidebar [aria-current=page]')?.getAttribute('aria-label') ?? null",
       );
+    // The sidebar's width eases; a click aimed at a moving arrow misses it, so a click waits until the width stops changing.
+    const sidebarAt = (width: number) => `document.querySelector('.sidebar').getBoundingClientRect().width === ${width}`;
     const inspector = () =>
       p.eval<string | null>(
         "document.querySelector('.side-fold[aria-label$=\"inspector\"]')?.getAttribute('aria-expanded') ?? null",
@@ -191,6 +193,7 @@ describe('side panes', () => {
     expect(await sidebarRail()).toBe(false);
     await p.click('.sidebar .side-fold');
     await p.until("document.querySelector('.sidebar').classList.contains('closed')");
+    await p.until(sidebarAt(46));
     expect(await p.eval("document.querySelector('.tb-btn[aria-label=\"Sidebar\"]').getAttribute('aria-pressed')")).toBe(
       'false',
     );
@@ -198,6 +201,7 @@ describe('side panes', () => {
     await p.click('.sidebar .side[aria-label="Transfer"]');
     await p.until(`document.querySelector('.sidebar [aria-current=page]')?.getAttribute('aria-label') === 'Transfer'`);
     expect(before).not.toBe('Transfer');
+    await p.until(sidebarAt(46));
     await p.click('.sidebar .side-fold');
     await p.until("!document.querySelector('.sidebar').classList.contains('closed')");
   });
