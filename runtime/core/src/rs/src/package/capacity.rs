@@ -56,12 +56,13 @@ pub(crate) fn ledger_value(
     k: usize,
     pool: impl Fn(u32, u32) -> Option<(u32, u32)>,
 ) -> Option<(u8, u32, u32, u32)> {
-    use dkrt_sdk::proto::{CAP_KINDS, CAP_POOLS};
+    use dkrt_sdk::proto::{CAP_CEILING, CAP_KINDS, CAP_POOLS};
     let (owner, name) = CAP_POOLS[k];
     if owner == 0 || owner == dkrt_abi::plan::CORE {
         return None;
     }
-    pool(owner, name).map(|(limit, used)| (CAP_KINDS[k], limit, used, 0))
+    // never more than the consumers' arrays hold (`ceiling` of the kind), as `kind_value` does: the pool of the types is wider than the voice rows
+    pool(owner, name).map(|(limit, used)| (CAP_KINDS[k], limit.min(CAP_CEILING[k]), used, 0))
 }
 
 /// `dkrt_capacity(out, max)`: the entries of the CAPACITY command (one `DkrtCap` per resource, kinds in sdk/sdk.toml `[capacity.kinds]`), at most
@@ -206,6 +207,15 @@ mod tests {
             "fx.slots is not in the ledger"
         );
         assert_eq!(ledger_value(at(CAPK_MACHINE_ROWS), |_, _| None), None);
+    }
+
+    /// A pool wider than the kind's `ceiling` (the machine types against the voice rows) reports the ceiling.
+    #[test]
+    fn a_pool_limit_is_held_to_the_ceiling_of_the_kind() {
+        let at = CAP_KINDS.iter().position(|k| *k == CAPK_MACHINE_ROWS).unwrap();
+        let wide = CAP_CEILING[at] + 8;
+        let got = ledger_value(at, |_, _| Some((wide, 3))).unwrap();
+        assert_eq!((got.1, got.2), (CAP_CEILING[at], 3));
     }
 
     /// The HEAP row is the last walk's sample from the boot record (taken = total - free, largest free block), and hidden (limit 0) before the first walk.
