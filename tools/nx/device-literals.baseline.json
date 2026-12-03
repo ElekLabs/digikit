@@ -31,6 +31,7 @@
   "apps/desktop/ui/preview/runtime-names-mock.ts": 1,
   "apps/desktop/ui/preview/samples-backend.mock.ts": 2,
   "apps/desktop/ui/preview/tauri-mock.ts": 1,
+  "apps/desktop/ui/preview/workspace-mock.ts": 6,
   "apps/desktop/ui/src/CardPanel.tsx": 1,
   "apps/desktop/ui/src/memory-core.ts": 1,
   "apps/desktop/ui/tests/boot-monitor.test.ts": 1,
