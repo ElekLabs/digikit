@@ -135,3 +135,11 @@ test('a workspace without an emulator section hides the emulator-only items even
   expect(find(workspaceMenuItems({ ...bench, mounted: true }, actions()), 'Revert to Checkpoint')).toBeUndefined();
   expect(find(items, 'Save')).toBeDefined();
 });
+
+test('Change Firmware stays enabled while a job runs; Start Emulator and Revert do not', () => {
+  const busy = workspaceMenuItems({ ...saved, disabled: true }, actions());
+  const firmware = find(busy, 'Firmware');
+  if (firmware?.kind !== 'submenu') throw new Error('no submenu');
+  expect(firmware.items.find((i) => 'label' in i && i.label === 'Change Firmware…')).toMatchObject({ disabled: false });
+  expect(find(busy, 'Start Emulator')).toMatchObject({ disabled: true });
+});

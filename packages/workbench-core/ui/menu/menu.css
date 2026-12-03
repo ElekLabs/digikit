@@ -50,6 +50,8 @@
 
 .menu-row[aria-disabled='true'] {
   color: var(--ink-3);
+  opacity: 0.5;
+  cursor: default;
 }
 
 .menu-mark,

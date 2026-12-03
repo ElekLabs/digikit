@@ -826,6 +826,30 @@ test('Choose file is one job from the first moment: its steps show in order, a s
   expect(jobs.currentJob()).toBeUndefined();
 });
 
+test('a firmware picked during a boot stops that boot and boots the new file once', async () => {
+  const { workspace, host, firmware, jobs } = setup();
+  const created = slot();
+  host.createUnsaved.mockResolvedValue(created);
+  host.mount.mockResolvedValue([created, '/private/card.img']);
+  const cancelled = vi.fn();
+  // the first boot is an emulator job that ends false when it is cancelled, like the controller's
+  firmware.bootWorkspace.mockImplementationOnce(async (pin) => {
+    let stop!: () => void;
+    const stopped = new Promise<void>((resolve) => (stop = resolve));
+    await jobs.runJob(`Loading ${pin.path}`, { group: 'emulator', cancel: () => (cancelled(), stop()) }, () => stopped);
+    return false;
+  });
+  const first = workspace.newFromFirmware({ path: '/one.syx' });
+  await vi.waitFor(() => expect(jobs.busy('emulator')).toBe(true));
+  expect(await workspace.newFromFirmware({ path: '/two.syx' })).toBe(true);
+  await first;
+  expect(cancelled).toHaveBeenCalledOnce();
+  expect(firmware.bootWorkspace).toHaveBeenCalledTimes(2);
+  expect(host.createUnsaved.mock.calls.map((c) => c[0].firmware)).toEqual(['/one.syx', '/two.syx']);
+  expect(jobs.busy('library')).toBe(false);
+  expect(jobs.busy('emulator')).toBe(false);
+});
+
 test('a start that fails offers Locate Firmware only when the firmware file is missing', async () => {
   const { workspace, host, firmware } = setup();
   await workspace.open();

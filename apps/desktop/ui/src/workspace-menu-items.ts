@@ -123,7 +123,8 @@ export function workspaceMenuItems(state: WorkspaceMenuState, actions: Workspace
           kind: 'action',
           id: 'change-firmware',
           label: 'Change Firmware…',
-          disabled: state.disabled,
+          // always available: a file picked during a start stops it (the owner cancels the running jobs) and takes the new file
+          disabled: false,
           run: actions.changeFirmware,
         },
         { kind: 'separator' },

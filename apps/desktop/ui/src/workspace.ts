@@ -1,4 +1,4 @@
-import { batch, createEffect, createSignal, untrack } from 'solid-js';
+import { batch, createEffect, createRoot, createSignal, untrack } from 'solid-js';
 import type {
   DspReportSource,
   SavedWorkspace,
@@ -73,7 +73,7 @@ export function createWorkspace(options: {
   };
   workspaces: Workspaces;
   /** The app's jobs: every workspace action runs as one visible job with a step text and a Log line per step. */
-  jobs: Pick<JobsApp, 'runJob' | 'busy' | 'currentJob'>;
+  jobs: Pick<JobsApp, 'runJob' | 'busy' | 'currentJob' | 'jobs'>;
   /** Where a failed action writes its error line (the app's Log). */
   logJob: JobLogger;
   /** The shell's last-event text in the status bar. */
@@ -314,6 +314,28 @@ export function createWorkspace(options: {
     setError(undefined);
     return (await attempt(label, task)).failure;
   }
+  /**
+   * A new firmware file while the workspace is starting or loading: the running start stops (each library or emulator job that can be
+   * cancelled is cancelled, which stops the controller's boot) and this resolves once nothing runs and no open or close step is in flight,
+   * so the new file's start never overlaps the old one. Nothing running: resolves at once.
+   */
+  async function stopRunning(): Promise<void> {
+    const running = untrack(() =>
+      options.jobs.jobs().list.filter((j) => (j.group === 'library' || j.group === 'emulator') && j.cancel),
+    );
+    for (const job of running) job.cancel?.();
+    const idle = () => !busy() && life.state() !== 'opening' && life.state() !== 'closing';
+    if (untrack(idle)) return;
+    await new Promise<void>((resolve) =>
+      createRoot((dispose) =>
+        createEffect(() => {
+          if (!idle()) return;
+          dispose();
+          resolve();
+        }),
+      ),
+    );
+  }
   /** A line in the Log (through the job) and the status bar's last-event text. */
   function note(job: JobHandle, text: string) {
     job.note(text);
@@ -548,6 +570,7 @@ export function createWorkspace(options: {
   /** A firmware (the command line, Choose file) makes a new unsaved workspace that replaces the slot. */
   async function newFromFirmware(input: { path: string; card?: string; runtime?: boolean }) {
     await workspaces.ready;
+    await stopRunning();
     const file = input.path.split(/[\\/]/).pop() || input.path;
     let started = false;
     await life.run('open', async () => {
@@ -757,14 +780,19 @@ export function createWorkspace(options: {
         document.edit(withoutImagePin);
         await start(untrack(saved) ?? workspace, job);
       }),
-    locate: () =>
-      run('Starting emulator', async (job) => {
+    /** Change Firmware… of a saved workspace that has no card: pick first (Cancel changes nothing, a running start goes on), then stop it. */
+    locate: async () => {
+      const emulator = untrack(saved)?.document.emulator;
+      if (!emulator || untrack(card)) return;
+      const path = await options.pickFirmware(emulator.firmware.path);
+      if (!path) return;
+      await stopRunning();
+      return run('Starting emulator', async (job) => {
         const workspace = saved();
-        const emulator = workspace?.document.emulator;
-        if (!workspace || !emulator || card()) return;
-        const path = await options.pickFirmware(emulator.firmware.path);
-        if (path) await start(workspace, job, path);
-      }),
+        if (!workspace?.document.emulator || card()) return;
+        await start(workspace, job, path);
+      });
+    },
     revert: async () => {
       const workspace = saved();
       if (
