@@ -54,16 +54,6 @@ pub fn fail(err: &mut i32, e: i32) {
     }
 }
 
-/// One more record of a collection bounded by `max`; false (`E_DECL_FULL` kept) when it is full.
-pub fn room(err: &mut i32, records: &mut usize, max: usize) -> bool {
-    if *records >= max {
-        fail(err, E_DECL_FULL);
-        return false;
-    }
-    *records += 1;
-    true
-}
-
 /// Which module's `init` the calls of a service belong to, and the placeholder the service hands out for a refused call. A service has one, as a static: `begin` at
 /// `module_begin`, `end` when its commit is over or the module is removed.
 pub struct Gate {
