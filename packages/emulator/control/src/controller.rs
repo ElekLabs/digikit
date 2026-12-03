@@ -100,7 +100,6 @@ use loaded::*;
 pub use mode::Mode;
 pub use overlay::overlay_path;
 use overlay::*;
-use pacing::*;
 use pair_dir::*;
 #[cfg(feature = "sharc")]
 use pair_key::*;
@@ -374,37 +373,6 @@ impl Controller {
             && boot.syx_sha256 == firmware::sha256_hex(&loaded.current)
         {
             self.flash_boot = Some(boot);
-        }
-    }
-
-    /// Whether a free-running runtime without DSP audio is ahead of the wall clock (`Config::pace_free`). The paced stretch starts at the
-    /// first check and again after any pause, job or clock rebase; a stretch that fell more than `PACE_SLACK_S` behind (a slow host, a
-    /// long command) starts again instead of catching up in a burst.
-    fn must_wait_for_clock(&mut self) -> bool {
-        let paced = self.pace_free
-            && self.mode == Mode::Free
-            && self.job.is_none()
-            && self.runtime.as_ref().is_some_and(|r| !r.has_audio());
-        let (elapsed, ips) = match self.runtime.as_ref() {
-            Some(r) if paced => (r.elapsed_instructions(), r.cf_ips()),
-            _ => {
-                self.pace_anchor = None;
-                return false;
-            }
-        };
-        let now = Instant::now();
-        let (start, base) = *self.pace_anchor.get_or_insert((now, elapsed));
-        match pace_ahead(
-            now.duration_since(start).as_secs_f64(),
-            elapsed.checked_sub(base),
-            ips,
-        ) {
-            Some(ahead) => ahead,
-            // the clock went back (rebased) or the stretch lags: start a new one
-            None => {
-                self.pace_anchor = Some((now, elapsed));
-                false
-            }
         }
     }
 
