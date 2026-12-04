@@ -156,8 +156,9 @@ def test_the_fit_rule_counts_the_effect_slots_of_the_device(packed):
         1,
         0,
     )
-    assert short["describe"] == "effect slots 1 needed, 0 free"
-    assert short["text"] == "FX 1 > 0 FREE"
+    fx_pool = pools[0]  # the words come from the catalogue, the same data the fit reads
+    assert short["describe"] == f"{fx_pool['title']} 1 needed, 0 free"
+    assert short["text"] == f"{fx_pool['label']} 1 > 0 FREE"
     # (a set of effects stops at the first that finds no slot: `a_set_loads_its_modules_in_turn`, tested in runtime/core/fit)
 
 
