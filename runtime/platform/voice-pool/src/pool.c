@@ -449,7 +449,12 @@ static uint32_t pick(uint32_t track, uint32_t taken, uint32_t pn, int *pair)
     int para = para_ok(track);
     *pair = 0;
     for (k = 0; k < 16; k++)
-        if (g_v[k].owner == track && !(taken >> k & 1)) {
+        if (g_v[k].owner == track) {
+            if (taken >> k &
+                1) { /* started in this block (a trig's other notes): counts toward VOICES */
+                n++;
+                continue;
+            }
             own |= 1u << k;
             if (active(&g_v[k]) || (lim(track) == 1 && releasing(&g_v[k])))
                 n++;
@@ -464,6 +469,8 @@ static uint32_t pick(uint32_t track, uint32_t taken, uint32_t pn, int *pair)
             return k;
         if ((k = oldest(own, active)) != 16)
             return k;
+        if (lim(track) > 1)
+            return 16; /* every voice of its count started in this block: no place (the note is not played) */
     }
     uint32_t avail = ~taken & 0xffffu;
     if ((avail >> track & 1) && is_free(&g_v[track]))
@@ -682,6 +689,10 @@ void vp_frame(void)
             pn = pn < 0 ? 0 : pn > 127 ? 127 : pn;
             int pair = 0;
             uint32_t k = pick(t, taken, (uint32_t)pn, &pair);
+            if (k == 16) { /* over the track's VOICES within one trig */
+                vp_stats[3]++;
+                continue;
+            }
             voice *v = &g_v[k];
             taken |= (uint16_t)(1u << k);
             uint32_t how = 0;

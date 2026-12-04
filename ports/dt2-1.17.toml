@@ -4254,6 +4254,16 @@ mark = "D"
 rule = "fw/voice:cf_func"
 
 [[anchor]]
+name = "cf.voice.fn.vel_set_all"
+cpu = "cf"
+kind = "code"
+addr = 0x400569da
+len = 4
+sha256 = "f467eea18c7c737d4ccb9cf58c66adb26f524f460267d95fe322a0cf1b687ccc"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
 name = "cf.voice.site.frame_end"
 cpu = "cf"
 kind = "code"
@@ -4268,6 +4278,16 @@ name = "cf.voice.site.not_resize"
 cpu = "cf"
 kind = "code"
 addr = 0x40059152
+len = 6
+sha256 = "8f32c21580a28f9d3d9b45efad1b4657746064f4fd4d6cc2cbf03bf5e39c053e"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.site.note_add_resize"
+cpu = "cf"
+kind = "code"
+addr = 0x40059588
 len = 6
 sha256 = "8f32c21580a28f9d3d9b45efad1b4657746064f4fd4d6cc2cbf03bf5e39c053e"
 mark = "D"
@@ -4330,6 +4350,26 @@ kind = "code"
 addr = 0x4005942e
 len = 6
 sha256 = "18ec2e9a3e0b6dfa081236308c0b0d2f647926bb95014ec823e84f3a4bcd8b09"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.site.trig_len_set"
+cpu = "cf"
+kind = "code"
+addr = 0x4003c9e4
+len = 6
+sha256 = "b9d1132753a7415afb4c78b994d3b579e0933b56ecf4b1bf70f9b5d141f83d87"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.site.trig_vel_set"
+cpu = "cf"
+kind = "code"
+addr = 0x4003c9d0
+len = 6
+sha256 = "dfecf1b3a537f605ae27b51a09804586684dedc6b0081ab91226116d34c6ed87"
 mark = "D"
 rule = "fw/voice:cf_func"
 
@@ -5517,6 +5557,12 @@ mode = "retarget"
 clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 
 [[hook]]
+name = "cf.voice.hook.note_add_resize"
+site = "cf.voice.site.note_add_resize"
+mode = "retarget"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
 name = "cf.voice.hook.note_off"
 site = "cf.voice.site.note_off"
 mode = "replace"
@@ -5551,6 +5597,18 @@ name = "cf.voice.hook.reset_notes"
 site = "cf.voice.site.reset_notes"
 mode = "replace"
 clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.voice.hook.trig_len_set"
+site = "cf.voice.site.trig_len_set"
+mode = "retarget"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.voice.hook.trig_vel_set"
+site = "cf.voice.site.trig_vel_set"
+mode = "retarget"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 
 [[hook]]
 name = "dsp.filter.hook.coef_lookup"

@@ -414,3 +414,77 @@ rule = { kind = "cf_ptr", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x
 mark = "D"
 users = ["core/voice-pool"]
 doc = "The note length table (s32 x 129): a trig's amp and filter length counters start at word len + 1 (len 0..127 from the note entry, else the track's +0x481); the block interrupt's `lea table,a1`."
+
+[[site]]
+name = "cf.voice.site.note_add_resize"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "cc9b3e5d6dc67fa94aa0536f6de6b164", offset = 0x7c, len = 6 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The `jsr vec_resize` (6 bytes; vector, 4, fill) of the relative NOT1 edit (DT2 1.17 0x4005950c, from TrigParameterSet::vfunc_19, the NOTE knob on a held trig): the list is cut or padded to four before NOT1 += delta."
+
+[[hook]]
+name = "cf.voice.hook.note_add_resize"
+site = "cf.voice.site.note_add_resize"
+cpu = "cf"
+mode = "retarget"
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+handler = { sig = "void (void *vec, u32 n, const void *fill)", args = ["sp+4", "sp+8", "sp+12"] }
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The resize of a step's list before a relative NOT1 edit: a module may keep a longer list (call vec_resize to pad)."
+
+[[site]]
+name = "cf.voice.site.trig_vel_set"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "e3968a6fa24842bc3848ed57527f3781", offset = 0x244, len = 6 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "TrigParameterSet::vfunc_17 (DT2 1.17 0x4003c78c, a trig parameter set to a value): `jsr vel_set_all` (6 bytes; track object, step, velocity), which writes every entry of the step's list."
+
+[[hook]]
+name = "cf.voice.hook.trig_vel_set"
+site = "cf.voice.site.trig_vel_set"
+cpu = "cf"
+mode = "retarget"
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+handler = { sig = "void (void *track, i32 step, i32 value)", args = ["sp+4", "sp+8", "sp+12"] }
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "A trig's velocity set to a value: a module may leave the notes with a velocity of their own (else call vel_set_all)."
+
+[[site]]
+name = "cf.voice.site.trig_len_set"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "e3968a6fa24842bc3848ed57527f3781", offset = 0x258, len = 6 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "TrigParameterSet::vfunc_17 (DT2 1.17 0x4003c78c): `jsr len_set_all` (6 bytes; track object, step, length), which writes every entry of the step's list."
+
+[[hook]]
+name = "cf.voice.hook.trig_len_set"
+site = "cf.voice.site.trig_len_set"
+cpu = "cf"
+mode = "retarget"
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
+handler = { sig = "void (void *track, i32 step, i32 value)", args = ["sp+4", "sp+8", "sp+12"] }
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "A trig's length set to a value: a module may leave the notes with a length of their own (else call len_set_all)."
+
+[[fn]]
+name = "cf.voice.fn.vel_set_all"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void (void *track, i32 step, i32 vel)"
+rule = { kind = "cf_func", hash = "b26153ec8c335c4816c3e9f1d9d9f046", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Sets the velocity byte of every entry of the step's list (DT2 1.17 0x400569da)."

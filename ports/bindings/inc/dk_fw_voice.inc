@@ -10,6 +10,16 @@
     jmp     \next
 .endm
 
+/* cf.voice.hook.note_add_resize: The resize of a step's list before a relative NOT1 edit: a module may keep a longer list (call vec_resize to pad). */
+.macro dk_fw_voice_note_add_resize_hook handler, next
+    move.l  12(%sp),-(%sp)
+    move.l  12(%sp),-(%sp)
+    move.l  12(%sp),-(%sp)
+    jsr     \handler
+    lea     12(%sp),%sp
+    jmp     \next
+.endm
+
 /* cf.voice.hook.rec_chord: Replace or chord for a note recorded while others are held: a module may answer chord (0) for an audio track. */
 .macro dk_fw_voice_rec_chord_hook handler, next
     lea     -16(%sp),%sp
@@ -47,5 +57,25 @@
     move.l  40(%sp),-(%sp)
     jsr     \handler
     lea     40(%sp),%sp
+    jmp     \next
+.endm
+
+/* cf.voice.hook.trig_len_set: A trig's length set to a value: a module may leave the notes with a length of their own (else call len_set_all). */
+.macro dk_fw_voice_trig_len_set_hook handler, next
+    move.l  12(%sp),-(%sp)
+    move.l  12(%sp),-(%sp)
+    move.l  12(%sp),-(%sp)
+    jsr     \handler
+    lea     12(%sp),%sp
+    jmp     \next
+.endm
+
+/* cf.voice.hook.trig_vel_set: A trig's velocity set to a value: a module may leave the notes with a velocity of their own (else call vel_set_all). */
+.macro dk_fw_voice_trig_vel_set_hook handler, next
+    move.l  12(%sp),-(%sp)
+    move.l  12(%sp),-(%sp)
+    move.l  12(%sp),-(%sp)
+    jsr     \handler
+    lea     12(%sp),%sp
     jmp     \next
 .endm

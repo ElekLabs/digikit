@@ -311,6 +311,12 @@ test(
     expect(notesOf(l).map((n) => n.note).sort((a, b) => a - b), `the 16 notes on step 2: ${why}`).toEqual(chord16);
     expect(new Set(l.map((e) => e.micro)).size, `one micro on every entry: ${why}`).toBe(1);
     for (const s of [1, 3]) expect(notesOf(await list(rt, 0, s)), `no note spilled onto step ${s}`).toEqual([]);
+    // a 17th note overdubbed (dropped: the trig is full) and held long: the 16 keep their own lengths (its release changes no other note)
+    const lens = l.map((e) => e.len);
+    await recordPass(rt, [{ at: STEP2_MS + 20, notes: [70], vel: 90, hold: 700 }]);
+    const after17 = await list(rt, 0, 2);
+    expect(after17.length, 'the 17th note is not added').toBe(16);
+    expect(after17.map((e) => e.len), `a dropped note's release leaves the lengths: ${JSON.stringify(after17)}`).toEqual(lens);
     // 2. playback: 16 notes start in one block on 16 slots
     const n0 = await u32(rt, vr.sym('vp_log_n'));
     await rt.ui.tap('PLAY', { until: { ms: 600, why: 'step 2 plays' } });
@@ -394,4 +400,42 @@ test(
     await rt.session.expectNoFault('sixteen');
   },
   1_200_000,
+);
+
+test(
+  'DT2 1.17 note lists: a 16-note trig on a VOICES 4 track plays four notes and leaves another track\'s held note alone',
+  async () => {
+    const rt = await vr.loadSines('cap');
+    await vr.setVoices(rt, 0, 4);
+    await vr.setVoices(rt, 1, 4);
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    await rt.ui.tap('TRIG 3', { until: { ms: 30, why: 'a trig on step 2' } });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    await pokeList(rt, 0, 2, Array.from({ length: 16 }, (_, k) => (k === 0 ? [48, 100, 0x7f, 0] : [0x40 + k, 100, 0x7f, 0])));
+    // track 2 holds a note (MIDI channel 2) on its own slot
+    await sendMidi(rt, [0x91, 60, 100]);
+    await rt.ui.wait({ ms: 100, why: "track 2's note sounds" });
+    const before = await vr.pool(rt);
+    const k2 = before.log.at(-1)!.slot;
+    const s0 = await vr.stats(rt);
+    const n0 = await u32(rt, vr.sym('vp_log_n'));
+    await rt.ui.tap('PLAY', { until: { ms: 600, why: 'step 2 plays' } });
+    const p = await vr.pool(rt);
+    const n1 = await u32(rt, vr.sym('vp_log_n'));
+    await rt.ui.tap('STOP', { until: { ms: 300, why: 'stopped' } });
+    await sendMidi(rt, [0x81, 60, 0]);
+    const started = p.log.slice(-(n1 - n0)).filter((x) => x.track === 0);
+    const s1 = await vr.stats(rt);
+    const r = { started, k2, owner: p.owner, gate: p.gate, dropped: s1[3]! - s0[3]! };
+    console.log(`NLCAP ${JSON.stringify(r)}`);
+    expect(started.length, `four notes start: ${JSON.stringify(r)}`).toBe(4);
+    expect(started.map((x) => x.slot), "none on track 2's slot").not.toContain(k2);
+    expect(p.owner[k2], "track 2's slot is still track 2's").toBe(1);
+    expect(p.gate[k2], 'and its note still held').toBe(1);
+    expect(r.dropped, 'the other 12 are not played').toBe(12);
+    await vr.setVoices(rt, 0, 1);
+    await vr.setVoices(rt, 1, 1);
+    await rt.session.expectNoFault('voices cap');
+  },
+  600_000,
 );

@@ -74,3 +74,15 @@ voice_pool_reset_hook:
     move.l  #-1,-(%sp)
     move.l  %d2,-(%sp)
     jmp     vp_reset_site+6
+
+| cf.voice.hook.not_resize and note_add_resize, retargets of the NOTn setters' `jsr vec_resize` (vector, n, fill on the stack; a2 the track
+| object at both sites): calls vp_not_resize(vector, n, fill, track).
+    .globl vp_not_resize_shim
+vp_not_resize_shim:
+    move.l  %a2,-(%sp)
+    move.l  16(%sp),-(%sp)
+    move.l  16(%sp),-(%sp)
+    move.l  16(%sp),-(%sp)
+    jsr     vp_not_resize
+    lea     16(%sp),%sp
+    rts

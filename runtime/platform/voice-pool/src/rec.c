@@ -80,8 +80,11 @@ void vp_rec_note(void *project, uint32_t track, int32_t note, int32_t vel, int32
 /* The length of a note let go in live recording: on a pool track that note's own. */
 void vp_rec_len(void *track, int32_t step, int32_t len, int32_t note, void *project)
 {
-    if (listed(project, nl_track(track)) && step >= 0 && step < vp_track_len(track) &&
-        nl_set_len(track, step, note, len))
-        return;
+    if (listed(project, nl_track(track)) && step >= 0 && step < vp_track_len(track)) {
+        nl_elem e;
+        /* the note's own entry; a note that has none (dropped: the trig or the pool was full) changes no other note's length */
+        if (nl_set_len(track, step, note, len) || nl_read(track, step, &e, 1))
+            return;
+    }
     vp_len_set_all(track, step, len);
 }

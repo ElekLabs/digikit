@@ -1318,6 +1318,9 @@ pub mod voice {
     /// The resize of a step's list before a NOTn edit: a module may keep a longer list (call vec_resize to pad).
     pub type NotResizeHook = unsafe extern "C" fn(vec: *mut core::ffi::c_void, n: u32, fill: *const core::ffi::c_void);
 
+    /// The resize of a step's list before a relative NOT1 edit: a module may keep a longer list (call vec_resize to pad).
+    pub type NoteAddResizeHook = unsafe extern "C" fn(vec: *mut core::ffi::c_void, n: u32, fill: *const core::ffi::c_void);
+
     /// Replace or chord for a note recorded while others are held: a module may answer chord (0) for an audio track.
     pub type RecChordHook = unsafe extern "C" fn(obj: *mut core::ffi::c_void, track: u32) -> u32;
 
@@ -1326,6 +1329,12 @@ pub mod voice {
 
     /// Each note of live recording before it is stored: a module may store it on another step or with another micro timing (call rec_note).
     pub type RecNoteHook = unsafe extern "C" fn(project: *mut core::ffi::c_void, track: u32, note: i32, velocity: i32, fresh: i32, step: i32, micro: i32, a: i32, b: i32, c: i32);
+
+    /// A trig's length set to a value: a module may leave the notes with a length of their own (else call len_set_all).
+    pub type TrigLenSetHook = unsafe extern "C" fn(track: *mut core::ffi::c_void, step: i32, value: i32);
+
+    /// A trig's velocity set to a value: a module may leave the notes with a velocity of their own (else call vel_set_all).
+    pub type TrigVelSetHook = unsafe extern "C" fn(track: *mut core::ffi::c_void, step: i32, value: i32);
 }
 
 pub mod window {

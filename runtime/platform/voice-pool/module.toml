@@ -51,6 +51,7 @@ vp_pool_write = "cf.voice.fn.pool_write"
 vp_len_set_all = "cf.voice.fn.len_set_all"
 vp_len_table = "cf.voice.data.len_table"
 vp_vec_resize = "cf.voice.fn.vec_resize"
+vp_vel_set_all = "cf.voice.fn.vel_set_all"
 vp_reset_site = "cf.voice.site.reset_notes"
 vp_on_site = "cf.voice.site.note_on"
 vp_off_site = "cf.voice.site.note_off"
@@ -129,10 +130,34 @@ resource = "cf.voice.site.rec_len"
 [[op]]
 op = "hook"
 hook = "cf.voice.hook.not_resize"
-to = "vp_not_resize"
+to = "vp_not_resize_shim"
 
 [[claim]]
 resource = "cf.voice.site.not_resize"
+
+[[op]]
+op = "hook"
+hook = "cf.voice.hook.note_add_resize"
+to = "vp_not_resize_shim"
+
+[[claim]]
+resource = "cf.voice.site.note_add_resize"
+
+[[op]]
+op = "hook"
+hook = "cf.voice.hook.trig_vel_set"
+to = "vp_trig_vel_set"
+
+[[claim]]
+resource = "cf.voice.site.trig_vel_set"
+
+[[op]]
+op = "hook"
+hook = "cf.voice.hook.trig_len_set"
+to = "vp_trig_len_set"
+
+[[claim]]
+resource = "cf.voice.site.trig_len_set"
 
 [[op]]
 op = "hook"

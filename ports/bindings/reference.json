@@ -20265,6 +20265,55 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x40059588"
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_voice_note_add_resize_hook",
+        "gas": "dk_fw_voice_note_add_resize_hook",
+        "rust": "dkfw::voice::NoteAddResizeHook"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The resize of a step's list before a relative NOT1 edit: a module may keep a longer list (call vec_resize to pad).",
+      "file": "devices/fw/voice.toml",
+      "handler": {
+        "args": [
+          "sp+4",
+          "sp+8",
+          "sp+12"
+        ],
+        "sig": "void (void *vec, u32 n, const void *fill)"
+      },
+      "kind": "hook",
+      "mark": "D",
+      "mode": "retarget",
+      "name": "cf.voice.hook.note_add_resize",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "sig": "void (void *vec, u32 n, const void *fill)",
+      "site": "cf.voice.site.note_add_resize",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x4002e64c"
           }
         ]
@@ -20526,6 +20575,104 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x4003c9e4"
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_voice_trig_len_set_hook",
+        "gas": "dk_fw_voice_trig_len_set_hook",
+        "rust": "dkfw::voice::TrigLenSetHook"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "A trig's length set to a value: a module may leave the notes with a length of their own (else call len_set_all).",
+      "file": "devices/fw/voice.toml",
+      "handler": {
+        "args": [
+          "sp+4",
+          "sp+8",
+          "sp+12"
+        ],
+        "sig": "void (void *track, i32 step, i32 value)"
+      },
+      "kind": "hook",
+      "mark": "D",
+      "mode": "retarget",
+      "name": "cf.voice.hook.trig_len_set",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "sig": "void (void *track, i32 step, i32 value)",
+      "site": "cf.voice.site.trig_len_set",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003c9d0"
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_voice_trig_vel_set_hook",
+        "gas": "dk_fw_voice_trig_vel_set_hook",
+        "rust": "dkfw::voice::TrigVelSetHook"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "A trig's velocity set to a value: a module may leave the notes with a velocity of their own (else call vel_set_all).",
+      "file": "devices/fw/voice.toml",
+      "handler": {
+        "args": [
+          "sp+4",
+          "sp+8",
+          "sp+12"
+        ],
+        "sig": "void (void *track, i32 step, i32 value)"
+      },
+      "kind": "hook",
+      "mark": "D",
+      "mode": "retarget",
+      "name": "cf.voice.hook.trig_vel_set",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "sig": "void (void *track, i32 step, i32 value)",
+      "site": "cf.voice.site.trig_vel_set",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x4002f162",
             "len": 6
           }
@@ -20576,6 +20723,37 @@
           "kind": "cf_func",
           "len": 6,
           "offset": 82
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40059588",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The `jsr vec_resize` (6 bytes; vector, 4, fill) of the relative NOT1 edit (DT2 1.17 0x4005950c, from TrigParameterSet::vfunc_19, the NOTE knob on a held trig): the list is cut or padded to four before NOT1 += delta.",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.note_add_resize",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 124
         }
       },
       "subsystem": "voice",
@@ -20762,6 +20940,68 @@
           "kind": "cf_func",
           "len": 6,
           "offset": 178
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003c9e4",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "TrigParameterSet::vfunc_17 (DT2 1.17 0x4003c78c): `jsr len_set_all` (6 bytes; track object, step, length), which writes every entry of the step's list.",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.trig_len_set",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 600
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4003c9d0",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "TrigParameterSet::vfunc_17 (DT2 1.17 0x4003c78c, a trig parameter set to a value): `jsr vel_set_all` (6 bytes; track object, step, velocity), which writes every entry of the step's list.",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.trig_vel_set",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 580
         }
       },
       "subsystem": "voice",
@@ -27491,7 +27731,7 @@
       "name": "view"
     },
     {
-      "count": 17,
+      "count": 23,
       "cpu": "cf",
       "file": "devices/fw/voice.toml",
       "meaning": "the block interrupt's note gates and the block frame's track slots (voice allocation)",
