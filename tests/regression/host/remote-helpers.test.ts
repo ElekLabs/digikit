@@ -207,10 +207,10 @@ test('symbol lookup accepts aliases of one address, including mangled Rust names
   expect(() => planSymbol({ ...plan, symbols: {} }, 'DK_ABOUT')).toThrow('0 addresses');
 });
 
-test('setup patches once with a bounded tool deadline, uses its own daemon, then installs natively', async () => {
+test('setup patches once without a wall limit, uses its own daemon, then installs natively', async () => {
   const { calls, runtime } = fakeDk();
   expect(await prepareRemote(runtime)).toEqual(plan);
-  expect(fake.exec.mock.calls.map((call) => call[1].timeout)).toEqual([30_000]);
+  expect(fake.exec.mock.calls.map((call) => call[1].timeout)).toEqual([undefined]);
   expect(fs.readFileSync).toHaveBeenCalledWith('/run/own-daemon/runtime-dt2.plan.json', 'utf8');
   expect(calls).toEqual(['put', 'verifyFile', 'select', 'restart', 'waitForBoot', 'modules']);
 });

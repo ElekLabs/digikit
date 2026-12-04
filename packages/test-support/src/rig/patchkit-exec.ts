@@ -19,17 +19,51 @@ export function patchkitBinary(): string {
   return binary;
 }
 
+/**
+ * `timeout` is a hang guard only and defaults to none: patchkit is a host build step, not a wait on firmware, so its duration depends on machine load and a
+ * wall limit tripped (killed at about 31 s) on a busy host. A real hang is caught by the task's own limit.
+ */
 type Options = { input?: string | Uint8Array; timeout?: number };
 
-function run(args: string[], { input, timeout = 30_000 }: Options) {
-  const child = exec(patchkitBinary(), ['--root', process.env.DIGI_PK_ROOT || root, ...args], {
-    cwd: root,
-    timeout,
-    maxBuffer: 64 << 20,
-    encoding: 'utf8',
-  });
+/** How a failed or killed command reads in the test report: what ran, how long, how it ended, and the end of stderr. */
+export function describeToolFailure(
+  command: string,
+  args: readonly string[],
+  elapsedMs: number,
+  error: {
+    code?: unknown;
+    signal?: string | null;
+    killed?: boolean;
+    stderr?: unknown;
+    stdout?: unknown;
+    message?: string;
+  },
+  timeout?: number,
+): string {
+  const seconds = (elapsedMs / 1000).toFixed(1);
+  const how =
+    error.killed && timeout !== undefined
+      ? `timed out after ${timeout / 1000} s (ran ${seconds} s, ${error.signal ?? 'killed'})`
+      : error.signal
+        ? `killed by ${error.signal} after ${seconds} s`
+        : `exited ${String(error.code)} after ${seconds} s`;
+  const tail = String(error.stderr || error.stdout || error.message || '')
+    .trim()
+    .slice(-800);
+  return `${path.basename(command)} ${args.join(' ')}: ${how}${tail ? `: ${tail}` : ''}`;
+}
+
+async function run(args: string[], { input, timeout }: Options) {
+  const binary = patchkitBinary();
+  const full = ['--root', process.env.DIGI_PK_ROOT || root, ...args];
+  const started = Date.now();
+  const child = exec(binary, full, { cwd: root, timeout, maxBuffer: 64 << 20, encoding: 'utf8' });
   if (input !== undefined) child.child.stdin?.end(input);
-  return child;
+  try {
+    return await child;
+  } catch (error) {
+    throw new Error(describeToolFailure(binary, args, Date.now() - started, error as never, timeout), { cause: error });
+  }
 }
 
 /** An Nx task: tools/nx/device-tests.mjs sets DIGI_PATCHKIT_LIVE to '1' or '' for every device task, so a value exported in a shell never leaks in. */
@@ -42,7 +76,7 @@ const underNx = () =>
  * or an import closure that holds runtime/patchkit.ts (the patchkit key of its device). A test with a merge or narrow key that is not live must not run patchkit: its key
  * would not change with the binary. `DIGI_PK_ROOT` names a module variant. `input` goes to stdin.
  */
-export function patchkit(args: string[], options: Options = {}) {
+export function patchkit(args: string[], options: Options = {}): Promise<{ stdout: string; stderr: string }> {
   if (underNx() && process.env.DIGI_PATCHKIT_LIVE !== '1')
     throw new Error(
       `patchkit ${args[0]}: this task's cache key does not follow patchkit. Import runtime/patchkit.ts in the test (that marks it live), or read the result from dist/bytes (images-<device>.sha256, daemon-test-<device>.key, pack-verdicts.json; live halves key on patchkit-test-<device>.key).`,
@@ -51,7 +85,7 @@ export function patchkit(args: string[], options: Options = {}) {
 }
 
 /** `patchkit apply --set` for runtime-plan.ts only: its image, plan and address map are hashed in dist/bytes/images.sha256, so no flag is needed. */
-export function patchkitCovered(args: string[], options: Options = {}) {
+export function patchkitCovered(args: string[], options: Options = {}): Promise<{ stdout: string; stderr: string }> {
   if (args[0] !== 'apply' || !args.includes('--set')) throw new Error('patchkitCovered runs only `apply --set`');
   return run(args, options);
 }

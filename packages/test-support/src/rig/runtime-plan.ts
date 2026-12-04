@@ -219,6 +219,7 @@ export async function prepareOfflineWith(
   fs.mkdirSync(directory, { recursive: true });
   const syx = path.join(directory, `runtime-${device}.syx`);
   const planFile = syx.replace(/\.syx$/, '.plan.json');
+  // no wall limit: a host build step's duration follows machine load (patchkit-exec.ts)
   const patch = await exec(
     [
       'apply',
@@ -234,7 +235,7 @@ export async function prepareOfflineWith(
       '--addrmap',
       planFile.replace(/\.plan\.json$/, '.addrmap.json'),
     ],
-    { timeout: 30_000 },
+    {},
   );
   fs.writeFileSync(path.join(artifacts, 'patch.log'), `${patch.stdout}\n${patch.stderr}`);
   const plan: RuntimePlan = JSON.parse(fs.readFileSync(planFile, 'utf8'));

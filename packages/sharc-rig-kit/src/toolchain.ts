@@ -23,24 +23,21 @@ export function patchkitBinary(): string {
   return binary;
 }
 
-/** A patchkit command that takes longer is a hang: it ends as a ToolchainError. */
-export const PATCHKIT_TIMEOUT_MS = 120_000;
-
-/** `patchkit ARGS` (stdout); a failure is a ToolchainError with the binary's message. */
+/**
+ * `patchkit ARGS` (stdout); a failure is a ToolchainError with the binary's message. No wall limit: asm and link are host build steps whose duration follows
+ * machine load (a 120 s limit tripped on a busy host); a real hang is caught by the task's own limit.
+ */
 export function patchkit(args: string[], stdin?: string): string {
   try {
     return execFileSync(patchkitBinary(), ['--root', ROOT, ...args], {
       cwd: ROOT,
       input: stdin ?? '',
-      timeout: PATCHKIT_TIMEOUT_MS,
       encoding: 'utf8',
       maxBuffer: 256 << 20,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
   } catch (error) {
-    const e = error as { stderr?: string; stdout?: string; message: string; code?: string };
-    if (e.code === 'ETIMEDOUT')
-      throw new ToolchainError(`patchkit ${args.slice(0, 2).join(' ')} timed out after ${PATCHKIT_TIMEOUT_MS} ms`);
+    const e = error as { stderr?: string; stdout?: string; message: string };
     throw new ToolchainError((e.stderr || e.stdout || e.message).trim().replace(/^patchkit: /, ''));
   }
 }

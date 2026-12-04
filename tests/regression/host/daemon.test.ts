@@ -9,11 +9,11 @@ vi.mock('node:child_process', () => ({ spawn: fake.spawn }));
 vi.mock('../../../packages/control-client/src/client.ts', () => ({ connect: fake.connect }));
 import { spawnDaemon } from '../../../packages/control-client/src/daemon.ts';
 
-test('unresponsive quit cannot postpone the owned child shutdown deadline', async () => {
+function fakeDaemon(quit: () => Promise<unknown>) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-daemon-test-'));
   const child = new EventEmitter() as EventEmitter & { kill: ReturnType<typeof vi.fn> };
   child.kill = vi.fn(() => child.emit('exit', null));
-  const client = { quit: vi.fn(() => new Promise(() => {})), close: vi.fn() };
+  const client = { quit: vi.fn(quit), close: vi.fn() };
   fake.connect.mockResolvedValue(client);
   fake.spawn.mockImplementation(() => {
     const socket = path.join(dir, 'test.sock');
@@ -21,15 +21,69 @@ test('unresponsive quit cannot postpone the owned child shutdown deadline', asyn
     fs.writeFileSync(path.join(dir, 'current.json'), JSON.stringify({ socket }));
     return child;
   });
+  return { dir, child, client };
+}
+
+test('a loaded daemon is given time to answer quit (its write-watch summaries are written first), not killed at 10 s', async () => {
+  const { dir, child } = fakeDaemon(() => new Promise(() => {}));
+  vi.useFakeTimers();
+  try {
+    const daemon = await spawnDaemon({ binary: process.execPath, runDir: dir });
+    const closing = daemon.close();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(child.kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(180_000);
+    await closing;
+    expect(child.kill).toHaveBeenCalledExactlyOnceWith('SIGKILL');
+  } finally {
+    vi.useRealTimers();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an answered quit whose process then does not exit is killed after the grace', async () => {
+  const answer = Promise.resolve({ quitting: true });
+  const { dir, child } = fakeDaemon(() => answer);
+  vi.useFakeTimers();
+  try {
+    const daemon = await spawnDaemon({ binary: process.execPath, runDir: dir });
+    const closing = daemon.close();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(child.kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await closing;
+    expect(child.kill).toHaveBeenCalledExactlyOnceWith('SIGKILL');
+  } finally {
+    vi.useRealTimers();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a daemon that exits after quit is answered is not killed', async () => {
+  const { dir, child } = fakeDaemon(async () => {
+    queueMicrotask(() => child.emit('exit', 0));
+    return { quitting: true };
+  });
+  const daemon = await spawnDaemon({ binary: process.execPath, runDir: dir });
+  try {
+    await daemon.close();
+    expect(child.kill).not.toHaveBeenCalled();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('close is shared and quits once', async () => {
+  const { dir, child, client } = fakeDaemon(() => new Promise(() => {}));
   vi.useFakeTimers();
   try {
     const daemon = await spawnDaemon({ binary: process.execPath, runDir: dir });
     const closing = daemon.close();
     expect(daemon.close()).toBe(closing);
     expect(client.quit).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.close).not.toHaveBeenCalled();
+    child.emit('exit', 0);
     await closing;
-    expect(child.kill).toHaveBeenCalledExactlyOnceWith('SIGKILL');
     expect(client.close).toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
