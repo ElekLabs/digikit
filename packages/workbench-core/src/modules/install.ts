@@ -1,0 +1,354 @@
+// Install: upload each module (and the services and port file it needs), skip the same hash, VERIFY, and drop the unused services.
+import { DkError, DkSession, fileHashHex, hasCap } from '@digi/dk-session';
+import { type HeaderReader } from './header-reader.ts';
+import { keyWarnings } from './fit.ts';
+import {
+  nameHash,
+  readNeeds,
+  resolveServices,
+  type Need,
+  type PortFile,
+  type ServiceFile,
+  type ServiceRefusal,
+} from './services.ts';
+import type { DkInfoFull, DkService } from '@digi/dk-session';
+import type { InstallDeps, Emit, LibraryModule } from './transfer-types.ts';
+import {
+  requireRuntime,
+  listModules,
+  SERVICE_EXT,
+  servicePath,
+  listServices,
+  listPorts,
+  readStoreFile,
+} from './card-store.ts';
+import { migrateModuleFolders, conflictText } from './migration.ts';
+import { cardFacts } from './card-facts.ts';
+
+/** The most `progress` events one file's upload emits, plus the one at 100 %. */
+export const PROGRESS_EVENTS = 10;
+
+/** The progress callback of one file's upload: emits `progress` when a tenth of the file went since the last event, and at 100 %. */
+export function uploadProgress(
+  emit: Emit,
+  id: string,
+  total: number,
+  kind?: 'service',
+): (sent: number, size: number) => void {
+  let last = 0;
+  const step = Math.max(1, Math.floor(total / PROGRESS_EVENTS));
+  return (sent, size) => {
+    if (sent >= size || sent - last >= step) {
+      last = sent;
+      emit({ event: 'progress', id, sent, bytes: size, ...(kind ? { kind } : {}) });
+    }
+  };
+}
+
+/**
+ * Before the upload, one `{ event: 'keys', id, text }` for each key rule a module of `ids` breaks (`keyWarnings`, fit.ts: the Rust rules of `pk_keys_check`): a key twice, a key that a module
+ * of the device's selection has (`selected`: file names; modules that are only on the card are not loaded together), a key the version on the card has and the new file lacks (that version is
+ * read from the card, only when its hash differs from the new file's). Only a warning: the device refuses the module itself, at the
+ * next boot or at a reload. A read that fails gives no warning for that file.
+ */
+async function warnAboutKeys(
+  s: DkSession,
+  ids: string[],
+  by: Map<string, LibraryModule>,
+  library: LibraryModule[],
+  have: Map<string, { path: string; size: number; hash: string }>,
+  selected: Set<string>,
+  emit: Emit,
+): Promise<void> {
+  for (const id of ids) {
+    const m = by.get(id)!;
+    const others = library
+      .filter(
+        (o) =>
+          o.path !== m.path &&
+          selected.has(o.path.split('/').pop()!.slice(0, 27)) &&
+          have.get(o.path)?.hash === o.hash &&
+          have.get(o.path)?.size === o.file_size,
+      )
+      .map((o) => ({ name: o.label, bytes: o.bytes }));
+    const there = have.get(m.path);
+    let old: Uint8Array | undefined;
+    if (there && !(there.size === m.file_size && there.hash === m.hash)) {
+      try {
+        old = await readStoreFile(s, m.path);
+      } catch {
+        old = undefined;
+      }
+    }
+    for (const text of keyWarnings(m.label, m.bytes, others, old)) emit({ event: 'keys', id, text });
+  }
+}
+
+/**
+ * The services that run now, by the hash of their name: the runtime's own list (MODULES with the services flag), needed by a loaded module or not. Empty when the runtime does
+ * not list services (a host then cannot tell, and treats none as running).
+ */
+async function runningServices(s: DkSession): Promise<Map<number, DkService>> {
+  const { services } = await s.loaded();
+  return new Map((services ?? []).map((svc) => [nameHash(svc.name), svc]));
+}
+
+/**
+ * The port file first (the services resolve their firmware names from it), then each service in `order`, to their card paths: the same bytes on the card are skipped, and each
+ * file is verified when the runtime can. A service that runs now (`runningServices`) is not uploaded: the running copy serves, and when the
+ * workbench's file differs from the one it was loaded from a `held` event says it takes effect at the next reload of that service.
+ */
+async function uploadProviders(
+  s: DkSession,
+  info: DkInfoFull,
+  order: ServiceFile[],
+  port: PortFile | null,
+  emit: Emit,
+): Promise<void> {
+  const files: { id: string; path: string; bytes: Uint8Array }[] = [
+    ...(port ? [{ id: port.stem, path: port.path, bytes: port.bytes }] : []),
+    ...order.map((f) => ({ id: f.stem, path: servicePath(f.stem), bytes: f.bytes })),
+  ];
+  const canVerify = hasCap(info, 'VERIFY');
+  const onCard = new Map([...(await listServices(s, info)), ...(await listPorts(s, info))].map((c) => [c.path, c]));
+  let running: Map<number, DkService> | undefined;
+  for (const f of files) {
+    const hash = fileHashHex(f.bytes);
+    const there = onCard.get(f.path);
+    if (there && there.size === f.bytes.length && there.hash === hash) {
+      // the card's LIST holds the hash of the file it keeps: nothing to send and nothing to verify
+      emit({ event: 'upload', id: f.id, kind: 'service', path: f.path, bytes: f.bytes.length });
+      emit({ event: 'skip', id: f.id, kind: 'service', reason: 'same hash on the card' });
+      continue;
+    }
+    if (f.path.endsWith(SERVICE_EXT)) {
+      running ??= await runningServices(s);
+      const live = running.get(nameHash(f.id));
+      if (live) {
+        if (hash.startsWith(live.hash))
+          emit({ event: 'skip', id: f.id, kind: 'service', reason: 'running the same file' });
+        else emit({ event: 'held', id: f.id, kind: 'service', path: f.path });
+        continue;
+      }
+    }
+    emit({ event: 'upload', id: f.id, kind: 'service', path: f.path, bytes: f.bytes.length });
+    await s.put(f.path, f.bytes, uploadProgress(emit, f.id, f.bytes.length, 'service'));
+    if (canVerify) {
+      const got = await s.verify(f.path);
+      const ok = got === hash;
+      emit({ event: 'verify', id: f.id, kind: 'service', path: f.path, ok });
+      if (!ok)
+        throw new DkError({
+          error: `${f.path}: the device reads back hash ${got.slice(0, 8)}, expected ${hash.slice(0, 8)}: the card did not keep the file`,
+          kind: 'verify',
+        });
+    }
+  }
+}
+
+/**
+ * The services and the port file that the modules on the card at `paths` need, put on the card before a live Load when the card lacks them (from the services of `deps`). A module whose
+ * needs cannot be met by the workbench's services is named in a `refuse` event and left to the runtime's own refusal; nothing else is touched. Returns the refusals.
+ */
+export async function ensureNeededServices(
+  s: DkSession,
+  reader: HeaderReader,
+  paths: string[],
+  deps: InstallDeps,
+  emit: Emit = () => {},
+): Promise<ServiceRefusal[]> {
+  const info = await s.info();
+  const mods = [];
+  for (const path of paths.filter((p) => p.endsWith('.dkm')))
+    mods.push({ id: path, needs: readNeeds(reader, await readStoreFile(s, path)) });
+  const plan = resolveServices(mods, deps.services, deps.runtimeIdentity(info), deps.runtimeServices, deps.ports);
+  for (const refusal of plan.refused) emit({ event: 'refuse', refusal });
+  if (plan.order.length || plan.port) await uploadProviders(s, info, plan.order, plan.port, emit);
+  return plan.refused;
+}
+
+/**
+ * For each of `ids`, in order: upload unless the card has the same file hash (a `skip` event), then VERIFY (the device hashes the file from a
+ * fresh read of the card; a mismatch is an error). Nothing else: the device's selection is not touched.
+ *
+ * With `deps` the install is service-aware: (1) each module's NEEDS are checked against the workbench's services, the port file of the device's firmware and
+ * the runtime; a module that fails is named in a `refuse` event and left out, the others go on (when none is left, only the refusals are emitted); (2) the port
+ * file whose FW item equals the device's `fw_id` is uploaded to `ports/<stem>.dkport` and each needed service as built to `services/<stem>.dks` (the same bytes on
+ * the card are skipped) and verified, before any module is uploaded; (3) the modules as without `deps`; (4) a `.dks` or `.dkport` on the card that no `.dkm` on the
+ * card hard-needs any more is deleted.
+ */
+export async function install(
+  s: DkSession,
+  reader: HeaderReader,
+  ids: string[],
+  library: LibraryModule[],
+  emit: Emit = () => {},
+  deps?: InstallDeps,
+): Promise<{
+  uploaded: string[];
+  onCard: string[];
+  selected: string[];
+  restarted: false;
+  refused?: ServiceRefusal[];
+}> {
+  const info = await s.info();
+  requireRuntime(info);
+  const by = new Map(library.map((m) => [m.id, m]));
+  const missing = ids.filter((i) => !by.has(i));
+  if (missing.length)
+    throw new DkError({
+      error: `not a run-time module that packs for this device: ${missing.join(', ')}`,
+      kind: 'request',
+    });
+  const longId = ids.map((i) => by.get(i)!).find((m) => m.path_error);
+  if (longId) throw new DkError({ error: longId.path_error!, kind: 'request' });
+  // the files of the card to their module paths first (the layout, a changed kind): no second copy of a module is uploaded
+  const { conflicts } = await migrateModuleFolders(
+    s,
+    reader,
+    info,
+    emit,
+    new Map(ids.map((i) => [i, by.get(i)!.path])),
+  );
+  if (conflicts.length) {
+    const bad = new Set(conflicts.map((c) => c.id));
+    ids = ids.filter((id) => !bad.has(id));
+    if (ids.length === 0) throw new DkError({ error: conflictText(conflicts), kind: 'request' });
+  }
+  const canVerify = hasCap(info, 'VERIFY');
+  let order: ServiceFile[] = [];
+  let port: PortFile | null = null;
+  let refused: ServiceRefusal[] = [];
+  if (deps) {
+    const plan = resolveServices(
+      ids.map((id) => ({ id, needs: readNeeds(reader, by.get(id)!.bytes) })),
+      deps.services,
+      deps.runtimeIdentity(info),
+      deps.runtimeServices,
+      deps.ports,
+    );
+    refused = plan.refused;
+    for (const refusal of refused) emit({ event: 'refuse', refusal });
+    const bad = new Set(refused.map((r) => r.module));
+    ids = ids.filter((id) => !bad.has(id));
+    if (ids.length === 0) return { uploaded: [], onCard: [], selected: [], restarted: false, refused };
+    order = plan.order;
+    port = plan.port;
+  }
+  emit({ event: 'start', device: info.port, modules: ids });
+  if (deps && (order.length || port)) await uploadProviders(s, info, order, port, emit);
+  const have = new Map((await listModules(s, info)).map((c) => [c.path, c]));
+  // the modules of the device's selection (the next boot loads them together with the new file): LOADS names them by file name
+  const selected = new Set(hasCap(info, 'LOADS') ? (await s.loadStates()).map((x) => x.name) : []);
+  await warnAboutKeys(s, ids, by, library, have, selected, emit);
+  const uploaded: string[] = [];
+  const onCard: string[] = [];
+  for (const id of ids) {
+    const m = by.get(id)!;
+    emit({ event: 'upload', id, path: m.path, bytes: m.file_size });
+    const there = have.get(m.path);
+    if (there && there.size === m.file_size && there.hash === m.hash) {
+      emit({ event: 'skip', id, reason: 'same hash on the card' });
+      onCard.push(id);
+    } else {
+      const progress = uploadProgress(emit, id, m.file_size);
+      await s.put(m.path, m.bytes, progress);
+      uploaded.push(id);
+    }
+    if (canVerify) {
+      const got = await s.verify(m.path);
+      const ok = got === m.hash;
+      emit({ event: 'verify', id, path: m.path, ok });
+      if (!ok)
+        throw new DkError({
+          error: `${m.path}: the device reads back hash ${got.slice(0, 8)}, expected ${m.hash.slice(0, 8)}: the card did not keep the file`,
+          kind: 'verify',
+        });
+    }
+  }
+  if (deps && canReadHeaders(info)) await removeUnusedServices(s, reader, info, library, emit);
+  emit({ event: 'done', restarted: false, selected: [] });
+  return deps
+    ? { uploaded, onCard, selected: [], restarted: false, refused }
+    : { uploaded, onCard, selected: [], restarted: false };
+}
+
+/**
+ * The Flash job's share (`firmware-state.ts`, after the runtime answers): each `.dks` and `.dkport` on the card that the workbench has a file for is replaced when the card holds other bytes
+ * (a flashed runtime can carry another service ABI). A file the workbench has none for stays; a failed upload or verify stops the run.
+ * Then each `.dks` and `.dkport` that no module on the card needs is deleted. Returns the paths replaced.
+ */
+export async function refreshServices(
+  s: DkSession,
+  reader: HeaderReader,
+  deps: InstallDeps,
+  library: LibraryModule[],
+  emit: Emit = () => {},
+): Promise<string[]> {
+  const info = await s.info();
+  requireRuntime(info);
+  const mine = new Map<string, { id: string; bytes: Uint8Array }>([
+    ...deps.services.map((f) => [servicePath(f.stem), { id: f.stem, bytes: f.bytes }] as const),
+    ...deps.ports.map((f) => [f.path, { id: f.stem, bytes: f.bytes }] as const),
+  ]);
+  const replaced: string[] = [];
+  for (const c of [...(await listServices(s, info)), ...(await listPorts(s, info))]) {
+    const f = mine.get(c.path);
+    if (!f) continue;
+    const bytes = f.bytes;
+    const hash = fileHashHex(bytes);
+    if (c.size === bytes.length && c.hash === hash) continue;
+    emit({ event: 'upload', id: f.id, kind: 'service', path: c.path, bytes: bytes.length });
+    await s.put(c.path, bytes, uploadProgress(emit, f.id, bytes.length, 'service'));
+    if (hasCap(info, 'VERIFY')) {
+      const got = await s.verify(c.path);
+      emit({ event: 'verify', id: f.id, kind: 'service', path: c.path, ok: got === hash });
+      if (got !== hash)
+        throw new DkError({
+          error: `${c.path}: the device reads back hash ${got.slice(0, 8)}, expected ${hash.slice(0, 8)}: the card did not keep the file`,
+          kind: 'verify',
+        });
+    }
+    replaced.push(c.path);
+  }
+  // and the stale ones go: no module on the card needs them
+  if (canReadHeaders(info)) await removeUnusedServices(s, reader, info, library, emit);
+  return replaced;
+}
+
+/** A `.dks` or `.dkport` that no `.dkm` on the card hard-needs (directly or through another service) is not wanted any more: delete it. Nothing is deleted when a header cannot be read. */
+async function removeUnusedServices(
+  s: DkSession,
+  reader: HeaderReader,
+  info: DkInfoFull,
+  library: LibraryModule[],
+  emit: Emit,
+): Promise<void> {
+  const card = [...(await listModules(s, info)), ...(await listServices(s, info)), ...(await listPorts(s, info))];
+  const facts = await cardFacts(s, reader, card, library);
+  const wanted = neededHashes(facts.needs, facts.provides);
+  for (const c of facts.unread ? [] : card) {
+    const hash = facts.provides[c.path];
+    if (hash === undefined || wanted.has(hash)) continue;
+    emit({ event: 'delete', path: c.path, why: 'unused-service' });
+    await s.delete(c.path);
+  }
+}
+
+/** Whether the device answers READ (the headers of its card files can be read). */
+const canReadHeaders = (info: DkInfoFull): boolean => hasCap(info, 'READ');
+
+/** The service name hashes the files on the card hard-need: those of the `.dkm` files, and of the `.dks` files they need, and so on. */
+function neededHashes(needs: { path: string; needs: Need[] }[], provides: Record<string, number>): Set<number> {
+  const wanted = new Set<number>();
+  const byHash = new Map(Object.entries(provides).map(([path, hash]) => [hash, path]));
+  const queue = needs.filter((n) => n.path.endsWith('.dkm')).flatMap((n) => n.needs);
+  while (queue.length) {
+    const n = queue.pop()!;
+    if (!n.hard || wanted.has(n.hash32)) continue;
+    wanted.add(n.hash32);
+    const path = byHash.get(n.hash32);
+    if (path) queue.push(...(needs.find((x) => x.path === path)?.needs ?? []));
+  }
+  return wanted;
+}

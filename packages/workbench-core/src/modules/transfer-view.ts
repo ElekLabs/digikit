@@ -1,0 +1,252 @@
+// The merged Transfer list: the library, the card and what is loaded, with the services each row needs and the fit warnings.
+import {
+  RUNTIME_SERVICE_NAMES,
+  moduleStateText,
+  readRuntimeWord,
+  type ModuleState,
+  type ModuleStateName,
+  type PoolEntry,
+} from '@digi/dk-session';
+import { type Group } from './module-path.ts';
+import { type HeaderReader } from './header-reader.ts';
+import { fitsNow, type Needs } from './fit.ts';
+import { poolTitle } from './fit-pools.ts';
+import {
+  PORT_NAME,
+  nameHash,
+  readNeeds,
+  serviceFileOf,
+  type Need,
+  type ServiceFile,
+  type ServiceRef,
+} from './services.ts';
+import { OLDER_RUNTIME_TEXT, checkCardFile, serviceRefusalOf } from '../library/compatibility.ts';
+import type { TransferRow, CardServiceRef, TransferView, LibraryModule } from './transfer-types.ts';
+import { headerInfo } from './library-module.ts';
+import { SERVICE_EXT, servicePath, PORT_EXT, isProvider, leafName } from './card-store.ts';
+
+export const GROUP_ORDER: Group[] = ['Machines', 'Effects', 'Filters', 'LFO shapes', 'Tools', 'Services'];
+
+/**
+ * What would not fit on the target (CAPACITY): `[]` when it fits next to what is loaded now (the fit rule, fit.ts), else one line that says what is
+ * short and whether the module fits the device when the loaded ones are left out (the next boot loads the selection into an empty runtime).
+ * Only a warning: the device refuses a load that does not fit.
+ */
+export function fitWarnings(row: { loaded: boolean; needs?: Needs }, cap: readonly PoolEntry[] | null): string[] {
+  if (!cap || row.loaded || !row.needs) return [];
+  const now = fitsNow(row.needs, cap);
+  if (!now) return [];
+  const alone = fitsNow(row.needs, cap, true) === null;
+  return [
+    `${now.describe_by}${alone ? '; fits when the modules loaded now are not selected' : '; more than this device has'}`,
+  ];
+}
+
+/** What the list shows of services: the workbench's `.dks` files, and the facts read from the card files. */
+export interface ServiceView {
+  services: { file: ServiceFile; needs?: Needs | null }[];
+  /** The needs of each `.dkm` and `.dks` on the card, by path. */
+  card: { path: string; needs: Need[] }[];
+  /** The provided service name hash of each `.dks` on the card, by path. */
+  provides: Record<string, number>;
+  /** The firmware identity (FW item) of each `.dkport` on the card, by path, and the firmware the device runs (null when it reports none). */
+  portFw?: Record<string, string>;
+  deviceFw?: string | null;
+  runtimeServices?: ReadonlySet<number>;
+}
+
+/** A port file on the card whose FW item is not the firmware the device runs: allowed side by side, but no provider of the current need. */
+const isForOtherFirmware = (sv: ServiceView, path: string): boolean =>
+  path.endsWith(PORT_EXT) && sv.portFw?.[path] !== undefined && sv.portFw[path] !== sv.deviceFw;
+
+/** The other files on the card that hard-need the service in the `.dks` file at `path`. */
+function neededBy(sv: ServiceView, path: string): string[] {
+  const hash = sv.provides[path];
+  return sv.card.filter((c) => c.path !== path && c.needs.some((n) => n.hard && n.hash32 === hash)).map((c) => c.path);
+}
+
+/** The services a module needs (hard needs, and the hard needs of those services), dependencies first, among the workbench's files. */
+function serviceRefs(
+  reader: HeaderReader,
+  m: LibraryModule,
+  sv: ServiceView,
+  card: Map<string, { size: number; hash: string }>,
+): ServiceRef[] {
+  const byHash = new Map(sv.services.map((x) => [x.file.hash32, x]));
+  const out: ServiceRef[] = [];
+  const seen = new Set<number>();
+  const visit = (needs: Need[]): void => {
+    for (const n of needs) {
+      const x = n.hard ? byHash.get(n.hash32) : undefined;
+      if (!x || seen.has(n.hash32)) continue;
+      seen.add(n.hash32);
+      visit(x.file.needs);
+      const there = card.get(servicePath(x.file.stem));
+      out.push({
+        stem: x.file.stem,
+        label: x.file.label,
+        version: x.file.version,
+        state: !there
+          ? 'not on device'
+          : there.size === x.file.file_size && there.hash === x.file.hash
+            ? 'on device'
+            : 'differs',
+        size: x.file.file_size,
+        ...(x.needs ? { needs: x.needs } : {}),
+      });
+    }
+  };
+  visit(readNeeds(reader, m.bytes));
+  return out;
+}
+
+/** Resolve a card module's needs against the card index. Library files only supply labels for missing services. */
+function cardServiceRefs(
+  needs: Need[],
+  needsByPath: Map<string, Need[]>,
+  providers: ReadonlyMap<number, Extract<CardServiceRef, { state: 'on device' }>>,
+  library: Map<number, string>,
+  runtime: ReadonlySet<number>,
+): CardServiceRef[] {
+  const out: CardServiceRef[] = [];
+  const seen = new Set([nameHash(PORT_NAME), ...runtime]);
+  const visit = (ns: Need[]) => {
+    for (const n of ns) {
+      if (!n.hard || seen.has(n.hash32)) continue;
+      seen.add(n.hash32);
+      const file = providers.get(n.hash32);
+      if (file) visit(needsByPath.get(file.path) ?? []);
+      out.push(
+        file ?? {
+          label: library.get(n.hash32) ?? `Service 0x${n.hash32.toString(16).padStart(8, '0')}`,
+          state: 'not on device',
+        },
+      );
+    }
+  };
+  visit(needs);
+  return out;
+}
+
+/** The list from its parts: the library, the card's LIST, the names MODULES reports loaded, CAPACITY (or null), and the header bytes of the card files.
+ * With `sv` the library and card copies each list their services, and provider rows say which files need them. */
+export function mergeView(
+  reader: HeaderReader,
+  library: LibraryModule[],
+  card: { path: string; size: number; hash: string }[],
+  loaded: string[],
+  cap: readonly PoolEntry[] | null,
+  headers: Record<string, Uint8Array | null>,
+  states: ModuleState[] = [],
+  sv?: ServiceView,
+  /** The runtime word of the device (INFO): with a card header it makes the text of an E_CONTRACT refusal name both versions. */
+  deviceRuntime?: number,
+): Pick<TransferView, 'modules' | 'card_only'> {
+  /** The refusal or load failure of the file at `path` (the runtime keeps the file name, 27 characters at most). */
+  const whyNot = (path: string, isLoaded: boolean): { not_loaded?: string; load_state?: ModuleStateName } => {
+    const base = (path.split('/').pop() ?? path).slice(0, 27);
+    const f = isLoaded ? undefined : states.find((x) => x.name === base);
+    const head = headers[path];
+    const built = head && readRuntimeWord(head);
+    const words = deviceRuntime !== undefined && built ? { built: built.version, device: deviceRuntime } : undefined;
+    const text = f && moduleStateText(f, words, poolTitle);
+    return f && text ? { not_loaded: text, load_state: f.state } : {};
+  };
+  const onCard = new Map(card.map((c) => [c.path, c]));
+  const needsByPath = new Map(sv?.card.map((file) => [file.path, file.needs]));
+  const providers = new Map<number, Extract<CardServiceRef, { state: 'on device' }>>();
+  for (const c of card) {
+    if (!c.path.endsWith(SERVICE_EXT)) continue;
+    const bytes = headers[c.path];
+    const stem = leafName(c.path);
+    if (!stem || c.path !== servicePath(stem)) continue;
+    const service = bytes && serviceFileOf(reader, stem, bytes, c.hash);
+    if (!service || service.hash32 !== nameHash(stem) || providers.has(service.hash32)) continue;
+    providers.set(service.hash32, {
+      label: service.label,
+      state: 'on device',
+      path: c.path,
+      version: service.version,
+      size: c.size,
+    });
+  }
+  const libraryLabels = new Map(sv?.services.map(({ file }) => [file.hash32, file.label]));
+  const runtime = new Set([...RUNTIME_SERVICE_NAMES.map(nameHash), ...(sv?.runtimeServices ?? [])]);
+  const cardServices = (path: string) => {
+    const needs = path.endsWith('.dkm') ? needsByPath.get(path) : undefined;
+    if (!needs?.length) return {};
+    const refs = cardServiceRefs(needs, needsByPath, providers, libraryLabels, runtime);
+    return refs.length ? { card_services: refs } : {};
+  };
+  const seen = new Set<string>();
+  const modules: TransferRow[] = library.map((m) => {
+    const have = onCard.get(m.path);
+    seen.add(m.path);
+    const row: TransferRow = {
+      id: m.id,
+      path: m.path,
+      ...(m.entry ? { entry: m.entry } : {}),
+      name: m.name,
+      label: m.label,
+      group: m.group,
+      test: m.test,
+      version: m.version,
+      file_size: m.file_size,
+      ...(have ? { card_size: have.size } : {}),
+      arena: m.needs?.ARENA,
+      dsp: m.needs?.DSP_AREA,
+      needs: m.needs ?? undefined,
+      on_card: !have
+        ? 'no'
+        : m.uncompiled || (have.size === m.file_size && have.hash === m.hash)
+          ? 'yes'
+          : 'other version',
+      loaded: loaded.includes(m.name),
+      ...whyNot(m.path, loaded.includes(m.name)),
+      ...cardServices(m.path),
+      ...(m.uncompiled?.requires.length ? { platform_requires: m.uncompiled.requires } : {}),
+    };
+    const refusal = serviceRefusalOf(m.compatibility);
+    if (refusal) row.service_refusal = refusal;
+    row.warnings = [...(m.path_error ? [m.path_error] : []), ...fitWarnings(row, cap)];
+    row.fits = cap === null ? null : row.warnings.length === 0;
+    if (sv) {
+      const refs = serviceRefs(reader, m, sv, onCard);
+      if (refs.length) row.services = refs;
+    }
+    return row;
+  });
+  modules.sort(
+    (a, b) =>
+      GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) ||
+      Number(a.test) - Number(b.test) ||
+      (a.id ?? '').localeCompare(b.id ?? ''),
+  );
+  const card_only: TransferRow[] = [];
+  for (const c of card) {
+    if (seen.has(c.path)) continue;
+    const h = headerInfo(reader, headers[c.path] ?? new Uint8Array());
+    card_only.push({
+      id: null,
+      path: c.path,
+      name: h?.name || (c.path.split('/').pop() ?? c.path),
+      group: h?.group ?? 'Tools',
+      known: h !== null,
+      version: h?.version ?? null,
+      file_size: c.size,
+      test: false,
+      on_card: 'yes',
+      loaded: h ? loaded.includes(h.name) : false,
+      ...whyNot(c.path, h ? loaded.includes(h.name) : false),
+      ...cardServices(c.path),
+      // a file without the header table of this runtime was built for an older one
+      ...(h && checkCardFile(reader, headers[c.path]!).kind === 'refused' ? { warnings: [OLDER_RUNTIME_TEXT] } : {}),
+      ...(sv && isForOtherFirmware(sv, c.path)
+        ? { for_firmware: sv.portFw![c.path]! }
+        : sv && isProvider(c.path) && sv.provides[c.path] !== undefined
+          ? { needed_by: neededBy(sv, c.path) }
+          : {}),
+    });
+  }
+  return { modules, card_only };
+}
