@@ -69,7 +69,7 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
                 .iter()
                 .map(|m| std::format!("modules/{}.dkm\0", m.leaf).into_bytes())
                 .collect();
-            let mut at = [None; MAX_MODULES];
+            let mut at = [None; REC_CEIL];
             for (k, p) in paths.iter().enumerate() {
                 at[k] = Some(p.as_ptr());
             }
@@ -78,7 +78,7 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
             let (placer, linker, installers, host) = s.seams();
             let mut pm =
                 PackageManager::new(manifest, placer, linker, installers, host, 50).unwrap();
-            let (user, user_b, service) = (id(0), id(1), id(MAX_MODULES));
+            let (user, user_b, service) = (id(0), id(1), id(PROVIDER_BASE));
 
             // bring-up: the service first, then the consumers, each pinned by the selection
             let report = pm.boot(&[user, user_b]).unwrap();
@@ -117,7 +117,7 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
                 [
                     st().modules[0].used,
                     st().modules[1].used,
-                    records::module(MAX_MODULES).used
+                    records::module(PROVIDER_BASE).used
                 ],
                 [1, 1, 1]
             );
@@ -151,7 +151,7 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
                 [
                     st().modules[0].used,
                     st().modules[1].used,
-                    records::module(MAX_MODULES).used
+                    records::module(PROVIDER_BASE).used
                 ],
                 [0, 1, 1]
             );
@@ -169,7 +169,7 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
                 [
                     st().modules[0].used,
                     st().modules[1].used,
-                    records::module(MAX_MODULES).used
+                    records::module(PROVIDER_BASE).used
                 ],
                 [0, 0, 0]
             );
@@ -210,14 +210,14 @@ fn a_packed_service_is_an_owner_and_its_unload_reaches_the_observers() {
         unsafe {
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let path = std::format!("modules/{}.dkm\0", LOCAL_PING_USER.leaf).into_bytes();
-            let mut at = [None; MAX_MODULES];
+            let mut at = [None; REC_CEIL];
             at[0] = Some(path.as_ptr());
             let mut s = Session::new(&mut l as *mut _, at);
             let manifest = RtManifest::of(&mut s, 1);
             let (placer, linker, installers, host) = s.seams();
             let mut pm =
                 PackageManager::new(manifest, placer, linker, installers, host, 50).unwrap();
-            let (user, service) = (id(0), id(MAX_MODULES));
+            let (user, service) = (id(0), id(PROVIDER_BASE));
             (*core::ptr::addr_of_mut!(GONE)).clear();
             assert_eq!(
                 crate::api::dkrt_unload_observer_add(observer as *const () as usize),
@@ -234,13 +234,13 @@ fn a_packed_service_is_an_owner_and_its_unload_reaches_the_observers() {
             let ctx_of =
                 |rec: usize| core::ptr::addr_of!(crate::package::entry::DKRT_CTXS[rec]) as usize;
             assert_eq!(
-                crate::api::dkrt_ctx_owner(ctx_of(MAX_MODULES)),
-                MAX_MODULES as i32,
+                crate::api::dkrt_ctx_owner(ctx_of(REC_CEIL)),
+                PROVIDER_BASE as i32,
                 "{}: the service's context names its record",
                 dev.name
             );
             assert_eq!(
-                crate::api::dkrt_ctx_owner(ctx_of(MAX_MODULES) + 1),
+                crate::api::dkrt_ctx_owner(ctx_of(REC_CEIL) + 1),
                 dkrt_sdk::E_CONTRACT,
                 "{}: a pointer into the context is none",
                 dev.name
@@ -255,13 +255,13 @@ fn a_packed_service_is_an_owner_and_its_unload_reaches_the_observers() {
             );
             assert_eq!(
                 *core::ptr::addr_of!(GONE),
-                [0, MAX_MODULES as u32],
+                [0, PROVIDER_BASE as u32],
                 "{}: the observer heard the module, then the service",
                 dev.name
             );
             crate::api::dkrt_unload_observer_remove(observer as *const () as usize);
             assert_eq!(
-                crate::api::dkrt_ctx_owner(ctx_of(MAX_MODULES)),
+                crate::api::dkrt_ctx_owner(ctx_of(REC_CEIL)),
                 dkrt_sdk::E_CONTRACT,
                 "{}: a record that is gone has no owner",
                 dev.name
@@ -285,7 +285,7 @@ fn the_manager_installs_the_hooks_of_a_service_and_the_firmware_is_stock_after_t
             );
             let stock = l.p.code.borrow().clone();
             let path = std::format!("modules/{}.dkm\0", SVC_USER.leaf).into_bytes();
-            let mut at = [None; MAX_MODULES];
+            let mut at = [None; REC_CEIL];
             at[0] = Some(path.as_ptr());
             let mut s = Session::new(&mut l as *mut _, at);
             let manifest = RtManifest::of(&mut s, 1);
@@ -293,7 +293,7 @@ fn the_manager_installs_the_hooks_of_a_service_and_the_firmware_is_stock_after_t
             let mut pm =
                 PackageManager::new(manifest, placer, linker, installers, host, 50).unwrap();
             // the services of the search in the order of `found`: svc-test, then the port file that its hooks name
-            let (user, service, port) = (id(0), id(MAX_MODULES), id(MAX_MODULES + 1));
+            let (user, service, port) = (id(0), id(PROVIDER_BASE), id(PROVIDER_BASE + 1));
             crate::package::boot_idx::set(u32::MAX);
 
             let report = pm.boot(&[user]).unwrap();
@@ -371,7 +371,7 @@ fn a_provider_row_with_a_part_newer_than_the_core_knows_is_refused_and_leaves_no
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             l.m.newer_parts = true;
             let path = std::format!("modules/{}.dkm\0", LOCAL_PING_USER.leaf).into_bytes();
-            let mut at = [None; MAX_MODULES];
+            let mut at = [None; REC_CEIL];
             at[0] = Some(path.as_ptr());
             let mut s = Session::new(&mut l as *mut _, at);
             let manifest = RtManifest::of(&mut s, 1);
@@ -423,7 +423,7 @@ fn a_provider_row_that_names_another_service_is_refused_and_its_owner_is_stopped
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             l.m.wrong_name = true;
             let path = std::format!("modules/{}.dkm\0", LOCAL_PING_USER.leaf).into_bytes();
-            let mut at = [None; MAX_MODULES];
+            let mut at = [None; REC_CEIL];
             at[0] = Some(path.as_ptr());
             let mut s = Session::new(&mut l as *mut _, at);
             let manifest = RtManifest::of(&mut s, 1);
@@ -517,7 +517,7 @@ fn a_failed_dsp_part_takes_down_the_closure_of_its_package_and_marks_the_modules
             let rec = boot_record(&[LOCAL_PING_USER.leaf, LOCAL_PING_USER_B.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
-            let service = id(MAX_MODULES);
+            let service = id(REC_CEIL);
             assert_eq!(crate::boot::info().loaded, 2, "{}", dev.name);
             // the DSP part of the service waits in the DSP loader's queue and is given up (the path of a failed transfer, which takes the same closure down)
             crate::package::dsp::ds().nwait = 1;
@@ -537,7 +537,7 @@ fn a_failed_dsp_part_takes_down_the_closure_of_its_package_and_marks_the_modules
                 [
                     records::module(0).used,
                     records::module(1).used,
-                    records::module(MAX_MODULES).used
+                    records::module(PROVIDER_BASE).used
                 ],
                 [0, 0, 0],
                 "{}",
@@ -580,7 +580,7 @@ fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_l
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
-            let (user, service) = (id(0), id(MAX_MODULES));
+            let (user, service) = (id(0), id(PROVIDER_BASE));
             assert!(
                 rt.manager().unwrap().live().contains(service),
                 "{}",
@@ -652,7 +652,7 @@ fn a_take_down_that_completes_after_the_guard_still_marks_the_modules_that_went_
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
-            let (user, service) = (id(0), id(MAX_MODULES));
+            let (user, service) = (id(0), id(PROVIDER_BASE));
             dsp::ds().phase = dsp::PH_ROWS;
             dsp::ds().pending.rec = service.0 as u32;
             l.busy_restores = u32::MAX;
@@ -710,7 +710,7 @@ fn a_dsp_part_that_fails_while_a_queued_take_down_is_pending_waits_and_does_not_
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
-            let (user, service) = (id(0), id(MAX_MODULES));
+            let (user, service) = (id(0), id(PROVIDER_BASE));
             // the queued DSP load of the service is given up while a restore is busy: nothing is in flight, the take-down stays pending
             dsp::ds().nwait = 1;
             dsp::ds().waiting[0].rec = service.0 as u32;
@@ -777,7 +777,7 @@ fn the_live_jobs_steps_unload_a_module_and_load_it_again_and_another_with_the_se
             crate::boot::info().count = 1;
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
-            let service = id(MAX_MODULES);
+            let service = id(REC_CEIL);
             assert!(
                 rt.manager().unwrap().live().contains(service)
                     && rt.manager().unwrap().live().contains(id(0)),
@@ -894,7 +894,7 @@ fn a_service_reload_runs_the_new_file_and_the_consumer_binds_to_its_export() {
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
-            let (user, service) = (id(0), id(MAX_MODULES));
+            let (user, service) = (id(0), id(PROVIDER_BASE));
             let hash = dkheader::name_hash("local_ping_value");
             assert!(
                 rt.manager().unwrap().live().contains(user)
@@ -924,13 +924,13 @@ fn a_service_reload_runs_the_new_file_and_the_consumer_binds_to_its_export() {
                 .unwrap()
                 .1 = local_ping_v2(dev);
             assert_eq!(
-                rt.refusal(MAX_MODULES),
+                rt.refusal(PROVIDER_BASE),
                 None,
                 "{}: nothing refuses the reload of the service",
                 dev.name
             );
             assert_eq!(
-                l.provider_check(MAX_MODULES, path.as_ptr()),
+                l.provider_check(PROVIDER_BASE, path.as_ptr()),
                 dkrt_sdk::OK,
                 "{}",
                 dev.name
@@ -941,19 +941,19 @@ fn a_service_reload_runs_the_new_file_and_the_consumer_binds_to_its_export() {
                 "{}: the check touched nothing",
                 dev.name
             );
-            assert!(!rt.closure_has_dsp(MAX_MODULES), "{}", dev.name);
+            assert!(!rt.closure_has_dsp(PROVIDER_BASE), "{}", dev.name);
 
             // the closure: the consumer, then the service; the job's call takes both down and brings both back from the new file
             let mut members = [0usize; records::REC_MAX];
-            assert_eq!(rt.closure(MAX_MODULES, &mut members), 2);
+            assert_eq!(rt.closure(PROVIDER_BASE, &mut members), 2);
             assert_eq!(
                 members[..2],
-                [0, MAX_MODULES],
+                [0, PROVIDER_BASE],
                 "{}: consumers first",
                 dev.name
             );
             assert_eq!(
-                rt.reload_closure(MAX_MODULES, path.as_ptr()),
+                rt.reload_closure(PROVIDER_BASE, path.as_ptr()),
                 dkrt_sdk::OK,
                 "{}",
                 dev.name
@@ -965,7 +965,7 @@ fn a_service_reload_runs_the_new_file_and_the_consumer_binds_to_its_export() {
                 dev.name
             );
             assert_eq!(
-                [records::module(0).used, records::module(MAX_MODULES).used],
+                [records::module(0).used, records::module(PROVIDER_BASE).used],
                 [1, 1],
                 "{}",
                 dev.name
@@ -1022,11 +1022,11 @@ fn a_service_reload_that_is_refused_before_the_take_down_leaves_both_up_and_a_me
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
-            let (user, service) = (id(0), id(MAX_MODULES));
+            let (user, service) = (id(0), id(PROVIDER_BASE));
             let table = l.found.table(0).to_vec();
             // the new file is not on the card: refused with nothing changed
             assert_eq!(
-                rt.reload_closure(MAX_MODULES, b"services/not-there.dks\0".as_ptr()),
+                rt.reload_closure(PROVIDER_BASE, b"services/not-there.dks\0".as_ptr()),
                 dkrt_sdk::E_NOT_FOUND,
                 "{}",
                 dev.name
@@ -1048,9 +1048,9 @@ fn a_service_reload_that_is_refused_before_the_take_down_leaves_both_up_and_a_me
             // a member with a DSP part: the job refuses the closure (the DSP area range of the record is set)
             let area = crate::package::dsp::ds().mod_len[0];
             crate::package::dsp::ds().mod_len[0] = 64;
-            assert!(rt.closure_has_dsp(MAX_MODULES), "{}", dev.name);
+            assert!(rt.closure_has_dsp(PROVIDER_BASE), "{}", dev.name);
             crate::package::dsp::ds().mod_len[0] = area;
-            assert!(!rt.closure_has_dsp(MAX_MODULES), "{}", dev.name);
+            assert!(!rt.closure_has_dsp(PROVIDER_BASE), "{}", dev.name);
         }
         clean_state();
     }
@@ -1067,22 +1067,22 @@ fn a_service_reload_is_refused_while_a_member_of_the_closure_holds_a_processor()
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
-            assert_eq!(rt.closure_refusal(MAX_MODULES), None, "{}", dev.name);
+            assert_eq!(rt.closure_refusal(PROVIDER_BASE), None, "{}", dev.name);
             l.hold_processor_for_test(0);
             assert_eq!(
-                rt.closure_refusal(MAX_MODULES),
+                rt.closure_refusal(PROVIDER_BASE),
                 Some(dkrt_sdk::E_BOOT_ONLY),
                 "{}",
                 dev.name
             );
             let m = rt.manager().unwrap();
             assert!(
-                m.live().contains(id(0)) && m.live().contains(id(MAX_MODULES)),
+                m.live().contains(id(0)) && m.live().contains(id(PROVIDER_BASE)),
                 "{}: nothing went down",
                 dev.name
             );
             l.processor_reclaimed(0);
-            assert_eq!(rt.closure_refusal(MAX_MODULES), None, "{}", dev.name);
+            assert_eq!(rt.closure_refusal(PROVIDER_BASE), None, "{}", dev.name);
         }
         clean_state();
     }
@@ -1101,9 +1101,9 @@ fn a_consumer_taken_down_with_its_service_keeps_its_processor_job_until_acknowle
             rt.boot(&rec);
             l.hold_processor_for_test(0);
             crate::package::dsp::ds().nwait = 1;
-            crate::package::dsp::ds().waiting[0].rec = MAX_MODULES as u32;
+            crate::package::dsp::ds().waiting[0].rec = PROVIDER_BASE as u32;
             assert!(
-                rt.cancel_dsp(MAX_MODULES, dkrt_sdk::E_DSP_XFER),
+                rt.cancel_dsp(PROVIDER_BASE, dkrt_sdk::E_DSP_XFER),
                 "{}",
                 dev.name
             );
@@ -1148,7 +1148,7 @@ fn a_service_reload_that_leaves_the_consumer_down_says_so_in_the_boot_record() {
                 .find(|(n, _)| n.starts_with(b"modules/local-ping-user.dkm"))
                 .unwrap()
                 .1[0] ^= 0xff;
-            let r = rt.reload_closure(MAX_MODULES, path.as_ptr());
+            let r = rt.reload_closure(PROVIDER_BASE, path.as_ptr());
             assert_ne!(
                 r,
                 dkrt_sdk::OK,
@@ -1200,7 +1200,7 @@ fn a_service_reload_waits_while_a_member_is_not_ready_to_retire_and_changes_noth
             // the DSP loader holds rows it cannot clear: the member is not ready, as in a module unload
             crate::package::dsp::ds().phase = crate::package::dsp::PH_RETAINED;
             assert_eq!(
-                rt.reload_closure(MAX_MODULES, path.as_ptr()),
+                rt.reload_closure(PROVIDER_BASE, path.as_ptr()),
                 dkrt_sdk::E_BUSY,
                 "{}",
                 dev.name
@@ -1208,7 +1208,7 @@ fn a_service_reload_waits_while_a_member_is_not_ready_to_retire_and_changes_noth
             assert!(!rt.reload_torn(), "{}", dev.name);
             assert!(
                 rt.manager().unwrap().live().contains(id(0))
-                    && rt.manager().unwrap().live().contains(id(MAX_MODULES)),
+                    && rt.manager().unwrap().live().contains(id(PROVIDER_BASE)),
                 "{}",
                 dev.name
             );
@@ -1220,7 +1220,7 @@ fn a_service_reload_waits_while_a_member_is_not_ready_to_retire_and_changes_noth
             );
             crate::package::dsp::ds().phase = crate::package::dsp::PH_IDLE;
             assert_eq!(
-                rt.reload_closure(MAX_MODULES, path.as_ptr()),
+                rt.reload_closure(PROVIDER_BASE, path.as_ptr()),
                 dkrt_sdk::OK,
                 "{}",
                 dev.name
@@ -1305,7 +1305,7 @@ fn the_live_job_reloads_a_service_file_with_its_consumer_and_refuses_a_closure_w
             );
             let m = rt.manager().unwrap();
             assert!(
-                m.live().contains(id(0)) && m.live().contains(id(MAX_MODULES)),
+                m.live().contains(id(0)) && m.live().contains(id(PROVIDER_BASE)),
                 "{}",
                 dev.name
             );
@@ -1338,7 +1338,7 @@ fn a_busy_module_keeps_its_tick_and_stays_loaded_when_the_live_job_asks_the_mana
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
             rt.boot(&rec);
-            let (user, service) = (id(0), id(MAX_MODULES));
+            let (user, service) = (id(0), id(PROVIDER_BASE));
             let tick = crate::package::entry::tick_of(0);
             // (a fixture without a tick still shows the record and the manager checks below)
             // the job's QUIESCE stops the tick; the DSP loader holds rows it cannot clear, so the unload is busy
@@ -1495,7 +1495,7 @@ fn a_module_the_boot_refused_for_a_missing_service_loads_live_once_the_service_i
             assert_eq!(rt.live_load(0, path.as_ptr()), dkrt_sdk::OK, "{}", dev.name);
             assert!(
                 rt.manager().unwrap().live().contains(id(0))
-                    && rt.manager().unwrap().live().contains(id(MAX_MODULES)),
+                    && rt.manager().unwrap().live().contains(id(PROVIDER_BASE)),
                 "{}",
                 dev.name
             );

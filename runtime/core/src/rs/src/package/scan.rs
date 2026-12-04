@@ -8,7 +8,7 @@ use crate::package::resident::store;
 use core::ptr::{addr_of, addr_of_mut, write_volatile};
 use dkheader::{needs_of, Bytes};
 use dkrt_abi::package_platform::PackagePlatform;
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::REC_CEIL;
 use dkrt_fit as fit;
 use dkrt_sdk::*;
 
@@ -206,7 +206,7 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
     // loaded: the runtime's modules, matched by the store path they came from
     let s = st();
     let mut m = 0;
-    while m < MAX_MODULES {
+    while m < REC_CEIL {
         if s.modules[m].used != 0 {
             let path = &(*paths())[m];
             let mut i = 0;
@@ -229,7 +229,7 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
 /// `CoreApi::module_path`: the store path of the content module in record `owner - 1`, null for a record with no loaded module (`used` is 1 loaded, 2 loading).
 pub unsafe fn module_path(owner: u8) -> *const u8 {
     let rec = owner as usize;
-    if rec == 0 || rec > MAX_MODULES || st().modules[rec - 1].used == 0 {
+    if rec == 0 || rec > REC_CEIL || st().modules[rec - 1].used == 0 {
         return core::ptr::null();
     }
     (*paths())[rec - 1].as_ptr()
@@ -327,7 +327,7 @@ mod find_tests {
             );
             assert!(module_path(0).is_null(), "owner 0 is no record");
             assert!(
-                module_path((MAX_MODULES + 1) as u8).is_null(),
+                module_path((REC_CEIL + 1) as u8).is_null(),
                 "a service file's record is no content module"
             );
             st().modules[1].used = 0;

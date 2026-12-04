@@ -19,7 +19,7 @@ use crate::{SECTOR, crc32};
 
 pub const SELECTION_MAGIC: u32 = 0x444b_534c;
 pub const SELECTION_VERSION: u32 = 1;
-pub const SELECTION_MAX: usize = dkheader::MAX_SELECTION as usize;
+pub const SEL_V1_PATHS: usize = dkheader::SEL_V1_PATHS as usize;
 pub const SELECTION_PATH_BYTES: usize = 56;
 /// The file name in `digikit/`.
 pub const SELECTION_FILE: &str = "selection.txt";
@@ -44,9 +44,9 @@ pub fn valid_selection_path(path: &str) -> bool {
 
 /// The 512 bytes of one copy.
 pub fn encode_selection(sel: &Selection) -> Result<[u8; SECTOR], String> {
-    if sel.paths.len() > SELECTION_MAX {
+    if sel.paths.len() > SEL_V1_PATHS {
         return Err(format!(
-            "{} modules selected; at most {SELECTION_MAX}",
+            "{} modules selected; at most {SEL_V1_PATHS}",
             sel.paths.len()
         ));
     }
@@ -81,7 +81,7 @@ pub fn decode_selection(sector: &[u8]) -> Option<Selection> {
         return None;
     }
     let count = be32(sector, 20) as usize;
-    if count > SELECTION_MAX {
+    if count > SEL_V1_PATHS {
         return None;
     }
     let mut paths = Vec::with_capacity(count);
@@ -126,8 +126,8 @@ pub fn parse_selection_txt(text: &str) -> Result<Vec<String>, String> {
         }
         paths.push(line.to_string());
     }
-    if paths.len() > SELECTION_MAX {
-        return Err(format!("{} modules; at most {SELECTION_MAX}", paths.len()));
+    if paths.len() > SEL_V1_PATHS {
+        return Err(format!("{} modules; at most {SEL_V1_PATHS}", paths.len()));
     }
     Ok(paths)
 }

@@ -833,7 +833,7 @@ mod tests {
         let tables = [
             (dkrt_abi::package::PackageId(0), user.as_slice()),
             (
-                dkrt_abi::package::PackageId(dkrt_abi::MAX_MODULES as u8),
+                dkrt_abi::package::PackageId(dkrt_abi::PROVIDER_BASE as u8),
                 out.table(0),
             ),
         ];
@@ -847,7 +847,7 @@ mod tests {
         assert_eq!(
             order.as_slice(),
             [
-                dkrt_abi::package::PackageId(dkrt_abi::MAX_MODULES as u8),
+                dkrt_abi::package::PackageId(dkrt_abi::PROVIDER_BASE as u8),
                 dkrt_abi::package::PackageId(0)
             ]
         );

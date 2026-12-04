@@ -1,7 +1,7 @@
-// The MODULES reply (runtime 0.13.0; with the SERVICE_LIST capability a request whose second body byte has bit 0 set also lists the loaded services, as records of index MAX_SELECTION and up with the file hash in the token word and no sections; tests/fixtures/protocol/modules-reply-services.json): its fixed part per record ends at dsp_len, then `u8 n_sections` and per section `u32 service name hash, u8 n, n words`. The runtime reads no
+// The MODULES reply (runtime 0.13.0; with the SERVICE_LIST capability a request whose second body byte has bit 0 set also lists the loaded services, as records of index SERVICE_RECORD_BASE and up with the file hash in the token word and no sections; tests/fixtures/protocol/modules-reply-services.json): its fixed part per record ends at dsp_len, then `u8 n_sections` and per section `u32 service name hash, u8 n, n words`. The runtime reads no
 // meaning into the words; this file does, for the two services a host knows: `machines` (five words) and `fx` (one word per effect row). The fixture
 // tests/fixtures/protocol/modules-reply.json is written by the runtime's encoder test and read by every decoder (here and tools/device/dkupload.py).
-import { CAP, MAX_SELECTION, PROVIDER_MAX } from './gen_proto.ts';
+import { CAP, PROVIDER_MAX, REC_CEIL, SERVICE_RECORD_BASE } from './gen_proto.ts';
 import { DkError, type DkEffectRow, type DkModule, type DkService } from './dkupload-core.ts';
 
 /** What a host says when the device's MODULES records end at `dsp_len` (a runtime before 0.13.0 does not set the `MODULE_SECTIONS` capability). */
@@ -41,7 +41,7 @@ function isLegacyPage(b: Uint8Array, n: number): boolean {
   for (let i = 0; i < n; i++) {
     if (at + LEGACY_FIXED > b.length) return false;
     const index = b[at]!;
-    if (index <= previous || index >= MAX_SELECTION || !b[at + 1]) return false;
+    if (index <= previous || index >= SERVICE_RECORD_BASE || !b[at + 1]) return false;
     // The legacy mask can describe only the eight voice rows. Its high byte is the section count in the current layout.
     if (v.getUint32(at + MODULE_FIXED) > 0xff) return false;
     const types = b[at + 65]!;
@@ -82,7 +82,7 @@ export function decodeModulesPage(
   if (caps === null || ((caps >>> CAP.MODULE_SECTIONS) & 1) === 0) throw new Error(OLD_MODULES);
   const total = b[16]!;
   const n = b[17]!;
-  if (b.length >= PAGE_HEADER && total <= MAX_SELECTION && n <= total) {
+  if (b.length >= PAGE_HEADER && total <= REC_CEIL && n <= total) {
     const records = decodeRecords(b, n);
     if (records) return { total, ...records };
     if (isLegacyPage(b, n)) throw new LegacyModulesReplyError();
@@ -102,7 +102,7 @@ function decodeRecords(b: Uint8Array, n: number): { modules: DkModule[]; service
   for (let i = 0; i < n; i++) {
     if (at + MODULE_FIXED >= b.length) return;
     const index = b[at]!;
-    if (index <= previous || index >= MAX_SELECTION + PROVIDER_MAX) return;
+    if (index <= previous || index >= SERVICE_RECORD_BASE + PROVIDER_MAX) return;
     const name = new TextDecoder().decode(b.subarray(at + 1, at + 33)).split('\0')[0]!;
     const token = v.getUint32(at + 41);
     const sections: Record<string, number[]> = {};
@@ -118,7 +118,7 @@ function decodeRecords(b: Uint8Array, n: number): { modules: DkModule[]; service
       for (let k = 0; k < count; k++, p += 4) words.push(v.getUint32(p));
       sections[hash.toString(16).padStart(8, '0')] = words;
     }
-    if (index >= MAX_SELECTION) {
+    if (index >= SERVICE_RECORD_BASE) {
       // a service record: the token word is the content hash of the file it was loaded from
       services.push({
         kind: 'service',

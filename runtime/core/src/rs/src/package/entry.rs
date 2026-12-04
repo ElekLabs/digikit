@@ -14,7 +14,7 @@ use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::module::{Ctx, CTX_MAGIC};
 use dkrt_abi::package_platform::PackagePlatform;
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::REC_CEIL;
 use dkrt_abi::REC_MAX;
 use dkrt_sdk::*;
 
@@ -213,7 +213,7 @@ pub(super) unsafe fn module_remove(client: u32, key: *const u8) -> i32 {
 }
 
 unsafe fn note_setting_change(result: i32, client: u32, key: *const u8) -> i32 {
-    if result == OK && (1..=MAX_MODULES as u32).contains(&client) {
+    if result == OK && (1..=REC_CEIL as u32).contains(&client) {
         let len = dkrt_abi::mem::cstr_len(key, dkrt_sdk::settings::KEY_MAX);
         super::module_ui::setting_changed(
             client as usize - 1,
@@ -322,7 +322,7 @@ mod tests {
             .lock_with_package()
             .unwrap_or_else(|e| e.into_inner());
         unsafe {
-            let rec = MAX_MODULES - 1;
+            let rec = REC_CEIL - 1;
             // the table of contexts at a device address
             let map = crate::fake_platform::address_map::AddressMap::new();
             map.map(
@@ -361,7 +361,7 @@ mod tests {
             .lock_with_package()
             .unwrap_or_else(|e| e.into_inner());
         unsafe {
-            let rec = MAX_MODULES - 1;
+            let rec = REC_CEIL - 1;
             unbind(rec);
             let ctx = bind(rec) as usize as *mut u8;
             assert_eq!(

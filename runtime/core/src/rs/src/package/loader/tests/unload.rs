@@ -18,7 +18,7 @@ fn an_unload_leaves_no_acceptance_and_no_index_behind_and_the_same_file_loads_ag
             (0, false, u8::MAX)
         );
         assert_eq!(
-            l.live_at(SEL_MAX),
+            l.live_at(BOOT_ROWS),
             [false, true, false, false, false, false, false, false],
             "only b is live"
         );

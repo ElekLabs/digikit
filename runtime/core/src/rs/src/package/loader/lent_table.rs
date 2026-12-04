@@ -11,7 +11,7 @@ pub(crate) struct Lent {
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// Keep the header table of the file at `path` at index `k`. `E_FORMAT` or `E_TOO_BIG` for a file that has no table the planner reads; the index is untouched then.
     pub(crate) unsafe fn lend_table(&mut self, k: usize, path: *const u8) -> Result<Lent, i32> {
-        if k >= SEL_MAX {
+        if k >= BOOT_ROWS {
             return Err(E_SEL_COUNT);
         }
         let staged = self.m.stage(path)?;

@@ -89,7 +89,6 @@ pub mod logk {
 
 /// Format and table limits (`[limits.max]` and `DK_PAGE_KNOBS`): array sizes of the runtime.
 pub mod limits {
-    pub const SEL_MAX: usize = 8;
     pub const MAP_N: usize = 8;
     pub const MACHINE_TYPES: usize = 64;
     pub const MACHINE_PAGES: usize = 16;

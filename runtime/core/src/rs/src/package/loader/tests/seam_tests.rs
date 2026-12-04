@@ -17,7 +17,7 @@ fn id(n: usize) -> PackageId {
 
 /// Module 0 at `PATH`, and the shared state of the seams over `l`.
 pub(super) fn shared(l: &mut Fake) -> Session<FakePlatform, FakeImages, FakeRegistry> {
-    let mut paths = [None; MAX_MODULES];
+    let mut paths = [None; REC_CEIL];
     paths[0] = Some(PATH.as_ptr());
     Session::new(l as *mut Fake, paths)
 }
@@ -121,8 +121,8 @@ fn consumer_needing(service_import: bool, symbol: &[u8]) -> Vec<u8> {
 #[test]
 fn the_linker_binds_an_import_to_an_export_of_a_service_of_the_needs_only() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    let service = id(MAX_MODULES);
-    let other = id(MAX_MODULES + 1);
+    let service = id(REC_CEIL);
+    let other = id(PROVIDER_BASE + 1);
     unsafe {
         for (bound, symbol) in [
             (true, &b"local_ping_value"[..]),
@@ -133,7 +133,7 @@ fn the_linker_binds_an_import_to_an_export_of_a_service_of_the_needs_only() {
             l.provs[0].provides = Some((name_hash("local-ping"), 0x010300));
             l.provs[1].provides = Some((name_hash("other"), 0x010000));
             l.exports
-                .publish_with_scope(MAX_MODULES, hash, 0x7000, bound)
+                .publish_with_scope(PROVIDER_BASE, hash, 0x7000, bound)
                 .unwrap();
             let mut s = shared(&mut l);
             let (mut placer, mut linker, ..) = s.seams();
@@ -226,7 +226,7 @@ fn detach_calls_the_remove_of_the_rows_of_the_services_it_names_for_a_module_con
         let mut l = loader_of(Init::Ok, module_file());
         let mut s = shared(&mut l);
         let (.., mut host) = s.seams();
-        let service = MAX_MODULES + 2;
+        let service = PROVIDER_BASE + 2;
         assert_eq!(
             crate::package::provider_rows::add(service, recorder(), None),
             OK
@@ -236,7 +236,7 @@ fn detach_calls_the_remove_of_the_rows_of_the_services_it_names_for_a_module_con
         // a service that is not named, a package without a row, and a consumer that is no module, call nothing
         host.detach(id(3), &[]);
         host.detach(id(3), &[id(service + 1)]);
-        host.detach(id(MAX_MODULES), &[id(service)]);
+        host.detach(id(PROVIDER_BASE), &[id(service)]);
         crate::package::provider_rows::remove(service);
         assert_eq!(*REMOVED.lock().unwrap_or_else(|e| e.into_inner()), [4], "the owner id is the record plus one, and only the rows of the named services are called");
     }
@@ -248,7 +248,7 @@ fn a_service_starts_with_its_entries_and_the_installers_put_the_hook_in_and_back
     unsafe {
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         found_at(&mut l, 1);
-        let svc = id(MAX_MODULES + 1);
+        let svc = id(PROVIDER_BASE + 1);
         let mut s = shared(&mut l);
         let manifest = RtManifest::of(&mut s, 0);
         let (mut placer, mut linker, mut installers, mut host) = s.seams();
@@ -319,7 +319,7 @@ fn a_service_starts_with_its_entries_and_the_installers_put_the_hook_in_and_back
         // a second restore is the same answer
         installers.restore(svc).unwrap();
         // restore of a package that never installed anything changes nothing
-        installers.restore(id(MAX_MODULES + 3)).unwrap();
+        installers.restore(id(PROVIDER_BASE + 3)).unwrap();
         assert_eq!(
             (site_bytes(&l, 6), l.installer.count()),
             (STOCK.to_vec(), 0)
@@ -357,7 +357,7 @@ fn an_entry_outside_the_image_is_refused_by_the_file_checks_and_by_the_installer
             Init::Declare(Box::leak(items.into_boxed_slice())),
         );
         found_at(&mut l, 1);
-        let svc = id(MAX_MODULES + 1);
+        let svc = id(PROVIDER_BASE + 1);
         let mut s = shared(&mut l);
         let (mut placer, ..) = s.seams();
         assert_eq!(
@@ -405,7 +405,7 @@ fn the_installers_take_all_or_nothing() {
         use dkrt_lifecycle::InstallError;
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         found_at(&mut l, 1);
-        let svc = id(MAX_MODULES + 1);
+        let svc = id(PROVIDER_BASE + 1);
         let mut s = shared(&mut l);
         let manifest = RtManifest::of(&mut s, 0);
         let (mut placer, mut linker, mut installers, mut host) = s.seams();
@@ -437,7 +437,7 @@ fn the_seams_leave_the_boot_index_as_they_found_it() {
     unsafe {
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         found_at(&mut l, 1);
-        let svc = id(MAX_MODULES + 1);
+        let svc = id(PROVIDER_BASE + 1);
         let mut s = shared(&mut l);
         let (mut placer, mut linker, mut installers, mut host) = s.seams();
         let manifest = RtManifest::of(&mut s, 0);
@@ -474,7 +474,7 @@ fn a_hook_the_port_file_lacks_refuses_the_entry_and_a_foreign_cpu_entry_is_the_o
             target: 0x7000,
         };
         assert_eq!(
-            installers.install(id(MAX_MODULES + 1), &[nowhere]),
+            installers.install(id(PROVIDER_BASE + 1), &[nowhere]),
             Err(InstallError::Backend(E_IMPORT))
         );
         // an entry of the SHARC goes to the SHARC backend (the DSP slots of `DspInstaller`): it claims the slot and a restore gives it back, with the ColdFire installer untouched
@@ -482,9 +482,9 @@ fn a_hook_the_port_file_lacks_refuses_the_entry_and_a_foreign_cpu_entry_is_the_o
             slot: SlotRef::new(Cpu::Sharc, 1),
             target: 4,
         };
-        assert_eq!(installers.install(id(MAX_MODULES + 2), &[sharc]), Ok(()));
+        assert_eq!(installers.install(id(PROVIDER_BASE + 2), &[sharc]), Ok(()));
         assert_eq!(l.installer.count(), 0);
-        assert_eq!(installers.restore(id(MAX_MODULES + 2)), Ok(()));
+        assert_eq!(installers.restore(id(PROVIDER_BASE + 2)), Ok(()));
     }
 }
 
@@ -505,7 +505,7 @@ fn the_manifest_holds_the_tables_of_the_modules_and_providers_and_the_apis_of_th
         let ids: Vec<u8> = m.tables().iter().map(|(p, _)| p.0).collect();
         // module 1 has no table (nothing was captured for it) and neither has provider 0: each is a node with the empty table, so the loader's own checks refuse its file
         // with their code and it meets no need
-        assert_eq!(ids, [0, 1, MAX_MODULES as u8, MAX_MODULES as u8 + 1]);
+        assert_eq!(ids, [0, 1, PROVIDER_BASE as u8, PROVIDER_BASE as u8 + 1]);
         let empty =
             dkheader::PackageHeader::parse(m.tables()[1].1).expect("the empty table parses");
         assert_eq!(
@@ -541,7 +541,9 @@ fn the_manifest_holds_the_tables_of_the_modules_and_providers_and_the_apis_of_th
         // the graph the manager builds from it
         let (p, li, i, h) = s.seams();
         let pm = PackageManager::new(m, p, li, i, h, 50).unwrap();
-        assert!(pm.graph().node(id(0)).is_some() && pm.graph().node(id(MAX_MODULES + 1)).is_some());
+        assert!(
+            pm.graph().node(id(0)).is_some() && pm.graph().node(id(PROVIDER_BASE + 1)).is_some()
+        );
     }
 }
 
@@ -632,12 +634,12 @@ fn the_rows_read_the_consumers_record_as_the_boot_index_in_apply_and_remove_duri
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let _ = crate::package::handlers::services();
-        let machines = MAX_MODULES + dkrt_sdk::PROVIDER_MAX - 1;
+        let machines = PROVIDER_BASE + dkrt_sdk::PROVIDER_MAX - 1;
         crate::package::provider_rows::remove(machines);
         let mut l = loader_of(Init::Ok, module_file());
         let mut s = shared(&mut l);
         let (.., mut host) = s.seams();
-        let (odd, even) = (MAX_MODULES, MAX_MODULES + 1);
+        let (odd, even) = (PROVIDER_BASE, PROVIDER_BASE + 1);
         assert_eq!(
             crate::package::provider_rows::add(odd, self::odd(), Some(10)),
             OK
@@ -682,12 +684,12 @@ fn attach_walks_every_apply_then_the_records_in_file_order_across_the_services_a
     unsafe {
         let _ = crate::package::handlers::services(); // the first call adds the test row of the machines service, at the last provider record
                                                       // the walk is over the rows of this test alone: the machines row takes the place of its record again at the end
-        let machines = MAX_MODULES + dkrt_sdk::PROVIDER_MAX - 1;
+        let machines = PROVIDER_BASE + dkrt_sdk::PROVIDER_MAX - 1;
         crate::package::provider_rows::remove(machines);
         let mut l = loader_of(Init::Ok, module_file());
         let mut s = shared(&mut l);
         let (.., mut host) = s.seams();
-        let (odd, even) = (MAX_MODULES, MAX_MODULES + 1);
+        let (odd, even) = (PROVIDER_BASE, PROVIDER_BASE + 1);
         // the callback order: odd, then even; the records interleave as in the file (kinds of both services, the shared rows are numbered in this order)
         assert_eq!(
             crate::package::provider_rows::add(odd, self::odd(), Some(10)),
@@ -734,7 +736,8 @@ fn attach_walks_every_apply_then_the_records_in_file_order_across_the_services_a
         // a module with no records still comes up to every provider it needs (`attach`, no record); a consumer that is no module comes up to none
         host.attach(id(2), &[id(odd), id(even)]).unwrap();
         assert_eq!(walked(), [(1, 0), (2, 0)]);
-        host.attach(id(MAX_MODULES), &[id(odd), id(even)]).unwrap();
+        host.attach(id(PROVIDER_BASE), &[id(odd), id(even)])
+            .unwrap();
         assert_eq!(walked(), []);
         // the first refusal stops the walk and is the answer; the walk then undid what it wrote (`remove` for the owner on the same rows, the last first), so no detach follows
         let bad = registry_block(&[3, 99, 4]);
@@ -771,7 +774,7 @@ fn can_stop_of_a_module_asks_every_loaded_service_and_a_service_is_asked_for_its
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let _ = crate::package::handlers::services();
-        let rec = MAX_MODULES + 1;
+        let rec = PROVIDER_BASE + 1;
         let mut l = loader_of(Init::Ok, module_file());
         let mut s = shared(&mut l);
         let (.., mut host) = s.seams();
@@ -865,7 +868,7 @@ fn vacate_and_quiet_drive_the_platform_tables_and_retain_keeps_the_block_placed(
     map.with_addresses(|| unsafe {
         let (table, ram) = ram_table(&map, Readers::UI | Readers::TASK, GRACE);
         let t = tables::start([table]).unwrap();
-        let service = id(MAX_MODULES);
+        let service = id(REC_CEIL);
         t.begin_start(service);
         let h = REAL_CORE.table(NAME) as u32;
         t.end_start();

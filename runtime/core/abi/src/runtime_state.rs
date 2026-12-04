@@ -1,7 +1,7 @@
 //! `State`: all runtime state in one object a host can peek (`DKRT_STATE` in plan.json symbols), and the rules about it that the resident core and the system package both
 //! use. The runtime owns the static; the package reaches it through a pointer of the resident table.
 use crate::module::Module;
-use crate::MAX_MODULES;
+use crate::REC_CEIL;
 use dkrt_sdk::RUNTIME_VERSION;
 
 pub const LOG_ENTRIES: usize = 16;
@@ -28,7 +28,7 @@ pub struct StateOf<A> {
     pub tick_calls: u32,
     pub arena: A,
     pub log_next: u32,
-    pub modules: [Module; MAX_MODULES],
+    pub modules: [Module; REC_CEIL],
     pub log: [LogEntry; LOG_ENTRIES],
     /// The bytes the system package takes in its block (`BodyHeader::placed_bytes`): stage 1 sets it when it places the package and clears it when the block is given back, so it is 0
     /// with no package. The capacity report (`CAPK_PACKAGE`) reads it. Appended at the end: the offsets before it do not move.

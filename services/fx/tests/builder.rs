@@ -376,12 +376,12 @@ fn a_module_without_effects_commits_nothing_and_a_provider_adds_none() {
     assert_eq!((sink.count, sink.at), (0, RecordSink::HEADER));
     // a provider that collected an effect
     let mut fx = Fx::new();
-    collect_effect(&mut fx, &core, dkrt_abi::MAX_MODULES);
+    collect_effect(&mut fx, &core, dkrt_abi::PROVIDER_BASE);
     assert_eq!(
         commit(
             &mut fx,
             &core,
-            dkrt_abi::MAX_MODULES,
+            dkrt_abi::PROVIDER_BASE,
             commit_phase::PREPARE,
             &keys(&[FXID]),
             &mut RecordSink::measure()

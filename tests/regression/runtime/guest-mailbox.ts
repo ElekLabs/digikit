@@ -1,6 +1,5 @@
-import { BOOT_WAIT_MS, EMULATED_POLL_MS } from '@digi/dk-session';
+import { BOOT_ROWS, BOOT_WAIT_MS, EMULATED_POLL_MS } from '@digi/dk-session';
 import { emulatorClock, pollUntil, type Session, waitClock, word } from '@digi/test-support';
-import { SEL_MAX } from './card-record.ts';
 import { rpc } from './guest-access.ts';
 import { stateName } from './load-states.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
@@ -80,17 +79,17 @@ async function words<const F extends readonly string[]>(
 export async function bootInfo(session: Session, plan: RuntimePlan) {
   const d = await words(session, plan, 'DKRT_BOOT', BI_FIELDS);
   const base = planSymbol(plan, 'DKRT_BOOT') + 4 * BI_FIELDS.length;
-  const tail = await Promise.all(Array.from({ length: SEL_MAX + 2 }, (_, i) => word(session, base + 4 * i)));
-  const allResults = tail.slice(0, SEL_MAX).map((v) => v | 0);
-  // after `needs` (SEL_MAX * NEEDS_LEN bytes at offset 80 of DkrtBootInfo, runtime/core/abi.toml): `states[SEL_MAX]` (bytes), `detail[SEL_MAX][2]`
+  const tail = await Promise.all(Array.from({ length: BOOT_ROWS + 2 }, (_, i) => word(session, base + 4 * i)));
+  const allResults = tail.slice(0, BOOT_ROWS).map((v) => v | 0);
+  // after `needs` (BOOT_ROWS * NEEDS_LEN bytes at offset 80 of DkrtBootInfo, runtime/core/abi.toml): `states[BOOT_ROWS]` (bytes), `detail[BOOT_ROWS][2]`
   const statesAt = planSymbol(plan, 'DKRT_BOOT') + BI_STATES_AT;
   const stateWords = await Promise.all([0, 1].map((i) => word(session, statesAt + 4 * i)));
-  const states = Array.from({ length: SEL_MAX }, (_, i) => (stateWords[i >> 2]! >>> (24 - 8 * (i & 3))) & 255);
+  const states = Array.from({ length: BOOT_ROWS }, (_, i) => (stateWords[i >> 2]! >>> (24 - 8 * (i & 3))) & 255);
   const detailWords = await Promise.all(
-    Array.from({ length: SEL_MAX * 2 }, (_, i) => word(session, statesAt + 8 + 4 * i)),
+    Array.from({ length: BOOT_ROWS * 2 }, (_, i) => word(session, statesAt + 8 + 4 * i)),
   );
   const detail = Array.from(
-    { length: SEL_MAX },
+    { length: BOOT_ROWS },
     (_, i) => [detailWords[2 * i]!, detailWords[2 * i + 1]!] as [number, number],
   );
   return {
@@ -101,8 +100,8 @@ export async function bootInfo(session: Session, plan: RuntimePlan) {
     states: states.slice(0, d.count),
     /** What the plan refused each module on (`DkrtBootInfo.detail`). */
     detail: detail.slice(0, d.count),
-    coreCause: tail[SEL_MAX]!,
-    stable: tail[SEL_MAX + 1]!,
+    coreCause: tail[BOOT_ROWS]!,
+    stable: tail[BOOT_ROWS + 1]!,
     reasonName: SAFE_NAMES[d.reason] ?? '?',
   };
 }

@@ -102,7 +102,7 @@ fn a_services_dsp_code_is_acknowledged_first_then_its_slots_are_written_in_one_s
     unsafe {
         let (mut l, script) = boot_with_dsp_provider(true);
         let mut rt = boot_selection(&mut l, &[PATH]);
-        let rec = MAX_MODULES;
+        let rec = PROVIDER_BASE;
         // the ColdFire half is live from the boot hook, the DSP half is under way: the file is `LOADING`, its hooks are in, its slot is claimed and not written
         assert_eq!(records::module(rec).used, 1);
         assert_ne!(site_bytes(&l, 2), STOCK[..2], "the ColdFire hook is live");
@@ -136,7 +136,7 @@ fn a_services_dsp_failure_takes_the_service_and_its_dependents_down_through_the_
     unsafe {
         let (mut l, script) = boot_with_dsp_provider(false);
         let mut rt = boot_selection(&mut l, &[PATH]);
-        let rec = MAX_MODULES;
+        let rec = PROVIDER_BASE;
         // the dependent loaded against the provider's export, and its own DSP load is queued behind the provider's
         let b = crate::boot::info();
         assert_eq!((b.states[0], b.loaded), (STATE_ACTIVE, 1));
@@ -206,7 +206,7 @@ fn slots_that_were_sent_are_cleared_before_the_code_goes_and_a_clear_that_fails_
         let (mut l, script) = boot_with_dsp_provider(true);
         let mut rt = boot_selection(&mut l, &[PATH]);
         run_passes(&mut rt);
-        let rec = MAX_MODULES;
+        let rec = PROVIDER_BASE;
         let area = dsp::area_base();
         assert_eq!(link_script::image_sends().len(), 2);
         // the service goes away (a reload from the menu, or a later failure): the slot is zeroed through the link before anything is freed
@@ -233,7 +233,7 @@ fn slots_that_were_sent_are_cleared_before_the_code_goes_and_a_clear_that_fails_
         let (mut l, script) = boot_with_dsp_provider(true);
         let mut rt = boot_selection(&mut l, &[PATH]);
         run_passes(&mut rt);
-        let rec = MAX_MODULES;
+        let rec = PROVIDER_BASE;
         let service = PackageId(rec as u8);
         script.set(false);
         crate::package::files::ready(rec);
@@ -278,11 +278,11 @@ fn a_dsp_slot_fill_needs_a_dsp_slot_of_the_image_and_an_entry_inside_the_dsp_ima
         let (mut l, script) = boot_with_dsp_provider(true);
         l.p.info_dsp.borrow_mut().clear();
         let _rt = boot_selection(&mut l, &[PATH]);
-        assert_eq!(records::module(MAX_MODULES).used, 0);
+        assert_eq!(records::module(PROVIDER_BASE).used, 0);
         assert_eq!(
             (
                 l.installer.count(),
-                l.dsp_install.claimed(MAX_MODULES as u8)
+                l.dsp_install.claimed(PROVIDER_BASE as u8)
             ),
             (0, false)
         );

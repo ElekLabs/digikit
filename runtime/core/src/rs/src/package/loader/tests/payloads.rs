@@ -199,13 +199,13 @@ impl<C: CoreApi> Payloads<C> for Owner {
     }
 }
 
-/// The owner's row in the table (record `MAX_MODULES + 5`), with or without the payloads part; removed by the caller.
+/// The owner's row in the table (record `REC_CEIL + 5`), with or without the payloads part; removed by the caller.
 unsafe fn load_owner(with_part: bool) {
     let f = Fixture::of::<Owner>(OWNER);
     let f = if with_part { f.payloads::<Owner>() } else { f };
     assert_eq!(
         provider_rows::add(
-            MAX_MODULES + 5,
+            PROVIDER_BASE + 5,
             crate::package::provider_rows::RowSource {
                 row: f.row(),
                 instance: instance(),
@@ -234,7 +234,7 @@ fn the_owner_must_be_loaded_adopt_the_part_and_take_the_body() {
         load_owner(false);
         assert_eq!(l.check_payload_owners(&c, 3, true), E_MISSING);
         assert_eq!(l.check_payload_owners(&c, 3, false), E_MISSING);
-        provider_rows::remove(MAX_MODULES + 5);
+        provider_rows::remove(PROVIDER_BASE + 5);
 
         // with the part the owner is asked about each body: its kind, the body's bytes and the consumer
         load_owner(true);
@@ -246,7 +246,7 @@ fn the_owner_must_be_loaded_adopt_the_part_and_take_the_body() {
         assert_eq!(r, OK);
         assert_eq!(l2.check_payload_owners(&c2, 3, true), -77);
         assert_eq!(l2.check_payload_owners(&c2, 3, false), -77);
-        provider_rows::remove(MAX_MODULES + 5);
+        provider_rows::remove(PROVIDER_BASE + 5);
         let _ = &mut l;
     }
 }

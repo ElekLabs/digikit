@@ -6,7 +6,7 @@ use crate::test_lock::LOCK;
 use core::ptr::{addr_of, addr_of_mut};
 use dkrt_abi::module::LOG_NAME;
 use dkrt_abi::resident::{ApiFns, BootFns, Group, IntroFns, ResidentTable, StoreWriterFns, TransportFns};
-use dkrt_sdk::{DkrtBootInfo, NEEDS_LEN, SEL_MAX};
+use dkrt_sdk::{DkrtBootInfo, NEEDS_LEN, BOOT_ROWS};
 
 // ---- the facade reaches the entry of its group -------------------------------------------------------------------------------------------------------------
 
@@ -126,7 +126,7 @@ fn the_facade_calls_the_entry_of_the_api_transport_intro_writer_and_boot_groups(
     let path = b"modules/x/y.dkm\0";
     let missing = [3u8; NEEDS_LEN];
     let name = [4u8; LOG_NAME];
-    let live = [false; SEL_MAX];
+    let live = [false; BOOT_ROWS];
     unsafe {
         (*addr_of_mut!(SEEN)).clear();
         facade::install(t).expect("the fake table fits");
@@ -228,7 +228,7 @@ fn the_boot_group_gives_what_the_boot_gives() {
         ($via:ident) => {{
             set_boot_bytes(&start);
             let mut out = std::vec::Vec::new();
-            let mut live = [true; SEL_MAX];
+            let mut live = [true; BOOT_ROWS];
             live[3] = false;
             unsafe {
                 script!(@call $via, note_boot_path(0, path.as_ptr()));

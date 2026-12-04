@@ -477,7 +477,11 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("DSP_SLOT_WORDS", sdk.dsp.slots.words),
         ("MAX_VOICES", sdk.limits.max.machine_rows as u32),
         ("MAX_FX", sdk.limits.max.fx_slots as u32),
-        ("MAX_SELECTION", sdk.limits.max.modules as u32),
+        // One value (`[limits.max] modules`), four meanings: each name says what it counts.
+        ("SEL_V1_PATHS", sdk.limits.max.modules as u32),
+        ("BOOT_ROWS", sdk.limits.max.modules as u32),
+        ("REC_CEIL", sdk.limits.max.modules as u32),
+        ("SERVICE_RECORD_BASE", sdk.limits.max.modules as u32),
         ("MAX_MACHINE_TYPES", sdk.limits.max.machine_types as u32),
         ("MAX_MACHINE_PAGES", sdk.limits.max.machine_pages as u32),
         (
@@ -1487,7 +1491,6 @@ fn rust(sdk: &Sdk) -> String {
     }
     s.push_str("}\n\n/// Format and table limits (`[limits.max]` and `DK_PAGE_KNOBS`): array sizes of the runtime.\npub mod limits {\n");
     let m = &sdk.limits.max;
-    let _ = writeln!(s, "    pub const SEL_MAX: usize = {};", m.modules);
     let _ = writeln!(s, "    pub const MAP_N: usize = {};", m.map_entries);
     let _ = writeln!(
         s,
@@ -2122,8 +2125,6 @@ fn limits_h(sdk: &Sdk) -> String {
     for (n, v) in format_limits(sdk) {
         let _ = writeln!(s, "#define DK_{n} {v}");
     }
-    // The module record count (`[limits.max] modules`): the debug module sizes its span table with it.
-    let _ = writeln!(s, "#define DK_MAX_MODULES {}", sdk.limits.max.modules);
     s.push_str("\n#endif /* DK_GEN_LIMITS_H */\n");
     s
 }
@@ -3567,7 +3568,7 @@ pub fn render(
     ])
 }
 
-/// What the runtime's ABI spec (`abigen`) takes from `sdk/sdk.toml`: the load result codes, the CAPACITY kinds and `SEL_MAX`.
+/// What the runtime's ABI spec (`abigen`) takes from `sdk/sdk.toml`: the load result codes, the CAPACITY kinds and the module limit (`modules`).
 pub(crate) struct AbiInputs {
     /// (name, code, text) from -1 down.
     pub(crate) codes: Vec<(String, i32, String)>,
@@ -3577,7 +3578,8 @@ pub(crate) struct AbiInputs {
     pub(crate) uses_pools: Vec<(String, u32, u32)>,
     /// (name, code, text) of `[load.state]` in code order.
     pub(crate) states: Vec<(String, u8, String)>,
-    pub(crate) sel_max: u64,
+    /// `[limits.max] modules`: the saved selection's v1 paths, the boot rows and the module record ceiling.
+    pub(crate) modules: u64,
     pub(crate) provider_max: u64,
 }
 
@@ -3623,7 +3625,7 @@ pub(crate) fn abi_inputs(text: &str) -> Result<AbiInputs> {
             v.sort_by_key(|x| x.1);
             v
         },
-        sel_max: sdk.limits.max.modules,
+        modules: sdk.limits.max.modules,
         provider_max: sdk.limits.format.provider_max as u64,
     })
 }

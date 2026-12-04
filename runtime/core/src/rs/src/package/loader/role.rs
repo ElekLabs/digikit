@@ -382,7 +382,7 @@ pub(super) unsafe fn filter_hooks<P: PackagePlatform, M: Images, R: Registry>(
 
 /// The provider index of record `rec`.
 fn index_of(rec: usize) -> usize {
-    rec - dkrt_abi::MAX_MODULES
+    rec - dkrt_abi::PROVIDER_BASE
 }
 
 unsafe fn service_place<P: PackagePlatform, M: Images, R: Registry>(

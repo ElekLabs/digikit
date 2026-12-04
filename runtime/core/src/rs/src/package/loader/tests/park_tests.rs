@@ -64,7 +64,7 @@ unsafe fn started(flags: u8, names: &[NameRec]) -> (Fake, PackageId, u32) {
         )],
         names,
     );
-    (l, PackageId((MAX_MODULES + 1) as u8), 0)
+    (l, PackageId((PROVIDER_BASE + 1) as u8), 0)
 }
 
 fn site(l: &Fake) -> Vec<u8> {

@@ -20,7 +20,7 @@
 //! # Shared views
 //!
 //! `Views` hands the package pointers to resident statics. The layout of what they point at (`PackageState` and the `Module` and `LogEntry` rows in it,
-//! `DkrtBootInfo`, the `MAX_MODULES` arrays) is part of the major version: a change there is a major bump. The arena's own words are not in the package's view.
+//! `DkrtBootInfo`, the `REC_CEIL` arrays) is part of the major version: a change there is a major bump. The arena's own words are not in the package's view.
 //!
 //! # Compatibility
 //!

@@ -202,7 +202,7 @@ fn a_provider_loads_into_its_own_record_publishes_its_exports_and_installs_its_h
     unsafe {
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         assert_eq!(l.load_provider(PATH.as_ptr(), 1), OK);
-        let rec = MAX_MODULES + 1;
+        let rec = PROVIDER_BASE + 1;
         let base = records::module(rec).base;
         assert_eq!(
             (records::module(rec).used, l.roles[rec], st().loads),
@@ -336,7 +336,7 @@ fn a_service_import_is_linked_for_a_service_file_only() {
 fn the_row_a_service_file_declares_is_added_at_the_commit() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        let rec = MAX_MODULES;
+        let rec = PROVIDER_BASE;
         let mut l = loader_of(Init::DeclaresRow, row_service_file());
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK);
         assert_eq!(
@@ -382,7 +382,7 @@ fn a_row_named_other_than_the_header_provides_refuses_the_load() {
 fn a_row_the_registry_refuses_undoes_the_load() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        let rec = MAX_MODULES;
+        let rec = PROVIDER_BASE;
         let mut l = loader_of(Init::DeclaresRow, row_service_file());
         l.r.add_result = E_PLAN_OWNER;
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_PLAN_OWNER);
@@ -500,7 +500,7 @@ fn a_hook_the_port_file_does_not_list_or_lists_as_absent_is_refused_unless_it_is
         assert_eq!(l.m.allocs, 0);
         // no port file loaded at all
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
-        l.roles[MAX_MODULES + PROVIDER_MAX - 1] = 0;
+        l.roles[REC_CEIL + PROVIDER_MAX - 1] = 0;
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_IMPORT);
         assert_eq!(l.m.allocs, 0);
         // absent on this firmware and required: refused before `init`, the hash kept
@@ -547,7 +547,7 @@ fn a_hook_the_port_file_does_not_list_or_lists_as_absent_is_refused_unless_it_is
             OK,
             "an optional hook the firmware has"
         );
-        let t = records::module(MAX_MODULES).base + 4;
+        let t = records::module(PROVIDER_BASE).base + 4;
         assert_eq!(
             site_bytes(&l, 6),
             [
@@ -584,7 +584,7 @@ fn a_service_file_gets_the_listing_client_in_init_runs_its_tick_and_loses_both_w
     use std::sync::atomic::Ordering::SeqCst;
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        let rec = MAX_MODULES + 1;
+        let rec = PROVIDER_BASE + 1;
         PROBE_FILES.store(true, SeqCst);
         PROBED_CLIENT.store(0, SeqCst);
         let mut file = service_file(&svc_table(), 0);
@@ -634,7 +634,7 @@ fn a_provider_whose_init_fails_leaves_no_export_no_site_and_no_block() {
         let mut l = provider_loader(service_file(&svc_table(), 0), Init::Fails(E_INIT));
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_INIT);
         assert!(l.m.live.is_empty(), "the image and the table copy are free");
-        assert_eq!(records::module(MAX_MODULES).used, 0);
+        assert_eq!(records::module(PROVIDER_BASE).used, 0);
         assert_eq!((l.installer.count(), l.exports.count()), (0, 0));
         assert_eq!(site_bytes(&l, 6), STOCK);
         assert!(
@@ -714,7 +714,11 @@ fn a_module_import_that_the_runtime_lacks_resolves_to_a_published_export_and_not
         let mut l = loader_of(Init::Ok, file);
         assert_eq!(l.load(PATH.as_ptr()), E_IMPORT, "no provider is loaded yet");
         l.exports
-            .publish(MAX_MODULES, dkheader::name_hash("dk_svctest_ping"), 0x7000)
+            .publish(
+                PROVIDER_BASE,
+                dkheader::name_hash("dk_svctest_ping"),
+                0x7000,
+            )
             .unwrap();
         assert_eq!(l.load(PATH.as_ptr()), OK);
         let mem = &l.m.live.last().unwrap().1;
@@ -758,7 +762,7 @@ fn a_bound_export_requires_the_named_provider_and_compatible_version() {
             let mut l = loader_of(Init::Ok, consumer_file_with_import(table, symbol));
             l.provs[0].provides = Some(provides);
             l.exports
-                .publish_with_scope(MAX_MODULES, hash, 0x7000, true)
+                .publish_with_scope(PROVIDER_BASE, hash, 0x7000, true)
                 .unwrap();
             assert_eq!(l.load(PATH.as_ptr()), want);
         }
@@ -780,7 +784,7 @@ fn a_bound_export_requires_the_named_provider_and_compatible_version() {
             let mut l = loader_of(Init::Ok, consumer_file_with_import(&need_0x, symbol));
             l.provs[0].provides = Some((owner, provided));
             l.exports
-                .publish_with_scope(MAX_MODULES, hash, 0x7000, true)
+                .publish_with_scope(PROVIDER_BASE, hash, 0x7000, true)
                 .unwrap();
             assert_eq!(l.load(PATH.as_ptr()), want, "provided {provided:#08x}");
         }
@@ -794,7 +798,7 @@ fn a_bound_export_requires_the_named_provider_and_compatible_version() {
         let mut l = loader_of(Init::Ok, consumer_file_with_import(&table, known));
         l.provs[0].provides = Some((owner, 0x010200));
         l.exports
-            .publish_with_scope(MAX_MODULES, hash, 0x7000, true)
+            .publish_with_scope(PROVIDER_BASE, hash, 0x7000, true)
             .unwrap();
         assert_eq!(l.load(PATH.as_ptr()), E_IMPORT);
     }
@@ -935,7 +939,7 @@ fn an_export_name_another_provider_published_undoes_the_load_and_keeps_the_other
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         l.exports
             .publish(
-                MAX_MODULES + 1,
+                PROVIDER_BASE + 1,
                 dkheader::name_hash("dk_svctest_ping"),
                 0x7000,
             )
@@ -969,7 +973,7 @@ fn the_device_mask_in_a_hooks_entry_is_dropped() {
         };
         let mut l = provider_loader(service_file(&table, 0), svc_init());
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK);
-        let t = records::module(MAX_MODULES).base + 4;
+        let t = records::module(PROVIDER_BASE).base + 4;
         assert_eq!(
             site_bytes(&l, 6),
             [
@@ -1022,7 +1026,7 @@ fn one_hook_name_with_an_entry_for_each_device_installs_the_entry_of_the_running
                 OK,
                 "mine first: {mine_first}"
             );
-            let t = records::module(MAX_MODULES).base + 4;
+            let t = records::module(PROVIDER_BASE).base + 4;
             assert_eq!(
                 site_bytes(&l, 6),
                 [
@@ -1138,7 +1142,7 @@ fn a_refused_commit_after_init_leaves_no_job_and_no_poll_of_the_file() {
         };
         // a provider: init declares nothing, so the commit refuses (E_DECL_KIND)
         let mut l = provider_loader(service_file(&svc_table(), 0), Init::PostsJobAndPoll);
-        let rec = MAX_MODULES;
+        let rec = PROVIDER_BASE;
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_DECL_KIND);
         let m = records::module(rec);
         assert_eq!(
@@ -1168,8 +1172,8 @@ fn a_provider_refused_at_activation_is_finished_and_a_reload_loads() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
-        let rec = MAX_MODULES + 1;
-        let other = MAX_MODULES + 2;
+        let rec = PROVIDER_BASE + 1;
+        let other = PROVIDER_BASE + 2;
         l.exports
             .publish_with_scope(other, dkheader::name_hash("dk_svctest_ping"), 0x1234, false)
             .unwrap();
@@ -1200,7 +1204,7 @@ fn a_refused_load_while_a_worker_job_runs_is_busy_and_keeps_the_block() {
         crate::worker::test_reset();
         // init declares nothing, so the commit refuses (E_DECL_KIND)
         let mut l = provider_loader(service_file(&svc_table(), 0), Init::PostsRunningJob);
-        let rec = MAX_MODULES;
+        let rec = PROVIDER_BASE;
         assert_eq!(
             l.load_provider(PATH.as_ptr(), 0),
             E_BUSY,

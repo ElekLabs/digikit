@@ -7,7 +7,7 @@ use crate::platform::{rd32, tx_in_flight, wr32};
 use crate::{boot, card, dlog};
 use core::ptr::addr_of_mut;
 use dkrt_sdk::proto::*;
-use dkrt_sdk::{logk, OK, RUNTIME_VERSION, SEL_MAX};
+use dkrt_sdk::{logk, OK, RUNTIME_VERSION, BOOT_ROWS};
 use crate::transport::*;
 use crate::transport::MAX_CHUNK;
 use crate::store_cmds::state;
@@ -82,7 +82,7 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
     n += 8 + 24;
     // The optional boot report follows the guard words, even when there is no guard in the image.
     if b.magic == boot::INFO_MAGIC {
-        let selected = (b.count as usize).min(SEL_MAX);
+        let selected = (b.count as usize).min(BOOT_ROWS);
         wr32(rb.add(n), 0x444b_4231); // DKB1
         wr32(rb.add(n + 4), b.seq);
         wr32(rb.add(n + 8), b.counter);

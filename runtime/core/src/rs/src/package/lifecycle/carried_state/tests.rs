@@ -91,7 +91,7 @@ impl Donor for &Copy {
     }
 }
 
-const SVC: usize = MAX_MODULES;
+const SVC: usize = PROVIDER_BASE;
 const NAME: u32 = 0xabcd;
 
 /// A reload of one service through the three calls, the old copy `old` and the new one `new`.

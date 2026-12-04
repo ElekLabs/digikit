@@ -72,7 +72,7 @@ def decode_page(b: bytes, caps: int | None) -> dict[str, Any]:
     dsp_off, dsp_len, sections ({service hash in 8 hex digits: words}), rows (voice-row mask), types (machine types), faults (the guard's count for them), guard_off (the guard
     switched one off), effects ([{row, running, saved, allowed, dflt}])}`.
 
-    A reply asked with the services flag (capability `SERVICE_LIST`) also holds the loaded services, as records of index `MAX_SELECTION` and up with the content hash of the loaded
+    A reply asked with the services flag (capability `SERVICE_LIST`) also holds the loaded services, as records of index `SERVICE_RECORD_BASE` and up with the content hash of the loaded
     file in the token word and no sections: they come back apart in `services`, each `{kind: "service", index, name, version, hash (8 hex digits), cf_base, cf_size}`."""
     if caps is None or not caps >> CAP_MODULE_SECTIONS & 1:
         raise OldModulesLayout(OLD_MODULES)
@@ -95,7 +95,7 @@ def decode_page(b: bytes, caps: int | None) -> dict[str, Any]:
             count = b[p + 4]
             sections[f"{h:08x}"] = list(struct.unpack_from(f">{count}I", b, p + 5))
             p += 5 + 4 * count
-        if b[at] >= dkproto.MAX_SELECTION:
+        if b[at] >= dkproto.SERVICE_RECORD_BASE:
             services.append(
                 {
                     "kind": "service",

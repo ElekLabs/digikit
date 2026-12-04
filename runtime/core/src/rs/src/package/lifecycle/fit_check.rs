@@ -5,8 +5,8 @@ use crate::package::loader::{Images, Registry};
 use crate::package::refusal_detail::*;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
+use dkrt_sdk::BOOT_ROWS;
 use dkrt_sdk::OK;
-use dkrt_sdk::SEL_MAX;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// The checks of a reload of module record `rec` by the file at `path`, before anything is unloaded: the loader's (`Loader::reload_check`), then the fit: the new file's pools
@@ -55,7 +55,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         // the load's scratch for the services' builder calls is arena the load holds with its blocks: the verdict counts it, so a load cannot pass the fit and then fail for it
         let scratch = l.scratch_need(table);
         m.manifest_mut().lend_scratch(id, scratch);
-        m.manifest_mut().reread(SEL_MAX);
+        m.manifest_mut().reread(BOOT_ROWS);
         let out = if let Err(e) = m.refresh_graph() {
             Err(e)
         } else if reloading {
@@ -65,7 +65,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         };
         l.return_table(table, lent);
         m.manifest_mut().return_scratch();
-        m.manifest_mut().reread(SEL_MAX);
+        m.manifest_mut().reread(BOOT_ROWS);
         let verdict = match out {
             Ok(()) => OK,
             Err(e) => {

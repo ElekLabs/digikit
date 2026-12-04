@@ -71,7 +71,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     pub(super) unsafe fn port_keys(&self) -> Option<(PackageHeader<'static>, u32, u32)> {
         let mut j = 0;
         while j < PROVIDER_MAX {
-            let rec = MAX_MODULES + j;
+            let rec = PROVIDER_BASE + j;
             if self.roles[rec] == 2 && records::module(rec).used != 0 {
                 let pr = &self.provs[j];
                 let blk = pr.block?;
@@ -211,7 +211,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                     }
                     match self.exports.owned(name_hash) {
                         Some((addr, rec)) => {
-                            if let Some((owner, version)) = self.provs[rec - MAX_MODULES].provides {
+                            if let Some((owner, version)) = self.provs[rec - PROVIDER_BASE].provides
+                            {
                                 if allowed(rec)
                                     && owner == service
                                     && version_satisfies(version, minimum)

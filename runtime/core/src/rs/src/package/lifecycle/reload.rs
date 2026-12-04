@@ -10,7 +10,7 @@ use crate::package::loader::records::is_service_rec;
 use crate::package::loader::{records, Images, PhaseKind, Registry, TABLE_MAX};
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
-use dkrt_abi::{MAX_MODULES, REC_MAX};
+use dkrt_abi::{PROVIDER_BASE, REC_MAX};
 use dkrt_lifecycle::{LifecycleError, OperationReport, State};
 use dkrt_sdk::*;
 
@@ -214,7 +214,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         self.session.admission = Admission::new();
         l.seed_live_without(&mut self.session.admission, members);
         l.clear_failure_detail();
-        m.manifest_mut().reread(SEL_MAX);
+        m.manifest_mut().reread(BOOT_ROWS);
         let out = match m.refresh_graph() {
             Ok(()) => {
                 l.set_phase(PhaseKind::Live);
@@ -240,7 +240,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         // refused before the take-down: the old file stays loaded with its own table
         let code = self.reload_end(out, rec, members);
         l.provider_table_restore(rec, &old[..old_len]);
-        m.manifest_mut().reread(SEL_MAX);
+        m.manifest_mut().reread(BOOT_ROWS);
         super::codes::after_restore(code, m.refresh_graph())
     }
 
@@ -255,7 +255,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 continue;
             }
             let l = self.loader();
-            if let Some(j) = r.checked_sub(MAX_MODULES) {
+            if let Some(j) = r.checked_sub(PROVIDER_BASE) {
                 crate::package::resident::boot::report_provider(
                     l.provider_file(j),
                     code,

@@ -4,7 +4,7 @@
 //! block is the loader's `init_and_commit`, which holds the value over exactly that span. It is placed as the `Collect` block is (`Images::alloc`).
 use super::{Block, Images, Loader, Registry};
 use dkrt_abi::package_platform::PackagePlatform;
-use dkrt_sdk::{E_NOMEM, SEL_MAX};
+use dkrt_sdk::{BOOT_ROWS, E_NOMEM};
 
 /// The block of one module load; none when no service asked for scratch.
 pub(crate) struct LoadScratch {
@@ -54,7 +54,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The bytes of load scratch the module whose header table is kept at index `k` needs (the services' `scratch_bytes` over its keys), rounded to what the arena takes for the
     /// block. 0 for a table the keys cannot be read from (the load refuses it for that reason) or a module no service asks scratch for. The fit adds it to the module's arena need.
     pub(crate) unsafe fn scratch_need(&mut self, k: usize) -> u32 {
-        if k >= SEL_MAX {
+        if k >= BOOT_ROWS {
             return 0;
         }
         let table = &self.tables[k][..self.table_len[k]];

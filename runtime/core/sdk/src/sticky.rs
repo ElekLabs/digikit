@@ -7,7 +7,6 @@
 //!
 //! ColdFire rules (as in `store.rs`): no `match` on integers, no `core::fmt`.
 use crate::logk;
-use crate::SEL_MAX;
 
 /// The numbers a service assigns: `lo ..= hi`, at most 32 of them (a number is a bit of a `u32` mask).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,8 +28,8 @@ impl Range {
     }
 }
 
-/// Machines a boot can name: 8 selected modules with 8 machines each.
-pub const MAX_KEYS: usize = SEL_MAX * 8;
+/// Machine keys the assignment tables hold: 8 modules with 8 machines each (a table size of its own, not tied to the module limit).
+pub const STICKY_KEYS: usize = 64;
 const NONE: u32 = 0xffff_ffff;
 
 /// A log event of the assignment; the runtime writes it to its debug log (`error`: an error event, else info level).

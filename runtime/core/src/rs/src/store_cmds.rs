@@ -458,7 +458,7 @@ pub(crate) unsafe fn cmd_select(seq: u32, body: *const u8, blen: usize) -> i32 {
         return reply(CMD_SELECT, seq, E_INUSE, 0);
     }
     let n = *body as usize;
-    if n > dkrt_sdk::SEL_MAX {
+    if n > dkrt_sdk::SEL_V1_PATHS {
         return reply(CMD_SELECT, seq, dkrt_sdk::E_SEL_COUNT, 0);
     }
     // static, not on the MIDI task's stack (the record is about 450 bytes)
@@ -493,7 +493,7 @@ pub(crate) unsafe fn cmd_select(seq: u32, body: *const u8, blen: usize) -> i32 {
     reply(CMD_SELECT, seq, r, 0)
 }
 
-pub(crate) static mut SELBUF: dkrt_sdk::DkrtSelection = dkrt_sdk::DkrtSelection { count: 0, flags: 0, paths: [[0; dkrt_sdk::SEL_PATH]; dkrt_sdk::SEL_MAX] };
+pub(crate) static mut SELBUF: dkrt_sdk::DkrtSelection = dkrt_sdk::DkrtSelection { count: 0, flags: 0, paths: [[0; dkrt_sdk::SEL_PATH]; dkrt_sdk::SEL_V1_PATHS] };
 
 pub(crate) unsafe fn h_select(seq: u32, _buf: *mut u8, body: *const u8, blen: usize) -> i32 {
     cmd_select(seq, body, blen)

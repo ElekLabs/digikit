@@ -890,7 +890,7 @@ pub(super) fn clean() -> Clean {
     let image;
     unsafe {
         let _ = crate::package::handlers::services(); // the first call adds the test row
-        for rec in MAX_MODULES..MAX_MODULES + PROVIDER_MAX {
+        for rec in REC_CEIL..REC_CEIL + PROVIDER_MAX {
             crate::package::provider_rows::remove(rec);
         }
         *st() = core::mem::zeroed();
@@ -918,11 +918,11 @@ pub(super) fn clean() -> Clean {
 impl Drop for Clean {
     fn drop(&mut self) {
         unsafe {
-            for rec in MAX_MODULES..MAX_MODULES + PROVIDER_MAX {
+            for rec in REC_CEIL..REC_CEIL + PROVIDER_MAX {
                 crate::package::provider_rows::remove(rec);
             }
             crate::package::provider_rows::add(
-                MAX_MODULES + PROVIDER_MAX - 1,
+                REC_CEIL + PROVIDER_MAX - 1,
                 crate::package::handlers::test_seams::machines_row(),
                 Some(200),
             );
@@ -1192,7 +1192,7 @@ pub(super) unsafe fn boot_run(
         .iter()
         .map(|m| std::format!("modules/{}.dkm\0", m.leaf).into_bytes())
         .collect();
-    let mut at = [None; MAX_MODULES];
+    let mut at = [None; REC_CEIL];
     for (k, p) in paths.iter().enumerate() {
         at[k] = Some(p.as_ptr());
     }
@@ -1203,7 +1203,7 @@ pub(super) unsafe fn boot_run(
     let mut pm = Manager::new(manifest, placer, linker, installers, host, 50).unwrap();
     let mut roots: Vec<PackageId> = (0..modules.len()).map(|k| PackageId(k as u8)).collect();
     if pin_services {
-        roots.extend((0..plan.np).map(|j| PackageId((MAX_MODULES + j) as u8)));
+        roots.extend((0..plan.np).map(|j| PackageId((PROVIDER_BASE + j) as u8)));
     }
     l.phase = Phase::Boot;
     let report = pm.boot(&roots).unwrap();
@@ -1242,7 +1242,8 @@ fn binds_split(dev: Dev, l: &Boot, plan: &Plan, patches: bool) -> Vec<(u32, u32)
     let mut out = Vec::new();
     for j in 0..plan.np {
         let path = String::from_utf8(l.found.path(j).to_vec()).unwrap();
-        if !path.starts_with("services/") || unsafe { records::module(MAX_MODULES + j).used } == 0 {
+        if !path.starts_with("services/") || unsafe { records::module(PROVIDER_BASE + j).used } == 0
+        {
             continue;
         }
         let (_, file) =
@@ -1427,7 +1428,7 @@ unsafe fn fits(dev: Dev, set: &str, modules: &[&Fixture], want: &[&str]) {
     }
     for j in 0..plan.np {
         assert!(
-            run.is_up(PackageId((MAX_MODULES + j) as u8)),
+            run.is_up(PackageId((PROVIDER_BASE + j) as u8)),
             "{what}: provider {} did not load: {:?}",
             String::from_utf8_lossy(l.found.path(j)),
             run.report
@@ -1546,7 +1547,7 @@ fn a_selected_consumer_loads_a_service_declared_outside_the_sdk() {
             );
             let run = boot_run(&mut l, &plan, &[&LOCAL_PING_USER], false);
             assert_eq!(run.verdict(0), Verdict::Accepted);
-            assert!(run.is_up(PackageId(MAX_MODULES as u8)));
+            assert!(run.is_up(PackageId(PROVIDER_BASE as u8)));
             assert!(crate::package::provider_rows::has("local-ping"));
             assert!(
                 run.is_up(PackageId(0)),
@@ -1748,7 +1749,7 @@ fn lfo_package(l: &Boot, plan: &Plan) -> PackageId {
     let j = (0..plan.np)
         .find(|j| l.found.path(*j) == b"services/lfo.dks")
         .expect("lfo.dks is found");
-    PackageId((MAX_MODULES + j) as u8)
+    PackageId((PROVIDER_BASE + j) as u8)
 }
 
 /// An `lfo.dks` built for another ABI is refused by its own load (`E_SVC_ABI`) before anything is allocated, installed or written.
@@ -2192,7 +2193,7 @@ fn a_sample_pool_user_is_refused_when_the_image_has_no_sample_pool_adapter() {
             assert_eq!(plan.np, 1);
             let run = boot_run(&mut l, &plan, &[&TRACK_SELECT], false);
             assert_eq!(
-                records::module(MAX_MODULES).used,
+                records::module(PROVIDER_BASE).used,
                 0,
                 "{}: samples.dks loaded without the sample-pool adapter",
                 dev.name
@@ -2962,7 +2963,7 @@ fn the_service_query_is_private_to_its_provider_and_reaches_its_typed_dispatcher
             let j = (0..plan.np)
                 .find(|j| l.found.path(*j) == b"services/local-ping.dks")
                 .unwrap();
-            let base = records::module(MAX_MODULES + j).base;
+            let base = records::module(PROVIDER_BASE + j).base;
             assert_eq!(
                 l.resident_query(name, version),
                 Ok(base + (export.b & !dkheader::EXPORT_FLAGS))
@@ -2997,7 +2998,7 @@ fn the_service_query_is_private_to_its_provider_and_reaches_its_typed_dispatcher
             assert_eq!(l.exports.owned(query), None);
             // An ordinary legacy export with the same hash cannot change which entry the broker uses.
             l.exports
-                .publish_with_scope(MAX_MODULES + j + 1, query, base, true)
+                .publish_with_scope(PROVIDER_BASE + j + 1, query, base, true)
                 .unwrap();
             assert_eq!(
                 l.resident_query(name, version),
@@ -3454,7 +3455,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
 /// Between the cases the loader tables are reset (the guard of the test holds the lock for all of them).
 pub(super) fn clean_state() {
     unsafe {
-        for rec in MAX_MODULES..MAX_MODULES + PROVIDER_MAX {
+        for rec in REC_CEIL..REC_CEIL + PROVIDER_MAX {
             crate::package::provider_rows::remove(rec);
         }
         *st() = core::mem::zeroed();
@@ -3859,7 +3860,7 @@ fn an_effect_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leave
             assert!(
                 !l.m.hooks
                     .iter()
-                    .any(|(fini, rec)| *fini && *rec < MAX_MODULES),
+                    .any(|(fini, rec)| *fini && *rec < PROVIDER_BASE),
                 "{}: no fini of a content module",
                 dev.name
             );
@@ -4256,7 +4257,7 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
         let tables: Vec<(PackageId, &[u8])> = files
             .iter()
             .enumerate()
-            .map(|(i, t)| (PackageId((MAX_MODULES + i) as u8), t.as_slice()))
+            .map(|(i, t)| (PackageId((PROVIDER_BASE + i) as u8), t.as_slice()))
             .collect();
         let headroom = 90_000;
         // a `table:` limit is the capacity of the table of the image
@@ -4273,7 +4274,7 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
             l.declare(Owner::Core, d).unwrap();
         }
         for (i, s) in SERVICES.iter().enumerate() {
-            let id = PackageId((MAX_MODULES + i) as u8);
+            let id = PackageId((PROVIDER_BASE + i) as u8);
             let declared: Vec<u32> = sheet.resources(id).iter().map(|d| d.name()).collect();
             let expected: Vec<u32> = pools_of(s.leaf).iter().map(|n| name_hash(n)).collect();
             assert_eq!(
@@ -4287,7 +4288,7 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
             }
         }
         for (i, s) in SERVICES.iter().enumerate() {
-            let id = PackageId((MAX_MODULES + i) as u8);
+            let id = PackageId((PROVIDER_BASE + i) as u8);
             for d in sheet.resources(id) {
                 let key = PoolKey::new(Owner::Package(OwnerId(id.0)), d.name());
                 let consumer = OwnerId(0);
@@ -4344,7 +4345,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         let tables: Vec<(PackageId, &[u8])> = files
             .iter()
             .enumerate()
-            .map(|(i, t)| (PackageId((MAX_MODULES + i) as u8), t.as_slice()))
+            .map(|(i, t)| (PackageId((PROVIDER_BASE + i) as u8), t.as_slice()))
             .collect();
         let image = Image::read(*dev, "emulator");
         let sheet = crate::package::lifecycle::PoolSheet::read(
@@ -4357,7 +4358,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         let mut taken: std::collections::BTreeMap<u32, &str> = Default::default();
         let mut sites = 0;
         for (i, s) in SERVICES.iter().enumerate() {
-            let id = PackageId((MAX_MODULES + i) as u8);
+            let id = PackageId((PROVIDER_BASE + i) as u8);
             assert!(
                 !sheet.is_full(id),
                 "{}: {} fits the sheet",
@@ -4380,7 +4381,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         // getter) and 1 slot. Every entry is a hook or a slot, no patch. A device whose service has no hook (a peer-CPU device) has none of them.
         let machines = SERVICES.iter().position(|s| s.leaf == "machines").unwrap();
         let claims = sheet
-            .platform_claims(PackageId((MAX_MODULES + machines) as u8))
+            .platform_claims(PackageId((PROVIDER_BASE + machines) as u8))
             .len();
         let page_rows = dkrt_abi::profiles::limits(dev.profile.id)
             .iter()
@@ -4396,7 +4397,7 @@ fn the_real_services_claim_each_hook_site_and_slot_once() {
         // all of them fit one ledger, as the services of one boot do
         let mut l = dkrt_fit::ledger::ResourceLedger::new();
         for (i, _) in SERVICES.iter().enumerate() {
-            let id = PackageId((MAX_MODULES + i) as u8);
+            let id = PackageId((PROVIDER_BASE + i) as u8);
             for w in sheet.platform_claims(id) {
                 let _ = l.declare(
                     dkrt_fit::ledger::Owner::Core,

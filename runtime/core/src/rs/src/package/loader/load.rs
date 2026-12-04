@@ -136,7 +136,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 }
                 if let Slot::Module(_) = slot {
                     let mut k = 0;
-                    while k < MAX_MODULES {
+                    while k < REC_CEIL {
                         if k != rec
                             && s.modules[k].used != 0
                             && cstr_eq(s.modules[k].name.as_ptr(), name)
@@ -149,7 +149,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 Ok(rec)
             }
             None => capacity::pick_record(
-                MAX_MODULES,
+                PROVIDER_BASE,
                 |i| s.modules[i].used != 0,
                 |i| cstr_eq(s.modules[i].name.as_ptr(), name),
             ),
@@ -188,9 +188,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
         // ---- record, init, publish ----
         self.roles[rec] = if role == 2 { 2 } else { (role == 1) as u8 };
-        if rec < MAX_MODULES {
+        if rec < PROVIDER_BASE {
             let k = boot_idx::get();
-            self.sel_of_rec[rec] = if (k as usize) < SEL_MAX {
+            self.sel_of_rec[rec] = if (k as usize) < REC_CEIL {
                 k as u8 + 1
             } else {
                 0
@@ -339,7 +339,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The last part of `complete`: the record is live. A service file has no intro and is no module of the count; its tick runs as a module's does.
     pub(super) unsafe fn go_live(&mut self, rec: usize, tick: u32) {
         let s = st();
-        let module = rec < MAX_MODULES;
+        let module = rec < PROVIDER_BASE;
         let m: &mut Module = records::module(rec);
         m.used = 1;
         if tick != 0 {
@@ -370,7 +370,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// Undo what `init` and the checks before the commit did for record `rec`; `r` is the result to return (`E_BUSY` when a step of the module is still running).
     pub(super) unsafe fn fail(&mut self, rec: usize, r: i32) -> i32 {
-        let module = rec < MAX_MODULES;
+        let module = rec < PROVIDER_BASE;
         if module {
             crate::package::resident::intro::discard(rec);
             crate::package::module_ui::withdraw(rec);
@@ -388,6 +388,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// A file or I/O step of the record still runs, or the DSP loader keeps a module's rows: the record must not be freed yet.
     pub(super) unsafe fn cannot_retire(&mut self, rec: usize) -> bool {
-        (rec < MAX_MODULES && dsp::retained()) || !retire_jobs(rec)
+        (rec < PROVIDER_BASE && dsp::retained()) || !retire_jobs(rec)
     }
 }

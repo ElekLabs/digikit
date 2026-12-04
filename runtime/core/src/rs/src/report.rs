@@ -2,7 +2,7 @@
 
 use crate::platform::{self, device};
 use crate::platform::st;
-use crate::state::{init_once, MAX_MODULES};
+use crate::state::{init_once, REC_CEIL};
 use crate::{arena, card, fault, dlog, settings, speed, watch};
 use crate::hooks;
 use core::ptr::{addr_of, read_volatile};
@@ -134,7 +134,7 @@ pub unsafe extern "C" fn dkrt_status(out: *mut DkrtStatus) {
     let (free, largest) = arena::stats();
     let mut n = 0;
     let mut i = 0;
-    while i < MAX_MODULES {
+    while i < REC_CEIL {
         if s.modules[i].used != 0 {
             n += 1;
         }

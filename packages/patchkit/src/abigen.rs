@@ -222,14 +222,23 @@ fn layouts(abi: &Abi, sizes: &BTreeMap<String, usize>) -> Result<Vec<Layout>> {
     Ok(out)
 }
 
-/// The array lengths a field can name: the `usize` consts of the file and `SEL_MAX`.
+/// The limit names `[limits.max] modules` gives the ABI, one per meaning: the saved selection's v1 path count, the rows of the boot info, the module
+/// record index ceiling.
+const LIMIT_NAMES: &[&str] = &["SEL_V1_PATHS", "BOOT_ROWS", "REC_CEIL"];
+
+/// The array lengths a field can name: the `usize` consts of the file, `SEL_V1_PATHS`, `BOOT_ROWS` and `REC_CEIL`.
 fn size_names(abi: &Abi, inputs: &AbiInputs) -> Result<BTreeMap<String, usize>> {
     let mut sizes = BTreeMap::new();
-    sizes.insert("SEL_MAX".to_string(), inputs.sel_max as usize);
+    for name in LIMIT_NAMES {
+        sizes.insert((*name).to_string(), inputs.modules as usize);
+    }
     let mut seen: Vec<&str> = Vec::new();
     for c in &abi.r#const {
         let what = format!("[[const]] {}", c.name);
-        if !is_ident(&c.name) || c.name == "SEL_MAX" || seen.contains(&c.name.as_str()) {
+        if !is_ident(&c.name)
+            || LIMIT_NAMES.contains(&c.name.as_str())
+            || seen.contains(&c.name.as_str())
+        {
             return Err(err!("{SOURCE}: {what}: bad name or name twice"));
         }
         seen.push(&c.name);
@@ -418,8 +427,12 @@ fn rust(abi: &Abi, lays: &[Layout], fns: &[(&FnToml, Sig)], inputs: &AbiInputs) 
     }
     let _ = writeln!(
         s,
-        "/// Paths of the selection (`[limits.max] modules` of sdk/sdk.toml).\npub const SEL_MAX: usize = {};",
-        inputs.sel_max
+        "/// Paths of the saved selection in the v1 card format (`[limits.max] modules` of sdk/sdk.toml).\npub const SEL_V1_PATHS: usize = {};\n\
+         /// Rows of the boot info: one per selected module, by selection index.\npub const BOOT_ROWS: usize = {};\n\
+         /// The module record index ceiling: records below it are modules, the provider records follow.\npub const REC_CEIL: usize = {};\n\
+         /// The retired name of `BOOT_ROWS`. Only `service.rs` of this crate, a service ABI file that is hashed byte for byte, still names it: the change that\n\
+         /// bumps the service ABI renames that use and deletes this.\npub const SEL_MAX: usize = {};",
+        inputs.modules, inputs.modules, inputs.modules, inputs.modules
     );
     for (i, h) in abi
         .host_dir
@@ -527,8 +540,9 @@ fn c_header(abi: &Abi, lays: &[Layout], fns: &[(&FnToml, Sig)], inputs: &AbiInpu
     }
     let _ = writeln!(
         s,
-        "/* Paths of the selection ([limits.max] modules of sdk/sdk.toml). */\n#define DKRT_SEL_MAX {}",
-        inputs.sel_max
+        "/* Paths of the saved selection in the v1 card format ([limits.max] modules of sdk/sdk.toml). */\n#define DKRT_SEL_V1_PATHS {}\n\
+         /* Rows of the boot info: one per selected module, by selection index. */\n#define DKRT_BOOT_ROWS {}",
+        inputs.modules, inputs.modules
     );
     s.push_str("\n/* Ids of the host directory (`DKRT_HOST_DIR`): the package statics that host tools read, by id. */\n");
     for (i, h) in abi

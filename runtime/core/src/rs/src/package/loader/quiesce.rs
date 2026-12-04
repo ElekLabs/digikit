@@ -27,7 +27,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if rec >= records::REC_MAX || records::module(rec).used == 0 {
             return E_NOT_FOUND;
         }
-        let module = rec < MAX_MODULES;
+        let module = rec < PROVIDER_BASE;
         let owner = rec as u8 + 1;
         if self.torn[rec] & TORN_DRAIN == 0 {
             self.stop_tick_once(rec);
@@ -55,7 +55,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if self.torn[rec] & TORN_TICK != 0 {
             crate::package::entry::publish_tick(rec, self.saved_tick[rec]);
         }
-        if rec < MAX_MODULES {
+        if rec < PROVIDER_BASE {
             crate::package::module_cmds::set_draining(rec as u8 + 1, false);
         }
         self.torn[rec] = 0;

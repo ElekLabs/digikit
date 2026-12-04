@@ -44,7 +44,7 @@ fn a_boot_logs_a_begin_and_an_end_for_each_step_of_a_module_and_its_service() {
             dlog::test_reset_sinks();
             assert_eq!(run.verdict(0), Verdict::Accepted);
             let seen: Vec<_> = (*core::ptr::addr_of!(SEEN)).iter().map(parts).collect();
-            let service = (MAX_MODULES) as u32;
+            let service = (PROVIDER_BASE) as u32;
             for (record, file) in [
                 (service, "services/local-ping.dks\0"),
                 (0, "modules/local-ping-user.dkm\0"),

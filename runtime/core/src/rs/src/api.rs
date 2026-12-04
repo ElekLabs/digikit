@@ -3,7 +3,7 @@
 use crate::platform::st;
 use crate::platform::PLATFORM;
 use dkrt_abi::platform::Platform;
-use crate::state::{init_once, DKRT_UNLOAD_OBSERVERS, OBSERVERS, DKRT_POLLS, DKRT_POLL_OWNER, MAX_MODULES, POLLS, POLL_OWNER_RUNTIME, DKRT_MENUS, DKRT_MENU_OBJS, DKRT_PATHS};
+use crate::state::{init_once, DKRT_UNLOAD_OBSERVERS, OBSERVERS, DKRT_POLLS, DKRT_POLL_OWNER, REC_CEIL, POLLS, POLL_OWNER_RUNTIME, DKRT_MENUS, DKRT_MENU_OBJS, DKRT_PATHS};
 use crate::{boot, dlog, selection, settings};
 use crate::hooks;
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
@@ -164,7 +164,7 @@ pub(crate) fn in_range(f: u32, base: u32, size: u32) -> bool {
 unsafe fn poll_owner(f: usize) -> u8 {
     let s = st();
     let mut rec = 0;
-    while rec < MAX_MODULES {
+    while rec < REC_CEIL {
         let m = &s.modules[rec];
         if m.used != 0 && in_range(f as u32, m.base, m.size) {
             return rec as u8;
@@ -228,7 +228,7 @@ pub unsafe extern "C" fn dkrt_module(index: u32, out: *mut DkrtModule) -> i32 {
     let s = st();
     let mut seen = 0;
     let mut i = 0;
-    while i < MAX_MODULES {
+    while i < REC_CEIL {
         let m = &s.modules[i];
         if m.used != 0 {
             if seen == index {

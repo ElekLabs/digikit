@@ -54,7 +54,7 @@ fn a_reload_check_refuses_a_missing_record_a_dropped_key_another_name_and_a_dama
             "a record that is not live"
         );
         assert_eq!(
-            l.reload_check(MAX_MODULES, PATH.as_ptr()),
+            l.reload_check(PROVIDER_BASE, PATH.as_ptr()),
             E_NOT_FOUND,
             "a provider record is no module"
         );
@@ -203,7 +203,7 @@ fn a_reload_loads_the_new_file_into_the_old_record_and_can_be_repeated() {
         assert_eq!(l.load(PATH.as_ptr()), E_BOOT_ONLY);
         assert_eq!(rt.unload(0), OK);
         assert_eq!(
-            rt.reload_load(MAX_MODULES, PATH.as_ptr()),
+            rt.reload_load(PROVIDER_BASE, PATH.as_ptr()),
             E_NOT_FOUND,
             "a provider record is not reloaded"
         );
@@ -342,11 +342,11 @@ fn a_reloads_settle_gets_the_keys_of_the_live_modules_and_the_new_file_in_its_sl
         );
         // a selection index with no live module hands over nothing, and the count stops at the last live one
         assert_eq!(
-            l.live_at(SEL_MAX),
+            l.live_at(BOOT_ROWS),
             [false, true, false, false, false, false, false, false],
             "the unloaded record is not live"
         );
-        let mut only_b = [false; SEL_MAX];
+        let mut only_b = [false; BOOT_ROWS];
         only_b[1] = true;
         let sel = live_settle_ctx(&l.tables, &l.table_len, &only_b);
         assert_eq!(sel.count, 2);
@@ -480,7 +480,7 @@ fn a_live_load_takes_the_record_of_the_given_index_and_the_check_changes_nothing
             (1, 0, true)
         );
         assert_eq!(
-            l.live_at(SEL_MAX),
+            l.live_at(BOOT_ROWS),
             [true, false, false, false, true, false, false, false]
         );
         assert!(
@@ -517,9 +517,9 @@ fn a_live_check_refuses_a_loaded_name_a_key_clash_a_damaged_file_and_an_index_pa
         assert_eq!(check(&mut l, Some(bad)), E_FORMAT);
         assert_eq!(check(&mut l, None), E_NOT_FOUND, "no such file");
         assert_eq!(check(&mut l, Some(keyed_file(b'c', &[5]))), OK);
-        assert_eq!(l.live_check_load(SEL_MAX, PATH_C.as_ptr()), E_SEL_COUNT);
+        assert_eq!(l.live_check_load(BOOT_ROWS, PATH_C.as_ptr()), E_SEL_COUNT);
         assert_eq!(
-            adopt(&mut l, &[0]).live_load(SEL_MAX, PATH_C.as_ptr()),
+            adopt(&mut l, &[0]).live_load(BOOT_ROWS, PATH_C.as_ptr()),
             E_SEL_COUNT
         );
         // nothing was loaded, and no refused file left a table or an acceptance behind
@@ -606,7 +606,7 @@ fn a_load_after_the_boot_needs_the_live_phase_and_a_provider_record_is_never_loa
         assert_eq!(l.load_file(PATH_B.as_ptr(), Slot::Free), OK);
         crate::package::boot_idx::set(u32::MAX);
         assert_eq!(
-            l.load_file(PATH_B.as_ptr(), Slot::Provider(MAX_MODULES)),
+            l.load_file(PATH_B.as_ptr(), Slot::Provider(PROVIDER_BASE)),
             E_BOOT_ONLY
         );
         l.phase = Phase::Closed;
@@ -718,7 +718,7 @@ fn a_live_load_finds_the_service_on_the_card_that_the_boot_did_not_look_for_and_
     unsafe {
         let mut l = card_without_the_service();
         let mut rt = boot_selection(&mut l, &[PATH]);
-        assert_eq!(records::module(MAX_MODULES).used, 0);
+        assert_eq!(records::module(PROVIDER_BASE).used, 0);
         assert_eq!(
             l.live_check_load(1, PATH_B.as_ptr()),
             OK,
@@ -728,7 +728,7 @@ fn a_live_load_finds_the_service_on_the_card_that_the_boot_did_not_look_for_and_
         assert_eq!(l.found.path(0), SVC_PATH);
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
         assert_eq!(
-            (records::module(MAX_MODULES).used, records::module(1).used),
+            (records::module(PROVIDER_BASE).used, records::module(1).used),
             (1, 1),
             "the service is up and the module with it"
         );
@@ -756,7 +756,7 @@ fn a_live_check_answers_e_missing_when_the_card_has_no_such_service_and_a_servic
         assert_eq!(l.live_check_load(1, PATH_B.as_ptr()), OK);
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), E_HOOK_STOCK);
         assert_eq!(
-            (records::module(MAX_MODULES).used, records::module(1).used),
+            (records::module(PROVIDER_BASE).used, records::module(1).used),
             (0, 0)
         );
     }
@@ -779,7 +779,7 @@ fn a_busy_store_at_job_time_answers_e_busy_not_e_missing_and_a_later_pass_loads(
         assert_eq!(l.live_check_load(1, PATH_B.as_ptr()), OK);
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
         assert_eq!(
-            (records::module(MAX_MODULES).used, records::module(1).used),
+            (records::module(PROVIDER_BASE).used, records::module(1).used),
             (1, 1)
         );
     }

@@ -76,7 +76,7 @@ pub(crate) struct Loaded {
 pub(crate) const WAVES: usize = 8;
 const FIRST: u16 = 7;
 /// The service file's package, the owner of its rows.
-const SERVICE: PackageId = PackageId(dkrt_abi::MAX_MODULES as u8);
+const SERVICE: PackageId = PackageId(dkrt_abi::PROVIDER_BASE as u8);
 
 /// The host image's table `lfo_waves` (`core/lfo-table`), bound as the runtime's tables of the run over host RAM and the address space that maps it, or no table at all (a stock
 /// image, or one patched without core/lfo-table). Dropping it unbinds the tables.
@@ -206,7 +206,7 @@ fn consumer_of(number: u32) -> u8 {
 }
 
 fn clear() {
-    for owner in 1..=dkrt_abi::MAX_MODULES as u8 {
+    for owner in 1..=dkrt_abi::REC_CEIL as u8 {
         unsafe { registry::remove(owner) };
     }
 }

@@ -38,7 +38,7 @@ impl Registry for RealRegistry {
     }
     unsafe fn remove(&mut self, rec: usize) {
         // the registry rows of a module record first (the service's own `remove` runs over the table with its row in), then the service row
-        if rec < dkrt_abi::MAX_MODULES {
+        if rec < dkrt_abi::PROVIDER_BASE {
             #[cfg(test)]
             crate::package::cleanup_tests::registry_remove(rec as u8 + 1);
             #[cfg(not(test))]

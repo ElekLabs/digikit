@@ -6,13 +6,13 @@
 //! manager (RC2) claims on bring-up and releases on take-down. Nothing in the runtime uses it yet. The device-facing fit rule in `lib.rs` is unchanged.
 
 use core::ptr::addr_of_mut;
-use dkrt_sdk::{CLAIM_MAX, POOL_MAX, PROVIDER_MAX, SEL_MAX};
+use dkrt_sdk::{CLAIM_MAX, POOL_MAX, PROVIDER_MAX, REC_CEIL};
 
 /// Most pools, a budget value of the runtime (`POOL_MAX` of runtime/core/abi.toml): the core pools, the pools of the services, and a platform pool for each hook site, slot and
 /// table that a loaded service claims. Not tied to the CAPACITY reply, which carries `CAP_MAX` entries.
 pub const MAX_POOLS: usize = POOL_MAX;
 /// Most consumers: the loader's records (`dkrt_abi::REC_MAX`: the selectable modules plus the providers).
-pub const MAX_CONSUMERS: usize = SEL_MAX + PROVIDER_MAX;
+pub const MAX_CONSUMERS: usize = REC_CEIL + PROVIDER_MAX;
 /// Most claims, a budget value (`CLAIM_MAX`): one row per (consumer, pool) pair that holds units. Far fewer than consumers times pools: a platform pool has one claimant, a
 /// service pool a few modules. A claim that finds no row is `ClaimError::Full`, never a lost claim.
 pub const MAX_CLAIMS: usize = CLAIM_MAX;

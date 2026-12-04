@@ -10,8 +10,8 @@ use dkrt_sdk::*;
 pub use dkrt_sdk::ARENA_BYTES;
 /// Staging buffer for a `.dkm` file (and the store directory): files are at most this size in v0.
 pub use dkrt_sdk::STAGE_BYTES;
-pub use dkrt_abi::MAX_MODULES;
-/// Records of the loader: the module records (`DKRT_STATE.modules`, `MAX_MODULES`) and the records of provider files, after them (`loader/records.rs`).
+pub use dkrt_abi::REC_CEIL;
+/// Records of the loader: the module records (`DKRT_STATE.modules`, `REC_CEIL`) and the records of provider files, after them (`loader/records.rs`).
 pub use dkrt_abi::REC_MAX;
 pub use dkrt_abi::runtime_state::{LogEntry, State, LOG_ENTRIES, STATE_MAGIC};
 
@@ -26,24 +26,24 @@ pub static mut DKRT_STAGE: Stage = Stage([0; STAGE_BYTES]);
 pub static mut DKRT_STATE: State = unsafe { core::mem::zeroed() };
 /// The store path each module record was loaded from (kept apart from `State`, whose layout the proof tools peek).
 #[no_mangle]
-pub static mut DKRT_PATHS: [[u8; 64]; MAX_MODULES] = [[0; 64]; MAX_MODULES];
+pub static mut DKRT_PATHS: [[u8; 64]; REC_CEIL] = [[0; 64]; REC_CEIL];
 /// The address of each module record's `menu` (0: none), apart from `State` for the same reason.
 #[no_mangle]
-pub static mut DKRT_MENUS: [u32; MAX_MODULES] = [0; MAX_MODULES];
+pub static mut DKRT_MENUS: [u32; REC_CEIL] = [0; REC_CEIL];
 /// The menu objects built for each module record (`dkrt_menu_built`): a menu keeps pointers into the module's code and data, so a module with one is not unloaded or
 /// reloaded. Cleared when a module loads into the record.
 #[no_mangle]
-pub static mut DKRT_MENU_OBJS: [u8; MAX_MODULES] = [0; MAX_MODULES];
+pub static mut DKRT_MENU_OBJS: [u8; REC_CEIL] = [0; REC_CEIL];
 
 /// Was a menu object built for module record `rec` (`dkrt_menu_built`)?
 pub(crate) unsafe fn menus_held(rec: usize) -> bool {
-    rec < dkrt_abi::MAX_MODULES && core::ptr::read_volatile(core::ptr::addr_of!(DKRT_MENU_OBJS[rec])) != 0
+    rec < dkrt_abi::REC_CEIL && core::ptr::read_volatile(core::ptr::addr_of!(DKRT_MENU_OBJS[rec])) != 0
 }
 
 pub use dkrt_abi::runtime_state::{runtime_accepts, FLAG_TRACE};
 /// The runtime version each module record needs (`MODULES` reports it).
 #[no_mangle]
-pub static mut DKRT_MODULE_RUNTIME: [u32; MAX_MODULES] = [0; MAX_MODULES];
+pub static mut DKRT_MODULE_RUNTIME: [u32; REC_CEIL] = [0; REC_CEIL];
 #[no_mangle]
 pub static mut DKRT_MAILBOX: Mailbox = Mailbox {
     cmd: 0,

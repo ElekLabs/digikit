@@ -1,12 +1,9 @@
 // The boot selection: what the device loads at its next boot. `addToBootSelection` adds modules to it (the current selection stays), restarts the device and says
 // what loaded. Transfer's "Add to boot selection and restart" and `wb transfer install --restart` both call it; a module that needs a service starts at boot only
 // (a live LOAD ends -73 or -45).
-import type { DkSession } from '@digi/dk-session';
+import { SEL_V1_PATHS, type DkSession } from '@digi/dk-session';
 import { MODULES_FOLDER, restartDevice, type Emit } from '../modules/dktransfer.ts';
 import { liveReason } from './live-ops.ts';
-
-/** The most paths the runtime's selection record holds (`DkSession.select`). */
-export const MAX_SELECTION = 8;
 
 /** Codes of a live LOAD that only a boot can fix: a needed service is not loaded (-73), the module loads at boot only (-45). */
 export const BOOT_ONLY_CODES: readonly number[] = [-73, -45];
@@ -40,12 +37,12 @@ export async function currentSelection(s: Pick<DkSession, 'loadStates' | 'list'>
   });
 }
 
-/** The old selection followed by `add`, no path twice; refuses more than `MAX_SELECTION` entries. */
+/** The old selection followed by `add`, no path twice; refuses more than `SEL_V1_PATHS` entries. */
 export function mergeSelection(current: string[], add: string[]): string[] {
   const merged = [...new Set([...current, ...add])];
-  if (merged.length > MAX_SELECTION)
+  if (merged.length > SEL_V1_PATHS)
     throw new Error(
-      `The boot selection holds at most ${MAX_SELECTION} modules; adding ${add.join(', ')} would make ${merged.length}. Remove one in MODULES on the device first.`,
+      `The boot selection holds at most ${SEL_V1_PATHS} modules; adding ${add.join(', ')} would make ${merged.length}. Remove one in MODULES on the device first.`,
     );
   return merged;
 }

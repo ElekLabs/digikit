@@ -5,12 +5,12 @@ use core::mem::MaybeUninit;
 use dkrt_lifecycle::{LiveSet, PackageGraph};
 
 /// Tables of the scratch graph: the live modules and the providers the search found.
-const GRAPH_MAX: usize = SEL_MAX + PROVIDER_MAX;
+const GRAPH_MAX: usize = REC_CEIL + PROVIDER_MAX;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The provider slot of record `rec` when it is a loaded service the search found, else `None`.
     unsafe fn provider_slot(&self, rec: usize) -> Option<usize> {
-        let j = rec.checked_sub(MAX_MODULES)?;
+        let j = rec.checked_sub(PROVIDER_BASE)?;
         // the port file is no service of a consumer's: a restart changes it
         (j < self.found.n.min(PROVIDER_MAX)
             && rec < records::REC_MAX
@@ -146,10 +146,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let mut roots = [PackageId(0); GRAPH_MAX];
         let (mut n, mut nr) = (0, 0);
         let mut r = 0;
-        while r < MAX_MODULES {
+        while r < REC_CEIL {
             let at = self.sel_of(r) as usize;
             if records::module(r).used != 0
-                && at < SEL_MAX
+                && at < BOOT_ROWS
                 && self.table_len[at] != 0
                 && n < GRAPH_MAX
             {
@@ -165,9 +165,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             let usable =
                 i == j || (!self.unusable[i] && PackageHeader::parse(self.found.table(i)).is_ok());
             if usable && n < GRAPH_MAX {
-                let id = PackageId((MAX_MODULES + i) as u8);
+                let id = PackageId((PROVIDER_BASE + i) as u8);
                 tables[n] = (id, if i == j { new } else { self.found.table(i) });
-                if i == j || records::module(MAX_MODULES + i).used != 0 {
+                if i == j || records::module(PROVIDER_BASE + i).used != 0 {
                     roots[nr] = id;
                     nr += 1;
                 }
@@ -195,7 +195,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         out: &mut [u8; TABLE_MAX],
     ) -> usize {
         let Some(j) = rec
-            .checked_sub(MAX_MODULES)
+            .checked_sub(PROVIDER_BASE)
             .filter(|j| *j < self.found.n.min(PROVIDER_MAX))
         else {
             return 0;
@@ -208,7 +208,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// Put back the table `provider_table_into` copied: a reload that was refused before anything went down keeps the old file, so its table stays the old one.
     pub(crate) unsafe fn provider_table_restore(&mut self, rec: usize, table: &[u8]) {
         if let Some(j) = rec
-            .checked_sub(MAX_MODULES)
+            .checked_sub(PROVIDER_BASE)
             .filter(|j| *j < self.found.n.min(PROVIDER_MAX))
         {
             self.found.tables[j][..table.len()].copy_from_slice(table);
@@ -231,24 +231,26 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let provs = parse_provs(&self.found, np);
         let mut j = 0;
         while j < np {
-            if records::module(MAX_MODULES + j).used != 0 && !members.contains(&(MAX_MODULES + j)) {
+            if records::module(PROVIDER_BASE + j).used != 0
+                && !members.contains(&(PROVIDER_BASE + j))
+            {
                 adm.provider_is_there(j);
             }
             j += 1;
         }
-        let mut mods = self.live_modules(SEL_MAX);
+        let mut mods = self.live_modules(BOOT_ROWS);
         for &rec in members {
-            let at = if rec < MAX_MODULES {
+            let at = if rec < PROVIDER_BASE {
                 self.sel_of(rec) as usize
             } else {
-                SEL_MAX
+                BOOT_ROWS
             };
-            if at < SEL_MAX {
+            if at < BOOT_ROWS {
                 mods[at] = None;
             }
         }
         let mut i = 0;
-        while i < SEL_MAX {
+        while i < BOOT_ROWS {
             if mods[i].is_some() {
                 adm.judge_module(&services(), &mods, &provs[..np], i);
             }
@@ -261,7 +263,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     pub(crate) unsafe fn settle_accepted(&mut self) {
         let mut n = 0;
         let mut i = 0;
-        while i < SEL_MAX {
+        while i < BOOT_ROWS {
             if self.accepted[i] {
                 n = i + 1;
             }

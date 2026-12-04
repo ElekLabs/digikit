@@ -13,7 +13,7 @@ use crate::package::handlers::ServiceTable;
 use crate::package::loader::discover::is_runtime_service;
 use dkheader::{tag, PackageHeader};
 use dkrt_abi::plan::{Reason, Verdict};
-use dkrt_sdk::{PROVIDER_MAX, SEL_MAX};
+use dkrt_sdk::{BOOT_ROWS, PROVIDER_MAX, REC_CEIL};
 
 /// Whether the table `t` provides the service `service` (`PROVIDES`) and declares the local kind `kind` (`KINDS`): a kind belongs to the service its file provides.
 fn provides_kind(t: &PackageHeader, service: u32, kind: u32) -> bool {
@@ -59,7 +59,7 @@ fn keys_clash(
     services: &ServiceTable,
     t: &PackageHeader,
     mods: &[Option<PackageHeader>],
-    done: &[bool; SEL_MAX],
+    done: &[bool; BOOT_ROWS],
     skip_m: usize,
     provs: &[Option<PackageHeader>],
     pdone: &[bool; PROVIDER_MAX],
@@ -83,10 +83,10 @@ fn keys_clash(
             return Some(Reason::UnownedKind(service, kind));
         }
     }
-    let mut others: [Option<&PackageHeader>; SEL_MAX + PROVIDER_MAX] =
-        [None; SEL_MAX + PROVIDER_MAX];
+    let mut others: [Option<&PackageHeader>; REC_CEIL + PROVIDER_MAX] =
+        [None; REC_CEIL + PROVIDER_MAX];
     let mut i = 0;
-    while i < mods.len() && i < SEL_MAX {
+    while i < mods.len() && i < BOOT_ROWS {
         if i != skip_m && done[i] {
             others[i] = mods[i].as_ref();
         }
@@ -95,7 +95,7 @@ fn keys_clash(
     let mut p = 0;
     while p < provs.len() && p < PROVIDER_MAX {
         if p != skip_p && pdone[p] {
-            others[SEL_MAX + p] = provs[p].as_ref();
+            others[BOOT_ROWS + p] = provs[p].as_ref();
         }
         p += 1;
     }
@@ -105,7 +105,7 @@ fn keys_clash(
 /// The running state of an admission: which packages were admitted. The modules and providers are given by the caller, which keeps
 /// their tables (`mods[k]` is the table of selection index `k`, `provs[j]` of provider `j`; `None`: no table the shared parser accepts).
 pub struct Admission {
-    done: [bool; SEL_MAX],
+    done: [bool; BOOT_ROWS],
     pdone: [bool; PROVIDER_MAX],
 }
 
@@ -113,7 +113,7 @@ impl Admission {
     /// An admission with nothing admitted.
     pub fn new() -> Admission {
         Admission {
-            done: [false; SEL_MAX],
+            done: [false; BOOT_ROWS],
             pdone: [false; PROVIDER_MAX],
         }
     }
@@ -160,7 +160,7 @@ impl Admission {
             services,
             t,
             &[],
-            &[false; SEL_MAX],
+            &[false; BOOT_ROWS],
             usize::MAX,
             provs,
             &self.pdone,
@@ -256,7 +256,7 @@ mod tests {
 
     /// What the admission said, by selection index and provider index.
     struct Plan {
-        verdicts: [Verdict; SEL_MAX],
+        verdicts: [Verdict; BOOT_ROWS],
         provider_verdicts: [Verdict; PROVIDER_MAX],
     }
 
@@ -271,7 +271,7 @@ mod tests {
         let (mods, provs) = (parse(mods), parse(provs));
         let mut a = Admission::new();
         let mut p = Plan {
-            verdicts: [Verdict::Accepted; SEL_MAX],
+            verdicts: [Verdict::Accepted; BOOT_ROWS],
             provider_verdicts: [Verdict::Accepted; PROVIDER_MAX],
         };
         for j in 0..provs.len() {

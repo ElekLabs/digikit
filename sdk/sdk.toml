@@ -2134,7 +2134,7 @@ LIVE = 19           # the LOAD and UNLOAD commands (a content module is loaded o
 MODULE_UI = 20      # loaded modules may expose public Workbench settings by instance
 MODULE_SECTIONS = 21 # a MODULES record ends with `u8 n_sections` and the sections of the services (runtime 0.13.0); a host that does not see this bit refuses the reply as an older layout
 MODULE_QUERIES = 22 # the MODULE_UI call verb: a loaded module answers read-only queries from its page (runtime 0.13.5)
-SERVICE_LIST = 24    # MODULES takes a second body byte (flags, bit 0: services) and then lists the loaded services after the modules, as records of index MAX_SELECTION and up
+SERVICE_LIST = 24    # MODULES takes a second body byte (flags, bit 0: services) and then lists the loaded services after the modules, as records of index SERVICE_RECORD_BASE and up
 POOLS = 23           # the CAPACITY reply is the v2 reply: every pool of the resource ledger and the core pools, paged by start index (runtime 0.16.0)
 
 # The core pools of the resource ledger (`core.<name>`, docs/plans/extensibility.md section 6.4): the pools the runtime itself reports in the CAPACITY reply, beside the pools of the platform
@@ -2366,7 +2366,7 @@ DSP_COST_FX = { id = 6, owner = "fx", pool = "cost" }   # DSP instructions per b
 
 [limits.max]        # contract maxima (capacity plan, docs/plans/capacity-isolation.md): a device's `[limits]` value in devices/*.toml may not exceed them
                     # (`patchkit gen` refuses it). Names are the keys of `[limits]` and, for dsp_area_bytes, of `[digikit]`.
-modules = 8         # module records: the selection record holds SEL_MAX = 8 paths (record format, runtime/core/sdk/src/lib.rs)
+modules = 8         # module records: one value, four names: SEL_V1_PATHS (paths of the card's selection record, v1 format), BOOT_ROWS (rows of the boot info), REC_CEIL (the module record index ceiling) and SERVICE_RECORD_BASE (the wire index of the first service record in MODULES)
 map_entries = 8     # sticky machine-type map entries: MAP_N = 8 (record format: bytes 28-31 and 480-507)
 fx_slots = 4        # effects in the chain: DK_FX_MAX of [fx] (kept equal by packages/patchkit/tests/sdkgen.rs)
 send_slots = 2      # effects on a send bus: the Sound array's free indices a send page can use, [fx] send_indices (at most SEND_MAX = 2 in the fx service)
@@ -2406,7 +2406,7 @@ dsp_slack = 8       # bytes the DSP range may start before its alignment
 arena_hdr = 16      # the arena's block header
 table_magic = 1145787458  # 0x444b5442 "DKTB": the first word of the header table of a `.dkm` (packages/dkheader/src/table.rs); another word is a file of the 0.7 format
 table_version = 4   # the one header table version: the only one a writer writes and a reader accepts (the item layouts of packages/dkheader/src/table.rs; a change is a MINOR of the runtime)
-provider_max = 12   # provider slots of the boot plan (the services that provide; separate from the module records, SEL_MAX)
+provider_max = 12   # provider slots of the boot plan (the services that provide; separate from the module records, REC_CEIL)
 boot_table_max = 896  # most bytes of an ordinary header table the boot planner captures for each package (the port file is trimmed before capture); a budget value: it costs `selection + provider_max` copies of itself in the runtime package's bss
 install_sites = 48  # hook sites installed at once over all providers (the installer's table: machines 21 + fx 9 and room)
 install_patches = 16  # patch sites (plain bytes of 1, 2 or 4) installed at once over all providers (the installer's patch log)

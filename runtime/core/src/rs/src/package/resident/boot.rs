@@ -2,7 +2,7 @@
 use super::table;
 use dkrt_abi::module::LOG_NAME;
 use dkrt_abi::state::{BootStates, LoadsView};
-use dkrt_sdk::{DkrtBootInfo, NEEDS_LEN, SEL_MAX};
+use dkrt_sdk::{DkrtBootInfo, BOOT_ROWS, NEEDS_LEN};
 
 /// `DKRT_BOOT`.
 #[inline(always)]
@@ -48,7 +48,7 @@ pub(crate) unsafe fn note_boot_path(k: usize, path: *const u8) {
 
 /// The index a live job loads the file at `path` into.
 #[inline(always)]
-pub(crate) unsafe fn live_index(path: *const u8, live: &[bool; SEL_MAX]) -> Result<usize, i32> {
+pub(crate) unsafe fn live_index(path: *const u8, live: &[bool; BOOT_ROWS]) -> Result<usize, i32> {
     let mut at = 0u32;
     let r = (table().boot.live_index)(path, live.as_ptr(), &mut at);
     if r == 0 {

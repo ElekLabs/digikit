@@ -26,7 +26,7 @@ fn dsp(k: &KeysCopy, nvoice: usize, voice_key: impl Fn(usize) -> u32, nfx: usize
     // the machines row is the test table's own; the effect service is only declared here, with the kind pair the generated table gives it
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let _ = crate::package::handlers::services();
-    let rec = dkrt_abi::MAX_MODULES + 1;
+    let rec = dkrt_abi::PROVIDER_BASE + 1;
     // SAFETY: the row, its tables and its instance are leaked; the test holds the lock of the package tests
     unsafe {
         crate::package::provider_rows::add(
@@ -317,7 +317,7 @@ fn a_kind_is_generic_because_its_service_declares_it_and_the_runtime_names_none(
     static KINDS: [(u32, u32); 2] = [(1, 12 | KIND_GENERIC), (2, 12)];
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let _ = crate::package::handlers::services(); // the first call adds the test row
-    let rec = dkrt_abi::MAX_MODULES;
+    let rec = dkrt_abi::PROVIDER_BASE;
     // SAFETY: the row, its tables and its instance are leaked; the test holds the lock of the package tests
     unsafe {
         crate::package::provider_rows::add(
@@ -346,7 +346,7 @@ fn a_dsp_section_binds_to_the_kinds_its_service_declares_and_the_runtime_names_n
     static KINDS: [(u32, u32); 3] = [(1, 12 | KIND_DSP_VOICE), (2, 12 | KIND_DSP_FX), (3, 12)];
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let _ = crate::package::handlers::services(); // the first call adds the test row
-    let rec = dkrt_abi::MAX_MODULES;
+    let rec = dkrt_abi::PROVIDER_BASE;
     // SAFETY: the row, its tables and its instance are leaked; the test holds the lock of the package tests
     unsafe {
         crate::package::provider_rows::add(

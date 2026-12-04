@@ -96,7 +96,7 @@ When the resident core has a valid `DKRT_BOOT` record, INFO appends a boot repor
 | `reason` | `SAFE_*` code from `DkrtBootInfo.reason`. |
 | `coreCause` | `CORE_*` code from `DkrtBootInfo.core_cause`. |
 | `stable` | `1` once the core marks this boot stable, `0` until then. |
-| `selected` | Number of selected modules, up to `SEL_MAX`. |
+| `selected` | Number of selected modules, up to `BOOT_ROWS`. |
 | `loaded` | Number of modules reported as loaded successfully. |
 
 The report ends with `selected` signed `i32` result codes in selection order (`OK`, `LOADING` or a negative result). Hosts only expose a boot report when the tag is recognized and all its fields and results are present. Older hosts can stop reading at the fields they know.
@@ -214,7 +214,7 @@ Runtime 0.11.4 and earlier ended a record with `u32 rows`, `u8 n_types`, the typ
 
 INFO's `caps` bit 24 (`CAP_SERVICE_LIST`) says MODULES takes an optional second body byte, `u8 flags`, whose bit 0 asks for the services: after the module records the reply lists every loaded service (a `.dks` the loader brought up,
 needed by a module or not) in the same record shape, in loader record order, and `total` counts modules and services together. A request without the flag, and a runtime without the bit, give modules only, as before; the layout of a record does not
-change, so `MODULE_SECTIONS` stays the layout gate. A service record is told from a module record by its `index`: modules are 0 to `MAX_SELECTION - 1`, services `MAX_SELECTION` (the loader's record `MAX_SELECTION` + provider slot) and up.
+change, so `MODULE_SECTIONS` stays the layout gate. A service record is told from a module record by its `index`: modules are 0 to `SERVICE_RECORD_BASE - 1`, services `SERVICE_RECORD_BASE` (the loader's record `MAX_SELECTION` + provider slot) and up.
 In a service record `name` is the header's name field, `version` its packed version, `cf_base` and `cf_size` its block, the `u32` at offset 41 is the content hash of the file it was loaded from (what the card's LIST holds for that file, 4 bytes; 8 hex digits), `runtime_required`, `dsp_off` and `dsp_len` are 0 and
 `n_sections` is 0. A host pages from the last index + 1 as for modules. `DkSession.loaded()` (`modules` and `services`, `services` null on a runtime without the bit) and `Uploader.modules(services=True)` read it; `DkSession.modules()` stays the
 content modules, so no module list shows a service. Workbench's service upload (`uploadProviders`) skips a service that is in the list and says `held` when its file differs ("updates on its next reload"). The encoder test writes

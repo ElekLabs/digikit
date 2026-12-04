@@ -87,11 +87,11 @@ typedef uint8_t u8;
     (DSP_WINDOW_WORDS +                                                                            \
      3u) /* the window, then the mirror's counters: sweeps, gaps, ignored records */
 
-#if !defined(DK_MAX_MODULES)
+#if !defined(DK_REC_CEIL)
 #error                                                                                             \
-    "DK_MAX_MODULES (module records) is not in <dk/gen/limits.h>: generate it from [limits.max] modules in sdk/sdk.toml"
+    "DK_REC_CEIL (module records) is not in <dk/gen/limits.h>: generate it from [limits.max] modules in sdk/sdk.toml"
 #endif
-#define SPAN_MODULES ((u32)DK_MAX_MODULES)
+#define SPAN_MODULES ((u32)DK_REC_CEIL)
 #define SPAN_PHASES 3u /* owner 0x100 | p: the service phases */
 #define SPAN_POLLS 4u  /* owner 0x200 | i: the polls */
 #define SPAN_ROWS (SPAN_MODULES + SPAN_PHASES + SPAN_POLLS)
@@ -738,7 +738,7 @@ static int32_t cmd_logcfg(const u8 *body, u32 len, u8 *out)
 
 /* ---- the span table (profiling) ------------------------------------------------------------------------------------------------------ */
 
-/* One row per owner id of the runtime's spans: a module record (0 to MAX_MODULES - 1), a service phase (0x100 | p) or a poll (0x200 | i). */
+/* One row per owner id of the runtime's spans: a module record (0 to DK_REC_CEIL - 1), a service phase (0x100 | p) or a poll (0x200 | i). */
 typedef struct SpanRow {
     u32 calls;
     uint64_t sum; /* ticks; 64 bits, so a long run does not wrap */

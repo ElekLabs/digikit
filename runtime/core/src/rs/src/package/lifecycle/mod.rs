@@ -17,7 +17,7 @@
 //! - `manifest`: [`RtManifest`], the header tables of the selected packages and the services they need.
 //! - `pool_sheet`: [`PoolSheet`], the pools and claims of those tables as the ledger takes them; `pool_figures`: the figures of one service pool, for CAPACITY.
 //!
-//! A package id is a loader record (`loader/package.rs`): the module of the selection index with the same number below `MAX_MODULES`, the provider the search found
+//! A package id is a loader record (`loader/package.rs`): the module of the selection index with the same number below `PROVIDER_BASE`, the provider the search found
 //! at that position from there.
 //!
 //! The unit tests of the seams are `loader/tests/seam_tests.rs` and the assembly tests over the real packed files are `assembly_tests` here (the graph from the

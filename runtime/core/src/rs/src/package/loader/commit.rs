@@ -20,7 +20,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return E_DECL_KIND;
         }
         // the values of the patches a service file declared (`dk_service_declare_patch`): the install reads them
-        if rec >= MAX_MODULES {
+        if rec >= PROVIDER_BASE {
             if let Err(e) = self.keep_patches(rec, c) {
                 return e;
             }
@@ -35,10 +35,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         });
         let mut order = None;
         if let Some(row) = &row {
-            if rec < MAX_MODULES {
+            if rec < PROVIDER_BASE {
                 return E_DECL_KIND;
             }
-            let provider = &self.provs[rec - MAX_MODULES];
+            let provider = &self.provs[rec - PROVIDER_BASE];
             let name = match row.name_hash() {
                 Ok(name) => name,
                 Err(e) => return e,
@@ -56,7 +56,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if c.err != 0 {
             return c.err;
         }
-        if rec >= MAX_MODULES && c.ng != 0 {
+        if rec >= PROVIDER_BASE && c.ng != 0 {
             return E_FORMAT;
         }
         // the services' part of the commit (interface B): they check what their builder calls collected and write their records
@@ -64,7 +64,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             Ok(v) => v,
             Err(e) => return e,
         };
-        if rec < MAX_MODULES {
+        if rec < PROVIDER_BASE {
             col::keep(rec, baddr, size);
         }
         // the fifth word names the module: FNV-1a 32 of its id after the last `/`, whole (not cut to `LOG_NAME`), so a test finds a module by its id and leaves sharing 12 characters differ
@@ -88,7 +88,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         rec: usize,
         c: &crate::package::collect::Collect,
     ) -> Result<(), i32> {
-        let pr = &mut self.provs[rec - MAX_MODULES];
+        let pr = &mut self.provs[rec - PROVIDER_BASE];
         pr.npatch = 0;
         let mut i = 0;
         while i < c.decl.n {
@@ -195,7 +195,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             Some(b) => b,
             None => return Ok((0, 0, rows)),
         };
-        let r = if self.split_apply && rec < MAX_MODULES {
+        let r = if self.split_apply && rec < PROVIDER_BASE {
             // the records are applied when the module is attached, over the rows of its services in one walk (`package_attach`)
             self.reg_block[rec] = (b.ptr as *const u8, size as u32);
             OK

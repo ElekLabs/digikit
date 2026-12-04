@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { MAX_SELECTION } from '@digi/dk-session';
+import { SEL_V1_PATHS } from '@digi/dk-session';
 import { type Device, type Session } from '../index.ts';
 import { cardStore } from '../emulator/device-data.ts';
 import { rpc } from '../guest/guest-access.ts';
@@ -13,7 +13,6 @@ import { layOver } from '../safety/write-safety.ts';
 
 export const SECTOR = 512;
 const SEL_MAGIC = 0x444b534c;
-export const SEL_MAX = MAX_SELECTION;
 const SEL_PATH = 56;
 
 // ---- the selection record (one 512-byte copy) --------------------------------------------------------------------------------------
@@ -40,7 +39,7 @@ export function encodeRecord({
   stableBlocks = 0,
   map = [],
 }: Partial<SelRecord>): Buffer {
-  if (!paths || paths.length > SEL_MAX || paths.some((p) => !p || Buffer.byteLength(p) >= SEL_PATH))
+  if (!paths || paths.length > SEL_V1_PATHS || paths.some((p) => !p || Buffer.byteLength(p) >= SEL_PATH))
     throw new Error('selection: at most 8 paths of 1 to 55 characters');
   const b = Buffer.alloc(SECTOR);
   [SEL_MAGIC, 1, seq, counter, flags, paths.length, stableBlocks].forEach((v, i) => b.writeUInt32BE(v >>> 0, 4 * i));
@@ -55,7 +54,7 @@ export function decodeRecord(b: Buffer): SelRecord | null {
   if (b.length !== SECTOR || b.readUInt32BE(0) !== SEL_MAGIC || b.readUInt32BE(4) !== 1) return null;
   if (b.readUInt32BE(508) !== zlib.crc32(b.subarray(0, 508))) return null;
   const count = b.readUInt32BE(20);
-  if (count > SEL_MAX) return null;
+  if (count > SEL_V1_PATHS) return null;
   const paths: string[] = [];
   for (let i = 0; i < count; i++) {
     const raw = b.subarray(32 + i * SEL_PATH, 32 + (i + 1) * SEL_PATH);

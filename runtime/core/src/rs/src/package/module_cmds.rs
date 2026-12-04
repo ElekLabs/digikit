@@ -93,7 +93,7 @@ pub(crate) unsafe fn put_record(
 }
 
 /// One loaded service as a record of the MODULES reply into `out`: the fixed part of a module record with the service's name, version, extent and, in place of the Workbench
-/// token, the content hash of the file it was loaded from (`Fixed::token`), and no sections. The record index is the loader's record (`MAX_MODULES` and up), which is how a host
+/// token, the content hash of the file it was loaded from (`Fixed::token`), and no sections. The record index is the loader's record (`PROVIDER_BASE` and up), which is how a host
 /// tells a service from a module. The length written, or `None` when it does not fit `out`.
 pub(crate) fn put_service_record(fixed: &Fixed, out: &mut [u8]) -> Option<usize> {
     if out.len() <= RECORD_FIXED {
@@ -130,7 +130,7 @@ fn put_fixed(fixed: &Fixed, out: &mut [u8]) {
 /// no section; the core reads no meaning into the words). A reply holds the records from `start` on that fit; the host asks again from the last index + 1 until it has `total`.
 ///
 /// With a second body byte whose bit 0 is set (`FLAG_SERVICES`, capability `SERVICE_LIST`) the reply goes on with the loaded services after the modules: one record each
-/// (`put_service_record`) of index `MAX_MODULES` + slot, and `total` counts them too. The records of a request without the flag are the same as before.
+/// (`put_service_record`) of index `PROVIDER_BASE` + slot, and `total` counts them too. The records of a request without the flag are the same as before.
 pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 {
     if blen < 1 {
         return reply(CMD_MODULES, seq, E_MSG, 0);
@@ -147,14 +147,14 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     wr32(rb.add(12), dl);
     let mut total = 0u8;
     let mut i = 0;
-    while i < dkrt_abi::MAX_MODULES {
+    while i < dkrt_abi::REC_CEIL {
         if s.modules[i].used != 0 {
             total += 1;
         }
         i += 1;
     }
     if with_services {
-        i = dkrt_abi::MAX_MODULES;
+        i = dkrt_abi::PROVIDER_BASE;
         while i < dkrt_abi::REC_MAX {
             if crate::package::loader::records::module(i).used != 0 {
                 total += 1;
@@ -169,7 +169,7 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     let mut n = 0u8;
     let d = crate::package::dsp::ds();
     i = start;
-    while i < dkrt_abi::MAX_MODULES {
+    while i < dkrt_abi::REC_CEIL {
         let m = &s.modules[i];
         if m.used == 0 {
             i += 1;
@@ -199,7 +199,7 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
         i += 1;
     }
     if with_services {
-        i = start.max(dkrt_abi::MAX_MODULES);
+        i = start.max(dkrt_abi::REC_CEIL);
         while i < dkrt_abi::REC_MAX {
             let m = crate::package::loader::records::module(i);
             if m.used == 0 {
@@ -246,7 +246,7 @@ const RECORD_FIXED: usize = 61;
 pub(crate) unsafe fn cmd_loads(seq: u32) -> i32 {
     let rb = core::slice::from_raw_parts_mut(
         rbody().add(1),
-        dkrt_abi::state::loads_len(dkrt_sdk::SEL_MAX),
+        dkrt_abi::state::loads_len(dkrt_sdk::BOOT_ROWS),
     );
     let at = dkrt_abi::state::loads_v2(&boot::loads_view(), rb);
     reply(CMD_LOADS, seq, OK, at)
@@ -285,14 +285,14 @@ pub(crate) fn svc() -> &'static mut [Svc; SVC_MAX] {
 
 /// Commands of each module record (owner - 1) whose handler runs now, on the MIDI task. A reload waits until the count is 0 before it frees the module's code
 /// (`reload`); the one writer is the MIDI task, which counts the command before the handler can be released.
-static mut IN_FLIGHT: [u8; dkrt_abi::MAX_MODULES] = [0; dkrt_abi::MAX_MODULES];
+static mut IN_FLIGHT: [u8; dkrt_abi::REC_CEIL] = [0; dkrt_abi::REC_CEIL];
 /// Bit `owner - 1`: the module is being reloaded; its commands are refused with `E_BUSY` while the ones in flight finish.
 static mut DRAINING: u16 = 0;
-const _: () = assert!(dkrt_abi::MAX_MODULES <= 16);
+const _: () = assert!(dkrt_abi::REC_CEIL <= 16);
 
 /// Refuse (`on`) or accept again the commands of the module whose source index is `owner`.
 pub(crate) unsafe fn set_draining(owner: u8, on: bool) {
-    if owner == 0 || owner as usize > dkrt_abi::MAX_MODULES {
+    if owner == 0 || owner as usize > dkrt_abi::REC_CEIL {
         return;
     }
     let sr = crate::package::resident::platform::irq_mask();
@@ -346,7 +346,7 @@ pub(crate) unsafe fn test_set_in_flight(owner: u8, n: u8) {
 
 /// Commands of the module whose source index is `owner` that are in flight.
 pub(crate) unsafe fn in_flight(owner: u8) -> u8 {
-    if owner == 0 || owner as usize > dkrt_abi::MAX_MODULES {
+    if owner == 0 || owner as usize > dkrt_abi::REC_CEIL {
         return 0;
     }
     core::ptr::read_volatile(addr_of!(IN_FLIGHT[owner as usize - 1]))
@@ -682,7 +682,7 @@ mod tests {
             f
         }
 
-        /// A reply asked with the services flag: one module record, then two service records (the machines service and the lfo service) of index `MAX_MODULES` and up, the
+        /// A reply asked with the services flag: one module record, then two service records (the machines service and the lfo service) of index `PROVIDER_BASE` and up, the
         /// hash of the file where a module has its Workbench token, and no sections. `tests/fixtures/protocol/modules-reply-services.json`, read by the TypeScript and Python decoders.
         #[test]
         fn the_services_reply_bytes_are_the_fixture_the_host_decoders_read() {
@@ -697,7 +697,7 @@ mod tests {
             let mut buf = [0u8; 200];
             let n = unsafe { put_record(&t, &record(0, "sine", 0x4000_0000), &mut buf) }.unwrap();
             body.extend_from_slice(&buf[..n]);
-            let m = dkrt_abi::MAX_MODULES as u8;
+            let m = dkrt_abi::PROVIDER_BASE as u8;
             for f in [
                 service(m, "machines", 0x0002_0000, 0xdead_beef, 0x4001_0000),
                 service(m + 3, "lfo", 0x0001_0001, 0x0000_00a5, 0x4002_0000),
@@ -789,10 +789,10 @@ mod tests {
         let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
         unsafe {
             crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
-            let used: Vec<u32> = (0..dkrt_abi::MAX_MODULES)
+            let used: Vec<u32> = (0..dkrt_abi::REC_CEIL)
                 .map(|i| crate::package::resident::state::st().modules[i].used)
                 .collect();
-            for i in 0..dkrt_abi::MAX_MODULES {
+            for i in 0..dkrt_abi::REC_CEIL {
                 crate::package::resident::state::st().modules[i].used = u32::from(i < 3);
             }
             let page = |start: u8| {
@@ -844,13 +844,13 @@ mod tests {
             // the loader tests leave provider records behind (each starts from `reset`): this one counts the running services, so it starts with none
             records::reset();
             crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
-            let used: Vec<u32> = (0..dkrt_abi::MAX_MODULES)
+            let used: Vec<u32> = (0..dkrt_abi::REC_CEIL)
                 .map(|i| crate::package::resident::state::st().modules[i].used)
                 .collect();
-            for i in 0..dkrt_abi::MAX_MODULES {
+            for i in 0..dkrt_abi::REC_CEIL {
                 crate::package::resident::state::st().modules[i].used = u32::from(i < 1);
             }
-            let first = dkrt_abi::MAX_MODULES;
+            let first = dkrt_abi::PROVIDER_BASE;
             let svc = records::module(first + 2);
             svc.used = 1;
             svc.name = [0; 32];

@@ -389,7 +389,7 @@ pub unsafe extern "C" fn module_client() -> i32 {
     }
     let rec = source as usize - 1;
     // a service file reads the device scope through the core, not through a module handle
-    if rec >= dkrt_abi::MAX_MODULES || !crate::hooks::files_in_init(rec) {
+    if rec >= dkrt_abi::REC_CEIL || !crate::hooks::files_in_init(rec) {
         return E_NOT_FOUND;
     }
     // the module reads its settings in `init`: a change of what they return reloads it (`settings_reload`)
@@ -401,7 +401,7 @@ pub unsafe extern "C" fn module_client() -> i32 {
 /// caller. A handle that is 0, past the table or of a record that is not loaded (and not inside its `init`) is stale: `E_SET_KEY`, the settings
 /// argument error, as for a key that breaks the rules. The prefix stops mistakes, not hostile code: modules are native code with no memory protection.
 unsafe fn module_stored_key(client: u32, key: *const u8, out: &mut [u8; set::KEY_MAX]) -> Result<usize, i32> {
-    if client == 0 || client as usize > dkrt_abi::MAX_MODULES || key.is_null() {
+    if client == 0 || client as usize > dkrt_abi::REC_CEIL || key.is_null() {
         return Err(E_SET_KEY);
     }
     let m = &crate::platform::st().modules[client as usize - 1];
@@ -417,7 +417,7 @@ unsafe fn module_stored_key(client: u32, key: *const u8, out: &mut [u8; set::KEY
 
 /// The module id of a settings handle (the name of its record), as `module_stored_key` takes it: `None` for a handle that is 0, past the table or of a record that is not loaded.
 unsafe fn module_id<'a>(client: u32) -> Option<&'a [u8]> {
-    if client == 0 || client as usize > dkrt_abi::MAX_MODULES {
+    if client == 0 || client as usize > dkrt_abi::REC_CEIL {
         return None;
     }
     let m = &crate::platform::st().modules[client as usize - 1];

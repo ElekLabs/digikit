@@ -7,7 +7,7 @@ use dkrt_sdk::E_NOT_FOUND;
 use dkrt_tables::{Quiet, TableDesc};
 use dkrt_test_support::FakeCore;
 
-const SERVICE: PackageId = PackageId(dkrt_abi::MAX_MODULES as u8);
+const SERVICE: PackageId = PackageId(dkrt_abi::PROVIDER_BASE as u8);
 const MODULE: PackageId = PackageId(0);
 
 /// A core with `desc` as its one table and the handle the service opened in its start.

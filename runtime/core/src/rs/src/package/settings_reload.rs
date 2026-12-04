@@ -62,7 +62,7 @@ pub trait System {
 }
 
 pub struct ReloadQueue {
-    mods: [ModuleReload; dkrt_abi::MAX_MODULES],
+    mods: [ModuleReload; dkrt_abi::REC_CEIL],
     /// The record whose reload job is queued or running, and the generation the job started with.
     queued: Option<(usize, u16)>,
     /// UI passes to wait before the next try.
@@ -72,7 +72,7 @@ pub struct ReloadQueue {
 impl ReloadQueue {
     pub const fn new() -> ReloadQueue {
         ReloadQueue {
-            mods: [ModuleReload::NONE; dkrt_abi::MAX_MODULES],
+            mods: [ModuleReload::NONE; dkrt_abi::REC_CEIL],
             queued: None,
             wait: 0,
         }
@@ -80,7 +80,7 @@ impl ReloadQueue {
 
     /// The module of record `rec` opened its settings.
     pub fn note_opened(&mut self, rec: usize) {
-        if rec < dkrt_abi::MAX_MODULES {
+        if rec < dkrt_abi::REC_CEIL {
             self.mods[rec].opened = true;
         }
     }
@@ -88,7 +88,7 @@ impl ReloadQueue {
     /// The module of record `rec` is unloaded (or replaced by another file): the next module in the record has opened nothing, and a wait for the old one is not the new one's.
     /// The reload job itself unloads its record: its own wait stays.
     pub fn note_unloaded(&mut self, rec: usize) {
-        if rec >= dkrt_abi::MAX_MODULES {
+        if rec >= dkrt_abi::REC_CEIL {
             return;
         }
         let m = &mut self.mods[rec];
@@ -226,7 +226,7 @@ impl System for Real {
         )
     }
     fn rec_of(&self, id: &[u8]) -> Option<usize> {
-        (0..dkrt_abi::MAX_MODULES).find(|&rec| unsafe { crate::package::resident::state::st().modules[rec].used != 0 } && self.named(rec, id))
+        (0..dkrt_abi::REC_CEIL).find(|&rec| unsafe { crate::package::resident::state::st().modules[rec].used != 0 } && self.named(rec, id))
     }
     fn named(&self, rec: usize, id: &[u8]) -> bool {
         unsafe {
@@ -279,7 +279,7 @@ mod tests {
 
     /// A scripted system: module ids by record (`None`: not loaded), the live job, and the answers of the next queueing.
     struct Fake {
-        names: [Option<&'static [u8]>; dkrt_abi::MAX_MODULES],
+        names: [Option<&'static [u8]>; dkrt_abi::REC_CEIL],
         phase: u32,
         result: i32,
         queue_answer: i32,
@@ -288,7 +288,7 @@ mod tests {
     impl Fake {
         fn new() -> Fake {
             Fake {
-                names: [None; dkrt_abi::MAX_MODULES],
+                names: [None; dkrt_abi::REC_CEIL],
                 phase: 0,
                 result: OK,
                 queue_answer: OK,

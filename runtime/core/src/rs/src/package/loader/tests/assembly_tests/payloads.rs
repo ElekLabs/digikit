@@ -89,7 +89,7 @@ fn service(l: &Boot) -> PackageId {
     let j = (0..l.found.n)
         .find(|j| l.found.path(*j) == b"services/local-payload.dks")
         .expect("the search found the service");
-    id(MAX_MODULES + j)
+    id(PROVIDER_BASE + j)
 }
 
 #[test]

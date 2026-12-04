@@ -1,5 +1,5 @@
 //! The selection record (docs/design/digikit-store.md): one sector, big endian, in two copies at the end of the store range.
-// The selection (what the next boot loads): `SEL_MAX` (`[limits.max] modules` of sdk/sdk.toml, the record's format), `SEL_PATH` and `DkrtSelection` are in
+// The selection (what the next boot loads): `SEL_V1_PATHS` (`[limits.max] modules` of sdk/sdk.toml, the record's format), `SEL_PATH` and `DkrtSelection` are in
 // `gen_abi`, as are `SAFE_*`, `SAFE_AFTER`, `STABLE_BLOCKS` and `DkrtBootInfo`.
 
 use super::*;
@@ -23,7 +23,7 @@ pub struct Record {
     /// The sticky machine types (docs/design/module-sdk.md 11.5 D7): up to 8 entries, each `hash24 << 8 | type`, 0 = empty. Entry 0 is
     /// bytes 28 to 31 of the record, entries 1 to 7 bytes 480 to 507.
     pub map: [u32; MAP_N],
-    pub paths: [[u8; SEL_PATH]; SEL_MAX],
+    pub paths: [[u8; SEL_PATH]; SEL_V1_PATHS],
 }
 
 /// Entries of the sticky type map.
@@ -47,7 +47,7 @@ pub fn next_record(
     cur: &Record,
     flags: u32,
     count: u32,
-    paths: &[[u8; SEL_PATH]; SEL_MAX],
+    paths: &[[u8; SEL_PATH]; SEL_V1_PATHS],
 ) -> Record {
     let mut r = Record::empty();
     r.seq = cur.seq.wrapping_add(1);
@@ -57,16 +57,16 @@ pub fn next_record(
     r.flags = flags & FLAG_SAFE_ONCE;
     r.count = count;
     let mut k = 0;
-    while k < count as usize && k < SEL_MAX {
+    while k < count as usize && k < SEL_V1_PATHS {
         r.paths[k] = paths[k];
         k += 1;
     }
     r
 }
 
-/// `E_SEL_COUNT` when a selection names more than `SEL_MAX` paths, else `OK`.
+/// `E_SEL_COUNT` when a selection names more than `SEL_V1_PATHS` paths, else `OK`.
 pub fn check_count(count: u32) -> i32 {
-    if count as usize > SEL_MAX {
+    if count as usize > SEL_V1_PATHS {
         E_SEL_COUNT
     } else {
         OK
@@ -82,9 +82,9 @@ pub fn check_one(count: u32, copy: u32) -> i32 {
     }
 }
 
-/// The mailbox list of paths takes path number `n` (0-based): `E_SEL_COUNT` when `SEL_MAX` paths are already there.
+/// The mailbox list of paths takes path number `n` (0-based): `E_SEL_COUNT` when `SEL_V1_PATHS` paths are already there.
 pub fn check_slot(n: usize) -> i32 {
-    if n >= SEL_MAX {
+    if n >= SEL_V1_PATHS {
         E_SEL_COUNT
     } else {
         OK
@@ -100,7 +100,7 @@ impl Record {
             count: 0,
             stable_blocks: 0,
             map: [0; MAP_N],
-            paths: [[0; SEL_PATH]; SEL_MAX],
+            paths: [[0; SEL_PATH]; SEL_V1_PATHS],
         }
     }
 }
@@ -150,7 +150,7 @@ pub fn encode(r: &Record, out: &mut [u8; 512]) {
         m += 1;
     }
     let mut k = 0;
-    while k < SEL_MAX {
+    while k < SEL_V1_PATHS {
         let mut j = 0;
         while j < SEL_PATH {
             out[32 + k * SEL_PATH + j] = r.paths[k][j];
@@ -168,7 +168,7 @@ pub fn decode(b: &[u8; 512]) -> Option<Record> {
         return None;
     }
     let count = get(b, 20);
-    if count as usize > SEL_MAX {
+    if count as usize > SEL_V1_PATHS {
         return None;
     }
     let mut r = Record::empty();
@@ -183,7 +183,7 @@ pub fn decode(b: &[u8; 512]) -> Option<Record> {
         m += 1;
     }
     let mut k = 0;
-    while k < SEL_MAX {
+    while k < SEL_V1_PATHS {
         let mut j = 0;
         let mut nul = false;
         while j < SEL_PATH {

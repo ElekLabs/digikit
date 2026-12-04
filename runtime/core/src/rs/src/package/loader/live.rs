@@ -10,17 +10,17 @@ use dkrt_lifecycle::{LiveSet, PackageGraph, Refusal as GraphRefusal};
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The selection indices of the modules that are loaded, and `extra` (the index a reload is about to load into).
-    pub(super) unsafe fn live_at(&self, extra: usize) -> [bool; SEL_MAX] {
-        let mut live = [false; SEL_MAX];
+    pub(super) unsafe fn live_at(&self, extra: usize) -> [bool; BOOT_ROWS] {
+        let mut live = [false; BOOT_ROWS];
         let mut r = 0;
-        while r < MAX_MODULES {
+        while r < REC_CEIL {
             let at = self.sel_of(r) as usize;
-            if records::module(r).used != 0 && at < SEL_MAX {
+            if records::module(r).used != 0 && at < BOOT_ROWS {
                 live[at] = true;
             }
             r += 1;
         }
-        if extra < SEL_MAX {
+        if extra < BOOT_ROWS {
             live[extra] = true;
         }
         live
@@ -30,13 +30,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     pub(super) unsafe fn live_modules(
         &self,
         except: usize,
-    ) -> [Option<PackageHeader<'_>>; SEL_MAX] {
-        let mut mods: [Option<PackageHeader>; SEL_MAX] = [None; SEL_MAX];
+    ) -> [Option<PackageHeader<'_>>; BOOT_ROWS] {
+        let mut mods: [Option<PackageHeader>; BOOT_ROWS] = [None; BOOT_ROWS];
         let mut r = 0;
-        while r < MAX_MODULES {
+        while r < REC_CEIL {
             let at = self.sel_of(r) as usize;
             if records::module(r).used != 0
-                && at < SEL_MAX
+                && at < BOOT_ROWS
                 && at != except
                 && self.table_len[at] != 0
             {
@@ -57,7 +57,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let mut j = 0;
         while j < self.found.n.min(PROVIDER_MAX) {
             if !self.unusable[j] && PackageHeader::parse(self.found.table(j)).is_ok() {
-                tables[n] = (PackageId((MAX_MODULES + j) as u8), self.found.table(j));
+                tables[n] = (PackageId((PROVIDER_BASE + j) as u8), self.found.table(j));
                 n += 1;
             }
             j += 1;
@@ -176,7 +176,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             let mut j = 0;
             while j < self.found.n.min(PROVIDER_MAX) {
-                if !self.unusable[j] && records::module(MAX_MODULES + j).used == 0 {
+                if !self.unusable[j] && records::module(PROVIDER_BASE + j).used == 0 {
                     if let Ok(p) = PackageHeader::parse(self.found.table(j)) {
                         let mut w = 0;
                         while let Some(h) = p.words(dkheader::tag::PROVIDES, w) {
@@ -206,7 +206,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 while let Some(h) = p.words(dkheader::tag::EXPORTS, w) {
                     if h.0 == import
                         && !self.unusable[j]
-                        && records::module(MAX_MODULES + j).used == 0
+                        && records::module(PROVIDER_BASE + j).used == 0
                     {
                         return true;
                     }
@@ -241,9 +241,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             adm.provider_is_there(j);
             j += 1;
         }
-        let mut verdicts = [Verdict::Accepted; SEL_MAX];
+        let mut verdicts = [Verdict::Accepted; BOOT_ROWS];
         let mut i = 0;
-        while i < SEL_MAX {
+        while i < BOOT_ROWS {
             if mods[i].is_some() {
                 verdicts[i] = adm.judge_module(&services(), &mods, &provs[..np], i);
             }
@@ -259,7 +259,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return verdicts[k].result();
         }
         let mut i = 0;
-        while i < SEL_MAX {
+        while i < BOOT_ROWS {
             if mods[i].is_some() && !verdicts[i].is_accepted() {
                 self.refusal.set(RefusalDetail::new(
                     RULE_ADMISSION,
@@ -279,14 +279,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let provs = parse_provs(&self.found, np);
         let mut j = 0;
         while j < np {
-            if records::module(MAX_MODULES + j).used != 0 {
+            if records::module(PROVIDER_BASE + j).used != 0 {
                 adm.provider_is_there(j);
             }
             j += 1;
         }
         let mods = self.live_modules(k);
         let mut i = 0;
-        while i < SEL_MAX {
+        while i < BOOT_ROWS {
             if mods[i].is_some() {
                 adm.judge_module(&services(), &mods, &provs[..np], i);
             }
@@ -304,11 +304,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// `CoreApi::boot_index`). A load has that index set and the keys numbered by `settle`; so the check sets the index to the module's, and numbers the file's keys first (the old
     /// keys keep their numbers, a key the file adds takes a free one, as `reload_load` does again). The numbering is done only for a file that has the module's name and every old key.
     pub unsafe fn reload_check(&mut self, rec: usize, path: *const u8) -> i32 {
-        if rec >= MAX_MODULES || records::module(rec).used == 0 {
+        if rec >= PROVIDER_BASE || records::module(rec).used == 0 {
             return E_NOT_FOUND;
         }
         let k = self.sel_of(rec) as usize;
-        if k >= SEL_MAX || self.table_len[k] == 0 {
+        if k >= BOOT_ROWS || self.table_len[k] == 0 {
             return E_NOT_FOUND;
         }
         if let Ok(staged) = self.m.stage(path) {
@@ -372,12 +372,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The part of `reload_load` before the file loads: the rules of the check for the bytes that load, the file's header table kept at the module's index, the
     /// services' numbering. The package manager loads the file after it.
     pub(crate) unsafe fn reload_prepare(&mut self, rec: usize, path: *const u8) -> i32 {
-        let k = if rec < MAX_MODULES {
+        let k = if rec < PROVIDER_BASE {
             self.sel_of(rec) as usize
         } else {
-            SEL_MAX
+            BOOT_ROWS
         };
-        if k >= SEL_MAX {
+        if k >= BOOT_ROWS {
             return E_NOT_FOUND;
         }
         // the file can have changed since `reload_check` (a host writes it while the module drains): the rules of the check hold for the bytes that load
@@ -434,7 +434,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The services number the file's keys first, as a reload's check does, because the checks of the
     /// DSP section read the numbers by the selection index; the kept table of the index is as it was after. `OK`, or the refusal.
     pub unsafe fn live_check_load(&mut self, k: usize, path: *const u8) -> i32 {
-        if k >= SEL_MAX {
+        if k >= BOOT_ROWS {
             return E_SEL_COUNT;
         }
         if let Ok(staged) = self.m.stage(path) {
@@ -464,7 +464,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             // a loaded name is its own answer: its keys would clash with the loaded module's, which the plan would call `E_PLAN_KEY`
             if file.len() >= H_NAME + dkheader::NAME_LEN as usize {
                 let mut rec = 0;
-                while rec < MAX_MODULES {
+                while rec < REC_CEIL {
                     if records::module(rec).used != 0
                         && records::module(rec).name[..]
                             == file[H_NAME..H_NAME + dkheader::NAME_LEN as usize]
@@ -524,7 +524,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return r;
         }
         let mut rec = 0;
-        while rec < MAX_MODULES {
+        while rec < REC_CEIL {
             if records::module(rec).used != 0
                 && cstr_eq(records::module(rec).name.as_ptr(), c.f.add(H_NAME))
             {
@@ -549,7 +549,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// The part of `live_load` before the file loads (see `reload_prepare`): the file's header table kept at index `k`, the services' numbering.
     pub(crate) unsafe fn live_prepare(&mut self, k: usize, path: *const u8) -> i32 {
-        if k >= SEL_MAX {
+        if k >= BOOT_ROWS {
             return E_SEL_COUNT;
         }
         // the file can have changed since `live_check_load`: the rules of the check hold for the bytes that load
@@ -578,12 +578,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// Selection index `k` has no module any more (an unload, or a load that failed): the plan's acceptance goes, and no free record keeps the index. The kept header table
     /// stays (nothing reads it without a live record), and so do the services' sticky numbers, so a later load of the same file gets the same numbers.
     pub unsafe fn retire_index(&mut self, k: usize) {
-        if k >= SEL_MAX {
+        if k >= BOOT_ROWS {
             return;
         }
         self.accepted[k] = false;
         let mut rec = 0;
-        while rec < MAX_MODULES {
+        while rec < REC_CEIL {
             if self.sel_of(rec) as usize == k && records::module(rec).used == 0 {
                 self.sel_of_rec[rec] = 0;
             }
@@ -614,8 +614,8 @@ pub unsafe fn retire_index(k: usize) {
 }
 
 /// The selection indices at which a module is loaded.
-pub(crate) unsafe fn live_indices() -> [bool; SEL_MAX] {
-    loader().live_at(SEL_MAX)
+pub(crate) unsafe fn live_indices() -> [bool; BOOT_ROWS] {
+    loader().live_at(BOOT_ROWS)
 }
 
 /// Does the module or service file `file` list `name` among its imports?

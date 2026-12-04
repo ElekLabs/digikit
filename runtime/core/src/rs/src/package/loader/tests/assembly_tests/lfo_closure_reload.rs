@@ -99,7 +99,7 @@ fn the_closure_reload_of_the_lfo_service_brings_the_shape_module_up_again_throug
             let lfo = (0..plan.np)
                 .find(|j| l.found.path(*j) == b"services/lfo.dks")
                 .expect("lfo.dks is found")
-                + MAX_MODULES;
+                + PROVIDER_BASE;
             assert!(
                 rt.manager().unwrap().live().contains(PackageId(0))
                     && rt.manager().unwrap().live().contains(PackageId(lfo as u8)),

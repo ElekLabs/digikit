@@ -41,7 +41,7 @@ mod unload;
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// Load the service file at `path` into provider record `j`.
     pub(super) unsafe fn load_provider(&mut self, path: *const u8, j: usize) -> i32 {
-        self.load_file(path, Slot::Provider(MAX_MODULES + j))
+        self.load_file(path, Slot::Provider(PROVIDER_BASE + j))
     }
 }
 
@@ -52,7 +52,7 @@ unsafe fn adopt(
     active: &[usize],
 ) -> Box<crate::package::lifecycle::Rt<FakePlatform, FakeImages, FakeRegistry>> {
     let mut rt = Box::new(crate::package::lifecycle::Rt::new(l as *mut Fake));
-    rt.init(&[None; MAX_MODULES], SEL_MAX).unwrap();
+    rt.init(&[None; REC_CEIL], BOOT_ROWS).unwrap();
     for &r in active {
         rt.manager()
             .unwrap()
@@ -245,7 +245,7 @@ impl Images for FakeImages {
     unsafe fn enter_init(&mut self, rec: usize, init: u32, ctx: *const Ctx) -> i32 {
         self.log.push(Ev::Init(rec, init));
         order("init");
-        if rec >= MAX_MODULES && PROBE_FILES.load(std::sync::atomic::Ordering::SeqCst) {
+        if rec >= PROVIDER_BASE && PROBE_FILES.load(std::sync::atomic::Ordering::SeqCst) {
             // what `dk_files_open` of a service file asks of the runtime: the listing client of the running record, in its `init`
             crate::dlog::set_source_for_test(rec as u8 + 1);
             PROBED_CLIENT.store(
@@ -296,7 +296,7 @@ impl Images for FakeImages {
                 let _ = ctx;
                 let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8;
                 // only a provider declares (a module in the same boot declares nothing)
-                let items: &[(u16, u32, u32)] = if rec >= MAX_MODULES { items } else { &[] };
+                let items: &[(u16, u32, u32)] = if rec >= PROVIDER_BASE { items } else { &[] };
                 for &(tag, word, entry) in items {
                     let at = (init + entry) as usize as *const u8;
                     let r = if tag == dkrt_abi::service::Declare::HOOK {
@@ -687,9 +687,9 @@ unsafe fn put_port_names(
         image_size: 16,
         ..ProvRec::EMPTY
     };
-    l.roles[MAX_MODULES + j] = 2;
-    records::module(MAX_MODULES + j).used = 1;
-    records::module(MAX_MODULES + j).base = 0x7000_0000;
+    l.roles[PROVIDER_BASE + j] = 2;
+    records::module(PROVIDER_BASE + j).used = 1;
+    records::module(PROVIDER_BASE + j).base = 0x7000_0000;
 }
 
 /// The `fw_id` entry of the image's info table (a data table of two words): the first 8 bytes of the stock firmware's SHA-256; `None`: the image has none.
@@ -841,7 +841,7 @@ unsafe fn assert_provider_undone(l: &Fake, published: usize) {
     assert!(l.m.live.is_empty(), "every block is free");
     assert_eq!((l.installer.count(), l.exports.count()), (0, published));
     assert_eq!(site_bytes(l, 6), STOCK);
-    assert_eq!(records::module(MAX_MODULES).used, 0);
+    assert_eq!(records::module(PROVIDER_BASE).used, 0);
     assert!(l.provs[0].block.is_none());
 }
 

@@ -359,7 +359,7 @@ unsafe fn write_hang(w: &mut Watch) {
 unsafe fn list_modules() {
     let s = st();
     let mut i = 0;
-    while i < MAX_MODULES_N {
+    while i < dkrt_abi::REC_CEIL {
         let m = &s.modules[i];
         if m.used != 0 {
             ev(
@@ -371,7 +371,6 @@ unsafe fn list_modules() {
         i += 1;
     }
 }
-const MAX_MODULES_N: usize = dkrt_abi::MAX_MODULES;
 
 /// A health snapshot: CPU and DSP load, arena free, and (every fourth time) the free firmware heap in KiB.
 unsafe fn snapshot(w: &mut Watch) {

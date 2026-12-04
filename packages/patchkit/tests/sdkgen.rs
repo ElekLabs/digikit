@@ -359,5 +359,5 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
         .iter()
         .find(|(p, _)| p.ends_with("gen_proto.ts"))
         .unwrap();
-    assert!(ts.1.contains(&format!("MAX_SELECTION = {};", max.modules - 1)));
+    assert!(ts.1.contains(&format!("SEL_V1_PATHS = {};", max.modules - 1)));
 }

@@ -21,7 +21,7 @@ static struct {
     DkrtSelection sel;
     int scan_result, get_result;
     DkrtBootInfo boot;
-    char boot_name[DKRT_SEL_MAX][28]; /* the file name the runtime holds each boot index under */
+    char boot_name[DKRT_BOOT_ROWS][28]; /* the file name the runtime holds each boot index under */
     uint32_t arena_free;
     int mod_n;
     DkrtModule mod[4];
@@ -164,7 +164,7 @@ void dkrt_poll_remove(uintptr_t f)
 
 int32_t dkrt_boot_name(uint32_t index, uint8_t *out)
 {
-    if (index >= DKRT_SEL_MAX)
+    if (index >= DKRT_BOOT_ROWS)
         return DKRT_E_NOT_FOUND;
     memcpy(out, fk.boot_name[index], 28);
     return DKRT_OK;

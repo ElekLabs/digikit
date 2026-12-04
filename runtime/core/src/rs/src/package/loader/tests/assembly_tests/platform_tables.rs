@@ -11,7 +11,7 @@ use dkrt_abi::mem::FwMem;
 use dkrt_abi::package::PackageId;
 use dkrt_tables::{Row, TableCall};
 
-const SERVICE: PackageId = PackageId(dkrt_abi::MAX_MODULES as u8);
+const SERVICE: PackageId = PackageId(dkrt_abi::PROVIDER_BASE as u8);
 const MODULE: PackageId = PackageId(0);
 
 struct Column {

@@ -46,14 +46,14 @@ pub fn classify(code: i32) -> u8 {
 
 /// A view of the `states` and `detail` arrays of `DkrtBootInfo`.
 pub struct BootStates<'a> {
-    pub states: &'a mut [u8; SEL_MAX],
-    pub detail: &'a mut [[u32; 2]; SEL_MAX],
+    pub states: &'a mut [u8; BOOT_ROWS],
+    pub detail: &'a mut [[u32; 2]; BOOT_ROWS],
 }
 
 impl BootStates<'_> {
     /// Move module `k` from `from` to `to`; false (and no change) when it is not in `from`.
     fn step(&mut self, k: usize, from: u8, to: u8) -> bool {
-        if k < SEL_MAX && self.states[k] == from {
+        if k < BOOT_ROWS && self.states[k] == from {
             self.states[k] = to;
             true
         } else {
@@ -63,8 +63,8 @@ impl BootStates<'_> {
 
     /// The start of a boot: every module SELECTED, no detail.
     pub fn begin(&mut self) {
-        *self.states = [STATE_SELECTED; SEL_MAX];
-        *self.detail = [[0; 2]; SEL_MAX];
+        *self.states = [STATE_SELECTED; BOOT_ROWS];
+        *self.detail = [[0; 2]; BOOT_ROWS];
     }
 
     /// The planner's verdict for module `k`: PLANNED, or REFUSED with the reason's detail words.
@@ -109,7 +109,7 @@ impl BootStates<'_> {
     /// Safe mode: the first `count` modules are SKIPPED.
     pub fn skip_all(&mut self, count: usize) {
         let mut k = 0;
-        while k < count && k < SEL_MAX {
+        while k < count && k < BOOT_ROWS {
             self.step(k, STATE_SELECTED, STATE_SKIPPED);
             k += 1;
         }
@@ -119,17 +119,21 @@ impl BootStates<'_> {
 /// What `loads_v2` reads: the boot's per-module records.
 pub struct LoadsView<'a> {
     pub count: usize,
-    pub results: &'a [i32; SEL_MAX],
-    pub states: &'a [u8; SEL_MAX],
-    pub detail: &'a [[u32; 2]; SEL_MAX],
-    pub needs: &'a [[u8; NEEDS_LEN]; SEL_MAX],
-    pub names: &'a [[u8; NAME_LEN]; SEL_MAX],
+    pub results: &'a [i32; BOOT_ROWS],
+    pub states: &'a [u8; BOOT_ROWS],
+    pub detail: &'a [[u32; 2]; BOOT_ROWS],
+    pub needs: &'a [[u8; NEEDS_LEN]; BOOT_ROWS],
+    pub names: &'a [[u8; NAME_LEN]; BOOT_ROWS],
 }
 
-/// Write the version 2 `LOADS` reply body into `out` (at least `loads_len(SEL_MAX)` bytes): `u8 version`, `u8 n`, then per module in selection order the
+/// Write the version 2 `LOADS` reply body into `out` (at least `loads_len(BOOT_ROWS)` bytes): `u8 version`, `u8 n`, then per module in selection order the
 /// `LOADS_ENTRY` bytes, every number big endian. Returns the bytes written.
 pub fn loads_v2(v: &LoadsView, out: &mut [u8]) -> usize {
-    let n = if v.count > SEL_MAX { SEL_MAX } else { v.count };
+    let n = if v.count > BOOT_ROWS {
+        BOOT_ROWS
+    } else {
+        v.count
+    };
     out[0] = LOADS_VERSION;
     out[1] = n as u8;
     let mut at = 2;
@@ -154,8 +158,8 @@ mod tests {
     use super::*;
     use crate::plan::{Reason, Verdict};
 
-    fn fresh() -> ([u8; SEL_MAX], [[u32; 2]; SEL_MAX]) {
-        ([STATE_ACTIVE; SEL_MAX], [[9; 2]; SEL_MAX])
+    fn fresh() -> ([u8; BOOT_ROWS], [[u32; 2]; BOOT_ROWS]) {
+        ([STATE_ACTIVE; BOOT_ROWS], [[9; 2]; BOOT_ROWS])
     }
 
     #[test]
@@ -166,8 +170,8 @@ mod tests {
             detail: &mut d,
         };
         b.begin();
-        assert_eq!(*b.states, [STATE_SELECTED; SEL_MAX]);
-        assert_eq!(*b.detail, [[0; 2]; SEL_MAX]);
+        assert_eq!(*b.states, [STATE_SELECTED; BOOT_ROWS]);
+        assert_eq!(*b.detail, [[0; 2]; BOOT_ROWS]);
     }
 
     #[test]
@@ -267,8 +271,8 @@ mod tests {
         );
         assert_eq!(b.states[0], STATE_PLANNED);
         // an index outside the selection table
-        assert!(!b.planned(SEL_MAX, Verdict::Accepted));
-        assert!(!b.init(SEL_MAX));
+        assert!(!b.planned(BOOT_ROWS, Verdict::Accepted));
+        assert!(!b.init(BOOT_ROWS));
     }
 
     #[test]
@@ -284,8 +288,8 @@ mod tests {
             b.states[..4],
             [STATE_SKIPPED, STATE_SKIPPED, STATE_SKIPPED, STATE_SELECTED]
         );
-        b.skip_all(SEL_MAX + 4);
-        assert_eq!(*b.states, [STATE_SKIPPED; SEL_MAX]);
+        b.skip_all(BOOT_ROWS + 4);
+        assert_eq!(*b.states, [STATE_SKIPPED; BOOT_ROWS]);
     }
 
     #[test]
@@ -326,11 +330,11 @@ mod tests {
 
     #[test]
     fn the_loads_reply_has_the_version_2_layout() {
-        let mut results = [0i32; SEL_MAX];
-        let mut states = [STATE_SELECTED; SEL_MAX];
-        let mut detail = [[0u32; 2]; SEL_MAX];
-        let mut needs = [[0u8; NEEDS_LEN]; SEL_MAX];
-        let mut names = [[0u8; NAME_LEN]; SEL_MAX];
+        let mut results = [0i32; BOOT_ROWS];
+        let mut states = [STATE_SELECTED; BOOT_ROWS];
+        let mut detail = [[0u32; 2]; BOOT_ROWS];
+        let mut needs = [[0u8; NEEDS_LEN]; BOOT_ROWS];
+        let mut names = [[0u8; NAME_LEN]; BOOT_ROWS];
         results[0] = OK;
         states[0] = STATE_ACTIVE;
         names[0][..8].copy_from_slice(b"pluck.dk");
@@ -349,7 +353,7 @@ mod tests {
             needs: &needs,
             names: &names,
         };
-        let mut out = [0xeeu8; loads_len(SEL_MAX)];
+        let mut out = [0xeeu8; loads_len(BOOT_ROWS)];
         let n = loads_v2(&v, &mut out);
         assert_eq!(n, loads_len(3));
         assert_eq!(LOADS_ENTRY, 56);
@@ -367,10 +371,10 @@ mod tests {
         assert_eq!(&out[2..6], &[0; 4], "OK is zero");
         // a count above the table is cut to the table
         let big = LoadsView {
-            count: SEL_MAX + 3,
+            count: BOOT_ROWS + 3,
             ..v
         };
-        assert_eq!(loads_v2(&big, &mut out), loads_len(SEL_MAX));
-        assert_eq!(out[1] as usize, SEL_MAX);
+        assert_eq!(loads_v2(&big, &mut out), loads_len(BOOT_ROWS));
+        assert_eq!(out[1] as usize, BOOT_ROWS);
     }
 }

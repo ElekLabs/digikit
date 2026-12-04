@@ -130,7 +130,7 @@ impl Drop for MachinesBack {
         if self.0 {
             unsafe {
                 crate::package::provider_rows::add(
-                    dkrt_abi::MAX_MODULES + dkrt_sdk::PROVIDER_MAX - 1,
+                    dkrt_abi::PROVIDER_BASE + dkrt_sdk::PROVIDER_MAX - 1,
                     crate::package::handlers::test_seams::machines_row(),
                     Some(200),
                 )
@@ -147,7 +147,7 @@ fn check_with(f: &[u8], device: u32, fx: bool, machines: bool) -> (i32, Job) {
     if !machines {
         unsafe {
             crate::package::provider_rows::remove(
-                dkrt_abi::MAX_MODULES + dkrt_sdk::PROVIDER_MAX - 1,
+                dkrt_abi::PROVIDER_BASE + dkrt_sdk::PROVIDER_MAX - 1,
             )
         };
     }
@@ -575,8 +575,8 @@ mod service_fixtures {
             };
             let (u, s, p) = (
                 PackageId(0),
-                PackageId(dkrt_abi::MAX_MODULES as u8),
-                PackageId(dkrt_abi::MAX_MODULES as u8 + 1),
+                PackageId(dkrt_abi::PROVIDER_BASE as u8),
+                PackageId(dkrt_abi::PROVIDER_BASE as u8 + 1),
             );
             let core = crate::package::lifecycle::PlatformSet::runtime();
             let g = PackageGraph::from_tables(
