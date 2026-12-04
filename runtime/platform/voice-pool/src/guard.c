@@ -17,13 +17,13 @@ extern void vp_vec_resize(void *vec, uint32_t n, const void *fill);
 uint8_t vp_nl_cut;   /* the stock resize cuts (stock behaviour) while set */
 uint32_t vp_nl_kept; /* resizes that kept a longer list (read by the device test) */
 
-/* Called by vp_not_resize_shim (hooks.s) with the setter's track object (a2 at both sites). Only a pool track keeps a longer list: on every other
-   track the resize is the stock one. */
+/* Called by vp_not_resize_shim (hooks.s) with the setter's track object (a2 at both sites): a list longer than four is kept on every track (only
+   the note-list writers make one; a stock list is four entries, where this is the stock no-op). */
 void vp_not_resize(void *vec, uint32_t n, const void *fill, void *track)
 {
     const uint8_t *const *v = (const uint8_t *const *)vec; /* {begin, end, cap} */
     uint32_t t = track ? nl_track(track) : 16;
-    if (!vp_nl_cut && t < 16 && vp_voices[t] > 1 && (uint32_t)(v[1] - v[0]) >= 4 * n) {
+    if (!vp_nl_cut && t < 16 && (uint32_t)(v[1] - v[0]) >= 4 * n) {
         if ((uint32_t)(v[1] - v[0]) > 4 * n)
             vp_nl_kept++;
         return;

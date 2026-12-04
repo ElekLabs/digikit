@@ -1936,21 +1936,14 @@
   },
   {
    "addend": 0,
-   "offset": 54,
-   "section": ".text.vp_not_resize",
-   "symbol": "vp_voices",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 84,
+   "offset": 68,
    "section": ".text.vp_not_resize",
    "symbol": ".sec..bss.vp_nl_kept",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 122,
+   "offset": 106,
    "section": ".text.vp_not_resize",
    "symbol": "vp_vec_resize",
    "type": "cf.32"
@@ -3513,10 +3506,10 @@
   },
   {
    "align": 2,
-   "hex": "598f2f0a2f02202f001c246f0010242f00142f6f001800084a8067442f004eb900000000588f4a39000000006636720fb280653041f90000000071b00800e28867222002e588222a00049292b0816214640652b900000000241f245f588f4e75701060c22f6f000800182f4200142f4a0010241f245f588f4ef900000000",
+   "hex": "598f2f0a2f02202f001c246f0010242f00142f6f001800084a8067342f004eb900000000588f4a39000000006626e88866222002e588222a00049292b0816214640652b900000000241f245f588f4e75701060d22f6f000800182f4200142f4a0010241f245f588f4ef900000000",
    "kind": "text",
    "name": ".text.vp_not_resize",
-   "size": 126
+   "size": 110
   },
   {
    "align": 2,
@@ -3792,7 +3785,7 @@
    "size": 4
   }
  ],
- "source_sha256": "eaa547e8f92d2e883c1f0b419d15f964fef2ab3e43ca8d46ff5b9106f19b4f60",
+ "source_sha256": "547cb237b063a088d1326ba9e19e0fabb93e78e74bdf1a90fe5202060a91aebc",
  "symbols": [
   {
    "global": false,
@@ -5359,8 +5352,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "4977",
-  "isa_check": "56cfa8d3aaf5b9daa40165a556c31b5221a2746861388838d4d5652f82b312a6",
+  "instructions_redecoded": "4972",
+  "isa_check": "e8be30cdcfd47926ad87186fdb6d06d18a5211bb9c6ad5a39f25a33ed645d098",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
