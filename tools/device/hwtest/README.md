@@ -40,7 +40,7 @@ only `boot`.
 | plock | trig + FUNC + TUNE: one octave per detent (read from the note's pitch) up to 5 octaves, more turns stay there and the note plays (no ERR), one down; TRK + FUNC + TUNE an octave, TRK + TUNE a fine step; FUNC + TUNE without a trig moves the Sound word by an octave | all |
 | jump | DIRECT JUMP OFF: stock change at the pattern end; ON: within two steps, same position; up to ten fast picks at the project tempo and at a tap tempo near 210 BPM: last pick wins, no dropped step; a jump to a pattern with another kit and back: XFADE still sounds. B is A01 copied without trigs (A02 is overwritten); the checks use steps 1 to 16 (a longer pattern is silent after 16) | all |
 | voices | VOICES 1 = stock (mono), VOICES 4 chord, Nina stealing with a borrowed track and no click, no stuck notes, PARA 32 notes on the stock machine and on XFADE, a paired note's velocity, ANALOG 0 = stock and 127 detunes | all |
-| notes | note lists on track 2 at VOICES 4: a chord live-recorded on the first step, a softer, shorter bass overdubbed on it on the next pass; playback has all four notes, the bass at its own lower level and ending sooner | all |
+| notes | note lists on track 2 at VOICES 4: a chord live-recorded on the first step, a softer, shorter bass overdubbed on it on the next pass; playback has all four notes, the bass at its own lower level (the sounding times are recorded, not checked) | all |
 | soak | `--soak` minutes of dense playback with chords: HEALTH dsp_max, faults, dropouts, USB audio overflows | all but overflows (device only) |
 
 On the device the audio is the Digitakt's USB audio input (PortAudio through `sounddevice`, as `tools/device/devprobe.py`); on the emulator

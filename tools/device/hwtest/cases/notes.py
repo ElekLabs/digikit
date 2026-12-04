@@ -3,7 +3,9 @@
 - a chord recorded on the pattern's first step, then a bass note overdubbed on the same step on the next pass: playback has all four notes
   (the chord stays);
 - the bass, recorded at velocity 50 against the chord's 100, plays well below the chord's level (its own velocity);
-- the bass, held shorter than the chord, ends before it (its own length).
+- the times the bass and the chord sound are recorded (metrics), not checked: on this rig the bass's tone decays over about a second after
+  its gate (the chord's ends at once), so a half-peak time does not show its length; the per-note length is proven by the device test
+  (runtime/platform/voice-pool/tests/note-list.device.test.ts, PCM per note).
 """
 
 from __future__ import annotations
@@ -17,7 +19,6 @@ TIMEOUT_S = 300
 CHORD = [60, 64, 67]
 BASS = 48
 BASS_RATIO = (0.04, 0.5)  # velocity 50 against 100 on the stock 40 dB curve: about 0.16
-SHORTER_S = 0.2  # held 0.45 s less than the chord, the bass ends at least this much sooner (both have the track's release tail)
 
 
 def hz(f0: float, n: int) -> float:
@@ -25,7 +26,8 @@ def hz(f0: float, n: int) -> float:
 
 
 def sounding(x: Any, f: float) -> tuple[float, float]:
-    """Seconds the tone F stays at or above half its peak (50 ms windows, 5 ms hops), and the peak."""
+    """Seconds the tone F stays at or above half its peak (50 ms windows, 5 ms hops), and the peak. The test sample plays an octave up for its
+    first 0.25 s, so the holds are long enough for its body (F) to sound."""
     y = audio.mono(x)
     win, hop = int(0.05 * audio.RATE), int(0.005 * audio.RATE)
     env = [audio.tone_amp(y[i : i + win], f) for i in range(0, len(y) - win, hop)]
@@ -54,13 +56,13 @@ def run(ctx: Any) -> None:
             s.p.wait(hold_ms)
             for n in notes:
                 s.p.off(1, n)
-            s.p.wait(1200)
+            s.p.wait(600)
             s.stop()
 
-        rec(CHORD, 100, 600)
-        rec([BASS], 50, 150)
-        x = s.play("notes-play", 1000)
-        y = audio.seg(x, 0.0, 0.9)
+        rec(CHORD, 100, 1200)
+        rec([BASS], 50, 400)
+        x = s.play("notes-play", 1800)
+        y = audio.seg(x, 0.0, 1.7)
         present = audio.tones_present(
             y, [hz(f0, n) for n in [BASS, *CHORD]], rel_db=-40
         )
@@ -76,10 +78,6 @@ def run(ctx: Any) -> None:
         ctx.check(
             BASS_RATIO[0] <= ratio <= BASS_RATIO[1],
             f"the bass at velocity 50 plays at {ratio:.3f} of the chord's level",
-        )
-        ctx.check(
-            chord_s - bass_s >= SHORTER_S,
-            f"the bass held shorter sounds {bass_s:.2f} s, the chord {chord_s:.2f} s",
         )
     finally:
         dk.set_voices(2, 1)
