@@ -90,7 +90,7 @@ async function setEntry(rt: Rt, i: number, e: number[]) {
 async function pokeList(rt: Rt, t: number, s: number, elems: number[][]) {
   const pool = await poolBase(rt);
   const old = await list(rt, t, s);
-  const idx = [...old.map((x) => x.i)];
+  const idx = old.map((x) => x.i);
   const more = elems.length - idx.length;
   if (more > 0) idx.push(...(await freeEntries(rt, more)));
   for (let k = 0; k < elems.length; k++) {
@@ -280,13 +280,6 @@ async function trigFunc(rt: Rt, trig: string, key: string) {
   await rt.session.client.inputButton(button(trig), false);
   await rt.ui.wait({ ms: 100, why: 'let go' });
 }
-/** Every list of track 1 is a well-formed chain: owner bytes match, no entry twice, every linked entry marked used. */
-async function lists16(rt: Rt): Promise<Record<number, Entry[]>> {
-  const out: Record<number, Entry[]> = {};
-  for (let s = 0; s < 16; s++) out[s] = await list(rt, 0, s);
-  return out;
-}
-
 test(
   'DT2 1.17 note lists of 16: a held 16-note chord records as one trig and plays as one; the stock NOTn setter, save and load, pattern reload, trig and pattern copy and paste and a cleared trig keep or remove the whole list; a full pool drops the new note',
   async () => {
