@@ -11,9 +11,6 @@ import { answers, IDLE_EXIT_SECONDS, lockRunDir, quitDaemon } from './kept.ts';
 import { coreLibrary, daemonIdentity, devRunsRoot, runDirName } from './request.ts';
 import type { DevIo } from './run.ts';
 
-/** The builds can take minutes (ColdFire C, Rust crates, the SHARC+ assembler): patchkit gets a generous bound. */
-const PATCHKIT_TIMEOUT_MS = 900_000;
-
 const binaryOf = (device: Device): string | undefined => {
   try {
     return daemonBinary(device);
@@ -35,7 +32,7 @@ export function realIo(): DevIo {
     closure: (roots) => closureOf(roots),
     async patchkit(args) {
       try {
-        const { stdout } = await patchkit(args, { timeout: PATCHKIT_TIMEOUT_MS });
+        const { stdout } = await patchkit(args);
         return { stdout };
       } catch (error) {
         const e = error as { stderr?: string; stdout?: string; message?: string };

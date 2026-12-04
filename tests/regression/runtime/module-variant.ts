@@ -48,9 +48,15 @@ export async function packModuleVariant(opts: {
     );
   }
   fs.mkdirSync(path.dirname(opts.out), { recursive: true });
-  await patchkit(
-    ['pack', opts.id, '--device', opts.device, '--manifest', path.join(copy, 'module.toml'), '-o', opts.out],
-    { timeout: 240_000 },
-  );
+  await patchkit([
+    'pack',
+    opts.id,
+    '--device',
+    opts.device,
+    '--manifest',
+    path.join(copy, 'module.toml'),
+    '-o',
+    opts.out,
+  ]);
   return opts.out;
 }
