@@ -1910,6 +1910,7 @@ impl Lower {
         let mr = self.regs[mr_words.clone()].iter().any(|r| r.used);
         let mr_written = self.regs[mr_words].iter().any(|r| r.written);
         let aos = self.regs[PSEUDO_AOS as usize].written;
+        let mus = self.regs[PSEUDO_MUS as usize].written;
         let has_helper = self
             .body
             .iter()
@@ -2024,6 +2025,7 @@ impl Lower {
             mr,
             mr_written,
             aos,
+            mus,
             wins: self.wins,
             flags: self.flags,
             stored,
@@ -2049,6 +2051,8 @@ pub struct Lowered {
     pub mr_written: bool,
     /// The kernel collects overflows in `PSEUDO_AOS`.
     pub aos: bool,
+    /// The kernel collects float multiply underflows in `PSEUDO_MUS`.
+    pub mus: bool,
     pub kernel: Kernel,
     pub regs: Vec<RegInfo>,
     pub reqs: Vec<Req>,
@@ -2078,13 +2082,105 @@ pub fn result_finite(l: &mut Lower, r: Val) {
     l.guard(ok);
 }
 
+/// `result_no_underflow` that lets an underflow run on: returns the result
+/// (a zero of the product's sign when the product underflows) and the 0/1
+/// underflow indicator, MU of this multiply. The device returns +-zero for a
+/// nonzero product whose rounded magnitude is below the smallest normal, sets
+/// MU, and latches MUS (`compute_mult._astatx_mult_float`,
+/// `compute._apply_sticky`); the kernel collects the indicator in
+/// `PSEUDO_MUS` for the glue. SIMD (the Y element has its own MU and STKYY)
+/// keeps the exit.
+///
+/// The hot path costs one test, as the exit it replaces did: a product above
+/// the smallest normal branches over the cold block (a zero operand, checked
+/// next as the exit's second operand was, joins it too). The cold block (a
+/// product at or below the smallest normal) leaves the kernel for exactly the
+/// smallest normal (the host rounds the band [2^-126 - 2^-150, 2^-126 -
+/// 2^-151) up to it, the device flushes that band, and the result does not say
+/// which one it was); below it, it writes the signed zero, MU and the sticky
+/// indicator. The caller orders this after the instruction's other guards:
+/// the cold block assigns state.
+#[track_caller]
+pub fn result_underflow(l: &mut Lower, x: Val, y: Val, m: Val) -> (Val, Option<Val>) {
+    if l.mode1_cur & (1 << 21) != 0 || l.pe_off != 0 {
+        result_no_underflow(l, x, y, m);
+        return (m, None);
+    }
+    let abs = l.un(Un::FAbs, m);
+    let inf = l.cf(0x7f80_0000);
+    let min = l.cf(0x0080_0000);
+    let zero = l.cf(0);
+    let fin = l.bin(Bin::FLt, abs, inf);
+    l.guard(fin);
+    let big = l.bin(Bin::FLt, min, abs);
+    // An instruction whose condition fails does not run its cold block.
+    let big = l.weaken(big);
+    let (rv, muv) = (Var(l.vars.len() as u32), Var(l.vars.len() as u32 + 1));
+    l.vars.push(Ty::F32);
+    l.vars.push(Ty::I32);
+    let zero_i = l.ci(0);
+    l.body.push(Inst::Set(rv, m));
+    l.body.push(Inst::Set(muv, zero_i));
+    let (under, join) = (l.new_label(), l.new_label());
+    l.body.push(Inst::BrIf {
+        c: big,
+        target: join,
+    });
+    // A zero operand makes a zero product that is not an underflow.
+    let xz = l.bin(Bin::FEq, x, zero);
+    let yz = l.bin(Bin::FEq, y, zero);
+    let either = l.bin(Bin::Or, xz, yz);
+    l.body.push(Inst::BrIf {
+        c: either,
+        target: join,
+    });
+    // Cold: at the smallest normal exactly the interpreter decides.
+    let at_min = l.bin(Bin::FEq, abs, min);
+    let not_min = l.bin(Bin::Eq, at_min, zero_i);
+    l.body.push(Inst::BrIf {
+        c: not_min,
+        target: under,
+    });
+    let exit = l.exit_for_insn();
+    let k = l.site_k_guard(std::panic::Location::caller());
+    l.body.push(Inst::Leave { k, exit });
+    l.body.push(Inst::Label(under));
+    // The bit views are emitted directly: `to_i` and `to_f` remember theirs,
+    // and a view defined in this block does not dominate the join.
+    let xb = l.emit(Ty::I32, Op::Un(Un::FToBits, x));
+    let yb = l.emit(Ty::I32, Op::Un(Un::FToBits, y));
+    let sx = l.bin(Bin::Xor, xb, yb);
+    let sm = l.ci(0x8000_0000);
+    let sgn = l.bin(Bin::And, sx, sm);
+    let zf = l.emit(Ty::F32, Op::Un(Un::BitsToF, sgn));
+    l.body.push(Inst::Set(rv, zf));
+    let one = l.ci(1);
+    l.body.push(Inst::Set(muv, one));
+    let mus = l.reg_var(PSEUDO_MUS as usize);
+    l.body.push(Inst::Set(mus, one));
+    let reg = &mut l.regs[PSEUDO_MUS as usize];
+    reg.used = true;
+    reg.written = true;
+    l.body.push(Inst::Label(join));
+    let r = l.emit(Ty::F32, Op::GetVar(rv));
+    let mu = l.emit(Ty::I32, Op::GetVar(muv));
+    if l.cond.is_none() {
+        l.ftz_ok.insert(r);
+    }
+    (r, Some(mu))
+}
+
 /// The f32 result M of the multiply X * Y must be a finite normal number, or
 /// zero because an operand is zero. A product below the smallest normal
 /// (a denormal, or a zero made by underflow) is returned as a zero by the
 /// device and sets MU and the sticky MUS, which the kernel does not do, so
 /// it leaves (the interpreter runs `floats._float_multiply`). The operands
 /// are normal or zero (`guard_not_denormal`), so a zero result with a
-/// nonzero operand is an underflow.
+/// nonzero operand is an underflow. A result of exactly the smallest normal
+/// also leaves: the host rounds a product in the band [2^-126 - 2^-150,
+/// 2^-126 - 2^-151) up to it, while the device (post-rounding test with an
+/// unbounded exponent, `floats._F32_FLUSH_BELOW`) flushes that band, and the
+/// result does not say which one it was.
 pub fn result_no_underflow(l: &mut Lower, x: Val, y: Val, m: Val) {
     let abs = l.un(Un::FAbs, m);
     let inf = l.cf(0x7f80_0000);
@@ -2092,7 +2188,7 @@ pub fn result_no_underflow(l: &mut Lower, x: Val, y: Val, m: Val) {
     let zero = l.cf(0);
     let fin = l.bin(Bin::FLt, abs, inf);
     l.guard(fin);
-    let big = l.bin(Bin::FGe, abs, min);
+    let big = l.bin(Bin::FLt, min, abs);
     let xz = l.bin(Bin::FEq, x, zero);
     let yz = l.bin(Bin::FEq, y, zero);
     let either = l.bin(Bin::Or, xz, yz);
