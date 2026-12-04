@@ -49,7 +49,7 @@ Ratios are B/A of host insns; below 1 is better.
 | Lean core replay | plain registers, flat memory, Cranelift regions, exact replay of a recorded 100-period window (66.7M insns, 2213 events, 0.0667 audio s) | own cost 1.00x the PGO engine after fixes; speculative float no gain | `spike/sharc-lean` (6f93689d0, 3f0a48b77) |
 | Module translator tier | T1 translator instead of interpreter; T2 also instead of fast tier | T1 1.003 on B, T2 1.066; stop rule met (below) | `spike/sharc-module-tier` (c73ae46e4, 62b8987d6) |
 | Verification rescans after decode-generation bumps | exact per-page decode bitmap | **Fixed, merged** (#966, bd8dd809a): Pluck x4 0.873, Pluck+Ascend 0.876, DN2 stock 0.968, DT2 stock 0.9997 (spike figures above were 0.890 / 0.896 / 1.010) | #966 |
-| TB-303 interpreter cliff (underflow) | exact underflow on a cold path, FZ-scoped native float | **Fixed, queued** (#971): TB-303 x4 0.477; totals vs main DN2 0.992, DT2 0.978, Pluck x4 0.984 | #971 |
+| TB-303 interpreter cliff (underflow) | exact underflow on a cold path, FZ-scoped native float | **Fixed, merged** (#971, b37d13e7e): TB-303 x4 0.477; totals vs main DN2 0.992, DT2 0.978, Pluck x4 0.984 | #971 |
 | Skip `block_plan` when the answer is known to be none | spike only | B 1.000, E 0.973 | `spike/sharc-dispatch` (a8d626850) |
 
 ## Line-level AOT attribution
@@ -189,7 +189,7 @@ rescanned. With an exact per-page decode bitmap:
 | DN2 stock | 0.968 |
 | DT2 stock | 0.9997 |
 
-### TB-303 cause: float underflow (PR #971, queued)
+### TB-303 cause: float underflow (PR #971, merged b37d13e7e)
 
 Its fast regions 0xb8e505 (also 0xb8e50b, 0xb8e4eb, 0xb8e4ff) exited at the
 first instruction every call. `_tb_ramp` multiplies tiny floats (about 2^-121
@@ -269,8 +269,8 @@ Local spike branches (not pushed): `spike/sharc-dead-flags`,
 `spike/sharc-lean`, `perf/sharc-narrow-barring`,
 `spike/sharc-module-workload`, `spike/sharc-module-tier`,
 `spike/sharc-decode-watch`, `spike/sharc-module-overheads`,
-`spike/sharc-dispatch` (a8d626850). Merged: #966 (decode watch). Queued: #971
-(underflow and native float).
+`spike/sharc-dispatch` (a8d626850). Merged: #966 (decode watch), #971 (b37d13e7e;
+underflow and native float).
 
 Run outputs sit under the ignored `out/` of the lanes `sharc-ceiling`,
 `sharc-lean`, `sharc-modwork` and `sharc-modtier`; lane pruning deletes them.
