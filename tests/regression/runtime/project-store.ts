@@ -1,6 +1,6 @@
 import { type DkSession } from '@digi/dk-session';
 import { READ_MAX } from '@digi/dk-session/gen_proto';
-import { ProtocolRun } from './project-log.ts';
+import { type ProtocolRun } from './project-log.ts';
 
 /** The FNV-1a (32 bits) of a module id, the `id_hash` of PROJECT_MODULE (`name_hash` of the SDK). */
 export function idHash(id: string): number {
