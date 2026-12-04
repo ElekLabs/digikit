@@ -481,3 +481,70 @@ test(
   },
   600_000,
 );
+
+test(
+  'DT2 1.17 note lists at run time: a bass held across later steps clears the 6-note trig it passes (stock); notes with their own length end at STOP; a pasted list keeps its order after save and load',
+  async () => {
+    const rt = await vr.loadSines('runtime-checks');
+    await vr.setVoices(rt, 0, 8);
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    await rt.ui.tap('TRIG 7', { until: { ms: 30, why: 'a trig on step 6' } });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    const six = [
+      [60, 100, 0x7f, 0],
+      [0x44, 90, 0x7f, 0],
+      [0x47, 80, 30, 0],
+      [0x4c, 70, 0x7f, 0],
+      [0x50, 60, 10, 0],
+      [0x53, 50, 0x7f, 0],
+    ];
+    await pokeList(rt, 0, 6, six);
+    const report: Record<string, unknown> = {};
+    // 1. a bass recorded on step 2 and held over steps 3 to 7: what the passed steps keep
+    await recordPass(rt, [{ at: STEP2_MS, notes: [36], vel: 80, hold: 5 * STEP_MS }]);
+    const after = await list(rt, 0, 6);
+    report.passed = { step6: after, step2: await list(rt, 0, 2) };
+    console.log(`NLRT passed ${JSON.stringify(report.passed)}`);
+    // stock live recording clears the trigs a held note passes (0x40059ac0 from the sequencer), on a pool track too: the 6-note trig is gone
+    expect(notesOf(after), `the held bass cleared the trig of step 6 (stock): ${JSON.stringify(after)}`).toEqual([]);
+    expect(after.length, 'its list cut to four').toBeLessThanOrEqual(4);
+    // 2. play the 6-note trig (lengths INF on four notes) and STOP: every gate closes
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    await rt.ui.tap('TRIG 7', { until: { ms: 30, why: 'the trig on step 6 again' } });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    await pokeList(rt, 0, 6, six);
+    await rt.ui.tap('PLAY', { until: { ms: 1200, why: 'step 6 plays' } });
+    const playing = (await vr.pool(rt)).gate.filter((g) => g).length;
+    await rt.ui.tap('STOP', { until: { ms: 300, why: 'stopped' } });
+    await rt.ui.wait({ ms: 200, why: 'the releases' });
+    const gates = (await vr.pool(rt)).gate;
+    report.stop = { playing, gates };
+    expect(playing, 'the notes of INF length are held while playing').toBeGreaterThanOrEqual(4);
+    expect(gates.filter((g) => g).length, `STOP releases every note, INF lengths too: ${JSON.stringify(gates)}`).toBe(0);
+    // 3. copy step 6 (hold, FUNC + RECORD), paste on step 10 (FUNC + STOP), save and load: the pasted list in its order
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    for (const [trig, key] of [
+      ['TRIG 7', 'RECORD'],
+      ['TRIG 11', 'STOP'],
+    ] as const) {
+      await rt.session.client.inputButton(button(trig), true);
+      await rt.ui.wait({ ms: 60, why: 'the trig is held' });
+      await rt.ui.tap(key, { until: { ms: 150, why: 'the command' }, held: 'FUNC' });
+      await rt.session.client.inputButton(button(trig), false);
+      await rt.ui.wait({ ms: 100, why: 'let go' });
+    }
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    const pasted = (await list(rt, 0, 10)).map((e) => [e.note, e.vel, e.len, e.micro]);
+    await savePanelProject(rt);
+    await loadPanelProject(rt);
+    const back = (await list(rt, 0, 10)).map((e) => [e.note, e.vel, e.len, e.micro]);
+    report.paste = { pasted, back };
+    console.log(`NLRT ${JSON.stringify(report)}`);
+    expect(pasted, 'the pasted list').toEqual(six);
+    expect(back, 'the same order after save and load').toEqual(six);
+    record(kit.artifacts, 'note-list-runtime', report);
+    await vr.setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('runtime checks');
+  },
+  900_000,
+);

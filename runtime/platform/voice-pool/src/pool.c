@@ -535,15 +535,16 @@ static void start(voice *v, uint32_t track, int8_t note, uint32_t pn, uint16_t v
     v->vv = (uint8_t)vp_analog_assign(track, vv_held(track, v));
 }
 
-/* Bits of `mask` (one per track) moved to the slots of each track's latest note-on; with `gate`, not to a trig's further notes (they end at their own
-   length). */
+/* Bits of `mask` (one per track) moved to the slots of each track's latest note-on; with `gate`, not to a trig's further notes that still count
+   their own length (they end at it); one without a length (INF) ends with the track's gate, as NOT1 does (a STOP). */
 static uint16_t remap(uint16_t mask, int gate)
 {
     uint16_t out = 0;
     if (!mask)
         return 0;
     for (uint32_t k = 0; k < 16; k++)
-        if (g_v[k].cur && !g_v[k].pend && !(gate && g_v[k].own) && (mask >> g_v[k].owner & 1))
+        if (g_v[k].cur && !g_v[k].pend && !(gate && g_v[k].own && g_v[k].acd > 0) &&
+            (mask >> g_v[k].owner & 1))
             out |= (uint16_t)(1u << k);
     return out;
 }
@@ -762,7 +763,8 @@ void vp_frame(void)
        that kills the sound) releases every slot. */
     uint16_t rm = R == 0xffff ? 0xffff : remap(R, 1);
     for (uint32_t k = 0; k < 16; k++)
-        if (g_v[k].pend && g_v[k].cur && (R == 0xffff || !g_v[k].own) && (R >> g_v[k].owner & 1))
+        if (g_v[k].pend && g_v[k].cur && (R == 0xffff || !g_v[k].own || g_v[k].n_acd <= 0) &&
+            (R >> g_v[k].owner & 1))
             g_v[k].prel = 1;
     rel |= rm;
     rel2 |= R == 0xffff ? 0xffff : remap2(R);
