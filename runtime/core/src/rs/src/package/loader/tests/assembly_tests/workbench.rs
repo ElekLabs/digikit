@@ -163,7 +163,12 @@ fn loaded_settings_fixture_publishes_its_packed_workbench_descriptor() {
             assert_eq!(read_volatile(addr_of!(DKRT_UPLOAD_LAST)), OK);
             assert_eq!(slice::from_raw_parts(body, SCHEMA.len()), SCHEMA);
 
-            assert_eq!(loader.unload_body(0), OK, "{}: unload settings-a", dev.name);
+            assert_eq!(
+                loader.release_record(0),
+                OK,
+                "{}: unload settings-a",
+                dev.name
+            );
             crate::hooks::command_run(
                 CMD_MODULE_UI,
                 3,
@@ -266,7 +271,12 @@ fn the_packed_typed_settings_accept_a_valid_write_refuse_an_invalid_one_and_flag
                 "{}: stored mode 7",
                 dev.name
             );
-            assert_eq!(loader.unload_body(0), OK, "{}: unload settings-a", dev.name);
+            assert_eq!(
+                loader.release_record(0),
+                OK,
+                "{}: unload settings-a",
+                dev.name
+            );
         }
     }
 }
@@ -332,7 +342,12 @@ fn the_packed_settings_fixture_registers_its_query_table_in_init() {
                 "{}: no method 2",
                 dev.name
             );
-            assert_eq!(loader.unload_body(0), OK, "{}: unload settings-a", dev.name);
+            assert_eq!(
+                loader.release_record(0),
+                OK,
+                "{}: unload settings-a",
+                dev.name
+            );
         }
     }
 }

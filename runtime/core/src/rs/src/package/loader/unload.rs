@@ -1,4 +1,4 @@
-//! The take-down of a record: hooks, ticks, services and the block (`Loader::unload_body`).
+//! The take-down of a record: hooks and ticks (`uninstall_cf`, `stop_tick_once`, `quiesce_service`) and the registrations and jobs that `release_record` drops.
 use super::*;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
@@ -49,69 +49,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         crate::package::entry::stop_tick(rec);
         self.provs[rec - PROVIDER_BASE].query_v1 = 0;
     }
-
-    /// The rest of the take-down of record `rec`, after a service's `quiesce_service`.
-    pub(super) unsafe fn unload_body(&mut self, rec: usize) -> i32 {
-        let module = rec < PROVIDER_BASE;
-        // the listing client and the I/O jobs of a module or a service file go before its code does; a queued job's `done` must not point into freed code
-        if !retire_jobs(rec) {
-            return E_BUSY;
-        }
-        if module {
-            // an intro of this module that has not run `done` yet: `done` must not point into freed code
-            crate::package::resident::intro::discard(rec);
-            // the record's next module has opened no settings
-            crate::package::settings_reload::note_unloaded(rec);
-        }
-        let m: &mut Module = records::module(rec);
-        if module {
-            // 1. clear the tick (one aligned store) so no new call starts; the UI task, where it runs, is this task. The address is kept for a reload that gives up.
-            self.stop_tick_once(rec);
-        }
-        // DSP rows must be invalidated before fini can mutate/release module state.
-        if !dsp::quiesce(rec) {
-            return E_BUSY;
-        }
-        let processor = self.retire_processor(rec);
-        if processor != OK {
-            return processor;
-        }
-        crate::package::module_ui::withdraw(rec);
-        // 2. fini, 3. free
-        if m.fini != 0 && self.torn[rec] & TORN_FINI == 0 {
-            // from here the old code is gone for good: a reload cannot give the tick back
-            self.torn[rec] |= TORN_FINI;
-            let ctx = crate::package::entry::ctx_ptr(rec);
-            self.m.enter_fini(rec, m.fini, ctx);
-        }
-        drop_registrations(rec, m.base, m.size);
-        // the unload observers end what they hold for the module (`dkrt_unload_observer_add`): the code and memory are still there, but nothing may call into the module
-        crate::package::resident::api::notify_unload(rec, m.base, m.size);
-        // the machine row first, then the DSP voice rows, then the range in the DSP area
-        if self.torn[rec] & TORN_UNDO == 0 {
-            self.torn[rec] |= TORN_UNDO;
-            (RoleSteps::<P, M, R>::of(self.roles[rec] as u32).undo)(self, rec);
-            self.r.remove(rec);
-        }
-        if module {
-            self.reg_block[rec] = (core::ptr::null(), 0);
-            let committed = crate::package::collect::release(rec);
-            if committed != 0 {
-                self.m.free(DevAddr::new(committed));
-            }
-        }
-        dsp::release_range(rec);
-        self.m.free(DevAddr::new(m.base));
-        m.used = 0;
-        records::set_menu(rec, 0);
-        crate::package::entry::unbind(rec);
-        self.torn[rec] = 0;
-        if module {
-            let b = crate::package::resident::boot::info();
-            b.unloads = b.unloads.wrapping_add(1);
-        }
-        OK
-    }
 }
 
 /// The jobs of record `rec` that run code of its file: the listing client, the worker jobs (`dk_job_post`) and the I/O jobs and file writer. False while one still runs (it is
@@ -126,7 +63,7 @@ pub(super) unsafe fn retire_jobs(rec: usize) -> bool {
 }
 
 /// What the code of record `rec` (range `[base, base + size)`) registered in the resident tables, undone: its sinks, SysEx commands, `core/dsp-link` tick callback, poll
-/// functions and unload observers. Nothing may point into the range afterwards. Idempotent; `unload_body` runs it after `fini` and `fail` after a refused load.
+/// functions and unload observers. Nothing may point into the range afterwards. Idempotent; `release_record` runs it after `fini` and `fail` after a refused load.
 pub(super) unsafe fn drop_registrations(rec: usize, base: u32, size: u32) {
     // a sink it set is released with it, with or without a `fini`; nothing may point into its range
     crate::package::resident::dlog::release_sinks(rec);

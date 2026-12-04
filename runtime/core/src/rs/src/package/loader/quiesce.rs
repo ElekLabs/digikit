@@ -22,7 +22,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     ///
     /// The channel sinks (`dlog::CHAN`) are cleared and an abort does not set them again: a module that owned one (the debug module's log sink) loses it until the
     /// next boot. The legacy single sink and tick words of `dlog` (`SINK`, `TICK`) are not touched here: they point into the module's code, which stays mapped until
-    /// `unload_body` frees it, and `dlog::sink_drop` clears them (masked) before that free, so a task that calls them in between runs code that is still there.
+    /// `release_record` frees it, and `dlog::sink_drop` clears them (masked) before that free, so a task that calls them in between runs code that is still there.
     pub unsafe fn reload_quiesce(&mut self, rec: usize) -> i32 {
         if rec >= records::REC_MAX || records::module(rec).used == 0 {
             return E_NOT_FOUND;

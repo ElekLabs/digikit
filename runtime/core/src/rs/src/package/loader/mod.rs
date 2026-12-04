@@ -93,6 +93,7 @@ mod registry;
 pub(crate) mod role;
 #[cfg(test)]
 pub(crate) mod tests;
+mod release;
 mod unload;
 use check::{Checked, Placed};
 use dkrt_abi::image::{self, in_file};
@@ -239,7 +240,7 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     /// The selection index of each module record (`u8::MAX`: none): the late teardown of a service names the dependents' states by it.
     /// Stored as the index plus 1, so that 0 (none) is the zero fill of the static: a non-zero initial value would put the whole loader in `.data` (read it with `sel_of`).
     sel_of_rec: [u8; REC_CEIL],
-    /// The steps of a teardown that ran for each record (`TORN_*`): a second `unload_body` after `E_BUSY` skips them, so `fini` and the role's undo run once.
+    /// The steps of a teardown that ran for each record (`TORN_*`): a second `release_record` after `E_BUSY` skips them, so `fini` and the role's undo run once.
     torn: [u8; records::REC_MAX],
     /// The operation (a boot or the live job) the lifecycle events belong to (`Rt` enters and leaves it; the installer gate reads it).
     ops: op_clock::OpClock,
