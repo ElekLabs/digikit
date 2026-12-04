@@ -196,7 +196,12 @@ impl Parking {
 }
 
 /// Whether the machine row of type `t` reads MISSING: hidden from the list, `own_dsp` 1 (the words of the machine row, read through the table that owns it).
-unsafe fn reads_missing<C: CoreApi>(core: &C, reg: &RegState, inf: *const u32, t: u32) -> bool {
+pub(crate) unsafe fn reads_missing<C: CoreApi>(
+    core: &C,
+    reg: &RegState,
+    inf: *const u32,
+    t: u32,
+) -> bool {
     reg.types.word(core, t, iw(inf, w::O_NAME) as usize / 4) == iw(inf, w::EMPTY)
         && reg.types.word(core, t, iw(inf, w::O_OWN) as usize / 4) == 1
 }

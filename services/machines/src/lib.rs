@@ -7,7 +7,7 @@
 //! registry, the numbers, the voice rows and the guard are tables the service keeps by name (README.md). The runtime's hooks (`dkrt_page_key`, `dkrt_page_turn`) are thin wrappers in `handlers.rs`.
 //! Layout (README.md): `machines` (the owner `Machines` with `Provider`, `Ticker` and `Describe`, and the state the old statics held), `records` (the `Records` part and the free
 //! `validate`), `dsp/` (the `DspPart` and the voice rows' loader steps), `apply` (`attach` and the per-record `apply`: the rows of a module), `check/` (the load check),
-//! `unload` and `parking` (give rows back; absent numbers), `registry` (the registry state), `slots/` (the click state; host tests in `slots/tests.rs`), `build/` (the builder
+//! `carry` (the bytes a reload hands to the next copy), `unload` and `parking` (give rows back; absent numbers), `registry` (the registry state), `slots/` (the click state; host tests in `slots/tests.rs`), `build/` (the builder
 //! calls and their commit), `assign` (sticky type numbers), `guard` (the machine guard's diagnostics), `modules` (the MODULES reply), `validate` (the record rules), `rows` (the
 //! voice rows), `info` (the image table), `device_profile` (the device's profile), `click_ids` (the click id of encoder A for each device, generated), `mode_keys` (the keys that refuse a write), `list` (the machine list and rank tables), `selection_view` (the machine selection view), `pagerows` (the free page rows at the start), `native_page/` (the native page record, its checks, the page logic and the page table the owner holds), `paramapi`. Tests that cross the
 //! crate are in `tests/`.
@@ -18,6 +18,7 @@ extern crate std;
 pub mod apply;
 pub mod assign;
 pub mod build;
+pub mod carry;
 pub mod check;
 mod click_ids;
 pub mod device_profile;

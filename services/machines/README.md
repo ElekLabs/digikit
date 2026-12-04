@@ -25,6 +25,8 @@ tests/            host tests over `FakeCore`: `state.rs` (the owner), `records.r
                   shared suite on both profiles through `provider_contract`, and the placeholder and parking cases over its `Lifecycle`)
 ```
 
+State carry (`carry.rs`, `machines/carry.rs`): over a reload the owner exports the sticky map and the machine rows that read MISSING (version 1); the next copy takes the map for its first plan of numbers and holds those rows again in `import`. Bytes that do not parse change nothing.
+
 State: the owner holds the collection of the builder calls, the click state, the parking passes, the state between `attach` and the per-record `apply`, and the registry state
 (`RegState`: the handle of the parameter table (`params`: who leases each parameter row is the table's fact), the owners of the page rows, and the strings that the firmware's registry rows point at; they are valid while the service is loaded, which is as long as the owner
 lives). Four tables stay named statics of the crate (D7 of the RC3 briefs), each with its reader:
