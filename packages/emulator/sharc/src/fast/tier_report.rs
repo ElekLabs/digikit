@@ -65,9 +65,18 @@ pub fn cov_run_line(r: &RootReport) -> String {
     let exits: Vec<String> = r
         .exits
         .iter()
-        .map(|e| format!("{:#x}:{}:{}:{}:{}", e.pc, e.kind, e.count, e.insns, e.gap_insns))
+        .map(|e| {
+            format!(
+                "{:#x}:{}:{}:{}:{}",
+                e.pc, e.kind, e.count, e.insns, e.gap_insns
+            )
+        })
         .collect();
-    let why: Vec<String> = r.decline_reasons.iter().map(|(w, n)| format!("{n}x {w}")).collect();
+    let why: Vec<String> = r
+        .decline_reasons
+        .iter()
+        .map(|(w, n)| format!("{n}x {w}"))
+        .collect();
     let mut declined = [0u64; DECLINE_KINDS.len()];
     for d in &r.declined {
         if let Some(i) = DECLINE_KINDS.iter().position(|k| *k == d.kind) {

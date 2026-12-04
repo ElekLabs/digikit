@@ -590,7 +590,12 @@ mod tests {
             fields: [("n".to_string(), serde_json::json!(n))].into(),
         };
         let mut p = profile(vec![]);
-        p.annotations = vec![ann("b.s", 9, 1), ann("a.s", 5, 2), ann("a.s", 3, 3), ann("a.s", 4, 4)];
+        p.annotations = vec![
+            ann("b.s", 9, 1),
+            ann("a.s", 5, 2),
+            ann("a.s", 3, 3),
+            ann("a.s", 4, 4),
+        ];
         let r = build(&p, &maps(), &LoadTable::default(), 2).unwrap();
         let names: Vec<_> = r.annotations.iter().map(|a| a.series.as_str()).collect();
         assert_eq!(names, ["a.s", "b.s"]);
