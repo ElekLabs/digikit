@@ -3,6 +3,7 @@
 - trig + FUNC + TUNE (grid recording, TRIG 1 held): every detent moves the lock one octave (the note's pitch doubles), up to 5 octaves,
   where further events keep it (no ERR: the note still plays there); down again one octave per detent;
 - TRK + FUNC + TUNE (no lock on the trig): one octave; TRK + TUNE without FUNC: a fine step, not an octave;
+- the same trig lock at VOICES 4 (a pool track of core/voice-pool);
 - FUNC + TUNE without a trig (the stock path): the Sound word moves by an octave (PARAM_CHANGE).
 
 One detent: the firmware's FUNC lead-in (one count, 600 ms), then 4-count events 150 ms apart until the TUNE widget changes (the firmware's
@@ -154,6 +155,13 @@ def run(ctx: Any) -> None:
         f"past the end the note plays {k} octaves up, expected {TOP // 12}",
     )
     k = step(ctx, ["TRIG 1", "FUNC"], -1, True, base, k - 1, "lock down")
+    # the same lock on a pool track (VOICES 4: core/voice-pool's note-list guards act there): one octave up and down again
+    ctx.dk.set_voices(1, 4)
+    try:
+        k = step(ctx, ["TRIG 1", "FUNC"], 1, True, base, k + 1, "pool lock up")
+        k = step(ctx, ["TRIG 1", "FUNC"], -1, True, base, k - 1, "pool lock down")
+    finally:
+        ctx.dk.set_voices(1, 1)
     # FUNC + TUNE without a trig: the Sound word moves by an octave (or snaps onto one)
     p.watch()
     p.key("FUNC", True)

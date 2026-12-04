@@ -6,7 +6,7 @@
   writes the device's HEALTH, guard counters, settings and screen next to its WAV.
 - crossfade: a held note in FWD.L over a short loop with XFD 64: no sample step above CLICK_MAX times the tone's own (the wraps are faded),
   also while STRT and LEN turn under the playhead (the change applies at the loop point).
-- SPEED p-lock: a lock of SPEED on the trig makes the loop repeat faster at the same pitch.
+- SPEED p-lock: a lock of SPEED on the trig makes the loop repeat faster at the same pitch; again at VOICES 4 (a pool track).
 - playhead: on SRC page 2 a playing note draws a narrow column over the waveform that moves and goes away after the note.
 - SAMP (knob D, the stock SAMP): the same keys on XFADE and on the stock machine of track 2 draw the same sample list and select the same
   slot, and both tracks then play the same sample.
@@ -166,14 +166,14 @@ def loop_period(y: Any) -> float:
     return (15 + int(np.argmax(ac))) * f / audio.RATE
 
 
-def speed_lock(ctx: Any) -> None:
+def speed_lock(ctx: Any, key: str = "speed_lock") -> None:
     s, p = ctx.s, ctx.p
     s.src_page(1)
     p.knob("B", PLAY["FWD.L"])
     p.knob("C", 0)
     p.knob("E", 0)
     p.knob("F", 24 * 256)  # the loop holds the head and some body: about 0.56 s
-    base = s.play("speed-base", 2600, 2)
+    base = s.play(f"{key}-base", 2600, 2)
     p.tap("RECORD", after_ms=200)
     p.key("TRIG 1", True)
     p.wait(400)  # held long enough to edit the trig's locks
@@ -186,11 +186,11 @@ def speed_lock(ctx: Any) -> None:
     p.wait(100)
     p.key("TRIG 1", False)
     p.tap("RECORD", after_ms=200)
-    locked = s.play("speed-lock", 2600, 2)
+    locked = s.play(f"{key}-lock", 2600, 2)
     a, b = loop_period(audio.mono(base)), loop_period(audio.mono(locked))
     ratio = b / a if a == a and b == b else float("nan")
     fb = audio.pitch(audio.seg(locked, 0.5, 2.4), 150, 300)
-    ctx.metrics["speed_lock"] = {
+    ctx.metrics[key] = {
         "period": round(a, 3),
         "locked": round(b, 3),
         "ratio": round(ratio, 3),
@@ -198,11 +198,11 @@ def speed_lock(ctx: Any) -> None:
     }
     ctx.check(
         abs(ratio - 1) >= SPEED_CHANGE_MIN,
-        f"SPEED p-lock: the loop period did not change (ratio {ratio:.2f})",
+        f"{key}: SPEED p-lock: the loop period did not change (ratio {ratio:.2f})",
     )
     ctx.check(
         abs(audio.cents(fb, 220)) < PITCH_TOL_CENTS,
-        f"SPEED p-lock changed the pitch: {fb:.0f} Hz",
+        f"{key}: SPEED p-lock changed the pitch: {fb:.0f} Hz",
     )
 
 
@@ -319,3 +319,13 @@ def run(ctx: Any) -> None:
     for part in (transport, crossfade, speed_lock, playhead, samp_list):
         if not ctx.args.part or part.__name__ in ctx.args.part:
             part(ctx)
+    if not ctx.args.part or "speed_lock" in ctx.args.part:
+        # the same lock on a pool track (VOICES 4: core/voice-pool's note-list guards act there), on a fresh trig
+        s.reset_pattern(1)
+        s.track(1)
+        s.trigs([1])
+        ctx.dk.set_voices(1, 4)
+        try:
+            speed_lock(ctx, "speed_lock_pool")
+        finally:
+            ctx.dk.set_voices(1, 1)
