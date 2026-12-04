@@ -57,6 +57,30 @@ Use only `nx release version` for this workflow; combined release and publishing
 or part of these commands. Generated SDK sources and core objects still need their normal
 generation/build checks before release verification.
 
+## Changelogs and tags
+
+Changelogs come from the Conventional Commits since the last tag of the project or group ([commits](COMMITS.md)).
+The flow:
+
+One PR carries the version bump, the changelogs and the tags:
+
+1. Branch from `main`, for example `release/<what>`.
+2. `pnpm nx:pilot release version <bump> --projects=ID` (or `--groups=runtime|services`). Review the diff:
+   `module.toml` / `sdk.toml` versions and, for services, `surface.toml`.
+3. `pnpm nx:pilot release changelog <version> --projects=ID` (same selection; the command needs the explicit
+   version). The first release of a project has no tag: add `--first-release`, or `--from <ref>`.
+   It writes the `CHANGELOG.md` files and creates the release tags on the branch's HEAD
+   (`{projectName}@{version}`, `runtime@{version}`).
+4. Commit everything as `chore(release): <projects and versions>`, push the branch and the tags
+   (`git push --follow-tags`, or push the tags explicitly), and open the PR.
+5. Merge the PR with a merge commit: the tagged commit stays in `main`'s history, so the next changelog
+   starts after it.
+6. If the PR changes before merge, move the tags to the new HEAD: `git tag -d <tag>`,
+   `git push --delete origin <tag>`, then `git tag <tag>` by hand and push it.
+
+Changelogs land at the repo root (runtime and SDK), in `services/<service>/dks/CHANGELOG.md`, and in each
+shipped module's folder.
+
 ## Compatibility follow-up
 
 The planned public runtime requirement is `>=0.5.4 <0.6.0`. Declaring ranges and changing module-loading

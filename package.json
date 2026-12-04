@@ -19,6 +19,8 @@
     "verify:host": "oxlint && pnpm fmt:check && pnpm test:host && pnpm -r run typecheck"
   },
   "devDependencies": {
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1",
     "@nx/devkit": "24.0.3",
     "@vitest/coverage-v8": "5.1.0",
     "eslint-plugin-solid": "0.18.1",

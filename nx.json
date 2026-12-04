@@ -27,6 +27,7 @@
         "projects": ["core/runtime"],
         "projectsRelationship": "fixed",
         "releaseTag": { "pattern": "runtime@{version}" },
+        "changelog": { "file": "{workspaceRoot}/CHANGELOG.md" },
         "version": {
           "manifestRootsToUpdate": ["sdk"],
           "versionActionsOptions": {
@@ -47,8 +48,20 @@
     },
     "changelog": {
       "workspaceChangelog": false,
-      "projectChangelogs": false,
-      "git": { "commit": false, "stageChanges": false, "tag": false, "push": false }
+      "projectChangelogs": {
+        "file": "{projectRoot}/CHANGELOG.md",
+        "renderOptions": { "authors": false, "commitReferences": true, "versionTitleDate": true }
+      },
+      "git": { "commit": false, "stageChanges": false, "tag": true, "push": false }
+    },
+    "conventionalCommits": {
+      "types": {
+        "feat": { "semverBump": "minor", "changelog": { "title": "Features" } },
+        "fix": { "semverBump": "patch", "changelog": { "title": "Fixes" } },
+        "perf": { "semverBump": "patch", "changelog": { "title": "Performance" } },
+        "refactor": { "semverBump": "none", "changelog": false },
+        "docs": { "semverBump": "none", "changelog": false }
+      }
     }
   },
   "namedInputs": {

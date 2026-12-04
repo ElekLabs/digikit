@@ -7,8 +7,9 @@
 run = [
   "uv sync",
   "pnpm install --frozen-lockfile",
+  "git config core.hooksPath .githooks",
 ]
-description = "Install the Python and web dependencies"
+description = "Install the Python and web dependencies and the commit-msg hook"
 
 # --- desktop emulator ---
 
