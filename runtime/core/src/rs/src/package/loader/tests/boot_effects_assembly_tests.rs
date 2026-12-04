@@ -31,7 +31,7 @@ const NOT_SEEN: [&str; 5] = [
     "# the boot's `result` line is the number of modules loaded (`boot info loaded`): the boot has no result code of its own, each module's code is in its `module` line",
 ];
 
-const ENTRY_DEMO: Fixture = Fixture {
+pub(super) const ENTRY_DEMO: Fixture = Fixture {
     leaf: "entry-demo",
     nx: "test/entry-demo",
 };

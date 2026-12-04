@@ -940,7 +940,7 @@ pub(super) const SINE: Fixture = Fixture {
     leaf: "sine",
     nx: "test/sine",
 };
-const DYN_DN2: Fixture = Fixture {
+pub(super) const DYN_MACHINE: Fixture = Fixture {
     leaf: "dyn-dn2",
     nx: "test/dyn-dn2",
 };
@@ -1568,7 +1568,7 @@ fn a_machine_loads_with_the_machines_service_file() {
         let _ = clean_state();
         if dev.name == "dn2" {
             unsafe {
-                fits(*dev, "emulator", &[&DYN_DN2], &["machines"]);
+                fits(*dev, "emulator", &[&DYN_MACHINE], &["machines"]);
             }
         }
         let _ = clean_state();
@@ -2551,7 +2551,7 @@ fn every_service_of_the_card_loads_together_on_the_emulator_and_the_device_image
                 want.push("samples");
             }
             if dev.name == "dn2" {
-                modules.push(&DYN_DN2);
+                modules.push(&DYN_MACHINE);
             }
             unsafe {
                 fits(*dev, set, &modules, &want);
