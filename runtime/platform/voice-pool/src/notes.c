@@ -137,7 +137,7 @@ void nl_add(void *track, int32_t step, nl_elem *l, uint32_t n, int32_t note, int
 
 int nl_set_len(void *track, int32_t step, int32_t note, int32_t len)
 {
-    nl_elem l[NL_READ];
+    static nl_elem l[NL_READ]; /* UI task only; the task's stack is small */
     uint32_t n = nl_read(track, step, l, NL_READ), k;
     if (!n || l[0].note == NL_NONE)
         return 0;

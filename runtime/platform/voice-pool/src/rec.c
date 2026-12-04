@@ -66,7 +66,7 @@ void vp_rec_note(void *project, uint32_t track, int32_t note, int32_t vel, int32
         vp_stock_rec(project, track, note, vel, fresh, step, micro, a, b, c);
         return;
     }
-    nl_elem l[NL_READ];
+    static nl_elem l[NL_READ]; /* UI task only; the task's stack is small */
     uint32_t n = nl_read(tr, s, l, NL_READ);
     if (!room(l, n, note)) { /* the trig holds NL_MAX notes: dropped */
         vp_nl_stats[1]++;

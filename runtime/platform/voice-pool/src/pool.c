@@ -159,6 +159,8 @@ typedef struct {
     uint16_t vel;
     int32_t acd;
 } tnote;
+static tnote g_tn
+    [NL_MAX]; /* the notes of the trig vp_frame starts (the block interrupt's stack is small: not a local) */
 
 uint8_t vp_voices[16]; /* VOICES per track; 0 and 1: one voice */
 uint8_t vp_para[16];   /* PARA per track: VP_PARA_OFF, _TIME, _TIME_RTRG, _DIST, _DIST_RTRG */
@@ -672,7 +674,7 @@ void vp_frame(void)
         }
         started |= (uint16_t)(1u << t);
         int32_t base = e->pitch >> 16;
-        tnote tn[NL_MAX];
+        tnote *tn = g_tn;
         uint32_t nn = trig_notes(e, tn);
         for (uint32_t c = 0; c < nn; c++) {
             int8_t nt = (int8_t)(e->note + tn[c].d);
