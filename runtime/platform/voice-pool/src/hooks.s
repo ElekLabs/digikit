@@ -86,3 +86,23 @@ vp_not_resize_shim:
     jsr     vp_not_resize
     lea     16(%sp),%sp
     rts
+
+| cf.voice.hook.rec_pass_clear, in place of `move.l d0,-(sp); move.l d2,-(sp); move.l a3,-(sp); jsr (a4)` in the sequencer's step callback: the trig
+| clear of step d2 for track d3, whose live-recorded note is held over it. A pool track (VOICES above 1) keeps its trigs: a note held under
+| later chords leaves them (a VOICES 1 track clears them, stock). The caller pops the three pushes.
+    .globl voice_pool_pass_clear_hook
+voice_pool_pass_clear_hook:
+    move.l  %d0,-(%sp)
+    move.l  %d2,-(%sp)
+    move.l  %a3,-(%sp)
+    moveq   #16,%d1
+    cmp.l   %d1,%d3
+    bcc.s   1f
+    lea     vp_voices,%a0
+    move.b  (%a0,%d3.l),%d1
+    cmpi.b  #1,%d1
+    bhi.s   2f
+1:
+    jsr     (%a4)
+2:
+    jmp     vp_pass_clear_site+8

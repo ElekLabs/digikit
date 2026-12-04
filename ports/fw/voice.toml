@@ -488,3 +488,27 @@ rule = { kind = "cf_func", hash = "b26153ec8c335c4816c3e9f1d9d9f046", offset = 0
 mark = "D"
 users = ["core/voice-pool"]
 doc = "Sets the velocity byte of every entry of the step's list (DT2 1.17 0x400569da)."
+
+# The sequencer's step callback (no cfdb function: found by its words) clears, at each step, the trig of every track whose live-recorded note is
+# still held (the recorder's deque at project + 0x6e0e0 + 0x28 t has notes, none on this step): a held note overwrites the trigs it passes.
+[[site]]
+name = "cf.voice.site.rec_pass_clear"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_words", as = "code", words = [0x4e957180, 0x2f002f02, 0x2f0b4e94, 0x4fef0020, 0x60ba4cd7], offset = 4, len = 8 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "DT2 1.17 0x40062d78: `move.l d0,-(sp); move.l d2,-(sp); move.l a3,-(sp); jsr (a4)` (8 bytes) call the trig clear 0x40059ac0(track object a3, step d2, flag d0) for track d3 in the loop over the tracks with a held live-recorded note; the caller pops the three pushes after."
+
+[[hook]]
+name = "cf.voice.hook.rec_pass_clear"
+site = "cf.voice.site.rec_pass_clear"
+cpu = "cf"
+mode = "replace"
+tail = true
+exits = ["cf.voice.site.rec_pass_clear + 8"]
+regs = { in = ["d0", "d2", "d3", "a3", "a4"], clobbers = ["d1", "a0", "ccr"] }
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The clear of a step a held live-recorded note passes: a module may skip it for a track (redo the three pushes, call (a4) or not, exit 1)."

@@ -483,7 +483,7 @@ test(
 );
 
 test(
-  'DT2 1.17 note lists at run time: a bass held across later steps clears the 6-note trig it passes (stock); notes with their own length end at STOP; a pasted list keeps its order after save and load',
+  'DT2 1.17 note lists at run time: a bass held across later steps leaves the 6-note trig it passes; notes with their own length end at STOP; a pasted list keeps its order after save and load',
   async () => {
     const rt = await vr.loadSines('runtime-checks');
     await vr.setVoices(rt, 0, 8);
@@ -505,13 +505,9 @@ test(
     const after = await list(rt, 0, 6);
     report.passed = { step6: after, step2: await list(rt, 0, 2) };
     console.log(`NLRT passed ${JSON.stringify(report.passed)}`);
-    // stock live recording clears the trigs a held note passes (0x40059ac0 from the sequencer), on a pool track too: the 6-note trig is gone
-    expect(notesOf(after), `the held bass cleared the trig of step 6 (stock): ${JSON.stringify(after)}`).toEqual([]);
-    expect(after.length, 'its list cut to four').toBeLessThanOrEqual(4);
+    // on a pool track a held note leaves the trigs it passes (cf.voice.hook.rec_pass_clear; a VOICES 1 track clears them, stock)
+    expect(after.map((e) => [e.note, e.vel, e.len, e.micro]), `the held bass left the 6-note trig of step 6: ${JSON.stringify(after)}`).toEqual(six);
     // 2. play the 6-note trig (lengths INF on four notes) and STOP: every gate closes
-    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
-    await rt.ui.tap('TRIG 7', { until: { ms: 30, why: 'the trig on step 6 again' } });
-    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
     await pokeList(rt, 0, 6, six);
     await rt.ui.tap('PLAY', { until: { ms: 1200, why: 'step 6 plays' } });
     const playing = (await vr.pool(rt)).gate.filter((g) => g).length;
@@ -547,4 +543,45 @@ test(
     await rt.session.expectNoFault('runtime checks');
   },
   900_000,
+);
+
+test(
+  'DT2 1.17 note lists: a bass held from step 1 across the later chords on a pool track leaves them (VOICES 1 clears them, stock)',
+  async () => {
+    const rt = await vr.loadSines('held-bass');
+    await vr.setVoices(rt, 0, 8);
+    const at = (step: number) => STEP2_MS + (step - 2) * STEP_MS;
+    const chordAt = (step: number) => ({ at: at(step), notes: [60, 64, 67], vel: 100, hold: 190 });
+    await recordPass(rt, [chordAt(1), chordAt(5), chordAt(9)]);
+    const lists = async () => {
+      const out: Record<number, { note: number; vel: number; len: number }[]> = {};
+      for (let s = 0; s < 16; s++) {
+        const n = notesOf(await list(rt, 0, s));
+        if (n.length) out[s] = n;
+      }
+      return out;
+    };
+    const before = await lists();
+    const steps = Object.keys(before).map(Number);
+    expect(steps.length, `three chords on three steps (the later ones may land a step late): ${JSON.stringify(before)}`).toBe(3);
+    expect(steps[0], 'the first on step 1').toBe(1);
+    // the bass from step 1, held over the steps of the other two chords
+    const last = steps[2]!;
+    await recordPass(rt, [{ at: at(1), notes: [36], vel: 60, hold: (last - 1) * STEP_MS + 80 }]);
+    const after = await lists();
+    const why = JSON.stringify({ before, after });
+    console.log(`NLHELD ${why}`);
+    for (const s of steps.slice(1)) expect(after[s], `step ${s}'s chord kept, its velocities and lengths: ${why}`).toEqual(before[s]);
+    const bass = after[1]!.find((n) => n.note === 36);
+    expect(bass, `the bass on step 1: ${why}`).toBeDefined();
+    expect(after[1]!.filter((n) => n.note !== 36), "step 1's chord as it was").toEqual(before[1]);
+    expect(bass!.vel, 'the bass velocity').toBe(60);
+    expect(bass!.len, 'the bass held over the chords is longer than the chord').toBeGreaterThan(before[1]![0]!.len);
+    // VOICES 1: the stock pass-over clear
+    await vr.setVoices(rt, 0, 1);
+    await recordPass(rt, [{ at: at(1), notes: [36], vel: 60, hold: (last - 1) * STEP_MS + 80 }]);
+    expect(notesOf(await list(rt, 0, steps[1]!)), 'VOICES 1: the held note cleared the chord after it (stock)').toEqual([]);
+    await rt.session.expectNoFault('held bass');
+  },
+  600_000,
 );

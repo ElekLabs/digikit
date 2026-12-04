@@ -4374,6 +4374,16 @@ mark = "D"
 rule = "fw/voice:cf_func"
 
 [[anchor]]
+name = "cf.voice.site.rec_pass_clear"
+cpu = "cf"
+kind = "code"
+addr = 0x40062d78
+len = 8
+sha256 = "1c8868dbff20ecf600b07cbbd56029c662f9a0df4e3b44c308855f1e9465be66"
+mark = "D"
+rule = "fw/voice:cf_words"
+
+[[anchor]]
 name = "cf.voice.site.reset_notes"
 cpu = "cf"
 kind = "code"
@@ -5651,6 +5661,12 @@ name = "cf.voice.hook.rec_note"
 site = "cf.voice.site.rec_note"
 mode = "retarget"
 clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.voice.hook.rec_pass_clear"
+site = "cf.voice.site.rec_pass_clear"
+mode = "replace"
+clobbers = ["d1", "a0", "ccr"]
 
 [[hook]]
 name = "cf.voice.hook.reset_notes"

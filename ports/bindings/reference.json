@@ -20544,6 +20544,45 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x40062d78"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The clear of a step a held live-recorded note passes: a module may skip it for a track (redo the three pushes, call (a4) or not, exit 1).",
+      "file": "devices/fw/voice.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.voice.hook.rec_pass_clear",
+      "regs": {
+        "clobbers": [
+          "d1",
+          "a0",
+          "ccr"
+        ],
+        "in": [
+          "d0",
+          "d2",
+          "d3",
+          "a3",
+          "a4"
+        ]
+      },
+      "site": "cf.voice.site.rec_pass_clear",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x4005942e"
           }
         ]
@@ -20912,6 +20951,37 @@
           "kind": "cf_func",
           "len": 6,
           "offset": 410
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40062d78",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 0x40062d78: `move.l d0,-(sp); move.l d2,-(sp); move.l a3,-(sp); jsr (a4)` (8 bytes) call the trig clear 0x40059ac0(track object a3, step d2, flag d0) for track d3 in the loop over the tracks with a held live-recorded note; the caller pops the three pushes after.",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.rec_pass_clear",
+      "rule": {
+        "dt2": {
+          "kind": "cf_words",
+          "len": 8,
+          "offset": 4
         }
       },
       "subsystem": "voice",
@@ -27735,7 +27805,7 @@
       "name": "view"
     },
     {
-      "count": 23,
+      "count": 25,
       "cpu": "cf",
       "file": "devices/fw/voice.toml",
       "meaning": "the block interrupt's note gates and the block frame's track slots (voice allocation)",
