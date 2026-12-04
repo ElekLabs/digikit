@@ -11,7 +11,7 @@ impl Controller {
         &mut self,
         action: impl FnOnce(&mut Runtime) -> Result<T, RpcError>,
     ) -> Result<T, RpcError> {
-        match self.runtime.as_mut() {
+        match self.engine.runtime.as_mut() {
             Some(runtime) => action(runtime),
             None => no_firmware(),
         }

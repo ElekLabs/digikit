@@ -20,11 +20,12 @@ impl Controller {
             .store
             .ok_or("this device has no module store on its card")?;
         let base: Box<dyn RandomAccessRead> =
-            match self.loaded.as_ref().and_then(|l| l.card.clone()) {
+            match self.engine.loaded.as_ref().and_then(|l| l.card.clone()) {
                 Some(image) => Box::new(plusdrive_format::export::FileImage::open(&image)?),
                 None => Box::new(plusdrive_format::mirror::EmptyImage),
             };
         let overlay = self
+            .engine
             .runtime
             .as_ref()
             .map(|r| r.card_overlay())
@@ -34,7 +35,7 @@ impl Controller {
 
     /// The short id of the loaded device (`dt2`, `dn2`).
     pub(super) fn loaded_device(&self) -> Option<&'static str> {
-        let loaded = self.loaded.as_ref()?;
+        let loaded = self.engine.loaded.as_ref()?;
         runtime_patch::device_short(&loaded.current)
             .or_else(|| loaded.base.as_deref().and_then(runtime_patch::device_short))
     }
@@ -43,6 +44,7 @@ impl Controller {
     /// change of folder starts a new mirror; the caller has flushed the old one to its own folder first.
     pub(super) fn mirror_select(&mut self) {
         if self
+            .engine
             .loaded
             .as_ref()
             .and_then(|l| l.card.as_deref())
@@ -87,7 +89,11 @@ impl Controller {
             }
             Err(_) => Default::default(),
         };
-        let writes = self.runtime.as_ref().map_or(0, |r| r.card_write_count());
+        let writes = self
+            .engine
+            .runtime
+            .as_ref()
+            .map_or(0, |r| r.card_write_count());
         if let Some(m) = self.folder_state.mirror_mut() {
             m.reset(seen, writes);
         }
@@ -95,7 +101,7 @@ impl Controller {
 
     /// Once per pass of the run loop: the card's write count, and the pass itself when the quiet period has run out.
     pub(super) fn mirror_tick(&mut self) {
-        let Some(writes) = self.runtime.as_ref().map(|r| r.card_write_count()) else {
+        let Some(writes) = self.engine.runtime.as_ref().map(|r| r.card_write_count()) else {
             return;
         };
         let now = Instant::now();
@@ -157,7 +163,7 @@ impl Controller {
             .folder_state
             .mirror()
             .is_some_and(|m| m.pending() || m.behind())
-            && self.runtime.is_some()
+            && self.engine.runtime.is_some()
         {
             if let Err(e) = self.mirror_pass() {
                 eprintln!("card: the module store was not mirrored: {e}");

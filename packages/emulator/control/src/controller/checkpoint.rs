@@ -18,6 +18,8 @@ use super::*;
 mod resume;
 pub(super) use crate::cards::RESUME_KEY;
 #[cfg_attr(not(feature = "sharc"), allow(unused_imports))]
+pub(super) use crate::engine::{CheckpointJob, Quiet};
+#[cfg_attr(not(feature = "sharc"), allow(unused_imports))]
 pub(super) use resume::{MARKER, marker_bytes, plan_resume};
 /// The token a card names its checkpoint by (`resume.key` next to the image), when it has one.
 pub(super) fn resume_token(card: &Path) -> Option<String> {
@@ -26,47 +28,9 @@ pub(super) fn resume_token(card: &Path) -> Option<String> {
     (!token.is_empty()).then(|| token.to_string())
 }
 
-/// DSP frames link port 0 stays unchanged before the save (the cold boot's `QUIET_FRAMES`).
-const QUIET_FRAMES: u64 = 400;
 /// Emulated seconds a checkpoint may wait for a quiet point.
+#[cfg_attr(not(feature = "sharc"), allow(dead_code))]
 const DEFAULT_WITHIN_S: f64 = 10.0;
-
-/// The link-quiet test: port 0 has nothing pending and has not changed for `QUIET_FRAMES` frames.
-#[derive(Debug, Default)]
-#[cfg_attr(not(feature = "sharc"), allow(dead_code))]
-pub(super) struct Quiet {
-    last: Option<(u64, u32)>,
-    changed_at: u64,
-}
-
-#[cfg_attr(not(feature = "sharc"), allow(dead_code))]
-impl Quiet {
-    /// Observe the link after a chunk; true when it has been quiet long enough.
-    pub(super) fn observe(&mut self, lp0_units: u64, lp0_pending: u32, frames: u64) -> bool {
-        let now = (lp0_units, lp0_pending);
-        if self.last != Some(now) {
-            self.last = Some(now);
-            self.changed_at = frames;
-        }
-        lp0_pending == 0 && frames >= self.changed_at + QUIET_FRAMES
-    }
-}
-
-#[cfg_attr(not(feature = "sharc"), allow(dead_code))]
-pub(super) struct CheckpointJob {
-    quiet: Quiet,
-    end_icount: u64,
-    started_icount: u64,
-    /// Why the last chunk was not a quiet point, for the timeout error.
-    waiting_on: &'static str,
-}
-
-impl CheckpointJob {
-    /// The instructions the next chunk may run.
-    pub(super) fn budget(&self, icount: u64) -> u64 {
-        self.end_icount.saturating_sub(icount).max(1)
-    }
-}
 
 impl Controller {
     /// `checkpoint {within_s?, card?}`: step up to `within_s` emulated seconds (default 10) to a quiet point, then save the pair.
@@ -76,7 +40,7 @@ impl Controller {
         p: &Params,
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
-        if self.job.is_some() || self.patch_job.is_some() || self.card_job.is_some() {
+        if self.engine.job.is_some() || self.patch_job.is_some() || self.card_job.is_some() {
             return Err(self.busy("a checkpoint"));
         }
         if p.opt_bool("immediate")?.unwrap_or(false) {
@@ -86,7 +50,11 @@ impl Controller {
         if !(0.0..=3600.0).contains(&within) {
             return Err(RpcError::bad_params("within_s is 0 to 3600"));
         }
-        let loaded = self.loaded.as_ref().ok_or_else(RpcError::no_firmware)?;
+        let loaded = self
+            .engine
+            .loaded
+            .as_ref()
+            .ok_or_else(RpcError::no_firmware)?;
         if let Some(expected) = p.opt_str("card")?
             && loaded.card.as_deref() != Some(Path::new(expected))
         {
@@ -112,7 +80,11 @@ impl Controller {
                 "the saved overlay was set aside (card.reset_overlay): the runtime still holds its sectors, which a checkpoint would bring back",
             ));
         }
-        let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
+        let runtime = self
+            .engine
+            .runtime
+            .as_mut()
+            .ok_or_else(RpcError::no_firmware)?;
         if runtime.companion_kind().as_str() != "sharc" {
             return Err(RpcError::new(
                 code::AUDIO_UNAVAILABLE,
@@ -159,10 +131,11 @@ impl Controller {
     pub(super) fn checkpoint_progress(&mut self) -> Option<RpcResult> {
         #[cfg(feature = "sharc")]
         {
-            let Some(JobKind::Checkpoint(job)) = self.job.as_mut().map(|j| &mut j.kind) else {
+            let Some(JobKind::Checkpoint(job)) = self.engine.job.as_mut().map(|j| &mut j.kind)
+            else {
                 return None;
             };
-            let runtime = self.runtime.as_mut()?;
+            let runtime = self.engine.runtime.as_mut()?;
             let probe = runtime.link_probe()?;
             let link_quiet = job
                 .quiet
@@ -199,11 +172,15 @@ impl Controller {
     /// when the machine is not at a point `save_state` accepts. `export_dir` also writes the two files there.
     #[cfg(feature = "sharc")]
     fn checkpoint_immediate(&mut self, p: &Params) -> RpcResult {
-        if self.job.is_some() || self.patch_job.is_some() || self.card_job.is_some() {
+        if self.engine.job.is_some() || self.patch_job.is_some() || self.card_job.is_some() {
             return Err(self.busy(""));
         }
         let export = p.opt_str("export_dir")?.map(PathBuf::from);
-        let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
+        let runtime = self
+            .engine
+            .runtime
+            .as_mut()
+            .ok_or_else(RpcError::no_firmware)?;
         let (cf, dsp) = runtime
             .checkpoint_state()
             .map_err(|e| RpcError::new(code::GUEST_FAULT, format!("checkpoint: {e}")))?;
@@ -229,12 +206,20 @@ impl Controller {
     fn checkpoint_save(&mut self, waited_instructions: u64) -> RpcResult {
         use sha2::{Digest, Sha256};
         let started = Instant::now();
-        let loaded = self.loaded.as_ref().ok_or_else(RpcError::no_firmware)?;
+        let loaded = self
+            .engine
+            .loaded
+            .as_ref()
+            .ok_or_else(RpcError::no_firmware)?;
         let image = loaded.card.clone().ok_or_else(RpcError::no_firmware)?;
         let pair = loaded.pair.clone().ok_or_else(RpcError::no_firmware)?;
         let loaded_base = loaded.base_sha.clone();
         let root = self.snapshot_root();
-        let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
+        let runtime = self
+            .engine
+            .runtime
+            .as_mut()
+            .ok_or_else(RpcError::no_firmware)?;
         let (cf, dsp) = runtime
             .checkpoint_state()
             .map_err(|e| RpcError::new(code::GUEST_FAULT, format!("checkpoint: {e}")))?;
@@ -320,7 +305,7 @@ impl Controller {
         // the same state saved twice is one entry: the second save is a use of it, so the store's LRU keeps it
         SnapshotStore::used(&dir);
         SnapshotStore::from_env(&root).evict_except(&dir);
-        if let Some(runtime) = self.runtime.as_mut() {
+        if let Some(runtime) = self.engine.runtime.as_mut() {
             // as `state.save`: a run that goes on and one that restores this pair count `elapsed` the same way
             runtime.rebase_clock();
         }

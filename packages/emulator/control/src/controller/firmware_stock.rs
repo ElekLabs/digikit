@@ -24,7 +24,7 @@ impl Controller {
             &bytes,
             card.clone(),
             self.audio.as_ref(),
-            self.pacing.playback(),
+            self.engine.pacing.playback(),
             self.card_synced(card.as_deref()),
         )
         .map_err(|e| RpcError::new(code::FIRMWARE_REJECTED, e))?;
@@ -46,10 +46,12 @@ impl Controller {
         }
         loaded.base_analysis = Some(new.clone());
         loaded.current_analysis = Some(new);
-        self.loaded = Some(loaded);
+        self.engine.loaded = Some(loaded);
         self.install(runtime, error);
-        self.session = self.session.max(1);
-        self.emit("session.changed", json!({"reason": "firmware.load"}));
+        self.out.set_session(self.out.session().max(1));
+        self.emit(EngineEvent::SessionChanged {
+            reason: "firmware.load",
+        });
         Ok(false)
     }
 
@@ -75,7 +77,7 @@ impl Controller {
             &base_bytes,
             card.clone(),
             self.audio.as_ref(),
-            self.pacing.playback(),
+            self.engine.pacing.playback(),
             self.card_synced(card.as_deref()),
         )
         .map_err(|e| RpcError::new(code::FIRMWARE_REJECTED, e))?;
@@ -89,7 +91,7 @@ impl Controller {
         .into();
         let base_sha = firmware::sha256_hex(&base_bytes);
         self.adopt_card_folder(card.as_ref());
-        self.loaded = Some(Loaded {
+        self.engine.loaded = Some(Loaded {
             base: Some(base_bytes),
             base_sha,
             runtime_info: installed_runtime_info(&bytes, report),
@@ -100,7 +102,9 @@ impl Controller {
             pair: None,
         });
         self.install(runtime, error);
-        self.emit("session.changed", json!({"reason": "firmware.load"}));
+        self.emit(EngineEvent::SessionChanged {
+            reason: "firmware.load",
+        });
         // DSP words that differ from the base.
         if let (Some(base), Some(new_dsp)) = (base_analysis.and_then(|b| b.dsp), new.dsp)
             && base != new_dsp
@@ -126,7 +130,7 @@ impl Controller {
             .any(|id| Some(*id) == new.roles.dsp);
         report["start_used"] = "none".into();
         if dsp_changed {
-            let has_audio = self.runtime.as_ref().is_some_and(Runtime::has_audio);
+            let has_audio = self.engine.runtime.as_ref().is_some_and(Runtime::has_audio);
             report["audio"] = has_audio.into();
             match (has_audio, &running.dsp, &new.dsp) {
                 (true, Some(old), Some(new_dsp)) => {
@@ -146,11 +150,16 @@ impl Controller {
                 }
             }
         } else {
-            report["audio"] = self.runtime.as_ref().is_some_and(Runtime::has_audio).into();
+            report["audio"] = self
+                .engine
+                .runtime
+                .as_ref()
+                .is_some_and(Runtime::has_audio)
+                .into();
         }
-        if let Some(loaded) = self.loaded.as_mut() {
+        if let Some(loaded) = self.engine.loaded.as_mut() {
             if loaded.current != bytes {
-                self.flash_boot = None;
+                self.engine.flash_boot = None;
             }
             loaded.runtime_info = installed_runtime_info(&bytes, report);
             loaded.current = bytes;
@@ -164,7 +173,8 @@ impl Controller {
         let injected = if diff.patch.ops.is_empty() {
             json!({"ops": 0})
         } else {
-            self.runtime
+            self.engine
+                .runtime
                 .as_mut()
                 .ok_or_else(RpcError::no_firmware)?
                 .inject_dsp_patch(diff.patch)

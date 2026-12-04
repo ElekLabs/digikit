@@ -23,9 +23,3 @@ pub fn load_scenario(spec: &str) -> Result<Scenario, String> {
             .ok_or_else(|| format!("unknown scenario: {spec}"))
     }
 }
-
-pub(super) struct ScenarioRun {
-    pub(super) scenario: Scenario,
-    pub(super) next: usize,
-    pub(super) started: Option<Instant>,
-}

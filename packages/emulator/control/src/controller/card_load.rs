@@ -33,6 +33,7 @@ impl Controller {
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
         if self
+            .engine
             .loaded
             .as_ref()
             .and_then(|l| l.card.as_deref())
@@ -55,10 +56,14 @@ impl Controller {
         let auto_no = p.opt_bool("auto_no")?.unwrap_or(true);
         let sync = p.opt_bool("sync")?.unwrap_or(false);
         let export_out = p.opt_str("export_out")?.map(PathBuf::from);
-        if self.job.is_some() || self.card_job.is_some() || self.patch_job.is_some() {
+        if self.engine.job.is_some() || self.card_job.is_some() || self.patch_job.is_some() {
             return Err(self.busy(""));
         }
-        let loaded = self.loaded.as_ref().ok_or_else(RpcError::no_firmware)?;
+        let loaded = self
+            .engine
+            .loaded
+            .as_ref()
+            .ok_or_else(RpcError::no_firmware)?;
         let syx = loaded
             .base
             .clone()
@@ -91,7 +96,7 @@ impl Controller {
                 let _ = done_tx.send(result);
             })
             .map_err(|e| RpcError::io(format!("card thread: {e}")))?;
-        self.auto_no = auto_no;
+        self.engine.auto_no = auto_no;
         self.card_job = Some(CardJob {
             status,
             done,
@@ -104,7 +109,7 @@ impl Controller {
             sync,
             export_out,
         });
-        self.emit("card.started", json!({}));
+        self.emit(EngineEvent::CardStarted);
         if wait {
             Ok(None)
         } else {
@@ -136,12 +141,16 @@ impl Controller {
                     out: job.export_out.clone(),
                 });
                 self.card_last = report.clone();
-                self.emit("card.ready", report.clone());
+                self.emit(EngineEvent::CardReady {
+                    report: report.clone(),
+                });
             }
             Err(error) => {
-                self.auto_no = false;
+                self.engine.auto_no = false;
                 self.card_last = json!({"state": "error", "message": error, "fraction": 0.0});
-                self.emit("card.error", json!({"message": error}));
+                self.emit(EngineEvent::CardError {
+                    message: error.clone(),
+                });
             }
         }
         if let Some(reply) = job.reply {
@@ -169,21 +178,21 @@ impl Controller {
             syx,
             Some(ready.paths.image.clone()),
             audio.as_ref(),
-            self.pacing.playback(),
+            self.engine.pacing.playback(),
             sync,
         )?;
         let has_audio = runtime.has_audio();
-        if let Some(loaded) = self.loaded.as_mut() {
+        if let Some(loaded) = self.engine.loaded.as_mut() {
             loaded.card = Some(ready.paths.image.clone());
         }
         self.audio = audio;
         self.install(runtime, error);
         // The webview's pump never sees the restore; hand it the first frame.
-        if let Some(runtime) = self.runtime.as_mut() {
+        if let Some(runtime) = self.engine.runtime.as_mut() {
             let first = runtime.snapshot();
-            self.held.first(first);
+            self.engine.held.first(first);
         }
-        self.emit("session.changed", json!({"reason": "card"}));
+        self.emit(EngineEvent::SessionChanged { reason: "card" });
         Ok(json!({
             "state": "ready", "phase": "ready", "message": "Card ready", "fraction": 1.0,
             "key": ready.paths.key, "name": name, "card": ready.paths.image.display().to_string(),

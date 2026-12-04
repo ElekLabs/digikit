@@ -52,7 +52,7 @@ impl Controller {
             return match resolver(base_sha) {
                 Ok(options) => Some(options),
                 Err(reason) => {
-                    self.emit("audio.unavailable", json!({"reason": reason}));
+                    self.emit(EngineEvent::AudioUnavailable { reason });
                     None
                 }
             };

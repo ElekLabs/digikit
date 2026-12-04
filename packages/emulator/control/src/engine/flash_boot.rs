@@ -3,14 +3,14 @@
 use super::*;
 
 /// Identity of an image recovered from guest-programmed flash and installed by a soft reset.
-pub(super) struct FlashBoot {
-    pub(super) from_epoch: u64,
-    pub(super) container_sha256: String,
-    pub(super) syx_sha256: String,
+pub(crate) struct FlashBoot {
+    pub(crate) from_epoch: u64,
+    pub(crate) container_sha256: String,
+    pub(crate) syx_sha256: String,
 }
 
 impl FlashBoot {
-    pub(super) fn read(
+    pub(crate) fn read(
         flash: &[u8],
         like: &[u8],
         from_epoch: u64,
@@ -26,7 +26,7 @@ impl FlashBoot {
         Ok((image, boot))
     }
 
-    pub(super) fn receipt(&self) -> Value {
+    pub(crate) fn receipt(&self) -> Value {
         json!({
             "from_epoch": self.from_epoch,
             "container_sha256": self.container_sha256,
@@ -35,8 +35,8 @@ impl FlashBoot {
     }
 }
 
-impl Controller {
-    pub(super) fn install_flash_boot(&mut self, boot: Option<FlashBoot>) {
+impl Engine {
+    pub(crate) fn install_flash_boot(&mut self, boot: Option<FlashBoot>) {
         if let (Some(boot), Some(loaded)) = (boot, &self.loaded)
             && boot.syx_sha256 == firmware::sha256_hex(&loaded.current)
         {

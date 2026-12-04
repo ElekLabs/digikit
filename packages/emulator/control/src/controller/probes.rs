@@ -40,10 +40,10 @@ impl Controller {
         let spec = elektron_native_boot::parse_pc_probe_spec(from_file.as_ref().unwrap_or(p.0))
             .map_err(RpcError::bad_params)?;
         let count = spec.probes.len();
-        if let Some(r) = self.runtime.as_mut() {
+        if let Some(r) = self.engine.runtime.as_mut() {
             r.set_pc_probe(&spec);
         }
-        self.pc_probe = Some(spec).filter(|s| !s.probes.is_empty());
+        self.engine.pc_probe = Some(spec).filter(|s| !s.probes.is_empty());
         Ok(json!({"probes": count}))
     }
 }

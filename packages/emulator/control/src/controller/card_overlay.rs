@@ -7,10 +7,11 @@ impl Controller {
     /// session then saves and exports nothing at quit; reload the firmware to boot on the card without the overlay.
     /// Returns `{overlay, set_aside}` (`set_aside` is null when the card has no overlay).
     pub(super) fn rpc_card_reset_overlay(&mut self) -> RpcResult {
-        if self.job.is_some() || self.card_job.is_some() || self.patch_job.is_some() {
+        if self.engine.job.is_some() || self.card_job.is_some() || self.patch_job.is_some() {
             return Err(self.busy(""));
         }
         let image = self
+            .engine
             .loaded
             .as_ref()
             .and_then(|l| l.card.clone())
@@ -38,11 +39,12 @@ impl Controller {
     pub(super) fn rpc_card_overlay(&mut self, p: &Params) -> RpcResult {
         let path = p.str("path")?.to_string();
         if let Some(expected) = p.opt_str("card")?
-            && (self.loaded.as_ref().and_then(|l| l.card.as_deref()) != Some(Path::new(expected))
-                || self.reset_pending
+            && (self.engine.loaded.as_ref().and_then(|l| l.card.as_deref())
+                != Some(Path::new(expected))
+                || self.engine.reset_pending
                 || self.patch_job.is_some()
                 || self.card_job.is_some()
-                || self.job.is_some())
+                || self.engine.job.is_some())
         {
             return Err(RpcError::new(
                 code::STALE_SESSION,
@@ -68,9 +70,9 @@ impl Controller {
         std::fs::write(&path, &out).map_err(|e| RpcError::io(format!("{path}: {e}")))?;
         Ok(json!({
             "path": path, "sectors": sectors.len(), "writes": writes,
-            "base_sha256": self.loaded.as_ref().map(|l| &l.base_sha),
-            "syx_sha256": self.loaded.as_ref().map(|l| firmware::sha256_hex(&l.current)),
-            "dsp_enabled": self.dsp,
+            "base_sha256": self.engine.loaded.as_ref().map(|l| &l.base_sha),
+            "syx_sha256": self.engine.loaded.as_ref().map(|l| firmware::sha256_hex(&l.current)),
+            "dsp_enabled": self.engine.dsp,
         }))
     }
 }

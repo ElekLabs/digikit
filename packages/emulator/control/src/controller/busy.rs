@@ -16,7 +16,8 @@ impl Controller {
         } else if let Some(j) = &self.card_job {
             Some(("card load", j.started.elapsed().as_secs_f64()))
         } else {
-            self.job
+            self.engine
+                .job
                 .as_ref()
                 .map(|j| (j.label, j.started.elapsed().as_secs_f64()))
         }

@@ -18,7 +18,7 @@ fn pace_ahead(wall_s: f64, executed: Option<u64>, ips: u64) -> Option<bool> {
 }
 
 /// Pacing of a free-running runtime without audio against the wall clock, and whether the host plays the audio.
-pub(super) struct Pacing {
+pub(crate) struct Pacing {
     /// The wall clock and the emulated instruction count at the start of the current paced stretch (see `must_wait_for_clock`).
     anchor: Option<(Instant, u64)>,
     /// `Config::pace_free`.
@@ -28,7 +28,7 @@ pub(super) struct Pacing {
 }
 
 impl Pacing {
-    pub(super) fn new(free: bool, playback: bool) -> Self {
+    pub(crate) fn new(free: bool, playback: bool) -> Self {
         Self {
             anchor: None,
             free,
@@ -40,12 +40,12 @@ impl Pacing {
         self.free
     }
 
-    pub(super) fn playback(&self) -> bool {
+    pub(crate) fn playback(&self) -> bool {
         self.playback
     }
 
     /// End the paced stretch.
-    pub(super) fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.anchor = None;
     }
 
@@ -55,16 +55,16 @@ impl Pacing {
     }
 
     /// Start a new stretch at `now`, `elapsed` instructions.
-    pub(super) fn restart(&mut self, now: Instant, elapsed: u64) {
+    pub(crate) fn restart(&mut self, now: Instant, elapsed: u64) {
         self.anchor = Some((now, elapsed));
     }
 }
 
-impl Controller {
+impl Engine {
     /// Whether a free-running runtime without DSP audio is ahead of the wall clock (`Config::pace_free`). The paced stretch starts at the
     /// first check and again after any pause, job or clock rebase; a stretch that fell more than `PACE_SLACK_S` behind (a slow host, a
     /// long command) starts again instead of catching up in a burst.
-    pub(super) fn must_wait_for_clock(&mut self) -> bool {
+    pub(crate) fn must_wait_for_clock(&mut self) -> bool {
         let paced = self.pacing.is_free()
             && self.mode == Mode::Free
             && self.job.is_none()

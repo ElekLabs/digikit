@@ -10,7 +10,7 @@ impl Controller {
         p: &Params,
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
-        let Some(loaded) = self.loaded.as_ref() else {
+        let Some(loaded) = self.engine.loaded.as_ref() else {
             return no_firmware();
         };
         // The card stays when the user chose it; a card built from the device's folder is built again from the folder as it is now
@@ -45,7 +45,7 @@ impl Controller {
 
     /// `firmware.load`: decide how to get from the running firmware to `bytes`
     /// (see the design's "Firmware injection"), do it, and report.
-    /// Loads firmware. The load reads the DSP choice from `self.dsp`, so a `dsp` parameter is applied first and put back when the
+    /// Loads firmware. The load reads the DSP choice from `self.engine.dsp`, so a `dsp` parameter is applied first and put back when the
     /// load fails: a rejected image must not change the choice of the running firmware.
     pub(super) fn firmware_load(
         &mut self,
@@ -53,12 +53,12 @@ impl Controller {
         bytes: Vec<u8>,
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
-        let before = self.dsp;
+        let before = self.engine.dsp;
         let result = self.firmware_load_inner(p, bytes, reply);
         if result.is_err() {
-            self.dsp = before;
+            self.engine.dsp = before;
         } else {
-            self.flash_boot = None;
+            self.engine.flash_boot = None;
         }
         result
     }

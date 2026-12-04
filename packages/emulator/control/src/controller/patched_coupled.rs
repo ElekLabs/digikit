@@ -99,7 +99,11 @@ impl Controller {
         }
         // the RAM the model keeps across a soft reset (the guest's crash record): written before the first instruction, so the boot and its
         // cached ready pair depend on it
-        let reset_ram = self.reset_ram.take().filter(|r| r.iter().any(|b| *b != 0));
+        let reset_ram = self
+            .engine
+            .reset_ram
+            .take()
+            .filter(|r| r.iter().any(|b| *b != 0));
         let keep_out = Arc::new(Mutex::new(None));
         let keep_range = plusdrive_format::device_profile::Registry::load()
             .ok()
@@ -139,7 +143,7 @@ impl Controller {
                     startup_state,
                     card.as_deref(),
                     &extra_key,
-                    self.deliver_exceptions,
+                    self.engine.deliver_exceptions,
                     initial_buttons.unwrap_or_default(),
                 )
             },
@@ -171,7 +175,7 @@ impl Controller {
                 image: image.clone(),
                 cold_state: startup_state.to_path_buf(),
                 stable_extra,
-                deliver_exceptions: self.deliver_exceptions,
+                deliver_exceptions: self.engine.deliver_exceptions,
                 initial_buttons: initial_buttons.unwrap_or_default().to_vec(),
             }),
         };
@@ -244,7 +248,7 @@ impl Controller {
         let synced = self.card_synced(card.as_deref());
         let mut inputs = digi_coupled::cold::ColdInputs {
             initial_buttons: initial_buttons.unwrap_or_default().to_vec(),
-            deliver_exceptions: self.deliver_exceptions,
+            deliver_exceptions: self.engine.deliver_exceptions,
             image,
             cold_idle,
             cold_state,

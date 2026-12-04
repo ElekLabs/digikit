@@ -19,12 +19,12 @@ impl Controller {
     /// and one that restores it count `elapsed` the same way.
     pub(super) fn rpc_state_save(&mut self, p: &Params) -> RpcResult {
         let path = PathBuf::from(p.str("path")?);
-        if self.job.is_some() {
+        if self.engine.job.is_some() {
             return Err(self.busy("saving"));
         }
-        let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
-        save_cache(runtime, &path)?;
-        runtime.rebase_clock();
+        let data = self.engine.save_state()?;
+        write_snapshot(&path, &data)?;
+        self.engine.rebase_clock();
         let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
         Ok(json!({"path": path.display().to_string(), "bytes": bytes}))
     }
@@ -35,10 +35,14 @@ impl Controller {
     /// 0.3 s instead of a cold boot.
     pub(super) fn rpc_state_load(&mut self, p: &Params) -> RpcResult {
         let path = PathBuf::from(p.str("path")?);
-        if self.job.is_some() {
+        if self.engine.job.is_some() {
             return Err(self.busy("loading"));
         }
-        let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
+        let runtime = self
+            .engine
+            .runtime
+            .as_mut()
+            .ok_or_else(RpcError::no_firmware)?;
         if runtime.icount() != 0 {
             return Err(RpcError::new(
                 code::BAD_PARAMS,
@@ -51,9 +55,9 @@ impl Controller {
             RpcError::new(code::FIRMWARE_REJECTED, format!("{}: {e}", path.display()))
         })?;
         runtime.resume_watch();
-        self.flash_boot = None;
-        self.held.clear();
-        self.epoch += 1;
+        self.engine.flash_boot = None;
+        self.engine.held.clear();
+        self.engine.epoch += 1;
         Ok(
             json!({"path": path.display().to_string(), "bytes": data.len(), "icount": runtime.icount()}),
         )

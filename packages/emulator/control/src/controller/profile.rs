@@ -78,7 +78,11 @@ impl Controller {
     #[cfg(feature = "cf-profile")]
     fn rpc_cf_profile_peer(&mut self, enable: Option<bool>) -> RpcResult {
         let restarts = self.profiling.peer_restarts();
-        let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
+        let runtime = self
+            .engine
+            .runtime
+            .as_mut()
+            .ok_or_else(RpcError::no_firmware)?;
         require_peer(runtime.has_peer_cpu())?;
         if let Some(on) = enable {
             self.profiling.want_peer(on);

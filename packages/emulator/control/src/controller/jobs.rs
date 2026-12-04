@@ -5,78 +5,54 @@ use super::*;
 impl Controller {
     /// Whether the active job is finished before another chunk.
     pub(super) fn job_progress(&mut self) -> Option<RpcResult> {
-        let job = self.job.as_ref()?;
+        let job = self.engine.job.as_ref()?;
         if matches!(job.kind, JobKind::Checkpoint(_)) {
+            // split: phase 3
             return self.checkpoint_progress();
         }
-        let runtime = self.runtime.as_mut()?;
-        let icount = runtime.icount();
-        if let Some(limit) = job.wall_limit
-            && job.started.elapsed().as_secs_f64() > limit
-        {
-            return Some(Err(RpcError::new(code::TIMEOUT, "wall-clock timeout")));
-        }
-        match &job.kind {
-            JobKind::Steps { end } => (icount >= *end).then(|| Ok(json!({}))),
-            JobKind::Until(Until::Elapsed(n)) => {
-                (runtime.elapsed_emulated() >= *n).then(|| Ok(json!({})))
-            }
-            JobKind::Until(Until::Icount(n)) => (icount >= *n).then(|| Ok(json!({}))),
-            JobKind::Until(Until::Frames(n)) => (frames(runtime) >= *n).then(|| Ok(json!({}))),
-            JobKind::Checkpoint(_) => None,
-            JobKind::Boot { cache, limit } => {
-                if runtime.status().ready {
-                    self.boot_resets = 0;
-                    // The boot cache is an optimisation. A snapshot does not carry a running second CPU (`save_state`), so a device with
-                    // one boots cold every time; an explicit `state.save` still reports it.
-                    let saved = match cache {
-                        Some(path) if runtime.peer_cpu().is_none() => save_cache(runtime, path),
-                        _ => Ok(None),
-                    };
-                    runtime.rebase_clock();
-                    Some(saved.map(|cache| json!({"booted": true, "cache_saved": cache})))
-                } else if icount >= *limit {
-                    Some(Err(RpcError::new(
-                        code::TIMEOUT,
-                        format!("not ready after {limit} instructions"),
-                    )))
-                } else {
-                    None
-                }
+        match self.engine.job_progress()? {
+            JobProgress::Done(result) => Some(result.map_err(Into::into)),
+            JobProgress::Booted { cache } => {
+                let saved = match cache {
+                    Some((path, data)) => data
+                        .map_err(RpcError::from)
+                        .and_then(|data| write_snapshot(&path, &data)),
+                    None => Ok(None),
+                };
+                Some(saved.map(|cache| json!({"booted": true, "cache_saved": cache})))
             }
         }
     }
 
     pub(super) fn finish_job(&mut self, result: RpcResult) {
-        let Some(job) = self.job.take() else {
+        let Some(done) = self.engine.finish_job(result.map_err(Into::into)) else {
             return;
         };
-        let seconds = job.started.elapsed().as_secs_f64();
-        let label = job.label;
-        let result = result.map(|mut value| {
-            if let (Value::Object(into), Value::Object(from)) = (&mut value, &job.partial) {
-                for (key, v) in from {
-                    into.entry(key.clone()).or_insert_with(|| v.clone());
-                }
-            }
-            if value.get("seconds").is_none() || label == "firmware.load" {
-                value["seconds"] = seconds.into();
-            }
-            self.envelope(value)
-        });
-        let result = result.map_err(|mut error| {
-            let status = self.envelope(json!({}));
-            error.data = Some(error.data.take().unwrap_or(status));
-            error
-        });
-        if result.is_ok() {
-            self.install_flash_boot(job.flash_boot);
+        self.answer(done);
+    }
+
+    /// Answer the request a finished job belongs to.
+    fn answer(&mut self, done: JobDone) {
+        let Some(reply) = self.replies.remove(&done.ticket) else {
+            return;
+        };
+        let result = done
+            .result
+            .map(|value| self.envelope(value))
+            .map_err(|error| {
+                let mut error = RpcError::from(error);
+                let status = self.envelope(json!({}));
+                error.data = Some(error.data.take().unwrap_or(status));
+                error
+            });
+        let _ = reply.send(result);
+    }
+
+    /// Drop the active job without an answer: its runtime is gone, and the request hears the reply channel close.
+    pub(super) fn drop_job(&mut self) {
+        if let Some(ticket) = self.engine.drop_job() {
+            self.replies.remove(&ticket);
         }
-        if label == "firmware.load" {
-            let ok = result.is_ok();
-            self.emit("firmware.loaded", json!({"ok": ok, "seconds": seconds}));
-        }
-        let _ = job.reply.send(result);
     }
 
     pub(super) fn start_job(
@@ -87,18 +63,11 @@ impl Controller {
         partial: Value,
         label: &'static str,
     ) -> Result<(), RpcError> {
-        if self.job.is_some() {
+        if self.engine.job.is_some() {
             return Err(self.busy(""));
         }
-        self.job = Some(Job {
-            kind,
-            flash_boot: None,
-            reply: reply.clone(),
-            started: Instant::now(),
-            wall_limit,
-            partial,
-            label,
-        });
+        let ticket = self.engine.start_job(kind, wall_limit, partial, label);
+        self.replies.insert(ticket, reply.clone());
         Ok(())
     }
 
@@ -106,8 +75,7 @@ impl Controller {
         let mode = p.str("mode")?;
         let mode =
             Mode::parse(mode).ok_or_else(|| RpcError::bad_params("mode is ui, free or paused"))?;
-        let previous = std::mem::replace(&mut self.mode, mode);
-        self.emit("mode", json!({"mode": mode.name()}));
+        let previous = self.engine.set_mode(mode);
         Ok(json!({"previous": previous.name()}))
     }
 
@@ -154,7 +122,7 @@ impl Controller {
         };
         let _ = (icount, elapsed);
         if matches!(until, Until::Frames(_))
-            && !self.runtime.as_ref().is_some_and(Runtime::has_audio)
+            && !self.engine.runtime.as_ref().is_some_and(Runtime::has_audio)
         {
             return Err(RpcError::new(
                 code::AUDIO_UNAVAILABLE,
@@ -178,7 +146,7 @@ impl Controller {
             self.cancel_card();
             return Some("card");
         }
-        if let Some(j) = &self.job {
+        if let Some(j) = &self.engine.job {
             let label = j.label;
             self.finish_job(Err(RpcError::new(code::CANCELLED, "cancelled")));
             return Some(label);

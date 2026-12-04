@@ -2,16 +2,6 @@
 
 use super::*;
 
-/// What the controller knows about the firmware it is running.
-/// What a swap leaves behind: the image now running is the baseline with module code written over it, and the boot cache holds the
-/// baseline's ready state, not the running image's.
-pub(super) struct ReloadState {
-    /// SHA-256 of the image running after the last `dev.reload`. The state is valid while `Loaded::current` still is that image.
-    running_sha: String,
-    /// The image whose ready pair is in the boot cache: the last image that was booted or restored from it.
-    baseline: Vec<u8>,
-}
-
 /// A `dev.reload` reply with the build report of `build: true` added.
 fn with_build(mut reply: Value, build: &Option<Value>) -> Value {
     if let Some(b) = build {
@@ -54,10 +44,14 @@ impl Controller {
         let started = Instant::now();
         let rejected =
             |m: String| RpcError::new(code::FIRMWARE_REJECTED, format!("dev.reload: {m}"));
-        if self.job.is_some() || self.patch_job.is_some() {
+        if self.engine.job.is_some() || self.patch_job.is_some() {
             return Err(self.busy("dev.reload"));
         }
-        let loaded = self.loaded.as_ref().ok_or_else(RpcError::no_firmware)?;
+        let loaded = self
+            .engine
+            .loaded
+            .as_ref()
+            .ok_or_else(RpcError::no_firmware)?;
         let current = loaded.current.clone();
         let record = patchkit::verify::patch_record(&current)
             .map_err(|e| rejected(e.to_string()))?
@@ -65,7 +59,7 @@ impl Controller {
         let root = runtime_patch::find_root(
             p.opt_str("modules_dir")?
                 .map(Path::new)
-                .or(self.repo_root.as_deref()),
+                .or(self.engine.paths().repo_root.as_deref()),
         )
         .map_err(&rejected)?;
         let ids: Vec<String> = record
@@ -113,7 +107,7 @@ impl Controller {
             .ok_or_else(|| rejected("the stock image has no MAIN section".into()))?;
         let re = runtime_patch::reapply(&root, &stock, &ids, &["core/ui"]).map_err(&rejected)?;
         let (new_syx, plan) = (re.applied.syx, re.applied.plan);
-        let baseline = match &self.reload {
+        let baseline = match &self.engine.reload {
             Some(r) if r.running_sha == firmware::sha256_hex(&current) => r.baseline.clone(),
             _ => current.clone(),
         };
@@ -177,7 +171,7 @@ impl Controller {
                 "bytes": true, "force": force, "start": "auto", "restart": true, "card": card,
                 "report_extra": with_build(json!({"path": path, "reason": reason, "apply_ms": apply_ms}), &build),
             });
-            this.reload = Some(ReloadState {
+            this.engine.reload = Some(ReloadState {
                 running_sha: firmware::sha256_hex(&new_syx),
                 baseline: new_syx.clone(),
             });
@@ -209,12 +203,12 @@ impl Controller {
         }
         let write_ms = write_started.elapsed().as_secs_f64() * 1e3;
         let analysis = Analysis::of(&new_syx).map_err(&rejected)?;
-        if let Some(l) = self.loaded.as_mut() {
+        if let Some(l) = self.engine.loaded.as_mut() {
             l.runtime_info = patch_runtime_info(&new_syx);
             l.current = new_syx.clone();
             l.current_analysis = Some(analysis);
         }
-        self.reload = Some(ReloadState {
+        self.engine.reload = Some(ReloadState {
             running_sha: firmware::sha256_hex(&new_syx),
             baseline,
         });

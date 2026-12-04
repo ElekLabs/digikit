@@ -1,0 +1,126 @@
+//! Stepping jobs: start, progress and finish.
+
+use super::*;
+
+/// What a job's check before a chunk found.
+pub(crate) enum JobProgress {
+    /// The job is over: the plumbing finishes it with this result.
+    Done(EngineResult),
+    /// A cold boot reached ready. `cache` is the snapshot of the ready state for the path the boot was asked to cache to; the plumbing
+    /// writes it and finishes the job with the report.
+    Booted {
+        cache: Option<(PathBuf, EngineResult<Vec<u8>>)>,
+    },
+}
+
+impl Engine {
+    /// Start a job. The caller has checked that no job runs.
+    pub(crate) fn start_job(
+        &mut self,
+        kind: JobKind,
+        wall_limit: Option<f64>,
+        partial: Value,
+        label: &'static str,
+    ) -> Ticket {
+        self.next_ticket += 1;
+        let ticket = Ticket(self.next_ticket);
+        self.job = Some(Job {
+            kind,
+            ticket,
+            flash_boot: None,
+            started: Instant::now(),
+            wall_limit,
+            partial,
+            label,
+        });
+        ticket
+    }
+
+    /// Whether the active job is finished before another chunk. A checkpoint job is judged by the plumbing (`None` here).
+    pub(crate) fn job_progress(&mut self) -> Option<JobProgress> {
+        let job = self.job.as_ref()?;
+        if matches!(job.kind, JobKind::Checkpoint(_)) {
+            return None;
+        }
+        let runtime = self.runtime.as_mut()?;
+        let icount = runtime.icount();
+        if let Some(limit) = job.wall_limit
+            && job.started.elapsed().as_secs_f64() > limit
+        {
+            return Some(JobProgress::Done(Err(EngineError::new(
+                ErrorKind::Timeout,
+                "wall-clock timeout",
+            ))));
+        }
+        let done = |reached: bool| reached.then(|| JobProgress::Done(Ok(json!({}))));
+        match &job.kind {
+            JobKind::Steps { end } => done(icount >= *end),
+            JobKind::Until(Until::Elapsed(n)) => done(runtime.elapsed_emulated() >= *n),
+            JobKind::Until(Until::Icount(n)) => done(icount >= *n),
+            JobKind::Until(Until::Frames(n)) => done(frames(runtime) >= *n),
+            JobKind::Checkpoint(_) => None,
+            JobKind::Boot { cache, limit } => {
+                if runtime.status().ready {
+                    self.boot_resets = 0;
+                    // The boot cache is an optimisation. A snapshot does not carry a running second CPU (`save_state`), so a device with
+                    // one boots cold every time; an explicit `state.save` still reports it.
+                    let cache = match cache {
+                        Some(path) if runtime.peer_cpu().is_none() => Some((
+                            path.clone(),
+                            runtime.save_state().map_err(|e| {
+                                EngineError::new(ErrorKind::GuestFault, format!("snapshot: {e}"))
+                            }),
+                        )),
+                        _ => None,
+                    };
+                    runtime.rebase_clock();
+                    Some(JobProgress::Booted { cache })
+                } else if icount >= *limit {
+                    Some(JobProgress::Done(Err(EngineError::new(
+                        ErrorKind::Timeout,
+                        format!("not ready after {limit} instructions"),
+                    ))))
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
+    /// End the active job with `result`: merge the report the load started with, install its flash receipt and report that a firmware
+    /// load finished. The plumbing answers the request of the returned ticket.
+    pub(crate) fn finish_job(&mut self, result: EngineResult) -> Option<JobDone> {
+        let job = self.job.take()?;
+        let seconds = job.started.elapsed().as_secs_f64();
+        let label = job.label;
+        let result = result.map(|mut value| {
+            if let (Value::Object(into), Value::Object(from)) = (&mut value, &job.partial) {
+                for (key, v) in from {
+                    into.entry(key.clone()).or_insert_with(|| v.clone());
+                }
+            }
+            if value.get("seconds").is_none() || label == "firmware.load" {
+                value["seconds"] = seconds.into();
+            }
+            value
+        });
+        if result.is_ok() {
+            self.install_flash_boot(job.flash_boot);
+        }
+        if label == "firmware.load" {
+            self.emit(EngineEvent::FirmwareLoaded {
+                ok: result.is_ok(),
+                seconds,
+            });
+        }
+        Some(JobDone {
+            ticket: job.ticket,
+            result,
+        })
+    }
+
+    /// Drop the active job without an answer (its runtime is gone); its ticket.
+    pub(crate) fn drop_job(&mut self) -> Option<Ticket> {
+        self.job.take().map(|job| job.ticket)
+    }
+}

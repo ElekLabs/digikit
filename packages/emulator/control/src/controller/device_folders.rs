@@ -85,6 +85,7 @@ impl Controller {
         self.folder_state.clear_next_auto();
         let device = runtime_patch::device_short(bytes)?;
         let running = self
+            .engine
             .loaded
             .as_ref()
             .filter(|l| runtime_patch::device_short(&l.current) == Some(device))
@@ -187,6 +188,7 @@ impl Controller {
             }
         };
         status["overlay"] = self
+            .engine
             .loaded
             .as_ref()
             .and_then(|l| l.card.as_deref())

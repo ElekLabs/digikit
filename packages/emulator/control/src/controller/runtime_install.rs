@@ -10,14 +10,7 @@ impl Controller {
     }
 
     pub(super) fn install(&mut self, mut runtime: Runtime, error: Option<ReadError>) {
-        runtime.set_deliver_exceptions(self.deliver_exceptions);
-        if let Some(spec) = &self.pc_probe {
-            runtime.set_pc_probe(spec);
-        }
-        // DSP off on a device with a second CPU that runs a program: the mailbox responder answers instead (no peer audio, fast UI).
-        if !self.dsp && runtime.has_peer_cpu() {
-            runtime.use_peer_responder();
-        }
+        self.engine.arm(&mut runtime);
         self.profiling.set_sharc_base((0, 0, 0));
         #[cfg(feature = "cf-profile")]
         if self.profiling.cf_wanted() {
@@ -33,19 +26,9 @@ impl Controller {
         if self.profiling.sharc_wanted() && runtime.set_sharc_profile(true) {
             self.profiling.sharc_rearmed();
         }
-        if let Some(source) = &self.pcm_source {
-            runtime.observe_pcm_windows(source);
-        }
-        self.runtime = Some(runtime);
-        self.flash_boot = None;
+        self.engine.install(runtime);
         self.overlay_set_aside = false;
         self.read_error = error;
-        if std::mem::take(&mut self.want_auto_no) {
-            self.auto_no = true;
-        }
-        self.schedule.clear();
-        self.held.clear();
-        self.epoch += 1;
         self.load_meter.reset();
         self.mirror_select();
         self.mirror_reset();

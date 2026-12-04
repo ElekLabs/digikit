@@ -1,0 +1,205 @@
+//! The guest side of the controller: the coupled runtime, the firmware session around it, the jobs and scheduled inputs that
+//! advance it, and everything a request reads from or writes to it.
+//!
+//! The engine knows nothing of the control protocol, the event transport or the host's files. It takes typed arguments, returns
+//! typed results ([`EngineError`], not RPC errors), reports events through an [`EngineEvents`] sink and tells the plumbing
+//! (`controller/`) when a job has finished through a [`Ticket`] the plumbing matched to its reply. The plumbing owns RPC parsing and
+//! replies, health observers, profiling switches, device folders, the snapshot store and card files. A later phase lifts this
+//! module into its own crate; nothing in it may use `controller`, `proto`, `dispatch`, `server` or the RPC parameter types.
+
+use std::{path::PathBuf, sync::Arc, time::Instant};
+
+use digi_coupled::{
+    CoupledRuntime as Runtime, STEP_CHUNK,
+    pcm_observer::PcmSource,
+    scenario::{self, Action, Scenario},
+};
+use elektron_native_boot::Snapshot;
+use serde_json::{Value, json};
+
+use crate::firmware::{self, Analysis};
+
+mod advance;
+mod checkpoint_job;
+mod env;
+mod error;
+mod event;
+mod flash_boot;
+mod frames;
+mod held;
+mod input;
+mod install;
+mod job;
+mod jobs;
+mod loaded;
+mod memory;
+mod mode;
+mod pacing;
+mod reload_state;
+mod runtime_figures;
+mod runtime_report;
+mod scenario_run;
+mod schedule;
+
+pub(crate) use advance::{Chunk, Stepped, UiStep};
+pub(crate) use checkpoint_job::{CheckpointJob, Quiet};
+pub(crate) use env::EnvPaths;
+pub(crate) use error::{EngineError, EngineResult, ErrorKind};
+pub(crate) use event::{CpuReset, EngineEvent, EngineEvents, Stamp};
+pub(crate) use flash_boot::FlashBoot;
+pub(crate) use held::Held;
+pub(crate) use job::{Job, JobDone, JobKind, Ticket, Until};
+pub(crate) use jobs::JobProgress;
+pub(crate) use loaded::{Loaded, PairInputs};
+pub use mode::Mode;
+pub(crate) use pacing::Pacing;
+pub(crate) use reload_state::ReloadState;
+pub(crate) use runtime_figures::{dsp_halted, frames, sink_underruns};
+pub(crate) use runtime_report::{installed_runtime_info, load_runtime_report, patch_runtime_info};
+pub(crate) use scenario_run::ScenarioRun;
+pub(crate) use schedule::Scheduled;
+
+/// The guest: one runtime at a time, and what belongs to the session that installed it.
+///
+/// Fields the load paths still set directly are `pub(crate)`; each such spot in `controller/` is marked `// split: phase N`.
+pub(crate) struct Engine {
+    /// Where events go.
+    sink: Arc<dyn EngineEvents>,
+    paths: EnvPaths,
+    pub(crate) runtime: Option<Runtime>,
+    pub(crate) pcm_source: Option<Arc<PcmSource>>,
+    /// Raised whenever the runtime is replaced, whoever asked.
+    pub(crate) epoch: u64,
+    pub(crate) loaded: Option<Loaded>,
+    pub(crate) startup_snapshot: Option<Snapshot>,
+    pub(crate) scenario_run: Option<ScenarioRun>,
+    pub(crate) mode: Mode,
+    pub(crate) job: Option<Job>,
+    next_ticket: u64,
+    pub(crate) schedule: Vec<Scheduled>,
+    /// What a control chunk produced that the webview has not seen yet.
+    pub(crate) held: Held,
+    /// The pacing of a free-running runtime and `Config::playback`.
+    pub(crate) pacing: Pacing,
+    /// Press NO once the runtime is ready (closes DT2's FILE SYSTEM OK modal).
+    pub(crate) auto_no: bool,
+    /// `firmware.load {auto_no}`: press NO once the runtime it installs is ready.
+    pub(crate) want_auto_no: bool,
+    /// The last guest flash that installed the current image. Explicit loads drop the receipt.
+    pub(crate) flash_boot: Option<FlashBoot>,
+    /// The ready state `dev.reload` restores before it writes module code.
+    pub(crate) reload: Option<ReloadState>,
+    /// The `runtime.maps` answer for the image with this SHA-256 (the apply that makes it takes about a second).
+    pub(crate) maps_cache: Option<(String, Value)>,
+    /// The guest wrote SOFTRST to RCM.RCR (`Status::soft_reset`): the boot is restarted when the running job has finished.
+    pub(crate) reset_pending: bool,
+    /// Soft resets in a row before the boot got ready (a bound for boot loops).
+    pub(crate) boot_resets: u32,
+    /// The DSP choice in force: false boots ColdFire only, with the responder for a peer CPU.
+    pub(crate) dsp: bool,
+    /// CPU exceptions run the guest's handler, for every runtime installed from now on.
+    pub(crate) deliver_exceptions: bool,
+    /// The PC probe, armed in every runtime installed from now on, so it is active from reset.
+    pub(crate) pc_probe: Option<elektron_native_boot::PcProbeSpec>,
+    /// The RAM range the model keeps across a soft reset, as the guest left it, for the cold boot that follows.
+    pub(crate) reset_ram: Option<Vec<u8>>,
+    /// Counts chunks, so the costlier health readings are taken every 16th.
+    chunk_tick: u32,
+}
+
+impl Engine {
+    pub(crate) fn new(
+        sink: Arc<dyn EngineEvents>,
+        paths: EnvPaths,
+        mode: Mode,
+        dsp: bool,
+        pace_free: bool,
+        playback: bool,
+        pcm_source: Option<Arc<PcmSource>>,
+        scenario: Option<Scenario>,
+    ) -> Self {
+        Self {
+            sink,
+            paths,
+            runtime: None,
+            pcm_source,
+            epoch: 0,
+            loaded: None,
+            startup_snapshot: None,
+            scenario_run: scenario.map(ScenarioRun::new),
+            mode,
+            job: None,
+            next_ticket: 0,
+            schedule: Vec::new(),
+            held: Held::default(),
+            pacing: Pacing::new(pace_free, playback),
+            auto_no: false,
+            want_auto_no: false,
+            flash_boot: None,
+            reload: None,
+            maps_cache: None,
+            reset_pending: false,
+            boot_resets: 0,
+            dsp,
+            deliver_exceptions: false,
+            pc_probe: None,
+            reset_ram: None,
+            chunk_tick: 0,
+        }
+    }
+
+    pub(crate) fn paths(&self) -> &EnvPaths {
+        &self.paths
+    }
+
+    /// The runtime, or the refusal when none is loaded.
+    pub(crate) fn with_runtime<T>(
+        &mut self,
+        action: impl FnOnce(&mut Runtime) -> EngineResult<T>,
+    ) -> EngineResult<T> {
+        match self.runtime.as_mut() {
+            Some(runtime) => action(runtime),
+            None => Err(EngineError::no_firmware()),
+        }
+    }
+
+    /// Change who advances the guest; the previous mode.
+    pub(crate) fn set_mode(&mut self, mode: Mode) -> Mode {
+        let previous = std::mem::replace(&mut self.mode, mode);
+        self.emit(EngineEvent::Mode { mode: mode.name() });
+        previous
+    }
+
+    /// The ColdFire state of the ready runtime (registers, RAM, peripherals, the card's write overlay) as snapshot bytes.
+    pub(crate) fn save_state(&mut self) -> EngineResult<Vec<u8>> {
+        let runtime = self.runtime.as_mut().ok_or_else(EngineError::no_firmware)?;
+        runtime
+            .save_state()
+            .map_err(|e| EngineError::guest_fault(format!("snapshot: {e}")))
+    }
+
+    /// Restart the scenario clock, as after a cold boot that reached ready.
+    pub(crate) fn rebase_clock(&mut self) {
+        if let Some(runtime) = self.runtime.as_mut() {
+            runtime.rebase_clock();
+        }
+    }
+
+    /// Where the guest is now, for the events and replies that carry it.
+    pub(crate) fn stamp(&self) -> Stamp {
+        let (icount, elapsed) = self
+            .runtime
+            .as_ref()
+            .map_or((0, 0), |r| (r.icount(), r.elapsed_emulated()));
+        Stamp {
+            epoch: self.epoch,
+            icount,
+            elapsed,
+        }
+    }
+
+    /// Report an event, stamped with the guest's position now.
+    pub(crate) fn emit(&self, event: EngineEvent) {
+        self.sink.emit(self.stamp(), event);
+    }
+}

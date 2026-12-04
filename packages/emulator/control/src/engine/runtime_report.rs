@@ -8,7 +8,7 @@ fn includes_runtime(modules: &[String]) -> bool {
         .any(|module| patchkit::live::owner_id(module) == "core/runtime")
 }
 
-pub(super) fn patch_runtime_info(image: &[u8]) -> Option<Value> {
+pub(crate) fn patch_runtime_info(image: &[u8]) -> Option<Value> {
     patchkit::verify::patch_record(image)
         .ok()
         .flatten()
@@ -21,7 +21,7 @@ pub(super) fn patch_runtime_info(image: &[u8]) -> Option<Value> {
         })
 }
 
-pub(super) fn installed_runtime_info(image: &[u8], report: &Value) -> Option<Value> {
+pub(crate) fn installed_runtime_info(image: &[u8], report: &Value) -> Option<Value> {
     report
         .get("runtime")
         .filter(|r| r["patched"] == true && r["set"].is_string())
@@ -31,7 +31,7 @@ pub(super) fn installed_runtime_info(image: &[u8], report: &Value) -> Option<Val
 
 /// The runtime report of a load. A report this load built (`patched: true`) is the answer. Otherwise the report kept for the same installed image (a restart) stays: an input that
 /// already has a patch record reports `patched: false` without a set, which would replace the kept report with less.
-pub(super) fn load_runtime_report(requested: Option<Value>, kept: Option<Value>) -> Option<Value> {
+pub(crate) fn load_runtime_report(requested: Option<Value>, kept: Option<Value>) -> Option<Value> {
     match requested {
         Some(r) if r["patched"] == true => Some(r),
         other => kept.or(other),

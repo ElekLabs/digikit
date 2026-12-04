@@ -18,6 +18,7 @@ pub mod cli;
 pub mod controller;
 pub mod devicefolders;
 pub mod dispatch;
+mod engine;
 pub mod events;
 pub mod firmware;
 pub mod health;

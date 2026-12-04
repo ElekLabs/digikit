@@ -44,7 +44,7 @@ fn summarize_audio(runtime: &mut Runtime) -> Value {
 
 impl Controller {
     pub(super) fn rpc_status(&mut self) -> RpcResult {
-        let loaded = self.loaded.as_ref().map(|l| {
+        let loaded = self.engine.loaded.as_ref().map(|l| {
             json!({
                 "base_sha256": l.base_sha,
                 "syx_sha256": firmware::sha256_hex(&l.current),
@@ -58,7 +58,7 @@ impl Controller {
             // The count restarts at 0 when a soft reset reboots the job, so a client counts any change as progress.
             let (phase, progress) = match j.phase.load(Ordering::Relaxed) {
                 // The phase is only reported with a DSP start; a load without the DSP just boots.
-                PHASE_DSP if self.dsp => ("starting the DSP", Value::Null),
+                PHASE_DSP if self.engine.dsp => ("starting the DSP", Value::Null),
                 PHASE_DSP => ("booting", Value::Null),
                 PHASE_COLDFIRE => (
                     "booting",
@@ -79,12 +79,12 @@ impl Controller {
                 "wall_seconds": j.started.elapsed().as_secs_f64(),
             }))
         } else {
-            self.job.as_ref().map(
+            self.engine.job.as_ref().map(
                 |j| json!({"kind": j.label, "wall_seconds": j.started.elapsed().as_secs_f64()}),
             )
         };
-        let scheduled = self.schedule.len();
-        let Some(runtime) = self.runtime.as_mut() else {
+        let scheduled = self.engine.schedule.len();
+        let Some(runtime) = self.engine.runtime.as_mut() else {
             return Ok(json!({"firmware": null, "job": job, "flash_boot": null}));
         };
         let status = runtime.status();
@@ -95,8 +95,8 @@ impl Controller {
         let frame = runtime.current_frame().map(|(revision, _)| revision);
         Ok(json!({
             "controller_cpu_ns": elektron_native_boot::thread_cpu_ns(),
-            "firmware": loaded, "cf": cf, "audio": audio, "dsp": dsp, "dsp_enabled": self.dsp, "dsp_flag": self.dsp_flag, "job": job,
-            "scheduled_inputs": scheduled, "frame_revision": frame, "flash_boot": self.flash_boot.as_ref().map(FlashBoot::receipt),
+            "firmware": loaded, "cf": cf, "audio": audio, "dsp": dsp, "dsp_enabled": self.engine.dsp, "dsp_flag": self.dsp_flag, "job": job,
+            "scheduled_inputs": scheduled, "frame_revision": frame, "flash_boot": self.engine.flash_boot.as_ref().map(FlashBoot::receipt),
             "heartbeat": {"mainloop_hits": cf["mainloop_hits"], "stalled": self.health.stalled(),
                           "stall_count": self.health.stall_count, "stall_ms": self.health.stall_ms,
                           "underrun_count": self.health.underrun_count,
@@ -112,7 +112,11 @@ impl Controller {
         if let Ok(ms) = p.u64("stall_ms") {
             self.health.stall_ms = ms;
         }
-        let hits = self.runtime.as_mut().map(|r| r.status().mainloop_hits);
+        let hits = self
+            .engine
+            .runtime
+            .as_mut()
+            .map(|r| r.status().mainloop_hits);
         Ok(
             json!({"stall_ms": self.health.stall_ms, "stalled": self.health.stalled(),
                   "stall_count": self.health.stall_count,
@@ -125,12 +129,12 @@ impl Controller {
     /// (docs/findings/46-digikit-debug.md).
     pub(super) fn rpc_cpu_exceptions(&mut self, p: &Params) -> RpcResult {
         if let Some(deliver) = p.opt_bool("deliver")? {
-            self.deliver_exceptions = deliver;
-            if let Some(r) = self.runtime.as_mut() {
+            self.engine.deliver_exceptions = deliver;
+            if let Some(r) = self.engine.runtime.as_mut() {
                 r.set_deliver_exceptions(deliver);
             }
         }
-        Ok(json!({"deliver": self.deliver_exceptions}))
+        Ok(json!({"deliver": self.engine.deliver_exceptions}))
     }
 
     /// `runtime.maps {modules_dir?}`: what a host needs to name addresses of the image that runs now: `{image_sha256, matches, ship, symbols}`.
@@ -141,9 +145,13 @@ impl Controller {
     pub(super) fn rpc_runtime_maps(&mut self, p: &Params) -> RpcResult {
         let rejected =
             |m: String| RpcError::new(code::FIRMWARE_REJECTED, format!("runtime.maps: {m}"));
-        let loaded = self.loaded.as_ref().ok_or_else(RpcError::no_firmware)?;
+        let loaded = self
+            .engine
+            .loaded
+            .as_ref()
+            .ok_or_else(RpcError::no_firmware)?;
         let sha = firmware::sha256_hex(&loaded.current);
-        if let Some((s, v)) = &self.maps_cache
+        if let Some((s, v)) = &self.engine.maps_cache
             && *s == sha
         {
             return Ok(v.clone());
@@ -154,7 +162,7 @@ impl Controller {
         let root = runtime_patch::find_root(
             p.opt_str("modules_dir")?
                 .map(Path::new)
-                .or(self.repo_root.as_deref()),
+                .or(self.engine.paths().repo_root.as_deref()),
         )
         .map_err(&rejected)?;
         let stock = loaded
@@ -175,7 +183,7 @@ impl Controller {
             "ship": maps.ship,
             "symbols": maps.symbols,
         });
-        self.maps_cache = Some((sha, value.clone()));
+        self.engine.maps_cache = Some((sha, value.clone()));
         Ok(value)
     }
 }

@@ -106,7 +106,7 @@ impl Controller {
         {
             self.adopt_card_folder(card.as_ref());
         }
-        self.loaded = Some(Loaded {
+        self.engine.loaded = Some(Loaded {
             base: base_bytes,
             base_sha,
             runtime_info: installed_runtime_info(&bytes, &report).map(|mut info| {
@@ -123,8 +123,10 @@ impl Controller {
             pair,
         });
         self.install(runtime, error);
-        self.session = self.session.max(1);
-        self.emit("session.changed", json!({"reason": "firmware.load"}));
+        self.out.set_session(self.out.session().max(1));
+        self.emit(EngineEvent::SessionChanged {
+            reason: "firmware.load",
+        });
         report["dsp"] = match (base_analysis.and_then(|b| b.dsp), new.dsp) {
             (Some(base), Some(new_dsp)) if base != new_dsp && dsp_in_boot => {
                 json!({"applied": true, "at": "cold boot", "reason": "the boot ran with the DSP patch"})
@@ -159,13 +161,12 @@ impl Controller {
         // again on the card as the guest left it. A boot loop is bounded.
         if matches!(&outcome, Err(e) if e == "soft reset") {
             let overlay = job.reset_out.lock().expect("reset overlay").take();
-            self.reset_ram = job.keep_out.lock().expect("kept ram").take();
-            self.boot_resets += 1;
-            if let (Some(overlay), true) = (overlay, self.boot_resets <= 8) {
-                self.emit(
-                    "cpu.reset",
-                    json!({"during_boot": true, "count": self.boot_resets}),
-                );
+            self.engine.reset_ram = job.keep_out.lock().expect("kept ram").take();
+            self.engine.boot_resets += 1;
+            if let (Some(overlay), true) = (overlay, self.engine.boot_resets <= 8) {
+                self.emit(EngineEvent::CpuReset(CpuReset::DuringBoot {
+                    count: self.engine.boot_resets,
+                }));
                 let PatchInstall {
                     initial_buttons,
                     bytes,
@@ -210,7 +211,7 @@ impl Controller {
             Err(e) if e == "cancelled" => Err(RpcError::new(code::CANCELLED, "cancelled")),
             Err(e) => Err(RpcError::new(code::GUEST_FAULT, e)),
             Ok(booted) => {
-                self.boot_resets = 0;
+                self.engine.boot_resets = 0;
                 let mut install = job.install;
                 install.report["boot"] = json!({
                     "icount": booted.icount, "frames": booted.frames,
@@ -283,14 +284,15 @@ impl Controller {
         };
         let installed = result.is_ok();
         if installed {
-            self.install_flash_boot(job.flash_boot);
+            self.engine.install_flash_boot(job.flash_boot);
         }
         let cancelled = matches!(&result, Err(e) if e.code == code::CANCELLED);
-        self.emit(
-            "firmware.loaded",
-            json!({"ok": result.is_ok(), "seconds": seconds, "cancelled": cancelled,
-                   "error": result.as_ref().err().map(|e| e.message.clone())}),
-        );
+        self.emit(EngineEvent::FirmwareBootLoaded {
+            ok: result.is_ok(),
+            seconds,
+            cancelled,
+            error: result.as_ref().err().map(|e| e.message.clone()),
+        });
         let _ = job.reply.send(result.map(|mut report| {
             report["seconds"] = seconds.into();
             self.envelope(report)
@@ -301,7 +303,7 @@ impl Controller {
         // run starts the new runtime at the same instruction.
         if installed
             && matches!(
-                self.job.as_ref().map(|j| &j.kind),
+                self.engine.job.as_ref().map(|j| &j.kind),
                 Some(JobKind::Steps { .. } | JobKind::Until(_))
             )
         {

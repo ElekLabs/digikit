@@ -10,7 +10,7 @@ impl Controller {
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
         let rejected = |m: String| RpcError::new(code::FIRMWARE_REJECTED, m);
-        if self.job.is_some() || self.patch_job.is_some() {
+        if self.engine.job.is_some() || self.patch_job.is_some() {
             return Err(self.busy("loading firmware"));
         }
         if bytes.len() > MAX_SYX {
@@ -27,7 +27,7 @@ impl Controller {
         }
         let initial_buttons = parse_initial_buttons(p.get("initial_buttons"))?;
         let force = p.opt_bool("force")?.unwrap_or(false);
-        self.want_auto_no = p.opt_bool("auto_no")?.unwrap_or(false);
+        self.engine.want_auto_no = p.opt_bool("auto_no")?.unwrap_or(false);
         let mut base_param = p.opt_str("base_sha256")?.map(str::to_ascii_lowercase);
         // `runtime`: patch the stock image with the device's patch set here (cached); a patched input is left as it is.
         let runtime_requested = p.opt_bool("runtime")?.unwrap_or(false);
@@ -46,15 +46,15 @@ impl Controller {
         if let Some(dsp) = p.opt_bool("dsp")? {
             if !offers.dsp_choice {
                 dsp_note = Some(json!({
-                    "requested": dsp, "in_force": self.dsp, "applied": false,
+                    "requested": dsp, "in_force": self.engine.dsp, "applied": false,
                     "reason": "device has no DSP choice",
                 }));
-            } else if dsp != self.dsp && !replace {
+            } else if dsp != self.engine.dsp && !replace {
                 return Err(RpcError::bad_params(
                     "dsp changes with replace: true (a load that starts the firmware over)",
                 ));
             } else {
-                self.dsp = dsp;
+                self.engine.dsp = dsp;
             }
         }
         let mut stock_base: Option<Vec<u8>> = None;
@@ -73,9 +73,15 @@ impl Controller {
             let set = patch_set.unwrap_or("emulator");
             let started = Instant::now();
             let patch_error = |m: String| rejected(format!("runtime patch: {m}"));
-            let root = runtime_patch::find_root(self.repo_root.as_deref()).map_err(&patch_error)?;
-            match runtime_patch::prepare(&root, self.runtime_cache_dir.as_deref(), &bytes, set)
-                .map_err(&patch_error)?
+            let root = runtime_patch::find_root(self.engine.paths().repo_root.as_deref())
+                .map_err(&patch_error)?;
+            match runtime_patch::prepare(
+                &root,
+                self.engine.paths().runtime_cache_dir.as_deref(),
+                &bytes,
+                set,
+            )
+            .map_err(&patch_error)?
             {
                 runtime_patch::Outcome::AlreadyPatched => {
                     runtime_report =
@@ -142,7 +148,8 @@ impl Controller {
             }
         }
         let kept = if restart {
-            self.loaded
+            self.engine
+                .loaded
                 .as_ref()
                 .filter(|l| l.current == bytes)
                 .and_then(|l| l.runtime_info.clone())
@@ -154,8 +161,8 @@ impl Controller {
         }
 
         // Running firmware to compare with.
-        if self.loaded.is_some() {
-            let loaded = self.loaded.as_mut().expect("loaded");
+        if self.engine.loaded.is_some() {
+            let loaded = self.engine.loaded.as_mut().expect("loaded");
             loaded.ensure_analysis().map_err(&rejected)?;
         }
         if let Some(buttons) = &initial_buttons {
@@ -163,12 +170,13 @@ impl Controller {
                 .as_deref()
                 .or_else(|| {
                     (!replace)
-                        .then(|| self.loaded.as_ref().map(|l| l.base_sha.as_str()))
+                        .then(|| self.engine.loaded.as_ref().map(|l| l.base_sha.as_str()))
                         .flatten()
                 })
                 .unwrap_or(&new.sha256);
             let stock_main = !replace
                 && self
+                    .engine
                     .loaded
                     .as_ref()
                     .and_then(|l| l.base_analysis.as_ref())
@@ -201,18 +209,18 @@ impl Controller {
         if replace {
             // As `ui_load` always did: forget the running firmware, its card job and its audio setup.
             self.cancel_card();
-            self.audio = if self.dsp {
+            self.audio = if self.engine.dsp {
                 self.audio_for_base(base_param.as_deref().unwrap_or(&new.sha256))
             } else {
                 None
             };
             self.card_last = json!({"state": "idle"});
             self.read_error = None;
-            self.runtime = None;
-            self.loaded = None;
+            self.engine.runtime = None;
+            self.engine.loaded = None;
         }
-        let have_runtime = self.runtime.is_some() && self.loaded.is_some();
-        if let (Some(base), Some(loaded)) = (&base_param, &self.loaded)
+        let have_runtime = self.engine.runtime.is_some() && self.engine.loaded.is_some();
+        if let (Some(base), Some(loaded)) = (&base_param, &self.engine.loaded)
             && have_runtime
             && *base != loaded.base_sha
         {
@@ -258,7 +266,7 @@ impl Controller {
                 )?
             }
         } else {
-            let loaded = self.loaded.as_ref().expect("loaded");
+            let loaded = self.engine.loaded.as_ref().expect("loaded");
             let running = loaded.current_analysis.clone().expect("analysis");
             let base_analysis = loaded.base_analysis.clone();
             let base_bytes = loaded.base.clone();
@@ -310,6 +318,7 @@ impl Controller {
         {
             let ops = patch.ops.len();
             let injected = self
+                .engine
                 .runtime
                 .as_mut()
                 .ok_or_else(RpcError::no_firmware)?
@@ -324,12 +333,11 @@ impl Controller {
             // The cold boot answers when it is ready.
             return Ok(None);
         }
-        self.want_auto_no = false;
+        self.engine.want_auto_no = false;
         report["seconds"] = started.elapsed().as_secs_f64().into();
-        self.emit(
-            "firmware.loaded",
-            json!({"ok": true, "start_used": report["start_used"]}),
-        );
+        self.emit(EngineEvent::FirmwareHotLoaded {
+            start_used: report["start_used"].clone(),
+        });
         Ok(Some(report))
     }
 }

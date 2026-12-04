@@ -78,7 +78,7 @@ impl Controller {
             _ => return Err(RpcError::bad_params("dsp.patch needs text or file")),
         };
         let patch = DspPatch::parse(&text).map_err(RpcError::bad_params)?;
-        if let (Some(base), Some(loaded)) = (&patch.base_sha256, &self.loaded)
+        if let (Some(base), Some(loaded)) = (&patch.base_sha256, &self.engine.loaded)
             && *base != loaded.base_sha
             && !base.bytes().all(|b| b == b'0')
         {

@@ -2,38 +2,39 @@
 
 use super::*;
 
-pub(super) struct Loaded {
+pub(crate) struct Loaded {
     /// The .syx the DSP audio profile and the device profile belong to, when
     /// known (a first load of an already patched .syx has none).
-    pub(super) base: Option<Vec<u8>>,
-    pub(super) base_sha: String,
+    pub(crate) base: Option<Vec<u8>>,
+    pub(crate) base_sha: String,
     /// The firmware as running now (the base plus injected changes).
-    pub(super) current: Vec<u8>,
+    pub(crate) current: Vec<u8>,
     /// The patch report belongs to these installed bytes, never to a load still in progress.
-    pub(super) runtime_info: Option<Value>,
-    pub(super) card: Option<PathBuf>,
-    pub(super) base_analysis: Option<Analysis>,
-    pub(super) current_analysis: Option<Analysis>,
+    pub(crate) runtime_info: Option<Value>,
+    pub(crate) card: Option<PathBuf>,
+    pub(crate) base_analysis: Option<Analysis>,
+    pub(crate) current_analysis: Option<Analysis>,
     /// What the key of this load's ready pair came from, without the card: `checkpoint` publishes under the key the next load of the
     /// same card computes. `None` unless a coupled patched load installed the runtime.
-    pub(super) pair: Option<PairInputs>,
+    #[cfg_attr(not(feature = "sharc"), allow(dead_code))]
+    pub(crate) pair: Option<PairInputs>,
 }
 
 /// The inputs of a ready pair's key besides the card (see `patched_pair_key`): what a later load of the same firmware repeats.
 /// The soft-reset overlay and the kept RAM of a boot that followed a guest reset are not here: a fresh load has none.
 #[derive(Clone)]
 #[cfg_attr(not(feature = "sharc"), allow(dead_code))]
-pub(super) struct PairInputs {
-    pub(super) main_sha: String,
-    pub(super) image: PathBuf,
-    pub(super) cold_state: PathBuf,
-    pub(super) stable_extra: Vec<u8>,
-    pub(super) deliver_exceptions: bool,
-    pub(super) initial_buttons: Vec<(u8, bool)>,
+pub(crate) struct PairInputs {
+    pub(crate) main_sha: String,
+    pub(crate) image: PathBuf,
+    pub(crate) cold_state: PathBuf,
+    pub(crate) stable_extra: Vec<u8>,
+    pub(crate) deliver_exceptions: bool,
+    pub(crate) initial_buttons: Vec<(u8, bool)>,
 }
 
 impl Loaded {
-    pub(super) fn stock(bytes: Vec<u8>, card: Option<PathBuf>) -> Self {
+    pub(crate) fn stock(bytes: Vec<u8>, card: Option<PathBuf>) -> Self {
         Self {
             base_sha: firmware::sha256_hex(&bytes),
             base: Some(bytes.clone()),
@@ -47,7 +48,7 @@ impl Loaded {
     }
     /// A patched image loaded as stock (the daemon's command line) is its own base here. Its patch record names the real base:
     /// take the stock image of that SHA-256 from `firmware/` (the ready inputs and the DSP at boot belong to the base).
-    pub(super) fn find_base(&mut self) -> Result<(), String> {
+    pub(crate) fn find_base(&mut self) -> Result<(), String> {
         if self.base.as_deref() != Some(self.current.as_slice()) {
             return Ok(());
         }
@@ -92,7 +93,7 @@ impl Loaded {
         self.base_analysis = None;
         Ok(())
     }
-    pub(super) fn ensure_analysis(&mut self) -> Result<(), String> {
+    pub(crate) fn ensure_analysis(&mut self) -> Result<(), String> {
         if self.current_analysis.is_none() {
             self.current_analysis = Some(Analysis::of(&self.current)?);
         }
