@@ -386,7 +386,7 @@ unsafe fn assert_discoverable(dev: Dev, leaf: &str, descriptor: &[u8], queries: 
 }
 
 #[test]
-fn the_packed_project_user_registers_a_descriptor_without_settings_and_four_queries() {
+fn the_packed_project_user_registers_a_descriptor_without_settings_and_five_queries() {
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
@@ -398,8 +398,8 @@ fn the_packed_project_user_registers_a_descriptor_without_settings_and_four_quer
         };
         assert_eq!(
             (count, methods[0], methods[1], methods[2], methods[3]),
-            (4, 1, 2, 3, 4),
-            "{}: List, Get, GetSettings and ReadFile",
+            (5, 1, 2, 3, 4),
+            "{}: List, Get, GetSettings, ReadFile and GetModules",
             dev.name
         );
         unsafe {
@@ -420,7 +420,7 @@ fn the_packed_project_user_registers_a_descriptor_without_settings_and_four_quer
                 dev.name,
                 run.refusal(0)
             );
-            assert_discoverable(*dev, PROJECT_USER.leaf, USER_DESCRIPTOR, 4);
+            assert_discoverable(*dev, PROJECT_USER.leaf, USER_DESCRIPTOR, 5);
             // the boot run has no unload: give the registry back so the next device registers again
             crate::package::module_ui::withdraw(0);
         }

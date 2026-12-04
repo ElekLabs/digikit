@@ -1,6 +1,6 @@
 import { For, Match, Show, Switch, createEffect, createSignal, on, onCleanup } from 'solid-js';
 import type { ModuleClient } from '@digi/module-ui';
-import { ProjectManager, type GetReply } from './gen/project_manager_pb.js';
+import { ProjectManager, type GetReply, type Module } from './gen/project_manager_pb.js';
 import ProjectRaw from './ProjectRaw';
 import ProjectSettings from './ProjectSettings';
 import { hex32, queryErrorText, slotNumber } from './project-text';
@@ -19,6 +19,10 @@ export default function ProjectDetails(props: { client: ModuleClient; slot: numb
   // the module whose saved settings are open, and how many times the project was read again because it changed
   const [open, setOpen] = createSignal<string>();
   const [reads, setReads] = createSignal(0);
+  // the modules past the first page of the Get reply, asked for with "More"; `moreState` is the ask in flight or its failure
+  const [more, setMore] = createSignal<Module[]>([]);
+  const [moreState, setMoreState] = createSignal<'idle' | 'loading' | 'error'>('idle');
+  const [moreError, setMoreError] = createSignal('');
   // which view of the project is shown
   const [tab, setTab] = createSignal<'details' | 'raw'>('details');
 
@@ -33,6 +37,8 @@ export default function ProjectDetails(props: { client: ModuleClient; slot: numb
           clearTimeout(timer);
         });
         setShown({ state: 'loading' });
+        setMore([]);
+        setMoreState('idle');
         const ask = async () => {
           const result = await service.get({ slot });
           if (!active) return;
@@ -56,6 +62,23 @@ export default function ProjectDetails(props: { client: ModuleClient; slot: numb
     ),
   );
 
+  /** Ask for the next page of the module list: from the number of modules shown. The device may still be reading the project's file (`loading`): ask again. */
+  const askMore = async (slot: number) => {
+    setMoreState('loading');
+    const start = (found()?.modules.length ?? 0) + more().length;
+    const result = await service.getModules({ slot, start });
+    if (slot !== found()?.slot) return;
+    if (!result.ok) {
+      setMoreError(queryErrorText(result.error));
+      return setMoreState('error');
+    }
+    if (result.value.loading) {
+      setTimeout(() => void askMore(slot), LOADING_RETRY_MS);
+      return;
+    }
+    setMore((have) => [...have, ...result.value.modules]);
+    setMoreState('idle');
+  };
   const found = () => {
     const now = shown();
     return now.state === 'found' ? now.reply : undefined;
@@ -115,9 +138,9 @@ export default function ProjectDetails(props: { client: ModuleClient; slot: numb
               </Show>
               <Show when={tab() === 'details'}>
               <h4>Modules</h4>
-              <Show when={reply().modules.length} fallback={<p class="empty">No modules.</p>}>
+              <Show when={reply().modules.length + more().length} fallback={<p class="empty">No modules.</p>}>
                 <ul class="rows">
-                  <For each={reply().modules}>
+                  <For each={[...reply().modules, ...more()]}>
                     {(module) => (
                       <>
                       <li class="pm-module" classList={{ sel: open() === module.id }} onClick={() => setOpen((now) => (now === module.id ? undefined : module.id))}>
@@ -157,6 +180,23 @@ export default function ProjectDetails(props: { client: ModuleClient; slot: numb
                       </>
                     )}
                   </For>
+                  <Show when={moreState() === 'error'}>
+                    <li class="pm-module" role="alert">
+                      <span class="pm-error">{moreError()}</span>
+                    </li>
+                  </Show>
+                  <Show when={reply().modules.length + more().length < reply().moduleTotal}>
+                    <li class="pm-module">
+                      <button
+                        type="button"
+                        class="act small pm-more"
+                        disabled={moreState() === 'loading'}
+                        onClick={() => void askMore(reply().slot)}
+                      >
+                        {moreState() === 'error' ? 'Try again' : 'More modules'}
+                      </button>
+                    </li>
+                  </Show>
                 </ul>
               </Show>
               </Show>

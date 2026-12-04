@@ -5,11 +5,13 @@ use crate::engine::carry::{CarryIn, CarryOut};
 impl ModuleRestore {
     /// The most bytes `export` writes.
     pub(in crate::engine) const EXPORT_MAX: usize =
-        ModuleSet::EXPORT_MAX + 1 + 1 + 4 + 1 + MODULE_PATH_MAX + 1 + 4 + 4;
+        2 + 2 + 1 + ID_MAX + 1 + 4 + 1 + MODULE_PATH_MAX + 1 + 4 + 4;
 
     pub(in crate::engine) fn export(&self, now: u32, out: &mut CarryOut) {
-        self.pending.export(out);
-        out.u8(self.at as u8);
+        out.u16(self.total);
+        out.u16(self.at);
+        out.u8(self.entry.as_bytes().len() as u8);
+        out.bytes(self.entry.as_bytes());
         match self.step {
             Step::Next => out.u8(0),
             Step::Queue => out.u8(1),
@@ -31,15 +33,21 @@ impl ModuleRestore {
     }
 
     pub(in crate::engine) fn import(&mut self, now: u32, from: &mut CarryIn) -> Option<()> {
-        let pending = ModuleSet::import(from)?;
-        let at = from.u8()? as usize;
+        let total = from.u16()?;
+        let at = from.u16()?;
+        let entry_len = from.u8()? as usize;
+        let entry = if entry_len == 0 {
+            ModuleId::EMPTY
+        } else {
+            ModuleId::new(from.bytes(entry_len)?)?
+        };
         let tag = from.u8()?;
         let until = from.deadline(now)?;
         let len = from.u8()? as usize;
         let file = ModulePath::new(from.bytes(len)?)?;
         let card_tries = from.u8()?;
         let (epoch, slot) = (from.u32()?, from.u32()?);
-        if at > pending.len() {
+        if at > total {
             return None;
         }
         self.step = match tag {
@@ -49,7 +57,8 @@ impl ModuleRestore {
             3 => Step::Waiting { until },
             _ => return None,
         };
-        self.pending = pending;
+        self.total = total;
+        self.entry = entry;
         self.at = at;
         self.file = file;
         self.card_tries = card_tries;

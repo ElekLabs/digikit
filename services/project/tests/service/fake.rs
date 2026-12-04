@@ -305,6 +305,9 @@ impl Env for Fake {
         self.live_loads.push(path.as_bytes().to_vec());
         let answer = if self.job.phase == 1 {
             E_BUSY
+        } else if self.loaded.len() >= dkrt_sdk::REC_CEIL {
+            // the runtime has no record left for another module
+            dkrt_sdk::E_NOMEM
         } else {
             self.live_answers.pop_front().unwrap_or(OK)
         };

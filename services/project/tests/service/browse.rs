@@ -378,6 +378,34 @@ fn get_of_another_slot_says_try_again_then_gives_the_summary_from_its_file() {
 }
 
 #[test]
+fn a_file_that_changed_on_the_card_behind_the_service_is_read_again_and_an_unchanged_one_is_not() {
+    let mut r = rig_with_files();
+    r.load(7);
+    assert_eq!(summary(&mut r, 20).0, E_AGAIN);
+    r.settle();
+    let (status, s) = summary(&mut r, 20);
+    assert_eq!((status, s.counter), (OK, 4));
+    // the store hash is the same: the answer comes from the cache, no read is queued
+    assert_eq!(summary(&mut r, 20).0, OK);
+    assert!(!r.p.busy(&r.job), "an unchanged file is not read again");
+    // a card swap or an upload put a newer file of the slot in its place: its store hash differs
+    let file = path(20, b"TWENTY");
+    r.f.store.insert(
+        file.clone(),
+        file_full(20, b"TWENTY", 0x2020, 9, &[(b"c/z", 3)], &[]),
+    );
+    r.f.hashes.insert(file, 0xfeed);
+    assert_eq!(
+        summary(&mut r, 20).0,
+        E_AGAIN,
+        "the changed file is asked for again"
+    );
+    r.settle();
+    let (status, s) = summary(&mut r, 20);
+    assert_eq!((status, s.counter, s.module_total), (OK, 9, 1));
+}
+
+#[test]
 fn get_says_not_found_for_a_slot_with_no_usable_file() {
     let mut r = rig_with_files();
     r.rec(30, b"EMPTY", 0x30);
@@ -397,6 +425,34 @@ fn get_says_not_found_for_a_slot_with_no_usable_file() {
     assert_eq!(summary(&mut r, 99).0, E_NOT_FOUND);
     assert_eq!(summary(&mut r, 200).0, E_NOT_FOUND);
     assert!(!r.p.busy(&r.job));
+}
+
+#[test]
+fn a_file_that_appears_on_the_card_for_a_slot_cached_as_no_file_is_found() {
+    let mut r = rig_with_files();
+    r.rec(30, b"LATE", 0x30);
+    r.load(7);
+    assert_eq!(summary(&mut r, 30).0, E_AGAIN);
+    r.settle();
+    assert_eq!(summary(&mut r, 30).0, E_NOT_FOUND);
+    // nothing changed on the card: the answer stays, no read is queued
+    assert_eq!(summary(&mut r, 30).0, E_NOT_FOUND);
+    assert!(!r.p.busy(&r.job), "an absent file is not looked for again");
+    // a card swap or an upload put the file there
+    let file = path(30, b"LATE");
+    r.f.store.insert(
+        file.clone(),
+        file_full(30, b"LATE", 0x30, 5, &[(b"c/z", 3)], &[]),
+    );
+    r.f.hashes.insert(file, 0xbeef);
+    assert_eq!(
+        summary(&mut r, 30).0,
+        E_AGAIN,
+        "the file that appeared is asked for"
+    );
+    r.settle();
+    let (status, s) = summary(&mut r, 30);
+    assert_eq!((status, s.counter, s.module_total), (OK, 5, 1));
 }
 
 #[test]

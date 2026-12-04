@@ -133,7 +133,7 @@ impl BoundProject {
     /// full for the list keeps the list it has.
     pub fn record_modules<E: Env + ?Sized>(&mut self, env: &E) {
         let loaded = ModuleSet::of_loaded(env);
-        if loaded.same_as(&ModuleSet::of_image(&self.live.0)) {
+        if loaded.same_as_image(&self.live.0) {
             return;
         }
         let mut list: [(&[u8], u32); MODULES_MAX] = [(&[], 0); MODULES_MAX];

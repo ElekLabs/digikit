@@ -660,7 +660,7 @@ pub mod api {
     pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 
     /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-    pub const IMPORT_NAMES: [&str; 142] = [
+    pub const IMPORT_NAMES: [&str; 143] = [
         "memcpy",
         "memset",
         "memcmp",
@@ -723,6 +723,7 @@ pub mod api {
         "dk_project_status",
         "dk_project_list",
         "dk_project_get",
+        "dk_project_modules",
         "dk_project_settings",
         "dk_project_read",
         "dk_machine_param_get",
@@ -879,11 +880,12 @@ pub mod api {
     ];
 
     /// The imports a service file provides (`provided = true`): (service, import name), in order.
-    pub const PROVIDED: [(&str, &str); 33] = [
+    pub const PROVIDED: [(&str, &str); 34] = [
         ("project", "dk_project_current"),
         ("project", "dk_project_status"),
         ("project", "dk_project_list"),
         ("project", "dk_project_get"),
+        ("project", "dk_project_modules"),
         ("project", "dk_project_settings"),
         ("project", "dk_project_read"),
         ("machines", "dk_machine_param_get"),
@@ -1067,6 +1069,9 @@ pub mod api {
 
     /// `dk_project_get`: The summary of project `slot` into `out`, a `dk_project_summary` (name, save stamp, write counter, the module list with each module's id, store hash, number of settings entries and state; <dk/platform/project.h>). The current project is answered at once (0). For another slot the first call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until the read ended; then 0, or DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. The service keeps one summary: a call for another slot replaces it, and a change of the slot's file drops it. A module's state is DK_PROJECT_MODULE_LOADED or DK_PROJECT_MODULE_UNKNOWN (the card is not looked at). DK_E_RANGE for a null `out`.
     pub type DkProjectGetFn = unsafe extern "C" fn(slot: u32, out: *mut u8) -> i32;
+
+    /// `dk_project_modules`: The modules of project `slot`'s module list from entry `start` (0 for the first) into `out`, an array of `max` `dk_project_module` (40 bytes: id, store hash, number of settings entries, state; <dk/platform/project.h>): the number written, 0 at or past the end of the list. The list has no cap: `dk_project_get` holds its first 8 modules, `dk_project_summary.module_total` says how many there are, and this call gives them all, in the same order. Continue at `start` plus the number written until 0. The current project answers at once from its live image. For another slot the first call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until it ended; one read keeps at most 4 modules, so a page of another project can be shorter than `max`, and a call for another start reads the file again. DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. DK_E_RANGE for a null `out` or a `max` of 0.
+    pub type DkProjectModulesFn = unsafe extern "C" fn(slot: u32, start: u32, out: *mut u8, max: u32) -> i32;
 
     /// `dk_project_settings`: The saved settings of module `module_id` (`id_len` bytes, `<author>/<name>`, 1 to 31) in project `slot`, from entry `cursor` (0 for the first) into `out`, an array of `max` `dk_project_setting` (116 bytes: key without the module's prefix, full value length, the first 64 value bytes; <dk/platform/project.h>): the number written. `*next` (may be NULL) is the cursor of the next page, 0 when the module has no more entries. `version` is the write counter of the project (`dk_project_get`): a project that changed since answers DK_E_CHANGED and writes nothing (read the summary again). The current project answers at once from its live image. For another slot the first call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until it ended; one read keeps at most 4 entries, so a page of another project can be shorter than `max` (continue with `*next`), and a call for another module or cursor reads the file again. DK_E_NOT_FOUND when the slot has no usable file, the firmware lists none or the project's module list does not hold the module. DK_E_RANGE for a null `module_id` or `out`, a `max` of 0 or an id of 0 or over 31 bytes.
     pub type DkProjectSettingsFn = unsafe extern "C" fn(slot: u32, module_id: *const u8, id_len: u32, version: u32, cursor: u32, out: *mut u8, max: u32, next: *mut u32) -> i32;

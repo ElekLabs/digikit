@@ -8,11 +8,12 @@
 //!
 //! - [`ProjectSetting`] (`setting.rs`): one saved setting of a module and the page reader over an image. The read of another project's file keeps one page of it (`peek.rs`).
 //!
-//! The calls are `list`, `get`, `settings` and `read` (the raw file bytes) of [`ProjectService`](super::ProjectService) (`list.rs`, `get.rs`, `settings.rs`, `read.rs`).
+//! The calls are `list`, `get`, `modules` (the module list past the summary's first page), `settings` and `read` (the raw file bytes) of [`ProjectService`](super::ProjectService) (`list.rs`, `get.rs`, `modules.rs`, `settings.rs`, `read.rs`).
 mod data_index;
 mod entry;
 mod get;
 mod list;
+mod modules;
 mod peek;
 mod read;
 mod setting;

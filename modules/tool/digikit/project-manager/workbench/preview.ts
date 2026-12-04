@@ -87,6 +87,10 @@ function dkpOf(p: FakeProject): Uint8Array {
   return file;
 }
 
+/** The modules the Get reply holds, and the modules of one GetModules reply: the limits of the proto. */
+const MODULES_FIRST = 8;
+const MODULES_PAGE = 4;
+
 export default function previewQueries(): MemoryQueryService {
   // Like the device, another project than the current one is read from the card first: INTRO answers `loading` twice before its data.
   const waiting = new Map<number, number>([[0, 2]]);
@@ -121,8 +125,15 @@ export default function previewQueries(): MemoryQueryService {
         name: project.name,
         stamp: project.stamp ?? 0,
         counter: project.counter ?? 0,
-        modules: (project.modules ?? []).map((m) => ({ ...m, settings: project.saved?.[m.id]?.length ?? 0 })),
+        modules: (project.modules ?? []).slice(0, MODULES_FIRST).map((m) => ({ ...m, settings: project.saved?.[m.id]?.length ?? 0 })),
+        moduleTotal: project.modules?.length ?? 0,
       };
+    },
+    getModules: ({ slot, start }) => {
+      const project = projects.find((p) => p.slot === slot);
+      if (!project || !project.hasData) return { found: false };
+      const page = (project.modules ?? []).slice(start, start + MODULES_PAGE);
+      return { found: true, modules: page.map((m) => ({ ...m, settings: project.saved?.[m.id]?.length ?? 0 })) };
     },
     readFile: ({ slot, version, offset }) => {
       const project = projects.find((p) => p.slot === slot);

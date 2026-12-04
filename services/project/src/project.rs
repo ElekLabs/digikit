@@ -4,8 +4,8 @@
 //!
 //! The crate stays neutral: the SDK calls are behind [`Host`], which the file implements (`dks/src/glue/host.rs`) and a host test implements over fakes.
 use crate::engine::{
-    Env, HookRecord, ProjectEntry, ProjectService, ProjectSetting, ProjectSummary, StoreJob,
-    CARRY_MAX, CARRY_VERSION,
+    Env, HookRecord, ProjectEntry, ProjectModule, ProjectService, ProjectSetting, ProjectSummary,
+    StoreJob, CARRY_MAX, CARRY_VERSION,
 };
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
@@ -106,6 +106,11 @@ impl<H: Host> Project<H> {
     /// `dk_project_get`: `OK`, `E_AGAIN` while the read runs, `E_NOT_FOUND`.
     pub fn summary(&mut self, slot: u32, out: &mut ProjectSummary) -> i32 {
         self.engine.get(&self.host, slot, out)
+    }
+
+    /// `dk_project_modules`: the modules written to `out` (their number), `E_AGAIN` while the read runs, `E_NOT_FOUND`.
+    pub fn modules(&mut self, slot: u32, start: u32, out: &mut [ProjectModule]) -> i32 {
+        self.engine.modules(&self.host, slot, start, out)
     }
 
     /// `dk_project_settings`: the entries written to `out` (their number), `E_AGAIN` while the read runs, `E_NOT_FOUND`, `E_CHANGED` for another write counter.

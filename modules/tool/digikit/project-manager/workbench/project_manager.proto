@@ -17,6 +17,9 @@ service ProjectManager {
   // The raw bytes of the project's .dkp file from offset, 768 at most per reply; total is the length of the whole file. version, loading and changed are as in GetSettings;
   // found is false when the project has no file. Every project, the open one too, is read from its file on the card (the open project's file holds its last save).
   rpc ReadFile(ReadFileRequest) returns (ReadFileReply);
+  // The modules of one project from start, 4 at most per reply: Get holds the first page of the list (8 at most) and module_total, this gives the rest (ask with start = the number of
+  // modules already shown, until their number is module_total). loading is true while the device reads the project's file: ask again. found is false when the project has no file.
+  rpc GetModules(GetModulesRequest) returns (GetModulesReply);
 }
 
 message ListRequest {
@@ -56,7 +59,21 @@ message GetReply {
   string name = 4 [(dk.max_len) = 16];
   uint32 stamp = 5;
   uint32 counter = 6;
+  // The first page of the project's module list (8 at most); GetModules gives the rest.
   repeated Module modules = 7 [(dk.max_count) = 8];
+  // All the modules of the project's list.
+  uint32 module_total = 8;
+}
+
+message GetModulesRequest {
+  uint32 slot = 1;
+  uint32 start = 2;
+}
+
+message GetModulesReply {
+  bool loading = 1;
+  bool found = 2;
+  repeated Module modules = 3 [(dk.max_count) = 4];
 }
 
 message GetSettingsRequest {
