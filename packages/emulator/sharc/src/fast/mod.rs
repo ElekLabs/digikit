@@ -53,6 +53,7 @@ pub mod ir;
 pub mod lower;
 pub mod plugin;
 pub mod region;
+pub mod tier_report;
 
 use crate::GenCore;
 use crate::rt::St;
@@ -345,6 +346,12 @@ pub trait FastTier: Send {
     fn fast_stats(&self) -> Option<FastStats> {
         None
     }
+    /// Per-root state, declines and exits as plain data (see `tier_report`).
+    fn tier_report(&self) -> Option<tier_report::TierReport> {
+        None
+    }
+    /// Keep (or stop keeping) the decline and exit counters.
+    fn set_cov(&mut self, _on: bool) {}
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1408,26 +1415,36 @@ impl Drop for FastEngine {
             }
         }
         if self.cov {
-            for (pc, s) in self.pcs.iter().zip(&self.slots) {
-                let exits: Vec<String> = s
-                    .cov
+            for r in self.tier_report().roots {
+                let exits: Vec<String> = r
                     .exits
                     .iter()
-                    .map(|((at, k), e)| format!("{at:#x}:{k}:{}:{}:{}", e[0], e[1], e[2]))
+                    .map(|e| {
+                        format!(
+                            "{:#x}:{}:{}:{}:{}",
+                            e.pc, e.kind, e.count, e.insns, e.gap_insns
+                        )
+                    })
                     .collect();
-                let why: Vec<String> = s
-                    .cov
-                    .decl_why
+                let why: Vec<String> = r
+                    .decline_reasons
                     .iter()
                     .map(|(w, n)| format!("{n}x {w}"))
                     .collect();
+                let mut declined = [0u64; 5];
+                for d in &r.declined {
+                    if let Some(i) = tier_report::DECLINE_KINDS.iter().position(|k| *k == d.kind) {
+                        declined[i] = d.count;
+                    }
+                }
                 eprintln!(
-                    "cov run root={pc:#x} built={} refused={} calls={} insns={} declined={:?} exits={} declwhy={}",
-                    s.region.is_some() as u8,
-                    s.refused.is_some() as u8,
-                    s.calls,
-                    s.insns,
-                    s.cov.declined,
+                    "cov run root={:#x} built={} refused={} calls={} insns={} declined={:?} exits={} declwhy={}",
+                    r.pc,
+                    (r.state == tier_report::RootState::Built) as u8,
+                    matches!(r.state, tier_report::RootState::Refused(_)) as u8,
+                    r.calls,
+                    r.insns,
+                    declined,
                     exits.join(";"),
                     why.join(";")
                 );
@@ -1938,6 +1955,14 @@ impl FastTier for FastEngine {
 
     fn fast_stats(&self) -> Option<FastStats> {
         Some(self.stats.clone())
+    }
+
+    fn tier_report(&self) -> Option<tier_report::TierReport> {
+        Some(FastEngine::tier_report(self))
+    }
+
+    fn set_cov(&mut self, on: bool) {
+        FastEngine::set_cov(self, on);
     }
 
     fn engine_report(&self, total: u64, interp: u64, blocks: u64) -> String {
