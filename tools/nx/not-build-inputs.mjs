@@ -1,4 +1,4 @@
-// The files that no build reads: unit-test sources, Markdown and Nx project files. One list of negated globs, appended to the inputs
+// The files that no build reads: unit-test sources, Markdown, Nx project files and service surface baselines (surface.toml). One list of negated globs, appended to the inputs
 // of the targets that build (CLIs, the daemons, the core objects and packs) and of the suites downstream of them, so an edit of such a
 // file re-keys no build and selects no device or emulator suite. Proof of what a build reads: the cargo dep-info check
 // (`node tools/nx/cargo-depfiles.mjs`), packages/patchkit/build.rs (its source hash skips `tests`), and the patchkit build,
@@ -10,10 +10,13 @@ import { testSourceGlobs } from './test-source.mjs';
 // `runtime/core/src/rs`, `include_str!` of `tests/scenarios`), so it is no root here.
 export const TEST_ROOTS = '{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}';
 
-/** Markdown (guides, READMEs, generated register tables) and Nx project files (a target edit changes the task's own hash). */
+/** Markdown and service surface baselines (surface.toml): no build reads them. */
+export const notBuildFiles = (prefix) => [`!${prefix}/**/*.md`, `!${prefix}/**/surface.toml`];
+
+/** Markdown (guides, READMEs, generated register tables), Nx project files (a target edit changes the task's own hash) and service surface baselines (surface.toml). */
 // Nx applies a `{workspaceRoot}` exclusion only to `{workspaceRoot}` globs: the files of a project and of its dependencies (`production`,
 // `^production`) are cut by `{projectRoot}` globs, of which nx.json's `production` already leaves out tests, Markdown and test names.
-export const NOT_DOCS_OR_CONFIG = ['!{workspaceRoot}/**/*.md', '!{workspaceRoot}/**/project.json'];
+export const NOT_DOCS_OR_CONFIG = [...notBuildFiles('{workspaceRoot}'), '!{workspaceRoot}/**/project.json'];
 
 /** Test sources by name, in any project: `tests.rs`, `tests_*.rs`, `*_tests.rs`, `fake_*.rs`, which sit behind `#[cfg(test)]`
  * (`node tools/nx/test-source.mjs --check`). Safe for a suite that reads the data files of a project's `tests/` directory. */
@@ -31,5 +34,5 @@ export const NOT_SUITE_INPUTS = [...NOT_TEST_NAMES, ...NOT_DOCS_OR_CONFIG];
 export const BUILD_SOURCES = 'buildSources';
 export const buildSourcesInput = { namedInputs: { [BUILD_SOURCES]: ['production', '!{projectRoot}/project.json'] } };
 
-/** The same for the files of the project that owns the target (`{projectRoot}/**` inputs of the rig suites). */
-export const NOT_PROJECT_DOCS_OR_CONFIG = ['!{projectRoot}/**/*.md', '!{projectRoot}/project.json'];
+/** The same for the files of the project that owns the target (`{projectRoot}/**` inputs of the rig suites): Markdown, Nx project files, surface.toml. */
+export const NOT_PROJECT_DOCS_OR_CONFIG = [...notBuildFiles('{projectRoot}'), '!{projectRoot}/project.json'];

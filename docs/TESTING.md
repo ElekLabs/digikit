@@ -685,7 +685,7 @@ without running it.
   `patchkit` (packs) and `devices`; shared SDK contract/compiler surfaces are explicit target inputs.
   Only modules with `test-conformance` also depend on `conformance`. A change in a dependency selects the modules that use it. The module targets
   `test-device` and `test-conformance` hash `^production` of their dependencies. `production` is the
-  named input in `nx.json` (default minus `{projectRoot}/tests/**` and Markdown); for `regression` it is
+  named input in `nx.json` (default minus `{projectRoot}/tests/**`, Markdown and `surface.toml`); for `regression` it is
   the harness only (see `tests/regression/project.json`). So a change to a stock test, a golden, an FX
   scenario, a host test or another module's tests still selects the dependent modules, but their device
   results replay from the cache. Packs still run (they are not cached).

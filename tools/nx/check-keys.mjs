@@ -19,6 +19,7 @@ import { DEVICES } from './device-owners.mjs';
 import { pinned } from './device-pins.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
 import { moduleManifests, packDevices } from './module-manifests.mjs';
+import { notBuildFiles } from './not-build-inputs.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -80,11 +81,12 @@ const production = JSON.parse(readFileSync(join(root, 'nx.json'), 'utf8')).named
 same(
   'nx.json namedInputs.production',
   production.filter((g) => g.startsWith('!')),
-  new Set(['!{projectRoot}/**/*.md', ...testSourceGlobs('{projectRoot}')]),
+  new Set([...notBuildFiles('{projectRoot}'), ...testSourceGlobs('{projectRoot}')]),
 );
+const notBuild = new Set(notBuildFiles('{workspaceRoot}/modules/x'));
 same(
   'subjectInputs',
-  subjectInputs('modules/x', root).filter((g) => g.startsWith('!') && g.includes('/**/') && !g.endsWith('.md')),
+  subjectInputs('modules/x', root).filter((g) => g.startsWith('!') && g.includes('/**/') && !notBuild.has(g)),
   new Set(testSourceGlobs('{workspaceRoot}/modules/x')),
 );
 for (const [name, node] of Object.entries(nodes)) {
