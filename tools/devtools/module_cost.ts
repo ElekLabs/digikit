@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DkProf } from '../../packages/dk-session/src/dkprof.ts';
+import { DkProf, type AddrMapJson, type LoadTableJson } from '../../packages/dk-session/src/dkprof.ts';
 import { budget, patchkit, type Device } from '../../packages/sharc-rig-kit/src/index.ts';
 import { loadWorkbenchDevices } from '../../packages/workbench-core/src/node/workbench-devices.ts';
 import { parseCalCase } from '../../packages/workbench-core/src/calibration/calprofile.ts';
@@ -79,9 +79,10 @@ const blocksPerSecond = factors.dsp_block_rate;
 // ---- 1. the rig ----
 const rigDir = path.join(out, 'rig');
 run('SHARC-only rig', [path.join(here, 'rig_profile.ts'), moduleId, '--device', device, '--out', rigDir, '--print']);
-const rigProfile = readJson<{ run: { case_id: string }; rig: { map: object; analyses?: Record<string, unknown> } }>(
-  path.join(rigDir, 'profile.json'),
-);
+const rigProfile = readJson<{
+  run: { case_id: string };
+  rig: { map: AddrMapJson; analyses?: Record<string, unknown> };
+}>(path.join(rigDir, 'profile.json'));
 const rigReport = prof.profileReport({
   profile: rigProfile,
   maps: [rigProfile.rig.map],
@@ -132,7 +133,7 @@ function emulator(dir: string): Emu {
       .filter((c) => c.case === id && c.file)
       .map((c) => ({
         profile: readJson<CalProfileDoc>(path.join(cal, c.file!)),
-        window: readJson<EmuWindow & { loads?: { modules: unknown[] }; loads_unavailable?: string }>(
+        window: readJson<EmuWindow & { loads?: LoadTableJson; loads_unavailable?: string }>(
           path.join(cal, c.file!.replace(/\.profile\.json$/, '.emu.window.json')),
         ),
       }));
@@ -142,7 +143,7 @@ function emulator(dir: string): Emu {
   // the module's address map: the same pack the case installed; dkprof credits a pc by this map and the load table of the window
   const map = path.join(out, 'module.addrmap.json');
   patchkit(['pack', moduleId, '-o', path.join(out, 'module.dkm'), '--device', device, '--addrmap', map]);
-  const moduleMap = readJson<object>(map);
+  const moduleMap = readJson<AddrMapJson>(map);
   const notes: string[] = [];
   const credits = mine.map(({ window }) => {
     if (!window.loads) throw new Error(`no load table for the window: ${window.loads_unavailable ?? 'unknown reason'}`);
