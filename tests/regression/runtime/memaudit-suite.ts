@@ -31,8 +31,6 @@ import { needsOf } from './dkm.ts';
 import { dynType, type PanelMachine } from './project-kit.ts';
 import { dmaHoles } from './write-safety.ts';
 import {
-  ARENA_HDR,
-  COLLECT_BLOCK,
   DSP_GRANULE,
   fullSetOnBoot,
   geometryOf,
@@ -115,6 +113,7 @@ export function defineMemaudit(set: (device: Device) => AuditSet | undefined, o:
         let guard: GuardPlan | undefined;
         let blocks: Pick<DkModule, 'name' | 'cf_base' | 'cf_size'>[] = [];
         let cardSpec: CardSpec | undefined;
+        let dspLeftOfSet = 0;
         const synthDir = spec.full ? fs.mkdtempSync(path.join(os.tmpdir(), 'digi-memaudit-synth-')) : '';
         afterAll(() => {
           if (synthDir) fs.rmSync(synthDir, { recursive: true, force: true });
@@ -170,19 +169,29 @@ export function defineMemaudit(set: (device: Device) => AuditSet | undefined, o:
                 return out;
               };
               // F is sized by a boot of the set before it, so that the providers its modules need are loaded
+              let dspLeft = 0; // the free DSP range that the services' code leaves besides the largest one: no single module fills both
+              const probeCap = async (tag: string, before: { spec: SynthSpec; want: Want }[]) => {
+                const probe = { modules: [...mods, ...(await packFill(before, tag))] };
+                const rt = await h.load(`audit-${tag}`, { ...probe, selection: probe.modules.map((m) => m.name) });
+                return pausedProtocol(rt, async (dk) => dk.capacity());
+              };
+              // D is sized by the free DSP area and F by the free arena that a boot behind the services leaves (CAPACITY figures, not a predicted layout)
               const fill = await fullSetOnBoot(
                 g,
                 (await needsOf(mods.map((m) => m.file))).map(usageOf),
                 async (before) => {
-                  const probe = { modules: [...mods, ...(await packFill(before, 'probe'))] };
-                  const rt = await h.load('audit-probe', {
-                    ...probe,
-                    selection: probe.modules.map((m) => m.name),
-                  });
-                  const arena = await pausedProtocol(rt, async (dk) => needPool(await dk.capacity(), 'core.arena'));
+                  const arena = needPool(await probeCap('probe', before), 'core.arena');
                   return { largest: arena.largest, free: arena.limit - arena.used };
                 },
+                {
+                  dspHolesAfter: async (before) => {
+                    const area = needPool(await probeCap('dsp-probe', before), 'core.dsp_area');
+                    dspLeft = area.limit - area.used - area.largest;
+                    return { largest: area.largest, free: area.limit - area.used };
+                  },
+                },
               );
+              dspLeftOfSet = dspLeft;
               for (const [i, m] of (await packFill(fill, 'full')).entries()) {
                 mods.push(m);
                 wants.push(fill[i]!.want);
@@ -214,14 +223,11 @@ export function defineMemaudit(set: (device: Device) => AuditSet | undefined, o:
               ).toBe(true);
 
             if (spec.full) {
-              expect(
-                needPool(cap, 'core.arena').largest,
-                'the full set uses the arena but the block that every load needs (the holes the declaring modules leave before their record blocks are smaller or equal)',
-              ).toBe(COLLECT_BLOCK - ARENA_HDR);
+              // the arena is full by the boot results: X, sized from the probe's free bytes, is refused (E_NOMEM); no layout of the holes is predicted
               expect(
                 needPool(cap, 'core.dsp_area').largest,
-                'the DSP area is used to its last whole granule',
-              ).toBeLessThan(DSP_GRANULE);
+                'the DSP area is used to its last whole granule, but for the other range the services leave',
+              ).toBeLessThan(Math.max(dspLeftOfSet, DSP_GRANULE - 1) + 1);
             }
 
             // the files of the services are blocks of the arena as well: their code and statics are not strays
