@@ -186,7 +186,8 @@ def lock_by_pair(
     p.tap("RECORD", after_ms=200)
     p.key("TRIG 1", True)
     p.wait(400)  # held long enough to edit the trig's locks
-    took = [p.turn(enc, c, after_ms=300) for c in (32, -32)]
+    # the pair twice: a turn that lands in the decoder's dead window after its clock wraps (panel.py, knob) is dropped
+    took = [p.turn(enc, c, after_ms=300) for c in (32, -32, 32, -32)]
     p.wait(100)
     s.screenshot(f"{key}-held")
     p.key("TRIG 1", False)

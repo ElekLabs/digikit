@@ -15,6 +15,7 @@ from tools.device.hwtest.health import Log, signed
 from tools.device.hwtest.target import Target
 
 MIN_GAP_MS = 40  # between two remote inputs
+DESCENT_MAX = 12  # turns of -128 at most on the way to a knob's bottom
 TURN_GAP_MS = 30  # between the parts of a turn larger than the module's turn limit
 ENCODERS = {c: i + 1 for i, c in enumerate("ABCDEFGH")} | {"LEVEL": 9}
 
@@ -172,13 +173,22 @@ class Panel:
         The firmware's encoder filter keeps counts back and speeds up a fast turn, so the knob goes to the bottom of its range first, then up in
         turns that shrink near the target, with a read-back after each."""
         self.watch()
-        self.turn(enc, -128)
-        self.turn(enc, -128)
         index: int | None = None
         cur = 0
-        got = self.param_events(track)
-        if got:
-            index, cur = got[-1]
+        # Down until two turns in a row move nothing: the bottom. A fixed number of turns is not enough: the encoder filter swallows the first
+        # counts of an idle knob, and the stock decoder drops every delta for 0x27 ticks after its clock wraps (0x4011e5d0: now - last <= 0x27
+        # with last 0), so a knob left at its top could keep it and then never move on the way up (no PARAM_CHANGE: "stuck at 0").
+        quiet = 0
+        for _ in range(DESCENT_MAX):
+            self.turn(enc, -128)
+            got = self.param_events(track)
+            if got:
+                index, cur = got[-1]
+                quiet = 0
+            else:
+                quiet += 1
+                if quiet >= 2:
+                    break
         stall = 0
         for _ in range(200):
             d = (
