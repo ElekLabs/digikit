@@ -57,7 +57,9 @@ def test_the_header_has_no_contract_pairs(packed):
         for i in tomllib.loads((ROOT / "sdk/sdk.toml").read_text())["import"]
     }
     source = (ROOT / "tests/fixtures/modules/dyn-fx-gain/src/module.c").read_text()
-    linked = {n for n in re.findall(r"\b(dk_\w+)\(", source) if "since" in imports.get(n, {})}
+    linked = {
+        n for n in re.findall(r"\b(dk_\w+)\(", source) if "since" in imports.get(n, {})
+    }
     assert linked == {"dk_fx_add", "dk_fx_add_page", "dk_fx_page_add_param"}
     assert all(imports[n].get("provided") for n in linked)
     assert int.from_bytes(b[0x30:0x34], "big") & 0x7FFFFFFF == 0
