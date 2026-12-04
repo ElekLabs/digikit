@@ -6,6 +6,7 @@
     "lib": ["ES2023", "DOM"],
     "types": ["node"],
     "strict": true,
+    "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,

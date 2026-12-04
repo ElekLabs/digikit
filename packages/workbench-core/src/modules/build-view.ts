@@ -7,7 +7,7 @@ import { type ServiceRefusal } from './services.ts';
 import type { DkInfoFull, DkModule } from '@digi/dk-session';
 import { checkModules, needsOfManifest, serviceRefusalOf, type CompatibilityTarget } from '../library/compatibility.ts';
 import type { TransferView, InstallDeps, LibraryModule } from './transfer-types.ts';
-import { ServiceView, mergeView } from './transfer-view.ts';
+import { type ServiceView, mergeView } from './transfer-view.ts';
 import { requireRuntime, listModules, listServices, listPorts, headerWithKeys } from './card-store.ts';
 import { cardFacts } from './card-facts.ts';
 
