@@ -55,7 +55,7 @@ pub mod service;
 mod service_table;
 pub mod table_info;
 pub mod table_place;
-pub use service_table::DESCRIBE_WORDS;
+pub use service_table::{DESCRIBE_WORDS, SCRATCH_ALIGN};
 pub mod sha256;
 pub mod shared;
 pub mod state;

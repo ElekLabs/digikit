@@ -2,6 +2,7 @@
 //! and the free [`validate`] that `patchkit records --check` calls. `begin` and `commit` are the builder calls' side (`build::Builder`), `check` the seven steps over the block the
 //! services wrote, `apply` one native page record of a consumer that came up (the rows came up in `Provider::attach`, `machines.rs`). A consumer that goes down is
 //! `Provider::detach`.
+use crate::build::CollectionSize;
 use crate::check::{
     ck_actions, ck_counts, ck_device, ck_native, ck_owners, ck_records, ck_rows, counts_of, fits,
     Ctx,
@@ -9,6 +10,7 @@ use crate::check::{
 use crate::machines::{status, Machines};
 use crate::native_page::record;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{Consumer, Records, Status};
 use dkrt_abi::service::{check_step, CheckCtx, ModuleCommitCtx, Problem};
 use dkrt_sdk::*;
@@ -27,8 +29,17 @@ impl<C: CoreApi> Records<C> for Machines {
         validate(kind, bodies, report)
     }
 
-    fn begin(&mut self, _core: &C, module: usize) {
-        self.builder().begin(module)
+    fn scratch_bytes(&self, _core: &C, keys: &KeysCopy) -> usize {
+        CollectionSize::of(keys).bytes()
+    }
+
+    fn begin(&mut self, _core: &C, module: usize, keys: &KeysCopy, scratch: &mut [u8]) {
+        // SAFETY: the loader lends `scratch` for `scratch_bytes(keys)` bytes until the load's last phase returns, and every end of the load closes the collection (`Builder::end`)
+        // first; `size` is the one `scratch_bytes` counted
+        unsafe {
+            self.builder()
+                .begin(module, &CollectionSize::of(keys), scratch)
+        }
     }
 
     fn commit(&mut self, core: &C, module: usize, c: &ModuleCommitCtx) -> Result<(), Status> {

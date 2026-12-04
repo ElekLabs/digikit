@@ -3,12 +3,13 @@
 use super::{Consumer, ConsumerId, Status, Step, WordSink};
 use crate::core_api::CoreApi;
 use crate::dsp::{DspSec, Job};
+use crate::keys::KeysCopy;
 use crate::service::{CheckCtx, Claim, ModuleCommitCtx, Problem, RowWrite, TableFault};
 use dkrt_sdk::fault::DIAG_WORDS;
 
 /// The records of the module files that name this service's kinds. The kinds are in the part's table (the `kinds` argument of `service!`).
 ///
-/// A module load runs: `begin` before the module's `init`; `commit` after it (a `PREPARE` and a `WRITE` pass, then `DECLARE`); `check` once per `check_step` over the
+/// A module load runs: `scratch_bytes`, then `begin` (with the block of that size) before the module's `init`; `commit` after it (a `PREPARE` and a `WRITE` pass, then `DECLARE`); `check` once per `check_step` over the
 /// block the services wrote; then `apply` for each record, in file order, after every provider's `attach`. A part with a refusal stops the walk.
 pub trait Records<C: CoreApi>: Sized {
     /// Check the records of kind `kind` that one module wrote. Callable without a device (`patchkit records --check` runs the same rule before load); the table of
@@ -16,8 +17,17 @@ pub trait Records<C: CoreApi>: Sized {
     /// A service without rules keeps the default, which accepts.
     fn validate(_kind: u32, _bodies: &[&[u8]], _report: &mut dyn FnMut(Problem)) {}
 
-    /// The `init` of module record `module` is about to run: forget what an earlier module collected.
-    fn begin(&mut self, _core: &C, _module: usize) {}
+    /// The bytes of load scratch the module whose header table is `keys` needs for its builder calls (`init`), 0 for none. Pure: it reads the module's own header counts
+    /// (and the service's fixed limits) and nothing else, so the loader can add it to the arena need of a load before anything is placed. A module that declares more
+    /// than it said is refused cleanly by the service (the call past the block is a refusal at the commit), never by a write past the block.
+    fn scratch_bytes(&self, _core: &C, _keys: &KeysCopy) -> usize {
+        0
+    }
+
+    /// The `init` of module record `module` is about to run: forget what an earlier module collected. `keys` is the same table `scratch_bytes` read, so the service lays its
+    /// collection over `scratch` exactly as it sized it. `scratch` is the block the loader lends for this load (`scratch_bytes` long, 16-byte aligned, not zeroed); it is the
+    /// service's until the last commit phase returns, and is freed after that, on a refusal or an abort too: the service keeps no reference past `end` of its collection.
+    fn begin(&mut self, _core: &C, _module: usize, _keys: &KeysCopy, _scratch: &mut [u8]) {}
 
     /// The commit of module record `module` after its `init` (`commit_phase`): check what its builder calls collected, write the service's records into `c.sink`.
     fn commit(&mut self, _core: &C, _module: usize, _c: &ModuleCommitCtx) -> Result<(), Status> {

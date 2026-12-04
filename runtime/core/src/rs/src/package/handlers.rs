@@ -28,6 +28,8 @@ pub(crate) mod test_seams {
     pub(crate) use dkrt_svc_lfo::records::{MAX_SHAPES, SAMPLES};
     pub(crate) use dkrt_svc_lfo::shapes::{shape, used};
     pub(crate) use dkrt_svc_machines::assign::seed_for_test;
+    /// The room (and so the load scratch bytes) the machines service gives a module with a header table.
+    pub(crate) use dkrt_svc_machines::build::CollectionSize;
     pub(crate) fn machines_row() -> crate::package::provider_rows::RowSource<'static> {
         crate::package::handlers::dks_decls::machines_source()
     }

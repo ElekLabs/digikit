@@ -52,6 +52,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 return code;
             }
         };
+        // the load's scratch for the services' builder calls is arena the load holds with its blocks: the verdict counts it, so a load cannot pass the fit and then fail for it
+        let scratch = l.scratch_need(table);
+        m.manifest_mut().lend_scratch(id, scratch);
         m.manifest_mut().reread(SEL_MAX);
         let out = if let Err(e) = m.refresh_graph() {
             Err(e)
@@ -61,6 +64,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             m.check_load_fit(id)
         };
         l.return_table(table, lent);
+        m.manifest_mut().return_scratch();
         m.manifest_mut().reread(SEL_MAX);
         let verdict = match out {
             Ok(()) => OK,

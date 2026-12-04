@@ -8,7 +8,7 @@ use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::fxpage::{KIND_EFFECT, SERVICE_EFFECT};
 use dkrt_svc_fx::wants::RowWants;
 use dkrt_test_support::contract::locked;
-use dkrt_test_support::{FakeCore, ServiceCall};
+use dkrt_test_support::{load_scratch, FakeCore, ServiceCall};
 use std::boxed::Box;
 
 const DK_PERCENT: u32 = 1;
@@ -24,7 +24,9 @@ fn effect(knobs: usize, routes: Option<(u32, u32)>) -> Box<Builder> {
     core.running.set(1);
     core.source.set(1);
     let mut b = Box::new(Builder::new());
-    b.begin(0);
+    let size = CollectionSize::slots();
+    // SAFETY: the block is leaked, `size.bytes()` long
+    unsafe { b.begin(0, &size, load_scratch(size.bytes())) };
     unsafe {
         let fx = b.add_fx(&core, 4 as *mut u8, 0, c(b"Echo\0"), c(b"ECH\0"));
         if let Some((allowed, def)) = routes {
@@ -80,7 +82,10 @@ fn the_declare_pass_logs_the_rows_for_module_check() {
     dkrt_svc_fx::rows::frows().fx_owner[1] = 1;
     let mut fx = Fx::new();
     unsafe {
-        Records::begin(&mut fx, &core, 0);
+        let mut k = KeysCopy::empty();
+        k.add_key(SERVICE_EFFECT, KIND_EFFECT, 0x1234).unwrap();
+        let bytes = Records::scratch_bytes(&fx, &core, &k);
+        Records::begin(&mut fx, &core, 0, &k, load_scratch(bytes));
         core.running.set(1);
         core.source.set(1);
         let b = fx.builder();

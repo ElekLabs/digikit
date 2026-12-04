@@ -152,3 +152,101 @@ fn a_verdict_is_given_for_the_package_it_was_asked_for_and_leaves_the_other_tabl
         assert!(rt.manager().unwrap().live().contains(PackageId(1)));
     }
 }
+
+/// The scratch the services ask for is arena the load holds beside its module and record blocks: a live check that fits the file's claim but not the claim and the scratch is refused,
+/// before anything is placed, and the same file fits when the claim leaves room for the scratch.
+#[test]
+fn a_live_check_counts_the_load_scratch_with_the_claim() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = live_a_with_b();
+        let mut rt = adopt(&mut l, &[0]);
+        let limit = arena_limit(&mut rt);
+        put_b(&mut l, limit / 2);
+        assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
+        let c = |l: &mut Fake, arena| {
+            l.m.files.insert(
+                PATH_C[..PATH_C.len() - 1].to_vec(),
+                claiming_file(b'c', &[5], arena),
+            );
+        };
+        let free = limit - arena_used(&mut rt);
+        let record = arena_used(&mut rt) - limit / 2;
+        let most = free - record;
+        c(&mut l, most);
+        assert_eq!(
+            rt.live_check_load(2, PATH_C.as_ptr()),
+            OK,
+            "the claim alone fits"
+        );
+        let (live, allocs) = (l.m.live.len(), l.m.allocs);
+        l.r.scratch_bytes = 256;
+        assert_eq!(
+            rt.live_check_load(2, PATH_C.as_ptr()),
+            E_PLAN_FIT,
+            "the claim and the scratch together do not"
+        );
+        assert_eq!(l.take_refusal().rule(), RULE_POOL_SHORT);
+        assert_eq!(
+            (l.m.live.len(), l.m.allocs),
+            (live, allocs),
+            "the check placed nothing"
+        );
+        assert_eq!(
+            (l.table_len[2], l.accepted[2], st().modules[2].used),
+            (0, false, 0),
+            "the check kept nothing"
+        );
+        // the scratch is counted for the one load that is judged: the sheet holds no claim of it afterwards
+        c(&mut l, most - 512);
+        assert_eq!(
+            rt.live_check_load(2, PATH_C.as_ptr()),
+            OK,
+            "with room for the scratch the same file fits"
+        );
+        l.r.scratch_bytes = 0;
+        c(&mut l, most);
+        assert_eq!(
+            rt.live_check_load(2, PATH_C.as_ptr()),
+            OK,
+            "and the scratch of the last verdict is forgotten"
+        );
+    }
+}
+
+/// A reload that fits only without its scratch is refused by the fit, with the module, its blocks and its table as they were.
+#[test]
+fn a_reload_check_counts_the_load_scratch_and_a_refusal_touches_nothing() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = live_a_with_b();
+        let mut rt = adopt(&mut l, &[0]);
+        let limit = arena_limit(&mut rt);
+        put_b(&mut l, limit * 3 / 4);
+        assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
+        let others = arena_used(&mut rt) - limit * 3 / 4;
+        // the most the pool holds once the old claim is back
+        put_b(&mut l, limit - others);
+        assert_eq!(
+            rt.reload_check(1, PATH_B.as_ptr()),
+            OK,
+            "it fits without scratch"
+        );
+        let (live, allocs, table) = (l.m.live.len(), l.m.allocs, (l.table_len[1], l.tables[1]));
+        l.r.scratch_bytes = 256;
+        assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), E_PLAN_FIT);
+        assert!(rt.manager().unwrap().live().contains(PackageId(1)));
+        assert_eq!(
+            (l.m.live.len(), l.m.allocs, st().modules[1].used),
+            (live, allocs, 1),
+            "nothing was taken down and nothing placed"
+        );
+        assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Fini(..))));
+        assert_eq!((l.table_len[1], l.tables[1]), table, "the old table stays");
+        assert_eq!(
+            arena_limit(&mut rt),
+            limit,
+            "the verdict declared nothing in the ledger"
+        );
+    }
+}

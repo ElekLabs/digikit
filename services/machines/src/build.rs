@@ -14,6 +14,7 @@
 mod apply_args;
 mod builder;
 mod collection;
+mod collection_size;
 mod commit;
 mod commit_check;
 mod lower;
@@ -23,6 +24,7 @@ mod voices;
 
 pub use apply_args::*;
 pub use collection::*;
+pub use collection_size::*;
 pub use commit_check::*;
 pub use lower::*;
 pub use open_collection::*;

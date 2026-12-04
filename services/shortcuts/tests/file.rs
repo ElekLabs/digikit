@@ -63,7 +63,15 @@ fn the_export_reaches_the_started_owner_and_the_hook_swallows_a_completed_bindin
         unsafe { dk_shortcut_add(core::ptr::null_mut(), core::ptr::null()) },
         E_CONTEXT
     );
-    DK_SVC_OWNER.with(|s| Records::<ImportCore>::begin(s, &ImportCore, 0));
+    DK_SVC_OWNER.with(|s| {
+        Records::<ImportCore>::begin(
+            s,
+            &ImportCore,
+            0,
+            &dkrt_abi::keys::KeysCopy::empty(),
+            &mut [],
+        )
+    });
     RUNNING.store(1, SeqCst);
     assert_eq!(
         unsafe { dk_shortcut_add(core::ptr::null_mut(), core::ptr::null()) },

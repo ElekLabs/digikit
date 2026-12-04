@@ -21,6 +21,7 @@ mod host_boot_env;
 mod host_ops;
 mod live;
 mod load;
+mod load_scratch;
 mod manager_assembly_tests;
 mod park_tests;
 mod patch_assembly_tests;
@@ -345,6 +346,10 @@ struct FakeRegistry {
     asked: core::cell::RefCell<Vec<Ev>>,
     svc: Vec<Svc>,
     service: FakeService,
+    /// The bytes of load scratch the fake services ask for (`module_scratch_bytes`).
+    scratch_bytes: usize,
+    /// The length of the scratch each `module_begin` was lent, and whether the block was the one the loader placed (its first word is written to prove it is writable).
+    scratch_lent: Vec<usize>,
 }
 
 impl Registry for FakeRegistry {
@@ -370,9 +375,20 @@ impl Registry for FakeRegistry {
     unsafe fn remove(&mut self, rec: usize) {
         self.log.push(Ev::Remove(rec));
     }
-    unsafe fn module_begin(&mut self, rec: usize) {
+    unsafe fn module_scratch_bytes(&mut self, _keys: &dkrt_abi::keys::KeysCopy) -> usize {
+        self.scratch_bytes
+    }
+    unsafe fn module_begin(
+        &mut self,
+        rec: usize,
+        _keys: &dkrt_abi::keys::KeysCopy,
+        scratch: &mut [u8],
+    ) {
         order("begin");
         self.svc.push(Svc::Begin(rec));
+        self.scratch_lent.push(scratch.len());
+        // the block is memory the loader placed: writable end to end
+        scratch.fill(0xa5);
     }
     unsafe fn module_commit(&mut self, rec: usize, c: &dkrt_abi::service::ModuleCommitCtx) -> i32 {
         order("commit");
@@ -505,6 +521,8 @@ unsafe fn loader_of(init: Init, file: Vec<u8>) -> Fake {
             skew: 0,
             refuse: None,
         },
+        scratch_bytes: 0,
+        scratch_lent: Vec::new(),
     };
     ORDER.lock().unwrap_or_else(|e| e.into_inner()).clear();
     let mut l = Loader::new(FakePlatform::new(profiles::DT2), imgs, reg);

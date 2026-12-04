@@ -96,7 +96,7 @@ fn detach(s: &mut Shortcuts, core: &FakeCore, owner: u8) {
 
 /// `init` of module record `rec` is open and its code runs.
 fn open(s: &mut Shortcuts, core: &FakeCore, rec: usize) {
-    Records::begin(s, core, rec);
+    Records::begin(s, core, rec, &dkrt_abi::keys::KeysCopy::empty(), &mut []);
     core.running.set(rec as u8 + 1);
 }
 
@@ -142,7 +142,13 @@ fn a_call_outside_init_or_from_another_module_is_refused() {
     let (mut s, core) = fresh();
     detach(&mut s, &core, 9);
     assert_eq!(add(&mut s, &core, &hint()), E_CONTEXT, "no init is open");
-    Records::begin(&mut s, &core, 0);
+    Records::begin(
+        &mut s,
+        &core,
+        0,
+        &dkrt_abi::keys::KeysCopy::empty(),
+        &mut [],
+    );
     core.running.set(2);
     assert_eq!(
         add(&mut s, &core, &hint()),

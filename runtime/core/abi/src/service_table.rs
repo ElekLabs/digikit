@@ -3,11 +3,15 @@
 //! (accept, nothing).
 use crate::core_api::CoreApi;
 use crate::dsp::{DspSec, Job};
+use crate::keys::KeysCopy;
 use crate::provider::ProviderHandle;
 use crate::service::{ApplyCtx, CheckCtx, Claim, ModuleCommitCtx, RowWrite, SettleCtx, TableFault};
 use core::ffi::c_void;
 use dkrt_sdk::fault::DIAG_WORDS;
 use dkrt_sdk::OK;
+
+/// The alignment of each row's share of the load scratch block (the arena's: the ColdFire cache line).
+pub const SCRATCH_ALIGN: usize = 16;
 
 /// The most words one service writes for one consumer (the size of the buffer `ServiceTable::describe` gives each row; words past it are dropped).
 pub const DESCRIBE_WORDS: usize = 16;
@@ -253,12 +257,34 @@ impl ServiceTable {
             i += 1;
         }
     }
-    /// `module_begin` on every row, in table order.
+    /// The bytes of load scratch the module with header table `keys` needs: each row's `Records::scratch_bytes`, each rounded up to `SCRATCH_ALIGN` so that every row's share
+    /// of the block starts aligned (`module_begin` hands the shares out in the same order). Saturates, so a size no arena has is refused by the allocation.
     #[inline]
-    pub unsafe fn module_begin(&self, rec: usize) {
+    pub unsafe fn module_scratch_bytes(&self, keys: &KeysCopy) -> usize {
+        let mut total = 0usize;
         let mut i = 0;
         while i < self.rows.len() {
-            self.rows[i].module_begin(self.core, rec);
+            let n = self.rows[i].scratch_bytes(self.core, keys);
+            total =
+                total.saturating_add(n.saturating_add(SCRATCH_ALIGN - 1) & !(SCRATCH_ALIGN - 1));
+            i += 1;
+        }
+        total
+    }
+    /// `module_begin` on every row, in table order. `scratch` is the block of `module_scratch_bytes`: each row gets its own share, in table order (a row that asked for nothing
+    /// gets an empty slice). A block shorter than the shares is the caller's fault: the rows past it get what is left.
+    #[inline]
+    pub unsafe fn module_begin(&self, rec: usize, keys: &KeysCopy, scratch: &mut [u8]) {
+        let mut rest = scratch;
+        let mut i = 0;
+        while i < self.rows.len() {
+            let want = self.rows[i].scratch_bytes(self.core, keys);
+            let take = want.min(rest.len());
+            let (mine, after) = rest.split_at_mut(take);
+            self.rows[i].module_begin(self.core, rec, keys, mine);
+            let pad = (want.saturating_add(SCRATCH_ALIGN - 1) & !(SCRATCH_ALIGN - 1)) - take;
+            let skip = pad.min(after.len());
+            rest = &mut after[skip..];
             i += 1;
         }
     }

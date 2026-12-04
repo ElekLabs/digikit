@@ -1,6 +1,7 @@
 //! The builder calls of the effects and their commit over a `FakeCore`: the collection, its refusals, the lowering to the effect records of the `register` section (and the
 //! effects' lines of `tests/fixtures/records/lowered.golden`, recorded before the collect moved into the services) and the passes of `Records::commit`. Each test makes its own
 //! owner or builder: the collection is not shared.
+use core::mem::{align_of, size_of};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::Records;
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
@@ -9,7 +10,7 @@ use dkrt_svc_fx::builder::*;
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::fxpage::{KIND_EFFECT, LEN_EFFECT, SERVICE_EFFECT};
 use dkrt_test_support::contract::locked;
-use dkrt_test_support::FakeCore;
+use dkrt_test_support::{load_scratch, FakeCore};
 use std::boxed::Box;
 use std::sync::MutexGuard;
 use std::vec::Vec;
@@ -30,6 +31,19 @@ fn keys(fk: &[u32]) -> KeysCopy {
     k
 }
 
+/// `Builder::begin` over a scratch block with room for every slot of the largest chain, as the loader lends one.
+fn begin_slots(b: &mut Builder, rec: usize) {
+    let size = CollectionSize::slots();
+    // SAFETY: the block is leaked, `size.bytes()` long
+    unsafe { b.begin(rec, &size, load_scratch(size.bytes())) }
+}
+
+/// The loader's step before `init`: the scratch sized from the keys, lent to `begin`.
+fn begin(fx: &mut Fx, core: &FakeCore, rec: usize, k: &KeysCopy) {
+    let bytes = Records::scratch_bytes(fx, core, k);
+    Records::begin(fx, core, rec, k, load_scratch(bytes));
+}
+
 fn rd(b: &[u8], at: usize) -> u32 {
     u32::from_be_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
 }
@@ -40,7 +54,7 @@ fn opened(rec: usize) -> (Box<Builder>, FakeCore) {
     core.running.set(rec as u8 + 1);
     core.source.set(rec as u8 + 1);
     let mut b = Box::new(Builder::new());
-    b.begin(rec);
+    begin_slots(&mut b, rec);
     (b, core)
 }
 
@@ -98,7 +112,7 @@ fn a_call_outside_init_returns_the_placeholder_and_changes_nothing() {
         b.fx_routes(&core, ph, 1, 1);
         b.fx_mix(&core, ph, 5);
         // inside init a context that is not the running module's is no builder either
-        b.begin(0);
+        begin_slots(&mut b, 0);
         assert_eq!(
             b.add_fx(&core, core::ptr::null_mut(), 0, c(b"A\0"), c(b"A\0")),
             ph
@@ -285,7 +299,7 @@ fn commit(
 
 fn collect_effect(fx: &mut Fx, core: &FakeCore, rec: usize) {
     unsafe {
-        Records::begin(fx, core, rec);
+        begin(fx, core, rec, &keys(&[FXID]));
         core.running.set(rec as u8 + 1);
         core.source.set(rec as u8 + 1);
         let b = fx.builder();
@@ -353,7 +367,7 @@ fn a_module_without_effects_commits_nothing_and_a_provider_adds_none() {
     let core = FakeCore::new();
     let mut fx = Fx::new();
     let k = keys(&[]);
-    Records::begin(&mut fx, &core, 1);
+    begin(&mut fx, &core, 1, &k);
     let mut sink = RecordSink::measure();
     assert_eq!(
         commit(&mut fx, &core, 1, commit_phase::PREPARE, &k, &mut sink),
@@ -472,5 +486,68 @@ fn the_lowered_records_of_the_golden_cases_are_the_recorded_bytes() {
     let have: Vec<&str> = text.lines().collect();
     if let Some(at) = (0..want.len().max(have.len())).find(|i| want.get(*i) != have.get(*i)) {
         panic!("the lowered records differ from {} at the effects' line {}:\n  now:      {}\n  recorded: {}", path.display(), at + 1, have.get(at).unwrap_or(&"(end)"), want.get(at).unwrap_or(&"(end)"));
+    }
+}
+
+#[test]
+fn the_scratch_is_the_bytes_of_the_effects_the_header_lists() {
+    let core = FakeCore::new();
+    let fx = Fx::new();
+    let ask = |k: &KeysCopy| Records::scratch_bytes(&fx, &core, k);
+    assert_eq!(
+        ask(&keys(&[])),
+        0,
+        "a module with no effect needs no collection"
+    );
+    // an effect, a page and the knobs of a page, each as many as the header lists
+    let up = |at: usize, align: usize| at.div_ceil(align) * align;
+    let pages_at = up(size_of::<CFx>() * 2, align_of::<CPage>());
+    let params_at = up(pages_at + size_of::<CPage>() * 2, align_of::<CParam>());
+    let two = params_at + size_of::<CParam>() * 2 * FX_KNOBS;
+    assert_eq!(ask(&keys(&[FXID, FXID + 1])), two);
+    assert_eq!(CollectionSize::of(&keys(&[FXID, FXID + 1])).bytes(), two);
+    // a header that lists as many effects as a chain holds is given every slot of the chain
+    let chain: Vec<u32> = (0..dkrt_abi::dsp::MAX_FX as u32).collect();
+    assert_eq!(ask(&keys(&chain)), CollectionSize::slots().bytes());
+}
+
+#[test]
+fn a_module_that_declares_more_effects_than_its_header_lists_is_refused_at_the_commit() {
+    let _g = locked();
+    let core = FakeCore::new();
+    let mut fx = Box::new(Fx::new());
+    let k = keys(&[FXID]);
+    begin(&mut fx, &core, 0, &k);
+    core.running.set(1);
+    core.source.set(1);
+    unsafe {
+        let b = fx.builder();
+        let ph = b.placeholder();
+        let first = b.add_fx(&core, 4 as *mut u8, 0, c(b"A\0"), c(b"A\0"));
+        assert_ne!(first, ph);
+        let second = b.add_fx(&core, 4 as *mut u8, 0, c(b"B\0"), c(b"B\0"));
+        assert_eq!(second, ph, "the second effect is past the block");
+        assert_eq!((b.build().nf, b.build().err), (1, E_DECL_FULL));
+    }
+    let mut sink = RecordSink::measure();
+    assert_eq!(
+        commit(&mut fx, &core, 0, commit_phase::PREPARE, &k, &mut sink),
+        Err(E_DECL_FULL)
+    );
+}
+
+#[test]
+fn the_collection_is_dropped_when_it_ends_and_a_handle_into_the_freed_block_is_not_read() {
+    let core = FakeCore::new();
+    core.running.set(1);
+    core.source.set(1);
+    let (mut b, _) = opened(0);
+    unsafe {
+        let ph = b.placeholder();
+        let f = b.add_fx(&core, 4 as *mut u8, 0, c(b"A\0"), c(b"A\0"));
+        assert_ne!(f, ph);
+        b.end();
+        assert!(b.build().fxs.is_empty());
+        assert_eq!(b.fx_add_page(&core, f, c(b"A\0"), c(b"S\0")), ph);
     }
 }

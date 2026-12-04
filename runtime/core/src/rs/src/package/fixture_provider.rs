@@ -5,7 +5,7 @@ use crate::package::core_api::{RealCore, REAL_CORE};
 use crate::package::provider_rows::RowSource;
 use dkrt_abi::provider::{
     name_hash, Describe, DescribeV1, DspPart, DspV1, LifecycleV1, PartRef, Payloads, PayloadsV1,
-    Provider, ProviderHandle, ProviderRow, Records, RecordsV1, TickV1, Ticker, DESCRIBE_NEWEST,
+    Provider, ProviderHandle, ProviderRow, Records, RecordsV2, TickV1, Ticker, DESCRIBE_NEWEST,
     DSP_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS,
     PART_RECORDS, PART_TICK, PAYLOADS_NEWEST, RECORDS_NEWEST, TICK_NEWEST,
 };
@@ -37,7 +37,7 @@ impl Fixture {
         mut self,
         kinds: &'static [(u32, u32)],
     ) -> Fixture {
-        let t: &'static RecordsV1 = Box::leak(Box::new(RecordsV1::of::<P, RealCore>(kinds)));
+        let t: &'static RecordsV2 = Box::leak(Box::new(RecordsV2::of::<P, RealCore>(kinds)));
         self.parts.push(PartRef::new(
             PART_RECORDS,
             RECORDS_NEWEST,

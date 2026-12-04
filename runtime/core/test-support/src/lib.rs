@@ -6,6 +6,7 @@ extern crate std;
 pub mod contract;
 mod driver;
 pub mod hook_context;
+mod load_scratch;
 mod mem_rows;
 mod pool;
 mod provider_driver;
@@ -26,6 +27,7 @@ pub use dkrt_table_fakes::{FakeClock, FakeRows, Write};
 use dkrt_tables::{PlatformTables, Row, ServiceTables, TableCall};
 pub use dkrt_tables::{Quiet, Readers, TableDesc};
 pub use driver::{Driver, Subject};
+pub use load_scratch::load_scratch;
 pub use mem_rows::MemRows;
 pub use provider_driver::{
     provider_contract, start_boxed, start_in_as_service, Provided, ProviderDriver, Recipe,

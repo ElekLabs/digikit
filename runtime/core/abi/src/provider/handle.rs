@@ -6,6 +6,7 @@ use super::{
     PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK,
 };
 use crate::dsp::{DspSec, Job};
+use crate::keys::KeysCopy;
 use crate::service::{ApplyCtx, CheckCtx, Claim, ModuleCommitCtx, RowWrite, SettleCtx, TableFault};
 use core::ffi::c_void;
 use core::mem::{align_of, size_of};
@@ -20,7 +21,9 @@ pub struct ProviderHandle {
     name: u32,
     instance: *mut c_void,
     lifecycle: *const LifecycleV1,
+    /// The records part: the table of version 1 or of version 2 (whichever the service adopted; at most one is non-null).
     records: *const RecordsV1,
+    records2: *const RecordsV2,
     dsp: *const DspV1,
     processor: *const ProcessorV1,
     tick: *const TickV1,
@@ -54,6 +57,7 @@ impl ProviderHandle {
         instance: core::ptr::null_mut(),
         lifecycle: core::ptr::null(),
         records: core::ptr::null(),
+        records2: core::ptr::null(),
         dsp: core::ptr::null(),
         processor: core::ptr::null(),
         tick: core::ptr::null(),
@@ -79,10 +83,22 @@ impl ProviderHandle {
         let row: CheckedRow<'_> = check(row, extent.clone())?;
         let lifecycle =
             table_of::<LifecycleV1>(row.part(PART_LIFECYCLE, LIFECYCLE_NEWEST), &extent)?;
-        let records = table_of::<RecordsV1>(row.part(PART_RECORDS, RECORDS_NEWEST), &extent)?;
-        if !records.is_null() && unsafe { (*records).nkinds } != 0 {
-            // SAFETY: `table_of` checked that the table lies inside `extent`, which the caller guarantees readable.
-            let (kinds, n) = unsafe { ((*records).kinds, (*records).nkinds as usize) };
+        let (records, records2) = match row.part(PART_RECORDS, RECORDS_NEWEST) {
+            PartLookup::Found { table, version: 1 } => (
+                table_of::<RecordsV1>(PartLookup::Found { table, version: 1 }, &extent)?,
+                core::ptr::null(),
+            ),
+            found => (core::ptr::null(), table_of::<RecordsV2>(found, &extent)?),
+        };
+        // SAFETY: `table_of` checked that the table lies inside `extent`, which the caller guarantees readable.
+        let (kinds, n) = unsafe {
+            match (records.as_ref(), records2.as_ref()) {
+                (Some(r), _) => (r.kinds, r.nkinds as usize),
+                (_, Some(r)) => (r.kinds, r.nkinds as usize),
+                _ => (core::ptr::null(), 0),
+            }
+        };
+        if n != 0 {
             let at = kinds as usize;
             let len = n.checked_mul(size_of::<(u32, u32)>());
             let end = len.and_then(|l| at.checked_add(l));
@@ -99,6 +115,7 @@ impl ProviderHandle {
             instance,
             lifecycle,
             records,
+            records2,
             dsp: table_of(row.part(PART_DSP, DSP_NEWEST), &extent)?,
             processor: table_of(row.part(PART_PROCESSOR, PROCESSOR_NEWEST), &extent)?,
             tick: table_of(row.part(PART_TICK, TICK_NEWEST), &extent)?,
@@ -162,9 +179,10 @@ impl ProviderHandle {
     /// # Safety
     /// The handle's tables are valid.
     pub unsafe fn kinds(&self) -> &'static [(u32, u32)] {
-        match self.records.as_ref() {
-            Some(r) => r.kinds(),
-            None => &[],
+        match (self.records.as_ref(), self.records2.as_ref()) {
+            (Some(r), _) => r.kinds(),
+            (_, Some(r)) => core::slice::from_raw_parts(r.kinds, r.nkinds as usize),
+            _ => &[],
         }
     }
 
@@ -191,8 +209,31 @@ impl ProviderHandle {
 
     // ---- the records part
 
-    pub unsafe fn module_begin(&self, core: *const c_void, rec: usize) {
-        if let Some(r) = self.records.as_ref() {
+    /// The bytes of load scratch the module with header table `keys` needs (`Records::scratch_bytes`); 0 for a version 1 table or none.
+    pub unsafe fn scratch_bytes(&self, core: *const c_void, keys: &KeysCopy) -> usize {
+        match self.records2.as_ref() {
+            Some(r) => (r.scratch_bytes)(self.instance, core, keys),
+            None => 0,
+        }
+    }
+    /// `Records::begin` for module record `rec` with the load's scratch block (a version 1 table gets none).
+    pub unsafe fn module_begin(
+        &self,
+        core: *const c_void,
+        rec: usize,
+        keys: &KeysCopy,
+        scratch: &mut [u8],
+    ) {
+        if let Some(r) = self.records2.as_ref() {
+            (r.begin)(
+                self.instance,
+                core,
+                rec,
+                keys,
+                scratch.as_mut_ptr(),
+                scratch.len(),
+            )
+        } else if let Some(r) = self.records.as_ref() {
             (r.begin)(self.instance, core, rec)
         }
     }
@@ -202,15 +243,17 @@ impl ProviderHandle {
         rec: usize,
         c: &ModuleCommitCtx,
     ) -> i32 {
-        match self.records.as_ref() {
-            Some(r) => (r.commit)(self.instance, core, rec, c),
-            None => OK,
+        match (self.records.as_ref(), self.records2.as_ref()) {
+            (Some(r), _) => (r.commit)(self.instance, core, rec, c),
+            (_, Some(r)) => (r.commit)(self.instance, core, rec, c),
+            _ => OK,
         }
     }
     pub unsafe fn check(&self, core: *const c_void, step: u32, c: &CheckCtx) -> i32 {
-        match self.records.as_ref() {
-            Some(r) => (r.check)(self.instance, core, step, c),
-            None => OK,
+        match (self.records.as_ref(), self.records2.as_ref()) {
+            (Some(r), _) => (r.check)(self.instance, core, step, c),
+            (_, Some(r)) => (r.check)(self.instance, core, step, c),
+            _ => OK,
         }
     }
     /// One record of the consumer's section: a kind the service does not own is `OK` and not passed on.
@@ -221,13 +264,15 @@ impl ProviderHandle {
         body: *const u8,
         c: &ApplyCtx,
     ) -> i32 {
-        let Some(r) = self.records.as_ref() else {
-            return OK;
+        let apply = match (self.records.as_ref(), self.records2.as_ref()) {
+            (Some(r), _) => r.apply,
+            (_, Some(r)) => r.apply,
+            _ => return OK,
         };
-        match r.kinds().iter().find(|k| k.0 == kind) {
+        match self.kinds().iter().find(|k| k.0 == kind) {
             Some(&(_, len)) => {
                 let len = len & !dkrt_sdk::records::KIND_FLAGS;
-                (r.apply)(self.instance, core, kind, body, len.saturating_sub(8), c)
+                apply(self.instance, core, kind, body, len.saturating_sub(8), c)
             }
             None => OK,
         }

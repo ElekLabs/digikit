@@ -97,7 +97,8 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
         [],
         async (before) => {
           const probe = await synthEntries(rig, 'full-probe', before);
-          return needPool((await bootEntries(rig, 'full-probe', probe)).cap, 'core.arena').largest;
+          const arena = needPool((await bootEntries(rig, 'full-probe', probe)).cap, 'core.arena');
+          return { largest: arena.largest, free: arena.limit - arena.used };
         },
         { machines: false },
       );
@@ -207,7 +208,8 @@ cardRigs('capacity, coupled', { dsp: 'sharc', roots: COUPLED_ROOTS, hold: true, 
         [usageOf(refNeeds!)],
         async (before) => {
           const probe = await synthEntries(rig, 'coupled-probe', before);
-          return needPool((await bootEntries(rig, 'coupled-probe', [refEntry, ...probe])).cap, 'core.arena').largest;
+          const arena = needPool((await bootEntries(rig, 'coupled-probe', [refEntry, ...probe])).cap, 'core.arena');
+          return { largest: arena.largest, free: arena.limit - arena.used };
         },
         {
           dspHolesAfter: async (before) => {

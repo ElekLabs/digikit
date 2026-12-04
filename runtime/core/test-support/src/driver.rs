@@ -2,6 +2,7 @@
 //! object, through the part tables of its row, as the runtime calls them. A service runs the suite with `provider_contract::<R>`; the suite itself is one body.
 use crate::FakeCore;
 use dkrt_abi::dsp::{DspSec, Job};
+use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::service::{
     ApplyCtx, CheckCtx, Claim, Declare, ModuleCommitCtx, Problem, RowWrite, SettleCtx, TableFault,
 };
@@ -37,7 +38,8 @@ pub trait Driver: Sized {
     unsafe fn table_check(&self, core: &FakeCore, used: u32, out: &mut TableFault) -> u32;
     unsafe fn on_loaded(&self, core: &FakeCore, rec: usize);
     unsafe fn tick(&self, core: &FakeCore, phase: u32);
-    unsafe fn module_begin(&self, core: &FakeCore, rec: usize);
+    unsafe fn scratch_bytes(&self, core: &FakeCore, keys: &KeysCopy) -> usize;
+    unsafe fn module_begin(&self, core: &FakeCore, rec: usize, keys: &KeysCopy, scratch: &mut [u8]);
     unsafe fn module_commit(&self, core: &FakeCore, rec: usize, c: &ModuleCommitCtx) -> i32;
     unsafe fn settle(&self, core: &FakeCore, s: &SettleCtx);
     unsafe fn dsp_check_sections(&self, core: &FakeCore, sec: &DspSec, job: &mut Job) -> i32;
