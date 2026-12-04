@@ -173,6 +173,7 @@ _dv_frame_sw:
 .PKDATA _dv_sv_m13u, 4;
 .PKDATA _dv_sv_i12u, 4;
 .PKDATA _dv_mask, 4;                      // registered types (see _dv_nodiag)
+.PKDATA _dv_active, 4;                    // the tracks that take the full path: bit v, rebuilt by voice 0 once a row is registered (dk_dispatch.inc)
 .PKDATA _dv_sv3, 4;
 .PKDATA _dv_sv5, 4;
 .PKDATA _dv_bcw, 4;

@@ -36,7 +36,7 @@ export function spec(device: 'dt2' | 'dn2', params: Param[] = [param('a', 1), pa
 export function built(): MachineBuilt {
   return {
     linked: [{ baseSw: 0xb90000, codeBoot: '0000', symbols: {} }],
-    data: { _dv_mask: 0x200a0000 },
+    data: { _dv_mask: 0x200a0000, _dv_active: 0x200a0004 },
     inits: [{ address: 0x200a0010, bytes: new Uint8Array(8), bss: true }],
     symbols: { _dv_entry: 0xb90000, _f_render: 0x1000 },
     state: 0,
