@@ -37,7 +37,9 @@ STEP_WORD = (
 MASK = (
     DIAG + 0x11C
 )  # `_dv_mask`: the registered types, rebuilt by voice 0 from the table
-ACTIVE = DIAG + 0x13C  # `_dv_active`: the voices that take the full path (the rig sets every voice: the full path decides itself)
+ACTIVE = (
+    DIAG + 0x13C
+)  # `_dv_active`: the voices that take the full path (the rig sets every voice: the full path decides itself)
 SV_M13, SV_M13U, SV_I12U = (
     DIAG + 0x130,
     DIAG + 0x134,
