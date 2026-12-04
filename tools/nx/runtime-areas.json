@@ -48,6 +48,7 @@
     "module-load": {
       "globs": [
         "runtime/core/src/rs/src/package/loader/**",
+        "runtime/core/src/rs/src/package/records/**",
         "runtime/core/src/rs/src/package/{admission,capacity,collect,files,image,imports,invariants,link,registry,scan,fake_checked_images}.rs",
         "runtime/core/src/rs/src/package/collect/**",
         "runtime/core/link/**",

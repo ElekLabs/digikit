@@ -376,7 +376,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 (
                     l.provided_hash(j),
                     if ok {
-                        crate::package::loader::records::module(id.0 as usize).base
+                        crate::package::records::module(id.0 as usize).base
                     } else {
                         0
                     },

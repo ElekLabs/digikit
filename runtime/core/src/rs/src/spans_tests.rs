@@ -567,7 +567,7 @@ fn a_loaded_record_gives_its_name_whether_module_or_service() {
             (2usize, &b"digikit/demo"[..]),
             (svc, &b"services/local-ping"[..]),
         ] {
-            let m = crate::package::loader::records::module(rec);
+            let m = crate::package::records::module(rec);
             m.used = 1;
             m.name = [0; 32];
             m.name[..name.len()].copy_from_slice(name);

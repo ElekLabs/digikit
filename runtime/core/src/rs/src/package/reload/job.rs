@@ -138,7 +138,7 @@ fn is_reload(op: u8) -> bool {
     op as u32 == LIVE_RELOAD
 }
 
-use crate::package::loader::records::is_service_rec;
+use crate::package::records::is_service_rec;
 
 mod service;
 mod trace;

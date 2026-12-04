@@ -220,10 +220,7 @@ impl System for Real {
         }
     }
     unsafe fn queue_reload(&mut self, rec: usize) -> i32 {
-        crate::package::reload::dkrt_live(
-            LIVE_RELOAD,
-            crate::package::loader::records::path(rec).as_ptr(),
-        )
+        crate::package::reload::dkrt_live(LIVE_RELOAD, crate::package::records::path(rec).as_ptr())
     }
     fn rec_of(&self, id: &[u8]) -> Option<usize> {
         (0..dkrt_abi::REC_CEIL).find(|&rec| unsafe { crate::package::resident::state::st().modules[rec].used != 0 } && self.named(rec, id))
@@ -238,7 +235,7 @@ impl System for Real {
         }
     }
     fn loaded(&self, rec: usize) -> bool {
-        unsafe { crate::package::loader::records::module(rec).used != 0 }
+        unsafe { crate::package::records::module(rec).used != 0 }
     }
 }
 

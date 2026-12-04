@@ -1,7 +1,7 @@
 //! A loaded copy of a service as the state handoff calls it (`Donor` of `CarriedState`): the row of its record and the runtime's core.
 use super::carried_state::{Blocks, Donor};
-use crate::package::loader::records::is_service_rec;
 use crate::package::loader::{Block, Images, Loader, Registry};
+use crate::package::records::is_service_rec;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::provider::ProviderHandle;
