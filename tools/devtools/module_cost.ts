@@ -178,6 +178,9 @@ function emulator(dir: string): Emu {
   notes.push(
     'the daemon reports host DSP-thread time (status audio.dsp_tiers), not host instructions (dsp_thread_insns_per_audio_s is coupled-run only)',
   );
+  notes.push(
+    'sharc.profile (region profile) is on in every window of both cases: host time includes its overhead and is no device figure',
+  );
   return {
     case: caseId,
     captures: mine.length,
