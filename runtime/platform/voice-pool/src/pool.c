@@ -105,7 +105,9 @@ typedef struct {
         fresh; /* the note started this block: its pitch word is worked out once even when a newer note already took `cur` */
     uint8_t
         own; /* a note of a trig's list after NOT1: it ends at its own length, not with the track's (stock) gate */
-    int8_t note;    /* the raw note byte of the note (note-off match) */
+    int8_t note; /* the raw note byte of the note (note-off match) */
+    uint8_t
+        live; /* a live note (played, not a sequencer trig): it ends at its note-off, never with the track's gate */
     uint8_t pn;     /* the transposed note, 0..127 */
     uint16_t pword; /* the pitch word (frozen when not cur) */
     uint16_t vel;   /* the velocity word */
@@ -142,6 +144,7 @@ typedef struct {
 typedef struct {
     uint8_t kind; /* 1 on, 2 off */
     uint8_t track;
+    uint8_t live; /* a live note: its priority above a sequencer trig's */
     int8_t note;
     int16_t idx;         /* a sequencer trig on a pool track: its first entry in `pool`; else -1 */
     const uint8_t *pool; /* the pattern's note pool */
@@ -256,6 +259,23 @@ static uint32_t held_key(uint32_t t, int8_t note, int *second)
     return 16;
 }
 
+/* A note event's priority (+0x14) against the note that holds its track (cf.voice.site.seq_gate): sequencer trigs 1, live notes 2 (run time). */
+#define EV_PRIO 0x14
+#define EV_TYPE 4
+#define PRIO_SEQ 1
+uint32_t vp_under_n; /* events let under a held note (read by the device test) */
+
+/* cf.voice.hook.seq_gate: a note-on or note-off below the priority of the note that holds a pool track (a sequencer trig under a held live note)
+   goes on: the pool plays the trig on other voices and the held note ends at its own note-off. A VOICES 1 track drops it (stock). */
+int32_t vp_seq_under(uint32_t track, const uint8_t *ev)
+{
+    uint32_t type = *(const uint32_t *)(ev + EV_TYPE);
+    if (track > 15 || lim(track) < 2 || (type != 1 && type != 2))
+        return 0;
+    vp_under_n++;
+    return 1;
+}
+
 void vp_note_on(uint32_t track, const uint8_t *entry, uint8_t *ev)
 {
     uint32_t flags = *(const uint32_t *)(ev + 0x38);
@@ -273,6 +293,7 @@ void vp_note_on(uint32_t track, const uint8_t *entry, uint8_t *ev)
     e->pitch = vp_pitch[track];
     e->vel = vp_velocity[track];
     e->acd = vp_amp_left[track];
+    e->live = *(const int32_t *)(ev + EV_PRIO) > PRIO_SEQ;
     e->idx = -1;
     /* A held key's note-on (held_key) restarts nothing: the track's LFOs and filter envelope lose their trig, unless a note-off of that key
        is already queued in this block (the key was struck again). */
@@ -543,8 +564,8 @@ static uint16_t remap(uint16_t mask, int gate)
     if (!mask)
         return 0;
     for (uint32_t k = 0; k < 16; k++)
-        if ((g_v[k].cur || (gate && g_v[k].n1 && g_v[k].acd <= 0)) && !g_v[k].pend &&
-            !(gate && g_v[k].own && g_v[k].acd > 0) && (mask >> g_v[k].owner & 1))
+        if ((g_v[k].cur || (gate && g_v[k].n1 && g_v[k].acd <= 0 && !g_v[k].live)) &&
+            !g_v[k].pend && !(gate && g_v[k].own && g_v[k].acd > 0) && (mask >> g_v[k].owner & 1))
             out |= (uint16_t)(1u << k);
     return out;
 }
@@ -735,6 +756,7 @@ void vp_frame(void)
                 v->prel = 0;
                 v->cur = 1;
                 v->own = tn[c].own;
+                v->live = e->live;
                 v->n_note = nt;
                 v->n_pn = (uint8_t)pn;
                 v->n_vel = tn[c].vel;
@@ -748,6 +770,7 @@ void vp_frame(void)
                   tn[c].own ? tn[c].acd : vp_amp_left[16 + t]);
             v->cur = 1;
             v->own = tn[c].own;
+            v->live = e->live;
             trig |= (uint16_t)(1u << k);
             if (v->fgate)
                 ftrig |= (uint16_t)(1u << k);

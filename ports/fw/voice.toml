@@ -101,6 +101,24 @@ mark = "D"
 users = ["core/voice-pool"]
 doc = "The end of the frame build: `move.w track_gates,d1` (6 bytes) starts the update of the held gates; the frame for the next block is complete here (both paths of the USB branch join at the site)."
 
+[[site]]
+name = "cf.voice.site.seq_gate"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x578, len = 8 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "DT2 1.17 0x4002e284: the priority gate of a note event in the block interrupt: `cmpa.l (a1,d2.l*4),a5; blt.w skip` (8 bytes), a5 the event's priority (+0x14: 1 a sequencer trig, 2 a live note, run time), a1 the per-track priority table (0x47db4310: the priority of the note that holds the track, set by each note-on that passes, cleared by the note-off of that note), d2 the track, a0 the event (+4 its type: 1 on, 2 off). A live note held on a track drops the sequencer's trigs on it until its note-off."
+
+[[site]]
+name = "cf.voice.site.seq_gate_skip"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_func", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x9b4, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "DT2 1.17 0x4002e6c0: `movea.l -0x64(a6),a0`, the end of a note event's handling, where the priority gate's blt.w goes for a dropped event."
+
 [[hook]]
 name = "cf.voice.hook.note_on"
 site = "cf.voice.site.note_on"
@@ -113,6 +131,19 @@ devices = ["dt2"]
 mark = "D"
 users = ["core/voice-pool"]
 doc = "Each note-on of a track, before the trig flags are applied: a module may record the note (redo the two loads, exit 1)."
+
+[[hook]]
+name = "cf.voice.hook.seq_gate"
+site = "cf.voice.site.seq_gate"
+cpu = "cf"
+mode = "replace"
+tail = true
+exits = ["cf.voice.site.seq_gate + 8", "cf.voice.site.seq_gate_skip"]
+regs = { in = ["d2", "a0", "a1", "a5"], clobbers = ["ccr"] }
+devices = ["dt2"]
+mark = "D"
+users = ["core/voice-pool"]
+doc = "A note event below the priority of the note that holds its track: a module may let it through (redo the compare; exit 1 to go on, exit 2 to drop it)."
 
 [[hook]]
 name = "cf.voice.hook.note_off"

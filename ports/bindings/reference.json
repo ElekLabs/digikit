@@ -20617,6 +20617,42 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x4002e284"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "A note event below the priority of the note that holds its track: a module may let it through (redo the compare; exit 1 to go on, exit 2 to drop it).",
+      "file": "devices/fw/voice.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.voice.hook.seq_gate",
+      "regs": {
+        "clobbers": [
+          "ccr"
+        ],
+        "in": [
+          "d2",
+          "a0",
+          "a1",
+          "a5"
+        ]
+      },
+      "site": "cf.voice.site.seq_gate",
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x4003c9e4"
           }
         ]
@@ -21013,6 +21049,68 @@
           "kind": "cf_func",
           "len": 6,
           "offset": 178
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e284",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 0x4002e284: the priority gate of a note event in the block interrupt: `cmpa.l (a1,d2.l*4),a5; blt.w skip` (8 bytes), a5 the event's priority (+0x14: 1 a sequencer trig, 2 a live note, run time), a1 the per-track priority table (0x47db4310: the priority of the note that holds the track, set by each note-on that passes, cleared by the note-off of that note), d2 the track, a0 the event (+4 its type: 1 on, 2 off). A live note held on a track drops the sequencer's trigs on it until its note-off.",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.seq_gate",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 1400
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/voice-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002e6c0",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 1.17 0x4002e6c0: `movea.l -0x64(a6),a0`, the end of a note event's handling, where the priority gate's blt.w goes for a dropped event.",
+      "file": "devices/fw/voice.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.voice.site.seq_gate_skip",
+      "rule": {
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 2484
         }
       },
       "subsystem": "voice",
@@ -27805,7 +27903,7 @@
       "name": "view"
     },
     {
-      "count": 25,
+      "count": 28,
       "cpu": "cf",
       "file": "devices/fw/voice.toml",
       "meaning": "the block interrupt's note gates and the block frame's track slots (voice allocation)",

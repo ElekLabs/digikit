@@ -272,6 +272,73 @@ test(
   900_000,
 );
 
+test(
+  'DT2 1.17 note lists: while a live-recorded bass is held on a pool track, the recorded chords under it keep playing; the bass ends at its release with its own length',
+  async () => {
+    const rt = await vr.loadSines('held-play');
+    await vr.setVoices(rt, 0, 8);
+    await setAmp(rt, 8, 1); // ADSR, REL 8: a note ends about 50 ms after its gate
+    const report: Record<string, unknown> = {};
+    const s6 = STEP2_MS + 4 * STEP_MS;
+    const CH = [60, 64, 67];
+    // pass 1: the chord on step 2 and on step 6, held a step each
+    await recordPass(rt, [
+      { at: STEP2_MS, notes: CH, vel: 100, hold: STEP_MS },
+      { at: s6, notes: CH, vel: 100, hold: STEP_MS },
+    ]);
+    const before2 = notesOf(await list(rt, 0, 2));
+    const before6 = notesOf(await list(rt, 0, 6));
+    expect(before2.map((n) => n.note), 'the chord on step 2').toEqual(CH);
+    expect(before6.map((n) => n.note), 'the chord on step 6').toEqual(CH);
+    // pass 2, captured: a bass key held from step 2 over step 6 (six steps) while the chords play
+    const HOLD = 6 * STEP_MS;
+    const n0 = await u32(rt, vr.sym('vp_log_n'));
+    const u0 = await u32(rt, vr.sym('vp_under_n'));
+    const x = await vr.capture(rt, 'held-play', () => recordPass(rt, [{ at: STEP2_MS + 10, notes: [48], vel: 60, hold: HOLD }]));
+    // the sequencer's trigs on the track while the key holds it: the stock gate drops them (cf.voice.site.seq_gate), the pool lets them under
+    report.under = (await u32(rt, vr.sym('vp_under_n'))) - u0;
+    const n1 = await u32(rt, vr.sym('vp_log_n'));
+    report.log = (await vr.pool(rt)).log.slice(-(n1 - n0)).filter((l) => l.track === 0);
+    // the reference: the same pattern played back (now with the bass on step 2)
+    const y = await vr.capture(rt, 'held-ref', async () => {
+      await rt.ui.tap('PLAY', { until: { ms: 2050, why: 'one round' } });
+      await rt.ui.tap('STOP', { until: { ms: 300, why: 'stopped, the tails' } });
+    });
+    await rt.ui.wait({ ms: 200, why: 'the releases' });
+    const gates = (await vr.pool(rt)).gate;
+    // the chord tones in a window after each trig: held (x) against played back (y); both captures start at the PLAY tap
+    const win = (ms: number) => [Math.round((ms / 1000) * RATE), Math.round(((ms + 200) / 1000) * RATE)] as const;
+    const lv: Record<string, number[]> = {};
+    for (const [w, at] of [['2', STEP2_MS + 40], ['6', s6 + 20]] as const)
+      for (const n of [64, 67]) {
+        const [a, b] = win(at);
+        lv[`${w}:${n}`] = [tone(x, hzOf(HZ.t1, n), a, b), tone(y, hzOf(HZ.t1, n), a, b)];
+      }
+    const bassHeld = sounding(x, hzOf(HZ.t1, 48), 0, x.length);
+    const bassPlayed = sounding(y, hzOf(HZ.t1, 48), 0, y.length);
+    const after2 = notesOf(await list(rt, 0, 2));
+    const after6 = notesOf(await list(rt, 0, 6));
+    Object.assign(report, { lv, bassHeld, bassPlayed, after2, after6, gates });
+    console.log(`NLHELD ${JSON.stringify(report)}`);
+    record(kit.artifacts, 'note-list-held-play', report);
+    const why = JSON.stringify(lv);
+    expect(report.under, 'the step-6 chord went under the held bass').toBeGreaterThan(0);
+    for (const [k, [held, ref]] of Object.entries(lv)) expect(held, `chord tone ${k} sounds under the held bass as on playback: ${why}`).toBeGreaterThan(0.5 * ref!);
+    // the bass: its gate is the key (about HOLD), stored with its own length and velocity next to the chord's
+    expect(Math.abs(bassHeld.ms - HOLD), `the held bass ends at its release: ${JSON.stringify(bassHeld)}`).toBeLessThan(200);
+    expect(Math.abs(bassPlayed.ms - HOLD), `played back with its own length: ${JSON.stringify(bassPlayed)}`).toBeLessThan(250);
+    const bass = after2.find((n) => n.note === 48);
+    expect(bass?.vel, `the bass stored on step 2 with its velocity: ${JSON.stringify(after2)}`).toBe(60);
+    expect(after2.filter((n) => n.note !== 48), 'the chord on step 2 as recorded').toEqual(before2);
+    expect(bass!.len, 'the bass longer than the chord').toBeGreaterThan(before2[0]!.len);
+    expect(after6, 'the chord on step 6 as recorded').toEqual(before6);
+    expect(gates.filter((g) => g).length, `nothing sounds on after STOP: ${JSON.stringify(gates)}`).toBe(0);
+    await vr.setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('held play');
+  },
+  900_000,
+);
+
 /** Hold `trig` (in GRID RECORDING), then FUNC + `key`, let go. */
 async function trigFunc(rt: Rt, trig: string, key: string) {
   await rt.session.client.inputButton(button(trig), true);

@@ -55,6 +55,8 @@ vp_vel_set_all = "cf.voice.fn.vel_set_all"
 vp_reset_site = "cf.voice.site.reset_notes"
 vp_pass_clear_site = "cf.voice.site.rec_pass_clear"
 vp_on_site = "cf.voice.site.note_on"
+vp_gate_site = "cf.voice.site.seq_gate"
+vp_gate_skip = "cf.voice.site.seq_gate_skip"
 vp_off_site = "cf.voice.site.note_off"
 vp_frame_site = "cf.voice.site.frame_end"
 vp_ed_ui_states = "cf.window.fn.ui_states"
@@ -169,6 +171,14 @@ to = "vp_trig_len_set"
 
 [[claim]]
 resource = "cf.voice.site.trig_len_set"
+
+[[op]]
+op = "hook"
+hook = "cf.voice.hook.seq_gate"
+to = "voice_pool_gate_hook"
+
+[[claim]]
+resource = "cf.voice.site.seq_gate"
 
 [[op]]
 op = "hook"

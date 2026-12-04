@@ -4394,6 +4394,26 @@ mark = "D"
 rule = "fw/voice:cf_func"
 
 [[anchor]]
+name = "cf.voice.site.seq_gate"
+cpu = "cf"
+kind = "code"
+addr = 0x4002e284
+len = 8
+sha256 = "25e51cb624ba0b277528983b1c3cfa7cce1d55a1f9254fa34e25f51f50dfd62a"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
+name = "cf.voice.site.seq_gate_skip"
+cpu = "cf"
+kind = "code"
+addr = 0x4002e6c0
+len = 4
+sha256 = "6bafe4bb0a2f25bde4d5c31172d1f0fb6ec6f4071e5e9a7b0457d5e0ecbb80b4"
+mark = "D"
+rule = "fw/voice:cf_func"
+
+[[anchor]]
 name = "cf.voice.site.trig_len_set"
 cpu = "cf"
 kind = "code"
@@ -5671,6 +5691,12 @@ clobbers = ["d1", "a0", "ccr"]
 [[hook]]
 name = "cf.voice.hook.reset_notes"
 site = "cf.voice.site.reset_notes"
+mode = "replace"
+clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.voice.hook.seq_gate"
+site = "cf.voice.site.seq_gate"
 mode = "replace"
 clobbers = ["ccr"]
 

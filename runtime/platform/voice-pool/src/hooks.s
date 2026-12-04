@@ -19,6 +19,27 @@ voice_pool_on_hook:
     move.l  0x38(%a1),%d1
     jmp     vp_on_site+8
 
+| cf.voice.hook.seq_gate, in place of `cmpa.l (a1,d2.l*4),a5; blt.w skip`: a5 the event's priority, a1 the per-track priority table, d2 the
+| track, a0 the event. An event below the priority of the note that holds the track (a sequencer trig under a held live note) goes on when
+| vp_seq_under says so (a pool track), else it is dropped as stock drops it.
+    .globl voice_pool_gate_hook
+voice_pool_gate_hook:
+    cmpa.l  (%a1,%d2.l*4),%a5
+    bge.s   1f
+    lea     -16(%sp),%sp
+    movem.l %d0-%d1/%a0-%a1,(%sp)
+    move.l  %a0,-(%sp)
+    move.l  %d2,-(%sp)
+    jsr     vp_seq_under
+    addq.l  #8,%sp
+    tst.l   %d0
+    movem.l (%sp),%d0-%d1/%a0-%a1
+    lea     16(%sp),%sp
+    bne.s   1f
+    jmp     vp_gate_skip
+1:
+    jmp     vp_gate_site+8
+
 | cf.voice.hook.note_off, in place of `mvs.b 2(a5),d0; move.l d0,-(sp)`: a0 the event, d2 the track, a5 the note entry.
     .globl voice_pool_off_hook
 voice_pool_off_hook:
