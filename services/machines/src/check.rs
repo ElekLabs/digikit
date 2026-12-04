@@ -320,12 +320,7 @@ pub(crate) unsafe fn ck_rows<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
     let (np, nm, ng, na, nn) = counts_of(reg);
     let s = c.state;
     // free reserved page and parameter rows
-    return capacity::registry_rows(
-        ng,
-        capacity::free_rows(&s.page_owner, iw(inf, w::PG_DYN_N)),
-        np,
-        s.params.free(core),
-    );
+    return capacity::registry_rows(ng, s.pages.free(core), np, s.params.free(core));
 }
 
 #[cfg(test)]

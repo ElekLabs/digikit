@@ -166,10 +166,10 @@ fn start_binds_the_registry_the_getter_builds_the_list_from() {
     );
 }
 
-/// The page half of `mf_ensure` is the service's: `start` makes the reserved page rows free rows with a string name, in the place and by `start_in` alike.
+/// The page rows of a device that has them are the table `page_rows`: `start` opens it and writes no row (a reserved row holds the image's boot value, the gap row behind the last, until a
+/// module fills it), and a device without the table starts with it closed.
 #[test]
-fn start_makes_the_reserved_page_rows_free_rows() {
-    use dkrt_abi::mem::FwMem;
+fn start_opens_the_page_table_and_leaves_the_rows_as_the_image_has_them() {
     use dkrt_svc_rows::rows_info::w as dw;
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
     const ROWS: u32 = 0x60_0000;
@@ -183,86 +183,16 @@ fn start_makes_the_reserved_page_rows_free_rows() {
     rows_words[dw::PGO_S] = 0x30;
     rows_words[dw::PGO_MACH] = 0x2c;
     rows_words[dw::PG_FREE] = 0x7fff_ffff;
-    {
-        let core = core_with(Some(rows_words.clone()), 2);
-        core.mem.borrow_mut().insert(ROWS, 0x4000_0000);
-        core.mem.borrow_mut().insert(ROWS + 0x54 + 0x2c, 5);
-        // the rows point at the empty string of the owner, so the owner must stay at its address: the in-place start
-        let mut slot = Box::new(MaybeUninit::<Machines>::uninit());
-        start_in_as_service::<Machines>(&core, &mut slot).unwrap();
-        unsafe {
-            let owner = slot.assume_init_ref();
-            let rep = core::ptr::addr_of!(owner.reg().empty_rep) as u32 + 12;
-            assert_eq!(core.rd(ROWS), rep);
-            assert_eq!(core.rd(ROWS + 0x54 + 0x2c), 0x7fff_ffff);
-        }
-    }
-}
-
-/// The placeholder of an absent machine is a row the service holds, and its strings are buffers of this file: when the service stops the table rewrites the row to the gap row, so
-/// no row of the table points into the file (the dispatch of core/rows gives a row with none the empty string), and the rows before the reserved ones are left alone.
-#[test]
-fn a_stopped_service_leaves_no_machine_row_pointing_into_it() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let mut t = table(2);
-    t[r::M_DYN_N] = 2;
-    t[r::EMPTY] = 0x5000_0000;
-    let core = core_with(Some(t), 2);
-    let mut owner = started(&core).expect("starts");
-    unsafe { owner.hold_missing_for_test(&core, 1) };
-    let strings = core::ptr::addr_of!(owner.reg().s) as u32;
-    let state = strings..strings + core::mem::size_of_val(&owner.reg().s) as u32;
-    let in_service = || {
-        let t = core.tables();
-        let d = *t
-            .tables()
-            .table(dkrt_abi::provider::name_hash(dkrt_svc_rows::TYPES))
-            .unwrap()
-            .desc();
-        t.writer().words_in(&d, state.clone())
-    };
+    let core = core_with(Some(rows_words.clone()), 2);
+    let owner = started(&core).expect("starts");
+    assert_eq!(owner.reg().pages.capacity(), 2);
+    assert_eq!(owner.reg().pages.used(&core), 0);
     assert!(
-        in_service() > 0,
-        "the placeholder has the row's own strings"
+        core.calls().is_empty() && core.tables().writer().log().is_empty(),
+        "no page row is written at the start"
     );
-    assert_eq!(owner.reg().types.used(&core), 1, "one held row");
-    // the service stops: the held row holds the gap row at once, whatever the grace
-    core.tables().vacate(SERVICE_PACKAGE, true);
-    assert_eq!(in_service(), 0, "no row points into the service");
-    assert_eq!(owner.reg().types.used(&core), 0);
-}
-
-/// A placeholder that is held again (a row reset to MISSING twice) is never vacant between the two: the second reset writes nothing that frees the row.
-#[test]
-fn holding_a_placeholder_again_leaves_no_vacant_state() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let mut t = table(2);
-    t[r::M_DYN_N] = 2;
-    t[r::EMPTY] = 0x5000_0000;
-    let core = core_with(Some(t), 2);
-    let mut owner = started(&core).expect("starts");
-    unsafe { owner.hold_missing_for_test(&core, 1) };
-    assert_eq!(owner.reg().types.used(&core), 1, "one held row");
-    core.tables().writer_mut().clear_log();
-    unsafe { owner.hold_missing_for_test(&core, 1) };
-    let log = format!("{:?}", core.tables().writer().log());
-    assert!(!log.contains("Vacate"), "the row was vacated: {log}");
-    assert_eq!(owner.reg().types.used(&core), 1, "still held");
-}
-
-/// The row layout words of the bound table (`DKRT_MF_TAB`) come from `rows_info` of the image, and `Registry::bound` carries them to the list.
-#[test]
-fn the_row_layout_words_come_from_rows_info() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let mut t = table(2);
-    t[r::O_NAME] = 40;
-    t[r::O_POS] = 44;
-    t[r::M_ROW_SIZE] = 72;
-    let core = core_with(Some(t), 2);
-    let _owner = started(&core).expect("starts");
-    // SAFETY: the test holds the turn; nothing else reads the table
-    let res = unsafe { dkrt_svc_machines::list::Registry::bound() };
-    assert_eq!((res.o_name, res.row_size), (40, 72));
-    let bound = unsafe { *core::ptr::addr_of!(DKRT_MF_TAB) };
-    assert_eq!((bound[w::O_NAME], bound[w::O_POS]), (40, 44));
+    // a device without page rows: the table is not in the image, the service starts with it closed
+    let core = core_with(Some(table(2)), 2);
+    let owner = started(&core).expect("starts");
+    assert_eq!(owner.reg().pages.capacity(), 0);
 }

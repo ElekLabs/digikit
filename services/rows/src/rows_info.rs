@@ -112,7 +112,7 @@ pub struct Strings {
     pub rep_ptitle: [[u8; REP_SIZE]; MAX_PAGE],
 }
 
-/// The registry's state that only the owner of the machines service reads: the parameter and machine-type tables, who owns each reserved page row (module record index + 1, 0 = free) and the strings
+/// The registry's state that only the owner of the machines service reads: the parameter and machine-type tables, the page-row table and the strings
 /// the rows use. The owner of each machine row is not here either: the machine-type table (`types`) says who leases it.
 #[repr(C, align(4))]
 pub struct RegState {
@@ -122,8 +122,7 @@ pub struct RegState {
     /// The table of the machine-type rows (`machine_types`): the machine row and the per-type tables of each run-time type, and who leases or holds each. The service keeps a number
     /// for a module that is not there as a held row (a MISSING placeholder) of this table.
     pub types: crate::RowTable,
-    pub page_owner: [u8; MAX_PAGE],
-    /// An empty std::string representation (length 0, capacity 0, reference count -1, NUL) for a free machine row.
-    pub empty_rep: [u32; 4],
+    /// The table of the page rows (`page_rows`; closed on a device without page rows): who leases each reserved page row, and the vacant value of a free one, are the table's facts.
+    pub pages: crate::RowTable,
     pub s: Strings,
 }
