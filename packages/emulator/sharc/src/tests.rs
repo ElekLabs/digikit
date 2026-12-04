@@ -1912,6 +1912,78 @@ fn fast_denormal_float_ops_match_the_interpreter() {
     lp_check("denormal float ops", &code, &[0], 400, &set);
 }
 
+/// The multiplier's flush at the smallest normal: the device flushes a product
+/// below `2**-126 - 2**-151` (the post-rounding test with an unbounded
+/// exponent) and returns the smallest normal above it, while a host f32
+/// multiply rounds the band `[2**-126 - 2**-150, 2**-126 - 2**-151)` up to the
+/// smallest normal. The fast tier must leave the interpreter's state for a
+/// product in that band, just above it, exactly the smallest normal, a
+/// negative one in the band, and underflows to zero (MU and the sticky MUS).
+#[cfg(sharc_gen)]
+#[test]
+fn fast_multiplier_flush_band_matches_the_interpreter() {
+    let code = [
+        lp_fmul(14, 15, 15), // 0: F14 = 1.0 * 1.0 (normal: the fast tier enters)
+        lp_fmul(12, 13, 13), // 1: F12 = 2^-100 * 2^-100 (underflow to zero)
+        lp_fmul(8, 0, 1),    // 2: F8 = F0 * F1 (in the band: flushed)
+        lp_fmul(9, 2, 3),    // 3: F9 = F2 * F3 (just above the cut: 2^-126)
+        lp_fmul(10, 4, 5),   // 4: F10 = 2^-63 * 2^-63 (exactly 2^-126)
+        lp_fmul(11, 7, 1),   // 5: F11 = -F0 * F1 (in the band, negative)
+        lp_2a(0x06, 0x01, 14, 14, 15), // 6: IF MS R14 = R14 + R15 (reads MN)
+        lp_jump(0x1f, lp_rel(7, 0)), // 7: back to 0
+    ];
+    // Float32 with the exponent E (unbiased) and the 24-bit mantissa M.
+    let f = |e: i32, m: u32| (((e + 127) as u32) << 23) | (m & 0x007f_ffff);
+    let set = |e: &mut crate::Engine| {
+        lp_regs(
+            e,
+            &[
+                (0, f(-64, 8_988_132)),
+                (1, f(-63, 15_658_146)),
+                (2, f(-64, 11_045_831)),
+                (3, f(-63, 12_741_231)),
+                (4, f(-63, 0x80_0000)),
+                (5, f(-63, 0x80_0000)),
+                (7, f(-64, 8_988_132) | 0x8000_0000),
+                (13, 0x0d80_0000), // 2^-100
+                (15, 0x3f80_0000), // 1.0
+            ],
+        )
+    };
+    lp_check("multiplier flush band", &code, &[0], 400, &set);
+}
+
+/// MN, MU and the sticky MUS after multiplies that underflow inside a kernel:
+/// a positive and a negative underflow (a flushed zero keeps the product's
+/// sign), conditional multiplies that run or do not (the condition reads MN),
+/// and a normal multiply after them, which clears MU and MN but leaves MUS.
+/// Every chunk size compares the whole register file, ASTATX and STKYX
+/// included, against the interpreter.
+#[cfg(sharc_gen)]
+#[test]
+fn fast_multiplier_underflow_flags_match_the_interpreter() {
+    let code = [
+        lp_fmul(14, 15, 15),            // 0: F14 = 1.0 * 1.0 (the fast tier enters)
+        lp_fmul(12, 13, 13),            // 1: F12 = 2^-100 * 2^-100: +0, MU, MUS, MN clear
+        lp_2a(0x06, 0x130, 10, 13, 13), // 2: IF MS F10 = F13 * F13 (MN clear: skipped)
+        lp_fmul(11, 7, 13),             // 3: F11 = -2^-100 * 2^-100: -0, MU, MN
+        lp_2a(0x06, 0x130, 9, 13, 13),  // 4: IF MS F9 = F13 * F13 (runs: +0, MU, MN clear)
+        lp_fmul(8, 15, 15),             // 5: F8 = 1.0 * 1.0: MU and MN clear, MUS stays
+        lp_jump(0x1f, lp_rel(6, 0)),    // 6: back to 0
+    ];
+    let set = |e: &mut crate::Engine| {
+        lp_regs(
+            e,
+            &[
+                (7, 0x8d80_0000),  // -2^-100
+                (13, 0x0d80_0000), // 2^-100
+                (15, 0x3f80_0000), // 1.0
+            ],
+        )
+    };
+    lp_check("multiplier underflow flags", &code, &[0], 400, &set);
+}
+
 /// DO loops nested two deep, started in the region (entry at the top), and
 /// entered mid-body (the first instruction of the outer body, inside the
 /// inner loop where both are active at entry, at each loop's last

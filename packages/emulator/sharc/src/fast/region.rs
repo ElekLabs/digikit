@@ -74,6 +74,8 @@ pub struct Region {
     pub mr_written: bool,
     /// The kernel collects overflows in `PSEUDO_AOS`.
     pub aos: bool,
+    /// The kernel collects float multiply underflows in `PSEUDO_MUS`.
+    pub mus: bool,
     /// Registers the kernel reads (straight from the engine state) and the
     /// ones it writes through the context, with the instruction of the first
     /// write: the caller stores those a run wrote. (The kernel stores the
@@ -362,6 +364,7 @@ fn build(s: &St, pc: u32, lp: Option<LoopSpec>, decs: Vec<(u32, Dec)>) -> Result
         mr: out.mr,
         mr_written: out.mr_written,
         aos: out.aos,
+        mus: out.mus,
         inputs: regs.iter().map(|m| m.code).collect(),
         outputs: regs
             .iter()
@@ -681,6 +684,7 @@ fn assemble_cfg(
         mr: out.mr,
         mr_written: out.mr_written,
         aos: out.aos,
+        mus: out.mus,
         inputs: regs.iter().map(|m| m.code).collect(),
         outputs: regs
             .iter()

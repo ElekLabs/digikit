@@ -228,7 +228,10 @@ pub fn apply_flag(v: V, kind: FlagKind, src: [u32; 2]) -> V {
             // MV, MU and MI are clear: a product that is not finite normal
             // or zero (from a zero operand) leaves the kernel.
             let r = src[0];
-            let bits = if r >> 31 != 0 { MN } else { 0 };
+            let mut bits = if r >> 31 != 0 { MN } else { 0 };
+            if src[1] != 0 {
+                bits |= MU;
+            }
             define(v, MULT_MASK, bits)
         }
         FlagKind::FmulForget => forget(v, MULT_MASK),
@@ -563,6 +566,19 @@ fn store_aos(s: &mut St, r: &Region, ctx: &Ctx) {
         s.r[STKYX_CODE] = V {
             b: v.b | AOS,
             m: v.m | AOS,
+        };
+    }
+}
+
+/// Latch MUS for a kernel that ran through a float multiply underflow (the
+/// interpreter's `_sticky_set` on STKYX bit 8).
+#[inline(always)]
+fn store_mus(s: &mut St, r: &Region, ctx: &Ctx) {
+    if r.mus && ctx.get32(ctx_reg_out(PSEUDO_MUS)) != 0 {
+        let v = s.r[STKYX_CODE];
+        s.r[STKYX_CODE] = V {
+            b: v.b | MUS,
+            m: v.m | MUS,
         };
     }
 }
@@ -970,6 +986,7 @@ pub fn run(
     }
     store_mr(s, r, ctx);
     store_aos(s, r, ctx);
+    store_mus(s, r, ctx);
     apply_flags(s, r, ctx, full, done, kk);
     apply_groups(s, r, ctx);
     apply_cacc(s, r, ctx);
@@ -1726,6 +1743,7 @@ pub fn run_cfg(
     }
     store_mr(s, r, ctx);
     store_aos(s, r, ctx);
+    store_mus(s, r, ctx);
     apply_groups(s, r, ctx);
     apply_cacc(s, r, ctx);
     ctx.ret_at = site.ret;

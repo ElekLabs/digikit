@@ -20,6 +20,7 @@
 //!
 //! Other MUL/ALU categories (convert, average, abs, min, max) are refused.
 
+use super::mult::mul_flag_srcs;
 use super::*;
 use crate::fast::FlagKind;
 
@@ -43,13 +44,14 @@ impl Lower {
                     Bin::FSub
                 };
                 let a = self.bin(b, xa, ya);
-                result_no_underflow(self, xm, ym, m);
                 let a = self.flush_denormal_result(a);
                 result_finite(self, a);
+                // After the other guards: the underflow block assigns state.
+                let (m, uf) = result_underflow(self, xm, ym, m);
                 self.wr_f(rm, m)?;
                 self.wr_f(ra, a)?;
                 self.pend_flag(FlagKind::Falu, vec![a]);
-                self.pend_flag_also(FlagKind::Fmul, vec![m]);
+                self.pend_flag_also(FlagKind::Fmul, mul_flag_srcs(m, uf));
                 Ok(())
             }
             0x30..=0x3f => {
@@ -59,16 +61,17 @@ impl Lower {
                 let m = self.bin(Bin::FMul, xm, ym);
                 let sum = self.bin(Bin::FAdd, xa, ya);
                 let dif = self.bin(Bin::FSub, xa, ya);
-                result_no_underflow(self, xm, ym, m);
                 let sum = self.flush_denormal_result(sum);
                 let dif = self.flush_denormal_result(dif);
                 result_finite(self, sum);
                 result_finite(self, dif);
+                // After the other guards: the underflow block assigns state.
+                let (m, uf) = result_underflow(self, xm, ym, m);
                 self.wr_f(rm, m)?;
                 self.wr_f(ra, sum)?;
                 self.wr_f(rs, dif)?;
                 self.pend_flag(FlagKind::FaluOr, vec![sum, dif]);
-                self.pend_flag_also(FlagKind::Fmul, vec![m]);
+                self.pend_flag_also(FlagKind::Fmul, mul_flag_srcs(m, uf));
                 Ok(())
             }
             _ => refuse(format!("multifunction category {category:#x}")),
