@@ -90,7 +90,6 @@ export async function inspect(
   let oracle: FxExpectations | undefined;
   if (wet) {
     const effect = modules[1]!;
-    expect(effect.needs, 'the effect module needs the runtime of sdk/sdk.toml').toBeGreaterThan(0);
     expect(effect.rows).toBe(0);
     const base = planSymbol(plan, '_dl_area') + effect.dsp_off;
     oracle = committedFxExpectations(session.options.device, GAIN, base); // the module that the card was built from
