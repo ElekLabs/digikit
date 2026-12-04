@@ -95,7 +95,7 @@ patchkit resolves ids at pack time and embeds the frames, deduplicated through `
 
 ## 6. Components (phase 3)
 
-Stock style wraps the firmware components that finding 187 verified on DT2 1.17, DN2 1.12 and ST 1.42:
+Stock style wraps the firmware components that finding 188 verified on DT2 1.17, DN2 1.12 and ST 1.42:
 
 - confirm, multichoice, message, popup, progress, text window, name view, lists, toast, scrollbar, draw primitives.
 - Large confirm (DT2, ST) and blocker (DT2) sit behind `[capabilities]`.
@@ -112,7 +112,7 @@ Param metadata: units and enum labels, paired with states glyphs.
 ## 7. Lifetimes
 
 - Views own their components. A component made in a view is registered with it and released when the view closes. Modules never free UI objects.
-- Release means close, then let the firmware sweep run detach and release the `shared_ptr` (finding 187).
+- Release means close, then let the firmware sweep run detach and release the `shared_ptr` (finding 188).
 - A wrapper reads the control-block shape (`make_shared` or `_Sp_counted_ptr`) per instance, never per class.
 - No push, pop or close from a destructor or a detach callback.
 - Pop-top skips detach, so wrappers close or remove by pointer.
@@ -140,10 +140,10 @@ Param metadata: units and enum labels, paired with states glyphs.
 | 1 | Overlays, C and JSON export, `<Glyph>` component, gallery knob-page mock. Missing glyphs: filter/cutoff, env/amount, wave/select, voice/pick or tone/colour (per review), pitch/ratio, mod/direction, fx/density, media/sample; module icons. |
 | 2 | Param glyph record and packing, units, enum labels. |
 | 3 | Canvas blit; components (stock and digikit); `widgets.h` generated and split; migrations of track-manager and menu. |
-| 4 | Spike: glyphs on stock knob rows (static evidence first). |
+| 4 | One hook on the stock knob-drawing call (finding 189) draws a parameter's digikit glyph when it has one and the stock knob otherwise, for machine and FX pages alike. The hook and the parameter-to-glyph table belong to the UI platform layer (`runtime/platform/ui`); the machines and FX services register their modules' glyphs into it. DT2 and DN2 first, Syntakt after its missing hooks. |
 
 ## 10. Open items
 
-- `native_page/dots.rs` draws page dots unlike any stock caller (finding 187). Separate fix.
+- `native_page/dots.rs` draws page dots unlike any stock caller (finding 188). Separate fix.
 - ST on/off and play rows are unconfirmed.
 - Row-to-glyph painters on all devices.

@@ -1,6 +1,6 @@
 # UI components on DT2 1.17 and DN2 1.12
 
-Extended and partly corrected by [finding 187](187-stock-ui-components.md).
+Extended and partly corrected by [finding 188](188-stock-ui-components.md).
 
 Marks: **[D]** read once, **[O]** open or guess, **[C]** corrects an earlier
 claim. Nothing here is **[V]**. Plan:
