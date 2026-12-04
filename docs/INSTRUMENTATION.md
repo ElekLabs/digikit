@@ -757,7 +757,7 @@ node tools/devtools/wb.mjs --emu profile calibrate run --profile modules --case 
 node tools/devtools/wb.mjs --port Digitakt profile calibrate run --profile heavy --out out/runs/calibration/dt2-heavy
 ```
 
-`--profile` is a file or a name in `devices/calibration/profiles/` (a name wins over a folder of the same name: `modules` is the profile, not `modules/`). Use `--case ID` more than once to replay a subset in profile order. Module cases are those of the modules whose `module.toml` lists a port of the target's device (tb303 is Digitakt II only). Captures go to `--out` (default `out/runs/calibration/<time>-<profile>-<target>/`) as `<case>-<n>.profile.json` with a `run.json` that lists them; the summary prints one line per capture. Each capture is written as it finishes and `run.json` is updated every time, so a failed run keeps what finished (and `run.json` carries the error). Every capture has `run.firmware_sha256`, the INFO stock hash prefix used to pair old and new captures. When the prefix uniquely matches the device registry, `run.stock_firmware_sha256` also holds the full hash for hotspot lookup; a target that reports none is refused unless `--allow-unidentified-firmware` is given. The exit status is 1 when a case was skipped (the target lacks something it needs; the line says what) or the run failed. `--emu-window` (emulator only) also writes `<case>-<n>.emu.window.json` per capture (`dk.emuwindow/1`: the `sharc.profile` counts, the host time of the DSP worker and the load table of the capture window, cut at the runner's clear and stop); [Module cost](#module-cost) reads them.
+`--profile` is a file or a name in `devices/calibration/profiles/` (a name wins over a folder of the same name: `modules` is the profile, not `modules/`). Use `--case ID` more than once to replay a subset in profile order. Module cases are those of the modules whose `module.toml` lists a port of the target's device (tb303 is Digitakt II only). Captures go to `--out` (default `out/runs/calibration/<time>-<profile>-<target>/`) as `<case>-<n>.profile.json` with a `run.json` that lists them; the summary prints one line per capture. Each capture is written as it finishes and `run.json` is updated every time, so a failed run keeps what finished (and `run.json` carries the error). Every capture has `run.firmware_sha256`, the INFO stock hash prefix used to pair old and new captures. When the prefix uniquely matches the device registry, `run.stock_firmware_sha256` also holds the full hash for hotspot lookup; a target that reports none is refused unless `--allow-unidentified-firmware` is given. The exit status is 1 when a case was skipped (the target lacks something it needs; the line says what) or the run failed. `--emu-window` (emulator only) also writes `<case>-<n>.emu.window.json` per capture (`dk.emuwindow/1`: the `sharc.profile` counts and the load table of the capture window, cut at the runner's clear and stop); [Module cost](#module-cost) reads them.
 
 For an effect case, `setup` checks the running route and row reported by the
 runtime's MODULES reply before the capture window. It accepts `route = "default"`, `"master"`, or
@@ -857,7 +857,7 @@ The workbench runs the same code from the Calibration tab of the right-hand colu
 
 ## Module cost
 
-`mise run module:cost -- <author/name> [--device dt2|dn2] [--run-dir DIR] [--out DIR] [--json]` tells a module author what one voice of a machine (or the one effect) costs. It runs the existing tools and joins their numbers: the producers are `rig_profile.ts` ([SHARC-only rig](../packages/sharc-rig/README.md), no emulator) and the module's own calibration case (`calibration.toml` and `devices/calibration/steps/play-module-machine.toml`, played by `wb profile calibrate run --emu --emu-window`). The default device is `dt2`. The code is `packages/workbench-core/src/profile/module-cost.ts` (the decisions) and `tools/devtools/module_cost.ts` (the runs and the print).
+`mise run module:cost -- <author/name> [--device ID] [--run-dir DIR] [--out DIR] [--json]` tells a module author what one voice of a machine (or the one effect) costs. It runs the existing tools and joins their numbers: the producers are `rig_profile.ts` ([SHARC-only rig](../packages/sharc-rig/README.md), no emulator) and the module's own calibration case (`calibration.toml` and `devices/calibration/steps/play-module-machine.toml`, played by `wb profile calibrate run --emu --emu-window`). `--device` is a device of `devices/*.toml` that runs the runtime (default: the first). The code is `packages/workbench-core/src/profile/module-cost.ts` (the decisions) and `tools/devtools/module_cost.ts` (the runs and the print).
 
 ```bash
 mise run wasm:dkprof                                    # once: apps/web/public/dkprof.wasm
@@ -885,8 +885,7 @@ Emulator, calibration case <id>, 3 captures
   budget: ...
   credited by address (load table and map): N per block over B blocks
   tiers of the whole DSP over the window: fast, block, interpreted; engine since start
-  host DSP thread: s per audio second with the voice and at baseline, min to max of the windows
-  difference, module SHARC instructions per audio second: host ns per SHARC instruction
+  host cost: not measured (needs the DSP-thread host instruction counter in the daemon status)
   note: ...
 ```
 
@@ -898,9 +897,9 @@ What each number is:
 - **DSP rows**: the runtime's own stats window of the module's slot (`dsp_rows`: instructions per block as `sum_cycles` over the window's blocks, calls, the largest call and block), as `wb profile calibrate run` captures them.
 - **Credited by address**: `sharc.profile` counts per pc in the capture window, credited to the module by the load table read from the running image (`dsp_base`) and the module's address map from `patchkit pack --addrmap`.
 - **Tiers**: `sharc.profile` gives `counted` (fast, block, interpreted) and `engine_tiers` for the whole DSP; its per-pc rows carry no tier, so the module has no tier split of its own, only its share of the counted instructions.
-- **Host time**: the DSP worker's CPU seconds per audio second (`status` `audio.dsp_tiers`) over the capture windows of the calibration case and of the `stock` case, and the difference divided by the module's SHARC instructions per audio second. The baseline is the stock case, which plays a stock machine voice on track 1, so the difference is the module's voice less that voice; host time is noisy, and the line gives the spread of the windows. The daemon reports no host instruction count (`dsp_thread_insns_per_audio_s` exists in `coupled-run` only).
+- **Host cost**: not measured in this version. The daemon status reports no DSP-thread host instruction count (`dsp_thread_insns_per_audio_s` exists in `coupled-run` only), and host time under `sharc.profile` is inflated by its per-pc counting, so it says nothing about the module. It needs that counter in the daemon status.
 
-Missing for later: a tier tag per pc row in `sharc.profile`, a baseline with the module loaded and silent (the calibration runner refuses a module case with no calls), several voices, FX routing, verdicts and the reasons a block left the fast tier.
+Missing for later: the DSP-thread host instruction counter in the daemon status (the host cost), a tier tag per pc row in `sharc.profile`, several voices, FX routing, verdicts and the reasons a block left the fast tier.
 
 ## Render and compare audio from the CLI
 

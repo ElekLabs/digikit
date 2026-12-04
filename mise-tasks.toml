@@ -457,7 +457,7 @@ description = "Output report of an LFO shape module on the emulator: `mise run l
 
 ["module:cost"]
 run = "node tools/devtools/module_cost.ts"
-description = "What one voice of a module costs: mise run module:cost -- <author/name> [--device dt2|dn2] [--run-dir DIR] [--out DIR] [--json]. The SHARC-only rig (instructions per block and sample, hottest functions and DO loops) and, with --run-dir (a running emulator daemon with sharc-profile), the module's calibration case: DSP rows, share of the block budget, instructions credited by address, DSP tiers and host DSP-thread time against the stock case (docs/INSTRUMENTATION.md \"Module cost\")"
+description = "What one voice of a module costs: mise run module:cost -- <author/name> [--device ID] [--run-dir DIR] [--out DIR] [--json]. The SHARC-only rig (instructions per block and sample, hottest functions and DO loops) and, with --run-dir (a running emulator daemon with sharc-profile), the module's calibration case: DSP rows, share of the block budget, instructions credited by address, DSP tiers (docs/INSTRUMENTATION.md \"Module cost\")"
 
 ["module:pack"]
 run = "uv run python -m tools.patchkit.patchkit pack"

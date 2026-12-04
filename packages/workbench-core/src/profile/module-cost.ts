@@ -3,7 +3,6 @@
 // are tools/devtools/module_cost.ts. Credit of a pc to a module is dkprof's (the load table and the module's address map); this file reads its owner rows.
 // Host tests: tests/module-cost.test.ts.
 import { observedDispatch, type CalProfileDoc } from './calibration-view.ts';
-import type { HostWindow } from './emu-window.ts';
 import type { SharcAnswer } from './profile-artifact.ts';
 
 /** The part of a `dkprof` report of a `dk.profile/1` that the cost reads (`series` `pc` of the CPU `sharc`). */
@@ -168,50 +167,5 @@ export function tierSplit(a: SharcAnswer, moduleInsn: number): TierSplit {
     counted_total: total,
     module_share_of_counted: total > 0 ? (100 * moduleInsn) / total : 0,
     module_tiers: null,
-  };
-}
-
-/** Host CPU of the DSP worker thread per audio second over several windows: total time over total audio time, and the spread of the windows. */
-export function hostRate(windows: readonly HostWindow[]) {
-  const audio = windows.reduce((a, w) => a + w.audio_s, 0);
-  const cpu = windows.reduce((a, w) => a + w.worker_cpu_s, 0);
-  const guest = windows.reduce((a, w) => a + w.guest_insns, 0);
-  const each = windows.filter((w) => w.audio_s > 0).map((w) => w.worker_cpu_s / w.audio_s);
-  return {
-    windows: windows.length,
-    audio_s: audio,
-    cpu_per_audio_s: audio > 0 ? cpu / audio : 0,
-    guest_insns_per_audio_s: audio > 0 ? guest / audio : 0,
-    min_cpu_per_audio_s: each.length ? Math.min(...each) : 0,
-    max_cpu_per_audio_s: each.length ? Math.max(...each) : 0,
-  };
-}
-
-/**
- * The host cost of the module: the DSP worker's CPU per audio second with the module's voice, less that of the baseline case, and that difference in host
- * nanoseconds per SHARC instruction of the module (its `per_block` times `blocksPerSecond`). The daemon reports host time, not host instructions: no
- * `dsp_thread_insns_per_audio_s` here (only `coupled-run` has it).
- */
-export function hostCost(
-  baseline: readonly HostWindow[],
-  loaded: readonly HostWindow[],
-  moduleInsnPerBlock: number,
-  blocksPerSecond: number,
-) {
-  const base = hostRate(baseline);
-  const withModule = hostRate(loaded);
-  const delta = withModule.cpu_per_audio_s - base.cpu_per_audio_s;
-  const moduleInsnPerAudioS = moduleInsnPerBlock * blocksPerSecond;
-  return {
-    baseline: base,
-    with_module: withModule,
-    delta_cpu_per_audio_s: delta,
-    module_insn_per_audio_s: moduleInsnPerAudioS,
-    host_ns_per_module_insn: moduleInsnPerAudioS > 0 ? (delta * 1e9) / moduleInsnPerAudioS : null,
-    // the windows of one case differ by this much on their own: a delta inside it says nothing
-    noise_cpu_per_audio_s: Math.max(
-      base.max_cpu_per_audio_s - base.min_cpu_per_audio_s,
-      withModule.max_cpu_per_audio_s - withModule.min_cpu_per_audio_s,
-    ),
   };
 }

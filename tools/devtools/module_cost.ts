@@ -1,9 +1,9 @@
-// What one module costs, from one voice: `mise run module:cost -- MODULE [--device dt2|dn2] [--run-dir DIR] [--out DIR] [--json]`
+// What one module costs, from one voice: `mise run module:cost -- MODULE [--device ID] [--run-dir DIR] [--out DIR] [--json]`
 // (docs/INSTRUMENTATION.md "Module cost"). The producers are the existing tools; this file runs them and joins their numbers:
 //   1. the SHARC-only rig (`rig_profile.ts`, no emulator): exact instructions per block and per sample, the hottest functions and DO loops;
 //   2. the calibration step of the module (`wb profile calibrate run --emu --emu-window`, the module's `calibration.toml`) on the emulator of --run-dir: the
 //      runtime's DSP rows of the module's slot, its share of the block budget (`patchkit budget`), the instruction counts per pc credited to the module
-//      by dkprof (load table and address map), the tiers of the DSP, and the host time of the DSP worker thread with and without the module's voice.
+//      by dkprof (load table and address map), the tiers of the DSP, and the host cost (not measured here).
 // Without --run-dir only step 1 runs (the emulator is the caller's: nothing here starts one or touches the default run directory).
 // The rig binary and patchkit come from DIGI_SHARC_RIG and DIGI_PATCHKIT, else dist/; the daemon needs the `sharc-profile` feature.
 import { spawnSync } from 'node:child_process';
@@ -12,12 +12,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DkProf } from '../../packages/dk-session/src/dkprof.ts';
 import { budget, patchkit, type Device } from '../../packages/sharc-rig-kit/src/index.ts';
+import { loadWorkbenchDevices } from '../../packages/workbench-core/src/node/workbench-devices.ts';
 import { parseCalCase } from '../../packages/workbench-core/src/calibration/calprofile.ts';
 import type { CalProfileDoc } from '../../packages/workbench-core/src/profile/calibration-view.ts';
 import type { EmuWindow } from '../../packages/workbench-core/src/profile/emu-window.ts';
 import {
   budgetShare,
-  hostCost,
   mean,
   moduleCredit,
   moduleRows,
@@ -37,7 +37,7 @@ const FRAMES_PER_BLOCK = 32;
 const VOICES = 1;
 const TOP = 8;
 
-const USAGE = 'usage: mise run module:cost -- MODULE [--device dt2|dn2] [--run-dir DIR] [--out DIR] [--json]';
+const USAGE = 'usage: mise run module:cost -- MODULE [--device ID] [--run-dir DIR] [--out DIR] [--json]';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -45,9 +45,11 @@ function arg(name: string): string | undefined {
 }
 
 const moduleId = process.argv[2];
-const device = (arg('--device') ?? 'dt2') as Device;
-if (!moduleId || moduleId.startsWith('--') || (device !== 'dt2' && device !== 'dn2')) {
-  console.error(USAGE);
+// the devices are those of devices/*.toml, as in wb.mjs; the default is the first that runs the digikit runtime
+const devices = loadWorkbenchDevices(path.join(repo, 'devices'));
+const device = (arg('--device') ?? devices.runtimeIds[0]) as Device;
+if (!moduleId || moduleId.startsWith('--') || !devices.runtimeIds.includes(device)) {
+  console.error(`${USAGE}\ndevices: ${devices.runtimeIds.join(', ')}`);
   process.exit(2);
 }
 const runDir = arg('--run-dir');
@@ -98,7 +100,6 @@ interface Emu {
   rows_per_block: number;
   credit: { per_block: number; blocks: number; functions: ModuleCredit['functions']; loops: ModuleCredit['loops'] };
   tiers: ReturnType<typeof tierSplit>;
-  host: ReturnType<typeof hostCost> & { denominator: 'emulator credit' | 'rig' };
   notes: string[];
 }
 
@@ -109,7 +110,7 @@ function emulator(dir: string): Emu {
   if (!caseFile) throw new Error(`${moduleId} ships no calibration.toml with module = "${moduleId}"`);
   const caseId = parseCalCase(readFileSync(path.join(repo, caseFile), 'utf8'), caseFile).id;
   const cal = path.join(out, 'calibration');
-  run(`calibration cases stock and ${caseId} on ${path.resolve(dir)}`, [
+  run(`calibration case ${caseId} on ${path.resolve(dir)}`, [
     path.join(here, 'wb.mjs'),
     '--emu',
     '--run-dir',
@@ -119,8 +120,6 @@ function emulator(dir: string): Emu {
     'run',
     '--profile',
     'modules',
-    '--case',
-    'stock',
     '--case',
     caseId,
     '--emu-window',
@@ -137,10 +136,8 @@ function emulator(dir: string): Emu {
           path.join(cal, c.file!.replace(/\.profile\.json$/, '.emu.window.json')),
         ),
       }));
-  const stock = of('stock');
   const mine = of(caseId);
-  if (!mine.length || !stock.length)
-    throw new Error(`the run has captures of ${mine.length} module case and ${stock.length} stock case`);
+  if (!mine.length) throw new Error(`the run has no capture of the case ${caseId}`);
 
   // the module's address map: the same pack the case installed; dkprof credits a pc by this map and the load table of the window
   const map = path.join(out, 'module.addrmap.json');
@@ -168,18 +165,8 @@ function emulator(dir: string): Emu {
     moduleId,
   );
   const rowsPerBlock = rows.reduce((a, r) => a + r.per_block, 0);
-  const denominator = per_block > 0 ? 'emulator credit' : 'rig';
   notes.push(
     'per-pc rows do not carry their tier: the tier split is the whole DSP (stock firmware included); the module has the credited instructions only',
-  );
-  notes.push(
-    `the baseline is the stock case (a stock machine voice on track 1, nothing loaded): the host delta is the module's voice minus that voice, over ${stock.length} and ${mine.length} windows`,
-  );
-  notes.push(
-    'the daemon reports host DSP-thread time (status audio.dsp_tiers), not host instructions (dsp_thread_insns_per_audio_s is coupled-run only)',
-  );
-  notes.push(
-    'sharc.profile (region profile) is on in every window of both cases: host time includes its overhead and is no device figure',
   );
   return {
     case: caseId,
@@ -188,15 +175,6 @@ function emulator(dir: string): Emu {
     rows_per_block: rowsPerBlock,
     credit: { per_block, blocks: first.credit.blocks, functions: first.credit.functions, loops: first.credit.loops },
     tiers: tierSplit(first.window.sharc, first.credit.insn),
-    host: {
-      ...hostCost(
-        stock.map((s) => s.window.host),
-        mine.map((m) => m.window.host),
-        per_block > 0 ? per_block : rig.per_block,
-        blocksPerSecond,
-      ),
-      denominator,
-    },
     notes,
   };
 }
@@ -279,12 +257,8 @@ function lines(): string[] {
   l.push(
     `  the module is ${f(t.module_share_of_counted, 2)} % of the counted instructions; its own tier split is not available`,
   );
-  const h = e.host;
   l.push(
-    `  host DSP thread: ${f(h.with_module.cpu_per_audio_s, 3)} s per audio second with the voice (${h.with_module.windows} windows, ${f(h.with_module.min_cpu_per_audio_s, 3)} to ${f(h.with_module.max_cpu_per_audio_s, 3)}), ${f(h.baseline.cpu_per_audio_s, 3)} baseline (${h.baseline.windows} windows, ${f(h.baseline.min_cpu_per_audio_s, 3)} to ${f(h.baseline.max_cpu_per_audio_s, 3)})`,
-  );
-  l.push(
-    `  difference ${f(h.delta_cpu_per_audio_s, 4)} s per audio second (window spread ${f(h.noise_cpu_per_audio_s, 4)}); module ${f(h.module_insn_per_audio_s, 0)} SHARC instructions per audio second (${h.denominator}): ${h.host_ns_per_module_insn === null ? 'n/a' : f(h.host_ns_per_module_insn, 1)} host ns per SHARC instruction`,
+    '  host cost: not measured (needs the DSP-thread host instruction counter in the daemon status; see INSTRUMENTATION)',
   );
   for (const n of e.notes) l.push(`  note: ${n}`);
   return l;

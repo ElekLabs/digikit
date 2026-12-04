@@ -5,8 +5,8 @@
 //     wb [--port SUB | --emu [--run-dir DIR]] profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]
 //
 // NAME is a file of devices/calibration/profiles/. The captures go to --out, by default out/runs/calibration/<time>-<profile>-<target>/, as <case>-<n>.profile.json
-// with a run.json that lists them (--emu-window, emulator only: also <case>-<n>.emu.window.json per capture, `dk.emuwindow/1`: the `sharc.profile` counts, the host time
-// of the DSP worker thread and the load table of the capture window; the input of `mise run module:cost`). Exit 1 when a case was skipped (the target lacks something it needs) or the run failed. Use: docs/INSTRUMENTATION.md "Calibration runs".
+// with a run.json that lists them (--emu-window, emulator only: also <case>-<n>.emu.window.json per capture, `dk.emuwindow/1`: the `sharc.profile` counts
+// and the load table of the capture window; the input of `mise run module:cost`). Exit 1 when a case was skipped (the target lacks something it needs) or the run failed. Use: docs/INSTRUMENTATION.md "Calibration runs".
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { parse as parseToml } from 'smol-toml';
