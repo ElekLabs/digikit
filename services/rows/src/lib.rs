@@ -13,8 +13,10 @@ mod param_blocks;
 mod row_buf;
 mod row_table;
 pub mod rows_info;
-pub use param_blocks::{image_tables, machine_types, param_blocks, FX, MACHINE, SEND, TYPES};
-pub use row_buf::{ParamRow, RowBuf, TypeRow, ROW_MAX, TYPE_ROW_MAX};
+pub use param_blocks::{
+    image_tables, machine_types, page_rows, param_blocks, FX, MACHINE, PAGES, SEND, TYPES,
+};
+pub use row_buf::{PageRow, ParamRow, RowBuf, TypeRow, ROW_MAX, TYPE_ROW_MAX};
 pub use row_table::RowTable;
 use rows_info::{w, MACH_TEXT};
 

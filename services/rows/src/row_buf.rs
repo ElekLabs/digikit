@@ -21,6 +21,12 @@ pub struct RowBuf<const N: usize> {
 /// A row of the parameter table and its registry row, as many words as the device's rows have (13 and 7 on the peer-CPU device, 15 and 7 on the others).
 pub type ParamRow = RowBuf<ROW_MAX>;
 
+/// Bytes of the longest page row: the firmware's is 84 bytes, a test's fake table has rows of 128.
+pub const PAGE_ROW_MAX: usize = 128;
+
+/// A row of `page_rows`: the page row of the firmware's page table, the name and title pointers, the knob codes and slots and the machine the page belongs to (84 bytes).
+pub type PageRow = RowBuf<PAGE_ROW_MAX>;
+
 /// A row of `machine_types`: the columns of the device's table one after the other.
 pub type TypeRow = RowBuf<TYPE_ROW_MAX>;
 

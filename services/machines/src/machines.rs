@@ -5,6 +5,7 @@
 //! `Provider` (`start`, `attach`, `detach`, `settle`, `reload_done`), `Ticker` and `Describe` are here, in one block each; `records.rs` and `dsp/part.rs` hold the other parts.
 use crate::apply::Applied;
 use crate::build::Builder;
+use crate::carry::Carry;
 use crate::native_page::PageTable;
 use crate::parking::Parking;
 use crate::slots::Slots;
@@ -23,6 +24,8 @@ use dkrt_svc_rows::RowTable;
 const PARAM_TABLE: &str = "machine_param_rows";
 /// The platform table of the machine-type rows (`runtime/platform/rows/module.toml`).
 const TYPE_TABLE: &str = "machine_types";
+/// The platform table of the page rows of a device that keeps its machines' knobs in page rows (`runtime/platform/rows/module.toml`); a device without it has none.
+const PAGE_TABLE: &str = "page_rows";
 
 /// The machines service: nothing collected, no click queued, nothing parked. The file's cell holds the one instance (`Provider::start_in`).
 pub struct Machines {
@@ -32,6 +35,8 @@ pub struct Machines {
     clicks: Slots,
     parking: Parking,
     applied: Applied,
+    /// The sticky map the copy before a reload handed over, until the first plan of numbers takes it.
+    carry: Carry,
     /// The native pages of the registered machines (`native_page/`): the hooks of the service file read it, and its descriptors are addresses of it, so it stays where the owner
     /// is made.
     pages: PageTable,
@@ -50,6 +55,7 @@ impl Machines {
             clicks: Slots::new(),
             parking: Parking::new(),
             applied: Applied::new(),
+            carry: Carry::new(),
             pages: PageTable::new(0),
             #[cfg(feature = "peer-audio")]
             peer_voices: crate::peer_voices::PeerVoices::absent(),
@@ -110,6 +116,12 @@ impl Machines {
     #[cfg(any(test, feature = "test-support"))]
     pub fn bind_params_for_test(&mut self, params: RowTable) {
         self.reg.params = params;
+    }
+
+    /// The owner has opened `pages` (`RowTable::open` inside `start_in`): as `bind_params_for_test`, for the table of the page rows.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn bind_pages_for_test(&mut self, pages: RowTable) {
+        self.reg.pages = pages;
     }
 
     /// The machine row of run-time type `k` (counted from the first) as the placeholder of an absent machine, as `park_absent` makes it: the host test of the service file has no
@@ -200,6 +212,8 @@ impl Machines {
     }
 }
 
+mod carry;
+
 impl Default for Machines {
     fn default() -> Machines {
         Machines::new()
@@ -256,6 +270,7 @@ impl<C: CoreApi> Provider<C> for Machines {
             core::ptr::addr_of_mut!((*at).clicks).write(Slots::new());
             (*at).reg.params = params;
             (*at).reg.types = types;
+            (*at).reg.pages = RowTable::open(core, PAGE_TABLE).unwrap_or(RowTable::CLOSED);
             // the click ids of the encoders and the mode keys are the device's, resolved once here; a device without a profile has no click
             (*at).clicks.bind_device(core);
             #[cfg(feature = "peer-audio")]
@@ -265,8 +280,6 @@ impl<C: CoreApi> Provider<C> for Machines {
                 voices,
             );
             (*at).pages.set_first(first_reserved(core));
-            // no module has filled a row yet
-            crate::pagerows::init(core, &mut (*at).reg);
         }
         Ok(())
     }
@@ -325,11 +338,7 @@ impl<C: CoreApi> Provider<C> for Machines {
         unsafe {
             // no module is loaded; the rows this service holds (the placeholders) were rewritten by the table when it removed the service (`remove_owner`): the lifecycle vacates
             // a package before it calls `stop` (`a_package_is_vacated_before_its_stop_is_called`), so the view is built from rows that no longer point into this file
-            // the page rows are not a platform table: their strings go back to the platform's here, before the service's buffers go
-            let inf = dkrt_svc_rows::rows_info(core);
-            if !inf.is_null() {
-                crate::pagerows::forget_strings(core, inf);
-            }
+            // the page rows are a platform table too: their name and title went back to the image's static empty string with the rest of the row
             selection_view::refresh_view(core)
         }
     }
@@ -338,7 +347,7 @@ impl<C: CoreApi> Provider<C> for Machines {
         // a new plan of the numbers: the parking state of the earlier one is not carried over
         self.parking.plan_changed();
         // SAFETY: `s` is the loader's plan of the numbers
-        unsafe { assign::plan(core, s) }
+        unsafe { assign::plan(core, s, self.carry.take()) }
     }
 
     fn reload_done(&mut self, core: &C) {

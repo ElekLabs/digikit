@@ -148,12 +148,22 @@ unsafe fn save<C: CoreApi>(core: &C, map: &[u32; MAP_N]) -> bool {
     core.settings_put(SETTING, &raw) == OK
 }
 
-/// Assign the numbers of every machine of the selected modules (`Provider::settle`).
-pub unsafe fn plan<C: CoreApi>(core: &C, sel: &SettleCtx) {
+/// The map as it is now (the old copy's half of a reload's carry).
+pub(crate) fn map_words() -> [u32; MAP_N] {
+    st().map
+}
+
+/// Assign the numbers of every machine of the selected modules (`Provider::settle`). `carried` is the map the copy before a reload handed over: it replaces the stored one
+/// (a copy that did not get its settings write through must not give a number away that the open project still names) and is saved when it differs from the stored one.
+pub unsafe fn plan<C: CoreApi>(core: &C, sel: &SettleCtx, carried: Option<[u32; MAP_N]>) {
     let a = st();
     a.magic = 0x444b_4153; // "DKAS"
     a.n = 0;
-    let (from, legacy) = stored(core);
+    let (stored_map, stored_legacy) = stored(core);
+    let (from, legacy) = match carried {
+        Some(map) => (map, false),
+        None => (stored_map, stored_legacy),
+    };
     let r = range(core);
     clean(r, &from, &mut a.map);
     // the machines of the selection, in load order
@@ -186,7 +196,7 @@ pub unsafe fn plan<C: CoreApi>(core: &C, sel: &SettleCtx) {
     // Save when the map changed or still comes from the old place. A refused write leaves `dirty` set and the old place as it is: the next boot reads the same map, assigns the
     // same numbers and tries again. Once the key holds the map the old bytes are zeroed, so that a later erase of the key cannot bring back a stale map; a refused zeroing
     // is tried again at every boot while the old bytes are not 0.
-    if a.dirty != 0 || (legacy && from != [0; MAP_N]) {
+    if a.dirty != 0 || (legacy && from != [0; MAP_N]) || (carried.is_some() && from != stored_map) {
         if save(core, &a.map) {
             a.dirty = 0;
         } else {

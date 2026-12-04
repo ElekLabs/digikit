@@ -205,11 +205,9 @@ const ENABLE: [(u32, u32, u32); 4] = [
 ///   `remove` and is no order in a hidden row (any value);
 /// - names table (`0x40_0000`, 12 bytes per type), the types of the module rows: tab and title are the row's MISSING texts (`s.mach_name`, `s.mach_short`);
 /// - parameter registry row (`0x20_0000`, 0x20 bytes): name and short are the empty string, the template (8) is `RESERVE_TEMPLATE`, the slot (0xc) is `SLOT_BASE`;
-/// - Digitone II page row (`0x60_0080`, 0x80 bytes, after the stock row 0): name and title are the empty representation, the level code after the eight knob codes (0x28) is 10, the machine
-///   (0x70) is the free machine `PG_FREE` (0xff).
+/// - a Digitone II page row (`0x60_0080`, 0x80 bytes, after the stock row 0) is not here: a release gives back the gap row behind the last, the boot value of every reserved row.
 fn kept(_core: &FakeCore, addr: u32, value: u32) -> bool {
     const EMPTY: u32 = 0x50_0000;
-    let rep = tagged(addr_of!(reg().empty_rep) as usize + 12);
     let in_rows = |base: u32, size: u32, n: usize| {
         (addr >= base && ((addr - base) / size) < n as u32).then(|| (addr - base) % size)
     };
@@ -224,20 +222,14 @@ fn kept(_core: &FakeCore, addr: u32, value: u32) -> bool {
                 core::mem::size_of_val(&s.mach_short),
             ),
             0x48 => value == 1,
-            4 => {
-                value == rep
-                    || inside(
-                        addr_of!(s.rep_long) as usize,
-                        core::mem::size_of_val(&s.rep_long),
-                    )
-            }
-            8 => {
-                value == rep
-                    || inside(
-                        addr_of!(s.rep_short) as usize,
-                        core::mem::size_of_val(&s.rep_short),
-                    )
-            }
+            4 => inside(
+                addr_of!(s.rep_long) as usize,
+                core::mem::size_of_val(&s.rep_long),
+            ),
+            8 => inside(
+                addr_of!(s.rep_short) as usize,
+                core::mem::size_of_val(&s.rep_short),
+            ),
             0x30 => value == 10,
             0x44 => true,
             _ => false,
@@ -248,14 +240,6 @@ fn kept(_core: &FakeCore, addr: u32, value: u32) -> bool {
             0 | 4 => value == EMPTY,
             8 => value == 7,
             0xc => value == 25,
-            _ => false,
-        };
-    }
-    if let Some(off) = in_rows(0x60_0080, 0x80, limits::PAGE_ROWS) {
-        return match off {
-            0 | 4 => value == rep,
-            0x28 => value == 10,
-            0x70 => value == 0xff,
             _ => false,
         };
     }
@@ -326,6 +310,9 @@ const P_FIRST: u32 = 300;
 /// The words of `rows_info` the machines service reads, for the profile of `core.device`, and the voice rows of `dyndsp_info`.
 const STOCK_PAGE_NAME: u32 = 0x4800_0000;
 const STOCK_PAGE_TITLE: u32 = 0x4800_0004;
+/// The static empty `std::string` representation of the image (`static_empty_rep` of the page registry): the name and title of the gap row behind the last page row, which is the boot
+/// value of every reserved page row.
+const GAP_PAGE_REP: u32 = 0x50_0010;
 
 fn image(core: &mut FakeCore) {
     let dn2 = core.device == DN2.id;
@@ -380,6 +367,17 @@ fn image(core: &mut FakeCore) {
         // the stock page row below the reserved ones: its name and title are the platform's
         core.mem.borrow_mut().insert(0x60_0000, STOCK_PAGE_NAME);
         core.mem.borrow_mut().insert(0x60_0004, STOCK_PAGE_TITLE);
+        // the gap row behind the last reserved row is the boot value of a free page row (`pages.gpg`, as `registry.pages` builds it): the empty string for name and title, no
+        // knobs, the track level code after the eight knob codes and no type; every reserved row starts as it
+        let mut m = core.mem.borrow_mut();
+        // (the last of them, behind the reserved rows, is the gap row itself)
+        for k in 0..=limits::PAGE_ROWS as u32 {
+            let row = 0x60_0080 + 0x80 * k;
+            m.insert(row, GAP_PAGE_REP);
+            m.insert(row + 4, GAP_PAGE_REP);
+            m.insert(row + 0x28, 10);
+            m.insert(row + 0x70, 0xff);
+        }
     }
     // the builder profile (`Profile` of `tests/build.rs`)
     t[w::P_CLONE] = 3;
@@ -455,7 +453,12 @@ fn state(core: &FakeCore) -> Vec<u32> {
             .iter()
             .map(|o| *o as u32),
     );
-    v.extend(s.page_owner.iter().map(|o| *o as u32));
+    v.extend(
+        s.pages
+            .consumers::<_, { limits::PAGE_ROWS }>(core)
+            .iter()
+            .map(|o| *o as u32),
+    );
     for owner in 1..=3u8 {
         let mut ids = [0u8; 8];
         let n = types_of(core, &reg().types, owner, &mut ids) as u32;
@@ -1576,7 +1579,12 @@ fn a_loaded_page_row_names_its_page_and_title_as_string_representations() {
         let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
         assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
         let s = reg();
-        let Some(k) = s.page_owner.iter().position(|o| *o == 1) else {
+        let Some(k) = s
+            .pages
+            .consumers::<_, { limits::PAGE_ROWS }>(&l.core)
+            .iter()
+            .position(|o| *o == 1)
+        else {
             continue;
         };
         with_rows += 1;
@@ -1606,7 +1614,7 @@ fn a_loaded_page_row_names_its_page_and_title_as_string_representations() {
 
 /// A service stop frees the service's buffers: after it no word of the firmware's memory points into the owner, though a machine row is still held as a MISSING placeholder (a
 /// plain unload with the number in the sticky map). The table rewrites the held rows when it removes the service (`remove_owner`); on the device with page rows their name and
-/// title go back to the stock row's (`pagerows::forget_strings`).
+/// title go back to the image's static empty string with the rest of the row.
 #[test]
 fn a_service_stop_leaves_no_row_pointing_into_the_service_with_a_missing_row_held() {
     use dkrt_test_support::contract::locked;
@@ -1638,14 +1646,6 @@ fn a_service_stop_leaves_no_row_pointing_into_the_service_with_a_missing_row_hel
             !points_in(&l.core).is_empty(),
             "dev {dev}: the placeholder points into the service before the stop"
         );
-        // the device with page rows: the free page rows' name and title are strings of the service too, and the sweep below covers them
-        if unsafe { dkrt_abi::mem::iw(dkrt_svc_rows::rows_info(&l.core), w::PG_ROWS) } != 0 {
-            let name = unsafe { l.core.rd(0x60_0080) };
-            assert!(
-                name >= lo && name < hi,
-                "dev {dev}: a page row names into the service"
-            );
-        }
         Provider::stop(&mut Machines::new(), &l.core);
         l.core
             .tables()
@@ -1666,8 +1666,8 @@ fn a_service_stop_leaves_no_row_pointing_into_the_service_with_a_missing_row_hel
                 let row = 0x60_0080 + 0x80 * k;
                 assert_eq!(
                     unsafe { (l.core.rd(row), l.core.rd(row + 4)) },
-                    (STOCK_PAGE_NAME, STOCK_PAGE_TITLE),
-                    "page row {k}: the stock row's strings"
+                    (GAP_PAGE_REP, GAP_PAGE_REP),
+                    "page row {k}: the image's static empty string"
                 );
             }
         }

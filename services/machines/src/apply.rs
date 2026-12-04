@@ -141,16 +141,15 @@ impl Applied {
         let slot_base = iw(inf, w::SLOT_BASE);
         for body in consumer.records(SERVICE_PAGE, KIND_PAGE) {
             let b = body.as_ptr();
+            // the first free row of the table: the strings of the row are the service's buffers of that place, so the place is chosen before the row is written
+            let first = s.pages.first();
             let mut k = 0;
-            while k < MAX_PAGE && s.page_owner[k] != 0 {
+            while k < MAX_PAGE && s.pages.consumer(core, first + k as u32) != 0 {
                 k += 1;
             }
             if k == MAX_PAGE {
                 continue; // cannot happen after `check`
             }
-            s.page_owner[k] = owner;
-            let row = iw(inf, w::PG_ROWS)
-                + (iw(inf, w::PG_DYN0) + k as u32 - iw(inf, w::PG_FIRST)) * iw(inf, w::PG_ROW_SIZE);
             copy_text(s.s.page_name[k].as_mut_ptr(), b.add(40), MACH_TEXT);
             copy_text(
                 s.s.page_title[k].as_mut_ptr(),
@@ -167,33 +166,44 @@ impl Applied {
                 s.s.page_title[k].as_ptr(),
                 false,
             );
-            let (c0, s0) = (row + iw(inf, w::PGO_C), row + iw(inf, w::PGO_S));
+            let mut row = dkrt_svc_rows::PageRow::zeroed(iw(inf, w::PG_ROW_SIZE) as usize);
+            let (c0, s0) = (iw(inf, w::PGO_C) as usize, iw(inf, w::PGO_S) as usize);
             let mut j = 0;
             while j < KNOBS {
                 let kn = rd32(b.add(4 + 4 * j));
                 let known = kn & KNOB_PARAM != 0;
-                core.wr(
-                    c0 + 4 * j as u32,
-                    if known {
+                row.set_at(
+                    c0 + 4 * j,
+                    &(if known {
                         codes[(kn & !KNOB_PARAM) as usize]
                     } else {
                         0
-                    },
+                    })
+                    .to_be_bytes(),
                 );
-                core.wr(
-                    s0 + 4 * j as u32,
-                    if known { slot_base + j as u32 } else { 0 },
+                row.set_at(
+                    s0 + 4 * j,
+                    &(if known { slot_base + j as u32 } else { 0 }).to_be_bytes(),
                 );
                 j += 1;
             }
-            core.wr(c0 + 4 * KNOBS as u32, rd32(b.add(36))); // the level code
-            core.wr(s0 + 4 * KNOBS as u32, 0);
-            core.wr(row + iw(inf, w::PGO_NAME), name);
-            core.wr(row + iw(inf, w::PGO_TITLE), title);
-            core.wr(
-                row + iw(inf, w::PGO_MACH),
-                crate::assign::resolve(core, rd32(b)),
-            ); // the page belongs to its machine from this store on
+            row.set_at(c0 + 4 * KNOBS, &rd32(b.add(36)).to_be_bytes()); // the level code
+            row.set_at(iw(inf, w::PGO_NAME) as usize, &name.to_be_bytes());
+            row.set_at(iw(inf, w::PGO_TITLE) as usize, &title.to_be_bytes());
+            // the page belongs to its machine from this store on
+            row.set_at(
+                iw(inf, w::PGO_MACH) as usize,
+                &crate::assign::resolve(core, rd32(b)).to_be_bytes(),
+            );
+            if let Err(e) = s.pages.add_at(
+                core,
+                first + k as u32,
+                owner,
+                (owner as u32) << 16 | k as u32,
+                &row,
+            ) {
+                return e;
+            }
         }
         // machines
         let knobs = iw(inf, w::KNOBS) as usize;
