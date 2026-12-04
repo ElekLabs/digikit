@@ -85,7 +85,7 @@ You need [mise](https://mise.jdx.dev/) and [uv](https://docs.astral.sh/uv/). The
 
 ```sh
 mise install
-mise run setup              # Python and web dependencies
+mise run setup              # Python and web dependencies, and the commit-msg hook
 mise run patch:toolchains   # the compilers for module code
 mise run gen:core           # the shared generated core of the emulator's DSP
 ```

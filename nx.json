@@ -11,10 +11,23 @@
         "projectsRelationship": "independent",
         "releaseTag": { "pattern": "{projectName}@{version}" }
       },
+      "services": {
+        "projects": ["tag:release-service"],
+        "projectsRelationship": "independent",
+        "releaseTag": { "pattern": "{projectName}@{version}" },
+        "version": {
+          "versionActionsOptions": {
+            "manifestFilename": "module.toml",
+            "versionTable": "module",
+            "surfaceFile": "surface.toml"
+          }
+        }
+      },
       "runtime": {
         "projects": ["core/runtime"],
         "projectsRelationship": "fixed",
         "releaseTag": { "pattern": "runtime@{version}" },
+        "changelog": { "file": "{workspaceRoot}/CHANGELOG.md" },
         "version": {
           "manifestRootsToUpdate": ["sdk"],
           "versionActionsOptions": {
@@ -35,12 +48,24 @@
     },
     "changelog": {
       "workspaceChangelog": false,
-      "projectChangelogs": false,
-      "git": { "commit": false, "stageChanges": false, "tag": false, "push": false }
+      "projectChangelogs": {
+        "file": "{projectRoot}/CHANGELOG.md",
+        "renderOptions": { "authors": false, "commitReferences": true, "versionTitleDate": true }
+      },
+      "git": { "commit": false, "stageChanges": false, "tag": true, "push": false }
+    },
+    "conventionalCommits": {
+      "types": {
+        "feat": { "semverBump": "minor", "changelog": { "title": "Features" } },
+        "fix": { "semverBump": "patch", "changelog": { "title": "Fixes" } },
+        "perf": { "semverBump": "patch", "changelog": { "title": "Performance" } },
+        "refactor": { "semverBump": "none", "changelog": false },
+        "docs": { "semverBump": "none", "changelog": false }
+      }
     }
   },
   "namedInputs": {
-    "source": ["default", "!{projectRoot}/**/*.md"],
+    "source": ["default", "!{projectRoot}/**/*.md", "!{projectRoot}/**/surface.toml"],
     "dspTestTooling": ["{workspaceRoot}/packages/sharc-rig-kit/src/**/*"],
     "hostTests": [
       "{projectRoot}/**/*",
@@ -101,6 +126,7 @@
       "default",
       "!{projectRoot}/**/tests/**/*",
       "!{projectRoot}/**/*.md",
+      "!{projectRoot}/**/surface.toml",
       "!{projectRoot}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}"
     ]
   },

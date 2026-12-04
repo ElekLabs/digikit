@@ -47,11 +47,15 @@ class TomlVersionActions extends VersionActions {
     const filename = options.manifestFilename ?? 'module.toml';
     this.versionTable = options.versionTable ?? 'module';
     this.mirrorProjectManifest = options.mirrorProjectManifest === true;
+    this.surfaceFile = options.surfaceFile;
     if (!(
       (filename === 'module.toml' && this.versionTable === 'module' && !this.mirrorProjectManifest) ||
       (filename === 'sdk.toml' && this.versionTable === 'runtime' && this.mirrorProjectManifest)
     )) {
       throw new Error('Version actions support module.toml [module], or sdk.toml [runtime] with a module mirror');
+    }
+    if (this.surfaceFile !== undefined && !(this.surfaceFile === 'surface.toml' && filename === 'module.toml')) {
+      throw new Error('surfaceFile is supported only as surface.toml next to a module.toml service manifest');
     }
     this.validManifestFilenames = [filename];
     this.excludeManifestsFromFormatting = true;
@@ -110,8 +114,19 @@ class TomlVersionActions extends VersionActions {
   async updateProjectVersion(tree, newVersion) {
     validateVersion(newVersion);
     const manifests = this.snapshots(tree); // validate both before writing either
-    for (const m of manifests) tree.write(m.path, m.text.slice(0, m.start) + newVersion + m.text.slice(m.end));
-    return manifests.map((m) => `${m.path}: ${m.version} -> ${newVersion}`);
+    const edited = manifests.map((m) => m.text.slice(0, m.start) + newVersion + m.text.slice(m.end));
+    manifests.forEach((m, i) => tree.write(m.path, edited[i]));
+    const log = manifests.map((m) => `${m.path}: ${m.version} -> ${newVersion}`);
+    if (this.surfaceFile) {
+      // The service's committed surface baseline moves with its version (tools/nx/service-surface.mjs).
+      const sdk = tree.read('sdk/sdk.toml', 'utf8');
+      if (sdk === null) throw new Error('Missing sdk/sdk.toml');
+      const { surfaceOf, renderSurface } = await import('./service-surface.mjs');
+      const path = join(this.projectGraphNode.data.root, this.surfaceFile);
+      tree.write(path, renderSurface(surfaceOf(sdk, edited[0]), newVersion));
+      log.push(`${path}: surface at ${newVersion}`);
+    }
+    return log;
   }
 
   async updateProjectDependencies(_tree, _graph, dependenciesToUpdate) {
