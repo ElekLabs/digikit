@@ -122,8 +122,9 @@ export function defineMemaudit(set: (device: Device) => AuditSet | undefined, o:
         const base = {
           roots: [...RT, 'core/ui'],
           symbols: [...CARD_SYMBOLS, 'DKRT_MEM', 'DKRT_HOST_DIR', '_dl_area'],
-          // a run-time machine needs machines.dks, a service with a DSP part: only a coupled session installs it (service-files.ts)
-          dsp: spec.machines?.length ? ('sharc' as const) : ('zero' as const),
+          // a run-time machine needs machines.dks, a service with a DSP part: only a coupled session installs it (service-files.ts).
+          // The full set's synthetic modules declare machines too: the audit reads ColdFire memory, the DSP is only what the service needs.
+          dsp: spec.machines?.length || spec.full ? ('sharc' as const) : ('zero' as const),
         };
         // a negative control's guard hit is a fault event of the session: the case end must not fail on it (the test judges the faults itself)
         const common = {
