@@ -4,7 +4,7 @@
 //! fails it.
 
 use super::entry::DKRT_TICKS;
-use super::{dsp::DKRT_DSP, invariants::DKRT_TABLE_BAD, loader::records::DKRT_PROVIDERS, resident};
+use super::{dsp::DKRT_DSP, invariants::DKRT_TABLE_BAD, records::DKRT_PROVIDERS, resident};
 use core::ptr::addr_of;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::{HOST_DSP, HOST_PACKAGE_OWNED, HOST_PROVIDERS, HOST_TABLE_BAD, HOST_TICKS};

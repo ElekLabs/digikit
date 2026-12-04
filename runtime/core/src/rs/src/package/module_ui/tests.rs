@@ -1,4 +1,15 @@
-use super::*;
+use super::completion::*;
+use super::descriptor::*;
+use super::enrollment::*;
+use super::registry::*;
+use super::request::*;
+use super::tick::*;
+use super::vectors;
+use crate::package::{entry, files, module_cmds, settings_overlay};
+use dkrt_sdk::proto::{
+    E_MODULE_UI_CONFLICT, E_MODULE_UI_SCOPE, E_MSG, E_SET_KEY, E_SET_VALUE, E_STATE,
+};
+use dkrt_sdk::{E_BUSY, E_CONTEXT, E_NOT_FOUND, OK};
 use std::vec::Vec;
 
 const SCHEMA: &[u8] = b"\x01\x04Tool\x02\x01k\x04Name\x04\x00\x00\x01q\x05Other\x40\x00\x01";

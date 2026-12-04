@@ -4,11 +4,13 @@
 //! device. While a call is queued, running or unread, a call from any module answers busy, so no result is lost to another module.
 
 use super::query_table::CallFn;
-use super::{take_word, E_BUSY, E_MSG};
+use super::request::take_word;
 use dkrt_abi::command::REPLY_BODY_MAX;
+use dkrt_sdk::proto::E_MSG;
 use dkrt_sdk::proto::{
     E_MODULE_UI_METHOD, E_MODULE_UI_TOO_BIG, QUERY_REPLY_MAX, QUERY_REQUEST_MAX,
 };
+use dkrt_sdk::E_BUSY;
 use dkrt_sdk::{E_NOT_FOUND, OK};
 
 /// The most request bytes of one call, after the envelope (`[protocol.limits]` of `sdk/sdk.toml`).
@@ -150,7 +152,7 @@ impl CallJob {
     }
 }
 
-impl super::Registry {
+impl super::registry::Registry {
     /// Queue `[ticket u32][method u8][request]` of module `rec`. The MIDI handler only checks the envelope; the module's function runs
     /// on the UI task. The same call again is accepted; any other call is busy while the slot is in use.
     pub(super) fn queue_call(

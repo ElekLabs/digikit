@@ -558,7 +558,7 @@ pub(super) unsafe fn service_publish<P: PackagePlatform, M: Images, R: Registry>
     let Some((keys, _)) = kept_table(l, rec)? else {
         return Ok(None);
     };
-    let base = super::records::module(rec).base;
+    let base = crate::package::records::module(rec).base;
     let mut i = 0;
     let mut query_v1 = 0;
     while let Some(w) = keys.words(tag::EXPORTS, i) {
@@ -626,7 +626,7 @@ pub(super) unsafe fn service_items<P: PackagePlatform, M: Images, R: Registry>(
     let Some((keys, pr)) = kept_table(l, rec)? else {
         return Ok(false);
     };
-    let base = super::records::module(rec).base;
+    let base = crate::package::records::module(rec).base;
     it.nh = hook_items(l, &keys, &mut it.hooks)?;
     // the patches: sites from the port file, bytes from the declarations `init` made (kept by the commit); a service that declared none has no patch item in its table
     let declared = pr.patches;
@@ -689,7 +689,7 @@ unsafe fn service_activate<P: PackagePlatform, M: Images, R: Registry>(
         Ok(false) => return OK,
         Err(e) => return e,
     }
-    let base = super::records::module(rec).base;
+    let base = crate::package::records::module(rec).base;
     let image_size = l.provs[index_of(rec)].image_size;
     // the DSP slots are claimed (not written: the stubs stay stock until the DSP acknowledges the code), then the hooks go in last: nothing after this can fail, so a live
     // site is never taken down again. A failure of the hooks gives the claim back.

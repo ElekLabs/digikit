@@ -189,10 +189,10 @@ unsafe extern "C" fn ctx_owner(ctx: usize) -> i32 {
 /// The name of the loaded record `owner`, a module or a service file: its 32 bytes as the loader wrote them.
 unsafe extern "C" fn record_name(owner: u32, out: *mut u8) -> i32 {
     let rec = owner as usize;
-    if rec >= dkrt_abi::REC_MAX || crate::package::loader::records::module(rec).used == 0 {
+    if rec >= dkrt_abi::REC_MAX || crate::package::records::module(rec).used == 0 {
         return dkrt_sdk::E_NOT_FOUND;
     }
-    let name = &crate::package::loader::records::module(rec).name;
+    let name = &crate::package::records::module(rec).name;
     core::ptr::copy_nonoverlapping(name.as_ptr(), out, name.len());
     dkrt_sdk::OK
 }

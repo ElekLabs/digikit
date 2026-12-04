@@ -3,7 +3,7 @@
 
 use super::descriptor::Field;
 use super::kind::{Kind, ACCEPT_BODY_MAX};
-use super::Request;
+use super::request::Request;
 use dkrt_sdk::settings::KEY_MAX;
 
 pub(super) struct Job {
@@ -71,7 +71,7 @@ impl Job {
     /// Re-read the field's revision from the registry, after this job changed the setting.
     pub(super) unsafe fn refresh_revision(&mut self) {
         let (rec, index) = (self.rec, self.request.index);
-        self.revision = super::locked(|registry| registry.modules[rec].revision(index));
+        self.revision = super::registry::locked(|registry| registry.modules[rec].revision(index));
     }
 
     fn body(&self) -> &[u8] {

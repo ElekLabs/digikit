@@ -1,6 +1,6 @@
 //! The live job of the device: its static, the commands that queue it and `RealOps`, the job's steps over the loader and the resident.
 use super::*;
-use crate::package::loader::records::is_service_rec;
+use crate::package::records::is_service_rec;
 use dkrt_sdk::*;
 
 /// The live job of the device.

@@ -156,7 +156,7 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     if with_services {
         i = dkrt_abi::PROVIDER_BASE;
         while i < dkrt_abi::REC_MAX {
-            if crate::package::loader::records::module(i).used != 0 {
+            if crate::package::records::module(i).used != 0 {
                 total += 1;
             }
             i += 1;
@@ -201,7 +201,7 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     if with_services {
         i = start.max(dkrt_abi::REC_CEIL);
         while i < dkrt_abi::REC_MAX {
-            let m = crate::package::loader::records::module(i);
+            let m = crate::package::records::module(i);
             if m.used == 0 {
                 i += 1;
                 continue;
@@ -211,7 +211,7 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
                 name: m.name,
                 version: m.version,
                 needs: 0,
-                token: crate::package::loader::records::hash(i),
+                token: crate::package::records::hash(i),
                 cf_base: m.base,
                 cf_size: m.size,
                 dsp_off: 0,
@@ -838,7 +838,7 @@ mod tests {
     /// modules' alone. The record carries the loader's record index, the service's name and version and the hash of the file it was loaded from.
     #[test]
     fn modules_with_the_flag_lists_the_running_services_after_the_modules() {
-        use crate::package::loader::records;
+        use crate::package::records;
         let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
         unsafe {
             // the loader tests leave provider records behind (each starts from `reset`): this one counts the running services, so it starts with none

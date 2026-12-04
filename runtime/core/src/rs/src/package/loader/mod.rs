@@ -4,6 +4,7 @@ use crate::package::admission::Admission;
 use crate::package::boot_idx;
 use crate::package::dsp;
 use crate::package::handlers::{services, ServiceTable};
+use crate::package::records;
 use crate::package::refusal_detail::RefusalDetail;
 use crate::package::resident::platform::TablePlatform;
 use crate::package::resident::state::st;
@@ -88,7 +89,6 @@ mod platform;
 mod port;
 mod provider_reload;
 mod quiesce;
-pub(crate) mod records;
 mod registry;
 pub(crate) mod role;
 #[cfg(test)]

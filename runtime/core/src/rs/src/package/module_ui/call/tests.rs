@@ -1,6 +1,14 @@
-use super::super::*;
+use super::super::descriptor::*;
+use super::super::query_table::{self, QueryTable};
+use super::super::registry::*;
+use super::super::request::*;
+use super::REPLY_MAX;
 use super::{OUTCOME_BLOCKS, REQUEST_MAX};
+use dkrt_sdk::proto::E_MSG;
+use dkrt_sdk::proto::E_STATE;
 use dkrt_sdk::proto::{E_MODULE_UI_METHOD, E_MODULE_UI_TOO_BIG};
+use dkrt_sdk::{E_BUSY, E_NOT_FOUND, OK};
+use dkrt_sdk::{E_CONTEXT, E_FORMAT};
 
 /// Echo the request reversed; method 1.
 unsafe extern "C" fn echo(
@@ -398,7 +406,7 @@ fn a_table_on_a_two_byte_boundary_is_read() {
 
 #[test]
 fn calls_and_settings_requests_are_served_in_turn() {
-    use super::super::serve;
+    use super::super::tick::serve;
     let (mut calls, mut settings) = (0, 0);
     let mut first = false;
     for _ in 0..10 {

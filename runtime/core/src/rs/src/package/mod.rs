@@ -44,6 +44,7 @@ mod menu_link;
 pub(crate) mod module_cmds;
 mod module_ui;
 pub(crate) mod provider_rows;
+pub(crate) mod records;
 pub mod refusal_detail;
 pub mod registry;
 pub mod reload;
