@@ -48,6 +48,7 @@ Ratios are B/A of host insns; below 1 is better.
 | Narrow barring | bar fewer patched blocks | 0.45% | `perf/sharc-narrow-barring` (4e6e007dc) |
 | Lean core replay | plain registers, flat memory, Cranelift regions, exact replay of a recorded 100-period window (66.7M insns, 2213 events, 0.0667 audio s) | own cost 1.00x the PGO engine after fixes; speculative float no gain | `spike/sharc-lean` (6f93689d0, 3f0a48b77) |
 | Module translator tier | T1 translator instead of interpreter; T2 also instead of fast tier | T1 1.003 on B, T2 1.066; stop rule met (below) | `spike/sharc-module-tier` (c73ae46e4, 62b8987d6) |
+| Verification rescans after decode-generation bumps | exact decode watch (bump only for stores into decoded spans) | not ruled out: 0.890 on Pluck x4, 0.896 Pluck+Ascend, 0.970 Ascend, 0.938 TB-303 x4, stock 1.010 (the module cost was this storm) | `spike/sharc-decode-watch` (bf249d2be) |
 
 ## Line-level AOT attribution
 
@@ -120,6 +121,54 @@ Module translator tier: translator 74 to 89 per insn but runs of only 3 to 9
 insns; fast tier plus interpreter are only about 16% of B, so even a free
 translator caps at -14%. Stop rule met.
 
+## Module workload overheads (2026-12-04)
+
+**[D]** DT2 OS 1.17, DSP-thread host insns per audio s via `sharc_cells`.
+
+Attribution of Pluck x4 against stock machines (`spike/sharc-module-tier`,
+a0cab4aeb): +11.25 G, split as fast-call glue 50% (about 3,300 host insns per
+call for about 14 SHARC insns; the kernel is about 190), engine dispatch 33%
+(about 700 to 780 per loop iteration), interpreter 32% (about 1,000 per
+interpreted insn), less AOT work -17%, module kernels 2%. Module code runs per
+block: 48k entries per s is 1,500 blocks x 32 voice slots. The runtime voice
+stub `_dv_entry` (patched over stock `render_entry` 0x1c4ecf) and the dispatch
+run for all 32 slots once any machine slot is set.
+
+Cause found (`spike/sharc-decode-watch`, bf249d2be): `Mem::dec_gen` is bumped
+on any store to a 64 KiB page that holds decoded code, and the fast tier's
+`verify_code` rescans code after each bump. The runtime stub's save words
+(0x2009b7b8..b7c4, b888) share a page with stub code: 640k to 1M bumps per
+audio s with a machine installed, 99.8% hitting no decoded word, about 6.5 G
+per audio s of verification on Pluck x4. No verification ever failed.
+
+Exact decode watch (bump only for stores into decoded spans), B/A of host
+insns, non-PGO, parity "=" everywhere:
+
+| Scenario | B/A |
+| --- | --- |
+| stock | 1.010 |
+| Pluck x4 | 0.890 |
+| Pluck + Ascend | 0.896 |
+| Ascend alone | 0.970 |
+| TB-303 x4 | 0.938 |
+
+Stock root 0x1c2607 per call falls from 53.6k to 15.5k host insns: its
+tripling under modules was this storm. Fast-call cost on module scenarios
+about halves. Engine PR in progress (`perf/sharc-exact-decode-watch`).
+
+Other overheads named by static reading: the fast tier refuses form 14a
+absolute accesses to runtime data at 0x2001xxxx/0x2009xxxx (`mem_imm.rs:130`),
+so stub code is interpreted; the stub and dispatch run for empty voice slots;
+fast calls write back all written registers (no liveness). Spike in progress
+(`spike/sharc-module-overheads`). TB-303 x4 costs 74.6 G before the fix (2.6x
+stock machines); profiling in progress.
+
+**Lesson for future searches.** The large module costs were interaction
+overheads visible only in realistic module workloads; stock-only scenarios and
+counting interpreted instructions (finding 68) hid them. Start any resumed
+search from the module scenarios (`mw-stock`, `mw-mod` and the `dt2-mw-*`
+fixtures; pinned builds in Module workload above).
+
 ## Operational
 
 - PGO profiles had gone stale and cores fell back silently to plain; retrained
@@ -129,10 +178,12 @@ translator caps at -14%. Stop rule met.
 
 ## Open leads, ranked
 
-1. Attribution of B-A +10.5 G (running): suspected tier transitions, block
-   entries 2.1 to 3.2M/s.
-2. Module shape: block processing in DSP loops lands in the fast tier's cheap
-   path; Pluck profile.
+1. Land the exact decode watch (`perf/sharc-exact-decode-watch`, engine PR in
+   progress); then re-attribute module workloads (attribution of B-A is in
+   Module workload overheads).
+2. Remaining module overheads: fast-tier refusal of form 14a runtime-data
+   accesses, stub and dispatch for empty voice slots, fast-call write-back
+   without liveness (`spike/sharc-module-overheads`); TB-303 x4 profile.
 3. `Engine::step` per-entry cost (6 to 7%).
 4. Generator split points for patched roots (about 8%).
 5. Native float (about 3 to 6%, needs the FZ probe).
@@ -148,7 +199,8 @@ Local spike branches (not pushed): `spike/sharc-dead-flags`,
 `spike/sharc-mem-fastpath`, `spike/sharc-hand-interp`,
 `spike/sharc-cl-translate`, `spike/sharc-tier`, `spike/sharc-cost-split`,
 `spike/sharc-lean`, `perf/sharc-narrow-barring`,
-`spike/sharc-module-workload`, `spike/sharc-module-tier`.
+`spike/sharc-module-workload`, `spike/sharc-module-tier`,
+`spike/sharc-decode-watch`, `spike/sharc-module-overheads`.
 
 Run outputs sit under the ignored `out/` of the lanes `sharc-ceiling`,
 `sharc-lean`, `sharc-modwork` and `sharc-modtier`; lane pruning deletes them.
