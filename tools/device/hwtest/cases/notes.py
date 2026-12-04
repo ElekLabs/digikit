@@ -91,7 +91,10 @@ def run(ctx: Any) -> None:
         s.p.tap("RECORD", after_ms=200)
         s.p.key("TRIG 1", True)
         s.p.wait(400)
-        s.p.turn("A", 8, after_ms=200)  # two detents: NOT1 up two semitones
+        for _ in range(
+            6
+        ):  # the stock encoder filter takes a varying number of 4-count events (plock.py): NOT1 goes up a few semitones
+            s.p.turn("A", 4, after_ms=150)
         s.p.wait(100)
         s.p.key("TRIG 1", False)
         s.p.tap("RECORD", after_ms=200)

@@ -7,7 +7,9 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import type { Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { button, encoder, oledPng, repoRoot } from '@digi/test-support';
-import { bytes, poke, u32, voiceRig } from './rig.ts';
+import { HZ, RATE, bytes, hzOf, poke, tone, u32, voiceRig } from './rig.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { sendCc } from '@digi/regression/runtime/midi.ts';
 
 /**
  * NOTE EDIT (src/edit.c, DT2 1.17): in GRID RECORDING, hold a trig and press KEYBOARD; a full-screen core/ui view lists the trig's notes, the
@@ -270,3 +272,74 @@ test(
   },
   900_000,
 );
+
+test(
+  'DT2 1.17 NOTE EDIT: a note\'s velocity and length edited in the view play back (PCM: its level and its time against the trig\'s other note)',
+  async () => {
+    const rt = await vr.loadSines('note-edit-play');
+    await vr.setVoices(rt, 0, 8);
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    await rt.ui.tap('TRIG 3', { until: { ms: 30, why: 'a trig on step 2' } });
+    // C3 and C4 (220 and 440 Hz on the sine), both velocity 100 and length 40
+    await pokeList(rt, 0, 2, [
+      [48, 100, 40, 0],
+      [0x4c, 100, 40, 0],
+    ]);
+    const second = async () => {
+      const l = await list(rt, 0, 2);
+      return l[1]!;
+    };
+    await rt.session.client.inputButton(button('TRIG 3'), true);
+    await rt.ui.wait({ ms: 80, why: 'the trig is held' });
+    await rt.ui.tap('KEYBOARD', { holdMs: 100, until: { ms: 150, why: 'NOTE EDIT opens' } });
+    await rt.ui.tap('DOWN', { until: { ms: 60, why: 'note 2' } });
+    const turn = async (enc: string, dir: number, done: () => Promise<boolean>) => {
+      for (let i = 0; i < 400 && !(await done()); i++) {
+        await rt.session.client.inputTurn(encoder(enc), dir);
+        await rt.ui.wait({ ms: 10, why: 'the gap between encoder events' });
+      }
+    };
+    await turn('ENC B', -1, async () => (await second()).vel <= 40);
+    await turn('ENC C', -1, async () => (await second()).len <= 12);
+    await rt.ui.tap('NO', { until: { ms: 100, why: 'NOTE EDIT closes' } });
+    await rt.session.client.inputButton(button('TRIG 3'), false);
+    await rt.ui.wait({ ms: 100, why: 'let go' });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    const edited = await list(rt, 0, 2);
+    expect(edited[1]!.vel, `the edit reached the pool: ${JSON.stringify(edited)}`).toBeLessThanOrEqual(40);
+    expect(edited[1]!.len, 'and its length').toBeLessThanOrEqual(12);
+    expect([edited[0]!.vel, edited[0]!.len], 'note 1 as it was').toEqual([100, 40]);
+    // play one round: C4 (the edited note) is softer and ends sooner than C3
+    await sendAmp(rt);
+    await rpc(rt.session, 'pcm.tap', { action: 'start' });
+    const x = await vr.capture(rt, 'note-edit-play', async () => {
+      await rt.ui.tap('PLAY', { until: { ms: 1000, why: 'step 2 plays' } });
+      await rt.ui.tap('STOP', { until: { ms: 300, why: 'stopped' } });
+    });
+    const env = (hz: number) => {
+      const out: number[] = [];
+      for (let i = 0; i + 2400 <= x.length; i += 240) out.push(tone(x, hz, i, i + 2400));
+      return out;
+    };
+    const a = env(hzOf(HZ.t1, 48));
+    const b = env(hzOf(HZ.t1, 60));
+    const pa = Math.max(...a);
+    const pb = Math.max(...b);
+    const ms = (e: number[], p: number) => e.filter((v) => v >= p / 2).length * 5;
+    const r = { pa, pb, ratio: pb / pa, msA: ms(a, pa), msB: ms(b, pb), edited, rate: RATE };
+    console.log(`NLEDITPLAY ${JSON.stringify(r)}`);
+    expect(r.ratio, `the edited note plays at its lower velocity: ${JSON.stringify(r)}`).toBeLessThan(0.5);
+    expect(r.ratio, 'but it plays').toBeGreaterThan(0.02);
+    expect(r.msB, `and for its shorter length: ${JSON.stringify(r)}`).toBeLessThan(r.msA - 100);
+    await vr.setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('note edit play');
+  },
+  600_000,
+);
+
+/** AMP: ADSR with REL 8 on track 1 (a note ends about 50 ms after its length). */
+async function sendAmp(rt: Rt) {
+  await sendCc(rt, 1, 83, 8);
+  await sendCc(rt, 1, 87, 127);
+  await rt.ui.wait({ ms: 200, why: 'the smoothed value reaches the frame' });
+}
