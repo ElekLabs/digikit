@@ -33,6 +33,7 @@ import { sessionStatsSource } from '../../packages/workbench-core/src/calibratio
 import { parseStepFile } from '../../packages/workbench-core/src/calibration/steps.ts';
 import { createLogNames } from '../../packages/dk-session/src/log-names.ts';
 import { emuWindowStats } from '../../packages/workbench-core/src/profile/emu-window.ts';
+import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
 import { libraryModule, restartDevice } from '../../packages/workbench-core/src/modules/dktransfer.ts';
 import { runId } from '../../packages/workbench-core/src/profile/profile-artifact.ts';
 import { transferCommand } from './wb_transfer.mjs';
@@ -146,10 +147,12 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
     async install(ids) {
       const info = await session.info();
       keep = (await session.modules()).filter((m) => !isContentModule(m)).map((m) => m.name);
+      // the header reader of libraryModule is the needs reader of patchkit.wasm, as in `wb transfer install`
+      const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
       for (const f of await host.library.scan(info.port)) {
         if (!f.path.endsWith('.dkm')) continue;
         const bytes = new Uint8Array(await host.library.read(info.port, f.path));
-        const m = await libraryModule(bytes);
+        const m = await libraryModule(needs, bytes);
         if (m && (ids.includes(m.id) || keep.includes(m.id)))
           library.set(m.id, { path: m.path, sha256: createHash('sha256').update(bytes).digest('hex') });
       }
