@@ -616,7 +616,7 @@ fn window_ptr(
     let c = cache.get();
     if c.gen_ == mem.layout_gen && c.lo == lo && c.hi == hi && !c.ptr.is_null() {
         if spec.write {
-            mem.note_window_write(lo);
+            mem.note_window_write(lo, (hi - lo as u64) as u32);
         }
         return Some(c.ptr);
     }
@@ -676,7 +676,8 @@ fn dynamic_window_ptr(
     {
         if spec.write {
             // As `window_ptr` on a hit: the write counts for the code watch.
-            s.mem.note_window_write(cached.lo);
+            s.mem
+                .note_window_write(cached.lo, (cached.hi - cached.lo as u64) as u32);
         }
         return Some((cached.ptr, cached.lo, cached.hi));
     }
