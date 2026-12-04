@@ -1234,6 +1234,52 @@ static void own_view_vtable(uint8_t *obj)
     *(uint32_t **)obj = &g_view_vt[2];
 }
 
+/* Encoder turns (dk_ui_view_turns, include/dk_ui_core.h): the View's secondary vptr at +4 is its encoder handler; the encoder dispatch walks the views from
+   the top and calls slot 2 (this = view + 4, the EncoderEvent: knob at +0xc, signed count at +0x10), the first nonzero result takes the turn (finding 71,
+   DT2 0x4011c674 [D]). A copy of the table (offset-to-top, type info, slots 0 to 2) with slot 2 ours: a view with a turn function takes every turn, any
+   other goes on to the stock slot. */
+static uint32_t g_view_enc_vt[5];
+static dk_ui_turn_fn *g_turn[DK_UI_VIEWS];
+static void *g_turn_arg[DK_UI_VIEWS];
+
+static uint32_t mv_turn(uint8_t *enc, uint8_t *ev)
+{
+    uint32_t slot = read_u32(enc - 4 + VIEW_SLOT_AT);
+    if (slot < DK_UI_VIEWS && g_turn[slot]) {
+        g_turn[slot](g_turn_arg[slot], read_u32(ev + 0xc), (int32_t)read_u32(ev + 0x10));
+        return 1;
+    }
+    return ((uint32_t (*)(uint8_t *, uint8_t *))g_view_enc_vt[4])(enc, ev);
+}
+
+static void own_enc_vtable(uint8_t *obj)
+{
+    uint32_t *old = *(uint32_t **)(obj + 4);
+    if (!old)
+        return;
+    if (!g_view_enc_vt[4])
+        for (int i = 0; i < 5; i++)
+            g_view_enc_vt[i] = old[i - 2];
+    static uint32_t mine[5];
+    if (!mine[4]) {
+        for (int i = 0; i < 5; i++)
+            mine[i] = g_view_enc_vt[i];
+        mine[4] = (uint32_t)mv_turn;
+    }
+    *(uint32_t **)(obj + 4) = &mine[2];
+}
+
+int32_t dk_ui_view_turns(dk_ui_view *v, dk_ui_turn_fn *turn, void *arg)
+{
+    uintptr_t h = (uintptr_t)v;
+    uint32_t slot = (uint32_t)(h & 0xffu) - 1u;
+    if (!v || slot >= DK_UI_VIEWS)
+        return DK_E_CONTRACT;
+    g_turn[slot] = turn;
+    g_turn_arg[slot] = arg;
+    return 0;
+}
+
 /* Make the firmware view for pool slot `slot` and push it, as the dialogs are: a make_shared block (0x10 control block, the object at +0x10, the
    control-block vtable of the stock ConfirmWindow, whose dispose calls slot 0 of the object and whose destroy frees the block), pushed on the view
    manager; our own count is released afterwards, so the firmware frees the view after its sweep. Opaque: a full-screen view hides the views below, an
@@ -1249,6 +1295,7 @@ static uint32_t fwv_push(void *fw, uint32_t slot, int overlay)
     uint8_t *obj = blk + 0x10;
     dk_fw_view_view_ctor(obj, "dkview"); /* the name is kept by pointer: static */
     own_view_vtable(obj);
+    own_enc_vtable(obj);
     *(uint32_t *)(obj + VIEW_SLOT_AT) = slot;
     ((View *)obj)->opaque = overlay ? 0 : 1; /* before the push: the push runs the relayout */
     fn f = make_fn(slot, 0, inv_view_detached);
@@ -1316,7 +1363,10 @@ dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *d)
     defer_init();
     if (!g_views.fw)
         ui_views_init(&g_views, &g_view_fw, &g_defer);
-    return (dk_ui_view *)ui_views_open(&g_views, owner_of(ui), d);
+    uintptr_t h = ui_views_open(&g_views, owner_of(ui), d);
+    if (h)
+        g_turn[(h & 0xffu) - 1u] = 0; /* a new view of the slot: no turns until dk_ui_view_turns */
+    return (dk_ui_view *)h;
 }
 
 void dk_ui_view_close(dk_ui_view *v)

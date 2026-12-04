@@ -2567,6 +2567,16 @@ mark = "D"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.fn.active_track"
+cpu = "cf"
+kind = "code"
+addr = 0x40042920
+len = 4
+sha256 = "22fa7fb41970cac158504ca01c7a417ded71b60ff0d8466961d19ff2332567a7"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
 name = "cf.project.fn.mmcfs"
 cpu = "cf"
 kind = "code"
@@ -3988,6 +3998,26 @@ mark = "D"
 rule = "fw/view:cf_ptr"
 
 [[anchor]]
+name = "cf.view.fn.encoder_filter"
+cpu = "cf"
+kind = "code"
+addr = 0x40111cda
+len = 4
+sha256 = "0a035a96c5f98782833c495bfb3529a3105d38be9772f5157dae27fa03ee5018"
+mark = "D"
+rule = "fw/view:cf_func"
+
+[[anchor]]
+name = "cf.view.fn.encoder_filter_ctor"
+cpu = "cf"
+kind = "code"
+addr = 0x40111b68
+len = 4
+sha256 = "932bbddb03ada19536fa5af4c9a118f86b4a7731a45a3adc9ad1c578afc93bc7"
+mark = "D"
+rule = "fw/view:cf_func"
+
+[[anchor]]
 name = "cf.view.fn.invalidate"
 cpu = "cf"
 kind = "code"
@@ -4461,6 +4491,26 @@ mark = "D"
 rule = "fw/window:cf_func"
 
 [[anchor]]
+name = "cf.window.fn.grid_rec"
+cpu = "cf"
+kind = "code"
+addr = 0x4005ac1e
+len = 4
+sha256 = "1f6b50a3616f922607a92f5ea30e249ecfae4035c48517445d22acbd059dd2ec"
+mark = "D"
+rule = "fw/window:cf_func"
+
+[[anchor]]
+name = "cf.window.fn.held_step"
+cpu = "cf"
+kind = "code"
+addr = 0x4005b2da
+len = 4
+sha256 = "4588d2f3db332715f3deb955e001dc741b54e633be8ffc3c2a4da9948cf6274d"
+mark = "D"
+rule = "fw/window:cf_func"
+
+[[anchor]]
 name = "cf.window.fn.multichoice_ctor"
 cpu = "cf"
 kind = "code"
@@ -4490,6 +4540,16 @@ len = 4
 sha256 = "763c9ca825a3c90532f3d216b86b386464ff32c1f1c2085ebcb3e40ea3c692ad"
 mark = "D"
 rule = "fw/window:cf_ptr"
+
+[[anchor]]
+name = "cf.window.fn.step_action"
+cpu = "cf"
+kind = "code"
+addr = 0x4005abc0
+len = 4
+sha256 = "0cd39586bd902803b64368f889228704e19038fe049bad80049a8479e221d2d9"
+mark = "D"
+rule = "fw/window:cf_func"
 
 [[anchor]]
 name = "cf.window.fn.toast"

@@ -75,7 +75,7 @@ rule.dt2 = { kind = "cf_func", hash = "eae813a5ca189660d787e01b9a909c62", offset
 rule.dn2 = { kind = "cf_func", hash = "eae813a5ca189660d787e01b9a909c62", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "2eb0f9476c77c0210505ac8d2447eedd", offset = 0x0, len = 4, mark = "D" }
 mark = "D"
-users = ["core/ui"]
+users = ["core/ui", "core/voice-pool"]
 doc = "Returns the UIStates singleton (0x2f8 bytes, created on first use), the first argument of the toast functions. Read in the stock `shared_ptr<UIStates>` accessor."
 
 [[struct]]
@@ -175,3 +175,36 @@ fields = [
 mark = "D"
 users = ["core/ui"]
 doc = "NameView (View at +0, own fields from +0x4c). Prompt, number, show_number, number_fmt, text, maxlen, done and allow_empty checked by a second agent on both devices."
+
+[[fn]]
+name = "cf.window.fn.grid_rec"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "u8 (u8 *ui_states)"
+rule = { kind = "cf_func", hash = "7bea7b73478f4ecf5425adfb85cd108b", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Not 0 while GRID RECORDING is on: UIStates +0x269 and +0x270 (DT2 1.17 0x4005ac1e, bytes 1028 0269 6704 1028 0270)."
+
+[[fn]]
+name = "cf.window.fn.held_step"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "i32 (u8 *ui_states)"
+rule = { kind = "cf_func", hash = "9ba1f880852ee206b59bb0b05a040e2d", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The first held trig in grid recording as an absolute step (page * 16 + key, from the bitmap UIStates +0x258) below the active track's length, else -1 (DT2 1.17 0x4005b2da; PatternGridView key handler)."
+
+[[fn]]
+name = "cf.window.fn.step_action"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void (u8 *ui_states, i32 step, u32 action)"
+rule = { kind = "cf_func", hash = "bbc55dbe98ed765e17af0451451bb771", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "Sets what the release of a held trig key does to its step (UIStates +0x58 + 4 step; 1 clears the trig, 2 and 3 other trig changes, 0 nothing), read by the grid's release callback (DT2 1.17 0x4005abc0, caller PatternGridView key handler; the release runs 0x4006f7ca)."

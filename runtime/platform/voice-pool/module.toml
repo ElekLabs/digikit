@@ -8,7 +8,7 @@ type = "framework"
 author = "digikit"
 status = "experimental"
 summary = "Optional: the 16 voices as one shared pool (as on the Digitone); a track with VOICES above 1 plays chords from its trigs, the keys and MIDI on free voices and steals the oldest note when none is free; VOICES 1 (the default) is the stock track"
-requires = []
+requires = ["core/runtime", "core/ui"]
 conflicts = []
 ports = ["dt2-1.17"]
 
@@ -18,7 +18,7 @@ ports = ["dt2-1.17"]
 # The DSP plays frame slot k on its voice pair 2k, 2k+1; the block interrupt (vector 191) fills slot t from track t (docs/plans/voice-pool.md).
 # Note lists (src/notes.c, src/rec.c): a pool track's trig plays every note of its list, each with its own velocity and length; live recording adds
 # a note to the trig of its step (overdub) with its own velocity and sets its length when its own key is let go (cf.voice.hook.rec_len). Up to
-# 16 notes per trig: the NOTn setter's resize keeps a longer list (cf.voice.hook.not_resize) and a trig reset cuts it to four
+# 16 notes per trig (NOTE EDIT, src/edit.c: hold a trig in grid recording and press KEYBOARD; a full-screen core/ui view with encoder turns): the NOTn setter's resize keeps a longer list (cf.voice.hook.not_resize) and a trig reset cuts it to four
 # (cf.voice.hook.reset_notes), src/guard.c.
 # Three replace hooks in the interrupt (ports/fw/voice.toml): note_on and note_off record the block's note events, frame_end moves the finished
 # frame's track words, sound blocks and mask bits to the slots the pool gave the notes (src/pool.c). One retarget hook in the live recorder makes a
@@ -28,7 +28,7 @@ ports = ["dt2-1.17"]
 
 [[object]]
 path = "build/voice-pool.dko.json"
-sources = ["src/hooks.s", "src/pool.c", "src/analog.c", "src/ctl.c", "src/rec.c", "src/notes.c", "src/guard.c"]
+sources = ["src/hooks.s", "src/pool.c", "src/analog.c", "src/ctl.c", "src/rec.c", "src/notes.c", "src/guard.c", "src/edit.c"]
 place = "cf.expansion"
 
 [object.externs]
@@ -56,6 +56,16 @@ vp_reset_site = "cf.voice.site.reset_notes"
 vp_on_site = "cf.voice.site.note_on"
 vp_off_site = "cf.voice.site.note_off"
 vp_frame_site = "cf.voice.site.frame_end"
+vp_ed_ui_states = "cf.window.fn.ui_states"
+vp_ed_grid_rec = "cf.window.fn.grid_rec"
+vp_ed_held_step = "cf.window.fn.held_step"
+vp_ed_project = "cf.project.fn.singleton"
+vp_ed_active_track = "cf.project.fn.active_track"
+vp_ed_key_down = "cf.input.fn.key_down"
+vp_ed_step_action = "cf.window.fn.step_action"
+vp_ed_filter_ctor = "cf.view.fn.encoder_filter_ctor"
+vp_ed_filter = "cf.view.fn.encoder_filter"
+vp_ed_value_class = "cf.param.fn.value_class"
 
 # DSP: the second note of a voice (paraphony). The voice loop's CALL of the sample renderer goes to _vp_render, which calls the renderer and, for a
 # voice whose slot carries a second note in the frame, renders it on a shadow record and mixes it in before the post-voice chain (src/dsp/para.s).

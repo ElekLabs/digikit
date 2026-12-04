@@ -204,3 +204,25 @@ devices = ["dt2", "dn2"]
 mark = "D"
 users = ["core/ui"]
 doc = "The control block vptr of `_Sp_counted_ptr<View*>`, the immediate of `move.l #vptr,(a0)` in `cf.string.fn.shared_ptr.make` (DT2 0x401f1130, DN2 0x401d9ca0): its dispose calls the View's deleting destructor (slot 1). The make_shared (inplace) blocks differ: their dispose calls slot 0 and the block's destroy frees the memory. The offset is that of the 4-byte immediate (the opcode is 2 bytes before it)."
+
+[[fn]]
+name = "cf.view.fn.encoder_filter_ctor"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "void (u8 *filter)"
+rule = { kind = "cf_func", hash = "26cb7acdcfb071184efee15cabc46395", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "EncoderFilter constructor (DT2 1.17 0x40111b68): a Timer (refill every 10 ms) with per-knob state; the object ends at +0xfc. Views keep one (VerticalMenuView +0xb0, parameter pages +0x94)."
+
+[[fn]]
+name = "cf.view.fn.encoder_filter"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "i32 (u8 *filter, u32 knob, i32 count, const u8 *cfg, u8 pushed)"
+rule = { kind = "cf_func", hash = "67d400c58e1af52d226ed9d8e98873cf", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The stock encoder filter (DT2 1.17 0x40111cda, finding 122): swallows the first counts after rest, then moves more per count the faster the knob turns; cfg is a value class's +0x10 (cf.param.fn.value_class), the result in its units (256 a step for the 0-127 parameters)."

@@ -10,8 +10,12 @@
       track key - 16; val 0..4 (VP_PARA_*) sets it; returns the old mode. Key 32..47: the ANALOG of track key - 32 (0..127). Key 48..63: the virtual
    voices of track key - 48: 4, 5, 6 or 8, | 0x80 for BACKTRACK or | 0x40 for RANDOM. Key 64: ANALOG of every track (returns track 1's old value). RAM only, VOICES 1,
    PARA OFF, ANALOG 0 and 6 round-robin voices at every boot. Other keys return 0. */
+void vp_edit_start(
+    void); /* edit.c: NOTE EDIT's key poll, from the first call (the DIGIKIT menu's at boot) */
+
 uint32_t voice_pool_ctl(uint32_t key, uint32_t val)
 {
+    vp_edit_start();
     if (key >= 32u && key < 48u) {
         uint32_t old = vp_analog[key - 32u];
         if (val <= 127u)
