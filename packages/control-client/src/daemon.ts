@@ -55,6 +55,11 @@ export function readSocket(runDir: string): string | null {
   }
 }
 
+/** The wait for `quit` to be answered ends here only for a daemon that hangs; load must not reach it. */
+const QUIT_HANG_MS = 300_000;
+/** After `quit` is answered (or failed) the process has this long to exit. */
+const EXIT_GRACE_MS = 10_000;
+
 /** Start digi-emud in RUNDIR, wait for its socket, connect. */
 export async function spawnDaemon(opts: SpawnOptions): Promise<Daemon> {
   const exe = resolveBinary(opts.binary);
@@ -139,12 +144,20 @@ export async function spawnDaemon(opts: SpawnOptions): Promise<Daemon> {
     close() {
       return (closing ??= (async () => {
         if (exited === undefined) {
-          const timer = setTimeout(() => {
-            client.close();
-            child.kill('SIGKILL');
-          }, 10_000);
-          // A peer that never answers quit must not postpone the child deadline.
-          void client.quit().catch(() => {});
+          // `quit` is answered after the daemon has dropped its runtime (which writes the write-watch summaries), so an acknowledged quit means the
+          // evidence is on disk. A loaded host can take long to reach that answer: the wait for it is a hang guard only (QUIT_HANG_MS), because a
+          // SIGKILL during the drop lost the summaries. After an answer, or a failed call, the exit is due within a short grace.
+          let timer: ReturnType<typeof setTimeout> | undefined = undefined;
+          const killIn = (ms: number) => {
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+              client.close();
+              child.kill('SIGKILL');
+            }, ms);
+          };
+          killIn(QUIT_HANG_MS);
+          const answered = () => killIn(EXIT_GRACE_MS);
+          void client.quit().then(answered, answered);
           await done;
           clearTimeout(timer);
         }
