@@ -4,6 +4,7 @@ use super::*;
 
 impl Controller {
     /// First load of a known firmware, as the webview does it.
+    // split: phase 2
     pub(super) fn load_stock(
         &mut self,
         bytes: Vec<u8>,
@@ -58,6 +59,7 @@ impl Controller {
     /// The running firmware has the same MAIN as `new` or `new`'s MAIN is the
     /// base's: rebuild from the base (snapshot restore with audio) and
     /// re-apply the DSP difference.
+    // split: phase 2
     pub(super) fn load_stock_over(
         &mut self,
         base_bytes: Vec<u8>,

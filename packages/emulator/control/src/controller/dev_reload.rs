@@ -36,6 +36,7 @@ impl Controller {
     /// as a library, in this process).
     ///
     /// After a swap the boot cache has no entry for the new image: a plain `firmware.load` of it, or a `restart`, boots cold once.
+    // split: phase 2
     pub(super) fn rpc_dev_reload(
         &mut self,
         p: &Params,

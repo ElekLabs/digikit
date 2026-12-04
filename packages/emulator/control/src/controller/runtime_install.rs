@@ -3,6 +3,7 @@
 use super::*;
 
 impl Controller {
+    // split: phase 3
     pub(super) fn card_error(&self) -> Option<String> {
         self.read_error
             .as_ref()

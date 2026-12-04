@@ -33,6 +33,7 @@ impl Controller {
     /// installed (not stepped yet; the same MAIN and the same card, which the snapshot checks by
     /// digest and capacity). A fresh state after a reset is `firmware.load` then `state.load`, about
     /// 0.3 s instead of a cold boot.
+    // split: phase 3
     pub(super) fn rpc_state_load(&mut self, p: &Params) -> RpcResult {
         let path = PathBuf::from(p.str("path")?);
         if self.engine.job.is_some() {

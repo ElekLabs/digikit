@@ -79,6 +79,7 @@ impl Controller {
         Ok(json!({"previous": previous.name()}))
     }
 
+    // split: phase 3
     pub(super) fn rpc_step(
         &mut self,
         p: &Params,
@@ -100,6 +101,7 @@ impl Controller {
         Ok(None)
     }
 
+    // split: phase 3
     pub(super) fn rpc_run_until(
         &mut self,
         p: &Params,
@@ -136,6 +138,7 @@ impl Controller {
 
     /// Cancel the long job that runs (`job.cancel`): a cold boot (its worker stops at the next chunk and the load answers
     /// CANCELLED), a card load, or a stepping job. Returns the kind cancelled, or None.
+    // split: phase 3
     pub(super) fn cancel_job(&mut self) -> Option<&'static str> {
         if let Some(j) = &self.patch_job {
             // The job stays until `poll_patch` takes the worker's result.

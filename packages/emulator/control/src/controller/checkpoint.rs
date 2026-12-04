@@ -128,6 +128,7 @@ impl Controller {
     }
 
     /// Before each chunk of a checkpoint job: save when the pair is at a quiet point, fail when none came in time, else step on.
+    // split: phase 3
     pub(super) fn checkpoint_progress(&mut self) -> Option<RpcResult> {
         #[cfg(feature = "sharc")]
         {

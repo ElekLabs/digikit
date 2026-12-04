@@ -70,6 +70,7 @@ pub(super) struct PatchJob {
 impl Controller {
     /// Build the runtime from a ready pair, make it the running one and apply
     /// the DSP difference to the base. Leaves the controller untouched on error.
+    // split: phase 2
     pub(super) fn install_patched_audio(
         &mut self,
         install: PatchInstall,
@@ -147,6 +148,7 @@ impl Controller {
     }
 
     /// Install the finished coupled cold boot, or report why not.
+    // split: phase 2
     pub(super) fn poll_patch(&mut self) {
         let Some(job) = self.patch_job.as_ref() else {
             return;

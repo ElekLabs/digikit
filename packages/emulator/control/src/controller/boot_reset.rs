@@ -17,6 +17,7 @@ impl Controller {
 
     /// The guest asked for a soft reset (RCM.RCR): boot the same patched firmware again from the reset entry, on the card as the
     /// guest left it (its writes laid over the image), with coupled DSP audio when available.
+    // split: phase 2
     pub(super) fn soft_reset(&mut self) {
         // The guest rewrote the flash container (the OS upgrade): the bootstrap boots what it wrote, so the emulator does too.
         let installed_flash = self.engine.flash_boot.take();
@@ -158,6 +159,7 @@ impl Controller {
     }
 
     /// Finish an old-runtime target, or continue a cold boot with the coupled path's reset bound.
+    // split: phase 2
     pub(super) fn handle_reset(&mut self) {
         if !self.engine.reset_pending {
             return;
