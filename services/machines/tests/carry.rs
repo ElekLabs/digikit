@@ -17,12 +17,23 @@ static TURN: Mutex<()> = Mutex::new(());
 
 const A: u32 = 0x00aa_00;
 const B: u32 = 0x00bb_00;
-const FIRST: u32 = dkrt_abi::profiles::DN2.dyn_type_first;
+/// The id and first run-time machine type of a device that has run-time machine types (the registry gives the numbers).
+fn device() -> (u32, u32) {
+    let p = dkrt_abi::profiles::ALL
+        .iter()
+        .find(|p| p.dyn_types > 0)
+        .expect("a device with run-time machine types");
+    (p.id, p.dyn_type_first)
+}
 
-/// `rows_info` of a DN2 image with eight reserved machine rows from the profile's first run-time type and four parameter rows.
+fn first() -> u32 {
+    device().1
+}
+
+/// `rows_info` of an image with eight reserved machine rows from the profile's first run-time type and four parameter rows.
 fn table() -> Vec<u32> {
     let mut t = vec![0u32; r::WORDS];
-    t[r::DEVICE] = 2;
+    t[r::DEVICE] = device().0;
     t[r::M_ROWS] = 0x4200_0000;
     t[r::LIST_STOCK] = 0x4700_0000;
     t[r::M_ROW_SIZE] = 64;
@@ -33,8 +44,8 @@ fn table() -> Vec<u32> {
     t[r::O_OWN] = 52;
     t[r::O_NAME] = 56;
     t[r::O_SNAME] = 60;
-    t[r::M_FIRST] = FIRST;
-    t[r::M_DYN0] = FIRST;
+    t[r::M_FIRST] = first();
+    t[r::M_DYN0] = first();
     t[r::M_DYN_N] = 8;
     t[r::READER_REAL] = 0x4000_2000;
     t[r::EMPTY] = 0x5000_0000;
@@ -44,10 +55,10 @@ fn table() -> Vec<u32> {
     t
 }
 
-/// A core with the image's tables whose run-time machine types start at `FIRST` (the device profile of the DN2 gives them).
+/// A core with the image's tables whose run-time machine types start at `first()` (the device profile gives them).
 fn core() -> FakeCore {
     let mut c = FakeCore::new();
-    c.device = 2;
+    c.device = device().0;
     c.set_rows_info(table());
     c.place_param_blocks(dkrt_svc_rows::image_tables);
     c
@@ -91,7 +102,7 @@ fn old_copy() -> (Box<Machines>, FakeCore) {
     let core = core();
     let mut owner = started(&core);
     settle(&mut owner, &core, &[A, B]);
-    assert_eq!((number(&core, A), number(&core, B)), (FIRST, FIRST + 1));
+    assert_eq!((number(&core, A), number(&core, B)), (first(), first() + 1));
     (owner, core)
 }
 
@@ -114,11 +125,11 @@ fn a_reload_keeps_every_number_even_when_the_settings_key_is_gone() {
     let mut owner = started(&core);
     State::<FakeCore>::import(&mut *owner, &core, Some(&bytes)).expect("takes the carry");
     settle(&mut owner, &core, &[B, A]);
-    assert_eq!((number(&core, A), number(&core, B)), (FIRST, FIRST + 1));
+    assert_eq!((number(&core, A), number(&core, B)), (first(), first() + 1));
     assert_eq!(map_used(), 2);
     // the plan after it reads the settings key again, which the carried plan saved
     settle(&mut owner, &core, &[B, A]);
-    assert_eq!((number(&core, A), number(&core, B)), (FIRST, FIRST + 1));
+    assert_eq!((number(&core, A), number(&core, B)), (first(), first() + 1));
 }
 
 #[test]
@@ -143,10 +154,10 @@ fn a_number_that_reads_missing_stays_reserved_and_is_held_again_at_the_start() {
     );
     // a new machine C comes while A is not there: it takes the lowest number no entry references, not A's
     settle(&mut owner, &core, &[B, 0x00cc_00]);
-    assert_eq!(number(&core, B), FIRST + 1);
+    assert_eq!(number(&core, B), first() + 1);
     assert_eq!(
         number(&core, 0x00cc_00),
-        FIRST + 2,
+        first() + 2,
         "A's number is not given away"
     );
 }
@@ -176,7 +187,7 @@ fn a_carry_that_does_not_parse_or_is_absent_starts_as_a_first_start() {
         settle(&mut owner, &core, &[B]);
         assert_eq!(
             number(&core, B),
-            FIRST,
+            first(),
             "B is the first machine of an empty map"
         );
         assert_eq!(map_used(), 1);
