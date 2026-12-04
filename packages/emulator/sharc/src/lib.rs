@@ -485,6 +485,7 @@ fn swap16(data: &[u8]) -> Vec<u8> {
 /// it if it traps.
 #[inline]
 pub fn exec_insn(s: &mut St, insn: Insn) -> R<()> {
+    let _fz = rt::fz::Scope::enter();
     (s.core.exec_insn)(s, insn)
 }
 
@@ -837,6 +838,7 @@ impl Engine {
         &mut self,
         f: impl FnOnce(&mut rt::St) -> Result<T, Trap>,
     ) -> Result<T, Trap> {
+        let _fz = rt::fz::Scope::enter();
         self.s.begin();
         match f(&mut self.s) {
             Ok(v) => {
@@ -940,6 +942,7 @@ impl Engine {
             let count = reg(base + 0x0C).ok_or(rt::TRAP_PERIPHERAL)?;
             Ok(count as usize * 4)
         }
+        let _fz = rt::fz::Scope::enter();
         self.s.begin();
         let result = (|| {
             let s = &mut self.s;
@@ -981,6 +984,7 @@ impl Engine {
 
     /// sharc_run.fresh_call_state (see sharc_native_fresh_call).
     pub fn fresh_call(&mut self, pc: u32, return_address: Option<Int>) {
+        let _fz = rt::fz::Scope::enter();
         self.s.pc_sw = pc as Int;
         self.s.loops.clear();
         self.s.call_stack.clear();
@@ -1719,6 +1723,8 @@ impl Engine {
         if self.halt.is_some() {
             return 0;
         }
+        // FPCR.FZ for the native float helpers (rt::fz); restored on return.
+        let _fz = rt::fz::Scope::enter();
         let start = self.s.icount;
         let limit = start + n as u64;
         self.idle_snap = None;

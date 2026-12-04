@@ -957,7 +957,13 @@ pub fn run(
     // The dump hooks read the same context buffer and `St`, which stay live
     // for the call.
     let cap = unsafe { super::dump::before(&r.kernel, ctx.ptr(), std::ptr::from_mut(s).cast()) };
-    let code = unsafe { kernel.run(ctx.ptr(), std::ptr::from_mut(s).cast()) };
+    // The kernel needs the host's denormal results: its float add and subtract
+    // leave on one (the interpreter latches AUS for it), which FPCR.FZ would
+    // hide as a zero.
+    let code = {
+        let _fz = sharc_rt::rt::fz::Suspend::enter();
+        unsafe { kernel.run(ctx.ptr(), std::ptr::from_mut(s).cast()) }
+    };
     unsafe { super::dump::after(cap, code, ctx.ptr(), std::ptr::from_mut(s).cast()) };
     let done = ctx.get32(CTX_DONE) as u64;
     let kk = if code == 0 {
@@ -1721,7 +1727,13 @@ pub fn run_cfg(
     // The dump hooks read the same context buffer and `St`, which stay live
     // for the call.
     let cap = unsafe { super::dump::before(&r.kernel, ctx.ptr(), std::ptr::from_mut(s).cast()) };
-    let code = unsafe { kernel.run(ctx.ptr(), std::ptr::from_mut(s).cast()) };
+    // The kernel needs the host's denormal results: its float add and subtract
+    // leave on one (the interpreter latches AUS for it), which FPCR.FZ would
+    // hide as a zero.
+    let code = {
+        let _fz = sharc_rt::rt::fz::Suspend::enter();
+        unsafe { kernel.run(ctx.ptr(), std::ptr::from_mut(s).cast()) }
+    };
     unsafe { super::dump::after(cap, code, ctx.ptr(), std::ptr::from_mut(s).cast()) };
     if code == RUN_ENTRY_FAILED {
         // The kernel's own entry checks failed before it did anything.

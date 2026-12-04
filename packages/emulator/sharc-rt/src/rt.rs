@@ -2098,6 +2098,7 @@ pub fn scalbn(x: f64, n: Int) -> f64 {
 
 pub mod bnd;
 pub mod fir;
+pub mod fz;
 pub mod iir;
 pub mod periph;
 

@@ -1912,6 +1912,24 @@ fn fast_denormal_float_ops_match_the_interpreter() {
     lp_check("denormal float ops", &code, &[0], 400, &set);
 }
 
+/// A sum that cancels into the denormal range under FPCR.FZ: the host returns a
+/// zero there, hiding the flushed underflow the interpreter latches as AUS, so
+/// the fast tier's kernels must see the host's denormal result.
+#[cfg(sharc_gen)]
+#[test]
+fn fast_flushed_sum_latches_aus_like_the_interpreter() {
+    let code = [
+        lp_fadd(10, 6, 6),           // 0: F10 = 1.0 + 1.0 (the fast tier enters)
+        lp_fadd(3, 12, 11),          // 1: F3 = 2^-126 + -(2^-126 + 2^-149) (flushed: AUS)
+        lp_fsub(4, 12, 12),          // 2: F4 = 2^-126 - 2^-126 (exact zero: no AUS)
+        lp_jump(0x1f, lp_rel(3, 0)), // 3: back to 0
+    ];
+    let set = |e: &mut crate::Engine| {
+        lp_regs(e, &[(6, 0x3f80_0000), (11, 0x8080_0001), (12, 0x0080_0000)])
+    };
+    lp_check("flushed sum", &code, &[0], 200, &set);
+}
+
 /// The multiplier's flush at the smallest normal: the device flushes a product
 /// below `2**-126 - 2**-151` (the post-rounding test with an unbounded
 /// exponent) and returns the smallest normal above it, while a host f32
