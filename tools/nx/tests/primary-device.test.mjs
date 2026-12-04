@@ -135,7 +135,7 @@ describe('device inputs that bring other halves back', () => {
 describe('capability-selected record devices', () => {
   const selector = { where: 'memory.runtime_buffers', is: 'heap' };
   it('resolves a selector through the device data and keeps a list as written', () => {
-    expect(recordDevices(selector)).toEqual(['dt2', 'st']);
+    expect(recordDevices(selector)).toEqual(['dt2', 'dn2', 'st']);
     expect(recordDevices(['dn2'])).toEqual(['dn2']);
     expect(recordDevices(undefined)).toBeUndefined();
   });
@@ -164,11 +164,11 @@ describe('capability-selected record devices', () => {
     );
   });
 
-  it('gives a selected record the halves of the devices that match, and the policy keeps them', () => {
+  it('gives a selected record the halves of the devices that match, and the policy narrows them to the primary device', () => {
     const recs = [{ files: ['a'], devices: selector }];
     const devs = fileDevices('a', recs);
-    expect(devs).toEqual(['dt2', 'st']);
+    expect(devs).toEqual(['dt2', 'dn2', 'st']);
     const got = narrowToPrimary([test('a', devs)], { primary });
-    expect(halves(got)).toEqual([['dt2', 'st']]);
+    expect(halves(got)).toEqual([[primary]]);
   });
 });
