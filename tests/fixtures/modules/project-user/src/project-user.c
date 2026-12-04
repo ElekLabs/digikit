@@ -94,6 +94,34 @@ int32_t project_user_get(dk_module_ctx *ctx, const project_user_GetRequest *requ
         out->loaded = summary.modules[i].state == DK_PROJECT_MODULE_LOADED;
     }
     reply->modules_count = count;
+    reply->module_total = summary.module_total;
+    return 0;
+}
+
+int32_t project_user_get_modules(dk_module_ctx *ctx, const project_user_GetModulesRequest *request,
+                                 project_user_GetModulesReply *reply)
+{
+    (void)ctx;
+    dk_project_module modules[4];
+    int32_t r = dk_project_modules(request->slot, request->start, modules, 4);
+    if (r == DK_E_AGAIN) {
+        reply->loading = 1;
+        return 0;
+    }
+    if (r == DK_E_NOT_FOUND)
+        return 0;
+    if (r < 0)
+        return r;
+    reply->found = 1;
+    uint32_t count = (uint32_t)r < 4 ? (uint32_t)r : 4;
+    for (uint32_t i = 0; i < count; i++) {
+        project_user_Module *out = &reply->modules[i];
+        out->id_len = text(out->id, sizeof out->id, modules[i].id, modules[i].id_len);
+        out->hash = modules[i].hash;
+        out->settings = modules[i].settings;
+        out->loaded = modules[i].state == DK_PROJECT_MODULE_LOADED;
+    }
+    reply->modules_count = count;
     return 0;
 }
 

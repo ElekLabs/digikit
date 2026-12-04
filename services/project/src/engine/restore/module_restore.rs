@@ -32,9 +32,11 @@ enum Step {
 
 /// The restore of one project's module list. Owns the pending list, the entry it is at, the job in flight and the wait for the transport.
 pub struct ModuleRestore {
-    /// The modules still to look at, from `at` on.
-    pending: ModuleSet,
-    at: usize,
+    /// The entries of the project's module list (read in place from the bound image, so no cap), the entry `at` it is at and that entry's id (from the step `Queue` on and
+    /// while the job runs, the id of the file in flight).
+    total: u16,
+    at: u16,
+    entry: ModuleId,
     step: Step,
     /// The store path of the entry's file, from the step `Queue` on.
     file: ModulePath,
@@ -48,8 +50,9 @@ pub struct ModuleRestore {
 impl ModuleRestore {
     pub const fn new() -> ModuleRestore {
         ModuleRestore {
-            pending: ModuleSet::new(),
+            total: 0,
             at: 0,
+            entry: ModuleId::EMPTY,
             step: Step::Next,
             file: ModulePath::EMPTY,
             card_tries: 0,
@@ -60,7 +63,7 @@ impl ModuleRestore {
 
     /// Is a module of the list still to be looked at, or its job running? For a host test that drives the service by hand.
     pub fn busy(&self) -> bool {
-        self.at < self.pending.len()
+        self.at < self.total
     }
 
     /// One UI pass. A new project (the bound project's data was installed since the last pass) replaces the pending list with its own and starts nothing in this pass.
@@ -81,7 +84,11 @@ impl ModuleRestore {
         match self.step {
             Step::Running => self.poll_job(env),
             Step::Queue => self.queue_entry(env),
-            _ => self.begin_entry(env),
+            _ => {
+                if self.read_entry(bound) {
+                    self.begin_entry(env);
+                }
+            }
         }
     }
 
@@ -90,13 +97,32 @@ impl ModuleRestore {
     fn replace(&mut self, bound: &BoundProject) {
         self.epoch = bound.epoch();
         self.slot = bound.slot().as_i32() as u32;
-        self.pending = ModuleSet::of_image(bound.image_bytes());
+        self.total = crate::dkp::modules(bound.image_bytes())
+            .count()
+            .min(u16::MAX as usize) as u16;
         self.at = 0;
         self.step = Step::Next;
     }
 
     fn entry(&self) -> ModuleId {
-        *self.pending.id(self.at)
+        self.entry
+    }
+
+    /// Take the id of entry `at` from the bound image. An id no module can have is skipped (one that is too long is not a module): `false`, and the next pass looks at the next entry.
+    fn read_entry(&mut self, bound: &BoundProject) -> bool {
+        let id = crate::dkp::modules(bound.image_bytes())
+            .nth(self.at as usize)
+            .and_then(|(id, _)| ModuleId::new(id));
+        match id {
+            Some(id) => {
+                self.entry = id;
+                true
+            }
+            None => {
+                self.advance();
+                false
+            }
+        }
     }
 
     /// The entry is done (loaded, skipped or refused): the next one.

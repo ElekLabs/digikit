@@ -21,7 +21,7 @@ use crate::dkp::Ignore;
 use dkrt_sdk::logk;
 
 /// The layout of the carried bytes.
-pub const VERSION: u16 = 2;
+pub const VERSION: u16 = 3;
 
 /// The longest time left that a carried deadline may hold (the longest wait of the service is `LOAD_RETRY_MS`).
 const DEADLINE_MAX_MS: u32 = 60_000;

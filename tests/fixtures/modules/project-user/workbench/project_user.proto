@@ -15,6 +15,8 @@ service ProjectUser {
   rpc GetSettings(GetSettingsRequest) returns (GetSettingsReply);
   // The raw bytes of the project's .dkp file from offset, 768 at most; total is the length of the whole file. version, loading and changed are as in GetSettings.
   rpc ReadFile(ReadFileRequest) returns (ReadFileReply);
+  // The modules of one project from start, 4 at most: Get holds the first 8 and module_total. loading is true while the device reads the project's file: ask again.
+  rpc GetModules(GetModulesRequest) returns (GetModulesReply);
 }
 
 message ListRequest {
@@ -55,6 +57,18 @@ message GetReply {
   uint32 stamp = 5;
   uint32 counter = 6;
   repeated Module modules = 7 [(dk.max_count) = 8];
+  uint32 module_total = 8;
+}
+
+message GetModulesRequest {
+  uint32 slot = 1;
+  uint32 start = 2;
+}
+
+message GetModulesReply {
+  bool loading = 1;
+  bool found = 2;
+  repeated Module modules = 3 [(dk.max_count) = 4];
 }
 
 message GetSettingsRequest {

@@ -40,7 +40,7 @@ impl ProjectService {
                 }
             };
         }
-        let answer = self.peek.answer(slot, env.now_ms());
+        let answer = self.peek.answer(slot, env);
         if answer == PeekAnswer::Gone {
             return E_NOT_FOUND;
         }

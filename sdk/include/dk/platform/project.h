@@ -42,7 +42,7 @@ _Static_assert(offsetof(dk_project_entry, name) == 3, "dk_project_entry.name");
 #define DK_PROJECT_MODULE_UNKNOWN 0u /* the card was not looked at */
 #define DK_PROJECT_MODULE_LOADED 1u  /* the module is loaded now */
 
-/* The most modules of a project's list (the runtime's module limit) and the longest module id. */
+/* The modules a dk_project_summary holds (its first page of the project's module list) and the longest module id. The list itself has no cap: see dk_project_modules. */
 #define DK_PROJECT_MODULES_MAX 8
 #define DK_PROJECT_ID_MAX 31
 
@@ -67,14 +67,18 @@ typedef struct dk_project_summary {
     uint8_t pad[2];
     uint32_t stamp;   /* the stock save stamp of the file */
     uint32_t counter; /* the write counter of the file, 0 for a project with no file */
-    uint8_t module_count;
-    uint8_t pad2[3];
+    uint8_t
+        module_count; /* the entries of `modules` that are filled (at most DK_PROJECT_MODULES_MAX) */
+    uint8_t pad2;
+    uint16_t
+        module_total; /* all the modules of the project's list; dk_project_modules gives them past the first page */
     dk_project_module modules[DK_PROJECT_MODULES_MAX];
 } dk_project_summary;
 _Static_assert(sizeof(dk_project_summary) == 32 + 40 * DK_PROJECT_MODULES_MAX,
                "dk_project_summary layout");
 _Static_assert(offsetof(dk_project_summary, stamp) == 20, "dk_project_summary.stamp");
 _Static_assert(offsetof(dk_project_summary, module_count) == 28, "dk_project_summary.module_count");
+_Static_assert(offsetof(dk_project_summary, module_total) == 30, "dk_project_summary.module_total");
 _Static_assert(offsetof(dk_project_summary, modules) == 32, "dk_project_summary.modules");
 
 /* The longest value bytes a dk_project_setting carries. */

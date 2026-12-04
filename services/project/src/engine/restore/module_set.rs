@@ -1,9 +1,7 @@
-//! A list of modules with the store hash of each file.
+//! The content modules that are loaded now, with the store hash of each file (the list a save records). A project file's list is read in place, never copied.
 use crate::engine::restore::*;
 use crate::engine::Env;
 use dkrt_sdk::REC_CEIL;
-
-mod carry;
 
 /// The most modules of a list: the runtime's module limit.
 pub const MODULES_MAX: usize = REC_CEIL;
@@ -38,15 +36,20 @@ impl ModuleSet {
         set
     }
 
-    /// The module list of an image (an id that is too long for a module is left out).
-    pub fn of_image(image: &[u8]) -> ModuleSet {
-        let mut set = ModuleSet::new();
+    /// The list holds the same ids with the same hashes, in the same order, as the module list of an image (an id that is too long for a module is not counted). The image's list
+    /// is read in place, so it has no cap.
+    pub fn same_as_image(&self, image: &[u8]) -> bool {
+        let mut at = 0;
         for (id, hash) in crate::dkp::modules(image) {
-            if let Some(id) = ModuleId::new(id) {
-                set.push(id, hash);
+            let Some(id) = ModuleId::new(id) else {
+                continue;
+            };
+            if at >= self.count || self.ids[at] != id || self.hashes[at] != hash {
+                return false;
             }
+            at += 1;
         }
-        set
+        at == self.count
     }
 
     fn push(&mut self, id: ModuleId, hash: u32) {
@@ -78,21 +81,6 @@ impl ModuleSet {
             at += 1;
         }
         false
-    }
-
-    /// Both lists hold the same ids with the same hashes in the same order.
-    pub fn same_as(&self, other: &ModuleSet) -> bool {
-        if self.count != other.count {
-            return false;
-        }
-        let mut at = 0;
-        while at < self.count {
-            if self.ids[at] != other.ids[at] || self.hashes[at] != other.hashes[at] {
-                return false;
-            }
-            at += 1;
-        }
-        true
     }
 
     /// The list as `dkp::set_modules` takes it: `out[..len]` is filled, the number is returned.

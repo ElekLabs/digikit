@@ -1,7 +1,7 @@
 //! The exports of the file: `dk_project_current`, `dk_project_status`, `dk_project_list`, `dk_project_get`, `dk_project_settings` and `dk_project_read`.
 use super::Owner;
 use crate::DK_SVC_OWNER;
-use dkrt_svc_project::engine::{ProjectEntry, ProjectSetting, ProjectSummary};
+use dkrt_svc_project::engine::{ProjectEntry, ProjectModule, ProjectSetting, ProjectSummary};
 use dkrt_svc_rt::{ImportCore, Shared};
 
 /// The state bits as of the end of the last tick or scope change: a copy that the owner publishes (`publish`) and `dk_project_status` reads in a masked section. The export
@@ -90,6 +90,26 @@ pub unsafe extern "C" fn dk_project_get(slot: u32, out: *mut u8) -> i32 {
             let summary = &mut *(out as *mut ProjectSummary);
             p.summary(slot, summary)
         })
+        .unwrap_or(dkrt_sdk::E_NOT_FOUND)
+}
+
+/// The most modules of one `dk_project_modules` call.
+const MODULES_PAGE_MAX: u32 = 16;
+
+/// `dk_project_modules` (export of the file): the modules of project `slot`'s list from entry `start` on into `out` (`dk_project_module[max]`): their number, 0 at or past the end.
+/// `DK_E_AGAIN` while the file of another slot is read, `DK_E_NOT_FOUND` (no file, no such slot, no service), `DK_E_RANGE` for a null `out` or a `max` of 0.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_project_modules(slot: u32, start: u32, out: *mut u8, max: u32) -> i32 {
+    if out.is_null() || max == 0 {
+        return dkrt_sdk::E_RANGE;
+    }
+    // SAFETY: the caller's array of `max` modules (the struct has explicit pads; ColdFire aligns its u32 to 2 bytes).
+    let modules = core::slice::from_raw_parts_mut(
+        out as *mut ProjectModule,
+        max.min(MODULES_PAGE_MAX) as usize,
+    );
+    DK_SVC_OWNER
+        .with(|p| p.modules(slot, start, modules))
         .unwrap_or(dkrt_sdk::E_NOT_FOUND)
 }
 

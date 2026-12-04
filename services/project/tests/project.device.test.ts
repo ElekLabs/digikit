@@ -1,3 +1,4 @@
+import { crc32 } from 'node:zlib';
 import { expect, test } from 'vitest';
 import { createModuleClient, type ModuleFileClient, type ServiceClient } from '@digi/module-ui';
 import { createDeviceModuleChannel } from '../../../packages/workbench-core/src/module-ui/device-module-channel.ts';
@@ -335,6 +336,57 @@ cardRigs(
         expect(raw!.found, 'G: slot 1 has a file').toBe(true);
         expect(new TextDecoder().decode(raw!.data.slice(0, 4)), 'G: the file starts with its magic').toBe('DKPJ');
         expect(raw!.data.length, 'G: the first page holds the file up to one page').toBe(Math.min(raw!.total, 768));
+
+        // H: a module list longer than one page. Only the device shows that `dk_project_modules` pages a file's list past the summary's first 8 on the real service: slot 1's file
+        // (not the current project) is replaced by one that lists 12 modules, as a card swap or an upload would, and the fixture's queries read it back across pages.
+        const LISTED = 12;
+        const listPath = slotFile(await projectPaths(usbOf(rt)), SLOT_FIRST)!;
+        await run.usb(rt, async (dk) => {
+          const raw = await readStoreFile(dk, listPath);
+          const old = dkpOf(raw);
+          const body = Buffer.concat(
+            Array.from({ length: LISTED }, (_, i) => {
+              const id = Buffer.from(`t/m${String(i).padStart(2, '0')}`);
+              return Buffer.concat([Buffer.of(id.length), id, word32(i + 1)]);
+            }),
+          );
+          const section = Buffer.concat([Buffer.of(1, body.length >> 8, body.length & 0xff), body]);
+          const file = Buffer.concat([raw.subarray(0, 42), section]);
+          file.writeUInt32BE(file.length, 34);
+          file.writeUInt32BE(old.counter + 1, 30);
+          file.writeUInt32BE(0, 38);
+          file.writeUInt32BE(crc32(file.subarray(42), crc32(file.subarray(0, 38))), 38);
+          await dk.delete(listPath);
+          await dk.put(listPath, file);
+        });
+        const summary = await pollUntil(
+          rt.clock,
+          async () => {
+            const r = await ask((q) => q.get({ slot: SLOT_FIRST }));
+            return r.ok ? r.value : null;
+          },
+          (v) => v !== null && !v.loading && v.moduleTotal === LISTED,
+          { withinMs: WITHIN_MS, message: 'H: the summary of slot 1 counts the 12 listed modules' },
+        );
+        expect(summary!.modules.length, 'H: the summary holds the first page of 8').toBe(8);
+        const seenIds: string[] = summary!.modules.map((m) => m.id);
+        while (seenIds.length < LISTED) {
+          const page = await pollUntil(
+            rt.clock,
+            async () => {
+              const r = await ask((q) => q.getModules({ slot: SLOT_FIRST, start: seenIds.length }));
+              return r.ok ? r.value : null;
+            },
+            (v) => v !== null && !v.loading,
+            { withinMs: WITHIN_MS, message: `H: the modules from ${seenIds.length} are read` },
+          );
+          expect(page!.found, 'H: slot 1 has a file').toBe(true);
+          expect(page!.modules.length, `H: a page from ${seenIds.length} is not empty`).toBeGreaterThan(0);
+          seenIds.push(...page!.modules.map((m) => m.id));
+        }
+        expect(seenIds, 'H: the pages after the first 8 give every listed module in order').toEqual(
+          Array.from({ length: LISTED }, (_, i) => `t/m${String(i).padStart(2, '0')}`),
+        );
 
         await rt.session.expectNoFault('the project service flows');
       },

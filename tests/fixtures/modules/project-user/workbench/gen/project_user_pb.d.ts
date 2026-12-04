@@ -172,6 +172,11 @@ export declare type GetReply = Message<"project_user.GetReply"> & {
    * @generated from field: repeated project_user.Module modules = 7;
    */
   modules: Module[];
+
+  /**
+   * @generated from field: uint32 module_total = 8;
+   */
+  moduleTotal: number;
 };
 
 /**
@@ -179,6 +184,53 @@ export declare type GetReply = Message<"project_user.GetReply"> & {
  * Use `create(GetReplySchema)` to create a new message.
  */
 export declare const GetReplySchema: GenMessage<GetReply>;
+
+/**
+ * @generated from message project_user.GetModulesRequest
+ */
+export declare type GetModulesRequest = Message<"project_user.GetModulesRequest"> & {
+  /**
+   * @generated from field: uint32 slot = 1;
+   */
+  slot: number;
+
+  /**
+   * @generated from field: uint32 start = 2;
+   */
+  start: number;
+};
+
+/**
+ * Describes the message project_user.GetModulesRequest.
+ * Use `create(GetModulesRequestSchema)` to create a new message.
+ */
+export declare const GetModulesRequestSchema: GenMessage<GetModulesRequest>;
+
+/**
+ * @generated from message project_user.GetModulesReply
+ */
+export declare type GetModulesReply = Message<"project_user.GetModulesReply"> & {
+  /**
+   * @generated from field: bool loading = 1;
+   */
+  loading: boolean;
+
+  /**
+   * @generated from field: bool found = 2;
+   */
+  found: boolean;
+
+  /**
+   * @generated from field: repeated project_user.Module modules = 3;
+   */
+  modules: Module[];
+};
+
+/**
+ * Describes the message project_user.GetModulesReply.
+ * Use `create(GetModulesReplySchema)` to create a new message.
+ */
+export declare const GetModulesReplySchema: GenMessage<GetModulesReply>;
 
 /**
  * @generated from message project_user.GetSettingsRequest
@@ -383,6 +435,16 @@ export declare const ProjectUser: GenService<{
     methodKind: "unary";
     input: typeof ReadFileRequestSchema;
     output: typeof ReadFileReplySchema;
+  },
+  /**
+   * The modules of one project from start, 4 at most: Get holds the first 8 and module_total. loading is true while the device reads the project's file: ask again.
+   *
+   * @generated from rpc project_user.ProjectUser.GetModules
+   */
+  getModules: {
+    methodKind: "unary";
+    input: typeof GetModulesRequestSchema;
+    output: typeof GetModulesReplySchema;
   },
 }>;
 

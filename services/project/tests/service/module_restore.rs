@@ -388,3 +388,41 @@ fn a_full_selection_is_told_as_not_kept_after_the_load() {
     assert_eq!(r.f.warnings, [(ModuleWarning::NotKept, b"a/x".to_vec())]);
     assert_eq!(module_events(&r).last().unwrap().1, E_SEL_COUNT);
 }
+
+#[test]
+fn a_file_with_more_modules_than_the_runtime_holds_attempts_every_entry_and_warns_for_those_it_cannot_load(
+) {
+    let ids: Vec<Vec<u8>> = (0..10).map(|i| format!("a/m{i}").into_bytes()).collect();
+    let list: Vec<(&[u8], u32)> = ids.iter().map(|id| (id.as_slice(), 1u32)).collect();
+    let mut r = Rig::new();
+    r.rec(7, b"SONG", 0x77);
+    r.f.store.insert(
+        path(7, b"SONG"),
+        file_with_modules(7, b"SONG", 0x77, 2, &list),
+    );
+    for id in &ids {
+        r.f.card("machine", std::str::from_utf8(id).unwrap());
+    }
+    r.load(7);
+    assert_eq!(
+        r.f.loaded_ids().len(),
+        dkrt_sdk::REC_CEIL,
+        "the runtime's records are full"
+    );
+    assert_eq!(
+        r.f.warnings,
+        [
+            (ModuleWarning::NoFit, ids[8].clone()),
+            (ModuleWarning::NoFit, ids[9].clone())
+        ],
+        "the entries past the runtime's records are told, with the runtime's refusal"
+    );
+    let refused: Vec<_> = module_events(&r)
+        .into_iter()
+        .filter(|e| e.0 == Event::REFUSED)
+        .collect();
+    assert_eq!(
+        refused.iter().map(|e| e.1).collect::<Vec<_>>(),
+        [dkrt_sdk::E_NOMEM; 2]
+    );
+}
