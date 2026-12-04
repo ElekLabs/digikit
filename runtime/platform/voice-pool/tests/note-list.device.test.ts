@@ -7,7 +7,7 @@ import { sendCc, sendMidi } from '@digi/regression/runtime/midi.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-kit.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import type { Rt } from '@digi/regression/runtime/panel-waits.ts';
-import { button } from '@digi/test-support';
+import { button, encoder } from '@digi/test-support';
 import { HZ, RATE, bytes, hzOf, poke, tone, u32, voiceRig } from './rig.ts';
 
 /**
@@ -436,6 +436,48 @@ test(
     await vr.setVoices(rt, 0, 1);
     await vr.setVoices(rt, 1, 1);
     await rt.session.expectNoFault('voices cap');
+  },
+  600_000,
+);
+
+test(
+  'DT2 1.17 note lists: the TRIG page NOTE knob on a held 6-note trig moves NOT1 and keeps all six notes (the relative NOTE edit resized the list to four)',
+  async () => {
+    const rt = await vr.loadSines('note-knob');
+    await vr.setVoices(rt, 0, 8);
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    await rt.ui.tap('TRIG 3', { until: { ms: 30, why: 'a trig on step 2' } });
+    const six = [
+      [48, 100, 20, 0],
+      [0x44, 90, 20, 0],
+      [0x47, 80, 20, 0],
+      [0x4c, 70, 20, 0],
+      [0x50, 60, 20, 0],
+      [0x53, 50, 20, 0],
+    ];
+    await pokeList(rt, 0, 2, six);
+    const kept0 = await u32(rt, vr.sym('vp_nl_kept'));
+    await rt.ui.tap('PAGE TRIG', { until: { ms: 100, why: 'the TRIG page' } });
+    await rt.session.client.inputButton(button('TRIG 3'), true);
+    await rt.ui.wait({ ms: 80, why: 'the trig is held' });
+    // one event at a time: the stock encoder filter swallows the first counts after rest
+    let turns = 0;
+    for (; turns < 150 && (await list(rt, 0, 2))[0]!.note === 48; turns++) {
+      await rt.session.client.inputTurn(encoder('ENC A'), 1);
+      await rt.ui.wait({ ms: 10, why: 'the gap between encoder events' });
+    }
+    await rt.session.client.inputButton(button('TRIG 3'), false);
+    await rt.ui.wait({ ms: 100, why: 'let go' });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    const l = await list(rt, 0, 2);
+    const r = { turns, l, kept: (await u32(rt, vr.sym('vp_nl_kept'))) - kept0 };
+    console.log(`NLKNOB ${JSON.stringify(r)}`);
+    expect(l[0]!.note, `NOT1 moved: ${JSON.stringify(r)}`).toBeGreaterThan(48);
+    expect(l.length, 'six entries').toBe(6);
+    expect(l.slice(1).map((e) => [e.note, e.vel]), 'the other five notes, relative to NOT1, as they were').toEqual(six.slice(1).map((e) => [e[0], e[1]]));
+    expect(r.kept, 'the relative NOTE edit resized the list to four and the guard kept it').toBeGreaterThan(0);
+    await vr.setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('note knob');
   },
   600_000,
 );
