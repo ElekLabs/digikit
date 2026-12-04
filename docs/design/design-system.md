@@ -89,7 +89,7 @@ Order: the param's declared glyph id, then the module overlay, then the default 
 
 ## 5. Parameter glyph record (phase 2)
 
-A new builder call (machines and FX) names a glyph id. patchkit lowers it into a separate record joined to the param (precedent: `dk_desc_param_latched`), so the 80-byte PARAM record is unchanged.
+A module names a parameter's glyph through the service that owns the parameter: `dk_machine_param_set_glyph(dk_param *, const dk_glyph *)` for machine parameters and `dk_fx_param_set_glyph(dk_param *, const dk_glyph *)` for FX ones. Parameter handles are private to the service that issued them, and each SDK import binds to one service. These are real declarations, no macros. patchkit lowers it into a separate record joined to the param (precedent: `dk_desc_param_latched`), so the 80-byte PARAM record is unchanged.
 
 patchkit resolves ids at pack time and embeds the frames, deduplicated through `valueMap`. This bumps the contract.
 
@@ -140,7 +140,7 @@ Param metadata: units and enum labels, paired with states glyphs.
 | 1 | Overlays, C and JSON export, `<Glyph>` component, gallery knob-page mock. Missing glyphs: filter/cutoff, env/amount, wave/select, voice/pick or tone/colour (per review), pitch/ratio, mod/direction, fx/density, media/sample; module icons. |
 | 2 | Param glyph record and packing, units, enum labels. |
 | 3 | Canvas blit; components (stock and digikit); `widgets.h` generated and split; migrations of track-manager and menu. |
-| 4 | One hook on the stock knob-drawing call (finding 189) draws a parameter's digikit glyph when it has one and the stock knob otherwise, for machine and FX pages alike. The hook and the parameter-to-glyph table belong to the UI platform layer (`runtime/platform/ui`); the machines and FX services register their modules' glyphs into it. DT2 and DN2 first, Syntakt after its missing hooks. |
+| 4 | One hook on the stock knob-drawing call (finding 189) draws a parameter's digikit glyph when it has one and the stock knob otherwise, for machine and FX pages alike. The machines service owns the glyph table ((machine or FX type, page, cell) to glyph), the frame choice, the blit and the hook. It already owns the page hooks on DT2/DN2, the only Bitmap/blit code and the machine-type reader, and loads from the card (nothing flashed). The FX service passes its entries to machines through one small named export ("register a glyph for a page cell") on load and removes them on unload; FX depends on machines, not the reverse. A cell with no glyph draws the stock knob unchanged; label, value text and highlight stay stock. If a dedicated page service is needed later, the table and drawing move behind the same builder calls. Why not `runtime/platform/ui`: it is C flashed into the image with no Bitmap/blit code, and a single `dk_param_set_glyph` across services would need a shared handle registry. Order: SDK versioning V3 (per-service loader checks, `docs/plans/sdk-versioning-by-service.md`) lands first; then the row-template call `dk_machine_param_set_glyph(prm, u32)` is renamed `dk_machine_param_set_row` (machines 0.9.0), freeing the name; then the glyph build (DT2/DN2), then the 8 modules' mapping, then Syntakt after its missing hooks. |
 
 ## 10. Open items
 
