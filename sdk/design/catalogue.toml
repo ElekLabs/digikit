@@ -475,6 +475,77 @@ id = "menu/bootscreen"
 group = "menu"
 v1 = false
 
+[[glyph]]
+id = "filter/cutoff"
+group = "filter"
+v1 = false
+note = "low-pass corner slides with the value"
+[[glyph]]
+id = "filter/notch-depth"
+group = "filter"
+v1 = false
+note = "notch dip deepens"
+[[glyph]]
+id = "fx/notch-density"
+group = "fx"
+v1 = false
+note = "row of notches, 1 to 5"
+[[glyph]]
+id = "fx/sweep-dir"
+group = "fx"
+v1 = false
+note = "arrow along a dotted sweep line, bipolar"
+[[glyph]]
+id = "voice/pick"
+group = "voice"
+v1 = false
+note = "pick marker travels along a string"
+[[glyph]]
+id = "tone/softness"
+group = "tone"
+v1 = false
+note = "excitation pulse from spike to hump"
+[[glyph]]
+id = "pitch/bend-amount"
+group = "pitch"
+v1 = false
+note = "unipolar pitch envelope depth"
+[[glyph]]
+id = "tone/ratio"
+group = "tone"
+v1 = false
+note = "modulator rate against the carrier"
+[[glyph]]
+id = "tone/pd-curve"
+group = "tone"
+v1 = false
+note = "saw, pulse, resonant ramp morph"
+[[glyph]]
+id = "wave/saw-pulse"
+group = "wave"
+v1 = false
+note = "saw, triangle, pulse, square morph"
+[[glyph]]
+id = "tone/sub-fold"
+group = "tone"
+v1 = false
+note = "sub level then fold"
+[[glyph]]
+id = "play/start-knob"
+group = "play"
+v1 = false
+note = "sample start marker on a waveform"
+[[glyph]]
+id = "play/end-knob"
+group = "play"
+v1 = false
+note = "sample end marker on a waveform"
+[[glyph]]
+id = "wave/saw-square"
+group = "wave"
+v1 = false
+note = "two-state saw or square"
+
 # fonts: 3x5 digits and letters for label tiles (one states glyph per range)
 [[glyph]]
 id = "fonts/digits"
