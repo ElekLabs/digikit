@@ -647,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn the_packed_file_has_the_keys_table_and_the_needed_runtime() {
+    fn the_packed_file_has_the_keys_table_and_needs_no_runtime() {
         let m = module(MACHINE);
         let obj = dsp_object(&["_foo_render", "_foo_note_on"], &[], &[], 0);
         let s = sections(&m, "test/m", "dn2", Some(&obj)).unwrap();
@@ -661,12 +661,9 @@ mod tests {
             service: None,
         };
         let f = crate::dkm::pack_keys(None, &s.keys, &s.dsp, &o).unwrap();
-        // the bytes of the old contract pairs are reserved zero; the packer links no import here, so the file needs the version of the header table
+        // the bytes of the old contract pairs are reserved zero; the packer links no import here, so the file needs no runtime version
         assert_eq!(&f[0x38..0x40], &[0u8; 8]);
-        assert_eq!(
-            &f[0x30..0x34],
-            &crate::sdkgen::table_runtime().to_be_bytes()
-        );
+        assert_eq!(&f[0x30..0x34], &[0u8; 4]);
         let off = u32::from_be_bytes(f[0x90..0x94].try_into().unwrap()) as usize;
         let size = u32::from_be_bytes(f[0x94..0x98].try_into().unwrap()) as usize;
         // the packer adds the needs of the file: a hard need on the machines service (a file, R12-6) for the machine and page records of KEYS; the rest is the table of `sections`

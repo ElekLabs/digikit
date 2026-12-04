@@ -2968,6 +2968,28 @@ fn the_service_query_is_private_to_its_provider_and_reaches_its_typed_dispatcher
                 Ok(base + (export.b & !dkheader::EXPORT_FLAGS))
             );
             assert_eq!(l.resident_query(name, version + 1), Err(E_CONTRACT));
+            // 1.x: the same MAJOR and a provider at least the need's; another MAJOR refuses
+            assert_eq!(
+                l.resident_query(name, version & !0xffff).map(|_| ()),
+                Ok(())
+            );
+            // 0.x (the provider's row says 0.8.2): the MINOR must equal the need's (a MINOR may break), the PATCH only needs to reach it
+            let real = l.provs[j].provides;
+            l.provs[j].provides = Some((name, 0x000802));
+            for (minimum, ok) in [
+                (0x000802, true),
+                (0x000800, true),
+                (0x000803, false),
+                (0x000900, false),
+                (0x000700, false),
+            ] {
+                assert_eq!(
+                    l.resident_query(name, minimum).is_ok(),
+                    ok,
+                    "need {minimum:#08x} on 0.8.2"
+                );
+            }
+            l.provs[j].provides = real;
             assert_eq!(
                 l.resident_query(name_hash("machines"), version),
                 Err(E_MISSING)
@@ -3602,7 +3624,7 @@ fn the_modules_reply_carries_the_version_and_the_needed_runtime_of_each_loaded_f
                 }
                 at = p;
             }
-            // every packed file needs at least the runtime's `[runtime] table` floor, so two files need the same version unless one links a newer import; the two fixtures
+            // every packed file that links a runtime import needs at least x.y.0 of the runtime's MINOR, so two files need the same version unless one links a newer import; the two fixtures
             // differ in their own version, so a swapped or constant version field shows
             assert_ne!(
                 versions[0], versions[1],
@@ -3643,8 +3665,8 @@ pub(super) unsafe fn swap_module(l: &mut Boot, k: usize, leaf: &str, mut bytes: 
     l.capture(k, &bytes);
 }
 
-/// The `since` of every import that has a service (`[[import]]` of `sdk/sdk.toml`), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
-/// header table (`[runtime] table`, the least a packed module needs), and the two versions that a service-local API and a resident query raise it to.
+/// The `since` of every import the runtime image serves (`[[import]]` of `sdk/sdk.toml` with a service and not `provided`: a service file's imports are needs of that service), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
+/// x.y.0 of the runtime's MINOR (the least a packed module with a runtime fact needs), and the two versions that a service-local API and a resident query raise it to.
 fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
     let text = String::from_utf8(read(
         &repo().join("sdk/sdk.toml"),
@@ -3660,7 +3682,9 @@ fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|i| i.get("service").is_some())
+        .filter(|i| {
+            i.get("service").is_some() && i.get("provided").and_then(|p| p.as_bool()) != Some(true)
+        })
         .map(|i| {
             (
                 i["name"].as_str().unwrap().to_string(),
@@ -3671,14 +3695,14 @@ fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
     let rt = |k: &str| pack(sdk["runtime"][k].as_str().unwrap());
     (
         since,
-        rt("table"),
+        rt("version") & !255,
         [rt("service_registration"), rt("resident_query")],
     )
 }
 
-/// What is wrong with the runtime-need word (header word 0x30, without the trace flag) of the packed module `f`, if anything: it is the newest `since` of the service
-/// imports it links (at least the version of the header table; a module with a service-local API has the registration version, which is above both), and it names the
-/// runtime's own major and minor with a patch the runtime has.
+/// What is wrong with the runtime-need word (header word 0x30, without the trace flag) of the packed module `f`, if anything: 0 when it links no runtime import,
+/// else the newest `since` of the runtime imports it links (at least the version of the header table; a module with a service-local API has the registration
+/// version, which is above both), and it names the runtime's own major and minor with a patch the runtime has.
 fn runtime_word_problem(
     f: &[u8],
     since: &std::collections::BTreeMap<String, u32>,
@@ -3691,14 +3715,14 @@ fn runtime_word_problem(
         .filter_map(|n| since.get(n))
         .copied()
         .max()
-        .unwrap_or(0)
-        .max(table);
+        .unwrap_or(0);
+    let want = if want == 0 { 0 } else { want.max(table) };
     let v = dkrt_sdk::RUNTIME_VERSION;
     if word != want && !(word > want && floors.contains(&word)) {
         Some(std::format!(
             "the word is {word:#x}, the newest since of its imports is {want:#x}"
         ))
-    } else if word >> 8 != v >> 8 || word & 255 > v & 255 {
+    } else if word != 0 && (word >> 8 != v >> 8 || word & 255 > v & 255) {
         Some(std::format!(
             "the word {word:#x} is not a need the runtime {v:#x} meets"
         ))
@@ -3707,8 +3731,8 @@ fn runtime_word_problem(
     }
 }
 
-/// The seam of `patchkit pack` and the runtime's version: every packed module of the fixtures carries the newest `since` of its imports, and it is a version of the runtime's
-/// major and minor, so a drift between patchkit's `sdk/sdk.toml` and the runtime's `RUNTIME_VERSION` fails here and not as E_CONTRACT on a device.
+/// The seam of `patchkit pack` and the runtime's version: every packed module of the fixtures carries the newest `since` of its runtime imports (0 for one that links
+/// none), and it is a version of the runtime's major and minor, so a drift between patchkit's `sdk/sdk.toml` and the runtime's `RUNTIME_VERSION` fails here and not as E_CONTRACT on a device.
 #[test]
 fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_and_minor() {
     let (since, table, floors) = sdk_versions();
@@ -3740,8 +3764,10 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
             );
         }
         // the check fails when the seam drifts: a newer minor, a module that needs more than its imports, one that needs less than the newest of them
-        let mut file = packed(*dev, SINE.leaf, "dkm", SINE.nx);
+        // (a module that links only service imports has the word 0, which no drift can be seen on: `local-ping-user` links a runtime import)
+        let mut file = packed(*dev, LOCAL_PING_USER.leaf, "dkm", LOCAL_PING_USER.nx);
         let word = be(&file, dkheader::H_RUNTIME);
+        assert_ne!(word, 0);
         assert!(dkrt_sdk::RUNTIME_VERSION & 255 != 255);
         for drifted in [word + 0x100, word + 0x7f, word - 0x100] {
             put(&mut file, dkheader::H_RUNTIME, drifted);

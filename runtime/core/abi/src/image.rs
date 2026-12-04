@@ -34,7 +34,10 @@ pub unsafe fn in_file(off: u32, len: u32, size: u32) -> bool {
 
 /// Magic, format, sizes, sha256, runtime version, name, then the field and bounds checks, in that order. `f` points at `size` staged bytes.
 pub unsafe fn head(f: *const u8, size: u32) -> Result<Head, i32> {
-    if size < HEADER || rd32(f) != MAGIC || rd32(f.add(4)) != 1 {
+    if size < HEADER
+        || rd32(f) != MAGIC
+        || rd32(f.add(dkheader::H_FORMAT as usize)) != dkheader::FORMAT
+    {
         return Err(E_FORMAT);
     }
     let hdr = rd32(f.add(dkheader::H_HDRSIZE as usize));
@@ -231,7 +234,7 @@ mod tests {
     fn good() -> Vec<u8> {
         let mut v = vec![0u8; LEN];
         put(&mut v, dkheader::H_MAGIC, MAGIC);
-        put(&mut v, dkheader::H_FORMAT, 1);
+        put(&mut v, dkheader::H_FORMAT, dkheader::FORMAT);
         put(&mut v, dkheader::H_HDRSIZE, HEADER);
         v[dkheader::H_NAME as usize] = b'm';
         put(&mut v, dkheader::H_IMAGE_OFF, IMAGE_OFF as u32);
@@ -283,10 +286,20 @@ mod tests {
         let v = good();
         assert_eq!(run(&v[..100]).unwrap_err(), E_FORMAT);
         refuses(dkheader::H_MAGIC, 0, E_FORMAT);
-        refuses(dkheader::H_FORMAT, 2, E_FORMAT);
+        refuses(dkheader::H_FORMAT, dkheader::FORMAT + 1, E_FORMAT);
         refuses(dkheader::H_HDRSIZE, HEADER + 4, E_FORMAT);
         let mut v = good();
         put(&mut v, dkheader::H_SIZE, LEN as u32 + 1);
+        assert_eq!(run(&v).unwrap_err(), E_FORMAT);
+    }
+
+    /// The format word, not word 0x30, versions the table encoding: a file of another format is refused with `E_FORMAT` even when it needs no runtime (word 0x30 = 0).
+    #[test]
+    fn another_format_is_refused_though_it_needs_no_runtime() {
+        let mut v = good();
+        put(&mut v, dkheader::H_RUNTIME, 0);
+        put(&mut v, dkheader::H_FORMAT, dkheader::FORMAT + 1);
+        seal(&mut v);
         assert_eq!(run(&v).unwrap_err(), E_FORMAT);
     }
 

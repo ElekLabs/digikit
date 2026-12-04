@@ -5,9 +5,9 @@ import { readRuntimeWord, runtimeAccepts } from '../src/module-header.ts';
 
 const word = (a: number, b: number, c: number) => (a << 16) | (b << 8) | c;
 
-test('a module of an older minor says rebuild, with both versions', () => {
+test('a module of an older minor says repack, with both versions', () => {
   expect(contractRefusal({ built: word(0, 13, 5), device: word(0, 14, 1) })).toBe(
-    'built for runtime 0.13.5, device runs 0.14.1: rebuild the module',
+    'built for runtime 0.13.5, device runs 0.14.1: repack with runtime 0.14',
   );
 });
 
@@ -26,7 +26,7 @@ test('the same minor with a higher patch: the module is newer, update the device
 test('a word the runtime accepts names no versions: another cause refused it', () => {
   const why = contractRefusal({ built: word(0, 14, 1), device: word(0, 14, 3) });
   expect(why).toContain('needed service or the module');
-  expect(why).not.toContain('rebuild');
+  expect(why).not.toContain('repack');
   expect(why).not.toContain('update the device');
 });
 

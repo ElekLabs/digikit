@@ -196,7 +196,7 @@ type 0's (finding 30). A machine that clones SAMPLE, like `pluck`, is right alre
 
 1. Store: header, table checksum, the path, the table's file hash of the file (`E_NOT_FOUND`, `E_BAD_STORE`, `E_SHA`, `E_TOO_BIG`).
 2. Magic, format 1, size fields equal the file (`E_FORMAT`); the file's own sha256 (`E_SHA`).
-3. Version (0x30): the runtime version the module needs has the runtime's major and minor and a patch that is not above the runtime's (`E_CONTRACT`: rebuild the module); 0 passes.
+3. Version (0x30): the runtime version the module needs has the runtime's major and minor and a patch that is not above the runtime's (`E_CONTRACT`: repack the module with the device's runtime MINOR); 0 passes. A module that links no runtime import writes 0; a service need is checked at the import step.
 4. Name, alignment, table bounds, reloc kinds and offsets, entry point offsets, header table (`E_CONTRACT` for the 0.7 format, else `E_FORMAT`).
 5. Every import resolves (`E_IMPORT`; the name is kept as the module's need); no module of that name is loaded (`E_LOADED`); a free module record (`E_TABLE_FULL`).
 6. The DSP section, if any (`E_NO_DSP`, `E_DSP_DEVICE`, `E_DSP_FORMAT`, `E_DSP_IMPORT`, `E_DSP_NOSPACE`, `E_DSP_ROWS`, `E_DSP_TYPE`), then the keys against the DSP voice and effect counts (`E_DECL_ID`). Nothing is reserved yet.

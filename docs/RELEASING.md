@@ -81,10 +81,7 @@ One PR carries the version bump, the changelogs and the tags:
 Changelogs land at the repo root (runtime and SDK), in `services/<service>/dks/CHANGELOG.md`, and in each
 shipped module's folder.
 
-## Compatibility follow-up
+## Compatibility
 
-The planned public runtime requirement is `>=0.5.4 <0.6.0`. Declaring ranges and changing module-loading
-enforcement are much-later follow-up work. Current loading still checks SDK contracts, with packed
-runtime version information unchanged; this versioning setup does not implement a new compatibility gate.
-Per-service compatibility (loader compare, packed needs, the bump check) is planned in
+How a module's version needs are checked at load (runtime word, per-service needs, the bump check) is in
 [SDK versioning by service](plans/sdk-versioning-by-service.md).

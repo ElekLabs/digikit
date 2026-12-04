@@ -64,11 +64,11 @@ def test_the_header_has_no_contract_pairs(packed):
         int(a) << 16 | int(b_) << 8 | int(c)
         for a, b_, c in (since[n].split(".") for n in linked)
     )
-    # ... and at least the version that introduced the header table (`[runtime] table`): a module of the 0.7 format needs another minor
+    # ... and at least x.y.0 of the runtime's MINOR: the loader takes only its own MINOR in word 0x30
     a, b_, c = tomllib.loads((ROOT / "sdk/sdk.toml").read_text())["runtime"][
-        "table"
+        "version"
     ].split(".")
-    want = max(want, int(a) << 16 | int(b_) << 8 | int(c))
+    want = max(want, int(a) << 16 | int(b_) << 8)
     assert int.from_bytes(b[0x30:0x34], "big") & 0x7FFFFFFF == want
 
 

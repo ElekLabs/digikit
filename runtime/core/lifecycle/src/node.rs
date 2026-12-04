@@ -23,14 +23,12 @@ impl Api {
 
 /// What a consumer needs: the hash of a service name, the minimum packed version and whether the need is hard. A hard need refuses a bring-up when nothing
 /// meets it; a soft one only orders the consumer after the provider when the graph has one that meets it. A minimum of 0 is any version. The major version of
-/// the provider counts for a need that is *major checked* (the default of [`Need::new`] and [`Need::soft`]); see [`Need::any_major`].
+/// the provider is compared by [`dkrt_abi::version::provider_meets`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Need {
     service: u32,
     min_version: u32,
     soft: bool,
-    /// Not set (the `Default`): a provider of another major version that is not older meets the need. [`dkrt_abi::version::provider_meets`].
-    major_checked: bool,
 }
 
 impl Need {
@@ -40,7 +38,6 @@ impl Need {
             service,
             min_version,
             soft: false,
-            major_checked: true,
         }
     }
 
@@ -50,15 +47,7 @@ impl Need {
             service,
             min_version,
             soft: true,
-            major_checked: true,
         }
-    }
-
-    /// This need is met by a provider of another major version too, when it is not older: the rule of a need whose consumer does not import the service's own
-    /// functions (the minimum of the legacy needs is a runtime version, not the service's).
-    pub const fn any_major(mut self) -> Need {
-        self.major_checked = false;
-        self
     }
 
     pub const fn is_hard(&self) -> bool {
@@ -71,10 +60,6 @@ impl Need {
 
     pub const fn min_version(&self) -> u32 {
         self.min_version
-    }
-
-    pub const fn major_checked(&self) -> bool {
-        self.major_checked
     }
 }
 
@@ -105,7 +90,6 @@ impl Node {
                 service: 0,
                 min_version: 0,
                 soft: false,
-                major_checked: false,
             }; MAX_NEEDS],
             need_count: 0,
             owners: [PackageId(0); MAX_NEEDS],

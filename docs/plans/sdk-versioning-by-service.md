@@ -1,6 +1,6 @@
 # SDK versioning by service
 
-Status: agreed 2026-12-04 (Em); replaces the import-hash draft. Nothing is built. Marks: **[D]** read in this tree (reference given), **[O]** open or a guess.
+Status: agreed 2026-12-04 (Em); replaces the import-hash draft. The loader, packer, `since` remap and runtime MINOR 0.17.0 (section 5 items 3 to 7, section 6) are built; the bump check and baselines were built before. Marks: **[D]** read in this tree (reference given), **[O]** open or a guess.
 
 A breaking change in one service should refuse only the modules that use that service. This plan gives each service a semantic version with manual bumps, Cargo-style in 0.x (0.MINOR breaks, PATCH adds). The runtime version keeps only what the runtime itself serves. No import hashing.
 

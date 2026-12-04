@@ -198,15 +198,28 @@ fn module_record(image: &[u8], relocs: &[(u32, u32)], at: u32) -> Result<[Option
     Ok(v)
 }
 
-/// The runtime version a module needs: the newest `since` of the service imports it links, packed major << 16 | minor << 8 | patch (0 when it links none).
+/// The runtime version a module needs: the newest `since` of the runtime-served imports it links, packed major << 16 | minor << 8 | patch (0 when it links none).
+/// An import a service file provides is on its service's version scale and is a need of that service (`needs_of_imports`), not of the runtime.
 pub fn needed_runtime<'a>(imports: impl IntoIterator<Item = &'a str>) -> u32 {
     let table = crate::sdkgen::import_infos();
     imports
         .into_iter()
         .filter_map(|n| table.get(n))
+        .filter(|i| !i.provided)
         .map(|i| i.since)
         .max()
         .unwrap_or(0)
+}
+
+/// The word at [`H_RUNTIME`] for the runtime facts of a module (`facts`: the newest `since` of its runtime imports and the registration and declared floors): 0 when it
+/// has none, so any runtime of the same format loads it. Otherwise at least the first version of the runtime's current MINOR (`sdkgen::minor_runtime`): the runtime loads a
+/// module of its own MINOR only.
+fn runtime_need(facts: u32) -> u32 {
+    if facts == 0 {
+        0
+    } else {
+        facts.max(crate::sdkgen::minor_runtime())
+    }
 }
 
 /// The `NEEDS` of a module that links `imports`: one per service its imports name, the newest `since` among them, hard unless each of them has a
@@ -1139,13 +1152,12 @@ fn pack_inner(
         } else {
             ROLE_MODULE
         },
-        // the runtime version the module needs: the newest `since` of its service imports, at least the version that introduced the header table,
-        // and the trace flag
-        runtime_word: needed_runtime(imports.iter().copied())
-            .max(crate::sdkgen::table_runtime())
-            .max(registration_floor)
-            .max(declared.runtime_floor)
-            | if o.trace { FLAG_TRACE } else { 0 },
+        // the runtime version the module needs, and the trace flag
+        runtime_word: runtime_need(
+            needed_runtime(imports.iter().copied())
+                .max(registration_floor)
+                .max(declared.runtime_floor),
+        ) | if o.trace { FLAG_TRACE } else { 0 },
         svc_abi,
         image: &image,
         bss: linked.bss_size as u32,
@@ -2011,8 +2023,8 @@ pub(crate) mod tests {
         let f = pack(&object(), &opts()).unwrap();
         assert_eq!(&f[H_ROLE..H_ROLE + 4], &[0u8; 4]);
         assert_eq!(&f[H_SVC_ABI..H_SVC_ABI + 4], &[0u8; 4]);
-        // no import is linked: the file needs the version that introduced the header table
-        assert_eq!(get(&f, H_RUNTIME), crate::sdkgen::table_runtime());
+        // no import is linked: the file needs no runtime version, any runtime of the same format loads it
+        assert_eq!(get(&f, H_RUNTIME), 0);
         let f = pack_keys(Some(&object()), &[], &[0u8; 16], &opts()).unwrap();
         assert_eq!(&f[H_ROLE..H_ROLE + 8], &[0u8; 8]);
         let traced = Options {
@@ -2020,14 +2032,8 @@ pub(crate) mod tests {
             ..opts()
         };
         let f = pack(&object(), &traced).unwrap();
-        assert_eq!(
-            get(&f, H_RUNTIME),
-            FLAG_TRACE | crate::sdkgen::table_runtime()
-        );
-        assert_eq!(
-            Dkm::parse(&f).unwrap().runtime_min,
-            crate::sdkgen::table_runtime()
-        );
+        assert_eq!(get(&f, H_RUNTIME), FLAG_TRACE);
+        assert_eq!(Dkm::parse(&f).unwrap().runtime_min, 0);
         assert!(Dkm::parse(&f).unwrap().trace);
         // the header table is validated; any other bytes are refused
         assert!(pack_keys(None, &[1, 2, 3], &[], &opts()).is_err());
@@ -2268,31 +2274,45 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_module_needs_the_newest_since_of_its_imports() {
+    fn a_module_needs_the_newest_since_of_its_runtime_imports() {
         let runtime = runtime_version();
         // the compiler helpers and no import need no version
         assert_eq!(needed_runtime(["memcpy", "__muldi3"]), 0);
         assert_eq!(needed_runtime([]), 0);
-        // a service import: its own `since`, never above the runtime's
+        // a runtime import: its own `since`, never above the runtime's
         let table = crate::sdkgen::import_infos();
         assert_eq!(table["dk_settings_open"].since, 0x000700);
+        assert!(!table["dk_settings_open"].provided);
         assert_eq!(needed_runtime(["dk_settings_open", "memcpy"]), 0x000700);
-        assert!(table.values().all(|i| i.since <= runtime));
-        // a packed module declares it
+        // an import of a service file is a need of its service, not of the runtime: it does not count
+        assert!(table["dk_machine_add"].provided);
+        assert_eq!(needed_runtime(["dk_machine_add"]), 0);
+        assert_eq!(
+            needed_runtime(["dk_machine_add", "dk_settings_open"]),
+            0x000700
+        );
+        assert!(
+            table
+                .values()
+                .filter(|i| !i.provided)
+                .all(|i| i.since <= runtime)
+        );
+        // a packed module that links a runtime import declares at least the version of the header table
         let mut o = entry_object(&[0, 8]);
         o.symbols.push(sym("dk_settings_open", None, 0));
         o.relocs
             .push(rel(".text", 0, "cf.32", "dk_settings_open", 0));
         o.stamp_isa();
         let f = pack(&o, &opts()).unwrap();
-        // the newest `since` of its imports, and at least the version that introduced the header table
-        assert_eq!(get(&f, H_RUNTIME), crate::sdkgen::table_runtime());
+        assert_eq!(get(&f, H_RUNTIME), crate::sdkgen::minor_runtime());
         assert_eq!(Dkm::parse(&f).unwrap().imports, vec!["dk_settings_open"]);
-        // a module that links nothing of the SDK needs the header table's version
-        assert_eq!(
-            get(&pack(&object(), &opts()).unwrap(), H_RUNTIME),
-            crate::sdkgen::table_runtime()
-        );
+        // one that links only a service import, or nothing of the SDK, needs no runtime version
+        let mut o = entry_object(&[0, 8]);
+        o.symbols.push(sym("dk_machine_add", None, 0));
+        o.relocs.push(rel(".text", 0, "cf.32", "dk_machine_add", 0));
+        o.stamp_isa();
+        assert_eq!(get(&pack(&o, &opts()).unwrap(), H_RUNTIME), 0);
+        assert_eq!(get(&pack(&object(), &opts()).unwrap(), H_RUNTIME), 0);
     }
 
     #[test]

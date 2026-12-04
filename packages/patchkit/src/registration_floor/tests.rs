@@ -1,5 +1,5 @@
 use super::*;
-use crate::sdkgen::table_runtime;
+use crate::sdkgen::minor_runtime;
 
 #[test]
 fn a_file_with_none_of_the_features_declares_no_floor() {
@@ -7,13 +7,13 @@ fn a_file_with_none_of_the_features_declares_no_floor() {
 }
 
 #[test]
-fn the_processor_part_floor_is_at_least_the_tables_and_above_service_registration() {
+fn the_processor_part_floor_is_at_least_the_minors_and_above_service_registration() {
     let processor = RegistrationFloor {
         processor_part: true,
         ..Default::default()
     };
-    // sdk.toml: processor_part equals `table` until a PATCH adds a part; it never falls below it
-    assert!(processor.runtime() >= table_runtime());
+    // sdk.toml: processor_part is on the current MINOR and rises above its first version only with a PATCH that adds a part
+    assert!(processor.runtime() >= minor_runtime());
     let both = RegistrationFloor {
         registers_service: true,
         processor_part: true,
