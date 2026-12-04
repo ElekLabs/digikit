@@ -92,6 +92,9 @@ pub struct Mem {
     code_spans: Vec<(u32, u32)>,
     pub code_gen: u64,
     pub dec_gen: u64,
+    /// The exact words the decode watch covers: per page, one bit per 2-byte unit that `watch_sw` marked (the page itself,
+    /// and its short-word alias form). A store on a bit-1 page bumps `dec_gen` only when it overlaps a marked unit.
+    dec_bits: Box<[Option<Box<[u64; DEC_WORDS]>>; NPAGES]>,
     /// Changes whenever a host pointer into a page or the present/dirty
     /// state of a byte could have been invalidated: a page is allocated or
     /// dropped, `eff` is recomputed, bits are cleared (`reset`, `restore`).
@@ -103,6 +106,9 @@ pub struct Mem {
 
 /// Start values of `Mem::layout_gen`, 2^40 apart.
 static NEXT_LAYOUT_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1 << 40);
+
+/// u64 words of a page's decode bitmap (one bit per 2 bytes).
+const DEC_WORDS: usize = PAGE_SIZE / 2 / 64;
 
 const WATCH_CODE: u8 = 1;
 const WATCH_DECODE: u8 = 2;
@@ -147,6 +153,14 @@ impl Mem {
             code_spans: Vec::new(),
             code_gen: 0,
             dec_gen: 0,
+            dec_bits: {
+                let mut v = Vec::with_capacity(NPAGES);
+                v.resize_with(NPAGES, || None);
+                match v.into_boxed_slice().try_into() {
+                    Ok(b) => b,
+                    Err(_) => unreachable!("NPAGES entries"),
+                }
+            },
             layout_gen: NEXT_LAYOUT_GEN.fetch_add(1 << 40, std::sync::atomic::Ordering::Relaxed),
         }
     }
@@ -258,21 +272,59 @@ impl Mem {
         }
     }
 
-    /// Watch the bytes `read_sw(pc)` reads: any write there bumps `dec_gen`.
+    /// Mark the 2-byte unit at byte address A (and its short-word alias form) as decoded code.
+    fn mark_dec(&mut self, a: u32) {
+        const ALIAS: u32 = (ALIAS_PAGES as u32) << PAGE_BITS;
+        for b in [Some(a), (a >= ALIAS).then(|| a - ALIAS)]
+            .into_iter()
+            .flatten()
+        {
+            let page = self.dec_bits[(b >> PAGE_BITS) as usize]
+                .get_or_insert_with(|| Box::new([0u64; DEC_WORDS]));
+            let u = ((b as usize) & (PAGE_SIZE - 1)) >> 1;
+            page[u >> 6] |= 1 << (u & 63);
+        }
+    }
+
+    /// Does a store of LEN bytes at A overlap a unit `watch_sw` marked?
+    fn dec_hit(&self, a: u32, len: u32) -> bool {
+        let end = a as u64 + len.max(1) as u64;
+        let mut x = a as u64 & !1;
+        while x < end {
+            if x >> 32 != 0 {
+                return false;
+            }
+            let Some(bits) = self.dec_bits[(x >> PAGE_BITS) as usize].as_deref() else {
+                x = (x | (PAGE_SIZE as u64 - 1)) + 1;
+                continue;
+            };
+            let u = ((x as usize) & (PAGE_SIZE - 1)) >> 1;
+            if bits[u >> 6] >> (u & 63) & 1 != 0 {
+                return true;
+            }
+            x += 2;
+        }
+        false
+    }
+
+    /// Watch the bytes `read_sw(pc)` reads: a write that overlaps them bumps `dec_gen`.
     pub fn watch_sw(&mut self, pc: u32) {
         if pc >= (1 << 24) {
             return;
         }
         let a = 0x2800_0000 + pc * 2;
+        self.mark_dec(a);
         self.watch_page((a >> PAGE_BITS) as usize, WATCH_DECODE);
         self.watch_page(((a + 1) >> PAGE_BITS) as usize, WATCH_DECODE);
         if (0xb80000..0xc00000).contains(&pc) {
             let b = 0x2000_0000 + (pc - 0xb80000) * 2;
+            self.mark_dec(b);
             self.watch_page((b >> PAGE_BITS) as usize, WATCH_DECODE);
             self.watch_page(((b + 1) >> PAGE_BITS) as usize, WATCH_DECODE);
             // code the DSP wrote at run time into L2 that no boot block loaded (the digikit runtime's DSP area) lives on the
             // alias page of that byte address (`canonical_of`: the address plus the short-word alias base)
             let c = 0x4800_0000 + (pc - 0xb80000) * 2;
+            self.mark_dec(c);
             self.watch_page((c >> PAGE_BITS) as usize, WATCH_DECODE);
             self.watch_page(((c + 1) >> PAGE_BITS) as usize, WATCH_DECODE);
         }
@@ -289,7 +341,7 @@ impl Mem {
     }
 
     /// The store is on a watched page: only the spans themselves count for
-    /// the code watch (`code_spans`), the decode watch stays per page.
+    /// the code watch (`code_spans`), the decode watch only the marked words (`dec_bits`).
     #[inline(never)]
     fn note_watched_n(&mut self, w: u8, a: u32, len: u32) {
         if w & WATCH_CODE != 0 {
@@ -299,15 +351,27 @@ impl Mem {
                 self.code_gen += 1;
             }
         }
-        self.dec_gen += ((w & WATCH_DECODE) >> 1) as u64;
+        if w & WATCH_DECODE != 0 && self.dec_hit(a, len) {
+            self.dec_gen += 1;
+        }
     }
 
+    /// A write window [A, A+LEN) on a watched page: the same rules as a store of that extent.
     #[inline(always)]
-    fn note_write(&mut self, a: u32) {
+    fn note_write(&mut self, a: u32, len: u32) {
         let w = self.watch[(a >> PAGE_BITS) as usize];
         if w != 0 {
             self.code_gen += (w & WATCH_CODE) as u64;
-            self.dec_gen += ((w & WATCH_DECODE) >> 1) as u64;
+            if w & WATCH_DECODE != 0 {
+                self.note_window_decode(a, len);
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn note_window_decode(&mut self, a: u32, len: u32) {
+        if self.dec_hit(a, len) {
+            self.dec_gen += 1;
         }
     }
 
@@ -547,7 +611,7 @@ impl Mem {
             return None;
         }
         if write {
-            self.note_write(a);
+            self.note_write(a, len);
         }
         // SAFETY: off + len is inside the page.
         Some(unsafe { (&mut *p).data.as_mut_ptr().add(off) })
@@ -556,8 +620,8 @@ impl Mem {
     /// What `window` does for a write window whose pointer is already
     /// resolved (valid while `layout_gen` is unchanged): the code-watch bump.
     #[inline(always)]
-    pub fn note_window_write(&mut self, a: u32) {
-        self.note_write(a);
+    pub fn note_window_write(&mut self, a: u32, len: u32) {
+        self.note_write(a, len);
     }
 
     /// Add loader-image bytes at byte address A (building the image).
@@ -1049,6 +1113,77 @@ mod code_watch_tests {
         m.unwatch_code();
         m.write_byte(lo, 1);
         assert_eq!(cg(&m), g, "unwatched");
+    }
+}
+
+#[cfg(test)]
+mod decode_watch_tests {
+    use super::*;
+
+    /// A store on a decode-watched page bumps `dec_gen` only when it overlaps a word `watch_sw` marked: not an
+    /// unrelated store on the same 64 KiB page, yes a store into the word (any width, either byte, straddling),
+    /// through the alias page, and a write window that covers it.
+    #[test]
+    fn dec_gen_bumps_only_for_decoded_words() {
+        let dg = |m: &Mem| m.dec_gen;
+        let mut m = Mem::new();
+        let pc = 0x1000u32; // short-word address 0x2800_2000, its low form 0x2000
+        let a = 0x2800_0000 + pc * 2;
+        m.watch_sw(pc);
+        let g = dg(&m);
+        for x in [a - 4, a + 2, a + 0x100, a - 0x1000] {
+            m.write_byte(x, 1);
+            m.write_dirty(x, 2, 0x1122);
+            m.fast_write(x, 4, 7);
+            m.fast_write_word(x, 7);
+        }
+        assert_eq!(dg(&m), g, "stores beside the decoded word do not bump");
+        let mut n = 0;
+        for (x, w) in [
+            (a, 1u32),
+            (a + 1, 1),
+            (a, 2),
+            (a - 2, 4),
+            (a - 1, 4),
+            (a + 1, 2),
+        ] {
+            m.write_dirty(x, w, 0x0102_0304);
+            n += 1;
+            assert_eq!(dg(&m), g + n, "store of {w} at {x:#x} bumps once");
+        }
+        m.fast_write(a, 2, 5);
+        assert!(dg(&m) > g + n, "fast store into the word bumps");
+        // The alias page of the word (its low form).
+        let g = dg(&m);
+        m.write_byte(a - 0x2800_0000 + 0x10, 1);
+        assert_eq!(dg(&m), g, "a neighbour on the alias page");
+        m.write_byte(a - 0x2800_0000, 1);
+        assert_eq!(dg(&m), g + 1, "the word through the alias page");
+        // L2 forms: the word, and the runtime area page.
+        let pc2 = 0xb80000 + 0x800;
+        m.watch_sw(pc2);
+        let g = dg(&m);
+        m.write_byte(0x2000_1000 + 4, 1);
+        m.write_byte(0x4800_1000 + 4, 1);
+        assert_eq!(dg(&m), g);
+        m.write_byte(0x2000_1000, 1);
+        m.write_byte(0x4800_1000 + 1, 1);
+        assert_eq!(dg(&m), g + 2);
+        // Window writes count by their extent.
+        let base = 0x2000_3000u32;
+        m.watch_sw(0xb80000 + (base - 0x2000_0000) / 2 + 8); // marks base + 16
+        (0..32).for_each(|k| {
+            m.write_byte(base + k, 1);
+        }); // a window needs overlay bytes
+        let g = dg(&m);
+        assert!(m.window(base, 16, false, true).is_some());
+        assert_eq!(dg(&m), g, "window ends before the word");
+        assert!(m.window(base, 18, false, true).is_some());
+        assert_eq!(dg(&m), g + 1, "window reaches the word");
+        m.note_window_write(base + 16, 2);
+        assert_eq!(dg(&m), g + 2, "a resolved window hit bumps");
+        m.note_window_write(base + 18, 64);
+        assert_eq!(dg(&m), g + 2);
     }
 }
 

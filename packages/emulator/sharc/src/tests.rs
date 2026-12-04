@@ -1309,14 +1309,27 @@ fn fast_region_follows_code_changes() {
         }
         assert_eq!(plain.s.pc_sw, 0);
         same_state(&plain, &fast, "after the fast store");
-        // A change in an instruction the region never reads leaves it valid.
+        // A store the region never reads (the program at PC 3 was decoded earlier) leaves it valid.
         let calls = fast.fast.as_ref().unwrap().fast_stats().unwrap().runs;
+        // The decode watch is exact: the store on the same page moves no generation, so the region is not re-verified.
+        let dg = fast.s.mem.dec_gen;
         for e in [&mut plain, &mut fast] {
-            e.s.mem.write_byte(SPIN_ALIAS + 6 + 4, 1);
+            e.s.mem.write_byte(SPIN_ALIAS + 0x100, 1);
             assert_eq!(e.step(100), 100, "{:?}", e.halt);
         }
         same_state(&plain, &fast, "after an unrelated store");
         assert!(fast.fast.as_ref().unwrap().fast_stats().unwrap().runs > calls);
+        assert_eq!(
+            fast.s.mem.dec_gen, dg,
+            "models {models}: a store beside the decoded words does not bump"
+        );
+        // A store into a decoded word bumps it (the patch cases above run the changed code).
+        fast.s.mem.write_byte(SPIN_ALIAS + 4, 1);
+        assert!(
+            fast.s.mem.dec_gen > dg,
+            "models {models}: a store into a decoded word bumps"
+        );
+        fast.s.mem.write_byte(SPIN_ALIAS + 4, 0);
     }
 }
 
