@@ -725,11 +725,7 @@ impl FastEngine {
             force_cfg: std::env::var("SHARC_FAST_SHAPE").is_ok_and(|v| v == "cfg"),
             auto: None,
             clusters: Vec::new(),
-            cov: {
-                let on = std::env::var_os("SHARC_FAST_COV").is_some();
-                glue::set_cov(on);
-                on
-            },
+            cov: std::env::var_os("SHARC_FAST_COV").is_some(),
             cov_last: None,
             tl: std::env::var_os("SHARC_FAST_TL").map(|_| Tl {
                 t0: clock::Instant::now(),
@@ -1416,38 +1412,7 @@ impl Drop for FastEngine {
         }
         if self.cov {
             for r in self.tier_report().roots {
-                let exits: Vec<String> = r
-                    .exits
-                    .iter()
-                    .map(|e| {
-                        format!(
-                            "{:#x}:{}:{}:{}:{}",
-                            e.pc, e.kind, e.count, e.insns, e.gap_insns
-                        )
-                    })
-                    .collect();
-                let why: Vec<String> = r
-                    .decline_reasons
-                    .iter()
-                    .map(|(w, n)| format!("{n}x {w}"))
-                    .collect();
-                let mut declined = [0u64; 5];
-                for d in &r.declined {
-                    if let Some(i) = tier_report::DECLINE_KINDS.iter().position(|k| *k == d.kind) {
-                        declined[i] = d.count;
-                    }
-                }
-                eprintln!(
-                    "cov run root={:#x} built={} refused={} calls={} insns={} declined={:?} exits={} declwhy={}",
-                    r.pc,
-                    (r.state == tier_report::RootState::Built) as u8,
-                    matches!(r.state, tier_report::RootState::Refused(_)) as u8,
-                    r.calls,
-                    r.insns,
-                    declined,
-                    exits.join(";"),
-                    why.join(";")
-                );
+                eprintln!("{}", tier_report::cov_run_line(&r));
             }
         }
     }
@@ -1461,6 +1426,7 @@ impl FastEngine {
         chained: bool,
         aot: Option<&dyn Fn(u32) -> bool>,
     ) -> Option<u32> {
+        glue::set_cov(self.cov);
         if let Some(tl) = &mut self.tl
             && s.icount >= tl.next_tick
         {

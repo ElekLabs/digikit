@@ -60,6 +60,32 @@ pub struct TierReport {
     pub roots: Vec<RootReport>,
 }
 
+/// The `cov run` log line of a root, from its report.
+pub fn cov_run_line(r: &RootReport) -> String {
+    let exits: Vec<String> = r
+        .exits
+        .iter()
+        .map(|e| format!("{:#x}:{}:{}:{}:{}", e.pc, e.kind, e.count, e.insns, e.gap_insns))
+        .collect();
+    let why: Vec<String> = r.decline_reasons.iter().map(|(w, n)| format!("{n}x {w}")).collect();
+    let mut declined = [0u64; DECLINE_KINDS.len()];
+    for d in &r.declined {
+        if let Some(i) = DECLINE_KINDS.iter().position(|k| *k == d.kind) {
+            declined[i] = d.count;
+        }
+    }
+    format!(
+        "cov run root={:#x} built={} refused={} calls={} insns={} declined={declined:?} exits={} declwhy={}",
+        r.pc,
+        (r.state == RootState::Built) as u8,
+        matches!(r.state, RootState::Refused(_)) as u8,
+        r.calls,
+        r.insns,
+        exits.join(";"),
+        why.join(";")
+    )
+}
+
 impl FastEngine {
     /// The state and counters of every root. Declines, reasons and exits are counted only while the coverage
     /// switch is on ([`FastEngine::set_cov`]); `calls`, `insns` and the state are always kept.
@@ -109,7 +135,6 @@ impl FastEngine {
     /// Keep the decline and exit counters (what `SHARC_FAST_COV` turns on at construction, plus its log lines at exit).
     pub fn set_cov(&mut self, on: bool) {
         self.cov = on;
-        super::glue::set_cov(on);
     }
 }
 

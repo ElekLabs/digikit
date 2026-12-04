@@ -144,36 +144,27 @@ pub struct Dsp {
     pub overruns: u64,
 }
 
-/// A value of an annotation field: a number or a string.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-#[serde(untagged)]
-pub enum Field {
-    Num(f64),
-    Str(String),
-}
-
-/// A structured row a producer attaches to an address, in a series of its own (`emu.sharc.tier`, ...). Several rows may share a series and
-/// an address. A reader that does not know the series ignores it; a producer that has nothing to say emits none.
+/// A structured row a producer attaches to an address, in a series of its own. Several rows may share a series and an address. A reader
+/// that does not know the series ignores it; a producer that has nothing to say emits none. A field value is any JSON value: whole counts
+/// stay exact integers, and a type this reader does not use passes through unread.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Annotation {
     pub cpu: Cpu,
     pub series: String,
     pub addr: u64,
-    pub fields: BTreeMap<String, Field>,
+    pub fields: BTreeMap<String, serde_json::Value>,
 }
 
 impl Annotation {
+    /// A whole non-negative number.
+    pub fn uint(&self, key: &str) -> Option<u64> {
+        self.fields.get(key)?.as_u64()
+    }
     pub fn num(&self, key: &str) -> Option<f64> {
-        match self.fields.get(key) {
-            Some(Field::Num(n)) => Some(*n),
-            _ => None,
-        }
+        self.fields.get(key)?.as_f64()
     }
     pub fn str(&self, key: &str) -> Option<&str> {
-        match self.fields.get(key) {
-            Some(Field::Str(s)) => Some(s),
-            _ => None,
-        }
+        self.fields.get(key)?.as_str()
     }
 }
 
@@ -212,9 +203,37 @@ pub struct Profile {
 
 impl Profile {
     pub fn parse(text: &str) -> Result<Profile, String> {
-        let p: Profile = serde_json::from_str(text).map_err(|e| format!("profile: {e}"))?;
+        let mut v: serde_json::Value =
+            serde_json::from_str(text).map_err(|e| format!("profile: {e}"))?;
+        let rows = v.as_object_mut().and_then(|o| o.remove("annotations"));
+        let mut p: Profile = serde_json::from_value(v).map_err(|e| format!("profile: {e}"))?;
+        p.take_annotations(rows);
         p.check()?;
         Ok(p)
+    }
+
+    /// Keep the rows that parse; a malformed row never fails the profile, it is counted as a loss.
+    fn take_annotations(&mut self, rows: Option<serde_json::Value>) {
+        let mut dropped = 0u64;
+        match rows {
+            None | Some(serde_json::Value::Null) => {}
+            Some(serde_json::Value::Array(rows)) => {
+                for r in rows {
+                    match serde_json::from_value::<Annotation>(r) {
+                        Ok(a) if !a.series.is_empty() => self.annotations.push(a),
+                        _ => dropped += 1,
+                    }
+                }
+            }
+            Some(_) => dropped = 1,
+        }
+        if dropped > 0 {
+            self.loss.push(Loss {
+                series: "annotations".into(),
+                reason: "malformed annotation rows skipped".into(),
+                dropped: Some(dropped),
+            });
+        }
     }
 
     pub fn check(&self) -> Result<(), String> {
@@ -289,11 +308,6 @@ impl Profile {
                 ));
             }
         }
-        for a in &self.annotations {
-            if a.series.is_empty() {
-                return Err("profile: an annotation has no series".into());
-            }
-        }
         Ok(())
     }
 
@@ -339,15 +353,41 @@ mod tests {
             series: "x.y".into(),
             addr: 7,
             fields: [
-                ("n".to_string(), Field::Num(3.0)),
-                ("s".to_string(), Field::Str("built".into())),
+                ("n".to_string(), serde_json::json!(u64::MAX)),
+                ("s".to_string(), serde_json::json!("built")),
             ]
             .into(),
         });
         let back = Profile::parse(&p.to_json()).unwrap();
         assert_eq!(back, p);
-        assert_eq!(back.annotations[0].num("n"), Some(3.0));
+        assert_eq!(back.annotations[0].uint("n"), Some(u64::MAX));
         assert_eq!(back.annotations[0].str("s"), Some("built"));
+    }
+
+    /// Odd field types and rows of a shape this reader does not know never fail the profile; the known parts are unchanged.
+    #[test]
+    fn unknown_annotations_do_not_fail_the_profile() {
+        let plain = Profile::parse(OLD).unwrap();
+        let mut v: serde_json::Value = serde_json::from_str(OLD).unwrap();
+        v["annotations"] = serde_json::json!([
+            {"cpu": "sharc", "series": "a.b", "addr": 1,
+             "fields": {"flag": true, "none": null, "list": [1, 2], "obj": {"k": 1}, "n": 2.5}},
+            {"cpu": "sharc", "series": "a.b", "addr": "not an address", "fields": {}},
+            {"series": "no cpu"},
+            7
+        ]);
+        let p = Profile::parse(&v.to_string()).unwrap();
+        assert_eq!(p.annotations.len(), 1);
+        assert_eq!(p.annotations[0].fields["flag"], serde_json::json!(true));
+        assert_eq!(p.loss.last().unwrap().dropped, Some(3));
+        let mut rest = p.clone();
+        rest.annotations.clear();
+        rest.loss.pop();
+        assert_eq!(rest, plain);
+        v["annotations"] = serde_json::json!("nonsense");
+        let p = Profile::parse(&v.to_string()).unwrap();
+        assert!(p.annotations.is_empty());
+        assert_eq!(p.loss.last().unwrap().dropped, Some(1));
     }
 
     #[test]
