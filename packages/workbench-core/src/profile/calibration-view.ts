@@ -17,7 +17,7 @@ export interface CalProfileDoc {
   schema?: string;
   run?: { id?: string; case_id?: string; target?: string; dispatch?: DispatchRow[] };
   dsp?: { unit?: string; blocks?: number; max_stock_block_delta?: number };
-  dsp_rows?: { row: number; kind?: string; calls: number; max_call: number; max_block: number }[];
+  dsp_rows?: { row: number; kind?: string; calls: number; sum_cycles?: number; max_call: number; max_block: number }[];
 }
 
 /** The side of a capture: the emulator counts instructions (`dsp.unit` `insn`), a device cycles. */

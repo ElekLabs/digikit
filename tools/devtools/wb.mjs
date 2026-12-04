@@ -87,7 +87,7 @@ const targetRoot = existsSync(path.join(root, '.git', 'HEAD'))
   ? path.join(root, 'out/native/target')
   : path.join(root, 'dist/native-target');
 const usage =
-  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [FOLDER] | samples put FILE... [--folder F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm FOLDER... | store ls [PREFIX] | store put LOCAL REMOTE | store rm REMOTE | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware]';
+  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [FOLDER] | samples put FILE... [--folder F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm FOLDER... | store ls [PREFIX] | store put LOCAL REMOTE | store rm REMOTE | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
 
 // options anywhere on the line; the rest are the command words
 const args = process.argv.slice(2);
@@ -183,6 +183,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--progress') opts.progress = true;
   else if (a === '--project-flow') opts['project-flow'] = true;
   else if (a === '--allow-unidentified-firmware') opts['allow-unidentified-firmware'] = true;
+  else if (a === '--emu-window') opts['emu-window'] = true;
   else if (a === '--start' || a === '--stop' || a === '--reset') opts.op = a.slice(2);
   else if (a.startsWith('--')) fail(`unknown option ${a}\n${usage}`);
   else words.push(a);

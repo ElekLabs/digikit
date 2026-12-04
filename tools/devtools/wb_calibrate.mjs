@@ -2,10 +2,11 @@
 // The profile, its step files and the runner are the shared code of packages/workbench-core/src/calibration; this file only connects the pieces a command line has:
 // the session and the MIDI port of wb.mjs, the transfer code path of `wb transfer install`, and the files.
 //
-//     wb [--port SUB | --emu [--run-dir DIR]] profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware]
+//     wb [--port SUB | --emu [--run-dir DIR]] profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]
 //
 // NAME is a file of devices/calibration/profiles/. The captures go to --out, by default out/runs/calibration/<time>-<profile>-<target>/, as <case>-<n>.profile.json
-// with a run.json that lists them. Exit 1 when a case was skipped (the target lacks something it needs) or the run failed. Use: docs/INSTRUMENTATION.md "Calibration runs".
+// with a run.json that lists them (--emu-window, emulator only: also <case>-<n>.emu.window.json per capture, `dk.emuwindow/1`: the `sharc.profile` counts
+// and the load table of the capture window; the input of `mise run module:cost`). Exit 1 when a case was skipped (the target lacks something it needs) or the run failed. Use: docs/INSTRUMENTATION.md "Calibration runs".
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { parse as parseToml } from 'smol-toml';
@@ -30,9 +31,13 @@ import { runCalibration } from '../../packages/workbench-core/src/calibration/ru
 import { sessionSetup, untilBootStable } from '../../packages/workbench-core/src/calibration/rigsetup.ts';
 import { sessionStatsSource } from '../../packages/workbench-core/src/calibration/stats.ts';
 import { parseStepFile } from '../../packages/workbench-core/src/calibration/steps.ts';
+import { createLogNames } from '../../packages/dk-session/src/log-names.ts';
+import { emuWindowStats } from '../../packages/workbench-core/src/profile/emu-window.ts';
+import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
 import { libraryModule, restartDevice } from '../../packages/workbench-core/src/modules/dktransfer.ts';
 import { runId } from '../../packages/workbench-core/src/profile/profile-artifact.ts';
 import { transferCommand } from './wb_transfer.mjs';
+import { loadProf } from './wb_prof.mjs';
 
 const dirOf = (root) => path.join(root, 'devices/calibration');
 
@@ -142,10 +147,12 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
     async install(ids) {
       const info = await session.info();
       keep = (await session.modules()).filter((m) => !isContentModule(m)).map((m) => m.name);
+      // the header reader of libraryModule is the needs reader of patchkit.wasm, as in `wb transfer install`
+      const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
       for (const f of await host.library.scan(info.port)) {
         if (!f.path.endsWith('.dkm')) continue;
         const bytes = new Uint8Array(await host.library.read(info.port, f.path));
-        const m = await libraryModule(bytes);
+        const m = await libraryModule(needs, bytes);
         if (m && (ids.includes(m.id) || keep.includes(m.id)))
           library.set(m.id, { path: m.path, sha256: createHash('sha256').update(bytes).digest('hex') });
       }
@@ -200,10 +207,26 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
         }
       }
     : undefined;
+  // --emu-window: the emulator's own counters over each capture window, beside the runtime's DSP rows
+  if (opts['emu-window'] && !emu) fail("--emu-window needs --emu (the counters are the emulator daemon's)");
+  const emuWindow = opts['emu-window']
+    ? emuWindowStats(sessionStatsSource(session, nameOf, opts.trace), link.call)
+    : undefined;
+  const loadNames = emuWindow
+    ? createLogNames({
+        prof: () => loadProf(root, fail),
+        // the load table only: the module maps are the caller's (`patchkit pack --addrmap`)
+        moduleMaps: async () => [],
+        ship: async () => {
+          const m = await link.call('runtime.maps');
+          return { ship: m.ship, symbols: m.symbols, matches: m.matches };
+        },
+      })
+    : undefined;
   const rig = {
     midi: new MidiOut(link.midiSink),
     ...(drained ? { drained } : {}),
-    stats: sessionStatsSource(session, nameOf, opts.trace),
+    stats: emuWindow ? emuWindow.stats : sessionStatsSource(session, nameOf, opts.trace),
     effect: sessionEffects(session),
     dispatch: async (ids) => moduleDispatch(await session.modules(), ids),
     clock,
@@ -253,8 +276,24 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
       `${JSON.stringify({ profile: profile.name, run, captures: index, ...(error ? { error } : {}) }, null, 2)}\n`,
     );
   // each capture is written as it finishes, so a later failure loses nothing
-  const onCapture = (c) => {
+  const onCapture = async (c) => {
     writeFileSync(path.join(out, c.file), `${JSON.stringify(c.profile)}\n`);
+    if (emuWindow) {
+      // the table is read again for every capture: the module sits where this boot put it
+      await loadNames.refresh(session);
+      writeFileSync(
+        path.join(out, c.file.replace(/\.profile\.json$/, '.emu.window.json')),
+        `${JSON.stringify({
+          schema: 'dk.emuwindow/1',
+          case: c.caseId,
+          repeat: c.repeat,
+          target: record.id,
+          ...emuWindow.window(),
+          loads: loadNames.inputs()?.loads,
+          ...(loadNames.unavailable() ? { loads_unavailable: loadNames.unavailable() } : {}),
+        })}\n`,
+      );
+    }
     const p = c.profile;
     const rows = (p.dsp_rows ?? []).filter((x) => x.calls > 0).length;
     const spanTicks = (p.spans ?? []).reduce((a, s) => a + s.sum_ticks, 0);
