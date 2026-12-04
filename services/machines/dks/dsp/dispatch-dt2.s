@@ -61,6 +61,7 @@
 #include "dk_machine.inc"
 #include "dk_stub.inc"
 #include "dk_trace.inc"
+#include "dk_dispatch.inc"
 
 #define DV_FIXED_LEVEL 0x6400                 // knob 7's word for level 100
 #define DV_SLOTS_ALWAYS 4                     // the parameter slots every machine reads (knobs 1, 2, 4, 5); the rest only when declared
@@ -89,6 +90,7 @@
 .EXTERN _dv_gate;
 .EXTERN _dv_in;
 .EXTERN _dv_mask;
+.EXTERN _dv_active;
 .EXTERN _dv_params;
 .EXTERN _dv_rec;
 .EXTERN _dv_slots;
@@ -157,6 +159,18 @@ _dv_run:
     R0 = DM(_dv_mask);
     R0 = PASS R0;
     IF EQ JUMP _dv_idle;
+    // A registered row exists: a voice whose track needs no machine path (`_dv_active`, built by voice 0 below: bit v) writes the stage 1 breadcrumb of the
+    // full path and goes back to the stock renderer (R0-R2 are free here; R14 - 1 = 31 - v brings bit v to the sign)
+    R2 = R14 - 1;
+    R0 = DM(_dv_active);
+    R0 = LSHIFT R0 BY R2;
+    R0 = PASS R0;
+    IF LT JUMP _dv_full;
+    R1 = LSHIFT R14 BY 8;
+    R2 = 0x2001;
+    R1 = R2 - R1;                         // 1 | v << 8 with v = 32 - R14: breadcrumb stage 1, as at _dv_nodiag
+    DM(_dv_diag + 48) = R1;
+    JUMP _dv_idle;
 _dv_full:
     R0 = L4;
     DM(_dv_sv_l4) = R0;                   // I4 is used below as a linear pointer: L4 = 0 until the stock path (put back there)
@@ -184,6 +198,21 @@ _dv_mkl:
     JUMP _dv_mkl;
 _dv_mke:
     DM(_dv_mask) = R0;
+    R0 = PASS R0;
+    IF EQ JUMP _dv_nomap;                 // no row: no voice reads `_dv_active` (the mask test comes first)
+    // the bitmap of the tracks that take the machine path (dk_dispatch.inc): a type with a row, or of 7 or more (stage 3 breadcrumb).
+    // R3 and R5 are the engine's: spilled to the stock path's scratch words, the only registers this needs beyond R0-R2
+    DM(_dv_sv3) = R3;
+    DM(_dv_sv5) = R5;
+    R3 = 0xffffff80;
+    R3 = R3 OR R0;                        // the mask and every bit from 7 up
+    R5 = 0;
+    I4 = _fw_type_cache;
+    DV_ACTIVE_BUILD(R0, R1, R2, R3, R5, 2, 0, 2)
+    DM(_dv_active) = R5;
+    R3 = DM(_dv_sv3);
+    R5 = DM(_dv_sv5);
+_dv_nomap:
     R0 = 0;                               // v
 _dv_nodiag:
     R1 = LSHIFT R0 BY 8;
@@ -1053,10 +1082,7 @@ _dv_gcheck:
     IF NE R4 = PASS R6;
     R13 = 0;
     R9 = 0x7fffffff;
-    LCNTR = R4, DO _dv_gchk UNTIL LCE;
-        R0 = DM(I0, M6);
-        R0 = R0 AND R9;
-_dv_gchk: R13 = MAX(R13, R0);
+    DV_GUARD_SCAN(_dv_gchk, I0, R4, R0, R1, R9, R13)
     R0 = 0x41000000;                      // 8.0
     COMP(R13, R0);
     IF GT JUMP _dv_gfault;

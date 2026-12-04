@@ -37,6 +37,7 @@ STEP_WORD = (
 MASK = (
     DIAG + 0x11C
 )  # `_dv_mask`: the registered types, rebuilt by voice 0 from the table
+ACTIVE = DIAG + 0x13C  # `_dv_active`: the voices that take the full path (the rig sets every voice: the full path decides itself)
 SV_M13, SV_M13U, SV_I12U = (
     DIAG + 0x130,
     DIAG + 0x134,
@@ -95,6 +96,7 @@ def core_externs() -> dict[str, int]:
         "_dl_slots": SLOTS,
         "_dv_rec": REC_PTRS,
         "_dv_mask": MASK,
+        "_dv_active": ACTIVE,
         "_dv_g": GUARD,
         **ADAPTER,
     }
@@ -310,6 +312,7 @@ class Rig:
             ctx = {**FRIENDLY, **ctx}
         self.last_ctx = dict(ctx)
         self.dm[nw(MASK)] = self.table_mask() if mask is None else mask
+        self.dm[nw(ACTIVE)] = 0xFFFFFFFF
         r4 = RECORDS + v * REC
         r8 = OUT + v * 0x80
         saved = {f"R{n}": 0x7000 + n for n in (3, 5, 6, 7, 9, 10, 11, 13, 15)}

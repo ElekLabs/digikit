@@ -108,6 +108,7 @@ export class MachineRig {
   private readonly byId: Map<string, MachineSpec['params'][number]>;
   private readonly q = new OpQueue();
   private trig = false;
+  private activeWord = 0xffffffff;
   private release_ = false;
   private port!: RigPort;
   private readonly recordStores: boolean;
@@ -233,6 +234,11 @@ export class MachineRig {
     this.setNote(60, 100);
   }
 
+  /** `_dv_active` as an earlier call of the first slot left it (default: every slot takes the full path, which decides itself). */
+  setActive(word: number): void {
+    this.activeWord = word >>> 0;
+  }
+
   /** Slot `index` of core/dsp-link's slot block for the following calls (0: the stub takes the stock path). */
   setSlot(index: number, pc: number): void {
     this.q.poke(nw(SLOTS) + index, pc);
@@ -333,6 +339,8 @@ export class MachineRig {
     q.poke(nw(STACK), 0x20000ff0);
     // the mask of the registered types, as voice 0 of an earlier block leaves it (the table holds the one row)
     q.poke(nw(this.built.data._dv_mask!), (1 << Math.min(this.spec.machineType, 31)) >>> 0);
+    // the bitmap of the slots that take the full path: every slot (what the full path decides itself; the bitmap's own test is the rig test of dk_dispatch.inc)
+    q.poke(nw(this.built.data._dv_active!), this.activeWord);
     const reads: [number, number][] = [[nw(out), 32]];
     if (dt2) reads.push([nw(out + 0x80), 32]);
     reads.push([nw(TABLE) + 13, 1]);

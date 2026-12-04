@@ -66,6 +66,7 @@ export const SV_M13U = DIAG + 0x134;
 export const SV_I12U = DIAG + 0x138;
 export const STEP_WORD = DIAG + 0x120; // a stand-in for the module step word `_dk_step`; its address is `_dv_rec[2]`
 export const MASK = DIAG + 0x11c; // `_dv_mask`: the registered types, rebuilt by voice 0 from the table
+export const ACTIVE = DIAG + 0x13c; // `_dv_active`: the voices that take the full path, rebuilt by voice 0 from the mask and the type cache
 export const GUARD = DIAG + 0x200; // the guard's scalars and arrays (_dv_g, 128 bytes)
 /** the contract adapter's data: zero, and not used by a row of the old form */
 export const ADAPTER: Record<string, number> = {
@@ -104,6 +105,7 @@ export function coreExterns(): Record<string, number> {
     _dv_bcw: BCW,
     _dv_rec: REC_PTRS,
     _dv_mask: MASK,
+    _dv_active: ACTIVE,
     _dv_g: GUARD,
     ...ADAPTER,
   };
@@ -210,6 +212,8 @@ export interface CallOptions {
   breaks?: number[];
   /** `_dv_mask` as an earlier call of voice 0 left it (default: what voice 0 would build from the table now) */
   mask?: number;
+  /** `_dv_active` as an earlier call of voice 0 left it (default: every voice takes the full path, which decides itself) */
+  active?: number;
 }
 
 const u32 = (n: number): number => n >>> 0;
@@ -369,6 +373,7 @@ export class VoiceRig {
           : { ...FRIENDLY, ...o.ctx };
     this.lastCtx = { ...ctx };
     this.dm.set(nw(MASK), o.mask === undefined ? this.tableMask() : o.mask);
+    this.dm.set(nw(ACTIVE), o.active === undefined ? 0xffffffff : o.active);
     const saved: Record<string, number> = {};
     for (const n of [3, 5, 6, 7, 9, 10, 11, 13, 15]) saved[`R${n}`] = 0x7000 + n;
     Object.assign(saved, { I0: 0x20000010, I1: 0x20000020, I2: 0x20000030, I3: 0x20000040, I5: 0x20000050 });
