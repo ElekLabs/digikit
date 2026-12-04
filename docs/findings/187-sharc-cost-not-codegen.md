@@ -48,7 +48,9 @@ Ratios are B/A of host insns; below 1 is better.
 | Narrow barring | bar fewer patched blocks | 0.45% | `perf/sharc-narrow-barring` (4e6e007dc) |
 | Lean core replay | plain registers, flat memory, Cranelift regions, exact replay of a recorded 100-period window (66.7M insns, 2213 events, 0.0667 audio s) | own cost 1.00x the PGO engine after fixes; speculative float no gain | `spike/sharc-lean` (6f93689d0, 3f0a48b77) |
 | Module translator tier | T1 translator instead of interpreter; T2 also instead of fast tier | T1 1.003 on B, T2 1.066; stop rule met (below) | `spike/sharc-module-tier` (c73ae46e4, 62b8987d6) |
-| Verification rescans after decode-generation bumps | exact decode watch (bump only for stores into decoded spans) | not ruled out: 0.890 on Pluck x4, 0.896 Pluck+Ascend, 0.970 Ascend, 0.938 TB-303 x4, stock 1.010 (the module cost was this storm) | `spike/sharc-decode-watch` (bf249d2be) |
+| Verification rescans after decode-generation bumps | exact per-page decode bitmap | **Fixed, merged** (#966, bd8dd809a): Pluck x4 0.873, Pluck+Ascend 0.876, DN2 stock 0.968, DT2 stock 0.9997 (spike figures above were 0.890 / 0.896 / 1.010) | #966 |
+| TB-303 interpreter cliff (underflow) | exact underflow on a cold path, FZ-scoped native float | **Fixed, queued** (#971): TB-303 x4 0.477; totals vs main DN2 0.992, DT2 0.978, Pluck x4 0.984 | #971 |
+| Skip `block_plan` when the answer is known to be none | spike only | B 1.000, E 0.973 | `spike/sharc-dispatch` (a8d626850) |
 
 ## Line-level AOT attribution
 
@@ -90,7 +92,7 @@ as a root: 0.985 (uncommitted config change, lane `sharc-fastroot`).
 
 ## Static scout (sharcdb and manuals)
 
-- **[O]** AArch64 FPCR.FZ float is bit-exact for add/sub except NaN, and for
+- **[D]** (probed, see Native float) AArch64 FPCR.FZ float is bit-exact for add/sub except NaN, and for
   mul except the sub-normal sliver [2^-126-2^-151, 2^-126) (check: zero
   result with nonzero operands). Arm-side behaviour is from recollection and
   needs a probe.
@@ -169,6 +171,75 @@ counting interpreted instructions (finding 68) hid them. Start any resumed
 search from the module scenarios (`mw-stock`, `mw-mod` and the `dt2-mw-*`
 fixtures; pinned builds in Module workload above).
 
+## Results of the week of 2026-12-04 to 12-05
+
+**[D]** Host instructions per audio second from `sharc_cells`, plain builds,
+parity PCM/DSP/CF "=" in every row. Ratios are B/A, below 1 is better.
+
+### Decode storm: fixed (#966, bd8dd809a)
+
+`dec_gen` was bumped on any store to a page holding decoded code. The runtime
+voice stub wrote next to code every block, so the fast tier's `verify_code`
+rescanned. With an exact per-page decode bitmap:
+
+| Scenario | B/A |
+| --- | --- |
+| Pluck x4 | 0.873 |
+| Pluck + Ascend | 0.876 |
+| DN2 stock | 0.968 |
+| DT2 stock | 0.9997 |
+
+### TB-303 cause: float underflow (PR #971, queued)
+
+Its fast regions 0xb8e505 (also 0xb8e50b, 0xb8e4eb, 0xb8e4ff) exited at the
+first instruction every call. `_tb_ramp` multiplies tiny floats (about 2^-121
+squared); the product underflows. The fast tier's guard did not model the
+signed zero plus MU/MUS, so it bailed, and after 64 tries the loop stayed
+interpreted: 28M of 31M `Engine::step` iterations per audio s were single
+interpreter steps. Fix: exact underflow on a cold path, TB-303 x4 0.477.
+Pluck and Ascend exits come from a different guard, `mem_addr.rs:287` (open).
+
+**[C]** Band: the host rounds products in [2^-126-2^-150, 2^-126-2^-151) up to
+the smallest normal; the device flushes them. The old fast-tier guard got this
+wrong; #971 exits the kernel on exactly 2^-126. This also closes the [O] on
+the "sub-normal sliver" in the static scout below.
+
+### Native float (#971)
+
+| Item | Result |
+| --- | --- |
+| AArch64 `FPCR.FZ` alone | 0 mismatches over 30.15M probe cases |
+| `FZ` with `AH` | wrong: zero signs and rounding to min normal |
+| Add/sub | keep the native result unless NaN or inf |
+| Mul | keeps a normal result, or a zero when an operand is zero |
+| Scope | FZ set on every core entry; suspended around fast-tier `kernel.run` (kernel add/sub miss a flushed denormal, AUS not latched; caught by DN2 dsp-facts `fadd 00800000 80800001`) |
+| Suspend cost | not visible (about 1M FPCR writes against 27G insns) |
+
+Totals of #971 vs main: DN2 0.992, DT2 0.978, Pluck x4 0.984.
+
+**Inline flag cost lesson.** The first underflow lowering computed results and
+flags inline on every multiply: DN2 +4.2% (1.042). A cold path with one test
+per multiply brought DN2 to 0.999.
+
+### Dispatch split
+
+About 700 to 780 host insns per `Engine::step` iteration. In Pluck the cost is
+block entries: plan about 200, setup about 190, post-exit bookkeeping about 245
+host insns. Skipping `block_plan` when the answer is known to be none gave
+B 1.000, E 0.973 (spike only, `spike/sharc-dispatch` a8d626850).
+
+### Method lessons
+
+- **[C]** Comparing builds: each label needs its own core library (the core
+  embeds a `sharc-rt` source hash). Use `verify_build cores --env-out` per
+  tree and `--env LABEL:DIGI_SHARC_CORE_LIB_*`. Two agents disagreed (DN2 1.006
+  vs 1.035) until this was done; use 20 and 24 s lengths.
+- Make each commit build alone, to allow per-commit measurement.
+- Check that the baseline matches the expected figure before trusting a spike.
+- Test flake: the `sharc-semantics` DN2 patchkit apply hit a 30 s wall timeout
+  under load (`packages/test-support/src/rig/runtime-plan.ts:226`); the
+  test-architecture session owns it.
+
 ## Operational
 
 - PGO profiles had gone stale and cores fell back silently to plain; retrained
@@ -178,20 +249,17 @@ fixtures; pinned builds in Module workload above).
 
 ## Open leads, ranked
 
-1. Land the exact decode watch (`perf/sharc-exact-decode-watch`, engine PR in
-   progress); then re-attribute module workloads (attribution of B-A is in
-   Module workload overheads).
-2. Remaining module overheads: fast-tier refusal of form 14a runtime-data
-   accesses, stub and dispatch for empty voice slots, fast-call write-back
-   without liveness (`spike/sharc-module-overheads`); TB-303 x4 profile.
-3. `Engine::step` per-entry cost (6 to 7%).
-4. Generator split points for patched roots (about 8%).
-5. Native float (about 3 to 6%, needs the FZ probe).
-6. Kernel replacement of stock FX and block copies.
-7. Native module execution (non-exact live mode).
-8. DSP-side debug probes (cycle counters, device-vs-emulator dumps).
-9. Pause emulation when hidden, stopped and silent; quiet-machine paired
-   timing.
+1. The `mem_addr.rs:287` guard that exits Pluck and Ascend kernels.
+2. A lean block-entry path (plan, setup and bookkeeping, about 630 host insns
+   per entry).
+3. The generator batch: form 14a L2 range, runtime split points (about 8%),
+   write-back liveness.
+4. The `0x1CB407` root (0.985) and the barring margin (0.45%).
+5. A quiet-machine timing run, to turn counts into real-time headroom.
+6. `module:cost` (in progress).
+7. Later: kernel replacement of stock FX and block copies; native module
+   execution (non-exact live mode); DSP-side debug probes; pause emulation
+   when hidden, stopped and silent.
 
 ## Where the evidence lives
 
@@ -200,7 +268,9 @@ Local spike branches (not pushed): `spike/sharc-dead-flags`,
 `spike/sharc-cl-translate`, `spike/sharc-tier`, `spike/sharc-cost-split`,
 `spike/sharc-lean`, `perf/sharc-narrow-barring`,
 `spike/sharc-module-workload`, `spike/sharc-module-tier`,
-`spike/sharc-decode-watch`, `spike/sharc-module-overheads`.
+`spike/sharc-decode-watch`, `spike/sharc-module-overheads`,
+`spike/sharc-dispatch` (a8d626850). Merged: #966 (decode watch). Queued: #971
+(underflow and native float).
 
 Run outputs sit under the ignored `out/` of the lanes `sharc-ceiling`,
 `sharc-lean`, `sharc-modwork` and `sharc-modtier`; lane pruning deletes them.
