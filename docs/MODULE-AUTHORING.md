@@ -832,6 +832,10 @@ in `init`, then call it.
 See `modules/tool/tools/bootscreen`.
 
 
+### 5.9a Drawing a digikit glyph
+
+A module can read the digikit glyphs as data today; drawing one comes with the canvas blit (design phase 3, `docs/design/design-system.md`). `#include <dk_glyphs.h>` in a C source and name a glyph as `dk_glyph_<family>_<name>` (`widget/knob-bipolar` is `dk_glyph_widget_knob_bipolar`). The record is `dk_glyph` (`<dk/design/glyph.h>`): size, kind, frames as one `uint32_t` per column (bit 31 is row 0), the value map of a value glyph and the state names of a states glyph. Patchkit generates the header and its source in every build that needs them, from the default glyph set (`sdk/design/`) with the module's own `glyphs/` folder laid over it (`mise run glyphs:check --module DIR`); this needs `node`. Only the glyphs a source names are linked in. Include the header from the module's first C object, which takes the generated sources (as it takes the generated queries).
+
 ### 5.10 An LFO shape module
 
 ```sh

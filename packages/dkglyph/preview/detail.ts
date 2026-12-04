@@ -25,7 +25,11 @@ export function renderDetail(root: HTMLElement, g: GlyphJson | undefined, s: Vie
   const big = canvasOf(g.w, g.h, bigScale);
   const show = (hex: string) => draw(big, g, hex, s, bigScale);
   const info = `${g.id}  ${g.w}x${g.h}  ${g.frames.length} frame${g.frames.length === 1 ? '' : 's'}  ${g.kind}${g.range ? ` ${g.range}` : ''}`;
-  root.append(el('h2', {}, 'Detail'), el('div', {}, info), big);
+  root.append(
+    el('h2', {}, 'Detail'),
+    el('div', {}, info, ...(g.origin === 'module' ? [el('span', { class: 'tag' }, 'module')] : [])),
+    big,
+  );
   show(g.frames[0]!);
 
   if (g.frames.length > 1) {

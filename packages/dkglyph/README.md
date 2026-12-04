@@ -1,6 +1,6 @@
 # dkglyph: glyph authoring
 
-Glyphs are 1-bit pixel icons and animated value glyphs (knobs, switches, waveforms) kept as source files in the SDK design root `sdk/design/`. The tool builds frames from them, checks them and shows them in a preview that reloads when a glyph file changes. It has no device integration and no C output yet.
+Glyphs are 1-bit pixel icons and animated value glyphs (knobs, switches, waveforms) kept as source files in the SDK design root `sdk/design/`. The tool builds frames from them, checks them and shows them in a preview that reloads when a glyph file changes. It has no device integration; patchkit turns its JSON into C for the module build (below).
 
 ## The design root and its sets
 
@@ -93,4 +93,8 @@ Errors: pixel rows not matching the size, draws outside the raster, duplicate id
 
 `dev` prints the local URL (opened in the browser unless `--no-open`). The page shows the set by group at 1x to 8x with optional pixel grid and inverted look, animates value and states glyphs, and has a detail panel (16x view, frames, value slider, state buttons with transitions, check messages) plus a mock 128x64 screen with a parameter page and a menu row. The mock layout is in `preview/layout.ts` and is a placeholder until measured. Editing any file in the set reloads it without a page refresh. `GET /set.json` returns the built set.
 
-`export.ts` also writes the set as JSON (`setJson`): per glyph `frames` are hex strings of `w*h` bits, row-major, MSB first.
+`export.ts` also writes the set as JSON (`setJson`): per glyph `frames` are hex strings of `w*h` bits, row-major, MSB first, and `origin` is `module` for a glyph of the module's own `glyphs/` folder (with `--module`) and `set` otherwise. The dev preview tags `module` glyphs.
+
+### C output
+
+Patchkit runs `glyphs.mjs json --module DIR` for every module build whose sources include `dk_glyphs.h` and writes `dk_glyphs.h` and `dk_glyphs.c` from it (`packages/patchkit/src/build/glyphs/`): `extern const dk_glyph dk_glyph_<family>_<name>` per glyph, with the type in `sdk/include/dk/design/glyph.h`. A glyph is at most 32 rows high; its frames are one `uint32_t` per column, bit 31 is row 0 (the firmware Bitmap layout). Transitions of a states glyph are not exported yet.

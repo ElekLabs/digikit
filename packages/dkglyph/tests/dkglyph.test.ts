@@ -2,7 +2,16 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkSet, type LoadedGlyph, loadDesign, loadOverlay, loadSet, Raster, renderGlyph } from '@digi/dkglyph';
+import {
+  checkSet,
+  type LoadedGlyph,
+  loadDesign,
+  loadOverlay,
+  loadSet,
+  Raster,
+  renderGlyph,
+  setJson,
+} from '@digi/dkglyph';
 
 /** Number of 8-connected groups of set pixels. */
 function components(r: Raster): number {
@@ -251,6 +260,12 @@ describe('set loading and check', () => {
       expect(byId['a/s']?.rendered?.frames[0]?.toRows()).toEqual(['#..', '.#.', '..#']);
       expect(byId['a/v']?.origin).toBe('set');
       expect(byId['a/new']?.origin).toBe('module');
+      expect(Object.fromEntries(setJson(r.set).glyphs.map((g) => [g.id, g.origin]))).toEqual({
+        'a/s': 'module',
+        'a/v': 'set',
+        'a/m': 'set',
+        'a/new': 'module',
+      });
       expect(r.set.overlay?.additions.map((g: LoadedGlyph) => g.id)).toEqual(['a/new']);
       expect(r.report.errors.filter((e) => e.id.startsWith('a/') && e.id !== 'a/gone')).toEqual([]);
       expect(r.report.infos.map((i) => i.id)).toEqual(['a/new']);

@@ -44,6 +44,7 @@ export function renderOverview(
           { class: `cell${g.id === s.selected ? ' selected' : ''}`, onclick: () => select(g.id) },
           canvas,
           g.id.split('/').slice(1).join('/'),
+          ...(g.origin === 'module' ? [el('span', { class: 'tag' }, 'module')] : []),
         ),
       );
     }

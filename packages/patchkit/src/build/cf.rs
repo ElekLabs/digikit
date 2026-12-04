@@ -286,14 +286,62 @@ fn hex(b: &[u8]) -> String {
     crate::error::hex(b)
 }
 
+/// Links into `merged` the members of the library object `lib` that `merged` leaves undefined (`ld -r --gc-sections` from those symbols);
+/// the rest of the library is dropped. `globals` is the set of symbols `lib` defines (read with `nm` when `None`). Only the library is
+/// pruned: the module's own sections (`.dk.desc` has no reference) stay as they are. Returns `merged` unchanged when it uses nothing.
+fn link_used(
+    env: &Env,
+    tmp: &Path,
+    merged: PathBuf,
+    name: &str,
+    lib: &Path,
+    globals: Option<&HashSet<String>>,
+    also_named: &[String],
+) -> Result<PathBuf> {
+    let defined: HashSet<String>;
+    let globals = match globals {
+        Some(g) => g,
+        None => {
+            defined = nm(env, lib, &["-g", "--defined-only"])?
+                .into_iter()
+                .collect();
+            &defined
+        }
+    };
+    let mut roots: Vec<String> = nm(env, &merged, &["-u"])?
+        .into_iter()
+        .chain(also_named.iter().cloned())
+        .filter(|n| globals.contains(n))
+        .collect();
+    if roots.is_empty() {
+        return Ok(merged);
+    }
+    roots.sort();
+    roots.dedup();
+    let part = tmp.join(format!("{name}-part.o"));
+    let mut args = tc::strs(&["-r", "--gc-sections", "-o"]);
+    args.push(part.display().to_string());
+    for r in &roots {
+        args.extend(["-u".to_string(), r.clone()]);
+    }
+    args.push(lib.display().to_string());
+    tc::run(&env.m68k("ld")?, &args, None)?;
+    let linked = tmp.join(format!("{name}-linked.o"));
+    merge_objects(env, &[merged, part], &linked)?;
+    Ok(linked)
+}
+
 /// The prototype of C and assembly sources: compile each, merge, add the compiler helpers.
 ///
 /// With `sdk`, the SDK library members the sources call are linked in (`ld -r --gc-sections`); the rest of the library is dropped.
+/// `glyphs` is the generated glyph source (`build::glyphs`) and the names the whole module spells: compiled apart, only the glyphs the
+/// sources or those names call are linked in (an object of the module that is not this one may be the one that names a glyph).
 pub fn proto_of_sources(
     env: &Env,
     sources: &[PathBuf],
     include_dirs: &[PathBuf],
     sdk: bool,
+    glyphs: Option<(&Path, &[String])>,
 ) -> Result<Proto> {
     let tmp = TempDir::new("pk-build-")?;
     let mut objs = vec![];
@@ -316,27 +364,21 @@ pub fn proto_of_sources(
         && sources.iter().any(|p| is_c(p))
         && let Some(lib) = sdk_lib(env)?
     {
-        let undefined = nm(env, &merged, &["-u"])?;
-        let mut roots: Vec<String> = undefined
-            .into_iter()
-            .filter(|n| lib.globals.contains(n))
-            .collect();
-        if !roots.is_empty() {
-            // Only the library is pruned: the module's own sections (`.dk.desc` has no reference) stay as they are.
-            roots.sort();
-            roots.dedup();
-            let part = tmp.path().join("sdk-part.o");
-            let mut args = tc::strs(&["-r", "--gc-sections", "-o"]);
-            args.push(part.display().to_string());
-            for r in &roots {
-                args.extend(["-u".to_string(), r.clone()]);
-            }
-            args.push(lib.obj.display().to_string());
-            tc::run(&env.m68k("ld")?, &args, None)?;
-            let linked = tmp.path().join("sdk-linked.o");
-            merge_objects(env, &[merged, part], &linked)?;
-            merged = linked;
-        }
+        merged = link_used(
+            env,
+            tmp.path(),
+            merged,
+            "sdk",
+            &lib.obj,
+            Some(&lib.globals),
+            &[],
+        )?;
+    }
+    if let Some((glyphs, named)) = glyphs {
+        // The generated glyph source is a library of its own: the module links the glyphs it names, as it links the SDK.
+        let obj = tmp.path().join("glyphs.o");
+        compile_source(env, glyphs, &obj, include_dirs)?;
+        merged = link_used(env, tmp.path(), merged, "glyphs", &obj, None, named)?;
     }
     let with_helpers = tmp.path().join("helpers.o");
     if resolve_helpers(env, &merged, &with_helpers)? {
@@ -645,7 +687,7 @@ pub fn cf_object(
     include_dirs: &[PathBuf],
     sdk: bool,
 ) -> Result<Dko> {
-    cf_object_with_workbench(env, sources, include_dirs, sdk, None)
+    cf_object_with_workbench(env, sources, include_dirs, sdk, None, None)
 }
 
 pub(super) fn cf_object_with_workbench(
@@ -654,8 +696,9 @@ pub(super) fn cf_object_with_workbench(
     include_dirs: &[PathBuf],
     sdk: bool,
     header: Option<&super::workbench::Header>,
+    glyphs: Option<(&Path, &[String])>,
 ) -> Result<Dko> {
-    let proto = proto_of_sources(env, sources, include_dirs, sdk)?;
+    let proto = proto_of_sources(env, sources, include_dirs, sdk, glyphs)?;
     let source_sha256 = source_digest_with_workbench(env, sources, include_dirs, sdk, header)?;
     let toolchain: BTreeMap<String, String> = env.toolchain_version()?.into_iter().collect();
     dko_from_proto(&proto, source_sha256, toolchain)

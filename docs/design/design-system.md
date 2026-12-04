@@ -1,6 +1,6 @@
 # Digikit design system
 
-Status: agreed 2026-12-04; phase R (renames and moves) in progress.
+Status: agreed 2026-12-04; phase R (renames and moves) in progress; phase 1 step 2 (glyph JSON to C in patchkit) done.
 
 ## 1. Goal
 
@@ -33,7 +33,9 @@ A digikit design system for module UI on the device and in the apps.
 | `sdk/design/sets/<name>/glyphs/<family>/<name>.glyph.mjs` | The set's glyphs, in families by concept (below). |
 | `sdk/design/sets/<name>/fonts/` | Digits now; a letter font later. Font ids are `fonts/<name>`. |
 | `sdk/design/project.json` | Its own Nx project, so a change there selects no device tests. |
-| `packages/dkglyph` | The tool: `check`, `sheet`, `json`, `dev`; later export to C and the TS `<Glyph>` component. |
+| `packages/dkglyph` | The tool: `check`, `sheet`, `json`, `dev`; later the TS `<Glyph>` component. It renders pixels only; it writes no C. |
+| `sdk/include/dk/design/glyph.h` | The `dk_glyph` type (hand-written). |
+| `packages/patchkit/src/build/glyphs/` | Generation of `dk_glyphs.h` and `dk_glyphs.c` from the glyph JSON (below). |
 | `sdk/include/dk/ui/<component>.h` | One header per component, device-neutral API. Replaces `widgets.h` in phase 3. |
 | `runtime/platform/ui/src/stock/<component>.c` | Stock implementation of a component. |
 | `runtime/platform/ui/src/digikit/<component>.c` | Digikit implementation of a component. |
@@ -77,6 +79,13 @@ Order: the param's declared glyph id, then the module overlay, then the default 
 | play | play/mode |
 
 - `module:check` suggests glyphs from tags. The device never matches by name.
+
+### Generated glyph data (phase 1, done)
+
+- patchkit writes `dk_glyphs.h` and `dk_glyphs.c` into the temporary include folder of a module build, beside the workbench headers (`build/workbench/header.rs`), and their digest joins the object-cache key. Nothing is written for a module whose sources do not include `dk_glyphs.h`, so its bytes and cache keys are unchanged.
+- The native build gets the pixels from `node packages/dkglyph/cli/glyphs.mjs json --module DIR` (default set plus the module's overlay), once per patchkit call that needs the header. The browser passes the same JSON to `patchkit.wasm` (`pk_glyph_files`); wiring the worker is a later step.
+- Layout: `build/glyphs/bitmap.rs` is the one packing function (one `u32` per column, bit 31 is row 0, as `services/lfo/src/graph.rs`); `c_files.rs` writes the C text; ids become `dk_glyph_<family>_<name>`. Fonts (`fonts/<name>`) use the same shape.
+- The generated source is compiled apart and linked like the SDK library (`ld -r --gc-sections` from the symbols the module leaves undefined), so a glyph no source names costs nothing.
 
 ## 5. Parameter glyph record (phase 2)
 

@@ -6,7 +6,7 @@
 //! (The gallery's build step, `apps/web/scripts/gen-modules.mjs` `buildModuleData`, makes it from `ports/` and the committed module roots.)
 
 use crate::apply;
-use crate::error::{Error, Result, sha256_hex};
+use crate::error::{Error, Result, hex, sha256_hex};
 use crate::module::{Library, Module};
 use crate::port::Registry;
 use crate::typed::Models;
@@ -545,6 +545,31 @@ pub fn workbench_files(dkmod: &[u8]) -> Result<String> {
 pub unsafe extern "C" fn pk_workbench_files(dkmod: *const u8, dkmod_len: usize) -> i32 {
     let dkmod = unsafe { slice(dkmod, dkmod_len) };
     set(workbench_files(dkmod).map(|t| (vec![], t)))
+}
+
+/// The glyph data of a build as JSON `{files: {name: text}, digest: hex}`, from the glyph JSON `glyphs.mjs json --module DIR` prints
+/// (`build::glyphs`). The page writes the files into the module's include folder (`dk_glyphs.h`) and compiles `dk_glyphs.c` with the module's
+/// first C object. Without this call a module that includes `dk_glyphs.h` fails to compile with "no such file".
+pub fn glyph_files(json: &str) -> Result<String> {
+    let g = crate::build::glyphs::generate(json)?;
+    Ok(serde_json::json!({
+        "files": g.files.iter().cloned().collect::<BTreeMap<_, _>>(),
+        "digest": hex(&g.digest),
+    })
+    .to_string())
+}
+
+/// The glyph data for the glyph JSON in the range (`glyph_files`): the JSON is in `pk_plan_*`.
+///
+/// # Safety
+/// The range must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_glyph_files(json: *const u8, json_len: usize) -> i32 {
+    let json = unsafe { slice(json, json_len) };
+    set(std::str::from_utf8(json)
+        .map_err(|e| Error(format!("glyph JSON is not UTF-8: {e}")))
+        .and_then(glyph_files)
+        .map(|t| (vec![], t)))
 }
 
 /// `build/gen/module_ids.h` of a module.toml (what `patchkit gen` writes before the build; empty when the module declares no machines, effects or

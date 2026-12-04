@@ -8,6 +8,8 @@ export interface GlyphJson {
   title: string;
   tags: string[];
   invertible: boolean;
+  /** `module` for a glyph of the module's own `glyphs/` folder, else `set` (also without an overlay) */
+  origin: 'set' | 'module';
   kind: 'static' | 'value' | 'states';
   w: number;
   h: number;
@@ -48,6 +50,7 @@ export function setJson(set: LoadedSet): SetJson {
       title: g.def.title ?? g.id,
       tags: g.def.tags ?? [],
       invertible: g.def.invertible !== false,
+      origin: g.origin ?? 'set',
       kind: r.kind,
       w: r.w,
       h: r.h,
