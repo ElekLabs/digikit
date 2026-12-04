@@ -55,7 +55,7 @@ export const noDspShorts = (workspaceRoot = root) =>
     .map((d) => d.short);
 const valueAt = (data, path) => path.split('.').reduce((v, k) => v?.[k], data);
 /**
- * The short ids of the devices whose device-data value at the dotted `path` (`memory.runtime_buffers`) matches: `is` (a string equal to the value) or
+ * The short ids of the devices whose device-data value at the dotted `path` (`capabilities.dsp`) matches: `is` (a string equal to the value) or
  * `contains` (a string that is an element of the list value, as `patch_sets.emulator` holds `core/health`). Exactly one of the two, a string; `path` must be a
  * string and exist in at least one device file, and at least one device must match: an error names the selector and `owner` (the record's file).
  */

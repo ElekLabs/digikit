@@ -67,9 +67,6 @@ export interface Acceptance {
   sampleCard: boolean;
 }
 
-/** Where the runtime's own buffers come from (`[memory] runtime_buffers`): the runtime's bss (`static`) or one block of the firmware's heap (`heap`). */
-export type RuntimeBuffers = 'static' | 'heap';
-
 export interface Firmware {
   version: string;
   sha256: string;
@@ -113,8 +110,6 @@ export interface DeviceRecord {
   acceptance?: Acceptance;
   /** `[midi]`; absent when the file has none. */
   midi?: MidiMap;
-  /** `[memory] runtime_buffers`; absent when the file has no `[memory]`. */
-  runtimeBuffers?: RuntimeBuffers;
   /** `[limits]`: the runtime's whole-number limits by key (`machine_rows`, `param_rows`, `page_rows`, `arena_bytes`...); empty when the file has none. */
   limits: Readonly<Record<string, number>>;
   /** `[digikit] dsp_area_bytes`: the reserved DSP area in L2; absent when the file has no `[digikit]` or no such key. */
@@ -171,14 +166,6 @@ function capabilities(file: string, t: unknown): Capabilities {
   for (const key of Object.keys(c))
     if (!Object.hasOwn(WORDS, key)) throw new Error(`devices/${file}: [capabilities] has an unknown key ${key}`);
   return out as unknown as Capabilities;
-}
-
-function runtimeBuffers(file: string, t: unknown): RuntimeBuffers | undefined {
-  if (t === undefined) return undefined;
-  const v = need(file, '[memory]', t, isTable).runtime_buffers;
-  if (v !== 'static' && v !== 'heap')
-    throw new Error(`devices/${file}: [memory] runtime_buffers must be static or heap`);
-  return v;
 }
 
 function limits(file: string, t: unknown): Readonly<Record<string, number>> {
@@ -411,8 +398,6 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
       patchSets: patchSets(file, doc.patch_sets),
       limits: limits(file, doc.limits),
     };
-    const buffers = runtimeBuffers(file, doc.memory);
-    if (buffers) rec.runtimeBuffers = buffers;
     const dspArea = isTable(doc.digikit) ? doc.digikit.dsp_area_bytes : undefined;
     if (isInt(dspArea)) rec.dspAreaBytes = dspArea;
     if (d.syx_id !== undefined) rec.syxId = need(file, '[device] syx_id', d.syx_id, isInt);

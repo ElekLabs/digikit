@@ -10,7 +10,7 @@ use dkrt_sdk::{E_FORMAT, E_NOMEM, E_TOO_BIG};
 /// where it lies, clears the bss after it (over the relocation table, which has done its work) and flushes both caches over the block. The image starts at `HEADER_BYTES` (32)
 /// from the block, which is 16-byte aligned, so the image is aligned as its header asks. A body whose header does not read is `E_FORMAT`, one that needs more than 4 GiB
 /// `E_TOO_BIG`, and a memory that has no block for it `E_NOMEM` (stage 1: the memory cause, not a damaged file): nothing is written in any case. `S` is the memory's source: the
-/// device's `DeviceSource`, a fake in a test.
+/// device's `FirmwareHeap`, a fake in a test.
 pub struct PackagePlacer<S: MemorySource> {
     block: DevAddr,
     header: Option<BodyHeader>,

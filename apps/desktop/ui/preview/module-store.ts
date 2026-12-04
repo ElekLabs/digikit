@@ -19,7 +19,7 @@ import type { HeaderReader } from '@digi/workbench-core/modules/header-reader.ts
 import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { fakeDkm } from '@digi/workbench-core/target-ops/fake-store.ts';
 import { noteActivity } from '@digi/workbench-core/transfer/activity.ts';
-import { heapCapacity, pool } from './heap-capacity';
+import { heapPool, pool } from './heap-capacity';
 import type { PreviewLibrary } from './module-library';
 import { MODULE_FILES } from '@digi/workbench-core/transfer/module-files.generated.ts';
 import { deviceRevision, sim } from './sim';
@@ -350,7 +350,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
           cap('machines.page_rows', 8),
           cap('fx.slots', 3, 0, 0),
           cap('core.dsp_cost', 92_796, 0, 1),
-          ...heapCapacity(profile.short),
+          heapPool(),
         ];
       },
       async select(paths) {

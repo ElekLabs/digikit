@@ -123,46 +123,6 @@ mod build {
     }
 
     #[test]
-    fn the_package_block_limit_applies_to_static_devices_only() {
-        use patchkit::syspkg::{block_limit_of, body_within};
-        // placed bytes: 32 header + image + the larger of bss and relocation table; the fixture image is 16 bytes
-        let with_bss = |bss: u32| {
-            let mut o = package();
-            o.sections
-                .iter_mut()
-                .find(|s| s.kind == "bss")
-                .unwrap()
-                .size = bss;
-            o
-        };
-        let block = dkrt_sdk::PACKAGE_BYTES as u32;
-        let fits = block - 32 - 16;
-        let limit = block_limit_of([true, false]);
-        assert_eq!(
-            limit,
-            Some(block as u64),
-            "one static device keeps the limit"
-        );
-        assert!(
-            body_within(&with_bss(fits), limit).is_ok(),
-            "a package that fills the block exactly is built"
-        );
-        let e = body_within(&with_bss(fits + 1), limit)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            e.contains("package block") && e.contains("PACKAGE_BYTES"),
-            "{e}"
-        );
-        let heap_only = block_limit_of([true, true]);
-        assert_eq!(heap_only, None, "heap devices set no limit");
-        assert!(
-            body_within(&with_bss(block), heap_only).is_ok(),
-            "a heap device sizes its block from the package"
-        );
-    }
-
-    #[test]
     fn a_symbol_the_package_does_not_define_is_refused() {
         let mut o = package();
         o.symbols.push(symbol("dk_ui_menu_new", None, 0));

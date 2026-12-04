@@ -3,10 +3,8 @@
 //! `map(range, host_ptr)` says that the device addresses of `range` are the bytes at `host_ptr`; `intern_fn` gives a host function a device address in a code range that no memory
 //! mapping covers. An address that nothing covers is an error of the test, not of the code under test: every lookup answers `None` and `DevAddr` panics with the address.
 
-use crate::memory::StaticReserve;
 use core::cell::{Cell, RefCell};
 use core::ops::Range;
-use core::ptr::addr_of_mut;
 use dkrt_abi::dev_addr::{install, with_space, AddressSpace, SpaceGuard};
 use std::vec::Vec;
 
@@ -15,8 +13,6 @@ const FN_BASE: u32 = 0xF000_0000;
 const FN_STEP: u32 = 4;
 /// The first device address that `place` hands out; the arena is below, the function range above.
 const PLACE_BASE: u32 = 0x4000_0000;
-/// The device address where `map_runtime_memory` puts the runtime's block (the module arena and the system package block).
-const RUNTIME_MEMORY_DEV_BASE: u32 = 0x2000_0000;
 
 struct Mapping {
     range: Range<u32>,
@@ -54,14 +50,6 @@ impl AddressMap {
             range.end
         );
         maps.push(Mapping { range, host });
-    }
-
-    /// The runtime's block (`StaticReserve`: the arena and the system package block with their guards) at the device addresses from `RUNTIME_MEMORY_DEV_BASE`. The device address
-    /// has the host address's alignment modulo 16, so the 16-byte aligned blocks sit on 16-byte aligned host words. What `RuntimeMemory` claims from `StaticReserve` lies in this range.
-    pub fn map_runtime_memory(&self) {
-        let (host, len) = StaticReserve::host_block();
-        let start = RUNTIME_MEMORY_DEV_BASE + (host as usize & 15) as u32;
-        self.map(start..start + len, host);
     }
 
     /// The device address of the host memory of `len` bytes at `host`: the one it has, or a new range from `PLACE_BASE` on. The memory stays valid while the map is installed.

@@ -6,14 +6,10 @@ use crate::{arena, dlog};
 use dkrt_abi::module::Module;
 use dkrt_sdk::*;
 
-/// Arena bytes. A sub-region of `cf.expansion` that is part of this object's bss: patchkit places it with the object, so no
-/// static object of any module can overlap it, and the reset-path loader zeroes it.
+/// Arena bytes. The block the boot claims from the firmware's heap (`memory`); the claim zeroes it.
 pub use dkrt_sdk::ARENA_BYTES;
 /// Staging buffer for a `.dkm` file (and the store directory): files are at most this size in v0.
 pub use dkrt_sdk::STAGE_BYTES;
-/// The system package block of a static device: `PACKAGE_BYTES` of the runtime's bss that hold the package for the whole boot (`stage1`), apart from the module arena. A heap device
-/// claims a block of the package's own need instead (`RuntimeMemory::package`).
-pub use dkrt_sdk::PACKAGE_BYTES;
 pub use dkrt_abi::MAX_MODULES;
 /// Records of the loader: the module records (`DKRT_STATE.modules`, `MAX_MODULES`) and the records of provider files, after them (`loader/records.rs`).
 pub use dkrt_abi::REC_MAX;

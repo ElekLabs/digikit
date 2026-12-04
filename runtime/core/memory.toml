@@ -7,7 +7,7 @@
 guard_bytes = 16
 
 # `DKRT_MEM`, the cell `RuntimeMemory` publishes (words, device addresses and byte counts): the offset of each word. A block's base and length are 0 until it is claimed (the
-# package block's length is what its claim gave: `PACKAGE_BYTES` on a static device, the package's need rounded to 16 on a heap device).
+# package block's length is what its claim gave: the package's need rounded to 16).
 [cell]
 arena_base = 0
 arena_len = 4

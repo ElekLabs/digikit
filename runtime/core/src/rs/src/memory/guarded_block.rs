@@ -1,5 +1,5 @@
 //! `GuardedBlock`: a block of memory with a guard of `GUARD` bytes before and after it (`guard_bytes` of `runtime/core/memory.toml`). `seal` writes the guards, `check` finds a broken one. The guards lie outside the block, so
-//! the block keeps every byte of its contract size (`ARENA_BYTES`, `PACKAGE_BYTES`).
+//! the block keeps every byte it was asked for (`ARENA_BYTES`, the package's need).
 
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{read32, write32};

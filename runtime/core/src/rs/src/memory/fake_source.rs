@@ -13,7 +13,6 @@ pub(crate) struct FakeSource {
     /// The block of each request, in the order of `asked`.
     pub asked_for: Vec<Block>,
     answers: Vec<Option<Span>>,
-    heap: bool,
 }
 
 impl FakeSource {
@@ -29,21 +28,11 @@ impl FakeSource {
 
     /// The first answer to the first request, the second to the second, and so on.
     pub(crate) fn giving_in_turn(answers: Vec<Option<Span>>) -> FakeSource {
-        FakeSource { asked: Vec::new(), asked_for: Vec::new(), answers, heap: false }
-    }
-
-    /// The same source, standing for the firmware heap.
-    pub(crate) fn as_heap(mut self) -> FakeSource {
-        self.heap = true;
-        self
+        FakeSource { asked: Vec::new(), asked_for: Vec::new(), answers }
     }
 }
 
 impl MemorySource for FakeSource {
-    fn on_firmware_heap(&self) -> bool {
-        self.heap
-    }
-
     unsafe fn claim(&mut self, block: Block, bytes: u32) -> Option<Span> {
         self.asked.push(bytes);
         self.asked_for.push(block);
@@ -102,3 +91,22 @@ pub(crate) fn asked_of_heap() -> Vec<u32> {
     ASKED.with(|a| a.borrow().clone())
 }
 
+
+std::thread_local! {
+    static BUMP_NEXT: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+}
+
+/// A `FirmwareHeap` allocator that gives consecutive 16-byte aligned blocks from `start` on and never frees: the heap of a host test that runs the boot's claims (the arena, then
+/// the package block) over host RAM mapped at `start`. The position is this thread's.
+pub(crate) fn bump_heap(start: u32) -> super::FirmwareHeap {
+    BUMP_NEXT.with(|n| n.set((start + 15) & !15));
+    super::FirmwareHeap::new(bump_new)
+}
+
+unsafe fn bump_new(size: u32) -> u32 {
+    BUMP_NEXT.with(|n| {
+        let at = n.get();
+        n.set(at + ((size + 15) & !15));
+        at
+    })
+}

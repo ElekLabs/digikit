@@ -1133,39 +1133,20 @@ pub struct ObjectRef {
     /// Undefined symbols that resolve to 0 when no selected module provides them (an optional link to another module).
     #[serde(default)]
     pub optional: Vec<String>,
-    /// Symbols of bss blocks that only a device whose `[memory] runtime_buffers` is `static` uses (the runtime's `DKRT_RESERVE`). On a `heap` device the block is linked with
-    /// size 0 (its symbol keeps an address and nothing reads it), so the bytes stay free. The one place that decides it is [`ObjectRef::for_device`].
+    /// Anchor names the port of every device that links this object must have: a port without one is refused when the object is placed (`ObjectRef::missing_anchors`), naming the
+    /// anchors, so that a port that cannot serve the object is found at build time, not by an unresolved symbol or a fault at boot.
     #[serde(default)]
-    pub static_bss: Vec<String>,
+    pub require_anchors: Vec<String>,
 }
 
 impl ObjectRef {
-    /// The object as the device `dev` links it: `object` itself, or with the `static_bss` blocks emptied on a device whose runtime buffers come from the heap.
-    pub fn for_device<'a>(
-        &self,
-        object: &'a crate::dko::Dko,
-        dev: &str,
-    ) -> std::borrow::Cow<'a, crate::dko::Dko> {
-        let heap = crate::devdata::by_short(dev).is_some_and(|d| d.runtime_heap);
-        if !heap || self.static_bss.is_empty() {
-            return std::borrow::Cow::Borrowed(object);
-        }
-        let mut out = object.clone();
-        for symbol in &self.static_bss {
-            let section = object
-                .symbols
-                .iter()
-                .find(|s| &s.name == symbol)
-                .and_then(|s| s.section.clone());
-            for s in out
-                .sections
-                .iter_mut()
-                .filter(|s| s.kind == "bss" && Some(&s.name) == section.as_ref())
-            {
-                s.size = 0;
-            }
-        }
-        std::borrow::Cow::Owned(out)
+    /// The `require_anchors` that `port` does not define, in the order they are listed.
+    pub fn missing_anchors<'a>(&'a self, port: &crate::port::Port) -> Vec<&'a str> {
+        self.require_anchors
+            .iter()
+            .map(String::as_str)
+            .filter(|name| port.anchor(name).is_none())
+            .collect()
     }
 }
 
@@ -2121,6 +2102,50 @@ mod manifest_tests {
         assert!(
             e.contains("test/ledger") && e.contains("no_such_key"),
             "{e}"
+        );
+    }
+
+    /// A port without an anchor that the object lists in `require_anchors` is named at placement (`apply`), anchor by anchor, and a port that has them all is not.
+    #[test]
+    fn a_port_without_the_objects_required_anchors_is_named() {
+        let object: ObjectRef = toml::from_str(
+            "path = \"x\"\nplace = \"cf.expansion\"\nrequire_anchors = [\"cf.mem.fn.new\", \"cf.mem.fn.free\", \"cf.mem.site.heap.desc_lit\"]\n",
+        )
+        .unwrap();
+        let hash = "a".repeat(64);
+        let port = |anchors: &[&str]| {
+            let mut text = format!(
+                "[port]\ndevice = \"d\"\nversion = \"1\"\nsyx_sha256 = \"{hash}\"\nmain_sha256 = \"{hash}\"\nresolved_by = \"t\"\n[limits]\ncontainer_max = 1\nmain_staged_max = 1\n"
+            );
+            for name in anchors {
+                text += &format!(
+                    "[[anchor]]\nname = \"{name}\"\ncpu = \"cf\"\naddr = 4\nlen = 4\nsha256 = \"{hash}\"\nmark = \"D\"\nrule = \"t\"\n"
+                );
+            }
+            crate::port::Port::parse(&text).unwrap()
+        };
+        assert_eq!(
+            object.missing_anchors(&port(&["cf.mem.fn.new"])),
+            ["cf.mem.fn.free", "cf.mem.site.heap.desc_lit"],
+            "the anchors the port lacks, in the order listed"
+        );
+        assert!(
+            object
+                .missing_anchors(&port(&[
+                    "cf.mem.fn.free",
+                    "cf.mem.fn.new",
+                    "cf.mem.site.heap.desc_lit"
+                ]))
+                .is_empty()
+        );
+        assert!(
+            ObjectRef {
+                require_anchors: vec![],
+                ..object.clone()
+            }
+            .missing_anchors(&port(&[]))
+            .is_empty(),
+            "an object that requires none accepts any port"
         );
     }
 

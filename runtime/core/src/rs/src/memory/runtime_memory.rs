@@ -1,8 +1,7 @@
 //! `RuntimeMemory`: the owner of the runtime's arena and system package block.
 //!
-//! It owns one `MemorySource` (chosen once at boot from the device file's `[memory] runtime_buffers`, `DeviceSource`) and asks it for each block as the boot needs it: `claim_arena`
-//! at boot, `claim_package(need)` when stage 1 has read the package's header, so the package block is as long as the package needs (a static reserve gives its fixed block, a
-//! heap one of the package's own size). Each block lies between two guards (`[guard][block][guard]`); `arena()` and `package()` give a block's device address and length;
+//! It owns one `MemorySource` (the firmware's heap on the device, `FirmwareHeap`) and asks it for each block as the boot needs it: `claim_arena`
+//! at boot, `claim_package(need)` when stage 1 has read the package's header, so the package block is as long as the package needs (a heap block of the package's own size). Each block lies between two guards (`[guard][block][guard]`); `arena()` and `package()` give a block's device address and length;
 //! `check_guards` finds a write that ran off either block. A block that is not claimed (before its claim, or after a refused one) is empty (null, 0): an empty arena runs the boot
 //! core-only, and an empty package block leaves the package no room (`stage1`), with the arena whole either way. `RuntimeMemory` never asks which kind of source it has.
 //!
@@ -15,7 +14,7 @@
 //! shared view with no way to claim, release or write. The length of the package block has one writer, `claim_package`, which sets the cell and `DkrtBootInfo.package_block_bytes`
 //! together: they are views of what this owner holds.
 
-use super::device_source::DeviceSource;
+use super::firmware_heap::FirmwareHeap;
 use super::guarded_block::{End, GuardedBlock};
 use super::refusal::MemoryRefusal;
 use super::source::{Block, MemorySource, Span};
@@ -40,10 +39,10 @@ pub struct RuntimeMemory<S: MemorySource> {
 }
 
 /// The runtime's memory over the source of the device it runs on.
-pub type DeviceMemory = RuntimeMemory<DeviceSource>;
+pub type DeviceMemory = RuntimeMemory<FirmwareHeap>;
 
 #[no_mangle]
-pub static mut DKRT_MEM: DeviceMemory = RuntimeMemory::new(DeviceSource::LINKED);
+pub static mut DKRT_MEM: DeviceMemory = RuntimeMemory::new(FirmwareHeap::firmware());
 
 /// The runtime's memory, read-only: the blocks and the first broken guard.
 pub(crate) fn runtime_memory() -> &'static DeviceMemory {
@@ -63,6 +62,7 @@ impl<S: MemorySource> RuntimeMemory<S> {
     }
 
     /// Take `source` as the one to claim from. Before the arena's claim only: the source of a claimed memory stays.
+    #[cfg(test)]
     pub(super) fn choose_source(&mut self, source: S) {
         if !self.is_claimed() {
             self.source = source;
@@ -75,7 +75,7 @@ impl<S: MemorySource> RuntimeMemory<S> {
             return Err(MemoryRefusal::AlreadyClaimed);
         }
         let span = Self::fit(&mut self.source, Block::Arena, GuardedBlock::span(ARENA_BYTES as u32))?;
-        crate::boot::info().memory_on_heap = self.source.on_firmware_heap() as u32;
+        crate::boot::info().memory_on_heap = 1;
         let arena = GuardedBlock::within(span.base, ARENA_BYTES as u32);
         arena.seal();
         self.arena = arena;
@@ -83,7 +83,7 @@ impl<S: MemorySource> RuntimeMemory<S> {
     }
 
     /// Claim the package block for a package that needs `need` bytes placed, once per boot: the source is asked for `need` rounded up to 16 bytes with the two guards, and the
-    /// block is what it gave between them (a static reserve gives its fixed block, a heap the rounded need). A refusal leaves the package block empty and the arena as it is. The
+    /// block is what it gave between them (the heap gives the rounded need). A refusal leaves the package block empty and the arena as it is. The
     /// block's length is published here, in the one place that sets it: the cell (this struct) and `DkrtBootInfo.package_block_bytes`, which the capacity report reads.
     pub(crate) unsafe fn claim_package(&mut self, need: u32) -> Result<&GuardedBlock, MemoryRefusal> {
         if !self.package.base().is_null() {

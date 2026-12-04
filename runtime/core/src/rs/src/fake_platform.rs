@@ -106,7 +106,6 @@ impl FakePlatform {
         let storage = FakeStorage::new();
         storage.samples_path_max.set(profile.sample_path_max);
         let addresses = address_map::AddressMap::new();
-        addresses.map_runtime_memory();
         FakePlatform {
             profile,
             card: RefCell::new(BTreeMap::new()),
