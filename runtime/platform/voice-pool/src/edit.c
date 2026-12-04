@@ -78,7 +78,11 @@ static uint32_t rows_read(uint8_t *micro)
     for (k = 0; k < n && r < NL_MAX; k++) {
         if (k && g_l[k].note == NL_NONE)
             continue;
-        g_rows[r].note = (int16_t)(k ? base + g_l[k].note - NL_REL : base);
+        int32_t v = k ? base + g_l[k].note - NL_REL : base;
+        g_rows[r].note =
+            (int16_t)(v < 0     ? 0
+                      : v > 127 ? 127
+                                : v); /* out of range (a poked list): shown and written in range */
         g_rows[r].vel = g_l[k].vel;
         g_rows[r].len = g_l[k].len;
         r++;
@@ -245,6 +249,7 @@ static char *put_u(char *p, uint32_t v, uint32_t digits)
 static void note_name(char *p, int32_t note)
 {
     static const char names[] = "C C#D D#E F F#G G#A A#B ";
+    note = note < 0 ? 0 : note > 127 ? 127 : note;
     p[0] = names[2 * (note % 12)];
     p[1] = names[2 * (note % 12) + 1];
     put_u(p + 2, (uint32_t)(note / 12), 1)[0] = 0;
@@ -352,6 +357,8 @@ static void draw(void *arg, const dk_canvas *c)
 
 /* -- input -- */
 
+static uint64_t g_down; /* keys pressed while the screen is open */
+
 static int32_t key(void *arg, dk_key k, uint32_t flags)
 {
     (void)arg;
@@ -359,8 +366,15 @@ static int32_t key(void *arg, dk_key k, uint32_t flags)
     int func = BYTE(vp_ed_key_down(DK_KEY_FUNC)) != 0;
     if (k >= DK_KEY_TRIG1 && k <= DK_KEY_TRIG16)
         return down; /* a release goes on: the grid lets go of its held trig and the poll closes the screen */
-    if (!down)
-        return 1;
+    if (k == DK_KEY_PLAY || k == DK_KEY_STOP)
+        return 0; /* the transport works as on the stock screens */
+    if (!down) { /* only the release of a key pressed here is ours (FUNC held before the screen opened goes on) */
+        uint64_t b = (uint64_t)1 << ((uint32_t)k & 63);
+        int ours = (g_down & b) != 0;
+        g_down &= ~b;
+        return ours;
+    }
+    g_down |= (uint64_t)1 << ((uint32_t)k & 63);
     if (k == DK_KEY_UP || k == DK_KEY_DOWN)
         g_sel += k == DK_KEY_UP ? -1 : 1;
     else if (k == DK_KEY_YES)
@@ -433,6 +447,7 @@ static void ed_open(uint32_t ui, int32_t step)
     g_step = step;
     g_sel = g_top = 0;
     g_msg = 0;
+    g_down = (uint64_t)1 << DK_KEY_KEYBOARD; /* the press that opened it: its release is ours */
     g_view = dk_ui_view_open(dk_ui_core_handle(), &desc);
     if (!g_view)
         return;
