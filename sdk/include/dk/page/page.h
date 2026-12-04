@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <dk/gen/page_consts.h>
 
-/* Canvas page (machine contract 1.4). PARAM bindings edit existing words through the firmware; LOCAL bindings never edit a stored word.
+/* Canvas page (machines 0.8.2). PARAM bindings edit existing words through the firmware; LOCAL bindings never edit a stored word.
    Canvas coordinates are local to its clipped content rectangle. Functions are valid only during draw.
    Callbacks run in the UI task. Do not retain the frame/event or call canvas functions outside draw. */
 typedef struct dk_page_canvas_v1 {

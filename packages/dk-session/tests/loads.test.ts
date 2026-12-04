@@ -88,7 +88,7 @@ test('each refusal of the boot plan says what to change, in words about the modu
   expect(moduleReason(mod({ result: code('E_MISSING'), detail: [0xabcd, 0] }))).toContain('0xabcd');
   expect(moduleReason(mod({ result: code('E_CONTRACT') }))).toContain('header could not be read');
   expect(moduleReason(mod({ result: code('E_CONTRACT') }), { built: 0x000d05, device: 0x000e01 })).toBe(
-    'built for runtime 0.13.5, device runs 0.14.1: rebuild the module',
+    'built for runtime 0.13.5, device runs 0.14.1: repack with runtime 0.14',
   );
 });
 

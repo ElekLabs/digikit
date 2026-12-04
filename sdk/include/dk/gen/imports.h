@@ -239,94 +239,94 @@ uint32_t dk_debug_speed_flags(uint32_t clear, uint32_t set);
 
 /* ---- service samples ---- */
 
-/* Open the module's 16-entry sample pool table (its lowest DK_SAMPLE_TRACKS id): `*out` is the handle, the result 0. A negative DK_E_* result when the module has none or this is not init; `*out` is untouched then. Context: init. Since runtime 0.7.0. */
+/* Open the module's 16-entry sample pool table (its lowest DK_SAMPLE_TRACKS id): `*out` is the handle, the result 0. A negative DK_E_* result when the module has none or this is not init; `*out` is untouched then. Context: init. Since runtime 0.8.3. */
 int32_t dk_sample_pool_open(dk_module_ctx *ctx, dk_sample_pool **out);
 
-/* Add a stereo-capable sample file to the pool (copies the path, no file IO here). Returns the pool index 0..15: the first free entry, or the entry that already holds this path. DK_E_POOL when all 16 are in use; DK_E_SEL_PATH for an empty or too long path. See <dk/sample/pool.h>. Context: ui. Since runtime 0.7.0. */
+/* Add a stereo-capable sample file to the pool (copies the path, no file IO here). Returns the pool index 0..15: the first free entry, or the entry that already holds this path. DK_E_POOL when all 16 are in use; DK_E_SEL_PATH for an empty or too long path. See <dk/sample/pool.h>. Context: ui. Since runtime 0.8.3. */
 int32_t dk_sample_pool_add(dk_sample_pool *p, const char *path);
 
-/* Close the entry's generation, drop its reference and set it UNUSED, a hole in the pool. Returns 0 or a negative error. Context: ui. Since runtime 0.7.0. */
+/* Close the entry's generation, drop its reference and set it UNUSED, a hole in the pool. Returns 0 or a negative error. Context: ui. Since runtime 0.8.3. */
 int32_t dk_sample_pool_clear(dk_sample_pool *p, uint32_t index);
 
-/* DK_SAMPLE_UNUSED, QUEUED, LOADING, READY, or a negative error; an error is sticky until the entry is added again or cleared. Context: ui. Since runtime 0.7.0. */
+/* DK_SAMPLE_UNUSED, QUEUED, LOADING, READY, or a negative error; an error is sticky until the entry is added again or cleared. Context: ui. Since runtime 0.8.3. */
 int32_t dk_sample_pool_status(dk_sample_pool *p, uint32_t index);
 
-/* Copy a 16-byte dk_sample_info (frames, rate, channels, token) of a READY entry; otherwise a negative error and `out` is untouched. Context: ui. Since runtime 0.7.0. */
+/* Copy a 16-byte dk_sample_info (frames, rate, channels, token) of a READY entry; otherwise a negative error and `out` is untouched. Context: ui. Since runtime 0.8.3. */
 int32_t dk_sample_pool_info(dk_sample_pool *p, uint32_t index, void *out);
 
-/* Copy the root-relative path of the entry into `buf` and return its length without the NUL. `cap` too small: DK_E_SEL_PATH and `buf` is untouched. Context: ui. Since runtime 0.7.0. */
+/* Copy the root-relative path of the entry into `buf` and return its length without the NUL. `cap` too small: DK_E_SEL_PATH and `buf` is untouched. Context: ui. Since runtime 0.8.3. */
 int32_t dk_sample_pool_path(dk_sample_pool *p, uint32_t index, char *buf, uint32_t cap);
 
-/* Load a sample file into pool entry `index` (0..15), replacing what was there. Other indexes never move. Returns 0 or a negative error. Context: ui. Since runtime 0.7.0. */
+/* Load a sample file into pool entry `index` (0..15), replacing what was there. Other indexes never move. Returns 0 or a negative error. Context: ui. Since runtime 0.8.3. */
 int32_t dk_sample_pool_set(dk_sample_pool *p, uint32_t index, const char *path);
 
-/* Copy bounded PCM16 min/max overview pairs of a READY pool entry matching token. Returns the bin count (1..512), or a negative error; capacity is bytes, the output is unchanged on refusal. Context: ui. Since runtime 0.7.0. */
+/* Copy bounded PCM16 min/max overview pairs of a READY pool entry matching token. Returns the bin count (1..512), or a negative error; capacity is bytes, the output is unchanged on refusal. Context: ui. Since runtime 0.8.3. */
 int32_t dk_sample_pool_peaks(dk_sample_pool *p, uint32_t index, uint32_t token, void *out, uint32_t capacity);
 
-/* Min/max of `columns` equal parts of the frames [first, first + frames) of a READY pool entry matching token, computed in the background. Returns `columns` when ready, 0 while it is computed, or a negative error. Poll from the draw callback. Context: ui. Since runtime 0.7.0. */
+/* Min/max of `columns` equal parts of the frames [first, first + frames) of a READY pool entry matching token, computed in the background. Returns `columns` when ready, 0 while it is computed, or a negative error. Poll from the draw callback. Context: ui. Since runtime 0.8.3. */
 int32_t dk_sample_pool_peaks_window(dk_sample_pool *p, uint32_t index, uint32_t token, uint32_t first, uint32_t frames, uint32_t columns, void *out, uint32_t capacity);
 
 /* ---- service machines ---- */
 
-/* Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>. Context: ui. Since runtime 0.7.0. */
+/* Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>. Context: ui. Since runtime 0.8.2. */
 int32_t dk_machine_param_get(uint32_t track, uint32_t word);
 
-/* Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD. Context: ui. Since runtime 0.7.0. */
+/* Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD. Context: ui. Since runtime 0.8.2. */
 int32_t dk_machine_param_set(uint32_t track, uint32_t word, int32_t raw);
 
-/* Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns. Context: init. Since runtime 0.7.0. */
+/* Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns. Context: init. Since runtime 0.8.2. */
 dk_machine *dk_machine_add(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);
 
-/* Add a page to the machine, after the pages already added: `name` is its title, `short_name` its tab label on a device that keeps knobs in page rows. Returns the page handle (a placeholder on an error). Context: init. Since runtime 0.7.0. */
+/* Add a page to the machine, after the pages already added: `name` is its title, `short_name` its tab label on a device that keeps knobs in page rows. Returns the page handle (a placeholder on an error). Context: init. Since runtime 0.8.2. */
 dk_page *dk_machine_add_page(dk_machine *m, const char *name, const char *short_name);
 
-/* Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a placeholder on an error). Context: init. Since runtime 0.7.0. */
+/* Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a placeholder on an error). Context: init. Since runtime 0.8.2. */
 dk_param *dk_machine_page_add_param(dk_page *p, const char *name, const char *short_name, uint32_t def);
 
-/* Set the range of a machine parameter (default 0 to 127). Context: init. Since runtime 0.7.0. */
+/* Set the range of a machine parameter (default 0 to 127). Context: init. Since runtime 0.8.2. */
 void dk_machine_param_set_range(dk_param *prm, uint32_t min, uint32_t max);
 
-/* Set the glyph of a machine parameter (DK_GLYPH_*); its range must fit the glyph, or the commit refuses the module. Context: init. Since runtime 0.7.0. */
+/* Set the glyph of a machine parameter (DK_GLYPH_*); its range must fit the glyph, or the commit refuses the module. Context: init. Since runtime 0.8.2. */
 void dk_machine_param_set_glyph(dk_param *prm, uint32_t glyph);
 
-/* Latch the parameter at note_on (machine contract 1.3). Context: init. Since runtime 0.7.0. */
+/* Latch the parameter at note_on (machines 0.8.2). Context: init. Since runtime 0.8.2. */
 void dk_machine_param_set_latched(dk_param *prm);
 
-/* Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page. Context: init. Since runtime 0.7.0. */
+/* Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page. Context: init. Since runtime 0.8.2. */
 void dk_machine_param_on_click(dk_param *prm, dk_param_click_fn *fn, void *arg);
 
-/* Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`. Context: init. Since runtime 0.7.0. */
+/* Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`. Context: init. Since runtime 0.8.2. */
 void dk_machine_page_set_canvas(dk_page *p, uint32_t flags, dk_page_draw_fn *draw, dk_page_event_fn *event, void *arg);
 
-/* On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7). Context: init. Since runtime 0.7.0. */
+/* On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7). Context: init. Since runtime 0.8.2. */
 void dk_machine_page_bind(dk_page *p, dk_param *prm, uint32_t slot);
 
-/* On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback. Context: init. Since runtime 0.7.0. */
+/* On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback. Context: init. Since runtime 0.8.2. */
 void dk_machine_page_bind_local(dk_page *p, uint32_t local, uint32_t slot);
 
 /* ---- service fx ---- */
 
-/* Declare an effect of this module: `index` is its DK_FX_ID_<ID>: the position of the id in the `[[fx]]` list of module.toml, which is the row of its id in the keys table. `name` the long name, `short_name` the short one. The DSP entry is `_<id>_process`. Returns the builder handle (a placeholder on an error, reported at commit). Context: init. Since runtime 0.7.0. */
+/* Declare an effect of this module: `index` is its DK_FX_ID_<ID>: the position of the id in the `[[fx]]` list of module.toml, which is the row of its id in the keys table. `name` the long name, `short_name` the short one. The DSP entry is `_<id>_process`. Returns the builder handle (a placeholder on an error, reported at commit). Context: init. Since runtime 0.9.0. */
 dk_fx *dk_fx_add(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);
 
-/* Add the effect's page: `name` is its title, `short_name` its tab label (3 characters at most). Returns the page handle (a placeholder on an error). Context: init. Since runtime 0.7.0. */
+/* Add the effect's page: `name` is its title, `short_name` its tab label (3 characters at most). Returns the page handle (a placeholder on an error). Context: init. Since runtime 0.9.0. */
 dk_page *dk_fx_add_page(dk_fx *fx, const char *name, const char *short_name);
 
-/* Add an effect parameter on the next knob of the page. `kind` is DK_PERCENT or DK_BIPOLAR (the display); `min`, `max` and `def` are in the parameter's unit. Returns the parameter handle (a placeholder on an error). Context: init. Since runtime 0.7.0. */
+/* Add an effect parameter on the next knob of the page. `kind` is DK_PERCENT or DK_BIPOLAR (the display); `min`, `max` and `def` are in the parameter's unit. Returns the parameter handle (a placeholder on an error). Context: init. Since runtime 0.9.0. */
 dk_param *dk_fx_page_add_param(dk_page *p, const char *name, const char *short_name, uint32_t kind, float min, float max, float def);
 
-/* Set the routes the effect may run on (DK_ROUTE_MASTER, DK_ROUTE_SEND, or both) and the default one. Context: init. Since runtime 0.7.0. */
+/* Set the routes the effect may run on (DK_ROUTE_MASTER, DK_ROUTE_SEND, or both) and the default one. Context: init. Since runtime 0.9.0. */
 void dk_fx_set_routes(dk_fx *fx, uint32_t allowed, uint32_t def);
 
-/* Set the default of the effect's MIX knob, 0 to 127 (127 when this is not called). Context: init. Since runtime 0.7.0. */
+/* Set the default of the effect's MIX knob, 0 to 127 (127 when this is not called). Context: init. Since runtime 0.9.0. */
 void dk_fx_set_mix(dk_fx *fx, uint32_t def);
 
 /* ---- service project ---- */
 
-/* The current project: its slot (0 to 127) in `*slot` and its name, as the firmware lists it (16 bytes, zero padded), in `name`. DK_E_NOT_FOUND when there is no current project (nothing is written then). A module that calls it needs the `project` service (a hard need, as every provided import); a module that only keeps settings calls nothing: its settings are per project while the service is loaded, and it does not need the service. Context: ui. Since runtime 0.11.0. */
+/* The current project: its slot (0 to 127) in `*slot` and its name, as the firmware lists it (16 bytes, zero padded), in `name`. DK_E_NOT_FOUND when there is no current project (nothing is written then). A module that calls it needs the `project` service (a hard need, as every provided import); a module that only keeps settings calls nothing: its settings are per project while the service is loaded, and it does not need the service. Context: ui. Since runtime 0.13.6. */
 int32_t dk_project_current(uint32_t *slot, uint8_t *name);
 
-/* The state of the project service as bits: bit 0 a `.dkp` file is loaded for the current project, bit 1 the data has changes the file does not hold (written at the next successful stock save), bit 2 a write was deferred after 30 s of a busy store, bit 3 a file of the slot was not used (a stamp, device, version or crc mismatch). Context: ui. Since runtime 0.11.0. */
+/* The state of the project service as bits: bit 0 a `.dkp` file is loaded for the current project, bit 1 the data has changes the file does not hold (written at the next successful stock save), bit 2 a write was deferred after 30 s of a busy store, bit 3 a file of the slot was not used (a stamp, device, version or crc mismatch). Context: ui. Since runtime 0.13.6. */
 uint32_t dk_project_status(void);
 
 /* The firmware's projects from slot `first_slot` upward into `out`, an array of `max` `dk_project_entry` (19 bytes: slot, flags, name length, 16 name bytes; <dk/platform/project.h>): the number written, at most `max`, empty slots skipped; call again with the last slot + 1 for the next page (the last slot is 127). The flags are DK_PROJECT_CURRENT, DK_PROJECT_DATA (a `.dkp` file of the slot is in the store) and DK_PROJECT_DATA_UNKNOWN (the first listing of the store folder has not ended: bit 1 is not known yet). No card access. Context: ui. Since runtime 0.13.5. */

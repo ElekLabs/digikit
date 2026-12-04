@@ -123,7 +123,7 @@ impl PackageGraph {
             if api.name() != need.service() {
                 continue;
             }
-            if provider_meets(api.version(), need.min_version(), need.major_checked()) {
+            if provider_meets(api.version(), need.min_version()) {
                 match found {
                     Resolved::Met(id) if id <= n.id() => {}
                     _ => found = Resolved::Met(n.id()),

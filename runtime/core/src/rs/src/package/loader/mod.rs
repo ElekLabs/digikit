@@ -22,6 +22,7 @@ use dkrt_abi::module::{Module, LOG_NAME, PROVIDER_IDX};
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::Verdict;
+use dkrt_abi::version::version_satisfies;
 use dkrt_abi::MAX_MODULES;
 use dkrt_sdk::*;
 use exports::Exports;
@@ -418,7 +419,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             if let Some((name, version)) = record.provides {
                 if name == provider {
-                    return if version >= minimum && version >> 16 == minimum >> 16 {
+                    return if version_satisfies(version, minimum) {
                         Ok(record.query_v1)
                     } else {
                         Err(E_CONTRACT)

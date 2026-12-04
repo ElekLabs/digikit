@@ -12,8 +12,7 @@ impl PackageGraph {
     ///
     /// `core_apis` are the APIs the core and the image provide without a package (the `runtime` floor and the services built in). A need on one of them
     /// leaves no edge: a hard need of a version newer than the API's is [`Refusal::Incompatible`] for its package, a soft one is dropped. Every other need is
-    /// resolved against the services of the graph (a need of 0 is any version; a need whose consumer imports the service's functions, a `SERVICE_IMPORTS` item, also
-    /// keeps the major version), so a hard need that nothing meets is refused later by [`PackageGraph::bring_up_order`]. A package that emits keys for a record
+    /// resolved against the services of the graph (a need of 0 is any version, any other is met by `dkrt_abi::version::provider_meets`), so a hard need that nothing meets is refused later by [`PackageGraph::bring_up_order`]. A package that emits keys for a record
     /// kind (`KEYS`) comes up after the package that declares it (`KINDS`); a service only after services.
     ///
     /// A table that does not parse, or a package with more than one `PROVIDES` item, is [`Refusal::BadTable`]; the other refusals are those of
@@ -126,11 +125,6 @@ fn node_of(id: PackageId, bytes: &[u8], core_apis: &[Api]) -> Result<Node, Refus
         }
     }
     for need in keys.needs() {
-        // an import of the service's own functions keeps the major version of its provider; the other needs carry a runtime version
-        let checked = (0..keys.count(tag::SERVICE_IMPORTS)).any(|i| {
-            keys.words(tag::SERVICE_IMPORTS, i)
-                .is_some_and(|w| w.1 == need.service)
-        });
         let core = core_apis.iter().find(|a| a.name() == need.service);
         match core {
             Some(a) if core_meets(a.version(), need.min_version) => continue,
@@ -149,7 +143,7 @@ fn node_of(id: PackageId, bytes: &[u8], core_apis: &[Api]) -> Result<Node, Refus
         } else {
             Need::soft(need.service, need.min_version)
         };
-        node = node.needing(if checked { n } else { n.any_major() });
+        node = node.needing(n);
     }
     Ok(node)
 }

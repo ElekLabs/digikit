@@ -978,8 +978,6 @@ pub fn machine(text: &str) -> Result<Machine> {
 #[serde(deny_unknown_fields)]
 struct Runtime {
     version: String,
-    /// The runtime version that introduced the header table of a `.dkm`.
-    table: String,
     /// The runtime version that introduced local service registration.
     service_registration: String,
     /// The runtime version that first handles resident query exports separately.
@@ -1030,10 +1028,11 @@ fn pack_runtime((a, b, c): (u8, u8, u8)) -> u32 {
 }
 
 /// The runtime version of the `sdk/sdk.toml` this crate was built with, packed major << 16 | minor << 8 | patch.
-/// The runtime version that introduced the header table of a `.dkm` (`[runtime] table`), packed: the least version a packed module needs.
-pub fn table_runtime() -> u32 {
+/// The first version of the runtime's current MINOR (`version` with PATCH 0), packed: the least word 0x30 of a module that links a runtime import or uses a runtime fact.
+/// The loader takes only its own MAJOR and MINOR there, since a MINOR may change or remove a runtime import.
+pub fn minor_runtime() -> u32 {
     let sdk = parse(include_str!("../../../sdk/sdk.toml")).expect("sdk/sdk.toml parses");
-    parse_runtime(&sdk.runtime.table).expect("sdk/sdk.toml [runtime] table")
+    parse_runtime(&sdk.runtime.version).expect("sdk/sdk.toml [runtime] version") & !255
 }
 
 /// Minimum runtime for packages using service registration metadata.
@@ -1237,24 +1236,6 @@ fn parse(text: &str) -> Result<Sdk> {
             return Err(err!("{SOURCE}: core pool {n} twice"));
         }
     }
-    match (
-        parse_runtime(&sdk.runtime.table),
-        parse_runtime(&sdk.runtime.version),
-    ) {
-        (Ok(t), Ok(v)) if t <= v && t >> 8 == v >> 8 => {}
-        (Ok(t), Ok(v)) if t <= v => {
-            return Err(err!(
-                "{SOURCE}: [runtime] table {} has another MAJOR.MINOR than version {}: the loader accepts only the MAJOR and MINOR of its own runtime, so a module that links nothing newer needs `table` raised with `version` at every MINOR",
-                sdk.runtime.table,
-                sdk.runtime.version
-            ));
-        }
-        _ => {
-            return Err(err!(
-                "{SOURCE}: [runtime] table is not a version, or is newer than version"
-            ));
-        }
-    }
     let registration = parse_runtime(&sdk.runtime.service_registration)?;
     let version = parse_runtime(&sdk.runtime.version)?;
     if registration > version {
@@ -1284,6 +1265,12 @@ fn parse(text: &str) -> Result<Sdk> {
     if processor < queries || processor > version {
         return Err(err!(
             "{SOURCE}: [runtime] processor_part must be between workbench_queries and version"
+        ));
+    }
+    // the loader takes only its own MAJOR and MINOR in word 0x30, so a floor on an older MINOR could never be met: it moves to the new MINOR with `version`
+    if processor >> 8 != version >> 8 {
+        return Err(err!(
+            "{SOURCE}: [runtime] processor_part has another MAJOR.MINOR than version: a file with the processor part needs the runtime's own MINOR, so raise it with `version` at every MINOR"
         ));
     }
     for (i, (n, r)) in sdk.records.resources.iter().enumerate() {
@@ -2628,7 +2615,8 @@ fn imports_checked(sdk: &Sdk, with_test: bool) -> Result<Vec<(&Import, Option<Si
                 }
                 let v = parse_runtime(since)
                     .map_err(|e| err!("{SOURCE}: {what}: since {since:?}: {e}"))?;
-                if v == 0 || v > pack_runtime(runtime_parts(sdk)?) {
+                // a runtime-served import is bounded by the runtime version; a provided one by its service's version, which `tools/nx/service-versions.mjs` checks
+                if v == 0 || (!im.provided && v > pack_runtime(runtime_parts(sdk)?)) {
                     return Err(err!(
                         "{SOURCE}: {what}: since {since:?} is not in 0.0.1 ..= [runtime] version"
                     ));
@@ -2721,9 +2709,11 @@ pub struct ImportInfo {
     pub service: String,
     /// The import has a stub for an absent provider (`absent`): a module may load without it.
     pub optional: bool,
-    /// The runtime version that added it, packed major << 16 | minor << 8 | patch.
+    /// The version that added it, packed major << 16 | minor << 8 | patch: of the runtime for an import the runtime image serves, of its service for a `provided` one.
     pub since: u32,
     pub context: String,
+    /// A function of a service file (a `.dks`): its `since` is on the service's version scale, not the runtime's.
+    pub provided: bool,
 }
 
 /// `service`, `since` and `context` of every import that has them (`[[import]]` with `service`) in the `sdk/sdk.toml` this crate was built with, by name.
@@ -2740,6 +2730,7 @@ pub fn import_infos() -> BTreeMap<String, ImportInfo> {
                     optional: i.absent.is_some(),
                     since: parse_runtime(since).expect("parse checked since"),
                     context: c.clone(),
+                    provided: i.provided,
                 },
             )),
             _ => None,

@@ -207,7 +207,7 @@ The header pair at 0x90 and 0x94 is `table_off` and `table_size`. The table is v
 | KEYS | `(kind, n, keys)`: the machine keys, the effect ids, and the keys of `[[record]]` entries (the shape id of an `lfo_shape`) |
 | KINDS, SLOTS, HOOKS, EXPORTS, RESOURCES | what a service module provides (R12; the runtime compares the `dk_service_declare_*` calls of `init` with them) |
 
-A module that needs and keeps nothing has the 8-byte head. The packer always writes a table and at least `[runtime] table` (the current MINOR, 0.9.0) as the needed version, so a module of an older MINOR (runtime 0.7: no table, or the old row counts) is refused with `E_CONTRACT`. The header is 160 bytes. `packages/dkheader/src/table.rs` owns the layout.
+A module that needs and keeps nothing has the 8-byte head. The packer always writes a table and the header `format` word (`[limits.format] FORMAT`, the one number of the header and table encoding, bumped only when that encoding changes; a loader refuses any other value with `E_FORMAT`) so a module of another encoding (runtime 0.7: no table) is refused before its words are read. The header is 160 bytes. `packages/dkheader/src/table.rs` owns the layout.
 
 A module that emits records of a generic kind (a kind a service owns that has no builder, such as `lfo_shape`) calls `dk_record_add(ctx, service, kind, bytes, len)` (the service hash and the kind local to it: `DK_RECORD_SERVICE_<KIND>`, `DK_RECORD_KIND_<KIND>`) in `init` and lists each record as `[[record]] kind = "lfo_shape", id = "ramp"` in `module.toml`. The record's key is `hash24(<module id>:<id>) << 8`, like a machine key; `patchkit gen` writes it as `DK_KEY_RAMP` in `build/gen/module_ids.h`, and `init` writes that constant as the first word of the record body. The boot planner reads the keys from the table: a kind no service owns, or a key another module of the selection has, is refused before the module loads (`E_PLAN_KIND`, `E_PLAN_KEY`).
 
@@ -262,16 +262,15 @@ Today the boot loads modules in selection order and a load either returns OK, LO
 
 ## 8. Versions
 
-There is one version: the runtime release (`[runtime] version` in `sdk/sdk.toml`, semantic, now 0.9.0).
+Versions are per surface ([SDK versioning by service](plans/sdk-versioning-by-service.md)): the runtime release (`[runtime] version` in `sdk/sdk.toml`, semantic) and one version for each service file (`[module].version` in `services/<service>/dks/module.toml`).
 
-- While it is 0.x, a minor may break (an import changed or removed, the module file format, the store format, the SysEx protocol). A patch only adds. Stable is 1.0.0.
-- There are no separate numbers for the API, the machine contract, the effect contract or a service.
-- Each import has `since`, the runtime version that added it.
-- The packer writes the newest `since` among the imports a module links into header word 0x30, and at least `[runtime] table` (the current MINOR, 0.9.0: the loader takes only the runtime's MAJOR and MINOR). Bit 31 of that word is the trace flag.
-- The loader accepts a module when its major and minor equal the runtime's and its patch is at most the runtime's. Otherwise the load fails with `E_CONTRACT`. The fix is to rebuild the module. A file with the old keys table (runtime 0.7) has no header table and fails with `E_CONTRACT` too.
+- While a version is 0.x, a minor may break and a patch only adds. Stable is 1.0.0.
+- The runtime version covers what the runtime image serves: the imports with `provided = false`, the file formats, the store and the SysEx protocol. A service version covers its imports (`provided = true`), record kinds and the structs it owns (`[machine]` and the machine DSP contract: machines; `[fx]`: fx). The contract words `DK_MACHINE_V1` and `DK_FX_V1` stay 1.
+- Each import has `since`: the runtime version that added it, or for a service import the version of its service that added it.
+- The packer writes the newest `since` among the runtime imports a module links into header word 0x30, and at least x.y.0 of the runtime's current MINOR (the loader takes only the runtime's MAJOR and MINOR); 0 for a module that links no runtime import. Bit 31 of that word is the trace flag.
+- The loader accepts a module when word 0x30 is 0, or its major and minor equal the runtime's and its patch is at most the runtime's. Otherwise the load fails with `E_CONTRACT`. The fix is to repack the module with the runtime MINOR of the device. A file with the old keys table (runtime 0.7) has no header table and fails with `E_CONTRACT` too.
+- A module's need for a service (the newest `since` among the imports it links from that service) is met by a provider with the same MINOR and a patch at least the need's (0.x), or the same MAJOR and a version at least the need's (1.0 and later). Otherwise the load fails with `E_IMPORT`.
 - A `.dkmod` (a source package) builds against the SDK of the machine that receives it, so the rule holds after the build.
-
-Why one version: the rule is simple, and the bump is mechanical.
 
 The module's own semantic version (header word 0x34) covers its saved data. Projects will store module id, version and hash. This is planned (section 12 "Versions and projects" of [runtime and services](plans/runtime-and-services.md)) and not built.
 

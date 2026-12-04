@@ -60,7 +60,7 @@ Each task takes `-- --help`.
 - **Effects.** MIX, the route and the send amounts belong to the framework. Write the wet signal only and do not assume you are last (guide 5.4, 7.2).
   Never rename the module id or the effect `id` after release.
 - **Elektron files stay stock.** Digikit data lives in the runtime's settings store, not in kit, project or pattern files.
-- **Versions.** One version, the runtime release in `sdk/sdk.toml`; each import has `since`. A module that needs another runtime major or minor, or a higher patch, is refused (`E_CONTRACT`): rebuild (guide 9).
+- **Versions.** Per surface (docs/plans/sdk-versioning-by-service.md): the runtime release in `sdk/sdk.toml` for the runtime-served imports, and each service's own version for its imports (`machines`, `fx`, `samples`, `project`, `shortcuts`); each import has `since` on its surface's scale. A module that links a runtime import and needs another runtime major or minor, or a higher patch, is refused (`E_CONTRACT`): repack with the device's runtime MINOR (guide 9). A module that links only service imports needs no runtime version; a service need is refused (`E_IMPORT`) unless the provider has the same MINOR and a patch at least the need's (0.x).
 - **Tests.** Use the owner's checks (`mise run test:changed`). Do not run the emulator when a static answer is enough, and bound every run.
 - Facts go in `docs/findings/` with the marks [V], [D], [O], not in handovers.
 

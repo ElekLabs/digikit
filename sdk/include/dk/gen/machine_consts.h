@@ -10,11 +10,11 @@
 #define DK_MAX_PARAMS 8
 /* Voices a machine runs at once on any device. */
 #define DK_MAX_VOICES 16
-/* Or-ed into the status of render by a stereo machine (contract 1.2): `out_r` was written this block. DK_OK | DK_STEREO and DK_DONE | DK_STEREO. Without it the adapter treats the block as mono (L copied to R). */
+/* Or-ed into the status of render by a stereo machine (machines 0.8.2): `out_r` was written this block. DK_OK | DK_STEREO and DK_DONE | DK_STEREO. Without it the adapter treats the block as mono (L copied to R). */
 #define DK_STEREO 2
-/* Or-ed into dk_machine_desc.contract by a stereo machine (contract 1.2): the major number is the low byte (DK_MACHINE_V1). */
+/* Or-ed into dk_machine_desc.contract by a stereo machine (machines 0.8.2): the major number is the low byte (DK_MACHINE_V1). */
 #define DK_MACHINE_STEREO 256
-/* Or-ed into dk_machine_desc.contract by a machine that reads `gate` in dk_voice_in (contract 1.6). */
+/* Or-ed into dk_machine_desc.contract by a machine that reads `gate` in dk_voice_in (machines 0.8.2). */
 #define DK_MACHINE_GATE 512
 /* |sample| above DK_LEVEL_BOUND is a fault (+18 dB over full scale). */
 #define DK_LEVEL_BOUND_BITS 1090519040

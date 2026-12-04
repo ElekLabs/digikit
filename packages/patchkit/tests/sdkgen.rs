@@ -282,9 +282,9 @@ fn a_bad_wrapper_is_refused() {
 }
 
 #[test]
-fn the_table_floor_has_the_major_and_minor_of_the_runtime_version() {
+fn the_processor_part_floor_has_the_major_and_minor_of_the_runtime_version() {
     let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
-    // the checked-in file passes (every parse in this file already needs that); a MINOR bump of `version` without `table` is refused
+    // the checked-in file passes (every parse in this file already needs that); a MINOR bump of `version` without `processor_part` is refused
     let version = text
         .lines()
         .find(|l| l.starts_with("version = \""))
@@ -299,7 +299,11 @@ fn the_table_floor_has_the_major_and_minor_of_the_runtime_version() {
     );
     assert_ne!(bumped, text);
     let e = sdkgen::fx(&bumped).err().expect("a stale floor is refused");
-    assert!(e.to_string().contains("another MAJOR.MINOR"), "{e}");
+    assert!(
+        e.to_string()
+            .contains("processor_part has another MAJOR.MINOR"),
+        "{e}"
+    );
 }
 
 #[test]
