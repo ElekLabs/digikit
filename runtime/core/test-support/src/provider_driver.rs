@@ -8,9 +8,10 @@ use crate::subject::SubjectGuard;
 use crate::FakeCore;
 use core::ffi::c_void;
 use dkrt_abi::dsp::{DspSec, Job};
+use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{
     Describe, DescribeV1, DspPart, DspV1, LifecycleV1, PartRef, Payloads, PayloadsV1, Provider,
-    ProviderHandle, ProviderRow, Query, QueryV1, Records, RecordsV1, State, StateV1, Status,
+    ProviderHandle, ProviderRow, Query, QueryV1, Records, RecordsV2, State, StateV1, Status,
     TickV1, Ticker, DESCRIBE_NEWEST, DSP_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP,
     PART_LIFECYCLE, PART_PAYLOADS, PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK,
     PAYLOADS_NEWEST, QUERY_NEWEST, RECORDS_NEWEST, STATE_NEWEST, TICK_NEWEST,
@@ -74,7 +75,7 @@ impl<P: Provider<FakeCore> + 'static> RowBuilder<P> {
         self.parts.push(PartRef::new(
             PART_RECORDS,
             RECORDS_NEWEST,
-            leak(RecordsV1::of::<P, FakeCore>(kinds)),
+            leak(RecordsV2::of::<P, FakeCore>(kinds)),
         ));
         self
     }
@@ -431,8 +432,17 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
     unsafe fn tick(&self, core: &FakeCore, phase: u32) {
         self.handle().tick(cptr(core), phase)
     }
-    unsafe fn module_begin(&self, core: &FakeCore, rec: usize) {
-        self.handle().module_begin(cptr(core), rec)
+    unsafe fn scratch_bytes(&self, core: &FakeCore, keys: &KeysCopy) -> usize {
+        self.handle().scratch_bytes(cptr(core), keys)
+    }
+    unsafe fn module_begin(
+        &self,
+        core: &FakeCore,
+        rec: usize,
+        keys: &KeysCopy,
+        scratch: &mut [u8],
+    ) {
+        self.handle().module_begin(cptr(core), rec, keys, scratch)
     }
     unsafe fn module_commit(&self, core: &FakeCore, rec: usize, c: &ModuleCommitCtx) -> i32 {
         self.handle().module_commit(cptr(core), rec, c)

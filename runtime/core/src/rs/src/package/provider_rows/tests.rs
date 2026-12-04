@@ -5,7 +5,7 @@ use crate::package::fixture_provider::Nothing;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::profiles;
 use dkrt_abi::provider::{
-    name_hash, LifecycleV1, PartRef, Provider, Records, RecordsV1, TickV1, Ticker,
+    name_hash, LifecycleV1, PartRef, Provider, Records, RecordsV2, TickV1, Ticker,
     LIFECYCLE_NEWEST, PART_LIFECYCLE, PART_RECORDS, PART_TICK, RECORDS_NEWEST, TICK_NEWEST,
 };
 use dkrt_sdk::E_SVC_ABI;
@@ -192,7 +192,7 @@ macro_rules! provider_logging {
             }
         }
         impl<C: CoreApi> Records<C> for $ty {
-            fn begin(&mut self, _: &C, _: usize) {
+            fn begin(&mut self, _: &C, _: usize, _: &dkrt_abi::keys::KeysCopy, _: &mut [u8]) {
                 seen($name, "begin");
             }
             fn commit(
@@ -214,7 +214,7 @@ macro_rules! provider_logging {
             }
         }
         static LIFE: LifecycleV1 = LifecycleV1::of::<$ty, RealCore>();
-        static REC: RecordsV1 = RecordsV1::of::<$ty, RealCore>(&[]);
+        static REC: RecordsV2 = RecordsV2::of::<$ty, RealCore>(&[]);
         static TICK: TickV1 = TickV1::of::<$ty, RealCore>();
         static PARTS: [PartRef; 3] = [
             PartRef::new(
@@ -290,7 +290,7 @@ fn rows_walk_in_callback_order_whatever_the_load_order() {
     let ctx = commit_ctx(&keys, &mut sink);
     let table = services_over(t);
     unsafe {
-        table.module_begin(3);
+        table.module_begin(3, &dkrt_abi::keys::KeysCopy::empty(), &mut []);
         assert_eq!(table.module_commit(3, &ctx), OK);
         table.tick(0);
     }
@@ -320,7 +320,7 @@ fn the_first_refused_commit_stops_the_walk() {
     let mut sink = dkrt_abi::service::RecordSink::measure();
     let ctx = commit_ctx(&keys, &mut sink);
     unsafe {
-        services_over(t).module_begin(3);
+        services_over(t).module_begin(3, &dkrt_abi::keys::KeysCopy::empty(), &mut []);
         assert_eq!(
             services_over(t).module_commit(3, &ctx),
             dkrt_sdk::E_TYPE_USED
@@ -354,7 +354,7 @@ fn a_part_the_provider_did_not_adopt_is_skipped() {
     let ctx = commit_ctx(&keys, &mut sink);
     let table = services_over(t);
     unsafe {
-        table.module_begin(3);
+        table.module_begin(3, &dkrt_abi::keys::KeysCopy::empty(), &mut []);
         assert_eq!(table.module_commit(3, &ctx), OK);
         table.tick(0);
         assert!(table.dsp_clear(3));

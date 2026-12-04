@@ -71,6 +71,7 @@ pub(crate) mod install;
 mod lent_table;
 mod live;
 mod load;
+mod load_scratch;
 mod op_clock;
 pub(crate) mod package;
 mod park;
@@ -98,6 +99,7 @@ pub use images::{Block, Images, RealImages, Staged};
 pub(crate) use images::{DeviceImages, DEVICE_IMAGES};
 pub(crate) use live::live_indices;
 pub use live::{live_check_load, reload_check, retire_index, take_refusal};
+use load_scratch::LoadScratch;
 pub(crate) use plan::live_settle_ctx;
 use plan::settle_ctx;
 #[cfg(test)]

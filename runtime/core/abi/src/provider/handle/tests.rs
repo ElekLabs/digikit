@@ -35,6 +35,34 @@ fn lifecycle() -> &'static LifecycleV1 {
 }
 
 unsafe extern "C" fn begin(_: *mut c_void, _: *const c_void, _: usize) {}
+
+/// What the last version 2 `begin` was given: the record, whether the keys were the ones passed, and the scratch length and its first byte.
+static BEGUN: AtomicU32 = AtomicU32::new(0);
+static KEYS_SEEN: AtomicU32 = AtomicU32::new(0);
+static SCRATCH_SEEN: AtomicU32 = AtomicU32::new(0);
+unsafe extern "C" fn begin_v2(
+    _: *mut c_void,
+    _: *const c_void,
+    rec: usize,
+    keys: *const KeysCopy,
+    scratch: *mut u8,
+    len: usize,
+) {
+    BEGUN.store(rec as u32, Ordering::SeqCst);
+    KEYS_SEEN.store((*keys).machine_rows, Ordering::SeqCst);
+    SCRATCH_SEEN.store(len as u32, Ordering::SeqCst);
+    // the block is the caller's, valid for `len` bytes
+    if len != 0 {
+        scratch.write_bytes(0x5a, len);
+    }
+}
+unsafe extern "C" fn scratch_bytes(
+    _: *mut c_void,
+    _: *const c_void,
+    keys: *const KeysCopy,
+) -> usize {
+    (*keys).machine_rows as usize * 10
+}
 unsafe extern "C" fn commit(
     _: *mut c_void,
     _: *const c_void,
@@ -75,6 +103,18 @@ fn records() -> &'static RecordsV1 {
         commit,
         check: check_step,
         apply,
+    }))
+}
+
+fn records_v2() -> &'static RecordsV2 {
+    Box::leak(Box::new(RecordsV2 {
+        kinds: KINDS.as_ptr(),
+        nkinds: 2,
+        begin: begin_v2,
+        commit,
+        check: check_step,
+        apply,
+        scratch_bytes,
     }))
 }
 
@@ -126,7 +166,8 @@ fn a_part_that_was_not_adopted_answers_with_the_old_default() {
     unsafe {
         assert_eq!(h.name(), 0xabcd);
         assert!(h.kinds().is_empty());
-        h.module_begin(core, 3);
+        h.module_begin(core, 3, &KeysCopy::empty(), &mut []);
+        assert_eq!(h.scratch_bytes(core, &KeysCopy::empty()), 0);
         assert_eq!(h.check(core, 4, &check_ctx()), OK);
         assert_eq!(
             h.apply_record(core, 30, core::ptr::null(), &no_records()),
@@ -220,9 +261,72 @@ fn a_part_version_newer_than_the_core_knows_is_refused_with_the_abi_status() {
     // the newest version the core knows is accepted
     let newest = row(std::vec![
         part(PART_LIFECYCLE, LIFECYCLE_NEWEST, lifecycle()),
-        part(PART_RECORDS, RECORDS_NEWEST, records()),
+        part(PART_RECORDS, RECORDS_NEWEST, records_v2()),
     ]);
     assert!(resolve(newest, instance(0)).is_ok());
+}
+
+#[test]
+fn a_version_2_records_part_is_asked_for_its_scratch_and_lent_the_block() {
+    let h = resolve(
+        row(std::vec![
+            part(PART_LIFECYCLE, 1, lifecycle()),
+            part(PART_RECORDS, 2, records_v2()),
+        ]),
+        instance(0),
+    )
+    .unwrap();
+    let mut keys = KeysCopy::empty();
+    keys.machine_rows = 3;
+    let mut block = [0u8; 40];
+    unsafe {
+        assert_eq!(h.kinds(), &KINDS[..]);
+        assert_eq!(h.scratch_bytes(core::ptr::null(), &keys), 30);
+        h.module_begin(core::ptr::null(), 5, &keys, &mut block[..30]);
+        assert_eq!(BEGUN.load(Ordering::SeqCst), 5);
+        assert_eq!(
+            KEYS_SEEN.load(Ordering::SeqCst),
+            3,
+            "the keys are the ones the loader gave"
+        );
+        assert_eq!(SCRATCH_SEEN.load(Ordering::SeqCst), 30);
+        assert!(
+            block[..30].iter().all(|b| *b == 0x5a),
+            "the service writes the whole block"
+        );
+        assert!(block[30..].iter().all(|b| *b == 0), "and nothing past it");
+        // the commit, check and apply of a version 2 table are the ones of version 1
+        assert_eq!(h.check(core::ptr::null(), 6, &check_ctx()), -6);
+    }
+}
+
+#[test]
+fn a_version_1_records_part_is_still_accepted_and_is_lent_no_scratch() {
+    let h = resolve(
+        row(std::vec![
+            part(PART_LIFECYCLE, 1, lifecycle()),
+            part(PART_RECORDS, 1, records()),
+        ]),
+        instance(0),
+    )
+    .unwrap();
+    let mut keys = KeysCopy::empty();
+    keys.machine_rows = 3;
+    let mut block = [0u8; 16];
+    unsafe {
+        assert_eq!(h.kinds(), &KINDS[..]);
+        assert_eq!(
+            h.scratch_bytes(core::ptr::null(), &keys),
+            0,
+            "a version 1 service needs none"
+        );
+        h.module_begin(core::ptr::null(), 5, &keys, &mut block);
+        assert_eq!(h.check(core::ptr::null(), 6, &check_ctx()), -6);
+    }
+    assert!(
+        block.iter().all(|b| *b == 0),
+        "its begin never saw the block"
+    );
 }
 
 #[test]

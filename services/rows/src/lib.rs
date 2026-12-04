@@ -13,12 +13,14 @@ mod param_blocks;
 mod row_buf;
 mod row_table;
 pub mod rows_info;
+mod scratch;
 pub use param_blocks::{
     image_tables, machine_types, page_rows, param_blocks, FX, MACHINE, PAGES, SEND, TYPES,
 };
 pub use row_buf::{PageRow, ParamRow, RowBuf, TypeRow, ROW_MAX, TYPE_ROW_MAX};
 pub use row_table::RowTable;
 use rows_info::{w, MACH_TEXT};
+pub use scratch::Carver;
 
 /// `ROWS`, the first word of `rows_info`, and the version of the layout this crate reads (2: the machine and page rows; 1 had the parameter rows only).
 pub const ROWS_MAGIC: u32 = 0x524f_5753;

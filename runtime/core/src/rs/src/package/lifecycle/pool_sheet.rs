@@ -72,6 +72,8 @@ pub struct PoolSheet {
     n_wants: usize,
     spans: [Span; REC_MAX],
     core: [ResourceDecl; 2],
+    /// The load scratch of the load a verdict judges: (package, bytes), 0 bytes for none (`lend_scratch`). It is an arena claim on top of the file's own, and outlives `fill`.
+    scratch: (u8, u32),
 }
 
 const NO_POOL: ResourceDecl = ResourceDecl::new(0, 0, Aggregate::Sum);
@@ -95,6 +97,18 @@ impl PoolSheet {
         addr_of_mut!((*out).n_wants).write(0);
         addr_of_mut!((*out).spans).write([Span::default(); REC_MAX]);
         addr_of_mut!((*out).core).write([NO_POOL; 2]);
+        addr_of_mut!((*out).scratch).write((0, 0));
+    }
+
+    /// Count `bytes` of load scratch (`Records::scratch_bytes`) as an arena claim of package `id` in the next `fill`s, until `return_scratch`: the one load a verdict of the fit
+    /// judges holds the block with its module block and record block, so the arena must have room for it too.
+    pub fn lend_scratch(&mut self, id: PackageId, bytes: u32) {
+        self.scratch = (id.0, bytes);
+    }
+
+    /// Forget the load scratch `lend_scratch` named.
+    pub fn return_scratch(&mut self) {
+        self.scratch = (0, 0);
     }
 
     /// A sheet of the packages `tables`, by value (host tests; the device fills the one of its session in place).
@@ -219,6 +233,12 @@ impl PoolSheet {
                 claim.count
             };
             span.full |= !self.push_want(Want::new(key, units));
+            span.wants += 1;
+        }
+        // the load scratch of the load that is being judged: a block of its own in the arena, beside the file's claims
+        if self.scratch.0 == id.0 && self.scratch.1 != 0 {
+            let units = dkheader::arena_block(self.scratch.1).unwrap_or(u32::MAX);
+            span.full |= !self.push_want(Want::new(PoolKey::new(Owner::Core, POOL_ARENA), units));
             span.wants += 1;
         }
         self.spans[id.0 as usize] = span;

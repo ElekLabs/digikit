@@ -1,10 +1,10 @@
-//! What `init` declared of the machines: the collected machines, pages and parameters (`Build`).
+//! What `init` declared of the machines: the collected machines, pages and parameters (`Build`), laid over the load scratch block.
 use dkrt_sdk::*;
 use dkrt_svc_rows::builder::{fail, find, put_text, Gate};
 
-/// The most machines, pages and parameters of one module: the device's own pools (`[limits.max]` machine_rows, machine_pages and param_rows), as the collection's arrays. A module
-/// has no bound of its own: a call past a pool is the module declaring more than any device has rows for (`E_DECL_FULL`), and what it uses is checked against its `[uses]`
-/// counts and the free rows at the commit. A click action belongs to a parameter, so the parameters bound the actions too.
+/// The most machines, pages and parameters of one module on any device: the device's own pools (`[limits.max]` machine_rows, machine_pages and param_rows). The collection holds
+/// what the module's header counts (`CollectionSize::of`), never more than these: a call past its capacity is the module declaring more than it said it uses (`E_DECL_USES`), or,
+/// with the capacity at a pool, more than any device has rows for (`E_DECL_FULL`). A click action belongs to a parameter, so the parameters bound the actions too.
 pub const MAX_M: usize = limits::MACHINE_ROWS;
 pub const MAX_PG: usize = limits::MACHINE_PAGES;
 pub const MAX_PA: usize = limits::PARAM_ROWS;
@@ -84,30 +84,42 @@ const P0: CParam = CParam {
     click_arg: 0,
 };
 
-/// What `init` declared of the machines.
+/// What `init` declared of the machines. The arrays are slices of the load scratch block (`CollectionSize::lay`), so the collection holds what the module said it uses; a handle
+/// is the address of an element of one of them. They are valid from `Builder::begin` to `Builder::end`, which every end of the load reaches before the loader frees the block;
+/// the gate is closed outside that span, so no call reads them.
 pub struct Build {
     pub err: i32,
-    pub machines: [CMachine; MAX_M],
+    pub machines: &'static mut [CMachine],
     pub nm: usize,
-    pub pages: [CPage; MAX_PG],
+    pub pages: &'static mut [CPage],
     pub np: usize,
-    pub params: [CParam; MAX_PA],
+    pub params: &'static mut [CParam],
     pub nparam: usize,
     /// Whose `init` is open, and the placeholder handle of a refused call (a handle is the address of an element of the collection, so the placeholder is none).
     pub(super) gate: Gate,
 }
 
 impl Build {
-    pub const fn new() -> Build {
+    /// A collection with no room and the gate closed: the state outside a module's `init`.
+    pub const fn empty() -> Build {
         Build {
             err: 0,
-            machines: [M0; MAX_M],
+            machines: &mut [],
             nm: 0,
-            pages: [G0; MAX_PG],
+            pages: &mut [],
             np: 0,
-            params: [P0; MAX_PA],
+            params: &mut [],
             nparam: 0,
             gate: Gate::new(),
+        }
+    }
+
+    /// The code of a call past the room of an array of `len` elements when a device's pools hold `pool`: past what the module's header said, or past any device's rows.
+    fn full(len: usize, pool: usize) -> i32 {
+        if len < pool {
+            E_DECL_USES
+        } else {
+            E_DECL_FULL
         }
     }
 
@@ -126,8 +138,8 @@ impl Build {
     }
 
     pub fn add_machine(&mut self, index: u32, name: *const u8, short: *const u8) -> *mut u8 {
-        if self.nm >= MAX_M {
-            self.fail(E_DECL_FULL);
+        if self.nm >= self.machines.len() {
+            self.fail(Self::full(self.machines.len(), MAX_M));
             return self.placeholder();
         }
         let i = self.nm;
@@ -145,12 +157,12 @@ impl Build {
     }
 
     pub fn machine_add_page(&mut self, m: *mut u8, name: *const u8, short: *const u8) -> *mut u8 {
-        let owner = match find(&self.machines, m) {
+        let owner = match find(&self.machines[..self.nm], m) {
             Some(i) => i,
             None => return self.placeholder(),
         };
-        if self.np >= MAX_PG {
-            self.fail(E_DECL_FULL);
+        if self.np >= self.pages.len() {
+            self.fail(Self::full(self.pages.len(), MAX_PG));
             return self.placeholder();
         }
         let i = self.np;
@@ -175,7 +187,7 @@ impl Build {
         short: *const u8,
         def: u32,
     ) -> *mut u8 {
-        let pg = match find(&self.pages, p) {
+        let pg = match find(&self.pages[..self.np], p) {
             Some(i) => i,
             None => {
                 if self.gate.foreign(p) {
@@ -184,8 +196,8 @@ impl Build {
                 return self.placeholder();
             }
         };
-        if self.nparam >= MAX_PA {
-            self.fail(E_DECL_FULL);
+        if self.nparam >= self.params.len() {
+            self.fail(Self::full(self.params.len(), MAX_PA));
             return self.placeholder();
         }
         let i = self.nparam;
@@ -209,27 +221,27 @@ impl Build {
     }
 
     pub fn param_range(&mut self, h: *mut u8, min: u32, max: u32) {
-        if let Some(i) = find(&self.params, h) {
+        if let Some(i) = find(&self.params[..self.nparam], h) {
             self.params[i].min = (min as i32).wrapping_mul(256);
             self.params[i].max = (max as i32).wrapping_mul(256);
         }
     }
 
     pub fn param_glyph(&mut self, h: *mut u8, glyph: u32) {
-        if let Some(i) = find(&self.params, h) {
+        if let Some(i) = find(&self.params[..self.nparam], h) {
             self.params[i].glyph = glyph;
         }
     }
 
     pub fn param_latched(&mut self, h: *mut u8) {
-        if let Some(i) = find(&self.params, h) {
+        if let Some(i) = find(&self.params[..self.nparam], h) {
             self.params[i].latched = true;
         }
     }
 
     /// A click action on an effect parameter (a handle of the fx service) is refused at the commit.
     pub fn param_on_click(&mut self, h: *mut u8, f: u32, arg: u32) {
-        match find(&self.params, h) {
+        match find(&self.params[..self.nparam], h) {
             Some(i) => {
                 self.params[i].click = f;
                 self.params[i].click_arg = arg;
@@ -243,7 +255,7 @@ impl Build {
     }
 
     pub fn page_canvas(&mut self, p: *mut u8, flags: u32, draw: u32, event: u32, arg: u32) {
-        if let Some(i) = find(&self.pages, p) {
+        if let Some(i) = find(&self.pages[..self.np], p) {
             let g = &mut self.pages[i];
             g.canvas = true;
             g.flags = flags;
@@ -254,7 +266,7 @@ impl Build {
     }
 
     fn bind(&mut self, p: *mut u8, kind: u32, value: u32, slot: u32) {
-        if let Some(i) = find(&self.pages, p) {
+        if let Some(i) = find(&self.pages[..self.np], p) {
             let g = &mut self.pages[i];
             if g.nbind as usize >= 8 || slot >= 8 {
                 self.fail(E_FORMAT);
@@ -267,10 +279,10 @@ impl Build {
     }
 
     pub fn page_bind(&mut self, p: *mut u8, prm: *mut u8, slot: u32) {
-        match find(&self.params, prm) {
+        match find(&self.params[..self.nparam], prm) {
             Some(i) => self.bind(p, 1, i as u32, slot),
             None => {
-                if find(&self.pages, p).is_some() {
+                if find(&self.pages[..self.np], p).is_some() {
                     self.fail(E_FORMAT); // a param that is not ours (a placeholder after an earlier error: the error is kept already)
                 }
             }

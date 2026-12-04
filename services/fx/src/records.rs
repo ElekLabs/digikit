@@ -1,10 +1,12 @@
 //! `fx` service, the `Records` part (interface B) of the owner `Fx`: the effect records of the `register` section, and the free [`validate`] that `patchkit records --check` calls.
 //! `begin` and `commit` are the builder calls' side (`builder::Builder`), `check` the validation over the block the services wrote, `apply` one effect record of a consumer that came
 //! up (its page, parameter rows and list entry; the effect's row in the chain is claimed). A consumer that goes down is `Provider::detach` (`fx.rs`).
+use crate::builder::CollectionSize;
 use crate::fx::Fx;
 use crate::fxpage;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
+use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{Consumer, Records, Status};
 
 /// The records of this service in a validated `register` section (a kind number is local to its service).
@@ -25,8 +27,17 @@ impl<C: CoreApi> Records<C> for Fx {
         validate(kind, bodies, report)
     }
 
-    fn begin(&mut self, _core: &C, module: usize) {
-        self.builder().begin(module)
+    fn scratch_bytes(&self, _core: &C, keys: &KeysCopy) -> usize {
+        CollectionSize::of(keys).bytes()
+    }
+
+    fn begin(&mut self, _core: &C, module: usize, keys: &KeysCopy, scratch: &mut [u8]) {
+        // SAFETY: the loader lends `scratch` for `scratch_bytes(keys)` bytes until the load's last phase returns, and every end of the load closes the collection (`Builder::end`)
+        // first; `size` is the one `scratch_bytes` counted
+        unsafe {
+            self.builder()
+                .begin(module, &CollectionSize::of(keys), scratch)
+        }
     }
 
     fn commit(&mut self, core: &C, module: usize, c: &ModuleCommitCtx) -> Result<(), Status> {

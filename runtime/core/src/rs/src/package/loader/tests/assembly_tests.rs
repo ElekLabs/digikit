@@ -220,8 +220,16 @@ impl Registry for DeviceRegistry {
         // a module's registry rows are the scripted cleanup tests' (`registry_remove` asserts their event order); a provider's row is real
         crate::package::provider_rows::remove(rec)
     }
-    unsafe fn module_begin(&mut self, rec: usize) {
-        RealRegistry.module_begin(rec)
+    unsafe fn module_scratch_bytes(&mut self, keys: &dkrt_abi::keys::KeysCopy) -> usize {
+        RealRegistry.module_scratch_bytes(keys)
+    }
+    unsafe fn module_begin(
+        &mut self,
+        rec: usize,
+        keys: &dkrt_abi::keys::KeysCopy,
+        scratch: &mut [u8],
+    ) {
+        RealRegistry.module_begin(rec, keys, scratch)
     }
     unsafe fn module_commit(&mut self, rec: usize, c: &dkrt_abi::service::ModuleCommitCtx) -> i32 {
         RealRegistry.module_commit(rec, c)
@@ -488,6 +496,8 @@ pub(super) struct Card {
     pub(super) allocs: u32,
     /// The allocation (counted by `allocs`) that finds the arena full: a case that needs a refusal for lack of room.
     pub(super) fail_alloc: Option<u32>,
+    /// Every allocation of exactly this many bytes finds the arena full: a case that refuses one block (the load scratch of a module) whatever the count before it.
+    pub(super) fail_size: Option<u32>,
     /// The blocks given back: (address, bytes). Only a load that fails flushes a block after its free (its cleanup), so a golden shows `freed:` only for such a path.
     freed: Vec<(u32, u32)>,
     /// The runtime id of the device whose `init` the card replays.
@@ -565,6 +575,7 @@ impl Card {
             live: Vec::new(),
             allocs: 0,
             fail_alloc: None,
+            fail_size: None,
             freed: Vec::new(),
             device,
             init_calls: Vec::new(),
@@ -599,7 +610,7 @@ impl Images for Card {
     }
     unsafe fn alloc(&mut self, n: u32) -> Option<Block> {
         self.allocs += 1;
-        if self.fail_alloc == Some(self.allocs) {
+        if self.fail_alloc == Some(self.allocs) || self.fail_size == Some(n) {
             return None;
         }
         let addr = 0x0010_0000 * self.allocs;
@@ -3909,6 +3920,60 @@ fn a_machine_declared_beyond_its_uses_is_refused_with_e_decl_uses_and_leaves_not
                 "{}: {:?}",
                 dev.name,
                 run.refusal(0)
+            );
+            nothing_left(&l, dev.name);
+        }
+        let _ = clean_state();
+    }
+}
+
+/// The scratch of a machines module through the real path: the packed `sine` goes through the loader and the real machines service, which sizes the scratch from the
+/// header counts of the module (`Records::scratch_bytes`). When the arena has no block of that size the load is refused with `E_NOMEM` before `init` runs: the records of the services,
+/// the module's block and the arena hold nothing of the refused boot (the card's live blocks are those it had before the module). With room the same boot lends the block to `init`
+/// and gives it back.
+#[test]
+fn a_module_whose_scratch_does_not_fit_is_refused_with_e_nomem_before_init_and_leaves_nothing() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        unsafe {
+            let (mut l, plan) = planned(*dev, &image, &[&SINE], &SERVICES);
+            let f = without_dsp(*dev, &SINE);
+            let keys = crate::package::collect::KeysCopy::from_bytes(&table_of(&f)).unwrap();
+            // the machines service's share of the block, in the 16-byte units the services share it in
+            let scratch = crate::package::handlers::test_seams::CollectionSize::of(&keys)
+                .bytes()
+                .next_multiple_of(16) as u32;
+            assert_ne!(
+                scratch, 0,
+                "{}: the fixture declares a machine, so it needs scratch",
+                dev.name
+            );
+            swap_module(&mut l, 0, SINE.leaf, f);
+            let mut rows_words = image.words("rows_info");
+            rows_words.resize(128, 0);
+            let _reg = crate::package::cleanup_tests::RowsInfoGuard::set(rows_words.as_ptr());
+            l.m.init_calls = std::vec![Builder::Machine(0)];
+            l.m.real_rows = true;
+            l.m.fail_size = Some(scratch);
+            let _dsp = dsp_env(*dev, &l, &plan);
+            let run = boot_run(&mut l, &plan, &[&SINE], false);
+            assert!(
+                matches!(
+                    run.refusal(0),
+                    Some(LifecycleError::Failed {
+                        status: E_NOMEM,
+                        ..
+                    })
+                ),
+                "{}: {:?}",
+                dev.name,
+                run.refusal(0)
+            );
+            assert!(
+                !l.m.hooks.contains(&(false, 0)),
+                "{}: the module's init never ran (the services' did, in records above the modules')",
+                dev.name
             );
             nothing_left(&l, dev.name);
         }

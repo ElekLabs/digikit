@@ -18,13 +18,13 @@ use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
 use dkrt_abi::MAX_MODULES;
 use dkrt_sdk::*;
 use dkrt_svc_rows::builder::{fail, find, len_of, put_text, Gate};
+use dkrt_svc_rows::Carver;
 
 const TEXT: usize = 24;
 /// The characters of an effect's short name (the tab label of its page record).
 const FX_SHORT: usize = 3;
 pub const FX_KNOBS: usize = 7;
-/// The most parameters of one module: every effect of a chain with a full page (`MAX_FX` effects, `FX_KNOBS` knobs each). A module has no count of records of its own; a call past
-/// this is the module declaring more than any device has slots for (`E_DECL_FULL`).
+/// The most parameters of one module: every effect of a chain with a full page (`MAX_FX` effects, `FX_KNOBS` knobs each).
 const MAX_PA: usize = MAX_FX * FX_KNOBS;
 pub const ROUTE_MASTER: u32 = dkheader::page::DK_ROUTE_MASTER;
 pub const ROUTE_SEND: u32 = dkheader::page::DK_ROUTE_SEND;
@@ -88,26 +88,80 @@ const P0: CParam = CParam {
     fdef: 0,
 };
 
-/// What `init` declared of the effects.
+/// What `init` declared of the effects. The arrays are slices of the load scratch block (`CollectionSize::lay`): a module has as many effects as its header table lists keys, one page
+/// each and `FX_KNOBS` knobs a page. A call past the room is `E_DECL_FULL`, kept for the commit. A handle is the address of an element of one of them.
 pub struct Build {
     pub err: i32,
-    pub fxs: [CFx; MAX_FX],
+    pub fxs: &'static mut [CFx],
     pub nf: usize,
-    pub pages: [CPage; MAX_FX],
+    pub pages: &'static mut [CPage],
     pub np: usize,
-    pub params: [CParam; MAX_PA],
+    pub params: &'static mut [CParam],
     pub nparam: usize,
 }
 
+/// The room of one module's collection: the effects its header table lists, a page each and the knobs of a page.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CollectionSize {
+    pub fxs: usize,
+    pub pages: usize,
+    pub params: usize,
+}
+
+impl CollectionSize {
+    /// The room a module with the header table `keys` gets (`Records::scratch_bytes`, `Records::begin`: one function, so the block is the size the collection is laid for).
+    pub fn of(keys: &KeysCopy) -> CollectionSize {
+        let fxs = keys.keys_of(SERVICE_EFFECT, KIND_EFFECT).len().min(MAX_FX);
+        CollectionSize {
+            fxs,
+            pages: fxs,
+            params: fxs * FX_KNOBS,
+        }
+    }
+
+    /// Every slot of the largest chain: what a host test of the collection fills.
+    pub const fn slots() -> CollectionSize {
+        CollectionSize {
+            fxs: MAX_FX,
+            pages: MAX_FX,
+            params: MAX_PA,
+        }
+    }
+
+    /// The bytes of load scratch the collection needs.
+    pub fn bytes(&self) -> usize {
+        let mut sizing = Carver::sizing();
+        // SAFETY: a sizing carver reads and writes nothing
+        unsafe { self.lay(&mut sizing) };
+        sizing.used()
+    }
+
+    /// An empty collection over the arrays taken from `carver`, in the order the sizing counts them. An array the carver has no room for is empty, so a call that needs it is
+    /// refused.
+    ///
+    /// # Safety
+    /// `carver` was made over a block that stays valid until the collection's `end` (`Carver::over_raw`).
+    pub unsafe fn lay(&self, carver: &mut Carver<'static>) -> Build {
+        // all-zero bytes are a valid element of each (integers and flags)
+        Build {
+            fxs: carver.take::<CFx>(self.fxs),
+            pages: carver.take::<CPage>(self.pages),
+            params: carver.take::<CParam>(self.params),
+            ..Build::empty()
+        }
+    }
+}
+
 impl Build {
-    pub const fn new() -> Build {
+    /// A collection with no room: the state outside a module's `init`.
+    pub const fn empty() -> Build {
         Build {
             err: 0,
-            fxs: [F0; MAX_FX],
+            fxs: &mut [],
             nf: 0,
-            pages: [G0; MAX_FX],
+            pages: &mut [],
             np: 0,
-            params: [P0; MAX_PA],
+            params: &mut [],
             nparam: 0,
         }
     }
@@ -128,7 +182,7 @@ impl Build {
         name: *const u8,
         short: *const u8,
     ) -> *mut u8 {
-        if self.nf >= MAX_FX {
+        if self.nf >= self.fxs.len() {
             self.fail(E_DECL_FULL);
             return gate.placeholder();
         }
@@ -156,11 +210,11 @@ impl Build {
         name: *const u8,
         short: *const u8,
     ) -> *mut u8 {
-        let owner = match find(&self.fxs, f) {
+        let owner = match find(&self.fxs[..self.nf], f) {
             Some(i) => i,
             None => return gate.placeholder(),
         };
-        if self.np >= MAX_FX {
+        if self.np >= self.pages.len() {
             self.fail(E_DECL_FULL);
             return gate.placeholder();
         }
@@ -199,7 +253,7 @@ impl Build {
         max: f32,
         def: f32,
     ) -> *mut u8 {
-        let pg = match find(&self.pages, p) {
+        let pg = match find(&self.pages[..self.np], p) {
             Some(i) => i,
             None => {
                 if gate.foreign(p) {
@@ -208,7 +262,7 @@ impl Build {
                 return gate.placeholder();
             }
         };
-        if self.nparam >= MAX_PA {
+        if self.nparam >= self.params.len() {
             self.fail(E_DECL_FULL);
             return gate.placeholder();
         }
@@ -231,7 +285,7 @@ impl Build {
     }
 
     pub fn fx_routes(&mut self, f: *mut u8, allowed: u32, def: u32) {
-        if let Some(i) = find(&self.fxs, f) {
+        if let Some(i) = find(&self.fxs[..self.nf], f) {
             self.fxs[i].routes_set = true;
             self.fxs[i].allowed = allowed;
             self.fxs[i].def = def;
@@ -239,7 +293,7 @@ impl Build {
     }
 
     pub fn fx_mix(&mut self, f: *mut u8, def: u32) {
-        if let Some(i) = find(&self.fxs, f) {
+        if let Some(i) = find(&self.fxs[..self.nf], f) {
             self.fxs[i].mix = def.min(127);
         }
     }
@@ -257,7 +311,7 @@ pub struct Builder {
 impl Builder {
     pub const fn new() -> Builder {
         Builder {
-            build: Build::new(),
+            build: Build::empty(),
             gate: Gate::new(),
         }
     }
@@ -277,14 +331,20 @@ impl Builder {
         &mut self.build
     }
 
-    /// `Records::begin`: forget what an earlier module collected and open the collection for module record `rec`.
-    pub fn begin(&mut self, rec: usize) {
-        self.build = Build::new();
+    /// `Records::begin`: forget what an earlier module collected, lay the collection (`size`) over `scratch` and open it for module record `rec`.
+    ///
+    /// # Safety
+    /// `scratch` stays valid, and is `size.bytes()` long (the loader lends exactly the bytes `scratch_bytes` named for the same header table), until `end` or the next `begin`: the
+    /// loader frees it after the last phase of the commit, and every end of that load closes the collection first (the commit's `DECLARE` pass, or `detach` of the module).
+    pub unsafe fn begin(&mut self, rec: usize, size: &CollectionSize, scratch: &mut [u8]) {
+        let mut carver = Carver::over_raw(scratch.as_mut_ptr(), scratch.len());
+        self.build = size.lay(&mut carver);
         self.gate.begin(rec);
     }
 
-    /// Close the collection: later builder calls return the placeholder.
+    /// Close the collection: later builder calls return the placeholder, and the arrays are dropped (the scratch block goes back to the arena).
     pub fn end(&mut self) {
+        self.build = Build::empty();
         self.gate.end();
     }
 

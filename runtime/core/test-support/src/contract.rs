@@ -1042,7 +1042,14 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             }
             core.running.set(owner);
             core.source.set(owner);
-            self.driver.module_begin(core, rec);
+            // the loader's scratch for the services' builder calls: placed before `init`, freed after the commit (at the end of this load)
+            let keys = (m.keys)();
+            let mut scratch_block =
+                std::vec![0u128; self.driver.scratch_bytes(core, &keys).div_ceil(16)];
+            let scratch_len = self.driver.scratch_bytes(core, &keys);
+            let scratch =
+                core::slice::from_raw_parts_mut(scratch_block.as_mut_ptr() as *mut u8, scratch_len);
+            self.driver.module_begin(core, rec, &keys, scratch);
             let mut init = Init {
                 core,
                 rec,

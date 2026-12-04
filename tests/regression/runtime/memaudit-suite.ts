@@ -92,7 +92,12 @@ function loggedStores(dir: string): { pc: number; addr: number; size: number }[]
   for (const file of files) {
     for (const line of fs.readFileSync(path.join(dir, file), 'utf8').split('\n').filter(Boolean)) {
       const e = JSON.parse(line) as { t?: string; pc: string; addr: string; size: number };
-      if (e.t === 'w') out.push({ pc: Number.parseInt(e.pc, 16), addr: Number.parseInt(e.addr, 16), size: e.size });
+      if (e.t === 'w')
+        out.push({
+          pc: Number.parseInt(e.pc, 16),
+          addr: Number.parseInt(e.addr, 16),
+          size: e.size,
+        });
     }
   }
   return out;
@@ -121,7 +126,13 @@ export function defineMemaudit(set: (device: Device) => AuditSet | undefined, o:
           dsp: spec.machines?.length ? ('sharc' as const) : ('zero' as const),
         };
         // a negative control's guard hit is a fault event of the session: the case end must not fail on it (the test judges the faults itself)
-        const common = { ...base, project: true, uploads: true, relaxFs: true, faults: spec.stray !== undefined };
+        const common = {
+          ...base,
+          project: true,
+          uploads: true,
+          relaxFs: true,
+          faults: spec.stray !== undefined,
+        };
 
         describe('drive', () => {
           const h = cardRig(device, `memaudit-${spec.title}`, {
@@ -130,7 +141,9 @@ export function defineMemaudit(set: (device: Device) => AuditSet | undefined, o:
             env: (prepared) => {
               const boot = prepared.plan.symbols;
               const key = Object.keys(boot).find((k) => k.endsWith(':DKRT_BOOT'))!;
-              return { DIGI_WRITE_WATCH: `0x${boot[key]!.toString(16)}-0x${(boot[key]! + 8).toString(16)}` };
+              return {
+                DIGI_WRITE_WATCH: `0x${boot[key]!.toString(16)}-0x${(boot[key]! + 8).toString(16)}`,
+              };
             },
           });
 
@@ -161,8 +174,12 @@ export function defineMemaudit(set: (device: Device) => AuditSet | undefined, o:
                 (await needsOf(mods.map((m) => m.file))).map(usageOf),
                 async (before) => {
                   const probe = { modules: [...mods, ...(await packFill(before, 'probe'))] };
-                  const rt = await h.load('audit-probe', { ...probe, selection: probe.modules.map((m) => m.name) });
-                  return (await pausedProtocol(rt, async (dk) => needPool(await dk.capacity(), 'core.arena'))).largest;
+                  const rt = await h.load('audit-probe', {
+                    ...probe,
+                    selection: probe.modules.map((m) => m.name),
+                  });
+                  const arena = await pausedProtocol(rt, async (dk) => needPool(await dk.capacity(), 'core.arena'));
+                  return { largest: arena.largest, free: arena.limit - arena.used };
                 },
               );
               for (const [i, m] of (await packFill(fill, 'full')).entries()) {

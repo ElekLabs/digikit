@@ -17,6 +17,6 @@ pub use lifecycle::{LifecycleV1, LIFECYCLE_NEWEST};
 pub use payloads::{PayloadsV1, PAYLOADS_NEWEST};
 pub use processor::{ProcessorV1, PROCESSOR_NEWEST};
 pub use query::{QueryV1, QUERY_NEWEST};
-pub use records::{RecordsV1, RECORDS_NEWEST};
+pub use records::{RecordsV1, RecordsV2, RECORDS_NEWEST};
 pub use state::{StateV1, STATE_NEWEST};
 pub use tick::{TickV1, TICK_NEWEST};

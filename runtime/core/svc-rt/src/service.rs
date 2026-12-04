@@ -227,8 +227,8 @@ macro_rules! service {
     // the table of one adopted part (an item) and its entry in the part list (an expression)
     (@part_table Reentry, $svc:ty, $kinds:expr) => {};
     (@part_table Records, $svc:ty, $kinds:expr) => {
-        static DK_SVC_RECORDS: $crate::dkrt_abi::provider::RecordsV1 =
-            $crate::dkrt_abi::provider::RecordsV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>($kinds);
+        static DK_SVC_RECORDS: $crate::dkrt_abi::provider::RecordsV2 =
+            $crate::dkrt_abi::provider::RecordsV2::of_in::<$svc, $crate::ImportCore, DkSvcEnter>($kinds);
     };
     (@part_table Dsp, $svc:ty, $kinds:expr) => {
         static DK_SVC_DSP: $crate::dkrt_abi::provider::DspV1 =

@@ -7,6 +7,7 @@ use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
 use core::ffi::c_void;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::mem::rd32;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::provider::{Consumer, Records, Status};
@@ -59,7 +60,7 @@ impl<C: CoreApi, R: KeyRoutine> Records<C> for Shortcuts<R> {
         validate(kind, bodies, report)
     }
 
-    fn begin(&mut self, _core: &C, module: usize) {
+    fn begin(&mut self, _core: &C, module: usize, _keys: &KeysCopy, _scratch: &mut [u8]) {
         self.builder().begin(module)
     }
 

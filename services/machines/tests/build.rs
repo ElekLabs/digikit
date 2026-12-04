@@ -1,5 +1,6 @@
 //! The builder calls of the machines and their commit over a `FakeCore`: the collection, its refusals, the lowering to the records of the `register` section (the records the packer
 //! wrote before builders, and `tests/fixtures/records/lowered.golden`, recorded before the collect moved into the services), and the two passes of `module_commit`.
+use core::mem::size_of;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{ConsumerId, Provider, Records};
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
@@ -10,14 +11,34 @@ use dkrt_sdk::*;
 use dkrt_svc_machines::build::*;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w;
-use dkrt_svc_rows::{RowTable, MACHINE, PAGES};
-use dkrt_test_support::FakeCore;
+use dkrt_svc_rows::{Carver, RowTable, MACHINE, PAGES};
+use dkrt_test_support::{load_scratch, FakeCore};
 use std::boxed::Box;
 use std::vec::Vec;
 
 fn c(s: &'static [u8]) -> *const u8 {
     assert_eq!(s.last(), Some(&0));
     s.as_ptr()
+}
+
+/// A collection with room for every pool of the largest device, over a scratch block that is never freed: what the host tests of the calls fill.
+fn pools_build() -> Build {
+    let size = CollectionSize::pools();
+    let mut carver =
+        unsafe { Carver::over_raw(load_scratch(size.bytes()).as_mut_ptr(), size.bytes()) };
+    // SAFETY: the block is leaked and `size.bytes()` long
+    unsafe { size.lay(&mut carver) }
+}
+
+/// `Builder::begin` over a scratch block with room for every pool, as the loader lends one.
+fn begin_pools(owner: &mut Machines, rec: usize) {
+    let size = CollectionSize::pools();
+    // SAFETY: the block is leaked, `size.bytes()` long
+    unsafe {
+        owner
+            .builder()
+            .begin(rec, &size, load_scratch(size.bytes()))
+    }
 }
 
 const KNOB_PARAM: u32 = 0x8000_0000;
@@ -80,7 +101,7 @@ fn kind(b: &[u8], at: usize) -> u32 {
 
 /// A machine with three params on one page.
 fn analog() -> Box<Build> {
-    let mut b = Box::new(Build::new());
+    let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"Analog\0"), c(b"ANLG\0"));
     let p = b.machine_add_page(m, c(b"Analog\0"), c(b"S\0"));
     b.page_add_param(p, c(b"Tone\0"), c(b"TONE\0"), 64);
@@ -144,7 +165,7 @@ fn a_call_outside_init_returns_the_placeholder_and_changes_nothing() {
         owner.builder().param_latched(&core, ph);
         owner.builder().page_bind_local(&core, ph, 0, 1);
         // inside init a context that is not the running module's is no builder either (`module_of` answers 0)
-        owner.builder().begin(0);
+        begin_pools(&mut owner, 0);
         assert_eq!(
             owner
                 .builder()
@@ -188,7 +209,7 @@ fn a_call_outside_init_returns_the_placeholder_and_changes_nothing() {
 
 #[test]
 fn a_ninth_knob_is_an_error_kept_for_the_commit() {
-    let mut b = Box::new(Build::new());
+    let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"A\0"), c(b"A\0"));
     let p = b.machine_add_page(m, c(b"A\0"), c(b"S\0"));
     for _ in 0..limits::PAGE_KNOBS {
@@ -204,7 +225,7 @@ fn a_ninth_knob_is_an_error_kept_for_the_commit() {
 
 /// A module that fills every pool of the largest device: 8 machines, 16 pages and 48 parameters (72 records, no count of records of its own); its page handles.
 fn full_pools() -> (Box<Build>, Vec<*mut u8>) {
-    let mut b = Box::new(Build::new());
+    let mut b = Box::new(pools_build());
     let mut machines = std::vec::Vec::new();
     for i in 0..MAX_M {
         machines.push(b.add_machine(i as u32, c(b"A\0"), c(b"A\0")));
@@ -280,7 +301,7 @@ fn the_call_past_a_pool_returns_the_placeholder_and_changes_nothing() {
 
 #[test]
 fn a_bad_text_is_an_error_at_commit_not_a_failed_call() {
-    let mut b = Box::new(Build::new());
+    let mut b = Box::new(pools_build());
     let h = b.add_machine(
         0,
         c(b"A very long machine name that does not fit\0"),
@@ -447,7 +468,7 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
 }
 
 fn shot() -> Box<Build> {
-    let mut b = Box::new(Build::new());
+    let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"Shot\0"), c(b"SHOT\0"));
     let knobs = b.machine_add_page(m, c(b"SHOT\0"), c(b"S\0"));
     let smp = b.page_add_param(knobs, c(b"Sample\0"), c(b"SMP\0"), 0);
@@ -568,7 +589,7 @@ fn a_flagged_canvas_page_alone_is_an_incomplete_v2_pair_that_the_registry_refuse
 
 #[test]
 fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refused() {
-    let mut b = Box::new(Build::new());
+    let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"A\0"), c(b"A\0"));
     let p = b.machine_add_page(m, c(b"A\0"), c(b"S\0"));
     for _ in 0..7 {
@@ -586,7 +607,7 @@ fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refus
 #[test]
 fn a_second_knob_page_of_a_machine_is_refused_at_the_commit() {
     // a machine has one knob page for now: a second page without a canvas is E_FORMAT on both device kinds
-    let mut b = Box::new(Build::new());
+    let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"Two\0"), c(b"TWO\0"));
     let p1 = b.machine_add_page(m, c(b"One\0"), c(b"S\0"));
     b.page_add_param(p1, c(b"Tone\0"), c(b"TONE\0"), 64);
@@ -608,7 +629,7 @@ fn a_digitone_knob_page_has_the_short_name_and_title_it_was_given() {
 }
 
 fn sine() -> Box<Build> {
-    let mut b = Box::new(Build::new());
+    let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"Sine\0"), c(b"SIN\0"));
     let pg = b.machine_add_page(m, c(b"Sine\0"), c(b"SNE\0"));
     b.page_add_param(pg, c(b"Level\0"), c(b"LEVEL\0"), 127);
@@ -673,7 +694,7 @@ fn commit(
 /// Fill the open collection of the service with the builder calls of `analog`.
 fn collect_analog(owner: &mut Machines, core: &FakeCore) {
     unsafe {
-        owner.builder().begin(0);
+        begin_pools(owner, 0);
         core.running.set(1);
         core.source.set(1);
         let m = owner
@@ -800,7 +821,7 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
     owner.builder().end();
     // a module that declared no machine commits nothing and needs no registry
     let core = FakeCore::new();
-    owner.builder().begin(0);
+    begin_pools(&mut owner, 0);
     let mut sink = RecordSink::measure();
     assert_eq!(
         commit(&mut owner, &core, commit_phase::PREPARE, &k, &mut sink),
@@ -819,7 +840,7 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
     );
     collect_analog(&mut owner, &core);
     unsafe {
-        owner.builder().begin(dkrt_abi::MAX_MODULES);
+        begin_pools(&mut owner, dkrt_abi::MAX_MODULES);
         core.running.set(dkrt_abi::MAX_MODULES as u8 + 1);
         core.source.set(dkrt_abi::MAX_MODULES as u8 + 1);
         owner
@@ -908,7 +929,7 @@ fn golden_case(name: &str, b: &Build, p: &Profile, k: &KeysCopy, base: u32) -> s
 
 fn golden_text() -> std::string::String {
     let mut s = std::string::String::new();
-    let empty = Build::new();
+    let empty = pools_build();
     let one = keys(&[KEY], (1, 3, 1));
     s += &golden_case(
         "dt2-analog",
@@ -959,7 +980,7 @@ fn golden_text() -> std::string::String {
 
 /// `tests/fixtures/modules/commit-demo/src/module.c`: the machine with three parameters (one latched, one with a click action).
 fn commit_demo() -> Box<Build> {
-    let mut b = Box::new(Build::new());
+    let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"Commit\0"), c(b"CMT\0"));
     let p = b.machine_add_page(m, c(b"Commit\0"), c(b"CMT\0"));
     b.page_add_param(p, c(b"Tone\0"), c(b"TONE\0"), 64);
@@ -1024,7 +1045,7 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
         d.row_latched[0] = 0;
     }
     unsafe {
-        owner.builder().begin(0);
+        begin_pools(&mut owner, 0);
         core.running.set(1);
         core.source.set(1);
         let m = owner
@@ -1069,7 +1090,7 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
     );
     // a block that passes: the declare pass puts the ranges and the latch in the row
     unsafe {
-        owner.builder().begin(0);
+        begin_pools(&mut owner, 0);
         let m = owner
             .builder()
             .add_machine(&core, 8 as *mut u8, 0, c(b"Analog\0"), c(b"ANLG\0"));
@@ -1095,5 +1116,155 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
     assert_eq!(
         dkrt_svc_machines::rows::vrows().row_rng[0][1],
         100 * 256 << 16
+    );
+}
+
+/// The loader's step before `init`: the scratch sized from the keys and lent to `begin`; the bytes lent.
+fn begin_over_keys(owner: &mut Machines, core: &FakeCore, k: &KeysCopy) -> usize {
+    let bytes = Records::scratch_bytes(owner, core, k);
+    Records::begin(owner, core, 0, k, load_scratch(bytes));
+    bytes
+}
+
+#[test]
+fn the_scratch_is_the_bytes_of_the_collection_the_header_counts_allow() {
+    let core = FakeCore::new();
+    let owner = Machines::new();
+    let ask = |k: &KeysCopy| Records::scratch_bytes(&owner, &core, k);
+    assert_eq!(
+        ask(&keys(&[], (0, 0, 0))),
+        0,
+        "a module with no machine needs no collection"
+    );
+    // machines and parameters are the header's counts; the pages are the device's pool, as a page count is no header count
+    assert_eq!(
+        ask(&keys(&[KEY], (1, 3, 1))),
+        size_of::<CMachine>() + MAX_PG * size_of::<CPage>() + 3 * size_of::<CParam>()
+    );
+    // a header that counts more than any device has rows for is given the pools, no more
+    assert_eq!(
+        ask(&keys(&[KEY], (1000, 1000, 1))),
+        CollectionSize::pools().bytes()
+    );
+    // the size the service counts for `Records::scratch_bytes` is the size `begin` lays
+    assert_eq!(
+        CollectionSize::of(&keys(&[KEY], (1, 3, 1))).bytes(),
+        ask(&keys(&[KEY], (1, 3, 1)))
+    );
+}
+
+#[test]
+fn a_module_that_declares_more_than_its_header_counts_is_refused_at_the_commit_and_writes_nothing_past_the_block(
+) {
+    let mut owner = Box::new(Machines::new());
+    let core = FakeCore::new();
+    let k = keys(&[KEY], (1, 1, 1));
+    let bytes = begin_over_keys(&mut owner, &core, &k);
+    assert_ne!(bytes, 0);
+    core.running.set(1);
+    core.source.set(1);
+    unsafe {
+        let ph = owner.builder().placeholder();
+        let m = owner
+            .builder()
+            .add_machine(&core, 4 as *mut u8, 0, c(b"A\0"), c(b"A\0"));
+        let p = owner
+            .builder()
+            .machine_add_page(&core, m, c(b"A\0"), c(b"S\0"));
+        let first = owner
+            .builder()
+            .page_add_param(&core, p, c(b"P\0"), c(b"P\0"), 0);
+        assert_ne!(first, ph);
+        assert_eq!(
+            owner.builder().build().err,
+            0,
+            "what the header counts fits"
+        );
+        // the second parameter and the second machine are past the block
+        let second = owner
+            .builder()
+            .page_add_param(&core, p, c(b"Q\0"), c(b"Q\0"), 0);
+        assert_eq!(second, ph);
+        let m2 = owner
+            .builder()
+            .add_machine(&core, 4 as *mut u8, 1, c(b"B\0"), c(b"B\0"));
+        assert_eq!(m2, ph);
+        let b = owner.builder().build();
+        assert_eq!(
+            (b.nm, b.nparam),
+            (1, 1),
+            "the calls past the block recorded nothing"
+        );
+        assert_eq!(b.err, E_DECL_USES);
+    }
+    let mut sink = RecordSink::measure();
+    assert_eq!(
+        commit(&mut owner, &core, commit_phase::PREPARE, &k, &mut sink),
+        E_DECL_USES
+    );
+}
+
+#[test]
+fn a_block_shorter_than_the_collection_was_sized_for_refuses_the_calls_it_has_no_room_for() {
+    let mut owner = Box::new(Machines::new());
+    let core = FakeCore::new();
+    let size = CollectionSize::pools();
+    // SAFETY: the block is leaked; it holds two machines, less than the machines array was sized for: an array that does not fit whole has no room at all
+    unsafe {
+        owner
+            .builder()
+            .begin(0, &size, load_scratch(2 * size_of::<CMachine>()))
+    };
+    core.running.set(1);
+    core.source.set(1);
+    let ph = owner.builder().placeholder();
+    let mut handles = Vec::new();
+    for i in 0..MAX_M {
+        handles.push(unsafe {
+            owner
+                .builder()
+                .add_machine(&core, 4 as *mut u8, i as u32, c(b"A\0"), c(b"A\0"))
+        });
+    }
+    let kept = handles.iter().filter(|h| **h != ph).count();
+    assert_eq!(
+        kept, 0,
+        "no machine has room in a block shorter than its array"
+    );
+    assert_eq!(owner.builder().build().nm, 0);
+    assert_eq!(owner.builder().build().err, E_DECL_USES);
+    // and with no machine there is no page to add
+    let page = unsafe {
+        owner
+            .builder()
+            .machine_add_page(&core, handles[0], c(b"G\0"), c(b"S\0"))
+    };
+    assert_eq!(page, ph);
+}
+
+#[test]
+fn the_collection_is_dropped_when_it_ends_and_its_arrays_are_not_read_again() {
+    let mut owner = Box::new(Machines::new());
+    let core = FakeCore::new();
+    begin_pools(&mut owner, 0);
+    core.running.set(1);
+    core.source.set(1);
+    let ph = owner.builder().placeholder();
+    let m = unsafe {
+        owner
+            .builder()
+            .add_machine(&core, 4 as *mut u8, 0, c(b"A\0"), c(b"A\0"))
+    };
+    assert_ne!(m, ph);
+    owner.builder().end();
+    assert!(owner.builder().build().machines.is_empty());
+    // the handle points into a block the loader frees now: the closed collection answers with the placeholder and reads nothing
+    assert_eq!(
+        unsafe {
+            owner
+                .builder()
+                .machine_add_page(&core, m, c(b"A\0"), c(b"S\0"))
+        },
+        ph
     );
 }

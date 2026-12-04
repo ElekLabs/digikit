@@ -277,6 +277,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if r != OK {
             return self.fail(rec, r);
         }
+        // the services' scratch for the builder calls comes first: a block the arena cannot give refuses the load before `init` ran or anything of the services changed
+        let bytes = self.r.module_scratch_bytes(keys);
+        let mut scratch = match LoadScratch::place(&mut self.m, bytes) {
+            Ok(scratch) => scratch,
+            Err(e) => return self.fail(rec, e),
+        };
         // the listing client and the I/O jobs are for every record: a service file uses the SDK file calls in its `init` as a module does
         crate::package::files::init_begin(rec);
         let blk = match self
@@ -284,11 +290,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             .alloc(core::mem::size_of::<crate::package::collect::Collect>() as u32)
         {
             Some(b) => b,
-            None => return self.fail(rec, E_NOMEM),
+            None => {
+                scratch.release(&mut self.m);
+                return self.fail(rec, E_NOMEM);
+            }
         };
         let block = blk.ptr;
         crate::package::collect::begin(block as *mut crate::package::collect::Collect);
-        self.r.module_begin(rec);
+        self.r.module_begin(rec, keys, scratch.lend());
         if init != 0 {
             let ctx = crate::package::entry::ctx_ptr(rec);
             CALLED_NEED = [0; NEEDS_LEN];
@@ -296,6 +305,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             if r != 0 {
                 crate::package::collect::end();
                 self.m.free(blk.addr);
+                scratch.release(&mut self.m);
                 let missing = r == E_MISSING && CALLED_NEED[0] != 0;
                 if missing && self.missing[0] == 0 {
                     self.missing = CALLED_NEED;
@@ -318,6 +328,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             image_size,
         );
         self.m.free(blk.addr);
+        // the last phase of the commit has returned (or a phase refused): the services' collections are closed, the block goes back
+        scratch.release(&mut self.m);
         if r != OK {
             return self.fail_started(rec, r);
         }
