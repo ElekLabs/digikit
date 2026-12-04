@@ -653,6 +653,13 @@ A profile is one JSON file, schema `dk.profile/1` (design: [profiling.md](plans/
 - `raw`: counters `{cpu, addr, count, series}`. `series` is `pc` or a producer's own (`idle_pc`, `exit_pc`). Raw counters are kept as taken.
 - `metrics` and `overhead`: `{name, value, unit}`, or `{name, unit, na_reason}` for what a target cannot provide. N/A is never a zero.
 - `markers` (`{name, at}`) and `loss` (what the producer could not keep).
+- `annotations` (optional, absent means none): structured rows `{cpu, addr, series, fields}` where `fields` maps a name to a number or a string. A series is a producer's own and namespaced; several rows may share a series and an address. A reader ignores a series it does not know, and a producer without the data emits none (a device never emits the `emu.*` series).
+
+**Annotation series.** `emu.sharc.*` is emulator-only: what the SHARC fast tier did per root, from `FastEngine::tier_report()` (`packages/emulator/sharc/src/fast/tier_report.rs`; counters of declines and exits need the coverage switch, `SHARC_FAST_COV` or `set_cov`). The adapter is `tierAnnotations` in `packages/sharc-rig-kit/src/tier-annotations.ts`; `wb profile report` prints one line per root when the series is present.
+
+- `emu.sharc.tier`, one row per root, `addr` = the root pc: `tier` (`built`, `refused` or `untried`), `reason` (string, only when refused), `calls`, `insns` (run by the tier), and `declined_shape`, `declined_req`, `declined_window`, `declined_budget`, `declined_exit0` (calls handed back to the interpreter, only the nonzero kinds).
+- `emu.sharc.tier.decline`, one row per entry requirement failure class of a root, `addr` = the root pc: `reason` (string), `count`.
+- `emu.sharc.tier.exit`, one row per (exit pc, kind), `addr` = the exit pc: `root` (the root pc), `kind` (`stop`, `guard`, `exit`, a guard name or an instruction mnemonic), `count`, `insns` (retired by the kernel before these exits), `gap_insns` (until the next tier call, capped per exit).
 
 `wb profile report FILE` names the raw counters through address maps and adds up self counts per function and per owner (a module id, `runtime`, `firmware`, `unnamed`) for each series and CPU.
 Callers are not credited with their callees. `--map F` (several times) and `--image X.syx` give the maps, `--loads F` a load table (the one in `run.loads` is used too), `--top N` the

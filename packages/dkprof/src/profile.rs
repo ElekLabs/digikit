@@ -5,6 +5,7 @@
 
 use dkaddrmap::{Cpu, LoadTable};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub const SCHEMA: &str = "dk.profile/1";
 
@@ -143,6 +144,39 @@ pub struct Dsp {
     pub overruns: u64,
 }
 
+/// A value of an annotation field: a number or a string.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(untagged)]
+pub enum Field {
+    Num(f64),
+    Str(String),
+}
+
+/// A structured row a producer attaches to an address, in a series of its own (`emu.sharc.tier`, ...). Several rows may share a series and
+/// an address. A reader that does not know the series ignores it; a producer that has nothing to say emits none.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct Annotation {
+    pub cpu: Cpu,
+    pub series: String,
+    pub addr: u64,
+    pub fields: BTreeMap<String, Field>,
+}
+
+impl Annotation {
+    pub fn num(&self, key: &str) -> Option<f64> {
+        match self.fields.get(key) {
+            Some(Field::Num(n)) => Some(*n),
+            _ => None,
+        }
+    }
+    pub fn str(&self, key: &str) -> Option<&str> {
+        match self.fields.get(key) {
+            Some(Field::Str(s)) => Some(s),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Profile {
     pub schema: String,
@@ -171,6 +205,9 @@ pub struct Profile {
     pub dsp_rows: Vec<DspRow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dsp: Option<Dsp>,
+    /// Structured rows by series and address (a producer's own series; absent means none).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub annotations: Vec<Annotation>,
 }
 
 impl Profile {
@@ -252,6 +289,11 @@ impl Profile {
                 ));
             }
         }
+        for a in &self.annotations {
+            if a.series.is_empty() {
+                return Err("profile: an annotation has no series".into());
+            }
+        }
         Ok(())
     }
 
@@ -284,6 +326,28 @@ mod tests {
         p.spans = spans;
         p.span_clock_hz = hz;
         p
+    }
+
+    #[test]
+    fn annotations_are_optional_and_round_trip() {
+        let p = Profile::parse(OLD).unwrap();
+        assert!(p.annotations.is_empty());
+        assert!(!p.to_json().contains("annotations"));
+        let mut p = p;
+        p.annotations.push(Annotation {
+            cpu: Cpu::Sharc,
+            series: "x.y".into(),
+            addr: 7,
+            fields: [
+                ("n".to_string(), Field::Num(3.0)),
+                ("s".to_string(), Field::Str("built".into())),
+            ]
+            .into(),
+        });
+        let back = Profile::parse(&p.to_json()).unwrap();
+        assert_eq!(back, p);
+        assert_eq!(back.annotations[0].num("n"), Some(3.0));
+        assert_eq!(back.annotations[0].str("s"), Some("built"));
     }
 
     #[test]

@@ -92,6 +92,9 @@ pub struct Report {
     pub loss: Vec<String>,
     /// Modules named by the maps but missing from the load table: their names are missing from the report.
     pub unloaded: Vec<String>,
+    /// The producer's tier annotations (`emu.sharc.tier`), one row per root; empty when the profile has none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tier: Vec<crate::tier::TierRow>,
 }
 
 fn pct(n: u64, total: u64) -> f64 {
@@ -229,6 +232,7 @@ pub fn build_with(
             })
             .collect(),
         unloaded: resolver.unloaded.clone(),
+        tier: crate::tier::rows(p),
     })
 }
 
@@ -377,6 +381,7 @@ pub fn text(r: &Report, top: usize) -> String {
             );
         }
     }
+    s.push_str(&crate::tier::lines(&r.tier));
     for l in &r.loss {
         let _ = writeln!(s, "loss: {l}");
     }
@@ -482,6 +487,7 @@ mod tests {
             span_elapsed_ticks: None,
             dsp_rows: Vec::new(),
             dsp: None,
+            annotations: Vec::new(),
         }
     }
 
@@ -492,6 +498,24 @@ mod tests {
             count,
             series: series.into(),
         }
+    }
+
+    /// Annotations of a series the report does not know change nothing; the tier rows come only from the tier series.
+    #[test]
+    fn annotations_add_tier_rows_and_nothing_else() {
+        let mut p = profile(vec![raw(Cpu::Cf, 0x4000_0010, 50, "pc")]);
+        let plain = build(&p, &maps(), &LoadTable::default(), 10).unwrap();
+        assert!(plain.tier.is_empty());
+        assert!(!text(&plain, 10).contains("tier"));
+        assert!(!serde_json::to_string(&plain).unwrap().contains("tier"));
+        p.annotations.push(crate::profile::Annotation {
+            cpu: Cpu::Sharc,
+            series: "other.series".into(),
+            addr: 1,
+            fields: Default::default(),
+        });
+        let same = build(&p, &maps(), &LoadTable::default(), 10).unwrap();
+        assert_eq!(same, plain);
     }
 
     #[test]

@@ -16,6 +16,14 @@ export function sumCounts(calls: readonly PcCounts[]): Map<number, number> {
   return sum;
 }
 
+/** A structured row of a producer's own series at an address (`annotations` of `dk.profile/1`). */
+export interface Annotation {
+  cpu: 'cf' | 'sharc';
+  series: string;
+  addr: number;
+  fields: Record<string, string | number>;
+}
+
 export interface RigRun {
   module: string;
   device: 'dt2' | 'dn2';
@@ -39,7 +47,12 @@ export interface RigRun {
 export const moduleBaseOf = (built: Pick<MachineBuilt, 'moduleCode'>): number => built.moduleCode[0]![0];
 
 /** `dk.profile/1`: raw SHARC counters at the pc of the instruction, the load of the module's DSP image and the run facts. */
-export function rigProfile(run: RigRun, counts: ReadonlyMap<number, number>, moduleBase: number): object {
+export function rigProfile(
+  run: RigRun,
+  counts: ReadonlyMap<number, number>,
+  moduleBase: number,
+  annotations: readonly Annotation[] = [],
+): object {
   const raw = [...counts]
     .sort((a, b) => a[0] - b[0])
     .map(([addr, count]) => ({ cpu: 'sharc', addr, count, series: 'pc' }));
@@ -61,6 +74,7 @@ export function rigProfile(run: RigRun, counts: ReadonlyMap<number, number>, mod
     },
     raw,
     metrics: [{ name: 'sharc.blocks', value: run.blocks, unit: 'blocks' }],
+    ...(annotations.length ? { annotations } : {}),
   };
 }
 

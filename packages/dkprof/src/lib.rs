@@ -15,4 +15,5 @@ pub mod lookup;
 pub mod module;
 pub mod profile;
 pub mod report;
+pub mod tier;
 pub mod wasm;
