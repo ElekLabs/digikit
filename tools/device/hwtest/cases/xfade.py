@@ -6,7 +6,8 @@
   writes the device's HEALTH, guard counters, settings and screen next to its WAV.
 - crossfade: a held note in FWD.L over a short loop with XFD 64: no sample step above CLICK_MAX times the tone's own (the wraps are faded),
   also while STRT and LEN turn under the playhead (the change applies at the loop point).
-- SPEED p-lock: a lock of SPEED on the trig makes the loop repeat faster at the same pitch; again at VOICES 4 (a pool track).
+- SPEED p-lock: a lock of SPEED on the trig (set from the Sound by read-back, lock_by_pair) gives the loop the locked period at the same
+  pitch; again at VOICES 4 (a pool track), there also a TUNE lock (+12: the body an octave up).
 - playhead: on SRC page 2 a playing note draws a narrow column over the waveform that moves and goes away after the note.
 - SAMP (knob D, the stock SAMP): the same keys on XFADE and on the stock machine of track 2 draw the same sample list and select the same
   slot, and both tracks then play the same sample.
@@ -29,7 +30,14 @@ HEAD_RATIO_MIN = (
 )
 CLICK_MAX = 2.0  # worst 10 ms window's largest sample step over the median window's
 SPEED_TOL = 96  # SPEED turns in 1/256 steps (dk_param_fine): within 96 raw of a unit; 64 * 256 +- 96 is still "0", the stretch off
-SPEED_CHANGE_MIN = 0.1  # the loop period with the SPEED lock differs from the one without by at least this fraction
+# the TUNE pair leaves up to about 40 cents; a lost lock is 1200 off
+TUNE_LOCK_TOL_CENTS = 100
+RESTORE_TOL = 512  # two units
+TUNE_ZERO = 64 * 256  # the Sound word of TUNE 0 (256 per semitone)
+SPEED_ZERO = 64 * 256  # SPEED 0: no time stretch
+# the lock: -12, the loop at 2^(-12/32) (period ratio 1.30), in the free range between the 1/2 and 1/4 bar stops
+SPEED_LOCK = (64 - 12) * 256
+SPEED_RATIO_TOL = 0.08  # the loop period with the lock over the one without, against the lock's 2^(12/32): the pair's residue and 10 ms frames
 PITCH_TOL_CENTS = 60
 PLAYHEAD_MAX_COLS = 4
 SAMP_WORD = 28  # the Sound word of the stock SAMP (knob D)
@@ -166,26 +174,53 @@ def loop_period(y: Any) -> float:
     return (15 + int(np.argmax(ac))) * f / audio.RATE
 
 
+def lock_by_pair(
+    ctx: Any, key: str, enc: str, lock: int, zero: int, tol: int
+) -> list[int]:
+    """A lock of LOCK (raw) on TRIG 1 through knob ENC, then the Sound back to ZERO. The value comes from the Sound word, which `knob` sets by
+    read-back, not from a turn: how many counts of a turn on a held trig reach the lock depends on when they arrive (the remote paces them, the
+    firmware's encoder filter holds back and speeds up counts), so a lock made by a turn alone is not repeatable. A turn up and back down on
+    the held trig makes the lock at the Sound's value (plus the pair's small residue). Returns the counts the remote took."""
+    s, p = ctx.s, ctx.p
+    p.knob(enc, lock, tol=tol)
+    p.tap("RECORD", after_ms=200)
+    p.key("TRIG 1", True)
+    p.wait(400)  # held long enough to edit the trig's locks
+    took = [p.turn(enc, c, after_ms=300) for c in (32, -32)]
+    p.wait(100)
+    s.screenshot(f"{key}-held")
+    p.key("TRIG 1", False)
+    p.tap("RECORD", after_ms=200)
+    # the Sound back near ZERO (within RESTORE_TOL: a fine knob's read-back turns need not settle closer after the lock), far from LOCK
+    p.knob(enc, zero, tol=max(tol, RESTORE_TOL))
+    return took
+
+
+def tune_lock(ctx: Any, key: str = "tune_lock") -> None:
+    """A TUNE lock of +12 on the trig plays the 220 Hz body an octave up (the other locked parameter next to SPEED, for the pool track)."""
+    s = ctx.s
+    s.src_page(1)
+    took = lock_by_pair(ctx, key, "A", TUNE_ZERO + 12 * 256, TUNE_ZERO, 32)
+    locked = s.play(f"{key}-lock", 2600, 2)
+    fb = audio.pitch(audio.seg(locked, 0.5, 2.4), 300, 600)
+    ctx.metrics[key] = {"pitch": round(fb, 1), "took": took}
+    ctx.check(
+        abs(audio.cents(fb, 440)) < TUNE_LOCK_TOL_CENTS,
+        f"{key}: TUNE +12 p-lock: the body plays {fb:.0f} Hz, not 440",
+    )
+
+
 def speed_lock(ctx: Any, key: str = "speed_lock") -> None:
+    """A SPEED lock (SPEED_LOCK, made by lock_by_pair) on the trig changes the loop's period, the pitch stays."""
     s, p = ctx.s, ctx.p
     s.src_page(1)
     p.knob("B", PLAY["FWD.L"])
     p.knob("C", 0)
     p.knob("E", 0)
     p.knob("F", 24 * 256)  # the loop holds the head and some body: about 0.56 s
+    p.knob("G", SPEED_ZERO, tol=SPEED_TOL)
     base = s.play(f"{key}-base", 2600, 2)
-    p.tap("RECORD", after_ms=200)
-    p.key("TRIG 1", True)
-    p.wait(400)  # held long enough to edit the trig's locks
-    for c in (
-        32,
-        32,
-        64,
-    ):  # SPEED up on the trig's lock (the firmware takes a turn of an idle knob slowly)
-        p.turn("G", c, after_ms=200)
-    p.wait(100)
-    p.key("TRIG 1", False)
-    p.tap("RECORD", after_ms=200)
+    took = lock_by_pair(ctx, key, "G", SPEED_LOCK, SPEED_ZERO, SPEED_TOL)
     locked = s.play(f"{key}-lock", 2600, 2)
     a, b = loop_period(audio.mono(base)), loop_period(audio.mono(locked))
     ratio = b / a if a == a and b == b else float("nan")
@@ -195,10 +230,12 @@ def speed_lock(ctx: Any, key: str = "speed_lock") -> None:
         "locked": round(b, 3),
         "ratio": round(ratio, 3),
         "pitch": round(fb, 1),
+        "took": took,
     }
+    want = 2 ** ((SPEED_ZERO - SPEED_LOCK) / 8192)  # 8192 raw per octave of speed
     ctx.check(
-        abs(ratio - 1) >= SPEED_CHANGE_MIN,
-        f"{key}: SPEED p-lock: the loop period did not change (ratio {ratio:.2f})",
+        abs(ratio - want) < SPEED_RATIO_TOL,
+        f"{key}: SPEED p-lock: the loop period changed by {ratio:.2f}, the lock gives {want:.2f}",
     )
     ctx.check(
         abs(audio.cents(fb, 220)) < PITCH_TOL_CENTS,
@@ -327,5 +364,6 @@ def run(ctx: Any) -> None:
         ctx.dk.set_voices(1, 4)
         try:
             speed_lock(ctx, "speed_lock_pool")
+            tune_lock(ctx, "tune_lock_pool")
         finally:
             ctx.dk.set_voices(1, 1)
