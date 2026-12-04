@@ -543,8 +543,8 @@ static uint16_t remap(uint16_t mask, int gate)
     if (!mask)
         return 0;
     for (uint32_t k = 0; k < 16; k++)
-        if (g_v[k].cur && !g_v[k].pend && !(gate && g_v[k].own && g_v[k].acd > 0) &&
-            (mask >> g_v[k].owner & 1))
+        if ((g_v[k].cur || (gate && g_v[k].n1 && g_v[k].acd <= 0)) && !g_v[k].pend &&
+            !(gate && g_v[k].own && g_v[k].acd > 0) && (mask >> g_v[k].owner & 1))
             out |= (uint16_t)(1u << k);
     return out;
 }

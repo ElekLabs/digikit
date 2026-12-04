@@ -531,6 +531,19 @@ test(
     console.log(`NLRT ${JSON.stringify(report)}`);
     expect(pasted, 'the pasted list').toEqual(six);
     expect(back, 'the same order after save and load').toEqual(six);
+    // 4. a 1-note trig on step 8 after the 6-note trig: the INF notes are no longer the track's latest, STOP still releases them
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    await rt.ui.tap('TRIG 9', { until: { ms: 30, why: 'a trig on step 8' } });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    await rt.ui.tap('PLAY', { until: { ms: 1200 + 3 * STEP_MS, why: 'steps 6 and 8 play' } });
+    const playing2 = (await vr.pool(rt)).gate.filter((g) => g).length;
+    await rt.ui.tap('STOP', { until: { ms: 300, why: 'stopped' } });
+    await rt.ui.wait({ ms: 200, why: 'the releases' });
+    const gates2 = (await vr.pool(rt)).gate;
+    report.stop2 = { playing: playing2, gates: gates2 };
+    console.log(`NLRT stop2 ${JSON.stringify(report.stop2)}`);
+    expect(playing2, 'the INF notes sound after the later trig').toBeGreaterThanOrEqual(4);
+    expect(gates2.filter((g) => g).length, `STOP after a later trig releases the INF notes: ${JSON.stringify(gates2)}`).toBe(0);
     record(kit.artifacts, 'note-list-runtime', report);
     await vr.setVoices(rt, 0, 1);
     await rt.session.expectNoFault('runtime checks');
