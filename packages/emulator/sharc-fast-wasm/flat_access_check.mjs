@@ -24,6 +24,10 @@ const eff = 0x30000;
 const watch = 0x70000;
 const page = 0x80000;
 const audio = 0xa0000;
+// The decode-watch table (one pointer per page, null: no decoded unit) and one
+// decode bitmap page.
+const dec = 0xb0000;
+const decPage = 0xf0000;
 const guestPage = 0x80010000;
 const index = guestPage >>> layout.page_bits;
 const c = layout.ctx;
@@ -34,6 +38,8 @@ assert.ok(ctx + c.size <= eff);
 assert.equal(eff + 65536 * layout.pointer_bytes, watch);
 assert.equal(watch + 65536, page);
 assert.ok(page + layout.page_dirty_off + layout.page_size / 8 <= audio);
+assert.ok(audio + 4096 <= dec);
+assert.ok(dec + 65536 * layout.pointer_bytes <= decPage);
 
 for (const spec of layout.kernels) {
   assert.ok([1, 2, 4].includes(spec.bytes));
@@ -49,6 +55,7 @@ for (const spec of layout.kernels) {
   const runCase = (name, offset, ok, options = {}) => {
     bytes.fill(0x6d);
     bytes.fill(0, eff, watch + 65536);
+    bytes.fill(0, dec, decPage + 8192);
     // Both null-address storage and the real page have valid bitmap bits.
     // Without the null guard the refused access would succeed against low
     // memory, rather than getting rejected by an unrelated later bitmap test.
@@ -68,7 +75,12 @@ for (const spec of layout.kernels) {
     if (options.missing)
       clearBit(spec.write ? layout.page_dirty_off : layout.page_present_off, offset + spec.bytes - 1);
     view.setUint32(eff + index * layout.pointer_bytes, options.nullPointer ? 0 : page, true);
-    bytes[watch + index] = options.codeWatch ? 1 : 0;
+    bytes[watch + index] = options.codeWatch ? 1 : options.decodeUnit !== undefined || options.decodeNoTable ? 2 : 0;
+    if (options.decodeUnit !== undefined) {
+      // A decode table with this 2-byte unit of the page marked.
+      view.setUint32(dec + index * layout.pointer_bytes, decPage, true);
+      bytes[decPage + (options.decodeUnit >>> 3)] |= 1 << (options.decodeUnit & 7);
+    }
     bytes.fill(0xcc, ctx, ctx + c.size);
     view.setUint32(ctx + c.iters, 1, true);
     view.setUint32(ctx + c.done, sentinel, true);
@@ -78,6 +90,7 @@ for (const spec of layout.kernels) {
     // Context slots are fixed u64 on both targets, even with 32-bit entries.
     view.setBigUint64(ctx + c.flat_eff, BigInt(eff), true);
     view.setBigUint64(ctx + c.flat_watch, BigInt(watch), true);
+    view.setBigUint64(ctx + c.flat_dec, BigInt(dec), true);
     const expected = bytes.slice();
     const expectedView = new DataView(expected.buffer);
     expectedView.setUint32(ctx + c.done, ok ? 1 : 0, true);
@@ -104,6 +117,11 @@ for (const spec of layout.kernels) {
   if (spec.write) {
     runCase('same-value-store', 0x100, true, { sameValue: true });
     runCase('code-watch', 0x100, false, { codeWatch: true });
+    // A decode-watched page: a null decode table or a store clear of every
+    // decoded unit stays in the kernel; a store on a decoded unit leaves.
+    runCase('decode-watch-no-table', 0x100, true, { decodeNoTable: true });
+    runCase('decode-watch-other-unit', 0x100, true, { decodeUnit: (0x100 >>> 1) + 4 });
+    runCase('decode-watch-unit', 0x100, false, { decodeUnit: 0x100 >>> 1 });
     runCase('bitmap-end-valid', 32 - spec.bytes, true);
   }
   if (spec.bytes > 1) {

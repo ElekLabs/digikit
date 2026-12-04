@@ -18,6 +18,7 @@
 pub mod callret;
 pub mod cond;
 pub mod fixed_alu;
+pub mod flat_access;
 pub mod float_alu;
 pub mod flow;
 #[rustfmt::skip]
@@ -345,6 +346,10 @@ pub struct Lower {
     /// production lowering always selects the compiling target's pointer size.
     #[cfg(test)]
     flat_ptr64: Option<bool>,
+    /// Cold blocks of flat memory accesses (`flat_access`), placed after the
+    /// kernel body, and the variable carrying such an access's page.
+    cold_blocks: Vec<Inst>,
+    flat_pv: Option<Var>,
     pub env: Env,
     pub plan: Plan,
     pub pass: u8,
@@ -518,6 +523,8 @@ impl Lower {
         let mut l = Lower {
             #[cfg(test)]
             flat_ptr64: None,
+            cold_blocks: Vec::new(),
+            flat_pv: None,
             env,
             plan,
             pass,
@@ -1802,6 +1809,19 @@ impl Lower {
                 }
             }
         }
+        if !self.cold_blocks.is_empty() {
+            // The hot path jumps over the cold blocks (a CFG body already ends
+            // in a terminator).
+            let end = self.new_label();
+            if !cfg {
+                self.body.push(Inst::Jump(end));
+            }
+            let mut cold = std::mem::take(&mut self.cold_blocks);
+            self.body.append(&mut cold);
+            if !cfg {
+                self.body.push(Inst::Label(end));
+            }
+        }
         let mut pre = std::mem::take(&mut self.pre);
         let mut post = Vec::new();
         // The kernel variables some instruction assigns (a body `Set` or an
@@ -2424,7 +2444,7 @@ mod tests {
                     "{{\"layout\":\"simulated_wasm32\",\"pointer_bytes\":4,",
                     "\"page_bits\":{},\"page_size\":{},\"page_present_off\":{},\"page_dirty_off\":{},",
                     "\"ctx\":{{\"size\":{},\"iters\":{},\"done\":{},\"exit_k\":{},",
-                    "\"regs_in\":{},\"regs_out\":{},\"flat_eff\":{},\"flat_watch\":{}}},",
+                    "\"regs_in\":{},\"regs_out\":{},\"flat_eff\":{},\"flat_watch\":{},\"flat_dec\":{}}},",
                     "\"exit_k\":0,\"store_value\":{},\"kernels\":[{}]}}\n"
                 ),
                 PAGE_BITS,
@@ -2439,6 +2459,7 @@ mod tests {
                 CTX_REGS_OUT,
                 CTX_FLAT_EFF,
                 CTX_FLAT_WATCH,
+                CTX_FLAT_DEC,
                 0xa17c_39e5u32,
                 entries.join(",")
             );
@@ -2472,9 +2493,10 @@ mod tests {
 
     fn flat_test_run(k: &dyn CompiledKernel, mem: &mut crate::mem::Mem, addr: u32) -> (u32, u32) {
         let mut ctx = super::super::glue::Ctx::default();
-        let (eff, watch) = mem.flat_tables();
+        let (eff, watch, dec) = mem.flat_tables();
         ctx.set64(CTX_FLAT_EFF, eff as u64);
         ctx.set64(CTX_FLAT_WATCH, watch as u64);
+        ctx.set64(CTX_FLAT_DEC, dec as u64);
         ctx.set32(CTX_ITERS, 1);
         ctx.set32(CTX_REGS_IN, addr);
         ctx.set32(CTX_REGS_OUT, 0xdead_beef);
@@ -2666,6 +2688,129 @@ mod tests {
                         _ => unreachable!(),
                     }
                 );
+            }
+        }
+    }
+
+    /// The tail of a loader-backed page: the image fills page 0x2001 up to END,
+    /// the runtime's memory above it lives at the short-word alias.
+    const TAIL_PAGE: u32 = 0x2001_0000;
+    const TAIL_END: u32 = 0x2001_ab7c;
+    const ALIAS: u32 = 0x2800_0000;
+
+    fn aliased_tail_mem() -> crate::mem::Mem {
+        let mut mem = crate::mem::Mem::new();
+        let image: Vec<u8> = (0..TAIL_END - TAIL_PAGE)
+            .map(|i| (i * 7 + 3) as u8)
+            .collect();
+        mem.load(TAIL_PAGE, &image);
+        mem.reset();
+        for a in TAIL_END..TAIL_END + 0x80 {
+            mem.write_byte(ALIAS + a, a.wrapping_mul(13).wrapping_add(5) as u8);
+        }
+        mem
+    }
+
+    fn tail_bytes(mem: &crate::mem::Mem) -> Vec<u8> {
+        (TAIL_END - 8..TAIL_END + 0x20)
+            .flat_map(|a| [mem.byte(a), mem.byte(ALIAS + a)])
+            .collect()
+    }
+
+    /// Flat accesses around the end of the loader image of a page read and
+    /// write the bytes the interpreter does; an access that starts in the image
+    /// and runs past it leaves the kernel.
+    #[test]
+    fn flat_access_follows_the_alias_of_a_partly_backed_page() {
+        use crate::rt::{Int, St, V, VI, bnd};
+        for bytes in [1u8, 2, 4] {
+            for write in [false, true] {
+                for k in flat_test_kernels(bytes, write) {
+                    for addr in TAIL_END - 5..=TAIL_END + 4 {
+                        let straddles = addr < TAIL_END && addr + bytes as u32 > TAIL_END;
+                        let mut mem = aliased_tail_mem();
+                        let before = tail_bytes(&mem);
+                        let (result, value) = flat_test_run(&*k, &mut mem, addr);
+                        let mut s = St::new(aliased_tail_mem());
+                        s.core = crate::default_core();
+                        let at = format!("width {bytes}, write {write}, address {addr:#x}");
+                        if !write {
+                            let want =
+                                bnd::_dm_read_b(&s, VI::I(addr as Int), bytes as Int, false, false)
+                                    .unwrap();
+                            if straddles {
+                                assert_eq!((result, value), (1, 0xdead_beef), "{at}");
+                            } else {
+                                assert_eq!(result, 0, "{at}");
+                                assert_eq!(want, Some(V::c(value as Int)), "{at}");
+                            }
+                            continue;
+                        }
+                        // A store takes an overlay byte inside one bitmap word.
+                        let ok = addr >= TAIL_END && addr % 32 + bytes as u32 <= 32;
+                        assert_eq!(result, if ok { 0 } else { 1 }, "{at}");
+                        if ok {
+                            let mask = u32::MAX >> (32 - 8 * bytes as u32);
+                            let v = V::c((0xa17c_39e5u32 & mask) as Int);
+                            assert!(
+                                bnd::_dm_write_b(
+                                    &mut s,
+                                    VI::I(addr as Int),
+                                    bytes as Int,
+                                    v,
+                                    false
+                                )
+                                .unwrap()
+                            );
+                            assert_eq!(tail_bytes(&mem), tail_bytes(&s.mem), "{at}");
+                        } else {
+                            assert_eq!(tail_bytes(&mem), before, "{at}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A store on a decode-watched page stays in the kernel unless it overlaps
+    /// a 2-byte unit a cached decode read, and then does not bump `dec_gen`.
+    #[test]
+    fn flat_store_on_a_decode_watched_page_leaves_only_on_a_decoded_unit() {
+        use crate::mem::Mem;
+        // watch_sw(0x1000) marks the unit at byte address 0x2800_2000.
+        const UNIT: u32 = 0x2800_2000;
+        let cases: [(u8, u32, bool); 12] = [
+            (1, UNIT - 1, true),
+            (1, UNIT, false),
+            (1, UNIT + 1, false),
+            (1, UNIT + 2, true),
+            (2, UNIT - 2, true),
+            (2, UNIT, false),
+            (2, UNIT + 2, true),
+            (4, UNIT - 4, true),
+            (4, UNIT, false),
+            (4, UNIT + 2, true),
+            (4, UNIT + 4, true),
+            (4, UNIT + 0x40, true),
+        ];
+        for (bytes, addr, ok) in cases {
+            for k in flat_test_kernels(bytes, true) {
+                let mut mem = Mem::new();
+                for a in UNIT - 0x100..UNIT + 0x100 {
+                    mem.write_byte(a, 0x55);
+                }
+                mem.watch_sw(0x1000);
+                let (dec, code) = (mem.dec_gen, mem.code_gen);
+                let at = format!("width {bytes}, address {addr:#x}");
+                let (result, _) = flat_test_run(&*k, &mut mem, addr);
+                assert_eq!(result, if ok { 0 } else { 1 }, "{at}");
+                assert_eq!((mem.dec_gen, mem.code_gen), (dec, code), "{at}");
+                let word: Vec<u8> = (0..bytes as u32).map(|i| mem.byte(addr + i)).collect();
+                if ok {
+                    assert_eq!(word, 0xa17c_39e5u32.to_le_bytes()[..bytes as usize], "{at}");
+                } else {
+                    assert_eq!(word, vec![0x55; bytes as usize], "{at}");
+                }
             }
         }
     }
