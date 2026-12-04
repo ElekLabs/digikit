@@ -685,7 +685,7 @@ without running it.
   `patchkit` (packs) and `devices`; shared SDK contract/compiler surfaces are explicit target inputs.
   Only modules with `test-conformance` also depend on `conformance`. A change in a dependency selects the modules that use it. The module targets
   `test-device` and `test-conformance` hash `^production` of their dependencies. `production` is the
-  named input in `nx.json` (default minus `{projectRoot}/tests/**` and Markdown); for `regression` it is
+  named input in `nx.json` (default minus `{projectRoot}/tests/**`, Markdown and `surface.toml`); for `regression` it is
   the harness only (see `tests/regression/project.json`). So a change to a stock test, a golden, an FX
   scenario, a host test or another module's tests still selects the dependent modules, but their device
   results replay from the cache. Packs still run (they are not cached).
@@ -829,6 +829,13 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   and points to `until: { view: 'changed' }` or a runtime event (`packages/dk-session/src/runtime-events.ts`). A fall also fails until the
   smaller baseline is committed: run `node tools/nx/fixed-waits.mjs --write` after replacing a settle with a wait on state. `--report`
   prints the counts by helper and the 20 files with most.
+- A service's version follows what it provides: `node tools/nx/service-versions.mjs` (the `workspace:service-versions` gate command, a dependency of `lint`)
+  compares each service's provided imports (name and signature, from `sdk/sdk.toml`) and record kinds (name, kind, length, from its `module.toml`) with the committed
+  baseline `services/<service>/dks/surface.toml`. It fails when the baseline is missing, when the version is below the baseline's, when an import or record was removed
+  or changed without a MINOR bump (MAJOR from 1.0), when an addition has no PATCH bump, and when a provided import's `since` is above the service version. The message names
+  the command, `pnpm nx:pilot release version <minor|patch> --projects=core/services/<service>`, which bumps the version and refreshes `surface.toml` in one diff. With the bump
+  made but the baseline not refreshed it says "baseline stale": run `node tools/nx/service-versions.mjs --write`. The plan is
+  [SDK versioning by service](plans/sdk-versioning-by-service.md).
 - The controller's contract is pinned by `node tools/nx/contract-pins.mjs` (the `workspace:contract-pins` gate command, a dependency of `lint`; `--write` re-pins).
   `packages/emulator/control/contract-pins.json` holds two hashes of code without its comments, each with the version constant it belongs to. The RPC surface
   (`proto.rs`, `dispatch.rs` and `Controller::rpc`) is pinned to `SCHEMA_VERSION`: a change fails with "RPC surface changed: bump SCHEMA_VERSION or update the pin". Bump

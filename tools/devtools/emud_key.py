@@ -163,11 +163,11 @@ _TEST_ROOTS = ("packages/", "modules/", "runtime/", "services/", "ports/bindings
 
 
 def is_not_build_input(name: str) -> bool:
-    """Whether no build reads the repository file NAME: a unit-test source below a project root, Markdown or an Nx project file.
+    """Whether no build reads the repository file NAME: a unit-test source below a project root, Markdown, an Nx project file or a service surface baseline (surface.toml).
     The same files tools/nx/not-build-inputs.mjs leaves out of the Nx build inputs, so the Nx task and the store key agree."""
     return (
         name.endswith(".md")
-        or name.rsplit("/", 1)[-1] == "project.json"
+        or name.rsplit("/", 1)[-1] in ("project.json", "surface.toml")
         or (name.startswith(_TEST_ROOTS) and is_test_source(name))
     )
 

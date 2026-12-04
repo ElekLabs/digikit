@@ -9,6 +9,11 @@ Shipped non-core modules own independent `[module].version` values in `module.to
 modules. Fixtures and patched-in core adapters are excluded. Nx derives their `release-module` tag
 from the manifest category and shipped root; the `modules` release group uses those tags.
 
+Each service (`role = "service"`, not a fixture) owns its `[module].version` in `services/<service>/dks/module.toml`
+and is in the independent `services` group (tag `release-service`). Beside it, `surface.toml` is the committed baseline of what
+the service provides (its imports with signatures and its record kinds); `nx release version` refreshes it with the version, and
+the `service-versions` gate (run by `lint`) fails a change to the surface that the version does not cover.
+
 The runtime release also defines the SDK release: `[runtime].version` in `sdk/sdk.toml` is canonical,
 and `runtime/core/module.toml` mirrors it. The `runtime` group versions that one identity;
 the adapter refuses a missing or mismatched mirror. SDK contract numbers are a separate internal check.
@@ -27,6 +32,7 @@ explicitly; these examples preview a module patch and a runtime minor:
 ```sh
 pnpm nx:pilot release version patch --projects=MODULE_ID --dry-run
 pnpm nx:pilot release version minor --groups=runtime --dry-run
+pnpm nx:pilot release version minor --projects=core/services/machines --dry-run
 ```
 
 An explicit version also works; for example, preview a future runtime milestone with:
@@ -45,13 +51,40 @@ pnpm nx:pilot release version minor --groups=runtime
 ```
 
 The adapter changes only quoted version values through Nx's Tree, preserving TOML comments and
-formatting. Inspect the resulting diff. Git commits, staging, tags, pushing and changelogs are disabled.
+formatting. For a service it also rewrites `surface.toml` at the new version; the diff of that file
+is the review of what the bump covers. Inspect the resulting diff. Git commits, staging, tags, pushing and changelogs are disabled.
 Use only `nx release version` for this workflow; combined release and publishing are not configured
 or part of these commands. Generated SDK sources and core objects still need their normal
 generation/build checks before release verification.
+
+## Changelogs and tags
+
+Changelogs come from the Conventional Commits since the last tag of the project or group ([commits](COMMITS.md)).
+The flow:
+
+One PR carries the version bump, the changelogs and the tags:
+
+1. Branch from `main`, for example `release/<what>`.
+2. `pnpm nx:pilot release version <bump> --projects=ID` (or `--groups=runtime|services`). Review the diff:
+   `module.toml` / `sdk.toml` versions and, for services, `surface.toml`.
+3. `pnpm nx:pilot release changelog <version> --projects=ID` (same selection; the command needs the explicit
+   version). The first release of a project has no tag: add `--first-release`, or `--from <ref>`.
+   It writes the `CHANGELOG.md` files and creates the release tags on the branch's HEAD
+   (`{projectName}@{version}`, `runtime@{version}`).
+4. Commit everything as `chore(release): <projects and versions>`, push the branch and the tags
+   (`git push --follow-tags`, or push the tags explicitly), and open the PR.
+5. Merge the PR with a merge commit: the tagged commit stays in `main`'s history, so the next changelog
+   starts after it.
+6. If the PR changes before merge, move the tags to the new HEAD: `git tag -d <tag>`,
+   `git push --delete origin <tag>`, then `git tag <tag>` by hand and push it.
+
+Changelogs land at the repo root (runtime and SDK), in `services/<service>/dks/CHANGELOG.md`, and in each
+shipped module's folder.
 
 ## Compatibility follow-up
 
 The planned public runtime requirement is `>=0.5.4 <0.6.0`. Declaring ranges and changing module-loading
 enforcement are much-later follow-up work. Current loading still checks SDK contracts, with packed
 runtime version information unchanged; this versioning setup does not implement a new compatibility gate.
+Per-service compatibility (loader compare, packed needs, the bump check) is planned in
+[SDK versioning by service](plans/sdk-versioning-by-service.md).

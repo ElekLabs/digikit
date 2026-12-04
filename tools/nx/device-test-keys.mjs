@@ -14,7 +14,7 @@ import { basename, dirname, join, posix } from 'node:path';
 import { cellShorts, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
-import { BUILD_SOURCES } from './not-build-inputs.mjs';
+import { BUILD_SOURCES, notBuildFiles } from './not-build-inputs.mjs';
 
 export const PACK_NEEDS = '{workspaceRoot}/tests/regression/runtime/pack-needs.ts';
 // The module that puts the system package on every card the harness builds (system-package.ts): a narrow key holds the package when its closure imports it.
@@ -279,7 +279,7 @@ const nestedProjectDirs = (root, base) =>
 // objects are built from (the image hashes hold those). `{ input: 'production', projects }` cannot take exclusions, so the
 // subject is a plain fileset: Nx evaluates it per hash, a directory added later is in the key without a graph rebuild.
 // The exclusions of nested projects (project.json) and crates (Cargo.toml) are computed here, at graph time: a new project adds a
-// project.json and rebuilds the graph. Tests, `*.md` and test-named Rust files stay out like in `production`.
+// project.json and rebuilds the graph. Tests, Markdown, surface baselines and test-named Rust files stay out like in `production`.
 // The files of another test project below the subject: its code and configuration. Its data files (`runtime/core/tests/fixtures/*.bin`) stay in the
 // fileset, because Nx exclusions are global and would otherwise drop them from the key of the test that reads them (an edit of one selects the tests that
 // share the subject, never fewer).
@@ -325,7 +325,7 @@ export const subjectInputs = (root, base = '.', keep = null) => {
           .filter((d) => d.startsWith('tests/') && d !== inside && !inside.startsWith(`${d}/`))
           .map((d) => otherTests(`${root}/${d}`))
       : []),
-    `!{workspaceRoot}/${root}/**/*.md`,
+    ...notBuildFiles(`{workspaceRoot}/${root}`),
     // the Nx project file of the subject: a target edit changes the task's own hash, no test reads the file
     `!{workspaceRoot}/${root}/project.json`,
     // a pack stages its crate from the patchkit sources; no test reads the manifests

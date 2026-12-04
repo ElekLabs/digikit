@@ -6,7 +6,7 @@
 //      their `ports/fw` declarations (rule 2), unless the change is outside the named entries (`wide`, port-entries.mjs).
 //   2. A firmware declaration `ports/fw/<point>.toml` touches the projects of its `users`.
 //   3. Any other file belongs to the project with the deepest root containing it (Nx's own rule, from the `nx graph` nodes: nested
-//      projects win over their parents). Markdown and project.json files select nothing; a test source (config/test-source-patterns.json)
+//      projects win over their parents). Markdown, surface baselines (isNotBuildFile) and project.json files select nothing; a test source (config/test-source-patterns.json)
 //      does not touch its project, it selects the tests that import it (rule 5).
 //   4. A touched project P selects the device tests of P itself, of every project whose authored `implicitDependencies` name P (a test
 //      project names its subject there) and of every record whose `modules` list P when P is a fixture project (tests/fixtures/modules/**); a loaded service or real module is not a subject.
@@ -21,6 +21,7 @@
 //      for the gate to print.
 // Conformance (`ownedConformance`): the modules whose own source changed. Nothing here forces a wide selection; the full tier
 // (`--all-affected`, `test:full`) stays for that.
+import { isNotBuildFile } from './not-build-inputs.mjs';
 import { isTestSource } from './test-source.mjs';
 
 export const DEVICES = ['dt2', 'dn2', 'st'];
@@ -46,11 +47,11 @@ export const ownerOf = (file, projects) => {
   return best;
 };
 
-// Markdown, project.json and a file below a test source rule select nothing as product of their project.
+// Markdown, surface baselines (isNotBuildFile), project.json and a file below a test source rule select nothing as product of their project.
 const isProduct = (file, root) => {
   const rel = file.slice(root.length + 1);
   return (
-    !file.endsWith('.device.test.ts') && !file.endsWith('.md') && !file.endsWith('/project.json') && !isTestSource(rel)
+    !file.endsWith('.device.test.ts') && !isNotBuildFile(file) && !file.endsWith('/project.json') && !isTestSource(rel)
   );
 };
 
@@ -178,7 +179,7 @@ export const ownershipSelection = (
     }
     const owner = ownerOf(file, projects);
     if (!owner) {
-      if (!file.endsWith('.md')) unowned.push({ file, why: 'no project owns it' });
+      if (!isNotBuildFile(file)) unowned.push({ file, why: 'no project owns it' });
       continue;
     }
     mapped.push({ file, project: owner.name });
