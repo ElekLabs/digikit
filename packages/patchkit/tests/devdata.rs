@@ -261,7 +261,7 @@ fn a_fact_that_devices_disagree_on_becomes_data_of_the_device_object() {
     assert_eq!(keys, ["0x13", "0x14"]);
 }
 
-/// `[memory] runtime_buffers` is the capability the runtime reads: the word of each device object follows its file (the first committed file says "heap", the second "static"), and a word that is
+/// `[memory] runtime_buffers` is the capability the runtime reads: the word of each device object follows its file (both committed files say "heap"; the test rewrites one to "static"), and a word that is
 /// neither "static" nor "heap", or a runtime target without the table, is refused at gen time.
 #[test]
 fn runtime_buffers_is_a_known_word_and_reaches_the_device_object() {
@@ -292,20 +292,20 @@ fn runtime_buffers_is_a_known_word_and_reaches_the_device_object() {
     };
     assert_eq!(
         words(&first, &second),
-        ["0x0", "0x1"],
-        "one committed device on the heap, the other on the runtime's bss"
-    );
-    let heap = second.replace("runtime_buffers = \"static\"", "runtime_buffers = \"heap\"");
-    assert_ne!(heap, second);
-    assert_eq!(
-        words(&first, &heap),
         ["0x1", "0x1"],
-        "both devices on the heap"
+        "both committed devices are on the heap"
     );
-    let bss = first.replace("runtime_buffers = \"heap\"", "runtime_buffers = \"static\"");
-    assert_ne!(bss, first);
+    let bss = second.replace("runtime_buffers = \"heap\"", "runtime_buffers = \"static\"");
+    assert_ne!(bss, second);
     assert_eq!(
-        words(&bss, &second),
+        words(&first, &bss),
+        ["0x0", "0x1"],
+        "one device on the runtime's bss, the other on the heap"
+    );
+    let bss_first = first.replace("runtime_buffers = \"heap\"", "runtime_buffers = \"static\"");
+    assert_ne!(bss_first, first);
+    assert_eq!(
+        words(&bss_first, &bss),
         ["0x0", "0x0"],
         "both devices on the runtime's bss"
     );
@@ -313,11 +313,11 @@ fn runtime_buffers_is_a_known_word_and_reaches_the_device_object() {
     for (what, bad) in [
         (
             "an unknown word",
-            second.replace("runtime_buffers = \"static\"", "runtime_buffers = \"ddr\""),
+            second.replace("runtime_buffers = \"heap\"", "runtime_buffers = \"ddr\""),
         ),
         (
             "a runtime target without [memory]",
-            second.replace("[memory]\nruntime_buffers = \"static\"", ""),
+            second.replace("[memory]\nruntime_buffers = \"heap\"", ""),
         ),
     ] {
         assert_ne!(bad, second, "{what}: the test text did not change");
@@ -1163,11 +1163,13 @@ fn the_static_reserve_is_sized_zero_on_a_heap_device_only() {
             .collect()
     };
     let heap = devdata::all().iter().find(|d| d.runtime_heap).unwrap();
-    let fixed = devdata::all().iter().find(|d| !d.runtime_heap).unwrap();
+    // no committed device is static any more: a device the data does not know links the object as it is
+    let fixed = "unlisted";
+    assert!(devdata::by_short(fixed).is_none());
     assert_eq!(sizes(&heap.short), [0, 64], "heap device: no reserve");
     assert_eq!(
-        sizes(&fixed.short),
+        sizes(fixed),
         [1024, 64],
-        "static device: the reserve"
+        "a device that is not on the heap: the reserve"
     );
 }
