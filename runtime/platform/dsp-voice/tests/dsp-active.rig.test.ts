@@ -12,7 +12,6 @@ import {
   MachineRig,
   STOCK_BP,
   TABLE,
-  TYPE_CACHE,
   VOICE_ROW,
   VoiceRig,
   machineSpecs,

@@ -1,8 +1,8 @@
 // The per-block active-slot bitmap and the output guard scan, shared by the two dispatch files of the machines service (they differ only in the constants).
 //
 // The bitmap (`_dv_active`, one word, rebuilt by the first slot of every block once a row is registered): a slot takes the full path when its type has a
-// row in the mask (`_dv_mask`: bit t, bit 31 for a type of 31 or more) or is at least DV_ACTIVE_FLOOR (the Digitakt II counts a type of 7 or more that no
-// module registered: its stage 3 breadcrumb); every other slot goes back to the stock renderer after one bit test. The word is read with
+// row in the mask (`_dv_mask`: bit t, bit 31 for a type of 31 or more) or is 7 or more when the caller sets the floor bits in MSK (the breadcrumb layout: a type of 7
+// or more that no module registered writes a stage 3 breadcrumb); every other slot goes back to the stock renderer after one bit test. The word is read with
 // `LSHIFT BY n` so that the slot's bit lands in the sign: the track layout has one bit per voice (bit v, both voices of a track; n = 31 - v = R14 - 1), the
 // slot layout one bit per slot (bit 16 + v; n = 15 - v = R15 - 1). A slot whose bit is set takes the unchanged full path, which reads the type again;
 // only a type that changes to a registered one between the first slot and a later slot of one block is seen a block late (a row written by the runtime
