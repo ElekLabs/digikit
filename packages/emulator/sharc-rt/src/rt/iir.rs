@@ -326,6 +326,7 @@ pub fn iir_read(s: &St, a: u32) -> R<Option<V>> {
 
 /// iir._iir_write: 0 outside IIR0, else 1 + how many times the write raises IIR0_DMA.
 pub fn iir_write(s: &mut St, a: u32, value: u32) -> R<u32> {
+    let _fz = fz::Suspend::enter();
     if !(IIR0..IIR_END).contains(&a) {
         return Ok(0);
     }

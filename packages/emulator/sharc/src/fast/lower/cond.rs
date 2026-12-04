@@ -450,6 +450,14 @@ impl Lower {
                     let r = self.to_i(srcs[0]);
                     parts.push(self.sign_to(r, 6));
                 }
+                if want & MU != 0
+                    && let Some(&mu) = srcs.get(1)
+                {
+                    // The second source is the 0/1 underflow indicator.
+                    let mu = self.to_i(mu);
+                    let k = self.ci(MU.trailing_zeros());
+                    parts.push(self.bin(Bin::Shl, mu, k));
+                }
             }
             FlagKind::FmulForget => {
                 mask = MULT_MASK;
