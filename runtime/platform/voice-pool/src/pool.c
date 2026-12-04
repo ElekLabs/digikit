@@ -263,16 +263,22 @@ static uint32_t held_key(uint32_t t, int8_t note, int *second)
 #define EV_PRIO 0x14
 #define EV_TYPE 4
 #define PRIO_SEQ 1
-uint32_t vp_under_n; /* events let under a held note (read by the device test) */
+uint32_t vp_under_n; /* note-ons let under a held note (read by the device test) */
 
 /* cf.voice.hook.seq_gate: a note-on or note-off below the priority of the note that holds a pool track (a sequencer trig under a held live note)
-   goes on: the pool plays the trig on other voices and the held note ends at its own note-off. A VOICES 1 track drops it (stock). */
+   goes on: the pool plays the trig on other voices and the held note ends at its own note-off. Only while the pool holds a live note of the
+   track (a sample trig's, so never on a MIDI track); a VOICES 1 track drops it (stock). */
 int32_t vp_seq_under(uint32_t track, const uint8_t *ev)
 {
-    uint32_t type = *(const uint32_t *)(ev + EV_TYPE);
+    uint32_t type = *(const uint32_t *)(ev + EV_TYPE), k;
     if (track > 15 || lim(track) < 2 || (type != 1 && type != 2))
         return 0;
-    vp_under_n++;
+    for (k = 0; k < 16 && !(g_v[k].owner == track && g_v[k].live && g_v[k].n1 && !g_v[k].pend); k++)
+        ;
+    if (k == 16)
+        return 0;
+    if (type == 1)
+        vp_under_n++;
     return 1;
 }
 
@@ -358,7 +364,6 @@ static uint32_t trig_notes(const event *e, tnote *out)
 
 void vp_note_off(uint32_t track, const uint8_t *entry, const uint8_t *ev)
 {
-    (void)ev;
     if (track > 15)
         return;
     if (g_nq >= NQ) {
@@ -369,6 +374,7 @@ void vp_note_off(uint32_t track, const uint8_t *entry, const uint8_t *ev)
     e->kind = 2;
     e->track = (uint8_t)track;
     e->note = (int8_t)entry[2];
+    e->live = *(const int32_t *)(ev + EV_PRIO) > PRIO_SEQ;
 }
 
 /* Does the track want a chord for a note recorded while others are held (0) or the stock answer? */
@@ -649,25 +655,28 @@ void vp_frame(void)
         const event *e = &g_q[i];
         uint32_t t = e->track;
         if (e->kind ==
-            2) { /* note-off: the oldest held note of the track with that note (a first or a second note) */
+            2) { /* note-off: the oldest held note of the track with that note (a first or a second note); a live key's note-off and a
+                    sequencer note's take a note of their own kind first (the same note number may sound from both) */
             uint32_t best = 16, second = 0, tb = 0;
-            for (uint32_t k = 0; k < 16; k++) {
-                const voice *v = &g_v[k];
-                if (v->owner != t || !active(v))
-                    continue;
-                if (v->p_on && v->p_gate && v->p_note == e->note &&
-                    (best == 16 || (int32_t)(v->p_t_on - tb) < 0)) {
-                    best = k;
-                    second = 1;
-                    tb = v->p_t_on;
+            for (uint32_t pass = 0; pass < 2 && best == 16; pass++)
+                for (uint32_t k = 0; k < 16; k++) {
+                    const voice *v = &g_v[k];
+                    if (v->owner != t || !active(v))
+                        continue;
+                    if (v->p_on && v->p_gate && v->p_note == e->note &&
+                        (best == 16 || (int32_t)(v->p_t_on - tb) < 0)) {
+                        best = k;
+                        second = 1;
+                        tb = v->p_t_on;
+                    }
+                    if ((v->pend || v->n1) && (v->pend ? v->n_note : v->note) == e->note &&
+                        (pass || v->live == e->live) &&
+                        (best == 16 || (int32_t)(v->t_on - tb) < 0)) {
+                        best = k;
+                        second = 0;
+                        tb = v->t_on;
+                    }
                 }
-                if ((v->pend || v->n1) && (v->pend ? v->n_note : v->note) == e->note &&
-                    (best == 16 || (int32_t)(v->t_on - tb) < 0)) {
-                    best = k;
-                    second = 0;
-                    tb = v->t_on;
-                }
-            }
             if (best != 16 && second)
                 rel2 |= (uint16_t)(1u << best);
             else if (best != 16) {

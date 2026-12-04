@@ -322,7 +322,7 @@ test(
     console.log(`NLHELD ${JSON.stringify(report)}`);
     record(kit.artifacts, 'note-list-held-play', report);
     const why = JSON.stringify(lv);
-    expect(report.under, 'the step-6 chord went under the held bass').toBeGreaterThan(0);
+    expect(report.under, 'one note-on went under the held bass: the step-6 chord (the step-2 chord started before the key)').toBe(1);
     for (const [k, [held, ref]] of Object.entries(lv)) expect(held, `chord tone ${k} sounds under the held bass as on playback: ${why}`).toBeGreaterThan(0.5 * ref!);
     // the bass: its gate is the key (about HOLD), stored with its own length and velocity next to the chord's
     expect(Math.abs(bassHeld.ms - HOLD), `the held bass ends at its release: ${JSON.stringify(bassHeld)}`).toBeLessThan(200);
@@ -335,6 +335,57 @@ test(
     expect(gates.filter((g) => g).length, `nothing sounds on after STOP: ${JSON.stringify(gates)}`).toBe(0);
     await vr.setVoices(rt, 0, 1);
     await rt.session.expectNoFault('held play');
+  },
+  900_000,
+);
+
+test(
+  'DT2 1.17 note lists: a live key and a sequencer note of the same pitch on a pool track each end at their own release, in either order',
+  async () => {
+    const rt = await vr.loadSines('same-pitch');
+    await vr.setVoices(rt, 0, 8);
+    await setAmp(rt, 8, 1);
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
+    await rt.ui.tap('TRIG 3', { until: { ms: 30, why: 'a trig on step 2' } });
+    await rt.ui.tap('TRIG 5', { until: { ms: 30, why: 'a trig on step 4' } });
+    await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording off' } });
+    const pad = [0xff, 100, 4, 0];
+    const gated = async () => (await vr.pool(rt)).gate.filter((g) => g).length;
+    const report: Record<string, unknown> = {};
+    // a: the sequencer's C (length 55, about 750 ms) on step 2, the key C pressed after it, step 4's E passes under the key, the key let go
+    // before the sequencer's C ends: the key's note ends, the sequencer's C sounds on to its length
+    await pokeList(rt, 0, 2, [[60, 100, 55, 0], pad, pad, pad]);
+    await pokeList(rt, 0, 4, [[64, 100, 4, 0], pad, pad, pad]);
+    await rt.ui.tap('PLAY', { until: { ms: STEP2_MS + STEP_MS - 30, why: 'step 2 plays' } });
+    await sendMidi(rt, [0x90, 60, 100]);
+    await rt.ui.wait({ ms: 2 * STEP_MS, why: 'the key held over step 4' });
+    await sendMidi(rt, [0x80, 60, 0]);
+    await rt.ui.wait({ ms: 120, why: 'the key let go' });
+    const aMid = await gated();
+    await rt.ui.wait({ ms: 900, why: 'the sequencer C ends' });
+    await rt.ui.tap('STOP', { until: { ms: 300, why: 'stopped' } });
+    await rt.ui.wait({ ms: 200, why: 'the releases' });
+    const aEnd = (await vr.pool(rt)).gate;
+    // b: the key C held from before step 2, the sequencer's short C (length 4) passes under it and ends: the key's note sounds on to its release
+    await pokeList(rt, 0, 2, [[60, 100, 4, 0], pad, pad, pad]);
+    await rt.ui.tap('PLAY', { until: { ms: STEP2_MS - 60, why: 'before step 2' } });
+    await sendMidi(rt, [0x90, 60, 100]);
+    await rt.ui.wait({ ms: 4 * STEP_MS, why: 'the sequencer C passes under the key and ends' });
+    const bMid = await gated();
+    await sendMidi(rt, [0x80, 60, 0]);
+    await rt.ui.wait({ ms: 300, why: 'the key let go' });
+    await rt.ui.tap('STOP', { until: { ms: 300, why: 'stopped' } });
+    await rt.ui.wait({ ms: 200, why: 'the releases' });
+    const bEnd = (await vr.pool(rt)).gate;
+    Object.assign(report, { aMid, aEnd, bMid, bEnd, under: await u32(rt, vr.sym('vp_under_n')) });
+    console.log(`NLSAME ${JSON.stringify(report)}`);
+    record(kit.artifacts, 'note-list-same-pitch', report);
+    expect(aMid, `a: after the key's release only the sequencer's C is held: ${JSON.stringify(report)}`).toBe(1);
+    expect(aEnd.filter((g) => g).length, `a: no gate left open: ${JSON.stringify(report)}`).toBe(0);
+    expect(bMid, `b: the key's C is held after the sequencer's C ended: ${JSON.stringify(report)}`).toBe(1);
+    expect(bEnd.filter((g) => g).length, `b: no gate left open: ${JSON.stringify(report)}`).toBe(0);
+    await vr.setVoices(rt, 0, 1);
+    await rt.session.expectNoFault('same pitch');
   },
   900_000,
 );
