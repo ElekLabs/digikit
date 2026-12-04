@@ -587,7 +587,6 @@
   "runtime/platform/usb-bulk/src/cf/usb_bulk.c": 5,
   "sdk/README.md": 4,
   "sdk/dsp/README.md": 17,
-  "sdk/dsp/contract/dk_dispatch.inc": 1,
   "sdk/include/dk/core/status.h": 1,
   "sdk/include/dk/gen/imports.h": 3,
   "sdk/include/dk/gen/machine.h": 2,
