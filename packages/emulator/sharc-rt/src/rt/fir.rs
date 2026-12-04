@@ -249,6 +249,7 @@ pub fn fir_read(s: &St, a: u32) -> R<Option<V>> {
 
 /// fir._fir_write: 0 outside FIR0, else 1 + how many times the write raises FIR0_DMA.
 pub fn fir_write(s: &mut St, a: u32, value: u32) -> R<u32> {
+    let _fz = fz::Suspend::enter();
     if !(FIR0..FIR_END).contains(&a) {
         return Ok(0);
     }

@@ -3,25 +3,35 @@
 //! The full form `FN = FX * FY` sets MN from the result's sign and clears
 //! MV, MU, MI for results in the fast domain (finite normal or zero); the
 //! sticky MUS, MVS, MIS then stay as they are. A denormal operand (the device
-//! reads it as a zero) and a product below the smallest normal (the device
-//! returns a zero and sets MU and MUS) leave the kernel. The short form
+//! reads it as a zero) leaves the kernel. A product below the smallest normal
+//! (the device returns a zero and sets MU and MUS) runs on in a cold block
+//! (`result_underflow`). The short form
 //! `FN = FX * FY` (2a_short, 2c) sets them like the full form (2a).
 
 use super::*;
 use crate::fast::FlagKind;
 use crate::fast::glue::{MN, MU};
 
+/// The `FlagKind::Fmul` sources of a float multiply result R: the result
+/// (MN from its sign) and, when the multiply may underflow, its 0/1 MU.
+pub fn mul_flag_srcs(r: Val, uf: Option<Val>) -> Vec<Val> {
+    match uf {
+        Some(uf) => vec![r, uf],
+        None => vec![r],
+    }
+}
+
 impl Lower {
     pub fn fmul(&mut self, rn: u32, rx: u32, ry: u32, forget_flags: bool) -> LR<()> {
         let x = self.rd_f_op(rx)?;
         let y = self.rd_f_op(ry)?;
         let r = self.bin(Bin::FMul, x, y);
-        result_no_underflow(self, x, y, r);
+        let (r, uf) = result_underflow(self, x, y, r);
         self.wr_f(rn, r)?;
         if forget_flags {
             self.pend_flag_none(FlagKind::FmulForget);
         } else {
-            self.pend_flag(FlagKind::Fmul, vec![r]);
+            self.pend_flag(FlagKind::Fmul, mul_flag_srcs(r, uf));
         }
         Ok(())
     }

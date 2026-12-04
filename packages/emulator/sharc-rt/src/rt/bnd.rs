@@ -650,6 +650,11 @@ pub fn _f64_from_words(_s: &St, hi: Int, lo: Int) -> f64 {
 
 #[inline(always)]
 pub fn _ldexp(_s: &St, value: f64, exponent: Int) -> f64 {
+    if fz::active() && exponent < -900 {
+        // A double denormal result must survive (FZ is on).
+        let _g = fz::Suspend::enter();
+        return scalbn(value, exponent);
+    }
     scalbn(value, exponent)
 }
 
@@ -740,6 +745,16 @@ macro_rules! float_binary_fast {
             if !left.is_c() || !right.is_c() {
                 return (V::UNK, None, None);
             }
+            if fz::active() {
+                // FPCR.FZ is set on this thread (rt/fz.rs): the raw operation
+                // is exact for every number result; NaN and infinity run the
+                // portable sequence.
+                let r = f32::from_bits(left.b) $op f32::from_bits(right.b);
+                if let Some(rb) = fz::add_bits(r) {
+                    return (V::c(rb as Int), Some(false), Some(false));
+                }
+                return float_binary_slow(s, left, right, $slow);
+            }
             // Native single precision: the sum or difference of two float32
             // in double and rounded once to float32 equals the float32
             // operation (double has more than 2p+2 bits), denormals included.
@@ -773,6 +788,13 @@ float_binary_fast!(_float_binary_sub, -, fsub);
 pub fn _float_multiply(s: &St, left: V, right: V) -> (V, Option<bool>, Option<bool>, Option<bool>) {
     if !left.is_c() || !right.is_c() {
         return (V::UNK, None, None, None);
+    }
+    if fz::active() {
+        let r = f32::from_bits(left.b) * f32::from_bits(right.b);
+        if let Some(rb) = fz::mul_bits(r, left.b, right.b) {
+            return (V::c(rb as Int), Some(false), Some(false), Some(false));
+        }
+        return float_multiply_slow(s, left, right);
     }
     let (a, b) = (
         f32::from_bits(ftz32(left.b)),
@@ -853,6 +875,22 @@ pub fn _float_multiply_parts(s: &St, left: V, right: V, _label: Sym) -> (V, Flag
                 cacc: -1,
             },
         );
+    }
+    if fz::active() {
+        let r = f32::from_bits(left.b) * f32::from_bits(right.b);
+        if let Some(rb) = fz::mul_bits(r, left.b, right.b) {
+            // A normal result, or a zero of a zero operand: no flag but MN.
+            return (
+                V::c(rb as Int),
+                FlagUpdate {
+                    define_mask: 0x3C0,
+                    define_bits: ((rb >> 31) as Int) << 6,
+                    forget_mask: 0,
+                    cacc: -1,
+                },
+            );
+        }
+        return float_multiply_parts_general(s, left, right);
     }
     // The product of the flushed operands in single precision: a normal
     // result, or one that is a (flushed) zero, is built directly. The
@@ -970,7 +1008,16 @@ pub fn _float32_bits(_s: &St, value: f64) -> (Int, bool) {
         let payload = ((b >> 29) & 0x003F_FFFF) as u32;
         return ((sign | 0x7FC0_0000 | payload) as Int, false);
     }
-    let y = value as f32;
+    // Under FZ the host converts a value below the smallest normal to zero;
+    // the unit rounds the sliver [cut, 2^-126) to the smallest normal and
+    // callers pass a denormal value only there or below the cut, so convert
+    // with FZ off.
+    let y = if fz::active() && value != 0.0 && value.abs() < f32::MIN_POSITIVE as f64 {
+        let _g = fz::Suspend::enter();
+        value as f32
+    } else {
+        value as f32
+    };
     let overflowed = y.is_infinite() && !value.is_infinite();
     (y.to_bits() as Int, overflowed)
 }
@@ -1710,11 +1757,11 @@ impl St {
 /// Differential tests of the fast paths above against the bodies they
 /// replaced (kept here as `*_ref`): result and every flag bit must agree.
 #[cfg(test)]
-mod fast_diff {
+pub(crate) mod fast_diff {
     use super::*;
 
     /// Deterministic xorshift64*.
-    pub(super) struct Rng(pub u64);
+    pub(crate) struct Rng(pub u64);
     impl Rng {
         pub fn next(&mut self) -> u64 {
             let mut x = self.0;
@@ -1728,7 +1775,7 @@ mod fast_diff {
 
     // -- float32 operand generators -------------------------------------
 
-    pub(super) fn specials_f32() -> Vec<u32> {
+    pub(crate) fn specials_f32() -> Vec<u32> {
         let mut v = Vec::new();
         for sign in [0u32, 0x8000_0000] {
             for exp in [
@@ -1746,7 +1793,7 @@ mod fast_diff {
 
     /// Operand pair biased towards overflow, underflow, cancellation and
     /// denormal results, or fully random.
-    pub(super) fn pair(rng: &mut Rng) -> (u32, u32) {
+    pub(crate) fn pair(rng: &mut Rng) -> (u32, u32) {
         let r = rng.next();
         let r2 = rng.next();
         let (a, b) = (r as u32, (r >> 32) as u32);
@@ -1894,6 +1941,17 @@ mod fast_diff {
 
     #[test]
     fn float_binary_fast_paths_match_reference() {
+        float_binary_fast_paths_match_reference_body();
+    }
+
+    /// The same differential test with FPCR.FZ set (AArch64: the native path).
+    #[test]
+    fn float_binary_fast_paths_match_reference_under_fz() {
+        let _fz = fz::Scope::enter();
+        float_binary_fast_paths_match_reference_body();
+    }
+
+    fn float_binary_fast_paths_match_reference_body() {
         let s = St::new(crate::mem::Mem::new());
         type Fast = fn(&St, V, V) -> (V, Option<bool>, Option<bool>);
         let ops: [(Fast, fn(f64, f64) -> f64); 2] =
@@ -1966,6 +2024,17 @@ mod fast_diff {
 
     #[test]
     fn astatx_mult_float_fast_path_matches_reference() {
+        astatx_mult_float_fast_path_matches_reference_body();
+    }
+
+    /// The same differential test with FPCR.FZ set (AArch64: the native path).
+    #[test]
+    fn astatx_mult_float_fast_path_matches_reference_under_fz() {
+        let _fz = fz::Scope::enter();
+        astatx_mult_float_fast_path_matches_reference_body();
+    }
+
+    fn astatx_mult_float_fast_path_matches_reference_body() {
         let s = St::new(crate::mem::Mem::new());
         let opts = [None, Some(false), Some(true)];
         let mut count = 0u64;
@@ -2044,6 +2113,17 @@ mod fast_diff {
 
     #[test]
     fn float_multiply_parts_and_float32_match_reference() {
+        float_multiply_parts_and_float32_match_reference_body();
+    }
+
+    /// The same differential test with FPCR.FZ set (AArch64: the native path).
+    #[test]
+    fn float_multiply_parts_and_float32_match_reference_under_fz() {
+        let _fz = fz::Scope::enter();
+        float_multiply_parts_and_float32_match_reference_body();
+    }
+
+    fn float_multiply_parts_and_float32_match_reference_body() {
         let s = St::new(crate::mem::Mem::new());
         let mut count = 0u64;
         let mut check = |a: V, b: V| {
