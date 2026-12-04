@@ -11,6 +11,18 @@
         "projectsRelationship": "independent",
         "releaseTag": { "pattern": "{projectName}@{version}" }
       },
+      "services": {
+        "projects": ["tag:release-service"],
+        "projectsRelationship": "independent",
+        "releaseTag": { "pattern": "{projectName}@{version}" },
+        "version": {
+          "versionActionsOptions": {
+            "manifestFilename": "module.toml",
+            "versionTable": "module",
+            "surfaceFile": "surface.toml"
+          }
+        }
+      },
       "runtime": {
         "projects": ["core/runtime"],
         "projectsRelationship": "fixed",

@@ -1,0 +1,62 @@
+// The bump decision: what a change to a service's surface needs, below 1.0 and from 1.0.
+import { describe, expect, it } from 'vitest';
+import { abiSignature } from '../service-surface.mjs';
+import { verdict } from '../service-versions.mjs';
+
+const imp = (name, sig = 'i32 ()') => ({ name, sig });
+const rec = (name, kind = 1, len = 16) => ({ name, kind, len });
+const surface = (imports, records = []) => ({ service: 'machines', imports, records });
+const baseline = (version, imports, records) => ({ ...surface(imports, records), version });
+const base = [imp('dk_a'), imp('dk_b')];
+const status = (b, c, version) => verdict(b, c, version).status;
+
+describe('service versions', () => {
+  const at = baseline('0.8.2', base, [rec('param')]);
+  it('passes an unchanged surface at any version from the baseline on', () => {
+    expect(status(at, surface(base, [rec('param')]), '0.8.2')).toBe('ok');
+    expect(status(at, surface(base, [rec('param')]), '0.9.0')).toBe('ok');
+  });
+  it('fails a version below the baseline', () => {
+    expect(status(at, surface(base, [rec('param')]), '0.8.1')).toBe('fail');
+  });
+  it('needs a patch for an addition, and calls the baseline stale once it has it', () => {
+    const added = surface([...base, imp('dk_c')], [rec('param')]);
+    expect(status(at, added, '0.8.2')).toBe('fail');
+    expect(status(at, added, '0.8.3')).toBe('stale');
+  });
+  it('needs a minor for a changed signature', () => {
+    const changed = surface([imp('dk_a', 'void ()'), imp('dk_b')], [rec('param')]);
+    expect(status(at, changed, '0.8.9')).toBe('fail');
+    expect(status(at, changed, '0.9.0')).toBe('stale');
+  });
+  it('needs a minor for a removed import or record, and for a changed record length', () => {
+    expect(status(at, surface([imp('dk_a')], [rec('param')]), '0.8.3')).toBe('fail');
+    expect(status(at, surface(base, []), '0.8.3')).toBe('fail');
+    expect(status(at, surface(base, [rec('param', 1, 20)]), '0.8.3')).toBe('fail');
+    expect(status(at, surface(base, [rec('param', 1, 20)]), '0.9.0')).toBe('stale');
+  });
+  it('needs a major for a break from 1.0', () => {
+    const one = baseline('1.2.0', base, []);
+    const removed = surface([imp('dk_a')]);
+    expect(status(one, removed, '1.3.0')).toBe('fail');
+    expect(status(one, removed, '2.0.0')).toBe('stale');
+    expect(status(one, surface([...base, imp('dk_c')]), '1.3.0')).toBe('stale');
+  });
+});
+
+describe('abiSignature', () => {
+  it('drops parameter names and keeps the types', () => {
+    expect(abiSignature('void (dk_param *prm, u32 glyph)')).toBe('void (dk_param *, u32)');
+    expect(abiSignature('dk_machine *(dk_module_ctx *ctx, u32 index, const char *name, const char *short_name)')).toBe(
+      'dk_machine *(dk_module_ctx *, u32, const char *, const char *)',
+    );
+    expect(abiSignature('i32 (dk_module_ctx *ctx, dk_sample_pool **out)')).toBe(
+      'i32 (dk_module_ctx *, dk_sample_pool **)',
+    );
+    expect(abiSignature('u32 ()')).toBe('u32 ()');
+  });
+  it('gives the same signature for a renamed parameter and another for a changed type', () => {
+    expect(abiSignature('void (dk_param *prm, u32 glyph)')).toBe(abiSignature('void (dk_param *p, u32 g)'));
+    expect(abiSignature('void (dk_param *prm, u32 glyph)')).not.toBe(abiSignature('void (dk_param *prm, i32 glyph)'));
+  });
+});
