@@ -1,4 +1,4 @@
-/* core/voice-pool: live recording on a pool track (an audio track at VOICES above 1), as on the Digitone: a note recorded on a step that holds a trig
+/* core/voice-pool: live recording on a pool track (an audio track at VOICES above 1): a note recorded on a step that holds a trig
    is added to the trig's note list with its own velocity (a later pass overdubs a note under a chord instead of replacing it), and each note's
    length is set when its own key is let go. A step without a trig gets a new one from the stock recorder. Every other track records as stock.
 

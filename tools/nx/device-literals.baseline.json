@@ -580,6 +580,7 @@
   "runtime/platform/voice-pool/src/dsp/para.s": 1,
   "runtime/platform/voice-pool/src/hooks.s": 1,
   "runtime/platform/voice-pool/src/pool.c": 2,
+  "runtime/platform/voice-pool/tests/note-list.device.test.ts": 7,
   "runtime/platform/voice-pool/tests/voice-pool.device.test.ts": 18,
   "sdk/README.md": 3,
   "sdk/dsp/README.md": 17,
