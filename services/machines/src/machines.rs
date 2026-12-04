@@ -5,6 +5,7 @@
 //! `Provider` (`start`, `attach`, `detach`, `settle`, `reload_done`), `Ticker` and `Describe` are here, in one block each; `records.rs` and `dsp/part.rs` hold the other parts.
 use crate::apply::Applied;
 use crate::build::Builder;
+use crate::carry::Carry;
 use crate::native_page::PageTable;
 use crate::parking::Parking;
 use crate::slots::Slots;
@@ -32,6 +33,8 @@ pub struct Machines {
     clicks: Slots,
     parking: Parking,
     applied: Applied,
+    /// The sticky map the copy before a reload handed over, until the first plan of numbers takes it.
+    carry: Carry,
     /// The native pages of the registered machines (`native_page/`): the hooks of the service file read it, and its descriptors are addresses of it, so it stays where the owner
     /// is made.
     pages: PageTable,
@@ -50,6 +53,7 @@ impl Machines {
             clicks: Slots::new(),
             parking: Parking::new(),
             applied: Applied::new(),
+            carry: Carry::new(),
             pages: PageTable::new(0),
             #[cfg(feature = "peer-audio")]
             peer_voices: crate::peer_voices::PeerVoices::absent(),
@@ -200,6 +204,8 @@ impl Machines {
     }
 }
 
+mod carry;
+
 impl Default for Machines {
     fn default() -> Machines {
         Machines::new()
@@ -338,7 +344,7 @@ impl<C: CoreApi> Provider<C> for Machines {
         // a new plan of the numbers: the parking state of the earlier one is not carried over
         self.parking.plan_changed();
         // SAFETY: `s` is the loader's plan of the numbers
-        unsafe { assign::plan(core, s) }
+        unsafe { assign::plan(core, s, self.carry.take()) }
     }
 
     fn reload_done(&mut self, core: &C) {

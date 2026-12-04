@@ -21,7 +21,7 @@ dkrt_svc_rt::service!(
     Machines,
     "machines",
     &KINDS_MACHINES,
-    parts = [Records, Dsp, Tick, Describe],
+    parts = [Records, Dsp, Tick, Describe, State],
     hooks = [
         ("cf.machine.hook.clone.5", hooks::mf_clone5),
         ("cf.machine.hook.param_code.args", hooks::mf_typearg),
@@ -50,7 +50,7 @@ dkrt_svc_rt::service!(
     Machines,
     "machines",
     &KINDS_MACHINES,
-    parts = [Records, Processor, Tick, Describe],
+    parts = [Records, Processor, Tick, Describe, State],
     hooks = [
         ("cf.page.hook.source_key", hooks::mf_key_hook),
         ("cf.page.hook.source_turn", hooks::mf_turn_hook),
