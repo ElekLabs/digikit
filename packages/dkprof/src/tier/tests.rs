@@ -2,7 +2,7 @@ use super::*;
 use crate::profile::Field;
 use dkaddrmap::Cpu;
 
-const BARE: &str = r#"{"schema":"dk.profile/1","run":{"id":"t","target":"dn2"},"clock":{"source":"s","unit":"insn","sampling":"x"},"raw":[]}"#;
+const BARE: &str = r#"{"schema":"dk.profile/1","run":{"id":"t","target":"host"},"clock":{"source":"s","unit":"insn","sampling":"x"},"raw":[]}"#;
 
 fn ann(series: &str, addr: u64, f: &[(&str, Field)]) -> Annotation {
     Annotation {
