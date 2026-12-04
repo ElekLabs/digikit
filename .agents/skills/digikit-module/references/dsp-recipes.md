@@ -6,6 +6,8 @@ P = `modules/machine/digikit/pluck/src/dsp/pluck.s` (conformance, `test_pluck*.p
 Cost numbers are the ones the sources state or a count of instruction lines in the quoted loop. No other numbers are measured.
 `#include "dk_machine.inc"` gives `DK_OK`, `DK_DONE`, `DK_BLOCK` (32), `DK_IN_W_PITCH`, `DK_IN_W_VELOCITY`, `DK_IN_W_OUT`, `DK_MAGIC`, `DK_MACHINE_V1`.
 
+Speed rules (flush decaying states, one `DO` loop per block, data off code pages, SIMD underflow): sdk/dsp/README.md, section "Speed".
+
 ## 1. Parameter word to a float in 0..1 (P:158-163)
 
 The adapter gives words 0 .. 0x7f00 (UI 0 .. 127). 1/32512 = 0x38010204 is 1/0x7f00 as a float.

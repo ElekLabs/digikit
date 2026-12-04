@@ -230,6 +230,23 @@ Sequential macros do not pack stages into multifunction instructions (a multiply
 load with a compute). The counts above are the sequential counts. For peak speed a module interleaves the stages by
 hand; the block routines (below) do this inside.
 
+Four more rules decide how fast a module runs, on the device and in the emulator:
+
+- **Flush decaying values to zero.** An envelope tail or a filter or feedback state that keeps being multiplied
+  shrinks until it is inaudible, and a product below the smallest normal float (about 1.2e-38) underflows to zero
+  and sets MU and the sticky MUS. Set such a state to zero once it is inaudible (below -120 dB, about 1e-6), so the
+  loop does not spend cycles on values that no longer matter. The emulator's fast tier now runs these underflowing
+  multiplies itself (zero result, MU and MUS as the device sets them), so a tiny value no longer sends a loop to the
+  interpreter, but flushing still saves the cycles.
+- **Process the whole block in one loop.** Render `DK_BLOCK` samples (32) in one `DO` loop and keep state in
+  registers across it. A routine called once per sample pays its entry cost 32 times per block.
+- **Keep writable data off pages that hold code.** The emulator watches the pages it decoded code from, and a store
+  into one made it recheck the decoded code. The decode watch is exact now (a store that does not hit decoded code
+  costs nothing), but code and data on separate pages still keep the fast tier's code checks clean.
+- **SIMD multiplies that underflow still leave the fast tier.** A multiply with PEYEN set has a second MU and a
+  second sticky flag for the Y element, which the fast tier does not model, so an underflowing product there runs
+  in the interpreter. Flush the state, or use scalar multiplies on values that can decay.
+
 ## Block routines
 
 A block routine processes one block of `DK_BLOCK` (32) samples and uses the stock / selcc C convention, so assembly modules
