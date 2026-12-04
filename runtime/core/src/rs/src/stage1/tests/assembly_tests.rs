@@ -76,8 +76,7 @@ mod package_block {
     use crate::fake_platform::test_arena::TestArena;
     use crate::platform::st;
     use dkrt_sdk::syspkg::body::BodyHeader;
-    use dkrt_sdk::PACKAGE_BYTES;
-    use crate::memory::DeviceSource;
+    use crate::memory::FirmwareHeap;
 
     /// The arena after `init`, nothing allocated: all its bytes free, one block.
     fn whole_arena() -> (u32, u32) {
@@ -87,13 +86,13 @@ mod package_block {
     const BASE_CHUNK: usize = 4096;
 
     /// Stage 1 over `file` with the device's placer, in a fresh arena; `then` sees the result while the arena is up.
-    fn placed<R>(file: &[u8], then: impl FnOnce(PackageStatus, &Stage1<'_, StorageSource<'_>, PackagePlacer<DeviceSource>>) -> R) -> R {
+    fn placed<R>(file: &[u8], then: impl FnOnce(PackageStatus, &Stage1<'_, StorageSource<'_>, PackagePlacer<FirmwareHeap>>) -> R) -> R {
         let _arena = TestArena::lock();
         let card = card_with(file);
         let mut chunk = vec![0u8; BASE_CHUNK];
         unsafe {
             arena::init();
-            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<DeviceSource>::new(), &mut chunk);
+            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<FirmwareHeap>::new(), &mut chunk);
             let status = s.load(crate::memory::boot_memory());
             then(status, &s)
         }
@@ -125,12 +124,8 @@ mod package_block {
         unsafe {
             arena::init();
             assert_eq!(arena::stats(), whole_arena());
-            // dirty memory where the package will lie: a bss that stage 1 did not clear, or a relocation table left in it, shows
             let need = h.placed_bytes() as u32;
-            let (reserve, reserve_len) = crate::memory::StaticReserve::host_block();
-            let package_span = dkrt_sdk::ARENA_BYTES as u32 + 2 * 16 + 16;
-            core::ptr::write_bytes(reserve.add(package_span as usize), 0xa5, (reserve_len - package_span - 16) as usize);
-            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<DeviceSource>::new(), &mut chunk);
+            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<FirmwareHeap>::new(), &mut chunk);
             assert_eq!(s.load(crate::memory::boot_memory()), PackageStatus::Ok);
             let (block, bytes) = crate::memory::runtime_memory().package();
             // the capacity report's `used` for PACKAGE: the header-derived placed size that stage 1 recorded, (the package's capacity report reads this word; its own test is in `package/capacity.rs`)
@@ -138,9 +133,9 @@ mod package_block {
             let (entry, minor) = s.placed().expect("a placed package has its entry");
             assert_eq!(minor, RESIDENT_TABLE_MINOR);
             let base = entry.get() - h.entry;
-            // the package starts at its own block, which is `PACKAGE_BYTES` and holds it; the arena is as free as before: all 512 KiB
+            // the package starts at its own block, which is the package's need rounded to 16 and holds it; the arena is as free as before: all 512 KiB
             assert_eq!(base - dkrt_sdk::syspkg::body::HEADER_BYTES as u32, block.get(), "the package starts at the package block");
-            assert!(need <= bytes && bytes as usize == PACKAGE_BYTES);
+            assert_eq!(bytes, round16(need));
             assert_eq!(arena::stats(), whole_arena(), "the package takes nothing of the arena");
             assert_eq!(arena::stats().0, ARENA_BYTES as u32);
             // the image is the unrelocated one plus the base at each relocation entry
@@ -168,7 +163,7 @@ mod package_block {
 
     /// A heap device: the arena claimed at "boot" from a heap block at `ARENA_AT`, then stage 1 with a placer whose heap answers `package_at` (0: no block). `then` sees the
     /// result while the claim is up. The heap is a 1 MiB block of host RAM at `HEAP`.
-    fn heap_placed<R>(file: &[u8], package_at: u32, then: impl FnOnce(PackageStatus, &Stage1<'_, StorageSource<'_>, PackagePlacer<DeviceSource>>, &mut Vec<u32>) -> R) -> R {
+    fn heap_placed<R>(file: &[u8], package_at: u32, then: impl FnOnce(PackageStatus, &Stage1<'_, StorageSource<'_>, PackagePlacer<FirmwareHeap>>, &mut Vec<u32>) -> R) -> R {
         use crate::memory::fake_source::{asked_of_heap, fake_heap, Ram};
         use crate::test_lock::LOCK;
         const HEAP: u32 = 0x5000_0000;
@@ -183,7 +178,7 @@ mod package_block {
             // the placer is the one writer of the placed size and other tests place packages without releasing: a heap run starts from none
             crate::platform::st().package_bytes = 0;
             fake_heap(package_at);
-            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<DeviceSource>::new(), &mut chunk);
+            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<FirmwareHeap>::new(), &mut chunk);
             let status = s.load(crate::memory::boot_memory());
             let mut asked = asked_of_heap();
             let r = then(status, &s, &mut asked);
@@ -203,7 +198,7 @@ mod package_block {
         heap_placed(&f, AT, |status, s, _| {
             assert_eq!(status, PackageStatus::Ok);
             let (block, bytes) = crate::memory::runtime_memory().package();
-            assert_eq!(bytes, need, "the block is the package's need, not PACKAGE_BYTES");
+            assert_eq!(bytes, need, "the block is the package's need, not a build constant");
             assert_eq!(block.get() & 15, 0, "the block is 16-byte aligned");
             assert_eq!(arena_stats(), whole_arena(), "the arena is the claimed one");
             let (entry, _) = s.placed().expect("a placed package has its entry");
@@ -212,14 +207,15 @@ mod package_block {
         });
     }
 
-    /// A package above `PACKAGE_BYTES` places on a heap device: its block is sized from the need. (The static refusal is the case below.)
+    /// A package over the 393,216 bytes of the old fixed block places: its block is sized from the need, the heap has no fixed block to outgrow.
     #[test]
-    fn a_package_above_the_static_block_places_on_a_heap() {
-        let f = small_package(16, PACKAGE_BYTES as u32 + 1000, &[]);
+    fn a_large_package_places_in_a_block_sized_from_its_need() {
+        const LARGE: u32 = 394_000;
+        let f = small_package(16, LARGE, &[]);
         heap_placed(&f, 0x5008_0104, |status, s, _| {
             assert_eq!(status, PackageStatus::Ok, "the heap gives the block the package needs");
             assert!(s.placed().is_some());
-            assert!(crate::memory::runtime_memory().package().1 as usize > PACKAGE_BYTES);
+            assert!(crate::memory::runtime_memory().package().1 > LARGE);
             assert_eq!(arena_stats(), whole_arena());
         });
     }
@@ -246,26 +242,10 @@ mod package_block {
         let card = card_with(&f);
         let mut chunk = vec![0u8; BASE_CHUNK];
         unsafe {
-            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<DeviceSource>::new(), &mut chunk);
+            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<FirmwareHeap>::new(), &mut chunk);
             assert_eq!(s.load(crate::memory::boot_memory()), PackageStatus::MemoryRefused);
             assert!(s.placed().is_none());
         }
-    }
-
-    #[test]
-    fn a_package_larger_than_the_reserves_package_block_is_refused_and_a_full_block_is_accepted() {
-        // placed bytes: 32 header + image + the larger of bss and relocation table
-        let fits = PACKAGE_BYTES as u32 - 32 - 16;
-        placed(&small_package(16, fits, &[]), |status, s| {
-            assert_eq!(status, PackageStatus::Ok, "a package that fills the block exactly is placed");
-            assert!(s.placed().is_some());
-            assert_eq!(unsafe { arena_stats() }, whole_arena());
-        });
-        placed(&small_package(16, fits + 1, &[]), |status, s| {
-            assert_eq!(status, PackageStatus::MemoryRefused, "one byte more has no block in the reserve: the memory cause of core-only");
-            assert!(s.placed().is_none());
-            assert_eq!(unsafe { arena_stats() }, whole_arena(), "the arena is untouched");
-        });
     }
 
     #[test]

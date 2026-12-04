@@ -94,9 +94,9 @@ export async function expectBoot(
   expect(needPool(cap, 'core.selection').used, 'CAPACITY selection').toBe(entries.length);
   expect(needPool(cap, 'core.arena').limit, 'CAPACITY arena').toBe(g.arenaFree);
   // the system package has a block of its own: it is reported apart and never counted in the arena
-  expect(needPool(cap, 'core.package').limit, 'CAPACITY package block').toBe(packageBlockBytes(g.device));
+  expect(needPool(cap, 'core.package').limit, 'CAPACITY package block').toBe(packageBlockBytes());
   expect(needPool(cap, 'core.package').used, 'the placed package takes part of its block').toBeGreaterThan(0);
-  expect(needPool(cap, 'core.package').used).toBeLessThanOrEqual(packageBlockBytes(g.device));
+  expect(needPool(cap, 'core.package').used).toBeLessThanOrEqual(packageBlockBytes());
   expect(needPool(cap, 'core.stage'), 'CAPACITY stage').toMatchObject({ limit: g.stageBytes, largest: g.stageBytes });
   expect(needPool(cap, 'core.dsp_area').limit, 'CAPACITY DSP area').toBe(g.dspArea);
   // the machines service reports its pools whenever it is loaded; a card without it (the ColdFire-only rig takes none) has none of them

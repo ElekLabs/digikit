@@ -12,7 +12,7 @@ import { poolHash } from '@digi/dk-session';
 import { isDeviceId, registry, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 import { HEALTH_FLAG } from '@digi/dk-session/gen_host_dir';
 import { buildBars, memoryWarning, type KnownModule } from '../src/memory-core';
-import { heapCapacity, pool } from './heap-capacity';
+import { heapPool, pool } from './heap-capacity';
 import { PAUSED } from '../src/desktop-env';
 
 export { PAUSED };
@@ -94,7 +94,7 @@ export async function readMemory(...args: Parameters<typeof readTargetMemory>): 
     pool('machines.types', limit('machine_rows'), used.types, 0, 1),
     pool('machines.param_rows', limit('param_rows'), used.params),
     pool('machines.page_rows', limit('page_rows'), 0),
-    ...heapCapacity(device.id, 3 * 1024 * KiB + used.arena),
+    heapPool(3 * 1024 * KiB + used.arena),
   ];
   const at = (id: string) => caps.find((p) => p.name === poolHash(id.split('.')[1]!))!;
   if (mem === 'split') at('core.arena').largest = 90 * KiB;

@@ -328,7 +328,7 @@ test('per-module rows list what each loaded module takes of a bar, from the pool
 });
 
 test('the firmware heap has a bar only where CAPACITY reports it with a limit', () => {
-  // a static device: no heap pool, or one with limit 0
+  // a boot without the heap block (core-only): no heap pool, or one with limit 0
   assert.equal(by(buildBars(sampleCaps, loaded, library), 'core.heap'), undefined);
   assert.equal(by(buildBars([...sampleCaps, c('core.heap', 0, 0, 0)], loaded, library), 'core.heap'), undefined);
   // a heap device: the bar after the pools before it, all of `used` one "other" part, and the largest block named when it is smaller than the free total

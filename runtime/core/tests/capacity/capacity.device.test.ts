@@ -125,7 +125,7 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
         [needPool(got.cap, 'core.arena').limit, needPool(got.cap, 'core.arena').used, needPool(got.cap, 'core.arena').largest],
         'the arena has all its bytes free in one block: the package is not in it',
       ).toEqual([g.arenaBytes, 0, g.arenaBytes - ARENA_HDR]);
-      expect(needPool(got.cap, 'core.package').limit, 'the limit is the claimed block length: PACKAGE_BYTES on a static device, the package need rounded to 16 on a heap device').toBe(packageBlockBytes(g.device));
+      expect(needPool(got.cap, 'core.package').limit, 'the limit is the claimed block length: the package need rounded to 16').toBe(packageBlockBytes());
       expect(needPool(got.cap, 'core.package').used, 'the package takes what its body header says: image, and the larger of bss and relocation table').toBe(systemPackagePlacedBytes());
     },
   );

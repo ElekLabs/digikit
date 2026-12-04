@@ -2202,7 +2202,7 @@ name = "package"
 limit_kind = "budget"
 unit = "bytes"
 title = "system package"
-doc = "The system package block (`PACKAGE_BYTES` of runtime/core/abi.toml), outside the module arena; limit: its bytes; used: what the placed package takes; largest: 0."
+doc = "The system package block (a block of the firmware's heap sized from the package's need), outside the module arena; limit: its bytes; used: what the placed package takes; largest: 0."
 
 [[core_pool]]
 name = "heap"

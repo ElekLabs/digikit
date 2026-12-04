@@ -133,7 +133,7 @@ describe('device inputs that bring other halves back', () => {
 });
 
 describe('capability-selected record devices', () => {
-  const selector = { where: 'memory.runtime_buffers', is: 'heap' };
+  const selector = { where: 'patch_sets.emulator', contains: 'core/health' };
   it('resolves a selector through the device data and keeps a list as written', () => {
     expect(recordDevices(selector)).toEqual(['dt2', 'dn2', 'st']);
     expect(recordDevices(['dn2'])).toEqual(['dn2']);
@@ -147,19 +147,19 @@ describe('capability-selected record devices', () => {
 
   it('refuses a malformed or empty selector, naming the record file and the selector', () => {
     const bad = (devices) => () => fileDevices('rec.device.test.ts', [{ files: ['rec.device.test.ts'], devices }]);
-    expect(bad({ where: 'memory.runtime_buffers' })).toThrow(
-      /rec\.device\.test\.ts.*"where":"memory\.runtime_buffers".*string `is`/,
+    expect(bad({ where: 'capabilities.dsp' })).toThrow(
+      /rec\.device\.test\.ts.*"where":"capabilities\.dsp".*string `is`/,
     );
-    expect(bad({ where: 'memory.runtime_buffers', is: 3 })).toThrow(/string `is`/);
+    expect(bad({ where: 'capabilities.dsp', is: 3 })).toThrow(/string `is`/);
     expect(bad({ where: 'patch_sets.emulator', contains: 3 })).toThrow(/string `contains`/);
     expect(bad({ where: 'patch_sets.emulator', is: 'x', contains: 'y' })).toThrow(/both `is` and `contains`/);
     expect(bad({ where: 'patch_sets.emulator', contains: 'core/nowhere' })).toThrow(
       /rec\.device\.test\.ts.*"contains":"core\/nowhere".*matches no device/,
     );
-    expect(bad({ where: 'memory.no_such_key', is: 'heap' })).toThrow(
+    expect(bad({ where: 'capabilities.no_such_key', is: 'sharc' })).toThrow(
       /rec\.device\.test\.ts.*no_such_key.*no devices\/\*\.toml has/,
     );
-    expect(bad({ where: 'memory.runtime_buffers', is: 'nowhere' })).toThrow(
+    expect(bad({ where: 'capabilities.dsp', is: 'nowhere' })).toThrow(
       /rec\.device\.test\.ts.*"is":"nowhere".*matches no device/,
     );
   });

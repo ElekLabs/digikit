@@ -198,7 +198,7 @@ export const checkSubjectCoverage = (root, recs, subjects, byId, own) => {
 
 const ALL_DEVICES = ['dt2', 'dn2'];
 const KNOWN_DEVICES = ['dt2', 'dn2', 'st'];
-// A record's `devices`: a list of device ids, or a capability selector `{ where: 'memory.runtime_buffers', is: 'heap' }` or `{ where: 'patch_sets.emulator', contains: 'core/health' }` that names
+// A record's `devices`: a list of device ids, or a capability selector `{ where: 'capabilities.dsp', is: 'sharc' }` or `{ where: 'patch_sets.emulator', contains: 'core/health' }` that names
 // the devices whose device data (devices/*.toml) has that value or list element. The one place a selector becomes a list.
 export const recordDevices = (devices, workspaceRoot, owner) =>
   devices && !Array.isArray(devices) && typeof devices === 'object' && 'where' in devices

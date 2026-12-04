@@ -5,7 +5,7 @@ use crate::platform::RealPlatform;
 use crate::fault;
 use crate::level::PackageStatus;
 use crate::hooks;
-use crate::memory::{boot_memory, DeviceSource, MemoryRefusal};
+use crate::memory::{boot_memory, FirmwareHeap, MemoryRefusal};
 use crate::stage1::{self, PackagePlacer, Placer, Stage1, StoreSource, PACKAGE_PATH};
 use crate::state::DKRT_STAGE;
 use core::cell::{Cell, RefCell};
@@ -54,7 +54,7 @@ pub(crate) trait BootEnv {
 pub(crate) struct RealBootEnv {
     placed: Cell<Option<(DevAddr, u16)>>,
     /// The placer of stage 1: it keeps the package's block, so that the boot can abandon the package (`abandon_package`) after stage 1 is done.
-    placer: RefCell<PackagePlacer<DeviceSource>>,
+    placer: RefCell<PackagePlacer<FirmwareHeap>>,
 }
 
 impl RealBootEnv {

@@ -28,10 +28,8 @@ pub const LIVE_RELOAD: u32 = 3;
 pub const POOL_MAX: usize = 64;
 /// Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value.
 pub const CLAIM_MAX: usize = 128;
-/// The module arena: a static array of the runtime's bss. Every device has the same one (the device files' [limits] arena_bytes must equal it).
+/// The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it).
 pub const ARENA_BYTES: usize = 524288;
-/// The system package block: a static array of the runtime's bss, outside the module arena. Stage 1 places the package in it (a body whose placed size is larger is refused, by patchkit at build and by stage 1 at load).
-pub const PACKAGE_BYTES: usize = 393216;
 /// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml).
 pub const STAGE_BYTES: usize = 131072;
 /// Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start).
@@ -627,9 +625,9 @@ pub struct DkrtBootInfo {
     pub reloads: u32,
     /// 1 once the runtime memory guard audit found a broken guard (`MemoryState::Damaged`); only a restart clears it. RuntimeMemory is the only writer; live module jobs are refused with E_MEMORY_DAMAGED
     pub memory_damaged: u32,
-    /// the length of the system package block RuntimeMemory has claimed: PACKAGE_BYTES on a static device from the boot's claim; on a heap device the package's own need (placed bytes rounded up to 16), claimed when stage 1 has read the package header, and 0 until then or when the heap refused. RuntimeMemory is the only writer; the capacity report's PACKAGE limit
+    /// the length of the system package block RuntimeMemory has claimed: the package's own need (placed bytes rounded up to 16), claimed when stage 1 has read the package header, and 0 until then or when the heap refused. RuntimeMemory is the only writer; the capacity report's PACKAGE limit
     pub package_block_bytes: u32,
-    /// 1 when RuntimeMemory's source is the firmware heap (the device file's `[memory] runtime_buffers`), 0 for the static reserve; set at the arena's claim, RuntimeMemory is the only writer; the capacity report shows its HEAP row only when it is 1
+    /// 1 once RuntimeMemory has claimed the arena from the firmware heap, 0 before and when the heap refused; set at the arena's claim, RuntimeMemory is the only writer; the capacity report shows its HEAP row only when it is 1
     pub memory_on_heap: u32,
     /// the health owner's latest heap sample, not a boot-time fact (the boot walks once, a display refresh and the watch walk again): the firmware heap's bytes in all at the latest walk; 0 until the first walk. The health report's heap sample is the only writer; the capacity report's HEAP row reads it without walking
     pub heap_total: u32,

@@ -224,15 +224,12 @@ describe('the repository device files', () => {
     });
   });
 
-  test('the runtime memory source and the whole-number limits are read from [memory] and [limits]', () => {
+  test('the whole-number limits are read from [limits]', () => {
     const r = parse({
-      'x.toml': identity('x', '[memory]\nruntime_buffers = "heap"\n[limits]\npage_rows = 8\nname = "no"\nfx = 0x10\n'),
+      'x.toml': identity('x', '[limits]\npage_rows = 8\nname = "no"\nfx = 0x10\n'),
       'y.toml': identity('y'),
     });
-    expect(r.get('x').runtimeBuffers).toBe('heap');
     expect(r.get('x').limits).toEqual({ page_rows: 8, fx: 16 });
-    expect(r.get('y').runtimeBuffers).toBeUndefined();
     expect(r.get('y').limits).toEqual({});
-    expect(() => parse({ 'x.toml': identity('x', '[memory]\nruntime_buffers = "ram"\n') })).toThrow(/runtime_buffers/);
   });
 });

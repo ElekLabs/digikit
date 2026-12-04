@@ -1628,7 +1628,16 @@ pub fn apply_with(
             if !on(&o.devices, &dev) {
                 continue;
             }
-            let dko = o.for_device(dko, &dev);
+            let missing = o.missing_anchors(port);
+            if !missing.is_empty() {
+                return Err(err!(
+                    "{id}: port {} has no anchor {}: the object {} needs them (require_anchors)",
+                    port.id(),
+                    missing.join(", "),
+                    o.path
+                ));
+            }
+            let dko = std::borrow::Cow::Borrowed(dko);
             let (size, align) = link::footprint(&dko);
             let cpu = if dko.arch == "sharc" { SHARC } else { CF };
             let region = port.region(&o.place).unwrap();

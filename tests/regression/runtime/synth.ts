@@ -120,16 +120,6 @@ export interface Geometry {
   arenaFree: number;
 }
 
-/** A `[[const]]` of runtime/core/abi.toml. */
-function abiConst(name: string): number {
-  const abi = parse(fs.readFileSync(path.join(repoRoot(), 'runtime/core/abi.toml'), 'utf8')) as {
-    const: { name: string; value: number }[];
-  };
-  const c = abi.const.find((k) => k.name === name);
-  if (!c) throw new Error(`runtime/core/abi.toml has no const ${name}`);
-  return c.value;
-}
-
 /** `dynamic_first ..= last` of the device in the machines `types.toml`: the run-time machine type numbers. */
 export function dynamicRange(device: Device): [number, number] {
   const types = parse(fs.readFileSync(path.join(repoRoot(), 'runtime/platform/rows/types.toml'), 'utf8')) as Record<
@@ -167,11 +157,9 @@ export function geometryOf(device: Device, plan: RuntimePlan): Geometry {
   };
 }
 
-/** The PACKAGE block length the runtime claims (the package's need rounded on heap devices, the reserve on static ones); reads the built system package. */
-export function packageBlockBytes(device: Device): number {
-  return deviceProfile(device).memory?.runtime_buffers === 'heap'
-    ? (systemPackagePlacedBytes() + 15) & ~15
-    : abiConst('PACKAGE_BYTES');
+/** The PACKAGE block length the runtime claims from the firmware heap: the package's need rounded to 16; reads the built system package. */
+export function packageBlockBytes(): number {
+  return (systemPackagePlacedBytes() + 15) & ~15;
 }
 
 /** The arena bytes a module of image + bss = N takes: its payload rounded to 16 and the header. */
