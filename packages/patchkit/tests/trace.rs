@@ -91,11 +91,10 @@ fn trace_marks_cost_nothing_when_off_and_show_when_on() {
     let dkm = Dkm::parse(&on).unwrap();
     assert!(dkm.trace, "a traced file carries the trace bit");
     assert!(on.len() > off.len());
-    assert_eq!(
-        Dkm::parse(&off).unwrap().runtime_min,
-        dkm.runtime_min,
-        "the bit is not part of the runtime version"
-    );
+    // the version part is the runtime-served need, and the trace bit is not in it: the plain file (no runtime-served import) writes 0, the traced one
+    // (it imports `_dk_step`) names at least that
+    assert_eq!(Dkm::parse(&off).unwrap().runtime_min, 0);
+    assert!(dkm.runtime_min & patchkit::dkm::FLAG_TRACE == 0);
     let dsp = patchkit::dkmdsp::DspSection::parse(&dkm.dsp).unwrap();
     assert!(
         dsp.imports.iter().any(|i| i == "_dk_step"),

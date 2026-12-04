@@ -766,6 +766,28 @@ fn a_bound_export_requires_the_named_provider_and_compatible_version() {
                 .unwrap();
             assert_eq!(l.load(PATH.as_ptr()), want);
         }
+        // 0.x: a need of 0.8.2 is met by 0.8.2 and a higher patch, not by another MINOR on either side
+        let need_0x = Table {
+            needs: &[Need {
+                min_version: 0x000802,
+                ..need
+            }],
+            ..missing_need
+        };
+        for (provided, want) in [
+            (0x000802, OK),
+            (0x000805, OK),
+            (0x000801, E_IMPORT),
+            (0x000900, E_IMPORT),
+            (0x000700, E_IMPORT),
+        ] {
+            let mut l = loader_of(Init::Ok, consumer_file_with_import(&need_0x, symbol));
+            l.provs[0].provides = Some((owner, provided));
+            l.exports
+                .publish_with_scope(PROVIDER_BASE, hash, 0x7000, true)
+                .unwrap();
+            assert_eq!(l.load(PATH.as_ptr()), want, "provided {provided:#08x}");
+        }
         // A declared binding cannot take over a name the runtime already resolves.
         let known = &KNOWN_IMPORT[..KNOWN_IMPORT.len() - 1];
         let hash = dkheader::name_hash_bytes(known);

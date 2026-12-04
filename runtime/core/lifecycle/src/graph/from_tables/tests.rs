@@ -280,9 +280,9 @@ fn a_need_of_zero_is_met_by_any_version_of_the_service() {
 }
 
 #[test]
-fn a_need_below_another_major_is_met_unless_the_consumer_imports_the_services_functions() {
-    // a legacy need carries a runtime version, not the service's: a provider at 1.x meets a need of 0.1 (the old rule for a need with no `SERVICE_IMPORTS` item)
-    let legacy = table(&[], &[kneed("ping", 0x000100, true)]);
+fn a_need_is_met_by_the_service_rule_whether_or_not_the_consumer_imports_the_services_functions() {
+    // the one rule (`version_satisfies`): a provider at 1.x does not meet a need of 0.1, with a `SERVICE_IMPORTS` item or without
+    let plain = table(&[], &[kneed("ping", 0x000100, true)]);
     let imports = [Pair {
         a: name_hash("dk_ping_call"),
         b: name_hash("ping"),
@@ -293,30 +293,19 @@ fn a_need_below_another_major_is_met_unless_the_consumer_imports_the_services_fu
         ..Table::default()
     });
     let g = graph(
-        &[(1, table(&[("ping", V1_2)], &[])), (2, legacy), (3, own)],
+        &[(1, table(&[("ping", V1_2)], &[])), (2, plain), (3, own)],
         &[],
     )
     .unwrap();
-    assert_eq!(up(&g, &[2], &[]).unwrap(), vec![id(1), id(2)]);
-    // the import names this service: the major version counts, and 0.1 is not 1.x
-    assert_eq!(
-        up(&g, &[3], &[]).unwrap_err(),
-        Refusal::Incompatible {
-            package: id(3),
-            service: name_hash("ping")
-        }
-    );
-    // an import of another service does not make this need checked
-    let elsewhere = table_of(&Table {
-        needs: &[kneed("ping", 0x000100, true)],
-        service_imports: &[Pair {
-            a: 1,
-            b: name_hash("pong"),
-        }],
-        ..Table::default()
-    });
-    let g = graph(&[(1, table(&[("ping", V1_2)], &[])), (4, elsewhere)], &[]).unwrap();
-    assert_eq!(up(&g, &[4], &[]).unwrap(), vec![id(1), id(4)]);
+    for package in [2, 3] {
+        assert_eq!(
+            up(&g, &[package], &[]).unwrap_err(),
+            Refusal::Incompatible {
+                package: id(package),
+                service: name_hash("ping")
+            }
+        );
+    }
 }
 
 #[test]

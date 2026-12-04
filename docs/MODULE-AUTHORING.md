@@ -1253,11 +1253,11 @@ In safe mode no module loads and every one is SKIPPED. The table of every code w
 
 [MODULES.md](MODULES.md) explains the version rule. What you do:
 
-- The runtime release in `sdk/sdk.toml` (`[runtime] version`, semantic; 0.x until 1.0.0, where a MINOR may break and a PATCH only adds) is the
-  only SDK version. Each import has `since`, the runtime version that added it.
-- `pack` writes the newest `since` among the imports a module links into the `.dkm` header (the runtime version the module needs).
+- Versions are per surface ([plan](plans/sdk-versioning-by-service.md)): the runtime release (`[runtime] version` in `sdk/sdk.toml`; 0.x until 1.0.0, where a MINOR may break and a PATCH only adds) for what the
+  runtime serves, and one version for each service file (`services/<service>/dks/module.toml`) for its imports and the structs it owns. Each import has `since`, the version that added it, on the scale of its surface.
+- `pack` writes the newest runtime-import `since` into the `.dkm` header (the runtime version the module needs; 0 when it links no runtime import) and, for each service, a need with the newest `since` of its imports.
 - The runtime refuses a module when that version has another major or minor than the runtime's, or a higher patch. The error is
-  `E_CONTRACT` (-48): rebuild the module.
+  `E_CONTRACT` (-48): repack the module with the runtime of the device. A service need is met by a provider of the same MINOR (0.x) and a patch at least the need's, else `E_IMPORT`.
 - `[module] version` is yours. Change it for every release. The export file name carries it.
 - A run-time machine has no fixed type number. The runtime assigns one at load. Never write the number into code or a test.
 - The machine key and the effect ID of saved projects and kits come from the packed name and the `id` in `[[machine]]` or `[[fx]]`. Do not

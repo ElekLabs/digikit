@@ -275,7 +275,7 @@ test('a result is done, refused with the runtime reason (nothing changed) or fai
     refused: [{ path: p, result: -48, words: { built: 0x000d05, device: 0x000e01 } }],
   });
   expect(contract.text).toBe(
-    'Refused: built for runtime 0.13.5, device runs 0.14.1: rebuild the module. Nothing changed.',
+    'Refused: built for runtime 0.13.5, device runs 0.14.1: repack with runtime 0.14. Nothing changed.',
   );
   expect(liveReason(-87)).toContain('Restart the device');
   expect(liveReason(-999)).toBe('Status -999.');

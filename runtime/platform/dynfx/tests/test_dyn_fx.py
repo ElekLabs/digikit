@@ -49,27 +49,20 @@ def test_committed_objects_are_current(mod):
 def test_the_header_has_no_contract_pairs(packed):
     _, out = packed
     b = out.read_bytes()
-    # 0x38..0x40 are reserved zero; the word at 0x30 is the newest `since` among the imports the fixture links (the builder calls of its init),
-    # packed major << 16 | minor << 8 | patch, with the trace flag in the top bit
+    # 0x38..0x40 are reserved zero; the word at 0x30 counts only runtime-served imports (packed major << 16 | minor << 8 | patch, trace flag in the top bit).
+    # The fixture's init calls only builders served by the fx service (`provided`), so it needs no runtime version: the word is 0.
     assert bytes(b[0x38:0x40]) == bytes(8)
-    since = {
-        i["name"]: i["since"]
+    imports = {
+        i["name"]: i
         for i in tomllib.loads((ROOT / "sdk/sdk.toml").read_text())["import"]
-        if "since" in i
     }
     source = (ROOT / "tests/fixtures/modules/dyn-fx-gain/src/module.c").read_text()
-    linked = {n for n in re.findall(r"\b(dk_\w+)\(", source) if n in since}
+    linked = {
+        n for n in re.findall(r"\b(dk_\w+)\(", source) if "since" in imports.get(n, {})
+    }
     assert linked == {"dk_fx_add", "dk_fx_add_page", "dk_fx_page_add_param"}
-    want = max(
-        int(a) << 16 | int(b_) << 8 | int(c)
-        for a, b_, c in (since[n].split(".") for n in linked)
-    )
-    # ... and at least the version that introduced the header table (`[runtime] table`): a module of the 0.7 format needs another minor
-    a, b_, c = tomllib.loads((ROOT / "sdk/sdk.toml").read_text())["runtime"][
-        "table"
-    ].split(".")
-    want = max(want, int(a) << 16 | int(b_) << 8 | int(c))
-    assert int.from_bytes(b[0x30:0x34], "big") & 0x7FFFFFFF == want
+    assert all(imports[n].get("provided") for n in linked)
+    assert int.from_bytes(b[0x30:0x34], "big") & 0x7FFFFFFF == 0
 
 
 def effect_ids(dkm: bytes) -> list[int]:

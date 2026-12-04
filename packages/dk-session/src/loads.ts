@@ -123,7 +123,8 @@ export function moduleReason(m: ModuleState, words?: RuntimeWords, poolName?: Po
  * (a stale module built for another runtime), the status table's text for the others, a negative code only.
  */
 export function loadResultText(code: number): string {
-  if (code === E_CONTRACT) return 'built for another runtime version: rebuild the module and install it again';
+  if (code === E_CONTRACT)
+    return 'built for another runtime version: repack the module with the runtime of the device and install it again';
   return LOAD_STATUS.find(([c]) => c === code)?.[2] ?? `error ${code}`;
 }
 

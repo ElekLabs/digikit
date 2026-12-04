@@ -22,5 +22,7 @@ export function contractRefusal(words?: RuntimeWords): string {
   if (runtimeAccepts(device, built))
     return "refused by contract: a needed service or the module's table does not match this runtime";
   const lead = `built for runtime ${fmtVersion(built)}, device runs ${fmtVersion(device)}`;
-  return built >>> 8 < device >>> 8 ? `${lead}: rebuild the module` : `${lead}: update the device runtime`;
+  // the rule: a module that needs a runtime version loads only on the same MAJOR and MINOR, so the fix for an older one is to repack it with the device's MINOR
+  const minor = `${device >>> 16}.${(device >>> 8) & 255}`;
+  return built >>> 8 < device >>> 8 ? `${lead}: repack with runtime ${minor}` : `${lead}: update the device runtime`;
 }

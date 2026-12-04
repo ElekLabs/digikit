@@ -30,6 +30,7 @@ mod plan;
 mod port;
 mod provider_reload;
 mod seam_tests;
+mod service_versions;
 mod state_reload_assembly_tests;
 mod unload;
 
@@ -135,6 +136,8 @@ struct FakeImages {
 
 /// The one import the fake runtime has.
 const KNOWN_IMPORT: &[u8] = b"dk_alloc\0";
+/// The other runtime import it has: the one that the packed fixtures of `service_versions` link.
+const LOG_IMPORT: &[u8] = b"dk_log\0";
 const KNOWN_ADDR: u32 = 0x4000;
 /// The one service-only import the fake runtime has.
 const SVC_IMPORT: &[u8] = b"dkc_device_id\0";
@@ -167,7 +170,7 @@ impl Images for FakeImages {
         }
     }
     unsafe fn import_addr(&mut self, name: *const u8) -> u32 {
-        if cstr_eq(name, KNOWN_IMPORT.as_ptr()) {
+        if cstr_eq(name, KNOWN_IMPORT.as_ptr()) || cstr_eq(name, LOG_IMPORT.as_ptr()) {
             KNOWN_ADDR
         } else {
             0

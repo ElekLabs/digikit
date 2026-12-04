@@ -215,8 +215,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                             {
                                 if allowed(rec)
                                     && owner == service
-                                    && version >= minimum
-                                    && version >> 16 == minimum >> 16
+                                    && version_satisfies(version, minimum)
                                 {
                                     c.import_addrs[i] = addr;
                                     i += 1;

@@ -60,7 +60,7 @@ pub type PackageState = StateOf<ArenaWords>;
 pub const FLAG_TRACE: u32 = 1 << 31;
 
 /// Whether this runtime loads a module that needs runtime version `needs` (the header word at 0x30, packed major << 16 | minor << 8 | patch,
-/// the newest `since` of the imports it links; 0: it links none). 0.x semver: another major or minor than the runtime's refuses, and so does
+/// the newest `since` of the runtime-served imports it links, at least x.y.0 of the runtime's MINOR; 0: it links none and uses no runtime fact, so the runtime API does not refuse it; the header `format` word (checked by `image::head` before this) alone versions the table encoding). 0.x semver: another major or minor than the runtime's refuses, and so does
 /// a higher patch (a patch only adds). The trace flag is not part of the version.
 pub fn runtime_accepts(needs: u32) -> bool {
     accepts_on(RUNTIME_VERSION, needs)
@@ -77,8 +77,9 @@ mod tests {
     use super::*;
     use core::mem::{offset_of, size_of};
 
-    /// A file packed for this runtime's MINOR (every file carries at least the table floor, `x.y.0`) is refused by the runtime of the MINOR before it, with a version
-    /// refusal and no reading of its words: the wire change of a MINOR (0.14.0: the `HOOKS` entry word) never reaches an older loader.
+    /// A file packed for this runtime's MINOR (a file with a runtime fact carries at least `x.y.0`) is refused by the runtime of the MINOR before it, with a version
+    /// refusal. A change of the table encoding is not carried by this word: it bumps the header `format`, which every loader checks first (`image::head`), so a file of a
+    /// new encoding never reaches an older loader's parser, whatever its word 0x30.
     #[test]
     fn a_file_of_this_minor_is_refused_by_the_runtime_of_the_previous_minor() {
         let file = RUNTIME_VERSION & !255;
@@ -86,6 +87,19 @@ mod tests {
         assert!(!accepts_on(RUNTIME_VERSION - 0x100, file));
         assert!(!accepts_on(RUNTIME_VERSION - 0x100 | 255, file));
         assert!(accepts_on(RUNTIME_VERSION, file | FLAG_TRACE));
+    }
+
+    /// A service-only file (word 0x30 = 0) has no runtime API to meet: whatever MINOR or MAJOR the runtime is, the version rule accepts it. Its format is the loader's other gate
+    /// (`image::head`), so the zero word never lets a file of another encoding through.
+    #[test]
+    fn a_service_only_file_with_the_zero_word_is_accepted_by_every_runtime_minor() {
+        for runtime in [0x000e00, 0x001100, RUNTIME_VERSION, 0x010000] {
+            assert!(accepts_on(runtime, 0), "runtime {runtime:#x}");
+            assert!(
+                accepts_on(runtime, FLAG_TRACE),
+                "runtime {runtime:#x}, traced"
+            );
+        }
     }
 
     /// A file that carries the processor part declares 0.14.1: the runtime 0.14.0, whose header parser refuses the unknown tag, answers with a

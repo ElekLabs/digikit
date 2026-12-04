@@ -1,5 +1,5 @@
 //! The runtime a packed file needs when it carries the processor part (`PART_PROCESSOR`): an older header parser refuses the unknown tag,
-//! so the file declares `[runtime] processor_part` and meets a version refusal first. A file without the part keeps the table floor.
+//! so the file declares `[runtime] processor_part` and meets a version refusal first. A file without the part keeps the MINOR floor.
 
 use patchkit::dkm;
 use patchkit::module::Library;
@@ -34,14 +34,14 @@ fn a_file_with_the_processor_part_needs_the_patch_that_knows_it() {
     };
     let m = lib.get("test/dyn-crash").unwrap();
     let plain = m.objects.iter().find(|o| o.arch == "cf").unwrap();
-    let table = patchkit::sdkgen::table_runtime();
+    let minor = patchkit::sdkgen::minor_runtime();
     let floor = patchkit::sdkgen::processor_part_runtime();
-    // the part's floor moves to the new MINOR with the table floor at a MINOR bump and is above it only after a PATCH that adds a part
+    // the part's floor moves to the new MINOR at a MINOR bump (sdkgen refuses another) and is above its first version only after a PATCH that adds a part
     assert!(
-        floor >= table,
-        "the part's floor is not below the table floor"
+        floor >= minor,
+        "the part's floor is not below the MINOR's first version"
     );
-    assert_eq!(needed(&dkm::pack(plain, &opts()).unwrap()), table);
+    assert_eq!(needed(&dkm::pack(plain, &opts()).unwrap()), minor);
 
     let mut with = plain.clone();
     let mut part = with.sections[0].clone();

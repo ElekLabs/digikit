@@ -5,17 +5,21 @@
 # and sample.h, sdk/dsp/REGISTERS.md and packages/dksharc/src/rules_table.rs from this file (`patchkit gen --check` fails when they are stale).
 
 [runtime]           # the digikit runtime release: the one version of the SDK (semantic version; packed major<<16 | minor<<8 | patch)
-table = "0.16.0"    # the least version a packed `.dkm` needs: `patchkit pack` writes at least this, so the loader refuses a module of an older MINOR (the 0.7 format, no header table, among them) with E_CONTRACT. It is the current MINOR: the loader accepts only the runtime's MAJOR and MINOR, so a module that links no import newer than the last MINOR needs this floor to load (raise it with `version` at every MINOR)
 service_registration = "0.12.1" # minimum runtime for callback ordering and service-local APIs
 resident_query = "0.12.2" # minimum runtime for the optional resident query facet
 workbench_typed = "0.13.4" # minimum runtime for a version 2 Workbench settings descriptor (integer, boolean and choice settings)
-processor_part = "0.16.0" # minimum runtime for a service file that carries the processor part (PART_PROCESSOR = 9): an older header parser refuses an unknown part tag, so the file must meet a version refusal first. The loader accepts only the runtime's MINOR, so at a MINOR bump this floor moves to the new MINOR with `table`; it rises above `table` only with a PATCH that adds a part
+processor_part = "0.17.0" # minimum runtime for a service file that carries the processor part (PART_PROCESSOR = 9): an older header parser refuses an unknown part tag, so the file must meet a version refusal first. `patchkit gen` refuses a floor on another MAJOR.MINOR than `version`: the loader accepts only the runtime's MINOR in word 0x30, so at a MINOR bump this floor moves to the new MINOR with `version`, and it rises above x.y.0 only with a PATCH that adds a part
 workbench_queries = "0.13.5" # minimum runtime for a module that declares Workbench queries (dk_workbench_register_queries and the MODULE_UI call verb)
-version = "0.16.0"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
-# The one-version rule (docs/plans/sdk.md section 5.1): every `[[import]]` has `since`, the runtime version that added it (a string "0.7.0"; S3 is breaking, so every import has 0.7.0).
-# `patchkit pack` writes the newest `since` among the imports a module links into the `.dkm` header (word 0x30, the runtime version the module needs; bit 31 is the trace flag,
-# 0 when the module links no service import). The runtime loads a module only when that version has the runtime's MAJOR and MINOR and a PATCH at most the runtime's; otherwise
-# the load fails with E_CONTRACT. There is no other version number: the machine and effect contract structs of this file change only with a MINOR.
+version = "0.17.0"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
+# Versions by surface (docs/plans/sdk-versioning-by-service.md). This runtime version covers only what the runtime image serves: the imports with `provided = false`
+# (`since` is a runtime version), the .dkm and service file formats, the store and the SysEx protocol. Each service file has its own version, `[module].version` of
+# services/<service>/dks/module.toml, and every `provided = true` import has a `since` on that service's scale (the service version that added it; at the migration to this
+# rule the version the service had then, where the history was not recorded). `patchkit pack` writes the newest runtime-import `since` (and the registration and declared floors below)
+# into the `.dkm` header (word 0x30, the runtime version the module needs; bit 31 is the trace flag): 0 when the module links no runtime import and uses none of those facts, which any
+# runtime of the same format (`[limits.format] FORMAT`, header word 0x04, the one number of the table and header encoding: bumped only when that encoding changes, and a loader refuses any other value with E_FORMAT) loads; otherwise at least x.y.0 of the current MINOR (a MINOR may change or remove a runtime import). The runtime loads a module with a word only when it has the runtime's MAJOR and MINOR and a PATCH at most the runtime's;
+# otherwise the load fails with E_CONTRACT. A need for a service (one per service, the newest `since` of its imports) is met by a provider with the same MINOR and a PATCH at least the need's
+# in 0.x, and from 1.0 by the same MAJOR and a provider at least the need's (`dkrt_abi::version::version_satisfies`). The machine structs ([machine]) belong to the machines
+# service and the effect structs ([fx]) to the fx service: a layout change is a MINOR of that service, an appended field a PATCH; the contract words (DK_MACHINE_V1, DK_FX_V1) stay 1.
 
 # The opaque handle types of the service imports (`dk_module_ctx *ctx`, `dk_settings **out`). `patchkit gen` writes `typedef struct <name> <name>;` for each into
 # sdk/include/dk/gen/imports.h; in Rust a handle is a `u8` pointer. The runtime, or the provider module, gives one out in `init`.
@@ -79,7 +83,7 @@ page_draw_fn = "void (void *arg, const dk_page_frame *frame)"
 # The event callback of a canvas page (`dk_machine_page_set_canvas`), in the UI task: `event` is a `const dk_page_event *` (<dk/page/page.h>), valid for this call only. Replaces `void EVENT(const dk_page_event *)`.
 page_event_fn = "void (void *arg, const dk_page_event *event)"
 
-# The machine contract's numbers (sdk/include/dk/gen/machine.h is the generated C view; it includes the generated sdk/include/dk/gen/machine_consts.h).
+# The machine contract's numbers, owned by the machines service (fields and flags named with a version were present at machines 0.8.2, the version at the migration to per-service versions; a later append names the service version that added it) (sdk/include/dk/gen/machine.h is the generated C view; it includes the generated sdk/include/dk/gen/machine_consts.h).
 # `patchkit gen` writes sdk/dsp/contract/dk_machine.inc and sdk/include/dk/gen/machine_consts.h from this table: the constants, then the byte and word offsets of the fields (all 4 bytes).
 [machine]
 consts = [
@@ -89,9 +93,9 @@ consts = [
     { name = "DK_MAX_VOICES", value = 16, doc = "Voices a machine runs at once on any device." },
     { name = "DK_OK", value = 0, doc = "Returned by render: block written, voice continues." },
     { name = "DK_DONE", value = 1, doc = "Returned by render: block written (may be silence), voice has ended." },
-    { name = "DK_STEREO", value = 2, doc = "Or-ed into the status of render by a stereo machine (contract 1.2): `out_r` was written this block. DK_OK | DK_STEREO and DK_DONE | DK_STEREO. Without it the adapter treats the block as mono (L copied to R)." },
-    { name = "DK_MACHINE_STEREO", value = 256, doc = "Or-ed into dk_machine_desc.contract by a stereo machine (contract 1.2): the major number is the low byte (DK_MACHINE_V1)." },
-    { name = "DK_MACHINE_GATE", value = 512, doc = "Or-ed into dk_machine_desc.contract by a machine that reads `gate` in dk_voice_in (contract 1.6)." },
+    { name = "DK_STEREO", value = 2, doc = "Or-ed into the status of render by a stereo machine (machines 0.8.2): `out_r` was written this block. DK_OK | DK_STEREO and DK_DONE | DK_STEREO. Without it the adapter treats the block as mono (L copied to R)." },
+    { name = "DK_MACHINE_STEREO", value = 256, doc = "Or-ed into dk_machine_desc.contract by a stereo machine (machines 0.8.2): the major number is the low byte (DK_MACHINE_V1)." },
+    { name = "DK_MACHINE_GATE", value = 512, doc = "Or-ed into dk_machine_desc.contract by a machine that reads `gate` in dk_voice_in (machines 0.8.2)." },
     { name = "DK_P_PERCENT", value = 0, doc = "Word 0 .. 0x7f00, UI 0 .. 127." },
     { name = "DK_P_BIPOLAR", value = 1, doc = "0x4000 at rest, UI -64 .. +63." },
     { name = "DK_P_ENUM", value = 2, doc = "n steps, word = step * 256." },
@@ -118,16 +122,16 @@ voice_in = [
     "i32 velocity // 0 .. 127 << 8",
     "u32 block // blocks since note-on, 0 on the note-on block",
     "float *out // render writes DK_BLOCK floats here",
-    "u32 track // source track 0 .. 15, latched at note_on; machine contract 1.1",
-    "float *out_r // machine contract 1.2: a stereo machine writes the right channel, DK_BLOCK floats, and returns DK_STEREO; a mono machine never touches it",
-    "u32 gate // machine contract 1.6, read only by a machine that sets DK_MACHINE_GATE: 1 from the note-on until the note is released, then 0 (Digitakt II; Digitone II: always 1)",
+    "u32 track // source track 0 .. 15, latched at note_on; machines 0.8.2",
+    "float *out_r // machines 0.8.2: a stereo machine writes the right channel, DK_BLOCK floats, and returns DK_STEREO; a mono machine never touches it",
+    "u32 gate // machines 0.8.2, read only by a machine that sets DK_MACHINE_GATE: 1 from the note-on until the note is released, then 0 (Digitakt II; Digitone II: always 1)",
 ]
 desc = [
     "u32 magic // DK_MAGIC",
-    "u32 contract // DK_MACHINE_V1 (low byte); a stereo machine (contract 1.2) or-s in DK_MACHINE_STEREO; a machine that reads `gate` (contract 1.6) or-s in DK_MACHINE_GATE",
+    "u32 contract // DK_MACHINE_V1 (low byte); a stereo machine (machines 0.8.2) or-s in DK_MACHINE_STEREO; a machine that reads `gate` (machines 0.8.2) or-s in DK_MACHINE_GATE",
     "u32 n_params // 0 .. DK_MAX_PARAMS, the manifest's `params` order",
     "u32 voices // 1 .. DK_MAX_VOICES the module supports",
-    "u32 state_bytes // per voice, a multiple of 4; a voice's state is zeroed when its track first plays a note after the module loads (contract 1.6), then only state_clear_bytes at each note-on",
+    "u32 state_bytes // per voice, a multiple of 4; a voice's state is zeroed when its track first plays a note after the module loads (machines 0.8.2), then only state_clear_bytes at each note-on",
     "u32 state_clear_bytes // leading bytes zeroed at note-on, <= state_bytes",
     "u32 max_call_depth // nested CALLs the module uses",
     "u32 stack_bytes // data stack the module uses",
@@ -725,7 +729,7 @@ name = "dk_project_current"
 service = "project"
 provided = true
 wrapper = "glue"
-since = "0.11.0"
+since = "0.13.6"
 context = "ui"
 sig = "i32 (u32 *slot, u8 *name)"
 doc = "The current project: its slot (0 to 127) in `*slot` and its name, as the firmware lists it (16 bytes, zero padded), in `name`. DK_E_NOT_FOUND when there is no current project (nothing is written then). A module that calls it needs the `project` service (a hard need, as every provided import); a module that only keeps settings calls nothing: its settings are per project while the service is loaded, and it does not need the service."
@@ -735,7 +739,7 @@ name = "dk_project_status"
 service = "project"
 provided = true
 wrapper = "glue"
-since = "0.11.0"
+since = "0.13.6"
 context = "ui"
 sig = "u32 ()"
 doc = "The state of the project service as bits: bit 0 a `.dkp` file is loaded for the current project, bit 1 the data has changes the file does not hold (written at the next successful stock save), bit 2 a write was deferred after 30 s of a busy store, bit 3 a file of the slot was not used (a stamp, device, version or crc mismatch)."
@@ -785,7 +789,7 @@ name = "dk_machine_param_get"
 service = "machines"
 provided = true
 wrapper = "fw"
-since = "0.7.0"
+since = "0.8.2"
 context = "ui"
 sig = "i32 (u32 track, u32 word)"
 doc = "Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>."
@@ -795,7 +799,7 @@ name = "dk_machine_param_set"
 service = "machines"
 provided = true
 wrapper = "fw"
-since = "0.7.0"
+since = "0.8.2"
 context = "ui"
 sig = "i32 (u32 track, u32 word, i32 raw)"
 doc = "Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD."
@@ -805,7 +809,7 @@ name = "dk_machine_add"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.8.2"
 context = "init"
 sig = "dk_machine *(dk_module_ctx *ctx, u32 index, const char *name, const char *short_name)"
 doc = "Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns."
@@ -815,7 +819,7 @@ name = "dk_fx_add"
 service = "fx"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.9.0"
 context = "init"
 sig = "dk_fx *(dk_module_ctx *ctx, u32 index, const char *name, const char *short_name)"
 doc = "Declare an effect of this module: `index` is its DK_FX_ID_<ID>: the position of the id in the `[[fx]]` list of module.toml, which is the row of its id in the keys table. `name` the long name, `short_name` the short one. The DSP entry is `_<id>_process`. Returns the builder handle (a placeholder on an error, reported at commit)."
@@ -873,7 +877,7 @@ name = "dk_machine_add_page"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.8.2"
 context = "init"
 sig = "dk_page *(dk_machine *m, const char *name, const char *short_name)"
 doc = "Add a page to the machine, after the pages already added: `name` is its title, `short_name` its tab label on a device that keeps knobs in page rows. Returns the page handle (a placeholder on an error)."
@@ -883,7 +887,7 @@ name = "dk_fx_add_page"
 service = "fx"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.9.0"
 context = "init"
 sig = "dk_page *(dk_fx *fx, const char *name, const char *short_name)"
 doc = "Add the effect's page: `name` is its title, `short_name` its tab label (3 characters at most). Returns the page handle (a placeholder on an error)."
@@ -893,7 +897,7 @@ name = "dk_machine_page_add_param"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.8.2"
 context = "init"
 sig = "dk_param *(dk_page *p, const char *name, const char *short_name, u32 def)"
 doc = "Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a placeholder on an error)."
@@ -903,7 +907,7 @@ name = "dk_fx_page_add_param"
 service = "fx"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.9.0"
 context = "init"
 sig = "dk_param *(dk_page *p, const char *name, const char *short_name, u32 kind, float min, float max, float def)"
 doc = "Add an effect parameter on the next knob of the page. `kind` is DK_PERCENT or DK_BIPOLAR (the display); `min`, `max` and `def` are in the parameter's unit. Returns the parameter handle (a placeholder on an error)."
@@ -913,7 +917,7 @@ name = "dk_machine_param_set_range"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.8.2"
 context = "init"
 sig = "void (dk_param *prm, u32 min, u32 max)"
 doc = "Set the range of a machine parameter (default 0 to 127)."
@@ -923,7 +927,7 @@ name = "dk_machine_param_set_glyph"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.8.2"
 context = "init"
 sig = "void (dk_param *prm, u32 glyph)"
 doc = "Set the glyph of a machine parameter (DK_GLYPH_*); its range must fit the glyph, or the commit refuses the module."
@@ -933,17 +937,17 @@ name = "dk_machine_param_set_latched"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.8.2"
 context = "init"
 sig = "void (dk_param *prm)"
-doc = "Latch the parameter at note_on (machine contract 1.3)."
+doc = "Latch the parameter at note_on (machines 0.8.2)."
 
 [[import]]
 name = "dk_machine_param_on_click"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.8.2"
 context = "init"
 sig = "void (dk_param *prm, param_click_fn fn, void *arg)"
 doc = "Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page."
@@ -953,7 +957,7 @@ name = "dk_machine_page_set_canvas"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.8.2"
 context = "init"
 sig = "void (dk_page *p, u32 flags, page_draw_fn draw, page_event_fn event, void *arg)"
 doc = "Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`."
@@ -963,7 +967,7 @@ name = "dk_machine_page_bind"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.8.2"
 context = "init"
 sig = "void (dk_page *p, dk_param *prm, u32 slot)"
 doc = "On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7)."
@@ -973,7 +977,7 @@ name = "dk_machine_page_bind_local"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.8.2"
 context = "init"
 sig = "void (dk_page *p, u32 local, u32 slot)"
 doc = "On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback."
@@ -983,7 +987,7 @@ name = "dk_fx_set_routes"
 service = "fx"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.9.0"
 context = "init"
 sig = "void (dk_fx *fx, u32 allowed, u32 def)"
 doc = "Set the routes the effect may run on (DK_ROUTE_MASTER, DK_ROUTE_SEND, or both) and the default one."
@@ -993,7 +997,7 @@ name = "dk_fx_set_mix"
 service = "fx"
 provided = true
 wrapper = "builder"
-since = "0.7.0"
+since = "0.9.0"
 context = "init"
 sig = "void (dk_fx *fx, u32 def)"
 doc = "Set the default of the effect's MIX knob, 0 to 127 (127 when this is not called)."
@@ -1003,7 +1007,7 @@ name = "dk_sample_pool_open"
 service = "samples"
 provided = true
 wrapper = "glue"
-since = "0.7.0"
+since = "0.8.3"
 context = "init"
 sig = "i32 (dk_module_ctx *ctx, dk_sample_pool **out)"
 doc = "Open the module's 16-entry sample pool table (its lowest DK_SAMPLE_TRACKS id): `*out` is the handle, the result 0. A negative DK_E_* result when the module has none or this is not init; `*out` is untouched then."
@@ -1013,7 +1017,7 @@ name = "dk_sample_pool_add"
 service = "samples"
 provided = true
 wrapper = "glue"
-since = "0.7.0"
+since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, const char *path)"
 doc = "Add a stereo-capable sample file to the pool (copies the path, no file IO here). Returns the pool index 0..15: the first free entry, or the entry that already holds this path. DK_E_POOL when all 16 are in use; DK_E_SEL_PATH for an empty or too long path. See <dk/sample/pool.h>."
@@ -1023,7 +1027,7 @@ name = "dk_sample_pool_clear"
 service = "samples"
 provided = true
 wrapper = "glue"
-since = "0.7.0"
+since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index)"
 doc = "Close the entry's generation, drop its reference and set it UNUSED, a hole in the pool. Returns 0 or a negative error."
@@ -1033,7 +1037,7 @@ name = "dk_sample_pool_status"
 service = "samples"
 provided = true
 wrapper = "glue"
-since = "0.7.0"
+since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index)"
 doc = "DK_SAMPLE_UNUSED, QUEUED, LOADING, READY, or a negative error; an error is sticky until the entry is added again or cleared."
@@ -1043,7 +1047,7 @@ name = "dk_sample_pool_info"
 service = "samples"
 provided = true
 wrapper = "glue"
-since = "0.7.0"
+since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, void *out)"
 doc = "Copy a 16-byte dk_sample_info (frames, rate, channels, token) of a READY entry; otherwise a negative error and `out` is untouched."
@@ -1053,7 +1057,7 @@ name = "dk_sample_pool_path"
 service = "samples"
 provided = true
 wrapper = "glue"
-since = "0.7.0"
+since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, char *buf, u32 cap)"
 doc = "Copy the root-relative path of the entry into `buf` and return its length without the NUL. `cap` too small: DK_E_SEL_PATH and `buf` is untouched."
@@ -1063,7 +1067,7 @@ name = "dk_sample_pool_set"
 service = "samples"
 provided = true
 wrapper = "glue"
-since = "0.7.0"
+since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, const char *path)"
 doc = "Load a sample file into pool entry `index` (0..15), replacing what was there. Other indexes never move. Returns 0 or a negative error."
@@ -1073,7 +1077,7 @@ name = "dk_sample_pool_peaks"
 service = "samples"
 provided = true
 wrapper = "glue"
-since = "0.7.0"
+since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, u32 token, void *out, u32 capacity)"
 doc = "Copy bounded PCM16 min/max overview pairs of a READY pool entry matching token. Returns the bin count (1..512), or a negative error; capacity is bytes, the output is unchanged on refusal."
@@ -1083,7 +1087,7 @@ name = "dk_sample_pool_peaks_window"
 service = "samples"
 provided = true
 wrapper = "glue"
-since = "0.7.0"
+since = "0.8.3"
 context = "ui"
 sig = "i32 (dk_sample_pool *p, u32 index, u32 token, u32 first, u32 frames, u32 columns, void *out, u32 capacity)"
 doc = "Min/max of `columns` equal parts of the frames [first, first + frames) of a READY pool entry matching token, computed in the background. Returns `columns` when ready, 0 while it is computed, or a negative error. Poll from the draw callback."
