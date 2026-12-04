@@ -120,8 +120,39 @@ pub fn machine_types<C: CoreApi>(core: &C) -> TablePlace {
     }
 }
 
-/// Every table of the parameter rows and of the machine types the image has.
-pub fn image_tables<C: CoreApi>(core: &C) -> [TablePlace; 4] {
+/// The name of the table of the page rows.
+pub const PAGES: &str = "page_rows";
+
+/// The table of the page rows as the `rows_info` of the image says (no table on a device that keeps its knobs in the machine row): one column, the reserved rows of the firmware's page
+/// table from `PG_DYN0`, and the vacant value the gap row behind the last (`pages.gpg`), which holds the boot value of a free page row: the empty string for name and title, no knobs,
+/// the track level code and the machine no type has.
+pub fn page_rows<C: CoreApi>(core: &C) -> TablePlace {
+    // SAFETY: `rows_info` returns the words of the image's table, or null
+    unsafe {
+        let inf = rows_info(core);
+        if inf.is_null()
+            || iw(inf, w::PG_ROWS) == 0
+            || iw(inf, w::PG_ROW_SIZE) == 0
+            || iw(inf, w::PG_DYN_N) == 0
+        {
+            return TablePlace::none(PAGES);
+        }
+        let (first, rows, size) = (
+            iw(inf, w::PG_DYN0),
+            iw(inf, w::PG_DYN_N),
+            iw(inf, w::PG_ROW_SIZE),
+        );
+        TablePlace::new(PAGES, first, rows).column(ColumnPlace::with_vacant_row(
+            iw(inf, w::PG_ROWS)
+                .wrapping_add(first.wrapping_sub(iw(inf, w::PG_FIRST)).wrapping_mul(size)),
+            size as u16,
+            rows as i16,
+        ))
+    }
+}
+
+/// Every table of the parameter rows, the machine types and the page rows the image has.
+pub fn image_tables<C: CoreApi>(core: &C) -> [TablePlace; 5] {
     let [m, f, s] = param_blocks(core);
-    [m, f, s, machine_types(core)]
+    [m, f, s, machine_types(core), page_rows(core)]
 }

@@ -10,7 +10,7 @@ use dkrt_sdk::*;
 use dkrt_svc_machines::build::*;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w;
-use dkrt_svc_rows::{RowTable, MACHINE};
+use dkrt_svc_rows::{RowTable, MACHINE, PAGES};
 use dkrt_test_support::FakeCore;
 use std::boxed::Box;
 use std::vec::Vec;
@@ -622,7 +622,11 @@ fn rows_info(p: &Profile) -> Vec<u32> {
     let mut t = std::vec![0u32; w::WORDS];
     t[w::VERSION] = 3;
     t[w::DEVICE] = p.device;
-    t[w::PG_ROWS] = p.pages as u32;
+    // the page rows of the device that has them: the table `page_rows` is placed over these
+    if p.pages {
+        t[w::PG_ROWS] = 0x60_0000;
+        t[w::PG_ROW_SIZE] = 0x54;
+    }
     t[w::SLOT_BASE] = p.slot_base;
     t[w::P_CLONE] = p.clone_of;
     t[w::P_LEVEL] = p.level;
@@ -697,6 +701,9 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
     owner.bind_params_for_test(
         core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
     );
+    owner.bind_pages_for_test(
+        core.as_service(|| RowTable::open(&core, PAGES).unwrap_or(RowTable::CLOSED)),
+    );
     collect_analog(&mut owner, &core);
     let k = keys(&[KEY], (1, 2, 0));
     let mut measured = RecordSink::measure();
@@ -767,6 +774,9 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
     owner.bind_params_for_test(
         core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
     );
+    owner.bind_pages_for_test(
+        core.as_service(|| RowTable::open(&core, PAGES).unwrap_or(RowTable::CLOSED)),
+    );
     collect_analog(&mut owner, &core);
     unsafe {
         owner
@@ -803,6 +813,9 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
     core.place_param_blocks(dkrt_svc_rows::image_tables);
     owner.bind_params_for_test(
         core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
+    );
+    owner.bind_pages_for_test(
+        core.as_service(|| RowTable::open(&core, PAGES).unwrap_or(RowTable::CLOSED)),
     );
     collect_analog(&mut owner, &core);
     unsafe {
@@ -993,6 +1006,9 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
     core.place_param_blocks(dkrt_svc_rows::image_tables);
     owner.bind_params_for_test(
         core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
+    );
+    owner.bind_pages_for_test(
+        core.as_service(|| RowTable::open(&core, PAGES).unwrap_or(RowTable::CLOSED)),
     );
     // a pinned number is a run-time type of the device's profile
     core.device = dkrt_abi::profiles::DN2.id;

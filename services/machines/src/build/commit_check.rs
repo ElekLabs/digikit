@@ -64,6 +64,6 @@ pub unsafe fn free_rows<C: dkrt_abi::core_api::CoreApi>(
             iw(inf, w::M_DYN_N),
         ),
         param_rows: s.params.free(core),
-        page_rows: capacity::free_rows(&s.page_owner, iw(inf, w::PG_DYN_N)),
+        page_rows: s.pages.free(core),
     }
 }
