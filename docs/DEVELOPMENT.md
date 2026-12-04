@@ -312,6 +312,7 @@ mise run lfo:report -- digikit/lfo_shapes_1   # output report of an LFO shape mo
 pnpm nx:pilot run-many -t test-dsp-conformance             # cached machine and effect conformance on the SHARC-only rig
 DIGI_RIG_REPORT=1 pnpm exec vitest run --config vitest.host.config.ts --project module-rig modules/machine/fadedlimes/analog/tests/   # verdict, plot.png and wav files for the pinned cases (packages/sharc-rig-kit/README.md "Classifying a changed pin")
 node tools/devtools/rig_profile.ts digikit/shot --device dn2 --case sample/stereo-fwd-oneshot/note60   # `wb profile report` of one case on the rig: instructions per function and loop (packages/sharc-rig/README.md "SHARC-only rig")
+mise run module:cost -- <author/name> --device dt2 [--run-dir DIR]   # what one voice of a module costs: rig instructions per block and sample, hottest functions and loops, and on the emulator of DIR the DSP rows, tiers and host time (INSTRUMENTATION.md "Module cost")
 ```
 
 For offline WAV and JSON exports, use `mise run wb:cli -- module render` and

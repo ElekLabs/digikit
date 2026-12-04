@@ -757,7 +757,7 @@ node tools/devtools/wb.mjs --emu profile calibrate run --profile modules --case 
 node tools/devtools/wb.mjs --port Digitakt profile calibrate run --profile heavy --out out/runs/calibration/dt2-heavy
 ```
 
-`--profile` is a file or a name in `devices/calibration/profiles/` (a name wins over a folder of the same name: `modules` is the profile, not `modules/`). Use `--case ID` more than once to replay a subset in profile order. Module cases are those of the modules whose `module.toml` lists a port of the target's device (tb303 is Digitakt II only). Captures go to `--out` (default `out/runs/calibration/<time>-<profile>-<target>/`) as `<case>-<n>.profile.json` with a `run.json` that lists them; the summary prints one line per capture. Each capture is written as it finishes and `run.json` is updated every time, so a failed run keeps what finished (and `run.json` carries the error). Every capture has `run.firmware_sha256`, the INFO stock hash prefix used to pair old and new captures. When the prefix uniquely matches the device registry, `run.stock_firmware_sha256` also holds the full hash for hotspot lookup; a target that reports none is refused unless `--allow-unidentified-firmware` is given. The exit status is 1 when a case was skipped (the target lacks something it needs; the line says what) or the run failed.
+`--profile` is a file or a name in `devices/calibration/profiles/` (a name wins over a folder of the same name: `modules` is the profile, not `modules/`). Use `--case ID` more than once to replay a subset in profile order. Module cases are those of the modules whose `module.toml` lists a port of the target's device (tb303 is Digitakt II only). Captures go to `--out` (default `out/runs/calibration/<time>-<profile>-<target>/`) as `<case>-<n>.profile.json` with a `run.json` that lists them; the summary prints one line per capture. Each capture is written as it finishes and `run.json` is updated every time, so a failed run keeps what finished (and `run.json` carries the error). Every capture has `run.firmware_sha256`, the INFO stock hash prefix used to pair old and new captures. When the prefix uniquely matches the device registry, `run.stock_firmware_sha256` also holds the full hash for hotspot lookup; a target that reports none is refused unless `--allow-unidentified-firmware` is given. The exit status is 1 when a case was skipped (the target lacks something it needs; the line says what) or the run failed. `--emu-window` (emulator only) also writes `<case>-<n>.emu.window.json` per capture (`dk.emuwindow/1`: the `sharc.profile` counts, the host time of the DSP worker and the load table of the capture window, cut at the runner's clear and stop); [Module cost](#module-cost) reads them.
 
 For an effect case, `setup` checks the running route and row reported by the
 runtime's MODULES reply before the capture window. It accepts `route = "default"`, `"master"`, or
@@ -854,6 +854,53 @@ The SHARC-only rig is a second producer of `dk.profile/1` (`tools/devtools/rig_p
 `wb addrmap lookup` and `wb module analyse` ([ADDRMAP.md](ADDRMAP.md#usage), [dksharc](../packages/dksharc/README.md#usage)) use the same `dkprof.wasm`.
 
 The workbench runs the same code from the Calibration tab of the right-hand column (`CalibrationPanel.tsx`, `CalibrationSection.tsx`; the run state is owned by the panel, so switching tabs never aborts a run): choose a profile, press Run on the pane's target (the emulator or a device), and Stop ends the run at its next wait after the teardown of the case in progress has played; the captures made are kept. The table shows per case and DSP row the worst block and worst call of the emulator (instructions) and of the device (cycles), and after a fit the factor and the error of each pair. **Save run…** writes the captures of this target as one `dk.calcaptures/1` file (`{ "schema": "dk.calcaptures/1", "profile": NAME, "side": "emu"|"dev", "captures": [dk.profile/1, ...] }`). **Load file…** reads such a file, or the `<case>-<n>.profile.json` files of `wb profile calibrate run` (all of one side), as the run of that side. **Fit with…** loads a file as the missing side and fits it with the run of the other side (`dkprof` `calibrateFit`; plain **Fit** when both sides are there); the section shows fit, budget, worst under, n, leave-one-out (`n/a` with one row), refusals and warnings. **Save calibration…** writes the `dk.calibration/1` file. Cases that press keys, or need SETUP without the debug log, are skipped with their reason, as on the command line. **Active calibration** (top of the tab): **Load…** reads a `dk.calibration/1` file for the target's device (a file of another device, with no DSP fit, or with `device_unit` `insn` is refused with the reason); it is kept per device in the app's KeyValue until **Clear**. While one is active the Profile tab's DSP section (emulator target) adds a header line (`calibrated: DN2 1.12, fit 1.31 ±1.3 %`) and the columns `est. cyc/blk` (instructions times the budget factor) and `% block` (against `key.block_cycles`, `–` when the file has none); rules in `workbench-core/src/profile/calibration-active.ts`. A device target measures cycles itself and gets no estimate. Preview: `mise run wb:preview` with `node tools/devtools/ui_shots.mjs profile-calibration-fit profile-calibration-run profile-calibration-active profile-calibration-estimate` (made-up numbers).
+
+## Module cost
+
+`mise run module:cost -- <author/name> [--device dt2|dn2] [--run-dir DIR] [--out DIR] [--json]` tells a module author what one voice of a machine (or the one effect) costs. It runs the existing tools and joins their numbers: the producers are `rig_profile.ts` ([SHARC-only rig](../packages/sharc-rig/README.md), no emulator) and the module's own calibration case (`calibration.toml` and `devices/calibration/steps/play-module-machine.toml`, played by `wb profile calibrate run --emu --emu-window`). The default device is `dt2`. The code is `packages/workbench-core/src/profile/module-cost.ts` (the decisions) and `tools/devtools/module_cost.ts` (the runs and the print).
+
+```bash
+mise run wasm:dkprof                                    # once: apps/web/public/dkprof.wasm
+pnpm nx:pilot run sharc-rig:build && pnpm nx:pilot run patchkit:cli   # once: dist/ (or DIGI_SHARC_RIG and DIGI_PATCHKIT)
+mise run module:cost -- digikit/pluck --device dt2      # the rig only, about a second
+mise run module:cost -- digikit/pluck --device dt2 --run-dir out/runs/module-cost-emu   # the rig and the emulator of that run directory
+```
+
+The emulator is the caller's: `--run-dir DIR` is the run directory of a running emulator daemon built with the `sharc-profile` feature that has the module's `.dkm` in its library (`mise run module:build`, `mise run transfer -- install ID --emu --run-dir DIR`). The default run directory `out/native/run` is never used implicitly (it is the workbench's). Without `--run-dir` only the rig part runs.
+
+Output (the numbers of a run are in the finding of the day; the layout is stable):
+
+```text
+<id> on dt2, one voice (<out>)
+
+SHARC rig, case <group/name>, 3 blocks
+  N instructions per block, N per sample per voice, N per audio second
+  runtime adapter around it: N per block (not the module's)
+  budget: P % of one voice's V, P % of the headroom H
+  hottest functions:        per block, share of the module's own, name
+  hottest DO loops (own instructions): ...
+
+Emulator, calibration case <id>, 3 captures
+  DSP row R (machine): N instructions per block, calls, max per call, per block
+  budget: ...
+  credited by address (load table and map): N per block over B blocks
+  tiers of the whole DSP over the window: fast, block, interpreted; engine since start
+  host DSP thread: s per audio second with the voice and at baseline, min to max of the windows
+  difference, module SHARC instructions per audio second: host ns per SHARC instruction
+  note: ...
+```
+
+`--json` prints `dk.modulecost/1` (the same numbers: `rig`, `emulator` with `rows`, `credit`, `tiers`, `host`, `budget`); the folder `out/runs/module-cost/<id>/<device>/` (or `--out`; emptied at every run) keeps `module-cost.json`, the rig files (`rig/profile.json`, `rig/rig.addrmap.json`), the calibration captures with their `<case>-<n>.emu.window.json` and the module's pack and address map.
+
+What each number is:
+
+- **Rig**: exact instructions of the generated core for the steady blocks of the module's first conformance case, credited to the module by dkprof (its owner row); the runtime adapter that the rig puts around it is shown apart. Per sample is per block over 32 frames, per voice over one voice. The budget is `patchkit budget` (headroom and per-voice share of the device).
+- **DSP rows**: the runtime's own stats window of the module's slot (`dsp_rows`: instructions per block as `sum_cycles` over the window's blocks, calls, the largest call and block), as `wb profile calibrate run` captures them.
+- **Credited by address**: `sharc.profile` counts per pc in the capture window, credited to the module by the load table read from the running image (`dsp_base`) and the module's address map from `patchkit pack --addrmap`.
+- **Tiers**: `sharc.profile` gives `counted` (fast, block, interpreted) and `engine_tiers` for the whole DSP; its per-pc rows carry no tier, so the module has no tier split of its own, only its share of the counted instructions.
+- **Host time**: the DSP worker's CPU seconds per audio second (`status` `audio.dsp_tiers`) over the capture windows of the calibration case and of the `stock` case, and the difference divided by the module's SHARC instructions per audio second. The baseline is the stock case, which plays a stock machine voice on track 1, so the difference is the module's voice less that voice; host time is noisy, and the line gives the spread of the windows. The daemon reports no host instruction count (`dsp_thread_insns_per_audio_s` exists in `coupled-run` only).
+
+Missing for later: a tier tag per pc row in `sharc.profile`, a baseline with the module loaded and silent (the calibration runner refuses a module case with no calls), several voices, FX routing, verdicts and the reasons a block left the fast tier.
 
 ## Render and compare audio from the CLI
 
