@@ -108,7 +108,7 @@ pub fn module_info<C: CoreApi>(core: &C, owner: u8) -> ModuleMachines {
 /// counted from the least significant). A module with nothing of this (no voice row, no type, no fault) gets no word, so the reply has no section for it. It runs on the
 /// MODULES command handler's task, outside the owner: it reads only the published view (`VIEW`) and the guard's words.
 pub fn describe<C: CoreApi>(core: &C, owner: u8, out: &mut WordSink) {
-    if owner == 0 || owner as usize > dkrt_abi::MAX_MODULES {
+    if owner == 0 || owner as usize > dkrt_abi::REC_CEIL {
         return;
     }
     let m = module_info(core, owner);

@@ -7,7 +7,7 @@ fn a_port_file_loads_as_a_provider_copies_its_tail_sites_and_unloads_clean() {
     unsafe {
         let mut l = port_loader(port_file());
         assert_eq!(l.load_provider(PORT_PATH.as_ptr(), 0), OK);
-        let rec = MAX_MODULES;
+        let rec = PROVIDER_BASE;
         let base = records::module(rec).base;
         assert_eq!(
             (records::module(rec).used, l.roles[rec], st().loads),
@@ -117,7 +117,7 @@ fn the_firmware_imports_of_a_service_file_resolve_through_the_port_file() {
             importing_service(&refs),
         );
         assert_eq!(l.load_provider(PORT_PATH.as_ptr(), 0), OK);
-        let port_base = records::module(MAX_MODULES).base;
+        let port_base = records::module(PROVIDER_BASE).base;
         assert_eq!(l.load_provider(IMP_PATH.as_ptr(), 1), OK);
         // the service's image block is the one allocated for provider 1: the third block (port image, port table, service image)
         let mem = core::slice::from_raw_parts(l.m.live[2].1.as_ptr() as *const u8, 32);

@@ -747,7 +747,7 @@ mod tests {
         let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
         unsafe {
             reset();
-            let rec = dkrt_abi::MAX_MODULES + 2;
+            let rec = dkrt_abi::PROVIDER_BASE + 2;
             let mut a = script(1, 0);
             crate::dlog::set_source_for_test(rec as u8 + 1);
             assert!(post(crate::dlog::current_source(), Some(step), Some(done), ptr(&mut a)) > 0);

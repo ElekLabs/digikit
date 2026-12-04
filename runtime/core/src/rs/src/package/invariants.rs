@@ -16,7 +16,7 @@ use crate::package::resident::state::st;
 use crate::package::resident::{arena, dlog};
 use core::ptr::{addr_of, addr_of_mut};
 use dkrt_abi::mem::cstr_eq;
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::REC_CEIL;
 use dkrt_sdk::ARENA_BYTES;
 use dkrt_sdk::*;
 
@@ -46,7 +46,7 @@ pub unsafe fn check() -> u32 {
     let area = dsp::area_bytes();
     let mut i = 0;
     // 1. ranges inside the arena and the DSP area
-    while i < MAX_MODULES {
+    while i < REC_CEIL {
         let m = &s.modules[i];
         if m.used != 0 {
             if m.base < arena_lo
@@ -63,10 +63,10 @@ pub unsafe fn check() -> u32 {
     }
     // 2. pairwise disjoint (both ranges are inside their areas now: no overflow)
     i = 0;
-    while i < MAX_MODULES {
+    while i < REC_CEIL {
         if s.modules[i].used != 0 {
             let mut j = i + 1;
-            while j < MAX_MODULES {
+            while j < REC_CEIL {
                 if s.modules[j].used != 0 {
                     let (a, b) = (&s.modules[i], &s.modules[j]);
                     if a.base < b.base + b.size && b.base < a.base + a.size {
@@ -87,7 +87,7 @@ pub unsafe fn check() -> u32 {
     }
     // 3. an unused record has no DSP range; the tables of the services agree with the used records (below)
     i = 0;
-    while i < MAX_MODULES {
+    while i < REC_CEIL {
         if s.modules[i].used == 0 && d.mod_len[i] != 0 {
             return fail(3, i, d.mod_len[i], 0);
         }
@@ -96,7 +96,7 @@ pub unsafe fn check() -> u32 {
     // the tables of the services (voice rows, effect rows) against the used records
     let mut used = 0u32;
     i = 0;
-    while i < MAX_MODULES {
+    while i < REC_CEIL {
         if s.modules[i].used != 0 {
             used |= 1 << i;
         }
@@ -108,10 +108,10 @@ pub unsafe fn check() -> u32 {
     }
     // 4. names are unique
     i = 0;
-    while i < MAX_MODULES {
+    while i < REC_CEIL {
         if s.modules[i].used != 0 {
             let mut j = i + 1;
-            while j < MAX_MODULES {
+            while j < REC_CEIL {
                 if s.modules[j].used != 0
                     && cstr_eq(s.modules[i].name.as_ptr(), s.modules[j].name.as_ptr())
                 {

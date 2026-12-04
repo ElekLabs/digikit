@@ -3,7 +3,7 @@
 // wait until the runtime answers, upload and verify each ticked module, then select the modules that are not loaded yet (what the runtime loaded
 // before stays selected) and restart once. A failure names the module; the firmware flash itself is not undone.
 
-import { MAX_SELECTION } from '@digi/dk-session';
+import { SEL_V1_PATHS } from '@digi/dk-session';
 
 /** What the list shows of a default module. */
 export interface DefaultModuleEntry {
@@ -133,10 +133,10 @@ export async function installDefaults(
     return lines;
   }
   const paths = [...new Set([...loaded, ...ids].map((id) => ops.pathOf(id)).filter((p): p is string => !!p))];
-  if (paths.length > MAX_SELECTION)
+  if (paths.length > SEL_V1_PATHS)
     throw new DefaultModuleError(
       missing[0]!,
-      `the selection would hold ${paths.length} modules, the limit is ${MAX_SELECTION}`,
+      `the selection would hold ${paths.length} modules, the limit is ${SEL_V1_PATHS}`,
     );
   progress({ text: `Enabling ${missing.join(', ')}: restarting the runtime`, done: ids.length + 1, total });
   await wrap(missing[0]!, ops.select(paths));

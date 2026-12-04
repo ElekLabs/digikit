@@ -3,7 +3,7 @@
 //! `place_image`, `init_and_commit`, `go_live`, `quiesce_service`, `unload_body`. (`dkrt_load` still loads one file through `load_inner` and `complete`, which share the steps.) This file holds the
 //! calls that string them together for one package, nothing else. Each call that runs module or service code or reads the selection index sets `BOOT_IDX` to the record for its duration and puts back what it found (`with_boot_idx`).
 //!
-//! A package id is the record: below `MAX_MODULES` the module record of the selection index with the same number, from there the provider record `id - MAX_MODULES`.
+//! A package id is the record: below `PROVIDER_BASE` the module record of the selection index with the same number, from there the provider record `id - PROVIDER_BASE`.
 //!
 //! The steps of one package up: `package_place` (the file checks but the imports, the image, the record), `package_link` (the imports, the relocations that name them),
 //! `package_start` (`init`, the commit, the entries a service installs), `package_activate` (the exports of a service, live: after the entries are in). Down: `package_deactivate`, `package_stop` (`fini`, the registry, the memory of a started record), then
@@ -113,14 +113,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The header table of package `id` that the planner kept: the module of the selection index (`capture`), the provider the search found. `None` when there is none.
     pub(crate) fn package_table(&self, id: PackageId) -> Option<&[u8]> {
         let rec = record_of(id);
-        if rec < SEL_MAX.min(MAX_MODULES) {
+        if rec < BOOT_ROWS.min(REC_CEIL) {
             return if self.table_len[rec] != 0 {
                 Some(&self.tables[rec][..self.table_len[rec]])
             } else {
                 None
             };
         }
-        let j = rec.checked_sub(MAX_MODULES)?;
+        let j = rec.checked_sub(PROVIDER_BASE)?;
         if j < self.found.n.min(PROVIDER_MAX) && self.found.table_len[j] != 0 {
             Some(self.found.table(j))
         } else {
@@ -139,7 +139,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         id: PackageId,
         out: &mut [u8; discover::PATH_CAP + 1],
     ) -> bool {
-        let Some(j) = record_of(id).checked_sub(MAX_MODULES) else {
+        let Some(j) = record_of(id).checked_sub(PROVIDER_BASE) else {
             return false;
         };
         if j >= self.found.n.min(PROVIDER_MAX) {
@@ -155,7 +155,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     unsafe fn with_boot_idx<T>(&mut self, id: PackageId, f: impl FnOnce(&mut Self) -> T) -> T {
         let rec = record_of(id);
         boot_idx::with(
-            if rec < MAX_MODULES {
+            if rec < PROVIDER_BASE {
                 rec as u32
             } else {
                 PROVIDER_IDX
@@ -190,7 +190,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return Err(E_TABLE);
         }
         dsp::init_once();
-        let slot = if rec < MAX_MODULES {
+        let slot = if rec < PROVIDER_BASE {
             Slot::Module(rec)
         } else {
             Slot::Provider(rec)
@@ -338,7 +338,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let rec = record_of(id);
         if f.c.role == 1 {
             match role::service_publish(self, rec) {
-                Ok(q) => self.provs[rec - MAX_MODULES].query_v1 = q.unwrap_or(0),
+                Ok(q) => self.provs[rec - PROVIDER_BASE].query_v1 = q.unwrap_or(0),
                 Err(e) => {
                     self.exports.withdraw(rec);
                     return Err(e);
@@ -357,7 +357,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if self.start_processor(rec) {
             return;
         }
-        let idx = if rec < MAX_MODULES {
+        let idx = if rec < PROVIDER_BASE {
             self.sel_of(rec) as u32
         } else {
             PROVIDER_IDX
@@ -395,7 +395,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         services: &[PackageId],
     ) -> Result<(), i32> {
         let rec = record_of(consumer);
-        if rec >= MAX_MODULES {
+        if rec >= PROVIDER_BASE {
             return Ok(());
         }
         let (reg, size) = self.reg_block[rec];
@@ -436,7 +436,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The module `consumer` goes down: the rows of `services` give back what they hold for it (`detach`, the last row of the walk first). `package_stop` repeats it for every row.
     pub(crate) unsafe fn package_detach(&mut self, consumer: PackageId, services: &[PackageId]) {
         let rec = record_of(consumer);
-        if rec >= MAX_MODULES {
+        if rec >= PROVIDER_BASE {
             return;
         }
         self.with_boot_idx(consumer, |_| {
@@ -473,7 +473,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// its tick, which `package_stop` stops. Repeating it is harmless.
     pub(crate) unsafe fn package_deactivate(&mut self, id: PackageId) {
         let rec = record_of(id);
-        if rec >= MAX_MODULES && records::module(rec).used != 0 {
+        if rec >= PROVIDER_BASE && records::module(rec).used != 0 {
             self.with_boot_idx(id, |l| {
                 l.quiesce_service(rec);
                 l.exports.withdraw(rec);
@@ -491,7 +491,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             Err(e) => return e,
         }
         let base = records::module(rec).base;
-        let image_size = self.provs[rec - MAX_MODULES].image_size;
+        let image_size = self.provs[rec - PROVIDER_BASE].image_size;
         for h in &it.hooks[..it.nh] {
             if h.entry >= image_size {
                 return E_RANGE;
@@ -556,10 +556,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     ) -> Result<(), i32> {
         let rec = record_of(id);
         // the image of the package: a hook target must lie in it (a module has no hook: its image size is 0)
-        let (base, image_size) = if rec >= MAX_MODULES {
+        let (base, image_size) = if rec >= PROVIDER_BASE {
             (
                 records::module(rec).base,
-                self.provs[rec - MAX_MODULES].image_size,
+                self.provs[rec - PROVIDER_BASE].image_size,
             )
         } else {
             (0, 0)
@@ -742,7 +742,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// The selection index of module record `rec` (`u8::MAX`: none).
     pub(crate) fn sel_index(&self, rec: usize) -> u8 {
-        if rec < MAX_MODULES {
+        if rec < PROVIDER_BASE {
             self.sel_of(rec)
         } else {
             u8::MAX
@@ -751,7 +751,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// The name part of the module id that `capture` read for selection index `k` (zero: no header was read), as the log shows it.
     pub(crate) fn captured_name(&self, k: usize) -> [u8; LOG_NAME] {
-        if k < SEL_MAX {
+        if k < BOOT_ROWS {
             self.log_name[k]
         } else {
             [0; LOG_NAME]

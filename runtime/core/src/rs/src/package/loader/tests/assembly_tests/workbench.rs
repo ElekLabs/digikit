@@ -248,7 +248,7 @@ fn the_packed_typed_settings_accept_a_valid_write_refuse_an_invalid_one_and_flag
                 dev.name
             );
             // the store takes any bytes: a stored index outside the choices reads as invalid
-            let rec = (0..dkrt_abi::MAX_MODULES)
+            let rec = (0..dkrt_abi::REC_CEIL)
                 .find(|&rec| crate::package::module_ui::instance(rec).to_be_bytes() == instance)
                 .expect("the record of the loaded fixture");
             assert_eq!(
@@ -350,7 +350,7 @@ unsafe fn assert_discoverable(dev: Dev, leaf: &str, descriptor: &[u8], queries: 
         .windows(name.len())
         .position(|w| w == name.as_bytes());
     assert!(at.is_some(), "{}: {leaf} is listed", dev.name);
-    let rec = (0..dkrt_abi::MAX_MODULES)
+    let rec = (0..dkrt_abi::REC_CEIL)
         .find(|&rec| crate::package::module_ui::instance(rec) != 0)
         .unwrap_or_else(|| panic!("{}: {leaf} has no UI instance", dev.name));
     let instance = crate::package::module_ui::instance(rec).to_be_bytes();

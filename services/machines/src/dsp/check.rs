@@ -147,11 +147,11 @@ pub(crate) unsafe fn table_check(used: u32, out: &mut TableFault) -> u32 {
         let o = r.row_owner[k];
         if o != 0
             && o != PLACEHOLDER_OWNER
-            && (o as usize > dkrt_abi::MAX_MODULES
+            && (o as usize > dkrt_abi::REC_CEIL
                 || used & (1 << (o - 1)) == 0
                 || r.mod_rows[o as usize - 1] & (1 << k) == 0)
         {
-            let m = if (o as usize) <= dkrt_abi::MAX_MODULES {
+            let m = if (o as usize) <= dkrt_abi::REC_CEIL {
                 o as u32 - 1
             } else {
                 0
@@ -166,7 +166,7 @@ pub(crate) unsafe fn table_check(used: u32, out: &mut TableFault) -> u32 {
         k += 1;
     }
     let mut i = 0;
-    while i < dkrt_abi::MAX_MODULES {
+    while i < dkrt_abi::REC_CEIL {
         k = 0;
         while k < 32 {
             if r.mod_rows[i] & (1 << k) != 0

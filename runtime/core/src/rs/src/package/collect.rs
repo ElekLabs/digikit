@@ -9,7 +9,7 @@
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::service::{DeclItem, Declare, RecordSink};
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::REC_CEIL;
 use dkrt_sdk::*;
 
 /// The most generic records (`dk_record_add`) and the bytes of their bodies one `init` may emit.
@@ -458,7 +458,7 @@ fn contains(a: &[u32], v: u32) -> bool {
 // ---- what a loaded module keeps ---------------------------------------------------------------------------------------------
 
 /// Per module record: the arena block of the committed record block (address, size; 0: none).
-static mut BLOCKS: [(u32, u32); MAX_MODULES] = [(0, 0); MAX_MODULES];
+static mut BLOCKS: [(u32, u32); REC_CEIL] = [(0, 0); REC_CEIL];
 
 /// Remember the committed block.
 pub unsafe fn keep(rec: usize, addr: u32, size: u32) {

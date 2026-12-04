@@ -16,7 +16,7 @@ starts with the boot. Without the module the runtime keeps only that small ring,
 
 ## Profiling
 
-The module keeps a table of span times for the runtime's profiling spans. It has one row per module record (`DK_MAX_MODULES`), 3 rows for the service phases (owner `0x100 | p`) and 4 rows for the polls (owner `0x200 | i`), 15 rows of 16 bytes at most. A row holds `u32 calls`, `u64 sum` (ticks, 64 bits so a long run does not wrap) and `u32 max`. Other owner ids are ignored.
+The module keeps a table of span times for the runtime's profiling spans. It has one row per module record (`DK_REC_CEIL`), 3 rows for the service phases (owner `0x100 | p`) and 4 rows for the polls (owner `0x200 | i`), 15 rows of 16 bytes at most. A row holds `u32 calls`, `u64 sum` (ticks, 64 bits so a long run does not wrap) and `u32 max`. Other owner ids are ignored.
 Start registers the span sink and the clock (`dk_span_sink_set`); stop and fini clear them, so nothing is measured while profiling is off. The clock is the counter that `dk_debug_span_clock` returns; the module only reads it and never writes a timer register. Start answers `E_PROTO` when the device has no clock and the runtime's `E_BUSY` when another module owns the span channel.
 
 | Command | Number | Body | Reply |

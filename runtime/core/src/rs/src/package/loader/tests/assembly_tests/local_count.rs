@@ -22,7 +22,7 @@ const USER_B: Fixture = Fixture {
 /// The units of `counts` in use, as the manager's ledger holds them; `None` while the service is not up.
 fn counts_used(run: &Run, plan: &Plan) -> Option<u32> {
     let service = (0..plan.np)
-        .map(|j| PackageId((MAX_MODULES + j) as u8))
+        .map(|j| PackageId((PROVIDER_BASE + j) as u8))
         .find(|p| {
             run.pm
                 .graph()

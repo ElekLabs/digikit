@@ -19,7 +19,7 @@ use super::loader::records;
 use super::resident::{dlog, platform, settings, store, transport};
 use super::{entry, files, module_cmds, settings_overlay};
 use core::ptr::addr_of_mut;
-use dkrt_abi::{mem::cstr_len, MAX_MODULES};
+use dkrt_abi::{mem::cstr_len, REC_CEIL};
 use dkrt_sdk::proto::{
     E_MODULE_UI_CONFLICT, E_MODULE_UI_SCOPE, E_MSG, E_SET_KEY, E_SET_NOKEY, E_SET_VALUE, E_STATE,
 };
@@ -244,7 +244,7 @@ fn take_word(input: &mut &[u8]) -> Result<u32, i32> {
 
 /// Allocate nonzero generation and revision tokens. The selection sequence varies across normal boots.
 struct Registry {
-    modules: [Enrollment; MAX_MODULES],
+    modules: [Enrollment; REC_CEIL],
     serial: u32,
     next_rec: usize,
     /// The one query call of the device (`call.rs`).
@@ -257,7 +257,7 @@ struct Registry {
 
 impl Registry {
     const EMPTY: Self = Self {
-        modules: [const { Enrollment::EMPTY }; MAX_MODULES],
+        modules: [const { Enrollment::EMPTY }; REC_CEIL],
         serial: 0,
         next_rec: 0,
         call: CallSlot::IDLE,
@@ -358,7 +358,7 @@ pub(crate) unsafe extern "C" fn dk_workbench_register(
     descriptor: *const u8,
     size: u32,
 ) -> i32 {
-    let Some(rec) = entry::own_rec(ctx).filter(|&rec| rec < MAX_MODULES) else {
+    let Some(rec) = entry::own_rec(ctx).filter(|&rec| rec < REC_CEIL) else {
         return E_CONTEXT;
     };
     if !files::in_init(rec) {
@@ -390,7 +390,7 @@ pub(crate) unsafe extern "C" fn dk_workbench_register_queries(
     table: *const u8,
     count: u32,
 ) -> i32 {
-    let Some(rec) = entry::own_rec(ctx).filter(|&rec| rec < MAX_MODULES) else {
+    let Some(rec) = entry::own_rec(ctx).filter(|&rec| rec < REC_CEIL) else {
         return E_CONTEXT;
     };
     if !files::in_init(rec) {
@@ -425,7 +425,7 @@ pub(crate) unsafe fn publish(rec: usize) {
 }
 
 pub(crate) unsafe fn withdraw(rec: usize) {
-    if rec < MAX_MODULES {
+    if rec < REC_CEIL {
         locked(|registry| registry.withdraw(rec));
     }
 }
@@ -534,12 +534,12 @@ unsafe fn tick_call(now: u32) -> bool {
 /// Run the next queued setting operation; false when there was none.
 unsafe fn tick_setting() -> bool {
     let job = locked(|registry| {
-        let rec = (0..MAX_MODULES)
-            .map(|i| (registry.next_rec + i) % MAX_MODULES)
+        let rec = (0..REC_CEIL)
+            .map(|i| (registry.next_rec + i) % REC_CEIL)
             .find(|&rec| {
                 registry.modules[rec].pending.ticket != 0 && !module_cmds::is_draining(rec)
             })?;
-        registry.next_rec = (rec + 1) % MAX_MODULES;
+        registry.next_rec = (rec + 1) % REC_CEIL;
         let slot = &registry.modules[rec];
         let request = slot.pending;
         let field = slot.descriptor.field(request.index)?;

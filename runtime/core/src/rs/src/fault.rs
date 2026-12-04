@@ -172,7 +172,7 @@ pub unsafe extern "C" fn dkrt_exc(frame: *const u32, saved: *const u32) -> ! {
         i += 1;
     }
     let mut m = 0;
-    while m < dkrt_abi::MAX_MODULES {
+    while m < dkrt_abi::REC_CEIL {
         let md = &s.modules[m];
         if md.used != 0 && pc >= md.base && pc < md.base.wrapping_add(md.size) {
             write_volatile(r.add(W_MODULE), m as u32);
@@ -320,7 +320,7 @@ pub unsafe fn write_hang(h: &Hang) -> ! {
     begin(dkrt_sdk::fault::KIND_DSP);
     let r = rec();
     let mut i;
-    if h.module < dkrt_abi::MAX_MODULES {
+    if h.module < dkrt_abi::REC_CEIL {
         let md = &st().modules[h.module];
         write_volatile(r.add(W_MODULE), h.module as u32);
         i = 0;

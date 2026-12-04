@@ -8,8 +8,8 @@ fn h(p: &str) -> u32 {
     unsafe { path_hash(v.as_ptr()) }
 }
 
-fn boot_of(list: &[&str]) -> [u32; SEL_MAX] {
-    let mut out = [0u32; SEL_MAX];
+fn boot_of(list: &[&str]) -> [u32; BOOT_ROWS] {
+    let mut out = [0u32; BOOT_ROWS];
     for (k, p) in list.iter().enumerate() {
         out[k] = h(p);
     }
@@ -20,7 +20,7 @@ fn boot_of(list: &[&str]) -> [u32; SEL_MAX] {
 fn a_live_load_takes_the_index_its_path_had_at_the_boot_else_a_free_one_no_boot_path_owns_else_a_new_one(
 ) {
     let boot = boot_of(&["modules/a.dkm", "modules/b.dkm", "modules/c.dkm"]);
-    let mut live = [false; SEL_MAX];
+    let mut live = [false; BOOT_ROWS];
     // the path was in the boot's selection and no module lives there
     assert_eq!(pick_index(h("modules/b.dkm"), &boot, 3, &live), Ok(1));
     // a module lives at that index (it cannot be another file, a boot index belongs to its path): the file takes a new index, not another boot path's
@@ -31,7 +31,7 @@ fn a_live_load_takes_the_index_its_path_had_at_the_boot_else_a_free_one_no_boot_
         "the other boot indices belong to their paths"
     );
     assert_eq!(
-        pick_index(h("modules/new.dkm"), &boot, 3, &[false; SEL_MAX]),
+        pick_index(h("modules/new.dkm"), &boot, 3, &[false; BOOT_ROWS]),
         Ok(3),
         "an unknown file does not take the index of an unloaded boot module"
     );
@@ -39,36 +39,36 @@ fn a_live_load_takes_the_index_its_path_had_at_the_boot_else_a_free_one_no_boot_
     let mut count4 = boot;
     count4[3] = 0;
     assert_eq!(
-        pick_index(h("modules/new.dkm"), &count4, 4, &[false; SEL_MAX]),
+        pick_index(h("modules/new.dkm"), &count4, 4, &[false; BOOT_ROWS]),
         Ok(3)
     );
     assert_eq!(
         pick_index(h("modules/new.dkm"), &count4, 4, &{
-            let mut l = [false; SEL_MAX];
+            let mut l = [false; BOOT_ROWS];
             l[3] = true;
             l
         }),
         Ok(4)
     );
     // the table is full
-    let full = [true; SEL_MAX];
+    let full = [true; BOOT_ROWS];
     assert_eq!(
-        pick_index(h("modules/new.dkm"), &boot_of(&[]), SEL_MAX, &full),
+        pick_index(h("modules/new.dkm"), &boot_of(&[]), BOOT_ROWS, &full),
         Err(E_SEL_COUNT)
     );
     assert_eq!(
         pick_index(
             h("modules/new.dkm"),
-            &[1; SEL_MAX],
-            SEL_MAX + 3,
-            &[false; SEL_MAX]
+            &[1; BOOT_ROWS],
+            BOOT_ROWS + 3,
+            &[false; BOOT_ROWS]
         ),
         Err(E_SEL_COUNT),
         "a count past the table is cut to it; every index belongs to a boot path"
     );
     // an empty boot selection: the first index
     assert_eq!(
-        pick_index(h("modules/x.dkm"), &boot_of(&[]), 0, &[false; SEL_MAX]),
+        pick_index(h("modules/x.dkm"), &boot_of(&[]), 0, &[false; BOOT_ROWS]),
         Ok(0)
     );
 }
@@ -94,7 +94,7 @@ fn a_module_keeps_its_boot_index_after_another_used_it_and_long_leaves_with_one_
         "modules/machines/digikit-long-machine-name-2.dkm",
     );
     let boot = boot_of(&[x, y]);
-    assert_eq!(pick_index(h(y), &boot, 2, &[false; SEL_MAX]), Ok(1));
-    assert_eq!(pick_index(h(x), &boot, 2, &[false; SEL_MAX]), Ok(0));
+    assert_eq!(pick_index(h(y), &boot, 2, &[false; BOOT_ROWS]), Ok(1));
+    assert_eq!(pick_index(h(x), &boot, 2, &[false; BOOT_ROWS]), Ok(0));
     assert_ne!(h(x), h(y));
 }

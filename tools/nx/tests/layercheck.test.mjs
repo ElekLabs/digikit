@@ -319,7 +319,7 @@ describe('resident boundary', () => {
       found({
         'dlog.rs': '',
         'settings.rs': '',
-        'package/files.rs': 'use crate::{dlog, settings::rows};\nuse dkrt_abi::MAX_MODULES;\n',
+        'package/files.rs': 'use crate::{dlog, settings::rows};\nuse dkrt_abi::REC_CEIL;\n',
         'package/resident.rs': 'use crate::dlog;\nuse crate::settings::rows;\n',
         'package/loader.rs': 'use crate::package::files;\nuse super::files;\n',
       }),

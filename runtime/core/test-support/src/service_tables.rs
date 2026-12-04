@@ -8,7 +8,7 @@ use dkrt_abi::package::PackageId;
 use dkrt_tables::Quiet;
 
 /// The package id the fakes give the service under test: the first provider record.
-pub const SERVICE_PACKAGE: PackageId = PackageId(dkrt_abi::MAX_MODULES as u8);
+pub const SERVICE_PACKAGE: PackageId = PackageId(dkrt_abi::PROVIDER_BASE as u8);
 
 /// UI passes that outlast the grace of any table (the grace is a `u8`).
 const GRACE_PASSES: u32 = u8::MAX as u32 + 1;

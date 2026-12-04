@@ -65,7 +65,11 @@ unsafe fn booted(dev: Dev, image: &Image, file: Vec<u8>) -> Box<Case<'_>> {
     let rec = boot_record(&[LOCAL_PING_USER.leaf]);
     case.rt.boot(&rec);
     assert!(
-        case.rt.manager().unwrap().live().contains(id(MAX_MODULES)),
+        case.rt
+            .manager()
+            .unwrap()
+            .live()
+            .contains(id(PROVIDER_BASE)),
         "{}",
         dev.name
     );
@@ -91,7 +95,7 @@ fn a_closure_reload_keeps_the_count_and_logs_it_as_carried() {
             let mut c = booted(dev, &image, local_ping_v2(dev));
             watch();
             assert_eq!(
-                c.rt.reload_closure(MAX_MODULES, c.path.as_ptr()),
+                c.rt.reload_closure(PROVIDER_BASE, c.path.as_ptr()),
                 dkrt_sdk::OK,
                 "{}",
                 c.dev
@@ -130,7 +134,7 @@ fn a_new_copy_whose_range_excludes_the_old_layout_starts_from_import_none_and_lo
             c.l.m.state_beyond = true;
             watch();
             assert_eq!(
-                c.rt.reload_closure(MAX_MODULES, c.path.as_ptr()),
+                c.rt.reload_closure(PROVIDER_BASE, c.path.as_ptr()),
                 dkrt_sdk::OK,
                 "{}",
                 c.dev
@@ -165,7 +169,7 @@ fn a_carry_that_finds_no_room_refuses_the_reload_and_changes_nothing() {
             c.l.m.fail_alloc = Some(c.l.m.allocs + 1);
             watch();
             assert_eq!(
-                c.rt.reload_closure(MAX_MODULES, c.path.as_ptr()),
+                c.rt.reload_closure(PROVIDER_BASE, c.path.as_ptr()),
                 dkrt_sdk::E_NOMEM,
                 "{}",
                 c.dev
@@ -174,7 +178,7 @@ fn a_carry_that_finds_no_room_refuses_the_reload_and_changes_nothing() {
             assert!(!c.rt.reload_torn(), "{}", c.dev);
             assert!(
                 c.rt.manager().unwrap().live().contains(id(0))
-                    && c.rt.manager().unwrap().live().contains(id(MAX_MODULES)),
+                    && c.rt.manager().unwrap().live().contains(id(PROVIDER_BASE)),
                 "{}: both stay up",
                 c.dev
             );
@@ -197,7 +201,7 @@ fn a_carry_that_finds_no_room_refuses_the_reload_and_changes_nothing() {
             // the same reload goes through once memory is there again
             c.l.m.fail_alloc = None;
             assert_eq!(
-                c.rt.reload_closure(MAX_MODULES, c.path.as_ptr()),
+                c.rt.reload_closure(PROVIDER_BASE, c.path.as_ptr()),
                 dkrt_sdk::OK,
                 "{}",
                 c.dev
@@ -236,12 +240,16 @@ fn the_check_of_a_reload_of_the_packed_project_file_is_no_longer_refused_for_the
             let rec = boot_record(&[PROJECT_USER.leaf]);
             case.rt.boot(&rec);
             assert!(
-                case.rt.manager().unwrap().live().contains(id(MAX_MODULES)),
+                case.rt
+                    .manager()
+                    .unwrap()
+                    .live()
+                    .contains(id(PROVIDER_BASE)),
                 "{}: the project file is up",
                 dev.name
             );
             case.path = std::format!("services/{}.dks\0", PROJECT.leaf).into_bytes();
-            let r = case.l.provider_check(MAX_MODULES, case.path.as_ptr());
+            let r = case.l.provider_check(PROVIDER_BASE, case.path.as_ptr());
             assert_ne!(r, dkrt_sdk::E_BOOT_ONLY, "{}", dev.name);
             assert_eq!(r, dkrt_sdk::OK, "{}", dev.name);
         }

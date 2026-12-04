@@ -29,11 +29,11 @@ struct Boot {
 
 /// One boot: the map the card holds, the machine hashes in load order.
 fn boot(card_map: [u32; MAP_N], hashes: &[u32]) -> Boot {
-    let mut keys = [0u32; MAX_KEYS];
+    let mut keys = [0u32; STICKY_KEYS];
     for (i, h) in hashes.iter().enumerate() {
         keys[i] = key(*h);
     }
-    let mut ty = [0u32; MAX_KEYS];
+    let mut ty = [0u32; STICKY_KEYS];
     let mut map = [0u32; MAP_N];
     clean(R, &card_map, &mut map);
     let mut events = Vec::new();
@@ -207,7 +207,7 @@ fn a_selection_keeps_the_map_bytes() {
         map: map_of(&[entry(NAN, 16), entry(SINE, 17)]),
         ..Record::empty()
     };
-    let mut paths = [[0u8; crate::SEL_PATH]; SEL_MAX];
+    let mut paths = [[0u8; crate::SEL_PATH]; crate::SEL_V1_PATHS];
     paths[0][..3].copy_from_slice(b"/a\0");
     let r = crate::sel::next_record(&cur, 0xffff_ffff, 1, &paths);
     assert_eq!(r.map, cur.map);
@@ -225,10 +225,10 @@ fn a_selection_keeps_the_map_bytes() {
 
 #[test]
 fn a_pinned_key_is_left_alone_and_takes_no_number() {
-    let mut keys = [0u32; MAX_KEYS];
+    let mut keys = [0u32; STICKY_KEYS];
     keys[0] = 0x12; // hash 0: a pinned number
     keys[1] = key(NAN);
-    let mut ty = [9u32; MAX_KEYS];
+    let mut ty = [9u32; STICKY_KEYS];
     let mut map = [0; MAP_N];
     let mut n_events = 0;
     let dirty = assign(R, &[0; MAP_N], &mut map, &keys, &mut ty, 2, &mut |_| {

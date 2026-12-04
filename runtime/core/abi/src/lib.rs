@@ -64,7 +64,9 @@ pub mod store_path;
 pub mod store_reader;
 pub mod version;
 
-/// Module records of the runtime: the selection record's size (`SEL_MAX`, `[limits.max] modules` of sdk/sdk.toml); the device files' `[limits] modules` may not exceed it.
-pub const MAX_MODULES: usize = dkrt_sdk::SEL_MAX;
+/// The module record index ceiling (`[limits.max] modules` of sdk/sdk.toml; the device files' `[limits] modules` may not exceed it): the loader's records below it are modules.
+pub use dkrt_sdk::REC_CEIL;
+/// The first provider record: the loader keeps the provider files' records after the module records, provider `j` at `PROVIDER_BASE + j`.
+pub const PROVIDER_BASE: usize = REC_CEIL;
 /// Module records and the records of the provider files (`dkrt_sdk::PROVIDER_MAX`): what the loader keeps per loaded file.
-pub const REC_MAX: usize = MAX_MODULES + dkrt_sdk::PROVIDER_MAX;
+pub const REC_MAX: usize = PROVIDER_BASE + dkrt_sdk::PROVIDER_MAX;

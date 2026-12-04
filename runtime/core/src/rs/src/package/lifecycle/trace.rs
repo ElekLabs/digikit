@@ -11,7 +11,7 @@ use crate::package::loader::{Images, Registry};
 use crate::package::resident::dlog;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::PROVIDER_BASE;
 use dkrt_lifecycle::{Phase, Step, Trace, TracedSeam};
 use dkrt_sdk::logk;
 
@@ -36,9 +36,9 @@ pub(crate) fn on() -> bool {
 /// The package of an event that belongs to none (a load whose file is in no record yet, a park wait): kind and record are those of no real package.
 pub(crate) const NO_PACKAGE: PackageId = PackageId(0xff);
 
-/// The kind word of an event: a record below `MAX_MODULES` is a module, above it a service.
+/// The kind word of an event: a record below `PROVIDER_BASE` is a module, above it a service.
 fn kind_of(package: PackageId) -> u32 {
-    (package.0 as usize >= MAX_MODULES) as u32
+    (package.0 as usize >= PROVIDER_BASE) as u32
 }
 
 /// Log one event of operation `op`. `detail` is the fifth word: what the step adds (the task a park wait waits for), else 0.

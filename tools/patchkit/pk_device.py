@@ -103,7 +103,7 @@ def store_of(short: str) -> Store:
 class Limits:
     """A device's capacity limits (`[limits]` and `[digikit] dsp_area_bytes` of its file); see docs/plans/capacity-isolation.md."""
 
-    modules: int  # module records (the selection record holds `sel_max` paths)
+    modules: int  # module records (the record index ceiling, REC_CEIL)
     machine_rows: int  # run-time machine types = machine rows = DSP voice rows
     arena_bytes: int  # the ColdFire module arena
     stage_bytes: int  # the staging buffer: the largest .dkm file
@@ -116,10 +116,9 @@ class Limits:
 
 @cache
 def contract_max() -> dict[str, int]:
-    """`[limits.max]` of `sdk/sdk.toml`: the contract maxima the device limits may not pass. `sel_max` is the selection record's path count
-    (the same number as `modules`: the record format)."""
+    """`[limits.max]` of `sdk/sdk.toml`: the contract maxima the device limits may not pass."""
     m = tomllib.loads((ROOT / "sdk" / "sdk.toml").read_text())["limits"]["max"]
-    return {**m, "sel_max": m["modules"]}
+    return dict(m)
 
 
 def effective_fx_slots(lim: Limits, plan: dict[str, Any]) -> int:

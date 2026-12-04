@@ -4,7 +4,7 @@ use super::*;
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// Keep the header table of the `.dkm` `file` (the whole file in the staging buffer) for selection index `k`.
     pub unsafe fn capture(&mut self, k: usize, file: &[u8]) {
-        if k >= SEL_MAX || file.len() < dkheader::HEADER as usize {
+        if k >= BOOT_ROWS || file.len() < dkheader::HEADER as usize {
             return;
         }
         self.log_name[k] = name_part(&file[H_NAME..H_NAME + dkheader::NAME_LEN as usize]);
@@ -25,7 +25,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The keys of the local record kind `kind` of `service` in the header table of the accepted module at selection index `at` (`CoreApi::keys_of`).
     pub fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
         let k = at as usize;
-        if k >= SEL_MAX || !self.accepted[k] {
+        if k >= BOOT_ROWS || !self.accepted[k] {
             return 0;
         }
         dkrt_abi::keys::keys_of(&self.tables[k][..self.table_len[k]], service, kind, out)
@@ -33,8 +33,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// Forget the tables (the start of a boot's planning).
     pub fn reset_plan(&mut self) {
-        self.table_len = [0; SEL_MAX];
-        self.accepted = [false; SEL_MAX];
+        self.table_len = [0; BOOT_ROWS];
+        self.accepted = [false; BOOT_ROWS];
     }
 
     /// Search the card for the services the selection `count` modules long needs, from the tables `capture` kept. The hard needs that the runtime does not meet are looked up as
@@ -42,8 +42,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// them up before the modules that need them.
     #[inline(never)]
     pub unsafe fn find_providers(&mut self, count: usize) {
-        let n = count.min(SEL_MAX);
-        let mut mods: [Option<PackageHeader>; SEL_MAX] = [None; SEL_MAX];
+        let n = count.min(BOOT_ROWS);
+        let mut mods: [Option<PackageHeader>; BOOT_ROWS] = [None; BOOT_ROWS];
         let mut i = 0;
         while i < n {
             if self.table_len[i] != 0 {
@@ -93,9 +93,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// The judgment of package `id` by the rules of the core (`Admission`): a module against the providers and the modules admitted before it, a provider against the providers.
     pub(crate) unsafe fn admit_package(&mut self, adm: &mut Admission, id: PackageId) -> Verdict {
-        let mut mods: [Option<PackageHeader>; SEL_MAX] = [None; SEL_MAX];
+        let mut mods: [Option<PackageHeader>; BOOT_ROWS] = [None; BOOT_ROWS];
         let mut i = 0;
-        while i < SEL_MAX {
+        while i < BOOT_ROWS {
             if self.table_len[i] != 0 {
                 mods[i] = PackageHeader::parse(&self.tables[i][..self.table_len[i]]).ok();
             }
@@ -103,7 +103,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         let provs = parse_provs(&self.found, self.found.n);
         let rec = id.0 as usize;
-        if rec < MAX_MODULES {
+        if rec < PROVIDER_BASE {
             adm.judge_module(
                 &services(),
                 &mods,
@@ -114,7 +114,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             adm.judge_provider(
                 &services(),
                 &provs[..self.found.n.min(PROVIDER_MAX)],
-                rec - MAX_MODULES,
+                rec - PROVIDER_BASE,
             )
         }
     }
@@ -123,10 +123,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// every service it needs is up, so a module that is refused (a repeated key, no room, a missing need) takes no number and a key that it repeats never reaches a service's
     /// assignment. `keys_of` gives the keys of such a module only.
     #[inline(never)]
-    pub unsafe fn number_boot_keys(&mut self, admitted: &[bool; SEL_MAX], count: usize) {
-        let n = count.min(SEL_MAX);
+    pub unsafe fn number_boot_keys(&mut self, admitted: &[bool; BOOT_ROWS], count: usize) {
+        let n = count.min(BOOT_ROWS);
         let mut a = 0;
-        while a < SEL_MAX {
+        while a < BOOT_ROWS {
             self.accepted[a] = a < n && admitted[a];
             a += 1;
         }
@@ -168,9 +168,9 @@ pub(crate) fn test_accept(at: usize, table: &[u8]) {
 /// What `number_keys` hands to the services: the keys of the modules in `accepted`. A module that was refused gives none.
 #[inline(never)]
 pub(crate) fn settle_ctx(
-    accepted: &[bool; SEL_MAX],
-    tables: &[[u8; TABLE_MAX]; SEL_MAX],
-    lens: &[usize; SEL_MAX],
+    accepted: &[bool; BOOT_ROWS],
+    tables: &[[u8; TABLE_MAX]; BOOT_ROWS],
+    lens: &[usize; BOOT_ROWS],
     n: usize,
 ) -> dkrt_abi::service::SettleCtx {
     let mut sel = dkrt_abi::service::SettleCtx::new();
@@ -217,13 +217,13 @@ pub(super) fn table_of_file(file: &[u8]) -> Option<&[u8]> {
 /// What a reload's `settle` hands to the services: the keys of the modules in `live` (selection indices), in selection order. The count reaches the last live one.
 #[inline(never)]
 pub(crate) fn live_settle_ctx(
-    tables: &[[u8; TABLE_MAX]; SEL_MAX],
-    lens: &[usize; SEL_MAX],
-    live: &[bool; SEL_MAX],
+    tables: &[[u8; TABLE_MAX]; BOOT_ROWS],
+    lens: &[usize; BOOT_ROWS],
+    live: &[bool; BOOT_ROWS],
 ) -> dkrt_abi::service::SettleCtx {
     let mut sel = dkrt_abi::service::SettleCtx::new();
     let mut i = 0;
-    while i < SEL_MAX {
+    while i < BOOT_ROWS {
         if live[i] {
             sel.count = i + 1;
             sel.set_table(i, &tables[i][..lens[i]]);

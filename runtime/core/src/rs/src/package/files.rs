@@ -769,7 +769,7 @@ mod tests {
         unsafe {
             reset();
             let f = fixture(profiles::DN2);
-            let rec = dkrt_abi::MAX_MODULES + 1;
+            let rec = dkrt_abi::PROVIDER_BASE + 1;
             let ctx = crate::package::entry::bind(rec) as *mut u8;
             crate::dlog::set_source_for_test(rec as u8 + 1);
             let mut out: *mut u8 = null_mut();

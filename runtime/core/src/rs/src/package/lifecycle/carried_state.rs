@@ -7,7 +7,7 @@
 use crate::package::loader::Block;
 use dkrt_abi::dev_addr::DevAddr;
 
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::PROVIDER_BASE;
 use dkrt_sdk::{E_NOMEM, OK, PROVIDER_MAX};
 
 /// The most bytes one service may carry (what `export_max` may ask for).
@@ -79,7 +79,7 @@ pub(crate) struct CarriedState {
 }
 
 fn slot_of(rec: usize) -> Option<usize> {
-    rec.checked_sub(MAX_MODULES).filter(|j| *j < PROVIDER_MAX)
+    rec.checked_sub(PROVIDER_BASE).filter(|j| *j < PROVIDER_MAX)
 }
 
 impl CarriedState {

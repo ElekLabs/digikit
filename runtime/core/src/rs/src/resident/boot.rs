@@ -2,7 +2,7 @@
 use crate::boot;
 use dkrt_abi::module::LOG_NAME;
 use dkrt_abi::resident::{Group, BootFns};
-use dkrt_sdk::{NEEDS_LEN, SEL_MAX};
+use dkrt_sdk::{NEEDS_LEN, BOOT_ROWS};
 
 unsafe extern "C" fn note_boot_path(k: u32, path: *const u8) {
     boot::note_boot_path(k as usize, path)
@@ -23,7 +23,7 @@ unsafe extern "C" fn unloaded(k: u32) {
     boot::unloaded(k as usize)
 }
 unsafe extern "C" fn live_index(path: *const u8, live: *const bool, out: *mut u32) -> i32 {
-    match boot::live_index(path, &*(live as *const [bool; SEL_MAX])) {
+    match boot::live_index(path, &*(live as *const [bool; BOOT_ROWS])) {
         Ok(i) => {
             *out = i as u32;
             0

@@ -49,7 +49,7 @@ unsafe fn reset(now: u32, step: u32) {
     TICKED = 0;
     (*addr_of_mut!(EMITS)).clear();
     *crate::platform::st() = core::mem::zeroed();
-    *addr_of_mut!(crate::state::DKRT_MENU_OBJS) = [0; crate::state::MAX_MODULES];
+    *addr_of_mut!(crate::state::DKRT_MENU_OBJS) = [0; crate::state::REC_CEIL];
     let mut i = 0;
     while i < POLLS {
         (*addr_of_mut!(DKRT_POLLS))[i] = 0;
@@ -365,7 +365,7 @@ fn a_module_context_names_its_owner() {
         );
         crate::package::entry::unbind(2);
         // a service file's record is an owner like any other: its context gives its record index, and an unbound service record gives none
-        let svc = dkrt_abi::MAX_MODULES + 1;
+        let svc = dkrt_abi::PROVIDER_BASE + 1;
         let svc_ctx = core::ptr::addr_of!(entry::DKRT_CTXS[svc]) as usize;
         assert_eq!(
             crate::api::dkrt_ctx_owner(svc_ctx),
@@ -499,7 +499,7 @@ fn the_job_reads_the_menu_count_of_its_own_record() {
         );
         assert!(ops.menu_built(3));
         assert!(
-            !ops.menu_built(dkrt_abi::MAX_MODULES),
+            !ops.menu_built(dkrt_abi::PROVIDER_BASE),
             "a record past the table has no menu"
         );
         for _ in 0..300 {
@@ -562,7 +562,7 @@ fn a_loaded_record_gives_its_name_whether_module_or_service() {
     let _g = TestArena::lock();
     unsafe {
         reset(0, 5);
-        let svc = dkrt_abi::MAX_MODULES + 1;
+        let svc = dkrt_abi::PROVIDER_BASE + 1;
         for (rec, name) in [
             (2usize, &b"digikit/demo"[..]),
             (svc, &b"services/local-ping"[..]),

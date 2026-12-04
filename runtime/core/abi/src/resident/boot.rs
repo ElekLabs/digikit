@@ -21,7 +21,7 @@ pub struct BootFns {
     pub begin_live: unsafe extern "C" fn(k: u32),
     pub restore_live: unsafe extern "C" fn(k: u32),
     pub unloaded: unsafe extern "C" fn(k: u32),
-    /// The index a live job loads the file at `path` into: 0 and the index in `*out`, or an `E_*` code; `live` is `SEL_MAX` flags.
+    /// The index a live job loads the file at `path` into: 0 and the index in `*out`, or an `E_*` code; `live` is `BOOT_ROWS` flags.
     pub live_index: unsafe extern "C" fn(path: *const u8, live: *const bool, out: *mut u32) -> i32,
     /// The record of a finished live load: `k`, its path, the result, its missing needs and its name.
     pub account_load: unsafe extern "C" fn(

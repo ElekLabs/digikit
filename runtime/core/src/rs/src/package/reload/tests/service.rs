@@ -1,12 +1,12 @@
 //! The reload of a service: the checks and the drain over its closure, one call that takes the closure down and brings it back, and the ends of the job around it.
 use super::*;
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::PROVIDER_BASE;
 
 /// A script whose `find` names the first service record (a provider has no selection index).
 fn service_script() -> Script {
     let mut s = Script::new();
     s.service = true;
-    s.found = Some((MAX_MODULES, usize::MAX));
+    s.found = Some((PROVIDER_BASE, usize::MAX));
     s
 }
 

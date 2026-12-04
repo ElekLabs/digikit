@@ -78,11 +78,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> RtManifest<P, M, R> {
             );
             n += 1;
         };
-        for k in 0..modules.min(dkrt_abi::MAX_MODULES) {
+        for k in 0..modules.min(dkrt_abi::REC_CEIL) {
             add(k);
         }
         for j in 0..l.provider_count() {
-            add(dkrt_abi::MAX_MODULES + j);
+            add(dkrt_abi::PROVIDER_BASE + j);
         }
         self.n = n;
         // the pools and claims of the tables, in the session's sheet (written in place)

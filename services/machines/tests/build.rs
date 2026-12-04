@@ -840,9 +840,9 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
     );
     collect_analog(&mut owner, &core);
     unsafe {
-        begin_pools(&mut owner, dkrt_abi::MAX_MODULES);
-        core.running.set(dkrt_abi::MAX_MODULES as u8 + 1);
-        core.source.set(dkrt_abi::MAX_MODULES as u8 + 1);
+        begin_pools(&mut owner, dkrt_abi::PROVIDER_BASE);
+        core.running.set(dkrt_abi::PROVIDER_BASE as u8 + 1);
+        core.source.set(dkrt_abi::PROVIDER_BASE as u8 + 1);
         owner
             .builder()
             .add_machine(&core, 8 as *mut u8, 0, c(b"A\0"), c(b"A\0"));
@@ -855,7 +855,7 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
         sink: &mut RecordSink::measure(),
     };
     assert_eq!(
-        Records::commit(&mut *owner, &core, dkrt_abi::MAX_MODULES, &ctx)
+        Records::commit(&mut *owner, &core, dkrt_abi::PROVIDER_BASE, &ctx)
             .err()
             .unwrap_or(OK),
         E_FORMAT

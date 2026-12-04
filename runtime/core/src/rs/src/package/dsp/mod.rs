@@ -171,7 +171,7 @@ pub unsafe fn area_stats() -> (u32, u32) {
     let d = ds();
     let mut used = 0;
     let mut i = 0;
-    while i < dkrt_abi::MAX_MODULES {
+    while i < dkrt_abi::REC_CEIL {
         used += d.mod_len[i];
         i += 1;
     }
@@ -180,7 +180,7 @@ pub unsafe fn area_stats() -> (u32, u32) {
     loop {
         let mut next = total;
         i = 0;
-        while i < dkrt_abi::MAX_MODULES {
+        while i < dkrt_abi::REC_CEIL {
             if d.mod_len[i] != 0 && d.mod_off[i] >= cursor && d.mod_off[i] < next {
                 next = d.mod_off[i];
             }
@@ -194,7 +194,7 @@ pub unsafe fn area_stats() -> (u32, u32) {
         }
         let mut len = 0;
         i = 0;
-        while i < dkrt_abi::MAX_MODULES {
+        while i < dkrt_abi::REC_CEIL {
             if d.mod_len[i] != 0 && d.mod_off[i] == next {
                 len = d.mod_len[i];
             }

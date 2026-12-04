@@ -3,7 +3,7 @@ use super::*;
 use crate::sel;
 use crate::{
     E_DSP_ROWS, E_LOADED, E_PAGE_FULL, E_PARAM_FULL, E_SEL_COUNT, E_TABLE_FULL, E_TOO_BIG,
-    E_TYPE_RANGE, OK, SEL_MAX,
+    E_TYPE_RANGE, OK, SEL_V1_PATHS,
 };
 
 // ---- DSP placement ----
@@ -117,24 +117,24 @@ fn machine_type_must_lie_in_the_run_time_range_and_clone_a_stock_machine() {
 #[test]
 fn a_selection_may_name_up_to_sel_max_paths() {
     assert_eq!(sel::check_count(0), OK);
-    assert_eq!(sel::check_count(SEL_MAX as u32), OK);
-    assert_eq!(sel::check_count(SEL_MAX as u32 + 1), E_SEL_COUNT);
+    assert_eq!(sel::check_count(SEL_V1_PATHS as u32), OK);
+    assert_eq!(sel::check_count(SEL_V1_PATHS as u32 + 1), E_SEL_COUNT);
     assert_eq!(sel::check_count(u32::MAX), E_SEL_COUNT);
 }
 
 #[test]
 fn select_one_checks_the_count_and_the_copy_index() {
-    assert_eq!(sel::check_one(SEL_MAX as u32, 0), OK);
-    assert_eq!(sel::check_one(SEL_MAX as u32, 1), OK);
-    assert_eq!(sel::check_one(SEL_MAX as u32 + 1, 0), E_SEL_COUNT);
+    assert_eq!(sel::check_one(SEL_V1_PATHS as u32, 0), OK);
+    assert_eq!(sel::check_one(SEL_V1_PATHS as u32, 1), OK);
+    assert_eq!(sel::check_one(SEL_V1_PATHS as u32 + 1, 0), E_SEL_COUNT);
     assert_eq!(sel::check_one(1, 2), E_SEL_COUNT);
 }
 
 #[test]
 fn the_mailbox_list_takes_sel_max_paths_and_refuses_the_next() {
     assert_eq!(sel::check_slot(0), OK);
-    assert_eq!(sel::check_slot(SEL_MAX - 1), OK);
-    assert_eq!(sel::check_slot(SEL_MAX), E_SEL_COUNT);
+    assert_eq!(sel::check_slot(SEL_V1_PATHS - 1), OK);
+    assert_eq!(sel::check_slot(SEL_V1_PATHS), E_SEL_COUNT);
 }
 
 // ---- stage and module table ----

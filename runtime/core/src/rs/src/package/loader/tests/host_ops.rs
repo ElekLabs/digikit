@@ -23,12 +23,12 @@ impl Ops for HostOps<'_> {
         RealOps.is_service(path)
     }
     unsafe fn alloc_index(&mut self, path: *const u8) -> Result<usize, i32> {
-        crate::boot::live_index(path, &self.l.live_at(SEL_MAX))
+        crate::boot::live_index(path, &self.l.live_at(BOOT_ROWS))
     }
     unsafe fn refusal(&mut self, rec: Option<usize>) -> Option<i32> {
         let rt = &mut *self.rt;
         match rec {
-            Some(r) if r >= dkrt_abi::MAX_MODULES => {
+            Some(r) if r >= dkrt_abi::PROVIDER_BASE => {
                 refusal_for(&self.l.p, None, false, |_| None).or_else(|| rt.closure_refusal(r))
             }
             _ => refusal_for(&self.l.p, rec, false, |r| rt.refusal(r)),
@@ -37,7 +37,7 @@ impl Ops for HostOps<'_> {
     unsafe fn check(&mut self, op: u32, rec: usize, k: usize, path: *const u8) -> i32 {
         if op == LIVE_LOAD {
             self.l.live_check_load(k, path)
-        } else if rec >= dkrt_abi::MAX_MODULES {
+        } else if rec >= dkrt_abi::PROVIDER_BASE {
             self.rt.reload_reset();
             self.l.provider_check(rec, path)
         } else {
@@ -51,19 +51,19 @@ impl Ops for HostOps<'_> {
         RealOps.phase(owner)
     }
     unsafe fn quiesce(&mut self, rec: usize) -> i32 {
-        if rec >= dkrt_abi::MAX_MODULES {
+        if rec >= dkrt_abi::PROVIDER_BASE {
             return self.rt.closure_quiesce(rec);
         }
         self.l.reload_quiesce(rec)
     }
     unsafe fn abort(&mut self, rec: usize) -> bool {
-        if rec >= dkrt_abi::MAX_MODULES {
+        if rec >= dkrt_abi::PROVIDER_BASE {
             return self.rt.closure_abort(rec);
         }
         self.l.reload_abort(rec)
     }
     unsafe fn menu_built(&mut self, rec: usize) -> bool {
-        if rec >= dkrt_abi::MAX_MODULES {
+        if rec >= dkrt_abi::PROVIDER_BASE {
             return self.rt.closure_menu_built(rec);
         }
         RealOps.menu_built(rec)

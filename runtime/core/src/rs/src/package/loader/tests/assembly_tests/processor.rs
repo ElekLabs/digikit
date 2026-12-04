@@ -55,9 +55,9 @@ struct MachineRow;
 impl Drop for MachineRow {
     fn drop(&mut self) {
         unsafe {
-            provider_rows::remove(MAX_MODULES);
+            provider_rows::remove(REC_CEIL);
             provider_rows::add(
-                MAX_MODULES + PROVIDER_MAX - 1,
+                REC_CEIL + PROVIDER_MAX - 1,
                 crate::package::handlers::test_seams::machines_row(),
                 Some(200),
             );
@@ -75,7 +75,7 @@ fn a_dropped_consumer_keeps_its_processor_job_until_the_provider_acknowledges() 
     let mut peer = PeerVoice::default();
     unsafe {
         let _ = services();
-        provider_rows::remove(MAX_MODULES + PROVIDER_MAX - 1);
+        provider_rows::remove(REC_CEIL + PROVIDER_MAX - 1);
         let _restore = MachineRow;
         let row = Fixture::of::<PeerVoice>("machines")
             .processor::<PeerVoice>()
@@ -85,7 +85,7 @@ fn a_dropped_consumer_keeps_its_processor_job_until_the_provider_acknowledges() 
             instance: (&mut peer as *mut PeerVoice).cast(),
             extent: 0..usize::MAX,
         };
-        assert_eq!(provider_rows::add(MAX_MODULES, source, Some(200)), OK);
+        assert_eq!(provider_rows::add(PROVIDER_BASE, source, Some(200)), OK);
         let mut loader = loader_of(Init::Ok, artifact);
         loader.p = FakePlatform::new(profiles::ST);
         let mut checked = Checked::empty();
@@ -122,7 +122,7 @@ fn a_packed_peer_voice_reaches_its_provider_whole_after_the_stopgap_check() {
     let mut peer = PeerVoice::default();
     unsafe {
         let _ = services();
-        provider_rows::remove(MAX_MODULES + PROVIDER_MAX - 1);
+        provider_rows::remove(REC_CEIL + PROVIDER_MAX - 1);
         let _restore = MachineRow;
         let row = Fixture::of::<PeerVoice>("machines")
             .processor::<PeerVoice>()
@@ -132,7 +132,7 @@ fn a_packed_peer_voice_reaches_its_provider_whole_after_the_stopgap_check() {
             instance: (&mut peer as *mut PeerVoice).cast(),
             extent: 0..usize::MAX,
         };
-        assert_eq!(provider_rows::add(MAX_MODULES, source, Some(200)), OK);
+        assert_eq!(provider_rows::add(PROVIDER_BASE, source, Some(200)), OK);
         let mut loader = loader_of(Init::Ok, artifact);
         let mut checked = Checked::empty();
         assert_eq!(

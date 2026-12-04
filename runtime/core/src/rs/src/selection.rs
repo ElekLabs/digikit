@@ -186,10 +186,10 @@ pub unsafe fn selection_set(s: *const DkrtSelection) -> i32 {
 }
 
 /// The selection `selection_add` reads and writes back (456 bytes, kept off the stack).
-static mut ADD: DkrtSelection = DkrtSelection { count: 0, flags: 0, paths: [[0; SEL_PATH]; SEL_MAX] };
+static mut ADD: DkrtSelection = DkrtSelection { count: 0, flags: 0, paths: [[0; SEL_PATH]; SEL_V1_PATHS] };
 
 /// `sel` with `path` added at the end: `Ok(true)` when it was added, `Ok(false)` when it was there, `E_SEL_PATH` for a path that no selection entry can hold, `E_SEL_COUNT`
-/// when all `SEL_MAX` places are taken.
+/// when all `SEL_V1_PATHS` places are taken.
 fn with_path(sel: &mut DkrtSelection, path: &[u8]) -> Result<bool, i32> {
     if path.is_empty() || path.len() >= SEL_PATH {
         return Err(E_SEL_PATH);
@@ -202,7 +202,7 @@ fn with_path(sel: &mut DkrtSelection, path: &[u8]) -> Result<bool, i32> {
         }
         at += 1;
     }
-    if sel.count as usize >= SEL_MAX {
+    if sel.count as usize >= SEL_V1_PATHS {
         return Err(E_SEL_COUNT);
     }
     let slot = &mut sel.paths[sel.count as usize];
@@ -267,7 +267,7 @@ mod add_tests {
     use super::*;
 
     fn sel(paths: &[&[u8]]) -> DkrtSelection {
-        let mut s = DkrtSelection { count: paths.len() as u32, flags: 0, paths: [[0; SEL_PATH]; SEL_MAX] };
+        let mut s = DkrtSelection { count: paths.len() as u32, flags: 0, paths: [[0; SEL_PATH]; SEL_V1_PATHS] };
         for (i, p) in paths.iter().enumerate() {
             s.paths[i][..p.len()].copy_from_slice(p);
         }
@@ -284,7 +284,7 @@ mod add_tests {
         assert_eq!(with_path(&mut s, b"modules/machine/a-b.dkm"), Ok(false));
         assert_eq!(with_path(&mut s, b"modules/machine/a-b.dk"), Ok(true));
         assert_eq!(s.count, 3);
-        while (s.count as usize) < SEL_MAX {
+        while (s.count as usize) < SEL_V1_PATHS {
             let n = s.count as usize;
             s.paths[n][0] = b'a' + n as u8;
             s.count += 1;

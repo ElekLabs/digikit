@@ -138,7 +138,7 @@ The runtime object is built once and used on every device, so it has no device v
 `dkrt_dev` (and of the other per-device symbols of `device.s`: `dkrt_device_id`, `dkrt_store_*`, `dkrt_peek_*`), which the runtime reads through
 `RealPlatform` as a `DeviceProfile`. A service has no access to the object: it takes the profile of its device from the generated table
 (`DeviceProfile::by_id(core.device_id())`, `abi/src/profiles.rs`; the `rust-profiles` kind writes the table from the same facts as the object, so the two
-cannot differ). The sizes of the runtime's static arrays (`ARENA_BYTES`, `STAGE_BYTES`, `MACHINE_ROWS` and the selection's `SEL_MAX`) are constants of
+cannot differ). The sizes of the runtime's static arrays (`ARENA_BYTES`, `STAGE_BYTES`, `MACHINE_ROWS` and the module record ceiling `REC_CEIL`) are constants of
 `abi.toml`; `gen` checks that the device files' `[limits]` agree with them, and the runtime checks at start that the device's machine type count fits
 (`dev::valid`). The parameter rows of the image are device data too: the file's `[rows]` and `[[rows.block]]` (below) reserve them from `[limits]` or an explicit image-only override, and `patchkit gen` writes `rows_info` and the cap words from them (`ROWS_*` in `core/rows` `build/gen/device-<dev>.inc`).
 `[limits] lfo_waves` (absent: 0) is the number of LFO wave numbers added after the stock ones (WAVE 7 to 6 + N); `core/lfo-table` reads it as the gas constant `LFO_WAVES` and as the count of its `lfo_waves` registry, and the lfo service's persisted setting holds that many shapes.

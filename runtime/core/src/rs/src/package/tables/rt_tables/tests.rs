@@ -57,7 +57,7 @@ pub(crate) fn word(a: u32) -> u32 {
     unsafe { REAL_CORE.rd(a) }
 }
 
-const SERVICE: PackageId = PackageId(dkrt_abi::MAX_MODULES as u8);
+const SERVICE: PackageId = PackageId(dkrt_abi::PROVIDER_BASE as u8);
 const MODULE: PackageId = PackageId(0);
 
 fn handle() -> u32 {

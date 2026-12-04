@@ -228,7 +228,7 @@ mod table {
     use dkrt_sdk::{E_TABLE_FULL, OK};
     use dkrt_tables::{Quiet, Readers, TableDesc};
 
-    const SERVICE: PackageId = PackageId(dkrt_abi::MAX_MODULES as u8);
+    const SERVICE: PackageId = PackageId(dkrt_abi::PROVIDER_BASE as u8);
     const FIRST: u16 = 10;
     const GRACE: u8 = 2;
 

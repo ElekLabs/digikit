@@ -137,7 +137,7 @@ fn a_service_reload_refused_by_the_fit_gives_back_the_carried_arena() {
         out: 0,
         bytes: [0; 16],
     };
-    let members = [dkrt_abi::MAX_MODULES];
+    let members = [dkrt_abi::PROVIDER_BASE];
     unsafe {
         assert_eq!(
             c.reserve(&members, |_| Some(Stateful), &mut a),

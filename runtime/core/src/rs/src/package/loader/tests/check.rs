@@ -75,7 +75,11 @@ fn a_provider_record_in_use_and_a_second_module_of_the_same_name_are_refused_as_
         let allocs = l.m.allocs;
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_LOADED);
         assert_eq!(l.m.allocs, allocs, "the second load takes nothing");
-        assert_eq!(records::module(MAX_MODULES).used, 1, "the first one stays");
+        assert_eq!(
+            records::module(PROVIDER_BASE).used,
+            1,
+            "the first one stays"
+        );
 
         let mut l = loader(Init::Ok);
         assert_eq!(l.load(PATH.as_ptr()), OK);

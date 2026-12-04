@@ -14,7 +14,7 @@ use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::provider::Status;
 use dkrt_abi::REC_MAX;
 use dkrt_lifecycle::{Installers, LiveSet, PackageGraph};
-use dkrt_sdk::{NEEDS_LEN, SEL_MAX};
+use dkrt_sdk::{BOOT_ROWS, NEEDS_LEN};
 
 /// What a package that was refused left for the report of the boot or the live job: the name of the missing module, the log's items and the header's name, as the
 /// loader held them when the step failed (the next package overwrites them).
@@ -47,7 +47,7 @@ pub struct Session<P: PackagePlatform, M: Images, R: Registry> {
     /// The package `entries` are of.
     pub(super) entries_of: Option<PackageId>,
     /// The store path of the module at each selection index (NUL terminated, valid while the seams live; null: none).
-    pub(super) modules: [*const u8; dkrt_abi::MAX_MODULES],
+    pub(super) modules: [*const u8; dkrt_abi::REC_CEIL],
     /// Where the attach walk of each package stands (the payloads of an attach that answered `Pending`).
     pub(super) payloads: PayloadWalk,
     /// The packages whose `stop` answered `E_BUSY`: `free` asks again.
@@ -102,7 +102,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
     #[cfg(test)]
     pub fn new(
         loader: *mut Loader<P, M, R>,
-        modules: [Option<*const u8>; dkrt_abi::MAX_MODULES],
+        modules: [Option<*const u8>; dkrt_abi::REC_CEIL],
     ) -> Self {
         let mut at = core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -128,7 +128,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
         addr_of_mut!((*out).flight).write(FLIGHT);
         addr_of_mut!((*out).entries).write(ENTRIES);
         addr_of_mut!((*out).entries_of).write(None);
-        addr_of_mut!((*out).modules).write([core::ptr::null(); dkrt_abi::MAX_MODULES]);
+        addr_of_mut!((*out).modules).write([core::ptr::null(); dkrt_abi::REC_CEIL]);
         addr_of_mut!((*out).payloads).write(PayloadWalk::new());
         addr_of_mut!((*out).stop_busy).write([false; REC_MAX]);
         addr_of_mut!((*out).retained).write([false; REC_MAX]);
@@ -218,9 +218,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
             return;
         }
         self.numbered = true;
-        let mut stays = [false; SEL_MAX];
+        let mut stays = [false; BOOT_ROWS];
         let mut k = 0;
-        while k < self.boot_count.min(dkrt_abi::MAX_MODULES) {
+        while k < self.boot_count.min(dkrt_abi::REC_CEIL) {
             let id = PackageId(k as u8);
             stays[k] = self.admitted[k] && graph.services_of(id).all(|s| live.contains(s));
             k += 1;
@@ -262,7 +262,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
         buf: &mut [u8; PATH_CAP + 1],
     ) -> Option<*const u8> {
         let rec = package.0 as usize;
-        if rec < dkrt_abi::MAX_MODULES {
+        if rec < dkrt_abi::PROVIDER_BASE {
             let p = self.modules[rec];
             return if p.is_null() { None } else { Some(p) };
         }

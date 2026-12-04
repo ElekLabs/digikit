@@ -819,7 +819,7 @@ export interface DkModule {
 /** A loaded service as MODULES lists it (capability SERVICE_LIST): the service file the runtime brought up, whether or not a module needs it. */
 export interface DkService {
   kind: 'service';
-  /** The loader's record index (MAX_SELECTION and up). */
+  /** The loader's record index (SERVICE_RECORD_BASE and up). */
   index: number;
   /** The service's name (the header's name field). */
   name: string;

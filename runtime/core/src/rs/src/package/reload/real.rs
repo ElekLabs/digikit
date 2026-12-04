@@ -103,7 +103,7 @@ impl Target {
 
 impl Ops for RealOps {
     unsafe fn find(&mut self, path: *const u8) -> Option<(usize, usize)> {
-        // a service has no selection index: the record says it is one (`>= MAX_MODULES`)
+        // a service has no selection index: the record says it is one (`>= PROVIDER_BASE`)
         crate::package::loader::rec_of_path(path)
             .or_else(|| crate::package::loader::provider_of_path(path).map(|rec| (rec, usize::MAX)))
     }

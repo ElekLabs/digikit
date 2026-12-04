@@ -22,7 +22,7 @@ use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::service::SettleCtx;
 use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_sdk::sel::MAP_N;
-use dkrt_sdk::sticky::{assign, clean, in_range, Event, Range, MAX_KEYS};
+use dkrt_sdk::sticky::{assign, clean, in_range, Event, Range, STICKY_KEYS};
 use dkrt_sdk::*;
 
 /// The settings key of the map: `MAP_N` words, big endian.
@@ -37,9 +37,9 @@ pub struct State {
     /// The map as it is now (starts as the stored one, cleaned).
     map: [u32; MAP_N],
     /// Per planned machine: the selection index of its module, its key, its number (0: none was free).
-    idx: [u32; MAX_KEYS],
-    key: [u32; MAX_KEYS],
-    ty: [u32; MAX_KEYS],
+    idx: [u32; STICKY_KEYS],
+    key: [u32; STICKY_KEYS],
+    ty: [u32; STICKY_KEYS],
 }
 
 #[no_mangle]
@@ -48,9 +48,9 @@ pub static mut DKRT_ASSIGN: State = State {
     n: 0,
     dirty: 0,
     map: [0; MAP_N],
-    idx: [0; MAX_KEYS],
-    key: [0; MAX_KEYS],
-    ty: [0; MAX_KEYS],
+    idx: [0; STICKY_KEYS],
+    key: [0; STICKY_KEYS],
+    ty: [0; STICKY_KEYS],
 };
 
 fn st() -> &'static mut State {
@@ -171,7 +171,7 @@ pub unsafe fn plan<C: CoreApi>(core: &C, sel: &SettleCtx, carried: Option<[u32; 
     while k < sel.count {
         let keys = sel.keys_of(k, SERVICE_MACHINE, KIND_MACHINE);
         let mut i = 0;
-        while i < keys.len() && a.n < MAX_KEYS {
+        while i < keys.len() && a.n < STICKY_KEYS {
             a.idx[a.n] = k as u32;
             a.key[a.n] = keys[i];
             a.ty[a.n] = 0;

@@ -31,7 +31,7 @@ use dkrt_abi::service::{
     check_step, commit_phase, ApplyCtx, CheckCtx, Claim, Declare, ModuleCommitCtx, RecordSink,
     SettleCtx, TableFault,
 };
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::REC_CEIL;
 use dkrt_sdk::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::string::String;
@@ -619,11 +619,11 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             check_run: core::cell::RefCell::new(None),
             driver,
         };
-        for owner in 1..=MAX_MODULES as u8 {
+        for owner in 1..=REC_CEIL as u8 {
             unsafe { l.driver.remove(&l.core, owner) };
         }
         // a service that keeps DSP-side state per record (the samples client slots) frees it in `dsp_release`, which `remove` does not reach
-        for rec in 0..MAX_MODULES {
+        for rec in 0..REC_CEIL {
             unsafe { l.driver.dsp_release(&l.core, rec) };
         }
         // the boot: the services settle once over the keys of the selection, before the first module loads

@@ -15,7 +15,7 @@ use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::Status;
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::PROVIDER_BASE;
 use dkrt_sdk::*;
 use dkrt_svc_rows::builder::{fail, find, len_of, put_text, Gate};
 use dkrt_svc_rows::Carver;
@@ -579,7 +579,7 @@ impl Builder {
             return Err(b.err);
         }
         // a provider adds no effect of its own
-        if rec >= MAX_MODULES {
+        if rec >= PROVIDER_BASE {
             return if b.is_empty() { Ok(()) } else { Err(E_FORMAT) };
         }
         let sink = &mut *c.sink;

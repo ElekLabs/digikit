@@ -74,7 +74,11 @@ RUNTIME_VERSION = (
     RUNTIME_PACKED  # packed major << 16 | minor << 8 | patch (sdk/sdk.toml, generated)
 )
 SEL_MAGIC, SEL_VERSION = 0x444B534C, 1
-SEL_MAX, SEL_PATH = pk_device.contract_max()["sel_max"], 56
+SEL_V1_PATHS, BOOT_ROWS, SEL_PATH = (
+    pk_device.contract_max()["modules"],
+    pk_device.contract_max()["modules"],
+    56,
+)
 # The store area differs per device (devices/*.toml [card.store]): `pk_device.store_of(device)` has first, sectors, sel_a, sel_b and header_b (all absolute).
 CMD_CARD_PROBE = 7
 CMD_SETTINGS_PUT, CMD_SETTINGS_GET, CMD_SETTINGS_REMOVE, CMD_SETTINGS_FLUSH = (
@@ -133,7 +137,7 @@ def make_record(
 ) -> bytes:
     """One copy of the selection record (docs/design/digikit-store.md). STABLE_BLOCKS: the stable period of safe mode (0: the default).
     TMAP: the 8 sticky machine-type entries (`hash24 << 8 | type`, 0 = empty), entry 0 at byte 28, entries 1 to 7 at 480."""
-    if len(paths) > SEL_MAX or any(len(p) >= SEL_PATH or not p for p in paths):
+    if len(paths) > SEL_V1_PATHS or any(len(p) >= SEL_PATH or not p for p in paths):
         raise Fail("selection: at most 8 paths of 1 to 55 characters")
     b = bytearray(512)
     struct.pack_into(
@@ -165,7 +169,7 @@ def parse_record(b: bytes) -> dict[str, Any] | None:
         magic != SEL_MAGIC
         or ver != SEL_VERSION
         or struct.unpack_from(">I", b, 508)[0] != zlib.crc32(b[:508])
-        or count > SEL_MAX
+        or count > SEL_V1_PATHS
     ):
         return None
     paths = []
@@ -409,13 +413,13 @@ class BootRig(M.Rig):
     def boot_info(self) -> dict[str, Any]:
         d = {k: self.w(self.boot_sym + 4 * i) for i, k in enumerate(BI_FIELDS)}
         res = []
-        for i in range(SEL_MAX):
+        for i in range(BOOT_ROWS):
             v = self.w(self.boot_sym + 4 * (len(BI_FIELDS) + i))
             res.append(v - (1 << 32) if v >= 1 << 31 else v)
         d["results"] = res[: d["count"]] if d["count"] else res[:0]
         d["all_results"] = res
-        d["core_cause"] = self.w(self.boot_sym + 4 * (len(BI_FIELDS) + SEL_MAX))
-        d["stable"] = self.w(self.boot_sym + 4 * (len(BI_FIELDS) + SEL_MAX + 1))
+        d["core_cause"] = self.w(self.boot_sym + 4 * (len(BI_FIELDS) + BOOT_ROWS))
+        d["stable"] = self.w(self.boot_sym + 4 * (len(BI_FIELDS) + BOOT_ROWS + 1))
         d["reason_name"] = SAFE_NAMES.get(d["reason"], "?")
         return d
 

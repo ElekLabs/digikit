@@ -2,7 +2,7 @@
 use super::*;
 use dkheader::{name_hash, Pair, Table};
 
-const SVC_REC: usize = MAX_MODULES;
+const SVC_REC: usize = PROVIDER_BASE;
 /// The store path of the service, NUL terminated.
 const SVC_PATH0: &[u8] = b"services/svc-test.dks\0";
 

@@ -28,7 +28,7 @@ impl Builder {
             return OK;
         }
         // a provider adds no machine, parameter or page row of its own
-        if rec >= dkrt_abi::MAX_MODULES {
+        if rec >= dkrt_abi::PROVIDER_BASE {
             return E_FORMAT;
         }
         let inf = dkrt_svc_rows::rows_info(core);

@@ -55,8 +55,9 @@ OK, E_NOT_FOUND, E_BAD_STORE, E_READ, E_SHA, E_FORMAT, E_RUNTIME, E_IMPORT = (
 E_NOMEM, E_INIT, E_LOADED = -8, -9, -10
 E_FORMAT_CMD, E_BOOT_ONLY, E_CONTRACT = -5, -45, -48
 SEL_MAGIC, SEL_VERSION, SEL_PATH = 0x444B534C, 1, 56
-# the selection record's paths (sdk/sdk.toml [limits.max])
-SEL_MAX = pk_device.contract_max()["sel_max"]
+# the card selection record's v1 paths and the rows of the boot info: both `modules` of sdk/sdk.toml [limits.max]
+SEL_V1_PATHS = pk_device.contract_max()["modules"]
+BOOT_ROWS = pk_device.contract_max()["modules"]
 BOOT_FIELDS = 10  # DkrtBootInfo words before `results`
 ARENA_BYTES = pk_device.shared_limits().arena_bytes  # devices/*.toml [limits]
 
@@ -82,7 +83,7 @@ MEM_PACKAGE_BASE, MEM_PACKAGE_LEN = (
     _MEMORY_LAYOUT["cell"]["package_len"],
 )
 MEM_BROKEN = _MEMORY_LAYOUT["cell"]["broken"]
-MAX_MODULES = pk_device.shared_limits().modules
+REC_CEIL = pk_device.shared_limits().modules
 LOG_ENTRIES = 16
 # offsets in State (repr(C); sizes in the comments of state.rs)
 ST_TICKS, ST_LAST, ST_LOADS, ST_TICK_CALLS, ST_FREE = 8, 12, 16, 20, 24
@@ -255,7 +256,7 @@ def make_record(
     paths: list[str], seq: int = 1, counter: int = 0, flags: int = 0
 ) -> bytes:
     """One copy of the selection record (docs/design/digikit-store.md)."""
-    if len(paths) > SEL_MAX or any(len(p) >= SEL_PATH or not p for p in paths):
+    if len(paths) > SEL_V1_PATHS or any(len(p) >= SEL_PATH or not p for p in paths):
         raise ProofError("selection: at most 8 paths of 1 to 55 characters")
     b = bytearray(512)
     struct.pack_into(
@@ -433,7 +434,7 @@ def proof(
     run = lambda n, tag: {"op": "run", "insns": n, "tag": tag}  # noqa: E731
     script: list[dict] = [
         run(30_000_000, "settle"),
-        peek("boot", boot, 4 * (BOOT_FIELDS + SEL_MAX)),
+        peek("boot", boot, 4 * (BOOT_FIELDS + BOOT_ROWS)),
         peek("state0", st, STATE_BYTES),
         peek("memory", sym["DKRT_MEM"], MEM_CELL_BYTES),
         peek("host_dir", sym["DKRT_HOST_DIR"], pk_hostdir.directory_bytes()),
@@ -441,7 +442,7 @@ def proof(
         peek(
             "ticks0",
             pk_hostdir.entry_address("TICKS", sym["DKRT_HOST_DIR"]),
-            4 * MAX_MODULES,
+            4 * REC_CEIL,
             ptr=True,
         ),
         peek("c1", counter_ptr, 16, ptr=True),
@@ -524,13 +525,11 @@ def proof(
     check("boot report: count 7, loaded 1", be32(bi, 4 * 7) == len(selection) and be32(bi, 4 * 8) == 1,
           f"count {be32(bi, 4 * 7)}, loaded {be32(bi, 4 * 8)}")  # fmt: skip
     # a module's record is the slot of its selection position (the duplicate and the refused files' slots stay unused)
-    used = [
-        i for i in range(MAX_MODULES) if be32(s0, ST_MODULES + i * MODULE_SIZE) == 1
-    ]
+    used = [i for i in range(REC_CEIL) if be32(s0, ST_MODULES + i * MODULE_SIZE) == 1]
     rec = ST_MODULES + (used[0] if used else 0) * MODULE_SIZE
     slot = selection.index("modules/dyn-demo.dkm")
     base = be32(s0, rec + 40)
-    ticks = [be32(raw("ticks0"), 4 * i) for i in range(MAX_MODULES)]
+    ticks = [be32(raw("ticks0"), 4 * i) for i in range(REC_CEIL)]
     check("module record", used == [slot] and cstr(s0[rec + 4 : rec + 36]) == "test/dyn-demo"
           and ticks[slot] >= base, f"slot {used}, base {base:#x} tick {ticks[slot]:#x}")  # fmt: skip
     check("refused files left nothing behind: the first arena block is the module's, one module, one tick, one load",

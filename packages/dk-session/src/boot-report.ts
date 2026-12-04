@@ -1,4 +1,4 @@
-import { MAX_SELECTION } from './gen_proto.ts';
+import { BOOT_ROWS } from './gen_proto.ts';
 
 /** The resident core's boot record as reported by INFO. */
 export interface DkBootReport {
@@ -26,7 +26,7 @@ export function parseBootReport(body: Uint8Array): DkBootReport | undefined {
   if (view.getUint32(0) !== DKB1) return;
   const stable = view.getUint32(20);
   const selected = view.getUint32(24);
-  if (stable > 1 || selected > MAX_SELECTION || body.length < HEADER_BYTES + 4 * selected) return;
+  if (stable > 1 || selected > BOOT_ROWS || body.length < HEADER_BYTES + 4 * selected) return;
   return {
     sequence: view.getUint32(4),
     counter: view.getUint32(8),

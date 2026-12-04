@@ -9,7 +9,7 @@ use crate::package::resident::state::{init_once, st};
 use crate::package::resident::{arena, boot, settings, store};
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{CORE, POOL_ARENA, POOL_DSP_COST};
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::REC_CEIL;
 use dkrt_fit::ledger::PoolReport;
 use dkrt_sdk::proto::*;
 use dkrt_sdk::{DkrtPool, STAGE_BYTES};
@@ -61,7 +61,7 @@ unsafe fn core_figures() -> [Figures; CORE_POOLS.len()] {
     let arena = arena::size();
     let mut mods = 0;
     let mut i = 0;
-    while i < MAX_MODULES {
+    while i < REC_CEIL {
         if s.modules[i].used != 0 {
             mods += 1;
         }
@@ -74,8 +74,8 @@ unsafe fn core_figures() -> [Figures; CORE_POOLS.len()] {
     // the DSP load: the headroom of the device profile; the load is the ledger's (the pool `core.dsp_cost`)
     let (dsp_used, dsp_top) = crate::package::lifecycle::dsp_load();
     let mut f = [(0, 0, 0); CORE_POOLS.len()];
-    f[CORE_POOL_MODULES] = (MAX_MODULES as u32, mods, 0);
-    f[CORE_POOL_SELECTION] = (dkrt_sdk::SEL_MAX as u32, boot::selected(), 0);
+    f[CORE_POOL_MODULES] = (REC_CEIL as u32, mods, 0);
+    f[CORE_POOL_SELECTION] = (dkrt_sdk::SEL_V1_PATHS as u32, boot::selected(), 0);
     f[CORE_POOL_ARENA] = (arena, arena - af, al);
     f[CORE_POOL_STAGE] = (stage, 0, stage);
     f[CORE_POOL_DSP_AREA] = (area, area - df, dl);

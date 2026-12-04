@@ -47,14 +47,14 @@ fn a_service_with_a_patch_installs_it_and_the_firmware_is_stock_after_the_unload
             );
             let before = l.p.code.borrow().clone();
             let path = std::format!("modules/{}.dkm\0", LOCAL_PATCH_USER.leaf).into_bytes();
-            let mut at = [None; MAX_MODULES];
+            let mut at = [None; REC_CEIL];
             at[0] = Some(path.as_ptr());
             let mut s = Session::new(&mut l as *mut _, at);
             let manifest = RtManifest::of(&mut s, 1);
             let (placer, linker, installers, host) = s.seams();
             let mut pm =
                 PackageManager::new(manifest, placer, linker, installers, host, 50).unwrap();
-            let (user, service, port) = (id(0), id(MAX_MODULES), id(MAX_MODULES + 1));
+            let (user, service, port) = (id(0), id(PROVIDER_BASE), id(PROVIDER_BASE + 1));
             crate::package::boot_idx::set(u32::MAX);
             assert_eq!(bytes_at(&l, site, 2), stock);
 
@@ -162,7 +162,7 @@ fn a_patch_site_that_is_not_stock_refuses_the_service_with_the_stock_status_and_
             l.p.put_code(site, &[0xff, 0xfd]);
             let before = l.p.code.borrow().clone();
             let path = std::format!("modules/{}.dkm\0", LOCAL_PATCH_USER.leaf).into_bytes();
-            let mut at = [None; MAX_MODULES];
+            let mut at = [None; REC_CEIL];
             at[0] = Some(path.as_ptr());
             let mut s = Session::new(&mut l as *mut _, at);
             let manifest = RtManifest::of(&mut s, 1);
@@ -171,7 +171,7 @@ fn a_patch_site_that_is_not_stock_refuses_the_service_with_the_stock_status_and_
                 PackageManager::new(manifest, placer, linker, installers, host, 50).unwrap();
             let report = pm.boot(&[id(0)]).unwrap();
             assert!(
-                !report.brought_up().as_slice().contains(&id(MAX_MODULES)),
+                !report.brought_up().as_slice().contains(&id(PROVIDER_BASE)),
                 "{}: the service is not up",
                 dev.name
             );
@@ -212,7 +212,7 @@ fn a_patch_declared_with_another_length_than_its_site_is_refused_and_leaves_the_
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PATCH_USER], &[LOCAL_PATCH]);
             l.m.skew_patch_len = true;
             let path = std::format!("modules/{}.dkm\0", LOCAL_PATCH_USER.leaf).into_bytes();
-            let mut at = [None; MAX_MODULES];
+            let mut at = [None; REC_CEIL];
             at[0] = Some(path.as_ptr());
             let mut s = Session::new(&mut l as *mut _, at);
             let manifest = RtManifest::of(&mut s, 1);
@@ -221,7 +221,7 @@ fn a_patch_declared_with_another_length_than_its_site_is_refused_and_leaves_the_
                 PackageManager::new(manifest, placer, linker, installers, host, 50).unwrap();
             let report = pm.boot(&[id(0)]).unwrap();
             assert!(
-                !report.brought_up().as_slice().contains(&id(MAX_MODULES)),
+                !report.brought_up().as_slice().contains(&id(PROVIDER_BASE)),
                 "{}: the service is not up",
                 dev.name
             );

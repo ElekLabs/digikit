@@ -122,7 +122,7 @@ fn a_service_cannot_load_or_unload_the_file_of_a_loaded_service_and_a_reload_of_
         crate::platform::st().magic = crate::state::STATE_MAGIC;
         *job() = Job::new();
         // a loaded service: the first provider record, with its path
-        let rec = dkrt_abi::MAX_MODULES;
+        let rec = dkrt_abi::PROVIDER_BASE;
         let path = b"services/svc.dks\0";
         crate::package::loader::records::module(rec).used = 1;
         crate::package::loader::records::path(rec)[..path.len()].copy_from_slice(path);

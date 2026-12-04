@@ -22,7 +22,7 @@ use dkrt_abi::module::{Module, LOG_NAME, PROVIDER_IDX};
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::Verdict;
-use dkrt_abi::MAX_MODULES;
+use dkrt_abi::{PROVIDER_BASE, REC_CEIL};
 use dkrt_sdk::*;
 use exports::Exports;
 use install::{Backend, CfItems, DspInstaller, Installer, Refusal, PATCHES_MAX, SITES_MAX};
@@ -207,17 +207,17 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     import_name: u32,
     /// The header table of the module at each selection index, kept while the boot reads each file once (`capture`); `table_len` 0: none (the file
     /// is missing, torn, of the old format or has a larger table).
-    tables: [[u8; TABLE_MAX]; SEL_MAX],
-    table_len: [usize; SEL_MAX],
+    tables: [[u8; TABLE_MAX]; BOOT_ROWS],
+    table_len: [usize; BOOT_ROWS],
     /// Whether the module at each selection index stays (set by `number_boot_keys`, and by a live load): `keys_of` gives the keys of such a module only, so a module that
     /// was refused (a repeated key, no room, a missing need) takes no number from a service.
-    accepted: [bool; SEL_MAX],
+    accepted: [bool; BOOT_ROWS],
     /// The DSP load of the packages admitted so far: (load, largest per-voice cost), which `dkrt_capacity` reports as used and largest of
     /// `CAPK_DSP_COST`; the module set is fixed per session, so the admission is the load.
-    /// The providers the boot's search found: their paths and tables. Provider `j` is record `MAX_MODULES + j`.
+    /// The providers the boot's search found: their paths and tables. Provider `j` is record `PROVIDER_BASE + j`.
     found: Found,
     /// The name part of the module id (after the `/`, 12 bytes: the log's width, NUL padded) of the file at each selection index, kept by `capture` for a plan refusal; all zero: no header was read.
-    log_name: [[u8; LOG_NAME]; SEL_MAX],
+    log_name: [[u8; LOG_NAME]; BOOT_ROWS],
     /// The same for the last file `check_file` read a header of (zero when the last check did not get that far).
     last_name: [u8; LOG_NAME],
     /// FNV-1a 32 of the whole leaf of the module id (after the last `/`, not cut to `LOG_NAME`), for `MODULE_COMMIT`.
@@ -237,7 +237,7 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     dsp_install: DspInstaller,
     /// The selection index of each module record (`u8::MAX`: none): the late teardown of a service names the dependents' states by it.
     /// Stored as the index plus 1, so that 0 (none) is the zero fill of the static: a non-zero initial value would put the whole loader in `.data` (read it with `sel_of`).
-    sel_of_rec: [u8; MAX_MODULES],
+    sel_of_rec: [u8; REC_CEIL],
     /// The steps of a teardown that ran for each record (`TORN_*`): a second `unload_body` after `E_BUSY` skips them, so `fini` and the role's undo run once.
     torn: [u8; records::REC_MAX],
     /// The operation (a boot or the live job) the lifecycle events belong to (`Rt` enters and leaves it; the installer gate reads it).
@@ -253,8 +253,8 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     /// (`package_attach`): set for the duration of `package_start`.
     split_apply: bool,
     /// The block of each module's records that `attach` applies (pointer and size), kept from the commit to the take-down.
-    reg_block: [(*const u8, u32); MAX_MODULES],
-    processors: [processor::Job; MAX_MODULES],
+    reg_block: [(*const u8, u32); REC_CEIL],
+    processors: [processor::Job; REC_CEIL],
     processor_work: u32,
 }
 
@@ -324,7 +324,7 @@ pub unsafe fn is_provider_path(path: *const u8) -> bool {
 pub unsafe fn provider_of_path(path: *const u8) -> Option<usize> {
     let mut j = 0;
     while j < PROVIDER_MAX {
-        let rec = MAX_MODULES + j;
+        let rec = PROVIDER_BASE + j;
         if records::module(rec).used != 0 && cstr_eq(records::path(rec).as_ptr(), path) {
             return Some(rec);
         }
@@ -353,10 +353,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The module record loaded from the store path `path` (NUL terminated), and its selection index: what a live job names its module by.
     pub(crate) unsafe fn rec_of_path(&self, path: *const u8) -> Option<(usize, usize)> {
         let mut rec = 0;
-        while rec < MAX_MODULES {
+        while rec < REC_CEIL {
             if records::module(rec).used != 0 && cstr_eq(records::path(rec).as_ptr(), path) {
                 let k = self.sel_of(rec) as usize;
-                return if k < SEL_MAX { Some((rec, k)) } else { None };
+                return if k < BOOT_ROWS { Some((rec, k)) } else { None };
             }
             rec += 1;
         }
@@ -377,11 +377,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             decl_diff: (0, 0),
             import_hash: 0,
             import_name: 0,
-            tables: [[0; TABLE_MAX]; SEL_MAX],
-            table_len: [0; SEL_MAX],
-            accepted: [false; SEL_MAX],
+            tables: [[0; TABLE_MAX]; BOOT_ROWS],
+            table_len: [0; BOOT_ROWS],
+            accepted: [false; BOOT_ROWS],
             found: Found::new(),
-            log_name: [[0; LOG_NAME]; SEL_MAX],
+            log_name: [[0; LOG_NAME]; BOOT_ROWS],
             last_name: [0; LOG_NAME],
             last_hash: 0,
             unusable: [false; PROVIDER_MAX],
@@ -390,14 +390,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             exports: Exports::new(),
             installer: Installer::new(),
             dsp_install: DspInstaller::new(),
-            sel_of_rec: [0; MAX_MODULES],
+            sel_of_rec: [0; REC_CEIL],
             torn: [0; records::REC_MAX],
             ops: op_clock::OpClock::new(),
             saved_tick: [0; records::REC_MAX],
             drain_at: [None; records::REC_MAX],
             split_apply: false,
-            reg_block: [(core::ptr::null(), 0); MAX_MODULES],
-            processors: [processor::Job::FREE; MAX_MODULES],
+            reg_block: [(core::ptr::null(), 0); REC_CEIL],
+            processors: [processor::Job::FREE; REC_CEIL],
             processor_work: 0,
         }
     }

@@ -4,7 +4,10 @@ export * from './pools.ts';
 export type { DkBootReport } from './boot-report.ts';
 export {
   H_ROLE,
-  MAX_SELECTION,
+  BOOT_ROWS,
+  REC_CEIL,
+  SEL_V1_PATHS,
+  SERVICE_RECORD_BASE,
   PROVIDER_MAX,
   QUERY_REPLY_MAX,
   QUERY_REQUEST_MAX,

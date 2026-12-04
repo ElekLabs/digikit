@@ -518,7 +518,7 @@ static void load_selection(void)
     for (uint32_t i = 0; i < MAX_ENT; i++)
         TICK[i] = 0;
     g_saved_extra = 0;
-    uint32_t n = g_sel.count > DKRT_SEL_MAX ? DKRT_SEL_MAX : g_sel.count;
+    uint32_t n = g_sel.count > DKRT_SEL_V1_PATHS ? DKRT_SEL_V1_PATHS : g_sel.count;
     for (uint32_t k = 0; k < n; k++) {
         const uint8_t *p = g_sel.paths[k];
         int l = path_len(p, DKRT_SEL_PATH - 1);
@@ -563,7 +563,7 @@ static void map_boot_names(void)
 {
     for (uint32_t i = 0; i < MAX_ENT; i++)
         g_sel_of[i] = -1;
-    uint32_t n = g_boot.count > DKRT_SEL_MAX ? DKRT_SEL_MAX : g_boot.count;
+    uint32_t n = g_boot.count > DKRT_BOOT_ROWS ? DKRT_BOOT_ROWS : g_boot.count;
     for (uint32_t k = 0; k < n; k++) {
         uint8_t nm[BOOT_NAME_LEN];
         if (dkrt_boot_name(k, nm) != DKRT_OK || !nm[0])
@@ -781,7 +781,7 @@ static void fill_about(dk_ui_menu *m, void *ctx)
        one, so a module loaded since the boot is listed and a name never meets another module's state */
     if (dkrt_selection_get(&g_sel) != DKRT_OK)
         arow(m, "SELECTION READ ERROR");
-    uint32_t n = g_boot.count > DKRT_SEL_MAX ? DKRT_SEL_MAX : g_boot.count;
+    uint32_t n = g_boot.count > DKRT_BOOT_ROWS ? DKRT_BOOT_ROWS : g_boot.count;
     for (uint32_t k = 0; k < n; k++) {
         uint8_t nm[BOOT_NAME_LEN];
         if (dkrt_boot_name(k, nm) != DKRT_OK || !nm[0])
@@ -1134,7 +1134,7 @@ static int unloads_at_restart(int i)
 static const uint8_t *row_needs(int i)
 {
     int k = g_sel_of[i];
-    if (!dashed(i) || k < 0 || (uint32_t)k >= DKRT_SEL_MAX || (uint32_t)k >= g_boot.count)
+    if (!dashed(i) || k < 0 || (uint32_t)k >= DKRT_BOOT_ROWS || (uint32_t)k >= g_boot.count)
         return 0;
     return g_boot.results[k] == DKRT_E_IMPORT && g_boot.needs[k][0] ? g_boot.needs[k] : 0;
 }
@@ -1702,11 +1702,11 @@ static void apply(void)
     static DkrtSelection sel;
     uint32_t n = 0;
     sel.flags = 0;
-    for (uint32_t i = 0; i < DKRT_SEL_MAX; i++)
+    for (uint32_t i = 0; i < DKRT_BOOT_ROWS; i++)
         for (uint32_t c = 0; c < DKRT_SEL_PATH; c++)
             sel.paths[i][c] = 0;
     for (uint32_t i = 0; i < NENT; i++) {
-        if (TICK[i] && n < DKRT_SEL_MAX) {
+        if (TICK[i] && n < DKRT_BOOT_ROWS) {
             const uint8_t *p = g_ent[i].path;
             int l = path_len(p, 63);
             if (l < DKRT_SEL_PATH) {

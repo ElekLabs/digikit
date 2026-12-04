@@ -10,7 +10,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{ConsumerId, Provider, Status};
 use dkrt_abi::service::SettleCtx;
 use dkrt_sdk::records::{KIND_LFO_SHAPE, SERVICE_LFO_SHAPE};
-use dkrt_sdk::sticky::{assign, clean, Event, MAX_KEYS};
+use dkrt_sdk::sticky::{assign, clean, Event, STICKY_KEYS};
 use dkrt_sdk::*;
 
 #[cfg(target_arch = "m68k")]
@@ -25,10 +25,10 @@ pub struct Lfo {
     /// keys in the lists below
     n: usize,
     /// selection index of the module of each key
-    at: [u8; MAX_KEYS],
-    key: [u32; MAX_KEYS],
+    at: [u8; STICKY_KEYS],
+    key: [u32; STICKY_KEYS],
     /// the wave number `settle` gave each key
-    num: [u32; MAX_KEYS],
+    num: [u32; STICKY_KEYS],
     /// modules of the selection
     modules: usize,
     /// the service's rows of the platform table `lfo_waves`
@@ -162,7 +162,7 @@ impl<C: CoreApi> Provider<C> for Lfo {
     /// The boot's plan of numbers: each shape key of the selection gets a number from the sticky map in the setting `lfo.shapes`, and the map is saved when it changed.
     fn settle(&mut self, core: &C, sel: &SettleCtx) {
         self.n = 0;
-        self.modules = sel.count.min(dkrt_sdk::SEL_MAX);
+        self.modules = sel.count.min(dkrt_sdk::SEL_V1_PATHS);
         // the numbers of this device: its table's (the widest range when the table is unbound, which `start` refuses)
         let range = self.waves.range(core).unwrap_or(RANGE);
         let from = stored(core);
@@ -174,7 +174,7 @@ impl<C: CoreApi> Provider<C> for Lfo {
             let mut keys = [0u32; 8];
             let have = core.keys_of(k as u32, SERVICE_LFO_SHAPE, KIND_LFO_SHAPE, &mut keys);
             let mut i = 0;
-            while i < have && self.n < MAX_KEYS {
+            while i < have && self.n < STICKY_KEYS {
                 self.at[self.n] = k as u8;
                 self.key[self.n] = keys[i];
                 self.num[self.n] = 0;
