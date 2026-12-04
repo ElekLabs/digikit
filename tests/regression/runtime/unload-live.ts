@@ -2,7 +2,7 @@ import { pollUntil, word } from '@digi/test-support';
 import { expect } from 'vitest';
 import { type Rt } from './panel-waits.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
-import { ProtocolRun } from './project-log.ts';
+import { type ProtocolRun } from './project-log.ts';
 
 /** A module's live job that ends: UNLOAD of `modulePath`, then wait (emulated time) until the job counter `DKRT_BOOT + 252` moved and the job is done. The job needs the DSP, and the paused protocol's short steps do not reach its end (as in the reload round-trip test). */
 export async function unloadLive(rt: Rt, usb: ProtocolRun, plan: RuntimePlan, modulePath: string): Promise<void> {
