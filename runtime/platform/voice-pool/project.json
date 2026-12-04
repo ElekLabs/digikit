@@ -4,7 +4,7 @@
   "metadata": {
     "runtimeAcceptance": [
       {
-        "files": ["tests/voice-pool.device.test.ts", "tests/note-list.device.test.ts"],
+        "files": ["tests/voice-pool.device.test.ts", "tests/note-list.device.test.ts", "tests/note-edit.device.test.ts"],
         "tags": ["A:core/voice-pool"],
         "devices": ["dt2"],
         "dsp": "sharc",

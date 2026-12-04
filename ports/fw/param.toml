@@ -38,7 +38,7 @@ cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "254d9fca9141d9a4f7f2308730fafa3a", offset = 0x0, len = 10 }
 rule.dn2 = { kind = "cf_func", hash = "ad9a012d7c22efe3de4430746f3ad4cf", offset = 0x0, len = 10 }
 mark = "D"
-users = ["core/rows", "core/plock-class-step", "core/services/machines"]
+users = ["core/rows", "core/plock-class-step", "core/services/machines", "core/voice-pool"]
 sig = "u8 *(u32 code)"
 doc = "the accessor of the second per-code table (0x44-byte value-class objects built at boot): `move.l 4(sp),D0; cmpi.l #0x113,D0`"
 

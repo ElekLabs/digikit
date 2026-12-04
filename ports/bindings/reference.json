@@ -1100,7 +1100,8 @@
         "core/runtime",
         "core/services/machines",
         "core/ui",
-        "core/plock-class-step"
+        "core/plock-class-step",
+        "core/voice-pool"
       ],
       "was": []
     },
@@ -10658,7 +10659,8 @@
       "users": [
         "core/rows",
         "core/plock-class-step",
-        "core/services/machines"
+        "core/services/machines",
+        "core/voice-pool"
       ],
       "was": [
         "cf.param.fn.t2",
@@ -12853,7 +12855,8 @@
       "sig": "u32 ()",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/voice-pool"
       ],
       "was": [
         "cf.project.fn.get",
@@ -21181,7 +21184,8 @@
       "sig": "u8 *()",
       "subsystem": "window",
       "users": [
-        "core/ui"
+        "core/ui",
+        "core/voice-pool"
       ],
       "was": []
     },

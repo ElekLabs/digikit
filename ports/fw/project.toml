@@ -47,7 +47,7 @@ rule.dt2 = { kind = "cf_func", hash = "ec70a039cd46fc8071a7e84112decfb1", offset
 rule.dn2 = { kind = "cf_func", hash = "e722721313b9899418dac1e1d039205c", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "54deb7456141c1db15b19223126a2f54", offset = 0x0, len = 4, mark = "O" }
 mark = "D"
-users = ["core/runtime"]
+users = ["core/runtime", "core/voice-pool"]
 doc = "The Project singleton getter `Project *f(void)`; its code differs per image. core/runtime reads it for the machine-change watch."
 
 [[fn]]
@@ -202,3 +202,14 @@ devices = ["dt2", "dn2"]
 mark = "V"
 users = ["core/services/project"]
 doc = "Before the rts of the paste: when D0.b is nonzero it records the destination slot D6 as pasted over (a paste that did not reach the card write records nothing). The routine saves D1, A0, A1 and the flags and keeps D0 and D6."
+
+[[fn]]
+name = "cf.project.fn.active_track"
+cpu = "cf"
+codegen = false
+devices = ["dt2"]
+sig = "u32 (u32 project)"
+rule = { kind = "cf_func", hash = "4f2a9dbb802c02c9ae929f44d2fef6ab", ordinal = 0, offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/voice-pool"]
+doc = "The active track's object of the pattern that is on: rec_track(rec_pattern(project), view_track(project + 0x30)) (DT2 1.17 0x40042920); the pointer is returned in d0."
