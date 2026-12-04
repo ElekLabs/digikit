@@ -10,8 +10,17 @@ import { testSourceGlobs } from './test-source.mjs';
 // `runtime/core/src/rs`, `include_str!` of `tests/scenarios`), so it is no root here.
 export const TEST_ROOTS = '{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}';
 
+/** Basename patterns of the files no build reads: Markdown and service surface baselines. `*.x` is a suffix, any other name is exact. */
+const NOT_BUILD_NAMES = ['*.md', 'surface.toml'];
+
 /** Markdown and service surface baselines (surface.toml): no build reads them. */
-export const notBuildFiles = (prefix) => [`!${prefix}/**/*.md`, `!${prefix}/**/surface.toml`];
+export const notBuildFiles = (prefix) => NOT_BUILD_NAMES.map((name) => `!${prefix}/**/${name}`);
+
+/** True when the path names a file that no build reads (the same list as `notBuildFiles`). */
+export const isNotBuildFile = (path) => {
+  const base = path.slice(path.lastIndexOf('/') + 1);
+  return NOT_BUILD_NAMES.some((name) => (name.startsWith('*') ? base.endsWith(name.slice(1)) : base === name));
+};
 
 /** Markdown (guides, READMEs, generated register tables), Nx project files (a target edit changes the task's own hash) and service surface baselines (surface.toml). */
 // Nx applies a `{workspaceRoot}` exclusion only to `{workspaceRoot}` globs: the files of a project and of its dependencies (`production`,
