@@ -41,8 +41,8 @@ use crate::{
     devicefolders::{DeviceFolders, DeviceFoldersConfig, device_ok},
     engine::{
         self, Chunk, CpuReset, Engine, EngineError, EngineEvent, EnvPaths, FlashBoot, JobDone,
-        JobKind, JobProgress, Loaded, PairInputs, ReloadState, Ticket, UiStep, Until, frames,
-        installed_runtime_info, load_runtime_report, patch_runtime_info,
+        JobKind, JobProgress, Loaded, PairInputs, ReloadState, RuntimeStatus, Ticket, UiStep,
+        Until, installed_runtime_info, load_runtime_report, patch_runtime_info,
     },
     events::Events,
     firmware::{self, Analysis},
@@ -298,23 +298,19 @@ impl Controller {
             "dev.reload" => self.rpc_dev_reload(&p, &reply),
             "runtime.maps" => self.rpc_runtime_maps(&p).map(Some),
             "guard.set" => self.rpc_guard_set(&p).map(Some),
-            "guard.report" => self
-                .with_runtime(|r| Ok(serde_json::to_value(r.guard_report()).unwrap_or(Value::Null)))
-                .map(Some),
+            "guard.report" => self.engine.guard_report().map(Some).map_err(Into::into),
             "pc.probe.set" => self.rpc_pc_probe_set(&p).map(Some),
-            "pc.probe.report" => self.with_runtime(|r| Ok(r.pc_probe_report())).map(Some),
+            "pc.probe.report" => self.engine.pc_probe_report().map(Some).map_err(Into::into),
             "pc.probe.clear" => self
-                .with_runtime(|r| {
-                    r.clear_pc_probe();
-                    Ok(json!({"cleared": true}))
-                })
-                .map(Some),
+                .engine
+                .clear_pc_probe()
+                .map(|()| Some(json!({"cleared": true})))
+                .map_err(Into::into),
             "guard.clear" => self
-                .with_runtime(|r| {
-                    r.clear_guard_hits();
-                    Ok(json!({"cleared": true}))
-                })
-                .map(Some),
+                .engine
+                .clear_guards()
+                .map(|()| Some(json!({"cleared": true})))
+                .map_err(Into::into),
             "card.overlay" => self.rpc_card_overlay(&p).map(Some),
             "midi.in" | "midi.usb.in" => self.rpc_midi_in(method, &p).map(Some),
             "midi.out" | "midi.usb.out" => self.rpc_midi_out(method, &p).map(Some),
@@ -325,10 +321,12 @@ impl Controller {
             "card.export" => self.rpc_card_export(&p).map(Some),
             "watchdog.config" => self.rpc_watchdog(&p).map(Some),
             "cpu.exceptions" => self.rpc_cpu_exceptions(&p).map(Some),
-            "diagnostics" => self.with_runtime(|r| Ok(r.diagnostics())).map(Some),
+            "diagnostics" => self.engine.diagnostics().map(Some).map_err(Into::into),
             "audio.report" => self
-                .with_runtime(|r| Ok(r.audio_status().unwrap_or(Value::Null)))
-                .map(|audio| Some(json!({ "audio": audio }))),
+                .engine
+                .audio_report()
+                .map(|audio| Some(json!({ "audio": audio })))
+                .map_err(Into::into),
             "state.digest" => self.rpc_state_digest(&p).map(Some),
             "state.save" => self.rpc_state_save(&p).map(Some),
             "checkpoint" => self.rpc_checkpoint(&p, &reply),

@@ -28,20 +28,6 @@ pub(super) fn poll_load(
         .map_or(Value::Null, |l| l.to_json())
 }
 
-/// The few audio fields a status poll wants (never syncs the DSP).
-fn summarize_audio(runtime: &mut Runtime) -> Value {
-    let Some(report) = runtime.audio_status() else {
-        return Value::Null;
-    };
-    json!({
-        "frames": report["frames"], "missing_blocks": report["missing_blocks"],
-        "halted": report["halted"], "sink_connected": report["sink_connected"],
-        "source_audio_seconds": report["source_audio_seconds"],
-        "dsp_tiers": report["dsp_tiers"], "dsp_core": report["dsp_core"],
-        "continuity": report["continuity"],
-    })
-}
-
 impl Controller {
     pub(super) fn rpc_status(&mut self) -> RpcResult {
         let loaded = self.engine.loaded.as_ref().map(|l| {
@@ -84,15 +70,18 @@ impl Controller {
             )
         };
         let scheduled = self.engine.schedule.len();
-        let Some(runtime) = self.engine.runtime.as_mut() else {
+        let Some(RuntimeStatus {
+            status,
+            audio,
+            dsp,
+            frame_revision: frame,
+            dsp_frames,
+        }) = self.engine.runtime_status()
+        else {
             return Ok(json!({"firmware": null, "job": job, "flash_boot": null}));
         };
-        let status = runtime.status();
         let cf = serde_json::to_value(&status).unwrap_or(Value::Null);
-        let audio = summarize_audio(runtime);
         let load = poll_load(&mut self.load_meter, &status, &audio);
-        let dsp = runtime.companion_kind().as_str();
-        let frame = runtime.current_frame().map(|(revision, _)| revision);
         Ok(json!({
             "controller_cpu_ns": elektron_native_boot::thread_cpu_ns(),
             "firmware": loaded, "cf": cf, "audio": audio, "dsp": dsp, "dsp_enabled": self.engine.dsp, "dsp_flag": self.dsp_flag, "job": job,
@@ -101,7 +90,7 @@ impl Controller {
                           "stall_count": self.health.stall_count, "stall_ms": self.health.stall_ms,
                           "underrun_count": self.health.underrun_count,
                           "mainloop_pc": cf["mainloop_pc"]},
-            "dsp_frames": frames(runtime),
+            "dsp_frames": dsp_frames,
             "load": load,
         }))
     }
@@ -112,11 +101,7 @@ impl Controller {
         if let Ok(ms) = p.u64("stall_ms") {
             self.health.stall_ms = ms;
         }
-        let hits = self
-            .engine
-            .runtime
-            .as_mut()
-            .map(|r| r.status().mainloop_hits);
+        let hits = self.engine.mainloop_hits();
         Ok(
             json!({"stall_ms": self.health.stall_ms, "stalled": self.health.stalled(),
                   "stall_count": self.health.stall_count,
@@ -129,61 +114,18 @@ impl Controller {
     /// (docs/findings/46-digikit-debug.md).
     pub(super) fn rpc_cpu_exceptions(&mut self, p: &Params) -> RpcResult {
         if let Some(deliver) = p.opt_bool("deliver")? {
-            self.engine.deliver_exceptions = deliver;
-            if let Some(r) = self.engine.runtime.as_mut() {
-                r.set_deliver_exceptions(deliver);
-            }
+            self.engine.set_deliver_exceptions(deliver);
         }
         Ok(json!({"deliver": self.engine.deliver_exceptions}))
     }
 
-    /// `runtime.maps {modules_dir?}`: what a host needs to name addresses of the image that runs now: `{image_sha256, matches, ship, symbols}`.
-    /// `ship` is the ship map (docs/ADDRMAP.md) as JSON text; `symbols` maps `DKRT_STATE`, `DKRT_HOST_DIR` and `dyndsp_info` to their byte
-    /// addresses, the memory the host reads (`mem.cf.peek`) for the load table. The map is made from the running image's patch record, so
-    /// after a `dev.reload` swap the next call answers for the new image. `matches` is false when the image on disk gives other bytes than
-    /// the running ones (a hot DSP injection, or an object changed since): the names may be wrong. An image with no patch record is an error.
+    /// `runtime.maps {modules_dir?}`: what a host needs to name addresses of the image that runs now (see `Engine::runtime_maps`):
+    /// `{image_sha256, matches, ship, symbols}`. `ship` is the ship map (docs/ADDRMAP.md) as JSON text; `symbols` maps `DKRT_STATE`,
+    /// `DKRT_HOST_DIR` and `dyndsp_info` to their byte addresses, the memory the host reads (`mem.cf.peek`) for the load table. After a
+    /// `dev.reload` swap the next call answers for the new image. `matches` is false when the image on disk gives other bytes than the
+    /// running ones (a hot DSP injection, or an object changed since): the names may be wrong. An image with no patch record is an error.
     pub(super) fn rpc_runtime_maps(&mut self, p: &Params) -> RpcResult {
-        let rejected =
-            |m: String| RpcError::new(code::FIRMWARE_REJECTED, format!("runtime.maps: {m}"));
-        let loaded = self
-            .engine
-            .loaded
-            .as_ref()
-            .ok_or_else(RpcError::no_firmware)?;
-        let sha = firmware::sha256_hex(&loaded.current);
-        if let Some((s, v)) = &self.engine.maps_cache
-            && *s == sha
-        {
-            return Ok(v.clone());
-        }
-        let record = patchkit::verify::patch_record(&loaded.current)
-            .map_err(|e| rejected(e.to_string()))?
-            .ok_or_else(|| rejected("the running image has no patch record (load a patched image or `runtime: true`)".into()))?;
-        let root = runtime_patch::find_root(
-            p.opt_str("modules_dir")?
-                .map(Path::new)
-                .or(self.engine.paths().repo_root.as_deref()),
-        )
-        .map_err(&rejected)?;
-        let stock = loaded
-            .base
-            .clone()
-            .filter(|b| firmware::sha256_hex(b) == record.base_sha256)
-            .or_else(|| runtime_patch::find_stock(&root, &record.base_sha256))
-            .ok_or_else(|| {
-                rejected(format!(
-                    "the stock image {} is not in firmware/",
-                    record.base_sha256
-                ))
-            })?;
-        let maps = runtime_patch::image_maps(&root, &stock, &loaded.current).map_err(&rejected)?;
-        let value = json!({
-            "image_sha256": sha,
-            "matches": maps.matches,
-            "ship": maps.ship,
-            "symbols": maps.symbols,
-        });
-        self.engine.maps_cache = Some((sha, value.clone()));
-        Ok(value)
+        let modules_dir = p.opt_str("modules_dir")?.map(Path::new);
+        Ok(self.engine.runtime_maps(modules_dir)?)
     }
 }

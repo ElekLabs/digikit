@@ -67,14 +67,7 @@ impl Controller {
     /// (interpreted, idle skipped, RAM clear skipped), so runs that reach the same guest state by different paths have the same digest.
     pub(super) fn rpc_state_digest(&mut self, p: &Params) -> RpcResult {
         let arch = p.opt_bool("arch")?.unwrap_or(false);
-        self.with_runtime(|r| {
-            if arch {
-                r.state_digest_arch()
-            } else {
-                r.state_digest()
-            }
-            .map(|digest| json!({"digest": digest}))
-            .map_err(|e| RpcError::new(code::GUEST_FAULT, e))
-        })
+        let digest = self.engine.state_digest(arch)?;
+        Ok(json!({"digest": digest}))
     }
 }

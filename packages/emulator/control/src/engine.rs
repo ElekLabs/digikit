@@ -21,6 +21,7 @@ use crate::firmware::{self, Analysis};
 
 mod advance;
 mod checkpoint_job;
+mod dsp;
 mod env;
 mod error;
 mod event;
@@ -33,13 +34,16 @@ mod job;
 mod jobs;
 mod loaded;
 mod memory;
+mod midi_usb;
 mod mode;
 mod pacing;
+mod probes;
 mod reload_state;
 mod runtime_figures;
 mod runtime_report;
 mod scenario_run;
 mod schedule;
+mod status;
 
 pub(crate) use advance::{Chunk, Stepped, UiStep};
 pub(crate) use checkpoint_job::{CheckpointJob, Quiet};
@@ -58,6 +62,7 @@ pub(crate) use runtime_figures::{dsp_halted, frames, sink_underruns};
 pub(crate) use runtime_report::{installed_runtime_info, load_runtime_report, patch_runtime_info};
 pub(crate) use scenario_run::ScenarioRun;
 pub(crate) use schedule::Scheduled;
+pub(crate) use status::RuntimeStatus;
 
 /// The guest: one runtime at a time, and what belongs to the session that installed it.
 ///
