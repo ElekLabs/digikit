@@ -169,9 +169,18 @@ export declare type GetReply = Message<"project_manager.GetReply"> & {
   counter: number;
 
   /**
+   * The first page of the project's module list (8 at most); GetModules gives the rest.
+   *
    * @generated from field: repeated project_manager.Module modules = 7;
    */
   modules: Module[];
+
+  /**
+   * All the modules of the project's list.
+   *
+   * @generated from field: uint32 module_total = 8;
+   */
+  moduleTotal: number;
 };
 
 /**
@@ -179,6 +188,53 @@ export declare type GetReply = Message<"project_manager.GetReply"> & {
  * Use `create(GetReplySchema)` to create a new message.
  */
 export declare const GetReplySchema: GenMessage<GetReply>;
+
+/**
+ * @generated from message project_manager.GetModulesRequest
+ */
+export declare type GetModulesRequest = Message<"project_manager.GetModulesRequest"> & {
+  /**
+   * @generated from field: uint32 slot = 1;
+   */
+  slot: number;
+
+  /**
+   * @generated from field: uint32 start = 2;
+   */
+  start: number;
+};
+
+/**
+ * Describes the message project_manager.GetModulesRequest.
+ * Use `create(GetModulesRequestSchema)` to create a new message.
+ */
+export declare const GetModulesRequestSchema: GenMessage<GetModulesRequest>;
+
+/**
+ * @generated from message project_manager.GetModulesReply
+ */
+export declare type GetModulesReply = Message<"project_manager.GetModulesReply"> & {
+  /**
+   * @generated from field: bool loading = 1;
+   */
+  loading: boolean;
+
+  /**
+   * @generated from field: bool found = 2;
+   */
+  found: boolean;
+
+  /**
+   * @generated from field: repeated project_manager.Module modules = 3;
+   */
+  modules: Module[];
+};
+
+/**
+ * Describes the message project_manager.GetModulesReply.
+ * Use `create(GetModulesReplySchema)` to create a new message.
+ */
+export declare const GetModulesReplySchema: GenMessage<GetModulesReply>;
 
 /**
  * @generated from message project_manager.GetSettingsRequest
@@ -385,6 +441,17 @@ export declare const ProjectManager: GenService<{
     methodKind: "unary";
     input: typeof ReadFileRequestSchema;
     output: typeof ReadFileReplySchema;
+  },
+  /**
+   * The modules of one project from start, 4 at most per reply: Get holds the first page of the list (8 at most) and module_total, this gives the rest (ask with start = the number of
+   * modules already shown, until their number is module_total). loading is true while the device reads the project's file: ask again. found is false when the project has no file.
+   *
+   * @generated from rpc project_manager.ProjectManager.GetModules
+   */
+  getModules: {
+    methodKind: "unary";
+    input: typeof GetModulesRequestSchema;
+    output: typeof GetModulesReplySchema;
   },
 }>;
 

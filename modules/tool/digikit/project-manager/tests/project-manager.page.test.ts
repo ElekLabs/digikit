@@ -245,6 +245,28 @@ describe('the Project Manager page', () => {
       view.dispose();
     });
 
+    it('shows a module list longer than the first page: More modules asks from the number shown and drops at the total', async () => {
+      const first = Array.from({ length: 8 }, (_, i) => ({ id: `a/m${i}`, hash: i, settings: 0, loaded: false }));
+      const rest = Array.from({ length: 6 }, (_, i) => ({ id: `a/m${i + 8}`, hash: i + 8, settings: 0, loaded: false }));
+      const asked: number[] = [];
+      const getModules = vi.fn(({ start }: { start: number }) => {
+        asked.push(start);
+        return { found: true, modules: rest.slice(start - 8, start - 4) };
+      });
+      const view = open({ ...projectList, get: () => ({ ...summary, modules: first, moduleTotal: 14 }), getModules });
+      await selectLive(view);
+      expect(moduleRow(view, 'a/m7')).toBeTruthy();
+      expect(moduleRow(view, 'a/m8')).toBeUndefined();
+      const more = () => [...view.host.querySelectorAll('button.pm-more')].find((b) => b.textContent === 'More modules') as HTMLElement | undefined;
+      more()?.click();
+      await vi.waitFor(() => expect(moduleRow(view, 'a/m11')).toBeTruthy());
+      more()?.click();
+      await vi.waitFor(() => expect(moduleRow(view, 'a/m13')).toBeTruthy());
+      expect(asked).toEqual([8, 12]);
+      expect(more()).toBeUndefined();
+      view.dispose();
+    });
+
     it('pages with More, asking for the cursor the reply names, and drops More at the end', async () => {
       const asked: number[] = [];
       const view = open({

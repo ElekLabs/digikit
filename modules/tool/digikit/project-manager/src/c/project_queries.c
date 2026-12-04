@@ -1,4 +1,4 @@
-/* The handlers of the queries in workbench/project_manager.proto: they call the project service (dk_project_list, dk_project_get, dk_project_settings, dk_project_read) and map the results
+/* The handlers of the queries in workbench/project_manager.proto: they call the project service (dk_project_list, dk_project_get, dk_project_modules, dk_project_settings, dk_project_read) and map the results
  * with project_query. Both run in the UI task. */
 #include <dk/core/module.h>
 #include <dk/platform/project.h>
@@ -9,6 +9,7 @@
 #define PAGE_SIZE 16
 #define READ_PAGE 768   /* the `max_len` of ReadFileReply.data */
 #define SETTINGS_PAGE 4 /* the `max_count` of GetSettingsReply.entries */
+#define MODULES_PAGE 4  /* the `max_count` of GetModulesReply.modules */
 
 int32_t project_manager_list(dk_module_ctx *ctx, const project_manager_ListRequest *request,
                              project_manager_ListReply *reply)
@@ -48,6 +49,33 @@ int32_t project_manager_get(dk_module_ctx *ctx, const project_manager_GetRequest
                                                                    : DK_PROJECT_MODULES_MAX;
     for (uint32_t i = 0; i < count; i++) {
         const dk_project_module *m = &summary.modules[i];
+        project_manager_Module *out = &reply->modules[i];
+        out->id_len =
+            project_query_text(out->id, sizeof out->id, m->id,
+                               m->id_len < DK_PROJECT_ID_MAX ? m->id_len : DK_PROJECT_ID_MAX);
+        out->hash = m->hash;
+        out->settings = m->settings;
+        out->loaded = m->state == DK_PROJECT_MODULE_LOADED;
+    }
+    reply->modules_count = count;
+    reply->module_total = summary.module_total;
+    return 0;
+}
+
+int32_t project_manager_get_modules(dk_module_ctx *ctx,
+                                    const project_manager_GetModulesRequest *request,
+                                    project_manager_GetModulesReply *reply)
+{
+    (void)ctx;
+    dk_project_module modules[MODULES_PAGE];
+    int32_t r = dk_project_modules(request->slot, request->start, modules, MODULES_PAGE);
+    uint8_t changed = 0; /* no write counter to compare: the page follows the Get */
+    int32_t outcome = project_query_settings_outcome(r, &reply->loading, &changed, &reply->found);
+    if (outcome != 0 || !reply->found)
+        return outcome;
+    uint32_t count = (uint32_t)r < MODULES_PAGE ? (uint32_t)r : MODULES_PAGE;
+    for (uint32_t i = 0; i < count; i++) {
+        const dk_project_module *m = &modules[i];
         project_manager_Module *out = &reply->modules[i];
         out->id_len =
             project_query_text(out->id, sizeof out->id, m->id,
