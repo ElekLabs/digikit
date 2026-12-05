@@ -89,7 +89,7 @@
         "files": [
           "system-package-restart.device.test.ts"
         ],
-        "dsp": "sharc",
+        "dsp": "zero",
         "modules": [],
         "plusdrive": true,
         "firmwareOnly": "the firmware's own restart after a system package install: the card boots again with the package in its store and the runtime reports module support (a restored boot from before the install would not)"

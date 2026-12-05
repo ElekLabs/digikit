@@ -12,7 +12,7 @@ import { intro, lastFrame, SAFE_COUNTER, SAFE_KEY, spec, valid } from './bootscr
 
 cardRigs(
   'boot screen with REC held',
-  { dsp: 'sharc',
+  {
     relaxFs: true,
     roots: rootsOf('ib'), // the image with the intro adapter: the safe-mode frame replaces its black intro
     symbols: CARD_SYMBOLS,
@@ -40,7 +40,6 @@ cardRigs(
 cardRigs(
   'boot screen with REC held, plain runtime',
   {
-    dsp: 'sharc',
     relaxFs: true,
     roots: RT,
     symbols: CARD_SYMBOLS,

@@ -67,7 +67,7 @@
         "devices": [
           "dt2"
         ],
-        "dsp": "sharc",
+        "dsp": "zero",
         "modules": [
           "digikit/debug",
           "test/dyn-crash"
