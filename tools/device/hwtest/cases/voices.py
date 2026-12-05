@@ -5,7 +5,7 @@ sample machine with a pitched sample) on channel 2. Pitches are measured against
 - Nina: track 1 at VOICES 16 holds 16 notes, a note on track 2 takes a voice (it sounds) without a click; every note off ends in silence;
 - PARA TIME at VOICES 16: 32 held notes on the stock machine and on XFADE, at least PARA_PRESENT_MIN at their pitches, no clipping;
 - velocity: a second (paired) note at velocity 40 against one at 127 plays at about 0.042 of it;
-- ANALOG: repeated notes at ANALOG 0 are equal in pitch (stock); at 127 they differ by a few cents; back at 0 equal again.
+- ANALOG: repeated notes at ANALOG 0 are equal in pitch (stock); at 127 they differ by about 29 cents (6 voices), at 36 by about 8; back at 0 equal again.
 """
 
 from __future__ import annotations
@@ -24,7 +24,9 @@ PARA_PRESENT_MIN = 30  # of 32
 CLIP = 0.99
 VEL_RATIO = (0.015, 0.12)  # 10^((40 - 127) / 63) = 0.042
 STOCK_SPREAD_MAX_CENTS = 0.5
-ANALOG_SPREAD_MIN_CENTS = 1.5
+# 6 RR voices: the profiles spread 8.2 cents at ANALOG 36 (127 before the 3.5x scale), 28.7 at 127 (each plus the drift)
+ANALOG_SPREAD_MIN_CENTS = 20.0
+ANALOG36_SPREAD_CENTS = (5.0, 12.0)
 
 
 def base_pitch(ctx: Any, ch: int) -> float:
@@ -177,9 +179,12 @@ def run(ctx: Any) -> None:
     a0 = spread(ctx, "analog0", f2)
     dk.set_analog(2, 127)
     a127 = spread(ctx, "analog127", f2)
+    dk.set_analog(2, 36)
+    a36 = spread(ctx, "analog36", f2)
     dk.set_analog(2, 0)
     back = spread(ctx, "analog0-again", f2)
     m["analog_spread_cents"] = [round(a0, 2), round(a127, 2), round(back, 2)]
+    m["analog36_spread_cents"] = round(a36, 2)
     chk(
         a0 <= STOCK_SPREAD_MAX_CENTS,
         f"ANALOG 0: repeated notes differ by {a0:.2f} cents (stock: equal)",
@@ -187,6 +192,10 @@ def run(ctx: Any) -> None:
     chk(
         a127 >= ANALOG_SPREAD_MIN_CENTS,
         f"ANALOG 127: repeated notes differ by only {a127:.2f} cents",
+    )
+    chk(
+        ANALOG36_SPREAD_CENTS[0] <= a36 <= ANALOG36_SPREAD_CENTS[1],
+        f"ANALOG 36: repeated notes differ by {a36:.2f} cents (127 before the scale: about 8)",
     )
     chk(
         back <= STOCK_SPREAD_MAX_CENTS,

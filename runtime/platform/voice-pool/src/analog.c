@@ -2,9 +2,10 @@
    Each track has x virtual voices (4, 5, 6 or 8; default 6), each with a fixed, curated set of component offsets: most near nominal, one or two
    further off, as in VCM's Memorymoog model. A note takes the next virtual voice (round robin, wrapping at x) or the lowest one its track does not
    hold (BACKTRACK, Jupiter-8 style). RANDOM ignores x: each note draws fresh offsets, every one uniform within the span the profiles below cover.
-   ANALOG (0..127 per track) scales every offset linearly; 0 is the stock frame. Offsets: pitch (at most about
-   10 cents) and a pitch error that grows across the keyboard, filter cutoff, filter envelope amount and its attack, decay and release, the amp
-   envelope, the level and the drive; plus a slow drift of the pitch, under 1 cent in all at 127 (VCM's measured VCO jitter). The pitch goes to
+   ANALOG (0..127 per track) scales every offset linearly, the profiles below at 36 and 3.5 times them at 127 (a clearly detuned old
+   polysynth); 0 is the stock frame. Offsets at 127: pitch (at most about 35 cents) and a pitch error that grows across the keyboard, filter
+   cutoff, filter envelope amount and its attack, decay and release, the amp envelope, the level and the drive (each at most about 14 knob
+   steps); plus a slow drift of the pitch, about 3 cents in all at 127 (under 1 at 36, VCM's measured VCO jitter). The pitch goes to
    the DSP as a fine offset (src/dsp/para.s scales the voice's step), the rest are added to the slot's sound block words. */
 #include <stdint.h>
 
@@ -19,7 +20,7 @@ static uint8_t g_rr[16];
 static uint32_t g_seed[16][32];
 static uint32_t g_rng; /* zero at the boot, as the module's other state */
 
-/* The profiles of the eight virtual voices at ANALOG 127, in 1/256 knob steps (the words are knob << 8), the pitch in 1/100 cent. Voice 0 is
+/* The profiles of the eight virtual voices at ANALOG 36 (scaled(), 3.5 times at 127), in 1/256 knob steps (the words are knob << 8), the pitch in 1/100 cent. Voice 0 is
    nominal; 5 and 7 are the outliers. */
 typedef struct {
     int16_t cents;    /* pitch */
@@ -67,6 +68,12 @@ static uint32_t xorshift(uint32_t x)
 /* RANDOM's spans: each parameter's lowest and highest offset in PROFILES. */
 static const int16_t LO[8] = {-1000, -360, -1075, -384, -486, -563, -461, 0};
 static const int16_t HI[8] = {590, 280, 742, 717, 666, 410, 128, 1024};
+
+/* An offset `x` of the profiles at ANALOG `a`: x at 36 (127 x 2/7), 3.5 x at 127. */
+static int32_t scaled(int32_t x, int32_t a)
+{
+    return x * a * 7 / 254;
+}
 
 static const profile *prof(uint32_t t, uint32_t vv, profile *tmp)
 {
@@ -128,14 +135,14 @@ int32_t vp_analog_cents(uint32_t t, uint32_t vv, uint32_t pn, uint32_t now)
     profile tmp;
     const profile *p = prof(t, vv, &tmp);
     int32_t c = p->cents + (p->keytrack * ((int32_t)pn - 60)) / 60;
-    /* drift: two slow sines per virtual voice (about 0.07 and 0.2 Hz at 1500 blocks a second), 25 + 20 hundredths of a cent at 127: under 1 cent
-       from the lowest to the highest */
+    /* drift: two slow sines per virtual voice (about 0.07 and 0.2 Hz at 1500 blocks a second), 25 + 20 hundredths of a cent before scaled():
+       under 1 cent from the lowest to the highest at 36, about 3 at 127 */
     uint32_t k = t * 8u + vv;
     uint32_t r1 = 200000u + 37000u * (k % 7u), r2 = 520000u + 61000u * (k % 5u);
     int32_t d =
         (25 * slow_sin(now * r1 + k * 0x9e3779b9u) + 20 * slow_sin(now * r2 + k * 0x7f4a7c15u)) >>
         14;
-    return ((c + d) * (int32_t)a) / 127;
+    return scaled(c + d, (int32_t)a);
 }
 
 static void add(volatile uint8_t *snd, uint32_t off, int32_t d)
@@ -155,14 +162,14 @@ void vp_analog_sound(uint32_t t, uint32_t vv, volatile uint8_t *snd)
         return;
     profile tmp;
     const profile *p = prof(t, vv, &tmp);
-    add(snd, 0x22, p->cutoff * a / 127); /* FREQ */
-    add(snd, 0x26, p->env * a / 127);    /* ENV depth */
-    add(snd, 0x2a, p->fenv * a / 127);   /* FLTR ATK */
-    add(snd, 0x2c, p->fenv * a / 127);   /* FLTR DEC */
-    add(snd, 0x30, p->fenv * a / 127);   /* FLTR REL */
-    add(snd, 0x3e, p->aenv * a / 127);   /* AMP ATK */
-    add(snd, 0x42, p->aenv * a / 127);   /* AMP DEC */
-    add(snd, 0x46, p->aenv * a / 127);   /* AMP REL */
-    add(snd, 0x50, p->level * a / 127);  /* VOL */
-    add(snd, 0x5c, p->drive * a / 127);  /* OVERDRIVE */
+    add(snd, 0x22, scaled(p->cutoff, a)); /* FREQ */
+    add(snd, 0x26, scaled(p->env, a));    /* ENV depth */
+    add(snd, 0x2a, scaled(p->fenv, a));   /* FLTR ATK */
+    add(snd, 0x2c, scaled(p->fenv, a));   /* FLTR DEC */
+    add(snd, 0x30, scaled(p->fenv, a));   /* FLTR REL */
+    add(snd, 0x3e, scaled(p->aenv, a));   /* AMP ATK */
+    add(snd, 0x42, scaled(p->aenv, a));   /* AMP DEC */
+    add(snd, 0x46, scaled(p->aenv, a));   /* AMP REL */
+    add(snd, 0x50, scaled(p->level, a));  /* VOL */
+    add(snd, 0x5c, scaled(p->drive, a));  /* OVERDRIVE */
 }

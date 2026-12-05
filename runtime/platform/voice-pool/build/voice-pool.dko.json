@@ -1483,7 +1483,7 @@
    "addend": 0,
    "offset": 182,
    "section": ".text.prof",
-   "symbol": ".sec..rodata.CSWTCH.10",
+   "symbol": ".sec..rodata.CSWTCH.11",
    "type": "cf.32"
   },
   {
@@ -1572,21 +1572,21 @@
   },
   {
    "addend": 0,
-   "offset": 50,
+   "offset": 54,
    "section": ".text.vp_analog_sound",
    "symbol": ".sec..text.prof",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 56,
+   "offset": 60,
    "section": ".text.vp_analog_sound",
    "symbol": ".sec..text.add",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 310,
+   "offset": 374,
    "section": ".text.vp_analog_sound",
    "symbol": ".sec..text.add",
    "type": "cf.32"
@@ -3436,23 +3436,23 @@
   },
   {
    "align": 2,
-   "hex": "4e56ffe041f90000000048d7001c242e0008123028001d41ffef670000fc486efff076072f2e000c2f02e78a4eb900000000282e00142240d4ae000c22024c4310002602223c9e3779b9c0fc90884c021800068000030d404c0408007805d0817211e2a84c443001283c7f4a7c150680ffffc0004c042800262e0014c2fcee4806810007ef404c031800d2827411e4a924000681ffffc0004a806c024482307c4000780c91c2260874e74c0308002041e8a04c0208004a816c06260144832043243c00004000780c94884c02180074ec760e4fef000ce8a1783c4c021800747fd081e6a0736900022040202e00100680ffffffc44c0018004c4418017151d08173aeffefd0884c0108004c4208004cee001cffe04e5e4e75428060f2",
+   "hex": "4e56ffe041f90000000048d7001c242e0008123028001d41ffef67000106486efff076072f2e000c2f02e78a4eb900000000282e00142240d4ae000c22024c4310002602223c9e3779b9c0fc90884c021800068000030d404c0408007805d0817211e2a84c443001283c7f4a7c150680ffffc0004c042800262e0014c2fcee4806810007ef404c031800d2827411e4a924000681ffffc0004a806c024482307c4000780c91c2260874e74c0308002041e8a04c0208004a816c06260144832043243c00004000780c94884c02180074ec760e4fef000ce8a1783c4c021800243c000000fed081e6a0736900022040202e00100680ffffffc44c0018004c4418017151d28071aeffefd2884c0018002001e78890814c4208004cee001cffe04e5e4e75428060f2",
    "kind": "text",
    "name": ".text.vp_analog_cents",
-   "size": 284
+   "size": 294
   },
   {
    "align": 2,
-   "hex": "4e56ffdc202e000848d70c0c41f900000000222e000c2d6e0010ffec75b008004a8267000116486efff0767f2f012f004eb90000000047f90000000024403002c1ea00044c4308002f00487800222f2effec4e933002c1ea00064c4308002f00487800262f2effec4e934fef00243002c1ea00084c4308002f004878002a2f2effec4e933002c1ea00084c4308002f004878002c2f2effec4e933002c1ea00084c4308002f00487800302f2effec4e934fef00243002c1ea000a4c4308002f004878003e2f2effec4e933002c1ea000a4c4308002f00487800422f2effec4e933002c1ea000a4c4308002f00487800462f2effec4e934fef00243002c1ea000c4c4308002f00487800502f2effec4e934fef000cc5ea000e2d6effec00084c432802705c2d4200104cee0c0cffdc2d40000c4e5e4ef9000000004cee0c0cffdc4e5e4e75",
+   "hex": "4e56ffdc202e000848d70c0c41f900000000222e000c2d6e0010ffec75b008004a8267000156486efff0263c000000fe2f012f004eb90000000047f90000000032022440c3ea00042001e78890814c4308002f00487800222f2effec4e933202c3ea00062001e78890814c4308002f00487800262f2effec4e934fef00243202c3ea00082001e78890814c4308002f004878002a2f2effec4e933202c3ea00082001e78890814c4308002f004878002c2f2effec4e933202c3ea00082001e78890814c4308002f00487800302f2effec4e934fef00243202c3ea000a2001e78890814c4308002f004878003e2f2effec4e933202c3ea000a2001e78890814c4308002f00487800422f2effec4e933202c3ea000a2001e78890814c4308002f00487800462f2effec4e934fef00243202c3ea000c2001e78890814c4308002f00487800502f2effec4e934fef000cc5ea000e2d6effec00082002e78890824c4308004cee0c0cffdc2d400010705c2d40000c4e5e4ef9000000004cee0c0cffdc4e5e4e75",
    "kind": "text",
    "name": ".text.vp_analog_sound",
-   "size": 324
+   "size": 388
   },
   {
    "align": 1,
    "hex": "0001020203",
    "kind": "data",
-   "name": ".rodata.CSWTCH.10",
+   "name": ".rodata.CSWTCH.11",
    "size": 5
   },
   {
@@ -3904,7 +3904,7 @@
    "size": 4
   }
  ],
- "source_sha256": "03dbb5565c2e9152e08b552e76b16706e7885f600a0a9a4d1e9b3687492d950f",
+ "source_sha256": "8dd20691387df3770c0e39e60792cef9f208e01ed76246776b027b92e0974b62",
  "symbols": [
   {
    "global": false,
@@ -4238,8 +4238,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.CSWTCH.10",
-   "section": ".rodata.CSWTCH.10",
+   "name": ".sec..rodata.CSWTCH.11",
+   "section": ".rodata.CSWTCH.11",
    "value": 0
   },
   {
@@ -4502,8 +4502,8 @@
   },
   {
    "global": false,
-   "name": "CSWTCH.10",
-   "section": ".rodata.CSWTCH.10",
+   "name": "CSWTCH.11",
+   "section": ".rodata.CSWTCH.11",
    "value": 0
   },
   {
@@ -5525,8 +5525,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "5162",
-  "isa_check": "8afbca027bd1f005be722d69faf49fd0c1446a715a355ead710e5e00d13dae99",
+  "instructions_redecoded": "5195",
+  "isa_check": "8967b3f6721fe35789d0b3bcb5ad1e59100b95841329c6ecc5e9846244e4592e",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

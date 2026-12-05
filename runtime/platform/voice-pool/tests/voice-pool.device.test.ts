@@ -577,8 +577,9 @@ test(
   1_200_000,
 );
 
-// ANALOG's design profiles (src/analog.c) at 127, as the frame must carry them: FLTR FREQ, ENV, AMP VOL and OVERDRIVE in 1/256 knob steps, the pitch
-// in 1/100 cent; the virtual voice sets of 4, 5, 6 and 8 voices.
+// ANALOG's design profiles (src/analog.c) at 36: FLTR FREQ, ENV, AMP VOL and OVERDRIVE in 1/256 knob steps, the pitch in 1/100 cent; the virtual
+// voice sets of 4, 5, 6 and 8 voices. ANALOG a scales them by a * 7 / 254 (3.5 times at 127), truncated as the C division; the drift (45 before
+// the scale) the same way.
 const PROFILE = {
   cents: [0, 160, -230, 80, -110, 590, -340, -1000],
   cutoff: [0, 307, -230, 102, -410, 742, -154, -1075],
@@ -587,6 +588,8 @@ const PROFILE = {
   drive: [0, 154, 358, 77, 256, 589, 26, 1024],
 };
 const SET6 = [0, 1, 2, 3, 4, 5];
+const scaled = (x: number, a: number) => Math.trunc((x * a * 7) / 254);
+const DRIFT127 = scaled(45, 127) + 1;
 async function ctl(rt: Rt, sym: string, track: number, v: number) {
   await rt.session.client.call('mem.cf.write', { addr: planSymbol(kit.plan, sym) + track, hex: v.toString(16).padStart(2, '0') });
 }
@@ -647,15 +650,20 @@ test(
       seen.map((x) => x.vv),
       'round robin over 6 virtual voices (the counter runs from the first note of the boot)',
     ).toEqual(seen.map((_, i) => (v0 + i) % 6));
-    const clamp = (v: number) => Math.max(0, Math.min(0x7f00, v));
+    // src/analog.c add(): never below 0, never onto the top step 127 from below
+    const offset = (b: number, d: number) => Math.max(0, Math.min(b >= 0x7f00 ? 0x7f00 : 0x7eff, b + d));
     for (const x of seen) {
       const p = SET6[x.vv]!;
-      expect(x.freq, `voice ${x.vv}: cutoff`).toBe(clamp(base.freq + PROFILE.cutoff[p]!));
-      expect(x.env, `voice ${x.vv}: env amount`).toBe(clamp(base.env + PROFILE.env[p]!));
-      expect(x.vol, `voice ${x.vv}: level`).toBe(clamp(base.vol + PROFILE.level[p]!));
-      expect(x.drive, `voice ${x.vv}: drive`).toBe(clamp(base.drive + PROFILE.drive[p]!));
-      expect(Math.abs(x.fine - PROFILE.cents[p]!), `voice ${x.vv}: pitch within the drift`).toBeLessThanOrEqual(45);
+      expect(x.freq, `voice ${x.vv}: cutoff`).toBe(offset(base.freq, scaled(PROFILE.cutoff[p]!, 127)));
+      expect(x.env, `voice ${x.vv}: env amount`).toBe(offset(base.env, scaled(PROFILE.env[p]!, 127)));
+      expect(x.vol, `voice ${x.vv}: level`).toBe(offset(base.vol, scaled(PROFILE.level[p]!, 127)));
+      expect(x.drive, `voice ${x.vv}: drive`).toBe(offset(base.drive, scaled(PROFILE.drive[p]!, 127)));
+      expect(Math.abs(x.fine - scaled(PROFILE.cents[p]!, 127)), `voice ${x.vv}: pitch within the drift`).toBeLessThanOrEqual(DRIFT127);
     }
+    // the spread of the six voices' pitch: 3.5 times the profiles' (8.2 cents at 36, 28.7 at 127)
+    const spread127 = Math.max(...seen.map((x) => x.fine)) - Math.min(...seen.map((x) => x.fine));
+    report.spread127 = spread127;
+    expect(spread127, 'ANALOG 127: the pitch spread of 6 voices (1/100 cent)').toBeGreaterThanOrEqual(scaled(820, 127) - 2 * DRIFT127);
     for (let i = 0; i < 6; i++) expect(seen[i + 6]!.freq, 'the same offsets on the next round').toBe(seen[i]!.freq);
     // the DSP plays the fine pitch: voice 5's step against the stock step
     const s5 = report.step5 as { step: number; fine: number };
@@ -663,7 +671,26 @@ test(
     report.cents5 = cents5;
     expect(Math.abs(cents5 - s5.fine / 100), 'the voice plays its fine pitch (cents)').toBeLessThan(0.05);
 
-    // 2. The drift: one held note, its fine pitch sampled for 2 s moves slowly by less than 1 cent.
+    // 1b. ANALOG 36: today's 127 before the scale, the profiles themselves (within the drift and the truncation).
+    await ctl(rt, 'vp_analog', 0, 36);
+    const at36: { vv: number; fine: number; drive: number }[] = [];
+    for (let i = 0; i < 6; i++) {
+      await settle(60);
+      at36.push({ vv: await vvOf(rt, 0), fine: await fine(rt, 0), drive: await sound(rt, 0, 0x5c) });
+      await sendNoteOff(rt, 1, 60);
+      await rt.ui.wait({ ms: 30, why: 'off' });
+    }
+    const spread36 = Math.max(...at36.map((x) => x.fine)) - Math.min(...at36.map((x) => x.fine));
+    report.at36 = { at36, spread36 };
+    for (const x of at36) {
+      const p = SET6[x.vv]!;
+      expect(Math.abs(x.fine - PROFILE.cents[p]!), `ANALOG 36, voice ${x.vv}: about the profile's pitch`).toBeLessThanOrEqual(45 + 15);
+      expect(Math.abs(x.drive - offset(base.drive, PROFILE.drive[p]!)), `ANALOG 36, voice ${x.vv}: about the profile's drive`).toBeLessThanOrEqual(8);
+    }
+    expect(Math.abs(spread36 - 820), 'ANALOG 36: the spread of the six profiles (8.2 cents, as 127 before)').toBeLessThanOrEqual(2 * 45 + 10);
+    await ctl(rt, 'vp_analog', 0, 127);
+
+    // 2. The drift: one held note, its fine pitch sampled for 2 s moves slowly, by at most about 3 cents in all.
     await settle(60);
     const drift: number[] = [];
     for (let i = 0; i < 20; i++) {
@@ -675,8 +702,8 @@ test(
     const jump = Math.max(...drift.slice(1).map((v, i) => Math.abs(v - drift[i]!)));
     report.drift = { drift, range, jump };
     expect(range, 'the drift moves').toBeGreaterThan(0);
-    expect(range, 'by less than 1 cent').toBeLessThan(100);
-    expect(jump, 'slowly').toBeLessThan(20);
+    expect(range, 'by at most about 3 cents').toBeLessThanOrEqual(2 * DRIFT127);
+    expect(jump, 'slowly').toBeLessThan(70);
 
     // 3. BACKTRACK with VOICES 4: three held notes on virtual voices 0, 1, 2; the second let go; the next note takes 1 (the lowest free).
     await setVoices(rt, 0, 4);
@@ -712,7 +739,7 @@ test(
     expect(pl.how, 'the third note pairs').toBe(3);
     expect(g3 & 1, 'the second note is on').toBe(1);
     expect(fine2, 'the second note has its own pitch offset').not.toBe(fine1);
-    expect(freqK, "the voice's filter carries the host voice's cutoff").toBe(clamp(base.freq + PROFILE.cutoff[SET6[hostVv]!]!));
+    expect(freqK, "the voice's filter carries the host voice's cutoff").toBe(offset(base.freq, scaled(PROFILE.cutoff[SET6[hostVv]!]!, 127)));
     await notes(rt, 1, [60, 72, 61], false);
     await rt.ui.wait({ ms: 200, why: 'the releases' });
 
@@ -731,16 +758,16 @@ test(
     report.random = drawn;
     console.log(`VPRANDOM ${JSON.stringify(drawn)}`);
     const within = (v: number, b: number, span: number[], what: string) => {
-      expect(v, `RANDOM: ${what} not under the span`).toBeGreaterThanOrEqual(clamp(b + Math.min(...span)));
-      expect(v, `RANDOM: ${what} not over the span`).toBeLessThanOrEqual(clamp(b + Math.max(...span)));
+      expect(v, `RANDOM: ${what} not under the span`).toBeGreaterThanOrEqual(offset(b, scaled(Math.min(...span), 127)));
+      expect(v, `RANDOM: ${what} not over the span`).toBeLessThanOrEqual(offset(b, scaled(Math.max(...span), 127)));
     };
     for (const x of drawn) {
       within(x.freq, base.freq, PROFILE.cutoff, 'cutoff');
       within(x.env, base.env, PROFILE.env, 'env amount');
       within(x.vol, base.vol, PROFILE.level, 'level');
       within(x.drive, base.drive, PROFILE.drive, 'drive');
-      expect(x.fine, 'RANDOM: pitch not under the span (and the drift)').toBeGreaterThanOrEqual(Math.min(...PROFILE.cents) - 45);
-      expect(x.fine, 'RANDOM: pitch not over the span (and the drift)').toBeLessThanOrEqual(Math.max(...PROFILE.cents) + 45);
+      expect(x.fine, 'RANDOM: pitch not under the span (and the drift)').toBeGreaterThanOrEqual(scaled(Math.min(...PROFILE.cents), 127) - DRIFT127);
+      expect(x.fine, 'RANDOM: pitch not over the span (and the drift)').toBeLessThanOrEqual(scaled(Math.max(...PROFILE.cents), 127) + DRIFT127);
     }
     expect(new Set(drawn.map((x) => x.drive)).size, 'RANDOM: the drive differs from note to note (the cutoff is clamped at its top)').toBeGreaterThanOrEqual(10);
     expect(new Set(drawn.map((x) => x.fine)).size, 'RANDOM: the pitch differs from note to note').toBeGreaterThanOrEqual(10);
