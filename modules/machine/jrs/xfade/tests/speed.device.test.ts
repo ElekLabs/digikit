@@ -194,8 +194,8 @@ runtimeTests(
     await ui.settle(1000, 'the encoder\'s acceleration of the fast turn runs out');
     await func(true);
     const up = await funcSteps(1, 1);
-    const down = await funcSteps(-1, 4); // 1 bar, 0, 2 bars, 4 (8 needs 0.125x)
-    const back = await funcSteps(1, 3); // 2 bars, 0, 1 bar
+    const down = await funcSteps(-1, 5); // 1 bar, 0, 2 bars, 4, 8 (0.125x: the slow end of the bar lengths, src/speed_sweep.h)
+    const back = await funcSteps(1, 4); // 4 bars, 2 bars, 0, 1 bar
     await func(false);
     await ui.tap('SRC', 300); // page 1
     await ui.tap('SRC', 300); // page 2
@@ -354,8 +354,8 @@ runtimeTests(
     expect(play, `PLAY FWD.L: ${why}`).toBe(2 << 8);
     expect(bpm120).toBe(120);
     expect(up, `FUNC + G from ~1x: 1/2 bar: ${why}`).toEqual([bar(4)]);
-    expect(down, `FUNC - G: 1 bar, 0, 2 bars, 4 bars (8 bars needs 0.125x): ${why}`).toEqual([bar(3), ZERO, bar(2), bar(1)]);
-    expect(back, `FUNC + G: 2 bars, 0, 1 bar: ${why}`).toEqual([bar(2), ZERO, bar(3)]);
+    expect(down, `FUNC - G: 1 bar, 0, 2 bars, 4 bars, 8 bars (0.125x, the slow end): ${why}`).toEqual([bar(3), ZERO, bar(2), bar(1), bar(0)]);
+    expect(back, `FUNC + G: 4 bars, 2 bars, 0, 1 bar: ${why}`).toEqual([bar(1), bar(2), ZERO, bar(3)]);
     expect(page1Bar, 'the label shows the bar length').not.toBe(page1Plain);
     const near = (got: number, want: number, what: string) =>
       expect(Math.abs(got / want - 1), `${what}: ${got.toFixed(4)} s against ${want.toFixed(4)} s: ${why}`).toBeLessThan(0.015);

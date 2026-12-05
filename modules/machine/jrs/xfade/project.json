@@ -50,6 +50,7 @@
           "tests/speed.device.test.ts",
           "tests/speed-knob.device.test.ts",
           "tests/stretch.device.test.ts",
+          "tests/stretch-ends.device.test.ts",
           "tests/xmap.device.test.ts",
           "tests/note-start.device.test.ts",
           "tests/xmap-play.device.test.ts"

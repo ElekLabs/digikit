@@ -2,7 +2,7 @@
 // the loop region START .. END (as played) lasts 8, 4, 2, 1, 1/2 or 1/4 bars at the sequencer's tempo, so the time stretch runs at
 //   factor = region_frames * T / (srcrate * 7200 * 2^(5 - code)),   code = unit - XFADE_SPEED_SYNC (0 .. 5), T = BPM x 120
 // (one bar of 4/4 is 4 x 48000 x 60 x 120 / T output samples), recomputed every block, so a turn of START or LEN and a tempo change keep the
-// region locked to its bars. The factor is clamped to the free band's 0.25 .. 4. T is page word XFADE_PW_TEMPO of the voice's track, which the
+// region locked to its bars. The factor is clamped to 0.125 .. 8 (wider than the free band's 0.25 .. 3.5; src/speed_sweep.h). T is page word XFADE_PW_TEMPO of the voice's track, which the
 // module keeps at dk_machine_tempo (src/speed.c); outside 3600 .. 36000 (not sent yet, or another machine's word) it is 14400, 120 BPM.
 // The stretch is on for every synced value, also at a factor of 1.
 #include "dsp/contract/dk_page_word.inc"
@@ -58,7 +58,7 @@
     F1 = F1 * F0; \
     R9 = 0x40000000; \
     DK_DIV(F0, F1, F2, F9, F10, F11); \
-    R1 = 0x40800000; \
+    R1 = 0x41000000; \
     F0 = MIN(F0, F1); \
-    R1 = 0x3e800000; \
+    R1 = 0x3e000000; \
     F0 = MAX(F0, F1)

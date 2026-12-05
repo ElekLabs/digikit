@@ -63,7 +63,8 @@ int main(void) {
     at(8284, s);
     assert(xfade_sweep_func(0x4000, 1, s) == BAR(4) && xfade_sweep_func(0x4000, -1, s) == BAR(3));
     assert(xfade_sweep_func(8284, 1, s) == BAR(3) && xfade_sweep_func(8285, -1, s) == BAR(3) && xfade_sweep_func(8284, -1, s) == BAR(2));
-    assert(xfade_sweep_func(BAR(3), -1, s) == BAR(2) && xfade_sweep_func(BAR(2), -1, s) == BAR(2)); /* 4 bars need less than 0.25x */
+    assert(xfade_sweep_func(BAR(3), -1, s) == BAR(2) && xfade_sweep_func(BAR(2), -1, s) == BAR(1)); /* 4 bars: 0.25x .. 0.125x is in range */
+    assert(xfade_sweep_func(BAR(1), -1, s) == BAR(1)); /* 8 bars need less than 0.125x */
     assert(xfade_sweep_func(BAR(4), 1, s) == BAR(5) && xfade_sweep_func(BAR(5), 1, s) == BAR(5));
     /* 0 (word 0x4000, no stretch) is a stop in speed order: 1 bar (8284), 0, 1/2 bar (16476) */
     assert(xfade_sweep_func(BAR(3), 1, s) == 0x4000 && xfade_sweep_func(BAR(4), -1, s) == 0x4000);
@@ -78,7 +79,17 @@ int main(void) {
     at(0x4001, s);
     assert(xfade_sweep_func(0x4000, 1, s) == BAR(3) && xfade_sweep_func(BAR(3), -1, s) == 0x4000);
     at(8284, s);
-    assert(xfade_sweep_func(BAR(0), 1, s) == BAR(2)); /* from a bar length out of range: the next one in range */
+    assert(xfade_sweep_func(BAR(0), 1, s) == BAR(1)); /* from a bar length out of range: the next one in range */
+    /* the range ends: 0.125x (word -8192) and 8x (word 0xa000), each with XFADE_SYNC_EDGE words of slack (the DSP clamps to the end) */
+    at(XFADE_SYNC_LO - XFADE_SYNC_EDGE + 8192 * 3, s); /* 8 bars (code 0) on the slow end */
+    assert(xfade_sweep_func(BAR(1), -1, s) == BAR(0));
+    at(XFADE_SYNC_LO - XFADE_SYNC_EDGE - 1 + 8192 * 3, s);
+    assert(xfade_sweep_func(BAR(1), -1, s) == BAR(1));
+    at(XFADE_SYNC_HI + XFADE_SYNC_EDGE - 8192 * 2, s); /* 1/4 bar (code 5) on the fast end */
+    assert(xfade_sweep_func(BAR(4), 1, s) == BAR(5));
+    at(XFADE_SYNC_HI + XFADE_SYNC_EDGE + 1 - 8192 * 2, s);
+    assert(xfade_sweep_func(BAR(4), 1, s) == BAR(4));
+    at(8284, s);
     /* the knob's place: a free value at itself, a bar length at its word, outside the free range at the nearest end, without stops at the top */
     assert(xfade_sweep_place(77, s) == 77 && xfade_sweep_place(BAR(3), s) == 8284 && xfade_sweep_place(BAR(0), s) == 0);
     at(8284 + 7163, s);

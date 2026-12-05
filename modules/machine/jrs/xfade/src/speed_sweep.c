@@ -70,8 +70,9 @@ int32_t xfade_sweep_func(int32_t raw, int32_t delta, const int32_t *stops)
     int found = 0;
     for (int c = -1; c < XFADE_BARS; c++) {
         int32_t w = c < 0 ? XFADE_SPEED_ZERO << 8 : stops[c], place = c < 0 ? 2 * w : 2 * w + 1;
-        if ((c >= 0 && c == code) || w < 0 || w > 0x8000)
-            continue; /* needs less than 0.25x or more than 4x */
+        if ((c >= 0 && c == code) || w < XFADE_SYNC_LO - XFADE_SYNC_EDGE ||
+            w > XFADE_SYNC_HI + XFADE_SYNC_EDGE)
+            continue; /* needs less than 0.125x or more than 8x */
         if ((place - at) * dir > 0 && (!found || (place - best_at) * dir < 0)) {
             best = c < 0 ? w : bar_word(c);
             best_at = place;

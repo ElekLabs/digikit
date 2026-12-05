@@ -11,7 +11,7 @@ and reader) with two additions: a crossfade at the loop point, and a time stretc
 | D | SAMP | (stock) | the stock sample slot | the stock ONESHOT SAMP: list, preview, +Drive, quick assign, p-locks, LFO (see "SAMP") |
 | E | STRT | 2 | 0 to 127, default 0 | first frame and loop start, spread over the whole sample |
 | F | LEN | 3 | 0 to 127, default 127 | the end is STRT + LEN, clamped to the sample's end (as stock); a turn applies at the loop point |
-| G | SPEED | 4 | -64 to +57 (fine), 8BAR to 1/4B, default 0 | 0: no time stretch; v: the sample's time at 2^(v / 32) (0.25 to 3.5), the pitch kept; FUNC + turn snaps to the bar lengths (the region lasts 8 to 1/4 bars at the tempo). A plain turn sweeps -64 .. +57 with the bar lengths in it, each where its speed falls for the tempo, STRT and LEN (see below; `dk_param_plain`, core/plock-class-step's plain-turn hooks, DT2) |
+| G | SPEED | 4 | -64 to +57 (fine), 8BAR to 1/4B, default 0 | 0: no time stretch; v: the sample's time at 2^(v / 32) (0.25 to 3.5), the pitch kept; FUNC + turn snaps to the bar lengths (the region lasts 8 to 1/4 bars at the tempo; a bar length plays at 0.125x to 8x). A plain turn sweeps -64 .. +57 with the bar lengths in it, each where its speed falls for the tempo, STRT and LEN (see below; `dk_param_plain`, core/plock-class-step's plain-turn hooks, DT2) |
 | H | LEV | (stock) | the track level | the stock LEV |
 
 A project saved with a build before knob D became the stock SAMP (commit `5fd540d41`) holds XFADE's old SAMP word in knob H's Sound word (34), which is now the stock LEV: its XFADE tracks load with LEV at that number (0 for the first sample: silent). Turn LEV up once and save the project. core/voice-pool does not write Sound words (`tests/xfade-pool.device.test.ts` reads all 72 around steals, PARA, ANALOG, the DIGIKIT menu and a project save and load).
@@ -22,7 +22,7 @@ sits between the free value just below that speed and the one just above it, one
 most one unit stops on a bar length it passes; a faster (accelerated) step passes it. The places move with the tempo, STRT and LEN; the stored
 value does not. A bar length outside the free range (slower than -64 or faster than +57) is not in the sweep: only FUNC reaches it, and any plain turn
 of it goes to the nearest end (-64 or +57). FUNC + turn steps from bar length to bar length (from a free value: the next one in the turn's direction),
-skipping those that need less than 0.25x or more than 4x; 0 (the free value, no stretch) is one more FUNC stop in speed order among them (1BAR, 0,
+skipping those that need less than 0.125x or more than 8x (a bar length within 16 words, 0.14 %, of an end plays at that end); 0 (the free value, no stretch) is one more FUNC stop in speed order among them (1BAR, 0,
 1/2B when 0 lies between), stored as the free value 0. A bar length on 0's speed stays a separate stop, just above 0.
 
 SPEED's knob indicator on page 1 (the module draws G's encoder over the stock one, the same circle and needle): the free range -64 .. +57 spans
@@ -230,6 +230,12 @@ plays without a playhead.
   right plane alone (the hits as on both, the left silent), the break at a quarter of its speed (each hit once, no splice of the head
   onto itself).
   Tables: `uv run python -m tools.devtools.rig_refs modules/machine/jrs/xfade`.
+- The ends of the bar lengths (`tests/stretch-ends.device.test.ts`: 16 hits 125 ms apart, the tempo and LEN set so a bar length plays at exactly
+  0.125x, 0.25x, 4x and 8x): every hit once, its attack within 0.01 dB of the first's, the largest sample step 1.07 times the sine's at its
+  level (no click) at all four; the worst block with 16 stretching voices 293k (4x), 317k (8x), 322k (0.25x), 326k (0.125x) of 667k cycles,
+  one voice the same as at the old ends. Timing without an onset map: 4x within 1.4 ms, 8x within 1.8 ms; the slow ends come early by up to
+  one detector hop (64 frames of the sample, the onset is placed at the hop's start): 0.25x up to 4.0 ms, 0.125x up to 8.0 ms, in a repeating
+  pattern. With a map (the model, `tests/xfade_model.py` with `xfade_map`) every hit is within 0.33 ms at both ends.
 - `pnpm nx:pilot run jrs/xfade:test-device`: the stretch on the track's voice and its cost (`tests/stretch.device.test.ts`: 8 hits at
   SPEED about +32 and -16, each once, within 2.5 ms and 2 dB; the DSP's block with 16 voices and 32 PARA notes that all stretch keeps
   10 %), the playhead on page 2 (`tests/playhead.device.test.ts`), and
