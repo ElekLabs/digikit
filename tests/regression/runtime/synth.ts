@@ -4,6 +4,7 @@ import {
   COLLECT_BYTES,
   RECORD_ALIGN,
   RECORD_BYTES,
+  RECORD_REFUSAL_BYTES,
   RECORD_UI_BYTES,
 } from '../../../packages/dk-session/src/gen_proto.ts';
 import { repoRoot, type Device } from '@digi/test-support';
@@ -183,6 +184,9 @@ export const moduleBytes = (total: number, ui = false): number => {
 
 /** The arena bytes a module of image + bss = `total` takes: its block with the record at the tail. */
 export const moduleBlock = (total: number, ui = false): number => block(moduleBytes(total, ui));
+
+/** The arena bytes of the image-less record of a module refused at boot: its `ModuleRecord` and the refusal behind it, in a block of their own (runtime package/records/record_block.rs). */
+export const imagelessBlock = (): number => block(RECORD_BYTES + RECORD_REFUSAL_BYTES);
 
 /**
  * Every load takes a `Collect` (the builder calls of `init`) from the arena until the commit is done (runtime loader.rs `complete`): `size_of::<Collect>()`

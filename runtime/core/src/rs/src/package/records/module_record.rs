@@ -2,11 +2,12 @@
 //! selection index, a processor job that is still retiring, what a refused package left for the boot report) stays in the loader and the session.
 
 use super::record_block::RecordBlock;
+use super::refusal::Refusal;
 
 /// "MREC": the first word of a live record; cleared when the record is released.
 const MAGIC: u32 = 0x4d52_4543;
 
-/// One module's record. `repr(C)`: the fields are laid out in this order, with the one explicit pad byte, so the ColdFire size is the sum of its fields (`RECORD_BYTES`).
+/// One module's record. `repr(C)`: the fields are laid out in this order, with the one `flags` byte, so the ColdFire size is the sum of its fields (`RECORD_BYTES`).
 #[repr(C)]
 pub(crate) struct ModuleRecord {
     /// The block of the module's committed records (`attach` applies it), or null; kept from the commit to the take-down.
@@ -20,7 +21,23 @@ pub(crate) struct ModuleRecord {
     ui_at: u16,
     /// The module record number this record belongs to.
     rec: u8,
-    _pad: u8,
+    /// `IMAGELESS`: the block holds no module, only this record and the `Refusal` behind it.
+    flags: u8,
+}
+
+/// The `flags` bit of a record that has no image: the module at its number did not load (`ModuleRecord::init_imageless`).
+const IMAGELESS: u8 = 1;
+
+/// The whole block of an image-less record: the record, and what the refused module left behind it.
+#[repr(C)]
+pub(super) struct ImagelessRecord {
+    record: ModuleRecord,
+    refusal: Refusal,
+}
+
+impl ImagelessRecord {
+    /// The bytes of an image-less block (`RecordBlock::imageless`).
+    pub(super) const BYTES: u32 = core::mem::size_of::<ImagelessRecord>() as u32;
 }
 
 // The ColdFire size is the sum of the fields (no hidden padding) and the number the host fit counts with; the host's pointers are wider.
@@ -50,8 +67,48 @@ impl ModuleRecord {
             block_bytes: layout.bytes(),
             ui_at: layout.ui_from_record(),
             rec: rec as u8,
-            _pad: 0,
+            flags: 0,
         });
+    }
+
+    /// Write the image-less record of module `rec` at `at` (a block laid out by `RecordBlock::imageless`) with what its refusal left. Nothing publishes it: `ModuleIndex::enroll` does.
+    ///
+    /// # Safety
+    /// `at` is valid for a write of `ImagelessRecord::BYTES`, as `RecordBlock::lay` gives it.
+    pub(crate) unsafe fn init_imageless(
+        at: *mut ModuleRecord,
+        rec: usize,
+        block: u32,
+        layout: RecordBlock,
+        refusal: Refusal,
+    ) {
+        (at as *mut ImagelessRecord).write(ImagelessRecord {
+            record: ModuleRecord {
+                reg: core::ptr::null(),
+                reg_size: 0,
+                magic: MAGIC,
+                block,
+                block_bytes: layout.bytes(),
+                ui_at: 0,
+                rec: rec as u8,
+                flags: IMAGELESS,
+            },
+            refusal,
+        });
+    }
+
+    /// Is this the record of a module that did not load (it has no image behind it)?
+    pub(crate) fn is_imageless(&self) -> bool {
+        self.flags & IMAGELESS != 0
+    }
+
+    /// What the refused module left, when this record is an image-less one.
+    pub(crate) fn refusal(&self) -> Option<&Refusal> {
+        if self.is_imageless() {
+            Some(unsafe { &(*(self as *const ModuleRecord as *const ImagelessRecord)).refusal })
+        } else {
+            None
+        }
     }
 
     /// Does the record hold its magic (it has not been released or overwritten)?

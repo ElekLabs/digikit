@@ -48,7 +48,7 @@ fn a_reload_that_needs_more_than_is_free_and_its_own_claim_is_refused_before_the
         put_b(&mut l, limit / 2);
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
         let others = arena_used(&mut rt) - limit / 2;
-        let (live, allocs, table) = (l.m.live.len(), l.m.allocs, (l.table_len[1], l.tables[1]));
+        let (live, allocs, table) = (l.m.live.len(), l.m.allocs, l.tables.table(1).to_vec());
         // one more than the pool has once the old claim is back
         put_b(&mut l, limit - others + 1);
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), E_PLAN_FIT);
@@ -59,7 +59,7 @@ fn a_reload_that_needs_more_than_is_free_and_its_own_claim_is_refused_before_the
             "nothing was taken down"
         );
         assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Fini(..))));
-        assert_eq!((l.table_len[1], l.tables[1]), table, "the old table stays");
+        assert_eq!(l.tables.table(1).to_vec(), table, "the old table stays");
         assert_eq!(
             arena_limit(&mut rt),
             limit,
@@ -112,7 +112,11 @@ fn a_live_check_predicts_the_shortage_the_load_would_meet() {
         let d = l.take_refusal();
         assert_eq!(d.rule(), RULE_POOL_SHORT, "the detail says a pool is short");
         assert_eq!(
-            (l.table_len[2], l.accepted[2], st().modules[2].used),
+            (
+                l.tables.table(2).len(),
+                l.tables.is_accepted(2),
+                st().modules[2].used
+            ),
             (0, false, 0),
             "the check kept nothing"
         );
@@ -138,16 +142,16 @@ fn a_verdict_is_given_for_the_package_it_was_asked_for_and_leaves_the_other_tabl
         let limit = arena_limit(&mut rt);
         put_b(&mut l, limit / 4);
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
-        let table_of_a = (l.table_len[0], l.tables[0]);
+        let table_of_a = l.tables.table(0).to_vec();
         let others = arena_used(&mut rt) - limit / 4;
         // too big for B alone: refused for package 1, though module 0's claims alone would fit it
         put_b(&mut l, limit - others + 1);
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), E_PLAN_FIT);
-        assert_eq!((l.table_len[0], l.tables[0]), table_of_a);
+        assert_eq!(l.tables.table(0).to_vec(), table_of_a);
         // what fits once B's own claim is back
         put_b(&mut l, limit - others);
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), OK);
-        assert_eq!((l.table_len[0], l.tables[0]), table_of_a);
+        assert_eq!(l.tables.table(0).to_vec(), table_of_a);
         assert!(rt.manager().unwrap().live().contains(PackageId(0)));
         assert!(rt.manager().unwrap().live().contains(PackageId(1)));
     }
@@ -193,7 +197,11 @@ fn a_live_check_counts_the_load_scratch_with_the_claim() {
             "the check placed nothing"
         );
         assert_eq!(
-            (l.table_len[2], l.accepted[2], st().modules[2].used),
+            (
+                l.tables.table(2).len(),
+                l.tables.is_accepted(2),
+                st().modules[2].used
+            ),
             (0, false, 0),
             "the check kept nothing"
         );
@@ -232,7 +240,7 @@ fn a_reload_check_counts_the_load_scratch_and_a_refusal_touches_nothing() {
             OK,
             "it fits without scratch"
         );
-        let (live, allocs, table) = (l.m.live.len(), l.m.allocs, (l.table_len[1], l.tables[1]));
+        let (live, allocs, table) = (l.m.live.len(), l.m.allocs, l.tables.table(1).to_vec());
         l.r.scratch_bytes = 256;
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), E_PLAN_FIT);
         assert!(rt.manager().unwrap().live().contains(PackageId(1)));
@@ -242,7 +250,7 @@ fn a_reload_check_counts_the_load_scratch_and_a_refusal_touches_nothing() {
             "nothing was taken down and nothing placed"
         );
         assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Fini(..))));
-        assert_eq!((l.table_len[1], l.tables[1]), table, "the old table stays");
+        assert_eq!(l.tables.table(1).to_vec(), table, "the old table stays");
         assert_eq!(
             arena_limit(&mut rt),
             limit,

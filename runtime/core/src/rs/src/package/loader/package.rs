@@ -114,8 +114,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     pub(crate) fn package_table(&self, id: PackageId) -> Option<&[u8]> {
         let rec = record_of(id);
         if rec < BOOT_ROWS.min(REC_CEIL) {
-            return if self.table_len[rec] != 0 {
-                Some(&self.tables[rec][..self.table_len[rec]])
+            return if self.tables.is_kept(rec) {
+                Some(self.tables.table(rec))
             } else {
                 None
             };

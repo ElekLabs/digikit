@@ -208,8 +208,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             if !is_service_rec(r) {
                 self.session.modules[r] = records::path(r).as_ptr();
             }
-            self.session.outcome[r] = super::session::Outcome::NONE;
-            self.session.reasons[r] = None;
+            self.session.clear_refusal(PackageId(r as u8));
             self.session.admitted[r] = false;
         }
         self.session.admission = Admission::new();

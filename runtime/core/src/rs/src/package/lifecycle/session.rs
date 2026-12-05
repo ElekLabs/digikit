@@ -6,18 +6,19 @@ use crate::package::loader::discover::PATH_CAP;
 use crate::package::loader::package::{Entries, Flight};
 use crate::package::loader::PayloadWalk;
 use crate::package::loader::{Images, Loader, Registry};
+use crate::package::records::Refusal;
 use core::ptr::addr_of_mut;
 use dkrt_abi::module::LOG_NAME;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::provider::Status;
-use dkrt_abi::REC_MAX;
+use dkrt_abi::{PROVIDER_BASE, REC_CEIL, REC_MAX};
 use dkrt_lifecycle::{Installers, LiveSet, PackageGraph};
-use dkrt_sdk::{BOOT_ROWS, NEEDS_LEN};
+use dkrt_sdk::{BOOT_ROWS, NEEDS_LEN, PROVIDER_MAX};
 
-/// What a package that was refused left for the report of the boot or the live job: the name of the missing module, the log's items and the header's name, as the
-/// loader held them when the step failed (the next package overwrites them).
+/// What a refused service file left for the report of the boot: the name of the missing module, the log's items and the header's name, as the loader held them when the step
+/// failed (the next package overwrites them). A module's part (the missing module) is in `Session::refusals`.
 #[derive(Clone, Copy)]
 pub struct Outcome {
     pub missing: [u8; NEEDS_LEN],
@@ -60,15 +61,18 @@ pub struct Session<P: PackagePlatform, M: Images, R: Registry> {
     pub(crate) dsp_wanted: [bool; REC_MAX],
     /// The rules of the core over the packages admitted so far (`Manifest::admit`): the boot's, or a live load's seeded from the live set.
     pub(super) admission: Admission,
-    /// Why admission refused each package (`None`: it did not), for the verdict the boot record shows.
-    pub(super) reasons: [Option<Reason>; REC_MAX],
     /// Whether admission admitted each package in this boot or live load.
     pub(super) admitted: [bool; REC_MAX],
     /// The boot's selection count, and whether the services were told which modules stay (once per boot, when every service has been tried: `RtPackageCode::services_up`).
     pub(super) boot_count: usize,
     pub(super) numbered: bool,
-    /// What each record's last failed step left.
-    pub(super) outcome: [Outcome; REC_MAX],
+    /// What each module's refusal left (the rule of admission that refused it, the missing module of a refused import), for the verdict and the log of the boot report. The steps that
+    /// refuse run before the module has a record, so this is where they write; the boot's pass after its report moves each refused module's into its image-less record
+    /// (`take_refusal`), and a live load that fails leaves it here unread.
+    pub(super) refusals: [Refusal; REC_CEIL],
+    /// What each service file's last failed step left. A service file never has a record, and the boot report reads this after the failed file's block is freed, so this stays a column
+    /// of the session.
+    pub(super) provider_outcome: [Outcome; PROVIDER_MAX],
     /// The state a reload of a service carries to its next copy.
     pub(super) carried: CarriedState,
     /// The pools and claims of the header tables, as the manifest hands them to the ledger (`RtManifest::reread` fills it).
@@ -122,8 +126,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
     pub unsafe fn init(out: *mut Self, loader: *mut Loader<P, M, R>) {
         const FLIGHT: Flight = Flight::new();
         const ENTRIES: Entries = Entries::new();
-        const REASONS: [Option<Reason>; REC_MAX] = [None; REC_MAX];
-        const OUTCOMES: [Outcome; REC_MAX] = [Outcome::NONE; REC_MAX];
+        const REFUSALS: [Refusal; REC_CEIL] = [Refusal::NONE; REC_CEIL];
+        const OUTCOMES: [Outcome; PROVIDER_MAX] = [Outcome::NONE; PROVIDER_MAX];
         addr_of_mut!((*out).loader).write(loader);
         addr_of_mut!((*out).flight).write(FLIGHT);
         addr_of_mut!((*out).entries).write(ENTRIES);
@@ -135,11 +139,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
         addr_of_mut!((*out).kept).write([false; REC_MAX]);
         addr_of_mut!((*out).dsp_wanted).write([false; REC_MAX]);
         addr_of_mut!((*out).admission).write(Admission::new());
-        addr_of_mut!((*out).reasons).write(REASONS);
         addr_of_mut!((*out).admitted).write([false; REC_MAX]);
         addr_of_mut!((*out).boot_count).write(0);
         addr_of_mut!((*out).numbered).write(true);
-        addr_of_mut!((*out).outcome).write(OUTCOMES);
+        addr_of_mut!((*out).refusals).write(REFUSALS);
+        addr_of_mut!((*out).provider_outcome).write(OUTCOMES);
         addr_of_mut!((*out).carried).write(CarriedState::NEW);
         PoolSheet::init(addr_of_mut!((*out).sheet));
     }
@@ -170,28 +174,71 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
     ) -> Result<T, i32> {
         if r.is_err() {
             let d = (*self.loader).failure_detail();
-            self.outcome[package.0 as usize] = Outcome {
-                missing: d.missing,
-                decl_diff: d.decl_diff,
-                import_hash: d.import_hash,
-                name: d.name,
-            };
+            let rec = package.0 as usize;
+            if rec < PROVIDER_BASE {
+                self.refusals[rec] = self.refusals[rec].with_missing(d.missing);
+            } else {
+                self.provider_outcome[rec - PROVIDER_BASE] = Outcome {
+                    missing: d.missing,
+                    decl_diff: d.decl_diff,
+                    import_hash: d.import_hash,
+                    name: d.name,
+                };
+            }
         }
         r
+    }
+
+    /// What the last failed step of service file `package` left (`Outcome::NONE` for a module, whose detail is `missing_of`).
+    pub(super) fn provider_outcome(&self, package: PackageId) -> Outcome {
+        (package.0 as usize)
+            .checked_sub(PROVIDER_BASE)
+            .and_then(|j| self.provider_outcome.get(j))
+            .copied()
+            .unwrap_or(Outcome::NONE)
+    }
+
+    /// The name of the module that the last refused import of module `rec` needed (empty: none).
+    pub(super) fn missing_of(&self, rec: usize) -> [u8; NEEDS_LEN] {
+        self.refusals
+            .get(rec)
+            .map_or([0; NEEDS_LEN], |r| r.missing())
+    }
+
+    /// Forget what the earlier attempts of `package` left: its refusal (module) or outcome (service file).
+    pub(super) fn clear_refusal(&mut self, package: PackageId) {
+        let rec = package.0 as usize;
+        if rec < PROVIDER_BASE {
+            self.refusals[rec] = Refusal::NONE;
+        } else if let Some(o) = self.provider_outcome.get_mut(rec - PROVIDER_BASE) {
+            *o = Outcome::NONE;
+        }
+    }
+
+    /// Hand over what module `rec`'s refusal left and forget it here: the boot's pass gives it to the module's image-less record.
+    pub(super) fn take_refusal(&mut self, rec: usize) -> Refusal {
+        match self.refusals.get_mut(rec) {
+            Some(r) => core::mem::replace(r, Refusal::NONE),
+            None => Refusal::NONE,
+        }
     }
 
     /// The start of a boot of `count` modules: the admission starts with nothing admitted, and no service has been told which modules stay.
     pub(crate) fn begin_boot(&mut self, count: usize) {
         self.admission = Admission::new();
-        self.reasons = [None; REC_MAX];
+        for r in self.refusals.iter_mut() {
+            *r = r.with_reason(None);
+        }
         self.admitted = [false; REC_MAX];
         self.boot_count = count;
         self.numbered = false;
     }
 
-    /// Why admission refused `package` (`None`: it did not).
+    /// Why admission refused module `package` (`None`: it did not, or it is a service file, whose refusal has no verdict).
     pub(crate) fn reason(&self, package: PackageId) -> Option<Reason> {
-        self.reasons[package.0 as usize]
+        self.refusals
+            .get(package.0 as usize)
+            .and_then(|r| r.reason())
     }
 
     /// The rules of the core about `package` (`Manifest::admit`). A refusal keeps its reason for the boot record and answers with its load status.
@@ -203,7 +250,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
                 Ok(())
             }
             Verdict::Refused(why) => {
-                self.reasons[rec] = Some(why);
+                if let Some(r) = self.refusals.get_mut(rec) {
+                    *r = r.with_reason(Some(why));
+                }
                 Err(why.code())
             }
         }

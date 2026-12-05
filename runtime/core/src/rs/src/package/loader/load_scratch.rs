@@ -57,7 +57,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if k >= BOOT_ROWS {
             return 0;
         }
-        let table = &self.tables[k][..self.table_len[k]];
+        let table = self.tables.table(k);
         let Ok(keys) = crate::package::collect::KeysCopy::from_bytes(table) else {
             return 0;
         };

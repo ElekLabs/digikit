@@ -70,6 +70,7 @@ mod commit;
 pub(crate) mod discover;
 mod enroll;
 pub(crate) mod exports;
+mod header_tables;
 pub(crate) mod install;
 mod lent_table;
 mod live;
@@ -90,6 +91,7 @@ mod platform;
 mod port;
 mod provider_reload;
 mod quiesce;
+mod refused;
 mod registry;
 mod release;
 pub(crate) mod role;
@@ -98,13 +100,12 @@ pub(crate) mod tests;
 mod unload;
 use check::{Checked, Placed};
 use dkrt_abi::image::{self, in_file};
+pub(crate) use header_tables::HeaderTables;
 pub use images::{Block, Images, RealImages, Staged};
 pub(crate) use images::{DeviceImages, DEVICE_IMAGES};
 pub(crate) use live::live_indices;
 pub use live::{live_check_load, reload_check, retire_index, take_refusal};
 use load_scratch::LoadScratch;
-pub(crate) use plan::live_settle_ctx;
-use plan::settle_ctx;
 #[cfg(test)]
 #[cfg(test)]
 pub(crate) use plan::test_accept;
@@ -208,13 +209,8 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     import_hash: u32,
     /// The name hash of the import that the last `check_file` could not resolve (0: none). A live check relaxes the refusal only when a found provider that is not up yet exports that name.
     import_name: u32,
-    /// The header table of the module at each selection index, kept while the boot reads each file once (`capture`); `table_len` 0: none (the file
-    /// is missing, torn, of the old format or has a larger table).
-    tables: [[u8; TABLE_MAX]; BOOT_ROWS],
-    table_len: [usize; BOOT_ROWS],
-    /// Whether the module at each selection index stays (set by `number_boot_keys`, and by a live load): `keys_of` gives the keys of such a module only, so a module that
-    /// was refused (a repeated key, no room, a missing need) takes no number from a service.
-    accepted: [bool; BOOT_ROWS],
+    /// The header table of the module at each selection index, kept while the boot reads each file once (`capture`), and whether the plan accepted it.
+    tables: HeaderTables,
     /// The DSP load of the packages admitted so far: (load, largest per-voice cost), which `dkrt_capacity` reports as used and largest of
     /// `CAPK_DSP_COST`; the module set is fixed per session, so the admission is the load.
     /// The providers the boot's search found: their paths and tables. Provider `j` is record `PROVIDER_BASE + j`.
@@ -378,9 +374,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             decl_diff: (0, 0),
             import_hash: 0,
             import_name: 0,
-            tables: [[0; TABLE_MAX]; BOOT_ROWS],
-            table_len: [0; BOOT_ROWS],
-            accepted: [false; BOOT_ROWS],
+            tables: HeaderTables::NEW,
             found: Found::new(),
             log_name: [[0; LOG_NAME]; BOOT_ROWS],
             last_name: [0; LOG_NAME],

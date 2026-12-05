@@ -216,7 +216,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         records::set_menu(rec, if menu == NONE { 0 } else { base + menu });
         if rec < PROVIDER_BASE {
             // the record at the tail of the block is the last thing a placement writes
-            enroll::enroll_record(rec, c, blk);
+            if let Some(old) = enroll::enroll_record(rec, c, blk) {
+                // the slot held the image-less record of a module refused at boot: the new block is in, the old one goes
+                self.m.free(DevAddr::new(old));
+            }
         }
         let place = PlaceArgs {
             file: f,

@@ -93,3 +93,45 @@ fn a_record_that_lost_its_magic_is_not_given_out() {
         assert_eq!(index.slot(3), r, "the table check still sees it");
     }
 }
+
+/// An image-less record for module `rec` in a host block that the test keeps in `mem`.
+fn imageless(mem: &mut Vec<u64>, rec: usize) -> *mut ModuleRecord {
+    let layout = RecordBlock::imageless();
+    *mem = vec![0u64; (layout.bytes() as usize).div_ceil(8)];
+    unsafe {
+        let laid = layout.lay(Block {
+            ptr: mem.as_mut_ptr() as *mut u8,
+            addr: DevAddr::NULL,
+        });
+        ModuleRecord::init_imageless(
+            laid.record,
+            rec,
+            0x4000,
+            layout,
+            super::super::refusal::Refusal::NONE,
+        );
+        laid.record
+    }
+}
+
+#[test]
+fn enrolling_over_an_image_less_record_gives_its_block_back_and_ends_it() {
+    let _g = crate::test_lock::LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let (mut index, mut a, mut b) = (ModuleIndex::EMPTY, Vec::new(), Vec::new());
+    unsafe {
+        let (old, new) = (imageless(&mut a, 1), record(&mut b, 1));
+        assert_eq!(index.enroll(1, old), None, "an empty slot frees nothing");
+        assert!(index.get(1).unwrap().is_imageless());
+        assert_eq!(index.enroll(1, new), Some(0x4000));
+        assert!(!(*old).is_live(), "the replaced record is ended");
+        assert_eq!(index.slot(1), new);
+        let mut c = Vec::new();
+        assert_eq!(
+            index.enroll(1, imageless(&mut c, 1)),
+            None,
+            "a record with an image is not handed back"
+        );
+    }
+}

@@ -30,13 +30,23 @@ impl ModuleIndex {
         self.slots.get(rec).copied().unwrap_or(null_mut())
     }
 
-    /// Publish the record at `at` for module `rec`: the last store of a placement, after every field of the record is written. A record already in the slot is replaced.
-    pub(crate) unsafe fn enroll(&mut self, rec: usize, at: *mut ModuleRecord) {
-        if rec < REC_CEIL {
-            let mask = platform::irq_mask();
-            self.slots[rec] = at;
-            platform::irq_restore(mask);
+    /// Publish the record at `at` for module `rec`: the last store of a placement, after every field of the record is written. An image-less record already in the slot is
+    /// replaced, and its block address is returned for the caller to free: the module has loaded after all. A record with an image is never in a slot that is loaded into.
+    pub(crate) unsafe fn enroll(&mut self, rec: usize, at: *mut ModuleRecord) -> Option<u32> {
+        if rec >= REC_CEIL {
+            return None;
         }
+        let mask = platform::irq_mask();
+        let freed = match self.slots[rec].as_mut() {
+            Some(old) if old.is_imageless() && old.is_live() => {
+                old.clear_magic();
+                Some(old.block())
+            }
+            _ => None,
+        };
+        self.slots[rec] = at;
+        platform::irq_restore(mask);
+        freed
     }
 
     /// Withdraw module `rec`'s record before its block is freed: the magic is cleared and the slot emptied under the mask. `true` when there was a record.

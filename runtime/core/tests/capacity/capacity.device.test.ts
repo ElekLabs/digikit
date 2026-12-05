@@ -19,6 +19,7 @@ import {
   E_NOMEM,
   fullSetOnBoot,
   geometryOf,
+  imagelessBlock,
   LOADED,
   moduleBlock,
   packageBlockBytes,
@@ -108,10 +109,14 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
       const mods = await expectBoot(rig, g, entries, got);
       expectFull(g, mods, got.cap, false);
       // V's and D's blocks and the arena copies of their DSP images (kept on a ColdFire-only rig) are in the arena; F leaves the `Collect` block of the load that follows
+      // each module the boot refused keeps an image-less record, a block of its own taken from what F left: the boot report counts them
+      const imageless = (got.info.count - mods.length) * imagelessBlock();
       expect(needPool(got.cap, 'core.arena').used, 'the arena is full but the block every load needs').toBe(
-        g.arenaFree - COLLECT_BLOCK,
+        g.arenaFree - COLLECT_BLOCK + imageless,
       );
-      expect(needPool(got.cap, 'core.arena').largest, 'a free block is left for the next load').toBe(COLLECT_BLOCK - ARENA_HDR);
+      expect(needPool(got.cap, 'core.arena').largest, 'a free block is left for the next load').toBe(
+        COLLECT_BLOCK - ARENA_HDR - imageless,
+      );
     },
   );
 
@@ -151,9 +156,10 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
       expect(mods[1]!.cf_size, 'the module of the staging buffer size is in the arena with its whole image').toBe(
         g.stageBytes - DKM_FIXTURE_HEADER,
       );
-      expect(needPool(got.cap, 'core.arena').used, 'the arena holds the two loaded blocks and nothing of the refused files').toBe(
-        mods.reduce((n, m) => n + moduleBlock(m.cf_size), 0),
-      );
+      expect(
+        needPool(got.cap, 'core.arena').used,
+        'the arena holds the two loaded blocks and the image-less record of the refused file, nothing of its image',
+      ).toBe(mods.reduce((n, m) => n + moduleBlock(m.cf_size), 0) + (got.info.count - mods.length) * imagelessBlock());
     },
   );
 
@@ -173,10 +179,12 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
       ]);
       const got = await bootEntries(rig, 'arena', entries);
       const mods = await expectBoot(rig, g, entries, got);
+      // the refused modules' image-less records take their blocks from what the loaded ones left
+      const imageless = (got.info.count - mods.length) * imagelessBlock();
       expect(
         [needPool(got.cap, 'core.arena').used, needPool(got.cap, 'core.arena').largest, mods.reduce((n, m) => n + moduleBlock(m.cf_size), 0)],
         'the arena is in use but the block every load needs',
-      ).toEqual([g.arenaFree - COLLECT_BLOCK, COLLECT_BLOCK - ARENA_HDR, g.arenaFree - COLLECT_BLOCK]);
+      ).toEqual([g.arenaFree - COLLECT_BLOCK + imageless, COLLECT_BLOCK - ARENA_HDR - imageless, g.arenaFree - COLLECT_BLOCK]);
       expect(
         [needPool(got.cap, 'core.dsp_area').used, poolOf(got.cap, 'machines.voice_rows')?.used ?? 0],
         'the refused DSP module left no range in the DSP area and no row',
