@@ -1486,25 +1486,25 @@ pub fn set_shape_log(on: bool) {
     SHAPE_LOG.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-static COV_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 thread_local! {
+    /// Coverage notes are wanted by the engine now running on this thread (each engine sets it on entry).
+    static COV_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static COV_WHY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
-/// `SHARC_FAST_COV`: remember why the last call was declined.
-/// Coverage reporting is on (`SHARC_FAST_COV`).
+/// The engine running on this thread keeps coverage notes (`SHARC_FAST_COV`).
 pub fn cov_on() -> bool {
-    COV_ON.load(std::sync::atomic::Ordering::Relaxed)
+    COV_ON.with(|c| c.get())
 }
 
+/// Set by an engine on entry to a call, so another engine's setting never leaks into it.
 pub fn set_cov(on: bool) {
-    COV_ON.store(on, std::sync::atomic::Ordering::Relaxed);
+    COV_ON.with(|c| c.set(on));
 }
 
 #[cold]
 fn cov_why(f: impl FnOnce() -> String) {
-    if COV_ON.load(std::sync::atomic::Ordering::Relaxed) {
+    if COV_ON.with(|c| c.get()) {
         COV_WHY.with(|w| *w.borrow_mut() = f());
     }
 }
@@ -1627,7 +1627,7 @@ pub fn run_cfg(
                 ctx.set32(CTX_DYNPC, (t & 0xff_ffff) as u32);
             }
             _ => {
-                if COV_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                if COV_ON.with(|c| c.get()) {
                     cov_why(|| {
                         format!(
                             "shape: return without a PC stack entry (loops {nloops} depth {} top {top:x?})",

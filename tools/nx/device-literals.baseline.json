@@ -369,6 +369,7 @@
   "packages/sharc-rig-kit/tests/soundcheck.test.ts": 1,
   "packages/sharc-rig-kit/tests/spec.test.ts": 27,
   "packages/sharc-rig-kit/tests/stereo.test.ts": 5,
+  "packages/sharc-rig-kit/tests/tier-annotations.test.ts": 1,
   "packages/sharc-rig/README.md": 7,
   "packages/test-support/README.md": 3,
   "packages/test-support/src/boot-window.ts": 1,
