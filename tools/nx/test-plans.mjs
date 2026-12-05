@@ -157,9 +157,13 @@ const planOf = async (base, head, short, seed) => {
   };
   const gate = await shAsync('node', ['tools/nx/gate.mjs', '--tier', 'merge', '--explain'], env);
   const out = `${gate.stdout}\n${gate.stderr}`;
+  // a gate that failed part-way (a timeout under load) still printed its affected line: a plan from it would silently miss
+  // the ownership step's lines, so the sample fails instead of writing a short plan
+  if (gate.status !== 0)
+    throw new Error(`gate explain exited ${gate.status}: ${out.trim().split('\n').slice(-3).join(' | ')}`);
   const targets = /gate: pnpm nx:pilot affected --base \S+ --head \S+ -t (\S+)/.exec(out)?.[1];
   if (!targets) throw new Error(`gate explain printed no affected command: ${out.trim().split('\n').slice(-1)[0]}`);
-  const file = join(ROOT, 'out', 'test-ledger', 'scratch', short, 'plan-explain.json');
+  const file = join(ROOT, 'dist', 'test-ledger', 'scratch', short, 'plan-explain.json'); // per worktree: out/ is shared by the lanes
   mkdirSync(dirname(file), { recursive: true });
   const explain = sh(
     'pnpm',
@@ -220,6 +224,7 @@ const main = async (argv) => {
   if (!list.length) throw new Error(`no merge commits on ${ref}`);
   const jobs = Number(flag(argv, '--jobs', '8'));
   const results = Array.from({ length: list.length });
+  const failed = [];
   let next = 0;
   const worker = async () => {
     for (let i = next++; i < list.length; i = next++) {
@@ -227,7 +232,15 @@ const main = async (argv) => {
       const short = sha.slice(0, 9);
       const started = Date.now();
       const { x, y, skipped } = syntheticCommits(base, sha);
-      const lines = await planOf(x, y, short, sha);
+      let lines;
+      try {
+        lines = await planOf(x, y, short, sha);
+      } catch (error) {
+        // no plan file: a later --diff shows the sample as missing rather than as a short plan
+        failed.push(short);
+        results[i] = `${short}: FAILED (${error.message})`;
+        continue;
+      }
       const header = skipped.length ? [`# paths of ${short} not at HEAD, skipped: ${skipped.join(' ')}`] : [];
       writeFileSync(join(out, `${short}.txt`), `${[...header, ...lines].join('\n')}\n`);
       const tasks = lines.filter((l) => l.startsWith('task ')).length;
@@ -237,7 +250,11 @@ const main = async (argv) => {
   };
   await Promise.all(Array.from({ length: Math.min(jobs, list.length) }, worker));
   console.log(results.join('\n'));
-  console.log(`${list.length} plans in ${out}`);
+  console.log(`${list.length - failed.length} plans in ${out}`);
+  if (failed.length) {
+    console.error(`test-plans: ${failed.length} sample(s) failed, no plan written: ${failed.join(' ')}`);
+    process.exitCode = 1;
+  }
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
