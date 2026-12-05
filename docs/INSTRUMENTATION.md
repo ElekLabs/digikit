@@ -916,6 +916,19 @@ What each number is:
 
 Missing for later: the DSP-thread host instruction counter in the daemon status (the host cost), a tier tag per pc row in `sharc.profile`, several voices, FX routing and verdicts.
 
+## SHARC shapes
+
+`test/sharc-shapes` (`tests/fixtures/modules/sharc-shapes`) is one machine, `probe`, that runs one SHARC+ instruction or loop shape per value of its PROBE parameter (0 to 13; the list and the instruction forms they stand for are the header of `src/dsp/sharc_shapes.s`). Each shape is a routine with its own symbol, a fixed amount of work per block and an output that depends on it, so a profile of a run with one value says what that shape costs: the rig counts its instructions, the emulator adds what the fast tier did with it (the `emu.sharc.tier*` annotations of the profile file, section "Annotation series"), a device gives its cycles. The module is the same on all three; the value is chosen at run time, so no rebuild switches the shape. `tests/shapes.rig.test.ts` checks every shape's output against a model on both devices.
+
+```bash
+# the rig, per shape (a second each; the word is the value times 256, so probe 6 is 1536)
+node tools/devtools/rig_profile.ts test/sharc-shapes --device dn2 --param probe=1536 --out out/runs/shapes/dn2-simd
+# the same module on the emulator or a device: install it, put it on a track, set the PROBE knob (the first knob of its page)
+mise run transfer -- install test/sharc-shapes --emu --run-dir DIR       # an emulator; a device: --port NAME
+```
+
+`rig_profile.ts --param ID=WORD` (machines, repeatable) sets a parameter word after the case's own words in every block: any machine whose parameter picks what it runs is profiled once per value. On the emulator or a device the value is set by turning the PROBE knob (or `dk:dev -- test/sharc-shapes --keys ...`); a calibration case that sets a machine knob is not there yet.
+
 ## Render and compare audio from the CLI
 
 Build the two rig tools after repository setup and the local generated core are ready.
