@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "core/runtime",
-  "implicitDependencies": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-test-support", "dkrt-svc-rt", "dkrt-svc-fx", "dkrt-svc-lfo", "dkrt-svc-rows", "dkrt-svc-machines", "dkrt-fixture-local-*", "dkrt-svc-project", "dkheader", "dkfw", "core/services/project"],
+  "implicitDependencies": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-test-support", "dkrt-svc-*", "dkrt-fixture-local-*", "dkrt-svc-project", "dkheader", "dkfw", "core/services/project"],
   "metadata": {
     "runtimeAcceptance": [{ "modules": ["test/svc-test", "test/svc-test-user", "test/project-user", "core/services/project"] }]
   },
