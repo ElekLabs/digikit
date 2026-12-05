@@ -1,6 +1,8 @@
 //! The core's 64-bit float helpers keep denormal doubles exact with FPCR.FZ
-//! set: operands, results and the zero a flush would return, for every
-//! double operation, against the same helper with FZ clear.
+//! set: operands, results, the zero a flush would return and infinity and NaN
+//! operands, for every double operation, against the same helper with FZ clear.
+//! Run it optimized too (`cargo test --release -p sharc-rt`): LLVM rewrites a
+//! test of the bits into a float compare there, which FZ reads differently.
 use super::*;
 use crate::rt::{f_sqrt, fadd, fdiv, fmul, fsub};
 use std::hint::black_box;
@@ -27,6 +29,25 @@ fn samples() -> Vec<f64> {
         1e150,
         1e300,
         f64::MAX,
+        f64::INFINITY,
+        f64::NAN,
+        // Around the exponent below which a result is looked at again, and a
+        // denormal against a small normal and against a huge one.
+        f64::from_bits(53 << 52),
+        f64::from_bits(0x1ff << 52),
+        f64::from_bits(0x200 << 52),
+        f64::from_bits((0x200 << 52) - 1),
+        f64::from_bits(0x1fe << 52),
+        f64::from_bits(54 << 52),
+        f64::from_bits(63 << 52),
+        f64::from_bits((64 << 52) - 1),
+        f64::from_bits(64 << 52),
+        f64::from_bits((64 << 52) + 1),
+        f64::from_bits(65 << 52),
+        f64::from_bits((54 << 52) | 0xf_ffff_ffff_ffff),
+        f64::from_bits(0x7fe0_0000_0000_0000),
+        1e-290,
+        1e290,
     ];
     let neg: Vec<f64> = v.iter().map(|x| -x).collect();
     v.extend(neg);
