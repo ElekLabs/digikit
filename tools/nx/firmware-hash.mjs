@@ -1,6 +1,7 @@
 // Prints one sha256 hex line over untracked firmware-derived files, for a `runtime` input of a cached target (Nx hashes only tracked files):
 //   node tools/nx/firmware-hash.mjs [--stock] [--cells] [PATH ...]
 //   --stock  every stock image that devices/*.toml names (`[[firmware]] filename`, under $DIGI_FIRMWARE_DIR, else firmware/)
+//   --syx    the stock image of each acceptance cell and nothing else (`patchkit apply` reads no analysis file): the key of `patchkit:device-images`
 //   --cells  the image of each acceptance cell and the analysis files that `tools.patchkit.port_resolve` opens for it under out/ (the cfdb database,
 //            the firmware databases, the Ghidra manifest, the extracted sections): machine-local, so the key holds their bytes
 //   --overrides  the environment overrides that change what a run executes or reads: the binary overrides (DIGI_PATCHKIT, DIGI_PATCHKIT_BIN
@@ -26,6 +27,7 @@ if (args.includes('--stock')) {
     }
   }
 }
+if (args.includes('--syx')) for (const cell of CELLS) files.add(syxPath(cell).replace(`${root}/`, ''));
 if (args.includes('--cells')) {
   for (const cell of CELLS) {
     const label = `${cell.dev}-${cell.ver}`;

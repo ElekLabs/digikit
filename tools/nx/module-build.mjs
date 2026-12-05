@@ -115,7 +115,7 @@ export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false) 
   const manifests = manifestClosure(byId, [m.id]);
   return {
     executor: 'nx:run-commands',
-    cache: false,
+    cache: true, // inputs: the manifest closure's sources, the SDK, the device files, the toolchain and the patchkit binary (by content)
     inputs: [
       ...packInputs(workspaceRoot, byId, manifests, m.id, devices),
       ...serviceManifests(byId).map((file) => `{workspaceRoot}/${file}`),
@@ -234,7 +234,7 @@ export const packAliasesTarget = (workspaceRoot, byId, recs) => {
   if (!aliasCmds.length) return undefined;
   return {
     executor: 'nx:run-commands',
-    cache: false,
+    cache: true,
     inputs: packInputs(workspaceRoot, byId, manifestClosure(byId, [...aliasSources]), undefined, [...aliasDeviceSet]),
     dependsOn: ['patchkit:cli', ...[...aliasSources].map((s) => `${s}:pack`)],
     outputs: aliasOutputs,

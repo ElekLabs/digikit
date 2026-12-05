@@ -908,6 +908,12 @@ These producers are uncached; patchkit's source hashes skip current objects. Con
 remain in place, so existing graph edges can overselect preparation; narrowing awaits clearer test ownership.
 Repeated per-owner generation checks currently repeat shared SDK/interface checks. This is a future optimization.
 
+The byte producers are cached on their inputs, so a run with unchanged inputs replays and a consumer sees changed bytes only when the outputs change:
+- `patchkit:cli` hashes the crate and its build and path dependencies, `COMPILE_SOURCE.patchkit` (the files outside the crates that the build embeds), `Cargo.toml`, `Cargo.lock`, `.cargo/`, the compiler version, the release profile and the flag variables. Outputs: `dist/patchkit/patchkit` and `dist/bytes/patchkit-test-*.key`.
+- Every module `pack` and `pack-aliases` (inputs: the manifest closure's sources, the SDK, the device files, the toolchain pins and the patchkit binary by content; outputs: the `.dkm`, address map and services files).
+- `patchkit:device-bytes` (the committed core objects, as outputs of `build-objects`, and the manifests) and `patchkit:device-images`. The latter reads the untracked stock images through the runtime input `node tools/nx/firmware-hash.mjs --syx --overrides` (the image bytes of each acceptance cell and the environment overrides; a module root override refuses reuse), besides the device files, `ports/*.toml`, `ports/fw` and the manifests that `patchkit apply` reads at run time. Outputs: `dist/bytes/images*.sha256` and `dist/bytes/images/`.
+An edit that makes cargo rebuild a byte-different binary re-keys every pack; a byte-identical output replays every consumer.
+
 The packed `.dks` and `.dkm` files, the port files in `dist/ports/` and `dist/ports-test/` and the image info tables are gitignored `dist/`
 outputs, and Nx hashes a file input only when git tracks it. So the device tests and `core/runtime:test-assembly` name them as
 `dependentTasksOutputFiles` of their `pack`, `ports`, `ports-test` and `device-images` dependencies: a changed ABI word changes the packed
