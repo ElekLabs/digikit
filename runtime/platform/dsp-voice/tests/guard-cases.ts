@@ -2,7 +2,7 @@
 const finite = (k: number) => 0x3f000000 + k; // 0.5 and a little more: inside the bound
 const block = (n: number, at: Record<number, number> = {}) => Array.from({ length: n }, (_, k) => at[k] ?? finite(k));
 
-/** [name, words, expected fault kind]; 32 words is a mono block, 64 a stereo block of the Digitakt II (L, then R in the odd voice's buffer). */
+/** [name, words, expected fault kind]; 32 words is a mono block, 64 a stereo block (L, then R in the odd voice's buffer; the track layout only). */
 export const GUARD_CASES: [string, number[], number][] = [
   ['no bad word', block(32), 0],
   ['all zero', block(32, Object.fromEntries(Array.from({ length: 32 }, (_, k) => [k, 0]))), 0],

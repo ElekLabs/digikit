@@ -1,7 +1,7 @@
 /**
  * The output guard of the machines service's dispatch code on the Digitone II (the fused scan `DV_GUARD_SCAN` of dispatch-dn2.s) on the SHARC-only rig: the
  * same cases as the Digitakt II's (dsp-guard.rig.test.ts), through a contract machine whose render outputs the words the test gives it
- * (tests/fixtures/modules/dyn-guard-nan/src/dsp/spot_contract.s, swapped in for the fixture's NaN render). The stereo cases (64 words) are the Digitakt II's.
+ * (tests/fixtures/modules/dyn-guard-nan/src/dsp/spot_contract.s, swapped in for the fixture's NaN render). The stereo cases (64 words) belong to the track layout.
  */
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
