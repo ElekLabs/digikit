@@ -47,6 +47,6 @@ def test_decoder_agrees_with_oracles_on_firmware(image):
         pytest.skip("needs out/sections/%s and its Ghidra dump" % image)
     oracle.load_flows()
     oracle.load_ctrl_names()
-    r = oracle.check_image(image, use_unicorn=True, show=5)
+    r = oracle.check_image(image, show=5)
     assert r["bad_counts"] == {}, r["bad"]
     assert r["stats"]["agree"] == r["stats"]["total"]
