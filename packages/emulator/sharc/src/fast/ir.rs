@@ -264,7 +264,10 @@ pub const CTX_DYNPC: u32 = CTX_WIN_DYN_LEN + 4 * MAX_WIN;
 /// pointer table and of the per-page code-watch bytes of the engine's memory.
 pub const CTX_FLAT_EFF: u32 = (CTX_DYNPC + 4 + 7) & !7;
 pub const CTX_FLAT_WATCH: u32 = CTX_FLAT_EFF + 8;
-pub const CTX_SIZE: u32 = (CTX_FLAT_WATCH + 8 + 7) & !7;
+/// The host address of the per-page decode-watch bitmap pointers (one bit per
+/// 2-byte unit a cached decode read; a null entry: none on that page).
+pub const CTX_FLAT_DEC: u32 = CTX_FLAT_WATCH + 8;
+pub const CTX_SIZE: u32 = (CTX_FLAT_DEC + 8 + 7) & !7;
 
 /// Context offsets of register-like kernel inputs/outputs: UREG codes below
 /// `NREGS` (R, I, M), then the pseudo registers (code `NREGS + i`).

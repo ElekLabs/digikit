@@ -85,12 +85,15 @@ impl InterpKernel {
         // The lookups themselves read the page table and the code-watch bytes
         // through their own pointers (`Lower::flat_access`).
         let watch = unsafe { (ctx.add(CTX_FLAT_WATCH as usize) as *const u64).read_unaligned() };
-        if eff != 0 && (base == eff || base == watch) {
+        let dec = unsafe { (ctx.add(CTX_FLAT_DEC as usize) as *const u64).read_unaligned() };
+        if eff != 0 && (base == eff || base == watch || base == dec) {
             return;
         }
-        if eff != 0 {
+        for table in [eff as usize, dec as usize] {
+            if table == 0 {
+                continue;
+            }
             let n = 1usize << 16;
-            let table = eff as usize;
             for i in 0..n {
                 let e = unsafe {
                     if std::mem::size_of::<usize>() == 8 {

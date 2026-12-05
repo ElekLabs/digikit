@@ -110,11 +110,11 @@ static NEXT_LAYOUT_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomic
 /// u64 words of a page's decode bitmap (one bit per 2 bytes).
 const DEC_WORDS: usize = PAGE_SIZE / 2 / 64;
 
-const WATCH_CODE: u8 = 1;
+pub const WATCH_CODE: u8 = 1;
 const WATCH_DECODE: u8 = 2;
 
 /// The short-word alias base in pages (memory.SW_ALIAS_BASE >> 16).
-const ALIAS_PAGES: usize = 0x2800_0000 >> PAGE_BITS;
+pub const ALIAS_PAGES: usize = 0x2800_0000 >> PAGE_BITS;
 
 impl Default for Mem {
     fn default() -> Self {
@@ -257,10 +257,15 @@ impl Mem {
 
     /// Addresses of the per-page pointer table (`eff`: the page a plain-RAM
     /// access at a page finds its bytes in, null for none or an MMR page) and
-    /// of the per-page code-watch bytes: what a kernel's flat memory access
-    /// reads (`fast_read` / `fast_write` inline). Stable for this `Mem`.
-    pub fn flat_tables(&self) -> (usize, usize) {
-        (self.eff.as_ptr() as usize, self.watch.as_ptr() as usize)
+    /// of the per-page code-watch bytes and of the per-page decode bitmaps
+    /// (null: none): what a kernel's flat memory access reads (`fast_read` /
+    /// `fast_write` inline). Stable for this `Mem`.
+    pub fn flat_tables(&self) -> (usize, usize, usize) {
+        (
+            self.eff.as_ptr() as usize,
+            self.watch.as_ptr() as usize,
+            self.dec_bits.as_ptr() as usize,
+        )
     }
 
     /// Mark page IDX (and its short-word alias page, through which a fast

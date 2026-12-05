@@ -1403,9 +1403,10 @@ pub fn set_window_check(on: bool) {
 /// The engine memory's page table and code-watch bytes, for flat accesses.
 #[inline(always)]
 fn set_flat(ctx: &mut Ctx, s: &St) {
-    let (eff, watch) = s.mem.flat_tables();
+    let (eff, watch, dec) = s.mem.flat_tables();
     ctx.set64(CTX_FLAT_EFF, eff as u64);
     ctx.set64(CTX_FLAT_WATCH, watch as u64);
+    ctx.set64(CTX_FLAT_DEC, dec as u64);
 }
 
 fn note_window(ctx: &mut Ctx, w: usize, lo: u32, hi: u32) {
