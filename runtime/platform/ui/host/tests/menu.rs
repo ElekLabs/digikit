@@ -50,6 +50,7 @@ extern "C" {
     fn fk_voices_of(track: c_int) -> c_int;
     fn fk_voices_calls() -> c_int;
     fn fk_para_of(track: c_int) -> c_int;
+    fn fk_para_saved(modes: *const u8);
     fn fk_analog_of(track: c_int) -> c_int;
     fn fk_vcm_of(track: c_int) -> c_int;
     fn fk_last_put(i: c_int) -> c_int;
@@ -225,9 +226,9 @@ fn voices_rows_apply_the_saved_counts_and_save_a_change() {
     );
 }
 
-/// PARA: one row per track with its mode; YES opens the five modes and the choice reaches the module (ctl keys 16..31) and the row.
+/// PARA: one row per track, OFF or ON (ON is TIME); YES opens the two and the choice reaches the module (ctl keys 16..31) and the row.
 #[test]
-fn para_rows_pick_a_mode_per_track() {
+fn para_rows_pick_off_or_on_per_track() {
     let _g = digikit();
     unsafe { fk_voices(1, 0, std::ptr::null()) };
     open_digikit();
@@ -236,9 +237,52 @@ fn para_rows_pick_a_mode_per_track() {
     assert_eq!(title(), "PARA");
     assert_eq!(labels()[0], "TRACK 1 OFF");
     press_yes(2);
-    pick_choice(3);
-    assert_eq!(unsafe { fk_para_of(2) }, 3, "DIST for track 3");
-    assert_eq!(labels()[2], "TRACK 3 DIST");
+    pick_choice(1);
+    assert_eq!(unsafe { fk_para_of(2) }, 1, "ON (TIME) for track 3");
+    assert_eq!(labels()[2], "TRACK 3 ON");
+    press_yes(2);
+    pick_choice(0);
+    assert_eq!(unsafe { fk_para_of(2) }, 0, "OFF again");
+    assert_eq!(labels()[2], "TRACK 3 OFF");
+}
+
+/// PARA: a saved archived mode (TIME RTRG, DIST, DIST RTRG: 2, 3, 4) loads as ON (TIME) and shows ON; a bad byte as OFF.
+#[test]
+fn para_saved_archived_modes_load_as_on() {
+    let _g = digikit();
+    unsafe { fk_voices(1, 0, std::ptr::null()) };
+    let mut saved = [0u8; 16];
+    saved[0] = 3;
+    saved[1] = 2;
+    saved[2] = 4;
+    saved[3] = 1;
+    saved[4] = 9;
+    unsafe { fk_para_saved(saved.as_ptr()) };
+    open_digikit();
+    assert_eq!(
+        unsafe {
+            (
+                fk_para_of(0),
+                fk_para_of(1),
+                fk_para_of(2),
+                fk_para_of(3),
+                fk_para_of(4),
+            )
+        },
+        (1, 1, 1, 1, 0),
+        "2, 3 and 4 reach the module as TIME"
+    );
+    press_yes(5);
+    assert_eq!(
+        &labels()[..5],
+        [
+            "TRACK 1 ON",
+            "TRACK 2 ON",
+            "TRACK 3 ON",
+            "TRACK 4 ON",
+            "TRACK 5 OFF"
+        ]
+    );
 }
 
 /// ANALOG: ALL and one value row per track; ALL sets every track. ANALOG VOICES: one row per track, YES picks the count and the order.

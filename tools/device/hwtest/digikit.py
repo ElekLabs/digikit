@@ -21,7 +21,10 @@ ROWS = {
     "para": 6,
     "analog": 7,
 }
-PARA_MODES = ["OFF", "TIME", "TIME RTRG", "DIST", "DIST RTRG"]
+PARA_MODES = [
+    "OFF",
+    "ON",
+]  # the menu offers OFF and ON (TIME); a saved 2..4 (archived modes) loads as ON
 
 
 class Digikit:
@@ -137,8 +140,8 @@ class Digikit:
         for t in range(16):
             if now["voices"][t] != s["voices"][t]:
                 self.set_voices(t + 1, s["voices"][t])
-            if now["para"][t] != s["para"][t]:
-                self.set_para(t + 1, s["para"][t])
+            if min(now["para"][t], 1) != min(s["para"][t], 1):
+                self.set_para(t + 1, min(s["para"][t], 1))
         now = self.read()
         for t in range(
             16

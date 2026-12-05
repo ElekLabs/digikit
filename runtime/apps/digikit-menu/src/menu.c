@@ -701,9 +701,11 @@ static const char *const g_vcm_names[VCM_N] = {"4 RR",        "5 RR",        "6 
                                                "8 RR",        "4 BACKTRACK", "5 BACKTRACK",
                                                "6 BACKTRACK", "8 BACKTRACK", "RANDOM"};
 static const uint8_t g_vcm_codes[VCM_N] = {4, 5, 6, 8, 0x84, 0x85, 0x86, 0x88, 0x46};
-/* PARA of the 16 tracks (core/voice-pool VP_PARA_*: OFF, TIME, TIME RTRG, DIST, DIST RTRG). Read by the proofs. */
+/* PARA of the 16 tracks: OFF or ON (core/voice-pool VP_PARA_TIME). Read by the proofs. The module keeps TIME RTRG, DIST and DIST RTRG (2..4,
+   archived): to offer them again, list them here as "TIME RTRG", "DIST", "DIST RTRG", raise PARA_N to 5 and drop the clamp in voices_load. */
 int32_t DK_PARA[16];
-static const char *const g_para_names[5] = {"OFF", "TIME", "TIME RTRG", "DIST", "DIST RTRG"};
+#define PARA_N 2
+static const char *const g_para_names[PARA_N] = {"OFF", "ON"};
 #ifndef DK_CALL_VOICES
 #define DK_CALL_VOICES(a, k, v) ((uint32_t (*)(uint32_t, uint32_t))(uintptr_t)(a))((k), (v))
 #endif
@@ -727,7 +729,7 @@ static void voices_load(void)
     uint8_t p[16] = {0};
     ok = dk_app_settings_get(PARA_KEY, p, 16) == 16;
     for (uint32_t t = 0; t < 16; t++) {
-        DK_PARA[t] = ok && p[t] <= 4 ? p[t] : 0;
+        DK_PARA[t] = ok && p[t] >= 1 && p[t] <= 4 ? 1 : 0; /* an archived mode (2..4) as ON */
         DK_CALL_VOICES(g_voices_ctl, 16 + t, (uint32_t)DK_PARA[t]);
     }
     uint8_t a[16] = {0};
@@ -837,7 +839,7 @@ static void fill_vcm(dk_ui_menu *m, void *ctx)
 static void para_done(void *ctx, int32_t index)
 {
     uint32_t t = (uint32_t)(uintptr_t)ctx;
-    if (t > 15 || index < 0 || index > 4)
+    if (t > 15 || index < 0 || index >= PARA_N)
         return;
     DK_PARA[t] = index;
     if (g_voices_ctl)
@@ -854,7 +856,7 @@ static void para_pick(void *ctx, int32_t value)
 {
     (void)value;
     if ((uintptr_t)ctx < 16)
-        dk_ui_choice(g_ui, "PARA", g_para_names, 5, para_done, ctx);
+        dk_ui_choice(g_ui, "PARA", g_para_names, PARA_N, para_done, ctx);
 }
 
 /* One row per track: TRACK n and its mode; YES picks the mode. */
@@ -868,7 +870,7 @@ static void fill_para(dk_ui_menu *m, void *ctx)
         t_s(&x, "TRACK ");
         t_num(&x, t + 1);
         t_s(&x, " ");
-        t_s(&x, g_para_names[DK_PARA[t] >= 0 && DK_PARA[t] <= 4 ? DK_PARA[t] : 0]);
+        t_s(&x, g_para_names[DK_PARA[t] >= 1 ? 1 : 0]);
         uint32_t i = 0;
         for (; i + 1 < sizeof rows[0] && x.b[i]; i++)
             rows[t][i] = x.b[i];

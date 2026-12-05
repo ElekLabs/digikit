@@ -45,8 +45,20 @@ def labels(frame: bytes) -> str:
 
 
 def dialog(frame: bytes) -> str | None:
-    """A choice dialog over a menu page: the page title stays, no list row is highlighted across the list (the dialog's own row is narrow)."""
-    return title(frame) if highlighted(frame) is None else None
+    """A choice dialog over a menu page: the page title stays, and either no list row is highlighted across the list (a tall dialog) or the
+    dialog's frame stands in the list area (a small one, over the highlighted row: a lit column of 24 pixels or more)."""
+    return title(frame) if highlighted(frame) is None or framed(frame) else None
+
+
+def framed(frame: bytes) -> bool:
+    """A dialog box's side in the list area: a column with 24 or more lit pixels in a row (text and rows are shorter)."""
+    for x in range(LIST_X0, LIST_X1):
+        run = 0
+        for y in range(H):
+            run = run + 1 if px(frame, x, y) else 0
+            if run >= 24:
+                return True
+    return False
 
 
 def highlighted(frame: bytes) -> tuple[int, int] | None:
