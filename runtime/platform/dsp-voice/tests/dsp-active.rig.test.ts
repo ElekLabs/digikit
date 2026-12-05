@@ -17,6 +17,7 @@ import {
   machineSpecs,
   nw,
   stopsAt,
+  w2f,
 } from '@digi/sharc-rig-kit';
 
 const FREE = 0xffffffff; // a freed row of the registry
@@ -88,6 +89,26 @@ describe('_dv_active on the Digitakt II', () => {
     expect(out.reads.crumb![0]! & 0xff, 'stage 7 (epilogue done) is the last breadcrumb of a registered voice').toBe(7);
   });
 
+  it('a track whose type changes between blocks takes the new path on the next block', async () => {
+    const r = rig([8, 9]);
+    const crumb = { crumb: [nw(DIAG) + 12, 1] as [number, number] };
+    // track 2 (voices 4 and 5) holds type 3: no row, the stock renderer
+    let active = await build(r);
+    let out = await r.call(4, { ctx: 'friendly', active, reads: crumb });
+    expect(stopsAt(out, STOCK_BP), out.halt).toBe(true);
+    // the type becomes the registered 8 before the next block: voice 0 of that block marks it and voice 4 runs the machine
+    r.setType(2, 8);
+    active = await build(r);
+    out = await r.call(4, { ctx: 'friendly', active, reads: crumb });
+    expect(out.reads.crumb![0]! & 0xff, 'the machine path ran').toBe(7);
+    // and back to a stock type
+    r.setType(2, 3);
+    active = await build(r);
+    out = await r.call(4, { ctx: 'friendly', active, reads: crumb });
+    expect(stopsAt(out, STOCK_BP), out.halt).toBe(true);
+    expect(out.reads.crumb![0]).toBe(1 | (4 << 8));
+  });
+
   it('writes no breadcrumb when no row is registered', async () => {
     const r = rig([]);
     const out = await r.call(4, { ctx: 'friendly', active: 0, mask: 0, reads: { crumb: [nw(DIAG) + 12, 1] } });
@@ -133,6 +154,28 @@ describe('_dv_active on the Digitone II', () => {
       r.poke(nw(TABLE) + VOICE_ROW, FREE);
       r.poke(nw(TABLE) + 2 * VOICE_ROW, 0);
       expect(await build(r)).toBe(dn2Expected(types, [spec.machineType]));
+    } finally {
+      await r.close();
+    }
+  });
+
+  it('a slot whose type changes between blocks takes the new path on the next block', async () => {
+    const r = await open([spec.machineType]);
+    try {
+      // slot 2 holds type 3 (no row): the stock helper leaves the poisoned output block untouched
+      r.setActive(await build(r));
+      r.use(2);
+      let out = await r.block('friendly');
+      expect(out.finalPc).toBe(STOCK_BP);
+      expect(out.samples.every((x) => (x >>> 0) === 0xffffffff || Number.isNaN(x))).toBe(true);
+      // the type becomes the registered one before the next block: slot 0 marks it and slot 2 runs the machine (its edge block is silent, not poisoned)
+      r.select(2);
+      r.trigger();
+      r.setActive(await build(r));
+      r.use(2);
+      out = await r.block('friendly');
+      expect(out.instructions).toBeGreaterThan(100);
+      expect(out.samples.every((x) => w2f(x) === 0), 'the machine path ran: a silent edge block').toBe(true);
     } finally {
       await r.close();
     }
