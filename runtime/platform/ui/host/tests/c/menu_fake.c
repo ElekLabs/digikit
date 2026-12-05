@@ -66,6 +66,8 @@ static struct {
     uint8_t voices_key[16];
     int para_saved;
     uint8_t para_key[16];
+    int reserve_saved;
+    uint8_t reserve_key[16];
     uint32_t voices[16];
     uint32_t para[16];
     uint32_t analog[16];
@@ -394,8 +396,12 @@ static uint32_t fake_voices_ctl(uint32_t key, uint32_t val)
     }
     if (key > 15)
         return 0;
-    uint32_t old = fk.voices[key];
-    if (val >= 1 && val <= 16)
+    /* as core/voice-pool: 0 DYN, 1..16 reserved while the reservations fit in 16 */
+    uint32_t old = fk.voices[key], others = 0;
+    for (int t = 0; t < 16; t++)
+        if (t != (int)key)
+            others += fk.voices[t];
+    if (val == 0 || (val <= 16 && others + val <= 16))
         fk.voices[key] = val;
     return old;
 }
@@ -438,6 +444,12 @@ int32_t dk_app_settings_get(const char *key, uint8_t *out, uint32_t cap)
             return -68; /* E_SET_NOKEY */
         out[0] = (uint8_t)fk.snap_saved;
         return 1;
+    }
+    if (strcmp(key, RESERVE_KEY) == 0) {
+        if (!fk.reserve_saved)
+            return -68;
+        memcpy(out, fk.reserve_key, 16);
+        return 16;
     }
     if (strcmp(key, PARA_KEY) == 0 && fk.para_saved) {
         if (cap < 16)
@@ -489,6 +501,12 @@ void fk_voices(int in_image, int saved, const uint8_t *counts)
     if (saved)
         memcpy(fk.voices_key, counts, 16);
 }
+/* The saved VOICES of each track (the key voice/reserve: 0 DYN, 1..16). */
+void fk_reserve_saved(const uint8_t *v)
+{
+    fk.reserve_saved = 1;
+    memcpy(fk.reserve_key, v, 16);
+}
 /* The saved PARA byte of each track (the key voice/para). */
 void fk_para_saved(const uint8_t *modes)
 {
@@ -538,6 +556,8 @@ int32_t dkrt_module_header(uint32_t first, DkrtModuleHeader *out)
 void fk_reset(void)
 {
     memset(&fk, 0, sizeof fk);
+    for (int i = 0; i < 16; i++)
+        fk.voices[i] = 1; /* core/voice-pool boots at VOICES 1 */
     fk.jump_saved = -1;
     DK_JUMP = 0;
     g_jump_ctl = 0;
@@ -550,7 +570,8 @@ void fk_reset(void)
     g_voices_ctl = 0;
     g_voices_read = 0;
     g_voices = 0;
-    g_para = g_analog = g_vcm = g_vcm_list = 0;
+    g_para = g_analog = g_vcm = g_vcm_list = g_voices_list = 0;
+    g_voices_track = 0;
     memset(DK_PARA, 0, sizeof DK_PARA);
     memset(DK_ANALOG, 0, sizeof DK_ANALOG);
     memset(DK_VCM, 0, sizeof DK_VCM);

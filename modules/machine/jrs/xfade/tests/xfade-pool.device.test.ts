@@ -68,6 +68,9 @@ runtimeTests(
     const sym = (n: string) => planSymbol(plan, n);
     const poke = (name: string, i: number, v: number) =>
       session.client.call('mem.cf.write', { addr: sym(name) + i, hex: v.toString(16).padStart(2, '0') });
+    /** VOICES 16 on track 1 (core/voice-pool reserves; the other tracks DYN to leave room) or 1 everywhere: all 16 bytes in one write. */
+    const voicesAll = (v: number[]) => session.client.call('mem.cf.write', { addr: sym('vp_voices'), hex: Buffer.from(v).toString('hex') });
+    const voices16 = () => voicesAll([16, ...Array(15).fill(0xff)]);
     const bytes = async (name: string, n: number): Promise<number[]> => {
       const out: number[] = [];
       for (const w of await mem.words(sym(name), Math.ceil(n / 4))) out.push(w >>> 24, (w >>> 16) & 0xff, (w >>> 8) & 0xff, w & 0xff);
@@ -144,7 +147,7 @@ runtimeTests(
     const soundBefore = await soundWords();
     const soundDiff = (a: number[], b: number[]) => a.flatMap((v, i) => (v === b[i] ? [] : [`${i}: ${v} -> ${b[i]}`]));
     expect(soundBefore[34], 'H (the stock LEV) is not 0').toBeGreaterThan(0);
-    await poke('vp_voices', 0, 16);
+    await voices16();
     const sixteen = [...Array(16).keys()].map((i) => 48 + 2 * i);
     const s16 = await stats();
     const x16 = await capture('sixteen', async () => {
@@ -233,7 +236,7 @@ runtimeTests(
     expect(pairs, 'no second note left after the release tails').toEqual(Array(16).fill(0));
 
     // ---- the velocity ratio: VOICES 1, PARA TIME, note 60 at 127, then note 67 at VEL pairs onto its voice ---------------------------------
-    await poke('vp_voices', 0, 1);
+    await voicesAll(Array(16).fill(1));
     const xv = await capture('velocity', async () => {
       await notes([60], true, 127);
       await ui.settle(300, 'the first note');
@@ -256,7 +259,7 @@ runtimeTests(
     // the 13 keys let go in reverse: the stock keyboard's note-on for the key held before the one let go keeps that key's voice (no second
     // voice that its one note-off would leave held); 13 keys take 13 voices without pairing; after the tails nothing is held or sounds.
     expect(soundDiff(soundBefore, await soundWords()), 'steals, fades and PARA: no Sound word of the XFADE track changes').toEqual([]);
-    await poke('vp_voices', 0, 16);
+    await voices16();
     await poke('vp_para', 0, 1);
     await poke('vp_analog', 0, 127);
     await sendCc(runtime, 1, 83, 16);
@@ -300,7 +303,7 @@ runtimeTests(
     await press('KEYBOARD', false, 100);
     await poke('vp_analog', 0, 0);
     await poke('vp_para', 0, 0);
-    await poke('vp_voices', 0, 1);
+    await voicesAll(Array(16).fill(1));
     expect(soundDiff(soundKeys, await soundWords()), 'KEYBOARD with VOICES 16, PARA, ANALOG: no Sound word of the XFADE track changes').toEqual([]);
 
     // ---- The hardware report "LEV at 0 after changing voices": SETTINGS > DIGIKIT > VOICES, PARA and ANALOG of track 1 changed in the
@@ -318,10 +321,12 @@ runtimeTests(
     await taps('DOWN', 24, 40); // DIGIKIT is the last row of SETTINGS
     await taps('YES', 1, 700);
     await taps('UP', 10, 40);
-    await taps('DOWN', 5); // VOICES
+    await taps('DOWN', 6); // VOICES (after DIRECT JUMP and TUNE SNAP)
     await taps('YES', 1, 600);
     await taps('UP', 18, 40); // TRACK 1
-    await taps('RIGHT', 15, 30);
+    await taps('YES', 1, 600); // its value list, on the current value (1; the other tracks reserve the rest: DYN or 1)
+    await taps('UP');
+    await taps('YES', 1, 400); // DYN
     menu.voices = await first('vp_voices');
     await notes([67, 71, 72], true);
     for (const e of ['ENC A', 'ENC B', 'ENC C', 'ENC D', 'ENC E', 'ENC F', 'ENC G', 'ENC H', 'LEVEL']) {
@@ -330,8 +335,10 @@ runtimeTests(
     }
     menu.turned = soundDiff(menuBefore, await soundWords());
     await notes([60, 64, 67, 71, 72], false);
-    await taps('LEFT', 15, 30);
+    await taps('DOWN');
+    await taps('YES', 1, 400); // 1 again
     menu.voicesBack = await first('vp_voices');
+    await taps('NO', 1, 300); // the VOICES page
     await taps('NO', 1, 300);
     await taps('DOWN'); // PARA
     await taps('YES', 1, 600);
@@ -363,7 +370,7 @@ runtimeTests(
     menu.afterReload = soundDiff(menuBefore, await soundWords());
     report.menu = menu;
     console.info(`xfade-pool menu: ${JSON.stringify(menu)}`);
-    expect([menu.voices, menu.voicesBack, menu.para, menu.paraBack, menu.analog, menu.analogBack], `the menu changed the settings: ${JSON.stringify(menu)}`).toEqual([16, 1, 1, 0, 5, 0]);
+    expect([menu.voices, menu.voicesBack, menu.para, menu.paraBack, menu.analog, menu.analogBack], `the menu changed the settings: ${JSON.stringify(menu)}`).toEqual([0xff, 1, 1, 0, 5, 0]);
     expect(menu.turned, 'an encoder turned inside the DIGIKIT menu changes no Sound word').toEqual([]);
     expect(menu.afterMenu, 'VOICES, PARA and ANALOG changed in the menu: no Sound word of the XFADE track changes').toEqual([]);
     expect(menu.afterReload, 'the project saved and loaded: the Sound words are the same').toEqual([]);

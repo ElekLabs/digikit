@@ -184,7 +184,8 @@ runtimeTests(
       }
     };
     const idle = await worst(40);
-    await poke('vp_voices', 16);
+    const voices = (v: number[]) => c.call('mem.cf.write', { addr: planSymbol(plan, 'vp_voices'), hex: Buffer.from(v).toString('hex') });
+    await voices([16, ...Array(15).fill(0xff)]); // VOICES 16 reserved on track 1, the other tracks DYN
     await poke('vp_para', 1);
     const all = [...Array(32).keys()].map((i) => 40 + i);
     await notes(all, true);
@@ -192,7 +193,7 @@ runtimeTests(
     await notes(all, false);
     await ui.settle(1500, 'everything releases');
     await poke('vp_para', 0);
-    await poke('vp_voices', 1);
+    await voices(Array(16).fill(1));
     report.dsp = { idle, thirtyTwoNotes: c32, budget: BUDGET };
     why = JSON.stringify(report.dsp);
     expect(c32.mean, `32 notes stretch (more than idle): ${why}`).toBeGreaterThan(idle.mean);

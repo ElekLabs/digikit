@@ -11,7 +11,7 @@ The Digitakt II has 16 tracks and one voice per track: a new note on a track cut
 
 `core/voice-pool` makes the 16 voices one pool, as on the Digitone, with three settings under SETTINGS > DIGIKIT (one row per track each):
 
-- **VOICES** (1 to 16, default 1). A note of a track with VOICES n takes a free voice (its home voice first, else the one released longest ago). At n sounding notes it takes its own oldest releasing note's voice, else its own oldest held note's. When no voice is free it steals release first (as on the Melbourne Instruments Nina): the oldest note in its release phase (gate off, still sounding), and only when none is releasing the oldest held note. Each voice plays its track's sample and sound with its own pitch, velocity and envelopes: chords from a trig's NOT1..NOT4, from held keys and from MIDI; a held chord records as one trig. A track whose home voice is borrowed still plays its notes, on a free voice or by stealing.
+- **VOICES** (DYN or 1 to 16, default 1; as on the Digitone II since 2026-12-05). 1 to 16 reserves that many voices for the track (its home voice first, then the next ones after it that no reserving track's home is): no other track uses or steals them, and the track plays on them only; reservations never pass 16 (the menu stops a track at 16 less the others'). DYN plays on the voices no track reserves, shared among the DYN tracks. A note takes a free voice of its set (its home voice first, else the one released longest ago). A reserved track at n sounding notes takes its own oldest releasing note's voice, else its own oldest held note's. When no voice is free it steals release first (as on the Melbourne Instruments Nina): the oldest note in its release phase (gate off, still sounding; a DYN track its own first), and only when none is releasing the oldest held note (a DYN track its own first). A DYN track with no unreserved voice plays no new note (dropped, counted in `vp_stats[3]`). Each voice plays its track's sample and sound with its own pitch, velocity and envelopes: chords from a trig's NOT1..NOT4, from held keys and from MIDI; a held chord records as one trig. Before 2026-12-05 VOICES 2..16 was a count on one shared pool (a track borrowed and stole others' voices); a saved count of that kind loads as DYN.
 - **PARA** (menu: OFF, ON = TIME; the module keeps TIME RTRG, DIST and DIST RTRG, archived since 2026-12-05: not in the menu, a saved 2..4 loads as ON; section 7): a note over the pool joins one of its track's voices as a second note with its own sample cursor and pitch, sharing that voice's filter, amp and sends. 32 notes.
 - **ANALOG** and **ANALOG VOICES** (section 8): fixed per-voice component offsets and a slow pitch drift, scaled 0 to 127.
 
@@ -95,14 +95,14 @@ Nothing is added to the runtime ABI or to `<dk/gen/imports.h>`; no since-tag cha
 
   | Key | Value | Meaning |
   | --- | --- | --- |
-  | 0..15 | 1..16 | VOICES of track key |
+  | 0..15 | 0, 1..16 | VOICES of track key: 0 DYN, else voices reserved (refused when the reservations would pass 16) |
   | 16..31 | 0..4 | PARA of track key - 16: OFF, TIME, TIME RTRG, DIST, DIST RTRG |
   | 32..47 | 0..127 | ANALOG of track key - 32 |
   | 48..63 | 4, 5, 6, 8, \| 0x80 or 0x40 | ANALOG VOICES of track key - 48; 0x80 = BACKTRACK, 0x40 = RANDOM (the menu sends 0x46) |
   | 64 | 0..127 | ANALOG of every track |
 
   RAM only: VOICES 1, PARA OFF, ANALOG 0, 6 round-robin virtual voices at every boot, until the menu applies the saved keys.
-- **Settings keys** (the runtime's settings record, finding 63; `sdk/sdk.toml` `[[settings.key]] prefix = "voice/"`, value `u8x16`): `voice/count`, `voice/para`, `voice/analog`, `voice/vcm`, 16 bytes each. Applied when the boot builds the SETTINGS list, saved on every change. Global, not per project (section 14).
+- **Settings keys** (the runtime's settings record, finding 63; `sdk/sdk.toml` `[[settings.key]] prefix = "voice/"`, value `u8x16`): `voice/reserve` (0 DYN, 1..16; the old `voice/count` is read only without it, 2..16 as DYN), `voice/para`, `voice/analog`, `voice/vcm`, 16 bytes each. Applied when the boot builds the SETTINGS list, saved on every change. Global, not per project (section 14).
 - **Package links** outside the runtime ABI in `menu_link.rs`, for the menu only: `dk_app_info(name)` (an entry of the image's info table, null without its module) and `dk_app_settings_get(key, out, cap)`. `jrs/direct-jump` adds the same two; whichever merges second drops its copy.
 - **Frame words** (ColdFire to DSP), in the six halfwords of a slot's sound block at +0x14 (the slice bounds; only on machines that do not read them): the second note and the fine pitch for `src/dsp/para.s` (magic 0xD1, section 7) and the note's track for the machines dispatch (magic 0xD2, section 9). Both carry a check halfword (h0 ^ 0x5A5A); a slot without valid words is the stock slot.
 - **Reply header** (DSP to ColdFire): +0x08 = 0x5D01 << 16 | the 16 "sounding" bits (section 4).

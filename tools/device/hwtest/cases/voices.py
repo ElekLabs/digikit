@@ -2,9 +2,10 @@
 sample machine with a pitched sample) on channel 2. Pitches are measured against the track's own note 60.
 
 - the DIGIKIT pages, the PARA pop-up and the ANALOG VOICES list open whole and without a fault (screen-*.png in the run folder);
-- VOICES 1 is stock: a chord on track 2 sounds only its last note; VOICES 4: every note of the chord at its pitch;
-- Nina: track 1 at VOICES 16 holds 16 notes, a note on track 2 takes a voice (it sounds) without a click; every note off ends in silence;
-- PARA TIME at VOICES 16: 32 held notes on the stock machine and on XFADE, at least PARA_PRESENT_MIN at their pitches, no clipping;
+- VOICES 1 is stock: a chord on track 2 sounds only its last note; VOICES 4 (reserved; tracks 16 to 14 DYN): every note of the chord at its pitch;
+- reserved: track 2 at 1 and track 1 DYN with every other track DYN: 16 notes on track 1 leave track 2's voice alone (its note sounds);
+- Nina: every track DYN, track 1 holds 16 notes, a note on track 2 takes the oldest voice (it sounds) without a click; every note off ends in silence;
+- PARA TIME at VOICES 16 (the other tracks DYN): 32 held notes on the stock machine and on XFADE, at least PARA_PRESENT_MIN at their pitches, no clipping;
 - velocity: a second (paired) note at velocity 40 against one at 127 plays at about 0.042 of it;
 - ANALOG: repeated notes at ANALOG 0 are equal in pitch (stock); at 127 they differ by about 29 cents (6 voices), at 36 by about 8; back at 0 equal again.
 """
@@ -14,6 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from tools.device.hwtest import audio
+from tools.device.hwtest.digikit import DYN
 
 ID = "voices"
 TIMEOUT_S = 900
@@ -83,8 +85,8 @@ def run(ctx: Any) -> None:
     s, dk = ctx.s, ctx.dk
     m = ctx.metrics
     s.reset_pattern(1)
+    dk.reserve({1: 1, 2: 1})
     for t in (1, 2):
-        dk.set_voices(t, 1)
         dk.set_para(t, 0)
         dk.set_analog(t, 0)
     dk.tour()  # every DIGIKIT page and pop-up opens whole, without a fault
@@ -108,7 +110,7 @@ def run(ctx: Any) -> None:
         all(r <= -MONO_DB for r in rel[:-1]),
         f"VOICES 1 is not stock: the chord's earlier notes at {rel[:-1]} dB of the last (mono: below -{MONO_DB})",
     )
-    dk.set_voices(2, 4)
+    dk.reserve({2: 4})
     x = s.note_capture(
         "voices4-chord", [(1, n, 100) for n in chord], 600, tail_ms=TAIL_MS
     )
@@ -116,9 +118,21 @@ def run(ctx: Any) -> None:
     m["voices4_chord"] = got
     chk(all(got), f"VOICES 4: chord tones present {got}")
     silent_after(ctx, x, "VOICES 4 chord")
-    # Nina: 16 held notes on track 1, then track 2 borrows a voice
-    dk.set_voices(1, 16)
+    # reserved: track 2 keeps its voice under 16 notes of track 1 (DYN, every other track DYN: 15 voices)
+    dk.reserve({2: 1, **{t: DYN for t in range(1, 17) if t != 2}})
     notes = list(range(60, 76))
+    x = s.note_capture(
+        "reserved", [(0, n, 100) for n in notes] + [(1, 72, 100)], 600, tail_ms=TAIL_MS
+    )
+    kept = audio.tones_present(audio.seg(x, 0.3, 0.55), [hz(f2, 72)])[0]
+    m["reserved_plays"] = kept
+    chk(
+        kept,
+        "VOICES 1 reserved: track 2's note did not sound under 16 notes of track 1",
+    )
+    silent_after(ctx, x, "reserved")
+    # Nina: every track DYN, 16 held notes on track 1, then track 2 takes the oldest voice
+    dk.set_voices(2, DYN)
 
     steal: list[float] = []
 
@@ -148,16 +162,16 @@ def run(ctx: Any) -> None:
     m["nina"] = {"borrowed_plays": borrowed, "click_ratio": round(r, 2)}
     chk(
         borrowed,
-        "VOICES 16: the note of track 2 did not sound while track 1 held 16 notes",
+        "DYN: the note of track 2 did not sound while track 1 held 16 notes",
     )
     chk(
         r <= CLICK_MAX,
-        f"VOICES 16: a click when track 2 took a voice (step ratio {r:.2f})",
+        f"DYN: a click when track 2 took a voice (step ratio {r:.2f})",
     )
     silent_after(ctx, x, "Nina")
     # PARA 32 notes
     for t, ch, f0, name in ((2, 1, f2, "para32-stock"), (1, 0, f1, "para32-xfade")):
-        dk.set_voices(t, 16)
+        dk.reserve({t: 16})
         dk.set_para(t, 1)
         r2 = stack(ctx, ch, f0, name)
         m[name] = r2
@@ -167,7 +181,7 @@ def run(ctx: Any) -> None:
         )
         chk(r2["peak"] < CLIP, f"{name}: clipping (peak {r2['peak']})")
     # velocity of a paired note
-    dk.set_voices(2, 1)
+    dk.reserve({1: DYN, 2: 1})
     x = s.note_capture("para-vel", [(1, 60, 127), (1, 67, 40)], 700, tail_ms=TAIL_MS)
     y = audio.seg(x, 0.3, 0.6)
     ratio = audio.tone_amp(y, hz(f2, 67)) / max(audio.tone_amp(y, hz(f2, 60)), 1e-9)

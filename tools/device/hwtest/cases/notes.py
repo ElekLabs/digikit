@@ -39,7 +39,7 @@ def run(ctx: Any) -> None:
     s, dk = ctx.s, ctx.dk
     m = ctx.metrics
     s.reset_pattern(1)
-    dk.set_voices(2, 4)
+    dk.reserve({2: 4})  # tracks 16, 15 and 14 go to DYN to leave room
     try:
         x = s.note_capture("base", [(1, 60, 100)], 600)
         f0 = audio.pitch(audio.seg(x, 0.3, 0.5), 40, 12000)

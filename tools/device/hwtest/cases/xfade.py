@@ -60,7 +60,7 @@ CASES: list[dict[str, Any]] = [
         "play": "FWD.L",
         "xfd": 64,
         "speed": 64,
-        "voices": 16,
+        "voices": 15,  # with track 2 at 1 (it keeps its voice), the other tracks DYN
         "para": 1,
         "analog": 127,
         "jump": True,
@@ -78,7 +78,7 @@ def transport(ctx: Any) -> None:
     report: dict[str, list[dict[str, float]]] = {}
     failures: list[str] = []
     for c in CASES:
-        dk.set_voices(1, c.get("voices", 1))
+        dk.reserve({1: c.get("voices", 1), 2: 1})
         dk.set_para(1, c.get("para", 0))
         dk.set_analog(1, c.get("analog", 0))
         dk.set_jump(c.get("jump", False))
@@ -118,8 +118,9 @@ def transport(ctx: Any) -> None:
 
 def crossfade(ctx: Any) -> None:
     s, p, dk = ctx.s, ctx.p, ctx.dk
-    for f in (dk.set_voices, dk.set_para, dk.set_analog):
-        f(1, 1 if f == dk.set_voices else 0)
+    dk.set_voices(1, 1)
+    for f in (dk.set_para, dk.set_analog):
+        f(1, 0)
     dk.set_jump(False)
     s.src_page(1)
     p.knob("B", PLAY["FWD.L"])
@@ -362,7 +363,7 @@ def run(ctx: Any) -> None:
         s.reset_pattern(1)
         s.track(1)
         s.trigs([1])
-        ctx.dk.set_voices(1, 4)
+        ctx.dk.reserve({1: 4})
         try:
             speed_lock(ctx, "speed_lock_pool")
             tune_lock(ctx, "tune_lock_pool")

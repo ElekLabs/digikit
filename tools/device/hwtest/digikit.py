@@ -1,7 +1,8 @@
-"""SETTINGS > DIGIKIT, driven like a user does it: DIRECT JUMP, VOICES, PARA and ANALOG per track, read back from the settings record.
+"""SETTINGS > DIGIKIT, driven like a user does it: DIRECT JUMP, TUNE SNAP, VOICES, PARA and ANALOG per track, read back from the settings record.
 
-`Digikit` reads the four keys at the start (`start`), every setter checks the screen marks before YES and checks the record after the change,
-and `restore` puts back every value the run changed (an unset key comes back as its explicit default: VOICES 1, PARA OFF, ANALOG 0).
+`Digikit` reads the keys at the start (`start`), every setter checks the screen marks before YES and checks the record after the change,
+and `restore` puts back every value the run changed (an unset key comes back as its explicit default: TUNE SNAP OCT, VOICES 1, PARA OFF,
+ANALOG 0). VOICES is 0 for DYN or the voices a track reserves (16 in all at most: the menu's list stops at 16 less the other tracks').
 """
 
 from __future__ import annotations
@@ -17,10 +18,12 @@ ROWS = {
     "memory": 2,
     "modules": 3,
     "jump": 4,
-    "voices": 5,
-    "para": 6,
-    "analog": 7,
+    "snap": 5,
+    "voices": 6,
+    "para": 7,
+    "analog": 8,
 }
+DYN = 0  # VOICES DYN
 PARA_MODES = [
     "OFF",
     "ON",
@@ -36,9 +39,19 @@ class Digikit:
     def read(self) -> dict[str, Any]:
         s = self.p.settings()
         jump = s.get("seq/direct_jump")
+        snap = s.get("seq/tune_snap")
+        res = s.get("voice/reserve")
+        voices = (
+            Panel.u8x16(res, 1)
+            if res and len(res) == 16
+            else [
+                DYN if 2 <= v <= 16 else 1 for v in Panel.u8x16(s.get("voice/count"), 1)
+            ]
+        )  # the old key's counts 2..16 load as DYN
         return {
             "jump": bool(jump and jump[0] == 1),
-            "voices": Panel.u8x16(s.get("voice/count"), 1),
+            "snap": bool(snap and snap[0] == 1),
+            "voices": voices,
             "para": Panel.u8x16(s.get("voice/para"), 0),
             "analog": Panel.u8x16(s.get("voice/analog"), 0),
         }
@@ -73,7 +86,7 @@ class Digikit:
         raise PanelError(f"DIGIKIT row {name} not found")
 
     def tour(self) -> None:
-        """Open every DIGIKIT settings page, the PARA pop-up and the ANALOG VOICES value list, change nothing, and keep a PNG of each in the run
+        """Open every DIGIKIT settings page, the PARA and TUNE SNAP pop-ups and the VOICES and ANALOG VOICES value lists, change nothing, and keep a PNG of each in the run
         folder (screen-*.png). A pop-up that overflows the stock window faults the device (core/ui MAX_CHOICE), which stops the run here."""
         p = self.p
         self.open()
@@ -89,7 +102,19 @@ class Digikit:
                 p.mark("para.choice", "dialog")
                 p.snap("screen-para-popup")
                 p.tap("NO", after_ms=400)
+            if name == "voices":
+                p.tap(
+                    "YES", after_ms=600
+                )  # the value list of the highlighted track; only YES on a value changes it
+                p.mark("voices.list", "title")
+                p.snap("screen-voices-list")
+                p.tap("NO", after_ms=400)
             p.tap("NO", after_ms=400)
+        self.goto("snap")
+        p.tap("YES", after_ms=500)  # the TUNE SNAP pop-up; NO leaves it unchanged
+        p.mark("snap.choice", "dialog")
+        p.snap("screen-snap-popup")
+        p.tap("NO", after_ms=400)
         self.goto("analog")
         p.tap("DOWN", after_ms=150)  # ANALOG VOICES, the row after ANALOG
         p.tap("YES", after_ms=600)
@@ -142,8 +167,66 @@ class Digikit:
         if self.p.learn is None and (got[index] != value or (want and got != want)):
             raise PanelError(f"{name} row {row}: {got[index]}, wanted {value}")
 
+    def set_snap(self, semi: bool) -> None:
+        """TUNE SNAP: OCT (False) or SEMI (True), from its pop-up (OCT, SEMI)."""
+        if self.read()["snap"] == semi and self.p.learn is None:
+            return
+        self.touched.add("snap")
+        self.open()
+        self.goto("snap")
+        self.p.tap("YES", after_ms=500)
+        self.p.mark("snap.choice", "dialog")
+        self.p.taps("UP", 3, after_ms=40)
+        self.p.taps("DOWN", int(semi), after_ms=60)
+        self.p.tap("YES", after_ms=400)
+        self.close()
+        if self.p.learn is None and self.read()["snap"] != semi:
+            raise PanelError(f"TUNE SNAP did not change to {'SEMI' if semi else 'OCT'}")
+
     def set_voices(self, track: int, n: int) -> None:
-        self._value("voices", track - 1, track - 1, n)
+        """VOICES of TRACK: DYN (0) or 1..16 reserved. The value list opens on the current value (row 1 is DYN); the caller frees voices first
+        (other tracks to DYN) when the reservations would pass 16: the list ends at the most the track may take."""
+        now = self.read()["voices"]
+        cur = now[track - 1]
+        if cur == n and self.p.learn is None:
+            return
+        most = 16 - sum(v for i, v in enumerate(now) if i != track - 1)
+        if n > most:
+            raise PanelError(
+                f"VOICES track {track}: {n} is over the {most} the other tracks leave"
+            )
+        self.touched.add("voices")
+        self.open()
+        self._submenu("voices", track - 1)
+        self.p.tap("YES", after_ms=600)  # the value list, on the current value
+        self.p.mark("voices.list", "title")
+        d = n - cur
+        self.p.taps("DOWN" if d > 0 else "UP", abs(d), after_ms=60)
+        self.p.wait(150)
+        self.p.tap("YES", after_ms=400)
+        self.close()
+        got = self.read()["voices"]
+        if self.p.learn is None and got[track - 1] != n:
+            raise PanelError(f"VOICES track {track}: {got[track - 1]}, wanted {n}")
+
+    def reserve(self, want: dict[int, int]) -> None:
+        """Give the tracks of WANT (track: DYN or 1..16) their VOICES; tracks 16, 15, ... not in WANT go to DYN until the reservations fit."""
+        now = self.read()["voices"]
+        for t, n in sorted(want.items(), key=lambda kv: kv[1]):
+            if n <= now[t - 1]:
+                self.set_voices(t, n)
+        now = self.read()["voices"]
+        need = sum(n for n in want.values()) + sum(
+            v for i, v in enumerate(now) if i + 1 not in want
+        )
+        for t in range(16, 0, -1):
+            if need <= 16:
+                break
+            if t not in want and now[t - 1] > 0:
+                need -= now[t - 1]
+                self.set_voices(t, DYN)
+        for t, n in sorted(want.items(), key=lambda kv: kv[1]):
+            self.set_voices(t, n)
 
     def set_analog(self, track: int, v: int) -> None:
         """ANALOG of TRACK (1 to 16; the ALL row is not used: it steps from its own value, not the tracks')."""
@@ -170,9 +253,16 @@ class Digikit:
         now = self.read()
         if "jump" in self.touched and now["jump"] != s["jump"]:
             self.set_jump(s["jump"])
-        for t in range(16):
-            if now["voices"][t] != s["voices"][t]:
+        if "snap" in self.touched and now["snap"] != s["snap"]:
+            self.set_snap(s["snap"])
+        # VOICES: the lower values first, so each larger one fits next to the others
+        for t in sorted(range(16), key=lambda t: s["voices"][t]):
+            if self.read()["voices"][t] > s["voices"][t]:
                 self.set_voices(t + 1, s["voices"][t])
+        for t in range(16):
+            if self.read()["voices"][t] != s["voices"][t]:
+                self.set_voices(t + 1, s["voices"][t])
+        for t in range(16):
             if min(now["para"][t], 1) != min(s["para"][t], 1):
                 self.set_para(t + 1, min(s["para"][t], 1))
         now = self.read()
@@ -182,4 +272,6 @@ class Digikit:
             if now["analog"][t] != s["analog"][t]:
                 self.set_analog(t + 1, s["analog"][t])
         end = self.read()
-        return [k for k in ("jump", "voices", "para", "analog") if end[k] != s[k]]
+        return [
+            k for k in ("jump", "snap", "voices", "para", "analog") if end[k] != s[k]
+        ]

@@ -104,7 +104,9 @@ runtimeTests(
     ];
     const poke = (name: string, v: number) => session.client.call('mem.cf.write', { addr: planSymbol(plan, name), hex: v.toString(16).padStart(2, '0') });
     for (const c of cases) {
-      await poke('vp_voices', c.voices);
+      // VOICES (core/voice-pool): c.voices reserved on track 1; past 1, the last tracks DYN to leave room (reservations stay within 16)
+      const v = [c.voices, ...Array(15).fill(1)].map((x, i) => (c.voices > 1 && i >= 16 - (c.voices - 1) ? 0xff : x));
+      await session.client.call('mem.cf.write', { addr: planSymbol(plan, 'vp_voices'), hex: Buffer.from(v).toString('hex') });
       await poke('vp_para', c.para ?? 0);
       await poke('vp_analog', c.analog ?? 0);
       await poke('dj_on', c.jump ?? 0);

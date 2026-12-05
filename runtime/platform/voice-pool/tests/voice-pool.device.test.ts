@@ -16,6 +16,7 @@ import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { dspBytes } from '@digi/regression/runtime/dsp-state.ts';
 import type { Rt } from '@digi/regression/runtime/panel-waits.ts';
 import type { TestRuntime } from '@digi/regression/support.ts';
+import { DYN, voicesLayout } from './rig.ts';
 
 /**
  * core/voice-pool (cf.voice.hook.note_on, note_off, frame_end): the 16 DSP voices as one pool. Device test because only the firmware shows it: the block
@@ -155,8 +156,13 @@ async function position(rt: Rt, v: number): Promise<number> {
   return (await dspBytes(rt.session, VOICE_REC + 0x1d8 * v + 0x1b4, 4)).readInt32LE(0);
 }
 
+/** VOICES of `track` (DYN or 1..16 reserved), other tracks to DYN as needed (rig.ts `voicesLayout`); all 16 bytes in one write. */
 async function setVoices(rt: Rt, track: number, n: number) {
-  await rt.session.client.call('mem.cf.write', { addr: planSymbol(kit.plan, 'vp_voices') + track, hex: n.toString(16).padStart(2, '0') });
+  const addr = planSymbol(kit.plan, 'vp_voices');
+  await setPool(rt, voicesLayout(await bytes(rt, addr, 16), track, n));
+}
+async function setPool(rt: Rt, v: number[]) {
+  await rt.session.client.call('mem.cf.write', { addr: planSymbol(kit.plan, 'vp_voices'), hex: Buffer.from(v).toString('hex') });
 }
 
 function readWav(file: string): Float32Array {
@@ -305,8 +311,9 @@ test(
     expect(new Set(live.map((l) => l.note)).size, 'with three pitches').toBe(3);
     expect((await pool(rt)).gate, 'no gate held after the keys are let go').toEqual(Array(16).fill(0));
 
-    // 3. VOICES 16: 16 held notes take every slot; track 2's note then steals the oldest (faded), track 1's next note the next oldest.
-    await setVoices(rt, 0, 16);
+    // 3. Every track DYN (the shared pool): 16 held notes of track 1 take every slot; track 2's note then steals the oldest (faded), track 1's next
+    // note its own next oldest.
+    await setPool(rt, Array(16).fill(DYN));
     const held = [...Array(16).keys()].map((i) => 48 + i);
     await notes(rt, 1, held, true);
     await rt.ui.wait({ ms: 200, why: 'the 16 notes sound' });
@@ -384,6 +391,92 @@ test(
     report.silent = env;
     console.log(`VP silent ${JSON.stringify(env)} gates ${JSON.stringify(end.gate)} owner ${JSON.stringify(end.owner)}`);
     expect(tone(silent, HZ.t1, silent.length - 4800, silent.length), 'nothing sounds on').toBeLessThan(0.001);
+
+    // R1. Reserved voices: track 1 reserves 4, track 2 reserves 2, tracks 3..12 one each, 13..16 DYN (16 in all: no unreserved voice). Track 1 plays
+    // on its four slots only (its home slot, then the next ones no reserving track's home is), track 2 keeps its two under six notes of track 1.
+    await setPool(rt, [4, 2, ...Array(10).fill(1), DYN, DYN, DYN, DYN]);
+    await rt.ui.wait({ ms: 5, why: 'the next block works out the reservations' });
+    const resRaw = await bytes(rt, planSymbol(kit.plan, 'vp_res'), 34);
+    const res = [...Array(17).keys()].map((i) => (resRaw[2 * i]! << 8) | resRaw[2 * i + 1]!);
+    const slotsOf = (m: number) => [...Array(16).keys()].filter((k) => (m >> k) & 1);
+    report.reserve = { res: res.map((m) => slotsOf(m)) };
+    expect(slotsOf(res[0]!), 'track 1: home, then the next free slots after it').toEqual([0, 12, 13, 14]);
+    expect(slotsOf(res[1]!), 'track 2: home, then the next one left').toEqual([1, 15]);
+    expect(res[16], 'no unreserved slot').toBe(0);
+    await notes(rt, 2, [60, 67], true, 20);
+    const six = [48, 50, 52, 53, 55, 57];
+    await notes(rt, 1, six, true, 20);
+    await rt.ui.wait({ ms: 100, why: 'the notes sound' });
+    const pr1 = await pool(rt);
+    const t1Starts = pr1.log.slice(-6);
+    report.reserve = { ...(report.reserve as object), t1Starts, owner: pr1.owner, gate: pr1.gate };
+    expect(t1Starts.every((l) => l.track === 0 && [0, 12, 13, 14].includes(l.slot)), 'track 1 plays on its four slots only').toBe(true);
+    expect(t1Starts.slice(4).map((l) => l.how), 'its fifth and sixth notes take its own oldest').toEqual([1, 1]);
+    expect([pr1.owner[1], pr1.owner[15], pr1.gate[1], pr1.gate[15]], "track 2's two notes keep their voices").toEqual([1, 1, 1, 1]);
+    await notes(rt, 1, six, false);
+    await notes(rt, 2, [60, 67], false);
+    await rt.ui.wait({ ms: 300, why: 'the releases' });
+    expect((await pool(rt)).gate, 'no gate held after the note-offs').toEqual(Array(16).fill(0));
+
+    // R2. A DYN track with no unreserved voice plays nothing new: track 2 DYN, track 1 reserves 4, tracks 3..14 one each (16 in all). Its note
+    // is dropped (counted), takes no reserved voice and does not sound; nothing faults.
+    await setPool(rt, [4, DYN, ...Array(12).fill(1), DYN, DYN]);
+    await notes(rt, 1, [60, 64, 67], true, 20);
+    await rt.ui.wait({ ms: 100, why: "track 1's chord" });
+    const sR2 = await stats(rt);
+    const nR2 = (await pool(rt)).log.length;
+    const lostCap = await capture(rt, 'dyn-none', async () => {
+      await sendNote(rt, 2, 60, 100);
+      await rt.ui.wait({ ms: 200, why: "track 2's note" });
+    });
+    const pr2 = await pool(rt);
+    const sR2b = await stats(rt);
+    report.dynNone = { dropped: sR2b[3]! - sR2[3]!, newStarts: pr2.log.length - nR2, owner: pr2.owner, gate: pr2.gate };
+    expect(sR2b[3]! - sR2[3]!, "track 2's note is dropped").toBe(1);
+    expect(pr2.log.length - nR2, 'no note starts').toBe(0);
+    expect(pr2.owner.filter((o) => o === 1).length, 'no slot is track 2').toBe(0);
+    expect(tone(lostCap, HZ.t2, lostCap.length - 4800, lostCap.length), "track 2's tone does not sound").toBeLessThan(0.001);
+    expect(tone(lostCap, hzOf(HZ.t1, 64), lostCap.length - 4800, lostCap.length), "track 1's chord plays on").toBeGreaterThan(0.003);
+    await sendNoteOff(rt, 2, 60);
+    await notes(rt, 1, [60, 64, 67], false);
+    await rt.ui.wait({ ms: 300, why: 'the releases' });
+
+    // R3. A change while notes sound: every track DYN, track 1 holds eight notes; then track 2 reserves 8 (slots 1..8) and plays eight notes. They
+    // take its slots, the ones track 1's notes still hold after a fade (no click); every note-off of track 1 still releases its note (none hangs).
+    await setPool(rt, Array(16).fill(DYN));
+    const eight = [...Array(8).keys()].map((i) => 48 + 2 * i);
+    await notes(rt, 1, eight, true, 20);
+    await rt.ui.wait({ ms: 100, why: 'the eight notes sound' });
+    const t1Slots = (await pool(rt)).log.slice(-8).map((l) => l.slot);
+    await setPool(rt, [DYN, 8, ...Array(14).fill(DYN)]);
+    const change = await capture(rt, 'reserve-change', async () => {
+      await rt.ui.wait({ ms: 100, why: 'steady state' });
+      await notes(rt, 2, eight, true, 20);
+      await rt.ui.wait({ ms: 200, why: "track 2's notes" });
+    });
+    const pr3 = await pool(rt);
+    const t2Starts = pr3.log.slice(-8);
+    const at3 = Math.round(0.1 * RATE);
+    const steady3 = maxStep(change, 0, at3 - 480);
+    const around3 = maxStep(change, at3 - 480, at3 + 9600);
+    report.change = { t1Slots, t2Starts, steady3, around3 };
+    expect(t2Starts.every((l) => l.track === 1 && l.slot >= 1 && l.slot <= 8), 'track 2 plays on its reserved slots 1..8').toBe(true);
+    expect(
+      t2Starts.filter((l) => t1Slots.includes(l.slot)).every((l) => l.how === 2),
+      "a slot track 1's note held is taken after a fade",
+    ).toBe(true);
+    expect(around3, 'no click').toBeLessThan(steady3 * 1.5 + 0.002);
+    await notes(rt, 1, eight, false);
+    await notes(rt, 2, eight, false);
+    await rt.ui.wait({ ms: 500, why: 'the releases' });
+    expect((await pool(rt)).gate, 'no note hangs after the change').toEqual(Array(16).fill(0));
+    await setPool(rt, Array(16).fill(1));
+    let back = await pool(rt);
+    for (let i = 0; i < 40 && back.owner.some((o, k) => o !== k); i++) {
+      await rt.ui.wait({ ms: 250, why: 'the release tails end: a slot goes back to its track once the DSP reports it silent' });
+      back = await pool(rt);
+    }
+    expect(back.owner, 'VOICES 1 everywhere again: every track in its own slot').toEqual([...Array(16).keys()]);
     // 6. Chords from trigs: live recording on track 1 (VOICES 4) keeps a held MIDI chord as one trig with NOT2..NOT3 (the recorder's chord path), and
     // its playback starts the three notes in one block, on three slots.
     await setVoices(rt, 0, 4);
@@ -413,15 +506,25 @@ test(
 );
 
 test(
-  'DT2 1.17 DIGIKIT > VOICES: the saved key voice/count gives the module its counts at the boot',
+  'DT2 1.17 DIGIKIT > VOICES: the saved key voice/reserve gives the module its VOICES at the boot; the old voice/count loads its counts as DYN',
   async () => {
+    const boot = async (tag: string, key: string, value: Buffer) => {
+      const saved = encodeSettings(1, [[key, value]]);
+      const sector = Buffer.concat([saved, Buffer.alloc(512 - (saved.length % 512 || 512))]);
+      const rt = (await kit.load(tag, { selection: [], foreign: { [cardStore('dt2').setA]: sector } })) as TestRuntime & Rt;
+      return { rt, got: await bytes(rt, planSymbol(kit.plan, 'vp_voices'), 16) };
+    };
+    // 8 + 4 + 1 + 1 + 1 + 1 = 16 reserved; 0 is DYN: the menu gives them in an order that fits (DYN and 1 first)
+    const reserve = Buffer.from([8, 4, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const a = await boot('saved', 'voice/reserve', reserve);
+    expect(a.got, 'the saved reservations are in the module after the boot (the boot builds the SETTINGS list)').toEqual(
+      [...reserve].map((v) => (v === 0 ? DYN : v)),
+    );
+    await a.rt.session.expectNoFault('saved VOICES');
     const counts = Buffer.from([4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 16]);
-    const saved = encodeSettings(1, [['voice/count', counts]]);
-    const sector = Buffer.concat([saved, Buffer.alloc(512 - (saved.length % 512 || 512))]);
-    const rt = (await kit.load('saved', { selection: [], foreign: { [cardStore('dt2').setA]: sector } })) as TestRuntime & Rt;
-    const got = await bytes(rt, planSymbol(kit.plan, 'vp_voices'), 16);
-    expect(got, 'the saved counts are in the module after the boot (the boot builds the SETTINGS list)').toEqual([...counts]);
-    await rt.session.expectNoFault('saved VOICES');
+    const b = await boot('saved-old', 'voice/count', counts);
+    expect(b.got, 'the old counts on the shared pool (2..16) load as DYN, 1 stays 1').toEqual([...counts].map((v) => (v > 1 ? DYN : 1)));
+    await b.rt.session.expectNoFault('saved old VOICES');
   },
   900_000,
 );
@@ -1258,9 +1361,11 @@ test(
     }
     await silent('para-dist', ALL_KEYS.map((k) => KEYS[k]!));
     await setPara(rt, 0, PARA.off);
-    await setVoices(rt, 0, 16);
+    // track 1 reserves 15, track 2 its one voice, the other tracks DYN (none left for them)
+    await setPool(rt, [15, 1, ...Array(14).fill(DYN)]);
 
-    // 6. The sequencer running, track 2 playing its trigs (VOICES 1) while track 1's keys hold 13 voices: no held key is cut, every key releases.
+    // 6. The sequencer running, track 2 playing its trigs (VOICES 1, its reserved voice) while track 1's keys hold 13 voices: no held key is cut,
+    // every key releases.
     await rt.ui.tap('KEYBOARD', { until: { ms: 100, why: 'the step view' } });
     await rt.ui.tap('TRIG 2', { until: { ms: 100, why: 'track 2' }, held: 'TRK' });
     await rt.ui.tap('RECORD', { until: { ms: 100, why: 'grid recording' } });
@@ -1289,7 +1394,7 @@ test(
 
     record(kit.artifacts, 'voice-pool-keys', report);
     console.log(`VPKEYS ${JSON.stringify(report)}`);
-    await setVoices(rt, 0, 1);
+    await setPool(rt, Array(16).fill(1));
     await rt.session.expectNoFault('keyboard pool');
   },
   1_200_000,

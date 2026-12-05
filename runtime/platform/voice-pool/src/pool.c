@@ -1,12 +1,15 @@
 /* core/voice-pool: the shared voice pool (DT2 1.17, docs/plans/voice-pool.md). Runs in the block interrupt (vector 191), called by the hooks in
    hooks.s: vp_note_on and vp_note_off for every note event of the block, vp_frame once the frame for the next block is built.
 
-   The DSP plays frame slot k on its voice pair 2k, 2k+1, whatever the slot holds; the ColdFire puts track t in slot t. The pool lets a track with
-   VOICES n > 1 hold up to n slots: each note-on takes a free slot (a slot whose gate is released: the home slot first, else the one released longest
-   ago), or, when none is free, the slot of the oldest note (Digitone style). A track at its count reuses its own oldest note. The frame then gets, in
+   The DSP plays frame slot k on its voice pair 2k, 2k+1, whatever the slot holds; the ColdFire puts track t in slot t. VOICES, as on the Digitone II:
+   a track at n (1 to 16) reserves n slots (its home slot first, then the next free ones after it, `reserve`); no other track uses them, and it plays
+   on them only. A DYN track plays on the slots no track reserves, shared with the other DYN tracks. Each note-on takes a free slot of its set (a slot
+   whose gate is released: the home slot first, else the one released longest ago), else a releasing note's, else the oldest note's (Nina style; a DYN
+   track its own first). A reserved track at its count reuses its own oldest note. The frame then gets, in
    every slot, the words and the sound block of the track that owns it, with the note's own pitch and velocity, and the track masks (trig, release,
    filter trig, filter release, the type-1 event) move with the slots. A slot that changes track while it may still sound is first faded: its volume
-   word goes to 0 for VP_FADE blocks, then the new note starts. With every track at VOICES 1 the slots never move and the frame is the stock one. */
+   word goes to 0 for VP_FADE blocks, then the new note starts (also a note left on a slot that a settings change gave to another track). With every
+   track at VOICES 1 each track reserves its home slot, the slots never move and the frame is the stock one. */
 #include <stdint.h>
 
 #include "notes.h"
@@ -165,8 +168,9 @@ typedef struct {
 static tnote g_tn
     [NL_MAX]; /* the notes of the trig vp_frame starts (the block interrupt's stack is small: not a local) */
 
-uint8_t vp_voices[16]; /* VOICES per track; 0 and 1: one voice */
-uint8_t vp_para[16];   /* PARA per track: VP_PARA_OFF, _TIME, _TIME_RTRG, _DIST, _DIST_RTRG */
+uint8_t vp_voices
+    [16]; /* VOICES per track: 0 and 1 reserve one voice (stock), 2..16 that many, VP_DYN none (the unreserved voices) */
+uint8_t vp_para[16]; /* PARA per track: VP_PARA_OFF, _TIME, _TIME_RTRG, _DIST, _DIST_RTRG */
 static voice g_v[16];
 static event g_q[NQ];
 static uint32_t g_nq;
@@ -198,9 +202,55 @@ static inline void wr16(uint32_t off, uint16_t v)
 {
     *(volatile uint16_t *)(vp_frame_buf + off) = v;
 }
-static inline uint32_t lim(uint32_t t)
+/* The voices track t reserves: 0 for DYN. */
+uint32_t vp_reserve(uint32_t t)
 {
-    return vp_voices[t] > 1 ? vp_voices[t] : 1u;
+    uint32_t v = vp_voices[t];
+    return v == VP_DYN ? 0u : v > 16u ? 16u : v > 1u ? v : 1u;
+}
+/* A pool track: more than one voice (DYN, or a reservation of 2 and more); a track at 1 is the stock mono track. */
+int vp_poly(uint32_t t)
+{
+    return vp_reserve(t) != 1u;
+}
+
+/* The slots each track reserves and the ones no track does (read by the device test: [t], then [16] the unreserved), worked out again when
+   vp_voices changes (g_vcfg holds the values they were made from). A reserving track gets its home slot first, then the next slots after it that no
+   other reserving track's home is (going round): deterministic, and a track's voices stay next to each other. Reservations over 16 in all (never
+   from the menu, which stops them) give the later tracks fewer slots. */
+uint16_t vp_res[17];
+static uint8_t g_vcfg[16];
+static uint8_t g_vcfg_ok;
+
+static void reserve(void)
+{
+    uint32_t same = g_vcfg_ok;
+    for (uint32_t t = 0; t < 16 && same; t++)
+        same = g_vcfg[t] == vp_voices[t];
+    if (same)
+        return;
+    uint32_t taken = 0;
+    for (uint32_t t = 0; t < 16; t++) {
+        g_vcfg[t] = vp_voices[t];
+        vp_res[t] = 0;
+        if (vp_reserve(t)) {
+            vp_res[t] = (uint16_t)(1u << t);
+            taken |= 1u << t;
+        }
+    }
+    for (uint32_t t = 0; t < 16; t++) {
+        uint32_t need = vp_reserve(t);
+        for (uint32_t i = 1; i < 16 && need > 1; i++) {
+            uint32_t k = (t + i) & 15u;
+            if (taken >> k & 1)
+                continue;
+            vp_res[t] |= (uint16_t)(1u << k);
+            taken |= 1u << k;
+            need--;
+        }
+    }
+    vp_res[16] = (uint16_t)~taken;
+    g_vcfg_ok = 1;
 }
 
 /* Can a note of the track pair onto one of its voices? PARA on, and a machine the stock sample renderer plays that keeps no per-track cursor
@@ -245,7 +295,7 @@ static uint32_t pick(uint32_t track, uint32_t taken, uint32_t pn, int *pair);
    still holds its own voice, so the note-on starts nothing: a second voice would stay held when the key's one note-off releases the first. */
 static uint32_t held_key(uint32_t t, int8_t note, int *second)
 {
-    if (lim(t) < 2 && !para_ok(t)) /* one voice without PARA: the stock retrigger */
+    if (!vp_poly(t) && !para_ok(t)) /* one voice without PARA: the stock retrigger */
         return 16;
     for (uint32_t k = 0; k < 16; k++) {
         const voice *v = &g_v[k];
@@ -271,7 +321,7 @@ uint32_t vp_under_n; /* note-ons let under a held note (read by the device test)
 int32_t vp_seq_under(uint32_t track, const uint8_t *ev)
 {
     uint32_t type = *(const uint32_t *)(ev + EV_TYPE), k;
-    if (track > 15 || lim(track) < 2 || (type != 1 && type != 2))
+    if (track > 15 || !vp_poly(track) || (type != 1 && type != 2))
         return 0;
     for (k = 0; k < 16 && !(g_v[k].owner == track && g_v[k].live && g_v[k].n1 && !g_v[k].pend); k++)
         ;
@@ -324,7 +374,7 @@ void vp_note_on(uint32_t track, const uint8_t *entry, uint8_t *ev)
     /* The other notes of a sequencer trig are the next entries of its list (notes.h), read in vp_frame (the same interrupt: the list cannot
        change in between). Only for a pool track: a stock track plays NOT1 alone. */
     int32_t idx = *(const int32_t *)(ev + 0x20);
-    if (lim(track) > 1 && idx >= 0 && idx < NL_ENTRIES) {
+    if (vp_poly(track) && idx >= 0 && idx < NL_ENTRIES) {
         e->idx = (int16_t)idx;
         e->pool = *(const uint8_t *const *)(ev + 0x1c);
         e->tdat = *(const uint8_t *const *)(ev + 0x2c);
@@ -380,7 +430,7 @@ void vp_note_off(uint32_t track, const uint8_t *entry, const uint8_t *ev)
 /* Does the track want a chord for a note recorded while others are held (0) or the stock answer? */
 uint32_t vp_track_not_midi(void *obj, uint32_t track)
 {
-    if (track < 16 && lim(track) > 1)
+    if (track < 16 && vp_poly(track))
         return 0;
     return vp_stock_not_midi(obj, track);
 }
@@ -447,14 +497,15 @@ static uint32_t oldest(uint32_t mask, int (*ok)(const voice *))
 
 /* The voice a new note `pn` of `track` pairs onto: one of its held voices without a second note, else one whose second note was let go (the DSP
    fades that one out over a block first); TIME: the one whose note started last, DIST: the one whose note is nearest in pitch. 16 when none. */
-static uint32_t pair_target(uint32_t track, uint32_t pn)
+static uint32_t pair_target(uint32_t track, uint32_t pn, uint32_t mask)
 {
     uint32_t best = 16, dbest = 0;
     int dist = vp_para[track] >= VP_PARA_DIST;
     for (uint32_t let_go = 0; let_go < 2 && best == 16; let_go++)
         for (uint32_t k = 0; k < 16; k++) {
             const voice *v = &g_v[k];
-            if (v->owner != track || !v->gate || v->pend || (v->p_on && !(let_go && !v->p_gate)))
+            if (!(mask >> k & 1) || v->owner != track || !v->gate || v->pend ||
+                (v->p_on && !(let_go && !v->p_gate)))
                 continue;
             uint32_t d = dist ? (uint32_t)(pn > v->pn ? pn - v->pn : v->pn - pn) : g_now - v->t_on;
             if (best == 16 || d < dbest ||
@@ -466,28 +517,48 @@ static uint32_t pair_target(uint32_t track, uint32_t pn)
     return best;
 }
 
+/* The free slot of `avail` released longest ago (the home slot first when it is free), or 16. */
+static uint32_t free_slot(uint32_t track, uint32_t avail)
+{
+    uint32_t best = 16;
+    if ((avail >> track & 1) && is_free(&g_v[track]))
+        return track;
+    for (uint32_t k = 0; k < 16; k++) {
+        const voice *v = &g_v[k];
+        if (!(avail >> k & 1) || !is_free(v))
+            continue;
+        if (best == 16 || (int32_t)(v->t_off - g_v[best].t_off) < 0)
+            best = k;
+    }
+    return best;
+}
+
 /* The slot for a new note `pn` of `track`; `taken` holds the slots already started in this block; *pair is set when the note joins the slot as its
-   second note. Order: at its VOICES count (PARA) a second note on one of its voices, else its own releasing note, else its own oldest held note;
-   else the home slot when free, else the free slot released longest ago; else the oldest releasing note of any track; else (PARA) a second
-   note on one of its voices; else the oldest held note. A VOICES 1 track keeps its one slot while it releases (the stock retrigger). */
+   second note; 16: no slot (the note is not played).
+   A track with a reservation plays on its reserved slots only. At its count (PARA) a second note on one of its voices, else its own oldest releasing
+   note, else its own oldest held note; under its count a free slot of its set (home first, else released longest ago), else a releasing note's, else
+   (PARA) a second note, else the oldest held note's (a note another track left there before a settings change: faded). VOICES 1 is its home slot
+   always, as stock (a second note in one block takes it again: the latest note wins).
+   A DYN track plays on the unreserved slots: a free one (home first), else its own oldest releasing note, else any oldest releasing note, else (PARA) a
+   second note, else its own oldest held note, else any oldest held note. With no unreserved slot it plays nothing new (and never takes a reserved one). */
 static uint32_t pick(uint32_t track, uint32_t taken, uint32_t pn, int *pair)
 {
-    uint32_t own = 0, n = 0, k, best = 16;
+    uint32_t r = vp_reserve(track), set = r ? vp_res[track] : vp_res[16], own = 0, n = 0, k;
     int para = para_ok(track);
     *pair = 0;
     for (k = 0; k < 16; k++)
-        if (g_v[k].owner == track) {
+        if ((set >> k & 1) && g_v[k].owner == track) {
             if (taken >> k &
                 1) { /* started in this block (a trig's other notes): counts toward VOICES */
                 n++;
                 continue;
             }
             own |= 1u << k;
-            if (active(&g_v[k]) || (lim(track) == 1 && releasing(&g_v[k])))
+            if (active(&g_v[k]) || (r == 1 && releasing(&g_v[k])))
                 n++;
         }
-    if (n >= lim(track)) {
-        if (para && (k = pair_target(track, pn)) !=
+    if (r && n >= r) {
+        if (para && (k = pair_target(track, pn, set)) !=
                         16) { /* at its count: a second note on one of its voices */
             *pair = 1;
             return k;
@@ -496,31 +567,25 @@ static uint32_t pick(uint32_t track, uint32_t taken, uint32_t pn, int *pair)
             return k;
         if ((k = oldest(own, active)) != 16)
             return k;
-        if (lim(track) > 1)
-            return 16; /* every voice of its count started in this block: no place (the note is not played) */
+        return r == 1 ? track : 16; /* every voice of its count started in this block: no place */
     }
-    uint32_t avail = ~taken & 0xffffu;
-    if ((avail >> track & 1) && is_free(&g_v[track]))
-        return track;
-    for (k = 0; k < 16; k++) {
-        const voice *v = &g_v[k];
-        if (!(avail >> k & 1) || !is_free(v))
-            continue;
-        if (best == 16 || (int32_t)(v->t_off - g_v[best].t_off) < 0)
-            best = k;
-    }
-    if (best != 16)
-        return best;
+    uint32_t avail = set & ~taken & 0xffffu;
+    if ((k = free_slot(track, avail)) != 16)
+        return k;
+    if (!r && (k = oldest(own, releasing)) != 16)
+        return k;
     if ((k = oldest(avail, releasing)) != 16)
         return k;
-    if (para && (k = pair_target(track, pn)) !=
+    if (para && (k = pair_target(track, pn, set)) !=
                     16) { /* every voice holds a note: pair before stealing a held one */
         *pair = 1;
         return k;
     }
+    if (!r && (k = oldest(own, active)) != 16)
+        return k;
     if ((k = oldest(avail, active)) != 16)
         return k;
-    return track;
+    return r == 1 ? track : 16;
 }
 
 /* The virtual voices (ANALOG) the sounding notes of `t` hold, but voice `skip`'s first note. */
@@ -592,6 +657,7 @@ void vp_frame(void)
 {
     if (!g_init)
         init();
+    reserve();
     g_now++;
     {
         const volatile uint16_t *rec = (const volatile uint16_t *)vp_rec_lit;
@@ -620,7 +686,7 @@ void vp_frame(void)
     const uint16_t T = rd16(F_TRIG), R = rd16(F_REL), F = rd16(F_FTRIG), FR = rd16(F_FREL),
                    M = rd16(F_EVT1);
     uint16_t trig = 0, rel = 0, rel2 = 0, off = 0, ftrig = 0, frel = 0, taken = 0, noted = 0,
-             kept = 0, started = 0;
+             kept = 0, started = 0, placed = 0;
 
     /* Lengths of the notes that are not the latest of their track (the stock counters release the latest), and the fades. */
     for (uint32_t k = 0; k < 16; k++) {
@@ -720,12 +786,14 @@ void vp_frame(void)
             pn = pn < 0 ? 0 : pn > 127 ? 127 : pn;
             int pair = 0;
             uint32_t k = pick(t, taken, (uint32_t)pn, &pair);
-            if (k == 16) { /* over the track's VOICES within one trig */
+            if (k ==
+                16) { /* over the track's VOICES within one trig, or a DYN track with no unreserved slot */
                 vp_stats[3]++;
                 continue;
             }
             voice *v = &g_v[k];
             taken |= (uint16_t)(1u << k);
+            placed |= (uint16_t)(1u << t);
             uint32_t how = 0;
             if (pair) { /* the note joins the voice as its second note */
                 v->p_on = 1;
@@ -882,10 +950,15 @@ void vp_frame(void)
         }
         g_mod = 0;
         kept &= (uint16_t)~started; /* a held key's note-on does not retrigger its voice */
-        if (kept) {
-            wr16(F_TRIG, T & (uint16_t)~kept);
-            wr16(F_FTRIG, F & (uint16_t)~kept);
+        uint16_t lost =
+            started &
+            (uint16_t)~placed; /* a note that found no slot: its home slot does not play it */
+        if (kept | lost) {
+            wr16(F_TRIG, T & (uint16_t)~(kept | lost));
+            wr16(F_FTRIG, F & (uint16_t)~(kept | lost));
         }
+        if (lost)
+            wr16(F_EVT1, M & (uint16_t)~lost);
         return;
     }
 

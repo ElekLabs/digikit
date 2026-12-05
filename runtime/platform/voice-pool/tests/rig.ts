@@ -109,6 +109,23 @@ export function tone(x: Float32Array, hz: number, from: number, to: number): num
 export const hzOf = (base: number, note: number) => base * 2 ** ((note - C4) / 12);
 
 /** The helpers that need the test file's rig. */
+/** VOICES DYN in the module's byte (`vp_voices`): the track plays on the voices no track reserves. */
+export const DYN = 0xff;
+const reserved = (v: number) => (v === DYN ? 0 : v > 1 ? v : 1);
+/**
+ * The 16 VOICES bytes after giving `track` the value `n` (DYN or 1..16 reserved), from `cur`: when the reservations pass 16, tracks 16, 15, ... that
+ * reserve 1 go to DYN (the menu would ask the user to do that first). A track set back to 1 with no other track above 1 gives every track 1 again
+ * (the stock frame).
+ */
+export function voicesLayout(cur: number[], track: number, n: number): number[] {
+  const v = [...cur];
+  v[track] = n;
+  if (n === 1 && v.every((x) => reserved(x) <= 1)) return Array(16).fill(1);
+  const sum = () => v.reduce((a, x) => a + reserved(x), 0);
+  for (let t = 15; t >= 0 && sum() > 16; t--) if (t !== track && reserved(v[t]!) === 1) v[t] = DYN;
+  return v;
+}
+
 export function voiceRig(kit: CardRig) {
   const sym = (n: string) => planSymbol(kit.plan, n);
   async function pool(rt: Rt): Promise<Pool> {
@@ -139,8 +156,13 @@ export function voiceRig(kit: CardRig) {
   async function setPara(rt: Rt, track: number, mode: number) {
     await poke(rt, sym('vp_para') + track, [mode]);
   }
+  /** VOICES of `track` (DYN or 1..16 reserved), other tracks to DYN as needed (`voicesLayout`); all 16 bytes in one write. */
   async function setVoices(rt: Rt, track: number, n: number) {
-    await poke(rt, sym('vp_voices') + track, [n]);
+    await poke(rt, sym('vp_voices'), voicesLayout(await bytes(rt, sym('vp_voices'), 16), track, n));
+  }
+  /** All 16 VOICES bytes at once. */
+  async function setPool(rt: Rt, v: number[]) {
+    await poke(rt, sym('vp_voices'), v);
   }
   /** Run `play` with the main output captured to `name`.wav; the capture as samples. */
   async function capture(rt: Rt, name: string, play: () => Promise<void>): Promise<Float32Array> {
@@ -182,5 +204,5 @@ export function voiceRig(kit: CardRig) {
     expect((await slotWords(rt, 1)).sample, 'track 2 plays slot 2').toBe(2);
     return rt;
   }
-  return { sym, pool, stats, setPara, setVoices, capture, notes, loadSines };
+  return { sym, pool, stats, setPara, setVoices, setPool, capture, notes, loadSines };
 }

@@ -54,6 +54,7 @@ extern "C" {
     fn fk_voices_calls() -> c_int;
     fn fk_para_of(track: c_int) -> c_int;
     fn fk_para_saved(modes: *const u8);
+    fn fk_reserve_saved(v: *const u8);
     fn fk_analog_of(track: c_int) -> c_int;
     fn fk_vcm_of(track: c_int) -> c_int;
     fn fk_last_put(i: c_int) -> c_int;
@@ -255,40 +256,95 @@ fn tune_snap_absent() {
     assert_eq!(unsafe { fk_snap_ctl_calls() }, 0);
 }
 
-/// core/voice-pool in the image: DIGIKIT has a VOICES submenu with one 1..16 row per track; the saved key `voice/count` is applied to the module when
-/// the SETTINGS row is added (the boot's SETTINGS build), a turn changes the module's count at once and saves all 16. Without the module: no row, no call.
+/// core/voice-pool in the image: DIGIKIT has a VOICES page with one row per track, DYN or the voices it reserves (1 to 16, default 1). YES opens the
+/// values as a list (17 values: the stock pop-up holds 3): the track (and the most it may take), DYN, then 1 up to 16 less the other tracks'
+/// reservations, the current one checked. A pick reaches the module at once and saves all 16 as `voice/reserve`.
 #[test]
-fn voices_rows_apply_the_saved_counts_and_save_a_change() {
+fn voices_rows_pick_dyn_or_a_reservation() {
     let _g = digikit();
-    let mut saved = [1u8; 16];
-    saved[0] = 4;
-    saved[15] = 16;
-    unsafe { fk_voices(1, 1, saved.as_ptr()) };
+    unsafe { fk_voices(1, 0, std::ptr::null()) };
     open_digikit();
-    assert_eq!(
-        unsafe { (fk_voices_of(0), fk_voices_of(1), fk_voices_of(15)) },
-        (4, 1, 16),
-        "the saved counts reach the module at the boot"
-    );
     assert_eq!(labels()[4], "VOICES");
     press_yes(4);
     assert_eq!(title(), "VOICES");
     assert_eq!(labels().len(), 16);
-    assert_eq!(labels()[0], "TRACK 1");
-    turn(1, 2);
+    assert_eq!(labels()[0], "TRACK 1 1");
+    // every track reserves 1: track 2 may take DYN or 1 only (the list stops at the most, and says it)
+    press_yes(1);
+    assert!(dialog().is_none(), "a list, not a pop-up");
+    assert_eq!(render(), ["  TRACK 2  MAX 1", "  DYN", "* 1"]);
+    press_yes(1);
+    assert_eq!(unsafe { fk_voices_of(1) }, 0, "DYN at once");
+    assert_eq!(render(), ["  TRACK 2  MAX 1", "* DYN", "  1"]);
+    assert_eq!(cstr(unsafe { fk_put_key(0) }), "voice/reserve");
+    assert_eq!(unsafe { (fk_last_put(0), fk_last_put(1)) }, (1, 0), "all 16 saved, 0 is DYN");
+    press_no();
+    assert_eq!(labels()[1], "TRACK 2 DYN");
+    // track 1 may now reserve 2
+    press_yes(0);
+    assert_eq!(render(), ["  TRACK 1  MAX 2", "  DYN", "* 1", "  2"]);
+    press_yes(3);
+    assert_eq!(unsafe { fk_voices_of(0) }, 2);
+    press_no();
+    assert_eq!(&labels()[..3], ["TRACK 1 2", "TRACK 2 DYN", "TRACK 3 1"]);
+}
+
+/// With every track DYN the list holds all 17 values and scrolls; a track takes 16 and the others then only DYN.
+#[test]
+fn voices_list_holds_seventeen_values() {
+    let _g = digikit();
+    unsafe { fk_voices(1, 0, std::ptr::null()) };
+    unsafe { fk_reserve_saved([0u8; 16].as_ptr()) };
+    open_digikit();
+    assert_eq!(unsafe { fk_voices_of(5) }, 0, "the saved DYN reaches the module");
+    press_yes(4);
+    press_yes(0);
+    let r = render();
+    assert_eq!(r.len(), 18);
+    assert_eq!(r[0], "  TRACK 1");
+    assert_eq!(r[1], "* DYN");
+    assert_eq!(r[17], "  16");
+    press_yes(17);
+    assert_eq!(unsafe { fk_voices_of(0) }, 16);
+    press_no();
+    press_yes(1);
+    assert_eq!(render(), ["  TRACK 2  MAX 0", "* DYN"]);
+}
+
+/// The saved reservations reach the module at the boot in an order that fits (DYN and 1 first); the old key `voice/count` (a count on the shared
+/// pool) loads its 2..16 as DYN and keeps 1; a `voice/reserve` over 16 in all is VOICES 1.
+#[test]
+fn voices_saved_reservations_and_the_old_counts() {
+    let _g = digikit();
+    let mut saved = [0u8; 16];
+    saved[0] = 8;
+    saved[1] = 4;
+    saved[2] = 1;
+    unsafe { fk_voices(1, 0, std::ptr::null()) };
+    unsafe { fk_reserve_saved(saved.as_ptr()) };
+    open_digikit();
     assert_eq!(
-        unsafe { fk_voices_of(1) },
-        3,
-        "a turn sets the count at once"
+        unsafe { (fk_voices_of(0), fk_voices_of(1), fk_voices_of(2), fk_voices_of(3)) },
+        (8, 4, 1, 0)
     );
-    let puts = unsafe { fk_puts() };
-    assert!(puts >= 1);
-    assert_eq!(cstr(unsafe { fk_put_key(0) }), "voice/count");
+    drop(_g);
+    let _g = digikit();
+    let mut old = [1u8; 16];
+    old[0] = 4;
+    old[15] = 16;
+    unsafe { fk_voices(1, 1, old.as_ptr()) };
+    open_digikit();
     assert_eq!(
-        unsafe { (fk_last_put(0), fk_last_put(1), fk_last_put(15)) },
-        (4, 3, 16),
-        "all 16 counts are saved"
+        unsafe { (fk_voices_of(0), fk_voices_of(1), fk_voices_of(15)) },
+        (0, 1, 0),
+        "old counts 2..16 load as DYN, 1 stays 1"
     );
+    drop(_g);
+    let _g = digikit();
+    unsafe { fk_voices(1, 0, std::ptr::null()) };
+    unsafe { fk_reserve_saved([2u8; 16].as_ptr()) };
+    open_digikit();
+    assert_eq!(unsafe { (fk_voices_of(0), fk_voices_of(15)) }, (1, 1), "32 in all: VOICES 1");
 }
 
 /// PARA: one row per track, OFF or ON (ON is TIME); YES opens the two and the choice reaches the module (ctl keys 16..31) and the row.

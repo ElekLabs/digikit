@@ -68,7 +68,8 @@ describeOn('dt2', `DT2 ${FIRMWARE.dt2} machines dispatch with core/voice-pool`, 
       const raw = await cfBytes('vp_log', 32 * 8);
       return Array.from({ length: n }, (_, i) => (((count - n + i) % 32) + 32) % 32).map((e) => ({ slot: raw[e * 8 + 5]!, note: raw[e * 8 + 6]! }));
     };
-    await session.client.call('mem.cf.write', { addr: sym('vp_voices'), hex: '04' });
+    // VOICES 4 reserved on track 1 (core/voice-pool); tracks 14 to 16 DYN leave room (reservations stay within 16)
+    await session.client.call('mem.cf.write', { addr: sym('vp_voices'), hex: Buffer.from([4, ...Array(12).fill(1), 0xff, 0xff, 0xff]).toString('hex') });
 
     const file = path.join(run.artifacts, 'chord.wav');
     await rpc(session, 'pcm.tap', { action: 'start' });
@@ -121,7 +122,7 @@ describeOn('dt2', `DT2 ${FIRMWARE.dt2} machines dispatch with core/voice-pool`, 
       owner = await cfBytes('vp_owner', 16);
     }
     expect(owner, 'every slot is its own track again after the tails').toEqual(home);
-    await session.client.call('mem.cf.write', { addr: sym('vp_voices'), hex: '01' });
+    await session.client.call('mem.cf.write', { addr: sym('vp_voices'), hex: Buffer.from(Array(16).fill(1)).toString('hex') });
     await session.expectNoFault('a run-time machine on the voice pool');
   }, 900_000);
 });

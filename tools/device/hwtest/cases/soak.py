@@ -24,7 +24,7 @@ CHORD = [48, 52, 55, 59, 62, 66]
 def run(ctx: Any) -> None:
     s, p, dk = ctx.s, ctx.p, ctx.dk
     s.reset_pattern(1)
-    dk.set_voices(1, 16)
+    dk.reserve({1: 15, 2: 1})  # track 2 keeps its voice, the other tracks DYN
     dk.set_para(1, 1)
     s.track(1)
     s.src_page(1)

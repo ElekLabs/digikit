@@ -4,6 +4,7 @@
   where further events keep it (no ERR: the note still plays there); down again one octave per detent;
 - TRK + FUNC + TUNE (no lock on the trig): one octave; TRK + TUNE without FUNC: a fine step, not an octave;
 - the same trig lock at VOICES 4 (a pool track of core/voice-pool);
+- TUNE SNAP SEMI (SETTINGS > DIGIKIT): trig + FUNC + TUNE moves the lock one semitone a detent; back to OCT after;
 - FUNC + TUNE without a trig (the stock path): the Sound word moves by an octave (PARAM_CHANGE).
 
 One detent: the firmware's FUNC lead-in (one count, 600 ms), then 4-count events 150 ms apart until the TUNE widget changes (the firmware's
@@ -155,13 +156,35 @@ def run(ctx: Any) -> None:
         f"past the end the note plays {k} octaves up, expected {TOP // 12}",
     )
     k = step(ctx, ["TRIG 1", "FUNC"], -1, True, base, k - 1, "lock down")
-    # the same lock on a pool track (VOICES 4: core/voice-pool's note-list guards act there): one octave up and down again
-    ctx.dk.set_voices(1, 4)
+    # the same lock on a pool track (VOICES 4 reserved: core/voice-pool's note-list guards act there): one octave up and down again
+    ctx.dk.reserve({1: 4})
     try:
         k = step(ctx, ["TRIG 1", "FUNC"], 1, True, base, k + 1, "pool lock up")
         k = step(ctx, ["TRIG 1", "FUNC"], -1, True, base, k - 1, "pool lock down")
     finally:
         ctx.dk.set_voices(1, 1)
+    # TUNE SNAP SEMI: the lock steps one semitone a detent (from the octave the lock is on), down again; then OCT
+    ctx.dk.set_snap(True)
+    try:
+        semis = []
+        for sign, want in ((1, 1), (1, 2), (-1, 1)):
+            seen = hold_turn(ctx, ["TRIG 1", "FUNC"], sign, True, changed)
+            ctx.check(
+                changed(seen),
+                f"SEMI {sign:+d}: the widget did not change in {len(seen)} events",
+            )
+            f = note_pitch(ctx, f"semi-{len(semis)}")
+            ctx.check(f == f, "SEMI: the note does not sound")
+            c = audio.cents(f, base * 2**k)
+            semis.append(round(c, 1))
+            ctx.check(
+                abs(c - 100 * want) <= OCTAVE_CENTS_TOL,
+                f"SEMI: {c:.0f} cents from the lock's octave, expected {100 * want} (one semitone a detent)",
+            )
+        m["semi_cents"] = semis
+        step(ctx, ["TRIG 1", "FUNC"], -1, True, base, k, "SEMI down to the octave")
+    finally:
+        ctx.dk.set_snap(False)
     # FUNC + TUNE without a trig: the Sound word moves by an octave (or snaps onto one)
     p.watch()
     p.key("FUNC", True)

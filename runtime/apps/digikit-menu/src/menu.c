@@ -734,18 +734,21 @@ static void snap_pick(void *ctx, int32_t value)
 
 /* ---- VOICES (core/voice-pool) ---------------------------------------------------------------------------------------- */
 
-#define VOICES_KEY "voice/count"
+#define VOICES_KEY                                                                                 \
+    "voice/count" /* the old key: 1 one voice, 2..16 a count on a shared pool (loads as DYN) */
+#define RESERVE_KEY "voice/reserve" /* VOICES: 0 DYN, 1..16 voices reserved */
 #define PARA_KEY "voice/para"
 #define ANALOG_KEY "voice/analog"
 #define VCM_KEY "voice/vcm"
 
-/* The VOICES of the 16 tracks, 1 to 16. Read by the proofs. */
+/* The VOICES of the 16 tracks: 0 DYN, 1 to 16 voices reserved (16 in all at most). Read by the proofs. */
 int32_t DK_VOICES[16];
 static uint32_t
     g_voices_ctl; /* voice_pool_info word 0: the module's switch, ctl(track, count); 0 without the module */
 static int g_voices_read;
-static dk_ui_menu *g_voices, *g_para, *g_analog, *g_vcm, *g_vcm_list;
-static uint32_t g_vcm_track; /* the track g_vcm_list shows */
+static dk_ui_menu *g_voices, *g_para, *g_analog, *g_vcm, *g_vcm_list, *g_voices_list;
+static uint32_t g_voices_track; /* the track g_voices_list shows */
+static uint32_t g_vcm_track;    /* the track g_vcm_list shows */
 /* ANALOG of the 16 tracks (0..127) and of ALL, the virtual voices of each track (4, 5, 6, 8 | 0x80 BACKTRACK, or 0x46 RANDOM; core/voice-pool). Read by the proofs. */
 int32_t DK_ANALOG[17];
 int32_t DK_VCM[16];
@@ -773,12 +776,27 @@ static void voices_load(void)
     if (!info || info[0] == 0 || info[1] < 1u)
         return;
     g_voices_ctl = info[0];
+    /* voice/reserve; without it the old voice/count, whose 2..16 (a count on the shared pool) is DYN now; a bad record is VOICES 1 */
     uint8_t v[16] = {0};
-    int ok = dk_app_settings_get(VOICES_KEY, v, 16) == 16;
-    for (uint32_t t = 0; t < 16; t++) {
-        DK_VOICES[t] = ok && v[t] >= 1 && v[t] <= 16 ? v[t] : 1;
-        DK_CALL_VOICES(g_voices_ctl, t, (uint32_t)DK_VOICES[t]);
+    uint32_t sum = 0;
+    int ok = dk_app_settings_get(RESERVE_KEY, v, 16) == 16;
+    for (uint32_t t = 0; t < 16 && ok; t++) {
+        ok = v[t] <= 16;
+        sum += v[t];
     }
+    if (ok && sum <= 16)
+        for (uint32_t t = 0; t < 16; t++)
+            DK_VOICES[t] = v[t];
+    else {
+        int old = !ok && dk_app_settings_get(VOICES_KEY, v, 16) == 16;
+        for (uint32_t t = 0; t < 16; t++)
+            DK_VOICES[t] = old && v[t] >= 2 && v[t] <= 16 ? 0 : 1;
+    }
+    /* DYN and 1 first, then the larger reservations: each call then fits next to the ones made (the module starts at 1 everywhere) */
+    for (uint32_t pass = 0; pass < 2; pass++)
+        for (uint32_t t = 0; t < 16; t++)
+            if ((DK_VOICES[t] > 1) == (int)pass)
+                DK_CALL_VOICES(g_voices_ctl, t, (uint32_t)DK_VOICES[t]);
     uint8_t p[16] = {0};
     ok = dk_app_settings_get(PARA_KEY, p, 16) == 16;
     for (uint32_t t = 0; t < 16; t++) {
@@ -992,11 +1010,29 @@ static void fill_para(dk_ui_menu *m, void *ctx)
     }
 }
 
-/* A count changed: the switch at once, the key 2 s later (the settings record's delay). */
-static void voices_changed(void *ctx, int32_t n)
+/* The most voices track t may reserve: 16 less the other tracks' reservations. */
+static int32_t voices_max(uint32_t t)
 {
-    uint32_t t = (uint32_t)(uintptr_t)ctx;
-    if (t > 15)
+    int32_t n = 16;
+    for (uint32_t u = 0; u < 16; u++)
+        if (u != t)
+            n -= DK_VOICES[u];
+    return n < 0 ? 0 : n;
+}
+
+/* VOICES text: DYN or the count. */
+static void voices_text(txt *x, int32_t n)
+{
+    if (n == 0)
+        t_s(x, "DYN");
+    else
+        t_num(x, (uint32_t)n);
+}
+
+/* A value was taken for track t: the switch at once, the key 2 s later (the settings record's delay). */
+static void voices_set(uint32_t t, int32_t n)
+{
+    if (t > 15 || n < 0 || n > voices_max(t))
         return;
     DK_VOICES[t] = n;
     if (g_voices_ctl)
@@ -1004,19 +1040,81 @@ static void voices_changed(void *ctx, int32_t n)
     uint8_t v[16];
     for (uint32_t i = 0; i < 16; i++)
         v[i] = (uint8_t)DK_VOICES[i];
-    dkrt_settings_put((const uint8_t *)VOICES_KEY, v, 16);
+    dkrt_settings_put((const uint8_t *)RESERVE_KEY, v, 16);
+    if (g_voices)
+        dk_ui_menu_refresh(g_voices);
 }
 
+/* The check marks of the value list: the track's value only (row 0 is the track, no mark). */
+static void voices_marks(dk_ui_menu *m)
+{
+    int32_t max = voices_max(g_voices_track);
+    dk_ui_menu_check(m, 0, 0);
+    for (int32_t i = 0; i <= max; i++)
+        dk_ui_menu_check(m, i + 1, i == DK_VOICES[g_voices_track]);
+}
+
+/* The values of one track as a list (17 values; the stock pop-up holds 3): TRACK n (with MAX m when the other tracks' reservations leave fewer than
+   16), then DYN and 1 up to that most, the track's value checked; YES on a value takes it. The list stops at the most: no value past it is shown. */
+static void fill_voices_list(dk_ui_menu *m, void *ctx)
+{
+    (void)ctx;
+    int32_t max = voices_max(g_voices_track);
+    txt x;
+    t_init(&x);
+    t_s(&x, "TRACK ");
+    t_num(&x, g_voices_track + 1);
+    if (max < 16) {
+        t_s(&x, "  MAX ");
+        t_num(&x, (uint32_t)max);
+    }
+    dk_ui_menu_add_text(m, x.b);
+    for (int32_t i = 0; i <= max; i++) {
+        t_init(&x);
+        voices_text(&x, i);
+        dk_ui_menu_add_text(m, x.b);
+    }
+    voices_marks(m);
+}
+
+static void voices_list_check(void *ctx, int32_t row, int32_t on)
+{
+    (void)ctx;
+    (void)on;
+    if (row >= 1)
+        voices_set(g_voices_track, row - 1);
+    if (g_voices_list)
+        voices_marks(g_voices_list);
+}
+
+static const dk_ui_menu_desc voices_list_desc;
+
+static void voices_pick(void *ctx, int32_t value)
+{
+    (void)value;
+    uint32_t t = (uint32_t)(uintptr_t)ctx;
+    if (!g_voices_list) /* made on first use: the firmware heap never gets it back */
+        g_voices_list = dk_ui_menu_new(g_ui, &voices_list_desc);
+    if (t > 15 || !g_voices_list)
+        return;
+    g_voices_track = t;
+    dk_ui_menu_select(g_voices_list, DK_VOICES[t] + 1);
+    dk_ui_menu_open(g_voices_list);
+}
+
+/* One row per track: TRACK n and its VOICES (DYN or the voices it reserves); YES opens the values. */
 static void fill_voices(dk_ui_menu *m, void *ctx)
 {
     (void)ctx;
-    static const char *const names[16] = {"TRACK 1",  "TRACK 2",  "TRACK 3",  "TRACK 4",
-                                          "TRACK 5",  "TRACK 6",  "TRACK 7",  "TRACK 8",
-                                          "TRACK 9",  "TRACK 10", "TRACK 11", "TRACK 12",
-                                          "TRACK 13", "TRACK 14", "TRACK 15", "TRACK 16"};
-    for (uint32_t t = 0; t < 16; t++)
-        dk_ui_menu_add_value(m, names[t], &DK_VOICES[t], 1, 16, voices_changed,
-                             (void *)(uintptr_t)t);
+    for (uint32_t t = 0; t < 16; t++) {
+        txt x;
+        t_init(&x);
+        t_s(&x, "TRACK ");
+        t_num(&x, t + 1);
+        t_s(&x, " ");
+        voices_text(&x, DK_VOICES[t]);
+        dk_ui_menu_add_action(m, x.b, voices_pick, (void *)(uintptr_t)t, 0);
+    }
 }
 
 static void fill_main(dk_ui_menu *m, void *ctx)
@@ -2178,6 +2276,11 @@ static const dk_ui_menu_desc modules_desc = {.name = "DigikitModulesMenu",
 
 static const dk_ui_menu_desc voices_desc = {
     .name = "DigikitVoicesMenu", .title = "VOICES", .fill = fill_voices};
+static const dk_ui_menu_desc voices_list_desc = {.name = "DigikitVoicesList",
+                                                 .title = "VOICES",
+                                                 .flags = DK_UI_LIST,
+                                                 .fill = fill_voices_list,
+                                                 .check = voices_list_check};
 static const dk_ui_menu_desc para_desc = {
     .name = "DigikitParaMenu", .title = "PARA", .fill = fill_para};
 static const dk_ui_menu_desc analog_desc = {

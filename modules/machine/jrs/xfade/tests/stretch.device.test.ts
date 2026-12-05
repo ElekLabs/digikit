@@ -129,7 +129,9 @@ runtimeTests(
       }
     };
     const idle = await worst(40);
-    await poke('vp_voices', 16);
+    // VOICES 16 on track 1 (core/voice-pool reserves; the other tracks DYN to leave room), all 16 bytes in one write
+    const voices = (v: number[]) => session.client.call('mem.cf.write', { addr: planSymbol(plan, 'vp_voices'), hex: Buffer.from(v).toString('hex') });
+    await voices([16, ...Array(15).fill(0xff)]);
     const sixteen = [...Array(16).keys()].map((i) => 48 + i);
     await notes(sixteen, true);
     const c16 = await worst(300);
@@ -142,7 +144,7 @@ runtimeTests(
     await notes([...sixteen, ...sixteen.map((n) => n + 16)], false);
     await ui.settle(1500, 'everything releases');
     await poke('vp_para', 0);
-    await poke('vp_voices', 1);
+    await voices(Array(16).fill(1));
     report.dsp = { idle, sixteenVoices: c16, thirtyTwoNotes: c32, budget: BUDGET };
     const whyD = JSON.stringify(report.dsp);
     expect(c16.mean, `16 voices stretch (more than idle): ${whyD}`).toBeGreaterThan(idle.mean);

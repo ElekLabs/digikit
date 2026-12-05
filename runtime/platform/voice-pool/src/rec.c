@@ -30,10 +30,10 @@ extern uint32_t vp_rec_remap(void *track);
 
 #define SEQ_OBJ 0xf4 /* the recorder's argument of track_not_midi: project + 0xf4 */
 
-/* A pool track: an audio track at VOICES above 1. */
+/* A pool track: an audio track at VOICES DYN or above 1. */
 static int listed(void *project, uint32_t track)
 {
-    return track < 16 && vp_voices[track] > 1 &&
+    return track < 16 && vp_poly(track) &&
            BYTE(vp_stock_not_midi((uint8_t *)project + SEQ_OBJ, track));
 }
 
