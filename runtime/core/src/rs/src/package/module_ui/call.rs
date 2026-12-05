@@ -167,7 +167,8 @@ impl super::registry::Registry {
         if ticket == 0 || request.len() > REQUEST_MAX {
             return Err(E_MSG);
         }
-        let instance = self.modules[rec].instance;
+        let slot = super::registry::enrollment(rec).ok_or(E_NOT_FOUND)?;
+        let instance = slot.instance;
         if self.call.is(rec, instance, ticket) {
             let same = self.call.method == method && self.call.request() == request;
             return if same { Ok(0) } else { Err(E_MSG) };
@@ -175,7 +176,7 @@ impl super::registry::Registry {
         if draining || self.call.state != State::Idle {
             return Err(E_BUSY);
         }
-        if self.modules[rec].queries.find(method).is_none() {
+        if slot.queries.find(method).is_none() {
             return Err(E_MODULE_UI_METHOD);
         }
         let call = &mut self.call;
@@ -200,8 +201,11 @@ impl super::registry::Registry {
             return None;
         }
         let rec = self.call.rec as usize;
-        let function = self.modules[rec].queries.find(self.call.method);
-        let current = self.modules[rec].matches(self.call.instance);
+        let slot = super::registry::enrollment(rec);
+        let function = slot
+            .as_ref()
+            .and_then(|slot| slot.queries.find(self.call.method));
+        let current = slot.is_some_and(|slot| slot.matches(self.call.instance));
         let job = CallJob {
             rec,
             instance: self.call.instance,

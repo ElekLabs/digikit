@@ -8,6 +8,27 @@ use super::request::{take_word, Request, DESCRIBE, GET, POLL, PUT, RESET};
 use dkrt_sdk::proto::{E_MSG, E_SET_KEY, E_SET_VALUE};
 use dkrt_sdk::{E_BUSY, E_NOT_FOUND};
 
+/// The (size, alignment) of the settings part that a module's arena block reserves behind its record (`RecordBlock`): one enrollment.
+pub(crate) const PART: (usize, usize) = (
+    core::mem::size_of::<Enrollment>(),
+    core::mem::align_of::<Enrollment>(),
+);
+
+/// Make the part at `at` an empty enrollment, before its record is enrolled.
+///
+/// # Safety
+/// `at` is valid for a write of an `Enrollment`, aligned (`RecordBlock::lay` gives it).
+pub(crate) unsafe fn format_part(at: *mut u8) {
+    (at as *mut Enrollment).write(Enrollment::EMPTY);
+}
+
+// The ColdFire size is the number the host fit counts with (`RECORD_UI_BYTES`); the host's pointers are wider.
+#[cfg(target_pointer_width = "32")]
+const _: () = {
+    assert!(core::mem::size_of::<Enrollment>() == dkheader::RECORD_UI_BYTES as usize);
+    assert!(core::mem::align_of::<Enrollment>() == dkheader::RECORD_ALIGN as usize);
+};
+
 pub(super) struct Enrollment {
     pub(super) descriptor: Descriptor,
     pub(super) instance: u32,

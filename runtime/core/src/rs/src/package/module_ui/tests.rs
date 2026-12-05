@@ -1,6 +1,7 @@
 use super::completion::*;
 use super::descriptor::*;
 use super::enrollment::*;
+use super::registry::instance as instance_of;
 use super::registry::*;
 use super::request::*;
 use super::tick::*;
@@ -80,13 +81,14 @@ fn ticket_retries_keep_the_original_operation_and_completed_reply() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = Registry::EMPTY;
-    reg.modules[0].descriptor = Descriptor::parse(b"test/m", SCHEMA).unwrap();
+    ui(0).descriptor = Descriptor::parse(b"test/m", SCHEMA).unwrap();
     let mut out = [0; DESCRIPTOR_MAX];
     let describe = request(DESCRIBE, 1, 0, 0, 0, b"");
     assert_eq!(reg.handle(&describe, &mut out), Err(E_NOT_FOUND));
     reg.publish(0);
-    let instance = reg.modules[0].instance;
+    let instance = ui(0).instance;
     let describe = request(DESCRIBE, instance, 0, 0, 0, b"");
     assert_eq!(reg.handle(&describe, &mut out), Ok(SCHEMA.len()));
     assert_eq!(&out[..SCHEMA.len()], SCHEMA);
@@ -126,7 +128,7 @@ fn ticket_retries_keep_the_original_operation_and_completed_reply() {
         "a retry of an accepted write keeps the original ticket"
     );
     assert_eq!(waiting, Ok(1), "polling stays available during live unload");
-    reg.modules[0].complete(Outcome {
+    ui(0).complete(Outcome {
         result: E_MODULE_UI_CONFLICT,
         revision: 27,
         ..Outcome::EMPTY
@@ -135,8 +137,8 @@ fn ticket_retries_keep_the_original_operation_and_completed_reply() {
     assert_eq!(reg.handle(&poll, &mut out), Ok(10));
     assert_eq!(&out[..10], &[0, 255, 255, 255, 168, 0, 0, 0, 27, 0]);
 
-    reg.modules[0] = Enrollment::EMPTY;
-    reg.modules[0].descriptor = Descriptor::parse(b"test/m", SCHEMA).unwrap();
+    *ui(0) = Enrollment::EMPTY;
+    ui(0).descriptor = Descriptor::parse(b"test/m", SCHEMA).unwrap();
     reg.publish(0);
     assert_eq!(reg.handle(&poll, &mut out), Err(E_NOT_FOUND));
     assert_eq!(reg.handle(&put, &mut out), Err(E_NOT_FOUND));
@@ -179,6 +181,7 @@ fn workbench_edits_use_module_settings_and_reject_stale_revisions() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     unsafe {
         use crate::{dlog, settings};
         settings::tests::setup(false);
@@ -237,6 +240,7 @@ fn workbench_reads_the_overlay_but_edits_require_device_scope() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     unsafe {
         use crate::settings;
         settings::tests::setup(true);
@@ -244,7 +248,7 @@ fn workbench_reads_the_overlay_but_edits_require_device_scope() {
             entry::module_put(1, b"k\0".as_ptr(), b"old".as_ptr(), 3),
             OK
         );
-        locked(|r| r.modules[0].descriptor = Descriptor::parse(b"test/m", SCHEMA).unwrap());
+        locked(|_| ui(0).descriptor = Descriptor::parse(b"test/m", SCHEMA).unwrap());
         publish(0);
         let token = instance(0);
         let (status, rev, value) = perform(token, 1, GET, 0, b"");
@@ -279,12 +283,13 @@ fn workbench_reads_the_overlay_but_edits_require_device_scope() {
 fn workbench_file_edits_require_an_ascii_leaf_in_the_modules_own_data_directory() {
     use crate::store_tests::{upload, Fixture};
     let _card = Fixture::new();
+    enroll_blocks();
     assert_eq!(upload("data/other/m/foreign.dkbs", b"file"), OK);
     assert_eq!(upload("data/test/m/intro.DKBS", b"file"), OK);
     unsafe {
         use crate::settings;
         settings::tests::setup(false);
-        locked(|r| r.modules[0].descriptor = Descriptor::parse(b"test/m", FILE_SCHEMA).unwrap());
+        locked(|_| ui(0).descriptor = Descriptor::parse(b"test/m", FILE_SCHEMA).unwrap());
         publish(0);
         let token = instance(0);
         let (_, rev, _) = perform(token, 1, GET, 0, b"");
@@ -327,6 +332,7 @@ fn typed_writes_are_checked_with_the_shared_vectors() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let descriptors = vectors::descriptors();
     let mut out = [0; DESCRIPTOR_MAX];
     for value in vectors::values() {
@@ -335,11 +341,11 @@ fn typed_writes_are_checked_with_the_shared_vectors() {
             .find(|d| d.name == value.descriptor)
             .unwrap();
         let mut reg = Registry::EMPTY;
-        reg.modules[0].descriptor =
-            Descriptor::parse(vector.module.as_bytes(), &vector.bytes).unwrap();
+        *ui(0) = Enrollment::EMPTY;
+        ui(0).descriptor = Descriptor::parse(vector.module.as_bytes(), &vector.bytes).unwrap();
         reg.publish(0);
-        let instance = reg.modules[0].instance;
-        let index = reg.modules[0]
+        let instance = ui(0).instance;
+        let index = ui(0)
             .descriptor
             .key_index(value.setting.as_bytes())
             .unwrap();
@@ -377,6 +383,7 @@ fn stored_values_are_checked_on_read_with_the_shared_vectors() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let values = vectors::values();
     for vector in vectors::descriptors() {
         unsafe {
@@ -415,6 +422,7 @@ fn a_stored_file_name_is_checked_on_read_against_the_declared_extension() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     unsafe {
         crate::settings::tests::setup(false);
         let instance = enroll(FILE_SCHEMA);
@@ -449,7 +457,7 @@ fn a_stored_file_name_is_checked_on_read_against_the_declared_extension() {
 fn typed_kinds_do_not_grow_the_registry() {
     // Static RAM: bounds are read from the stored descriptor bytes, a field keeps offsets only. Unchanged by the typed kinds.
     assert_eq!(core::mem::size_of::<Descriptor>(), 1092);
-    assert_eq!(core::mem::size_of::<Registry>(), 17840);
+    assert_eq!(core::mem::size_of::<Registry>(), 1072);
 }
 
 #[test]
@@ -459,13 +467,43 @@ fn a_module_without_settings_registers_queries_and_answers_a_setting_as_unknown(
         0
     }
     static TABLE: [Query; 2] = [Query::new(1, call), Query::new(2, call)];
+    let _guard = crate::test_lock::LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = Registry::EMPTY;
-    reg.modules[0].descriptor = Descriptor::parse(b"test/m", b"\x01\x04Tool\x00").unwrap();
+    ui(0).descriptor = Descriptor::parse(b"test/m", b"\x01\x04Tool\x00").unwrap();
     assert_eq!(reg.set_queries(0, TABLE.as_ptr() as *const u8, 2), OK);
     reg.publish(0);
-    let instance = reg.modules[0].instance;
+    let instance = ui(0).instance;
     assert_ne!(instance, 0);
     let mut out = [0; DESCRIPTOR_MAX];
     let get = request(GET, instance, 1, 0, 0, b"");
     assert_eq!(reg.handle(&get, &mut out), Err(E_SET_KEY));
+}
+
+#[test]
+fn a_handle_after_the_record_is_released_answers_not_found() {
+    let _guard = crate::test_lock::LOCK
+        .lock_with_package()
+        .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
+    let mut reg = Registry::EMPTY;
+    ui(0).descriptor = Descriptor::parse(b"test/m", SCHEMA).unwrap();
+    reg.publish(0);
+    let instance = ui(0).instance;
+    let mut out = [0; DESCRIPTOR_MAX];
+    let describe = request(DESCRIBE, instance, 0, 0, 0, b"");
+    assert_eq!(reg.handle(&describe, &mut out), Ok(SCHEMA.len()));
+    // the module unloads: its enrollment goes, then its record, and the block is free
+    reg.withdraw(0);
+    unsafe { crate::package::records::index().release(0) };
+    assert_eq!(reg.handle(&describe, &mut out), Err(E_NOT_FOUND));
+    assert_eq!(unsafe { instance_of(0) }, 0, "no record, no instance");
+    reg.publish(0);
+    assert_eq!(
+        reg.handle(&request(DESCRIBE, reg.serial, 0, 0, 0, b""), &mut out),
+        Err(E_NOT_FOUND),
+        "a record that is gone cannot be published again"
+    );
 }

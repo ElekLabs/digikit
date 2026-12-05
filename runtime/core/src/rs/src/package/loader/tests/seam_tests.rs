@@ -549,6 +549,14 @@ fn the_manifest_holds_the_tables_of_the_modules_and_providers_and_the_apis_of_th
 
 /// A section of records as the commit leaves it: the header (magic, version 2, device, count) and each record as the head of version 2 (the service that owns the kind: `odd` for
 /// an odd kind, `even` for an even one; the local kind and the whole length) and a body word.
+/// Give module record `rec` the block of records that `attach` applies: its `ModuleRecord` sits in a host block when no load placed one.
+unsafe fn set_reg(rec: usize, ptr: *const u8, len: u32) {
+    if records::index().get(rec).is_none() {
+        records::enroll_host_block(rec, 16, None);
+    }
+    records::index().get(rec).unwrap().set_reg(ptr, len);
+}
+
 fn registry_block(kinds: &[u32]) -> Vec<u8> {
     let mut b = Vec::new();
     for w in [
@@ -649,7 +657,7 @@ fn the_rows_read_the_consumers_record_as_the_boot_index_in_apply_and_remove_duri
             OK
         );
         let block = registry_block(&[4, 3]);
-        l.reg_block[3] = (block.as_ptr(), block.len() as u32);
+        set_reg(3, block.as_ptr(), block.len() as u32);
         let idx = || crate::package::boot_idx::get();
         crate::package::boot_idx::set(u32::MAX);
         BOOT_SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
@@ -700,7 +708,7 @@ fn attach_walks_every_apply_then_the_records_in_file_order_across_the_services_a
             OK
         );
         let block = registry_block(&[4, 3, 2, 5]);
-        l.reg_block[3] = (block.as_ptr(), block.len() as u32);
+        set_reg(3, block.as_ptr(), block.len() as u32);
         walked();
         // the walk over the whole table of services (the rows loaded from the files)
         let table = crate::package::handlers::services();
@@ -723,11 +731,11 @@ fn attach_walks_every_apply_then_the_records_in_file_order_across_the_services_a
         );
         // a service the module does not need is not called, and the records it owns are not applied
         let even_only = registry_block(&[4, 2]);
-        l.reg_block[3] = (even_only.as_ptr(), even_only.len() as u32);
+        set_reg(3, even_only.as_ptr(), even_only.len() as u32);
         host.attach(id(3), &[id(even)]).unwrap();
         assert_eq!(walked(), [(2, 0), (2, 4), (2, 2)]);
         // a record whose kind belongs to a loaded service that the module does not need is refused before anything is applied
-        l.reg_block[3] = (block.as_ptr(), block.len() as u32);
+        set_reg(3, block.as_ptr(), block.len() as u32);
         assert_eq!(host.attach(id(3), &[id(even)]), Err(E_MISSING));
         assert_eq!(walked(), []);
         // a service with no row owns no kind: the module's records are refused (and none is applied)
@@ -741,7 +749,7 @@ fn attach_walks_every_apply_then_the_records_in_file_order_across_the_services_a
         assert_eq!(walked(), []);
         // the first refusal stops the walk and is the answer; the walk then undid what it wrote (`remove` for the owner on the same rows, the last first), so no detach follows
         let bad = registry_block(&[3, 99, 4]);
-        l.reg_block[3] = (bad.as_ptr(), bad.len() as u32);
+        set_reg(3, bad.as_ptr(), bad.len() as u32);
         assert_eq!(host.attach(id(3), &[id(odd), id(even)]), Err(E_INIT));
         assert_eq!(
             walked(),

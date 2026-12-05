@@ -12,7 +12,6 @@ import { systemPackagePlacedBytes } from '@digi/regression/runtime/system-packag
 import { bootEntries, COUPLED_ROOTS, expectBoot, SYMBOLS, type Entry } from './capacity-helpers.ts';
 import {
   ARENA_HDR,
-  block,
   CODE,
   COLLECT_BLOCK,
   DKM_FIXTURE_HEADER,
@@ -21,8 +20,10 @@ import {
   fullSetOnBoot,
   geometryOf,
   LOADED,
+  moduleBlock,
   packageBlockBytes,
   packSynth,
+  RECORD_BYTES,
   stageFilePad,
   usageOf,
   type Geometry,
@@ -151,7 +152,7 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
         g.stageBytes - DKM_FIXTURE_HEADER,
       );
       expect(needPool(got.cap, 'core.arena').used, 'the arena holds the two loaded blocks and nothing of the refused files').toBe(
-        mods.reduce((n, m) => n + block(m.cf_size), 0),
+        mods.reduce((n, m) => n + moduleBlock(m.cf_size), 0),
       );
     },
   );
@@ -161,10 +162,10 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
     async () => {
       await rig.first();
       const g = geometryOf(rig.device, rig.plan);
-      const fTotal = g.arenaFree - block(CODE) - 16 - COLLECT_BLOCK; // the block of F is its payload rounded up and the header: it takes the rest but the `Collect` block
+      const fTotal = g.arenaFree - moduleBlock(CODE) - 16 - COLLECT_BLOCK; // the block of F is its payload rounded up and the header: it takes the rest but the `Collect` block
       const entries = await synthEntries(rig, 'arena', [
         { spec: { name: 'cap/a-r' }, want: LOADED },
-        { spec: { name: 'cap/a-f', bss: fTotal - CODE }, want: LOADED },
+        { spec: { name: 'cap/a-f', bss: fTotal - RECORD_BYTES - CODE }, want: LOADED },
         { spec: { name: 'cap/a-x' }, want: E_NOMEM },
         { spec: { name: 'cap/a-y', dsp: { image: 64 } }, want: E_NOMEM },
         { spec: { name: 'cap/a-z', bss: g.arenaBytes - 16 }, want: E_NOMEM },
@@ -173,7 +174,7 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
       const got = await bootEntries(rig, 'arena', entries);
       const mods = await expectBoot(rig, g, entries, got);
       expect(
-        [needPool(got.cap, 'core.arena').used, needPool(got.cap, 'core.arena').largest, mods.reduce((n, m) => n + block(m.cf_size), 0)],
+        [needPool(got.cap, 'core.arena').used, needPool(got.cap, 'core.arena').largest, mods.reduce((n, m) => n + moduleBlock(m.cf_size), 0)],
         'the arena is in use but the block every load needs',
       ).toEqual([g.arenaFree - COLLECT_BLOCK, COLLECT_BLOCK - ARENA_HDR, g.arenaFree - COLLECT_BLOCK]);
       expect(

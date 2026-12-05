@@ -13,6 +13,7 @@ mod registry;
 mod request;
 mod tick;
 
+pub(crate) use self::enrollment::{format_part, PART};
 #[cfg(test)]
 pub(crate) use self::query_table::{QUERIES_MAX, WIRE_ENTRY_SIZE, WIRE_METHOD_OFFSET};
 pub(crate) use self::registry::{

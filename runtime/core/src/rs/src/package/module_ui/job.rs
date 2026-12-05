@@ -71,7 +71,9 @@ impl Job {
     /// Re-read the field's revision from the registry, after this job changed the setting.
     pub(super) unsafe fn refresh_revision(&mut self) {
         let (rec, index) = (self.rec, self.request.index);
-        self.revision = super::registry::locked(|registry| registry.modules[rec].revision(index));
+        self.revision = super::registry::locked(|_| {
+            super::registry::enrollment(rec).map_or(self.revision, |slot| slot.revision(index))
+        });
     }
 
     fn body(&self) -> &[u8] {

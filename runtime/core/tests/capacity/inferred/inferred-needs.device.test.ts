@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import { expect, test } from 'vitest';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
-import { claimedUnits, needsOf, recordBytesOf } from '@digi/regression/runtime/dkm.ts';
+import { claimedUnits, needsOf, recordBytesOf, registersUi } from '@digi/regression/runtime/dkm.ts';
 import { needPool, poolOf } from '@digi/dk-session';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { neededServices, cardPortFile } from '@digi/regression/runtime/service-files.ts';
 import { entry, nameHash } from '../../refusal/dkm-patch.ts';
-import { block, geometryOf, LOADED } from '@digi/regression/runtime/synth.ts';
+import { block, geometryOf, LOADED, moduleBlock } from '@digi/regression/runtime/synth.ts';
 import { bootEntries, COUPLED_ROOTS, expectBoot, popcount, SYMBOLS, type Entry } from '../capacity-helpers.ts';
 
 /** The arena of the providers of a module's services: their image blocks and the blocks of their keys tables (loader/role.rs). */
@@ -84,10 +84,10 @@ cardRigs('inferred needs', { dsp: 'sharc', roots: COUPLED_ROOTS, hold: true, ful
           ...Object.fromEntries(counted.map((id) => [id, claimedUnits(n!, id)])),
         });
         const rec = mods[0]!;
-        // ARENA is the module's image block and the record block its `init` keeps (`record_bytes`: the RES_RECORD_BYTES item of the USES entry in the tagged keys table, header pair 0x90/0x94)
+        // ARENA is the module's block (image, bss and its record at the tail; the settings part when it imports `dk_workbench_register`) and the record block its `init` keeps (`record_bytes`: the RES_RECORD_BYTES item of the USES entry in the tagged keys table, header pair 0x90/0x94)
         const records = recordBytesOf(fs.readFileSync(file));
         expect.soft(
-          [block(rec.cf_size) + (records ? block(records) : 0), rec.dsp_len, popcount(rec.rows)],
+          [moduleBlock(rec.cf_size, registersUi(fs.readFileSync(file))) + (records ? block(records) : 0), rec.dsp_len, popcount(rec.rows)],
           'the MODULES record: arena blocks (image, records), DSP range, voice rows',
         ).toEqual([n!.ARENA, n!.DSP_AREA, claimedUnits(n!, 'machines.voice_rows')]);
       },

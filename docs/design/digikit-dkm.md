@@ -97,7 +97,7 @@ It does not read the image, the tables' entries, the records' bodies or the DSP 
 | Need | Meaning |
 | --- | --- |
 | `file_size` | the file's size: it must fit the staging buffer |
-| `ARENA` | the arena bytes the loaded module keeps: `(image_size + bss_size)` rounded up to 16, plus the 16-byte block header, plus `record_bytes` of the header table (the record block `init` commits) |
+| `ARENA` | the arena bytes the loaded module keeps: `(image_size + bss_size)` plus the module's record behind them (`RECORD_BYTES`, and the Workbench settings part, `RECORD_UI_BYTES`, when the file imports `dk_workbench_register`; a service file has neither: `dkheader::record_block_bytes`), rounded up to 16, plus the 16-byte block header, plus `record_bytes` of the header table (the record block `init` commits) |
 | `ARENA_XFER` | arena bytes held only while the DSP code is sent: the same for the relocated DSP image (its `image_size`); 0 without a DSP section |
 | `DSP_AREA` | the DSP range: `align8(image + bss)` plus the voice states (`voices * align8(state_bytes)` per voice record of version 3 and 4) and the effect states (`align8(state_bytes)` per version 4 effect record), rounded up to the 64-byte granule; 0 without a DSP section |
 | `DSP_ALIGN` | the range's placement alignment (the DSP section's `align`): the range starts at the next multiple of it, so up to `DSP_ALIGN - 8` bytes of the free range can be lost; 0 without a DSP section |

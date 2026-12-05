@@ -227,7 +227,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return Err(r);
             }
         }
-        let Some(blk) = self.m.alloc(image_size + bss) else {
+        let Some(blk) = self.m.alloc(enroll::block_bytes(rec, &f.c)) else {
             if f.c.dsp_size != 0 {
                 dsp::cancel(rec);
             }
@@ -378,7 +378,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The module `consumer` is attached to the services it needs: the walk of the registry apply over the loaded rows of `services`
     /// (`provider_rows::walk_rows`): every row's `attach` in the order of the table, then every record in file order, each to the row that owns its kind (a record of a kind a row does
     /// not own is `OK` there), so that native pages and effect pages interleave as they do in the file and take their reserved rows in that order. The commit of the module
-    /// (`init_and_commit` in `package_start`) only keeps the section (`reg_block`). A consumer with no records is heard by every provider (`attach` alone); a package that is no module has nothing to apply. The first
+    /// (`init_and_commit` in `package_start`) only keeps the section (`ModuleRecord::reg`). A consumer with no records is heard by every provider (`attach` alone); a package that is no module has nothing to apply. The first
     /// refusal is the answer, after the walk undid what it wrote (`remove` for the consumer on the same rows); the manager does not detach a consumer that was refused.
     pub(crate) unsafe fn package_attach(
         &mut self,
@@ -398,7 +398,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if rec >= PROVIDER_BASE {
             return Ok(());
         }
-        let (reg, size) = self.reg_block[rec];
+        let (reg, size) = records::index()
+            .get(rec)
+            .map_or((core::ptr::null(), 0), |record| record.reg());
         let base = records::module(rec).base;
         let table = ServiceTable {
             rows: crate::package::provider_rows::walk_rows(services),

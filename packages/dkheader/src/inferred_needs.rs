@@ -24,7 +24,7 @@ pub const NEED_CLAIMS: usize = 8;
 pub struct Needs {
     /// The file's size: it must fit the staging buffer.
     pub file_size: u32,
-    /// The arena blocks the module keeps: image and bss (the payload rounded to 16, plus the block header), and the record block its `init` committed (the keys table's `record_bytes`).
+    /// The arena blocks the module keeps: image and bss (the payload rounded to 16, plus the block header), and the record block its `init` committed (the keys table's `record_bytes`). A module's block holds its record at the tail (`record_block_bytes`).
     pub arena: u32,
     /// The arena block of the relocated DSP image, held while it is sent (0: no DSP section).
     pub arena_xfer: u32,
@@ -102,6 +102,23 @@ fn word<B: Bytes>(src: &mut B, at: u32) -> Result<u32, Error> {
     Ok(u32::from_be_bytes(b))
 }
 
+/// Does the file's ColdFire import table list the register call of Workbench settings (`imports_ui`)?
+fn registers_ui<B: Bytes>(src: &mut B, off: u32, n: u32) -> Result<bool, Error> {
+    let mut i = 0;
+    while i < n {
+        let mut name = [0u8; CF_IMPORT_LEN as usize];
+        if !src.read(off + i * CF_IMPORT_LEN, &mut name) {
+            return Err(Error::Unreadable);
+        }
+        let len = name.iter().position(|&b| b == 0).unwrap_or(name.len());
+        if imports_ui(&name[..len]) {
+            return Ok(true);
+        }
+        i += 1;
+    }
+    Ok(false)
+}
+
 /// `off + len` lies in `size` (the loader's `in_file`), without overflow.
 fn inside(off: u32, len: u32, size: u32) -> bool {
     off <= size && len <= size - off
@@ -142,9 +159,15 @@ pub fn needs_of<B: Bytes>(src: &mut B) -> Result<Needs, Error> {
         return Err(Error::Sizes);
     }
     let total = image.checked_add(bss).ok_or(Error::Sizes)?;
+    // a module's block also holds its record (and the Workbench settings part when it imports the register call); a service file's does not
+    let block = if word(src, H_ROLE)? == 0 {
+        record_block_bytes(total, registers_ui(src, import_off, import_n)?)
+    } else {
+        total
+    };
     let mut n = Needs {
         file_size: size,
-        arena: arena_block(total).ok_or(Error::Sizes)?,
+        arena: arena_block(block).ok_or(Error::Sizes)?,
         ..Needs::default()
     };
     let (reg_off, reg_size) = (word(src, H_REG_OFF)?, word(src, H_REG_SIZE)?);

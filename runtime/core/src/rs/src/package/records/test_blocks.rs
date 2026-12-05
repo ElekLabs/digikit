@@ -1,0 +1,31 @@
+//! Test only: blocks of host memory that stand in for a module's arena block, with its record enrolled.
+
+use super::{index, reset_providers, ModuleRecord, RecordBlock};
+use crate::package::loader::Block;
+use dkrt_abi::dev_addr::DevAddr;
+
+/// Every record unused: the providers' and the module index's.
+pub(crate) unsafe fn reset() {
+    reset_providers();
+    index().reset();
+}
+
+/// A block for module `rec` of `image` bytes of image and bss, with a settings part when `ui` gives its (size, alignment), its record enrolled. The memory is leaked: a stale
+/// pointer of a finished test stays readable. Returns the block.
+pub(crate) unsafe fn enroll_host_block(
+    rec: usize,
+    image: u32,
+    ui: Option<(usize, usize)>,
+) -> Block {
+    let layout = RecordBlock::new(image, ui);
+    let words = (layout.bytes() as usize).div_ceil(8);
+    let mem: &'static mut [u64] = Vec::leak(vec![0u64; words]);
+    let blk = Block {
+        ptr: mem.as_mut_ptr() as *mut u8,
+        addr: DevAddr::NULL,
+    };
+    let laid = layout.lay(blk);
+    ModuleRecord::init_at(laid.record, rec, blk.ptr as usize as u32, layout);
+    index().enroll(rec, laid.record);
+    blk
+}

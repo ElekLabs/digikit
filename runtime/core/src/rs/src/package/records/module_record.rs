@@ -1,0 +1,104 @@
+//! The package-owned state of one loaded module, at the tail of the module's arena block (`RecordBlock`). It lives and dies with the block: what must outlive the block (the
+//! selection index, a processor job that is still retiring, what a refused package left for the boot report) stays in the loader and the session.
+
+use super::record_block::RecordBlock;
+
+/// "MREC": the first word of a live record; cleared when the record is released.
+const MAGIC: u32 = 0x4d52_4543;
+
+/// One module's record. `repr(C)`: the fields are laid out in this order, with the one explicit pad byte, so the ColdFire size is the sum of its fields (`RECORD_BYTES`).
+#[repr(C)]
+pub(crate) struct ModuleRecord {
+    /// The block of the module's committed records (`attach` applies it), or null; kept from the commit to the take-down.
+    reg: *const u8,
+    reg_size: u32,
+    magic: u32,
+    /// The device address of the block, which is the module's base, and the bytes asked of the arena.
+    block: u32,
+    block_bytes: u32,
+    /// Offset of the settings part from this record (0: the module has none).
+    ui_at: u16,
+    /// The module record number this record belongs to.
+    rec: u8,
+    _pad: u8,
+}
+
+// The ColdFire size is the sum of the fields (no hidden padding) and the number the host fit counts with; the host's pointers are wider.
+#[cfg(target_pointer_width = "32")]
+const _: () = {
+    assert!(core::mem::size_of::<ModuleRecord>() == dkheader::RECORD_BYTES as usize);
+    assert!(core::mem::size_of::<ModuleRecord>() == 4 + 4 + 4 + 4 + 4 + 2 + 1 + 1);
+    assert!(core::mem::align_of::<ModuleRecord>() == dkheader::RECORD_ALIGN as usize);
+};
+
+impl ModuleRecord {
+    /// Write a record for module `rec` at `at`, in a block at device address `block` laid out as `layout`. Nothing publishes it: `ModuleIndex::enroll` does, last.
+    ///
+    /// # Safety
+    /// `at` is valid for a write of a record, as `RecordBlock::lay` gives it.
+    pub(crate) unsafe fn init_at(
+        at: *mut ModuleRecord,
+        rec: usize,
+        block: u32,
+        layout: RecordBlock,
+    ) {
+        at.write(ModuleRecord {
+            reg: core::ptr::null(),
+            reg_size: 0,
+            magic: MAGIC,
+            block,
+            block_bytes: layout.bytes(),
+            ui_at: layout.ui_from_record(),
+            rec: rec as u8,
+            _pad: 0,
+        });
+    }
+
+    /// Does the record hold its magic (it has not been released or overwritten)?
+    pub(crate) fn is_live(&self) -> bool {
+        self.magic == MAGIC
+    }
+
+    /// Cleared at release: a stale pointer to the record fails `is_live`.
+    pub(super) fn clear_magic(&mut self) {
+        self.magic = 0;
+    }
+
+    pub(crate) fn rec(&self) -> usize {
+        self.rec as usize
+    }
+
+    pub(crate) fn block(&self) -> u32 {
+        self.block
+    }
+
+    pub(crate) fn block_bytes(&self) -> u32 {
+        self.block_bytes
+    }
+
+    /// The module's committed records, as (block, size): size 0 when it has none.
+    pub(crate) fn reg(&self) -> (*const u8, u32) {
+        (self.reg, self.reg_size)
+    }
+
+    pub(crate) fn set_reg(&mut self, block: *const u8, size: u32) {
+        self.reg = block;
+        self.reg_size = size;
+    }
+
+    pub(crate) fn clear_reg(&mut self) {
+        self.set_reg(core::ptr::null(), 0);
+    }
+
+    /// The settings part behind the record, or null when the block has none.
+    pub(crate) fn ui_part(&mut self) -> *mut u8 {
+        if self.ui_at == 0 {
+            core::ptr::null_mut()
+        } else {
+            unsafe { (self as *mut ModuleRecord as *mut u8).add(self.ui_at as usize) }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

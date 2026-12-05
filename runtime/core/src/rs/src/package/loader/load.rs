@@ -57,7 +57,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return r;
             }
         }
-        let blk = match self.m.alloc(total) {
+        let blk = match self.m.alloc(enroll::block_bytes(rec, &c)) {
             Some(b) => b,
             None => {
                 if dsp_size != 0 {
@@ -214,6 +214,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         m.fini = if fini == NONE { 0 } else { base + fini };
         crate::package::entry::bind(rec);
         records::set_menu(rec, if menu == NONE { 0 } else { base + menu });
+        if rec < PROVIDER_BASE {
+            // the record at the tail of the block is the last thing a placement writes
+            enroll::enroll_record(rec, c, blk);
+        }
         let place = PlaceArgs {
             file: f,
             keys_off: c.reg_off,

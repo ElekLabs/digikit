@@ -1,6 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { COLLECT_BYTES } from '../../../packages/dk-session/src/gen_proto.ts';
+import {
+  COLLECT_BYTES,
+  RECORD_ALIGN,
+  RECORD_BYTES,
+  RECORD_UI_BYTES,
+} from '../../../packages/dk-session/src/gen_proto.ts';
 import { repoRoot, type Device } from '@digi/test-support';
 import { parse } from 'smol-toml';
 import { claimedUnits, type NeedsJson } from './dkm-parse.ts';
@@ -90,6 +95,7 @@ export async function packSynth(device: Device, spec: SynthSpec, dir: string, fi
 export const pinned = (types: number[]): SynthVoice[] => types.map((type) => ({ type }));
 
 /** The loader's format limits (sdk/sdk.toml `[limits.format]`, tools/device/dkproto.py). */
+export { RECORD_BYTES };
 export const ARENA_HDR = 16; // the arena block's header
 export const DSP_GRANULE = 64; // the DSP area is handed out in granules
 export const DSP_SLOT_BYTES = 64; // window 0 of core/dsp-link starts with the slot block (DK_SLOT_BYTES): the area the runtime reports is that much shorter than `dsp_area_bytes`
@@ -164,6 +170,19 @@ export function packageBlockBytes(): number {
 
 /** The arena bytes a module of image + bss = N takes: its payload rounded to 16 and the header. */
 export const block = (n: number): number => ((n + 15) & ~15) + ARENA_HDR;
+
+/**
+ * The payload of the arena block of a module of `total` bytes of image and bss: the module's record sits behind them, and behind the record the Workbench settings part when
+ * the module imports `dk_workbench_register` (runtime package/records/record_block.rs; `RECORD_BYTES`, `RECORD_UI_BYTES` and `RECORD_ALIGN` are generated from sdk/sdk.toml).
+ */
+export const moduleBytes = (total: number, ui = false): number => {
+  const up = (n: number): number => Math.ceil(n / RECORD_ALIGN) * RECORD_ALIGN;
+  const record = up(total) + RECORD_BYTES;
+  return ui ? up(record) + RECORD_UI_BYTES : record;
+};
+
+/** The arena bytes a module of image + bss = `total` takes: its block with the record at the tail. */
+export const moduleBlock = (total: number, ui = false): number => block(moduleBytes(total, ui));
 
 /**
  * Every load takes a `Collect` (the builder calls of `init`) from the arena until the commit is done (runtime loader.rs `complete`): `size_of::<Collect>()`
@@ -266,8 +285,8 @@ export function fullSet(
   if (dLen < DSP_GRANULE) throw new Error('the references leave no DSP area for D');
   // Z needs more than the other range holds, so that it is refused for want of space and does not load into it
   const zLen = Math.max(DSP_GRANULE, Math.ceil(((dspHoles?.[1] ?? 0) + 1) / DSP_GRANULE) * DSP_GRANULE);
-  const fTotal = arena.largest - COLLECT_BLOCK; // the block of F is its payload (a multiple of 16, as the largest block's is) and the header
-  if (fTotal < CODE) throw new Error('the references leave no arena for F');
+  const fTotal = arena.largest - COLLECT_BLOCK; // the block of F is its payload (a multiple of 16, as the largest block's is) and the header; F's image and bss leave the record's bytes of it
+  if (fTotal < CODE + RECORD_BYTES) throw new Error('the references leave no arena for F');
   const modules = refs.length + (machines ? 7 : 4);
   if (modules > g.modules) throw new Error(`the full set needs ${modules} modules, the device has ${g.modules}`);
   const machineSet: { spec: SynthSpec; want: Want }[] = machines
@@ -291,7 +310,7 @@ export function fullSet(
   return [
     ...machineSet,
     { spec: { name: 'cap/full-d', dsp: { image: 64, bss: dLen - 64 } }, want: LOADED },
-    { spec: { name: 'cap/full-f', bss: fTotal - CODE }, want: LOADED },
+    { spec: { name: 'cap/full-f', bss: fTotal - RECORD_BYTES - CODE }, want: LOADED },
     // X: a raw module that needs more than any block F leaves: the block of the `Collect` and the holes below the long-lived blocks of the modules before F. Those holes
     // are the free bytes of the boot that sized F less its largest block (CAPACITY data, not a predicted layout: a module's transient blocks leave holes the loader
     // does not promise to be any size), so X is larger than all of them together.
@@ -340,7 +359,10 @@ export async function fullSetOnBoot(
 ): Promise<{ spec: SynthSpec; want: Want }[]> {
   const machines = options.machines ?? true;
   // the size the sets sized by a probe take for F (the probe loads no F): enough for F's code and the block of its load
-  const sized: ArenaFigures = { largest: COLLECT_BLOCK + CODE, free: COLLECT_BLOCK + CODE };
+  const sized: ArenaFigures = {
+    largest: COLLECT_BLOCK + CODE + RECORD_BYTES,
+    free: COLLECT_BLOCK + CODE + RECORD_BYTES,
+  };
   let dspHoles: number[] | undefined;
   if (options.dspHolesAfter) {
     const first = beforeF(fullSet(g, refs, sized, { machines })).filter((m) => !m.spec.name.startsWith('cap/full-d'));

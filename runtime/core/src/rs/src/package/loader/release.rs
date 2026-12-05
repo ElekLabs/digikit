@@ -48,7 +48,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             self.r.remove(rec);
         }
         if module {
-            self.reg_block[rec] = (core::ptr::null(), 0);
+            if let Some(record) = records::index().get(rec) {
+                record.clear_reg();
+            }
             let committed = crate::package::collect::release(rec);
             if committed != 0 {
                 self.m.free(DevAddr::new(committed));
@@ -73,9 +75,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         crate::package::entry::unbind(rec);
     }
 
-    /// The block of record `rec` back to the arena, and the record unused.
+    /// The block of record `rec` back to the arena, and the record unused. The module's `ModuleRecord` lies in the block: it is withdrawn from the index first, so nothing looks it
+    /// up once the block is free.
     unsafe fn free_block(&mut self, rec: usize) {
         let m: &mut Module = records::module(rec);
+        records::index().release(rec);
         self.m.free(DevAddr::new(m.base));
         m.used = 0;
     }

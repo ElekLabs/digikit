@@ -68,6 +68,7 @@ const H_DSP_SIZE: usize = dkheader::H_DSP_SIZE as usize;
 mod check;
 mod commit;
 pub(crate) mod discover;
+mod enroll;
 pub(crate) mod exports;
 pub(crate) mod install;
 mod lent_table;
@@ -90,10 +91,10 @@ mod port;
 mod provider_reload;
 mod quiesce;
 mod registry;
+mod release;
 pub(crate) mod role;
 #[cfg(test)]
 pub(crate) mod tests;
-mod release;
 mod unload;
 use check::{Checked, Placed};
 use dkrt_abi::image::{self, in_file};
@@ -254,8 +255,6 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     /// A package the package manager starts applies the records of the services in the table first and leaves those of the loaded service files to `attach`
     /// (`package_attach`): set for the duration of `package_start`.
     split_apply: bool,
-    /// The block of each module's records that `attach` applies (pointer and size), kept from the commit to the take-down.
-    reg_block: [(*const u8, u32); REC_CEIL],
     processors: [processor::Job; REC_CEIL],
     processor_work: u32,
 }
@@ -398,7 +397,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             saved_tick: [0; records::REC_MAX],
             drain_at: [None; records::REC_MAX],
             split_apply: false,
-            reg_block: [(core::ptr::null(), 0); REC_CEIL],
             processors: [processor::Job::FREE; REC_CEIL],
             processor_work: 0,
         }

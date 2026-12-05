@@ -10,7 +10,8 @@
 //! 3. an unused record has no DSP range; the tables of every service agree with the record table (`Describe::table_check`: the voice rows and the effect rows each
 //!    follow one rule: every owned row belongs to a used record whose row mask has the row's bit, and every bit of a used record's mask is a row it owns; an unused
 //!    record has no rows).
-//! 4. no two used records have the same name.
+//! 4. no two used records have the same name;
+//! 5. a used module record has its `ModuleRecord` at the tail of the module's block, and every enrolled record lies in the arena, holds its magic, names its own slot and its block.
 use crate::package::dsp;
 use crate::package::resident::state::st;
 use crate::package::resident::{arena, dlog};
@@ -122,6 +123,29 @@ pub unsafe fn check() -> u32 {
         }
         i += 1;
     }
+    // 5. the module records of the index
+    i = 0;
+    while i < REC_CEIL {
+        let at = crate::package::records::index().slot(i);
+        let m = &s.modules[i];
+        if at.is_null() {
+            if m.used != 0 {
+                return fail(5, i, m.base, 0);
+            }
+        } else {
+            let (lo, rec) = (at as usize as u32, &*at);
+            if lo < arena_lo || lo - arena_lo >= ARENA_BYTES as u32 {
+                return fail(5, i, lo, 1);
+            }
+            if !rec.is_live() || rec.rec() != i {
+                return fail(5, i, rec.rec() as u32, 2);
+            }
+            if m.used != 0 && rec.block() != m.base {
+                return fail(5, i, rec.block(), m.base);
+            }
+        }
+        i += 1;
+    }
     0
 }
 
@@ -144,6 +168,39 @@ mod tests {
             assert_eq!(check(), 3);
             *addr_of_mut!(DKRT_TABLE_BAD) = 0; // a failed check latches the flag for every later test
             dsp::ds().mod_len[2] = 0;
+        }
+    }
+
+    /// The module records of the index (invariant 5): a used module has its record, which must lie in the arena, hold its magic and name its slot.
+    #[test]
+    fn the_module_records_of_the_index_are_checked() {
+        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        unsafe {
+            *st() = core::mem::zeroed();
+            *dsp::ds() = core::mem::zeroed();
+            crate::package::handlers::fx_fixture::reset_rows();
+            let latch = || *addr_of_mut!(DKRT_TABLE_BAD) = 0;
+            latch();
+            // a used module with no record
+            st().modules[1].used = 1;
+            st().modules[1].base = arena::base();
+            st().modules[1].size = 16;
+            assert_eq!(check(), 5);
+            latch();
+            // a record in host memory is not in the arena
+            let blk = crate::package::records::enroll_host_block(1, 16, None);
+            assert_eq!(check(), 5);
+            latch();
+            // a record that names another slot
+            crate::package::records::index().enroll(2, crate::package::records::index().slot(1));
+            assert_eq!(check(), 5);
+            latch();
+            crate::package::records::index().release(2);
+            crate::package::records::index().release(1);
+            st().modules[1].used = 0;
+            assert_eq!(check(), 0);
+            latch();
+            let _ = blk;
         }
     }
 
