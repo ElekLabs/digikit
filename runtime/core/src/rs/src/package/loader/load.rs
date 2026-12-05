@@ -57,7 +57,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return r;
             }
         }
-        let blk = match self.m.alloc(total) {
+        let blk = match self.m.alloc(enroll::block_bytes(rec, &c)) {
             Some(b) => b,
             None => {
                 if dsp_size != 0 {
@@ -93,9 +93,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 if self.cannot_retire(rec) {
                     return E_BUSY;
                 }
-                self.m.free(blk.addr);
-                m.used = 0;
-                crate::package::entry::unbind(rec);
+                self.free_unstarted(rec);
                 return r;
             }
             dsp::launch(dsp::Pending {
@@ -116,9 +114,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             if self.retire_processor(rec) != OK || self.cannot_retire(rec) {
                 return E_BUSY;
             }
-            self.m.free(blk.addr);
-            m.used = 0;
-            crate::package::entry::unbind(rec);
+            self.free_unstarted(rec);
         } else if self.start_processor(rec) {
             return LOADING;
         }
@@ -218,6 +214,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         m.fini = if fini == NONE { 0 } else { base + fini };
         crate::package::entry::bind(rec);
         records::set_menu(rec, if menu == NONE { 0 } else { base + menu });
+        if rec < PROVIDER_BASE {
+            // the record at the tail of the block is the last thing a placement writes
+            enroll::enroll_record(rec, c, blk);
+        }
         let place = PlaceArgs {
             file: f,
             keys_off: c.reg_off,
@@ -356,9 +356,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// `fail` for a record whose `init` returned `OK` and whose commit or entry derivation then refused: a provider file's `fini` runs first, so what `init` made (its owner
     /// object, `Owner::stop`) is given back, as the unload does. A content module's `fini` does not run (it never did on this path).
     ///
-    /// The other steps of `unload_body` are not needed here: the record never ticked (`go_live` publishes the tick), has no DSP part claimed (`dsp::quiesce` is for a module's
+    /// The other steps of `release_record` are not needed here: the record never ticked (`go_live` publishes the tick), has no DSP part claimed (`dsp::quiesce` is for a module's
     /// rows) and is not attached, so no tick, no intro, no unload observer and no resident entry point at it. The listing client, the SDK jobs, the commands and sinks, and the
-    /// role's undo are `fail`'s own, the same ones `unload_body` runs.
+    /// role's undo are `fail`'s own, the same ones `release_record` runs.
     pub(super) unsafe fn fail_started(&mut self, rec: usize, r: i32) -> i32 {
         let fini = records::module(rec).fini;
         if self.roles[rec] == 1 && fini != 0 {

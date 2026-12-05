@@ -9,12 +9,12 @@ use crate::package::resident::{platform, transport};
 use crate::package::{entry, files, module_cmds, records};
 use core::ptr::addr_of_mut;
 use dkrt_abi::{mem::cstr_len, REC_CEIL};
+
 use dkrt_sdk::proto::{E_MSG, E_STATE};
 use dkrt_sdk::{E_CONTEXT, E_FORMAT, E_NOT_FOUND, OK};
 
 /// Allocate nonzero generation and revision tokens. The selection sequence varies across normal boots.
 pub(super) struct Registry {
-    pub(super) modules: [Enrollment; REC_CEIL],
     pub(super) serial: u32,
     pub(super) next_rec: usize,
     /// The one query call of the device (`call.rs`).
@@ -27,7 +27,6 @@ pub(super) struct Registry {
 
 impl Registry {
     pub(super) const EMPTY: Self = Self {
-        modules: [const { Enrollment::EMPTY }; REC_CEIL],
         serial: 0,
         next_rec: 0,
         call: CallSlot::IDLE,
@@ -41,32 +40,39 @@ impl Registry {
     }
 
     pub(super) fn publish(&mut self, rec: usize) {
-        if !self.modules[rec].descriptor.is_registered() {
+        let Some(slot) = enrollment(rec) else {
+            return;
+        };
+        if !slot.descriptor.is_registered() {
             return;
         }
         let instance = self.next();
-        let slot = &mut self.modules[rec];
         slot.instance = instance;
         slot.scope_revision = instance;
     }
 
     /// The module unloads: its enrollment, queued call and held outcome go before its code is released.
     pub(super) fn withdraw(&mut self, rec: usize) {
-        self.modules[rec] = Enrollment::EMPTY;
+        if let Some(slot) = enrollment(rec) {
+            *slot = Enrollment::EMPTY;
+        }
         self.cancel_calls(rec);
     }
 
     pub(super) fn changed(&mut self, rec: usize, key: &[u8]) {
-        if let Some(index) = self.modules[rec].descriptor.key_index(key) {
-            self.modules[rec].field_revisions[index] = self.next();
+        let Some(slot) = enrollment(rec) else {
+            return;
+        };
+        if let Some(index) = slot.descriptor.key_index(key) {
+            slot.field_revisions[index] = self.next();
         }
     }
 
     pub(super) fn scope_changed(&mut self) {
         let rev = self.next();
-        for module in &mut self.modules {
-            module.rescope(rev);
-        }
+        unsafe {
+            records::index().each(|record| enrollment_of(record).map_or((), |e| e.rescope(rev)))
+        };
     }
 
     pub(super) fn handle(&mut self, body: &[u8], out: &mut [u8]) -> Result<usize, i32> {
@@ -74,9 +80,7 @@ impl Registry {
         let (&rec, mut rest) = rest.split_first().ok_or(E_MSG)?;
         let instance = take_word(&mut rest)?;
         let rec = rec as usize;
-        let slot = self
-            .modules
-            .get_mut(rec)
+        let slot = enrollment(rec)
             .filter(|slot| slot.matches(instance))
             .ok_or(E_NOT_FOUND)?;
         let draining = unsafe { module_cmds::is_draining(rec) };
@@ -95,7 +99,9 @@ impl Registry {
     /// Keep the module's own query table (no copy). Registered once, after the module's descriptor: the instance exists only for a
     /// module that registered one.
     pub(super) fn set_queries(&mut self, rec: usize, table: *const u8, count: u32) -> i32 {
-        let slot = &mut self.modules[rec];
+        let Some(slot) = enrollment(rec) else {
+            return E_STATE;
+        };
         if !slot.descriptor.is_registered() || !slot.queries.is_empty() {
             return E_STATE;
         }
@@ -110,6 +116,16 @@ impl Registry {
 }
 
 pub(super) static mut REGISTRY: Registry = Registry::EMPTY;
+
+/// The enrollment in the settings part of module `rec`'s record: `None` when the module has no record or its file imports no register call, so its block has no part. Reached under
+/// `locked` (the MIDI task) or on the UI task, and withdrawn with the record before the block is freed.
+pub(super) fn enrollment(rec: usize) -> Option<&'static mut Enrollment> {
+    unsafe { records::index().get(rec).and_then(enrollment_of) }
+}
+
+fn enrollment_of(record: &'static mut records::ModuleRecord) -> Option<&'static mut Enrollment> {
+    unsafe { (record.ui_part() as *mut Enrollment).as_mut() }
+}
 
 pub(super) unsafe fn locked<T>(f: impl FnOnce(&mut Registry) -> T) -> T {
     let mask = platform::irq_mask();
@@ -145,8 +161,10 @@ pub(crate) unsafe extern "C" fn dk_workbench_register(
     else {
         return E_FORMAT;
     };
-    locked(|registry| {
-        let slot = &mut registry.modules[rec];
+    locked(|_| {
+        let Some(slot) = enrollment(rec) else {
+            return E_CONTEXT;
+        };
         if slot.descriptor.is_registered() {
             return E_STATE;
         }
@@ -201,13 +219,13 @@ pub(crate) unsafe fn withdraw(rec: usize) {
 }
 
 pub(crate) unsafe fn instance(rec: usize) -> u32 {
-    locked(|registry| registry.modules[rec].instance)
+    locked(|_| enrollment(rec).map_or(0, |slot| slot.instance))
 }
 
 /// The number of queries the record registered (tests: what Workbench discovery depends on).
 #[cfg(test)]
 pub(crate) unsafe fn query_count(rec: usize) -> usize {
-    locked(|registry| registry.modules[rec].queries.len())
+    locked(|_| enrollment(rec).map_or(0, |slot| slot.queries.len()))
 }
 
 pub(crate) unsafe fn setting_changed(rec: usize, key: &[u8]) {
@@ -225,4 +243,18 @@ pub(crate) unsafe fn command(seq: u32, _buf: *mut u8, body: *const u8, len: usiz
         Ok(size) => transport::reply(CMD_MODULE_UI, seq, OK, size),
         Err(status) => transport::reply(CMD_MODULE_UI, seq, status, 0),
     }
+}
+
+/// Test only: every module record enrolled in a host block with a settings part, as a load of a module that registers settings leaves them.
+#[cfg(test)]
+pub(super) fn enroll_blocks() {
+    for rec in 0..REC_CEIL {
+        unsafe { records::enroll_host_block(rec, 16, Some(super::enrollment::PART)) };
+    }
+}
+
+/// Test only: the enrollment of module `rec`.
+#[cfg(test)]
+pub(super) fn ui(rec: usize) -> &'static mut Enrollment {
+    enrollment(rec).expect("the test enrolled its blocks")
 }

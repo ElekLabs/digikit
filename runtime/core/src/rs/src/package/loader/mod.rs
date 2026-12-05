@@ -68,6 +68,7 @@ const H_DSP_SIZE: usize = dkheader::H_DSP_SIZE as usize;
 mod check;
 mod commit;
 pub(crate) mod discover;
+mod enroll;
 pub(crate) mod exports;
 pub(crate) mod install;
 mod lent_table;
@@ -90,6 +91,7 @@ mod port;
 mod provider_reload;
 mod quiesce;
 mod registry;
+mod release;
 pub(crate) mod role;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -239,7 +241,7 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     /// The selection index of each module record (`u8::MAX`: none): the late teardown of a service names the dependents' states by it.
     /// Stored as the index plus 1, so that 0 (none) is the zero fill of the static: a non-zero initial value would put the whole loader in `.data` (read it with `sel_of`).
     sel_of_rec: [u8; REC_CEIL],
-    /// The steps of a teardown that ran for each record (`TORN_*`): a second `unload_body` after `E_BUSY` skips them, so `fini` and the role's undo run once.
+    /// The steps of a teardown that ran for each record (`TORN_*`): a second `release_record` after `E_BUSY` skips them, so `fini` and the role's undo run once.
     torn: [u8; records::REC_MAX],
     /// The operation (a boot or the live job) the lifecycle events belong to (`Rt` enters and leaves it; the installer gate reads it).
     ops: op_clock::OpClock,
@@ -253,8 +255,6 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     /// A package the package manager starts applies the records of the services in the table first and leaves those of the loaded service files to `attach`
     /// (`package_attach`): set for the duration of `package_start`.
     split_apply: bool,
-    /// The block of each module's records that `attach` applies (pointer and size), kept from the commit to the take-down.
-    reg_block: [(*const u8, u32); REC_CEIL],
     processors: [processor::Job; REC_CEIL],
     processor_work: u32,
 }
@@ -397,7 +397,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             saved_tick: [0; records::REC_MAX],
             drain_at: [None; records::REC_MAX],
             split_apply: false,
-            reg_block: [(core::ptr::null(), 0); REC_CEIL],
             processors: [processor::Job::FREE; REC_CEIL],
             processor_work: 0,
         }

@@ -1,6 +1,6 @@
 //! The loader one package at a time, for the package manager's seams (`lifecycle/`, docs/plans/runtime-contract-and-lifecycle.md section 7). The package manager runs the steps
 //! of a load and of a take-down in its own order and unwinds a failure itself; the steps are functions of the loader: `check_head`, `check_body`, `resolve_imports`,
-//! `place_image`, `init_and_commit`, `go_live`, `quiesce_service`, `unload_body`. (`dkrt_load` still loads one file through `load_inner` and `complete`, which share the steps.) This file holds the
+//! `place_image`, `init_and_commit`, `go_live`, `quiesce_service`, `release_record`. (`dkrt_load` still loads one file through `load_inner` and `complete`, which share the steps.) This file holds the
 //! calls that string them together for one package, nothing else. Each call that runs module or service code or reads the selection index sets `BOOT_IDX` to the record for its duration and puts back what it found (`with_boot_idx`).
 //!
 //! A package id is the record: below `PROVIDER_BASE` the module record of the selection index with the same number, from there the provider record `id - PROVIDER_BASE`.
@@ -227,7 +227,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return Err(r);
             }
         }
-        let Some(blk) = self.m.alloc(image_size + bss) else {
+        let Some(blk) = self.m.alloc(enroll::block_bytes(rec, &f.c)) else {
             if f.c.dsp_size != 0 {
                 dsp::cancel(rec);
             }
@@ -378,7 +378,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The module `consumer` is attached to the services it needs: the walk of the registry apply over the loaded rows of `services`
     /// (`provider_rows::walk_rows`): every row's `attach` in the order of the table, then every record in file order, each to the row that owns its kind (a record of a kind a row does
     /// not own is `OK` there), so that native pages and effect pages interleave as they do in the file and take their reserved rows in that order. The commit of the module
-    /// (`init_and_commit` in `package_start`) only keeps the section (`reg_block`). A consumer with no records is heard by every provider (`attach` alone); a package that is no module has nothing to apply. The first
+    /// (`init_and_commit` in `package_start`) only keeps the section (`ModuleRecord::reg`). A consumer with no records is heard by every provider (`attach` alone); a package that is no module has nothing to apply. The first
     /// refusal is the answer, after the walk undid what it wrote (`remove` for the consumer on the same rows); the manager does not detach a consumer that was refused.
     pub(crate) unsafe fn package_attach(
         &mut self,
@@ -398,7 +398,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if rec >= PROVIDER_BASE {
             return Ok(());
         }
-        let (reg, size) = self.reg_block[rec];
+        let (reg, size) = records::index()
+            .get(rec)
+            .map_or((core::ptr::null(), 0), |record| record.reg());
         let base = records::module(rec).base;
         let table = ServiceTable {
             rows: crate::package::provider_rows::walk_rows(services),
@@ -696,7 +698,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.phase != Phase::Boot
     }
 
-    /// Take the started package `id` down (after `package_deactivate` and the restore of its entries): `fini`, the registry, the DSP rows, the memory (`unload_body`). The entries are restored before, by
+    /// Take the started package `id` down (after `package_deactivate` and the restore of its entries): `fini`, the registry, the DSP rows, the memory (`release_record`). The entries are restored before, by
     /// the package manager. `E_BUSY`: a file or I/O step of the record still runs; the call is repeated (the steps that ran are not run again).
     pub(crate) unsafe fn package_stop(&mut self, id: PackageId) -> i32 {
         self.with_boot_idx(id, |l| l.stop_inner(id))
@@ -707,7 +709,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if records::module(rec).used == 0 {
             return OK;
         }
-        let r = self.unload_body(rec);
+        let r = self.release_record(rec);
         #[cfg(not(test))]
         crate::package::invariants::check();
         r
@@ -729,9 +731,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         // a reservation that was never started (the place or link failed after it)
         dsp::cancel(rec);
-        self.m.free(DevAddr::new(m.base));
-        m.used = 0;
-        crate::package::entry::unbind(rec);
+        self.free_unstarted(rec);
         true
     }
 
@@ -763,8 +763,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.unusable[j] = true;
     }
 
-    /// The steps of a take-down that can answer busy, run while the package is whole: no listing or I/O job of the record is running (`unload_body` runs them first, and they are
-    /// repeatable), and the DSP rows are cleared (`dsp::quiesce`, which `unload_body` repeats). The live job asks before it takes a module down, so that a busy module still gets its tick back.
+    /// The steps of a take-down that can answer busy, run while the package is whole: no listing or I/O job of the record is running (`release_record` runs them first, and they are
+    /// repeatable), and the DSP rows are cleared (`dsp::quiesce`, which `release_record` repeats). The live job asks before it takes a module down, so that a busy module still gets its tick back.
     pub(crate) unsafe fn package_retire_ready(&mut self, id: PackageId) -> bool {
         let rec = record_of(id);
         retire_jobs(rec) && dsp::quiesce(rec) && self.drain_processor(rec)

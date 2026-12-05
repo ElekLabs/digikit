@@ -23,6 +23,7 @@ mod live;
 mod load;
 mod load_scratch;
 mod manager_assembly_tests;
+mod module_records;
 mod park_tests;
 mod patch_assembly_tests;
 mod payloads;
@@ -97,7 +98,12 @@ enum Init {
     PostsJobAndPoll,
     /// Posts a worker job and lets one UI pass submit it, so it is on the worker (`RUNNING`) when `init` returns `OK`.
     PostsRunningJob,
+    /// Registers a Workbench descriptor for the module, as a module that imports `dk_workbench_register` does in `init` (`REGISTERED` keeps the result).
+    RegistersSettings,
 }
+
+/// The result of the last `dk_workbench_register` that `Init::RegistersSettings` made (`i32::MIN`: none yet).
+static REGISTERED: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(i32::MIN);
 
 unsafe extern "C" fn probe_step(_: *mut u8) -> i32 {
     0
@@ -170,7 +176,10 @@ impl Images for FakeImages {
         }
     }
     unsafe fn import_addr(&mut self, name: *const u8) -> u32 {
-        if cstr_eq(name, KNOWN_IMPORT.as_ptr()) || cstr_eq(name, LOG_IMPORT.as_ptr()) {
+        if cstr_eq(name, KNOWN_IMPORT.as_ptr())
+            || cstr_eq(name, LOG_IMPORT.as_ptr())
+            || cstr_eq(name, b"dk_workbench_register\0".as_ptr())
+        {
             KNOWN_ADDR
         } else {
             0
@@ -290,6 +299,20 @@ impl Images for FakeImages {
             Init::NeedsUsbBulk => {
                 stub_missing("core/usb-bulk");
                 E_MISSING
+            }
+            Init::RegistersSettings => {
+                let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8;
+                const TOOL: &[u8] = b"\x01\x04Tool\x00";
+                // the source `call_init` sets while the module's code runs
+                crate::dlog::set_source_for_test(rec as u8 + 1);
+                let r = crate::package::module_ui::dk_workbench_register(
+                    ctx,
+                    TOOL.as_ptr(),
+                    TOOL.len() as u32,
+                );
+                crate::dlog::set_source_for_test(0);
+                REGISTERED.store(r, std::sync::atomic::Ordering::SeqCst);
+                OK
             }
             Init::Declare(items) => {
                 // `init` is at image offset 0: its address is the base. The context pointer of the loader is 32 bits: on the host the test takes the real one.

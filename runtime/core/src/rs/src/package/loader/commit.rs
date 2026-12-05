@@ -197,8 +197,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         };
         let r = if self.split_apply && rec < PROVIDER_BASE {
             // the records are applied when the module is attached, over the rows of its services in one walk (`package_attach`)
-            self.reg_block[rec] = (b.ptr as *const u8, size as u32);
-            OK
+            match records::index().get(rec) {
+                Some(record) => {
+                    record.set_reg(b.ptr as *const u8, size as u32);
+                    OK
+                }
+                None => E_NOT_FOUND,
+            }
         } else {
             crate::package::registry::apply(rec as u8 + 1, b.ptr, size as u32, base)
         };

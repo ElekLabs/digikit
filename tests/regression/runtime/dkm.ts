@@ -26,6 +26,24 @@ export async function needsOf(files: string[]): Promise<NeedsJson[]> {
   });
 }
 
+/** Does the .dkm import `dk_workbench_register` (or its queries variant), so that its arena block holds the Workbench settings part? Reads the ColdFire import table (header words 0x78 and 0x7c, 32-byte names). */
+export function registersUi(bytes: Buffer): boolean {
+  const off = bytes.readUInt32BE(0x78);
+  const n = bytes.readUInt32BE(0x7c);
+  for (let i = 0; i < n; i++) {
+    const name = bytes.subarray(off + 32 * i, off + 32 * (i + 1));
+    const end = name.indexOf(0);
+    if (
+      name
+        .subarray(0, end < 0 ? 32 : end)
+        .toString('latin1')
+        .startsWith('dk_workbench_register')
+    )
+      return true;
+  }
+  return false;
+}
+
 /** `record_bytes` of a .dkm: the claim on the `core` pool `arena` in the USES entry (tag 2: owner hash, pool hash, count) of its tagged keys table (packages/dkheader/src/table.rs); 0 when absent. */
 export function recordBytesOf(bytes: Buffer): number {
   const [owner, pool] = RESOURCE_POOL.RECORD_BYTES;

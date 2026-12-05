@@ -8,12 +8,16 @@ pub(crate) struct TestLock(Mutex<()>);
 
 impl TestLock {
     pub(crate) fn lock(&'static self) -> LockResult<MutexGuard<'static, ()>> {
-        self.0.lock()
+        let guard = self.0.lock();
+        // a finished test may have left a record of its own host block in the index
+        crate::package::records::index().reset();
+        guard
     }
 
     /// The lock, with the package installed for the scope of the guard's test.
     pub(crate) fn lock_with_package(&'static self) -> LockResult<MutexGuard<'static, ()>> {
         let guard = self.0.lock();
+        crate::package::records::index().reset();
         // SAFETY: the lock is held, so no other test reads or swaps the installed table.
         let _ = crate::platform::TEST_INFO
             .set(|h| unsafe { crate::package::cleanup_tests::test_info(h) });

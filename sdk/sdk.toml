@@ -2424,6 +2424,9 @@ service_patches_max = 8  # `[[patch]]` entries of one service file (patchkit ref
 slots_max = 16      # `[[slot]]` entries of one module (patchkit refuses more)
 info_max = 64       # entries of the image's one table `dkrt_info_table`: every `[[info]]` and `[[slot]]` of all adapters (patchkit refuses more; the core reads at most this many)
 collect_bytes = 1650  # `size_of::<Collect>()` of the runtime's collect.rs on the ColdFire: the generic records and the declarations of one `init`, held in an arena block until the commit (the runtime checks it at compile time; the host's struct has more padding)
+record_bytes = 24   # `size_of::<ModuleRecord>()` of the runtime's package/records/module_record.rs on the ColdFire: the record at the tail of a module's arena block (the runtime checks it at compile time; the host's pointers are wider)
+record_ui_bytes = 2074  # `size_of::<Enrollment>()` of the runtime's package/module_ui/enrollment.rs on the ColdFire: the Workbench settings part behind the record, reserved only for a module that imports `dk_workbench_register` (checked at compile time)
+record_align = 2    # the ColdFire alignment of both: where the record and the part start behind the image and bss
 
 # The layout of the `.dkm` file and of its DSP section: byte offsets (big endian words), entry sizes and magics that the packer (packages/patchkit
 # dkm.rs, dkmdsp.rs), the reader of the DSP container (packages/dksharc dkds.rs), dkheader and the runtime (loader.rs, dsp, services) share. `patchkit gen`

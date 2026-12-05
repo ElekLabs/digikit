@@ -4,7 +4,7 @@ use super::call::{OUTCOME_BLOCKS, OUTCOME_PASSES};
 use super::completion::Outcome;
 use super::job::Job;
 use super::kind::Kind;
-use super::registry::locked;
+use super::registry::{enrollment, locked};
 use super::request::{GET, PUT};
 use crate::package::resident::{dlog, platform, settings, store};
 use crate::package::{entry, module_cmds, records, settings_overlay};
@@ -92,10 +92,11 @@ pub(super) unsafe fn tick_setting() -> bool {
         let rec = (0..REC_CEIL)
             .map(|i| (registry.next_rec + i) % REC_CEIL)
             .find(|&rec| {
-                registry.modules[rec].pending.ticket != 0 && !module_cmds::is_draining(rec)
+                enrollment(rec).is_some_and(|slot| slot.pending.ticket != 0)
+                    && !module_cmds::is_draining(rec)
             })?;
         registry.next_rec = (rec + 1) % REC_CEIL;
-        let slot = &registry.modules[rec];
+        let slot = enrollment(rec)?;
         let request = slot.pending;
         let field = slot.descriptor.field(request.index)?;
         Some(Job::new(
@@ -111,7 +112,11 @@ pub(super) unsafe fn tick_setting() -> bool {
     };
     let rec = job.rec();
     let outcome = apply(job);
-    locked(|registry| registry.modules[rec].complete(outcome));
+    locked(|_| {
+        if let Some(slot) = enrollment(rec) {
+            slot.complete(outcome);
+        }
+    });
     true
 }
 

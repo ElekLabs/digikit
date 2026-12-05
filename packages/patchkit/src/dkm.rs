@@ -2087,11 +2087,14 @@ pub(crate) mod tests {
         let f = pack(&object(), &opts()).unwrap();
         assert_eq!(get(&f, 4), super::FORMAT);
         assert_eq!(get(&f, H_HDRSIZE) as usize, HEADER);
-        // ColdFire only: the arena block of image + bss (12); no DSP, no records
+        // ColdFire only: the arena block of image + bss (12) and the module's record behind them; no DSP, no records
         let d = Dkm::parse(&f).unwrap();
         let n = needs(&f).unwrap();
         assert_eq!(n.file_size as usize, f.len());
-        assert_eq!(n.arena, (d.image.len() as u32 + 12).div_ceil(16) * 16 + 16);
+        assert_eq!(
+            n.arena,
+            dkheader::record_block_bytes(d.image.len() as u32 + 12, false).div_ceil(16) * 16 + 16
+        );
         assert_eq!(n.arena % 16, 0);
         // a plain object claims nothing and needs no DSP
         assert_eq!(

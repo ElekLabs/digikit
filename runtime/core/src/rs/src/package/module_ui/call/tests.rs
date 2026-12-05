@@ -53,7 +53,7 @@ fn table() -> &'static [query_table::Query; 3] {
 
 /// Give module `rec` settings and the three queries, published.
 fn enroll_module(reg: &mut Registry, rec: usize) {
-    reg.modules[rec].descriptor =
+    ui(rec).descriptor =
         Descriptor::parse(b"test/m", b"\x01\x04Tool\x01\x01k\x04Name\x04\x00\x00").unwrap();
     assert_eq!(reg.set_queries(rec, table().as_ptr() as *const u8, 3), OK);
     reg.publish(rec);
@@ -115,8 +115,9 @@ fn a_call_queues_runs_on_the_ui_pass_and_its_reply_waits_for_the_poll() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = registry();
-    let instance = reg.modules[0].instance;
+    let instance = ui(0).instance;
     let mut out = [0; REPLY_MAX + 9];
     assert_eq!(reg.handle(&call(instance, 9, 1, b"abc"), &mut out), Ok(0));
     // pending until the UI pass runs it
@@ -137,8 +138,9 @@ fn a_second_ticket_is_busy_and_a_repeat_is_not() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = registry();
-    let instance = reg.modules[0].instance;
+    let instance = ui(0).instance;
     let mut out = [0; REPLY_MAX + 9];
     assert_eq!(reg.handle(&call(instance, 1, 1, b"x"), &mut out), Ok(0));
     assert_eq!(
@@ -160,8 +162,9 @@ fn the_envelope_is_checked_before_queueing() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = registry();
-    let instance = reg.modules[0].instance;
+    let instance = ui(0).instance;
     let mut out = [0; REPLY_MAX + 9];
     assert_eq!(reg.handle(&call(instance, 0, 1, b""), &mut out), Err(E_MSG));
     assert_eq!(
@@ -187,8 +190,9 @@ fn an_unknown_method_has_its_own_error() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = registry();
-    let instance = reg.modules[0].instance;
+    let instance = ui(0).instance;
     let mut out = [0; REPLY_MAX + 9];
     for method in [0, 3, 5, 255] {
         assert_eq!(
@@ -199,7 +203,7 @@ fn an_unknown_method_has_its_own_error() {
     // nothing was queued
     assert!(reg.start_call(|_| false, 0).is_none());
     // a module that registered no table has no method
-    reg.modules[0].queries = QueryTable::EMPTY;
+    ui(0).queries = QueryTable::EMPTY;
     assert_eq!(
         reg.handle(&call(instance, 1, 1, b""), &mut out),
         Err(E_MODULE_UI_METHOD)
@@ -211,8 +215,9 @@ fn the_handler_error_code_passes_through_and_an_oversize_reply_is_too_big() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = registry();
-    let instance = reg.modules[0].instance;
+    let instance = ui(0).instance;
     let mut out = [0; REPLY_MAX + 9];
     assert_eq!(reg.handle(&call(instance, 1, 2, b"x"), &mut out), Ok(0));
     let reply = run(&mut reg, instance, 1);
@@ -230,13 +235,14 @@ fn a_call_for_an_instance_that_is_gone_finishes_without_running() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = registry();
-    let instance = reg.modules[0].instance;
+    let instance = ui(0).instance;
     let mut out = [0; REPLY_MAX + 9];
     assert_eq!(reg.handle(&call(instance, 1, 1, b"x"), &mut out), Ok(0));
-    reg.modules[0].instance = instance.wrapping_add(7);
+    ui(0).instance = instance.wrapping_add(7);
     assert!(reg.start_call(|_| false, 0).is_none());
-    reg.modules[0].instance = instance;
+    ui(0).instance = instance;
     let n = reg.handle(&poll(instance, 1), &mut out).unwrap();
     assert_eq!((status(&out[..n]), handler(&out[..n])), (E_NOT_FOUND, OK));
 }
@@ -246,8 +252,9 @@ fn a_draining_module_keeps_its_call_queued_and_unloading_cancels_it() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = registry();
-    let instance = reg.modules[0].instance;
+    let instance = ui(0).instance;
     let mut out = [0; REPLY_MAX + 9];
     assert_eq!(reg.handle(&call(instance, 1, 1, b"x"), &mut out), Ok(0));
     assert!(reg.start_call(|_| true, 0).is_none());
@@ -261,8 +268,9 @@ fn unloading_frees_the_call_of_that_module_only() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = registry();
-    let instance = reg.modules[0].instance;
+    let instance = ui(0).instance;
     let mut out = [0; REPLY_MAX + 9];
     reg.handle(&call(instance, 1, 1, b"x"), &mut out).unwrap();
     let job = reg.start_call(|_| false, 0).unwrap();
@@ -282,9 +290,10 @@ fn one_call_is_in_flight_for_the_whole_device() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = registry();
     enroll_module(&mut reg, 1);
-    let (a, b) = (reg.modules[0].instance, reg.modules[1].instance);
+    let (a, b) = (ui(0).instance, ui(1).instance);
     let mut out = [0; REPLY_MAX + 9];
     // queued
     assert_eq!(reg.handle(&call_of(0, a, 1, 1, b"ab"), &mut out), Ok(0));
@@ -323,8 +332,9 @@ fn an_unread_outcome_is_freed_after_the_timeout() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = registry();
-    let instance = reg.modules[0].instance;
+    let instance = ui(0).instance;
     let mut out = [0; REPLY_MAX + 9];
     reg.handle(&call(instance, 1, 1, b"x"), &mut out).unwrap();
     let job = reg.start_call(|_| false, 100).unwrap();
@@ -348,15 +358,16 @@ fn a_reload_into_the_same_slot_cannot_take_the_old_calls_result() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = registry();
-    let old = reg.modules[0].instance;
+    let old = ui(0).instance;
     let mut out = [0; REPLY_MAX + 9];
     reg.handle(&call(old, 1, 1, b"old"), &mut out).unwrap();
     let job = reg.start_call(|_| false, 0).unwrap();
     // the module is replaced while its call is out, and the new copy asks with the same ticket
     reg.withdraw(0);
     enroll_module(&mut reg, 0);
-    let new = reg.modules[0].instance;
+    let new = ui(0).instance;
     assert_ne!(old, new);
     reg.handle(&call(new, 1, 1, b"new"), &mut out).unwrap();
     // the old call finishes: its result belongs to no one
@@ -374,6 +385,7 @@ fn a_table_on_a_two_byte_boundary_is_read() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let size = core::mem::size_of::<Query>();
     let mut bytes = std::vec![0u8; 3 * size + 4];
     let start = (0..4)
@@ -391,14 +403,14 @@ fn a_table_on_a_two_byte_boundary_is_read() {
         bytes[start + i * size..start + (i + 1) * size].copy_from_slice(raw);
     }
     let mut reg = Registry::EMPTY;
-    reg.modules[0].descriptor =
+    ui(0).descriptor =
         Descriptor::parse(b"test/m", b"\x01\x04Tool\x01\x01k\x04Name\x04\x00\x00").unwrap();
     assert_eq!(
         reg.set_queries(0, unsafe { bytes.as_ptr().add(start) }, 3),
         OK
     );
     reg.publish(0);
-    let instance = reg.modules[0].instance;
+    let instance = ui(0).instance;
     let mut out = [0; REPLY_MAX + 9];
     reg.handle(&call(instance, 1, 4, b"x"), &mut out).unwrap();
     assert_eq!(handler(&run(&mut reg, instance, 1)), OK);
@@ -433,11 +445,15 @@ fn calls_and_settings_requests_are_served_in_turn() {
 #[test]
 fn registration_refuses_a_missing_descriptor_a_second_table_and_a_bad_table() {
     use query_table::Query;
+    let _guard = crate::test_lock::LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let mut reg = Registry::EMPTY;
     let good = table().as_ptr() as *const u8;
     // before dk_workbench_register
     assert_eq!(reg.set_queries(0, good, 3), E_STATE);
-    reg.modules[0].descriptor =
+    ui(0).descriptor =
         Descriptor::parse(b"test/m", b"\x01\x04Tool\x01\x01k\x04Name\x04\x00\x00").unwrap();
     let unsorted = [Query::new(2, echo), Query::new(1, echo)];
     let repeated = [Query::new(1, echo), Query::new(1, echo)];
@@ -460,7 +476,7 @@ fn registration_refuses_a_missing_descriptor_a_second_table_and_a_bad_table() {
     assert_eq!(reg.set_queries(0, good, 3), E_STATE);
     // sixteen is the limit
     reg.withdraw(0);
-    reg.modules[0].descriptor =
+    ui(0).descriptor =
         Descriptor::parse(b"test/m", b"\x01\x04Tool\x01\x01k\x04Name\x04\x00\x00").unwrap();
     assert_eq!(reg.set_queries(0, long.as_ptr() as *const u8, 16), OK);
 }
@@ -470,6 +486,7 @@ fn registration_outside_a_module_context_is_refused() {
     let _guard = crate::test_lock::LOCK
         .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
+    enroll_blocks();
     let status = unsafe {
         dk_workbench_register_queries(core::ptr::null_mut(), table().as_ptr() as *const u8, 3)
     };

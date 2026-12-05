@@ -254,7 +254,7 @@ pub unsafe fn note_opened(rec: usize) {
     queue().note_opened(rec)
 }
 
-/// The module of record `rec` is unloaded (`Loader::unload_body`).
+/// The module of record `rec` is unloaded (`Loader::release_record`).
 pub unsafe fn note_unloaded(rec: usize) {
     queue().note_unloaded(rec)
 }

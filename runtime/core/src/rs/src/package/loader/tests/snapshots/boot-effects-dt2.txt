@@ -126,11 +126,11 @@ arena blocks
   0x00b00000 192 bytes
   0x00d00000 8768 bytes
   0x00e00000 128 bytes
-  0x01000000 128 bytes
-  0x01200000 144 bytes
-  0x01400000 128 bytes
-  0x01600000 64 bytes
-  0x01800000 1760 bytes
+  0x01000000 160 bytes
+  0x01200000 176 bytes
+  0x01400000 160 bytes
+  0x01600000 96 bytes
+  0x01800000 1792 bytes
 contexts and ticks
   0 magic 0x444b4358 rec 0 tick 0
   1 magic 0x444b4358 rec 1 tick 0
@@ -192,11 +192,11 @@ arena blocks
   0x00b00000 192 bytes
   0x00d00000 8768 bytes
   0x00e00000 128 bytes
-  0x01000000 128 bytes
-  0x01200000 144 bytes
-  0x01600000 64 bytes
-  0x01800000 1760 bytes
-  0x01a00000 128 bytes
+  0x01000000 160 bytes
+  0x01200000 176 bytes
+  0x01600000 96 bytes
+  0x01800000 1792 bytes
+  0x01a00000 160 bytes
 contexts and ticks
   0 magic 0x444b4358 rec 0 tick 0
   1 magic 0x444b4358 rec 1 tick 0
@@ -253,10 +253,10 @@ arena blocks
   0x00b00000 192 bytes
   0x00d00000 8768 bytes
   0x00e00000 128 bytes
-  0x01000000 128 bytes
-  0x01200000 144 bytes
-  0x01600000 64 bytes
-  0x01800000 1760 bytes
+  0x01000000 160 bytes
+  0x01200000 176 bytes
+  0x01600000 96 bytes
+  0x01800000 1792 bytes
 contexts and ticks
   0 magic 0x444b4358 rec 0 tick 0
   1 magic 0x444b4358 rec 1 tick 0
@@ -316,11 +316,11 @@ arena blocks
   0x00b00000 192 bytes
   0x00d00000 8768 bytes
   0x00e00000 128 bytes
-  0x01000000 128 bytes
-  0x01200000 144 bytes
-  0x01600000 64 bytes
-  0x01800000 1760 bytes
-  0x01c00000 128 bytes
+  0x01000000 160 bytes
+  0x01200000 176 bytes
+  0x01600000 96 bytes
+  0x01800000 1792 bytes
+  0x01c00000 160 bytes
 contexts and ticks
   0 magic 0x444b4358 rec 0 tick 0
   1 magic 0x444b4358 rec 1 tick 0
@@ -378,10 +378,10 @@ arena blocks
   0x00b00000 192 bytes
   0x00d00000 8768 bytes
   0x00e00000 128 bytes
-  0x01000000 128 bytes
-  0x01200000 144 bytes
-  0x01600000 64 bytes
-  0x01c00000 128 bytes
+  0x01000000 160 bytes
+  0x01200000 176 bytes
+  0x01600000 96 bytes
+  0x01c00000 160 bytes
 contexts and ticks
   0 magic 0x444b4358 rec 0 tick 0
   1 magic 0x444b4358 rec 1 tick 0

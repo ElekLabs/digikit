@@ -1,0 +1,86 @@
+//! The one place a record's memory and registrations are given back (`Loader::release_record`), and the smaller `free_unstarted` for a record that never started.
+use super::*;
+
+impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
+    /// The rest of the take-down of record `rec`, after a service's `quiesce_service`: jobs retired, tick stopped, DSP quiesced, the UI withdrawn, `fini`, the registrations
+    /// dropped, the role undone, the reg block and the block freed, the resident cells cleared and the entry unbound. `E_BUSY` (or the processor's refusal) leaves the record
+    /// whole for a repeat: the steps that ran are not run again (`torn`).
+    pub(super) unsafe fn release_record(&mut self, rec: usize) -> i32 {
+        let module = rec < PROVIDER_BASE;
+        // the listing client and the I/O jobs of a module or a service file go before its code does; a queued job's `done` must not point into freed code
+        if !retire_jobs(rec) {
+            return E_BUSY;
+        }
+        if module {
+            // an intro of this module that has not run `done` yet: `done` must not point into freed code
+            crate::package::resident::intro::discard(rec);
+            // the record's next module has opened no settings
+            crate::package::settings_reload::note_unloaded(rec);
+        }
+        let m: &mut Module = records::module(rec);
+        if module {
+            // 1. clear the tick (one aligned store) so no new call starts; the UI task, where it runs, is this task. The address is kept for a reload that gives up.
+            self.stop_tick_once(rec);
+        }
+        // DSP rows must be invalidated before fini can mutate/release module state.
+        if !dsp::quiesce(rec) {
+            return E_BUSY;
+        }
+        let processor = self.retire_processor(rec);
+        if processor != OK {
+            return processor;
+        }
+        crate::package::module_ui::withdraw(rec);
+        // 2. fini, 3. free
+        if m.fini != 0 && self.torn[rec] & TORN_FINI == 0 {
+            // from here the old code is gone for good: a reload cannot give the tick back
+            self.torn[rec] |= TORN_FINI;
+            let ctx = crate::package::entry::ctx_ptr(rec);
+            self.m.enter_fini(rec, m.fini, ctx);
+        }
+        drop_registrations(rec, m.base, m.size);
+        // the unload observers end what they hold for the module (`dkrt_unload_observer_add`): the code and memory are still there, but nothing may call into the module
+        crate::package::resident::api::notify_unload(rec, m.base, m.size);
+        // the machine row first, then the DSP voice rows, then the range in the DSP area
+        if self.torn[rec] & TORN_UNDO == 0 {
+            self.torn[rec] |= TORN_UNDO;
+            (RoleSteps::<P, M, R>::of(self.roles[rec] as u32).undo)(self, rec);
+            self.r.remove(rec);
+        }
+        if module {
+            if let Some(record) = records::index().get(rec) {
+                record.clear_reg();
+            }
+            let committed = crate::package::collect::release(rec);
+            if committed != 0 {
+                self.m.free(DevAddr::new(committed));
+            }
+        }
+        dsp::release_range(rec);
+        self.free_block(rec);
+        records::set_menu(rec, 0);
+        crate::package::entry::unbind(rec);
+        self.torn[rec] = 0;
+        if module {
+            let b = crate::package::resident::boot::info();
+            b.unloads = b.unloads.wrapping_add(1);
+        }
+        OK
+    }
+
+    /// The memory of record `rec` when its code never ran or `fail` already undid what it did: the block is freed, the record unused and its entries unbound. The caller has
+    /// checked that nothing still runs (`cannot_retire`) and cancelled the DSP reservation.
+    pub(super) unsafe fn free_unstarted(&mut self, rec: usize) {
+        self.free_block(rec);
+        crate::package::entry::unbind(rec);
+    }
+
+    /// The block of record `rec` back to the arena, and the record unused. The module's `ModuleRecord` lies in the block: it is withdrawn from the index first, so nothing looks it
+    /// up once the block is free.
+    unsafe fn free_block(&mut self, rec: usize) {
+        let m: &mut Module = records::module(rec);
+        records::index().release(rec);
+        self.m.free(DevAddr::new(m.base));
+        m.used = 0;
+    }
+}
