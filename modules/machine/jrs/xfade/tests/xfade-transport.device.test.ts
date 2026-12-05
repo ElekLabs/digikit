@@ -99,13 +99,14 @@ runtimeTests(
       { name: 'stretch', play: 2, xfd: 0, speed: 80, voices: 1 },
       { name: 'pool-fwdl-xfd', play: 2, xfd: 64, speed: 64, voices: 4 },
       { name: 'pool-revl', play: 1, xfd: 0, speed: 64, voices: 4 },
-      // the device-test settings together: VOICES 16, PARA TIME, ANALOG 127, DIRECT JUMP on
+      // the device-test settings together: VOICES DYN (every track), PARA TIME, ANALOG 127, DIRECT JUMP on
       { name: 'pool-para-analog-jump', play: 2, xfd: 64, speed: 64, voices: 16, para: 1, analog: 127, jump: 1 },
     ];
     const poke = (name: string, v: number) => session.client.call('mem.cf.write', { addr: planSymbol(plan, name), hex: v.toString(16).padStart(2, '0') });
     for (const c of cases) {
-      // VOICES (core/voice-pool): c.voices reserved on track 1; past 1, the last tracks DYN to leave room (reservations stay within 16)
-      const v = [c.voices, ...Array(15).fill(1)].map((x, i) => (c.voices > 1 && i >= 16 - (c.voices - 1) ? 0xff : x));
+      // VOICES (core/voice-pool): 1 everywhere (stock), or for a pool case every track DYN: one shared pool, as the old counts were (the project's
+      // other tracks play their trigs too, so none may lose its voice to a reservation)
+      const v = Array(16).fill(c.voices > 1 ? 0xff : 1);
       await session.client.call('mem.cf.write', { addr: planSymbol(plan, 'vp_voices'), hex: Buffer.from(v).toString('hex') });
       await poke('vp_para', c.para ?? 0);
       await poke('vp_analog', c.analog ?? 0);
