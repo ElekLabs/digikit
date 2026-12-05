@@ -2015,25 +2015,105 @@ pub fn f_isfinite(x: f64) -> bool {
 pub fn f_copysign(x: f64, y: f64) -> f64 {
     x.copysign(y)
 }
+const SIGN64: u64 = 1 << 63;
+
+/// True when a double result is outside the range the native op is exact for
+/// under FPCR.FZ, which is when its square is zero, denormal or NaN: the
+/// result is zero, denormal or below about 2^-511 in magnitude, or NaN. One
+/// multiply and one compare (no more than the NaN test it replaces, plus the
+/// multiply), with no constant held in a register.
+///
+/// Why that range is enough. A flushed denormal operand moves a sum or
+/// difference only when the result is below half an ulp of the denormal's
+/// size, about 2^-1022; a result at or above 2^-969 has an ulp whose half
+/// exceeds every denormal, so it rounds the same either way, and everything
+/// this test passes is at or above 2^-511. A product, quotient or root with a
+/// flushed operand is zero or NaN (a flushed divisor is tested in `fdiv`,
+/// where the result would be infinity). A flushed denormal result reads as
+/// zero. Overflow to infinity is the same with and without FZ.
+#[inline(always)]
+fn f64_special(r: f64) -> bool {
+    !(r * r > 0.0)
+}
+
+/// The op again with FZ clear: the operands and the result pass through
+/// `black_box` inside the scope, so the compiler cannot move the arithmetic
+/// before the FPCR write or after the restore.
+#[inline(always)]
+fn f64_exact(a: f64, b: f64, op: fn(f64, f64) -> f64) -> f64 {
+    let _g = fz::Suspend::enter();
+    std::hint::black_box(op(std::hint::black_box(a), std::hint::black_box(b)))
+}
+
+/// A double result the range check sent here (cold): the op again with FZ
+/// clear, and the NaN the host leaves when an operand is one. `op` is the op
+/// itself; `r` its native result, kept when FZ is not in use.
+#[cold]
+#[inline(never)]
+fn f64_slow(a: f64, b: f64, r: f64, op: fn(f64, f64) -> f64) -> f64 {
+    let r = if fz::active() { f64_exact(a, b, op) } else { r };
+    if r.is_nan() { nan_order(a, b, r) } else { r }
+}
+
+/// The bits of a double, read through an opaque instruction on AArch64:
+/// LLVM turns an integer test of the bits into a float compare, which under
+/// FZ reads a denormal as zero. Elsewhere there is no FZ.
+#[inline(always)]
+fn f64_bits(x: f64) -> u64 {
+    #[cfg(target_arch = "aarch64")]
+    {
+        let bits: u64;
+        // SAFETY: a register move, no memory access.
+        unsafe {
+            core::arch::asm!("fmov {0}, {1:d}", out(reg) bits, in(vreg) x,
+                options(pure, nomem, nostack, preserves_flags))
+        };
+        bits
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    x.to_bits()
+}
+
+#[inline(always)]
+fn is_zero_bits(x: f64) -> bool {
+    f64_bits(x) << 1 == 0
+}
+
 /// Python float arithmetic as this host (aarch64) does it: with a NaN
 /// operand the result is that NaN, the first one when both are (FPCR.DN
 /// off; the core's doubles are always quiet NaNs, since every f32 reaches
 /// them through `_f32_from_bits`). Spelled out because LLVM may commute
-/// the operands of `+` and `*`.
+/// the operands of `+` and `*`. Only a result the range check flags is
+/// looked at again: see `f64_special`.
 #[inline(always)]
 pub fn fadd(a: f64, b: f64) -> f64 {
     let r = a + b;
-    if r.is_nan() { nan_order(a, b, r) } else { r }
+    if f64_special(r)
+        && !(is_zero_bits(r)
+            && ((is_zero_bits(a) & is_zero_bits(b)) | (f64_bits(a) ^ f64_bits(b) == SIGN64)))
+    {
+        return f64_slow(a, b, r, |a, b| a + b);
+    }
+    r
 }
 #[inline(always)]
 pub fn fsub(a: f64, b: f64) -> f64 {
     let r = a - b;
-    if r.is_nan() { nan_order(a, b, r) } else { r }
+    if f64_special(r)
+        && !(is_zero_bits(r)
+            && ((is_zero_bits(a) & is_zero_bits(b)) | (f64_bits(a) == f64_bits(b))))
+    {
+        return f64_slow(a, b, r, |a, b| a - b);
+    }
+    r
 }
 #[inline(always)]
 pub fn fmul(a: f64, b: f64) -> f64 {
     let r = a * b;
-    if r.is_nan() { nan_order(a, b, r) } else { r }
+    if f64_special(r) && !(is_zero_bits(r) && (is_zero_bits(a) | is_zero_bits(b))) {
+        return f64_slow(a, b, r, |a, b| a * b);
+    }
+    r
 }
 /// A NaN result: the first NaN operand, else the one the operation made
 /// (inf - inf and the like).
@@ -2052,16 +2132,39 @@ fn nan_order(a: f64, b: f64, r: f64) -> f64 {
 /// Python `/` on floats: ZeroDivisionError on a zero divisor (a trap).
 #[inline(always)]
 pub fn fdiv(a: f64, b: f64) -> R<f64> {
-    if b == 0.0 {
-        return Err(TRAP_ARITH);
+    // Bits, not `b == 0.0`: under FZ a denormal divisor compares equal to zero,
+    // and divides to infinity.
+    if f64_bits(b) & !SIGN64 < f64::MIN_POSITIVE.to_bits() {
+        return f64_div_small(a, b);
     }
     let r = a / b;
+    if f64_special(r) && !(is_zero_bits(r) && is_zero_bits(a)) {
+        return Ok(f64_slow(a, b, r, |a, b| a / b));
+    }
+    Ok(r)
+}
+/// A zero or denormal divisor: the trap, or the exact quotient.
+#[cold]
+#[inline(never)]
+fn f64_div_small(a: f64, b: f64) -> R<f64> {
+    if is_zero_bits(b) {
+        return Err(TRAP_ARITH);
+    }
+    let r = if fz::active() {
+        f64_exact(a, b, |a, b| a / b)
+    } else {
+        a / b
+    };
     Ok(if r.is_nan() { nan_order(a, b, r) } else { r })
 }
 /// math.sqrt; Python raises on a negative input, the callers never pass one.
 #[inline(always)]
 pub fn f_sqrt(x: f64) -> f64 {
-    x.sqrt()
+    let r = x.sqrt();
+    if f64_special(r) && !(is_zero_bits(r) && is_zero_bits(x)) {
+        return f64_slow(x, x, r, |x, _| x.sqrt());
+    }
+    r
 }
 
 /// C ldexp / scalbn (musl's algorithm): X * 2**N rounded once.
