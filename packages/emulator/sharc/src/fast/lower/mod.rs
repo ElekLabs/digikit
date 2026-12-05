@@ -2468,8 +2468,40 @@ mod tests {
     }
 
     fn flat_test_kernels(bytes: u8, write: bool) -> Vec<Box<dyn CompiledKernel>> {
-        let k = flat_test_ir(bytes, write);
-        let mut kernels = vec![super::super::interp::InterpBackend.compile(&k).unwrap()];
+        compile_flat_kernels(&flat_test_ir(bytes, write))
+    }
+
+    /// A store of BYTES bytes that runs only when the condition (the second
+    /// register input) is non-zero.
+    fn flat_cond_store_kernels(bytes: u8) -> Vec<Box<dyn CompiledKernel>> {
+        let mut l = Lower::new(env(), Plan::default(), 2);
+        let addr = l.emit(Ty::I32, Op::Ctx32(CTX_REGS_IN));
+        let c = l.emit(Ty::I32, Op::Ctx32(CTX_REGS_IN + 4));
+        l.cond = Some(c);
+        let (p, o) = l.flat_access(addr, bytes, true).unwrap();
+        let skip = l.new_label();
+        let nc = l.not_cond();
+        l.body.push(Inst::BrIf {
+            c: nc,
+            target: skip,
+        });
+        let v = l.ci(0xa17c_39e5);
+        l.body.push(if bytes == 4 {
+            Inst::Store32 { base: p, off: o, v }
+        } else {
+            Inst::StoreN {
+                base: p,
+                off: o,
+                v,
+                bytes,
+            }
+        });
+        l.body.push(Inst::Label(skip));
+        compile_flat_kernels(&l.finish().unwrap().kernel)
+    }
+
+    fn compile_flat_kernels(k: &Kernel) -> Vec<Box<dyn CompiledKernel>> {
+        let mut kernels = vec![super::super::interp::InterpBackend.compile(k).unwrap()];
         #[cfg(not(target_family = "wasm"))]
         {
             let words = k.encode();
@@ -2492,6 +2524,15 @@ mod tests {
     }
 
     fn flat_test_run(k: &dyn CompiledKernel, mem: &mut crate::mem::Mem, addr: u32) -> (u32, u32) {
+        flat_test_run_if(k, mem, addr, 1)
+    }
+
+    fn flat_test_run_if(
+        k: &dyn CompiledKernel,
+        mem: &mut crate::mem::Mem,
+        addr: u32,
+        cond: u32,
+    ) -> (u32, u32) {
         let mut ctx = super::super::glue::Ctx::default();
         let (eff, watch, dec) = mem.flat_tables();
         ctx.set64(CTX_FLAT_EFF, eff as u64);
@@ -2499,6 +2540,7 @@ mod tests {
         ctx.set64(CTX_FLAT_DEC, dec as u64);
         ctx.set32(CTX_ITERS, 1);
         ctx.set32(CTX_REGS_IN, addr);
+        ctx.set32(CTX_REGS_IN + 4, cond);
         ctx.set32(CTX_REGS_OUT, 0xdead_beef);
         ctx.set32(CTX_WIN_CHECK, 1);
         // SAFETY: the tables remain live for the call, all memory operations
@@ -2711,107 +2753,248 @@ mod tests {
         mem
     }
 
-    fn tail_bytes(mem: &crate::mem::Mem) -> Vec<u8> {
-        (TAIL_END - 8..TAIL_END + 0x20)
-            .flat_map(|a| [mem.byte(a), mem.byte(ALIAS + a)])
-            .collect()
+    /// Everything a store can change that the engine watches: the bytes and
+    /// their present/dirty bits around the PROBES, the overlay (`dirty_bytes`,
+    /// built from the undo log `touched`), and the code and decode watch notes.
+    #[derive(Debug, PartialEq)]
+    struct Effect {
+        bytes: Vec<(u32, u8, bool, bool)>,
+        overlay: Vec<(u32, u8)>,
+        code_gen: u64,
+        dec_gen: u64,
+    }
+
+    fn effect(mem: &crate::mem::Mem, at: u32) -> Effect {
+        let mut probes = vec![at];
+        probes.extend(at.checked_add(ALIAS));
+        probes.extend(at.checked_sub(ALIAS));
+        let bytes = probes
+            .iter()
+            .flat_map(|p| p.saturating_sub(8)..p + 16)
+            .map(|a| (a, mem.byte(a), mem.present(a), mem.dirty(a)))
+            .collect();
+        Effect {
+            bytes,
+            overlay: mem.dirty_bytes(),
+            code_gen: mem.code_gen,
+            dec_gen: mem.dec_gen,
+        }
+    }
+
+    /// The store of 0xa17c39e5 (BYTES bytes) at ADDR on the interpreter's own
+    /// path (`_dm_write_b`).
+    fn interpreter_store(s: &mut crate::rt::St, bytes: u8, addr: u32) {
+        use crate::rt::{Int, V, VI, bnd};
+        let mask = u32::MAX >> (32 - 8 * bytes as u32);
+        let v = V::c((0xa17c_39e5u32 & mask) as Int);
+        assert!(bnd::_dm_write_b(s, VI::I(addr as Int), bytes as Int, v, false).unwrap());
+    }
+
+    /// The kernel store at ADDR (under COND, when given) leaves the kernel
+    /// before the instruction exactly when EXIT, changes nothing then, and
+    /// with the interpreter's store as the fallback ends in the state the
+    /// interpreter alone reaches: memory, present and dirty bits, overlay and
+    /// watch notes. Both backends.
+    fn store_matches_interpreter(
+        build: &dyn Fn() -> crate::mem::Mem,
+        bytes: u8,
+        addr: u32,
+        cond: Option<bool>,
+        exit: bool,
+        at: &str,
+    ) {
+        use crate::rt::St;
+        let runs = cond != Some(false);
+        let mut r = St::new(build());
+        r.core = crate::default_core();
+        if runs {
+            interpreter_store(&mut r, bytes, addr);
+        }
+        let want = effect(&r.mem, addr);
+        let kernels = match cond {
+            None => flat_test_kernels(bytes, true),
+            Some(_) => flat_cond_store_kernels(bytes),
+        };
+        for k in kernels {
+            let mut m = build();
+            let before = effect(&m, addr);
+            let (result, _) = flat_test_run_if(&*k, &mut m, addr, runs as u32);
+            assert_eq!(result, exit as u32, "{at}: exit");
+            if exit {
+                assert_eq!(
+                    effect(&m, addr),
+                    before,
+                    "{at}: a leaving store changed state"
+                );
+                let mut s = St::new(m);
+                s.core = crate::default_core();
+                interpreter_store(&mut s, bytes, addr);
+                assert_eq!(effect(&s.mem, addr), want, "{at}: after the fallback");
+            } else {
+                assert_eq!(effect(&m, addr), want, "{at}: in the kernel");
+            }
+        }
     }
 
     /// Flat accesses around the end of the loader image of a page read and
     /// write the bytes the interpreter does; an access that starts in the image
-    /// and runs past it leaves the kernel.
+    /// and runs past it leaves the kernel. A store also keeps the present and
+    /// dirty bits and the overlay, and under a condition (the cold alias block
+    /// branches only when the instruction runs) leaves only when it runs.
     #[test]
     fn flat_access_follows_the_alias_of_a_partly_backed_page() {
         use crate::rt::{Int, St, V, VI, bnd};
         for bytes in [1u8, 2, 4] {
-            for write in [false, true] {
-                for k in flat_test_kernels(bytes, write) {
-                    for addr in TAIL_END - 5..=TAIL_END + 4 {
-                        let straddles = addr < TAIL_END && addr + bytes as u32 > TAIL_END;
-                        let mut mem = aliased_tail_mem();
-                        let before = tail_bytes(&mem);
-                        let (result, value) = flat_test_run(&*k, &mut mem, addr);
-                        let mut s = St::new(aliased_tail_mem());
-                        s.core = crate::default_core();
-                        let at = format!("width {bytes}, write {write}, address {addr:#x}");
-                        if !write {
-                            let want =
-                                bnd::_dm_read_b(&s, VI::I(addr as Int), bytes as Int, false, false)
-                                    .unwrap();
-                            if straddles {
-                                assert_eq!((result, value), (1, 0xdead_beef), "{at}");
-                            } else {
-                                assert_eq!(result, 0, "{at}");
-                                assert_eq!(want, Some(V::c(value as Int)), "{at}");
-                            }
-                            continue;
-                        }
-                        // A store takes an overlay byte inside one bitmap word.
-                        let ok = addr >= TAIL_END && addr % 32 + bytes as u32 <= 32;
-                        assert_eq!(result, if ok { 0 } else { 1 }, "{at}");
-                        if ok {
-                            let mask = u32::MAX >> (32 - 8 * bytes as u32);
-                            let v = V::c((0xa17c_39e5u32 & mask) as Int);
-                            assert!(
-                                bnd::_dm_write_b(
-                                    &mut s,
-                                    VI::I(addr as Int),
-                                    bytes as Int,
-                                    v,
-                                    false
-                                )
-                                .unwrap()
-                            );
-                            assert_eq!(tail_bytes(&mem), tail_bytes(&s.mem), "{at}");
-                        } else {
-                            assert_eq!(tail_bytes(&mem), before, "{at}");
-                        }
+            for addr in TAIL_END - 5..=TAIL_END + 4 {
+                let straddles = addr < TAIL_END && addr + bytes as u32 > TAIL_END;
+                for k in flat_test_kernels(bytes, false) {
+                    let mut mem = aliased_tail_mem();
+                    let (result, value) = flat_test_run(&*k, &mut mem, addr);
+                    let mut s = St::new(aliased_tail_mem());
+                    s.core = crate::default_core();
+                    let at = format!("width {bytes}, read, address {addr:#x}");
+                    let want = bnd::_dm_read_b(&s, VI::I(addr as Int), bytes as Int, false, false)
+                        .unwrap();
+                    if straddles {
+                        assert_eq!((result, value), (1, 0xdead_beef), "{at}");
+                    } else {
+                        assert_eq!(result, 0, "{at}");
+                        assert_eq!(want, Some(V::c(value as Int)), "{at}");
                     }
+                }
+                // A store takes an overlay byte inside one bitmap word.
+                let exit = !(addr >= TAIL_END && addr % 32 + bytes as u32 <= 32);
+                let at = format!("width {bytes}, write, address {addr:#x}");
+                store_matches_interpreter(&aliased_tail_mem, bytes, addr, None, exit, &at);
+                for cond in [true, false] {
+                    let at = format!("{at}, cond {cond}");
+                    store_matches_interpreter(
+                        &aliased_tail_mem,
+                        bytes,
+                        addr,
+                        Some(cond),
+                        exit && cond,
+                        &at,
+                    );
                 }
             }
         }
     }
 
+    /// Stores of BYTES bytes around a decoded 2-byte unit U (offset from U,
+    /// whether the kernel leaves) behave as the interpreter's. The
+    /// odd offsets cross a unit boundary: the units of the store are the first
+    /// byte's, the next one's (a word) and the last byte's.
+    fn decoded_unit_cases(build: &dyn Fn() -> crate::mem::Mem, u: u32, floor: u32) {
+        let cases: [(u8, i32, bool); 28] = [
+            (1, -1, false),
+            (1, 0, true),
+            (1, 1, true),
+            (1, 2, false),
+            (2, -4, false),
+            (2, -3, false),
+            (2, -2, false),
+            (2, -1, true),
+            (2, 0, true),
+            (2, 1, true),
+            (2, 2, false),
+            (2, 3, false),
+            (4, -8, false),
+            (4, -5, false),
+            (4, -4, false),
+            (4, -3, true),
+            (4, -2, true),
+            (4, -1, true),
+            (4, 0, true),
+            (4, 1, true),
+            (4, 2, false),
+            (4, 3, false),
+            (4, 4, false),
+            (4, 0x40, false),
+            (2, 0x41, false),
+            (1, 0x41, false),
+            (4, -0x10, false),
+            (2, -0x12, false),
+        ];
+        for (bytes, off, exit) in cases {
+            let addr = u.wrapping_add_signed(off);
+            // Below FLOOR the bytes are in the loader image: present, not dirty.
+            let exit = exit || addr < floor;
+            let at = format!("width {bytes}, unit{off:+}");
+            store_matches_interpreter(build, bytes, addr, None, exit, &at);
+        }
+    }
+
     /// A store on a decode-watched page stays in the kernel unless it overlaps
-    /// a 2-byte unit a cached decode read, and then does not bump `dec_gen`.
+    /// a 2-byte unit a cached decode read (then it leaves and the fallback
+    /// bumps `dec_gen`); the effect is the interpreter's either way.
     #[test]
     fn flat_store_on_a_decode_watched_page_leaves_only_on_a_decoded_unit() {
-        use crate::mem::Mem;
-        // watch_sw(0x1000) marks the unit at byte address 0x2800_2000.
-        const UNIT: u32 = 0x2800_2000;
-        let cases: [(u8, u32, bool); 12] = [
-            (1, UNIT - 1, true),
-            (1, UNIT, false),
-            (1, UNIT + 1, false),
-            (1, UNIT + 2, true),
-            (2, UNIT - 2, true),
-            (2, UNIT, false),
-            (2, UNIT + 2, true),
-            (4, UNIT - 4, true),
-            (4, UNIT, false),
-            (4, UNIT + 2, true),
-            (4, UNIT + 4, true),
-            (4, UNIT + 0x40, true),
-        ];
-        for (bytes, addr, ok) in cases {
-            for k in flat_test_kernels(bytes, true) {
-                let mut mem = Mem::new();
-                for a in UNIT - 0x100..UNIT + 0x100 {
+        // watch_sw(0x1008) marks the unit at byte address 0x2800_2010.
+        const UNIT: u32 = 0x2800_2010;
+        let build = || {
+            let mut mem = crate::mem::Mem::new();
+            for a in UNIT - 0x100..UNIT + 0x100 {
+                mem.write_byte(a, 0x55);
+            }
+            mem.watch_sw(0x1008);
+            mem
+        };
+        decoded_unit_cases(&build, UNIT, 0);
+    }
+
+    /// The same through the cold alias block: a store through the 0x2001 alias
+    /// tail onto a page whose decode watch marks a unit there.
+    #[test]
+    fn flat_store_through_the_alias_tail_on_a_decode_watched_page() {
+        // The unit at TAIL_END + 0x10, as `watch_sw` marks it for the page's
+        // own address and the alias form.
+        const UNIT: u32 = TAIL_END + 0x10;
+        let build = || {
+            let mut mem = aliased_tail_mem();
+            mem.watch_sw(0xb8_0000 + (UNIT - 0x2000_0000) / 2);
+            mem
+        };
+        decoded_unit_cases(&build, UNIT, TAIL_END);
+    }
+
+    /// A store on a code-watched page always leaves the kernel (the span may
+    /// be anywhere on the page), in the span or not, with a decode watch on
+    /// the page too, plain and through the alias tail. The interpreter's
+    /// store bumps `code_gen` only in a span.
+    #[test]
+    fn flat_store_on_a_code_watched_page_always_leaves() {
+        const BASE: u32 = 0x2000_0000;
+        let plain = |decode: bool| {
+            move || {
+                let mut mem = crate::mem::Mem::new();
+                for a in BASE..BASE + 0x200 {
                     mem.write_byte(a, 0x55);
                 }
-                mem.watch_sw(0x1000);
-                let (dec, code) = (mem.dec_gen, mem.code_gen);
-                let at = format!("width {bytes}, address {addr:#x}");
-                let (result, _) = flat_test_run(&*k, &mut mem, addr);
-                assert_eq!(result, if ok { 0 } else { 1 }, "{at}");
-                assert_eq!((mem.dec_gen, mem.code_gen), (dec, code), "{at}");
-                let word: Vec<u8> = (0..bytes as u32).map(|i| mem.byte(addr + i)).collect();
-                if ok {
-                    assert_eq!(word, 0xa17c_39e5u32.to_le_bytes()[..bytes as usize], "{at}");
-                } else {
-                    assert_eq!(word, vec![0x55; bytes as usize], "{at}");
+                mem.watch_code(BASE + 0x40, BASE + 0x44);
+                if decode {
+                    // The unit at BASE + 0x100.
+                    mem.watch_sw(0xb8_0000 + 0x80);
                 }
+                mem
             }
+        };
+        let tail = || {
+            let mut mem = aliased_tail_mem();
+            mem.watch_code(ALIAS + TAIL_END + 0x40, ALIAS + TAIL_END + 0x44);
+            mem
+        };
+        for bytes in [1u8, 2, 4] {
+            // Before, inside and after the span; the span is at 0x40..0x44.
+            for off in [0, 0x3d, 0x3f, 0x41, 0x44] {
+                let at = format!("plain, width {bytes}, offset {off:#x}");
+                store_matches_interpreter(&plain(false), bytes, BASE + off, None, true, &at);
+                let at = format!("alias tail, width {bytes}, offset {off:#x}");
+                store_matches_interpreter(&tail, bytes, TAIL_END + off, None, true, &at);
+            }
+            // Away from the decoded unit, only the code watch makes it leave.
+            let at = format!("code and decode, width {bytes}");
+            store_matches_interpreter(&plain(true), bytes, BASE + 0x80, None, true, &at);
         }
     }
 

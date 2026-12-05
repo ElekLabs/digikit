@@ -28,6 +28,17 @@ enum Miss {
     Cold(u32),
 }
 
+/// The access the cold alias block repeats the checks for.
+#[derive(Clone, Copy)]
+struct Site {
+    addr: Val,
+    page: Val,
+    o16: Val,
+    bit: Val,
+    bytes: u8,
+    write: bool,
+}
+
 impl Lower {
     /// The page and offset of a guarded access of BYTES (1, 2 or 4) bytes at
     /// byte address ADDR (see the module doc). Loads must stay on one page;
@@ -84,7 +95,15 @@ impl Lower {
         // The aliased tail of a partly loader-backed page.
         self.cold(|l| {
             l.body.push(Inst::Label(alias));
-            l.flat_alias(addr, page, o16, bit, bytes, write, pv, ptr64);
+            let site = Site {
+                addr,
+                page,
+                o16,
+                bit,
+                bytes,
+                write,
+            };
+            l.flat_alias(site, pv, ptr64);
             l.body.push(Inst::Jump(cont));
         });
         // A store on a watched page that holds no code and overlaps no decode.
@@ -104,18 +123,15 @@ impl Lower {
     /// when the first byte is absent there and the address lies below the
     /// alias base, the engine takes every byte from the alias page; repeat the
     /// checks on it. Anything else leaves the kernel.
-    #[allow(clippy::too_many_arguments)]
-    fn flat_alias(
-        &mut self,
-        addr: Val,
-        page: Val,
-        o16: Val,
-        bit: Val,
-        bytes: u8,
-        write: bool,
-        pv: Var,
-        ptr64: bool,
-    ) {
+    fn flat_alias(&mut self, site: Site, pv: Var, ptr64: bool) {
+        let Site {
+            addr,
+            page,
+            o16,
+            bit,
+            bytes,
+            write,
+        } = site;
         use crate::mem::{PAGE_BITS, PAGE_PRESENT_OFF};
         let zero = self.ci(0);
         let c5 = self.ci(5);

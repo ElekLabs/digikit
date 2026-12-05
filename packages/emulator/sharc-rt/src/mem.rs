@@ -108,7 +108,7 @@ pub struct Mem {
 static NEXT_LAYOUT_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1 << 40);
 
 /// u64 words of a page's decode bitmap (one bit per 2 bytes).
-pub const DEC_WORDS: usize = PAGE_SIZE / 2 / 64;
+const DEC_WORDS: usize = PAGE_SIZE / 2 / 64;
 
 pub const WATCH_CODE: u8 = 1;
 const WATCH_DECODE: u8 = 2;
