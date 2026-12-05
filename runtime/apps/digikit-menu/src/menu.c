@@ -680,6 +680,58 @@ static void jump_changed(void *ctx, int32_t on)
     dkrt_settings_put((const uint8_t *)JUMP_KEY, &v, 1);
 }
 
+/* ---- TUNE SNAP (core/plock-class-step) ------------------------------------------------------------------------------ */
+
+#define SNAP_KEY "seq/tune_snap"
+
+/* TUNE SNAP: 0 OCT (FUNC + TUNE on a held trig steps by octaves, stock), 1 SEMI (whole semitones). Read by the proofs. */
+int32_t DK_SNAP;
+static uint32_t
+    g_snap_ctl; /* plock_class_step_info word 0: the module's switch, ctl(key, val) (key 0); 0 without the module */
+static int g_snap_read;
+#define SNAP_N 2
+static const char *const g_snap_names[SNAP_N] = {"OCT", "SEMI"};
+#ifndef DK_CALL_SNAP
+#define DK_CALL_SNAP(a, k, v) ((uint32_t (*)(uint32_t, uint32_t))(uintptr_t)(a))((k), (v))
+#endif
+
+/* Once per boot: find the module's switch and give it the saved value (OCT when the key is unset or the byte is bad). */
+static void snap_load(void)
+{
+    if (g_snap_read)
+        return;
+    g_snap_read = 1;
+    const uint32_t *info = dk_app_info("plock_class_step_info");
+    if (!info || info[0] == 0 || info[1] < 1u)
+        return;
+    g_snap_ctl = info[0];
+    uint8_t v = 0;
+    DK_SNAP = dk_app_settings_get(SNAP_KEY, &v, 1) == 1 && v == 1;
+    DK_CALL_SNAP(g_snap_ctl, 0u, (uint32_t)DK_SNAP);
+}
+
+/* A value was picked: the switch at once, the key 2 s later (the settings record's delay). */
+static void snap_done(void *ctx, int32_t index)
+{
+    (void)ctx;
+    if (index < 0 || index >= SNAP_N)
+        return;
+    DK_SNAP = index;
+    if (g_snap_ctl)
+        DK_CALL_SNAP(g_snap_ctl, 0u, (uint32_t)index);
+    uint8_t v = (uint8_t)index;
+    dkrt_settings_put((const uint8_t *)SNAP_KEY, &v, 1);
+    if (g_main)
+        dk_ui_menu_refresh(g_main);
+}
+
+static void snap_pick(void *ctx, int32_t value)
+{
+    (void)ctx;
+    (void)value;
+    dk_ui_choice(g_ui, "TUNE SNAP", g_snap_names, SNAP_N, snap_done, 0);
+}
+
 /* ---- VOICES (core/voice-pool) ---------------------------------------------------------------------------------------- */
 
 #define VOICES_KEY "voice/count"
@@ -983,6 +1035,13 @@ static void fill_main(dk_ui_menu *m, void *ctx)
     dk_ui_menu_add_action(m, "MODULES", open_modules, 0, 0);
     if (g_jump_ctl)
         dk_ui_menu_add_toggle(m, "DIRECT JUMP", &DK_JUMP, jump_changed, 0);
+    if (g_snap_ctl) {
+        txt x;
+        t_init(&x);
+        t_s(&x, "TUNE SNAP ");
+        t_s(&x, g_snap_names[DK_SNAP == 1 ? 1 : 0]);
+        dk_ui_menu_add_action(m, x.b, snap_pick, 0, 0);
+    }
     if (g_voices_ctl && g_voices)
         dk_ui_menu_add_submenu(m, "VOICES", g_voices);
     if (g_voices_ctl && g_para)
@@ -2165,6 +2224,7 @@ static void open_main(void *ctx, int32_t arg)
 void dk_app_settings_rows(uint8_t *settings_menu)
 {
     jump_load();
+    snap_load();
     voices_load();
     dk_ui_stock_row(settings_menu, "DIGIKIT", open_main, 0);
 }

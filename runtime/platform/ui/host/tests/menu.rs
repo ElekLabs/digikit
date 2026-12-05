@@ -44,6 +44,9 @@ extern "C" {
     fn fk_jump(in_image: c_int, saved: c_int);
     fn fk_jump_switch() -> c_int;
     fn fk_jump_ctl_calls() -> c_int;
+    fn fk_snap(in_image: c_int, saved: c_int);
+    fn fk_snap_switch() -> c_int;
+    fn fk_snap_ctl_calls() -> c_int;
     fn fk_put_key(i: c_int) -> *const c_char;
     fn fk_put_val(i: c_int) -> c_int;
     fn fk_voices(in_image: c_int, saved: c_int, counts: *const u8);
@@ -188,6 +191,68 @@ fn direct_jump_absent() {
     open_digikit();
     assert_eq!(render(), ["ABOUT", "HEALTH", "MEMORY", "MODULES"]);
     assert_eq!(unsafe { fk_jump_ctl_calls() }, 0);
+}
+
+/// core/plock-class-step in the image: DIGIKIT has a TUNE SNAP row, OCT (stock) or SEMI. The saved key `seq/tune_snap` reaches the module's switch at
+/// the boot's SETTINGS build (OCT when unset); YES opens a pop-up of the two (it fits the stock window), a pick sets the switch at once, saves the key
+/// and shows in the row. Without the module: no row, no call.
+#[test]
+fn tune_snap_picks_oct_or_semi() {
+    let _g = digikit();
+    unsafe { fk_snap(1, -1) };
+    open_digikit();
+    assert_eq!(
+        render(),
+        ["ABOUT", "HEALTH", "MEMORY", "MODULES", "TUNE SNAP OCT"]
+    );
+    assert_eq!(
+        unsafe { (fk_snap_switch(), fk_snap_ctl_calls()) },
+        (0, 1),
+        "unset key: OCT, set once"
+    );
+    press_yes(MODULES + 1);
+    let (_, title, _, items) = dialog().expect("the TUNE SNAP pop-up");
+    assert_eq!(title, "TUNE SNAP");
+    assert_eq!(items, ["OCT", "SEMI"]);
+    assert!(items.len() as i32 <= CHOICE_WHOLE);
+    pick_choice(1);
+    assert_eq!(unsafe { fk_snap_switch() }, 1, "SEMI at once");
+    assert_eq!(render().last().unwrap(), "TUNE SNAP SEMI");
+    assert_eq!(
+        unsafe { (cstr(fk_put_key(0)), fk_put_val(0)) },
+        ("seq/tune_snap".to_string(), 1)
+    );
+    press_yes(MODULES + 1);
+    pick_choice(0);
+    assert_eq!(unsafe { (fk_snap_switch(), fk_put_val(1)) }, (0, 0));
+    assert_eq!(render().last().unwrap(), "TUNE SNAP OCT");
+}
+
+#[test]
+fn tune_snap_saved_semi() {
+    let _g = digikit();
+    unsafe { fk_snap(1, 1) };
+    open_digikit();
+    assert_eq!(unsafe { fk_snap_switch() }, 1, "the saved key sets SEMI");
+    assert_eq!(render().last().unwrap(), "TUNE SNAP SEMI");
+}
+
+#[test]
+fn tune_snap_bad_byte_is_oct() {
+    let _g = digikit();
+    unsafe { fk_snap(1, 7) };
+    open_digikit();
+    assert_eq!(unsafe { fk_snap_switch() }, 0, "a bad byte is OCT");
+    assert_eq!(render().last().unwrap(), "TUNE SNAP OCT");
+}
+
+#[test]
+fn tune_snap_absent() {
+    let _g = digikit();
+    unsafe { fk_snap(0, 1) };
+    open_digikit();
+    assert_eq!(render(), ["ABOUT", "HEALTH", "MEMORY", "MODULES"]);
+    assert_eq!(unsafe { fk_snap_ctl_calls() }, 0);
 }
 
 /// core/voice-pool in the image: DIGIKIT has a VOICES submenu with one 1..16 row per track; the saved key `voice/count` is applied to the module when

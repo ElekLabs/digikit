@@ -6,7 +6,7 @@
 |
 | FUNC held (key 0x11), the code not 0x2c and a step function in the code's value-class row (+0x3c set): d0 = invoker(row + 0x34, value, delta, min, max,
 | default), as SoundParameterSet +0x2c and the trig-held hook (hook.s) do, then the store (site + 0x26). The class step moves one octave per event for
-| TUNE and stays inside the range at both ends. Otherwise a plain turn: `plock_plain` (hook.s) where the class takes plain turns, then the store; else
+| TUNE and stays inside the range at both ends; with TUNE SNAP at SEMI a TUNE code moves one semitone instead (`plock_semi`, hook.s). Otherwise a plain turn: `plock_plain` (hook.s) where the class takes plain turns, then the store; else
 | the displaced instructions and the stock add and clamp (site + 6).
     .text
     .even
@@ -14,19 +14,19 @@
 plock_trk_step_hook:
     moveq   #0x2c,%d0
     cmp.l   %d3,%d0
-    beq.s   .Lstock
+    beq     .Lstock
     moveq   #0x11,%d0
     move.l  %d0,-(%sp)
     jsr     pts_key_down
     addq.l  #4,%sp
     tst.l   %d0
-    beq.s   .Lstock
+    beq     .Lstock
     move.l  %d3,-(%sp)
     jsr     pts_value_class
     addq.l  #4,%sp
     movea.l %d0,%a0
     tst.l   0x3c(%a0)
-    beq.s   .Lstock
+    beq     .Lstock
     move.l  %d3,%d0                 | the descriptor row: table + 60 * code
     lsl.l   #6,%d0
     move.l  %d3,%d1
@@ -34,6 +34,11 @@ plock_trk_step_hook:
     sub.l   %d1,%d0
     lea     pts_table,%a1
     adda.l  %d0,%a1
+    move.l  %d4,%d0                 | the value
+    move.l  0x48(%sp),%d1           | the delta
+    jsr     plock_semi
+    tst.l   %d1
+    bne.s   .Lstepped               | TUNE at SEMI: d0 is the semitone step
     move.l  0x10(%a1),-(%sp)        | default
     move.l  0x0c(%a1),-(%sp)        | max
     move.l  0x08(%a1),-(%sp)        | min
@@ -52,6 +57,7 @@ plock_trk_step_hook:
     move.l  %d1,%d0
 2:
     lea     24(%sp),%sp
+.Lstepped:
     moveq   #1,%d1
     move.b  %d1,plock_stepped       | a class step: the page turn re-arms the FUNC lead-in (lead_in.s)
     jmp     pts_site+0x26

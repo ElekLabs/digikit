@@ -24,7 +24,7 @@ ports = ["dt2-1.17", "dn2-1.12"]
 # DN2 1.12: this hook alone. DT2 1.17: one object with the TRK hook and the FUNC lead-in below, which share hook.s's flag `plock_stepped`.
 [[object]]
 path = "build/plock-class-step.dko.json"
-sources = ["src/hook.s"]
+sources = ["src/hook.s", "src/ctl.c"]
 place = "cf.expansion"
 devices = ["dn2"]
 
@@ -36,7 +36,7 @@ pcs_site = "cf.param.site.lock_delta.step_call"
 
 [[object]]
 path = "build/plock-dt2.dko.json"
-sources = ["src/hook.s", "src/trk.s", "src/lead_in.s", "src/turn.s"]
+sources = ["src/hook.s", "src/trk.s", "src/lead_in.s", "src/turn.s", "src/ctl.c"]
 place = "cf.expansion"
 devices = ["dt2"]
 
@@ -99,3 +99,10 @@ devices = ["dt2"]
 
 [[claim]]
 resource = "cf.param.site.turn.step_call"
+
+# TUNE SNAP (SETTINGS > DIGIKIT): OCT (0, the class step: octaves, stock) or SEMI (1: a TUNE code steps by whole semitones in the two lock edits; the
+# turn without a trig stays stock). One byte (`plock_tune_semi`, hook.s, OCT at every boot); the DIGIKIT menu sets it through `plock_class_step_ctl`
+# (the info table entry `plock_class_step_info`) and keeps it in the settings key seq/tune_snap.
+[[info]]
+name = "plock_class_step_info"
+symbol = "plock_class_step_info"

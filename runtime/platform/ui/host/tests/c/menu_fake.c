@@ -8,6 +8,8 @@ static void fake_module_menu_call(uint32_t a, dk_ui_menu *m);
 #define DK_CALL_MENU(a, c, m) (void)(c), fake_module_menu_call((a), (m))
 static uint32_t fake_jump_ctl(uint32_t key, uint32_t val);
 #define DK_CALL_JUMP(a, k, v) ((void)(a), fake_jump_ctl((k), (v)))
+static uint32_t fake_snap_ctl(uint32_t key, uint32_t val);
+#define DK_CALL_SNAP(a, k, v) ((void)(a), fake_snap_ctl((k), (v)))
 static uint32_t fake_voices_ctl(uint32_t key, uint32_t val);
 #define DK_CALL_VOICES(a, k, v) ((void)(a), fake_voices_ctl((k), (v)))
 #include "../../../../../apps/digikit-menu/src/menu.c"
@@ -53,6 +55,11 @@ static struct {
     int jump_saved;
     uint32_t jump_switch;
     int jump_ctl_calls;
+    /* core/plock-class-step: in the image (its info entry), the saved TUNE SNAP byte (-1 unset) and the switch the menu sets */
+    int snap_module;
+    int snap_saved;
+    uint32_t snap_switch;
+    int snap_ctl_calls;
     /* core/voice-pool: in the image (its info entry), the saved key (16 counts, or unset), the counts the menu set, the last value put */
     int voices_module;
     int voices_saved;
@@ -350,6 +357,17 @@ static uint32_t fake_jump_ctl(uint32_t key, uint32_t val)
 
 static uint32_t fake_jump_info[2];
 
+static uint32_t fake_snap_ctl(uint32_t key, uint32_t val)
+{
+    uint32_t old = fk.snap_switch;
+    fk.snap_ctl_calls++;
+    if (key == 0 && val < 2)
+        fk.snap_switch = val;
+    return old;
+}
+
+static uint32_t fake_snap_info[2];
+
 /* ---- core/voice-pool's info entry and the settings read (the package's dk_app_* links) ---- */
 
 static uint32_t fake_voices_ctl(uint32_t key, uint32_t val)
@@ -392,6 +410,11 @@ const uint32_t *dk_app_info(const char *name)
         fake_jump_info[1] = 1;
         return fake_jump_info;
     }
+    if (fk.snap_module && strcmp(name, "plock_class_step_info") == 0) {
+        fake_snap_info[0] = 1;
+        fake_snap_info[1] = 1;
+        return fake_snap_info;
+    }
     if (!fk.voices_module || strcmp(name, "voice_pool_info") != 0)
         return 0;
     /* word 0 is the switch's address (DK_CALL_VOICES calls fake_voices_ctl), word 1 the version */
@@ -408,6 +431,12 @@ int32_t dk_app_settings_get(const char *key, uint8_t *out, uint32_t cap)
         if (cap < 1)
             return -67;
         out[0] = (uint8_t)fk.jump_saved;
+        return 1;
+    }
+    if (strcmp(key, SNAP_KEY) == 0) {
+        if (fk.snap_saved < 0)
+            return -68; /* E_SET_NOKEY */
+        out[0] = (uint8_t)fk.snap_saved;
         return 1;
     }
     if (strcmp(key, PARA_KEY) == 0 && fk.para_saved) {
@@ -436,6 +465,20 @@ int fk_jump_switch(void)
 int fk_jump_ctl_calls(void)
 {
     return fk.jump_ctl_calls;
+}
+
+void fk_snap(int in_image, int saved)
+{
+    fk.snap_module = in_image;
+    fk.snap_saved = saved;
+}
+int fk_snap_switch(void)
+{
+    return (int)fk.snap_switch;
+}
+int fk_snap_ctl_calls(void)
+{
+    return fk.snap_ctl_calls;
 }
 
 /* The module in the image, and the saved count of each track (`saved` 0: the key is unset). */
@@ -499,6 +542,10 @@ void fk_reset(void)
     DK_JUMP = 0;
     g_jump_ctl = 0;
     g_jump_read = 0;
+    fk.snap_saved = -1;
+    DK_SNAP = 0;
+    g_snap_ctl = 0;
+    g_snap_read = 0;
     memset(DK_VOICES, 0, sizeof DK_VOICES);
     g_voices_ctl = 0;
     g_voices_read = 0;
