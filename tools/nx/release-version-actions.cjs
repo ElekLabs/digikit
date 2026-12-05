@@ -121,9 +121,17 @@ class TomlVersionActions extends VersionActions {
       // The service's committed surface baseline moves with its version (tools/nx/service-surface.mjs).
       const sdk = tree.read('sdk/sdk.toml', 'utf8');
       if (sdk === null) throw new Error('Missing sdk/sdk.toml');
-      const { surfaceOf, renderSurface } = await import('./service-surface.mjs');
+      const { surfaceOf, renderSurface, serviceName } = await import('./service-surface.mjs');
+      const { raiseSince } = await import('./service-versions.mjs');
+      // A bump moves the `since` of the service's imports onto the new MINOR (MAJOR from 1.0): a need is the newest `since` called.
+      const service = serviceName(parse(edited[0]));
+      const raised = raiseSince(sdk, service, newVersion);
+      if (raised !== sdk) {
+        tree.write('sdk/sdk.toml', raised);
+        log.push(`sdk/sdk.toml: ${service} import since raised to ${newVersion}'s floor`);
+      }
       const path = join(this.projectGraphNode.data.root, this.surfaceFile);
-      tree.write(path, renderSurface(surfaceOf(sdk, edited[0]), newVersion));
+      tree.write(path, renderSurface(surfaceOf(raised, edited[0]), newVersion));
       log.push(`${path}: surface at ${newVersion}`);
     }
     return log;
