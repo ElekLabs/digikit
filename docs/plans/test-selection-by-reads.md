@@ -297,7 +297,7 @@ time is queueing.
 
 1. **DSP mode audit.** Move device files that declare `sharc` but never use DSP to `zero`, and the runtime/core files
    whose assertions are UI, storage or boot facts. Each move is proven by one run of that half in `zero`. About 1
-   day, high confidence.
+   day, high confidence. Result: 5 files moved (usb-bulk, usb-bulk-audio, system-package-restart, crash-capture, debug-observers). The two bootscreen files stay on sharc: empty startup needs a reusable coupled session (packages/test-support/src/session.ts:331). Measured: debug-observers 29 s → 6 s, system-package-restart 148 s → 75 s per test.
 2. **P0** as in section 7, including the per-test reporter in every device run with failure text.
 3. **Nx hygiene, the cheap half of P1:** cache the producers (cli, daemons, device-images, device-bytes, pack) on
    their inputs; replace the blanket implicit edges with edges to the artifacts a test loads; mark hermetic Rust
@@ -311,6 +311,10 @@ time is queueing.
    facts. fx-routes-persist and fx-routes-popup declare the same modules and can share one boot. About 2 days,
    medium confidence.
 6. **P2**, then the replay itself if the spike's numbers hold.
+7. **Key device tests on emulator semantics** (owner: test-speed session; c0 reviews; starts after c0's crate split step 3). Device-test keys hash the guest closure with the SHARC implementation crates replaced by their reference. An equivalence gate check covers those crates. A fast-tier-only change (such as #984) then selects that check plus the smoke set; any other guest change selects as today. A digest of sample scenarios is never itself the key: a path the scenarios don't reach would replay green from the cache.
+   - Implementation behind the sharc_core reference (db, 2026-12-05): packages/emulator/sharc (including src/fast), sharc-fast-cl, sharc-fast-wasm, sharc-gen, sharc-core-lib, sharc-rt (hand-written float and FZ helpers).
+   - Not implementation, still keyed as today: sharc-peer (DSP patches, DSPI2 peer, cold boot, core selection), tools/sharc_dev/sharc_core and the generator (sharc_transpile, sharc_rsgen), since a change there changes the reference.
+   - The equivalence check is state parity at fixed audio times (PCM, DSP state and CF state), not PCM alone. The engine's cycle accounting sets interrupt and DMA timing. Checks: sharc_cells and sharc_matrix parity, rig conformance cases, and a scripted-scenario digest as a third, broader check.
 
 Items 1 to 3 ship as one PR through the merge queue; the spike stays on its lane.
 
@@ -334,6 +338,14 @@ Items 1 to 3 ship as one PR through the merge queue; the spike stays on its lane
 - The existing DkSession trace replay (`DIGI_TRACE` / `DIGI_REPLAY`, packages/dk-session/src/trace-recorder.ts,
   tests/regression/runtime/trace-replay.ts) is a different cut: it replaces the whole emulator and suits helper
   refactors, not the DSP.
+
+### Spike result (2026-12-05, branch spike/sharc-link-record, lane led-restore, not merged)
+
+- Host commands are not applied at fixed instruction counts. The controller takes a command between 250k-instruction chunks (packages/emulator/control/src/controller/run_loop.rs:27-44), so the landing point depends on wall time. Only scheduled inputs (`at_instr`) and `until`/`steps` jobs are exact. Two runs of the same test diverge in tx by frame 54. Replay first needs every request queued at a frame boundary keyed by a sequence number (a medium change to the controller and the test host). That would also remove one source of timing flakes.
+- Beyond that noise, traffic is stable: an extra read in the test added no divergence (one session matched over 15,898 frames).
+- Size: 4.19 MB per emulated second raw, about 36 KB gzipped (rx about 12 KB/s). No rx frame equals the previous one.
+- The CF waits on the SHARC reply in only 15 to 16% of frame wall time, but zero mode runs 2 to 5x faster per test. A read of the code found no real-time pacing (audio pacing needs a playback sink, which tests don't enable). The likely rest of the cost is CF slowdown from the SHARC worker's contention, plus per-frame poll, drain, commit and pcm.tap on the CF thread. Every sharc-mode test record shows `pcm.tap`, including tests that assert no audio.
+- Next: time the CF thread split (step, poll/drain, sync, exchange wait) on one scenario in sharc and zero mode on a quiet machine. Then decide between quantised injection plus a replay peer, and a cheaper cut of per-frame CF work (for example pcm.tap only when a test asserts audio).
 
 ## 8. Work in flight that this plan builds on (as of 2026-12-03)
 
@@ -396,10 +408,11 @@ duplicate or undo them.
 | `mise run test:changed` runs unit and static checks only, and prints the device command. Integration-level failures (repo-check, patchkit rust-tests, python integration) first show in the merge gate. Fix: test:changed also runs, or at least prints, the affected integration targets. | #943 | a `--wide` gate (~1 h) failed on 3 host tasks |
 | Per-test records keep no failure text, so a flake (e.g. transfer-live--dt2 "CLI transfer survives restart", 12-02, passed on rerun at the same commit) can't be diagnosed from history | wb_transfer missing-module investigation, 2026-12-05 | — |
 | CI doesn't run integration tests, so a main failure there stays green until a `--wide` or full run selects it (test_patchkit_expansion cave bound, the 20 device halves after #948/#952) | #943 | several merge-gate reruns |
-
 | sharc-declared files with no DSP use (16 in gate-history --tests) | reporter, 2026-12-05 | 10% of sampled device minutes |
 | Single-test monolithic fx files (fx-routes-persist, fx-kit-persist, fx-bipolar, fx-routes-popup, fx-send): splitting gains nothing until assertions move down | fixtures scout, 2026-12-05 | 144 min/week for fx-routes-persist alone |
 | Python and TypeScript rig tests cover the same DSP (core/fx, dsp-voice, freqshift, pluck, shot, tb303) | test map, 2026-12-05 | — |
+| `tools/nx/status.mjs --serve` used 45 to 85% of a core for two days while idle | 2026-12-05 | about one core |
+| Fix rounds re-ran device proofs and gates: 73% of device minutes re-ran a half already run in the same lane with changed inputs. Sessions asked to iterate on lower levels and keep device tests for the merge gate (db, runtime-contract and seq-phase0 agreed, 2026-12-05) | section 3 data | about 51k task-min a week |
 
 ## 11. Decisions (Em)
 
