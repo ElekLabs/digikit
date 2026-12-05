@@ -9,6 +9,7 @@ import { changedObjects, objectChangeMessage, objectState } from './object-state
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { levelNameOf } from './test-levels.mjs';
 import { safetyNetWarning } from './safety-net/store.mjs';
+import { runMeta, wholeRecord, writeSelection } from './selection-record.mjs';
 
 const MERGE_TARGETS = [
   'lint',
@@ -299,6 +300,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   }
   const tierIndex = args.findIndex((arg) => arg === '--tier' || arg.startsWith('--tier='));
   let tier;
+  let tierName;
   if (tierIndex >= 0 || levelName) {
     let name = levelName;
     if (tierIndex >= 0) {
@@ -310,6 +312,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       name = 'e2e-all';
       args = args.filter((arg) => arg !== '--all');
     }
+    tierName = name;
     tier = (tierIndex >= 0 ? TIERS : LEVELS)[name];
     if (!tier) {
       console.error(`gate: unknown ${tierIndex >= 0 ? 'tier' : 'level'} ${name}`);
@@ -385,6 +388,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           process.env.DIGI_GATE_BASE,
           ...(wide ? ['--wide'] : []),
           ...(allDevices ? ['--all-devices'] : []),
+          '--level',
+          tierName,
           ...(explain ? [] : ['--run']),
         ],
       ]
@@ -437,6 +442,19 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       env.NX_PROFILE = relative(process.cwd(), `${traceDir}/nx-profile.json`);
       env.DIGI_TRACE_DIR = traceDir;
       say(`gate: trace dir ${traceDir}`);
+      // A run with no ownership selection (the full tier, or Nx affected over every device target) records only its scope; the report reads its halves from Nx.
+      if (!isArea && !deviceByOwnership(tier, allAffected) && tier.targets.some((t) => t.startsWith('test-device')))
+        try {
+          writeSelection(
+            traceDir,
+            wholeRecord({
+              meta: runMeta(resolve('.'), { base: process.env.DIGI_GATE_BASE, level: tierName, wide, allDevices }),
+              scope: tier.runMany ? 'all' : 'affected',
+            }),
+          );
+        } catch (e) {
+          say(`selection record not written: ${e.message}`);
+        }
     }
     // Device-test runs record their reads under <trace dir>/reads; the comparison below reports the uncovered ones.
     const recording = traceDir ? readAuditRecording(traceDir, process.env) : undefined;

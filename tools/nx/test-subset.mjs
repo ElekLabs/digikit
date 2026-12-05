@@ -22,6 +22,7 @@ import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from './selection-files.mjs';
 import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
 import { DEVICES, FAN_OUT_LIMIT, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
+import { runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
 
@@ -69,7 +70,15 @@ export const namedSelection = (names, projects) => {
         const leaves = leavesOf(file, targets);
         if (!leaves.length) continue;
         via.forEach((n) => found.add(n));
-        tests.push({ project: name, file, named: via, changed: [], dsp: rec.dsp ?? 'zero', targets: leaves });
+        tests.push({
+          project: name,
+          file,
+          named: via,
+          changed: [],
+          why: via.map((detail) => ({ rule: 'named', detail })),
+          dsp: rec.dsp ?? 'zero',
+          targets: leaves,
+        });
       }
   }
   return { tests, unknown: names.filter((n) => !found.has(n)) };
@@ -217,10 +226,24 @@ export const smokeHalves = (projects) =>
     (d.projects ?? []).map((project) => `${project}:${d.target}`),
   );
 
-// `chosen`: the `{ project, target }` pairs of the selection (the smoke set included). Returns what `affected` selects and the gate skips.
-export const skippedHalves = (affected, chosen, smoke = []) => {
-  const run = new Set([...chosen.map((p) => `${p.project}:${p.target}`), ...smoke]);
-  return [...deviceHalves(affected), ...conformanceTasks(affected)].filter((id) => !run.has(id));
+// The ids of the halves a selection runs: `chosen`'s `{ project, target }` pairs, the smoke pair standing for the halves of the smoke set.
+export const ranHalves = (chosen, smoke = []) =>
+  new Set(chosen.flatMap((p) => (p.project === DEVICE_SMOKE.project ? smoke : [`${p.project}:${p.target}`])));
+
+// `chosen`: the `{ project, target }` pairs of the selection (the smoke set included). Returns what `affected` selects and the gate skips,
+// each as `{ id, why }`. `tests`: the selected tests (their `narrowed` halves); `confined`: only selection files and documentation changed.
+export const skippedHalves = (affected, chosen, smoke = [], { tests = [], confined = false, primary } = {}) => {
+  const run = ranHalves(chosen, smoke);
+  const narrowed = new Set(tests.flatMap((t) => (t.narrowed ?? []).map((x) => `${t.project}:${x}`)));
+  const why = (id) =>
+    confined
+      ? 'only selection files and documentation changed'
+      : narrowed.has(id)
+        ? `primary device ${primary}: other-device half of a selected file`
+        : 'affected by Nx, no changed file selects it';
+  return [...deviceHalves(affected), ...conformanceTasks(affected)]
+    .filter((id) => !run.has(id))
+    .map((id) => ({ id, why: why(id) }));
 };
 
 // `skipped`: task ids -> the line the gate prints, by project.
@@ -294,8 +317,12 @@ export const selectedPairs = (projects, selection, { base, gate = false, affecte
   const fixed = gate ? [] : affectedFixed(base ?? process.env.DIGI_GATE_BASE ?? 'origin/main');
   // The device smoke set runs whenever `affected` selects a device half.
   // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the smoke set whatever `affected` says.
-  const hubSmoke = (selection.hubs ?? []).length > 0 && !confinedToSelection(selection.changed);
+  const hubSmoke = (selection.hubs ?? []).length > 0 && !selection.confined;
   const smoke = base && (hubSmoke || smokeSelected(selection.changed, affected)) ? [DEVICE_SMOKE] : [];
+  // Why the smoke set joined, for selection.json: the hub files, or `affected` selecting a device half.
+  const smokeWhy = hubSmoke
+    ? selection.hubs.map((h) => ({ rule: 'smoke', file: h.file, detail: 'hub' }))
+    : [{ rule: 'smoke', detail: 'affected' }];
   // A changed device file runs every device half `affected` selects of that device; the conformance tasks are those of ownedConformance.
   const deviceHalvesOf = deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : [];
   const conformance = base ? ownedConformance(affected, projects, selection.changed) : [];
@@ -308,7 +335,7 @@ export const selectedPairs = (projects, selection, { base, gate = false, affecte
       ].map((p) => [`${p.project}:${p.target}`, p]),
     ).values(),
   ];
-  return { pairs, fixed, smoke, conformance };
+  return { pairs, fixed, smoke, smokeWhy, conformance, deviceHalves: deviceHalvesOf };
 };
 
 // The ownership selection against `base` (the body of `--base`/`--gate`): `{ selection, primary }`. `gate`: ignore untracked files (the merge
@@ -324,6 +351,8 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const ctx = gateContext(root, base, head ? { head } : {});
   // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
   const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
+  // The changed files that select nothing and why: `{ file, why }`, printed below and written to selection.json.
+  const dropped = provenanceOnly.map((file) => ({ file, why: 'provenance only' }));
   for (const file of provenanceOnly) console.log(`${file}: provenance only, selects none`);
   // A source file that feeds only committed objects, none of which differs from the base, selects none (object-feeds.mjs; sound because
   // `objects-check` runs before this selection and the gate fails when an object changes during the run).
@@ -331,8 +360,11 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const gated = objectGated(candidates, feedsOf(root, candidates), new Set(selectable));
   for (const { file, objects } of gated.unchanged)
     console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
-  const dropped = new Set(gated.unchanged.map((u) => u.file));
-  const changed = selectable.filter((f) => !dropped.has(f));
+  for (const { file, objects } of gated.unchanged)
+    dropped.push({ file, why: `feeds only committed objects, unchanged (${objects.length})` });
+  const unchangedFeeds = new Set(gated.unchanged.map((u) => u.file));
+  const changed = selectable.filter((f) => !unchangedFeeds.has(f));
+  for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
   const area = areaSelection(projects, changed);
   if (area.unclassified.length) {
@@ -372,6 +404,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
       areaNotes: [...area.notes, ...declaring.notes],
       deviceFiles: owned.devices,
       changed,
+      dropped,
     },
     named.tests,
     changed,
@@ -391,6 +424,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     }
     args.splice(limitAt, 2);
   }
+  // `--level NAME`: the gate level or tier that asked, for selection.json.
+  const levelAt = args.indexOf('--level');
+  const level = levelAt >= 0 ? args[levelAt + 1] : undefined;
+  if (levelAt >= 0) args.splice(levelAt, 2);
   const run = args.includes('--run');
   const why = args.includes('--why');
   const gate = args.includes('--gate');
@@ -474,7 +511,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (mapped.length > 20) console.log(`  owner: ${mapped.length - 20} more changed files`);
   for (const { file, why } of (selection.unowned ?? []).slice(0, 20))
     console.log(`  unowned ${file} (${why}): selects no test`);
-  const docs = (selection.changed ?? []).filter(isDocumentationFile);
+  const docs = (selection.dropped ?? []).filter((d) => d.why === 'documentation').map((d) => d.file);
   if (docs.length)
     console.log(`  ${docs[0]}${docs.length > 1 ? ` and ${docs.length - 1} more` : ''}: documentation selects none`);
   for (const { file, project } of (selection.metadataOnly ?? []).slice(0, 20))
@@ -516,16 +553,40 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(
       smoke.length
         ? `  ${DEVICE_SMOKE.project}: ${DEVICE_SMOKE.target} (${smokeHalves(projects).length} halves)`
-        : `  ${DEVICE_SMOKE.project}: not selected (${confinedToSelection(selection.changed) ? 'only gate selection files and documentation changed' : 'no device input changed'})`,
+        : `  ${DEVICE_SMOKE.project}: not selected (${selection.confined ? 'only gate selection files and documentation changed' : 'no device input changed'})`,
     );
+  const skipped = base
+    ? skippedHalves(affected, pairs, smokeHalves(projects), {
+        tests: selection.tests,
+        confined: selection.confined,
+        primary: primary?.primary,
+      })
+    : [];
   if (base) {
-    const skipped = skippedHalves(affected, pairs, smokeHalves(projects));
     console.log(
       skipped.length
-        ? `test:subset: skipped, selected by affected and left to the full tier (mise run test:all -- --all-affected or test:full): ${skipText(skipped)}`
+        ? `test:subset: skipped, selected by affected and left to the full tier (mise run test:all -- --all-affected or test:full): ${skipText(skipped.map((s) => s.id))}`
         : 'test:subset: skipped: no affected device half left out',
     );
   }
+  // The record of what was selected and skipped, in the gate run's trace dir (the gate sets DIGI_TRACE_DIR for the device command).
+  if (run && !prebuild && base && process.env.DIGI_TRACE_DIR)
+    try {
+      writeSelection(
+        process.env.DIGI_TRACE_DIR,
+        selectionRecord({
+          meta: runMeta(root, { base, level, wide, allDevices }),
+          selection,
+          picked,
+          ran: ranHalves(pairs, smokeHalves(projects)),
+          smokeHalves: smokeHalves(projects),
+          skipped,
+          rotation: primary?.rotation,
+        }),
+      );
+    } catch (e) {
+      console.log(`selection record not written: ${e.message}`);
+    }
   const m = modeSummary(tests);
   console.log(
     `test:subset: ${m.count.sharc} coupled and ${m.count.zero} zero-DSP tasks; core budget ${m.cores}, ${m.slots} slots: ` +

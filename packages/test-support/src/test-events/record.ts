@@ -18,6 +18,8 @@ export interface TestEventRecord {
   end: number;
   durationMs: number;
   state: string;
+  /** The first error of a failed test: its message, truncated (see `errorText`). */
+  error?: string;
   device?: string;
   /** The DSP mode the file's session declared. */
   dspMode?: string;
@@ -31,7 +33,20 @@ export interface TestFacts {
   start: number;
   durationMs: number;
   state: string;
+  /** The errors of a failed test (`result().errors`). */
+  errors?: readonly { message?: string }[];
   meta: Record<string, unknown>;
+}
+
+/** The longest failure text a record keeps: enough for an assertion diff, small enough for a 50 MB log of many failures. */
+export const ERROR_TEXT_LIMIT = 600;
+
+/** The message of the first error, cut to ERROR_TEXT_LIMIT characters; undefined without one. */
+export function errorText(errors: readonly { message?: string }[] | undefined): string | undefined {
+  const message = errors?.find((e) => e.message)?.message;
+  if (!message) return undefined;
+  const chars = Array.from(message);
+  return chars.length > ERROR_TEXT_LIMIT ? `${chars.slice(0, ERROR_TEXT_LIMIT).join('')}...` : message;
 }
 
 export interface RunContext {
@@ -52,6 +67,7 @@ export function taskOfEnv(env: Record<string, string | undefined>): string | und
 export function buildRecord(ctx: RunContext, facts: TestFacts): TestEventRecord {
   const declared = facts.meta.declared as Declared | undefined;
   const usage = facts.meta.dspUsage as DspUsage | undefined;
+  const error = errorText(facts.errors);
   return {
     type: 'test',
     run: ctx.run,
@@ -65,6 +81,7 @@ export function buildRecord(ctx: RunContext, facts: TestFacts): TestEventRecord 
     end: Math.round(facts.start + facts.durationMs),
     durationMs: Math.round(facts.durationMs),
     state: facts.state,
+    ...(error ? { error } : {}),
     ...(declared ? { device: declared.device, dspMode: declared.dsp } : {}),
     dsp: { used: usage?.used ?? false, calls: usage?.calls ?? [] },
   };
@@ -134,4 +151,37 @@ export const startRecord = (ctx: RunContext, file: string, name: string, at: num
   file,
   name,
   at,
+});
+
+/**
+ * A failure outside any test: a hook (beforeAll, afterAll) or the collection of a file or suite failed, and Vitest marks its tests
+ * skipped without an error of their own. Written when the run ends, so a boot failure leaves its text in the history.
+ */
+export interface SuiteErrorRecord {
+  type: 'suite-error';
+  run: string;
+  lane: string;
+  task?: string;
+  file: string;
+  /** The suite's full name; empty for the file itself. */
+  name: string;
+  at: number;
+  error: string;
+}
+
+export const suiteErrorRecord = (
+  ctx: RunContext,
+  file: string,
+  name: string,
+  error: string,
+  at: number,
+): SuiteErrorRecord => ({
+  type: 'suite-error',
+  run: ctx.run,
+  lane: ctx.lane,
+  ...(ctx.task ? { task: ctx.task } : {}),
+  file,
+  name,
+  at,
+  error,
 });

@@ -38,15 +38,16 @@ export const deviceOfLeaf = (target) => DEVICES.find((d) => target.endsWith(`--$
 
 /** `tests`: [{ targets, everyDevice, ... }]. Returns the tests with the targets the policy keeps (a test never loses all its halves).
  * `extra`: devices whose halves stay (rule b). `allDevices`: keep everything. `rotation`: { n, slice } also keeps every listed half of the
- * files in that slice (rule d); the halves it adds are named in `rotated`. */
+ * files in that slice (rule d); the halves it adds are named in `rotated`, the halves it leaves out in `narrowed`. */
 export const narrowToPrimary = (tests, { primary, extra = [], allDevices = false, rotation }) => {
   if (allDevices) return tests;
   const keep = new Set([primary, ...extra]);
   return tests.map((t) => {
     if (t.everyDevice || !t.targets.some((x) => deviceOfLeaf(x) === primary)) return t;
     const kept = t.targets.filter((x) => keep.has(deviceOfLeaf(x)));
-    if (!(rotation?.n > 1) || sliceOfFile(t, rotation.n) !== rotation.slice) return { ...t, targets: kept };
-    const rotated = t.targets.filter((x) => !kept.includes(x));
-    return rotated.length ? { ...t, targets: t.targets, rotated } : { ...t, targets: kept };
+    const left = t.targets.filter((x) => !kept.includes(x));
+    if (!(rotation?.n > 1) || sliceOfFile(t, rotation.n) !== rotation.slice)
+      return { ...t, targets: kept, ...(left.length ? { narrowed: left } : {}) };
+    return left.length ? { ...t, targets: t.targets, rotated: left } : { ...t, targets: kept };
   });
 };

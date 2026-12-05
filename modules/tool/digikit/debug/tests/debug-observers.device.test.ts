@@ -19,7 +19,7 @@ const PROBE = 'digikit/probe';
 const MODULE_STEPS = ['place', 'link', 'start', 'install', 'activate', 'attach'];
 
 runtimeSuite('debug observers', {
-    dsp: 'sharc',
+    dsp: 'zero',
     setup: async (rt) => {
       await expectRuntimeReady(rt.session);
       await installWithDebug(rt, PROBE);

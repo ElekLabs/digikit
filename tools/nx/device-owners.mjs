@@ -135,7 +135,7 @@ const subjectNames = (project, rec, byName) =>
  * `opts.projectJsonOf(file)`: { before, after } texts of a changed project.json (null when absent); without it a project.json selects nothing.
  * `opts.portDevices(file)`: devices named by the changed entries of a firmware declaration file (`devices = [...]`; none for an entry of every device).
  * `opts.portUsers(file)`: project names of a firmware declaration file. `opts.portEntries(file)`: { users, wide } of a generated port file, or undefined. `opts.deviceOf(file)`: the device a device file names.
- * Returns { tests: [{ project, file, named, changed, dsp, targets }], mapped: [{ file, project }], devices: string[], unowned:
+ * Returns { tests: [{ project, file, named, changed, why: [{ rule, file, detail }], dsp, targets }], mapped: [{ file, project }], devices: string[], unowned:
  * [{ file, why }], quiet: [{ file, project }] (owned by a project no test names), metadataOnly: [{ file, project }], covered: Set }. */
 export const ownershipSelection = (
   projects,
@@ -149,10 +149,11 @@ export const ownershipSelection = (
   const changedRecords = new Map(); // project name -> canonical changed records of its project.json
   const devices = new Set();
   const halfDevices = new Set(); // devices whose halves join the selected tests (a port entry of the device changed)
-  const touch = (name, file) => touched.set(name, [...(touched.get(name) ?? []), file]);
+  // project name -> [{ file, rule }]: `rule` is why the file touches the project (`owner`, or `ports` for a firmware declaration)
+  const touch = (name, file, rule = 'owner') => touched.set(name, [...(touched.get(name) ?? []), { file, rule }]);
   const touchPortUsers = (file, users, why) => {
     const known = users.filter((u) => byName.has(u));
-    for (const u of known) touch(u, file);
+    for (const u of known) touch(u, file, 'ports');
     for (const u of users.filter((u) => !byName.has(u)))
       unowned.push({ file, why: `user ${u} of the port file is no project` });
     if (!users.length && why) unowned.push({ file, why });
@@ -219,19 +220,24 @@ export const ownershipSelection = (
   for (const project of projects) {
     const { name, root, targets } = project;
     for (const rec of project.metadata?.runtimeAcceptance ?? []) {
-      const via = new Set();
-      for (const [p, files] of touched) if (subjectNames(project, rec, byName).has(p)) files.forEach((f) => via.add(f));
+      // The reasons this record is selected, `{ rule, file, detail? }`: the one place a rule for a half is decided.
+      const why = [];
+      const subjects = subjectNames(project, rec, byName);
+      for (const [p, entries] of touched)
+        if (subjects.has(p)) entries.forEach(({ file, rule }) => why.push({ rule, file, detail: p }));
       const edited = changedRecords.get(name);
-      if (edited?.records.has(recordKey(rec))) via.add(edited.file);
+      if (edited?.records.has(recordKey(rec))) why.push({ rule: 'record', file: edited.file, detail: name });
       const own = [...(rec.files ?? []).map((f) => `${root}/${f}`), ...(rec.sources ?? [])];
-      changed.filter((f) => own.includes(f)).forEach((f) => via.add(f));
-      for (const hub of hubs) if (hub.namers.includes(name)) via.add(hub.file);
+      changed.filter((f) => own.includes(f)).forEach((file) => why.push({ rule: 'record', file, detail: name }));
+      for (const hub of hubs)
+        if (hub.namers.includes(name)) why.push({ rule: 'hub', file: hub.file, detail: hub.project });
       if (closureOf && tsChanged.length)
         for (const f of rec.files ?? []) {
           const closure = new Set(closureOf(root, f));
-          tsChanged.filter((c) => closure.has(c)).forEach((c) => via.add(c));
+          tsChanged.filter((c) => closure.has(c)).forEach((file) => why.push({ rule: 'imports', file, detail: f }));
         }
-      if (!via.size) continue;
+      if (!why.length) continue;
+      const via = new Set(why.map((w) => w.file));
       for (const file of rec.files ?? []) {
         const leaves = leavesOf(file, targets);
         // a full-tier-only project (tag tier:full) has test-device-full--<dev> targets and no merge leaves: the merge gate does not run it
@@ -245,6 +251,7 @@ export const ownershipSelection = (
           file,
           named: [],
           changed: [...via],
+          why,
           dsp: rec.dsp ?? 'zero',
           targets: leaves,
           everyDevice: rec.everyDevice === true,
@@ -254,8 +261,8 @@ export const ownershipSelection = (
     }
   }
   // A touched project no device test names: printed, because a silent drop looks like a pass.
-  const quiet = [...touched].flatMap(([project, files]) =>
-    files.filter((f) => !covered.has(f)).map((file) => ({ file, project })),
+  const quiet = [...touched].flatMap(([project, entries]) =>
+    entries.filter(({ file }) => !covered.has(file)).map(({ file }) => ({ file, project })),
   );
   hubs.forEach((h) => covered.add(h.file));
   const hubNotes = hubs.map(

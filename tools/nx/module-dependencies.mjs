@@ -39,15 +39,13 @@ export const createDependencies = (_opts, ctx) => {
           sourceFile: join(p.root, 'module.toml'),
           type: DependencyType.static,
         }));
-      // Implicit edges: a module with device tests depends on the daemon, patchkit and the devices (the harness files it imports are explicit inputs, so it needs no edge to the regression project);
-      // only a module with test-conformance also depends on the conformance suite.
-      const hasDeviceTests = !!(
-        p.targets?.['test-device']?.options?.command ||
-        p.targets?.['test-device-full']?.options?.command ||
-        p.targets?.['test-conformance'] ||
-        Object.keys(p.targets ?? {}).some((name) => /^test-device(-full)?--/.test(name))
-      );
-      const implicitDeps = hasDeviceTests ? ['digi-control', 'patchkit', 'devices'] : [];
+      // Implicit edges: the fixture and content modules that the acceptance records name, the conformance suite and nested projects.
+      // A device target needs no edge to the daemon, patchkit or the devices: it depends on their build tasks (tools/nx/device-tests.mjs) and its
+      // key hashes their inputs, and the gate selects device halves by ownership (tools/nx/device-owners.mjs), not by Nx affected.
+      // A rig target (test-dsp, test-dsp-conformance) runs through `nx affected` and reads the patchkit binary, the dsp fingerprint and
+      // devices/cycle-factors.json, so it keeps those two edges.
+      const hasRigTargets = !!(p.targets?.['test-dsp'] || p.targets?.['test-dsp-conformance']);
+      const implicitDeps = hasRigTargets ? ['patchkit', 'devices'] : [];
       // Runtime acceptance records name the fixture/content modules loaded by device tests.
       // Their source changes must invalidate the consumer's device-test cache.
       for (const rec of records(join(ctx.workspaceRoot, p.root))) {

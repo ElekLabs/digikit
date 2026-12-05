@@ -21,7 +21,7 @@ const { SAFE_CORE_ONLY, CORE_MISSING } = BOOT_LEVEL;
 /** Failure bound, in emulated ms, of the new boot (a cold boot of the card with the package runs on the daemon's worker while the old runtime still steps). */
 const BOOT_EMULATED_MS = 300_000;
 
-cardRigs('system package install, restart and module support', { dsp: 'sharc', roots: RT, symbols: CARD_SYMBOLS, uploads: true }, (h) => {
+cardRigs('system package install, restart and module support', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS, uploads: true }, (h) => {
   test('after the install the restart boots the card with the package and the runtime reports module support', async () => {
     await h.boot(await h.card({ selection: [], systemPackage: false }));
     expect(await h.ready(true), 'the first boot is core-only: no package on the card').toMatchObject({

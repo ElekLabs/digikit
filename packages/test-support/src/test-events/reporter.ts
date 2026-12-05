@@ -4,7 +4,16 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { Reporter, TestCase, TestModule } from 'vitest/node';
 import { META_FILE_DSP, type DspUsage } from './dsp-usage.ts';
-import { buildRecord, planRecord, startRecord, taskOfEnv, unattributedRecord, type RunContext } from './record.ts';
+import {
+  buildRecord,
+  errorText,
+  planRecord,
+  startRecord,
+  suiteErrorRecord,
+  taskOfEnv,
+  unattributedRecord,
+  type RunContext,
+} from './record.ts';
 import { pruneIfDue } from './prune.ts';
 import { ProgressTracker } from './progress.ts';
 import { EventWriter, eventsFile, progressFile } from './writer.ts';
@@ -162,6 +171,20 @@ export default class TestEventsReporter implements Reporter {
         const usage = (module.meta() as Record<string, unknown>)[META_FILE_DSP] as DspUsage | undefined;
         return usage?.used ? unattributedRecord(ctx, this.#file(module), usage, Date.now()) : undefined;
       });
+      // A hook or a collection error: Vitest marks the tests skipped, so the text is only here.
+      this.#guard(() => {
+        const failing: [string, readonly { message?: string }[]][] = [
+          ['', module.errors()],
+          ...[...module.children.allSuites()].map((suite): [string, readonly { message?: string }[]] => [
+            suite.fullName,
+            suite.errors(),
+          ]),
+        ];
+        for (const [name, errors] of failing) {
+          const text = errorText(errors);
+          if (text) this.#emit((ctx) => suiteErrorRecord(ctx, this.#file(module), name, text, Date.now()));
+        }
+      });
     }
   }
 
@@ -177,6 +200,7 @@ export default class TestEventsReporter implements Reporter {
         start: diagnostic?.startTime ?? Date.now(),
         durationMs: diagnostic?.duration ?? 0,
         state: result.state,
+        errors: result.state === 'failed' ? result.errors : undefined,
         meta: { ...(testCase.module.meta() as object), ...(testCase.meta() as object) },
       });
     });

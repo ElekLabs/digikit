@@ -4,15 +4,18 @@
 //   node tools/nx/gate-history.mjs [--days N] [--top N] [--since EPOCH_MS]
 //   node tools/nx/gate-history.mjs --trace <gate run dir>   (summary and trace.json of one gate run)
 //   node tools/nx/gate-history.mjs --tests [--days N] [--top N] [--runs N]   (per-test records: slowest, flaky, sharc without DSP use)
+//   node tools/nx/gate-history.mjs --selection [--days N] [--top N]   (minutes of device halves by selection rule, with the headline numbers)
 //   node tools/nx/gate-history.mjs --safety-net   (the full-key safety-net runs, newest last; the default report ends with its last run)
 //   node tools/nx/gate-history.mjs --all-lanes [--days N] [--top N]   (every worktree: slowest targets, run clusters, tails)
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { allLanesReport } from './gate-history/lanes.mjs';
 import { readTestFiles, testsReport } from './gate-history/tests.mjs';
+import { selectionReport } from './gate-history/selection.mjs';
 import { localStamp } from './gate-history/time.mjs';
+import { readJsonLines, readProfile, readSlots, taskRows } from './gate-history/trace-rows.mjs';
 import { listWorktrees } from './status/system.mjs';
 import { describeRun, lastFullRun, misclassified, staleness } from './safety-net/record.mjs';
 import { commonDir, mergesBehind, readRecord } from './safety-net/store.mjs';
@@ -62,20 +65,6 @@ export function report(runs, top = 10) {
   return lines.join('\n');
 }
 
-const readJsonLines = (file) =>
-  existsSync(file)
-    ? readFileSync(file, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .flatMap((line) => {
-          try {
-            return [JSON.parse(line)];
-          } catch {
-            return []; // a torn line from a killed task
-          }
-        })
-    : [];
-
 // Retries of device targets after a load symptom (emu-slot.mjs writes retries.jsonl): never hidden in the summary.
 export function retrySummary(dir) {
   const events = readJsonLines(join(dir, 'retries.jsonl'));
@@ -92,22 +81,13 @@ export function retrySummary(dir) {
 // Summary of one gate run from its trace dir (nx-profile.json from Nx, slots-trace.json from emu-slot.mjs).
 // Writes trace.json (Chrome trace format, open in ui.perfetto.dev): Nx task spans plus the slot wait and run spans.
 export function traceSummary(dir, top = 10) {
-  const profileFile = join(dir, 'nx-profile.json');
-  const profile = existsSync(profileFile) ? JSON.parse(readFileSync(profileFile, 'utf8')) : [];
-  const slots = readJsonLines(join(dir, 'slots-trace.json'));
-  const tasks = profile.filter((event) => event.ph === 'X');
-  const waitBy = new Map();
-  for (const event of slots)
-    if (event.name === 'wait') waitBy.set(event.tid, (waitBy.get(event.tid) ?? 0) + event.dur / 1e6);
+  const profile = readProfile(dir);
+  const slots = readSlots(dir);
+  const rows = taskRows(profile, slots);
   const sum = (name) =>
     slots.filter((event) => event.name === name).reduce((total, event) => total + event.dur / 1e6, 0);
-  const rows = tasks.map((event) => {
-    const total = event.dur / 1e6;
-    const wait = Math.min(total, waitBy.get(`${event.args?.target?.project}:${event.args?.target?.target}`) ?? 0);
-    return { id: event.name, total, wait, run: total - wait };
-  });
-  const starts = tasks.map((event) => event.ts);
-  const ends = tasks.map((event) => event.ts + event.dur);
+  const starts = rows.map((row) => row.start);
+  const ends = rows.map((row) => row.end);
   const wall = starts.length ? (Math.max(...ends) - Math.min(...starts)) / 1e6 : 0;
   const minutes = (sec) => (sec / 60).toFixed(1);
   const lines = [
@@ -173,6 +153,15 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const record = readRecord(commonDir());
     const last = lastFullRun(record);
     console.log(safetyNetReport(record, Date.now(), last ? mergesBehind(last.commit) : undefined));
+    process.exit(0);
+  }
+  if (args.includes('--selection')) {
+    console.log(
+      selectionReport(listWorktrees(), since, {
+        top: flag('--top', 10),
+        testRecords: readTestFiles(listWorktrees(), since),
+      }),
+    );
     process.exit(0);
   }
   if (args.includes('--tests')) {
