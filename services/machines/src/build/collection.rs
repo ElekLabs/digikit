@@ -47,7 +47,7 @@ pub struct CParam {
     pub min: i32,
     pub max: i32,
     pub def: i32,
-    pub glyph: u32,
+    pub row: u32,
     pub latched: bool,
     pub click: u32,
     pub click_arg: u32,
@@ -78,7 +78,7 @@ const P0: CParam = CParam {
     min: 0,
     max: 127 * 256,
     def: 0,
-    glyph: 0,
+    row: 0,
     latched: false,
     click: 0,
     click_arg: 0,
@@ -227,9 +227,9 @@ impl Build {
         }
     }
 
-    pub fn param_glyph(&mut self, h: *mut u8, glyph: u32) {
+    pub fn param_row(&mut self, h: *mut u8, row: u32) {
         if let Some(i) = find(&self.params[..self.nparam], h) {
-            self.params[i].glyph = glyph;
+            self.params[i].row = row;
         }
     }
 

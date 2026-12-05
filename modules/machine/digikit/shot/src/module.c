@@ -57,7 +57,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_param *end = dk_machine_page_add_param(knobs, "End", "END", SHOT_D_END);
     dk_param *play = dk_machine_page_add_param(knobs, "Play", "PLAY", SHOT_D_PLAY);
     dk_machine_param_set_range(play, 0, 3);
-    dk_machine_param_set_glyph(play, DK_ROW_PLAY);
+    dk_machine_param_set_row(play, DK_ROW_PLAY);
     dk_param *pitch = dk_machine_page_add_param(knobs, "Pitch", "TUNE", SHOT_D_PITCH);
 
     dk_page *controls = dk_machine_add_page(m, "SHOT", "SHT");

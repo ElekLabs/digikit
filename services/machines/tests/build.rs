@@ -110,7 +110,7 @@ fn analog() -> Box<Build> {
     b.param_latched(decay);
     let play = b.page_add_param(p, c(b"Play\0"), c(b"PLAY\0"), 0);
     b.param_range(play, 0, 3);
-    b.param_glyph(play, 5);
+    b.param_row(play, 5);
     assert_eq!(b.err, 0);
     b
 }
@@ -425,7 +425,7 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
         (rd(&buf, p1 + 20), rd(&buf, p1 + 24), rd(&buf, p1 + 28)),
         (0, 100 * 256, 80 * 256)
     );
-    // PARAM 2 (Play): the play glyph's stock row
+    // PARAM 2 (Play): the play row template's stock row
     assert_eq!(rd(&buf, 16 + 2 * 0x50 + 12), 0xcb);
     // MACHINE: key, clone, position 255; knobs: tune on 0, the params on 1, 2 and 4 (B C E), LEV on 7
     let m = 16 + 3 * 0x50;
@@ -497,7 +497,7 @@ fn a_digitone_machine_with_canvas_pages_lowers_pages_and_native_records() {
     assert_eq!(
         rd(&buf, 16 + 12),
         0xd5,
-        "the Digitone II template of the default glyph"
+        "the Digitone II template of the default row"
     );
     assert_eq!(rd(&buf, 16 + 0x50 + 8 + 8), 25 + 2);
     let page = 16 + 2 * 0x50 + 0x6c;
@@ -600,7 +600,7 @@ fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refus
     assert_eq!(lower_err(&b, &DT2, &k), Err(E_FORMAT));
     assert!(lower_err(&b, &DN2, &k).is_ok());
     let mut b = analog();
-    b.params[0].glyph = 3; // on/off wants 0 to 1, the param has 0 to 127
+    b.params[0].row = 3; // on/off wants 0 to 1, the param has 0 to 127
     assert_eq!(lower_err(&b, &DN2, &keys(&[KEY], (1, 3, 1))), Err(E_FORMAT));
 }
 

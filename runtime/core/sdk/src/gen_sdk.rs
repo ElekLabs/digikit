@@ -743,7 +743,7 @@ pub mod api {
         "dk_machine_page_add_param",
         "dk_fx_page_add_param",
         "dk_machine_param_set_range",
-        "dk_machine_param_set_glyph",
+        "dk_machine_param_set_row",
         "dk_machine_param_set_latched",
         "dk_machine_param_on_click",
         "dk_machine_page_set_canvas",
@@ -899,7 +899,7 @@ pub mod api {
         ("machines", "dk_machine_page_add_param"),
         ("fx", "dk_fx_page_add_param"),
         ("machines", "dk_machine_param_set_range"),
-        ("machines", "dk_machine_param_set_glyph"),
+        ("machines", "dk_machine_param_set_row"),
         ("machines", "dk_machine_param_set_latched"),
         ("machines", "dk_machine_param_on_click"),
         ("machines", "dk_machine_page_set_canvas"),
@@ -1126,8 +1126,8 @@ pub mod api {
     /// `dk_machine_param_set_range`: Set the range of a machine parameter (default 0 to 127).
     pub type DkMachineParamSetRangeFn = unsafe extern "C" fn(prm: *mut u8, min: u32, max: u32);
 
-    /// `dk_machine_param_set_glyph`: Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module.
-    pub type DkMachineParamSetGlyphFn = unsafe extern "C" fn(prm: *mut u8, glyph: u32);
+    /// `dk_machine_param_set_row`: Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module.
+    pub type DkMachineParamSetRowFn = unsafe extern "C" fn(prm: *mut u8, row: u32);
 
     /// `dk_machine_param_set_latched`: Latch the parameter at note_on (machines 0.8.2).
     pub type DkMachineParamSetLatchedFn = unsafe extern "C" fn(prm: *mut u8);

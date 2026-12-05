@@ -211,7 +211,7 @@ fns = [
 ]
 
 # Page constants. `patchkit gen` writes `consts` to the public sdk/include/dk/gen/page_consts.h: the row templates (DK_ROW_*), the display of an effect
-# parameter and the routes of an effect, which builders pass to dk_machine_param_set_glyph, dk_fx_page_add_param and dk_fx_set_routes. `knobs` is
+# parameter and the routes of an effect, which builders pass to dk_machine_param_set_row, dk_fx_page_add_param and dk_fx_set_routes. `knobs` is
 # DK_PAGE_KNOBS, the encoders on a page: the array length of the register records (`patchkit::register::KNOBS`) and a runtime limit.
 [page]
 knobs = 8
@@ -799,7 +799,7 @@ name = "dk_machine_param_get"
 service = "machines"
 provided = true
 wrapper = "fw"
-since = "0.8.2"
+since = "0.9.0"
 context = "ui"
 sig = "i32 (u32 track, u32 word)"
 doc = "Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>."
@@ -809,7 +809,7 @@ name = "dk_machine_param_set"
 service = "machines"
 provided = true
 wrapper = "fw"
-since = "0.8.2"
+since = "0.9.0"
 context = "ui"
 sig = "i32 (u32 track, u32 word, i32 raw)"
 doc = "Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD."
@@ -819,7 +819,7 @@ name = "dk_machine_add"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.8.2"
+since = "0.9.0"
 context = "init"
 sig = "dk_machine *(dk_module_ctx *ctx, u32 index, const char *name, const char *short_name)"
 doc = "Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns."
@@ -887,7 +887,7 @@ name = "dk_machine_add_page"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.8.2"
+since = "0.9.0"
 context = "init"
 sig = "dk_page *(dk_machine *m, const char *name, const char *short_name)"
 doc = "Add a page to the machine, after the pages already added: `name` is its title, `short_name` its tab label on a device that keeps knobs in page rows. Returns the page handle (a placeholder on an error)."
@@ -907,7 +907,7 @@ name = "dk_machine_page_add_param"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.8.2"
+since = "0.9.0"
 context = "init"
 sig = "dk_param *(dk_page *p, const char *name, const char *short_name, u32 def)"
 doc = "Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a placeholder on an error)."
@@ -927,19 +927,19 @@ name = "dk_machine_param_set_range"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.8.2"
+since = "0.9.0"
 context = "init"
 sig = "void (dk_param *prm, u32 min, u32 max)"
 doc = "Set the range of a machine parameter (default 0 to 127)."
 
 [[import]]
-name = "dk_machine_param_set_glyph"
+name = "dk_machine_param_set_row"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.8.2"
+since = "0.9.0"
 context = "init"
-sig = "void (dk_param *prm, u32 glyph)"
+sig = "void (dk_param *prm, u32 row)"
 doc = "Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module."
 
 [[import]]
@@ -947,7 +947,7 @@ name = "dk_machine_param_set_latched"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.8.2"
+since = "0.9.0"
 context = "init"
 sig = "void (dk_param *prm)"
 doc = "Latch the parameter at note_on (machines 0.8.2)."
@@ -957,7 +957,7 @@ name = "dk_machine_param_on_click"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.8.2"
+since = "0.9.0"
 context = "init"
 sig = "void (dk_param *prm, param_click_fn fn, void *arg)"
 doc = "Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page."
@@ -967,7 +967,7 @@ name = "dk_machine_page_set_canvas"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.8.2"
+since = "0.9.0"
 context = "init"
 sig = "void (dk_page *p, u32 flags, page_draw_fn draw, page_event_fn event, void *arg)"
 doc = "Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`."
@@ -977,7 +977,7 @@ name = "dk_machine_page_bind"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.8.2"
+since = "0.9.0"
 context = "init"
 sig = "void (dk_page *p, dk_param *prm, u32 slot)"
 doc = "On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7)."
@@ -987,7 +987,7 @@ name = "dk_machine_page_bind_local"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.8.2"
+since = "0.9.0"
 context = "init"
 sig = "void (dk_page *p, u32 local, u32 slot)"
 doc = "On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback."
