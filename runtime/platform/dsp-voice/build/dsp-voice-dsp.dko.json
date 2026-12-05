@@ -225,6 +225,13 @@
    "align": 4,
    "hex": "00000000",
    "kind": "data",
+   "name": "pkdata__dv_active",
+   "size": 4
+  },
+  {
+   "align": 4,
+   "hex": "00000000",
+   "kind": "data",
    "name": "pkdata__dv_sv3",
    "size": 4
   },
@@ -320,7 +327,7 @@
    "size": 64
   }
  ],
- "source_sha256": "7b8ca1f63ff99f4c030d25b472657e92d5c376c2e668f1ac5101a39ac3e409fa",
+ "source_sha256": "63bb2b099d8bd6ee2b757b500aae0b912aba9795006d20ff87afa347836f5b90",
  "symbols": [
   {
    "global": true,
@@ -362,6 +369,12 @@
    "global": true,
    "name": "_dv_unpack",
    "section": "seg_pmco",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_dv_active",
+   "section": "pkdata__dv_active",
    "value": 0
   },
   {
