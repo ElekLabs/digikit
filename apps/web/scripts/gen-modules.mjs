@@ -187,7 +187,7 @@ function sourceFiles(dir) {
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 
 /** Source-authored system package and matching runtime version (the desktop host's four-byte prefix). */
-export function shipSystemPackage(out, root = repoRoot) {
+function shipSystemPackage(out, root = repoRoot) {
   const version = parse(readFileSync(join(root, 'sdk/sdk.toml'), 'utf8')).runtime.version;
   if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version))
     throw new Error('sdk/sdk.toml: runtime version must be major.minor.patch');
