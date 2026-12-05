@@ -2015,6 +2015,25 @@ pub fn f_isfinite(x: f64) -> bool {
 pub fn f_copysign(x: f64, y: f64) -> f64 {
     x.copysign(y)
 }
+/// True when an operand or result of a double op is a nonzero value below the
+/// smallest normal: under FPCR.FZ the host may then differ from the exact op.
+/// A zero is exact and not tiny. Every f32 reaches these helpers widened, so
+/// only the 64-bit ops take it. Always false without FZ (`fz::active`).
+#[inline(always)]
+fn fz_tiny(x: f64) -> bool {
+    // Integer compares: under FZ a float compare reads a denormal as zero.
+    let m = x.to_bits() & !(1 << 63);
+    fz::active() && m != 0 && m < f64::MIN_POSITIVE.to_bits()
+}
+
+/// The op again with FZ clear (cold: a denormal double operand or result).
+#[cold]
+#[inline(never)]
+fn exact_f64<T>(f: impl FnOnce() -> T) -> T {
+    let _g = fz::Suspend::enter();
+    f()
+}
+
 /// Python float arithmetic as this host (aarch64) does it: with a NaN
 /// operand the result is that NaN, the first one when both are (FPCR.DN
 /// off; the core's doubles are always quiet NaNs, since every f32 reaches
@@ -2023,17 +2042,39 @@ pub fn f_copysign(x: f64, y: f64) -> f64 {
 #[inline(always)]
 pub fn fadd(a: f64, b: f64) -> f64 {
     let r = a + b;
-    if r.is_nan() { nan_order(a, b, r) } else { r }
+    if r.is_nan() {
+        nan_order(a, b, r)
+    } else if fz_tiny(a) | fz_tiny(b) | fz_tiny(r) | (fz::active() && r == 0.0 && a != -b) {
+        exact_f64(|| a + b)
+    } else {
+        r
+    }
 }
 #[inline(always)]
 pub fn fsub(a: f64, b: f64) -> f64 {
     let r = a - b;
-    if r.is_nan() { nan_order(a, b, r) } else { r }
+    if r.is_nan() {
+        nan_order(a, b, r)
+    } else if fz_tiny(a) | fz_tiny(b) | fz_tiny(r) | (fz::active() && r == 0.0 && a != b) {
+        exact_f64(|| a - b)
+    } else {
+        r
+    }
 }
 #[inline(always)]
 pub fn fmul(a: f64, b: f64) -> f64 {
     let r = a * b;
-    if r.is_nan() { nan_order(a, b, r) } else { r }
+    if r.is_nan() {
+        nan_order(a, b, r)
+    } else if fz_tiny(a)
+        | fz_tiny(b)
+        | fz_tiny(r)
+        | (fz::active() && r == 0.0 && a != 0.0 && b != 0.0)
+    {
+        exact_f64(|| a * b)
+    } else {
+        r
+    }
 }
 /// A NaN result: the first NaN operand, else the one the operation made
 /// (inf - inf and the like).
@@ -2052,6 +2093,17 @@ fn nan_order(a: f64, b: f64, r: f64) -> f64 {
 /// Python `/` on floats: ZeroDivisionError on a zero divisor (a trap).
 #[inline(always)]
 pub fn fdiv(a: f64, b: f64) -> R<f64> {
+    if fz_tiny(a) | fz_tiny(b) {
+        return exact_f64(|| fdiv_exact(a, b));
+    }
+    let r = fdiv_exact(a, b)?;
+    if fz_tiny(r) | (fz::active() && r == 0.0 && a != 0.0) {
+        return exact_f64(|| fdiv_exact(a, b));
+    }
+    Ok(r)
+}
+#[inline(always)]
+fn fdiv_exact(a: f64, b: f64) -> R<f64> {
     if b == 0.0 {
         return Err(TRAP_ARITH);
     }
@@ -2061,6 +2113,9 @@ pub fn fdiv(a: f64, b: f64) -> R<f64> {
 /// math.sqrt; Python raises on a negative input, the callers never pass one.
 #[inline(always)]
 pub fn f_sqrt(x: f64) -> f64 {
+    if fz_tiny(x) {
+        return exact_f64(|| x.sqrt());
+    }
     x.sqrt()
 }
 
