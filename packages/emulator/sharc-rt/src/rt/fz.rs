@@ -153,3 +153,6 @@ pub fn mul_bits(r: f32, a: u32, b: u32) -> Option<u32> {
 
 #[cfg(all(test, target_arch = "aarch64"))]
 mod probe;
+
+#[cfg(all(test, target_arch = "aarch64"))]
+mod doubles;
