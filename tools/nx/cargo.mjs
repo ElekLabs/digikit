@@ -37,6 +37,9 @@ const CLI = {
     bin: 'patchkit',
     dir: 'patchkit',
     key: 'node tools/nx/patchkit-key.mjs', // dist/bytes/patchkit-test-<device>.key, the key of live device tests
+    // Cached: the inputs are everything the build reads (the crate, its path dependencies, COMPILE_SOURCE and the toolchain), and a hit
+    // restores the binary and the key files. Without it every gate run in every worktree rebuilt the binary.
+    cache: true,
     // The test-source rule is compiled into patchkit (include_str!) and read by the key script.
     inputs: [
       BUILD_SOURCES,
@@ -44,6 +47,10 @@ const CLI = {
       '{workspaceRoot}/config/test-source-patterns.json',
       '{workspaceRoot}/tools/nx/test-source.mjs',
       '{workspaceRoot}/sdk/proto/**/*', // wasm.rs: `include_str!` of dk/options.proto
+      // coldfire's build.rs `include!`s the kernels.rs of CF_NATIVE_DIR (untracked, firmware-derived): the variable and the file's bytes
+      '{workspaceRoot}/tools/nx/firmware-hash.mjs',
+      { env: 'CF_NATIVE_DIR' },
+      { runtime: 'node tools/nx/firmware-hash.mjs --cf-native' },
       ...NOT_COMPILED,
     ],
   },
@@ -69,9 +76,9 @@ const builtInputs = (workspaceRoot, crateRoot, inputs) => [
   ),
   NO_NPM,
 ];
-const cliTarget = ({ build, bin, dir, key, inputs }) => ({
+const cliTarget = ({ build, bin, dir, key, inputs, cache = false }) => ({
   executor: 'nx:run-commands',
-  cache: false,
+  cache,
   ...(inputs && { inputs }),
   parallelism: true, // cargo locks dist/cargo itself and the install step is cp+mv, so it may run beside other tasks
   outputs: [`{workspaceRoot}/dist/${dir}/${bin}`, ...(key ? ['{workspaceRoot}/dist/bytes/patchkit-test-*.key'] : [])],
@@ -111,7 +118,7 @@ const CRATE_TARGETS = {
   patchkit: {
     'device-bytes': {
       executor: 'nx:run-commands',
-      cache: false, // runs every time (under a second): the file it writes is part of the cache key of the device tasks
+      cache: true, // a hit restores the file the device tasks hash; the committed objects arrive as outputs of build-objects
       parallelism: true,
       description:
         'Writes dist/bytes/core-objects.sha256: the hash of each committed core object without its source hash.',
@@ -120,7 +127,10 @@ const CRATE_TARGETS = {
         '{workspaceRoot}/tools/nx/tracked-objects.mjs',
         '{workspaceRoot}/tools/nx/module-manifests.mjs',
         '{workspaceRoot}/tools/nx/object-hash.mjs',
+        '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
+        '{workspaceRoot}/tests/fixtures/modules/**/module.toml',
         { dependentTasksOutputFiles: '**/*', transitive: true },
+        { externalDependencies: ['smol-toml'] },
       ],
       dependsOn: [{ target: 'build-objects', projects: ['tag:core-objects'] }],
       outputs: ['{workspaceRoot}/dist/bytes/core-objects.sha256'],
@@ -143,7 +153,7 @@ const CRATE_TARGETS = {
     },
     'device-images': {
       executor: 'nx:run-commands',
-      cache: false, // a few seconds: the file it writes is part of the merge key of the device tasks
+      cache: true, // a hit restores the hash files and dist/bytes/images; the key holds the firmware bytes and everything patchkit apply reads
       parallelism: true,
       description:
         'Writes dist/bytes/images.sha256 and dist/bytes/images-<device>.sha256: the hash of the image `patchkit apply` makes from each acceptance firmware with each patch set, in one file for all devices and one per device.',
@@ -151,8 +161,20 @@ const CRATE_TARGETS = {
         '{workspaceRoot}/tools/nx/device-images.mjs',
         '{workspaceRoot}/tools/nx/image-jobs.mjs',
         '{workspaceRoot}/tools/nx/device-inputs.mjs',
+        '{workspaceRoot}/tools/nx/device-files.mjs',
+        '{workspaceRoot}/tools/nx/module-manifests.mjs',
         '{workspaceRoot}/tests/regression/runtime/image-roots.json',
+        // patchkit apply reads these at run time (the binary embeds only some of them): the device files, the ports and the manifests.
+        '{workspaceRoot}/devices/**/*',
+        '{workspaceRoot}/ports/*.toml',
+        '{workspaceRoot}/ports/fw/**/*',
+        '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
+        '{workspaceRoot}/tests/fixtures/modules/**/module.toml',
+        // the stock images are untracked: hash their bytes and the environment overrides (a module root override refuses reuse)
+        // the files the loader opens besides module.toml (payloads, registry index tables): derived from the manifests
+        { runtime: 'node tools/nx/firmware-hash.mjs --syx --overrides --module-files' },
         { dependentTasksOutputFiles: '**/*', transitive: true },
+        { externalDependencies: ['smol-toml'] },
       ],
       dependsOn: ['cli', { target: 'build-objects', projects: ['tag:acceptance-image'] }],
       outputs: [
@@ -553,6 +575,18 @@ const rustInputs = (workspaceRoot, upstream = true) => {
   return inputs;
 };
 
+// What a cargo build or test reads besides the sources: the compiler, the release profile and the flag variables.
+const rustEnvInputs = (rust) => [
+  { runtime: `rustup run ${rust} rustc -vV` },
+  { runtime: 'node tools/nx/cargo-profile-env.mjs' },
+  '{workspaceRoot}/tools/nx/cargo-profile-env.mjs',
+  { env: 'RUSTFLAGS' },
+  { env: 'CARGO_ENCODED_RUSTFLAGS' },
+  { env: 'CARGO_BUILD_TARGET' },
+  { env: 'RUSTC_WRAPPER' },
+  { env: 'RUSTC_WORKSPACE_WRAPPER' },
+];
+
 export const createNodesV2 = [
   'Cargo.toml',
   (files, _opts, ctx) =>
@@ -566,14 +600,7 @@ export const createNodesV2 = [
         '{workspaceRoot}/Cargo.lock',
         NO_NPM,
         ...(existsSync(join(ctx.workspaceRoot, 'rust-toolchain.toml')) ? ['{workspaceRoot}/rust-toolchain.toml'] : []),
-        { runtime: `rustup run ${rust} rustc -vV` },
-        { runtime: 'node tools/nx/cargo-profile-env.mjs' },
-        '{workspaceRoot}/tools/nx/cargo-profile-env.mjs',
-        { env: 'RUSTFLAGS' },
-        { env: 'CARGO_ENCODED_RUSTFLAGS' },
-        { env: 'CARGO_BUILD_TARGET' },
-        { env: 'RUSTC_WRAPPER' },
-        { env: 'RUSTC_WORKSPACE_WRAPPER' },
+        ...rustEnvInputs(rust),
         { env: 'RUST_TEST_THREADS' },
       ];
       const cachedTests = (name, command, extra = [], env) => ({
@@ -656,7 +683,25 @@ export const createNodesV2 = [
             ...(name in LIB_TESTS && { 'rust-tests-integration': rustTestsIntegration(name) }),
             ...(name in ARTIFACT_TESTS && { 'rust-tests-integration': artifactTests(name) }),
             ...(CLI[name] && {
-              cli: cliTarget({ ...CLI[name], inputs: builtInputs(ctx.workspaceRoot, root, CLI[name].inputs) }),
+              cli: cliTarget({
+                ...CLI[name],
+                inputs: [
+                  ...builtInputs(ctx.workspaceRoot, root, CLI[name].inputs),
+                  // A cached CLI hashes the files outside its crates that the build embeds and the toolchain it runs with.
+                  ...(CLI[name].cache
+                    ? [
+                        ...(COMPILE_SOURCE[name] ?? []),
+                        '{workspaceRoot}/Cargo.toml',
+                        '{workspaceRoot}/Cargo.lock',
+                        '{workspaceRoot}/.cargo/**/*',
+                        '{workspaceRoot}/rust-toolchain*',
+                        ...rustEnvInputs(read(ctx.workspaceRoot, 'mise.toml').tools.rust),
+                        { env: 'CARGO_BUILD_RUSTFLAGS' },
+                        { env: 'CARGO_HOME' },
+                      ]
+                    : []),
+                ],
+              }),
             }),
             ...CRATE_TARGETS[name],
             ...GATE[name],

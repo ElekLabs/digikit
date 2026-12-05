@@ -11,15 +11,33 @@ export const packDevices = (m) => {
   if (!m.ports?.length) return ['dt2', 'dn2'];
   return [...new Set(m.ports.map((p) => p.split('-')[0]))];
 };
+// Every tracked module.toml (templates excluded) with its directory.
+const moduleFiles = (root) =>
+  execFileSync('git', ['ls-files', '**/module.toml'], { cwd: root, encoding: 'utf8' })
+    .split('\n')
+    .filter((f) => f && !f.startsWith('sdk/templates/'))
+    .map((file) => ({ file, root: dirname(file) }));
 // The `[module]` table of every tracked module.toml by id, with its directory (templates excluded).
-export const moduleManifests = (root) => {
-  const found = new Map();
-  for (const f of execFileSync('git', ['ls-files', '**/module.toml'], { cwd: root, encoding: 'utf8' }).split('\n')) {
-    if (!f || f.startsWith('sdk/templates/')) continue;
-    const manifest = read(root, f).module;
-    found.set(manifest.id, { root: dirname(f), manifest });
+export const moduleManifests = (root) =>
+  new Map(
+    moduleFiles(root).map(({ file, root: dir }) => {
+      const manifest = read(root, file).module;
+      return [manifest.id, { root: dir, manifest }];
+    }),
+  );
+// The files that `Library::read_paths` (packages/patchkit/src/module.rs) opens besides module.toml and the committed objects, as repository paths: the
+// payload bodies (`[[object]]` with `payload`), the `index_table` of each `[[registry]]` and the `[system_package]` object. Derived from the manifests,
+// so a new module or one more such field needs no hand edit here.
+export const loaderFiles = (root) => {
+  const files = new Set();
+  for (const { root: dir, file } of moduleFiles(root)) {
+    const m = read(root, file);
+    const add = (path) => path && files.add(join(dir, path));
+    for (const o of m.object ?? []) if (o.payload) add(o.path);
+    for (const r of m.registry ?? []) add(r.index_table);
+    add(m.system_package?.path);
   }
-  return found;
+  return [...files].sort();
 };
 // Whether module `id` has a pack for `dev` (packs follow the module's ports).
 export const packsFor = (manifests, id, dev) =>

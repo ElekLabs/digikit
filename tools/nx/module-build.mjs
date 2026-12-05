@@ -59,6 +59,13 @@ export const scopedManifestInputs = (inputs, manifests) => [
 // Build inputs follow manifest/source ownership, never the module's acceptance relationships.
 // `devices` (the shorts a pack is built for) narrows the device profiles to theirs: a pack reads no other device's data.
 export const packInputs = (workspaceRoot, byId, manifests, own, devices) => [
+  // patchkit pack loads the port declarations (Registry::from_dir) and checks the hook sites against them; PATCHKIT_MODULES adds module roots
+  // (an override refuses reuse: firmware-hash.mjs --overrides, as the device-images target).
+  '{workspaceRoot}/ports/*.toml',
+  '{workspaceRoot}/ports/fw/**/*',
+  '{workspaceRoot}/tools/nx/firmware-hash.mjs',
+  '{workspaceRoot}/tools/nx/device-inputs.mjs',
+  { runtime: 'node tools/nx/firmware-hash.mjs --overrides' },
   ...scopedManifestInputs(
     BUILD_INPUTS.filter((input) => input !== `^${BUILD_SOURCES}` && input !== SDK_INCLUDE_GLOB).flatMap((input) =>
       input === DEVICE_PROFILES ? profileFilesOf(devices, workspaceRoot).map((g) => `{workspaceRoot}/${g}`) : [input],
@@ -115,7 +122,7 @@ export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false) 
   const manifests = manifestClosure(byId, [m.id]);
   return {
     executor: 'nx:run-commands',
-    cache: false,
+    cache: true, // inputs: the manifest closure's sources, the SDK, the device files, the toolchain and the patchkit binary (by content)
     inputs: [
       ...packInputs(workspaceRoot, byId, manifests, m.id, devices),
       ...serviceManifests(byId).map((file) => `{workspaceRoot}/${file}`),
@@ -234,7 +241,7 @@ export const packAliasesTarget = (workspaceRoot, byId, recs) => {
   if (!aliasCmds.length) return undefined;
   return {
     executor: 'nx:run-commands',
-    cache: false,
+    cache: true,
     inputs: packInputs(workspaceRoot, byId, manifestClosure(byId, [...aliasSources]), undefined, [...aliasDeviceSet]),
     dependsOn: ['patchkit:cli', ...[...aliasSources].map((s) => `${s}:pack`)],
     outputs: aliasOutputs,
