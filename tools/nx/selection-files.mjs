@@ -33,8 +33,13 @@ export const confinedToSelection = (changed) =>
  */
 export const applyConfinement = (selection, named, changed) => {
   const confined = confinedToSelection(changed);
-  const seen = new Set();
   const key = (t) => `${t.project}:${t.file}`;
-  const tests = [...(confined ? [] : selection.tests), ...named].filter((t) => !seen.has(key(t)) && seen.add(key(t)));
-  return { ...selection, tests, deviceFiles: confined ? [] : selection.deviceFiles };
+  // a test chosen by several rules keeps its first record and gains the reasons of the others
+  const byKey = new Map();
+  for (const t of [...(confined ? [] : selection.tests), ...named]) {
+    const k = key(t);
+    byKey.set(k, byKey.has(k) ? { ...byKey.get(k), why: [...(byKey.get(k).why ?? []), ...(t.why ?? [])] } : t);
+  }
+  const tests = [...byKey.values()];
+  return { ...selection, tests, deviceFiles: confined ? [] : selection.deviceFiles, confined };
 };

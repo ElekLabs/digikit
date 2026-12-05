@@ -4,6 +4,8 @@ import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+// A record of one test; the other types are per-file records (DSP use outside a test, hook failures).
+const isTest = (r) => r.type !== 'unattributed' && r.type !== 'suite-error';
 const keyOf = (r) => `${r.file}\0${r.name}`;
 const group = (records, keyFn) => {
   const by = new Map();
@@ -11,7 +13,8 @@ const group = (records, keyFn) => {
   return by;
 };
 
-// Test records (type 'test') and per-file records of DSP use outside any test (type 'unattributed') of JSON-lines
+// Test records (type 'test'), per-file records of DSP use outside any test (type 'unattributed') and hook or collection failures (type
+// 'suite-error') of JSON-lines
 // `texts`; torn lines and other record types are dropped.
 export const parseTestRecords = (texts) =>
   texts.flatMap((text) =>
@@ -19,7 +22,12 @@ export const parseTestRecords = (texts) =>
       if (!line.startsWith('{')) return [];
       try {
         const r = JSON.parse(line);
-        return r.type === 'test' || r.type === 'unattributed' || (r.type === undefined && r.name) ? [r] : [];
+        return r.type === 'test' ||
+          r.type === 'unattributed' ||
+          r.type === 'suite-error' ||
+          (r.type === undefined && r.name)
+          ? [r]
+          : [];
       } catch {
         return [];
       }
@@ -31,7 +39,7 @@ export const parseTestRecords = (texts) =>
 export const slowestTests = (records, top = 10) =>
   [
     ...group(
-      records.filter((r) => (r.type !== 'unattributed' && r.state === 'passed') || r.state === 'failed'),
+      records.filter((r) => (isTest(r) && r.state === 'passed') || r.state === 'failed'),
       keyOf,
     ).values(),
   ]
@@ -50,9 +58,7 @@ export const slowestTests = (records, top = 10) =>
 export const flakyTests = (records) =>
   [
     ...group(
-      records.filter(
-        (r) => r.type !== 'unattributed' && r.commit && r.tree && (r.state === 'passed' || r.state === 'failed'),
-      ),
+      records.filter((r) => isTest(r) && r.commit && r.tree && (r.state === 'passed' || r.state === 'failed')),
       (r) => `${keyOf(r)}\0${r.commit}\0${r.tree}`,
     ).values(),
   ]
@@ -75,7 +81,7 @@ const recentRuns = (rs, lastRuns) =>
   [
     ...new Set(
       rs
-        .filter((r) => r.type !== 'unattributed')
+        .filter((r) => isTest(r))
         .toSorted((a, b) => a.start - b.start)
         .map((r) => r.run),
     ),
@@ -84,7 +90,7 @@ const recentRuns = (rs, lastRuns) =>
 export const unusedDsp = (records, lastRuns = 3) => {
   const out = [];
   for (const [file, all] of group(records, (r) => r.file)) {
-    const rs = all.filter((r) => r.type !== 'unattributed');
+    const rs = all.filter((r) => isTest(r));
     if (!rs.some((r) => r.dspMode === 'sharc')) continue;
     const runs = recentRuns(all, lastRuns);
     if (runs.length < lastRuns) continue;
@@ -100,7 +106,7 @@ export const unusedDsp = (records, lastRuns = 3) => {
 export const hookDspFiles = (records, lastRuns = 3) => {
   const out = [];
   for (const [file, all] of group(records, (r) => r.file)) {
-    const rs = all.filter((r) => r.type !== 'unattributed');
+    const rs = all.filter((r) => isTest(r));
     if (!rs.some((r) => r.dspMode === 'sharc')) continue;
     const runs = recentRuns(all, lastRuns);
     const hook = all.filter((r) => r.type === 'unattributed' && r.dsp?.used && runs.includes(r.run));
@@ -115,9 +121,7 @@ export const hookDspFiles = (records, lastRuns = 3) => {
 };
 
 export const testsReport = (records, { top = 10, lastRuns = 3 } = {}) => {
-  const lines = [
-    `slowest tests by median over runs (${records.filter((r) => r.type !== 'unattributed').length} records)`,
-  ];
+  const lines = [`slowest tests by median over runs (${records.filter((r) => isTest(r)).length} records)`];
   for (const t of slowestTests(records, top))
     lines.push(`  ${(t.medianMs / 1000).toFixed(1).padStart(8)} s  x${t.runs}  ${t.file}  ${t.name}`);
   const flaky = flakyTests(records);

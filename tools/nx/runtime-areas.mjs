@@ -69,9 +69,10 @@ export const areaSelection = (projects, changed, areas = loadAreas()) => {
   const byKey = new Map();
   const add = (rec, file, via) => {
     const key = `${rec.project}:${rec.file}`;
-    const t = byKey.get(key) ?? { ...rec, named: [], changed: [] };
+    const t = byKey.get(key) ?? { ...rec, named: [], changed: [], why: [] };
     t.named = [...new Set([...t.named, via])];
     t.changed = [...new Set([...t.changed, file])];
+    t.why.push({ rule: 'area', file, detail: via.replace(/^area /, '') });
     byKey.set(key, t);
   };
   const governed = new Set();
@@ -110,7 +111,11 @@ export const portAreaSelection = (projects, mapped, areas = loadAreas()) => {
   const out = areaSelection(projects, [...new Set(stand.map((s) => s.stand))], areas);
   const from = (f) => stand.filter((s) => s.stand === f).map((s) => s.file);
   return {
-    tests: out.tests.map((t) => ({ ...t, changed: [...new Set(t.changed.flatMap(from))] })),
+    tests: out.tests.map((t) => ({
+      ...t,
+      changed: [...new Set(t.changed.flatMap(from))],
+      why: t.why.flatMap((w) => from(w.file).map((file) => ({ rule: 'ports', file, detail: w.detail }))),
+    })),
     notes: stand.length
       ? [...new Set(stand.map((s) => `${s.file} -> declaring area of ${s.stand.split('/').slice(0, 3).join('/')}`))]
       : [],

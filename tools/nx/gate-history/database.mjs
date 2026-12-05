@@ -3,7 +3,11 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export function readRunsFrom(dir, sinceMs = 0) {
+export const EXECUTED = ['success', 'failure'];
+export const CACHE_HITS = ['local-cache', 'local-cache-kept-existing', 'remote-cache'];
+
+/** The task runs of one workspace since `sinceMs`; `statuses` picks the Nx statuses (the executed ones by default, CACHE_HITS for replays). */
+export function readRunsFrom(dir, sinceMs = 0, statuses = EXECUTED) {
   if (!existsSync(dir)) return [];
   const version = (name) => Number(/-v(\d+)\.db$/.exec(name)?.[1] ?? -1);
   const file = readdirSync(dir)
@@ -16,7 +20,7 @@ export function readRunsFrom(dir, sinceMs = 0) {
       .prepare(
         `SELECT d.project, d.target, d.configuration, h.hash, h.status, h.code, h.start, h."end" - h.start AS ms
          FROM task_history h JOIN task_details d ON d.hash = h.hash
-         WHERE h.status IN ('success', 'failure') AND h.start >= ? ORDER BY h.start`,
+         WHERE h.status IN (${statuses.map((x) => `'${x}'`).join(', ')}) AND h.start >= ? ORDER BY h.start`,
       )
       .all(sinceMs)
       .map((row) => ({
