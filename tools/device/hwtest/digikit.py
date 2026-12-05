@@ -72,6 +72,39 @@ class Digikit:
             p.tap("DOWN", after_ms=60)
         raise PanelError(f"DIGIKIT row {name} not found")
 
+    def tour(self) -> None:
+        """Open every DIGIKIT settings page, the PARA pop-up and the ANALOG VOICES value list, change nothing, and keep a PNG of each in the run
+        folder (screen-*.png). A pop-up that overflows the stock window faults the device (core/ui MAX_CHOICE), which stops the run here."""
+        p = self.p
+        self.open()
+        for name in ("voices", "para", "analog"):
+            self.goto(name)
+            p.tap("YES", after_ms=600)
+            p.mark(name, "title")
+            p.snap(f"screen-{name}")
+            if name == "para":
+                p.tap(
+                    "YES", after_ms=500
+                )  # the pop-up of the highlighted track; NO leaves it unchanged
+                p.mark("para.choice", "dialog")
+                p.snap("screen-para-popup")
+                p.tap("NO", after_ms=400)
+            p.tap("NO", after_ms=400)
+        self.goto("analog")
+        p.tap("DOWN", after_ms=150)  # ANALOG VOICES, the row after ANALOG
+        p.tap("YES", after_ms=600)
+        p.snap("screen-analog-voices")
+        p.tap(
+            "YES", after_ms=600
+        )  # the value list of the highlighted track; only YES on a value changes it
+        p.snap("screen-analog-voices-list")
+        p.taps("DOWN", 9, after_ms=60)
+        p.wait(150)
+        p.snap("screen-analog-voices-list-end")
+        p.tap("NO", after_ms=400)
+        p.tap("NO", after_ms=400)
+        self.close()
+
     def _submenu(self, name: str, row: int) -> None:
         """Open VOICES, PARA or ANALOG and highlight ROW (0 the first)."""
         self.goto(name)

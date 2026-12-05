@@ -42,6 +42,11 @@ pub extern "C" fn dk_ui_confirm(
     })
 }
 
+/// The most items `dk_ui_choice` takes under a one-line title: 8 rows or more fault the stock pop-up (MAX_CHOICE_ROWS of `src/ui.c`).
+pub const CHOICE_MAX: c_int = 7;
+/// The most items the stock pop-up shows whole under a one-line title (64 px: 9 + 13 per row); more run off the screen.
+pub const CHOICE_WHOLE: c_int = 3;
+
 /// An item keeps a tab as it is: the real service turns "NAME\tREST" into pixel padding (`choice_item` of ui.c, `<dk/platform/ui_text.h>`), which the fake does not model.
 ///
 /// # Safety
@@ -56,7 +61,8 @@ pub unsafe extern "C" fn dk_ui_choice(
     ctx: Ctx,
 ) -> c_int {
     with(|s| {
-        if !s.has(CAP_CHOICE) || s.dialog.is_some() || n <= 0 || items.is_null() {
+        // core/ui refuses a choice that would overrun the stock pop-up's row table (MAX_CHOICE_ROWS of ui.c)
+        if !s.has(CAP_CHOICE) || s.dialog.is_some() || n <= 0 || n > CHOICE_MAX || items.is_null() {
             return -1;
         }
         let items = (0..n as usize)

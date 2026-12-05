@@ -692,7 +692,8 @@ int32_t DK_VOICES[16];
 static uint32_t
     g_voices_ctl; /* voice_pool_info word 0: the module's switch, ctl(track, count); 0 without the module */
 static int g_voices_read;
-static dk_ui_menu *g_voices, *g_para, *g_analog, *g_vcm;
+static dk_ui_menu *g_voices, *g_para, *g_analog, *g_vcm, *g_vcm_list;
+static uint32_t g_vcm_track; /* the track g_vcm_list shows */
 /* ANALOG of the 16 tracks (0..127) and of ALL, the virtual voices of each track (4, 5, 6, 8 | 0x80 BACKTRACK, or 0x46 RANDOM; core/voice-pool). Read by the proofs. */
 int32_t DK_ANALOG[17];
 int32_t DK_VCM[16];
@@ -805,11 +806,71 @@ static void vcm_done(void *ctx, int32_t index)
         dk_ui_menu_refresh(g_vcm);
 }
 
+/* The check marks of the value list: the track's value only (row 0 is the track, no mark). */
+static void vcm_marks(dk_ui_menu *m)
+{
+    dk_ui_menu_check(m, 0, 0);
+    for (int32_t i = 0; i < VCM_N; i++)
+        dk_ui_menu_check(m, i + 1, g_vcm_codes[i] == (uint8_t)DK_VCM[g_vcm_track]);
+}
+
+/* The values of one track as a list (the stock pop-up holds 3; nine run off the screen and fault it, see MAX_CHOICE of core/ui): TRACK n, then
+   the nine values, the track's value checked; YES on a value takes it. */
+static void fill_vcm_list(dk_ui_menu *m, void *ctx)
+{
+    (void)ctx;
+    static char head[12];
+    txt x;
+    t_init(&x);
+    t_s(&x, "TRACK ");
+    t_num(&x, g_vcm_track + 1);
+    uint32_t j = 0;
+    for (; j + 1 < sizeof head && x.b[j]; j++)
+        head[j] = x.b[j];
+    head[j] = 0;
+    dk_ui_menu_add_text(m, head);
+    for (int32_t i = 0; i < VCM_N; i++)
+        dk_ui_menu_add_text(m, g_vcm_names[i]);
+    vcm_marks(m);
+}
+
+static void vcm_list_check(void *ctx, int32_t row, int32_t on)
+{
+    (void)ctx;
+    (void)on;
+    if (row >= 1 && row <= VCM_N)
+        vcm_done((void *)(uintptr_t)g_vcm_track, row - 1);
+    if (g_vcm_list)
+        vcm_marks(g_vcm_list);
+}
+
+static const dk_ui_menu_desc vcm_list_desc, vcm_desc;
+
+/* ANALOG VOICES: its page is made on first use (a list page; the firmware heap never gets it back). */
+static void open_vcm(void *ctx, int32_t value)
+{
+    (void)ctx;
+    (void)value;
+    if (!g_vcm)
+        g_vcm = dk_ui_menu_new(g_ui, &vcm_desc);
+    if (g_vcm)
+        dk_ui_menu_open(g_vcm);
+}
+
 static void vcm_pick(void *ctx, int32_t value)
 {
     (void)value;
-    if ((uintptr_t)ctx < 16)
-        dk_ui_choice(g_ui, "ANALOG VOICES", g_vcm_names, VCM_N, vcm_done, ctx);
+    uint32_t t = (uint32_t)(uintptr_t)ctx;
+    if (!g_vcm_list) /* made on first use: the firmware heap never gets it back */
+        g_vcm_list = dk_ui_menu_new(g_ui, &vcm_list_desc);
+    if (t > 15 || !g_vcm_list)
+        return;
+    g_vcm_track = t;
+    int32_t i = 0;
+    while (i < VCM_N && g_vcm_codes[i] != (uint8_t)DK_VCM[t])
+        i++;
+    dk_ui_menu_select(g_vcm_list, i < VCM_N ? i + 1 : 0);
+    dk_ui_menu_open(g_vcm_list);
 }
 
 /* One row per track: TRACK n, its virtual voices and their order (RR or BACKTRACK), or RANDOM; YES picks. */
@@ -928,8 +989,8 @@ static void fill_main(dk_ui_menu *m, void *ctx)
         dk_ui_menu_add_submenu(m, "PARA", g_para);
     if (g_voices_ctl && g_analog)
         dk_ui_menu_add_submenu(m, "ANALOG", g_analog);
-    if (g_voices_ctl && g_vcm)
-        dk_ui_menu_add_submenu(m, "ANALOG VOICES", g_vcm);
+    if (g_voices_ctl)
+        dk_ui_menu_add_action(m, "ANALOG VOICES", open_vcm, 0, 0);
 }
 
 /* ---- ABOUT ----------------------------------------------------------------------------------------------------------- */
@@ -2062,8 +2123,14 @@ static const dk_ui_menu_desc para_desc = {
     .name = "DigikitParaMenu", .title = "PARA", .fill = fill_para};
 static const dk_ui_menu_desc analog_desc = {
     .name = "DigikitAnalogMenu", .title = "ANALOG", .fill = fill_analog};
+/* WIDE: the title bar holds ANALOG VOICES (the left title column of a menu page is too narrow for it) */
 static const dk_ui_menu_desc vcm_desc = {
-    .name = "DigikitVcmMenu", .title = "ANALOG VOICES", .fill = fill_vcm};
+    .name = "DigikitVcmMenu", .title = "ANALOG VOICES", .flags = DK_UI_WIDE, .fill = fill_vcm};
+static const dk_ui_menu_desc vcm_list_desc = {.name = "DigikitVcmList",
+                                              .title = "ANALOG VOICES",
+                                              .flags = DK_UI_LIST,
+                                              .fill = fill_vcm_list,
+                                              .check = vcm_list_check};
 
 static void open_main(void *ctx, int32_t arg)
 {
@@ -2082,7 +2149,6 @@ static void open_main(void *ctx, int32_t arg)
         if (g_voices_ctl) {
             g_para = dk_ui_menu_new(g_ui, &para_desc);
             g_analog = dk_ui_menu_new(g_ui, &analog_desc);
-            g_vcm = dk_ui_menu_new(g_ui, &vcm_desc);
         }
         g_main = dk_ui_menu_new(g_ui, &main_desc);
     }

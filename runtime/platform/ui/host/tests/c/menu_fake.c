@@ -503,7 +503,7 @@ void fk_reset(void)
     g_voices_ctl = 0;
     g_voices_read = 0;
     g_voices = 0;
-    g_para = g_analog = g_vcm = 0;
+    g_para = g_analog = g_vcm = g_vcm_list = 0;
     memset(DK_PARA, 0, sizeof DK_PARA);
     memset(DK_ANALOG, 0, sizeof DK_ANALOG);
     memset(DK_VCM, 0, sizeof DK_VCM);

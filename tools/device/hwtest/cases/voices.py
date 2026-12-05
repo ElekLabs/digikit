@@ -1,6 +1,7 @@
 """voices: core/voice-pool (SETTINGS > DIGIKIT > VOICES, PARA, ANALOG) with MIDI notes: track 1 (XFADE) on channel 1, track 2 (a stock
 sample machine with a pitched sample) on channel 2. Pitches are measured against the track's own note 60.
 
+- the DIGIKIT pages, the PARA pop-up and the ANALOG VOICES list open whole and without a fault (screen-*.png in the run folder);
 - VOICES 1 is stock: a chord on track 2 sounds only its last note; VOICES 4: every note of the chord at its pitch;
 - Nina: track 1 at VOICES 16 holds 16 notes, a note on track 2 takes a voice (it sounds) without a click; every note off ends in silence;
 - PARA TIME at VOICES 16: 32 held notes on the stock machine and on XFADE, at least PARA_PRESENT_MIN at their pitches, no clipping;
@@ -86,6 +87,7 @@ def run(ctx: Any) -> None:
         dk.set_voices(t, 1)
         dk.set_para(t, 0)
         dk.set_analog(t, 0)
+    dk.tour()  # every DIGIKIT page and pop-up opens whole, without a fault
     f1, f2 = base_pitch(ctx, 0), base_pitch(ctx, 1)
     m["f0"] = [round(f1, 1), round(f2, 1)]
     fails: list[str] = []

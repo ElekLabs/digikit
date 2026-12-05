@@ -262,6 +262,13 @@ class Panel:
             )
         return f
 
+    def snap(self, name: str) -> None:
+        """A PNG of the screen as NAME.png in the run folder (when there is one)."""
+        if self.dump_dir is not None:
+            from tools.control.digi_client import oled_png
+
+            (self.dump_dir / f"{name}.png").write_bytes(oled_png(self.shot(), 2))
+
     def _dump(self, name: str, f: bytes) -> None:
         if self.dump_dir is not None:
             from tools.control.digi_client import oled_png

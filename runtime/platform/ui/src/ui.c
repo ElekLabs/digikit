@@ -74,7 +74,11 @@ extern const uint32_t dk_ui_view_keys[6];
    handler reads them. Device data: `[input.key_flags]`. */
 #define KEYFL_PRESS (1u << dk_ui_view_keys[4])
 #define KEYFL_RELEASE (1u << dk_ui_view_keys[5])
-#define MAX_CHOICE 32
+/* The stock MultiChoiceWindow (DT2 1.17 ctor 0x40116b1e) neither scrolls nor bounds its rows: it is 9 + 13 px per row (title line and items), and it
+   keeps the y of each row in 8 words (+0xb4) just before its font pointer (+0xd4). A title and 3 items fill the 64 px screen; more run off it
+   (clipped), and 8 rows or more overwrite the font pointer (access fault in the next text measure, 0x40114850). A choice whose title lines and
+   items make more than 8 rows is refused (FX ROUTING lists up to 4 items, which run off the screen but are safe). */
+#define MAX_CHOICE_ROWS 8
 #define LIST_ROWS 8
 #define LIST_COLS 20 /* characters of a list row that the label of a toggle or value row fills */
 
@@ -940,7 +944,12 @@ static void choice_item(char *buf, uint32_t size, const char *item, int col)
 int32_t dk_ui_choice(dk_ui *ui, const char *title, const char *const *items, int32_t n,
                      dk_ui_choice_fn *done, void *arg)
 {
-    if (ui_dialog_is_open(&g_dialog) || !items || n <= 0 || n > MAX_CHOICE)
+    if (ui_dialog_is_open(&g_dialog) || !items || n <= 0 || n >= MAX_CHOICE_ROWS)
+        return -1;
+    int rows = n + 1; /* the window splits the title into lines at '\n' */
+    for (uint32_t i = 0; title && title[i] && i + 1 < DK_UI_ROW; i++)
+        rows += title[i] == '\n';
+    if (rows > MAX_CHOICE_ROWS)
         return -1;
     uint8_t *blk = new_block(0xd8, &fw_choice_cb_vt);
     uint32_t *strs = (uint32_t *)fw_new(4 * (uint32_t)n);

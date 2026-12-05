@@ -314,15 +314,75 @@ fn analog_rows_set_the_amount_and_the_virtual_voices() {
     );
     press_no();
     press_yes(7);
+    assert!(
+        is_wide(),
+        "ANALOG VOICES: the title bar holds the long title"
+    );
     assert_eq!(labels()[1], "TRACK 2 6 RR");
+    // YES opens the values as a list (the stock pop-up holds 3): the track, then the nine values, the track's value checked
     press_yes(1);
-    pick_choice(7);
+    assert!(dialog().is_none(), "no pop-up");
+    assert_eq!(title(), "ANALOG VOICES");
+    assert_eq!(
+        render(),
+        [
+            "  TRACK 2",
+            "  4 RR",
+            "  5 RR",
+            "* 6 RR",
+            "  8 RR",
+            "  4 BACKTRACK",
+            "  5 BACKTRACK",
+            "  6 BACKTRACK",
+            "  8 BACKTRACK",
+            "  RANDOM"
+        ]
+    );
+    press_yes(8);
     assert_eq!(unsafe { fk_vcm_of(1) }, 0x88, "8 BACKTRACK");
+    assert_eq!(
+        render().iter().filter(|r| r.starts_with('*')).count(),
+        1,
+        "one value checked"
+    );
+    assert_eq!(render()[8], "* 8 BACKTRACK");
+    press_yes(8);
+    assert_eq!(
+        render()[8],
+        "* 8 BACKTRACK",
+        "YES on the checked value keeps it"
+    );
+    press_yes(0);
+    assert_eq!(render()[0], "  TRACK 2", "the track row takes no mark");
+    press_no();
     assert_eq!(labels()[1], "TRACK 2 8 BACKTRACK");
     press_yes(1);
-    pick_choice(8);
+    press_yes(9);
     assert_eq!(unsafe { fk_vcm_of(1) }, 0x46, "RANDOM");
+    press_no();
     assert_eq!(labels()[1], "TRACK 2 RANDOM");
+}
+
+/// Every DIGIKIT pop-up shows whole: the stock window does not scroll (3 items under a title fill the screen) and 8 rows overwrite its font
+/// pointer (core/ui refuses those), so each setting with more values opens a list. PARA is the only pop-up: OFF and ON.
+#[test]
+fn digikit_popups_fit_the_stock_window() {
+    let _g = digikit();
+    unsafe { fk_voices(1, 0, std::ptr::null()) };
+    open_digikit();
+    press_yes(5);
+    press_yes(0);
+    let (_, _, _, items) = dialog().expect("the PARA pop-up");
+    assert_eq!(items, ["OFF", "ON"]);
+    assert!(items.len() as i32 <= CHOICE_WHOLE);
+    press_no();
+    press_no();
+    press_yes(7);
+    press_yes(0);
+    assert!(
+        dialog().is_none(),
+        "ANALOG VOICES opens a list, not a pop-up"
+    );
 }
 
 #[test]

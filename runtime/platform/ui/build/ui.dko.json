@@ -1838,140 +1838,140 @@
   },
   {
    "addend": 0,
-   "offset": 60,
+   "offset": 106,
    "section": ".text.dk_ui_choice",
    "symbol": "cf.window.site.multichoice_cb_vptr_lit",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 70,
+   "offset": 116,
    "section": ".text.dk_ui_choice",
    "symbol": ".sec..text.new_block",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 80,
+   "offset": 126,
    "section": ".text.dk_ui_choice",
    "symbol": ".sec..text.fw_new",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 108,
+   "offset": 160,
    "section": ".text.dk_ui_choice",
    "symbol": ".sec..text.choice_item.constprop.0",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 144,
+   "offset": 178,
+   "section": ".text.dk_ui_choice",
+   "symbol": ".sec..text.choice_item.constprop.0",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 190,
    "section": ".text.dk_ui_choice",
    "symbol": ".sec..text.dk_ui_px_of",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 176,
+   "offset": 222,
    "section": ".text.dk_ui_choice",
    "symbol": "cf.string.fn.std_string.ctor",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 246,
+   "offset": 292,
    "section": ".text.dk_ui_choice",
    "symbol": ".sec..text.cut",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 278,
+   "offset": 324,
    "section": ".text.dk_ui_choice",
    "symbol": ".sec..bss.g_serial",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 284,
-   "section": ".text.dk_ui_choice",
-   "symbol": ".sec..text.fn_manager",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 290,
+   "offset": 330,
    "section": ".text.dk_ui_choice",
    "symbol": ".sec..text.inv_answer",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 322,
+   "offset": 336,
+   "section": ".text.dk_ui_choice",
+   "symbol": ".sec..text.fn_manager",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 368,
    "section": ".text.dk_ui_choice",
    "symbol": ".sec..bss.g_serial",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 328,
+   "offset": 374,
    "section": ".text.dk_ui_choice",
    "symbol": "cf.window.fn.multichoice_ctor",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 340,
+   "offset": 386,
    "section": ".text.dk_ui_choice",
    "symbol": "cf.string.fn.std_string.dtor",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 352,
-   "section": ".text.dk_ui_choice",
-   "symbol": "cf.string.fn.std_string.dtor",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 372,
+   "offset": 412,
    "section": ".text.dk_ui_choice",
    "symbol": "cf.mem.fn.free",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 392,
+   "offset": 432,
    "section": ".text.dk_ui_choice",
    "symbol": ".sec..bss.g_dialog",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 398,
+   "offset": 438,
    "section": ".text.dk_ui_choice",
    "symbol": "ui_dialog_begin",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 408,
+   "offset": 448,
    "section": ".text.dk_ui_choice",
    "symbol": ".sec..text.show",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 424,
+   "offset": 466,
    "section": ".text.dk_ui_choice",
    "symbol": ".sec..bss.g_dialog",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 430,
+   "offset": 472,
    "section": ".text.dk_ui_choice",
    "symbol": "ui_dialog_detach",
    "type": "cf.32"
@@ -3275,10 +3275,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56ff6048d73cfc487900000000266e00102c2e00144eb900000000588f28004a80660001904a8b6700018a20065380ea88660001802406e58a487900000000487800d84eb90000000024402f024eb9000000004fef000c2d40ff884a8a670001544a806700014e420049f9000000004285260e2a4c0683ffffffb01d40ff8f4878ffff2f335c002f034e942f034eb9000000004fef0010b0846f0228005285ba8666dc2e0e42850687ffffff8f49f9000000002f042f3358002f034e952f072f032c2eff882046487058004e9458854fef0018ba8266dc206eff88d4882f2e000c487800182f032d48ff942d42ff982d42ff9c4eb9000000002f072f03280e0684ffffff902f044e9448780001486effa02f04263900000000203c00000000223c000000005283486eff942d40ffa82d41ffac486a001042aeffa042aeffa423c3000000004eb9000000004fef00282e8441f9000000004e90588f2f0641f90000000058864e90588fbc8266ee2f2eff884eb9000000002f2e001c2f2e00182f2e00082f034879000000004eb9000000002f032f0a4eb9000000004fef00204a8067122f034879000000004eb900000000508f70ff4cee3cfcff604e5e4e75",
+   "hex": "4e56ff6048d73cfc487900000000246e00102a2e00144eb900000000588f28004a8066044a8a660c70ff4cee3cfcff604e5e4e75200572065380b28065ea4aae000c6720204542805288226e000c12310800670a52807418b480660001867008b0886dc42405e58a487900000000487800d84eb90000000026402f024eb9000000004fef000c2d40ff884a8b679a4a8067964201260e42860683ffffffb04bf9000000001d41ff8f4878ffff2f326c0041f9000000002f034e902f034eb9000000004fef0010b0846f0228005286bc8566d62c0e42870686ffffff8f49f9000000002f042f3278002f034e952f062f032a2eff882245487178004e9458874fef0018be8266dc206eff88d4882f2e000c487800182f032d48ff942d42ff982d42ff9c4eb9000000002f062f03280e0684ffffff902f044e9448780001486effa02f04263900000000203c0000000043f9000000005283486eff942d49ffa82d40ffac486b001042aeffa042aeffa423c3000000004eb9000000004fef00282e8445f9000000004e92588f2f054e925885588fb48566f42f2eff884eb9000000002f2e001c2f2e00182f2e00082f034879000000004eb9000000002f032f0b4eb9000000004fef00204a806700fe5e2f034879000000004eb900000000508f6000fe48740ab5814a0157c1730191c16000fe5a",
    "kind": "text",
    "name": ".text.dk_ui_choice",
-   "size": 448
+   "size": 498
   },
   {
    "align": 2,
@@ -3967,7 +3967,7 @@
    "size": 72
   }
  ],
- "source_sha256": "2f001fcc7f5dcacd60cab34becdd05b0254418785e6e2ee49addf76f6fa160dd",
+ "source_sha256": "7a74e9efb89e02ef325a330ca8bb66d9ef15bdf7949e5989466ffb53c4afd303",
  "symbols": [
   {
    "global": false,
@@ -5804,8 +5804,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "4106",
-  "isa_check": "a11034eaeeb3cafe45e152985594f8cc6d3ea4332eab3906a8604ff18f440868",
+  "instructions_redecoded": "4129",
+  "isa_check": "2e607e57d7b23acc78d7ffd5d052842e0e31d871c863d1c38cd6ef85a1325a10",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

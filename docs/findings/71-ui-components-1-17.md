@@ -453,6 +453,13 @@ with 4 bytes of captured state on the heap (storage word 0 points to it). Callba
 `std::function<void(int)>` at +0x8c. Call site 0x400a9f54: title "SELECT
 INTERFACE", item "USB MIDI" and others, pushed with 0x4011b22a.
 
+
+Row limit **[D]** (DT2 1.17 ctor 0x40116b1e, read 2026-12-05; seen on the emulator): the ctor keeps the y of each row (title lines and items) in
+words +0xb4.. (8 words) just before the font pointer at +0xd4; it does not bound the count. 8 items under a one-line title overwrite the font
+pointer, and the next text measure (0x4011482a, at 0x40114850 `move.l (4,A0)`) takes an access fault (vector 2): 9 items faulted, 5 did not. The
+window is 9 + 13 px per row and does not scroll, so a title and 3 items are the most that show whole on the 64 px screen; core/ui `dk_ui_choice`
+refuses more than 3 (MAX_CHOICE).
+
 ## 6. Proposed SDK mapping (not built) **[O]**
 
 | SDK call | Firmware component | Anchors needed |
