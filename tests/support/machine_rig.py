@@ -484,6 +484,8 @@ class MachineRig:
         self.sess.poke(
             nw(self.built.data["_dv_mask"]), 1 << min(self.spec.machine_type, 31)
         )
+        # every slot takes the full path (the full path decides itself)
+        self.sess.poke(nw(self.built.data["_dv_active"]), 0xFFFFFFFF)
         res = self.sess.call(
             "_dv_entry",
             regs,

@@ -81,7 +81,7 @@ describe('core/dsp-voice on the rig', () => {
   it('an unregistered type falls through to the stock renderer', async () => {
     const rig = VoiceRig.sine();
     rig.setType(2, 0);
-    const out = await rig.call(5);
+    const out = await rig.call(5, { active: 0 }); // the bitmap voice 0 builds marks no voice here (dsp-active.rig.test.ts)
     expect(stopsAt(out, STOCK_BP), out.halt).toBe(true);
     // only the displaced instruction's effect (I7 - 104 bytes) and R0-R2 / I4 differ; the callee-saved set is intact
     expect(out.regs.I7).toBe(STACK - 104);
@@ -92,7 +92,7 @@ describe('core/dsp-voice on the rig', () => {
     expect(out.regs.R4).toBe(out.in.R4);
     expect(out.regs.R8).toBe(out.in.R8);
     // a slot whose type no row registers does not walk the table
-    expect(out.instructions).toBeLessThan(60);
+    expect(out.instructions).toBeLessThan(40);
   });
 
   it('a zero slot takes the stock path at the render hook and keeps the heartbeat', async () => {

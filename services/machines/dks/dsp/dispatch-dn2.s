@@ -54,6 +54,7 @@
 #include "dk_machine.inc"
 #include "dk_stub.inc"
 #include "dk_trace.inc"
+#include "dk_dispatch.inc"
 
 .SECTION/PM seg_pmco;
 .GLOBAL _dv_run;
@@ -70,10 +71,8 @@
 .EXTERN _dv_s_i4;
 .EXTERN _dv_s_l4;
 .EXTERN _dv_mask;
+.EXTERN _dv_active;
 .EXTERN _dv_q1;
-.EXTERN _dv_q2;
-.EXTERN _dv_q4;
-.EXTERN _dv_ql4;
 .EXTERN _dv_ctx;
 .EXTERN _dv_diag;
 .EXTERN _dv_rec;
@@ -102,43 +101,15 @@ _dv_run:
     R0 = DM(_dv_mask);
     R0 = PASS R0;
     IF EQ JUMP _dv_idle;                  // no registered type
+    // A registered row exists: the bit of the slot in `_dv_active` (built by slot 0 below: bit 16 + v, shifted by R15 - 1 = 15 - v) decides. R1 is the engine's:
+    // kept in `_dv_q1` (the loads leave the flags of the PASS)
     DM(_dv_q1) = R1;
-    DM(_dv_q2) = R2;
-    R0 = I4;
-    DM(_dv_q4) = R0;
-    R0 = L4;
-    DM(_dv_ql4) = R0;
-    L4 = 0;
-    R0 = 90;                              // 74 + 16: the slot's type halfword is 74 + v = 90 - R15 (as in the full path; the full path checks the caller)
-    R0 = R0 - R15;
-    R1 = 0xffe;
-    R1 = R0 AND R1;
-    R1 = LSHIFT R1 BY 1;
-    R2 = _fw_frame;
-    R1 = R2 + R1;
-    I4 = R1;
-    R1 = DM(0, I4);
-    R2 = FEXT R0 BY 0:1;
-    R2 = LSHIFT R2 BY 4;
-    R0 = 0x400;
-    R2 = R2 OR R0;
-    R1 = FEXT R1 BY R2;                   // the type
-    R2 = 31;
-    COMP(R1, R2);
-    IF GT R1 = PASS R2;
-    R2 = 0;
-    R1 = R2 - R1;
-    R2 = DM(_dv_mask);
-    R2 = LSHIFT R2 BY R1;                 // a shift by a negative count moves bit t down to bit 0
-    R1 = 1;
-    R2 = R2 AND R1;
-    R0 = DM(_dv_ql4);
-    L4 = R0;
-    R0 = DM(_dv_q4);
-    I4 = R0;
+    R1 = R15 - 1;
+    R0 = DM(_dv_active);
+    R0 = LSHIFT R0 BY R1;                 // bit 16 + v to the sign
+    R0 = PASS R0;
     R1 = DM(_dv_q1);
-    R2 = DM(_dv_q2);                      // (the loads leave the flags of the AND above)
-    IF NE JUMP _dv_full;
+    IF LT JUMP _dv_full;
 _dv_out:
     JUMP _dv_idle;                        // R0, the displaced first instruction and the stock helper
 _dv_full:
@@ -220,6 +191,20 @@ _dv_mkl:
     JUMP _dv_mkl;
 _dv_mke:
     DM(_dv_mask) = R3;
+    R3 = PASS R3;
+    IF EQ JUMP _dv_nomap;                 // no row: no slot reads `_dv_active` (the mask test comes first)
+    // the bitmap of the slots whose type has a row (dk_dispatch.inc): the 16 type halfwords of the frame copy are 8 words from halfword 74 = byte 148.
+    // R5 is spilled to a scratch word of the early path (R0-R3 are free here)
+    DM(_dv_q1) = R5;
+    R5 = 0;
+    R0 = _fw_frame;
+    R1 = 148;                             // (the address is added: a symbol + constant in an immediate drops the constant)
+    R0 = R0 + R1;
+    I4 = R0;
+    DV_ACTIVE_BUILD(R0, R1, R2, R3, R5, 1, 16, 1)
+    DM(_dv_active) = R5;
+    R5 = DM(_dv_q1);
+_dv_nomap:
     R1 = DM(_dv_t);
 _dv_nodiag:
     R0 = 74;
@@ -626,10 +611,8 @@ _dv_rback:
     I0 = R8;
     R13 = 0;
     R9 = 0x7fffffff;
-    LCNTR = 32, DO _dv_gchk UNTIL LCE;
-        R0 = DM(I0, M6);
-        R0 = R0 AND R9;
-_dv_gchk: R13 = MAX(R13, R0);
+    R5 = 32;
+    DV_GUARD_SCAN(_dv_gchk, I0, R5, R0, R1, R9, R13)
     R0 = 0x41000000;
     COMP(R13, R0);
     IF GT JUMP _dv_gfault;

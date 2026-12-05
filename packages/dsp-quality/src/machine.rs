@@ -43,6 +43,7 @@ pub(crate) struct MachineRig<'a> {
     rng: PyRandom,
     entry: u32,
     mask: u32,
+    active: u32,
     call_regs: CallRegisters,
 }
 
@@ -77,6 +78,7 @@ impl<'a> MachineRig<'a> {
     ) -> Result<Self, String> {
         let entry = built.pc("_dv_entry")?;
         let mask = *built.data.get("_dv_mask").ok_or("no adapter type mask")?;
+        let active = *built.data.get("_dv_active").ok_or("no adapter active bitmap")?;
         let request = Request {
             return_sw: RETURN_SW,
             breaks: vec![STOCK_BP, UNPACK_BP],
@@ -100,6 +102,7 @@ impl<'a> MachineRig<'a> {
             rng,
             entry,
             mask,
+            active,
             call_regs,
         };
         rig.select_track(track)?;
@@ -234,6 +237,7 @@ impl<'a> MachineRig<'a> {
             }
         }
         self.poke(nw(self.mask), 1 << self.spec.machine_type.min(31));
+        self.poke(nw(self.active), u32::MAX); // every slot takes the full path (the full path decides itself)
         let mut reads = vec![(nw(out), BLOCK_WORDS)];
         reads.push((nw(TABLE) + 13, 1));
         if track_layout {

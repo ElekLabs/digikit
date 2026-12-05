@@ -161,10 +161,8 @@ _dv_frame_sw:
 .PKDATA _dv_s_i4, 4;
 .PKDATA _dv_s_l4, 4;
 .PKDATA _dv_mask, 4;                       // registered types: bit t (bit 31: 31 or more), rebuilt by slot 0 (see _dv_entry)
+.PKDATA _dv_active, 4;                     // the slots that take the full path: bit 16 + v, rebuilt by slot 0 once a row is registered (dk_dispatch.inc)
 .PKDATA _dv_q1, 4;
-.PKDATA _dv_q2, 4;
-.PKDATA _dv_q4, 4;
-.PKDATA _dv_ql4, 4;
 .PKDATA _dv_ctx, 48;                       // M5, M6, M7, M13, M14, M15, L0-L3, L5, MODE1 of the context
 // The diagnostic block (finding 45): word 0 counts the blocks that reached the hook, words 1-11 are M5, M6, M7, M13, M14, M15,
 // I6, I7, B7, L7, MODE1 as the firmware left them at slot 0. core/dsp-link copies the block into the record it sends to the
