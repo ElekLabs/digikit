@@ -18,7 +18,15 @@ def run(ctx: Any) -> None:
             p.tap("YES", after_ms=500)
             p.mark("para.choice", "dialog")
             p.tap("NO", after_ms=300)
+        if name == "voices":
+            p.tap("YES", after_ms=600)  # the value list of TRACK 1
+            p.mark("voices.list", "list")
+            p.tap("NO", after_ms=400)
         p.tap("NO", after_ms=400)
+    dk.goto("snap")
+    p.tap("YES", after_ms=500)  # the TUNE SNAP pop-up
+    p.mark("snap.choice", "dialog")
+    p.tap("NO", after_ms=300)
     dk.close()
     s.track(1)
     s.src_page(1)

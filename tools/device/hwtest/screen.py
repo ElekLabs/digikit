@@ -37,6 +37,13 @@ def bar(frame: bytes) -> str:
     return region_hash(frame, 0, 0, W, 10)
 
 
+def list_title(frame: bytes) -> str:
+    """The title of a list page without the scroll mark at the right end (it shows when the list holds more rows than the screen)."""
+    return region_hash(
+        frame, 0, 0, W - 16, 8
+    )  # the bar alone: the first row starts right under it
+
+
 def labels(frame: bytes) -> str:
     """The bottom label row of a machine page (TUNE PLAY ... / STRT LEN SPEED): which page is open."""
     return region_hash(

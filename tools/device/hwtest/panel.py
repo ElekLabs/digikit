@@ -241,6 +241,7 @@ class Panel:
             "row": screen.row,
             "title": screen.title,
             "bar": screen.bar,
+            "list": screen.list_title,
             "labels": screen.labels,
             "dialog": screen.dialog,
         }[kind](f)
@@ -281,6 +282,7 @@ class Panel:
             "row": screen.row,
             "title": screen.title,
             "bar": screen.bar,
+            "list": screen.list_title,
             "labels": screen.labels,
             "dialog": screen.dialog,
         }[kind](f)

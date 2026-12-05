@@ -72,6 +72,12 @@ class Digikit:
 
     def goto(self, name: str) -> None:
         p = self.p
+        if name == "snap":
+            # TUNE SNAP is the row after DIRECT JUMP; its text shows the value (OCT or SEMI), so it has no fixed mark. The pop-up's mark
+            # (snap.choice) guards the YES that changes it.
+            self.goto("jump")
+            p.tap("DOWN", after_ms=150)
+            return
         p.taps("UP", 10, after_ms=40)
         if p.learn is not None:
             p.taps("DOWN", ROWS[name], after_ms=60)
@@ -106,7 +112,7 @@ class Digikit:
                 p.tap(
                     "YES", after_ms=600
                 )  # the value list of the highlighted track; only YES on a value changes it
-                p.mark("voices.list", "title")
+                p.mark("voices.list", "list")
                 p.snap("screen-voices-list")
                 p.tap("NO", after_ms=400)
             p.tap("NO", after_ms=400)
@@ -199,7 +205,7 @@ class Digikit:
         self.open()
         self._submenu("voices", track - 1)
         self.p.tap("YES", after_ms=600)  # the value list, on the current value
-        self.p.mark("voices.list", "title")
+        self.p.mark("voices.list", "list")
         d = n - cur
         self.p.taps("DOWN" if d > 0 else "UP", abs(d), after_ms=60)
         self.p.wait(150)
