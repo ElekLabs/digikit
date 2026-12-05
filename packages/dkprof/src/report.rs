@@ -92,6 +92,70 @@ pub struct Report {
     pub loss: Vec<String>,
     /// Modules named by the maps but missing from the load table: their names are missing from the report.
     pub unloaded: Vec<String>,
+    /// The producer's annotation series, each as a table of its rows; empty when the profile has none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub annotations: Vec<AnnotationSeries>,
+}
+
+/// One annotation series of the profile: its rows by address, as the producer gave them, with no knowledge of what they mean.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct AnnotationSeries {
+    pub series: String,
+    /// All rows of the series (`shown` keeps the first `top` by address).
+    pub rows: usize,
+    pub shown: Vec<AnnotationRow>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct AnnotationRow {
+    pub cpu: Cpu,
+    pub addr: u64,
+    pub fields: BTreeMap<String, serde_json::Value>,
+}
+
+/// Group the annotations by series (in name order); rows by address, ties in the producer's order, at most `top` shown per series.
+fn annotation_series(p: &Profile, top: usize) -> Vec<AnnotationSeries> {
+    let mut by: BTreeMap<&str, Vec<&crate::profile::Annotation>> = BTreeMap::new();
+    for a in &p.annotations {
+        by.entry(&a.series).or_default().push(a);
+    }
+    by.into_iter()
+        .map(|(series, mut rows)| {
+            rows.sort_by_key(|a| a.addr);
+            AnnotationSeries {
+                series: series.to_string(),
+                rows: rows.len(),
+                shown: rows
+                    .into_iter()
+                    .take(top)
+                    .map(|a| AnnotationRow {
+                        cpu: a.cpu,
+                        addr: a.addr,
+                        fields: a.fields.clone(),
+                    })
+                    .collect(),
+            }
+        })
+        .collect()
+}
+
+fn annotation_text(series: &[AnnotationSeries]) -> String {
+    let mut s = String::new();
+    for a in series {
+        let _ = writeln!(s, "annotations {} ({} rows):", a.series, a.rows);
+        for r in &a.shown {
+            let fields: Vec<String> = r
+                .fields
+                .iter()
+                .map(|(k, v)| match v {
+                    serde_json::Value::String(t) => format!("{k}={t}"),
+                    v => format!("{k}={v}"),
+                })
+                .collect();
+            let _ = writeln!(s, "  {:#010x} {}", r.addr, fields.join(" "));
+        }
+    }
+    s
 }
 
 fn pct(n: u64, total: u64) -> f64 {
@@ -229,6 +293,7 @@ pub fn build_with(
             })
             .collect(),
         unloaded: resolver.unloaded.clone(),
+        annotations: annotation_series(p, top),
     })
 }
 
@@ -377,6 +442,7 @@ pub fn text(r: &Report, top: usize) -> String {
             );
         }
     }
+    s.push_str(&annotation_text(&r.annotations));
     for l in &r.loss {
         let _ = writeln!(s, "loss: {l}");
     }
@@ -482,6 +548,7 @@ mod tests {
             span_elapsed_ticks: None,
             dsp_rows: Vec::new(),
             dsp: None,
+            annotations: Vec::new(),
         }
     }
 
@@ -492,6 +559,51 @@ mod tests {
             count,
             series: series.into(),
         }
+    }
+
+    /// A profile without annotations gives the report it gave before annotations existed.
+    #[test]
+    fn a_profile_without_annotations_has_none_in_its_report() {
+        let p = profile(vec![raw(Cpu::Cf, 0x4000_0010, 50, "pc")]);
+        let r = build(&p, &maps(), &LoadTable::default(), 10).unwrap();
+        assert!(r.annotations.is_empty());
+        let mut q = p.clone();
+        q.annotations.push(crate::profile::Annotation {
+            cpu: Cpu::Sharc,
+            series: "any.series".into(),
+            addr: 1,
+            fields: Default::default(),
+        });
+        let mut with = build(&q, &maps(), &LoadTable::default(), 10).unwrap();
+        assert_eq!(with.annotations.len(), 1);
+        with.annotations.clear();
+        assert_eq!(with, r);
+    }
+
+    /// Every series is a table of its rows by address, capped, whatever its name or fields.
+    #[test]
+    fn annotation_series_render_generically() {
+        let ann = |series: &str, addr: u64, n: u64| crate::profile::Annotation {
+            cpu: Cpu::Sharc,
+            series: series.into(),
+            addr,
+            fields: [("n".to_string(), serde_json::json!(n))].into(),
+        };
+        let mut p = profile(vec![]);
+        p.annotations = vec![
+            ann("b.s", 9, 1),
+            ann("a.s", 5, 2),
+            ann("a.s", 3, 3),
+            ann("a.s", 4, 4),
+        ];
+        let r = build(&p, &maps(), &LoadTable::default(), 2).unwrap();
+        let names: Vec<_> = r.annotations.iter().map(|a| a.series.as_str()).collect();
+        assert_eq!(names, ["a.s", "b.s"]);
+        assert_eq!(r.annotations[0].rows, 3);
+        let addrs: Vec<_> = r.annotations[0].shown.iter().map(|x| x.addr).collect();
+        assert_eq!(addrs, [3, 4]);
+        let t = text(&r, 2);
+        assert!(t.contains("annotations a.s (3 rows):") && t.contains("0x00000003 n=3"));
     }
 
     #[test]
