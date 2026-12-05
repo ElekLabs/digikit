@@ -36,23 +36,11 @@ const idOf = ({ project, target }) => `${project}:${target}`;
 
 /**
  * The halves a selection runs, each with its `rule` and every reason, and the halves it skips.
- * `tests`: the selected tests (`why`, `targets`, `rotated`, `narrowed`); `picked`: selectedPairs' result; `pairs`: the pairs that run
- * (`--limit` may cut `picked.pairs`); `smokeHalves`: ids of the smoke set; `mapped`/`deviceFiles`: the changed device files;
- * `skipped`: ids `affected` selects that do not run; `rotation`: `{ n, slice }` or undefined; `primary`: the primary device;
- * `confined`: the change touched only selection files and documentation.
+ * `tests`: the selected tests (`why`, `targets`, `rotated`); `picked`: selectedPairs' result; `ran`: ids of the halves that run (ranHalves;
+ * `--limit` may cut `picked.pairs`); `smokeHalves`: ids of the smoke set; `mapped`/`deviceFiles`: the changed device files;
+ * `skipped`: `{ id, why }` of what `affected` selects and does not run (skippedHalves); `rotation`: `{ n, slice }` or undefined.
  */
-export const halvesOf = ({
-  tests,
-  picked,
-  pairs,
-  smokeHalves,
-  mapped = [],
-  deviceFiles = [],
-  skipped,
-  rotation,
-  primary,
-  confined,
-}) => {
+export const halvesOf = ({ tests, picked, ran, smokeHalves, mapped = [], deviceFiles = [], skipped, rotation }) => {
   const reasons = new Map();
   const add = (id, list) => reasons.set(id, [...(reasons.get(id) ?? []), ...list]);
   for (const t of tests)
@@ -70,18 +58,8 @@ export const halvesOf = ({
   for (const id of picked.conformance ?? []) add(id, [{ rule: 'conformance', detail: id.split(':')[0] }]);
   for (const f of picked.fixed ?? []) add(idOf(f), [{ rule: 'affected', detail: f.project }]);
   if (picked.smoke?.length) for (const id of smokeHalves) add(id, picked.smokeWhy);
-  const ran = new Set(pairs.flatMap((p) => (p.project === 'gate-device-smoke' ? smokeHalves : [idOf(p)])));
   const halves = [...reasons].filter(([id]) => ran.has(id)).map(([id, why]) => ({ id, rule: ruleOf(why), why }));
-  const narrowed = new Set(tests.flatMap((t) => (t.narrowed ?? []).map((x) => `${t.project}:${x}`)));
-  const left = skipped.map((id) => ({
-    id,
-    why: confined
-      ? 'only selection files and documentation changed'
-      : narrowed.has(id)
-        ? `primary device ${primary}: other-device half of a selected file`
-        : 'affected by Nx, no changed file selects it',
-  }));
-  return { halves, skipped: left };
+  return { halves, skipped };
 };
 
 /** The commit and branch facts of a run: lane (worktree name), commit, base, level and flags. */
@@ -109,7 +87,6 @@ export const selectionRecord = ({ meta, selection, ...halfFacts }) => ({
     tests: selection.tests,
     mapped: selection.mapped,
     deviceFiles: selection.deviceFiles,
-    confined: selection.confined,
     ...halfFacts,
   }),
 });

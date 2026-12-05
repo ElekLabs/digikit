@@ -226,10 +226,24 @@ export const smokeHalves = (projects) =>
     (d.projects ?? []).map((project) => `${project}:${d.target}`),
   );
 
-// `chosen`: the `{ project, target }` pairs of the selection (the smoke set included). Returns what `affected` selects and the gate skips.
-export const skippedHalves = (affected, chosen, smoke = []) => {
-  const run = new Set([...chosen.map((p) => `${p.project}:${p.target}`), ...smoke]);
-  return [...deviceHalves(affected), ...conformanceTasks(affected)].filter((id) => !run.has(id));
+// The ids of the halves a selection runs: `chosen`'s `{ project, target }` pairs, the smoke pair standing for the halves of the smoke set.
+export const ranHalves = (chosen, smoke = []) =>
+  new Set(chosen.flatMap((p) => (p.project === DEVICE_SMOKE.project ? smoke : [`${p.project}:${p.target}`])));
+
+// `chosen`: the `{ project, target }` pairs of the selection (the smoke set included). Returns what `affected` selects and the gate skips,
+// each as `{ id, why }`. `tests`: the selected tests (their `narrowed` halves); `confined`: only selection files and documentation changed.
+export const skippedHalves = (affected, chosen, smoke = [], { tests = [], confined = false, primary } = {}) => {
+  const run = ranHalves(chosen, smoke);
+  const narrowed = new Set(tests.flatMap((t) => (t.narrowed ?? []).map((x) => `${t.project}:${x}`)));
+  const why = (id) =>
+    confined
+      ? 'only selection files and documentation changed'
+      : narrowed.has(id)
+        ? `primary device ${primary}: other-device half of a selected file`
+        : 'affected by Nx, no changed file selects it';
+  return [...deviceHalves(affected), ...conformanceTasks(affected)]
+    .filter((id) => !run.has(id))
+    .map((id) => ({ id, why: why(id) }));
 };
 
 // `skipped`: task ids -> the line the gate prints, by project.
@@ -541,29 +555,38 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         ? `  ${DEVICE_SMOKE.project}: ${DEVICE_SMOKE.target} (${smokeHalves(projects).length} halves)`
         : `  ${DEVICE_SMOKE.project}: not selected (${selection.confined ? 'only gate selection files and documentation changed' : 'no device input changed'})`,
     );
-  const skipped = base ? skippedHalves(affected, pairs, smokeHalves(projects)) : [];
+  const skipped = base
+    ? skippedHalves(affected, pairs, smokeHalves(projects), {
+        tests: selection.tests,
+        confined: selection.confined,
+        primary: primary?.primary,
+      })
+    : [];
   if (base) {
     console.log(
       skipped.length
-        ? `test:subset: skipped, selected by affected and left to the full tier (mise run test:all -- --all-affected or test:full): ${skipText(skipped)}`
+        ? `test:subset: skipped, selected by affected and left to the full tier (mise run test:all -- --all-affected or test:full): ${skipText(skipped.map((s) => s.id))}`
         : 'test:subset: skipped: no affected device half left out',
     );
   }
   // The record of what was selected and skipped, in the gate run's trace dir (the gate sets DIGI_TRACE_DIR for the device command).
   if (run && !prebuild && base && process.env.DIGI_TRACE_DIR)
-    writeSelection(
-      process.env.DIGI_TRACE_DIR,
-      selectionRecord({
-        meta: runMeta(root, { base, level, wide, allDevices }),
-        selection,
-        picked,
-        pairs,
-        smokeHalves: smokeHalves(projects),
-        skipped,
-        rotation: primary?.rotation,
-        primary: primary?.primary,
-      }),
-    );
+    try {
+      writeSelection(
+        process.env.DIGI_TRACE_DIR,
+        selectionRecord({
+          meta: runMeta(root, { base, level, wide, allDevices }),
+          selection,
+          picked,
+          ran: ranHalves(pairs, smokeHalves(projects)),
+          smokeHalves: smokeHalves(projects),
+          skipped,
+          rotation: primary?.rotation,
+        }),
+      );
+    } catch (e) {
+      console.log(`selection record not written: ${e.message}`);
+    }
   const m = modeSummary(tests);
   console.log(
     `test:subset: ${m.count.sharc} coupled and ${m.count.zero} zero-DSP tasks; core budget ${m.cores}, ${m.slots} slots: ` +

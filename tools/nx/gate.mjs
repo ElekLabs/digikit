@@ -444,13 +444,17 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       say(`gate: trace dir ${traceDir}`);
       // A run with no ownership selection (the full tier, or Nx affected over every device target) records only its scope; the report reads its halves from Nx.
       if (!isArea && !deviceByOwnership(tier, allAffected) && tier.targets.some((t) => t.startsWith('test-device')))
-        writeSelection(
-          traceDir,
-          wholeRecord({
-            meta: runMeta(resolve('.'), { base: process.env.DIGI_GATE_BASE, level: tierName, wide, allDevices }),
-            scope: tier.runMany ? 'all' : 'affected',
-          }),
-        );
+        try {
+          writeSelection(
+            traceDir,
+            wholeRecord({
+              meta: runMeta(resolve('.'), { base: process.env.DIGI_GATE_BASE, level: tierName, wide, allDevices }),
+              scope: tier.runMany ? 'all' : 'affected',
+            }),
+          );
+        } catch (e) {
+          say(`selection record not written: ${e.message}`);
+        }
     }
     // Device-test runs record their reads under <trace dir>/reads; the comparison below reports the uncovered ones.
     const recording = traceDir ? readAuditRecording(traceDir, process.env) : undefined;

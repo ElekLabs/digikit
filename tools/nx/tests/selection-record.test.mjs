@@ -5,6 +5,7 @@ import { ownershipSelection } from '../device-owners.mjs';
 import { applyConfinement } from '../selection-files.mjs';
 import { narrowToPrimary } from '../primary-device.mjs';
 import { halvesOf, ruleOf } from '../selection-record.mjs';
+import { ranHalves, skippedHalves } from '../test-subset.mjs';
 import { headline, minutesByRule, stampMs } from '../gate-history/selection.mjs';
 
 const proj = (name, root, files, subjects = []) => ({
@@ -54,27 +55,31 @@ describe('the halves a selection runs and skips', () => {
   const test = { project: 'p', file: 'a', targets: ['test-device--a--dn2'], why: [{ rule: 'area', file: 'x' }] };
   const full = { ...test, targets: ['test-device--a--dn2', 'test-device--a--dt2'] };
   const picked = (extra = {}) => ({ smoke: [], fixed: [], conformance: [], deviceHalves: [], ...extra });
-  const base = { smokeHalves: ['s:test-device--s--dn2'], mapped: [], deviceFiles: [], skipped: [], primary: 'dn2' };
+  const smoke = ['s:test-device--s--dn2'];
+  const ran = (pairs) => ranHalves(pairs, smoke);
+  const base = { smokeHalves: smoke, mapped: [], deviceFiles: [], skipped: [] };
 
-  it('attributes a rotated half to rotation and names the narrowed half in the skipped list', () => {
+  it('gives each skipped half the reason of its owner: confined, narrowed to the primary device, or only affected', () => {
     const [narrowed] = narrowToPrimary([full], { primary: 'dn2' });
-    const rotation = { n: 4, slice: 1 };
-    const none = {
-      ...base,
-      tests: [narrowed],
-      picked: picked(),
-      pairs: [{ project: 'p', target: 'test-device--a--dn2' }],
-    };
-    expect(halvesOf({ ...none, skipped: ['p:test-device--a--dt2'] }).skipped).toEqual([
+    const affected = new Set(['p:test-device--a--dt2', 'q:test-device--z--dn2']);
+    const chosen = [{ project: 'p', target: 'test-device--a--dn2' }];
+    expect(skippedHalves(affected, chosen, smoke, { tests: [narrowed], primary: 'dn2' })).toEqual([
       { id: 'p:test-device--a--dt2', why: 'primary device dn2: other-device half of a selected file' },
+      { id: 'q:test-device--z--dn2', why: 'affected by Nx, no changed file selects it' },
     ]);
+    expect(skippedHalves(affected, chosen, smoke, { confined: true })[0].why).toBe(
+      'only selection files and documentation changed',
+    );
+  });
+
+  it('attributes a rotated half to rotation', () => {
     const pairs = full.targets.map((target) => ({ project: 'p', target }));
     const got = halvesOf({
       ...base,
       tests: [{ ...full, rotated: ['test-device--a--dt2'] }],
       picked: picked(),
-      pairs,
-      rotation,
+      ran: ran(pairs),
+      rotation: { n: 4, slice: 1 },
     });
     expect(got.halves.map((h) => [h.id, h.rule])).toEqual([
       ['p:test-device--a--dn2', 'area'],
@@ -88,7 +93,7 @@ describe('the halves a selection runs and skips', () => {
       ...base,
       tests: [test],
       picked: picked({ smoke: [{}], smokeWhy }),
-      pairs: [{ project: 'gate-device-smoke', target: 'device' }],
+      ran: ran([{ project: 'gate-device-smoke', target: 'device' }]),
     });
     expect(got.halves).toEqual([{ id: 's:test-device--s--dn2', rule: 'smoke', why: smokeWhy }]);
   });

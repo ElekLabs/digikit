@@ -45,7 +45,8 @@ export const ERROR_TEXT_LIMIT = 600;
 export function errorText(errors: readonly { message?: string }[] | undefined): string | undefined {
   const message = errors?.find((e) => e.message)?.message;
   if (!message) return undefined;
-  return message.length > ERROR_TEXT_LIMIT ? `${message.slice(0, ERROR_TEXT_LIMIT)}...` : message;
+  const chars = Array.from(message);
+  return chars.length > ERROR_TEXT_LIMIT ? `${chars.slice(0, ERROR_TEXT_LIMIT).join('')}...` : message;
 }
 
 export interface RunContext {
