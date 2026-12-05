@@ -46,6 +46,16 @@ only `boot`.
 On the device the audio is the Digitakt's USB audio input (PortAudio through `sounddevice`, as `tools/device/devprobe.py`); on the emulator
 it is the PCM tap. The analysis is the same code. Only the USB audio transport itself (overflows, the device clock) is device-only.
 
+## Known emulator limit
+
+A `DSP_STOPPED` on the emulator, followed by a reset into safe mode (`E_PROTO` and "no reply" afterwards), can be an emulator defect
+rather than a device fault. The emulator keeps ASTATX partly unknown (multiplier flags), and its DM store drops a value that is not fully
+known (`_dm_write`). So when the RTOS interrupt saves ASTATX and restores it, the restore reads a stale word. If the core-timer interrupt
+(IRPTL bit 22, vector `0x90058`) lands inside the stock enter-critical routine at `0x1c0ee8`, between the `BTST MODE1` and its conditional
+`R2 = R2 + 1`, the routine records "interrupts were off", so IRPTEN stays clear. The audio task then spins without notification, and the
+heartbeat freezes (DT2 1.17, `boot xfade` on image `d1d21cb4`: block 147288). That is the signature; any other stop is a real failure. Which
+block is hit depends on timing (test order, package size). Run the cases singly to step around it. A DSP flag model fix is pending.
+
 ## Safety (enforced in code)
 
 - **One allowlist** (`guard.py`): every byte goes through `Policy.check` in `target.py`. It passes the digikit read commands (INFO, LIST,
