@@ -7,6 +7,8 @@
 //   --overrides  the environment overrides that change what a run executes or reads: the binary overrides (DIGI_PATCHKIT, DIGI_PATCHKIT_BIN
 //            and the daemons, by name and bytes) and PATCHKIT_BIN (port_resolve.patchkit_bin), and a module root override (PATCHKIT_MODULES,
 //            DIGI_PK_ROOT, DIGI_RUNTIME_MODULES) refuses cache reuse, as in device-inputs.mjs
+//   --module-files  the files `patchkit apply` reads from the modules besides module.toml (payloads, registry index tables, the system package: module-manifests.mjs `loaderFiles`)
+//   --cf-native  the `kernels.rs` that CF_NATIVE_DIR names (packages/emulator/coldfire/build.rs `include!`s it; unset means none)
 //   PATH     a file from the repository root
 // Narrower than `device-inputs.mjs` (ready snapshots, sample card, binary overrides). A missing file hashes as missing.
 import { globSync, readFileSync } from 'node:fs';
@@ -14,6 +16,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
 import { sha256FileOrMissing, sha256Of } from './digest.mjs';
+import { loaderFiles } from './module-manifests.mjs';
 import { CELLS, firmwareDir, overrideInputs, syxPath } from './device-inputs.mjs';
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -28,6 +31,9 @@ if (args.includes('--stock')) {
   }
 }
 if (args.includes('--syx')) for (const cell of CELLS) files.add(syxPath(cell).replace(`${root}/`, ''));
+if (args.includes('--module-files')) for (const file of loaderFiles(root)) files.add(file);
+if (args.includes('--cf-native') && process.env.CF_NATIVE_DIR)
+  files.add(resolve(root, process.env.CF_NATIVE_DIR, 'kernels.rs'));
 if (args.includes('--cells')) {
   for (const cell of CELLS) {
     const label = `${cell.dev}-${cell.ver}`;

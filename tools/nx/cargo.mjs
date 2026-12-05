@@ -47,6 +47,10 @@ const CLI = {
       '{workspaceRoot}/config/test-source-patterns.json',
       '{workspaceRoot}/tools/nx/test-source.mjs',
       '{workspaceRoot}/sdk/proto/**/*', // wasm.rs: `include_str!` of dk/options.proto
+      // coldfire's build.rs `include!`s the kernels.rs of CF_NATIVE_DIR (untracked, firmware-derived): the variable and the file's bytes
+      '{workspaceRoot}/tools/nx/firmware-hash.mjs',
+      { env: 'CF_NATIVE_DIR' },
+      { runtime: 'node tools/nx/firmware-hash.mjs --cf-native' },
       ...NOT_COMPILED,
     ],
   },
@@ -167,7 +171,8 @@ const CRATE_TARGETS = {
         '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
         '{workspaceRoot}/tests/fixtures/modules/**/module.toml',
         // the stock images are untracked: hash their bytes and the environment overrides (a module root override refuses reuse)
-        { runtime: 'node tools/nx/firmware-hash.mjs --syx --overrides' },
+        // the files the loader opens besides module.toml (payloads, registry index tables): derived from the manifests
+        { runtime: 'node tools/nx/firmware-hash.mjs --syx --overrides --module-files' },
         { dependentTasksOutputFiles: '**/*', transitive: true },
         { externalDependencies: ['smol-toml'] },
       ],
