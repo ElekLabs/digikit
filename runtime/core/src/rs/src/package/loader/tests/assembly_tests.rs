@@ -2056,6 +2056,77 @@ fn a_packed_effect_module_is_reloaded_twice_through_the_plan() {
     }
 }
 
+/// A selected module that the boot refused has an image-less record that keeps its status; a live load into its slot puts the new block in and frees the image-less one, so the
+/// arena holds the module's block and nothing of the refusal.
+#[test]
+fn a_refused_boot_module_has_an_image_less_record_that_a_live_load_into_its_slot_frees() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        unsafe {
+            let (mut l, plan) = planned(*dev, &image, &[&LFO_SHAPE], &SERVICES);
+            let _dsp = dsp_env(*dev, &l, &plan);
+            let copy = "modules/lfo-shape-copy.dkm\0";
+            let bytes =
+                l.m.files
+                    .iter()
+                    .find(|(n, _)| n == b"modules/lfo-shape.dkm")
+                    .expect("the module is on the card")
+                    .1
+                    .clone();
+            l.m.files
+                .push((b"modules/lfo-shape-copy.dkm".to_vec(), bytes));
+            // the second module of the selection has no file on the card
+            let rec = boot_record(&["lfo-shape", "ghost"]);
+            let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
+            rt.boot(&rec);
+            let b = crate::boot::info();
+            assert_eq!(
+                (b.results[0], b.results[1]),
+                (OK, E_NOT_FOUND),
+                "{}",
+                dev.name
+            );
+            let kept = records::index()
+                .get(1)
+                .expect("the refused module has a record");
+            assert!(kept.is_imageless(), "{}", dev.name);
+            assert_eq!(
+                kept.refusal().map(|r| r.code()),
+                Some(E_NOT_FOUND),
+                "{}: the record keeps the status",
+                dev.name
+            );
+            assert!(!records::index().get(0).unwrap().is_imageless());
+            assert_eq!(records::module(1).used, 0, "{}", dev.name);
+            let (block, blocks) = (kept.block(), l.m.live.len());
+            assert!(l.m.live.iter().any(|(a, _)| *a == block), "{}", dev.name);
+            // the module of the first slot goes; its copy loads into the refused one's slot
+            crate::package::boot_idx::set(u32::MAX);
+            l.phase = Phase::Closed;
+            assert_eq!(rt.unload(0), OK, "{}", dev.name);
+            l.retire_index(0);
+            assert_eq!(l.live_check_load(1, copy.as_ptr()), OK, "{}", dev.name);
+            assert_eq!(rt.live_load(1, copy.as_ptr()), OK, "{}", dev.name);
+            let now = records::index().get(1).expect("the module's record");
+            assert!(!now.is_imageless(), "{}", dev.name);
+            assert_ne!(now.block(), block, "{}", dev.name);
+            assert!(
+                !l.m.live.iter().any(|(a, _)| *a == block),
+                "{}: the image-less block is free",
+                dev.name
+            );
+            assert_eq!(
+                l.m.live.len(),
+                blocks - 1,
+                "{}: one module's block left for another, the image-less one gone",
+                dev.name
+            );
+        }
+        let _ = clean_state();
+    }
+}
+
 /// The live seam (docs/plans/extension-model.md E5c): a real packed module of the boot is taken down, its file is loaded again at run time under a new path at a new
 /// selection index, taken down, and loaded again at its own path and index, each time through the file checks and the plan over the live set. A file whose name is loaded
 /// is refused first.
@@ -2090,12 +2161,19 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 "{}",
                 dev.name
             );
-            assert_eq!((records::module(1).used, l.accepted[1]), (0, false));
+            assert_eq!(
+                (records::module(1).used, l.tables.is_accepted(1)),
+                (0, false)
+            );
             // an unload, then the copy at a new index (its file name was not in the boot's selection)
             assert_eq!(rt.unload(0), OK, "{}", dev.name);
             l.retire_index(0);
             assert_eq!(
-                (records::module(0).used, l.accepted[0], l.sel_of(0)),
+                (
+                    records::module(0).used,
+                    l.tables.is_accepted(0),
+                    l.sel_of(0)
+                ),
                 (0, false, u8::MAX),
                 "{}",
                 dev.name
@@ -2103,7 +2181,11 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
             assert_eq!(l.live_check_load(1, copy.as_ptr()), OK, "{}", dev.name);
             assert_eq!(rt.live_load(1, copy.as_ptr()), OK, "{}", dev.name);
             assert_eq!(
-                (records::module(1).used, l.sel_of(1), l.accepted[1]),
+                (
+                    records::module(1).used,
+                    l.sel_of(1),
+                    l.tables.is_accepted(1)
+                ),
                 (1, 1, true),
                 "{}",
                 dev.name
@@ -2117,8 +2199,8 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 (
                     records::module(0).used,
                     l.sel_of(0),
-                    l.accepted[0],
-                    l.accepted[1]
+                    l.tables.is_accepted(0),
+                    l.tables.is_accepted(1)
                 ),
                 (1, 0, true, false),
                 "{}",
@@ -3513,7 +3595,7 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
             );
             // the services were told which modules stay: the refused one takes no number
             assert_eq!(
-                (l.accepted[0], l.accepted[1]),
+                (l.tables.is_accepted(0), l.tables.is_accepted(1)),
                 (true, false),
                 "{}",
                 dev.name

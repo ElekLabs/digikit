@@ -150,10 +150,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             let at = self.sel_of(r) as usize;
             if records::module(r).used != 0
                 && at < BOOT_ROWS
-                && self.table_len[at] != 0
+                && self.tables.is_kept(at)
                 && n < GRAPH_MAX
             {
-                tables[n] = (PackageId(at as u8), &self.tables[at][..self.table_len[at]]);
+                tables[n] = (PackageId(at as u8), self.tables.table(at));
                 roots[nr] = PackageId(at as u8);
                 n += 1;
                 nr += 1;
@@ -264,12 +264,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let mut n = 0;
         let mut i = 0;
         while i < BOOT_ROWS {
-            if self.accepted[i] {
+            if self.tables.is_accepted(i) {
                 n = i + 1;
             }
             i += 1;
         }
-        let sel = settle_ctx(&self.accepted, &self.tables, &self.table_len, n);
+        let sel = self.tables.settle_ctx(n);
         services().settle(&sel);
     }
 }

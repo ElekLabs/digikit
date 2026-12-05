@@ -272,7 +272,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 }
             }
         }
-        self.report_boot(rec, report);
+        let codes = self.report_boot(rec, report);
+        self.keep_refusals(rec, &codes);
         crate::package::boot_idx::set(u32::MAX);
         self.leave_op();
     }
@@ -314,13 +315,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         )
     }
 
-    /// The boot record and the log from what the manager did.
+    /// The boot record and the log from what the manager did. The load status of each module of the selection, by selection index.
     #[inline(never)]
     unsafe fn report_boot(
         &mut self,
         rec: &Record,
         report: Result<OperationReport, LifecycleError>,
-    ) {
+    ) -> [i32; BOOT_ROWS] {
+        let mut codes = [OK; BOOT_ROWS];
         let count = (rec.count as usize).min(BOOT_ROWS);
         let empty = OperationReport::default();
         let (report, failed) = match &report {
@@ -359,7 +361,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             } else {
                 OK
             };
-            let o = self.session.outcome[id.0 as usize];
+            let o = self.session.provider_outcome(id);
             let ok = res == OK || res == LOADING;
             if !ok {
                 // refused at the boot: the live check must not count on it (a provider only taken down since is another matter)
@@ -415,10 +417,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 res
             };
             let missing = if res == E_IMPORT {
-                self.session.outcome[k].missing
+                self.session.missing_of(k)
             } else {
                 [0u8; NEEDS_LEN]
             };
+            codes[k] = res;
             crate::package::resident::boot::report_module(
                 k,
                 rec.paths[k].as_ptr(),
@@ -426,6 +429,32 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 &missing,
                 &l.captured_name(k),
             );
+        }
+        codes
+    }
+
+    /// The pass after the boot's report: each selected module that did not load keeps what its refusal left in an image-less record (`Loader::keep_refusal`). Done once the loop is over,
+    /// so the small blocks do not sit between the modules' own in the arena. A module the arena has no room for here keeps its load status in the boot record and loses the
+    /// detail, with a lifecycle event of its place step.
+    unsafe fn keep_refusals(&mut self, rec: &Record, codes: &[i32; BOOT_ROWS]) {
+        let count = (rec.count as usize).min(BOOT_ROWS).min(REC_CEIL);
+        for k in 0..count {
+            let staged = self.session.take_refusal(k);
+            if codes[k] == OK || codes[k] == LOADING {
+                continue;
+            }
+            if self.loader().keep_refusal(k, staged.with_code(codes[k])) != OK {
+                let op = self.loader().op();
+                super::trace::emit(
+                    op,
+                    dkrt_lifecycle::Phase::End,
+                    dkrt_lifecycle::Step::Place,
+                    PackageId(k as u8),
+                    super::trace::stem_hash(rec.paths[k].as_ptr()),
+                    E_NOMEM,
+                    0,
+                );
+            }
         }
     }
 
@@ -514,7 +543,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     unsafe fn load_prepared(&mut self, rec: usize, path: *const u8) -> i32 {
         let id = PackageId(rec as u8);
         self.session.modules[rec] = path;
-        self.session.outcome[rec] = super::session::Outcome::NONE;
+        self.session.clear_refusal(id);
         let l = self.loader();
         l.clear_failure_detail();
         let Some(m) = self.mgr() else {
@@ -523,7 +552,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         // the rules of the core judge the module against the live set: every live module has taken its keys
         self.session.admission = Admission::new();
         l.seed_live(&mut self.session.admission, rec);
-        self.session.reasons[rec] = None;
         self.session.admitted[rec] = false;
         // the file's table and the needs it names are the ones the graph must hold
         m.manifest_mut().reread(BOOT_ROWS);

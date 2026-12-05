@@ -26,6 +26,7 @@ export const COLLECT_BYTES = 1650;
 export const RECORD_BYTES = 24;
 export const RECORD_UI_BYTES = 2074;
 export const RECORD_ALIGN = 2;
+export const RECORD_REFUSAL_BYTES = 26;
 export const TABLE_MAGIC = 1145787458;
 export const TABLE_VERSION = 4;
 export const PROVIDER_MAX = 12;

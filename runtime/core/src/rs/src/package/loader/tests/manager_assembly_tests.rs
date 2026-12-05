@@ -1411,7 +1411,7 @@ fn the_live_plan_counts_a_service_the_boot_took_down_when_its_consumer_was_refus
                 dev.name
             );
             // the live plan of a module that needs the same service: the service is down but nothing refused it, so a load can bring it up
-            let table = l.tables[1][..l.table_len[1]].to_vec();
+            let table = l.tables.table(1).to_vec();
             assert_eq!(l.live_plan(1, &table), dkrt_sdk::OK, "{}", dev.name);
         }
         clean_state();
@@ -1446,7 +1446,7 @@ fn a_refused_live_load_leaves_no_module_in_the_live_plan_and_frees_its_index() {
             let r = rt.live_load(1, path_b.as_ptr());
             assert_ne!(r, dkrt_sdk::OK, "{}: the damaged file is refused", dev.name);
             assert!(
-                !l.accepted[1],
+                !l.tables.is_accepted(1),
                 "{}: a refused live load leaves no phantom module in the live plan",
                 dev.name
             );
@@ -1601,11 +1601,10 @@ fn a_selected_file_that_is_not_on_the_card_is_reported_and_the_rest_of_the_selec
                 let (live_k, gone_k) = if gone_first { (1, 0) } else { (0, 1) };
                 if gone_first {
                     // the captured table of the module is at index 0: move it to its place
-                    let t = (l.tables[0], l.table_len[0]);
-                    l.tables[1] = t.0;
-                    l.table_len[1] = t.1;
-                    l.tables[0] = [0; TABLE_MAX];
-                    l.table_len[0] = 0;
+                    let t = l.tables.table(0).to_vec();
+                    l.tables.keep(1, &t);
+                    l.tables.forget();
+                    l.tables.keep(1, &t);
                 }
                 let rec = boot_record(&leaves);
                 let mut rt = Box::new(Rt::new(&mut l as *mut _));

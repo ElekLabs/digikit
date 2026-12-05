@@ -14,6 +14,7 @@ pub const COLLECT_BYTES: u32 = 1650;
 pub const RECORD_BYTES: u32 = 24;
 pub const RECORD_UI_BYTES: u32 = 2074;
 pub const RECORD_ALIGN: u32 = 2;
+pub const RECORD_REFUSAL_BYTES: u32 = 26;
 pub const TABLE_MAGIC: u32 = 1145787458;
 pub const TABLE_VERSION: u32 = 4;
 pub const PROVIDER_MAX: u32 = 12;

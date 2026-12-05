@@ -938,7 +938,7 @@ unsafe fn booted(l: &mut Fake, k: usize, path: &[u8]) {
     let staged = l.m.stage(path.as_ptr()).unwrap();
     let file = core::slice::from_raw_parts(staged.ptr, staged.size as usize).to_vec();
     l.capture(k, &file);
-    l.accepted[k] = true;
+    l.tables.set_accepted(k, true);
     assert_eq!(l.load(path.as_ptr()), OK);
     crate::package::boot_idx::set(u32::MAX);
 }

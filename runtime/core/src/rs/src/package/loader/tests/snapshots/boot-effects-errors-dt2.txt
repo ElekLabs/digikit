@@ -50,6 +50,8 @@ installed sites 0
 service rows
 arena blocks
   0x00700000 1792 bytes
+  0x00900000 64 bytes
+  0x00a00000 64 bytes
 contexts and ticks
   2 magic 0x444b4358 rec 2 tick blk7+266
 live set 2
@@ -73,6 +75,8 @@ installed sites 0
 service rows
 arena blocks
   0x00700000 1792 bytes
+  0x00900000 64 bytes
+  0x00a00000 64 bytes
 contexts and ticks
   2 magic 0x444b4358 rec 2 tick blk7+266
 live set 2
@@ -96,6 +100,8 @@ installed sites 0
 service rows
 arena blocks
   0x00700000 1792 bytes
+  0x00900000 64 bytes
+  0x00a00000 64 bytes
 contexts and ticks
   2 magic 0x444b4358 rec 2 tick blk7+266
 live set 2
@@ -119,6 +125,8 @@ installed sites 0
 service rows
 arena blocks
   0x00700000 1792 bytes
+  0x00900000 64 bytes
+  0x00a00000 64 bytes
 contexts and ticks
   2 magic 0x444b4358 rec 2 tick blk7+266
 live set 2

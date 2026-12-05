@@ -56,3 +56,34 @@ fn clearing_the_magic_ends_the_record() {
     r.clear_magic();
     assert!(!r.is_live());
 }
+
+#[test]
+fn an_image_less_record_names_its_block_and_holds_what_the_refusal_left() {
+    let layout = RecordBlock::imageless();
+    let mut mem = vec![0u64; (layout.bytes() as usize).div_ceil(8)];
+    let refusal = Refusal::new(-7, None, [3; 12]);
+    let r = unsafe {
+        let laid = layout.lay(Block {
+            ptr: mem.as_mut_ptr() as *mut u8,
+            addr: DevAddr::NULL,
+        });
+        ModuleRecord::init_imageless(laid.record, 4, 0x3000, layout, refusal);
+        &mut *laid.record
+    };
+    assert!(r.is_live() && r.is_imageless());
+    assert_eq!(
+        (r.rec(), r.block(), r.block_bytes()),
+        (4, 0x3000, layout.bytes())
+    );
+    assert_eq!(r.refusal(), Some(&refusal));
+    assert!(r.ui_part().is_null());
+    assert_eq!(r.reg().1, 0);
+    assert!(layout.bytes() > core::mem::size_of::<ModuleRecord>() as u32);
+}
+
+#[test]
+fn a_record_with_an_image_has_no_refusal() {
+    let mut mem = Vec::new();
+    let r = unsafe { &mut *record_in(&mut mem, RecordBlock::new(64, None)) };
+    assert!(!r.is_imageless() && r.refusal().is_none());
+}

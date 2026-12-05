@@ -1,6 +1,6 @@
 //! A module's record at the tail of its arena block: placed with the block, released with it.
 use super::*;
-use crate::package::records::RecordBlock;
+use crate::package::records::{RecordBlock, Refusal};
 
 /// Module `a` of these tests: a 32-byte image and no settings part.
 fn plain_block() -> RecordBlock {
@@ -120,5 +120,56 @@ fn a_module_that_imports_the_register_call_gets_the_part_and_one_that_does_not_g
             records::index().get(0).unwrap().block_bytes(),
             RecordBlock::new(32, Some(crate::package::module_ui::PART)).bytes()
         );
+    }
+}
+
+#[test]
+fn a_refused_module_keeps_its_refusal_in_an_image_less_record_and_a_load_into_its_slot_frees_it() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = loader(Init::Ok);
+        let refusal = Refusal::new(E_IMPORT, None, *b"missing-mod\0");
+        assert_eq!(l.keep_refusal(0, refusal), OK);
+        let record = records::index().get(0).expect("the slot has a record");
+        assert!(record.is_imageless());
+        assert_eq!(record.refusal(), Some(&refusal), "the outcome is readable");
+        assert_eq!(record.block_bytes(), RecordBlock::imageless().bytes());
+        assert_eq!(st().modules[0].used, 0, "the module is not loaded");
+        assert_eq!(l.m.live.len(), 1, "one small block");
+        // a second pass keeps the record it has
+        assert_eq!(l.keep_refusal(0, Refusal::NONE), OK);
+        assert_eq!(l.m.live.len(), 1);
+        // the slot still takes a file: the new block comes first, then the image-less one goes
+        assert_eq!(l.load(PATH.as_ptr()), OK);
+        let record = records::index().get(0).expect("the new record");
+        assert!(!record.is_imageless());
+        assert_eq!(record.block(), st().modules[0].base);
+        assert_eq!(l.m.live.len(), 1, "only the module's block is live");
+    }
+}
+
+#[test]
+fn an_image_less_record_that_finds_no_room_leaves_the_slot_empty() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = loader(Init::Ok);
+        l.m.fail_alloc = Some(1);
+        assert_eq!(l.keep_refusal(1, Refusal::NONE), E_NOMEM);
+        assert!(records::index().get(1).is_none());
+        assert!(l.m.live.is_empty());
+    }
+}
+
+#[test]
+fn a_loaded_module_keeps_its_record_when_the_pass_names_it() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = live_a();
+        let block = records::index().get(0).unwrap().block();
+        assert_eq!(l.keep_refusal(0, Refusal::NONE), OK);
+        let record = records::index().get(0).unwrap();
+        assert!(!record.is_imageless() && record.refusal().is_none());
+        assert_eq!(record.block(), block);
+        assert_eq!(l.m.live.len(), 1);
     }
 }

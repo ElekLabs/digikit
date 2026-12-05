@@ -38,9 +38,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             if records::module(r).used != 0
                 && at < BOOT_ROWS
                 && at != except
-                && self.table_len[at] != 0
+                && self.tables.is_kept(at)
             {
-                mods[at] = PackageHeader::parse(&self.tables[at][..self.table_len[at]]).ok();
+                mods[at] = PackageHeader::parse(self.tables.table(at)).ok();
             }
             r += 1;
         }
@@ -308,7 +308,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return E_NOT_FOUND;
         }
         let k = self.sel_of(rec) as usize;
-        if k >= BOOT_ROWS || self.table_len[k] == 0 {
+        if k >= BOOT_ROWS || !self.tables.is_kept(k) {
             return E_NOT_FOUND;
         }
         if let Ok(staged) = self.m.stage(path) {
@@ -319,7 +319,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                         == records::module(rec).name[..];
                 if let (true, Ok(old), Ok(new)) = (
                     same_name,
-                    PackageHeader::parse(&self.tables[k][..self.table_len[k]]),
+                    PackageHeader::parse(self.tables.table(k)),
                     PackageHeader::parse(table),
                 ) {
                     if old.first_missing(&new).is_none() {
@@ -355,7 +355,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             Ok(t) => t,
             Err(_) => return E_FORMAT,
         };
-        match PackageHeader::parse(&self.tables[k][..self.table_len[k]]) {
+        match PackageHeader::parse(self.tables.table(k)) {
             Ok(old) => {
                 if old.first_missing(&new).is_some() {
                     return E_RELOAD_KEYS;
@@ -399,7 +399,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return E_TOO_BIG;
         }
         match (
-            PackageHeader::parse(&self.tables[k][..self.table_len[k]]),
+            PackageHeader::parse(self.tables.table(k)),
             PackageHeader::parse(&file[off..off + len]),
         ) {
             (Ok(old), Ok(new)) => {
@@ -411,9 +411,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             (Err(_), _) => return E_NOT_FOUND,
         }
         self.capture(k, file);
-        self.accepted[k] = true;
+        self.tables.set_accepted(k, true);
         // the services number the live set again: the live modules keep their numbers (sticky), a key the new file adds takes a free one
-        let sel = live_settle_ctx(&self.tables, &self.table_len, &self.live_at(k));
+        let sel = self.tables.live_settle_ctx(&self.live_at(k));
         services().settle(&sel);
         OK
     }
@@ -421,12 +421,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The services number the keys of `file` as if it were the module at selection index `k` (`settle` over the live set with its table there); the kept table of `k` is as it was after.
     #[inline(never)]
     unsafe fn number_keys(&mut self, k: usize, file: &[u8]) {
-        let saved = (self.tables[k], self.table_len[k]);
+        let saved = self.tables.snapshot(k);
         self.capture(k, file);
-        let sel = live_settle_ctx(&self.tables, &self.table_len, &self.live_at(k));
+        let sel = self.tables.live_settle_ctx(&self.live_at(k));
         services().settle(&sel);
-        self.tables[k] = saved.0;
-        self.table_len[k] = saved.1;
+        self.tables.restore(k, saved);
     }
 
     /// The checks of a load of the file at `path` into selection index `k` (`boot::live_index`), before anything is loaded: nothing changes but the staging buffer. The file
@@ -569,8 +568,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return E_FORMAT;
         }
         self.capture(k, file);
-        self.accepted[k] = true;
-        let sel = live_settle_ctx(&self.tables, &self.table_len, &self.live_at(k));
+        self.tables.set_accepted(k, true);
+        let sel = self.tables.live_settle_ctx(&self.live_at(k));
         services().settle(&sel);
         OK
     }
@@ -581,7 +580,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if k >= BOOT_ROWS {
             return;
         }
-        self.accepted[k] = false;
+        self.tables.set_accepted(k, false);
         let mut rec = 0;
         while rec < REC_CEIL {
             if self.sel_of(rec) as usize == k && records::module(rec).used == 0 {
