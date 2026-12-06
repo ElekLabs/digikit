@@ -28,6 +28,11 @@ TOOLS = os.path.join(ROOT, "tools")
 from tools.sharc_dev.sharc_core.compute import CU3_OPS, _compute  # noqa: E402
 from tools.sharc_dev.sharc_core.compute_alu import ALU_OPS  # noqa: E402
 from tools.sharc_dev.sharc_core.compute_mult import (  # noqa: E402
+    _CLEAR,
+    _MAC,
+    _MULT,
+    _RND,
+    _SAT,
     MR_DATAMOVE_REGISTERS,
     MULT_FIXED_OPS,
     MULT_OPS,
@@ -113,6 +118,72 @@ def test_mult_ops_documented_in_json_or_undocumented():
     # of the mf/cu dispatch (0xb4, 0xb0) share this same table.
     for opcode in (0xB4, 0xB0):
         assert _documented(rows, "opcode", opcode, 8), hex(opcode)
+
+
+def _expand(pattern: str) -> list[tuple[int, dict[str, int]]]:
+    """Every opcode a compute_table.json MULOP pattern stands for, with the
+    value of each modifier letter (y x f r, case blind) in it."""
+    bits = pattern.replace(" ", "")
+    assert len(bits) == 8, pattern
+    out = []
+    letters = sorted({c.lower() for c in bits if c not in "01"})
+    for combo in range(1 << len(letters)):
+        env = {c: (combo >> i) & 1 for i, c in enumerate(letters)}
+        opcode = 0
+        for ch in bits:
+            bit = int(ch) if ch in "01" else env[ch.lower()]
+            opcode = (opcode << 1) | bit
+        out.append((opcode, env))
+    return out
+
+
+def test_fixed_point_mult_ops_match_the_manual_row_by_row():
+    """Each fixed-point multiplier opcode means what its manual row says: the
+    destination (RN or an accumulator), the accumulator it reads, the
+    operation, and the format bits (y/x signedness, f fractional, r round, or
+    the F and x bits of SAT and RND), taken from the transcription of PRM
+    Table 18-7 rather than from the oracle's own bit arithmetic. A transposed
+    destination and source bit (the sat/rnd decode bug) fails here."""
+    rows = COMPUTE_TABLE["mulop_32_40bit"]["rows"]
+    seen = set()
+    for row in rows:
+        syntax = row["syntax"]
+        if "FX * FY" in syntax:  # the float multiply is a handler, not a spec
+            continue
+        dest, rhs = (part.strip() for part in syntax.split(" = ", 1))
+        want_dest = None if dest == "RN" else dest.upper()
+        for opcode, env in _expand(row["opcode"]):
+            if opcode in (0xB0, 0xB4):
+                continue  # compute.py intercepts these before the table
+            if "MOD1" in rhs and env.get("r") and not env.get("f"):
+                continue  # MOD1 has no integer-round option
+            spec = MULT_FIXED_OPS[opcode]
+            seen.add(opcode)
+            where = (hex(opcode), syntax)
+            assert spec.dest_key == want_dest, where
+            if rhs == "0":
+                assert spec.kind == _CLEAR, where
+                continue
+            if rhs.startswith(("sat", "rnd")):
+                op, src = rhs.split()[:2]
+                assert spec.kind == (_SAT if op == "sat" else _RND), where
+                assert spec.src_key == src.upper(), where
+                assert spec.signed == bool(opcode & 1), where
+                assert spec.fractional == bool(opcode & 8 or op == "rnd"), where
+                continue
+            fields = rhs.split()
+            if fields[0] in ("mrf", "mrb"):  # accumulate or subtract
+                assert spec.kind == _MAC, where
+                assert spec.src_key == fields[0].upper(), where
+                assert spec.subtract == (fields[1] == "-"), where
+            else:
+                assert spec.kind == _MULT, where
+                assert not spec.subtract, where
+            assert spec.signed_y == bool(env["y"]), where
+            assert spec.signed_x == bool(env["x"]), where
+            assert spec.fractional == bool(env["f"]), where
+            assert spec.round_ == bool(env["r"]), where
+    assert seen == set(MULT_FIXED_OPS)
 
 
 def test_shift_ops_documented_in_json_or_undocumented():

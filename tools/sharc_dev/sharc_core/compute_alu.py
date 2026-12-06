@@ -39,6 +39,8 @@ from .flags import (
     _saturate_alu_result,
 )
 from .floats import (
+    _d_add,
+    _d_sub,
     _double_binary,
     _double_compare,
     _double_scalb,
@@ -860,7 +862,7 @@ def alu_double_add(rn, rx, ry, left, right, values, special) -> tuple:
         _ureg(values, ry + 1),
         _ureg(values, ry),
         "F%d:%d + F%d:%d" % (rx + 1, rx, ry + 1, ry),
-        _f_add,
+        _d_add,
     )
     return (
         (rn + 1, rn),
@@ -877,7 +879,7 @@ def alu_double_subtract(rn, rx, ry, left, right, values, special) -> tuple:
         _ureg(values, ry + 1),
         _ureg(values, ry),
         "F%d:%d - F%d:%d" % (rx + 1, rx, ry + 1, ry),
-        _f_sub,
+        _d_sub,
     )
     return (
         (rn + 1, rn),

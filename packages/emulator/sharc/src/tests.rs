@@ -2002,6 +2002,106 @@ fn fast_multiplier_underflow_flags_match_the_interpreter() {
     lp_check("multiplier underflow flags", &code, &[0], 400, &set);
 }
 
+/// A multifunction compute (Type 2a, the multiplier and the ALU in one
+/// instruction): category `cat` (0x18 add, 0x19 subtract, 0x30..0x3f dual),
+/// destinations `rm` and `ra`, and the index of each operand within its quad
+/// (Fxm F0-3, Fym F4-7, Fxa F8-11, Fya F12-15).
+#[cfg(sharc_gen)]
+fn lp_multifn(cat: u64, rm: u64, ra: u64, xm: u64, ym: u64, xa: u64, ya: u64) -> u64 {
+    let compute = (1 << 22) | (cat << 16) | (rm << 12) | (ra << 8) | (xm << 6) | (ym << 4);
+    0x0100_0000_0000 | (0x1f << 33) | compute | (xa << 2) | ya
+}
+
+/// The multifunction forms (0x18, 0x19, dual 0x3x) share the single multiply's
+/// underflow block: an underflow to a signed zero (MU, MUS), the exact
+/// smallest normal and a product in the flushed band (both leave the fast
+/// tier), MN from the sign, and a normal product that clears MU and MN. Every
+/// chunk size compares the whole register file, ASTATX and STKYX included.
+#[cfg(sharc_gen)]
+#[test]
+fn fast_multifunction_multiplier_matches_the_interpreter() {
+    let code = [
+        lp_multifn(0x18, 13, 9, 3, 3, 0, 0), // 0: F13 = F3 * F7 (normal), F9 = F8 + F12
+        lp_multifn(0x18, 14, 9, 3, 2, 0, 0), // 1: F14 = F3 * F6: +0, MU, MUS
+        lp_multifn(0x19, 15, 9, 2, 2, 0, 0), // 2: F15 = F2 * F6: -0, MU, MN; F9 = F8 - F12
+        lp_multifn(0x3a, 11, 9, 1, 1, 0, 0), // 3: F11 = F1 * F5 = 2^-126 exactly; dual add/sub
+        lp_multifn(0x3b, 13, 9, 0, 0, 0, 0), // 4: F13 = F0 * F4 (in the flushed band)
+        lp_multifn(0x3a, 14, 9, 2, 2, 0, 0), // 5: F14 = F2 * F6: -0, MU, MN; dual add/sub
+        lp_multifn(0x19, 15, 9, 3, 3, 0, 0), // 6: F15 = F3 * F7 (normal): MU and MN clear
+        lp_jump(0x1f, lp_rel(7, 0)),         // 7: back to 0
+    ];
+    let f = |e: i32, m: u32| (((e + 127) as u32) << 23) | (m & 0x007f_ffff);
+    let set = |e: &mut crate::Engine| {
+        lp_regs(
+            e,
+            &[
+                (0, f(-64, 8_988_132)),
+                (1, f(-63, 0x80_0000)), // 2^-63
+                (2, 0x8d80_0000),       // -2^-100
+                (3, 0x0d80_0000),       // 2^-100
+                (4, f(-63, 15_658_146)),
+                (5, f(-63, 0x80_0000)), // 2^-63
+                (6, 0x0d80_0000),       // 2^-100
+                (7, 0x3f80_0000),       // 1.0
+                (8, 0x3f80_0000),
+                (12, 0x3f80_0000),
+            ],
+        )
+    };
+    lp_check("multifunction multiplier", &code, &[0], 400, &set);
+}
+
+/// One multiplier SAT row on the generated core: `mulop` with R5 as the register
+/// destination, MRF and MRB set to the given values (signed, 80 bits), run for
+/// one instruction. Returns the engine for its R5 and the two accumulators.
+#[cfg(sharc_gen)]
+fn sat_run(mulop: u64, mrf: Int, mrb: Int) -> crate::Engine {
+    let code = [lp_2a(0x1f, 0x100 | mulop, 5, 0, 0)];
+    let set = |e: &mut crate::Engine| {
+        e.s.r[5] = V::c(0x5a5a_5a5a);
+        for (key, value) in [(S_MRF, mrf), (S_MRB, mrb)] {
+            let bits = value & MR_MASK;
+            s_set_special(&mut e.s, key, Spec::M(MR::new(MR_MASK, bits))).unwrap();
+        }
+    };
+    let mut e = lp_engine(&code, &[], false, &set);
+    assert_eq!(e.step(1), 1, "{:?}", e.halt);
+    e
+}
+
+#[cfg(sharc_gen)]
+fn acc(e: &crate::Engine, key: Sym) -> Int {
+    match sv_get(&e.s, SpecView::CUR, key) {
+        Some(Spec::M(mr)) => mr.signed().expect("accumulator known"),
+        other => panic!("accumulator is not a known MR: {other:?}"),
+    }
+}
+
+/// The SAT rows read and write the accumulator their opcode names (PGR Table
+/// 12-5: bit 2 is the accumulator destination, bit 1 the MRB source): `R5 = SAT
+/// MRB (SI)` (0x03) clamps MRB and leaves MRF alone, and `MRF = SAT MRF (SF)`
+/// (0x0d) writes only MRF. The decoy accumulator holds a value that would give
+/// another result.
+#[cfg(sharc_gen)]
+#[test]
+fn sat_rows_use_the_named_source_and_destination() {
+    // R5 = SAT MRB (SI): in range, then past INT32_MAX.
+    let e = sat_run(0x03, 1 << 40, -5);
+    assert_eq!(e.s.r[5], V::c(0xffff_fffb));
+    assert_eq!((acc(&e, S_MRF), acc(&e, S_MRB)), (1 << 40, -5));
+    let e = sat_run(0x03, 3, (1 << 31) + 9);
+    assert_eq!(e.s.r[5], V::c(0x7fff_ffff));
+    assert_eq!((acc(&e, S_MRF), acc(&e, S_MRB)), (3, (1 << 31) + 9));
+    // MRF = SAT MRF (SF): clamped in place, R5 and MRB untouched.
+    let e = sat_run(0x0d, 1 << 63, 7);
+    assert_eq!(e.s.r[5], V::c(0x5a5a_5a5a));
+    assert_eq!((acc(&e, S_MRF), acc(&e, S_MRB)), ((1 << 63) - 1, 7));
+    // 0x0b is the register-destination row on MRB (SF), not a self store.
+    let e = sat_run(0x0b, 5, 1 << 63);
+    assert_eq!(e.s.r[5], V::c(0x7fff_ffff));
+    assert_eq!((acc(&e, S_MRF), acc(&e, S_MRB)), (5, 1 << 63));
+}
+
 /// DO loops nested two deep, started in the region (entry at the top), and
 /// entered mid-body (the first instruction of the outer body, inside the
 /// inner loop where both are active at entry, at each loop's last

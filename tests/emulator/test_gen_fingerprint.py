@@ -69,7 +69,8 @@ def test_coupled_picks_the_gen_of_the_device_image(tmp_path, monkeypatch):
 
     dn2_gen = tmp_path / "dn2-gen"
     dn2_gen.mkdir()
-    monkeypatch.delenv("SHARC_GEN_DIR", raising=False)
+    for name in ("SHARC_GEN_DIR", "SHARC_GEN_DIR_DN2", "SHARC_GEN_DIR_DT2"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(digi_env, "DEFAULT_GENERATED", dn2_gen)
     monkeypatch.setattr(digi_env, "gen_for_image", gen_for_image)
     assert coupled.generated("dt2", tmp_path / "dt2.bin") == dt2_gen

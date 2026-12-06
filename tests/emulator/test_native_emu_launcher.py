@@ -26,6 +26,13 @@ def fresh_gen(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_forced_gen(monkeypatch):
+    """A gen dir forced by the caller's environment (the merge gate sets them) never reaches these tests."""
+    for name in ("SHARC_GEN_DIR", "SHARC_GEN_DIR_DN2", "SHARC_GEN_DIR_DT2"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def known_device(monkeypatch):
     """The fake firmware files of these tests belong to a device with a DSP; a test of another device sets its own."""
     short = [d.short for d in device_data.load_all() if d.has_dsp()][-1]
