@@ -242,6 +242,62 @@ fn hex(bytes: impl Iterator<Item = u8>) -> String {
 mod tests {
     use super::*;
 
+    /// The pinned snapshot bytes (`control/snapshot-golden.txt`): `format`, `board`, `leds` lines.
+    fn golden_check(key: &str, got: &str) {
+        use std::fmt::Write as _;
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../control/snapshot-golden.txt");
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        if std::env::var_os("DIGI_UPDATE_SNAPSHOT_GOLDEN").is_some() {
+            let mut out = String::new();
+            let mut seen = false;
+            for line in text.lines() {
+                if line.split(' ').next() == Some(key) {
+                    seen = true;
+                    writeln!(out, "{key} {got}").unwrap();
+                } else {
+                    writeln!(out, "{line}").unwrap();
+                }
+            }
+            if !seen {
+                writeln!(out, "{key} {got}").unwrap();
+            }
+            std::fs::write(&path, out).unwrap();
+            return;
+        }
+        let want = text
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{key} ")))
+            .unwrap_or("");
+        assert_eq!(
+            got, want,
+            "snapshot bytes changed ({key}): if a stored snapshot no longer restores the same state, bump SNAPSHOT_FORMAT \
+             (control/src/snapshot_store.rs) and update the golden (DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p elektron-native-boot), then run \
+             node tools/nx/contract-pins.mjs --write"
+        );
+    }
+
+    /// A fixed decoder state (LED2): its snapshot bytes are pinned, and a load then a save gives the same bytes.
+    #[test]
+    fn snapshot_bytes_are_pinned_and_round_trip() {
+        use sha2::{Digest, Sha256};
+        let mut p = PanelLeds::default();
+        p.feed(&[0xb9, 0x19, 0x71, 0xb5, 0x05, 1, 2, 3, 0xb9, 0x1a]);
+        let mut w = periph::snap::Writer::default();
+        p.snap_save(&mut w);
+        let bytes = w.buf;
+        let mut q = PanelLeds::default();
+        q.snap_load(&mut periph::snap::Reader::new(&bytes)).unwrap();
+        let mut again = periph::snap::Writer::default();
+        q.snap_save(&mut again);
+        assert_eq!(again.buf, bytes, "load then save");
+        let sum: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|x| format!("{x:02x}"))
+            .collect();
+        golden_check("leds", &sum);
+    }
+
     #[test]
     fn snapshot_round_trip_keeps_leds_and_partial_record() {
         let mut p = PanelLeds::default();

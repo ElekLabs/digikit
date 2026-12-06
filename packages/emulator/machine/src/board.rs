@@ -3000,6 +3000,86 @@ mod tests {
         assert!(d.snap_load(&mut periph::snap::Reader::new(&saved)).is_err());
     }
 
+    /// The pinned snapshot bytes (`control/snapshot-golden.txt`): `format`, `board`, `leds` lines.
+    fn golden_check(key: &str, got: &str) {
+        use std::fmt::Write as _;
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../control/snapshot-golden.txt");
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        if std::env::var_os("DIGI_UPDATE_SNAPSHOT_GOLDEN").is_some() {
+            let mut out = String::new();
+            let mut seen = false;
+            for line in text.lines() {
+                if line.split(' ').next() == Some(key) {
+                    seen = true;
+                    writeln!(out, "{key} {got}").unwrap();
+                } else {
+                    writeln!(out, "{line}").unwrap();
+                }
+            }
+            if !seen {
+                writeln!(out, "{key} {got}").unwrap();
+            }
+            std::fs::write(&path, out).unwrap();
+            return;
+        }
+        let want = text
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{key} ")))
+            .unwrap_or("");
+        assert_eq!(
+            got, want,
+            "snapshot bytes changed ({key}): if a stored snapshot no longer restores the same state, bump SNAPSHOT_FORMAT \
+             (control/src/snapshot_store.rs) and update the golden (DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p machine), then run \
+             node tools/nx/contract-pins.mjs --write"
+        );
+    }
+
+    /// A fixed board: its snapshot bytes are pinned, and a load then a save gives the same bytes. Covers BORD (RAM pages), the
+    /// DMA/DSPI/SSI link, ESDH (eSDHC and card), the timers, the SD gate and the peer mailbox (PEE3).
+    #[test]
+    fn snapshot_bytes_are_pinned_and_round_trip() {
+        use sha2::{Digest, Sha256};
+        let build = || {
+            let mut b = board(CompletionPolicy::Oracle);
+            b.enable_sd_gate(true).unwrap();
+            b.attach_time(Time::with_dtims(
+                crate::time::TimerPolicy::Oracle,
+                vec![3, 2, 0],
+                vec![3, 1],
+                132_000_000.0,
+            ));
+            b.enable_ssi_diagnostic(96_000, 132_000_000);
+            b.enable_peer(false).unwrap();
+            b
+        };
+        let mut a = build();
+        a.map_ram_page(0x4000_0000).unwrap();
+        a.write32(0x4000_1234, 0xdead_beef).unwrap();
+        a.write8(PPDSDR_C, 0x40).unwrap();
+        a.dma.dspi2.frames = 7;
+        a.dma.ssi.as_mut().unwrap().requests = 11;
+        a.time_mut().unwrap().deadline(5);
+        let peer = a.peer_mut().unwrap();
+        peer.frames_delivered = 3;
+        peer.doorbell_edges = 5;
+        peer.stream_bytes = 9;
+        let saved = snapshot_of(&a);
+        assert!(
+            saved.windows(4).any(|w| w == b"PEE3"),
+            "the fixed board holds a peer"
+        );
+        let mut b = build();
+        b.map_ram_page(0x4000_0000).unwrap();
+        b.snap_load(&mut periph::snap::Reader::new(&saved)).unwrap();
+        assert_eq!(snapshot_of(&b), saved, "load then save");
+        let sum: String = Sha256::digest(&saved)
+            .iter()
+            .map(|x| format!("{x:02x}"))
+            .collect();
+        golden_check("board", &sum);
+    }
+
     #[test]
     fn sd_gate_seeds_checkpoint_gpio_bytes_and_explicit_state() {
         let mut b = board(CompletionPolicy::Oracle);
