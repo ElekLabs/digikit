@@ -468,7 +468,7 @@ Adding a service, end to end:
 | `runtime/core/src/rs/Cargo.toml`, `handlers/dks_decls.rs`, `fit.ts` | one line each or new fields [D] | none |
 | `ports/fw/*.toml` | when it hooks a new site | the same |
 
-No runtime change is needed when the service uses only tables in the image's list, existing slots, hook sites the port file can declare, the existing parts and the core pools. A new table, slot or `[limits]` key is a platform extension (flashed; Em decides). A new service with SHARC entries needs a core edit until X1.
+No runtime change is needed when the service uses only tables in the image's list, existing slots, hook sites the port file can declare, the existing parts and the core pools. A new table, slot or `[limits]` key is a platform extension (flashed; Em decides). A relay site is port data, not a platform extension: it needs no flash once the relay is in the core. A new service with SHARC entries needs a core edit until X1.
 
 ## 8. Module needs
 

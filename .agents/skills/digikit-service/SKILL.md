@@ -30,6 +30,7 @@ The rule for a firmware site: record its execution context first (task or interr
 
 - **Task-context site with one consumer:** the service hooks it (`[[hook]]`, installed through the `Installer`, reloaded with a guard). A pure service change.
 - **Interrupt-level site, a shared site, or a site whose owner must reload live:** a platform table (a flashed change, so a core change, not a service change).
+- **A site that runs after boot:** mark it `relay = true` in the port and bind it with an ordinary `[[hook]]` in the service (interrupt context today; see `docs/plans/site-relay.md`). It is port data, not a platform change.
 - **A second consumer appears for a hook:** promote the hook to a table then. Do not build tables ahead of need.
 
 Policy (who wins, ordering, conflicts) lives in the service. The platform only gives the site and the slots. The runtime and platform never name a service; device facts come from `devices/*.toml` and `ports/fw`, and code branches on `[capabilities]`, never on a device name.

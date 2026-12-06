@@ -128,15 +128,29 @@ FX routing uses no Query operation. The fx service shows the FX ROUTING row in t
 
 **Describe replaces the two bridges.** The `dkrt_fx` and `dk_machines_module_info` exports are gone; `dkrt_fx` stays as a stub that answers `E_NOT_FOUND`, and the two `ModuleHooks` fields stay as null words (append-only tables). The MODULES handler asks every record with a Describe part for consumer `record + 1`. The reply replaces the fixed machine fields with `u8 n_sections`, then per section `u32 service name hash, u8 n, n words`; a service with nothing for the consumer gives no section, and the core reads no meaning into the words. The reply carries the capability bit `MODULE_SECTIONS`. Hosts (`dkupload`, `dk-session`, `dkproto.py`, `memory-core.ts`) decode the sections; fx gives one word per effect row (row, route in force, saved, allowed, default) and machines five words (voice-row mask, faults, `nt` and guard-off flag, types 0 to 7).
 
-### Choosing a site: table or hook
+### What the core, services and modules own
+
+Each layer owns one kind of thing. A piece of state belongs to a module when two modules could want different values for it.
+
+| Layer | Owns | Never owns |
+| --- | --- | --- |
+| Core runtime | Sites and the relay, loading and unloading, memory, the lifecycle of services and modules | A firmware concept (trig, key, page) |
+| Service | One firmware concept turned into nouns (a trig build, a key, a page); the mechanism (a callback chain, a registry, resources and records); composition between consumers (order, conflicts); each consumer's lifecycle (it removes what a module registered when the module leaves) | Product policy: what a key does, which trigs to drop, how a feature behaves |
+| Module | Policy and behaviour, with its own state and settings | Firmware addresses, sites, other modules' state |
+
+Services that hold policy today are being moved toward this split as their code changes; the sequencer's mute is scaffolding for the relay proof (see `services/sequencer/src/lib.rs`).
+
+### Choosing a site: relay, hook or table
 
 Record the execution context of each firmware site (task or interrupt) in `ports/fw` and in the finding that names it. Then:
 
-- **A task-context site with one consumer:** the service hooks it (`[[hook]]` through the Installer, reloaded with the guard).
-- **An interrupt-level or shared site, or one whose owner must reload live:** a platform table. A resident stub is patched once at boot and published with `[[info]]`, and the service finds it with `core.info`. This is a flashed platform change.
-- **A second consumer for a hook:** promote the hook to a table then. Do not build tables ahead of need.
+- **A site that runs after boot:** a relay site. The port marks it `relay = true` (and `consumes = true` when the owner may skip a call at the site); the owning service binds it with its ordinary `[[hook]]` and fills the row. The core relay patches the site once per boot into a pool entry, builds the displaced instructions from the live image with the port's tail recipe (offsets and addresses only, no firmware bytes in the repository), and the service stops and reloads without a reflash. Today a relay site must run in interrupt context; task and UI contexts and chained owners come before the relay merges ([site relay](plans/site-relay.md)).
+- **A task-context site with one consumer:** a direct `[[hook]]` through the Installer, reloaded with the guard, until the relay serves task context. A measured hot path keeps a direct hook.
+- **A site that fires at boot or before the card loads, and any SHARC site:** a flashed platform change.
+- **Data the firmware reads directly** (machine rows, wave tables): a platform table with rows the owning service fills.
+- **A second consumer for a site:** the relay will dispatch to several owners in order; until it does, promote the hook to a platform table. Do not build tables ahead of need.
 
-The owning service holds the policy (order, conflicts, who wins). The platform gives the sites and slots. `core/lfo-table` (wave tables) and `core/input` (key walk) are tables; the UI sites of `services/lfo` are hooks.
+The owning service holds the policy (order, conflicts, who wins). The platform gives the sites, slots and the relay. `core/lfo-table` (wave tables) and `core/input` (key walk) are tables; the UI sites of `services/lfo` are hooks; the sequencer's trig site (`services/sequencer`) is a relay site.
 
 ### Shipped services
 
