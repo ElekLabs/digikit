@@ -142,6 +142,7 @@ pub fn dcmp(a: f64, b: f64) -> Int {
         let b = bits(x);
         if b & SIGN64 != 0 { !b } else { b | SIGN64 }
     }
+    debug_assert!(!a.is_nan() && !b.is_nan(), "dcmp: the caller excludes NaN");
     if is_zero(a) && is_zero(b) {
         return 0;
     }

@@ -73,7 +73,11 @@ operand or result can be a denormal double), with FZ set:
 | single to double (`_f32_from_bits`) | exact: the single is flushed first and a widening is exact |
 | `_f64_from_words`, `_double_pair_bits` | exact: bit moves |
 | NaN and infinity tests | exact: a denormal is neither |
+| native float compares in `bnd.rs` (`a != 0.0 && b != 0.0` in `_float_multiply` and `_float_multiply_parts`, the `raw` tests of the test reference `result_ref`) | exact: operands are singles flushed by `ftz32` (zero or at least 2^-149) or a product of two singles (at least 2^-298), never a 64-bit denormal |
+| `value != 0.0` in `_float32_bits` | **could take a 64-bit denormal** (`cvt F:W`); result was the same, but the test now reads the bits (`fz::is_zero`), so it no longer depends on the compare; the case is in `double_data_paths_keep_denormals_under_fz` |
 | min, max, recip and rsqrt seeds, logb | single precision only; the 64-bit unit has none |
+
+`dcmp` assumes its caller has excluded NaN (`_double_compare` returns before `_d_cmp` on a NaN operand); a debug assertion in `dcmp` states it.
 
 Tests: `scalbn_keeps_denormal_doubles_under_fz`, `compare_reads_denormals_under_fz` and
 `double_data_paths_keep_denormals_under_fz` (each against the same call with FZ clear, edge

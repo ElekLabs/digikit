@@ -1009,7 +1009,9 @@ pub fn _float32_bits(_s: &St, value: f64) -> (Int, bool) {
     // the unit rounds the sliver [cut, 2^-126) to the smallest normal and
     // callers pass a denormal value only there or below the cut, so convert
     // with FZ off.
-    let y = if fz::active() && value != 0.0 && value.abs() < f32::MIN_POSITIVE as f64 {
+    // The zero test reads the bits: a 64-bit denormal is nonzero, but under FZ a
+    // float compare reads it as zero.
+    let y = if fz::active() && !fz::is_zero(value) && value.abs() < f32::MIN_POSITIVE as f64 {
         let _g = fz::Suspend::enter();
         value as f32
     } else {
