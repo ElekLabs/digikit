@@ -2,9 +2,9 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { FS } from '../src/analysis.ts';
+import { FS, wavBytes } from '@digi/signal';
 import { writeAudioComparison } from '../src/audio-artifact.ts';
-import { Raster, wavBytes } from '../src/plot.ts';
+import { Raster } from '../src/plot.ts';
 import { qualityJson, qualityMarkdown, writeQualityReport, type QualityReport } from '../src/quality-report.ts';
 
 it('renders the same findings and non-finite numbers in JSON and Markdown', () => {

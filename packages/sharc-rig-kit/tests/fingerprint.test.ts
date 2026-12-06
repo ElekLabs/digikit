@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BANDS, classify, fingerprint } from '../src/fingerprint.ts';
-import { Raster, plotPng, wavBytes } from '../src/plot.ts';
+import { wavBytes } from '@digi/signal';
+import { Raster, plotPng } from '../src/plot.ts';
 
 const N = 6000;
 /** a decaying mix of three tones with a little deterministic noise, as float32 words */

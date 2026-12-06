@@ -1,5 +1,5 @@
 /** Deterministic listening material. Only one stem goes to the send bus in either scene. */
-import { FS } from './analysis.ts';
+import { FS } from '@digi/signal';
 import { PyRandom } from './prng.ts';
 
 export const LISTENING_SCENES = ['send/percussion', 'send/texture'] as const;

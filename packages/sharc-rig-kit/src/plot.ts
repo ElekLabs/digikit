@@ -2,27 +2,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
-import { FS, peak } from './analysis.ts';
+import { FS, peak, wavBytes } from '@digi/signal';
 import { BANDS, BAND_WINDOW_FRAMES, bandLevels, bandEdges } from './fingerprint.ts';
-
-/** Float32 WAV (format 3); `x` holds the channels interleaved (mono by default). */
-export function wavBytes(x: readonly number[], rate = FS, channels = 1): Buffer {
-  const data = Buffer.from(Float32Array.from(x).buffer);
-  const h = Buffer.alloc(44);
-  h.write('RIFF', 0);
-  h.writeUInt32LE(36 + data.length, 4);
-  h.write('WAVEfmt ', 8);
-  h.writeUInt32LE(16, 16);
-  h.writeUInt16LE(3, 20);
-  h.writeUInt16LE(channels, 22);
-  h.writeUInt32LE(rate, 24);
-  h.writeUInt32LE(rate * 4 * channels, 28);
-  h.writeUInt16LE(4 * channels, 32);
-  h.writeUInt16LE(32, 34);
-  h.write('data', 36);
-  h.writeUInt32LE(data.length, 40);
-  return Buffer.concat([h, data]);
-}
 
 export function writeWav(file: string, x: readonly number[], rate = FS, channels = 1): void {
   mkdirSync(path.dirname(file), { recursive: true });

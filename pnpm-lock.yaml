@@ -214,6 +214,9 @@ importers:
       '@digi/module-ui':
         specifier: workspace:*
         version: link:../../packages/module-ui
+      '@digi/signal':
+        specifier: workspace:*
+        version: link:../../packages/signal
       '@digi/workbench-core':
         specifier: workspace:*
         version: link:../../packages/workbench-core
@@ -438,9 +441,24 @@ importers:
 
   packages/sharc-rig-kit:
     dependencies:
+      '@digi/signal':
+        specifier: workspace:*
+        version: link:../signal
       smol-toml:
         specifier: 1.9.0
         version: 1.9.0
+    devDependencies:
+      '@types/node':
+        specifier: 22.15.0
+        version: 22.15.0
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.1.0
+        version: 5.1.0(@types/node@22.15.0)(@vitest/coverage-v8@5.1.0)(happy-dom@21.0.4)(vite@8.3.1(@types/node@22.15.0)(esbuild@0.28.2)(jiti@2.6.1)(yaml@2.9.1))
+
+  packages/signal:
     devDependencies:
       '@types/node':
         specifier: 22.15.0
@@ -519,6 +537,9 @@ importers:
       '@digi/module-ui':
         specifier: workspace:*
         version: link:../module-ui
+      '@digi/signal':
+        specifier: workspace:*
+        version: link:../signal
       smol-toml:
         specifier: 1.9.0
         version: 1.9.0
@@ -574,6 +595,9 @@ importers:
       '@digi/sharc-rig-kit':
         specifier: workspace:*
         version: link:../../packages/sharc-rig-kit
+      '@digi/signal':
+        specifier: workspace:*
+        version: link:../../packages/signal
       '@digi/test-support':
         specifier: workspace:*
         version: link:../../packages/test-support

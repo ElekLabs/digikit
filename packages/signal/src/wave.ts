@@ -1,3 +1,6 @@
+import { floatWav } from './float-wav.ts';
+import { FS } from './rate.ts';
+
 /** The mono/stereo formats a render or an external recording can bring to the comparison. */
 export interface Wave {
   rate: number;
@@ -66,4 +69,41 @@ export function parseWave(bytes: Buffer): Wave {
     return v;
   });
   return { rate, channels, format: tag === 3 ? 'float32' : 'pcm', samples };
+}
+
+/** The samples of a float32 WAV (`parseWave`'s decode), with the rate and channel count; any other format is an error. */
+export function parseFloatWav(d: Buffer): { rate: number; channels: number; samples: number[] } {
+  const { format, ...pcm } = parseWave(d);
+  if (format !== 'float32') throw new Error('Expected an IEEE float WAV.');
+  return pcm;
+}
+
+/**
+ * The interleaved samples of an IEEE-float WAV (format 3) as float32, walking the chunks leniently: the data chunk is cut to the file when it
+ * claims more, and the rate, channel count and frame alignment are not checked. Differs from `parseFloatWav`, which validates the layout and
+ * returns numbers. `name` prefixes the errors.
+ */
+export function floatWavSamples(d: Buffer, name: string): Float32Array {
+  if (d.toString('latin1', 0, 4) !== 'RIFF' || d.toString('latin1', 8, 12) !== 'WAVE')
+    throw new Error(`${name}: not a WAV`);
+  let pos = 12;
+  let format = 0;
+  while (pos + 8 <= d.length) {
+    const tag = d.toString('latin1', pos, pos + 4);
+    const size = d.readUInt32LE(pos + 4);
+    if (tag === 'fmt ') format = d.readUInt16LE(pos + 8);
+    else if (tag === 'data') {
+      if (format !== 3) throw new Error(`${name}: expected an IEEE float WAV, format ${format}`);
+      const out = new Float32Array(Math.floor(Math.min(size, d.length - pos - 8) / 4));
+      for (let i = 0; i < out.length; i++) out[i] = d.readFloatLE(pos + 8 + 4 * i);
+      return out;
+    }
+    pos += 8 + size + (size & 1);
+  }
+  throw new Error(`${name}: no data chunk`);
+}
+
+/** Float32 WAV (format 3) bytes; `x` holds the channels interleaved (mono by default). */
+export function wavBytes(x: readonly number[], rate = FS, channels = 1): Buffer {
+  return Buffer.from(floatWav(x, rate, channels));
 }

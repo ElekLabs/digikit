@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
-import { wavBytes } from '../src/plot.ts';
-import { parseWave } from '../src/wave.ts';
+import { parseWave, wavBytes } from '../src/index.ts';
 
 test('decodes a standard integer PCM WAV to signed full-scale values', () => {
   // PCM stereo, two frames with 16-bit samples, including one negative full-scale value.

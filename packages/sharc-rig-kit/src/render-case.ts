@@ -1,7 +1,7 @@
 /** Render the same named workloads used by the rig conformance suite. */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { FS } from './analysis.ts';
+import { FS } from '@digi/signal';
 import { fxCases, machineCases } from './cases.ts';
 import { fxDescription, machineBudget, runFxCase, runMachineCase } from './conform.ts';
 import { buildFx, buildMachine, linkedSha256, type FxBuilt, type MachineBuilt } from './place.ts';

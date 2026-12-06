@@ -21,10 +21,9 @@ import {
   pitchByBandpass,
   pitchByCrossings,
   projectTone,
-  readF32,
   rms,
-  wordsHash,
-} from './analysis.ts';
+} from '@digi/signal';
+import { readF32, wordsHash } from './analysis.ts';
 import { signalBlock } from './checks.ts';
 import { classify, fingerprintFile, readRef, rigKey, writeRef, cacheDir } from './fingerprint.ts';
 import {
