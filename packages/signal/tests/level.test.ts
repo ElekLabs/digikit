@@ -18,7 +18,7 @@ const sine = (hz: number, n: number, amp = 1) =>
 
 describe('level', () => {
   it('reads the peak of a window clipped to the signal, or refuses a window outside it', () => {
-    const x = Float32Array.of(0.1, -0.5, 0.25, 0.3);
+    const x = Float64Array.of(0.1, -0.5, 0.25, 0.3);
     expect(peak(x)).toBe(0.5);
     expect(peakBetween(x, -4, 3)).toBe(0.5);
     expect(peakBetween(x, 2, 99)).toBe(0.3);

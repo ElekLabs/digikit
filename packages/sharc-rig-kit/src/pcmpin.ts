@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
-import { FS, fft, hanning, parseWave, peak, rms, wavBytes } from '@digi/signal';
+import { FS, fft, hanning, peak, rms, wavBytes } from '@digi/signal';
 import { wordsHash } from './analysis.ts';
 import { BANDS, bandHz, bandLevels, type Fingerprint } from './fingerprint.ts';
 import { plotPng } from './plot.ts';
