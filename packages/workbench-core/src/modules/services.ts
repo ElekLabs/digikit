@@ -6,7 +6,7 @@
 // (docs/plans/port-file.md). A service that names the firmware has a hard need of `port`, which is met by a port file of the workbench, never by a service.
 import { fmtVersion } from '@digi/dk-session';
 import type { Needs } from './fit.ts';
-import { ROLE_PORT, ROLE_SERVICE, type HeaderReader } from './header-reader.ts';
+import { ROLE_MODULE, ROLE_PORT, ROLE_SERVICE, type HeaderReader } from './header-reader.ts';
 
 /** The most services one install set may hold. */
 export const PROVIDER_MAX = 8;
@@ -64,7 +64,8 @@ export interface RuntimeIdentity {
   fw: string | null;
 }
 
-export type ServiceRefusalKind = 'missing' | 'version' | 'fingerprint' | 'unknown-hash' | 'too-many' | 'no-port';
+export type ServiceRefusalKind =
+  'missing' | 'version' | 'fingerprint' | 'unknown-hash' | 'too-many' | 'no-port' | 'no-table';
 
 export interface ServiceRefusal {
   module: string;
@@ -116,6 +117,15 @@ export function readNeeds(reader: HeaderReader, bytes: Uint8Array): Need[] {
       hard: n[2],
     });
   return [...t.needs.map(of('service')), ...t.platformNeeds.map(of('firmware module'))];
+}
+
+/**
+ * Why a module file's header table cannot be read (an older or newer packer, a damaged table), or null when it can. Such a file states no needs, and the loader refuses it
+ * (E_CONTRACT for a table of another version). A file with no header at all, or another role, is not judged here.
+ */
+export function tableProblem(reader: HeaderReader, bytes: Uint8Array): string | null {
+  const h = reader.header(bytes);
+  return h && h.role === ROLE_MODULE && !h.table ? (h.tableError ?? 'no header table') : null;
 }
 
 /** The first PROVIDES item of a file (hash, version); null when there is none. */
@@ -185,7 +195,11 @@ export interface ResolvedServices {
 const PORT_HASH = nameHash(PORT_NAME);
 
 export function resolveServices(
-  mods: { id: string; needs: Need[] }[],
+  mods: {
+    id: string;
+    needs: Need[];
+    /** `tableProblem`: the module is refused, its needs are unknown. */ tableProblem?: string | null;
+  }[],
   set: ServiceFile[],
   rt: RuntimeIdentity,
   runtimeServices: Set<number>,
@@ -257,6 +271,10 @@ export function resolveServices(
   // a chosen module that hard-needs the port file itself (not through a service) puts it on the card too
   let portDirect = false;
   for (const m of mods) {
+    if (m.tableProblem) {
+      refused.push({ module: m.id, service: 'header table', kind: 'no-table', need: m.tableProblem });
+      continue;
+    }
     const r = closure(m.id, m.needs);
     if (!Array.isArray(r)) {
       refused.push(r);
