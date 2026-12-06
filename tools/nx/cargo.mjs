@@ -427,6 +427,7 @@ export const HERMETIC = {
   'dkrt-svc-fx': [...FIXTURE_SOURCE['dkrt-svc-fx'], '{workspaceRoot}/tests/fixtures/records/lowered.golden'],
   'dkrt-svc-lfo': FIXTURE_SOURCE['dkrt-svc-lfo'],
   'dkrt-svc-shortcuts': FIXTURE_SOURCE['dkrt-svc-shortcuts'],
+  'dkrt-svc-sequencer': [],
   'dkrt-svc-samples': [],
   'dkrt-svc-rows': [],
   'dkrt-svc-bitmap': [],

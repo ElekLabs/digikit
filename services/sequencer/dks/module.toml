@@ -1,0 +1,31 @@
+[module]
+id = "core/services/sequencer"
+version = "0.16.0"
+name = "sequencer service"
+category = "core"
+role = "service"
+service = "sequencer"
+callback_order = 700
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "The sequencer service of the runtime as a service file: it takes the entry of the audio-track trig builder through the core site relay and mutes the audio trigs of the tracks in its mask"
+ports = ["dt2-1.17"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+
+# The one site (ports/fw/sequencer.toml, a relay hook, context interrupt): the call of the audio-track trig builder in the vector 121 handler. `isr_build_trig_call` is a Rust `extern "C"` function of `src/hooks.rs`; the
+# core's relay stub calls it as `fn(frame, arg) -> action`, so the entry needs no assembler and no `[object.externs]`. Same device filter as the `hooks = [...]` of `service!`.
+[[hook]]
+name = "cf.sequencer.hook.isr_build_trig_call"
+entry = "isr_build_trig_call"
+devices = ["dt2"]
+
+# Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/sequencer`): the file is `sequencer.dks`.
+[[object]]
+path = "build/sequencer.dko.json"
+sources = ["Cargo.toml"]
+place = "cf.expansion"

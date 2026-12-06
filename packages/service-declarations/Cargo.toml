@@ -13,6 +13,7 @@ dkrt-fixture-local-count-dks = { path = "../../tests/fixtures/services/local-cou
 dkrt-svc-machines-dks = { path = "../../services/machines/dks" }
 dkrt-svc-project-dks = { path = "../../services/project/dks" }
 dkrt-svc-samples-dks = { path = "../../services/samples/dks" }
+dkrt-svc-sequencer-dks = { path = "../../services/sequencer/dks" }
 dkrt-svc-shortcuts-dks = { path = "../../services/shortcuts/dks" }
 
 [workspace]

@@ -1,0 +1,21 @@
+[module]
+id = "test/sequencer-mute"
+version = "0.1.0"
+name = "Sequencer mute"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Test fixture: a module that mutes track 0 in init (dk_sequencer_track_mute), so it has a hard NEED on the sequencer service; the service lifts the mute when the module unloads"
+ports = ["dt2-1.17"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+
+# C, built by `patchkit build`. Loaded by the digikit runtime from the card store (`patchkit pack test/sequencer-mute`).
+[[object]]
+path = "build/sequencer-mute.dko.json"
+sources = ["src/c/sequencer_mute.c"]
+place = "cf.expansion"

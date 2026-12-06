@@ -1396,6 +1396,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-svc-sequencer"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-test-support",
+]
+
+[[package]]
 name = "dkrt-svc-shortcuts"
 version = "0.1.0"
 dependencies = [

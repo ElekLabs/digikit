@@ -104,6 +104,7 @@
         "test/local-patch:pack",
         "test/local-patch-user:pack",
         "test/project-user:pack",
+        "test/sequencer-mute:pack",
         "test/settings-a:pack",
         "test/track-select:pack",
         "test/settings-page:pack",
