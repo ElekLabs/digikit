@@ -10,7 +10,9 @@ describe('what the block hook must leave as it found it', () => {
   });
 
   it('fails on a flag pin (bit 19), on MODE1 and on a stack depth', () => {
-    expect(blockHookStateFailures(BLOCK_REGS, after({ ASTATX: (BLOCK_REGS.ASTATX! ^ (1 << 19)) >>> 0 }))).toHaveLength(1);
+    expect(blockHookStateFailures(BLOCK_REGS, after({ ASTATX: (BLOCK_REGS.ASTATX! ^ (1 << 19)) >>> 0 }))).toHaveLength(
+      1,
+    );
     expect(blockHookStateFailures(BLOCK_REGS, after({ MODE1: BLOCK_REGS.MODE1! | 0x200000 }))).toHaveLength(1);
     expect(
       blockHookStateFailures(BLOCK_REGS, { regs: BLOCK_REGS, stacks: { in: [1, 0, 0, 1], out: [1, 1, 0, 1] } }),

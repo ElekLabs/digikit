@@ -118,7 +118,9 @@ async function profileEffect(sp: FxSpec, target: Device) {
 const machine = machineSpec(module, device);
 const effect = machine ? null : fxSpec(module);
 if (!machine && !effect) throw new Error(`${module} is no machine or effect with a DSP object for ${device}`);
-const { built, caseName, calls, hooks } = machine ? await profileMachine(machine) : await profileEffect(effect!, device);
+const { built, caseName, calls, hooks } = machine
+  ? await profileMachine(machine)
+  : await profileEffect(effect!, device);
 if (!calls.length) throw new Error(`case ${caseName}: no block to add`);
 const moduleBase = moduleBaseOf(built);
 

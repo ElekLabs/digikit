@@ -146,6 +146,7 @@ def check_block_hook_state(given: dict, res: dict) -> None:
         f"block hook changed the stack depths [call, pc, loop, status]: {stacks['in']} -> {stacks['out']}"
     )
 
+
 # The context registers. The firmware restores M5, M6, M13, M15, the L registers and MODE1 per DSP context (finding 45), so
 # the values at the hook are the context's, not constants: the rig draws them (never the "friendly" 0 / 1 / 0 / -1) and the
 # wrapper must not depend on them. M7 = -1 and M14 = 1 stay: the stock epilogue itself (the pop of the return address and
