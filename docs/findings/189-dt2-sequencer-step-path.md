@@ -1,0 +1,212 @@
+# DT2 sequencer step path: builders, step indirection, p-locks and reset points (DT2 1.17)
+
+Marks: **[V]** verified against image bytes by a second agent on that device, **[D]** read once, **[O]** open or not
+checked, **[C]** corrects an earlier claim. Nothing here is **[V]**. Method: static reading with the firmware-query tools,
+then emulator checks on DT2 1.17 with the control daemon (memory read/write and code patches at function entries used as
+stand-in hooks), zero-DSP mode, so nothing was heard; "emitted" means seen in the event queue. Purpose: groundwork for a
+card-loaded sequencer service (OP-XY-style step components as its first use). Earlier notes: [finding 19](19-sequencer-and-leds.md)
+(DT2 1.16 addresses), finding 147 (transport state), [finding 155](155-key-event-path-module-views-and-naming-screen.md) (key path).
+DN2 and Syntakt are covered only in section 9.
+
+## 1. Tick and handler
+
+| Item | DT2 1.17 | Mark |
+| --- | --- | --- |
+| Vector 121 ISR (per-tick sequencer work, INTC level 2) | 0x400d7b92 (installer 0x400d77ce) | **[D]** |
+| Vector 108 handler (level 5), forces the vector 121 ISR | 0x400d5bb4 | **[D]** |
+| Direct callers of the ISR | none (interrupt entry) | **[D]** |
+| One tick | 900000 event-time units | **[D]** |
+| Exact PPQN | not derived | **[O]** |
+
+## 2. Pattern and track records
+
+| Item | DT2 1.17 | Mark |
+| --- | --- | --- |
+| Live pattern pointer | 0x4316501c | **[D]** |
+| Kit pointer | 0x43165028 | **[D]** |
+| Track records | 16, 0x6a5 bytes each, from pattern+0, 128 steps | **[D]** |
+| Per-step flag word | u16 at +2s: bit 0 trig, bit 2 mute-like, bit 4 swing/nudge, bits 7-14 lock overrides | **[D]** |
+| Flag bits 3, 5, 6, 15 | not seen | **[O]** |
+| Per-step bytes | +0x100+s, +0x180+s, +0x200+s | **[D]** |
+| Condition evaluator arguments | +0x280+s, +0x300+s, +0x380+s (+0x380 also probability, -1 none) | **[D]** |
+| Sound-lock index | +0x400+s (-1 none) | **[D]** |
+| Track header defaults | +0x480..+0x498: velocity +0x480, length +0x481, note +0x485 | **[D]** |
+| Track length, scale, probability default | +0x48c (u16), +0x48f, +0x490 | **[D]** |
+| Pattern header | +0x1db70..+0x1db88: length +0x1db74, swing +0x1db78, mode +0x1db79, scale +0x1db7a | **[D]** |
+| Per-step note records | 6 bytes each at pattern+0x6a50+6*idx | **[D]** |
+
+## 3. Trig builders
+
+| Item | DT2 1.17 | Mark |
+| --- | --- | --- |
+| Audio-track builder (event type 1) | FUN_400d6982 | **[D]** |
+| MIDI-track builder (event type 3; note data in a sub-object from pools 0x44e3666c / 0x44e34e68) | FUN_400d6e88 | **[D]** |
+| Choice point in the ISR | near 0x400d81f0, by bit (1<<track) of the u16 at kit+0x552e | **[D]** |
+| Writer of that bit | FUN_400368b0(kit, slot, track, kind); kind 5 sets it | **[D]** |
+| Mirror to DSP shared memory 0x800047c0 | FUN_4002da56 | **[D]** |
+| UI text "NO FILTERS ON MIDI TRACKS" | FUN_40060d2c (getter FUN_4003618c) | **[D]** |
+| Task-context caller of the builders | FUN_400d7244 | **[D]** |
+| Condition evaluator | FUN_401385e4(track, step, cond, cond2, prob, flag) | **[D]** |
+| Per-track pass counter | 0x44e6669c | **[D]** |
+| Probability test / PRNG state | FUN_4013859c / 0x402b67cc | **[D]** |
+| Event alloc (does not mask IPL) | FUN_4013a806 | **[D]** |
+| Schedule (event, absolute time; masks IPL 7 around list work) | FUN_4013a98c | **[D]** |
+| Alternate schedule | FUN_4013a8d2 | **[D]** |
+| Return address of the sequencer's post-builder schedule call | 0x400d82fe | **[D]** |
+| Queue drain | vector_191_handler and FUN_40139b54 | **[D]** |
+
+### Task-context callers of the builder (execution contexts)
+
+FUN_400d7244 (callers: 11 sites in 8 functions) calls FUN_400d6982 at 0x400d73b4. It has no `move to SR` or IPL change of its own, and neither does FUN_400d756e, its caller **[D]**. Callers by task:
+
+| Caller chain | Task (priority) | Mark |
+| --- | --- | --- |
+| Views (MainScreenView::vfunc_2 0x400649c4, PatternGridView::vfunc_2 0x40070c00, TransportView::vfunc_2 via FUN_400d7466) | UI task (6) | **[D]** |
+| MIDI realtime switch (switchD_4011ece4 case 0xc) to FUN_400d7466 to 0x400d7564 | MIDI input task (7) | **[D]** |
+| `console_task_entry` FUN_400caff0 to FUN_400d7712 (0x400d7796) to FUN_400d756e (0x400d75c0) to FUN_400d7244 | console task (2) | **[D]** static edges; the command that takes this path (pattern play, `#PLAY_PATTERN`) is **[O]** |
+| FUN_400d7712 also from Brain::ctor_dtor 0x400312a0, FUN_400471ac, FUN_400f782e and others | task not traced | **[O]** |
+
+The reload and unload job runs from the UI task's passes (`reload::poll`, task 6). A p2 console task preempted inside the builder (and so inside a relay callback) by the UI task is not parked, and the relay's `entered[]` is not counted, so a reload could free the image under it. The p7 MIDI task cannot be preempted by the UI task, so it finishes a callback before a reload runs. **[D]** by the priority rule (finding 184 §1). The builder is therefore not reached from the interrupt alone: an `interrupt` relay at the builder's entry would be incomplete **[C]**. Resolved by relaying the ISR's call of the builder instead of its entry (next subsection; site-relay plan §3.7).
+
+### The ISR call site (relay site, G2)
+
+The vector 121 ISR (0x400d7b92) calls the audio builder once per audio track in its 16-track loop (0x400d8148 to 0x400d8330), and no other path reaches that call, so a relay at the call sees only interrupt callers.
+
+| Item | DT2 1.17 | Mark |
+| --- | --- | --- |
+| The call (`cf.sequencer.site.isr_build_trig_call`, 6 bytes displaced) | 0x400d8200 `jsr (d16,pc)` FUN_400d6982, then 0x400d8204 `bra.b` 0x400d821e | **[D]** |
+| MIDI tracks take the other call | 0x400d821a `jsr` FUN_400d6e88, not relayed | **[D]** |
+| Pushes before the call, last first: track (the loop counter, d7), pattern (d0), kit (a1), step byte (d1), 0, d6, `pea (0x64,sp)` | words 0 to 6 at the site's sp, no return address on the stack | **[D]** |
+| After the call | 0x400d821e `lea (0x1c,sp),sp` drops the seven arguments, 0x400d8222 `tst.l d0; beq 0x400d8246`, 0x400d8296 `tst.l d0; beq 0x400d8300` skip the velocity scaling and the schedule for d0 = 0 | **[D]** |
+| Tail recipe | `jsr 0x400d6982`, `jmp 0x400d821e`, resume 6 (builds `4EB9 400D6982 4EF9 400D821E`, 12 bytes; the `jmp` is the relocated `bra`) | **[D]** from the `patchkit` output on the image |
+
+Does d0 = 0 (a `Consumed(NO_EVENT)`) drop the trig cleanly on the branch the ISR takes when the pattern pointers differ and (A3) is 0 (0x400d8252 to 0x400d8294)? **[D]**, read statically: yes.
+
+- 0x400d8246 loads the live pattern pointer (0x43165024) and compares it with the other (0x4316501c). Equal pointers or (A3) nonzero go to 0x400d8296, which tests d0 and branches to 0x400d8300 for 0. Different pointers and (A3) == 0 fall through to 0x400d8258.
+- That branch pushes the track (d7), a PC-relative callback pointer (0x400d59c4) and a time computed from the per-track step table and the 0xdbba0-byte step stride, stores d0 in the stack slot at `local_54` and calls FUN_4013a92c. The function masks IPL 7, walks the scheduled-event list past the entries not later than the time, and calls the callback with (event, track) for each event after it. It reads neither the slot nor d0 and has three arguments, so the slot is out of its frame.
+- After the call d0 is reloaded from the slot. `bne 0x400d82d2` leads to the code that dereferences d0 (the store at `(8,d0)` at 0x400d82ec) and calls the schedule FUN_4013a98c; for d0 = 0 the branch is not taken and `bra.b 0x400d8300` skips both. Nothing is allocated, scheduled or dereferenced from d0.
+- The call of FUN_4013a92c (the walk of the events scheduled after that time, with the callback at 0x400d59c4) still happens, as it does when the stock builder itself returns 0 for a mute, a condition or a probability test. d0 = 0 is therefore a state the stock code produces and handles. The callback itself was not read **[O]**.
+- The emulator proof of the trig drop is the device tests of the sequencer service (the PCM level of a muted track), not this reading.
+
+Calling convention: cdecl, arguments on the stack at 4(SP)..28(SP): track, pattern, ctx, step, event_or_0, *out_time,
+*out_swing. The builder returns the event in D0, or 0 when the trig is suppressed (mute, condition, probability). D0, D1, A0
+and A1 are scratch. The prologue is `lea -0x34,SP; movem.l`, so an 8-byte entry patch is clean (same at 0x400d6e88 and
+0x4013a98c) **[D]**.
+
+Event fields: word 0 is the type. Note, velocity and length are bytes at event+0x26, +0x27, +0x28 (defaults 0x3c, 0x64,
+0x0e). Words 0x11..0x13 (event+0x44, +0x48, +0x4c) default to 12, 14, 0 and may be retrig rate, length and bipolar offset **[O]**.
+
+Emulator results on DT2 1.17:
+
+| Check | Result | Mark |
+| --- | --- | --- |
+| Return 0 at builder entry | the track's events were suppressed, no fault | **[D]** |
+| Edit the event at builder exit | the scheduled event changed (note +5, velocity 0x63) | **[D]** |
+| Clone the event in a FUN_4013a98c hook (only for return address 0x400d82fe), schedule +2,700,000 units (half a step) | queued and drained for 1.2 s, no fault | **[D]** |
+| Same hook without the return-address restriction | re-fed recycled pool events with stale words | **[D]** |
+| A clone produces a second note-on at the DSP | needs a SHARC-core run | **[O]** |
+
+## 4. Euclidean mode
+
+| Item | DT2 1.17 | Mark |
+| --- | --- | --- |
+| Mode | track +0x498 (u8) | **[D]** |
+| Pulses, generators 1 and 2 | +0x499 (u16), +0x49b | **[D]** |
+| Rotations 1 and 2, track rotation | +0x49d, +0x49f, +0x4a1 (stored biased by 0x7f, default 0x7f; reset in 0x400e5af8) | **[D]** |
+| Boolean operator | +0x4a3 (u8, 0..3) | **[D]** |
+| Generated map | +0x4a4..+0x5a3, 128 x s16 (step -> source step, -1 no trig) | **[D]** |
+| Map rebuild | FUN_400576b8 (Track::recalculateEuclidean): `(pulses*rot + k*pulses) % len < pulses`; bool-op lambda table 0x4099cdf8 | **[D]** |
+| Use in builders | when mode == 1 both read the map, replace the step index for every field, force the trig bit, keep only flag bits 0x10 and 4 | **[D]** |
+| UI descriptor table | 0x402133a4, stride 0x3c, page "Euclidean": PL1 0x188, PL2 0x189, OP 0x18a, RO1 0x18b, RO2 0x18c, TRO 0x18d, EUC 0x18e | **[D]** |
+| Field-to-abbreviation pairing per generator | not checked | **[O]** |
+| Save/load converters | FUN_400dc322, FUN_400ddef0: five u16 and (OP&3)\|(mode<<7); map and play-order list not saved (derived) | **[D]** |
+| Bake ("FREEZE TRACK", 0x4023e39a) | ParametersSeqNoteView::vfunc_17 0x4007375a, on the Euclidean page, mode on, negative turn, FUN_4011e150(0x11) true | **[D]** |
+| FUNC held for the bake | assumed | **[O]** |
+| Bake work | FUN_4005a470 copies source steps through setters FUN_40059988 (trig), FUN_40059a00, FUN_40059c90, FUN_40059ce2, FUN_40059d34, FUN_40054ad4, notifies TrackStepChangedInfo, then clears mode via 0x40055184 | **[D]** |
+
+## 5. Play-order list
+
+| Item | DT2 1.17 | Mark |
+| --- | --- | --- |
+| Layout | track +0x5a4 u8 count, then up to 128 s16 step indices at +0x5a5 | **[D]** |
+| Use | builders read list[pos % count]; the ISR wraps per-track counter 0x43165144[t] at count | **[D]** |
+| Only writer | FUN_4005628e, via FUN_4003f5ca(16-step page mask), from Pattern::vfunc_4, TrackSettingsChangedInfo and PatternGridView::vfunc_2 (keys 0x21..0x28 with PAGE held) | **[D]** |
+| Meaning | probably "play selected pages" | **[O]** |
+| A list written from task context is followed (reversed, [2,2,2,9], [0,1,8,9,2,3]) | emulator | **[D]** |
+| The list restarts at the track wrap | emulator | **[D]** |
+| Playhead LED follows the linear position, not the played step | emulator | **[D]** |
+| Pattern-end timing | unchanged | **[D]** |
+| Count wrap calls FUN_40138888, so the pass counter advances every `count` steps | emulator | **[D]** |
+| Stop, play and step toggle leave the list | emulator | **[D]** |
+| Pattern activation (immediate or queued) zeroes the count byte | emulator | **[D]** |
+| Page select and length change paths | not triggered by UI | **[O]** |
+| First builder call after PLAY had step 1 | not explained | **[O]** |
+
+## 6. P-locks
+
+| Item | DT2 1.17 | Mark |
+| --- | --- | --- |
+| Lock object | pattern+0x17e50: 80 lanes of 0x102 bytes (byte 0 param index, 0xff free; byte 1 track; s16 values at +2+2*step, -1 none) | **[D]** |
+| Lane map | +0x50a0 (track*0x47+param) | **[D]** |
+| Per-step lock count | +0x5510 (= pattern+0x1d360) | **[D]** |
+| Param index | clamped to 0..0x46; "Lock mem full" when lanes run out | **[D]** |
+| Crafted lane on index 69 | carried into the event aux list without fault | **[D]** |
+| Pattern copy/paste (FUNC+RECORD, FUNC+STOP) | kept it | **[D]** |
+| FUNC+PLAY clear | freed lanes | **[D]** |
+| Project save and reload | indices 5..68 intact; 69 and 70 came back with values but their header wrapped to param 0 and 1 (matches the sound saver's 69-entry table) | **[D]** |
+| A negative value (-5) after reload | did not survive | **[O]** |
+| Step copy/paste, track copy, display, any unused index below 69 | not checked | **[O]** |
+
+## 7. Transport and reset points
+
+Found with pc.probe.
+
+| Item | DT2 1.17 | Mark |
+| --- | --- | --- |
+| Start and continue (panel, console task, MIDI start and continue; calls FUN_401388b6(1)) | FUN_400d624a | **[D]** |
+| Stop | FUN_400d7988 | **[D]** |
+| Pause to state 2 | FUN_400d7466 (not reached from panel) | **[O]** |
+| User pattern activation | FUN_400d756e(pattern, kit, ...) | **[D]** |
+| Queued or chained pattern change | inside the vector 121 ISR: calls FUN_401388b6(0) from return 0x400d8970, then swaps pointers; FUN_400d756e not called | **[D]** |
+| Track pass wrap | FUN_40138888(track) bumps 0x44e6669c | **[D]** |
+| Condition counter reset | FUN_401388b6 clears state at 0x44e66679 and 0x44e66689 | **[D]** |
+| Song position word | FUN_40138f16(n) sets 0x44e666f4 | **[D]** |
+| ports/fw anchor | only transport state (FUN_400d688a, cf.project.fn.transport_state) | **[D]** |
+
+## 8. RAM per track
+
+| Item | DT2 1.17 | Mark |
+| --- | --- | --- |
+| Current step [16] | 0x43164fe0 | **[D]** |
+| Sub-counter [16] | 0x43164ff0 | **[D]** |
+| Play-order step counter [16] | 0x43165000 | **[D]** |
+| List counter [16] | 0x43165144 | **[D]** |
+| Flags [16] | 0x431650a8 | **[D]** |
+| Play state | 0x43164f94 | **[D]** |
+| Pattern step counter | 0x43164f98 | **[D]** |
+| Per-track scale / scale table | 0x43165055 / 0x4020e28c | **[D]** |
+
+## 9. Other devices
+
+Code shape only, no hash match (cfmatch not run). All **[D]** at best.
+
+| Item | DN2 1.12 | Syntakt 1.42 |
+| --- | --- | --- |
+| Layout | same layout and offsets | differs: track stride 0x499, probably 64 steps **[O]**, one condition byte at +0x200 |
+| Vector 108 handler | 0x400d79c8 | 0x4008b17e |
+| Vector 121 ISR | 0x400d99de | 0x4008c99c |
+| Builders | 0x400d87b8, 0x400d8cbe | 0x4008b8fa, 0x4008bd64 |
+| Condition evaluator | 0x401369cc | 0x40118398 |
+| Probability test | 0x40136984 | 0x40118350 |
+| Event alloc | 0x40138cb6 | 0x4011a686 |
+
+## 10. Implications for a sequencer service
+
+- A hook at the ISR's builder call can read the step and track from the pushed arguments and suppress the trig (`Consumed(0)`); a hook at the builder entry (task callers too) cannot be a relay site. Choosing the step needs the argument words written, which the callback cannot do yet.
+- A builder exit hook can change note, velocity and length at event+0x26..+0x28.
+- A schedule hook restricted to return 0x400d82fe can add sub-step events (ratchets).
+- The play-order list works from task context, but it changes the pass cadence, misleads the playhead LED and is cleared by
+  pattern activation. It is the stock selected-pages feature, so it is not the recommended path.
+- P-lock storage would need an unused index below 69.
+- MIDI tracks need the second builder.
+- Builder, schedule and pass-wrap sites run in interrupt context.
