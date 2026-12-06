@@ -310,10 +310,10 @@ class SaturateTest(unittest.TestCase):
         self.assertEqual(value, T.Const(0x20000000))
 
     def test_self_store_destination_writes_back_the_clamped_mr(self):
-        # opcode 0x0B: mrf = sat mrf (SF) -- clamps the accumulator itself,
+        # opcode 0x0D: mrf = sat mrf (SF) -- clamps the accumulator itself,
         # not just an RN extraction.
         rn, value, op, _ = compute(
-            full_compute(1, 0x0B, 0, 0, 0),
+            full_compute(1, 0x0D, 0, 0, 0),
             {},
             special={"MRF": T._mr_from_signed(1 << 63)},
         )
@@ -359,7 +359,7 @@ class RoundTest(unittest.TestCase):
     def test_round_carries_into_mr2(self):
         # MR1F at its max (0xFFFFFFFF) rounds up and carries into MR2F.
         rn, value, op, _ = compute(
-            full_compute(1, 0x1A, 0, 0, 0),  # mrf = rnd mrf (UF), self-store
+            full_compute(1, 0x1C, 0, 0, 0),  # mrf = rnd mrf (UF), self-store
             {},
             special={"MRF": T._mr_from_signed((0xFFFFFFFF << 32) | 0x80000000)},
         )

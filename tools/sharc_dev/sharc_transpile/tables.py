@@ -250,6 +250,9 @@ for _n in [
     "_round_even_int",
     "_float32_bits",
     "_double_pair_bits",
+    "_d_add",
+    "_d_sub",
+    "_d_mul",
     "_float32",
     "_float32_result",
 ]:

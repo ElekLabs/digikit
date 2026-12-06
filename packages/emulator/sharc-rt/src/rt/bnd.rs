@@ -1022,6 +1022,21 @@ pub fn _float32_bits(_s: &St, value: f64) -> (Int, bool) {
     (y.to_bits() as Int, overflowed)
 }
 
+/// floats._d_add, _d_sub, _d_mul: the 64-bit ops, exact for denormal doubles
+/// under FZ (fz/double.rs). The 32-bit ops use the unchecked `fadd` and co.
+#[inline(always)]
+pub fn _d_add(_s: &St, a: f64, b: f64) -> f64 {
+    fz::dadd(a, b)
+}
+#[inline(always)]
+pub fn _d_sub(_s: &St, a: f64, b: f64) -> f64 {
+    fz::dsub(a, b)
+}
+#[inline(always)]
+pub fn _d_mul(_s: &St, a: f64, b: f64) -> f64 {
+    fz::dmul(a, b)
+}
+
 #[inline(always)]
 pub fn _double_pair_bits(_s: &St, value: f64) -> (Int, Int) {
     let bits = value.to_bits();

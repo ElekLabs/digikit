@@ -33,10 +33,10 @@ from .flags import (
 from .floats import (
     _DOUBLE_ALL_ONES_HI,
     _DOUBLE_ALL_ONES_LO,
+    _d_mul,
     _double,
     _double_binary,
     _double_pair_bits,
-    _f_mul,
     _float32,
     _float_multiply,
     _isfinite,
@@ -676,7 +676,7 @@ def mult_double_multiply(rn, rx, ry, left, right, values, special) -> tuple:
         _ureg(values, ry + 1),
         _ureg(values, ry),
         "F%d:%d * F%d:%d" % (rx + 1, rx, ry + 1, ry),
-        _f_mul,
+        _d_mul,
     )
     astatx = _astatx_mult_double(hi, lo, overflowed, invalid)
     return (rn + 1, rn), (hi, lo), "double-multiply", astatx
@@ -700,7 +700,7 @@ def mult_double_multiply_single(rn, rx, ry, left, right, values, special) -> tup
         hi, lo = _DOUBLE_ALL_ONES_HI, _DOUBLE_ALL_ONES_LO
         astatx = _astatx_mult_double(hi, lo, False, True)
         return (rn + 1, rn), (hi, lo), "double-multiply-single", astatx
-    raw = a * b
+    raw = _d_mul(a, b)
     hi_int, lo_int = _double_pair_bits(raw)
     hi, lo = Const(hi_int), Const(lo_int)
     overflowed = _isinf(raw) and _isfinite(a) and _isfinite(b)
@@ -759,14 +759,16 @@ def _build_mult_ops() -> tuple[dict[int, Handler], dict[int, MultSpec]]:
     ops: dict[int, Handler] = {}
     specs: dict[int, MultSpec] = {}
 
-    # "0000 Fbdx": (RN|mrf|mrb) = sat (mrf|mrb) MOD2. bit3=F (MOD2
-    # fractional/integer), bit2=b (0=mrf source,1=mrb), bit1=d (0=dest RN,
-    # 1=dest is the same register as the source), bit0=s (MOD2 signed).
+    # "0000 Fdbx" (PGR Table 12-5): (RN|mrf|mrb) = sat (mrf|mrb) MOD2.
+    # bit3=F (MOD2 fractional/integer), bit2=d (0=dest RN, 1=dest is the
+    # source accumulator), bit1=b (0=mrf source, 1=mrb), bit0=s (MOD2
+    # signed).
     for frac_bit, fractional in ((0, False), (1, True)):
-        for b_bit, src in ((0, "mrf"), (1, "mrb")):
-            for d_bit, dest in ((0, "rn"), (1, src)):
+        for d_bit in (0, 1):
+            for b_bit, src in ((0, "mrf"), (1, "mrb")):
+                dest = src if d_bit else "rn"
                 for s_bit, signed_ in ((0, False), (1, True)):
-                    opcode = (frac_bit << 3) | (b_bit << 2) | (d_bit << 1) | s_bit
+                    opcode = (frac_bit << 3) | (d_bit << 2) | (b_bit << 1) | s_bit
                     specs[opcode] = _sat_handler(fractional, signed_, dest, src)
 
     # "0001 01d0": (mrf|mrb) = 0.
@@ -774,12 +776,13 @@ def _build_mult_ops() -> tuple[dict[int, Handler], dict[int, MultSpec]]:
         opcode = 0b00010100 | (d_bit << 1)
         specs[opcode] = _clear_handler(dest)
 
-    # "0001 1bdx": (RN|mrf|mrb) = rnd (mrf|mrb) MOD3. bit2=b (source),
-    # bit1=d (dest), bit0=MOD3 sign.
-    for b_bit, src in ((0, "mrf"), (1, "mrb")):
-        for d_bit, dest in ((0, "rn"), (1, src)):
+    # "0001 1dbx" (PGR Table 12-5): (RN|mrf|mrb) = rnd (mrf|mrb) MOD3.
+    # bit2=d (dest), bit1=b (source), bit0=MOD3 sign.
+    for d_bit in (0, 1):
+        for b_bit, src in ((0, "mrf"), (1, "mrb")):
+            dest = src if d_bit else "rn"
             for s_bit, signed_ in ((0, False), (1, True)):
-                opcode = 0b00011000 | (b_bit << 2) | (d_bit << 1) | s_bit
+                opcode = 0b00011000 | (d_bit << 2) | (b_bit << 1) | s_bit
                 specs[opcode] = _rnd_handler(signed_, dest, src)
 
     # "01yx f00r"/"F10r"/"F11r": (RN|mrf|mrb) = RX*RY MOD1 (no accumulate).

@@ -278,6 +278,19 @@ def _f_mul(a: float, b: float) -> float:
     return a * b
 
 
+def _d_add(a: float, b: float) -> float:
+    """64-bit add: the runtime keeps denormal doubles exact under FZ (rt/fz/double.rs)."""
+    return a + b
+
+
+def _d_sub(a: float, b: float) -> float:
+    return a - b
+
+
+def _d_mul(a: float, b: float) -> float:
+    return a * b
+
+
 def _f_avg(a: float, b: float) -> float:
     """(A + B) / 2 in double precision, before the single rounding."""
     return (a + b) / 2

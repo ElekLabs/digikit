@@ -151,8 +151,8 @@ pub fn mul_bits(r: f32, a: u32, b: u32) -> Option<u32> {
     None
 }
 
-#[cfg(all(test, target_arch = "aarch64"))]
-mod probe;
+mod double;
+pub use double::{dadd, dmul, dsub};
 
 #[cfg(all(test, target_arch = "aarch64"))]
-mod doubles;
+mod probe;

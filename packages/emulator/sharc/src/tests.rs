@@ -2051,6 +2051,57 @@ fn fast_multifunction_multiplier_matches_the_interpreter() {
     lp_check("multifunction multiplier", &code, &[0], 400, &set);
 }
 
+/// One multiplier SAT row on the generated core: `mulop` with R5 as the register
+/// destination, MRF and MRB set to the given values (signed, 80 bits), run for
+/// one instruction. Returns the engine for its R5 and the two accumulators.
+#[cfg(sharc_gen)]
+fn sat_run(mulop: u64, mrf: Int, mrb: Int) -> crate::Engine {
+    let code = [lp_2a(0x1f, 0x100 | mulop, 5, 0, 0)];
+    let set = |e: &mut crate::Engine| {
+        e.s.r[5] = V::c(0x5a5a_5a5a);
+        for (key, value) in [(S_MRF, mrf), (S_MRB, mrb)] {
+            let bits = value & MR_MASK;
+            s_set_special(&mut e.s, key, Spec::M(MR::new(MR_MASK, bits))).unwrap();
+        }
+    };
+    let mut e = lp_engine(&code, &[], false, &set);
+    assert_eq!(e.step(1), 1, "{:?}", e.halt);
+    e
+}
+
+#[cfg(sharc_gen)]
+fn acc(e: &crate::Engine, key: Sym) -> Int {
+    match sv_get(&e.s, SpecView::CUR, key) {
+        Some(Spec::M(mr)) => mr.signed().expect("accumulator known"),
+        other => panic!("accumulator is not a known MR: {other:?}"),
+    }
+}
+
+/// The SAT rows read and write the accumulator their opcode names (PGR Table
+/// 12-5: bit 2 is the accumulator destination, bit 1 the MRB source): `R5 = SAT
+/// MRB (SI)` (0x03) clamps MRB and leaves MRF alone, and `MRF = SAT MRF (SF)`
+/// (0x0d) writes only MRF. The decoy accumulator holds a value that would give
+/// another result.
+#[cfg(sharc_gen)]
+#[test]
+fn sat_rows_use_the_named_source_and_destination() {
+    // R5 = SAT MRB (SI): in range, then past INT32_MAX.
+    let e = sat_run(0x03, 1 << 40, -5);
+    assert_eq!(e.s.r[5], V::c(0xffff_fffb));
+    assert_eq!((acc(&e, S_MRF), acc(&e, S_MRB)), (1 << 40, -5));
+    let e = sat_run(0x03, 3, (1 << 31) + 9);
+    assert_eq!(e.s.r[5], V::c(0x7fff_ffff));
+    assert_eq!((acc(&e, S_MRF), acc(&e, S_MRB)), (3, (1 << 31) + 9));
+    // MRF = SAT MRF (SF): clamped in place, R5 and MRB untouched.
+    let e = sat_run(0x0d, 1 << 63, 7);
+    assert_eq!(e.s.r[5], V::c(0x5a5a_5a5a));
+    assert_eq!((acc(&e, S_MRF), acc(&e, S_MRB)), ((1 << 63) - 1, 7));
+    // 0x0b is the register-destination row on MRB (SF), not a self store.
+    let e = sat_run(0x0b, 5, 1 << 63);
+    assert_eq!(e.s.r[5], V::c(0x7fff_ffff));
+    assert_eq!((acc(&e, S_MRF), acc(&e, S_MRB)), (5, 1 << 63));
+}
+
 /// DO loops nested two deep, started in the region (entry at the top), and
 /// entered mid-body (the first instruction of the outer body, inside the
 /// inner loop where both are active at entry, at each loop's last
