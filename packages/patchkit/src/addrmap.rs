@@ -205,6 +205,7 @@ pub fn ship_map(plan: &crate::apply::Plan) -> AddrMap {
             l2_sw_base: crate::dsp::L2_SW_BASE as u64,
             // `DKRT_DSP` and `DKRT_PROVIDERS` belong to the system package, loaded from the card: the image's own part is the DSP loader's info table and the directory
             dsp: has(dkaddrmap::snapshot::SYM_INFO),
+            rec_ceil: dkrt_sdk::REC_CEIL as u64,
             providers: if has(dkaddrmap::host_dir::SYM_HOST_DIR) {
                 dkrt_sdk::PROVIDER_MAX as u64
             } else {

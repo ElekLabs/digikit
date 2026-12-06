@@ -280,6 +280,7 @@ fn synthetic() -> (snapshot::Loader, snapshot::Snapshot) {
         l2_sw_base: 0xb8_0000,
         dsp: true,
         providers: 0,
+        rec_ceil: 0,
     };
     let record = |used: u32, name: &str, base: u32, size: u32, fini: u32| {
         let mut n = name.as_bytes().to_vec();
@@ -351,6 +352,31 @@ fn the_dsp_lengths_sit_after_the_offsets_of_the_providers_too() {
     let t = snapshot::decode_loads(&loader, &snap).unwrap();
     assert_eq!(t.modules[0].dsp_base, Some(0xb8_0000 + 0x8200));
     assert_eq!(t.modules[1].dsp_base, None, "a module without a DSP part");
+}
+
+/// A device whose module limit (3) is below the runtime's record ceiling (8): the arrays still have 8 + providers entries, so the lengths start at 8 + 2.
+#[test]
+fn the_dsp_stride_is_the_record_ceiling_not_the_module_limit() {
+    let (mut loader, mut snap) = synthetic();
+    loader.providers = 2;
+    loader.rec_ceil = 8;
+    let recs = 10;
+    let mut off = vec![0u32; recs];
+    let mut len = vec![0u32; recs];
+    off[0] = 0x400;
+    len[0] = 0x300;
+    let mut dsp = words(&[0; 13]);
+    dsp.extend(words(&off));
+    dsp.extend(words(&len));
+    snap.insert("DKRT_DSP".into(), dsp);
+    snap.insert("DKRT_PROVIDERS".into(), vec![0; 2 * 52]);
+    let lens: Vec<_> = loader.reads().iter().map(|r| (r.symbol, r.len)).collect();
+    assert_eq!(lens[2], ("DKRT_DSP", 52 + 8 * recs as u64));
+    let t = snapshot::decode_loads(&loader, &snap).unwrap();
+    assert_eq!(t.modules[0].dsp_base, Some(0xb8_0000 + 0x8200));
+    let old: snapshot::Loader =
+        serde_json::from_str(r#"{"modules":3,"l2_byte_base":1,"l2_sw_base":2}"#).unwrap();
+    assert_eq!(old.rec_ceil, 0);
 }
 
 #[test]
