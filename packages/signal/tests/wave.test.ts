@@ -18,8 +18,22 @@ test('rejects non-finite and truncated rendered WAVs', () => {
 test('writes the exact bytes of a mono float32 WAV and reads them back', () => {
   const bytes = wavBytes([0, 0.5, -1], 48000);
   expect(Buffer.from(bytes).toString('hex')).toBe(
-    '52494646' + '30000000' + '57415645' + '666d7420' + '10000000' + '0300' + '0100' + '80bb0000' + '00ee0200' + '0400' + '2000' +
-      '64617461' + '0c000000' + '00000000' + '0000003f' + '000080bf',
+    '52494646' +
+      '30000000' +
+      '57415645' +
+      '666d7420' +
+      '10000000' +
+      '0300' +
+      '0100' +
+      '80bb0000' +
+      '00ee0200' +
+      '0400' +
+      '2000' +
+      '64617461' +
+      '0c000000' +
+      '00000000' +
+      '0000003f' +
+      '000080bf',
   );
   expect(parseWave(bytes)).toEqual({ format: 'float32', rate: 48000, channels: 1, samples: [0, 0.5, -1] });
   expect([...floatWavSamples(bytes, 'x')]).toEqual([0, 0.5, -1]);
@@ -34,8 +48,19 @@ test('decodes 8 and 24-bit PCM and reads from a subarray of a larger buffer', ()
       return out;
     };
     return Buffer.concat([
-      Buffer.from('RIFF'), le(36 + size, 4), Buffer.from('WAVEfmt '), le(16, 4), le(1, 2), le(1, 2), le(8000, 4),
-      le(8000 * (bits / 8), 4), le(bits / 8, 2), le(bits, 2), Buffer.from('data'), le(size, 4), Buffer.from(data, 'hex'),
+      Buffer.from('RIFF'),
+      le(36 + size, 4),
+      Buffer.from('WAVEfmt '),
+      le(16, 4),
+      le(1, 2),
+      le(1, 2),
+      le(8000, 4),
+      le(8000 * (bits / 8), 4),
+      le(bits / 8, 2),
+      le(bits, 2),
+      Buffer.from('data'),
+      le(size, 4),
+      Buffer.from(data, 'hex'),
     ]);
   };
   expect(parseWave(pcm(8, '008080ff')).samples).toEqual([-1, 0, 0, 127 / 128]);

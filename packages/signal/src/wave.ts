@@ -12,15 +12,14 @@ export interface Wave {
 const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
 /** `length` Latin-1 characters at `at`. */
-const text = (bytes: Uint8Array, at: number, length: number) =>
-  String.fromCharCode(...bytes.subarray(at, at + length));
+const text = (bytes: Uint8Array, at: number, length: number) => String.fromCharCode(...bytes.subarray(at, at + length));
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
 /** The signed little-endian integer of `size` (1 to 4) bytes at `at`. */
 function intLE(v: DataView, at: number, size: number): number {
   if (size === 2) return v.getInt16(at, true);
-  if (size === 3) return (v.getUint16(at, true) | (v.getInt8(at + 2) << 16));
+  if (size === 3) return v.getUint16(at, true) | (v.getInt8(at + 2) << 16);
   return v.getInt32(at, true);
 }
 
@@ -103,8 +102,7 @@ export function parseFloatWav(d: Uint8Array): { rate: number; channels: number; 
  */
 export function floatWavSamples(d: Uint8Array, name: string): Float32Array {
   const dv = view(d);
-  if (text(d, 0, 4) !== 'RIFF' || text(d, 8, 4) !== 'WAVE')
-    throw new Error(`${name}: not a WAV`);
+  if (text(d, 0, 4) !== 'RIFF' || text(d, 8, 4) !== 'WAVE') throw new Error(`${name}: not a WAV`);
   let pos = 12;
   let format = 0;
   while (pos + 8 <= d.length) {

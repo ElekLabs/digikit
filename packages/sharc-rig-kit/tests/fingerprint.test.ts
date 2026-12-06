@@ -103,7 +103,7 @@ describe('files', () => {
     expect(png.subarray(1, 4).toString()).toBe('PNG');
     expect(png.readUInt32BE(16)).toBe(1400);
     expect(new Raster(2, 2).png().length).toBeGreaterThan(30);
-    const wav = wavBytes([0, 1]);
+    const wav = Buffer.from(wavBytes([0, 1]));
     expect([wav.subarray(0, 4).toString(), wav.readUInt16LE(20), wav.length]).toEqual(['RIFF', 3, 52]);
   });
 });

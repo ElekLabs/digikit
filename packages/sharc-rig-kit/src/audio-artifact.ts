@@ -20,7 +20,7 @@ import type { RenderedCase } from './render-case.ts';
 
 const RENDER_SCHEMA = 'dk.audio-render/1';
 const COMPARE_SCHEMA = 'dk.audio-compare/1';
-const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const writeJson = (file: string, doc: unknown) => writeFileSync(file, JSON.stringify(doc, null, 2) + '\n');
 const evidenceJsonLimit = 16 * 1024 * 1024;
 
