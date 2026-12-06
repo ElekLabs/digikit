@@ -79,7 +79,11 @@ impl Loader {
             r.push(resident(SYM_HOST_DIR, host_dir::BYTES));
         }
         if self.dsp {
-            r.push(package(SYM_DSP, DSP_HEADER as u64 + 8 * n, HOST_DSP));
+            r.push(package(
+                SYM_DSP,
+                DSP_HEADER as u64 + 8 * (n + self.providers),
+                HOST_DSP,
+            ));
             r.push(resident(SYM_INFO, INFO_BYTES as u64));
         }
         if self.providers > 0 {
@@ -167,11 +171,13 @@ pub fn decode_loads(loader: &Loader, snap: &Snapshot) -> Result<LoadTable, Strin
         ));
     }
     let slots = (state.len() - STATE_HEADER) / STATE_RECORD;
+    // `DKRT_DSP` holds a range per record of the runtime: the module slots, then the provider slots (`mod_off[REC_MAX]`, `mod_len[REC_MAX]`)
+    let recs = slots + loader.providers as usize;
     let dsp = match (snap.get(SYM_DSP), snap.get(SYM_INFO)) {
         (Some(d), Some(i)) => {
-            if d.len() < DSP_HEADER + 8 * slots || i.len() < INFO_BYTES {
+            if d.len() < DSP_HEADER + 8 * recs || i.len() < INFO_BYTES {
                 return Err(format!(
-                    "{SYM_DSP} or {SYM_INFO} too short for {slots} slots"
+                    "{SYM_DSP} or {SYM_INFO} too short for {recs} records"
                 ));
             }
             Some((d, word(i, INFO_AREA)))
@@ -187,7 +193,7 @@ pub fn decode_loads(loader: &Loader, snap: &Snapshot) -> Result<LoadTable, Strin
         let mut load = record_load(state, at);
         if let Some((d, area)) = dsp {
             let off = word(d, DSP_HEADER + 4 * slot);
-            let len = word(d, DSP_HEADER + 4 * (slots + slot));
+            let len = word(d, DSP_HEADER + 4 * (recs + slot));
             let byte = area + off;
             if len != 0 && area != 0 && byte >= loader.l2_byte_base {
                 load.dsp_base = Some(loader.l2_sw_base + (byte - loader.l2_byte_base) / 2);
