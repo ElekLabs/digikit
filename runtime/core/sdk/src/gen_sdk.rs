@@ -660,7 +660,7 @@ pub mod api {
     pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 
     /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-    pub const IMPORT_NAMES: [&str; 143] = [
+    pub const IMPORT_NAMES: [&str; 144] = [
         "memcpy",
         "memset",
         "memcmp",
@@ -801,6 +801,7 @@ pub mod api {
         "dk_debug_setup",
         "dk_device_track_count",
         "dk_shortcut_add",
+        "dk_sequencer_track_mute",
         "dk_selected_track",
         "dk_debug_log_sink_set",
         "dk_debug_speed_flags",
@@ -880,7 +881,7 @@ pub mod api {
     ];
 
     /// The imports a service file provides (`provided = true`): (service, import name), in order.
-    pub const PROVIDED: [(&str, &str); 34] = [
+    pub const PROVIDED: [(&str, &str); 35] = [
         ("project", "dk_project_current"),
         ("project", "dk_project_status"),
         ("project", "dk_project_list"),
@@ -915,6 +916,7 @@ pub mod api {
         ("samples", "dk_sample_pool_peaks"),
         ("samples", "dk_sample_pool_peaks_window"),
         ("shortcuts", "dk_shortcut_add"),
+        ("sequencer", "dk_sequencer_track_mute"),
     ];
 
     /// `dk_ui_confirm`: A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory).
@@ -1303,6 +1305,9 @@ pub mod api {
 
     /// `dk_shortcut_add`: Bind a key combination: while `def->keys[0]` is held, pressing `def->keys[1]` calls `def->on(arg)` and the press is not passed to the stock views; releasing either key calls `def->off(arg)`. The keys are logical (`dk_key`, <dk/gen/keys.h>); a key the device lacks makes the shortcut inactive. `id` (unique in the module, at most 15 characters) and `label` (at most 23) are copied. Returns 0, or DK_E_FORMAT (a missing or repeated id or label, a key that is DK_KEY_NONE or the same twice, no `on`) or DK_E_DECL_FULL (more than 4 shortcuts in the module); the commit refuses the module for the first error. A second module that binds the same two keys is loaded with its shortcut disabled. See <dk/platform/shortcuts.h>.
     pub type DkShortcutAddFn = unsafe extern "C" fn(ctx: *mut u8, def: *const u8) -> i32;
+
+    /// `dk_sequencer_track_mute`: Prototype scaffolding of the site-relay proof, to be replaced: mute and solo are module policy, and the service will offer a trig callback chain instead; `since` is provisional until release. Mute (`muted` nonzero) or unmute (0) the audio trigs of `track` (0 to 15, the pattern's track index): the audio-track trig builder returns no event for a muted track from the next step on, so the track plays none of its trigs. The mute belongs to the calling module: the sequencer service lifts it when the module unloads, and a track plays while no module holds it muted. Returns 0, DK_E_RANGE (`track` is 16 or more) or DK_E_CONTEXT (not called from the module's own `init` with its `ctx`).
+    pub type DkSequencerTrackMuteFn = unsafe extern "C" fn(ctx: *mut u8, track: u32, muted: u32) -> i32;
 
     /// `dk_selected_track`: The selected track, 0 to `dk_device_track_count()` - 1, from the firmware's own project accessors (read-only: the same read as `dk_debug_selected_params`); -2 when there is no project yet.
     pub type DkSelectedTrackFn = unsafe extern "C" fn() -> i32;

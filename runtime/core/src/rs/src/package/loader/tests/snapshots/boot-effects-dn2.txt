@@ -127,7 +127,7 @@ service rows
   local-ping kinds []
 arena blocks
   0x00100000 208 bytes
-  0x00200000 2048 bytes
+  0x00200000 2096 bytes
   0x00400000 93712 bytes
   0x00500000 576 bytes
   0x00700000 52304 bytes
@@ -193,7 +193,7 @@ service rows
   local-ping kinds []
 arena blocks
   0x00100000 208 bytes
-  0x00200000 2048 bytes
+  0x00200000 2096 bytes
   0x00400000 93712 bytes
   0x00500000 576 bytes
   0x00700000 52304 bytes
@@ -254,7 +254,7 @@ service rows
   local-ping kinds []
 arena blocks
   0x00100000 208 bytes
-  0x00200000 2048 bytes
+  0x00200000 2096 bytes
   0x00400000 93712 bytes
   0x00500000 576 bytes
   0x00700000 52304 bytes
@@ -317,7 +317,7 @@ service rows
   local-ping kinds []
 arena blocks
   0x00100000 208 bytes
-  0x00200000 2048 bytes
+  0x00200000 2096 bytes
   0x00400000 93712 bytes
   0x00500000 576 bytes
   0x00700000 52304 bytes
@@ -379,7 +379,7 @@ service rows
   local-ping kinds []
 arena blocks
   0x00100000 208 bytes
-  0x00200000 2048 bytes
+  0x00200000 2096 bytes
   0x00400000 93712 bytes
   0x00500000 576 bytes
   0x00700000 52304 bytes

@@ -5,14 +5,17 @@
 //! reload never ask), from the table copy the port file keeps and its image:
 //!
 //! - a name or an exit: the address of its `FWNAMES` item;
-//! - a tail or a stock path: the copy of the displaced instructions of the site, followed by `jmp.l` behind the site, in the bss of the port file (`tail_off`);
+//! - a tail or a stock path: the copy of the displaced instructions of the site, followed by `jmp.l` behind the site, in the bss of the port file (`tail_off`), built by `TailBuild`;
+//!   a relay site has no copy there: its `TAILS` recipe builds the tail into its pool entry at claim (`hook_mode`);
 //! - a `dk_ret_`: the `rts` at the start of the port file's image.
 //!
 //! A name that the firmware of the port lacks (flag `absent`, or a site of that flag) resolves to 0 and is accepted: the code that uses it never runs on this firmware.
 //! A name that the port file does not list is `Lookup::Unlisted`, which refuses the service file with `E_IMPORT`.
+use super::install::HookMode;
+use super::tail_build::TailBuild;
 use dkheader::{
-    PackageHeader, SiteRec, FLAG_ABSENT, NAME_EXIT, NAME_FW, PATCH_LENS, SITE_PATCH, SITE_RAW,
-    SITE_STOCK,
+    PackageHeader, SiteRec, FLAG_ABSENT, FLAG_RELAY, NAME_EXIT, NAME_FW, PATCH_LENS, SITE_PATCH,
+    SITE_RAW, SITE_STOCK,
 };
 
 /// The longest displaced run of a site (the longest stock run a bound file held).
@@ -121,9 +124,14 @@ pub fn parse_import(name: &[u8]) -> Option<Ref> {
     Some(Ref::new(R_EXIT, hex8(&rest[..8])?, n))
 }
 
-/// Does the site carry a copy of its displaced bytes (a tail or a stock path)?
-pub fn copies(s: &SiteRec) -> bool {
+/// Does the site carry a displaced run that the port file checks (a tail or a stock path, relay or not)?
+pub fn checks_stock(s: &SiteRec) -> bool {
     s.kind != SITE_RAW && s.kind != SITE_PATCH
+}
+
+/// Does the site carry a copy of its displaced bytes in the bss of the port file (a tail or a stock path, not a relay site: its entry builds its own tail at claim)?
+pub fn copies(s: &SiteRec) -> bool {
+    checks_stock(s) && s.flags & FLAG_RELAY == 0
 }
 
 /// A site the runtime can use: a length of whole instructions that `jmp.l` fits in, a known kind and no fixups (the encoder is not there). A patch site is plain bytes of
@@ -193,6 +201,19 @@ pub fn tail_off(keys: &PackageHeader, image_size: u32, hash: u32) -> Option<u32>
         off = off.saturating_add(tail_bytes(&s));
     }
     None
+}
+
+/// How the hooks of the site `s` are installed: a relay site (`FLAG_RELAY`, set by `[[hook]] relay = true`) goes through the relay pool and continues through a tail that its `TAILS`
+/// recipe builds into the pool entry at claim (the mode carries the builder); any other site is patched plain. `E_FORMAT` for a relay site that has no recipe.
+pub fn hook_mode(keys: &PackageHeader, s: &SiteRec) -> Result<HookMode, i32> {
+    if s.flags & FLAG_RELAY == 0 {
+        return Ok(HookMode::Plain);
+    }
+    keys.find_tail(s.hash)
+        .map(|t| HookMode::Relay {
+            tail: TailBuild::new(t.recipe),
+        })
+        .ok_or(dkrt_sdk::E_FORMAT)
 }
 
 /// Resolve `r` against the table `keys` of the port file loaded at `base` with an image of `image_size` bytes.
@@ -373,6 +394,47 @@ mod tests {
             lookup(&k, 0x4000, 16, Ref::new(R_EXIT, 9, 2)),
             Lookup::Unlisted(9)
         );
+    }
+
+    /// A relay site has no copy: its recipe builds the tail into its pool entry, and the copies of the sites around it follow each other.
+    #[test]
+    fn a_relay_site_has_no_copy_in_the_bss_and_its_mode_carries_the_recipe_builder() {
+        use dkheader::{TailRec, TailRecipe, TailStep, FLAG_RELAY};
+        let sites = [
+            site(7, 0x1000, 8, SITE_TAIL, 0),
+            site(8, 0x2000, 6, SITE_TAIL, FLAG_RELAY),
+            site(10, 0x3000, 10, SITE_STOCK, 0),
+        ];
+        let recipe = TailRecipe::new(
+            &[TailStep::JsrAbs(0x4000_0010), TailStep::JmpAbs(0x4000_0020)],
+            6,
+        )
+        .unwrap();
+        let tails = [TailRec { hash: 8, recipe }];
+        let t = Table {
+            sites: &sites,
+            tails: &tails,
+            fw: &[[1; 8]],
+            provides: &[Pair { a: 1, b: 2 }],
+            ..Table::default()
+        };
+        let mut b = vec![0u8; dkheader::table_size(&t)];
+        write_table(&t, &mut b).unwrap();
+        let k = PackageHeader::parse(&b).unwrap();
+        // the plain sites are copied one behind the other; the relay site takes no bss and has no `dk_tail_` address
+        assert_eq!(tail_off(&k, 16, 7), Some(16));
+        assert_eq!(tail_off(&k, 16, 8), None);
+        assert_eq!(tail_off(&k, 16, 10), Some(16 + 14));
+        assert_eq!(tails_total(&k), 14 + 16);
+        let s8 = k.find_site(8).unwrap();
+        assert_eq!(
+            hook_mode(&k, &s8),
+            Ok(HookMode::Relay {
+                tail: TailBuild::new(recipe)
+            })
+        );
+        // the stock check still covers it
+        assert!(checks_stock(&s8) && !copies(&s8));
     }
 
     #[test]

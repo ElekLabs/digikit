@@ -87,6 +87,25 @@ impl Dev {
         }
         ok
     }
+
+    /// Whether the service module `nx` (`core/services/NAME`, a fixture service always) lists this device's port in the `ports` of its manifest: a service for one device only packs there only, so a loop over every
+    /// service of the registry skips it on the others.
+    pub(crate) fn packs(&self, nx: &str) -> bool {
+        // the fixture services (`test/...`) pack for every device
+        let Some(dir) = nx
+            .strip_prefix("core/")
+            .filter(|d| d.starts_with("services/"))
+        else {
+            return true;
+        };
+        let manifest = repo().join(dir).join("dks/module.toml");
+        let text = std::fs::read_to_string(&manifest)
+            .unwrap_or_else(|e| panic!("{}: {e}", manifest.display()));
+        // a manifest with no `ports` is for every device
+        text.lines()
+            .find(|l| l.starts_with("ports"))
+            .map_or(true, |l| l.contains(&std::format!("\"{}\"", self.port())))
+    }
 }
 
 fn read(path: &Path, make: &str) -> Vec<u8> {
@@ -3434,7 +3453,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
             })
             .collect();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
-        for (s, declare) in &services {
+        for (s, declare) in services.iter().filter(|(s, _)| dev.packs(s.nx)) {
             // the packed file carries the hooks of both devices (with a device mask in the entry) and the slot fills of both (with a device mask in the flags): the loader drops the masks, the hooks the port file lists as absent and the slots of the other device
             let file = service_file(*dev, s.leaf, s.nx);
             let header = crate::package::collect::KeysCopy::from_bytes(&table_of(&file))

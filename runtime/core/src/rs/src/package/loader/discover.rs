@@ -516,6 +516,7 @@ mod tests {
         fw: &[],
         names: &[],
         sites: &[],
+        tails: &[],
         callback_order: None,
         service_imports: &[],
         payloads: &[],

@@ -35,6 +35,7 @@ pub struct RuntimeMemory<S: MemorySource> {
     arena: GuardedBlock,
     package: GuardedBlock,
     broken: u32,
+    relay: GuardedBlock,
     source: S,
 }
 
@@ -58,7 +59,7 @@ pub(crate) unsafe fn boot_memory() -> &'static mut DeviceMemory {
 
 impl<S: MemorySource> RuntimeMemory<S> {
     pub(crate) const fn new(source: S) -> RuntimeMemory<S> {
-        RuntimeMemory { arena: GuardedBlock::EMPTY, package: GuardedBlock::EMPTY, broken: 0, source }
+        RuntimeMemory { arena: GuardedBlock::EMPTY, package: GuardedBlock::EMPTY, broken: 0, relay: GuardedBlock::EMPTY, source }
     }
 
     /// Take `source` as the one to claim from. Before the arena's claim only: the source of a claimed memory stays.
@@ -102,6 +103,23 @@ impl<S: MemorySource> RuntimeMemory<S> {
         Ok(&self.package)
     }
 
+    /// Claim the relay pool of `bytes` (rounded up to 16) between its own guards, once, at boot after the arena (the same way as `claim_package`). A refusal leaves the pool empty
+    /// and the other blocks as they are: no relay hook can be installed without a pool (the loader answers `E_MISSING`).
+    pub(crate) unsafe fn claim_relay(&mut self, bytes: u32) -> Result<(), MemoryRefusal> {
+        if !self.relay.base().is_null() {
+            return Err(MemoryRefusal::AlreadyClaimed);
+        }
+        if !self.is_claimed() {
+            return Err(MemoryRefusal::NoArena);
+        }
+        let len = bytes.checked_add(15).ok_or(MemoryRefusal::NoBlock)? & !15;
+        let span = Self::fit(&mut self.source, Block::Relay, GuardedBlock::span(len))?;
+        let relay = GuardedBlock::within(span.base, span.len - 2 * GuardedBlock::GUARD);
+        relay.seal();
+        self.relay = relay;
+        Ok(())
+    }
+
     /// A span of at least `bytes` from `source` for `block` that is not null and is 16-byte aligned.
     unsafe fn fit(source: &mut S, block: Block, bytes: u32) -> Result<Span, MemoryRefusal> {
         let span = source.claim(block, bytes).ok_or(MemoryRefusal::NoBlock)?;
@@ -124,6 +142,11 @@ impl<S: MemorySource> RuntimeMemory<S> {
     /// The system package block: its device address and its length (null and 0 before its claim).
     pub(crate) fn package(&self) -> (DevAddr, u32) {
         (self.package.base(), self.package.len())
+    }
+
+    /// The relay pool: its device address and its length (null and 0 before its claim, or after a refused one).
+    pub(crate) fn relay(&self) -> (DevAddr, u32) {
+        (self.relay.base(), self.relay.len())
     }
 
     /// The system package block, `None` before its claim.
@@ -176,6 +199,13 @@ impl<S: MemorySource> RuntimeMemory<S> {
         }
         if p == Err(End::Tail) {
             return Err(MemoryRefusal::PackageOverrun);
+        }
+        let r = self.relay.check();
+        if r == Err(End::Head) {
+            return Err(MemoryRefusal::RelayUnderrun);
+        }
+        if r == Err(End::Tail) {
+            return Err(MemoryRefusal::RelayOverrun);
         }
         Ok(())
     }

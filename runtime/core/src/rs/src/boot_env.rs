@@ -80,6 +80,7 @@ impl BootEnv for RealBootEnv {
     }
     unsafe fn claim_memory(&self) -> Result<(), MemoryRefusal> {
         crate::memory::claim_for_device()?;
+        crate::memory::claim_relay_pool();
         crate::arena::init();
         Ok(())
     }

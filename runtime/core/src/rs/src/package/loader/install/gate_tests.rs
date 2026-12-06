@@ -57,6 +57,7 @@ fn hook(ctx: u8) -> HookItem {
         check: crate::package::loader::port::bytes_check(&STOCK),
         entry: 0x40,
         ctx,
+        mode: HookMode::Plain,
     }
 }
 

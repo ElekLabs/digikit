@@ -1,0 +1,31 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "4fefffc048d77fff42c00280000000ff2f40003c2f6f0040002024482f6a000800402012673022402f2a0004486f00044e91508f7202b08167167201b0816616202f003c44c04cd77fff4fef00444e752f6a000c0040202f003c44c04cd77fff4fef00404e75",
+   "kind": "text",
+   "name": ".text",
+   "size": 102
+  }
+ ],
+ "source_sha256": "df7ac5d181e3435aca4be973b050df9dcce01e3f8042cfb4e7b2cd61d267e3b1",
+ "symbols": [
+  {
+   "global": true,
+   "name": "relay_shared",
+   "section": ".text",
+   "value": 0
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "32",
+  "isa_check": "249b6854ff67e720dd5045195e63189f509089ea7a25f14cb70b3410829f6a41",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}

@@ -117,8 +117,9 @@ const serviceManifests = (byId) =>
   [...byId.values()].filter(({ manifest }) => manifest.role === 'service').map(({ file }) => file);
 
 // A core module's pack reads its committed objects as files (`load_object` rebuilds stale objects only for content modules), so
-// it runs after the module's own `build-objects` (which in turn runs those of the core modules it requires).
-export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false) => {
+// it runs after the module's own `build-objects` (which in turn runs those of the core modules it requires). Any pack reads the committed objects of the core modules it requires
+// (the symbols its imports resolve to), so it runs after their `build-objects` too: a new object (`relay.dko.json` of core/runtime) exists before the pack reads it.
+export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false, coreBuilds = new Set()) => {
   const manifests = manifestClosure(byId, [m.id]);
   return {
     executor: 'nx:run-commands',
@@ -127,7 +128,11 @@ export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false) 
       ...packInputs(workspaceRoot, byId, manifests, m.id, devices),
       ...serviceManifests(byId).map((file) => `{workspaceRoot}/${file}`),
     ],
-    dependsOn: ['patchkit:cli', ...(hasObjects ? ['build-objects'] : [])],
+    dependsOn: [
+      'patchkit:cli',
+      ...(hasObjects ? ['build-objects'] : []),
+      ...(m.requires ?? []).filter((id) => coreBuilds.has(id)).map((id) => `${id}:build-objects`),
+    ],
     outputs: devices.flatMap((d) => [
       `{workspaceRoot}/${packOut(d, m)}`,
       `{workspaceRoot}/${packMap(d, m)}`,

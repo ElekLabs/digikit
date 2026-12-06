@@ -58,6 +58,7 @@ pub mod table_place;
 pub use service_table::{DESCRIBE_WORDS, SCRATCH_ALIGN};
 pub mod sha256;
 pub mod shared;
+pub mod site_frame;
 pub mod state;
 pub mod storage;
 pub mod store_path;
