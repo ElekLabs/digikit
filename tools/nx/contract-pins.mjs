@@ -144,7 +144,10 @@ function findFn(dir, name) {
     const open = text.indexOf('{', at.index);
     hits.push({ file, text: text.slice(at.index, closeAt(text, open) + 1) });
   }
-  if (hits.length !== 1) throw new Error(`fn ${name}: expected one definition under ${dir}, found ${hits.map((h) => h.file).join(', ') || 'none'}`);
+  if (hits.length !== 1)
+    throw new Error(
+      `fn ${name}: expected one definition under ${dir}, found ${hits.map((h) => h.file).join(', ') || 'none'}`,
+    );
   return hits[0].text;
 }
 
@@ -200,7 +203,10 @@ function current() {
   return {
     errors,
     nows: {
-      rpc: { version: constant(PROTO, 'SCHEMA_VERSION'), sha256: sha(rpcMethods().join('\n'), protoTypes().join('\n')) },
+      rpc: {
+        version: constant(PROTO, 'SCHEMA_VERSION'),
+        sha256: sha(rpcMethods().join('\n'), protoTypes().join('\n')),
+      },
       snapshot: { version: snapshotFormat, sha256: sha(golden, boot('save_state'), boot('load_state')) },
     },
   };
