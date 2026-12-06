@@ -481,11 +481,10 @@ class MachineRig:
         self.sess.poke(nw(dv.STACK) - 1, dv.RETURN_SW - 1)
         self.sess.poke(nw(dv.STACK), 0x20000FF0)
         # the mask of the registered types, as voice 0 of an earlier block leaves it (the table holds the one row)
-        self.sess.poke(
-            nw(self.built.data["_dv_mask"]), 1 << min(self.spec.machine_type, 31)
-        )
-        # every slot takes the full path (the full path decides itself)
-        self.sess.poke(nw(self.built.data["_dv_active"]), 0xFFFFFFFF)
+        mask = 1 << min(self.spec.machine_type, 31)
+        self.sess.poke(nw(self.built.data["_dv_mask"]), mask)
+        # the bitmap of the slots that take the full path, as slot 0 of an earlier block leaves it
+        self.sess.poke(nw(self.built.data["_dv_active"]), self._active_bitmap(mask))
         res = self.sess.call(
             "_dv_entry",
             regs,
@@ -655,6 +654,20 @@ class MachineRig:
         if gap <= 64:
             return f"{gap} bytes {'past the end of' if addr >= a + n else 'before'} its own {name}"
         return "unknown memory"
+
+    def _active_bitmap(self, mask: int) -> int:
+        """What slot 0 builds from the slot types and the mask (dk_dispatch.inc): a slot whose type has a row sets bit
+        16 + slot; with the track layout a track whose type has a row or is 7 or more sets bits 2t and 2t + 1."""
+        bits = 0
+        for slot in range(16):
+            if self.device == "dt2":
+                word = self.sess.peek(nw(dv.TYPE_CACHE) + slot // 2) or 0
+                t = (word >> (16 * (slot % 2))) & 0xFFFF
+                if (mask >> min(t, 31)) & 1 or t >= 7:
+                    bits |= 3 << (2 * slot)
+            elif (mask >> min(self._hw_get(74 + slot), 31)) & 1:
+                bits |= 1 << (16 + slot)
+        return bits
 
     def _hw_get(self, k: int) -> int:
         cur = self.sess.peek(nw(dv.FRAME) + k // 2) or 0

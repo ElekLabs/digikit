@@ -54,6 +54,7 @@
 #include "dk_machine.inc"
 #include "dk_stub.inc"
 #include "dk_trace.inc"
+#define DV_ACTIVE_ONE_BIT
 #include "dk_dispatch.inc"
 
 .SECTION/PM seg_pmco;

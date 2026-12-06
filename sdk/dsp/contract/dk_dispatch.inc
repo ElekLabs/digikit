@@ -10,6 +10,17 @@
 
 // One 16-bit field (POSHALF 0 or 16) of a type word: the bit of the slot S is bit min(type, 31) of MSK (the mask with the floor bits set), deposited
 // as LEN bits at PBASE + PSTEP * S of ACC (LEN 2 and PSTEP 2: two voices per slot; LEN 1 and PSTEP 1: one). CNT holds 31. Clobbers TMP.
+//
+// With DV_ACTIVE_ONE_BIT defined (LEN 1) the field is the low bit of the mask shifted down by the type (a shift by a negative count), which saves the sign
+// extension: 5 instructions a slot, not 6. A field of 2 or more bits needs the replicated sign, so it keeps the 6-instruction form.
+#ifdef DV_ACTIVE_ONE_BIT
+#define DV_ACTIVE_SLOT(WORD, POSHALF, S, TMP, CNT, MSK, ACC, LEN, PBASE, PSTEP) \
+    TMP = FEXT WORD BY POSHALF:16; \
+    TMP = MIN(TMP, CNT); \
+    TMP = -TMP; \
+    TMP = LSHIFT MSK BY TMP; \
+    ACC = ACC OR FDEP TMP BY (PBASE + PSTEP * (S)):LEN;
+#else
 #define DV_ACTIVE_SLOT(WORD, POSHALF, S, TMP, CNT, MSK, ACC, LEN, PBASE, PSTEP) \
     TMP = FEXT WORD BY POSHALF:16; \
     TMP = MIN(TMP, CNT); \
@@ -17,6 +28,7 @@
     TMP = LSHIFT MSK BY TMP; \
     TMP = ASHIFT TMP BY -31; \
     ACC = ACC OR FDEP TMP BY (PBASE + PSTEP * (S)):LEN;
+#endif
 
 #define DV_ACTIVE_WORD(OFFSET, S, WORD, TMP, CNT, MSK, ACC, LEN, PBASE, PSTEP) \
     WORD = DM(OFFSET, I4); \

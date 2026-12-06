@@ -929,7 +929,7 @@
   "tests/sharc/trace/test_sharc_trace_ureg.py": 2,
   "tests/support/dsp_voice_rig.py": 3,
   "tests/support/fx_rig.py": 20,
-  "tests/support/machine_rig.py": 48,
+  "tests/support/machine_rig.py": 49,
   "tools/coldfire/addrmap_export.py": 5,
   "tools/coldfire/apply_profile.py": 7,
   "tools/coldfire/arena_safety.py": 7,
