@@ -90,7 +90,7 @@ it('exports portable comparison media while keeping case and source evidence ref
   try {
     const baseline = path.join(dir, "be'fore).wav");
     const candidate = path.join(dir, 'after.wav');
-    const baselineBytes = wavBytes(Array(64).fill(0), FS);
+    const baselineBytes = Buffer.from(wavBytes(Array(64).fill(0), FS));
     writeFileSync(baseline, baselineBytes);
     writeFileSync(candidate, wavBytes(Array(64).fill(0.25), FS));
     const { file } = writeAudioComparison(baseline, candidate, path.join(dir, 'comparison'));
