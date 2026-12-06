@@ -38,7 +38,7 @@ export function built(): MachineBuilt {
     linked: [{ baseSw: 0xb90000, codeBoot: '0000', symbols: {} }],
     data: { _dv_mask: 0x200a0000, _dv_active: 0x200a0004 },
     inits: [{ address: 0x200a0010, bytes: new Uint8Array(8), bss: true }],
-    symbols: { _dv_entry: 0xb90000, _f_render: 0x1000 },
+    symbols: { _dv_entry: 0xb90000, _dv_block: 0xb90008, _f_render: 0x1000 },
     state: 0,
     stride: 0,
     clear: 0,

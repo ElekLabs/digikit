@@ -153,7 +153,7 @@ describe('core/dsp-voice on the rig', () => {
     savedIntact(out);
     expect(out.instructions).toBeLessThan(25); // the stub's slot load and the dispatch entry on top of the check
     expect(any(out.reads.diag), 'no beat and no breadcrumb from a voice other than 0').toBe(false);
-    // voice 0: the heartbeat, and the mask of what is registered (free rows are no type)
+    // voice 0: the heartbeat; the block hook's mask is of what is registered (free rows are no type)
     out = await rig.call(0, { reads });
     expect(stopsAt(out, STOCK_BP), out.halt).toBe(true);
     expect(out.reads.diag![0]).toBe(1);
@@ -162,7 +162,7 @@ describe('core/dsp-voice on the rig', () => {
     rig.dm.set(nw(TABLE) + 3 * 24, 40);
     rig.dm.set(nw(TABLE) + 4 * 24, 0);
     rig.dm.set(nw(TABLE) + 24, 9); // a registered row after a free one
-    out = await rig.call(0, { reads, mask: 0 });
+    out = await rig.call(0, { reads }); // the block hook builds the mask of the table as it is now
     expect(out.reads.mask![0]).toBe(u32((1 << 9) | (1 << 31)));
   });
 
