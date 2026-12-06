@@ -18,6 +18,8 @@
  * from the rig's seed and must come back unchanged.
  */
 import {
+  BLOCK_BP,
+  BLOCK_REGS,
   CONTEXT_REGS,
   DIAG,
   FRAME,
@@ -108,7 +110,9 @@ export class MachineRig {
   private readonly byId: Map<string, MachineSpec['params'][number]>;
   private readonly q = new OpQueue();
   private trig = false;
-  private activeWord = 0xffffffff;
+  private activeWord: number | null = null;
+  /** instructions of the block hook's run before the last block (0 before the first) */
+  blockInstructions = 0;
   private release_ = false;
   private port!: RigPort;
   private readonly recordStores: boolean;
@@ -193,7 +197,7 @@ export class MachineRig {
     }
     const { port } = await open({
       return_sw: RETURN_SW,
-      breaks: [STOCK_BP, UNPACK_BP],
+      breaks: [STOCK_BP, UNPACK_BP, BLOCK_BP],
       ...(this.recordStores ? { watch: b.moduleCode } : {}),
       code: b.linked.map((l) => ({ address: SW_ALIAS_BASE + 2 * l.baseSw, hex: l.codeBoot })),
       ops: q.take(),
@@ -234,9 +238,9 @@ export class MachineRig {
     this.setNote(60, 100);
   }
 
-  /** `_dv_active` as an earlier call of the first slot left it (default: every slot takes the full path, which decides itself). */
-  setActive(word: number): void {
-    this.activeWord = word >>> 0;
+  /** Overwrite `_dv_active` after the block hook's build, for the calls that follow (default: null, the real bitmap the block hook builds). */
+  setActive(word: number | null): void {
+    this.activeWord = word === null ? null : word >>> 0;
   }
 
   /** Slot `index` of core/dsp-link's slot block for the following calls (0: the stub takes the stock path). */
@@ -337,16 +341,23 @@ export class MachineRig {
     }
     q.poke(nw(STACK) - 1, RETURN_SW - 1);
     q.poke(nw(STACK), 0x20000ff0);
-    // the mask of the registered types, as voice 0 of an earlier block leaves it (the table holds the one row)
-    q.poke(nw(this.built.data._dv_mask!), (1 << Math.min(this.spec.machineType, 31)) >>> 0);
-    // the bitmap of the slots that take the full path: every slot (what the full path decides itself; the bitmap's own test is the rig test of dk_dispatch.inc)
-    q.poke(nw(this.built.data._dv_active!), this.activeWord);
     const reads: [number, number][] = [[nw(out), 32]];
     if (dt2) reads.push([nw(out + 0x80), 32]);
     reads.push([nw(TABLE) + 13, 1]);
     if (dt2) reads.push([nw(RECORDS + v * REC + 0x1b8), 1]);
     const firstExtra = reads.length;
     for (const [a, n] of extraReads) reads.push([nw(a), n]);
+    // the block hook runs first, as the frame consumer's hook does before the voice loop: it builds the mask and the bitmap of this block from the table and the type words
+    q.push({
+      call: {
+        pc: this.built.symbols._dv_block!,
+        regs: { ...BLOCK_REGS },
+        max_steps: this.stepLimit,
+        reads: [],
+        read_regs: [],
+      },
+    });
+    if (this.activeWord !== null) q.poke(nw(this.built.data._dv_active!), this.activeWord);
     q.push({
       call: {
         pc: this.built.symbols._dv_entry!,
@@ -357,7 +368,8 @@ export class MachineRig {
         ...(this.profile ? { profile: true } : {}),
       },
     });
-    const [res] = (await this.port.run(q.take())) as [CallResult];
+    const [pre, res] = (await this.port.run(q.take())) as [CallResult, CallResult];
+    this.blockInstructions = pre.instructions;
     if (this.trig && !dt2) this.trigBit(false);
     if (this.release_) this.releaseByte(0);
     this.trig = this.release_ = false;
@@ -377,6 +389,42 @@ export class MachineRig {
       active: dt2 ? (res.reads[3]?.[0] ?? 0) : 0,
       extra: extraReads.map((_, i) => res.reads[firstExtra + i] ?? []),
       profile: res.profile ?? [],
+    };
+  }
+
+  /**
+   * Only the block hook (`_dv_block`), as the frame consumer runs it before the voice loop: hostile registers (`BLOCK_REGS`; R4, R8 and R12 are dead there), the
+   * registers it leaves, the words it built and the instructions it took. The state stays (the next `block` runs the hook again).
+   */
+  async blockStart(): Promise<{
+    instructions: number;
+    finalPc: number;
+    halt: string;
+    in: Record<string, number>;
+    regs: Record<string, number>;
+    mask: number;
+    active: number;
+  }> {
+    const names = Object.keys(BLOCK_REGS);
+    const q = this.q;
+    q.push({
+      call: {
+        pc: this.built.symbols._dv_block!,
+        regs: { ...BLOCK_REGS },
+        max_steps: this.stepLimit,
+        reads: [[nw(this.built.data._dv_mask!), 1], [nw(this.built.data._dv_active!), 1]],
+        read_regs: names,
+      },
+    });
+    const [res] = (await this.port.run(q.take())) as [CallResult];
+    return {
+      instructions: res.instructions,
+      finalPc: res.final_pc,
+      halt: res.halt,
+      in: { ...BLOCK_REGS },
+      regs: Object.fromEntries(Object.entries(res.regs).map(([n, v]) => [n, (v as number) >>> 0])),
+      mask: (res.reads[0]?.[0] ?? 0) >>> 0,
+      active: (res.reads[1]?.[0] ?? 0) >>> 0,
     };
   }
 

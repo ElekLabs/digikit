@@ -143,6 +143,7 @@ def _externs_fixed(device: str, spec: pk_conform.MachineSpec) -> dict[str, int]:
         "_fw_param_rec": dv.PARAM_REC,
         "_fw_release_latch": dv.RELEASE,
         "_fw_unpack": dv.UNPACK_BP,
+        "_dv_blk_back": dv.BLOCK_BP,
         "_dv_table": dv.TABLE,
     }
     fixed["_dl_slots"] = (
@@ -280,6 +281,7 @@ class MachineRig:
         self.built = build_spec(self.spec) if spec else build(module, device)
         self.record_stores = record_stores
         self.ctx_rng = random.Random(seed)
+        self.block_instructions = 0
         self.last_ctx: dict[str, int] = {}
         self.by_id = {p.id: p for p in self.spec.params}
         self.reset()
@@ -289,7 +291,7 @@ class MachineRig:
         """A fresh core: zeroed stand-ins, initialised data, params at their defaults, the voice idle."""
         b = self.built
         self.sess = pk_sharc.CallSession(
-            b.linked, dv.RETURN_SW, breaks=(dv.STOCK_BP, dv.UNPACK_BP)
+            b.linked, dv.RETURN_SW, breaks=(dv.STOCK_BP, dv.UNPACK_BP, dv.BLOCK_BP)
         )
         if b.base:  # the static memory is the same for every rig of this module: copy it instead of poking 64k words again
             self.sess.runner.state.overlay.update(b.base)
@@ -480,7 +482,7 @@ class MachineRig:
                 self.sess.poke(nw(out_addr + 0x80) + k, NAN)
         self.sess.poke(nw(dv.STACK) - 1, dv.RETURN_SW - 1)
         self.sess.poke(nw(dv.STACK), 0x20000FF0)
-        self._slot0_builds_bitmap(ctx)
+        self._block_start()
         res = self.sess.call(
             "_dv_entry",
             regs,
@@ -651,26 +653,16 @@ class MachineRig:
             return f"{gap} bytes {'past the end of' if addr >= a + n else 'before'} its own {name}"
         return "unknown memory"
 
-    def _slot0_builds_bitmap(self, ctx: dict[str, int]) -> None:
-        """Slot 0 of a block builds the registered-type mask and the active-slot bitmap (dk_dispatch.inc), so a slot above it
-        runs after slot 0 of the same block: this runs the real slot 0 call first and the measured call sees the words the
-        assembly left. Slot 0 itself builds them in its own call. Only the measured call is counted and read."""
-        if self.voice == 0:
-            return
-        track, voice = self.track, self.voice
-        self.track = self.voice = 0
-        try:
-            regs, _ = self._regs(ctx)
-        finally:
-            self.track, self.voice = track, voice
-        self.sess.poke(nw(dv.STACK) - 1, dv.RETURN_SW - 1)
-        self.sess.poke(nw(dv.STACK), 0x20000FF0)
-        res = self.sess.call("_dv_entry", regs, max_steps=self.step_limit)
-        assert res["halt"]["reason"] == "breakpoint", (
-            f"slot 0 of the block: {res['halt']}"
-        )
-        self.sess.poke(nw(dv.STACK) - 1, dv.RETURN_SW - 1)
-        self.sess.poke(nw(dv.STACK), 0x20000FF0)
+    def _block_start(self) -> None:
+        """The block hook `_dv_block` of core/dsp-voice builds the registered-type mask and the active-slot bitmap (dk_dispatch.inc) once per
+        block, before the first voice: this runs the real hook on the table and the type words as the frame consumer's hook does, before every
+        measured call, and the call sees the words the assembly left. Only the measured call is counted (`block_instructions` is the hook's)."""
+        res = self.sess.call("_dv_block", dict(dv.BLOCK_REGS), max_steps=self.step_limit)
+        assert (
+            res["halt"]["reason"] == "breakpoint"
+            and res["final_pc_sw"] == dv.BLOCK_BP
+        ), f"block hook: {res['halt']}"
+        self.block_instructions = res["instructions"]
 
     def _hw_get(self, k: int) -> int:
         cur = self.sess.peek(nw(dv.FRAME) + k // 2) or 0

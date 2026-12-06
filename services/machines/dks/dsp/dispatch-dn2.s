@@ -54,7 +54,6 @@
 #include "dk_machine.inc"
 #include "dk_stub.inc"
 #include "dk_trace.inc"
-#define DV_ACTIVE_ONE_BIT
 #include "dk_dispatch.inc"
 
 .SECTION/PM seg_pmco;
@@ -93,16 +92,12 @@ _dv_run:
     M13 = DM(_dv_sv_m13);                 // what the stub saved: from here on the registers are as the firmware left them (R0 is in _dv_s_r0, R1 as found)
     I12 = DM(_dv_sv_i12);
     // The cheap path for a slot that no module renders (every slot of a patched image with no registered type): `_dv_mask` has bit t set when a
-    // row of type t is registered (bit 31: a type of 31 or more), and slot 0 rebuilds it from the table once per block below. Slot 0 always
-    // takes the full path (the mask). With a registered type, a slot looks its own type up in the mask and takes the full path only on a hit.
-    // A row written by the runtime is seen from the next block; a row freed after the mask was built still ends in the scan, which finds no match.
-    R0 = 16;
-    COMP(R0, R15);
-    IF EQ JUMP _dv_full;                  // slot 0
+    // row of type t is registered (bit 31: a type of 31 or more); the block hook of dsp-voice-dn2.s builds it, and `_dv_active`, from the table and the type
+    // halfwords once per block before the first slot. A row freed after the mask was built still ends in the scan, which finds no match.
     R0 = DM(_dv_mask);
     R0 = PASS R0;
     IF EQ JUMP _dv_idle;                  // no registered type
-    // A registered row exists: the bit of the slot in `_dv_active` (built by slot 0 below: bit 16 + v, shifted by R15 - 1 = 15 - v) decides. R1 is the engine's:
+    // A registered row exists: the bit of the slot in `_dv_active` (built for this block by the block hook: bit 16 + v, shifted by R15 - 1 = 15 - v) decides. R1 is the engine's:
     // kept in `_dv_q1` (the loads leave the flags of the PASS)
     DM(_dv_q1) = R1;
     R1 = R15 - 1;
@@ -171,42 +166,6 @@ _dv_full:
     IF GT JUMP _dv_done;
     DM(_dv_t) = R1;
     DM(_dv_buf) = R12;
-    R1 = PASS R1;
-    IF NE JUMP _dv_nodiag;
-    // once per block (slot 0): the mask below (the heartbeat, the context words and `_gs_block` are the stub's)
-    // the mask of the registered types: R0-R3 are saved above and free (a free row holds 0xffffffff, the zero row ends the table)
-    I4 = _dv_table;
-    R3 = 0;
-_dv_mkl:
-    R0 = DM(0, I4);
-    MODIFY(I4, 24) (NW);
-    R0 = PASS R0;
-    IF EQ JUMP _dv_mke;
-    IF LT JUMP _dv_mkl;
-    R2 = 31;
-    COMP(R0, R2);
-    IF GT R0 = PASS R2;
-    R1 = 1;
-    R1 = LSHIFT R1 BY R0;
-    R3 = R3 OR R1;
-    JUMP _dv_mkl;
-_dv_mke:
-    DM(_dv_mask) = R3;
-    R3 = PASS R3;
-    IF EQ JUMP _dv_nomap;                 // no row: no slot reads `_dv_active` (the mask test comes first)
-    // the bitmap of the slots whose type has a row (dk_dispatch.inc): the 16 type halfwords of the frame copy are 8 words from halfword 74 = byte 148.
-    // R5 is spilled to a scratch word of the early path (R0-R3 are free here)
-    DM(_dv_q1) = R5;
-    R5 = 0;
-    R0 = _fw_frame;
-    R1 = 148;                             // (the address is added: a symbol + constant in an immediate drops the constant)
-    R0 = R0 + R1;
-    I4 = R0;
-    DV_ACTIVE_BUILD(R0, R1, R2, R3, R5, 1, 16, 1)
-    DM(_dv_active) = R5;
-    R5 = DM(_dv_q1);
-_dv_nomap:
-    R1 = DM(_dv_t);
 _dv_nodiag:
     R0 = 74;
     R0 = R1 + R0;                         // halfword 74 + v of the frame copy: the slot's machine type

@@ -1,12 +1,12 @@
-// The per-block active-slot bitmap and the output guard scan, shared by the two dispatch files of the machines service (they differ only in the constants).
+// The per-block active-slot bitmap and the output guard scan. The bitmap is built by the block hook of core/dsp-voice (`_dv_block` of dsp-voice.s and dsp-voice-dn2.s) once per block, after
+// the last write of the type words and before the voice loop; the dispatch code of the machines service only reads it. The guard scan is used by the two dispatch files (they differ only in
+// the constants).
 //
-// The bitmap (`_dv_active`, one word, rebuilt by the first slot of every block once a row is registered): a slot takes the full path when its type has a
-// row in the mask (`_dv_mask`: bit t, bit 31 for a type of 31 or more) or is 7 or more when the caller sets the floor bits in MSK (the breadcrumb layout: a type of 7
-// or more that no module registered writes a stage 3 breadcrumb); every other slot goes back to the stock renderer after one bit test. The word is read with
-// `LSHIFT BY n` so that the slot's bit lands in the sign: the track layout has one bit per voice (bit v, both voices of a track; n = 31 - v = R14 - 1), the
-// slot layout one bit per slot (bit 16 + v; n = 15 - v = R15 - 1). A slot whose bit is set takes the unchanged full path, which reads the type again;
-// only a type that changes to a registered one between the first slot and a later slot of one block is seen a block late (a row written by the runtime
-// already is).
+// The bitmap (`_dv_active`, one word, built next to the mask when a row is registered): a slot takes the full path when its type has a row in the mask (`_dv_mask`: bit t, bit 31 for a
+// type of 31 or more) or is 7 or more when the caller sets the floor bits in MSK (the breadcrumb layout: a type of 7 or more that no module registered writes a stage 3 breadcrumb);
+// every other slot goes back to the stock renderer after one bit test. The word is read with `LSHIFT BY n` so that the slot's bit lands in the sign: the track layout has one bit per
+// voice (bit v, both voices of a track; n = 31 - v = R14 - 1), the slot layout one bit per slot (bit 16 + v; n = 15 - v = R15 - 1). A slot whose bit is set takes the unchanged full
+// path, which reads the type again.
 
 // One 16-bit field (POSHALF 0 or 16) of a type word: the bit of the slot S is bit min(type, 31) of MSK (the mask with the floor bits set), deposited
 // as LEN bits at PBASE + PSTEP * S of ACC (LEN 2 and PSTEP 2: two voices per slot; LEN 1 and PSTEP 1: one). CNT holds 31. Clobbers TMP.

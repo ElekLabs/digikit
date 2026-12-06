@@ -21,7 +21,7 @@ use crate::py_random::PyRandom;
 
 pub(crate) use self::block::MachineBlock;
 use self::call_registers::CallRegisters;
-use self::placement::{FRAME, MachineBuild, RELEASE, TYPE_CACHE, UNPACK_BP};
+use self::placement::{BLOCK_BP, FRAME, MachineBuild, RELEASE, TYPE_CACHE, UNPACK_BP};
 use self::spec::{Layout, MachineSpec};
 
 const RECORDS: u32 = 0x2009_3000;
@@ -42,8 +42,7 @@ pub(crate) struct MachineRig<'a> {
     pending: Vec<Op>,
     rng: PyRandom,
     entry: u32,
-    mask: u32,
-    active: u32,
+    block: u32,
     call_regs: CallRegisters,
 }
 
@@ -77,11 +76,10 @@ impl<'a> MachineRig<'a> {
         fill: impl Fn(u32) -> u32,
     ) -> Result<Self, String> {
         let entry = built.pc("_dv_entry")?;
-        let mask = *built.data.get("_dv_mask").ok_or("no adapter type mask")?;
-        let active = *built.data.get("_dv_active").ok_or("no adapter active bitmap")?;
+        let block = built.pc("_dv_block")?;
         let request = Request {
             return_sw: RETURN_SW,
-            breaks: vec![STOCK_BP, UNPACK_BP],
+            breaks: vec![STOCK_BP, UNPACK_BP, BLOCK_BP],
             watch: built.module_code.clone(),
             code: built.code.clone(),
             image: None,
@@ -101,8 +99,7 @@ impl<'a> MachineRig<'a> {
             pending: Vec::new(),
             rng,
             entry,
-            mask,
-            active,
+            block,
             call_regs,
         };
         rig.select_track(track)?;
@@ -236,8 +233,6 @@ impl<'a> MachineRig<'a> {
                 self.poke(nw(out + 0x80) + i, NAN);
             }
         }
-        self.poke(nw(self.mask), 1 << self.spec.machine_type.min(31));
-        self.poke(nw(self.active), u32::MAX); // every slot takes the full path (the full path decides itself)
         let mut reads = vec![(nw(out), BLOCK_WORDS)];
         reads.push((nw(TABLE) + 13, 1));
         if track_layout {
@@ -320,6 +315,21 @@ impl<'a> MachineRig<'a> {
     ) -> Result<CallResult, String> {
         self.poke(nw(STACK) - 1, RETURN_SW - 1);
         self.poke(nw(STACK), 0x2000_0ff0);
+        // the block hook of core/dsp-voice runs first, as the frame consumer's hook does before the voice loop: it builds the mask and the bitmap of this block
+        self.pending.push(Op::Call(Call {
+            pc: self.block,
+            regs: self.call_regs.values(self.spec.layout, voice, out, context),
+            max_steps: STEPS,
+            reads: Vec::new(),
+            read_regs: Vec::new(),
+            profile: false,
+            loads: false,
+            stock_reads: Vec::new(),
+            breaks: None,
+            resume: false,
+            specials: Vec::new(),
+            read_specials: Vec::new(),
+        }));
         self.pending.push(Op::Call(Call {
             pc: self.entry,
             regs: self.call_regs.values(self.spec.layout, voice, out, context),
