@@ -39,7 +39,15 @@ export type Op =
   | { op: 'key'; key: string | number; hold_ms?: number }
   | { op: 'turn'; encoder: string | number; by: number }
   /** Sets the track's parameter (Sound word `word`, or the device's named watch `watch`) to `value` where `raw >> shift` is the value: turns `encoder` and reads the word back until it is exact. The panel is already on the encoder's page (a `key` step). */
-  | { op: 'set-param'; track: number; encoder: string | number; word?: number; watch?: string; shift: number; value: number }
+  | {
+      op: 'set-param';
+      track: number;
+      encoder: string | number;
+      word?: number;
+      watch?: string;
+      shift: number;
+      value: number;
+    }
   | { op: 'setup'; what: 'machine' | 'filter'; track: number; type: number | string }
   | { op: 'setup'; what: 'effect'; track: 0; type: string; route: ExpectedEffectRoute }
   | {
@@ -304,7 +312,8 @@ function resolveOne(s: Record<string, unknown> & { action: string }, ctx: Resolv
     case 'set-param': {
       if (typeof s.encoder !== 'string' && typeof s.encoder !== 'number')
         throw new Error(`${where}: encoder is missing`);
-      if ((s.word === undefined) === (s.watch === undefined)) throw new Error(`${where}: set-param takes one of word, watch`);
+      if ((s.word === undefined) === (s.watch === undefined))
+        throw new Error(`${where}: set-param takes one of word, watch`);
       if (s.watch !== undefined && (typeof s.watch !== 'string' || s.watch === ''))
         throw new Error(`${where}: watch must be the name of a parameter watch`);
       if (s.track === undefined) throw new Error(`${where}: track is missing`);

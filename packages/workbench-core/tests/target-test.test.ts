@@ -137,7 +137,11 @@ describe('set-param steps', () => {
     const result = await runTargetTest(parseTargetScenario(withParam), ops);
     expect(ops.setParam).toHaveBeenCalledWith(expect.objectContaining({ track: 1, word: 26, value: 6 }));
     expect(result.steps).toHaveLength(2);
-    expect(result.steps[1]).toMatchObject({ index: 2, outcome: 'fail', error: 'Parameter read-back is 5. Expected 6.' });
+    expect(result.steps[1]).toMatchObject({
+      index: 2,
+      outcome: 'fail',
+      error: 'Parameter read-back is 5. Expected 6.',
+    });
   });
 });
 

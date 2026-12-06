@@ -21,12 +21,15 @@ export function sessionParam(
   return (o) => {
     const key = keyOf(o);
     return withParameterObserver(session, events, key, (_raw, generation) =>
-      new ParamSetter(sessionParamPort(session, events, key, () => generation, clock), {
-        encoder: encoderOf(o.encoder),
-        value: (raw) => raw >> o.shift,
-        name: `Track ${o.track} ${o.watch ?? `Sound word ${o.word}`}`,
-        hint: 'Check that the panel is on the encoder’s page.',
-      }).set(o.value, signal),
+      new ParamSetter(
+        sessionParamPort(session, events, key, () => generation, clock),
+        {
+          encoder: encoderOf(o.encoder),
+          value: (raw) => raw >> o.shift,
+          name: `Track ${o.track} ${o.watch ?? `Sound word ${o.word}`}`,
+          hint: 'Check that the panel is on the encoder’s page.',
+        },
+      ).set(o.value, signal),
     );
   };
 }

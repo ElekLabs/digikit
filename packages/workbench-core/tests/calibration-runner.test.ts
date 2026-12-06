@@ -247,7 +247,9 @@ test('the stock case is refused when it counted module rows', async () => {
 
 test('a set-param case is skipped without a parameter setter and plays it with one', async () => {
   const f = fake();
-  const text = base.replace('repeats = 2', 'repeats = 1') + `[[case]]\nid = "stock"\nsteps = "hold"\n[[case]]\nid = "p"\nsteps = "param"\n`;
+  const text =
+    base.replace('repeats = 2', 'repeats = 1') +
+    `[[case]]\nid = "stock"\nsteps = "hold"\n[[case]]\nid = "p"\nsteps = "param"\n`;
   assert.match((await run(f.rig, text))[1]!.skipped!, /parameter observer/);
   const calls: unknown[] = [];
   f.rig.param = async (o) => (calls.push(o), o.value);

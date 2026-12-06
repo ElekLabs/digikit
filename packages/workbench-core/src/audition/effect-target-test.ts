@@ -8,7 +8,6 @@ import {
   wallClock,
   withParameterObserver,
   type Clock,
-  type DkSession,
   type MidiSink,
   type ParameterKey,
 } from '@digi/dk-session';
@@ -135,13 +134,16 @@ export async function runEffectTargetTest(
         // One observer at a time: a `set-param` step stops the send observer for its own and starts the send observer again (a new generation).
         let sendGeneration = generation;
         const sendSetter = (guard: () => void, pace: Clock) =>
-          new ParamSetter(sessionParamPort(session, events, key, () => sendGeneration, pace, guard), {
-            encoder: panel.sendEncoder,
-            value: sendValue,
-            name: 'FX send',
-            hint: 'Check Track 1 and the FX send page.',
-            check: guard,
-          });
+          new ParamSetter(
+            sessionParamPort(session, events, key, () => sendGeneration, pace, guard),
+            {
+              encoder: panel.sendEncoder,
+              value: sendValue,
+              name: 'FX send',
+              hint: 'Check Track 1 and the FX send page.',
+              check: guard,
+            },
+          );
         const watch = sendSetter(check, clock);
         let requested = initial;
         let started = false;
@@ -171,13 +173,16 @@ export async function runEffectTargetTest(
                 await session.stopParameterObserver(sendGeneration);
                 try {
                   const observed = await withParameterObserver(session, events, paramKey, (_raw, observing) =>
-                    new ParamSetter(sessionParamPort(session, events, paramKey, () => observing, clock, check), {
-                      encoder: step.encoder,
-                      value: (raw) => raw >> step.shift,
-                      name: step.watch ?? `Sound word ${step.word}`,
-                      hint: 'Check the page the encoder belongs to.',
-                      check,
-                    }).set(step.value, runSignal),
+                    new ParamSetter(
+                      sessionParamPort(session, events, paramKey, () => observing, clock, check),
+                      {
+                        encoder: step.encoder,
+                        value: (raw) => raw >> step.shift,
+                        name: step.watch ?? `Sound word ${step.word}`,
+                        hint: 'Check the page the encoder belongs to.',
+                        check,
+                      },
+                    ).set(step.value, runSignal),
                   );
                   return { observed, evidence: { track: step.track, key: paramKey } };
                 } finally {
