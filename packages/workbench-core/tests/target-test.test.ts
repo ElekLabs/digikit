@@ -122,8 +122,8 @@ describe('set-param steps', () => {
   });
 
   it.each([
-    ['one of word or watch', withParam.replace('word = 26\n', '')],
-    ['one of word or watch', withParam.replace('word = 26', 'word = 26\nwatch = "x"')],
+    ['word must be an integer between 0 and 255', withParam.replace('word = 26\n', '')],
+    ['unknown field "watch"', withParam.replace('word = 26', 'word = 26\nwatch = "x"')],
     ['encoder must be an integer between 0 and 7', withParam.replace('encoder = 2', 'encoder = 8')],
     ['must come after verify-effect', scenarioText.replace(verify, param + verify)],
     ['before the `check` steps', scenarioText.trimEnd() + '\n' + param],

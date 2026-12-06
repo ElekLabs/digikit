@@ -228,7 +228,7 @@ and click **Run target test**. The report shows the observed send amounts and au
 Module scenarios are discovered in `tests/target/*.toml`. Version 1 verifies the send route, sets a
 dry send of zero, captures dry, sets a positive send, captures wet, and then runs `check` steps on the two takes.
 Between the verify and the first `check`, a `set-param` step sets any other Sound word of a track to an exact value through the firmware
-(`track` 1 to 16, `encoder` 0 to 7, `word` 0 to 255 or `watch` (a name of the device's `[parameter_watches]`), `shift` (default 8: the value is the raw word `>> shift`), `value`).
+(`track` 1 to 16, `encoder` 0 to 7, `word` 0 to 255, `shift` (default 8: the value is the raw word `>> shift`), `value`).
 It turns the encoder and reads the word back through the parameter observer until it is exact (`ParamSetter`, the loop `set-send` plays), and fails with the value it
 reached otherwise. It does not navigate: the panel must be on the page of the encoder, and the value is not restored when the run ends (the send is).
 A `check` step is a check of the rig's vocabulary ([Sound checks](../packages/sharc-rig-kit/README.md#sound-checks-testsrigtoml): `kind` and its fields), evaluated

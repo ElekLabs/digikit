@@ -37,7 +37,7 @@ function stepLabel(step: TargetStep): string {
     case 'set-send':
       return `Set Track 1 send to ${step.value}`;
     case 'set-param':
-      return `Set Track ${step.track} ${step.watch ?? `word ${step.word}`} to ${step.value}`;
+      return `Set Track ${step.track} word ${step.word} to ${step.value}`;
     case 'capture':
       return `Capture ${step.take}`;
     case 'check':

@@ -4,7 +4,6 @@ import {
   RuntimeEvents,
   parseSoftwareVersion,
   RPC_SOFTWARE_VERSION,
-  resolveParameterWatch,
   wallClock,
   withParameterObserver,
   type Clock,
@@ -12,7 +11,6 @@ import {
   type ParameterKey,
 } from '@digi/dk-session';
 import type { WorkbenchRegistry as Registry } from '../data/workbench-devices';
-import { registry as deviceRegistry } from '../data/device-profiles.ts';
 import type { CheckTakes } from '../host/target-fixture.ts';
 import { sessionEffects } from '../calibration/effects.ts';
 import type { TargetBinding } from '../transfer/target';
@@ -163,12 +161,7 @@ export async function runEffectTargetTest(
               },
               setParam: async (step) => {
                 await checkRoute();
-                const paramKey: ParameterKey = step.watch
-                  ? resolveParameterWatch(deviceRegistry.get(profile.id), os, step.watch, {
-                      scope: 'track',
-                      track: step.track,
-                    })
-                  : { kind: 'param', scope: 'track', track: step.track, word: step.word! };
+                const paramKey: ParameterKey = { kind: 'param', scope: 'track', track: step.track, word: step.word };
                 started = true;
                 await session.stopParameterObserver(sendGeneration);
                 try {
@@ -178,7 +171,7 @@ export async function runEffectTargetTest(
                       {
                         encoder: step.encoder,
                         value: (raw) => raw >> step.shift,
-                        name: step.watch ?? `Sound word ${step.word}`,
+                        name: `Sound word ${step.word}`,
                         hint: 'Check the page the encoder belongs to.',
                         check,
                       },

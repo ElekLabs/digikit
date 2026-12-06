@@ -10,16 +10,14 @@ type SetSend = { action: 'set-send'; track: 1; value: number };
 type Capture = { action: 'capture'; take: TargetTake };
 
 /**
- * Sets one parameter of a track to an exact value through the firmware (`ParamSetter`): turns `encoder` (0 to 7) and reads the Sound word back (`word`, 0 to 255, or `watch`, a
- * name of the device's `[parameter_watches]` on the verified firmware) until `raw >> shift` is `value` (`shift` default 8). It does not navigate: the panel is on the page of the
+ * Sets one parameter of a track to an exact value through the firmware (`ParamSetter`): turns `encoder` (0 to 7) and reads the Sound word back (`word`, 0 to 255) until `raw >> shift` is `value` (`shift` default 8). It does not navigate: the panel is on the page of the
  * encoder (the audition test opens the Track 1 FX send page). The value stays set when the run ends (the send is the only parameter restored).
  */
 export type SetParam = {
   action: 'set-param';
   track: number;
   encoder: number;
-  word?: number;
-  watch?: string;
+  word: number;
   shift: number;
   value: number;
 };
@@ -198,22 +196,18 @@ function step(value: unknown, index: number): TargetStep {
       }
       return { action: raw.action, track: raw.track, value: raw.value };
     case 'set-param': {
-      fields(raw, ['action', 'track', 'encoder', 'word', 'watch', 'shift', 'value'], where);
+      fields(raw, ['action', 'track', 'encoder', 'word', 'shift', 'value'], where);
       const whole = (key: string, min: number, max: number, fallback?: number) => {
         const v = raw[key] ?? fallback;
         if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max)
           throw new Error(`${where} ${key} must be an integer between ${min} and ${max}.`);
         return v;
       };
-      if ((raw.word === undefined) === (raw.watch === undefined))
-        throw new Error(`${where} needs one of word or watch.`);
-      if (raw.watch !== undefined && (typeof raw.watch !== 'string' || raw.watch === ''))
-        throw new Error(`${where} watch must be a name.`);
       return {
         action: raw.action,
         track: whole('track', 1, 16),
         encoder: whole('encoder', 0, 7),
-        ...(raw.word === undefined ? { watch: raw.watch as string } : { word: whole('word', 0, 255) }),
+        word: whole('word', 0, 255),
         shift: whole('shift', 0, 15, 8),
         value: whole('value', -32768, 32767),
       };
