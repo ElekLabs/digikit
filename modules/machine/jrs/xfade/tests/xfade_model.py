@@ -295,7 +295,8 @@ def stretch(
     signed) plays; a splice fades a new head t in over L samples with the raised cosine while h fades out, then h = t.
     Each block, in this order:
     - No splice running: the sync point is the first onset of the queue before the region's bound, else the bound. An onset whose
-      distance from the grid is at most SYNC + 16 samples of grid frames is taken: t = onset - SYNC samples of head frames, L = SYNC
+      distance from the grid is at most SYNC + 32 samples of grid frames is taken: t starts as many samples of head frames before
+      it as the grid is from it (whole frames, SYNC samples at least), L = SYNC
       (a head within TOL frames of the grid, or past the onset, plays on instead); it is the last onset P and HOLD starts. In reverse
       the queue holds attacks, and the sync point is RUN samples before one (of grid frames for the grid, of head frames for the
       head): t starts there over RSYNC samples and runs in to the attack (not from above the attack before; no search meanwhile). A loop's bound
@@ -320,7 +321,8 @@ def stretch(
       4 frames apart, each added to the hop before's, are an onset when either is more than FLOOR above 4 times its envelope of
       the hop before (the envelope: the largest sum, falling 1/16 a hop), REFR hops after the last one, the note's start, a wrap
       or the detector's restart at the earliest: at the hop's start, or a hop before it when the hop before's own sums were
-      already FLOOR above the envelopes (the attack began there). An onset drops a search. The sums are the mean of the two
+      already FLOOR above the envelopes (the attack began there); forward, then at the first point of those hops that is above
+      one point's share of the bound (`refine`). An onset drops a search. The sums are the mean of the two
       planes' (`plane_r`; one plane: its own). Forward, the slow detector beside it: the last RING hops' own sums against 1.5
       times their envelope of RING to 2 RING hops before, at the first of them that is as loud by itself. In reverse, instead of
       both: two hops against 4 times the two below them; a one-shot that ends loud ends on an attack.
@@ -459,6 +461,18 @@ def stretch(
         a = int(np.sum(np.abs(pl[:-1]))) + int(np.sum(np.abs(pr[:-1])))
         return e >> 1, a >> 1
 
+    def refine(o0, end, ep, ap):
+        """The attack's point in the hops [o0, end) that the detector found: the first point p (4 frames apart) where
+        |x[p + 4] - x[p]| or |x[p + 4]| of the planes (their sum: twice the mean) is above 1/32 of the detector's bound (FLOOR + 4
+        times the envelope), one point's share; o0 when none is."""
+        te, ta = (4 * ep + FLOOR) >> 4, (4 * ap + FLOOR) >> 4
+        for p in range(o0, end, 4):
+            de = abs(x[p + 4] - x[p]) + abs(xr[p + 4] - xr[p])
+            la = abs(x[p + 4]) + abs(xr[p + 4])
+            if de > te or la > ta:
+                return p
+        return o0
+
     def percussive():
         """The loop's entry is an attack: the hop from it is FLOOR above 4 times the loop's last hop (the detector's sums)."""
         if hi - lo <= 2 * HOP:
@@ -591,10 +605,13 @@ def stretch(
                     if parked:
                         parked, dg = False, min(F32(dg0 + F32(0.5)), F32(1))
             elif kind == "onset":
-                if dist_g <= (arg >> 10) + (arg >> 12):
+                if dist_g <= (arg >> 10) + (arg >> 11):  # SYNC + 32 samples
                     queue.pop(0)
                     if abs(hi_ - gi) > TOL and (sp - hi_) * d > 0:
-                        m = -(rh << 6)
+                        # t starts as many samples of head frames before the onset as the grid is from it (whole frames, as the
+                        # head's own fraction would soften the attack), SYNC at least
+                        f = F32(F32(F32(dist_g) * F32(arh)) * ev_recip(arg))
+                        m = -d * max(int(f) << 16, arh << 6)
                         start("sync", k0, sp + (m >> 16), m & 0xFFFF, SYNC, F32(0))
                     P, hold, stage, started = sp, HOLD, 0, True
             elif kind == "wrap" and not wsync:
@@ -918,6 +935,8 @@ def stretch(
                         # the hop before held the attack's start when its own sums were already half way up
                         early = (e - e1) - FLOOR > envp or (a - a1) - FLOOR > envap
                         onset = scan - d * HOP if early else scan
+                        if d > 0:
+                            onset = refine(onset, scan + HOP, envp, envap)
                         queue.append(onset)
                         refr, stage = REFR, 0
                         if splices is not None:

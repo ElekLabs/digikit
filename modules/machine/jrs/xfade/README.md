@@ -232,10 +232,11 @@ plays without a playhead.
   Tables: `uv run python -m tools.devtools.rig_refs modules/machine/jrs/xfade`.
 - The ends of the bar lengths (`tests/stretch-ends.device.test.ts`: 16 hits 125 ms apart, the tempo and LEN set so a bar length plays at exactly
   0.125x, 0.25x, 4x and 8x): every hit once, its attack within 0.01 dB of the first's, the largest sample step 1.07 times the sine's at its
-  level (no click) at all four; the worst block with 16 stretching voices 293k (4x), 317k (8x), 322k (0.25x), 326k (0.125x) of 667k cycles,
-  one voice the same as at the old ends. Timing without an onset map: 4x within 1.4 ms, 8x within 1.8 ms; the slow ends come early by up to
-  one detector hop (64 frames of the sample, the onset is placed at the hop's start): 0.25x up to 4.0 ms, 0.125x up to 8.0 ms, in a repeating
-  pattern. With a map (the model, `tests/xfade_model.py` with `xfade_map`) every hit is within 0.33 ms at both ends.
+  level (no click) at all four; the worst block with 16 stretching voices 294k (4x), 314k (8x), 322k (0.25x), 325k (0.125x) of 667k cycles,
+  one voice the same as at the old ends. Timing without an onset map: the detector places a rise at its first loud point (4 frames apart, not
+  the start of its 64-frame hop) and t starts as far before it as the grid is (whole frames, 64 samples at least): on the device every hit
+  within 0.02 ms of the next at 0.125x, 0.25x and 4x, 8x within 0.6 ms (the detector reads 4 hops a block, as fast as the grid moves at
+  8x); the model at 0.5x to 2x within 0.15 ms. With a map (the model, `tests/xfade_model.py` with `xfade_map`) every hit is within 0.33 ms at both ends.
 - `pnpm nx:pilot run jrs/xfade:test-device`: the stretch on the track's voice and its cost (`tests/stretch.device.test.ts`: 8 hits at
   SPEED about +32 and -16, each once, within 2.5 ms and 2 dB; the DSP's block with 16 voices and 32 PARA notes that all stretch keeps
   10 %), the playhead on page 2 (`tests/playhead.device.test.ts`), and

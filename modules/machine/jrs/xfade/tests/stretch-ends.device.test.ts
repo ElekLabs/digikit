@@ -32,12 +32,9 @@ const bar = (code: number) => (SYNC + code) << 8;
 const W = { play: 26, len: 32, speed: 33 }; // the Sound words of knobs B, F and G
 /** Bound of 4-detent FUNC events to reach a bar length. */
 const MAX_EVENTS = 40;
-/** Thresholds: the stretch test's (tests/stretch.device.test.ts) and the rig's click bound (rig_refs_gen.py). Without an onset map the detector
- * places a hit at the start of its 64-frame hop: up to a hop early, 64 / rate output samples (5.3 ms at 0.25x, 10.7 ms at 0.125x); the bound is
- * the larger of the two. */
-const LATE_MS = 2.5;
-const HOP = 64;
-const lateBound = (rate: number) => Math.max(LATE_MS, HOP / rate / (RATE / 1000));
+/** Thresholds: the rig's click bound (rig_refs_gen.py) and its 2 ms for a hit's time. Without an onset map the detector places a rise at its first
+ * loud point (4 frames apart), which at 0.125x is 28 output samples; t starts as far before it as the grid is. */
+const LATE_MS = 2;
 const ATTACK_DB = -2;
 const CLICK = 1.5;
 
@@ -223,7 +220,7 @@ runtimeTests(
       const r = report[k.name] as { hits: number; due: number; late: number[]; attack: number[]; click: number; cycles: { sixteen: { max: number } } };
       const why = `${k.name}: ${JSON.stringify(r)}`;
       expect(r.hits >= r.due && r.hits <= r.due + 1, `every hit once (the last may be cut by the region's end): ${why}`).toBe(true);
-      for (const ms of r.late) expect(Math.abs(ms), `each hit on time (within a detector hop): ${why}`).toBeLessThan(lateBound(k.rate));
+      for (const ms of r.late) expect(Math.abs(ms), `each hit on time: ${why}`).toBeLessThanOrEqual(LATE_MS);
       for (const db of r.attack) expect(db, `each attack kept: ${why}`).toBeGreaterThan(ATTACK_DB);
       expect(r.click, `no click: ${why}`).toBeLessThan(CLICK);
       expect(r.cycles.sixteen.max, `16 stretching voices keep 10 % of the block: ${why}`).toBeLessThan(0.9 * BUDGET);

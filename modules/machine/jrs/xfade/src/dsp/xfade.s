@@ -246,8 +246,9 @@
 // AGPL-3.0). A grid cursor g runs at the sample's own speed times 2^(SPEED / 32) and is the time; a read head h runs at the pitched rate and plays. A splice
 // fades a new head t in over L samples with the raised cosine w = (1 - cos(pi x)) / 2 while h fades out, then h = t. Three things start one:
 //   an onset (a detector reads hops of both planes ahead of the cursors and queues the starts of sudden rises, and of slower ones
-//     that last: a soft note start under ringing notes): when the grid is 64 samples before it, t starts 64 samples of head frames
-//     before it, so every hit plays once, from its attack, on time. In reverse (REV, REV.L) the detector finds where the level
+//     that last: a soft note start under ringing notes; forward, a sudden rise is placed at its first loud point, 4 frames apart):
+//     when the grid is 64 to 96 samples before it, t starts as many samples of head frames before it (64 at least), so every hit
+//     plays once, from its attack, on time. In reverse (REV, REV.L) the detector finds where the level
 //     drops as it scans down (an attack's first frame), and t starts 768 samples of head frames above it when the grid is 768
 //     samples before it, over 256 samples: the hit's body plays to its cut in one piece, and the cut is on time;
 //   a loop's wrap: the same to the loop's entry, over 256, 512 or 1024 samples by XFD, when the loop starts on an attack, else the
@@ -1399,9 +1400,9 @@ _xfade_mo_live:
     R12 = 0;
     JUMP _xfade_st_start;
 _xfade_st_fonset:
-    // an onset at most 64 + 16 samples of grid frames away is taken
+    // an onset at most 64 + 32 samples of grid frames away is taken
     R4 = LSHIFT R13 BY -10;
-    R6 = LSHIFT R13 BY -12;
+    R6 = LSHIFT R13 BY -11;
     R4 = R4 + R6;
     COMP(R9, R4);
     IF GT JUMP _xfade_st_stage;
@@ -1421,10 +1422,45 @@ _xfade_st_fonset:
     IF LT R4 = -R4;
     R4 = PASS R4;
     IF LE JUMP _xfade_st_hold;            // or past the onset
-    R0 = -R15;
-    R4 = ASHIFT R0 BY -10;
-    R12 = R7 + R4;                        // t: 64 samples of head frames before the onset
-    R0 = LSHIFT R0 BY 22;
+    // t: as many samples of head frames before the onset as the grid is from it, in whole frames (the head's own
+    // fraction would soften the attack), 64 samples at least: R9 |rh| / R13 frames. 1 / R13 as _xfade_ev_div has it (the model's ev_recip).
+    F12 = FLOAT R13;
+    R4 = 0x007fffff;
+    R12 = R12 AND R4;
+    R4 = 0x3f800000;
+    R12 = R12 OR R4;                      // the mantissa m
+    R4 = 0x3ef0f0f1;                      // 8 / 17
+    F6 = F12 * F4;
+    R4 = 0x3fb4b4b5;                      // 24 / 17
+    F6 = F4 - F6;
+    R0 = 0x40000000;
+    F4 = F12 * F6;
+    F4 = F0 - F4;
+    F6 = F6 * F4;
+    F4 = F12 * F6;
+    F4 = F0 - F4;
+    F6 = F6 * F4;
+    F12 = FLOAT R13;
+    R12 = LSHIFT R12 BY -23;
+    R4 = 254;
+    R12 = R4 - R12;
+    R12 = LSHIFT R12 BY 23;
+    F6 = F6 * F12;                        // 1 / R13
+    R12 = DM(_xfade_wv + XW_ARH);
+    F4 = FLOAT R9;
+    F0 = FLOAT R12;
+    F4 = F4 * F0;
+    F4 = F4 * F6;
+    R4 = TRUNC F4;
+    R4 = LSHIFT R4 BY 16;
+    R0 = LSHIFT R12 BY 6;
+    R4 = MAX(R4, R0);
+    R0 = -R4;
+    R15 = PASS R15;
+    IF LT R0 = PASS R4;
+    R4 = ASHIFT R0 BY -16;
+    R12 = R7 + R4;
+    R0 = LSHIFT R0 BY 16;
     DM(XFADE_ST_T_FRAC, I3) = R0;
     XFADE_ST_CLAMP(R12);
     DM(XFADE_ST_T_IDX, I3) = R12;
@@ -2601,7 +2637,7 @@ _xfade_dt_hit:
     R4 = 4;
     COMP(R0, R4);
     IF GE JUMP _xfade_dt_env;             // the queue is full
-    // the onset is this hop's start, or the hop before's when its own sums (the sums less this hop's) were above the envelopes
+    // the onset is in this hop, or from the hop before's start when its own sums (the sums less this hop's) were above the envelopes
     R10 = PASS R7;
     R4 = DM(XFADE_ST_EPREV, I3);
     R4 = R8 - R4;
@@ -2621,6 +2657,54 @@ _xfade_dt_early:
     IF LT R4 = -R4;
     R10 = R7 - R4;
 _xfade_dt_queue:
+    // Forward, the attack's point in the hops from R10 to this hop's end: the first point p, 4 frames apart, where |x[p + 4] - x[p]|
+    // or |x[p + 4]| of the planes (their sum) is above 1/32 of the detector's bound (XFADE_FLOOR + 4 times the envelope), one point's
+    // share; R10 when none is. (R11, R12 are the envelopes again after it.)
+    R15 = PASS R15;
+    IF LT JUMP _xfade_dt_qput;
+    R6 = XFADE_FLOOR;
+    R4 = DM(XFADE_ST_ENVAP, I3);
+    R4 = LSHIFT R4 BY 2;
+    R4 = R4 + R6;
+    R4 = LSHIFT R4 BY -4;
+    DM(_xfade_wv + XW_A1) = R4;           // |x| bound (XW_A1 is free once the ring has it)
+    R11 = DM(XFADE_ST_ENVP, I3);
+    R11 = LSHIFT R11 BY 2;
+    R11 = R11 + R6;
+    R11 = LSHIFT R11 BY -4;               // the step bound
+    R14 = XFADE_HOP;
+    R14 = R7 + R14;
+    R5 = 4;
+    R12 = PASS R10;
+_xfade_dt_pt:
+    COMP(R12, R14);
+    IF GE JUMP _xfade_dt_qenv;
+    M4 = R12;
+    R0 = DM(M4, I1) (SWSE);
+    R1 = DM(M4, I5) (SWSE);
+    R12 = R12 + R5;
+    M4 = R12;
+    R4 = DM(M4, I1) (SWSE);
+    R6 = DM(M4, I5) (SWSE);
+    R0 = R4 - R0;
+    R0 = ABS R0;
+    R1 = R6 - R1;
+    R1 = ABS R1;
+    R0 = R0 + R1;
+    COMP(R0, R11);
+    IF GT JUMP _xfade_dt_ptat;
+    R4 = ABS R4;
+    R6 = ABS R6;
+    R4 = R4 + R6;
+    R1 = DM(_xfade_wv + XW_A1);
+    COMP(R4, R1);
+    IF LE JUMP _xfade_dt_pt;
+_xfade_dt_ptat:
+    R10 = R12 - R5;
+_xfade_dt_qenv:
+    R11 = DM(XFADE_ST_ENV, I3);
+    R12 = DM(XFADE_ST_ENVA, I3);
+_xfade_dt_qput:
     R0 = DM(XFADE_ST_QN, I3);
     R0 = PASS R0;
     IF NE JUMP _xfade_dt_q1;
