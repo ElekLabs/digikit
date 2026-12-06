@@ -159,7 +159,7 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
       const dir = path.join(out, 'library');
       // the repository's modules only (a firmware, platform or remote module has no source here), once per run
       for (const id of new Set([...ids, ...keep])) {
-        if (packedIds.has(id) || !existsSync(path.join(root, 'modules', id, 'module.toml'))) continue;
+        if (packedIds.has(id) || globSync(`modules/*/${id}/module.toml`, { cwd: root }).length === 0) continue;
         mkdirSync(path.join(dir, device), { recursive: true });
         patchkit(['pack', id, '--device', device, '-o', path.join(dir, device, `${id.replace('/', '--')}.dkm`)]);
         packedIds.add(id);
