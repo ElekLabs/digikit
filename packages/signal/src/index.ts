@@ -1,5 +1,4 @@
 export * from './decay.ts';
-export * from './difference.ts';
 export * from './fft.ts';
 export * from './float-wav.ts';
 export * from './level.ts';
