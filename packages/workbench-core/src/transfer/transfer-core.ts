@@ -143,6 +143,8 @@ export function serviceRefusalText(r: ServiceRefusal): string {
         `Nothing was uploaded for ${r.module}. Update the workbench, or flash a matching runtime from the Firmware page.`
       );
     }
+    case 'no-table':
+      return `${r.module} not installed. Its header table cannot be read (${r.need}): it was packed by an older packer, and the runtime would refuse it with E_CONTRACT. Pack it again.`;
     case 'no-port':
       return r.fw
         ? `${r.module} not installed. It needs the ${r.service} service, which needs the port file for this firmware version (${r.fw}), and this workbench has none for it. Nothing was uploaded for ${r.module}.`

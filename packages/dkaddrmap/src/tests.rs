@@ -253,6 +253,25 @@ fn words(w: &[u32]) -> Vec<u8> {
     w.iter().flat_map(|x| x.to_be_bytes()).collect()
 }
 
+/// The loader of `synthetic` with `n` provider slots, and its `DKRT_DSP` as runtime 0.17 lays it out: `mod_off[3 + n]` then `mod_len[3 + n]`, the module
+/// slot 0 at 0x400 and 0x300 long, every provider slot 0x100 long at 0x800 on (the lengths of the module slots come after the offsets of the providers).
+fn with_providers(n: u64, snap: &mut snapshot::Snapshot) -> snapshot::Loader {
+    let (mut loader, _) = synthetic();
+    loader.providers = n;
+    let n = n as u32;
+    let mut off = vec![0x400, 0, 0];
+    let mut len = vec![0x300, 0, 0];
+    for i in 0..n {
+        off.push(0x800 + 0x100 * i);
+        len.push(0x100);
+    }
+    let mut dsp = words(&[0; 13]);
+    dsp.extend(words(&off));
+    dsp.extend(words(&len));
+    snap.insert("DKRT_DSP".into(), dsp);
+    loader
+}
+
 /// A State of 3 slots: slot 0 a module with a DSP part, slot 1 free, slot 2 a module without one.
 fn synthetic() -> (snapshot::Loader, snapshot::Snapshot) {
     let loader = snapshot::Loader {
@@ -261,6 +280,7 @@ fn synthetic() -> (snapshot::Loader, snapshot::Snapshot) {
         l2_sw_base: 0xb8_0000,
         dsp: true,
         providers: 0,
+        rec_ceil: 0,
     };
     let record = |used: u32, name: &str, base: u32, size: u32, fini: u32| {
         let mut n = name.as_bytes().to_vec();
@@ -321,6 +341,44 @@ fn a_snapshot_decodes_to_loads_with_and_without_dsp_code() {
     );
 }
 
+/// Runtime 0.17: `DKRT_DSP` has a range per module slot and per provider slot, so the lengths sit after the offsets of the providers too.
+#[test]
+fn the_dsp_lengths_sit_after_the_offsets_of_the_providers_too() {
+    let (_, mut snap) = synthetic();
+    let loader = with_providers(2, &mut snap);
+    let lens: Vec<_> = loader.reads().iter().map(|r| (r.symbol, r.len)).collect();
+    assert_eq!(lens[2], ("DKRT_DSP", 52 + 8 * 5));
+    snap.insert("DKRT_PROVIDERS".into(), vec![0; 2 * 52]);
+    let t = snapshot::decode_loads(&loader, &snap).unwrap();
+    assert_eq!(t.modules[0].dsp_base, Some(0xb8_0000 + 0x8200));
+    assert_eq!(t.modules[1].dsp_base, None, "a module without a DSP part");
+}
+
+/// A device whose module limit (3) is below the runtime's record ceiling (8): the arrays still have 8 + providers entries, so the lengths start at 8 + 2.
+#[test]
+fn the_dsp_stride_is_the_record_ceiling_not_the_module_limit() {
+    let (mut loader, mut snap) = synthetic();
+    loader.providers = 2;
+    loader.rec_ceil = 8;
+    let recs = 10;
+    let mut off = vec![0u32; recs];
+    let mut len = vec![0u32; recs];
+    off[0] = 0x400;
+    len[0] = 0x300;
+    let mut dsp = words(&[0; 13]);
+    dsp.extend(words(&off));
+    dsp.extend(words(&len));
+    snap.insert("DKRT_DSP".into(), dsp);
+    snap.insert("DKRT_PROVIDERS".into(), vec![0; 2 * 52]);
+    let lens: Vec<_> = loader.reads().iter().map(|r| (r.symbol, r.len)).collect();
+    assert_eq!(lens[2], ("DKRT_DSP", 52 + 8 * recs as u64));
+    let t = snapshot::decode_loads(&loader, &snap).unwrap();
+    assert_eq!(t.modules[0].dsp_base, Some(0xb8_0000 + 0x8200));
+    let old: snapshot::Loader =
+        serde_json::from_str(r#"{"modules":3,"l2_byte_base":1,"l2_sw_base":2}"#).unwrap();
+    assert_eq!(old.rec_ceil, 0);
+}
+
 #[test]
 fn a_snapshot_without_the_dsp_loader_gives_no_dsp_bases() {
     let (mut loader, mut snap) = synthetic();
@@ -339,8 +397,8 @@ fn a_snapshot_without_the_dsp_loader_gives_no_dsp_bases() {
 
 #[test]
 fn a_provider_record_decodes_to_a_load_and_an_old_loader_header_still_parses() {
-    let (mut loader, mut snap) = synthetic();
-    loader.providers = 2;
+    let (_, mut snap) = synthetic();
+    let loader = with_providers(2, &mut snap);
     let mut name = b"core/services/fx".to_vec();
     name.resize(32, 0);
     let mut recs = words(&[1]);
@@ -409,8 +467,8 @@ fn memory_with_ready(
     std::collections::BTreeMap<String, u64>,
     FakeMemory,
 ) {
-    let (mut loader, snap) = synthetic();
-    loader.providers = 1;
+    let (_, mut snap) = synthetic();
+    let loader = with_providers(1, &mut snap);
     let mut mem = FakeMemory {
         base: 0x4000_0000,
         bytes: vec![0; 0x2000],
@@ -456,7 +514,8 @@ fn a_package_static_is_read_where_the_directory_says_it_is() {
     let snap = loader
         .collect(&symbols, |at, len| mem.peek(at, len))
         .unwrap();
-    let (_, want) = synthetic();
+    let mut want = synthetic().1;
+    with_providers(1, &mut want);
     assert_eq!(
         snap["DKRT_DSP"], want["DKRT_DSP"],
         "the DSP table comes from the address of its id, not from a symbol"

@@ -6,6 +6,7 @@ import {
   nameHash,
   readNeeds,
   resolveServices,
+  tableProblem,
   type Need,
   type PortFile,
   type ServiceFile,
@@ -159,8 +160,10 @@ export async function ensureNeededServices(
 ): Promise<ServiceRefusal[]> {
   const info = await s.info();
   const mods = [];
-  for (const path of paths.filter((p) => p.endsWith('.dkm')))
-    mods.push({ id: path, needs: readNeeds(reader, await readStoreFile(s, path)) });
+  for (const path of paths.filter((p) => p.endsWith('.dkm'))) {
+    const bytes = await readStoreFile(s, path);
+    mods.push({ id: path, needs: readNeeds(reader, bytes), tableProblem: tableProblem(reader, bytes) });
+  }
   const plan = resolveServices(mods, deps.services, deps.runtimeIdentity(info), deps.runtimeServices, deps.ports);
   for (const refusal of plan.refused) emit({ event: 'refuse', refusal });
   if (plan.order.length || plan.port) await uploadProviders(s, info, plan.order, plan.port, emit);
@@ -221,7 +224,10 @@ export async function install(
   let refused: ServiceRefusal[] = [];
   if (deps) {
     const plan = resolveServices(
-      ids.map((id) => ({ id, needs: readNeeds(reader, by.get(id)!.bytes) })),
+      ids.map((id) => {
+        const { bytes } = by.get(id)!;
+        return { id, needs: readNeeds(reader, bytes), tableProblem: tableProblem(reader, bytes) };
+      }),
       deps.services,
       deps.runtimeIdentity(info),
       deps.runtimeServices,

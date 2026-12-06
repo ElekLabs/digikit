@@ -135,6 +135,7 @@ mod tests {
                     l2_sw_base: 0xb8_0000,
                     dsp: false,
                     providers: 0,
+                    rec_ceil: 0,
                 }),
                 ..Key::default()
             },

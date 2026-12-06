@@ -14,7 +14,8 @@ use std::collections::BTreeMap;
 const STATE_HEADER: usize = 40;
 /// One module record: used, name[32], version, base, size, fini (13 words).
 const STATE_RECORD: usize = 52;
-/// `DspState`: 13 words, then `mod_off[slots]` and `mod_len[slots]` (the byte offset of a module's range in the area; length 0: no DSP part).
+/// `DspState`: 13 words, then `mod_off[REC_MAX]` and `mod_len[REC_MAX]` with `REC_MAX = REC_CEIL + PROVIDER_MAX` (the runtime's record ceiling, not the
+/// device's module limit; the byte offset of a record's range in the area; length 0: no DSP part).
 const DSP_HEADER: usize = 52;
 /// `dyndsp_info`: word 3 is the area, an L2 byte address.
 const INFO_AREA: usize = 12;
@@ -41,6 +42,16 @@ pub struct Loader {
     /// Provider record slots of `DKRT_PROVIDERS`, a static of the system package (0: none, as in older ship maps).
     #[serde(default)]
     pub providers: u64,
+    /// The runtime's record ceiling (`REC_CEIL`): the module records `DKRT_DSP` is laid out for, whatever the device's `modules` limit (0: as `modules`, as in older ship maps).
+    #[serde(default)]
+    pub rec_ceil: u64,
+}
+
+impl Loader {
+    /// Module records of the runtime's arrays: the stride base of `DKRT_DSP`.
+    fn ceil(&self) -> u64 {
+        self.rec_ceil.max(self.modules)
+    }
 }
 
 /// One range of memory to read: a symbol and the bytes from its address. A resident symbol is a symbol of the patch plan (`host_id` is `None`). A static of the system package
@@ -79,7 +90,11 @@ impl Loader {
             r.push(resident(SYM_HOST_DIR, host_dir::BYTES));
         }
         if self.dsp {
-            r.push(package(SYM_DSP, DSP_HEADER as u64 + 8 * n, HOST_DSP));
+            r.push(package(
+                SYM_DSP,
+                DSP_HEADER as u64 + 8 * (self.ceil() + self.providers),
+                HOST_DSP,
+            ));
             r.push(resident(SYM_INFO, INFO_BYTES as u64));
         }
         if self.providers > 0 {
@@ -167,11 +182,13 @@ pub fn decode_loads(loader: &Loader, snap: &Snapshot) -> Result<LoadTable, Strin
         ));
     }
     let slots = (state.len() - STATE_HEADER) / STATE_RECORD;
+    // `DKRT_DSP` holds a range per record of the runtime: `REC_CEIL` module records, then the provider slots (`mod_off[REC_MAX]`, `mod_len[REC_MAX]`)
+    let recs = loader.ceil() as usize + loader.providers as usize;
     let dsp = match (snap.get(SYM_DSP), snap.get(SYM_INFO)) {
         (Some(d), Some(i)) => {
-            if d.len() < DSP_HEADER + 8 * slots || i.len() < INFO_BYTES {
+            if d.len() < DSP_HEADER + 8 * recs || i.len() < INFO_BYTES {
                 return Err(format!(
-                    "{SYM_DSP} or {SYM_INFO} too short for {slots} slots"
+                    "{SYM_DSP} or {SYM_INFO} too short for {recs} records"
                 ));
             }
             Some((d, word(i, INFO_AREA)))
@@ -187,7 +204,7 @@ pub fn decode_loads(loader: &Loader, snap: &Snapshot) -> Result<LoadTable, Strin
         let mut load = record_load(state, at);
         if let Some((d, area)) = dsp {
             let off = word(d, DSP_HEADER + 4 * slot);
-            let len = word(d, DSP_HEADER + 4 * (slots + slot));
+            let len = word(d, DSP_HEADER + 4 * (recs + slot));
             let byte = area + off;
             if len != 0 && area != 0 && byte >= loader.l2_byte_base {
                 load.dsp_base = Some(loader.l2_sw_base + (byte - loader.l2_byte_base) / 2);

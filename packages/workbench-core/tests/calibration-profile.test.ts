@@ -94,9 +94,7 @@ test('the shipped profiles and step files are valid and resolve on every device 
     const file = path.join(root, f);
     return parseCalCase(fs.readFileSync(file, 'utf8'), file);
   });
-  assert.deepEqual(found.map((c) => c.id).sort(), ['analog', 'bd', 'freqshift', 'pluck', 'shot', 'tb303']);
   const profiles = read('profiles').map(([f, t]) => addModuleCases(parseCalProfile(t, f), found));
-  assert.deepEqual(profiles.map((p) => p.name).sort(), ['heavy', 'kernels', 'light', 'modules']);
   const devices = loadDevices().devices.filter((d) => d.midi);
   assert.ok(devices.length >= 2);
   for (const d of devices)

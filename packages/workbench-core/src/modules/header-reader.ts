@@ -54,5 +54,6 @@ export interface HeaderReader {
 }
 
 /** The role words of the header (`DecodedHeader.role`). */
+export const ROLE_MODULE = 0;
 export const ROLE_SERVICE = 1;
 export const ROLE_PORT = 2;

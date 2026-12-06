@@ -12,6 +12,7 @@ import {
   readProvides,
   resolveServices,
   serviceFileOf,
+  tableProblem,
   type Need,
   type PortFile,
   type RuntimeIdentity,
@@ -101,6 +102,28 @@ test('readNeeds names the service needs and gives [] without a table', () => {
   assert.deepEqual(readNeeds(headers, build({ needs })), needs);
   assert.deepEqual(readNeeds(headers, build({ needs, noTable: true })), []);
   assert.deepEqual(readNeeds(headers, new Uint8Array(4)), []);
+});
+
+test('a module with no readable header table is refused, not installed with no needs', () => {
+  const old = build({ noTable: true });
+  assert.ok(tableProblem(headers, old));
+  assert.equal(tableProblem(headers, build({ needs: [need('fx')] })), null);
+  assert.equal(tableProblem(headers, new Uint8Array(4)), null);
+  assert.equal(tableProblem(headers, build({ role: 1, provides: [nameHash('fx'), v(0, 1)], noTable: true })), null);
+  const r = resolveServices(
+    [
+      { id: 'old', needs: [], tableProblem: tableProblem(headers, old) },
+      { id: 'new', needs: [] },
+    ],
+    [],
+    RT,
+    RUNTIME,
+  );
+  assert.deepEqual(
+    r.refused.map((x) => [x.module, x.kind]),
+    [['old', 'no-table']],
+  );
+  assert.deepEqual([...r.byModule.keys()], ['new']);
 });
 
 test('readNeeds lists a platform capability need as a firmware module, after the service needs', () => {

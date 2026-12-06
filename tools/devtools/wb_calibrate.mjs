@@ -13,6 +13,8 @@ import { parse as parseToml } from 'smol-toml';
 import { existsSync, globSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { MidiOut, RuntimeEvents, wallClock } from '../../packages/dk-session/src/index.ts';
+import { patchkit, patchkitBinary } from '../../packages/sharc-rig-kit/src/index.ts';
+import { createNodeHost } from '../../packages/workbench-core/src/node/node-host.ts';
 import { SPAN_PHASES } from '../../packages/dk-session/src/gen_proto.ts';
 import { encoder } from '../../packages/test-support/src/keys.ts';
 import {
@@ -138,20 +140,34 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
   const events = new RuntimeEvents(session, clock);
   await events.listen();
 
-  // modules: the files of the library, the install and selection of `wb transfer install`, the restart of the Transfer pane
+  // modules: the files of the library, the install and selection of `wb transfer install`, the restart of the Transfer pane. The library is packed for this run
+  // (patchkit pack of each module the run installs, the debug module among them): the app's `out/modules` is written only by the desktop app and may hold files of an older packer.
   const library = new Map();
+  let packed;
+  const packedIds = new Set();
   // the modules that stay loaded whatever the case selects (the debug module, the remote module: no rows and no types), found by their file in the library
   let keep = [];
   const bootTimeoutMs = emu ? 600_000 : undefined;
   const modules = {
     async install(ids) {
+      patchkitBinary(); // throws naming `nx run patchkit:cli` when the binary is not built
       const info = await session.info();
       keep = (await session.modules()).filter((m) => !isContentModule(m)).map((m) => m.name);
       // the header reader of libraryModule is the needs reader of patchkit.wasm, as in `wb transfer install`
       const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
-      for (const f of await host.library.scan(info.port)) {
+      const device = info.port.split('-')[0];
+      const dir = path.join(out, 'library');
+      // the repository's modules only (a firmware, platform or remote module has no source here), once per run
+      for (const id of new Set([...ids, ...keep])) {
+        if (packedIds.has(id) || globSync(`modules/*/${id}/module.toml`, { cwd: root }).length === 0) continue;
+        mkdirSync(path.join(dir, device), { recursive: true });
+        patchkit(['pack', id, '--device', device, '-o', path.join(dir, device, `${id.replace('/', '--')}.dkm`)]);
+        packedIds.add(id);
+      }
+      packed = createNodeHost({ root, libraryDir: dir });
+      for (const f of await packed.library.scan(info.port)) {
         if (!f.path.endsWith('.dkm')) continue;
-        const bytes = new Uint8Array(await host.library.read(info.port, f.path));
+        const bytes = new Uint8Array(await packed.library.read(info.port, f.path));
         const m = await libraryModule(needs, bytes);
         if (m && (ids.includes(m.id) || keep.includes(m.id)))
           library.set(m.id, { path: m.path, sha256: createHash('sha256').update(bytes).digest('hex') });
@@ -159,10 +175,10 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
       const missingIds = ids.filter((id) => !library.has(id));
       if (missingIds.length)
         throw new Error(
-          `not built for ${info.port}: ${missingIds.join(', ')} (mise run module:build, or wb transfer install)`,
+          `not packed for ${info.port}: ${missingIds.join(', ')} (the id is not a module of this repository; nx run patchkit:cli and mise run wasm:patchkit build the packer)`,
         );
       const status = await transferCommand({
-        host,
+        host: packed,
         session,
         sub: 'install',
         rest: ids,
