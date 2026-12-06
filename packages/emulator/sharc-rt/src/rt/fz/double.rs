@@ -8,6 +8,7 @@
 //! FZ would read as zero: these helpers look at the result and, only when it
 //! is small enough to matter, repeat the op with FZ clear.
 
+use super::super::{Int, scalbn};
 use super::{Suspend, active};
 
 const SIGN64: u64 = 1 << 63;
@@ -72,7 +73,7 @@ fn bits(x: f64) -> u64 {
 }
 
 #[inline(always)]
-fn is_zero(x: f64) -> bool {
+pub(crate) fn is_zero(x: f64) -> bool {
     bits(x) << 1 == 0
 }
 
@@ -104,6 +105,48 @@ pub fn dmul(a: f64, b: f64) -> f64 {
         return slow(a, b, r, |a, b| a * b);
     }
     r
+}
+
+/// 64-bit scalbn (x * 2^n rounded once) for genuine doubles, exact for a
+/// denormal operand or result with FPCR.FZ set. A result at or above 2^-511 in
+/// magnitude is exact natively: no step of `scalbn` is then denormal, because
+/// the steps that scale down by 2^-969 leave an intermediate above 2^-458. A
+/// zero result is exact only when the operand is zero (a denormal operand
+/// reads as zero and flushes the whole product).
+#[inline(always)]
+pub fn dscalb(x: f64, n: Int) -> f64 {
+    let r = scalbn(x, n);
+    if special(r) && !(is_zero(r) && is_zero(x)) {
+        return slow_scalb(x, n, r);
+    }
+    r
+}
+
+#[cold]
+#[inline(never)]
+fn slow_scalb(x: f64, n: Int, r: f64) -> f64 {
+    if active() {
+        let _g = Suspend::enter();
+        std::hint::black_box(scalbn(std::hint::black_box(x), n))
+    } else {
+        r
+    }
+}
+
+/// Order of two doubles that are not NaN: -1, 0 or 1. Read from the bits
+/// (sign-magnitude to an ordered integer), so a denormal compares as itself
+/// and not as the zero FZ reads it as; the two zeros are equal.
+#[inline(always)]
+pub fn dcmp(a: f64, b: f64) -> Int {
+    fn key(x: f64) -> u64 {
+        let b = bits(x);
+        if b & SIGN64 != 0 { !b } else { b | SIGN64 }
+    }
+    if is_zero(a) && is_zero(b) {
+        return 0;
+    }
+    let (ka, kb) = (key(a), key(b));
+    (ka > kb) as Int - (ka < kb) as Int
 }
 
 #[cfg(all(test, target_arch = "aarch64"))]

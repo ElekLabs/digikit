@@ -283,6 +283,14 @@ def _d_add(a: float, b: float) -> float:
     return a + b
 
 
+def _d_cmp(a: float, b: float) -> int:
+    """Order of two non-NaN doubles: -1, 0 or 1 (the runtime reads the bits, so
+    a denormal compares as itself under FZ)."""
+    if a == b:
+        return 0
+    return -1 if a < b else 1
+
+
 def _d_sub(a: float, b: float) -> float:
     return a - b
 
@@ -727,11 +735,12 @@ def _double_compare(
         return Unknown(label), None
     if _isnan(a) or _isnan(b):
         return Const(0), True
+    order = _d_cmp(a, b)
     return (
         Const(
-            (0x1 if a == b else 0)
-            | (0x4 if a < b else 0)
-            | (0x80000000 if a > b else 0)
+            (0x1 if order == 0 else 0)
+            | (0x4 if order < 0 else 0)
+            | (0x80000000 if order > 0 else 0)
         ),
         False,
     )

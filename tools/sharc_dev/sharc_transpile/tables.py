@@ -251,6 +251,7 @@ for _n in [
     "_float32_bits",
     "_double_pair_bits",
     "_d_add",
+    "_d_cmp",
     "_d_sub",
     "_d_mul",
     "_float32",

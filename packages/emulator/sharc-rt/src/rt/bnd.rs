@@ -650,12 +650,7 @@ pub fn _f64_from_words(_s: &St, hi: Int, lo: Int) -> f64 {
 
 #[inline(always)]
 pub fn _ldexp(_s: &St, value: f64, exponent: Int) -> f64 {
-    if fz::active() && exponent < -900 {
-        // A double denormal result must survive (FZ is on).
-        let _g = fz::Suspend::enter();
-        return scalbn(value, exponent);
-    }
-    scalbn(value, exponent)
+    fz::dscalb(value, exponent)
 }
 
 #[inline(always)]
@@ -690,7 +685,9 @@ const F32_FLUSH_BELOW: f64 = f32::MIN_POSITIVE as f64 - f64::from_bits((1023u64 
 #[inline(always)]
 pub fn _float32_result(s: &St, value: f64) -> (Int, bool, bool) {
     let m = value.abs();
-    if m > 0.0 && m < F32_FLUSH_BELOW {
+    // The zero test reads the bits: a denormal double is nonzero, but under
+    // FZ a float compare reads it as zero.
+    if m < F32_FLUSH_BELOW && !fz::is_zero(value) {
         let sign = if value.is_sign_negative() {
             0x8000_0000
         } else {
@@ -1024,6 +1021,11 @@ pub fn _float32_bits(_s: &St, value: f64) -> (Int, bool) {
 
 /// floats._d_add, _d_sub, _d_mul: the 64-bit ops, exact for denormal doubles
 /// under FZ (fz/double.rs). The 32-bit ops use the unchecked `fadd` and co.
+/// floats._d_cmp: the order of two doubles that are not NaN, from the bits.
+#[inline(always)]
+pub fn _d_cmp(_s: &St, a: f64, b: f64) -> Int {
+    fz::dcmp(a, b)
+}
 #[inline(always)]
 pub fn _d_add(_s: &St, a: f64, b: f64) -> f64 {
     fz::dadd(a, b)
