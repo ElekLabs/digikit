@@ -70,6 +70,7 @@ pub mod record_rules;
 pub mod records_cli;
 pub mod register;
 pub(crate) mod registration_floor;
+pub mod relocator;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod row_layout;
 pub mod sdkgen;
@@ -87,6 +88,7 @@ pub mod size_cli;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod svccheck;
 pub mod syspkg;
+pub mod tail_text;
 pub mod typed;
 pub mod uses;
 pub mod verify;

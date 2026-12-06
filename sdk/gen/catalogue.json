@@ -537,6 +537,14 @@
       "version": "0.8.3"
     },
     {
+      "hash": "0xf8f165ee",
+      "manifest": "services/sequencer/dks/module.toml",
+      "pools": [],
+      "records": [],
+      "service": "sequencer",
+      "version": "0.16.0"
+    },
+    {
       "hash": "0xcc015000",
       "manifest": "services/shortcuts/dks/module.toml",
       "pools": [

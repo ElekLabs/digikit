@@ -440,6 +440,8 @@ struct FormatLimits {
     provider_max: u32,
     boot_table_max: u32,
     install_sites: u32,
+    relay_entry_bytes: u32,
+    relay_sites: u32,
     install_patches: u32,
     service_patches_max: u32,
     slots_max: u32,
@@ -478,6 +480,8 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("PROVIDER_MAX", f.provider_max),
         ("BOOT_TABLE_MAX", f.boot_table_max),
         ("INSTALL_SITES", f.install_sites),
+        ("RELAY_ENTRY_BYTES", f.relay_entry_bytes),
+        ("RELAY_SITES", f.relay_sites),
         ("INSTALL_PATCHES", f.install_patches),
         ("SERVICE_PATCHES_MAX", f.service_patches_max),
         ("SLOTS_MAX", f.slots_max),
@@ -3109,7 +3113,13 @@ fn imports_h(sdk: &Sdk) -> Result<String> {
             c_decl(&sig.ret, &format!("dk_{n}({})", c_args(&sig)))
         );
     }
-    for svc in &sdk.handle.services {
+    // the services of `[handle] services` (the runtime's and the older ones), then the services of a manifest (`[[service]]`): a service file's imports are in the header too
+    let manifest = sdk
+        .service
+        .iter()
+        .map(|d| &d.name)
+        .filter(|n| !sdk.handle.services.contains(n));
+    for svc in sdk.handle.services.iter().chain(manifest) {
         let own: Vec<_> = imps
             .iter()
             .filter(|(im, sig)| {
@@ -3488,6 +3498,18 @@ const SERVICES_BEGIN: &str = "# BEGIN GENERATED SERVICES";
 /// The last line of the generated `[[service]]` rows of `sdk/sdk.toml`.
 const SERVICES_END: &str = "# END GENERATED SERVICES";
 
+/// The names of the `[[service]]` rows of `text`.
+fn hand_service_names(text: &str) -> Result<Vec<String>> {
+    let value: toml::Value = toml::from_str(text).map_err(|e| err!("{SOURCE}: {e}"))?;
+    Ok(value
+        .get("service")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|row| row.get("name")?.as_str().map(str::to_string))
+        .collect())
+}
+
 /// `text` with the lines between the two markers of the generated `[[service]]` rows replaced by one row for each service manifest, in callback order. A hand-written row
 /// outside the markers may name only a service that has no manifest (a test service of the SDK imports): a manifest and a row for one name are refused.
 fn with_generated_service_rows(
@@ -3507,12 +3529,12 @@ fn with_generated_service_rows(
             "{SOURCE}: `{SERVICES_END}` comes before `{SERVICES_BEGIN}`"
         ));
     }
-    let hand = parse(&format!("{}{}", &text[..begin], &text[end..]))?;
-    for d in &hand.service {
-        if let Some(f) = services.iter().find(|f| f.service == d.name) {
+    // Only the names of the hand rows are read, not the whole file: the text outside the markers may hold the imports of a service whose row is generated (a new service's first
+    // import), and those do not parse without it. The whole file is parsed in `render`, after the generated rows are in.
+    for name in hand_service_names(&format!("{}{}", &text[..begin], &text[end..]))? {
+        if let Some(f) = services.iter().find(|f| f.service == name) {
             return Err(err!(
-                "{SOURCE}: [[service]] {:?} is written by hand and has a manifest ({}): delete the row, `patchkit gen` writes it",
-                d.name,
+                "{SOURCE}: [[service]] {name:?} is written by hand and has a manifest ({}): delete the row, `patchkit gen` writes it",
                 f.path
             ));
         }

@@ -1353,6 +1353,8 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                             portfile::SiteKind::Patch => "patch",
                         },
                         "check": patchkit::error::hex(&f.check),
+                        "tail": f.tail.as_ref().map(patchkit::tail_text::steps_text),
+                        "resume": f.tail.as_ref().map(|t| t.resume()),
                     }),
                 );
             }

@@ -464,4 +464,9 @@ uint32_t dk_sdhc_large_ctl(dk_sdhc_large *sl, uint32_t key, uint32_t val);
 /* Bind a key combination: while `def->keys[0]` is held, pressing `def->keys[1]` calls `def->on(arg)` and the press is not passed to the stock views; releasing either key calls `def->off(arg)`. The keys are logical (`dk_key`, <dk/gen/keys.h>); a key the device lacks makes the shortcut inactive. `id` (unique in the module, at most 15 characters) and `label` (at most 23) are copied. Returns 0, or DK_E_FORMAT (a missing or repeated id or label, a key that is DK_KEY_NONE or the same twice, no `on`) or DK_E_DECL_FULL (more than 4 shortcuts in the module); the commit refuses the module for the first error. A second module that binds the same two keys is loaded with its shortcut disabled. See <dk/platform/shortcuts.h>. Context: init. Since runtime 0.10.5. */
 int32_t dk_shortcut_add(dk_module_ctx *ctx, const dk_shortcut_def *def);
 
+/* ---- service sequencer ---- */
+
+/* Prototype scaffolding of the site-relay proof, to be replaced: mute and solo are module policy, and the service will offer a trig callback chain instead; `since` is provisional until release. Mute (`muted` nonzero) or unmute (0) the audio trigs of `track` (0 to 15, the pattern's track index): the audio-track trig builder returns no event for a muted track from the next step on, so the track plays none of its trigs. The mute belongs to the calling module: the sequencer service lifts it when the module unloads, and a track plays while no module holds it muted. Returns 0, DK_E_RANGE (`track` is 16 or more) or DK_E_CONTEXT (not called from the module's own `init` with its `ctx`). Context: init. Since runtime 0.16.0. */
+int32_t dk_sequencer_track_mute(dk_module_ctx *ctx, uint32_t track, uint32_t muted);
+
 #endif /* DK_GEN_IMPORTS_H */

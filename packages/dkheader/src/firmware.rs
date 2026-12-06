@@ -1,13 +1,15 @@
-//! The firmware items of a port or bound file: `BIND` (the sites a service is bound to), `FW` (the stock image identity), `FWNAMES` and `SITES`.
+//! The firmware items of a port or bound file: `BIND` (the sites a service is bound to), `FW` (the stock image identity), `FWNAMES`, `SITES` and `TAILS`.
 
-use crate::{package_header::u32_at, table::tag, HeaderError, PackageHeader};
+use crate::{
+    package_header::u32_at, table::tag, HeaderError, PackageHeader, TailRecipe, TAIL_BYTES,
+};
 
 /// Bytes of one `FWNAMES` item and of one `SITES` item.
 pub const NAME_BYTES: usize = 12;
 pub const SITE_BYTES: usize = 20;
 /// Bit 0 of the flags of a `FWNAMES` or `SITES` item: the name or hook is absent on this firmware.
 pub const FLAG_ABSENT: u8 = 1;
-/// Bits 1 and 2 of the flags of a `SITES` item: the context the firmware code at the site runs in ([`site_context`]). The installer waits for the tasks to be parked before it
+/// Bits 1 and 2 of the flags of a `SITES` item (bit 3 is [`FLAG_RELAY`], bits 4 to 7 are reserved): the context the firmware code at the site runs in ([`site_context`]). The installer waits for the tasks to be parked before it
 /// writes or restores a [`CTX_TASK`] site at run time. A hook with no declared context packs as 0, which is [`CTX_TASK`]: the safe default.
 pub const FLAG_CTX_SHIFT: u8 = 1;
 pub const FLAG_CTX_MASK: u8 = 0b11 << FLAG_CTX_SHIFT;
@@ -22,6 +24,8 @@ pub const CTX_ABOVE_UI: u8 = 2;
 /// The code at the site is entered from an interrupt handler (the LFO tick, vector 191). The installer treats it like [`CTX_ABOVE_UI`]; a live reload of a service that has such a
 /// hook is refused (`E_BOOT_ONLY`), since no task can be parked out of an interrupt entry.
 pub const CTX_IRQ: u8 = 3;
+/// Bit 3 of the flags of a `SITES` item: the site is installed through the core site relay (a resident stub) instead of a jump into the service. Older readers ignore the bit.
+pub const FLAG_RELAY: u8 = 1 << 3;
 
 /// The context of a `SITES` item (its flags bits 1 and 2): [`CTX_TASK`], [`CTX_UI`], [`CTX_ABOVE_UI`] or [`CTX_IRQ`]. A runtime older than `CTX_IRQ` reads 3 as task, the safe side.
 pub fn site_context(flags: u8) -> u8 {
@@ -91,6 +95,13 @@ pub struct SiteRec {
     pub kind: u8,
     pub flags: u8,
     pub check: [u8; 8],
+}
+
+/// One `TAILS` item: the recipe of a relay site's tail, by the hash of the hook.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TailRec {
+    pub hash: u32,
+    pub recipe: TailRecipe,
 }
 
 /// Whether the `count` `BIND` items of the entry `body` (each the head and the stock bytes padded to 4) fill it exactly and none has more stock bytes than the format allows.
@@ -203,6 +214,36 @@ impl<'a> PackageHeader<'a> {
     pub fn find_site(&self, hash: u32) -> Option<SiteRec> {
         let mut i = 0;
         while let Some(x) = self.site(i) {
+            if x.hash == hash {
+                return Some(x);
+            }
+            i += 1;
+        }
+        None
+    }
+
+    /// How many `TAILS` items the table has.
+    pub fn tail_count(&self) -> usize {
+        self.count(tag::TAILS)
+    }
+
+    /// `TAILS` item `i`; `None` outside the entry or for a malformed recipe.
+    pub fn tail(&self, i: usize) -> Option<TailRec> {
+        let (n, b) = self.entry(tag::TAILS)?;
+        if i >= n {
+            return None;
+        }
+        let c = b.get(TAIL_BYTES * i..TAIL_BYTES * (i + 1))?;
+        Some(TailRec {
+            hash: u32::from_be_bytes([c[0], c[1], c[2], c[3]]),
+            recipe: TailRecipe::read(&c[4..])?,
+        })
+    }
+
+    /// The `TAILS` item of the hook `hash`.
+    pub fn find_tail(&self, hash: u32) -> Option<TailRec> {
+        let mut i = 0;
+        while let Some(x) = self.tail(i) {
             if x.hash == hash {
                 return Some(x);
             }

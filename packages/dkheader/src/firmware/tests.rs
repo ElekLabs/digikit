@@ -118,6 +118,35 @@ fn the_port_entries_are_read_back() {
 }
 
 #[test]
+fn the_relay_flag_is_bit_3_clear_of_absent_and_context_and_round_trips() {
+    assert_eq!(FLAG_RELAY, 0b1000);
+    assert_eq!(FLAG_RELAY & (FLAG_ABSENT | FLAG_CTX_MASK | 0xf0), 0);
+    // the context reads the same with the relay bit set
+    assert_eq!(
+        site_context(FLAG_RELAY | CTX_IRQ << FLAG_CTX_SHIFT),
+        CTX_IRQ
+    );
+    let sites = [SiteRec {
+        hash: 1,
+        addr: 0x2000,
+        len: 8,
+        kind: SITE_TAIL,
+        flags: FLAG_RELAY | CTX_IRQ << FLAG_CTX_SHIFT,
+        check: [0; 8],
+    }];
+    let t = Table {
+        sites: &sites,
+        fw: &[[9; 8]],
+        provides: &[Pair { a: 1, b: 2 }],
+        ..Table::default()
+    };
+    let mut b = vec![0u8; table_size(&t)];
+    write_table(&t, &mut b).unwrap();
+    let k = PackageHeader::parse(&b).unwrap();
+    assert_eq!(k.find_site(1), Some(sites[0]));
+}
+
+#[test]
 fn the_site_context_sits_in_flag_bits_1_and_2_and_zero_means_task() {
     // no context in the flags, an absent site and an unassigned value all read as task (the safe default)
     assert_eq!(site_context(0), CTX_TASK);
@@ -182,4 +211,42 @@ fn a_bind_entry_with_leftover_or_missing_bytes_is_refused_at_parse() {
         PackageHeader::parse(&raw(VERSION, &[(tag::BIND, 1, &big)])).unwrap_err(),
         HeaderError::Count
     );
+}
+
+#[test]
+fn a_tail_item_round_trips_and_a_recipe_the_entry_cannot_hold_is_not_written() {
+    let seq = TailRecipe::new(
+        &[TailStep::JsrAbs(0x400d_6982), TailStep::JmpAbs(0x400d_821e)],
+        6,
+    )
+    .unwrap();
+    let plain = TailRecipe::new(&[TailStep::Copy { offset: 0, len: 8 }], 0).unwrap();
+    let tails = [
+        TailRec {
+            hash: 3,
+            recipe: seq,
+        },
+        TailRec {
+            hash: 9,
+            recipe: plain,
+        },
+    ];
+    let t = Table {
+        tails: &tails,
+        fw: &[[9; 8]],
+        provides: &[Pair { a: 1, b: 2 }],
+        ..Table::default()
+    };
+    let mut b = vec![0u8; table_size(&t)];
+    write_table(&t, &mut b).unwrap();
+    let k = PackageHeader::parse(&b).unwrap();
+    assert_eq!(k.tail_count(), 2);
+    assert_eq!(k.find_tail(3), Some(tails[0]));
+    assert_eq!(k.find_tail(9), Some(tails[1]));
+    assert_eq!(k.find_tail(4), None);
+    // a recipe item with an unknown step kind is a malformed file
+    let at = b.windows(4).position(|w| w == 3u32.to_be_bytes()).unwrap();
+    let mut bad = b.clone();
+    bad[at + 8] = 9;
+    assert!(PackageHeader::parse(&bad).is_err());
 }

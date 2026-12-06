@@ -1531,6 +1531,16 @@ sig = "i32 (dk_module_ctx *ctx, const dk_shortcut_def *def)"
 doc = "Bind a key combination: while `def->keys[0]` is held, pressing `def->keys[1]` calls `def->on(arg)` and the press is not passed to the stock views; releasing either key calls `def->off(arg)`. The keys are logical (`dk_key`, <dk/gen/keys.h>); a key the device lacks makes the shortcut inactive. `id` (unique in the module, at most 15 characters) and `label` (at most 23) are copied. Returns 0, or DK_E_FORMAT (a missing or repeated id or label, a key that is DK_KEY_NONE or the same twice, no `on`) or DK_E_DECL_FULL (more than 4 shortcuts in the module); the commit refuses the module for the first error. A second module that binds the same two keys is loaded with its shortcut disabled. See <dk/platform/shortcuts.h>."
 
 [[import]]
+name = "dk_sequencer_track_mute"
+service = "sequencer"
+provided = true
+wrapper = "builder"
+since = "0.16.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, u32 track, u32 muted)"
+doc = "Prototype scaffolding of the site-relay proof, to be replaced: mute and solo are module policy, and the service will offer a trig callback chain instead; `since` is provisional until release. Mute (`muted` nonzero) or unmute (0) the audio trigs of `track` (0 to 15, the pattern's track index): the audio-track trig builder returns no event for a muted track from the next step on, so the track plays none of its trigs. The mute belongs to the calling module: the sequencer service lifts it when the module unloads, and a track plays while no module holds it muted. Returns 0, DK_E_RANGE (`track` is 16 or more) or DK_E_CONTEXT (not called from the module's own `init` with its `ctx`)."
+
+[[import]]
 name = "dk_selected_track"
 service = "runtime"
 since = "0.10.5"
@@ -2347,6 +2357,9 @@ name = "shortcuts"
 name = "project"
 
 [[service]]
+name = "sequencer"
+
+[[service]]
 name = "local-count"
 test = true
 
@@ -2419,6 +2432,8 @@ table_version = 4   # the one header table version: the only one a writer writes
 provider_max = 12   # provider slots of the boot plan (the services that provide; separate from the module records, REC_CEIL)
 boot_table_max = 896  # most bytes of an ordinary header table the boot planner captures for each package (the port file is trimmed before capture); a budget value: it costs `selection + provider_max` copies of itself in the runtime package's bss
 install_sites = 48  # hook sites installed at once over all providers (the installer's table: machines 21 + fx 9 and room)
+relay_entry_bytes = 128  # bytes of one relay pool entry (the thunk of 32 bytes, the descriptor of 16 at +32, the tail of up to 70 bytes at +48; docs/plans/site-relay.md section 3.5)
+relay_sites = 16    # relay pool entries (`relay_entry_bytes` each, one per relay hook site, over all providers; docs/plans/site-relay.md; the runtime claims the pool from the firmware heap at boot)
 install_patches = 16  # patch sites (plain bytes of 1, 2 or 4) installed at once over all providers (the installer's patch log)
 service_patches_max = 8  # `[[patch]]` entries of one service file (patchkit refuses more; the loader keeps their values from `init` to the install)
 slots_max = 16      # `[[slot]]` entries of one module (patchkit refuses more)

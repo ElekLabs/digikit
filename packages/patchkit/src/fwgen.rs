@@ -97,6 +97,12 @@ struct Hook {
     /// The runtime copies that code from flash after the hash check (the port file) and resolves the `dk_tail_<hash>` references of the service to it.
     #[serde(default)]
     tail: bool,
+    /// Install through the core site relay: the loader patches the site once per session to a resident stub, which calls the bound service entry as `extern "C" fn(frame, arg) -> action`; tails come from the port file like `tail = true`.
+    #[serde(default)]
+    relay: bool,
+    /// A relay hook whose site starts with a call (`jsr` or `bsr`) that a `Consumed` action replaces: the service's result stands for the call's result and the displaced call does not run.
+    #[serde(default)]
+    consumes: bool,
     /// A raw hook whose service calls the stock path (`dk_stock_<hash>`, `jsr`) and takes no `tail`: `stock = true`. The port file marks the site as kind `stock`
     /// (the displaced instructions are copied from flash after the hash check). `patchkit port build` lists it in the port file.
     #[serde(default)]
@@ -260,7 +266,7 @@ pub fn hook_has_handler(decls: &[&str], device_short: &str, hook: &str) -> Resul
 
 /// Does the raw hook `hook` declare the exit `tail = true` (run the displaced instructions of the site, then continue at site + len)?
 pub fn hook_has_tail(decls: &[&str], device_short: &str, hook: &str) -> Result<bool> {
-    declared_hook(decls, device_short, hook, |h| h.tail)
+    declared_hook(decls, device_short, hook, |h| h.tail || h.relay)
 }
 
 /// Does the raw hook `hook` declare `stock = true` (a service calls the displaced stock instructions as a routine)?
@@ -281,7 +287,12 @@ pub struct NameDecl {
 pub struct HookDecl {
     pub name: String,
     pub devices: Vec<String>,
+    /// `tail = true` or `relay = true` (a relay hook takes the tail of the port file like a tail hook).
     pub tail: bool,
+    /// `relay = true`: the site is installed through the core site relay.
+    pub relay: bool,
+    /// `consumes = true` (relay hooks only): the first displaced instruction is a call that the `Consumed` action skips.
+    pub consumes: bool,
     pub stock: bool,
     /// A patch site of this many bytes (1, 2 or 4), not a hook.
     pub patch: Option<u32>,
@@ -354,7 +365,9 @@ pub fn service_decls_with(
                 hooks.push(HookDecl {
                     name: h.name.clone(),
                     devices: h.devices.clone(),
-                    tail: h.tail,
+                    tail: h.tail || h.relay,
+                    relay: h.relay,
+                    consumes: h.consumes,
                     stock: h.stock,
                     patch: h.patch,
                     handler: h.handler.is_some(),
@@ -1250,6 +1263,33 @@ fn check_hook(
             }
         }
     }
+    if h.relay
+        && (h.handler.is_some()
+            || !cf
+            || h.mode != "replace"
+            || h.stock
+            || h.patch.is_some()
+            || !h.exits.is_empty())
+    {
+        return Err(err!(
+            "{name}: `relay = true` is only for a cf hook with mode \"replace\", no handler, `stock`, `patch` or `exits` (a raw hook)"
+        ));
+    }
+    if h.consumes && !h.relay {
+        return Err(err!(
+            "{name}: `consumes = true` is only for a relay hook (`relay = true`)"
+        ));
+    }
+    if h.relay && h.context.is_none() {
+        return Err(err!(
+            "{name}: `relay = true` needs an explicit `context` (the row readers depend on it)"
+        ));
+    }
+    if h.relay && h.context.as_deref() != Some("interrupt") {
+        return Err(err!(
+            "{name}: `relay = true` takes only `context = \"interrupt\"` while the relay is interrupt-only: a task or UI context needs the park gate, which relay sites skip (the loader refuses it too)"
+        ));
+    }
     if h.tail && (h.handler.is_some() || !cf || h.mode != "replace") {
         return Err(err!(
             "{name}: `tail = true` is only for a cf hook with mode \"replace\" and no handler (a raw hook)"
@@ -1937,6 +1977,68 @@ doc = "A probe."
             bad.to_string()
                 .contains("not ui, above_ui, interrupt or task"),
             "{bad}"
+        );
+    }
+
+    fn relay_text(extra: &str) -> String {
+        hook_text(&format!("relay = true\n{extra}"))
+    }
+
+    #[test]
+    fn a_relay_hook_is_read_and_takes_the_tail() {
+        let h = &service_decls(&[relay_text("context = \"interrupt\"").as_str()])
+            .unwrap()
+            .1[0];
+        assert!(h.relay && h.tail && !h.stock);
+        assert!(!service_decls(&[hook_text("").as_str()]).unwrap().1[0].relay);
+    }
+
+    #[test]
+    fn consumes_is_read_on_a_relay_hook_and_refused_on_any_other() {
+        let ctx = "context = \"interrupt\"\n";
+        let h = &service_decls(&[relay_text(&format!("{ctx}consumes = true")).as_str()])
+            .unwrap()
+            .1[0];
+        assert!(h.relay && h.consumes);
+        assert!(!service_decls(&[relay_text(ctx).as_str()]).unwrap().1[0].consumes);
+        let site = "[[site]]\nname = \"cf.view.site.probe\"\ncpu = \"cf\"\nrule = { kind = \"cf_func\", hash = \"00\", offset = 0, len = 8 }\ndoc = \"A probe.\"\n";
+        let text = format!("{site}{}", hook_text("consumes = true\n"));
+        let e = render(&[("ports/fw/view.toml", &text)])
+            .unwrap_err()
+            .to_string();
+        assert!(
+            e.contains("`consumes = true` is only for a relay hook"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn a_relay_hook_needs_a_context_and_refuses_stock_patch_exits_and_a_handler() {
+        let refused = |extra: &str| {
+            let site = "[[site]]\nname = \"cf.view.site.probe\"\ncpu = \"cf\"\nrule = { kind = \"cf_func\", hash = \"00\", offset = 0, len = 8 }\ndoc = \"A probe.\"\n";
+            let text = format!("{site}{}", relay_text(extra));
+            render(&[("ports/fw/view.toml", &text)])
+                .unwrap_err()
+                .to_string()
+        };
+        let ctx = "context = \"interrupt\"\n";
+        assert!(refused("").contains("explicit `context`"));
+        for c in ["task", "ui", "above_ui"] {
+            assert!(
+                refused(&format!("context = \"{c}\"\n")).contains("only `context = \"interrupt\"`"),
+                "{c}"
+            );
+        }
+        assert!(refused(&format!("{ctx}stock = true")).contains("`relay = true`"));
+        assert!(refused(&format!("{ctx}patch = 4")).contains("`relay = true`"));
+        assert!(
+            refused(&format!("{ctx}exits = [\"cf.view.site.probe\"]")).contains("`relay = true`")
+        );
+        assert!(
+            refused(&format!(
+                "{ctx}handler = {{ sig = \"void (void)\", args = [] }}"
+            ))
+            .contains("`relay = true`")
         );
     }
 

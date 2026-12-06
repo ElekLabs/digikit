@@ -40,6 +40,12 @@ A raw hook (mode `replace`, no `handler`) may name the places a service leaves i
 (anchor names with an optional offset, evaluated on the port of the bound firmware; the first is exit 1). A service reaches them with the imports
 `dk_tail_<hook>` and `dk_exit_<hook>_<n>` (n = 0 is the end of the site); see "Firmware references" in docs/PATCHING.md.
 
+A raw hook may set `relay = true` (mode `replace`, cpu cf, `context = "interrupt"`, the only context the relay accepts for now): the loader installs the site once per session through the resident core stub, which calls the service entry
+bound to the hook as `extern "C" fn(frame, arg) -> action`. It implies the tail (the port file lists the site as kind `tail`, like `tail = true`) and refuses `stock`, `patch`, `exits` and `handler`.
+The port file stores it as site flag bit 3. The tail is not stored as bytes, and the port holds no firmware bytes: patchkit decides a recipe of offsets and addresses when `port_resolve` runs (`jsr (d16,pc)` and `bsr` become `jsr <address>`, `bra` becomes `jmp <address>`, instructions with no PC dependence are `copy <offset> <len>`; any other PC-dependent instruction is refused), the committed port carries it as `tail = ["jsr 0x...", "jmp 0x..."]` and `resume`, the port file carries it in its `TAILS` entry, and the runtime builds the tail (at most 80 bytes) into the pool entry from the live firmware at claim.
+
+`consumes = true` (relay hooks only) declares that the first displaced instruction is a call that the `Consumed` action replaces: patchkit refuses the hook when the first instruction is not a `jsr` or `bsr`, and records the offset right after the call in the built tail as the resume offset. A service that answers `Consumed(d0)` skips the call and the firmware continues there with `d0`; a hook that does not consume resumes at the start of its tail, so `Consumed` acts as `Continue` there. The callback contract is in [docs/plans/site-relay.md](../../docs/plans/site-relay.md).
+
 A raw hook (mode `replace`, no handler, no `tail`, `stock` or `exits`) may instead be a patch site: `patch = 2` (1, 2 or 4) with the `site` and `offset` of plain bytes, for example the operand
 of an instruction or a table word. The port file lists it as kind `patch` with that length and the check value of the stock bytes; no jump is written there. A service takes it with
 `[[patch]]` and gives the bytes in `init` (see "Patches" in [docs/PATCHING.md](../../docs/PATCHING.md)). The anchor of the `site` must cover the bytes (`offset + patch` within its `len`).

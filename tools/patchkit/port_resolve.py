@@ -986,6 +986,10 @@ def render(
                 f'kind = "{h["kind"]}"',
                 f'check = "{h["check"]}"',
             ]
+            if h.get("tail"):
+                # a relay hook: the recipe the runtime builds its pool-entry tail from (`Relocator`): offsets and addresses, no firmware bytes
+                steps = ", ".join(f'"{x}"' for x in h["tail"])
+                o += [f"tail = [{steps}]", f"resume = {h['resume']}"]
     return "\n".join(o) + "\n"
 
 
@@ -1000,7 +1004,7 @@ def patchkit_bin(root: Path) -> Path:
 
 
 def site_facts(syx: Path, root: Path, port_text: str) -> dict[str, dict]:
-    """hook name -> {len, kind, check} for the hooks of the port text that a service uses (ports/fw `users`), read from the image by
+    """hook name -> {len, kind, check, tail, resume} (tail and resume only of a relay hook) for the hooks of the port text that a service uses (ports/fw `users`), read from the image by
     `patchkit port facts` (its ColdFire decoder gives the whole instructions the 6-byte jump covers)."""
     r = subprocess.run(
         [

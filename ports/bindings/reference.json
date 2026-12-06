@@ -18154,6 +18154,35 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400d8200"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The call of the audio-track trig builder in the vector 121 handler, once per audio track (finding 189 §3). Relay site that consumes the call: a service may answer `Consumed(d0)` to skip the builder, and d0 = 0 drops the trig (the stock code treats a builder result of 0 that way). At the site the handler has pushed the builder's seven arguments and no return address is on the stack (`SiteFrame::stack_word`). Only the interrupt reaches this call; the other callers of the builder are not relayed.",
+      "file": "devices/fw/sequencer.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.sequencer.hook.isr_build_trig_call",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.sequencer.site.isr_build_trig_call",
+      "subsystem": "sequencer",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x4012c4b2",
@@ -29738,6 +29767,13 @@
       "file": "devices/fw/samples.toml",
       "meaning": "the stock sample pool: loader, worker queue, slot tables and records",
       "name": "samples"
+    },
+    {
+      "count": 1,
+      "cpu": "cf",
+      "file": "devices/fw/sequencer.toml",
+      "meaning": "the step sequencer: trig builders, event allocation and scheduling, transport, pattern activation, the per-tick handler",
+      "name": "sequencer"
     },
     {
       "count": 55,
