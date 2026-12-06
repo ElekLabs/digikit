@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from support.gen_env import clear_forced_gen_dirs
 from support.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
@@ -28,8 +29,7 @@ def fresh_gen(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_forced_gen(monkeypatch):
     """A gen dir forced by the caller's environment (the merge gate sets them) never reaches these tests."""
-    for name in ("SHARC_GEN_DIR", "SHARC_GEN_DIR_DN2", "SHARC_GEN_DIR_DT2"):
-        monkeypatch.delenv(name, raising=False)
+    clear_forced_gen_dirs(monkeypatch)
 
 
 @pytest.fixture(autouse=True)
