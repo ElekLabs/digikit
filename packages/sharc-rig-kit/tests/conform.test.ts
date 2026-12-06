@@ -4,10 +4,11 @@ import { descriptionProblems, runFxCase, runMachineCase, runPoly } from '../src/
 import { STOCK_BP, nw } from '../src/context.ts';
 import { f2w } from '../src/context.ts';
 import type { CallSpec, Op } from '../src/rig.ts';
-import { fakeRig, fxBuilt, built, spec } from './fakes.ts';
+import { BLOCK_HOOK_PC, fakeRig, fxBuilt, built, spec } from './fakes.ts';
 
 const bud = { voiceBlock: 1000, noteOnBlock: 5000, headroom: 5000 };
-const calls = (batches: Op[][]) => batches.flat().filter((o): o is { call: CallSpec } => 'call' in o);
+const calls = (batches: Op[][]) =>
+  batches.flat().filter((o): o is { call: CallSpec } => 'call' in o && o.call.pc !== BLOCK_HOOK_PC);
 const reads = (n: number, word: number) => Array<number>(n).fill(word);
 const ok = (instructions: number) => ({ instructions, reads: [reads(32, f2w(0.5)), reads(32, 0), [0]] });
 const oneCase = (over: Partial<Case>): Case => ({
