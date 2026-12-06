@@ -15,7 +15,8 @@ import { machineHash } from '@digi/regression/runtime/project-kit.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { measure, parseFloatWav } from '../../../../packages/sharc-rig-kit/src/pcmpin.ts';
+import { parseFloatWav } from '@digi/signal';
+import { measure } from '../../../../packages/sharc-rig-kit/src/pcmpin.ts';
 
 // The voice path of the one fixture machine `test/sine`, end to end on every device: the same three facts on the SHARC devices (the SHARC voice) and on the
 // peer-CPU device (the peer voice, mono). The machine is installed on a running card and chosen on track 1: on the SHARC devices with the machine key (FUNC+SRC, by the device's key table),

@@ -13,7 +13,8 @@ import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
-import { expectedWindow, setSmp, trackApi as sharedTrackApi } from './shot-support.ts';
+import { peakBetween, peakTone } from '@digi/signal';
+import { expectedWindow, onset, setSmp, tone, trackApi as sharedTrackApi } from './shot-support.ts';
 import { emulatedClockMs, expectPollEmulated, pollEmulated } from '@digi/regression/runtime/waits.ts';
 
 // End to end, DT2 1.17: the device-neutral runtime (API 1.5 sample pool), core/sample-pool (the borrowed stock pool), machine contract 1.2
@@ -76,43 +77,6 @@ function readCapture(file: string): Capture {
     r[i] = wav.readFloatLE(44 + i * 8 + 4);
   }
   return { l, r };
-}
-
-const peak = (x: Float32Array, from: number, to: number) => {
-  let p = 0;
-  for (let i = Math.max(0, from); i < Math.min(x.length, to); i++) p = Math.max(p, Math.abs(x[i]!));
-  return p;
-};
-
-/** First frame at or after the key press where either channel exceeds the threshold, or -1. */
-function onset(c: Capture, threshold = 0.01): number {
-  for (let i = c.pressedAt ?? 0; i < c.l.length; i++)
-    if (Math.abs(c.l[i]!) > threshold || Math.abs(c.r[i]!) > threshold) return i;
-  return -1;
-}
-
-/** Amplitude of the sine of `hz` in x over frames [from, to) (Goertzel). A source sine of 14000/32768 reaches about 0.031 after the stock gain (0.4045 applied by SHOT). */
-function tone(x: Float32Array, hz: number, from: number, to: number): number {
-  const w = (2 * Math.PI * hz) / RATE;
-  let re = 0;
-  let im = 0;
-  const end = Math.min(to, x.length);
-  for (let i = Math.max(0, from); i < end; i++) {
-    re += x[i]! * Math.cos(w * i);
-    im -= x[i]! * Math.sin(w * i);
-  }
-  return (2 * Math.hypot(re, im)) / Math.max(1, end - from);
-}
-
-/** The strongest sine within `spread` (a fraction) of `hz` over frames [from, to), searched in 0.25 Hz steps: the 0.9 s window resolves about
- * 1 Hz, so a pitch that is off by a few cents would miss a fixed-frequency measurement. */
-function peakTone(x: Float32Array, hz: number, from: number, to: number, spread = 0.03): { hz: number; amp: number } {
-  let best = { hz, amp: 0 };
-  for (let f = hz * (1 - spread); f <= hz * (1 + spread); f += 0.25) {
-    const amp = tone(x, f, from, to);
-    if (amp > best.amp) best = { hz: f, amp };
-  }
-  return best;
 }
 
 const AUDIBLE = 0.006; // 0.015 x 0.4045, the stock gain SHOT now applies
@@ -264,7 +228,7 @@ async function captureNote(
   }
   const capture = readCapture(file);
   const from = pressedAt - RATE / 5;
-  const before = Math.max(peak(capture.l, from, pressedAt - 480), peak(capture.r, from, pressedAt - 480));
+  const before = Math.max(peakBetween(capture.l, from, pressedAt - 480), peakBetween(capture.r, from, pressedAt - 480));
   expect(before, `silent before the press at frame ${pressedAt}`).toBeLessThan(0.002);
   return { ...capture, pressedAt };
 }
@@ -372,8 +336,8 @@ runtimeTests(
       expectTones('before the select', reselect, onsetR + 4800, selectAt - 2400, [440, 660], [330, 495]);
       const tailFrom = readyAtB + RATE / 4;
       const tailPeak = Math.max(
-        peak(reselect.l, tailFrom, reselect.l.length),
-        peak(reselect.r, tailFrom, reselect.r.length),
+        peakBetween(reselect.l, tailFrom, reselect.l.length),
+        peakBetween(reselect.r, tailFrom, reselect.r.length),
       );
       log.reselectTail = { tailFrom, tailPeak };
       expect(reselect.l.length - tailFrom, 'the capture covers the tail').toBeGreaterThan(RATE);
@@ -455,13 +419,13 @@ runtimeTests(
       // after the first poll that saw CLOSED. The held key does not retrigger the track after the reload, so the capture stays silent to its end.
       const closedAt = timeline.find((s) => s.closed === 1);
       expect(closedAt, `the control word was set to CLOSED: ${JSON.stringify(timeline)}`).toBeDefined();
-      log.resetAudio = { resetFrame: resetAt, silenceFrom: (() => { for (let i = resetAt; i < noteReset.l.length; i++) if (peak(noteReset.l, i, i + 480) < 0.002 && peak(noteReset.r, i, i + 480) < 0.002) return i - resetAt; return -1; })() };
+      log.resetAudio = { resetFrame: resetAt, silenceFrom: (() => { for (let i = resetAt; i < noteReset.l.length; i++) if (peakBetween(noteReset.l, i, i + 480) < 0.002 && peakBetween(noteReset.r, i, i + 480) < 0.002) return i - resetAt; return -1; })() };
       const silenceFrom = (log.resetAudio as { silenceFrom: number }).silenceFrom;
       expect(silenceFrom, 'the note of the old token stopped').toBeGreaterThanOrEqual(0);
       expect(silenceFrom, `the sound ends with the close: ${JSON.stringify(log.resetAudio)}`).toBeLessThanOrEqual(closedAt!.frame + 2400);
       const endPeak = Math.max(
-        peak(noteReset.l, noteReset.l.length - RATE / 2, noteReset.l.length),
-        peak(noteReset.r, noteReset.r.length - RATE / 2, noteReset.r.length),
+        peakBetween(noteReset.l, noteReset.l.length - RATE / 2, noteReset.l.length),
+        peakBetween(noteReset.r, noteReset.r.length - RATE / 2, noteReset.r.length),
       );
       log.resetTail = { endPeak };
       expect(endPeak, 'the note of the old token stopped').toBeLessThan(0.002);

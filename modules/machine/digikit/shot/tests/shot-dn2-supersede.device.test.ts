@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { expect } from 'vitest';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { AUDIBLE, RATE, allFinite, captureNote, expectSplitPair, onset, peak, setSmp, tone, until } from './shot-support.ts';
+import { AUDIBLE, RATE, allFinite, captureNote, expectSplitPair, onset, setSmp, tone, until } from './shot-support.ts';
+import { peakBetween } from '@digi/signal';
 import { dn2Tests, planePages, type Dn2 } from './shot-dn2-support.ts';
 
 // DN2 OS 1.12, load control while a sample plays: a load that is superseded by another, and the SMP value that picks the pool entry of a note.
@@ -50,7 +51,7 @@ dn2Tests('DN2 supersede and SMP entry choice', 'shot-dn2-supersede', ['t', 'l', 
     // the tone stays finite and non-silent in 100 ms windows over the whole load window
     const quiet: number[] = [];
     for (let from = marks.press! + 0.4 * RATE; from + 4800 <= end; from += 4800)
-      if (Math.max(peak(cap.l, from, from + 4800), peak(cap.r, from, from + 4800)) < 0.01) quiet.push(from);
+      if (Math.max(peakBetween(cap.l, from, from + 4800), peakBetween(cap.r, from, from + 4800)) < 0.01) quiet.push(from);
     log.supersedeQuietWindows = quiet;
     expect(allFinite(cap.l) && allFinite(cap.r), 'finite output').toBe(true);
     expect(quiet, 'the tone never goes silent during the supersede').toEqual([]);

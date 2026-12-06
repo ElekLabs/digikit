@@ -8,6 +8,7 @@ import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { captureNote } from '@digi/regression/runtime/note-capture.ts';
 import { frames, runFrames } from '@digi/regression/runtime/dsp-state.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
+import { peakWithin } from '@digi/signal';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -112,14 +113,6 @@ const CAPTURE_BLOCKS = 8000;
 /** Blocks after the swap that the level of the new note is read over. */
 const POST_BLOCKS = 300;
 
-/** The largest magnitude of `xs[from..to)`. A window outside the recording is an error, not silence: an empty window reads 0 and would pass for a quiet one. */
-const peakOf = (xs: Float32Array, from: number, to: number): number => {
-  if (from < 0 || to > xs.length || to <= from) throw new Error(`window ${from}..${to} is outside the PCM of ${xs.length} samples`);
-  let p = 0;
-  for (let i = from; i < to; i++) p = Math.max(p, Math.abs(xs[i]!));
-  return p;
-};
-
 async function expectReloadLive(rt: TestRuntime): Promise<void> {
   setPaths(rt);
   const artifacts = liveArtifacts(rt.session, 'reload-live');
@@ -148,7 +141,7 @@ async function expectReloadLive(rt: TestRuntime): Promise<void> {
     const step = Math.floor((b - a) / WINDOWS);
     if (step < 1) throw new Error(`the span ${a}..${b} is too short for ${WINDOWS} windows`);
     const peaks: number[] = [];
-    for (let f = a; f + step <= b; f += step) peaks.push(peakOf(pcm, Math.floor(f * perBlock), Math.ceil((f + step) * perBlock)));
+    for (let f = a; f + step <= b; f += step) peaks.push(peakWithin(pcm, Math.floor(f * perBlock), Math.ceil((f + step) * perBlock)));
     return peaks;
   };
   const before0 = await frames(rt.session);
@@ -179,7 +172,7 @@ async function expectReloadLive(rt: TestRuntime): Promise<void> {
   expect(perBlock, `(b) samples per block of the recording (${pcm.length} samples for ${length} blocks)`).toBeGreaterThan(32);
   expect(mark.start, '(b) the reload started after the note began').toBeGreaterThan(100);
   expect(mark.end + 100 + POST_BLOCKS, `(b) the recording (${length} blocks) must hold the whole swap (${mark.start}..${mark.end}) and ${POST_BLOCKS} blocks of the new note after it`).toBeLessThanOrEqual(length);
-  const peak = (a: number, b: number) => peakOf(pcm, Math.floor(a * perBlock), Math.ceil(b * perBlock));
+  const peak = (a: number, b: number) => peakWithin(pcm, Math.floor(a * perBlock), Math.ceil(b * perBlock));
   const pre = peak(mark.start - 100, mark.start);
   const swap = windowsOf(pcm, mark.start, mark.end);
   const post = peak(mark.end + 100, mark.end + 100 + POST_BLOCKS);
@@ -211,7 +204,7 @@ async function expectReloadLive(rt: TestRuntime): Promise<void> {
   });
   const controlPcm = readFloatWav(controlFile);
   const control = windowsOf(controlPcm, mark.start, mark.end);
-  const controlPre = peakOf(controlPcm, Math.floor((mark.start - 100) * perBlock), Math.floor(mark.start * perBlock));
+  const controlPre = peakWithin(controlPcm, Math.floor((mark.start - 100) * perBlock), Math.floor(mark.start * perBlock));
   record(artifacts, 'pcm-windows', { start: mark.start, end: mark.end, pre, swap, post, control, controlPre });
   expect(best, `(b) a run of at least 3 quiet windows inside the swap: peaks per window ${swap.map((p) => p.toFixed(4)).join(' ')} against ${pre.toFixed(4)} before`).toBeGreaterThanOrEqual(3);
   expect(Math.min(...control), `(b) the control without a reload stays audible over the same span: peaks ${control.map((p) => p.toFixed(4)).join(' ')} against ${controlPre.toFixed(4)}`).toBeGreaterThan(controlPre * 0.01);
@@ -345,7 +338,7 @@ describeOn(PROJECT_DEVICE, `DT2 ${FIRMWARE.dt2} reload: a project that uses the 
     const perBlock = pcm.length / PROJECT_BLOCKS;
     const from = Math.floor(250 * perBlock) & ~1;
     const to = Math.floor(700 * perBlock);
-    return { hz: leftHz(pcm, from, to), peak: peakOf(pcm, from, to) };
+    return { hz: leftHz(pcm, from, to), peak: peakWithin(pcm, from, to) };
   }
 
   test('save a project with the machine, reload the machine, load the project: the same sound', async () => {

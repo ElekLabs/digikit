@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { emulatorClock, pollUntil, scheduledTurns, waitClock, type Session } from '@digi/test-support';
+import { peakBetween, stereoOnset, toneAmplitude } from '@digi/signal';
 import { expect } from 'vitest';
 import type { PatchedSession, TestRuntime } from '@digi/regression/test-runtime.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
@@ -8,7 +9,7 @@ import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 // Helpers of the SHOT device tests (shot-dn2): WAV fixtures, the sample pool requests of test/track-select, PCM capture with the
-// key held and the tone measurements on it. shot-dt2.device.test.ts has its own copies of the same code (it passed before they were split out).
+// key held and the tone measurements on it (shot-dt2.device.test.ts uses the measurements).
 
 export const RATE = 48000;
 export const HANDLE = 1; // the first module with a pool table (digikit/shot)
@@ -72,32 +73,13 @@ export function readCapture(file: string): Capture {
   return { l, r };
 }
 
-export const peak = (x: Float32Array, from: number, to: number) => {
-  let p = 0;
-  for (let i = Math.max(0, from); i < Math.min(x.length, to); i++) p = Math.max(p, Math.abs(x[i]!));
-  return p;
-};
-
 export const allFinite = (x: Float32Array) => x.every((v) => Number.isFinite(v));
 
 /** First frame at or after `from` (default the key press) where either channel exceeds the threshold, or -1. */
-export function onset(c: Capture, threshold = 0.01, from = c.pressedAt ?? 0): number {
-  for (let i = from; i < c.l.length; i++) if (Math.abs(c.l[i]!) > threshold || Math.abs(c.r[i]!) > threshold) return i;
-  return -1;
-}
+export const onset = (c: Capture, threshold = 0.01, from = c.pressedAt ?? 0): number => stereoOnset(c.l, c.r, threshold, from);
 
-/** Amplitude of the sine of `hz` in x over frames [from, to) (Goertzel). A source sine of 14000/32768 reaches about 0.031 after the stock gain (0.4045 applied by SHOT; 0.076 before it). */
-export function tone(x: Float32Array, hz: number, from: number, to: number): number {
-  const w = (2 * Math.PI * hz) / RATE;
-  let re = 0;
-  let im = 0;
-  const end = Math.min(to, x.length);
-  for (let i = Math.max(0, from); i < end; i++) {
-    re += x[i]! * Math.cos(w * i);
-    im -= x[i]! * Math.sin(w * i);
-  }
-  return (2 * Math.hypot(re, im)) / Math.max(1, end - from);
-}
+/** Amplitude of the sine of `hz` in x over frames [from, to) (`toneAmplitude`). A source sine of 14000/32768 reaches about 0.031 after the stock gain (0.4045 applied by SHOT; 0.076 before it). */
+export const tone = (x: Float32Array, hz: number, from: number, to: number): number => toneAmplitude(x, hz, from, to, RATE);
 
 export const AUDIBLE = 0.006; // 0.015 x 0.4045, the stock gain SHOT now applies
 
@@ -384,7 +366,7 @@ export async function captureNote(
   }
   const capture = readCapture(file);
   const from = pressedAt - RATE / 5;
-  const before = Math.max(peak(capture.l, from, pressedAt - 480), peak(capture.r, from, pressedAt - 480));
+  const before = Math.max(peakBetween(capture.l, from, pressedAt - 480), peakBetween(capture.r, from, pressedAt - 480));
   expect(before, `silent before the press at frame ${pressedAt}`).toBeLessThan(0.002);
   return { ...capture, pressedAt };
 }

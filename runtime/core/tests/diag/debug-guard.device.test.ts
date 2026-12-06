@@ -10,7 +10,8 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { pausedProtocol } from '@digi/regression/runtime/debug-kit.ts';
 import { frames } from '@digi/regression/runtime/dsp-state.ts';
 import { pickSine, REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
-import { readFloatWav, windowRms } from '@digi/regression/runtime/pcm-files.ts';
+import { windowRms } from '@digi/signal';
+import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { ofKind } from '@digi/regression/runtime/runtime-menu.ts';
 
