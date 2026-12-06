@@ -20,6 +20,7 @@
 import {
   BLOCK_BP,
   BLOCK_REGS,
+  blockHookStateFailures,
   CONTEXT_REGS,
   DIAG,
   FRAME,
@@ -77,6 +78,12 @@ export interface MachineBlock {
   extra: (number | null)[][];
   /** instructions executed per pc (short-word address) in this call; empty without the `profile` option */
   profile: [pc: number, count: number][];
+  /**
+   * Instructions of the block hook that ran before this call: once per block, the runtime's own overhead (counted with the runtime adapter, in no voice's budget
+   * and not in `instructions`). Its pcs are in `hookProfile`.
+   */
+  hook: number;
+  hookProfile: [pc: number, count: number][];
 }
 
 export interface MachineRigOptions {
@@ -354,7 +361,8 @@ export class MachineRig {
         regs: { ...BLOCK_REGS },
         max_steps: this.stepLimit,
         reads: [],
-        read_regs: [],
+        read_regs: ['ASTATX', 'MODE1'],
+        ...(this.profile ? { profile: true } : {}),
       },
     });
     if (this.activeWord !== null) q.poke(nw(this.built.data._dv_active!), this.activeWord);
@@ -369,6 +377,8 @@ export class MachineRig {
       },
     });
     const [pre, res] = (await this.port.run(q.take())) as [CallResult, CallResult];
+    const bad = blockHookStateFailures(BLOCK_REGS, pre);
+    if (bad.length) throw new Error(bad.join('; '));
     this.blockInstructions = pre.instructions;
     if (this.trig && !dt2) this.trigBit(false);
     if (this.release_) this.releaseByte(0);
@@ -389,6 +399,8 @@ export class MachineRig {
       active: dt2 ? (res.reads[3]?.[0] ?? 0) : 0,
       extra: extraReads.map((_, i) => res.reads[firstExtra + i] ?? []),
       profile: res.profile ?? [],
+      hook: pre.instructions,
+      hookProfile: pre.profile ?? [],
     };
   }
 
@@ -402,6 +414,7 @@ export class MachineRig {
     halt: string;
     in: Record<string, number>;
     regs: Record<string, number>;
+    stacks?: { in: number[]; out: number[] };
     mask: number;
     active: number;
   }> {
@@ -420,12 +433,15 @@ export class MachineRig {
       },
     });
     const [res] = (await this.port.run(q.take())) as [CallResult];
+    const bad = blockHookStateFailures(BLOCK_REGS, res);
+    if (bad.length) throw new Error(bad.join('; '));
     return {
       instructions: res.instructions,
       finalPc: res.final_pc,
       halt: res.halt,
       in: { ...BLOCK_REGS },
       regs: Object.fromEntries(Object.entries(res.regs).map(([n, v]) => [n, (v as number) >>> 0])),
+      stacks: res.stacks,
       mask: (res.reads[0]?.[0] ?? 0) >>> 0,
       active: (res.reads[1]?.[0] ?? 0) >>> 0,
     };

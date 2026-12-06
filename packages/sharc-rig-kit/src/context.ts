@@ -56,7 +56,42 @@ export const BLOCK_REGS: Record<string, number> = {
   M6: 1,
   M7: -1,
   M8: 5,
+  MODE1: 0x1011800, // the startup MODE1 (SIMD off, as at the site)
+  ASTATX: 0x5a5a5a5a,
 };
+
+/**
+ * The flags the block hook may change: it compares and shifts, and the flags are dead at the site (the arithmetic, multiplier and shifter conditions,
+ * bits 0-13, and the compare accumulator, bits 24-31). The rest of ASTAT (the bit test flag and the flag pins) is kept, as is MODE1.
+ */
+export const ASTAT_DEAD = 0xff003fff;
+
+/**
+ * What the block hook must leave as it found it, whatever test runs it: ASTAT but its dead flags, MODE1 and the depths of the PC, loop,
+ * status and call stacks. The rigs call this on every run of the hook.
+ */
+export function blockHookStateFailures(
+  given: Record<string, number>,
+  res: { regs: Record<string, number | null>; stacks?: { in: number[]; out: number[] } },
+): string[] {
+  const out: string[] = [];
+  for (const [name, mask] of [
+    ['ASTATX', ~ASTAT_DEAD >>> 0],
+    ['MODE1', 0xffffffff],
+  ] as const) {
+    const got = res.regs[name];
+    if (got == null) out.push(`the rig did not report ${name}`);
+    else if (((got ^ given[name]!) & mask) !== 0)
+      out.push(`block hook changed ${name}: ${hex(given[name]!)} -> ${hex(got)} (checked bits ${hex(mask)})`);
+  }
+  const s = res.stacks;
+  if (!s) out.push('the rig did not report the stack depths');
+  else if (s.in.join() !== s.out.join())
+    out.push(`block hook changed the stack depths [pc, loop, status, call]: ${s.in.join()} -> ${s.out.join()}`);
+  return out;
+}
+
+const hex = (n: number): string => `0x${(n >>> 0).toString(16)}`;
 
 /** Byte address to normal-word address. */
 export const nw = (byte: number): number => Math.floor(byte / 4);

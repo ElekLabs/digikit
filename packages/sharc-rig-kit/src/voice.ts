@@ -15,6 +15,7 @@ import path from 'node:path';
 import {
   BLOCK_BP,
   BLOCK_REGS,
+  blockHookStateFailures,
   CONTEXT_REGS,
   DIAG,
   FRAME,
@@ -178,6 +179,8 @@ export interface VoiceCall {
   regs: Record<string, number>;
   /** the registers the call was given */
   in: Record<string, number>;
+  /** the depths of the PC, loop, status and call stacks before and after the call */
+  stacks?: { in: number[]; out: number[] };
   /** the reads, by name (a word that nothing wrote is null); `out` and `table` are always there */
   reads: Record<string, (number | null)[]>;
 }
@@ -347,6 +350,8 @@ export class VoiceRig {
     const names = Object.keys(last.reads);
     const ops: Op[] = [{ poke: [...this.dm].map(([a, w]) => [a, u32(w)] as [number, number]) }];
     for (const c of calls) {
+      // every run of the block hook is checked for the state it must keep (`blockHookStateFailures`)
+      if (c.entry === this.coreSymbols._dv_block) c.readRegs = [...new Set([...c.readRegs, 'ASTATX', 'MODE1'])];
       if (c.before?.length) ops.push({ poke: c.before.map(([a, w]) => [a, u32(w)] as [number, number]) });
       ops.push({
         call: {
@@ -368,6 +373,11 @@ export class VoiceRig {
       ops,
     });
     await port.close();
+    calls.forEach((c, i) => {
+      if (c.entry !== this.coreSymbols._dv_block) return;
+      const bad = blockHookStateFailures(c.regs, first[i]!);
+      if (bad.length) throw new Error(bad.join('; '));
+    });
     return { res: first.at(-1)!, names, all: first };
   }
 
@@ -475,6 +485,7 @@ export class VoiceRig {
       instructions: res.instructions,
       regs: Object.fromEntries(Object.entries(res.regs).map(([n, v]) => [n, v as number])),
       in: given,
+      stacks: res.stacks,
       reads: Object.fromEntries(names.map((n, i) => [n, res.reads[i] ?? []])),
     };
   }

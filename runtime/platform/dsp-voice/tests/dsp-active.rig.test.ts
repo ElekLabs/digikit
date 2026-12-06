@@ -18,6 +18,7 @@ import {
   TABLE,
   VOICE_ROW,
   VoiceRig,
+  blockHookStateFailures,
   machineSpecs,
   nw,
   stopsAt,
@@ -197,10 +198,13 @@ describe('_dv_active on the Digitone II', () => {
   });
 });
 
-/** The registers the block hook must keep: the firmware loads R4, R8 and R12 right after the site, so they are dead. */
+/**
+ * The registers the block hook must keep: the firmware loads R4, R8 and R12 right after the site, so they are dead; ASTAT's flags are dead too, and
+ * the rigs check the rest of ASTAT, MODE1 and the stack depths on every run of the hook (`blockHookStateFailures`).
+ */
 const kept = (given: Record<string, number>, left: Record<string, number>): string[] =>
   Object.keys(given)
-    .filter((n) => !['R4', 'R8', 'R12'].includes(n))
+    .filter((n) => !['R4', 'R8', 'R12', 'ASTATX'].includes(n))
     .filter((n) => (left[n]! >>> 0) !== (given[n]! >>> 0));
 
 describe('the block hook _dv_block on the Digitakt II', () => {
@@ -216,6 +220,8 @@ describe('the block hook _dv_block on the Digitakt II', () => {
     const out = await r.blockStart();
     expect(stopsAt(out, BLOCK_BP), `${out.halt} at ${out.finalPc}`).toBe(true);
     expect(kept(out.in, out.regs)).toEqual([]);
+    expect(blockHookStateFailures(out.in, out)).toEqual([]);
+    expect(out.stacks!.in).toEqual(out.stacks!.out);
     expect(out.reads.active![0]! >>> 0).toBe(dt2Expected(TYPES, [8, 9]));
     expect(out.reads.mask![0]! >>> 0).toBe(((1 << 8) | (1 << 9)) >>> 0);
   });
@@ -268,6 +274,8 @@ describe('the block hook _dv_block on the Digitone II', () => {
       const out = await r.blockStart();
       expect(out.finalPc, out.halt).toBe(BLOCK_BP);
       expect(kept(out.in, out.regs)).toEqual([]);
+      expect(blockHookStateFailures(out.in, out)).toEqual([]);
+      expect(out.stacks!.in).toEqual(out.stacks!.out);
       expect(out.active).toBe(dn2Expected(TYPES.map((t) => (t === 8 ? spec.machineType : t)), [spec.machineType, 9]));
     } finally {
       await r.close();

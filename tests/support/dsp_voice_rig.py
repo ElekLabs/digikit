@@ -125,7 +125,26 @@ BLOCK_REGS = {
     "M6": 1,
     "M7": -1,
     "M8": 5,
+    "MODE1": 0x1011800,  # the startup MODE1 (SIMD off, as at the site)
+    "ASTATX": 0x5A5A5A5A,
 }
+
+# The flags the block hook may change: it compares and shifts, and the flags are dead at the site (the arithmetic, multiplier and shifter conditions,
+# bits 0-13, and the compare accumulator, bits 24-31). The rest of ASTAT (the bit test flag and the flag pins) is kept, as is MODE1.
+ASTAT_DEAD = 0xFF003FFF
+
+
+def check_block_hook_state(given: dict, res: dict) -> None:
+    """The block hook leaves ASTAT (but its dead flags), MODE1 and the depths of the call, PC, loop and status stacks as it found them."""
+    got = res["regs"]
+    for name, mask in (("ASTATX", ~ASTAT_DEAD & 0xFFFFFFFF), ("MODE1", 0xFFFFFFFF)):
+        assert (got[name] ^ given[name]) & mask == 0, (
+            f"block hook changed {name}: {given[name]:#x} -> {got[name]:#x} (checked bits {mask:#x})"
+        )
+    stacks = res["stacks"]
+    assert stacks["in"] == stacks["out"], (
+        f"block hook changed the stack depths [call, pc, loop, status]: {stacks['in']} -> {stacks['out']}"
+    )
 
 # The context registers. The firmware restores M5, M6, M13, M15, the L registers and MODE1 per DSP context (finding 45), so
 # the values at the hook are the context's, not constants: the rig draws them (never the "friendly" 0 / 1 / 0 / -1) and the
@@ -331,6 +350,7 @@ class Rig:
             extra_breaks=(BLOCK_BP,),
         )
         out["in"] = {**BLOCK_REGS, **(regs or {})}
+        check_block_hook_state(out["in"], out)
         return out
 
     def call(

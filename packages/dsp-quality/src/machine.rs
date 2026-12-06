@@ -2,6 +2,7 @@
 
 pub(crate) mod baseline;
 mod block;
+mod block_hook;
 mod call_registers;
 pub(crate) mod cases;
 pub(crate) mod placement;
@@ -20,6 +21,7 @@ use crate::placement::{RETURN_SW, SLOTS, STACK, STOCK_BP, TABLE};
 use crate::py_random::PyRandom;
 
 pub(crate) use self::block::MachineBlock;
+use self::block_hook::BlockHook;
 use self::call_registers::CallRegisters;
 use self::placement::{BLOCK_BP, FRAME, MachineBuild, RELEASE, TYPE_CACHE, UNPACK_BP};
 use self::spec::{Layout, MachineSpec};
@@ -44,6 +46,7 @@ pub(crate) struct MachineRig<'a> {
     entry: u32,
     block: u32,
     call_regs: CallRegisters,
+    block_hook: BlockHook,
 }
 
 impl<'a> MachineRig<'a> {
@@ -101,6 +104,7 @@ impl<'a> MachineRig<'a> {
             entry,
             block,
             call_regs,
+            block_hook: BlockHook::new()?,
         };
         rig.select_track(track)?;
         Ok(rig)
@@ -316,20 +320,8 @@ impl<'a> MachineRig<'a> {
         self.poke(nw(STACK) - 1, RETURN_SW - 1);
         self.poke(nw(STACK), 0x2000_0ff0);
         // the block hook of core/dsp-voice runs first, as the frame consumer's hook does before the voice loop: it builds the mask and the bitmap of this block
-        self.pending.push(Op::Call(Call {
-            pc: self.block,
-            regs: self.call_regs.values(self.spec.layout, voice, out, context),
-            max_steps: STEPS,
-            reads: Vec::new(),
-            read_regs: Vec::new(),
-            profile: false,
-            loads: false,
-            stock_reads: Vec::new(),
-            breaks: None,
-            resume: false,
-            specials: Vec::new(),
-            read_specials: Vec::new(),
-        }));
+        self.pending
+            .push(Op::Call(self.block_hook.call(self.block, STEPS)));
         self.pending.push(Op::Call(Call {
             pc: self.entry,
             regs: self.call_regs.values(self.spec.layout, voice, out, context),
@@ -344,10 +336,15 @@ impl<'a> MachineRig<'a> {
             specials: Vec::new(),
             read_specials: Vec::new(),
         }));
-        self.session
-            .ops(&std::mem::take(&mut self.pending))?
+        let mut results = self.session.ops(&std::mem::take(&mut self.pending))?;
+        let measured = results
             .pop()
-            .ok_or_else(|| "the machine rig returned no block result".into())
+            .ok_or_else(|| "the machine rig returned no block result".to_string())?;
+        let hook = results
+            .pop()
+            .ok_or_else(|| "the machine rig returned no block hook result".to_string())?;
+        self.block_hook.check(&hook)?;
+        Ok(measured)
     }
 }
 

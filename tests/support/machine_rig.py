@@ -658,11 +658,15 @@ class MachineRig:
         block, before the first voice: this runs the real hook on the table and the type words as the frame consumer's hook does, before every
         measured call, and the call sees the words the assembly left. Only the measured call is counted (`block_instructions` is the hook's)."""
         res = self.sess.call(
-            "_dv_block", dict(dv.BLOCK_REGS), max_steps=self.step_limit
+            "_dv_block",
+            dict(dv.BLOCK_REGS),
+            max_steps=self.step_limit,
+            read_regs=tuple(dv.BLOCK_REGS),
         )
         assert (
             res["halt"]["reason"] == "breakpoint" and res["final_pc_sw"] == dv.BLOCK_BP
         ), f"block hook: {res['halt']}"
+        dv.check_block_hook_state(dv.BLOCK_REGS, res)
         self.block_instructions = res["instructions"]
 
     def _hw_get(self, k: int) -> int:

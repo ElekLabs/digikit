@@ -23,6 +23,7 @@
 //!                                        "loads": [[pc, address, width], ...],   // only for a call with "loads": true
 //!                                        "stock": ["hex"|null, ...],   // only for a call with "stock_reads"
 //!                                        "specials": {"MSF": ["mask","bits"]|null},   // only for "read_specials"
+//!                                        "stacks": {"in": [pc, loop, status, call], "out": [...]},   // the stack depths
 //!                                        "profile": [[pc, count], ...]}]}   // only for a call with "profile": true
 //! ```
 //!
@@ -149,6 +150,8 @@ pub struct CallResult {
     pub stock: Vec<Option<Vec<u8>>>,
     /// the `read_specials` of the call: (name, (mask, bits) when the register is known to the core)
     pub specials: Vec<(String, Option<(Int, Int)>)>,
+    /// the depths of the PC, loop, status and call stacks before the first instruction and after the last
+    pub stacks: ([u32; 4], [u32; 4]),
 }
 
 fn reg_code(name: &str) -> Result<usize, String> {
@@ -486,6 +489,17 @@ fn peek_word(e: &Engine, word_address: u32) -> Option<u32> {
     }
 }
 
+/// The depths of the PC, loop, status and call stacks: a routine that is called, returns or jumps to the return point
+/// leaves them as it found them.
+fn stack_depths(e: &Engine) -> [u32; 4] {
+    [
+        e.s.pc_stack.n as u32,
+        e.s.loops.n as u32,
+        e.s.status_stack.n as u32,
+        e.s.call_stack.n as u32,
+    ]
+}
+
 const R_EMUCLK: usize = 105;
 const R_EMUCLK2: usize = 106;
 
@@ -508,6 +522,7 @@ pub fn run_call(
         e.fresh_call(call.pc, Some(req.return_sw as Int));
     }
     let breaks = call.breaks.as_deref().unwrap_or(&req.breaks);
+    let stacks_in = stack_depths(e);
     let start = e.s.icount;
     let mut halt = String::from("max-steps");
     let mut stores = Vec::new();
@@ -581,6 +596,7 @@ pub fn run_call(
         stores,
         loads,
         profile: profile.into_iter().collect(),
+        stacks: (stacks_in, stack_depths(e)),
         specials: call
             .read_specials
             .iter()
@@ -700,6 +716,12 @@ fn results_json(results: Vec<CallResult>) -> Json {
                 let loads = r.loads;
                 let stock = (!r.stock.is_empty()).then_some(r.stock);
                 let specials = r.specials;
+                let depths =
+                    |d: [u32; 4]| Json::Arr(d.iter().map(|&n| Json::Int(n as i64)).collect());
+                let stacks = Json::Obj(vec![
+                    ("in".into(), depths(r.stacks.0)),
+                    ("out".into(), depths(r.stacks.1)),
+                ]);
                 let mut fields = vec![
                     ("instructions".into(), Json::Int(r.instructions as i64)),
                     ("halt".into(), Json::Str(r.halt)),
@@ -733,6 +755,7 @@ fn results_json(results: Vec<CallResult>) -> Json {
                         ),
                     ),
                 ];
+                fields.push(("stacks".into(), stacks));
                 if !loads.is_empty() {
                     fields.push((
                         "loads".into(),

@@ -89,6 +89,7 @@ export function fakeRig(device: 'dt2' | 'dn2', reply: Reply = () => ({})): FakeR
               regs,
               reads: c.reads.map(([, n]) => Array<number | null>(n).fill(0)),
               stores: [],
+              stacks: { in: [1, 0, 0, 0], out: [1, 0, 0, 0] },
               ...(c.pc === BLOCK_HOOK_PC ? {} : reply(calls++, ops)),
             });
           }
