@@ -551,7 +551,7 @@
   },
   "DIGI_UPDATE_SNAPSHOT_GOLDEN": {
    "owner": "rust:packages/emulator",
-   "purpose": "Set when running the snapshot golden unit tests (machine, elektron-native-boot) to rewrite their lines in control/snapshot-golden.txt instead of comparing."
+   "purpose": "Set when running the snapshot golden unit tests (machine, elektron-native-boot) to rewrite their crate's snapshot-golden.txt (the format line is kept) instead of comparing."
   },
   "DIGI_SNAPSHOT_MAX_GB": {
    "owner": "rust:packages/emulator",

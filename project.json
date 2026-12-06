@@ -92,7 +92,8 @@
       "inputs": [
         "{workspaceRoot}/tools/nx/contract-pins.mjs",
         "{workspaceRoot}/packages/emulator/control/contract-pins.json",
-        "{workspaceRoot}/packages/emulator/control/snapshot-golden.txt",
+        "{workspaceRoot}/packages/emulator/machine/snapshot-golden.txt",
+        "{workspaceRoot}/packages/emulator/boot/snapshot-golden.txt",
         "{workspaceRoot}/packages/emulator/control/src/**/*.rs",
         "{workspaceRoot}/packages/emulator/boot/src/**/*.rs",
         { "externalDependencies": [] }

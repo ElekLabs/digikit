@@ -3000,38 +3000,24 @@ mod tests {
         assert!(d.snap_load(&mut periph::snap::Reader::new(&saved)).is_err());
     }
 
-    /// The pinned snapshot bytes (`control/snapshot-golden.txt`): `format`, `board`, `leds` lines.
-    fn golden_check(key: &str, got: &str) {
-        use std::fmt::Write as _;
-        let path =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../control/snapshot-golden.txt");
+    /// The pinned snapshot bytes: the `board` line of this crate's `snapshot-golden.txt` (its `format` line is kept).
+    fn golden_check(got: &str) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("snapshot-golden.txt");
         let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let format = text
+            .lines()
+            .find(|l| l.starts_with("format "))
+            .unwrap_or("format 0");
+        let line = format!("board {got}");
         if std::env::var_os("DIGI_UPDATE_SNAPSHOT_GOLDEN").is_some() {
-            let mut out = String::new();
-            let mut seen = false;
-            for line in text.lines() {
-                if line.split(' ').next() == Some(key) {
-                    seen = true;
-                    writeln!(out, "{key} {got}").unwrap();
-                } else {
-                    writeln!(out, "{line}").unwrap();
-                }
-            }
-            if !seen {
-                writeln!(out, "{key} {got}").unwrap();
-            }
-            std::fs::write(&path, out).unwrap();
+            std::fs::write(&path, format!("{format}\n{line}\n")).unwrap();
             return;
         }
-        let want = text
-            .lines()
-            .find_map(|l| l.strip_prefix(&format!("{key} ")))
-            .unwrap_or("");
-        assert_eq!(
-            got, want,
-            "snapshot bytes changed ({key}): if a stored snapshot no longer restores the same state, bump SNAPSHOT_FORMAT \
-             (control/src/snapshot_store.rs) and update the golden (DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p machine), then run \
-             node tools/nx/contract-pins.mjs --write"
+        assert!(
+            text.lines().any(|l| l == line),
+            "snapshot bytes changed (board): if a stored snapshot no longer restores the same state, bump SNAPSHOT_FORMAT \
+             (control/src/snapshot_store.rs), set `format` in {path:?} and update the golden (DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p machine), \
+             then run node tools/nx/contract-pins.mjs --write"
         );
     }
 
@@ -3077,7 +3063,7 @@ mod tests {
             .iter()
             .map(|x| format!("{x:02x}"))
             .collect();
-        golden_check("board", &sum);
+        golden_check(&sum);
     }
 
     #[test]

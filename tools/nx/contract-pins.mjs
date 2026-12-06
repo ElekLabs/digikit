@@ -5,9 +5,10 @@
 //   1. RPC surface, against `SCHEMA_VERSION` (proto.rs): the sorted method names `Controller::rpc` matches on, and the types of
 //      proto.rs (struct and enum names, field names and types, variants, attributes). The controller contract suite
 //      (`emulator-contract-tests`) proves what each call does.
-//   2. Snapshot bytes, against `SNAPSHOT_FORMAT` (snapshot_store.rs): the golden file `snapshot-golden.txt`, whose hashes the unit
-//      tests of `Board::snap_save` (BORD, DMA, ESDH, timers, gate, PEE3) and `PanelLeds::snap_save` (LED2) check against their
-//      serialised bytes on fixed values, and whose `format` line must equal SNAPSHOT_FORMAT; plus the body of `Emulator::save_state`
+//   2. Snapshot bytes, against `SNAPSHOT_FORMAT` (snapshot_store.rs): the golden files `snapshot-golden.txt` of the machine and boot crates (each in its own
+//      crate root, so editing one invalidates that crate's cached test), whose hashes the unit tests of `Board::snap_save` (BORD,
+//      DMA, ESDH, timers, gate, PEE3) and `PanelLeds::snap_save` (LED2) check against their serialised bytes on fixed values, and
+//      whose `format` lines must equal SNAPSHOT_FORMAT; plus the body of `Emulator::save_state`
 //      and `load_state` (the sections CPU_, BUS_, EMU_, FRMS and PCMC are written inline and need firmware to run). The latter is
 //      structural until the engine split extracts serialisers that a byte golden can cover.
 //
@@ -22,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PINS = 'packages/emulator/control/contract-pins.json';
-const GOLDEN = 'packages/emulator/control/snapshot-golden.txt';
+const GOLDENS = ['packages/emulator/machine/snapshot-golden.txt', 'packages/emulator/boot/snapshot-golden.txt'];
 const CONTROL = 'packages/emulator/control/src';
 const BOOT = 'packages/emulator/boot/src';
 const PROTO = `${CONTROL}/proto.rs`;
@@ -39,7 +40,7 @@ const SURFACES = {
 };
 
 /** Source text with comments removed (strings and char literals kept). */
-function stripComments(text) {
+export function stripComments(text) {
   let out = '';
   let i = 0;
   const n = text.length;
@@ -93,7 +94,7 @@ function literalLength(text, i) {
 }
 
 /** Whitespace-free token text: one space only where two words would otherwise merge; trailing commas dropped. */
-function squash(text) {
+export function squash(text) {
   let out = '';
   let i = 0;
   let pendingSpace = false;
@@ -157,11 +158,16 @@ function findFn(dir, name) {
 
 /** The sorted string-literal method names of the arms of `Controller::rpc`'s dispatch match. */
 function rpcMethods() {
-  const body = findFn(CONTROL, 'rpc');
+  const names = rpcMethodsOf(findFn(CONTROL, 'rpc'));
+  if (names.length < 10) throw new Error('fn rpc: found no method arms; update contract-pins.mjs');
+  return names;
+}
+
+/** The sorted method names of the string-literal arms (`"a" | "b" [if guard] =>`) of a match in `body`. */
+export function rpcMethodsOf(body) {
   const names = new Set();
   for (const arm of body.matchAll(/^\s*((?:"[^"\n]+"\s*\|\s*)*"[^"\n]+")\s*(?:if\b[^\n]*)?=>/gm))
     for (const lit of arm[1].matchAll(/"([^"]+)"/g)) names.add(lit[1]);
-  if (names.size < 10) throw new Error('fn rpc: found no method arms; update contract-pins.mjs');
   return [...names].sort();
 }
 
@@ -196,13 +202,13 @@ const sha = (...parts) => createHash('sha256').update(parts.join('\n--\n')).dige
 
 function current() {
   const snapshotFormat = constant(`${CONTROL}/snapshot_store.rs`, 'SNAPSHOT_FORMAT');
-  const golden = readFileSync(join(root, GOLDEN), 'utf8');
-  const goldenFormat = /^format (\d+)$/m.exec(golden)?.[1];
-  const errors = [];
-  if (Number(goldenFormat) !== snapshotFormat)
-    errors.push(
-      `snapshot format: ${GOLDEN} says format ${goldenFormat} but SNAPSHOT_FORMAT is ${snapshotFormat}; a bump and the golden go together (DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p machine -p elektron-native-boot snapshot_bytes_are_pinned, then edit the format line)`,
-    );
+  const goldens = GOLDENS.map((g) => ({ path: g, text: readFileSync(join(root, g), 'utf8') }));
+  const errors = goldens.flatMap(({ path, text }) => {
+    const format = /^format (\d+)$/m.exec(text)?.[1];
+    return Number(format) === snapshotFormat
+      ? []
+      : `snapshot format: ${path} says format ${format} but SNAPSHOT_FORMAT is ${snapshotFormat}; a bump and every golden's format line go together (DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p machine -p elektron-native-boot snapshot_bytes_are_pinned rewrites the hashes and keeps the format line, which you edit)`;
+  });
   const boot = (n) => squash(findFn(BOOT, n));
   return {
     errors,
@@ -211,7 +217,10 @@ function current() {
         version: constant(PROTO, 'SCHEMA_VERSION'),
         sha256: sha(rpcMethods().join('\n'), protoTypes().join('\n')),
       },
-      snapshot: { version: snapshotFormat, sha256: sha(golden, boot('save_state'), boot('load_state')) },
+      snapshot: {
+        version: snapshotFormat,
+        sha256: sha(...goldens.map((g) => g.text), boot('save_state'), boot('load_state')),
+      },
     },
   };
 }
@@ -223,26 +232,28 @@ function verdict(surface, pin, now, scriptName = 'node tools/nx/contract-pins.mj
     return `${surface.what}: the pin holds version ${pin.version} but the source says ${now.version}; update the pin (${scriptName} --write)`;
   if (pin.sha256 !== now.sha256) {
     if (surface === SURFACES.snapshot)
-      return `snapshot bytes changed: if a stored snapshot no longer restores the same state, bump SNAPSHOT_FORMAT and update the golden (${GOLDEN}; DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p machine -p elektron-native-boot snapshot_bytes_are_pinned), then update the pin (${scriptName} --write)`;
+      return `snapshot bytes changed: if a stored snapshot no longer restores the same state, bump SNAPSHOT_FORMAT and update the goldens (${GOLDENS.join(', ')}; DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p machine -p elektron-native-boot snapshot_bytes_are_pinned), then update the pin (${scriptName} --write)`;
     return `${surface.what} changed: ${surface.fix}, or update the pin (${scriptName} --write)`;
   }
   return undefined;
 }
 
-const { errors, nows } = current();
-if (process.argv.includes('--write')) {
-  if (errors.length) {
-    console.error(`contract-pins: ${errors.join('\n')}`);
-    process.exit(1);
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { errors, nows } = current();
+  if (process.argv.includes('--write')) {
+    if (errors.length) {
+      console.error(`contract-pins: ${errors.join('\n')}`);
+      process.exit(1);
+    }
+    writeFileSync(join(root, PINS), `${JSON.stringify(nows, null, 2)}\n`);
+    console.log('contract-pins: written');
+  } else {
+    const pins = JSON.parse(readFileSync(join(root, PINS), 'utf8'));
+    const bad = [...errors, ...Object.entries(SURFACES).flatMap(([k, s]) => verdict(s, pins[k], nows[k]) ?? [])];
+    if (bad.length) {
+      console.error(`contract-pins: ${bad.join('\n')}`);
+      process.exit(1);
+    }
+    console.log('contract-pins: 2 surfaces match their pins');
   }
-  writeFileSync(join(root, PINS), `${JSON.stringify(nows, null, 2)}\n`);
-  console.log('contract-pins: written');
-} else {
-  const pins = JSON.parse(readFileSync(join(root, PINS), 'utf8'));
-  const bad = [...errors, ...Object.entries(SURFACES).flatMap(([k, s]) => verdict(s, pins[k], nows[k]) ?? [])];
-  if (bad.length) {
-    console.error(`contract-pins: ${bad.join('\n')}`);
-    process.exit(1);
-  }
-  console.log('contract-pins: 2 surfaces match their pins');
 }
