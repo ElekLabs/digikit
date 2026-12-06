@@ -67,9 +67,10 @@ const MODELS: Record<string, () => number> = {
       mrf += x * x;
       mrb += x * BigInt(bits(C(i)));
     }
-    const sat = Number(mrf > 0x7fffffffn ? 0x7fffffffn : mrf < -0x80000000n ? -0x80000000n : mrf);
+    // SAT (SI) clamps the signed 80-bit accumulator to int32 (PRM Table 3-5), for MRF and for MRB
+    const clamp = (v: bigint) => Number(v > 0x7fffffffn ? 0x7fffffffn : v < -0x80000000n ? -0x80000000n : v);
     const mr1b = Number((BigInt.asUintN(80, mrb) >> 32n) & 0xffffffffn);
-    return ((sat ^ mr1b) >>> 0) & 0xfff;
+    return ((clamp(mrf) ^ clamp(mrb) ^ mr1b) >>> 0) & 0xfff;
   },
   alu: () => {
     let acc = 0;

@@ -302,8 +302,8 @@ _sh_abs_l: DM(_sh_fb) = R2;
     JUMP _sh_emit;
 
 // 8 mr: 128 x (two loads, MRF += x x, MRB += x c), integer multiplies of the table words' bits. MRF overflows 32 bits, so the saturating
-//   read (SI) gives 0x7fffffff; MRB is read as its bits 63:32 (MR1B).  Result: low 12 bits of (SAT MRF) XOR MR1B, as a float.
-// (A saturating read of MRB, `SAT MRB (SI)`, gave different words on the rig per device for the same MRB: not used [O].)
+//   read (SI) gives 0x7fffffff; MRB is read both saturated (SAT MRB (SI)) and as its bits 63:32 (MR1B).
+//   Result: low 12 bits of (SAT MRF) XOR (SAT MRB) XOR MR1B, as a float.
 _sh_p_mr:
     I1 = _sh_x;
     I2 = _sh_c;
@@ -319,8 +319,10 @@ _sh_mr_l: MRB = MRB + R1 * R2 (SSI);
     NOP;
     NOP;
     R0 = SAT MRF (SI);
-    R5 = MR1B;
+    R5 = SAT MRB (SI);
+    R8 = MR1B;
     R6 = R0 XOR R5;
+    R6 = R6 XOR R8;
     R7 = 0xfff;
     R3 = R6 AND R7;
     F0 = FLOAT R3;
