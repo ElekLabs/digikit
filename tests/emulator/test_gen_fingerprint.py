@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from support.gen_env import clear_forced_gen_dirs
 from support.paths import REPO_ROOT
 
 TOOLS = REPO_ROOT / "tools"
@@ -69,8 +70,7 @@ def test_coupled_picks_the_gen_of_the_device_image(tmp_path, monkeypatch):
 
     dn2_gen = tmp_path / "dn2-gen"
     dn2_gen.mkdir()
-    for name in ("SHARC_GEN_DIR", "SHARC_GEN_DIR_DN2", "SHARC_GEN_DIR_DT2"):
-        monkeypatch.delenv(name, raising=False)
+    clear_forced_gen_dirs(monkeypatch)
     monkeypatch.setattr(digi_env, "DEFAULT_GENERATED", dn2_gen)
     monkeypatch.setattr(digi_env, "gen_for_image", gen_for_image)
     assert coupled.generated("dt2", tmp_path / "dt2.bin") == dt2_gen
