@@ -175,7 +175,7 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
       const missingIds = ids.filter((id) => !library.has(id));
       if (missingIds.length)
         throw new Error(
-          `not packed for ${info.port}: ${missingIds.join(', ')} (the id is not a module of this repository; `nx run patchkit:cli` and `mise run wasm:patchkit` build the packer)`,
+          `not packed for ${info.port}: ${missingIds.join(', ')} (the id is not a module of this repository; nx run patchkit:cli and mise run wasm:patchkit build the packer)`,
         );
       const status = await transferCommand({
         host: packed,
