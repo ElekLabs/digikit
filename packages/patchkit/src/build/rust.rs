@@ -101,7 +101,9 @@ fn path_deps(text: &str, what: &Path, dev: bool) -> Result<Vec<String>> {
     Ok(deps.into_iter().map(|d| d.1).collect())
 }
 
-fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+/// Every file under `dir` except unit-test directories and files: the `.rs` sources and the assembly,
+/// data and headers they pull in with `include_str!`, `global_asm!` and `include_bytes!`.
+fn source_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
@@ -111,11 +113,9 @@ fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
         let name = e.file_name().to_string_lossy().into_owned();
         if ft.is_dir() {
             if !TestSources::get().is_test_dir(&name) {
-                rs_files(&p, out);
+                source_files(&p, out);
             }
-        } else if p.extension().is_some_and(|x| x == "rs")
-            && !TestSources::get().is_test_file(&name)
-        {
+        } else if !name.starts_with('.') && !TestSources::get().is_test_file(&name) {
             out.push(p);
         }
     }
@@ -145,7 +145,7 @@ pub fn crate_files(manifest: &Path) -> Result<Vec<PathBuf>> {
     let d = manifest.parent().unwrap_or(Path::new("."));
     let mut out = vec![manifest.to_path_buf()];
     let mut rs = vec![];
-    rs_files(&d.join("src"), &mut rs);
+    source_files(&d.join("src"), &mut rs);
     rs.sort();
     out.extend(rs);
     for extra in ["build.rs", "rust-toolchain.toml"] {
@@ -711,6 +711,7 @@ mod tests {
             "b_tests.rs",
             "tests_b.rs",
             "fake_p.rs",
+            "hooks-x.s",
         ] {
             std::fs::write(src.join(f), "// 1\n").unwrap();
         }
@@ -726,7 +727,7 @@ mod tests {
             std::fs::write(src.join(f), "// 2\n").unwrap();
         }
         assert_eq!(source_sha256(&manifest, &[]).unwrap(), before);
-        for f in ["lib.rs", "a/mod.rs"] {
+        for f in ["lib.rs", "a/mod.rs", "hooks-x.s"] {
             std::fs::write(src.join(f), "// 2\n").unwrap();
             assert_ne!(source_sha256(&manifest, &[]).unwrap(), before, "{f}");
             std::fs::write(src.join(f), "// 1\n").unwrap();
