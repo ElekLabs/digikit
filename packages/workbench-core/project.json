@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "@digi/workbench-core",
-  "implicitDependencies": ["@digi/dk-session", "@digi/dkbs"],
+  "implicitDependencies": ["@digi/dk-session", "@digi/dkbs", "@digi/signal"],
   "targets": {
     "test-host": {
       "executor": "nx:run-commands",
@@ -12,6 +12,7 @@
         "{projectRoot}/tests/**/*",
         "{projectRoot}/package.json",
         "{projectRoot}/tsconfig.json",
+        "{workspaceRoot}/packages/signal/src/**/*",
         "jsToolchain",
         "{workspaceRoot}/vitest.host.config.ts",
         "{workspaceRoot}/vitest.host/workbench-core.json",

@@ -1,12 +1,17 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "@digi/sharc-rig-kit",
-  "implicitDependencies": ["sharc-rig"],
+  "implicitDependencies": ["sharc-rig", "@digi/signal"],
   "targets": {
     "test-host": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/sharc-rig-kit.json", "!{projectRoot}/conformance/**/*"],
+      "inputs": [
+        "hostTests",
+        "{workspaceRoot}/vitest.host/sharc-rig-kit.json",
+        "{workspaceRoot}/packages/signal/src/**/*",
+        "!{projectRoot}/conformance/**/*"
+      ],
       "outputs": [],
       "options": {
         "forwardAllArgs": false,
