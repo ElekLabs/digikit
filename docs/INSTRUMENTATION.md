@@ -882,7 +882,7 @@ Output (the numbers of a run are in the finding of the day; the layout is stable
 
 SHARC rig, case <group/name>, 3 blocks
   N instructions per block, N per sample per voice, N per audio second
-  runtime adapter around it: N per block (not the module's)
+  runtime adapter around it: N per block, the block hook included (not the module's)
   budget: P % of one voice's V, P % of the headroom H
   hottest functions:        per block, share of the module's own, name
   hottest DO loops (own instructions): ...
@@ -900,7 +900,7 @@ Emulator, calibration case <id>, 3 captures
 
 What each number is:
 
-- **Rig**: exact instructions of the generated core for the steady blocks of the module's first conformance case, credited to the module by dkprof (its owner row); the runtime adapter that the rig puts around it is shown apart. Per sample is per block over 32 frames, per voice over one voice. The budget is `patchkit budget` (headroom and per-voice share of the device).
+- **Rig**: exact instructions of the generated core for the steady blocks of the module's first conformance case, credited to the module by dkprof (its owner row); the runtime adapter that the rig puts around it is shown apart (it includes the block hook of core/dsp-voice, which runs once per block before the voice loop and belongs to no voice's budget). Per sample is per block over 32 frames, per voice over one voice. The budget is `patchkit budget` (headroom and per-voice share of the device).
 - **DSP rows**: the runtime's own stats window of the module's slot (`dsp_rows`: instructions per block as `sum_cycles` over the window's blocks, calls, the largest call and block), as `wb profile calibrate run` captures them.
 - **Credited by address**: `sharc.profile` counts per pc in the capture window, credited to the module by the load table read from the running image (`dsp_base`) and the module's address map from `patchkit pack --addrmap`.
 - **Tiers**: `sharc.profile` gives `counted` (fast, block, interpreted) and `engine_tiers` for the whole DSP; its per-pc rows carry no tier, so the module has no tier split of its own, only its share of the counted instructions.
