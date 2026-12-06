@@ -22,11 +22,14 @@ import {
 
 const FREE = 0xffffffff; // a freed row of the registry
 
+/** The mask holds bit min(type, 31): a row of 31 or more names every type from 31 up. */
+const inMask = (rows: number[], t: number): boolean => rows.some((r) => Math.min(r, 31) === Math.min(t, 31));
+
 /** DT2: track t has two voices; a type of 7 or more that no row names is also marked (its stage 3 breadcrumb is the full path's). */
 const dt2Expected = (types: number[], rows: number[]): number => {
   let bits = 0;
   types.forEach((t, track) => {
-    if (rows.includes(t) || t >= 7) bits |= 3 << (2 * track);
+    if (inMask(rows, t) || t >= 7) bits |= 3 << (2 * track);
   });
   return bits >>> 0;
 };
@@ -35,12 +38,12 @@ const dt2Expected = (types: number[], rows: number[]): number => {
 const dn2Expected = (types: number[], rows: number[]): number => {
   let bits = 0;
   types.forEach((t, slot) => {
-    if (rows.includes(t)) bits |= 1 << (16 + slot);
+    if (inMask(rows, t)) bits |= 1 << (16 + slot);
   });
   return bits >>> 0;
 };
 
-const TYPES = [0, 8, 3, 9, 12, 6, 7, 40, 8, 0, 9, 2, 12, 12, 0, 8]; // 16 tracks or slots
+const TYPES = [0, 8, 3, 9, 12, 6, 7, 40, 8, 0, 9, 30, 12, 31, 0, 8]; // 16 tracks or slots: 0, 6, 7, 30, 31 and above 31 among them
 
 describe('_dv_active on the Digitakt II', () => {
   const rig = (rows: number[]): VoiceRig => {
@@ -57,7 +60,7 @@ describe('_dv_active on the Digitakt II', () => {
   };
 
   it('marks the voices of exactly the tracks with a row, or of a type of 7 or more', async () => {
-    for (const rows of [[8], [8, 9], [8, 9, 12, 40]]) {
+    for (const rows of [[8], [8, 9], [8, 9, 12, 40], [8, 31], [8, 30]]) {
       expect(await build(rig(rows)), `rows ${rows}`).toBe(dt2Expected(TYPES, rows));
     }
   });
@@ -136,7 +139,7 @@ describe('_dv_active on the Digitone II', () => {
   };
 
   it('marks exactly the slots whose type has a row', async () => {
-    for (const rows of [[spec.machineType], [spec.machineType, 9], [spec.machineType, 9, 12]]) {
+    for (const rows of [[spec.machineType], [spec.machineType, 9], [spec.machineType, 9, 12], [spec.machineType, 31], [spec.machineType, 30]]) {
       const r = await open(rows);
       try {
         expect(await build(r), `rows ${rows}`).toBe(dn2Expected(types, rows));
