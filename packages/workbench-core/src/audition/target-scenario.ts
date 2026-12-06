@@ -10,6 +10,21 @@ type SetSend = { action: 'set-send'; track: 1; value: number };
 type Capture = { action: 'capture'; take: TargetTake };
 
 /**
+ * Sets one parameter of a track to an exact value through the firmware (`ParamSetter`): turns `encoder` (0 to 7) and reads the Sound word back (`word`, 0 to 255, or `watch`, a
+ * name of the device's `[parameter_watches]` on the verified firmware) until `raw >> shift` is `value` (`shift` default 8). It does not navigate: the panel is on the page of the
+ * encoder (the audition test opens the Track 1 FX send page). The value stays set when the run ends (the send is the only parameter restored).
+ */
+export type SetParam = {
+  action: 'set-param';
+  track: number;
+  encoder: number;
+  word?: number;
+  watch?: string;
+  shift: number;
+  value: number;
+};
+
+/**
  * A check of the rig's declarative vocabulary (docs/TESTING.md "Sound checks") on a captured take, evaluated natively by `dsp-quality`:
  * `kind` and its fields as in `tests/rig/*.toml`, plus `take` (which take), `other` (a second take, for `differs` and `band-change`),
  * `relative_to` (a take: `tone-fit` `amp` and `tol` are ratios to that take's tone at `reference_freq`, default the check's `freq`), `onset` (`capture`, the default,
@@ -18,7 +33,7 @@ type Capture = { action: 'capture'; take: TargetTake };
  */
 export type CheckStep = Record<string, unknown> & { action: 'check'; kind: string; take: TargetTake };
 
-export type TargetStep = VerifyEffect | SetSend | Capture | CheckStep;
+export type TargetStep = VerifyEffect | SetSend | SetParam | Capture | CheckStep;
 
 /** Kinds that need the rig's instrumentation, state or reference tables: refused here before any target operation (`dsp-quality` refuses them too). */
 const RIG_ONLY_KINDS = [
@@ -182,6 +197,27 @@ function step(value: unknown, index: number): TargetStep {
         throw new Error(`${where} value must be an integer between 0 and 127.`);
       }
       return { action: raw.action, track: raw.track, value: raw.value };
+    case 'set-param': {
+      fields(raw, ['action', 'track', 'encoder', 'word', 'watch', 'shift', 'value'], where);
+      const whole = (key: string, min: number, max: number, fallback?: number) => {
+        const v = raw[key] ?? fallback;
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max)
+          throw new Error(`${where} ${key} must be an integer between ${min} and ${max}.`);
+        return v;
+      };
+      if ((raw.word === undefined) === (raw.watch === undefined))
+        throw new Error(`${where} needs one of word or watch.`);
+      if (raw.watch !== undefined && (typeof raw.watch !== 'string' || raw.watch === ''))
+        throw new Error(`${where} watch must be a name.`);
+      return {
+        action: raw.action,
+        track: whole('track', 1, 16),
+        encoder: whole('encoder', 0, 7),
+        ...(raw.word === undefined ? { watch: raw.watch as string } : { word: whole('word', 0, 255) }),
+        shift: whole('shift', 0, 15, 8),
+        value: whole('value', -32768, 32767),
+      };
+    }
     case 'capture':
       fields(raw, ['action', 'take'], where);
       if (raw.take !== 'dry' && raw.take !== 'wet') throw new Error(`${where} take must be "dry" or "wet".`);
@@ -206,7 +242,13 @@ export function validateTargetScenario(value: unknown): TargetScenario {
     throw new Error('Target scenario must have five [[steps]] and then at least one `check`.');
   }
   const steps = Array.from(raw.steps, step);
-  const [verify, drySend, dry, wetSend, wet] = steps;
+  // `set-param` steps may stand between the verify and the first check; the rest is the fixed order.
+  const firstCheck = steps.findIndex((s) => s.action === 'check');
+  if (steps.some((s, i) => s.action === 'set-param' && (i === 0 || (firstCheck >= 0 && i > firstCheck))))
+    throw new Error('A `set-param` step must come after verify-effect and before the `check` steps.');
+  const fixed = steps.filter((s) => s.action !== 'set-param');
+  if (fixed.length < 6) throw new Error('Target scenario must have five [[steps]] and then at least one `check`.');
+  const [verify, drySend, dry, wetSend, wet] = fixed as [TargetStep, TargetStep, TargetStep, TargetStep, TargetStep];
   if (
     verify.action !== 'verify-effect' ||
     drySend.action !== 'set-send' ||
@@ -217,7 +259,7 @@ export function validateTargetScenario(value: unknown): TargetScenario {
     wetSend.value === 0 ||
     wet.action !== 'capture' ||
     wet.take !== 'wet' ||
-    steps.slice(5).some((later) => later.action !== 'check')
+    fixed.slice(5).some((later) => later.action !== 'check')
   ) {
     throw new Error(
       'Target scenario must verify the effect, set send to 0, capture dry, set a positive send, capture wet, then `check` steps.',

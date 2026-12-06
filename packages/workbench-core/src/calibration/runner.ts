@@ -32,6 +32,8 @@ export interface Rig {
     tap(key: string | number, holdMs?: number): Promise<void>;
     turn(encoder: string | number, by: number): Promise<void>;
   };
+  /** Sets a track's parameter to an exact value through the firmware (the observer read-back and the encoder, `ParamSetter`); resolves with the value observed, and throws when it is not reached. */
+  param?: (o: Extract<Op, { op: 'set-param' }>) => Promise<number>;
   /**
    * Machine or filter type through the firmware's setters (the SETUP command of the debug module). `track` is 1 to 16; a machine `type` is a number or the id of
    * the loaded module whose machine it is (`module#n`: its n-th machine, counted from 1). Resolves when the firmware has performed the change.
@@ -125,6 +127,8 @@ function missing(ops: Op[], rig: Rig, modules: string[]): string | undefined {
       return 'it sets a machine or filter type, which needs the SETUP command of the debug module (the target has no runtime log with it)';
     if ((o.op === 'key' || o.op === 'turn') && !rig.panel)
       return 'it presses keys, and the target has no panel input here';
+    if (o.op === 'set-param' && !rig.param)
+      return 'it sets a parameter, which needs the parameter observer and the remote module on the target';
     if (o.op === 'shot' && !rig.shot) return 'it takes a screenshot, and the target has no screenshot here';
     if (o.op === 'wait' && o.event && !rig.events)
       return 'it waits for a log event, and the target has no runtime log here';
@@ -158,6 +162,10 @@ async function playOp(o: Op, rig: Rig, pause?: (ms: number) => Promise<void>): P
       return rig.panel!.tap(o.key, o.hold_ms);
     case 'turn':
       return rig.panel!.turn(o.encoder, o.by);
+    case 'set-param': {
+      await rig.param!(o);
+      return;
+    }
     case 'setup':
       if (o.what === 'effect') {
         await rig.effect!(o.type, o.route);

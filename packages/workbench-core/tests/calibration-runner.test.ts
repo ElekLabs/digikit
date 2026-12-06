@@ -20,6 +20,10 @@ const lib: StepLibrary = {
     `schema = "dk.steps/1"\nname = "off"\n[[step]]\naction = "midi.note_off"\ntrack = "all"\nkey = 60\n`,
     'off',
   ),
+  param: parseStepFile(
+    `schema = "dk.steps/1"\nname = "param"\n[[step]]\naction = "set-param"\ntrack = 1\nencoder = "ENC B"\nword = 26\nvalue = 6\n`,
+    'param',
+  ),
   mach: parseStepFile(
     `schema = "dk.steps/1"\nname = "mach"\n[[step]]\naction = "setup"\ntrack = 1\nmachine = "a/b"\n`,
     'mach',
@@ -239,6 +243,17 @@ test('the stock case is refused when it counted module rows', async () => {
     run({ ...g.rig, stats: counting }, base + `[[case]]\nid = "stock"\nsteps = "hold"\n`),
     /counted module rows/,
   );
+});
+
+test('a set-param case is skipped without a parameter setter and plays it with one', async () => {
+  const f = fake();
+  const text = base.replace('repeats = 2', 'repeats = 1') + `[[case]]\nid = "stock"\nsteps = "hold"\n[[case]]\nid = "p"\nsteps = "param"\n`;
+  assert.match((await run(f.rig, text))[1]!.skipped!, /parameter observer/);
+  const calls: unknown[] = [];
+  f.rig.param = async (o) => (calls.push(o), o.value);
+  const res = await run(f.rig, text);
+  assert.equal(res[1]!.skipped, undefined);
+  assert.deepEqual(calls, [{ op: 'set-param', track: 1, encoder: 'ENC B', word: 26, shift: 8, value: 6 }]);
 });
 
 test('a case the target cannot play is skipped with its reason, the others run', async () => {
