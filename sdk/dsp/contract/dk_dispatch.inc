@@ -1,4 +1,4 @@
-// The per-block active-slot bitmap and the output guard scan. The bitmap is built by the block hook of core/dsp-voice (`_dv_block` of dsp-voice.s and dsp-voice-dn2.s) once per block, after
+// The per-block active-slot bitmap and the output guard scan. The bitmap is built by the block hook of core/dsp-voice (`_dv_block`, one in each stub) once per block, after
 // the last write of the type words and before the voice loop; the dispatch code of the machines service only reads it. The guard scan is used by the two dispatch files (they differ only in
 // the constants).
 //
