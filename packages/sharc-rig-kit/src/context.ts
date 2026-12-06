@@ -27,7 +27,6 @@ export const PARAM_REC = 0x2506ec; // DT2 1.17 param record base (the stock lite
 export const RELEASE = DIAG + 0x800; // release bytes: byte v is 1 for about a block after voice v's note-off
 export const REC = 0x1d8; // bytes of a voice record
 
-
 /** What the frame consumer holds at the block hook: R4, R8, R12 are dead there (the three loads after the site), the rest is the firmware's, here hostile values. */
 export const BLOCK_REGS: Record<string, number> = {
   R0: 0x7000,

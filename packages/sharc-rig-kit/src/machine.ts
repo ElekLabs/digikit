@@ -412,7 +412,10 @@ export class MachineRig {
         pc: this.built.symbols._dv_block!,
         regs: { ...BLOCK_REGS },
         max_steps: this.stepLimit,
-        reads: [[nw(this.built.data._dv_mask!), 1], [nw(this.built.data._dv_active!), 1]],
+        reads: [
+          [nw(this.built.data._dv_mask!), 1],
+          [nw(this.built.data._dv_active!), 1],
+        ],
         read_regs: names,
       },
     });

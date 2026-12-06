@@ -11,7 +11,6 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTIVE,
   BLOCK_BP,
-  BLOCK_REGS,
   DIAG,
   MASK,
   MachineRig,

@@ -223,7 +223,6 @@ export interface CallOptions {
 
 const u32 = (n: number): number => n >>> 0;
 
-
 export class VoiceRig {
   readonly coreSymbols: Record<string, number>;
   readonly coreChecked: number;
@@ -334,7 +333,14 @@ export class VoiceRig {
 
   /** The DM as ops: every word of `dm`, then the calls in order (the result of the last one comes back). */
   private async run(
-    calls: { entry: number; regs: Record<string, number>; reads: Record<string, [number, number]>; maxSteps: number; readRegs: string[]; before?: [number, number][] }[],
+    calls: {
+      entry: number;
+      regs: Record<string, number>;
+      reads: Record<string, [number, number]>;
+      maxSteps: number;
+      readRegs: string[];
+      before?: [number, number][];
+    }[],
     breaks: number[],
   ): Promise<{ res: CallResult; names: string[]; all: CallResult[] }> {
     const last = calls.at(-1)!;
@@ -369,11 +375,16 @@ export class VoiceRig {
    * The block hook (`_dv_block`) as the frame consumer runs it before the voice loop: R4, R8, R12 hold the stand-in values the firmware would have, every other
    * register is hostile. Returns the call: `regs` are the registers it left, `in` the ones it was given; `reads` the words asked for (`mask`, `active` are always there).
    */
-  async blockStart(o: { regs?: Record<string, number>; reads?: Record<string, [number, number]>; readRegs?: string[] } = {}): Promise<VoiceCall> {
+  async blockStart(
+    o: { regs?: Record<string, number>; reads?: Record<string, [number, number]>; readRegs?: string[] } = {},
+  ): Promise<VoiceCall> {
     const regs: Record<string, number> = { ...BLOCK_REGS, ...o.regs };
     const reads: Record<string, [number, number]> = { mask: [nw(MASK), 1], active: [nw(ACTIVE), 1], ...o.reads };
     const readRegs = o.readRegs ?? Object.keys(BLOCK_REGS);
-    const r = await this.run([{ entry: this.coreSymbols._dv_block!, regs, reads, maxSteps: 20000, readRegs }], [BLOCK_BP]);
+    const r = await this.run(
+      [{ entry: this.coreSymbols._dv_block!, regs, reads, maxSteps: 20000, readRegs }],
+      [BLOCK_BP],
+    );
     return this.finish(r, regs, readRegs);
   }
 
@@ -419,7 +430,14 @@ export class VoiceRig {
       await this.run(
         [
           { entry: this.coreSymbols._dv_block!, regs: { ...BLOCK_REGS }, reads: {}, maxSteps: 20000, readRegs: [] },
-          { entry: this.coreSymbols._dv_entry!, regs, reads, maxSteps: o.maxSteps ?? 20000, readRegs: READ_REGS, before: over },
+          {
+            entry: this.coreSymbols._dv_entry!,
+            regs,
+            reads,
+            maxSteps: o.maxSteps ?? 20000,
+            readRegs: READ_REGS,
+            before: over,
+          },
         ],
         [STOCK_BP, BLOCK_BP, ...(o.breaks ?? [])],
       ),
@@ -434,7 +452,10 @@ export class VoiceRig {
     const regs = { ...FRIENDLY, R12: track, R8: 2 * track, I6: STACK, I7: STACK };
     const reads: Record<string, [number, number]> = { lev: [nw(FRAME + 0xec + 0x60 * track), 1] };
     return this.finish(
-      await this.run([{ entry: this.coreSymbols._dv_unpack!, regs, reads, maxSteps: 20000, readRegs: [] }], [UNPACK_BP]),
+      await this.run(
+        [{ entry: this.coreSymbols._dv_unpack!, regs, reads, maxSteps: 20000, readRegs: [] }],
+        [UNPACK_BP],
+      ),
       regs,
       [],
     );

@@ -657,10 +657,11 @@ class MachineRig:
         """The block hook `_dv_block` of core/dsp-voice builds the registered-type mask and the active-slot bitmap (dk_dispatch.inc) once per
         block, before the first voice: this runs the real hook on the table and the type words as the frame consumer's hook does, before every
         measured call, and the call sees the words the assembly left. Only the measured call is counted (`block_instructions` is the hook's)."""
-        res = self.sess.call("_dv_block", dict(dv.BLOCK_REGS), max_steps=self.step_limit)
+        res = self.sess.call(
+            "_dv_block", dict(dv.BLOCK_REGS), max_steps=self.step_limit
+        )
         assert (
-            res["halt"]["reason"] == "breakpoint"
-            and res["final_pc_sw"] == dv.BLOCK_BP
+            res["halt"]["reason"] == "breakpoint" and res["final_pc_sw"] == dv.BLOCK_BP
         ), f"block hook: {res['halt']}"
         self.block_instructions = res["instructions"]
 
