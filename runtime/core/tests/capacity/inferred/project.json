@@ -8,7 +8,7 @@
       {
         "files": ["inferred-needs.device.test.ts"],
         "firmwareOnly": "the resources the real loader takes equal the needs patchkit infers (full tier; no host test of this seam yet)",
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "digikit/debug",
           "digikit/probe",

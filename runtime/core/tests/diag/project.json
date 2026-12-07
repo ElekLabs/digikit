@@ -116,7 +116,7 @@
         "files": [
           "memaudit.device.test.ts"
         ],
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "test/c-demo",
           "test/dyn-demo",
