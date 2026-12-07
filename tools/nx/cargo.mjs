@@ -684,7 +684,11 @@ export const createNodesV2 = [
           name,
           root,
           ...buildSourcesInput,
-          tags: ['rust', ...(LINKS_GEN.has(name) || EMBEDS_UI.has(name) ? ['rust-local'] : []), ...(name in HERMETIC || name in LIB_TESTS ? ['rust-cached'] : [])],
+          tags: [
+            'rust',
+            ...(LINKS_GEN.has(name) || EMBEDS_UI.has(name) ? ['rust-local'] : []),
+            ...(name in HERMETIC || name in LIB_TESTS ? ['rust-cached'] : []),
+          ],
           targets: {
             'rust-clippy': rustClippy(name),
             ...(!NO_TESTS.has(name) && { 'rust-tests': rustTests(name) }),

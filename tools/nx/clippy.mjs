@@ -89,7 +89,9 @@ const main = (argv) => {
     if (argv[i] === '--allow-increase') allowed.add(argv[++i]);
     else if (!argv[i].startsWith('--')) names.push(argv[i]);
   }
-  const dirs = Object.fromEntries(workspaceMembers(root).map((m) => [read(root, join(m, 'Cargo.toml')).package.name, m]));
+  const dirs = Object.fromEntries(
+    workspaceMembers(root).map((m) => [read(root, join(m, 'Cargo.toml')).package.name, m]),
+  );
   const all = Object.keys(dirs);
   const base = baseline();
   if (!write) {
@@ -100,19 +102,28 @@ const main = (argv) => {
     }
     const { found, broken, stderr } = runCrate(name, dirs[name]);
     if (broken) {
-      console.error(stderr.split('\n').filter((l) => /^error/.test(l)).join('\n') || stderr.slice(-2000));
+      console.error(
+        stderr
+          .split('\n')
+          .filter((l) => /^error/.test(l))
+          .join('\n') || stderr.slice(-2000),
+      );
       console.error(`clippy: ${name}: cargo failed without a diagnostic`);
       process.exit(1);
     }
     const limit = base[name] ?? 0;
     if (found.length > limit) {
       for (const line of found) console.error(line);
-      console.error(`clippy: ${name}: ${found.length} diagnostics, baseline ${limit}. Fix the new ones: the baseline only goes down.`);
+      console.error(
+        `clippy: ${name}: ${found.length} diagnostics, baseline ${limit}. Fix the new ones: the baseline only goes down.`,
+      );
       process.exit(1);
     }
     console.log(`clippy: ${name}: ${found.length} diagnostics, baseline ${limit}`);
     if (found.length < limit)
-      console.log(`clippy: ${name}: below its baseline: commit the lower count with \`node tools/nx/clippy.mjs --write ${name}\``);
+      console.log(
+        `clippy: ${name}: below its baseline: commit the lower count with \`node tools/nx/clippy.mjs --write ${name}\``,
+      );
     return;
   }
   const next = { ...base };
@@ -124,7 +135,9 @@ const main = (argv) => {
       continue;
     }
     if (found.length > (base[name] ?? 0) && !allowed.has(name) && !allowed.has('*')) {
-      failures.push(`${name}: ${found.length} diagnostics above the baseline ${base[name] ?? 0}; --allow-increase ${name} to raise it`);
+      failures.push(
+        `${name}: ${found.length} diagnostics above the baseline ${base[name] ?? 0}; --allow-increase ${name} to raise it`,
+      );
       continue;
     }
     if (found.length) next[name] = found.length;
@@ -138,7 +151,9 @@ const main = (argv) => {
   }
   const sorted = Object.fromEntries(Object.entries(next).sort(([a], [b]) => (a < b ? -1 : 1)));
   writeFileSync(BASELINE, `${JSON.stringify(sorted, null, 2)}\n`);
-  console.log(`clippy: baseline written: ${Object.keys(sorted).length} crates, ${Object.values(sorted).reduce((a, b) => a + b, 0)} diagnostics`);
+  console.log(
+    `clippy: baseline written: ${Object.keys(sorted).length} crates, ${Object.values(sorted).reduce((a, b) => a + b, 0)} diagnostics`,
+  );
 };
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

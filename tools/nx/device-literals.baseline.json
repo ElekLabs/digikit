@@ -423,7 +423,7 @@
   "packages/workbench-core/tests/target-test.test.ts": 1,
   "packages/workbench-core/tests/transfer-app.test.ts": 26,
   "packages/workbench-core/tests/transfer-connection.test.ts": 14,
-  "project.json": 2,
+  "project.json": 1,
   "pyproject.toml": 3,
   "runtime/apps/digikit-menu/README.md": 5,
   "runtime/apps/digikit-menu/module.toml": 2,
