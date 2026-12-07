@@ -24,3 +24,6 @@ serde_json = "1"
 [lib]
 name = "machine"
 crate-type = ["rlib"]
+
+[dev-dependencies]
+sha2 = "0.10"

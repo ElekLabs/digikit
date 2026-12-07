@@ -242,6 +242,48 @@ fn hex(bytes: impl Iterator<Item = u8>) -> String {
 mod tests {
     use super::*;
 
+    /// The pinned snapshot bytes: the `leds` line of this crate's `snapshot-golden.txt` (its `format` line is kept).
+    fn golden_check(got: &str) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("snapshot-golden.txt");
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let format = text
+            .lines()
+            .find(|l| l.starts_with("format "))
+            .unwrap_or("format 0");
+        let line = format!("leds {got}");
+        if std::env::var_os("DIGI_UPDATE_SNAPSHOT_GOLDEN").is_some() {
+            std::fs::write(&path, format!("{format}\n{line}\n")).unwrap();
+            return;
+        }
+        assert!(
+            text.lines().any(|l| l == line),
+            "snapshot bytes changed (leds): if a stored snapshot no longer restores the same state, bump SNAPSHOT_FORMAT \
+             (control/src/snapshot_store.rs), set `format` in {path:?} and update the golden (DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p elektron-native-boot), \
+             then run node tools/nx/contract-pins.mjs --write"
+        );
+    }
+
+    /// A fixed decoder state (LED2): its snapshot bytes are pinned, and a load then a save gives the same bytes.
+    #[test]
+    fn snapshot_bytes_are_pinned_and_round_trip() {
+        use sha2::{Digest, Sha256};
+        let mut p = PanelLeds::default();
+        p.feed(&[0xb9, 0x19, 0x71, 0xb5, 0x05, 1, 2, 3, 0xb9, 0x1a]);
+        let mut w = periph::snap::Writer::default();
+        p.snap_save(&mut w);
+        let bytes = w.buf;
+        let mut q = PanelLeds::default();
+        q.snap_load(&mut periph::snap::Reader::new(&bytes)).unwrap();
+        let mut again = periph::snap::Writer::default();
+        q.snap_save(&mut again);
+        assert_eq!(again.buf, bytes, "load then save");
+        let sum: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|x| format!("{x:02x}"))
+            .collect();
+        golden_check(&sum);
+    }
+
     #[test]
     fn snapshot_round_trip_keeps_leds_and_partial_record() {
         let mut p = PanelLeds::default();
