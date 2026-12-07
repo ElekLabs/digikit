@@ -1,12 +1,12 @@
 """Cache key and input audit of the coupled PGO `digi-emud` daemon (the Nx `daemon-<dev>` targets).
 
     uv run python -m tools.devtools.emud_key key   --device dt2
-    uv run python -m tools.devtools.emud_key test-key --device dt2 --entry STORE_ENTRY
+    uv run python -m tools.devtools.emud_key guest-key --device dt2 --entry STORE_ENTRY
     uv run python -m tools.devtools.emud_key audit --device dt2 --depfile FILE [--target-dir DIR]
 
 `key` prints a sha256 over everything the daemon build reads: the source files (SOURCE_GLOBS, content
 hashes), the build recipe scripts (RECIPE_FILES), the PGO profile (content), the Rust toolchain pin, `rustc -vV` and the build flags.
-`guest-key` keys the engine's files only (see the guest key below); `test-key` is the key of a device test that does not run patchkit (see TEST_KEY_EXCLUDED), without the files of the other devices; `verify_build daemons` writes it to dist/bytes/daemon-test-<device>.key.
+`guest-key` is the key of a device test that does not run patchkit: the engine's files only (see the guest key below), without the files of the other devices, plus the RPC SCHEMA_VERSION and the SNAPSHOT_FORMAT; `verify_build daemons` writes it to dist/bytes/daemon-test-<device>.key and daemon-guest-<device>.key.
 The daemon holds no generated core (it loads the core library of each device, whose key is in the test key), so the
 generated core is not a key input. The profile is resolved with the same calls as tools/patchkit/pk_emud_pgo.py.
 
@@ -30,7 +30,7 @@ import re
 import subprocess
 import sys
 import tomllib
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from tools.firmware import device as device_files
@@ -132,13 +132,12 @@ def key_of(inputs: EmudInputs) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-# The daemon part of the cache key of a device test that does not run patchkit itself (dist/bytes/daemon-test-<device>.key). It follows what
-# the build read, not the source globs: the repository files in the cargo dependency file of the build (`files.txt` of the store
-# entry, written by verify_build from `repo_files_of_depfile`), the registry crates of the daemon's dependency closure (`cargo tree`,
-# not the whole Cargo.lock: an unrelated workspace member changes neither), the generated core, the profile, rustc and the flags. The
-# patchkit sources are left out: a test result follows the patched image bytes (dist/bytes/images.sha256). So are the workspace crates the
-# daemon reaches only through patchkit (`patchkit_only_dirs`, for example dksharc): their effect is in the image and pack bytes too. A crate
-# the daemon also reaches by another path stays. The store key (`key_of`) is not touched.
+# The daemon part of the cache key of a device test that does not run patchkit itself (the guest key below). It follows what the build read, not
+# the source globs: the registry crates of the daemon's dependency closure (`cargo tree`, not the whole Cargo.lock: an unrelated workspace member
+# changes neither), the generated core, the profile, rustc and the flags. The patchkit sources are left out: a test result follows the patched
+# image bytes (dist/bytes/images.sha256). So are the workspace crates the daemon reaches only through patchkit (`patchkit_only_dirs`, for example
+# dksharc): their effect is in the image and pack bytes too. A crate the daemon also reaches by another path stays. The store key (`key_of`) is
+# not touched.
 TEST_KEY_EXCLUDED = ("packages/patchkit/", "out/")
 
 # Test sources (config/test-source-patterns.json, the one definition; tools/nx/test-source.mjs documents its readers). The release build
@@ -307,10 +306,9 @@ def _daemon_record(
     root: Path,
     patchkit_only: Sequence[str],
     keep: str | None,
-    drop: Callable[[str], bool],
     extra: Mapping[str, object],
 ) -> str:
-    """sha256 of the daemon key record over the files of NAMES without the test-key exclusions and without those DROP selects."""
+    """sha256 of the daemon key record over the files of NAMES without the test-key exclusions."""
     record = {
         "version": 2,
         "files": sorted(
@@ -328,7 +326,6 @@ def _daemon_record(
                 )
             )
             and not is_test_source(name)
-            and not drop(name)
         ),
         "closure": closure,
         "gen": {
@@ -346,26 +343,13 @@ def _daemon_record(
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def test_key_of(
-    inputs: EmudInputs,
-    names: Sequence[str],
-    closure: str,
-    root: Path = ROOT,
-    patchkit_only: Sequence[str] = (),
-    keep: str | None = None,
-) -> str:
-    """The test key (the full daemon key): see the comment above. NAMES are repository files (relative to ROOT). KEEP is the device the key
-    is for: the files of every other device are left out (see `non_cell_device_prefixes`); without it only the devices without a cell are."""
-    return _daemon_record(
-        inputs, names, closure, root, patchkit_only, keep, lambda _name: False, {}
-    )
-
-
 # The guest key (dist/bytes/daemon-guest-<device>.key): the daemon key over the files the build read of digi-engine and what it reaches
 # (`engine-files.txt` of the store entry: the daemon's dependency file without the files below a workspace crate that digi-engine does not
 # reach, `non_engine_dirs`, from cargo's own graph). digi-engine is the guest: the coupled runtime, firmware session, jobs, inputs and card
 # bytes. digi-control (RPC, sockets, host folders, profiling, the snapshot store's eviction) depends on it and is no part of that list, so an
-# edit of control moves the full key (the scheduled full tier, `DIGI_DAEMON_KEY=full`) and the contract suite, not the device halves. No
+# edit of control moves the contract suite, not the device halves; `mise run test:full` is the uncached run of everything. The RPC surface and the snapshot
+# format are control constants that the engine's files do not hold, so the key adds `SCHEMA_VERSION` and `SNAPSHOT_FORMAT` (`contract_versions`;
+# tools/nx/contract-pins.mjs ties both to the RPC surface and the snapshot goldens): a change of either rekeys the device tests and the snapshot store. No
 # list is kept by hand. `engine_audit` reads the engine's own dependency file (rustc's `digi_engine-<hash>.d`) and fails the build when it
 # holds a file below the control crate, for example an `include_str!` across the line: the engine would then read plumbing.
 _CONTROL = "packages/emulator/control/"
@@ -409,6 +393,21 @@ def check_engine(target_dir: Path) -> None:
         )
 
 
+def contract_versions(root: Path = ROOT) -> dict[str, int]:
+    """`SCHEMA_VERSION` (proto.rs, the RPC contract) and `SNAPSHOT_FORMAT` (snapshot_store.rs, the snapshot container) of the control crate."""
+    out: dict[str, int] = {}
+    for name, file in (
+        ("SCHEMA_VERSION", "src/proto.rs"),
+        ("SNAPSHOT_FORMAT", "src/snapshot_store.rs"),
+    ):
+        text = (root / _CONTROL / file).read_text()
+        match = re.search(rf"pub const {name}: u32 = (\d+);", text)
+        if not match:
+            raise ValueError(f"emud_key: {name} not found in control {file}")
+        out[name] = int(match.group(1))
+    return out
+
+
 def guest_key_of(
     inputs: EmudInputs,
     names: Sequence[str],
@@ -416,8 +415,9 @@ def guest_key_of(
     root: Path = ROOT,
     patchkit_only: Sequence[str] = (),
     keep: str | None = None,
+    versions: Mapping[str, int] | None = None,
 ) -> str:
-    """The guest key: the test key record over the engine's files NAMES."""
+    """The key of a device test: the daemon record over the engine's files NAMES plus the control constants (read from ROOT when VERSIONS is None)."""
     return _daemon_record(
         inputs,
         names,
@@ -425,8 +425,10 @@ def guest_key_of(
         root,
         patchkit_only,
         keep,
-        lambda _name: False,
-        {"kind": "guest"},
+        {
+            "kind": "guest",
+            "versions": dict(contract_versions(root) if versions is None else versions),
+        },
     )
 
 
@@ -570,18 +572,6 @@ def key(device: str) -> str:
     return key_of(inputs(device))
 
 
-def test_key(device: str, entry: Path) -> str:
-    """The test key of DEVICE from the store ENTRY (its `files.txt`)."""
-    names = (entry / "files.txt").read_text().split()
-    return test_key_of(
-        inputs(device),
-        names,
-        cargo_closure(),
-        patchkit_only=patchkit_only_dirs(),
-        keep=device,
-    )
-
-
 def guest_key(device: str, entry: Path) -> str:
     """The guest key of DEVICE from the store ENTRY (its `engine-files.txt`)."""
     return guest_key_of(
@@ -597,8 +587,8 @@ def guest_key(device: str, entry: Path) -> str:
 NODSP_FEATURES = "cf-profile"
 
 
-def nodsp_keys(depfile: Path, target_dir: Path) -> tuple[str, str]:
-    """`(full, guest)` keys of the no-DSP daemon from the dependency file of its build. The engine audit runs first (`engine_audit`)."""
+def nodsp_key(depfile: Path, target_dir: Path) -> str:
+    """The key of the no-DSP daemon from the dependency file of its build. The engine audit runs first (`engine_audit`)."""
     from tools.emulator import digi_env
 
     names = repo_files_of_depfile(depfile.read_text(), ROOT, target_dir)
@@ -617,30 +607,25 @@ def nodsp_keys(depfile: Path, target_dir: Path) -> tuple[str, str]:
     only = patchkit_only_dirs(features=NODSP_FEATURES)
     check_engine(target_dir)
     engine = engine_files(names, ROOT, NODSP_FEATURES)
-    return (
-        test_key_of(base, names, closure, ROOT, only, ALL_DEVICES),
-        guest_key_of(base, engine, closure, ROOT, only, ALL_DEVICES),
-    )
+    return guest_key_of(base, engine, closure, ROOT, only, ALL_DEVICES)
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("key", "test-key", "guest-key", "audit"):
+    for name in ("key", "guest-key", "audit"):
         sp = sub.add_parser(name)
         sp.add_argument("--device", required=True, choices=device_files.shorts())
-    for name in ("test-key", "guest-key"):
-        sub.choices[name].add_argument(
-            "--entry",
-            type=Path,
-            required=True,
-            help="the store entry directory (holds files.txt)",
-        )
-    nodsp = sub.add_parser("nodsp-keys")
+    sub.choices["guest-key"].add_argument(
+        "--entry",
+        type=Path,
+        required=True,
+        help="the store entry directory (holds engine-files.txt)",
+    )
+    nodsp = sub.add_parser("nodsp-key")
     nodsp.add_argument("--depfile", type=Path, required=True)
     nodsp.add_argument("--target-dir", type=Path, required=True)
-    nodsp.add_argument("--out-full", type=Path, required=True)
-    nodsp.add_argument("--out-guest", type=Path, required=True)
+    nodsp.add_argument("--out", type=Path, required=True)
     sub.choices["audit"].add_argument("--depfile", type=Path, required=True)
     sub.choices["audit"].add_argument(
         "--target-dir",
@@ -652,16 +637,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "key":
             print(key(args.device))
             return 0
-        if args.cmd == "test-key":
-            print(test_key(args.device, args.entry))
-            return 0
         if args.cmd == "guest-key":
             print(guest_key(args.device, args.entry))
             return 0
-        if args.cmd == "nodsp-keys":
-            full, guest = nodsp_keys(args.depfile, args.target_dir)
-            args.out_full.write_text(f"{full}\n")
-            args.out_guest.write_text(f"{guest}\n")
+        if args.cmd == "nodsp-key":
+            args.out.write_text(f"{nodsp_key(args.depfile, args.target_dir)}\n")
             return 0
         from tools.patchkit import pk_emud_pgo
 

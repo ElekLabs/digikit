@@ -175,12 +175,11 @@ def core_env(devices: list[str]) -> tuple[dict[str, str], dict[str, str]]:
 
 def build_daemons(
     devices: list[str],
-) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
+) -> tuple[dict[str, str], dict[str, str]]:
     """Provide the daemons of DEVICES from the store: the paths for downstream consumers (with the core libraries, see
-    `core_env`), and the full test key and the guest key of each device (from the files the build read, see
-    emud_key.test_key_of and guest_key_of, and the key of the device's core library)."""
+    `core_env`), and the key of each device's tests (from the files the build read, see emud_key.guest_key_of, and the key of the
+    device's core library)."""
     env: dict[str, str] = {}
-    test_keys: dict[str, str] = {}
     guest_keys: dict[str, str] = {}
     root = store_root()
     for device in devices:
@@ -192,18 +191,15 @@ def build_daemons(
             continue
         binary = ensure_daemon(device, syx, root)
         env[f"DIGI_EMUD_{device.upper()}"] = str(binary)
-        test_key = emud_key.test_key(device, binary.parent)
         guest_key = emud_key.guest_key(device, binary.parent)
         core, keys = core_env([device])
         env.update(core)
         if device in keys:
-            test_key, guest_key = (
-                hashlib.sha256(f"{k}\ncore {keys[device]}".encode()).hexdigest()
-                for k in (test_key, guest_key)
-            )
-        test_keys[device] = test_key
+            guest_key = hashlib.sha256(
+                f"{guest_key}\ncore {keys[device]}".encode()
+            ).hexdigest()
         guest_keys[device] = guest_key
-    return env, test_keys, guest_keys
+    return env, guest_keys
 
 
 def build_cores(
@@ -259,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     if unknown:
         ap.error(f"unknown devices: {', '.join(unknown)}")
     try:
-        env, test_keys, guest_keys = build_daemons(devices)
+        env, guest_keys = build_daemons(devices)
     except pk_harness.HarnessError as exc:
         print(f"verify_build: {exc}", file=sys.stderr)
         return 1
@@ -273,22 +269,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.env_out:
         args.env_out.write_text(json.dumps(env, indent=2) + "\n")
         # dist/bytes/daemon-test-<device>.key, the key only: the device tasks of a merge key hash the file of their own device instead
-        # of the daemon path, which moves with every patchkit edit. It holds the guest key, or the full key with DIGI_DAEMON_KEY=full
-        # (docs/TESTING.md "Nx cache"); daemon-guest-<device>.key and daemon-full-<device>.key always hold the two.
-        # dist/bytes/daemon-test.key lists the full keys of all devices, one `device key` line each.
-        selected = (
-            test_keys if os.environ.get("DIGI_DAEMON_KEY") == "full" else guest_keys
-        )
+        # of the daemon path, which moves with every patchkit edit. daemon-guest-<device>.key holds the same key (read by the snapshot
+        # store, tools/nx/device-inputs.mjs hashes the other). dist/bytes/daemon-test.key lists the keys of all devices, one `device key` line each.
         key_file = args.env_out.parent / "bytes" / "daemon-test.key"
         key_file.parent.mkdir(parents=True, exist_ok=True)
-        key_file.write_text("".join(f"{d} {k}\n" for d, k in sorted(test_keys.items())))
-        for pattern in ("daemon-test-*.key", "daemon-guest-*.key", "daemon-full-*.key"):
+        key_file.write_text(
+            "".join(f"{d} {k}\n" for d, k in sorted(guest_keys.items()))
+        )
+        for pattern in ("daemon-test-*.key", "daemon-guest-*.key"):
             for stale in key_file.parent.glob(pattern):
                 stale.unlink()
-        for d in test_keys:
-            (key_file.parent / f"daemon-test-{d}.key").write_text(f"{selected[d]}\n")
-            (key_file.parent / f"daemon-guest-{d}.key").write_text(f"{guest_keys[d]}\n")
-            (key_file.parent / f"daemon-full-{d}.key").write_text(f"{test_keys[d]}\n")
+        for d, k in guest_keys.items():
+            (key_file.parent / f"daemon-test-{d}.key").write_text(f"{k}\n")
+            (key_file.parent / f"daemon-guest-{d}.key").write_text(f"{k}\n")
     return 0
 
 
