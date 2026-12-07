@@ -11,11 +11,7 @@ import { repoRoot } from '../firmware-inputs.ts';
  * that changed only host plumbing therefore restores the snapshots of the build before it. When either is missing the store is keyed on the
  * daemon build, as before.
  */
-export function snapshotKey(input: {
-  daemonKey: string;
-  guestKey?: string;
-  format?: number;
-}): string {
+export function snapshotKey(input: { daemonKey: string; guestKey?: string; format?: number }): string {
   const { daemonKey, guestKey, format } = input;
   if (!guestKey || format === undefined) return daemonKey;
   return `guest-${guestKey}-f${format}`;

@@ -312,10 +312,7 @@ const GATE = {
       ],
       // the binary and its keys. daemon-nodsp.sha256 is the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of
       // daemon-test-<device>.key): the guest key.
-      outputs: [
-        '{workspaceRoot}/dist/bin/digi-emud-nodsp',
-        '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256',
-      ],
+      outputs: ['{workspaceRoot}/dist/bin/digi-emud-nodsp', '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256'],
       options: {
         commands: [
           // the no-core target dir and the cf-profile variant of the daemon (every workbench daemon has the run-time ColdFire profile)
