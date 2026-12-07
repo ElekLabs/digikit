@@ -31,6 +31,12 @@ fn arena_used(
         .used()
 }
 
+/// The arena the settle block takes, which every load's fit counts beside its claim.
+fn settle() -> u32 {
+    dkheader::arena_block(Loader::<FakePlatform, FakeImages, FakeRegistry>::settle_bytes())
+        .expect("the settle block has a size")
+}
+
 fn put_b(l: &mut Fake, arena: u32) {
     l.m.files.insert(
         PATH_B[..PATH_B.len() - 1].to_vec(),
@@ -85,7 +91,7 @@ fn a_reload_that_fits_only_with_its_own_claim_returned_is_accepted() {
         let others = arena_used(&mut rt) - limit * 3 / 4;
         // the most the pool holds once the old claim is back: more than is free now
         assert!(limit - others > limit - arena_used(&mut rt));
-        put_b(&mut l, limit - others);
+        put_b(&mut l, limit - others - settle());
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), OK);
         assert_eq!(rt.unload(1), OK);
         assert_eq!(rt.reload_load(1, PATH_B.as_ptr()), OK);
@@ -130,7 +136,7 @@ fn a_live_check_predicts_the_shortage_the_load_would_meet() {
             E_PLAN_FIT,
             "the load meets the same shortage"
         );
-        c(&mut l, free - record);
+        c(&mut l, free - record - settle());
         assert_eq!(rt.live_check_load(2, PATH_C.as_ptr()), OK);
         assert_eq!(rt.live_load(2, PATH_C.as_ptr()), OK);
     }
@@ -154,7 +160,7 @@ fn a_verdict_is_given_for_the_package_it_was_asked_for_and_leaves_the_other_tabl
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), E_PLAN_FIT);
         assert_eq!(l.tables.table(0).to_vec(), table_of_a);
         // what fits once B's own claim is back
-        put_b(&mut l, limit - others);
+        put_b(&mut l, limit - others - settle());
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), OK);
         assert_eq!(l.tables.table(0).to_vec(), table_of_a);
         assert!(rt.manager().unwrap().live().contains(PackageId(0)));
@@ -181,7 +187,7 @@ fn a_live_check_counts_the_load_scratch_with_the_claim() {
         };
         let free = limit - arena_used(&mut rt);
         let record = arena_used(&mut rt) - limit / 2;
-        let most = free - record;
+        let most = free - record - settle();
         c(&mut l, most);
         assert_eq!(
             rt.live_check_load(2, PATH_C.as_ptr()),
@@ -240,7 +246,7 @@ fn a_reload_check_counts_the_load_scratch_and_a_refusal_touches_nothing() {
         row_loaded(1);
         let others = arena_used(&mut rt) - limit * 3 / 4;
         // the most the pool holds once the old claim is back
-        put_b(&mut l, limit - others);
+        put_b(&mut l, limit - others - settle());
         assert_eq!(
             rt.reload_check(1, PATH_B.as_ptr()),
             OK,
