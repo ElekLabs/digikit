@@ -90,3 +90,17 @@ test('both CPUs and the spans make one artifact; the clock names both sources', 
 test('run ids are the date and time', () => {
   assert.equal(runId('emu', new Date('2026-11-15T12:34:56Z')), 'emu-20261115T123456');
 });
+
+test('extras add annotations only when there are some, and their metrics always', () => {
+  const none = buildProfile({
+    run: {},
+    extras: { annotations: [], metrics: [{ name: 'emu.sharc.tier', unit: 'rows', na_reason: 'x' }] },
+  });
+  assert.equal('annotations' in none, false);
+  assert.deepEqual(none.metrics, [{ name: 'emu.sharc.tier', unit: 'rows', na_reason: 'x' }]);
+  const some = buildProfile({
+    run: {},
+    extras: { annotations: [{ cpu: 'sharc', series: 's', addr: 1, fields: {} }], metrics: [] },
+  });
+  assert.equal((some.annotations as unknown[]).length, 1);
+});

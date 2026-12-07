@@ -46,6 +46,21 @@ impl Engine {
         })
     }
 
+    /// The SHARC fast tier's report per root; `None` is a DSP without a fast tier. `cov` sets the decline and exit counting
+    /// first, `reset` clears those counters after the read.
+    #[cfg(feature = "sharc")]
+    pub fn sharc_tier_report(
+        &mut self,
+        cov: Option<bool>,
+        reset: bool,
+    ) -> EngineResult<Option<sharc_peer::TierReport>> {
+        self.with_runtime(|r| {
+            r.sharc_tier_report(cov, reset).ok_or_else(|| {
+                EngineError::new(ErrorKind::AudioUnavailable, "no DSP audio session")
+            })
+        })
+    }
+
     /// Switch the DSP profile on or off. On: the DSP blocks, instructions and idle-skipped instructions the worker had counted
     /// (the base later readings subtract).
     #[cfg(feature = "sharc-profile")]

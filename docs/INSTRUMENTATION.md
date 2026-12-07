@@ -870,10 +870,11 @@ The workbench runs the same code from the Calibration tab of the right-hand colu
 # `mise run module:cost` first builds apps/web/public/{patchkit,dkprof}.wasm and packs the services (dist/modules/<device>/*.dks)
 pnpm nx:pilot run sharc-rig:build && pnpm nx:pilot run patchkit:cli   # once: dist/ (or DIGI_SHARC_RIG and DIGI_PATCHKIT)
 mise run module:cost -- digikit/pluck --device dt2      # the rig only, about a second
-mise run module:cost -- digikit/pluck --device dt2 --run-dir out/runs/module-cost-emu   # the rig and the emulator of that run directory
+mise run module:cost -- digikit/pluck --device dt2 --emu   # the rig and the emulator, on a profiling daemon that module:cost builds and starts itself
+mise run module:cost -- digikit/pluck --device dt2 --run-dir out/runs/module-cost-emu   # or the emulator of that run directory
 ```
 
-The emulator is the caller's: `--run-dir DIR` is the run directory of a running emulator daemon built with the `sharc-profile` feature and the debug module on its card (`mise run dk:dev -- digikit/debug,<module> --device dt2` starts one; its run directory is in the report). The calibration run packs the modules it installs itself (`patchkit pack` into `<out>/calibration/library/`, the debug module included), so the desktop app's `out/modules` is not read: a file there from an older packer cannot refuse the load (E_CONTRACT, result -48). The default run directory `out/native/run` is never used implicitly (it is the workbench's). Without `--run-dir` only the rig part runs.
+`--emu` builds the daemon with the `sharc-profile` feature (`uv run python -m tools.devtools.verify_build profile-daemon --device dt2`: the daemon launcher `native_emu --daemon --sharc-profile`, its own cargo target dir, so the first build is cold), starts it with `dk:dev` on a card with the debug module and the module, runs the calibration case and stops it. A failed build stops the run with the cargo error; there is no fallback to a daemon without the feature. `--run-dir DIR` is the run directory of a daemon you started: built with the `sharc-profile` feature and with the debug module on its card (`mise run dk:dev -- digikit/debug,<module> --device dt2` starts one with the `DIGI_EMUD_<DEV>` of your build; its run directory is in the report). The calibration run packs the modules it installs itself (`patchkit pack` into `<out>/calibration/library/`, the debug module included), so the desktop app's `out/modules` is not read: a file there from an older packer cannot refuse the load (E_CONTRACT, result -48). The default run directory `out/native/run` is never used implicitly (it is the workbench's). Without `--run-dir` only the rig part runs.
 
 Output (the numbers of a run are in the finding of the day; the layout is stable):
 
@@ -892,21 +893,27 @@ Emulator, calibration case <id>, 3 captures
   budget: ...
   credited by address (load table and map): N per block over B blocks
   tiers of the whole DSP over the window: fast, block, interpreted; engine since start
+  fast tier of the whole DSP: N roots, N built, N refused, N untried (declines and exits count this window; ...)
+    root ADDR refused: <reason>
+    root ADDR built: N calls, N insns, handed back: req N, window N
+      declined (Nx): <entry requirement>
+      exit at ADDR <kind>: Nx, N insns before it
   host cost: not measured (needs the DSP-thread host instruction counter in the daemon status)
   note: ...
 ```
 
-`--json` prints `dk.modulecost/1` (the same numbers: `rig`, `emulator` with `rows`, `credit`, `tiers`, `host`, `budget`); the folder `out/runs/module-cost/<id>/<device>/` (or `--out`; emptied at every run) keeps `module-cost.json`, the rig files (`rig/profile.json`, `rig/rig.addrmap.json`), the calibration captures with their `<case>-<n>.emu.window.json` and the module's pack and address map.
+`--json` prints `dk.modulecost/1` (the same numbers: `rig`, `emulator` with `rows`, `credit`, `tiers`, `tier`, `host`, `budget`); the folder `out/runs/module-cost/<id>/<device>/` (or `--out`; emptied at every run) keeps `module-cost.json`, the rig files (`rig/profile.json`, `rig/rig.addrmap.json`), the calibration captures with their `<case>-<n>.emu.window.json` and the module's pack and address map.
 
 What each number is:
 
 - **Rig**: exact instructions of the generated core for the steady blocks of the module's first conformance case, credited to the module by dkprof (its owner row); the runtime adapter that the rig puts around it is shown apart. Per sample is per block over 32 frames, per voice over one voice. The budget is `patchkit budget` (headroom and per-voice share of the device).
 - **DSP rows**: the runtime's own stats window of the module's slot (`dsp_rows`: instructions per block as `sum_cycles` over the window's blocks, calls, the largest call and block), as `wb profile calibrate run` captures them.
 - **Credited by address**: `sharc.profile` counts per pc in the capture window, credited to the module by the load table read from the running image (`dsp_base`) and the module's address map from `patchkit pack --addrmap`.
-- **Tiers**: `sharc.profile` gives `counted` (fast, block, interpreted) and `engine_tiers` for the whole DSP; its per-pc rows carry no tier, so the module has no tier split of its own, only its share of the counted instructions.
+- **Tiers** (instruction counts): `sharc.profile` gives `counted` (fast, block, interpreted) and `engine_tiers` for the whole DSP; its per-pc rows carry no tier, so the module has no tier split of its own, only its share of the counted instructions.
+- **Fast-tier report** (`tier`, the `emu.sharc.tier*` series, [Annotation series](#profiles)): `sharc.tier_report` of the capture window, for the whole DSP (the stock firmware's roots included; a root of the module is the one whose pc the module's address map or the credited functions name). The calibration run clears the decline and exit counters when the window opens and reads them when it closes, so `declined_*`, the decline reasons and the exits are the window's, while `calls` and `insns` are since the daemon started. Read it per root: `built` with few `insns` for many `calls`, or many `declined_*`, means the tier took the root but handed calls back; the line under it gives the entry requirement that failed (`req`) or `window`/`budget` limits; each `exit at` is a pc where the native kernel left the region (`stop`, a guard, or the mnemonic of the instruction) with its count and the instructions it retired first, the place to look when a loop runs mostly in the interpreter. A `refused` root has no kernel at all and the line names why (no loop found, unsupported instruction, ...). `<case>-<n>.emu.window.json` keeps the daemon's answer as `tier`; a producer without a fast tier (a device, an emulator with the tier off) gives no series and the metric `emu.sharc.tier` with its `na_reason`, which a reader treats as an extra, never as required.
 - **Host cost**: not measured in this version. The daemon status reports no DSP-thread host instruction count (`dsp_thread_insns_per_audio_s` exists in `coupled-run` only), and host time under `sharc.profile` is inflated by its per-pc counting, so it says nothing about the module. It needs that counter in the daemon status.
 
-Missing for later: the DSP-thread host instruction counter in the daemon status (the host cost), a tier tag per pc row in `sharc.profile`, several voices, FX routing, verdicts and the reasons a block left the fast tier.
+Missing for later: the DSP-thread host instruction counter in the daemon status (the host cost), a tier tag per pc row in `sharc.profile`, several voices, FX routing and verdicts.
 
 ## Render and compare audio from the CLI
 

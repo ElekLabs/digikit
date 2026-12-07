@@ -24,6 +24,8 @@ pub mod load;
 pub mod proto;
 #[cfg(all(feature = "server", unix))]
 pub mod server;
+#[cfg(feature = "sharc")]
+pub mod sharc_tier_report;
 pub mod snapshot_store;
 
 // The guest lives in `digi-engine`; its analysis and patch modules stay reachable under this crate for the hosts.

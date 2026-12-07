@@ -26,6 +26,9 @@ use std::{
 
 use crate::ddr_monitor::{DdrMonitorCommand, DdrMonitorStatus};
 use periph::dspi::Peer;
+pub use sharc_native::fast::tier_report::{
+    RootReport, RootState, TierDecline, TierExit, TierReport,
+};
 
 /// Where a firmware's RTOS idle task spins (from the device profile).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,6 +166,14 @@ pub trait DspEngine {
     fn set_pc_hist(&mut self, _enabled: bool) {}
     /// Interpreted instructions per PC (short word), by PC.
     fn pc_hist(&self) -> Option<Vec<(u32, u64)>> {
+        None
+    }
+    /// The fast tier's per-root report (`Engine::fast_tier_report`); `None` without a fast tier.
+    fn tier_report(
+        &mut self,
+        _cov: Option<bool>,
+        _reset: bool,
+    ) -> Option<sharc_native::fast::tier_report::TierReport> {
         None
     }
     /// Enable the existing exact execution maps. The profile is frequency
@@ -1068,6 +1079,11 @@ enum Msg {
         ack: mpsc::Sender<bool>,
     },
     ExecutionProfileReport,
+    /// The fast tier's report; `cov` sets the counting switch first, `reset` clears the counters after the read.
+    TierReport {
+        cov: Option<bool>,
+        reset: bool,
+    },
     /// Overlay a DSP patch between frames; the ack carries the DSP
     /// instruction count when it took effect.
     Patch {
@@ -1130,6 +1146,7 @@ struct Link {
     export_rx: mpsc::Receiver<(Vec<u8>, u64)>,
     report_rx: mpsc::Receiver<WorkerReport>,
     execution_profile_rx: mpsc::Receiver<Option<ExecutionProfile>>,
+    tier_report_rx: mpsc::Receiver<Option<TierReport>>,
     frames_sent: u64,
     /// Feed the ColdFire's FlexBus link-port bytes to the DSP (DT2).
     sample_link: bool,
@@ -1248,6 +1265,7 @@ impl ThreadedPeer {
         let (report_tx, report_rx) = mpsc::channel::<WorkerReport>();
         let (execution_profile_tx, execution_profile_rx) =
             mpsc::channel::<Option<ExecutionProfile>>();
+        let (tier_report_tx, tier_report_rx) = mpsc::channel::<Option<TierReport>>();
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
         let live = Arc::new(Mutex::new(None::<WorkerReport>));
         let live_worker = Arc::clone(&live);
@@ -1398,6 +1416,9 @@ impl ThreadedPeer {
                         Msg::ExecutionProfileReport => {
                             let _ = execution_profile_tx.send(core.engine.execution_profile());
                         }
+                        Msg::TierReport { cov, reset } => {
+                            let _ = tier_report_tx.send(core.engine.tier_report(cov, reset));
+                        }
                         Msg::DdrMonitor { command, ack } => {
                             let _ = ack.send(core.engine.ddr_monitor(command));
                         }
@@ -1432,6 +1453,7 @@ impl ThreadedPeer {
             export_rx,
             report_rx,
             execution_profile_rx,
+            tier_report_rx,
             frames_sent: 0,
             sample_link: false,
             pending_link: Vec::new(),
@@ -1651,6 +1673,21 @@ impl ThreadedHandle {
     /// it does not disturb the timing it reports.
     pub fn live_report(&self) -> Option<WorkerReport> {
         self.link.borrow().live.lock().ok()?.clone()
+    }
+
+    /// The fast tier's report after draining the frames in flight (a separate request, like [`Self::execution_profile`], so
+    /// ordinary worker reports carry none). `None` without a fast tier or when the worker has stopped.
+    pub fn tier_report(&self, cov: Option<bool>, reset: bool) -> Option<TierReport> {
+        let mut l = self.link.borrow_mut();
+        l.commit_ready(true);
+        if !l
+            .tx
+            .as_ref()
+            .is_some_and(|c| c.send(Msg::TierReport { cov, reset }).is_ok())
+        {
+            return None;
+        }
+        l.tier_report_rx.recv().ok().flatten()
     }
 
     /// Fetch the exact maps after draining frames. This is intentionally a
