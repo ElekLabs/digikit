@@ -10,6 +10,7 @@ members = [
     "packages/emulator/card",
     "packages/emulator/coldfire",
     "packages/emulator/control",
+    "packages/emulator/engine",
     "packages/emulator/coupled",
     "packages/emulator/device-profile",
     "packages/emulator/dynlib",

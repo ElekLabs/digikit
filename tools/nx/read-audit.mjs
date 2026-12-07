@@ -95,7 +95,7 @@ const PROXIES = [
     category: 'proxy:daemon',
     kinds: ['reads'],
     // dist/daemons.json (`verify_build daemons --env-out`, tools/devtools/verify_build.py) names the stored digi-emud of each device, which the run starts.
-    // Its key (dist/bytes/daemon-test-<device>.key, written by the same command from `emud_key.test_key`) hashes the files that daemon was built from and
+    // Its key (dist/bytes/daemon-test-<device>.key, written by the same command from `emud_key.guest_key`) hashes the files that daemon was built from and
     // the key of its core library; a device without a DSP follows dist/bytes/daemon-nodsp.sha256, the hash of its binary. The path in daemons.json moves
     // with the build key, which holds more (patchkit sources), so the test key changes whenever the binary a test sees changes.
     match: (path, inputs) =>

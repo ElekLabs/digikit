@@ -10,12 +10,11 @@
 //! job runs. See `docs/design/emulator-control.md`.
 
 use std::{
-    fs::File,
-    io::{Read, Seek, SeekFrom},
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     thread,
@@ -23,154 +22,102 @@ use std::{
 };
 
 use digi_coupled::{
-    AudioOptions, CoupledRuntime as Runtime, STEP_CHUNK,
+    AudioOptions, CoupledRuntime as Runtime,
     pcm_observer::PcmSource,
     scenario::{self, Action, Scenario},
 };
 use elektron_native_boot::Snapshot;
-use emmc_card::{Card, CardIdentity, RandomAccessRead};
+use emmc_card::RandomAccessRead;
 use serde_json::{Value, json};
 use sharc_peer::dsp_patch::DspPatch;
 
 use crate::{
     cardmirror::Mirror,
-    cards::{self, CardPaths},
+    cards,
     devicefolders::{DeviceFolders, DeviceFoldersConfig, device_ok},
+    engine::{
+        self, Chunk, Engine, EngineError, EngineEvent, EnvPaths, JobDone, PHASE_COLDFIRE,
+        PHASE_DSP, ResetStep, RuntimeStatus, Ticket, UiStep, Until,
+    },
     events::Events,
-    firmware::{self, Analysis},
+    firmware,
     health::{self, Alert, Health},
     load,
     proto::{Params, RpcError, RpcResult, base64, code},
     runtime_patch,
-    snapshot_store::{BootClaim, BootWait, SNAPSHOT_FORMAT, SnapshotStore, claim_boot_for},
+    snapshot_store::HostStore,
 };
 
-mod audio_inputs;
 mod boot_reset;
 mod busy;
 mod byte_params;
 mod card_export;
-mod card_identity;
-mod card_image;
-mod card_job;
 mod card_load;
 mod card_overlay;
 mod checkpoint;
 mod command;
 mod config;
-mod dev_reload;
 mod device_folders;
 mod dsp;
+mod engine_error;
+mod event_out;
 mod firmware_load;
-mod firmware_patched;
-mod firmware_stock;
-mod flash_boot;
 mod folder_state;
 mod frames;
 mod handle;
-mod held;
-mod initial_buttons;
 mod input;
-mod job;
 mod jobs;
-mod load_offers;
-mod loaded;
+mod load_host;
 mod memory;
 mod midi_usb;
 mod mirror;
-mod mode;
-mod overlay;
-mod pacing;
-mod pair_dir;
-mod pair_key;
 mod patch_job;
-mod patched_coupled;
 mod probes;
 mod profile;
 mod profiling;
 mod run_loop;
-mod runtime_access;
-mod runtime_figures;
-mod runtime_install;
-mod runtime_report;
 mod scenario_run;
 mod schedule;
 mod state;
 mod status;
 mod ui;
 
-use audio_inputs::*;
-use boot_reset::*;
+use crate::engine::AudioSources;
+pub use crate::engine::Mode;
+pub use crate::engine::{card_identity, overlay_path};
+use crate::engine::{merge_overlay, runtime_from, set_aside_overlay};
+use busy::busy_error;
 use byte_params::*;
-pub use card_identity::card_identity;
-use card_identity::*;
-use card_image::*;
-use card_job::*;
+use card_load::CardJob;
 pub use command::{Command, JsonReply, Reply, RpcReply};
 pub use config::{AudioResolver, CardSource, Config};
-use dev_reload::*;
 use device_folders::*;
+use engine_error::no_firmware;
+use event_out::EventOut;
 pub use firmware_load::MAX_SYX;
-use flash_boot::*;
 use folder_state::*;
 pub use handle::{Handle, spawn};
-use held::*;
-use initial_buttons::*;
-use job::*;
-use load_offers::*;
-use loaded::*;
-pub use mode::Mode;
-pub use overlay::overlay_path;
-use overlay::*;
-use pacing::*;
-use pair_dir::*;
-#[cfg(feature = "sharc")]
-use pair_key::*;
-use patch_job::*;
 use profiling::*;
-use runtime_access::*;
-use runtime_figures::*;
-use runtime_report::*;
-use scenario_run::*;
 pub use scenario_run::{ScenarioSetup, load_scenario};
-use schedule::*;
 use status::*;
 
 struct Controller {
     rx: mpsc::Receiver<Command>,
-    /// The audio options in force: a loaded card's own ready state replaces the
-    /// launch options' until a firmware is loaded without a card.
-    audio: Option<AudioOptions>,
-    audio_default: Option<AudioOptions>,
-    /// The ready inputs of other devices (`Config::audio_alt`): a firmware of one of them boots coupled on its own DSP.
-    audio_alt: Vec<AudioOptions>,
-    /// Per-load audio inputs from the host (`Config::audio_resolver`); when set it replaces `audio_default`/`audio_alt`.
-    audio_resolver: Option<AudioResolver>,
-    run_dir: PathBuf,
-    snapshot_dir: Option<PathBuf>,
-    events: Events,
+    /// The guest: the runtime, its firmware session, jobs and inputs.
+    engine: Engine,
+    /// Where the engine's events go, with the session id they carry.
+    out: Arc<EventOut>,
+    /// The requests waiting for their job: a job ticket matched to the reply it ends with.
+    replies: HashMap<Ticket, RpcReply>,
     on_quit: Option<Box<dyn Fn() + Send>>,
-    runtime: Option<Runtime>,
-    pcm_source: Option<Arc<PcmSource>>,
-    /// The profilers a client switched on, for the runtimes that follow.
-    profiling: Profiling,
-    /// The session id the webview protocol checks.
-    session: u64,
-    /// Raised whenever the runtime is replaced, whoever asked.
-    epoch: u64,
-    loaded: Option<Loaded>,
-    read_error: Option<ReadError>,
-    startup_snapshot: Option<Snapshot>,
-    scenario_run: Option<ScenarioRun>,
-    mode: Mode,
-    job: Option<Job>,
-    schedule: Vec<Scheduled>,
-    /// What a control chunk produced that the webview has not seen yet.
-    held: Held,
+    /// The profilers a client switched on, for the runtimes that follow (the engine arms each runtime it installs from it).
+    #[cfg_attr(
+        not(any(feature = "cf-profile", feature = "sharc-profile")),
+        allow(dead_code)
+    )]
+    profiling: Arc<Mutex<Profiling>>,
     /// A card being built and booted on a worker thread.
     card_job: Option<CardJob>,
-    /// A patched MAIN being cold booted with DSP audio on a worker thread.
-    patch_job: Option<PatchJob>,
     /// Shared with `Handle::working`.
     working: Arc<AtomicBool>,
     /// The last card job's outcome, for `card.status`.
@@ -180,83 +127,54 @@ struct Controller {
     card_folder: Option<CardFolder>,
     /// The device folders of the card, the mirror that follows them and the card built from one.
     folder_state: FolderState,
-    /// Press NO once the runtime is ready (closes DT2's FILE SYSTEM OK modal).
-    auto_no: bool,
-    /// `firmware.load {auto_no}`: press NO once the runtime it installs is ready.
-    want_auto_no: bool,
-    /// The pacing of a free-running runtime and `Config::playback`.
-    pacing: Pacing,
     /// Taken by the first load that mounts a card image.
     startup_card_folder: Option<CardSource>,
-    repo_root: Option<PathBuf>,
-    /// `Config::runtime_cache_dir`.
-    runtime_cache_dir: Option<PathBuf>,
-    /// `Config::plusdrive_out_dir`.
-    plusdrive_out_dir: Option<PathBuf>,
-    /// The last guest flash that installed the current image. Explicit loads drop the receipt.
-    flash_boot: Option<FlashBoot>,
-    /// The ready state `dev.reload` restores before it writes module code (see `rpc_dev_reload`).
-    reload: Option<ReloadState>,
-    /// The `runtime.maps` answer for the image with this SHA-256 (the apply that makes it takes about a second).
-    maps_cache: Option<(String, Value)>,
     quit: bool,
     /// Fault, DSP halt and main-loop stall detection (events `fault`, `halt`, `stall`).
     health: Health,
     /// Live CPU meters (`status.load`).
     load_meter: load::Meter,
-    health_tick: u32,
-    /// The guest wrote SOFTRST to RCM.RCR (`Status::soft_reset`): the boot is restarted when the running job has finished.
-    reset_pending: bool,
-    /// The card writes of the run that asked for the reset, for the cold boot that follows (the card keeps its contents).
-    reset_overlay: Option<Vec<emmc_card::CardOverlaySector>>,
-    /// `card.reset_overlay` set the saved overlay aside: this session's card writes are not saved or exported at quit. A new
-    /// runtime (the reload that follows) clears it.
-    overlay_set_aside: bool,
-    /// The DSP choice in force (`Config::dsp`, then the last `firmware.load {dsp}`): false boots ColdFire only, with the responder for a peer CPU.
-    dsp: bool,
     /// `Config::dsp`, kept for `status.dsp_flag`.
     dsp_flag: Option<bool>,
-    /// Soft resets in a row before the boot got ready (a bound for boot loops).
-    boot_resets: u32,
-    /// CPU exceptions run the guest's handler (RPC `cpu.exceptions`), for every runtime installed from now on.
-    deliver_exceptions: bool,
-    /// The PC probe (RPC `pc.probe.set`), armed in every runtime installed from now on, so it is active from reset.
-    pc_probe: Option<elektron_native_boot::PcProbeSpec>,
-    /// The RAM range the model keeps across a soft reset (`keep_ram` of the device profile), as the guest left it, for the cold boot that follows.
-    reset_ram: Option<Vec<u8>>,
 }
 
 impl Controller {
     fn new(rx: mpsc::Receiver<Command>, config: Config) -> Self {
+        let out = Arc::new(EventOut::new(config.events));
+        let profiling = Arc::new(Mutex::new(Profiling::new()));
+        let engine = Engine::new(
+            out.clone(),
+            EnvPaths {
+                repo_root: config.repo_root.clone(),
+                runtime_cache_dir: config.runtime_cache_dir,
+                run_dir: config.run_dir.clone(),
+            },
+            Arc::new(HostStore::new(
+                config.snapshot_dir.clone(),
+                config.run_dir.clone(),
+            )),
+            Arc::new(ProfileArming(profiling.clone())),
+            config.mode,
+            config.dsp.unwrap_or(true),
+            config.pace_free,
+            config.playback,
+            config.pcm_source,
+            config.audio.clone().filter(|_| config.dsp != Some(false)),
+            AudioSources::new(
+                config.audio.clone(),
+                config.audio_alt,
+                config.audio_resolver,
+            ),
+            config.scenario.map(|setup| setup.scenario),
+        );
         Self {
             rx,
-            audio_default: config.audio.clone(),
-            audio_alt: config.audio_alt,
-            audio_resolver: config.audio_resolver,
-            audio: config.audio.filter(|_| config.dsp != Some(false)),
-            run_dir: config.run_dir,
-            snapshot_dir: config.snapshot_dir,
-            events: config.events,
+            engine,
+            out,
+            replies: HashMap::new(),
             on_quit: config.on_quit,
-            runtime: None,
-            pcm_source: config.pcm_source,
-            profiling: Profiling::new(),
-            session: 0,
-            epoch: 0,
-            loaded: None,
-            read_error: None,
-            startup_snapshot: None,
-            scenario_run: config.scenario.map(|setup| ScenarioRun {
-                scenario: setup.scenario,
-                next: 0,
-                started: None,
-            }),
-            mode: config.mode,
-            job: None,
-            schedule: Vec::new(),
-            held: Held::default(),
+            profiling,
             card_job: None,
-            patch_job: None,
             working: Arc::new(AtomicBool::new(false)),
             card_last: json!({"state": "idle"}),
             card_folder: None,
@@ -264,17 +182,9 @@ impl Controller {
                 config.device_folders.as_ref(),
                 config.mirror_dir,
                 config.repo_root.as_deref(),
+                config.plusdrive_out_dir,
             ),
-            auto_no: false,
-            want_auto_no: false,
-            pacing: Pacing::new(config.pace_free, config.playback),
             startup_card_folder: config.card_folder,
-            repo_root: config.repo_root,
-            runtime_cache_dir: config.runtime_cache_dir,
-            plusdrive_out_dir: config.plusdrive_out_dir,
-            flash_boot: None,
-            reload: None,
-            maps_cache: None,
             quit: false,
             health: Health::new(
                 std::env::var("DIGI_STALL_MS")
@@ -283,15 +193,6 @@ impl Controller {
                     .unwrap_or(health::DEFAULT_STALL_MS),
             ),
             load_meter: load::Meter::default(),
-            health_tick: 0,
-            reset_pending: false,
-            reset_overlay: None,
-            overlay_set_aside: false,
-            boot_resets: 0,
-            deliver_exceptions: false,
-            pc_probe: None,
-            reset_ram: None,
-            dsp: config.dsp.unwrap_or(true),
             dsp_flag: config.dsp,
         }
     }
@@ -318,9 +219,9 @@ impl Controller {
         let starts_session = matches!(method, "firmware.load" | "restart");
         if let Some(token) = token
             && if starts_session {
-                token <= self.session
+                token <= self.out.session()
             } else {
-                token != self.session
+                token != self.out.session()
             }
         {
             let _ = reply.send(Err(RpcError::new(
@@ -334,7 +235,7 @@ impl Controller {
             "profile.capabilities" => Ok(Some(json!({
                 "main_pc": cfg!(feature = "cf-profile"),
                 "dsp_pc": cfg!(feature = "sharc-profile"),
-                "dsp_active": self.runtime.as_ref().is_some_and(|r| r.companion_kind().as_str() == "sharc"),
+                "dsp_active": self.engine.dsp_active(),
             }))),
             "run.mode" => self.rpc_run_mode(&p).map(Some),
             "step" => self.rpc_step(&p, &reply),
@@ -356,23 +257,19 @@ impl Controller {
             "dev.reload" => self.rpc_dev_reload(&p, &reply),
             "runtime.maps" => self.rpc_runtime_maps(&p).map(Some),
             "guard.set" => self.rpc_guard_set(&p).map(Some),
-            "guard.report" => self
-                .with_runtime(|r| Ok(serde_json::to_value(r.guard_report()).unwrap_or(Value::Null)))
-                .map(Some),
+            "guard.report" => self.engine.guard_report().map(Some).map_err(Into::into),
             "pc.probe.set" => self.rpc_pc_probe_set(&p).map(Some),
-            "pc.probe.report" => self.with_runtime(|r| Ok(r.pc_probe_report())).map(Some),
+            "pc.probe.report" => self.engine.pc_probe_report().map(Some).map_err(Into::into),
             "pc.probe.clear" => self
-                .with_runtime(|r| {
-                    r.clear_pc_probe();
-                    Ok(json!({"cleared": true}))
-                })
-                .map(Some),
+                .engine
+                .clear_pc_probe()
+                .map(|()| Some(json!({"cleared": true})))
+                .map_err(Into::into),
             "guard.clear" => self
-                .with_runtime(|r| {
-                    r.clear_guard_hits();
-                    Ok(json!({"cleared": true}))
-                })
-                .map(Some),
+                .engine
+                .clear_guards()
+                .map(|()| Some(json!({"cleared": true})))
+                .map_err(Into::into),
             "card.overlay" => self.rpc_card_overlay(&p).map(Some),
             "midi.in" | "midi.usb.in" => self.rpc_midi_in(method, &p).map(Some),
             "midi.out" | "midi.usb.out" => self.rpc_midi_out(method, &p).map(Some),
@@ -383,10 +280,12 @@ impl Controller {
             "card.export" => self.rpc_card_export(&p).map(Some),
             "watchdog.config" => self.rpc_watchdog(&p).map(Some),
             "cpu.exceptions" => self.rpc_cpu_exceptions(&p).map(Some),
-            "diagnostics" => self.with_runtime(|r| Ok(r.diagnostics())).map(Some),
+            "diagnostics" => self.engine.diagnostics().map(Some).map_err(Into::into),
             "audio.report" => self
-                .with_runtime(|r| Ok(r.audio_status().unwrap_or(Value::Null)))
-                .map(|audio| Some(json!({ "audio": audio }))),
+                .engine
+                .audio_report()
+                .map(|audio| Some(json!({ "audio": audio })))
+                .map_err(Into::into),
             "state.digest" => self.rpc_state_digest(&p).map(Some),
             "state.save" => self.rpc_state_save(&p).map(Some),
             "checkpoint" => self.rpc_checkpoint(&p, &reply),
@@ -409,7 +308,7 @@ impl Controller {
             "quit" => {
                 self.quit = true;
                 self.finish_card();
-                self.runtime = None;
+                self.engine.drop_runtime();
                 Ok(Some(json!({"quitting": true})))
             }
             other => Err(RpcError::new(
@@ -418,7 +317,7 @@ impl Controller {
             )),
         };
         if let (Some(token), true, true) = (token, starts_session, outcome.is_ok()) {
-            self.session = token;
+            self.out.set_session(token);
         }
         match outcome {
             Ok(Some(value)) => {
@@ -437,11 +336,8 @@ impl Controller {
     }
 }
 
-/// Save a ready runtime's ColdFire snapshot; the path on success.
-fn save_cache(runtime: &mut Runtime, path: &Path) -> Result<Option<String>, RpcError> {
-    let data = runtime
-        .save_state()
-        .map_err(|e| RpcError::new(code::GUEST_FAULT, format!("snapshot: {e}")))?;
+/// Write a ColdFire snapshot whole (`.part`, then renamed); the path on success.
+fn write_snapshot(path: &Path, data: &[u8]) -> Result<Option<String>, RpcError> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| RpcError::io(format!("{parent:?}: {e}")))?;
     }

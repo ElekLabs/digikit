@@ -1080,7 +1080,7 @@ name = "digi-control"
 version = "0.1.0"
 dependencies = [
  "digi-coupled",
- "dt2-firmware-loader",
+ "digi-engine",
  "elektron-native-boot",
  "emmc-card",
  "libc",
@@ -1102,6 +1102,21 @@ dependencies = [
  "serde_json",
  "sha2",
  "sharc-native",
+ "sharc-peer",
+]
+
+[[package]]
+name = "digi-engine"
+version = "0.1.0"
+dependencies = [
+ "digi-coupled",
+ "dt2-firmware-loader",
+ "elektron-native-boot",
+ "emmc-card",
+ "patchkit",
+ "plusdrive-format",
+ "serde_json",
+ "sha2",
  "sharc-peer",
 ]
 

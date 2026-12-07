@@ -36,26 +36,23 @@ impl Controller {
         working_project: bool,
     ) -> Result<plusdrive_format::export::Report, String> {
         let image = self
-            .loaded
-            .as_ref()
-            .and_then(|l| l.card.clone())
+            .engine
+            .card_image()
+            .map(Path::to_path_buf)
             .ok_or("no card is loaded")?;
         let folder = match (&explicit, &self.card_folder) {
             (Some(dir), _) => dir.clone(),
             (None, Some(f)) if f.image == image => f.dir.clone(),
             _ => return Err("no +Drive folder is known for this card; pass dir".into()),
         };
-        let overlay = self
-            .runtime
-            .as_ref()
-            .map(|r| r.card_overlay())
-            .ok_or("no runtime")?;
+        let overlay = self.engine.card_view().ok_or("no runtime")?.overlay;
         let base = plusdrive_format::export::FileImage::open(&image)?;
         let mut options = plusdrive_format::export::Options::new(out.unwrap_or_else(|| {
             std::env::var_os("DIGI_PLUSDRIVE_OUT").map_or_else(
                 || {
-                    self.plusdrive_out_dir
-                        .clone()
+                    self.folder_state
+                        .plusdrive_out_dir()
+                        .cloned()
                         .unwrap_or_else(|| PathBuf::from("out/plusdrive"))
                 },
                 PathBuf::from,
@@ -63,22 +60,8 @@ impl Controller {
         }));
         options.prune = prune;
         options.include_working_project = working_project;
-        let layout = self.card_layout()?;
+        let layout = self.engine.card_layout()?;
         plusdrive_format::export::export(&base, &overlay, &folder, &layout, &options)
-    }
-
-    /// The card layout of the running device (its profile's `[card]` section), found by the base firmware's hash.
-    pub(super) fn card_layout(&self) -> Result<plusdrive_format::CardLayout, String> {
-        let loaded = self.loaded.as_ref().ok_or("no firmware is loaded")?;
-        let registry =
-            plusdrive_format::device_profile::Registry::load().map_err(|e| e.to_string())?;
-        let (device, _) = registry
-            .identify(&loaded.base_sha)
-            .map_err(|e| e.to_string())?;
-        device
-            .card
-            .clone()
-            .ok_or_else(|| format!("device {} has no [card] layout", device.short))
     }
 
     /// At quit: save the firmware's card writes next to the image (`overlay.bin`, merged over an older one, so a
@@ -90,15 +73,15 @@ impl Controller {
     /// writes, and saved over the old overlay they would keep the next boot from reaching ready. The same holds
     /// after `card.reset_overlay`, whose runtime still holds the sectors that were set aside.
     pub(super) fn finish_card(&mut self) {
-        let Some(runtime) = self.runtime.as_mut() else {
+        let Some(ready) = self.engine.ready() else {
             return;
         };
-        let ready = runtime.status().ready;
-        if !ready || self.overlay_set_aside {
+        let set_aside = self.engine.overlay_set_aside();
+        if !ready || set_aside {
             if self.card_folder.is_some() || self.folder_state.mirror().is_some() {
                 eprintln!(
                     "card: the card changes of this session were not saved because {}",
-                    if self.overlay_set_aside {
+                    if set_aside {
                         "the saved overlay was set aside (card.reset_overlay)"
                     } else {
                         "the firmware never reached ready"
@@ -112,10 +95,10 @@ impl Controller {
             return;
         };
         let (image, dir, out) = (folder.image.clone(), folder.dir.clone(), folder.out.clone());
-        if self.loaded.as_ref().and_then(|l| l.card.as_ref()) != Some(&image) {
+        if self.engine.card_image() != Some(image.as_path()) {
             return;
         }
-        let Some(overlay) = self.runtime.as_ref().map(|r| r.card_overlay()) else {
+        let Some(overlay) = self.engine.card_view().map(|view| view.overlay) else {
             return;
         };
         let path = overlay_path(&image);

@@ -12,10 +12,7 @@ impl Controller {
         if len == 0 || len > 65_536 {
             return Err(RpcError::bad_params("len is 1 to 65536"));
         }
-        let bytes = self.with_runtime(|r| {
-            r.peek_dsp(addr, len)
-                .map_err(|e| RpcError::new(code::AUDIO_UNAVAILABLE, e))
-        })?;
+        let bytes = self.engine.peek_dsp(addr, len)?;
         let hex: String = bytes
             .iter()
             .map(|b| b.map_or("??".to_string(), |b| format!("{b:02x}")))
@@ -29,10 +26,7 @@ impl Controller {
     pub(super) fn rpc_dsp_peek_word(&mut self, p: &Params) -> RpcResult {
         let addr = u32::try_from(p.u64("addr")?)
             .map_err(|_| RpcError::bad_params("addr is a 32-bit DSP word address"))?;
-        let value = self.with_runtime(|r| {
-            r.peek_dsp_word(addr)
-                .map_err(|e| RpcError::new(code::AUDIO_UNAVAILABLE, e))
-        })?;
+        let value = self.engine.peek_dsp_word(addr)?;
         Ok(json!({"addr": addr, "value": value}))
     }
 
@@ -62,11 +56,7 @@ impl Controller {
             }
         };
         command.validate().map_err(RpcError::bad_params)?;
-        let status = self.with_runtime(|r| {
-            r.dsp_ddr_monitor(command)
-                .map_err(|e| RpcError::new(code::AUDIO_UNAVAILABLE, e))
-        })?;
-        Ok(json!(status))
+        Ok(self.engine.dsp_ddr_monitor(command)?)
     }
 
     pub(super) fn rpc_dsp_patch(&mut self, p: &Params) -> RpcResult {
@@ -78,20 +68,8 @@ impl Controller {
             _ => return Err(RpcError::bad_params("dsp.patch needs text or file")),
         };
         let patch = DspPatch::parse(&text).map_err(RpcError::bad_params)?;
-        if let (Some(base), Some(loaded)) = (&patch.base_sha256, &self.loaded)
-            && *base != loaded.base_sha
-            && !base.bytes().all(|b| b == b'0')
-        {
-            return Err(RpcError::new(
-                code::FIRMWARE_REJECTED,
-                "the patch's BASE is not the running firmware",
-            ));
-        }
         let started = Instant::now();
-        let injected = self.with_runtime(|r| {
-            r.inject_dsp_patch(patch)
-                .map_err(|e| RpcError::new(code::AUDIO_UNAVAILABLE, e))
-        })?;
+        let injected = self.engine.dsp_patch(patch)?;
         Ok(json!({"injected": injected, "seconds": started.elapsed().as_secs_f64()}))
     }
 }

@@ -12,13 +12,12 @@ impl Controller {
     pub(super) fn rpc_midi_in(&mut self, method: &str, p: &Params) -> RpcResult {
         let usb = method == "midi.usb.in";
         if usb && let Some(epoch) = p.opt_u64("epoch")? {
-            if epoch != self.epoch {
+            if self.engine.is_stale_epoch(epoch) {
                 return Err(RpcError::new(code::STALE_SESSION, "stale emulator epoch"));
             }
-            if self.reset_pending
-                || self.patch_job.is_some()
+            if self.engine.resetting_or_running()
+                || self.engine.patch_booting()
                 || self.card_job.is_some()
-                || self.job.is_some()
             {
                 return Err(self.busy("sending USB MIDI"));
             }
@@ -29,14 +28,11 @@ impl Controller {
             .unwrap_or(elektron_native_boot::midi::WIRE_PERIOD);
         let usb_chunk = p.opt_u64("chunk")?.map(|n| n as usize);
         let usb_period = p.opt_u64("period")?;
-        let queued = self.with_runtime(|r| {
-            if usb {
-                r.usb_midi_in_paced(&data, usb_chunk, usb_period)
-            } else {
-                r.midi_in(&data, period)
-            }
-            .map_err(RpcError::bad_params)
-        })?;
+        let queued = if usb {
+            self.engine.usb_midi_in(&data, usb_chunk, usb_period)?
+        } else {
+            self.engine.midi_in(&data, period)?
+        };
         Ok(json!({"bytes": data.len(), "queued": queued}))
     }
 
@@ -45,17 +41,7 @@ impl Controller {
     /// `midi.usb.out` or `midi.usb.in` starts the USB capture. `file` also writes them raw.
     pub(super) fn rpc_midi_out(&mut self, method: &str, p: &Params) -> RpcResult {
         let usb = method == "midi.usb.out";
-        let (bytes, status) = self.with_runtime(|r| {
-            if usb {
-                r.usb_midi_watch().map_err(RpcError::bad_params)?;
-            }
-            let bytes = if usb {
-                r.take_usb_out()
-            } else {
-                r.take_midi_out()
-            };
-            Ok((bytes, r.midi_status()))
-        })?;
+        let (bytes, status) = self.engine.midi_out(usb)?;
         if let Some(path) = p.opt_str("file")? {
             std::fs::write(path, &bytes).map_err(|e| RpcError::io(format!("{path}: {e}")))?;
         }
@@ -81,20 +67,14 @@ impl Controller {
                 u32::try_from(a).map_err(|_| RpcError::bad_params("connect is a 32-bit address"))
             })
             .transpose()?;
-        let queued = self.with_runtime(|r| {
-            r.usb_bulk_in(&data, period, connect, zlp)
-                .map_err(RpcError::bad_params)
-        })?;
+        let queued = self.engine.bulk_in(&data, period, connect, zlp)?;
         Ok(json!({"bytes": data.len(), "queued": queued}))
     }
 
     /// `usb.bulk.out {file?}` returns (and clears) what the guest queued on EP2 IN since the last call, as a hex string. The first `usb.bulk.in` or
     /// `usb.bulk.out` starts the capture. `file` also writes the bytes raw.
     pub(super) fn rpc_bulk_out(&mut self, p: &Params) -> RpcResult {
-        let (bytes, status) = self.with_runtime(|r| {
-            r.usb_bulk_watch().map_err(RpcError::bad_params)?;
-            Ok((r.take_bulk_out(), r.midi_status()))
-        })?;
+        let (bytes, status) = self.engine.bulk_out()?;
         if let Some(path) = p.opt_str("file")? {
             std::fs::write(path, &bytes).map_err(|e| RpcError::io(format!("{path}: {e}")))?;
         }
@@ -119,10 +99,7 @@ impl Controller {
             .try_into()
             .map_err(|_| RpcError::bad_params("setup is 8 bytes (16 hex digits)"))?;
         let (setup_addr, call, send) = (addr("setup_addr")?, addr("call")?, addr("send")?);
-        let (sent, stalled) = self.with_runtime(|r| {
-            r.usb_ctrl(setup, setup_addr, call, send)
-                .map_err(RpcError::bad_params)
-        })?;
+        let (sent, stalled) = self.engine.usb_ctrl(setup, setup_addr, call, send)?;
         let sends: Vec<_> = sent
             .iter()
             .map(|(len, bytes)| {
@@ -136,19 +113,9 @@ impl Controller {
     /// `usb.phy {vbus?, run?}`: `vbus` sets VBUS present (OTGSC.BSV, off by default); `run` sets or clears USBCMD.RS as a write (a controller started or stopped by something else). The USB controller's PHY events since the last call, oldest first (`{"w": [reg, value]}` a ULPI viewport write, `{"r": [reg, value]}` a read,
     /// `{"rs": 0 | 1}` a change of USBCMD.RS, `{"rst": 1}` a controller reset), and the PHY register file as hex.
     pub(super) fn rpc_usb_phy(&mut self, p: &Params) -> RpcResult {
-        if let Some(on) = p.opt_bool("run")? {
-            self.with_runtime(|r| {
-                r.set_usb_run(on);
-                Ok(())
-            })?;
-        }
-        if let Some(present) = p.opt_bool("vbus")? {
-            self.with_runtime(|r| {
-                r.set_usb_vbus(present);
-                Ok(())
-            })?;
-        }
-        let (events, regs) = self.with_runtime(|r| Ok(r.take_usb_phy()))?;
+        let (events, regs) = self
+            .engine
+            .usb_phy(p.opt_bool("run")?, p.opt_bool("vbus")?)?;
         let events: Vec<Value> = events
             .iter()
             .map(|(kind, a, b)| match *kind {

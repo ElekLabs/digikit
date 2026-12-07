@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'vitest';
 import { cardCacheRoot, hasDsp, hasPrebuiltImages, noDspDaemon, repoRoot, type Device } from '../index.ts';
-import { snapshotKey, guestKeyOf, keyKindOf, snapshotFormat } from './snapshot-key.ts';
+import { snapshotKey, guestKeyOf, snapshotFormat } from './snapshot-key.ts';
 import { claimDir, newestFirst, pruneKeyDirs, type RunDirClaim } from './run-claim.ts';
 
 /** What a file without `devices` runs on: the devices with a ready snapshot. A device with a cold boot only (`st`) is named by the file. */
@@ -60,12 +60,10 @@ export function daemonKey(binary: string): string | undefined {
 export function snapshotStore(binary: string, device: Device): string | undefined {
   const built = daemonKey(binary);
   if (!built) return undefined;
-  const kind = keyKindOf();
   const key = snapshotKey({
     daemonKey: built,
-    guestKey: guestKeyOf(binary, device, kind),
+    guestKey: guestKeyOf(binary, device),
     format: snapshotFormat(),
-    kind,
   });
   const override = process.env.DIGI_SNAP_STORE;
   if (override) return path.join(override, key, device);

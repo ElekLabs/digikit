@@ -1,4 +1,7 @@
 use super::*;
+use crate::engine::JobKind;
+use crate::engine::{FlashBoot, Loaded, Start};
+use crate::firmware::Analysis;
 
 #[test]
 fn cold_fire_publishes_a_guest_flash_receipt_only_after_a_successful_boot() {
@@ -15,27 +18,26 @@ fn cold_fire_publishes_a_guest_flash_receipt_only_after_a_successful_boot() {
         (b"replacement image", Ok(json!({"booted": true})), false),
         (flashed, Ok(json!({"booted": true})), true),
     ] {
-        controller.loaded = Some(Loaded::stock(image.to_vec(), None));
+        *controller.engine.loaded_mut() = Some(Loaded::stock(image.to_vec(), None));
         controller
-            .start_job(
-                JobKind::Boot {
-                    cache: None,
-                    limit: BOOT_LIMIT,
-                },
-                &reply,
-                None,
-                json!({}),
-                "firmware.load",
-            )
+            .start_job(&reply, |engine| {
+                Ok(engine.start_test_job(
+                    JobKind::Boot {
+                        cache: None,
+                        limit: engine::BOOT_LIMIT,
+                    },
+                    "firmware.load",
+                ))
+            })
             .unwrap();
-        controller.job.as_mut().unwrap().flash_boot = Some(FlashBoot {
+        controller.engine.job_mut().as_mut().unwrap().flash_boot = Some(FlashBoot {
             from_epoch: 7,
             container_sha256: "a".repeat(64),
             syx_sha256: firmware::sha256_hex(flashed),
         });
-        assert!(controller.flash_boot.is_none());
+        assert!(controller.engine.flash_boot_mut().is_none());
         controller.finish_job(result);
-        assert_eq!(controller.flash_boot.is_some(), publishes);
+        assert_eq!(controller.engine.flash_boot_mut().is_some(), publishes);
     }
 }
 
@@ -47,33 +49,36 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
     let mut controller = Controller::new(rx, Config::new(None));
     let (reply, result) = mpsc::channel();
     controller
-        .start_job(JobKind::Steps { end: 100 }, &reply, None, json!({}), "step")
+        .start_job(&reply, |engine| {
+            Ok(engine.start_test_job(JobKind::Steps { end: 100 }, "step"))
+        })
         .unwrap();
-    controller.reset_pending = true;
+    *controller.engine.reset_pending_mut() = true;
     controller.handle_reset();
     assert_eq!(
         result.try_recv().unwrap().unwrap()["runtime_replaced"],
         true
     );
-    assert!(controller.job.is_none() && controller.reset_pending);
+    assert!(controller.engine.job_mut().is_none() && *controller.engine.reset_pending_mut());
     controller
-        .start_job(
-            JobKind::Boot {
-                cache: None,
-                limit: BOOT_LIMIT,
-            },
-            &reply,
-            None,
-            json!({}),
-            "firmware.load",
-        )
+        .start_job(&reply, |engine| {
+            Ok(engine.start_test_job(
+                JobKind::Boot {
+                    cache: None,
+                    limit: engine::BOOT_LIMIT,
+                },
+                "firmware.load",
+            ))
+        })
         .unwrap();
-    controller.boot_resets = 8;
-    controller.mode = Mode::Free;
+    *controller.engine.boot_resets_mut() = 8;
+    *controller.engine.mode_mut() = Mode::Free;
     controller.handle_reset();
-    assert_eq!(controller.boot_resets, 9);
+    assert_eq!(*controller.engine.boot_resets_mut(), 9);
     assert!(
-        controller.mode == Mode::Paused && controller.job.is_none() && !controller.reset_pending
+        *controller.engine.mode_mut() == Mode::Paused
+            && controller.engine.job_mut().is_none()
+            && !*controller.engine.reset_pending_mut()
     );
     assert_eq!(
         result.try_recv().unwrap().unwrap_err().code,
@@ -120,11 +125,11 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
             .join(format!("{}.snap", new.main_sha256().unwrap()));
         std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
         std::fs::write(&cache, b"initial cache must remain untouched").unwrap();
-        controller.reset_overlay = Some(overlay.clone());
-        controller.reset_ram = Some(ram.clone());
+        *controller.engine.reset_overlay_mut() = Some(overlay.clone());
+        *controller.engine.reset_ram_mut() = Some(ram.clone());
         let (reply, result) = mpsc::channel();
         let mut report = json!({});
-        controller.reset_ram = Some(vec![0; 3]);
+        *controller.engine.reset_ram_mut() = Some(vec![0; 3]);
         assert!(
             controller
                 .load_patched(
@@ -134,23 +139,23 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
                     base_sha.clone(),
                     Some(bytes.clone()),
                     &mut report,
-                    "cold",
+                    Start::Cold,
                     None,
                     &reply
                 )
                 .is_err()
         );
         assert_eq!(
-            controller.reset_overlay.as_ref(),
+            controller.engine.reset_overlay_mut().as_ref(),
             Some(&overlay),
             "failed construction keeps captured card state"
         );
         assert_eq!(
-            controller.reset_ram.as_deref(),
+            controller.engine.reset_ram_mut().as_deref(),
             Some(&[0; 3][..]),
             "failed construction keeps captured RAM"
         );
-        controller.reset_ram = Some(ram.clone());
+        *controller.engine.reset_ram_mut() = Some(ram.clone());
         assert!(
             controller
                 .load_patched(
@@ -160,13 +165,13 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
                     base_sha.clone(),
                     Some(bytes.clone()),
                     &mut report,
-                    "auto",
+                    Start::Auto,
                     None,
                     &reply
                 )
                 .unwrap()
         );
-        let runtime = controller.runtime.as_mut().unwrap();
+        let runtime = controller.engine.runtime_mut().as_mut().unwrap();
         assert_eq!(
             runtime.elapsed_instructions(),
             0,
@@ -184,55 +189,66 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
         );
         assert!(
             matches!(
-                controller.job.as_ref().unwrap().kind,
+                controller.engine.job_mut().as_ref().unwrap().kind,
                 JobKind::Boot { cache: None, .. }
             ),
             "reset must not write the cache when ready"
         );
-        assert!(controller.reset_overlay.is_none() && controller.reset_ram.is_none());
+        assert!(
+            controller.engine.reset_overlay_mut().is_none()
+                && controller.engine.reset_ram_mut().is_none()
+        );
         assert_eq!(
             std::fs::read(&cache).unwrap(),
             b"initial cache must remain untouched"
         );
-        controller.job = None;
-        controller.mode = Mode::Paused;
+        *controller.engine.job_mut() = None;
+        *controller.engine.mode_mut() = Mode::Paused;
         controller.soft_reset();
         assert!(
-            controller.mode == Mode::Free,
+            *controller.engine.mode_mut() == Mode::Free,
             "guest reset resumes free running after the boot job"
         );
-        let runtime = controller.runtime.as_mut().unwrap();
+        let runtime = controller.engine.runtime_mut().as_mut().unwrap();
         assert_eq!(runtime.elapsed_instructions(), 0);
         assert_eq!(runtime.peek_ram(base, size), ram);
         assert_eq!(runtime.card_overlay(), overlay);
         assert!(matches!(
-            controller.job.as_ref().unwrap().kind,
+            controller.engine.job_mut().as_ref().unwrap().kind,
             JobKind::Boot { cache: None, .. }
         ));
-        controller.boot_resets = 7;
-        controller.reset_pending = true;
+        *controller.engine.boot_resets_mut() = 7;
+        *controller.engine.reset_pending_mut() = true;
         controller.handle_reset();
         assert_eq!(
-            controller.boot_resets, 8,
+            *controller.engine.boot_resets_mut(),
+            8,
             "the eighth reset still starts a boot"
         );
-        assert!(controller.job.is_some() && !controller.reset_pending);
+        assert!(controller.engine.job_mut().is_some() && !*controller.engine.reset_pending_mut());
         assert_eq!(
-            controller.runtime.as_ref().unwrap().elapsed_instructions(),
+            controller
+                .engine
+                .runtime_mut()
+                .as_ref()
+                .unwrap()
+                .elapsed_instructions(),
             0
         );
-        controller.job.as_mut().unwrap().reply = reply.clone();
-        controller.loaded.as_mut().unwrap().card = Some(dir.join("missing-card.img"));
+        let ticket = controller.engine.job_mut().as_ref().unwrap().ticket;
+        controller.replies.insert(ticket, reply.clone());
+        controller.engine.loaded_mut().as_mut().unwrap().card = Some(dir.join("missing-card.img"));
         controller.soft_reset();
         assert!(
             result.try_recv().unwrap().is_err(),
             "terminal reset failure replies to the original boot caller"
         );
         assert!(
-            controller.reset_overlay.is_none() && controller.reset_ram.is_none(),
+            controller.engine.reset_overlay_mut().is_none()
+                && controller.engine.reset_ram_mut().is_none(),
             "terminal reset state cannot leak into a new load"
         );
-        controller.job = None;
+        *controller.engine.job_mut() = None;
         controller
             .load_patched(
                 bytes,
@@ -241,20 +257,21 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
                 base_sha,
                 None,
                 &mut json!({}),
-                "cold",
+                Start::Cold,
                 None,
                 &reply,
             )
             .unwrap();
         assert!(
-            matches!(&controller.job.as_ref().unwrap().kind, JobKind::Boot { cache: Some(path), .. } if path == &cache),
+            matches!(&controller.engine.job_mut().as_ref().unwrap().kind, JobKind::Boot { cache: Some(path), .. } if path == &cache),
             "ordinary initial cold boots still save the MAIN cache"
         );
         assert_eq!(
-            controller.boot_resets, 0,
+            *controller.engine.boot_resets_mut(),
+            0,
             "independent loads start a fresh reset sequence"
         );
-        let runtime = controller.runtime.as_mut().unwrap();
+        let runtime = controller.engine.runtime_mut().as_mut().unwrap();
         assert!(
             runtime.card_overlay().is_empty(),
             "fresh default card has none of the failed reset's writes"
