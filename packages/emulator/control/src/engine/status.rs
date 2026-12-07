@@ -5,7 +5,7 @@ use std::path::Path;
 use elektron_native_boot::Status;
 
 use super::*;
-use crate::runtime_patch;
+use crate::{firmware, runtime_patch};
 
 /// The runtime's figures for `status`.
 pub(crate) struct RuntimeStatus {
@@ -18,6 +18,53 @@ pub(crate) struct RuntimeStatus {
 }
 
 impl Engine {
+    /// The loaded firmware as `status` shows it.
+    pub(crate) fn loaded_summary(&self) -> Option<Value> {
+        self.loaded.as_ref().map(|l| {
+            json!({
+                "base_sha256": l.base_sha,
+                "syx_sha256": firmware::sha256_hex(&l.current),
+                "card": l.card,
+                "injected": l.base.as_ref() != Some(&l.current),
+                "runtime": l.runtime_info,
+            })
+        })
+    }
+
+    /// The running job as `status` shows it (a stepping job; boots and card loads are the plumbing's).
+    pub(crate) fn job_summary(&self) -> Option<Value> {
+        self.job
+            .as_ref()
+            .map(|j| json!({"kind": j.label, "wall_seconds": j.started.elapsed().as_secs_f64()}))
+    }
+
+    /// Inputs scheduled and not yet delivered.
+    pub(crate) fn scheduled_count(&self) -> usize {
+        self.schedule.len()
+    }
+
+    /// The DSP choice in force.
+    pub(crate) fn dsp_enabled(&self) -> bool {
+        self.dsp
+    }
+
+    /// Whether CPU exceptions run the guest's handler.
+    pub(crate) fn deliver_exceptions(&self) -> bool {
+        self.deliver_exceptions
+    }
+
+    /// The receipt of the guest flash that installed the current image, or null.
+    pub(crate) fn flash_receipt(&self) -> Value {
+        self.flash_boot.as_ref().map(FlashBoot::receipt).into()
+    }
+
+    /// Whether the runtime's second core is a SHARC DSP.
+    pub(crate) fn dsp_active(&self) -> bool {
+        self.runtime
+            .as_ref()
+            .is_some_and(|r| r.companion_kind().as_str() == "sharc")
+    }
+
     /// The runtime's status for a poll, or `None` without a runtime.
     pub(crate) fn runtime_status(&mut self) -> Option<RuntimeStatus> {
         let runtime = self.runtime.as_mut()?;

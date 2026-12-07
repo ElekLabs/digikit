@@ -274,7 +274,7 @@ impl Controller {
             "profile.capabilities" => Ok(Some(json!({
                 "main_pc": cfg!(feature = "cf-profile"),
                 "dsp_pc": cfg!(feature = "sharc-profile"),
-                "dsp_active": self.engine.runtime.as_ref().is_some_and(|r| r.companion_kind().as_str() == "sharc"),
+                "dsp_active": self.engine.dsp_active(),
             }))),
             "run.mode" => self.rpc_run_mode(&p).map(Some),
             "step" => self.rpc_step(&p, &reply),

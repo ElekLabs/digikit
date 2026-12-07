@@ -6,6 +6,16 @@ use super::*;
 pub(crate) type UsbSends = Vec<(u32, Vec<u8>)>;
 
 impl Engine {
+    /// Whether `epoch` is not the runtime's (the request was made for one that has been replaced).
+    pub(crate) fn is_stale_epoch(&self, epoch: u64) -> bool {
+        epoch != self.epoch
+    }
+
+    /// Whether the guest is busy with a soft reset or a stepping job (USB MIDI is refused meanwhile).
+    pub(crate) fn resetting_or_running(&self) -> bool {
+        self.reset_pending || self.job.is_some()
+    }
+
     /// Queue bytes on the MIDI DIN input (UART9), one per `period` instructions; how many were queued.
     pub(crate) fn midi_in(&mut self, data: &[u8], period: u64) -> EngineResult<usize> {
         self.with_runtime(|r| r.midi_in(data, period).map_err(EngineError::bad_params))

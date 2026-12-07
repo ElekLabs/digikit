@@ -12,13 +12,12 @@ impl Controller {
     pub(super) fn rpc_midi_in(&mut self, method: &str, p: &Params) -> RpcResult {
         let usb = method == "midi.usb.in";
         if usb && let Some(epoch) = p.opt_u64("epoch")? {
-            if epoch != self.engine.epoch {
+            if self.engine.is_stale_epoch(epoch) {
                 return Err(RpcError::new(code::STALE_SESSION, "stale emulator epoch"));
             }
-            if self.engine.reset_pending
+            if self.engine.resetting_or_running()
                 || self.patch_job.is_some()
                 || self.card_job.is_some()
-                || self.engine.job.is_some()
             {
                 return Err(self.busy("sending USB MIDI"));
             }

@@ -33,35 +33,19 @@ impl Controller {
     /// installed (not stepped yet; the same MAIN and the same card, which the snapshot checks by
     /// digest and capacity). A fresh state after a reset is `firmware.load` then `state.load`, about
     /// 0.3 s instead of a cold boot.
-    // split: phase 3
     pub(super) fn rpc_state_load(&mut self, p: &Params) -> RpcResult {
         let path = PathBuf::from(p.str("path")?);
         if self.engine.job.is_some() {
             return Err(self.busy("loading"));
         }
-        let runtime = self
-            .engine
-            .runtime
-            .as_mut()
-            .ok_or_else(RpcError::no_firmware)?;
-        if runtime.icount() != 0 {
-            return Err(RpcError::new(
-                code::BAD_PARAMS,
-                "state.load needs a runtime that has not run: firmware.load first",
-            ));
-        }
+        self.engine.require_unrun_runtime()?;
         let data =
             std::fs::read(&path).map_err(|e| RpcError::io(format!("{}: {e}", path.display())))?;
-        runtime.restore_state(&data).map_err(|e| {
-            RpcError::new(code::FIRMWARE_REJECTED, format!("{}: {e}", path.display()))
+        let icount = self.engine.restore_state(&data).map_err(|mut e| {
+            e.message = format!("{}: {}", path.display(), e.message);
+            e
         })?;
-        runtime.resume_watch();
-        self.engine.flash_boot = None;
-        self.engine.held.clear();
-        self.engine.epoch += 1;
-        Ok(
-            json!({"path": path.display().to_string(), "bytes": data.len(), "icount": runtime.icount()}),
-        )
+        Ok(json!({"path": path.display().to_string(), "bytes": data.len(), "icount": icount}))
     }
 
     /// `state.digest {arch?}`: the digest of the saved state. `arch: true` leaves out the counters of how the instructions were run

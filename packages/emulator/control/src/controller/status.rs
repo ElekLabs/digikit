@@ -30,21 +30,13 @@ pub(super) fn poll_load(
 
 impl Controller {
     pub(super) fn rpc_status(&mut self) -> RpcResult {
-        let loaded = self.engine.loaded.as_ref().map(|l| {
-            json!({
-                "base_sha256": l.base_sha,
-                "syx_sha256": firmware::sha256_hex(&l.current),
-                "card": l.card,
-                "injected": l.base.as_ref() != Some(&l.current),
-                "runtime": l.runtime_info,
-            })
-        });
+        let loaded = self.engine.loaded_summary();
         // One job: a cold boot, else a card load, else a stepping job.
         let job = if let Some(j) = &self.patch_job {
             // The count restarts at 0 when a soft reset reboots the job, so a client counts any change as progress.
             let (phase, progress) = match j.phase.load(Ordering::Relaxed) {
                 // The phase is only reported with a DSP start; a load without the DSP just boots.
-                PHASE_DSP if self.engine.dsp => ("starting the DSP", Value::Null),
+                PHASE_DSP if self.engine.dsp_enabled() => ("starting the DSP", Value::Null),
                 PHASE_DSP => ("booting", Value::Null),
                 PHASE_COLDFIRE => (
                     "booting",
@@ -65,11 +57,9 @@ impl Controller {
                 "wall_seconds": j.started.elapsed().as_secs_f64(),
             }))
         } else {
-            self.engine.job.as_ref().map(
-                |j| json!({"kind": j.label, "wall_seconds": j.started.elapsed().as_secs_f64()}),
-            )
+            self.engine.job_summary()
         };
-        let scheduled = self.engine.schedule.len();
+        let scheduled = self.engine.scheduled_count();
         let Some(RuntimeStatus {
             status,
             audio,
@@ -84,8 +74,8 @@ impl Controller {
         let load = poll_load(&mut self.load_meter, &status, &audio);
         Ok(json!({
             "controller_cpu_ns": elektron_native_boot::thread_cpu_ns(),
-            "firmware": loaded, "cf": cf, "audio": audio, "dsp": dsp, "dsp_enabled": self.engine.dsp, "dsp_flag": self.dsp_flag, "job": job,
-            "scheduled_inputs": scheduled, "frame_revision": frame, "flash_boot": self.engine.flash_boot.as_ref().map(FlashBoot::receipt),
+            "firmware": loaded, "cf": cf, "audio": audio, "dsp": dsp, "dsp_enabled": self.engine.dsp_enabled(), "dsp_flag": self.dsp_flag, "job": job,
+            "scheduled_inputs": scheduled, "frame_revision": frame, "flash_boot": self.engine.flash_receipt(),
             "heartbeat": {"mainloop_hits": cf["mainloop_hits"], "stalled": self.health.stalled(),
                           "stall_count": self.health.stall_count, "stall_ms": self.health.stall_ms,
                           "underrun_count": self.health.underrun_count,
@@ -116,7 +106,7 @@ impl Controller {
         if let Some(deliver) = p.opt_bool("deliver")? {
             self.engine.set_deliver_exceptions(deliver);
         }
-        Ok(json!({"deliver": self.engine.deliver_exceptions}))
+        Ok(json!({"deliver": self.engine.deliver_exceptions()}))
     }
 
     /// `runtime.maps {modules_dir?}`: what a host needs to name addresses of the image that runs now (see `Engine::runtime_maps`):
