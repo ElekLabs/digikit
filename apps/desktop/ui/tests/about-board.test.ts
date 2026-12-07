@@ -1,3 +1,4 @@
+// The light structural checks on one board; the full-size and multi-size cases are in about-board.integration.test.ts.
 import { expect, test } from 'vitest';
 import {
   bars,
@@ -20,8 +21,8 @@ const make = (w: number, h: number, seed = 7): Board => board(w, h, chipFor(w, h
 const center = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 const inside = (p: Point, r: Rect) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
-const W = 1600;
-const H = 900;
+const W = 1400;
+const H = 790;
 const sample = make(W, H);
 
 const cellOf = (b: Board, p: Point) =>
@@ -73,70 +74,6 @@ test('on one layer no two traces share a grid cell', () => {
     }
     expect(owner.size).toBeGreaterThan(150);
   }
-});
-
-type Segment = { a: Point; b: Point; trace: number };
-
-/** The proper-or-touching intersection of two segments, as the point list they share (none, a point, or an overlap). */
-function touch(p: Segment, q: Segment): Point[] {
-  const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-  const on = (a: Point, b: Point, c: Point) =>
-    Math.min(a.x, b.x) - 1e-6 <= c.x &&
-    c.x <= Math.max(a.x, b.x) + 1e-6 &&
-    Math.min(a.y, b.y) - 1e-6 <= c.y &&
-    c.y <= Math.max(a.y, b.y) + 1e-6;
-  const d1 = cross(q.a, q.b, p.a);
-  const d2 = cross(q.a, q.b, p.b);
-  const d3 = cross(p.a, p.b, q.a);
-  const d4 = cross(p.a, p.b, q.b);
-  const eps = 1e-6;
-  if (((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps)) && ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))) {
-    return [{ x: NaN, y: NaN }];
-  }
-  return [p.a, p.b, q.a, q.b].filter(
-    (c) =>
-      Math.abs(cross(p.a, p.b, c)) < eps && Math.abs(cross(q.a, q.b, c)) < eps && on(p.a, p.b, c) && on(q.a, q.b, c),
-  );
-}
-
-test.each([
-  [1600, 900],
-  [1500, 800],
-])('no two traces of any layer cross or overlap, except at pads and vias (%i by %i)', (w, h) => {
-  const b = make(w, h);
-  const joints = new Set([
-    ...b.vias.map(key),
-    ...b.pads.map((r) => key(center(r))),
-    ...b.parts.flatMap((p) => p.pads.map((r) => key(center(r)))),
-  ]);
-  const segments: Segment[] = [];
-  b.traces.forEach((t, trace) => {
-    for (let i = 1; i < t.points.length; i++) segments.push({ a: t.points[i - 1]!, b: t.points[i]!, trace });
-  });
-  const bad: string[] = [];
-  for (let i = 0; i < segments.length; i++) {
-    for (let j = i + 1; j < segments.length; j++) {
-      const p = segments[i]!;
-      const q = segments[j]!;
-      if (p.trace === q.trace) continue;
-      if (
-        Math.max(p.a.x, p.b.x) < Math.min(q.a.x, q.b.x) - 1e-6 ||
-        Math.max(q.a.x, q.b.x) < Math.min(p.a.x, p.b.x) - 1e-6
-      )
-        continue;
-      if (
-        Math.max(p.a.y, p.b.y) < Math.min(q.a.y, q.b.y) - 1e-6 ||
-        Math.max(q.a.y, q.b.y) < Math.min(p.a.y, p.b.y) - 1e-6
-      )
-        continue;
-      const shared = [...new Map(touch(p, q).map((c) => [key(c), c])).values()];
-      if (shared.length === 0) continue;
-      if (shared.length > 1 || Number.isNaN(shared[0]!.x) || !joints.has(key(shared[0]!))) {
-        bad.push(`${key(p.a)}-${key(p.b)} x ${key(q.a)}-${key(q.b)}`);
-      }
-    }
-  }
-  expect(bad.slice(0, 5)).toEqual([]);
 });
 
 test('traces meet only at pads and vias: no junctions', () => {
@@ -254,107 +191,6 @@ test('the board has parts, passives at chip pins, power traces, holes and a few 
   });
   expect(Math.max(...power)).toBeGreaterThanOrEqual(1);
   expect(Math.max(...power)).toBeLessThanOrEqual(12);
-});
-
-/** The share of free cells within two cells of copper or a part, overall and per quadrant. */
-function coverage(b: Board, w: number, h: number) {
-  const chip = chipFor(w, h);
-  const half = 183 * chip.scale;
-  const blocked: Rect[] = [...keepOutFor(w, h), { x: chip.x - half, y: chip.y - half, w: 2 * half, h: 2 * half }];
-  const cols = Math.floor(w / b.pitch);
-  const rows = Math.floor(h / b.pitch);
-  const marked = new Set<string>();
-  const mark = (c: string) => {
-    const [x, y] = c.split(',').map(Number) as [number, number];
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) marked.add(`${x + dx},${y + dy}`);
-  };
-  for (const trace of b.traces) for (const c of cells(b, trace.points)) mark(c);
-  for (const part of b.parts) {
-    const o = part.outline;
-    for (let x = o.x; x <= o.x + o.w; x += b.pitch)
-      for (let y = o.y; y <= o.y + o.h; y += b.pitch) mark(cellOf(b, { x, y }));
-    for (const r of part.pads) mark(cellOf(b, center(r)));
-  }
-  const total = [0, 0, 0, 0];
-  const covered = [0, 0, 0, 0];
-  for (let cy = 0; cy < rows; cy++) {
-    for (let cx = 0; cx < cols; cx++) {
-      const p = { x: b.origin.x + (cx + 0.5) * b.pitch, y: b.origin.y + (cy + 0.5) * b.pitch };
-      if (p.x < 14 || p.y < 14 || p.x > w - 14 || p.y > h - 14 || blocked.some((r) => inside(p, r))) continue;
-      const q = (p.x > w / 2 ? 1 : 0) + (p.y > h / 2 ? 2 : 0);
-      total[q]!++;
-      if (marked.has(`${cx},${cy}`)) covered[q]!++;
-    }
-  }
-  const quadrants = total.map((t, i) => covered[i]! / t);
-  return { all: covered.reduce((a, c) => a + c, 0) / total.reduce((a, c) => a + c, 0), quadrants };
-}
-
-test.each([
-  [1600, 900],
-  [1500, 800],
-])('a %i by %i board is densely and evenly covered', (w, h) => {
-  const b = make(w, h, 0x5eed);
-  const { all, quadrants } = coverage(b, w, h);
-  expect(all).toBeGreaterThanOrEqual(0.6);
-  const mean = quadrants.reduce((a, c) => a + c, 0) / 4;
-  for (const q of quadrants) expect(Math.abs(q - mean) / mean).toBeLessThanOrEqual(0.15);
-});
-
-test('no bus ends on a bare pad: every pad belongs to a part', () => {
-  for (const [w, h] of [
-    [1600, 900],
-    [1500, 800],
-    [1100, 700],
-  ] as const) {
-    const b = make(w, h, 0x5eed);
-    expect(b.pads).toEqual([]);
-    const groups = new Set(b.traces.filter((t) => t.group !== undefined).map((t) => t.group));
-    expect(groups.size).toBeGreaterThanOrEqual(9);
-  }
-});
-
-test('parts are spread over the board: every region of a 1500 by 800 board holds one', () => {
-  const b = make(1500, 800, 0x5eed);
-  const main = b.parts.filter((p) => p.kind === 'chip' || p.kind === 'connector' || p.kind === 'array');
-  expect(main.length).toBeGreaterThanOrEqual(10);
-  for (const [x0, x1] of [
-    [0, 500],
-    [500, 1000],
-    [1000, 1500],
-  ] as const) {
-    for (const [y0, y1] of [
-      [0, 400],
-      [400, 800],
-    ] as const) {
-      const here = main.filter(
-        (p) =>
-          center(p.outline).x >= x0 &&
-          center(p.outline).x < x1 &&
-          center(p.outline).y >= y0 &&
-          center(p.outline).y < y1,
-      );
-      expect(here.length).toBeGreaterThanOrEqual(1);
-    }
-  }
-});
-
-test('a 1600 by 900 board is complete and quick, and smaller boards generate', () => {
-  const start = performance.now();
-  const b = make(W, H, 3);
-  const ms = performance.now() - start;
-  expect(ms).toBeLessThan(1500);
-  expect(b.traces.length).toBeGreaterThan(80);
-  expect(b.parts.length).toBeGreaterThanOrEqual(8);
-  for (const [w, h, seed] of [
-    [1100, 700, 1],
-    [500, 400, 2],
-    [200, 150, 3],
-    [3000, 1500, 4],
-  ] as const) {
-    expect(() => make(w, h, seed)).not.toThrow();
-  }
-  expect(make(1100, 700, 1).traces.length).toBeGreaterThan(40);
 });
 
 test('pointAt runs from the start to the end and clamps', () => {
