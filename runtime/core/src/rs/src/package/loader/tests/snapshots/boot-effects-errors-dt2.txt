@@ -6,11 +6,11 @@
 == boot with a damaged module and a damaged service
 loaded modules 1
 installer calls
-  flush freed:blk1+0 174
-  flush freed:blk1+0 174
-  flush freed:blk1+4 170
-  flush freed:blk4+0 39730
-  flush freed:blk4+0 39730
+  flush freed:blk2+0 174
+  flush freed:blk2+0 174
+  flush freed:blk2+4 170
+  flush freed:blk5+0 39730
+  flush freed:blk5+0 39730
   mask
   write 0x4010c83c 6
   write 0x400e1b68 6
@@ -40,8 +40,8 @@ events
   kind 44 flags 0x0004 args [fffffffe, 0, 0, 0, 7be412a6]
   kind 44 flags 0x0004 args [fffffffe, 0, 0, 0, 5768d068]
   kind 44 flags 0x0004 args [2, 0, 0, 0, e517bc7d]
-  kind 5 flags 0x0004 args [fffffffe, 0, 6474322d, 7be412a6, 100000]
-  kind 5 flags 0x0004 args [fffffffe, 0, 6c666f2e, 5768d068, 400000]
+  kind 5 flags 0x0004 args [fffffffe, 0, 6474322d, 7be412a6, 200000]
+  kind 5 flags 0x0004 args [fffffffe, 0, 6c666f2e, 5768d068, 500000]
   kind 5 flags 0x0001 args [fffffffe, fffffffb, 6c6f6361, ee7f2383, 0]
   kind 5 flags 0x0001 args [0, fffffffb, 6c666f2d, 73686170, 65000000]
   kind 5 flags 0x0001 args [1, ffffffb7, 6c6f6361, 6c2d7069, 6e672d75]

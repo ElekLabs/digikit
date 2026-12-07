@@ -144,6 +144,11 @@ pub unsafe fn reset_plan() {
     loader().reset_plan()
 }
 
+/// Reserve the settle block of the boot's numbering (`Loader::reserve_boot_settle`), once, before the boot places its first module block.
+pub unsafe fn reserve_boot_settle() {
+    loader().reserve_boot_settle()
+}
+
 /// Search the card for the services the selection `count` modules long needs, from the tables `capture` kept (`Loader::find_providers`).
 pub unsafe fn find_providers(count: usize) {
     loader().find_providers(count)

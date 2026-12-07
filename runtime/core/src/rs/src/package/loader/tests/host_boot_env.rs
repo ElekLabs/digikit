@@ -62,6 +62,7 @@ impl BootEnv for HostBootEnv {
     unsafe fn read_tables(&self, rec: &Record) {
         let l = &mut *self.l;
         l.reset_plan();
+        l.reserve_boot_settle();
         for k in 0..rec.count as usize {
             let n = dkrt_abi::mem::cstr_len(rec.paths[k].as_ptr(), 64);
             let file =
