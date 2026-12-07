@@ -102,9 +102,13 @@ export const VITEST_SETUP = 'tests/regression/setup-temp.ts';
 // - the firmware and ready dirs via device-inputs.mjs, and the env switches below.
 // A package or a harness file that no test imports is not an input.
 // Inputs of both sets.
+// The firmware images, ready dirs and sample card: the bare command hashes every device's; `forDevice` narrows a half's to its own
+// (`--device <short>`). Loading the registry (node.ts) reads the device files, never a device's firmware or ready dir.
+const FIRMWARE_COMMAND = 'node tools/nx/device-inputs.mjs';
+const DEVICE_FIRMWARE = Symbol('device-firmware');
 export const DEVICE_COMMON = [
   'jsToolchain',
-  { runtime: 'node tools/nx/device-inputs.mjs' },
+  DEVICE_FIRMWARE,
   { env: 'DIGI_EMU_FAST' },
   { env: 'DIGI_NO_PROGRESS_MS' },
   // quick or full tier (tests/regression/runtime/devices.ts FULL_TIER): selects which tests run.
@@ -131,8 +135,9 @@ const SHARED_BUILT = [
   // the sidecars of a pack (`<leaf>.services.json`, `<leaf>.addrmap.json`): tests read them besides the pack
   'dist/modules/*/*.services.json',
   'dist/modules/*/*.addrmap.json',
-  'dist/ports/*.dkport',
-  'dist/ports-test/*.dkport',
+  // per device: `forDevice` takes a half's own ports and every device's in a full key
+  'dist/ports/{device}-*.dkport',
+  'dist/ports-test/{device}-*.dkport',
   'dist/plusdrive/plusdrive',
   'apps/web/public/dksample.wasm',
   // the system package on every test card (the full and merge keys; a narrow key adds it when it imports system-package.ts)
@@ -204,6 +209,8 @@ export const forDevice = (inputs, device) => {
           : subject.built,
         device,
       );
+    if (input === DEVICE_FIRMWARE)
+      return [{ runtime: device ? `${FIRMWARE_COMMAND} --device ${device}` : FIRMWARE_COMMAND }];
     if (input === OTHER_DEVICE_FILES) return device ? otherFiles(device).map((glob) => `!{workspaceRoot}/${glob}`) : [];
     const pattern = input?.dependentTasksOutputFiles;
     // the full key holds dist/daemons.json, which has no entry for a device without a DSP: its half holds the no-DSP daemon hash
@@ -456,8 +463,8 @@ export const deviceInputs = (
           // the port files that go on the card with a service (the fixture service takes the port file of the test image)
           ...(declaresPorts(recs, opts)
             ? [
-                { dependentTasksOutputFiles: 'dist/ports/*.dkport', transitive: true },
-                { dependentTasksOutputFiles: 'dist/ports-test/*.dkport', transitive: true },
+                { dependentTasksOutputFiles: 'dist/ports/{device}-*.dkport', transitive: true },
+                { dependentTasksOutputFiles: 'dist/ports-test/{device}-*.dkport', transitive: true },
               ]
             : []),
           // tools the test runs directly

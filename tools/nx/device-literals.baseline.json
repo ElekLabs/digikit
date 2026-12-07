@@ -67,7 +67,6 @@
   "apps/web/tests/gallery.test.ts": 5,
   "apps/web/tests/gallery.wasm.test.ts": 13,
   "apps/web/tests/patchkit.wasm.test.ts": 25,
-  "apps/web/tests/ready-cache.test.ts": 5,
   "apps/web/tests/rpcfiles.test.ts": 1,
   "apps/web/tests/session-store.test.ts": 1,
   "apps/web/tests/site-policy.test.ts": 9,

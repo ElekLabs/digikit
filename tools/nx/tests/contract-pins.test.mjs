@@ -1,14 +1,24 @@
-// The decision of the contract pins: a changed hash under the same version fails with the fix; a matching pin passes.
-import { describe, expect, it } from 'vitest';
-import { SURFACES, fnText, verdict } from '../contract-pins.mjs';
+// The pin's extraction is parsing: when it silently finds nothing or too much, the pin goes blind. These cases keep it honest.
+import { expect, it } from 'vitest';
+import { rpcMethodsOf, squash, stripComments } from '../contract-pins.mjs';
 
-describe('contract pins', () => {
-  const pin = { version: 1, sha256: 'a' };
-  it('passes a matching pin and fails a changed surface with the fix', () => {
-    expect(verdict(SURFACES.rpc, pin, { version: 1, sha256: 'a' })).toBeUndefined();
-    expect(verdict(SURFACES.rpc, pin, { version: 1, sha256: 'b' })).toMatch(/RPC surface changed: bump SCHEMA_VERSION/);
-  });
-  it('takes a function with its nested braces', () => {
-    expect(fnText('fn a() { if x { y } }\nfn b() { z }', 'a')).toBe('fn a() { if x { y } }');
-  });
+const body = stripComments(`
+  match method {
+    "a.one" | "a.two" => x(),   // multi-pattern arm
+    "b.guarded" if ok => y(),
+    // "c.commented" => z(),
+    /* "d.block" => z(), */
+    _ => other("not.a.method"),
+  }`);
+
+it('rpc arms: a multi-pattern arm gives every name, a guard is allowed, commented-out arms and call arguments are not methods', () => {
+  expect(rpcMethodsOf(body)).toEqual(['a.one', 'a.two', 'b.guarded']);
+});
+
+it('normalisation: comments, whitespace and trailing commas do not change the text, string contents do', () => {
+  const a = squash(stripComments('struct S { /// doc\n  a:  u32, // note\n  b: Vec<u8>,\n}'));
+  const b = squash(stripComments('struct S{a:u32,b:Vec<u8>}'));
+  expect(a).toBe(b);
+  expect(squash('f("a  b")')).not.toBe(squash('f("a b")'));
+  expect(squash('pub  struct  S')).toBe('pub struct S');
 });

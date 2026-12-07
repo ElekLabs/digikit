@@ -848,21 +848,31 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   made but the baseline not refreshed it says "baseline stale": run `node tools/nx/service-versions.mjs --write`. The plan is
   [SDK versioning by service](plans/sdk-versioning-by-service.md).
 - The controller's contract is pinned by `node tools/nx/contract-pins.mjs` (the `workspace:contract-pins` gate command, a dependency of `lint`; `--write` re-pins).
-  `packages/emulator/control/contract-pins.json` holds two hashes of code without its comments, each with the version constant it belongs to. The RPC surface
-  (`proto.rs`, `dispatch.rs` and `Controller::rpc`) is pinned to `SCHEMA_VERSION`: a change fails with "RPC surface changed: bump SCHEMA_VERSION or update the pin". Bump
-  the constant when a call changes meaning (a new call needs no bump); a comment or a body that keeps the meaning only needs `--write`. The snapshot container
-  (`snapshot_store.rs`, the checkpoint save and its resume key, `save_cache`, `restore_state`, `checkpoint_state` and `save_state`/`load_state`) is pinned to `SNAPSHOT_FORMAT`
-  (`snapshot_store.rs`): a change fails with "snapshot format changed: bump SNAPSHOT_FORMAT when a stored snapshot no longer restores the same state, or update the pin". What
+  `packages/emulator/control/contract-pins.json` holds two hashes, each with the version constant it belongs to. A pin follows behaviour, not code locations: functions
+  are found by name in their crate and comments, doc comments and whitespace never move a hash, so moving code or reformatting it passes. The RPC surface (the sorted
+  method names `Controller::rpc` matches on, and the types of `proto.rs`: names, fields, field types, variants) is pinned to `SCHEMA_VERSION`: a change fails with "RPC
+  surface changed: bump SCHEMA_VERSION when a call changes meaning (a new call needs no bump), or update the pin". A new call needs no bump, only `--write`. The snapshot
+  bytes are pinned to `SNAPSHOT_FORMAT` (`snapshot_store.rs`) by one `snapshot-golden.txt` in the root of each of the `machine` and `elektron-native-boot` crates (so an edit invalidates that crate's cached `rust-tests`; each holds the `format` it was written at, which must equal
+  `SNAPSHOT_FORMAT` and is checked by the pin, and the SHA-256 of the bytes that `Board::snap_save` writes for a fixed board, covering BORD, DMA/DSPI/SSI, ESDH, timers, gate and PEE3, and that
+  `PanelLeds::snap_save` writes for LED2; unit tests in `machine` and `elektron-native-boot` check them and a load-then-save round trip) and by the body of `Emulator::save_state`
+  and `load_state`, which write CPU_, BUS_, EMU_, FRMS and PCMC inline and need firmware to run, so they are pinned structurally. A change fails with "snapshot bytes changed: if a
+  stored snapshot no longer restores the same state, bump SNAPSHOT_FORMAT and update the golden". Update the golden with `DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p machine
+  -p elektron-native-boot snapshot_bytes_are_pinned`, then set the `format` line if `SNAPSHOT_FORMAT` was bumped (the update keeps it) and `--write`. (Later: once the engine split has extracted serialisers, a full byte golden replaces the structural pin.) What
   the peripherals write into a snapshot is guest code and moves the guest's device keys, not this pin. The device proof of both is the controller contract suite
   (`tests/emulator-contract`, project `emulator-contract-tests`, level `e2e`: it boots firmware): boot and restore (a restore is the cold boot: state digest, frame and LEDs
   at ready and a second later), checkpoint resume (with the PCM of the continuation), input injection at instruction counts, the pushed events and the boot log, and the card
   mirror with `card.sync`. A change to the control, coupled, boot, live or dynlib crates selects it by ownership; DT2 halves run in the full tier.
 - The controller's contract is pinned by `node tools/nx/contract-pins.mjs` (the `workspace:contract-pins` gate command, a dependency of `lint`; `--write` re-pins).
-  `packages/emulator/control/contract-pins.json` holds two hashes of code without its comments, each with the version constant it belongs to. The RPC surface
-  (`proto.rs`, `dispatch.rs` and `Controller::rpc`) is pinned to `SCHEMA_VERSION`: a change fails with "RPC surface changed: bump SCHEMA_VERSION or update the pin". Bump
-  the constant when a call changes meaning (a new call needs no bump); a comment or a body that keeps the meaning only needs `--write`. The snapshot container
-  (`snapshot_store.rs`, the checkpoint save and its resume key, `save_cache`, `restore_state`, `checkpoint_state` and `save_state`/`load_state`) is pinned to `SNAPSHOT_FORMAT`
-  (`snapshot_store.rs`): a change fails with "snapshot format changed: bump SNAPSHOT_FORMAT when a stored snapshot no longer restores the same state, or update the pin". What
+  `packages/emulator/control/contract-pins.json` holds two hashes, each with the version constant it belongs to. A pin follows behaviour, not code locations: functions
+  are found by name in their crate and comments, doc comments and whitespace never move a hash, so moving code or reformatting it passes. The RPC surface (the sorted
+  method names `Controller::rpc` matches on, and the types of `proto.rs`: names, fields, field types, variants) is pinned to `SCHEMA_VERSION`: a change fails with "RPC
+  surface changed: bump SCHEMA_VERSION when a call changes meaning (a new call needs no bump), or update the pin". A new call needs no bump, only `--write`. The snapshot
+  bytes are pinned to `SNAPSHOT_FORMAT` (`snapshot_store.rs`) by one `snapshot-golden.txt` in the root of each of the `machine` and `elektron-native-boot` crates (so an edit invalidates that crate's cached `rust-tests`; each holds the `format` it was written at, which must equal
+  `SNAPSHOT_FORMAT` and is checked by the pin, and the SHA-256 of the bytes that `Board::snap_save` writes for a fixed board, covering BORD, DMA/DSPI/SSI, ESDH, timers, gate and PEE3, and that
+  `PanelLeds::snap_save` writes for LED2; unit tests in `machine` and `elektron-native-boot` check them and a load-then-save round trip) and by the body of `Emulator::save_state`
+  and `load_state`, which write CPU_, BUS_, EMU_, FRMS and PCMC inline and need firmware to run, so they are pinned structurally. A change fails with "snapshot bytes changed: if a
+  stored snapshot no longer restores the same state, bump SNAPSHOT_FORMAT and update the golden". Update the golden with `DIGI_UPDATE_SNAPSHOT_GOLDEN=1 cargo test -p machine
+  -p elektron-native-boot snapshot_bytes_are_pinned`, then set the `format` line if `SNAPSHOT_FORMAT` was bumped (the update keeps it) and `--write`. (Later: once the engine split has extracted serialisers, a full byte golden replaces the structural pin.) What
   the peripherals write into a snapshot is guest code and moves the guest's device keys, not this pin. The device proof of both is the controller contract suite
   (`tests/emulator-contract`, project `emulator-contract-tests`, level `e2e`: it boots firmware): boot and restore (a restore is the cold boot: state digest, frame and LEDs
   at ready and a second later), checkpoint resume (`tests/regression/emulator/checkpoint-resume`, project `emulator-checkpoint-tests`, with the PCM of the continuation), input injection at instruction counts, the pushed events and the boot log, and the card
