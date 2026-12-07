@@ -16,20 +16,23 @@ export function sessionParam(
   keyOf: (o: SetParam) => ParameterKey,
   /** The encoder number of a name (`ENC B`) or number. */
   encoderOf: (encoder: string | number) => number,
-  signal: AbortSignal = new AbortController().signal,
+  /** The run's abort, and its guard (the target changed): both required, a step must not outlive its run. */
+  guard: { signal: AbortSignal; check: () => void },
 ): (o: SetParam) => Promise<number> {
   return (o) => {
     const key = keyOf(o);
+    const name = `Track ${o.track} ${o.watch ?? `Sound word ${o.word}`}`;
     return withParameterObserver(session, events, key, (_raw, generation) =>
       new ParamSetter(
-        sessionParamPort(session, events, key, () => generation, clock),
+        sessionParamPort(session, events, key, name, () => generation, clock, guard.check),
         {
           encoder: encoderOf(o.encoder),
           value: (raw) => raw >> o.shift,
-          name: `Track ${o.track} ${o.watch ?? `Sound word ${o.word}`}`,
+          name,
           hint: 'Check that the panel is on the encoder’s page.',
+          check: guard.check,
         },
-      ).set(o.value, signal),
+      ).set(o.value, guard.signal),
     );
   };
 }

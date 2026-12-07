@@ -82,3 +82,23 @@ test('a zero baseline is ready, and failure stops only that generation and resto
   expect(session.stopParameterObserver).toHaveBeenCalledWith(9);
   expect(session.setLogConfig).toHaveBeenCalledWith(config.level, config.modules);
 });
+
+test('switching the watched word stops the old generation, waits for the new baseline and ends with the one in force', async () => {
+  const { session, events } = fake();
+  let generation = 9;
+  session.startParameterObserver.mockImplementation(async () => ({ supported: true, generation: ++generation }));
+  const values = [undefined, 5];
+  session.parameterObserver.mockImplementation(async () => ({
+    supported: true,
+    generation,
+    value: generation === 10 ? 0 : values.shift(),
+  }));
+  let now = 0;
+  session.clock = { now: async () => now, pause: async (ms: number) => void (now += ms) };
+  const second = { ...slot, word: 40 };
+  await withParameterObserver(session, events, slot, async (_initial, first, watch) => {
+    expect(first).toBe(10);
+    expect(await watch(second)).toEqual({ initial: 5, generation: 11 });
+  });
+  expect(session.stopParameterObserver.mock.calls.map(([g]) => g)).toEqual([10, 11]);
+});

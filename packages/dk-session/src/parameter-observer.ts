@@ -91,12 +91,15 @@ export function matchesParameterChange(
   );
 }
 
+/** Moves the lease to another word: stops the observer in force, starts one on `key` and waits for its baseline. */
+export type ParameterWatch = (key: ParameterKey) => Promise<{ initial: number; generation: number }>;
+
 /** Uses the caller's existing log cursor. The snapshot itself is not a log event. */
 export async function withParameterObserver<T>(
   session: ParameterWatchSession,
   events: Pick<RuntimeEvents, 'listen'>,
   key: ParameterKey,
-  run: (initial: number, generation: number) => Promise<T>,
+  run: (initial: number, generation: number, watch: ParameterWatch) => Promise<T>,
   { target, withinMs = 2000 }: { target?: string; withinMs?: number } = {},
 ): Promise<T> {
   const info = await session.info();
@@ -113,22 +116,37 @@ export async function withParameterObserver<T>(
 
   const log = await session.logConfig();
   let generation = 0;
-  try {
-    await events.listen();
-    generation = (await session.startParameterObserver(key)).generation;
+  // Arms the observer on `watched` and waits for its baseline; `generation` always names the observer in force, so the
+  // `finally` below stops whatever is current, however many times `watch` switched the word.
+  const arm = async (watched: ParameterKey) => {
+    generation = (await session.startParameterObserver(watched)).generation;
+    const armed = generation;
     const initial = await poll(
       session.clock,
       async () => {
         const state = await session.parameterObserver();
-        if (!generation || state.generation !== generation)
+        if (!armed || state.generation !== armed)
           throw new Error(`${label} parameter observation stopped or was replaced`);
         return state.value;
       },
       (value) => value !== undefined,
-      { withinMs, message: `${label} did not publish a baseline for ${key.kind}` },
+      { withinMs, message: `${label} did not publish a baseline for ${watched.kind}` },
     );
-    if (initial === undefined) throw new Error(`${label} did not publish a baseline for ${key.kind}`);
-    return await run(initial, generation);
+    if (initial === undefined) throw new Error(`${label} did not publish a baseline for ${watched.kind}`);
+    return { initial, generation: armed };
+  };
+  const watch: ParameterWatch = async (watched) => {
+    if (generation) {
+      const current = generation;
+      await session.stopParameterObserver(current);
+      generation = 0;
+    }
+    return arm(watched);
+  };
+  try {
+    await events.listen();
+    const first = await arm(key);
+    return await run(first.initial, first.generation, watch);
   } finally {
     try {
       if (generation) await session.stopParameterObserver(generation);

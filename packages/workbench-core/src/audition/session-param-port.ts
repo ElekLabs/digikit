@@ -13,6 +13,8 @@ export function sessionParamPort(
   session: Pick<DkSession, 'parameterObserver' | 'remoteTurnOnce'>,
   events: Pick<RuntimeEvents, 'tryUntil'>,
   key: ParameterKey,
+  /** Names the parameter in errors (`FX send`). */
+  label: string,
   /** The observer's generation, read at each use (a swap of the observer gives a new one). */
   generation: () => number,
   clock: Clock,
@@ -24,7 +26,7 @@ export function sessionParamPort(
     async read() {
       const current = await session.parameterObserver();
       if (current.generation !== generation() || current.value === undefined)
-        throw new Error('Parameter observation stopped. Recheck the selected target.');
+        throw new Error(`${label} observation stopped. Recheck the selected target.`);
       return current.value;
     },
     async changed(from, direction) {

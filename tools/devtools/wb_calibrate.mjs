@@ -240,6 +240,10 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
         },
       })
     : undefined;
+  const stop = new AbortController();
+  const onSignal = (name) => () => stop.abort(new Error(`stopped by ${name}`));
+  const handlers = ['SIGINT', 'SIGTERM'].map((name) => [name, onSignal(name)]);
+  for (const [name, handler] of handlers) process.once(name, handler);
   const rig = {
     midi: new MidiOut(link.midiSink),
     ...(drained ? { drained } : {}),
@@ -274,6 +278,8 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
                     track: o.track,
                   }),
             encoder,
+            // the run ends on SIGINT/SIGTERM; the target is the one process-lifetime link, so the guard is the abort
+            { signal: stop.signal, check: () => stop.signal.throwIfAborted() },
           ),
         }
       : {}),
@@ -359,6 +365,8 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
     writeIndex(message);
     console.error(`wb: the run failed: ${message} (${index.filter((x) => x.file).length} captures kept in ${out})`);
     return 1;
+  } finally {
+    for (const [name, handler] of handlers) process.off(name, handler);
   }
   writeIndex();
   return skipped > 0 ? 1 : 0;

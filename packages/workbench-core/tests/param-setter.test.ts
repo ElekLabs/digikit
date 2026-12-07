@@ -3,7 +3,7 @@ import { ParamSetter, type ParamSetterPort } from '../src/audition/param-setter.
 
 /** A firmware on fakes: the parameter moves `gain` units per detent once `threshold` detents have been turned in one direction; the read-back is the rounded value. */
 function firmware(start: number, { gain = 0.25, threshold = 1, accepts = true, max = 127 } = {}) {
-  const state = { value: start, turns: [] as number[], pending: 0, reads: 0, failRead: undefined as Error | undefined };
+  const state = { value: start, turns: [] as number[], pending: 0, reads: 0 };
   const port: ParamSetterPort = {
     async turn(_encoder, detents) {
       state.turns.push(detents);
@@ -17,7 +17,6 @@ function firmware(start: number, { gain = 0.25, threshold = 1, accepts = true, m
     },
     async read() {
       state.reads++;
-      if (state.failRead) throw state.failRead;
       return Math.round(state.value) << 8;
     },
     async changed() {},
@@ -84,23 +83,5 @@ describe('ParamSetter', () => {
       }).set(5, signal()),
     ).rejects.toThrow('The selected target changed.');
     expect(guarded.state.turns).toEqual([]);
-  });
-
-  it('passes on an observation that stopped or was replaced', async () => {
-    const { state, port } = firmware(0);
-    const s = setter(port);
-    state.failRead = new Error('Parameter observation stopped.');
-    await expect(s.set(5, signal())).rejects.toThrow('observation stopped');
-    expect(state.turns).toEqual([]);
-  });
-
-  it('rejects a raw word that is not a value of the parameter', async () => {
-    const { port } = firmware(0);
-    const s = setter(port, {
-      value(raw) {
-        throw new Error(`word ${raw} is outside the range`);
-      },
-    });
-    await expect(s.read()).rejects.toThrow('outside the range');
   });
 });

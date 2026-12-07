@@ -126,14 +126,14 @@ export async function runEffectTargetTest(
     const stimulus = scenario.stimulus ? stimulusPlayer(scenario.stimulus, profile.midi, midi) : undefined;
     const clock = playbackClock ?? session.clock;
     const measure = () =>
-      withParameterObserver(session, events, key, async (raw, generation) => {
+      withParameterObserver(session, events, key, async (raw, generation, watchWord) => {
         const initial = sendValue(raw);
         const restoration: EffectTargetTestResult['restoration'] = { initial };
-        // One observer at a time: a `set-param` step stops the send observer for its own and starts the send observer again (a new generation).
+        // One observer at a time: `watchWord` moves the lease to a `set-param` word and back, and the send setters read the generation in force.
         let sendGeneration = generation;
         const sendSetter = (guard: () => void, pace: Clock) =>
           new ParamSetter(
-            sessionParamPort(session, events, key, () => sendGeneration, pace, guard),
+            sessionParamPort(session, events, key, 'FX send', () => sendGeneration, pace, guard),
             {
               encoder: panel.sendEncoder,
               value: sendValue,
@@ -163,24 +163,33 @@ export async function runEffectTargetTest(
                 await checkRoute();
                 const paramKey: ParameterKey = { kind: 'param', scope: 'track', track: step.track, word: step.word };
                 started = true;
-                await session.stopParameterObserver(sendGeneration);
+                let failure: unknown;
+                let observed = 0;
                 try {
-                  const observed = await withParameterObserver(session, events, paramKey, (_raw, observing) =>
-                    new ParamSetter(
-                      sessionParamPort(session, events, paramKey, () => observing, clock, check),
-                      {
-                        encoder: step.encoder,
-                        value: (raw) => raw >> step.shift,
-                        name: `Sound word ${step.word}`,
-                        hint: 'Check the page the encoder belongs to.',
-                        check,
-                      },
-                    ).set(step.value, runSignal),
-                  );
-                  return { observed, evidence: { track: step.track, key: paramKey } };
-                } finally {
-                  sendGeneration = (await session.startParameterObserver(key)).generation;
+                  const armed = await watchWord(paramKey);
+                  sendGeneration = 0;
+                  observed = await new ParamSetter(
+                    sessionParamPort(session, events, paramKey, `Sound word ${step.word}`, () => armed.generation, clock, check),
+                    {
+                      encoder: step.encoder,
+                      value: (raw) => raw >> step.shift,
+                      name: `Sound word ${step.word}`,
+                      hint: 'Check the page the encoder belongs to.',
+                      check,
+                    },
+                  ).set(step.value, runSignal);
+                } catch (cause) {
+                  failure = cause;
                 }
+                // The send word is watched again whatever happened; the first error stays the error.
+                try {
+                  sendGeneration = (await watchWord(key)).generation;
+                } catch (restoreCause) {
+                  if (failure === undefined) throw restoreCause;
+                  if (failure instanceof Error && failure.cause === undefined) failure.cause = restoreCause;
+                }
+                if (failure !== undefined) throw failure;
+                return { observed, evidence: { track: step.track, key: paramKey } };
               },
               capture: async (module) => {
                 await checkRoute();
