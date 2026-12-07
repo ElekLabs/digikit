@@ -23,7 +23,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CELLS, READY_FILES, SAMPLES_DIR, syxPath } from './device-inputs.mjs';
+import { CELLS, READY_FILES, SAMPLES_DIR, readyOverrideVar, syxPath } from './device-inputs.mjs';
 import { DRIVER_ROOTS, DRIVER_SUBJECT_FILES, HARNESS_DIRS } from './device-test-keys.mjs';
 
 // Paths the run itself produces or the toolchain owns: never inputs. Narrow prefixes only: the rest of out/ (ready dirs, gen dirs, core outputs, stale
@@ -57,6 +57,9 @@ const hashedCells = (inputs) =>
     const only = /--device (\S+)/.exec(command)?.[1];
     return CELLS.filter((cell) => !only || cell.dev === only);
   });
+
+/** Does the key hash the cell's own ready dir? Not when the override variable points the hash at another directory. */
+export const readyHashed = (cell, env = process.env) => Boolean(cell.ready) && !env[readyOverrideVar(cell)];
 
 // Files a key holds through a proxy: a rule applies only when the task's key holds the proxy file.
 const PROXIES = [
@@ -124,8 +127,11 @@ const PROXIES = [
     kinds: ['reads'],
     // The ready dir of a cell (`[acceptance] ready_dir`, e.g. out/snapshots/<device>-audio-ready-cold-*/): device-inputs.mjs hashes each of READY_FILES in it (the snapshot, the image,
     // the DSP snapshot and SOURCE.json), the files ready-cache and the boot path read. Same device rule as the firmware; a read of another device's dir is a gap.
+    // With the override variable set (DIGI_PK_READY_<DEV>_<VER>) the key hashes the override dir, not this one: the read is a gap.
     match: (path, inputs) =>
-      hashedCells(inputs).some((cell) => cell.ready && READY_FILES.some((file) => path === `${cell.ready}/${file}`)),
+      hashedCells(inputs).some(
+        (cell) => readyHashed(cell) && READY_FILES.some((file) => path === `${cell.ready}/${file}`),
+      ),
   },
   {
     category: 'proxy:samples',
@@ -135,6 +141,15 @@ const PROXIES = [
       hashedCells(inputs).some(
         (cell) => cell.samples && (path + (path.endsWith('/') ? '' : '/')).startsWith(`${SAMPLES_DIR}/`),
       ),
+  },
+  {
+    category: 'proxy:contract-pins',
+    kinds: ['reads'],
+    // packages/emulator/control/contract-pins.json (the snapshot format that packages/test-support/src/emulator/snapshot-key.ts names the boot-snapshot store by): it
+    // is under packages/emulator/**, in SOURCE_GLOBS of tools/devtools/emud_key.py and in neither PLUMBING nor the test sources, so the guest and the full daemon key hash it.
+    // The key of the device holds daemon-test-<device>.key, so the read is covered when the half holds one.
+    match: (path, inputs) =>
+      path === 'packages/emulator/control/contract-pins.json' && holds(inputs, 'dist/bytes/daemon-test-*.key'),
   },
   {
     category: 'proxy:pack',
@@ -297,13 +312,18 @@ const taskInputs = async (project, target) => {
 };
 
 /**
- * What to edit for an uncovered path. A path under `dist/` or `firmware/` is a built or hashed file the key holds through a key rule
- * (tools/nx/device-test-keys.mjs); anything else is a source or module of the record (the project.json of the test's project).
+ * Who owns the fix of an uncovered path: `keys` for a generated file (under out/, dist/ or firmware/: the key rules of tools/nx/device-test-keys.mjs, or a
+ * proxy here whose condition proves the key hashes its bytes), `record` for a checked-in source or module (the project.json of the test's project).
  */
+export function gapOwner(path, kind) {
+  return kind === 'reads' && /^(out|dist|firmware)\//.test(path) ? 'keys' : 'record';
+}
+
+/** What to edit for an uncovered path, from its owner. */
 export function editHint(path, kind, projectFile) {
-  if (kind === 'reads' && /^(dist|firmware)\//.test(path))
-    return 'add it to the key rule (the inputs or proxy of tools/nx/device-test-keys.mjs), or a proxy rule here with its reason';
-  return `add it to sources/modules of the record in ${projectFile}`;
+  return gapOwner(path, kind) === 'keys'
+    ? 'add it to the key rules of tools/nx/device-test-keys.mjs, or a proxy in tools/nx/read-audit.mjs whose condition proves the key hashes its bytes'
+    : `add it to sources/modules of the record in ${projectFile}`;
 }
 
 /**

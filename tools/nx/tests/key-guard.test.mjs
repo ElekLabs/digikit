@@ -4,8 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { artifactReaderProblems } from '../check-artifact-readers.mjs';
 import { declaredArtifacts } from '../device-test-keys.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from '../gate-read-audit.mjs';
-import { CELLS, READY_FILES, SAMPLES_DIR, syxPath } from '../device-inputs.mjs';
-import { compactReport, uncovered } from '../read-audit.mjs';
+import { relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CELLS, READY_FILES, SAMPLES_DIR, readyOverrideVar, syxPath } from '../device-inputs.mjs';
+import { compactReport, gapOwner, readyHashed, uncovered } from '../read-audit.mjs';
+
+const repoRoot = resolve(fileURLToPath(import.meta.url), '../../../..');
 
 const inputs = {
   files: ['sdk/sdk.toml', 'tests/regression/runtime/fixtures.ts', 'modules/a/b/src/x.c'],
@@ -78,7 +82,7 @@ describe('compact read audit report', () => {
 
 describe('per-device proxies', () => {
   const [a, b] = CELLS;
-  const rel = (cell) => syxPath(cell).slice(syxPath(cell).indexOf('firmware/'));
+  const rel = (cell) => relative(repoRoot, syxPath(cell));
   const half = (dev) => ({ files: [], depOutputs: [], runtime: [`node tools/nx/device-inputs.mjs --device ${dev}`] });
 
   it('accepts only the firmware of the own device of a half', () => {
@@ -131,22 +135,27 @@ describe('per-device proxies', () => {
     ]);
   });
 
-  it('points a key gap at the key rules and a source gap at the project file', () => {
-    const { lines } = compactReport(
-      [
-        {
-          testFile: 't.ts',
-          device: a.dev,
-          project: 'p',
-          target: 't',
-          reads: ['dist/bytes/x.key', 'sdk/a.h'],
-          modules: [],
-        },
-      ],
-      () => ({ files: [], depOutputs: [], root: 'tests/regression/p' }),
-    );
-    expect(lines[0]).toContain('device-test-keys.mjs');
-    expect(lines[1]).toContain('tests/regression/p/project.json');
+  it('refuses the ready proxy when the override variable points the hash elsewhere', () => {
+    const [cell] = CELLS.filter((c) => c.ready);
+    expect(readyHashed(cell, {})).toBe(true);
+    expect(readyHashed(cell, { [readyOverrideVar(cell)]: '/other' })).toBe(false);
+  });
+
+  it('names the owner of a gap: the key rules for a generated file, the record for a source', () => {
+    expect(['out/native/x', 'dist/bytes/x.key', 'firmware/a.syx'].map((p) => gapOwner(p, 'reads'))).toEqual([
+      'keys',
+      'keys',
+      'keys',
+    ]);
+    expect(gapOwner('sdk/a.h', 'reads')).toBe('record');
+    expect(gapOwner('dist/x', 'modules')).toBe('record');
+  });
+
+  it('covers the contract pins by the daemon test key of the half', () => {
+    const pins = { reads: ['packages/emulator/control/contract-pins.json'], modules: [] };
+    const own = { files: [], depOutputs: [], patterns: [`dist/bytes/daemon-test-${a.dev}.key`] };
+    expect(uncovered(pins, own).reads).toEqual([]);
+    expect(uncovered(pins, { files: [], depOutputs: [] }).reads).toEqual(pins.reads);
   });
 });
 

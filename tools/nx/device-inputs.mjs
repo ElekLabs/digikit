@@ -100,6 +100,9 @@ export const overrideInputs = async (env = process.env) => {
   return lines;
 };
 
+/** The environment variable that points a cell's ready-dir hash (and its boot) at another directory. */
+export const readyOverrideVar = (cell) => `DIGI_PK_READY_${cell.dev.toUpperCase()}_${cell.ver.replace('.', '')}`;
+
 // `device` (a short id) hashes that device's cell only; null hashes every cell (a full key, a test that loads the whole registry).
 export const deviceInputs = async (device = null) => {
   const lines = [];
@@ -108,8 +111,7 @@ export const deviceInputs = async (device = null) => {
     lines.push(`${label}/syx ${await sha256FileOrMissing(syxPath(c))}`);
     // a cell without a snapshot (`ready` unset) boots cold: no ready files to hash
     if (c.ready) {
-      const readyDir =
-        process.env[`DIGI_PK_READY_${c.dev.toUpperCase()}_${c.ver.replace('.', '')}`] ?? join(root, c.ready);
+      const readyDir = process.env[readyOverrideVar(c)] ?? join(root, c.ready);
       for (const f of READY_FILES) lines.push(`${label}/ready/${f} ${await sha256FileOrMissing(join(readyDir, f))}`);
     }
     if (c.samples) {

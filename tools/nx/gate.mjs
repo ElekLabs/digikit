@@ -477,7 +477,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         auditFailed = mode === 'fail' && status !== 0;
         if (auditFailed)
           say(
-            'gate: failed because of the read audit: reads the cache key does not cover (list: read-audit.txt in the trace dir; fix: docs/TESTING.md "Read audit")',
+            `gate: failed because of the read audit: reads the cache key does not cover (list: ${compare.find((a) => a.startsWith('--out='))?.slice(6)}; fix: docs/TESTING.md "Read audit")`,
           );
       }
     }
