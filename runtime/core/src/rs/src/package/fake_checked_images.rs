@@ -25,6 +25,9 @@ impl Images for CheckedImages {
     unsafe fn alloc(&mut self, n: u32) -> Option<Block> {
         RealImages.alloc(n)
     }
+    unsafe fn alloc_tail(&mut self, n: u32) -> Option<Block> {
+        RealImages.alloc_tail(n)
+    }
     unsafe fn free(&mut self, addr: DevAddr) {
         if !addr.is_null() && addr == WATCHED.with(|w| w.get()) {
             assert_eq!(

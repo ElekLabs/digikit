@@ -28,6 +28,7 @@ pub const DSP_SLOT_WORDS: u32 = 16;
 pub const MAX_VOICES: u32 = 8;
 pub const MAX_FX: u32 = 4;
 pub const SEL_V1_PATHS: u32 = 8;
+pub const SEL_CEIL: u32 = 64;
 pub const BOOT_ROWS: u32 = 8;
 pub const REC_CEIL: u32 = 8;
 pub const SERVICE_RECORD_BASE: u32 = 8;

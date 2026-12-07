@@ -17,7 +17,7 @@ use crate::platform::st;
 use crate::boot_env::{BootEnv, RealBootEnv};
 use crate::level::{decide, CoreOnlyReason, Inputs, Level, PackageStatus, SafeReason};
 use crate::safe_mode::{key_held_with, DKRT_STABLE_BLOCKS, KEEP_COUNTER, LATE_FLOOR};
-use crate::selection::{current_with, update_with, Choice, REC, REC_COPY, REC_VALID};
+use crate::selection::{current_with, update_with, BootSelection, Choice, REC, REC_COPY, REC_VALID};
 use crate::{card, fault, dlog, store};
 use core::ptr::{addr_of, addr_of_mut};
 use dkrt_sdk::sel::{self, Record};
@@ -285,6 +285,8 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     r = counted;
     // The frames that carry DSP code do not flow yet (they start with the sound engine, later in the task), so a module's CF part
     // goes live now and its DSP part follows over the UI-loop passes (`LOADING` in the report until then).
+    // a selection longer than the record holds has its rest in a tail file: read it for the length of the load, so that what this boot cannot load is logged
+    let selection = BootSelection::load(&r);
     // the header table of every file of the selection, before the first load (reads the files; the staging buffer is free): the plan reads them
     env.read_tables(&r);
     // the providers for the hard needs the runtime does not meet, searched on the card from the header tables that read gave
@@ -292,6 +294,8 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     // the package manager orders the selection and the services it needs by the package graph, refuses what the graph or the rules of the core refuse, loads the rest (services
     // first), reports each module in selection order and the providers in the log
     env.load(&r);
+    selection.log((r.count as usize).min(BOOT_ROWS));
+    selection.release();
     // module code has run: the guards of the arena and the package block
     crate::memory::audit();
     // the firmware heap's first sample: the capacity report shows it, and a corrupt heap is latched from here on

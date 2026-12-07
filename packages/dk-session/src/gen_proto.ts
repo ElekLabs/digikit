@@ -40,6 +40,7 @@ export const DSP_SLOT_WORDS = 16;
 export const MAX_VOICES = 8;
 export const MAX_FX = 4;
 export const SEL_V1_PATHS = 8;
+export const SEL_CEIL = 64;
 export const BOOT_ROWS = 8;
 export const REC_CEIL = 8;
 export const SERVICE_RECORD_BASE = 8;
@@ -418,6 +419,7 @@ export const LOG_KIND = {
   STATE_CARRIED: 67,
   HEAP_CHANGED: 68,
   MODULE_FX_ROWS: 69,
+  SEL_LONG: 70,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -489,6 +491,7 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   67: ['STATE_CARRIED', ['op', 'name_hash', 'outcome', 'version', 'len']],
   68: ['HEAP_CHANGED', ['flags', 'free', 'largest', '-', '-']],
   69: ['MODULE_FX_ROWS', ['index', 'param_rows', 'send_rows', '-', '-']],
+  70: ['SEL_LONG', ['selected', 'loaded', 'tail_status', '-', '-']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */

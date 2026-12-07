@@ -286,9 +286,9 @@ pub(crate) fn svc() -> &'static mut [Svc; SVC_MAX] {
 /// Commands of each module record (owner - 1) whose handler runs now, on the MIDI task. A reload waits until the count is 0 before it frees the module's code
 /// (`reload`); the one writer is the MIDI task, which counts the command before the handler can be released.
 static mut IN_FLIGHT: [u8; dkrt_abi::REC_CEIL] = [0; dkrt_abi::REC_CEIL];
-/// Bit `owner - 1`: the module is being reloaded; its commands are refused with `E_BUSY` while the ones in flight finish.
-static mut DRAINING: u16 = 0;
-const _: () = assert!(dkrt_abi::REC_CEIL <= 16);
+/// Slot `owner - 1`: the module is being reloaded; its commands are refused with `E_BUSY` while the ones in flight finish. A byte store is one instruction, so a read of
+/// another slot never sees it half done and the set needs no read-modify-write of a shared word; the mask in `set_draining` orders it against the command lookup.
+static mut DRAINING: [bool; dkrt_abi::REC_CEIL] = [false; dkrt_abi::REC_CEIL];
 
 /// Refuse (`on`) or accept again the commands of the module whose source index is `owner`.
 pub(crate) unsafe fn set_draining(owner: u8, on: bool) {
@@ -296,14 +296,12 @@ pub(crate) unsafe fn set_draining(owner: u8, on: bool) {
         return;
     }
     let sr = crate::package::resident::platform::irq_mask();
-    let bit = 1u16 << (owner - 1);
-    let d = &mut *addr_of_mut!(DRAINING);
-    *d = if on { *d | bit } else { *d & !bit };
+    core::ptr::write_volatile(&mut (*addr_of_mut!(DRAINING))[owner as usize - 1], on);
     crate::package::resident::platform::irq_restore(sr);
 }
 
 pub(crate) unsafe fn is_draining(rec: usize) -> bool {
-    core::ptr::read_volatile(addr_of!(DRAINING)) & (1u16 << rec) != 0
+    rec < dkrt_abi::REC_CEIL && core::ptr::read_volatile(&(*addr_of!(DRAINING))[rec])
 }
 
 /// The handler of command `cmd` and its owner, with the command counted as in flight for that owner: the lookup and the count are one step under the interrupt mask,
@@ -315,7 +313,7 @@ pub(crate) unsafe fn begin_cmd(cmd: u8) -> Result<Option<(dkrt_sdk::HostCmdFn, u
     let mut r = Ok(found);
     if let Some((_, owner)) = found {
         if owner != 255 && owner > 0 {
-            if *addr_of!(DRAINING) & (1u16 << (owner - 1)) != 0 {
+            if is_draining(owner as usize - 1) {
                 r = Err(());
             } else {
                 let c = &mut (*addr_of_mut!(IN_FLIGHT))[owner as usize - 1];

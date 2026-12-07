@@ -1,7 +1,7 @@
 //! `LoadScratch`: the arena block one module load lends to the services' builder calls (`Records::scratch_bytes`, `Records::begin`).
 //!
 //! The block is placed before the module's `init` and given back when the last phase of the commit returns, when a phase refuses, or when `init` fails: the one owner of the
-//! block is the loader's `init_and_commit`, which holds the value over exactly that span. It is placed as the `Collect` block is (`Images::alloc`).
+//! block is the loader's `init_and_commit`, which holds the value over exactly that span. It is placed as the `Collect` block is (`Images::alloc_tail`, the top of the arena).
 use super::{Block, Images, Loader, Registry};
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_sdk::{BOOT_ROWS, E_NOMEM};
@@ -25,7 +25,7 @@ impl LoadScratch {
             });
         }
         let n = u32::try_from(bytes).map_err(|_| E_NOMEM)?;
-        match images.alloc(n) {
+        match images.alloc_tail(n) {
             Some(block) => Ok(LoadScratch {
                 block: Some(block),
                 len: bytes,

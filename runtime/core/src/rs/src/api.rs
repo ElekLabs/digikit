@@ -267,14 +267,49 @@ pub unsafe extern "C" fn dkrt_fx(_index: u32, _out: *mut DkrtFx) -> i32 {
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_selection_get(out: *mut DkrtSelection) -> i32 {
     init_once();
-    selection::selection_get(out)
+    selection::SavedSelection::get(out)
 }
 
 /// `dkrt_selection_set(sel)`: save the selection (two copies, sequence number, CRC); no effect until the next boot. 0 or `E_SEL_*`.
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_selection_set(sel: *const DkrtSelection) -> i32 {
     init_once();
-    selection::selection_set(sel)
+    selection::SavedSelection::set(sel)
+}
+
+/// `dkrt_selection_count()`: the paths of the saved selection, the tail's too (0 to `SEL_CEIL`), or `E_READ`.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_selection_count() -> i32 {
+    init_once();
+    selection::SavedSelection::count()
+}
+
+/// `dkrt_selection_path(index, out)`: path `index` of the saved selection (`SEL_PATH` bytes at `out`).
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_selection_path(index: u32, out: *mut u8) -> i32 {
+    init_once();
+    selection::SavedSelection::path(index, out)
+}
+
+/// `dkrt_selection_begin(flags)`: start a new selection (a draft that was open is dropped).
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_selection_begin(flags: u32) -> i32 {
+    init_once();
+    selection::OpenDraft::begin(flags)
+}
+
+/// `dkrt_selection_add(path)`: add a store path to the open draft.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_selection_add(path: *const u8) -> i32 {
+    init_once();
+    selection::OpenDraft::add(path)
+}
+
+/// `dkrt_selection_commit()`: save the open draft; no effect until the next boot.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_selection_commit() -> i32 {
+    init_once();
+    selection::OpenDraft::commit()
 }
 
 /// `dkrt_boot_info(out)`: safe mode and why, the boot counter, each selected module's result at this boot.

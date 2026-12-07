@@ -30,6 +30,7 @@
 #define DK_MAX_VOICES 8
 #define DK_MAX_FX 4
 #define DK_SEL_V1_PATHS 8
+#define DK_SEL_CEIL 64
 #define DK_BOOT_ROWS 8
 #define DK_REC_CEIL 8
 #define DK_SERVICE_RECORD_BASE 8

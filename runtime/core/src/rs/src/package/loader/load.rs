@@ -290,7 +290,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         crate::package::files::init_begin(rec);
         let blk = match self
             .m
-            .alloc(core::mem::size_of::<crate::package::collect::Collect>() as u32)
+            .alloc_tail(core::mem::size_of::<crate::package::collect::Collect>() as u32)
         {
             Some(b) => b,
             None => {

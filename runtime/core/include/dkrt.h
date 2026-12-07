@@ -75,6 +75,8 @@
 #define DKRT_HEALTH_MEMORY_DAMAGED 256
 /* Bytes of one path of the selection, with the NUL: a store path has at most SEL_PATH - 1 characters. */
 #define DKRT_SEL_PATH 56
+/* DkrtSelection.flags bit 2: the saved selection has more paths than DkrtSelection holds (SEL_V1_PATHS); dkrt_selection_get fills the first ones. dkrt_selection_set refuses a selection with this bit (E_SEL_COUNT): it would drop the rest. */
+#define DKRT_SEL_MORE 4
 /* Bytes of DkrtBootInfo.needs per selected module: the name of the missing module, 12 characters at most, NUL padded (with 12 there is no NUL). */
 #define DKRT_NEEDS_LEN 12
 /* DkrtBootInfo.reason: this boot is not in safe mode. */
@@ -157,6 +159,8 @@
 #define DKRT_FIT_MEM 8
 /* Paths of the saved selection in the v1 card format ([limits.max] modules of sdk/sdk.toml). */
 #define DKRT_SEL_V1_PATHS 8
+/* Paths a saved selection holds in all: the first DKRT_SEL_V1_PATHS in the head record, the rest in a tail file ([limits.max] selection_paths of sdk/sdk.toml). */
+#define DKRT_SEL_CEIL 64
 /* Rows of the boot info: one per selected module, by selection index. */
 #define DKRT_BOOT_ROWS 8
 
@@ -479,7 +483,7 @@ typedef struct DkrtFx {
 /* The selection (what the next boot loads), the layout the menu passes to dkrt_selection_set and gets from dkrt_selection_get. Paths are store paths (modules/dyn-pluck.dkm), NUL terminated, at most SEL_PATH - 1 characters. */
 typedef struct DkrtSelection {
     uint32_t count;                              /* number of paths in use, 0 to SEL_V1_PATHS */
-    uint32_t flags;                              /* bit 0: start in safe mode once (the boot that honours it clears the bit) */
+    uint32_t flags;                              /* bit 0: start in safe mode once (the boot that honours it clears the bit); bit 2: SEL_MORE (dkrt_selection_get only: more paths are saved than count) */
     uint8_t paths[DKRT_SEL_V1_PATHS][DKRT_SEL_PATH];
 } DkrtSelection;
 
@@ -855,6 +859,21 @@ int32_t dkrt_selection_get(DkrtSelection *out);
 
 /* Save a selection (two copies in the card's store range); OK, an E_SEL_* code, or E_READ without writes when no copy is valid and a copy had a read error. No effect until the next boot. */
 int32_t dkrt_selection_set(const DkrtSelection *sel);
+
+/* The number of paths of the saved selection (0 to SEL_CEIL), including the ones past DkrtSelection's SEL_V1_PATHS; E_READ when no copy is valid and a copy had a read error, or the tail file cannot be read. */
+int32_t dkrt_selection_count(void);
+
+/* Path `index` of the saved selection into out (SEL_PATH bytes, NUL terminated): OK, E_NOT_FOUND at or past the count, or the error of dkrt_selection_count. */
+int32_t dkrt_selection_path(uint32_t index, uint8_t *out);
+
+/* Start a new selection: the paths of dkrt_selection_add replace the saved one at dkrt_selection_commit. `flags` bit 0 is the safe-once bit of DkrtSelection. A draft that was begun and not committed is dropped. E_NOMEM when the runtime has no room for the draft. */
+int32_t dkrt_selection_begin(uint32_t flags);
+
+/* Add a store path (NUL terminated) to the draft: OK, E_SEL_PATH for a path that is empty, too long or bad, E_SEL_COUNT past SEL_CEIL, E_CONTEXT with no draft. */
+int32_t dkrt_selection_add(const uint8_t *path);
+
+/* Save the draft as the selection (the head copies, and a tail file for a draft longer than SEL_V1_PATHS); OK, an E_SEL_* code, E_READ without writes, E_BUSY while the store is busy, or E_CONTEXT with no draft. The draft is gone afterwards. No effect until the next boot. */
+int32_t dkrt_selection_commit(void);
 
 /* This boot: safe mode and why, the modules selected and each one's result. */
 void dkrt_boot_info(DkrtBootInfo *out);

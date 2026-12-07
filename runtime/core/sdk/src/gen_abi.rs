@@ -70,6 +70,8 @@ pub const HEALTH_NO_DSP: u32 = 128;
 pub const HEALTH_MEMORY_DAMAGED: u32 = 256;
 /// Bytes of one path of the selection, with the NUL: a store path has at most SEL_PATH - 1 characters.
 pub const SEL_PATH: usize = 56;
+/// DkrtSelection.flags bit 2: the saved selection has more paths than DkrtSelection holds (SEL_V1_PATHS); dkrt_selection_get fills the first ones. dkrt_selection_set refuses a selection with this bit (E_SEL_COUNT): it would drop the rest.
+pub const SEL_MORE: u32 = 4;
 /// Bytes of DkrtBootInfo.needs per selected module: the name of the missing module, 12 characters at most, NUL padded (with 12 there is no NUL).
 pub const NEEDS_LEN: usize = 12;
 /// DkrtBootInfo.reason: this boot is not in safe mode.
@@ -152,6 +154,8 @@ pub const FIT_BRIEF: usize = 32;
 pub const FIT_MEM: usize = 8;
 /// Paths of the saved selection in the v1 card format (`[limits.max] modules` of sdk/sdk.toml).
 pub const SEL_V1_PATHS: usize = 8;
+/// Paths a saved selection holds in all (`[limits.max] selection_paths` of sdk/sdk.toml): the first `SEL_V1_PATHS` in the head record, the rest in a tail file.
+pub const SEL_CEIL: usize = 64;
 /// Rows of the boot info: one per selected module, by selection index.
 pub const BOOT_ROWS: usize = 8;
 /// The module record index ceiling: records below it are modules, the provider records follow.
@@ -583,7 +587,7 @@ const _: () = assert!(offset_of!(DkrtFx, id) == 28, "DkrtFx.id");
 pub struct DkrtSelection {
     /// number of paths in use, 0 to SEL_V1_PATHS
     pub count: u32,
-    /// bit 0: start in safe mode once (the boot that honours it clears the bit)
+    /// bit 0: start in safe mode once (the boot that honours it clears the bit); bit 2: SEL_MORE (dkrt_selection_get only: more paths are saved than count)
     pub flags: u32,
     pub paths: [[u8; SEL_PATH]; SEL_V1_PATHS],
 }
@@ -910,6 +914,21 @@ pub mod sig {
 
     /// Save a selection (two copies in the card's store range); OK, an E_SEL_* code, or E_READ without writes when no copy is valid and a copy had a read error. No effect until the next boot.
     pub type dkrt_selection_set = unsafe extern "C" fn(sel: *const DkrtSelection) -> i32;
+
+    /// The number of paths of the saved selection (0 to SEL_CEIL), including the ones past DkrtSelection's SEL_V1_PATHS; E_READ when no copy is valid and a copy had a read error, or the tail file cannot be read.
+    pub type dkrt_selection_count = unsafe extern "C" fn() -> i32;
+
+    /// Path `index` of the saved selection into out (SEL_PATH bytes, NUL terminated): OK, E_NOT_FOUND at or past the count, or the error of dkrt_selection_count.
+    pub type dkrt_selection_path = unsafe extern "C" fn(index: u32, out: *mut u8) -> i32;
+
+    /// Start a new selection: the paths of dkrt_selection_add replace the saved one at dkrt_selection_commit. `flags` bit 0 is the safe-once bit of DkrtSelection. A draft that was begun and not committed is dropped. E_NOMEM when the runtime has no room for the draft.
+    pub type dkrt_selection_begin = unsafe extern "C" fn(flags: u32) -> i32;
+
+    /// Add a store path (NUL terminated) to the draft: OK, E_SEL_PATH for a path that is empty, too long or bad, E_SEL_COUNT past SEL_CEIL, E_CONTEXT with no draft.
+    pub type dkrt_selection_add = unsafe extern "C" fn(path: *const u8) -> i32;
+
+    /// Save the draft as the selection (the head copies, and a tail file for a draft longer than SEL_V1_PATHS); OK, an E_SEL_* code, E_READ without writes, E_BUSY while the store is busy, or E_CONTEXT with no draft. The draft is gone afterwards. No effect until the next boot.
+    pub type dkrt_selection_commit = unsafe extern "C" fn() -> i32;
 
     /// This boot: safe mode and why, the modules selected and each one's result.
     pub type dkrt_boot_info = unsafe extern "C" fn(out: *mut DkrtBootInfo);

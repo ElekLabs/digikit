@@ -8,6 +8,12 @@ pub(crate) unsafe fn alloc(n: u32) -> DevAddr {
     DevAddr::new((table().arena.alloc)(n))
 }
 
+/// A block of `n` bytes from the top of the arena, for short-lived use: its device address, `NULL` when none is free.
+#[inline(always)]
+pub(crate) unsafe fn alloc_tail(n: u32) -> DevAddr {
+    DevAddr::new((table().arena.alloc_tail)(n))
+}
+
 #[inline(always)]
 pub(crate) unsafe fn free(p: DevAddr) -> bool {
     (table().arena.free)(p.get())
