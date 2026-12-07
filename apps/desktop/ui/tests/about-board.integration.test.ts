@@ -1,14 +1,5 @@
 import { expect, test } from 'vitest';
-import {
-  bars,
-  board,
-  pointAt,
-  waveform,
-  type Board,
-  type Point,
-  type Rect,
-  type Trace,
-} from '../src/shell/about-board';
+import { board, type Board, type Point, type Rect, type Trace } from '../src/shell/about-board';
 
 const chipFor = (w: number, h: number) => ({ x: w / 2, y: h * 0.42, scale: (0.38 * Math.min(w, h)) / 512 });
 const keepOutFor = (w: number, h: number): Rect[] => {
