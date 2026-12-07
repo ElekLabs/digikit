@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use digi_coupled::AudioOptions;
+use digi_coupled::{AudioMode, AudioOptions};
 use emmc_card::Card;
 
 use super::*;
@@ -45,6 +45,78 @@ impl AudioChoice {
 
     pub fn into_options(self) -> Option<AudioOptions> {
         self.options
+    }
+}
+
+/// The audio inputs a launcher names on its command line, and the defaults the engine fills in for what it leaves out.
+pub struct LaunchAudio {
+    pub image: PathBuf,
+    pub state: PathBuf,
+    pub snapshot: PathBuf,
+    pub dsp_patch: Option<PathBuf>,
+    /// Seconds of audio buffered before playback (default none).
+    pub buffer_seconds: Option<f64>,
+    pub audio_mode: Option<AudioMode>,
+    /// False with `--no-audio`.
+    pub playback: bool,
+    /// The ready inputs follow the firmware's device profile (`--auto-coupled`).
+    pub automatic: bool,
+    /// The stock firmware the inputs were made for (`--audio-profile-syx`; default `$DIGI_EMU_SYX`, else the DN2 1.12 image).
+    pub profile_syx: Option<PathBuf>,
+}
+
+impl LaunchAudio {
+    /// The zero-DSP timing model: only a ColdFire snapshot.
+    pub fn zero(snapshot: PathBuf) -> AudioOptions {
+        AudioOptions {
+            snapshot,
+            zero: true,
+            ..Default::default()
+        }
+    }
+
+    /// The coupled audio options with the launch defaults: no link timing, no buffer, the default audio mode.
+    pub fn coupled(self) -> AudioOptions {
+        AudioOptions {
+            image: self.image,
+            state: self.state,
+            snapshot: self.snapshot,
+            buffer_seconds: self.buffer_seconds.unwrap_or(0.0),
+            playback: self.playback,
+            automatic: self.automatic,
+            expected_syx: if self.automatic {
+                Some(self.profile_syx.unwrap_or_else(|| {
+                    std::env::var_os("DIGI_EMU_SYX")
+                        .map(PathBuf::from)
+                        .unwrap_or_else(|| PathBuf::from("firmware/Digitone_II_OS1.12.syx"))
+                }))
+            } else {
+                None
+            },
+            link_timing: false,
+            audio_mode: self.audio_mode.unwrap_or_default(),
+            dsp_patch: self.dsp_patch,
+            zero: false,
+        }
+    }
+
+    /// The ready inputs of another device: the primary's playback settings, the profile check on the firmware they were made for.
+    pub fn alternate(
+        primary: &AudioOptions,
+        image: PathBuf,
+        state: PathBuf,
+        snapshot: PathBuf,
+        syx: PathBuf,
+    ) -> AudioOptions {
+        AudioOptions {
+            image,
+            state,
+            snapshot,
+            automatic: true,
+            expected_syx: Some(syx),
+            dsp_patch: None,
+            ..primary.clone()
+        }
     }
 }
 

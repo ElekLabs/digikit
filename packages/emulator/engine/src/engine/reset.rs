@@ -2,6 +2,10 @@
 
 use super::*;
 
+mod restart;
+
+pub use restart::SoftResetOutcome;
+
 /// Most guest resets in a row before the boot is called a loop.
 const BOOT_RESET_LIMIT: u32 = 8;
 

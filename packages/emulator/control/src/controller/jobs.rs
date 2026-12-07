@@ -3,24 +3,6 @@
 use super::*;
 
 impl Controller {
-    /// Whether the active job is finished before another chunk.
-    pub(super) fn job_progress(&mut self) -> Option<RpcResult> {
-        match self.engine.job_progress()? {
-            JobProgress::Done(result) => Some(result.map_err(Into::into)),
-            JobProgress::Booted { cache } => {
-                let saved = match cache {
-                    Some((path, data)) => data
-                        .map_err(RpcError::from)
-                        .and_then(|data| write_snapshot(&path, &data)),
-                    None => Ok(None),
-                };
-                Some(saved.map(|cache| json!({"booted": true, "cache_saved": cache})))
-            }
-            #[cfg(feature = "sharc")]
-            JobProgress::Checkpoint(state) => Some(self.checkpoint_publish(*state)),
-        }
-    }
-
     pub(super) fn finish_job(&mut self, result: RpcResult) {
         let Some(done) = self.engine.finish_job(result.map_err(Into::into)) else {
             return;
@@ -29,7 +11,7 @@ impl Controller {
     }
 
     /// Answer the request a finished job belongs to.
-    fn answer(&mut self, done: JobDone) {
+    pub(super) fn answer(&mut self, done: JobDone) {
         let Some(reply) = self.replies.remove(&done.ticket) else {
             return;
         };

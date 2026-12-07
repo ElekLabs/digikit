@@ -1,11 +1,23 @@
 //! A card image opened for the runtime: its read-only backing, the first read error it hit and the runtime built on it.
 
-use super::*;
+use std::{
+    fs::File,
+    io::{Read, Seek, SeekFrom},
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+
+use digi_coupled::CoupledRuntime as Runtime;
+use emmc_card::{Card, CardIdentity, RandomAccessRead};
+
+use crate::{
+    CardReadError, LoadOptions, overlay::apply_saved_overlay, saved_overlay_applied,
+};
 
 struct FileBacking {
-    pub(super) file: Mutex<File>,
-    pub(super) len: u64,
-    pub(super) error: Arc<Mutex<Option<String>>>,
+    file: Mutex<File>,
+    len: u64,
+    error: Arc<Mutex<Option<String>>>,
 }
 
 impl RandomAccessRead for FileBacking {
@@ -28,9 +40,9 @@ impl RandomAccessRead for FileBacking {
     }
 }
 
-pub(super) type ReadError = engine::CardReadError;
+type ReadError = CardReadError;
 
-pub(super) fn card(path: PathBuf) -> Result<(Card, ReadError), String> {
+fn card(path: PathBuf) -> Result<(Card, ReadError), String> {
     let metadata = std::fs::metadata(&path).map_err(|e| format!("card image: {e}"))?;
     if !metadata.is_file() || metadata.len() % 512 != 0 {
         return Err("card image must be a regular 512-byte aligned file".into());
@@ -56,7 +68,8 @@ pub(super) fn card(path: PathBuf) -> Result<(Card, ReadError), String> {
     Ok((card, error))
 }
 
-pub(super) fn card_for(
+/// Opens the card image at `image` as a fresh card (its saved overlay applied) with the handle of its read errors; `None` is no card.
+pub fn card_for(
     image: Option<PathBuf>,
 ) -> Result<(Option<Card>, Option<ReadError>), String> {
     match image {
@@ -65,7 +78,8 @@ pub(super) fn card_for(
     }
 }
 
-pub(super) fn runtime_from(
+/// A runtime of the firmware `bytes` on the card image `image`; `synced` says the card comes from a synced card folder.
+pub fn runtime_from(
     bytes: &[u8],
     image: Option<PathBuf>,
     options: &LoadOptions,

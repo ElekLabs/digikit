@@ -8,16 +8,25 @@
 
 #![cfg_attr(not(feature = "sharc"), allow(dead_code))]
 
-use super::{RESUME_KEY, resume_token};
-use serde_json::{Value, json};
 use std::path::Path;
 
+use serde_json::{Value, json};
+
+use crate::cards::RESUME_KEY;
+
+/// The token a card names its checkpoint by (`resume.key` next to the image), when it has one.
+pub fn resume_token(card: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(card.with_file_name(RESUME_KEY)).ok()?;
+    let token = text.trim();
+    (!token.is_empty()).then(|| token.to_string())
+}
+
 /// The marker file of a checkpoint entry.
-pub(in crate::controller) const MARKER: &str = "checkpoint.json";
+pub const MARKER: &str = "checkpoint.json";
 const SNAPSHOT: &str = "digi-audio-m5.snap";
 
 /// The marker bytes of a checkpoint of `token` saved on `main` and `core`.
-pub(in crate::controller) fn marker_bytes(token: &str, main: &str, core: &str) -> Vec<u8> {
+pub fn marker_bytes(token: &str, main: &str, core: &str) -> Vec<u8> {
     json!({"token": token, "main": main, "core": core})
         .to_string()
         .into_bytes()
@@ -47,11 +56,11 @@ fn why_missed(root: &Path, token: &str, main: &str, core: &str) -> &'static str 
 }
 
 /// The key to look the load's pair up under, and the report of it.
-pub(in crate::controller) struct ResumeLoad {
-    pub(in crate::controller) stem: String,
+pub struct ResumeLoad {
+    pub stem: String,
     /// The load restores the pair stored under `stem`.
-    pub(in crate::controller) hit: bool,
-    pub(in crate::controller) report: Value,
+    pub hit: bool,
+    pub report: Value,
 }
 
 /// Decide a load's pair key and what it says about resuming. `key` computes the pair key from the card as it is now.
@@ -59,7 +68,7 @@ pub(in crate::controller) struct ResumeLoad {
 /// A card that names a checkpoint and has no usable one (no entry under the key, or `start` is `cold`, or the pair was found
 /// unusable: `unusable`) is booting cold, so its token is dropped and the key is computed again: the cold boot publishes the card's
 /// ready pair. With `start: snapshot` nothing boots, so the token stays.
-pub(in crate::controller) fn plan_resume(
+pub fn plan_resume(
     root: &Path,
     card: Option<&Path>,
     start: &str,

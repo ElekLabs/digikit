@@ -3,16 +3,6 @@
 use super::*;
 
 impl Controller {
-    /// Whether the card `image` comes from a synced card folder: the loaded one, the startup `--card-folder` the first card load will
-    /// adopt, or a device folder card (`adopt_card_folder`).
-    /// The directory of the booted-state snapshots (see `Config::run_dir`).
-    pub(super) fn snapshot_root(&self) -> PathBuf {
-        self.snapshot_dir.clone().unwrap_or_else(|| {
-            std::env::var_os("DIGI_SNAPSHOT_DIR")
-                .map_or_else(|| self.run_dir.join("patched"), PathBuf::from)
-        })
-    }
-
     /// `state.save {path}`: the ColdFire state (registers, RAM, peripherals, the card's write overlay)
     /// as a snapshot file, written whole (`.part`, then renamed). The scenario clock restarts here
     /// (`rebase_clock`), as after a cold boot that reached ready, so a run that goes on after the save

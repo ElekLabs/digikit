@@ -1,5 +1,6 @@
 use super::*;
-use crate::engine::FlashBoot;
+use crate::engine::{FlashBoot, Loaded, Start};
+use crate::firmware::Analysis;
 use crate::engine::JobKind;
 
 #[test]

@@ -2,17 +2,17 @@
 
 /// What the device of a firmware image offers the caller: the preferences of a load (`runtime`, `dsp`) apply only where it does.
 /// An image that cannot be identified offers everything: the load then fails or proceeds on its own checks, as it always did.
-pub(super) struct LoadOffers {
+pub struct LoadOffers {
     /// `[digikit]` is in the device file: the digikit runtime can be patched in.
-    pub(super) runtime: bool,
+    pub runtime: bool,
     /// The device has a DSP (`[capabilities] dsp = "sharc"`) or a peer CPU (`[emulator] peer`): there is something to switch.
-    pub(super) dsp_choice: bool,
+    pub dsp_choice: bool,
     /// The device registry did not parse: the offers fall back to everything, and the load report carries this error.
-    pub(super) registry_error: Option<String>,
+    pub registry_error: Option<String>,
 }
 
 impl LoadOffers {
-    pub(super) fn of(syx: &[u8]) -> Self {
+    pub fn of(syx: &[u8]) -> Self {
         let all = Self {
             runtime: true,
             dsp_choice: true,

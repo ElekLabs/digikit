@@ -1,6 +1,10 @@
 //! The saved card overlay: where it lives, whether a card carries it, setting it aside and merging a session's writes into it.
 
-use super::*;
+use std::path::{Path, PathBuf};
+
+use emmc_card::Card;
+
+use crate::apply_overlay_sectors;
 
 /// Where a card image keeps the firmware's writes between sessions.
 pub fn overlay_path(image: &Path) -> PathBuf {
@@ -9,7 +13,7 @@ pub fn overlay_path(image: &Path) -> PathBuf {
 
 /// Rename the saved overlay of `image` to `overlay.bin.set-aside-<ms since the epoch>` beside it; its new path, or `None` when
 /// there is none. The card key hashes the overlay file, so the next load keys as a card without one.
-pub(super) fn set_aside_overlay(image: &Path) -> std::io::Result<Option<PathBuf>> {
+pub fn set_aside_overlay(image: &Path) -> std::io::Result<Option<PathBuf>> {
     let path = overlay_path(image);
     if !path.is_file() {
         return Ok(None);
@@ -24,7 +28,7 @@ pub(super) fn set_aside_overlay(image: &Path) -> std::io::Result<Option<PathBuf>
 
 /// Put the writes a synced session saved next to `image` (`overlay.bin`) back on a fresh card. A damaged or
 /// foreign file is ignored with a message. A ready snapshot restored afterwards brings its own overlay.
-pub(super) fn apply_saved_overlay(card: &mut Card, image: &Path) {
+pub fn apply_saved_overlay(card: &mut Card, image: &Path) {
     let path = overlay_path(image);
     let Ok(bytes) = std::fs::read(&path) else {
         return;
@@ -39,7 +43,7 @@ pub(super) fn apply_saved_overlay(card: &mut Card, image: &Path) {
 
 /// A digest of an overlay, for the key of a cached cold boot that started from it.
 #[cfg(feature = "sharc")]
-pub(super) fn overlay_digest(sectors: &[emmc_card::CardOverlaySector]) -> Vec<u8> {
+pub fn overlay_digest(sectors: &[emmc_card::CardOverlaySector]) -> Vec<u8> {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     for s in sectors {
@@ -51,7 +55,7 @@ pub(super) fn overlay_digest(sectors: &[emmc_card::CardOverlaySector]) -> Vec<u8
 }
 
 /// `newer` laid over the writes of an older `overlay.bin` (byte by byte, by mask).
-pub(super) fn merge_overlay(
+pub fn merge_overlay(
     older: Option<Vec<u8>>,
     newer: Vec<emmc_card::CardOverlaySector>,
 ) -> Vec<emmc_card::CardOverlaySector> {

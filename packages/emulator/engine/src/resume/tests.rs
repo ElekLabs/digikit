@@ -1,5 +1,5 @@
 use super::*;
-use crate::controller::{card_identity, overlay_path};
+use crate::{card_identity::card_identity, overlay::overlay_path};
 use std::path::PathBuf;
 
 struct Store {

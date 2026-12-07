@@ -96,7 +96,7 @@ impl Engine {
         if let Some((snapshot, dsp)) = mount.ready {
             options = options.with_ready_state(snapshot, dsp);
         }
-        let (card, error) = (self.open_card)(Some(mount.image.clone()))?;
+        let (card, error) = crate::card_for(Some(mount.image.clone()))?;
         let used_card = saved_overlay_applied(card.as_ref(), sync);
         let runtime = options.runtime(syx, card, used_card)?;
         let has_audio = runtime.has_audio();

@@ -1,4 +1,4 @@
-//! The card a runtime is built on: how the plumbing opens it, and the writes a saved or reset session lays over a fresh one.
+//! The card a runtime is built on, and the writes a saved or reset session lays over a fresh one.
 
 use std::sync::{Arc, Mutex};
 
@@ -8,10 +8,6 @@ use super::*;
 
 /// The first error the card image's backing hit while the guest ran.
 pub type CardReadError = Arc<Mutex<Option<String>>>;
-
-/// Opens the card image at a path as a fresh card (its saved overlay applied) with the handle of its read errors; `None` is no
-/// card. The plumbing owns the files, so it hands the engine this to call.
-pub type CardOpener = fn(Option<PathBuf>) -> Result<(Option<Card>, Option<CardReadError>), String>;
 
 /// Whether `card` took a saved overlay (`apply_saved_overlay`) when it was built and comes from a synced card folder: a card an earlier
 /// boot used. The DT2 does not run its filesystem check again on such a card (docs/findings/37-boot-load.md), so the strict readiness
@@ -45,7 +41,7 @@ impl Engine {
         image: Option<PathBuf>,
         synced: bool,
     ) -> Result<(Runtime, Option<CardReadError>), String> {
-        let (card, error) = (self.open_card)(image)?;
+        let (card, error) = crate::card_for(image)?;
         let used_card = saved_overlay_applied(card.as_ref(), synced);
         let runtime = self.load_options().runtime(bytes, card, used_card)?;
         Ok((runtime, error))

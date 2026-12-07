@@ -1,6 +1,7 @@
 //! The controller thread: the loop that serves commands, advances the guest by one chunk and watches its health.
 
 use super::*;
+use crate::engine::{Advance, Wait};
 
 impl Controller {
     /// Tell `Handle::working` whether a job is running.
@@ -19,44 +20,24 @@ impl Controller {
             if self.engine.take_reset_due() {
                 self.soft_reset();
             }
-            // While a card or a patched MAIN boots on its worker thread the
-            // running guest waits.
+            // While a card or a patched MAIN boots on its worker thread the running guest waits.
             let carding = self.card_job.is_some() || self.engine.patch_booting();
-            let busy = self.engine.wants_chunk(carding);
-            let command = if busy {
-                if self.engine.free_run_ahead() {
-                    // Free running with the audio queue at its target, or (no audio) ahead of the wall clock: wait for
-                    // a command instead of stepping.
-                    match self.rx.recv_timeout(std::time::Duration::from_millis(1)) {
-                        Ok(command) => Some(command),
-                        Err(mpsc::RecvTimeoutError::Timeout) => continue,
-                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                    }
-                } else {
-                    match self.rx.try_recv() {
-                        Ok(command) => Some(command),
-                        Err(mpsc::TryRecvError::Empty) => None,
-                        Err(mpsc::TryRecvError::Disconnected) => break,
-                    }
-                }
-            } else if carding {
-                match self.rx.recv_timeout(Duration::from_millis(50)) {
+            let store_pending = self.folder_state.mirror().is_some_and(Mirror::pending);
+            let command = match self.engine.wait_for(carding, store_pending) {
+                Wait::Poll => match self.rx.try_recv() {
+                    Ok(command) => Some(command),
+                    Err(mpsc::TryRecvError::Empty) => None,
+                    Err(mpsc::TryRecvError::Disconnected) => break,
+                },
+                Wait::Timeout(wait) => match self.rx.recv_timeout(wait) {
                     Ok(command) => Some(command),
                     Err(mpsc::RecvTimeoutError::Timeout) => continue,
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                }
-            } else if self.folder_state.mirror().is_some_and(Mirror::pending) {
-                // a card write waits for its quiet period: wake up to mirror the store
-                match self.rx.recv_timeout(Duration::from_millis(100)) {
-                    Ok(command) => Some(command),
-                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
-                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                }
-            } else {
-                match self.rx.recv() {
+                },
+                Wait::Block => match self.rx.recv() {
                     Ok(command) => Some(command),
                     Err(_) => break,
-                }
+                },
             };
             match command {
                 Some(command) => self.command(command),
@@ -130,33 +111,34 @@ impl Controller {
 
     /// One chunk of the active job, or of free running.
     fn advance(&mut self) {
-        if let Err(error) = self.engine.fire_due() {
-            self.finish_job(Err(error.into()));
-            return;
-        }
-        if let Some(done) = self.job_progress() {
-            self.finish_job(done);
-            return;
-        }
         let (health, out) = (&mut self.health, &self.out);
-        let patch_booting = self.engine.patch_booting();
-        match self.engine.step_chunk(patch_booting, &mut |chunk| {
-            Self::observe(health, out, chunk)
-        }) {
-            engine::Stepped::Nothing => return,
-            engine::Stepped::Faulted(error) => {
+        let advanced = self
+            .engine
+            .advance(&mut |chunk| Self::observe(health, out, chunk));
+        match advanced {
+            Advance::Nothing => {}
+            Advance::Stepped => self.handle_reset(),
+            Advance::Finished(result) => self.finish_job(result.map_err(Into::into)),
+            Advance::Booted { cache } => {
+                let saved = match cache {
+                    Some((path, data)) => data
+                        .map_err(RpcError::from)
+                        .and_then(|data| write_snapshot(&path, &data)),
+                    None => Ok(None),
+                };
+                self.finish_job(
+                    saved.map(|cache| json!({"booted": true, "cache_saved": cache})),
+                );
+            }
+            Advance::Faulted(error) => {
                 self.finish_job(Err(RpcError::new(code::GUEST_FAULT, error)));
                 self.engine.pause_run();
-                return;
             }
-            engine::Stepped::Stepped => {}
+            Advance::CardError(error) => {
+                self.finish_job(Err(RpcError::io(format!("card image read: {error}"))));
+                self.engine.pause_run();
+            }
         }
-        if let Some(error) = self.engine.card_error() {
-            self.finish_job(Err(RpcError::io(format!("card image read: {error}"))));
-            self.engine.pause_run();
-            return;
-        }
-        self.handle_reset();
     }
 }
 

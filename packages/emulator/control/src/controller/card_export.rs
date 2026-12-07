@@ -50,8 +50,9 @@ impl Controller {
         let mut options = plusdrive_format::export::Options::new(out.unwrap_or_else(|| {
             std::env::var_os("DIGI_PLUSDRIVE_OUT").map_or_else(
                 || {
-                    self.plusdrive_out_dir
-                        .clone()
+                    self.folder_state
+                        .plusdrive_out_dir()
+                        .cloned()
                         .unwrap_or_else(|| PathBuf::from("out/plusdrive"))
                 },
                 PathBuf::from,

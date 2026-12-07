@@ -48,10 +48,10 @@ impl Controller {
                 "wall_seconds": j.elapsed,
             }))
         } else if let Some(j) = &self.card_job {
-            let status = j.status.lock().map(|s| s.clone()).unwrap_or(Value::Null);
+            let status = j.build.status();
             Some(json!({
                 "kind": "card", "phase": status["phase"], "progress": status["fraction"],
-                "wall_seconds": j.started.elapsed().as_secs_f64(),
+                "wall_seconds": j.build.elapsed(),
             }))
         } else {
             self.engine.job_summary()

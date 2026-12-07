@@ -1,13 +1,16 @@
 //! The key of a ready pair (patched image and SHARC state) and the identity texts it hashes.
 
 #[cfg(feature = "sharc")]
-use super::*;
+use std::path::Path;
+
+#[cfg(feature = "sharc")]
+use crate::card_identity::card_identity;
 
 /// What identifies the generated SHARC core a coupled session of the firmware `base_sha` runs: its image, the digest of the
 /// sources it was transpiled from and its generator version (`none` when no core library is named or the firmware has no DSP
 /// profile; the boot then fails on its own).
 #[cfg(feature = "sharc")]
-pub(super) fn sharc_core_identity(base_sha: &str) -> String {
+pub fn sharc_core_identity(base_sha: &str) -> String {
     let Ok(registry) = plusdrive_format::device_profile::Registry::load() else {
         return "none".into();
     };
@@ -38,7 +41,7 @@ fn core_identity_text(image: &str, image_sha: &str, core_sha: &str, generator: u
 /// SHA-256 of the MAIN digest, of the DSP image and selected startup state, and
 /// of the card file's identity and its saved overlay.
 #[cfg(feature = "sharc")]
-pub(super) fn patched_pair_key(
+pub fn patched_pair_key(
     main_sha: &str,
     image: &Path,
     cold_state: &Path,
@@ -46,12 +49,13 @@ pub(super) fn patched_pair_key(
     extra: &[u8],
     deliver_exceptions: bool,
     initial_buttons: &[(u8, bool)],
+    snapshot_format: u32,
 ) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     hash.update(main_sha.as_bytes());
     // a bump of the host-side snapshot format leaves the stored pairs unreachable (finding 186)
-    hash.update(format!("snapshot-format:{SNAPSHOT_FORMAT}:").as_bytes());
+    hash.update(format!("snapshot-format:{snapshot_format}:").as_bytes());
     // what else the cold boot started from: the DSP section it ran with, the card writes of a soft reset
     hash.update(extra);
     // False retains the existing key. A guest-handler boot must not reuse a fatal-exception boot's pair.

@@ -133,7 +133,7 @@ impl Controller {
         self.mirror_flush();
         self.folder_state.clear_next_auto();
         self.cancel_card();
-        let audio = self.audio_for_base(&cards::sha256_hex(&bytes));
+        let audio = self.engine.audio_for_base(&cards::sha256_hex(&bytes));
         self.engine.forget_firmware(audio);
         self.card_last = json!({"state": "idle"});
         self.out.set_session(next);

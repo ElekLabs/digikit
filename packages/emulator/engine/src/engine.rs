@@ -23,20 +23,30 @@ use elektron_native_boot::Snapshot;
 use serde_json::{Value, json};
 
 use crate::{
+    LoadOffers, cards,
     firmware::{self, Analysis},
     runtime_patch,
+};
+#[cfg(feature = "sharc")]
+use crate::{
+    overlay::overlay_digest,
+    pair_key::{patched_pair_key, sharc_core_identity},
+    resume::plan_resume,
 };
 
 mod access;
 mod advance;
 mod arming;
+mod audio_inputs;
 mod boot_cache;
 mod card;
+mod card_build;
 mod card_boot;
 mod card_overlay;
 #[cfg(feature = "sharc")]
 mod checkpoint;
 mod checkpoint_job;
+mod dev_reload;
 mod dsp;
 mod env;
 mod error;
@@ -56,6 +66,7 @@ mod memory;
 mod midi_usb;
 mod mode;
 mod pacing;
+mod pair_store;
 mod patch_boot;
 mod probes;
 mod profile;
@@ -63,6 +74,7 @@ mod reload_state;
 mod reset;
 mod restore;
 mod runtime_figures;
+mod run_loop;
 mod runtime_report;
 mod scenario_run;
 mod schedule;
@@ -73,15 +85,18 @@ mod testing;
 
 pub use advance::{Chunk, Stepped, UiStep};
 pub use arming::RuntimeArming;
+pub use audio_inputs::{AudioResolver, AudioSources, first_coupled_stock_base};
 pub use boot_cache::BootCache;
 pub use card::CardMount;
 pub use card_boot::boot_card_ready;
-pub use card_overlay::{CardOpener, CardReadError, apply_overlay_sectors, saved_overlay_applied};
+pub use card_build::{CardBuild, CardReady};
+pub use card_overlay::{CardReadError, apply_overlay_sectors, saved_overlay_applied};
 #[cfg(feature = "sharc")]
-pub use checkpoint::{CheckpointState, DEFAULT_WITHIN_S};
+pub use checkpoint::{CheckpointState, DEFAULT_WITHIN_S, digests};
 pub use checkpoint_job::CheckpointJob;
 #[cfg(feature = "sharc")]
 use checkpoint_job::Quiet;
+pub use dev_reload::DevReload;
 pub use env::EnvPaths;
 pub use error::{EngineError, EngineResult, ErrorKind};
 pub use event::{CpuReset, EngineEvent, EngineEvents, Stamp};
@@ -90,17 +105,22 @@ pub use held::Held;
 pub use installed::{Installed, InstalledAs};
 pub use job::{BOOT_LIMIT, Job, JobDone, JobKind, Ticket, Until};
 pub use jobs::JobProgress;
-pub use load::{ColdFireLoad, LoadPlan, Start};
-pub use load_options::{AudioChoice, LoadOptions};
+pub use load::{
+    ColdFireLoad, InitialButtons, LoadHost, LoadOutcome, LoadPlan, LoadRequest, MAX_SYX, Start,
+    parse_initial_buttons, validate_initial_buttons,
+};
+pub use load_options::{AudioChoice, LaunchAudio, LoadOptions};
 pub use loaded::{Loaded, PairInputs};
 pub use mode::Mode;
 pub use pacing::Pacing;
+pub use pair_store::{BootClaim, PairStore};
 use patch_boot::PatchBoot;
 #[cfg(feature = "sharc")]
 pub use patch_boot::{CoupledBoot, dsp_boot_patch};
-pub use patch_boot::{PHASE_COLDFIRE, PHASE_DSP, PatchBooted, PatchInstall, PatchNext};
+pub use patch_boot::{PHASE_COLDFIRE, PHASE_DSP, PatchBooted, PatchInstall, PatchNext, PatchPoll};
 pub use reload_state::ReloadState;
-pub use reset::ResetStep;
+pub use reset::{ResetStep, SoftResetOutcome};
+pub use run_loop::{Advance, Wait};
 pub use runtime_figures::{dsp_halted, frames, sink_underruns};
 pub use runtime_report::load_runtime_report;
 use runtime_report::{installed_runtime_info, patch_runtime_info};
@@ -115,8 +135,8 @@ pub struct Engine {
     /// Where events go.
     sink: Arc<dyn EngineEvents>,
     paths: EnvPaths,
-    /// How the plumbing opens a card image.
-    open_card: CardOpener,
+    /// The host's snapshot store of ready pairs.
+    store: Arc<dyn PairStore>,
     /// The plumbing's switches for each runtime installed.
     arming: Arc<dyn RuntimeArming>,
     runtime: Option<Runtime>,
@@ -128,6 +148,8 @@ pub struct Engine {
     pcm_source: Option<Arc<PcmSource>>,
     /// The audio inputs in force (see `Engine::audio`).
     audio: Option<AudioOptions>,
+    /// The audio inputs the host launched with, and how a load picks among them.
+    audio_sources: AudioSources,
     /// Raised whenever the runtime is replaced, whoever asked.
     epoch: u64,
     loaded: Option<Loaded>,
@@ -178,7 +200,7 @@ impl Engine {
     pub fn new(
         sink: Arc<dyn EngineEvents>,
         paths: EnvPaths,
-        open_card: CardOpener,
+        store: Arc<dyn PairStore>,
         arming: Arc<dyn RuntimeArming>,
         mode: Mode,
         dsp: bool,
@@ -186,18 +208,20 @@ impl Engine {
         playback: bool,
         pcm_source: Option<Arc<PcmSource>>,
         audio: Option<AudioOptions>,
+        audio_sources: AudioSources,
         scenario: Option<Scenario>,
     ) -> Self {
         Self {
             sink,
             paths,
-            open_card,
+            store,
             arming,
             runtime: None,
             read_error: None,
             overlay_set_aside: false,
             pcm_source,
             audio,
+            audio_sources,
             epoch: 0,
             loaded: None,
             startup_snapshot: None,
@@ -228,6 +252,11 @@ impl Engine {
 
     pub fn paths(&self) -> &EnvPaths {
         &self.paths
+    }
+
+    /// The host's snapshot store of ready pairs.
+    pub fn store(&self) -> &Arc<dyn PairStore> {
+        &self.store
     }
 
     /// The runtime, or the refusal when none is loaded.

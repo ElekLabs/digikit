@@ -1,10 +1,13 @@
 //! The directory of a ready pair: staged under a temporary name, published whole, discarded when incomplete.
 
-use super::*;
+use std::{
+    path::Path,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 /// Drop an unusable cached pair. Rename it aside first, then remove it: another lane may have republished meanwhile, and a rename
 /// never leaves a mixed pair. A missing entry is fine.
-pub(super) fn discard_pair(pair: &Path) {
+pub fn discard_pair(pair: &Path) {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
@@ -21,7 +24,7 @@ pub(super) fn discard_pair(pair: &Path) {
 
 /// A staging dir name inside the snapshot root for the cold boot of `stem`: unique per process and call.
 #[cfg_attr(not(feature = "sharc"), allow(dead_code))]
-pub(super) fn pair_staging_name(stem: &str) -> String {
+pub fn pair_staging_name(stem: &str) -> String {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -38,7 +41,7 @@ pub(super) fn pair_staging_name(stem: &str) -> String {
 /// A `pair` dir without a snapshot is an incomplete leftover: it is removed and the rename is tried once more.
 /// On an error `tmp` is removed too.
 #[cfg_attr(not(feature = "sharc"), allow(dead_code))]
-pub(super) fn publish_pair(tmp: &Path, pair: &Path) -> std::io::Result<bool> {
+pub fn publish_pair(tmp: &Path, pair: &Path) -> std::io::Result<bool> {
     let mut retried = false;
     loop {
         match std::fs::rename(tmp, pair) {

@@ -11,8 +11,6 @@
 
 use std::{
     collections::HashMap,
-    fs::File,
-    io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -29,72 +27,55 @@ use digi_coupled::{
     scenario::{self, Action, Scenario},
 };
 use elektron_native_boot::Snapshot;
-use emmc_card::{Card, CardIdentity, RandomAccessRead};
+use emmc_card::RandomAccessRead;
 use serde_json::{Value, json};
 use sharc_peer::dsp_patch::DspPatch;
 
-#[cfg(feature = "sharc")]
-use crate::snapshot_store::{BootClaim, BootWait, claim_boot_for};
 use crate::{
     cardmirror::Mirror,
-    cards::{self, CardPaths},
+    cards,
     devicefolders::{DeviceFolders, DeviceFoldersConfig, device_ok},
     engine::{
-        self, AudioChoice, Chunk, ColdFireLoad, Engine, EngineError, EngineEvent, EnvPaths,
-        JobDone, JobProgress, LoadOptions, LoadPlan, Loaded, PHASE_COLDFIRE, PHASE_DSP,
-        PatchBooted, PatchInstall, PatchNext, ResetStep, RuntimeStatus, Start, Ticket, UiStep,
-        Until, apply_overlay_sectors, load_runtime_report, saved_overlay_applied,
+        self, Chunk, Engine, EngineError, EngineEvent, EnvPaths, JobDone,
+        PHASE_COLDFIRE, PHASE_DSP, ResetStep, RuntimeStatus, Ticket, UiStep, Until,
     },
     events::Events,
-    firmware::{self, Analysis},
+    firmware,
     health::{self, Alert, Health},
     load,
     proto::{Params, RpcError, RpcResult, base64, code},
     runtime_patch,
-    snapshot_store::{SNAPSHOT_FORMAT, SnapshotStore},
+    snapshot_store::HostStore,
 };
 
-mod audio_inputs;
 mod boot_reset;
 mod busy;
 mod byte_params;
 mod card_export;
-mod card_identity;
-mod card_image;
-mod card_job;
 mod card_load;
 mod card_overlay;
 mod checkpoint;
 mod command;
 mod config;
-mod dev_reload;
 mod device_folders;
 mod dsp;
 mod engine_error;
 mod event_out;
 mod firmware_load;
-mod firmware_patched;
-mod firmware_stock;
 mod folder_state;
 mod frames;
 mod handle;
-mod initial_buttons;
+mod load_host;
 mod input;
 mod jobs;
-mod load_offers;
 mod memory;
 mod midi_usb;
 mod mirror;
-mod overlay;
-mod pair_dir;
-mod pair_key;
 mod patch_job;
-mod patched_coupled;
 mod probes;
 mod profile;
 mod profiling;
 mod run_loop;
-mod runtime_install;
 mod scenario_run;
 mod schedule;
 mod state;
@@ -102,12 +83,11 @@ mod status;
 mod ui;
 
 pub use crate::engine::Mode;
-use audio_inputs::*;
 use byte_params::*;
-pub use card_identity::card_identity;
-use card_identity::*;
-use card_image::*;
-use card_job::*;
+pub use crate::engine::{card_identity, overlay_path};
+use crate::engine::{merge_overlay, runtime_from, set_aside_overlay};
+use card_load::CardJob;
+use busy::busy_error;
 pub use command::{Command, JsonReply, Reply, RpcReply};
 pub use config::{AudioResolver, CardSource, Config};
 use device_folders::*;
@@ -116,14 +96,7 @@ use event_out::EventOut;
 pub use firmware_load::MAX_SYX;
 use folder_state::*;
 pub use handle::{Handle, spawn};
-use initial_buttons::*;
-use load_offers::*;
-pub use overlay::overlay_path;
-use overlay::*;
-use pair_dir::*;
-#[cfg(feature = "sharc")]
-use pair_key::*;
-use patch_job::*;
+use crate::engine::AudioSources;
 use profiling::*;
 pub use scenario_run::{ScenarioSetup, load_scenario};
 use status::*;
@@ -136,14 +109,6 @@ struct Controller {
     out: Arc<EventOut>,
     /// The requests waiting for their job: a job ticket matched to the reply it ends with.
     replies: HashMap<Ticket, RpcReply>,
-    /// The launch audio options; the audio in force lives in the engine.
-    audio_default: Option<AudioOptions>,
-    /// The ready inputs of other devices (`Config::audio_alt`): a firmware of one of them boots coupled on its own DSP.
-    audio_alt: Vec<AudioOptions>,
-    /// Per-load audio inputs from the host (`Config::audio_resolver`); when set it replaces `audio_default`/`audio_alt`.
-    audio_resolver: Option<AudioResolver>,
-    run_dir: PathBuf,
-    snapshot_dir: Option<PathBuf>,
     on_quit: Option<Box<dyn Fn() + Send>>,
     /// The profilers a client switched on, for the runtimes that follow (the engine arms each runtime it installs from it).
     #[cfg_attr(
@@ -153,8 +118,6 @@ struct Controller {
     profiling: Arc<Mutex<Profiling>>,
     /// A card being built and booted on a worker thread.
     card_job: Option<CardJob>,
-    /// The worker thread's outcome of a patched MAIN being cold booted with DSP audio (the engine holds the boot).
-    patch_done: Option<mpsc::Receiver<Result<PatchBooted, String>>>,
     /// Shared with `Handle::working`.
     working: Arc<AtomicBool>,
     /// The last card job's outcome, for `card.status`.
@@ -166,8 +129,6 @@ struct Controller {
     folder_state: FolderState,
     /// Taken by the first load that mounts a card image.
     startup_card_folder: Option<CardSource>,
-    /// `Config::plusdrive_out_dir`.
-    plusdrive_out_dir: Option<PathBuf>,
     quit: bool,
     /// Fault, DSP halt and main-loop stall detection (events `fault`, `halt`, `stall`).
     health: Health,
@@ -186,8 +147,9 @@ impl Controller {
             EnvPaths {
                 repo_root: config.repo_root.clone(),
                 runtime_cache_dir: config.runtime_cache_dir,
+                run_dir: config.run_dir.clone(),
             },
-            card_image::card_for,
+            Arc::new(HostStore::new(config.snapshot_dir.clone(), config.run_dir.clone())),
             Arc::new(ProfileArming(profiling.clone())),
             config.mode,
             config.dsp.unwrap_or(true),
@@ -195,6 +157,7 @@ impl Controller {
             config.playback,
             config.pcm_source,
             config.audio.clone().filter(|_| config.dsp != Some(false)),
+            AudioSources::new(config.audio.clone(), config.audio_alt, config.audio_resolver),
             config.scenario.map(|setup| setup.scenario),
         );
         Self {
@@ -202,15 +165,9 @@ impl Controller {
             engine,
             out,
             replies: HashMap::new(),
-            audio_default: config.audio.clone(),
-            audio_alt: config.audio_alt,
-            audio_resolver: config.audio_resolver,
-            run_dir: config.run_dir,
-            snapshot_dir: config.snapshot_dir,
             on_quit: config.on_quit,
             profiling,
             card_job: None,
-            patch_done: None,
             working: Arc::new(AtomicBool::new(false)),
             card_last: json!({"state": "idle"}),
             card_folder: None,
@@ -218,9 +175,9 @@ impl Controller {
                 config.device_folders.as_ref(),
                 config.mirror_dir,
                 config.repo_root.as_deref(),
+                config.plusdrive_out_dir,
             ),
             startup_card_folder: config.card_folder,
-            plusdrive_out_dir: config.plusdrive_out_dir,
             quit: false,
             health: Health::new(
                 std::env::var("DIGI_STALL_MS")

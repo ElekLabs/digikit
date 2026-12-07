@@ -1,6 +1,7 @@
 //! `dev.reload`: the ready state it restores before it writes module code.
 
 use super::*;
+use crate::runtime_patch;
 
 /// A `dev.reload` reply with the build report of `build: true` added.
 fn with_build(mut reply: Value, build: &Option<Value>) -> Value {
@@ -10,10 +11,20 @@ fn with_build(mut reply: Value, build: &Option<Value>) -> Value {
     reply
 }
 
+/// What `dev.reload` asks for.
+pub struct DevReload {
+    /// The repository whose modules are reloaded (default: the engine's).
+    pub modules_dir: Option<PathBuf>,
+    /// The modules swapped without a boot, besides the defaults (None: `core/ui`, `core/digikit-menu` and every module that requires `core/ui`).
+    pub swap_modules: Option<Vec<String>>,
+    /// Build the stale objects of the session's modules first.
+    pub build: bool,
+}
+
 /// The modules `dev.reload` swaps without a boot, besides every module that requires `core/ui`.
 const SWAP_DEFAULT: &[&str] = &["core/ui", "core/digikit-menu"];
 
-impl Controller {
+impl Engine {
     /// `dev.reload {modules_dir?, swap_modules?}`: bring the running session to the module objects as they are on disk now, by the
     /// cheapest correct way. The session's module set is the patch record of the running image; the image is made again from the
     /// stock image (the same patchkit apply as `firmware.load {runtime}`, nothing cached) and compared with the image whose ready
@@ -36,26 +47,30 @@ impl Controller {
     /// as a library, in this process).
     ///
     /// After a swap the boot cache has no entry for the new image: a plain `firmware.load` of it, or a `restart`, boots cold once.
-    pub(super) fn rpc_dev_reload(
+    pub fn dev_reload(
         &mut self,
-        p: &Params,
-        reply: &RpcReply,
-    ) -> Result<Option<Value>, RpcError> {
+        host: &mut dyn LoadHost,
+        request: DevReload,
+    ) -> EngineResult<LoadOutcome> {
+        let DevReload {
+            modules_dir,
+            swap_modules,
+            build: build_requested,
+        } = request;
         let started = Instant::now();
-        let rejected =
-            |m: String| RpcError::new(code::FIRMWARE_REJECTED, format!("dev.reload: {m}"));
-        if self.engine.job_running() || self.engine.patch_booting() {
-            return Err(self.busy("dev.reload"));
+        let rejected = |m: String| EngineError::rejected(format!("dev.reload: {m}"));
+        if self.job_running() || self.patch_booting() {
+            return Err(host.busy(self, "dev.reload"));
         }
-        let loaded = self.engine.loaded().ok_or_else(RpcError::no_firmware)?;
+        let loaded = self.loaded().ok_or_else(EngineError::no_firmware)?;
         let current = loaded.current.clone();
         let record = patchkit::verify::patch_record(&current)
             .map_err(|e| rejected(e.to_string()))?
             .ok_or_else(|| rejected("the running image has no patch record (load a patched image or `runtime: true`)".into()))?;
         let root = runtime_patch::find_root(
-            p.opt_str("modules_dir")?
-                .map(Path::new)
-                .or(self.engine.paths().repo_root.as_deref()),
+            modules_dir
+                .as_deref()
+                .or(self.paths().repo_root.as_deref()),
         )
         .map_err(&rejected)?;
         let ids: Vec<String> = record
@@ -63,7 +78,7 @@ impl Controller {
             .iter()
             .map(|t| patchkit::live::owner_id(t).to_string())
             .collect();
-        let build = if p.opt_bool("build")?.unwrap_or(false) {
+        let build = if build_requested {
             let sum = runtime_patch::build_modules(&root, &ids).map_err(&rejected)?;
             Some(json!({
                 "built": sum.built.iter().map(|b| json!({
@@ -89,12 +104,12 @@ impl Controller {
                 ))
             })?;
         let card = {
-            let own = self.folder_state.auto_card_image();
+            let own = host.auto_card_image();
             loaded
                 .card
                 .as_ref()
-                .filter(|c| Some(*c) != own)
-                .map(|c| c.display().to_string())
+                .filter(|c| Some(*c) != own.as_ref())
+                .cloned()
         };
         let stock_main_len = patchkit::firmware::Firmware::parse(&stock)
             .map_err(|e| rejected(e.to_string()))?
@@ -103,7 +118,7 @@ impl Controller {
             .ok_or_else(|| rejected("the stock image has no MAIN section".into()))?;
         let re = runtime_patch::reapply(&root, &stock, &ids, &["core/ui"]).map_err(&rejected)?;
         let (new_syx, plan) = (re.applied.syx, re.applied.plan);
-        let baseline = self.engine.reload_baseline(&current);
+        let baseline = self.reload_baseline(&current);
         let diff_of = |from: &[u8]| {
             patchkit::live::diff(from, &new_syx, stock_main_len, &plan)
                 .map_err(|e| rejected(e.to_string()))
@@ -113,7 +128,7 @@ impl Controller {
         let from_current = diff_of(&current)?;
         if from_current.is_empty() {
             let ms = started.elapsed().as_secs_f64() * 1e3;
-            return Ok(Some(with_build(
+            return Ok(LoadOutcome::Report(with_build(
                 json!({"path": "none", "ms": ms, "apply_ms": ms}),
                 &build,
             )));
@@ -124,16 +139,8 @@ impl Controller {
             diff_of(&baseline)?
         };
         let apply_ms = started.elapsed().as_secs_f64() * 1e3;
-        let swap: Vec<String> = match p.get("swap_modules") {
-            Some(Value::Array(a)) => a
-                .iter()
-                .map(|v| {
-                    v.as_str()
-                        .map(str::to_string)
-                        .ok_or_else(|| RpcError::bad_params("swap_modules is a list of module ids"))
-                })
-                .collect::<Result<_, _>>()?,
-            Some(_) => return Err(RpcError::bad_params("swap_modules is a list of module ids")),
+        let swap: Vec<String> = match swap_modules {
+            Some(modules) => modules,
             None => SWAP_DEFAULT
                 .iter()
                 .map(|s| s.to_string())
@@ -158,29 +165,39 @@ impl Controller {
         };
         // Everything but a swap loads the new image: forced when the ColdFire side differs, a hot DSP injection when it does not.
         let force = !differing.is_empty();
-        let load_new = |this: &mut Self, reason: String| {
+        let load_new = |this: &mut Self, host: &mut dyn LoadHost, reason: String| {
             let path = if force { "boot" } else { "dsp" };
-            let params = json!({
-                "bytes": true, "force": force, "start": "auto", "restart": true, "card": card,
-                "report_extra": with_build(json!({"path": path, "reason": reason, "apply_ms": apply_ms}), &build),
-            });
-            this.engine.note_reload(&new_syx, new_syx.clone());
-            this.firmware_load(&Params(&params), new_syx.clone(), reply)
+            let extra = with_build(json!({"path": path, "reason": reason, "apply_ms": apply_ms}), &build);
+            let request = LoadRequest {
+                force,
+                restart: true,
+                card: card.clone(),
+                report_extra: extra.as_object().cloned(),
+                ..LoadRequest::default()
+            };
+            this.note_reload(&new_syx, new_syx.clone());
+            this.firmware_load(host, request, new_syx.clone())
         };
         if let Some(reason) = blocker {
-            return load_new(self, reason);
+            return load_new(self, host, reason);
         }
         // The swap: the baseline's ready state, then the new module bytes.
         let restore_started = Instant::now();
-        let restore = json!({"bytes": true, "force": true, "start": "snapshot", "restart": true, "card": card});
-        let restored = match self.firmware_load(&Params(&restore), baseline.clone(), reply) {
-            Ok(Some(report)) => report,
-            Ok(None) => {
+        let restore = LoadRequest {
+            force: true,
+            start: Start::Snapshot,
+            restart: true,
+            card: card.clone(),
+            ..LoadRequest::default()
+        };
+        let restored = match self.firmware_load(host, restore, baseline.clone()) {
+            Ok(LoadOutcome::Report(report)) => report,
+            Ok(LoadOutcome::Started(_)) => {
                 return Err(rejected(
                     "internal: restoring a ready state started a boot".into(),
                 ));
             }
-            Err(e) => return load_new(self, format!("no ready state to restore: {}", e.message)),
+            Err(e) => return load_new(self, host, format!("no ready state to restore: {}", e.message)),
         };
         let restore_ms = restore_started.elapsed().as_secs_f64() * 1e3;
         let write_started = Instant::now();
@@ -188,14 +205,14 @@ impl Controller {
         for c in &diff.changes {
             let addr = u32::try_from(c.addr)
                 .map_err(|_| rejected(format!("{:#x} is not a 32-bit address", c.addr)))?;
-            self.engine.write_ram(addr, &c.bytes)?;
+            self.write_ram(addr, &c.bytes)?;
             bytes += c.bytes.len();
         }
         let write_ms = write_started.elapsed().as_secs_f64() * 1e3;
         let analysis = Analysis::of(&new_syx).map_err(&rejected)?;
-        self.engine.swapped(&new_syx, analysis);
-        self.engine.note_reload(&new_syx, baseline);
-        Ok(Some(with_build(
+        self.swapped(&new_syx, analysis);
+        self.note_reload(&new_syx, baseline);
+        Ok(LoadOutcome::Report(with_build(
             json!({
                 "path": "swap", "ranges": diff.changes.len(), "bytes": bytes, "owners": diff.owners(),
                 "ms": started.elapsed().as_secs_f64() * 1e3, "apply_ms": apply_ms, "restore_ms": restore_ms, "write_ms": write_ms,

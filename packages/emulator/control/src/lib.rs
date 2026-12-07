@@ -13,7 +13,6 @@
 //! - the guest (`Engine`, [`firmware`], [`runtime_patch`], [`sharc_profile`]) is the `digi-engine` crate.
 
 pub mod cardmirror;
-pub mod cards;
 pub mod cli;
 pub mod controller;
 pub mod devicefolders;
@@ -29,7 +28,7 @@ pub mod snapshot_store;
 
 // The guest lives in `digi-engine`; its analysis and patch modules stay reachable under this crate for the hosts.
 use digi_engine as engine;
-pub use digi_engine::{firmware, runtime_patch, sharc_profile};
+pub use digi_engine::{cards, firmware, runtime_patch, sharc_profile};
 
 pub use controller::{
     AudioResolver, CardSource, Command, Config, Handle, JsonReply, Mode, Reply, ScenarioSetup,

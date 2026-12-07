@@ -1,7 +1,23 @@
-//! A checkpoint: stepping the coupled pair to a quiet point and taking its state there. The plumbing names the files and publishes the
-//! pair; the engine says what the state is and when it may be taken.
+//! A checkpoint: stepping the coupled pair to a quiet point, taking its state there and publishing it as the pair the next load of the
+//! card restores in about a second instead of a cold boot.
+//!
+//! The job steps the runtime in chunks until nothing is in flight: no DSPI1 interrupt pending, no MIDI DIN byte on the wire
+//! (`Emulator::snapshot_blocker`) and link port 0 (the DT2 sample loader) quiet for `QUIET_FRAMES` DSP frames, as the cold boot's
+//! ready point requires. Then, at that one instant, it commits the frames in flight, saves the ColdFire state with the card's write
+//! overlay, and exports the DSP state with its `DT2DSP01` sidecar (`publish.rs`).
+//!
+//! The pair is published under the key the next load computes. That key hashes the card's identity as the files say it
+//! (`card_identity`), so the checkpoint writes those files first: the merged `overlay.bin` and `resume.key`, a token of the saved
+//! state. The key follows content only (`card.key` text, overlay digest, card length, session marker, token), never the time a
+//! file was written; a card with no `card.key` falls back to its path and mtime and misses elsewhere (never restores a wrong state).
+//! The token keeps a checkpoint from replacing the ready pair of the same card, and a later card change (overlay, `card.key`) or
+//! a removed `resume.key` misses and cold boots.
 
 use super::*;
+
+mod publish;
+
+pub use publish::digests;
 
 /// Emulated seconds a checkpoint may wait for a quiet point.
 pub const DEFAULT_WITHIN_S: f64 = 10.0;

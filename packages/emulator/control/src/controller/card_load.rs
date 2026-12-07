@@ -1,30 +1,26 @@
-//! Loading a card: the worker job, its status and cancel, and installing what it built.
+//! Loading a card: the request, the worker's status and cancel, and settling what it installed.
 
 use super::*;
+
+/// The card build in flight with the request that waits for it.
+pub(super) struct CardJob {
+    pub(super) build: engine::CardBuild,
+    /// The request that waits for the card (`wait`), matched through `Controller::replies`.
+    pub(super) ticket: Option<Ticket>,
+    /// What the UI calls the card (the chosen folder's name).
+    pub(super) name: String,
+    /// The folder the card is built from, and `sync`: write the firmware's changes back to it on quit.
+    pub(super) dir: PathBuf,
+    pub(super) sync: bool,
+    pub(super) export_out: Option<PathBuf>,
+}
 
 impl Controller {
     pub(super) fn card_status(&self) -> Value {
         match &self.card_job {
-            Some(job) => {
-                let mut status = job.status.lock().map(|s| s.clone()).unwrap_or(Value::Null);
-                status["wall_seconds"] = job.started.elapsed().as_secs_f64().into();
-                status
-            }
+            Some(job) => job.build.status(),
             None => self.card_last.clone(),
         }
-    }
-
-    /// Stop a running card job; whether there was one.
-    pub(super) fn cancel_card(&mut self) -> bool {
-        let Some(job) = self.card_job.take() else {
-            return false;
-        };
-        job.cancel.store(true, Ordering::Relaxed);
-        if let Some(reply) = job.ticket.and_then(|ticket| self.replies.remove(&ticket)) {
-            let _ = reply.send(Err(RpcError::new(code::CANCELLED, "card load cancelled")));
-        }
-        self.card_last = json!({"state": "idle", "message": "Card load cancelled"});
-        true
     }
 
     pub(super) fn rpc_card_load(
@@ -32,16 +28,6 @@ impl Controller {
         p: &Params,
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
-        if self
-            .engine
-            .loaded()
-            .and_then(|l| l.card.as_deref())
-            .is_some_and(|image| cards::private_card(image).is_some())
-        {
-            return Err(RpcError::bad_params(
-                "this session has a private card; close it before loading another card",
-            ));
-        }
         let dir = PathBuf::from(p.str("dir")?);
         let name = p
             .opt_str("name")?
@@ -55,60 +41,20 @@ impl Controller {
         let auto_no = p.opt_bool("auto_no")?.unwrap_or(true);
         let sync = p.opt_bool("sync")?.unwrap_or(false);
         let export_out = p.opt_str("export_out")?.map(PathBuf::from);
-        if self.engine.job_running() || self.card_job.is_some() || self.engine.patch_booting() {
+        if self.card_job.is_some() {
             return Err(self.busy(""));
         }
-        let loaded = self.engine.loaded().ok_or_else(RpcError::no_firmware)?;
-        let syx = loaded
-            .base
-            .clone()
-            .unwrap_or_else(|| loaded.current.clone());
-        plusdrive_format::Dt2Seed::from_syx(&syx).map_err(|e| {
-            RpcError::new(
-                code::FIRMWARE_REJECTED,
-                format!("not a DT2 1.16 firmware: {e}"),
-            )
-        })?;
-        let status = Arc::new(Mutex::new(
-            json!({"state": "working", "phase": "scanning", "fraction": 0.0}),
-        ));
-        let cancel = Arc::new(AtomicBool::new(false));
-        let (done_tx, done) = mpsc::channel();
-        let (worker_status, worker_cancel) = (status.clone(), cancel.clone());
-        let (worker_syx, run_dir, audio) = (
-            syx.clone(),
-            self.run_dir.clone(),
-            self.engine.load_options(),
-        );
-        let source_dir = dir.clone();
-        thread::Builder::new()
-            .name("digi-card".into())
-            .spawn(move || {
-                let result = run_card_job(
-                    worker_syx,
-                    dir,
-                    run_dir,
-                    audio,
-                    &worker_status,
-                    &worker_cancel,
-                );
-                let _ = done_tx.send(result);
-            })
-            .map_err(|e| RpcError::io(format!("card thread: {e}")))?;
-        self.engine.set_auto_no(auto_no);
+        let (engine, host) = self.engine_host();
+        let build = engine.start_card_build(&host, &dir, auto_no)?;
         let ticket = wait.then(|| self.engine.mint_ticket());
         if let Some(ticket) = ticket {
             self.replies.insert(ticket, reply.clone());
         }
         self.card_job = Some(CardJob {
-            status,
-            done,
-            cancel,
+            build,
             ticket,
-            started: Instant::now(),
-            syx,
             name,
-            dir: source_dir,
+            dir,
             sync,
             export_out,
         });
@@ -125,15 +71,17 @@ impl Controller {
         let Some(job) = self.card_job.as_ref() else {
             return;
         };
-        let outcome = match job.done.try_recv() {
-            Ok(outcome) => outcome,
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => Err("card worker stopped".into()),
+        let Some(outcome) = job.build.poll() else {
+            return;
         };
         let job = self.card_job.take().expect("card job");
-        let seconds = job.started.elapsed().as_secs_f64();
-        let result = outcome
-            .and_then(|ready| self.install_card(&job.syx, &job.name, ready, seconds, job.sync));
+        let result = outcome.and_then(|ready| {
+            let report = self
+                .engine
+                .finish_card_build(&job.build, ready, &job.name, job.sync);
+            self.settle_install();
+            report
+        });
         match &result {
             Ok(report) => {
                 self.folder_state.clear_auto_card();
@@ -162,29 +110,5 @@ impl Controller {
                 Err(error) => Err(RpcError::io(error)),
             });
         }
-    }
-
-    fn install_card(
-        &mut self,
-        syx: &[u8],
-        name: &str,
-        ready: CardReady,
-        seconds: f64,
-        sync: bool,
-    ) -> Result<Value, String> {
-        let mount = engine::CardMount {
-            image: ready.paths.image.clone(),
-            ready: ready.ready.clone(),
-        };
-        let has_audio = self.engine.install_card(syx, mount, sync)?;
-        self.settle_install();
-        Ok(json!({
-            "state": "ready", "phase": "ready", "message": "Card ready", "fraction": 1.0,
-            "key": ready.paths.key, "name": name, "card": ready.paths.image.display().to_string(),
-            "samples": ready.samples, "audio": has_audio,
-            "card_cached": ready.card_cached, "ready_cached": ready.ready_cached,
-            "build_seconds": ready.build_seconds, "boot_seconds": ready.boot_seconds,
-            "seconds": seconds,
-        }))
     }
 }

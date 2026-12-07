@@ -1,49 +1,33 @@
 //! Boot and soft reset: the plumbing around the engine's restart of a patched image after a guest reset.
 
 use super::*;
+use crate::engine::SoftResetOutcome;
 
 impl Controller {
     /// The guest asked for a soft reset (RCM.RCR): boot the same patched firmware again from the reset entry, on the card as the
     /// guest left it (its writes laid over the image), with coupled DSP audio when available.
     pub(super) fn soft_reset(&mut self) {
-        let reset = match self.engine.begin_soft_reset() {
-            Ok(reset) => reset,
-            Err(_) => {
+        let outcome = {
+            let (engine, mut host) = self.engine_host();
+            engine.soft_reset(&mut host)
+        };
+        match outcome {
+            SoftResetOutcome::NoRestart => {
                 self.finish_job(Err(RpcError::new(
                     code::GUEST_FAULT,
                     "boot loop: the restart failed",
                 )));
                 self.engine.pause();
-                return;
             }
-        };
-        let (tx, _rx) = mpsc::channel();
-        // A reset during boot continues the original load request, as the coupled worker does.
-        let boot_reply = reset
-            .continues
-            .and_then(|ticket| self.replies.remove(&ticket));
-        let reply = boot_reply.as_ref().unwrap_or(&tx);
-        let mut report = reset.report;
-        match self.load_patched(
-            reset.bytes,
-            reset.card,
-            reset.new,
-            reset.base_sha,
-            reset.base_bytes,
-            &mut report,
-            Start::Cold,
-            None,
-            reply,
-        ) {
-            Ok(true) => self.engine.reset_boot_started(reset.flash_boot),
-            Ok(false) => {
-                let reason = "the boot was installed without a worker";
-                self.engine.reset_failed(reason);
-                let _ = reply.send(Err(RpcError::new(code::GUEST_FAULT, reason)));
+            SoftResetOutcome::Started { continues, ticket } => {
+                if let Some(reply) = continues.and_then(|old| self.replies.remove(&old)) {
+                    self.replies.insert(ticket, reply);
+                }
             }
-            Err(e) => {
-                self.engine.reset_failed(&e.message);
-                let _ = reply.send(Err(e));
+            SoftResetOutcome::Failed { continues, error } => {
+                if let Some(reply) = continues.and_then(|old| self.replies.remove(&old)) {
+                    let _ = reply.send(Err(error.into()));
+                }
             }
         }
     }
@@ -65,6 +49,41 @@ impl Controller {
             }
             ResetStep::Reboot => self.soft_reset(),
         }
+    }
+}
+
+/// The patched load a soft reset runs, with the reply registered for the boot it starts (what the tests drive).
+#[cfg(test)]
+impl Controller {
+    #[allow(clippy::too_many_arguments)]
+    fn load_patched(
+        &mut self,
+        bytes: Vec<u8>,
+        card: Option<PathBuf>,
+        new: crate::firmware::Analysis,
+        base_sha: String,
+        base_bytes: Option<Vec<u8>>,
+        report: &mut Value,
+        start: crate::engine::Start,
+        initial_buttons: Option<&[(u8, bool)]>,
+        reply: &RpcReply,
+    ) -> Result<bool, RpcError> {
+        let (engine, mut host) = self.engine_host();
+        let ticket = engine.load_patched(
+            &mut host,
+            bytes,
+            card,
+            new,
+            base_sha,
+            base_bytes,
+            report,
+            start,
+            initial_buttons,
+        )?;
+        if let Some(ticket) = ticket {
+            self.replies.insert(ticket, reply.clone());
+        }
+        Ok(ticket.is_some())
     }
 }
 

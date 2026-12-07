@@ -14,6 +14,12 @@ use std::{
 
 use super::*;
 
+mod finish;
+#[cfg(feature = "sharc")]
+mod worker;
+
+pub use finish::PatchPoll;
+
 pub const PHASE_DSP: u8 = 0;
 
 pub const PHASE_COLDFIRE: u8 = 1;
@@ -63,6 +69,8 @@ pub(super) struct PatchBoot {
     /// The boot phase: `PHASE_DSP`, `PHASE_COLDFIRE`, or `PHASE_STARTING` before the first callback.
     phase: Arc<AtomicU8>,
     install: PatchInstall,
+    /// The worker's outcome, once the thread is running (`poll_patch` takes it).
+    done: Option<std::sync::mpsc::Receiver<Result<PatchBooted, String>>>,
     pub(super) flash_boot: Option<FlashBoot>,
     /// The card writes of a boot that ended in a soft reset (see `digi_coupled::cold::SOFT_RESET`).
     reset_out: Arc<Mutex<Option<Vec<emmc_card::CardOverlaySector>>>>,
@@ -159,7 +167,7 @@ impl Engine {
             initial_buttons: _,
             pair,
         } = install;
-        let (card_obj, error) = (self.open_card)(card.clone()).map_err(EngineError::rejected)?;
+        let (card_obj, error) = crate::card_for(card.clone()).map_err(EngineError::rejected)?;
         let used_card = saved_overlay_applied(card_obj.as_ref(), synced);
         let mut runtime = Runtime::new_patched_audio(&bytes, card_obj, &base_sha, &audio)
             .map_err(EngineError::rejected)?;
@@ -343,7 +351,6 @@ pub struct CoupledBoot {
 /// The cold boot of the worker thread, as moved data.
 #[cfg(feature = "sharc")]
 pub struct ColdBoot {
-    open_card: CardOpener,
     cancel: Arc<AtomicBool>,
     bytes: Vec<u8>,
     card: Option<PathBuf>,
@@ -378,7 +385,7 @@ impl ColdBoot {
     /// Boot to ready into the staging directory: build the card, then run the cold boot. A failed boot leaves the staging directory
     /// to the caller.
     pub fn run(mut self) -> Result<PatchBooted, String> {
-        let (mut card_obj, _) = (self.open_card)(self.card.take())?;
+        let (mut card_obj, _) = crate::card_for(self.card.take())?;
         // A card with saved writes was used before: the firmware skips its filesystem check (see `saved_overlay_applied`).
         self.inputs.relax_fs_check |= saved_overlay_applied(card_obj.as_ref(), self.synced);
         if let Some(sectors) = &self.reset_overlay {
@@ -438,7 +445,7 @@ impl Engine {
 
     /// Start the coupled cold boot's worker: the engine keeps the boot's state, the caller gets the thread's data and the ticket the
     /// request is answered under.
-    pub fn start_patch_boot(&mut self, plan: CoupledBoot) -> (Ticket, ColdBoot) {
+    pub(super) fn start_patch_boot(&mut self, plan: CoupledBoot) -> (Ticket, ColdBoot) {
         let CoupledBoot {
             install,
             image,
@@ -483,7 +490,6 @@ impl Engine {
             keep_ram,
         };
         let boot = ColdBoot {
-            open_card: self.open_card,
             cancel: cancel.clone(),
             bytes: install.bytes.clone(),
             card: install.card.clone(),
@@ -506,6 +512,7 @@ impl Engine {
             fraction,
             phase,
             install,
+            done: None,
             flash_boot: None,
             reset_out,
             keep_out,

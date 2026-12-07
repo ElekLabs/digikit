@@ -1,6 +1,8 @@
 //! The identity of a card image and the snapshot key built from it.
 
-use super::*;
+use std::path::Path;
+
+use crate::{cards, overlay::overlay_path, resume::resume_token};
 
 /// The identity of a card for snapshot keys: its content id, its length and the SHA-256 of its saved overlay (`overlay.bin`, "-"
 /// without one). `None` when the card file's metadata cannot be read.
@@ -31,9 +33,9 @@ pub fn card_identity(card: &Path) -> Option<String> {
             ":session-fresh"
         }
     });
-    // A checkpoint (`checkpoint.rs`) names its saved running state here, so it never replaces the ready pair of the same card.
+    // A checkpoint (`resume.rs`) names its saved running state here, so it never replaces the ready pair of the same card.
     let resume =
-        checkpoint::resume_token(card).map_or_else(String::new, |t| format!(":resume-{t}"));
+        resume_token(card).map_or_else(String::new, |t| format!(":resume-{t}"));
     Some(format!(
         "{content}:{}:{overlay}{private}{resume}",
         meta.len()
@@ -42,7 +44,7 @@ pub fn card_identity(card: &Path) -> Option<String> {
 
 /// The file name suffix of a ColdFire-only ready state for `card` (empty without a card): the card file's identity and its saved
 /// overlay, and the readiness contract the boot ran with.
-pub(super) fn card_snapshot_key(card: Option<&Path>, relax_fs: bool) -> String {
+pub fn card_snapshot_key(card: Option<&Path>, relax_fs: bool) -> String {
     use sha2::{Digest, Sha256};
     let Some(card) = card else {
         return String::new();

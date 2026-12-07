@@ -10,4 +10,6 @@ pub struct EnvPaths {
     pub repo_root: Option<PathBuf>,
     /// `Config::runtime_cache_dir`.
     pub runtime_cache_dir: Option<PathBuf>,
+    /// `Config::run_dir`: the cards a load builds live below it (`cards::CardPaths`).
+    pub run_dir: PathBuf,
 }

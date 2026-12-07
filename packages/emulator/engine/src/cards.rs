@@ -37,10 +37,10 @@ pub const FORMAT_TAG: &str = "dt2-card-v3-plusdrive-folder";
 /// mirrored or exported until the user explicitly checkpoints the session.
 pub const PRIVATE_CARD_MARKER: &str = ".workbench-session";
 
-/// The file next to a card image that names the checkpoint of the running state the card resumes from (`controller/checkpoint.rs`).
+/// The file next to a card image that names the checkpoint of the running state the card resumes from (`engine/checkpoint/resume.rs`).
 pub const RESUME_KEY: &str = "resume.key";
 
-pub(crate) fn private_card(image: &Path) -> Option<bool> {
+pub fn private_card(image: &Path) -> Option<bool> {
     let marker = fs::read_to_string(image.with_file_name(PRIVATE_CARD_MARKER)).ok()?;
     match marker.as_str() {
         "fresh" => Some(false),
@@ -249,6 +249,14 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+/// A path as shown in a log line: relative to the working directory when it is below it.
+pub fn display_path(path: &Path) -> String {
+    std::env::current_dir()
+        .ok()
+        .and_then(|cwd| path.strip_prefix(cwd).ok().map(|p| p.display().to_string()))
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 #[cfg(test)]
@@ -481,3 +489,4 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+

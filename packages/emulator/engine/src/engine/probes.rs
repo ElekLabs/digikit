@@ -15,6 +15,26 @@ impl Engine {
         })
     }
 
+    /// Arm write-range guards from their JSON spec (`{protect: [{lo, hi, label?}], allow_pc: [{lo, hi}]}`; `hi` exclusive; addresses
+    /// are integers or `"0x..."` strings). The numbers of ranges armed.
+    pub fn arm_guards(&mut self, spec: &Value) -> EngineResult<(usize, usize)> {
+        let (protect, allow_pc) =
+            elektron_native_boot::parse_guard_spec(spec).map_err(EngineError::bad_params)?;
+        let counts = (protect.len(), allow_pc.len());
+        self.set_guards(protect, allow_pc)?;
+        Ok(counts)
+    }
+
+    /// Set the PC probe from its JSON spec (`{task_ptr?, keep?, probes: [{pc, label?, words?, stack?, frame?}]}`; empty `probes`
+    /// removes it); the number of probes.
+    pub fn arm_pc_probe(&mut self, spec: &Value) -> EngineResult<usize> {
+        let spec =
+            elektron_native_boot::parse_pc_probe_spec(spec).map_err(EngineError::bad_params)?;
+        let count = spec.probes.len();
+        self.set_pc_probe(spec);
+        Ok(count)
+    }
+
     pub fn guard_report(&mut self) -> EngineResult<Value> {
         self.with_runtime(|r| Ok(serde_json::to_value(r.guard_report()).unwrap_or(Value::Null)))
     }

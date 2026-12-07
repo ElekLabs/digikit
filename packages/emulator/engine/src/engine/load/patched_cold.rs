@@ -57,7 +57,7 @@ impl Engine {
         let resetting = self.reset_overlay.is_some() || self.reset_ram.is_some();
         let cache = if resetting { None } else { cache };
         let (mut card_obj, error) =
-            (self.open_card)(card.clone()).map_err(EngineError::rejected)?;
+            crate::card_for(card.clone()).map_err(EngineError::rejected)?;
         if let Some(sectors) = &self.reset_overlay {
             apply_overlay_sectors(card_obj.get_or_insert_with(Default::default), sectors)
                 .map_err(EngineError::rejected)?;
@@ -129,7 +129,7 @@ impl Engine {
                     // A fresh emulator for the cold start: a failed restore
                     // may have changed the state.
                     let (card_obj, new_error) =
-                        (self.open_card)(card.clone()).map_err(EngineError::rejected)?;
+                        crate::card_for(card.clone()).map_err(EngineError::rejected)?;
                     runtime = Runtime::new_patched(&bytes, card_obj, &base_sha, playback)
                         .map_err(EngineError::rejected)?;
                     if zero {

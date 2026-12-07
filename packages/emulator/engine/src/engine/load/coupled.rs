@@ -1,16 +1,31 @@
-//! Booting a patched main with DSP audio: the ready inputs and the store's pair it resolves, and the build without a coupled DSP.
+//! Booting a patched main with DSP audio: the ready inputs and the store's pair it resolves, the key of the pair and the cold boot on a
+//! worker when the store has none.
 
 use super::*;
+#[cfg(feature = "sharc")]
+use crate::{discard_pair, pair_staging_name};
 
-impl Controller {
-    /// A patched MAIN with DSP audio. The ColdFire boots from the patched
-    /// bytes with its DSP initialized before ColdFire startup. The ready pair
-    /// is cached under `<snapshot root>/<MAIN>-<key>/`. The plumbing resolves the ready inputs, the pair's name in the store and
-    /// the boot lock; the engine installs a cached pair or runs the cold boot on a worker thread.
+/// What `load_patched_coupled` did.
+pub(crate) enum CoupledLoad {
+    /// Installed now (a cached ready pair).
+    #[cfg(feature = "sharc")]
+    Done,
+    /// A worker is cold booting; the request is answered when it is ready.
+    #[cfg(feature = "sharc")]
+    Started(Ticket),
+    /// No coupled inputs for this base; the ColdFire-only path takes over.
+    Unavailable(String),
+}
+
+impl Engine {
+    /// A patched MAIN with DSP audio. The ColdFire boots from the patched bytes with its DSP initialized before ColdFire startup. The
+    /// ready pair is cached under `<snapshot root>/<MAIN>-<key>/`: the engine installs a cached pair or runs the cold boot on a
+    /// worker thread.
     #[cfg(feature = "sharc")]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn load_patched_coupled(
+    pub(in crate::engine) fn load_patched_coupled(
         &mut self,
+        host: &mut dyn LoadHost,
         bytes: &[u8],
         card: &Option<PathBuf>,
         new: &Analysis,
@@ -19,12 +34,11 @@ impl Controller {
         report: &mut Value,
         start: Start,
         initial_buttons: Option<&[(u8, bool)]>,
-        reply: &RpcReply,
-    ) -> Result<CoupledLoad, RpcError> {
-        let rejected = |m: String| RpcError::new(code::FIRMWARE_REJECTED, m);
+    ) -> EngineResult<CoupledLoad> {
+        let rejected = |m: String| EngineError::rejected(m);
         let Some(mut audio) = self
             .audio_for_base(base_sha)
-            .or_else(|| self.engine.audio().cloned())
+            .or_else(|| self.audio().cloned())
         else {
             return Ok(CoupledLoad::Unavailable("no coupled audio inputs".into()));
         };
@@ -53,7 +67,7 @@ impl Controller {
             .ok_or_else(|| rejected("the firmware has no MAIN section".into()))?;
         // A changed DSP starts from raw reset state with the diff applied once,
         // reaches idle, then attaches to the ColdFire. Unchanged DSP restores idle.
-        let boot_patch = engine::dsp_boot_patch(base_bytes.as_deref(), new).map_err(&rejected)?;
+        let boot_patch = dsp_boot_patch(base_bytes.as_deref(), new).map_err(&rejected)?;
         let cold_state = boot_patch.as_ref().map(|_| dir.join("cold.state"));
         let startup_state = cold_state.as_deref().unwrap_or(&cold_idle);
         if !startup_state.is_file() {
@@ -87,7 +101,7 @@ impl Controller {
         let stable_extra = extra_key.clone();
         // what a boot after a soft reset starts from: the card writes and the RAM the model keeps across the reset (the guest's crash
         // record), written before the first instruction, so the boot and its cached ready pair depend on them
-        let state = self.engine.take_cold_state(base_sha);
+        let state = self.take_cold_state(base_sha);
         if let Some(o) = &state.overlay {
             extra_key.extend_from_slice(b"soft-reset:");
             extra_key.extend_from_slice(&overlay_digest(o));
@@ -97,10 +111,11 @@ impl Controller {
             extra_key.extend_from_slice(b"keep-ram:");
             extra_key.extend_from_slice(&Sha256::digest(r));
         }
-        // the card's checkpoint, if it names one that this load restores; a cold boot drops the token first (`checkpoint/resume.rs`)
+        // the card's checkpoint, if it names one that this load restores; a cold boot drops the token first (`resume.rs`)
         let core = sharc_core_identity(base_sha);
-        let resume = checkpoint::plan_resume(
-            &self.snapshot_root(),
+        let root = self.store.root();
+        let resume = plan_resume(
+            &root,
             card.as_deref(),
             start.as_str(),
             report.get("cache_note").is_some(),
@@ -112,13 +127,14 @@ impl Controller {
                     startup_state,
                     card.as_deref(),
                     &extra_key,
-                    self.engine.deliver_exceptions(),
+                    self.deliver_exceptions,
                     initial_buttons.unwrap_or_default(),
+                    self.store.format(),
                 )
             },
         )
         .map_err(&rejected)?;
-        let pair = self.snapshot_root().join(&resume.stem);
+        let pair = root.join(&resume.stem);
         let (snapshot, dsp_state) = (
             pair.join("digi-audio-m5.snap"),
             pair.join("digi-audio-m5.snap.dsp"),
@@ -139,26 +155,26 @@ impl Controller {
             audio,
             report: report.clone(),
             dsp_in_boot: boot_patch.is_some(),
-            pair: Some(engine::PairInputs {
+            pair: Some(PairInputs {
                 main_sha: main_sha.to_string(),
                 image: image.clone(),
                 cold_state: startup_state.to_path_buf(),
                 stable_extra,
-                deliver_exceptions: self.engine.deliver_exceptions(),
+                deliver_exceptions: self.deliver_exceptions,
                 initial_buttons: initial_buttons.unwrap_or_default().to_vec(),
             }),
         };
         let cache_hit = resume.hit;
         install.report["resume"] = resume.report;
         if cache_hit {
-            SnapshotStore::used(&pair);
+            self.store.used(&pair);
             install.report["start_used"] = "snapshot-cache".into();
             install.report["cache_hit"] = true.into();
             install.report["snapshot_ok"] = true.into();
             install.report["cache_dir"] = pair.display().to_string().into();
-            let synced = self.card_synced(card.as_deref());
-            let installed = self.engine.install_patched_audio(install, synced);
-            self.settle_load();
+            let synced = Self::card_synced(host, card.as_deref());
+            let installed = self.install_patched_audio(install, synced);
+            self.settle_load(host);
             match installed {
                 Ok(done) => {
                     *report = done;
@@ -169,6 +185,7 @@ impl Controller {
                     report["cache_note"] = format!("cached pair unusable: {}", e.message).into();
                     discard_pair(&pair);
                     return self.load_patched_coupled(
+                        host,
                         bytes,
                         card,
                         new,
@@ -177,10 +194,9 @@ impl Controller {
                         report,
                         Start::Cold,
                         initial_buttons,
-                        reply,
                     );
                 }
-                Err(e) => return Err(e.into()),
+                Err(e) => return Err(e),
             }
         }
         if start == Start::Snapshot {
@@ -196,93 +212,31 @@ impl Controller {
         let pair_stem = pair
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let staging = self.snapshot_root().join(pair_staging_name(&pair_stem));
-        let synced = self.card_synced(card.as_deref());
-        let (ticket, boot) = self.engine.start_patch_boot(engine::CoupledBoot {
-            install,
-            image,
-            cold_idle,
-            cold_state,
-            boot_patch,
-            state,
-            relax_env: relax_fs,
-            synced,
-            start,
-            staging,
-        });
-        let (done_tx, done) = mpsc::channel();
-        let (worker_cancel, worker_tmp, worker_pair) =
-            (boot.cancel_flag(), boot.staging().to_path_buf(), pair);
-        let forced_fresh = boot.forced_fresh();
-        let spawned = thread::Builder::new()
-            .name("digi-patched-boot".into())
-            .spawn(move || {
-                // One process boots an entry at a time: another waits for it and restores it (`snapshot_store/boot_lock.rs`).
-                let claim = claim_boot_for(
-                    forced_fresh,
-                    &worker_pair,
-                    BootWait::from_env(),
-                    || worker_pair.join("digi-audio-m5.snap").is_file(),
-                    &worker_cancel,
-                );
-                let (_boot_lock, restored_after) = match claim {
-                    BootClaim::Boot(lock) => (Some(lock), None),
-                    BootClaim::Ready { waited } => (None, Some(waited.as_secs_f64())),
-                    BootClaim::Unlocked { waited } => {
-                        if !waited.is_zero() {
-                            eprintln!(
-                                "snapshot: waited {:.1} s for another process's boot of {}; booting anyway",
-                                waited.as_secs_f64(),
-                                worker_pair.display()
-                            );
-                        }
-                        (None, None)
-                    }
-                };
-                if let Some(waited) = restored_after {
-                    eprintln!(
-                        "snapshot: waited {waited:.1} s for another process's boot of {}",
-                        worker_pair.display()
-                    );
-                    let _ = done_tx.send(Ok(PatchBooted {
-                        icount: 0,
-                        frames: 0,
-                        wall_seconds: 0.0,
-                        dsp_start_seconds: 0.0,
-                        waited_seconds: Some(waited),
-                    }));
-                    return;
-                }
-                let result = match boot.run() {
-                    // The boot's own result is reported even when another boot published the same pair first.
-                    Ok(booted) => publish_pair(&worker_tmp, &worker_pair)
-                        .map(|_| {
-                            if let Some(root) = worker_pair.parent() {
-                                SnapshotStore::from_env(root).evict_except(&worker_pair);
-                            }
-                            booted
-                        })
-                        .map_err(|e| format!("publish {}: {e}", worker_pair.display())),
-                    Err(e) => {
-                        let _ = std::fs::remove_dir_all(&worker_tmp);
-                        Err(e)
-                    }
-                };
-                let _ = done_tx.send(result);
-            });
-        if let Err(e) = spawned {
-            self.engine.drop_patch();
-            return Err(RpcError::io(format!("boot thread: {e}")));
-        }
-        self.patch_done = Some(done);
-        self.replies.insert(ticket, reply.clone());
-        Ok(CoupledLoad::Started)
+        let staging = root.join(pair_staging_name(&pair_stem));
+        let synced = Self::card_synced(host, card.as_deref());
+        let ticket = self.spawn_patch_boot(
+            CoupledBoot {
+                install,
+                image,
+                cold_idle,
+                cold_state,
+                boot_patch,
+                state,
+                relax_env: relax_fs,
+                synced,
+                start,
+                staging,
+            },
+            pair,
+        )?;
+        Ok(CoupledLoad::Started(ticket))
     }
 
     #[cfg(not(feature = "sharc"))]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn load_patched_coupled(
+    pub(in crate::engine) fn load_patched_coupled(
         &mut self,
+        _host: &mut dyn LoadHost,
         _bytes: &[u8],
         _card: &Option<PathBuf>,
         _new: &Analysis,
@@ -291,8 +245,7 @@ impl Controller {
         _report: &mut Value,
         _start: Start,
         _initial_buttons: Option<&[(u8, bool)]>,
-        _reply: &RpcReply,
-    ) -> Result<CoupledLoad, RpcError> {
+    ) -> EngineResult<CoupledLoad> {
         Ok(CoupledLoad::Unavailable(
             "this build has no coupled audio".into(),
         ))
