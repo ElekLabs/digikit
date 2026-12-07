@@ -20,15 +20,15 @@ impl Engine {
     }
 
     /// The stand-in for the DSP a load enables on its runtime, before guest execution or a snapshot restore: the zero peer's
-    /// timing, or the link responder with the window rows `link_window_rows` read from the image.
+    /// timing, or the link responder with the windows `link_window_rows` read from the image.
     pub(super) fn enable_dsp_stand_in(
         &self,
         runtime: &mut Runtime,
         mode: DspMode,
-        link_rows: Option<[u32; 2]>,
+        link_image: Option<runtime_patch::DspLinkImage>,
     ) -> Result<(), String> {
-        match (mode, link_rows) {
-            (DspMode::Link, Some(rows)) => runtime.enable_link_dsp(rows),
+        match (mode, link_image) {
+            (DspMode::Link, Some(image)) => runtime.enable_link_dsp(image.window_rows, image.bases),
             _ => runtime.enable_zero_dsp_timing(),
         }
     }
@@ -41,7 +41,7 @@ impl Engine {
         bytes: &[u8],
         base: Option<&[u8]>,
         base_sha: &str,
-    ) -> EngineResult<Option<[u32; 2]>> {
+    ) -> EngineResult<Option<runtime_patch::DspLinkImage>> {
         if mode != DspMode::Link {
             return Ok(None);
         }
@@ -54,6 +54,6 @@ impl Engine {
                  the extension is the DSP's own answer and the link responder gives none: run this image with `dsp: 'sharc'`",
             ));
         }
-        Ok(Some(image.window_rows))
+        Ok(Some(image))
     }
 }

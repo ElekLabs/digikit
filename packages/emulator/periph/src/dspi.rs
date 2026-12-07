@@ -83,6 +83,11 @@ pub trait Peer {
     /// `0x8C000002`, wire order) since the previous frame; called before the
     /// frame's `exchange`. The default drops them.
     fn link_bytes(&mut self, _bytes: &[u8]) {}
+    /// DSP memory bytes the peer holds itself (the link responder: what the ColdFire wrote through the code channel), `None`
+    /// bytes unknown. `None` itself: the peer keeps no DSP memory (a DSP engine has its own; the zero peer none).
+    fn peek_dsp(&self, _addr: u32, _len: usize) -> Option<Vec<Option<u8>>> {
+        None
+    }
     /// The peer's own state for a ColdFire snapshot, when the peer is a model that holds some (the link responder: the frame count
     /// the ColdFire's watch has seen and the transfer it acknowledges). `None`: the peer keeps its state elsewhere (a DSP engine) or has
     /// none. A snapshot is restored into a runtime with the same peer installed.

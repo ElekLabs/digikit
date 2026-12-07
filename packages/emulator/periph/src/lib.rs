@@ -17,6 +17,7 @@
 pub mod clock;
 pub mod dsp;
 pub mod dsp_frame;
+pub mod dsp_shadow;
 pub mod dspi;
 pub mod dtim;
 pub mod edma;

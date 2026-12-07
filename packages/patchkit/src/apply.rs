@@ -91,6 +91,24 @@ impl Plan {
         Some(["window1.count", "window2.count"].map(|n| find(n).unwrap_or(0)))
     }
 
+    /// Where the code channel's windows sit in the DSP's memory (byte addresses): the slot block (`_dl_slots`), the area from window
+    /// word 16 (`_dl_area`) and the rows of windows 1 and 2 (`window1.rows`, `window2.rows`; 0 for a window no registry is bound
+    /// to). `None` when the image has no code channel hook.
+    pub fn dsp_window_bases(&self) -> Option<DspWindowBases> {
+        let find = |name: &str| {
+            self.symbols
+                .iter()
+                .find(|(k, _)| k.rsplit(':').next() == Some(name))
+                .map(|(_, v)| *v as u32)
+        };
+        find("_dl_hook")?;
+        Some(DspWindowBases {
+            slots: find("_dl_slots")?,
+            area: find("_dl_area")?,
+            rows: ["window1.rows", "window2.rows"].map(|n| find(n).unwrap_or(0)),
+        })
+    }
+
     /// True when the image lengthens the DSPI2 wire beyond the stock reply record (`cf.link.hook.boot_wire_size`, the sample pool's 16-byte
     /// extension, 0xabc to 0xacc). The extra bytes are the DSP's own answer, so a stand-in that runs no DSP cannot give them.
     pub fn dsp_wire_widened(&self) -> bool {
@@ -100,6 +118,14 @@ impl Plan {
                 .is_some_and(|n| n.ends_with("hook.boot_wire_size"))
         })
     }
+}
+
+/// Where the DSP link's windows sit in the DSP's memory, as [`Plan::dsp_window_bases`] gives them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DspWindowBases {
+    pub slots: u32,
+    pub area: u32,
+    pub rows: [u32; 2],
 }
 
 /// One entry of the image's info table (`prim::build_info_table`): `kind` is `prim::INFO_KIND_SLOT` or `prim::INFO_KIND_DATA`; `words` are up to
