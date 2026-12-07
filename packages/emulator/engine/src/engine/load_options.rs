@@ -157,7 +157,10 @@ impl LoadOptions {
 
     /// What answers the DSP side: the audio options' mode, the SHARC+ engine without them.
     pub fn dsp_mode(&self) -> DspMode {
-        self.audio.as_ref().map(|audio| audio.dsp).unwrap_or_default()
+        self.audio
+            .as_ref()
+            .map(|audio| audio.dsp)
+            .unwrap_or_default()
     }
 
     /// Host playback of a runtime built without DSP audio: the audio options' flag when there are some, else the host's.
