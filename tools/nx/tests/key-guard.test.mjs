@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { artifactReaderProblems } from '../check-artifact-readers.mjs';
 import { declaredArtifacts } from '../device-test-keys.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from '../gate-read-audit.mjs';
-import { CELLS, syxPath } from '../device-inputs.mjs';
+import { CELLS, READY_FILES, SAMPLES_DIR, syxPath } from '../device-inputs.mjs';
 import { compactReport, uncovered } from '../read-audit.mjs';
 
 const inputs = {
@@ -15,7 +15,7 @@ const inputs = {
 describe('read audit comparison', () => {
   it('accepts a read the key holds, a dependent output, and ignored paths', () => {
     const audit = {
-      reads: ['sdk/sdk.toml', 'dist/modules/dev/gain.dkm', 'out/runs/x.bin', 'node_modules/.pnpm/a/b.js'],
+      reads: ['sdk/sdk.toml', 'dist/modules/dev/gain.dkm', 'out/runs/gate/x/trace.json', 'node_modules/.pnpm/a/b.js'],
       modules: ['tests/regression/runtime/fixtures.ts'],
     };
     expect(uncovered(audit, inputs)).toMatchObject({ reads: [], modules: [] });
@@ -87,6 +87,32 @@ describe('per-device proxies', () => {
     // a full key (no --device) hashes every cell
     const full = { files: [], depOutputs: [], runtime: ['node tools/nx/device-inputs.mjs'] };
     expect(uncovered({ reads: [rel(a), rel(b)], modules: [] }, full).reads).toEqual([]);
+  });
+
+  it('covers the ready files of the own device of a half, and no other file of out/', () => {
+    const withReady = CELLS.filter((cell) => cell.ready);
+    const [x, y] = withReady;
+    const read = (cell, file = READY_FILES[0]) => `${cell.ready}/${file}`;
+    expect(uncovered({ reads: [read(x), read(x, READY_FILES[3])], modules: [] }, half(x.dev)).reads).toEqual([]);
+    expect(uncovered({ reads: [read(y)], modules: [] }, half(x.dev)).reads).toEqual([read(y)]);
+    // a file of the ready dir that device-inputs.mjs does not hash is a gap
+    expect(uncovered({ reads: [read(x, 'other.bin')], modules: [] }, half(x.dev)).reads).toEqual([
+      read(x, 'other.bin'),
+    ]);
+    // the hashing is a runtime input of the half: without it the read is a gap
+    expect(uncovered({ reads: [read(x)], modules: [] }, { files: [], depOutputs: [] }).reads).toEqual([read(x)]);
+  });
+
+  it("covers the sample card by a cell that has one, and ignores only the run's own out/ output", () => {
+    const [card] = CELLS.filter((cell) => cell.samples);
+    const [bare] = CELLS.filter((cell) => !cell.samples);
+    const reads = [`${SAMPLES_DIR}/`, `${SAMPLES_DIR}/1-sine220.wav`];
+    expect(uncovered({ reads, modules: [] }, half(card.dev)).reads).toEqual([]);
+    expect(uncovered({ reads, modules: [] }, half(bare.dev)).reads).toEqual([...reads].sort());
+    const own = ['out/regression/sendfx/1-2/report.json', 'out/runs/imported-page-aB3dEf/index.mjs'];
+    expect(uncovered({ reads: own, modules: [] }, half(card.dev)).reads).toEqual([]);
+    const generated = ['out/native/x-audio/gen/PROVENANCE.txt', 'out/runs/old-run/log.txt'];
+    expect(uncovered({ reads: generated, modules: [] }, half(card.dev)).reads).toEqual([...generated].sort());
   });
 
   it('covers the guest key by the test key of the same device only', () => {

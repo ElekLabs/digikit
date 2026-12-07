@@ -23,7 +23,11 @@ export const firmwareDir = (env = process.env) =>
 export const CELLS = acceptanceCells(root);
 /** The stock image of a cell. */
 export const syxPath = (cell, env = process.env) => join(firmwareDir(env), cell.syx);
-const READY_FILES = ['digi-audio-m5.snap', 'digi-audio-dn2-image.bin', 'digi-audio-m5.snap.dsp', 'SOURCE.json'];
+/** The files of a ready dir the key hashes. */
+export const READY_FILES = ['digi-audio-m5.snap', 'digi-audio-dn2-image.bin', 'digi-audio-m5.snap.dsp', 'SOURCE.json'];
+
+/** The sample card of the cells that have one (repo-relative). */
+export const SAMPLES_DIR = 'out/runs/patchkit/samples';
 
 const filesUnder = (dir) =>
   walkFiles(dir)
@@ -109,7 +113,7 @@ export const deviceInputs = async (device = null) => {
       for (const f of READY_FILES) lines.push(`${label}/ready/${f} ${await sha256FileOrMissing(join(readyDir, f))}`);
     }
     if (c.samples) {
-      const dir = join(root, 'out/runs/patchkit/samples');
+      const dir = join(root, SAMPLES_DIR);
       for (const rel of filesUnder(dir)) {
         if (isFile(join(dir, rel))) lines.push(`${c.dev}/samples/${rel} ${await sha256FileOrMissing(join(dir, rel))}`);
       }
