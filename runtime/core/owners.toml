@@ -17,6 +17,7 @@ shared = [
   "dkheader",
   "dkrt::lib",
   "dkrt::state",
+"dkrt::module_entries", # the resident core's reads of the modules' entries through `DKRT_INDEX`
   "dkrt::api",
   "dkrt::package::core_api",
   "dkrt::package::entry",       # the `dk_*` SDK entry points that modules call
