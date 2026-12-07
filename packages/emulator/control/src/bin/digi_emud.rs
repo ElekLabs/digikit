@@ -53,7 +53,7 @@ fn main() {
     // The daemon keeps the user's folder choices for the session only (no app data folder).
     config.device_folders = startup
         .device_folders
-        .then(|| digi_control::DeviceFoldersConfig {
+        .then_some(digi_control::DeviceFoldersConfig {
             root: None,
             choices: None,
             sync: startup.card_sync,
