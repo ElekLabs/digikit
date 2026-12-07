@@ -36,6 +36,7 @@
     "modules/tool/digikit/usb-fast/tests/usb-fast-support.ts": 3,
     "modules/tool/digikit/usb-fast/tests/usb-fast.device.test.ts": 1,
     "packages/test-support/src/rig/ui.ts": 1,
+    "runtime/core/tests/boot/safe-mode-key.device.test.ts": 1,
     "runtime/core/tests/diag/debug-guard.device.test.ts": 10,
     "runtime/core/tests/diag/fault-trace.device.test.ts": 1,
     "runtime/core/tests/entry/entry.device.test.ts": 2,
