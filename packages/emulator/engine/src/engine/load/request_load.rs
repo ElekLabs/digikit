@@ -27,11 +27,7 @@ impl Engine {
 
     /// `restart`: load the running image again, forced, on the card it runs (a card built from the device's folder is built again
     /// from the folder as it is now: a folder chosen in the Card panel applies here).
-    pub fn restart(
-        &mut self,
-        host: &mut dyn LoadHost,
-        auto_no: bool,
-    ) -> EngineResult<LoadOutcome> {
+    pub fn restart(&mut self, host: &mut dyn LoadHost, auto_no: bool) -> EngineResult<LoadOutcome> {
         let Some(loaded) = self.loaded.as_ref() else {
             return Err(EngineError::no_firmware());
         };
@@ -193,7 +189,8 @@ impl Engine {
         // Running firmware to compare with.
         self.ensure_analysis()?;
         if let Some(buttons) = &initial_buttons {
-            let (base, stock_main) = self.initial_buttons_base(base_param.as_deref(), replace, &new);
+            let (base, stock_main) =
+                self.initial_buttons_base(base_param.as_deref(), replace, &new);
             let base = base.as_str();
             if base == new.sha256 || stock_main || !cfg!(feature = "sharc") {
                 return Err(EngineError::bad_params(

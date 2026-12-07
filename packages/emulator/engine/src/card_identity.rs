@@ -34,8 +34,7 @@ pub fn card_identity(card: &Path) -> Option<String> {
         }
     });
     // A checkpoint (`resume.rs`) names its saved running state here, so it never replaces the ready pair of the same card.
-    let resume =
-        resume_token(card).map_or_else(String::new, |t| format!(":resume-{t}"));
+    let resume = resume_token(card).map_or_else(String::new, |t| format!(":resume-{t}"));
     Some(format!(
         "{content}:{}:{overlay}{private}{resume}",
         meta.len()

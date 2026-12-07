@@ -138,11 +138,7 @@ impl FolderState {
 
     /// At the end of the session: mirror what the quiet period had not reached yet.
     pub(super) fn mirror_flush(&mut self, engine: &Engine) {
-        if self
-            .mirror()
-            .is_some_and(|m| m.pending() || m.behind())
-            && engine.has_runtime()
-        {
+        if self.mirror().is_some_and(|m| m.pending() || m.behind()) && engine.has_runtime() {
             if let Err(e) = self.mirror_pass(engine) {
                 eprintln!("card: the module store was not mirrored: {e}");
             }

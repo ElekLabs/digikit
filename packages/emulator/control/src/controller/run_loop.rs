@@ -126,9 +126,7 @@ impl Controller {
                         .and_then(|data| write_snapshot(&path, &data)),
                     None => Ok(None),
                 };
-                self.finish_job(
-                    saved.map(|cache| json!({"booted": true, "cache_saved": cache})),
-                );
+                self.finish_job(saved.map(|cache| json!({"booted": true, "cache_saved": cache})));
             }
             Advance::Faulted(error) => {
                 self.finish_job(Err(RpcError::new(code::GUEST_FAULT, error)));

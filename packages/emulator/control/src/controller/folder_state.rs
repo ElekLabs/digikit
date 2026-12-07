@@ -139,10 +139,7 @@ impl FolderState {
         if !self.device_cards() {
             return None;
         }
-        let dir = self
-            .folders()
-            .folder(device)
-            .filter(|d| d.is_dir())?;
+        let dir = self.folders().folder(device).filter(|d| d.is_dir())?;
         let files = cards::device_files(device, &dir)
             .ok()
             .filter(|f| !f.is_empty())?;

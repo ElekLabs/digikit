@@ -36,8 +36,8 @@ use crate::{
     cards,
     devicefolders::{DeviceFolders, DeviceFoldersConfig, device_ok},
     engine::{
-        self, Chunk, Engine, EngineError, EngineEvent, EnvPaths, JobDone,
-        PHASE_COLDFIRE, PHASE_DSP, ResetStep, RuntimeStatus, Ticket, UiStep, Until,
+        self, Chunk, Engine, EngineError, EngineEvent, EnvPaths, JobDone, PHASE_COLDFIRE,
+        PHASE_DSP, ResetStep, RuntimeStatus, Ticket, UiStep, Until,
     },
     events::Events,
     firmware,
@@ -65,9 +65,9 @@ mod firmware_load;
 mod folder_state;
 mod frames;
 mod handle;
-mod load_host;
 mod input;
 mod jobs;
+mod load_host;
 mod memory;
 mod midi_usb;
 mod mirror;
@@ -82,12 +82,13 @@ mod state;
 mod status;
 mod ui;
 
+use crate::engine::AudioSources;
 pub use crate::engine::Mode;
-use byte_params::*;
 pub use crate::engine::{card_identity, overlay_path};
 use crate::engine::{merge_overlay, runtime_from, set_aside_overlay};
-use card_load::CardJob;
 use busy::busy_error;
+use byte_params::*;
+use card_load::CardJob;
 pub use command::{Command, JsonReply, Reply, RpcReply};
 pub use config::{AudioResolver, CardSource, Config};
 use device_folders::*;
@@ -96,7 +97,6 @@ use event_out::EventOut;
 pub use firmware_load::MAX_SYX;
 use folder_state::*;
 pub use handle::{Handle, spawn};
-use crate::engine::AudioSources;
 use profiling::*;
 pub use scenario_run::{ScenarioSetup, load_scenario};
 use status::*;
@@ -149,7 +149,10 @@ impl Controller {
                 runtime_cache_dir: config.runtime_cache_dir,
                 run_dir: config.run_dir.clone(),
             },
-            Arc::new(HostStore::new(config.snapshot_dir.clone(), config.run_dir.clone())),
+            Arc::new(HostStore::new(
+                config.snapshot_dir.clone(),
+                config.run_dir.clone(),
+            )),
             Arc::new(ProfileArming(profiling.clone())),
             config.mode,
             config.dsp.unwrap_or(true),
@@ -157,7 +160,11 @@ impl Controller {
             config.playback,
             config.pcm_source,
             config.audio.clone().filter(|_| config.dsp != Some(false)),
-            AudioSources::new(config.audio.clone(), config.audio_alt, config.audio_resolver),
+            AudioSources::new(
+                config.audio.clone(),
+                config.audio_alt,
+                config.audio_resolver,
+            ),
             config.scenario.map(|setup| setup.scenario),
         );
         Self {

@@ -1,5 +1,8 @@
 use super::*;
-use crate::{cards::RESUME_KEY, overlay::{overlay_path, set_aside_overlay}};
+use crate::{
+    cards::RESUME_KEY,
+    overlay::{overlay_path, set_aside_overlay},
+};
 
 #[test]
 fn the_card_snapshot_key_follows_the_saved_overlay() {

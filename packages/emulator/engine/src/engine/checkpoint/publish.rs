@@ -33,7 +33,8 @@ impl Engine {
         } = state;
         let root = self.store.root();
         let sectors = overlay.len();
-        let io = |what: &Path, e: std::io::Error| EngineError::io(format!("{}: {e}", what.display()));
+        let io =
+            |what: &Path, e: std::io::Error| EngineError::io(format!("{}: {e}", what.display()));
 
         // stage the pair, DSP first (a snapshot without its sidecar is unusable; the snapshot marks the pair complete)
         let stem_name = image

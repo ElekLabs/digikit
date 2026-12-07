@@ -25,9 +25,9 @@ pub use card_identity::{card_identity, card_snapshot_key};
 pub use card_image::{card_for, runtime_from};
 pub use engine::*;
 pub use load_offers::LoadOffers;
-pub use overlay::{apply_saved_overlay, merge_overlay, overlay_path, set_aside_overlay};
 #[cfg(feature = "sharc")]
 pub use overlay::overlay_digest;
+pub use overlay::{apply_saved_overlay, merge_overlay, overlay_path, set_aside_overlay};
 pub use pair_dir::{discard_pair, pair_staging_name, publish_pair};
 #[cfg(feature = "sharc")]
 pub use pair_key::{patched_pair_key, sharc_core_identity};

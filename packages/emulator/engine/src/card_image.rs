@@ -10,9 +10,7 @@ use std::{
 use digi_coupled::CoupledRuntime as Runtime;
 use emmc_card::{Card, CardIdentity, RandomAccessRead};
 
-use crate::{
-    CardReadError, LoadOptions, overlay::apply_saved_overlay, saved_overlay_applied,
-};
+use crate::{CardReadError, LoadOptions, overlay::apply_saved_overlay, saved_overlay_applied};
 
 struct FileBacking {
     file: Mutex<File>,
@@ -69,9 +67,7 @@ fn card(path: PathBuf) -> Result<(Card, ReadError), String> {
 }
 
 /// Opens the card image at `image` as a fresh card (its saved overlay applied) with the handle of its read errors; `None` is no card.
-pub fn card_for(
-    image: Option<PathBuf>,
-) -> Result<(Option<Card>, Option<ReadError>), String> {
+pub fn card_for(image: Option<PathBuf>) -> Result<(Option<Card>, Option<ReadError>), String> {
     match image {
         Some(path) => card(path).map(|(card, error)| (Some(card), Some(error))),
         None => Ok((None, None)),

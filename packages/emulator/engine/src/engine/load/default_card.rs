@@ -28,12 +28,9 @@ impl Engine {
         if let Some(card) = running.as_ref().filter(|card| Some(*card) != own.as_ref()) {
             return Some(card.clone());
         }
-        if let Some(card) = self.card_from_device_folder(
-            host,
-            device,
-            stock.unwrap_or(bytes),
-            stock.is_some(),
-        ) {
+        if let Some(card) =
+            self.card_from_device_folder(host, device, stock.unwrap_or(bytes), stock.is_some())
+        {
             return Some(card);
         }
         if device != "dt2" {

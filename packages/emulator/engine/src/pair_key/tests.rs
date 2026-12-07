@@ -18,7 +18,17 @@ fn a_regenerated_core_misses_the_ready_pair() {
     let main = "ab".repeat(32);
     let key = |core: &str| {
         let extra = format!("core:{core}");
-        super::patched_pair_key(&main, &image, &cold, None, extra.as_bytes(), false, &[], FORMAT).unwrap()
+        super::patched_pair_key(
+            &main,
+            &image,
+            &cold,
+            None,
+            extra.as_bytes(),
+            false,
+            &[],
+            FORMAT,
+        )
+        .unwrap()
     };
     let id = |a, b, c, d| super::core_identity_text(a, b, c, d);
     let base = key(&id("dn2-1.12", "img", "src", 3));
@@ -46,8 +56,9 @@ fn the_ready_pair_key_follows_the_saved_overlay() {
     std::fs::write(&card, vec![0u8; 512]).unwrap();
     let _ = std::fs::remove_file(overlay_path(&card));
     let main = "ab".repeat(32);
-    let key =
-        || super::patched_pair_key(&main, &image, &cold, Some(&card), b"", false, &[], FORMAT).unwrap();
+    let key = || {
+        super::patched_pair_key(&main, &image, &cold, Some(&card), b"", false, &[], FORMAT).unwrap()
+    };
     let none = key();
     assert_eq!(none, key(), "stable");
     std::fs::write(overlay_path(&card), b"overlay one").unwrap();
@@ -108,7 +119,17 @@ fn the_ready_pair_key_follows_main_dsp_inputs_and_card() {
     assert_ne!(base, key(&main, Some(&card)), "a card");
     assert_ne!(
         base,
-        patched_pair_key(&main, &image, &idle, None, b"keep-ram:x", false, &[], FORMAT).unwrap(),
+        patched_pair_key(
+            &main,
+            &image,
+            &idle,
+            None,
+            b"keep-ram:x",
+            false,
+            &[],
+            FORMAT
+        )
+        .unwrap(),
         "another cold boot input"
     );
     std::fs::write(&idle, b"idle two").unwrap();
@@ -118,17 +139,46 @@ fn the_ready_pair_key_follows_main_dsp_inputs_and_card() {
     assert_ne!(base, key(&main, None), "another DSP image");
     let raw = dir.join("cold.state");
     std::fs::write(&raw, b"raw reset one").unwrap();
-    let changed =
-        patched_pair_key(&main, &image, &raw, None, b"dsp-raw-init-v1:", false, &[], FORMAT).unwrap();
+    let changed = patched_pair_key(
+        &main,
+        &image,
+        &raw,
+        None,
+        b"dsp-raw-init-v1:",
+        false,
+        &[],
+        FORMAT,
+    )
+    .unwrap();
     std::fs::write(&raw, b"raw reset two").unwrap();
     assert_ne!(
         changed,
-        patched_pair_key(&main, &image, &raw, None, b"dsp-raw-init-v1:", false, &[], FORMAT).unwrap(),
+        patched_pair_key(
+            &main,
+            &image,
+            &raw,
+            None,
+            b"dsp-raw-init-v1:",
+            false,
+            &[],
+            FORMAT
+        )
+        .unwrap(),
         "changed DSP follows raw reset bytes"
     );
     std::fs::remove_file(&idle).unwrap();
     assert!(
-        patched_pair_key(&main, &image, &raw, None, b"dsp-raw-init-v1:", false, &[], FORMAT).is_ok(),
+        patched_pair_key(
+            &main,
+            &image,
+            &raw,
+            None,
+            b"dsp-raw-init-v1:",
+            false,
+            &[],
+            FORMAT
+        )
+        .is_ok(),
         "changed DSP does not use initialized idle state"
     );
     std::fs::write(&idle, b"idle one").unwrap();

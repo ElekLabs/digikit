@@ -56,8 +56,7 @@ impl Engine {
         // initial-load cache for this MAIN. Keep it until installation succeeds.
         let resetting = self.reset_overlay.is_some() || self.reset_ram.is_some();
         let cache = if resetting { None } else { cache };
-        let (mut card_obj, error) =
-            crate::card_for(card.clone()).map_err(EngineError::rejected)?;
+        let (mut card_obj, error) = crate::card_for(card.clone()).map_err(EngineError::rejected)?;
         if let Some(sectors) = &self.reset_overlay {
             apply_overlay_sectors(card_obj.get_or_insert_with(Default::default), sectors)
                 .map_err(EngineError::rejected)?;

@@ -173,20 +173,16 @@ impl Engine {
             .base
             .clone()
             .unwrap_or_else(|| loaded.current.clone());
-        plusdrive_format::Dt2Seed::from_syx(&syx).map_err(|e| {
-            EngineError::rejected(format!("not a DT2 1.16 firmware: {e}"))
-        })?;
+        plusdrive_format::Dt2Seed::from_syx(&syx)
+            .map_err(|e| EngineError::rejected(format!("not a DT2 1.16 firmware: {e}")))?;
         let status = Arc::new(Mutex::new(
             json!({"state": "working", "phase": "scanning", "fraction": 0.0}),
         ));
         let cancel = Arc::new(AtomicBool::new(false));
         let (done_tx, done) = mpsc::channel();
         let (worker_status, worker_cancel) = (status.clone(), cancel.clone());
-        let (worker_syx, run_dir, options) = (
-            syx.clone(),
-            self.paths.run_dir.clone(),
-            self.load_options(),
-        );
+        let (worker_syx, run_dir, options) =
+            (syx.clone(), self.paths.run_dir.clone(), self.load_options());
         let worker_dir = dir.to_path_buf();
         thread::Builder::new()
             .name("digi-card".into())

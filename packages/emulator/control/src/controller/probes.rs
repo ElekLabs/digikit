@@ -31,7 +31,9 @@ impl Controller {
             }
             None => None,
         };
-        let count = self.engine.arm_pc_probe(from_file.as_ref().unwrap_or(p.0))?;
+        let count = self
+            .engine
+            .arm_pc_probe(from_file.as_ref().unwrap_or(p.0))?;
         Ok(json!({"probes": count}))
     }
 }

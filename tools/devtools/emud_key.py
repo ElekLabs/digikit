@@ -191,7 +191,9 @@ def _workspace_graph(root: Path, features: str) -> tuple[dict, dict, Path]:
     return graph, {p["id"]: p for p in meta["packages"]}, (root / MANIFEST).resolve()
 
 
-def _reach(graph: dict, packages: dict, start: str, skip: str | None = None) -> set[str]:
+def _reach(
+    graph: dict, packages: dict, start: str, skip: str | None = None
+) -> set[str]:
     seen, todo = set(), [start]
     while todo:
         node = todo.pop()
@@ -219,7 +221,11 @@ def patchkit_only_dirs(root: Path = ROOT, features: str = FEATURES) -> tuple[str
     patchkit: reachable from the daemon crate with patchkit, not without it."""
     graph, packages, manifest = _workspace_graph(root, features)
     start = next(i for i, p in packages.items() if Path(p["manifest_path"]) == manifest)
-    return _dirs(packages, _reach(graph, packages, start) - _reach(graph, packages, start, "patchkit"), root)
+    return _dirs(
+        packages,
+        _reach(graph, packages, start) - _reach(graph, packages, start, "patchkit"),
+        root,
+    )
 
 
 def non_engine_dirs(root: Path = ROOT, features: str = FEATURES) -> tuple[str, ...]:
@@ -374,7 +380,10 @@ def engine_audit(names: Sequence[str]) -> list[str]:
 def engine_depfile(target_dir: Path) -> Path:
     """The dependency file rustc wrote for the engine library in TARGET_DIR (the newest `deps/digi_engine-*.d`: the build's own)."""
     found = sorted(
-        (*target_dir.glob("release/deps/digi_engine-*.d"), *target_dir.glob("*/release/deps/digi_engine-*.d")),
+        (
+            *target_dir.glob("release/deps/digi_engine-*.d"),
+            *target_dir.glob("*/release/deps/digi_engine-*.d"),
+        ),
         key=lambda p: p.stat().st_mtime,
     )
     if not found:
@@ -382,7 +391,9 @@ def engine_depfile(target_dir: Path) -> Path:
     return found[-1]
 
 
-def engine_files(names: Sequence[str], root: Path = ROOT, features: str = FEATURES) -> list[str]:
+def engine_files(
+    names: Sequence[str], root: Path = ROOT, features: str = FEATURES
+) -> list[str]:
     """The guest files among the daemon's repository files NAMES: those below no crate that digi-engine does not reach."""
     drop = non_engine_dirs(root, features)
     return [n for n in names if not n.startswith(drop)]
@@ -393,7 +404,8 @@ def check_engine(target_dir: Path) -> None:
     text = engine_depfile(target_dir).read_text()
     if bad := engine_audit(repo_files_of_depfile(text, ROOT, target_dir)):
         raise ValueError(
-            "emud_key: the engine build reads control files (the guest must not depend on the plumbing): " + ", ".join(bad)
+            "emud_key: the engine build reads control files (the guest must not depend on the plumbing): "
+            + ", ".join(bad)
         )
 
 
@@ -407,7 +419,14 @@ def guest_key_of(
 ) -> str:
     """The guest key: the test key record over the engine's files NAMES."""
     return _daemon_record(
-        inputs, names, closure, root, patchkit_only, keep, lambda _name: False, {"kind": "guest"}
+        inputs,
+        names,
+        closure,
+        root,
+        patchkit_only,
+        keep,
+        lambda _name: False,
+        {"kind": "guest"},
     )
 
 

@@ -67,12 +67,9 @@ impl Engine {
         let record = patchkit::verify::patch_record(&current)
             .map_err(|e| rejected(e.to_string()))?
             .ok_or_else(|| rejected("the running image has no patch record (load a patched image or `runtime: true`)".into()))?;
-        let root = runtime_patch::find_root(
-            modules_dir
-                .as_deref()
-                .or(self.paths().repo_root.as_deref()),
-        )
-        .map_err(&rejected)?;
+        let root =
+            runtime_patch::find_root(modules_dir.as_deref().or(self.paths().repo_root.as_deref()))
+                .map_err(&rejected)?;
         let ids: Vec<String> = record
             .modules
             .iter()
@@ -167,7 +164,10 @@ impl Engine {
         let force = !differing.is_empty();
         let load_new = |this: &mut Self, host: &mut dyn LoadHost, reason: String| {
             let path = if force { "boot" } else { "dsp" };
-            let extra = with_build(json!({"path": path, "reason": reason, "apply_ms": apply_ms}), &build);
+            let extra = with_build(
+                json!({"path": path, "reason": reason, "apply_ms": apply_ms}),
+                &build,
+            );
             let request = LoadRequest {
                 force,
                 restart: true,
@@ -197,7 +197,13 @@ impl Engine {
                     "internal: restoring a ready state started a boot".into(),
                 ));
             }
-            Err(e) => return load_new(self, host, format!("no ready state to restore: {}", e.message)),
+            Err(e) => {
+                return load_new(
+                    self,
+                    host,
+                    format!("no ready state to restore: {}", e.message),
+                );
+            }
         };
         let restore_ms = restore_started.elapsed().as_secs_f64() * 1e3;
         let write_started = Instant::now();

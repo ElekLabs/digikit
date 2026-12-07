@@ -10,7 +10,6 @@ use super::*;
 
 mod coupled;
 mod default_card;
-mod request_load;
 mod host;
 mod hot;
 mod initial_buttons;
@@ -18,16 +17,17 @@ mod patched;
 mod patched_cold;
 mod plan;
 mod request;
+mod request_load;
 mod stock;
 
 pub(super) use coupled::CoupledLoad;
 
-pub use request_load::MAX_SYX;
 pub use host::LoadHost;
 pub use initial_buttons::{InitialButtons, parse_initial_buttons, validate_initial_buttons};
 pub use patched_cold::ColdFireLoad;
 pub use plan::LoadPlan;
 pub use request::{LoadOutcome, LoadRequest};
+pub use request_load::MAX_SYX;
 
 /// Where a load starts the guest from: whatever is cached (`Auto`), only the cache (`Snapshot`) or a boot (`Cold`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

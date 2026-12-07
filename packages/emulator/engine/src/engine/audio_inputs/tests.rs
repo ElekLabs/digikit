@@ -79,5 +79,10 @@ fn the_audio_resolver_replaces_the_launch_audio_and_its_absence_keeps_it() {
         Some("default".into())
     );
     let failing: AudioResolver = std::sync::Arc::new(|_| Err("no".into()));
-    assert!(sources("default", Some(failing)).resolve(&sha).into_options().is_none());
+    assert!(
+        sources("default", Some(failing))
+            .resolve(&sha)
+            .into_options()
+            .is_none()
+    );
 }

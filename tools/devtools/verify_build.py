@@ -87,10 +87,9 @@ def ensure_daemon(device: str, syx: Path, root: Path) -> Path:
     device_dir = root / device
     final = device_dir / key
     binary = final / "digi-emud"
-    if binary.is_file():
-        if store.mark_used(final):
-            print(f"{device} daemon: restored {key[:12]}", flush=True)
-            return binary
+    if binary.is_file() and store.mark_used(final):
+        print(f"{device} daemon: restored {key[:12]}", flush=True)
+        return binary
     built, target = build_one(device, syx)
     inputs = emud_key.inputs(device)
     after = emud_key.key_of(inputs)

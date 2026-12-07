@@ -4,9 +4,7 @@ use super::*;
 
 pub type InitialButtons = Vec<(u8, bool)>;
 
-pub fn parse_initial_buttons(
-    value: Option<&Value>,
-) -> Result<Option<InitialButtons>, EngineError> {
+pub fn parse_initial_buttons(value: Option<&Value>) -> Result<Option<InitialButtons>, EngineError> {
     let Some(value) = value else { return Ok(None) };
     let values = value
         .as_array()

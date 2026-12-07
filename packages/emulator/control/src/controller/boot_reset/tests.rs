@@ -1,7 +1,7 @@
 use super::*;
+use crate::engine::JobKind;
 use crate::engine::{FlashBoot, Loaded, Start};
 use crate::firmware::Analysis;
-use crate::engine::JobKind;
 
 #[test]
 fn cold_fire_publishes_a_guest_flash_receipt_only_after_a_successful_boot() {
