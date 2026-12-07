@@ -91,7 +91,7 @@ test('switching the watched word stops the old generation, waits for the new bas
   session.parameterObserver.mockImplementation(async () => ({
     supported: true,
     generation,
-    value: generation === 10 ? 0 : values.shift(),
+    value: (generation === 10 ? 0 : values.shift()) as number,
   }));
   let now = 0;
   session.clock = { now: async () => now, pause: async (ms: number) => void (now += ms) };

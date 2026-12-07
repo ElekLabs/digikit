@@ -169,7 +169,15 @@ export async function runEffectTargetTest(
                   const armed = await watchWord(paramKey);
                   sendGeneration = 0;
                   observed = await new ParamSetter(
-                    sessionParamPort(session, events, paramKey, `Sound word ${step.word}`, () => armed.generation, clock, check),
+                    sessionParamPort(
+                      session,
+                      events,
+                      paramKey,
+                      `Sound word ${step.word}`,
+                      () => armed.generation,
+                      clock,
+                      check,
+                    ),
                     {
                       encoder: step.encoder,
                       value: (raw) => raw >> step.shift,

@@ -11,7 +11,9 @@ vi.mock('@digi/dk-session', async (original) => ({
     async tryUntil() {}
   },
 }));
-vi.mock('../src/calibration/effects.ts', () => ({ sessionEffects: () => async () => ({ module: 'digikit/delay', route: 'send', row: 8 }) }));
+vi.mock('../src/calibration/effects.ts', () => ({
+  sessionEffects: () => async () => ({ module: 'digikit/delay', route: 'send', row: 8 }),
+}));
 const wetTake = vi.hoisted(() => ({ run: async () => ({}) as unknown }));
 vi.mock('../src/audition/capture.ts', () => ({ captureEffectTake: () => wetTake.run() }));
 
@@ -26,7 +28,14 @@ function target({ failStartOn }: { failStartOn?: number } = {}) {
     [SEND_WORD, 10],
     [PARAM_WORD, 2],
   ]);
-  const state = { generation: 0, next: 0, word: 0, starts: 0, stops: [] as number[], armedAtEnd: () => state.generation };
+  const state = {
+    generation: 0,
+    next: 0,
+    word: 0,
+    starts: 0,
+    stops: [] as number[],
+    armedAtEnd: () => state.generation,
+  };
   let time = 0;
   const session = {
     clock: {
@@ -35,7 +44,7 @@ function target({ failStartOn }: { failStartOn?: number } = {}) {
         time += ms;
       },
     },
-    info: async () => ({ port: 'dt2-1.17', log_sink: true, safe_mode: false, fw_id: 'fw', image_id: 'img' }),
+    info: async () => ({ port: 'rigdev-1.17', log_sink: true, safe_mode: false, fw_id: 'fw', image_id: 'img' }),
     rpc: async () => new Uint8Array(),
     remoteState: async () => ({ enabled: true }),
     modules: async () => [{ name: 'digikit/delay', effects: [{ running: 2, row: 8 }] }],
@@ -48,7 +57,11 @@ function target({ failStartOn }: { failStartOn?: number } = {}) {
       state.generation = ++state.next;
       return { supported: true, generation: state.generation };
     },
-    parameterObserver: async () => ({ supported: true, generation: state.generation, value: Math.round(words.get(state.word)!) << 8 }),
+    parameterObserver: async () => ({
+      supported: true,
+      generation: state.generation,
+      value: Math.round(words.get(state.word)!) << 8,
+    }),
     stopParameterObserver: async (generation: number) => {
       state.stops.push(generation);
       if (generation === state.generation) state.generation = 0;
@@ -63,7 +76,17 @@ function target({ failStartOn }: { failStartOn?: number } = {}) {
   return { session, state, words };
 }
 
-const take = { pcm: new ArrayBuffer(8), sampleRate: 48_000, source: { kind: 'emulator' }, port: 'target', module: 'digikit/delay', fw_id: 'fw', image_id: 'img', route: 'send', row: 8 } as unknown as EffectTake;
+const take = {
+  pcm: new ArrayBuffer(8),
+  sampleRate: 48_000,
+  source: { kind: 'emulator' },
+  port: 'target',
+  module: 'digikit/delay',
+  fw_id: 'fw',
+  image_id: 'img',
+  route: 'send',
+  row: 8,
+} as unknown as EffectTake;
 const scenario = (steps: string) =>
   parseTargetScenario(
     `version = 1\nname = "t"\nmodule = "digikit/delay"\n${steps}` +
@@ -85,7 +108,9 @@ function run(text: string, fake: ReturnType<typeof target>) {
     } as never,
     capture: {} as never,
     source: { kind: 'emulator' } as never,
-    devices: { devices: [{ id: 'dt2', fxSendWords: [SEND_WORD], acceptance: { firmware: '1.17' }, midi: {} }] } as never,
+    devices: {
+      devices: [{ id: 'rigdev', fxSendWords: [SEND_WORD], acceptance: { firmware: '1.17' }, midi: {} }],
+    } as never,
     checkTakes: async (checks) => checks.map(() => ({ pass: true, evidence: {}, error: null })),
     controls: () => ({ trigger: 1, sendEncoder: SEND_ENCODER }),
   });
