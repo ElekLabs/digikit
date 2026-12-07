@@ -170,7 +170,7 @@ fn hex_int(v: &Json) -> Result<Int, String> {
 }
 
 fn hex_bytes(text: &str) -> Result<Vec<u8>, String> {
-    if text.len() % 2 != 0 {
+    if !text.len().is_multiple_of(2) {
         return Err("hex string of odd length".into());
     }
     (0..text.len() / 2)
@@ -413,7 +413,7 @@ fn load_image(mem: &mut Mem, image: &LoadedMemory, stream: &[u8]) {
     let mut offset = 0usize;
     while offset + 16 <= stream.len() {
         let header = &stream[offset..offset + 16];
-        if !matches!(header[3], 0xad | 0xac | 0xab) || header.iter().fold(0, |x, b| x ^ b) != 0 {
+        if !matches!(header[3], 0xab..=0xad) || header.iter().fold(0, |x, b| x ^ b) != 0 {
             break;
         }
         let word = |i: usize| u32::from_le_bytes(header[i * 4..i * 4 + 4].try_into().unwrap());
@@ -1123,7 +1123,7 @@ mod tests {
     fn stock_reads_without_an_image_are_null_and_a_bad_stream_is_an_error() {
         let ops = format!(r#"{{"call": {{"pc": {BASE}, "stock_reads": [[{ALIAS}, 1]]}}}}"#);
         assert_eq!(call(&request(&ops))[0].stock, vec![None]);
-        let bad = format!(r#"{{"return_sw": 1, "code": [], "image": "00112233", "ops": []}}"#);
+        let bad = r#"{"return_sw": 1, "code": [], "image": "00112233", "ops": []}"#.to_string();
         assert!(run(parse_request(&bad).unwrap()).is_err());
     }
 
