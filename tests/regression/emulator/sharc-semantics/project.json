@@ -29,7 +29,10 @@
             "reason": "service pack the DSP probe modules require (dsp-facts.services.json); the fx service is not exercised"
           }
         ],
-        "sources": ["tests/fixtures/sharc/dsp-facts-values-dt2-1.17.json"]
+        "sources": [
+          "tests/fixtures/modules/dsp-facts/src/facts_seq.inc",
+          "tests/fixtures/sharc/dsp-facts-values-dt2-1.17.json"
+        ]
       }
     ]
   }

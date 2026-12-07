@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { artifactReaderProblems } from '../check-artifact-readers.mjs';
 import { declaredArtifacts } from '../device-test-keys.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from '../gate-read-audit.mjs';
+import { CELLS, syxPath } from '../device-inputs.mjs';
 import { compactReport, uncovered } from '../read-audit.mjs';
 
 const inputs = {
@@ -67,10 +68,59 @@ describe('compact read audit report', () => {
     const { lines, count } = compactReport(records, () => inputs);
     expect(count).toBe(2);
     expect(lines).toEqual([
-      "a/x.test.ts: unit-a: read devices/other/ — add to the record's sources/modules",
-      "a/x.test.ts: unit-a: module m/y.ts — add to the record's sources/modules",
+      'a/x.test.ts: unit-a: read devices/other/ (p:t): add it to sources/modules of the record in project.json of p',
+      'a/x.test.ts: unit-a: module m/y.ts (p:t): add it to sources/modules of the record in project.json of p',
       'read audit: 2 records, 2 uncovered reads, 1 without an Nx task',
+      'see docs/TESTING.md "Read audit"',
     ]);
+  });
+});
+
+describe('per-device proxies', () => {
+  const [a, b] = CELLS;
+  const rel = (cell) => syxPath(cell).slice(syxPath(cell).indexOf('firmware/'));
+  const half = (dev) => ({ files: [], depOutputs: [], runtime: [`node tools/nx/device-inputs.mjs --device ${dev}`] });
+
+  it('accepts only the firmware of the own device of a half', () => {
+    expect(uncovered({ reads: [rel(a)], modules: [] }, half(a.dev)).reads).toEqual([]);
+    expect(uncovered({ reads: [rel(b)], modules: [] }, half(a.dev)).reads).toEqual([rel(b)]);
+    // a full key (no --device) hashes every cell
+    const full = { files: [], depOutputs: [], runtime: ['node tools/nx/device-inputs.mjs'] };
+    expect(uncovered({ reads: [rel(a), rel(b)], modules: [] }, full).reads).toEqual([]);
+  });
+
+  it('covers the guest key by the test key of the same device only', () => {
+    const own = { files: [], depOutputs: [], patterns: [`dist/bytes/daemon-test-${a.dev}.key`] };
+    expect(uncovered({ reads: [`dist/bytes/daemon-guest-${a.dev}.key`], modules: [] }, own).reads).toEqual([]);
+    expect(uncovered({ reads: [`dist/bytes/daemon-guest-${b.dev}.key`], modules: [] }, own).reads).toEqual([
+      `dist/bytes/daemon-guest-${b.dev}.key`,
+    ]);
+  });
+
+  it('covers a port file by the device glob of the half', () => {
+    const own = { files: [], depOutputs: [], patterns: [`dist/ports/${a.dev}-*.dkport`] };
+    expect(uncovered({ reads: [`dist/ports/${a.dev}-x.dkport`], modules: [] }, own).reads).toEqual([]);
+    expect(uncovered({ reads: [`dist/ports/${b.dev}-x.dkport`], modules: [] }, own).reads).toEqual([
+      `dist/ports/${b.dev}-x.dkport`,
+    ]);
+  });
+
+  it('points a key gap at the key rules and a source gap at the project file', () => {
+    const { lines } = compactReport(
+      [
+        {
+          testFile: 't.ts',
+          device: a.dev,
+          project: 'p',
+          target: 't',
+          reads: ['dist/bytes/x.key', 'sdk/a.h'],
+          modules: [],
+        },
+      ],
+      () => ({ files: [], depOutputs: [], root: 'tests/regression/p' }),
+    );
+    expect(lines[0]).toContain('device-test-keys.mjs');
+    expect(lines[1]).toContain('tests/regression/p/project.json');
   });
 });
 
@@ -91,6 +141,7 @@ describe('the gate read audit step', () => {
     expect(readAuditComparison(rec, 'warn', has, () => ['nx.log'])).toBeUndefined();
     expect(readAuditComparison(rec, 'warn', has, () => ['a.json'])).toContain('--warn-only');
     expect(readAuditComparison(rec, 'fail', has, () => ['a.json'])).not.toContain('--warn-only');
+    expect(readAuditComparison(rec, 'warn', has, () => ['a.json'])).toContain('--out=/t/read-audit.txt');
   });
 });
 
