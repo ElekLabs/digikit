@@ -16,7 +16,7 @@ impl Controller {
                 return Err(RpcError::new(code::STALE_SESSION, "stale emulator epoch"));
             }
             if self.engine.resetting_or_running()
-                || self.patch_job.is_some()
+                || self.engine.patch_booting()
                 || self.card_job.is_some()
             {
                 return Err(self.busy("sending USB MIDI"));

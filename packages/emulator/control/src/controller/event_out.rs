@@ -27,6 +27,9 @@ impl EventOut {
 
 impl engine::EngineEvents for EventOut {
     fn emit(&self, at: engine::Stamp, event: EngineEvent) {
+        if matches!(event, EngineEvent::SessionStarted { .. }) {
+            self.set_session(self.session().max(1));
+        }
         let (kind, data) = event.wire();
         let mut event = json!({
             "kind": kind, "session": self.session(), "epoch": at.epoch,

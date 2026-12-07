@@ -11,8 +11,8 @@ impl Controller {
 
     /// The running job as `(name, seconds run)`: a boot, else a card load, else a stepping job.
     fn running_job(&self) -> Option<(&'static str, f64)> {
-        if let Some(j) = &self.patch_job {
-            Some(("boot", j.started.elapsed().as_secs_f64()))
+        if let Some(j) = self.engine.patch_status() {
+            Some(("boot", j.elapsed))
         } else if let Some(j) = &self.card_job {
             Some(("card load", j.started.elapsed().as_secs_f64()))
         } else {

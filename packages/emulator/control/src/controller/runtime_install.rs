@@ -10,28 +10,37 @@ impl Controller {
             .and_then(|error| error.lock().ok().and_then(|mut slot| slot.take()))
     }
 
-    pub(super) fn install(&mut self, mut runtime: Runtime, error: Option<ReadError>) {
-        self.engine.arm(&mut runtime);
-        self.profiling.set_sharc_base((0, 0, 0));
-        #[cfg(feature = "cf-profile")]
-        if self.profiling.cf_wanted() {
-            runtime.set_cf_profile(true);
-            self.profiling.cf_rearmed();
-        }
-        #[cfg(feature = "cf-profile")]
-        if self.profiling.peer_wanted() && runtime.set_peer_profile(true) {
-            self.profiling.peer_rearmed();
-        }
-        // A runtime without a DSP session answers false: it does not count and does not fail the install.
-        #[cfg(feature = "sharc-profile")]
-        if self.profiling.sharc_wanted() && runtime.set_sharc_profile(true) {
-            self.profiling.sharc_rearmed();
-        }
+    pub(super) fn install(&mut self, runtime: Runtime, error: Option<ReadError>) {
         self.engine.install(runtime);
+        self.settle_install(error);
+    }
+
+    /// A runtime was installed: the session's own state starts over.
+    fn settle_install(&mut self, error: Option<ReadError>) {
         self.overlay_set_aside = false;
         self.read_error = error;
         self.load_meter.reset();
         self.mirror_select();
         self.mirror_reset();
+    }
+
+    /// Settle what a load installed, once the engine call has returned (whether or not the load went on to succeed): the card's
+    /// +Drive folder, then the session's own state.
+    pub(super) fn settle_load(&mut self) {
+        let Some(installed) = self.engine.take_installed() else {
+            return;
+        };
+        let adopt = match installed.how {
+            engine::InstalledAs::Stock | engine::InstalledAs::StockOver => true,
+            engine::InstalledAs::PatchedPair => installed
+                .card
+                .as_deref()
+                .is_some_and(|image| cards::private_card(image).is_some()),
+            engine::InstalledAs::PatchedCold => false,
+        };
+        if adopt {
+            self.adopt_card_folder(installed.card.as_ref());
+        }
+        self.settle_install(installed.card_error);
     }
 }

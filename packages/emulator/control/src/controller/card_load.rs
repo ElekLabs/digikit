@@ -57,7 +57,7 @@ impl Controller {
         let auto_no = p.opt_bool("auto_no")?.unwrap_or(true);
         let sync = p.opt_bool("sync")?.unwrap_or(false);
         let export_out = p.opt_str("export_out")?.map(PathBuf::from);
-        if self.engine.job.is_some() || self.card_job.is_some() || self.patch_job.is_some() {
+        if self.engine.job.is_some() || self.card_job.is_some() || self.engine.patch_booting() {
             return Err(self.busy(""));
         }
         let loaded = self

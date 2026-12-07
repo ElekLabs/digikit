@@ -212,7 +212,7 @@ impl Controller {
 
     fn ui_step(&mut self, budget: u32) -> Result<Snapshot, String> {
         let (health, out) = (&mut self.health, &self.out);
-        let patch_booting = self.patch_job.is_some();
+        let patch_booting = self.engine.patch_booting();
         let step = self.engine.ui_step(budget, patch_booting, &mut |chunk| {
             Self::observe(health, out, chunk)
         })?;

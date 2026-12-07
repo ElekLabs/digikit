@@ -6,6 +6,9 @@ use serde_json::Value;
 
 use super::{CheckpointJob, EngineResult, FlashBoot};
 
+/// Most guest instructions a cold boot may take before it is called stuck.
+pub(crate) const BOOT_LIMIT: u64 = 3_000_000_000;
+
 pub(crate) enum Until {
     Elapsed(u64),
     Icount(u64),

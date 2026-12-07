@@ -40,6 +40,9 @@ impl EngineError {
     pub(crate) fn no_firmware() -> Self {
         Self::new(ErrorKind::NoFirmware, "No firmware selected")
     }
+    pub(crate) fn rejected(message: impl Into<String>) -> Self {
+        Self::new(ErrorKind::FirmwareRejected, message)
+    }
     pub(crate) fn io(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::Io, message)
     }

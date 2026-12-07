@@ -32,23 +32,20 @@ impl Controller {
     pub(super) fn rpc_status(&mut self) -> RpcResult {
         let loaded = self.engine.loaded_summary();
         // One job: a cold boot, else a card load, else a stepping job.
-        let job = if let Some(j) = &self.patch_job {
+        let job = if let Some(j) = self.engine.patch_status() {
             // The count restarts at 0 when a soft reset reboots the job, so a client counts any change as progress.
-            let (phase, progress) = match j.phase.load(Ordering::Relaxed) {
+            let (phase, progress) = match j.phase {
                 // The phase is only reported with a DSP start; a load without the DSP just boots.
                 PHASE_DSP if self.engine.dsp_enabled() => ("starting the DSP", Value::Null),
                 PHASE_DSP => ("booting", Value::Null),
-                PHASE_COLDFIRE => (
-                    "booting",
-                    json!(f64::from_bits(j.fraction.load(Ordering::Relaxed))),
-                ),
+                PHASE_COLDFIRE => ("booting", json!(j.fraction)),
                 _ => ("booting", Value::Null),
             };
             Some(json!({
                 "kind": "boot", "phase": phase,
-                "icount": j.progress.load(Ordering::Relaxed),
+                "icount": j.icount,
                 "progress": progress,
-                "wall_seconds": j.started.elapsed().as_secs_f64(),
+                "wall_seconds": j.elapsed,
             }))
         } else if let Some(j) = &self.card_job {
             let status = j.status.lock().map(|s| s.clone()).unwrap_or(Value::Null);

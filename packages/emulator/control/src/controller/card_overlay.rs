@@ -7,7 +7,7 @@ impl Controller {
     /// session then saves and exports nothing at quit; reload the firmware to boot on the card without the overlay.
     /// Returns `{overlay, set_aside}` (`set_aside` is null when the card has no overlay).
     pub(super) fn rpc_card_reset_overlay(&mut self) -> RpcResult {
-        if self.engine.job.is_some() || self.card_job.is_some() || self.patch_job.is_some() {
+        if self.engine.job.is_some() || self.card_job.is_some() || self.engine.patch_booting() {
             return Err(self.busy(""));
         }
         let image = self
@@ -42,7 +42,7 @@ impl Controller {
             && (self.engine.loaded.as_ref().and_then(|l| l.card.as_deref())
                 != Some(Path::new(expected))
                 || self.engine.reset_pending
-                || self.patch_job.is_some()
+                || self.engine.patch_booting()
                 || self.card_job.is_some()
                 || self.engine.job.is_some())
         {

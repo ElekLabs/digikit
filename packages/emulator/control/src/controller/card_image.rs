@@ -28,7 +28,7 @@ impl RandomAccessRead for FileBacking {
     }
 }
 
-pub(super) type ReadError = Arc<Mutex<Option<String>>>;
+pub(super) type ReadError = engine::CardReadError;
 
 pub(super) fn card(path: PathBuf) -> Result<(Card, ReadError), String> {
     let metadata = std::fs::metadata(&path).map_err(|e| format!("card image: {e}"))?;

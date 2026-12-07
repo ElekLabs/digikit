@@ -14,6 +14,12 @@ pub(crate) enum JobProgress {
 }
 
 impl Engine {
+    /// A ticket for work the plumbing will match to its request.
+    pub(super) fn mint_ticket(&mut self) -> Ticket {
+        self.next_ticket += 1;
+        Ticket(self.next_ticket)
+    }
+
     /// Start a job. The caller has checked that no job runs.
     pub(crate) fn start_job(
         &mut self,
@@ -22,8 +28,7 @@ impl Engine {
         partial: Value,
         label: &'static str,
     ) -> Ticket {
-        self.next_ticket += 1;
-        let ticket = Ticket(self.next_ticket);
+        let ticket = self.mint_ticket();
         self.job = Some(Job {
             kind,
             ticket,

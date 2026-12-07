@@ -36,7 +36,6 @@ impl Controller {
     /// as a library, in this process).
     ///
     /// After a swap the boot cache has no entry for the new image: a plain `firmware.load` of it, or a `restart`, boots cold once.
-    // split: phase 3
     pub(super) fn rpc_dev_reload(
         &mut self,
         p: &Params,
@@ -45,7 +44,7 @@ impl Controller {
         let started = Instant::now();
         let rejected =
             |m: String| RpcError::new(code::FIRMWARE_REJECTED, format!("dev.reload: {m}"));
-        if self.engine.job.is_some() || self.patch_job.is_some() {
+        if self.engine.job.is_some() || self.engine.patch_booting() {
             return Err(self.busy("dev.reload"));
         }
         let loaded = self
@@ -108,10 +107,7 @@ impl Controller {
             .ok_or_else(|| rejected("the stock image has no MAIN section".into()))?;
         let re = runtime_patch::reapply(&root, &stock, &ids, &["core/ui"]).map_err(&rejected)?;
         let (new_syx, plan) = (re.applied.syx, re.applied.plan);
-        let baseline = match &self.engine.reload {
-            Some(r) if r.running_sha == firmware::sha256_hex(&current) => r.baseline.clone(),
-            _ => current.clone(),
-        };
+        let baseline = self.engine.reload_baseline(&current);
         let diff_of = |from: &[u8]| {
             patchkit::live::diff(from, &new_syx, stock_main_len, &plan)
                 .map_err(|e| rejected(e.to_string()))
@@ -172,10 +168,7 @@ impl Controller {
                 "bytes": true, "force": force, "start": "auto", "restart": true, "card": card,
                 "report_extra": with_build(json!({"path": path, "reason": reason, "apply_ms": apply_ms}), &build),
             });
-            this.engine.reload = Some(ReloadState {
-                running_sha: firmware::sha256_hex(&new_syx),
-                baseline: new_syx.clone(),
-            });
+            this.engine.note_reload(&new_syx, new_syx.clone());
             this.firmware_load(&Params(&params), new_syx.clone(), reply)
         };
         if let Some(reason) = blocker {
@@ -199,20 +192,13 @@ impl Controller {
         for c in &diff.changes {
             let addr = u32::try_from(c.addr)
                 .map_err(|_| rejected(format!("{:#x} is not a 32-bit address", c.addr)))?;
-            self.with_runtime(|r| r.write_ram(addr, &c.bytes).map_err(RpcError::bad_params))?;
+            self.engine.write_ram(addr, &c.bytes)?;
             bytes += c.bytes.len();
         }
         let write_ms = write_started.elapsed().as_secs_f64() * 1e3;
         let analysis = Analysis::of(&new_syx).map_err(&rejected)?;
-        if let Some(l) = self.engine.loaded.as_mut() {
-            l.runtime_info = patch_runtime_info(&new_syx);
-            l.current = new_syx.clone();
-            l.current_analysis = Some(analysis);
-        }
-        self.engine.reload = Some(ReloadState {
-            running_sha: firmware::sha256_hex(&new_syx),
-            baseline,
-        });
+        self.engine.swapped(&new_syx, analysis);
+        self.engine.note_reload(&new_syx, baseline);
         Ok(Some(with_build(
             json!({
                 "path": "swap", "ranges": diff.changes.len(), "bytes": bytes, "owners": diff.owners(),

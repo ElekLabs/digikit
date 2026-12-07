@@ -16,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     thread,
@@ -40,9 +40,11 @@ use crate::{
     cards::{self, CardPaths},
     devicefolders::{DeviceFolders, DeviceFoldersConfig, device_ok},
     engine::{
-        self, AudioChoice, Chunk, CpuReset, Engine, EngineError, EngineEvent, EnvPaths, FlashBoot,
-        JobDone, JobKind, JobProgress, LoadOptions, Loaded, PairInputs, ReloadState, RuntimeStatus,
-        Ticket, UiStep, Until, installed_runtime_info, load_runtime_report, patch_runtime_info,
+        self, AudioChoice, Chunk, ColdFireLoad, Engine, EngineError, EngineEvent, EnvPaths,
+        JobDone, JobKind, JobProgress, LoadOptions, LoadPlan, Loaded, PHASE_COLDFIRE, PHASE_DSP,
+        PatchBooted, PatchInstall, PatchNext, ResetStep, RuntimeStatus, Start, Ticket, UiStep,
+        Until, apply_overlay_sectors, load_runtime_report, patch_runtime_info,
+        saved_overlay_applied,
     },
     events::Events,
     firmware::{self, Analysis},
@@ -103,7 +105,6 @@ mod ui;
 
 pub use crate::engine::Mode;
 use audio_inputs::*;
-use boot_reset::*;
 use byte_params::*;
 pub use card_identity::card_identity;
 use card_identity::*;
@@ -146,13 +147,17 @@ struct Controller {
     run_dir: PathBuf,
     snapshot_dir: Option<PathBuf>,
     on_quit: Option<Box<dyn Fn() + Send>>,
-    /// The profilers a client switched on, for the runtimes that follow.
-    profiling: Profiling,
+    /// The profilers a client switched on, for the runtimes that follow (the engine arms each runtime it installs from it).
+    #[cfg_attr(
+        not(any(feature = "cf-profile", feature = "sharc-profile")),
+        allow(dead_code)
+    )]
+    profiling: Arc<Mutex<Profiling>>,
     read_error: Option<ReadError>,
     /// A card being built and booted on a worker thread.
     card_job: Option<CardJob>,
-    /// A patched MAIN being cold booted with DSP audio on a worker thread.
-    patch_job: Option<PatchJob>,
+    /// The worker thread's outcome of a patched MAIN being cold booted with DSP audio (the engine holds the boot).
+    patch_done: Option<mpsc::Receiver<Result<PatchBooted, String>>>,
     /// Shared with `Handle::working`.
     working: Arc<AtomicBool>,
     /// The last card job's outcome, for `card.status`.
@@ -171,8 +176,6 @@ struct Controller {
     health: Health,
     /// Live CPU meters (`status.load`).
     load_meter: load::Meter,
-    /// The card writes of the run that asked for the reset, for the cold boot that follows (the card keeps its contents).
-    reset_overlay: Option<Vec<emmc_card::CardOverlaySector>>,
     /// `card.reset_overlay` set the saved overlay aside: this session's card writes are not saved or exported at quit. A new
     /// runtime (the reload that follows) clears it.
     overlay_set_aside: bool,
@@ -183,12 +186,15 @@ struct Controller {
 impl Controller {
     fn new(rx: mpsc::Receiver<Command>, config: Config) -> Self {
         let out = Arc::new(EventOut::new(config.events));
+        let profiling = Arc::new(Mutex::new(Profiling::new()));
         let engine = Engine::new(
             out.clone(),
             EnvPaths {
                 repo_root: config.repo_root.clone(),
                 runtime_cache_dir: config.runtime_cache_dir,
             },
+            card_image::card_for,
+            Arc::new(ProfileArming(profiling.clone())),
             config.mode,
             config.dsp.unwrap_or(true),
             config.pace_free,
@@ -208,10 +214,10 @@ impl Controller {
             run_dir: config.run_dir,
             snapshot_dir: config.snapshot_dir,
             on_quit: config.on_quit,
-            profiling: Profiling::new(),
+            profiling,
             read_error: None,
             card_job: None,
-            patch_job: None,
+            patch_done: None,
             working: Arc::new(AtomicBool::new(false)),
             card_last: json!({"state": "idle"}),
             card_folder: None,
@@ -230,7 +236,6 @@ impl Controller {
                     .unwrap_or(health::DEFAULT_STALL_MS),
             ),
             load_meter: load::Meter::default(),
-            reset_overlay: None,
             overlay_set_aside: false,
             dsp_flag: config.dsp,
         }

@@ -1,14 +1,14 @@
-//! Booting a patched main with DSP audio on a worker thread, and the build without a coupled DSP.
+//! Booting a patched main with DSP audio: the ready inputs and the store's pair it resolves, and the build without a coupled DSP.
 
 use super::*;
 
 impl Controller {
     /// A patched MAIN with DSP audio. The ColdFire boots from the patched
     /// bytes with its DSP initialized before ColdFire startup. The ready pair
-    /// is cached under `<snapshot root>/<MAIN>-<key>/`.
+    /// is cached under `<snapshot root>/<MAIN>-<key>/`. The plumbing resolves the ready inputs, the pair's name in the store and
+    /// the boot lock; the engine installs a cached pair or runs the cold boot on a worker thread.
     #[cfg(feature = "sharc")]
     #[allow(clippy::too_many_arguments)]
-    // split: phase 3
     pub(super) fn load_patched_coupled(
         &mut self,
         bytes: &[u8],
@@ -17,7 +17,7 @@ impl Controller {
         base_sha: &str,
         base_bytes: &Option<Vec<u8>>,
         report: &mut Value,
-        start: &str,
+        start: Start,
         initial_buttons: Option<&[(u8, bool)]>,
         reply: &RpcReply,
     ) -> Result<CoupledLoad, RpcError> {
@@ -53,17 +53,7 @@ impl Controller {
             .ok_or_else(|| rejected("the firmware has no MAIN section".into()))?;
         // A changed DSP starts from raw reset state with the diff applied once,
         // reaches idle, then attaches to the ColdFire. Unchanged DSP restores idle.
-        let mut boot_patch = None;
-        if let (Some(base), Some(new_dsp)) = (
-            base_bytes
-                .as_ref()
-                .and_then(|b| Analysis::of(b).ok())
-                .and_then(|a| a.dsp),
-            new.dsp.as_ref(),
-        ) && base != *new_dsp
-        {
-            boot_patch = Some(firmware::dsp_diff(&base, new_dsp).map_err(&rejected)?.patch);
-        }
+        let boot_patch = engine::dsp_boot_patch(base_bytes.as_deref(), new).map_err(&rejected)?;
         let cold_state = boot_patch.as_ref().map(|_| dir.join("cold.state"));
         let startup_state = cold_state.as_deref().unwrap_or(&cold_idle);
         if !startup_state.is_file() {
@@ -78,7 +68,6 @@ impl Controller {
                 startup_state.display()
             )));
         }
-        let reset_out = Arc::new(Mutex::new(None));
         let mut extra_key = Vec::new();
         // the pair holds the DSP engine's state, which only the core that wrote it can continue: a regenerated core misses
         extra_key.extend_from_slice(b"core:");
@@ -96,48 +85,24 @@ impl Controller {
         }
         // what a later load of the same firmware repeats (a fresh load has no guest reset behind it)
         let stable_extra = extra_key.clone();
-        let reset_overlay = self.reset_overlay.take();
-        if let Some(o) = &reset_overlay {
+        // what a boot after a soft reset starts from: the card writes and the RAM the model keeps across the reset (the guest's crash
+        // record), written before the first instruction, so the boot and its cached ready pair depend on them
+        let state = self.engine.take_cold_state(base_sha);
+        if let Some(o) = &state.overlay {
             extra_key.extend_from_slice(b"soft-reset:");
             extra_key.extend_from_slice(&overlay_digest(o));
         }
-        // the RAM the model keeps across a soft reset (the guest's crash record): written before the first instruction, so the boot and its
-        // cached ready pair depend on it
-        let reset_ram = self
-            .engine
-            .reset_ram
-            .take()
-            .filter(|r| r.iter().any(|b| *b != 0));
-        let keep_out = Arc::new(Mutex::new(None));
-        let keep_range = plusdrive_format::device_profile::Registry::load()
-            .ok()
-            .and_then(|reg| {
-                reg.identify(base_sha)
-                    .ok()
-                    .and_then(|(device, _)| device.keep_ram)
-            });
-        let keep_ram = match (keep_range, &reset_ram) {
-            (Some((base, size)), r) => {
-                if let Some(r) = r {
-                    use sha2::{Digest, Sha256};
-                    extra_key.extend_from_slice(b"keep-ram:");
-                    extra_key.extend_from_slice(&Sha256::digest(r));
-                }
-                Some(digi_coupled::cold::KeepRam {
-                    base,
-                    bytes: size,
-                    input: r.clone().unwrap_or_default(),
-                    out: keep_out.clone(),
-                })
-            }
-            _ => None,
-        };
+        if let (Some(_), Some(r)) = (state.keep_range, &state.ram) {
+            use sha2::{Digest, Sha256};
+            extra_key.extend_from_slice(b"keep-ram:");
+            extra_key.extend_from_slice(&Sha256::digest(r));
+        }
         // the card's checkpoint, if it names one that this load restores; a cold boot drops the token first (`checkpoint/resume.rs`)
         let core = sharc_core_identity(base_sha);
         let resume = checkpoint::plan_resume(
             &self.snapshot_root(),
             card.as_deref(),
-            start,
+            start.as_str(),
             report.get("cache_note").is_some(),
             (main_sha, &core),
             || {
@@ -174,7 +139,7 @@ impl Controller {
             audio,
             report: report.clone(),
             dsp_in_boot: boot_patch.is_some(),
-            pair: Some(PairInputs {
+            pair: Some(engine::PairInputs {
                 main_sha: main_sha.to_string(),
                 image: image.clone(),
                 cold_state: startup_state.to_path_buf(),
@@ -191,12 +156,15 @@ impl Controller {
             install.report["cache_hit"] = true.into();
             install.report["snapshot_ok"] = true.into();
             install.report["cache_dir"] = pair.display().to_string().into();
-            match self.install_patched_audio(install) {
+            let synced = self.card_synced(card.as_deref());
+            let installed = self.engine.install_patched_audio(install, synced);
+            self.settle_load();
+            match installed {
                 Ok(done) => {
                     *report = done;
                     return Ok(CoupledLoad::Done);
                 }
-                Err(e) if start != "snapshot" => {
+                Err(e) if start != Start::Snapshot => {
                     // A bad cache: drop it and boot cold.
                     report["cache_note"] = format!("cached pair unusable: {}", e.message).into();
                     discard_pair(&pair);
@@ -207,15 +175,15 @@ impl Controller {
                         base_sha,
                         base_bytes,
                         report,
-                        "cold",
+                        Start::Cold,
                         initial_buttons,
                         reply,
                     );
                 }
-                Err(e) => return Err(e),
+                Err(e) => return Err(e.into()),
             }
         }
-        if start == "snapshot" {
+        if start == Start::Snapshot {
             return Err(rejected(format!(
                 "no cached pair for this MAIN ({}); start snapshot never boots cold",
                 pair.display()
@@ -224,44 +192,29 @@ impl Controller {
         // A cold start publishes through staging; an existing pair stays (first writer wins).
         install.report["start_used"] = "cold".into();
         install.report["cache_dir"] = pair.display().to_string().into();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let progress = Arc::new(AtomicU64::new(0));
-        let worker_progress = progress.clone();
-        let fraction = Arc::new(AtomicU64::new(0f64.to_bits()));
-        let worker_fraction = fraction.clone();
-        let phase = Arc::new(AtomicU8::new(PHASE_STARTING));
-        let worker_phase = phase.clone();
-        let (done_tx, done) = mpsc::channel();
-        let (worker_cancel, worker_bytes, worker_card, worker_base) = (
-            cancel.clone(),
-            bytes.to_vec(),
-            card.clone(),
-            base_sha.to_string(),
-        );
         // The cold boot writes into a staging dir; one rename publishes the pair (see `publish_pair`).
         let pair_stem = pair
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let pair_tmp = self.snapshot_root().join(pair_staging_name(&pair_stem));
-        let (worker_pair, worker_tmp) = (pair.clone(), pair_tmp);
-        // A boot that applies this card's overlay or kept RAM, or is asked cold, is not another process's boot to wait for: it
-        // claims no lock and never restores a pair. (A patched DSP's `cold_state` is only an input of the key, not a force.)
-        let forced_fresh = start == "cold"
-            || reset_overlay.is_some()
-            || keep_ram.as_ref().is_some_and(|k| !k.input.is_empty());
+        let staging = self.snapshot_root().join(pair_staging_name(&pair_stem));
         let synced = self.card_synced(card.as_deref());
-        let mut inputs = digi_coupled::cold::ColdInputs {
-            initial_buttons: initial_buttons.unwrap_or_default().to_vec(),
-            deliver_exceptions: self.engine.deliver_exceptions,
+        let (ticket, boot) = self.engine.start_patch_boot(engine::CoupledBoot {
+            install,
             image,
             cold_idle,
             cold_state,
-            dsp_patch: boot_patch,
-            relax_fs_check: reset_overlay.is_some() || relax_fs,
-            reset_out: Some(reset_out.clone()),
-            keep_ram,
-        };
-        thread::Builder::new()
+            boot_patch,
+            state,
+            relax_env: relax_fs,
+            synced,
+            start,
+            staging,
+        });
+        let (done_tx, done) = mpsc::channel();
+        let (worker_cancel, worker_tmp, worker_pair) =
+            (boot.cancel_flag(), boot.staging().to_path_buf(), pair);
+        let forced_fresh = boot.forced_fresh();
+        let spawned = thread::Builder::new()
             .name("digi-patched-boot".into())
             .spawn(move || {
                 // One process boots an entry at a time: another waits for it and restores it (`snapshot_store/boot_lock.rs`).
@@ -300,76 +253,34 @@ impl Controller {
                     }));
                     return;
                 }
-                let result = card_for(worker_card).and_then(|(mut card_obj, _)| {
-                    // A card with saved writes was used before: the firmware skips its filesystem check (see `saved_overlay_applied`).
-                    inputs.relax_fs_check |= saved_overlay_applied(card_obj.as_ref(), synced);
-                    if let Some(sectors) = &reset_overlay {
-                        // A guest with no card file still writes to the default blank card: lay its writes over a new one,
-                        // or a soft reset loses them (an upload then a RESTART booted on an empty store).
-                        let card = card_obj.get_or_insert_with(Card::default);
-                        apply_overlay_sectors(card, sectors)?;
+                let result = match boot.run() {
+                    // The boot's own result is reported even when another boot published the same pair first.
+                    Ok(booted) => publish_pair(&worker_tmp, &worker_pair)
+                        .map(|_| {
+                            if let Some(root) = worker_pair.parent() {
+                                SnapshotStore::from_env(root).evict_except(&worker_pair);
+                            }
+                            booted
+                        })
+                        .map_err(|e| format!("publish {}: {e}", worker_pair.display())),
+                    Err(e) => {
+                        let _ = std::fs::remove_dir_all(&worker_tmp);
+                        Err(e)
                     }
-                    let booted = digi_coupled::cold::boot_patched_to_ready(
-                        &worker_bytes,
-                        card_obj,
-                        &worker_base,
-                        &inputs,
-                        &worker_tmp,
-                        &worker_cancel,
-                        |p| {
-                            worker_progress.store(p.icount, Ordering::Relaxed);
-                            worker_fraction.store(p.fraction.to_bits(), Ordering::Relaxed);
-                            let phase = match p.phase {
-                                digi_coupled::cold::ColdPhase::Dsp => PHASE_DSP,
-                                digi_coupled::cold::ColdPhase::ColdFire => PHASE_COLDFIRE,
-                            };
-                            worker_phase.store(phase, Ordering::Relaxed);
-                        },
-                    );
-                    match booted {
-                        // The boot's own result is reported even when another boot published the same pair first.
-                        Ok(report) => publish_pair(&worker_tmp, &worker_pair)
-                            .map(|_| {
-                                if let Some(root) = worker_pair.parent() {
-                                    SnapshotStore::from_env(root).evict_except(&worker_pair);
-                                }
-                                report
-                            })
-                            .map_err(|e| format!("publish {}: {e}", worker_pair.display())),
-                        Err(e) => {
-                            let _ = std::fs::remove_dir_all(&worker_tmp);
-                            Err(e)
-                        }
-                    }
-                });
-                let _ = done_tx.send(result.map(|r| PatchBooted {
-                    icount: r.icount,
-                    frames: r.frames,
-                    wall_seconds: r.wall_seconds,
-                    dsp_start_seconds: r.dsp_start_seconds,
-                    waited_seconds: None,
-                }));
-            })
-            .map_err(|e| RpcError::io(format!("boot thread: {e}")))?;
-        self.patch_job = Some(PatchJob {
-            done,
-            cancel,
-            reply: reply.clone(),
-            started: Instant::now(),
-            progress,
-            fraction,
-            phase,
-            install,
-            flash_boot: None,
-            reset_out,
-            keep_out,
-        });
+                };
+                let _ = done_tx.send(result);
+            });
+        if let Err(e) = spawned {
+            self.engine.drop_patch();
+            return Err(RpcError::io(format!("boot thread: {e}")));
+        }
+        self.patch_done = Some(done);
+        self.replies.insert(ticket, reply.clone());
         Ok(CoupledLoad::Started)
     }
 
     #[cfg(not(feature = "sharc"))]
     #[allow(clippy::too_many_arguments)]
-    // split: phase 3
     pub(super) fn load_patched_coupled(
         &mut self,
         _bytes: &[u8],
@@ -378,7 +289,7 @@ impl Controller {
         _base_sha: &str,
         _base_bytes: &Option<Vec<u8>>,
         _report: &mut Value,
-        _start: &str,
+        _start: Start,
         _initial_buttons: Option<&[(u8, bool)]>,
         _reply: &RpcReply,
     ) -> Result<CoupledLoad, RpcError> {

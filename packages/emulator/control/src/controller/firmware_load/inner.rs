@@ -10,7 +10,7 @@ impl Controller {
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
         let rejected = |m: String| RpcError::new(code::FIRMWARE_REJECTED, m);
-        if self.engine.job.is_some() || self.patch_job.is_some() {
+        if self.engine.job.is_some() || self.engine.patch_booting() {
             return Err(self.busy("loading firmware"));
         }
         if bytes.len() > MAX_SYX {
@@ -21,13 +21,12 @@ impl Controller {
         self.mirror_flush();
         self.folder_state.clear_next_auto();
         let started = Instant::now();
-        let start = p.opt_str("start")?.unwrap_or("auto");
-        if !matches!(start, "auto" | "snapshot" | "cold") {
-            return Err(RpcError::bad_params("start is auto, snapshot or cold"));
-        }
+        let start = Start::parse(p.opt_str("start")?.unwrap_or("auto"))
+            .ok_or_else(|| RpcError::bad_params("start is auto, snapshot or cold"))?;
         let initial_buttons = parse_initial_buttons(p.get("initial_buttons"))?;
         let force = p.opt_bool("force")?.unwrap_or(false);
-        self.engine.want_auto_no = p.opt_bool("auto_no")?.unwrap_or(false);
+        self.engine
+            .want_auto_no(p.opt_bool("auto_no")?.unwrap_or(false));
         let mut base_param = p.opt_str("base_sha256")?.map(str::to_ascii_lowercase);
         // `runtime`: patch the stock image with the device's patch set here (cached); a patched input is left as it is.
         let runtime_requested = p.opt_bool("runtime")?.unwrap_or(false);
@@ -46,15 +45,15 @@ impl Controller {
         if let Some(dsp) = p.opt_bool("dsp")? {
             if !offers.dsp_choice {
                 dsp_note = Some(json!({
-                    "requested": dsp, "in_force": self.engine.dsp, "applied": false,
+                    "requested": dsp, "in_force": self.engine.dsp_enabled(), "applied": false,
                     "reason": "device has no DSP choice",
                 }));
-            } else if dsp != self.engine.dsp && !replace {
+            } else if dsp != self.engine.dsp_enabled() && !replace {
                 return Err(RpcError::bad_params(
                     "dsp changes with replace: true (a load that starts the firmware over)",
                 ));
             } else {
-                self.engine.dsp = dsp;
+                self.engine.set_dsp(dsp);
             }
         }
         let mut stock_base: Option<Vec<u8>> = None;
@@ -129,7 +128,7 @@ impl Controller {
             )));
         }
         let mut report = json!({
-            "syx_sha256": new.sha256, "start_requested": start,
+            "syx_sha256": new.sha256, "start_requested": start.as_str(),
             "main_changed": false, "sections_changed": [],
             "dsp": null, "audio": false, "cache_hit": false, "snapshot_ok": false,
         });
@@ -148,11 +147,7 @@ impl Controller {
             }
         }
         let kept = if restart {
-            self.engine
-                .loaded
-                .as_ref()
-                .filter(|l| l.current == bytes)
-                .and_then(|l| l.runtime_info.clone())
+            self.engine.kept_runtime_info(&bytes)
         } else {
             None
         };
@@ -161,26 +156,12 @@ impl Controller {
         }
 
         // Running firmware to compare with.
-        if self.engine.loaded.is_some() {
-            let loaded = self.engine.loaded.as_mut().expect("loaded");
-            loaded.ensure_analysis().map_err(&rejected)?;
-        }
+        self.engine.ensure_analysis()?;
         if let Some(buttons) = &initial_buttons {
-            let base = base_param
-                .as_deref()
-                .or_else(|| {
-                    (!replace)
-                        .then(|| self.engine.loaded.as_ref().map(|l| l.base_sha.as_str()))
-                        .flatten()
-                })
-                .unwrap_or(&new.sha256);
-            let stock_main = !replace
-                && self
-                    .engine
-                    .loaded
-                    .as_ref()
-                    .and_then(|l| l.base_analysis.as_ref())
-                    .is_some_and(|a| a.main_sha256() == new.main_sha256());
+            let (base, stock_main) =
+                self.engine
+                    .initial_buttons_base(base_param.as_deref(), replace, &new);
+            let base = base.as_str();
             if base == new.sha256 || stock_main || !cfg!(feature = "sharc") {
                 return Err(RpcError::bad_params(
                     "initial_buttons requires a patched coupled cold boot",
@@ -214,81 +195,66 @@ impl Controller {
             } else {
                 None
             };
-            self.engine.set_audio(audio);
             self.card_last = json!({"state": "idle"});
             self.read_error = None;
-            self.engine.runtime = None;
-            self.engine.loaded = None;
+            self.engine.forget_firmware(audio);
         }
-        let have_runtime = self.engine.runtime.is_some() && self.engine.loaded.is_some();
-        if let (Some(base), Some(loaded)) = (&base_param, &self.engine.loaded)
-            && have_runtime
-            && *base != loaded.base_sha
-        {
-            return Err(rejected(format!(
-                "base_sha256 {base} is not the running firmware's base {}",
-                loaded.base_sha
-            )));
-        }
+        let plan = self.engine.plan_load(
+            &new,
+            base_param.as_deref(),
+            force,
+            initial_buttons.is_some(),
+            &mut report,
+        )?;
 
-        let job_started = if !have_runtime {
-            // First load: stock when the file is a known one (or base_sha256
-            // names itself), otherwise a patched build of `base_sha256`.
-            let base_sha = base_param.clone().unwrap_or_else(|| new.sha256.clone());
-            if base_sha != new.sha256 && stock_base.is_none() {
-                let audio = self
-                    .audio_for_base(&base_sha)
-                    .or_else(|| self.engine.audio().cloned());
-                stock_base =
-                    first_coupled_stock_base(audio.as_ref(), &base_sha).map_err(&rejected)?;
-            }
-            let card = card_param
-                .clone()
-                .or_else(|| self.default_card(&bytes, stock_base.as_deref()));
-            // A generic stock ready snapshot contains its own card overlay
-            // and card-dependent RAM. A private card needs a ready state
-            // built for its own image and checkpoint, even on stock MAIN.
-            let private = card
-                .as_deref()
-                .is_some_and(|image| cards::private_card(image).is_some());
-            if base_sha == new.sha256 && !private {
-                self.load_stock(bytes, card, new, &mut report, start)?
-            } else {
-                self.load_patched(
-                    bytes,
-                    card,
-                    new,
-                    base_sha,
-                    stock_base,
-                    &mut report,
-                    start,
-                    initial_buttons.as_deref(),
-                    reply,
-                )?
-            }
-        } else {
-            let loaded = self.engine.loaded.as_ref().expect("loaded");
-            let running = loaded.current_analysis.clone().expect("analysis");
-            let base_analysis = loaded.base_analysis.clone();
-            let base_bytes = loaded.base.clone();
-            let base_sha = loaded.base_sha.clone();
-            let changed = running.changed_sections(&new);
-            report["sections_changed"] = json!(changed);
-            let main_changed = changed.contains(&new.roles.main);
-            report["main_changed"] = main_changed.into();
-            if !main_changed && !force {
-                if initial_buttons.is_some() {
-                    return Err(RpcError::bad_params(
-                        "initial_buttons cannot be applied to a hot load",
-                    ));
+        let job_started = match plan {
+            LoadPlan::First { base_sha } => {
+                // First load: stock when the file is a known one (or base_sha256
+                // names itself), otherwise a patched build of `base_sha256`.
+                if base_sha != new.sha256 && stock_base.is_none() {
+                    let audio = self
+                        .audio_for_base(&base_sha)
+                        .or_else(|| self.engine.audio().cloned());
+                    stock_base =
+                        first_coupled_stock_base(audio.as_ref(), &base_sha).map_err(&rejected)?;
                 }
-                self.load_hot(bytes, new, running, &mut report)?
-            } else {
+                let card = card_param
+                    .clone()
+                    .or_else(|| self.default_card(&bytes, stock_base.as_deref()));
+                // A generic stock ready snapshot contains its own card overlay
+                // and card-dependent RAM. A private card needs a ready state
+                // built for its own image and checkpoint, even on stock MAIN.
+                let private = card
+                    .as_deref()
+                    .is_some_and(|image| cards::private_card(image).is_some());
+                if base_sha == new.sha256 && !private {
+                    self.load_stock(bytes, card, new, &mut report, start)?
+                } else {
+                    self.load_patched(
+                        bytes,
+                        card,
+                        new,
+                        base_sha,
+                        stock_base,
+                        &mut report,
+                        start,
+                        initial_buttons.as_deref(),
+                        reply,
+                    )?
+                }
+            }
+            LoadPlan::Hot { running } => {
+                self.engine.load_hot(bytes, new, running, &mut report)?;
+                false
+            }
+            LoadPlan::Again {
+                base: base_bytes,
+                base_sha,
+                base_analysis,
+                stock_main,
+            } => {
                 // not for a hot load: it keeps the running card
                 let card = card_param.or_else(|| self.default_card(&bytes, base_bytes.as_deref()));
-                let stock_main = base_analysis
-                    .as_ref()
-                    .is_some_and(|b| b.main_sha256() == new.main_sha256());
                 match base_bytes {
                     Some(base_bytes) if stock_main => self.load_stock_over(
                         base_bytes,
@@ -317,24 +283,13 @@ impl Controller {
         if let Some(patch) = patch
             && !job_started
         {
-            let ops = patch.ops.len();
-            let injected = self
-                .engine
-                .runtime
-                .as_mut()
-                .ok_or_else(RpcError::no_firmware)?
-                .inject_dsp_patch(patch)
-                .map_err(|e| RpcError::new(code::AUDIO_UNAVAILABLE, e))?;
-            report["dsp_patch_file"] = json!({"ops": ops, "injected": injected});
-            if report["start_used"] == "none" {
-                report["start_used"] = "hot-dsp".into();
-            }
+            self.engine.inject_patch_file(patch, &mut report)?;
         }
         if job_started {
             // The cold boot answers when it is ready.
             return Ok(None);
         }
-        self.engine.want_auto_no = false;
+        self.engine.want_auto_no(false);
         report["seconds"] = started.elapsed().as_secs_f64().into();
         self.emit(EngineEvent::FirmwareHotLoaded {
             start_used: report["start_used"].clone(),

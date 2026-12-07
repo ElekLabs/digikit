@@ -5,7 +5,6 @@ use super::*;
 pub const MAX_SYX: usize = 32 * 1024 * 1024;
 
 impl Controller {
-    // split: phase 3
     pub(super) fn rpc_restart(
         &mut self,
         p: &Params,
@@ -26,7 +25,6 @@ impl Controller {
         self.firmware_load(&Params(&params), current, reply)
     }
 
-    // split: phase 3
     pub(super) fn rpc_firmware_load(
         &mut self,
         p: &Params,
@@ -49,19 +47,18 @@ impl Controller {
     /// (see the design's "Firmware injection"), do it, and report.
     /// Loads firmware. The load reads the DSP choice from `self.engine.dsp`, so a `dsp` parameter is applied first and put back when the
     /// load fails: a rejected image must not change the choice of the running firmware.
-    // split: phase 3
     pub(super) fn firmware_load(
         &mut self,
         p: &Params,
         bytes: Vec<u8>,
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
-        let before = self.engine.dsp;
+        let before = self.engine.dsp_enabled();
         let result = self.firmware_load_inner(p, bytes, reply);
         if result.is_err() {
-            self.engine.dsp = before;
+            self.engine.set_dsp(before);
         } else {
-            self.engine.flash_boot = None;
+            self.engine.drop_flash_boot();
         }
         result
     }

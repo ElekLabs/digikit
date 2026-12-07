@@ -40,7 +40,7 @@ impl Controller {
         p: &Params,
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
-        if self.engine.job.is_some() || self.patch_job.is_some() || self.card_job.is_some() {
+        if self.engine.job.is_some() || self.engine.patch_booting() || self.card_job.is_some() {
             return Err(self.busy("a checkpoint"));
         }
         if p.opt_bool("immediate")?.unwrap_or(false) {
@@ -173,7 +173,7 @@ impl Controller {
     /// when the machine is not at a point `save_state` accepts. `export_dir` also writes the two files there.
     #[cfg(feature = "sharc")]
     fn checkpoint_immediate(&mut self, p: &Params) -> RpcResult {
-        if self.engine.job.is_some() || self.patch_job.is_some() || self.card_job.is_some() {
+        if self.engine.job.is_some() || self.engine.patch_booting() || self.card_job.is_some() {
             return Err(self.busy(""));
         }
         let export = p.opt_str("export_dir")?.map(PathBuf::from);

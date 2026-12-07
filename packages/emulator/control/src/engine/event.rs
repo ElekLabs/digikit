@@ -44,6 +44,10 @@ pub(crate) enum EngineEvent {
     SessionChanged {
         reason: &'static str,
     },
+    /// A load started the session: the plumbing raises its session counter to at least 1, then reports `session.changed`.
+    SessionStarted {
+        reason: &'static str,
+    },
     /// A stepping boot job ended.
     FirmwareLoaded {
         ok: bool,
@@ -127,7 +131,9 @@ impl EngineEvent {
             Self::CardStarted => ("card.started", json!({})),
             Self::CardReady { report } => ("card.ready", report),
             Self::CardError { message } => ("card.error", json!({"message": message})),
-            Self::SessionChanged { reason } => ("session.changed", json!({"reason": reason})),
+            Self::SessionChanged { reason } | Self::SessionStarted { reason } => {
+                ("session.changed", json!({"reason": reason}))
+            }
             Self::FirmwareLoaded { ok, seconds } => {
                 ("firmware.loaded", json!({"ok": ok, "seconds": seconds}))
             }

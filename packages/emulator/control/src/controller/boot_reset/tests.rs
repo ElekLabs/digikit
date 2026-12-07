@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::FlashBoot;
 
 #[test]
 fn cold_fire_publishes_a_guest_flash_receipt_only_after_a_successful_boot() {
@@ -20,7 +21,7 @@ fn cold_fire_publishes_a_guest_flash_receipt_only_after_a_successful_boot() {
             .start_job(
                 JobKind::Boot {
                     cache: None,
-                    limit: BOOT_LIMIT,
+                    limit: engine::BOOT_LIMIT,
                 },
                 &reply,
                 None,
@@ -60,7 +61,7 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
         .start_job(
             JobKind::Boot {
                 cache: None,
-                limit: BOOT_LIMIT,
+                limit: engine::BOOT_LIMIT,
             },
             &reply,
             None,
@@ -122,7 +123,7 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
             .join(format!("{}.snap", new.main_sha256().unwrap()));
         std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
         std::fs::write(&cache, b"initial cache must remain untouched").unwrap();
-        controller.reset_overlay = Some(overlay.clone());
+        controller.engine.reset_overlay = Some(overlay.clone());
         controller.engine.reset_ram = Some(ram.clone());
         let (reply, result) = mpsc::channel();
         let mut report = json!({});
@@ -136,14 +137,14 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
                     base_sha.clone(),
                     Some(bytes.clone()),
                     &mut report,
-                    "cold",
+                    Start::Cold,
                     None,
                     &reply
                 )
                 .is_err()
         );
         assert_eq!(
-            controller.reset_overlay.as_ref(),
+            controller.engine.reset_overlay.as_ref(),
             Some(&overlay),
             "failed construction keeps captured card state"
         );
@@ -162,7 +163,7 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
                     base_sha.clone(),
                     Some(bytes.clone()),
                     &mut report,
-                    "auto",
+                    Start::Auto,
                     None,
                     &reply
                 )
@@ -191,7 +192,7 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
             ),
             "reset must not write the cache when ready"
         );
-        assert!(controller.reset_overlay.is_none() && controller.engine.reset_ram.is_none());
+        assert!(controller.engine.reset_overlay.is_none() && controller.engine.reset_ram.is_none());
         assert_eq!(
             std::fs::read(&cache).unwrap(),
             b"initial cache must remain untouched"
@@ -237,7 +238,7 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
             "terminal reset failure replies to the original boot caller"
         );
         assert!(
-            controller.reset_overlay.is_none() && controller.engine.reset_ram.is_none(),
+            controller.engine.reset_overlay.is_none() && controller.engine.reset_ram.is_none(),
             "terminal reset state cannot leak into a new load"
         );
         controller.engine.job = None;
@@ -249,7 +250,7 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
                 base_sha,
                 None,
                 &mut json!({}),
-                "cold",
+                Start::Cold,
                 None,
                 &reply,
             )

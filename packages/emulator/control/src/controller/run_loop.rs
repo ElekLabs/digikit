@@ -6,7 +6,7 @@ impl Controller {
     /// Tell `Handle::working` whether a job is running.
     fn publish_working(&self) {
         let working =
-            self.engine.job.is_some() || self.card_job.is_some() || self.patch_job.is_some();
+            self.engine.job.is_some() || self.card_job.is_some() || self.engine.patch_booting();
         self.working.store(working, Ordering::Relaxed);
     }
 
@@ -16,13 +16,16 @@ impl Controller {
             self.poll_card();
             self.poll_patch();
             self.mirror_tick();
-            if self.engine.reset_pending && self.engine.job.is_none() && self.patch_job.is_none() {
+            if self.engine.reset_pending
+                && self.engine.job.is_none()
+                && !self.engine.patch_booting()
+            {
                 self.engine.reset_pending = false;
                 self.soft_reset();
             }
             // While a card or a patched MAIN boots on its worker thread the
             // running guest waits.
-            let carding = self.card_job.is_some() || self.patch_job.is_some();
+            let carding = self.card_job.is_some() || self.engine.patch_booting();
             let busy = self.engine.runtime.is_some()
                 && (self.engine.job.is_some() || (self.engine.mode == Mode::Free && !carding));
             let command = if busy {
@@ -79,11 +82,10 @@ impl Controller {
         {
             let _ = reply.send(Err(RpcError::io("controller stopped during a job")));
         }
-        if let Some(job) = self.patch_job.take() {
-            job.cancel.store(true, Ordering::Relaxed);
-            let _ = job
-                .reply
-                .send(Err(RpcError::io("controller stopped during a cold boot")));
+        if let Some(ticket) = self.engine.drop_patch()
+            && let Some(reply) = self.replies.remove(&ticket)
+        {
+            let _ = reply.send(Err(RpcError::io("controller stopped during a cold boot")));
         }
     }
 
@@ -149,7 +151,7 @@ impl Controller {
             return;
         }
         let (health, out) = (&mut self.health, &self.out);
-        let patch_booting = self.patch_job.is_some();
+        let patch_booting = self.engine.patch_booting();
         match self.engine.step_chunk(patch_booting, &mut |chunk| {
             Self::observe(health, out, chunk)
         }) {
@@ -167,7 +169,6 @@ impl Controller {
             self.engine.pause_run();
             return;
         }
-        // split: phase 3
         self.handle_reset();
     }
 }

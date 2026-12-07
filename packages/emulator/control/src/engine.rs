@@ -20,6 +20,9 @@ use serde_json::{Value, json};
 use crate::firmware::{self, Analysis};
 
 mod advance;
+mod arming;
+mod boot_cache;
+mod card_overlay;
 mod checkpoint_job;
 mod dsp;
 mod env;
@@ -30,38 +33,55 @@ mod frames;
 mod held;
 mod input;
 mod install;
+mod installed;
 mod job;
 mod jobs;
+mod load;
 mod load_options;
 mod loaded;
 mod memory;
 mod midi_usb;
 mod mode;
 mod pacing;
+mod patch_boot;
 mod probes;
 mod profile;
 mod reload_state;
+mod reset;
 mod restore;
 mod runtime_figures;
 mod runtime_report;
 mod scenario_run;
 mod schedule;
 mod status;
+mod swap;
 
 pub(crate) use advance::{Chunk, Stepped, UiStep};
+pub(crate) use arming::RuntimeArming;
+pub(crate) use boot_cache::BootCache;
+pub(crate) use card_overlay::{
+    CardOpener, CardReadError, apply_overlay_sectors, saved_overlay_applied,
+};
 pub(crate) use checkpoint_job::{CheckpointJob, Quiet};
 pub(crate) use env::EnvPaths;
 pub(crate) use error::{EngineError, EngineResult, ErrorKind};
 pub(crate) use event::{CpuReset, EngineEvent, EngineEvents, Stamp};
 pub(crate) use flash_boot::FlashBoot;
 pub(crate) use held::Held;
-pub(crate) use job::{Job, JobDone, JobKind, Ticket, Until};
+pub(crate) use installed::{Installed, InstalledAs};
+pub(crate) use job::{BOOT_LIMIT, Job, JobDone, JobKind, Ticket, Until};
 pub(crate) use jobs::JobProgress;
+pub(crate) use load::{ColdFireLoad, LoadPlan, Start};
 pub(crate) use load_options::{AudioChoice, LoadOptions};
 pub(crate) use loaded::{Loaded, PairInputs};
 pub use mode::Mode;
 pub(crate) use pacing::Pacing;
+use patch_boot::PatchBoot;
+#[cfg(feature = "sharc")]
+pub(crate) use patch_boot::{CoupledBoot, dsp_boot_patch};
+pub(crate) use patch_boot::{PHASE_COLDFIRE, PHASE_DSP, PatchBooted, PatchInstall, PatchNext};
 pub(crate) use reload_state::ReloadState;
+pub(crate) use reset::ResetStep;
 pub(crate) use runtime_figures::{dsp_halted, frames, sink_underruns};
 pub(crate) use runtime_report::{installed_runtime_info, load_runtime_report, patch_runtime_info};
 pub(crate) use scenario_run::ScenarioRun;
@@ -75,6 +95,10 @@ pub(crate) struct Engine {
     /// Where events go.
     sink: Arc<dyn EngineEvents>,
     paths: EnvPaths,
+    /// How the plumbing opens a card image.
+    open_card: CardOpener,
+    /// The plumbing's switches for each runtime installed.
+    arming: Arc<dyn RuntimeArming>,
     pub(crate) runtime: Option<Runtime>,
     pcm_source: Option<Arc<PcmSource>>,
     /// The audio inputs in force (see `Engine::audio`).
@@ -114,14 +138,23 @@ pub(crate) struct Engine {
     pub(crate) pc_probe: Option<elektron_native_boot::PcProbeSpec>,
     /// The RAM range the model keeps across a soft reset, as the guest left it, for the cold boot that follows.
     pub(crate) reset_ram: Option<Vec<u8>>,
+    /// The card writes of the run that asked for the reset, for the cold boot that follows (the card keeps its contents).
+    /// The patched boot running on its worker thread.
+    patch: Option<PatchBoot>,
+    pub(crate) reset_overlay: Option<Vec<emmc_card::CardOverlaySector>>,
+    /// What the last load installed, until the plumbing has settled it.
+    installed: Option<Installed>,
     /// Counts chunks, so the costlier health readings are taken every 16th.
     chunk_tick: u32,
 }
 
 impl Engine {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         sink: Arc<dyn EngineEvents>,
         paths: EnvPaths,
+        open_card: CardOpener,
+        arming: Arc<dyn RuntimeArming>,
         mode: Mode,
         dsp: bool,
         pace_free: bool,
@@ -133,6 +166,8 @@ impl Engine {
         Self {
             sink,
             paths,
+            open_card,
+            arming,
             runtime: None,
             pcm_source,
             audio,
@@ -157,6 +192,9 @@ impl Engine {
             deliver_exceptions: false,
             pc_probe: None,
             reset_ram: None,
+            patch: None,
+            reset_overlay: None,
+            installed: None,
             chunk_tick: 0,
         }
     }

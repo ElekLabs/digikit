@@ -140,9 +140,8 @@ impl Controller {
     /// CANCELLED), a card load, or a stepping job. Returns the kind cancelled, or None.
     // split: phase 3
     pub(super) fn cancel_job(&mut self) -> Option<&'static str> {
-        if let Some(j) = &self.patch_job {
-            // The job stays until `poll_patch` takes the worker's result.
-            j.cancel.store(true, Ordering::Relaxed);
+        // The job stays until `poll_patch` takes the worker's result.
+        if self.engine.cancel_patch() {
             return Some("boot");
         }
         if self.card_job.is_some() {

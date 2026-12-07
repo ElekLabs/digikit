@@ -36,6 +36,14 @@ fn require_peer(has_peer_cpu: bool) -> Result<(), RpcError> {
 }
 
 impl Controller {
+    #[cfg_attr(
+        not(any(feature = "cf-profile", feature = "sharc-profile")),
+        allow(dead_code)
+    )]
+    fn profiling(&self) -> std::sync::MutexGuard<'_, Profiling> {
+        self.profiling.lock().expect("profiling")
+    }
+
     /// `cf.profile {enable?, core?}`: true starts the ColdFire profile of the core and clears it, false stops and clears, no `enable`
     /// reads the counters since the start (like `sharc.profile`). `core` is `"main"` (default) or `"peer"` (the second ColdFire of a
     /// two-CPU board; refused where the runtime has none). The cores are independent.
@@ -47,10 +55,10 @@ impl Controller {
             if core == CfCore::Peer {
                 return self.rpc_cf_profile_peer(enable);
             }
-            let restarts = self.profiling.cf_restarts();
+            let restarts = self.profiling().cf_restarts();
             // Set before the runtime call: a stop always clears the flag, a start is kept until a runtime arms it.
             if let Some(on) = enable {
-                self.profiling.want_cf(on);
+                self.profiling().want_cf(on);
             }
             if let Some(on) = enable {
                 self.engine.set_cf_profile(on)?;
@@ -75,10 +83,10 @@ impl Controller {
     /// The `core: "peer"` half of `cf.profile`.
     #[cfg(feature = "cf-profile")]
     fn rpc_cf_profile_peer(&mut self, enable: Option<bool>) -> RpcResult {
-        let restarts = self.profiling.peer_restarts();
+        let restarts = self.profiling().peer_restarts();
         require_peer(self.engine.has_peer_cpu()?)?;
         if let Some(on) = enable {
-            self.profiling.want_peer(on);
+            self.profiling().want_peer(on);
             self.engine.set_peer_profile(on)?;
             return Ok(json!({"enabled": on, "core": "peer"}));
         }
@@ -93,14 +101,14 @@ impl Controller {
         #[cfg(feature = "sharc-profile")]
         {
             let enable = p.opt_bool("enable")?;
-            let started = self.profiling.sharc_base();
-            let restarts = self.profiling.sharc_restarts();
+            let started = self.profiling().sharc_base();
+            let restarts = self.profiling().sharc_restarts();
             if let Some(on) = enable {
-                self.profiling.want_sharc(on);
+                self.profiling().want_sharc(on);
             }
             if let Some(on) = enable {
                 if let Some(base) = self.engine.set_sharc_profile(on)? {
-                    self.profiling.set_sharc_base(base);
+                    self.profiling().set_sharc_base(base);
                 }
                 return Ok(json!({"enabled": on}));
             }

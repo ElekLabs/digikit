@@ -7,15 +7,6 @@ pub fn overlay_path(image: &Path) -> PathBuf {
     image.with_file_name("overlay.bin")
 }
 
-/// Whether `card` took a saved overlay (`apply_saved_overlay`) when it was built and comes from a synced card folder: a card an earlier
-/// boot used. The DT2 does not run its filesystem check again on such a card (docs/findings/37-boot-load.md), so the strict readiness
-/// contract (`main-panel-fs-check-v1`) can never complete and the boot gets the relaxed one, as after a soft reset. A fresh card has no
-/// writes and stays strict. Only a synced folder writes `overlay.bin` at quit; a test card has overlay data too, but its firmware has
-/// not run the check yet, so it stays strict (tests that want the relaxed check ask for it).
-pub(super) fn saved_overlay_applied(card: Option<&Card>, synced: bool) -> bool {
-    synced && card.is_some_and(|c| c.overlay_len() > 0)
-}
-
 /// Rename the saved overlay of `image` to `overlay.bin.set-aside-<ms since the epoch>` beside it; its new path, or `None` when
 /// there is none. The card key hashes the overlay file, so the next load keys as a card without one.
 pub(super) fn set_aside_overlay(image: &Path) -> std::io::Result<Option<PathBuf>> {
@@ -44,21 +35,6 @@ pub(super) fn apply_saved_overlay(card: &mut Card, image: &Path) {
     if let Err(error) = result {
         eprintln!("card: ignoring {}: {error}", path.display());
     }
-}
-
-/// Lay sectors the guest wrote over a fresh card.
-pub(super) fn apply_overlay_sectors(
-    card: &mut Card,
-    sectors: &[emmc_card::CardOverlaySector],
-) -> Result<(), String> {
-    let state = emmc_card::CardCheckpoint {
-        blocks: card.blocks(),
-        rca: card.rca(),
-        selected: card.selected(),
-        overlay: Default::default(),
-    };
-    card.restore_checkpoint_sectors(&state, sectors)
-        .map_err(|e| format!("{e:?}"))
 }
 
 /// A digest of an overlay, for the key of a cached cold boot that started from it.
