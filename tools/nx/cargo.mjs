@@ -17,13 +17,12 @@ const NEEDS_PACKS = JSON.parse(
 
 const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
 
-// The host plumbing of the daemon (tools/devtools/emud-plumbing.json): files that cannot reach the guest, so an edit changes the full daemon
-// key but not the guest key that device tests follow (tools/devtools/emud_key.py `guest_key_of`). The `daemons` target leaves them out of its
-// inputs, so a plumbing-only edit does not select the device tests that follow its key files. Its task never caches (every run takes the
-// binary from the store by content), so the omission cannot serve a stale binary.
-export const DAEMON_PLUMBING = JSON.parse(
-  readFileSync(new URL('../devtools/emud-plumbing.json', import.meta.url), 'utf8'),
-).plumbing.map((e) => `!{workspaceRoot}/${e.path.endsWith('/') ? `${e.path}**/*` : e.path}`);
+// The host plumbing of the daemon is the digi-control crate: digi-engine (the guest) does not depend on it, and the guest key
+// (tools/devtools/emud_key.py `guest_key_of`) follows only what the engine reaches. The `daemons` target leaves the crate out of its inputs,
+// so a control-only edit does not select the device tests that follow its key files. Its task never caches (every run takes the binary from
+// the store by content), so the omission cannot serve a stale binary. `emud_key.py` `engine_audit` fails a build in which the engine reads
+// a file below it.
+export const DAEMON_PLUMBING = ['!{workspaceRoot}/packages/emulator/control/**/*'];
 
 // Files no build reads: test sources, Markdown and the Nx project files (tools/nx/not-build-inputs.mjs). A `project.json` edit changes
 // the task's own hash, never a binary. Without this exclusion an edit of a test file or a README selects every suite that consumes a build.
@@ -279,7 +278,6 @@ const GATE = {
         ...DAEMON_BUILD_SOURCES,
         ...DAEMON_PLUMBING,
         '{workspaceRoot}/tools/devtools/emud_key.py',
-        '{workspaceRoot}/tools/devtools/emud-plumbing.json',
         '{workspaceRoot}/tools/devtools/verify_build.py',
         '{workspaceRoot}/tools/devtools/stablebin.py',
         '{workspaceRoot}/tools/devtools/store.py',
@@ -310,7 +308,6 @@ const GATE = {
         ...DAEMON_PLUMBING,
         RUST_ENV_NPM,
         ...DAEMON_NODSP_EXTRA,
-        '{workspaceRoot}/tools/devtools/emud-plumbing.json',
         RUST_PIN,
         '{workspaceRoot}/tools/devtools/emud_key.py',
         { env: 'DIGI_DAEMON_KEY' },

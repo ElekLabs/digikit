@@ -269,10 +269,6 @@ description = "Gate plans of the last merge commits of origin/main (the selected
 run = "node tools/nx/test-subset.mjs"
 description = "Device tests of the named Nx projects and of the projects that name them (core/runtime-lfo-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-smoke; gate-smoke and gate-pins when affected selects them: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
 
-["test:safety-net"]
-run = "node tools/nx/safety-net.mjs"
-description = "Safety net: the merge-tier device halves since the last run plus the smoke set with the FULL daemon key (DIGI_DAEMON_KEY=full), recorded for status and test:history; -- --explain shows the selection, --full (or DIGIKIT_TIER=full) the whole device tier, --limit N a bounded run, --wait MIN waits for the merge slot (docs/TESTING.md Safety net)"
-
 ["test:full"]
 run = "node tools/nx/gate.mjs --tier full"
 description = "Full gate: every gate target on every project, plus the tier sweeps; the Nx launcher sets the CPU budget, DIGI_BUDGET overrides it"

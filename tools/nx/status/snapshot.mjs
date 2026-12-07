@@ -12,7 +12,6 @@ import { readRuns } from './runs.mjs';
 import { readSessions } from './sessions.mjs';
 import { readHolders, readWaiters } from './slots.mjs';
 import { whyIdle } from './why.mjs';
-import { describeRun, failureWarning, lastFullRun, parseRecord, staleness } from '../safety-net/record.mjs';
 
 export const takeSnapshot = (deps) => {
   const { io, now, worktrees } = deps;
@@ -44,17 +43,8 @@ export const takeSnapshot = (deps) => {
     progress: readProgress({ io, lane: t.lane, task: t.id, now }),
   }));
   const rows = groupProcesses({ ...attribution, extra: deps.extra ?? {} });
-  // The full-key safety net: the last run and the staleness warning (tools/nx/safety-net/record.mjs).
-  const record = parseRecord(deps.commonDir ? (io.read(`${deps.commonDir}/safety-net.json`) ?? '') : '');
-  const lastRun = lastFullRun(record);
   const snapshot = {
     at: now,
-    safetyNet: {
-      line: describeRun(lastRun, now),
-      warning:
-        staleness({ record, now, mergesBehind: lastRun ? deps.mergesBehind?.(lastRun.commit) : undefined }) ??
-        failureWarning(record),
-    },
     machine: machineSnapshot({
       cores: deps.cores,
       load: deps.load,

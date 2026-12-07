@@ -38,7 +38,7 @@ Done means:
 - **Recording / recorded read set**: in this plan, the read audit's per-test list of files, plus (new) the content
   digests of the artifacts behind them, stored per test and device and used for selection.
 - **Guest key**: the test-architecture session's split of the daemon key (`tools/devtools/emud_key.py`
-  `guest_key_of`, reviewed plumbing list `tools/devtools/emud-plumbing.json`) into what the emulated firmware can
+  `guest_key_of`, the engine's file list: digi-engine against digi-control) into what the emulated firmware can
   observe (guest) and host plumbing. A plumbing-only daemon edit then keeps device-test keys. Files:
   `dist/bytes/daemon-guest-<dev>.key`, `daemon-nodsp-guest.key`, full keys under `DIGI_DAEMON_KEY=full`.
 
@@ -244,7 +244,7 @@ against section 3 before starting the next phase. Commits and PR titles follow C
 ### P1: Bytes, per device (3–4 days, high confidence)
 
 - Keep the guest key (section 8). The daemon component of each key is the guest key. The scheduled full-key run is
-  the safety net.
+  the full tier.
 - Make `tools/nx/device-inputs.mjs` per device: a DN2 key holds only DN2 cells.
 - Take `ports/fw/**` and `ports/*.toml` out of device keys and the smoke/pins inputs. Tests reach ports only through
   the per-device generated bindings as `dependentTasksOutputFiles`. Selection by `portEntries` must use the same
@@ -350,14 +350,12 @@ Items 1 to 3 ship as one PR through the merge queue; the spike stays on its lane
 ## 8. Work in flight that this plan builds on (as of 2026-12-03)
 
 - **test-architecture session (digitakt2-3c; owns the gate and merge queue):**
-  - `tools/guest-key`: `guest_key_of` in emud_key.py, the reviewed plumbing list
-    `tools/devtools/emud-plumbing.json`, and guest key files in dist/bytes. Daemons and daemon-nodsp are uncached,
+  - `tools/guest-key`: `guest_key_of` in emud_key.py, the engine file list, and guest key files in dist/bytes. Daemons and daemon-nodsp are uncached,
     with guest-only file inputs. **Decision: keep it.** A raw daemon-binary key would re-run every device test on
-    plumbing edits. The plumbing list is the one reviewed exception to "nothing hand-maintained", checked by the
-    contract suite. Byte keys for the guest part come with the crate split.
+    plumbing edits. The engine/control crate split replaced the reviewed plumbing list: nothing is hand-maintained. Byte keys for the guest part come with the crate split.
   - Owned by the test-architecture session, not by this plan: the scheduled full-key run (the safety net, agreed
     with Em as its step 4, built after the guest key merges), and moving test-support's header reader onto
-    patchkit.wasm (after #944). P1 relies on the safety net existing; don't rebuild it.
+    patchkit.wasm (after #944). The safety net was removed with the plumbing list (engine split).
   - Held for this plan, so do them here: port files per device, allow-list inputs, Python per-file keys, hub
     additions.
 - **test-performance session (digitakt2-c0):**

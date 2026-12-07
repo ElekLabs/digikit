@@ -9,7 +9,7 @@ test file, in parallel with the other files and the other steps. The Nx target `
 this once, before the targets that use a daemon.
 
 For each device that has its ready inputs it takes the daemon from a content-addressed store,
-`<git common dir>/emud-cache/<device>/<key>/` (digi-emud, key.txt, depfile.d), shared by every worktree of the
+`<git common dir>/emud-cache/<device>/<key>/` (digi-emud, key.txt, depfile.d, files.txt, engine-files.txt), shared by every worktree of the
 clone. The key is `tools/devtools/emud_key.py key`. On a miss it builds the profile-guided daemon when a PGO
 profile exists (`pgo-emud-<device>` variant; the launcher's `pgo-use` is never touched), else the plain daemon;
 checks that the key did not change during the build; audits cargo's dependency file against the key; and inserts
@@ -88,15 +88,9 @@ def ensure_daemon(device: str, syx: Path, root: Path) -> Path:
     final = device_dir / key
     binary = final / "digi-emud"
     if binary.is_file():
-        # an entry written without files.txt (older code sharing the store) gets one from its depfile, or counts as a miss
-        if emud_key.backfill_files(final) and store.mark_used(final):
+        if store.mark_used(final):
             print(f"{device} daemon: restored {key[:12]}", flush=True)
             return binary
-        print(
-            f"{device} daemon: entry {key[:12]} has no usable files list: rebuilding",
-            flush=True,
-        )
-        store.remove(final)
     built, target = build_one(device, syx)
     inputs = emud_key.inputs(device)
     after = emud_key.key_of(inputs)
@@ -107,6 +101,10 @@ def ensure_daemon(device: str, syx: Path, root: Path) -> Path:
     depfile = built.with_suffix(".d")
     if not depfile.is_file():
         raise pk_harness.HarnessError(f"cargo wrote no {depfile}")
+    try:
+        emud_key.check_engine(target)
+    except (OSError, ValueError) as exc:
+        raise pk_harness.HarnessError(str(exc)) from exc
     missing = emud_key.audit(inputs, depfile.read_text(), target)
     if missing:
         lines = "".join(f"\n  {path}" for path in missing)
@@ -114,20 +112,19 @@ def ensure_daemon(device: str, syx: Path, root: Path) -> Path:
             f"{len(missing)} build inputs of {device} are not in the cache key:{lines}"
         )
 
+    daemon_names = emud_key.repo_files_of_depfile(depfile.read_text(), ROOT, target)
+
     def fill(tmp: Path) -> None:
         with stablebin.build_lock(target):  # cargo may be rewriting BUILT
             shutil.copyfile(built, tmp / "digi-emud")
         (tmp / "digi-emud").chmod(0o755)
         # the repository files the build read: the daemon part of the key of a device test that does not run patchkit
-        (tmp / "files.txt").write_text(
-            "".join(
-                f"{n}\n"
-                for n in emud_key.repo_files_of_depfile(
-                    depfile.read_text(), ROOT, target
-                )
-            )
-        )
+        (tmp / "files.txt").write_text("".join(f"{n}\n" for n in daemon_names))
         shutil.copyfile(depfile, tmp / "depfile.d")
+        # the guest files: the daemon's files that digi-engine reaches (the guest part of the key, emud_key.guest_key_of)
+        (tmp / "engine-files.txt").write_text(
+            "".join(f"{n}\n" for n in emud_key.engine_files(daemon_names))
+        )
 
     if store.insert(device_dir, key, "digi-emud", fill):
         print(f"{device} daemon: built {key[:12]}", flush=True)

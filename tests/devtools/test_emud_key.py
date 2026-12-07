@@ -254,7 +254,7 @@ def test_audit_accepts_the_files_the_key_leaves_out(
     assert emud_key.audit(inputs, dep, target) == [str(real)]
 
 
-_PLUMBING_FILE = "packages/emulator/control/src/dispatch.rs"
+_CONTROL_FILE = "packages/emulator/control/src/dispatch.rs"
 _GUEST_FILE = "packages/emulator/periph/src/lib.rs"
 
 
@@ -266,44 +266,10 @@ def _repo(tmp_path: Path, names: list[str]) -> None:
             path.write_text(name)
 
 
-def _keys(tmp_path: Path, names: list[str], schema: int = 1) -> tuple[str, str]:
+def _keys(tmp_path: Path, names: list[str]) -> tuple[str, str]:
     _repo(tmp_path, names)
     args = (make(tmp_path), names, "", tmp_path)
-    return emud_key.test_key_of(*args), emud_key.guest_key_of(*args, schema=schema)
-
-
-def test_a_plumbing_edit_moves_the_full_key_and_not_the_guest_key(
-    tmp_path: Path,
-) -> None:
-    names = [_PLUMBING_FILE, _GUEST_FILE]
-    full, guest = _keys(tmp_path, names)
-    (tmp_path / _PLUMBING_FILE).write_text("edited")
-    full2, guest2 = _keys(tmp_path, names)
-    assert full2 != full
-    assert guest2 == guest
-
-
-def test_a_guest_edit_moves_both_keys(tmp_path: Path) -> None:
-    names = [_PLUMBING_FILE, _GUEST_FILE]
-    full, guest = _keys(tmp_path, names)
-    (tmp_path / _GUEST_FILE).write_text("edited")
-    full2, guest2 = _keys(tmp_path, names)
-    assert full2 != full
-    assert guest2 != guest
-
-
-def test_an_unknown_file_counts_as_guest(tmp_path: Path) -> None:
-    names = [_PLUMBING_FILE, "packages/emulator/control/src/new_file.rs"]
-    assert not emud_key.is_plumbing(names[1])
-    full, guest = _keys(tmp_path, names)
-    (tmp_path / names[1]).write_text("edited")
-    full2, guest2 = _keys(tmp_path, names)
-    assert (full2 != full) and (guest2 != guest)
-
-
-def test_the_schema_version_moves_the_guest_key(tmp_path: Path) -> None:
-    names = [_GUEST_FILE]
-    assert _keys(tmp_path, names, 1)[1] != _keys(tmp_path, names, 2)[1]
+    return emud_key.test_key_of(*args), emud_key.guest_key_of(*args)
 
 
 def test_the_guest_key_differs_from_the_full_key_of_the_same_files(
@@ -313,20 +279,9 @@ def test_the_guest_key_differs_from_the_full_key_of_the_same_files(
     assert full != guest
 
 
-def test_the_schema_version_is_read_from_proto(tmp_path: Path) -> None:
-    proto = tmp_path / "packages/emulator/control/src/proto.rs"
-    proto.parent.mkdir(parents=True)
-    proto.write_text("pub const SCHEMA_VERSION: u32 = 7;\n")
-    assert emud_key.schema_version(tmp_path) == 7
-    assert emud_key.schema_version() >= 1  # the real file parses
-
-
-def test_a_plumbing_entry_that_matches_no_file_is_reported(tmp_path: Path) -> None:
-    (tmp_path / "a").mkdir()
-    (tmp_path / "a" / "x.rs").write_text("")
-    (tmp_path / "d").mkdir()
-    entries = ["a/x.rs", "a/gone.rs", "d/", "e/"]
-    assert emud_key.stale_plumbing(entries, tmp_path) == ["a/gone.rs", "e/"]
+def test_a_control_file_in_the_engines_dependency_file_is_reported() -> None:
+    assert emud_key.engine_audit([_GUEST_FILE, _CONTROL_FILE]) == [_CONTROL_FILE]
+    assert emud_key.engine_audit([_GUEST_FILE]) == []
 
 
 def test_ports_fw_is_no_daemon_input_and_a_port_toml_moves_its_device(
@@ -350,7 +305,7 @@ def test_ports_fw_is_no_daemon_input_and_a_port_toml_moves_its_device(
         args = (make(tmp_path), names, "", tmp_path)
         return (
             emud_key.test_key_of(*args, keep=keep),
-            emud_key.guest_key_of(*args, keep=keep, schema=1),
+            emud_key.guest_key_of(*args, keep=keep),
         )
 
     base = {short: keys(short) for short in ("c1", "c2")}
