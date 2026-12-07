@@ -5,6 +5,18 @@
    "owner": "python:tests/emulator",
    "purpose": "1 turns the refusal of a generated SHARC core older than sharc_core into a warning (flag)"
   },
+  "DIGI_BENCH_HOLDER": {
+   "owner": "python:tools/devtools",
+   "purpose": "Pid of the benchlock holder that exported DIGI_BENCH_SLOT"
+  },
+  "DIGI_BENCH_SLOT": {
+   "owner": "python:tools/devtools",
+   "purpose": "Set to held by a benchlock holder for its children: a nested shared acquire takes no second slot"
+  },
+  "DIGI_BENCH_SLOTS": {
+   "owner": "python:tools/devtools",
+   "purpose": "Number of shared benchlock slots, the cap on concurrent heavy jobs machine-wide (default 4)"
+  },
   "DIGI_BIND_CLOSE_CF_CALL": {
    "owner": "python:tests/patchkit",
    "purpose": "Path to a prebuilt cf_call runner for the DSP sample binding close test (default pk_cfcall.EXAMPLE)"

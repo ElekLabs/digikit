@@ -1,22 +1,25 @@
-"""Readers-writer lock for builds and timed runs (out/.benchlock).
+"""Slot lock for builds and timed runs (out/.benchlock).
 
-Heavy work (cargo builds, training runs) holds the lock shared: many at once.
-Timed runs hold it exclusive: they wait for all heavy work to end, and new
-heavy work waits until they finish -- including heavy work that arrives while
-an exclusive acquirer is still waiting (writer preference: a stream of shared
-holders cannot starve it). A second file, `<lock>.gate`, is held while an
-acquirer is getting the lock: shared takes it only for the moment of
-acquisition, exclusive keeps it for its whole wait. A shared hold exports
-BENCHLOCK_SHARED_HELD=1 to its children (and this process): a nested shared
-acquisition under it skips the gate, since queueing behind an exclusive waiter
-that is itself waiting for the outer hold would deadlock. Each holder writes a sidecar
-`<lock>.d/<pid>.<n>.json`; `status` lists live holders and removes stale ones.
+Heavy work (cargo builds, nx device runs) holds one of N shared slots: at most N at once
+machine-wide (N = DIGI_BENCH_SLOTS, default DEFAULT_SLOTS). Timed runs hold the lock
+exclusive: they wait until no slot is held. Waiters queue FIFO across processes, so an
+exclusive waiter at the head blocks every shared acquirer behind it (writer preference).
+
+A holder exports DIGI_BENCH_SLOT=held and DIGI_BENCH_HOLDER=<pid> to its children (and
+this process): a nested shared acquisition under a live holder takes no second slot, since
+N gates that each hold one slot and wait for another would deadlock.
+
+State lives in files beside the lock path, all changed under a short flock on
+`<lock>.gate`: a holder sidecar `<lock>.d/<pid>.<n>.json` and a queue ticket
+`<lock>.q/<seq>.<pid>.<n>.json`. A holder or waiter whose pid is dead is dropped by the
+next acquirer or by `status`, so a killed process never leaks a slot.
 
     with benchlock.hold("exclusive", "pgo bench") as h: ...
     uv run python -m tools.devtools.benchlock status
     uv run python -m tools.devtools.benchlock run --shared --label build -- cargo build
 
-Env: BENCHLOCK=0 disables (no-op); BENCHLOCK_PATH overrides the lock file.
+Env: BENCHLOCK=0 disables (no-op); BENCHLOCK_PATH overrides the lock file;
+DIGI_BENCH_SLOTS sets the shared slot count.
 """
 
 from __future__ import annotations
@@ -31,14 +34,16 @@ import sys
 import time
 from collections.abc import Iterator
 from pathlib import Path
-from typing import IO
 
 from tools.devtools import portable_flock as fcntl
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PATH = ROOT / "out" / ".benchlock"
 POLL_S = 0.05
-HELD_ENV = "BENCHLOCK_SHARED_HELD"
+DEFAULT_SLOTS = 4
+SLOTS_ENV = "DIGI_BENCH_SLOTS"
+SLOT_ENV = "DIGI_BENCH_SLOT"
+HOLDER_ENV = "DIGI_BENCH_HOLDER"
 _counter = itertools.count()
 
 
@@ -98,20 +103,30 @@ def _alive_windows(pid: int) -> bool:
         kernel32.CloseHandle(handle)
 
 
-def holders(
-    path: str | os.PathLike[str] | None = None, clean: bool = True
-) -> list[dict]:
-    """Live holders from the sidecars; entries of dead pids are removed."""
-    sdir = _sidecar_dir(lock_path(path))
+def slots() -> int:
+    """The shared slot count: DIGI_BENCH_SLOTS, else DEFAULT_SLOTS."""
+    try:
+        return max(1, int(os.environ[SLOTS_ENV]))
+    except (KeyError, ValueError):
+        return DEFAULT_SLOTS
+
+
+def _queue_dir(path: Path) -> Path:
+    return path.with_name(path.name + ".q")
+
+
+def _live(directory: Path, clean: bool) -> list[dict]:
+    """Entries of `directory` whose pid is alive, in name order; dead ones are removed."""
     found: list[dict] = []
-    if not sdir.is_dir():
+    if not directory.is_dir():
         return found
-    for entry in sorted(sdir.glob("*.json")):
+    for entry in sorted(directory.glob("*.json")):
         try:
             info = json.loads(entry.read_text())
             pid = int(info["pid"])
         except (OSError, ValueError, KeyError):
             continue
+        info["_file"] = str(entry)
         if _alive(pid):
             found.append(info)
         elif clean:
@@ -120,13 +135,52 @@ def holders(
     return found
 
 
+def holders(
+    path: str | os.PathLike[str] | None = None, clean: bool = True
+) -> list[dict]:
+    """Live holders from the sidecars; entries of dead pids are removed."""
+    return _live(_sidecar_dir(lock_path(path)), clean)
+
+
+def waiters(
+    path: str | os.PathLike[str] | None = None, clean: bool = True
+) -> list[dict]:
+    """Live queue tickets, first in line first."""
+    return _live(_queue_dir(lock_path(path)), clean)
+
+
 def _describe(infos: list[dict]) -> str:
     if not infos:
-        return "unknown"
+        return "none"
     return ", ".join(
-        f"pid {i['pid']} {i['mode']} '{i['label']}' {time.time() - i['start']:.0f}s"
+        f"{i['mode']} '{i['label']}' pid {i['pid']} lane {i.get('lane', '?')} "
+        f"{time.time() - i['start']:.0f}s"
         for i in infos
     )
+
+
+def _lane() -> str:
+    return ROOT.name
+
+
+@contextlib.contextmanager
+def _mutex(path: Path) -> Iterator[None]:
+    """The short critical section over the holder and queue files."""
+    with open(_gate_path(path), "a+") as gate:
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(gate, fcntl.LOCK_UN)
+
+
+def _admissible(mode: str, held: list[dict], queue: list[dict], ticket: str) -> bool:
+    """Whether the ticket is at the head of the queue and the lock has room for its mode."""
+    if not queue or Path(queue[0]["_file"]).name != ticket:
+        return False
+    if mode == "exclusive":
+        return not held
+    return all(h["mode"] != "exclusive" for h in held) and len(held) < slots()
 
 
 class Hold:
@@ -134,6 +188,16 @@ class Hold:
         self.mode = mode
         self.label = label
         self.waited = 0.0
+
+
+def _nested(mode: str) -> bool:
+    """A shared request under a live holder of this process tree takes no second slot."""
+    if mode != "shared" or os.environ.get(SLOT_ENV) != "held":
+        return False
+    try:
+        return _alive(int(os.environ[HOLDER_ENV]))
+    except (KeyError, ValueError):
+        return False
 
 
 @contextlib.contextmanager
@@ -146,87 +210,87 @@ def hold(
     if mode not in ("shared", "exclusive"):
         raise ValueError(f"mode must be shared or exclusive, not {mode!r}")
     h = Hold(mode, label)
-    if disabled():
+    if disabled() or _nested(mode):
         yield h
         return
     lpath = lock_path(path)
-    lpath.parent.mkdir(parents=True, exist_ok=True)
-    flag = fcntl.LOCK_SH if mode == "shared" else fcntl.LOCK_EX
+    sdir, qdir = _sidecar_dir(lpath), _queue_dir(lpath)
+    for d in (sdir, qdir):
+        d.mkdir(parents=True, exist_ok=True)
     start = time.monotonic()
+    n = next(_counter)
+    info = {
+        "pid": os.getpid(),
+        "mode": mode,
+        "label": label,
+        "lane": _lane(),
+        "start": time.time(),
+    }
+
+    # Join the queue: the sequence number is past every live ticket.
+    with _mutex(lpath):
+        seq = max(
+            [int(Path(t["_file"]).name.split(".")[0]) for t in waiters(lpath)] + [0]
+        )
+        seq = max(seq + 1, time.time_ns())
+        ticket = f"{seq:020d}.{os.getpid()}.{n}.json"
+        (qdir / ticket).write_text(json.dumps(info))
+    side = sdir / f"{os.getpid()}.{n}.json"
     announced = False
     last_notice = start
-
-    def acquire(fd: IO[str], how: int) -> None:
-        """Take a flock, polling so the timeout and the notice work."""
-        nonlocal announced, last_notice
+    try:
         while True:
-            try:
-                fcntl.flock(fd, how | fcntl.LOCK_NB)
-                return
-            except BlockingIOError:
-                pass
+            with _mutex(lpath):
+                held = holders(lpath)
+                queue = waiters(lpath)
+                if _admissible(mode, held, queue, ticket):
+                    side.write_text(json.dumps(info | {"start": time.time()}))
+                    (qdir / ticket).unlink()
+                    break
             now = time.monotonic()
-            if not announced:
-                # A holder writes its sidecar just after it takes the lock, so the
-                # first poll can see no holder yet: wait up to 1 s for the sidecar.
-                infos = holders(lpath)
-                if infos or now - start >= 1.0:
-                    announced = True
-                    last_notice = now
-                    print(
-                        f"benchlock: waiting for {mode} (held by: {_describe(infos)})",
-                        file=sys.stderr,
-                        flush=True,
-                    )
-            elif now - last_notice >= 60.0:
-                last_notice = now
+            if not announced or now - last_notice >= 60.0:
+                place = next(
+                    (
+                        k
+                        for k, t in enumerate(queue, 1)
+                        if Path(t["_file"]).name == ticket
+                    ),
+                    1,
+                )
                 print(
-                    f"benchlock: still waiting for {mode} after {now - start:.0f}s "
-                    f"(held by: {_describe(holders(lpath))})",
+                    f"benchlock: waiting for {mode} ({len(held)} of "
+                    f"{slots() if mode == 'shared' else 1} held, place {place} in queue; "
+                    f"holders: {_describe(held)})",
                     file=sys.stderr,
                     flush=True,
                 )
-            if timeout is not None and time.monotonic() - start >= timeout:
+                announced, last_notice = True, now
+            if timeout is not None and now - start >= timeout:
                 raise LockTimeout(f"benchlock: {mode} not acquired in {timeout}s")
             time.sleep(POLL_S)
-
-    nested = mode == "shared" and os.environ.get(HELD_ENV) == "1"
-    with open(lpath, "a+") as handle, open(_gate_path(lpath), "a+") as gate:
-        # Gate first: an exclusive waiter keeps it until it holds the lock, so
-        # new shared acquirers queue behind it instead of overtaking it.
-        if not nested:
-            acquire(gate, fcntl.LOCK_EX)
-        try:
-            acquire(handle, flag)
-        finally:
-            if not nested:
-                fcntl.flock(gate, fcntl.LOCK_UN)
-        h.waited = time.monotonic() - start
-        if announced:
-            print(
-                f"benchlock: acquired {mode} '{label}' after {h.waited:.1f}s",
-                file=sys.stderr,
-                flush=True,
-            )
-        sdir = _sidecar_dir(lpath)
-        sdir.mkdir(parents=True, exist_ok=True)
-        side = sdir / f"{os.getpid()}.{next(_counter)}.json"
-        info = {"pid": os.getpid(), "mode": mode, "label": label, "start": time.time()}
-        side.write_text(json.dumps(info))
-        previous = os.environ.get(HELD_ENV)
-        if mode == "shared":
-            os.environ[HELD_ENV] = "1"
-        try:
-            yield h
-        finally:
-            if mode == "shared":
-                if previous is None:
-                    os.environ.pop(HELD_ENV, None)
-                else:
-                    os.environ[HELD_ENV] = previous
-            with contextlib.suppress(OSError):
-                side.unlink()
-            fcntl.flock(handle, fcntl.LOCK_UN)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            (qdir / ticket).unlink()
+        raise
+    h.waited = time.monotonic() - start
+    if announced:
+        print(
+            f"benchlock: acquired {mode} '{label}' after {h.waited:.1f}s",
+            file=sys.stderr,
+            flush=True,
+        )
+    saved = {k: os.environ.get(k) for k in (SLOT_ENV, HOLDER_ENV)}
+    os.environ[SLOT_ENV], os.environ[HOLDER_ENV] = "held", str(os.getpid())
+    try:
+        yield h
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        with contextlib.suppress(OSError):
+            side.unlink()
 
 
 def cmd_status(args: argparse.Namespace) -> int:
@@ -235,10 +299,15 @@ def cmd_status(args: argparse.Namespace) -> int:
     infos = holders()
     if not infos:
         print("benchlock: free")
+    else:
+        print(f"benchlock: {len(infos)} held of {slots()} shared slots")
     for i in infos:
         print(
-            f"{i['mode']:9} pid {i['pid']:<7} {time.time() - i['start']:6.0f}s  {i['label']}"
+            f"{i['mode']:9} pid {i['pid']:<7} {time.time() - i['start']:6.0f}s  "
+            f"{i.get('lane', '?'):12} {i['label']}"
         )
+    for place, i in enumerate(waiters(), 1):
+        print(f"waiting {place:<2} pid {i['pid']:<7} {i['mode']:9} {i['label']}")
     return 0
 
 

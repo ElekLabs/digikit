@@ -284,6 +284,25 @@ Every gate run that selects device tests by ownership writes `selection.json` in
 
 `node tools/nx/gate-history.mjs --selection [--days N] [--top N]` prints, over every worktree and the date range, the headline numbers of the test-selection plan (device task-minutes and their share of all executed task-minutes, the device-half cache-hit rate, the most repeated failed halves with their last recorded error text) and the minutes of device halves by rule: halves, task-minutes, emulator slot wait and run minutes, the last two joined at read time from each run dir's `slots-trace.json` and `nx-profile.json` (the one parser is `gate-history/trace-rows.mjs`). A run dir without `selection.json` counts as `unrecorded`; a half the record does not list as `unlisted`. Reports only.
 
+### Benchlock slots
+
+`tools/devtools/benchlock.py` caps heavy work machine-wide (all lanes share `out/.benchlock`). Shared holders (the Nx launcher's `nx` runs, cargo builds, `pk_modcheck`, the scenario runner) take one of N slots: N is 4, or `DIGI_BENCH_SLOTS`. Exclusive holders (`coupled_ab`, PGO, `sharc_regionbench`) wait until no slot is held, and new shared holders queue behind them. Waiters queue first in, first out across processes.
+
+```bash
+uv run python -m tools.devtools.benchlock status                        # slots held, holders (lane, label, pid, age), the queue
+uv run python -m tools.devtools.benchlock run --shared --label build -- cargo build
+DIGI_BENCH_SLOTS=2 uv run python -m tools.devtools.benchlock run --shared --label nx -- sleep 20
+```
+
+A waiter prints once, to stderr, whom it waits behind and its place, then a line when admitted:
+
+```text
+benchlock: waiting for shared (2 of 2 held, place 1 in queue; holders: shared 'nx' pid 4121 lane digitakt2 3s, shared 'nx' pid 4130 lane test-ledger 2s)
+benchlock: acquired shared 'nx' after 17.9s
+```
+
+A holder exports `DIGI_BENCH_SLOT=held` and `DIGI_BENCH_HOLDER=PID` to its children: a nested shared acquire (the launcher under a gate, the scenario runner under the launcher) takes no second slot, so wrapping a launcher again is harmless but gains nothing. A holder or waiter whose process died is dropped by the next acquirer or by `status`: a killed run never leaks a slot. `BENCHLOCK=0` disables the lock.
+
 ### Service contract suite
 
 `dkrt_test_support::provider_contract::<Recipe>(&Fixture)` (`runtime/core/test-support/src/contract.rs`) proves for a service (an owner object behind the part tables of its row) that a module can be loaded, unloaded and loaded again (docs/plans/extension-model.md 3.5). Each service crate runs it in `tests/contract.rs` for the DT2 and the DN2 profile; it is part of the crate's `rust-tests` (about a second): `pnpm nx:pilot run dkrt-svc-lfo:rust-tests` (and `-fx`, `-machines`, `-samples`).
