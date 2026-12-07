@@ -33,6 +33,7 @@ import { refuseLiveStartUnderReplay } from './replay-guard.ts';
 import { refuseUncoveredStart } from './rig/setup-only.ts';
 import { button, encoder } from './keys.ts';
 import { noteDeclared, noteDspUse } from './test-events/dsp-usage.ts';
+import { DSP_MODE_FACTS, type EmulatorDsp } from './emulator/dsp-mode.ts';
 
 /** Does a runtime session settle the boot window itself? Only a device with boot window facts, when `autoNo` is not false, and never a paused baseline (it keeps the daemon's press of NO). */
 function settlesBootWindow(options: Pick<SessionOptions, 'device' | 'runtime' | 'autoNo'>, paused = false): boolean {
@@ -65,7 +66,12 @@ export function minFreeGb(env: string | undefined = process.env.DIGI_MIN_FREE_GB
 const MAX_STEP = 200_000_000;
 const FAULT_KINDS = new Set(['halt', 'fault', 'stall', 'stall.end', 'lagged']);
 
-export type DspMode = 'zero' | 'sharc' | 'cold';
+/** The emulator modes of `EmulatorDsp` and `cold`: no DSP and no snapshot (every load boots cold). */
+export type DspMode = EmulatorDsp | 'cold';
+
+/** The daemon spawns with no firmware, so it has no emulator (and no write-watch log) until the first load: cold boots and the link responder (its patched load enables it). */
+export const spawnsWithoutFirmware = (dsp: DspMode): boolean =>
+  dsp === 'cold' || DSP_MODE_FACTS[dsp].spawnsWithoutFirmware;
 
 /**
  * The one place that decides the DSP mode. An explicit `dsp` wins. Otherwise a test runs without the DSP: the entry point
@@ -79,7 +85,7 @@ export function resolveDsp(options: { dsp?: DspMode }): DspMode {
 }
 
 /** RPC methods that read audio, PCM or DSP state: without a DSP they would answer zeros or nothing. */
-const DSP_ONLY_RPC = /^(pcm|dsp|audio)\./;
+const DSP_ONLY_RPC = /^(pcm|dsp|audio|sharc)\./;
 
 function needsDsp(what: string, dsp: DspMode): Error {
   return new Error(`${what} needs the DSP, but this session runs with dsp:'${dsp}'; pass dsp:'sharc' to this test`);
@@ -111,7 +117,7 @@ export interface SessionOptions {
   device: Device;
   firmware: string;
   /**
-   * "zero": no DSP (`--dsp zero --cf-snapshot`); "sharc": coupled DSP audio from the ready inputs; "cold": no DSP and no
+   * "zero": no DSP (`--dsp zero --cf-snapshot`); "link": a DSP link responder that acknowledges the code channel (`--dsp link`, a patched load only); "sharc": coupled DSP audio from the ready inputs; "cold": no DSP and no
    * snapshot (every load boots cold, for a card identity other than the snapshot's).
    * Omitted: `resolveDsp` decides, here and nowhere else (see there).
    */
@@ -347,21 +353,23 @@ export class Session {
     const args =
       options.dsp === 'cold'
         ? []
-        : options.dsp === 'zero'
-          ? [...(options.runtime ? [inp.syx] : []), '--dsp', 'zero', '--cf-snapshot', inp.cfSnapshot]
-          : [
-              ...(options.startEmpty ? [] : [inp.syx]),
-              '--auto-coupled',
-              '--audio-profile-syx',
-              inp.syx,
-              '--dsp-image',
-              inp.dspImage,
-              '--dsp-state',
-              inp.dspState,
-              '--cf-snapshot',
-              inp.cfSnapshot,
-              '--no-audio',
-            ];
+        : options.dsp !== undefined && DSP_MODE_FACTS[options.dsp].spawnsWithoutFirmware
+          ? ['--dsp', options.dsp]
+          : options.dsp === 'zero'
+            ? [...(options.runtime ? [inp.syx] : []), '--dsp', 'zero', '--cf-snapshot', inp.cfSnapshot]
+            : [
+                ...(options.startEmpty ? [] : [inp.syx]),
+                '--auto-coupled',
+                '--audio-profile-syx',
+                inp.syx,
+                '--dsp-image',
+                inp.dspImage,
+                '--dsp-state',
+                inp.dspState,
+                '--cf-snapshot',
+                inp.cfSnapshot,
+                '--no-audio',
+              ];
     if (options.runtime?.reuse) args.push('--no-card-sync');
     if (options.kept) args.push('--idle-exit', String(options.kept.idleExitSeconds));
     if (options.mirror) args.push('--mirror-dir', path.join(runDir, 'mirror'));

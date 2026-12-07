@@ -171,7 +171,7 @@ Every result includes `session`, `icount` (absolute ColdFire count) and
 | `input.button` | `code`, `down`, `[at_instr]` | `{scheduled_at}` |
 | `input.turn` | `encoder`, `detents`, `[at_instr]` | same |
 | `input.tap` | `code`, `[hold=40e6]`, `[at_instr]` | job: down, hold, up |
-| `input.schedule` | `events` (scenario event objects) | merged into the schedule |
+| `input.schedule` | `events` (scenario event objects), `[from_now]` | merged into the schedule; `from_now` counts each `at_instr` from the elapsed count at placement and the reply carries it as `base` |
 | `scenario.run` | `name` \| `file` \| `object`, `[report_path]` | job; `scenario.done` event with the report |
 | `inputs.recorded` | | `recorded_scenario` |
 | `replay` | `file` \| `object` | restart, then `scenario.run` with `exact_events` |

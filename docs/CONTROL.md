@@ -213,8 +213,18 @@ compare the digests of a daemon built before the change with one built after.
 `--dsp zero --cf-snapshot FILE` (on `digi-emud` and the app) starts without a DSP: SSI paced, the DSPI2 peer
 answers zeros, the ColdFire state restored from the snapshot (about 2.2x real time). `status.dsp` names the device's second
 processor as it runs: `"sharc"`, `"peer"` (a peer CPU runs its program), `"responder"` (the mailbox stand-in for a peer CPU),
-`"zero"` or `"none"`. `run_until {frames|audio_s}` is refused (no DSP session); `elapsed`, `icount` and `step`
+`"zero"`, `"link"` or `"none"`. `run_until {frames|audio_s}` is refused (no DSP session); `elapsed`, `icount` and `step`
 work. No PCM is produced.
+
+`--dsp link` (a patched `firmware.load`; no snapshot argument) is the zero mode with a DSP link responder in the DSPI2 link
+(`periph::link_peer`) instead of the zero peer: it answers as a healthy DSP that runs no code. It acknowledges the code channel by the rules of the DSP's hook (`_dl_hook`) with the window sizes of the image: windows 1 and 2 are bounded by the row counts the DSP linked (`window1.count`, `window2.count` of the plan its own modules make: the daemon applies the image's record modules to the stock image and refuses an image that differs from the result), so an image without a registry refuses every write there (status 3), and an image without the code channel is refused at the load, never acknowledged blindly. It acknowledges the code channel
+(`dl_send` finishes: DSP parts of modules and services load), counts the diagnostic heartbeat that the runtime's stall watch needs, and
+sends a fixed cycle word; the audio rows, the effect buses, the context registers of the diagnostic block and the stats pages stay zero.
+DSP code never runs, so a module whose DSP code crashes or hangs passes, and `pcm.*`, `dsp.*`, `audio.*` and `sharc.*` fail in a
+test session (`DSP_ONLY_RPC`). Its ready snapshot is its own (`-link.snap`) and carries the responder's state (section `PEER`). Speed is
+that of `zero`. `DIGI_LINK_SHADOW=DIR` on a coupled (`sharc`) session compares every reply of the SHARC+ peer with the responder's
+and records the session (`DIR/shadow-PID-N.json`, `.dkls`); `cargo run -p elektron-native-boot --example link_replay -- DIR/*.dkls`
+replays a recording through a fresh responder and lists the reply bytes that differ, with no DSP and in seconds. With `DIGI_LINK_SHADOW_PROBE=1` the shadow also injects refusal cases into the idle tail (writes past each window, a bad check word, an oversized chunk) and the report counts the ack-slot offsets that differ (`ack_slot_differing_offsets`; 0 when the responder refuses as the DSP does).
 
 `pc.probe.set {task_ptr?, keep?, probes: [{pc, label?, words?, stack?, frame?}]}` (or `{file, name?}`: the spec is a JSON file on the daemon's host, or its member `name`) sets the ColdFire PC probe; `pc.probe.report` returns the counts per (task, IPL) and the first hits per PC; `pc.probe.clear` forgets the hits. The spec is kept and armed in every runtime installed later, so set it before `firmware.load` or `restart`. A runtime that a cold boot worker builds and snapshots never sees it. Spec, report and the R12 checks: [INSTRUMENTATION.md](INSTRUMENTATION.md#pc-probe-coldfire).
 

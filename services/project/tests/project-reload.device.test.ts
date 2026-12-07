@@ -55,7 +55,7 @@ const word32 = (v: number) => {
 
 cardRigs(
   'project service reload',
-  { dsp: 'sharc', roots: RT, symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true, stallMs: 2000 },
+  { dsp: 'link', roots: RT, symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true, stallMs: 2000 },
   (run: CardRig) => {
     const spec = (selection = [DEBUG, USER, SINE]) => ({
       modules: [DEBUG, USER, SINE],

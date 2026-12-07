@@ -174,7 +174,7 @@ export interface StatusResult {
   heartbeat: Heartbeat;
   /** The device's second processor as it runs: "sharc" (a SHARC DSP session), "peer" (a peer CPU runs its program), "responder"
    * (the mailbox stand-in for a peer CPU), "zero" (a DSP stand-in that answers zeros) or "none". */
-  dsp?: 'sharc' | 'peer' | 'responder' | 'zero' | 'none' | (string & {});
+  dsp?: 'sharc' | 'peer' | 'responder' | 'zero' | 'link' | 'none' | (string & {});
   audio?: { halted?: unknown; missing_blocks?: number; continuity?: unknown; [key: string]: unknown } | null;
   /** null until the first window has closed (about a second of emulated time) or without a firmware. */
   load?: LoadStatus | null;
