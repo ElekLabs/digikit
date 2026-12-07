@@ -26,7 +26,12 @@ const options = split < 0 ? argv : argv.slice(0, split);
 const command = split < 0 ? [] : argv.slice(split + 1);
 const fromAt = options.indexOf('--from');
 const outAt = options.indexOf('--out');
-const out = fromAt >= 0 ? options[fromAt + 1] : outAt >= 0 ? options[outAt + 1] : fs.mkdtempSync(path.join(os.tmpdir(), 'link-memory-equiv-'));
+const out =
+  fromAt >= 0
+    ? options[fromAt + 1]
+    : outAt >= 0
+      ? options[outAt + 1]
+      : fs.mkdtempSync(path.join(os.tmpdir(), 'link-memory-equiv-'));
 if (command.length === 0 && fromAt < 0) {
   console.error('usage: link_memory_equiv.mjs [--out DIR] -- <command that runs one device test>');
   process.exit(2);
@@ -38,10 +43,13 @@ function run(mode) {
   const log = path.join(out, `peeks-${mode}.ndjson`);
   if (fromAt < 0) fs.rmSync(log, { force: true });
   const started = Date.now();
-  const r = fromAt >= 0 ? { status: 0 } : spawnSync(command[0], command.slice(1), {
-    stdio: 'inherit',
-    env: { ...process.env, DIGI_DSP_FORCE: mode, DIGI_DSP_PEEK_LOG: log },
-  });
+  const r =
+    fromAt >= 0
+      ? { status: 0 }
+      : spawnSync(command[0], command.slice(1), {
+          stdio: 'inherit',
+          env: { ...process.env, DIGI_DSP_FORCE: mode, DIGI_DSP_PEEK_LOG: log },
+        });
   const minutes = ((Date.now() - started) / 60000).toFixed(1);
   const reads = fs.existsSync(log)
     ? fs
@@ -121,7 +129,9 @@ function ranges(addresses) {
 }
 const hex = (n) => `0x${n.toString(16)}`;
 
-console.log(`\ncompared ${compared} byte answers of ${link.reads.length} link reads against ${sharc.reads.length} SHARC reads; the link knew ${known}`);
+console.log(
+  `\ncompared ${compared} byte answers of ${link.reads.length} link reads against ${sharc.reads.length} SHARC reads; the link knew ${known}`,
+);
 console.log(`mismatches: ${mismatches.length}`);
 for (const m of mismatches.slice(0, 40))
   console.log(`  read ${m.read} ${hex(m.addr)}: link ${hex(m.link)}, never held by the SHARC (it held ${hex(m.real)})`);
@@ -132,7 +142,9 @@ console.log(
   `unknown on link, known on sharc: ${unknown.size} bytes in ${unknownRuns.length} ranges (changing: must be the DSP-written set)`,
 );
 for (const [from, to] of unknownRuns.slice(0, 60)) console.log(`  ${hex(from)}..${hex(to)} (${to - from + 1} bytes)`);
-console.log(`unknown on link, one constant value on the SHARC (never written by the ColdFire): ${constant.size} bytes in ${constantRuns.length} ranges`);
+console.log(
+  `unknown on link, one constant value on the SHARC (never written by the ColdFire): ${constant.size} bytes in ${constantRuns.length} ranges`,
+);
 for (const [from, to] of constantRuns.slice(0, 60)) console.log(`  ${hex(from)}..${hex(to)} (${to - from + 1} bytes)`);
 if (sharc.reads.length !== link.reads.length)
   console.log(`the runs made ${sharc.reads.length} (sharc) and ${link.reads.length} (link) reads`);
