@@ -233,6 +233,43 @@ fn a_live_check_counts_the_load_scratch_with_the_claim() {
     }
 }
 
+/// The settle block and the scratch are two blocks the load takes from the arena, so each pays its own header: a scratch of one granule fits only when the claim gives up its
+/// block and its header (a count of both as one block would leave one header more).
+#[test]
+fn a_live_check_counts_a_header_for_the_settle_block_and_one_for_the_scratch() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = live_a_with_b();
+        let mut rt = adopt(&mut l, &[0]);
+        let limit = arena_limit(&mut rt);
+        put_b(&mut l, limit / 2);
+        assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
+        let c = |l: &mut Fake, arena| {
+            l.m.files.insert(
+                PATH_C[..PATH_C.len() - 1].to_vec(),
+                claiming_file(b'c', &[5], arena),
+            );
+        };
+        let free = limit - arena_used(&mut rt);
+        let record = arena_used(&mut rt) - limit / 2;
+        let most = free - record - settle();
+        let scratch = dkheader::arena_block(16).expect("a block of one granule");
+        l.r.scratch_bytes = 16;
+        c(&mut l, most - scratch);
+        assert_eq!(
+            rt.live_check_load(2, PATH_C.as_ptr()),
+            OK,
+            "the claim leaves the scratch block, header included"
+        );
+        c(&mut l, most - scratch + 1);
+        assert_eq!(
+            rt.live_check_load(2, PATH_C.as_ptr()),
+            E_PLAN_FIT,
+            "one more byte of claim does not"
+        );
+    }
+}
+
 /// A reload that fits only without its scratch is refused by the fit, with the module, its blocks and its table as they were.
 #[test]
 fn a_reload_check_counts_the_load_scratch_and_a_refusal_touches_nothing() {
