@@ -10,7 +10,8 @@ use serde_json::Value;
 use tauri::ipc::Channel;
 
 use dsp_fixture::{
-    REPORT_LIMIT, TargetScenario, canonical_directory, require_directory, target_scenarios, valid_module_id,
+    REPORT_LIMIT, TargetScenario, canonical_directory, require_directory, target_scenarios,
+    valid_module_id,
 };
 use dsp_quality::Progress as RigProgress;
 
