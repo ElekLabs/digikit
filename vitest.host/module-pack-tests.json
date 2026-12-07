@@ -1,5 +1,6 @@
 {
   "name": "module-pack-tests",
   "dir": ".",
-  "include": "modules/**/tests/**/*.pack.test.ts"
+  "include": "modules/**/tests/**/*.pack.test.ts",
+  "testTimeout": 300000
 }

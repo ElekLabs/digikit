@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { lazyFixturePort, spawnFixtureBridge } from '../src/node/fixture-port.ts';
 import { createNodeHost } from '../src/node/node-host.ts';
 
@@ -36,6 +36,8 @@ beforeAll(() => {
   writeFileSync(script, FAKE);
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+afterEach(() => vi.useRealTimers());
 
 const start = () => spawnFixtureBridge({ command: [process.execPath, script], closeWaitMs: 2000 });
 const call = (bridge: ReturnType<typeof start>, method: string) =>
@@ -71,16 +73,20 @@ describe('fixture port', () => {
   it('ends stdin on shutdown so the child exits by itself', async () => {
     const bridge = start();
     await call(bridge, 'fast');
-    const started = Date.now();
+    // fake timers never advance, so the kill timer cannot fire: shutdown ends only if the child exits on EOF
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await bridge.shutdown();
-    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it('kills a child that ignores EOF after the bounded wait', async () => {
     const stubborn = path.join(dir, 'stubborn.cjs');
     writeFileSync(stubborn, 'process.stdin.resume(); process.stdin.on("end", () => setInterval(() => {}, 1000));');
+    // the bounded wait runs on fake timers: it fires when the test says so, not after wall time
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const bridge = spawnFixtureBridge({ command: [process.execPath, stubborn], closeWaitMs: 300 });
-    await bridge.shutdown();
+    const closed = bridge.shutdown();
+    await vi.advanceTimersByTimeAsync(300);
+    await closed;
   });
 
   it('publishes the failure screen and returns its path', async () => {
@@ -99,7 +105,11 @@ describe('lazy fixture port', () => {
       return { command: [process.execPath, script], closeWaitMs: 2000, callTimeoutMs: 300 };
     });
     await port.prepare('acme/gain', 'dev-a');
-    await expect(send('hang')).rejects.toThrow(/did not answer/);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const hung = expect(send('hang')).rejects.toThrow(/did not answer/);
+    await vi.advanceTimersByTimeAsync(300);
+    await hung;
+    vi.useRealTimers();
     await expect(send('die')).rejects.toThrow(/code 3/);
     await expect(send('fast')).rejects.toThrow(/exited/);
     expect(port.exited()).toBe(true);
