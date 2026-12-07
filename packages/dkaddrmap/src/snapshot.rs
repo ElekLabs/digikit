@@ -126,8 +126,8 @@ impl Loader {
             .get(SYM_INDEX)
             .ok_or_else(|| format!("snapshot has no {SYM_INDEX}"))?;
         let mut out = vec![];
-        for (k, w) in index.chunks_exact(4).enumerate() {
-            let at = word(w, 0);
+        for (k, w) in index.as_chunks::<4>().0.iter().enumerate() {
+            let at = u64::from(u32::from_be_bytes(*w));
             if at == 0 {
                 continue;
             }
