@@ -243,7 +243,6 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
   const stop = new AbortController();
   const onSignal = (name) => () => stop.abort(new Error(`stopped by ${name}`));
   const handlers = ['SIGINT', 'SIGTERM'].map((name) => [name, onSignal(name)]);
-  for (const [name, handler] of handlers) process.once(name, handler);
   const rig = {
     midi: new MidiOut(link.midiSink),
     ...(drained ? { drained } : {}),
@@ -348,7 +347,9 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
     writeIndex();
   };
   try {
+    for (const [name, handler] of handlers) process.once(name, handler);
     await runCalibration({
+      signal: stop.signal,
       profile,
       steps,
       rig,
@@ -363,6 +364,10 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     writeIndex(message);
+    if (stop.signal.aborted) {
+      console.error(`wb: aborted (${message}); ${index.filter((x) => x.file).length} captures kept in ${out}`);
+      return 1;
+    }
     console.error(`wb: the run failed: ${message} (${index.filter((x) => x.file).length} captures kept in ${out})`);
     return 1;
   } finally {

@@ -245,6 +245,33 @@ test('the stock case is refused when it counted module rows', async () => {
   );
 });
 
+test('an abort during a step that is not set-param stops the run before the next step and case, after the teardown', async () => {
+  const f = fake();
+  const stop = new AbortController();
+  f.rig.midi = new MidiOut({
+    async send(b) {
+      f.log.push(`midi ${Array.from(b).join(',')}`);
+      if (b[0] === 0x90) stop.abort(new Error('stopped by SIGINT'));
+    },
+  });
+  await assert.rejects(
+    run(
+      f.rig,
+      base +
+        `teardown = { steps = "off" }\n[[case]]\nid = "stock"\nsteps = "hold"\nargs = { tracks = "1,2" }\n[[case]]\nid = "b"\nsteps = "hold"\n`,
+      { signal: stop.signal },
+    ),
+    /stopped by SIGINT/,
+  );
+  assert.deepEqual(
+    f.log.filter((l) => l.startsWith('midi 144')),
+    ['midi 144,60,100'],
+    'no step after the abort',
+  );
+  assert.ok(!f.log.includes('stats.start'), 'no capture after the abort');
+  assert.ok(f.log.includes('midi 128,60,0'), 'the teardown still ran');
+});
+
 test('a set-param case is skipped without a parameter setter and plays it with one', async () => {
   const f = fake();
   const text =

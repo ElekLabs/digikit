@@ -135,6 +135,7 @@ export async function withParameterObserver<T>(
     if (initial === undefined) throw new Error(`${label} did not publish a baseline for ${watched.kind}`);
     return { initial, generation: armed };
   };
+  // `watch` calls must be sequential: each one stops the observer in force before it arms the next
   const watch: ParameterWatch = async (watched) => {
     if (generation) {
       const current = generation;

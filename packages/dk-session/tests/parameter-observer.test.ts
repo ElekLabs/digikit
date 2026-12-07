@@ -52,7 +52,7 @@ function fake() {
     stopParameterObserver: vi.fn(async (_generation: number) => {}),
     logConfig: vi.fn(async () => config),
     setLogConfig: vi.fn(async (_level: number, _modules: number[]) => config),
-    clock: { now: async () => 0, pause: async () => {} },
+    clock: { now: async () => 0, pause: async (_ms: number) => {} },
   };
   return { session, events: { listen: vi.fn(async () => {}) }, config };
 }

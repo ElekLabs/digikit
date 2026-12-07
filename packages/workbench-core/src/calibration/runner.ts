@@ -63,6 +63,8 @@ export interface RunInput {
   onCase?: (r: CaseResult) => void | Promise<void>;
   /** Without a `run.firmware_sha256` the captures cannot be refused when device and model differ in firmware: the run is refused unless this is set. */
   allowUnidentifiedFirmware?: boolean;
+  /** Ends the run: checked before every step, capture and case. The case in hand still runs its teardown and stops the counters; the run then fails with the signal's reason. */
+  signal?: AbortSignal;
   log?: (line: string) => void;
 }
 
@@ -138,7 +140,8 @@ function missing(ops: Op[], rig: Rig, modules: string[]): string | undefined {
   return undefined;
 }
 
-async function play(o: Op, rig: Rig, pause?: (ms: number) => Promise<void>): Promise<void> {
+async function play(o: Op, rig: Rig, pause?: (ms: number) => Promise<void>, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
   await playOp(o, rig, pause);
   // a case must not start capturing before the firmware took the notes it was sent
   if (o.op.startsWith('midi.') && rig.drained) await rig.drained();
@@ -187,8 +190,13 @@ async function playOp(o: Op, rig: Rig, pause?: (ms: number) => Promise<void>): P
   }
 }
 
-async function playAll(ops: Op[], rig: Rig, pause?: (ms: number) => Promise<void>): Promise<void> {
-  for (const o of ops) await play(o, rig, pause);
+async function playAll(
+  ops: Op[],
+  rig: Rig,
+  pause?: (ms: number) => Promise<void>,
+  signal?: AbortSignal,
+): Promise<void> {
+  for (const o of ops) await play(o, rig, pause, signal);
 }
 
 /** Split a case's operations at its `capture start` and `capture stop` markers: before, the measured window, after. Without markers the window is empty. */
@@ -296,6 +304,7 @@ export async function runCalibration(i: RunInput): Promise<CaseResult[]> {
       for (const id of needed) if (!hashes[id]) throw new Error(`module ${id}: no file to install (build it first)`);
     }
     for (const { c, ops, after, reason } of plan) {
+      i.signal?.throwIfAborted();
       if (reason) {
         log(`case ${c.id}: skipped, ${reason}`);
         const r = { id: c.id, captures: [], skipped: reason };
@@ -391,7 +400,7 @@ async function runCase(
       if (left > 0) {
         // sending the key takes clock time too (the drain wait): the next slice is shorter by it, so the period stays `retrigger_ms`
         const before = await rig.clock.now();
-        for (const k of keepers) await play(k, rig);
+        for (const k of keepers) await play(k, rig, undefined, i.signal);
         next = Math.max(1, every - ((await rig.clock.now()) - before));
       } else next = every;
     }
@@ -399,8 +408,8 @@ async function runCase(
   let failed: string | undefined;
   let stopError: Error | undefined;
   try {
-    await playAll(setup, rig);
-    await playAll(pre, rig);
+    await playAll(setup, rig, undefined, i.signal);
+    await playAll(pre, rig, undefined, i.signal);
     const requests = [...setup, ...pre].filter(isEffectSetup);
     const selected = await Promise.all(requests.map((o) => rig.effect!(o.type, o.route)));
     const rows = c.modules.length ? await rig.dispatch?.(c.modules) : undefined;
@@ -413,6 +422,7 @@ async function runCase(
       throw new Error(`case ${c.id}: no DSP dispatch rows were published for the selected modules`);
     const input = await sha256Hex(canonicalJson(workload));
     for (let r = 1; r <= profile.repeats; r++) {
+      i.signal?.throwIfAborted();
       log(`case ${c.id}: capture ${r} of ${profile.repeats}`);
       let stopped = false;
       let reading: StatsReading;
@@ -420,7 +430,7 @@ async function runCase(
         await rig.stats.start();
         await pause(profile.warmup_s * 1000);
         const { generation } = await rig.stats.clear();
-        if (marked) await playAll(body, rig, pause);
+        if (marked) await playAll(body, rig, pause, i.signal);
         else await pause(profile.capture_s * 1000);
         await rig.stats.mark?.('Workload end');
         if (dsp) {
@@ -498,7 +508,7 @@ async function runCase(
       captures.push(capture);
       await i.onCapture?.(capture);
     }
-    if (!failed) await playAll(post, rig);
+    if (!failed) await playAll(post, rig, undefined, i.signal);
   } finally {
     // the notes of the case must not hold on into the next one, also after a failure
     await playAll(teardown, rig).catch((e) =>
