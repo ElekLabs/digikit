@@ -10,12 +10,12 @@ Main `9c1f487c5`, instructions per block over every voice slot (32 voices on DT2
 | case | DT2 per block | DN2 per block (16 slots) |
 | --- | --- | --- |
 | stock (no slot installed) | 281 | 200 |
-| slot installed, no row (row zeroed, mask 0) | 1,871 | 1,093 |
+| no module voice: runtime installed, no row registered, every slot's type a stock one | 1,886 | 1,093 |
 | 1 Pluck track (2 voices on DT2, 1 slot on DN2) | 3,978 | 3,020 |
 | 4 Pluck tracks | 10,218 | 9,092 |
 | 16 Pluck tracks, every slot active | 35,178 | 33,380 |
 
-**[C]** An earlier version of this table and of the After table disagreed (701 against 677 for DT2, and 523 on DN2, for "slot installed, no row"). Neither reproduces on main: with the row zeroed after reset (mask 0) every empty slot still takes the stub, `_dv_run` and `_dv_idle` path, which the rig counts as 58 on DT2 and 61 on DN2, so the whole block is 1,871 and 1,093. The 1-track, 4-track and empty-slot rows reproduce exactly (3,978, 10,218, 3,020, 9,092, 58, 61). The branch's no-row figures (561 and 384) are re-measured with the same script and agree with the PR text. **[O]** the no-row row of the old tables came from a state this script does not recreate; it is a case without a machine, so nothing below depends on it.
+**[C]** "No module voice" is the runtime installed with no machine row registered and every slot's type a stock one: what a user with no module machine on any track runs. The table measures exactly that (table zeroed, types 0, steady state, slot 0 then the other slots, plus the hook on the branch). The earlier figures (701 or 677 on DT2, 523 on DN2) do not reproduce on main: the scripts that gave them are not in the history, and no state of this rig gives them (every empty slot takes the stub, `_dv_run` and `_dv_idle`: 58 instructions on DT2, 61 on DN2). A first re-measure gave 1,871 on DT2; the same script with slot 0 at type 0 gives 88 for slot 0 and 1,886. DN2 reproduces at 1,093. The 1-track, 4-track and empty-slot rows reproduce exactly. Branch: 24 (hook) + 41 + 31 x 16 = 561 on DT2, 24 + 60 + 15 x 20 = 384 on DN2.
 
 An empty slot with a row registered cost 58 instructions on DT2 (stock 8) and 61 on DN2 (stock 10): the stage 1 breadcrumb write, the type read and the mask test
 on DT2; the type read and the mask test with a save and restore of R1, R2, I4, L4 on DN2. With one Pluck track (two voices) the 30 empty DT2 voices were 1,740 of the 3,978.
@@ -91,7 +91,7 @@ Rig counts, `digikit/pluck`, Python MachineRig, main `9c1f487c5` and this branch
 
 | case | DT2 main | DT2 branch | DN2 main | DN2 branch |
 | --- | --- | --- | --- | --- |
-| slot installed, no row | 1,871 | 561 | 1,093 | 384 |
+| no module voice (installed, no row) | 1,886 | 561 | 1,093 | 384 |
 | 1 Pluck track | 3,978 | 3,119 (-859) | 3,020 | 2,612 (-408) |
 | 4 Pluck tracks | 10,218 | 9,467 (-751) | 9,092 | 8,591 (-501) |
 | **full load: every slot active (16 tracks = 32 voices on DT2, 16 slots on DN2)** | 35,178 | 34,859 (-319) | 33,380 | 32,507 (-873) |
