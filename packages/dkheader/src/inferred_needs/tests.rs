@@ -728,7 +728,8 @@ fn a_module_that_registers_settings_takes_the_part_behind_its_record() {
         ui.arena,
         record_block_bytes(32, true).next_multiple_of(16) + ARENA_HDR
     );
-    assert!(ui.arena >= plain.arena + RECORD_UI_BYTES);
+    // the arena rounds each block to 16 bytes, so the part adds its bytes to within one round
+    assert!(ui.arena + 16 > plain.arena + RECORD_UI_BYTES);
 }
 
 #[test]

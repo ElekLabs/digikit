@@ -52,7 +52,7 @@ impl LoadScratch {
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The bytes of load scratch the module whose header table is kept at index `k` needs (the services' `scratch_bytes` over its keys), rounded to what the arena takes for the
-    /// block. 0 for a table the keys cannot be read from (the load refuses it for that reason) or a module no service asks scratch for. The fit adds it to the module's arena need.
+    /// block. 0 for a table the keys cannot be read from (the load refuses it for that reason) or a module no service asks scratch for. The fit adds it, and the settle block's bytes, to the module's arena need.
     pub(crate) unsafe fn scratch_need(&mut self, k: usize) -> u32 {
         if k >= BOOT_ROWS {
             return 0;
@@ -62,6 +62,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return 0;
         };
         let bytes = u32::try_from(self.r.module_scratch_bytes(&keys)).unwrap_or(u32::MAX);
-        bytes
+        // the settle block of the load (`settle_services`) is taken from the same arena before the module's own blocks, so the verdict counts it
+        bytes.saturating_add(Self::settle_bytes())
     }
 }
