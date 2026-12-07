@@ -56,6 +56,7 @@ export const TIERS = {
       'lint',
       'fmt-check',
       'rust-fmt',
+      'rust-clippy',
       'typecheck',
       'test-host',
       'python-checks',
@@ -92,7 +93,7 @@ export const TIERS = {
 };
 
 // The levels (docs/TESTING.md "Levels"): `all` is the merge gate; the others select the targets of their level, taken from
-// tools/nx/test-levels.mjs. A target of no level (build, pack, clippy, check) runs only in `all`.
+// tools/nx/test-levels.mjs. A target of no level (build, pack, check) runs only in `all`; the static checks of `changed` (lint, format, clippy, types) run in `test` too.
 const STATIC_CHECKS = TIERS.changed.targets.filter((t) => !levelNameOf('', t) && t !== 'test-host');
 const OF_LEVEL = (level) => [...MERGE_TARGETS, 'test-assembly'].filter((t) => levelNameOf('', t) === level);
 const E2E_TARGETS = OF_LEVEL('e2e');
@@ -361,6 +362,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       : ['pnpm', ['nx:pilot', ...command]];
   const commands = [tier?.runMany ? ['run-many', ...args] : ['affected', ...args]];
   if (tier?.skipCache) commands[0].push(...fullTierFlags(tier).flags);
+  // A CI runner has no generated SHARC core and no desktop GUI libraries: the crates tagged `rust-local` (tools/nx/cargo.mjs) are not linted there.
+  if (process.env.CI && tier?.targets?.includes('rust-clippy')) commands[0].push('--exclude', 'tag:rust-local');
   if (tier?.env) Object.assign(process.env, tier.env);
   if (tier?.cachedRustTests) {
     // Affected against the gate base, limited to the cached crates by excluding the others (`--projects` would reach cargo through `affected`).
