@@ -40,7 +40,8 @@ impl Controller {
             card.as_deref(),
             std::env::var_os("DIGI_COLD_RELAX_FS").is_some(),
         );
-        let zero = self.audio.as_ref().is_some_and(|audio| audio.zero);
+        let options = self.engine.load_options();
+        let zero = options.zero();
         let mode = if zero { "-zero" } else { "" };
         let cache = self.snapshot_root().join(format!(
             "{main_sha}{card_key}-f{SNAPSHOT_FORMAT}{mode}.snap"
@@ -81,10 +82,7 @@ impl Controller {
                 .map_err(&rejected)?;
         }
         let used_card = saved_overlay_applied(card_obj.as_ref(), self.card_synced(card.as_deref()));
-        let playback = self
-            .audio
-            .as_ref()
-            .map_or(self.engine.pacing.playback(), |audio| audio.playback);
+        let playback = options.patched_playback();
         let mut runtime =
             Runtime::new_patched(&bytes, card_obj, &base_sha, playback).map_err(&rejected)?;
         if zero {
@@ -113,7 +111,7 @@ impl Controller {
         // A ready snapshot holds no running peer CPU, and its key (MAIN, card) does not name the peer mode: one saved in
         // the responder mode, or by an earlier build, would restore a MAIN that already handed its peer program over, and the
         // peer would never start (0.00x for ever). A running peer boots cold; the responder (DSP off) keeps the cache.
-        let cache = cache.filter(|_| boot_cache_applies(self.engine.dsp, runtime.has_peer_cpu()));
+        let cache = cache.filter(|_| boot_cache_applies(options.dsp(), runtime.has_peer_cpu()));
         let cache_hit = start != "cold" && cache.as_ref().is_some_and(|p| p.is_file());
         if cache_hit && let Some(path) = &cache {
             SnapshotStore::used(path);

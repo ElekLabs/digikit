@@ -10,7 +10,7 @@
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
 use digi_coupled::{
-    CoupledRuntime as Runtime, STEP_CHUNK,
+    AudioOptions, CoupledRuntime as Runtime, STEP_CHUNK,
     pcm_observer::PcmSource,
     scenario::{self, Action, Scenario},
 };
@@ -32,6 +32,7 @@ mod input;
 mod install;
 mod job;
 mod jobs;
+mod load_options;
 mod loaded;
 mod memory;
 mod midi_usb;
@@ -54,6 +55,7 @@ pub(crate) use flash_boot::FlashBoot;
 pub(crate) use held::Held;
 pub(crate) use job::{Job, JobDone, JobKind, Ticket, Until};
 pub(crate) use jobs::JobProgress;
+pub(crate) use load_options::{AudioChoice, LoadOptions};
 pub(crate) use loaded::{Loaded, PairInputs};
 pub use mode::Mode;
 pub(crate) use pacing::Pacing;
@@ -72,7 +74,9 @@ pub(crate) struct Engine {
     sink: Arc<dyn EngineEvents>,
     paths: EnvPaths,
     pub(crate) runtime: Option<Runtime>,
-    pub(crate) pcm_source: Option<Arc<PcmSource>>,
+    pcm_source: Option<Arc<PcmSource>>,
+    /// The audio inputs in force (see `Engine::audio`).
+    audio: Option<AudioOptions>,
     /// Raised whenever the runtime is replaced, whoever asked.
     pub(crate) epoch: u64,
     pub(crate) loaded: Option<Loaded>,
@@ -121,6 +125,7 @@ impl Engine {
         pace_free: bool,
         playback: bool,
         pcm_source: Option<Arc<PcmSource>>,
+        audio: Option<AudioOptions>,
         scenario: Option<Scenario>,
     ) -> Self {
         Self {
@@ -128,6 +133,7 @@ impl Engine {
             paths,
             runtime: None,
             pcm_source,
+            audio,
             epoch: 0,
             loaded: None,
             startup_snapshot: None,

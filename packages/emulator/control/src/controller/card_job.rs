@@ -40,7 +40,7 @@ pub(super) fn run_card_job(
     syx: Vec<u8>,
     dir: PathBuf,
     run_dir: PathBuf,
-    audio: Option<AudioOptions>,
+    options: LoadOptions,
     status: &Mutex<Value>,
     cancel: &AtomicBool,
 ) -> Result<CardReady, String> {
@@ -72,7 +72,7 @@ pub(super) fn run_card_job(
     let mut ready = None;
     // Zero DSP has no DSP image and no card ready pair: the runtime restores
     // the base snapshot and attaches the card on the ColdFire side only.
-    if let Some(audio) = audio.as_ref().filter(|a| !a.zero) {
+    if let Some(audio) = options.audio().filter(|a| !a.zero) {
         if ready_cached {
             set_status(
                 status,

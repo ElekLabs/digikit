@@ -24,8 +24,7 @@ impl Controller {
         let (runtime, error) = runtime_from(
             &bytes,
             card.clone(),
-            self.audio.as_ref(),
-            self.engine.pacing.playback(),
+            &self.engine.load_options(),
             self.card_synced(card.as_deref()),
         )
         .map_err(|e| RpcError::new(code::FIRMWARE_REJECTED, e))?;
@@ -78,8 +77,7 @@ impl Controller {
         let (runtime, error) = runtime_from(
             &base_bytes,
             card.clone(),
-            self.audio.as_ref(),
-            self.engine.pacing.playback(),
+            &self.engine.load_options(),
             self.card_synced(card.as_deref()),
         )
         .map_err(|e| RpcError::new(code::FIRMWARE_REJECTED, e))?;

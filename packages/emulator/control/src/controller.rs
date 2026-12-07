@@ -40,9 +40,9 @@ use crate::{
     cards::{self, CardPaths},
     devicefolders::{DeviceFolders, DeviceFoldersConfig, device_ok},
     engine::{
-        self, Chunk, CpuReset, Engine, EngineError, EngineEvent, EnvPaths, FlashBoot, JobDone,
-        JobKind, JobProgress, Loaded, PairInputs, ReloadState, RuntimeStatus, Ticket, UiStep,
-        Until, installed_runtime_info, load_runtime_report, patch_runtime_info,
+        self, AudioChoice, Chunk, CpuReset, Engine, EngineError, EngineEvent, EnvPaths, FlashBoot,
+        JobDone, JobKind, JobProgress, LoadOptions, Loaded, PairInputs, ReloadState, RuntimeStatus,
+        Ticket, UiStep, Until, installed_runtime_info, load_runtime_report, patch_runtime_info,
     },
     events::Events,
     firmware::{self, Analysis},
@@ -137,9 +137,7 @@ struct Controller {
     out: Arc<EventOut>,
     /// The requests waiting for their job: a job ticket matched to the reply it ends with.
     replies: HashMap<Ticket, RpcReply>,
-    /// The audio options in force: a loaded card's own ready state replaces the
-    /// launch options' until a firmware is loaded without a card.
-    audio: Option<AudioOptions>,
+    /// The launch audio options; the audio in force lives in the engine.
     audio_default: Option<AudioOptions>,
     /// The ready inputs of other devices (`Config::audio_alt`): a firmware of one of them boots coupled on its own DSP.
     audio_alt: Vec<AudioOptions>,
@@ -196,6 +194,7 @@ impl Controller {
             config.pace_free,
             config.playback,
             config.pcm_source,
+            config.audio.clone().filter(|_| config.dsp != Some(false)),
             config.scenario.map(|setup| setup.scenario),
         );
         Self {
@@ -206,7 +205,6 @@ impl Controller {
             audio_default: config.audio.clone(),
             audio_alt: config.audio_alt,
             audio_resolver: config.audio_resolver,
-            audio: config.audio.filter(|_| config.dsp != Some(false)),
             run_dir: config.run_dir,
             snapshot_dir: config.snapshot_dir,
             on_quit: config.on_quit,

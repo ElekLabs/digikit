@@ -188,7 +188,7 @@ impl Controller {
             }
             if !self
                 .audio_for_base(base)
-                .or_else(|| self.audio.clone())
+                .or_else(|| self.engine.audio().cloned())
                 .is_some_and(|a| !a.zero)
             {
                 return Err(RpcError::bad_params(
@@ -209,11 +209,12 @@ impl Controller {
         if replace {
             // As `ui_load` always did: forget the running firmware, its card job and its audio setup.
             self.cancel_card();
-            self.audio = if self.engine.dsp {
+            let audio = if self.engine.dsp {
                 self.audio_for_base(base_param.as_deref().unwrap_or(&new.sha256))
             } else {
                 None
             };
+            self.engine.set_audio(audio);
             self.card_last = json!({"state": "idle"});
             self.read_error = None;
             self.engine.runtime = None;
@@ -237,7 +238,7 @@ impl Controller {
             if base_sha != new.sha256 && stock_base.is_none() {
                 let audio = self
                     .audio_for_base(&base_sha)
-                    .or_else(|| self.audio.clone());
+                    .or_else(|| self.engine.audio().cloned());
                 stock_base =
                     first_coupled_stock_base(audio.as_ref(), &base_sha).map_err(&rejected)?;
             }

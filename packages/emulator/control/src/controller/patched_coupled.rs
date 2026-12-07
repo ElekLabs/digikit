@@ -22,7 +22,10 @@ impl Controller {
         reply: &RpcReply,
     ) -> Result<CoupledLoad, RpcError> {
         let rejected = |m: String| RpcError::new(code::FIRMWARE_REJECTED, m);
-        let Some(mut audio) = self.audio_for_base(base_sha).or_else(|| self.audio.clone()) else {
+        let Some(mut audio) = self
+            .audio_for_base(base_sha)
+            .or_else(|| self.engine.audio().cloned())
+        else {
             return Ok(CoupledLoad::Unavailable("no coupled audio inputs".into()));
         };
         let unavailable = |why: String| Ok(CoupledLoad::Unavailable(why));

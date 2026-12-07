@@ -68,15 +68,11 @@ pub(super) fn card_for(
 pub(super) fn runtime_from(
     bytes: &[u8],
     image: Option<PathBuf>,
-    audio: Option<&AudioOptions>,
-    host_playback: bool,
+    options: &LoadOptions,
     synced: bool,
 ) -> Result<(Runtime, Option<ReadError>), String> {
     let (card, error) = card_for(image)?;
     let used_card = saved_overlay_applied(card.as_ref(), synced);
-    let mut runtime = Runtime::with_host_playback(bytes, card, audio, host_playback)?;
-    if used_card {
-        runtime.relax_fs_check();
-    }
+    let runtime = options.runtime(bytes, card, used_card)?;
     Ok((runtime, error))
 }

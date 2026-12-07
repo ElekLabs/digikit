@@ -81,7 +81,11 @@ impl Controller {
         let cancel = Arc::new(AtomicBool::new(false));
         let (done_tx, done) = mpsc::channel();
         let (worker_status, worker_cancel) = (status.clone(), cancel.clone());
-        let (worker_syx, run_dir, audio) = (syx.clone(), self.run_dir.clone(), self.audio.clone());
+        let (worker_syx, run_dir, audio) = (
+            syx.clone(),
+            self.run_dir.clone(),
+            self.engine.load_options(),
+        );
         let source_dir = dir.clone();
         thread::Builder::new()
             .name("digi-card".into())
@@ -170,23 +174,16 @@ impl Controller {
         seconds: f64,
         sync: bool,
     ) -> Result<Value, String> {
-        let mut audio = self.audio.clone();
-        if let (Some(audio), Some((snapshot, dsp))) = (audio.as_mut(), ready.ready.as_ref()) {
-            audio.snapshot = snapshot.clone();
-            audio.state = dsp.clone();
+        let mut options = self.engine.load_options();
+        if let Some((snapshot, dsp)) = ready.ready.as_ref() {
+            options = options.with_ready_state(snapshot.clone(), dsp.clone());
         }
-        let (runtime, error) = runtime_from(
-            syx,
-            Some(ready.paths.image.clone()),
-            audio.as_ref(),
-            self.engine.pacing.playback(),
-            sync,
-        )?;
+        let (runtime, error) = runtime_from(syx, Some(ready.paths.image.clone()), &options, sync)?;
         let has_audio = runtime.has_audio();
         if let Some(loaded) = self.engine.loaded.as_mut() {
             loaded.card = Some(ready.paths.image.clone());
         }
-        self.audio = audio;
+        self.engine.set_audio(options.audio().cloned());
         self.install(runtime, error);
         // The webview's pump never sees the restore; hand it the first frame.
         if let Some(runtime) = self.engine.runtime.as_mut() {

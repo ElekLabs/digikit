@@ -141,7 +141,8 @@ impl Controller {
         self.mirror_flush();
         self.folder_state.clear_next_auto();
         self.cancel_card();
-        self.audio = self.audio_for_base(&cards::sha256_hex(&bytes));
+        let audio = self.audio_for_base(&cards::sha256_hex(&bytes));
+        self.engine.set_audio(audio);
         self.card_last = json!({"state": "idle"});
         self.engine.runtime = None;
         self.read_error = None;
@@ -154,8 +155,7 @@ impl Controller {
         let (runtime, error) = runtime_from(
             &bytes,
             image.clone(),
-            self.audio.as_ref(),
-            self.engine.pacing.playback(),
+            &self.engine.load_options(),
             self.card_synced(image.as_deref()),
         )?;
         self.adopt_card_folder(image.as_ref());
@@ -190,13 +190,7 @@ impl Controller {
         );
         let image_changed = loaded.current != bytes;
         let synced = self.card_synced(image.as_deref());
-        let (runtime, error) = runtime_from(
-            &bytes,
-            image,
-            self.audio.as_ref(),
-            self.engine.pacing.playback(),
-            synced,
-        )?;
+        let (runtime, error) = runtime_from(&bytes, image, &self.engine.load_options(), synced)?;
         self.out.set_session(next_session);
         self.engine.loaded = self.engine.loaded.take().map(|mut l| {
             if image_changed {
