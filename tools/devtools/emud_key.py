@@ -64,7 +64,6 @@ SOURCE_GLOBS = (
     "runtime/core/sdk/src/**",
     "devices/**",
     "ports/*.toml",
-    "ports/fw/**",
     "tests/scenarios/*.json",
     "sdk/sdk.toml",
     "sdk/proto/**",
