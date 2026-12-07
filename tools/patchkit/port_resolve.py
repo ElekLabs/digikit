@@ -165,7 +165,8 @@ def ported_firmware(root: Path = ROOT) -> list[str]:
 
 
 RULE_TABLES = ("fn", "site", "data", "value", "sites")
-UNRESOLVED_TABLES = ("struct",)
+# a `struct` and a `level7` entry have no rule to resolve; `patchkit gen` reads them (the level-7 handlers and what they reach, fwgen.rs `check_level7`)
+UNRESOLVED_TABLES = ("struct", "level7")
 HOOK_MODES = ("before", "replace", "retarget")
 SUBSYSTEMS = "subsystems.toml"
 NAME_SEGMENT = re.compile(r"[a-z0-9_]+")

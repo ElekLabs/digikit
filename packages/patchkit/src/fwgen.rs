@@ -46,6 +46,28 @@ struct Files {
     hook: Vec<Hook>,
     #[serde(default)]
     r#struct: Vec<StructEntry>,
+    /// The level-7 interrupt handlers and what they reach (see [`Level7`]).
+    #[serde(default)]
+    level7: Vec<Level7>,
+}
+
+/// A `level7` entry: an interrupt handler of ColdFire level 7, which no interrupt mask holds off, and the functions it reaches. The runtime patches a service's hook site while it holds the
+/// mask, but the patch (6 bytes) is not atomic against a handler that nothing masks, so a service hook whose site lies in a function that a level-7 handler reaches is refused (`check_level7`).
+/// `status = "closed"` names the `handler` (a declared `fn`) and every function it `reaches` besides itself (declared `fn` or `site` entries: the reach is decided by reading the image, and
+/// the entry holds the result); `status = "open"` is a level-7 source whose handler is not identified yet: it refuses nothing, and stays in the declarations as the known gap.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+struct Level7 {
+    name: String,
+    #[serde(default)]
+    devices: Vec<String>,
+    status: String,
+    handler: Option<String>,
+    #[serde(default)]
+    reaches: Vec<String>,
+    mark: Option<String>,
+    doc: Option<String>,
 }
 
 /// A `fn`, `site`, `data`, `value` or `sites` entry. Only `name`, `cpu`, `sig` and `bind` are used here.
@@ -103,6 +125,12 @@ struct Hook {
     /// A relay hook whose site starts with a call (`jsr` or `bsr`) that a `Consumed` action replaces: the service's result stands for the call's result and the displaced call does not run.
     #[serde(default)]
     consumes: bool,
+    /// A relay hook's policy, a fact of the site (what the firmware expects of the call): `"single"` (one owner, the default), `"chain"` (many owners in callback order, the first row that answers other than Continue ends the walk) or `"all"` (every row runs). Only with `relay = true`.
+    policy: Option<String>,
+    /// The tasks that read a relay hook's site, only with `relay = true` and `context = "task"` (then required): each is a task the installer's park gate waits for (`dkheader::PARK_TASKS`), so a site that
+    /// another task (the MIDI input task) can be inside is refused at generation time (docs/plans/site-relay.md 3.12 "Contexts").
+    #[serde(default)]
+    readers: Vec<String>,
     /// A raw hook whose service calls the stock path (`dk_stock_<hash>`, `jsr`) and takes no `tail`: `stock = true`. The port file marks the site as kind `stock`
     /// (the displaced instructions are copied from flash after the hash check). `patchkit port build` lists it in the port file.
     #[serde(default)]
@@ -293,6 +321,8 @@ pub struct HookDecl {
     pub relay: bool,
     /// `consumes = true` (relay hooks only): the first displaced instruction is a call that the `Consumed` action skips.
     pub consumes: bool,
+    /// The `policy` of a relay hook (`Single` for every other hook).
+    pub policy: dkheader::RelayPolicy,
     pub stock: bool,
     /// A patch site of this many bytes (1, 2 or 4), not a hook.
     pub patch: Option<u32>,
@@ -307,8 +337,15 @@ pub struct HookDecl {
 
 /// The prefix of a `users` entry that is a service module id.
 pub const SERVICE_USER_PREFIX: &str = "core/services/";
-/// The test fixtures that take a hook or patch of their own (`test/svc-test` and `test/local-step` the test hook, `test/local-patch` a patch): services for the port set like the core services.
-pub const TEST_SERVICE_USERS: [&str; 3] = ["test/svc-test", "test/local-patch", "test/local-step"];
+/// The test fixtures that take a hook or patch of their own (`test/svc-test` and `test/local-step` the test hook, `test/relay-chain-first` and `-second` the relay chain hook, `test/relay-task` the relay task hook, `test/local-patch` a patch): services for the port set like the core services.
+pub const TEST_SERVICE_USERS: [&str; 6] = [
+    "test/svc-test",
+    "test/local-patch",
+    "test/local-step",
+    "test/relay-chain-first",
+    "test/relay-chain-second",
+    "test/relay-task",
+];
 
 /// The ColdFire names and hooks of `ports/fw/` whose `users` list names a service (`core/services/*`): the set a port file lists. A hook may appear once per
 /// device (the same name, `devices` apart).
@@ -368,6 +405,7 @@ pub fn service_decls_with(
                     tail: h.tail || h.relay,
                     relay: h.relay,
                     consumes: h.consumes,
+                    policy: policy_of(h)?,
                     stock: h.stock,
                     patch: h.patch,
                     handler: h.handler.is_some(),
@@ -1199,6 +1237,128 @@ pub(crate) fn expand_regs(name: &str, cf: bool, list: &[String]) -> Result<Vec<S
     Ok(out)
 }
 
+/// The policy a hook declares (`Single` when it names none); `check_hook` has refused a name that is not one.
+fn policy_of(h: &Hook) -> Result<dkheader::RelayPolicy> {
+    match &h.policy {
+        None => Ok(dkheader::RelayPolicy::Single),
+        Some(text) => dkheader::RelayPolicy::parse(text).ok_or_else(|| {
+            err!(
+                "{}: `policy = {text:?}` is not single, chain or all",
+                h.name
+            )
+        }),
+    }
+}
+
+/// The task rule of a relay site (docs/plans/site-relay.md 3.12 "Contexts"): a `task` relay site names its `readers`, and every one is a task the park gate covers; `readers` means nothing elsewhere.
+fn check_readers(h: &Hook) -> Result<()> {
+    let name = h.name.as_str();
+    let task = h.relay && h.context.as_deref() == Some("task");
+    if !task {
+        if !h.readers.is_empty() {
+            return Err(err!(
+                "{name}: `readers` is only for a relay hook with `context = \"task\"`"
+            ));
+        }
+        return Ok(());
+    }
+    if h.readers.is_empty() {
+        return Err(err!(
+            "{name}: a `task` relay hook names its `readers` (tasks of {:?})",
+            park_task_names()
+        ));
+    }
+    if let Some(other) = h
+        .readers
+        .iter()
+        .find(|r| !dkheader::PARK_TASKS.iter().any(|t| t.name == r.as_str()))
+    {
+        return Err(err!(
+            "{name}: reader {other:?} is not a task the park gate covers ({:?}); a relay task site read by another task is refused",
+            park_task_names()
+        ));
+    }
+    Ok(())
+}
+
+/// The level-7 rule (docs/plans/site-relay.md 3.12): a `level7` entry is well formed (`closed` has a declared handler and declared `reaches`, `open` has neither), and no hook that a service
+/// takes at run time has its site in a function that a closed entry's handler or reach names, on a device both list. The functions are told apart by the hash of their rule: the declarations
+/// say where a site lies (the rule of a `site` is its function's hash plus an offset), so the check needs no image.
+fn check_level7(files: &[Files]) -> Result<()> {
+    let rule_hash = |rule: &toml::Value| {
+        rule.get("hash")
+            .and_then(|h| h.as_str())
+            .map(str::to_string)
+    };
+    let mut hashes: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for f in files {
+        for e in f.r#fn.iter().chain(&f.site).chain(&f.sites) {
+            if let Some(h) = rule_hash(&e.rule) {
+                hashes.entry(e.name.as_str()).or_default().push(h);
+            }
+        }
+    }
+    let overlap = |a: &[String], b: &[String]| {
+        a.is_empty() || b.is_empty() || a.iter().any(|d| b.contains(d))
+    };
+    let mut reached: Vec<(&Level7, Vec<String>)> = Vec::new();
+    for l in files.iter().flat_map(|f| &f.level7) {
+        split_name(&l.name, "level7")?;
+        let of = |name: &str| -> Result<Vec<String>> {
+            hashes.get(name).cloned().ok_or_else(|| {
+                err!(
+                    "{}: {name} is not a declared `fn` or `site` with a rule",
+                    l.name
+                )
+            })
+        };
+        match (l.status.as_str(), &l.handler) {
+            ("closed", Some(handler)) => {
+                let mut all = of(handler)?;
+                for r in &l.reaches {
+                    all.extend(of(r)?);
+                }
+                reached.push((l, all));
+            }
+            ("closed", None) => {
+                return Err(err!("{}: `status = \"closed\"` needs a `handler`", l.name));
+            }
+            ("open", None) if l.reaches.is_empty() => {}
+            ("open", _) => {
+                return Err(err!(
+                    "{}: `status = \"open\"` is a handler that is not identified yet: no `handler` or `reaches`",
+                    l.name
+                ));
+            }
+            (other, _) => {
+                return Err(err!("{}: status {other:?} is not closed or open", l.name));
+            }
+        }
+    }
+    for h in files.iter().flat_map(|f| &f.hook) {
+        let at_run_time = h.users.iter().any(|u| {
+            u.starts_with(SERVICE_USER_PREFIX) || TEST_SERVICE_USERS.contains(&u.as_str())
+        });
+        if !at_run_time {
+            continue;
+        }
+        let Some(site) = hashes.get(h.site.as_str()) else {
+            continue;
+        };
+        for (l, all) in &reached {
+            if overlap(&l.devices, &h.devices) && site.iter().any(|s| all.contains(s)) {
+                return Err(err!(
+                    "{}: its site {} lies in a function that the level-7 handler {} reaches: level 7 is not masked, so the 6-byte runtime patch is not atomic against it",
+                    h.name,
+                    h.site,
+                    l.name
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Checks a hook. A ColdFire hook with a `handler` gives its subsystem and definition.
 fn check_hook(
     h: &Hook,
@@ -1285,10 +1445,18 @@ fn check_hook(
             "{name}: `relay = true` needs an explicit `context` (the row readers depend on it)"
         ));
     }
-    if h.relay && h.context.as_deref() != Some("interrupt") {
-        return Err(err!(
-            "{name}: `relay = true` takes only `context = \"interrupt\"` while the relay is interrupt-only: a task or UI context needs the park gate, which relay sites skip (the loader refuses it too)"
-        ));
+    check_readers(h)?;
+    if let Some(text) = &h.policy {
+        let Some(policy) = dkheader::RelayPolicy::parse(text) else {
+            return Err(err!(
+                "{name}: `policy = {text:?}` is not single, chain or all"
+            ));
+        };
+        if !h.relay && policy != dkheader::RelayPolicy::Single {
+            return Err(err!(
+                "{name}: `policy = {text:?}` is only for a relay hook (`relay = true`)"
+            ));
+        }
     }
     if h.tail && (h.handler.is_some() || !cf || h.mode != "replace") {
         return Err(err!(
@@ -1381,13 +1549,15 @@ pub fn render(decls: &[(&str, &str)]) -> Result<Vec<(String, String)>> {
             .chain(&f.sites)
             .map(|e| (&e.name, &e.doc))
             .chain(f.r#struct.iter().map(|s| (&s.name, &s.doc)))
-            .chain(f.hook.iter().map(|h| (&h.name, &h.doc)));
+            .chain(f.hook.iter().map(|h| (&h.name, &h.doc)))
+            .chain(f.level7.iter().map(|l| (&l.name, &l.doc)));
         for (name, doc) in docs {
             if doc.as_deref().is_none_or(|d| d.trim().is_empty()) {
                 return Err(err!("{name}: no doc"));
             }
         }
     }
+    check_level7(&files)?;
     // the structs first: their short names and sizes are the types of the other entries
     let mut info = Info::new();
     for f in &files {
@@ -1946,6 +2116,7 @@ pub fn generate_with_ports(root: &Path) -> Result<Vec<(String, String)>> {
 #[cfg(test)]
 mod tests {
     use super::{c_comment, render, service_decls};
+    use dkheader::RelayPolicy;
     use dkheader::{CTX_ABOVE_UI, CTX_TASK, CTX_UI};
 
     fn hook_text(context: &str) -> String {
@@ -2013,7 +2184,7 @@ doc = "A probe."
     }
 
     #[test]
-    fn a_relay_hook_needs_a_context_and_refuses_stock_patch_exits_and_a_handler() {
+    fn a_relay_hook_takes_every_context_needs_one_and_refuses_stock_patch_exits_and_a_handler() {
         let refused = |extra: &str| {
             let site = "[[site]]\nname = \"cf.view.site.probe\"\ncpu = \"cf\"\nrule = { kind = \"cf_func\", hash = \"00\", offset = 0, len = 8 }\ndoc = \"A probe.\"\n";
             let text = format!("{site}{}", relay_text(extra));
@@ -2023,10 +2194,18 @@ doc = "A probe."
         };
         let ctx = "context = \"interrupt\"\n";
         assert!(refused("").contains("explicit `context`"));
-        for c in ["task", "ui", "above_ui"] {
+        for (c, want) in [
+            ("task", CTX_TASK),
+            ("ui", CTX_UI),
+            ("above_ui", CTX_ABOVE_UI),
+            ("interrupt", dkheader::CTX_IRQ),
+        ] {
+            let h = &service_decls(&[relay_text(&format!("context = \"{c}\"")).as_str()])
+                .unwrap()
+                .1[0];
             assert!(
-                refused(&format!("context = \"{c}\"\n")).contains("only `context = \"interrupt\"`"),
-                "{c}"
+                h.relay && h.context == want,
+                "a relay hook in the {c} context"
             );
         }
         assert!(refused(&format!("{ctx}stock = true")).contains("`relay = true`"));
@@ -2040,6 +2219,161 @@ doc = "A probe."
             ))
             .contains("`relay = true`")
         );
+    }
+
+    #[test]
+    fn a_relay_task_site_is_read_only_by_tasks_the_park_gate_covers() {
+        let site = "[[site]]\nname = \"cf.view.site.probe\"\ncpu = \"cf\"\nrule = { kind = \"cf_func\", hash = \"00\", offset = 0, len = 8 }\ndoc = \"A probe.\"\n";
+        let run = |hook: String| render(&[("ports/fw/view.toml", &format!("{site}{hook}"))]);
+        let task = |readers: &str| run(relay_text(&format!("context = \"task\"\n{readers}")));
+        assert!(task("readers = [\"bgworker\"]").is_ok());
+        assert!(task("readers = [\"bgworker\", \"console\"]").is_ok());
+        let missing = task("").unwrap_err().to_string();
+        assert!(missing.contains("names its `readers`"), "{missing}");
+        let midi = task("readers = [\"bgworker\", \"midi\"]")
+            .unwrap_err()
+            .to_string();
+        assert!(midi.contains("not a task the park gate covers"), "{midi}");
+        let ui = run(relay_text("context = \"ui\"\nreaders = [\"bgworker\"]"))
+            .unwrap_err()
+            .to_string();
+        assert!(ui.contains("`readers` is only for"), "{ui}");
+    }
+
+    #[test]
+    fn a_relay_hook_has_a_policy_and_only_a_relay_hook_may_name_chain_or_all() {
+        let policy = |extra: &str| {
+            service_decls(&[relay_text(&format!("context = \"ui\"\n{extra}")).as_str()])
+                .unwrap()
+                .1[0]
+                .policy
+        };
+        assert_eq!(policy(""), RelayPolicy::Single, "single is the default");
+        assert_eq!(policy("policy = \"single\""), RelayPolicy::Single);
+        assert_eq!(policy("policy = \"chain\""), RelayPolicy::Chain);
+        assert_eq!(policy("policy = \"all\""), RelayPolicy::All);
+        let site = "[[site]]\nname = \"cf.view.site.probe\"\ncpu = \"cf\"\nrule = { kind = \"cf_func\", hash = \"00\", offset = 0, len = 8 }\ndoc = \"A probe.\"\n";
+        let refused = |text: String| {
+            render(&[("ports/fw/view.toml", &format!("{site}{text}"))])
+                .unwrap_err()
+                .to_string()
+        };
+        let plain = refused(hook_text("policy = \"chain\"\n"));
+        assert!(plain.contains("only for a relay hook"), "{plain}");
+        let all = refused(hook_text("policy = \"all\"\n"));
+        assert!(all.contains("only for a relay hook"), "{all}");
+        let bad = refused(relay_text("context = \"ui\"\npolicy = \"many\"\n"));
+        assert!(bad.contains("not single, chain or all"), "{bad}");
+        // a plain hook may say `single`: it is the default spelled out
+        assert!(
+            render(&[(
+                "ports/fw/view.toml",
+                &format!("{site}{}", hook_text("policy = \"single\"\n"))
+            )])
+            .is_ok()
+        );
+    }
+
+    /// A probe site in a function (rule hash `aa`), a second site in another function (`bb`) and a service hook on `site`.
+    fn level7_text(level7: &str, site: &str) -> String {
+        format!(
+            r#"
+[[fn]]
+name = "cf.rtos.fn.handler7"
+cpu = "cf"
+rule = {{ kind = "cf_func", hash = "aa", offset = 0, len = 8 }}
+doc = "The handler."
+
+[[site]]
+name = "cf.rtos.site.in_handler"
+cpu = "cf"
+rule = {{ kind = "cf_func", hash = "aa", offset = 4, len = 8 }}
+doc = "A site in the handler's function."
+
+[[site]]
+name = "cf.rtos.site.elsewhere"
+cpu = "cf"
+rule = {{ kind = "cf_func", hash = "bb", offset = 4, len = 8 }}
+doc = "A site in another function."
+
+{level7}
+
+[[hook]]
+name = "cf.rtos.hook.probe"
+site = "{site}"
+cpu = "cf"
+mode = "replace"
+regs = {{ in = [], clobbers = [] }}
+users = ["core/services/probe"]
+doc = "A service hook."
+"#
+        )
+    }
+
+    const CLOSED: &str = "[[level7]]\nname = \"cf.rtos.level7.test\"\nstatus = \"closed\"\nhandler = \"cf.rtos.fn.handler7\"\ndoc = \"A level-7 handler.\"\n";
+
+    #[test]
+    fn a_service_hook_in_a_function_a_level7_handler_reaches_is_refused_and_one_elsewhere_is_not() {
+        let refused = |text: String| {
+            render(&[("ports/fw/rtos.toml", &text)])
+                .unwrap_err()
+                .to_string()
+        };
+        let e = refused(level7_text(CLOSED, "cf.rtos.site.in_handler"));
+        assert!(
+            e.contains("level-7 handler cf.rtos.level7.test") && e.contains("not atomic"),
+            "{e}"
+        );
+        assert!(
+            render(&[(
+                "ports/fw/rtos.toml",
+                &level7_text(CLOSED, "cf.rtos.site.elsewhere")
+            )])
+            .is_ok()
+        );
+        // the reach beyond the handler: a function the handler calls is listed in `reaches`
+        let reaches = CLOSED.replace(
+            "handler = \"cf.rtos.fn.handler7\"",
+            "handler = \"cf.rtos.fn.handler7\"\nreaches = [\"cf.rtos.site.elsewhere\"]",
+        );
+        assert!(refused(level7_text(&reaches, "cf.rtos.site.elsewhere")).contains("not atomic"));
+    }
+
+    #[test]
+    fn an_open_level7_entry_refuses_nothing_and_a_malformed_one_is_refused() {
+        let open = "[[level7]]\nname = \"cf.rtos.level7.unknown\"\nstatus = \"open\"\ndoc = \"Not identified yet.\"\n";
+        assert!(
+            render(&[(
+                "ports/fw/rtos.toml",
+                &level7_text(open, "cf.rtos.site.in_handler")
+            )])
+            .is_ok()
+        );
+        let refused = |l7: &str| {
+            render(&[(
+                "ports/fw/rtos.toml",
+                &level7_text(l7, "cf.rtos.site.elsewhere"),
+            )])
+            .unwrap_err()
+            .to_string()
+        };
+        assert!(
+            refused(&CLOSED.replace("handler = \"cf.rtos.fn.handler7\"\n", ""))
+                .contains("needs a `handler`")
+        );
+        assert!(
+            refused(&CLOSED.replace("cf.rtos.fn.handler7", "cf.rtos.fn.nope"))
+                .contains("not a declared")
+        );
+        assert!(refused(&open.replace("open", "closed")).contains("needs a `handler`"));
+        assert!(
+            refused(&open.replace(
+                "status = \"open\"",
+                "status = \"open\"\nhandler = \"cf.rtos.fn.handler7\""
+            ))
+            .contains("not identified yet")
+        );
+        assert!(refused(&open.replace("open", "maybe")).contains("not closed or open"));
     }
 
     #[test]
@@ -2127,4 +2461,9 @@ pub fn image_hooks(decls: &[&str]) -> Result<Vec<(String, Vec<String>)>> {
         }
     }
     Ok(out)
+}
+
+/// The names of the tasks the park gate covers, for messages.
+fn park_task_names() -> Vec<&'static str> {
+    dkheader::PARK_TASKS.iter().map(|t| t.name).collect()
 }

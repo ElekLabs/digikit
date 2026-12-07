@@ -17,7 +17,7 @@
 //!     u32 addr   the site address; 0 when absent
 //!     u16 len    bytes of the displaced whole instructions
 //!     u8  kind   0 raw, 1 tail, 2 stock (the last two: the displaced bytes are copied from flash after the check)
-//!     u8  flags  bit 0: absent; bits 1..2: the context of the code at the site (0 task, 1 ui, 2 above_ui, 3 interrupt: `dkheader::site_context`); bit 3: relay (installed through the core site relay); bits 4..7: number of fixups that follow (reserved, 0 today)
+//!     u8  flags  bit 0: absent; bits 1..2: the context of the code at the site (0 task, 1 ui, 2 above_ui, 3 interrupt: `dkheader::site_context`); bit 3: relay (installed through the core site relay); bits 4..5: the relay policy of a relay site (0 single, 1 chain, 2 all: `dkheader::RelayPolicy`); bits 6..7 reserved, 0
 //!     [u8; 8]    the first 8 bytes of the sha256 of the displaced bytes
 //! ```
 
@@ -30,8 +30,8 @@ use crate::prim;
 use crate::relocator::Relocator;
 use crate::tail_text::recipe_of_text;
 use dkheader::{
-    FLAG_ABSENT, FLAG_CTX_SHIFT, FLAG_RELAY, NameRec, PackageHeader, Pair, SITE_PATCH, SITE_RAW,
-    SITE_STOCK, SITE_TAIL, SiteRec, Table, TailRec, TailRecipe, name_hash, site_context,
+    FLAG_ABSENT, FLAG_CTX_SHIFT, FLAG_RELAY, NameRec, PackageHeader, Pair, RelayPolicy, SITE_PATCH,
+    SITE_RAW, SITE_STOCK, SITE_TAIL, SiteRec, Table, TailRec, TailRecipe, name_hash, site_context,
     table_size, write_table,
 };
 use sha2::{Digest, Sha256};
@@ -90,6 +90,8 @@ pub struct SiteItem {
     pub context: u8,
     /// Installed through the core site relay: flag bit 3 (`dkheader::FLAG_RELAY`).
     pub relay: bool,
+    /// The [`RelayPolicy`] of a relay site: flag bits 4 and 5 (`Single` for every other site).
+    pub policy: RelayPolicy,
     /// The tail recipe of a relay site (a `TAILS` item); `None` for every other site.
     pub tail: Option<TailRecipe>,
     pub check: [u8; 8],
@@ -381,6 +383,7 @@ fn build_from(
                 absent: true,
                 context: 0,
                 relay: false,
+                policy: RelayPolicy::Single,
                 tail: None,
                 check: [0; 8],
             });
@@ -497,6 +500,7 @@ fn site_of(port: &Port, h: &Hook, decl: &HookDecl, who: &str) -> Result<(SiteIte
             absent: false,
             context: decl.context,
             relay: decl.relay,
+            policy: decl.policy,
             tail,
             check,
         },
@@ -562,7 +566,8 @@ pub fn pack(data: &PortData) -> Result<Vec<u8>> {
             kind: x.kind as u8,
             flags: (if x.absent { FLAG_ABSENT } else { 0 })
                 | x.context << FLAG_CTX_SHIFT
-                | (if x.relay { FLAG_RELAY } else { 0 }),
+                | (if x.relay { FLAG_RELAY } else { 0 })
+                | x.policy.flags(),
             check: x.check,
         })
         .collect();
@@ -652,6 +657,8 @@ pub fn parse(file: &[u8]) -> Result<PortData> {
             absent: x.flags & FLAG_ABSENT != 0,
             context: site_context(x.flags),
             relay: x.flags & FLAG_RELAY != 0,
+            policy: RelayPolicy::from_flags(x.flags)
+                .ok_or_else(|| err!("port file: site {:#010x}: policy bits 3", x.hash))?,
             tail: k.find_tail(x.hash).map(|t| t.recipe),
             check: x.check,
         });
@@ -759,6 +766,7 @@ mod tests {
                 absent: false,
                 context: dkheader::CTX_UI,
                 relay: false,
+                policy: RelayPolicy::Single,
                 tail: None,
                 check: [9; 8],
             }],
@@ -811,6 +819,7 @@ mod tests {
             devices: vec![dev.into()],
             tail: false,
             relay: false,
+            policy: RelayPolicy::Single,
             consumes: false,
             stock: false,
             patch: None,
@@ -875,6 +884,7 @@ mod tests {
             devices: vec![],
             tail: true,
             relay: false,
+            policy: RelayPolicy::Single,
             consumes: false,
             stock: false,
             patch: None,
@@ -942,6 +952,7 @@ mod tests {
             absent: false,
             context: dkheader::CTX_IRQ,
             relay,
+            policy: RelayPolicy::Single,
             tail: relay.then(|| {
                 TailRecipe::new(
                     &[TailStep::JsrAbs(0x4000_0010), TailStep::JmpAbs(0x4000_0020)],
@@ -974,6 +985,43 @@ mod tests {
         assert!(pack(&bare).unwrap_err().0.contains("no tail recipe"));
     }
 
+    /// The policy of a relay site is flag bits 4 and 5, next to the context and the relay bit, and survives pack and decode.
+    #[test]
+    fn a_relay_sites_policy_survives_pack_and_decode_beside_its_context() {
+        let site = |hash: u32, policy: RelayPolicy| SiteItem {
+            hash,
+            addr: 0x4000_0100,
+            len: 8,
+            kind: SiteKind::Tail,
+            absent: false,
+            context: dkheader::CTX_UI,
+            relay: true,
+            policy,
+            tail: Some(TailRecipe::new(&[TailStep::Copy { offset: 0, len: 8 }], 0).unwrap()),
+            check: [0; 8],
+        };
+        let data = PortData {
+            fw_id: [1; 8],
+            names: vec![],
+            sites: vec![
+                site(1, RelayPolicy::Single),
+                site(2, RelayPolicy::Chain),
+                site(3, RelayPolicy::All),
+            ],
+        };
+        let f = pack(&data).unwrap();
+        assert_eq!(parse(&f).unwrap(), data);
+        let dkm = Dkm::parse(&f).unwrap();
+        let k = dkheader::PackageHeader::parse(&dkm.register).unwrap();
+        let flags = |h: u32| k.find_site(h).unwrap().flags;
+        assert_eq!(
+            (flags(1) >> 4, flags(2) >> 4, flags(3) >> 4),
+            (0, 1, 2),
+            "bits 4 and 5"
+        );
+        assert_eq!(dkheader::site_context(flags(2)), dkheader::CTX_UI);
+    }
+
     /// The committed port's tail recipe is checked against the declaration: a relay hook has one, no other hook has, and `resume` is set exactly for a hook that `consumes`.
     #[test]
     fn a_relay_hooks_tail_recipe_is_checked_against_its_declaration() {
@@ -982,6 +1030,7 @@ mod tests {
             devices: vec![],
             tail: relay,
             relay,
+            policy: RelayPolicy::Single,
             consumes,
             stock: false,
             patch: None,
@@ -1043,6 +1092,7 @@ mod tests {
             devices: vec![],
             tail: false,
             relay: false,
+            policy: RelayPolicy::Single,
             consumes: false,
             stock: false,
             patch: Some(2),
@@ -1102,6 +1152,7 @@ mod tests {
             absent,
             context: 0,
             relay: false,
+            policy: RelayPolicy::Single,
             tail: None,
             check: [0; 8],
         };

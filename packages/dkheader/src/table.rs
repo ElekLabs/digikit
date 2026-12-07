@@ -34,8 +34,8 @@
 //!   firmware address; the port file, role 2, carries it). The loader compares it with the `fw_id` entry of the image's info table; a file has at most one.
 //! - `FWNAMES` (12): u32 hash, u32 addr, u16 n, u8 kind, u8 flags: every firmware name (kind 0) and hook exit (kind 1) of one firmware, sorted by (kind,
 //!   hash, n); flag bit 0 `absent` (a name that only another device has: it resolves to 0).
-//! - `SITES` (20): u32 hook hash, u32 site address, u16 displaced length, u8 kind (0 raw, 1 tail, 2 stock, 3 patch: plain bytes, the length is 1, 2 or 4), u8 flags (bit 0 absent; bits 1 and 2 the context; bit 3 relay; bits 4 to 7 the
-//!   number of fixups that follow: reserved, 0), 8 bytes: the first 8 bytes of the SHA-256 of the displaced bytes. Sorted by hash.
+//! - `SITES` (20): u32 hook hash, u32 site address, u16 displaced length, u8 kind (0 raw, 1 tail, 2 stock, 3 patch: plain bytes, the length is 1, 2 or 4), u8 flags (bit 0 absent; bits 1 and 2 the context; bit 3 relay; bits 4 and 5 the
+//!   relay policy: 0 single, 1 chain, 2 all; bits 6 and 7 reserved, 0), 8 bytes: the first 8 bytes of the SHA-256 of the displaced bytes. Sorted by hash.
 //! - `TAILS` (40): u32 hook hash, then the [`TailRecipe`] of a relay site of `SITES` (flag bit 3): u16 resume offset, u8 step count, u8 0, 4 steps of u8 kind (0 copy, 1 `jsr abs.l`,
 //!   2 `jmp abs.l`), u8 offset, u8 length, u8 0, u32 target (the unused ones 0). Sorted by hash, one item per relay site. Offsets and addresses only: the runtime builds the tail from the live site.
 //! - `CALLBACK_ORDER` (8): the service name hash from `PROVIDES` and its unsigned callback order. A service file may have one item.

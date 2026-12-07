@@ -250,3 +250,45 @@ fn a_tail_item_round_trips_and_a_recipe_the_entry_cannot_hold_is_not_written() {
     bad[at + 8] = 9;
     assert!(PackageHeader::parse(&bad).is_err());
 }
+
+#[test]
+fn the_relay_policy_sits_in_flag_bits_4_and_5_next_to_the_context_and_the_relay_bit() {
+    for (policy, bits) in [
+        (RelayPolicy::Single, 0),
+        (RelayPolicy::Chain, 0x10),
+        (RelayPolicy::All, 0x20),
+    ] {
+        assert_eq!(policy.flags(), bits);
+        // the other flag bits do not disturb the policy and the policy does not disturb them
+        let flags = FLAG_ABSENT | (CTX_IRQ << FLAG_CTX_SHIFT) | FLAG_RELAY | policy.flags();
+        assert_eq!(RelayPolicy::from_flags(flags), Some(policy));
+        assert_eq!(
+            (site_context(flags), flags & FLAG_RELAY != 0),
+            (CTX_IRQ, true)
+        );
+    }
+    assert_eq!(
+        RelayPolicy::from_flags(FLAG_POLICY_MASK),
+        None,
+        "3 is reserved"
+    );
+    assert_eq!(
+        RelayPolicy::from_flags(0),
+        Some(RelayPolicy::Single),
+        "a flags byte that names no policy is single"
+    );
+    for policy in [RelayPolicy::Single, RelayPolicy::Chain, RelayPolicy::All] {
+        assert_eq!(RelayPolicy::from_byte(policy as u8), Some(policy));
+    }
+    assert_eq!(RelayPolicy::from_byte(3), None);
+    assert_eq!(RelayPolicy::parse("chain"), Some(RelayPolicy::Chain));
+    assert_eq!(RelayPolicy::parse("many"), None);
+    assert_eq!(
+        (
+            RelayPolicy::Single.word(),
+            RelayPolicy::Chain.word(),
+            RelayPolicy::All.word()
+        ),
+        (0, 1, 2)
+    );
+}

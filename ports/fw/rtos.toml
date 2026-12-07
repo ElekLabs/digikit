@@ -272,3 +272,28 @@ rule = { kind = "cf_func", hash = "ff7148e8cfd55a92f20fca9420bea643", offset = 0
 mark = "D"
 users = ["core/plusdrive-write"]
 doc = "Unlock a mutex of mutex_lock (FUN_400016d2 on DT2 1.17). Task context only."
+
+[[fn]]
+name = "cf.rtos.fn.epf2_handler"
+cpu = "cf"
+devices = ["dt2"]
+codegen = false
+rule = { kind = "cf_func", hash = "33ab34a96441146874b4342f67aca8b8", offset = 0x0, len = 4 }
+mark = "D"
+doc = "The handler of the EPF2 interrupt, vector 0x108 (FUN_40001a10 on DT2 1.17): a 516-byte leaf that calls no function. The only level-7 source with a known handler (finding 135 Q4); it is the `handler` of `cf.rtos.level7.epf2`. DN2 1.12 has a function at the same address, but the catalogue has no pair for its rule, so the entry names DT2 only [O]."
+
+[[level7]]
+name = "cf.rtos.level7.epf2"
+devices = ["dt2"]
+status = "closed"
+handler = "cf.rtos.fn.epf2_handler"
+reaches = []
+mark = "D"
+doc = "EPF2, INTC0 ICR2 set to level 7 at 0x40001cbe, vector 0x108 (finding 135 Q4). Level 7 is not maskable, so no service hook may have its site in a function this handler reaches. The handler is a leaf with no callees, so it reaches no function but its own."
+
+[[level7]]
+name = "cf.rtos.level7.edma_intr"
+devices = ["dt2", "dn2"]
+status = "open"
+mark = "O"
+doc = "EDMA_INTR, INTC1 ICR40 set to level 7 at 0x400d346e on DT2 1.17 (0x400d56c6 and 0x400d5996 on DN2 1.12; finding 135 Q4). Slot 0x2a0 keeps the default exception handler 0x40001252: the only installer of a handler into it (FUN_400d34a2 on DT2, FUN_400d597a on DN2) has no callers (finding 189 section 12) [D]. Static only: read the slot on the emulator after boot, then close the entry with the default handler as `handler` [O]. Syntakt's level-7 sources are in finding 189 section 12 and not yet entered here [O]."
