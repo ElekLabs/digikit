@@ -56,8 +56,7 @@ impl LoadedMemory {
         let mut offset = 0usize;
         while offset + HEADER_LEN <= data.len() {
             let header = &data[offset..offset + HEADER_LEN];
-            if !matches!(header[3], 0xad | 0xac | 0xab) || header.iter().fold(0, |x, b| x ^ b) != 0
-            {
+            if !matches!(header[3], 0xab..=0xad) || header.iter().fold(0, |x, b| x ^ b) != 0 {
                 break;
             }
             let word = |i: usize| u32::from_le_bytes(header[i * 4..i * 4 + 4].try_into().unwrap());
