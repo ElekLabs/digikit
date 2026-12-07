@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HOST, createHandler, listen, parseMinutes } from '../status/server.mjs';
 
 const open = [];
@@ -81,8 +81,7 @@ describe('status server', () => {
     const { value } = await reader.read();
     expect(new TextDecoder().decode(value)).toBe('data: {"at":42}\n\n');
     controller.abort();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(sampler.listeners.size).toBe(0);
+    await vi.waitFor(() => expect(sampler.listeners.size).toBe(0));
   });
 
   it('takes the first free port of the range and fails on a taken explicit port', async () => {

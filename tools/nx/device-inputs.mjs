@@ -96,9 +96,10 @@ export const overrideInputs = async (env = process.env) => {
   return lines;
 };
 
-export const deviceInputs = async () => {
+// `device` (a short id) hashes that device's cell only; null hashes every cell (a full key, a test that loads the whole registry).
+export const deviceInputs = async (device = null) => {
   const lines = [];
-  for (const c of CELLS) {
+  for (const c of CELLS.filter((cell) => !device || cell.dev === device)) {
     const label = `${c.dev}-${c.ver}`;
     lines.push(`${label}/syx ${await sha256FileOrMissing(syxPath(c))}`);
     // a cell without a snapshot (`ready` unset) boots cold: no ready files to hash
@@ -118,4 +119,7 @@ export const deviceInputs = async () => {
   return sha256Of(`device-inputs v2\n${[...lines, ...(await overrideInputs())].join('\n')}`);
 };
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) console.log(await deviceInputs());
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const at = process.argv.indexOf('--device');
+  console.log(await deviceInputs(at > 0 ? process.argv[at + 1] : null));
+}

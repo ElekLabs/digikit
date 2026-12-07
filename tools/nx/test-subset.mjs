@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { budget, startAtOnce, workCores } from './resources.mjs';
 import { closureFiles, testImportInputs } from './ts-imports.mjs';
+import { fileAtRef } from './file-at-ref.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
 import { feedsOf, objectGated } from './object-feeds.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
@@ -285,10 +286,7 @@ export const baseProblem = ({ base, changed, gate = false }) =>
   base && !changed.length && !gate ? `no file changed since ${base}.` : '';
 
 // A file at `ref` (null when it does not exist there) and in the working tree (null when deleted).
-const gitShow = (root, ref, file) => {
-  const done = spawnSync('git', ['show', `${ref}:${file}`], { cwd: root, encoding: 'utf8' });
-  return done.status === 0 ? done.stdout : null;
-};
+const gitShow = (root, ref, file) => fileAtRef(root, ref, file) ?? null;
 const readIfExists = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
 export const loadProjects = (root) => {
