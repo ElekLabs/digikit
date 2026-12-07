@@ -128,7 +128,6 @@
         "{projectRoot}/tsconfig.json",
         "{projectRoot}/site.config.mjs",
         "webWasmImports",
-        "{workspaceRoot}/packages/test-support/src/emulator/{dsp-mode,module-manifests}.ts",
         "coreObjectSources",
         "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
         "{workspaceRoot}/{modules,runtime,services}/**/build/**/*.json",
