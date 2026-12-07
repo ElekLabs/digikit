@@ -95,7 +95,7 @@ interface OwnDaemon {
 
 /**
  * Builds the `sharc-profile` daemon of the device (no fallback to another daemon) and starts it with `dk:dev` on a card with the debug
- * module and the module. `DIGI_EMUD_<DEV>` is set for the `dk:dev` child only: `dk:dev` takes its daemon from it.
+ * module and the module. The daemon and its core library are given to the `dk:dev` child only (`DIGI_EMUD_<DEV>`, `DIGI_SHARC_CORE_LIB_<DEV>`).
  */
 function startOwnDaemon(): OwnDaemon {
   const envFile = path.join(out, 'profile-daemon.env.json');
@@ -109,10 +109,12 @@ function startOwnDaemon(): OwnDaemon {
     throw new Error(
       `cannot build the sharc-profile daemon of ${device} (exit ${built.status}); module:cost will not use a daemon without it:\n${(built.stderr || built.stdout).trim().split('\n').slice(-12).join('\n')}`,
     );
+  // DIGI_EMUD_<DEV> and DIGI_SHARC_CORE_LIB_<DEV>: the daemon and the core library that matches this checkout
+  const provided = readJson<Record<string, string>>(envFile);
   const key = `DIGI_EMUD_${device.toUpperCase()}`;
-  const binary = readJson<Record<string, string>>(envFile)[key];
+  const binary = provided[key];
   if (!binary) throw new Error(`verify_build profile-daemon named no ${key}`);
-  const env = { ...process.env, [key]: binary };
+  const env = { ...process.env, ...provided };
   const devArgs = [path.join(here, 'dk-dev.mjs'), `digikit/debug,${moduleId}`, '--device', device];
   note(`starting ${binary} with dk:dev (${moduleId} and the debug module on its card)`);
   const started = spawnSync('node', [...devArgs, '--json'], { cwd: repo, env, encoding: 'utf8', maxBuffer: 64 << 20 });
@@ -305,8 +307,14 @@ function tierLines(t: ReturnType<typeof tierSeries>): string[] {
   l.push(
     `  fast tier of the whole DSP: ${roots.length} roots, ${count('built')} built, ${count('refused')} refused, ${count('untried')} untried (declines and exits count this window; calls and insns since start)`,
   );
+  // the refusals by reason, the commonest first, each with a few roots to look at
+  const byReason = new Map<string, number[]>();
   for (const r of roots.filter((x) => x.fields.tier === 'refused'))
-    l.push(`    root ${hex(r.addr)} refused: ${r.fields.reason}`);
+    byReason.set(String(r.fields.reason), [...(byReason.get(String(r.fields.reason)) ?? []), r.addr]);
+  for (const [reason, pcs] of [...byReason].sort((a, b) => b[1].length - a[1].length).slice(0, TOP))
+    l.push(
+      `    ${pcs.length} refused: ${reason} (${pcs.slice(0, 3).map(hex).join(', ')}${pcs.length > 3 ? ', ...' : ''})`,
+    );
   const busy = roots
     .filter((r) => r.fields.tier === 'built' && Number(r.fields.calls) > 0)
     .sort((a, b) => Number(b.fields.insns) - Number(a.fields.insns))

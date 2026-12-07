@@ -207,7 +207,7 @@ def build_daemons(
 def build_profile_daemon(device: str) -> Path:
     """The daemon of DEVICE with the `sharc-profile` feature (`sharc.profile`, `sharc.tier_report` counting), built by the daemon
     launcher (`native_emu --daemon --sharc-profile`) into its own cargo target dir. It is not in the store: it is for
-    `mise run module:cost`, not for tests. The core library is the launcher's job at run time (`dk:dev` and the daemon tests provide it)."""
+    `mise run module:cost`, not for tests. The core library comes with it in `--env-out` (`DIGI_SHARC_CORE_LIB_<DEV>`)."""
     syx, _ready = pk_harness.firmware_inputs(
         pk_harness.Cell(device, pk_emud_pgo.FIRMWARE[device])
     )
@@ -289,9 +289,11 @@ def main(argv: list[str] | None = None) -> int:
         ap.error(f"unknown devices: {', '.join(unknown)}")
     if args.what == "profile-daemon":
         try:
-            built = {
-                f"DIGI_EMUD_{d.upper()}": str(build_profile_daemon(d)) for d in devices
-            }
+            built: dict[str, str] = {}
+            for d in devices:
+                built[f"DIGI_EMUD_{d.upper()}"] = str(build_profile_daemon(d))
+                # the daemon holds no core: the library of the store that matches this checkout (as `daemons` provides it)
+                built.update(core_env([d])[0])
         except pk_harness.HarnessError as exc:
             print(f"verify_build: {exc}", file=sys.stderr)
             return 1
