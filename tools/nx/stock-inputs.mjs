@@ -22,7 +22,9 @@ export const createNodesV2 = [
                 stockDevice: [
                   ...filesOf(short, ctx.workspaceRoot).map((glob) => `{workspaceRoot}/${glob}`),
                   // the driver files every key keeps (the protocol, the log layout, the harness folders): the narrow key leaves out the rest of the driver
-                  ...[...DRIVER_SUBJECT_FILES, ...HARNESS_DIRS.map((dir) => `${dir}**/*`)].map((glob) => `{workspaceRoot}/${glob}`),
+                  ...[...DRIVER_SUBJECT_FILES, ...HARNESS_DIRS.map((dir) => `${dir}**/*`)].map(
+                    (glob) => `{workspaceRoot}/${glob}`,
+                  ),
                   { dependentTasksOutputFiles: `dist/bytes/daemon-test-${short}.key`, transitive: false },
                 ],
               },
