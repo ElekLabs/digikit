@@ -25,10 +25,14 @@ export function patchkitBinary(): string {
 }
 
 /**
- * `patchkit ARGS` (stdout); a failure is a ToolchainError with the command, the elapsed time and the end of stderr. No wall limit: asm and link are host build
- * steps whose duration follows machine load (a 120 s limit tripped on a busy host); a real hang is caught by the test's own limit. Without `stdin` the child
- * gets no stdin (ignored), so it never waits for an EOF; `inc` and `cond` read their text from `stdin`.
+ * `patchkit ARGS` (stdout); a failure is a ToolchainError with the command, the elapsed time and the end of stderr. The call is synchronous: it blocks the
+ * event loop, so no test or hook timer can fire while it runs, and only its own `timeout` can end a hang. That limit is a hang guard well above any load-slowed
+ * run (a 120 s limit tripped on a busy host), not a speed check. Without `stdin` the child gets no stdin (ignored), so it never waits for an EOF; `inc` and
+ * `cond` read their text from `stdin`.
  */
+/** The hang guard of one synchronous patchkit call (see `patchkit`). */
+const HANG_GUARD_MS = 600_000;
+
 export function patchkit(args: string[], stdin?: string): string {
   const binary = patchkitBinary();
   const full = ['--root', ROOT, ...args];
@@ -40,6 +44,8 @@ export function patchkit(args: string[], stdin?: string): string {
       encoding: 'utf8',
       maxBuffer: 256 << 20,
       stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+      timeout: HANG_GUARD_MS,
+      killSignal: 'SIGKILL',
     });
   } catch (error) {
     throw new ToolchainError(describeFailure(binary, full, Date.now() - started, error as ExecError));
@@ -57,7 +63,11 @@ interface ExecError {
 /** What ran, how long, how it ended and the end of stderr (the pattern of describeToolFailure in packages/test-support). */
 function describeFailure(binary: string, args: string[], elapsedMs: number, e: ExecError): string {
   const seconds = (elapsedMs / 1000).toFixed(1);
-  const how = e.signal ? `killed by ${e.signal} after ${seconds} s` : `exited ${String(e.status)} after ${seconds} s`;
+  const how = e.signal
+    ? `killed by ${e.signal} after ${seconds} s${elapsedMs >= HANG_GUARD_MS ? ' (hang guard)' : ''}`
+    : e.status == null
+      ? `did not start or ended abnormally after ${seconds} s: ${e.message}`
+      : `exited ${String(e.status)} after ${seconds} s`;
   const tail = String(e.stderr || e.stdout || e.message || '')
     .trim()
     .replace(/^patchkit: /, '')
