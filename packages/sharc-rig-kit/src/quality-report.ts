@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { FS } from './analysis.ts';
+import { FS } from '@digi/signal';
 import { audioComparisonLinks } from './audio-artifact.ts';
 import { qualityHtml } from './quality-html.ts';
 import { qualityMedia } from './quality-media.ts';

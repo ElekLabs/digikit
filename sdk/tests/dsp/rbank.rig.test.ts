@@ -9,7 +9,8 @@
  */
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PyRandom, RawRig, amplitudeAt, f2w, w2f } from '@digi/sharc-rig-kit';
+import { PyRandom, RawRig, f2w, w2f } from '@digi/sharc-rig-kit';
+import { amplitudeAt } from '@digi/signal';
 
 const REPO = path.resolve(import.meta.dirname, '../../..');
 const INCLUDES = [path.join(REPO, 'sdk/dsp/contract'), path.join(REPO, 'sdk')];

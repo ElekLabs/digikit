@@ -3,7 +3,7 @@
 // the emulated stamp `ms` and the action counter `a`, wall times and temp paths in strings, the bytes of a memory read beyond the requested ones, and the
 // replies of polled commands (they are marked `polled`; their values are kept apart in `polled`, in order, for a replay). The random ticket of a module query (MODULE_UI call and poll requests) is masked. Consecutive equal lines collapse:
 // how many times a test polled is timing, not meaning.
-import { CMD, SERVICE_CMD } from './gen_proto.ts';
+import { CMD, RANGES, SERVICE_CMD } from './gen_proto.ts';
 
 export interface TraceRecord {
   kind: string;
@@ -12,6 +12,9 @@ export interface TraceRecord {
   [key: string]: unknown;
 }
 
+const PROBE_CMD_STATUS = RANGES.probe[0];
+const PROBE_CMD_READ = RANGES.probe[0] + 1;
+
 /** Commands whose reply is a state the test reads again and again: the value depends on when it was read. */
 export const POLLED_COMMANDS: ReadonlySet<number> = new Set([
   CMD.RELOAD_STATE,
@@ -19,6 +22,9 @@ export const POLLED_COMMANDS: ReadonlySet<number> = new Set([
   CMD.MODULES, // its reply header word 0 is a counter that grows with each poll
   SERVICE_CMD.PROFILE_STATE,
   SERVICE_CMD.REMOTE_STATE,
+  // digikit/probe STATUS and READ: polls of a live capture, the replies show how far the SHARC ran when polled (the test asserts seq_errors and the decoded items itself)
+  PROBE_CMD_STATUS,
+  PROBE_CMD_READ,
 ]);
 
 export interface NormalisedTest {

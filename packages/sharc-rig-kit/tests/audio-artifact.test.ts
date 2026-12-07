@@ -9,7 +9,7 @@ import {
   type AudioExport,
 } from '../src/audio-artifact.ts';
 import type { RenderedCase } from '../src/render-case.ts';
-import { wavBytes } from '../src/plot.ts';
+import { wavBytes } from '@digi/signal';
 import { DEVICES } from '../src/spec.ts';
 import { summarizeAudio } from '../src/audio-summary.ts';
 import { BAND_WINDOW_FRAMES } from '../src/fingerprint.ts';

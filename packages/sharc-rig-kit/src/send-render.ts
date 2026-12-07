@@ -1,6 +1,6 @@
 /** Run the actual send hook against independent dry and send stems. */
 import { createHash } from 'node:crypto';
-import { FS } from './analysis.ts';
+import { FS } from '@digi/signal';
 import { f2w } from './context.ts';
 import { FxRig } from './fx.ts';
 import { listeningStems, LISTENING_SEED, LISTENING_TEMPO, type ListeningScene } from './listening-stems.ts';

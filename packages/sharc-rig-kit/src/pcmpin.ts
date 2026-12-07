@@ -10,10 +10,10 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
-import { FS, fft, hanning, peak, rms, wordsHash } from './analysis.ts';
+import { FS, fft, hanning, peak, rms, wavBytes } from '@digi/signal';
+import { wordsHash } from './analysis.ts';
 import { BANDS, bandHz, bandLevels, type Fingerprint } from './fingerprint.ts';
-import { plotPng, wavBytes } from './plot.ts';
-import { parseWave } from './wave.ts';
+import { plotPng } from './plot.ts';
 
 export interface Tolerance {
   /** frames the onset may move */
@@ -601,14 +601,6 @@ export function failureMessage(name: string, pinFile: string, r: PinCheckResult,
   const tail = outDir ? `\nplot and WAV: ${outDir}/${name}.plot.png, ${name}.window.wav` : '';
   const how = `\nA pin is written from this report after approval: node packages/sharc-rig-kit/src/pin-cli.ts write --wav CAPTURE.wav --pin ${pinFile}`;
   return `${head}\n${r.text}${tail}${how}`;
-}
-
-// ---- float WAV (the capture of the PCM tap) -------------------------------------------------------------------------------------
-
-export function parseFloatWav(d: Buffer): { rate: number; channels: number; samples: number[] } {
-  const { format, ...pcm } = parseWave(d);
-  if (format !== 'float32') throw new Error('Expected an IEEE float WAV.');
-  return pcm;
 }
 
 // ---- properties of a test tone --------------------------------------------------------------------------------------------------

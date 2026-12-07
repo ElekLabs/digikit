@@ -2,7 +2,7 @@ import type { Storage } from '@digi/devices';
 import { poll, type DkSession } from '@digi/dk-session';
 import { prepareUpload, Sample } from '@digi/dk-session/dksample';
 import { openSamples } from '@digi/dk-session/samples';
-import { floatWav } from './wav.ts';
+import { floatWav } from '@digi/signal';
 
 const rate = 48_000;
 const channels = 2;

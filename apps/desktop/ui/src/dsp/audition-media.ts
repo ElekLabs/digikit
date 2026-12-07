@@ -1,5 +1,6 @@
 import type { EffectTake } from '@digi/workbench-core/audition/capture.ts';
-import { SPECTRUM_FLOOR, dbfs, type EnvelopeTrace } from '../analyzer/frame';
+import { dbfs } from '@digi/signal';
+import { SPECTRUM_FLOOR, type EnvelopeTrace } from '../analyzer/frame';
 
 export function auditionMedia({ pcm, sampleRate }: EffectTake) {
   const frameBytes = 8;

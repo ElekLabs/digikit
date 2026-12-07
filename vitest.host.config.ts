@@ -46,6 +46,7 @@ export default defineConfig({
         resolve: {
           alias: {
             '@digi/dkbs': fileURLToPath(new URL('packages/dkbs/src/index.ts', import.meta.url)),
+            '@digi/signal': fileURLToPath(new URL('packages/signal/src/index.ts', import.meta.url)),
             '@digi/dkglyph': fileURLToPath(new URL('packages/dkglyph/src/index.ts', import.meta.url)),
             '@digi/test-support/c-harness': fileURLToPath(
               new URL('packages/test-support/src/c-harness.ts', import.meta.url),
@@ -72,8 +73,10 @@ export default defineConfig({
           root: fileURLToPath(new URL(p.dir, import.meta.url)),
           include: [p.include],
           exclude: [...configDefaults.exclude, '**/*.device.test.ts', ...(p.exclude ?? [])],
-          // a project that runs the command lines or loads wasm names its own limit
+          // Unit projects keep the 5 s default. An integration project (real packing, simulations, wasm) names a hang guard
+          // in its JSON: real work under machine load, a hang guard, not a speed assertion. Its hooks get the same limit.
           testTimeout: p.testTimeout ?? 5000,
+          ...(p.testTimeout ? { hookTimeout: p.testTimeout } : {}),
         },
       }),
     ),

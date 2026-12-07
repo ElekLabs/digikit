@@ -14,6 +14,7 @@
 // One waiter at a time holds the `admit` lock and decides, in serving order (selectAdmission): the first waiter whose needs
 // fit (core budget, then its idle check) is admitted, and one that does not fit never blocks those behind it. The 1 s CPU
 // sample is taken once per round, outside the lock, and shared through `idle.json`. The first emulator is always admitted.
+// A waiter that fails to get the lock keeps its last real decision in its ticket (status shows why it waits).
 // After an admission the lock is kept for RAMP_MS, so the next decision sees the load of the new emulator.
 // The lane that holds the merge slot (`<git common dir>/merge-slot.json`, its `branch`) goes first among the waiters: a
 // ticket whose lane branch matches ranks above every priority. A run (DIGI_RUN_DIR, one Nx launcher run) with no emulator
@@ -358,6 +359,10 @@ export const orderedWaiters = (dir, slots) => {
   const found = [];
   const mergeBranch = mergeHolderBranch(dir);
   for (const name of fs.readdirSync(dir)) {
+    if (name.startsWith('cores-') && !name.endsWith('.tmp') && !alive(Number.parseInt(name.slice(6), 10))) {
+      fs.rmSync(path.join(dir, name), { force: true }); // litter of a dead run; sumCores already ignores it
+      continue;
+    }
     if (!name.startsWith('wait-') || name.endsWith('.tmp')) continue;
     const pid = Number.parseInt(name.slice(5), 10);
     if (!alive(pid)) {
@@ -497,10 +502,12 @@ export const acquire = async (
       }),
     );
   // The last admission decision goes into the ticket, beside the fields other waiters rewrite (overtaken is kept).
-  const decide = (decision) => {
+  // `keep` leaves an earlier decision in place: a poll that never got the admit lock has no new fact to report.
+  const decide = (decision, { keep = false } = {}) => {
     if (!live) return;
     try {
       const now = JSON.parse(lockText(ticket));
+      if (keep && now.decision) return;
       writeAtomic(ticket, JSON.stringify({ ...now, decision }));
     } catch {
       /* the ticket is advice for status.mjs; a missing one is not an error */
@@ -518,7 +525,7 @@ export const acquire = async (
   };
   for (;;) {
     if (!tryLock(admit, ADMIT_MAX_MS)) {
-      decide({ reason: 'another waiter is deciding (admit lock held)' });
+      decide({ reason: 'another waiter is deciding (admit lock held)' }, { keep: true });
       await wait(slotsInUse(dir, slots));
       continue;
     }

@@ -1,0 +1,7 @@
+{
+  "name": "desktop-host-integration",
+  "dir": "apps/desktop",
+  "include": "ui/tests/*.integration.test.ts",
+  "conditions": ["browser"],
+  "testTimeout": 300000
+}
