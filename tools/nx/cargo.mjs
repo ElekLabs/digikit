@@ -472,6 +472,7 @@ export const TEST_FEATURES = {
   'elektron-native-boot': 'diagnostic-profile,diagnostic-events', // telemetry.rs tests
   'digi-coupled': 'sharc,play', // src/tests.rs, lib.rs tests, audio_out/tests.rs
   'digi-control': 'sharc', // controller.rs tests, tests/job_cancel.rs
+  'digi-engine': 'sharc', // load/patched_cold tests
 };
 const withFeatures = (name) => (TEST_FEATURES[name] ? ` --features ${TEST_FEATURES[name]}` : '');
 
