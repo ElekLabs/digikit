@@ -4,7 +4,7 @@ import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
 import type { WorkbenchRegistry as Registry } from '../../packages/workbench-core/src/data/workbench-devices.ts';
 import type { DkSession, EmuRpcCall } from '../../packages/dk-session/src/index.ts';
-import { parseWave } from '../../packages/sharc-rig-kit/src/wave.ts';
+import { parseWave, stereoPcmWav } from '../../packages/signal/src/index.ts';
 import type { CaptureHost, CaptureSource } from '../../packages/workbench-core/src/audition/capture.ts';
 import { runEffectTargetTest } from '../../packages/workbench-core/src/audition/effect-target-test.ts';
 import { parseTargetScenario } from '../../packages/workbench-core/src/audition/target-scenario.ts';
@@ -13,7 +13,6 @@ import {
   type FixturePanelSource,
 } from '../../packages/workbench-core/src/audition/fixture-panel.ts';
 import { shapeTargetReport } from '../../packages/workbench-core/src/audition/fixture-report.ts';
-import { stereoPcmWav } from '../../packages/workbench-core/src/audition/wav.ts';
 import type { CheckTakes } from '../../packages/workbench-core/src/host/target-fixture.ts';
 import type { Target } from '../../packages/workbench-core/src/transfer/target.ts';
 import { emulatorAudio, usbAudio } from './reference_capture.ts';

@@ -25,6 +25,7 @@ packages/
   dkheader/         Header table of a .dks/.dkm (the one implementation of the format) and the needs inferred from a file
   sharc-rig/        SHARC-only call harness on the generated native core (Rust)
   sharc-rig-kit/    TypeScript kit on the rig: machine and effect rigs, conformance cases and report
+  signal/           Pure audio analysis on sample arrays (level, onset, tone, pitch, FFT, WAV); see its README
 runtime/            Runtime core, platform modules and digikit menu
 services/           Service crates and their loadable .dks modules
 modules/            Content modules by kind and module ID (kind/author/name)

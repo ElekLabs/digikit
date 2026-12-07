@@ -18,7 +18,8 @@ import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
 import { frames, runToFrame } from '@digi/regression/runtime/dsp-state.ts';
-import { peak, readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
+import { peak } from '@digi/signal';
+import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { pickSine, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { FIRMWARE, FULL_TIER, describeOn } from '@digi/regression/runtime/devices.ts';
 import {

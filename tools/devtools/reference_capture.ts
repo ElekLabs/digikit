@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import type { EmuRpcCall } from '../../packages/dk-session/src/index.ts';
-import { wavBytes } from '../../packages/sharc-rig-kit/src/plot.ts';
+import { wavBytes } from '../../packages/signal/src/index.ts';
 
 interface CaptureSource {
   source: 'emulator-pcm' | 'usb-audio';

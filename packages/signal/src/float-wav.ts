@@ -16,7 +16,7 @@ export function floatWav(samples: ArrayLike<number>, rate: number, channels: num
   view.setUint16(34, 32, true);
   tag(36, 'data');
   view.setUint32(40, data, true);
-  for (let i = 0; i < samples.length; i++) view.setFloat32(44 + i * 4, samples[i], true);
+  for (let i = 0; i < samples.length; i++) view.setFloat32(44 + i * 4, samples[i]!, true);
   return out;
 }
 

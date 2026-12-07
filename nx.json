@@ -66,7 +66,7 @@
   },
   "namedInputs": {
     "source": ["default", "!{projectRoot}/**/*.md", "!{projectRoot}/**/surface.toml"],
-    "dspTestTooling": ["{workspaceRoot}/packages/sharc-rig-kit/src/**/*"],
+    "dspTestTooling": ["{workspaceRoot}/packages/sharc-rig-kit/src/**/*", "{workspaceRoot}/packages/signal/src/**/*"],
     "hostTests": [
       "{projectRoot}/**/*",
       "!{projectRoot}/**/*.md",

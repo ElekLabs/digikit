@@ -8,7 +8,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { FS, blockRms, fft, hanning, peak, readF32, wordsHash } from './analysis.ts';
+import { FS, blockRms, fft, hanning, peak } from '@digi/signal';
+import { readF32, wordsHash } from './analysis.ts';
 import { ROOT } from './rig.ts';
 
 export const BLOCK = 32;

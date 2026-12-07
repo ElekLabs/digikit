@@ -10,7 +10,8 @@
  * for a test that proves identical output. `--tol` sets tolerance fields (onset, level_db, band_db, pitch_cents, ...).
  */
 import { readFileSync } from 'node:fs';
-import { compare, measure, parseFloatWav, readPin, report, writePin, type Tolerance } from './pcmpin.ts';
+import { parseFloatWav } from '@digi/signal';
+import { compare, measure, readPin, report, writePin, type Tolerance } from './pcmpin.ts';
 import { wordsHash } from './analysis.ts';
 
 const [cmd, ...rest] = process.argv.slice(2);

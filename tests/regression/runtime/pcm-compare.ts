@@ -1,3 +1,5 @@
+import { onset, peak, peakScaled, rms } from '@digi/signal';
+
 /** The PCM comparison of a render against a reference: the error is within `REL_PEAK_BOUND` of the scaled reference peak. */
 
 /** The DSP rounds several times per sample, so a tiny sample can be 3 ulps off: the bound is relative to the peak of the expected signal (about -120 dB). */
@@ -28,17 +30,6 @@ export interface AlignedPcmComparison extends Partial<PcmComparison> {
   ok: boolean;
 }
 
-const peakOf = (x: ArrayLike<number>, n: number, scale = 1): number => {
-  let m = 0;
-  for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(scale * x[i]!));
-  return m;
-};
-const rms = (x: ArrayLike<number>, n: number): number => {
-  let sum = 0;
-  for (let i = 0; i < n; i++) sum += x[i]! * x[i]!;
-  return Math.sqrt(sum / n);
-};
-
 /** `test` against `gain` times `base` over the common length. */
 export function comparePcm(
   base: Float32Array,
@@ -49,7 +40,7 @@ export function comparePcm(
   const n = Math.min(base.length, test.length);
   const rmsA = rms(base, n);
   const rmsB = rms(test, n);
-  const peakA = peakOf(base, n);
+  const peakA = peak(base.subarray(0, n));
   let identical = true;
   let active = 0;
   let maxErr = 0;
@@ -63,7 +54,7 @@ export function comparePcm(
     maxErr = Math.max(maxErr, err);
     maxUlps = Math.max(maxUlps, err / Math.max(Math.abs(a) * 2 ** -23, 2 ** -31));
   }
-  const refPeak = peakOf(base, n, gain);
+  const refPeak = peakScaled(base, n, gain);
   const lengthEqual = base.length === test.length;
   return {
     samples: n,
@@ -72,7 +63,7 @@ export function comparePcm(
     rms_base: rmsA,
     rms_test: rmsB,
     rms_db: rmsA > 0 && rmsB > 0 ? 20 * Math.log10(rmsB / rmsA) : null,
-    peak_ratio: peakA > 0 ? peakOf(test, n) / peakA : null,
+    peak_ratio: peakA > 0 ? peak(test.subarray(0, n)) / peakA : null,
     active_samples: active,
     max_abs_err: maxErr,
     ref_peak: refPeak,
@@ -92,7 +83,6 @@ export function comparePcmAligned(
   gain: number,
   relBound = REL_PEAK_BOUND,
 ): AlignedPcmComparison {
-  const onset = (x: Float32Array, threshold: number) => x.findIndex((v) => Math.abs(v) > threshold);
   const a = onset(ref, 1e-6);
   const b = onset(run, 1e-6 * Math.max(Math.abs(gain), 1e-3));
   if (a < 0 || b < 0) return { shift: null, max_err_ulps: 1e9, rms_db: null, ok: false };
