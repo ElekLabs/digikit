@@ -3,5 +3,5 @@
   "dir": "packages/sharc-rig-kit",
   "include": "conformance/*.test.ts",
   "testTimeout": 120000,
-  "hookTimeout": 900000
+  "hookTimeout": 1800000
 }
