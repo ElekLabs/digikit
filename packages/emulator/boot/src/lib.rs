@@ -13,6 +13,8 @@ mod flash_hle;
 mod fs_check;
 mod guard;
 mod late_send;
+pub mod link_probe;
+pub mod link_shadow;
 pub mod midi;
 mod nor_records;
 pub mod panel_leds;

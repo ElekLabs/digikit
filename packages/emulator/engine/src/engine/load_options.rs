@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use digi_coupled::{AudioMode, AudioOptions};
+use digi_coupled::{AudioMode, AudioOptions, DspMode};
 use emmc_card::Card;
 
 use super::*;
@@ -70,7 +70,15 @@ impl LaunchAudio {
     pub fn zero(snapshot: PathBuf) -> AudioOptions {
         AudioOptions {
             snapshot,
-            zero: true,
+            dsp: DspMode::Zero,
+            ..Default::default()
+        }
+    }
+
+    /// The link responder: no snapshot of its own (a patched load makes the ready state).
+    pub fn link() -> AudioOptions {
+        AudioOptions {
+            dsp: DspMode::Link,
             ..Default::default()
         }
     }
@@ -96,7 +104,7 @@ impl LaunchAudio {
             link_timing: false,
             audio_mode: self.audio_mode.unwrap_or_default(),
             dsp_patch: self.dsp_patch,
-            zero: false,
+            dsp: DspMode::Sharc,
         }
     }
 
@@ -147,9 +155,9 @@ impl LoadOptions {
         self.dsp
     }
 
-    /// The audio inputs are the zero-DSP timing model.
-    pub fn zero(&self) -> bool {
-        self.audio.as_ref().is_some_and(|audio| audio.zero)
+    /// What answers the DSP side: the audio options' mode, the SHARC+ engine without them.
+    pub fn dsp_mode(&self) -> DspMode {
+        self.audio.as_ref().map(|audio| audio.dsp).unwrap_or_default()
     }
 
     /// Host playback of a runtime built without DSP audio: the audio options' flag when there are some, else the host's.

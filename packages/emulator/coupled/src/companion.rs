@@ -22,6 +22,8 @@ pub enum Kind {
     Responder,
     /// The DSP side answers zeros; no engine, no PCM.
     Zero,
+    /// The link responder answers as a healthy DSP that runs no code (`periph::link_peer`); no PCM.
+    Link,
     /// No DSP side.
     None,
 }
@@ -33,6 +35,7 @@ impl Kind {
             Self::Peer => "peer",
             Self::Responder => "responder",
             Self::Zero => "zero",
+            Self::Link => "link",
             Self::None => "none",
         }
     }
@@ -73,6 +76,10 @@ pub trait Companion {
 /// The default DSPI2 peer answers zeros (`AudioOptions::zero`): nothing to run or collect.
 pub struct ZeroCompanion;
 
+/// The link responder in place of the SHARC+ (`AudioOptions::link`): the peer is installed in the DSPI2 link, nothing to run
+/// or collect.
+pub struct LinkCompanion;
+
 /// The mailbox responder in place of a peer CPU (`use_peer_responder`): nothing to run or collect.
 pub struct ResponderCompanion;
 
@@ -106,6 +113,7 @@ macro_rules! inert {
     };
 }
 inert!(ZeroCompanion, Kind::Zero, "zero-DSP mode has no DSP state");
+inert!(LinkCompanion, Kind::Link, "link-DSP mode has no DSP state");
 inert!(
     ResponderCompanion,
     Kind::Responder,

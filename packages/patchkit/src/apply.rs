@@ -76,6 +76,30 @@ impl Plan {
             .flat_map(|w| w.code.iter().copied())
             .collect()
     }
+
+    /// The row counts of the code channel's windows 1 and 2 (`window1.count`, `window2.count`): what `core/dsp-link` links its
+    /// `_dl_win1_rows` and `_dl_win2_rows` to, and so what its hook bounds a write by (`24 * rows` words). 0 for a window no registry
+    /// is bound to. `None` when the image has no code channel hook.
+    pub fn dsp_window_rows(&self) -> Option<[u32; 2]> {
+        let find = |name: &str| {
+            self.symbols
+                .iter()
+                .find(|(k, _)| k.rsplit(':').next() == Some(name))
+                .map(|(_, v)| *v as u32)
+        };
+        find("_dl_hook")?;
+        Some(["window1.count", "window2.count"].map(|n| find(n).unwrap_or(0)))
+    }
+
+    /// True when the image lengthens the DSPI2 wire beyond the stock reply record (`cf.link.hook.boot_wire_size`, the sample pool's 16-byte
+    /// extension, 0xabc to 0xacc). The extra bytes are the DSP's own answer, so a stand-in that runs no DSP cannot give them.
+    pub fn dsp_wire_widened(&self) -> bool {
+        self.hooks.iter().any(|h| {
+            h.hook
+                .as_deref()
+                .is_some_and(|n| n.ends_with("hook.boot_wire_size"))
+        })
+    }
 }
 
 /// One entry of the image's info table (`prim::build_info_table`): `kind` is `prim::INFO_KIND_SLOT` or `prim::INFO_KIND_DATA`; `words` are up to
