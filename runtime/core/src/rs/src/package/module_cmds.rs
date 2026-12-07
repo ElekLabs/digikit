@@ -137,7 +137,6 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     }
     let start = *body as usize;
     let with_services = blen >= 2 && *body.add(1) & FLAG_SERVICES != 0;
-    let s = crate::package::resident::state::st();
     let rb = rbody().add(1);
     let (af, al) = crate::package::resident::arena::stats();
     let (df, dl) = crate::package::dsp::area_stats();
@@ -148,7 +147,7 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     let mut total = 0u8;
     let mut i = 0;
     while i < dkrt_abi::REC_CEIL {
-        if s.modules[i].used != 0 {
+        if crate::package::records::module(i).used != 0 {
             total += 1;
         }
         i += 1;
@@ -167,10 +166,10 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
     let table = crate::package::handlers::services();
     let mut at = 18usize;
     let mut n = 0u8;
-    let d = crate::package::dsp::ds();
+    let col = crate::package::dsp::col();
     i = start;
     while i < dkrt_abi::REC_CEIL {
-        let m = &s.modules[i];
+        let m = crate::package::records::module(i);
         if m.used == 0 {
             i += 1;
             continue;
@@ -179,12 +178,12 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
             index: i as u8,
             name: m.name,
             version: m.version,
-            needs: (*crate::package::resident::state::module_runtime())[i],
+            needs: crate::package::records::runtime(i),
             token: crate::package::module_ui::instance(i),
             cf_base: m.base,
             cf_size: m.size,
-            dsp_off: d.mod_off[i],
-            dsp_len: d.mod_len[i],
+            dsp_off: col.mod_off[i],
+            dsp_len: col.mod_len[i],
         };
         // a record whose sections do not fit ends the page
         let Some(len) = put_record(
@@ -248,7 +247,7 @@ pub(crate) unsafe fn cmd_loads(seq: u32) -> i32 {
         rbody().add(1),
         dkrt_abi::state::loads_len(dkrt_sdk::BOOT_ROWS),
     );
-    let at = dkrt_abi::state::loads_v2(&boot::loads_view(), rb);
+    let at = boot::loads(rb);
     reply(CMD_LOADS, seq, OK, at)
 }
 
@@ -788,10 +787,10 @@ mod tests {
         unsafe {
             crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
             let used: Vec<u32> = (0..dkrt_abi::REC_CEIL)
-                .map(|i| crate::package::resident::state::st().modules[i].used)
+                .map(|i| crate::package::records::module(i).used)
                 .collect();
             for i in 0..dkrt_abi::REC_CEIL {
-                crate::package::resident::state::st().modules[i].used = u32::from(i < 3);
+                crate::package::records::test_module(i).used = u32::from(i < 3);
             }
             let page = |start: u8| {
                 let mut msg = [
@@ -827,7 +826,7 @@ mod tests {
                 "past the end: no record, the total stays"
             );
             for (i, u) in used.into_iter().enumerate() {
-                crate::package::resident::state::st().modules[i].used = u;
+                crate::package::records::test_module(i).used = u;
             }
         }
     }
@@ -843,13 +842,13 @@ mod tests {
             records::reset();
             crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
             let used: Vec<u32> = (0..dkrt_abi::REC_CEIL)
-                .map(|i| crate::package::resident::state::st().modules[i].used)
+                .map(|i| crate::package::records::module(i).used)
                 .collect();
             for i in 0..dkrt_abi::REC_CEIL {
-                crate::package::resident::state::st().modules[i].used = u32::from(i < 1);
+                crate::package::records::test_module(i).used = u32::from(i < 1);
             }
             let first = dkrt_abi::PROVIDER_BASE;
-            let svc = records::module(first + 2);
+            let svc = records::test_module(first + 2);
             svc.used = 1;
             svc.name = [0; 32];
             svc.name[..3].copy_from_slice(b"lfo");
@@ -913,9 +912,9 @@ mod tests {
                 (2, 1),
                 "paging from the services' range"
             );
-            *records::module(first + 2) = core::mem::zeroed();
+            *records::test_module(first + 2) = core::mem::zeroed();
             for (i, u) in used.into_iter().enumerate() {
-                crate::package::resident::state::st().modules[i].used = u;
+                crate::package::records::test_module(i).used = u;
             }
         }
     }

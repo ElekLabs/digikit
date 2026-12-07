@@ -160,10 +160,7 @@ pub const SEL_CEIL: usize = 64;
 pub const BOOT_ROWS: usize = 8;
 /// The module record index ceiling: records below it are modules, the provider records follow.
 pub const REC_CEIL: usize = 8;
-/// The retired name of `BOOT_ROWS`. Only `service.rs` of this crate, a service ABI file that is hashed byte for byte, still names it: the change that
-/// bumps the service ABI renames that use and deletes this.
-pub const SEL_MAX: usize = 8;
-/// DKRT_DSP: the DSP loader's placement table (module ranges in the DSP area).
+/// DKRT_DSP: the DSP loader's state (`DspState`); the module ranges in the DSP area are DSP_RANGES.
 pub const HOST_DSP: u32 = 0;
 /// DKRT_PROVIDERS: the records of the loaded service files (the layout of the module records of DKRT_STATE, without its header).
 pub const HOST_PROVIDERS: u32 = 1;
@@ -213,10 +210,12 @@ pub const HOST_MENU_POLLS: u32 = 27;
 pub const HOST_MENU_HEALTH: u32 = 28;
 /// DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4).
 pub const HOST_MENU_HEALTH_MENU: u32 = 29;
+/// DKRT_DSP_RANGES: the DSP loader's ranges per record of the loader: `mod_off[REC_MAX]` then `mod_len[REC_MAX]`, words (the loads that wait follow; no tool reads them).
+pub const HOST_DSP_RANGES: u32 = 30;
 /// The ids of the host directory this build knows (`[[host_dir]]` of abi.toml).
-pub const HOST_COUNT: usize = 30;
+pub const HOST_COUNT: usize = 31;
 /// The ids of the host directory the package fills (`owner = "package"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
-pub const HOST_PACKAGE_OWNED: [u32; 23] = [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21, 24, 25, 26, 27, 28, 29];
+pub const HOST_PACKAGE_OWNED: [u32; 24] = [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21, 24, 25, 26, 27, 28, 29, 30];
 /// The ids of the host directory the core fills (`owner = "core"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
 pub const HOST_CORE_OWNED: [u32; 2] = [4, 5];
 /// The ids of the host directory the removed fills (`owner = "removed"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).

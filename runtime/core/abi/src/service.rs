@@ -252,11 +252,16 @@ pub struct ModuleCommitCtx<'a> {
 
 /// What the loader gives `settle`: the keys of each module of the boot's selection, as the key groups (service, local kind) of its header table, in selection order. A module
 /// whose file could not be read has none. A service asks for the group of its own kind (`SettleCtx::keys_of`); what the keys name is its business.
+///
+/// The groups are not in the context: it holds a pointer to them and the number of modules they have room for (`over`), so the loader keeps them in a block of the arena for the
+/// length of the call and not on the stack.
 #[repr(C)]
 pub struct SettleCtx {
     /// The modules of the selection.
     pub count: usize,
-    pub lists: [[SettleList; SettleCtx::LISTS_MAX]; dkrt_sdk::SEL_MAX],
+    /// The groups of `capacity` modules, `LISTS_MAX` each.
+    lists: *mut [SettleList; SettleCtx::LISTS_MAX],
+    capacity: usize,
 }
 
 /// The keys of one group of a module's table, at most 8 (the rest is not handed over).
@@ -282,12 +287,44 @@ impl SettleCtx {
     /// Most key groups of one module that `settle` hands over; a group past it is not handed over.
     pub const LISTS_MAX: usize = 3;
 
-    /// The keys of the group (`service`, local `kind`) of module `k` of the selection: none when it has no such group.
-    pub fn keys_of(&self, k: usize, service: u32, kind: u32) -> &[u32] {
-        if k >= self.lists.len() {
+    /// The bytes of backing that `modules` modules need.
+    pub const fn backing_bytes(modules: usize) -> usize {
+        modules * core::mem::size_of::<[SettleList; SettleCtx::LISTS_MAX]>()
+    }
+
+    /// A context over `lists`, room for the groups of `capacity` modules: every group is emptied here, the count is 0.
+    ///
+    /// # Safety
+    /// `lists` is valid for reads and writes of `capacity` entries for as long as the context is used.
+    pub unsafe fn over(
+        lists: *mut [SettleList; SettleCtx::LISTS_MAX],
+        capacity: usize,
+    ) -> SettleCtx {
+        let mut k = 0;
+        while k < capacity {
+            lists
+                .add(k)
+                .write([SettleList::EMPTY; SettleCtx::LISTS_MAX]);
+            k += 1;
+        }
+        SettleCtx {
+            count: 0,
+            lists,
+            capacity,
+        }
+    }
+
+    /// The groups of module `k`: none past the room the context has.
+    fn groups(&self, k: usize) -> &[SettleList] {
+        if k >= self.capacity {
             return &[];
         }
-        for l in &self.lists[k] {
+        unsafe { &*self.lists.add(k) }
+    }
+
+    /// The keys of the group (`service`, local `kind`) of module `k` of the selection: none when it has no such group.
+    pub fn keys_of(&self, k: usize, service: u32, kind: u32) -> &[u32] {
+        for l in self.groups(k) {
             if l.n != 0 && l.service == service && l.kind == kind {
                 return &l.keys[..l.n];
             }
@@ -312,9 +349,12 @@ impl SettleCtx {
         }
     }
 
-    /// Add `key` to the group (`service`, `kind`) of module `k`. A key past the 8th of a group, or a group past `LISTS_MAX`, is not handed over.
+    /// Add `key` to the group (`service`, `kind`) of module `k`. A key past the 8th of a group, or a group past `LISTS_MAX`, or a module past the room, is not handed over.
     pub fn add_key(&mut self, k: usize, service: u32, kind: u32, key: u32) {
-        let lists = &mut self.lists[k];
+        if k >= self.capacity {
+            return;
+        }
+        let lists = unsafe { &mut *self.lists.add(k) };
         let at = lists
             .iter()
             .position(|l| l.n != 0 && l.service == service && l.kind == kind)
@@ -326,13 +366,6 @@ impl SettleCtx {
             l.kind = kind;
             l.keys[l.n] = key;
             l.n += 1;
-        }
-    }
-
-    pub const fn new() -> SettleCtx {
-        SettleCtx {
-            count: 0,
-            lists: [[SettleList::EMPTY; SettleCtx::LISTS_MAX]; dkrt_sdk::SEL_MAX],
         }
     }
 }

@@ -1,12 +1,13 @@
 import { pollUntil, word } from '@digi/test-support';
 import { expect } from 'vitest';
 import { type Rt } from './panel-waits.ts';
+import { BOOT_RELOADS_AT } from './guest-mailbox.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 import { type ProtocolRun } from './project-log.ts';
 
-/** A module's live job that ends: UNLOAD of `modulePath`, then wait (emulated time) until the job counter `DKRT_BOOT + 252` moved and the job is done. The job needs the DSP, and the paused protocol's short steps do not reach its end (as in the reload round-trip test). */
+/** A module's live job that ends: UNLOAD of `modulePath`, then wait (emulated time) until the job counter `BootSummary.reloads` moved and the job is done. The job needs the DSP, and the paused protocol's short steps do not reach its end (as in the reload round-trip test). */
 export async function unloadLive(rt: Rt, usb: ProtocolRun, plan: RuntimePlan, modulePath: string): Promise<void> {
-  const reloads = planSymbol(plan, 'DKRT_BOOT') + 252;
+  const reloads = planSymbol(plan, 'DKRT_BOOT') + BOOT_RELOADS_AT;
   const before = await word(rt.session, reloads);
   await usb((dk) => dk.unload(modulePath));
   const end = await pollUntil(

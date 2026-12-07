@@ -165,7 +165,7 @@
 #define DKRT_BOOT_ROWS 8
 
 /* Ids of the host directory (`DKRT_HOST_DIR`): the package statics that host tools read, by id. */
-/* DKRT_DSP: the DSP loader's placement table (module ranges in the DSP area). */
+/* DKRT_DSP: the DSP loader's state (`DspState`); the module ranges in the DSP area are DSP_RANGES. */
 #define DKRT_HOST_DSP 0
 /* DKRT_PROVIDERS: the records of the loaded service files (the layout of the module records of DKRT_STATE, without its header). */
 #define DKRT_HOST_PROVIDERS 1
@@ -215,7 +215,9 @@
 #define DKRT_HOST_MENU_HEALTH 28
 /* DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4). */
 #define DKRT_HOST_MENU_HEALTH_MENU 29
-#define DKRT_HOST_COUNT 30
+/* DKRT_DSP_RANGES: the DSP loader's ranges per record of the loader: `mod_off[REC_MAX]` then `mod_len[REC_MAX]`, words (the loads that wait follow; no tool reads them). */
+#define DKRT_HOST_DSP_RANGES 30
+#define DKRT_HOST_COUNT 31
 
 /* Result codes (negative = error), from [load.status] of sdk/sdk.toml. Additive: a code is never renumbered. */
 #define DKRT_E_NOT_FOUND (-1)            /* no store, or no such file or module */

@@ -269,8 +269,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             i += 1;
         }
-        let sel = self.tables.settle_ctx(n);
-        services().settle(&sel);
+        self.settle_logged(None, n);
     }
 }
 

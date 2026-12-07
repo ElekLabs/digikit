@@ -762,7 +762,7 @@ fields = [
 [[host_dir]]
 name = "DSP"
 owner = "package"
-doc = "DKRT_DSP: the DSP loader's placement table (module ranges in the DSP area)."
+doc = "DKRT_DSP: the DSP loader's state (`DspState`); the module ranges in the DSP area are DSP_RANGES."
 
 [[host_dir]]
 name = "PROVIDERS"
@@ -1198,6 +1198,11 @@ doc = "DK_HEALTH of the DIGIKIT menu: the last DkrtHealth the HEALTH page read."
 name = "MENU_HEALTH_MENU"
 owner = "package"
 doc = "DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4)."
+
+[[host_dir]]
+name = "DSP_RANGES"
+owner = "package"
+doc = "DKRT_DSP_RANGES: the DSP loader's ranges per record of the loader: `mod_off[REC_MAX]` then `mod_len[REC_MAX]`, words (the loads that wait follow; no tool reads them)."
 
 [[fn]]
 name = "dkrt_record_name"

@@ -26,7 +26,8 @@ beforeAll(async () => {
 });
 
 const BASE = 0x47e10000;
-const STATE = 0x40100000;
+const INDEX = 0x40100000;
+const ENTRY = INDEX + 0x100;
 const entry = (addr: number, size: number, name: string, module?: string) => ({
   cpu: 'cf',
   addr,
@@ -50,20 +51,22 @@ const moduleMap = {
   entries: [entry(0, 0x40, 'init', 'test/dyn-demo'), entry(0x40, 0x40, 'render', 'test/dyn-demo')],
 };
 
-/** The bytes of DKRT_STATE: ten header words, then 13 words per slot (used, name[32], version, base, size, fini); slot 0 holds test/dyn-demo. */
-function stateBytes(): Buffer {
-  const b = Buffer.alloc(40 + 52 * 2);
-  b.writeUInt32BE(1, 40);
-  b.write('test/dyn-demo', 44);
-  b.writeUInt32BE(BASE, 40 + 4 + 32 + 4);
-  b.writeUInt32BE(0x80, 40 + 4 + 32 + 8);
+/** The bytes of the fake guest: DKRT_INDEX (a word per slot) holding the address of the entry of slot 0, and that entry (the magic "MREC", then the module: used, name[32], version, base, size, fini); slot 0 holds test/dyn-demo. */
+function guestBytes(): Buffer {
+  const b = Buffer.alloc(0x100 + 56);
+  b.writeUInt32BE(ENTRY, 0);
+  b.writeUInt32BE(0x4d524543, 0x100);
+  b.writeUInt32BE(1, 0x100 + 4);
+  b.write('test/dyn-demo', 0x100 + 8);
+  b.writeUInt32BE(BASE, 0x100 + 4 + 32 + 4 + 4);
+  b.writeUInt32BE(0x80, 0x100 + 4 + 32 + 8 + 4);
   return b;
 }
-/** PEEK of a fake guest: the memory holds DKRT_STATE only; anything else is the device's E_PEEK. */
+/** PEEK of a fake guest: the memory holds the index and the entry only; anything else is the device's E_PEEK. */
 const peek = async (addr: number, len: number): Promise<Uint8Array> => {
-  const b = stateBytes();
-  if (addr < STATE || addr + len > STATE + b.length) throw new Error('E_PEEK');
-  return Uint8Array.from(b.subarray(addr - STATE, addr - STATE + len));
+  const b = guestBytes();
+  if (addr < INDEX || addr + len > INDEX + b.length) throw new Error('E_PEEK');
+  return Uint8Array.from(b.subarray(addr - INDEX, addr - INDEX + len));
 };
 
 const word = (s: string) => {
@@ -87,7 +90,7 @@ const crashLog = (pc: number, stack: number[]): DkLogEvent[] => [
 ];
 
 test('the load table is read from the symbol addresses of the image and names a module the table holds', async () => {
-  const loads = await readLoadTable(prof, ship, { DKRT_STATE: STATE }, peek);
+  const loads = await readLoadTable(prof, ship, { DKRT_INDEX: INDEX }, peek);
   assert.deepEqual(
     loads.modules.map((m) => [m.id, m.base]),
     [['test/dyn-demo', BASE]],
@@ -100,7 +103,7 @@ test('the load table is read from the symbol addresses of the image and names a 
 });
 
 test('a fault record renders its pc and the stack words that point into code with names', async () => {
-  const loads = await readLoadTable(prof, ship, { DKRT_STATE: STATE }, peek);
+  const loads = await readLoadTable(prof, ship, { DKRT_INDEX: INDEX }, peek);
   const name = makeResolver(prof, [ship, moduleMap], loads);
   const events = crashLog(BASE + 0x44, [0x40200010, BASE + 0x52, 0x40101010, 0xdeadbeef]);
   const text = faultDetail(cpuFault, events, new Map(), name);
@@ -120,7 +123,7 @@ test('a fault record renders its pc and the stack words that point into code wit
 });
 
 test('an address no map holds stays hex, and a module that is not loaded has no names', async () => {
-  const loads = await readLoadTable(prof, ship, { DKRT_STATE: STATE }, peek);
+  const loads = await readLoadTable(prof, ship, { DKRT_INDEX: INDEX }, peek);
   const name = makeResolver(prof, [ship, moduleMap], loads);
   assert.equal(name('cf', 0x60000000), null);
   const none = makeResolver(prof, [ship, moduleMap], { modules: [] });
@@ -192,12 +195,12 @@ const hostFor = (ships: unknown[]) =>
   createFakeHost({
     'rpc.call': async (method: string) => {
       assert.equal(method, 'runtime.maps', 'the load table is read through PEEK, not through the emulator RPC');
-      return { image_sha256: 'x', matches: true, ship: JSON.stringify(ship), symbols: { DKRT_STATE: STATE } };
+      return { image_sha256: 'x', matches: true, ship: JSON.stringify(ship), symbols: { DKRT_INDEX: INDEX } };
     },
     'library.readMaps': { ships, modules: [{ id: 'test/dyn-demo', json: JSON.stringify(moduleMap) }] },
     'firmware.dkprofWasm': () => wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength),
   });
-const shipRecord = { image_id: IMAGE, ship: JSON.stringify(ship), symbols: { DKRT_STATE: STATE } };
+const shipRecord = { image_id: IMAGE, ship: JSON.stringify(ship), symbols: { DKRT_INDEX: INDEX } };
 const crashEntry = (entries: LogInput[], source: string) =>
   entries.find((e) => e.source === source && e.rt?.event?.kind === 'CRASH_FOUND')!;
 
@@ -211,7 +214,7 @@ test('both origins name a crash through PEEK of the debug module: the emulator w
   assert.ok(crashEntry(entries, 'emulator').text.includes(named), crashEntry(entries, 'emulator').text);
   assert.ok(crashEntry(entries, 'device').text.includes(named), crashEntry(entries, 'device').text);
   // the load table came from the symbol address, through the session of each origin
-  assert.deepEqual([emulator.peeks[0], device.peeks[0]], [STATE, STATE]);
+  assert.deepEqual([emulator.peeks[0], device.peeks[0]], [INDEX, INDEX]);
   // the maps were read for the crash, once per origin (not for every round)
   assert.equal(host.argsOf('rpc.call').length, 1);
   assert.equal(host.argsOf('firmware.dkprofWasm').length, 1);

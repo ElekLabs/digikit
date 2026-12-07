@@ -32,6 +32,7 @@ mod port;
 mod provider_reload;
 mod seam_tests;
 mod service_versions;
+mod settle;
 mod state_reload_assembly_tests;
 mod unload;
 
@@ -58,8 +59,28 @@ unsafe fn adopt(
         rt.manager()
             .unwrap()
             .assume_active(dkrt_abi::package::PackageId(r as u8));
+        // the boot's pass would have put the module's row at ACTIVE: an unload then leaves it UNLOADED, with the name a reload checks
+        if let Some(record) = records::index().get(r) {
+            record.entry_mut().row_mut().loaded(OK, &[0; NEEDS_LEN]);
+        }
     }
     rt
+}
+
+/// What `account_load` does for the module that a live job placed at `k` and that loaded: its row is ACTIVE.
+unsafe fn row_loaded(k: usize) {
+    records::index()
+        .get(k)
+        .expect("the module has a record")
+        .entry_mut()
+        .row_mut()
+        .loaded(OK, &[0; NEEDS_LEN]);
+}
+
+/// Does the arena hold nothing but the small image-less records that keep the rows of modules that are gone (an unload or a failure leaves one)?
+fn holds_only_rows(live: &[(u32, Vec<u128>)]) -> bool {
+    let words = (crate::package::records::RecordBlock::imageless().bytes() as usize).div_ceil(16);
+    live.iter().all(|(_, mem)| mem.len() == words)
 }
 
 const PATH: &[u8] = b"mods/a.dkm\0";
@@ -148,6 +169,13 @@ const KNOWN_ADDR: u32 = 0x4000;
 /// The one service-only import the fake runtime has.
 const SVC_IMPORT: &[u8] = b"dkc_device_id\0";
 const SVC_ADDR: u32 = 0x5000;
+
+impl FakeImages {
+    /// The addresses of the blocks that are live: what a check that placed nothing leaves as it was (a transient block that is freed again does not show).
+    fn held(&self) -> Vec<u32> {
+        self.live.iter().map(|b| b.0).collect()
+    }
+}
 
 impl Images for FakeImages {
     unsafe fn stage(&mut self, path: *const u8) -> Result<Staged, i32> {
@@ -518,6 +546,7 @@ unsafe fn loader_of(init: Init, file: Vec<u8>) -> Fake {
     *st() = core::mem::zeroed();
     records::reset();
     *dsp::ds() = core::mem::zeroed();
+    *dsp::col() = core::mem::zeroed();
     dsp::init_once();
     CALLED_NEED = [0; NEEDS_LEN];
     crate::package::cleanup_tests::lenient_tick_drop();
@@ -711,8 +740,8 @@ unsafe fn put_port_names(
         ..ProvRec::EMPTY
     };
     l.roles[PROVIDER_BASE + j] = 2;
-    records::module(PROVIDER_BASE + j).used = 1;
-    records::module(PROVIDER_BASE + j).base = 0x7000_0000;
+    records::test_module(PROVIDER_BASE + j).used = 1;
+    records::test_module(PROVIDER_BASE + j).base = 0x7000_0000;
 }
 
 /// The `fw_id` entry of the image's info table (a data table of two words): the first 8 bytes of the stock firmware's SHA-256; `None`: the image has none.
@@ -777,9 +806,8 @@ unsafe fn boot_selection(
     for (k, p) in paths.iter().enumerate() {
         rec.paths[k][..p.len()].copy_from_slice(p);
     }
-    *crate::boot::info() = core::mem::zeroed();
+    *crate::boot::info() = dkrt_abi::resident::BootSummary::zero();
     crate::boot::info().count = paths.len() as u32;
-    crate::boot::states().begin();
     let mut rt = Box::new(crate::package::lifecycle::Rt::new(l as *mut Fake));
     rt.boot(&rec);
     rt

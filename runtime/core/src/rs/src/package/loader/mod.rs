@@ -91,10 +91,11 @@ mod platform;
 mod port;
 mod provider_reload;
 mod quiesce;
-mod refused;
 mod registry;
 mod release;
 pub(crate) mod role;
+mod row_record;
+mod settle_block;
 #[cfg(test)]
 pub(crate) mod tests;
 mod unload;
@@ -116,6 +117,7 @@ use plan::{unmet_needs, WANT_MAX};
 pub use provider_reload::provider_check;
 pub use quiesce::{reload_abort, reload_quiesce};
 pub use registry::{RealRegistry, Registry};
+pub use row_record::keep_row;
 pub(crate) use unload::retire_sdk;
 use unload::{drop_registrations, retire_jobs};
 
@@ -187,8 +189,8 @@ impl Slot {
 /// The module lifecycle: stage, check, place, init, commit (and DSP) with an undo for each step, and the boot's planning tables. One zero-initialised static
 /// (`LOADER`); its methods take `&mut self`.
 ///
-/// What module code can reach while `init` or `fini` runs is not in here: the module records (`DKRT_STATE.modules`), `DKRT_PATHS`, `DKRT_MENUS`,
-/// `DKRT_MODULE_RUNTIME`, `DKRT_CTXS`, `DKRT_TICKS`, `BOOT_IDX`, `CALLED_NEED`, `collect::ACTIVE`, `DKRT_BOOT` and the service rows. The loader is their
+/// What module code can reach while `init` or `fini` runs is not in here: the module records (`DKRT_INDEX` and the entries it holds: the module, its path, menu and runtime
+/// version), `DKRT_CTXS`, `DKRT_TICKS`, `BOOT_IDX`, `CALLED_NEED`, `collect::ACTIVE`, `DKRT_BOOT` and the service rows. The loader is their
 /// only writer.
 pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     p: P,

@@ -3,7 +3,8 @@
 use crate::platform::st;
 use crate::platform::PLATFORM;
 use dkrt_abi::platform::Platform;
-use crate::state::{init_once, DKRT_UNLOAD_OBSERVERS, OBSERVERS, DKRT_POLLS, DKRT_POLL_OWNER, REC_CEIL, POLLS, POLL_OWNER_RUNTIME, DKRT_MENUS, DKRT_MENU_OBJS, DKRT_PATHS};
+use crate::module_entries::ModuleEntries;
+use crate::state::{init_once, DKRT_UNLOAD_OBSERVERS, OBSERVERS, DKRT_POLLS, DKRT_POLL_OWNER, REC_CEIL, POLLS, POLL_OWNER_RUNTIME};
 use crate::{boot, dlog, selection, settings};
 use crate::hooks;
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
@@ -129,8 +130,9 @@ pub(crate) unsafe fn notify_unload(owner: usize, base: u32, size: u32) {
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_menu_built(code: usize, data: usize) {
     if let Some(rec) = menu_owner(code, data) {
-        let n = &mut (*addr_of_mut!(DKRT_MENU_OBJS))[rec];
-        *n = n.saturating_add(1);
+        if let Some(e) = ModuleEntries::get(rec) {
+            e.hold_menu();
+        }
     }
 }
 
@@ -139,8 +141,9 @@ pub unsafe extern "C" fn dkrt_menu_built(code: usize, data: usize) {
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_menu_release(code: usize, data: usize) {
     if let Some(rec) = menu_owner(code, data) {
-        let n = &mut (*addr_of_mut!(DKRT_MENU_OBJS))[rec];
-        *n = n.saturating_sub(1);
+        if let Some(e) = ModuleEntries::get(rec) {
+            e.release_menu();
+        }
     }
 }
 
@@ -162,12 +165,12 @@ pub(crate) fn in_range(f: u32, base: u32, size: u32) -> bool {
 
 /// The module record whose loaded range holds `f`, or `POLL_OWNER_RUNTIME`.
 unsafe fn poll_owner(f: usize) -> u8 {
-    let s = st();
     let mut rec = 0;
     while rec < REC_CEIL {
-        let m = &s.modules[rec];
-        if m.used != 0 && in_range(f as u32, m.base, m.size) {
-            return rec as u8;
+        if let Some(m) = ModuleEntries::loaded(rec) {
+            if in_range(f as u32, m.base, m.size) {
+                return rec as u8;
+            }
         }
         rec += 1;
     }
@@ -225,23 +228,21 @@ pub unsafe extern "C" fn dkrt_module_header(first: u32, out: *mut DkrtModuleHead
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_module(index: u32, out: *mut DkrtModule) -> i32 {
     init_once();
-    let s = st();
     let mut seen = 0;
     let mut i = 0;
     while i < REC_CEIL {
-        let m = &s.modules[i];
-        if m.used != 0 {
+        if let (Some(e), Some(m)) = (ModuleEntries::get(i), ModuleEntries::loaded(i)) {
             if seen == index {
                 let o = &mut *out;
                 o.name = m.name;
                 o.version = m.version;
                 o.base = m.base;
                 o.size = m.size;
-                o.path = (*addr_of!(DKRT_PATHS))[i];
+                o.path = *e.path();
                 o.state = if m.used == 2 { MOD_LOADING } else { MOD_LOADED };
                 let extra = hooks::module_extra(i);
                 o.dsp_size = extra.dsp_size;
-                o.menu = (*addr_of!(DKRT_MENUS))[i];
+                o.menu = e.menu();
                 o.ctx = extra.ctx;
                 return OK;
             }

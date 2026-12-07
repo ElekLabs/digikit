@@ -9,6 +9,7 @@ import { pollUntil, word } from '@digi/test-support';
 import { currentRecord } from '@digi/regression/runtime/card-record.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
+import { BOOT_RELOADS_AT } from '@digi/regression/runtime/guest-mailbox.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import {
@@ -145,8 +146,8 @@ cardRigs(
       });
       expect(s, why).toMatchObject({ initRc: 4, value });
     }
-    /** DkrtBootInfo.reloads (offset 252): moves when a live job finished. */
-    const reloadsAt = (rt: TestRuntime) => word(rt.session, planSymbol(run.plan, 'DKRT_BOOT') + 252);
+    /** BootSummary.reloads: moves when a live job finished. */
+    const reloadsAt = (rt: TestRuntime) => word(rt.session, planSymbol(run.plan, 'DKRT_BOOT') + BOOT_RELOADS_AT);
     /** The files of the store below `projects/` that are project files (not the archive's folder). */
     const dkpPaths = async (rt: TestRuntime) => (await projectPaths(usbOf(rt))).filter((p) => p.endsWith('.dkp'));
     /** The event with its slot, bytes and result checked: a save or a load that has data. */

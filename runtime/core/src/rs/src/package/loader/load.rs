@@ -71,7 +71,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             self.m.free(blk.addr);
             return processor;
         }
-        let base = blk.addr.get();
         let Placed {
             place,
             init: initaddr,
@@ -79,11 +78,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         } = self.place_image(rec, path, &c, blk, image::Pass::Both);
         let image::Head { image_size, .. } = c.head;
         let keys = &c.keys;
-        let m: &mut Module = records::module(rec);
         if dsp_size != 0 {
             // the CF part goes live now (rows in place before the machine view is built); the DSP code and the voice rows follow
             // when the frames flow
-            m.used = 1;
+            if let Some(m) = records::module_mut(rec) {
+                m.used = 1;
+            }
             let r = self.complete(rec, keys, initaddr, tickaddr, image_size, steps, place);
             if r != OK {
                 if dsp::retained() {
@@ -124,7 +124,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The record a file named `name` loads into: the slot's own, which must be free (a reload puts the same name back; another name is another module, which the name
     /// rule checks against the other records), or the first free module record. `E_LOADED`, or the refusal of `capacity::pick_record`.
     pub(super) unsafe fn claim_record(&self, slot: Slot, name: *const u8) -> Result<usize, i32> {
-        let s = st();
         match slot.fixed() {
             Some(rec) => {
                 if records::module(rec).used != 0 {
@@ -134,8 +133,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                     let mut k = 0;
                     while k < REC_CEIL {
                         if k != rec
-                            && s.modules[k].used != 0
-                            && cstr_eq(s.modules[k].name.as_ptr(), name)
+                            && records::module(k).used != 0
+                            && cstr_eq(records::module(k).name.as_ptr(), name)
                         {
                             return Err(E_LOADED);
                         }
@@ -146,8 +145,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             None => capacity::pick_record(
                 PROVIDER_BASE,
-                |i| s.modules[i].used != 0,
-                |i| cstr_eq(s.modules[i].name.as_ptr(), name),
+                |i| records::module(i).used != 0,
+                |i| cstr_eq(records::module(i).name.as_ptr(), name),
             ),
         }
     }
@@ -192,14 +191,24 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 0
             };
         }
-        let m: &mut Module = records::module(rec);
+        // a module's record is written at the tail of its block before anything is published: its entry takes the fields; a service file's are the provider cells
+        let record = (rec < PROVIDER_BASE).then(|| enroll::lay_record(rec, c, blk));
+        let (m, dst): (&mut Module, &mut [u8; 64]) = match record {
+            Some(r) => {
+                let e = (*r).entry_mut();
+                (
+                    &mut *(e.module_mut() as *mut Module),
+                    &mut *(e.path_mut() as *mut [u8; 64]),
+                )
+            }
+            None => records::provider_cells(rec),
+        };
         m.used = 1;
         let mut i = 0;
         while i < dkheader::NAME_LEN as usize {
             m.name[i] = *name.add(i);
             i += 1;
         }
-        let dst = records::path(rec);
         let plen = cstr_len(path, 63);
         i = 0;
         while i < 64 {
@@ -208,16 +217,20 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         records::set_hash(rec, c.hash);
         m.version = rd32(f.add(H_VERSION));
-        records::set_runtime(rec, needs & !dkrt_abi::runtime_state::FLAG_TRACE);
         m.base = base;
         m.size = total;
         m.fini = if fini == NONE { 0 } else { base + fini };
+        if let Some(r) = record {
+            (*r).entry_mut()
+                .set_runtime(needs & !dkrt_abi::runtime_state::FLAG_TRACE);
+        }
         crate::package::entry::bind(rec);
-        records::set_menu(rec, if menu == NONE { 0 } else { base + menu });
-        if rec < PROVIDER_BASE {
+        if let Some(r) = record {
+            (*r).entry_mut()
+                .set_menu(if menu == NONE { 0 } else { base + menu });
             // the record at the tail of the block is the last thing a placement writes
-            if let Some(old) = enroll::enroll_record(rec, c, blk) {
-                // the slot held the image-less record of a module refused at boot: the new block is in, the old one goes
+            if let Some(old) = enroll::publish_record(rec, r) {
+                // the slot held the image-less record of a module that is not loaded: the new block is in, the old one goes
                 self.m.free(DevAddr::new(old));
             }
         }
@@ -343,8 +356,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     pub(super) unsafe fn go_live(&mut self, rec: usize, tick: u32) {
         let s = st();
         let module = rec < PROVIDER_BASE;
-        let m: &mut Module = records::module(rec);
-        m.used = 1;
+        if let Some(m) = records::module_mut(rec) {
+            m.used = 1;
+        }
         if tick != 0 {
             crate::package::entry::publish_tick(rec, tick);
         }

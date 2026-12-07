@@ -270,7 +270,7 @@ for (const { afterEpoch, loaderResult } of [
     let observations = 0;
     let pcmStarted = false;
     const expectedNames = loaderResult === 0 ? ['test/sine'] : [];
-    const fields = [0x444b4254, 1, 0, 0, 1, 0, 0, 1, expectedNames.length, 1, loaderResult >>> 0];
+    const fields = [0x444b4254, 2, 0, 0, 1, 0, 0, 1, expectedNames.length, 1, loaderResult >>> 0];
     const plan: RuntimePlan = {
       base: { device: 'dt2', version: '1.17', syx_sha256: 'a'.repeat(64) },
       modules: ['core/runtime'],

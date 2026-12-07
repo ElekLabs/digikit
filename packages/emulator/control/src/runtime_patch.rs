@@ -507,7 +507,7 @@ mod tests {
         );
         // the symbols the loader header asks for are all there, in the runtime's RAM
         assert!(
-            maps.symbols.contains_key("DKRT_STATE") && maps.symbols.contains_key("DKRT_HOST_DIR"),
+            maps.symbols.contains_key("DKRT_INDEX") && maps.symbols.contains_key("DKRT_HOST_DIR"),
             "{:?}",
             maps.symbols
         );

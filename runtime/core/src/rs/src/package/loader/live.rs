@@ -323,7 +323,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                     PackageHeader::parse(table),
                 ) {
                     if old.first_missing(&new).is_none() {
-                        self.number_keys(k, file);
+                        let r = self.number_keys(k, file);
+                        if r != OK {
+                            return r; // no room for the services' key groups: refused before anything is taken down
+                        }
                     }
                 }
             }
@@ -413,19 +416,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.capture(k, file);
         self.tables.set_accepted(k, true);
         // the services number the live set again: the live modules keep their numbers (sticky), a key the new file adds takes a free one
-        let sel = self.tables.live_settle_ctx(&self.live_at(k));
-        services().settle(&sel);
-        OK
+        self.settle_services(Some(&self.live_at(k)), 0)
     }
 
     /// The services number the keys of `file` as if it were the module at selection index `k` (`settle` over the live set with its table there); the kept table of `k` is as it was after.
     #[inline(never)]
-    unsafe fn number_keys(&mut self, k: usize, file: &[u8]) {
+    unsafe fn number_keys(&mut self, k: usize, file: &[u8]) -> i32 {
         let saved = self.tables.snapshot(k);
         self.capture(k, file);
-        let sel = self.tables.live_settle_ctx(&self.live_at(k));
-        services().settle(&sel);
+        let r = self.settle_services(Some(&self.live_at(k)), 0);
         self.tables.restore(k, saved);
+        r
     }
 
     /// The checks of a load of the file at `path` into selection index `k` (`boot::live_index`), before anything is loaded: nothing changes but the staging buffer. The file
@@ -439,7 +440,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if let Ok(staged) = self.m.stage(path) {
             let file = core::slice::from_raw_parts(staged.ptr, staged.size as usize);
             if table_of_file(file).is_some() {
-                self.number_keys(k, file);
+                let r = self.number_keys(k, file);
+                if r != OK {
+                    self.refusal
+                        .set(RefusalDetail::new(RULE_FILE, k as u8, r as u32));
+                    return r; // no room for the services' key groups: refused before anything loads
+                }
             }
         }
         self.refusal.set(RefusalDetail::NONE);
@@ -569,9 +575,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         self.capture(k, file);
         self.tables.set_accepted(k, true);
-        let sel = self.tables.live_settle_ctx(&self.live_at(k));
-        services().settle(&sel);
-        OK
+        self.settle_services(Some(&self.live_at(k)), 0)
     }
 
     /// Selection index `k` has no module any more (an unload, or a load that failed): the plan's acceptance goes, and no free record keeps the index. The kept header table

@@ -48,13 +48,17 @@ fn a_reload_that_needs_more_than_is_free_and_its_own_claim_is_refused_before_the
         put_b(&mut l, limit / 2);
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
         let others = arena_used(&mut rt) - limit / 2;
-        let (live, allocs, table) = (l.m.live.len(), l.m.allocs, l.tables.table(1).to_vec());
+        let (live, allocs, table) = (l.m.live.len(), l.m.held(), l.tables.table(1).to_vec());
         // one more than the pool has once the old claim is back
         put_b(&mut l, limit - others + 1);
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), E_PLAN_FIT);
         assert!(rt.manager().unwrap().live().contains(PackageId(1)));
         assert_eq!(
-            (l.m.live.len(), l.m.allocs, st().modules[1].used),
+            (
+                l.m.live.len(),
+                l.m.held(),
+                crate::package::records::module(1).used
+            ),
             (live, allocs, 1),
             "nothing was taken down"
         );
@@ -77,6 +81,7 @@ fn a_reload_that_fits_only_with_its_own_claim_returned_is_accepted() {
         let limit = arena_limit(&mut rt);
         put_b(&mut l, limit * 3 / 4);
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
+        row_loaded(1);
         let others = arena_used(&mut rt) - limit * 3 / 4;
         // the most the pool holds once the old claim is back: more than is free now
         assert!(limit - others > limit - arena_used(&mut rt));
@@ -115,7 +120,7 @@ fn a_live_check_predicts_the_shortage_the_load_would_meet() {
             (
                 l.tables.table(2).len(),
                 l.tables.is_accepted(2),
-                st().modules[2].used
+                crate::package::records::module(2).used
             ),
             (0, false, 0),
             "the check kept nothing"
@@ -183,7 +188,7 @@ fn a_live_check_counts_the_load_scratch_with_the_claim() {
             OK,
             "the claim alone fits"
         );
-        let (live, allocs) = (l.m.live.len(), l.m.allocs);
+        let (live, allocs) = (l.m.live.len(), l.m.held());
         l.r.scratch_bytes = 256;
         assert_eq!(
             rt.live_check_load(2, PATH_C.as_ptr()),
@@ -192,7 +197,7 @@ fn a_live_check_counts_the_load_scratch_with_the_claim() {
         );
         assert_eq!(l.take_refusal().rule(), RULE_POOL_SHORT);
         assert_eq!(
-            (l.m.live.len(), l.m.allocs),
+            (l.m.live.len(), l.m.held()),
             (live, allocs),
             "the check placed nothing"
         );
@@ -200,7 +205,7 @@ fn a_live_check_counts_the_load_scratch_with_the_claim() {
             (
                 l.tables.table(2).len(),
                 l.tables.is_accepted(2),
-                st().modules[2].used
+                crate::package::records::module(2).used
             ),
             (0, false, 0),
             "the check kept nothing"
@@ -232,6 +237,7 @@ fn a_reload_check_counts_the_load_scratch_and_a_refusal_touches_nothing() {
         let limit = arena_limit(&mut rt);
         put_b(&mut l, limit * 3 / 4);
         assert_eq!(rt.live_load(1, PATH_B.as_ptr()), OK);
+        row_loaded(1);
         let others = arena_used(&mut rt) - limit * 3 / 4;
         // the most the pool holds once the old claim is back
         put_b(&mut l, limit - others);
@@ -240,12 +246,16 @@ fn a_reload_check_counts_the_load_scratch_and_a_refusal_touches_nothing() {
             OK,
             "it fits without scratch"
         );
-        let (live, allocs, table) = (l.m.live.len(), l.m.allocs, l.tables.table(1).to_vec());
+        let (live, allocs, table) = (l.m.live.len(), l.m.held(), l.tables.table(1).to_vec());
         l.r.scratch_bytes = 256;
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), E_PLAN_FIT);
         assert!(rt.manager().unwrap().live().contains(PackageId(1)));
         assert_eq!(
-            (l.m.live.len(), l.m.allocs, st().modules[1].used),
+            (
+                l.m.live.len(),
+                l.m.held(),
+                crate::package::records::module(1).used
+            ),
             (live, allocs, 1),
             "nothing was taken down and nothing placed"
         );

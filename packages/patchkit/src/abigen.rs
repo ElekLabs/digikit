@@ -432,10 +432,8 @@ fn rust(abi: &Abi, lays: &[Layout], fns: &[(&FnToml, Sig)], inputs: &AbiInputs) 
         "/// Paths of the saved selection in the v1 card format (`[limits.max] modules` of sdk/sdk.toml).\npub const SEL_V1_PATHS: usize = {};\n\
          /// Paths a saved selection holds in all (`[limits.max] selection_paths` of sdk/sdk.toml): the first `SEL_V1_PATHS` in the head record, the rest in a tail file.\npub const SEL_CEIL: usize = {};\n\
          /// Rows of the boot info: one per selected module, by selection index.\npub const BOOT_ROWS: usize = {};\n\
-         /// The module record index ceiling: records below it are modules, the provider records follow.\npub const REC_CEIL: usize = {};\n\
-         /// The retired name of `BOOT_ROWS`. Only `service.rs` of this crate, a service ABI file that is hashed byte for byte, still names it: the change that\n\
-         /// bumps the service ABI renames that use and deletes this.\npub const SEL_MAX: usize = {};",
-        inputs.modules, inputs.selection_paths, inputs.modules, inputs.modules, inputs.modules
+         /// The module record index ceiling: records below it are modules, the provider records follow.\npub const REC_CEIL: usize = {};",
+        inputs.modules, inputs.selection_paths, inputs.modules, inputs.modules
     );
     for (i, h) in abi
         .host_dir

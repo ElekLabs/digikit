@@ -124,8 +124,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     pub unsafe fn number_boot_keys(&mut self, admitted: &[bool; BOOT_ROWS], count: usize) {
         let n = count.min(BOOT_ROWS);
         self.tables.accept_admitted(admitted, n);
-        let sel = self.tables.settle_ctx(n);
-        services().settle(&sel);
+        self.settle_logged(None, n);
     }
 }
 

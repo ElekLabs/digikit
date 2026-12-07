@@ -114,6 +114,34 @@ fn a_longer_selection_keeps_its_first_eight_in_the_head_and_the_rest_in_the_tail
     }
 }
 
+/// A card that holds nine paths: the head names eight, the boot has eight rows and loads them, and it logs that the ninth was not (`SEL_LONG`, the count and how many it loaded).
+#[test]
+fn a_card_with_nine_paths_has_eight_loaded_and_the_ninth_logged() {
+    let _g = up();
+    unsafe {
+        assert_eq!(save(&names(0, SEL_V1_PATHS + 1)), OK);
+        let head = heads()[0].unwrap();
+        assert_eq!(head.count as usize, SEL_V1_PATHS, "the head holds the first eight");
+        let boot = BootSelection::load(&head);
+        assert_eq!(boot.count(), SEL_V1_PATHS + 1, "the ninth is read from the tail");
+        assert_eq!(&boot.path(SEL_V1_PATHS).unwrap()[..name(8).len()], name(8).as_bytes());
+        // the small ring keeps every event until the first UI frame (`dlog::keeps`): a test before this one may have reached it
+        let ui = core::mem::replace(&mut crate::boot::info().ui_reached, 0);
+        let before = core::ptr::read_volatile(core::ptr::addr_of!(crate::dlog::DKRT_LOG_COUNT));
+        boot.log(dkrt_sdk::BOOT_ROWS);
+        crate::boot::info().ui_reached = ui;
+        let ring = &*core::ptr::addr_of!(crate::dlog::DKRT_LOG);
+        let long: Vec<_> = (0..crate::dlog::RING)
+            .map(|i| ring[i])
+            .filter(|e| e.seq > before && e.kind == dkrt_sdk::logk::SEL_LONG)
+            .collect();
+        assert_eq!(long.len(), 1);
+        assert_eq!(long[0].a[..3], [(SEL_V1_PATHS + 1) as u32, dkrt_sdk::BOOT_ROWS as u32, 0]);
+        assert_eq!(long[0].flags & dkrt_sdk::logk::F_ERROR, 0, "not an error: the tail was read");
+        boot.release();
+    }
+}
+
 #[test]
 fn the_tail_alternates_between_its_two_slots_and_the_old_slot_stays() {
     let _g = up();

@@ -9,7 +9,7 @@ use dkrt_svc_machines::assign::{map_used, resolve, SETTING};
 use dkrt_svc_machines::carry::BYTES;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w as r;
-use dkrt_test_support::{start_in_as_service, FakeCore};
+use dkrt_test_support::{start_in_as_service, FakeCore, SettleBacking};
 use std::sync::Mutex;
 
 /// The tests drive the statics of the crate (`DKRT_ASSIGN`, `DKRT_MF_TAB`).
@@ -71,8 +71,8 @@ fn started(core: &FakeCore) -> Box<Machines> {
     unsafe { Box::from_raw(Box::into_raw(slot) as *mut Machines) }
 }
 
-fn selection(keys: &[u32]) -> SettleCtx {
-    let mut s = SettleCtx::new();
+fn selection(backing: &mut SettleBacking, keys: &[u32]) -> SettleCtx {
+    let mut s = backing.ctx();
     s.count = 1;
     for k in keys {
         s.add_key(0, SERVICE_MACHINE, KIND_MACHINE, *k);
@@ -81,7 +81,8 @@ fn selection(keys: &[u32]) -> SettleCtx {
 }
 
 fn settle(owner: &mut Machines, core: &FakeCore, keys: &[u32]) {
-    dkrt_abi::provider::Provider::<FakeCore>::settle(owner, core, &selection(keys));
+    let mut backing = SettleBacking::new();
+    dkrt_abi::provider::Provider::<FakeCore>::settle(owner, core, &selection(&mut backing, keys));
 }
 
 fn number(core: &FakeCore, key: u32) -> u32 {
