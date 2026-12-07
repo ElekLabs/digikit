@@ -8,9 +8,12 @@ export const ROW_WORDS = 24;
 export const FREE_PC = 0xffffffff;
 
 export async function dspBytes(session: Session, address: number, length: number): Promise<Buffer> {
-  session.requireDsp('dspBytes');
+  session.requireDspMemory('dspBytes');
   const result = await rpc<{ hex: string; unknown: number }>(session, 'dsp.peek', { addr: address, len: length });
-  expect(result.unknown, 'DSP bytes are mapped').toBe(0);
+  expect(
+    result.unknown,
+    `DSP bytes are known (on dsp:'link' only words the ColdFire wrote are; read DSP-written words with dsp:'sharc')`,
+  ).toBe(0);
   const bytes = Buffer.from(result.hex, 'hex');
   expect(bytes.length).toBe(length);
   return bytes;
@@ -21,8 +24,28 @@ export async function dspWords(session: Session, address: number, count: number)
   return Array.from({ length: count }, (_, i) => bytes.readUInt32LE(i * 4));
 }
 
+/**
+ * The words at `address` where `dsp:'link'` answers only what the ColdFire wrote: a word it does not know (never written, or
+ * written by the DSP itself) is NaN, which no expectation accepts. The engine decides what is known; nothing here does.
+ */
+async function knownWords(session: Session, address: number, count: number): Promise<number[]> {
+  const result = await rpc<{ hex: string }>(session, 'dsp.peek', { addr: address, len: count * 4 });
+  return Array.from({ length: count }, (_, i) => {
+    const hex = result.hex.slice(i * 8, i * 8 + 8);
+    return hex.includes('?') ? Number.NaN : Buffer.from(hex, 'hex').readUInt32LE(0);
+  });
+}
+
+/**
+ * The first `slots` rows of core/fx's registry, `ROW_WORDS` each. On `dsp:'link'` the words the DSP writes (the adapter's, which only
+ * the SHARC can answer) are NaN; a test that asserts on one stays on `dsp:'sharc'`.
+ */
 export async function rows(session: Session, plan: RuntimePlan, slots: number): Promise<number[][]> {
-  const words = await dspWords(session, planSymbol(plan, 'fx.rows'), ROW_WORDS * slots);
+  const address = planSymbol(plan, 'fx.rows');
+  const words =
+    session.dsp === 'link'
+      ? await knownWords(session, address, ROW_WORDS * slots)
+      : await dspWords(session, address, ROW_WORDS * slots);
   return Array.from({ length: slots }, (_, i) => words.slice(i * ROW_WORDS, (i + 1) * ROW_WORDS));
 }
 

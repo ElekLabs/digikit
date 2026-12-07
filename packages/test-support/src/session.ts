@@ -88,11 +88,31 @@ export const spawnsWithoutFirmware = (dsp: DspMode): boolean =>
  * (emulator/dsp-mode.ts) is the module-list policy for the dev loop; module lists are not known here.
  */
 export function resolveDsp(options: { dsp?: DspMode }): DspMode {
-  return options.dsp ?? 'zero';
+  return forcedDsp() ?? options.dsp ?? 'zero';
+}
+
+/**
+ * `DIGI_DSP_FORCE=sharc|link` runs every session of the process in that mode: the equivalence proof of the link responder's memory
+ * (`tools/devtools/link_memory_equiv.mjs`) boots one test in both modes. Not for tests; a test that needs a mode says so.
+ */
+function forcedDsp(): EmulatorDsp | undefined {
+  const forced = process.env.DIGI_DSP_FORCE;
+  if (forced === undefined || forced === '') return undefined;
+  if (forced !== 'sharc' && forced !== 'link') throw new Error(`DIGI_DSP_FORCE is sharc or link, got "${forced}"`);
+  return forced;
+}
+
+/** With `DIGI_DSP_PEEK_LOG=<file>` every `dsp.peek` and `dsp.peek_word` answer is appended to the file as one JSON line (the equivalence proof compares two such logs). */
+function logPeek(method: string, params: unknown, result: unknown): void {
+  const file = process.env.DIGI_DSP_PEEK_LOG;
+  if (file) fs.appendFileSync(file, `${JSON.stringify({ method, params, result })}\n`);
 }
 
 /** RPC methods that read audio, PCM or DSP state: without a DSP they would answer zeros or nothing. */
 const DSP_ONLY_RPC = /^(pcm|dsp|audio|sharc)\./;
+
+/** The DSP memory reads the link responder answers: the words the ColdFire wrote through the code channel (`periph::dsp_shadow`); any other byte is unknown and fails the read. */
+const LINK_MEMORY_RPC = /^dsp\.peek(_word)?$/;
 
 function needsDsp(what: string, dsp: DspMode): Error {
   return new Error(`${what} needs the DSP, but this session runs with dsp:'${dsp}'; pass dsp:'sharc' to this test`);
@@ -109,9 +129,11 @@ function guardDspClient(client: Client, dsp: DspMode, peerAudio: boolean, onTapS
       if (prop !== 'call') return typeof value === 'function' ? value.bind(target) : value;
       return async (method: string, ...rest: unknown[]) => {
         const peerCapture = dsp === 'cold' && peerAudio && method === 'pcm.tap';
-        if (dsp !== 'sharc' && !peerCapture && DSP_ONLY_RPC.test(method)) throw needsDsp(method, dsp);
-        if (DSP_ONLY_RPC.test(method)) noteDspUse(method);
+        const linkMemory = dsp === 'link' && LINK_MEMORY_RPC.test(method);
+        if (dsp !== 'sharc' && !peerCapture && !linkMemory && DSP_ONLY_RPC.test(method)) throw needsDsp(method, dsp);
+        if (DSP_ONLY_RPC.test(method) && !linkMemory) noteDspUse(method);
         const result = await (target.call as (...a: unknown[]) => Promise<unknown>)(method, ...rest);
+        if (LINK_MEMORY_RPC.test(method)) logPeek(method, rest[0], result);
         const params = rest[0] as { action?: string } | undefined;
         if (method === 'pcm.tap' && params?.action === 'start') onTapStart();
         return result;
@@ -302,6 +324,11 @@ export class Session {
   /** Throws unless the session has a DSP: for helpers that capture or read audio, PCM, spectra or DSP state. */
   requireDsp(what: string): void {
     if (this.dsp !== 'sharc') throw needsDsp(what, this.dsp);
+  }
+
+  /** Throws unless DSP memory can be read: the SHARC's, or on `dsp: 'link'` the words the ColdFire wrote (any other word is unknown and the read fails). */
+  requireDspMemory(what: string): void {
+    if (this.dsp !== 'sharc' && this.dsp !== 'link') throw needsDsp(what, this.dsp);
   }
 
   /** Directory of this daemon, including its CLI discovery file. */
