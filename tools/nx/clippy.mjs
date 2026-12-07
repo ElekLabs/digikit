@@ -105,7 +105,7 @@ const main = (argv) => {
       console.error(
         stderr
           .split('\n')
-          .filter((l) => /^error/.test(l))
+          .filter((l) => l.startsWith('error'))
           .join('\n') || stderr.slice(-2000),
       );
       console.error(`clippy: ${name}: cargo failed without a diagnostic`);
