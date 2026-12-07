@@ -160,7 +160,9 @@ def test_dead_holder_slot_is_reclaimed() -> None:
 def test_timeout_leaves_no_ticket(jobs) -> None:
     a, b = jobs("shared", "a"), jobs("shared", "b")
     assert admitted(a) and admitted(b)
-    with pytest.raises(benchlock.LockTimeout):
-        with benchlock.hold("shared", "late", timeout=0.1):
-            pass
+    with (
+        pytest.raises(benchlock.LockTimeout),
+        benchlock.hold("shared", "late", timeout=0.1),
+    ):
+        pass
     assert benchlock.waiters() == []
