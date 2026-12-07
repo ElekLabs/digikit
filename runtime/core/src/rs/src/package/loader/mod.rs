@@ -142,6 +142,14 @@ pub(crate) struct ProvRec {
 }
 
 impl ProvRec {
+    /// Where the service stands in the callback order: the key its row in the service table and its rows at the relay sites are sorted by (`provider_rows::sort_key`).
+    pub(crate) fn sort_key(&self) -> crate::package::provider_rows::SortKey {
+        crate::package::provider_rows::sort_key(
+            self.callback_order,
+            self.provides.map_or(0, |p| p.0),
+        )
+    }
+
     pub const EMPTY: ProvRec = ProvRec {
         block: None,
         len: 0,

@@ -76,7 +76,19 @@ fn bytes(f: &FakePlatform) -> Vec<u8> {
 }
 
 fn install(ins: &mut Installer, f: &FakePlatform, ctx: u8, gate: &Gate<'_>) -> Result<(), i32> {
-    unsafe { ins.install_gated(f, 1, &[hook(ctx)], &[], BASE, SIZE, &[], gate) }
+    unsafe {
+        ins.install_gated(
+            f,
+            1,
+            &[hook(ctx)],
+            &[],
+            BASE,
+            SIZE,
+            &[],
+            gate,
+            sort_key(None, 0),
+        )
+    }
 }
 
 const JMP: [u8; 6] = [0x4e, 0xf9, 0x41, 0x00, 0x00, 0x40];
@@ -256,12 +268,36 @@ fn a_patch_of_task_context_waits_too() {
     let mut ins = Installer::new();
     put(&f, QUEUE + 0xc, 0);
     assert_eq!(
-        unsafe { ins.install_gated(&f, 1, &[], &[patch(CTX_TASK)], BASE, SIZE, &[], &live(&p)) },
+        unsafe {
+            ins.install_gated(
+                &f,
+                1,
+                &[],
+                &[patch(CTX_TASK)],
+                BASE,
+                SIZE,
+                &[],
+                &live(&p),
+                sort_key(None, 0),
+            )
+        },
         Err(E_BUSY)
     );
     assert_eq!(ins.patch_count(), 0);
     assert_eq!(
-        unsafe { ins.install_gated(&f, 1, &[], &[patch(CTX_UI)], BASE, SIZE, &[], &live(&p)) },
+        unsafe {
+            ins.install_gated(
+                &f,
+                1,
+                &[],
+                &[patch(CTX_UI)],
+                BASE,
+                SIZE,
+                &[],
+                &live(&p),
+                sort_key(None, 0),
+            )
+        },
         Ok(())
     );
 }

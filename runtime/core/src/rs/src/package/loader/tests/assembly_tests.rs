@@ -36,6 +36,7 @@ mod local_count;
 mod payloads;
 mod platform_tables;
 mod processor;
+mod relay;
 mod settings_page;
 mod workbench;
 

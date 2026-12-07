@@ -1245,17 +1245,17 @@
   },
   {
    "align": 2,
-   "hex": "202f0008068000000011206f0004205020300c004e75",
+   "hex": "202f0008068000000012206f0004205020300c004e75",
    "kind": "text",
    "name": ".text._RNvMNtCsbZiLwzU3xWl_8dkrt_abi10site_frameNtB2_9SiteFrame10stack_word",
    "size": 22
   },
   {
    "align": 2,
-   "hex": "2f02302f000e73c07401b481671c20017202b2806610226f0008205120af00107002241f4e75428060f8226f0008205120af0010700160ea",
+   "hex": "2f02302f000e73c07402b481671665224a406730226f0008205120af00107001241f4e75226f0008205120af0010700260ee226f00082051202f001021400040700360dc428060d8",
    "kind": "text",
    "name": ".text._RNvMNtCsbZiLwzU3xWl_8dkrt_abi10site_frameNtB2_9SiteFrame6finish",
-   "size": 56
+   "size": 72
   },
   {
    "align": 2,
@@ -1272,7 +1272,7 @@
    "size": 52
   }
  ],
- "source_sha256": "7214ed2dc1a3c39a7704c4e5b8a0272db6ad88769e4b0f4cf0cc71de6352875a",
+ "source_sha256": "18e8e4d2ac1f7b5f07aac77c446e87ea45f38457e050d099e48cbaaf26cc0d02",
  "symbols": [
   {
    "global": false,
@@ -1721,8 +1721,8 @@
  ],
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_module dk_sequencer_track_mute dk_svc_abi isr_build_trig_call",
-  "instructions_redecoded": "1038",
-  "isa_check": "79403977dd612fac8670586c5c61e81bfd03b9a18613d2335f91140703650ac3",
+  "instructions_redecoded": "1043",
+  "isa_check": "e1720a5b2780b5c338f047edf4104c0d94b715548aebee9a09888984838a42ad",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

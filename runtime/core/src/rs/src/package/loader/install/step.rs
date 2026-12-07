@@ -2,25 +2,30 @@
 use super::SITES_MAX;
 use crate::package::loader::relay::EntryId;
 use crate::package::loader::tail_build::TailBuild;
+use dkheader::RelayPolicy;
 
 /// The action for one hook, with what its execution needs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Step {
     /// A plain hook: the site is patched with `jmp.l` to the service's entry and restored to stock when the owner stops.
     Patch,
-    /// A relay hook at a site the pool has no entry for: claim an entry with the relocated port tail `tail`, patch the site with `jmp.l` to its thunk for the session, set the row.
-    Claim { tail: TailBuild },
-    /// A relay hook at a site whose entry nobody owns (or the record being replaced owns): the patch is in place, only the row of the entry is set.
-    Takeover(EntryId),
+    /// A relay hook at a site the pool has no entry for: claim an entry with the relocated port tail `tail` and the site's `policy`, patch the site with `jmp.l` to its thunk for the session,
+    /// add the row.
+    Claim {
+        tail: TailBuild,
+        policy: RelayPolicy,
+    },
+    /// A relay hook at a site whose entry is claimed (and, for a `Single` site, has no other owner): the patch is in place, only the row is added to the entry's list.
+    Join(EntryId),
 }
 
 impl Step {
-    /// Whether this install writes the site: a takeover leaves the patch that is in place.
+    /// Whether this install writes the site: a join leaves the patch that is in place.
     pub(super) fn patches_site(&self) -> bool {
-        !matches!(self, Step::Takeover(_))
+        !matches!(self, Step::Join(_))
     }
 
-    /// Whether the live bytes of the site have to be the stock bytes: a takeover's site is patched already, its stock bytes were checked when its entry was claimed.
+    /// Whether the live bytes of the site have to be the stock bytes: a join's site is patched already, its stock bytes were checked when its entry was claimed.
     pub(super) fn needs_stock_check(&self) -> bool {
         self.patches_site()
     }

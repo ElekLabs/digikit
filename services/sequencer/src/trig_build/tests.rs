@@ -2,7 +2,7 @@ use super::*;
 
 /// A frame with d0 = 77, then the stub's slot and the seven builder arguments the handler pushed, no return address (pattern and step set to values the decoding must not take for the track).
 fn frame(track: u32) -> std::vec::Vec<u32> {
-    let mut b = std::vec![0u32; 16];
+    let mut b = std::vec![0u32; dkrt_abi::site_frame::FRAME_BYTES / 4];
     b[0] = 77;
     b.extend([0, track, 0x4316_0000, 0xc0de, 12, 0, 0, 0]);
     b

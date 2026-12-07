@@ -723,6 +723,7 @@ unsafe fn service_activate<P: PackagePlatform, M: Images, R: Registry>(
         image_size,
         slots: &it.slots[..it.ns],
         gate: parks.gate(l.live()).in_op(l.logging_op()),
+        key: l.provs[index_of(rec)].sort_key(),
     };
     match Backend::install(&mut l.installer, &l.p, rec as u8, &cf) {
         Ok(()) => {

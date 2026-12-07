@@ -14,8 +14,8 @@
 use super::install::HookMode;
 use super::tail_build::TailBuild;
 use dkheader::{
-    PackageHeader, SiteRec, FLAG_ABSENT, FLAG_RELAY, NAME_EXIT, NAME_FW, PATCH_LENS, SITE_PATCH,
-    SITE_RAW, SITE_STOCK,
+    PackageHeader, RelayPolicy, SiteRec, FLAG_ABSENT, FLAG_POLICY_MASK, FLAG_RELAY,
+    FLAG_RESERVED_MASK, NAME_EXIT, NAME_FW, PATCH_LENS, SITE_PATCH, SITE_RAW, SITE_STOCK,
 };
 
 /// The longest displaced run of a site (the longest stock run a bound file held).
@@ -134,7 +134,7 @@ pub fn copies(s: &SiteRec) -> bool {
     checks_stock(s) && s.flags & FLAG_RELAY == 0
 }
 
-/// A site the runtime can use: a length of whole instructions that `jmp.l` fits in, a known kind and no fixups (the encoder is not there). A patch site is plain bytes of
+/// A site the runtime can use: a length of whole instructions that `jmp.l` fits in, a known kind, a policy that is one of the three and no reserved bit (flag bits 6 and 7). A patch site is plain bytes of
 /// 1, 2 or 4 (`patch_ok`); no hook takes it, and no tail is copied for it.
 pub fn site_ok(s: &SiteRec) -> bool {
     if s.kind == SITE_PATCH {
@@ -144,7 +144,9 @@ pub fn site_ok(s: &SiteRec) -> bool {
         && s.len <= SITE_LEN_MAX
         && s.len % 2 == 0
         && s.kind <= SITE_STOCK
-        && s.flags >> 4 == 0
+        && s.flags & FLAG_RESERVED_MASK == 0
+        && RelayPolicy::from_flags(s.flags).is_some()
+        && (s.flags & FLAG_RELAY != 0 || s.flags & FLAG_POLICY_MASK == 0)
 }
 
 /// A patch site: kind patch, a length of 1, 2 or 4 and no fixups.
@@ -209,9 +211,11 @@ pub fn hook_mode(keys: &PackageHeader, s: &SiteRec) -> Result<HookMode, i32> {
     if s.flags & FLAG_RELAY == 0 {
         return Ok(HookMode::Plain);
     }
+    let policy = dkheader::RelayPolicy::from_flags(s.flags).ok_or(dkrt_sdk::E_FORMAT)?;
     keys.find_tail(s.hash)
         .map(|t| HookMode::Relay {
             tail: TailBuild::new(t.recipe),
+            policy,
         })
         .ok_or(dkrt_sdk::E_FORMAT)
 }
@@ -430,7 +434,8 @@ mod tests {
         assert_eq!(
             hook_mode(&k, &s8),
             Ok(HookMode::Relay {
-                tail: TailBuild::new(recipe)
+                tail: TailBuild::new(recipe),
+                policy: dkheader::RelayPolicy::Single,
             })
         );
         // the stock check still covers it
@@ -480,15 +485,28 @@ mod tests {
     }
 
     #[test]
-    fn a_site_the_runtime_can_use_has_whole_instructions_a_known_kind_and_no_fixups() {
+    fn a_site_the_runtime_can_use_has_whole_instructions_a_known_kind_a_policy_only_on_a_relay_site_and_no_reserved_bit(
+    ) {
         assert!(site_ok(&site(1, 0, 6, SITE_RAW, 0)));
         assert!(site_ok(&site(1, 0, 64, SITE_TAIL, 0)));
+        // the policy bits sit beside the context and the relay bit: a chain or all relay site is usable
+        for policy in [0b01 << 4, 0b10 << 4] {
+            assert!(site_ok(&site(
+                1,
+                0,
+                6,
+                SITE_TAIL,
+                FLAG_RELAY | (1 << 1) | policy
+            )));
+        }
         for bad in [
             site(1, 0, 4, 0, 0),
             site(1, 0, 7, 0, 0),
             site(1, 0, 66, 0, 0),
             site(1, 0, 6, 3, 0),
             site(1, 0, 6, 0, 0x10),
+            site(1, 0, 6, SITE_TAIL, 0x40),
+            site(1, 0, 6, SITE_TAIL, FLAG_RELAY | FLAG_POLICY_MASK),
         ] {
             assert!(!site_ok(&bad), "{bad:?}");
         }

@@ -1,12 +1,13 @@
 extern crate std;
 use super::*;
 
-/// A frame as the relay lays it out: d0..d7 = 10..17, a0..a6 = 20..26, ccr = 30, the stub's slot and three words of the site's stack.
+/// A frame as the relay lays it out: d0..d7 = 10..17, a0..a6 = 20..26, ccr = 30, target = 31, the stub's slot and three words of the site's stack.
 fn buffer() -> std::vec::Vec<u32> {
     let mut b = std::vec::Vec::new();
     b.extend(10..18);
     b.extend(20..27);
     b.push(30);
+    b.push(31);
     b.push(0xdead);
     b.extend([7, 8, 9]);
     b
@@ -55,8 +56,21 @@ fn a_consumed_writes_d0_and_gives_the_consumed_word() {
     assert_eq!(f.finish(Action::Consumed(0x55)), 2);
     assert_eq!(f.d(DReg::D0), 0x55);
     assert_eq!(
-        (b[1], b[16]),
+        (b[1], b[17]),
         (11, 0xdead),
         "no neighbour changes, the slot is the stub's"
+    );
+}
+
+#[test]
+fn a_retarget_writes_the_target_and_gives_the_retarget_word() {
+    let mut b = buffer();
+    // SAFETY: as above
+    let mut f = unsafe { SiteFrame::from_raw(b.as_mut_ptr()) };
+    assert_eq!(f.finish(Action::Retarget(0x4000_1234)), 3);
+    assert_eq!(
+        (b[16], b[0], b[17]),
+        (0x4000_1234, 10, 0xdead),
+        "only the target word changes, d0 and the stub's slot stay"
     );
 }

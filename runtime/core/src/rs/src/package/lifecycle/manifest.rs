@@ -110,6 +110,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> RtManifest<P, M, R> {
         unsafe { (*self.shared).sheet.return_scratch() }
     }
 
+    /// The owners the hook site of the platform pool `name` takes: the port file's policy of the site (`Found::site_owners`), one for every other pool.
+    fn site_owners(&self, name: u32) -> u32 {
+        // SAFETY: the session and its loader outlive the manifest (`RtManifest::of`)
+        unsafe { (*(*self.shared).loader).site_owners(name) }
+    }
+
     fn sheet(&self) -> &PoolSheet {
         // SAFETY: the session outlives the manifest (`RtManifest::of`)
         unsafe { &(*self.shared).sheet }
@@ -148,7 +154,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Manifest for RtManifest<P, M, R
         self.sheet().platform_claims(package)
     }
 
-    /// One for a hook site or a slot; the rows of the descriptor for the pool of a platform table (`table.<name>`).
+    /// The rows of the descriptor for the pool of a platform table (`table.<name>`); for a hook site, the owners its port entry allows (`RelayPolicy::owners`: a chain or all relay site takes
+    /// many, every other site one); one for a slot.
     fn platform_capacity(&self, name: u32) -> u32 {
         crate::package::tables::get()
             .and_then(|t| {
@@ -157,7 +164,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Manifest for RtManifest<P, M, R
                     .find(|r| table_pool(r.name) == name)
                     .map(|r| u32::from(r.capacity))
             })
-            .unwrap_or(1)
+            .unwrap_or_else(|| self.site_owners(name))
     }
 
     fn wants(&self, package: PackageId) -> &[Want] {

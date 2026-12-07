@@ -128,6 +128,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
     }
 
+    /// The owners that the hook site of the platform pool `pool` (`dkrt_abi::plan::site_pool`) takes: more than one only for a relay site of the chain or all policy in the port file the search found; one otherwise.
+    pub(crate) fn site_owners(&self, pool: u32) -> u32 {
+        self.found.site_owners(dkrt_abi::plan::site_of_pool(pool))
+    }
+
     /// How many providers the search found (at most `PROVIDER_MAX`).
     pub(crate) fn provider_count(&self) -> usize {
         self.found.n.min(PROVIDER_MAX)
@@ -640,6 +645,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             image_size,
             slots: &slots[..ns],
             gate,
+            key: if rec >= PROVIDER_BASE {
+                self.provs[rec - PROVIDER_BASE].sort_key()
+            } else {
+                crate::package::provider_rows::sort_key(None, 0)
+            },
         };
         let r = Backend::install(&mut self.installer, &self.p, rec as u8, &cf);
         // a run-time task site with no task facts in the port file answers `E_IMPORT` as a missing import does: the load's log names the cause (`MOD_NEEDS`, "NEEDS port:no-task")

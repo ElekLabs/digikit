@@ -1,8 +1,9 @@
-//! The installer's relay path on the fake platform: the plan of a batch (patch, claim, takeover) and its execution against the pool: the order of the writes, the one patch of the site, the
-//! single owner, stop and reinstall, the missing pool and the refused context. The bytes of an entry and the rules of the pool have their own tests (`relay/entry/tests.rs`,
-//! `relay/pool/tests.rs`); these cover the seam between them and the installer.
+//! The installer's relay path on the fake platform: the plan of a batch (patch, claim, join) and its execution against the pool: the order of the writes, the one patch of the site, the
+//! single owner, many owners of a chain site in callback order, stop and reinstall, the missing pool and the gate of a task site. The bytes of an entry and the rules of the pool have their own
+//! tests (`relay/entry/tests.rs`, `relay/pool/tests.rs`); these cover the seam between them and the installer.
 use super::*;
 use crate::fake_platform::{FakePlatform, PlatformCall};
+use dkheader::{CTX_IRQ, CTX_UI};
 use dkrt_abi::profiles;
 use std::boxed::Box;
 use std::vec::Vec;
@@ -17,6 +18,10 @@ const DESC: u32 = POOL + 32;
 const STOCK: [u8; 8] = [0x70, 0x06, 0xb2, 0x80, 0x67, 0x00, 0x00, 0x20];
 
 fn hook(addr: u32, ctx: u8, relay: bool) -> HookItem {
+    policy_hook(addr, ctx, relay, RelayPolicy::Single)
+}
+
+fn policy_hook(addr: u32, ctx: u8, relay: bool, policy: RelayPolicy) -> HookItem {
     HookItem {
         addr,
         len: 8,
@@ -26,6 +31,7 @@ fn hook(addr: u32, ctx: u8, relay: bool) -> HookItem {
         mode: if relay {
             HookMode::Relay {
                 tail: TailBuild::plain(8).unwrap(),
+                policy,
             }
         } else {
             HookMode::Plain
@@ -43,13 +49,23 @@ fn fake() -> FakePlatform {
 
 fn installer(entries: u32) -> Installer {
     let mut ins = Installer::new();
-    ins.locate(RelayPool::test_at(POOL, entries * ENTRY, SHARED).unwrap());
+    ins.locate(RelayPool::test_at(POOL, entries, SHARED).unwrap());
     ins
 }
 
 /// Whether the pool holds an entry for the site at `addr`.
 fn claimed(ins: &Installer, addr: u32) -> bool {
     ins.pool.find(addr, 8).is_some()
+}
+
+/// The callback of the first row of the site whose entry is at `entry`: head, then the row word of that cell (0: no row).
+fn first_row(f: &FakePlatform, entry: u32) -> u32 {
+    let head = word(f, entry + 32);
+    if head == 0 {
+        0
+    } else {
+        word(f, head + 4)
+    }
 }
 
 fn code(f: &FakePlatform, addr: u32, n: usize) -> Vec<u8> {
@@ -74,6 +90,27 @@ unsafe fn install(ins: &mut Installer, f: &FakePlatform, rec: u8, h: HookItem) -
     ins.install(f, rec, &[h], &[], BASE, SIZE, &[])
 }
 
+/// An install of record `rec` that sorts at `order` in the callback order.
+unsafe fn install_ordered(
+    ins: &mut Installer,
+    f: &FakePlatform,
+    rec: u8,
+    order: u32,
+    h: HookItem,
+) -> Result<(), i32> {
+    ins.install_gated(
+        f,
+        rec,
+        &[h],
+        &[],
+        BASE,
+        SIZE,
+        &[],
+        &Gate::BOOT,
+        sort_key(Some(order), rec as u32),
+    )
+}
+
 #[test]
 fn the_initial_installer_is_the_all_zero_value() {
     // SAFETY: every field of `Installer` is an integer, a bool or an array or struct of them (the pool is plain integers too), so all-zero is a valid value; it is compared field-wise
@@ -91,7 +128,7 @@ fn a_claim_writes_the_entry_then_patches_the_site_to_its_thunk_then_sets_the_row
     let f = fake();
     let mut ins = installer(2);
     unsafe { install(&mut ins, &f, 1, hook(SITE, CTX_IRQ, true)).unwrap() };
-    assert_eq!(word(&f, DESC), BASE + 0x40, "the owner's row");
+    assert_eq!(first_row(&f, POOL), BASE + 0x40, "the owner's row");
     let mut jmp = std::vec![0x4e, 0xf9];
     jmp.extend(POOL.to_be_bytes());
     jmp.extend([0x4e, 0x71]);
@@ -107,9 +144,9 @@ fn a_claim_writes_the_entry_then_patches_the_site_to_its_thunk_then_sets_the_row
     let entry = at(&|c| matches!(c, PlatformCall::Write { addr, len: 128 } if *addr == POOL));
     let flush = at(&|c| matches!(c, PlatformCall::Flush { addr, len: 128 } if *addr == POOL));
     let site = at(&|c| matches!(c, PlatformCall::Write { addr, .. } if *addr == SITE));
-    let row = at(
-        &|c| matches!(c, PlatformCall::Word { addr, value } if *addr == DESC && *value == BASE + 0x40),
-    );
+    // the link of the cell: the head word is written once, non-zero
+    let row =
+        at(&|c| matches!(c, PlatformCall::Word { addr, value } if *addr == DESC && *value != 0));
     assert!(mask < entry && entry < flush && flush < site && site < row);
     assert!(claimed(&ins, SITE));
     assert_eq!(
@@ -124,7 +161,7 @@ fn locating_again_keeps_the_pool_and_its_claims() {
     let f = fake();
     let mut ins = installer(2);
     unsafe { install(&mut ins, &f, 1, hook(SITE, CTX_IRQ, true)).unwrap() };
-    ins.locate(RelayPool::test_at(POOL + 0x1000, 2 * ENTRY, SHARED).unwrap());
+    ins.locate(RelayPool::test_at(POOL + 0x1000, 2, SHARED).unwrap());
     assert!(
         claimed(&ins, SITE),
         "the claim of the first pool is still there"
@@ -142,17 +179,21 @@ fn a_second_relay_hook_on_an_owned_site_is_refused() {
         Err(E_PLAN_OWNER)
     );
     assert!(f.calls.borrow().is_empty());
-    assert_eq!(word(&f, DESC), BASE + 0x40, "the owner's row is untouched");
+    assert_eq!(
+        first_row(&f, POOL),
+        BASE + 0x40,
+        "the owner's row is untouched"
+    );
 }
 
 #[test]
-fn stop_zeroes_the_row_and_keeps_the_patch_and_the_entry_and_a_reinstall_sets_the_row_alone() {
+fn stop_takes_the_row_out_and_keeps_the_patch_and_the_entry_and_a_reinstall_adds_the_row_alone() {
     let f = fake();
     let mut ins = installer(2);
     unsafe { install(&mut ins, &f, 1, hook(SITE, CTX_IRQ, true)).unwrap() };
     let patched = code(&f, SITE, 8);
     unsafe { ins.restore(&f, 1) };
-    assert_eq!(word(&f, DESC), 0, "no owner: the stub continues");
+    assert_eq!(word(&f, DESC), 0, "no row: the stub continues");
     assert_eq!(code(&f, SITE, 8), patched, "the site stays patched");
     assert!(claimed(&ins, SITE), "the entry is kept");
     f.calls.borrow_mut().clear();
@@ -160,7 +201,7 @@ fn stop_zeroes_the_row_and_keeps_the_patch_and_the_entry_and_a_reinstall_sets_th
     unsafe { install(&mut ins, &f, 2, hook(SITE, CTX_IRQ, true)).unwrap() };
     assert_eq!(writes_at(&f, SITE), 0, "no second patch of the site");
     assert_eq!(writes_at(&f, POOL), 0, "and the entry is not written again");
-    assert_eq!(word(&f, DESC), BASE + 0x40);
+    assert_eq!(first_row(&f, POOL), BASE + 0x40);
     assert_eq!(code(&f, SITE, 8), patched);
     // the stock check of a relay hook at the patched site takes the claim as it is
     unsafe { ins.restore(&f, 2) };
@@ -227,18 +268,18 @@ fn a_batch_of_an_idle_relay_site_a_new_one_and_a_plain_hook_pairs_each_hook_with
         "nop over the rest of the site"
     );
     assert_eq!(
-        word(&f, DESC),
+        first_row(&f, POOL),
         BASE + 0x40,
         "the idle site's row is the new owner's"
     );
-    assert_eq!(word(&f, DESC + ENTRY), BASE + 0x40);
+    assert_eq!(first_row(&f, POOL + ENTRY), BASE + 0x40);
     assert_eq!(ins.count(), 1);
     // the plain hook is restored to stock, the relay sites stay patched
     unsafe { ins.restore(&f, 2) };
     assert_eq!(code(&f, SITE + 0x200, 8), STOCK);
     assert_eq!(ins.count(), 0);
     assert!(claimed(&ins, SITE) && claimed(&ins, SITE + 0x100));
-    assert_eq!(word(&f, DESC + ENTRY), 0);
+    assert_eq!(first_row(&f, POOL + ENTRY), 0);
 }
 
 #[test]
@@ -288,18 +329,120 @@ fn a_site_that_changes_before_the_mask_is_refused_and_claims_no_entry() {
 }
 
 #[test]
-fn a_relay_hook_outside_an_interrupt_site_is_refused() {
+fn two_services_on_a_chain_site_keep_the_callback_order_through_stop_and_reload() {
+    let f = fake();
+    let mut ins = installer(1);
+    let chain = |ctx| policy_hook(SITE, ctx, true, RelayPolicy::Chain);
+    unsafe {
+        install_ordered(&mut ins, &f, 1, 20, chain(CTX_IRQ)).unwrap();
+        install_ordered(&mut ins, &f, 2, 10, chain(CTX_IRQ)).unwrap();
+    }
+    let id = ins.pool.find(SITE, 8).unwrap();
+    assert_eq!(
+        unsafe { ins.pool.row_owners(&f, id) },
+        [2, 1],
+        "by order, not by load order"
+    );
+    assert_eq!(writes_at(&f, SITE), 1, "the site is patched once");
+    unsafe {
+        ins.restore(&f, 2);
+        assert_eq!(ins.pool.row_owners(&f, id), [1]);
+        install_ordered(&mut ins, &f, 2, 10, chain(CTX_IRQ)).unwrap();
+        assert_eq!(
+            ins.pool.row_owners(&f, id),
+            [2, 1],
+            "the reloaded service is back in its place"
+        );
+        // a replacing check of the one that reloads sees its own cell and a free one
+        assert_eq!(
+            ins.check_replacing(&f, 1, &[chain(CTX_IRQ)], &[], SIZE),
+            Ok(())
+        );
+    }
+}
+
+#[test]
+fn a_full_row_pool_refuses_at_plan_time_before_anything_is_written() {
     let f = fake();
     let mut ins = installer(2);
+    let chain = policy_hook(SITE, CTX_UI, true, RelayPolicy::Chain);
+    for rec in 0..dkheader::RELAY_ROWS as u8 {
+        unsafe { install_ordered(&mut ins, &f, rec, rec as u32, chain).unwrap() };
+    }
+    f.calls.borrow_mut().clear();
+    let other = policy_hook(SITE + 0x100, CTX_UI, true, RelayPolicy::Chain);
     assert_eq!(
-        unsafe { install(&mut ins, &f, 1, hook(SITE, CTX_TASK, true)) },
-        Err(E_RANGE)
+        unsafe { install(&mut ins, &f, 60, chain) },
+        Err(E_PLAN_FIT),
+        "a join needs a cell"
     );
     assert_eq!(
-        unsafe { ins.check(&f, &[hook(SITE, CTX_TASK, true)], &[], SIZE) },
-        Err(E_RANGE)
+        unsafe { install(&mut ins, &f, 60, other) },
+        Err(E_PLAN_FIT),
+        "so does a claim, and it takes no entry"
     );
-    assert!(f.calls.borrow().is_empty());
+    assert!(f.calls.borrow().is_empty(), "no write, no mask");
+    assert!(!claimed(&ins, SITE + 0x100));
+}
+
+#[test]
+fn a_ui_site_is_written_and_stopped_with_no_wait_and_a_task_site_only_with_the_tasks_parked() {
+    let f = fake();
+    let mut ins = installer(2);
+    let unparked = [Park {
+        tcb: 7,
+        wait: POOL + 0x800,
+        indirect: false,
+        off: 0,
+        made: 0,
+    }];
+    let gate = Gate {
+        live: true,
+        parks: Some(&unparked),
+        op: Some(0),
+    };
+    let key = sort_key(None, 0);
+    let go = |ins: &mut Installer, rec, ctx, site| unsafe {
+        ins.install_gated(
+            &f,
+            rec,
+            &[policy_hook(site, ctx, true, RelayPolicy::Chain)],
+            &[],
+            BASE,
+            SIZE,
+            &[],
+            &gate,
+            key,
+        )
+    };
+    // a UI site: the gate is not asked
+    assert_eq!(go(&mut ins, 1, CTX_UI, SITE), Ok(()));
+    assert!(unsafe { ins.restore_gated(&f, 1, &gate) }.is_ok());
+    // a task site: the task is not parked (its waiter word does not hold its TCB)
+    assert_eq!(
+        go(&mut ins, 2, CTX_TASK, SITE + 0x100),
+        Err(E_BUSY),
+        "start waits"
+    );
+    assert!(!claimed(&ins, SITE + 0x100) && f.depth.get() == 0);
+    f.put_code(POOL + 0x800, &7u32.to_be_bytes());
+    assert_eq!(
+        go(&mut ins, 2, CTX_TASK, SITE + 0x100),
+        Ok(()),
+        "the task is parked now"
+    );
+    f.put_code(POOL + 0x800, &0u32.to_be_bytes());
+    assert!(
+        unsafe { ins.restore_gated(&f, 2, &gate) }.is_err(),
+        "stop waits for the task as well"
+    );
+    assert!(
+        unsafe { ins.pool.owned_by(&f, 2, None) },
+        "the row is still there"
+    );
+    f.put_code(POOL + 0x800, &7u32.to_be_bytes());
+    assert!(unsafe { ins.restore_gated(&f, 2, &gate) }.is_ok());
+    assert!(!unsafe { ins.pool.owned_by(&f, 2, None) });
 }
 
 #[test]

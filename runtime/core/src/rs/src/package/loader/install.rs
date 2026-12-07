@@ -11,8 +11,9 @@
 use super::cf_code::{word, JMP_L, NOP};
 use super::relay::RelayPool;
 use super::tail_build::TailBuild;
+use crate::package::provider_rows::{sort_key, SortKey};
 use core::num::NonZeroU32;
-use dkheader::{CTX_IRQ, CTX_TASK};
+use dkheader::{RelayPolicy, CTX_TASK};
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_sdk::*;
 use step::{Plan, Step};
@@ -43,10 +44,13 @@ pub struct HookItem {
 pub enum HookMode {
     /// A `jmp.l` over the stock bytes to the service's entry, written at the start and restored at the stop.
     Plain,
-    /// The site goes through the relay pool (the port file's `FLAG_RELAY`, `relay/pool.rs`): it is patched once to the thunk of its pool entry, and `entry` becomes the callback the entry's row
-    /// holds. `tail` builds the site's tail from the port file's recipe (offsets and addresses patchkit decided) and the live stock bytes, into the pool entry, which the stub continues through.
-    /// Prototype: `CTX_IRQ` sites only (`E_RANGE` otherwise).
-    Relay { tail: TailBuild },
+    /// The site goes through the relay pool (the port file's `FLAG_RELAY`, `relay/pool.rs`): it is patched once to the thunk of its pool entry, and `entry` becomes the callback of a row in the
+    /// entry's list. `tail` builds the site's tail from the port file's recipe (offsets and addresses patchkit decided) and the live stock bytes, into the pool entry, which the stub continues
+    /// through; `policy` is the site's, from the port file's flag bits. Any context: the writes follow the rules of the site's context (`install_gated`).
+    Relay {
+        tail: TailBuild,
+        policy: RelayPolicy,
+    },
 }
 
 /// One patch a service takes, from the port file's `SITES` item of the patch and the value the service declared in `init`: where the bytes are, how many (1, 2 or 4), the check value
@@ -70,6 +74,8 @@ pub struct CfItems<'a> {
     pub image_size: u32,
     pub slots: &'a [(u32, u32)],
     pub gate: Gate<'a>,
+    /// Where the record's relay rows stand in the callback order (`ProvRec::sort_key`): the rows of a relay site are kept in this order.
+    pub key: SortKey,
 }
 
 /// A task of a priority below the UI task's that can be inside a `task` hook (the BgWorker, the console task) and the place of the word that says whether it waits: the task is
@@ -292,10 +298,15 @@ impl Installer {
         self.np
     }
 
-    /// The step of each hook of `hooks`, no platform call: a plain hook is patched, a relay hook claims a pool entry or takes over the entry of its own site that nobody owns (or `leaving`, the
-    /// record a reload is about to stop, owns). The pool is known from attach: a check refuses what the install would, before anything is stopped. `E_MISSING` when a relay hook finds no pool,
-    /// `E_PLAN_OWNER` when its site overlaps another claim, `E_PLAN_FIT` when the free entries are too few.
-    fn plan(&self, hooks: &[HookItem], leaving: Option<u8>) -> Result<Plan, i32> {
+    /// The step of each hook of `hooks`, nothing written: a plain hook is patched, a relay hook claims a pool entry or joins the entry of its own site (a `Single` site only when nobody else, but
+    /// `leaving`, the record a reload is about to stop, owns it). The pool is known from attach: a check refuses what the install would, before anything is stopped. `E_MISSING` when a relay hook
+    /// finds no pool, `E_PLAN_OWNER` when its site overlaps another claim or is a `Single` site with another owner, `E_PLAN_FIT` when the free entries or row cells are too few.
+    unsafe fn plan<P: PackagePlatform>(
+        &self,
+        p: &P,
+        hooks: &[HookItem],
+        leaving: Option<u8>,
+    ) -> Result<Plan, i32> {
         if hooks.len() > SITES_MAX {
             return Err(E_PLAN_FIT);
         }
@@ -312,14 +323,14 @@ impl Installer {
             return Err(E_MISSING);
         }
         let pool = &self.pool;
-        pool.can_take(relays, leaving)?;
+        pool.can_take(p, relays, leaving)?;
         for (i, h) in hooks.iter().enumerate() {
-            if let HookMode::Relay { tail } = h.mode {
+            if let HookMode::Relay { tail, policy } = h.mode {
                 plan.set(
                     i,
-                    match pool.takes_over(h.addr, h.len, leaving) {
-                        Some(id) => Step::Takeover(id),
-                        None => Step::Claim { tail },
+                    match pool.join(p, h.addr, h.len, leaving) {
+                        Some(id) => Step::Join(id),
+                        None => Step::Claim { tail, policy },
                     },
                 );
             }
@@ -332,18 +343,19 @@ impl Installer {
         self.pool.overlaps(addr, len)
     }
 
-    /// The layout of the items, no platform call: capacity, lengths and entries, and that no site overlaps an installed one or another item of the batch; the plan of the hooks. Errors: `E_RANGE` (length,
-    /// a patch value wider than its length, entry, a relay hook outside an interrupt site), `E_MISSING` (a relay hook and no pool), `E_PLAN_FIT` (no room in the site table, the patch log or the pool),
-    /// `E_PLAN_OWNER` (an installed site, patch or relay entry, or an earlier item, overlaps).
+    /// The layout of the items, nothing written: capacity, lengths and entries, and that no site overlaps an installed one or another item of the batch; the plan of the hooks. Errors: `E_RANGE` (length,
+    /// a patch value wider than its length, entry), `E_MISSING` (a relay hook and no pool), `E_PLAN_FIT` (no room in the site table, the patch log, the pool or the row pool), `E_PLAN_OWNER` (an
+    /// installed site, patch or relay entry, a `Single` relay site with another owner, or an earlier item, overlaps).
     #[inline(never)]
-    fn layout(
+    unsafe fn layout<P: PackagePlatform>(
         &self,
+        p: &P,
         hooks: &[HookItem],
         patches: &[PatchItem],
         image_size: u32,
         except: Option<u8>,
     ) -> Result<Plan, i32> {
-        let plan = self.plan(hooks, except)?;
+        let plan = self.plan(p, hooks, except)?;
         let (own_sites, own_patches) = self.held_by(except);
         if self.n - own_sites + plan.plain() > SITES_MAX
             || self.np - own_patches + patches.len() > PATCHES_MAX
@@ -355,10 +367,6 @@ impl Installer {
             let b = &hooks[i];
             let len = b.len as usize;
             if !(6..=64).contains(&len) || len % 2 != 0 || b.entry >= image_size {
-                return Err(E_RANGE);
-            }
-            // prototype slice of the relay (docs/plans/site-relay.md section 3.7): the interrupt sites only
-            if b.mode != HookMode::Plain && b.ctx != CTX_IRQ {
                 return Err(E_RANGE);
             }
             // a relay hook's claim was checked against the pool by the plan; the others must not overlap one
@@ -445,7 +453,7 @@ impl Installer {
         patches: &[PatchItem],
         image_size: u32,
     ) -> Result<(), i32> {
-        let plan = self.layout(hooks, patches, image_size, None)?;
+        let plan = self.layout(p, hooks, patches, image_size, None)?;
         let mut i = 0;
         while i < hooks.len() {
             if plan.steps()[i].needs_stock_check()
@@ -491,7 +499,7 @@ impl Installer {
         patches: &[PatchItem],
         image_size: u32,
     ) -> Result<(), i32> {
-        let plan = self.layout(hooks, patches, image_size, Some(rec))?;
+        let plan = self.layout(p, hooks, patches, image_size, Some(rec))?;
         let mut i = 0;
         while i < hooks.len() {
             if plan.steps()[i].needs_stock_check()
@@ -578,6 +586,7 @@ impl Installer {
             image_size,
             slots,
             &Gate::BOOT,
+            sort_key(None, 0),
         )
     }
 
@@ -593,11 +602,12 @@ impl Installer {
         image_size: u32,
         slots: &[(u32, u32)],
         gate: &Gate<'_>,
+        key: SortKey,
     ) -> Result<(), i32> {
         if self.disarmed {
             return Ok(());
         }
-        let plan = self.layout(hooks, patches, image_size, None)?;
+        let plan = self.layout(p, hooks, patches, image_size, None)?;
         // the saved copies of the plain sites go to the free end of the tables; they count only once the writes are made. The check value is of the copy, not of a second read of the live
         // bytes. A relay hook to claim has its stock bytes checked here too (its entry is claimed under the mask, after the last refusal); a takeover has no stock bytes to check.
         let (first, firstp) = (self.n, self.np);
@@ -701,23 +711,23 @@ impl Installer {
                     write_jump(p, b.addr, b.len, entry);
                     self.n += 1;
                 }
-                Step::Claim { tail } => {
+                Step::Claim { tail, policy } => {
                     let pool = pool
                         .as_deref_mut()
                         .expect("a claim has the pool the plan took");
                     let id = pool
-                        .claim(p, b.addr, b.len, tail)
+                        .claim(p, b.addr, b.len, b.ctx, policy, tail)
                         .expect("the layout checked the length and the plan the free entries");
                     write_jump(p, b.addr, b.len, pool.thunk(id));
-                    pool.occupy(p, id, rec, entry)
-                        .expect("the entry was claimed just above");
+                    pool.occupy(p, id, rec, key, entry)
+                        .expect("the entry was claimed just above and the plan took the row");
                 }
-                Step::Takeover(id) => {
+                Step::Join(id) => {
                     let pool = pool
                         .as_deref_mut()
-                        .expect("a takeover has the pool the plan took");
-                    pool.occupy(p, id, rec, entry)
-                        .expect("a takeover is of a claimed entry");
+                        .expect("a join has the pool the plan took");
+                    pool.occupy(p, id, rec, key, entry)
+                        .expect("a join is of a claimed entry and the plan took the row");
                 }
             }
             i += 1;
@@ -776,7 +786,7 @@ impl Installer {
         if !self.sites[..self.n].iter().any(|s| s.rec == rec)
             && !self.patches[..self.np].iter().any(|s| s.rec == rec)
             && !self.slot_words[..self.ns].iter().any(|s| s.0 == rec)
-            && !self.pool.owned_by(rec)
+            && !self.pool.owned_by(p, rec, None)
         {
             return Ok(());
         }
@@ -787,6 +797,7 @@ impl Installer {
             || self.patches[..self.np]
                 .iter()
                 .any(|s| s.rec == rec && s.ctx == CTX_TASK)
+            || self.pool.owned_by(p, rec, Some(CTX_TASK))
         {
             if let Err(e) = gate.clear(p) {
                 p.irq_restore(sr);
@@ -823,7 +834,7 @@ impl Installer {
                 i += 1;
             }
         }
-        // a relay site keeps its patch for the session: the rows of the record go to 0 (the stub continues through the tail) and the entries stay for a later owner
+        // a relay site keeps its patch for the session: the rows of the record leave their lists (the stub continues through the tail when a list is empty) and the entries stay for a later owner
         self.pool.vacate(p, rec);
         let mut i = 0;
         while i < self.ns {
@@ -861,6 +872,7 @@ impl Backend for Installer {
             items.image_size,
             items.slots,
             &items.gate,
+            items.key,
         )
     }
     /// The boot gate: the loader restores through [`Installer::restore_gated`], which has the gate of its phase.

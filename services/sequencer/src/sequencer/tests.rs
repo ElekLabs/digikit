@@ -16,7 +16,7 @@ fn started(core: &FakeCore) -> Sequencer {
 }
 
 fn decide(core: &FakeCore, track: u32) -> Action {
-    let mut b = std::vec![0u32; 16];
+    let mut b = std::vec![0u32; dkrt_abi::site_frame::FRAME_BYTES / 4];
     b.extend([0, track, 0, 0, 0, 0, 0, 0]);
     // SAFETY: the buffer is a builder frame
     let f = unsafe { SiteFrame::from_raw(b.as_mut_ptr()) };

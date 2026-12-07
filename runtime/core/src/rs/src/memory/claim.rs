@@ -4,8 +4,9 @@
 use super::runtime_memory::boot_memory;
 use super::MemoryRefusal;
 
-/// Bytes of the relay pool: `RELAY_SITES` entries of `RELAY_ENTRY_BYTES` (`[limits.format]` of sdk/sdk.toml; the entry's layout is `package/loader/relay/entry.rs`'s).
-const RELAY_POOL_BYTES: u32 = dkheader::RELAY_SITES * dkheader::RELAY_ENTRY_BYTES;
+/// Bytes of the relay block: `RELAY_SITES` entries of `RELAY_ENTRY_BYTES`, then `RELAY_ROWS` cells of `RELAY_ROW_BYTES` (`[limits.format]` of sdk/sdk.toml; the layouts are `package/loader/relay/`'s).
+const RELAY_POOL_BYTES: u32 = dkheader::RELAY_SITES * dkheader::RELAY_ENTRY_BYTES
+    + dkheader::RELAY_ROWS * dkheader::RELAY_ROW_BYTES;
 
 /// Claim the arena from the firmware's heap. Once, at boot. A refused arena is the error.
 pub(crate) unsafe fn claim_for_device() -> Result<(), MemoryRefusal> {
@@ -17,6 +18,10 @@ pub(crate) unsafe fn claim_for_device() -> Result<(), MemoryRefusal> {
 pub(crate) unsafe fn claim_relay_pool() {
     if let Err(refusal) = boot_memory().claim_relay(RELAY_POOL_BYTES) {
         refusal.report();
-        crate::state::log_at(dkrt_sdk::logk::L_WARN as u32, b"relay pool absent\0".as_ptr(), refusal.code());
+        crate::state::log_at(
+            dkrt_sdk::logk::L_WARN as u32,
+            b"relay pool absent\0".as_ptr(),
+            refusal.code(),
+        );
     }
 }

@@ -9,8 +9,8 @@
 //!  +8   41F9 <desc>     lea    desc,%a0                desc = entry + 32
 //!  +14  4EF9 <shared>   jmp    relay_shared            (runtime/core/src/cf/relay.s)
 //!  +20  4E71 x 6        nop padding up to +32
-//!  +32  row u32         the callback of the site's owner, 0: no owner (the stub continues)
-//!  +36  arg u32         0 for now
+//!  +32  head u32        the first row cell of the site (`site_rows.rs`), 0: nobody owns the site (the stub continues)
+//!  +36  policy u32      the site's `RelayPolicy` (single 0, chain 1, all 2): the stub walks the list the same way for the first two and ignores the answers for `all`
 //!  +40  tail u32        entry + 48: the tail the entry owns
 //!  +44  resume u32      where a `Consumed` action continues: entry + 48 + the resume offset of the tail (the start of the tail for a site that does not consume)
 //!  +48  tail bytes      the tail built from the port file's recipe and the live site (at most 80, `dkheader::TAIL_MAX`); the rest is padding
@@ -20,11 +20,13 @@
 //! are the `DESC_*` of `relay.s`, which a test compares with these.
 //!
 //! The entry owns the tail: the patch of the site outlives the port file, and a tail built from the patched site would hold our own `jmp`. The tail is built from the recipe and the
-//! live stock bytes before the site is patched and never again ([`TailBuild`]; the port file holds no firmware bytes). The thunk, `arg` and tail are written once ([`RelayEntry::write`]); an owner's start and stop write `row` only.
+//! live stock bytes before the site is patched and never again ([`TailBuild`]; the port file holds no firmware bytes). The thunk, `policy` and tail are written once ([`RelayEntry::write`]); an owner's
+//! start and stop change the list behind `head` only ([`SiteRows`](super::site_rows::SiteRows)).
 
 use crate::package::loader::cf_code::{JMP_L, NOP};
 use crate::package::loader::port::SITE_LEN_MAX;
 use crate::package::loader::tail_build::TailBuild;
+use dkheader::RelayPolicy;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_sdk::E_RANGE;
 
@@ -46,9 +48,9 @@ impl RelayEntry {
     pub(super) const BYTES: u32 = dkheader::RELAY_ENTRY_BYTES;
     /// The thunk takes the bytes up to the descriptor; the offset of the descriptor.
     pub(super) const DESC: u32 = 32;
-    /// The words of the descriptor, as offsets from it (`DESC_ROW`, `DESC_ARG` and `DESC_TAIL` of `relay.s`).
-    pub(super) const DESC_ROW: u32 = 0;
-    pub(super) const DESC_ARG: u32 = 4;
+    /// The words of the descriptor, as offsets from it (`DESC_HEAD`, `DESC_POLICY`, `DESC_TAIL` and `DESC_RESUME` of `relay.s`).
+    pub(super) const DESC_HEAD: u32 = 0;
+    pub(super) const DESC_POLICY: u32 = 4;
     pub(super) const DESC_TAIL: u32 = 8;
     pub(super) const DESC_RESUME: u32 = 12;
     /// The offset of the tail bytes in an entry; the entry holds `dkheader::TAIL_MAX` of them.
@@ -69,13 +71,19 @@ impl RelayEntry {
         self.at + Self::DESC
     }
 
-    /// Write the thunk, the descriptor (row 0: no owner yet) and the tail of the entry, and flush its lines. The tail is built by `tail` from the `len` live bytes of the site at `site`
+    /// The address of the word that holds the first row cell of the site: the one word `SiteRows` links the list through.
+    pub(super) fn head(&self) -> u32 {
+        self.desc() + Self::DESC_HEAD
+    }
+
+    /// Write the thunk, the descriptor (head 0: no owner yet, the `policy` of the site) and the tail of the entry, and flush its lines. The tail is built by `tail` from the `len` live bytes of the site at `site`
     /// (the caller checked them against the port file's check value) and ends in the jump back behind them; the stub at `shared` runs behind the thunk. Before the site is patched,
     /// once per entry. `E_FORMAT` when the recipe reads past the site, `E_RANGE` when the tail does not fit the entry, with nothing written.
     pub(super) unsafe fn write<P: PackagePlatform>(
         &self,
         p: &P,
         shared: u32,
+        policy: RelayPolicy,
         tail: TailBuild,
         site: u32,
         len: u32,
@@ -98,6 +106,8 @@ impl RelayEntry {
         for pad in b[20..Self::DESC as usize].chunks_exact_mut(2) {
             pad.copy_from_slice(&NOP.to_be_bytes());
         }
+        let policy_word = (Self::DESC + Self::DESC_POLICY) as usize;
+        b[policy_word..policy_word + 4].copy_from_slice(&policy.word().to_be_bytes());
         let tail_word = (Self::DESC + Self::DESC_TAIL) as usize;
         b[tail_word..tail_word + 4].copy_from_slice(&(self.at + Self::TAIL).to_be_bytes());
         let resume_word = (Self::DESC + Self::DESC_RESUME) as usize;
@@ -106,18 +116,6 @@ impl RelayEntry {
         p.write_code(self.at, &b);
         p.flush(self.at, Self::BYTES);
         Ok(())
-    }
-
-    /// Set the row: the callback of the site's owner. The caller holds the interrupt mask.
-    pub(super) unsafe fn fill_row<P: PackagePlatform>(&self, p: &P, row: u32) {
-        let at = self.desc() + Self::DESC_ROW;
-        p.write_word(at, row);
-        p.flush(at & !15, 16);
-    }
-
-    /// Set the row to 0: no owner, the stub continues through the tail. The caller holds the interrupt mask.
-    pub(super) unsafe fn clear_row<P: PackagePlatform>(&self, p: &P) {
-        self.fill_row(p, 0);
     }
 }
 

@@ -1,6 +1,7 @@
 //! The pool entry on the fake platform: its exact bytes, the tail built from the recipe and the live site, the rows, and the descriptor offsets of `relay.s`.
 use super::*;
 use crate::fake_platform::{FakePlatform, PlatformCall};
+use crate::package::loader::relay::row_pool::RowPool;
 use dkheader::{TailRecipe, TailStep};
 use dkrt_abi::{profiles, site_frame};
 use dkrt_sdk::E_FORMAT;
@@ -46,7 +47,7 @@ fn write_puts_the_thunk_the_descriptor_and_the_tail_in_the_entry_and_flushes_it(
     let f = fake();
     unsafe {
         RelayEntry::at(ENTRY)
-            .write(&f, SHARED, tail(8), SITE, LEN)
+            .write(&f, SHARED, RelayPolicy::Chain, tail(8), SITE, LEN)
             .unwrap()
     };
     let desc = ENTRY + RelayEntry::DESC;
@@ -63,8 +64,8 @@ fn write_puts_the_thunk_the_descriptor_and_the_tail_in_the_entry_and_flushes_it(
             word(&f, desc + 8),
             word(&f, desc + 12)
         ),
-        (0, 0, ENTRY + RelayEntry::TAIL, ENTRY + RelayEntry::TAIL + 8),
-        "row, arg, tail and resume (both inside the entry)"
+        (0, 1, ENTRY + RelayEntry::TAIL, ENTRY + RelayEntry::TAIL + 8),
+        "head (nobody owns it), the chain policy, tail and resume (both inside the entry)"
     );
     assert_eq!(
         code(&f, ENTRY + RelayEntry::TAIL, 14),
@@ -98,47 +99,25 @@ fn a_tail_the_entry_cannot_hold_or_a_recipe_that_reads_past_the_site_is_refused_
     // the longest site (64 bytes), a call and the jump back are 76 of the 80 bytes an entry holds (`dkheader::TAIL_MAX`)
     let steps = [TailStep::Copy { offset: 0, len: 64 }, TailStep::JsrAbs(1)];
     let fits = TailBuild::new(TailRecipe::new(&steps, 0).unwrap());
-    assert_eq!(unsafe { entry.write(&f, SHARED, fits, SITE, 64) }, Ok(()));
+    assert_eq!(
+        unsafe { entry.write(&f, SHARED, RelayPolicy::Single, fits, SITE, 64) },
+        Ok(())
+    );
     f.calls.borrow_mut().clear();
     // a copy of 8 bytes of a site of 4 reads past it
     assert_eq!(
-        unsafe { entry.write(&f, SHARED, tail(0), SITE, 4) },
+        unsafe { entry.write(&f, SHARED, RelayPolicy::Single, tail(0), SITE, 4) },
         Err(E_FORMAT)
     );
     assert!(f.calls.borrow().is_empty());
 }
 
 #[test]
-fn the_row_is_filled_and_cleared_by_a_word_write_with_a_line_flush_and_the_thunk_is_the_entry() {
-    let f = fake();
+fn the_head_word_is_the_first_word_of_the_descriptor_and_the_thunk_is_the_entry() {
     let entry = RelayEntry::at(ENTRY);
-    unsafe { entry.write(&f, SHARED, tail(0), SITE, LEN).unwrap() };
-    f.calls.borrow_mut().clear();
-    let desc = ENTRY + RelayEntry::DESC;
-    unsafe { entry.fill_row(&f, 0x4100_0040) };
-    assert_eq!(word(&f, desc), 0x4100_0040);
-    unsafe { entry.clear_row(&f) };
-    assert_eq!(word(&f, desc), 0);
     assert_eq!(
-        *f.calls.borrow(),
-        [
-            PlatformCall::Word {
-                addr: desc,
-                value: 0x4100_0040
-            },
-            PlatformCall::Flush {
-                addr: desc & !15,
-                len: 16
-            },
-            PlatformCall::Word {
-                addr: desc,
-                value: 0
-            },
-            PlatformCall::Flush {
-                addr: desc & !15,
-                len: 16
-            },
-        ]
+        entry.head(),
+        ENTRY + RelayEntry::DESC + RelayEntry::DESC_HEAD
     );
     assert_eq!(entry.thunk(), ENTRY);
 }
@@ -156,15 +135,21 @@ fn the_offsets_of_relay_s_are_those_of_the_entry_and_the_site_frame() {
             })
             .unwrap_or_else(|| panic!("relay.s has no .equ {name}"))
     };
-    assert_eq!(equ("DESC_ROW"), RelayEntry::DESC_ROW);
-    assert_eq!(equ("DESC_ARG"), RelayEntry::DESC_ARG);
+    assert_eq!(equ("DESC_HEAD"), RelayEntry::DESC_HEAD);
+    assert_eq!(equ("DESC_POLICY"), RelayEntry::DESC_POLICY);
     assert_eq!(equ("DESC_TAIL"), RelayEntry::DESC_TAIL);
     assert_eq!(equ("DESC_RESUME"), RelayEntry::DESC_RESUME);
     assert_eq!(equ("ACTION_RETURN"), site_frame::RETURN);
     assert_eq!(equ("ACTION_CONSUMED"), site_frame::CONSUMED);
+    assert_eq!(equ("ACTION_RETARGET"), site_frame::RETARGET);
+    assert_eq!(equ("POLICY_ALL"), RelayPolicy::All.word());
+    assert_eq!(equ("CELL_NEXT"), RowPool::CELL_NEXT);
+    assert_eq!(equ("CELL_ROW"), RowPool::CELL_ROW);
+    assert_eq!(equ("CELL_ARG"), RowPool::CELL_ARG);
     assert_eq!(equ("FRAME_D") as usize, site_frame::FRAME_D);
     assert_eq!(equ("FRAME_A0") as usize, site_frame::FRAME_A0);
     assert_eq!(equ("FRAME_CCR") as usize, site_frame::FRAME_CCR);
+    assert_eq!(equ("FRAME_TARGET") as usize, site_frame::FRAME_TARGET);
     assert_eq!(equ("FRAME_BYTES") as usize, site_frame::FRAME_BYTES);
     assert_eq!(equ("SITE_STACK") as usize, site_frame::SITE_STACK);
 }

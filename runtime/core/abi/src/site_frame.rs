@@ -1,23 +1,26 @@
 //! `SiteFrame` and `Action`: the typed view of what the core site relay hands a service's hook (docs/plans/site-relay.md, "Prototype, as built"). Generic: it knows no site.
 //!
 //! The relay stub saves the site's registers in a frame and calls the hook as `extern "C" fn(frame: *mut u32, arg: u32) -> u32`. Word by word the frame is `d0..d7` (words 0 to 7), `a0..a6`
-//! (8 to 14) and the condition codes (15); word 16 is the stub's own slot and the site's stack starts at byte 68 (word 17). At a function-entry site that stack holds the return address
+//! (8 to 14), the condition codes (15) and the `target` of a Retarget (16); word 17 is the stub's own slot and the site's stack starts at byte 72 (word 18). At a function-entry site that stack holds the return address
 //! first and the function's arguments after it. At a call site there is no return address: the site's stack starts with the arguments the code pushed for the call.
 //!
 //! The view is a base pointer, not a reference to a struct: a struct could not give the stack words behind it without leaving its own bounds.
 
 /// The layout of the frame in bytes, as `runtime/core/src/cf/relay.s` builds it (`FRAME_D`, `FRAME_A0`, `FRAME_CCR`, `FRAME_BYTES` and `SITE_STACK` there; a host test of the core
-/// compares them): `d0..d7` from byte 0, `a0..a6` from 32, the condition codes at 60, the saved registers end at 64 (the stub's slot follows) and the site's stack starts at 68.
+/// compares them): `d0..d7` from byte 0, `a0..a6` from 32, the condition codes at 60, the target of a Retarget at 64, the saved words end at 68 (the stub's slot follows) and the site's
+/// stack starts at 72.
 pub const FRAME_D: usize = 0;
 pub const FRAME_A0: usize = 32;
 pub const FRAME_CCR: usize = 60;
-pub const FRAME_BYTES: usize = 64;
-pub const SITE_STACK: usize = 68;
+pub const FRAME_TARGET: usize = 64;
+pub const FRAME_BYTES: usize = 68;
+pub const SITE_STACK: usize = 72;
 
 /// The same offsets as words of the frame.
 const D0: usize = FRAME_D / 4;
 const A0: usize = FRAME_A0 / 4;
 const CCR: usize = FRAME_CCR / 4;
+const TARGET: usize = FRAME_TARGET / 4;
 /// The first word of the site's stack.
 const STACK: usize = SITE_STACK / 4;
 
@@ -59,6 +62,9 @@ pub enum Action {
     /// returned. Valid only at a site whose hook `consumes` (the port declaration); at any other relay site the resume address is the start of the tail, so the displaced instructions run
     /// with `d0` changed.
     Consumed(u32),
+    /// Go on at this address instead of the site's tail: the registers and condition codes are restored (with `d0` as the hook left it) and the firmware continues there, as `Consumed` continues at
+    /// the resume address. The hook's address is written to the frame's `target` word.
+    Retarget(u32),
 }
 
 /// The relay's word for [`Action::Continue`] (the hook's `d0`).
@@ -67,6 +73,8 @@ pub const CONTINUE: u32 = 0;
 pub const RETURN: u32 = 1;
 /// The relay's word for [`Action::Consumed`].
 pub const CONSUMED: u32 = 2;
+/// The relay's word for [`Action::Retarget`].
+pub const RETARGET: u32 = 3;
 
 /// The register frame of one relayed site call.
 pub struct SiteFrame {
@@ -83,7 +91,7 @@ impl SiteFrame {
         SiteFrame { base }
     }
 
-    /// The words of a frame: registers, condition codes, the stub's slot and the first word of the site's stack.
+    /// The words of a frame: registers, condition codes, the target, the stub's slot and the first word of the site's stack.
     pub const fn words() -> usize {
         STACK + 1
     }
@@ -106,8 +114,9 @@ impl SiteFrame {
         unsafe { self.base.add(CCR).read() }
     }
 
-    /// End the hook with `action`: a `Return` or `Consumed` writes its value to the frame's `d0` (what the relay leaves for the site's caller or for the code at the resume address),
-    /// then the word the relay reads from the hook's `d0` is given back (`Continue` writes nothing, so the stock code sees every register as it was).
+    /// End the hook with `action`: a `Return` or `Consumed` writes its value to the frame's `d0` (what the relay leaves for the site's caller or for the code at the resume address), a
+    /// `Retarget` writes its address to the frame's `target`, then the word the relay reads from the hook's `d0` is given back (`Continue` writes nothing, so the stock code sees every register
+    /// as it was).
     pub fn finish(&mut self, action: Action) -> u32 {
         match action {
             Action::Continue => CONTINUE,
@@ -120,6 +129,11 @@ impl SiteFrame {
                 // SAFETY: as `d`
                 unsafe { self.base.add(D0).write(d0) };
                 CONSUMED
+            }
+            Action::Retarget(target) => {
+                // SAFETY: as `d`; `TARGET` is the word after the condition codes
+                unsafe { self.base.add(TARGET).write(target) };
+                RETARGET
             }
         }
     }

@@ -160,6 +160,14 @@ fn the_hook_mode_of_a_port_site_is_plain_relay_with_its_tail_or_a_format_error()
                 ("hook.irq.raw", 0x2200, 8, dkheader::SITE_RAW, [0; 8]),
                 irq | dkheader::FLAG_RELAY,
             ),
+            (
+                ("hook.irq.chain", 0x2300, 8, tail, [0; 8]),
+                irq | dkheader::FLAG_RELAY | dkheader::RelayPolicy::Chain.flags(),
+            ),
+            (
+                ("hook.irq.reserved", 0x2400, 8, tail, [0; 8]),
+                irq | dkheader::FLAG_RELAY | dkheader::FLAG_POLICY_MASK,
+            ),
         ];
         sites.sort_by_key(|((name, ..), _)| name_hash(name));
         put_port(&mut l, &sites);
@@ -170,9 +178,18 @@ fn the_hook_mode_of_a_port_site_is_plain_relay_with_its_tail_or_a_format_error()
         };
         assert_eq!(mode("hook.irq.plain"), Ok(HookMode::Plain));
         assert!(
-            matches!(mode("hook.irq.relay"), Ok(HookMode::Relay { tail })
-                if tail.len() == 12 && tail.resume() == 6),
-            "the mode carries the builder of the TAILS recipe: a call and a jump, resuming after the call"
+            matches!(mode("hook.irq.relay"), Ok(HookMode::Relay { tail, policy })
+                if tail.len() == 12 && tail.resume() == 6 && policy == dkheader::RelayPolicy::Single),
+            "the mode carries the builder of the TAILS recipe: a call and a jump, resuming after the call; no policy bits are the single policy"
+        );
+        assert!(
+            matches!(mode("hook.irq.chain"), Ok(HookMode::Relay { policy, .. }) if policy == dkheader::RelayPolicy::Chain),
+            "the policy comes from flag bits 4 and 5"
+        );
+        assert_eq!(
+            mode("hook.irq.reserved"),
+            Err(E_FORMAT),
+            "the reserved policy value"
         );
         assert_eq!(mode("hook.irq.raw"), Err(E_FORMAT));
     }
