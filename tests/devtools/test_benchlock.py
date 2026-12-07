@@ -11,7 +11,6 @@ import os
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 import pytest
 
@@ -98,17 +97,18 @@ def test_fifo_order(jobs, tmp_path) -> None:
     for k, name in enumerate("cde", 1):
         waiting.append(jobs("shared", name))
         queued(k)
-    for name, p in zip("cde", waiting):
+    for name, p in zip("cde", waiting, strict=True):
         # Free one slot: only the queue head enters, never a later arrival.
-        (tmp_path / "release" / ("a" if name == "c" else "b" if name == "d" else "c")).touch()
+        (
+            tmp_path / "release" / ("a" if name == "c" else "b" if name == "d" else "c")
+        ).touch()
         assert admitted(p)
         assert not [i for i in labels() if i in "cde" and i > name]
 
 
 def test_nested_acquire_takes_no_slot() -> None:
-    with benchlock.hold("shared", "outer"):
-        with benchlock.hold("shared", "inner"):
-            assert labels() == ["outer"]
+    with benchlock.hold("shared", "outer"), benchlock.hold("shared", "inner"):
+        assert labels() == ["outer"]
     assert os.environ.get(benchlock.SLOT_ENV) is None
     assert benchlock.holders() == []
 
