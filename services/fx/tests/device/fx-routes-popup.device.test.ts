@@ -28,6 +28,8 @@ for (const device of DEVICES) {
       },
       // both cases are silent
       requireAudible: false,
+      // the routes are row word 18, which the ColdFire writes: no audio and no DSP-written word is read
+      dsp: 'link',
     });
 
     test('the FX ROUTING popup returns the picked row of the second effect and offers no SEND on a full send bus', async () => {

@@ -39,7 +39,7 @@ const DEVICE = {
 cardRigs(
   'commit of a module',
   {
-    dsp: 'sharc',
+    dsp: 'link', // the voice row is what the ColdFire wrote through the code channel; no DSP code runs
     roots: COUPLED_ROOTS,
     hold: true,
     symbols: [...SYMBOLS, 'voices.rows', 'dyndsp_info'],
