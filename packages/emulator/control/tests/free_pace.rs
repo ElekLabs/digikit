@@ -27,10 +27,7 @@ fn dt2_syx() -> Option<PathBuf> {
 
 fn step_ms(handle: &Handle, ms: u64) {
     handle
-        .call(
-            "step",
-            json!({"instructions": ms * MS, "timeout_wall_s": 300}),
-        )
+        .call("step", json!({"instructions": ms * MS}))
         .unwrap();
 }
 
