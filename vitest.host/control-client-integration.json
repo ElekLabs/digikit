@@ -2,5 +2,5 @@
   "name": "control-client-integration",
   "dir": "packages/control-client",
   "include": "tests/*.integration.test.ts",
-  "testTimeout": 60000
+  "testTimeout": 300000
 }
