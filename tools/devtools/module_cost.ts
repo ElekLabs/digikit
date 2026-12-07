@@ -1,4 +1,4 @@
-// What one module costs, from one voice: `mise run module:cost -- MODULE [--device ID] [--run-dir DIR] [--out DIR] [--json]`
+// What one module costs, from one voice: `mise run module:cost -- MODULE [--device ID] [--emu | --run-dir DIR] [--out DIR] [--json]`
 // (docs/INSTRUMENTATION.md "Module cost"). The producers are the existing tools; this file runs them and joins their numbers:
 //   1. the SHARC-only rig (`rig_profile.ts`, no emulator): exact instructions per block and per sample, the hottest functions and DO loops;
 //   2. the calibration step of the module (`wb profile calibrate run --emu --emu-window`, the module's `calibration.toml`) on the emulator of --run-dir: the
@@ -87,9 +87,17 @@ function run(label: string, args: string[]): void {
     );
 }
 
+/** Which core library a run paired with: numbers of a plain core are not those of a profile-guided one. */
+interface CoreUsed {
+  kind: 'pgo' | 'plain';
+  key: string;
+}
+
 /** The profiling daemon this run started: its run directory, and how to stop it. */
 interface OwnDaemon {
   runDir: string;
+  /** The core library the daemon runs with: `pgo` when the store gave the profile-guided one (it names a `..._PLAIN` twin), else `plain`. */
+  core: CoreUsed;
   stop(): void;
 }
 
@@ -123,8 +131,11 @@ function startOwnDaemon(): OwnDaemon {
       `dk:dev could not start the profiling daemon (exit ${started.status}):\n${(started.stderr || started.stdout).trim().split('\n').slice(-12).join('\n')}`,
     );
   const report = JSON.parse(started.stdout.trim().split('\n').at(-1)!) as { runDir: string };
+  const lib = `DIGI_SHARC_CORE_LIB_${device.toUpperCase()}`;
+  if (!provided[lib]) throw new Error(`verify_build profile-daemon named no ${lib}`);
   return {
     runDir: report.runDir,
+    core: { kind: `${lib}_PLAIN` in provided ? 'pgo' : 'plain', key: path.basename(path.dirname(provided[lib])) },
     stop() {
       spawnSync('node', [...devArgs, '--stop'], { cwd: repo, env, encoding: 'utf8' });
     },
@@ -250,9 +261,11 @@ function emulator(dir: string): Emu {
 
 const own = ownDaemon ? startOwnDaemon() : undefined;
 let emu: Emu | undefined;
+let core: CoreUsed | undefined; // unknown for the daemon of a --run-dir
 try {
   const dir = own?.runDir ?? runDir;
   emu = dir ? emulator(dir) : undefined;
+  core = own?.core;
 } finally {
   own?.stop();
 }
@@ -279,6 +292,7 @@ const cost = {
     ? {
         emulator: {
           ...emu,
+          core: core ?? null,
           budget: budgetShare(emu.rows_per_block, { voice_block: bud.voiceBlock, headroom: bud.headroom }),
         },
       }
@@ -365,6 +379,11 @@ function lines(): string[] {
     return l;
   }
   l.push('', `Emulator, calibration case ${e.case}, ${e.captures} captures`);
+  l.push(
+    e.core
+      ? `  SHARC core library: ${e.core.kind === 'pgo' ? 'PGO' : 'plain (no fresh PGO profile)'}, key ${e.core.key}`
+      : '  SHARC core library: unknown (the daemon of --run-dir)',
+  );
   for (const x of e.rows)
     l.push(
       `  DSP row ${x.row} (${x.kind}): ${f(x.per_block)} instructions per block, ${f(x.calls, 0)} calls, max ${f(x.max_call, 0)} per call, ${f(x.max_block, 0)} per block`,

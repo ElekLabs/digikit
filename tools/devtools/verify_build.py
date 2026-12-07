@@ -37,7 +37,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 from tools import python_env  # noqa: E402
-from tools.devtools import core_store, emud_key, stablebin, store  # noqa: E402
+from tools.devtools import (  # noqa: E402
+    benchlock,
+    core_store,
+    emud_key,
+    stablebin,
+    store,
+)
 from tools.patchkit import pk_emud_pgo, pk_harness  # noqa: E402
 
 
@@ -211,21 +217,23 @@ def build_profile_daemon(device: str) -> Path:
     syx, _ready = pk_harness.firmware_inputs(
         pk_harness.Cell(device, pk_emud_pgo.FIRMWARE[device])
     )
-    done = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "tools.emulator.native_emu",
-            "--daemon",
-            "--sharc-profile",
-            "--build-only",
-            str(syx),
-        ],
-        cwd=ROOT,
-        env=python_env(),
-        capture_output=True,
-        text=True,
-    )
+    # shared like every build (a nested shared hold, e.g. under the Nx launcher, passes through)
+    with benchlock.hold("shared", f"verify_build profile-daemon {device}"):
+        done = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "tools.emulator.native_emu",
+                "--daemon",
+                "--sharc-profile",
+                "--build-only",
+                str(syx),
+            ],
+            cwd=ROOT,
+            env=python_env(),
+            capture_output=True,
+            text=True,
+        )
     lines = [ln for ln in done.stdout.splitlines() if ln.strip()]
     if done.returncode or not lines or not Path(lines[-1]).is_file():
         tail = "\n".join((done.stderr or done.stdout).strip().splitlines()[-12:])

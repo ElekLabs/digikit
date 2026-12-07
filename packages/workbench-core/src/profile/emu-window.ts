@@ -21,12 +21,15 @@ export function emuWindowStats(
   call: EmuCall,
 ): { stats: StatsSource; window(): EmuWindow | undefined } {
   let opened = false;
+  // the coverage switch as the window found it: a long-lived daemon keeps counting (and printing) after the window otherwise
+  let priorCov = false;
   let last: EmuWindow | undefined;
   const stats: StatsSource = {
     ...base,
     async clear() {
       const cleared = await base.clear();
       await call('sharc.profile', { enable: true });
+      priorCov = Boolean((await call<{ cov?: boolean }>('sharc.tier_report')).cov);
       // counting on and cleared: the exits and declines read at the stop are this window's
       await call('sharc.tier_report', { cov: true, reset: true });
       opened = true;
@@ -34,13 +37,17 @@ export function emuWindowStats(
     },
     async stop() {
       if (opened) {
-        const sharc = await call<SharcAnswer>('sharc.profile');
-        const tier = await call<unknown>('sharc.tier_report');
         opened = false;
-        await call('sharc.profile', { enable: false });
-        // the counts of a window that a new runtime cut (a restart) are only a part of it: refused, not reported
-        if (sharc.restarts) throw new Error(`the emulator restarted ${sharc.restarts} time(s) in the capture window`);
-        last = { sharc, tier };
+        try {
+          const sharc = await call<SharcAnswer>('sharc.profile');
+          const tier = await call<unknown>('sharc.tier_report');
+          // the counts of a window that a new runtime cut (a restart) are only a part of it: refused, not reported
+          if (sharc.restarts) throw new Error(`the emulator restarted ${sharc.restarts} time(s) in the capture window`);
+          last = { sharc, tier };
+        } finally {
+          await call('sharc.tier_report', { cov: priorCov });
+          await call('sharc.profile', { enable: false });
+        }
       }
       await base.stop();
     },
