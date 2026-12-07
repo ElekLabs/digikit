@@ -4,7 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { artifactReaderProblems } from '../check-artifact-readers.mjs';
 import { declaredArtifacts } from '../device-test-keys.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from '../gate-read-audit.mjs';
-import { compactReport, uncovered } from '../read-audit.mjs';
+import { relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CELLS, READY_FILES, SAMPLES_DIR, readyOverrideVar, syxPath } from '../device-inputs.mjs';
+import { compactReport, gapOwner, readyHashed, uncovered } from '../read-audit.mjs';
+
+const repoRoot = resolve(fileURLToPath(import.meta.url), '../../../..');
 
 const inputs = {
   files: ['sdk/sdk.toml', 'tests/regression/runtime/fixtures.ts', 'modules/a/b/src/x.c'],
@@ -14,7 +19,7 @@ const inputs = {
 describe('read audit comparison', () => {
   it('accepts a read the key holds, a dependent output, and ignored paths', () => {
     const audit = {
-      reads: ['sdk/sdk.toml', 'dist/modules/dev/gain.dkm', 'out/runs/x.bin', 'node_modules/.pnpm/a/b.js'],
+      reads: ['sdk/sdk.toml', 'dist/modules/dev/gain.dkm', 'out/runs/gate/x/trace.json', 'node_modules/.pnpm/a/b.js'],
       modules: ['tests/regression/runtime/fixtures.ts'],
     };
     expect(uncovered(audit, inputs)).toMatchObject({ reads: [], modules: [] });
@@ -67,10 +72,90 @@ describe('compact read audit report', () => {
     const { lines, count } = compactReport(records, () => inputs);
     expect(count).toBe(2);
     expect(lines).toEqual([
-      "a/x.test.ts: unit-a: read devices/other/ — add to the record's sources/modules",
-      "a/x.test.ts: unit-a: module m/y.ts — add to the record's sources/modules",
+      'a/x.test.ts: unit-a: read devices/other/ (p:t): add it to sources/modules of the record in project.json of p',
+      'a/x.test.ts: unit-a: module m/y.ts (p:t): add it to sources/modules of the record in project.json of p',
       'read audit: 2 records, 2 uncovered reads, 1 without an Nx task',
+      'see docs/TESTING.md "Read audit"',
     ]);
+  });
+});
+
+describe('per-device proxies', () => {
+  const [a, b] = CELLS;
+  const rel = (cell) => relative(repoRoot, syxPath(cell));
+  const half = (dev) => ({ files: [], depOutputs: [], runtime: [`node tools/nx/device-inputs.mjs --device ${dev}`] });
+
+  it('accepts only the firmware of the own device of a half', () => {
+    expect(uncovered({ reads: [rel(a)], modules: [] }, half(a.dev)).reads).toEqual([]);
+    expect(uncovered({ reads: [rel(b)], modules: [] }, half(a.dev)).reads).toEqual([rel(b)]);
+    // a full key (no --device) hashes every cell
+    const full = { files: [], depOutputs: [], runtime: ['node tools/nx/device-inputs.mjs'] };
+    expect(uncovered({ reads: [rel(a), rel(b)], modules: [] }, full).reads).toEqual([]);
+  });
+
+  it('covers the ready files of the own device of a half, and no other file of out/', () => {
+    const withReady = CELLS.filter((cell) => cell.ready);
+    const [x, y] = withReady;
+    const read = (cell, file = READY_FILES[0]) => `${cell.ready}/${file}`;
+    expect(uncovered({ reads: [read(x), read(x, READY_FILES[3])], modules: [] }, half(x.dev)).reads).toEqual([]);
+    expect(uncovered({ reads: [read(y)], modules: [] }, half(x.dev)).reads).toEqual([read(y)]);
+    // a file of the ready dir that device-inputs.mjs does not hash is a gap
+    expect(uncovered({ reads: [read(x, 'other.bin')], modules: [] }, half(x.dev)).reads).toEqual([
+      read(x, 'other.bin'),
+    ]);
+    // the hashing is a runtime input of the half: without it the read is a gap
+    expect(uncovered({ reads: [read(x)], modules: [] }, { files: [], depOutputs: [] }).reads).toEqual([read(x)]);
+  });
+
+  it("covers the sample card by a cell that has one, and ignores only the run's own out/ output", () => {
+    const [card] = CELLS.filter((cell) => cell.samples);
+    const [bare] = CELLS.filter((cell) => !cell.samples);
+    const reads = [`${SAMPLES_DIR}/`, `${SAMPLES_DIR}/1-sine220.wav`];
+    expect(uncovered({ reads, modules: [] }, half(card.dev)).reads).toEqual([]);
+    expect(uncovered({ reads, modules: [] }, half(bare.dev)).reads).toEqual([...reads].sort());
+    const own = ['out/regression/sendfx/1-2/report.json', 'out/runs/imported-page-aB3dEf/index.mjs'];
+    expect(uncovered({ reads: own, modules: [] }, half(card.dev)).reads).toEqual([]);
+    const generated = ['out/native/x-audio/gen/PROVENANCE.txt', 'out/runs/old-run/log.txt'];
+    expect(uncovered({ reads: generated, modules: [] }, half(card.dev)).reads).toEqual([...generated].sort());
+  });
+
+  it('covers the guest key by the test key of the same device only', () => {
+    const own = { files: [], depOutputs: [], patterns: [`dist/bytes/daemon-test-${a.dev}.key`] };
+    expect(uncovered({ reads: [`dist/bytes/daemon-guest-${a.dev}.key`], modules: [] }, own).reads).toEqual([]);
+    expect(uncovered({ reads: [`dist/bytes/daemon-guest-${b.dev}.key`], modules: [] }, own).reads).toEqual([
+      `dist/bytes/daemon-guest-${b.dev}.key`,
+    ]);
+  });
+
+  it('covers a port file by the device glob of the half', () => {
+    const own = { files: [], depOutputs: [], patterns: [`dist/ports/${a.dev}-*.dkport`] };
+    expect(uncovered({ reads: [`dist/ports/${a.dev}-x.dkport`], modules: [] }, own).reads).toEqual([]);
+    expect(uncovered({ reads: [`dist/ports/${b.dev}-x.dkport`], modules: [] }, own).reads).toEqual([
+      `dist/ports/${b.dev}-x.dkport`,
+    ]);
+  });
+
+  it('refuses the ready proxy when the override variable points the hash elsewhere', () => {
+    const [cell] = CELLS.filter((c) => c.ready);
+    expect(readyHashed(cell, {})).toBe(true);
+    expect(readyHashed(cell, { [readyOverrideVar(cell)]: '/other' })).toBe(false);
+  });
+
+  it('names the owner of a gap: the key rules for a generated file, the record for a source', () => {
+    expect(['out/native/x', 'dist/bytes/x.key', 'firmware/a.syx'].map((p) => gapOwner(p, 'reads'))).toEqual([
+      'keys',
+      'keys',
+      'keys',
+    ]);
+    expect(gapOwner('sdk/a.h', 'reads')).toBe('record');
+    expect(gapOwner('dist/x', 'modules')).toBe('record');
+  });
+
+  it('covers the contract pins by the daemon test key of the half', () => {
+    const pins = { reads: ['packages/emulator/control/contract-pins.json'], modules: [] };
+    const own = { files: [], depOutputs: [], patterns: [`dist/bytes/daemon-test-${a.dev}.key`] };
+    expect(uncovered(pins, own).reads).toEqual([]);
+    expect(uncovered(pins, { files: [], depOutputs: [] }).reads).toEqual(pins.reads);
   });
 });
 
@@ -91,6 +176,7 @@ describe('the gate read audit step', () => {
     expect(readAuditComparison(rec, 'warn', has, () => ['nx.log'])).toBeUndefined();
     expect(readAuditComparison(rec, 'warn', has, () => ['a.json'])).toContain('--warn-only');
     expect(readAuditComparison(rec, 'fail', has, () => ['a.json'])).not.toContain('--warn-only');
+    expect(readAuditComparison(rec, 'warn', has, () => ['a.json'])).toContain('--out=/t/read-audit.txt');
   });
 });
 
