@@ -8,7 +8,7 @@ impl Controller {
     /// is cached under `<snapshot root>/<MAIN>-<key>/`.
     #[cfg(feature = "sharc")]
     #[allow(clippy::too_many_arguments)]
-    // split: phase 2
+    // split: phase 3
     pub(super) fn load_patched_coupled(
         &mut self,
         bytes: &[u8],
@@ -369,7 +369,7 @@ impl Controller {
 
     #[cfg(not(feature = "sharc"))]
     #[allow(clippy::too_many_arguments)]
-    // split: phase 2
+    // split: phase 3
     pub(super) fn load_patched_coupled(
         &mut self,
         _bytes: &[u8],

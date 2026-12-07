@@ -167,7 +167,7 @@ impl Controller {
             self.engine.pause_run();
             return;
         }
-        // split: phase 2
+        // split: phase 3
         self.handle_reset();
     }
 }

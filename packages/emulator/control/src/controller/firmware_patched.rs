@@ -13,7 +13,7 @@ impl Controller {
     /// `base_sha` (ColdFire only), from the snapshot cache when there is one
     /// and otherwise cold, saving the cache once it is ready.
     #[allow(clippy::too_many_arguments)]
-    // split: phase 2
+    // split: phase 3
     pub(super) fn load_patched(
         &mut self,
         bytes: Vec<u8>,
