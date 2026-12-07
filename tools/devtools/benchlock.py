@@ -5,8 +5,9 @@ machine-wide (N = DIGI_BENCH_SLOTS, default DEFAULT_SLOTS). Timed runs hold the 
 exclusive: they wait until no slot is held. Waiters queue FIFO across processes, so an
 exclusive waiter at the head blocks every shared acquirer behind it (writer preference).
 
-A holder exports DIGI_BENCH_SLOT=held and DIGI_BENCH_HOLDER=<pid>:<start> to its children
-(and this process): a nested shared acquisition under a live holder takes no second slot,
+A holder exports DIGI_BENCH_SLOT=held, DIGI_BENCH_HOLDER=<pid>:<start> and DIGI_BENCH_LOCK=<lock
+path> to its children (and this process); the marker applies only to that lock. A nested
+shared acquisition under a live holder takes no second slot,
 since N holders that each hold one slot and wait for another would deadlock. An exclusive
 acquisition under a live holder cannot be granted (it would wait for its own caller) and
 raises NestedExclusive at once, naming the outer holder.
@@ -60,6 +61,7 @@ START_TTL_S = 2.0
 SLOTS_ENV = "DIGI_BENCH_SLOTS"
 SLOT_ENV = "DIGI_BENCH_SLOT"
 HOLDER_ENV = "DIGI_BENCH_HOLDER"
+LOCK_ENV = "DIGI_BENCH_LOCK"
 _counter = itertools.count()
 
 
@@ -310,9 +312,15 @@ _proc_count = 0
 _proc_saved: dict[str, str | None] = {}
 
 
+def _lock_key(path: Path) -> str:
+    return str(path.resolve())
+
+
 def _outer_holder(path: Path) -> str | None:
     """The live outer holder this process tree exported, as text; None when there is none."""
     if os.environ.get(SLOT_ENV) != "held":
+        return None
+    if os.environ.get(LOCK_ENV) != _lock_key(path):
         return None
     pid_text, _, recorded = os.environ.get(HOLDER_ENV, "").partition(":")
     try:
@@ -325,15 +333,18 @@ def _outer_holder(path: Path) -> str | None:
     return _describe(mine) if mine else f"pid {pid}"
 
 
-def _count_in(set_marker: bool) -> None:
+def _count_in(path: Path | None) -> None:
     """Count one in-process holder (the process lock is held); the first one saves the env."""
     global _proc_count
     if _proc_count == 0:
-        _proc_saved.update({k: os.environ.get(k) for k in (SLOT_ENV, HOLDER_ENV)})
-    if set_marker:
+        _proc_saved.update(
+            {k: os.environ.get(k) for k in (SLOT_ENV, HOLDER_ENV, LOCK_ENV)}
+        )
+    if path is not None and _proc_count == 0:  # one marker per process: the first lock
         me = os.getpid()
         start = _start_time(me)
         os.environ[SLOT_ENV] = "held"
+        os.environ[LOCK_ENV] = _lock_key(path)
         os.environ[HOLDER_ENV] = f"{me}:{start}" if start else str(me)
     _proc_count += 1
 
@@ -354,14 +365,14 @@ def _enter_nested(path: Path, mode: str, label: str) -> bool:
                 f"to end, so it would wait for its own caller. Run it outside that "
                 f"holder (not under the nx launcher or a shared benchlock run)."
             )
-        _count_in(set_marker=False)
+        _count_in(None)
         return True
 
 
-def _mark() -> None:
+def _mark(path: Path) -> None:
     """Count the holder that took a slot and export the marker to its children."""
     with _proc_lock:
-        _count_in(set_marker=True)
+        _count_in(path)
 
 
 def _leave() -> None:
@@ -475,7 +486,7 @@ def hold(
                 file=sys.stderr,
                 flush=True,
             )
-        _mark()
+        _mark(lpath)
         try:
             yield h
         finally:

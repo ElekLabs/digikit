@@ -9,6 +9,10 @@
    "owner": "python:tools/devtools",
    "purpose": "Pid of the benchlock holder that exported DIGI_BENCH_SLOT"
   },
+  "DIGI_BENCH_LOCK": {
+   "owner": "python:tools/devtools",
+   "purpose": "Resolved path of the lock whose slot the holder in DIGI_BENCH_HOLDER holds"
+  },
   "DIGI_BENCH_SLOT": {
    "owner": "python:tools/devtools",
    "purpose": "Set to held by a benchlock holder for its children: a nested shared acquire takes no second slot"

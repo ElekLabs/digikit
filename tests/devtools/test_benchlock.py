@@ -34,7 +34,12 @@ with benchlock.hold(mode, label):
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("BENCHLOCK_PATH", str(tmp_path / "lock"))
     monkeypatch.setenv(benchlock.SLOTS_ENV, "2")
-    for k in ("BENCHLOCK", benchlock.SLOT_ENV, benchlock.HOLDER_ENV):
+    for k in (
+        "BENCHLOCK",
+        benchlock.SLOT_ENV,
+        benchlock.HOLDER_ENV,
+        benchlock.LOCK_ENV,
+    ):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(benchlock, "POLL_S", 0.01)
 
@@ -126,6 +131,7 @@ def test_marker_in_child_takes_no_slot(jobs) -> None:
     marked = os.environ | {
         benchlock.SLOT_ENV: "held",
         benchlock.HOLDER_ENV: str(os.getpid()),
+        benchlock.LOCK_ENV: str(benchlock.lock_path().resolve()),
     }
     held = subprocess.run([sys.executable, "-c", code], env=marked, capture_output=True)
     assert held.stdout.strip() == b"ok"
@@ -212,11 +218,24 @@ def test_exclusive_inside_held_slot_fails_fast() -> None:
     assert os.environ.get(benchlock.SLOT_ENV) is None
 
 
+def test_marker_of_another_lock_is_not_nested(tmp_path) -> None:
+    other = tmp_path / "other"
+    with benchlock.hold("shared", "outer", path=tmp_path / "a"):
+        with benchlock.hold("exclusive", "inner", timeout=2, path=other):
+            assert [h["label"] for h in benchlock.holders(other)] == ["inner"]
+        with (
+            pytest.raises(benchlock.NestedExclusive),
+            benchlock.hold("exclusive", "same", timeout=2, path=tmp_path / "a"),
+        ):
+            pass
+
+
 def test_exclusive_with_dead_outer_marker_is_a_normal_acquire(monkeypatch) -> None:
     dead = subprocess.Popen([sys.executable, "-c", "pass"])
     dead.wait()
     monkeypatch.setenv(benchlock.SLOT_ENV, "held")
     monkeypatch.setenv(benchlock.HOLDER_ENV, str(dead.pid))
+    monkeypatch.setenv(benchlock.LOCK_ENV, str(benchlock.lock_path().resolve()))
     with benchlock.hold("exclusive", "x", timeout=2):
         assert labels() == ["x"]
 
