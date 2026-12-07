@@ -3,7 +3,7 @@
 // and compare every DSP memory byte the link answers with what the real DSP holds.
 //
 //   node tools/devtools/link_memory_equiv.mjs [--out DIR] -- <the command that runs the test>
-//   node tools/devtools/link_memory_equiv.mjs -- pnpm nx:pilot run core/runtime-capacity-tests:test-device--capacity--dn2 --skip-nx-cache
+//   node tools/devtools/link_memory_equiv.mjs -- pnpm nx:pilot run <the test-device target of one file> --skip-nx-cache
 //
 // The command runs twice, with `DIGI_DSP_FORCE=sharc` and with `DIGI_DSP_FORCE=link`, and `DIGI_DSP_PEEK_LOG` set to a file in DIR (default a
 // temporary directory): the session appends every `dsp.peek` and `dsp.peek_word` the test makes, with the answer (`packages/test-support/src/session.ts`).
