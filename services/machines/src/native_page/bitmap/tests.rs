@@ -22,3 +22,12 @@ fn the_header_has_the_firmware_layout_and_points_at_the_planes() {
         (p0 as usize as u32, p1 as usize as u32)
     );
 }
+
+#[test]
+fn a_flat_bitmap_is_one_band_of_the_glyphs_size_over_its_pixels_and_mask() {
+    let b = Bitmap::flat(0x4010_0000, 17, 16, 0x5000, 0x6000);
+    assert_eq!(
+        (b.vptr, b.width, b.height, b.bands, b.plane0, b.plane1),
+        (0x4010_0000, 17, 16, 1, 0x5000, 0x6000)
+    );
+}

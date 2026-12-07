@@ -20,7 +20,7 @@ use file::fw::{
     click_tick, dk_machine_param_get, dk_machine_param_set, dks_page_key, dks_page_turn, page_key,
     param_get, param_set,
 };
-pub use file::{builder, fw, native, DK_SVC_OWNER};
+pub use file::{builder, fw, glyph, native, DK_SVC_OWNER};
 use file::{dk_svc_start, dk_svc_stop};
 
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]

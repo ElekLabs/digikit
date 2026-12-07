@@ -1,0 +1,44 @@
+[module]
+id = "test/glyph-params"
+version = "0.1.0"
+name = "Parameter glyphs"
+category = "test"
+type = "machine"
+author = "digikit"
+status = "experimental"
+summary = "Test module: a machine with two params and an effect with one, where one machine param and the effect param draw a digikit glyph in their cell and the other machine param keeps the stock knob."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# The ids stay what the keys hash: `test/glyph-params:gmach` and `test/glyph-params:gfx`. `patchkit gen` writes build/gen/module_ids.h from them.
+[[machine]]
+id = "gmach"
+
+[[fx]]
+id = "gfx"
+
+[uses.dt2]
+"machines.param_rows" = 2
+"machines.page_rows" = 0
+"core.arena" = 800
+
+[uses.dn2]
+"machines.param_rows" = 2
+"machines.page_rows" = 1
+"core.arena" = 896
+
+[[object]]
+path = "build/glyph-params-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/glyph-params-dsp.dko.json"
+sources = ["src/dsp/machine.s", "src/dsp/effect.s"]
+place = "dsp.l2"

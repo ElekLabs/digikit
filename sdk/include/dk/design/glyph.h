@@ -22,18 +22,21 @@ typedef enum dk_glyph_range {
     DK_GLYPH_RANGE_BIPOLAR = 2   /* v in [-1, 1] */
 } dk_glyph_range;
 
-typedef struct dk_glyph {
+typedef struct dk_glyph dk_glyph; /* also declared by <dk/gen/imports.h> */
+struct dk_glyph {
     uint8_t w;     /* columns */
     uint8_t h;     /* rows, 1 to 32 */
     uint8_t kind;  /* dk_glyph_kind */
     uint8_t range; /* dk_glyph_range */
     uint16_t frame_count;
-    uint16_t value_count;   /* value glyph: entries of value_map, else 0 */
-    uint16_t state_count;   /* states glyph: entries of state_names, else 0 */
+    uint16_t value_count; /* value glyph: entries of value_map, else 0 */
+    uint16_t state_count; /* states glyph: entries of state_names, else 0 */
+    uint16_t
+        reserved; /* 0; keeps the pointers at offsets 12, 16 and 20 whatever the alignment of the compiler (the service reads the struct by offset) */
     const uint32_t *frames; /* frame_count * w columns */
     /* value glyph: value_map[i] is the frame for sample i of the range (equal neighbouring frames are stored once); else NULL */
     const uint16_t *value_map;
     /* states glyph: the state names, state i is frame i; else NULL */
     const char *const *state_names;
-} dk_glyph;
+};
 #endif

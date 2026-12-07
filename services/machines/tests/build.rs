@@ -771,6 +771,58 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
 }
 
 #[test]
+fn a_parameters_glyph_waits_in_the_apply_arguments_in_file_order_and_adds_no_record() {
+    let mut owner = Box::new(Machines::new());
+    let mut core = FakeCore::new();
+    core.set_rows_info(rows_info(&DT2));
+    core.place_param_blocks(dkrt_svc_rows::image_tables);
+    owner.bind_params_for_test(
+        core.as_service(|| RowTable::open(&core, MACHINE).unwrap_or(RowTable::CLOSED)),
+    );
+    owner.bind_pages_for_test(
+        core.as_service(|| RowTable::open(&core, PAGES).unwrap_or(RowTable::CLOSED)),
+    );
+    unsafe {
+        begin_pools(&mut owner, 0);
+        core.running.set(1);
+        core.source.set(1);
+        let m = owner
+            .builder()
+            .add_machine(&core, 8 as *mut u8, 0, c(b"Analog\0"), c(b"ANLG\0"));
+        let p = owner
+            .builder()
+            .machine_add_page(&core, m, c(b"Analog\0"), c(b"S\0"));
+        owner
+            .builder()
+            .page_add_param(&core, p, c(b"Tone\0"), c(b"TONE\0"), 64);
+        let go = owner
+            .builder()
+            .page_add_param(&core, p, c(b"Go\0"), c(b"GO\0"), 0);
+        owner.builder().param_glyph(&core, go, 0x7000);
+    }
+    let k = keys(&[KEY], (1, 2, 0));
+    let mut measured = RecordSink::measure();
+    assert_eq!(
+        commit(&mut owner, &core, commit_phase::PREPARE, &k, &mut measured),
+        OK
+    );
+    // 2 params and 1 machine: the glyph is no record
+    assert_eq!((measured.count, measured.at), (3, 16 + 2 * 0x50 + 0x6c));
+    let mut buf = std::vec![0u8; measured.at];
+    let mut out = RecordSink::over(buf.as_mut_ptr(), buf.len());
+    assert_eq!(
+        commit(&mut owner, &core, commit_phase::WRITE, &k, &mut out),
+        OK
+    );
+    let glyphs = owner.builder().args().map(|a| (a.glyph[0], a.glyph[1]));
+    assert_eq!(
+        glyphs,
+        Some((0, 0x7000)),
+        "the second parameter has the glyph"
+    );
+}
+
+#[test]
 fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_with_machines() {
     let mut owner = Box::new(Machines::new());
     let k = keys(&[KEY], (1, 2, 0));

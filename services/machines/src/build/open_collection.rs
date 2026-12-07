@@ -66,4 +66,10 @@ impl Builder {
     pub fn args(&self) -> Option<&ApplyArgs> {
         self.args.as_ref()
     }
+
+    /// The arguments a commit would have kept: the host test of `apply` has no commit before its attach.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_args_for_test(&mut self, args: ApplyArgs) {
+        self.args = Some(args);
+    }
 }

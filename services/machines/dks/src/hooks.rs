@@ -12,6 +12,8 @@ global_asm!(include_str!("hooks-common.s"));
 global_asm!(include_str!("hooks-dt2.s"));
 #[cfg(all(target_arch = "m68k", not(feature = "peer-audio")))]
 global_asm!(include_str!("hooks-dn2.s"));
+#[cfg(all(target_arch = "m68k", not(feature = "peer-audio")))]
+global_asm!(include_str!("hooks-glyph.s"));
 #[cfg(target_arch = "m68k")]
 global_asm!(include_str!("hooks-click.s"));
 
@@ -38,6 +40,9 @@ entries! {
     mf_turn_hook,
     // both devices: the machine list getter
     mf_list_getter,
+    // both devices: the knob call of the cell paint (the stock paint, and the Digitone II's own paint of its multi-source page)
+    mf_glyph_a4,
+    mf_glyph_a5,
     // Digitakt II
     mf_clone5,
     mf_typearg,

@@ -49,6 +49,18 @@ impl Bitmap {
             plane1: p1 as usize as u32,
         }
     }
+    /// A one-band bitmap over `pixels` (one `u32` a column, bit 31 is the bottom row) and the write mask `mask` (the same shape), for the stock blit to copy onto a canvas of the vtable `vptr`:
+    /// a glyph frame of `width` columns and `height` rows (at most 32).
+    pub fn flat(vptr: u32, width: u32, height: u32, pixels: u32, mask: u32) -> Self {
+        Bitmap {
+            vptr,
+            width,
+            height,
+            bands: 1,
+            plane0: pixels,
+            plane1: mask,
+        }
+    }
     pub fn width(&self) -> u32 {
         self.width
     }

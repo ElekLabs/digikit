@@ -1,6 +1,6 @@
 [module]
 id = "core/services/fx"
-version = "0.9.0"
+version = "0.10.0"
 name = "fx service"
 category = "core"
 role = "service"
@@ -10,7 +10,7 @@ type = "raw"
 author = "digikit"
 status = "experimental"
 summary = "The fx service of the runtime as a service file: effect pages, FX parameters, routes, send amounts and the kit values of run-time effects; it owns the effect record kind, exports the builder calls of the effects and takes the nine hooks of the effect pages"
-requires = ["core/rows", "core/dynfx"]
+requires = ["core/rows", "core/dynfx", "core/services/machines"]
 conflicts = []
 
 [targets]

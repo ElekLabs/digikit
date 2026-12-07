@@ -10,8 +10,8 @@ use dkrt_abi::mem::{iw, rd32};
 use dkrt_sdk::*;
 
 /// Fill the page, the parameter rows and the list for the EFFECT record at `b` of module `owner` (module record + 1). The effect's row in the chain has been
-/// claimed by `dsp::reserve`; the page and parameter rows belong to that row's number.
-pub unsafe fn apply<C: CoreApi>(core: &C, owner: u8, b: *const u8) -> i32 {
+/// claimed by `dsp::reserve`; the page and parameter rows belong to that row's number. `glyphs` are the `dk_glyph`s the effect gave its knobs (`dk_fx_param_set_glyph`; 0: stock).
+pub unsafe fn apply<C: CoreApi>(core: &C, owner: u8, b: *const u8, glyphs: &[u32]) -> i32 {
     let inf = info(core);
     if inf.is_null() {
         return E_NO_REGISTRY;
@@ -118,6 +118,7 @@ pub unsafe fn apply<C: CoreApi>(core: &C, owner: u8, b: *const u8) -> i32 {
     s.owner[k] = owner;
     rebuild_list(core, inf);
     fxsend::apply(core, k, owner, s.tab[k].as_ptr());
+    crate::glyph::register(first, glyphs, n, RAW_MAX);
     OK
 }
 
@@ -149,6 +150,8 @@ pub unsafe fn remove<C: CoreApi>(core: &C, owner: u8) {
     while k < MAX_FX {
         if gone & (1 << k) != 0 {
             let row = iw(inf, w::ROWS) + k as u32 * iw(inf, w::ROW_SIZE);
+            // no glyph may point into the image of the module that left
+            crate::glyph::forget(iw(inf, w::P_FIRST) + (k * WORDS) as u32, WORDS);
             let mut c = 0;
             while c < 9 {
                 core.wr(row + 8 + 4 * c as u32, 0);

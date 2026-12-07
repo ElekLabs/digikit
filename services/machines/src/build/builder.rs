@@ -58,6 +58,11 @@ impl Builder {
             self.build.param_row(prm, row);
         }
     }
+    pub unsafe fn param_glyph<C: CoreApi>(&mut self, core: &C, prm: *mut u8, glyph: u32) {
+        if self.build.gate.open_any(core) {
+            self.build.param_glyph(prm, glyph);
+        }
+    }
     pub unsafe fn param_latched<C: CoreApi>(&mut self, core: &C, prm: *mut u8) {
         if self.build.gate.open_any(core) {
             self.build.param_latched(prm);

@@ -68,3 +68,19 @@ All rows **[V]** except the ST and DN2 class names, which follow the DT2 scan. S
 - **[O]** Sprite frame size (constructor arguments 0x13 and 0x11 are not decoded); the cell geometry is 26x27 px.
 - **[O]** The ST sprite sheet and blit were read from the spike only.
 - **[O]** Whether a patchkit hook can read the view register at the call site.
+
+## The knob value arguments (DN2 1.12, DT2 1.17) [D]
+
+- `v1` (the argument after `code`) is the parameter's current value, s16 in the knob's raw scale: knob unit times 256 (a plain 0..127 parameter runs 0..0x7f00; the displayed number is `v1 >> 8`, DT2 text painter `0x400c253a`). The cell paint takes it from view slot 21 (DN2 `FUN_4006408a`: the p-lock short at `+0x14+2*index` when the track has one, else `ParameterSet` slot 10, `+0x28`), called with the track `-1`; the same `v1` goes to the value text (slot 23: `this, code, v1, buffer`). When the callback at `0x40063c56` sets the flag byte (`FUN_4006538e`, DN2), `v1` is `-1`. **[D]**
+- The tune/pan painter (DT2 `0x400c1902`) picks frame `((v1 - 0x2500) * 0x34 + 0x1a00) / 0x3400`: one frame per 256 (one knob unit), centre at `0x3f00`; it ignores `fd`. **[D]**
+- `v2` is read from `FUN_40113626(view+0x94, index)` (DN2, the 0x14-byte record of the encoder) and `vfunc_24` drops it (`vfunc_24` forwards `v1`, `fd` as a byte, bitmap, x, y). `fd` is a flag byte, zero-extended. The cell paint's own entry order is `view, bitmap, x, y, code, v1, v2, f_a, f_b, 0, 0` (DN2 grid loop `0x40065b78..0x40065ba8`). **[D]**
+
+## The repaint on a turn (DN2 1.12) [D]
+
+A PC probe on the cell paint (`0x4006448a`, entered from `MultiSourcePageView::vfunc_45` at `0x40016a9a`), on `ParameterSet::vfunc_24` (`0x40036560`) and on the value getter (`0x4006408a`) shows that a value change needs no extra hook:
+
+- The cell paint repaints every cell of the page on each change of the page (a turn, the title-bar value popup) with the current `v1`: for the fixture's LEVEL (code `0x141`) `0`, `0x500`, `0x600`, `0xa00` as a burst of turns moved it; for the stock PLAIN (`0x142`) `0x4000` to `0x4500`, `0x4a00`. The hook's call site is the only knob draw of the page: `vfunc_24` is entered for the stock cells (codes `0x142` and `0xa`) and never for the glyph's. **[D]**
+- `getv` is called with the track `-1` (the `0xffffffff` of the call), so `v1` comes from slot 10 of the page's `ParameterSet`, not the p-lock short, and it follows the turn. **[D]**
+- One `input.turn` event of 40 detents moves no value in the firmware (the page repaints, `v1` stays 0); a burst of events of 4 detents 7.5 ms apart (`scheduledTurns.burst`) moves it by about one unit an event. A test that turns one big event sees the stock knob stand still too, so the glyph's frame was not at fault. **[D]**
+- While a value is edited the title bar's popup covers the top two rows of the cell (`y+0` and `y+1` of the glyph's box; the frames leave them blank); the glyph is whole again when the popup leaves. A frame read must wait for that. **[D]**
+- On DT2 1.17 the same two title-bar rows are lit when the page opens, so the first read waits the same way. **[D]**

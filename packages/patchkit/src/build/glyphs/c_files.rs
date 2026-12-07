@@ -133,7 +133,7 @@ fn record(out: &mut String, g: &Glyph, name: &str) -> Result<()> {
     };
     writeln!(
         out,
-        "const dk_glyph {name} = {{ {w}, {h}, {kind}, {range}, {frames}, {value_count}, {state_count}, {name}_frames, {map}, {names} }};",
+        "const dk_glyph {name} = {{ {w}, {h}, {kind}, {range}, {frames}, {value_count}, {state_count}, 0, {name}_frames, {map}, {names} }};",
         w = g.w,
         h = g.h,
         frames = g.frames.len(),
