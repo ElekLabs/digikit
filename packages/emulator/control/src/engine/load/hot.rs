@@ -49,7 +49,10 @@ impl Engine {
     }
 
     /// Inject the DSP words of `diff` into the running DSP session; what was applied.
-    pub(crate) fn inject_diff(&mut self, diff: firmware::DspDiff) -> EngineResult<Value> {
+    pub(in crate::engine) fn inject_diff(
+        &mut self,
+        diff: firmware::DspDiff,
+    ) -> EngineResult<Value> {
         let (changed, dropped, ranges) = (diff.changed_bytes, diff.dropped_bytes, diff.ranges);
         let injected = if diff.patch.ops.is_empty() {
             json!({"ops": 0})

@@ -10,7 +10,7 @@ impl Controller {
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
         let rejected = |m: String| RpcError::new(code::FIRMWARE_REJECTED, m);
-        if self.engine.job.is_some() || self.engine.patch_booting() {
+        if self.engine.job_running() || self.engine.patch_booting() {
             return Err(self.busy("loading firmware"));
         }
         if bytes.len() > MAX_SYX {
@@ -190,13 +190,12 @@ impl Controller {
         if replace {
             // As `ui_load` always did: forget the running firmware, its card job and its audio setup.
             self.cancel_card();
-            let audio = if self.engine.dsp {
+            let audio = if self.engine.dsp_enabled() {
                 self.audio_for_base(base_param.as_deref().unwrap_or(&new.sha256))
             } else {
                 None
             };
             self.card_last = json!({"state": "idle"});
-            self.read_error = None;
             self.engine.forget_firmware(audio);
         }
         let plan = self.engine.plan_load(

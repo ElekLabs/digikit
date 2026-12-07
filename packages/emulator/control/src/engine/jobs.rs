@@ -11,17 +11,20 @@ pub(crate) enum JobProgress {
     Booted {
         cache: Option<(PathBuf, EngineResult<Vec<u8>>)>,
     },
+    /// A checkpoint reached its quiet point: the plumbing publishes this state and finishes the job with the report.
+    #[cfg(feature = "sharc")]
+    Checkpoint(Box<CheckpointState>),
 }
 
 impl Engine {
     /// A ticket for work the plumbing will match to its request.
-    pub(super) fn mint_ticket(&mut self) -> Ticket {
+    pub(crate) fn mint_ticket(&mut self) -> Ticket {
         self.next_ticket += 1;
         Ticket(self.next_ticket)
     }
 
     /// Start a job. The caller has checked that no job runs.
-    pub(crate) fn start_job(
+    pub(super) fn start_job(
         &mut self,
         kind: JobKind,
         wall_limit: Option<f64>,
@@ -41,10 +44,45 @@ impl Engine {
         ticket
     }
 
-    /// Whether the active job is finished before another chunk. A checkpoint job is judged by the plumbing (`None` here).
+    /// `step`: run `n` more instructions. A job already running is refused.
+    pub(crate) fn start_steps(&mut self, n: u64, wall_limit: Option<f64>) -> EngineResult<Ticket> {
+        let icount = self.icount().ok_or_else(EngineError::no_firmware)?;
+        self.refuse_when_running()?;
+        Ok(self.start_job(
+            JobKind::Steps { end: icount + n },
+            wall_limit,
+            json!({"requested": n}),
+            "step",
+        ))
+    }
+
+    /// `run_until`: run to `until`. A job already running is refused.
+    pub(crate) fn start_until(
+        &mut self,
+        until: Until,
+        wall_limit: Option<f64>,
+    ) -> EngineResult<Ticket> {
+        self.refuse_when_running()?;
+        Ok(self.start_job(JobKind::Until(until), wall_limit, json!({}), "run_until"))
+    }
+
+    fn refuse_when_running(&self) -> EngineResult<()> {
+        match self.job_info() {
+            Some((label, seconds)) => Err(EngineError::new(
+                ErrorKind::Busy,
+                format!("a job is running ({label}, {seconds:.0} s so far)"),
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether the active job is finished before another chunk.
     pub(crate) fn job_progress(&mut self) -> Option<JobProgress> {
         let job = self.job.as_ref()?;
         if matches!(job.kind, JobKind::Checkpoint(_)) {
+            #[cfg(feature = "sharc")]
+            return self.checkpoint_progress();
+            #[cfg(not(feature = "sharc"))]
             return None;
         }
         let runtime = self.runtime.as_mut()?;

@@ -112,7 +112,7 @@ impl Controller {
                     startup_state,
                     card.as_deref(),
                     &extra_key,
-                    self.engine.deliver_exceptions,
+                    self.engine.deliver_exceptions(),
                     initial_buttons.unwrap_or_default(),
                 )
             },
@@ -144,7 +144,7 @@ impl Controller {
                 image: image.clone(),
                 cold_state: startup_state.to_path_buf(),
                 stable_extra,
-                deliver_exceptions: self.engine.deliver_exceptions,
+                deliver_exceptions: self.engine.deliver_exceptions(),
                 initial_buttons: initial_buttons.unwrap_or_default().to_vec(),
             }),
         };

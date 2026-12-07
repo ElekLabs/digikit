@@ -15,29 +15,19 @@ pub(crate) enum InstalledAs {
     PatchedCold,
 }
 
-/// The runtime a load installed: the card it mounts and the handle of that card's read errors.
+/// The runtime a load installed: the card it mounts.
 pub(crate) struct Installed {
     pub(crate) how: InstalledAs,
     pub(crate) card: Option<PathBuf>,
-    pub(crate) card_error: Option<CardReadError>,
 }
 
 impl Engine {
-    pub(super) fn note_install(
-        &mut self,
-        how: InstalledAs,
-        card: Option<PathBuf>,
-        card_error: Option<CardReadError>,
-    ) {
-        self.installed = Some(Installed {
-            how,
-            card,
-            card_error,
-        });
+    pub(super) fn note_install(&mut self, how: InstalledAs, card: Option<PathBuf>) {
+        self.installed = Some(Installed { how, card });
     }
 
-    /// The install a load made since the last call: the plumbing settles its own state for it (the card's +Drive folder, the mirror,
-    /// the card's read errors) whether the load went on to succeed or not.
+    /// The install a load made since the last call: the plumbing settles its own state for it (the card's +Drive folder, the mirror)
+    /// whether the load went on to succeed or not.
     pub(crate) fn take_installed(&mut self) -> Option<Installed> {
         self.installed.take()
     }

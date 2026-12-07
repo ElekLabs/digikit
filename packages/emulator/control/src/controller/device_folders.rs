@@ -86,8 +86,7 @@ impl Controller {
         let device = runtime_patch::device_short(bytes)?;
         let running = self
             .engine
-            .loaded
-            .as_ref()
+            .loaded()
             .filter(|l| runtime_patch::device_short(&l.current) == Some(device))
             .and_then(|l| l.card.clone());
         let own = self.folder_state.auto_card_image();
@@ -189,8 +188,7 @@ impl Controller {
         };
         status["overlay"] = self
             .engine
-            .loaded
-            .as_ref()
+            .loaded()
             .and_then(|l| l.card.as_deref())
             .is_some_and(|image| overlay_path(image).is_file())
             .into();
@@ -249,7 +247,7 @@ impl Controller {
             .set_choice(&device, dir.as_deref())
             .map_err(RpcError::bad_params)?;
         if self.folder_state.mirror_on() && self.loaded_device() == Some(device.as_str()) {
-            let path_fs = self.card_layout().is_ok_and(|l| l.path_fs.is_some());
+            let path_fs = self.engine.card_layout().is_ok_and(|l| l.path_fs.is_some());
             if !path_fs {
                 self.mirror_flush();
                 self.mirror_select();

@@ -40,7 +40,7 @@ pub(crate) fn apply_overlay_sectors(
 
 impl Engine {
     /// Build a runtime of the firmware `bytes` on the card image `image`; `synced` says the card comes from a synced card folder.
-    pub(crate) fn build_runtime(
+    pub(in crate::engine) fn build_runtime(
         &self,
         bytes: &[u8],
         image: Option<PathBuf>,

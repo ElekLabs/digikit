@@ -41,10 +41,9 @@ use crate::{
     devicefolders::{DeviceFolders, DeviceFoldersConfig, device_ok},
     engine::{
         self, AudioChoice, Chunk, ColdFireLoad, Engine, EngineError, EngineEvent, EnvPaths,
-        JobDone, JobKind, JobProgress, LoadOptions, LoadPlan, Loaded, PHASE_COLDFIRE, PHASE_DSP,
+        JobDone, JobProgress, LoadOptions, LoadPlan, Loaded, PHASE_COLDFIRE, PHASE_DSP,
         PatchBooted, PatchInstall, PatchNext, ResetStep, RuntimeStatus, Start, Ticket, UiStep,
-        Until, apply_overlay_sectors, load_runtime_report, patch_runtime_info,
-        saved_overlay_applied,
+        Until, apply_overlay_sectors, load_runtime_report, saved_overlay_applied,
     },
     events::Events,
     firmware::{self, Analysis},
@@ -95,7 +94,6 @@ mod probes;
 mod profile;
 mod profiling;
 mod run_loop;
-mod runtime_access;
 mod runtime_install;
 mod scenario_run;
 mod schedule;
@@ -113,6 +111,7 @@ use card_job::*;
 pub use command::{Command, JsonReply, Reply, RpcReply};
 pub use config::{AudioResolver, CardSource, Config};
 use device_folders::*;
+use engine_error::no_firmware;
 use event_out::EventOut;
 pub use firmware_load::MAX_SYX;
 use folder_state::*;
@@ -126,7 +125,6 @@ use pair_dir::*;
 use pair_key::*;
 use patch_job::*;
 use profiling::*;
-use runtime_access::*;
 pub use scenario_run::{ScenarioSetup, load_scenario};
 use status::*;
 
@@ -153,7 +151,6 @@ struct Controller {
         allow(dead_code)
     )]
     profiling: Arc<Mutex<Profiling>>,
-    read_error: Option<ReadError>,
     /// A card being built and booted on a worker thread.
     card_job: Option<CardJob>,
     /// The worker thread's outcome of a patched MAIN being cold booted with DSP audio (the engine holds the boot).
@@ -176,9 +173,6 @@ struct Controller {
     health: Health,
     /// Live CPU meters (`status.load`).
     load_meter: load::Meter,
-    /// `card.reset_overlay` set the saved overlay aside: this session's card writes are not saved or exported at quit. A new
-    /// runtime (the reload that follows) clears it.
-    overlay_set_aside: bool,
     /// `Config::dsp`, kept for `status.dsp_flag`.
     dsp_flag: Option<bool>,
 }
@@ -215,7 +209,6 @@ impl Controller {
             snapshot_dir: config.snapshot_dir,
             on_quit: config.on_quit,
             profiling,
-            read_error: None,
             card_job: None,
             patch_done: None,
             working: Arc::new(AtomicBool::new(false)),
@@ -236,7 +229,6 @@ impl Controller {
                     .unwrap_or(health::DEFAULT_STALL_MS),
             ),
             load_meter: load::Meter::default(),
-            overlay_set_aside: false,
             dsp_flag: config.dsp,
         }
     }
@@ -352,7 +344,7 @@ impl Controller {
             "quit" => {
                 self.quit = true;
                 self.finish_card();
-                self.engine.runtime = None;
+                self.engine.drop_runtime();
                 Ok(Some(json!({"quitting": true})))
             }
             other => Err(RpcError::new(

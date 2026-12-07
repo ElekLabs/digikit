@@ -12,11 +12,7 @@ impl Controller {
                 let result = if token != self.out.session() {
                     Err("stale emulator session".into())
                 } else {
-                    self.engine
-                        .runtime
-                        .as_mut()
-                        .map(Runtime::diagnostics)
-                        .ok_or_else(|| "No firmware selected".into())
+                    self.engine.diagnostics().map_err(|e| e.message)
                 };
                 let _ = reply.send(result);
                 return;
@@ -30,17 +26,15 @@ impl Controller {
                 } else {
                     let meter = &mut self.load_meter;
                     self.engine
-                        .runtime
-                        .as_mut()
-                        .map(|runtime| {
+                        .with_runtime(|runtime| {
                             let mut report = runtime.audio_status().unwrap_or(Value::Null);
                             // The panel's one-second poll also carries the CPU meters.
                             if report.is_object() {
                                 report["load"] = poll_load(meter, &runtime.status(), &report);
                             }
-                            report
+                            Ok(report)
                         })
-                        .ok_or_else(|| "No firmware selected".into())
+                        .map_err(|e| e.message)
                 };
                 let _ = reply.send(result);
                 return;
@@ -56,7 +50,7 @@ impl Controller {
             command => command,
         };
         if !matches!(&command, Command::Load { .. } | Command::Startup { .. }) {
-            self.engine.startup_snapshot = None;
+            self.engine.set_startup_snapshot(None);
         }
         let (request_session, reply) = match &command {
             Command::Diagnostics { .. } | Command::AudioStatus { .. } | Command::Rpc { .. } => {
@@ -83,8 +77,7 @@ impl Controller {
             }
             Command::Startup { .. } => self
                 .engine
-                .startup_snapshot
-                .take()
+                .take_startup_snapshot()
                 .map(Ok)
                 .unwrap_or_else(|| self.ui_snapshot("No startup firmware selected")),
             Command::Load {
@@ -112,8 +105,7 @@ impl Controller {
                     let result = self.ui_snapshot("No firmware selected");
                     if result.is_ok() {
                         self.cancel_card();
-                        self.engine.runtime = None;
-                        self.engine.loaded = None;
+                        self.engine.unload();
                         self.drop_job();
                     }
                     result
@@ -133,7 +125,7 @@ impl Controller {
         bytes: Vec<u8>,
         image: Option<PathBuf>,
     ) -> Result<Snapshot, String> {
-        self.engine.startup_snapshot = None;
+        self.engine.set_startup_snapshot(None);
         if next <= self.out.session() {
             return Err("stale emulator session".into());
         }
@@ -142,12 +134,9 @@ impl Controller {
         self.folder_state.clear_next_auto();
         self.cancel_card();
         let audio = self.audio_for_base(&cards::sha256_hex(&bytes));
-        self.engine.set_audio(audio);
+        self.engine.forget_firmware(audio);
         self.card_last = json!({"state": "idle"});
-        self.engine.runtime = None;
-        self.read_error = None;
         self.out.set_session(next);
-        self.engine.loaded = None;
         self.drop_job();
         if bytes.len() > MAX_SYX {
             return Err("firmware image exceeds 32 MiB cache limit".into());
@@ -159,21 +148,16 @@ impl Controller {
             self.card_synced(image.as_deref()),
         )?;
         self.adopt_card_folder(image.as_ref());
-        self.engine.loaded = Some(Loaded::stock(bytes, image));
-        self.install(runtime, error);
         let snapshot = self
             .engine
-            .runtime
-            .as_mut()
-            .expect("new runtime")
-            .snapshot();
-        self.engine.startup_snapshot = Some(snapshot.clone());
+            .install_stock_from_ui(bytes, image, runtime, error);
+        self.settle_install();
         self.emit(EngineEvent::SessionChanged { reason: "load" });
         Ok(snapshot)
     }
 
     fn ui_restart(&mut self, next_session: u64) -> Result<Snapshot, String> {
-        let Some(loaded) = self.engine.loaded.as_ref() else {
+        let Some(loaded) = self.engine.loaded() else {
             return Err("No firmware selected".into());
         };
         if next_session <= self.out.session() {
@@ -188,26 +172,13 @@ impl Controller {
                 .unwrap_or_else(|| loaded.current.clone()),
             loaded.card.clone(),
         );
-        let image_changed = loaded.current != bytes;
         let synced = self.card_synced(image.as_deref());
         let (runtime, error) = runtime_from(&bytes, image, &self.engine.load_options(), synced)?;
         self.out.set_session(next_session);
-        self.engine.loaded = self.engine.loaded.take().map(|mut l| {
-            if image_changed {
-                l.runtime_info = patch_runtime_info(&bytes);
-            }
-            l.current = bytes;
-            l.current_analysis = None;
-            l
-        });
-        self.install(runtime, error);
+        let snapshot = self.engine.install_restart_from_ui(bytes, runtime, error);
+        self.settle_install();
         self.emit(EngineEvent::SessionChanged { reason: "restart" });
-        Ok(self
-            .engine
-            .runtime
-            .as_mut()
-            .expect("restarted runtime")
-            .snapshot())
+        Ok(snapshot)
     }
 
     fn ui_step(&mut self, budget: u32) -> Result<Snapshot, String> {
@@ -219,8 +190,7 @@ impl Controller {
         match step {
             UiStep::Reported(snapshot) => Ok(snapshot),
             UiStep::Stepped(snapshot) => {
-                // split: phase 3
-                if let Some(error) = self.card_error() {
+                if let Some(error) = self.engine.card_error() {
                     Err(format!("card image read: {error}"))
                 } else {
                     Ok(self.engine.give(snapshot))

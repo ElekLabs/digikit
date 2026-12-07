@@ -163,8 +163,8 @@ impl Engine {
             current_analysis: Some(new),
             pair: None,
         });
-        self.install(runtime);
-        self.note_install(InstalledAs::PatchedCold, card, error);
+        self.install(runtime, error);
+        self.note_install(InstalledAs::PatchedCold, card);
         self.reset_overlay = None;
         self.reset_ram = None;
         self.emit(EngineEvent::SessionStarted {

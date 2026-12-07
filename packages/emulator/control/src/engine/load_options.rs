@@ -62,7 +62,7 @@ impl LoadOptions {
     }
 
     /// The same options with the ready state of a card (its snapshot and DSP state) in place of the launch ones.
-    pub(crate) fn with_ready_state(mut self, snapshot: PathBuf, state: PathBuf) -> Self {
+    pub(in crate::engine) fn with_ready_state(mut self, snapshot: PathBuf, state: PathBuf) -> Self {
         if let Some(audio) = self.audio.as_mut() {
             audio.snapshot = snapshot;
             audio.state = state;
@@ -81,7 +81,7 @@ impl LoadOptions {
     }
 
     /// Host playback of a runtime built without DSP audio: the audio options' flag when there are some, else the host's.
-    pub(crate) fn patched_playback(&self) -> bool {
+    pub(in crate::engine) fn patched_playback(&self) -> bool {
         self.audio
             .as_ref()
             .map_or(self.playback, |audio| audio.playback)
@@ -111,7 +111,7 @@ impl Engine {
     }
 
     /// Put the audio inputs in force (`None`: ColdFire only).
-    pub(crate) fn set_audio(&mut self, audio: Option<AudioOptions>) {
+    pub(in crate::engine) fn set_audio(&mut self, audio: Option<AudioOptions>) {
         self.audio = audio;
     }
 

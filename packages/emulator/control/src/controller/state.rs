@@ -19,7 +19,7 @@ impl Controller {
     /// and one that restores it count `elapsed` the same way.
     pub(super) fn rpc_state_save(&mut self, p: &Params) -> RpcResult {
         let path = PathBuf::from(p.str("path")?);
-        if self.engine.job.is_some() {
+        if self.engine.job_running() {
             return Err(self.busy("saving"));
         }
         let data = self.engine.save_state()?;
@@ -35,7 +35,7 @@ impl Controller {
     /// 0.3 s instead of a cold boot.
     pub(super) fn rpc_state_load(&mut self, p: &Params) -> RpcResult {
         let path = PathBuf::from(p.str("path")?);
-        if self.engine.job.is_some() {
+        if self.engine.job_running() {
             return Err(self.busy("loading"));
         }
         self.engine.require_unrun_runtime()?;

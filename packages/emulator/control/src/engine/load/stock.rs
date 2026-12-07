@@ -42,8 +42,8 @@ impl Engine {
         loaded.base_analysis = Some(new.clone());
         loaded.current_analysis = Some(new);
         self.loaded = Some(loaded);
-        self.install(runtime);
-        self.note_install(InstalledAs::Stock, card, error);
+        self.install(runtime, error);
+        self.note_install(InstalledAs::Stock, card);
         self.emit(EngineEvent::SessionStarted {
             reason: "firmware.load",
         });
@@ -92,8 +92,8 @@ impl Engine {
             current_analysis: Some(new.clone()),
             pair: None,
         });
-        self.install(runtime);
-        self.note_install(InstalledAs::StockOver, card, error);
+        self.install(runtime, error);
+        self.note_install(InstalledAs::StockOver, card);
         self.emit(EngineEvent::SessionChanged {
             reason: "firmware.load",
         });

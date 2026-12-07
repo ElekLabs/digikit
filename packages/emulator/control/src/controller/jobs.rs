@@ -5,11 +5,6 @@ use super::*;
 impl Controller {
     /// Whether the active job is finished before another chunk.
     pub(super) fn job_progress(&mut self) -> Option<RpcResult> {
-        let job = self.engine.job.as_ref()?;
-        if matches!(job.kind, JobKind::Checkpoint(_)) {
-            // split: phase 3
-            return self.checkpoint_progress();
-        }
         match self.engine.job_progress()? {
             JobProgress::Done(result) => Some(result.map_err(Into::into)),
             JobProgress::Booted { cache } => {
@@ -21,6 +16,8 @@ impl Controller {
                 };
                 Some(saved.map(|cache| json!({"booted": true, "cache_saved": cache})))
             }
+            #[cfg(feature = "sharc")]
+            JobProgress::Checkpoint(state) => Some(self.checkpoint_publish(*state)),
         }
     }
 
@@ -55,18 +52,16 @@ impl Controller {
         }
     }
 
+    /// Start a job on the engine for the request that waits on `reply`.
     pub(super) fn start_job(
         &mut self,
-        kind: JobKind,
         reply: &RpcReply,
-        wall_limit: Option<f64>,
-        partial: Value,
-        label: &'static str,
+        start: impl FnOnce(&mut Engine) -> engine::EngineResult<Ticket>,
     ) -> Result<(), RpcError> {
-        if self.engine.job.is_some() {
+        if self.engine.job_running() {
             return Err(self.busy(""));
         }
-        let ticket = self.engine.start_job(kind, wall_limit, partial, label);
+        let ticket = start(&mut self.engine)?;
         self.replies.insert(ticket, reply.clone());
         Ok(())
     }
@@ -79,36 +74,31 @@ impl Controller {
         Ok(json!({"previous": previous.name()}))
     }
 
-    // split: phase 3
     pub(super) fn rpc_step(
         &mut self,
         p: &Params,
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
         let n = p.u64("instructions")?;
-        let icount = self.with_runtime(|r| Ok(r.icount()))?;
+        if !self.engine.has_runtime() {
+            return no_firmware();
+        }
         if n == 0 {
             return Ok(Some(json!({"stepped": 0})));
         }
         let wall = p.opt_f64("timeout_wall_s")?;
-        self.start_job(
-            JobKind::Steps { end: icount + n },
-            reply,
-            wall,
-            json!({"requested": n}),
-            "step",
-        )?;
+        self.start_job(reply, |engine| engine.start_steps(n, wall))?;
         Ok(None)
     }
 
-    // split: phase 3
     pub(super) fn rpc_run_until(
         &mut self,
         p: &Params,
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
-        let (icount, elapsed) =
-            self.with_runtime(|r| Ok((r.icount(), r.elapsed_instructions())))?;
+        if !self.engine.has_runtime() {
+            return no_firmware();
+        }
         let until = if let Some(n) = p.opt_u64("elapsed")? {
             Until::Elapsed(n)
         } else if let Some(n) = p.opt_u64("icount")? {
@@ -122,23 +112,14 @@ impl Controller {
                 "run_until needs one of elapsed, icount, frames, audio_s",
             ));
         };
-        let _ = (icount, elapsed);
-        if matches!(until, Until::Frames(_))
-            && !self.engine.runtime.as_ref().is_some_and(Runtime::has_audio)
-        {
-            return Err(RpcError::new(
-                code::AUDIO_UNAVAILABLE,
-                "frames and audio_s need a DSP audio session",
-            ));
-        }
+        self.engine.until_supported(&until)?;
         let wall = p.opt_f64("timeout_wall_s")?;
-        self.start_job(JobKind::Until(until), reply, wall, json!({}), "run_until")?;
+        self.start_job(reply, |engine| engine.start_until(until, wall))?;
         Ok(None)
     }
 
     /// Cancel the long job that runs (`job.cancel`): a cold boot (its worker stops at the next chunk and the load answers
     /// CANCELLED), a card load, or a stepping job. Returns the kind cancelled, or None.
-    // split: phase 3
     pub(super) fn cancel_job(&mut self) -> Option<&'static str> {
         // The job stays until `poll_patch` takes the worker's result.
         if self.engine.cancel_patch() {
@@ -148,12 +129,9 @@ impl Controller {
             self.cancel_card();
             return Some("card");
         }
-        if let Some(j) = &self.engine.job {
-            let label = j.label;
-            self.finish_job(Err(RpcError::new(code::CANCELLED, "cancelled")));
-            return Some(label);
-        }
-        None
+        let label = self.engine.job_label()?;
+        self.finish_job(Err(RpcError::new(code::CANCELLED, "cancelled")));
+        Some(label)
     }
 }
 

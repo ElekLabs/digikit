@@ -1,4 +1,4 @@
-//! The run mode of the controller: how it advances the guest when no job asks for a chunk.
+//! The run mode: how it advances the guest when no job asks for a chunk.
 
 /// Who advances the guest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -7,7 +7,7 @@ pub enum Mode {
     Ui,
     /// Nobody; `emu_step` returns the status without stepping.
     Paused,
-    /// The controller, chunk after chunk, whenever it is idle, waiting while
+    /// The host, chunk after chunk, whenever it is idle, waiting while
     /// the output audio queue is at its target (the desktop default).
     Free,
 }

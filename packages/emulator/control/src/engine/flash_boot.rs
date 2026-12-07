@@ -26,7 +26,7 @@ impl FlashBoot {
         Ok((image, boot))
     }
 
-    pub(crate) fn receipt(&self) -> Value {
+    pub(in crate::engine) fn receipt(&self) -> Value {
         json!({
             "from_epoch": self.from_epoch,
             "container_sha256": self.container_sha256,

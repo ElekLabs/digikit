@@ -64,7 +64,7 @@ impl Engine {
     /// Whether a free-running runtime without DSP audio is ahead of the wall clock (`Config::pace_free`). The paced stretch starts at the
     /// first check and again after any pause, job or clock rebase; a stretch that fell more than `PACE_SLACK_S` behind (a slow host, a
     /// long command) starts again instead of catching up in a burst.
-    pub(crate) fn must_wait_for_clock(&mut self) -> bool {
+    pub(in crate::engine) fn must_wait_for_clock(&mut self) -> bool {
         let paced = self.pacing.is_free()
             && self.mode == Mode::Free
             && self.job.is_none()

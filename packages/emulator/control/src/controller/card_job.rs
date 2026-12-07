@@ -18,7 +18,8 @@ pub(super) struct CardJob {
     pub(super) status: Arc<Mutex<Value>>,
     pub(super) done: mpsc::Receiver<Result<CardReady, String>>,
     pub(super) cancel: Arc<AtomicBool>,
-    pub(super) reply: Option<RpcReply>,
+    /// The request that waits for the card (`wait`), matched through `Controller::replies`.
+    pub(super) ticket: Option<Ticket>,
     pub(super) started: Instant,
     pub(super) syx: Vec<u8>,
     /// What the UI calls the card (the chosen folder's name).
@@ -67,7 +68,6 @@ pub(super) fn run_card_job(
         return Err("cancelled".into());
     }
     let ready_cached = paths.ready_cached();
-    #[allow(unused_mut)] // assigned only with the sharc feature
     let mut boot_seconds = 0.0;
     let mut ready = None;
     // Zero DSP has no DSP image and no card ready pair: the runtime restores
@@ -79,55 +79,27 @@ pub(super) fn run_card_job(
                 json!({"state": "working", "phase": "restoring", "message": "Restoring the cached ready state", "fraction": 0.95}),
             );
         } else {
-            #[cfg(feature = "sharc")]
-            {
-                let image = std::fs::canonicalize(&audio.image)
-                    .map_err(|e| format!("DSP image {}: {e}", audio.image.display()))?;
-                let cold_idle = image
-                    .parent()
-                    .map(|parent| parent.join("cold-idle.dsp"))
-                    .filter(|path| path.is_file())
-                    .ok_or("cold-idle.dsp not found next to the DSP image (run `mise run emu:ready -- dt2` once)")?;
-                let card = elektron_native_boot::card_file::card_from_image(&paths.image)?;
-                let boot_started = Instant::now();
-                digi_coupled::cold::boot_to_ready(
-                    &syx,
-                    card,
-                    &digi_coupled::cold::ColdInputs {
-                        initial_buttons: Vec::new(),
-                        deliver_exceptions: false,
-                        image,
-                        cold_idle,
-                        cold_state: None,
-                        dsp_patch: None,
-                        relax_fs_check: false,
-                        reset_out: None,
-                        keep_ram: None,
-                    },
-                    &paths.ready,
-                    cancel,
-                    |progress| {
-                        set_status(
-                            status,
-                            json!({
-                                "state": "working", "phase": "booting",
-                                "message": format!(
-                                    "Booting the Digitakt II with the card ({:.0}%)",
-                                    100.0 * (0.1 + 0.85 * progress.fraction)
-                                ),
-                                "fraction": 0.1 + 0.85 * progress.fraction,
-                                "icount": progress.icount, "wall_seconds": progress.wall_seconds,
-                            }),
-                        );
-                    },
-                )?;
-                boot_seconds = boot_started.elapsed().as_secs_f64();
-            }
-            #[cfg(not(feature = "sharc"))]
-            {
-                let _ = audio;
-                return Err("this build has no coupled audio to boot the card with".into());
-            }
+            boot_seconds = engine::boot_card_ready(
+                &syx,
+                &paths.image,
+                &paths.ready,
+                audio,
+                cancel,
+                |progress| {
+                    set_status(
+                        status,
+                        json!({
+                            "state": "working", "phase": "booting",
+                            "message": format!(
+                                "Booting the Digitakt II with the card ({:.0}%)",
+                                100.0 * (0.1 + 0.85 * progress.fraction)
+                            ),
+                            "fraction": 0.1 + 0.85 * progress.fraction,
+                            "icount": progress.icount, "wall_seconds": progress.wall_seconds,
+                        }),
+                    );
+                },
+            )?;
         }
         ready = Some((paths.snapshot(), paths.dsp_state()));
     }

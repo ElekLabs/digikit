@@ -16,13 +16,15 @@ impl Engine {
         self.arming.arm(runtime);
     }
 
-    /// Arm `runtime`, replace the running one with it and start the session's bookkeeping over.
-    pub(crate) fn install(&mut self, mut runtime: Runtime) {
+    /// Arm `runtime`, replace the running one with it (on the card read through `read_error`) and start the session's bookkeeping over.
+    pub(crate) fn install(&mut self, mut runtime: Runtime, read_error: Option<CardReadError>) {
         self.arm(&mut runtime);
         if let Some(source) = &self.pcm_source {
             runtime.observe_pcm_windows(source);
         }
         self.runtime = Some(runtime);
+        self.read_error = read_error;
+        self.overlay_set_aside = false;
         self.flash_boot = None;
         if std::mem::take(&mut self.want_auto_no) {
             self.auto_no = true;

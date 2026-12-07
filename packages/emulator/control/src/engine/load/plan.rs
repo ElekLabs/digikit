@@ -19,7 +19,7 @@ pub(crate) enum LoadPlan {
 
 impl Engine {
     /// Whether a runtime and the firmware it runs are both loaded.
-    pub(crate) fn has_firmware(&self) -> bool {
+    pub(in crate::engine) fn has_firmware(&self) -> bool {
         self.runtime.is_some() && self.loaded.is_some()
     }
 
@@ -88,6 +88,7 @@ impl Engine {
     pub(crate) fn forget_firmware(&mut self, audio: Option<AudioOptions>) {
         self.set_audio(audio);
         self.runtime = None;
+        self.read_error = None;
         self.loaded = None;
     }
 }

@@ -13,7 +13,7 @@ pub(crate) struct Scheduled {
 impl Engine {
     /// The desktop `--scenario` mode: fire due events, finish the run with a `scenario.done` event, and clip the chunk so exact
     /// events land exactly.
-    pub(crate) fn scenario_tick(&mut self, mut budget: u32) -> Result<u32, String> {
+    pub(in crate::engine) fn scenario_tick(&mut self, mut budget: u32) -> Result<u32, String> {
         use scenario::When;
         let (Some(runtime), Some(run)) = (self.runtime.as_mut(), self.scenario_run.as_mut()) else {
             return Ok(budget);

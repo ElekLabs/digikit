@@ -8,7 +8,7 @@ fn includes_runtime(modules: &[String]) -> bool {
         .any(|module| patchkit::live::owner_id(module) == "core/runtime")
 }
 
-pub(crate) fn patch_runtime_info(image: &[u8]) -> Option<Value> {
+pub(in crate::engine) fn patch_runtime_info(image: &[u8]) -> Option<Value> {
     patchkit::verify::patch_record(image)
         .ok()
         .flatten()
@@ -21,7 +21,7 @@ pub(crate) fn patch_runtime_info(image: &[u8]) -> Option<Value> {
         })
 }
 
-pub(crate) fn installed_runtime_info(image: &[u8], report: &Value) -> Option<Value> {
+pub(in crate::engine) fn installed_runtime_info(image: &[u8], report: &Value) -> Option<Value> {
     report
         .get("runtime")
         .filter(|r| r["patched"] == true && r["set"].is_string())

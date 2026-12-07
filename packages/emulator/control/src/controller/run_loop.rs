@@ -6,7 +6,7 @@ impl Controller {
     /// Tell `Handle::working` whether a job is running.
     fn publish_working(&self) {
         let working =
-            self.engine.job.is_some() || self.card_job.is_some() || self.engine.patch_booting();
+            self.engine.job_running() || self.card_job.is_some() || self.engine.patch_booting();
         self.working.store(working, Ordering::Relaxed);
     }
 
@@ -16,27 +16,15 @@ impl Controller {
             self.poll_card();
             self.poll_patch();
             self.mirror_tick();
-            if self.engine.reset_pending
-                && self.engine.job.is_none()
-                && !self.engine.patch_booting()
-            {
-                self.engine.reset_pending = false;
+            if self.engine.take_reset_due() {
                 self.soft_reset();
             }
             // While a card or a patched MAIN boots on its worker thread the
             // running guest waits.
             let carding = self.card_job.is_some() || self.engine.patch_booting();
-            let busy = self.engine.runtime.is_some()
-                && (self.engine.job.is_some() || (self.engine.mode == Mode::Free && !carding));
+            let busy = self.engine.wants_chunk(carding);
             let command = if busy {
-                if self.engine.job.is_none()
-                    && (self
-                        .engine
-                        .runtime
-                        .as_ref()
-                        .is_some_and(Runtime::audio_ahead)
-                        || self.engine.must_wait_for_clock())
-                {
+                if self.engine.free_run_ahead() {
                     // Free running with the audio queue at its target, or (no audio) ahead of the wall clock: wait for
                     // a command instead of stepping.
                     match self.rx.recv_timeout(std::time::Duration::from_millis(1)) {
@@ -136,7 +124,7 @@ impl Controller {
         result["epoch"] = at.epoch.into();
         result["icount"] = at.icount.into();
         result["elapsed"] = at.elapsed.into();
-        result["mode"] = self.engine.mode.name().into();
+        result["mode"] = self.engine.mode().name().into();
         result
     }
 
@@ -163,8 +151,7 @@ impl Controller {
             }
             engine::Stepped::Stepped => {}
         }
-        // split: phase 3
-        if let Some(error) = self.card_error() {
+        if let Some(error) = self.engine.card_error() {
             self.finish_job(Err(RpcError::io(format!("card image read: {error}"))));
             self.engine.pause_run();
             return;

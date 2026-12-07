@@ -3,22 +3,8 @@
 use super::*;
 
 impl Controller {
-    // split: phase 3
-    pub(super) fn card_error(&self) -> Option<String> {
-        self.read_error
-            .as_ref()
-            .and_then(|error| error.lock().ok().and_then(|mut slot| slot.take()))
-    }
-
-    pub(super) fn install(&mut self, runtime: Runtime, error: Option<ReadError>) {
-        self.engine.install(runtime);
-        self.settle_install(error);
-    }
-
     /// A runtime was installed: the session's own state starts over.
-    fn settle_install(&mut self, error: Option<ReadError>) {
-        self.overlay_set_aside = false;
-        self.read_error = error;
+    pub(super) fn settle_install(&mut self) {
         self.load_meter.reset();
         self.mirror_select();
         self.mirror_reset();
@@ -41,6 +27,6 @@ impl Controller {
         if adopt {
             self.adopt_card_folder(installed.card.as_ref());
         }
-        self.settle_install(installed.card_error);
+        self.settle_install();
     }
 }

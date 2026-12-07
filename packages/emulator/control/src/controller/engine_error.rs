@@ -9,6 +9,7 @@ impl From<EngineError> for RpcError {
             ErrorKind::NoFirmware => code::NO_FIRMWARE,
             ErrorKind::BadParams => code::BAD_PARAMS,
             ErrorKind::Busy => code::BUSY,
+            ErrorKind::StaleSession => code::STALE_SESSION,
             ErrorKind::FirmwareRejected => code::FIRMWARE_REJECTED,
             ErrorKind::AudioUnavailable => code::AUDIO_UNAVAILABLE,
             ErrorKind::GuestFault => code::GUEST_FAULT,
@@ -29,6 +30,7 @@ impl From<RpcError> for EngineError {
             code::NO_FIRMWARE => ErrorKind::NoFirmware,
             code::BAD_PARAMS => ErrorKind::BadParams,
             code::BUSY => ErrorKind::Busy,
+            code::STALE_SESSION => ErrorKind::StaleSession,
             code::FIRMWARE_REJECTED => ErrorKind::FirmwareRejected,
             code::AUDIO_UNAVAILABLE => ErrorKind::AudioUnavailable,
             code::GUEST_FAULT => ErrorKind::GuestFault,
@@ -41,4 +43,9 @@ impl From<RpcError> for EngineError {
         engine.data = error.data;
         engine
     }
+}
+
+/// The refusal for a request that needs a runtime when none is loaded.
+pub(super) fn no_firmware<T>() -> Result<T, RpcError> {
+    Err(RpcError::no_firmware())
 }

@@ -1,4 +1,4 @@
-//! The firmware the controller has loaded: its bytes, card, base image and the inputs of its ready pair.
+//! The firmware that is loaded: its bytes, card, base image and the inputs of its ready pair.
 
 use super::*;
 

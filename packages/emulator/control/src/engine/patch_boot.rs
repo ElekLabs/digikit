@@ -132,7 +132,7 @@ impl Engine {
         }
     }
 
-    /// Stop the coupled boot and forget it (the controller is going away); its ticket.
+    /// Stop the coupled boot and forget it (the host is going away); its ticket.
     pub(crate) fn drop_patch(&mut self) -> Option<Ticket> {
         self.patch.take().map(|boot| {
             boot.cancel.store(true, Ordering::Relaxed);
@@ -188,8 +188,8 @@ impl Engine {
             current_analysis: Some(new.clone()),
             pair,
         });
-        self.install(runtime);
-        self.note_install(InstalledAs::PatchedPair, card, error);
+        self.install(runtime, error);
+        self.note_install(InstalledAs::PatchedPair, card);
         self.emit(EngineEvent::SessionStarted {
             reason: "firmware.load",
         });

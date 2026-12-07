@@ -25,11 +25,11 @@ impl Quiet {
 
 #[cfg_attr(not(feature = "sharc"), allow(dead_code))]
 pub(crate) struct CheckpointJob {
-    pub(crate) quiet: Quiet,
-    pub(crate) end_icount: u64,
-    pub(crate) started_icount: u64,
+    pub(super) quiet: Quiet,
+    pub(super) end_icount: u64,
+    pub(super) started_icount: u64,
     /// Why the last chunk was not a quiet point, for the timeout error.
-    pub(crate) waiting_on: &'static str,
+    pub(super) waiting_on: &'static str,
 }
 
 impl CheckpointJob {

@@ -1,13 +1,18 @@
-//! The guest side of the controller: the coupled runtime, the firmware session around it, the jobs and scheduled inputs that
-//! advance it, and everything a request reads from or writes to it.
+//! The guest: the coupled runtime, the firmware session around it, the jobs and scheduled inputs that advance it, and everything a
+//! request reads from or writes to it.
 //!
 //! The engine knows nothing of the control protocol, the event transport or the host's files. It takes typed arguments, returns
-//! typed results ([`EngineError`], not RPC errors), reports events through an [`EngineEvents`] sink and tells the plumbing
-//! (`controller/`) when a job has finished through a [`Ticket`] the plumbing matched to its reply. The plumbing owns RPC parsing and
-//! replies, health observers, profiling switches, device folders, the snapshot store and card files. A later phase lifts this
-//! module into its own crate; nothing in it may use `controller`, `proto`, `dispatch`, `server` or the RPC parameter types.
+//! typed results ([`EngineError`], not RPC errors), reports events through an [`EngineEvents`] sink and tells the plumbing when a
+//! job has finished through a [`Ticket`] the plumbing matched to its reply. The plumbing owns request parsing and replies, health
+//! observers, profiling switches, device folders, the snapshot store, card files and the checkpoint files. It builds a card and hands
+//! the engine its image path (`CardMount`); it reads the card back through `card_view` and `card_write_count`. This module is
+//! ready to be lifted into its own crate: it uses nothing of the plumbing, its protocol or its transport.
 
-use std::{path::PathBuf, sync::Arc, time::Instant};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Instant,
+};
 
 use digi_coupled::{
     AudioOptions, CoupledRuntime as Runtime, STEP_CHUNK,
@@ -17,12 +22,20 @@ use digi_coupled::{
 use elektron_native_boot::Snapshot;
 use serde_json::{Value, json};
 
-use crate::firmware::{self, Analysis};
+use crate::{
+    firmware::{self, Analysis},
+    runtime_patch,
+};
 
+mod access;
 mod advance;
 mod arming;
 mod boot_cache;
+mod card;
+mod card_boot;
 mod card_overlay;
+#[cfg(feature = "sharc")]
+mod checkpoint;
 mod checkpoint_job;
 mod dsp;
 mod env;
@@ -55,14 +68,22 @@ mod scenario_run;
 mod schedule;
 mod status;
 mod swap;
+#[cfg(test)]
+mod testing;
 
 pub(crate) use advance::{Chunk, Stepped, UiStep};
 pub(crate) use arming::RuntimeArming;
 pub(crate) use boot_cache::BootCache;
+pub(crate) use card::CardMount;
+pub(crate) use card_boot::boot_card_ready;
 pub(crate) use card_overlay::{
     CardOpener, CardReadError, apply_overlay_sectors, saved_overlay_applied,
 };
-pub(crate) use checkpoint_job::{CheckpointJob, Quiet};
+#[cfg(feature = "sharc")]
+pub(crate) use checkpoint::{CheckpointState, DEFAULT_WITHIN_S};
+pub(crate) use checkpoint_job::CheckpointJob;
+#[cfg(feature = "sharc")]
+use checkpoint_job::Quiet;
 pub(crate) use env::EnvPaths;
 pub(crate) use error::{EngineError, EngineResult, ErrorKind};
 pub(crate) use event::{CpuReset, EngineEvent, EngineEvents, Stamp};
@@ -83,14 +104,15 @@ pub(crate) use patch_boot::{PHASE_COLDFIRE, PHASE_DSP, PatchBooted, PatchInstall
 pub(crate) use reload_state::ReloadState;
 pub(crate) use reset::ResetStep;
 pub(crate) use runtime_figures::{dsp_halted, frames, sink_underruns};
-pub(crate) use runtime_report::{installed_runtime_info, load_runtime_report, patch_runtime_info};
+pub(crate) use runtime_report::load_runtime_report;
+use runtime_report::{installed_runtime_info, patch_runtime_info};
 pub(crate) use scenario_run::ScenarioRun;
 pub(crate) use schedule::Scheduled;
 pub(crate) use status::RuntimeStatus;
 
 /// The guest: one runtime at a time, and what belongs to the session that installed it.
 ///
-/// Fields the load paths still set directly are `pub(crate)`; each such spot in `controller/` is marked `// split: phase N`.
+/// Its state is private: the plumbing reads and changes it through the methods in this module's files.
 pub(crate) struct Engine {
     /// Where events go.
     sink: Arc<dyn EngineEvents>,
@@ -99,49 +121,54 @@ pub(crate) struct Engine {
     open_card: CardOpener,
     /// The plumbing's switches for each runtime installed.
     arming: Arc<dyn RuntimeArming>,
-    pub(crate) runtime: Option<Runtime>,
+    runtime: Option<Runtime>,
+    /// The first read error of the running card's backing.
+    read_error: Option<CardReadError>,
+    /// `card.reset_overlay` set the saved overlay aside: this session's card writes are not saved or exported at quit. A new runtime
+    /// clears it.
+    overlay_set_aside: bool,
     pcm_source: Option<Arc<PcmSource>>,
     /// The audio inputs in force (see `Engine::audio`).
     audio: Option<AudioOptions>,
     /// Raised whenever the runtime is replaced, whoever asked.
-    pub(crate) epoch: u64,
-    pub(crate) loaded: Option<Loaded>,
-    pub(crate) startup_snapshot: Option<Snapshot>,
-    pub(crate) scenario_run: Option<ScenarioRun>,
-    pub(crate) mode: Mode,
-    pub(crate) job: Option<Job>,
+    epoch: u64,
+    loaded: Option<Loaded>,
+    startup_snapshot: Option<Snapshot>,
+    scenario_run: Option<ScenarioRun>,
+    mode: Mode,
+    job: Option<Job>,
     next_ticket: u64,
-    pub(crate) schedule: Vec<Scheduled>,
+    schedule: Vec<Scheduled>,
     /// What a control chunk produced that the webview has not seen yet.
-    pub(crate) held: Held,
+    held: Held,
     /// The pacing of a free-running runtime and `Config::playback`.
-    pub(crate) pacing: Pacing,
+    pacing: Pacing,
     /// Press NO once the runtime is ready (closes DT2's FILE SYSTEM OK modal).
-    pub(crate) auto_no: bool,
+    auto_no: bool,
     /// `firmware.load {auto_no}`: press NO once the runtime it installs is ready.
-    pub(crate) want_auto_no: bool,
+    want_auto_no: bool,
     /// The last guest flash that installed the current image. Explicit loads drop the receipt.
-    pub(crate) flash_boot: Option<FlashBoot>,
+    flash_boot: Option<FlashBoot>,
     /// The ready state `dev.reload` restores before it writes module code.
-    pub(crate) reload: Option<ReloadState>,
+    reload: Option<ReloadState>,
     /// The `runtime.maps` answer for the image with this SHA-256 (the apply that makes it takes about a second).
-    pub(crate) maps_cache: Option<(String, Value)>,
+    maps_cache: Option<(String, Value)>,
     /// The guest wrote SOFTRST to RCM.RCR (`Status::soft_reset`): the boot is restarted when the running job has finished.
-    pub(crate) reset_pending: bool,
+    reset_pending: bool,
     /// Soft resets in a row before the boot got ready (a bound for boot loops).
-    pub(crate) boot_resets: u32,
+    boot_resets: u32,
     /// The DSP choice in force: false boots ColdFire only, with the responder for a peer CPU.
-    pub(crate) dsp: bool,
+    dsp: bool,
     /// CPU exceptions run the guest's handler, for every runtime installed from now on.
-    pub(crate) deliver_exceptions: bool,
+    deliver_exceptions: bool,
     /// The PC probe, armed in every runtime installed from now on, so it is active from reset.
-    pub(crate) pc_probe: Option<elektron_native_boot::PcProbeSpec>,
+    pc_probe: Option<elektron_native_boot::PcProbeSpec>,
     /// The RAM range the model keeps across a soft reset, as the guest left it, for the cold boot that follows.
-    pub(crate) reset_ram: Option<Vec<u8>>,
-    /// The card writes of the run that asked for the reset, for the cold boot that follows (the card keeps its contents).
+    reset_ram: Option<Vec<u8>>,
     /// The patched boot running on its worker thread.
     patch: Option<PatchBoot>,
-    pub(crate) reset_overlay: Option<Vec<emmc_card::CardOverlaySector>>,
+    /// The card writes of the run that asked for the reset, for the cold boot that follows (the card keeps its contents).
+    reset_overlay: Option<Vec<emmc_card::CardOverlaySector>>,
     /// What the last load installed, until the plumbing has settled it.
     installed: Option<Installed>,
     /// Counts chunks, so the costlier health readings are taken every 16th.
@@ -169,6 +196,8 @@ impl Engine {
             open_card,
             arming,
             runtime: None,
+            read_error: None,
+            overlay_set_aside: false,
             pcm_source,
             audio,
             epoch: 0,

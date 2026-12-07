@@ -10,7 +10,7 @@ impl Controller {
         p: &Params,
         reply: &RpcReply,
     ) -> Result<Option<Value>, RpcError> {
-        let Some(loaded) = self.engine.loaded.as_ref() else {
+        let Some(loaded) = self.engine.loaded() else {
             return no_firmware();
         };
         // The card stays when the user chose it; a card built from the device's folder is built again from the folder as it is now

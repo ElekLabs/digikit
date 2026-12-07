@@ -44,14 +44,10 @@ impl Controller {
         let started = Instant::now();
         let rejected =
             |m: String| RpcError::new(code::FIRMWARE_REJECTED, format!("dev.reload: {m}"));
-        if self.engine.job.is_some() || self.engine.patch_booting() {
+        if self.engine.job_running() || self.engine.patch_booting() {
             return Err(self.busy("dev.reload"));
         }
-        let loaded = self
-            .engine
-            .loaded
-            .as_ref()
-            .ok_or_else(RpcError::no_firmware)?;
+        let loaded = self.engine.loaded().ok_or_else(RpcError::no_firmware)?;
         let current = loaded.current.clone();
         let record = patchkit::verify::patch_record(&current)
             .map_err(|e| rejected(e.to_string()))?

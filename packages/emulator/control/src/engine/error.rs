@@ -8,6 +8,8 @@ pub(crate) enum ErrorKind {
     NoFirmware,
     BadParams,
     Busy,
+    /// The request names a session, card or epoch that is no longer the current one.
+    StaleSession,
     FirmwareRejected,
     AudioUnavailable,
     GuestFault,
@@ -46,7 +48,7 @@ impl EngineError {
     pub(crate) fn io(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::Io, message)
     }
-    pub(crate) fn guest_fault(message: impl Into<String>) -> Self {
+    pub(in crate::engine) fn guest_fault(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::GuestFault, message)
     }
 }
