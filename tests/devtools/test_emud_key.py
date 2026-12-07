@@ -35,6 +35,15 @@ def make(tmp_path: Path, **over: object) -> emud_key.EmudInputs:
     return base
 
 
+def gkey(*args: object, **kwargs: object) -> str:
+    # the temporary roots hold no control crate: the constants are given
+    return emud_key.guest_key_of(
+        *args,  # type: ignore[arg-type]
+        versions={"SCHEMA_VERSION": 1, "SNAPSHOT_FORMAT": 2},
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
 def test_key_changes_with_each_input(tmp_path: Path) -> None:
     base = emud_key.key_of(make(tmp_path))
     (tmp_path / "src" / "a.rs").write_text("a2")
@@ -52,7 +61,7 @@ def test_key_changes_with_each_input(tmp_path: Path) -> None:
     assert emud_key.key_of(make(tmp_path, profdata=None)) != base
 
 
-def test_test_key_ignores_files_of_a_device_without_a_cell(tmp_path: Path) -> None:
+def test_guest_key_ignores_files_of_a_device_without_a_cell(tmp_path: Path) -> None:
     devices = tmp_path / "devices"
     devices.mkdir()
     (devices / "cell.toml").write_text(
@@ -62,7 +71,7 @@ def test_test_key_ignores_files_of_a_device_without_a_cell(tmp_path: Path) -> No
     names = ["devices/cell.toml", "devices/nocell.toml"]
 
     def key() -> str:
-        return emud_key.test_key_of(make(tmp_path), names, "", tmp_path)
+        return gkey(make(tmp_path), names, "", tmp_path)
 
     base = key()
     (devices / "nocell.toml").write_text('[device]\nshort = "n1"\n# edit\n')
@@ -80,14 +89,14 @@ def test_a_cell_without_ready_dir_is_a_cell(tmp_path: Path) -> None:
         '[device]\nshort = "c3"\n[acceptance]\nfirmware = "1.0"\nsample_card = false\n'
     )
     names = ["devices/cold.toml"]
-    base = emud_key.test_key_of(make(tmp_path), names, "", tmp_path)
+    base = gkey(make(tmp_path), names, "", tmp_path)
     (devices / "cold.toml").write_text(
         '[device]\nshort = "c3"\n[acceptance]\nfirmware = "2.0"\nsample_card = false\n'
     )
-    assert emud_key.test_key_of(make(tmp_path), names, "", tmp_path) != base
+    assert gkey(make(tmp_path), names, "", tmp_path) != base
 
 
-def test_test_key_of_a_device_ignores_files_of_every_other_device(
+def test_guest_key_of_a_device_ignores_files_of_every_other_device(
     tmp_path: Path,
 ) -> None:
     devices = tmp_path / "devices"
@@ -99,7 +108,7 @@ def test_test_key_of_a_device_ignores_files_of_every_other_device(
     names = ["devices/one.toml", "devices/two.toml"]
 
     def key(keep: str) -> str:
-        return emud_key.test_key_of(make(tmp_path), names, "", tmp_path, keep=keep)
+        return gkey(make(tmp_path), names, "", tmp_path, keep=keep)
 
     base = {short: key(short) for short in ("c1", "c2")}
     (devices / "two.toml").write_text(
@@ -192,14 +201,14 @@ def test_audit_checks_every_file_below_a_directory_dependency(tmp_path: Path) ->
     ]
 
 
-def test_test_key_ignores_test_sources_only(tmp_path: Path) -> None:
+def test_guest_key_ignores_test_sources_only(tmp_path: Path) -> None:
     names = ["a/src/lib.rs", "a/src/tests.rs", "a/src/tests/x.rs", "a/src/b_tests.rs"]
     for n in names:
         (tmp_path / n).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / n).write_text("1")
 
     def key() -> str:
-        return emud_key.test_key_of(make(tmp_path), names, "", tmp_path)
+        return gkey(make(tmp_path), names, "", tmp_path)
 
     base = key()
     for n in names[1:]:
@@ -254,79 +263,13 @@ def test_audit_accepts_the_files_the_key_leaves_out(
     assert emud_key.audit(inputs, dep, target) == [str(real)]
 
 
-_PLUMBING_FILE = "packages/emulator/control/src/dispatch.rs"
+_CONTROL_FILE = "packages/emulator/control/src/dispatch.rs"
 _GUEST_FILE = "packages/emulator/periph/src/lib.rs"
 
 
-def _repo(tmp_path: Path, names: list[str]) -> None:
-    for name in names:
-        path = tmp_path / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if not path.exists():
-            path.write_text(name)
-
-
-def _keys(tmp_path: Path, names: list[str], schema: int = 1) -> tuple[str, str]:
-    _repo(tmp_path, names)
-    args = (make(tmp_path), names, "", tmp_path)
-    return emud_key.test_key_of(*args), emud_key.guest_key_of(*args, schema=schema)
-
-
-def test_a_plumbing_edit_moves_the_full_key_and_not_the_guest_key(
-    tmp_path: Path,
-) -> None:
-    names = [_PLUMBING_FILE, _GUEST_FILE]
-    full, guest = _keys(tmp_path, names)
-    (tmp_path / _PLUMBING_FILE).write_text("edited")
-    full2, guest2 = _keys(tmp_path, names)
-    assert full2 != full
-    assert guest2 == guest
-
-
-def test_a_guest_edit_moves_both_keys(tmp_path: Path) -> None:
-    names = [_PLUMBING_FILE, _GUEST_FILE]
-    full, guest = _keys(tmp_path, names)
-    (tmp_path / _GUEST_FILE).write_text("edited")
-    full2, guest2 = _keys(tmp_path, names)
-    assert full2 != full
-    assert guest2 != guest
-
-
-def test_an_unknown_file_counts_as_guest(tmp_path: Path) -> None:
-    names = [_PLUMBING_FILE, "packages/emulator/control/src/new_file.rs"]
-    assert not emud_key.is_plumbing(names[1])
-    full, guest = _keys(tmp_path, names)
-    (tmp_path / names[1]).write_text("edited")
-    full2, guest2 = _keys(tmp_path, names)
-    assert (full2 != full) and (guest2 != guest)
-
-
-def test_the_schema_version_moves_the_guest_key(tmp_path: Path) -> None:
-    names = [_GUEST_FILE]
-    assert _keys(tmp_path, names, 1)[1] != _keys(tmp_path, names, 2)[1]
-
-
-def test_the_guest_key_differs_from_the_full_key_of_the_same_files(
-    tmp_path: Path,
-) -> None:
-    full, guest = _keys(tmp_path, [_GUEST_FILE])
-    assert full != guest
-
-
-def test_the_schema_version_is_read_from_proto(tmp_path: Path) -> None:
-    proto = tmp_path / "packages/emulator/control/src/proto.rs"
-    proto.parent.mkdir(parents=True)
-    proto.write_text("pub const SCHEMA_VERSION: u32 = 7;\n")
-    assert emud_key.schema_version(tmp_path) == 7
-    assert emud_key.schema_version() >= 1  # the real file parses
-
-
-def test_a_plumbing_entry_that_matches_no_file_is_reported(tmp_path: Path) -> None:
-    (tmp_path / "a").mkdir()
-    (tmp_path / "a" / "x.rs").write_text("")
-    (tmp_path / "d").mkdir()
-    entries = ["a/x.rs", "a/gone.rs", "d/", "e/"]
-    assert emud_key.stale_plumbing(entries, tmp_path) == ["a/gone.rs", "e/"]
+def test_a_control_file_in_the_engines_dependency_file_is_reported() -> None:
+    assert emud_key.engine_audit([_GUEST_FILE, _CONTROL_FILE]) == [_CONTROL_FILE]
+    assert emud_key.engine_audit([_GUEST_FILE]) == []
 
 
 def test_ports_fw_is_no_daemon_input_and_a_port_toml_moves_its_device(
@@ -344,19 +287,15 @@ def test_ports_fw_is_no_daemon_input_and_a_port_toml_moves_its_device(
     (tmp_path / "ports/fw/decl.toml").write_text("decl")
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
 
-    def keys(keep: str) -> tuple[str, str]:
+    def keys(keep: str) -> str:
         names = sorted(emud_key.repo_files(tmp_path))
         assert "ports/fw/decl.toml" not in names
         args = (make(tmp_path), names, "", tmp_path)
-        return (
-            emud_key.test_key_of(*args, keep=keep),
-            emud_key.guest_key_of(*args, keep=keep, schema=1),
-        )
+        return gkey(*args, keep=keep)
 
     base = {short: keys(short) for short in ("c1", "c2")}
     (tmp_path / "ports/fw/decl.toml").write_text("edited")
     assert {short: keys(short) for short in ("c1", "c2")} == base
     (tmp_path / "ports/c2-1.0.toml").write_text("edited")
     assert keys("c1") == base["c1"]
-    assert keys("c2")[0] != base["c2"][0]
-    assert keys("c2")[1] != base["c2"][1]
+    assert keys("c2") != base["c2"]

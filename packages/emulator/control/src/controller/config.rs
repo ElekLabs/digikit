@@ -2,8 +2,7 @@
 
 use super::*;
 
-/// The audio inputs for the firmware with the given base SHA-256 (hex), or why there are none.
-pub type AudioResolver = Arc<dyn Fn(&str) -> Result<AudioOptions, String> + Send + Sync>;
+pub use crate::engine::AudioResolver;
 
 pub struct Config {
     pub audio: Option<AudioOptions>,

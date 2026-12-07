@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use digi_coupled::{AudioMode, AudioOptions};
+use digi_engine::LaunchAudio;
 
 pub const USAGE: &str = "usage: digiemu [SYX] [--card-image FILE [--card-folder DIR [--no-card-sync]]] [--mirror-dir DIR] [--device-folders] [--control|--no-control] [--runtime|--no-runtime] [--dsp-on|--no-dsp] [--paused] [--run-dir DIR] [--coupled|--auto-coupled --dsp-image FILE --dsp-state FILE --cf-snapshot FILE [--dsp-patch FILE] [--audio-buffer SECONDS] [--audio-mode rebuffer|stretch|gap] [--also-coupled DSP_IMAGE DSP_STATE CF_SNAPSHOT SYX]... [--scenario NAME_OR_FILE] [--report PATH]] [--no-audio] [--dsp zero --cf-snapshot FILE]";
 
@@ -181,11 +182,9 @@ pub fn parse_values(
                     .into(),
             );
         }
-        Some(AudioOptions {
-            snapshot: snapshot.take().ok_or("--dsp zero requires --cf-snapshot")?,
-            zero: true,
-            ..Default::default()
-        })
+        Some(LaunchAudio::zero(
+            snapshot.take().ok_or("--dsp zero requires --cf-snapshot")?,
+        ))
     } else if coupled {
         if syx.is_none() && (!automatic || audio_profile_syx.is_none()) {
             return Err(
@@ -193,27 +192,20 @@ pub fn parse_values(
                     .into(),
             );
         }
-        Some(AudioOptions {
-            image: image.ok_or("--coupled requires --dsp-image")?,
-            state: state.ok_or("--coupled requires --dsp-state")?,
-            snapshot: snapshot.ok_or("--coupled requires --cf-snapshot")?,
-            buffer_seconds: buffer.unwrap_or(0.0),
-            playback: !no_audio,
-            automatic,
-            expected_syx: if automatic {
-                Some(audio_profile_syx.unwrap_or_else(|| {
-                    std::env::var_os("DIGI_EMU_SYX")
-                        .map(PathBuf::from)
-                        .unwrap_or_else(|| PathBuf::from("firmware/Digitone_II_OS1.12.syx"))
-                }))
-            } else {
-                None
-            },
-            link_timing: false,
-            audio_mode: audio_mode.unwrap_or_default(),
-            dsp_patch: dsp_patch.take(),
-            zero: false,
-        })
+        Some(
+            LaunchAudio {
+                image: image.ok_or("--coupled requires --dsp-image")?,
+                state: state.ok_or("--coupled requires --dsp-state")?,
+                snapshot: snapshot.ok_or("--coupled requires --cf-snapshot")?,
+                dsp_patch: dsp_patch.take(),
+                buffer_seconds: buffer,
+                audio_mode,
+                playback: !no_audio,
+                automatic,
+                profile_syx: audio_profile_syx,
+            }
+            .coupled(),
+        )
     } else {
         if image.is_some()
             || state.is_some()
@@ -233,14 +225,8 @@ pub fn parse_values(
         (_, true) => Vec::new(),
         (Some(primary), false) if !primary.zero => also
             .into_iter()
-            .map(|[image, state, snapshot, syx]| AudioOptions {
-                image,
-                state,
-                snapshot,
-                automatic: true,
-                expected_syx: Some(syx),
-                dsp_patch: None,
-                ..primary.clone()
+            .map(|[image, state, snapshot, syx]| {
+                LaunchAudio::alternate(primary, image, state, snapshot, syx)
             })
             .collect(),
         _ => return Err("--also-coupled needs --coupled or --auto-coupled".into()),

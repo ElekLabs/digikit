@@ -1,26 +1,26 @@
 //! The refusal for a request that arrives while a job runs: it names the job and how long it has run.
 
 use super::*;
+use crate::engine::ErrorKind;
 
 impl Controller {
     /// The BUSY error for the running job. `before` is what the caller was about to do ("loading firmware"); empty
     /// when the request has no such phrase.
     pub(super) fn busy(&self, before: &str) -> RpcError {
-        RpcError::new(code::BUSY, busy_message(self.running_job(), before))
+        busy_error(&self.engine, self.card_job.as_ref(), before).into()
     }
+}
 
-    /// The running job as `(name, seconds run)`: a boot, else a card load, else a stepping job.
-    fn running_job(&self) -> Option<(&'static str, f64)> {
-        if let Some(j) = &self.patch_job {
-            Some(("boot", j.started.elapsed().as_secs_f64()))
-        } else if let Some(j) = &self.card_job {
-            Some(("card load", j.started.elapsed().as_secs_f64()))
-        } else {
-            self.job
-                .as_ref()
-                .map(|j| (j.label, j.started.elapsed().as_secs_f64()))
-        }
-    }
+/// The BUSY refusal for the running job: a boot, else a card load, else a stepping job.
+pub(super) fn busy_error(engine: &Engine, card_job: Option<&CardJob>, before: &str) -> EngineError {
+    let job = if let Some(j) = engine.patch_status() {
+        Some(("boot", j.elapsed))
+    } else if let Some(j) = card_job {
+        Some(("card load", j.build.elapsed()))
+    } else {
+        engine.job_info()
+    };
+    EngineError::new(ErrorKind::Busy, busy_message(job, before))
 }
 
 /// `a job is running (<name>, <n> s so far)`, then `; wait for it before <before>` when `before` is not empty.

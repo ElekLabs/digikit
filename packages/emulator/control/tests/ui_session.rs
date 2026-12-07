@@ -128,10 +128,7 @@ fn patched_zero_keeps_the_block_clock_through_cache_fallback_and_restart() {
             let counter = peek(literal);
             let before = peek(counter as u64);
             handle
-                .call(
-                    "step",
-                    json!({"instructions": 132_000_000u64, "timeout_wall_s": 30}),
-                )
+                .call("step", json!({"instructions": 132_000_000u64}))
                 .unwrap();
             let blocks = peek(counter as u64).wrapping_sub(before);
             // 1500 blocks per emulated second; tolerate interrupt service at the step boundary.

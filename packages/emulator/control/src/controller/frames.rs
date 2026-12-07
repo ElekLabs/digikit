@@ -1,4 +1,4 @@
-//! What the guest shows: the framebuffer, the LEDs and the PCM tap, and the frame a chunk held back for the webview.
+//! `framebuffer.get`, `leds.get` and `pcm.tap`: what the guest shows.
 
 use super::*;
 
@@ -18,84 +18,63 @@ impl Controller {
                 ));
             }
         };
-        self.with_runtime(|r| {
-            let (revision, bytes) = if intro {
-                r.intro_frame()
-            } else {
-                r.current_frame()
-            }
-            .map(|(revision, bytes)| (revision, bytes.to_vec()))
-            .ok_or_else(|| RpcError::new(code::GUEST_FAULT, "no frame yet"))?;
-            let mut frame = json!({
-                "revision": revision, "width": 128, "height": 64,
-                "format": "oled-1bpp-column-major",
-                "note": "byte (7 - y/8) + 8*x, bit y%8",
-            });
-            if intro {
-                frame["source"] = "intro".into();
-            }
-            if data {
-                frame["data_b64"] = base64(&bytes).into();
-            }
-            if hash {
-                frame["sha256"] = firmware::sha256_hex(&bytes).into();
-            }
-            Ok(frame)
-        })
+        let (revision, bytes) = self.engine.frame(intro)?;
+        let mut frame = json!({
+            "revision": revision, "width": 128, "height": 64,
+            "format": "oled-1bpp-column-major",
+            "note": "byte (7 - y/8) + 8*x, bit y%8",
+        });
+        if intro {
+            frame["source"] = "intro".into();
+        }
+        if data {
+            frame["data_b64"] = base64(&bytes).into();
+        }
+        if hash {
+            frame["sha256"] = firmware::sha256_hex(&bytes).into();
+        }
+        Ok(frame)
     }
 
     /// `leds.get`: the panel LEDs as the emulator holds them now, read without
     /// consuming them from the UI.
     pub(super) fn rpc_leds(&mut self) -> RpcResult {
-        self.with_runtime(|r| {
-            let (led_revision, leds, rgb) = r.current_leds();
-            Ok(json!({"led_revision": led_revision, "leds": leds, "rgb": rgb}))
-        })
+        let (led_revision, leds, rgb) = self.engine.leds()?;
+        Ok(json!({"led_revision": led_revision, "leds": leds, "rgb": rgb}))
     }
 
     pub(super) fn rpc_pcm_tap(&mut self, p: &Params) -> RpcResult {
         let action = p.opt_str("action")?.unwrap_or("report");
-        self.with_runtime(|r| {
-            if !r.can_capture_pcm() {
-                return Err(RpcError::new(
-                    code::AUDIO_UNAVAILABLE,
-                    "no native audio session",
-                ));
+        // no firmware, then no native audio, before the action is looked at
+        self.engine.pcm_check()?;
+        match action {
+            "start" => {
+                self.engine.pcm_start()?;
+                Ok(json!({"started": true}))
             }
-            match action {
-                "start" => {
-                    r.observe_pcm(false);
-                    Ok(json!({"started": true}))
-                }
-                "report" => {
-                    r.sync_audio();
-                    let tap = r
-                        .pcm_tap()
-                        .ok_or_else(|| RpcError::bad_params("pcm.tap was not started"))?;
-                    Ok(json!({
-                        "samples": tap.count, "seconds": tap.seconds(),
-                        "rms": tap.rms(), "peak": tap.peak,
-                        "nonzero": tap.nonzero, "non_finite": tap.non_finite,
-                        "sha256": tap.sha256_hex(),
-                        "window_rms": tap.window_rms,
-                    }))
-                }
-                "capture" => {
-                    let path = p.str("path")?;
-                    r.sync_audio();
-                    r.capture_pcm(Path::new(path))
-                        .map(|()| json!({"capturing": path}))
-                        .map_err(RpcError::io)
-                }
-                "capture_stop" => r
-                    .stop_pcm_capture()
-                    .map(|()| json!({"capturing": null}))
-                    .map_err(RpcError::io),
-                _ => Err(RpcError::bad_params(
-                    "action is start, report, capture or capture_stop",
-                )),
+            "report" => {
+                let tap = self.engine.pcm_report()?;
+                Ok(json!({
+                    "samples": tap.samples, "seconds": tap.seconds,
+                    "rms": tap.rms, "peak": tap.peak,
+                    "nonzero": tap.nonzero, "non_finite": tap.non_finite,
+                    "sha256": tap.sha256,
+                    "window_rms": tap.window_rms,
+                }))
             }
-        })
+            "capture" => {
+                let path = p.str("path")?;
+                self.engine.pcm_capture(Path::new(path))?;
+                Ok(json!({"capturing": path}))
+            }
+            "capture_stop" => {
+                self.engine.pcm_capture_stop()?;
+                Ok(json!({"capturing": null}))
+            }
+            _ => Err(RpcError::bad_params(
+                "action is start, report, capture or capture_stop",
+            )),
+        }
     }
 }
 

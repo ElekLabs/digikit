@@ -1,180 +1,89 @@
-//! Boot and soft reset: the instruction bound of a boot.
+//! Boot and soft reset: the plumbing around the engine's restart of a patched image after a guest reset.
 
 use super::*;
-
-/// Most guest instructions a cold boot may take before it is called stuck.
-pub(super) const BOOT_LIMIT: u64 = 3_000_000_000;
+use crate::engine::SoftResetOutcome;
 
 impl Controller {
-    /// The RAM range the device model keeps across a soft reset: `(base, bytes)` from the device file (`[digikit] keep_base`, `keep_bytes`).
-    fn keep_ram_range(&mut self) -> Option<(u32, u32)> {
-        let diag = self.runtime.as_mut()?.diagnostics();
-        let device = diag["device"].as_str()?;
-        plusdrive_format::device_profile::Registry::load()
-            .ok()?
-            .keep_ram(device)
-    }
-
     /// The guest asked for a soft reset (RCM.RCR): boot the same patched firmware again from the reset entry, on the card as the
     /// guest left it (its writes laid over the image), with coupled DSP audio when available.
     pub(super) fn soft_reset(&mut self) {
-        // The guest rewrote the flash container (the OS upgrade): the bootstrap boots what it wrote, so the emulator does too.
-        let installed_flash = self.flash_boot.take();
-        let mut flash_boot = self
-            .job
-            .as_mut()
-            .and_then(|job| job.flash_boot.take())
-            .or(installed_flash);
-        let mut flashed_image = None;
-        if let (Some(runtime), Some(loaded)) = (&self.runtime, &self.loaded) {
-            let writes = runtime.flash_writes();
-            if writes.erases > 0 || writes.programs > 0 {
-                flash_boot = None;
-            }
-            if writes.programs > 0
-                && let Some(flash) = runtime.flash_bytes(0x80000, 0x300000)
-            {
-                match FlashBoot::read(flash, &loaded.current, self.epoch) {
-                    Ok((image, boot)) => {
-                        self.emit("flash.booted", json!({"sha256": boot.syx_sha256}));
-                        flashed_image = Some(image);
-                        flash_boot = Some(boot);
-                    }
-                    Err(e) => self.emit("flash.invalid", json!({"reason": e.to_string()})),
-                }
-            }
-        }
-        // A firmware given on the command line is loaded as stock, without an analysis: make it here.
-        let analysed = match self.loaded.as_mut() {
-            Some(loaded) => loaded.find_base().and_then(|()| {
-                if let Some(image) = &flashed_image {
-                    return Analysis::of(image);
-                }
-                loaded.ensure_analysis()?;
-                Ok(loaded
-                    .current_analysis
-                    .clone()
-                    .expect("ensure_analysis made it"))
-            }),
-            None => Err("no firmware loaded".into()),
+        let outcome = {
+            let (engine, mut host) = self.engine_host();
+            engine.soft_reset(&mut host)
         };
-        let new = match analysed {
-            Ok(new) => new,
-            Err(reason) => {
-                self.reset_overlay = None;
-                self.reset_ram = None;
-                self.emit(
-                    "cpu.reset",
-                    json!({"restart": "unsupported", "reason": reason}),
-                );
+        match outcome {
+            SoftResetOutcome::NoRestart => {
                 self.finish_job(Err(RpcError::new(
                     code::GUEST_FAULT,
                     "boot loop: the restart failed",
                 )));
-                self.mode = Mode::Paused;
-                return;
+                self.engine.pause();
             }
-        };
-        let loaded = self.loaded.as_ref().expect("checked above");
-        let same_image = flashed_image.is_none();
-        let runtime_info = same_image.then(|| loaded.runtime_info.clone()).flatten();
-        let (bytes, card, base_sha, base_bytes) = (
-            flashed_image.unwrap_or_else(|| loaded.current.clone()),
-            loaded.card.clone(),
-            loaded.base_sha.clone(),
-            loaded.base.clone(),
-        );
-        self.reset_overlay = self.runtime.as_ref().map(|r| r.card_overlay());
-        self.reset_ram = self
-            .keep_ram_range()
-            .and_then(|(base, bytes)| self.runtime.as_mut().map(|r| r.peek_ram(base, bytes)));
-        let (tx, _rx) = mpsc::channel();
-        // A reset during boot continues the original load request, as the coupled worker does.
-        let boot = self.job.take();
-        let reply = boot.as_ref().map_or(&tx, |job| &job.reply);
-        let mut report = boot
-            .as_ref()
-            .map_or_else(|| json!({}), |job| job.partial.clone());
-        if let Some(fields) = report.as_object_mut() {
-            fields.remove("runtime");
-        }
-        if let Some(runtime) = runtime_info {
-            report["runtime"] = runtime;
-        }
-        match self.load_patched(
-            bytes,
-            card,
-            new,
-            base_sha,
-            base_bytes,
-            &mut report,
-            "cold",
-            None,
-            reply,
-        ) {
-            Ok(true) => {
-                // A coupled worker preserves the caller's mode. A ColdFire boot job resumes free running.
-                if let Some(job) = &mut self.patch_job {
-                    job.flash_boot = flash_boot;
-                } else if let Some(job) = &mut self.job {
-                    job.flash_boot = flash_boot;
-                    self.mode = Mode::Free;
+            SoftResetOutcome::Started { continues, ticket } => {
+                if let Some(reply) = continues.and_then(|old| self.replies.remove(&old)) {
+                    self.replies.insert(ticket, reply);
                 }
-                self.emit("cpu.reset", json!({"restart": "cold boot started"}));
             }
-            Ok(false) => {
-                self.reset_overlay = None;
-                self.reset_ram = None;
-                self.mode = Mode::Paused;
-                let reason = "the boot was installed without a worker";
-                self.emit(
-                    "cpu.reset",
-                    json!({"restart": "unsupported", "reason": reason}),
-                );
-                let _ = reply.send(Err(RpcError::new(code::GUEST_FAULT, reason)));
-            }
-            Err(e) => {
-                self.reset_overlay = None;
-                self.reset_ram = None;
-                self.emit(
-                    "cpu.reset",
-                    json!({"restart": "unsupported", "reason": e.message}),
-                );
-                self.mode = Mode::Paused;
-                let _ = reply.send(Err(e));
+            SoftResetOutcome::Failed { continues, error } => {
+                if let Some(reply) = continues.and_then(|old| self.replies.remove(&old)) {
+                    let _ = reply.send(Err(error.into()));
+                }
             }
         }
     }
 
     /// Finish an old-runtime target, or continue a cold boot with the coupled path's reset bound.
     pub(super) fn handle_reset(&mut self) {
-        if !self.reset_pending {
-            return;
-        }
-        if matches!(
-            self.job.as_ref().map(|j| &j.kind),
-            Some(JobKind::Boot { .. })
-        ) {
-            self.boot_resets += 1;
-            self.reset_pending = false;
-            if self.boot_resets > 8 {
+        match self.engine.reset_step() {
+            ResetStep::Idle => {}
+            ResetStep::EndJob => {
+                // Targets belong to the old runtime. Do not keep stepping it after RCM.RCR.
+                self.finish_job(Ok(json!({"runtime_replaced": true})));
+            }
+            ResetStep::GiveUp { count } => {
                 self.finish_job(Err(RpcError::new(
                     code::GUEST_FAULT,
                     "boot loop: the restart failed",
                 )));
-                self.mode = Mode::Paused;
-                self.emit("cpu.reset", json!({"restart": "unsupported", "reason": "boot loop", "count": self.boot_resets}));
-            } else {
-                self.emit(
-                    "cpu.reset",
-                    json!({"during_boot": true, "count": self.boot_resets}),
-                );
-                self.soft_reset();
+                self.engine.give_up_reset(count);
             }
-        } else {
-            // Targets belong to the old runtime. Do not keep stepping it after RCM.RCR.
-            self.finish_job(Ok(json!({"runtime_replaced": true})));
+            ResetStep::Reboot => self.soft_reset(),
         }
+    }
+}
+
+/// The patched load a soft reset runs, with the reply registered for the boot it starts (what the tests drive).
+#[cfg(test)]
+impl Controller {
+    #[allow(clippy::too_many_arguments)]
+    fn load_patched(
+        &mut self,
+        bytes: Vec<u8>,
+        card: Option<PathBuf>,
+        new: crate::firmware::Analysis,
+        base_sha: String,
+        base_bytes: Option<Vec<u8>>,
+        report: &mut Value,
+        start: crate::engine::Start,
+        initial_buttons: Option<&[(u8, bool)]>,
+        reply: &RpcReply,
+    ) -> Result<bool, RpcError> {
+        let (engine, mut host) = self.engine_host();
+        let ticket = engine.load_patched(
+            &mut host,
+            bytes,
+            card,
+            new,
+            base_sha,
+            base_bytes,
+            report,
+            start,
+            initial_buttons,
+        )?;
+        if let Some(ticket) = ticket {
+            self.replies.insert(ticket, reply.clone());
+        }
+        Ok(ticket.is_some())
     }
 }
 

@@ -185,55 +185,6 @@ outcomes and skip reasons test by test after moving tests.
 
 `node tools/nx/device-timings.mjs [LOG] [--md] [--top N] [--audit audit.md]` prints the measured run time of each device half of one gate run: half, minutes, coupled or zero-DSP, project, file, and whether it ran or was cached; then the summed run time (coupled and zero-DSP) next to the wall of the run. LOG is a launcher run log (`out/runs/nx/*.log`; default: the newest); run it from the checkout whose `.nx/workspace-data` holds the project graph. The seconds are the ones `tools/devtools/emu-slot.mjs` records when a passed task leaves its emulator slot (`<git common dir>/emu-slots/durations/`, slot wait excluded): Nx's own task spans include the slot wait and cannot rank tests. A file is overwritten by the next passed run, so a row marked `*` was written outside the log's run window; a cached or failed half has no seconds of this run. `--md` prints every half; `--audit` adds the files whose minutes differ from a suite audit table by more than 2x.
 
-### Safety net (full daemon key)
-
-Device tests key on the daemon's guest code and leave out the reviewed plumbing list (`tools/devtools/emud-plumbing.json`), so a file wrongly
-classified as plumbing could hide a regression. The safety net runs the device tests with the **full** key (`DIGI_DAEMON_KEY=full`) on this
-machine; CI has no firmware, so it cannot run there.
-
-```text
-mise run test:safety-net -- --explain        # the selection with the full key; runs nothing
-mise run test:safety-net                      # merge-tier halves of the changes since the last run, plus the smoke set
-mise run test:safety-net -- --full            # the whole device tier (also DIGIKIT_TIER=full)
-mise run test:safety-net -- --limit 2         # a bounded run: the first two halves, no smoke set
-mise run test:safety-net -- --wait 30         # wait up to 30 minutes for the merge slot
-```
-
-Run it in a lane checked out at `origin/main`, with a clean tree: the record names `HEAD`. It uses `tools/nx/test-subset.mjs` and the Nx launcher
-(no runner of its own); the device targets take their emulator admission through `tools/devtools/emu-slot.mjs` like any gate. When
-`.git/merge-slot.json` has a holder the run waits (`--wait MIN`) or exits 75 without a record, so the merge goes first.
-
-**Record.** Each run is appended to `<git common dir>/safety-net.json` (the newest 30 runs, shared by all worktrees): time, commit, base, tier,
-result (pass, fail, none), halves, minutes, and each failed half with `guestKey`: the half is re-run with the guest key (`pass`, `fail`). A
-half that **fails under the full key and passes with the guest key** is the misclassification signal: a file the guest key does not see changed
-what the test observes, so check `PLUMBING` in `emud_key.py`. `node tools/nx/gate-history.mjs --safety-net` lists the runs; the default
-`test:history` report ends with the last one; `mise run status` prints it under WHY IDLE (`safetyNet` in `--json`).
-
-**Staleness.** `mise run status` and every gate tier run print one warning line (the gate at the start and again at the end) when the last
-unbounded run is older than 24 h or more than 5 first-parent merges behind `origin/main` (`MAX_HOURS`, `MAX_MERGES` in `tools/nx/safety-net/record.mjs`),
-when its commit is not in the clone, or when it never ran. A failed last run warns too. A `--limit` run proves only its slice and does not freshen the record. Warnings never fail anything.
-
-**Scheduling (nothing is installed for you).** A launchd agent that runs it nightly from a dedicated lane; replace the lane path, then
-`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.digikit.safety-net.plist` to enable and `launchctl bootout gui/$(id -u)/dev.digikit.safety-net` to remove:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>dev.digikit.safety-net</string>
-  <key>WorkingDirectory</key><string>/Users/em/src/digi/lanes/safety-net</string>
-  <key>ProgramArguments</key><array>
-    <string>/bin/zsh</string><string>-lc</string>
-    <string>git fetch -q origin &amp;&amp; git checkout -q --detach origin/main &amp;&amp; nice mise run test:safety-net -- --wait 120</string>
-  </array>
-  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
-  <key>StandardOutPath</key><string>/tmp/safety-net.log</string>
-  <key>StandardErrorPath</key><string>/tmp/safety-net.log</string>
-</dict></plist>
-```
-
-Without launchd, run `mise run test:safety-net` when status or a gate prints the warning.
-
 ### Machine status
 
 `mise run status` shows where machine time goes while Nx test runs are active (`tools/nx/status.mjs`, read-only: it kills and deletes nothing). It works from a clean checkout and reads the process table, `<git common dir>/emu-slots/`, `out/.benchlock.d/` of the main checkout and the worktrees' `out/runs/nx/*.log`. `-- --watch` redraws every 2 s; `-- --json` prints the snapshot object.
@@ -747,7 +698,7 @@ Cached targets (module `test-device` and `test-conformance`, `gate-stock:stock` 
 
 - `patchkit:device-bytes` writes `dist/bytes/core-objects.sha256`, one line per committed core object with its hash without `source_sha256` (the only field that follows the source text).
 - `patchkit:device-images` runs `patchkit apply` for each acceptance firmware (`CELLS` of `tools/nx/device-inputs.mjs`, from `[acceptance]` of the device files) and each patch set, and writes `dist/bytes/images.sha256` and `images-<device>.sha256` (lines `<device>-<version> <set> image <sha256> plan <sha256> addrmap <sha256>`; the static `--modules` root lists of `image-roots.json` add `roots:<id>` lines).
-- `digi-control:daemons` writes `dist/bytes/daemon-test-<device>.key`: the daemon key without the patchkit sources and without the other devices' files. An unrelated workspace member leaves it unchanged; an emulator source edit changes it. By default that file holds the **guest key** (`emud_key.guest_key_of`): the same inputs minus the `PLUMBING` list (host orchestration that cannot reach the guest: control's dispatch, proto, server, events, health, lifecycle, load, devicefolders, snapshot_store, busy and checkpoint resume rules, the `live` speaker crate and `dynlib`; each entry carries its reason in `tools/devtools/emud_key.py`), plus `control::SCHEMA_VERSION`. A file not on the list is guest. The device halves of the no-DSP devices follow `dist/bytes/daemon-nodsp.sha256`, the same choice computed from the dependency file of the `daemon-nodsp` build (`emud_key nodsp-keys`). `DIGI_DAEMON_KEY=full` (set it for the shell that runs the gate or `nx`) makes both files hold the **full key** (every repository file the daemon build read), which the scheduled full tier uses; both keys are always written to `daemon-guest-<device>.key`, `daemon-full-<device>.key`, `daemon-nodsp-guest.key` and `daemon-nodsp-full.sha256`. Moving a file onto or off `PLUMBING` needs trace evidence: the smoke set with `DIGI_TRACE=<dir>/` before and after a real change to that file, compared with `node tools/devtools/trace_compare.mjs BEFORE AFTER`; classify a file as guest when it decides when emulated time advances, when input lands relative to frames, when frames, LEDs or PCM are sampled, or which card bytes or defaults the guest starts from.
+- `digi-control:daemons` writes `dist/bytes/daemon-test-<device>.key`: the daemon key without the patchkit sources and without the other devices' files. An unrelated workspace member leaves it unchanged; an emulator source edit changes it. It is the **guest key** (`emud_key.guest_key_of`, also written to `daemon-guest-<device>.key`): the same inputs over the files of `digi-engine` and the crates it reaches (`engine-files.txt` of the store entry: the daemon's dependency file without the files below a workspace crate the engine does not reach, from `cargo metadata`). `digi-control` (RPC, sockets, host folders, profiling, the snapshot store's eviction) depends on the engine and is no guest file, so a control-only edit keeps the device-test keys and is covered by the contract suite. The key adds the control constants `SCHEMA_VERSION` (`proto.rs`) and `SNAPSHOT_FORMAT` (`snapshot_store.rs`), so an RPC surface or snapshot format change rekeys the device tests and the snapshot store (`tools/nx/contract-pins.mjs` ties both to their pins). No list is kept by hand: the build fails (`emud_key.check_engine`) when the engine's own dependency file lists a file below the control crate. The device halves of the no-DSP devices follow `dist/bytes/daemon-nodsp.sha256`, the same key computed from the dependency file of the `daemon-nodsp` build (`emud_key nodsp-key`). There is no key over every file the daemon read: the uncached run of everything is `mise run test:full`. Before and after a refactor that moves code between the engine and control, record `DIGI_TRACE=<dir>/` on both sides and compare with `node tools/devtools/trace_compare.mjs BEFORE AFTER`.
 - `patchkit:cli` writes `dist/bytes/patchkit-test-<device>.key`: one sha256 line per repository file the build read, without other devices' files and test-only Rust, plus manifests, `Cargo.lock`, `.cargo/`, `rustc -vV` and the profile and rustflags environment. A patchkit edit that changes no packed byte selects no merge target.
 
 A live test follows the patchkit key and runs with `DIGI_PATCHKIT_LIVE=1`; all test code starts patchkit through `runtime/patchkit-exec.ts`, which throws under Nx unless that variable is set (`tools/nx/check-patchkit-spawn.mjs`, run by `pnpm lint`, rejects any other spawn). `fx-evidence.ts` reads the gain pack's `needs` from `dist/bytes/pack-verdicts.json`. The full keys (`test-conformance-all`, `stock-all`, `test-device-full`) keep the patchkit binary and `dist/daemons.json`; merge and narrow keys leave out the driver packages (`DRIVER_ROOTS`) and the other device's files. A key also holds the pack outputs, the `plusdrive` and `dksample.wasm` outputs, the files in each record's `sources` and in `READ_BY_TESTS`, `config/emulator.json`, the emulator env switches, and the firmware, ready dirs and DT2 sample card (hashed by `tools/nx/device-inputs.mjs`, which also hashes `DIGI_EMUD`, `DIGI_PATCHKIT` and `DIGI_PLUSDRIVE` and the daemon overrides by content). A nonempty `PATCHKIT_MODULES` or `DIGI_PK_ROOT`, or any explicit `DIGI_RUNTIME_MODULES`, prevents cache reuse with a fresh runtime nonce.

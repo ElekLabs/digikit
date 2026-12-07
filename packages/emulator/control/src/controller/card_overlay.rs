@@ -7,13 +7,13 @@ impl Controller {
     /// session then saves and exports nothing at quit; reload the firmware to boot on the card without the overlay.
     /// Returns `{overlay, set_aside}` (`set_aside` is null when the card has no overlay).
     pub(super) fn rpc_card_reset_overlay(&mut self) -> RpcResult {
-        if self.job.is_some() || self.card_job.is_some() || self.patch_job.is_some() {
+        if self.engine.job_running() || self.card_job.is_some() || self.engine.patch_booting() {
             return Err(self.busy(""));
         }
         let image = self
-            .loaded
-            .as_ref()
-            .and_then(|l| l.card.clone())
+            .engine
+            .card_image()
+            .map(Path::to_path_buf)
             .ok_or_else(|| RpcError::bad_params("no card is loaded"))?;
         if cards::private_card(&image).is_some() {
             return Err(RpcError::bad_params(
@@ -24,7 +24,7 @@ impl Controller {
         let aside = set_aside_overlay(&image)
             .map_err(|e| RpcError::io(format!("could not set {} aside: {e}", overlay.display())))?;
         if aside.is_some() {
-            self.overlay_set_aside = true;
+            self.engine.set_overlay_aside();
         }
         Ok(json!({
             "overlay": overlay.display().to_string(),
@@ -38,11 +38,11 @@ impl Controller {
     pub(super) fn rpc_card_overlay(&mut self, p: &Params) -> RpcResult {
         let path = p.str("path")?.to_string();
         if let Some(expected) = p.opt_str("card")?
-            && (self.loaded.as_ref().and_then(|l| l.card.as_deref()) != Some(Path::new(expected))
-                || self.reset_pending
-                || self.patch_job.is_some()
+            && (self.engine.card_image() != Some(Path::new(expected))
+                || self.engine.reset_pending()
+                || self.engine.patch_booting()
                 || self.card_job.is_some()
-                || self.job.is_some())
+                || self.engine.job_running())
         {
             return Err(RpcError::new(
                 code::STALE_SESSION,
@@ -50,15 +50,7 @@ impl Controller {
             ));
         }
         let require_ready = p.opt_bool("require_ready")?.unwrap_or(false);
-        let (sectors, writes) = self.with_runtime(|r| {
-            if require_ready && !r.status().ready {
-                return Err(RpcError::new(
-                    code::BUSY,
-                    "wait for the emulator to finish booting before saving its card",
-                ));
-            }
-            Ok((r.card_overlay(), r.card_write_count()))
-        })?;
+        let (sectors, writes) = self.engine.card_overlay(require_ready)?;
         let mut out = Vec::with_capacity(sectors.len() * (8 + 64 + 512));
         for s in &sectors {
             out.extend_from_slice(&s.sector.to_le_bytes());
@@ -68,9 +60,9 @@ impl Controller {
         std::fs::write(&path, &out).map_err(|e| RpcError::io(format!("{path}: {e}")))?;
         Ok(json!({
             "path": path, "sectors": sectors.len(), "writes": writes,
-            "base_sha256": self.loaded.as_ref().map(|l| &l.base_sha),
-            "syx_sha256": self.loaded.as_ref().map(|l| firmware::sha256_hex(&l.current)),
-            "dsp_enabled": self.dsp,
+            "base_sha256": self.engine.loaded().map(|l| &l.base_sha),
+            "syx_sha256": self.engine.loaded().map(|l| firmware::sha256_hex(&l.current)),
+            "dsp_enabled": self.engine.dsp_enabled(),
         }))
     }
 }

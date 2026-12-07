@@ -1,0 +1,37 @@
+[package]
+name = "digi-engine"
+license.workspace = true
+repository.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+description = "The guest of the emulator control stack: coupled runtime, firmware session, jobs and scheduled inputs, without the control protocol or transport"
+
+[lib]
+name = "digi_engine"
+doctest = false
+
+[features]
+default = []
+# Test-only access to the engine's state (`testing.rs`), for the plumbing's unit tests: a dev-dependency feature, never in a build.
+test-support = []
+# ColdFire path/PC profile.
+cf-profile = ["elektron-native-boot/cf-profile"]
+# DSP execution counts: per-entry dispatch costs of the fast and block tiers plus interpreted PC counts.
+sharc-profile = ["sharc", "play", "digi-coupled/region-profile"]
+# Local-only SHARC+ coupling: generated DSP code must never be distributed.
+sharc = ["digi-coupled/sharc"]
+# Playback through the default output device.
+play = ["digi-coupled/play"]
+
+[dependencies]
+digi-coupled = { path = "../coupled" }
+dt2-firmware-loader = { path = "../loader" }
+elektron-native-boot = { path = "../boot" }
+sharc-peer = { path = "../sharc-peer" }
+emmc-card = { path = "../card" }
+patchkit = { path = "../../patchkit" }
+plusdrive-format = { path = "../plusdrive" }
+serde_json = "1"
+sha2 = "0.10"

@@ -17,13 +17,12 @@ const NEEDS_PACKS = JSON.parse(
 
 const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
 
-// The host plumbing of the daemon (tools/devtools/emud-plumbing.json): files that cannot reach the guest, so an edit changes the full daemon
-// key but not the guest key that device tests follow (tools/devtools/emud_key.py `guest_key_of`). The `daemons` target leaves them out of its
-// inputs, so a plumbing-only edit does not select the device tests that follow its key files. Its task never caches (every run takes the
-// binary from the store by content), so the omission cannot serve a stale binary.
-export const DAEMON_PLUMBING = JSON.parse(
-  readFileSync(new URL('../devtools/emud-plumbing.json', import.meta.url), 'utf8'),
-).plumbing.map((e) => `!{workspaceRoot}/${e.path.endsWith('/') ? `${e.path}**/*` : e.path}`);
+// The host plumbing of the daemon is the digi-control crate: digi-engine (the guest) does not depend on it, and the guest key
+// (tools/devtools/emud_key.py `guest_key_of`) follows only what the engine reaches. The `daemons` target leaves the crate out of its inputs,
+// so a control-only edit does not select the device tests that follow its key files. Its task never caches (every run takes the binary from
+// the store by content), so the omission cannot serve a stale binary. `emud_key.py` `engine_audit` fails a build in which the engine reads
+// a file below it.
+export const DAEMON_PLUMBING = ['!{workspaceRoot}/packages/emulator/control/**/*'];
 
 // Files no build reads: test sources, Markdown and the Nx project files (tools/nx/not-build-inputs.mjs). A `project.json` edit changes
 // the task's own hash, never a binary. Without this exclusion an edit of a test file or a README selects every suite that consumes a build.
@@ -273,13 +272,11 @@ const GATE = {
         '{workspaceRoot}/dist/bytes/daemon-test.key',
         '{workspaceRoot}/dist/bytes/daemon-test-*.key',
         '{workspaceRoot}/dist/bytes/daemon-guest-*.key',
-        '{workspaceRoot}/dist/bytes/daemon-full-*.key',
       ],
       inputs: [
         ...DAEMON_BUILD_SOURCES,
         ...DAEMON_PLUMBING,
         '{workspaceRoot}/tools/devtools/emud_key.py',
-        '{workspaceRoot}/tools/devtools/emud-plumbing.json',
         '{workspaceRoot}/tools/devtools/verify_build.py',
         '{workspaceRoot}/tools/devtools/stablebin.py',
         '{workspaceRoot}/tools/devtools/store.py',
@@ -310,27 +307,19 @@ const GATE = {
         ...DAEMON_PLUMBING,
         RUST_ENV_NPM,
         ...DAEMON_NODSP_EXTRA,
-        '{workspaceRoot}/tools/devtools/emud-plumbing.json',
         RUST_PIN,
         '{workspaceRoot}/tools/devtools/emud_key.py',
-        { env: 'DIGI_DAEMON_KEY' },
       ],
       // the binary and its keys. daemon-nodsp.sha256 is the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of
-      // daemon-test-<device>.key): the guest key, or the full key with DIGI_DAEMON_KEY=full (daemon-nodsp-full.sha256, daemon-nodsp-guest.key).
-      outputs: [
-        '{workspaceRoot}/dist/bin/digi-emud-nodsp',
-        '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256',
-        '{workspaceRoot}/dist/bytes/daemon-nodsp-full.sha256',
-        '{workspaceRoot}/dist/bytes/daemon-nodsp-guest.key',
-      ],
+      // daemon-test-<device>.key): the guest key.
+      outputs: ['{workspaceRoot}/dist/bin/digi-emud-nodsp', '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256'],
       options: {
         commands: [
           // the no-core target dir and the cf-profile variant of the daemon (every workbench daemon has the run-time ColdFire profile)
           'CARGO_BUILD_JOBS=${DIGI_JOBS:-4} node tools/nx/rust-env.mjs --variant cfprof -- cargo build --release --locked --manifest-path packages/emulator/control/Cargo.toml --bin digi-emud --features cf-profile',
           `mkdir -p dist/bin && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'cp "$CARGO_TARGET_DIR/release/digi-emud" dist/bin/digi-emud-nodsp.tmp.$$ && mv -f dist/bin/digi-emud-nodsp.tmp.$$ dist/bin/digi-emud-nodsp'`,
-          // the keys come from the files the build read (its dep-info), see tools/devtools/emud_key.py `nodsp-keys`
-          `mkdir -p dist/bytes && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'uv run python -m tools.devtools.emud_key nodsp-keys --depfile "$CARGO_TARGET_DIR/release/digi-emud.d" --target-dir "$CARGO_TARGET_DIR" --out-full dist/bytes/daemon-nodsp-full.sha256 --out-guest dist/bytes/daemon-nodsp-guest.key'`,
-          'if [ "$DIGI_DAEMON_KEY" = full ]; then cp dist/bytes/daemon-nodsp-full.sha256 dist/bytes/daemon-nodsp.sha256; else cp dist/bytes/daemon-nodsp-guest.key dist/bytes/daemon-nodsp.sha256; fi',
+          // the key comes from the files the build read (its dep-info), see tools/devtools/emud_key.py `nodsp-key`
+          `mkdir -p dist/bytes && node tools/nx/rust-env.mjs --variant cfprof -- sh -c 'uv run python -m tools.devtools.emud_key nodsp-key --depfile "$CARGO_TARGET_DIR/release/digi-emud.d" --target-dir "$CARGO_TARGET_DIR" --out dist/bytes/daemon-nodsp.sha256'`,
         ],
         parallel: false,
         cwd: '.',
@@ -472,6 +461,7 @@ export const TEST_FEATURES = {
   'elektron-native-boot': 'diagnostic-profile,diagnostic-events', // telemetry.rs tests
   'digi-coupled': 'sharc,play', // src/tests.rs, lib.rs tests, audio_out/tests.rs
   'digi-control': 'sharc', // controller.rs tests, tests/job_cancel.rs
+  'digi-engine': 'sharc', // load/patched_cold tests
 };
 const withFeatures = (name) => (TEST_FEATURES[name] ? ` --features ${TEST_FEATURES[name]}` : '');
 

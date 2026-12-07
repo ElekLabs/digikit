@@ -6,13 +6,7 @@ impl Controller {
     /// `guard.set {protect: [{lo, hi, label?}], allow_pc: [{lo, hi}]}`: arm write-range guards
     /// (`hi` exclusive; addresses are integers or `"0x..."` strings). An empty `protect` disarms.
     pub(super) fn rpc_guard_set(&mut self, p: &Params) -> RpcResult {
-        let (protect, allow_pc) =
-            elektron_native_boot::parse_guard_spec(p.0).map_err(RpcError::bad_params)?;
-        let (ranges, allowed) = (protect.len(), allow_pc.len());
-        self.with_runtime(|r| {
-            r.set_write_guards(protect, allow_pc);
-            Ok(())
-        })?;
+        let (ranges, allowed) = self.engine.arm_guards(p.0)?;
         Ok(json!({"protect": ranges, "allow_pc": allowed}))
     }
 
@@ -37,13 +31,9 @@ impl Controller {
             }
             None => None,
         };
-        let spec = elektron_native_boot::parse_pc_probe_spec(from_file.as_ref().unwrap_or(p.0))
-            .map_err(RpcError::bad_params)?;
-        let count = spec.probes.len();
-        if let Some(r) = self.runtime.as_mut() {
-            r.set_pc_probe(&spec);
-        }
-        self.pc_probe = Some(spec).filter(|s| !s.probes.is_empty());
+        let count = self
+            .engine
+            .arm_pc_probe(from_file.as_ref().unwrap_or(p.0))?;
         Ok(json!({"probes": count}))
     }
 }

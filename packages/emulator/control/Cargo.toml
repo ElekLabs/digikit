@@ -19,17 +19,17 @@ default = ["server"]
 # Unix-socket transport and the discovery file (unix only; not for wasm).
 server = []
 # ColdFire path/PC profile (`cf.profile` method).
-cf-profile = ["elektron-native-boot/cf-profile"]
+cf-profile = ["digi-engine/cf-profile", "elektron-native-boot/cf-profile"]
 # DSP execution counts (`sharc.profile` method): per-entry dispatch costs of the fast and block tiers plus interpreted PC counts.
-sharc-profile = ["sharc", "play", "digi-coupled/region-profile"]
+sharc-profile = ["sharc", "play", "digi-engine/sharc-profile", "digi-coupled/region-profile"]
 # Local-only SHARC+ coupling: generated DSP code must never be distributed.
-sharc = ["digi-coupled/sharc"]
+sharc = ["digi-engine/sharc", "digi-coupled/sharc"]
 # Playback through the default output device.
-play = ["digi-coupled/play"]
+play = ["digi-engine/play", "digi-coupled/play"]
 
 [dependencies]
 digi-coupled = { path = "../coupled" }
-dt2-firmware-loader = { path = "../loader" }
+digi-engine = { path = "../engine" }
 elektron-native-boot = { path = "../boot" }
 sharc-peer = { path = "../sharc-peer" }
 emmc-card = { path = "../card" }
@@ -43,3 +43,6 @@ sha2 = "0.10"
 name = "digi-emud"
 path = "src/bin/digi_emud.rs"
 required-features = ["server"]
+
+[dev-dependencies]
+digi-engine = { path = "../engine", features = ["test-support"] }

@@ -1,5 +1,7 @@
 //! The CF and SHARC profilers a client switched on: a new runtime starts them again, and the reader can tell its recording has a gap.
 
+use super::*;
+
 /// `cf.profile` and `sharc.profile` were switched on and not off since (`*_wanted`): a new runtime (firmware load, restart) starts them
 /// again. `*_restarts` counts how many times a new runtime re-armed each profile since the last explicit `enable` of that profile: the
 /// counters of a read restarted that many times.
@@ -110,5 +112,33 @@ impl Profiling {
     #[cfg(feature = "sharc-profile")]
     pub(super) fn sharc_rearmed(&mut self) {
         self.sharc_restarts += 1;
+    }
+}
+
+/// Arms each runtime the engine installs with the profilers a client switched on.
+pub(super) struct ProfileArming(pub(super) Arc<Mutex<Profiling>>);
+
+impl engine::RuntimeArming for ProfileArming {
+    #[cfg_attr(
+        not(any(feature = "cf-profile", feature = "sharc-profile")),
+        allow(unused_variables)
+    )]
+    fn arm(&self, runtime: &mut Runtime) {
+        let mut profiling = self.0.lock().expect("profiling");
+        profiling.set_sharc_base((0, 0, 0));
+        #[cfg(feature = "cf-profile")]
+        if profiling.cf_wanted() {
+            runtime.set_cf_profile(true);
+            profiling.cf_rearmed();
+        }
+        #[cfg(feature = "cf-profile")]
+        if profiling.peer_wanted() && runtime.set_peer_profile(true) {
+            profiling.peer_rearmed();
+        }
+        // A runtime without a DSP session answers false: it does not count and does not fail the install.
+        #[cfg(feature = "sharc-profile")]
+        if profiling.sharc_wanted() && runtime.set_sharc_profile(true) {
+            profiling.sharc_rearmed();
+        }
     }
 }

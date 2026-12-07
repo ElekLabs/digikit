@@ -10,9 +10,11 @@
 //! boot it once: the second waits for the entry and restores it.
 
 mod boot_lock;
+mod host_store;
 
 use boot_lock::clean_leftovers;
 pub use boot_lock::{BootClaim, BootWait, claim_boot_for};
+pub use host_store::HostStore;
 
 use std::fs;
 use std::path::{Path, PathBuf};

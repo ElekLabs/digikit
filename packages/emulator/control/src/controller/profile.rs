@@ -36,6 +36,14 @@ fn require_peer(has_peer_cpu: bool) -> Result<(), RpcError> {
 }
 
 impl Controller {
+    #[cfg_attr(
+        not(any(feature = "cf-profile", feature = "sharc-profile")),
+        allow(dead_code)
+    )]
+    fn profiling(&self) -> std::sync::MutexGuard<'_, Profiling> {
+        self.profiling.lock().expect("profiling")
+    }
+
     /// `cf.profile {enable?, core?}`: true starts the ColdFire profile of the core and clears it, false stops and clears, no `enable`
     /// reads the counters since the start (like `sharc.profile`). `core` is `"main"` (default) or `"peer"` (the second ColdFire of a
     /// two-CPU board; refused where the runtime has none). The cores are independent.
@@ -47,22 +55,20 @@ impl Controller {
             if core == CfCore::Peer {
                 return self.rpc_cf_profile_peer(enable);
             }
-            let restarts = self.profiling.cf_restarts();
+            let restarts = self.profiling().cf_restarts();
             // Set before the runtime call: a stop always clears the flag, a start is kept until a runtime arms it.
             if let Some(on) = enable {
-                self.profiling.want_cf(on);
+                self.profiling().want_cf(on);
             }
-            self.with_runtime(|r| {
-                if let Some(on) = enable {
-                    r.set_cf_profile(on);
-                    return Ok(json!({"enabled": on, "core": "main"}));
-                }
-                let mut v = r.cf_profile();
-                v["core"] = "main".into();
-                v["controller_cpu_ns"] = elektron_native_boot::thread_cpu_ns().into();
-                v["restarts"] = restarts.into();
-                Ok(v)
-            })
+            if let Some(on) = enable {
+                self.engine.set_cf_profile(on)?;
+                return Ok(json!({"enabled": on, "core": "main"}));
+            }
+            let mut v = self.engine.cf_profile()?;
+            v["core"] = "main".into();
+            v["controller_cpu_ns"] = elektron_native_boot::thread_cpu_ns().into();
+            v["restarts"] = restarts.into();
+            Ok(v)
         }
         #[cfg(not(feature = "cf-profile"))]
         {
@@ -77,19 +83,14 @@ impl Controller {
     /// The `core: "peer"` half of `cf.profile`.
     #[cfg(feature = "cf-profile")]
     fn rpc_cf_profile_peer(&mut self, enable: Option<bool>) -> RpcResult {
-        let restarts = self.profiling.peer_restarts();
-        let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
-        require_peer(runtime.has_peer_cpu())?;
+        let restarts = self.profiling().peer_restarts();
+        require_peer(self.engine.has_peer_cpu()?)?;
         if let Some(on) = enable {
-            self.profiling.want_peer(on);
-            runtime.set_peer_profile(on);
+            self.profiling().want_peer(on);
+            self.engine.set_peer_profile(on)?;
             return Ok(json!({"enabled": on, "core": "peer"}));
         }
-        let mut v = runtime.peer_profile().ok_or_else(|| {
-            RpcError::bad_params(
-                "the peer profile is off: start it with cf.profile {enable: true, core: \"peer\"}",
-            )
-        })?;
+        let mut v = self.engine.peer_profile()?;
         v["restarts"] = restarts.into();
         Ok(v)
     }
@@ -100,71 +101,21 @@ impl Controller {
         #[cfg(feature = "sharc-profile")]
         {
             let enable = p.opt_bool("enable")?;
-            let started = self.profiling.sharc_base();
-            let restarts = self.profiling.sharc_restarts();
+            let started = self.profiling().sharc_base();
+            let restarts = self.profiling().sharc_restarts();
             if let Some(on) = enable {
-                self.profiling.want_sharc(on);
+                self.profiling().want_sharc(on);
             }
-            let mut now = None;
-            let answer = self.with_runtime(|r| {
-                let unavailable = |m: &str| RpcError::new(code::AUDIO_UNAVAILABLE, m);
-                if let Some(on) = enable {
-                    if !r.set_sharc_profile(on) {
-                        return Err(unavailable("no DSP audio session"));
-                    }
-                    let frames = r.frames_sent();
-                    now = r.worker_report().map(|w| {
-                        let t = w.tiers.as_ref();
-                        (
-                            frames,
-                            t.map_or(0, |t| t.icount),
-                            t.map_or(0, |t| t.idle_skipped),
-                        )
-                    });
-                    return Ok(json!({"enabled": on}));
+            if let Some(on) = enable {
+                if let Some(base) = self.engine.set_sharc_profile(on)? {
+                    self.profiling().set_sharc_base(base);
                 }
-                let w = r
-                    .worker_report()
-                    .ok_or_else(|| unavailable("no DSP audio session"))?;
-                let (Some(regions), Some(hist)) = (w.region_profile.as_ref(), w.pc_hist.as_ref())
-                else {
-                    return Err(unavailable(
-                        "the DSP profile is off (call sharc.profile with enable: true)",
-                    ));
-                };
-                let counts = crate::sharc_profile::SharcCounts {
-                    blocks: r.frames_sent().saturating_sub(started.0),
-                    icount: w
-                        .tiers
-                        .as_ref()
-                        .map_or(0, |t| t.icount.saturating_sub(started.1)),
-                    idle_skipped: w
-                        .tiers
-                        .as_ref()
-                        .map_or(0, |t| t.idle_skipped.saturating_sub(started.2)),
-                    regions: regions
-                        .entries()
-                        .map(|(pc, e)| (pc, e.fast.instructions, e.aot.instructions))
-                        .collect(),
-                    hist: hist.clone(),
-                    engine: w.tiers.as_ref().map_or_else(Default::default, |t| {
-                        crate::sharc_profile::EngineTiers {
-                            fast: t.fast_insns,
-                            block: t.block_instructions.saturating_sub(t.fast_insns),
-                            interpreted: t.interpreted,
-                            idle_skipped: t.idle_skipped,
-                            traps: t.traps + t.block_traps,
-                        }
-                    }),
-                };
-                let mut v = crate::sharc_profile::profile_json(&counts);
-                v["restarts"] = restarts.into();
-                Ok(v)
-            })?;
-            if let Some(base) = now {
-                self.profiling.set_sharc_base(base);
+                return Ok(json!({"enabled": on}));
             }
-            Ok(answer)
+            let counts = self.engine.sharc_profile(started)?;
+            let mut v = crate::sharc_profile::profile_json(&counts);
+            v["restarts"] = restarts.into();
+            Ok(v)
         }
         #[cfg(not(feature = "sharc-profile"))]
         {
