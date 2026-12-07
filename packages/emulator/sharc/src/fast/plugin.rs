@@ -50,7 +50,8 @@ impl PluginBackend {
         let lib = dynlib::open(Path::new(path))?;
         let sym = |name: &str| -> Result<*mut c_void, String> {
             let n = CString::new(name).unwrap();
-            let p = dynlib::symbol(lib, &n);
+            // SAFETY: `lib` is the handle `dynlib::open` returned above and stays open for the process.
+            let p = unsafe { dynlib::symbol(lib, &n) };
             if p.is_null() {
                 Err(format!("{path}: no symbol {name}"))
             } else {
