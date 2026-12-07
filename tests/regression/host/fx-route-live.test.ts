@@ -270,11 +270,19 @@ for (const { afterEpoch, loaderResult } of [
     let observations = 0;
     let pcmStarted = false;
     const expectedNames = loaderResult === 0 ? ['test/sine'] : [];
-    const fields = [0x444b4254, 2, 0, 0, 1, 0, 0, 1, expectedNames.length, 1, loaderResult >>> 0];
+    // guest memory as the boot reads it: `DKRT_BOOT` (the summary words), `DKRT_INDEX` with one entry whose row holds the module's loader result
+    const [bootAt, indexAt, entryAt, entryMagic, entryResult] = [4096, 8192, 12288, 0x4d524543, 120];
+    const fields = [0x444b4254, 2, 0, 0, 1, 0, 0, 1, expectedNames.length, 1];
+    const memory = new Map<number, number>([
+      [indexAt, entryAt],
+      [entryAt, entryMagic],
+      [entryAt + entryResult, loaderResult >>> 0],
+      ...fields.map((value, i): [number, number] => [bootAt + 4 * i, value]),
+    ]);
     const plan: RuntimePlan = {
       base: { device: 'dt2', version: '1.17', syx_sha256: 'a'.repeat(64) },
       modules: ['core/runtime'],
-      symbols: { 'core/runtime:DKRT_BOOT': 4096 },
+      symbols: { 'core/runtime:DKRT_BOOT': bootAt, 'core/runtime:DKRT_INDEX': indexAt },
       output: { syx_sha256: 'b'.repeat(64) },
     };
     fake.ready.mockImplementation(async () => {
@@ -310,7 +318,7 @@ for (const { afterEpoch, loaderResult } of [
           return {};
         }),
         guardReport: vi.fn(async () => ({ total: 0, hits: [] })),
-        memPeek: vi.fn(async (address: number) => fields[(address - 4096) / 4]),
+        memPeek: vi.fn(async (address: number) => memory.get(address) ?? 0),
       },
       status: vi.fn(async () => {
         const pending = observations++ === 0 ? 1 : 0;
