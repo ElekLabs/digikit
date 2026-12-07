@@ -327,3 +327,36 @@ def test_a_plumbing_entry_that_matches_no_file_is_reported(tmp_path: Path) -> No
     (tmp_path / "d").mkdir()
     entries = ["a/x.rs", "a/gone.rs", "d/", "e/"]
     assert emud_key.stale_plumbing(entries, tmp_path) == ["a/gone.rs", "e/"]
+
+
+def test_ports_fw_is_no_daemon_input_and_a_port_toml_moves_its_device(
+    tmp_path: Path,
+) -> None:
+    # The daemon reads ports/<dev>-<ver>.toml (runtime patching) and never ports/fw.
+    for stem, short in (("one", "c1"), ("two", "c2")):
+        (tmp_path / "devices").mkdir(exist_ok=True)
+        (tmp_path / "devices" / f"{stem}.toml").write_text(
+            f'[device]\nshort = "{short}"\n[acceptance]\nfirmware = "1.0"\n'
+        )
+        (tmp_path / "ports").mkdir(exist_ok=True)
+        (tmp_path / "ports" / f"{short}-1.0.toml").write_text(short)
+    (tmp_path / "ports/fw").mkdir()
+    (tmp_path / "ports/fw/decl.toml").write_text("decl")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+
+    def keys(keep: str) -> tuple[str, str]:
+        names = sorted(emud_key.repo_files(tmp_path))
+        assert "ports/fw/decl.toml" not in names
+        args = (make(tmp_path), names, "", tmp_path)
+        return (
+            emud_key.test_key_of(*args, keep=keep),
+            emud_key.guest_key_of(*args, keep=keep, schema=1),
+        )
+
+    base = {short: keys(short) for short in ("c1", "c2")}
+    (tmp_path / "ports/fw/decl.toml").write_text("edited")
+    assert {short: keys(short) for short in ("c1", "c2")} == base
+    (tmp_path / "ports/c2-1.0.toml").write_text("edited")
+    assert keys("c1") == base["c1"]
+    assert keys("c2")[0] != base["c2"][0]
+    assert keys("c2")[1] != base["c2"][1]

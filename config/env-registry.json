@@ -549,6 +549,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "Seconds a load waits for another process's cold boot of the same snapshot entry before booting itself, and the age at which a boot lock is stale (default 600)."
   },
+  "DIGI_UPDATE_SNAPSHOT_GOLDEN": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Set when running the snapshot golden unit tests (machine, elektron-native-boot) to rewrite their crate's snapshot-golden.txt (the format line is kept) instead of comparing."
+  },
   "DIGI_SNAPSHOT_MAX_GB": {
    "owner": "rust:packages/emulator",
    "purpose": "Size cap in GB of the daemon's snapshot store (least recently used entries are deleted after a new one is published; default 5, 0 for no cap)."

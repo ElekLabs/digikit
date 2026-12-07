@@ -92,9 +92,10 @@
       "inputs": [
         "{workspaceRoot}/tools/nx/contract-pins.mjs",
         "{workspaceRoot}/packages/emulator/control/contract-pins.json",
+        "{workspaceRoot}/packages/emulator/machine/snapshot-golden.txt",
+        "{workspaceRoot}/packages/emulator/boot/snapshot-golden.txt",
         "{workspaceRoot}/packages/emulator/control/src/**/*.rs",
-        "{workspaceRoot}/packages/emulator/coupled/src/lib.rs",
-        "{workspaceRoot}/packages/emulator/boot/src/runtime.rs",
+        "{workspaceRoot}/packages/emulator/boot/src/**/*.rs",
         { "externalDependencies": [] }
       ],
       "outputs": [],
@@ -102,7 +103,7 @@
         "command": "node tools/nx/contract-pins.mjs",
         "cwd": "."
       },
-      "description": "The controller's RPC surface (proto.rs, dispatch.rs) and snapshot save and restore code match the hashes pinned to SCHEMA_VERSION and SNAPSHOT_FORMAT: fails with the version to bump or the pin to update (`lint` depends on it)."
+      "description": "The controller's RPC surface (the method names of `Controller::rpc`, the types of proto.rs) and the snapshot bytes (golden file, `Emulator::save_state`/`load_state` bodies) match the hashes pinned to SCHEMA_VERSION and SNAPSHOT_FORMAT: fails with the version to bump or the pin to update (`lint` depends on it)."
     },
     "service-versions": {
       "executor": "nx:run-commands",
