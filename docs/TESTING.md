@@ -301,7 +301,9 @@ benchlock: waiting for shared (2 of 2 held, place 1 in queue; holders: shared 'n
 benchlock: acquired shared 'nx' after 17.9s
 ```
 
-A holder exports `DIGI_BENCH_SLOT=held` and `DIGI_BENCH_HOLDER=PID` to its children: a nested shared acquire (the launcher under a gate, the scenario runner under the launcher) takes no second slot, so wrapping a launcher again is harmless but gains nothing. A holder or waiter whose process died is dropped by the next acquirer or by `status`: a killed run never leaks a slot. `BENCHLOCK=0` disables the lock.
+A holder exports `DIGI_BENCH_SLOT=held` and `DIGI_BENCH_HOLDER=PID:START` to its children: a nested shared acquire (the scenario runner under the launcher) takes no second slot, so wrapping a launcher again is harmless but gains nothing. An exclusive acquire inside a held slot (for example `sharc_matrix` timing under the launcher) can never be granted, because it would wait for its own caller: it fails at once with `NestedExclusive`, naming the outer holder; run it outside that holder. `tools/nx/gate.mjs` holds no slot itself: a gate's host chain and its device command each take a slot through `nx.mjs`, so one gate can hold two slots. That is safe because no slot holder waits on a sibling launch, so every holder finishes. A holder or waiter whose process died (or whose pid now belongs to a process with another start time) is dropped by the next acquirer or by `status`: a killed run never leaks a slot. `BENCHLOCK=0` disables the lock.
+
+Compatibility with sessions still running the earlier readers-writer code: a shared holder also holds a shared flock on `out/.benchlock`, an exclusive holder an exclusive one, so old and new holders exclude each other as before. The gate file is polled without blocking: an older exclusive waiter keeps it for its whole wait, and a new acquirer then prints whom it waits for and honours its timeout.
 
 ### Service contract suite
 

@@ -6,10 +6,12 @@ several holders in one test process would nest under each other.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -83,9 +85,8 @@ def test_n_admitted_and_next_waits(jobs, tmp_path) -> None:
     a, b = jobs("shared", "a"), jobs("shared", "b")
     assert admitted(a) and admitted(b)
     c = jobs("shared", "c")
-    queued(1)
-    time.sleep(0.2)
-    assert sorted(labels()) == ["a", "b"] and len(benchlock.waiters()) == 1
+    queued(1)  # a ticket still present means c was not admitted
+    assert sorted(labels()) == ["a", "b"]
     (tmp_path / "release" / "all").touch()
     assert admitted(c)
 
@@ -136,12 +137,172 @@ def test_exclusive_waits_for_all_and_blocks_new_shared(jobs, tmp_path) -> None:
     x = jobs("exclusive", "x")
     queued(1)
     s = jobs("shared", "s")  # a slot is free, but x is ahead of it
-    queued(2)
-    time.sleep(0.2)
+    queued(2)  # both tickets present: neither x nor s was admitted
     assert labels() == ["a"]
     (tmp_path / "release" / "all").touch()
     assert admitted(x)
     assert admitted(s)
+
+
+def sidecar(directory, name: str, info: dict) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / name).write_text(json.dumps(info))
+
+
+def test_old_exclusive_holder_blocks_new_shared() -> None:
+    # The earlier protocol: LOCK_EX on the lock file, no sidecar.
+    lock = benchlock.lock_path()
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock, "a+") as old:
+        fcntl.flock(old, fcntl.LOCK_EX)
+        with (
+            pytest.raises(benchlock.LockTimeout),
+            benchlock.hold("shared", "new", timeout=0.2),
+        ):
+            pass
+        assert benchlock.waiters() == []
+    with benchlock.hold("shared", "new", timeout=2):
+        assert labels() == ["new"]
+
+
+def test_old_shared_holder_blocks_new_exclusive_but_not_new_shared() -> None:
+    lock = benchlock.lock_path()
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock, "a+") as old:
+        fcntl.flock(old, fcntl.LOCK_SH)
+        with benchlock.hold("shared", "new", timeout=2):
+            assert labels() == ["new"]
+        with (
+            pytest.raises(benchlock.LockTimeout),
+            benchlock.hold("exclusive", "x", timeout=0.2),
+        ):
+            pass
+    with benchlock.hold("exclusive", "x", timeout=2):
+        assert labels() == ["x"]
+
+
+def test_new_holder_takes_the_old_lock_file() -> None:
+    lock = benchlock.lock_path()
+    with benchlock.hold("shared", "new"), open(lock, "a+") as old:
+        with pytest.raises(BlockingIOError):  # an old exclusive acquirer waits
+            fcntl.flock(old, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(old, fcntl.LOCK_SH | fcntl.LOCK_NB)  # an old shared one enters
+
+
+def test_gate_held_by_old_waiter_honours_timeout() -> None:
+    gate = benchlock._gate_path(benchlock.lock_path())
+    gate.parent.mkdir(parents=True, exist_ok=True)
+    with open(gate, "a+") as old:
+        fcntl.flock(old, fcntl.LOCK_EX)
+        with (
+            pytest.raises(benchlock.LockTimeout),
+            benchlock.hold("shared", "new", timeout=0.2),
+        ):
+            pass
+
+
+def test_exclusive_inside_held_slot_fails_fast() -> None:
+    with benchlock.hold("shared", "outer"):
+        with (
+            pytest.raises(benchlock.NestedExclusive, match="outer"),
+            benchlock.hold("exclusive", "inner", timeout=5),
+        ):
+            pass
+        assert labels() == ["outer"]
+    assert os.environ.get(benchlock.SLOT_ENV) is None
+
+
+def test_exclusive_with_dead_outer_marker_is_a_normal_acquire(monkeypatch) -> None:
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    monkeypatch.setenv(benchlock.SLOT_ENV, "held")
+    monkeypatch.setenv(benchlock.HOLDER_ENV, str(dead.pid))
+    with benchlock.hold("exclusive", "x", timeout=2):
+        assert labels() == ["x"]
+
+
+def test_threads_share_one_marker_cleared_by_the_last_release() -> None:
+    entered, release = [threading.Event(), threading.Event()], threading.Event()
+    done = threading.Barrier(3)
+
+    def worker(k: int) -> None:
+        with benchlock.hold("shared", f"t{k}", timeout=5):
+            entered[k].set()
+            release.wait(10)
+        done.wait(10)
+
+    threads = [threading.Thread(target=worker, args=(k,)) for k in range(2)]
+    for t in threads:
+        t.start()
+    for e in entered:
+        assert e.wait(10)
+    assert os.environ[benchlock.SLOT_ENV] == "held"
+    release.set()
+    done.wait(10)
+    for t in threads:
+        t.join(10)
+    assert os.environ.get(benchlock.SLOT_ENV) is None
+    assert os.environ.get(benchlock.HOLDER_ENV) is None
+    assert benchlock.holders() == []
+
+
+def test_thread_nested_under_other_thread_keeps_marker_until_both_leave() -> None:
+    outer_in, inner_in = threading.Event(), threading.Event()
+    outer_out, inner_out = threading.Event(), threading.Event()
+
+    def outer() -> None:
+        with benchlock.hold("shared", "outer"):
+            outer_in.set()
+            outer_out.wait(10)
+
+    def inner() -> None:
+        with benchlock.hold("shared", "inner"):  # nested under the other thread
+            inner_in.set()
+            inner_out.wait(10)
+
+    a = threading.Thread(target=outer)
+    a.start()
+    assert outer_in.wait(10)
+    b = threading.Thread(target=inner)
+    b.start()
+    assert inner_in.wait(10)
+    assert labels() == ["outer"]
+    outer_out.set()
+    a.join(10)
+    assert os.environ[benchlock.SLOT_ENV] == "held"  # the inner holder still runs
+    inner_out.set()
+    b.join(10)
+    assert os.environ.get(benchlock.SLOT_ENV) is None
+
+
+def test_pid_with_another_start_time_is_dead() -> None:
+    sdir = benchlock._sidecar_dir(benchlock.lock_path())
+    real = benchlock._start_time(os.getpid())
+    assert real
+    base = {"pid": os.getpid(), "mode": "shared", "label": "x", "start": 0}
+    sidecar(sdir, "a.json", base | {"pstart": real})
+    sidecar(sdir, "b.json", base | {"pstart": real + "-reused", "label": "reused"})
+    assert [i["label"] for i in benchlock.holders()] == ["x"]
+    assert not (sdir / "b.json").exists()
+
+
+def test_outer_marker_with_another_start_time_is_dead(monkeypatch) -> None:
+    monkeypatch.setenv(benchlock.SLOT_ENV, "held")
+    monkeypatch.setenv(benchlock.HOLDER_ENV, f"{os.getpid()}:not-my-start")
+    with benchlock.hold("exclusive", "x", timeout=2):
+        assert labels() == ["x"]
+
+
+def test_old_unparsable_file_is_removed_young_one_kept() -> None:
+    sdir = benchlock._sidecar_dir(benchlock.lock_path())
+    sdir.mkdir(parents=True)
+    old, young = sdir / "old.json", sdir / "young.json"
+    old.write_text("{")
+    young.write_text("{")
+    past = time.time() - benchlock.STALE_FILE_S - 5
+    os.utime(old, (past, past))
+    assert benchlock.holders() == []
+    assert not old.exists() and young.exists()
 
 
 def test_dead_holder_slot_is_reclaimed() -> None:

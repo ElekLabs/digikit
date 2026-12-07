@@ -5,14 +5,27 @@ machine-wide (N = DIGI_BENCH_SLOTS, default DEFAULT_SLOTS). Timed runs hold the 
 exclusive: they wait until no slot is held. Waiters queue FIFO across processes, so an
 exclusive waiter at the head blocks every shared acquirer behind it (writer preference).
 
-A holder exports DIGI_BENCH_SLOT=held and DIGI_BENCH_HOLDER=<pid> to its children (and
-this process): a nested shared acquisition under a live holder takes no second slot, since
-N gates that each hold one slot and wait for another would deadlock.
+A holder exports DIGI_BENCH_SLOT=held and DIGI_BENCH_HOLDER=<pid>:<start> to its children
+(and this process): a nested shared acquisition under a live holder takes no second slot,
+since N holders that each hold one slot and wait for another would deadlock. An exclusive
+acquisition under a live holder cannot be granted (it would wait for its own caller) and
+raises NestedExclusive at once, naming the outer holder.
+
+tools/nx/gate.mjs holds no slot. A gate's host chain and its device command each take their
+own slot through nx.mjs, so one gate can hold two slots. That is safe: no slot holder waits
+on a sibling launch, so every holder finishes and frees its slot.
 
 State lives in files beside the lock path, all changed under a short flock on
 `<lock>.gate`: a holder sidecar `<lock>.d/<pid>.<n>.json` and a queue ticket
-`<lock>.q/<seq>.<pid>.<n>.json`. A holder or waiter whose pid is dead is dropped by the
-next acquirer or by `status`, so a killed process never leaks a slot.
+`<lock>.q/<seq>.<pid>.<n>.json`, each written to a temp file and renamed. A holder or
+waiter whose process is dead (its pid is gone, or the pid now has another start time) is
+dropped by the next acquirer or by `status`, so a killed process never leaks a slot.
+
+Rollout compatibility with the earlier readers-writer protocol (older sessions run old code
+for hours): a shared holder also holds LOCK_SH on `<lock>` and an exclusive holder LOCK_EX,
+so old exclusive runs exclude new shared ones and the reverse. The earlier code held
+`<lock>.gate` for the whole wait of an exclusive acquirer, so the gate is taken with
+LOCK_NB and retried (honouring the timeout) and the waiter prints whom it waits for.
 
     with benchlock.hold("exclusive", "pgo bench") as h: ...
     uv run python -m tools.devtools.benchlock status
@@ -31,6 +44,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -41,6 +55,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PATH = ROOT / "out" / ".benchlock"
 POLL_S = 0.05
 DEFAULT_SLOTS = 4
+STALE_FILE_S = 5.0
+START_TTL_S = 2.0
 SLOTS_ENV = "DIGI_BENCH_SLOTS"
 SLOT_ENV = "DIGI_BENCH_SLOT"
 HOLDER_ENV = "DIGI_BENCH_HOLDER"
@@ -115,8 +131,59 @@ def _queue_dir(path: Path) -> Path:
     return path.with_name(path.name + ".q")
 
 
+_starts: dict[int, tuple[float, str | None]] = {}
+
+
+def _start_time(pid: int) -> str | None:
+    """An opaque token of when `pid` started; None when this host cannot tell."""
+    cached = _starts.get(pid)
+    if cached is not None and time.monotonic() - cached[0] < START_TTL_S:
+        return cached[1]
+    token: str | None = None
+    if sys.platform.startswith("linux"):
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text()
+            token = stat.rsplit(")", 1)[1].split()[19]  # field 22: start in ticks
+        except (OSError, IndexError):
+            token = None
+    elif os.name != "nt":
+        try:
+            out = subprocess.run(
+                ["ps", "-o", "lstart=", "-p", str(pid)],
+                capture_output=True,
+                text=True,
+                env=os.environ | {"LC_ALL": "C"},
+                timeout=5,
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        token = out or None
+    _starts[pid] = (time.monotonic(), token)
+    return token
+
+
+def _same_process(pid: int, recorded: str | None) -> bool:
+    """Whether `pid` is alive and, when a start time was recorded, is still that process."""
+    if not _alive(pid):
+        return False
+    if not recorded:
+        return True
+    current = _start_time(pid)
+    return current is None or current == recorded
+
+
+def _write(path: Path, info: dict) -> None:
+    """Write a sidecar or ticket whole: a reader never sees a half-written file."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(info))
+    os.replace(tmp, path)
+
+
 def _live(directory: Path, clean: bool) -> list[dict]:
-    """Entries of `directory` whose pid is alive, in name order; dead ones are removed."""
+    """Entries of `directory` whose process is alive, in name order; dead ones are removed.
+
+    An unparsable file older than STALE_FILE_S (a crashed writer) is removed too.
+    """
     found: list[dict] = []
     if not directory.is_dir():
         return found
@@ -124,10 +191,13 @@ def _live(directory: Path, clean: bool) -> list[dict]:
         try:
             info = json.loads(entry.read_text())
             pid = int(info["pid"])
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError):
+            with contextlib.suppress(OSError):
+                if clean and time.time() - entry.stat().st_mtime > STALE_FILE_S:
+                    entry.unlink()
             continue
         info["_file"] = str(entry)
-        if _alive(pid):
+        if _same_process(pid, info.get("pstart")):
             found.append(info)
         elif clean:
             with contextlib.suppress(OSError):
@@ -138,7 +208,7 @@ def _live(directory: Path, clean: bool) -> list[dict]:
 def holders(
     path: str | os.PathLike[str] | None = None, clean: bool = True
 ) -> list[dict]:
-    """Live holders from the sidecars; entries of dead pids are removed."""
+    """Live holders from the sidecars; entries of dead processes are removed."""
     return _live(_sidecar_dir(lock_path(path)), clean)
 
 
@@ -163,11 +233,55 @@ def _lane() -> str:
     return ROOT.name
 
 
+class NestedExclusive(RuntimeError):
+    """An exclusive acquire inside a held slot: it would wait for its own caller."""
+
+
+class _Wait:
+    """The clock and the once-only notice of one acquire."""
+
+    def __init__(self, mode: str, timeout: float | None, path: Path) -> None:
+        self.mode = mode
+        self.timeout = timeout
+        self.path = path
+        self.start = time.monotonic()
+        self.announced = False
+        self.last_notice = self.start
+
+    def check(self) -> float:
+        now = time.monotonic()
+        if self.timeout is not None and now - self.start >= self.timeout:
+            raise LockTimeout(f"benchlock: {self.mode} not acquired in {self.timeout}s")
+        return now
+
+    def notice(self, text: str) -> None:
+        """Print `text` once, then again every minute."""
+        now = time.monotonic()
+        if not self.announced or now - self.last_notice >= 60.0:
+            print(f"benchlock: {text}", file=sys.stderr, flush=True)
+            self.announced, self.last_notice = True, now
+
+
 @contextlib.contextmanager
-def _mutex(path: Path) -> Iterator[None]:
-    """The short critical section over the holder and queue files."""
+def _mutex(path: Path, wait: _Wait) -> Iterator[None]:
+    """The short critical section over the holder and queue files.
+
+    The gate is polled with LOCK_NB: an earlier benchlock keeps it for a whole exclusive
+    wait, which must not hang this acquirer past its timeout.
+    """
     with open(_gate_path(path), "a+") as gate:
-        fcntl.flock(gate, fcntl.LOCK_EX)
+        while True:
+            try:
+                fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                wait.check()
+                wait.notice(
+                    f"waiting for {wait.mode}: the gate file is held by another "
+                    f"process (an older benchlock waiting for exclusive?); "
+                    f"holders: {_describe(holders(path, clean=False))}"
+                )
+                time.sleep(POLL_S)
         try:
             yield
         finally:
@@ -190,14 +304,78 @@ class Hold:
         self.waited = 0.0
 
 
-def _nested(mode: str) -> bool:
-    """A shared request under a live holder of this process tree takes no second slot."""
-    if mode != "shared" or os.environ.get(SLOT_ENV) != "held":
-        return False
+# In-process holders: the nested check and the marker in os.environ are one atomic step.
+_proc_lock = threading.Lock()
+_proc_count = 0
+_proc_saved: dict[str, str | None] = {}
+
+
+def _outer_holder(path: Path) -> str | None:
+    """The live outer holder this process tree exported, as text; None when there is none."""
+    if os.environ.get(SLOT_ENV) != "held":
+        return None
+    pid_text, _, recorded = os.environ.get(HOLDER_ENV, "").partition(":")
     try:
-        return _alive(int(os.environ[HOLDER_ENV]))
-    except (KeyError, ValueError):
-        return False
+        pid = int(pid_text)
+    except ValueError:
+        return None
+    if not _same_process(pid, recorded or None):
+        return None
+    mine = [h for h in holders(path, clean=False) if h["pid"] == pid]
+    return _describe(mine) if mine else f"pid {pid}"
+
+
+def _count_in(set_marker: bool) -> None:
+    """Count one in-process holder (the process lock is held); the first one saves the env."""
+    global _proc_count
+    if _proc_count == 0:
+        _proc_saved.update({k: os.environ.get(k) for k in (SLOT_ENV, HOLDER_ENV)})
+    if set_marker:
+        me = os.getpid()
+        start = _start_time(me)
+        os.environ[SLOT_ENV] = "held"
+        os.environ[HOLDER_ENV] = f"{me}:{start}" if start else str(me)
+    _proc_count += 1
+
+
+def _enter_nested(path: Path, mode: str, label: str) -> bool:
+    """True, counted as an in-process holder, when `mode` is nested under a live holder.
+
+    Raises NestedExclusive for an exclusive request under a live holder.
+    """
+    with _proc_lock:
+        outer = _outer_holder(path)
+        if outer is None:
+            return False
+        if mode == "exclusive":
+            raise NestedExclusive(
+                f"benchlock: exclusive '{label}' requested inside a held slot "
+                f"(outer holder: {outer}). An exclusive hold waits for every holder "
+                f"to end, so it would wait for its own caller. Run it outside that "
+                f"holder (not under the nx launcher or a shared benchlock run)."
+            )
+        _count_in(set_marker=False)
+        return True
+
+
+def _mark() -> None:
+    """Count the holder that took a slot and export the marker to its children."""
+    with _proc_lock:
+        _count_in(set_marker=True)
+
+
+def _leave() -> None:
+    """Under the process lock: drop one in-process holder; the last one clears the marker."""
+    global _proc_count
+    with _proc_lock:
+        _proc_count -= 1
+        if _proc_count == 0:
+            for k, v in _proc_saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+            _proc_saved.clear()
 
 
 @contextlib.contextmanager
@@ -210,45 +388,62 @@ def hold(
     if mode not in ("shared", "exclusive"):
         raise ValueError(f"mode must be shared or exclusive, not {mode!r}")
     h = Hold(mode, label)
-    if disabled() or _nested(mode):
+    if disabled():
         yield h
         return
     lpath = lock_path(path)
+    # A shared request under a live holder takes no second slot (but counts as in-process).
+    if _enter_nested(lpath, mode, label):
+        try:
+            yield h
+        finally:
+            _leave()
+        return
+    wait = _Wait(mode, timeout, lpath)
+    lpath.parent.mkdir(parents=True, exist_ok=True)
     sdir, qdir = _sidecar_dir(lpath), _queue_dir(lpath)
     for d in (sdir, qdir):
         d.mkdir(parents=True, exist_ok=True)
-    start = time.monotonic()
     n = next(_counter)
+    me = os.getpid()
     info = {
-        "pid": os.getpid(),
+        "pid": me,
+        "pstart": _start_time(me),
         "mode": mode,
         "label": label,
         "lane": _lane(),
         "start": time.time(),
     }
-
-    # Join the queue: the sequence number is past every live ticket.
-    with _mutex(lpath):
-        seq = max(
-            [int(Path(t["_file"]).name.split(".")[0]) for t in waiters(lpath)] + [0]
-        )
-        seq = max(seq + 1, time.time_ns())
-        ticket = f"{seq:020d}.{os.getpid()}.{n}.json"
-        (qdir / ticket).write_text(json.dumps(info))
-    side = sdir / f"{os.getpid()}.{n}.json"
-    announced = False
-    last_notice = start
-    try:
-        while True:
-            with _mutex(lpath):
-                held = holders(lpath)
-                queue = waiters(lpath)
-                if _admissible(mode, held, queue, ticket):
-                    side.write_text(json.dumps(info | {"start": time.time()}))
-                    (qdir / ticket).unlink()
-                    break
-            now = time.monotonic()
-            if not announced or now - last_notice >= 60.0:
+    flag = fcntl.LOCK_SH if mode == "shared" else fcntl.LOCK_EX
+    side = sdir / f"{me}.{n}.json"
+    ticket = ""
+    with open(lpath, "a+") as handle:
+        try:
+            # Join the queue: the sequence number is past every live ticket.
+            with _mutex(lpath, wait):
+                seq = max(
+                    [int(Path(t["_file"]).name.split(".")[0]) for t in waiters(lpath)]
+                    + [0]
+                )
+                ticket = f"{max(seq + 1, time.time_ns()):020d}.{me}.{n}.json"
+                _write(qdir / ticket, info)
+            while True:
+                flock_busy = False
+                with _mutex(lpath, wait):
+                    held = holders(lpath)
+                    queue = waiters(lpath)
+                    if _admissible(mode, held, queue, ticket):
+                        # Also take the earlier protocol's lock, so its holders and
+                        # this one exclude each other.
+                        try:
+                            fcntl.flock(handle, flag | fcntl.LOCK_NB)
+                        except BlockingIOError:
+                            flock_busy = True
+                        else:
+                            _write(side, info | {"start": time.time()})
+                            (qdir / ticket).unlink()
+                            break
+                wait.check()
                 place = next(
                     (
                         k
@@ -257,40 +452,37 @@ def hold(
                     ),
                     1,
                 )
-                print(
-                    f"benchlock: waiting for {mode} ({len(held)} of "
-                    f"{slots() if mode == 'shared' else 1} held, place {place} in queue; "
-                    f"holders: {_describe(held)})",
-                    file=sys.stderr,
-                    flush=True,
+                cap = slots() if mode == "shared" else 1
+                tail = (
+                    "; the lock file is held by an older benchlock process"
+                    if flock_busy
+                    else ""
                 )
-                announced, last_notice = True, now
-            if timeout is not None and now - start >= timeout:
-                raise LockTimeout(f"benchlock: {mode} not acquired in {timeout}s")
-            time.sleep(POLL_S)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            (qdir / ticket).unlink()
-        raise
-    h.waited = time.monotonic() - start
-    if announced:
-        print(
-            f"benchlock: acquired {mode} '{label}' after {h.waited:.1f}s",
-            file=sys.stderr,
-            flush=True,
-        )
-    saved = {k: os.environ.get(k) for k in (SLOT_ENV, HOLDER_ENV)}
-    os.environ[SLOT_ENV], os.environ[HOLDER_ENV] = "held", str(os.getpid())
-    try:
-        yield h
-    finally:
-        for k, v in saved.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
-        with contextlib.suppress(OSError):
-            side.unlink()
+                wait.notice(
+                    f"waiting for {mode} ({len(held)} of {cap} held, place {place} in "
+                    f"queue{tail}; holders: {_describe(held)})"
+                )
+                time.sleep(POLL_S)
+        except BaseException:
+            if ticket:
+                with contextlib.suppress(OSError):
+                    (qdir / ticket).unlink()
+            raise
+        h.waited = time.monotonic() - wait.start
+        if wait.announced:
+            print(
+                f"benchlock: acquired {mode} '{label}' after {h.waited:.1f}s",
+                file=sys.stderr,
+                flush=True,
+            )
+        _mark()
+        try:
+            yield h
+        finally:
+            _leave()
+            with contextlib.suppress(OSError):
+                side.unlink()
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def cmd_status(args: argparse.Namespace) -> int:
