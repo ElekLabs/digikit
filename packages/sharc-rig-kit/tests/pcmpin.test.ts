@@ -9,14 +9,13 @@ import {
   compare,
   deviceBlockFrames,
   measure,
-  parseFloatWav,
   readPin,
   report,
   sineProblems,
   upgradeV1,
   writePin,
 } from '../src/pcmpin.ts';
-import { wavBytes } from '../src/plot.ts';
+import { parseFloatWav, wavBytes } from '@digi/signal';
 
 const HZ = 440 * 2 ** (-9 / 12); // MIDI 60
 const ONSET = 194;

@@ -23,7 +23,11 @@ export const firmwareDir = (env = process.env) =>
 export const CELLS = acceptanceCells(root);
 /** The stock image of a cell. */
 export const syxPath = (cell, env = process.env) => join(firmwareDir(env), cell.syx);
-const READY_FILES = ['digi-audio-m5.snap', 'digi-audio-dn2-image.bin', 'digi-audio-m5.snap.dsp', 'SOURCE.json'];
+/** The files of a ready dir the key hashes. */
+export const READY_FILES = ['digi-audio-m5.snap', 'digi-audio-dn2-image.bin', 'digi-audio-m5.snap.dsp', 'SOURCE.json'];
+
+/** The sample card of the cells that have one (repo-relative). */
+export const SAMPLES_DIR = 'out/runs/patchkit/samples';
 
 const filesUnder = (dir) =>
   walkFiles(dir)
@@ -96,19 +100,22 @@ export const overrideInputs = async (env = process.env) => {
   return lines;
 };
 
-export const deviceInputs = async () => {
+/** The environment variable that points a cell's ready-dir hash (and its boot) at another directory. */
+export const readyOverrideVar = (cell) => `DIGI_PK_READY_${cell.dev.toUpperCase()}_${cell.ver.replace('.', '')}`;
+
+// `device` (a short id) hashes that device's cell only; null hashes every cell (a full key, a test that loads the whole registry).
+export const deviceInputs = async (device = null) => {
   const lines = [];
-  for (const c of CELLS) {
+  for (const c of CELLS.filter((cell) => !device || cell.dev === device)) {
     const label = `${c.dev}-${c.ver}`;
     lines.push(`${label}/syx ${await sha256FileOrMissing(syxPath(c))}`);
     // a cell without a snapshot (`ready` unset) boots cold: no ready files to hash
     if (c.ready) {
-      const readyDir =
-        process.env[`DIGI_PK_READY_${c.dev.toUpperCase()}_${c.ver.replace('.', '')}`] ?? join(root, c.ready);
+      const readyDir = process.env[readyOverrideVar(c)] ?? join(root, c.ready);
       for (const f of READY_FILES) lines.push(`${label}/ready/${f} ${await sha256FileOrMissing(join(readyDir, f))}`);
     }
     if (c.samples) {
-      const dir = join(root, 'out/runs/patchkit/samples');
+      const dir = join(root, SAMPLES_DIR);
       for (const rel of filesUnder(dir)) {
         if (isFile(join(dir, rel))) lines.push(`${c.dev}/samples/${rel} ${await sha256FileOrMissing(join(dir, rel))}`);
       }
@@ -118,4 +125,7 @@ export const deviceInputs = async () => {
   return sha256Of(`device-inputs v2\n${[...lines, ...(await overrideInputs())].join('\n')}`);
 };
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) console.log(await deviceInputs());
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const at = process.argv.indexOf('--device');
+  console.log(await deviceInputs(at > 0 ? process.argv[at + 1] : null));
+}

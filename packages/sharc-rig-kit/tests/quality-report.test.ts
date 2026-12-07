@@ -2,9 +2,9 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { FS } from '../src/analysis.ts';
+import { FS, wavBytes } from '@digi/signal';
 import { writeAudioComparison } from '../src/audio-artifact.ts';
-import { Raster, wavBytes } from '../src/plot.ts';
+import { Raster } from '../src/plot.ts';
 import { qualityJson, qualityMarkdown, writeQualityReport, type QualityReport } from '../src/quality-report.ts';
 
 it('renders the same findings and non-finite numbers in JSON and Markdown', () => {
@@ -90,7 +90,7 @@ it('exports portable comparison media while keeping case and source evidence ref
   try {
     const baseline = path.join(dir, "be'fore).wav");
     const candidate = path.join(dir, 'after.wav');
-    const baselineBytes = wavBytes(Array(64).fill(0), FS);
+    const baselineBytes = Buffer.from(wavBytes(Array(64).fill(0), FS));
     writeFileSync(baseline, baselineBytes);
     writeFileSync(candidate, wavBytes(Array(64).fill(0.25), FS));
     const { file } = writeAudioComparison(baseline, candidate, path.join(dir, 'comparison'));

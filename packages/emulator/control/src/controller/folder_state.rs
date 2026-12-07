@@ -31,6 +31,8 @@ pub(super) struct FolderState {
     auto_card: Option<(PathBuf, PathBuf)>,
     /// The card `default_card` just built from a device folder, taken by the load that mounts it.
     next_auto: Option<(PathBuf, PathBuf)>,
+    /// `Config::plusdrive_out_dir`: where mirror backups go when `$DIGI_PLUSDRIVE_OUT` is not set.
+    plusdrive_out_dir: Option<PathBuf>,
 }
 
 impl FolderState {
@@ -38,6 +40,7 @@ impl FolderState {
         device_folders: Option<&DeviceFoldersConfig>,
         mirror_dir: Option<PathBuf>,
         repo_root: Option<&Path>,
+        plusdrive_out_dir: Option<PathBuf>,
     ) -> Self {
         Self {
             mirror: None,
@@ -56,7 +59,12 @@ impl FolderState {
             },
             auto_card: None,
             next_auto: None,
+            plusdrive_out_dir,
         }
+    }
+
+    pub(super) fn plusdrive_out_dir(&self) -> Option<&PathBuf> {
+        self.plusdrive_out_dir.as_ref()
     }
 
     pub(super) fn folders(&self) -> &DeviceFolders {
@@ -123,5 +131,18 @@ impl FolderState {
 
     pub(super) fn set_next_auto(&mut self, image: PathBuf, dir: PathBuf) {
         self.next_auto = Some((image, dir));
+    }
+
+    /// The folder a card of `device` is built from, with the files it takes: the device's folder (the user's choice, the launcher's,
+    /// else `plus_drive/<device>/`) when it exists and holds something the device's card takes.
+    pub(super) fn device_card_folder(&self, device: &str) -> Option<(PathBuf, Vec<String>)> {
+        if !self.device_cards() {
+            return None;
+        }
+        let dir = self.folders().folder(device).filter(|d| d.is_dir())?;
+        let files = cards::device_files(device, &dir)
+            .ok()
+            .filter(|f| !f.is_empty())?;
+        Some((dir, files))
     }
 }

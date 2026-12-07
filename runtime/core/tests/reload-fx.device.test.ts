@@ -9,6 +9,7 @@ import { REDRAW, SETTLE, pickSine, stableFrameHash } from '@digi/regression/runt
 import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
 import { captureNote } from '@digi/regression/runtime/note-capture.ts';
 import { frames } from '@digi/regression/runtime/dsp-state.ts';
+import { peakWithin } from '@digi/signal';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
 import { kitMenu, kitSlotOne } from '@digi/regression/runtime/fx-track-ui.ts';
@@ -74,14 +75,6 @@ const epochOf = async (rt: TestRuntime): Promise<number> => {
   return e;
 };
 
-/** The largest magnitude of `xs[from..to)`; a window outside the recording is an error (an empty window would read as silence). */
-const peakOf = (xs: Float32Array, from: number, to: number): number => {
-  if (from < 0 || to > xs.length || to <= from) throw new Error(`window ${from}..${to} is outside the PCM of ${xs.length} samples`);
-  let p = 0;
-  for (let i = from; i < to; i++) p = Math.max(p, Math.abs(xs[i]!));
-  return p;
-};
-
 type Op = 'reload' | 'unload' | 'load';
 
 /** One live job on `file`, then what every job leaves (see the header). The job's end result is the proof that the live job ran; its state body and the `reloads` counter (one for each live job) are host tests (`reload.rs` `the_live_commands_answer_with_the_jobs_refusal_and_state_in_the_reload_state_body`, `a_job_that_changed_the_module_set_counts_one_reload_and_a_refusal_counts_none`). */
@@ -144,7 +137,7 @@ async function expectFxMaster(rt: TestRuntime): Promise<void> {
     });
     const pcm = readFloatWav(file);
     const perBlock = pcm.length / CAPTURE_BLOCKS;
-    return peakOf(pcm, Math.floor(250 * perBlock), Math.floor(700 * perBlock));
+    return peakWithin(pcm, Math.floor(250 * perBlock), Math.floor(700 * perBlock));
   };
 
   const wet = await level('wet');
@@ -191,7 +184,7 @@ async function expectFxMaster(rt: TestRuntime): Promise<void> {
   expect(mark.end + 500, `the recording holds the swap (${mark.start}..${mark.end}) and the new note`).toBeLessThanOrEqual(CAPTURE_BLOCKS);
   const windows: number[] = [];
   const step = Math.max(1, Math.floor((mark.end - mark.start) / 16));
-  for (let f = mark.start; f + step <= mark.end; f += step) windows.push(peakOf(pcm, Math.floor(f * perBlock), Math.ceil((f + step) * perBlock)));
+  for (let f = mark.start; f + step <= mark.end; f += step) windows.push(peakWithin(pcm, Math.floor(f * perBlock), Math.ceil((f + step) * perBlock)));
   record(artifacts, 'swap-windows', { start: mark.start, end: mark.end, windows, half });
   expect(Math.min(...windows), `no window of the swap is silent: peaks ${windows.map((p) => p.toFixed(4)).join(' ')} against ${half.toFixed(4)} before`).toBeGreaterThan(half * 0.3);
   // the level after the reload: a fresh note, measured as `half` was (the frame marks place a window in the swap capture only roughly)
@@ -289,7 +282,7 @@ async function expectFxSend(rt: TestRuntime): Promise<void> {
     });
     const pcm = readFloatWav(file);
     const perBlock = pcm.length / CAPTURE_BLOCKS;
-    return peakOf(pcm, Math.floor(250 * perBlock), Math.floor(700 * perBlock));
+    return peakWithin(pcm, Math.floor(250 * perBlock), Math.floor(700 * perBlock));
   };
   const withSend = await level('send-on');
   await job(rt, plan, 'unload', SEND_ID, SEND_PATH, 'send effect unload', epoch, 1);

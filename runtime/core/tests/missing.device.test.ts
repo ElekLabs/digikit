@@ -7,6 +7,7 @@ import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { captureNote } from '@digi/regression/runtime/note-capture.ts';
 import { frames } from '@digi/regression/runtime/dsp-state.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
+import { peakBetween } from '@digi/signal';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -215,9 +216,7 @@ async function unloadWithNoteHeld(rt: TestRuntime, artifacts: string, sinePath: 
   const perBlock = pcm.length / CAPTURE_BLOCKS;
   const peak = (a: number, b: number) => {
     expect(b, `the window ${a}..${b} lies inside the capture of ${CAPTURE_BLOCKS} blocks`).toBeLessThanOrEqual(CAPTURE_BLOCKS);
-    let p = 0;
-    for (let i = Math.floor(a * perBlock); i < Math.floor(b * perBlock); i++) p = Math.max(p, Math.abs(pcm[i]!));
-    return p;
+    return peakBetween(pcm, Math.floor(a * perBlock), Math.floor(b * perBlock));
   };
   // 1500 blocks a second: the key is held 600 blocks after the unload, the new note starts after that
   return { held: peak(mark.end + 250, mark.end + 550), fresh: peak(mark.end + 700, mark.end + 1100) };

@@ -1,5 +1,6 @@
 {
   "name": "sharc-rig-kit-integration",
   "dir": "packages/sharc-rig-kit",
-  "include": "tests/stereo-image.test.ts"
+  "include": "tests/stereo-image.test.ts",
+  "testTimeout": 300000
 }

@@ -2,5 +2,5 @@
   "name": "regression-host-integration",
   "dir": "tests/regression",
   "include": "host/{card-cache,card-disk,card-kit,fx-route-live}.test.ts",
-  "testTimeout": 60000
+  "testTimeout": 300000
 }

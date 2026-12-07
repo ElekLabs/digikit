@@ -9,26 +9,26 @@
 //! - [`server`] (feature `server`, unix): the socket listener and the
 //!   discovery file.
 //! - [`load`]: the live CPU meters behind `status.load`.
-//! - [`firmware`], [`events`], [`cli`]: section/DSP diffs, event fan-out and
-//!   the shared command line.
+//! - [`events`], [`cli`]: event fan-out and the shared command line.
+//! - the guest (`Engine`, [`firmware`], [`runtime_patch`], [`sharc_profile`]) is the `digi-engine` crate.
 
 pub mod cardmirror;
-pub mod cards;
 pub mod cli;
 pub mod controller;
 pub mod devicefolders;
 pub mod dispatch;
 pub mod events;
-pub mod firmware;
 pub mod health;
 pub mod lifecycle;
 pub mod load;
 pub mod proto;
-pub mod runtime_patch;
 #[cfg(all(feature = "server", unix))]
 pub mod server;
-pub mod sharc_profile;
 pub mod snapshot_store;
+
+// The guest lives in `digi-engine`; its analysis and patch modules stay reachable under this crate for the hosts.
+use digi_engine as engine;
+pub use digi_engine::{cards, firmware, runtime_patch, sharc_profile};
 
 pub use controller::{
     AudioResolver, CardSource, Command, Config, Handle, JsonReply, Mode, Reply, ScenarioSetup,

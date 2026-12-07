@@ -2,16 +2,9 @@ import { For, Show, Suspense, createEffect, createMemo, createSignal, lazy, on, 
 import type { AnalyzerHost } from '@digi/workbench-core/host/host.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { WorkerFactory, WorkerPort } from '@digi/workbench-core/workers.ts';
+import { dbfs, frequencyAt } from '@digi/signal';
 import type { AnalyzerMode } from './AnalyzerPlot';
-import {
-  FFT_SIZE,
-  MIN_PITCH_CYCLES,
-  SPECTRUM_FLOOR,
-  dbfs,
-  frequencyAt,
-  type AnalyzerInput,
-  type AnalyzerResult,
-} from './frame';
+import { FFT_SIZE, MIN_PITCH_CYCLES, SPECTRUM_FLOOR, type AnalyzerInput, type AnalyzerResult } from './frame';
 import { createAnalyzerStream, type AnalyzerStatus } from './stream';
 import './analyzer-panel.css';
 

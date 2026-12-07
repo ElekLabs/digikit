@@ -35,7 +35,7 @@
         "jsToolchain",
         "{projectRoot}/tests/dsp/**/*",
         "{workspaceRoot}/tsconfig*.json",
-        { "input": "production", "projects": ["@digi/sharc-rig-kit"] }
+        { "input": "production", "projects": ["@digi/sharc-rig-kit", "@digi/signal"] }
       ],
       "outputs": [],
       "options": {

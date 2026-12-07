@@ -9,6 +9,7 @@
       "{workspaceRoot}/packages/patchkit/**/*",
       "{workspaceRoot}/packages/dkheader/**/*",
       "{workspaceRoot}/packages/emulator/control/**/*",
+      "{workspaceRoot}/packages/emulator/engine/**/*",
       "{workspaceRoot}/packages/emulator/plusdrive/**/*",
       "!{workspaceRoot}/packages/**/*.md",
       "{workspaceRoot}/{modules,runtime,services}/**/*",

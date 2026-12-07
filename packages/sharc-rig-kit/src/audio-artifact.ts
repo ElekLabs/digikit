@@ -14,13 +14,13 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { audioChannel, comparePcm, summarizeAudio, type AudioPcm, type AudioSummary } from './audio-summary.ts';
-import { plotPng, wavBytes, writePng } from './plot.ts';
+import { parseWave, wavBytes } from '@digi/signal';
+import { plotPng, writePng } from './plot.ts';
 import type { RenderedCase } from './render-case.ts';
-import { parseWave } from './wave.ts';
 
 const RENDER_SCHEMA = 'dk.audio-render/1';
 const COMPARE_SCHEMA = 'dk.audio-compare/1';
-const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const writeJson = (file: string, doc: unknown) => writeFileSync(file, JSON.stringify(doc, null, 2) + '\n');
 const evidenceJsonLimit = 16 * 1024 * 1024;
 

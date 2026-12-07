@@ -3,7 +3,7 @@
 // with the cache keys. Report only by default: a gap prints but does not fail the gate. DIGI_GATE_READ_AUDIT=fail makes a gap fail it; =0 turns the step off.
 // A task that replayed from the Nx cache ran no test and records nothing.
 import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 /** `off`, `warn` (the default) or `fail`, from DIGI_GATE_READ_AUDIT. A DIGI_READ_AUDIT set by hand is the user's own recording: the gate leaves it alone. */
 export function readAuditMode(env = process.env) {
@@ -24,5 +24,11 @@ export function readAuditRecording(traceDir, env = process.env) {
 export function readAuditComparison(recording, mode, exists = existsSync, list = readdirSync) {
   if (!recording || !exists(recording.dir) || !list(recording.dir).some((name) => name.endsWith('.json')))
     return undefined;
-  return ['tools/nx/read-audit.mjs', recording.dir, '--compact', ...(mode === 'fail' ? [] : ['--warn-only'])];
+  return [
+    'tools/nx/read-audit.mjs',
+    recording.dir,
+    '--compact',
+    `--out=${join(dirname(recording.dir), 'read-audit.txt')}`,
+    ...(mode === 'fail' ? [] : ['--warn-only']),
+  ];
 }

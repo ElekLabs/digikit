@@ -1,9 +1,9 @@
 // What the ownership gate reads from the checkout besides the Nx graph (tools/nx/device-owners.mjs):
 // the `users` of a firmware declaration file and the device a device file names.
-import { spawnSync } from 'node:child_process';
 import { globSync, readFileSync } from 'node:fs';
 import { join, matchesGlob } from 'node:path';
 import { parse } from 'smol-toml';
+import { fileAtRef as gitShow } from './file-at-ref.mjs';
 import { deviceShorts, filesOf } from './device-files.mjs';
 import { withoutProvenance } from './object-hash.mjs';
 import { canonical, declaredUsers, portEntryUsers } from './port-entries.mjs';
@@ -14,11 +14,6 @@ const readIfThere = (path) => {
   } catch {
     return undefined;
   }
-};
-
-const gitShow = (root, ref, file) => {
-  const done = spawnSync('git', ['show', `${ref}:${file}`], { cwd: root, encoding: 'utf8' });
-  return done.status === 0 ? done.stdout : undefined;
 };
 
 const entriesOf = (text) =>

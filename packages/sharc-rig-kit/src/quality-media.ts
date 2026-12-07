@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, wri
 import path from 'node:path';
 import { crc32 } from 'node:zlib';
 import { readEvidence, type ComparisonMedia } from './audio-artifact.ts';
-import { validateWave } from './wave.ts';
+import { validateWave } from '@digi/signal';
 
 const directory = 'quality-media';
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);

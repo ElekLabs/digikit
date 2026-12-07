@@ -2,11 +2,11 @@
 
 use super::*;
 
-impl Controller {
+impl FolderState {
     /// What the mirror reads: the card as built (its image file, or nothing), the guest's writes over it, and the store's place on the
     /// card (the device profile).
     fn mirror_view(
-        &mut self,
+        engine: &Engine,
     ) -> Result<
         (
             Box<dyn RandomAccessRead>,
@@ -15,70 +15,56 @@ impl Controller {
         ),
         String,
     > {
-        let range = self
+        let range = engine
             .card_layout()?
             .store
             .ok_or("this device has no module store on its card")?;
-        let base: Box<dyn RandomAccessRead> =
-            match self.loaded.as_ref().and_then(|l| l.card.clone()) {
-                Some(image) => Box::new(plusdrive_format::export::FileImage::open(&image)?),
-                None => Box::new(plusdrive_format::mirror::EmptyImage),
-            };
-        let overlay = self
-            .runtime
-            .as_ref()
-            .map(|r| r.card_overlay())
-            .ok_or("no runtime")?;
-        Ok((base, overlay, range))
-    }
-
-    /// The short id of the loaded device (`dt2`, `dn2`).
-    pub(super) fn loaded_device(&self) -> Option<&'static str> {
-        let loaded = self.loaded.as_ref()?;
-        runtime_patch::device_short(&loaded.current)
-            .or_else(|| loaded.base.as_deref().and_then(runtime_patch::device_short))
+        let view = engine.card_view().ok_or("no runtime")?;
+        let base: Box<dyn RandomAccessRead> = match view.image {
+            Some(image) => Box::new(plusdrive_format::export::FileImage::open(&image)?),
+            None => Box::new(plusdrive_format::mirror::EmptyImage),
+        };
+        Ok((base, view.overlay, range))
     }
 
     /// The mirror writes to the folder of the loaded device: the user's choice, else `plus_drive/<device>/` (made if missing). A
     /// change of folder starts a new mirror; the caller has flushed the old one to its own folder first.
-    pub(super) fn mirror_select(&mut self) {
-        if self
-            .loaded
-            .as_ref()
-            .and_then(|l| l.card.as_deref())
+    pub(super) fn mirror_select(&mut self, engine: &Engine) {
+        if engine
+            .card_image()
             .is_some_and(|image| cards::private_card(image).is_some())
         {
-            self.folder_state.set_mirror(None);
+            self.set_mirror(None);
             return;
         }
-        if !self.folder_state.mirror_on() {
+        if !self.mirror_on() {
             return;
         }
-        let Some(device) = self.loaded_device() else {
+        let Some(device) = engine.loaded_device() else {
             return;
         };
-        if let Some(dir) = self.folder_state.take_mirror_first() {
-            self.folder_state.folders_mut().set_session(device, dir);
+        if let Some(dir) = self.take_mirror_first() {
+            self.folders_mut().set_session(device, dir);
         }
-        let Some(dir) = self.folder_state.folders().folder(device) else {
-            self.folder_state.set_mirror(None);
+        let Some(dir) = self.folders().folder(device) else {
+            self.set_mirror(None);
             return;
         };
         if let Err(e) = std::fs::create_dir_all(&dir) {
             eprintln!("card: {}: {e}", dir.display());
         }
-        if self.folder_state.mirror().map(|m| &m.dir) != Some(&dir) {
-            self.folder_state.set_mirror(Some(Mirror::new(dir)));
+        if self.mirror().map(|m| &m.dir) != Some(&dir) {
+            self.set_mirror(Some(Mirror::new(dir)));
         }
     }
 
     /// A new runtime: the mirror starts from the store the card holds now (an image's, and what a soft reset carried over), and from the
     /// runtime's own write count.
-    pub(super) fn mirror_reset(&mut self) {
-        if self.folder_state.mirror().is_none() {
+    pub(super) fn mirror_reset(&mut self, engine: &Engine) {
+        if self.mirror().is_none() {
             return;
         }
-        let seen = match self.mirror_view() {
+        let seen = match Self::mirror_view(engine) {
             Ok((base, overlay, range)) => {
                 let view = plusdrive_format::OverlayImage::new(base.as_ref(), &overlay);
                 plusdrive_format::mirror::store_files(&view, &range)
@@ -87,19 +73,19 @@ impl Controller {
             }
             Err(_) => Default::default(),
         };
-        let writes = self.runtime.as_ref().map_or(0, |r| r.card_write_count());
-        if let Some(m) = self.folder_state.mirror_mut() {
+        let writes = engine.card_write_count().unwrap_or(0);
+        if let Some(m) = self.mirror_mut() {
             m.reset(seen, writes);
         }
     }
 
     /// Once per pass of the run loop: the card's write count, and the pass itself when the quiet period has run out.
-    pub(super) fn mirror_tick(&mut self) {
-        let Some(writes) = self.runtime.as_ref().map(|r| r.card_write_count()) else {
+    pub(super) fn mirror_tick(&mut self, engine: &Engine) {
+        let Some(writes) = engine.card_write_count() else {
             return;
         };
         let now = Instant::now();
-        let due = match self.folder_state.mirror_mut() {
+        let due = match self.mirror_mut() {
             Some(m) => {
                 m.note_writes(writes, now);
                 m.due(now)
@@ -107,61 +93,83 @@ impl Controller {
             None => false,
         };
         if due {
-            let _ = self.mirror_pass();
+            let _ = self.mirror_pass(engine);
         }
     }
 
     /// Mirror the store now. The outcome is kept for `card.folder`.
-    pub(super) fn mirror_pass(&mut self) -> Result<(), String> {
+    pub(super) fn mirror_pass(&mut self, engine: &Engine) -> Result<(), String> {
         let now = Instant::now();
-        let Some(dir) = self.folder_state.mirror().map(|m| m.dir.clone()) else {
+        let Some(dir) = self.mirror().map(|m| m.dir.clone()) else {
             return Err("no folder is set for the module store".into());
         };
         let outcome = (|| {
-            let (base, overlay, range) = self.mirror_view()?;
+            let (base, overlay, range) = Self::mirror_view(engine)?;
             let view = plusdrive_format::OverlayImage::new(base.as_ref(), &overlay);
             let stamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
             let out = std::env::var_os("DIGI_PLUSDRIVE_OUT").map_or_else(
                 || {
-                    self.plusdrive_out_dir
-                        .clone()
+                    self.plusdrive_out_dir()
+                        .cloned()
                         .unwrap_or_else(|| PathBuf::from("out/plusdrive"))
                 },
                 PathBuf::from,
             );
             let backup = out.join("backup").join(format!("mirror-{stamp}"));
             let mut seen = self
-                .folder_state
                 .mirror_mut()
                 .map(|m| std::mem::take(&mut m.seen))
                 .unwrap_or_default();
             let report =
                 plusdrive_format::mirror::mirror_store(&view, &range, &dir, &backup, &mut seen);
-            if let Some(m) = self.folder_state.mirror_mut() {
+            if let Some(m) = self.mirror_mut() {
                 m.seen = seen;
             }
             report
         })();
         let result = outcome.as_ref().map(|_| ()).map_err(Clone::clone);
-        if let Some(m) = self.folder_state.mirror_mut() {
+        if let Some(m) = self.mirror_mut() {
             m.done(outcome, now);
         }
         result
     }
 
     /// At the end of the session: mirror what the quiet period had not reached yet.
-    pub(super) fn mirror_flush(&mut self) {
-        if self
-            .folder_state
-            .mirror()
-            .is_some_and(|m| m.pending() || m.behind())
-            && self.runtime.is_some()
-        {
-            if let Err(e) = self.mirror_pass() {
+    pub(super) fn mirror_flush(&mut self, engine: &Engine) {
+        if self.mirror().is_some_and(|m| m.pending() || m.behind()) && engine.has_runtime() {
+            if let Err(e) = self.mirror_pass(engine) {
                 eprintln!("card: the module store was not mirrored: {e}");
             }
         }
+    }
+}
+
+/// The mirror steps of the controller, on its own folder state and engine.
+impl Controller {
+    pub(super) fn mirror_select(&mut self) {
+        self.folder_state.mirror_select(&self.engine);
+    }
+
+    pub(super) fn mirror_reset(&mut self) {
+        self.folder_state.mirror_reset(&self.engine);
+    }
+
+    pub(super) fn mirror_tick(&mut self) {
+        self.folder_state.mirror_tick(&self.engine);
+    }
+
+    pub(super) fn mirror_pass(&mut self) -> Result<(), String> {
+        self.folder_state.mirror_pass(&self.engine)
+    }
+
+    pub(super) fn mirror_flush(&mut self) {
+        self.folder_state.mirror_flush(&self.engine);
+    }
+
+    /// The short id of the loaded device (`dt2`, `dn2`).
+    pub(super) fn loaded_device(&self) -> Option<&'static str> {
+        self.engine.loaded_device()
     }
 }

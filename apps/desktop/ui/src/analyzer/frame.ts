@@ -1,6 +1,5 @@
 export const FFT_SIZE = 2048;
 export const SPECTRUM_FLOOR = -100;
-export const MIN_FREQUENCY = 20;
 export const MIN_PITCH_CYCLES = 3;
 
 export type Stereo<T> = readonly [T, T];
@@ -40,14 +39,6 @@ export interface AnalyzerInput {
   trigger: boolean;
   hold: boolean;
   holdRevision: number;
-}
-
-export function dbfs(value: number) {
-  return value > 0 ? 20 * Math.log10(value) : -Infinity;
-}
-
-export function frequencyAt(fraction: number, rate: number) {
-  return MIN_FREQUENCY * (rate / (2 * MIN_FREQUENCY)) ** fraction;
 }
 
 export interface AnalyzerResult {

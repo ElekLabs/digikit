@@ -1,0 +1,230 @@
+//! `dev.reload`: the ready state it restores before it writes module code.
+
+use super::*;
+use crate::runtime_patch;
+
+/// A `dev.reload` reply with the build report of `build: true` added.
+fn with_build(mut reply: Value, build: &Option<Value>) -> Value {
+    if let Some(b) = build {
+        reply["build"] = b.clone();
+    }
+    reply
+}
+
+/// What `dev.reload` asks for.
+pub struct DevReload {
+    /// The repository whose modules are reloaded (default: the engine's).
+    pub modules_dir: Option<PathBuf>,
+    /// The modules swapped without a boot, besides the defaults (None: `core/ui`, `core/digikit-menu` and every module that requires `core/ui`).
+    pub swap_modules: Option<Vec<String>>,
+    /// Build the stale objects of the session's modules first.
+    pub build: bool,
+}
+
+/// The modules `dev.reload` swaps without a boot, besides every module that requires `core/ui`.
+const SWAP_DEFAULT: &[&str] = &["core/ui", "core/digikit-menu"];
+
+impl Engine {
+    /// `dev.reload {modules_dir?, swap_modules?}`: bring the running session to the module objects as they are on disk now, by the
+    /// cheapest correct way. The session's module set is the patch record of the running image; the image is made again from the
+    /// stock image (the same patchkit apply as `firmware.load {runtime}`, nothing cached) and compared with the image whose ready
+    /// state the boot cache holds (the baseline: the running image, or after a swap the one it was swapped from).
+    ///
+    /// - Only ranges of swap modules differ (`swap_modules`; default `core/ui`, `core/digikit-menu` and every module that requires
+    ///   `core/ui`): restore the baseline's cached ready state, write the new bytes of every changed module over it (whole: code,
+    ///   data and zeroed bss) and reply `{path: "swap", ranges, bytes, ms, ...}`. This equals a fresh boot of the new image as long
+    ///   as nothing in the ready state holds a pointer into the swapped code: the firmware reaches UI code only through the SETTINGS
+    ///   hook and the views opened from it, and the ready state is the main screen, SETTINGS never opened. A hook site that changes
+    ///   is written too (it is a patch range of its module). The patch record is not compared or written.
+    /// - Any other ColdFire range differs, a section other than MAIN or DSP differs, or there is no ready state to restore: load the
+    ///   new image (`path: "boot"`, `reason`; a cold boot unless the new image was booted before). A DSP-only difference goes to the
+    ///   hot injection of `firmware.load` (`path: "dsp"`).
+    /// - Nothing differs: `{path: "none"}`.
+    ///
+    /// With `build: true` the stale objects of the session's modules are built first, in this process (`runtime_patch::build_modules`):
+    /// a `core/*` module's into the module, a content module's into `out/cache/dko`. The reply gets `build: {built: [{id, objects,
+    /// ms}], skipped: [id], ms}`. A compiler or assembler error is the error message (nothing is reloaded). SHARC+ objects are built too (Selache
+    /// as a library, in this process).
+    ///
+    /// After a swap the boot cache has no entry for the new image: a plain `firmware.load` of it, or a `restart`, boots cold once.
+    pub fn dev_reload(
+        &mut self,
+        host: &mut dyn LoadHost,
+        request: DevReload,
+    ) -> EngineResult<LoadOutcome> {
+        let DevReload {
+            modules_dir,
+            swap_modules,
+            build: build_requested,
+        } = request;
+        let started = Instant::now();
+        let rejected = |m: String| EngineError::rejected(format!("dev.reload: {m}"));
+        if self.job_running() || self.patch_booting() {
+            return Err(host.busy(self, "dev.reload"));
+        }
+        let loaded = self.loaded().ok_or_else(EngineError::no_firmware)?;
+        let current = loaded.current.clone();
+        let record = patchkit::verify::patch_record(&current)
+            .map_err(|e| rejected(e.to_string()))?
+            .ok_or_else(|| rejected("the running image has no patch record (load a patched image or `runtime: true`)".into()))?;
+        let root =
+            runtime_patch::find_root(modules_dir.as_deref().or(self.paths().repo_root.as_deref()))
+                .map_err(&rejected)?;
+        let ids: Vec<String> = record
+            .modules
+            .iter()
+            .map(|t| patchkit::live::owner_id(t).to_string())
+            .collect();
+        let build = if build_requested {
+            let sum = runtime_patch::build_modules(&root, &ids).map_err(&rejected)?;
+            Some(json!({
+                "built": sum.built.iter().map(|b| json!({
+                    "id": b.id,
+                    "objects": b.objects.iter().map(|o| o.display().to_string()).collect::<Vec<_>>(),
+                    "ms": b.ms,
+                })).collect::<Vec<_>>(),
+                "skipped": sum.skipped,
+                "ms": started.elapsed().as_secs_f64() * 1e3,
+            }))
+        } else {
+            None
+        };
+        let stock = loaded
+            .base
+            .clone()
+            .filter(|b| firmware::sha256_hex(b) == record.base_sha256)
+            .or_else(|| runtime_patch::find_stock(&root, &record.base_sha256))
+            .ok_or_else(|| {
+                rejected(format!(
+                    "the stock image {} is not in firmware/",
+                    record.base_sha256
+                ))
+            })?;
+        let card = {
+            let own = host.auto_card_image();
+            loaded
+                .card
+                .as_ref()
+                .filter(|c| Some(*c) != own.as_ref())
+                .cloned()
+        };
+        let stock_main_len = patchkit::firmware::Firmware::parse(&stock)
+            .map_err(|e| rejected(e.to_string()))?
+            .section(3)
+            .map(|s| s.data.len())
+            .ok_or_else(|| rejected("the stock image has no MAIN section".into()))?;
+        let re = runtime_patch::reapply(&root, &stock, &ids, &["core/ui"]).map_err(&rejected)?;
+        let (new_syx, plan) = (re.applied.syx, re.applied.plan);
+        let baseline = self.reload_baseline(&current);
+        let diff_of = |from: &[u8]| {
+            patchkit::live::diff(from, &new_syx, stock_main_len, &plan)
+                .map_err(|e| rejected(e.to_string()))
+        };
+        // Nothing to do when the running image already is the new one; otherwise the writes are the baseline's difference (a state
+        // swapped back to its baseline's bytes is a swap with no ranges).
+        let from_current = diff_of(&current)?;
+        if from_current.is_empty() {
+            let ms = started.elapsed().as_secs_f64() * 1e3;
+            return Ok(LoadOutcome::Report(with_build(
+                json!({"path": "none", "ms": ms, "apply_ms": ms}),
+                &build,
+            )));
+        }
+        let diff = if baseline == current {
+            from_current
+        } else {
+            diff_of(&baseline)?
+        };
+        let apply_ms = started.elapsed().as_secs_f64() * 1e3;
+        let swap: Vec<String> = match swap_modules {
+            Some(modules) => modules,
+            None => SWAP_DEFAULT
+                .iter()
+                .map(|s| s.to_string())
+                .chain(re.requirers)
+                .collect(),
+        };
+        let differing: Vec<&patchkit::live::Change> =
+            diff.changes.iter().filter(|c| c.differs).collect();
+        let blocker = if !diff.other_sections.is_empty() {
+            Some(format!("sections {:?} changed", diff.other_sections))
+        } else if let Some(c) = differing.iter().find(|c| !swap.contains(&c.owner)) {
+            let who = if c.owner.is_empty() {
+                "unowned MAIN bytes"
+            } else {
+                c.owner.as_str()
+            };
+            Some(format!("{who} changed at {:#x}", c.addr))
+        } else if diff.dsp_changed {
+            Some("the DSP section changed".to_string())
+        } else {
+            None
+        };
+        // Everything but a swap loads the new image: forced when the ColdFire side differs, a hot DSP injection when it does not.
+        let force = !differing.is_empty();
+        let load_new = |this: &mut Self, host: &mut dyn LoadHost, reason: String| {
+            let path = if force { "boot" } else { "dsp" };
+            let extra = with_build(
+                json!({"path": path, "reason": reason, "apply_ms": apply_ms}),
+                &build,
+            );
+            let request = LoadRequest {
+                force,
+                restart: true,
+                card: card.clone(),
+                report_extra: extra.as_object().cloned(),
+                ..LoadRequest::default()
+            };
+            this.note_reload(&new_syx, new_syx.clone());
+            this.firmware_load(host, request, new_syx.clone())
+        };
+        if let Some(reason) = blocker {
+            return load_new(self, host, reason);
+        }
+        // The swap: the baseline's ready state, then the new module bytes.
+        let restore_started = Instant::now();
+        let restore = LoadRequest {
+            force: true,
+            start: Start::Snapshot,
+            restart: true,
+            card: card.clone(),
+            ..LoadRequest::default()
+        };
+        let restored = match self.firmware_load(host, restore, baseline.clone()) {
+            Ok(LoadOutcome::Report(report)) => report,
+            Ok(LoadOutcome::Started(_)) => {
+                return Err(rejected(
+                    "internal: restoring a ready state started a boot".into(),
+                ));
+            }
+            Err(e) => {
+                return load_new(
+                    self,
+                    host,
+                    format!("no ready state to restore: {}", e.message),
+                );
+            }
+        };
+        let restore_ms = restore_started.elapsed().as_secs_f64() * 1e3;
+        let write_started = Instant::now();
+        let mut bytes = 0;
+        for c in &diff.changes {
+            let addr = u32::try_from(c.addr)
+                .map_err(|_| rejected(format!("{:#x} is not a 32-bit address", c.addr)))?;
+            self.write_ram(addr, &c.bytes)?;
+            bytes += c.bytes.len();
+        }
+        let write_ms = write_started.elapsed().as_secs_f64() * 1e3;
+        let analysis = Analysis::of(&new_syx).map_err(&rejected)?;
+        self.swapped(&new_syx, analysis);
+        self.note_reload(&new_syx, baseline);
+        Ok(LoadOutcome::Report(with_build(
+            json!({
+                "path": "swap", "ranges": diff.changes.len(), "bytes": bytes, "owners": diff.owners(),
+                "ms": started.elapsed().as_secs_f64() * 1e3, "apply_ms": apply_ms, "restore_ms": restore_ms, "write_ms": write_ms,
+                "restore": restored["start_used"],
+            }),
+            &build,
+        )))
+    }
+}

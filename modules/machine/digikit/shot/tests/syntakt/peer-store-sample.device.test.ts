@@ -12,7 +12,8 @@ import { landOnPage, peerKnobWord, storedKnobWord, viewWatch } from '@digi/regre
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { measure, parseFloatWav } from '../../../../../../packages/sharc-rig-kit/src/pcmpin.ts';
+import { parseFloatWav } from '@digi/signal';
+import { measure } from '../../../../../../packages/sharc-rig-kit/src/pcmpin.ts';
 import { MS, emulatorClock, scheduledTurns, repoRoot, waitClock, word } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
 

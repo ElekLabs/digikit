@@ -26,6 +26,8 @@ class Fake:
         monkeypatch.setattr(
             verify_build.emud_key, "audit", lambda _in, _text, _dir: self.missing
         )
+        monkeypatch.setattr(verify_build.emud_key, "check_engine", lambda _dir: None)
+        monkeypatch.setattr(verify_build.emud_key, "engine_files", lambda names: names)
         monkeypatch.setattr(verify_build, "build_one", self.build_one)
 
     def build_one(self, _device: str, _syx: Path) -> tuple[Path, Path]:

@@ -80,6 +80,7 @@
         "{workspaceRoot}/packages/workbench-core/src/**/*",
         "{workspaceRoot}/packages/workbench-core/ui/**/*",
         "{workspaceRoot}/packages/workbench-core/package.json",
+        "{workspaceRoot}/packages/signal/src/**/*",
         "{workspaceRoot}/packages/dk-session/src/**/*",
         "{workspaceRoot}/packages/dk-session/package.json",
         "{workspaceRoot}/packages/dkbs/src/**/*",
@@ -217,6 +218,7 @@
         "{workspaceRoot}/tests/fixtures/modules/settings-a/**/*",
         "{workspaceRoot}/packages/workbench-core/src/**/*",
         "{workspaceRoot}/packages/workbench-core/package.json",
+        "{workspaceRoot}/packages/signal/src/**/*",
         {
           "dependentTasksOutputFiles": "dist/gcc-wasm/**/*",
           "transitive": true

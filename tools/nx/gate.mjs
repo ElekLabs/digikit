@@ -8,7 +8,6 @@ import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { levelNameOf } from './test-levels.mjs';
-import { safetyNetWarning } from './safety-net/store.mjs';
 import { runMeta, wholeRecord, writeSelection } from './selection-record.mjs';
 
 const MERGE_TARGETS = [
@@ -345,14 +344,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       /* The PGO status is advice and never fails the gate. */
     }
   }
-  // The full-key safety net (tools/nx/safety-net.mjs): a one-line warning at the start and again at the end when its last run is stale.
-  if (tier && !explain) {
-    const warning = safetyNetWarning();
-    if (warning) {
-      console.log(`gate: ${warning}`);
-      process.on('exit', () => console.log(`gate: ${warning}`));
-    }
-  }
   // Nx prints the quiet `summary` style when it detects an AI agent, so nothing appears until the end.
   // `static-failures-only` prints one line per finished task as it finishes (a tick, `nx run project:target`
   // and the cache status) and the full output of failed tasks. A person can still choose another style
@@ -475,6 +466,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         const status = spawnSync('node', compare, { stdio: 'inherit' }).status;
         if (status !== 0 && mode !== 'fail') say(`gate: read audit exited ${status} (report only, ignored)`);
         auditFailed = mode === 'fail' && status !== 0;
+        if (auditFailed)
+          say(
+            `gate: failed because of the read audit: reads the cache key does not cover (list: ${compare.find((a) => a.startsWith('--out='))?.slice(6)}; fix: docs/TESTING.md "Read audit")`,
+          );
       }
     }
     const result = { status, auditFailed, startedAt, traceDir, tag, cancelled: Boolean(signal?.aborted) };

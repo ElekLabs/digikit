@@ -17,33 +17,8 @@ impl Controller {
             }
         };
         let at = p.opt_u64("at_instr")?;
-        self.place_input(at, action)
-            .map(|at| json!({"scheduled_at": at}))
-    }
-
-    /// Fire now (no `at`, or already due) or queue for `at`; the instruction
-    /// count the input lands at.
-    pub(super) fn place_input(&mut self, at: Option<u64>, action: Action) -> Result<u64, RpcError> {
-        let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
-        let elapsed = runtime.elapsed_emulated();
-        match at {
-            None => {
-                scenario::fire(runtime, action).map_err(RpcError::bad_params)?;
-                Ok(elapsed)
-            }
-            Some(at) if at < elapsed => Err(RpcError::bad_params(format!(
-                "at_instr {at} is in the past (elapsed {elapsed})"
-            ))),
-            Some(at) if at == elapsed => {
-                scenario::fire(runtime, action).map_err(RpcError::bad_params)?;
-                Ok(at)
-            }
-            Some(at) => {
-                let index = self.schedule.partition_point(|s| s.at <= at);
-                self.schedule.insert(index, Scheduled { at, action });
-                Ok(at)
-            }
-        }
+        let at = self.engine.place_input(at, action)?;
+        Ok(json!({"scheduled_at": at}))
     }
 
     pub(super) fn rpc_tap(&mut self, p: &Params) -> RpcResult {
@@ -53,8 +28,7 @@ impl Controller {
             .unwrap_or(40_000_000)
             .clamp(1, 100_000_000);
         let at = p.opt_u64("at_instr")?;
-        let down = self.place_input(at, Action::Button { code, down: true })?;
-        let up = self.place_input(Some(down + hold), Action::Button { code, down: false })?;
+        let (down, up) = self.engine.tap(code, hold, at)?;
         Ok(json!({"scheduled_at": down, "release_at": up}))
     }
 }

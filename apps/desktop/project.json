@@ -23,7 +23,7 @@
         "source",
         {
           "input": "production",
-          "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "control-client"]
+          "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "@digi/signal", "control-client"]
         },
         "jsToolchain",
         "desktopPackages",
@@ -79,7 +79,7 @@
         "source",
         {
           "input": "production",
-          "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "control-client"]
+          "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "@digi/signal", "control-client"]
         },
         "jsToolchain",
         "desktopPackages",
@@ -115,6 +115,7 @@
         "{workspaceRoot}/packages/workbench-core/src/**/*",
         "{workspaceRoot}/packages/workbench-core/ui/**/*",
         "{workspaceRoot}/packages/workbench-core/package.json",
+        "{workspaceRoot}/packages/signal/src/**/*",
         "{workspaceRoot}/packages/dk-session/src/**/*",
         "{workspaceRoot}/packages/dk-session/package.json",
         "{workspaceRoot}/packages/dkbs/src/**/*",
@@ -139,6 +140,23 @@
         "cwd": "."
       }
     },
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: the full-size PCB board generation of the about page.",
+      "inputs": [
+        "{projectRoot}/ui/**/*",
+        "!{projectRoot}/ui/dist/**/*",
+        "jsToolchain",
+        "{workspaceRoot}/vitest.host.config.ts",
+        "{workspaceRoot}/vitest.host/desktop-host-integration.json"
+      ],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project desktop-host-integration",
+        "cwd": "."
+      }
+    },
     "typecheck": {
       "inputs": [
         "{workspaceRoot}/modules/*/*/*/workbench/**/*",
@@ -146,7 +164,7 @@
         "source",
         {
           "input": "production",
-          "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "control-client"]
+          "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "@digi/signal", "control-client"]
         },
         "jsToolchain",
         "desktopPackages"

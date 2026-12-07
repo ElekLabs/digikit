@@ -102,9 +102,13 @@ export const VITEST_SETUP = 'tests/regression/setup-temp.ts';
 // - the firmware and ready dirs via device-inputs.mjs, and the env switches below.
 // A package or a harness file that no test imports is not an input.
 // Inputs of both sets.
+// The firmware images, ready dirs and sample card: the bare command hashes every device's; `forDevice` narrows a half's to its own
+// (`--device <short>`). Loading the registry (node.ts) reads the device files, never a device's firmware or ready dir.
+const FIRMWARE_COMMAND = 'node tools/nx/device-inputs.mjs';
+const DEVICE_FIRMWARE = Symbol('device-firmware');
 export const DEVICE_COMMON = [
   'jsToolchain',
-  { runtime: 'node tools/nx/device-inputs.mjs' },
+  DEVICE_FIRMWARE,
   { env: 'DIGI_EMU_FAST' },
   { env: 'DIGI_NO_PROGRESS_MS' },
   // quick or full tier (tests/regression/runtime/devices.ts FULL_TIER): selects which tests run.
@@ -131,8 +135,9 @@ const SHARED_BUILT = [
   // the sidecars of a pack (`<leaf>.services.json`, `<leaf>.addrmap.json`): tests read them besides the pack
   'dist/modules/*/*.services.json',
   'dist/modules/*/*.addrmap.json',
-  'dist/ports/*.dkport',
-  'dist/ports-test/*.dkport',
+  // per device: `forDevice` takes a half's own ports and every device's in a full key
+  'dist/ports/{device}-*.dkport',
+  'dist/ports-test/{device}-*.dkport',
   'dist/plusdrive/plusdrive',
   'apps/web/public/dksample.wasm',
   // the system package on every test card (the full and merge keys; a narrow key adds it when it imports system-package.ts)
@@ -144,7 +149,7 @@ const DAEMONS_FILE = 'dist/daemons.json';
 const PATCHKIT_BINARIES = ['dist/patchkit/patchkit', DAEMONS_FILE];
 // What a test result follows when it does not run patchkit itself: the patched images, plans and address maps, and the daemon's guest key
 // (`emud_key.guest_key_of`, written by `verify_build daemons`: the daemon key without the sources that only patchkit reads, without the files of
-// the other devices and without the host plumbing; `DIGI_DAEMON_KEY=full` writes the full key into the same files, see docs/TESTING.md "Nx cache"). Both files are per device: `{device}` is replaced for each half by `forDevice`.
+// the other devices and without the host plumbing, plus SCHEMA_VERSION and SNAPSHOT_FORMAT). Both files are per device: `{device}` is replaced for each half by `forDevice`.
 const DAEMON_TEST_KEY = 'dist/bytes/daemon-test-{device}.key';
 const DAEMON_NODSP_HASH = 'dist/bytes/daemon-nodsp.sha256';
 const MERGE_BYTES = ['dist/bytes/images-{device}.sha256', DAEMON_TEST_KEY];
@@ -204,6 +209,8 @@ export const forDevice = (inputs, device) => {
           : subject.built,
         device,
       );
+    if (input === DEVICE_FIRMWARE)
+      return [{ runtime: device ? `${FIRMWARE_COMMAND} --device ${device}` : FIRMWARE_COMMAND }];
     if (input === OTHER_DEVICE_FILES) return device ? otherFiles(device).map((glob) => `!{workspaceRoot}/${glob}`) : [];
     const pattern = input?.dependentTasksOutputFiles;
     // the full key holds dist/daemons.json, which has no entry for a device without a DSP: its half holds the no-DSP daemon hash
@@ -456,8 +463,8 @@ export const deviceInputs = (
           // the port files that go on the card with a service (the fixture service takes the port file of the test image)
           ...(declaresPorts(recs, opts)
             ? [
-                { dependentTasksOutputFiles: 'dist/ports/*.dkport', transitive: true },
-                { dependentTasksOutputFiles: 'dist/ports-test/*.dkport', transitive: true },
+                { dependentTasksOutputFiles: 'dist/ports/{device}-*.dkport', transitive: true },
+                { dependentTasksOutputFiles: 'dist/ports-test/{device}-*.dkport', transitive: true },
               ]
             : []),
           // tools the test runs directly

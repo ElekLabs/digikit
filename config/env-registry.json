@@ -221,10 +221,6 @@
    "owner": "rust:packages/emulator",
    "purpose": "1 plays the voices a peer CPU mixes into MAIN (devices with [emulator.peer_audio]); read by coupled/src/peer_companion.rs; the desktop app sets it by default (apps/desktop/src-tauri/src/emulator_env.rs) unless it is set"
   },
-  "DIGI_DAEMON_KEY": {
-   "owner": "python:tools/devtools",
-   "purpose": "full makes dist/bytes/daemon-test-<device>.key and daemon-nodsp.sha256 hold the full daemon key instead of the guest key (the scheduled full tier; docs/TESTING.md \"Nx cache\")"
-  },
   "DIGI_EMU_PGO": {
    "owner": "python:tests/emulator",
    "purpose": "0 turns off PGO in gate and launcher builds (flag)"
@@ -548,6 +544,10 @@
   "DIGI_SNAPSHOT_BOOT_WAIT_S": {
    "owner": "rust:packages/emulator",
    "purpose": "Seconds a load waits for another process's cold boot of the same snapshot entry before booting itself, and the age at which a boot lock is stale (default 600)."
+  },
+  "DIGI_UPDATE_SNAPSHOT_GOLDEN": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Set when running the snapshot golden unit tests (machine, elektron-native-boot) to rewrite their crate's snapshot-golden.txt (the format line is kept) instead of comparing."
   },
   "DIGI_SNAPSHOT_MAX_GB": {
    "owner": "rust:packages/emulator",

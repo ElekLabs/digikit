@@ -1,4 +1,5 @@
 use super::*;
+use crate::engine::JobKind;
 
 #[test]
 fn a_running_job_is_published_as_working() {
@@ -7,18 +8,14 @@ fn a_running_job_is_published_as_working() {
     controller.publish_working();
     assert!(!controller.working.load(Ordering::Relaxed));
     let (reply, _result) = mpsc::channel();
-    controller.job = Some(Job {
-        kind: JobKind::Steps { end: 1 },
-        flash_boot: None,
-        reply,
-        started: Instant::now(),
-        wall_limit: None,
-        partial: json!({}),
-        label: "step",
-    });
+    controller
+        .start_job(&reply, |engine| {
+            Ok(engine.start_test_job(JobKind::Steps { end: 1 }, "step"))
+        })
+        .unwrap();
     controller.publish_working();
     assert!(controller.working.load(Ordering::Relaxed));
-    controller.job = None;
+    *controller.engine.job_mut() = None;
     controller.publish_working();
     assert!(!controller.working.load(Ordering::Relaxed));
 }
