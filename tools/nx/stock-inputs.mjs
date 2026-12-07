@@ -2,6 +2,7 @@
 // a folder tests/regression/<short>; its files come from the device data (device-files.mjs), so the project file names no device.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { DRIVER_SUBJECT_FILES, HARNESS_DIRS } from './device-test-keys.mjs';
 import { deviceShorts, filesOf } from './device-files.mjs';
 
 export const createNodesV2 = [
@@ -20,6 +21,8 @@ export const createNodesV2 = [
               namedInputs: {
                 stockDevice: [
                   ...filesOf(short, ctx.workspaceRoot).map((glob) => `{workspaceRoot}/${glob}`),
+                  // the driver files every key keeps (the protocol, the log layout, the harness folders): the narrow key leaves out the rest of the driver
+                  ...[...DRIVER_SUBJECT_FILES, ...HARNESS_DIRS.map((dir) => `${dir}**/*`)].map((glob) => `{workspaceRoot}/${glob}`),
                   { dependentTasksOutputFiles: `dist/bytes/daemon-test-${short}.key`, transitive: false },
                 ],
               },
