@@ -11,7 +11,8 @@
 // runs a new Python tool must list it there.
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
-import { cellShorts, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
+import { cellShorts, deviceStems, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
+import { patchSetsOf } from './device-tables.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
 import { BUILD_SOURCES, notBuildFiles } from './not-build-inputs.mjs';
@@ -38,9 +39,10 @@ export const cardBuilderSources = (base = '.') => {
 // Extend this list when a test reads a new file; a file only one record's tests read goes in that record's `sources`.
 // SHARED_READS are files that every device test may read and the built bytes do not carry.
 export const workspaceFile = (file) => `{workspaceRoot}/${file}`;
+const DEVICE_FILE = { file: 'devices/**/*.toml' };
 const SHARED_READS = [
   // tests/regression/runtime/device-data.ts and card-cache.ts read the profiles and the firmware ports
-  { file: 'devices/**/*.toml' },
+  DEVICE_FILE,
   { file: 'ports/*.toml' },
   { file: 'ports/fw/**/*.toml' },
   // the manifests of the core modules: `patchkit apply` reads them with the objects (the image, plan and address map in
@@ -70,11 +72,29 @@ export const TEST_READS = [
 // live: the other effects of the file are in the bytes the key hashes.
 const NON_CELL = nonCellGlobs();
 const NODE_REGISTRY = workspaceFile('packages/devices/src/node.ts');
-const sharedReads = (imports = null, patchkitLive = false) => {
-  const files = SHARED_READS.filter(
-    ({ readers }) =>
-      !imports || !readers || patchkitLive || readers.some((reader) => imports.includes(workspaceFile(reader))),
-  ).map(({ file }) => workspaceFile(file));
+// A narrow key (not patchkit live) holds the device files by their digests (`images-<stem>-profile.sha256`, `images-<device>-set-<set>.sha256`,
+// device-images.mjs), not as raw files: the raw inputs left are the companions of each device (`devices/<stem>-*.toml`) and the files of the
+// folders below `devices/`. A key of a device file's edit that only moves a patch set follows that set's digest and nothing else.
+const PROFILE_DIGESTS = 'dist/bytes/images-*-profile.sha256';
+const splitDeviceReads = () => [
+  { file: 'devices/*/**/*.toml' },
+  ...deviceStems().map((stem) => ({ file: `devices/${stem}-*.toml` })),
+];
+// The built digests of a narrow key's device bytes: the daemon key, the profile digests of every device file (the registry loads them all), the
+// device's static `--modules` roots, and the sets the record declares.
+export const narrowBytes = (recs) => [
+  DAEMON_TEST_KEY,
+  PROFILE_DIGESTS,
+  'dist/bytes/images-{device}-roots.sha256',
+  ...[...new Set(recs.flatMap(patchSetsOf))].sort().map((set) => `dist/bytes/images-{device}-set-${set}.sha256`),
+];
+const sharedReads = (imports = null, patchkitLive = false, split = false) => {
+  const files = SHARED_READS.flatMap((read) => (split && read === DEVICE_FILE ? splitDeviceReads() : [read]))
+    .filter(
+      ({ readers }) =>
+        !imports || !readers || patchkitLive || readers.some((reader) => imports.includes(workspaceFile(reader))),
+    )
+    .map(({ file }) => workspaceFile(file));
   // devices without a cell are no input, unless the test loads the whole registry (packages/devices node.ts reads every file)
   const registry = imports?.includes(NODE_REGISTRY);
   return registry ? files : [...files, ...NON_CELL.map((glob) => `!{workspaceRoot}/${glob}`)];
@@ -451,15 +471,16 @@ export const deviceInputs = (
       ? [
           ...DEVICE_COMMON,
           // device and port data (and, for a patchkit-live test, the core manifests patchkit reads)
-          ...sharedReads(imports, patchkitLive),
+          ...sharedReads(imports, patchkitLive, !patchkitLive),
           // a half reads the files of its own device; a test that loads the whole registry (node.ts) reads them all
           ...(imports?.includes(NODE_REGISTRY) ? [] : [OTHER_DEVICE_FILES]),
           ...TEST_READS,
           // the packs the test loads, not every pack output
           // (the own module, the records' modules and their alias packs)
           ...packOutputs(declaredPackIds(recs, uploadable, opts), opts.services),
-          // the image hashes and the daemon key of the half
-          ...outputFiles(MERGE_BYTES),
+          // the daemon key of the half and its image bytes: a patchkit-live test follows the patchkit key and keeps the device's whole image hashes; any other
+          // holds the digests of the device files and of the patch sets its record declares (`patchSets`)
+          ...outputFiles(patchkitLive ? MERGE_BYTES : narrowBytes(recs)),
           // the port files that go on the card with a service (the fixture service takes the port file of the test image)
           ...(declaresPorts(recs, opts)
             ? [
