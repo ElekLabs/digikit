@@ -34,6 +34,7 @@ import { refuseLiveStartUnderReplay } from './replay-guard.ts';
 import { refuseUncoveredStart } from './rig/setup-only.ts';
 import { button, encoder } from './keys.ts';
 import { noteDeclared, noteDspUse } from './test-events/dsp-usage.ts';
+import { patchSetOf } from './rig/declared-patch-sets.ts';
 import { DEFAULT_DSP, DSP_MODE_FACTS, type EmulatorDsp } from './emulator/dsp-mode.ts';
 
 /** Does a runtime session settle the boot window itself? Only a device with boot window facts, when `autoNo` is not false, and never a paused baseline (it keeps the daemon's press of NO). */
@@ -462,7 +463,7 @@ export class Session {
         c.firmwareLoad({
           syx: inp.syx,
           start: options.runtime ? 'auto' : 'snapshot',
-          ...(options.runtime ? { runtime: true, patch_set: options.runtime.patchSet } : {}),
+          ...(options.runtime ? { runtime: true, patch_set: patchSetOf(options.runtime.patchSet) } : {}),
           force: true,
           // a runtime session of a device with boot window facts settles the window itself, below
           auto_no: settlesBootWindow(options) ? false : (options.autoNo ?? true),
@@ -614,7 +615,7 @@ export class Session {
           card: image,
           ...(prepared
             ? { base_sha256: prepared.baseSha256 }
-            : { runtime: true, patch_set: this.options.runtime!.patchSet }),
+            : { runtime: true, patch_set: patchSetOf(this.options.runtime!.patchSet) }),
           // Prepared images need validated stock bytes for the DSP diff; an empty coupled daemon resolves its profile.
           // force still reconstructs the firmware and opens the explicit pristine card.
           replace: !prepared,

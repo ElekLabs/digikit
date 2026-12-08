@@ -101,7 +101,7 @@ export const deviceTarget = (
         // the packs and port files the key holds (`*`: all of them): the readers of dist/ artifacts throw on any other (declared-artifacts.ts)
         DIGI_DECLARED_ARTIFACTS: declaredArtifacts(recs, uploadable, opts),
         // the patch sets the key holds (`*`: all of them): booting or reading another throws (declared-patch-sets.ts)
-        DIGI_DECLARED_PATCH_SETS: declaredPatchSets(recs, opts),
+        DIGI_DECLARED_PATCH_SETS: declaredPatchSets(recs, opts, patchkitLive),
         DIGI_DECLARED_RECORD: `the runtimeAcceptance record of ${root}/project.json for ${tests.join(', ')}`,
       },
     },
@@ -170,9 +170,10 @@ export const checkRecordPatchSets = (root, recs, known = patchSetNames()) =>
   );
 
 // The patch sets a task may boot or read, for the guard of packages/test-support/src/rig/declared-patch-sets.ts (DIGI_DECLARED_PATCH_SETS): the union of
-// the `patchSets` of the records of the file (default emulator), or `*` for a key that holds every set (not narrow). Keep in step with `deviceInputs`.
-export const declaredPatchSets = (recs, opts = {}) =>
-  opts.narrow ? [...new Set(recs.flatMap(patchSetsOf))].sort().join(',') : '*';
+// the `patchSets` of the records of the file (default emulator), or `*` for a key that holds every set: not narrow, or patchkit-live (its key
+// holds the patchkit source, which every set's patch reads). Keep in step with `deviceInputs`.
+export const declaredPatchSets = (recs, opts = {}, patchkitLive = false) =>
+  opts.narrow && !patchkitLive ? [...new Set(recs.flatMap(patchSetsOf))].sort().join(',') : '*';
 
 export const checkRecordsCover = (root, recs, deviceTests) => {
   const listed = new Set(recs.flatMap((rec) => rec.files ?? []));
