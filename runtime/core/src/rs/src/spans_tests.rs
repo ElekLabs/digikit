@@ -49,7 +49,7 @@ unsafe fn reset(now: u32, step: u32) {
     TICKED = 0;
     (*addr_of_mut!(EMITS)).clear();
     *crate::platform::st() = core::mem::zeroed();
-    *addr_of_mut!(crate::state::DKRT_MENU_OBJS) = [0; crate::state::REC_CEIL];
+    *addr_of_mut!(crate::state::DKRT_INDEX) = [core::ptr::null_mut(); crate::state::REC_CEIL];
     let mut i = 0;
     while i < POLLS {
         (*addr_of_mut!(DKRT_POLLS))[i] = 0;
@@ -244,12 +244,12 @@ fn a_poll_slot_records_the_module_that_registered_it() {
     unsafe {
         reset(0, 5);
         let s = crate::platform::st();
-        s.modules[1].used = 1;
-        s.modules[1].base = 0x1000;
-        s.modules[1].size = 0x100;
-        s.modules[3].used = 1;
-        s.modules[3].base = 0x2000;
-        s.modules[3].size = 0x100;
+        crate::module_entries::tests::host_module(1).used = 1;
+        crate::module_entries::tests::host_module(1).base = 0x1000;
+        crate::module_entries::tests::host_module(1).size = 0x100;
+        crate::module_entries::tests::host_module(3).used = 1;
+        crate::module_entries::tests::host_module(3).base = 0x2000;
+        crate::module_entries::tests::host_module(3).size = 0x100;
         assert_eq!(crate::api::dkrt_poll_add(0x1010), OK);
         assert_eq!(crate::api::dkrt_poll_add(0x9000), OK);
         assert_eq!(crate::api::dkrt_poll_add(0x20ff), OK);
@@ -400,12 +400,12 @@ fn a_menu_is_counted_for_the_module_that_holds_its_code_or_descriptor() {
         reset(0, 5);
         let s = crate::platform::st();
         for (rec, base) in [(1usize, 0x1000u32), (3, 0x2000)] {
-            s.modules[rec].used = 1;
-            s.modules[rec].base = base;
-            s.modules[rec].size = 0x100;
+            crate::module_entries::tests::host_module(rec).used = 1;
+            crate::module_entries::tests::host_module(rec).base = base;
+            crate::module_entries::tests::host_module(rec).size = 0x100;
         }
         let n = |rec: usize| {
-            core::ptr::read_volatile(core::ptr::addr_of!(crate::state::DKRT_MENU_OBJS[rec]))
+            crate::module_entries::ModuleEntries::get(rec).map_or(0, |e| e.menu_objs())
         };
         crate::api::dkrt_menu_built(0x1010, 0x2010);
         assert_eq!((n(1), n(3)), (1, 0), "the fill function decides");
@@ -442,12 +442,12 @@ fn an_open_page_holds_the_module_and_the_release_lets_it_go() {
         reset(0, 5);
         let s = crate::platform::st();
         for (rec, base) in [(1usize, 0x1000u32), (3, 0x2000)] {
-            s.modules[rec].used = 1;
-            s.modules[rec].base = base;
-            s.modules[rec].size = 0x100;
+            crate::module_entries::tests::host_module(rec).used = 1;
+            crate::module_entries::tests::host_module(rec).base = base;
+            crate::module_entries::tests::host_module(rec).size = 0x100;
         }
         let n = |rec: usize| {
-            core::ptr::read_volatile(core::ptr::addr_of!(crate::state::DKRT_MENU_OBJS[rec]))
+            crate::module_entries::ModuleEntries::get(rec).map_or(0, |e| e.menu_objs())
         };
         let mut ops = RealOps;
         crate::api::dkrt_menu_built(0x1020, 0); // the page opens: the module's menu function is the code address
@@ -469,7 +469,10 @@ fn an_open_page_holds_the_module_and_the_release_lets_it_go() {
         assert_eq!((n(1), n(3)), (0, 0), "the count stops at 0");
         // a load into the record reset the count to 0: the release of the old page does not go below
         crate::api::dkrt_menu_built(0x2020, 0);
-        crate::state::DKRT_MENU_OBJS[3] = 0; // `set_menu` at a load
+        crate::module_entries::tests::host_module(3);
+        crate::module_entries::ModuleEntries::get(3)
+            .unwrap()
+            .set_menu(0); // `set_menu` at a load
         crate::api::dkrt_menu_release(0x2020, 0);
         assert_eq!(n(3), 0);
         reset(0, 5);
@@ -486,9 +489,9 @@ fn the_job_reads_the_menu_count_of_its_own_record() {
         reset(0, 5);
         let s = crate::platform::st();
         for (rec, base) in [(1usize, 0x1000u32), (3, 0x2000)] {
-            s.modules[rec].used = 1;
-            s.modules[rec].base = base;
-            s.modules[rec].size = 0x100;
+            crate::module_entries::tests::host_module(rec).used = 1;
+            crate::module_entries::tests::host_module(rec).base = base;
+            crate::module_entries::tests::host_module(rec).size = 0x100;
         }
         let mut ops = RealOps;
         assert!(!ops.menu_built(1) && !ops.menu_built(3), "no menu yet");
@@ -567,7 +570,7 @@ fn a_loaded_record_gives_its_name_whether_module_or_service() {
             (2usize, &b"digikit/demo"[..]),
             (svc, &b"services/local-ping"[..]),
         ] {
-            let m = crate::package::records::module(rec);
+            let m = crate::package::records::test_module(rec);
             m.used = 1;
             m.name = [0; 32];
             m.name[..name.len()].copy_from_slice(name);

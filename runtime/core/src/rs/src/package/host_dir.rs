@@ -4,16 +4,25 @@
 //! fails it.
 
 use super::entry::DKRT_TICKS;
-use super::{dsp::DKRT_DSP, invariants::DKRT_TABLE_BAD, records::DKRT_PROVIDERS, resident};
+use super::{
+    dsp::{DKRT_DSP, DKRT_DSP_RANGES},
+    invariants::DKRT_TABLE_BAD,
+    records::DKRT_PROVIDERS,
+    resident,
+};
 use core::ptr::addr_of;
 use dkrt_abi::dev_addr::DevAddr;
-use dkrt_sdk::{HOST_DSP, HOST_PACKAGE_OWNED, HOST_PROVIDERS, HOST_TABLE_BAD, HOST_TICKS};
+use dkrt_sdk::{
+    HOST_DSP, HOST_DSP_RANGES, HOST_PACKAGE_OWNED, HOST_PROVIDERS, HOST_TABLE_BAD, HOST_TICKS,
+};
 
 /// The device address of the package static `id` stands for; null for an id this package has no static for.
 fn address_of(id: u32) -> DevAddr {
     // if chain, not `match` (a jump table is not ColdFire code)
     if id == HOST_DSP {
         DevAddr::of_published(addr_of!(DKRT_DSP))
+    } else if id == HOST_DSP_RANGES {
+        DevAddr::of_published(addr_of!(DKRT_DSP_RANGES))
     } else if id == HOST_PROVIDERS {
         DevAddr::of_published(addr_of!(DKRT_PROVIDERS))
     } else if id == HOST_TICKS {

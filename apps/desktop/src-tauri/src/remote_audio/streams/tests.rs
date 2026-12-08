@@ -15,6 +15,7 @@ fn fatal_stream_error_wins_and_transient_errors_are_ignored() {
 #[test]
 #[ignore = "requires explicit real input and default output"]
 fn hardware_audio_monitor() {
+    crate::log_sink::install_for_tests();
     let input_match =
         std::env::var("DIGI_REMOTE_AUDIO_INPUT").expect("set the exact input name or ID");
     let output_match =
@@ -113,7 +114,8 @@ fn hardware_audio_monitor() {
             .peaks
             .each_ref()
             .map(|peak| f32::from_bits(peak.load(Ordering::Relaxed)));
-        eprintln!(
+        log::info!(
+            target: "app",
             "{} Hz input → {output_match} at {} Hz. Captured {} and transferred {} stereo frames. Output peaks L={left:.5} R={right:.5}.",
             signal.rates[0],
             signal.rates[1],

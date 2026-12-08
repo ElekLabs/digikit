@@ -1989,6 +1989,13 @@ id = 69
 name = "MODULE_FX_ROWS"
 args = ["index", "param_rows", "send_rows", "-", "-"]
 
+# The boot met a selection longer than it loads, or a tail file it could not use (info level for the first, error level for the second): `selected` the paths the record names (the head's and
+# the tail's), `loaded` how many of them this boot's rows take (`REC_CEIL`), `tail_status` OK or the code of the tail file's read (E_NOT_FOUND, E_FORMAT: the tail is not the one the head names).
+[[log.kind]]
+id = 70
+name = "SEL_LONG"
+args = ["selected", "loaded", "tail_status", "-", "-"]
+
 [spans]             # the owners of the runtime's profiling spans that are not modules (the debug module's span table, docs/plans/profiling.md section 7.2)
 phases = ["early", "late", "last"]   # the service tick phases, owner 0x100 | p, in the order of `tick_phase` (runtime/core/abi/src/service.rs)
 polls = 4                            # the poll slots, owner 0x200 | i: POLLS of runtime/core/src/rs/src/state.rs. A slot holds whichever function registered with `dkrt_poll_add`, so the host names a poll by the function at that slot (address map), not from this file
@@ -2011,9 +2018,9 @@ query_reply_max = 870     # a module query: the reply bytes after the poll heade
 MODULE_UI = 0x00    # describe, queue and poll an operation, or call a query, on the enrolled module named by slot and instance. Call (verb 5): `[rec][instance u32][request id u32][method u8][request]`, at most `query_request_max` request bytes; one call is in flight for the whole device, a second call from any module answers E_BUSY until the first one's reply was polled or 2 s passed. Poll of a call (verb 4, `[rec][instance u32][request id u32]`): `[state u8]` 1 while queued or running, else `[0][runtime status i32][handler result i32][reply bytes]`, at most `query_reply_max` reply bytes; the runtime status is 0 when the handler ran (E_MODULE_UI_METHOD, E_MODULE_UI_TOO_BIG or E_NOT_FOUND when it did not) and the handler's own return value is only in the handler field; the poll releases the reply
 INFO = 0x01
 LIST = 0x02
-MODULES = 0x03      # the loaded modules with their ranges, types and faults
-CAPACITY = 0x04     # every pool of the resource ledger and the core pools: the limit, what is used and the largest free piece, paged by start index (the v2 reply, capability POOLS; docs/plans/extensibility.md 6.4). Request body: u16 start (none: 0). Reply: u16 total, u16 start, u16 n, then n entries of 24 bytes: u32 owner hash, u32 name hash, u32 limit, u32 used, u32 largest, u8 limit kind (format 0, physical 1, budget 2, slots 3), 3 zero bytes. A host names a pool from the generated catalogue and shows a hash it does not know in hex. The v1 reply (by kind byte) is gone; the number stays because the 6-bit command space has no other free one
-LOADS = 0x05        # what this boot's selection did, for a host without the debug module: u8 version (2), u8 n, then per module (56 bytes) i32 result (OK, a negative E_*, or LOADING), u8 state ([load.state]), 3 zero bytes, u32 detail[2] (what the plan refused on, by result: E_PLAN_KIND the kind, E_PLAN_OWNER the kind, slot or hook site, E_PLAN_KEY the kind and the key, E_PLAN_FIT the service and the pool name that is short; else 0), needs[12] (with E_IMPORT: the missing module, e.g. usb-bulk) and name[28] (file name), NUL padded. Version 1 had 44 bytes per module without state, pad and detail
+MODULES = 0x03      # the loaded modules with their ranges, types and faults. Request body: u8 start (a wire index), then optionally u8 flags (bit 0: list the loaded services after the modules, capability SERVICE_LIST; bit 1: the kinds form, capability PAGED_LISTS). The old form (no bit 1) lists the first SERVICE_RECORD_BASE module records and the services at SERVICE_RECORD_BASE + slot, and `total` counts what it lists. The kinds form lists every module record (up to REC_CEIL), each record carries `u8 kind` (0 module, 1 service) after its index, the index is the record number (a service at PROVIDER_BASE + slot), and `total` counts the records listed. A page holds the listed records from `start` on that fit; ask again from the last index + 1 until `total
+CAPACITY = 0x04     # every pool of the resource ledger and the core pools: the limit, what is used and the largest free piece, paged by start index (the v2 reply, capability POOLS; docs/plans/extensibility.md 6.4). Request body: u16 start (none: 0). Reply: u16 total, u16 start, u16 n, then n entries of 24 bytes: u32 owner hash, u32 name hash, u32 limit, u32 used, u32 largest, u8 limit kind (format 0, physical 1, budget 2, slots 3, internal 4), 3 zero bytes. A host names a pool from the generated catalogue and shows a hash it does not know in hex. The v1 reply (by kind byte) is gone; the number stays because the 6-bit command space has no other free one
+LOADS = 0x05        # what this boot's selection did, for a host without the debug module. Version 3 (capability PAGED_LISTS; request body u8 start): u8 version (3), u8 total (the modules of the selection, up to REC_CEIL), u8 start, u8 n, then n modules from `start` as below; ask again from start + n until total. Version 2 (no request body) answers the first SERVICE_RECORD_BASE modules only: u8 version (2), u8 n, then per module (56 bytes) i32 result (OK, a negative E_*, or LOADING), u8 state ([load.state]), 3 zero bytes, u32 detail[2] (what the plan refused on, by result: E_PLAN_KIND the kind, E_PLAN_OWNER the kind, slot or hook site, E_PLAN_KEY the kind and the key, E_PLAN_FIT the service and the pool name that is short; else 0), needs[12] (with E_IMPORT: the missing module, e.g. usb-bulk) and name[28] (file name), NUL padded. Version 1 had 44 bytes per module without state, pad and detail
 RELOAD = 0x06       # queue the reload of a loaded content module: body = the store path it loaded from (NUL terminated; the new file is already there); status 0 (queued), E_BUSY (a reload is queued or running), E_STATE (an upload is open or a store write is in flight), E_RELOAD_RETAINED (the DSP loader holds a module it could not release: restart the device), E_NOT_FOUND (no loaded content module came from that path), E_FORMAT (the path is the file of a service), E_MSG (no path, or one that does not fit)
 RELOAD_STATE = 0x07 # the live job (a reload, a load or an unload; the one job the runtime has): reply u8 phase (0 none yet, 1 queued or running, 2 finished), i32 result (0, or the refusal before anything changed: E_SAFE_MODE, E_STATE, E_CARD_BUSY, E_RELOAD_*, E_NOT_FOUND, the load checks and the plan's codes; or the failure after the old module was torn down: the load status of the new file, E_DSP_XFER when its DSP part stalled and was cancelled), u8 step (0 idle, 1 check, 2 quiesce, 3 unload, 4 load, 5 DSP part, 6 done), u8 unloaded (1: the old module was torn down, so it is not loaded unless the result is 0 and the job loaded; 0: it still runs, or a load never had one), u8 op (1 load, 2 unload, 3 reload: which job this is; a reply of 7 bytes, from a runtime before LIVE, has no op)
 LOAD = 0x08        # queue the load of a content module that is not loaded: body, status and errors as RELOAD, except E_LOADED (a module of that name is loaded; E_NOT_FOUND does not occur) and E_SEL_COUNT (no selection index is free); the file is on the card already. The job is the same as RELOAD's: its progress is RELOAD_STATE (steps check, load, DSP part, done; `unloaded` is 0)
@@ -2144,27 +2151,28 @@ LIVE = 19           # the LOAD and UNLOAD commands (a content module is loaded o
 MODULE_UI = 20      # loaded modules may expose public Workbench settings by instance
 MODULE_SECTIONS = 21 # a MODULES record ends with `u8 n_sections` and the sections of the services (runtime 0.13.0); a host that does not see this bit refuses the reply as an older layout
 MODULE_QUERIES = 22 # the MODULE_UI call verb: a loaded module answers read-only queries from its page (runtime 0.13.5)
-SERVICE_LIST = 24    # MODULES takes a second body byte (flags, bit 0: services) and then lists the loaded services after the modules, as records of index SERVICE_RECORD_BASE and up
+SERVICE_LIST = 24    # MODULES takes a second body byte (flags, bit 0: services) and then lists the loaded services after the modules, as records of index SERVICE_RECORD_BASE and up (PROVIDER_BASE and up in the kinds form, capability PAGED_LISTS)
 POOLS = 23           # the CAPACITY reply is the v2 reply: every pool of the resource ledger and the core pools, paged by start index (runtime 0.16.0)
+PAGED_LISTS = 25     # memory is the only module limit, so the lists page: MODULES takes flag bit 1 (the kinds form: every module record, each with its kind, the index the record number) and LOADS takes a start byte and answers version 3
 
 # The core pools of the resource ledger (`core.<name>`, docs/plans/extensibility.md section 6.4): the pools the runtime itself reports in the CAPACITY reply, beside the pools of the platform
-# tables, sites and slots and of every loaded service. A core pool says why its limit is what it is (`limit_kind`: `format`, `physical`, `budget` or `slots`, 6.3), what one unit is, and the words a
+# tables, sites and slots and of every loaded service. A core pool says why its limit is what it is (`limit_kind`: `format`, `physical`, `budget`, `slots` or `internal`, 6.3), what one unit is, and the words a
 # person reads: `title` (Workbench) and `label` (at most 4 characters, the DIGIKIT menu; none: the menu shows no row). `patchkit gen` writes them into the generated catalogue and the C header.
 # A pool's limit and its used units are the runtime's figures (`runtime/core/src/rs/src/package/capacity.rs`); a pool that is added here is a row of that table.
 [[core_pool]]
 name = "modules"
-limit_kind = "format"
+limit_kind = "internal"
 unit = "records"
 label = "MODS"
 title = "module records"
-doc = "Module records; used: loaded; largest: 0."
+doc = "Module records; used: loaded; largest: 0. The limit is the runtime's record ceiling (`REC_CEIL`), not what a user meets first: memory (`core.arena`) is the bound."
 
 [[core_pool]]
 name = "selection"
-limit_kind = "format"
+limit_kind = "internal"
 unit = "paths"
 title = "selection paths"
-doc = "The paths of the selection record; used: the paths this boot loaded."
+doc = "The paths of the selection record (`SEL_CEIL`, all of them: the head record and the tail file); used: the paths this boot loaded. A ceiling of the record, not what a user meets first: memory (`core.arena`) is the bound."
 
 [[core_pool]]
 name = "arena"
@@ -2376,7 +2384,8 @@ DSP_COST_FX = { id = 6, owner = "fx", pool = "cost" }   # DSP instructions per b
 
 [limits.max]        # contract maxima (capacity plan, docs/plans/capacity-isolation.md): a device's `[limits]` value in devices/*.toml may not exceed them
                     # (`patchkit gen` refuses it). Names are the keys of `[limits]` and, for dsp_area_bytes, of `[digikit]`.
-modules = 8         # module records: one value, four names: SEL_V1_PATHS (paths of the card's selection record, v1 format), BOOT_ROWS (rows of the boot info), REC_CEIL (the module record index ceiling) and SERVICE_RECORD_BASE (the wire index of the first service record in MODULES)
+modules = 64        # module records: one value, two names: BOOT_ROWS (rows of the boot info, by selection index) and REC_CEIL (the module record index ceiling). Memory (`core.arena`) is the bound a user meets; this is the ceiling of the thin per-record columns
+selection_paths = 64  # paths of a saved selection in all: SEL_CEIL, equal to `modules` (every selected path has a boot row). The first SEL_V1_PATHS are in the head record, the rest in a tail file (docs/design/digikit-store.md)
 map_entries = 8     # sticky machine-type map entries: MAP_N = 8 (record format: bytes 28-31 and 480-507)
 fx_slots = 4        # effects in the chain: DK_FX_MAX of [fx] (kept equal by packages/patchkit/tests/sdkgen.rs)
 send_slots = 2      # effects on a send bus: the Sound array's free indices a send page can use, [fx] send_indices (at most SEND_MAX = 2 in the fx service)
@@ -2392,6 +2401,8 @@ lfo_waves = 32      # LFO wave numbers the lfo service holds shapes for: the arr
 
 [limits.format]     # format limits of the `.dkm` loader (packages/dkheader, runtime/core/src/rs/src/loader.rs, dsp.rs, arena.rs); generated into every language
                     # (`patchkit gen`: dkheader::NAME, dkproto.py, gen_proto.ts). Also generated, from other keys: MAX_VOICES ([limits.max] machine_rows) and MAX_FX ([limits.max] fx_slots).
+sel_v1_paths = 8    # paths of the card's selection head record (format v1): SEL_V1_PATHS; fixed by the record layout
+service_record_base = 8  # the wire index of the first service record in the old form of MODULES (services at SERVICE_RECORD_BASE + slot): SERVICE_RECORD_BASE; fixed by the old wire form
 dkm_header = 160    # 0xa0: the header of a `.dkm` (init, fini, menu and tick offsets, the keys table pair at 0x90/0x94, then the tables follow); `dkheader::HEADER`
 # The header table of a `.dkm` (spec: packages/dkheader/src/table.rs; patchkit writes it, the runtime, the boot planner, dkheader and the host tools read it). The header
 # pair at 0x90 and 0x94 is `table_off` and `table_size` (bytes from the start of the file; `table_off` is a multiple of 4). A versioned, tagged table, big-endian:
@@ -2424,10 +2435,9 @@ service_patches_max = 8  # `[[patch]]` entries of one service file (patchkit ref
 slots_max = 16      # `[[slot]]` entries of one module (patchkit refuses more)
 info_max = 64       # entries of the image's one table `dkrt_info_table`: every `[[info]]` and `[[slot]]` of all adapters (patchkit refuses more; the core reads at most this many)
 collect_bytes = 1650  # `size_of::<Collect>()` of the runtime's collect.rs on the ColdFire: the generic records and the declarations of one `init`, held in an arena block until the commit (the runtime checks it at compile time; the host's struct has more padding)
-record_bytes = 24   # `size_of::<ModuleRecord>()` of the runtime's package/records/module_record.rs on the ColdFire: the record at the tail of a module's arena block (the runtime checks it at compile time; the host's pointers are wider)
+record_bytes = 212  # `size_of::<ModuleRecord>()` of the runtime's package/records/module_record.rs on the ColdFire: the record at the tail of a module's arena block, the 192 bytes of the resident core's `ModuleEntry` first (the runtime checks it at compile time; the host's pointers are wider)
 record_ui_bytes = 2074  # `size_of::<Enrollment>()` of the runtime's package/module_ui/enrollment.rs on the ColdFire: the Workbench settings part behind the record, reserved only for a module that imports `dk_workbench_register` (checked at compile time)
 record_align = 2    # the ColdFire alignment of both: where the record and the part start behind the image and bss
-record_refusal_bytes = 26  # `size_of::<Refusal>()` of the runtime's package/records/refusal.rs on the ColdFire: what the image-less record of a module refused at boot keeps behind its `ModuleRecord` (checked at compile time); the block is `record_bytes` + this
 
 # The layout of the `.dkm` file and of its DSP section: byte offsets (big endian words), entry sizes and magics that the packer (packages/patchkit
 # dkm.rs, dkmdsp.rs), the reader of the DSP container (packages/dksharc dkds.rs), dkheader and the runtime (loader.rs, dsp, services) share. `patchkit gen`

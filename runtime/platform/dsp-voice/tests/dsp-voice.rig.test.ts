@@ -81,7 +81,7 @@ describe('core/dsp-voice on the rig', () => {
   it('an unregistered type falls through to the stock renderer', async () => {
     const rig = VoiceRig.sine();
     rig.setType(2, 0);
-    const out = await rig.call(5);
+    const out = await rig.call(5, { active: 0 }); // the bitmap voice 0 builds marks no voice here (dsp-active.rig.test.ts)
     expect(stopsAt(out, STOCK_BP), out.halt).toBe(true);
     // only the displaced instruction's effect (I7 - 104 bytes) and R0-R2 / I4 differ; the callee-saved set is intact
     expect(out.regs.I7).toBe(STACK - 104);
@@ -92,7 +92,7 @@ describe('core/dsp-voice on the rig', () => {
     expect(out.regs.R4).toBe(out.in.R4);
     expect(out.regs.R8).toBe(out.in.R8);
     // a slot whose type no row registers does not walk the table
-    expect(out.instructions).toBeLessThan(60);
+    expect(out.instructions).toBeLessThan(40);
   });
 
   it('a zero slot takes the stock path at the render hook and keeps the heartbeat', async () => {
@@ -153,7 +153,7 @@ describe('core/dsp-voice on the rig', () => {
     savedIntact(out);
     expect(out.instructions).toBeLessThan(25); // the stub's slot load and the dispatch entry on top of the check
     expect(any(out.reads.diag), 'no beat and no breadcrumb from a voice other than 0').toBe(false);
-    // voice 0: the heartbeat, and the mask of what is registered (free rows are no type)
+    // voice 0: the heartbeat; the block hook's mask is of what is registered (free rows are no type)
     out = await rig.call(0, { reads });
     expect(stopsAt(out, STOCK_BP), out.halt).toBe(true);
     expect(out.reads.diag![0]).toBe(1);
@@ -162,7 +162,7 @@ describe('core/dsp-voice on the rig', () => {
     rig.dm.set(nw(TABLE) + 3 * 24, 40);
     rig.dm.set(nw(TABLE) + 4 * 24, 0);
     rig.dm.set(nw(TABLE) + 24, 9); // a registered row after a free one
-    out = await rig.call(0, { reads, mask: 0 });
+    out = await rig.call(0, { reads }); // the block hook builds the mask of the table as it is now
     expect(out.reads.mask![0]).toBe(u32((1 << 9) | (1 << 31)));
   });
 

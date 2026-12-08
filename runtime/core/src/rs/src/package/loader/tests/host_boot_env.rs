@@ -5,6 +5,7 @@ use super::assembly_tests::Boot;
 use crate::boot_env::BootEnv;
 use crate::fake_platform::FakePlatform;
 use crate::package::lifecycle::Rt;
+use dkrt_abi::boot_paths::BootPaths;
 use dkrt_sdk::sel::Record;
 
 use super::assembly_tests::{Card, DeviceRegistry};
@@ -59,15 +60,17 @@ impl BootEnv for HostBootEnv {
         (*self.l).set_safe()
     }
     /// The files of the card of the test, as the staging buffer would hold them.
-    unsafe fn read_tables(&self, rec: &Record) {
+    unsafe fn read_tables(&self, _rec: &Record, selection: &BootPaths) {
         let l = &mut *self.l;
         l.reset_plan();
-        for k in 0..rec.count as usize {
-            let n = dkrt_abi::mem::cstr_len(rec.paths[k].as_ptr(), 64);
+        l.reserve_boot_settle();
+        for k in 0..selection.count() {
+            let path = selection.path(k).unwrap();
+            let n = dkrt_abi::mem::cstr_len(path, 64);
             let file =
                 l.m.files
                     .iter()
-                    .find(|(name, _)| name[..] == rec.paths[k][..n])
+                    .find(|(name, _)| name[..] == core::slice::from_raw_parts(path, n)[..])
                     .map(|(_, bytes)| bytes.clone());
             if let Some(file) = file {
                 l.capture(k, &file);
@@ -77,7 +80,7 @@ impl BootEnv for HostBootEnv {
     unsafe fn find_providers(&self, count: usize) {
         (*self.l).find_providers(count)
     }
-    unsafe fn load(&self, rec: &Record) {
-        (*self.rt).boot(rec)
+    unsafe fn load(&self, _rec: &Record, selection: &BootPaths) {
+        (*self.rt).boot(selection)
     }
 }

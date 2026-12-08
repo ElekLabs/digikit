@@ -231,6 +231,8 @@ export interface ShellHost {
   openRunFolder(run: string): Promise<void>;
   /** Open the project repository in the default browser; the address is the app's own, not the page's. */
   openRepository(): Promise<void>;
+  /** Show an existing file or folder in the file manager; rejects when the path does not exist. Absent where the host has no file manager. */
+  revealPath?(path: string): Promise<void>;
   /** Set the app's icon (Dock, taskbar, app switcher) from PNG bytes. */
   setAppIcon(png: Uint8Array): Promise<void>;
 }
@@ -306,7 +308,22 @@ export interface DspQualityReport {
   outcome: 'pass' | 'fail';
 }
 
+/** One record of the native side's log (`log_sink.rs`): the source is the record's target, a multi-line message has its first line as the text. */
+export interface AppLogRecord {
+  source: string;
+  level: import('../log-level.ts').LogLevel;
+  text: string;
+  detail?: string;
+}
+
+/** The native log: every record the Rust side logs, from the first one of the process. */
+export interface AppLogHost {
+  /** Receive the records (the ones made before this call come first, in order); resolves to the function that stops listening. */
+  onRecord(receive: (record: AppLogRecord) => void): Promise<() => void>;
+}
+
 export interface Host {
+  logs?: AppLogHost;
   workspaces?: import('./workspace.ts').WorkspaceHost;
   symbols?: SymbolsHost;
   analyzer?: AnalyzerHost;

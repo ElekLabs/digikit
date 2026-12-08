@@ -57,7 +57,7 @@ async function stockFrames(rt: Rt): Promise<string[]> {
 
 describeOn('dn2', `DN2 ${FIRMWARE.dn2} machines.dks: the own page of a run-time machine`, () => {
   const run = cardRig('dn2', 'machine-rows-dn2', {
-    dsp: 'sharc',
+    dsp: 'link',
     roots: RT,
     symbols: tableSymbols('dn2'),
     initial: () => ({}),

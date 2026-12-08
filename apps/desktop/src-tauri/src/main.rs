@@ -1,7 +1,7 @@
 //! The desktop app: the webview's commands are thin messages to the shared
 //! emulator controller (`packages/emulator/control`), which also serves the control
 //! socket when the app runs with `--control` (the launcher adds it).
-use std::{path::PathBuf, process};
+use std::{io::Write, path::PathBuf, process};
 
 use digi_control::{
     Command, Config, Handle, Mode, ScenarioSetup,
@@ -25,6 +25,7 @@ mod imported;
 mod library;
 mod local;
 mod log_save;
+mod log_sink;
 mod midi_port;
 mod remote_audio;
 mod state_dirs;
@@ -235,6 +236,7 @@ async fn emu_build_info() -> Value {
     serde_json::json!({
         "pgo": std::env::var("DIGI_PGO_STATUS").unwrap_or_else(|_| status.to_string()),
         "pgo_detail": std::env::var("DIGI_PGO_DETAIL").unwrap_or_else(|_| detail.to_string()),
+        "pgo_profile": built,
         "version": env!("CARGO_PKG_VERSION"),
         "repository": env!("CARGO_PKG_REPOSITORY"),
     })
@@ -465,7 +467,7 @@ fn exit_on_scenario_done(handle: &Handle, report: Option<PathBuf>) {
         let text = match serde_json::to_string_pretty(&event["report"]) {
             Ok(text) => text,
             Err(error) => {
-                eprintln!("report: {error}");
+                log::error!(target: "app", "the report was not written: {error}");
                 process::exit(1)
             }
         };
@@ -476,11 +478,11 @@ fn exit_on_scenario_done(handle: &Handle, report: Option<PathBuf>) {
                     .map_or(Ok(()), std::fs::create_dir_all)
                     .and_then(|()| std::fs::write(&path, text));
                 if let Err(error) = written {
-                    eprintln!("report: {error}");
+                    log::error!(target: "app", "the report was not written: {error}");
                     process::exit(1)
                 }
             }
-            None => println!("{text}"),
+            None => stdout_line(&text),
         }
         process::exit(0)
     });
@@ -559,7 +561,7 @@ fn load_startup(
     }
     match handle.call("firmware.load", params.clone()) {
         Err(error) if runtime && error.message.starts_with("runtime patch:") => {
-            eprintln!(
+            log::warn!(target: "emulator",
                 "{}; loading the image without the digikit runtime",
                 error.message
             );
@@ -573,7 +575,15 @@ fn load_startup(
     }
 }
 
+/// The one place the app writes a result to stdout (a scenario report, the PGO training outcome): command-line output, not a log record.
+fn stdout_line(text: &str) {
+    // a closed stdout has nobody to tell
+    let _ = writeln!(std::io::stdout(), "{text}");
+}
+
 fn main() {
+    // the logger comes first: every message from here on reaches stderr and, once the page listens, the Log panel
+    let log_sink = log_sink::install();
     #[cfg(feature = "sharc")]
     if std::env::args_os()
         .nth(1)
@@ -581,11 +591,11 @@ fn main() {
     {
         match desktop_runtime::pgo_training_workload() {
             Ok(()) => {
-                println!("pgo_train=ok");
+                stdout_line("pgo_train=ok");
                 process::exit(0)
             }
             Err(error) => {
-                println!("pgo_train=failed: {error}");
+                stdout_line(&format!("pgo_train=failed: {error}"));
                 process::exit(1)
             }
         }
@@ -598,10 +608,14 @@ fn main() {
             state_dirs::StateDirs::new(checkout.clone(), None, None).map(|dirs| dirs.run());
         emulator_env::EmulatorEnv::load(run_dir.as_deref(), checkout.as_deref()).apply();
     }
+    #[allow(
+        clippy::disallowed_macros,
+        reason = "the code `generate_context!` expands to prints"
+    )]
     let context = tauri::generate_context!();
     let identifier = context.config().identifier.clone();
     let startup = parse_args().unwrap_or_else(|error| {
-        eprintln!("{error}");
+        log::error!(target: "app", "{error}");
         process::exit(2)
     });
     // A run from a checkout keeps its state under the checkout's `out/`; a packaged app in the system's app folders.
@@ -611,7 +625,7 @@ fn main() {
         app_cache_dir(&identifier),
     )
     .unwrap_or_else(|| {
-        eprintln!("no checkout and no home folder to keep the app's files in");
+        log::error!(target: "app", "no checkout and no home folder to keep the app's files in");
         process::exit(2)
     });
     state_dirs.migrate_workspaces();
@@ -665,7 +679,7 @@ fn main() {
     }));
     config.scenario = startup.scenario.as_deref().map(|spec| ScenarioSetup {
         scenario: load_scenario(spec).unwrap_or_else(|error| {
-            eprintln!("{error}");
+            log::error!(target: "app", "{error}");
             process::exit(2)
         }),
     });
@@ -677,16 +691,16 @@ fn main() {
     // A scenario replay loads its firmware here (it is stock and must start at once); otherwise the webview starts the first load
     // (`emu_launch`), so the window shows without waiting for the runtime patch and the boot.
     let loaded = has_scenario && startup.syx.is_some();
-    if let Some(path) = startup.syx.clone().filter(|_| has_scenario) {
-        if let Err(error) = load_startup(
+    if let Some(path) = startup.syx.clone().filter(|_| has_scenario)
+        && let Err(error) = load_startup(
             &handle,
             &path,
             startup.card_image.as_deref(),
             startup.runtime.unwrap_or(false),
-        ) {
-            eprintln!("emulator startup: {error}");
-            process::exit(2);
-        }
+        )
+    {
+        log::error!(target: "emulator", "emulator startup: {error}");
+        process::exit(2);
     }
     #[cfg(unix)]
     // The control socket is on unless `--no-control` (design question 3).
@@ -697,12 +711,12 @@ fn main() {
             "digiemu-desktop",
         ) {
             Ok(server) => {
-                eprintln!("control socket: {}", server.socket.display());
+                log::info!(target: "emulator", "control socket: {}", server.socket.display());
                 Some(server)
             }
             Err(error) => {
                 // The emulator still runs; only scripted control is lost.
-                eprintln!("control socket: {error}");
+                log::warn!(target: "emulator", "control socket: {error}");
                 None
             }
         }
@@ -727,9 +741,26 @@ fn main() {
             loaded,
         },
     };
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // the native menu carries the workspace shortcuts on macOS only; elsewhere the app handles them (ui/src/shortcuts.ts)
+    #[cfg(target_os = "macos")]
+    let builder = builder
         .menu(workspace_menu::build)
-        .on_menu_event(workspace_menu::dispatch)
+        .on_menu_event(workspace_menu::dispatch);
+    let app = builder
+        // the frame's close button (Windows and Linux; the red button on macOS): the page decides (workspace/quit.rs)
+        .on_window_event(|window, event| {
+            use tauri::Manager;
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
+                && !window
+                    .state::<workspace::Quit>()
+                    .allows(window.app_handle())
+            {
+                api.prevent_close();
+            }
+        })
+        .manage(log_sink)
         .manage(symbols::catalog::CatalogFrame::default())
         .register_uri_scheme_protocol(symbols::catalog::SCHEME, |context, request| {
             use tauri::Manager;
@@ -742,6 +773,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(workspace::Mounts::default())
         .manage(workspace::Tracked::default())
+        .manage(workspace::Quit::default())
         .manage(dsp_fixture::Fixtures::default())
         .manage(
             dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
@@ -764,6 +796,7 @@ fn main() {
         // Tauri runs a plain `fn` command on the main thread: any wait or file read there freezes the window. Every command is `async`
         // (its blocking work goes to `spawn_blocking`).
         .invoke_handler(tauri::generate_handler![
+            log_sink::app_log_ready,
             emu_call,
             emu_stage_syx,
             emu_save_diagnostics,
@@ -772,26 +805,39 @@ fn main() {
             emu_set_source,
             emu_pick_syx,
             workspace::workspace_pick,
+            workspace::workspace_add_emulator,
+            workspace::workspace_replace_card,
+            workspace::workspace_export_card,
+            workspace::workspace_reveal_card,
             workspace::workspace_open,
             workspace::workspace_create,
             workspace::workspace_mount,
-            workspace_menu::workspace_set_actions_enabled,
+            workspace_menu::workspace_set_action_states,
+            workspace_menu::workspace_set_view_checks,
             workspace::workspace_release,
-            workspace::workspace_save,
-            workspace::workspace_save_dsp,
+            workspace::workspace_persist,
+            workspace::workspace_save_as,
+            workspace::workspace_copy_dsp_report,
+            workspace::workspace_read_working,
+            workspace::workspace_discard_working,
+            workspace::workspace_quit_listen,
+            workspace::workspace_quit_ack,
+            workspace::workspace_quit_cancel,
+            workspace::workspace_quit_fallback,
+            workspace::workspace_quit,
             workspace::workspace_preserve,
+            workspace::workspace_resume_pair,
+            workspace::workspace_card_owner,
             workspace::workspace_slot_root,
             workspace::workspace_create_unsaved,
+            workspace::workspace_open_slot,
+            workspace::workspace_reset_slot,
             workspace::workspace_card_digest,
             workspace::workspace_track,
-            workspace::workspace_set_runtime,
-            workspace::workspace_set_dsp,
-            workspace::workspace_set_target,
-            workspace::workspace_clear_resume,
+            workspace::workspace_create_hardware,
+            workspace::workspace_create_unsaved_hardware,
             workspace::workspace_refollow,
-            workspace::workspace_attach,
-            workspace::workspace_read_capture,
-            workspace::workspace_open_attachment,
+            workspace::workspace_reveal_firmware,
             emu_build_info,
             emu_audio_status,
             remote_audio::remote_audio_inputs,
@@ -829,6 +875,7 @@ fn main() {
             emu_card_load,
             card_open_folder,
             app_open_repository,
+            reveal_path,
             app_icon::app_set_icon,
             firmware::firmware_prepare,
             firmware::system_package,
@@ -884,11 +931,21 @@ fn main() {
     // The window closed: let the controller end the session (`quit`: the module store is mirrored once more and the card's changes
     // are exported to the +Drive folder) before the process goes. Without it the controller thread is cut off mid-export.
     app.run(move |app, event| {
+        // Cmd+Q on macOS: a quit with no code of ours. The page decides; app.exit(0) after its answer comes back here with a code.
+        if let tauri::RunEvent::ExitRequested {
+            api, code: None, ..
+        } = &event
+        {
+            use tauri::Manager;
+            if !app.state::<workspace::Quit>().allows(app) {
+                api.prevent_exit();
+            }
+        }
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
             // the unsaved workspace keeps its card for the next start, before the controller ends
             app.state::<workspace::Tracked>()
-                .checkpoint(&app.state::<Host>());
+                .checkpoint(&app.state::<Host>(), &app.state::<state_dirs::StateDirs>());
             app.state::<dsp_fixture::Fixtures>().shutdown();
             app.state::<dsp_capture::DspCapture>().shutdown();
             app.state::<remote_audio::RemoteAudio>().shutdown();
@@ -931,6 +988,20 @@ async fn app_open_repository(app: tauri::AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     app.opener()
         .open_url(env!("CARGO_PKG_REPOSITORY"), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// Show an existing file or folder in the system's file manager (Finder, Explorer, or the Linux file manager), through the opener plugin.
+#[tauri::command]
+async fn reveal_path(app: tauri::AppHandle, path: PathBuf) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    // the file manager takes a plain path, not a `\\?\` one
+    let path = dunce::simplified(&path).to_path_buf();
+    if !path.exists() {
+        return Err("Path not found.".into());
+    }
+    app.opener()
+        .reveal_item_in_dir(path)
         .map_err(|e| e.to_string())
 }
 

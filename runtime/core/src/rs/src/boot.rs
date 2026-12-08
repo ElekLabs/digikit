@@ -13,58 +13,112 @@
 //! The record is the only thing the runtime writes to the card here, and only to its two sectors (`store::Layout::sel_a`/`sel_b`), through
 //! `block_write`, which refuses a write when the card's area is not ours (`card.rs`): then the boot counter is not raised either.
 
-use crate::platform::st;
 use crate::boot_env::{BootEnv, RealBootEnv};
 use crate::level::{decide, CoreOnlyReason, Inputs, Level, PackageStatus, SafeReason};
+use crate::module_entries::ModuleEntries;
 use crate::safe_mode::{key_held_with, DKRT_STABLE_BLOCKS, KEEP_COUNTER, LATE_FLOOR};
-use crate::selection::{current_with, update_with, Choice, REC, REC_COPY, REC_VALID};
-use crate::{card, fault, dlog, store};
+use crate::selection::{current_with, update_with, BootSelection, Choice, REC, REC_COPY, REC_VALID};
+use crate::{card, fault, dlog};
 use core::ptr::{addr_of, addr_of_mut};
 use dkrt_sdk::sel::{self, Record};
-use dkrt_abi::boot_path::{path_hash, pick_index};
-use dkrt_abi::module::{shown_name, LOG_NAME};
+use dkrt_abi::resident::BootSummary;
+use dkrt_abi::state::{leaf_of, BootRow, LoadsView};
 use dkrt_sdk::*;
 
+pub(crate) const INFO_MAGIC: u32 = BootSummary::MAGIC;
 
+// every path of a saved selection has a row of the boot
+const _: () = assert!(SEL_CEIL <= BOOT_ROWS);
 
-pub(crate) const INFO_MAGIC: u32 = 0x444b_4254; // "DKBT"
-
+/// The boot record (version 2): the scalars. A module's row is in its entry (`ModuleEntries`); `loads_view` and `boot_info` put the rows together.
 #[no_mangle]
-pub static mut DKRT_BOOT: DkrtBootInfo = DkrtBootInfo {
-    magic: 0,
-    version: 1,
-    safe: 0,
-    reason: 0,
-    counter: 0,
-    seq: 0,
-    copy: 0,
-    count: 0,
-    loaded: 0,
-    ui_reached: 0,
-    results: [0; BOOT_ROWS],
-    core_cause: 0,
-    stable: 0,
-    needs: [[0; NEEDS_LEN]; BOOT_ROWS],
-    states: [STATE_SELECTED; BOOT_ROWS],
-    detail: [[0; 2]; BOOT_ROWS],
-    unloads: 0,
-    reloads: 0,
-    memory_damaged: 0,
-    package_block_bytes: 0,
-    memory_on_heap: 0,
-    heap_total: 0,
-    heap_free: 0,
-    heap_largest: 0,
-};
+pub static mut DKRT_BOOT: BootSummary = BootSummary::zero();
 
 /// The file name of each module of this boot's selection (the part of its path after the last `/`, up to `NAME_LEN - 1` bytes, NUL padded): the LOADS
 /// command reports it with the result, and the record may change after the boot (a SELECT).
 pub use dkrt_abi::state::NAME_LEN;
-pub(crate) static mut BOOT_NAME: [[u8; NAME_LEN]; BOOT_ROWS] = [[0; NAME_LEN]; BOOT_ROWS];
 
-/// The file name of module `k` of this boot's selection (NUL padded, `NAME_LEN` bytes).
-pub unsafe fn boot_name(k: usize) -> *const u8 {
-    addr_of!(BOOT_NAME[k]) as *const u8
+/// The file name of each path of the selection record's head (NUL padded): the name of a row that has no entry (a row past them has none).
+unsafe fn heads() -> [[u8; NAME_LEN]; SEL_V1_PATHS] {
+    let mut out = [[0u8; NAME_LEN]; SEL_V1_PATHS];
+    let rec = &*addr_of!(REC);
+    let mut k = 0;
+    while k < rec.paths.len() {
+        let mut row = BootRow::SELECTED;
+        row.set_name(leaf_of(&rec.paths[k]));
+        out[k] = *row.name();
+        k += 1;
+    }
+    out
+}
+
+/// `LoadsView` over the modules' entries: the rows `LOADS` and `dkrt_boot_info` report. `heads` is `heads()`.
+unsafe fn view<'a>(heads: &'a [[u8; NAME_LEN]; SEL_V1_PATHS]) -> LoadsView<'a> {
+    let b = info();
+    let mut rows: [Option<&'a BootRow>; BOOT_ROWS] = [None; BOOT_ROWS];
+    let mut k = 0;
+    while k < BOOT_ROWS {
+        rows[k] = ModuleEntries::get(k).map(|e| &*(e.row() as *const BootRow));
+        k += 1;
+    }
+    LoadsView {
+        count: b.count as usize,
+        safe: b.safe != 0,
+        settled: b.settled != 0,
+        rows,
+        heads,
+    }
+}
+
+/// The `LOADS` reply body (version 2) into `out` (`dkrt_abi::state::loads_len(SEL_V1_PATHS)` bytes): the first `SEL_V1_PATHS` modules, the bytes written.
+pub unsafe fn loads_reply(out: &mut [u8]) -> usize {
+    let heads = heads();
+    dkrt_abi::state::loads_v2(&view(&heads), out)
+}
+
+/// The `LOADS` reply body (version 3) from module `start` into `out`: the page of as many modules as fit, the bytes written.
+pub unsafe fn loads_page(start: usize, out: &mut [u8]) -> usize {
+    let heads = heads();
+    dkrt_abi::state::loads_v3(&view(&heads), start, out)
+}
+
+/// The load status of each index of the selection (`LoadsView`'s rows).
+pub unsafe fn results() -> [i32; BOOT_ROWS] {
+    let heads = heads();
+    let v = view(&heads);
+    let mut out = [OK; BOOT_ROWS];
+    let mut k = 0;
+    while k < BOOT_ROWS {
+        out[k] = v.row(k).result();
+        k += 1;
+    }
+    out
+}
+
+/// Test only: the C view of this boot with the rows of the entries (`dkrt_boot_info`), for a test that reads a module's result, state, detail or missing need.
+#[cfg(test)]
+pub(crate) unsafe fn rows() -> DkrtBootInfo {
+    let mut out: DkrtBootInfo = core::mem::zeroed();
+    events::boot_info(&mut out);
+    // the rows of every entry, whatever count the test gave the boot
+    let heads = heads();
+    let mut v = view(&heads);
+    v.count = BOOT_ROWS;
+    for k in 0..BOOT_ROWS {
+        let row = v.row(k);
+        out.results[k] = row.result();
+        out.needs[k] = *row.needs();
+        out.states[k] = row.state();
+        out.detail[k] = row.detail();
+    }
+    out
+}
+
+/// Test only: the file name of index `k` as `LOADS` shows it.
+#[cfg(test)]
+pub(crate) unsafe fn boot_name(k: usize) -> [u8; NAME_LEN] {
+    let heads = heads();
+    *view(&heads).row(k).name()
 }
 
 /// `dkrt_boot_name`: copy the name of index `k` to `out` (`NAME_LEN` bytes); `E_NOT_FOUND` past `BOOT_ROWS`.
@@ -72,32 +126,14 @@ pub unsafe fn name_copy(k: usize, out: *mut u8) -> i32 {
     if k >= BOOT_ROWS {
         return dkrt_sdk::E_NOT_FOUND;
     }
-    let src = boot_name(k);
+    let heads = heads();
+    let row = view(&heads).row(k);
     let mut i = 0;
     while i < NAME_LEN {
-        *out.add(i) = *src.add(i);
+        *out.add(i) = row.name()[i];
         i += 1;
     }
     dkrt_sdk::OK
-}
-
-/// The states of this boot's modules (`dkrt_abi::state`): a view of `DKRT_BOOT.states` and `.detail`.
-pub fn states() -> dkrt_abi::state::BootStates<'static> {
-    let b = info();
-    dkrt_abi::state::BootStates { states: &mut b.states, detail: &mut b.detail }
-}
-
-/// The module records `LOADS` reports, as `dkrt_abi::state::LoadsView`.
-pub fn loads_view() -> dkrt_abi::state::LoadsView<'static> {
-    let b = info();
-    dkrt_abi::state::LoadsView {
-        count: b.count as usize,
-        results: &b.results,
-        states: &b.states,
-        detail: &b.detail,
-        needs: &b.needs,
-        names: unsafe { &*addr_of!(BOOT_NAME) },
-    }
 }
 
 /// Paths of the selection this boot loaded (for CAPACITY).
@@ -105,7 +141,7 @@ pub fn selected() -> u32 {
     info().count
 }
 
-pub fn info() -> &'static mut DkrtBootInfo {
+pub fn info() -> &'static mut BootSummary {
     unsafe { &mut *addr_of_mut!(DKRT_BOOT) }
 }
 
@@ -146,7 +182,7 @@ fn is_core_only(level: Level) -> bool {
 pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     let b = info();
     b.magic = INFO_MAGIC;
-    b.version = 1;
+    b.version = 2;
     let (rec, copy, unreadable) = match current_with(env.platform()) {
         Choice::Use { record, copy, .. } => (Some(record), copy, false),
         Choice::Empty => (None, 0, false),
@@ -178,7 +214,6 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     b.copy = copy;
     b.counter = r.boot_counter;
     b.count = r.count;
-    states().begin();
     REC = r;
     REC_VALID = valid;
     REC_COPY = copy;
@@ -271,12 +306,7 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
             // (a core-only boot has no package: nothing to tell, and every hook answers with the resident core's defaults)
             env.set_safe();
         }
-        let mut k = 0;
-        while k < BOOT_ROWS {
-            b.results[k] = E_SAFE_MODE;
-            k += 1;
-        }
-        states().skip_all(r.count as usize);
+        // no module has an entry: `LoadsView` shows each selected index SKIPPED
         return;
     }
     // raise the counter before anything of a module runs; the stable period clears it. This counts from the first boot: with no record
@@ -285,13 +315,22 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     r = counted;
     // The frames that carry DSP code do not flow yet (they start with the sound engine, later in the task), so a module's CF part
     // goes live now and its DSP part follows over the UI-loop passes (`LOADING` in the report until then).
+    // a selection longer than the record holds has its rest in a tail file: read it for the length of the load, so that what this boot cannot load is logged
+    let selection = BootSelection::load(&r);
+    // the modules this boot loads: every path of the selection (the head record's and the tail's), up to the rows of the boot info
+    let paths = selection.paths();
+    b.count = paths.count() as u32;
     // the header table of every file of the selection, before the first load (reads the files; the staging buffer is free): the plan reads them
-    env.read_tables(&r);
+    env.read_tables(&r, &paths);
     // the providers for the hard needs the runtime does not meet, searched on the card from the header tables that read gave
-    env.find_providers(r.count as usize);
+    env.find_providers(paths.count());
     // the package manager orders the selection and the services it needs by the package graph, refuses what the graph or the rules of the core refuse, loads the rest (services
     // first), reports each module in selection order and the providers in the log
-    env.load(&r);
+    env.load(&r, &paths);
+    selection.log(paths.count());
+    selection.release();
+    // the load loop is over: an index of the selection with no entry by now did not get one (`LoadsView`)
+    b.settled = 1;
     // module code has run: the guards of the arena and the package block
     crate::memory::audit();
     // the firmware heap's first sample: the capacity report shows it, and a corrupt heap is latched from here on
@@ -300,465 +339,5 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     crate::intro::end_blank();
 }
 
-/// A 32-bit hash of each index's full selection path at this boot (0: no path; an index that a live load added past the boot's count has none). Written once, by the boot's
-/// load loop (`note_boot_path`); a live load never writes it, so an index stays the index its path had at the boot, whichever module used it in between.
-static mut BOOT_PATH: [u32; BOOT_ROWS] = [0; BOOT_ROWS];
-
-/// The boot's load loop reads selection entry `k` with path `path`: its index belongs to that path from now on.
-pub unsafe fn note_boot_path(k: usize, path: *const u8) {
-    if k < BOOT_ROWS {
-        BOOT_PATH[k] = path_hash(path);
-    }
-}
-
-/// `pick_index` over this boot's record for the file at `path`.
-pub unsafe fn live_index(path: *const u8, live: &[bool; BOOT_ROWS]) -> Result<usize, i32> {
-    pick_index(path_hash(path), &*addr_of!(BOOT_PATH), info().count as usize, live)
-}
-
-/// The boot record's row of the index a live job started to load into, as it was before (`begin_live`): a load that fails puts it back.
-struct Saved {
-    k: usize,
-    count: u32,
-    state: u8,
-    result: i32,
-    needs: [u8; NEEDS_LEN],
-    detail: [u32; 2],
-    name: [u8; NAME_LEN],
-}
-static mut SAVED: Saved = Saved { k: BOOT_ROWS, count: 0, state: 0, result: 0, needs: [0; NEEDS_LEN], detail: [0; 2], name: [0; NAME_LEN] };
-
-/// A live load of index `k` failed: the boot record is as before the job (an UNLOADED module stays UNLOADED, an index that was never used is SELECTED again and the count
-/// is the old one), so a failed load leaves no FAILED row and no name behind. Only a load calls it: a reload that fails leaves the module FAILED.
-pub unsafe fn restore_live(k: usize) {
-    if k >= BOOT_ROWS || SAVED.k != k {
-        return;
-    }
-    let b = info();
-    b.count = SAVED.count;
-    b.states[k] = SAVED.state;
-    b.results[k] = SAVED.result;
-    b.needs[k] = SAVED.needs;
-    b.detail[k] = SAVED.detail;
-    BOOT_NAME[k] = SAVED.name;
-    SAVED.k = BOOT_ROWS;
-}
-
-/// A live job starts the load of selection index `k` (a load into a free index, or the load half of a reload): the module is INIT, the loaded count drops if it was ACTIVE,
-/// an index past the boot's count joins it, and the result words of the last attempt are cleared.
-pub unsafe fn begin_live(k: usize) {
-    let b = info();
-    SAVED = Saved { k, count: b.count, state: b.states[k], result: b.results[k], needs: b.needs[k], detail: b.detail[k], name: BOOT_NAME[k] };
-    if b.states[k] == STATE_ACTIVE && b.loaded > 0 {
-        b.loaded -= 1;
-    }
-    if k >= b.count as usize {
-        b.count = k as u32 + 1;
-    }
-    b.states[k] = STATE_INIT;
-    b.results[k] = OK;
-    b.needs[k] = [0; NEEDS_LEN];
-    b.detail[k] = [0; 2];
-}
-
-/// Module `k` was taken down by an unload: UNLOADED, and the loaded count drops if it was ACTIVE.
-pub unsafe fn unloaded(k: usize) {
-    if k >= BOOT_ROWS {
-        return;
-    }
-    let b = info();
-    if b.states[k] == STATE_ACTIVE && b.loaded > 0 {
-        b.loaded -= 1;
-    }
-    b.states[k] = STATE_UNLOADED;
-    b.results[k] = OK;
-}
-
-/// The result `res` of the load of selection entry `k` (the file at `path`): the boot record, the log events and the name the LOADS report shows.
-pub unsafe fn report_module(k: usize, path: *const u8, res: i32, missing: &[u8; NEEDS_LEN], name: &[u8; LOG_NAME]) {
-    let b = info();
-    st().last_result = res;
-    b.results[k] = res;
-    if res == OK {
-        b.loaded += 1;
-    }
-    let p = path;
-    let mut at = 0;
-    let mut i = 0;
-    while i < SEL_PATH && *p.add(i) != 0 {
-        if *p.add(i) == b'/' {
-            at = i + 1;
-        }
-        i += 1;
-    }
-    let bad = if res == OK || res == LOADING { dlog::INFO } else { logk::F_ERROR };
-    let mut leaf_len = 0;
-    while at + leaf_len < SEL_PATH && *p.add(at + leaf_len) != 0 {
-        leaf_len += 1;
-    }
-    let shown = shown_name(core::slice::from_raw_parts(p.add(at), leaf_len), name);
-    let w = LOG_NAME;
-    dlog::ev(
-        logk::MOD_LOAD,
-        bad,
-        [k as u32, res as u32, dlog::word_of(shown.as_ptr(), 0, w), dlog::word_of(shown.as_ptr(), 4, w), dlog::word_of(shown.as_ptr(), 8, w)],
-    );
-    let mut j = 0;
-    while j < NAME_LEN - 1 && at + j < SEL_PATH && *p.add(at + j) != 0 {
-        BOOT_NAME[k][j] = *p.add(at + j);
-        j += 1;
-    }
-    if res == E_IMPORT && missing[0] != 0 {
-        let m = *missing;
-        b.needs[k] = m;
-        dlog::ev(
-            logk::MOD_NEEDS,
-            logk::F_ERROR,
-            [k as u32, dlog::word_of(m.as_ptr(), 0, NEEDS_LEN), dlog::word_of(m.as_ptr(), 4, NEEDS_LEN), dlog::word_of(m.as_ptr(), 8, NEEDS_LEN), 0],
-        );
-    }
-}
-
-/// The boot record's account of a finished load of selection index `k` (`Ops::load`): its state and its row.
-pub(crate) unsafe fn account_load(k: usize, path: *const u8, r: i32, missing: [u8; dkrt_sdk::NEEDS_LEN], name: &[u8; LOG_NAME]) {
-    let missing = if r == E_IMPORT { missing } else { [0u8; dkrt_sdk::NEEDS_LEN] };
-    states().finished(k, r);
-    report_module(k, path, r, &missing, name);
-}
-
-/// The result `res` of the load of the provider file at the store path `path` (`services/<name>.dks`) that provides the service `hash`, loaded at `base` (0 when
-/// it did not load): log only. The event is `MOD_LOAD` with the provider index (`dkrt_abi::module::PROVIDER_IDX`, not a selection index), the result, the first four
-/// characters of the file name, the service hash and the base; the boot record and `LOADS` do not change.
-pub unsafe fn report_provider(path: &[u8], res: i32, hash: u32, base: u32) {
-    let mut at = 0;
-    let mut i = 0;
-    while i < path.len() {
-        if path[i] == b'/' {
-            at = i + 1;
-        }
-        i += 1;
-    }
-    let mut name = [0u8; 4];
-    let mut j = 0;
-    while j < 4 && at + j < path.len() {
-        name[j] = path[at + j];
-        j += 1;
-    }
-    let bad = if res == OK { dlog::INFO } else { logk::F_ERROR };
-    dlog::ev(
-        logk::MOD_LOAD,
-        bad,
-        [dkrt_abi::module::PROVIDER_IDX, res as u32, dlog::word_of(name.as_ptr(), 0, 4), hash, base],
-    );
-}
-
-/// The DSP part of the module loaded for selection index `idx` is over with result `r` (called by the DSP loader).
-pub unsafe extern "C" fn report_dsp(idx: u32, r: i32) {
-    dlog::ev(logk::MOD_DSP, if r == OK { dlog::INFO } else { logk::F_ERROR }, [idx, r as u32, 0, 0, 0]);
-    if (idx as usize) < BOOT_ROWS {
-        // only a module that waits for its DSP part takes the result; an active or failed module keeps its record
-        if states().dsp_done(idx as usize, r) {
-            let b = info();
-            b.results[idx as usize] = r;
-            if r == OK {
-                b.loaded += 1;
-            }
-        }
-    }
-}
-
-/// Module `idx` of the selection was taken down because a service it needs failed (late teardown of a service whose DSP part failed): FAILED with `code`
-/// (`E_MISSING`), the count of loaded modules corrected, one `MOD_DSP` event like the end of a DSP part.
-pub unsafe extern "C" fn report_taken_down(idx: u32, code: i32) {
-    if (idx as usize) < BOOT_ROWS {
-        let b = info();
-        let was_active = states().states[idx as usize] == dkrt_sdk::STATE_ACTIVE;
-        if states().taken_down(idx as usize) {
-            if was_active && b.loaded > 0 {
-                b.loaded -= 1;
-            }
-            b.results[idx as usize] = code;
-        }
-    }
-    dlog::ev(logk::MOD_DSP, logk::F_ERROR, [idx, code as u32, 0, 0, 0]);
-}
-
-pub unsafe fn boot_info(out: *mut DkrtBootInfo) {
-    let b = info();
-    let o = &mut *out;
-    *o = DkrtBootInfo {
-        magic: b.magic,
-        version: b.version,
-        safe: b.safe,
-        reason: b.reason,
-        counter: b.counter,
-        seq: b.seq,
-        copy: b.copy,
-        count: b.count,
-        loaded: b.loaded,
-        ui_reached: b.ui_reached,
-        results: b.results,
-        core_cause: b.core_cause,
-        stable: b.stable,
-        needs: b.needs,
-        states: b.states,
-        detail: b.detail,
-        unloads: b.unloads,
-        reloads: b.reloads,
-        memory_damaged: b.memory_damaged,
-        package_block_bytes: b.package_block_bytes,
-        memory_on_heap: b.memory_on_heap,
-        heap_total: b.heap_total,
-        heap_free: b.heap_free,
-        heap_largest: b.heap_largest,
-    };
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_lock::LOCK;
-    use dkrt_abi::plan::{Reason, Verdict};
-
-    #[test]
-    fn the_boot_record_feeds_the_loads_reply_and_the_boot_info_copy() {
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        unsafe {
-            *info() = core::mem::zeroed();
-            info().count = 2;
-            states().begin();
-            states().planned(0, Verdict::Accepted);
-            states().init(0);
-            states().finished(0, OK);
-            states().planned(1, Verdict::Refused(Reason::DuplicateKey(7, 99)));
-            info().results[1] = E_PLAN_KEY;
-            BOOT_NAME[0][..5].copy_from_slice(b"a.dkm");
-            let mut out = [0u8; dkrt_abi::state::loads_len(BOOT_ROWS)];
-            let n = dkrt_abi::state::loads_v2(&loads_view(), &mut out);
-            assert_eq!(n, dkrt_abi::state::loads_len(2));
-            assert_eq!(out[..2], [2, 2]);
-            assert_eq!(out[2 + 4], STATE_ACTIVE);
-            let e1 = 2 + dkrt_abi::state::LOADS_ENTRY;
-            assert_eq!((out[e1 + 4], out[e1 + 11], out[e1 + 15]), (STATE_REFUSED, 7, 99));
-            let mut copy: DkrtBootInfo = core::mem::zeroed();
-            boot_info(&mut copy);
-            assert_eq!((copy.states[..2].to_vec(), copy.detail[1]), (vec![STATE_ACTIVE, STATE_REFUSED], [7, 99]));
-        }
-    }
-    #[test]
-    fn boot_name_copies_the_name_of_an_index_and_refuses_one_past_the_selection() {
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        unsafe {
-            fresh_boot_record();
-            BOOT_NAME[1][..5].copy_from_slice(b"b.dkm");
-            let mut out = [0xffu8; NAME_LEN];
-            assert_eq!(name_copy(1, out.as_mut_ptr()), OK);
-            assert_eq!(&out[..6], b"b.dkm\0");
-            assert_eq!(out[NAME_LEN - 1], 0);
-            assert_eq!(name_copy(BOOT_ROWS, out.as_mut_ptr()), E_NOT_FOUND);
-        }
-    }
-
-    /// `path` as the NUL-terminated selection path the loader hands to `report_module`.
-    fn sel_path(p: &[u8]) -> [u8; SEL_PATH] {
-        let mut out = [0u8; SEL_PATH];
-        out[..p.len()].copy_from_slice(p);
-        out
-    }
-
-    unsafe fn name_of(k: usize) -> [u8; NAME_LEN] {
-        *addr_of!(BOOT_NAME[k])
-    }
-
-    unsafe fn fresh_boot_record() {
-        *info() = core::mem::zeroed();
-        BOOT_NAME = [[0; NAME_LEN]; BOOT_ROWS];
-        states().begin();
-    }
-
-    #[test]
-    fn a_module_report_keeps_the_file_leaf_and_names_the_missing_service_on_an_import_error() {
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        unsafe {
-            fresh_boot_record();
-            let mut missing = [0u8; NEEDS_LEN];
-            missing[..8].copy_from_slice(b"usb-bulk");
-            let before = core::ptr::read_volatile(addr_of!(crate::dlog::DKRT_LOG_COUNT));
-            report_module(1, sel_path(b"mods/deep/a.dkm").as_ptr(), E_IMPORT, &missing, &[0; LOG_NAME]);
-            assert_eq!(info().results[1], E_IMPORT);
-            assert_eq!(st().last_result, E_IMPORT);
-            assert_eq!(info().loaded, 0, "only OK counts as loaded");
-            assert_eq!(info().needs[1], missing);
-            assert_eq!(name_of(1)[..6], *b"a.dkm\0");
-            assert_eq!(info().needs[0], [0; NEEDS_LEN]);
-            // the event of the missing module: one MOD_NEEDS with the error flag, the selection index and the name words of the missing module (the host's reading of it is `runtime-log.test.ts`)
-            let needs: std::vec::Vec<crate::dlog::Ev> = (0..crate::dlog::RING).map(|i| (*addr_of!(crate::dlog::DKRT_LOG))[i]).filter(|e| e.seq > before && e.kind == logk::MOD_NEEDS).collect();
-            assert_eq!(needs.len(), 1, "one MOD_NEEDS for one import error");
-            assert_eq!((needs[0].flags & logk::F_ERROR, needs[0].a[0]), (logk::F_ERROR, 1));
-            assert_eq!(needs[0].a[1], u32::from_be_bytes(*b"usb-"));
-
-            // another error with a name set keeps no needs; an import error with no name keeps none either
-            fresh_boot_record();
-            report_module(0, sel_path(b"a.dkm").as_ptr(), E_INIT, &missing, &[0; LOG_NAME]);
-            report_module(1, sel_path(b"b.dkm").as_ptr(), E_IMPORT, &[0; NEEDS_LEN], &[0; LOG_NAME]);
-            assert_eq!(info().needs, [[0; NEEDS_LEN]; BOOT_ROWS]);
-            assert_eq!(info().results[..2], [E_INIT, E_IMPORT]);
-
-            // OK counts, LOADING does not (the DSP part reports later), and a leaf over the name field is cut with its NUL kept
-            fresh_boot_record();
-            report_module(0, sel_path(b"x/ok.dkm").as_ptr(), OK, &[0; NEEDS_LEN], &[0; LOG_NAME]);
-            report_module(1, sel_path(b"x/dsp.dkm").as_ptr(), LOADING, &[0; NEEDS_LEN], &[0; LOG_NAME]);
-            assert_eq!(info().loaded, 1);
-            let mut long = b"mods/".to_vec();
-            long.extend_from_slice(&[b'n'; 40]);
-            long.extend_from_slice(b".dkm");
-            report_module(2, sel_path(&long).as_ptr(), OK, &[0; NEEDS_LEN], &[0; LOG_NAME]);
-            assert_eq!(name_of(2)[..NAME_LEN - 1], [b'n'; NAME_LEN - 1]);
-            assert_eq!(name_of(2)[NAME_LEN - 1], 0);
-        }
-    }
-
-    #[test]
-    fn a_provider_report_is_a_log_event_only_and_a_dsp_report_updates_one_row() {
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        unsafe {
-            fresh_boot_record();
-            info().count = 2;
-            for k in 0..2 {
-                states().planned(k, Verdict::Accepted);
-                states().init(k);
-                states().finished(k, LOADING);
-            }
-            let (results, states_before, loaded) = (info().results, info().states, info().loaded);
-            report_provider(b"services/lfo.dks", OK, 0x1234, 0x0010_0000);
-            report_provider(b"services/x", E_FORMAT, 0, 0);
-            assert_eq!((info().results, info().states, info().loaded), (results, states_before, loaded));
-            assert_eq!(*addr_of!(BOOT_NAME), [[0; NAME_LEN]; BOOT_ROWS]);
-
-            report_dsp(0, OK);
-            assert_eq!((info().results[0], info().states[0], info().loaded), (OK, STATE_ACTIVE, 1));
-            assert_eq!((info().results[1], info().states[1]), (0, STATE_DSP_LOADING), "the other row is untouched");
-            report_dsp(1, E_INIT);
-            assert_eq!((info().results[1], info().states[1], info().loaded), (E_INIT, STATE_FAILED, 1));
-            // an index past the selection changes nothing
-            let before = (info().results, info().states, info().loaded);
-            report_dsp(BOOT_ROWS as u32, E_INIT);
-            assert_eq!((info().results, info().states, info().loaded), before);
-        }
-    }
-
-    #[test]
-    fn a_dsp_report_for_a_module_that_is_not_waiting_for_its_dsp_changes_nothing() {
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        unsafe {
-            fresh_boot_record();
-            info().count = 2;
-            for k in 0..2 {
-                states().planned(k, Verdict::Accepted);
-                states().init(k);
-            }
-            // module 0 is active (no DSP part); module 1 failed in its init
-            states().finished(0, OK);
-            report_module(0, sel_path(b"a.dkm").as_ptr(), OK, &[0; NEEDS_LEN], &[0; LOG_NAME]);
-            states().finished(1, E_INIT);
-            report_module(1, sel_path(b"b.dkm").as_ptr(), E_INIT, &[0; NEEDS_LEN], &[0; LOG_NAME]);
-            let before = (info().results, info().states, info().loaded);
-            report_dsp(0, E_INIT);
-            report_dsp(1, OK);
-            assert_eq!((info().results, info().states, info().loaded), before);
-        }
-    }
-
-    fn h(p: &str) -> u32 {
-        let mut v = p.as_bytes().to_vec();
-        v.push(0);
-        unsafe { path_hash(v.as_ptr()) }
-    }
-
-    #[test]
-    fn the_boot_paths_are_noted_once_by_the_boot_and_a_live_load_never_changes_them() {
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        unsafe {
-            BOOT_PATH = [0; BOOT_ROWS];
-            fresh_boot_record();
-            info().count = 2;
-            note_boot_path(0, b"modules/a.dkm\0".as_ptr());
-            note_boot_path(1, b"modules/b.dkm\0".as_ptr());
-            note_boot_path(BOOT_ROWS, b"x\0".as_ptr());
-            // a live load of another file into index 1 (it was unloaded) overwrites the display name and nothing else
-            begin_live(1);
-            report_module(1, sel_path(b"modules/c.dkm").as_ptr(), OK, &[0; NEEDS_LEN], &[0; LOG_NAME]);
-            assert_eq!(&name_of(1)[..5], b"c.dkm");
-            assert_eq!(BOOT_PATH[..2], [h("modules/a.dkm"), h("modules/b.dkm")]);
-            let mut live = [false; BOOT_ROWS];
-            live[1] = true;
-            assert_eq!(live_index(b"modules/c.dkm\0".as_ptr(), &live), Ok(2));
-            live[1] = false;
-            assert_eq!(live_index(b"modules/b.dkm\0".as_ptr(), &live), Ok(1), "b comes back to its own index");
-        }
-    }
-
-    #[test]
-    fn a_failed_live_load_puts_the_boot_record_back() {
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        unsafe {
-            // an unloaded module stays UNLOADED, with its name and result
-            fresh_boot_record();
-            info().count = 1;
-            states().planned(0, Verdict::Accepted);
-            states().init(0);
-            states().finished(0, OK);
-            report_module(0, sel_path(b"modules/a.dkm").as_ptr(), OK, &[0; NEEDS_LEN], &[0; LOG_NAME]);
-            unloaded(0);
-            let before = (info().count, info().states[0], info().results[0], info().loaded, name_of(0));
-            begin_live(0);
-            states().finished(0, E_INIT);
-            report_module(0, sel_path(b"modules/other.dkm").as_ptr(), E_INIT, &[0; NEEDS_LEN], &[0; LOG_NAME]);
-            restore_live(0);
-            assert_eq!((info().count, info().states[0], info().results[0], info().loaded, name_of(0)), before);
-            // an index that was never used leaves no FAILED row, no name and no count
-            begin_live(1);
-            assert_eq!(info().count, 2);
-            states().finished(1, E_INIT);
-            report_module(1, sel_path(b"modules/new.dkm").as_ptr(), E_INIT, &[0; NEEDS_LEN], &[0; LOG_NAME]);
-            restore_live(1);
-            assert_eq!((info().count, info().states[1], info().results[1], name_of(1)), (1, STATE_SELECTED, OK, [0; NAME_LEN]));
-        }
-    }
-
-    #[test]
-    fn a_live_job_moves_the_boot_record_through_init_active_and_unloaded() {
-        let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        unsafe {
-            fresh_boot_record();
-            info().count = 2;
-            for k in 0..2 {
-                states().planned(k, Verdict::Accepted);
-                states().init(k);
-                states().finished(k, OK);
-                report_module(k, sel_path(b"a.dkm").as_ptr(), OK, &[0; NEEDS_LEN], &[0; LOG_NAME]);
-            }
-            assert_eq!((info().loaded, info().states[..2].to_vec()), (2, vec![STATE_ACTIVE, STATE_ACTIVE]));
-            // an unload: UNLOADED, the loaded count drops once, the other module is untouched; a second one does not drop it again
-            unloaded(0);
-            assert_eq!((info().loaded, info().states[..2].to_vec(), info().results[0]), (1, vec![STATE_UNLOADED, STATE_ACTIVE], OK));
-            unloaded(0);
-            assert_eq!(info().loaded, 1);
-            unloaded(BOOT_ROWS);
-            // a load into the free index, and one into a new index that joins the count
-            info().needs[0] = [7; NEEDS_LEN];
-            info().results[0] = E_IMPORT;
-            begin_live(0);
-            assert_eq!((info().states[0], info().results[0], info().needs[0], info().count), (STATE_INIT, OK, [0; NEEDS_LEN], 2));
-            begin_live(2);
-            assert_eq!((info().states[2], info().count), (STATE_INIT, 3));
-            assert!(states().finished(2, OK) && states().finished(0, LOADING));
-            report_module(2, sel_path(b"new.dkm").as_ptr(), OK, &[0; NEEDS_LEN], &[0; LOG_NAME]);
-            assert_eq!((info().loaded, info().states[..3].to_vec()), (2, vec![STATE_DSP_LOADING, STATE_ACTIVE, STATE_ACTIVE]));
-            assert_eq!(name_of(2)[..8], *b"new.dkm\0");
-            // the load half of a reload takes an active module to INIT and drops the count
-            begin_live(1);
-            assert_eq!((info().loaded, info().states[1]), (1, STATE_INIT));
-        }
-    }
-}
+mod events;
+pub use events::*;

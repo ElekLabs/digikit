@@ -47,7 +47,7 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
     } else {
         0
     };
-    wr32(rb.add(29), log_caps | CAP_SELECT | CAP_RESTART | CAP_MODULES | CAP_CAPACITY | CAP_POOLS | CAP_READ | CAP_VERIFY | CAP_SERVICE_CMDS | CAP_FOLDERS | CAP_SETTINGS | CAP_FILEHASH | CAP_RENAME | CAP_READBACK | CAP_LOADS | CAP_SVC_ABI | CAP_RELOAD | CAP_LIVE | CAP_MODULE_SECTIONS | CAP_SERVICE_LIST | module_ui_cap | fw_cap);
+    wr32(rb.add(29), log_caps | CAP_SELECT | CAP_RESTART | CAP_MODULES | CAP_CAPACITY | CAP_POOLS | CAP_READ | CAP_VERIFY | CAP_SERVICE_CMDS | CAP_FOLDERS | CAP_SETTINGS | CAP_FILEHASH | CAP_RENAME | CAP_READBACK | CAP_LOADS | CAP_SVC_ABI | CAP_RELOAD | CAP_LIVE | CAP_MODULE_SECTIONS | CAP_SERVICE_LIST | CAP_PAGED_LISTS | module_ui_cap | fw_cap);
     // appended after the capability bits: the id of the flashed image (patchkit stamps it; zeros when there is none)
     let id = crate::platform::image_id();
     let mut i = 0;
@@ -92,9 +92,10 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
         wr32(rb.add(n + 24), selected as u32);
         wr32(rb.add(n + 28), b.loaded);
         n += 32;
+        let results = boot::results();
         let mut k = 0;
         while k < selected {
-            wr32(rb.add(n + 4 * k), b.results[k] as u32);
+            wr32(rb.add(n + 4 * k), results[k] as u32);
             k += 1;
         }
         n += 4 * selected;

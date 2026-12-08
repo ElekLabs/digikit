@@ -216,3 +216,22 @@ fn nil_pool() -> dkrt_fit::Pool {
     // SAFETY: integers and byte arrays only: all-zero is a valid empty pool
     unsafe { core::mem::zeroed() }
 }
+
+/// Memory is the only module limit: the module and selection pools report the runtime's ceilings (`REC_CEIL`, `SEL_CEIL`, not the head record's eight) as `internal` limits, and
+/// the arena is the pool that is a budget. A host that shows "why this limit" reads the first two as a table of the runtime and the arena as what a user meets.
+#[test]
+fn the_module_and_selection_pools_are_internal_ceilings_and_the_arena_is_the_bound() {
+    let kind = |i: usize| CORE_POOLS[i].1;
+    assert_eq!(kind(CORE_POOL_MODULES), dkheader::limit_kind::INTERNAL);
+    assert_eq!(kind(CORE_POOL_SELECTION), dkheader::limit_kind::INTERNAL);
+    assert_eq!(kind(CORE_POOL_ARENA), dkheader::limit_kind::BUDGET);
+    let (modules, selection) = ceilings();
+    assert_eq!(
+        (modules, selection),
+        (REC_CEIL as u32, dkrt_sdk::SEL_CEIL as u32)
+    );
+    assert!(
+        modules > dkrt_sdk::SEL_V1_PATHS as u32,
+        "the ceiling is past the old eight"
+    );
+}

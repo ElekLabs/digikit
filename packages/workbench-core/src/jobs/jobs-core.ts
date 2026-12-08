@@ -9,6 +9,8 @@ export interface ControllerJob {
   phase?: string | null;
   progress?: number | null;
   icount?: number;
+  /** A boot: the card it loads (a path), or none. */
+  card?: string | null;
 }
 export interface Job {
   id: number;
@@ -23,6 +25,8 @@ export interface Job {
   cancel?: () => void;
   /** Started by the controller, not by this page (a device RESTART's cold boot). */
   external?: boolean;
+  /** The owner that opened the job, when it is one that must tell its own jobs from the others' (the workspace session's). */
+  owner?: string;
 }
 export interface JobsState {
   next: number;
@@ -59,12 +63,18 @@ export function removeJob(s: JobsState, id: number): JobsState {
   return { ...s, list: s.list.filter((j) => j.id !== id) };
 }
 
+/** The controller job is a firmware boot: the emulated CPU runs but the status has no CPU figures and the guest answers nothing yet. */
+export const isFirmwareBoot = (job: ControllerJob | null | undefined): boolean =>
+  job?.kind === 'boot' || job?.kind === 'firmware.load';
+
+/** The phase line of a running firmware boot ('' when it has none); undefined when no boot runs. The one reading of "the emulator is starting". */
+export const startingPhase = (job: ControllerJob | null | undefined): string | undefined =>
+  job && isFirmwareBoot(job) ? (job.phase ?? '') : undefined;
+
 /** The label of a controller job the page did not start. */
 export function controllerLabel(job: ControllerJob): string {
+  if (isFirmwareBoot(job)) return 'Booting firmware';
   switch (job.kind) {
-    case 'boot':
-    case 'firmware.load':
-      return 'Booting firmware';
     case 'card':
       return 'Loading the card';
     case 'step':

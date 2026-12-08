@@ -10,6 +10,9 @@
 
 use std::path::Path;
 
+mod import;
+pub use import::{ImportPair, pair_token};
+
 use serde_json::{Value, json};
 
 use crate::cards::RESUME_KEY;
@@ -74,13 +77,25 @@ pub fn plan_resume(
     start: &str,
     unusable: bool,
     (main, core): (&str, &str),
+    import: Option<&ImportPair>,
     key: impl Fn() -> Result<String, String>,
 ) -> Result<ResumeLoad, String> {
+    // An offered pair goes into the store first (it writes the card's token), then the load goes on as a normal checkpoint hit.
+    // A refusal boots cold with its reason.
+    let admitted = import
+        .filter(|_| start != "cold")
+        .map(|pair| pair.admit(root, card, (main, core), &key));
+    let refused = admitted.and_then(Result::err);
+    // a refused pair boots cold: the card's older token must not resume an older pair
+    if let (Some(_), Some(card)) = (refused, card) {
+        let _ = std::fs::remove_file(card.with_file_name(RESUME_KEY));
+    }
     let token = card.and_then(resume_token);
     // a key with the card's token holds its checkpoint or nothing: another pair there is no checkpoint, and is not restored
     let restores = |stem: &str| {
         let entry = root.join(stem);
         start != "cold"
+            && refused.is_none()
             && entry.join(SNAPSHOT).is_file()
             && token
                 .as_ref()
@@ -110,7 +125,7 @@ pub fn plan_resume(
     } else {
         "ready"
     });
-    let reason = reason.or_else(|| match (hit, &token) {
+    let reason = refused.or(reason).or_else(|| match (hit, &token) {
         (false, None) if start == "cold" => Some("cold"),
         (false, None) => Some("no-token"),
         _ => None,
@@ -120,6 +135,7 @@ pub fn plan_resume(
         hit,
         report: json!({
             "hit": hit, "kind": kind, "token": token, "reason": reason,
+            "imported": admitted.is_some_and(|a| a.is_ok()),
             "main": main, "core": core,
         }),
     })

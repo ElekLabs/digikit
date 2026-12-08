@@ -2,19 +2,17 @@
 
 use super::*;
 
+/// What the mirror reads: the card as built, the guest's writes over it, and the store's place on the card.
+type MirrorView = (
+    Box<dyn RandomAccessRead>,
+    Vec<emmc_card::CardOverlaySector>,
+    plusdrive_format::device_profile::StoreLayout,
+);
+
 impl FolderState {
     /// What the mirror reads: the card as built (its image file, or nothing), the guest's writes over it, and the store's place on the
     /// card (the device profile).
-    fn mirror_view(
-        engine: &Engine,
-    ) -> Result<
-        (
-            Box<dyn RandomAccessRead>,
-            Vec<emmc_card::CardOverlaySector>,
-            plusdrive_format::device_profile::StoreLayout,
-        ),
-        String,
-    > {
+    fn mirror_view(engine: &Engine) -> Result<MirrorView, String> {
         let range = engine
             .card_layout()?
             .store
@@ -138,10 +136,11 @@ impl FolderState {
 
     /// At the end of the session: mirror what the quiet period had not reached yet.
     pub(super) fn mirror_flush(&mut self, engine: &Engine) {
-        if self.mirror().is_some_and(|m| m.pending() || m.behind()) && engine.has_runtime() {
-            if let Err(e) = self.mirror_pass(engine) {
-                eprintln!("card: the module store was not mirrored: {e}");
-            }
+        if self.mirror().is_some_and(|m| m.pending() || m.behind())
+            && engine.has_runtime()
+            && let Err(e) = self.mirror_pass(engine)
+        {
+            eprintln!("card: the module store was not mirrored: {e}");
         }
     }
 }

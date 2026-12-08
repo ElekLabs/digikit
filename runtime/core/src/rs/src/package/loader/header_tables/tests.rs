@@ -61,7 +61,8 @@ fn the_boot_accepts_the_admitted_rows_among_the_first_n_and_only_those_reach_the
         [0, 2],
         "row 5 is beyond the count"
     );
-    let sel = t.settle_ctx(3);
+    let mut backing = dkrt_test_support::SettleBacking::new();
+    let sel = unsafe { t.settle_ctx(3, backing.lists_ptr()) };
     assert_eq!(sel.count, 3);
 }
 
@@ -71,6 +72,13 @@ fn a_live_settle_counts_up_to_the_last_live_row() {
     t.keep(4, &table(4, 16));
     let mut live = [false; BOOT_ROWS];
     live[4] = true;
-    assert_eq!(t.live_settle_ctx(&live).count, 5);
-    assert_eq!(t.live_settle_ctx(&[false; BOOT_ROWS]).count, 0);
+    let mut backing = dkrt_test_support::SettleBacking::new();
+    assert_eq!(
+        unsafe { t.live_settle_ctx(&live, backing.lists_ptr()) }.count,
+        5
+    );
+    assert_eq!(
+        unsafe { t.live_settle_ctx(&[false; BOOT_ROWS], backing.lists_ptr()) }.count,
+        0
+    );
 }

@@ -10,13 +10,21 @@
 //! SELECTED -> SKIPPED                         safe mode loads nothing
 //! ```
 //!
-//! The states and their numbers are `[load.state]` of `sdk/sdk.toml`. `BootStates` is a view of the two arrays of `DkrtBootInfo` (`states`, `detail`): a
-//! transition that does not start from the state it needs does nothing and answers `false`, so a late or repeated call cannot move a module backwards. The
-//! reason of REFUSED and FAILED is the module's load status (`DkrtBootInfo.results`); REFUSED also keeps the planner's detail words (`Reason::detail`).
-//! "DSP ready" as a call to the module is not part of this (R12).
+//! The states and their numbers are `[load.state]` of `sdk/sdk.toml`. A module's row (`BootRow`, `state/boot_row.rs`) holds the state with the transitions: one that does
+//! not start from the state it needs does nothing and answers `false`, so a late or repeated call cannot move a module backwards. The reason of REFUSED and FAILED is
+//! the module's load status (`BootRow::result`); REFUSED also keeps the planner's detail words (`Reason::detail`). "DSP ready" as a call to the module is not part of this (R12).
 //!
-//! `loads_v2` writes the `LOADS` reply (`[protocol.commands]`); the layout is pure so a host test pins it.
+//! The boot loop keeps its rows in `BootRows` while the modules' records do not exist yet; once they do, a row is part of the module's `ModuleEntry`, and an index with no
+//! entry has the row `LoadsView` gives it. `loads_v2` and `loads_v3` write the `LOADS` reply (`[protocol.commands]`); the layout is pure so a host test pins it.
 use dkrt_sdk::*;
+
+mod boot_row;
+mod boot_rows;
+mod loads;
+
+pub use boot_row::{leaf_of, name_of, path_leaf, BootRow};
+pub use boot_rows::BootRows;
+pub use loads::{loads_v2, loads_v3, LoadsView};
 
 /// Bytes of a module's file name in `LOADS` (the part of its path after the last `/`, NUL padded; at most `NAME_LEN - 1` characters).
 pub const NAME_LEN: usize = 28;
@@ -28,6 +36,12 @@ pub const LOADS_ENTRY: usize = 4 + 4 + 8 + NEEDS_LEN + NAME_LEN;
 pub const fn loads_len(n: usize) -> usize {
     2 + LOADS_ENTRY * n
 }
+/// Version byte of the paged `LOADS` reply (capability `PAGED_LISTS`): `u8 version`, `u8 total`, `u8 start`, `u8 n`, then the entries of version 2.
+pub const LOADS_PAGED_VERSION: u8 = 3;
+/// Bytes before the entries of the paged reply.
+pub const LOADS_PAGED_HEAD: usize = 4;
+// the counts of the paged reply are bytes
+const _: () = assert!(BOOT_ROWS <= u8::MAX as usize);
 
 /// The state a finished load attempt leaves a module in, from its load status alone: `OK` is ACTIVE, `LOADING` is DSP_LOADING, `E_SAFE_MODE` is SKIPPED, any
 /// other code is FAILED. REFUSED is not here: it is the planner's verdict (a code such as `E_CONTRACT` or `E_MISSING` is a refusal when the planner says it
@@ -44,256 +58,13 @@ pub fn classify(code: i32) -> u8 {
     }
 }
 
-/// A view of the `states` and `detail` arrays of `DkrtBootInfo`.
-pub struct BootStates<'a> {
-    pub states: &'a mut [u8; BOOT_ROWS],
-    pub detail: &'a mut [[u32; 2]; BOOT_ROWS],
-}
-
-impl BootStates<'_> {
-    /// Move module `k` from `from` to `to`; false (and no change) when it is not in `from`.
-    fn step(&mut self, k: usize, from: u8, to: u8) -> bool {
-        if k < BOOT_ROWS && self.states[k] == from {
-            self.states[k] = to;
-            true
-        } else {
-            false
-        }
-    }
-
-    /// The start of a boot: every module SELECTED, no detail.
-    pub fn begin(&mut self) {
-        *self.states = [STATE_SELECTED; BOOT_ROWS];
-        *self.detail = [[0; 2]; BOOT_ROWS];
-    }
-
-    /// The planner's verdict for module `k`: PLANNED, or REFUSED with the reason's detail words.
-    pub fn planned(&mut self, k: usize, verdict: crate::plan::Verdict) -> bool {
-        if let crate::plan::Verdict::Refused(why) = verdict {
-            let moved = self.step(k, STATE_SELECTED, STATE_REFUSED);
-            if moved {
-                self.detail[k] = why.detail();
-            }
-            moved
-        } else {
-            self.step(k, STATE_SELECTED, STATE_PLANNED)
-        }
-    }
-
-    /// The loader starts module `k`.
-    pub fn init(&mut self, k: usize) -> bool {
-        self.step(k, STATE_PLANNED, STATE_INIT)
-    }
-
-    /// The load of module `k` returned `code`: ACTIVE, DSP_LOADING or FAILED.
-    pub fn finished(&mut self, k: usize, code: i32) -> bool {
-        self.step(k, STATE_INIT, classify(code))
-    }
-
-    /// The DSP part of module `k` ended with `code`: ACTIVE or FAILED.
-    pub fn dsp_done(&mut self, k: usize, code: i32) -> bool {
-        let to = if code == OK {
-            STATE_ACTIVE
-        } else {
-            STATE_FAILED
-        };
-        self.step(k, STATE_DSP_LOADING, to)
-    }
-
-    /// Module `k` was taken down after its load (a service it needs failed after the boot hook, or its own DSP part): FAILED. True when it was ACTIVE or DSP_LOADING
-    /// (the caller then also fixes the count of loaded modules, which counted it only when it was ACTIVE).
-    pub fn taken_down(&mut self, k: usize) -> bool {
-        self.step(k, STATE_ACTIVE, STATE_FAILED) || self.step(k, STATE_DSP_LOADING, STATE_FAILED)
-    }
-
-    /// Safe mode: the first `count` modules are SKIPPED.
-    pub fn skip_all(&mut self, count: usize) {
-        let mut k = 0;
-        while k < count && k < BOOT_ROWS {
-            self.step(k, STATE_SELECTED, STATE_SKIPPED);
-            k += 1;
-        }
-    }
-}
-
-/// What `loads_v2` reads: the boot's per-module records.
-pub struct LoadsView<'a> {
-    pub count: usize,
-    pub results: &'a [i32; BOOT_ROWS],
-    pub states: &'a [u8; BOOT_ROWS],
-    pub detail: &'a [[u32; 2]; BOOT_ROWS],
-    pub needs: &'a [[u8; NEEDS_LEN]; BOOT_ROWS],
-    pub names: &'a [[u8; NAME_LEN]; BOOT_ROWS],
-}
-
-/// Write the version 2 `LOADS` reply body into `out` (at least `loads_len(BOOT_ROWS)` bytes): `u8 version`, `u8 n`, then per module in selection order the
-/// `LOADS_ENTRY` bytes, every number big endian. Returns the bytes written.
-pub fn loads_v2(v: &LoadsView, out: &mut [u8]) -> usize {
-    let n = if v.count > BOOT_ROWS {
-        BOOT_ROWS
-    } else {
-        v.count
-    };
-    out[0] = LOADS_VERSION;
-    out[1] = n as u8;
-    let mut at = 2;
-    let mut k = 0;
-    while k < n {
-        out[at..at + 4].copy_from_slice(&(v.results[k] as u32).to_be_bytes());
-        out[at + 4] = v.states[k];
-        out[at + 5..at + 8].copy_from_slice(&[0; 3]);
-        out[at + 8..at + 12].copy_from_slice(&v.detail[k][0].to_be_bytes());
-        out[at + 12..at + 16].copy_from_slice(&v.detail[k][1].to_be_bytes());
-        out[at + 16..at + 16 + NEEDS_LEN].copy_from_slice(&v.needs[k]);
-        out[at + 16 + NEEDS_LEN..at + LOADS_ENTRY].copy_from_slice(&v.names[k]);
-        at += LOADS_ENTRY;
-        k += 1;
-    }
-    at
-}
-
 #[cfg(test)]
 mod tests {
-    extern crate std;
     use super::*;
-    use crate::plan::{Reason, Verdict};
-
-    fn fresh() -> ([u8; BOOT_ROWS], [[u32; 2]; BOOT_ROWS]) {
-        ([STATE_ACTIVE; BOOT_ROWS], [[9; 2]; BOOT_ROWS])
-    }
-
-    #[test]
-    fn begin_makes_every_module_selected_and_clears_the_detail() {
-        let (mut s, mut d) = fresh();
-        let mut b = BootStates {
-            states: &mut s,
-            detail: &mut d,
-        };
-        b.begin();
-        assert_eq!(*b.states, [STATE_SELECTED; BOOT_ROWS]);
-        assert_eq!(*b.detail, [[0; 2]; BOOT_ROWS]);
-    }
-
-    #[test]
-    fn an_accepted_module_goes_planned_init_active() {
-        let (mut s, mut d) = fresh();
-        let mut b = BootStates {
-            states: &mut s,
-            detail: &mut d,
-        };
-        b.begin();
-        assert!(b.planned(0, Verdict::Accepted));
-        assert_eq!(b.states[0], STATE_PLANNED);
-        assert!(b.init(0));
-        assert_eq!(b.states[0], STATE_INIT);
-        assert!(b.finished(0, OK));
-        assert_eq!(b.states[0], STATE_ACTIVE);
-    }
-
-    #[test]
-    fn a_module_with_a_dsp_part_goes_through_dsp_loading() {
-        let (mut s, mut d) = fresh();
-        let mut b = BootStates {
-            states: &mut s,
-            detail: &mut d,
-        };
-        b.begin();
-        b.planned(1, Verdict::Accepted);
-        b.init(1);
-        assert!(b.finished(1, LOADING));
-        assert_eq!(b.states[1], STATE_DSP_LOADING);
-        assert!(b.dsp_done(1, OK));
-        assert_eq!(b.states[1], STATE_ACTIVE);
-        // a second DSP result does nothing
-        assert!(!b.dsp_done(1, E_DSP_XFER));
-        assert_eq!(b.states[1], STATE_ACTIVE);
-    }
-
-    #[test]
-    fn a_failed_dsp_part_and_a_failed_load_are_failed() {
-        let (mut s, mut d) = fresh();
-        let mut b = BootStates {
-            states: &mut s,
-            detail: &mut d,
-        };
-        b.begin();
-        for k in 0..2 {
-            b.planned(k, Verdict::Accepted);
-            b.init(k);
-        }
-        b.finished(0, E_INIT);
-        assert_eq!(b.states[0], STATE_FAILED);
-        b.finished(1, LOADING);
-        assert!(b.dsp_done(1, E_DSP_ROWS));
-        assert_eq!(b.states[1], STATE_FAILED);
-    }
-
-    #[test]
-    fn a_refused_module_keeps_its_detail_and_never_starts() {
-        let (mut s, mut d) = fresh();
-        let mut b = BootStates {
-            states: &mut s,
-            detail: &mut d,
-        };
-        b.begin();
-        let cases = [
-            (Reason::NeedMissing(0x5eed), [0x5eed, 0]),
-            (Reason::NeedVersion, [0, 0]),
-            (Reason::UnownedKind(0x5e7, 90), [0x5e7, 90]),
-            (Reason::Short(0x5e7, 0xb001), [0x5e7, 0xb001]),
-            (Reason::DuplicateKey(5, 0x1234), [5, 0x1234]),
-        ];
-        for (k, (why, detail)) in cases.iter().enumerate() {
-            assert!(b.planned(k, Verdict::Refused(*why)));
-            assert_eq!(b.states[k], STATE_REFUSED, "{why:?}");
-            assert_eq!(b.detail[k], *detail, "{why:?}");
-            assert!(!b.init(k), "a refused module does not start");
-            assert!(!b.finished(k, OK), "and cannot become active");
-            assert_eq!(b.states[k], STATE_REFUSED);
-        }
-    }
-
-    #[test]
-    fn a_transition_from_the_wrong_state_does_nothing() {
-        let (mut s, mut d) = fresh();
-        let mut b = BootStates {
-            states: &mut s,
-            detail: &mut d,
-        };
-        b.begin();
-        assert!(!b.init(0), "SELECTED is not PLANNED");
-        assert!(!b.finished(0, OK));
-        assert!(!b.dsp_done(0, OK));
-        b.planned(0, Verdict::Accepted);
-        assert!(
-            !b.planned(0, Verdict::Refused(Reason::NeedVersion)),
-            "a planned module cannot be refused later"
-        );
-        assert_eq!(b.states[0], STATE_PLANNED);
-        // an index outside the selection table
-        assert!(!b.planned(BOOT_ROWS, Verdict::Accepted));
-        assert!(!b.init(BOOT_ROWS));
-    }
-
-    #[test]
-    fn safe_mode_skips_the_selected_modules_and_only_them() {
-        let (mut s, mut d) = fresh();
-        let mut b = BootStates {
-            states: &mut s,
-            detail: &mut d,
-        };
-        b.begin();
-        b.skip_all(3);
-        assert_eq!(
-            b.states[..4],
-            [STATE_SKIPPED, STATE_SKIPPED, STATE_SKIPPED, STATE_SELECTED]
-        );
-        b.skip_all(BOOT_ROWS + 4);
-        assert_eq!(*b.states, [STATE_SKIPPED; BOOT_ROWS]);
-    }
 
     #[test]
     fn classify_maps_each_load_code_to_one_state() {
+        use crate::plan::Reason;
         assert_eq!(classify(OK), STATE_ACTIVE);
         assert_eq!(classify(LOADING), STATE_DSP_LOADING);
         assert_eq!(classify(E_SAFE_MODE), STATE_SKIPPED);
@@ -326,55 +97,5 @@ mod tests {
         ] {
             assert_eq!(classify(r.code()), STATE_FAILED);
         }
-    }
-
-    #[test]
-    fn the_loads_reply_has_the_version_2_layout() {
-        let mut results = [0i32; BOOT_ROWS];
-        let mut states = [STATE_SELECTED; BOOT_ROWS];
-        let mut detail = [[0u32; 2]; BOOT_ROWS];
-        let mut needs = [[0u8; NEEDS_LEN]; BOOT_ROWS];
-        let mut names = [[0u8; NAME_LEN]; BOOT_ROWS];
-        results[0] = OK;
-        states[0] = STATE_ACTIVE;
-        names[0][..8].copy_from_slice(b"pluck.dk");
-        results[1] = E_PLAN_KEY;
-        states[1] = STATE_REFUSED;
-        detail[1] = [0x0102_0304, 0x0a0b_0c0d];
-        names[1][..3].copy_from_slice(b"two");
-        results[2] = E_IMPORT;
-        states[2] = STATE_FAILED;
-        needs[2][..8].copy_from_slice(b"usb-bulk");
-        let v = LoadsView {
-            count: 3,
-            results: &results,
-            states: &states,
-            detail: &detail,
-            needs: &needs,
-            names: &names,
-        };
-        let mut out = [0xeeu8; loads_len(BOOT_ROWS)];
-        let n = loads_v2(&v, &mut out);
-        assert_eq!(n, loads_len(3));
-        assert_eq!(LOADS_ENTRY, 56);
-        assert_eq!(out[..2], [2, 3]);
-        let e1 = &out[2 + LOADS_ENTRY..2 + 2 * LOADS_ENTRY];
-        assert_eq!(e1[..4], (E_PLAN_KEY as u32).to_be_bytes());
-        assert_eq!(e1[4..8], [STATE_REFUSED, 0, 0, 0]);
-        assert_eq!(e1[8..16], [1, 2, 3, 4, 0x0a, 0x0b, 0x0c, 0x0d]);
-        assert_eq!(e1[16..28], [0; 12]);
-        assert_eq!(&e1[28..31], b"two");
-        assert_eq!(e1[31..56], [0; 25]);
-        let e2 = &out[2 + 2 * LOADS_ENTRY..n];
-        assert_eq!(e2[4], STATE_FAILED);
-        assert_eq!(&e2[16..24], b"usb-bulk");
-        assert_eq!(&out[2..6], &[0; 4], "OK is zero");
-        // a count above the table is cut to the table
-        let big = LoadsView {
-            count: BOOT_ROWS + 3,
-            ..v
-        };
-        assert_eq!(loads_v2(&big, &mut out), loads_len(BOOT_ROWS));
-        assert_eq!(out[1] as usize, BOOT_ROWS);
     }
 }

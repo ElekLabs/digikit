@@ -34,12 +34,14 @@ afterEach(() => {
 });
 
 const identity = { target: 'p:test-device--a', lane: '/lanes/x', mode: 'zero' };
+// A short poll keeps the waiting cases inside the test budget on a loaded host.
+const fast = { ...identity, pollMs: 5 };
 const quiet = () => {};
 
 describe('emu-slot identity', () => {
   it('writes the holder identity and keeps the lock a bare pid', async () => {
     const dir = tmp();
-    const task = { cores: 1, priority: 1, capacity: 8, ...identity };
+    const task = { cores: 1, priority: 1, capacity: 8, ...fast };
     const { lock, admit } = await acquire(dir, 2, true, quiet, task);
     expect(fs.readFileSync(lock, 'utf8')).toBe(String(process.pid));
     const holder = JSON.parse(fs.readFileSync(holderFile(dir), 'utf8'));
@@ -53,12 +55,12 @@ describe('emu-slot identity', () => {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'slot-0'), String(process.pid)); // another emulator, as far as the slots know
     let idle = 0.5;
-    const task = { cores: 3, priority: 1, capacity: 12, reserve: 4, idleCores: async () => idle, ...identity };
+    const task = { cores: 3, priority: 1, capacity: 12, reserve: 4, idleCores: async () => idle, ...fast };
     const taken = acquire(dir, 2, true, quiet, task);
     const ticketName = () => fs.readdirSync(dir).find((n) => n.startsWith('wait-') && !n.endsWith('.tmp'));
     let ticket;
     for (let i = 0; i < 100 && !ticket?.decision; i++) {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 5));
       try {
         ticket = JSON.parse(fs.readFileSync(path.join(dir, ticketName()), 'utf8'));
       } catch {
@@ -81,11 +83,11 @@ describe('emu-slot identity', () => {
       path.join(dir, `wait-${process.pid}.900`),
       JSON.stringify({ priority: 1000, at: 1, cores: 1, overtaken: 0, target: 'head:t' }),
     );
-    const task = { cores: 1, priority: 1, capacity: 8, ...identity };
+    const task = { cores: 1, priority: 1, capacity: 8, ...fast };
     const taken = acquire(dir, 2, true, quiet, task);
     let mine;
     for (let i = 0; i < 100 && !mine?.decision; i++) {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 5));
       const name = fs.readdirSync(dir).find((n) => /^wait-\d+\.\d+$/.test(n) && !n.endsWith('.900'));
       if (name) mine = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
     }
@@ -109,11 +111,11 @@ describe('emu-slot order and run guarantee', () => {
     if (holderText !== undefined) fs.writeFileSync(path.join(parent, 'merge-slot.json'), holderText);
     ticket(dir, 900, { priority: 1, target: 'low:t', branches: ['lane/x', 'b'] });
     ticket(dir, 901, { priority: 1000, target: 'high:t', branches: ['x'] });
-    const task = { cores: 1, priority: 1, capacity: 8, ...identity };
+    const task = { cores: 1, priority: 1, capacity: 8, ...fast };
     const taken = acquire(dir, 2, true, quiet, task);
     let mine;
     for (let i = 0; i < 100 && !mine?.decision; i++) {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 5));
       const name = fs.readdirSync(dir).find((n) => /^wait-\d+\.\d+$/.test(n) && !/\.90[01]$/.test(n));
       if (name) mine = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
     }
@@ -130,10 +132,12 @@ describe('emu-slot order and run guarantee', () => {
     expect(await headOf(parent, JSON.stringify({ holder: 's', branch: 'b' }))).toBe('low:t');
   });
 
-  it('uses priority when the slot is free, malformed or has no file', async () => {
-    expect(await headOf(tmp(), JSON.stringify({ holder: null, branch: 'b' }))).toBe('high:t');
-    expect(await headOf(tmp(), '{not json')).toBe('high:t');
-    expect(await headOf(tmp(), undefined)).toBe('high:t');
+  it.each([
+    ['free', JSON.stringify({ holder: null, branch: 'b' })],
+    ['malformed', '{not json'],
+    ['without a file', undefined],
+  ])('uses priority when the slot is %s', async (_name, holderText) => {
+    expect(await headOf(tmp(), holderText)).toBe('high:t');
   });
 
   const heldBy = (dir, run) => {
@@ -146,7 +150,7 @@ describe('emu-slot order and run guarantee', () => {
     const dir = tmp();
     heldBy(dir, 'other');
     fs.writeFileSync(path.join(dir, `cores-${process.pid}`), '3');
-    const task = { cores: 3, priority: 1, capacity: 12, idleCores: async () => 0, run: 'mine', ...identity };
+    const task = { cores: 3, priority: 1, capacity: 12, idleCores: async () => 0, run: 'mine', ...fast };
     const { lock, admit } = await acquire(dir, 2, true, quiet, task);
     expect(fs.existsSync(lock)).toBe(true);
     release(lock);
@@ -163,12 +167,12 @@ describe('emu-slot order and run guarantee', () => {
       reserve: 4,
       idleCores: async () => 0,
       run: 'mine',
-      ...identity,
+      ...fast,
     };
     const taken = acquire(dir, 2, true, quiet, task);
     let ticket;
     for (let i = 0; i < 100 && !ticket?.decision; i++) {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 5));
       const name = fs.readdirSync(dir).find((n) => /^wait-\d+\.\d+$/.test(n));
       try {
         if (name) ticket = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
@@ -187,11 +191,11 @@ describe('emu-slot order and run guarantee', () => {
     const dir = tmp();
     heldBy(dir, 'other');
     fs.writeFileSync(path.join(dir, `cores-${process.pid}`), '10');
-    const task = { cores: 3, priority: 1, capacity: 12, idleCores: async () => 0, run: 'mine', ...identity };
+    const task = { cores: 3, priority: 1, capacity: 12, idleCores: async () => 0, run: 'mine', ...fast };
     const taken = acquire(dir, 2, true, quiet, task);
     let ticket;
     for (let i = 0; i < 100 && !ticket?.decision; i++) {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 5));
       const name = fs.readdirSync(dir).find((n) => /^wait-\d+\.\d+$/.test(n));
       try {
         if (name) ticket = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
@@ -211,11 +215,11 @@ describe('emu-slot order and run guarantee', () => {
     heldBy(dir, 'r1');
     ticket(dir, 900, { priority: 1000, target: 'a:t', run: 'r1' });
     ticket(dir, 901, { priority: 1, target: 'b:t', run: 'r2' });
-    const task = { cores: 1, priority: 1, capacity: 8, idleCores: async () => 100, ...identity };
+    const task = { cores: 1, priority: 1, capacity: 8, idleCores: async () => 100, ...fast };
     const taken = acquire(dir, 3, true, quiet, task);
     let mine;
     for (let i = 0; i < 100 && !mine?.decision; i++) {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 5));
       const name = fs.readdirSync(dir).find((n) => /^wait-\d+\.\d+$/.test(n) && !/\.90[01]$/.test(n));
       try {
         if (name) mine = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
@@ -348,7 +352,7 @@ describe('measured charge', () => {
   const admitted = async (idle, used = 1) => {
     const dir = tmp();
     for (let i = 0; i < used; i++) fs.writeFileSync(path.join(dir, `slot-${i}`), String(process.pid));
-    const task = { cores: 2, priority: 1, capacity: 12, reserve: 4, idleCores: async () => idle, ...identity };
+    const task = { cores: 2, priority: 1, capacity: 12, reserve: 4, idleCores: async () => idle, ...fast };
     const got = await acquire(dir, 4, true, quiet, task);
     release(got.lock);
     release(got.admit);

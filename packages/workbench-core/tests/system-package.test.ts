@@ -1,4 +1,5 @@
 import {
+  bootProgress,
   DkError,
   fileHashHex,
   fmtVersion,
@@ -586,7 +587,7 @@ test('a slow boot that still reports progress does not time out', async () => {
 test('a boot that stalls times out with the package recovery wait', async () => {
   const { session, check, pkg } = setupSlowBoot();
   await expect(activateSystemPackage(session, pkg, { check, stillBooting: async () => false })).rejects.toThrow(
-    /Module support after system package restart: not seen/,
+    'The emulator stopped while confirming module support. Reload to try again.',
   );
   expect(await session.clock.now()).toBeLessThan(SLOW_BOOT_MS);
 });
@@ -595,7 +596,30 @@ test('a boot that advances and then stalls fails after one more budget', async (
   const { session, check, pkg } = setupSlowBoot();
   let calls = 0;
   await expect(activateSystemPackage(session, pkg, { check, stillBooting: async () => ++calls <= 3 })).rejects.toThrow(
-    /not seen/,
+    'The emulator stopped while confirming module support.',
+  );
+});
+
+// A restart boot is a controller job: the main count stays 0 while the job's count moves, then the job ends and the main clock jumps by the boot.
+function restartBootStatus(now: () => Promise<number>, jobMoves: boolean) {
+  return async () => {
+    const ms = await now();
+    if (ms < SLOW_BOOT_MS) return { elapsed: 0, job: { kind: 'boot', icount: jobMoves ? ms * 1000 : 7 } };
+    return { elapsed: ms * 132_000 };
+  };
+}
+
+test('a restart boot whose job count grows while the main count stays 0 is waited on, then confirmed', async () => {
+  const { session, check, pkg } = setupSlowBoot();
+  const stillBooting = bootProgress(restartBootStatus(session.clock.now, true));
+  await expect(activateSystemPackage(session, pkg, { check, stillBooting })).resolves.toBe(true);
+});
+
+test('a restart boot whose job count does not grow fails with the stop message', async () => {
+  const { session, check, pkg } = setupSlowBoot();
+  const stillBooting = bootProgress(restartBootStatus(session.clock.now, false));
+  await expect(activateSystemPackage(session, pkg, { check, stillBooting })).rejects.toThrow(
+    'The emulator stopped while confirming module support.',
   );
 });
 

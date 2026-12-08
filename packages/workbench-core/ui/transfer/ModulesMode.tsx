@@ -30,7 +30,13 @@ import {
   serviceAction,
   type LiveOp,
 } from '../../src/transfer/live-ops';
-import { portLine, unusedServices, unusedServicesText } from '../../src/transfer/pane-groups';
+import {
+  NOT_IN_LIBRARY,
+  NOT_IN_LIBRARY_NOTE,
+  portLine,
+  unusedServices,
+  unusedServicesText,
+} from '../../src/transfer/pane-groups';
 import { activateSystemPackage } from '../../src/runtime/activate-system-package';
 import { noteActivity } from '../../src/transfer/activity';
 import { readLibrary } from '../../src/transfer/read-library';
@@ -358,8 +364,7 @@ export default function ModulesMode(props: {
     });
   const bootAction = (path: string) => ({
     label: 'Add to boot selection and restart',
-    title:
-      'Select the module for the next boot with the modules already selected, restart the device and check that it loaded',
+    title: 'Add to the boot selection, restart and verify.',
     disabled: !!busy(),
     onClick: () => void addToBoot([path]),
   });
@@ -367,10 +372,10 @@ export default function ModulesMode(props: {
     label: LIVE_LABEL[op],
     title:
       op === 'reload'
-        ? 'Load the file on the card again without a restart'
+        ? 'Load the file again without a restart.'
         : op === 'unload'
-          ? 'Unload the module without a restart (its file stays on the card)'
-          : 'Load the module from the card without a restart',
+          ? 'Unload the module. Its file stays on the card.'
+          : 'Load the module without a restart.',
     disabled: !!busy(),
     onClick: () => void live(op, path),
   });
@@ -444,6 +449,8 @@ export default function ModulesMode(props: {
   const lists = (
     <SplitPane id="transfer">
       <LocalPane
+        title="Library"
+        note="Modules digikit can install"
         onDrop={(f) => {
           if (addToList() || (!coreOnly() && !localOnly())) void addFiles(f);
         }}
@@ -488,8 +495,8 @@ export default function ModulesMode(props: {
               disabled={addToList() ? false : !!busy() || coreOnly() || localOnly()}
               title={
                 addToList()
-                  ? 'Add module files from your computer to this list, then install them'
-                  : 'Put a module from outside the library on the device'
+                  ? 'Add module files from this computer, then install them.'
+                  : 'Install a module from outside the library.'
               }
               onClick={() => input?.click()}
             >
@@ -500,7 +507,7 @@ export default function ModulesMode(props: {
                 type="button"
                 class="act small"
                 disabled={removablePaths().length === 0}
-                title="Move the ticked imported modules to the Trash (modules of the repository stay)"
+                title="Move the selected imported modules to the Trash. Repository modules stay."
                 onClick={() => void removeImported()}
               >
                 Remove
@@ -518,10 +525,7 @@ export default function ModulesMode(props: {
                 show test modules
               </label>
             </Show>
-            <label
-              class="tests toggle"
-              title="After the upload, add the modules to the boot selection (the modules already selected stay), restart and check they loaded"
-            >
+            <label class="tests toggle" title="After the upload, add to the boot selection, restart and verify.">
               <input
                 type="checkbox"
                 role="switch"
@@ -538,8 +542,8 @@ export default function ModulesMode(props: {
                 browsing()
                   ? `Connect a ${deviceNamesText('or')} running the digikit runtime to install`
                   : ticked()
-                    ? 'Build, upload and verify the ticked modules on the device; select them in MODULES on the device'
-                    : 'Tick a module to install'
+                    ? 'Build, upload and verify the selected modules.'
+                    : 'Select a module to install.'
               }
               onClick={() => void install()}
             >
@@ -619,6 +623,39 @@ export default function ModulesMode(props: {
       <Show when={!env.targets.inHeader || !localOnly()} fallback={<section class="col" aria-label="On device" />}>
         <DevicePane
           ctx={props.ctx}
+          title="On device"
+          note={
+            <Show when={lastView()}>
+              <Show when={port()}>
+                {(pl) => (
+                  <p
+                    class="unused-services port-line"
+                    classList={{ ok: pl().state === 'ok' }}
+                    role="status"
+                    title="The port file lets services run on this firmware."
+                  >
+                    <span>{pl().text}</span>
+                    <Show when={pl().stale.length}>
+                      <button
+                        type="button"
+                        class="rowlink"
+                        disabled={writing(busy())}
+                        title="Select the port files of other firmware for Delete."
+                        onClick={() => {
+                          setDelTicks(new Set(pl().stale));
+                          confirm.stop();
+                        }}
+                      >
+                        Select for Delete
+                      </button>
+                    </Show>
+                  </p>
+                )}
+              </Show>
+            </Show>
+          }
+          working={libraryNote()}
+          status={<WaitNotice active={!!busy()} cancel={busy() !== 'Installing' && !readingAfterJob()} />}
           select={dsel}
           selectAll={
             <SelectAll
@@ -638,14 +675,14 @@ export default function ModulesMode(props: {
                 n={browsing() || coreOnly() ? 0 : nDelete()}
                 busy={busy()}
                 confirming={confirm.confirming()}
-                title="Delete the ticked files from the device (a loaded module stays loaded until the next restart)"
+                title="Delete selected files. Loaded modules stay until restart."
                 onClick={() => confirm.click(() => void removeSelected())}
               />
               <button
                 type="button"
                 class="act"
                 disabled={!!busy() || !lastView() || browsing() || coreOnly()}
-                title="RESTART the device (it loads what its MODULES menu has selected)"
+                title="Restart the device. It loads the modules selected in its MODULES menu."
                 onClick={() => void restart()}
               >
                 {busy() === 'Restarting' ? 'Restarting…' : 'Restart'}
@@ -653,13 +690,6 @@ export default function ModulesMode(props: {
             </>
           }
         >
-          <Show when={libraryNote()}>
-            {(text) => (
-              <p class="wait" role="status">
-                <span>{text()}</span>
-              </p>
-            )}
-          </Show>
           <Show when={libraryError()}>
             {(text) => (
               <p class="err" role="alert">
@@ -668,34 +698,7 @@ export default function ModulesMode(props: {
               </p>
             )}
           </Show>
-          <WaitNotice active={!!busy()} cancel={busy() !== 'Installing' && !readingAfterJob()} />
           <Show when={lastView()}>
-            <Show when={port()}>
-              {(pl) => (
-                <p
-                  class="unused-services port-line"
-                  classList={{ ok: pl().state === 'ok' }}
-                  role="status"
-                  title="The port file lets services run on the connected firmware"
-                >
-                  <span>{pl().text}</span>
-                  <Show when={pl().stale.length}>
-                    <button
-                      type="button"
-                      class="rowlink"
-                      disabled={writing(busy())}
-                      title="Tick the port files for another firmware for Delete"
-                      onClick={() => {
-                        setDelTicks(new Set(pl().stale));
-                        confirm.stop();
-                      }}
-                    >
-                      Select for delete
-                    </button>
-                  </Show>
-                </p>
-              )}
-            </Show>
             <Show when={unused().paths.length}>
               <p class="unused-services" role="status">
                 <span>{unusedServicesText(unused())}</span>
@@ -703,13 +706,13 @@ export default function ModulesMode(props: {
                   type="button"
                   class="rowlink"
                   disabled={writing(busy())}
-                  title="Tick these files for Delete"
+                  title="Select these files for Delete."
                   onClick={() => {
                     setDelTicks(new Set(unused().paths));
                     confirm.stop();
                   }}
                 >
-                  Select for delete
+                  Select for Delete
                 </button>
               </p>
             </Show>
@@ -727,6 +730,9 @@ export default function ModulesMode(props: {
                 {(g) => (
                   <div class="group">
                     <h4>{g.group}</h4>
+                    <Show when={g.group === NOT_IN_LIBRARY}>
+                      <p class="group-note">{NOT_IN_LIBRARY_NOTE}</p>
+                    </Show>
                     <ul class="rows">
                       <For each={g.rows}>
                         {(r) => (
@@ -790,8 +796,8 @@ export default function ModulesMode(props: {
       <Show when={coreOnly()}>
         <div class="err" role="status">
           <span class="msg">
-            Workbench cannot read module support on this target.
-            <Show when={systemPackage}> Install the system package to restore module support.</Show>
+            Module support not found.
+            <Show when={systemPackage}> Install the system package.</Show>
           </span>
           <Show when={systemPackage}>
             <button
@@ -800,7 +806,7 @@ export default function ModulesMode(props: {
               disabled={!!busy() || emulatorBusy()}
               onClick={() => void installSystemPackage()}
             >
-              Install system package
+              Install System Package
             </button>
           </Show>
         </div>

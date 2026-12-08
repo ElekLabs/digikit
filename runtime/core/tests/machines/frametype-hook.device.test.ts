@@ -21,7 +21,7 @@ const ID = 'test/dyn-dn2';
 const device = 'dn2'; // the fixture module and the site are the DN2's
 
   describeOn('dn2', `${device} the frame type hook runs in the frame builder's interrupt`, () => {
-    const run = cardRig(device, 'frametype-hook', { dsp: 'sharc', roots: RT, symbols: tableSymbols(device), initial: () => ({}) });
+    const run = cardRig(device, 'frametype-hook', { dsp: 'link', roots: RT, symbols: tableSymbols(device), initial: () => ({}) });
 
     test('the frametype site is hit at interrupt level and the TX frame carries the own type', async () => {
       const plain = await run.first();

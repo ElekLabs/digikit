@@ -19,7 +19,7 @@ import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
  * (`a_menu_built_during_the_drain_gives_the_old_module_back`).
  *
  * The fixture `test/entry-demo` owns a menu: its `menu` function (the module's SETTINGS... page) builds a submenu object with `dk_ui_menu_new` and its own fill function. Such a menu is no hold
- * (the count `DKRT_MENU_OBJS` stays 0 once the page is left); only an open settings page holds its module:
+ * (the count in the module's entry stays 0 once the page is left); only an open settings page holds its module:
  * - while the page of the module is open, `RELOAD` is refused with `E_RELOAD_MENUS`; after the page is left it goes through, also after the module built its menu object;
  * - after the reload the page opens again.
  *
@@ -67,12 +67,12 @@ async function leaveMenus(rt: TestRuntime, left: MenuCount): Promise<void> {
   await tapUntilCount(rt, 'NO', left);
 }
 
-/** The menu holds the runtime counts for all module records (`DKRT_MENU_OBJS`, one byte per record, 8 records): `test/entry-demo`'s menu objects and an open page's hold. */
-async function menuObjects(rt: TestRuntime, symbol: number): Promise<number> {
+/** The menu holds the runtime counts for all module records (`menu_objs`, the byte at +188 of each module's `ModuleEntry`, found through `DKRT_INDEX`, 8 records): `test/entry-demo`'s menu objects and an open page's hold. */
+async function menuObjects(rt: TestRuntime, index: number): Promise<number> {
   let n = 0;
-  for (let i = 0; i < 2; i++) {
-    const w = await word(rt.session, symbol + 4 * i);
-    n += (w >>> 24) + ((w >>> 16) & 0xff) + ((w >>> 8) & 0xff) + (w & 0xff);
+  for (let i = 0; i < 8; i++) {
+    const entry = await word(rt.session, index + 4 * i);
+    if (entry !== 0) n += (await word(rt.session, entry + 188)) >>> 24;
   }
   return n;
 }
@@ -82,7 +82,7 @@ async function expectMenuDetach(rt: TestRuntime): Promise<void> {
   const device = rt.session.options.device as Device;
   const path = moduleStorePath(device, MENU_ID);
   await cliInstall(rt.session, MENU_ID, artifacts, 300_000, [DEBUG_MODULE]);
-  const objs = planSymbol(await prepareRuntimePlan(rt.session, artifacts, ['DKRT_MENU_OBJS']), 'DKRT_MENU_OBJS');
+  const objs = planSymbol(await prepareRuntimePlan(rt.session, artifacts, ['DKRT_INDEX']), 'DKRT_INDEX');
   const before = (await rt.dk.modules()).map((m) => m.name).sort();
   expect(before, 'the menu module is loaded').toContain(MENU_ID);
   // a rows-only settings page: digikit/debug's page holds its module while open, and gives the hold back when left
@@ -146,7 +146,7 @@ async function expectMenusFreed(rt: TestRuntime): Promise<void> {
   const device = rt.session.options.device as Device;
   const path = moduleStorePath(device, MENU_ID);
   await cliInstall(rt.session, MENU_ID, artifacts, 300_000, [DEBUG_MODULE]);
-  const objs = planSymbol(await prepareRuntimePlan(rt.session, artifacts, ['DKRT_MENU_OBJS']), 'DKRT_MENU_OBJS');
+  const objs = planSymbol(await prepareRuntimePlan(rt.session, artifacts, ['DKRT_INDEX']), 'DKRT_INDEX');
   const opened = async () => {
     await openModuleSettings(rt, MENU_ROW, { objs, done: (n) => n === 1, what: 'the entry-demo page is built and open' });
     await leaveMenus(rt, { objs, done: (n) => n === 0, what: 'leaving the entry-demo page' });

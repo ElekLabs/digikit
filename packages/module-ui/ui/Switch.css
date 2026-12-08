@@ -1,0 +1,42 @@
+.dku-switch {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border-radius: 9px;
+  background: var(--panel-3, var(--line-2));
+  border: 1px solid var(--line-2);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.dku-switch::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  transition: transform 0.12s ease;
+}
+.dku-switch:checked {
+  background: var(--action);
+  border-color: var(--action);
+}
+.dku-switch:checked::after {
+  transform: translateX(14px);
+  background: #fff;
+}
+.dku-switch:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dku-switch,
+  .dku-switch::after {
+    transition: none;
+  }
+}

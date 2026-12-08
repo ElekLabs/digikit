@@ -203,5 +203,95 @@ cardRigs(
       );
       expect(info.firmware.runtime.resume).toMatchObject({ hit: true, kind: 'checkpoint', token: saved.resume });
     }, 900_000);
+
+    test('a pair offered by the host resumes the boot without the store, and a pair of another firmware boots cold', async () => {
+      const mod = h.mod('test/sine', 'm0');
+      const base = await h.card({ modules: [mod], selection: [], stableBlocks: 300 });
+      const key = `workbench:fixture:${fs.readFileSync(path.join(path.dirname(base), 'card.key'), 'utf8').trim()}`;
+      const mount = (name: string, marker: 'fresh' | 'used', overlay?: Buffer) => {
+        const dir = path.join(h.runtime.session.runDir, name);
+        const card = linkCard(base, dir, overlay ?? cardOverlay(base));
+        for (const [file, text] of [
+          ['card.key', key],
+          [SESSION_MARKER, marker],
+        ] as const) {
+          fs.rmSync(path.join(dir, file), { force: true });
+          fs.writeFileSync(path.join(dir, file), text);
+        }
+        return { dir, card };
+      };
+
+      const first = mount('pair-a', 'fresh');
+      const rt = await h.boot(first.card);
+      await h.ready();
+      await pollUntil(
+        rt.clock,
+        () => bootInfo(rt.session, h.plan),
+        (info) => info.stable === 1,
+        { withinMs: 10_000, message: 'the boot ends its stable period' },
+      );
+      const scratch = planSymbol(h.plan, 'DKRT_MAILBOX') + MB_ARG;
+      await pokeWord(rt.session, scratch, SENTINEL);
+      const saved = await rpc<{ dir: string; resume: string; main: string; core: string }>(rt.session, 'checkpoint', {
+        within_s: 20,
+        card: first.card,
+      });
+
+      // what a workspace folder keeps: the pair's two files, the token and the identity of the boot; the store entry goes
+      const kept = path.join(h.runtime.session.runDir, 'pair-kept');
+      fs.mkdirSync(kept, { recursive: true });
+      const pair = {
+        token: saved.resume,
+        main: saved.main,
+        core: saved.core,
+        snap: path.join(kept, 'pair.snap'),
+        dsp: path.join(kept, 'pair.snap.dsp'),
+      };
+      fs.copyFileSync(path.join(saved.dir, 'digi-audio-m5.snap'), pair.snap);
+      fs.copyFileSync(path.join(saved.dir, 'digi-audio-m5.snap.dsp'), pair.dsp);
+      fs.rmSync(saved.dir, { recursive: true, force: true });
+
+      const second = mount('pair-b', 'used', fs.readFileSync(path.join(first.dir, 'overlay.bin')));
+      const { session: current } = h.runtime;
+      const prepared = current.preparedRuntimeImage;
+      expect(prepared, 'a prepared runtime image').toBeDefined();
+      const load = (resumePair: typeof pair) =>
+        current.client.firmwareLoad({
+          syx: prepared!.syx,
+          card: second.card,
+          base_sha256: prepared!.baseSha256,
+          replace: false,
+          force: true,
+          start: 'auto',
+          auto_no: false,
+          resume_pair: resumePair,
+        });
+      type Resume = { hit: boolean; kind: string | null; reason: string | null; imported: boolean };
+      await rpc(current, 'run.mode', { mode: 'paused' });
+
+      // the pair is taken in and restored as the checkpoint: the firmware's RAM word is back and the pair runs
+      const imported = await load(pair);
+      expect(imported.resume as Resume, 'the offered pair is taken in').toMatchObject({
+        imported: true,
+        hit: true,
+        kind: 'checkpoint',
+        reason: null,
+      });
+      expect(imported.start_used).toBe('snapshot-cache');
+      expect(await word(current, scratch), 'the RAM word of the checkpoint is back').toBe(SENTINEL);
+      const before = await rpc<Status>(current, 'status');
+      await rpc(current, 'step', { instructions: 2_000_000 });
+      const later = await rpc<Status>(current, 'status');
+      expect(later.cf.icount, 'emulated time advances').toBeGreaterThan(before.cf.icount);
+
+      // the same pair on another firmware (its MAIN) is refused: nothing is imported and the boot is cold
+      const refused = await load({ ...pair, main: '0'.repeat(64) });
+      expect(refused.resume as Resume, 'a pair of another firmware is refused').toMatchObject({
+        imported: false,
+        hit: false,
+        reason: 'firmware',
+      });
+      expect(refused.start_used, 'the boot does not restore a snapshot').not.toBe('snapshot-cache');
+    }, 900_000);
   },
 );

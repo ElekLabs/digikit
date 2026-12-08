@@ -23,6 +23,7 @@ use dkrt_abi::module::{Module, LOG_NAME, PROVIDER_IDX};
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::Verdict;
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::version::version_satisfies;
 use dkrt_abi::{PROVIDER_BASE, REC_CEIL};
 use dkrt_sdk::*;
@@ -91,10 +92,11 @@ mod platform;
 mod port;
 mod provider_reload;
 mod quiesce;
-mod refused;
 mod registry;
 mod release;
 pub(crate) mod role;
+mod row_record;
+mod settle_block;
 #[cfg(test)]
 pub(crate) mod tests;
 mod unload;
@@ -109,13 +111,14 @@ use load_scratch::LoadScratch;
 #[cfg(test)]
 #[cfg(test)]
 pub(crate) use plan::test_accept;
-pub use plan::{capture, find_providers, keys_of, reset_plan};
+pub use plan::{capture, find_providers, keys_of, reserve_boot_settle, reset_plan};
 use plan::{parse_provs, service_import_owner, table_of_file, table_span};
 #[cfg(test)]
 use plan::{unmet_needs, WANT_MAX};
 pub use provider_reload::provider_check;
 pub use quiesce::{reload_abort, reload_quiesce};
 pub use registry::{RealRegistry, Registry};
+pub use row_record::keep_row;
 pub(crate) use unload::retire_sdk;
 use unload::{drop_registrations, retire_jobs};
 
@@ -187,8 +190,8 @@ impl Slot {
 /// The module lifecycle: stage, check, place, init, commit (and DSP) with an undo for each step, and the boot's planning tables. One zero-initialised static
 /// (`LOADER`); its methods take `&mut self`.
 ///
-/// What module code can reach while `init` or `fini` runs is not in here: the module records (`DKRT_STATE.modules`), `DKRT_PATHS`, `DKRT_MENUS`,
-/// `DKRT_MODULE_RUNTIME`, `DKRT_CTXS`, `DKRT_TICKS`, `BOOT_IDX`, `CALLED_NEED`, `collect::ACTIVE`, `DKRT_BOOT` and the service rows. The loader is their
+/// What module code can reach while `init` or `fini` runs is not in here: the module records (`DKRT_INDEX` and the entries it holds: the module, its path, menu and runtime
+/// version), `DKRT_CTXS`, `DKRT_TICKS`, `BOOT_IDX`, `CALLED_NEED`, `collect::ACTIVE`, `DKRT_BOOT` and the service rows. The loader is their
 /// only writer.
 pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     p: P,
@@ -217,6 +220,8 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     found: Found,
     /// The name part of the module id (after the `/`, 12 bytes: the log's width, NUL padded) of the file at each selection index, kept by `capture` for a plan refusal; all zero: no header was read.
     log_name: [[u8; LOG_NAME]; BOOT_ROWS],
+    /// The settle block the boot reserved before its first module block (`reserve_boot_settle`), until the boot's settle uses and frees it.
+    boot_settle: Option<Block>,
     /// The same for the last file `check_file` read a header of (zero when the last check did not get that far).
     last_name: [u8; LOG_NAME],
     /// FNV-1a 32 of the whole leaf of the module id (after the last `/`, not cut to `LOG_NAME`), for `MODULE_COMMIT`.
@@ -252,7 +257,7 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     /// (`package_attach`): set for the duration of `package_start`.
     split_apply: bool,
     processors: [processor::Job; REC_CEIL],
-    processor_work: u32,
+    processor_work: RecordMask,
 }
 
 /// Bits of `Loader::torn`.
@@ -377,6 +382,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             tables: HeaderTables::NEW,
             found: Found::new(),
             log_name: [[0; LOG_NAME]; BOOT_ROWS],
+            boot_settle: None,
             last_name: [0; LOG_NAME],
             last_hash: 0,
             unusable: [false; PROVIDER_MAX],
@@ -392,7 +398,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             drain_at: [None; records::REC_MAX],
             split_apply: false,
             processors: [processor::Job::FREE; REC_CEIL],
-            processor_work: 0,
+            processor_work: RecordMask::EMPTY,
         }
     }
 

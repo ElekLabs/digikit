@@ -1,6 +1,5 @@
 //! The DSP side's shared types and constants: the words of the info tables, the loader's state (`DspState`), the loader's pending load, the checked
 //! section (`Job`, `DspSec`). The core owns the object `DKRT_DSP`; a service reaches it through `CoreApi::dsp`. The voice rows and the effect rows are the services' own (`DKRT_VROWS`, `DKRT_FROWS`).
-use crate::REC_MAX;
 use dkheader;
 use dkrt_sdk::*;
 
@@ -17,7 +16,7 @@ pub const GRANULE: u32 = dkheader::GRANULE;
 pub const ROW_WORDS: u32 = 24;
 
 /// The owner byte of a voice row that no module record owns: a MISSING placeholder (docs/plans/extension-model.md E5 item 7), a disabled row that keeps the machine
-/// type of an unloaded module silent until the module's new code publishes its own row. No record has it (records are `1..=MAX_MODULES`); the service that parked
+/// type of an unloaded module silent until the module's new code publishes its own row. No record has it (records are `1..=REC_CEIL`); the service that parked
 /// the row frees it.
 pub const PLACEHOLDER_OWNER: u8 = 0xfe;
 
@@ -152,12 +151,9 @@ pub struct DspState {
     pub row_writes: u32,
     pub failures: u32,
     pub last_dl_err: u32,
-    /// Per module record: byte offset into the area and length of its range (len 0: none).
-    pub mod_off: [u32; REC_MAX],
-    pub mod_len: [u32; REC_MAX],
-    /// The load being sent, and the loads behind it (the boot hook publishes the CF side of every module at once).
+    /// The load being sent, and how many loads wait behind it (the boot hook publishes the CF side of every module at once). The ranges of the module records and the loads
+    /// themselves are the package's own column (`DKRT_DSP_RANGES`): this struct does not depend on the number of records.
     pub pending: Pending,
-    pub waiting: [Pending; REC_MAX],
     pub nwait: u32,
     /// The slot writes of a provider file's DSP part sent so far (0: not started, 1: the sequence of its slots is in flight or done).
     pub slot_run: u32,

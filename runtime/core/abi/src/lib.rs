@@ -22,6 +22,7 @@
 extern crate std;
 
 pub mod boot_path;
+pub mod boot_paths;
 pub mod command;
 pub mod core_api;
 pub mod core_imports;
@@ -47,12 +48,15 @@ pub mod plan;
 pub mod platform;
 pub mod profiles;
 pub mod provider;
+pub mod record_mask;
 pub mod regcheck;
 pub mod registry;
 pub mod resident;
 pub mod runtime_state;
 pub mod service;
 mod service_table;
+#[cfg(test)]
+mod settle_tests;
 pub mod table_info;
 pub mod table_place;
 pub use service_table::{DESCRIBE_WORDS, SCRATCH_ALIGN};

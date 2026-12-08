@@ -50,16 +50,17 @@ impl<F: Fn(u32) -> Option<u32>> TableCapacity for F {
 
 /// The most pools the services of a boot add together (a budget value: the services of the repository declare about a third of it).
 const OWN_MAX: usize = 16;
+const _: () = assert!(OWN_MAX < 256 && MAX_CLAIMS <= u16::MAX as usize);
 
-/// Where the items of one package are in the arrays of the sheet (every bound is below 256: `OWN_MAX` and `MAX_CLAIMS`).
+/// Where the items of one package are in the arrays of the sheet (`OWN_MAX` is below 256; the claims are counted in `u16`, as `MAX_CLAIMS` may reach past a byte).
 #[derive(Clone, Copy, Default)]
 struct Span {
     own_at: u8,
     own: u8,
-    wants_at: u8,
+    wants_at: u16,
     /// How many of its wants are claims on platform pools: the first ones.
-    platform: u8,
-    wants: u8,
+    platform: u16,
+    wants: u16,
     /// The package has more pools or claims than the sheet holds.
     full: bool,
 }
@@ -72,7 +73,8 @@ pub struct PoolSheet {
     n_wants: usize,
     spans: [Span; REC_MAX],
     core: [ResourceDecl; 2],
-    /// The load scratch of the load a verdict judges: (package, bytes), 0 bytes for none (`lend_scratch`). It is an arena claim on top of the file's own, and outlives `fill`.
+    /// The arena blocks the load a verdict judges takes beside the file's own claim (the settle block and the scratch): (package, arena units of all of them), 0 for none
+    /// (`lend_scratch`). It outlives `fill`.
     scratch: (u8, u32),
 }
 
@@ -102,8 +104,15 @@ impl PoolSheet {
 
     /// Count `bytes` of load scratch (`Records::scratch_bytes`) as an arena claim of package `id` in the next `fill`s, until `return_scratch`: the one load a verdict of the fit
     /// judges holds the block with its module block and record block, so the arena must have room for it too.
-    pub fn lend_scratch(&mut self, id: PackageId, bytes: u32) {
-        self.scratch = (id.0, bytes);
+    pub fn lend_scratch(&mut self, id: PackageId, blocks: &[u32]) {
+        // every block is taken on its own from the arena, so each pays its header (an empty one is no block)
+        let units = blocks
+            .iter()
+            .filter(|&&bytes| bytes != 0)
+            .fold(0u32, |sum, &bytes| {
+                sum.saturating_add(dkheader::arena_block(bytes).unwrap_or(u32::MAX))
+            });
+        self.scratch = (id.0, units);
     }
 
     /// Forget the load scratch `lend_scratch` named.
@@ -168,7 +177,7 @@ impl PoolSheet {
     ) {
         let mut span = Span {
             own_at: self.n_decls as u8,
-            wants_at: self.n_wants as u8,
+            wants_at: self.n_wants as u16,
             ..Span::default()
         };
         let me = Owner::Package(OwnerId(id.0));
@@ -237,8 +246,10 @@ impl PoolSheet {
         }
         // the load scratch of the load that is being judged: a block of its own in the arena, beside the file's claims
         if self.scratch.0 == id.0 && self.scratch.1 != 0 {
-            let units = dkheader::arena_block(self.scratch.1).unwrap_or(u32::MAX);
-            span.full |= !self.push_want(Want::new(PoolKey::new(Owner::Core, POOL_ARENA), units));
+            span.full |= !self.push_want(Want::new(
+                PoolKey::new(Owner::Core, POOL_ARENA),
+                self.scratch.1,
+            ));
             span.wants += 1;
         }
         self.spans[id.0 as usize] = span;

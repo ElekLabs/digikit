@@ -30,17 +30,29 @@ pub fn require_directory(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// The canonical path of `dir`, which must be a directory: a link is followed once, here.
+pub fn canonical_directory(dir: &Path) -> io::Result<PathBuf> {
+    let dir = fs::canonicalize(dir)?;
+    require_directory(&dir)?;
+    Ok(dir)
+}
+
+/// `out/runs`, made first when `create`, with a link (a lane's `out`) followed once, here.
+/// The result is the canonical directory; callers confine run folders to it.
 pub fn runs_directory(root: &Path, create: bool) -> io::Result<PathBuf> {
-    for relative in ["out", RUNS] {
-        let dir = root.join(relative);
-        if create {
-            match fs::create_dir(&dir) {
+    let out = root.join("out");
+    let runs = root.join(RUNS);
+    if create {
+        for dir in [&out, &runs] {
+            match fs::create_dir(dir) {
                 Ok(()) => (),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
                 Err(e) => return Err(e),
             }
         }
-        require_directory(&dir)?;
     }
-    Ok(root.join(RUNS))
+    canonical_directory(&runs)
 }
+
+#[cfg(test)]
+mod tests;

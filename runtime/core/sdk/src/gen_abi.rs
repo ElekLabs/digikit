@@ -26,8 +26,8 @@ pub const LIVE_UNLOAD: u32 = 2;
 pub const LIVE_RELOAD: u32 = 3;
 /// Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (POOL_PAGE_MAX).
 pub const POOL_MAX: usize = 64;
-/// Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value.
-pub const CLAIM_MAX: usize = 128;
+/// Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value: every module holds the arena row of its record, and the other rows are bounded by the pools (the machine, effect and parameter rows of the device), so it is `REC_CEIL` (one each) and a few for the pools of services, with a margin.
+pub const CLAIM_MAX: usize = 256;
 /// The module arena: a block of the firmware's heap that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it).
 pub const ARENA_BYTES: usize = 524288;
 /// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml).
@@ -70,6 +70,8 @@ pub const HEALTH_NO_DSP: u32 = 128;
 pub const HEALTH_MEMORY_DAMAGED: u32 = 256;
 /// Bytes of one path of the selection, with the NUL: a store path has at most SEL_PATH - 1 characters.
 pub const SEL_PATH: usize = 56;
+/// DkrtSelection.flags bit 2: the saved selection has more paths than DkrtSelection holds (SEL_V1_PATHS); dkrt_selection_get fills the first ones. dkrt_selection_set refuses a selection with this bit (E_SEL_COUNT): it would drop the rest.
+pub const SEL_MORE: u32 = 4;
 /// Bytes of DkrtBootInfo.needs per selected module: the name of the missing module, 12 characters at most, NUL padded (with 12 there is no NUL).
 pub const NEEDS_LEN: usize = 12;
 /// DkrtBootInfo.reason: this boot is not in safe mode.
@@ -150,16 +152,15 @@ pub const FIT_REASON: usize = 40;
 pub const FIT_BRIEF: usize = 32;
 /// Bytes of DkrtFitRow.mem, with the NUL.
 pub const FIT_MEM: usize = 8;
-/// Paths of the saved selection in the v1 card format (`[limits.max] modules` of sdk/sdk.toml).
+/// Paths of the saved selection in the v1 card format (`[limits.format] sel_v1_paths` of sdk/sdk.toml).
 pub const SEL_V1_PATHS: usize = 8;
+/// Paths a saved selection holds in all (`[limits.max] selection_paths` of sdk/sdk.toml): the first `SEL_V1_PATHS` in the head record, the rest in a tail file.
+pub const SEL_CEIL: usize = 64;
 /// Rows of the boot info: one per selected module, by selection index.
-pub const BOOT_ROWS: usize = 8;
+pub const BOOT_ROWS: usize = 64;
 /// The module record index ceiling: records below it are modules, the provider records follow.
-pub const REC_CEIL: usize = 8;
-/// The retired name of `BOOT_ROWS`. Only `service.rs` of this crate, a service ABI file that is hashed byte for byte, still names it: the change that
-/// bumps the service ABI renames that use and deletes this.
-pub const SEL_MAX: usize = 8;
-/// DKRT_DSP: the DSP loader's placement table (module ranges in the DSP area).
+pub const REC_CEIL: usize = 64;
+/// DKRT_DSP: the DSP loader's state (`DspState`); the module ranges in the DSP area are DSP_RANGES.
 pub const HOST_DSP: u32 = 0;
 /// DKRT_PROVIDERS: the records of the loaded service files (the layout of the module records of DKRT_STATE, without its header).
 pub const HOST_PROVIDERS: u32 = 1;
@@ -209,10 +210,12 @@ pub const HOST_MENU_POLLS: u32 = 27;
 pub const HOST_MENU_HEALTH: u32 = 28;
 /// DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4).
 pub const HOST_MENU_HEALTH_MENU: u32 = 29;
+/// DKRT_DSP_RANGES: the DSP loader's ranges per record of the loader: `mod_off[REC_MAX]` then `mod_len[REC_MAX]`, words (the loads that wait follow; no tool reads them).
+pub const HOST_DSP_RANGES: u32 = 30;
 /// The ids of the host directory this build knows (`[[host_dir]]` of abi.toml).
-pub const HOST_COUNT: usize = 30;
+pub const HOST_COUNT: usize = 31;
 /// The ids of the host directory the package fills (`owner = "package"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
-pub const HOST_PACKAGE_OWNED: [u32; 23] = [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21, 24, 25, 26, 27, 28, 29];
+pub const HOST_PACKAGE_OWNED: [u32; 24] = [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21, 24, 25, 26, 27, 28, 29, 30];
 /// The ids of the host directory the core fills (`owner = "core"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
 pub const HOST_CORE_OWNED: [u32; 2] = [4, 5];
 /// The ids of the host directory the removed fills (`owner = "removed"` of `[[host_dir]]`; for `removed`, the reserved ids that resolve to nothing).
@@ -583,7 +586,7 @@ const _: () = assert!(offset_of!(DkrtFx, id) == 28, "DkrtFx.id");
 pub struct DkrtSelection {
     /// number of paths in use, 0 to SEL_V1_PATHS
     pub count: u32,
-    /// bit 0: start in safe mode once (the boot that honours it clears the bit)
+    /// bit 0: start in safe mode once (the boot that honours it clears the bit); bit 2: SEL_MORE (dkrt_selection_get only: more paths are saved than count)
     pub flags: u32,
     pub paths: [[u8; SEL_PATH]; SEL_V1_PATHS],
 }
@@ -643,7 +646,7 @@ pub struct DkrtBootInfo {
     /// the largest free block of the firmware heap at the latest walk; 0 until the first walk
     pub heap_largest: u32,
 }
-const _: () = assert!(size_of::<DkrtBootInfo>() == 280, "DkrtBootInfo size");
+const _: () = assert!(size_of::<DkrtBootInfo>() == 1680, "DkrtBootInfo size");
 const _: () = assert!(offset_of!(DkrtBootInfo, magic) == 0, "DkrtBootInfo.magic");
 const _: () = assert!(offset_of!(DkrtBootInfo, version) == 4, "DkrtBootInfo.version");
 const _: () = assert!(offset_of!(DkrtBootInfo, safe) == 8, "DkrtBootInfo.safe");
@@ -655,19 +658,19 @@ const _: () = assert!(offset_of!(DkrtBootInfo, count) == 28, "DkrtBootInfo.count
 const _: () = assert!(offset_of!(DkrtBootInfo, loaded) == 32, "DkrtBootInfo.loaded");
 const _: () = assert!(offset_of!(DkrtBootInfo, ui_reached) == 36, "DkrtBootInfo.ui_reached");
 const _: () = assert!(offset_of!(DkrtBootInfo, results) == 40, "DkrtBootInfo.results");
-const _: () = assert!(offset_of!(DkrtBootInfo, core_cause) == 72, "DkrtBootInfo.core_cause");
-const _: () = assert!(offset_of!(DkrtBootInfo, stable) == 76, "DkrtBootInfo.stable");
-const _: () = assert!(offset_of!(DkrtBootInfo, needs) == 80, "DkrtBootInfo.needs");
-const _: () = assert!(offset_of!(DkrtBootInfo, states) == 176, "DkrtBootInfo.states");
-const _: () = assert!(offset_of!(DkrtBootInfo, detail) == 184, "DkrtBootInfo.detail");
-const _: () = assert!(offset_of!(DkrtBootInfo, unloads) == 248, "DkrtBootInfo.unloads");
-const _: () = assert!(offset_of!(DkrtBootInfo, reloads) == 252, "DkrtBootInfo.reloads");
-const _: () = assert!(offset_of!(DkrtBootInfo, memory_damaged) == 256, "DkrtBootInfo.memory_damaged");
-const _: () = assert!(offset_of!(DkrtBootInfo, package_block_bytes) == 260, "DkrtBootInfo.package_block_bytes");
-const _: () = assert!(offset_of!(DkrtBootInfo, memory_on_heap) == 264, "DkrtBootInfo.memory_on_heap");
-const _: () = assert!(offset_of!(DkrtBootInfo, heap_total) == 268, "DkrtBootInfo.heap_total");
-const _: () = assert!(offset_of!(DkrtBootInfo, heap_free) == 272, "DkrtBootInfo.heap_free");
-const _: () = assert!(offset_of!(DkrtBootInfo, heap_largest) == 276, "DkrtBootInfo.heap_largest");
+const _: () = assert!(offset_of!(DkrtBootInfo, core_cause) == 296, "DkrtBootInfo.core_cause");
+const _: () = assert!(offset_of!(DkrtBootInfo, stable) == 300, "DkrtBootInfo.stable");
+const _: () = assert!(offset_of!(DkrtBootInfo, needs) == 304, "DkrtBootInfo.needs");
+const _: () = assert!(offset_of!(DkrtBootInfo, states) == 1072, "DkrtBootInfo.states");
+const _: () = assert!(offset_of!(DkrtBootInfo, detail) == 1136, "DkrtBootInfo.detail");
+const _: () = assert!(offset_of!(DkrtBootInfo, unloads) == 1648, "DkrtBootInfo.unloads");
+const _: () = assert!(offset_of!(DkrtBootInfo, reloads) == 1652, "DkrtBootInfo.reloads");
+const _: () = assert!(offset_of!(DkrtBootInfo, memory_damaged) == 1656, "DkrtBootInfo.memory_damaged");
+const _: () = assert!(offset_of!(DkrtBootInfo, package_block_bytes) == 1660, "DkrtBootInfo.package_block_bytes");
+const _: () = assert!(offset_of!(DkrtBootInfo, memory_on_heap) == 1664, "DkrtBootInfo.memory_on_heap");
+const _: () = assert!(offset_of!(DkrtBootInfo, heap_total) == 1668, "DkrtBootInfo.heap_total");
+const _: () = assert!(offset_of!(DkrtBootInfo, heap_free) == 1672, "DkrtBootInfo.heap_free");
+const _: () = assert!(offset_of!(DkrtBootInfo, heap_largest) == 1676, "DkrtBootInfo.heap_largest");
 
 /// dkrt_diag result (finding 46): what the debug log and the card check found. The caller owns the memory; the layout only grows at the end.
 #[repr(C)]
@@ -910,6 +913,21 @@ pub mod sig {
 
     /// Save a selection (two copies in the card's store range); OK, an E_SEL_* code, or E_READ without writes when no copy is valid and a copy had a read error. No effect until the next boot.
     pub type dkrt_selection_set = unsafe extern "C" fn(sel: *const DkrtSelection) -> i32;
+
+    /// The number of paths of the saved selection (0 to SEL_CEIL), including the ones past DkrtSelection's SEL_V1_PATHS; E_READ when no copy is valid and a copy had a read error, or the tail file cannot be read.
+    pub type dkrt_selection_count = unsafe extern "C" fn() -> i32;
+
+    /// Path `index` of the saved selection into out (SEL_PATH bytes, NUL terminated): OK, E_NOT_FOUND at or past the count, or the error of dkrt_selection_count.
+    pub type dkrt_selection_path = unsafe extern "C" fn(index: u32, out: *mut u8) -> i32;
+
+    /// Start a new selection: the paths of dkrt_selection_add replace the saved one at dkrt_selection_commit. `flags` bit 0 is the safe-once bit of DkrtSelection. A draft that was begun and not committed is dropped. E_NOMEM when the runtime has no room for the draft.
+    pub type dkrt_selection_begin = unsafe extern "C" fn(flags: u32) -> i32;
+
+    /// Add a store path (NUL terminated) to the draft: OK, E_SEL_PATH for a path that is empty, too long or bad, E_SEL_COUNT past SEL_CEIL, E_CONTEXT with no draft.
+    pub type dkrt_selection_add = unsafe extern "C" fn(path: *const u8) -> i32;
+
+    /// Save the draft as the selection (the head copies, and a tail file for a draft longer than SEL_V1_PATHS); OK, an E_SEL_* code, E_READ without writes, E_BUSY while the store is busy, or E_CONTEXT with no draft. The draft is gone afterwards. No effect until the next boot.
+    pub type dkrt_selection_commit = unsafe extern "C" fn() -> i32;
 
     /// This boot: safe mode and why, the modules selected and each one's result.
     pub type dkrt_boot_info = unsafe extern "C" fn(out: *mut DkrtBootInfo);

@@ -23,10 +23,9 @@ export const GRANULE = 64;
 export const DSP_SLACK = 8;
 export const ARENA_HDR = 16;
 export const COLLECT_BYTES = 1650;
-export const RECORD_BYTES = 24;
+export const RECORD_BYTES = 212;
 export const RECORD_UI_BYTES = 2074;
 export const RECORD_ALIGN = 2;
-export const RECORD_REFUSAL_BYTES = 26;
 export const TABLE_MAGIC = 1145787458;
 export const TABLE_VERSION = 4;
 export const PROVIDER_MAX = 12;
@@ -40,9 +39,10 @@ export const DSP_SLOT_WORDS = 16;
 export const MAX_VOICES = 8;
 export const MAX_FX = 4;
 export const SEL_V1_PATHS = 8;
-export const BOOT_ROWS = 8;
-export const REC_CEIL = 8;
 export const SERVICE_RECORD_BASE = 8;
+export const SEL_CEIL = 64;
+export const BOOT_ROWS = 64;
+export const REC_CEIL = 64;
 export const MAX_MACHINE_TYPES = 64;
 export const MAX_MACHINE_PAGES = 16;
 export const MAX_SHORTCUT_BINDINGS = 16;
@@ -322,6 +322,7 @@ export const CAP = {
   MODULE_QUERIES: 22,
   POOLS: 23,
   SERVICE_LIST: 24,
+  PAGED_LISTS: 25,
 } as const;
 
 /** The command numbers a module may register: [first, last]. */
@@ -347,6 +348,7 @@ export const LIMIT_KIND = {
   PHYSICAL: 1,
   BUDGET: 2,
   SLOTS: 3,
+  INTERNAL: 4,
 } as const;
 
 /** The `kind` of a LOG event. */
@@ -418,6 +420,7 @@ export const LOG_KIND = {
   STATE_CARRIED: 67,
   HEAP_CHANGED: 68,
   MODULE_FX_ROWS: 69,
+  SEL_LONG: 70,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -489,6 +492,7 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   67: ['STATE_CARRIED', ['op', 'name_hash', 'outcome', 'version', 'len']],
   68: ['HEAP_CHANGED', ['flags', 'free', 'largest', '-', '-']],
   69: ['MODULE_FX_ROWS', ['index', 'param_rows', 'send_rows', '-', '-']],
+  70: ['SEL_LONG', ['selected', 'loaded', 'tail_status', '-', '-']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */

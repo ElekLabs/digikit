@@ -44,6 +44,7 @@ const COMMANDS: Record<Cap, readonly number[]> = {
   MODULE_SECTIONS: [],
   MODULE_QUERIES: [],
   SERVICE_LIST: [],
+  PAGED_LISTS: [],
 };
 
 // What Workbench does with each reply: the real parser of this command, or none yet (the command is then only checked for a reply).

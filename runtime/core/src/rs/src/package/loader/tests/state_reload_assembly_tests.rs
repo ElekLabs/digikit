@@ -63,7 +63,8 @@ unsafe fn booted(dev: Dev, image: &Image, file: Vec<u8>) -> Box<Case<'_>> {
     });
     core::ptr::write(&mut case.rt, Rt::new(&mut case.l as *mut _));
     let rec = boot_record(&[LOCAL_PING_USER.leaf]);
-    case.rt.boot(&rec);
+    case.rt
+        .boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
     assert!(
         case.rt
             .manager()
@@ -238,7 +239,8 @@ fn the_check_of_a_reload_of_the_packed_project_file_is_no_longer_refused_for_the
             });
             core::ptr::write(&mut case.rt, Rt::new(&mut case.l as *mut _));
             let rec = boot_record(&[PROJECT_USER.leaf]);
-            case.rt.boot(&rec);
+            case.rt
+                .boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert!(
                 case.rt
                     .manager()

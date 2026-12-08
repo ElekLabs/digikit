@@ -13,6 +13,9 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
+  BLOCK_BP,
+  BLOCK_REGS,
+  blockHookStateFailures,
   CONTEXT_REGS,
   DIAG,
   FRAME,
@@ -36,7 +39,7 @@ import {
 } from './context.ts';
 import { realRig, type RigOpener } from './ops.ts';
 import { PyRandom } from './prng.ts';
-import { ROOT, type CallResult } from './rig.ts';
+import { ROOT, type CallResult, type Op } from './rig.ts';
 import {
   SW_ALIAS_BASE,
   applyConditionals,
@@ -65,7 +68,9 @@ export const SV_M13 = DIAG + 0x130; // the registers the stubs pin (sdk/dsp/cont
 export const SV_M13U = DIAG + 0x134;
 export const SV_I12U = DIAG + 0x138;
 export const STEP_WORD = DIAG + 0x120; // a stand-in for the module step word `_dk_step`; its address is `_dv_rec[2]`
-export const MASK = DIAG + 0x11c; // `_dv_mask`: the registered types, rebuilt by voice 0 from the table
+export const MASK = DIAG + 0x11c; // `_dv_mask`: the registered types, built by the block hook (`_dv_block`) from the table
+export const ACTIVE = DIAG + 0x13c; // `_dv_active`: the voices that take the full path, built by the block hook (`_dv_block`) from the mask and the type cache
+export const BLOCK_SAVE = DIAG + 0x150; // `_dv_bs`: the block hook's saved I4, L4, R3, R5
 export const GUARD = DIAG + 0x200; // the guard's scalars and arrays (_dv_g, 128 bytes)
 /** the contract adapter's data: zero, and not used by a row of the old form */
 export const ADAPTER: Record<string, number> = {
@@ -92,6 +97,8 @@ export function coreExterns(): Record<string, number> {
     _fw_param_rec: PARAM_REC,
     _fw_release_latch: RELEASE,
     _fw_unpack: UNPACK_BP,
+    _dv_blk_back: BLOCK_BP,
+    _dv_bs: BLOCK_SAVE,
     _dv_table: TABLE,
     _dv_diag: DIAG,
     _dv_sv_l4: SV_L4,
@@ -104,6 +111,7 @@ export function coreExterns(): Record<string, number> {
     _dv_bcw: BCW,
     _dv_rec: REC_PTRS,
     _dv_mask: MASK,
+    _dv_active: ACTIVE,
     _dv_g: GUARD,
     ...ADAPTER,
   };
@@ -171,6 +179,8 @@ export interface VoiceCall {
   regs: Record<string, number>;
   /** the registers the call was given */
   in: Record<string, number>;
+  /** the depths of the PC, loop, status and call stacks before and after the call */
+  stacks?: { in: number[]; out: number[] };
   /** the reads, by name (a word that nothing wrote is null); `out` and `table` are always there */
   reads: Record<string, (number | null)[]>;
 }
@@ -208,8 +218,10 @@ export interface CallOptions {
   maxSteps?: number;
   ctx?: Context | 'friendly';
   breaks?: number[];
-  /** `_dv_mask` as an earlier call of voice 0 left it (default: what voice 0 would build from the table now) */
+  /** `_dv_mask` as written over what the block hook built (default: the block hook's own) */
   mask?: number;
+  /** `_dv_active` as written over what the block hook built (default: the block hook's own) */
+  active?: number;
 }
 
 const u32 = (n: number): number => n >>> 0;
@@ -322,16 +334,35 @@ export class VoiceRig {
     this.dm.set(nw(RECORDS + v * REC + off), u32(value));
   }
 
-  /** The DM as ops: every word of `dm`, then the call. */
+  /** The DM as ops: every word of `dm`, then the calls in order (the result of the last one comes back). */
   private async run(
-    entry: number,
-    regs: Record<string, number>,
-    reads: Record<string, [number, number]>,
-    maxSteps: number,
+    calls: {
+      entry: number;
+      regs: Record<string, number>;
+      reads: Record<string, [number, number]>;
+      maxSteps: number;
+      readRegs: string[];
+      before?: [number, number][];
+    }[],
     breaks: number[],
-    readRegs: string[],
-  ): Promise<{ res: CallResult; names: string[] }> {
-    const names = Object.keys(reads);
+  ): Promise<{ res: CallResult; names: string[]; all: CallResult[] }> {
+    const last = calls.at(-1)!;
+    const names = Object.keys(last.reads);
+    const ops: Op[] = [{ poke: [...this.dm].map(([a, w]) => [a, u32(w)] as [number, number]) }];
+    for (const c of calls) {
+      // every run of the block hook is checked for the state it must keep (`blockHookStateFailures`)
+      if (c.entry === this.coreSymbols._dv_block) c.readRegs = [...new Set([...c.readRegs, 'ASTATX', 'MODE1'])];
+      if (c.before?.length) ops.push({ poke: c.before.map(([a, w]) => [a, u32(w)] as [number, number]) });
+      ops.push({
+        call: {
+          pc: c.entry,
+          regs: Object.fromEntries(Object.entries(c.regs).map(([n, v]) => [n, u32(v)])),
+          max_steps: c.maxSteps,
+          reads: Object.keys(c.reads).map((n) => c.reads[n]!),
+          read_regs: c.readRegs,
+        },
+      });
+    }
     const { port, first } = await this.open({
       return_sw: RETURN_SW,
       breaks,
@@ -339,21 +370,32 @@ export class VoiceRig {
         address: SW_ALIAS_BASE + 2 * l.baseSw,
         hex: l.codeBoot,
       })),
-      ops: [
-        { poke: [...this.dm].map(([a, w]) => [a, u32(w)] as [number, number]) },
-        {
-          call: {
-            pc: entry,
-            regs: Object.fromEntries(Object.entries(regs).map(([n, v]) => [n, u32(v)])),
-            max_steps: maxSteps,
-            reads: names.map((n) => reads[n]!),
-            read_regs: readRegs,
-          },
-        },
-      ],
+      ops,
     });
     await port.close();
-    return { res: first.at(-1)!, names };
+    calls.forEach((c, i) => {
+      if (c.entry !== this.coreSymbols._dv_block) return;
+      const bad = blockHookStateFailures(c.regs, first[i]!);
+      if (bad.length) throw new Error(bad.join('; '));
+    });
+    return { res: first.at(-1)!, names, all: first };
+  }
+
+  /**
+   * The block hook (`_dv_block`) as the frame consumer runs it before the voice loop: R4, R8, R12 hold the stand-in values the firmware would have, every other
+   * register is hostile. Returns the call: `regs` are the registers it left, `in` the ones it was given; `reads` the words asked for (`mask`, `active` are always there).
+   */
+  async blockStart(
+    o: { regs?: Record<string, number>; reads?: Record<string, [number, number]>; readRegs?: string[] } = {},
+  ): Promise<VoiceCall> {
+    const regs: Record<string, number> = { ...BLOCK_REGS, ...o.regs };
+    const reads: Record<string, [number, number]> = { mask: [nw(MASK), 1], active: [nw(ACTIVE), 1], ...o.reads };
+    const readRegs = o.readRegs ?? Object.keys(BLOCK_REGS);
+    const r = await this.run(
+      [{ entry: this.coreSymbols._dv_block!, regs, reads, maxSteps: 20000, readRegs }],
+      [BLOCK_BP],
+    );
+    return this.finish(r, regs, readRegs);
   }
 
   /**
@@ -368,7 +410,6 @@ export class VoiceRig {
           ? { ...FRIENDLY }
           : { ...FRIENDLY, ...o.ctx };
     this.lastCtx = { ...ctx };
-    this.dm.set(nw(MASK), o.mask === undefined ? this.tableMask() : o.mask);
     const saved: Record<string, number> = {};
     for (const n of [3, 5, 6, 7, 9, 10, 11, 13, 15]) saved[`R${n}`] = 0x7000 + n;
     Object.assign(saved, { I0: 0x20000010, I1: 0x20000020, I2: 0x20000030, I3: 0x20000040, I5: 0x20000050 });
@@ -391,14 +432,24 @@ export class VoiceRig {
       table: [nw(TABLE), 4],
       ...o.reads,
     };
+    // the block hook runs first, as the frame consumer's hook does before the voice loop; then the measured call of the voice
+    const over: [number, number][] = [];
+    if (o.mask !== undefined) over.push([nw(MASK), o.mask]);
+    if (o.active !== undefined) over.push([nw(ACTIVE), o.active]);
     return this.finish(
       await this.run(
-        this.coreSymbols._dv_entry!,
-        regs,
-        reads,
-        o.maxSteps ?? 20000,
-        [STOCK_BP, ...(o.breaks ?? [])],
-        READ_REGS,
+        [
+          { entry: this.coreSymbols._dv_block!, regs: { ...BLOCK_REGS }, reads: {}, maxSteps: 20000, readRegs: [] },
+          {
+            entry: this.coreSymbols._dv_entry!,
+            regs,
+            reads,
+            maxSteps: o.maxSteps ?? 20000,
+            readRegs: READ_REGS,
+            before: over,
+          },
+        ],
+        [STOCK_BP, BLOCK_BP, ...(o.breaks ?? [])],
       ),
       regs,
       READ_REGS,
@@ -410,11 +461,18 @@ export class VoiceRig {
     this.dm.set(nw(MASK), mask === undefined ? this.tableMask() : mask);
     const regs = { ...FRIENDLY, R12: track, R8: 2 * track, I6: STACK, I7: STACK };
     const reads: Record<string, [number, number]> = { lev: [nw(FRAME + 0xec + 0x60 * track), 1] };
-    return this.finish(await this.run(this.coreSymbols._dv_unpack!, regs, reads, 20000, [UNPACK_BP], []), regs, []);
+    return this.finish(
+      await this.run(
+        [{ entry: this.coreSymbols._dv_unpack!, regs, reads, maxSteps: 20000, readRegs: [] }],
+        [UNPACK_BP],
+      ),
+      regs,
+      [],
+    );
   }
 
   private finish(
-    { res, names }: { res: CallResult; names: string[] },
+    { res, names }: { res: CallResult; names: string[]; all?: CallResult[] },
     given: Record<string, number>,
     readRegs: readonly string[],
   ): VoiceCall {
@@ -427,6 +485,7 @@ export class VoiceRig {
       instructions: res.instructions,
       regs: Object.fromEntries(Object.entries(res.regs).map(([n, v]) => [n, v as number])),
       in: given,
+      stacks: res.stacks,
       reads: Object.fromEntries(names.map((n, i) => [n, res.reads[i] ?? []])),
     };
   }

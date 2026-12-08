@@ -5,6 +5,7 @@ use crate::core_api::CoreApi;
 use crate::dsp::{DspSec, Job};
 use crate::keys::KeysCopy;
 use crate::provider::ProviderHandle;
+use crate::record_mask::RecordMask;
 use crate::service::{ApplyCtx, CheckCtx, Claim, ModuleCommitCtx, RowWrite, SettleCtx, TableFault};
 use core::ffi::c_void;
 use dkrt_sdk::fault::DIAG_WORDS;
@@ -207,7 +208,7 @@ impl ServiceTable {
     }
     /// The check of the services' tables over the rows in table order: the first number that is not 0 (the mismatch is in `out`), else 0.
     #[inline]
-    pub unsafe fn table_check(&self, used: u32, out: &mut TableFault) -> u32 {
+    pub unsafe fn table_check(&self, used: &RecordMask, out: &mut TableFault) -> u32 {
         let mut i = 0;
         while i < self.rows.len() {
             let r = self.rows[i].table_check(self.core, used, out);

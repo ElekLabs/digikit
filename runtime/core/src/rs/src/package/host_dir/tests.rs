@@ -27,6 +27,13 @@ fn the_package_entry_publishes_every_package_owned_id_with_the_address_of_its_st
                 ),
             ),
             (
+                HOST_DSP_RANGES,
+                at(
+                    addr_of_mut!(DKRT_DSP_RANGES) as *mut u8,
+                    core::mem::size_of_val(&DKRT_DSP_RANGES),
+                ),
+            ),
+            (
                 HOST_PROVIDERS,
                 at(
                     addr_of_mut!(DKRT_PROVIDERS) as *mut u8,

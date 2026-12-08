@@ -17,7 +17,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             // the record's next module has opened no settings
             crate::package::settings_reload::note_unloaded(rec);
         }
-        let m: &mut Module = records::module(rec);
+        let m: &Module = records::module(rec);
         if module {
             // 1. clear the tick (one aligned store) so no new call starts; the UI task, where it runs, is this task. The address is kept for a reload that gives up.
             self.stop_tick_once(rec);
@@ -58,7 +58,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         dsp::release_range(rec);
         self.free_block(rec);
-        records::set_menu(rec, 0);
         crate::package::entry::unbind(rec);
         self.torn[rec] = 0;
         if module {
@@ -75,12 +74,20 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         crate::package::entry::unbind(rec);
     }
 
-    /// The block of record `rec` back to the arena, and the record unused. The module's `ModuleRecord` lies in the block: it is withdrawn from the index first, so nothing looks it
-    /// up once the block is free.
+    /// The block of record `rec` back to the arena, and the record unused. The module's `ModuleRecord` lies in the block: its row is copied out and the record is withdrawn from
+    /// the index first, so nothing looks it up once the block is free; a module keeps its row in an image-less record (`keep_unloaded`).
     unsafe fn free_block(&mut self, rec: usize) {
-        let m: &mut Module = records::module(rec);
+        let base = records::module(rec).base;
+        // the module's entry is copied out before its record goes with the block
+        let gone = records::index().get(rec).map(|r| r.entry().clone());
         records::index().release(rec);
-        self.m.free(DevAddr::new(m.base));
-        m.used = 0;
+        self.m.free(DevAddr::new(base));
+        if let Some(m) = records::module_mut(rec) {
+            // a service file's record: a module's went with its block
+            m.used = 0;
+        }
+        if let Some(gone) = gone {
+            self.keep_unloaded(rec, &gone);
+        }
     }
 }

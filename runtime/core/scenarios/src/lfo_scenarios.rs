@@ -5,14 +5,13 @@ use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::name_hash;
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, ANY_KIND, CURSOR_END, Q_LIST};
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
-use dkrt_abi::service::SettleCtx;
 use dkrt_sdk::records::{KINDS_LFO, KIND_LFO_SHAPE, SERVICE_LFO_SHAPE};
 use dkrt_sdk::OK;
 use dkrt_svc_lfo::lfo::Lfo;
 use dkrt_svc_lfo::records::SAMPLES;
 use dkrt_svc_lfo::waves::{ROW_BYTES, TABLE};
 use dkrt_tables::{Quiet, Readers, TableDesc};
-use dkrt_test_support::{Driver, FakeCore, ProviderDriver, Recipe, RowBuilder, SERVICE_PACKAGE};
+use dkrt_test_support::{Driver, FakeCore, ProviderDriver, Recipe, RowBuilder, SettleBacking, SERVICE_PACKAGE};
 
 const FIRST: u16 = 7;
 const WAVES: u16 = 8;
@@ -74,7 +73,8 @@ fn body(key: u32, name: &[u8; 4], from: i16) -> Vec<u8> {
 
 /// The boot's plan of numbers over the selection: module `k` provides `keys[k]`.
 fn settle(d: &Driven, core: &FakeCore, keys: &[u32]) {
-    let mut sel = SettleCtx::new();
+    let mut backing = SettleBacking::new();
+    let mut sel = backing.ctx();
     sel.count = keys.len();
     for (k, key) in keys.iter().enumerate() {
         core.set_keys(k as u32, SERVICE_LFO_SHAPE, KIND_LFO_SHAPE, &[*key]);

@@ -23,10 +23,9 @@ GRANULE = 64
 DSP_SLACK = 8
 ARENA_HDR = 16
 COLLECT_BYTES = 1650
-RECORD_BYTES = 24
+RECORD_BYTES = 212
 RECORD_UI_BYTES = 2074
 RECORD_ALIGN = 2
-RECORD_REFUSAL_BYTES = 26
 TABLE_MAGIC = 1145787458
 TABLE_VERSION = 4
 PROVIDER_MAX = 12
@@ -40,9 +39,10 @@ DSP_SLOT_WORDS = 16
 MAX_VOICES = 8
 MAX_FX = 4
 SEL_V1_PATHS = 8
-BOOT_ROWS = 8
-REC_CEIL = 8
 SERVICE_RECORD_BASE = 8
+SEL_CEIL = 64
+BOOT_ROWS = 64
+REC_CEIL = 64
 MAX_MACHINE_TYPES = 64
 MAX_MACHINE_PAGES = 16
 MAX_SHORTCUT_BINDINGS = 16
@@ -372,6 +372,7 @@ CAP: dict[str, int] = {
     "MODULE_QUERIES": 22,
     "POOLS": 23,
     "SERVICE_LIST": 24,
+    "PAGED_LISTS": 25,
 }
 
 # why a pool's limit is what it is: the `limit kind` byte of a CAPACITY entry (dkheader::limit_kind)
@@ -380,6 +381,7 @@ LIMIT_KIND: dict[str, int] = {
     "PHYSICAL": 1,
     "BUDGET": 2,
     "SLOTS": 3,
+    "INTERNAL": 4,
 }
 
 RANGES: dict[str, tuple[int, int]] = {

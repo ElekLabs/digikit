@@ -70,3 +70,37 @@ fn decode_takes_what_encode_made_and_refuses_damage() {
     encode(&r3, &mut c);
     assert!(decode(&c).is_none());
 }
+
+/// A head with no tail is the v1 record it always was: the flags carry only the safe-once bit, so a selection of 8 or fewer paths writes the bytes an older runtime wrote.
+#[test]
+fn a_head_without_a_tail_encodes_as_the_v1_record() {
+    let mut b = [0u8; 512];
+    encode(&example().with_tail(None), &mut b);
+    let mut v1 = [0u8; 512];
+    encode(&example(), &mut v1);
+    assert_eq!(b, v1);
+    assert_eq!(&b[16..20], &[0; 4]);
+}
+
+/// An older runtime's decoder (this one, which accepts version 1 and any flags) keeps the tail reference of a head that has one, and its re-encode of the record (the boot
+/// counter write) keeps the flags: the tail survives a downgrade.
+#[test]
+fn a_v1_decoder_keeps_the_tail_reference_of_a_head() {
+    let r = example().with_tail(Some(TailRef {
+        slot: 1,
+        tag: 0x123456,
+    }));
+    let mut b = [0u8; 512];
+    encode(&r, &mut b);
+    let back = decode(&b).expect("a valid v1 record");
+    assert_eq!(
+        back.tail_ref(),
+        Some(TailRef {
+            slot: 1,
+            tag: 0x123456
+        })
+    );
+    let mut again = [0u8; 512];
+    encode(&back, &mut again);
+    assert_eq!(b, again);
+}

@@ -134,8 +134,10 @@ fn a_package_reading_the_package_block_length_is_refused_by_a_2_6_resident() {
 #[test]
 fn a_package_reading_the_heap_row_words_is_refused_by_a_2_6_resident() {
     assert!(RESIDENT_MINOR >= 7);
-    assert_eq!(core::mem::offset_of!(dkrt_sdk::DkrtBootInfo, memory_on_heap), 264);
-    assert_eq!(core::mem::size_of::<dkrt_sdk::DkrtBootInfo>(), 264 + 4 * 4);
+    // 64 bytes of scalars and 25 per row (result 4, needs 12, state 1, detail 8): 264 with 8 rows
+    let before_heap_words = 64 + 25 * dkrt_sdk::BOOT_ROWS;
+    assert_eq!(core::mem::offset_of!(dkrt_sdk::DkrtBootInfo, memory_on_heap), before_heap_words);
+    assert_eq!(core::mem::size_of::<dkrt_sdk::DkrtBootInfo>(), before_heap_words + 4 * 4);
     let mut resident_2_6 = copy();
     resident_2_6.header.minor = 6;
     assert_eq!(open(&resident_2_6, 7).err().map(|r| r.reason), Some(Reason::Minor));
@@ -259,17 +261,18 @@ fn observer_imports_extend_the_resident_2_4_prefix() {
     assert_eq!((refused.reason, refused.found, refused.need), (Reason::Minor, 4, 5));
 }
 
-/// `PackageState.package_bytes` was appended to a shared view (RC2s-3): a view layout change is a major bump (`resident.rs`, "Shared views"), so the major is 2. A package built
-/// for major 2 is refused by a core of major 1 (which has the shorter `PackageState`) and by a core of a later major, with the version reason: no package reads a view
+/// The module records left `PackageState` for `ModuleEntry` (reached through `DKRT_INDEX`) and `DkrtBootInfo` lost its rows for `BootSummary`: a view layout change is a major bump
+/// (`resident.rs`, "Shared views"), so the major was 3; the 64-record layout (`DKRT_INDEX` and `BootSummary` rows sized by `REC_CEIL`/`BOOT_ROWS`, the paged selection and loads calls)
+/// made it 4. A package built for major 4 is refused by a core of major 3 (which has the old views) and by a core of a later major, with the version reason: no package reads a view
 /// laid out for another major.
 #[test]
 fn a_change_of_a_shared_view_layout_is_a_major_version() {
-    assert_eq!(dkrt_abi::resident::RESIDENT_MAJOR, 2, "package_bytes was appended to PackageState: the major is 2");
+    assert_eq!(dkrt_abi::resident::RESIDENT_MAJOR, 4, "the views are sized for 64 module records: the major is 4");
     let mut previous_core = copy();
-    previous_core.header.major = 1;
-    let refused = open(&previous_core, RESIDENT_MINOR).err().expect("a major-2 package on a major-1 core is refused");
-    assert_eq!((refused.reason, refused.found, refused.need), (Reason::Major, 1, 2));
+    previous_core.header.major = 3;
+    let refused = open(&previous_core, RESIDENT_MINOR).err().expect("a major-4 package on a major-3 core is refused");
+    assert_eq!((refused.reason, refused.found, refused.need), (Reason::Major, 3, 4));
     let mut newer_core = copy();
-    newer_core.header.major = 3;
+    newer_core.header.major = 5;
     assert_eq!(open(&newer_core, RESIDENT_MINOR).err().map(|r| r.reason), Some(Reason::Major));
 }

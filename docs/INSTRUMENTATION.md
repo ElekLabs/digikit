@@ -794,6 +794,7 @@ Preparation on the device: INPUT FROM is USB or MIDI+USB and RECEIVE NOTES and R
 | `midi.nrpn` | `track`, `param` or `nrpn = [msb, lsb]`, `value` (0 to 127, mapped onto the whole 14-bit range: 0 is 0, 127 is 16383) or `value14` (0 to 16383) |
 | `midi.start`, `midi.stop` | none |
 | `key`, `turn` | `key` (name or code), `hold_ms`; `encoder`, `by` (remote module) |
+| `set-param` | `track`, `encoder`, one of `word` (Sound word, 0 to 255) or `watch` (a name of the device's `[parameter_watches]` on the firmware), `shift` (default 8), `value`: turns the encoder and reads the word back through the parameter observer until `raw >> shift` is `value` (`ParamSetter`, the closed loop of the audition `set-send`; exact where `turn` depends on the encoder's acceleration). It does not navigate: a `key` step before it puts the panel on the encoder's page. Needs the remote module and the debug module; `wb calibrate` only (the Profile pane has no panel and skips the case) |
 | `setup` | one of `machine = TYPE or module id`, `filter = TYPE`, `effect = module id`. Machine and filter take `track`. Effects take optional `route`. The runner calls the rig's setter (`trackSetup` of dk-session: the SETUP command of the debug module, awaited on its SETUP_DONE event; `track` is 1 to 16). A machine given as a module id is the first machine type the runtime reports for that module (`MODULES`), read when the step plays; `module#n` is its n-th (counted from 1, in the order of the module's `[[machine]]` entries). An effect step checks the running route and dispatch row through MODULES. A rig without the debug log skips the case. The request is repeated while the module answers E_STATE (its track watch has no baseline yet, about 2 s after a boot) |
 | `wait` | one of `ms` (emulated time on the emulator, wall time on a device), `event = KIND` with optional `match = { field = value }` and `within_ms` (the runtime log, `RuntimeEvents.until`), `drained = true` (a target that tells) |
 | `shot` | `name` (a target with a screenshot; `wb` has none yet: the case is skipped) |
@@ -883,7 +884,7 @@ Output (the numbers of a run are in the finding of the day; the layout is stable
 
 SHARC rig, case <group/name>, 3 blocks
   N instructions per block, N per sample per voice, N per audio second
-  runtime adapter around it: N per block (not the module's)
+  runtime adapter around it: N per block, the block hook included (not the module's)
   budget: P % of one voice's V, P % of the headroom H
   hottest functions:        per block, share of the module's own, name
   hottest DO loops (own instructions): ...
@@ -906,7 +907,7 @@ Emulator, calibration case <id>, 3 captures
 
 What each number is:
 
-- **Rig**: exact instructions of the generated core for the steady blocks of the module's first conformance case, credited to the module by dkprof (its owner row); the runtime adapter that the rig puts around it is shown apart. Per sample is per block over 32 frames, per voice over one voice. The budget is `patchkit budget` (headroom and per-voice share of the device).
+- **Rig**: exact instructions of the generated core for the steady blocks of the module's first conformance case, credited to the module by dkprof (its owner row); the runtime adapter that the rig puts around it is shown apart (it includes the block hook of core/dsp-voice, which runs once per block before the voice loop and belongs to no voice's budget). Per sample is per block over 32 frames, per voice over one voice. The budget is `patchkit budget` (headroom and per-voice share of the device).
 - **DSP rows**: the runtime's own stats window of the module's slot (`dsp_rows`: instructions per block as `sum_cycles` over the window's blocks, calls, the largest call and block), as `wb profile calibrate run` captures them.
 - **Credited by address**: `sharc.profile` counts per pc in the capture window, credited to the module by the load table read from the running image (`dsp_base`) and the module's address map from `patchkit pack --addrmap`.
 - **Tiers** (instruction counts): `sharc.profile` gives `counted` (fast, block, interpreted) and `engine_tiers` for the whole DSP; its per-pc rows carry no tier, so the module has no tier split of its own, only its share of the counted instructions.

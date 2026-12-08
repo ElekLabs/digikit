@@ -196,16 +196,16 @@ impl Phases {
             info.magic, info.version, info.safe, info.reason, info.counter, info.seq, info.copy, info.count, info.loaded, info.ui_reached, info.core_cause, info.stable, info.unloads, info.reloads
         ));
         for k in 0..info.count as usize {
-            let name = std::str::from_utf8(&(*crate::boot::loads_view().names)[k])
+            let name = std::str::from_utf8(&crate::boot::boot_name(k))
                 .unwrap_or("?")
                 .trim_end_matches('\0')
                 .to_string();
             g.line(std::format!(
                 "  module {k} {name} result {} state {} detail {:x?} needs {:x?}",
-                info.results[k],
-                info.states[k],
-                info.detail[k],
-                info.needs[k]
+                crate::boot::rows().results[k],
+                crate::boot::rows().states[k],
+                crate::boot::rows().detail[k],
+                crate::boot::rows().needs[k]
             ));
         }
     }

@@ -196,9 +196,10 @@ export async function createNativeRuntime(
     stopping = { token, work };
     return work;
   };
-  try {
+  // Take over the session the controller holds. At the page's start and after a boot the page did not start: the controller keeps its session
+  // through a reload of the page, and a load with another token would be refused as stale.
+  const join = async (signalled?: AbortSignal) => {
     metrics.reset();
-    // After a page reload the controller keeps its session: continue from it, or its next load would be refused as stale.
     let statusTimer: ReturnType<typeof setTimeout> | undefined;
     const current = await Promise.race([
       call<{ session?: number }>('status')
@@ -213,14 +214,18 @@ export async function createNativeRuntime(
     const startup = await host.emu.startup<RuntimeSnapshot>();
     const first = Math.max(1, current);
     generation = first;
-    if (!startupSignal?.aborted) {
+    if (!signalled?.aborted) {
+      clearPump();
       metrics.loaded();
       activeSession = first;
       loaded = true;
       accepted = { session: first, snapshot: startup, paused: false };
       onUpdate({ type: 'snapshot', snapshot: startup });
-      if (!startupSignal?.aborted) start(first);
+      if (!signalled?.aborted) start(first);
     }
+  };
+  try {
+    await join(startupSignal);
   } catch (error) {
     if (!startupSignal?.aborted && !String(error).includes('No startup firmware selected'))
       onUpdate({ type: 'error', error: String(error) });
@@ -291,6 +296,7 @@ export async function createNativeRuntime(
             ...(options?.sourceSha256 ? { source_sha256: options.sourceSha256 } : {}),
             ...(options?.imageSha256 ? { image_sha256: options.imageSha256 } : {}),
             ...(options?.start ? { start: options.start } : {}),
+            ...(options?.resumePair ? { resume_pair: options.resumePair } : {}),
           },
           token,
         );
@@ -312,12 +318,14 @@ export async function createNativeRuntime(
       return {
         heartbeat: status.heartbeat,
         job: status.job ?? null,
+        firmware: status.firmware ?? null,
         elapsed: status.elapsed,
         epoch: status.epoch,
         cf: status.cf,
         load: loaded && !paused && run === epoch ? status.load : null,
       };
     },
+    join: () => afterCapture(() => join()),
     cancelJob: async () => {
       await call('job.cancel');
     },

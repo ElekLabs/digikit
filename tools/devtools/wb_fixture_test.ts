@@ -22,12 +22,20 @@ interface Command {
   testSlot?: number;
 }
 
+/** The faceplate's controls with each authored key name resolved to its wire code through the device's key table (as the site's `data/faceplates.ts` does). */
 function panelSource(root: string, devices: Registry, deviceId: string): FixturePanelSource | undefined {
   const device = devices.devices.find(({ id }) => id === deviceId);
   if (!device) return;
   const file = path.join(root, 'packages/workbench-core/src/data/faceplates', device.stem + '.toml');
   if (!existsSync(file)) return;
-  return parseToml(readFileSync(file, 'utf8')).controls as unknown as FixturePanelSource;
+  const controls = parseToml(readFileSync(file, 'utf8')).controls as unknown as {
+    keys: { key: string; legend?: string; style?: string }[];
+    knobs: { label: string; encoder?: number }[];
+  };
+  return {
+    keys: controls.keys.map(({ key, legend, style }) => ({ code: device.panelKeys.code(key), legend, style })),
+    knobs: controls.knobs,
+  };
 }
 
 /** The native core reserves its own folder under out/runs; `--out` receives a copy of what it published. */

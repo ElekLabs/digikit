@@ -71,7 +71,7 @@ async function settledPages(rt: Rt, pages: number): Promise<{ pages: number; ind
 
 describeOn('dt2', `DT2 ${FIRMWARE.dt2} the SRC page of a run-time machine has one page`, () => {
   const run = cardRig('dt2', 'src-page-dt2', {
-    dsp: 'sharc',
+    dsp: 'link',
     roots: RT,
     symbols: tableSymbols('dt2'),
     initial: (rig) => ({ modules: [ID], selection: [rig.mod(ID).name] }),

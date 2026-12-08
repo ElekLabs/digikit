@@ -3,7 +3,7 @@
 // wait until the runtime answers, upload and verify each ticked module, then select the modules that are not loaded yet (what the runtime loaded
 // before stays selected) and restart once. A failure names the module; the firmware flash itself is not undone.
 
-import { SEL_V1_PATHS } from '@digi/dk-session';
+import { SEL_CEIL } from '@digi/dk-session';
 
 /** What the list shows of a default module. */
 export interface DefaultModuleEntry {
@@ -76,7 +76,7 @@ export interface DefaultOps {
   /** Save the selection (what the next boot loads). */
   select(paths: string[]): Promise<void>;
   /** Restart and wait for the boot; the ids loaded after it. */
-  restart(opts?: { signal?: AbortSignal; stillBooting?: () => boolean }): Promise<string[]>;
+  restart(opts?: { signal?: AbortSignal; stillBooting?: () => boolean | Promise<boolean> }): Promise<string[]>;
 }
 
 export interface DefaultProgress {
@@ -96,7 +96,7 @@ export async function installDefaults(
   ops: DefaultOps,
   ids: string[],
   progress: (p: DefaultProgress) => void = () => {},
-  opts: { signal?: AbortSignal; stillBooting?: () => boolean } = {},
+  opts: { signal?: AbortSignal; stillBooting?: () => boolean | Promise<boolean> } = {},
 ): Promise<string[]> {
   if (ids.length === 0) return [];
   const lines: string[] = [];
@@ -133,10 +133,10 @@ export async function installDefaults(
     return lines;
   }
   const paths = [...new Set([...loaded, ...ids].map((id) => ops.pathOf(id)).filter((p): p is string => !!p))];
-  if (paths.length > SEL_V1_PATHS)
+  if (paths.length > SEL_CEIL)
     throw new DefaultModuleError(
       missing[0]!,
-      `the selection would hold ${paths.length} modules, the limit is ${SEL_V1_PATHS}`,
+      `the selection would hold ${paths.length} modules, the limit is ${SEL_CEIL}`,
     );
   progress({ text: `Enabling ${missing.join(', ')}: restarting the runtime`, done: ids.length + 1, total });
   await wrap(missing[0]!, ops.select(paths));

@@ -15,6 +15,7 @@ import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts'
 import { TRACK_OBJ_WORD } from '@digi/regression/runtime/project-kit.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
+import { imagelessBlock } from '@digi/regression/runtime/synth.ts';
 import { planSymbol, prepareRuntimePlan, type RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { cliInstall, transferCommand } from '@digi/regression/runtime/transfer-cli.ts';
 import { needPool, poolOf } from '@digi/dk-session';
@@ -182,7 +183,9 @@ async function expectLiveCodeOnly(rt: TestRuntime, artifacts: string, shapePath:
   expect(await rt.dk.unloadAndWait(shapePath), '(code-only) unload again').toEqual({ result: 0, unloaded: true });
   await expectJobLeftNothing(rt, '(code-only) unload again', epoch, { result: 0, unloaded: true });
   const end = await rt.dk.capacity();
-  for (const id of CAPACITY_POOLS) expect(poolOf(end, id)?.used, `(code-only) ${id} in use is as it was before the loads`).toBe(poolOf(start, id)?.used);
+  // the module is unloaded at the end: its row stays in the small image-less record the runtime keeps for it, which is the one thing in the arena that was not there before
+  const kept = (id: string) => (id === 'core.arena' ? imagelessBlock() : 0);
+  for (const id of CAPACITY_POOLS) expect(poolOf(end, id)?.used, `(code-only) ${id} in use is as it was before the loads, plus the record that keeps the unloaded module's row`).toBe((poolOf(start, id)?.used ?? 0) + kept(id));
 }
 
 /**
@@ -285,7 +288,8 @@ async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
   expect(Math.abs(second.hz / first.hz - 1), `the pitch after the load (${second.hz.toFixed(2)} Hz) is the pitch before (${first.hz.toFixed(2)} Hz)`).toBeLessThan(0.01);
   expect(second.peak, `the machine plays again (peak ${second.peak.toFixed(4)} against ${heard.toFixed(4)} before)`).toBeGreaterThan(heard * 0.5);
   const end = await rt.dk.capacity();
-  for (const id of CAPACITY_POOLS) expect(poolOf(end, id)?.used, `${id} in use is as it was before the unload and the load`).toBe(poolOf(start, id)?.used);
+  // the code-only module of the part before this one is still unloaded: its record keeps its row, and nothing else is new in the arena
+  for (const id of CAPACITY_POOLS) expect(poolOf(end, id)?.used, `${id} in use is as it was before the unload and the load, plus the record of the code-only module's row`).toBe((poolOf(start, id)?.used ?? 0) + (id === 'core.arena' ? imagelessBlock() : 0));
   const after = await trackWords(rt, device);
   if (stored) expect(after, "the kit's stored knob bytes are the bytes before the unload (the load restores the sound only)").toEqual(stored);
 

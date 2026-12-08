@@ -1,6 +1,8 @@
 use super::*;
 use crate::package::loader::Block;
 use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::module::ModuleEntry;
+use dkrt_sdk::{E_IMPORT, E_INIT};
 
 fn record_in(mem: &mut Vec<u64>, layout: RecordBlock) -> *mut ModuleRecord {
     *mem = vec![0u64; (layout.bytes() as usize).div_ceil(8)];
@@ -10,7 +12,7 @@ fn record_in(mem: &mut Vec<u64>, layout: RecordBlock) -> *mut ModuleRecord {
     };
     unsafe {
         let laid = layout.lay(blk);
-        ModuleRecord::init_at(laid.record, 3, 0x1000, layout);
+        ModuleRecord::init_at(laid.record, 3, 0x1000, layout, None);
         laid.record
     }
 }
@@ -58,16 +60,20 @@ fn clearing_the_magic_ends_the_record() {
 }
 
 #[test]
-fn an_image_less_record_names_its_block_and_holds_what_the_refusal_left() {
+fn an_image_less_record_names_its_block_and_holds_the_row_of_the_module() {
     let layout = RecordBlock::imageless();
     let mut mem = vec![0u64; (layout.bytes() as usize).div_ceil(8)];
-    let refusal = Refusal::new(-7, None, [3; 12]);
+    let mut row = BootRow::SELECTED;
+    row.set_result(E_IMPORT);
+    row.set_needs(&[3; 12]);
+    row.set_name(b"gone.dkm");
+    row.set_boot_path(0xfeed);
     let r = unsafe {
         let laid = layout.lay(Block {
             ptr: mem.as_mut_ptr() as *mut u8,
             addr: DevAddr::NULL,
         });
-        ModuleRecord::init_imageless(laid.record, 4, 0x3000, layout, refusal);
+        ModuleRecord::init_imageless(laid.record, 4, 0x3000, layout, ModuleEntry::of_row(&row));
         &mut *laid.record
     };
     assert!(r.is_live() && r.is_imageless());
@@ -75,15 +81,48 @@ fn an_image_less_record_names_its_block_and_holds_what_the_refusal_left() {
         (r.rec(), r.block(), r.block_bytes()),
         (4, 0x3000, layout.bytes())
     );
-    assert_eq!(r.refusal(), Some(&refusal));
+    assert_eq!(r.entry().row(), &row);
+    assert_eq!(r.entry().module().used, 0, "no module is loaded");
     assert!(r.ui_part().is_null());
     assert_eq!(r.reg().1, 0);
-    assert!(layout.bytes() > core::mem::size_of::<ModuleRecord>() as u32);
+    assert_eq!(
+        layout.bytes(),
+        dkheader::record_tail(0, core::mem::size_of::<ModuleRecord>() as u32, 0, 2).bytes
+    );
 }
 
 #[test]
-fn a_record_with_an_image_has_no_refusal() {
+fn a_record_with_an_image_is_not_image_less_and_starts_at_init() {
     let mut mem = Vec::new();
     let r = unsafe { &mut *record_in(&mut mem, RecordBlock::new(64, None)) };
-    assert!(!r.is_imageless() && r.refusal().is_none());
+    assert!(!r.is_imageless());
+    assert_eq!(r.entry().row().state(), dkrt_sdk::STATE_INIT);
+}
+
+#[test]
+fn a_record_that_replaces_an_image_less_one_keeps_its_name_and_path_hash() {
+    let layout = RecordBlock::new(64, None);
+    let mut mem = vec![0u64; (layout.bytes() as usize).div_ceil(8)];
+    let mut prior = BootRow::SELECTED;
+    prior.set_name(b"a.dkm");
+    prior.set_boot_path(0xabcd);
+    prior.set_result(E_INIT);
+    let r = unsafe {
+        let laid = layout.lay(Block {
+            ptr: mem.as_mut_ptr() as *mut u8,
+            addr: DevAddr::NULL,
+        });
+        ModuleRecord::init_at(laid.record, 1, 0x1000, layout, Some(prior));
+        &mut *laid.record
+    };
+    let row = r.entry().row();
+    assert_eq!(
+        (&row.name()[..6], row.boot_path()),
+        (&b"a.dkm\0"[..], 0xabcd)
+    );
+    assert_eq!(
+        (row.state(), row.result()),
+        (dkrt_sdk::STATE_INIT, dkrt_sdk::OK),
+        "the last attempt is over"
+    );
 }

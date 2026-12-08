@@ -16,6 +16,7 @@
 //! last events. A DSP stop is written by `write_hang` (from the heartbeat watch in watch.rs) the same way, then the soft reset. At the next boot either kind is
 //! copied into the settings key `dk/fault` (`store_fault`), which stays until a newer fault replaces it; the ABOUT page reads that key.
 use crate::dlog;
+use crate::module_entries::ModuleEntries;
 use dkrt_sdk::fault::Hang;
 use crate::{platform::st, platform::PLATFORM};
 use dkrt_abi::platform::Platform;
@@ -161,7 +162,6 @@ pub unsafe extern "C" fn dkrt_exc(frame: *const u32, saved: *const u32) -> ! {
     write_volatile(r.add(W_REGS + 15), a7);
     copy_stack(r, a7);
     // the state of the runtime: boot stable, what module code was running, the module that holds the PC
-    let s = st();
     write_volatile(r.add(W_STABLE), crate::boot::info().stable);
     write_volatile(r.add(W_PHASE), u32::from(dlog::current_phase()));
     write_volatile(r.add(W_MODULE), u32::MAX);
@@ -173,15 +173,15 @@ pub unsafe extern "C" fn dkrt_exc(frame: *const u32, saved: *const u32) -> ! {
     }
     let mut m = 0;
     while m < dkrt_abi::REC_CEIL {
-        let md = &s.modules[m];
-        if md.used != 0 && pc >= md.base && pc < md.base.wrapping_add(md.size) {
+        let loaded = ModuleEntries::loaded(m);
+        if let Some(md) = loaded.filter(|md| pc >= md.base && pc < md.base.wrapping_add(md.size)) {
             write_volatile(r.add(W_MODULE), m as u32);
             i = 0;
             while i < 4 {
                 write_volatile(r.add(W_NAME + i), dlog::word_of(md.name.as_ptr(), 4 * i, 32));
                 i += 1;
             }
-            write_short_name(r, m);
+            write_short_name(r, &md.name);
             break;
         }
         m += 1;
@@ -211,9 +211,8 @@ unsafe fn copy_stack(r: *mut u32, a7: u32) {
     }
 }
 
-/// Write the short name of module record `m` (the part of its name after the last `/`, up to 16 bytes, NUL padded) into `W_HNAME`.
-unsafe fn write_short_name(r: *mut u32, m: usize) {
-    let name = &st().modules[m].name;
+/// Write the short name of a module (the part of its name after the last `/`, up to 16 bytes, NUL padded) into `W_HNAME`.
+unsafe fn write_short_name(r: *mut u32, name: &[u8; 32]) {
     let mut start = 0;
     let mut i = 0;
     while i < 32 && name[i] != 0 {
@@ -321,14 +320,15 @@ pub unsafe fn write_hang(h: &Hang) -> ! {
     let r = rec();
     let mut i;
     if h.module < dkrt_abi::REC_CEIL {
-        let md = &st().modules[h.module];
-        write_volatile(r.add(W_MODULE), h.module as u32);
-        i = 0;
-        while i < 4 {
-            write_volatile(r.add(W_NAME + i), dlog::word_of(md.name.as_ptr(), 4 * i, 32));
-            i += 1;
+        if let Some(md) = ModuleEntries::named(h.module) {
+            write_volatile(r.add(W_MODULE), h.module as u32);
+            i = 0;
+            while i < 4 {
+                write_volatile(r.add(W_NAME + i), dlog::word_of(md.name.as_ptr(), 4 * i, 32));
+                i += 1;
+            }
+            write_short_name(r, &md.name);
         }
-        write_short_name(r, h.module);
     }
     write_volatile(r.add(W_HSITE), h.site);
     write_volatile(r.add(W_HID), h.id);

@@ -71,6 +71,7 @@ pub mod logk {
     pub const STATE_CARRIED: u16 = 67;
     pub const HEAP_CHANGED: u16 = 68;
     pub const MODULE_FX_ROWS: u16 = 69;
+    pub const SEL_LONG: u16 = 70;
     pub const MENU_SELECT: u32 = 1;
     pub const MENU_RESTART: u32 = 2;
     pub const MENU_DEBUG: u32 = 3;
@@ -463,10 +464,11 @@ pub mod proto {
     pub const CAP_MODULE_QUERIES: u32 = 1 << 22;
     pub const CAP_POOLS: u32 = 1 << 23;
     pub const CAP_SERVICE_LIST: u32 = 1 << 24;
+    pub const CAP_PAGED_LISTS: u32 = 1 << 25;
     /// The core pools of `[[core_pool]]`, in file order: (`name_hash` of the pool name, `dkheader::limit_kind`, the 4 menu characters padded with spaces, or 4 zero bytes for none).
     pub const CORE_POOLS: [(u32, u8, [u8; 4]); 11] = [
-        (0x5e3126aa, 0, [77, 79, 68, 83]), // core.modules
-        (0x4364e615, 0, [0, 0, 0, 0]), // core.selection
+        (0x5e3126aa, 4, [77, 79, 68, 83]), // core.modules
+        (0x4364e615, 4, [0, 0, 0, 0]), // core.selection
         (0x65bba5e8, 2, [67, 80, 85, 32]), // core.arena
         (0x885a9a2d, 2, [0, 0, 0, 0]), // core.stage
         (0xb6f9ab7c, 2, [68, 83, 80, 32]), // core.dsp_area

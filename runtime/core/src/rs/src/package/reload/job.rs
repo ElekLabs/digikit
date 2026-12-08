@@ -49,11 +49,11 @@ pub trait Ops {
     unsafe fn begin_load(&mut self, k: usize);
     /// `Loader::reload_load` of a reload (into record `rec`), `Loader::live_load` of a load (into a free record at index `k`), and the boot record's account of the result.
     unsafe fn load(&mut self, op: u32, rec: usize, k: usize, path: *const u8) -> i32;
-    /// The end state of an unload: the index is free again (`Loader::retire_index`) and the boot record says UNLOADED (`boot::unloaded`).
+    /// The end state of an unload: the index is free again (`Loader::retire_index`) and the module's record says UNLOADED (the row of the image-less record `Loader::keep_unloaded` keeps).
     unsafe fn unloaded(&mut self, k: usize);
-    /// The end state of a load that failed: the index is free again and its boot record row is as before the load (`boot::restore_live`).
+    /// The end state of a load that failed: the index is free again and its row says why (`boot::account_load`, `RealOps::load`: a failed load that replaced the record of the index keeps one for the row).
     unsafe fn retire(&mut self, k: usize);
-    /// The DSP part of the new file: `None` while it goes on, else its result (the boot record's `results[k]`).
+    /// The DSP part of the new file: `None` while it goes on, else its result (the row of the module's entry).
     unsafe fn dsp_result(&mut self, k: usize) -> Option<i32>;
     /// Give up the DSP part (`Loader::cancel_dsp`): the transfer is taken down as a failed one is, and the module is torn down.
     unsafe fn cancel_dsp(&mut self, rec: usize, code: i32) -> bool;

@@ -115,8 +115,8 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
             );
             assert_eq!(
                 [
-                    st().modules[0].used,
-                    st().modules[1].used,
+                    crate::package::records::module(0).used,
+                    crate::package::records::module(1).used,
                     records::module(PROVIDER_BASE).used
                 ],
                 [1, 1, 1]
@@ -149,8 +149,8 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
             );
             assert_eq!(
                 [
-                    st().modules[0].used,
-                    st().modules[1].used,
+                    crate::package::records::module(0).used,
+                    crate::package::records::module(1).used,
                     records::module(PROVIDER_BASE).used
                 ],
                 [0, 1, 1]
@@ -167,8 +167,8 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
             assert!(!s.retained(user) && !s.retained(user_b) && !s.retained(service));
             assert_eq!(
                 [
-                    st().modules[0].used,
-                    st().modules[1].used,
+                    crate::package::records::module(0).used,
+                    crate::package::records::module(1).used,
                     records::module(PROVIDER_BASE).used
                 ],
                 [0, 0, 0]
@@ -465,22 +465,32 @@ fn the_boot_continues_with_the_rest_when_a_service_does_not_come_up_and_reports_
             file.1[0] ^= 0xff;
             let rec = boot_record(&[LOCAL_PING_USER.leaf, SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let info = crate::boot::info();
             assert_eq!(
-                info.results[0],
+                crate::boot::rows().results[0],
                 dkrt_sdk::E_MISSING,
                 "{}: the consumer of the refused service is refused with the planner's code",
                 dev.name
             );
             assert_eq!(
-                info.results[1],
+                crate::boot::rows().results[1],
                 dkrt_sdk::OK,
                 "{}: the other module loads",
                 dev.name
             );
-            assert_eq!(info.states[0], dkrt_sdk::STATE_REFUSED, "{}", dev.name);
-            assert_eq!(info.states[1], dkrt_sdk::STATE_ACTIVE, "{}", dev.name);
+            assert_eq!(
+                crate::boot::rows().states[0],
+                dkrt_sdk::STATE_REFUSED,
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                crate::boot::rows().states[1],
+                dkrt_sdk::STATE_ACTIVE,
+                "{}",
+                dev.name
+            );
             assert_eq!(info.loaded, 1);
             assert_eq!(
                 [records::module(0).used, records::module(1).used],
@@ -488,7 +498,7 @@ fn the_boot_continues_with_the_rest_when_a_service_does_not_come_up_and_reports_
                 "{}: the record follows the selection index",
                 dev.name
             );
-            let name = core::slice::from_raw_parts(crate::boot::boot_name(1), 17);
+            let name = &crate::boot::boot_name(1)[..17];
             assert_eq!(name, &b"svc-test-user.dkm"[..], "{}", dev.name);
             // the manager holds the survivors and nothing of the refused one
             let m = rt.manager().unwrap();
@@ -516,12 +526,12 @@ fn a_failed_dsp_part_takes_down_the_closure_of_its_package_and_marks_the_modules
             );
             let rec = boot_record(&[LOCAL_PING_USER.leaf, LOCAL_PING_USER_B.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let service = id(REC_CEIL);
             assert_eq!(crate::boot::info().loaded, 2, "{}", dev.name);
             // the DSP part of the service waits in the DSP loader's queue and is given up (the path of a failed transfer, which takes the same closure down)
             crate::package::dsp::ds().nwait = 1;
-            crate::package::dsp::ds().waiting[0].rec = service.0 as u32;
+            crate::package::dsp::col().waiting[0].rec = service.0 as u32;
             assert!(
                 rt.cancel_dsp(service.0 as usize, dkrt_sdk::E_DSP_XFER),
                 "{}",
@@ -545,20 +555,27 @@ fn a_failed_dsp_part_takes_down_the_closure_of_its_package_and_marks_the_modules
             );
             let info = crate::boot::info();
             assert_eq!(
-                [info.states[0], info.states[1]],
+                [crate::boot::rows().states[0], crate::boot::rows().states[1]],
                 [dkrt_sdk::STATE_FAILED; 2],
                 "{}: both modules are FAILED",
                 dev.name
             );
             assert_eq!(
-                [info.results[0], info.results[1]],
+                [
+                    crate::boot::rows().results[0],
+                    crate::boot::rows().results[1]
+                ],
                 [dkrt_sdk::E_MISSING; 2],
                 "{}: with the code of a service that failed",
                 dev.name
             );
             assert_eq!(info.loaded, 0);
             assert!(!crate::package::dsp::retained(), "{}", dev.name);
-            assert!(l.m.live.is_empty(), "{}: every block is back", dev.name);
+            assert!(
+                holds_only_rows(&l.m.live),
+                "{}: every block is back but the records that keep the rows",
+                dev.name
+            );
             assert!(!rt.session().retained(id(0)) && !rt.session().retained(service));
         }
         clean_state();
@@ -579,7 +596,7 @@ fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_l
             let (mut l, _plan) = planned(dev, &image, &[&SVC_USER], &[SVC_TEST]);
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             assert!(
                 rt.manager().unwrap().live().contains(service),
@@ -629,7 +646,7 @@ fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_l
             );
             assert_eq!(l.installer.count(), 0, "{}: the hooks are out", dev.name);
             assert_eq!(
-                crate::boot::info().results[0],
+                crate::boot::rows().results[0],
                 dkrt_sdk::E_MISSING,
                 "{}",
                 dev.name
@@ -651,7 +668,7 @@ fn a_take_down_that_completes_after_the_guard_still_marks_the_modules_that_went_
             let (mut l, _plan) = planned(dev, &image, &[&SVC_USER], &[SVC_TEST]);
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             dsp::ds().phase = dsp::PH_ROWS;
             dsp::ds().pending.rec = service.0 as u32;
@@ -671,7 +688,7 @@ fn a_take_down_that_completes_after_the_guard_still_marks_the_modules_that_went_
                 dev.name
             );
             assert_ne!(
-                crate::boot::info().results[0],
+                crate::boot::rows().results[0],
                 dkrt_sdk::E_MISSING,
                 "{}",
                 dev.name
@@ -686,7 +703,7 @@ fn a_take_down_that_completes_after_the_guard_still_marks_the_modules_that_went_
             );
             assert!(!rt.manager().unwrap().live().contains(user), "{}", dev.name);
             assert_eq!(
-                crate::boot::info().results[0],
+                crate::boot::rows().results[0],
                 dkrt_sdk::E_MISSING,
                 "{}: the module that went with the service is marked",
                 dev.name
@@ -709,11 +726,11 @@ fn a_dsp_part_that_fails_while_a_queued_take_down_is_pending_waits_and_does_not_
             let (mut l, _plan) = planned(dev, &image, &[&SVC_USER], &[SVC_TEST]);
             let rec = boot_record(&[SVC_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             // the queued DSP load of the service is given up while a restore is busy: nothing is in flight, the take-down stays pending
             dsp::ds().nwait = 1;
-            dsp::ds().waiting[0].rec = service.0 as u32;
+            crate::package::dsp::col().waiting[0].rec = service.0 as u32;
             l.busy_restores = 1;
             assert!(
                 rt.cancel_dsp(service.0 as usize, dkrt_sdk::E_DSP_XFER),
@@ -776,7 +793,7 @@ fn the_live_jobs_steps_unload_a_module_and_load_it_again_and_another_with_the_se
             rec.count = 1;
             crate::boot::info().count = 1;
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let service = id(REC_CEIL);
             assert!(
                 rt.manager().unwrap().live().contains(service)
@@ -893,7 +910,7 @@ fn a_service_reload_runs_the_new_file_and_the_consumer_binds_to_its_export() {
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             let hash = dkheader::name_hash("local_ping_value");
             assert!(
@@ -1021,7 +1038,7 @@ fn a_service_reload_that_is_refused_before_the_take_down_leaves_both_up_and_a_me
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             let table = l.found.table(0).to_vec();
             // the new file is not on the card: refused with nothing changed
@@ -1046,10 +1063,10 @@ fn a_service_reload_that_is_refused_before_the_take_down_leaves_both_up_and_a_me
             assert!(!rt.reload_torn(), "{}", dev.name);
             assert_eq!(l.found.table(0), &table[..], "{}", dev.name);
             // a member with a DSP part: the job refuses the closure (the DSP area range of the record is set)
-            let area = crate::package::dsp::ds().mod_len[0];
-            crate::package::dsp::ds().mod_len[0] = 64;
+            let area = crate::package::dsp::col().mod_len[0];
+            crate::package::dsp::col().mod_len[0] = 64;
             assert!(rt.closure_has_dsp(PROVIDER_BASE), "{}", dev.name);
-            crate::package::dsp::ds().mod_len[0] = area;
+            crate::package::dsp::col().mod_len[0] = area;
             assert!(!rt.closure_has_dsp(PROVIDER_BASE), "{}", dev.name);
         }
         clean_state();
@@ -1066,7 +1083,7 @@ fn a_service_reload_is_refused_while_a_member_of_the_closure_holds_a_processor()
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(rt.closure_refusal(PROVIDER_BASE), None, "{}", dev.name);
             l.hold_processor_for_test(0);
             assert_eq!(
@@ -1098,10 +1115,10 @@ fn a_consumer_taken_down_with_its_service_keeps_its_processor_job_until_acknowle
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             l.hold_processor_for_test(0);
             crate::package::dsp::ds().nwait = 1;
-            crate::package::dsp::ds().waiting[0].rec = PROVIDER_BASE as u32;
+            crate::package::dsp::col().waiting[0].rec = PROVIDER_BASE as u32;
             assert!(
                 rt.cancel_dsp(PROVIDER_BASE, dkrt_sdk::E_DSP_XFER),
                 "{}",
@@ -1128,9 +1145,9 @@ fn a_service_reload_that_leaves_the_consumer_down_says_so_in_the_boot_record() {
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(
-                crate::boot::info().states[0],
+                crate::boot::rows().states[0],
                 dkrt_sdk::STATE_ACTIVE,
                 "{}",
                 dev.name
@@ -1163,13 +1180,14 @@ fn a_service_reload_that_leaves_the_consumer_down_says_so_in_the_boot_record() {
             );
             let info = crate::boot::info();
             assert_eq!(
-                info.states[0],
+                crate::boot::rows().states[0],
                 dkrt_sdk::STATE_FAILED,
                 "{}: the consumer is not ACTIVE any more",
                 dev.name
             );
             assert_eq!(
-                info.results[0], r,
+                crate::boot::rows().results[0],
+                r,
                 "{}: with the code of the reload",
                 dev.name
             );
@@ -1188,7 +1206,7 @@ fn a_service_reload_waits_while_a_member_is_not_ready_to_retire_and_changes_noth
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let hash = dkheader::name_hash("local_ping_value");
             let v1 = l.exports.owned(hash).unwrap().0;
             let path = std::format!("services/{}.dks\0", LOCAL_PING.leaf).into_bytes();
@@ -1269,7 +1287,7 @@ fn the_live_job_reloads_a_service_file_with_its_consumer_and_refuses_a_closure_w
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let hash = dkheader::name_hash("local_ping_value");
             let path = std::format!("services/{}.dks\0", LOCAL_PING.leaf).into_bytes();
             l.m.files
@@ -1278,8 +1296,8 @@ fn the_live_job_reloads_a_service_file_with_its_consumer_and_refuses_a_closure_w
                 .unwrap()
                 .1 = local_ping_v2(dev);
             // a DSP part in the closure: refused at the checks, nothing changed
-            let area = crate::package::dsp::ds().mod_len[0];
-            crate::package::dsp::ds().mod_len[0] = 64;
+            let area = crate::package::dsp::col().mod_len[0];
+            crate::package::dsp::col().mod_len[0] = 64;
             let v1 = l.exports.owned(hash).unwrap().0;
             let (job, result) = reload_job(&mut l, &mut rt, &path);
             assert_eq!(
@@ -1294,7 +1312,7 @@ fn the_live_job_reloads_a_service_file_with_its_consumer_and_refuses_a_closure_w
                 "{}: nothing was reloaded",
                 dev.name
             );
-            crate::package::dsp::ds().mod_len[0] = area;
+            crate::package::dsp::col().mod_len[0] = area;
             // without it the job reloads the closure: the consumer reads the second version's export
             let (job, result) = reload_job(&mut l, &mut rt, &path);
             assert_eq!(
@@ -1337,7 +1355,7 @@ fn a_busy_module_keeps_its_tick_and_stays_loaded_when_the_live_job_asks_the_mana
             let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let (user, service) = (id(0), id(PROVIDER_BASE));
             let tick = crate::package::entry::tick_of(0);
             // (a fixture without a tick still shows the record and the manager checks below)
@@ -1398,9 +1416,9 @@ fn the_live_plan_counts_a_service_the_boot_took_down_when_its_consumer_was_refus
             rec.count = 1;
             crate::boot::info().count = 1;
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_ne!(
-                crate::boot::info().results[0],
+                crate::boot::rows().results[0],
                 dkrt_sdk::OK,
                 "{}: the module is refused",
                 dev.name
@@ -1434,7 +1452,7 @@ fn a_refused_live_load_leaves_no_module_in_the_live_plan_and_frees_its_index() {
             rec.count = 1;
             crate::boot::info().count = 1;
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             // the second module's file is damaged after the plan: its load is refused, as the old live load refused it, and index 1 is free again
             let path_b = std::format!("modules/{}.dkm\0", LOCAL_PING_USER_B.leaf).into_bytes();
             let file =
@@ -1477,9 +1495,9 @@ fn a_module_the_boot_refused_for_a_missing_service_loads_live_once_the_service_i
             file.1[0] ^= 0xff;
             let rec = boot_record(&[LOCAL_PING_USER.leaf]);
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(
-                crate::boot::info().results[0],
+                crate::boot::rows().results[0],
                 dkrt_sdk::E_MISSING,
                 "{}",
                 dev.name
@@ -1517,7 +1535,7 @@ fn a_live_load_refused_before_anything_is_placed_logs_its_own_detail_and_not_tha
             rec.count = 1;
             crate::boot::info().count = 1;
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             // what an earlier refusal of another package left in the loader
             l.missing = [7; dkrt_sdk::NEEDS_LEN];
             l.decl_diff = (1, 2);
@@ -1561,7 +1579,7 @@ fn a_live_load_finds_a_packed_service_on_the_card_that_the_boot_selection_did_no
             rec.count = 1;
             crate::boot::info().count = 1;
             let mut rt = Rt::new(&mut l as *mut _);
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let path = std::format!("modules/{}.dkm\0", LOCAL_PING_USER.leaf).into_bytes();
             assert_eq!(
                 l.live_check_load(1, path.as_ptr()),
@@ -1608,17 +1626,22 @@ fn a_selected_file_that_is_not_on_the_card_is_reported_and_the_rest_of_the_selec
                 }
                 let rec = boot_record(&leaves);
                 let mut rt = Box::new(Rt::new(&mut l as *mut _));
-                rt.boot(&rec);
+                rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
                 let b = crate::boot::info();
                 assert_eq!(
-                    b.results[gone_k],
+                    crate::boot::rows().results[gone_k],
                     dkrt_sdk::E_NOT_FOUND,
                     "{} gone_first={gone_first}: the missing file is reported",
                     dev.name
                 );
-                assert_eq!(b.states[gone_k], 6u8, "{}: and has a state", dev.name);
                 assert_eq!(
-                    b.results[live_k],
+                    crate::boot::rows().states[gone_k],
+                    6u8,
+                    "{}: and has a state",
+                    dev.name
+                );
+                assert_eq!(
+                    crate::boot::rows().results[live_k],
                     dkrt_sdk::OK,
                     "{} gone_first={gone_first}: the other module loads",
                     dev.name
@@ -1647,13 +1670,13 @@ fn the_debug_module_loads_from_a_card_with_no_service_and_no_port_file() {
             l.find_providers(1);
             let rec = boot_record(&[DEBUG.leaf]);
             let mut rt = Box::new(Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             assert_eq!(
-                crate::boot::info().results[0],
+                crate::boot::rows().results[0],
                 dkrt_sdk::OK,
                 "{}: {:x?}",
                 dev.name,
-                crate::boot::info().detail[0]
+                crate::boot::rows().detail[0]
             );
         }
         clean_state();
@@ -1671,17 +1694,23 @@ fn of_two_lfo_shapes_with_one_key_the_first_loads_and_the_second_is_refused_by_t
             let (mut l, _plan) = planned(dev, &image, &[&LFO_SHAPE, &LFO_SHAPE], &SERVICES);
             let rec = boot_record(&[LFO_SHAPE.leaf, LFO_SHAPE.leaf]);
             let mut rt = Box::new(Rt::new(&mut l as *mut _));
-            rt.boot(&rec);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
             let b = crate::boot::info();
             assert_eq!(
-                [b.results[0], b.results[1]],
+                [
+                    crate::boot::rows().results[0],
+                    crate::boot::rows().results[1]
+                ],
                 [dkrt_sdk::OK, dkrt_sdk::E_PLAN_KEY],
                 "{}: detail {:x?}",
                 dev.name,
-                [b.detail[0], b.detail[1]]
+                [crate::boot::rows().detail[0], crate::boot::rows().detail[1]]
             );
             assert_eq!(
-                ([b.states[0], b.states[1]], b.loaded),
+                (
+                    [crate::boot::rows().states[0], crate::boot::rows().states[1]],
+                    b.loaded
+                ),
                 ([dkrt_sdk::STATE_ACTIVE, dkrt_sdk::STATE_REFUSED], 1),
                 "{}",
                 dev.name
@@ -1694,7 +1723,7 @@ fn of_two_lfo_shapes_with_one_key_the_first_loads_and_the_second_is_refused_by_t
                     .next()
                     .expect("the fixture has a shape key");
             assert_eq!(
-                b.detail[1],
+                crate::boot::rows().detail[1],
                 [dkheader::SERVICE_LFO_SHAPE, key],
                 "{}",
                 dev.name

@@ -74,7 +74,6 @@ uint32_t DK_POLLS;
 
 static DkrtScan g_ent[MAX_ENT];
 static DkrtFitOut g_fit;
-static DkrtSelection g_sel;
 static DkrtBootInfo g_boot;
 static uint8_t g_saved[MAX_ENT];
 static int8_t g_sel_of
@@ -510,7 +509,9 @@ static int same_text(const uint8_t *a, const uint8_t *b, int max);
 /* The saved selection, matched against the rows: a checked row for each path the store still has. */
 static void load_selection(void)
 {
-    g_selection_error = dkrt_selection_get(&g_sel);
+    int32_t count =
+        dkrt_selection_count(); /* every path of the saved selection, past the head record's eight too */
+    g_selection_error = count < 0 ? count : DKRT_OK;
     if (g_selection_error != DKRT_OK) {
         STORE = 3;
         return;
@@ -518,9 +519,10 @@ static void load_selection(void)
     for (uint32_t i = 0; i < MAX_ENT; i++)
         TICK[i] = 0;
     g_saved_extra = 0;
-    uint32_t n = g_sel.count > DKRT_SEL_V1_PATHS ? DKRT_SEL_V1_PATHS : g_sel.count;
-    for (uint32_t k = 0; k < n; k++) {
-        const uint8_t *p = g_sel.paths[k];
+    for (uint32_t k = 0; k < (uint32_t)count; k++) {
+        uint8_t p[DKRT_SEL_PATH];
+        if (dkrt_selection_path(k, p) != DKRT_OK)
+            continue;
         int l = path_len(p, DKRT_SEL_PATH - 1);
         int found = 0;
         for (uint32_t i = 0; i < NENT; i++) {
@@ -779,7 +781,7 @@ static void fill_about(dk_ui_menu *m, void *ctx)
     arow(m, t.b);
     /* each boot index with the name the runtime holds it under (dkrt_boot_name) and its result: a live load keeps the index of its file or takes a free
        one, so a module loaded since the boot is listed and a name never meets another module's state */
-    if (dkrt_selection_get(&g_sel) != DKRT_OK)
+    if (dkrt_selection_count() < 0)
         arow(m, "SELECTION READ ERROR");
     uint32_t n = g_boot.count > DKRT_BOOT_ROWS ? DKRT_BOOT_ROWS : g_boot.count;
     for (uint32_t k = 0; k < n; k++) {
@@ -815,8 +817,46 @@ static int pool_is(const DkrtPool *e, uint32_t name)
     return e->owner == DKRT_OWNER_CORE && e->name == name;
 }
 
-static void mem_row(dk_ui_menu *m, const DkrtPool *e)
+/* One text row of the page, kept in DK_MEM for the tests. */
+static void mem_add(dk_ui_menu *m, const txt *t)
 {
+    if (DK_MEM_N < MEM_ROWS)
+        keep(DK_MEM[DK_MEM_N++], t->b);
+    dk_ui_menu_add_text(m, t->b);
+}
+
+/* A row in the page's own style with no bar: the label (4 characters), eight dots where the bar would be, and the figure. */
+static void mem_plain(txt *t, const char *label)
+{
+    t_init(t);
+    t_s(t, label);
+    t_c(t, ' ');
+    t_s(t, "........ ");
+}
+
+/* A pool whose limit is a table of the runtime itself (limit kind INTERNAL: the module records) has no bar and no limit on the page: memory bounds it, not the table. It has
+   two rows, `MODS ........ 12` (the count) and `FREE ........ 412 K` (what is left of the arena; the CPU row has the arena's own bar). */
+static void mem_internal(dk_ui_menu *m, const DkrtPool *e, uint32_t arena_free)
+{
+    txt t;
+    char label[5] = {0};
+    for (uint32_t k = 0; k < 4; k++)
+        label[k] = e->label[k] ? (char)e->label[k] : ' ';
+    mem_plain(&t, label);
+    t_num(&t, e->used);
+    mem_add(m, &t);
+    mem_plain(&t, "FREE");
+    t_num(&t, arena_free / 1024);
+    t_s(&t, " K");
+    mem_add(m, &t);
+}
+
+static void mem_row(dk_ui_menu *m, const DkrtPool *e, uint32_t arena_free)
+{
+    if (e->limit_kind == DKRT_LIMIT_INTERNAL) {
+        mem_internal(m, e, arena_free);
+        return;
+    }
     uint32_t used = e->used > e->limit ? e->limit : e->used;
     uint32_t full = used * 8 / e->limit;
     int pct = pool_is(e, DKRT_POOL_ARENA) || pool_is(e, DKRT_POOL_DSP_AREA) ||
@@ -837,9 +877,7 @@ static void mem_row(dk_ui_menu *m, const DkrtPool *e)
         t_c(&t, '/');
         t_num(&t, e->limit);
     }
-    if (DK_MEM_N < MEM_ROWS)
-        keep(DK_MEM[DK_MEM_N++], t.b);
-    dk_ui_menu_add_text(m, t.b);
+    mem_add(m, &t);
 }
 
 static void fill_mem(dk_ui_menu *m, void *ctx)
@@ -847,6 +885,8 @@ static void fill_mem(dk_ui_menu *m, void *ctx)
     (void)ctx;
     DK_MEM_N = 0;
     DkrtPool pools[POOL_PAGE];
+    DkrtStatus st;
+    dkrt_status(&st);
     dkrt_heap_refresh(); /* a current heap sample for the RAM row (at most twice a second) */
     uint32_t at = 0;
     for (;;) {
@@ -855,7 +895,7 @@ static void fill_mem(dk_ui_menu *m, void *ctx)
             break;
         for (uint32_t k = 0; k < n; k++)
             if (pools[k].label[0] != 0 && pools[k].limit != 0)
-                mem_row(m, &pools[k]);
+                mem_row(m, &pools[k], st.arena_free);
         at += n;
     }
 }
@@ -1699,25 +1739,17 @@ static void apply(void)
         return;
     }
     DK_APPLIES++;
-    static DkrtSelection sel;
-    uint32_t n = 0;
-    sel.flags = 0;
-    for (uint32_t i = 0; i < DKRT_BOOT_ROWS; i++)
-        for (uint32_t c = 0; c < DKRT_SEL_PATH; c++)
-            sel.paths[i][c] = 0;
-    for (uint32_t i = 0; i < NENT; i++) {
-        if (TICK[i] && n < DKRT_BOOT_ROWS) {
+    /* the paged API: the draft holds every ticked row, however many (the runtime's memory bounds it, not the head record's eight paths) */
+    int32_t r = dkrt_selection_begin(0);
+    for (uint32_t i = 0; r == DKRT_OK && i < NENT; i++) {
+        if (TICK[i]) {
             const uint8_t *p = g_ent[i].path;
-            int l = path_len(p, 63);
-            if (l < DKRT_SEL_PATH) {
-                for (int c = 0; c < l; c++)
-                    sel.paths[n][c] = p[c];
-                n++;
-            }
+            if (path_len(p, 63) < DKRT_SEL_PATH)
+                r = dkrt_selection_add(p);
         }
     }
-    sel.count = n;
-    int32_t r = dkrt_selection_set(&sel);
+    if (r == DKRT_OK)
+        r = dkrt_selection_commit();
     DK_APPLY_SET = r;
     if (r != DKRT_OK) {
         fail_text("NOT SAVED", r);

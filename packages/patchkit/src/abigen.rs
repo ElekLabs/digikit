@@ -222,21 +222,23 @@ fn layouts(abi: &Abi, sizes: &BTreeMap<String, usize>) -> Result<Vec<Layout>> {
     Ok(out)
 }
 
-/// The limit names `[limits.max] modules` gives the ABI, one per meaning: the saved selection's v1 path count, the rows of the boot info, the module
-/// record index ceiling.
+/// The limit names the ABI takes from `sdk/sdk.toml`: the saved selection's v1 path count (`[limits.format] sel_v1_paths`), the rows of the boot info and
+/// the module record index ceiling (`[limits.max] modules`, one value), the saved selection's total (`[limits.max] selection_paths`).
 const LIMIT_NAMES: &[&str] = &["SEL_V1_PATHS", "BOOT_ROWS", "REC_CEIL"];
 
 /// The array lengths a field can name: the `usize` consts of the file, `SEL_V1_PATHS`, `BOOT_ROWS` and `REC_CEIL`.
 fn size_names(abi: &Abi, inputs: &AbiInputs) -> Result<BTreeMap<String, usize>> {
     let mut sizes = BTreeMap::new();
-    for name in LIMIT_NAMES {
-        sizes.insert((*name).to_string(), inputs.modules as usize);
-    }
+    sizes.insert("SEL_V1_PATHS".to_string(), inputs.sel_v1_paths as usize);
+    sizes.insert("BOOT_ROWS".to_string(), inputs.modules as usize);
+    sizes.insert("REC_CEIL".to_string(), inputs.modules as usize);
+    sizes.insert("SEL_CEIL".to_string(), inputs.selection_paths as usize);
     let mut seen: Vec<&str> = Vec::new();
     for c in &abi.r#const {
         let what = format!("[[const]] {}", c.name);
         if !is_ident(&c.name)
             || LIMIT_NAMES.contains(&c.name.as_str())
+            || c.name == "SEL_CEIL"
             || seen.contains(&c.name.as_str())
         {
             return Err(err!("{SOURCE}: {what}: bad name or name twice"));
@@ -427,12 +429,11 @@ fn rust(abi: &Abi, lays: &[Layout], fns: &[(&FnToml, Sig)], inputs: &AbiInputs) 
     }
     let _ = writeln!(
         s,
-        "/// Paths of the saved selection in the v1 card format (`[limits.max] modules` of sdk/sdk.toml).\npub const SEL_V1_PATHS: usize = {};\n\
+        "/// Paths of the saved selection in the v1 card format (`[limits.format] sel_v1_paths` of sdk/sdk.toml).\npub const SEL_V1_PATHS: usize = {};\n\
+         /// Paths a saved selection holds in all (`[limits.max] selection_paths` of sdk/sdk.toml): the first `SEL_V1_PATHS` in the head record, the rest in a tail file.\npub const SEL_CEIL: usize = {};\n\
          /// Rows of the boot info: one per selected module, by selection index.\npub const BOOT_ROWS: usize = {};\n\
-         /// The module record index ceiling: records below it are modules, the provider records follow.\npub const REC_CEIL: usize = {};\n\
-         /// The retired name of `BOOT_ROWS`. Only `service.rs` of this crate, a service ABI file that is hashed byte for byte, still names it: the change that\n\
-         /// bumps the service ABI renames that use and deletes this.\npub const SEL_MAX: usize = {};",
-        inputs.modules, inputs.modules, inputs.modules, inputs.modules
+         /// The module record index ceiling: records below it are modules, the provider records follow.\npub const REC_CEIL: usize = {};",
+        inputs.sel_v1_paths, inputs.selection_paths, inputs.modules, inputs.modules
     );
     for (i, h) in abi
         .host_dir
@@ -540,9 +541,10 @@ fn c_header(abi: &Abi, lays: &[Layout], fns: &[(&FnToml, Sig)], inputs: &AbiInpu
     }
     let _ = writeln!(
         s,
-        "/* Paths of the saved selection in the v1 card format ([limits.max] modules of sdk/sdk.toml). */\n#define DKRT_SEL_V1_PATHS {}\n\
+        "/* Paths of the saved selection in the v1 card format ([limits.format] sel_v1_paths of sdk/sdk.toml). */\n#define DKRT_SEL_V1_PATHS {}\n\
+         /* Paths a saved selection holds in all: the first DKRT_SEL_V1_PATHS in the head record, the rest in a tail file ([limits.max] selection_paths of sdk/sdk.toml). */\n#define DKRT_SEL_CEIL {}\n\
          /* Rows of the boot info: one per selected module, by selection index. */\n#define DKRT_BOOT_ROWS {}",
-        inputs.modules, inputs.modules
+        inputs.sel_v1_paths, inputs.selection_paths, inputs.modules
     );
     s.push_str("\n/* Ids of the host directory (`DKRT_HOST_DIR`): the package statics that host tools read, by id. */\n");
     for (i, h) in abi
@@ -570,7 +572,13 @@ fn c_header(abi: &Abi, lays: &[Layout], fns: &[(&FnToml, Sig)], inputs: &AbiInpu
         let _ = writeln!(s, "{d:<40} /* {} */", c_text(text));
     }
     s.push_str("\n/* Limit kinds (DkrtPool.limit_kind): why a pool's limit is what it is. */\n");
-    for (n, k) in [("FORMAT", 0), ("PHYSICAL", 1), ("BUDGET", 2), ("SLOTS", 3)] {
+    for (n, k) in [
+        ("FORMAT", 0),
+        ("PHYSICAL", 1),
+        ("BUDGET", 2),
+        ("SLOTS", 3),
+        ("INTERNAL", 4),
+    ] {
         let _ = writeln!(s, "#define DKRT_LIMIT_{n} {k}");
     }
     let _ = writeln!(

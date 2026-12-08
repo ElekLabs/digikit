@@ -76,12 +76,12 @@ export default function ProjectRaw(props: { client: ModuleClient; slot: number }
     <div class="pm-raw">
       <Switch>
         <Match when={read() === undefined}>
-          <p class="empty" role="status">
+          <p class="pm-empty" role="status">
             Loading…
           </p>
         </Match>
         <Match when={read()?.state === 'missing'}>
-          <p class="empty">The device has no file for this project.</p>
+          <p class="pm-empty">The device has no file for this project.</p>
         </Match>
         <Match when={failure()}>
           {(text) => (

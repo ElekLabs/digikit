@@ -48,7 +48,7 @@ fn hex_u32(s: &str) -> Result<u32, String> {
 
 fn split_hex(s: &str, chunk: usize) -> Result<Vec<u16>, String> {
     let s = s.strip_prefix("0x").unwrap_or(s);
-    if s.is_empty() || s.len() % chunk != 0 || !s.is_ascii() {
+    if s.is_empty() || !s.len().is_multiple_of(chunk) || !s.is_ascii() {
         return Err(format!("bad word list {s:?}"));
     }
     (0..s.len())
@@ -59,7 +59,7 @@ fn split_hex(s: &str, chunk: usize) -> Result<Vec<u16>, String> {
 
 fn hex_bytes(s: &str) -> Result<Vec<u8>, String> {
     let s = s.strip_prefix("0x").unwrap_or(s);
-    if s.is_empty() || s.len() % 2 != 0 || !s.is_ascii() {
+    if s.is_empty() || !s.len().is_multiple_of(2) || !s.is_ascii() {
         return Err(format!("bad byte string {s:?}"));
     }
     (0..s.len())

@@ -49,7 +49,7 @@ const INFERRED_NEEDS_MODULES = [
   'test/dyn-fx-gain',
   'test/sine',
 ];
-cardRigs('inferred needs', { dsp: 'sharc', roots: COUPLED_ROOTS, hold: true, full: true, symbols: SYMBOLS }, (rig) => {
+cardRigs('inferred needs', { dsp: 'link', roots: COUPLED_ROOTS, hold: true, full: true, symbols: SYMBOLS }, (rig) => {
   for (const id of INFERRED_NEEDS_MODULES)
     test(
       `${id}: the resources taken are the needs inferred from its contents`,

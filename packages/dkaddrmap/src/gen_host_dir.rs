@@ -5,8 +5,8 @@ pub const HOST_DIR_MAGIC: u32 = 0x44484b44;
 /// `HostDir.ready` once the package has attached (`HOST_DIR_READY_MAGIC` of abi.toml).
 pub const HOST_DIR_READY: u32 = 0x52454459;
 /// The ids this build knows (`[[host_dir]]` of abi.toml).
-pub const HOST_COUNT: usize = 30;
-/// DKRT_DSP: the DSP loader's placement table (module ranges in the DSP area).
+pub const HOST_COUNT: usize = 31;
+/// DKRT_DSP: the DSP loader's state (`DspState`); the module ranges in the DSP area are DSP_RANGES.
 pub const HOST_DSP: u32 = 0;
 /// DKRT_PROVIDERS: the records of the loaded service files (the layout of the module records of DKRT_STATE, without its header).
 pub const HOST_PROVIDERS: u32 = 1;
@@ -56,6 +56,8 @@ pub const HOST_MENU_POLLS: u32 = 27;
 pub const HOST_MENU_HEALTH: u32 = 28;
 /// DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4).
 pub const HOST_MENU_HEALTH_MENU: u32 = 29;
+/// DKRT_DSP_RANGES: the DSP loader's ranges per record of the loader: `mod_off[REC_MAX]` then `mod_len[REC_MAX]`, words (the loads that wait follow; no tool reads them).
+pub const HOST_DSP_RANGES: u32 = 30;
 /// Every id with the name of the static it stands for, in id order; a removed id (tombstone) has "", it resolves to nothing.
 #[rustfmt::skip]
 pub const HOST_NAMES: [&str; HOST_COUNT] = [
@@ -89,4 +91,5 @@ pub const HOST_NAMES: [&str; HOST_COUNT] = [
     "DKRT_MENU_POLLS",
     "DKRT_MENU_HEALTH",
     "DKRT_MENU_HEALTH_MENU",
+    "DKRT_DSP_RANGES",
 ];

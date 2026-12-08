@@ -55,10 +55,14 @@ OK, E_NOT_FOUND, E_BAD_STORE, E_READ, E_SHA, E_FORMAT, E_RUNTIME, E_IMPORT = (
 E_NOMEM, E_INIT, E_LOADED = -8, -9, -10
 E_FORMAT_CMD, E_BOOT_ONLY, E_CONTRACT = -5, -45, -48
 SEL_MAGIC, SEL_VERSION, SEL_PATH = 0x444B534C, 1, 56
-# the card selection record's v1 paths and the rows of the boot info: both `modules` of sdk/sdk.toml [limits.max]
-SEL_V1_PATHS = pk_device.contract_max()["modules"]
-BOOT_ROWS = pk_device.contract_max()["modules"]
-BOOT_FIELDS = 10  # DkrtBootInfo words before `results`
+# the card selection record's v1 paths (`[limits.format] sel_v1_paths`) and the rows of the boot info (`[limits.max] modules` of sdk/sdk.toml)
+SEL_V1_PATHS = pk_device.format_limits()["sel_v1_paths"]  # [limits.format]
+BOOT_ROWS = pk_device.contract_max()["modules"]  # [limits.max]
+BOOT_FIELDS = 10  # BootSummary words before `core_cause`
+BOOT_SUMMARY_WORDS = (
+    21  # BootSummary, version 2 (runtime/core/abi/src/resident/boot_summary.rs)
+)
+BS_COUNT, BS_LOADED, BS_SAFE, BS_SETTLED = 7, 8, 2, 20  # in words
 ARENA_BYTES = pk_device.shared_limits().arena_bytes  # devices/*.toml [limits]
 
 
@@ -88,11 +92,58 @@ LOG_ENTRIES = 16
 # offsets in State (repr(C); sizes in the comments of state.rs)
 ST_TICKS, ST_LAST, ST_LOADS, ST_TICK_CALLS, ST_FREE = 8, 12, 16, 20, 24
 ST_LOG_NEXT = 36  # (28 and 32: the arena's reserved words)
-ST_MODULES, ST_LOG = 40, 456
-MODULE_SIZE = 52
-STATE_BYTES = 904
+ST_LOG = 40  # the module records are not in State: each module's ModuleEntry is in its arena block, found through DKRT_INDEX
+STATE_BYTES = 492  # 40 + 16 log entries of 28 bytes + package_bytes
+# a module's ModuleEntry (runtime/core/abi/src/module/entry.rs): the magic "MREC", the module (used, name[32], version, base, size, fini), the store path, the boot row
+ENTRY_BYTES = 192
+ENTRY_MAGIC = 0x4D524543
+ENT_USED, ENT_NAME, ENT_VERSION, ENT_BASE, ENT_SIZE, ENT_FINI = 4, 8, 40, 44, 48, 52
+ENT_PATH, ENT_RESULT, ENT_STATE = 56, 120, 176
 MB_CMD, MB_SEQ, MB_RESULT, MB_ARG = 0, 4, 8, 12
 DEVICE_SYX = config.DEVICE_SYX  # re-exported for pk_dkrt_boot, pk_cdemo and the tests
+
+
+def entry_peeks(index: int, tag: str) -> list[dict]:
+    """Script ops that peek the entry of each module record through `DKRT_INDEX` (a null slot reads the bytes at address 0, which hold no magic)."""
+    return [
+        {
+            "op": "peek",
+            "addr": hex(index + 4 * k),
+            "len": ENTRY_BYTES,
+            "tag": f"{tag}{k}",
+            "ptr": True,
+        }
+        for k in range(REC_CEIL)
+    ]
+
+
+def entry_rows(
+    by: dict[str, dict], tag: str, count: int, safe: bool, settled: bool
+) -> list[dict]:
+    """The rows of `LoadsView` (runtime/core/abi/src/state/loads.rs) from the entries `entry_peeks` read: an entry's row; no entry in a safe boot is SKIPPED, once the boot loop is over
+    FAILED with E_NOMEM, else SELECTED. Each row is {result, state, used}."""
+    rows = []
+    for k in range(REC_CEIL):
+        raw = bytes.fromhex(by[f"{tag}{k}"]["hex"])
+        if k >= count:
+            rows.append({"result": 0, "state": 0, "used": 0})
+        elif be32(raw, 0) == ENTRY_MAGIC:
+            rows.append(
+                {
+                    "result": sbe32(raw, ENT_RESULT),
+                    "state": raw[ENT_STATE],
+                    "used": be32(raw, ENT_USED),
+                }
+            )
+        elif safe:
+            rows.append({"result": -44, "state": 7, "used": 0})  # E_SAFE_MODE, SKIPPED
+        elif settled:
+            rows.append({"result": -8, "state": 6, "used": 0})  # E_NOMEM, FAILED
+        else:
+            rows.append({"result": 0, "state": 0, "used": 0})
+    return rows
+
+
 RUN = 25_000_000  # instructions between samples: the UI task's event loop passes about every 4 million
 
 
@@ -434,7 +485,8 @@ def proof(
     run = lambda n, tag: {"op": "run", "insns": n, "tag": tag}  # noqa: E731
     script: list[dict] = [
         run(30_000_000, "settle"),
-        peek("boot", boot, 4 * (BOOT_FIELDS + BOOT_ROWS)),
+        peek("boot", boot, 4 * BOOT_SUMMARY_WORDS),
+        *entry_peeks(sym["DKRT_INDEX"], "entry0_"),
         peek("state0", st, STATE_BYTES),
         peek("memory", sym["DKRT_MEM"], MEM_CELL_BYTES),
         peek("host_dir", sym["DKRT_HOST_DIR"], pk_hostdir.directory_bytes()),
@@ -466,6 +518,7 @@ def proof(
             "tag": "late_direct",
         },
         peek("state1", st, STATE_BYTES),
+        *entry_peeks(sym["DKRT_INDEX"], "entry1_"),
         peek(
             "table_bad",
             pk_hostdir.entry_address("TABLE_BAD", sym["DKRT_HOST_DIR"]),
@@ -507,7 +560,21 @@ def proof(
     arena_lo, arena_hi = arena, arena + be32(mem, MEM_ARENA_LEN)
     check("arena set up: the free list lies in the claimed arena", arena_lo <= be32(s0, ST_FREE) < arena_hi,
           f"{arena_lo:#x}..{arena_hi:#x}, free list at {be32(s0, ST_FREE):#x}")  # fmt: skip
-    results = [sbe32(bi, 4 * (BOOT_FIELDS + k)) for k in range(len(selection))]
+    rows0 = entry_rows(
+        by,
+        "entry0_",
+        be32(bi, 4 * BS_COUNT),
+        be32(bi, 4 * BS_SAFE) != 0,
+        be32(bi, 4 * BS_SETTLED) != 0,
+    )
+    rows1 = entry_rows(
+        by,
+        "entry1_",
+        be32(bi, 4 * BS_COUNT),
+        be32(bi, 4 * BS_SAFE) != 0,
+        be32(bi, 4 * BS_SETTLED) != 0,
+    )
+    results = [rows0[k]["result"] for k in range(len(selection))]
     want = [
         E_SHA,
         E_IMPORT,
@@ -522,15 +589,15 @@ def proof(
         results == want,
         f"{results}, want {want}",
     )
-    check("boot report: count 7, loaded 1", be32(bi, 4 * 7) == len(selection) and be32(bi, 4 * 8) == 1,
-          f"count {be32(bi, 4 * 7)}, loaded {be32(bi, 4 * 8)}")  # fmt: skip
-    # a module's record is the slot of its selection position (the duplicate and the refused files' slots stay unused)
-    used = [i for i in range(REC_CEIL) if be32(s0, ST_MODULES + i * MODULE_SIZE) == 1]
-    rec = ST_MODULES + (used[0] if used else 0) * MODULE_SIZE
+    check("boot report: count 7, loaded 1", be32(bi, 4 * BS_COUNT) == len(selection) and be32(bi, 4 * BS_LOADED) == 1,
+          f"count {be32(bi, 4 * BS_COUNT)}, loaded {be32(bi, 4 * BS_LOADED)}")  # fmt: skip
+    # a module's record is the slot of its selection position (the duplicate and the refused files' slots hold image-less records: not in use)
+    used = [i for i in range(REC_CEIL) if rows0[i]["used"] == 1]
     slot = selection.index("modules/dyn-demo.dkm")
-    base = be32(s0, rec + 40)
+    entry = bytes.fromhex(by[f"entry0_{used[0] if used else 0}"]["hex"])
+    base = be32(entry, ENT_BASE)
     ticks = [be32(raw("ticks0"), 4 * i) for i in range(REC_CEIL)]
-    check("module record", used == [slot] and cstr(s0[rec + 4 : rec + 36]) == "test/dyn-demo"
+    check("module record", used == [slot] and cstr(entry[ENT_NAME : ENT_NAME + 32]) == "test/dyn-demo"
           and ticks[slot] >= base, f"slot {used}, base {base:#x} tick {ticks[slot]:#x}")  # fmt: skip
     check("refused files left nothing behind: the first arena block is the module's, one module, one tick, one load",
           base == arena_lo + 16
@@ -552,7 +619,7 @@ def proof(
     check("a direct dkrt_load after the boot answers E_BOOT_ONLY", by["late_direct"]["ok"]
           and by["late_direct"]["d0"] == (E_BOOT_ONLY & 0xFFFFFFFF), str(by["late_direct"]))  # fmt: skip
     check("the late requests changed nothing (one module, one load)",
-          be32(s1, ST_LOADS) == 1 and be32(s1, ST_MODULES + slot * MODULE_SIZE) == 1, f"loads {be32(s1, ST_LOADS)}")  # fmt: skip
+          be32(s1, ST_LOADS) == 1 and rows1[slot]["used"] == 1, f"loads {be32(s1, ST_LOADS)}")  # fmt: skip
     # the table check (invariants.rs) ran after every boot-time load attempt; it logs TABLE_BAD and sets this byte when an invariant failed
     check("table check: no TABLE_BAD (the runtime's tables stayed consistent through the boot loads)",
           raw("table_bad")[0] == 0, f"DKRT_TABLE_BAD {raw('table_bad')[0]}")  # fmt: skip

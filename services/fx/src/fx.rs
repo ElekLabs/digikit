@@ -8,6 +8,7 @@ use crate::fxsend;
 use crate::routing::{self, Routing};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{ConsumerId, Describe, Provider, Reentry, Status, Ticker, WordSink};
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::{tick_phase, TableFault};
 
 /// The fx service: nothing collected, nothing logged. The file's cell holds the one instance (`Provider::start_in`).
@@ -102,7 +103,7 @@ impl<C: CoreApi> Reentry<C> for Fx {
 }
 
 impl<C: CoreApi> Describe<C> for Fx {
-    fn table_check(&self, _core: &C, used: u32, out: &mut TableFault) -> u32 {
+    fn table_check(&self, _core: &C, used: &RecordMask, out: &mut TableFault) -> u32 {
         // SAFETY: reads the rows this crate owns
         unsafe { crate::dsp::table_check(used, out) }
     }

@@ -48,7 +48,7 @@ modules = ["core/fx"]
 # SETTINGS > DIGIKIT in the system package's menu (finding 28; the cards carry digikit/system.dksp): the tour of
 # runtime/apps/digikit-menu/tests/menu.toml walks ABOUT, MEMORY and MODULES on the real firmware.
 # The MEMORY page's CPU row is the module arena (CAPACITY kind ARENA), not processor load. The system package has its own block (CAPACITY kind PACKAGE),
-# so with no module loaded the row reads 0% and MODS 0/8 on both devices. Not load-dependent; it changes only when the arena's use changes.
+# so with no module loaded the row reads 0% and MODS reads `........ 0` and FREE `........ 512 K` (the module records, then what is left of the arena: memory is the limit) on both devices. Not load-dependent; it changes only when the arena's use changes.
 [[cell]]
 device = "dt2"
 firmware = "1.17"

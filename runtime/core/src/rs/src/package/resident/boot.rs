@@ -1,37 +1,14 @@
-//! The boot record the resident core keeps: what the package reports as it loads, takes down and reloads modules.
+//! The boot record the resident core keeps: what the package reports as it loads, takes down and reloads modules. The rows are in the modules' entries; the boot's own load loop
+//! keeps its rows (`BootRows`) until the entries exist.
 use super::table;
 use dkrt_abi::module::LOG_NAME;
-use dkrt_abi::state::{BootStates, LoadsView};
-use dkrt_sdk::{DkrtBootInfo, BOOT_ROWS, NEEDS_LEN};
+use dkrt_abi::resident::BootSummary;
+use dkrt_sdk::{BOOT_ROWS, NEEDS_LEN};
 
 /// `DKRT_BOOT`.
 #[inline(always)]
-pub(crate) fn info() -> &'static mut DkrtBootInfo {
+pub(crate) fn info() -> &'static mut BootSummary {
     unsafe { &mut *table().views.boot_info }
-}
-
-/// The states of this boot's modules (`dkrt_abi::state`): a view of `DKRT_BOOT.states` and `.detail`.
-#[inline(always)]
-pub(crate) fn states() -> BootStates<'static> {
-    let b = info();
-    BootStates {
-        states: &mut b.states,
-        detail: &mut b.detail,
-    }
-}
-
-/// The module records `LOADS` reports, as `dkrt_abi::state::LoadsView`.
-#[inline(always)]
-pub(crate) fn loads_view() -> LoadsView<'static> {
-    let b = info();
-    LoadsView {
-        count: b.count as usize,
-        results: &b.results,
-        states: &b.states,
-        detail: &b.detail,
-        needs: &b.needs,
-        names: unsafe { &*table().views.boot_names },
-    }
 }
 
 /// Paths of the selection this boot loaded (for CAPACITY).
@@ -40,10 +17,17 @@ pub(crate) fn selected() -> u32 {
     info().count
 }
 
-/// The boot's load loop reads selection entry `k` with path `path`.
+/// The `LOADS` reply body (version 2) into `out` (`dkrt_abi::state::loads_len(SEL_V1_PATHS)` bytes): the bytes written.
 #[inline(always)]
-pub(crate) unsafe fn note_boot_path(k: usize, path: *const u8) {
-    (table().boot.note_boot_path)(k as u32, path)
+pub(crate) unsafe fn loads(out: &mut [u8]) -> usize {
+    debug_assert!(out.len() >= dkrt_abi::state::loads_len(dkrt_sdk::SEL_V1_PATHS));
+    (table().boot.loads)(out.as_mut_ptr()) as usize
+}
+
+/// The `LOADS` reply body (version 3) from module `start` into `out`: the page of as many modules as fit, the bytes written.
+#[inline(always)]
+pub(crate) unsafe fn loads_page(start: usize, out: &mut [u8]) -> usize {
+    (table().boot.loads_page)(start as u32, out.as_mut_ptr(), out.len() as u32) as usize
 }
 
 /// The index a live job loads the file at `path` into.
@@ -59,18 +43,8 @@ pub(crate) unsafe fn live_index(path: *const u8, live: &[bool; BOOT_ROWS]) -> Re
 }
 
 #[inline(always)]
-pub(crate) unsafe fn restore_live(k: usize) {
-    (table().boot.restore_live)(k as u32)
-}
-
-#[inline(always)]
 pub(crate) unsafe fn begin_live(k: usize) {
     (table().boot.begin_live)(k as u32)
-}
-
-#[inline(always)]
-pub(crate) unsafe fn unloaded(k: usize) {
-    (table().boot.unloaded)(k as u32)
 }
 
 #[inline(always)]

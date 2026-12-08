@@ -1,6 +1,7 @@
 //! A module's record at the tail of its arena block: placed with the block, released with it.
 use super::*;
-use crate::package::records::{RecordBlock, Refusal};
+use crate::package::records::RecordBlock;
+use dkrt_abi::state::BootRow;
 
 /// Module `a` of these tests: a 32-byte image and no settings part.
 fn plain_block() -> RecordBlock {
@@ -16,7 +17,11 @@ fn a_placement_that_finds_no_memory_leaves_the_index_the_cells_and_the_arena_as_
         assert_eq!(l.load(PATH.as_ptr()), E_NOMEM);
         assert!(records::index().get(0).is_none(), "no record was enrolled");
         assert_eq!(
-            (st().modules[0].used, dsp::ds().mod_len[0], l.m.live.len()),
+            (
+                crate::package::records::module(0).used,
+                crate::package::dsp::col().mod_len[0],
+                l.m.live.len()
+            ),
             (0, 0, 0),
             "no cell, DSP reservation or block was kept"
         );
@@ -35,7 +40,7 @@ fn a_loaded_module_has_its_record_in_the_block_and_an_unload_returns_the_whole_b
         let record = records::index().get(0).expect("the placement enrolled it");
         assert_eq!(
             record.block(),
-            st().modules[0].base,
+            crate::package::records::module(0).base,
             "the block is the image's"
         );
         assert_eq!(record.block_bytes(), plain_block().bytes());
@@ -49,8 +54,16 @@ fn a_loaded_module_has_its_record_in_the_block_and_an_unload_returns_the_whole_b
         l.p.clock.set(None);
         assert_eq!(l.reload_quiesce(0), OK);
         assert_eq!(rt.unload(0), OK);
-        assert!(records::index().get(0).is_none(), "the record is withdrawn");
-        assert!(l.m.live.is_empty(), "the one block went back to the arena");
+        let kept = records::index().get(0).expect("the module's row stays");
+        assert!(
+            kept.is_imageless(),
+            "the module's record is withdrawn: what stays is the row's"
+        );
+        assert_eq!(
+            l.m.live.len(),
+            1,
+            "the module's block went back to the arena and one small record took its row"
+        );
     }
 }
 
@@ -60,7 +73,7 @@ fn a_reload_places_a_new_record_and_the_old_block_is_free() {
     unsafe {
         let mut l = live_a_with_b();
         let mut rt = adopt(&mut l, &[0]);
-        let old = st().modules[0].base;
+        let old = crate::package::records::module(0).base;
         l.p.clock.set(None);
         assert_eq!(l.reload_quiesce(0), OK);
         assert_eq!(rt.unload(0), OK);
@@ -70,7 +83,7 @@ fn a_reload_places_a_new_record_and_the_old_block_is_free() {
             .get(0)
             .expect("the new load has its record");
         assert_ne!(record.block(), old, "a new block");
-        assert_eq!(record.block(), st().modules[0].base);
+        assert_eq!(record.block(), crate::package::records::module(0).base);
         assert_eq!(
             l.m.live.len(),
             1,
@@ -102,7 +115,7 @@ fn a_module_that_registered_settings_in_init_and_was_refused_at_the_commit_leave
         );
         assert!(records::index().get(0).is_none());
         assert_eq!(crate::package::module_ui::instance(0), 0);
-        assert_eq!(st().modules[0].used, 0);
+        assert_eq!(crate::package::records::module(0).used, 0);
     }
 }
 
@@ -123,28 +136,52 @@ fn a_module_that_imports_the_register_call_gets_the_part_and_one_that_does_not_g
     }
 }
 
+/// The row of a module that did not load because `code`, with its name.
+fn refused_row(code: i32, name: &[u8]) -> BootRow {
+    let mut row = BootRow::SELECTED;
+    row.set_result(code);
+    row.set_needs(b"missing-mod\0");
+    row.set_name(name);
+    row
+}
+
 #[test]
-fn a_refused_module_keeps_its_refusal_in_an_image_less_record_and_a_load_into_its_slot_frees_it() {
+fn a_refused_module_keeps_its_row_in_an_image_less_record_and_a_load_into_its_slot_frees_it() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let mut l = loader(Init::Ok);
-        let refusal = Refusal::new(E_IMPORT, None, *b"missing-mod\0");
-        assert_eq!(l.keep_refusal(0, refusal), OK);
+        let row = refused_row(E_IMPORT, b"mod.dkm");
+        assert_eq!(l.keep_row(0, &row), OK);
         let record = records::index().get(0).expect("the slot has a record");
         assert!(record.is_imageless());
-        assert_eq!(record.refusal(), Some(&refusal), "the outcome is readable");
+        assert_eq!(
+            record.entry().row(),
+            &row,
+            "the name, the needs and the result are readable"
+        );
         assert_eq!(record.block_bytes(), RecordBlock::imageless().bytes());
-        assert_eq!(st().modules[0].used, 0, "the module is not loaded");
+        assert_eq!(
+            crate::package::records::module(0).used,
+            0,
+            "the module is not loaded"
+        );
         assert_eq!(l.m.live.len(), 1, "one small block");
-        // a second pass keeps the record it has
-        assert_eq!(l.keep_refusal(0, Refusal::NONE), OK);
+        // a second pass sets the row of the record it has
+        let other = refused_row(E_INIT, b"mod.dkm");
+        assert_eq!(l.keep_row(0, &other), OK);
+        assert_eq!(records::index().get(0).unwrap().entry().row(), &other);
         assert_eq!(l.m.live.len(), 1);
         // the slot still takes a file: the new block comes first, then the image-less one goes
         assert_eq!(l.load(PATH.as_ptr()), OK);
         let record = records::index().get(0).expect("the new record");
         assert!(!record.is_imageless());
-        assert_eq!(record.block(), st().modules[0].base);
+        assert_eq!(record.block(), crate::package::records::module(0).base);
         assert_eq!(l.m.live.len(), 1, "only the module's block is live");
+        assert_eq!(
+            &record.entry().row().name()[..7],
+            b"mod.dkm",
+            "the slot keeps the name of its row"
+        );
     }
 }
 
@@ -154,7 +191,7 @@ fn an_image_less_record_that_finds_no_room_leaves_the_slot_empty() {
     unsafe {
         let mut l = loader(Init::Ok);
         l.m.fail_alloc = Some(1);
-        assert_eq!(l.keep_refusal(1, Refusal::NONE), E_NOMEM);
+        assert_eq!(l.keep_row(1, &BootRow::SELECTED), E_NOMEM);
         assert!(records::index().get(1).is_none());
         assert!(l.m.live.is_empty());
     }
@@ -166,9 +203,14 @@ fn a_loaded_module_keeps_its_record_when_the_pass_names_it() {
     unsafe {
         let mut l = live_a();
         let block = records::index().get(0).unwrap().block();
-        assert_eq!(l.keep_refusal(0, Refusal::NONE), OK);
+        assert_eq!(l.keep_row(0, &BootRow::SELECTED), OK);
         let record = records::index().get(0).unwrap();
-        assert!(!record.is_imageless() && record.refusal().is_none());
+        assert!(!record.is_imageless());
+        assert_eq!(
+            record.entry().row(),
+            &BootRow::SELECTED,
+            "the module's row is the pass's"
+        );
         assert_eq!(record.block(), block);
         assert_eq!(l.m.live.len(), 1);
     }

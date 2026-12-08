@@ -1,4 +1,4 @@
-// The MODULES reply (runtime 0.13.0; with the SERVICE_LIST capability a request whose second body byte has bit 0 set also lists the loaded services, as records of index SERVICE_RECORD_BASE and up with the file hash in the token word and no sections; tests/fixtures/protocol/modules-reply-services.json): its fixed part per record ends at dsp_len, then `u8 n_sections` and per section `u32 service name hash, u8 n, n words`. The runtime reads no
+// The MODULES reply (runtime 0.13.0; with the SERVICE_LIST capability a request whose second body byte has bit 0 set also lists the loaded services, as records of index SERVICE_RECORD_BASE and up with the file hash in the token word and no sections; tests/fixtures/protocol/modules-reply-services.json; with the PAGED_LISTS capability bit 1 asks for the kinds form: every module record up to REC_CEIL, each record with a `u8 kind` after its index and the index the record number, tests/fixtures/protocol/modules-reply-kinds.json): its fixed part per record ends at dsp_len, then `u8 n_sections` and per section `u32 service name hash, u8 n, n words`. The runtime reads no
 // meaning into the words; this file does, for the two services a host knows: `machines` (five words) and `fx` (one word per effect row). The fixture
 // tests/fixtures/protocol/modules-reply.json is written by the runtime's encoder test and read by every decoder (here and tools/device/dkupload.py).
 import { CAP, PROVIDER_MAX, REC_CEIL, SERVICE_RECORD_BASE } from './gen_proto.ts';
@@ -27,8 +27,14 @@ export function serviceHash(name: string): number {
 const MACHINES = serviceHash('machines');
 const FX = serviceHash('fx');
 
-/** The bytes of a record before its sections (index to dsp_len). */
+/** The bytes of a record before its sections (index to dsp_len); one more in the kinds form, which has the kind byte after the index. */
 export const MODULE_FIXED = 61;
+
+/** The flags byte of a MODULES request (its second body byte): bit 0 lists the services after the modules, bit 1 asks for the kinds form (capability PAGED_LISTS). */
+export const MODULES_FLAG = { SERVICES: 1, KINDS: 2 } as const;
+
+/** The kind byte of a record in the kinds form. */
+const KIND_SERVICE = 1;
 const PAGE_HEADER = 18;
 const LEGACY_FIXED = 71;
 
@@ -72,20 +78,22 @@ function effects(words: number[]): DkEffectRow[] {
 }
 
 /**
- * One page of the MODULES reply (the body after the status): the number of loaded modules and the records of this page. `caps` is the INFO capability word of the
- * device: without the `MODULE_SECTIONS` bit the records are of the older layout and are refused with `OLD_MODULES`, never read as the new one.
+ * One page of the MODULES reply (the body after the status): the number of listed records and the records of this page. `caps` is the INFO capability word of the
+ * device: without the `MODULE_SECTIONS` bit the records are of the older layout and are refused with `OLD_MODULES`, never read as the new one. `kinds` says the request had
+ * the kinds flag, so each record has its kind byte and its index is the record number.
  */
 export function decodeModulesPage(
   b: Uint8Array,
   caps: number | null,
+  kinds = false,
 ): { total: number; modules: DkModule[]; services: DkService[] } {
   if (caps === null || ((caps >>> CAP.MODULE_SECTIONS) & 1) === 0) throw new Error(OLD_MODULES);
   const total = b[16]!;
   const n = b[17]!;
-  if (b.length >= PAGE_HEADER && total <= REC_CEIL && n <= total) {
-    const records = decodeRecords(b, n);
+  if (b.length >= PAGE_HEADER && total <= REC_CEIL + PROVIDER_MAX && n <= total) {
+    const records = decodeRecords(b, n, kinds);
     if (records) return { total, ...records };
-    if (isLegacyPage(b, n)) throw new LegacyModulesReplyError();
+    if (!kinds && isLegacyPage(b, n)) throw new LegacyModulesReplyError();
   }
   throw new DkError({
     error: 'Malformed MODULES reply. Reconnect and check module support in Transfer.',
@@ -93,20 +101,28 @@ export function decodeModulesPage(
   });
 }
 
-function decodeRecords(b: Uint8Array, n: number): { modules: DkModule[]; services: DkService[] } | undefined {
+function decodeRecords(
+  b: Uint8Array,
+  n: number,
+  kinds: boolean,
+): { modules: DkModule[]; services: DkService[] } | undefined {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  // the kinds form puts a kind byte after the index: every later field is one byte further
+  const k = kinds ? 1 : 0;
   const modules: DkModule[] = [];
   const services: DkService[] = [];
   let at = PAGE_HEADER;
   let previous = -1;
   for (let i = 0; i < n; i++) {
-    if (at + MODULE_FIXED >= b.length) return;
+    if (at + MODULE_FIXED + k >= b.length) return;
     const index = b[at]!;
-    if (index <= previous || index >= SERVICE_RECORD_BASE + PROVIDER_MAX) return;
-    const name = new TextDecoder().decode(b.subarray(at + 1, at + 33)).split('\0')[0]!;
-    const token = v.getUint32(at + 41);
+    if (index <= previous || index >= (kinds ? REC_CEIL + PROVIDER_MAX : SERVICE_RECORD_BASE + PROVIDER_MAX)) return;
+    const service = kinds ? b[at + 1] === KIND_SERVICE : index >= SERVICE_RECORD_BASE;
+    if (kinds && b[at + 1]! > KIND_SERVICE) return;
+    const name = new TextDecoder().decode(b.subarray(at + 1 + k, at + 33 + k)).split('\0')[0]!;
+    const token = v.getUint32(at + 41 + k);
     const sections: Record<string, number[]> = {};
-    let p = at + MODULE_FIXED;
+    let p = at + MODULE_FIXED + k;
     const ns = b[p++]!;
     for (let s = 0; s < ns; s++) {
       if (p + 5 > b.length) return;
@@ -118,16 +134,16 @@ function decodeRecords(b: Uint8Array, n: number): { modules: DkModule[]; service
       for (let k = 0; k < count; k++, p += 4) words.push(v.getUint32(p));
       sections[hash.toString(16).padStart(8, '0')] = words;
     }
-    if (index >= SERVICE_RECORD_BASE) {
+    if (service) {
       // a service record: the token word is the content hash of the file it was loaded from
       services.push({
         kind: 'service',
         index,
         name,
-        version: v.getUint32(at + 33),
+        version: v.getUint32(at + 33 + k),
         hash: token.toString(16).padStart(8, '0'),
-        cf_base: v.getUint32(at + 45),
-        cf_size: v.getUint32(at + 49),
+        cf_base: v.getUint32(at + 45 + k),
+        cf_size: v.getUint32(at + 49 + k),
       });
       at = p;
       previous = index;
@@ -136,13 +152,13 @@ function decodeRecords(b: Uint8Array, n: number): { modules: DkModule[]; service
     modules.push({
       index,
       name,
-      version: v.getUint32(at + 33),
-      needs: v.getUint32(at + 37),
+      version: v.getUint32(at + 33 + k),
+      needs: v.getUint32(at + 37 + k),
       ...(token ? { uiInstance: token } : {}),
-      cf_base: v.getUint32(at + 45),
-      cf_size: v.getUint32(at + 49),
-      dsp_off: v.getUint32(at + 53),
-      dsp_len: v.getUint32(at + 57),
+      cf_base: v.getUint32(at + 45 + k),
+      cf_size: v.getUint32(at + 49 + k),
+      dsp_off: v.getUint32(at + 53 + k),
+      dsp_len: v.getUint32(at + 57 + k),
       sections,
       ...machines(sections[MACHINES.toString(16).padStart(8, '0')] ?? []),
       effects: effects(sections[FX.toString(16).padStart(8, '0')] ?? []),

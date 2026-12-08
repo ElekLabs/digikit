@@ -116,6 +116,7 @@ fn load_request(p: &Params) -> Result<LoadRequest, RpcError> {
     Ok(LoadRequest {
         start,
         initial_buttons,
+        resume_pair: parse_resume_pair(p.get("resume_pair"))?,
         force: p.opt_bool("force")?.unwrap_or(false),
         auto_no: p.opt_bool("auto_no")?.unwrap_or(false),
         base_sha256: p.opt_str("base_sha256")?.map(str::to_ascii_lowercase),

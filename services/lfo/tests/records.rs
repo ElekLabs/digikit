@@ -5,7 +5,7 @@
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
-use dkrt_abi::service::{check_step, CheckCtx, SettleCtx};
+use dkrt_abi::service::{check_step, CheckCtx};
 use dkrt_sdk::records::{KIND_LFO_SHAPE, LEN_LFO_SHAPE};
 use dkrt_sdk::*;
 use dkrt_svc_lfo::graph;
@@ -13,7 +13,7 @@ use dkrt_svc_lfo::lfo::Lfo;
 use dkrt_svc_lfo::records::{MAX_SHAPES, NAME_LEN, RANGE, SAMPLES, SETTING};
 use dkrt_svc_lfo::shapes::{highest, interp, name_into, name_of, shape, unipolar_of, used};
 use dkrt_svc_lfo::wave::{set_firmware, wave_max};
-use dkrt_test_support::{FakeCore, Write};
+use dkrt_test_support::{FakeCore, SettleBacking, Write};
 use std::sync::{Mutex, MutexGuard};
 use std::vec::Vec;
 
@@ -32,7 +32,7 @@ fn fresh() -> (MutexGuard<'static, ()>, FakeCore, Owner) {
     for owner in 0..=8u8 {
         detach(&mut lfo, &core, owner);
     }
-    Provider::settle(&mut lfo, &core, &SettleCtx::new());
+    Provider::settle(&mut lfo, &core, &SettleBacking::new().ctx());
     assert_eq!(used(), 0);
     (g, core, lfo)
 }
@@ -47,7 +47,8 @@ fn detach(lfo: &mut Owner, core: &FakeCore, owner: u8) {
 
 /// `settle` over modules that provide these shape keys (module `k` at selection index `k`).
 fn settle(lfo: &mut Owner, core: &FakeCore, modules: &[&[u32]]) {
-    let mut sel = SettleCtx::new();
+    let mut backing = SettleBacking::new();
+    let mut sel = backing.ctx();
     sel.count = modules.len();
     for (k, keys) in modules.iter().enumerate() {
         core.set_keys(

@@ -17,6 +17,7 @@ use crate::package::resident::state::st;
 use crate::package::resident::{arena, dlog};
 use core::ptr::{addr_of, addr_of_mut};
 use dkrt_abi::mem::cstr_eq;
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::REC_CEIL;
 use dkrt_sdk::ARENA_BYTES;
 use dkrt_sdk::*;
@@ -41,14 +42,12 @@ unsafe fn fail(inv: u32, module: usize, a: u32, b: u32) -> u32 {
 
 /// 0 when every invariant holds, else the number of the first one that does not (and one `TABLE_BAD` event).
 pub unsafe fn check() -> u32 {
-    let s = st();
-    let d = dsp::ds();
     let arena_lo = arena::base();
     let area = dsp::area_bytes();
     let mut i = 0;
     // 1. ranges inside the arena and the DSP area
     while i < REC_CEIL {
-        let m = &s.modules[i];
+        let m = &crate::package::records::module(i);
         if m.used != 0 {
             if m.base < arena_lo
                 || m.base - arena_lo > ARENA_BYTES as u32
@@ -56,8 +55,17 @@ pub unsafe fn check() -> u32 {
             {
                 return fail(1, i, m.base, m.size);
             }
-            if d.mod_len[i] != 0 && (d.mod_off[i] > area || d.mod_len[i] > area - d.mod_off[i]) {
-                return fail(1, i, d.mod_off[i], d.mod_len[i]);
+            if crate::package::dsp::col().mod_len[i] != 0
+                && (crate::package::dsp::col().mod_off[i] > area
+                    || crate::package::dsp::col().mod_len[i]
+                        > area - crate::package::dsp::col().mod_off[i])
+            {
+                return fail(
+                    1,
+                    i,
+                    crate::package::dsp::col().mod_off[i],
+                    crate::package::dsp::col().mod_len[i],
+                );
             }
         }
         i += 1;
@@ -65,20 +73,32 @@ pub unsafe fn check() -> u32 {
     // 2. pairwise disjoint (both ranges are inside their areas now: no overflow)
     i = 0;
     while i < REC_CEIL {
-        if s.modules[i].used != 0 {
+        if crate::package::records::module(i).used != 0 {
             let mut j = i + 1;
             while j < REC_CEIL {
-                if s.modules[j].used != 0 {
-                    let (a, b) = (&s.modules[i], &s.modules[j]);
+                if crate::package::records::module(j).used != 0 {
+                    let (a, b) = (
+                        &crate::package::records::module(i),
+                        &crate::package::records::module(j),
+                    );
                     if a.base < b.base + b.size && b.base < a.base + a.size {
                         return fail(2, i, a.base, b.base);
                     }
-                    if d.mod_len[i] != 0
-                        && d.mod_len[j] != 0
-                        && d.mod_off[i] < d.mod_off[j] + d.mod_len[j]
-                        && d.mod_off[j] < d.mod_off[i] + d.mod_len[i]
+                    if crate::package::dsp::col().mod_len[i] != 0
+                        && crate::package::dsp::col().mod_len[j] != 0
+                        && crate::package::dsp::col().mod_off[i]
+                            < crate::package::dsp::col().mod_off[j]
+                                + crate::package::dsp::col().mod_len[j]
+                        && crate::package::dsp::col().mod_off[j]
+                            < crate::package::dsp::col().mod_off[i]
+                                + crate::package::dsp::col().mod_len[i]
                     {
-                        return fail(2, i, d.mod_off[i], d.mod_off[j]);
+                        return fail(
+                            2,
+                            i,
+                            crate::package::dsp::col().mod_off[i],
+                            crate::package::dsp::col().mod_off[j],
+                        );
                     }
                 }
                 j += 1;
@@ -89,32 +109,37 @@ pub unsafe fn check() -> u32 {
     // 3. an unused record has no DSP range; the tables of the services agree with the used records (below)
     i = 0;
     while i < REC_CEIL {
-        if s.modules[i].used == 0 && d.mod_len[i] != 0 {
-            return fail(3, i, d.mod_len[i], 0);
+        if crate::package::records::module(i).used == 0
+            && crate::package::dsp::col().mod_len[i] != 0
+        {
+            return fail(3, i, crate::package::dsp::col().mod_len[i], 0);
         }
         i += 1;
     }
     // the tables of the services (voice rows, effect rows) against the used records
-    let mut used = 0u32;
+    let mut used = RecordMask::EMPTY;
     i = 0;
     while i < REC_CEIL {
-        if s.modules[i].used != 0 {
-            used |= 1 << i;
+        if crate::package::records::module(i).used != 0 {
+            used.insert(i);
         }
         i += 1;
     }
     let mut fault = dkrt_abi::service::TableFault::default();
-    if crate::package::handlers::services().table_check(used, &mut fault) != 0 {
+    if crate::package::handlers::services().table_check(&used, &mut fault) != 0 {
         return fail(3, fault.module as usize, fault.a, fault.b);
     }
     // 4. names are unique
     i = 0;
     while i < REC_CEIL {
-        if s.modules[i].used != 0 {
+        if crate::package::records::module(i).used != 0 {
             let mut j = i + 1;
             while j < REC_CEIL {
-                if s.modules[j].used != 0
-                    && cstr_eq(s.modules[i].name.as_ptr(), s.modules[j].name.as_ptr())
+                if crate::package::records::module(j).used != 0
+                    && cstr_eq(
+                        crate::package::records::module(i).name.as_ptr(),
+                        crate::package::records::module(j).name.as_ptr(),
+                    )
                 {
                     return fail(4, i, j as u32, 0);
                 }
@@ -126,8 +151,8 @@ pub unsafe fn check() -> u32 {
     // 5. the module records of the index
     i = 0;
     while i < REC_CEIL {
-        let at = crate::package::records::index().slot(i);
-        let m = &s.modules[i];
+        let at = crate::package::records::index().raw(i);
+        let m = &crate::package::records::module(i);
         if at.is_null() {
             if m.used != 0 {
                 return fail(5, i, m.base, 0);
@@ -161,43 +186,38 @@ mod tests {
         unsafe {
             *st() = core::mem::zeroed();
             *dsp::ds() = core::mem::zeroed();
+            *dsp::col() = core::mem::zeroed();
             crate::package::handlers::fx_fixture::reset_rows();
             *addr_of_mut!(DKRT_TABLE_BAD) = 0;
             assert_eq!(check(), 0);
-            dsp::ds().mod_len[2] = 64;
+            crate::package::dsp::col().mod_len[2] = 64;
             assert_eq!(check(), 3);
             *addr_of_mut!(DKRT_TABLE_BAD) = 0; // a failed check latches the flag for every later test
-            dsp::ds().mod_len[2] = 0;
+            crate::package::dsp::col().mod_len[2] = 0;
         }
     }
 
-    /// The module records of the index (invariant 5): a used module has its record, which must lie in the arena, hold its magic and name its slot.
+    /// The module records of the index (invariant 5): a record in a slot must lie in the arena, hold its magic and name its slot.
     #[test]
     fn the_module_records_of_the_index_are_checked() {
         let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
         unsafe {
             *st() = core::mem::zeroed();
             *dsp::ds() = core::mem::zeroed();
+            *dsp::col() = core::mem::zeroed();
             crate::package::handlers::fx_fixture::reset_rows();
             let latch = || *addr_of_mut!(DKRT_TABLE_BAD) = 0;
-            latch();
-            // a used module with no record
-            st().modules[1].used = 1;
-            st().modules[1].base = arena::base();
-            st().modules[1].size = 16;
-            assert_eq!(check(), 5);
             latch();
             // a record in host memory is not in the arena
             let blk = crate::package::records::enroll_host_block(1, 16, None);
             assert_eq!(check(), 5);
             latch();
             // a record that names another slot
-            crate::package::records::index().enroll(2, crate::package::records::index().slot(1));
+            crate::package::records::index().enroll(2, crate::package::records::index().raw(1));
             assert_eq!(check(), 5);
             latch();
             crate::package::records::index().release(2);
             crate::package::records::index().release(1);
-            st().modules[1].used = 0;
             assert_eq!(check(), 0);
             latch();
             let _ = blk;
@@ -214,6 +234,7 @@ mod tests {
             crate::package::provider_rows::test_machines();
             *st() = core::mem::zeroed();
             *dsp::ds() = core::mem::zeroed();
+            *dsp::col() = core::mem::zeroed();
             crate::package::handlers::fx_fixture::reset_rows();
             *addr_of_mut!(DKRT_TABLE_BAD) = 0;
             let v = crate::package::handlers::machines_fixture::vrows();
@@ -236,6 +257,7 @@ mod tests {
         let reset = || unsafe {
             *st() = core::mem::zeroed();
             *dsp::ds() = core::mem::zeroed();
+            *dsp::col() = core::mem::zeroed();
             crate::package::handlers::fx_fixture::reset_rows();
             *addr_of_mut!(DKRT_TABLE_BAD) = 0; // a failed check latches the flag for every later test
         };

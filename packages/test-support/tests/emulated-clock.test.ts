@@ -15,6 +15,7 @@ test('emulatorClock steps a paused daemon and waits on a free one', async () => 
   const steps: number[] = [];
   const clock = emulatorClock({
     status: async () => ({ mode, elapsed: 0 }),
+    watchStatus: async () => ({ mode, elapsed: 0 }),
     client: { runUntil: async ({ elapsed }: { elapsed: number }) => void steps.push(elapsed) },
   } as never);
   await clock.pause(2);

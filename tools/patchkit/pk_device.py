@@ -121,6 +121,13 @@ def contract_max() -> dict[str, int]:
     return dict(m)
 
 
+@cache
+def format_limits() -> dict[str, int]:
+    """`[limits.format]` of `sdk/sdk.toml`: the format limits every tool and the runtime share (the card selection record's `sel_v1_paths`, the old MODULES form's `service_record_base`)."""
+    m = tomllib.loads((ROOT / "sdk" / "sdk.toml").read_text())["limits"]["format"]
+    return dict(m)
+
+
 def effective_fx_slots(lim: Limits, plan: dict[str, Any]) -> int:
     """The effect slots an image reports in CAPACITY: the device's `fx_slots` when the image has `core/dynfx` (its free effect rows), else 0 (an image that cannot
     load an effect, such as every Digitone II image until F4 step 5, reports no slot)."""

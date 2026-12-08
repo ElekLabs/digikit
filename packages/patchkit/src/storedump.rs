@@ -9,6 +9,7 @@
 //! over it (as `plusdrive export --overlay`), or a raw dump of part of a card whose first byte is the sector `--base-sector N`. `--record FILE` reads one
 //! settings record (the bytes `tools/device/dkupload.py settings -o FILE` saves from a device) and needs no card.
 use dkrt_sdk::settings as set;
+use dkrt_sdk::{sel, sel_tail};
 use emmc_card::RandomAccessRead;
 use plusdrive_format::export::FileImage;
 use plusdrive_format::{
@@ -191,6 +192,68 @@ fn entries_text(out: &mut String, c: &Copy) {
     }
 }
 
+/// The tail of a long selection that the head's flags name (`dkrt_sdk::sel_tail`): the file slot, what the card holds there and the paths it gives.
+struct Tail {
+    slot: u32,
+    /// `ok`, `missing` (no file in the store table) or `damaged` (a file that is not the tail the head was written with: size, CRC or tag).
+    state: &'static str,
+    paths: Vec<String>,
+}
+
+/// The tail the head `flags` name, if they name one, read from the store's file `selection.<slot>` (relative to the store's first sector, as the table has it).
+fn read_tail(
+    img: &dyn RandomAccessRead,
+    store: &Result<Option<plusdrive_format::Store>, plusdrive_format::StoreError>,
+    first_sector: u64,
+    flags: u32,
+) -> Option<Tail> {
+    let head = sel::Record {
+        flags,
+        ..sel::Record::empty()
+    };
+    let tail = head.tail_ref()?;
+    let name = format!("selection.{}", tail.slot);
+    let entry = match store {
+        Ok(Some(s)) => s.entries.iter().find(|e| e.path == name && !e.is_dir),
+        _ => None,
+    };
+    let Some(e) = entry else {
+        return Some(Tail {
+            slot: tail.slot,
+            state: "missing",
+            paths: vec![],
+        });
+    };
+    let mut bytes = vec![0u8; e.size_bytes as usize];
+    img.read_at((first_sector + u64::from(e.first_sector)) * 512, &mut bytes);
+    match sel_tail::Tail::decode(&bytes, tail.tag) {
+        Some(p) => Some(Tail {
+            slot: tail.slot,
+            state: "ok",
+            paths: (0..p.count())
+                .map(|k| {
+                    let raw = p.path(k);
+                    String::from_utf8_lossy(
+                        &raw[..raw.iter().position(|&b| b == 0).unwrap_or(raw.len())],
+                    )
+                    .into_owned()
+                })
+                .collect(),
+        }),
+        None => Some(Tail {
+            slot: tail.slot,
+            state: "damaged",
+            paths: vec![],
+        }),
+    }
+}
+
+fn tail_json(t: Option<&Tail>) -> Value {
+    t.map_or(Value::Null, |t| {
+        json!({"slot": t.slot, "file": format!("digikit/selection.{}", t.slot), "state": t.state, "paths": t.paths})
+    })
+}
+
 fn sel_json(c: Option<&Selection>) -> Value {
     match c {
         None => Value::Null,
@@ -320,6 +383,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
     };
     let (sa, sb) = (sel(range.end_sector - 2), sel(range.end_sector - 1));
     let cur = current_selection(sa.clone(), sb.clone());
+    // a selection of more than the head holds has its rest in a tail file: the tail the current head names
+    let tail = cur
+        .as_ref()
+        .and_then(|c| read_tail(img, &store, range.first_sector, c.flags));
     let sel_active = match (&sa, &sb) {
         (Some(a), Some(b)) => Some(if b.seq > a.seq { "B" } else { "A" }),
         (Some(_), None) => Some("A"),
@@ -347,7 +414,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             "area": {"first_sector": range.first_sector, "end_sector": range.end_sector, "header_b": range.header_b(),
                      "settings_a": range.settings_a(), "settings_b": range.settings_a() + half, "selection_a": range.end_sector - 2, "selection_b": range.end_sector - 1},
             "store": store_json,
-            "selection": {"a": sel_json(sa.as_ref()), "b": sel_json(sb.as_ref()), "active": sel_active},
+            "selection": {"a": sel_json(sa.as_ref()), "b": sel_json(sb.as_ref()), "active": sel_active, "tail": tail_json(tail.as_ref())},
             "settings": {"active": act.map(|i| if i == 0 { "A" } else { "B" }), "copies": [copy_json(&ca), copy_json(&cb)]},
         });
         println!("{}", serde_json::to_string_pretty(&v).unwrap());
@@ -413,6 +480,18 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let _ = writeln!(out, "selection: copy A {}; copy B {}", fmt(&sa), fmt(&sb));
     if let Some(c) = &cur {
         for p in &c.paths {
+            let _ = writeln!(out, "  {p}");
+        }
+    }
+    if let Some(t) = &tail {
+        let _ = writeln!(
+            out,
+            "selection tail: digikit/selection.{} {}, {} more modules",
+            t.slot,
+            t.state,
+            t.paths.len()
+        );
+        for p in &t.paths {
             let _ = writeln!(out, "  {p}");
         }
     }

@@ -29,7 +29,7 @@ impl Facts {
             upload_open: crate::package::resident::store_writer::is_open()
                 || crate::package::resident::store_writer::is_locked(),
             card_busy,
-            menus: rec.is_some_and(|r| crate::package::resident::state::menus_held(r)),
+            menus: rec.is_some_and(|r| crate::package::records::menus_held(r)),
         }
     }
 }

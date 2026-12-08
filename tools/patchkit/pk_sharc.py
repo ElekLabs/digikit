@@ -227,6 +227,14 @@ def sharc_object(
 _DECODE_CACHES: dict[bytes, dict] = {}
 
 
+def stack_depths(state: object) -> list[int]:
+    """The depths of the call, PC, loop and status stacks: a routine that returns or jumps to the return point leaves them as it found them."""
+    return [
+        len(getattr(state, n))
+        for n in ("call_stack", "pc_stack", "loops", "status_stack")
+    ]
+
+
 def run_call(
     linked: Linked,
     entry: str,
@@ -281,11 +289,13 @@ def run_call(
         ):
             raise PkSharcError(f"cannot poke DM word {addr:#x}")
     runner.state.call_stack.append(return_sw)
+    stacks_in = stack_depths(runner.state)
     res = runner.run(max_steps)
     out: dict[str, object] = {
         "halt": res.halt.to_json(),
         "instructions": res.instructions,
         "final_pc_sw": res.final_pc_sw,
+        "stacks": {"in": stacks_in, "out": stack_depths(runner.state)},
     }
     for name, (addr, count) in (reads or {}).items():
         vals = []
@@ -455,6 +465,7 @@ class CallSession:
             st._sync_status_stack(state)
         runner.state = state
         runner.instructions = 0
+        stacks_in = stack_depths(state)
         if self._recording:
             runner.clear_watch_log()
             runner.set_watch_active(True)
@@ -485,6 +496,7 @@ class CallSession:
             "halt": res.halt.to_json(),
             "instructions": res.instructions,
             "final_pc_sw": res.final_pc_sw,
+            "stacks": {"in": stacks_in, "out": stack_depths(runner.state)},
             "regs": {
                 n: getattr(state.uregs.get(st.UREG_CODES[n]), "value", None)
                 for n in names

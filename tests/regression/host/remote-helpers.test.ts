@@ -121,7 +121,7 @@ function readyDaemon() {
   };
   const words: Record<number, number | null> = {
     0: 0x444b4254,
-    4: 1,
+    4: 2,
     8: 0,
     12: 0,
     16: 0,
@@ -230,7 +230,10 @@ for (const stage of ['patch', 'install', 'plan'] as const) {
 /** A paused fake daemon whose emulated clock advances 100 ms on every read. */
 const releaseClock = () => {
   const { status, step, runUntil } = fakeClock({ msPerRead: 100 });
-  return emulatorClock({ status, client: { step, runUntil } } as unknown as Pick<Session, 'status' | 'client'>);
+  return emulatorClock({ status, watchStatus: status, client: { step, runUntil } } as unknown as Pick<
+    Session,
+    'status' | 'watchStatus' | 'client'
+  >);
 };
 
 test('navigation failure releases remote inputs; a hung release has a bounded deadline', async () => {
@@ -429,7 +432,7 @@ test('UI readiness requires a valid normal boot and both daemon and actual runti
   const { daemon, status, words } = readyDaemon();
   for (const [offset, invalid] of [
     [0, 0],
-    [4, 2],
+    [4, 1],
     [8, 1],
     [12, 1],
     [36, 0],

@@ -1,5 +1,6 @@
 @import './themes/digikit.css';
 @import './palettes/lavender.css';
+@import './page-scale.css';
 
 * {
   box-sizing: border-box;

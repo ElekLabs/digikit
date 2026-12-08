@@ -15,7 +15,7 @@
 //! The call lists that stand for the shared fixtures (`tests/fixtures/modules`) are in each service's `tests/contract.rs`: they name the service's own `build::*`, and this
 //! crate cannot depend on a service.
 use crate::driver::{Driver, Subject};
-use crate::FakeCore;
+use crate::{FakeCore, SettleBacking};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{
     DspState, Job, FX_DESC, FX_PARAMS, FX_PROCESS, FX_REC, FX_STATE, L2_BYTE_BASE,
@@ -25,11 +25,12 @@ use dkrt_abi::dsp::{
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::link::{Owner, Sequence};
 use dkrt_abi::package::PackageId;
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::regcheck::check_layout;
 use dkrt_abi::registry::each_record;
 use dkrt_abi::service::{
     check_step, commit_phase, ApplyCtx, CheckCtx, Claim, Declare, ModuleCommitCtx, RecordSink,
-    SettleCtx, TableFault,
+    TableFault,
 };
 use dkrt_abi::REC_CEIL;
 use dkrt_sdk::*;
@@ -569,8 +570,8 @@ pub struct Lifecycle<'f, S: Subject> {
     f: &'f Fixture,
     /// How many records of the last load were applied (and written) before the walk ended.
     applied: core::cell::Cell<u32>,
-    /// The module records that are loaded now (bit `rec`): what the core's record table says is used when it checks the services' tables.
-    used: core::cell::Cell<u32>,
+    /// The module records that are loaded now: what the core's record table says is used when it checks the services' tables.
+    used: core::cell::Cell<RecordMask>,
     /// The step of the last load that refused the module (for the failure messages).
     at: core::cell::Cell<&'static str>,
     /// The last run of the registry check inside a load: the state before and after it, the core calls it made and its answer.
@@ -614,7 +615,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             core,
             f,
             applied: core::cell::Cell::new(0),
-            used: core::cell::Cell::new(0),
+            used: core::cell::Cell::new(RecordMask::EMPTY),
             at: core::cell::Cell::new(""),
             check_run: core::cell::RefCell::new(None),
             driver,
@@ -627,7 +628,8 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             unsafe { l.driver.dsp_release(&l.core, rec) };
         }
         // the boot: the services settle once over the keys of the selection, before the first module loads
-        let mut sel = SettleCtx::new();
+        let mut backing = SettleBacking::new();
+        let mut sel = backing.ctx();
         let mut mods = std::vec![&f.a, &f.b, &f.bad];
         mods.extend(f.bad_late.as_ref().map(|l| &l.bad));
         for (i, m) in mods.iter().enumerate() {
@@ -648,7 +650,8 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
 
     /// Run `Provider::settle` again over the keys of `mods`, the modules that are loaded now, in selection order: what a reload does before it loads the new file.
     pub fn settle_over(&self, mods: &[&Module]) {
-        let mut sel = SettleCtx::new();
+        let mut backing = SettleBacking::new();
+        let mut sel = backing.ctx();
         for (i, m) in mods.iter().enumerate() {
             let k = (m.keys)();
             sel.count = i + 1;
@@ -741,7 +744,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         let mut fault = TableFault::default();
         let r = unsafe {
             self.driver
-                .table_check(&self.core, self.used.get(), &mut fault)
+                .table_check(&self.core, &self.used.get(), &mut fault)
         };
         assert_eq!(
             r,
@@ -1005,7 +1008,11 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         let r = self.load_inner(rec, m);
         core.boot_index.set(u32::MAX);
         if r.is_ok() {
-            self.used.set(self.used.get() | 1 << rec);
+            self.used.set({
+                let mut m = self.used.get();
+                m.insert(rec);
+                m
+            });
         }
         self.tables_agree(if r.is_ok() {
             "a load"
@@ -1114,7 +1121,11 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             core.tables().vacate(PackageId(rec as u8), false);
             self.driver.dsp_release(core, rec);
         }
-        self.used.set(self.used.get() & !(1 << rec));
+        self.used.set({
+            let mut m = self.used.get();
+            m.remove(rec);
+            m
+        });
         self.tables_agree("an unload");
     }
 

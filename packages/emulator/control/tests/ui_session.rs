@@ -55,7 +55,7 @@ fn a_session_is_adopted_by_the_load_that_starts_it() {
     // The maps of the running image: the ship map and the addresses the load table is read from (`runtime.maps`).
     let maps = handle.call("runtime.maps", json!({"session": 3})).unwrap();
     assert_eq!(maps["matches"], true, "{maps}");
-    assert!(maps["symbols"]["DKRT_STATE"].is_u64(), "{maps}");
+    assert!(maps["symbols"]["DKRT_INDEX"].is_u64(), "{maps}");
     let ship: serde_json::Value = serde_json::from_str(maps["ship"].as_str().unwrap()).unwrap();
     assert_eq!(ship["kind"], "ship");
     // The same token again is not newer; a reset takes the next one and keeps the runtime report.

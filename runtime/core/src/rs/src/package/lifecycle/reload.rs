@@ -38,7 +38,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let n = self.closure(rec, &mut members);
         members[..n]
             .iter()
-            .any(|&r| crate::package::dsp::ds().mod_len[r] != 0)
+            .any(|&r| crate::package::dsp::col().mod_len[r] != 0)
     }
 
     /// Does a member of the closure of record `rec` hold a processor job? A closure reload has no step that retires it: the job refuses it.
@@ -59,7 +59,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let n = self.closure(rec, &mut members);
         members[..n]
             .iter()
-            .any(|&r| !is_service_rec(r) && crate::package::resident::state::menus_held(r))
+            .any(|&r| !is_service_rec(r) && crate::package::records::menus_held(r))
     }
 
     /// The refusals of a reload of service record `rec` that the system facts do not hold: the menu of a consumer, a DSP part or a processor in the closure (`E_BOOT_ONLY`: the closure reload has
@@ -206,7 +206,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         for &r in members {
             // a consumer comes back from the file it came from; the path pointer a live load gave is the job's buffer, which holds this job's path now
             if !is_service_rec(r) {
-                self.session.modules[r] = records::path(r).as_ptr();
+                self.session.keep_path(r, records::path(r));
             }
             self.session.clear_refusal(PackageId(r as u8));
             self.session.admitted[r] = false;

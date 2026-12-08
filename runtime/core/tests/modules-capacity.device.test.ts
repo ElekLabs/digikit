@@ -116,5 +116,5 @@ async function expectModulesReply(runtime: PatchedSession): Promise<void> {
 
 runtimeTests('MODULES and CAPACITY list the loaded modules, ranges, types and limits', expectModulesReply, {
   devices: ['dt2'],
-  dsp: 'sharc',
+  dsp: 'link',
 });

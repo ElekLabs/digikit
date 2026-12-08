@@ -17,6 +17,7 @@ import {
   type LedsResult,
   type StatusResult,
 } from '@digi/control-client';
+import { framesOf, guardProgress, type EmuStatus } from '@digi/dk-session';
 import {
   coreLibEnv,
   coupledEnv,
@@ -65,6 +66,13 @@ export function minFreeGb(env: string | undefined = process.env.DIGI_MIN_FREE_GB
 }
 const MAX_STEP = 200_000_000;
 const FAULT_KINDS = new Set(['halt', 'fault', 'stall', 'stall.end', 'lagged']);
+
+/** A coupled mode has a ColdFire-side DSP link that acknowledges the code channel: `sharc`, and `link` (no DSP state, no audio). */
+export const acksCodeChannel = (dsp: DspMode): boolean => dsp !== 'cold' && DSP_MODE_FACTS[dsp].acksCodeChannel;
+
+/** What an empty-start baseline shows once loaded: the mode's own status, and audio exactly when the SHARC runs. */
+export const emptyBaselineCoupled = (dsp: DspMode, status: { dsp?: string; audio?: unknown }): boolean =>
+  status.dsp === dsp && (status.audio != null) === (dsp === 'sharc');
 
 /** The emulator modes of `EmulatorDsp` and `cold`: no DSP and no snapshot (every load boots cold). */
 export type DspMode = EmulatorDsp | 'cold';
@@ -216,41 +224,39 @@ export async function withinRuntimeDeadline<T>(deadline: number, operation: () =
 }
 
 /**
- * Wall seconds one slice of emulated time may take before it counts as a hang. A loaded host (many emulators at once) runs several times
- * slower than a quiet one, so a fixed bound on a whole step fails a healthy run; a slice that makes no progress for this long does not.
- * DIGI_PROGRESS_HANG_S overrides it.
+ * Wall seconds the emulator may show no progress during one `step` or `run_until` before it counts as a hang (`guardProgress`, the one owner of
+ * the rule). A loaded host runs a step several times slower, which never fails it while the count advances. DIGI_PROGRESS_HANG_S overrides it.
  */
 export const PROGRESS_HANG_S = Number(process.env.DIGI_PROGRESS_HANG_S ?? 30);
 
-/** One slice: 0.5 emulated seconds (66 M ColdFire instructions, 750 DSP frames). The whole wait is capped at slices times PROGRESS_HANG_S. */
-const SLICE_INSNS = MS * 500;
-const SLICE_FRAMES = 750;
+type StepClient = Pick<Session['client'], 'step' | 'runUntil' | 'watchStatus' | 'cancelJob'>;
 
-type StepClient = Pick<Session['client'], 'step' | 'runUntil'>;
+const guarded = <T>(client: StepClient, run: () => Promise<T>, measure?: (status: EmuStatus) => string) =>
+  guardProgress(() => client.watchStatus() as unknown as Promise<EmuStatus>, run, {
+    hangMs: PROGRESS_HANG_S * 1000,
+    measure,
+    cancel: () => client.cancelJob(),
+  });
 
-/** Step `instructions` in slices; each slice is bounded by PROGRESS_HANG_S of wall time, so the total scales with the emulated time asked for. */
-export async function stepWithProgress(client: StepClient, instructions: number): Promise<void> {
-  for (let left = Math.floor(instructions); left > 0;) {
-    const n = Math.min(left, SLICE_INSNS);
-    await withinRuntimeDeadline(Date.now() + PROGRESS_HANG_S * 1000, () =>
-      client.step(n, { timeout_wall_s: PROGRESS_HANG_S }),
-    );
-    left -= n;
-  }
+/** `cancel` for a stepped clock: ends the daemon job a stalled step left running. */
+export const cancelJob = (client: Pick<StepClient, 'cancelJob'>) => () => client.cancelJob();
+
+/** Step `instructions` and return the daemon's reply; fails only when the emulator makes no progress for PROGRESS_HANG_S. */
+export function stepWithProgress(client: StepClient, instructions: number): Promise<Record<string, unknown>> {
+  return guarded(client, () => client.step(Math.floor(instructions)));
 }
 
-/** Run to the absolute DSP frame `target` in slices, each bounded like `stepWithProgress`. `now` reads the current DSP frame. */
+/**
+ * Run to the absolute DSP frame `target`, failing only on no progress like `stepWithProgress`. `now` reads the current DSP frame. The daemon stops
+ * a `run_until` only at its target (one condition, no elapsed cap beside frames), so the guard's measure is the frame count (`status.dsp_frames`,
+ * the count the job compares): with a halted DSP the ColdFire still runs, and the wait fails after PROGRESS_HANG_S instead of hanging.
+ */
 export async function runUntilFramesWithProgress(
   client: StepClient,
   now: () => Promise<number>,
   target: number,
 ): Promise<void> {
-  for (let at = await now(); at < target; at = await now()) {
-    const next = Math.min(target, at + SLICE_FRAMES);
-    await withinRuntimeDeadline(Date.now() + PROGRESS_HANG_S * 1000, () =>
-      client.runUntil({ frames: next, timeout_wall_s: PROGRESS_HANG_S }),
-    );
-  }
+  if ((await now()) < target) await guarded(client, () => client.runUntil({ frames: target }), framesOf);
 }
 
 export class Session {
@@ -268,7 +274,6 @@ export class Session {
   #closing: Promise<void> | undefined;
   #reloading = false;
   #preserveDiagnostics = false;
-  #watch: Promise<Client> | undefined;
 
   private constructor(options: SessionOptions, daemon: Pick<Daemon, 'client' | 'close'>, ownedDir: string | null) {
     this.options = options;
@@ -333,8 +338,8 @@ export class Session {
     refuseLiveStartUnderReplay(given);
     const options: SessionOptions = { ...given, dsp: resolveDsp(given) };
     noteDeclared({ device: options.device, dsp: options.dsp! });
-    if (options.startEmpty && (options.dsp !== 'sharc' || !options.runtime?.reuse))
-      throw new Error('empty startup requires a reusable coupled session');
+    if (options.startEmpty && (!acksCodeChannel(options.dsp!) || !options.runtime?.reuse))
+      throw new Error("empty startup requires a reusable coupled session (dsp:'sharc' or dsp:'link')");
     if (options.runtime?.reuse && options.mirror) throw new Error('reusable runtime sessions cannot mirror cards');
     if (options.card && options.cardImage) throw new Error('`card` and `cardImage` both name the card: set one');
     const inp = resolveInputs(options.device, options.firmware);
@@ -484,7 +489,6 @@ export class Session {
   /** Let go of the daemon and leave it running (a kept one); the connection of the watchdog goes too. Idempotent; a later `close` does nothing. */
   detach(): Promise<void> {
     return (this.#closing ??= (async () => {
-      void this.#watch?.then((client) => client.close()).catch(() => {});
       this.#daemon.client.close();
     })());
   }
@@ -604,8 +608,10 @@ export class Session {
       const status = (lastStatus = await checked('status.after-load', () => this.client.status()));
       statusPhase = 'after-load';
       phase = 'validate.loaded';
-      if (this.options.startEmpty && (status.dsp !== 'sharc' || status.audio == null))
-        throw new Error('empty coupled baseline did not load coupled audio');
+      if (this.options.startEmpty && !emptyBaselineCoupled(this.dsp, status))
+        throw new Error(
+          `empty coupled baseline did not load the ${this.dsp} DSP side: ${JSON.stringify({ dsp: status.dsp, audio: status.audio })}`,
+        );
       if (
         typeof status.epoch !== 'number' ||
         status.epoch <= epoch ||
@@ -727,7 +733,7 @@ export class Session {
     while (n > 0) {
       const chunk = Math.min(n, MAX_STEP);
       try {
-        await this.client.step(chunk, { timeout_wall_s: 300 });
+        await stepWithProgress(this.client, chunk);
       } catch (err) {
         if (err instanceof RpcError && err.code === 6) {
           this.#collect();
@@ -762,21 +768,9 @@ export class Session {
     return this.client.status();
   }
 
-  /** `status` over a second connection, for a watchdog: it answers while a `firmware.load` runs on the main connection. */
-  async watchStatus(): Promise<StatusResult> {
-    this.#watch ??= (async () => {
-      const socket = readSocket(this.runDir);
-      if (!socket) throw new Error('the daemon has no control socket');
-      return connect(socket);
-    })();
-    try {
-      return await (await this.#watch).status();
-    } catch (error) {
-      // A failed connect or a closed connection is opened again by the next call.
-      void this.#watch?.then((client) => client.close()).catch(() => {});
-      this.#watch = undefined;
-      throw error;
-    }
+  /** `status` over the client's watch connection: it answers while a `firmware.load`, `step` or `run_until` runs on the main connection. */
+  watchStatus(): Promise<StatusResult> {
+    return this.client.watchStatus();
   }
 
   #collect(): void {
@@ -814,7 +808,6 @@ export class Session {
     if (options.preserveDiagnostics) this.#preserveDiagnostics = true;
     return (this.#closing ??= (async () => {
       try {
-        void this.#watch?.then((client) => client.close()).catch(() => {});
         await this.#daemon.close();
       } finally {
         // The one rule for a run dir that Session.start made itself: a clean close removes it, a failed one keeps it.

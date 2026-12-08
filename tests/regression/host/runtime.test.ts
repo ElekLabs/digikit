@@ -11,6 +11,9 @@ const fake = vi.hoisted(() => {
     firmwareLoad: vi.fn(),
     watchdogConfig: vi.fn(),
     status: vi.fn(),
+    watchStatus: vi.fn(async () => {
+      throw new Error('no watch connection');
+    }),
     drainEvents: vi.fn(),
     guardSet: vi.fn(),
     call: vi.fn(),
