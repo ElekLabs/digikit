@@ -38,6 +38,9 @@ export const samples = (ref, count) =>
 /** The sorted plan lines from the gate's explain output and the full task list of `nx affected --explain`. */
 export const planLines = (gateOutput, affectedTasks) => {
   const lines = new Set(affectedTasks.map((t) => `task ${t}`));
+  // the gate runs workspace:lint whatever is affected and prints that line in its plan
+  const always = /^gate: nx run (\S+) \(always/m.exec(gateOutput)?.[1];
+  if (always) lines.add(`task ${always}`);
   for (const raw of gateOutput.split('\n')) {
     const device = /^ {2}(\S+) (\S+\.test\.ts): (.+)$/.exec(raw);
     if (device) {
