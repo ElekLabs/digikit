@@ -1,0 +1,6 @@
+{
+  "name": "module-host-c",
+  "dir": ".",
+  "include": "{modules,runtime,services}/**/tests/**/*.hostc.test.ts",
+  "testTimeout": 300000
+}

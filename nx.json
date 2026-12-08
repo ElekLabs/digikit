@@ -77,6 +77,16 @@
         "externalDependencies": ["vitest"]
       }
     ],
+    "hostCIntegration": [
+      "hostTests",
+      "{workspaceRoot}/vitest.host/module-host-c.json",
+      "{workspaceRoot}/packages/test-support/src/c-harness.ts",
+      "{workspaceRoot}/sdk/include/**/*",
+      "{workspaceRoot}/sdk/src/**/*",
+      "{workspaceRoot}/runtime/core/include/**/*",
+      "{workspaceRoot}/runtime/platform/peer-audio/src/**/*",
+      "{workspaceRoot}/ports/bindings/include/**/*"
+    ],
     "jsToolchain": [
       "{workspaceRoot}/pnpm-workspace.yaml",
       "{workspaceRoot}/nx.json",

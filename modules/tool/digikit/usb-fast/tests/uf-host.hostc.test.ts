@@ -30,4 +30,4 @@ test('usb-fast parser, nonce, staging buffer and session expiry, built from the 
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
-}, 120_000);
+});

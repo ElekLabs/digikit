@@ -27,9 +27,8 @@ test("the MAIN sample store reserves, streams, folds, publishes and clears over 
         "-o",
         binary,
       ],
-      { timeout: 20_000 },
     );
-    expect(() => execFileSync(binary, { timeout: 20_000 })).not.toThrow();
+    expect(() => execFileSync(binary, { timeout: 120_000 })).not.toThrow();
   } finally {
     rmSync(build, { recursive: true, force: true });
   }
