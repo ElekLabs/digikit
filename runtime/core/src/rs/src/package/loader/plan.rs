@@ -124,8 +124,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     pub unsafe fn number_boot_keys(&mut self, admitted: &[bool; BOOT_ROWS], count: usize) {
         let n = count.min(BOOT_ROWS);
         self.tables.accept_admitted(admitted, n);
-        let sel = self.tables.settle_ctx(n);
-        services().settle(&sel);
+        self.settle_logged(None, n);
     }
 }
 
@@ -143,6 +142,11 @@ pub fn keys_of(at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
 /// Forget the tables (the start of a boot's planning).
 pub unsafe fn reset_plan() {
     loader().reset_plan()
+}
+
+/// Reserve the settle block of the boot's numbering (`Loader::reserve_boot_settle`), once, before the boot places its first module block.
+pub unsafe fn reserve_boot_settle() {
+    loader().reserve_boot_settle()
 }
 
 /// Search the card for the services the selection `count` modules long needs, from the tables `capture` kept (`Loader::find_providers`).

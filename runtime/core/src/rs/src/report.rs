@@ -135,7 +135,7 @@ pub unsafe extern "C" fn dkrt_status(out: *mut DkrtStatus) {
     let mut n = 0;
     let mut i = 0;
     while i < REC_CEIL {
-        if s.modules[i].used != 0 {
+        if crate::module_entries::ModuleEntries::loaded(i).is_some() {
             n += 1;
         }
         i += 1;

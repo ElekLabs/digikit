@@ -124,7 +124,7 @@
         "devices": [
           "dt2"
         ],
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": [
           "digikit/debug",
           "digikit/probe",

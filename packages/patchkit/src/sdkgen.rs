@@ -434,7 +434,6 @@ struct FormatLimits {
     record_bytes: u32,
     record_ui_bytes: u32,
     record_align: u32,
-    record_refusal_bytes: u32,
     table_magic: u32,
     table_version: u32,
     provider_max: u32,
@@ -472,7 +471,6 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("RECORD_BYTES", f.record_bytes),
         ("RECORD_UI_BYTES", f.record_ui_bytes),
         ("RECORD_ALIGN", f.record_align),
-        ("RECORD_REFUSAL_BYTES", f.record_refusal_bytes),
         ("TABLE_MAGIC", f.table_magic),
         ("TABLE_VERSION", f.table_version),
         ("PROVIDER_MAX", f.provider_max),
@@ -487,6 +485,8 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("MAX_FX", sdk.limits.max.fx_slots as u32),
         // One value (`[limits.max] modules`), four meanings: each name says what it counts.
         ("SEL_V1_PATHS", sdk.limits.max.modules as u32),
+        // The paths a saved selection holds in all: the first `SEL_V1_PATHS` in the head record, the rest in a tail file.
+        ("SEL_CEIL", sdk.limits.max.selection_paths as u32),
         ("BOOT_ROWS", sdk.limits.max.modules as u32),
         ("REC_CEIL", sdk.limits.max.modules as u32),
         ("SERVICE_RECORD_BASE", sdk.limits.max.modules as u32),
@@ -814,6 +814,7 @@ fn contract_mod(
 #[serde(deny_unknown_fields)]
 pub struct LimitsMax {
     pub modules: u64,
+    pub selection_paths: u64,
     pub map_entries: u64,
     pub fx_slots: u64,
     pub send_slots: u64,
@@ -832,6 +833,7 @@ pub struct LimitsMax {
 fn limits_max_value(m: &LimitsMax, key: &str) -> Option<u64> {
     Some(match key {
         "modules" => m.modules,
+        "selection_paths" => m.selection_paths,
         "map_entries" => m.map_entries,
         "fx_slots" => m.fx_slots,
         "send_slots" => m.send_slots,
@@ -3588,6 +3590,8 @@ pub(crate) struct AbiInputs {
     pub(crate) states: Vec<(String, u8, String)>,
     /// `[limits.max] modules`: the saved selection's v1 paths, the boot rows and the module record ceiling.
     pub(crate) modules: u64,
+    /// `[limits.max] selection_paths`: the paths a saved selection holds in all (`SEL_CEIL`).
+    pub(crate) selection_paths: u64,
     pub(crate) provider_max: u64,
 }
 
@@ -3634,6 +3638,7 @@ pub(crate) fn abi_inputs(text: &str) -> Result<AbiInputs> {
             v
         },
         modules: sdk.limits.max.modules,
+        selection_paths: sdk.limits.max.selection_paths,
         provider_max: sdk.limits.format.provider_max as u64,
     })
 }

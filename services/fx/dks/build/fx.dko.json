@@ -9036,28 +9036,28 @@
    "addend": 64,
    "offset": 22,
    "section": ".text._RNvMs0_NtCsbZiLwzU3xWl_8dkrt_abi4linkNtB5_8Sequence3new",
-   "symbol": ".sec..rodata.global.1a",
+   "symbol": ".sec..rodata.global.1b",
    "type": "cf.32"
   },
   {
    "addend": 68,
    "offset": 28,
    "section": ".text._RNvMs0_NtCsbZiLwzU3xWl_8dkrt_abi4linkNtB5_8Sequence3new",
-   "symbol": ".sec..rodata.global.1a",
+   "symbol": ".sec..rodata.global.1b",
    "type": "cf.32"
   },
   {
    "addend": 76,
    "offset": 34,
    "section": ".text._RNvMs0_NtCsbZiLwzU3xWl_8dkrt_abi4linkNtB5_8Sequence3new",
-   "symbol": ".sec..rodata.global.1a",
+   "symbol": ".sec..rodata.global.1b",
    "type": "cf.32"
   },
   {
    "addend": 72,
    "offset": 46,
    "section": ".text._RNvMs0_NtCsbZiLwzU3xWl_8dkrt_abi4linkNtB5_8Sequence3new",
-   "symbol": ".sec..rodata.global.1a",
+   "symbol": ".sec..rodata.global.1b",
    "type": "cf.32"
   },
   {
@@ -9974,7 +9974,7 @@
   },
   {
    "align": 2,
-   "hex": "2f2f00044eb9000000002040588f7003b0af0008640842007201c0814e7543f900000000222f00081031180067ea43f9000000001031180067de4aa8000466d64aa803c857c0448060ce",
+   "hex": "2f2f00044eb9000000002040588f7003b0af0008640842007201c0814e7543f900000000222f00081031180067ea43f9000000001031180067de4aa8000466d64aa8005857c0448060ce",
    "kind": "text",
    "name": ".text._RINvNtCsitzI368HjBx_11dkrt_svc_fx3dsp7fx_liveNtNtCshHlgyAQLrfn_11dkrt_svc_rt11import_core10ImportCoreECsgBOxDGfs0Es_15dkrt_svc_fx_dks",
    "size": 74
@@ -11233,18 +11233,18 @@
    "size": 80
   },
   {
-   "align": 1,
-   "hex": "4e4f20524f555445204652454573616d652065666665637420696e64657820617320616e206561726c69657220656666656374",
+   "align": 16,
+   "hex": "4e4f20524f555445204652454573616d652065666665637420696e64657820617320616e206561726c69657220656666656374000000000000000000000000000000000000000000000000000000",
    "kind": "data",
    "name": ".rodata.global.1b",
-   "size": 51
+   "size": 78
   },
   {
-   "align": 16,
-   "hex": "4e4f2045464645435453204c4f414445446d6f72652065666665637473207468616e2074686520636861696e2074616b657300000000000000000000000000000000000000000000000000000000",
+   "align": 8,
+   "hex": "4e4f2045464645435453204c4f414445446d6f72652065666665637473207468616e2074686520636861696e2074616b6573",
    "kind": "data",
    "name": ".rodata.global.1a",
-   "size": 78
+   "size": 50
   },
   {
    "align": 8,
@@ -11304,7 +11304,7 @@
   },
   {
    "align": 2,
-   "hex": "2d166686",
+   "hex": "86c02de5",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -12857,7 +12857,7 @@
    "size": 24
   }
  ],
- "source_sha256": "72eee1dbaa66ec8e50298d57d9a9cca4b15b1935c80d8aed14311491e97920b8",
+ "source_sha256": "8c4e2ef8e861ec18186c8251d375cfd2853a5dd6d289009bbb48f4137d153e8f",
  "symbols": [
   {
    "global": false,
@@ -16049,7 +16049,7 @@
  "toolchain": {
   "exports": "DKRT_FXP_FW DK_SVC_OWNER dk_fx_add dk_fx_add_page dk_fx_page_add_param dk_fx_routing_attach dk_fx_set_mix dk_fx_set_routes dk_fx_ui_choice dk_fx_ui_toast dk_module dk_svc_abi fxp_acc fxp_graph fxp_init fxp_keylist fxp_label fxp_list fxp_load fxp_save fxp_sound",
   "instructions_redecoded": "13600",
-  "isa_check": "f1e756dfc5ce6bf6152663e04f28f6d92b55bc528a0575b596023e19c8386100",
+  "isa_check": "c893f4e4263ae400fa346cd9baaefc6ed0aabb8dc3ae80ac425519ab134a3969",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

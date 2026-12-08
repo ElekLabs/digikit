@@ -94,11 +94,9 @@ impl Ops for HostOps<'_> {
     }
     unsafe fn unloaded(&mut self, k: usize) {
         self.l.retire_index(k);
-        crate::boot::unloaded(k);
     }
     unsafe fn retire(&mut self, k: usize) {
         self.l.retire_index(k);
-        crate::boot::restore_live(k);
     }
     unsafe fn dsp_result(&mut self, k: usize) -> Option<i32> {
         RealOps.dsp_result(k)

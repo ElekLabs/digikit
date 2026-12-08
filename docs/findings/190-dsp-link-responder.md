@@ -108,3 +108,29 @@ use `sharc`.
   stats pages (window 3 is acknowledged, never produced). `pcm.*`, `dsp.*`, `audio.*` and `sharc.*` fail in a test session.
 - The acknowledgement follows the rules of the DSP's hook for a DSP that works; a DSP that halts or restarts is not modelled
   (`dsp_restarted` has no event source, above).
+
+## Link counts as coupled (tests moved off the SHARC)
+
+`Session.start` takes `startEmpty` on a reusable session of any mode that acknowledges the code channel (`acksCodeChannel`: `sharc`, `link`), and
+`expectModuleLoad` (`tests/conformance/assert-load.ts`) accepts `link`. A DSP RPC (`pcm.*`, `dsp.*`, `audio.*`, `sharc.*`) still throws on `link` with
+a named error (`DSP_ONLY_RPC`), so a test that moved wrongly fails loudly. **[V]** Each moved file below passed on `link`.
+
+| file | test | old -> new | reason | min/week of the audit |
+| --- | --- | --- | --- | --- |
+| diag/memaudit | the clean, stray and full sets | sharc -> link | ColdFire write watch; the machines service needs the code channel acknowledged | 211 |
+| boot/boot-restart | select, restart, boot | sharc -> link | voice rows now read from the ColdFire pool `machines.voice_rows` (CAPACITY); the per-row type check read the DSP registry and is dropped | 209.9 |
+| boot/safe-mode | counter, flag, power cuts, reset in init | sharc -> link | `dsp.peek` of the rows replaced by the pool read | 80.6 |
+| boot/safe-mode-key | cold boot with REC held / released | sharc (kept, split out) | `initial_buttons` is refused without the coupled engine (`firmware_load/inner.rs`), not a DSP read | 127.7 |
+| capacity/inferred-needs | MODULES against CAPACITY | sharc -> link | CAPACITY and MODULES are ColdFire | 88.3 |
+| machines/machine-rows-dn2, frametype-hook | tables, rows, frame type hook | sharc -> link | ColdFire tables and the frame-type interrupt | 83.0 |
+| machines/roundtrip, src-page-dt2 | project round trip, SRC page | sharc -> link | page and row assertions on ColdFire | 57.5 |
+| modules-capacity | MODULES, CAPACITY lists | sharc -> link | ColdFire | 7.2 |
+| fixtures/module-load, conformance load-dn2, load-dt2 | module loads | sharc -> link, `patchSet: 'device'` | nothing from the DSP is compared; the emulator set widens the wire, link refuses it | 148.7 |
+| introblank | no boot screen, boot screen selected | sharc -> link | intro frame hash and tick counter (ColdFire) | 61.3 |
+| introblank-note | a note plays | sharc (kept, split out) | PCM peak | (in the line above) |
+| bootscreen-safe | REC held | sharc (kept) | `initial_buttons`, as safe-mode-key | 53.0 |
+| bootscreen-fault | a fault in the intro callback halts | sharc (kept) | on link the halt reaches the client as `RpcError: Halted (code 6)`, on sharc as `guest fault during boot: Halted`: a difference of the daemon's halt report, not of DSP state | 17.4 |
+| fx-track-route-kit test 2 | project save controls | sharc (kept) | the shared booter `inspectFxBoot` compares DSP image bytes and starts a PCM tap | 65.1 |
+
+Moved: about 947 recorded minutes of the 4,712 on sharc (20%; the records span 5.1 days, so a week is more). **[O]** `initial_buttons` on link
+(the cold boot with a key held) would move safe-mode-key and bootscreen-safe, about 181 minutes; **[O]** the halt report of link.

@@ -124,8 +124,8 @@ fn a_service_cannot_load_or_unload_the_file_of_a_loaded_service_and_a_reload_of_
         // a loaded service: the first provider record, with its path
         let rec = dkrt_abi::PROVIDER_BASE;
         let path = b"services/svc.dks\0";
-        crate::package::records::module(rec).used = 1;
-        crate::package::records::path(rec)[..path.len()].copy_from_slice(path);
+        crate::package::records::test_module(rec).used = 1;
+        crate::package::records::path_mut(rec).unwrap()[..path.len()].copy_from_slice(path);
         let answers = [LIVE_LOAD, LIVE_UNLOAD].map(|op| dkc_live(op, path.as_ptr()));
         assert_eq!(answers, [E_FORMAT; 2]);
         assert_eq!(job().phase, 0, "nothing is queued");
@@ -136,8 +136,8 @@ fn a_service_cannot_load_or_unload_the_file_of_a_loaded_service_and_a_reload_of_
             "the reload of a service is queued"
         );
         *job() = Job::new();
-        crate::package::records::module(rec).used = 0;
-        crate::package::records::path(rec)[..path.len()].fill(0);
+        crate::package::records::test_module(rec).used = 0;
+        crate::package::records::path_mut(rec).unwrap()[..path.len()].fill(0);
     }
 }
 

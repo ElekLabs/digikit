@@ -204,7 +204,7 @@ unsafe extern "C" fn load_file(path: *const u8) -> i32 {
 unsafe extern "C" fn module_extra(i: u32, out: *mut ModuleExtra) {
     let i = i as usize;
     *out = ModuleExtra {
-        dsp_size: dsp::ds().mod_len[i],
+        dsp_size: crate::package::dsp::col().mod_len[i],
         ctx: entry::ctx_addr(i).get(),
     };
 }

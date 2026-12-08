@@ -837,6 +837,7 @@ fn start_dsp_hands_a_package_with_a_dsp_part_to_the_dsp_loader_once_and_a_packag
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         *crate::package::dsp::ds() = core::mem::zeroed();
+        *crate::package::dsp::col() = core::mem::zeroed();
         crate::package::dsp::init_once();
         let mut l = loader_of(Init::Ok, module_file());
         let mut s = shared(&mut l);
@@ -859,6 +860,7 @@ fn start_dsp_hands_a_package_with_a_dsp_part_to_the_dsp_loader_once_and_a_packag
         assert_ne!(crate::package::dsp::ds().phase, 0);
         assert!(!host.start_dsp(id(0)), "the part is handed over once");
         *crate::package::dsp::ds() = core::mem::zeroed();
+        *crate::package::dsp::col() = core::mem::zeroed();
     }
 }
 

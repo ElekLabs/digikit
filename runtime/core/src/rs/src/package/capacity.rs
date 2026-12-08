@@ -62,7 +62,7 @@ unsafe fn core_figures() -> [Figures; CORE_POOLS.len()] {
     let mut mods = 0;
     let mut i = 0;
     while i < REC_CEIL {
-        if s.modules[i].used != 0 {
+        if crate::package::records::module(i).used != 0 {
             mods += 1;
         }
         i += 1;

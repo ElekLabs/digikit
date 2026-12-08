@@ -364,7 +364,9 @@ function lines(): string[] {
   l.push(
     `  ${f(r.insn_per_block)} instructions per block, ${f(r.insn_per_sample_per_voice, 2)} per sample per voice, ${f(r.insn_per_audio_s, 0)} per audio second`,
   );
-  l.push(`  runtime adapter around it: ${f(r.runtime_adapter_insn_per_block)} per block (not the module's)`);
+  l.push(
+    `  runtime adapter around it: ${f(r.runtime_adapter_insn_per_block)} per block, the block hook included (not the module's)`,
+  );
   l.push(
     `  budget: ${pct(r.budget.pct_of_voice_block)} of one voice's ${f(r.budget.voice_block, 0)}, ${pct(r.budget.pct_of_headroom)} of the headroom ${f(r.budget.headroom, 0)}`,
   );

@@ -228,12 +228,14 @@ impl PendingDevice {
             &self.device,
             &self.config,
             self.sample_format,
-            ring,
-            underruns,
-            callback_frames,
-            producer_thread,
-            stream_errors,
-            options,
+            StreamInputs {
+                ring,
+                underruns,
+                callback_frames,
+                producer_thread,
+                stream_errors,
+                options,
+            },
         )?;
         stream
             .play()
@@ -287,17 +289,30 @@ fn pick_config(
     Ok((default.config(), default.sample_format(), true))
 }
 
-fn build_stream(
-    device: &cpal::Device,
-    config: &StreamConfig,
-    sample_format: SampleFormat,
+/// What an output stream's callback reads and counts.
+struct StreamInputs {
     ring: Arc<SpscRing>,
     underruns: Arc<AtomicU64>,
     callback_frames: Arc<AtomicU64>,
     producer_thread: Thread,
     stream_errors: StreamErrors,
     options: SinkOptions,
+}
+
+fn build_stream(
+    device: &cpal::Device,
+    config: &StreamConfig,
+    sample_format: SampleFormat,
+    inputs: StreamInputs,
 ) -> Result<cpal::Stream, String> {
+    let StreamInputs {
+        ring,
+        underruns,
+        callback_frames,
+        producer_thread,
+        stream_errors,
+        options,
+    } = inputs;
     let channels = config.channels as usize;
     let err_fn = move |err| {
         stream_errors.record();

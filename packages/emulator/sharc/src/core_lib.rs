@@ -38,7 +38,8 @@ pub fn load(path: &Path, env_suffix: &'static str) -> Result<&'static GenCore, S
     let lib = dynlib::open(path)?;
     let sym = |name: &str| {
         let n = CString::new(name).expect("symbol name");
-        let p = dynlib::symbol(lib, &n);
+        // SAFETY: `lib` is the handle `dynlib::open` returned above and stays open for the process.
+        let p = unsafe { dynlib::symbol(lib, &n) };
         if p.is_null() {
             Err(format!("{}: no symbol {name}", path.display()))
         } else {

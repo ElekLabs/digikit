@@ -52,6 +52,7 @@ mod watch;
 mod worker;
 mod health;
 mod mailbox;
+mod module_entries;
 mod platform;
 mod stock_kit;
 pub mod level;

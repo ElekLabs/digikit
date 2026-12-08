@@ -6,8 +6,14 @@
     "runtimeAcceptance": [
       {
         "files": ["tests/introblank.device.test.ts"],
+        "dsp": "link",
+        "modules": ["tools/bootscreen"],
+        "plusdrive": true
+      },
+      {
+        "files": ["tests/introblank-note.device.test.ts"],
         "dsp": "sharc",
-        "modules": ["tools/bootscreen", "test/sine", "core/services/machines"],
+        "modules": ["test/sine", "core/services/machines"],
         "plusdrive": true,
         "incidental": [
           {

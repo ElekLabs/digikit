@@ -80,7 +80,9 @@ impl Capture {
             let frames = block.len() / channels;
             let stereo = &mut stereo[..frames * CHANNELS];
             for (pair, frame) in stereo
-                .chunks_exact_mut(CHANNELS)
+                .as_chunks_mut::<CHANNELS>()
+                .0
+                .iter_mut()
                 .zip(block.chunks_exact(channels))
             {
                 pair[0] = pcm(f32::from_sample(frame[0]));
@@ -148,7 +150,7 @@ impl Playback {
             };
             for (frame, pair) in block
                 .chunks_exact_mut(channels)
-                .zip(stereo[..frames * CHANNELS].chunks_exact(CHANNELS))
+                .zip(stereo[..frames * CHANNELS].as_chunks::<CHANNELS>().0)
             {
                 frame[0] = T::from_sample(pcm(pair[0]).min(ceiling));
                 frame[1] = T::from_sample(pcm(pair[1]).min(ceiling));

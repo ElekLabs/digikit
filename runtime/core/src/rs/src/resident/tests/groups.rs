@@ -6,7 +6,7 @@ use crate::test_lock::LOCK;
 use core::ptr::{addr_of, addr_of_mut};
 use dkrt_abi::module::LOG_NAME;
 use dkrt_abi::resident::{ApiFns, BootFns, Group, IntroFns, ResidentTable, StoreWriterFns, TransportFns};
-use dkrt_sdk::{DkrtBootInfo, NEEDS_LEN, BOOT_ROWS};
+use dkrt_sdk::{NEEDS_LEN, BOOT_ROWS};
 
 // ---- the facade reaches the entry of its group -------------------------------------------------------------------------------------------------------------
 
@@ -53,9 +53,6 @@ extern "C" fn f_is_locked() -> bool {
 extern "C" fn f_retire(owner: u32) {
     saw("retire", [owner as u64, 0, 0, 0, 0])
 }
-unsafe extern "C" fn f_note_boot_path(k: u32, path: *const u8) {
-    saw("note_boot_path", [k as u64, path as u64, 0, 0, 0])
-}
 unsafe extern "C" fn f_report_module(k: u32, path: *const u8, result: i32, missing: *const u8, name: *const u8) {
     saw("report_module", [k as u64, path as u64, result as u32 as u64, missing as u64, name as u64])
 }
@@ -71,12 +68,6 @@ unsafe extern "C" fn f_report_taken_down(idx: u32, code: i32) {
 unsafe extern "C" fn f_begin_live(k: u32) {
     saw("begin_live", [k as u64, 0, 0, 0, 0])
 }
-unsafe extern "C" fn f_restore_live(k: u32) {
-    saw("restore_live", [k as u64, 0, 0, 0, 0])
-}
-unsafe extern "C" fn f_unloaded(k: u32) {
-    saw("unloaded", [k as u64, 0, 0, 0, 0])
-}
 unsafe extern "C" fn f_live_index(path: *const u8, live: *const bool, out: *mut u32) -> i32 {
     saw("live_index", [path as u64, live as u64, 0, 0, 0]);
     *out = 5;
@@ -86,21 +77,24 @@ unsafe extern "C" fn f_account_load(k: u32, path: *const u8, result: i32, missin
     saw("account_load", [k as u64, path as u64, result as u32 as u64, missing as u64, name as u64])
 }
 
+unsafe extern "C" fn f_loads(out: *mut u8) -> u32 {
+    saw("loads", [out as u64, 0, 0, 0, 0]);
+    9
+}
+
 static FAKE_API: Group<ApiFns> = Group::new(ApiFns { card_busy: f_card_busy, notify_unload: f_notify_unload, poll_drop_range: f_poll_drop_range });
 static FAKE_TRANSPORT: Group<TransportFns> = Group::new(TransportFns { reply: f_reply, reply_body: f_reply_body });
 static FAKE_INTRO: Group<IntroFns> = Group::new(IntroFns { commit: f_commit, discard: f_discard });
 static FAKE_STORE_WRITER: Group<StoreWriterFns> = Group::new(StoreWriterFns { is_open: f_is_open, is_locked: f_is_locked, retire: f_retire });
 static FAKE_BOOT: Group<BootFns> = Group::new(BootFns {
-    note_boot_path: f_note_boot_path,
     report_module: f_report_module,
     report_provider: f_report_provider,
     report_dsp: f_report_dsp,
     report_taken_down: f_report_taken_down,
     begin_live: f_begin_live,
-    restore_live: f_restore_live,
-    unloaded: f_unloaded,
     live_index: f_live_index,
     account_load: f_account_load,
+    loads: f_loads,
 });
 
 /// Reinstalls the real table when dropped, also when an assert unwinds.
@@ -141,16 +135,15 @@ fn the_facade_calls_the_entry_of_the_api_transport_intro_writer_and_boot_groups(
         assert!(facade::store_writer::is_open());
         assert!(facade::store_writer::is_locked());
         facade::store_writer::retire(9);
-        facade::boot::note_boot_path(1, path.as_ptr());
         facade::boot::report_module(2, path.as_ptr(), -9, &missing, &name);
         facade::boot::report_provider(&path[..5], 4, 0xabcd, 0x5000);
         facade::boot::report_dsp(6, -2);
         facade::boot::report_taken_down(7, -3);
         facade::boot::begin_live(8);
-        facade::boot::restore_live(9);
-        facade::boot::unloaded(10);
         assert_eq!(facade::boot::live_index(path.as_ptr(), &live), Ok(5));
         facade::boot::account_load(11, path.as_ptr(), -5, missing, &name);
+        let mut reply = [0u8; dkrt_abi::state::loads_len(BOOT_ROWS)];
+        assert_eq!(facade::boot::loads(&mut reply), 9);
         let p = path.as_ptr() as u64;
         let seen = (*addr_of!(SEEN)).clone();
         let at = |i: usize| seen[i];
@@ -164,41 +157,31 @@ fn the_facade_calls_the_entry_of_the_api_transport_intro_writer_and_boot_groups(
         assert_eq!(at(7), ("is_open", [0; 5]));
         assert_eq!(at(8), ("is_locked", [0; 5]));
         assert_eq!(at(9), ("retire", [9, 0, 0, 0, 0]));
-        assert_eq!(at(10), ("note_boot_path", [1, p, 0, 0, 0]));
-        assert_eq!(at(11).1[..3], [2, p, (-9i32) as u32 as u64]);
-        assert_eq!(at(11).1[3], missing.as_ptr() as u64);
-        assert_eq!(at(11).1[4], name.as_ptr() as u64);
-        assert_eq!(at(12), ("report_provider", [p, 5, 4, 0xabcd, 0x5000]));
-        assert_eq!(at(13), ("report_dsp", [6, (-2i32) as u32 as u64, 0, 0, 0]));
-        assert_eq!(at(14), ("report_taken_down", [7, (-3i32) as u32 as u64, 0, 0, 0]));
-        assert_eq!(at(15), ("begin_live", [8, 0, 0, 0, 0]));
-        assert_eq!(at(16), ("restore_live", [9, 0, 0, 0, 0]));
-        assert_eq!(at(17), ("unloaded", [10, 0, 0, 0, 0]));
-        assert_eq!(at(18).0, "live_index");
-        assert_eq!(at(18).1[..2], [p, live.as_ptr() as u64]);
-        assert_eq!(at(19).1[..3], [11, p, (-5i32) as u32 as u64]);
-        assert_eq!(at(19).1[4], name.as_ptr() as u64);
-        assert_eq!(seen.len(), 20);
+        assert_eq!(at(10).1[..3], [2, p, (-9i32) as u32 as u64]);
+        assert_eq!(at(10).1[3], missing.as_ptr() as u64);
+        assert_eq!(at(10).1[4], name.as_ptr() as u64);
+        assert_eq!(at(11), ("report_provider", [p, 5, 4, 0xabcd, 0x5000]));
+        assert_eq!(at(12), ("report_dsp", [6, (-2i32) as u32 as u64, 0, 0, 0]));
+        assert_eq!(at(13), ("report_taken_down", [7, (-3i32) as u32 as u64, 0, 0, 0]));
+        assert_eq!(at(14), ("begin_live", [8, 0, 0, 0, 0]));
+        assert_eq!(at(15).0, "live_index");
+        assert_eq!(at(15).1[..2], [p, live.as_ptr() as u64]);
+        assert_eq!(at(16).1[..3], [11, p, (-5i32) as u32 as u64]);
+        assert_eq!(at(16).1[4], name.as_ptr() as u64);
+        assert_eq!(at(17).0, "loads");
+        assert_eq!(seen.len(), 18);
     }
 }
 
 // ---- the thunks give the owner's effect --------------------------------------------------------------------------------------------------------------------
 
-/// The bytes of the boot record and the module names: what the boot thunks write.
+/// The bytes of the boot record: what the boot thunks write.
 fn boot_bytes() -> std::vec::Vec<u8> {
-    unsafe {
-        let mut v = core::slice::from_raw_parts(addr_of!(crate::boot::DKRT_BOOT) as *const u8, core::mem::size_of::<DkrtBootInfo>()).to_vec();
-        v.extend_from_slice(core::slice::from_raw_parts(addr_of!(crate::boot::BOOT_NAME) as *const u8, core::mem::size_of_val(&*addr_of!(crate::boot::BOOT_NAME))));
-        v
-    }
+    unsafe { core::slice::from_raw_parts(addr_of!(crate::boot::DKRT_BOOT) as *const u8, core::mem::size_of::<dkrt_abi::resident::BootSummary>()).to_vec() }
 }
 
 fn set_boot_bytes(v: &[u8]) {
-    unsafe {
-        let n = core::mem::size_of::<DkrtBootInfo>();
-        core::ptr::copy_nonoverlapping(v.as_ptr(), addr_of_mut!(crate::boot::DKRT_BOOT) as *mut u8, n);
-        core::ptr::copy_nonoverlapping(v[n..].as_ptr(), addr_of_mut!(crate::boot::BOOT_NAME) as *mut u8, v.len() - n);
-    }
+    unsafe { core::ptr::copy_nonoverlapping(v.as_ptr(), addr_of_mut!(crate::boot::DKRT_BOOT) as *mut u8, v.len()) }
 }
 
 /// The last log event and the count.
@@ -231,8 +214,6 @@ fn the_boot_group_gives_what_the_boot_gives() {
             let mut live = [true; BOOT_ROWS];
             live[3] = false;
             unsafe {
-                script!(@call $via, note_boot_path(0, path.as_ptr()));
-                script!(@call $via, note_boot_path(3, path.as_ptr()));
                 out.push(script!(@live $via, &live));
                 script!(@call $via, begin_live(3));
                 script!(@call $via, report_module(3, path.as_ptr(), -9, &missing, &name));
@@ -240,25 +221,17 @@ fn the_boot_group_gives_what_the_boot_gives() {
                 script!(@call $via, report_dsp(3, 0));
                 script!(@call $via, report_taken_down(3, -7));
                 script!(@call $via, account_load(3, path.as_ptr(), -9, missing, &name));
-                script!(@call $via, restore_live(3));
-                script!(@call $via, unloaded(2));
             }
             out.push(boot_bytes());
             (out, log_tail())
         }};
-        (@call table, note_boot_path($k:expr, $p:expr)) => { (r.note_boot_path)($k, $p) };
         (@call table, begin_live($k:expr)) => { (r.begin_live)($k) };
-        (@call table, restore_live($k:expr)) => { (r.restore_live)($k) };
-        (@call table, unloaded($k:expr)) => { (r.unloaded)($k) };
         (@call table, report_module($k:expr, $p:expr, $r:expr, $m:expr, $n:expr)) => { (r.report_module)($k, $p, $r, $m.as_ptr(), $n.as_ptr()) };
         (@call table, report_provider($p:expr, $r:expr, $h:expr, $b:expr)) => { (r.report_provider)($p.as_ptr(), $p.len() as u32, $r, $h, $b) };
         (@call table, report_dsp($i:expr, $r:expr)) => { (r.report_dsp)($i, $r) };
         (@call table, report_taken_down($i:expr, $c:expr)) => { (r.report_taken_down)($i, $c) };
         (@call table, account_load($k:expr, $p:expr, $r:expr, $m:expr, $n:expr)) => { (r.account_load)($k, $p, $r, $m.as_ptr(), $n.as_ptr()) };
-        (@call owner, note_boot_path($k:expr, $p:expr)) => { crate::boot::note_boot_path($k as usize, $p) };
         (@call owner, begin_live($k:expr)) => { crate::boot::begin_live($k as usize) };
-        (@call owner, restore_live($k:expr)) => { crate::boot::restore_live($k as usize) };
-        (@call owner, unloaded($k:expr)) => { crate::boot::unloaded($k as usize) };
         (@call owner, report_module($k:expr, $p:expr, $r:expr, $m:expr, $n:expr)) => { crate::boot::report_module($k as usize, $p, $r, &$m, &$n) };
         (@call owner, report_provider($p:expr, $r:expr, $h:expr, $b:expr)) => { crate::boot::report_provider($p, $r, $h, $b) };
         (@call owner, report_dsp($i:expr, $r:expr)) => { crate::boot::report_dsp($i, $r) };

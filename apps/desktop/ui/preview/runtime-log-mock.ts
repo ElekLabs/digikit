@@ -133,14 +133,17 @@ const emulatorBoot1: Boot = {
   ],
 };
 
-/** Where DKRT_STATE sits in the fake guest, and its bytes: ten header words, 13 words per slot (used, name[32], version, base, size, fini); slot 0 holds test/dyn-demo. */
-export const PREVIEW_STATE = 0x40100000;
+/** Where DKRT_INDEX sits in the fake guest, and the bytes of the guest: the index holds the address of the entry of slot 0, which holds test/dyn-demo (the magic "MREC", then the module: used, name[32], version, base, size, fini). */
+export const PREVIEW_INDEX = 0x40100000;
+const PREVIEW_ENTRY = PREVIEW_INDEX + 0x100;
 const previewState = (() => {
-  const m = new DataView(new ArrayBuffer(40 + 52 * 2));
-  m.setUint32(40, 1);
-  [...'test/dyn-demo'].forEach((c, i) => m.setUint8(44 + i, c.charCodeAt(0)));
-  m.setUint32(40 + 4 + 32 + 4, 0x47e10000);
-  m.setUint32(40 + 4 + 32 + 8, 0x80);
+  const m = new DataView(new ArrayBuffer(0x100 + 56));
+  m.setUint32(0, PREVIEW_ENTRY);
+  m.setUint32(0x100, 0x4d524543);
+  m.setUint32(0x100 + 4, 1);
+  [...'test/dyn-demo'].forEach((c, i) => m.setUint8(0x100 + 8 + i, c.charCodeAt(0)));
+  m.setUint32(0x100 + 4 + 32 + 4 + 4, 0x47e10000);
+  m.setUint32(0x100 + 4 + 32 + 8 + 4, 0x80);
   return new Uint8Array(m.buffer);
 })();
 
@@ -233,8 +236,8 @@ function session(script: Script): FollowSession {
     // PEEK of the fake guest: the module table only
     async peek(addr, len) {
       await gate();
-      if (addr < PREVIEW_STATE || addr + len > PREVIEW_STATE + previewState.length) throw new Error('E_PEEK');
-      return previewState.slice(addr - PREVIEW_STATE, addr - PREVIEW_STATE + len);
+      if (addr < PREVIEW_INDEX || addr + len > PREVIEW_INDEX + previewState.length) throw new Error('E_PEEK');
+      return previewState.slice(addr - PREVIEW_INDEX, addr - PREVIEW_INDEX + len);
     },
     async logPage(from) {
       await gate();

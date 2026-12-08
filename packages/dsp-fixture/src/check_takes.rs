@@ -31,7 +31,9 @@ pub fn check_takes_json(body: &Value) -> Result<Value, String> {
             return Err(format!("take {name}: PCM is not whole float32 words"));
         }
         let pcm = bytes
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|word| f32::from_le_bytes([word[0], word[1], word[2], word[3]]))
             .collect();
         let take = Take::new(capture.rate, pcm).map_err(|e| format!("take {name}: {e}"))?;

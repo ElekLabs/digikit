@@ -144,7 +144,7 @@ for (const sc of SCENARIOS) {
     const selectionOf = (set: string) => sc.sets[set]!.map((id) => moduleStorePath(device, id));
     // The first boot runs the DT2 filesystem check; a card the firmware saved a project on never does, so the later boots are a second daemon with the check relaxed
     // (the environment is the daemon's, as in Python where `Ctx.rig` relaxes used cards only). The stock firmware's project seeds the first card (Python `Env.card`).
-    const base = { dsp: 'sharc' as const, roots: RT, symbols: [] };
+    const base = { dsp: 'link' as const, roots: RT, symbols: [] };
     const first = cardRig(device, sc.name, {
       ...base,
       initial: () => ({ modules, selection: selectionOf(sc.order[0]!) }),

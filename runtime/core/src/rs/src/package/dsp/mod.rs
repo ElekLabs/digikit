@@ -21,6 +21,8 @@
 //! module's range behind the image, bss and voice states (`state_bytes` of its `dk_fx_desc`).
 //!
 //! Nothing here runs unless the file has a DSP section; the link to `core/dsp-link`, `core/dyndsp` and `core/dynfx` is optional.
+mod column;
+
 use crate::package::handlers::{services, Claim, ServiceTable};
 use crate::package::resident::{arena, links};
 use core::ptr::{addr_of_mut, read_volatile};
@@ -55,6 +57,8 @@ pub(crate) const DL_ERROR: u32 = 3;
 /// The loader's state (`DspState`). The voice rows and the effect rows are the services' own (`DKRT_VROWS`, `DKRT_FROWS`).
 #[no_mangle]
 pub static mut DKRT_DSP: DspState = unsafe { core::mem::zeroed() };
+
+pub use column::{col, DKRT_DSP_RANGES};
 
 pub fn ds() -> &'static mut DspState {
     unsafe { &mut *addr_of_mut!(DKRT_DSP) }
@@ -168,11 +172,10 @@ pub unsafe fn area_stats() -> (u32, u32) {
     if total == 0 {
         return (0, 0);
     }
-    let d = ds();
     let mut used = 0;
     let mut i = 0;
     while i < dkrt_abi::REC_CEIL {
-        used += d.mod_len[i];
+        used += col().mod_len[i];
         i += 1;
     }
     let mut largest = 0;
@@ -181,8 +184,8 @@ pub unsafe fn area_stats() -> (u32, u32) {
         let mut next = total;
         i = 0;
         while i < dkrt_abi::REC_CEIL {
-            if d.mod_len[i] != 0 && d.mod_off[i] >= cursor && d.mod_off[i] < next {
-                next = d.mod_off[i];
+            if col().mod_len[i] != 0 && col().mod_off[i] >= cursor && col().mod_off[i] < next {
+                next = col().mod_off[i];
             }
             i += 1;
         }
@@ -195,8 +198,8 @@ pub unsafe fn area_stats() -> (u32, u32) {
         let mut len = 0;
         i = 0;
         while i < dkrt_abi::REC_CEIL {
-            if d.mod_len[i] != 0 && d.mod_off[i] == next {
-                len = d.mod_len[i];
+            if col().mod_len[i] != 0 && col().mod_off[i] == next {
+                len = col().mod_len[i];
             }
             i += 1;
         }
@@ -207,12 +210,11 @@ pub unsafe fn area_stats() -> (u32, u32) {
 
 /// First fit: the lowest offset whose byte address is `align`-aligned and whose `len` bytes touch no other range.
 pub(crate) unsafe fn alloc_range(len: u32, align: u32) -> Option<u32> {
-    let d = ds();
     capacity::first_fit(
         iw(I_AREA),
         iw(I_AREA_BYTES),
-        &d.mod_off,
-        &d.mod_len,
+        &col().mod_off,
+        &col().mod_len,
         len,
         align,
     )
@@ -484,8 +486,8 @@ pub unsafe fn reserve(rec: usize, job: &Job) -> i32 {
         state_at: (job.image_size + job.bss + 7) & !7,
     };
     services().dsp_claim(&mut claim);
-    d.mod_off[rec] = off;
-    d.mod_len[rec] = len;
+    col().mod_off[rec] = off;
+    col().mod_len[rec] = len;
     d.send_base = base;
     d.send_len = job.image_size;
     d.send_buf = block;
@@ -495,14 +497,13 @@ pub unsafe fn reserve(rec: usize, job: &Job) -> i32 {
 /// Give back what `reserve` took for module record `rec` (the rows must have been cleared first).
 pub(crate) unsafe fn unreserve(rec: usize) {
     services().dsp_release(rec);
-    let d = ds();
-    d.mod_off[rec] = 0;
-    d.mod_len[rec] = 0;
+    col().mod_off[rec] = 0;
+    col().mod_len[rec] = 0;
 }
 
 /// The byte address in the DSP area where the range of record `rec` starts (`reserve` has run for it).
 pub(crate) unsafe fn range_base(rec: usize) -> u32 {
-    iw(I_AREA) + ds().mod_off[rec]
+    iw(I_AREA) + col().mod_off[rec]
 }
 
 /// The first byte of the area: the slot block of core/dsp-link lies directly below it, in the byte addresses of window 0.
@@ -521,13 +522,13 @@ pub(crate) unsafe fn dequeue(rec: usize) -> bool {
     let d = ds();
     let mut i = 0;
     while i < d.nwait as usize {
-        if d.waiting[i].rec as usize == rec {
-            if !d.waiting[i].send_buf.is_null() {
-                arena::free(d.waiting[i].send_buf);
+        if col().waiting[i].rec as usize == rec {
+            if !col().waiting[i].send_buf.is_null() {
+                arena::free(col().waiting[i].send_buf);
             }
             let mut k = i + 1;
             while k < d.nwait as usize {
-                d.waiting[k - 1] = d.waiting[k];
+                col().waiting[k - 1] = col().waiting[k];
                 k += 1;
             }
             d.nwait -= 1;
@@ -557,7 +558,7 @@ pub unsafe fn quiesce(rec: usize) -> bool {
         return false;
     }
     let d = ds();
-    if d.mod_len[rec] == 0 {
+    if col().mod_len[rec] == 0 {
         return true;
     }
     // the load of this module may have a transfer on the wire that reads its image buffer: wait for it before anything is freed
@@ -602,7 +603,7 @@ pub unsafe fn launch(mut p: Pending) {
     if d.phase == PH_IDLE && d.nwait == 0 {
         start(p);
     } else {
-        d.waiting[d.nwait as usize] = p;
+        col().waiting[d.nwait as usize] = p;
         d.nwait += 1;
     }
 }
@@ -625,10 +626,10 @@ pub(crate) unsafe fn next_job() {
     }
     let d = ds();
     if d.nwait > 0 {
-        let p = d.waiting[0];
+        let p = col().waiting[0];
         let mut k = 1;
         while k < d.nwait as usize {
-            d.waiting[k - 1] = d.waiting[k];
+            col().waiting[k - 1] = col().waiting[k];
             k += 1;
         }
         d.nwait -= 1;

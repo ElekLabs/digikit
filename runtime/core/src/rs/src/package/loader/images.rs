@@ -26,6 +26,10 @@ pub trait Images {
     unsafe fn stage(&mut self, path: *const u8) -> Result<Staged, i32>;
     /// A block of at least `n` bytes; `None` when none fits.
     unsafe fn alloc(&mut self, n: u32) -> Option<Block>;
+    /// A block of at least `n` bytes for short-lived use (placed at the top of the arena); `None` when none fits. A fake without an arena shape gives `alloc`'s block.
+    unsafe fn alloc_tail(&mut self, n: u32) -> Option<Block> {
+        self.alloc(n)
+    }
     unsafe fn free(&mut self, addr: DevAddr);
     /// The address of the import `name` (NUL-terminated), 0 when the runtime has none (`import_addr`).
     unsafe fn import_addr(&mut self, name: *const u8) -> u32;
@@ -89,6 +93,17 @@ impl Images for RealImages {
     }
     unsafe fn alloc(&mut self, n: u32) -> Option<Block> {
         let a = crate::package::resident::arena::alloc(n);
+        if a.is_null() {
+            None
+        } else {
+            Some(Block {
+                ptr: a.ptr(),
+                addr: a,
+            })
+        }
+    }
+    unsafe fn alloc_tail(&mut self, n: u32) -> Option<Block> {
+        let a = crate::package::resident::arena::alloc_tail(n);
         if a.is_null() {
             None
         } else {

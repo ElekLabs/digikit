@@ -89,7 +89,7 @@ fn the_scratch_is_freed_after_a_refusal_in_each_phase_of_the_commit() {
                 l.m.live.is_empty(),
                 "phase {phase}: the module's, collect, scratch and record blocks are free"
             );
-            assert_eq!(st().modules[0].used, 0);
+            assert_eq!(crate::package::records::module(0).used, 0);
             // the record loads again: nothing of the refused load stayed
             l.r.service = FakeService {
                 record: 0,
@@ -114,7 +114,7 @@ fn the_scratch_is_freed_after_a_failed_init() {
             l.m.live.is_empty(),
             "the scratch goes back with the other blocks"
         );
-        assert_eq!(st().modules[0].used, 0);
+        assert_eq!(crate::package::records::module(0).used, 0);
     }
 }
 
@@ -133,7 +133,7 @@ fn a_scratch_the_arena_cannot_give_refuses_the_load_before_init_and_leaves_nothi
         );
         assert!(l.r.svc.is_empty(), "no service was told the load began");
         assert!(l.m.live.is_empty());
-        assert_eq!(st().modules[0].used, 0);
+        assert_eq!(crate::package::records::module(0).used, 0);
         // with room again the same load goes through
         l.m.fail_alloc = None;
         assert_eq!(l.load(PATH.as_ptr()), OK);

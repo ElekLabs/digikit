@@ -181,15 +181,16 @@ fn a_graph_is_published_looked_up_and_withdrawn() {
 #[test]
 fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
     use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
-    use dkrt_abi::service::SettleCtx;
     use dkrt_sdk::records::KIND_LFO_SHAPE;
     use dkrt_svc_lfo::graph::STOCK_SIN;
     use dkrt_svc_lfo::records::NAME_LEN;
+    use dkrt_test_support::SettleBacking;
     let _g = lock();
     let core = support::core_with_waves(8);
     let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
     let (key_a, key_b) = (0x00a1_0100u32, 0x00b2_0200u32);
-    let mut sel = SettleCtx::new();
+    let mut backing = SettleBacking::new();
+    let mut sel = backing.ctx();
     sel.count = 1;
     core.set_keys(
         0,

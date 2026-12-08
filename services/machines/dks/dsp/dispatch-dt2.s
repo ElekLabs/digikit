@@ -61,6 +61,7 @@
 #include "dk_machine.inc"
 #include "dk_stub.inc"
 #include "dk_trace.inc"
+#include "dk_dispatch.inc"
 
 #define DV_FIXED_LEVEL 0x6400                 // knob 7's word for level 100
 #define DV_SLOTS_ALWAYS 4                     // the parameter slots every machine reads (knobs 1, 2, 4, 5); the rest only when declared
@@ -89,6 +90,7 @@
 .EXTERN _dv_gate;
 .EXTERN _dv_in;
 .EXTERN _dv_mask;
+.EXTERN _dv_active;
 .EXTERN _dv_params;
 .EXTERN _dv_rec;
 .EXTERN _dv_slots;
@@ -148,43 +150,29 @@ _dv_ulev:
 
 _dv_run:
     M13 = DM(_dv_sv_m13);                 // the context's M13 (the stub pinned it): from here on the registers are as the firmware left them
-    // The cheap path when no row is registered (`_dv_mask` is 0): voice 0 (R14 = 32) keeps the full path for the mask below; every other voice
-    // goes back to the stock renderer at once (R0 is free here). No module routine can run then, so the breadcrumb of the voices is not written either.
-    // (voice 0 is tested first: it writes `_dv_mask` before any voice reads it)
-    R0 = 32;
-    COMP(R0, R14);
-    IF EQ JUMP _dv_full;
+    // The cheap path when no row is registered (`_dv_mask` is 0, built for this block by the block hook of dsp-voice.s): every voice goes back to the stock
+    // renderer at once (R0 is free here). No module routine can run then, so the breadcrumb of the voices is not written either.
     R0 = DM(_dv_mask);
     R0 = PASS R0;
     IF EQ JUMP _dv_idle;
+    // A registered row exists: a voice whose track needs no machine path (`_dv_active`, built for this block by the block hook of dsp-voice.s: bit v) writes the stage 1 breadcrumb of the
+    // full path and goes back to the stock renderer (R0-R2 are free here; R14 - 1 = 31 - v brings bit v to the sign)
+    R2 = R14 - 1;
+    R0 = DM(_dv_active);
+    R0 = LSHIFT R0 BY R2;
+    R0 = PASS R0;
+    IF LT JUMP _dv_full;
+    R1 = LSHIFT R14 BY 8;
+    R2 = 0x2001;
+    R1 = R2 - R1;                         // 1 | v << 8 with v = 32 - R14: breadcrumb stage 1, as at _dv_nodiag
+    DM(_dv_diag + 48) = R1;
+    JUMP _dv_idle;
 _dv_full:
     R0 = L4;
     DM(_dv_sv_l4) = R0;                   // I4 is used below as a linear pointer: L4 = 0 until the stock path (put back there)
     L4 = 0;
     R0 = 32;
     R0 = R0 - R14;                        // v, the voice index
-    IF NE JUMP _dv_nodiag;
-    // once per block (voice 0): the mask of the registered types (the heartbeat and the context words are the stub's)
-    // The mask: bit t (bit 31: a type of 31 or more) is set when a row of that type is registered. A free row holds
-    // 0xffffffff, the zero row ends the table. A row written by the runtime is seen from the next block. (R0 accumulates, R1 and R2 are free)
-    I4 = _dv_table;
-    R0 = 0;
-_dv_mkl:
-    R1 = DM(0, I4);
-    MODIFY(I4, 24) (NW);
-    R1 = PASS R1;
-    IF EQ JUMP _dv_mke;
-    IF LT JUMP _dv_mkl;
-    R2 = 31;
-    COMP(R1, R2);
-    IF GT R1 = PASS R2;
-    R2 = 1;
-    R2 = LSHIFT R2 BY R1;
-    R0 = R0 OR R2;
-    JUMP _dv_mkl;
-_dv_mke:
-    DM(_dv_mask) = R0;
-    R0 = 0;                               // v
 _dv_nodiag:
     R1 = LSHIFT R0 BY 8;
     R1 = BSET R1 BY 0;                    // breadcrumb stage 1 (hook entered) | v << 8, kept in the DSP's own diagnostic word 12
@@ -1053,10 +1041,7 @@ _dv_gcheck:
     IF NE R4 = PASS R6;
     R13 = 0;
     R9 = 0x7fffffff;
-    LCNTR = R4, DO _dv_gchk UNTIL LCE;
-        R0 = DM(I0, M6);
-        R0 = R0 AND R9;
-_dv_gchk: R13 = MAX(R13, R0);
+    DV_GUARD_SCAN(_dv_gchk, I0, R4, R0, R1, R9, R13)
     R0 = 0x41000000;                      // 8.0
     COMP(R13, R0);
     IF GT JUMP _dv_gfault;

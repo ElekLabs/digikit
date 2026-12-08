@@ -12,6 +12,7 @@ import type { PyRandom } from './prng.ts';
 export const STOCK_BP = 0xb9f000; // stands in for the stock renderer's second instruction
 export const RETURN_SW = 0xb9f100; // the caller's return point
 export const UNPACK_BP = 0xb9f010; // stands in for the stock per-track unpack
+export const BLOCK_BP = 0xb9f0c0; // stands in for the tail of the block hook (the displaced instruction and the rest of the frame consumer)
 // byte addresses of the stand-ins (L2), one 4 KiB page each
 export const TYPE_CACHE = 0x20091000;
 export const FRAME = 0x20092000;
@@ -25,6 +26,72 @@ export const SLOTS = DIAG + 0x780; // `_dl_slots`: the 16 slot words of core/dsp
 export const PARAM_REC = 0x2506ec; // DT2 1.17 param record base (the stock literal)
 export const RELEASE = DIAG + 0x800; // release bytes: byte v is 1 for about a block after voice v's note-off
 export const REC = 0x1d8; // bytes of a voice record
+
+/** What the frame consumer holds at the block hook: R4, R8, R12 are dead there (the three loads after the site), the rest is the firmware's, here hostile values. */
+export const BLOCK_REGS: Record<string, number> = {
+  R0: 0x7000,
+  R1: 0x7001,
+  R2: 0x7002,
+  R3: 0x7003,
+  R5: 0x7005,
+  R6: 0x7006,
+  R7: 0x7007,
+  R9: 0x7009,
+  R10: 0x700a,
+  R11: 0x700b,
+  R13: 0x700d,
+  R14: 0x700e,
+  R15: 0x700f,
+  I0: 0x20000010,
+  I1: 0x20000020,
+  I2: 0x20000030,
+  I3: 0x20000040,
+  I4: 0x20000050,
+  I5: 0x20000060,
+  L4: 0x30,
+  M1: 11,
+  M2: 12,
+  M3: 13,
+  M5: 0,
+  M6: 1,
+  M7: -1,
+  M8: 5,
+  MODE1: 0x1011800, // the startup MODE1 (SIMD off, as at the site)
+  ASTATX: 0x5a5a5a5a,
+};
+
+/**
+ * The flags the block hook may change: it compares and shifts, and the flags are dead at the site (the arithmetic, multiplier and shifter conditions,
+ * bits 0-13, and the compare accumulator, bits 24-31). The rest of ASTAT (the bit test flag and the flag pins) is kept, as is MODE1.
+ */
+export const ASTAT_DEAD = 0xff003fff;
+
+/**
+ * What the block hook must leave as it found it, whatever test runs it: ASTAT but its dead flags, MODE1 and the depths of the PC, loop,
+ * status and call stacks. The rigs call this on every run of the hook.
+ */
+export function blockHookStateFailures(
+  given: Record<string, number>,
+  res: { regs: Record<string, number | null>; stacks?: { in: number[]; out: number[] } },
+): string[] {
+  const out: string[] = [];
+  for (const [name, mask] of [
+    ['ASTATX', ~ASTAT_DEAD >>> 0],
+    ['MODE1', 0xffffffff],
+  ] as const) {
+    const got = res.regs[name];
+    if (got == null) out.push(`the rig did not report ${name}`);
+    else if (((got ^ given[name]!) & mask) !== 0)
+      out.push(`block hook changed ${name}: ${hex(given[name]!)} -> ${hex(got)} (checked bits ${hex(mask)})`);
+  }
+  const s = res.stacks;
+  if (!s) out.push('the rig did not report the stack depths');
+  else if (s.in.join() !== s.out.join())
+    out.push(`block hook changed the stack depths [pc, loop, status, call]: ${s.in.join()} -> ${s.out.join()}`);
+  return out;
+}
+
+const hex = (n: number): string => `0x${(n >>> 0).toString(16)}`;
 
 /** Byte address to normal-word address. */
 export const nw = (byte: number): number => Math.floor(byte / 4);

@@ -268,7 +268,12 @@ fn a_payload_the_owner_refuses_undoes_the_walk_and_refuses_the_consumer() {
             assert_eq!((s[0], s[1], s[2]), (0, 0, 1), "{}: {s:?}", dev.name);
             // the services stay (pinned by the test) and the consumer's memory is back
             assert!(run.is_up(service(&l)), "{}", dev.name);
-            assert_eq!(st().modules[USER].used, 0, "{}", dev.name);
+            assert_eq!(
+                crate::package::records::module(USER).used,
+                0,
+                "{}",
+                dev.name
+            );
         }
         clean_state();
     }
@@ -294,7 +299,7 @@ fn the_owner_checks_the_body_before_anything_is_placed() {
                 dev.name
             );
             assert_eq!(
-                st().modules[USER].used,
+                crate::package::records::module(USER).used,
                 0,
                 "{}: nothing was placed",
                 dev.name
@@ -342,7 +347,12 @@ fn an_owner_without_the_payloads_part_refuses_a_consumer_that_names_it() {
                     .map(|r| r.reason)
                     .collect::<Vec<_>>()
             );
-            assert_eq!(st().modules[USER].used, 0, "{}", dev.name);
+            assert_eq!(
+                crate::package::records::module(USER).used,
+                0,
+                "{}",
+                dev.name
+            );
         }
         clean_state();
     }
