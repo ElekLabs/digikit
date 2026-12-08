@@ -178,8 +178,12 @@ export class Client {
   inputTap(code: number, hold = 40_000_000, atInstr?: number): Promise<unknown> {
     return this.call('input.tap', opt({ code, hold, at_instr: atInstr }));
   }
-  inputSchedule(events: InputScheduleEvent[]): Promise<unknown> {
-    return this.call('input.schedule', { events });
+  /** `fromNow`: each `at_instr` counts from the daemon's elapsed count at placement; the reply's `base` is that count. */
+  inputSchedule(events: InputScheduleEvent[], fromNow = false): Promise<{ placed: number; base: number }> {
+    return this.call('input.schedule', opt({ events, from_now: fromNow || undefined })) as Promise<{
+      placed: number;
+      base: number;
+    }>;
   }
   framebufferGet(params: FramebufferParams = {}): Promise<FramebufferResult> {
     return this.call('framebuffer.get', params);

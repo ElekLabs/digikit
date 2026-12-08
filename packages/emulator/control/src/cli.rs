@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use digi_coupled::{AudioMode, AudioOptions};
 use digi_engine::LaunchAudio;
 
-pub const USAGE: &str = "usage: digiemu [SYX] [--card-image FILE [--card-folder DIR [--no-card-sync]]] [--mirror-dir DIR] [--device-folders] [--control|--no-control] [--runtime|--no-runtime] [--dsp-on|--no-dsp] [--paused] [--run-dir DIR] [--coupled|--auto-coupled --dsp-image FILE --dsp-state FILE --cf-snapshot FILE [--dsp-patch FILE] [--audio-buffer SECONDS] [--audio-mode rebuffer|stretch|gap] [--also-coupled DSP_IMAGE DSP_STATE CF_SNAPSHOT SYX]... [--scenario NAME_OR_FILE] [--report PATH]] [--no-audio] [--dsp zero --cf-snapshot FILE]";
+pub const USAGE: &str = "usage: digiemu [SYX] [--card-image FILE [--card-folder DIR [--no-card-sync]]] [--mirror-dir DIR] [--device-folders] [--control|--no-control] [--runtime|--no-runtime] [--dsp-on|--no-dsp] [--paused] [--run-dir DIR] [--coupled|--auto-coupled --dsp-image FILE --dsp-state FILE --cf-snapshot FILE [--dsp-patch FILE] [--audio-buffer SECONDS] [--audio-mode rebuffer|stretch|gap] [--also-coupled DSP_IMAGE DSP_STATE CF_SNAPSHOT SYX]... [--scenario NAME_OR_FILE] [--report PATH]] [--no-audio] [--dsp zero --cf-snapshot FILE] [--dsp link]";
 
 #[derive(Clone, Debug, Default)]
 pub struct StartupArgs {
@@ -53,6 +53,7 @@ pub fn parse_values(
     let mut audio_profile_syx = None;
     let mut coupled = false;
     let mut zero = false;
+    let mut link = false;
     let mut automatic = false;
     let mut buffer = None;
     let mut no_audio = false;
@@ -124,11 +125,12 @@ pub fn parse_values(
         } else if value == "--cf-snapshot" {
             snapshot = Some(path("--cf-snapshot")?);
         } else if value == "--dsp" {
-            let mode = values.next().ok_or("--dsp requires zero or sharc")?;
-            zero = match mode.to_str() {
-                Some("zero") => true,
-                Some("sharc") => false,
-                _ => return Err("--dsp is zero or sharc".into()),
+            let mode = values.next().ok_or("--dsp requires zero, sharc or link")?;
+            (zero, link) = match mode.to_str() {
+                Some("zero") => (true, false),
+                Some("sharc") => (false, false),
+                Some("link") => (true, true),
+                _ => return Err("--dsp is zero, sharc or link".into()),
             };
         } else if value == "--dsp-patch" {
             dsp_patch = Some(path("--dsp-patch")?);
@@ -175,7 +177,20 @@ pub fn parse_values(
     if syx.is_none() && audio_profile_syx.is_some() && !automatic {
         return Err("--audio-profile-syx requires --auto-coupled".into());
     }
-    let audio = if zero {
+    let audio = if link {
+        if coupled
+            || image.is_some()
+            || state.is_some()
+            || dsp_patch.is_some()
+            || snapshot.is_some()
+        {
+            return Err(
+                "--dsp link takes no --coupled, --dsp-image, --dsp-state, --dsp-patch or --cf-snapshot (it needs a patched firmware load)"
+                    .into(),
+            );
+        }
+        Some(LaunchAudio::link())
+    } else if zero {
         if coupled || image.is_some() || state.is_some() || dsp_patch.is_some() {
             return Err(
                 "--dsp zero takes only --cf-snapshot (no --coupled, --dsp-image, --dsp-state or --dsp-patch)"
@@ -223,7 +238,7 @@ pub fn parse_values(
     // The other devices' ready inputs: the primary's playback settings, the profile check on their own firmware.
     let audio_alt = match (&audio, also.is_empty()) {
         (_, true) => Vec::new(),
-        (Some(primary), false) if !primary.zero => also
+        (Some(primary), false) if !primary.without_engine() => also
             .into_iter()
             .map(|[image, state, snapshot, syx]| {
                 LaunchAudio::alternate(primary, image, state, snapshot, syx)
@@ -254,6 +269,7 @@ pub fn parse_values(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use digi_coupled::DspMode;
 
     fn parse(args: &[&str]) -> Result<StartupArgs, String> {
         parse_values(args.iter().map(std::ffi::OsString::from), true)
@@ -306,7 +322,7 @@ mod tests {
     fn dsp_zero_needs_only_the_cf_snapshot() {
         let a = parse(&["x.syx", "--dsp", "zero", "--cf-snapshot", "s.snap"]).unwrap();
         let audio = a.audio.unwrap();
-        assert!(audio.zero);
+        assert_eq!(audio.dsp, DspMode::Zero);
         assert_eq!(audio.snapshot, PathBuf::from("s.snap"));
         assert!(parse(&["--dsp", "zero"]).is_err());
         assert!(parse(&["--dsp", "zero", "--cf-snapshot", "s", "--dsp-image", "i"]).is_err());
@@ -380,7 +396,7 @@ mod tests {
         .unwrap();
         assert!(a.syx.is_none());
         let audio = a.audio.unwrap();
-        assert!(audio.automatic && !audio.zero && !audio.playback);
+        assert!(audio.automatic && !audio.without_engine() && !audio.playback);
         assert_eq!(audio.expected_syx, Some(PathBuf::from("stock.syx")));
         assert_eq!(
             (audio.image, audio.state, audio.snapshot),

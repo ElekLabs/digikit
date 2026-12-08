@@ -1,3 +1,4 @@
+import type { EmulatorDsp } from '../src/emulator/dsp-mode.ts';
 import type { DevEmu, DevReloadReport, ModuleChannel } from '../src/dev/emu.ts';
 import type { Clock } from '../src/emulated-clock.ts';
 
@@ -27,7 +28,7 @@ export interface FakeEmu extends DevEmu {
 }
 
 /** A running emulator that records what the loop asks of it. */
-export function fakeEmu(over: { dsp?: 'zero' | 'sharc'; status?: { dsp?: string; audio?: unknown } } = {}): FakeEmu {
+export function fakeEmu(over: { dsp?: EmulatorDsp; status?: { dsp?: string; audio?: unknown } } = {}): FakeEmu {
   const dsp = over.dsp ?? 'zero';
   const calls: string[] = [];
   const clock = fakeClock();

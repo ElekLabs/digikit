@@ -12,8 +12,9 @@ impl Controller {
             "name": "schedule", "instructions": 1, "events": events,
         }))
         .map_err(RpcError::bad_params)?;
-        let placed = self.engine.place_events(parsed.events)?;
-        Ok(json!({"placed": placed}))
+        let from_now = p.opt_bool("from_now")?.unwrap_or(false);
+        let (placed, base) = self.engine.place_events(parsed.events, from_now)?;
+        Ok(json!({"placed": placed, "base": base}))
     }
 
     pub(super) fn rpc_recorded(&mut self) -> RpcResult {

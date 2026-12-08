@@ -19,6 +19,7 @@ pub const STEP_CHUNK: u32 = 250_000;
 
 pub mod audio_out;
 pub mod companion;
+mod dsp_mode;
 #[cfg(feature = "sharc")]
 pub mod gates;
 pub mod pcm_observer;
@@ -36,7 +37,10 @@ const SINK_EVENTS_STATUS_TAIL: usize = 200;
 use audio_out::PcmCapture;
 use audio_out::pace_seconds;
 pub use audio_out::{AudioOut, PcmSink, PcmTap};
-pub use companion::{Companion, Kind, NoCompanion, ResponderCompanion, ZeroCompanion};
+pub use companion::{
+    Companion, Kind, LinkCompanion, NoCompanion, ResponderCompanion, ZeroCompanion,
+};
+pub use dsp_mode::DspMode;
 pub use peer_companion::PeerCompanion;
 #[cfg(feature = "sharc")]
 pub use sharc_companion::SharcCompanion;
@@ -102,9 +106,16 @@ pub struct AudioOptions {
     /// A DSP patch file (`sharc_peer::dsp_patch`) overlaid on the
     /// imported DSP state. Its BASE line, if any, must match the firmware's SHA-256.
     pub dsp_patch: Option<PathBuf>,
-    /// The DSP side answers zeros: no SHARC engine, SSI paced, restored from the
-    /// ColdFire ready snapshot (`snapshot`). No PCM is produced.
-    pub zero: bool,
+    /// What answers the DSP side. A stand-in has no SHARC engine, SSI paced, restored from the ColdFire ready snapshot
+    /// (`snapshot`); no PCM is produced.
+    pub dsp: DspMode,
+}
+
+impl AudioOptions {
+    /// The DSP side is a stand-in (zeros or the link responder), not the SHARC+ engine.
+    pub fn without_engine(&self) -> bool {
+        self.dsp.without_engine()
+    }
 }
 
 /// The DSPI2 link state a checkpoint waits on (`CoupledRuntime::link_probe`).
@@ -276,9 +287,9 @@ impl CoupledRuntime {
         self.out = silent_out();
     }
 
-    /// Whether this runtime is in zero-DSP mode (`AudioOptions::zero`).
-    pub fn is_zero(&self) -> bool {
-        self.companion.kind() == Kind::Zero
+    /// Whether the DSP side is a stand-in without an engine: zeros or the link responder (`AudioOptions::zero`).
+    pub fn without_engine(&self) -> bool {
+        matches!(self.companion.kind(), Kind::Zero | Kind::Link)
     }
 
     /// Pace the existing SSI/DMA zero peer without a SHARC engine. Call before guest execution
@@ -293,6 +304,27 @@ impl CoupledRuntime {
         self.emulator.enable_ssi_diagnostic(96_000)?;
         self.companion = Box::new(ZeroCompanion);
         Ok(())
+    }
+
+    /// Zero-DSP timing with the link responder in the DSPI2 link (`dsp: 'link'`). Call before guest execution or snapshot restore.
+    /// `window_rows` are the row counts of the image's code channel windows 1 and 2.
+    pub fn enable_link_dsp(&mut self, window_rows: [u32; 2]) -> Result<(), String> {
+        self.enable_zero_dsp_timing()?;
+        self.emulator.set_dsp_window_rows(window_rows);
+        self.emulator.use_link_peer()?;
+        self.companion = Box::new(LinkCompanion);
+        Ok(())
+    }
+
+    /// Compare the SHARC+ peer with the link responder on every frame and record the session under `dir` (`DIGI_LINK_SHADOW`);
+    /// `window_rows` as for `enable_link_dsp`. Call after the engine is attached.
+    pub fn shadow_link_peer(
+        &mut self,
+        window_rows: [u32; 2],
+        dir: &std::path::Path,
+    ) -> Result<(), String> {
+        self.emulator.set_dsp_window_rows(window_rows);
+        self.emulator.shadow_link_peer(dir)
     }
 
     /// True when the queued output audio has reached the pace target; the
@@ -330,7 +362,13 @@ impl CoupledRuntime {
         let Some(options) = options else {
             return Ok(());
         };
-        if options.zero {
+        if options.dsp == DspMode::Link {
+            return Err(
+                "dsp link needs a patched firmware load (the device's code channel geometry)"
+                    .into(),
+            );
+        }
+        if options.dsp == DspMode::Zero {
             // The default DSPI2 peer answers zeros; no audio session.
             let snapshot =
                 std::fs::read(&options.snapshot).map_err(|e| format!("CF snapshot: {e}"))?;
@@ -767,7 +805,7 @@ mod profile_tests {
             link_timing: false,
             audio_mode: AudioMode::default(),
             dsp_patch: None,
-            zero: false,
+            dsp: DspMode::Sharc,
         }
     }
 
@@ -790,11 +828,11 @@ mod profile_tests {
         }
         let options = AudioOptions {
             snapshot,
-            zero: true,
+            dsp: DspMode::Zero,
             ..Default::default()
         };
         let mut runtime = CoupledRuntime::new(&syx, None, Some(&options)).unwrap();
-        assert!(runtime.is_zero() && !runtime.has_audio());
+        assert!(runtime.without_engine() && !runtime.has_audio());
         let before = runtime.icount();
         let snap = runtime.step_chunk(STEP_CHUNK);
         assert!(snap.status.error.is_none());

@@ -15,7 +15,7 @@ use std::{
 };
 
 use digi_coupled::{
-    AudioOptions, CoupledRuntime as Runtime, STEP_CHUNK,
+    AudioOptions, CoupledRuntime as Runtime, DspMode, STEP_CHUNK,
     pcm_observer::PcmSource,
     scenario::{self, Action, Scenario},
 };
@@ -59,6 +59,7 @@ mod install;
 mod installed;
 mod job;
 mod jobs;
+mod link_rows;
 mod load;
 mod load_options;
 mod loaded;

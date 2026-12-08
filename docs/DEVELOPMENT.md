@@ -280,7 +280,7 @@ uv run python -m tools.patchkit.dsp_patch syx firmware/BASE.syx tools/patchkit/d
 ```
 
 `tools/patchkit/dsp_patch.py` edits DSP code or data by SHARC+ address and writes a patched
-`.syx`. Control socket reference: [docs/CONTROL.md](CONTROL.md). The protocol design is in [docs/design/emulator-control.md](design/emulator-control.md).
+`.syx`. Control socket reference: [docs/CONTROL.md](CONTROL.md). `--dsp link`, the DSP link responder for tests that load DSP parts without asserting DSP state, and its shadow comparison against the SHARC+ peer (`DIGI_LINK_SHADOW`, the `link_replay` example): [CONTROL.md](CONTROL.md). The protocol design is in [docs/design/emulator-control.md](design/emulator-control.md).
 
 ## Scenarios and tests
 
