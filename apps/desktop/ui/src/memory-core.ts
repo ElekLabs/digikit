@@ -64,6 +64,7 @@ const WHY: Record<string, string> = {
   physical: "the device's DSP voices and time",
   budget: 'memory this device reserves for it',
   slots: 'a count the firmware has; the runtime goes around it',
+  internal: "a table of the runtime's own: memory runs out first, so this is rarely the limit you meet",
 };
 
 /** A pool that reports no limit (the cost pools draw from another pool) has this limit. */

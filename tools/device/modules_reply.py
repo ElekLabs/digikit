@@ -22,6 +22,11 @@ class OldModulesLayout(ValueError):
 
 #: The bytes of a record before its sections (`u8 index` to `u32 dsp_len`).
 MODULE_FIXED = 61
+# the kind byte of a service record in the kinds form
+KIND_SERVICE = 1
+# bit 1 of the second MODULES body byte: the kinds form (capability PAGED_LISTS); bit 0 lists the services
+FLAG_SERVICES = 1
+FLAG_KINDS = 2
 
 
 def service_hash(name: str) -> int:
@@ -65,7 +70,7 @@ def _effects(words: list[int]) -> list[dict[str, int]]:
     ]
 
 
-def decode_page(b: bytes, caps: int | None) -> dict[str, Any]:
+def decode_page(b: bytes, caps: int | None, kinds: bool = False) -> dict[str, Any]:
     """One page of the MODULES reply (the body after the status): `{arena_free, arena_largest, dsp_free, dsp_largest, total, modules: [...]}`. `caps` is the INFO capability word: without the `MODULE_SECTIONS` bit the records are of the older layout and `OldModulesLayout` is raised.
 
     A module is `{index, name, version, needs (the runtime version it needs, packed major << 16 | minor << 8 | patch), uiInstance (only with a Workbench token), cf_base, cf_size,
@@ -73,7 +78,10 @@ def decode_page(b: bytes, caps: int | None) -> dict[str, Any]:
     switched one off), effects ([{row, running, saved, allowed, dflt}])}`.
 
     A reply asked with the services flag (capability `SERVICE_LIST`) also holds the loaded services, as records of index `SERVICE_RECORD_BASE` and up with the content hash of the loaded
-    file in the token word and no sections: they come back apart in `services`, each `{kind: "service", index, name, version, hash (8 hex digits), cf_base, cf_size}`."""
+    file in the token word and no sections: they come back apart in `services`, each `{kind: "service", index, name, version, hash (8 hex digits), cf_base, cf_size}`.
+
+    `kinds` says the request had the kinds flag (bit 1 of the second body byte, capability `PAGED_LISTS`): every record has a `u8 kind` after its index (0 module, 1 service), the index
+    is the record number and the reply lists every module record, past the eighth too."""
     if caps is None or not caps >> CAP_MODULE_SECTIONS & 1:
         raise OldModulesLayout(OLD_MODULES)
     af, al, df, dl = struct.unpack_from(">IIII", b, 0)
@@ -81,12 +89,13 @@ def decode_page(b: bytes, caps: int | None) -> dict[str, Any]:
     modules: list[dict[str, Any]] = []
     services: list[dict[str, Any]] = []
     at = 18
+    k = 1 if kinds else 0  # the kind byte shifts every later field by one
     for _ in range(n):
-        name = b[at + 1 : at + 33].split(b"\0")[0].decode()
+        name = b[at + 1 + k : at + 33 + k].split(b"\0")[0].decode()
         version, needs, token, cf_base, cf_size, dsp_off, dsp_len = struct.unpack_from(
-            ">IIIIIII", b, at + 33
+            ">IIIIIII", b, at + 33 + k
         )
-        p = at + MODULE_FIXED
+        p = at + MODULE_FIXED + k
         sections: dict[str, list[int]] = {}
         ns = b[p]
         p += 1
@@ -95,7 +104,10 @@ def decode_page(b: bytes, caps: int | None) -> dict[str, Any]:
             count = b[p + 4]
             sections[f"{h:08x}"] = list(struct.unpack_from(f">{count}I", b, p + 5))
             p += 5 + 4 * count
-        if b[at] >= dkproto.SERVICE_RECORD_BASE:
+        is_service = (
+            b[at + 1] == KIND_SERVICE if kinds else b[at] >= dkproto.SERVICE_RECORD_BASE
+        )
+        if is_service:
             services.append(
                 {
                     "kind": "service",

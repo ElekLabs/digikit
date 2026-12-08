@@ -14,6 +14,7 @@ use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::WordSink;
 use dkrt_abi::provider::{Consumer, ConsumerId, Describe, Provider, Status, Ticker};
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::{tick_phase, SettleCtx, TableFault};
 use dkrt_sdk::records::KINDS_MACHINES;
 use dkrt_sdk::{E_NO_REGISTRY, OK};
@@ -393,7 +394,7 @@ impl<C: CoreApi> Ticker<C> for Machines {
 }
 
 impl<C: CoreApi> Describe<C> for Machines {
-    fn table_check(&self, _core: &C, used: u32, out: &mut TableFault) -> u32 {
+    fn table_check(&self, _core: &C, used: &RecordMask, out: &mut TableFault) -> u32 {
         // SAFETY: reads the rows this crate owns
         unsafe { dsp::table_check(used, out) }
     }

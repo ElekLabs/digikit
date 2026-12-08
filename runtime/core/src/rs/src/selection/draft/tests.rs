@@ -110,13 +110,23 @@ fn a_longer_selection_keeps_its_first_eight_in_the_head_and_the_rest_in_the_tail
         let boot = BootSelection::load(&a);
         assert_eq!(boot.count(), SEL_CEIL);
         assert_eq!(&boot.path(SEL_CEIL - 1).unwrap()[..name(63).len()], name(63).as_bytes());
+        // the view the boot hands the package: every path, the head's from the record and the rest from the tail, NUL terminated
+        let paths = boot.paths();
+        assert_eq!(paths.count(), SEL_CEIL);
+        for k in [0, SEL_V1_PATHS - 1, SEL_V1_PATHS, 40, SEL_CEIL - 1] {
+            let p = paths.path(k).unwrap();
+            let got = core::slice::from_raw_parts(p, name(k).len() + 1);
+            assert_eq!(got, [name(k).as_bytes(), &[0]].concat(), "path {k}");
+        }
+        assert!(paths.path(SEL_CEIL).is_none());
         boot.release();
     }
 }
 
-/// A card that holds nine paths: the head names eight, the boot has eight rows and loads them, and it logs that the ninth was not (`SEL_LONG`, the count and how many it loaded).
+/// A card that holds nine paths: the head names eight and the ninth is read from the tail. The boot has a row for every path, so it logs nothing of the count (`SEL_LONG` is for a
+/// selection with more paths than rows, or an unreadable tail).
 #[test]
-fn a_card_with_nine_paths_has_eight_loaded_and_the_ninth_logged() {
+fn a_card_with_nine_paths_has_a_row_for_each_and_logs_nothing() {
     let _g = up();
     unsafe {
         assert_eq!(save(&names(0, SEL_V1_PATHS + 1)), OK);
@@ -135,9 +145,7 @@ fn a_card_with_nine_paths_has_eight_loaded_and_the_ninth_logged() {
             .map(|i| ring[i])
             .filter(|e| e.seq > before && e.kind == dkrt_sdk::logk::SEL_LONG)
             .collect();
-        assert_eq!(long.len(), 1);
-        assert_eq!(long[0].a[..3], [(SEL_V1_PATHS + 1) as u32, dkrt_sdk::BOOT_ROWS as u32, 0]);
-        assert_eq!(long[0].flags & dkrt_sdk::logk::F_ERROR, 0, "not an error: the tail was read");
+        assert!(long.is_empty(), "every path has a row: nothing to say about the count");
         boot.release();
     }
 }

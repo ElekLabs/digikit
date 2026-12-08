@@ -392,7 +392,9 @@ fn a_full_selection_is_told_as_not_kept_after_the_load() {
 #[test]
 fn a_file_with_more_modules_than_the_runtime_holds_attempts_every_entry_and_warns_for_those_it_cannot_load(
 ) {
-    let ids: Vec<Vec<u8>> = (0..10).map(|i| format!("a/m{i}").into_bytes()).collect();
+    let ids: Vec<Vec<u8>> = (0..dkrt_sdk::REC_CEIL + 2)
+        .map(|i| format!("a/m{i}").into_bytes())
+        .collect();
     let list: Vec<(&[u8], u32)> = ids.iter().map(|id| (id.as_slice(), 1u32)).collect();
     let mut r = Rig::new();
     r.rec(7, b"SONG", 0x77);
@@ -412,8 +414,8 @@ fn a_file_with_more_modules_than_the_runtime_holds_attempts_every_entry_and_warn
     assert_eq!(
         r.f.warnings,
         [
-            (ModuleWarning::NoFit, ids[8].clone()),
-            (ModuleWarning::NoFit, ids[9].clone())
+            (ModuleWarning::NoFit, ids[dkrt_sdk::REC_CEIL].clone()),
+            (ModuleWarning::NoFit, ids[dkrt_sdk::REC_CEIL + 1].clone())
         ],
         "the entries past the runtime's records are told, with the runtime's refusal"
     );

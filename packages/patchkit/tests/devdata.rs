@@ -297,10 +297,17 @@ fn a_limit_above_the_contract_maximum_is_refused() {
         format!("param_rows = {have}"),
         format!("param_rows = {}", max + 1),
     );
+    // the module records, from the same files
+    let modules_have = value_of(&first, "[limits]", "modules");
+    let modules_max = value_of(&sdk, "[limits.max]", "modules");
+    let (modules_from, modules_to) = (
+        format!("modules = {modules_have}"),
+        format!("modules = {}", modules_max + 1),
+    );
     // the committed files are within the maxima
     Facts::from_texts([first.as_str(), second.as_str()]).unwrap();
     for (what, from, to) in [
-        ("modules", "modules = 8", "modules = 9"),
+        ("modules", modules_from.as_str(), modules_to.as_str()),
         ("fx_slots", "fx_slots = 3", "fx_slots = 5"),
         ("send_slots", "send_slots = 2", "send_slots = 3"),
         ("param_rows", param_from.as_str(), param_to.as_str()),

@@ -220,6 +220,20 @@ In a service record `name` is the header's name field, `version` its packed vers
 content modules, so no module list shows a service. Workbench's service upload (`uploadProviders`) skips a service that is in the list and says `held` when its file differs ("updates on its next reload"). The encoder test writes
 `tests/fixtures/protocol/modules-reply-services.json`, which the TypeScript and Python decoders read.
 
+### More than eight modules (`PAGED_LISTS`)
+
+Memory (`core.arena`) is the only module limit. The runtime keeps `REC_CEIL` module records (64 today, `[limits.max] modules` of `sdk/sdk.toml`; CAPACITY reports it as `core.modules` with limit kind `internal`, as it reports `core.selection` at `SEL_CEIL`), and the arena runs out first. INFO's `caps` bit 25
+(`CAP_PAGED_LISTS`) says the two lists that were sized for eight page:
+
+- **MODULES.** Flags bit 1 of the second body byte asks for the kinds form: every module record up to `REC_CEIL` and, with bit 0, every service; each record has `u8 kind` (0 module, 1 service) right after its `index`, so the fixed part is 62 bytes, and the `index`
+  is the loader's record number (services at `PROVIDER_BASE` + slot). `start` is a record number; a page holds the listed records from it that fit; the host asks again from the last index + 1 until `total` (the records the request lists). The old form (no bit 1) is unchanged for a host
+  that was built before: it lists the first `SERVICE_RECORD_BASE` (8) module records and the services at `SERVICE_RECORD_BASE` + slot, and `total` counts only what it lists, so such a host sees at most eight modules. `ModulesRequest` (`runtime/core/src/rs/src/package/modules_request.rs`) is
+  the one place of these rules; `tests/fixtures/protocol/modules-reply-kinds.json` is the encoder test's reply that the TypeScript and Python decoders read.
+- **LOADS.** A request body of one byte, `u8 start`, asks for version 3: `u8 version` (3), `u8 total` (the modules of the selection), `u8 start`, `u8 n`, then `n` entries of version 2 from module `start` (at most 15 fit a reply); the host asks again from `start + n` until `total`. No body is
+  version 2 as before and answers the first eight. `DkSession.modules()`, `DkSession.loaded()` and `DkSession.loadStates()` and `Uploader.modules()` choose the new forms when the bit is set and page by themselves.
+
+The module records of a boot read from the selection's tail file (a selection of more than 8 paths, `SELECT`) all load; a module past the head record's eight paths that fails to load keeps a row like any other (its name is the file leaf the loader holds it under).
+
 ## The debug log (LOG and PEEK; finding 46)
 
 The runtime keeps a small RAM ring of 32 boot and error events (`runtime/core/src/rs/src/dlog.rs`) and hands every event to one sink; the module `digikit/debug` (`modules/tool/digikit/debug`) keeps a ring of 512 events and answers LOG, PEEK and LOGCFG (the service range `debug`, 0x20 to 0x22). The events are: boot steps, safe mode and why, the card check, each module's

@@ -42,6 +42,11 @@ unsafe fn map_used() -> u32 {
         .count() as u32
 }
 
+/// The limits the module and selection pools report: the record ceilings of the runtime (`REC_CEIL`, `SEL_CEIL`: limit kind `internal`), not what a user meets first, which is the arena.
+const fn ceilings() -> (u32, u32) {
+    (REC_CEIL as u32, dkrt_sdk::SEL_CEIL as u32)
+}
+
 /// The core figures a page from `start` needs: the core pools lead the reply, so a page that starts after them puts none of them out and reads nothing (the store and settings
 /// reads, the heap and the DSP load are the cost of `core_figures`). The rows before `start` are never written, so their figures are zero.
 unsafe fn core_figures_from(start: usize) -> [Figures; CORE_POOLS.len()] {
@@ -74,8 +79,9 @@ unsafe fn core_figures() -> [Figures; CORE_POOLS.len()] {
     // the DSP load: the headroom of the device profile; the load is the ledger's (the pool `core.dsp_cost`)
     let (dsp_used, dsp_top) = crate::package::lifecycle::dsp_load();
     let mut f = [(0, 0, 0); CORE_POOLS.len()];
-    f[CORE_POOL_MODULES] = (REC_CEIL as u32, mods, 0);
-    f[CORE_POOL_SELECTION] = (dkrt_sdk::SEL_V1_PATHS as u32, boot::selected(), 0);
+    let (modules_limit, selection_limit) = ceilings();
+    f[CORE_POOL_MODULES] = (modules_limit, mods, 0);
+    f[CORE_POOL_SELECTION] = (selection_limit, boot::selected(), 0);
     f[CORE_POOL_ARENA] = (arena, arena - af, al);
     f[CORE_POOL_STAGE] = (stage, 0, stage);
     f[CORE_POOL_DSP_AREA] = (area, area - df, dl);

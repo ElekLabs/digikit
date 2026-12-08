@@ -8,7 +8,7 @@ use dkrt_fit::ledger::{Owner, PoolKey};
 const PATH_B_KEYS: [u32; 1] = [9];
 
 /// The arena pool's limit, as the manager's ledger holds it.
-fn arena_limit(
+pub(super) fn arena_limit(
     rt: &mut crate::package::lifecycle::Rt<FakePlatform, FakeImages, FakeRegistry>,
 ) -> u32 {
     rt.manager()
@@ -20,7 +20,7 @@ fn arena_limit(
 }
 
 /// What the arena pool has in use now (the claim of a module and the bytes the loader keeps for its record).
-fn arena_used(
+pub(super) fn arena_used(
     rt: &mut crate::package::lifecycle::Rt<FakePlatform, FakeImages, FakeRegistry>,
 ) -> u32 {
     rt.manager()
@@ -31,8 +31,8 @@ fn arena_used(
         .used()
 }
 
-/// The arena the settle block takes, which every load's fit counts beside its claim.
-fn settle() -> u32 {
+/// The arena the settle block takes, which every load's fit counts beside its claim and its record.
+pub(super) fn settle() -> u32 {
     dkheader::arena_block(Loader::<FakePlatform, FakeImages, FakeRegistry>::settle_bytes())
         .expect("the settle block has a size")
 }
@@ -156,7 +156,7 @@ fn a_verdict_is_given_for_the_package_it_was_asked_for_and_leaves_the_other_tabl
         let table_of_a = l.tables.table(0).to_vec();
         let others = arena_used(&mut rt) - limit / 4;
         // too big for B alone: refused for package 1, though module 0's claims alone would fit it
-        put_b(&mut l, limit - others + 1);
+        put_b(&mut l, limit - others - settle() + 1);
         assert_eq!(rt.reload_check(1, PATH_B.as_ptr()), E_PLAN_FIT);
         assert_eq!(l.tables.table(0).to_vec(), table_of_a);
         // what fits once B's own claim is back

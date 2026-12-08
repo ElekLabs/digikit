@@ -131,7 +131,7 @@ test('session: info with caps, list in pages, modules, capacity, read, verify, s
     const p = poolOf(pools, id)!;
     return { limit: p.limit, used: p.used, largest: p.largest };
   };
-  assert.deepEqual(figures('core.modules'), { limit: 8, used: 1, largest: 0 });
+  assert.deepEqual(figures('core.modules'), { limit: 64, used: 1, largest: 0 });
   assert.deepEqual(figures('core.arena'), { limit: 1000, used: 0, largest: 300 });
   assert.deepEqual(figures('core.dsp_area'), { limit: 1000, used: 0, largest: 50 });
   const h = await s.header('modules/b.dkm');

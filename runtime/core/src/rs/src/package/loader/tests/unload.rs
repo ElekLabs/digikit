@@ -21,11 +21,7 @@ fn an_unload_leaves_no_acceptance_and_no_index_behind_and_the_same_file_loads_ag
             ),
             (0, false, u8::MAX)
         );
-        assert_eq!(
-            l.live_at(BOOT_ROWS),
-            [false, true, false, false, false, false, false, false],
-            "only b is live"
-        );
+        assert_eq!(set_of(l.live_at(BOOT_ROWS)), vec![1], "only b is live");
         assert_eq!(crate::package::entry::tick_of(0), 0);
         let mut out = [0u32; 8];
         assert_eq!(

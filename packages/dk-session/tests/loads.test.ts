@@ -1,7 +1,7 @@
-// The LOADS reply in words (src/loads.ts): both versions of the record, one state each, and the text of every refusal.
+// The LOADS reply in words (src/loads.ts): the versions of the record, one state each, and the text of every refusal.
 import { expect, test } from 'vitest';
 import { LOAD_STATE, LOAD_STATUS } from '../src/gen_proto.ts';
-import { moduleReason, moduleStateText, parseLoads, type ModuleState } from '../src/loads.ts';
+import { moduleReason, moduleStateText, parseLoads, parseLoadsPage, type ModuleState } from '../src/loads.ts';
 import { be32 } from '../src/bytes.ts';
 
 const fixed = (s: string, n: number) => Uint8Array.from({ length: n }, (_, i) => s.charCodeAt(i) || 0);
@@ -39,6 +39,22 @@ test('a version 2 reply gives every module its state, code, detail and needs', (
   ]);
 });
 
+test('a version 3 page numbers its modules from its start and says how many the selection has', () => {
+  const body = cat(
+    Uint8Array.of(3, 12, 9, 2),
+    v2({ name: 'nine.dkm', result: 0, state: state('ACTIVE') }),
+    v2({ name: 'ten.dkm', result: code('E_PLAN_FIT'), state: state('REFUSED'), detail: [6, 0] }),
+  );
+  expect(parseLoadsPage(body)).toEqual({
+    total: 12,
+    start: 9,
+    states: [
+      { index: 9, name: 'nine.dkm', state: 'ACTIVE', result: 0, detail: [0, 0] },
+      { index: 10, name: 'ten.dkm', state: 'REFUSED', result: -78, detail: [6, 0] },
+    ],
+  });
+});
+
 test('a version 1 reply gets the state its code implies', () => {
   const body = cat(
     Uint8Array.of(1, 5),
@@ -53,6 +69,8 @@ test('a version 1 reply gets the state its code implies', () => {
 
 test('an unknown version, an unknown state and a short reply are errors', () => {
   expect(() => parseLoads(Uint8Array.of(3, 0))).toThrow(/version 3/);
+  expect(() => parseLoadsPage(Uint8Array.of(2, 0, 0, 0))).toThrow(/version 2/);
+  expect(() => parseLoadsPage(cat(Uint8Array.of(3, 9, 0, 2), v2({ name: 'x', result: 0, state: 5 })))).toThrow(/short/);
   expect(() => parseLoads(cat(Uint8Array.of(2, 1), v2({ name: 'x', result: 0, state: 99 })))).toThrow(/state 99/);
   expect(() => parseLoads(Uint8Array.of(2, 1, 0))).toThrow(/short/);
 });
