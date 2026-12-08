@@ -2,14 +2,16 @@
 // A device test is a mechanism test on fixtures (owned by the mechanism's project) or a behaviour test (owned by its service or module).
 // A changed file selects tests by what owns it, with no tags and no list of ours:
 //   1. A device file (devices/<stem>.toml, its companions) names a device: the halves of that device only (`devices` of the result).
-//      A generated port file (`ports/<dev>-<version>.toml`) is the exception: the entries that differ from the base select the users of
-//      their `ports/fw` declarations (rule 2), unless the change is outside the named entries (`wide`, port-entries.mjs).
-//   2. A firmware declaration `ports/fw/<point>.toml` touches the projects of its `users`.
+//      A generated port file (`ports/<dev>-<version>.toml`) is the exception: the entries that differ from the base select the projects that use
+//      them (rule 2), unless the change is outside the named entries or in an entry nothing names (`wide`, port-entries.mjs).
+//   2. A firmware declaration `ports/fw/<point>.toml` touches the projects that use its changed entries (the use index of port-uses.mjs,
+//      from objects, manifests and files, never the `users` lines).
 //   3. Any other file belongs to the project with the deepest root containing it (Nx's own rule, from the `nx graph` nodes: nested
 //      projects win over their parents). Markdown, surface baselines (isNotBuildFile) and project.json files select nothing; a test source (config/test-source-patterns.json)
 //      does not touch its project, it selects the tests that import it (rule 5).
 //   4. A touched project P selects the device tests of P itself, of every project whose authored `implicitDependencies` name P (a test
 //      project names its subject there) and of every record whose `modules` list P when P is a fixture project (tests/fixtures/modules/**); a loaded service or real module is not a subject.
+//      A service touched through a port entry or declaration (rule `ports`) selects only the records that also load it (`modules`).
 //   5. A changed TypeScript file selects the device test files whose import closure holds it (a harness or test-support helper),
 //      unless more than FAN_OUT_LIMIT device test files import it: such a hub file (a dk-session, test-support or devices source) selects
 //      the fixed smoke set and the device tests whose project names the file's owning project in `implicitDependencies`, and the gate
@@ -122,6 +124,18 @@ export const projectJsonChange = (before, after) => {
 // A loaded module selects the test only when it is a fixture (tests/fixtures/modules/**): a service or real module a test loads is
 // not its subject (most tests load machines.dks), the test names its subject in implicitDependencies.
 const FIXTURE_ROOT = 'tests/fixtures/modules/';
+const SERVICE_ROOT = 'services/';
+const isService = (project) => project?.root?.startsWith(SERVICE_ROOT) === true;
+// Whether a record may load the service `service`: by `modules`, by the members of its patch sets, by a file or source of the record inside the
+// service, or by a target dependency of the project. A record whose load route cannot be told is kept: only a record that has a `modules` list,
+// no patch sets and no other route is dropped.
+const mayLoad = (project, rec, service) => {
+  if ((rec.modules ?? []).includes(service.name) || rec.patchSets !== undefined) return true;
+  if (!Array.isArray(rec.modules)) return true;
+  const inside = (f) => f === service.root || f.startsWith(`${service.root}/`);
+  if ([...(rec.files ?? []).map((f) => `${project.root}/${f}`), ...(rec.sources ?? [])].some(inside)) return true;
+  return Object.values(project.targetDeps ?? {}).some((deps) => deps.some((d) => String(d).includes(service.name)));
+};
 const subjectNames = (project, rec, byName) =>
   new Set([
     project.name,
@@ -134,12 +148,12 @@ const subjectNames = (project, rec, byName) =>
  * `opts.changed`: repository-relative changed files. `opts.closureOf(projectRoot, file)`: the import closure of a test file.
  * `opts.projectJsonOf(file)`: { before, after } texts of a changed project.json (null when absent); without it a project.json selects nothing.
  * `opts.portDevices(file)`: devices named by the changed entries of a firmware declaration file (`devices = [...]`; none for an entry of every device).
- * `opts.portUsers(file)`: project names of a firmware declaration file. `opts.portEntries(file)`: { users, wide } of a generated port file, or undefined. `opts.deviceOf(file)`: the device a device file names.
+ * `opts.portUsers(file)`: project names of a firmware declaration file; `opts.portWide(file)`: true for one that was deleted or does not parse. `opts.portEntries(file)`: { users, wide } of a generated port file, or undefined. `opts.deviceOf(file)`: the device a device file names.
  * Returns { tests: [{ project, file, named, changed, why: [{ rule, file, detail }], dsp, targets }], mapped: [{ file, project }], devices: string[], unowned:
  * [{ file, why }], quiet: [{ file, project }] (owned by a project no test names), metadataOnly: [{ file, project }], covered: Set }. */
 export const ownershipSelection = (
   projects,
-  { changed, closureOf, portUsers, portEntries, portDevices, deviceOf, projectJsonOf },
+  { changed, closureOf, portUsers, portEntries, portDevices, portWide, deviceOf, projectJsonOf },
 ) => {
   const byName = new Map(projects.map((p) => [p.name, p]));
   const touched = new Map(); // project name -> files
@@ -174,6 +188,12 @@ export const ownershipSelection = (
       continue;
     }
     if (/^ports\/fw\/[^/]+\.toml$/.test(file)) {
+      if (portWide?.(file)) {
+        // a deleted or unreadable declaration file: nobody can say what it changed, so every half of every device runs
+        DEVICES.forEach((d) => devices.add(d));
+        mapped.push({ file, project: 'every device' });
+        continue;
+      }
       for (const d of portDevices?.(file) ?? []) halfDevices.add(d);
       touchPortUsers(file, portUsers?.(file) ?? [], 'the port file names no users');
       continue;
@@ -224,7 +244,13 @@ export const ownershipSelection = (
       const why = [];
       const subjects = subjectNames(project, rec, byName);
       for (const [p, entries] of touched)
-        if (subjects.has(p)) entries.forEach(({ file, rule }) => why.push({ rule, file, detail: p }));
+        if (subjects.has(p))
+          for (const { file, rule } of entries) {
+            // A service a port entry reaches selects the records that load it and name it as a subject, not every record naming it.
+            if (rule === 'ports' && p !== name && isService(byName.get(p)) && !mayLoad(project, rec, byName.get(p)))
+              continue;
+            why.push({ rule, file, detail: p });
+          }
       const edited = changedRecords.get(name);
       if (edited?.records.has(recordKey(rec))) why.push({ rule: 'record', file: edited.file, detail: name });
       const own = [...(rec.files ?? []).map((f) => `${root}/${f}`), ...(rec.sources ?? [])];
