@@ -15,7 +15,7 @@
           "sequencer.device.test.ts"
         ],
         "modules": [
-          "test/sequencer-mute",
+          "test/sequencer-skip",
           "core/services/sequencer"
         ]
       },
@@ -25,7 +25,7 @@
         ],
         "dsp": "sharc",
         "modules": [
-          "test/sequencer-mute",
+          "test/sequencer-skip",
           "test/sine",
           "core/services/machines",
           "core/services/sequencer"

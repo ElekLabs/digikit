@@ -18,6 +18,7 @@ typedef struct dk_ui_view dk_ui_view;
 typedef struct dk_input dk_input;
 typedef struct dk_usb_bulk dk_usb_bulk;
 typedef struct dk_dsp_link dk_dsp_link;
+typedef struct dk_sequencer dk_sequencer;
 typedef struct dk_sdhc_large dk_sdhc_large;
 typedef struct dk_machine dk_machine;
 typedef struct dk_fx dk_fx;
@@ -466,7 +467,10 @@ int32_t dk_shortcut_add(dk_module_ctx *ctx, const dk_shortcut_def *def);
 
 /* ---- service sequencer ---- */
 
-/* Prototype scaffolding of the site-relay proof, to be replaced: mute and solo are module policy, and the service will offer a trig callback chain instead; `since` is provisional until release. Mute (`muted` nonzero) or unmute (0) the audio trigs of `track` (0 to 15, the pattern's track index): the audio-track trig builder returns no event for a muted track from the next step on, so the track plays none of its trigs. The mute belongs to the calling module: the sequencer service lifts it when the module unloads, and a track plays while no module holds it muted. Returns 0, DK_E_RANGE (`track` is 16 or more) or DK_E_CONTEXT (not called from the module's own `init` with its `ctx`). Context: init. Since runtime 0.16.0. */
-int32_t dk_sequencer_track_mute(dk_module_ctx *ctx, uint32_t track, uint32_t muted);
+/* Open the sequencer service for this module: `*out` is the handle (the same one every time, also when every row is taken), the result 0. Returns DK_E_CONTEXT (`ctx` is not the context of the module that runs now), DK_E_CONTRACT (null `out`), DK_E_DECL_FULL (too many modules hold a handle) or DK_E_BUSY (the service is not running or is busy: call again); `*out` is untouched on an error. The handle belongs to the module: the service releases its claims when the module unloads. `since` is provisional until release. Context: init. Since runtime 0.16.0. */
+int32_t dk_sequencer_open(dk_module_ctx *ctx, dk_sequencer **out);
+
+/* Set which audio tracks this module's handle skips: bit `t` of `mask` is track `t` (0 to 15, the pattern's track index); the audio-track trig builder returns no event for a skipped track from the next step on, so the track plays none of its trigs. The mask replaces the handle's earlier one (0 skips none). A track plays while no module's handle skips it (the masks of all modules are combined by union). The claim belongs to the handle's module and the sequencer service lifts it when the module unloads. Returns 0, DK_E_RANGE (`mask` has a bit above track 15), DK_E_CONTEXT (the module that runs now is not the one `seq` belongs to), DK_E_CONTRACT (`seq` is not a handle `dk_sequencer_open` gave out, or its module unloaded) or DK_E_BUSY (the service is not running or is busy: call again). `since` is provisional until release. Context: ui. Since runtime 0.16.0. */
+int32_t dk_sequencer_skip_tracks(dk_sequencer *seq, uint32_t mask);
 
 #endif /* DK_GEN_IMPORTS_H */

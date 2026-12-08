@@ -33,7 +33,7 @@ Service crate `services/sequencer` (`dkrt-svc-sequencer`) and its file `services
 
 | Owner | What it is | State (private) | Verbs |
 | --- | --- | --- | --- |
-| `Sequencer` | the service's owner and lifecycle root (task side) | its `SkipClaims` | `start_in`, `stop`, `attach`, `detach`; `skip_tracks(consumer, mask)` behind the export; carry for `State` |
+| `Sequencer` | the service's owner and lifecycle root (task side) | its `SkipClaims` | `start_in`, `stop`, `attach`, `detach`; `open(consumer)`, `skip_tracks(consumer, mask)` (typed; the C calls are glue in `dks/src/builder.rs`); no carry |
 | `SkipClaims` | who wants which tracks silent (replaces the prototype's `MuteClaims`) | one 16-bit skip mask per consumer | `set(consumer, mask)`, `release(consumer)`, `combined()` |
 | `Silence` | stage 1: the combined mask the interrupt reads, a `Shared` static next to the owner (`DKRT_SEQ_SILENCE`, readable by symbol for device tests) | one word | `publish(core, mask)` (owner only), `admits(core, track)` |
 | `TrigBuild` | one trig the firmware is about to build, decoded from the relay frame (exists) | track, pattern, step, ... (read-only) | `from_frame` |
@@ -49,14 +49,14 @@ Track-solo module (`modules/tool/<author>/track-solo` or the kind the module ski
 | --- | --- | --- |
 | `Solo` | the soloed tracks | `toggle(track)`, `clear()`, `skip_mask()`: every track but the soloed ones, none when nothing is soloed |
 
-Input: the module depends on the `shortcuts` service, which owns every key binding (the sequencer service itself does not). The module declares one action in its `module.toml`: hold a key, press any of the 16 track keys (a key-group binding, which the shortcuts service gains in this milestone; the callback gets the track key's index). Each toggle calls `dk_sequencer_skip_tracks(ctx, solo.skip_mask())`. Declared defaults, user overrides as shortcuts settings, the binding list and clash resolution are the shortcuts plan ([shortcuts](shortcuts.md)).
+Input: the module depends on the `shortcuts` service, which owns every key binding (the sequencer service itself does not). The module declares one action in its `module.toml`: hold a key, press any of the 16 track keys (a key-group binding, which the shortcuts service gains in this milestone; the callback gets the track key's index). Each toggle calls `dk_sequencer_skip_tracks(seq, solo.skip_mask())`. Declared defaults, user overrides as shortcuts settings, the binding list and clash resolution are the shortcuts plan ([shortcuts](shortcuts.md)).
 
 ## 4. Flow
 
 ```
 TASK (user acts)                                       INTERRUPT (each builder call)
 key combo (shortcuts) -> Solo.toggle(3)
-dk_sequencer_skip_tracks(ctx, mask)
+dk_sequencer_skip_tracks(seq, mask)
   -> Sequencer.skip_tracks(module, mask)
   -> SkipClaims.set(module, mask)
   -> Silence.publish(SkipClaims.combined())  --word-->  hook isr_build_trig_call
@@ -74,15 +74,14 @@ Nothing new in the contract; the pipeline uses the slots every service has.
 
 | Contract slot | Where | Use |
 | --- | --- | --- |
-| `service!(...)` | `dks/src/lib.rs` | owner `Sequencer`, the relay hook, the exports, `parts = [State]` |
+| `service!(...)` | `dks/src/lib.rs` | owner `Sequencer`, the relay hook, the exports, `parts = []` |
 | hook entry (relay row) | `dks/src/hooks.rs` `isr_build_trig_call` | decode, `TrigPipeline::run`, `Verdict::action` |
 | `Provider` lifecycle | `src/sequencer.rs` | `start_in`: empty claims, publish 0; `detach(consumer)`: release, publish; `stop`: clear, publish |
-| exports (`sdk/sdk.toml`, generated `gen_exports.rs`) | `dks/src/builder.rs` | `dk_sequencer_skip_tracks(ctx, mask)` replaces `dk_sequencer_track_mute`; the core maps `ctx` to the calling module, so a module sets only its own claim |
-| `State` part | `service!` parts, the owner's carry | `SkipClaims` survive a service reload; modules need not re-send |
+| exports (`sdk/sdk.toml`, generated `gen_exports.rs`) | `dks/src/builder.rs` | `dk_sequencer_open(ctx, &seq)` and `dk_sequencer_skip_tracks(seq, mask)` replace `dk_sequencer_track_mute`; the handle is the calling module's row, so a module sets only its own claim |
 | `callback_order` | `dks/module.toml` (700) | orders the sequencer's relay row if another service shares the site |
 | module side | the solo module's import and its `shortcuts` use | loading makes it a consumer; unloading calls `detach`, which releases its tracks |
 
-Lifecycle: start, nothing silenced; a module sets its mask; a module unloads and its tracks are released (a removed module never leaves tracks silent); a service reload is refused while playing (`E_RELOAD_PLAYING`), and when stopped the claims carry.
+Lifecycle: start, nothing silenced; a module sets its mask; a module unloads and its tracks are released (a removed module never leaves tracks silent); a service reload is refused while playing (`E_RELOAD_PLAYING`), and no claim is carried across a reload: the consumers reload with the service (the core takes them down first, so their rows are released) and re-send their masks from `init`. A module that wants its policy state (for example which tracks are soloed) to survive a reload carries it itself.
 
 ## 6. Resources: what can conflict and where it is checked
 
@@ -99,10 +98,19 @@ A resource is counted capacity a service declares (`[[service.resource]]`); cons
 ## 7. Build order (first milestone)
 
 1. `SkipClaims`, `Silence`, `Verdict`, `TrigPipeline` with empty later stages; `Sequencer` on them; `MuteClaims`, `TrackMute` and `dk_sequencer_track_mute` removed (clean break while there are few modules).
-2. Export `dk_sequencer_skip_tracks` in `sdk/sdk.toml`; the fixture `test/sequencer-mute` becomes a mute module over it.
-3. `State` part: claims carry across a service reload.
-4. Key-group bindings in the `shortcuts` service, and actions declared in `module.toml`.
-5. The track-solo module with its key-group action.
-6. Proof: unit tests on the owners (union of masks, release on detach, carry, `run` on a silenced track, empty stages pass through); device test on the DT2 emulator: solo a track, only it sounds (PCM levels per track, as `sequencer-audio`), unsolo restores, unload of the solo module restores.
+2. Export `dk_sequencer_open` and `dk_sequencer_skip_tracks` in `sdk/sdk.toml`; the fixture `test/sequencer-skip` becomes a skip module over it.
+3. Key-group bindings in the `shortcuts` service, and actions declared in `module.toml`.
+4. The track-solo module with its key-group action.
+5. Proof: unit tests on the owners (union of masks, release on detach, `run` on a silenced track, empty stages pass through); device test on the DT2 emulator: solo a track, only it sounds (PCM levels per track, as `sequencer-audio`), unsolo restores, unload of the solo module restores.
 
 Later milestones: Change (builder-exit site finding, callbacks, `tick_budget`), Create (track claims, event emission), Repeat (schedule site).
+
+## 8. As built (steps 1 and 2, uncommitted review)
+
+Built as planned in `services/sequencer/src`: `skip_claims.rs`, `silence.rs`, `verdict.rs`, `trig_pipeline.rs` (with the empty `Change`, `Repeat` and `Create`), `sequencer.rs`; `MuteClaims`, `TrackMute`, `DKRT_SEQ_MUTE` and the old export are gone. Where the code differs from sections 3 to 5:
+
+- **Export is a handle, not `ctx`.** SDK naming (docs/plans/sdk.md section 10): `dk_sequencer_open(ctx, &seq)` gives the calling module's handle (`E_CONTEXT` when `ctx` is not the running module's, `E_CONTRACT` for a null `out`, `E_DECL_FULL` when the table is full, `E_BUSY` when the owner is absent or busy), `dk_sequencer_skip_tracks(seq, mask)` sets that module's mask (`E_RANGE` above track 15, `E_CONTEXT` when the running module (`CoreApi::current_source`) is not the handle's, `E_CONTRACT` for a handle never given out, `E_BUSY` as above). The C-ABI glue is in `dks/src/builder.rs`; `Sequencer` has typed verbs only. The handle is the consumer id as a pointer, as the samples service does.
+- **`SkipClaims` has `open` as well as `set`, `release`, `combined`**: a row exists from `open` (mask 0) until `release`, so a handle stays valid while its mask is empty, and `set` on a consumer with no row is the bad-handle error. Rows are 8 (`HOLDERS`); 
+- **`Silence` is a unit type over the static** `DKRT_SEQ_SILENCE` (a `Shared<u16>`, `#[no_mangle]`, private); `publish` is `pub(crate)`, which is how "owner only" is enforced; `TRACKS` lives there.
+- **No carry [C]:** an earlier draft carried the claims through a `State` part. The core's reload takes consumers down first (`runtime/core/lifecycle/src/graph/take_down.rs`, `manager/take_down.rs`: every module's detach runs before `export_state`), so the claims are empty when exported, and the modules re-run `init` and re-open after the reload. The part is gone.
+- **Surface baseline:** `services/sequencer/dks/surface.toml` was rewritten at 0.16.0 (the service is unreleased, no module links the old export) instead of a version bump.

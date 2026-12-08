@@ -1,0 +1,21 @@
+[module]
+id = "test/sequencer-skip"
+version = "0.1.0"
+name = "Sequencer skip"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Test fixture: a module that skips track 1 (index 0) in init (dk_sequencer_open, dk_sequencer_skip_tracks), so it has a hard NEED on the sequencer service; the service lifts the claim when the module unloads"
+ports = ["dt2-1.17"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+
+# C, built by `patchkit build`. Loaded by the digikit runtime from the card store (`patchkit pack test/sequencer-skip`).
+[[object]]
+path = "build/sequencer-skip.dko.json"
+sources = ["src/c/sequencer_skip.c"]
+place = "cf.expansion"

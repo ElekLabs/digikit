@@ -661,7 +661,7 @@ pub mod api {
     pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 
     /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-    pub const IMPORT_NAMES: [&str; 144] = [
+    pub const IMPORT_NAMES: [&str; 145] = [
         "memcpy",
         "memset",
         "memcmp",
@@ -802,7 +802,8 @@ pub mod api {
         "dk_debug_setup",
         "dk_device_track_count",
         "dk_shortcut_add",
-        "dk_sequencer_track_mute",
+        "dk_sequencer_open",
+        "dk_sequencer_skip_tracks",
         "dk_selected_track",
         "dk_debug_log_sink_set",
         "dk_debug_speed_flags",
@@ -882,7 +883,7 @@ pub mod api {
     ];
 
     /// The imports a service file provides (`provided = true`): (service, import name), in order.
-    pub const PROVIDED: [(&str, &str); 35] = [
+    pub const PROVIDED: [(&str, &str); 36] = [
         ("project", "dk_project_current"),
         ("project", "dk_project_status"),
         ("project", "dk_project_list"),
@@ -917,7 +918,8 @@ pub mod api {
         ("samples", "dk_sample_pool_peaks"),
         ("samples", "dk_sample_pool_peaks_window"),
         ("shortcuts", "dk_shortcut_add"),
-        ("sequencer", "dk_sequencer_track_mute"),
+        ("sequencer", "dk_sequencer_open"),
+        ("sequencer", "dk_sequencer_skip_tracks"),
     ];
 
     /// `dk_ui_confirm`: A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory).
@@ -1307,8 +1309,11 @@ pub mod api {
     /// `dk_shortcut_add`: Bind a key combination: while `def->keys[0]` is held, pressing `def->keys[1]` calls `def->on(arg)` and the press is not passed to the stock views; releasing either key calls `def->off(arg)`. The keys are logical (`dk_key`, <dk/gen/keys.h>); a key the device lacks makes the shortcut inactive. `id` (unique in the module, at most 15 characters) and `label` (at most 23) are copied. Returns 0, or DK_E_FORMAT (a missing or repeated id or label, a key that is DK_KEY_NONE or the same twice, no `on`) or DK_E_DECL_FULL (more than 4 shortcuts in the module); the commit refuses the module for the first error. A second module that binds the same two keys is loaded with its shortcut disabled. See <dk/platform/shortcuts.h>.
     pub type DkShortcutAddFn = unsafe extern "C" fn(ctx: *mut u8, def: *const u8) -> i32;
 
-    /// `dk_sequencer_track_mute`: Prototype scaffolding of the site-relay proof, to be replaced: mute and solo are module policy, and the service will offer a trig callback chain instead; `since` is provisional until release. Mute (`muted` nonzero) or unmute (0) the audio trigs of `track` (0 to 15, the pattern's track index): the audio-track trig builder returns no event for a muted track from the next step on, so the track plays none of its trigs. The mute belongs to the calling module: the sequencer service lifts it when the module unloads, and a track plays while no module holds it muted. Returns 0, DK_E_RANGE (`track` is 16 or more) or DK_E_CONTEXT (not called from the module's own `init` with its `ctx`).
-    pub type DkSequencerTrackMuteFn = unsafe extern "C" fn(ctx: *mut u8, track: u32, muted: u32) -> i32;
+    /// `dk_sequencer_open`: Open the sequencer service for this module: `*out` is the handle (the same one every time, also when every row is taken), the result 0. Returns DK_E_CONTEXT (`ctx` is not the context of the module that runs now), DK_E_CONTRACT (null `out`), DK_E_DECL_FULL (too many modules hold a handle) or DK_E_BUSY (the service is not running or is busy: call again); `*out` is untouched on an error. The handle belongs to the module: the service releases its claims when the module unloads. `since` is provisional until release.
+    pub type DkSequencerOpenFn = unsafe extern "C" fn(ctx: *mut u8, out: *mut *mut u8) -> i32;
+
+    /// `dk_sequencer_skip_tracks`: Set which audio tracks this module's handle skips: bit `t` of `mask` is track `t` (0 to 15, the pattern's track index); the audio-track trig builder returns no event for a skipped track from the next step on, so the track plays none of its trigs. The mask replaces the handle's earlier one (0 skips none). A track plays while no module's handle skips it (the masks of all modules are combined by union). The claim belongs to the handle's module and the sequencer service lifts it when the module unloads. Returns 0, DK_E_RANGE (`mask` has a bit above track 15), DK_E_CONTEXT (the module that runs now is not the one `seq` belongs to), DK_E_CONTRACT (`seq` is not a handle `dk_sequencer_open` gave out, or its module unloaded) or DK_E_BUSY (the service is not running or is busy: call again). `since` is provisional until release.
+    pub type DkSequencerSkipTracksFn = unsafe extern "C" fn(seq: *mut u8, mask: u32) -> i32;
 
     /// `dk_selected_track`: The selected track, 0 to `dk_device_track_count()` - 1, from the firmware's own project accessors (read-only: the same read as `dk_debug_selected_params`); -2 when there is no project yet.
     pub type DkSelectedTrackFn = unsafe extern "C" fn() -> i32;

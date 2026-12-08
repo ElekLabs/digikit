@@ -29,7 +29,7 @@ pub struct TrigBuild {
 }
 
 impl TrigBuild {
-    /// What the builder returns for "no event": the trig is suppressed (a mute, a condition or a probability test the stock code makes; finding 191).
+    /// What the builder returns for "no event": the trig is suppressed (a skip, a condition or a probability test the stock code makes; finding 191).
     pub const NO_EVENT: u32 = 0;
 
     /// The call the frame holds: the site must be the handler's call of the builder.

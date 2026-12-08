@@ -1,22 +1,25 @@
-//! `sequencer` service: the step sequencer's trig builder, reached through the core site relay (docs/plans/site-relay.md, finding 191).
+//! `sequencer` service: the step sequencer's trig pipeline, reached through the core site relay (docs/plans/sequencer.md, docs/plans/site-relay.md, finding 191).
 //!
-//! A neutral crate, loaded as the service file `dks/` makes of it. The one firmware site is the entry of the audio-track trig builder, which runs in the per-tick interrupt: the relay
+//! A neutral crate, loaded as the service file `dks/` makes of it. The one firmware site is the call of the audio-track trig builder, which runs in the per-tick interrupt: the relay
 //! stub saves the registers and calls the hook of the file with a [`dkrt_abi::site_frame::SiteFrame`]. Owners, each with private state:
 //! - [`trig_build::TrigBuild`]: one builder call (its track) decoded from the frame.
-//! - [`track_mute::TrackMute`]: a mute mask, nothing more.
-//! - [`mute_claims::MuteClaims`]: which module holds which mutes; the mask is their merge.
-//! - [`sequencer::Sequencer`]: the owner of the service (it holds the claims). The mask lives in a [`dkrt_abi::shared::Shared`] static that the interrupt reads in a masked section, never through the owner.
-//!
-//! Prototype scaffolding: mute and solo are module policy. The service will offer the mechanism (a trig callback chain, with resources and records for the slots and an ISR budget).
-//! `TrackMute`, `MuteClaims`, `Sequencer::decide` and the import `dk_sequencer_track_mute` are the relay proof's scaffolding and will be replaced; their `since` is provisional until release.
+//! - [`trig_pipeline::TrigPipeline`]: runs a trig through the stages in order (Silence built; Change, Repeat and Create empty) and answers with a [`verdict::Verdict`].
+//! - [`silence::Silence`]: stage 1, the combined skip mask in a [`dkrt_abi::shared::Shared`] static the interrupt reads in a masked section, never through the owner.
+//! - [`skip_claims::SkipClaims`]: which module wants which tracks skipped; the mask is their union.
+//! - [`sequencer::Sequencer`]: the owner of the service (it holds the claims and is the only writer of the mask).
 #![no_std]
 #[cfg(test)]
 extern crate std;
-pub mod mute_claims;
 pub mod sequencer;
-pub mod track_mute;
+pub mod silence;
+pub mod skip_claims;
 pub mod trig_build;
+pub mod trig_pipeline;
+pub mod verdict;
 
 pub use sequencer::Sequencer;
-pub use track_mute::TrackMute;
+pub use silence::Silence;
+pub use skip_claims::SkipClaims;
 pub use trig_build::TrigBuild;
+pub use trig_pipeline::TrigPipeline;
+pub use verdict::Verdict;

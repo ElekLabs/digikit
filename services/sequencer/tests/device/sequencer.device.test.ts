@@ -13,15 +13,15 @@ import { playBars } from './song.ts';
 /**
  * The `sequencer` service on the device, on the devices whose port declares the builder's relay site (`devicesOf(portHasAnchor ...)`; the record leaves `devices` to the `ports` of the service module, which `patchkit port check` holds to the same
  * declaration) (docs/plans/site-relay.md, finding 191). The service loads because a selected module needs it:
- * the fixture `test/sequencer-mute` calls `dk_sequencer_track_mute` in `init`. The service binds the relay hook `cf.sequencer.hook.isr_build_trig_call`, the call of the audio-track trig
+ * the fixture `test/sequencer-skip` opens the service and calls `dk_sequencer_skip_tracks` in `init`. The service binds the relay hook `cf.sequencer.hook.isr_build_trig_call`, the call of the audio-track trig
  * builder in the per-tick interrupt handler. Only what the firmware shows is asserted: the relay installs the site (the stock `jsr` of the builder and the `bra.b` after it become a `jmp.l` to a pool entry), the
  * transport plays for bars with no fault (the relayed call runs through the tail the entry built from the port's recipe), the entry's descriptor row (the callback word the stub reads) is non-zero
  * while the service runs, and a reload while stopped succeeds and reuses the entry (the site bytes are the same). The refusal of a reload while the transport plays is
- * the generic rule `E_RELOAD_PLAYING`, proved in `runtime/core/tests/reload.device.test.ts` (c). The mute logic is unit tests (`tests/` of the crate); whether a muted track is silent is the PCM test `sequencer-audio.device.test.ts`.
+ * the generic rule `E_RELOAD_PLAYING`, proved in `runtime/core/tests/reload.device.test.ts` (c). The claim logic is unit tests (`tests/` of the crate); whether a skipped track is silent is the PCM test `sequencer-audio.device.test.ts`.
  * The row is zeroed when the service stops, which no device path shows (a live job takes a module down and leaves the services up, `providers.device.test.ts`): `pool.vacate` is unit-tested (`relay/pool/tests.rs`) and the host assembly test stops the service. No SHARC. Waits are on emulated time and on the daemon's job state.
  */
 const SERVICE = 'sequencer';
-const FIXTURE = 'test/sequencer-mute';
+const FIXTURE = 'test/sequencer-skip';
 const SITE = 'cf.sequencer.site.isr_build_trig_call';
 const JMP_L = 0x4ef9; // `jmp.l ABS` opcode word
 const DESC_ROW = 32; // the offset of the row word in a pool entry (the descriptor, runtime/core/src/rs/src/package/loader/relay/entry.rs)

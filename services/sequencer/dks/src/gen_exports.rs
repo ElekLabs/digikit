@@ -6,11 +6,13 @@
 use dkrt_sdk::api;
 
 // the entries have the types sdk/sdk.toml gives the imports
-const _: api::DkSequencerTrackMuteFn = crate::builder::dk_sequencer_track_mute;
+const _: api::DkSequencerOpenFn = crate::builder::dk_sequencer_open;
+const _: api::DkSequencerSkipTracksFn = crate::builder::dk_sequencer_skip_tracks;
 
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 1] {
+pub fn exports() -> [(u32, *const u8); 2] {
     [
-        (dkrt_svc_rt::name_hash("dk_sequencer_track_mute"), crate::builder::dk_sequencer_track_mute as *const u8),
+        (dkrt_svc_rt::name_hash("dk_sequencer_open"), crate::builder::dk_sequencer_open as *const u8),
+        (dkrt_svc_rt::name_hash("dk_sequencer_skip_tracks"), crate::builder::dk_sequencer_skip_tracks as *const u8),
     ]
 }

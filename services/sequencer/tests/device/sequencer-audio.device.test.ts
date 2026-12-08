@@ -14,13 +14,13 @@ import { playBars, programTrack } from './song.ts';
 import { noteHz, toneLevel } from './tone.ts';
 
 /**
- * What only the audio shows: a track muted through the sequencer service is silent, the others sound, and the unload of the module that muted it gives the track back
+ * What only the audio shows: a track skipped through the sequencer service is silent, the others sound, and the unload of the module that skipped it gives the track back
  * (docs/plans/site-relay.md, finding 191). The pattern has trigs on track 1 (steps 1 and 9, note C) and track 2 (steps 5 and 13, note G, seven semitones up), both played by `test/sine`, so
- * each track is one tone: the level of the tone of a track is the level of the track. The fixture `test/sequencer-mute` mutes track 1 in `init`. Three phases, each played from a stop: without
+ * each track is one tone: the level of the tone of a track is the level of the track. The fixture `test/sequencer-skip` skips track 1 (index 0 of the builder) in `init`. Three phases, each played from a stop: without
  * the fixture, with it, without it again. Each phase's capture drops its first 2.5 s (the tails of the notes before the change) and reads the tone levels of the rest.
  */
 const SINE = 'test/sine';
-const MUTER = 'test/sequencer-mute';
+const SKIPPER = 'test/sequencer-skip';
 const SITE = 'cf.sequencer.site.isr_build_trig_call';
 const NOTE_1 = 60;
 const NOTE_2 = 67;
@@ -28,13 +28,13 @@ const BARS = 3;
 const SKIP_FRAMES = 120_000; // 2.5 s: the tail of a sine note (0.67 s and its release) ends within 2 s of the start of a capture
 const DRAINED = { drained: true } as const;
 
-cardRigs('sequencer: a muted track is silent', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
+cardRigs('sequencer: a skipped track is silent', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
   test('track 1 is silent while the fixture is loaded, track 2 keeps sounding, and track 1 sounds again after the unload', async () => {
-    const rt: TestRuntime = await h.load('sequencer-audio', { modules: [SINE, MUTER], selection: [SINE, MUTER].map((id) => moduleStorePath(h.device, id)) });
+    const rt: TestRuntime = await h.load('sequencer-audio', { modules: [SINE, SKIPPER], selection: [SINE, SKIPPER].map((id) => moduleStorePath(h.device, id)) });
     const loaded = await bootInfo(rt.session, h.plan);
     expect(loaded.results.slice(0, 2), 'the machine and the fixture load').toEqual([0, 0]);
-    const muter = moduleStorePath(h.device, MUTER);
-    expect(await h.usb(rt, (dk) => dk.unloadAndWait(muter)), 'the fixture is unloaded: both tracks start unmuted').toEqual({ result: 0, unloaded: true });
+    const skipper = moduleStorePath(h.device, SKIPPER);
+    expect(await h.usb(rt, (dk) => dk.unloadAndWait(skipper)), 'the fixture is unloaded: both tracks start unskipped').toEqual({ result: 0, unloaded: true });
 
     await programTrack(rt, h.device, 1, [1, 9], NOTE_1);
     await programTrack(rt, h.device, 2, [5, 13], NOTE_2);
@@ -55,20 +55,20 @@ cardRigs('sequencer: a muted track is silent', { devices: devicesOf((d) => portH
 
     await rpc(rt.session, 'pcm.tap', { action: 'start' });
     const before = await play('before');
-    expect(await h.usb(rt, (dk) => dk.loadAndWait(muter)), 'the fixture loads').toEqual({ result: 0, unloaded: false });
-    const muted = await play('muted');
-    expect(await h.usb(rt, (dk) => dk.unloadAndWait(muter))).toEqual({ result: 0, unloaded: true });
+    expect(await h.usb(rt, (dk) => dk.loadAndWait(skipper)), 'the fixture loads').toEqual({ result: 0, unloaded: false });
+    const skipped = await play('skipped');
+    expect(await h.usb(rt, (dk) => dk.unloadAndWait(skipper))).toEqual({ result: 0, unloaded: true });
     const after = await play('after');
-    record(h.artifacts, 'tone-levels', { before, muted, after });
-    await rt.session.expectNoFault('the muted track');
+    record(h.artifacts, 'tone-levels', { before, skipped, after });
+    await rt.session.expectNoFault('the skipped track');
 
-    const report = JSON.stringify({ before, muted, after });
+    const report = JSON.stringify({ before, skipped, after });
     console.info(`tone-levels ${report}`);
     expect(before.track1, `track 1 sounds before the fixture; ${report}`).toBeGreaterThan(0.01);
     expect(before.track2, `track 2 sounds before the fixture; ${report}`).toBeGreaterThan(0.01);
-    expect(muted.track1, `track 1 is silent with the fixture loaded (under 2% of its level before); ${report}`).toBeLessThan(before.track1 * 0.02);
-    expect(muted.track2 / before.track2, `track 2 keeps its level with the fixture loaded; ${report}`).toBeGreaterThan(0.8);
-    expect(muted.track2 / before.track2, report).toBeLessThan(1.25);
+    expect(skipped.track1, `track 1 is silent with the fixture loaded (under 2% of its level before); ${report}`).toBeLessThan(before.track1 * 0.02);
+    expect(skipped.track2 / before.track2, `track 2 keeps its level with the fixture loaded; ${report}`).toBeGreaterThan(0.8);
+    expect(skipped.track2 / before.track2, report).toBeLessThan(1.25);
     expect(after.track1 / before.track1, `track 1 is back after the unload; ${report}`).toBeGreaterThan(0.8);
     expect(after.track1 / before.track1, report).toBeLessThan(1.25);
     expect(after.track2 / before.track2, `track 2 is unchanged after the unload; ${report}`).toBeGreaterThan(0.8);

@@ -775,7 +775,7 @@
   "tests/fixtures/modules/relay-task/module.toml": 1,
   "tests/fixtures/modules/relay-task/src/lib.rs": 1,
   "tests/fixtures/modules/rust-demo/module.toml": 2,
-  "tests/fixtures/modules/sequencer-mute/module.toml": 1,
+  "tests/fixtures/modules/sequencer-skip/module.toml": 1,
   "tests/fixtures/modules/settings-a/module.toml": 2,
   "tests/fixtures/modules/settings-b/module.toml": 2,
   "tests/fixtures/modules/sharc-probe/README.md": 2,

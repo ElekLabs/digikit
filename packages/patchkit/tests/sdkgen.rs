@@ -363,7 +363,7 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
 }
 
 /// The first import of a new service is written before its generated `[[service]]` row exists: with the rows between the markers empty, the file still renders, and the row of the
-/// service of an import (the sequencer's `dk_sequencer_track_mute`, whose service has a manifest) comes back.
+/// service of an import (the sequencer's `dk_sequencer_open`, whose service has a manifest) comes back.
 #[test]
 fn an_import_whose_service_row_is_generated_from_a_manifest_parses_before_the_row_exists() {
     let text = std::fs::read_to_string(root().join(sdkgen::SOURCE)).unwrap();
@@ -374,8 +374,7 @@ fn an_import_whose_service_row_is_generated_from_a_manifest_parses_before_the_ro
     let first_line_end = begin + text[begin..].find('\n').unwrap() + 1;
     let bare = format!("{}{}", &text[..first_line_end], &text[end..]);
     assert!(
-        text[..begin].contains("dk_sequencer_track_mute")
-            || text[end..].contains("dk_sequencer_track_mute"),
+        text[..begin].contains("dk_sequencer_open") || text[end..].contains("dk_sequencer_open"),
         "the import is written outside the generated rows"
     );
     let out = render(&bare).expect("the file renders with no generated rows");

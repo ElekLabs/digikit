@@ -38,7 +38,7 @@ order = [
 ]
 
 [handle]
-types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_frame", "dk_page_event", "dk_shortcut_def"]
+types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_frame", "dk_page_event", "dk_shortcut_def"]
 services = ["runtime", "samples", "machines", "fx", "project", "ui", "input", "usb_bulk", "dsp_link", "sdhc_large", "shortcuts"]
 contexts = ["init", "ui", "io-step", "any", "isr"]
 
@@ -1531,14 +1531,24 @@ sig = "i32 (dk_module_ctx *ctx, const dk_shortcut_def *def)"
 doc = "Bind a key combination: while `def->keys[0]` is held, pressing `def->keys[1]` calls `def->on(arg)` and the press is not passed to the stock views; releasing either key calls `def->off(arg)`. The keys are logical (`dk_key`, <dk/gen/keys.h>); a key the device lacks makes the shortcut inactive. `id` (unique in the module, at most 15 characters) and `label` (at most 23) are copied. Returns 0, or DK_E_FORMAT (a missing or repeated id or label, a key that is DK_KEY_NONE or the same twice, no `on`) or DK_E_DECL_FULL (more than 4 shortcuts in the module); the commit refuses the module for the first error. A second module that binds the same two keys is loaded with its shortcut disabled. See <dk/platform/shortcuts.h>."
 
 [[import]]
-name = "dk_sequencer_track_mute"
+name = "dk_sequencer_open"
 service = "sequencer"
 provided = true
 wrapper = "builder"
 since = "0.16.0"
 context = "init"
-sig = "i32 (dk_module_ctx *ctx, u32 track, u32 muted)"
-doc = "Prototype scaffolding of the site-relay proof, to be replaced: mute and solo are module policy, and the service will offer a trig callback chain instead; `since` is provisional until release. Mute (`muted` nonzero) or unmute (0) the audio trigs of `track` (0 to 15, the pattern's track index): the audio-track trig builder returns no event for a muted track from the next step on, so the track plays none of its trigs. The mute belongs to the calling module: the sequencer service lifts it when the module unloads, and a track plays while no module holds it muted. Returns 0, DK_E_RANGE (`track` is 16 or more) or DK_E_CONTEXT (not called from the module's own `init` with its `ctx`)."
+sig = "i32 (dk_module_ctx *ctx, dk_sequencer **out)"
+doc = "Open the sequencer service for this module: `*out` is the handle (the same one every time, also when every row is taken), the result 0. Returns DK_E_CONTEXT (`ctx` is not the context of the module that runs now), DK_E_CONTRACT (null `out`), DK_E_DECL_FULL (too many modules hold a handle) or DK_E_BUSY (the service is not running or is busy: call again); `*out` is untouched on an error. The handle belongs to the module: the service releases its claims when the module unloads. `since` is provisional until release."
+
+[[import]]
+name = "dk_sequencer_skip_tracks"
+service = "sequencer"
+provided = true
+wrapper = "builder"
+since = "0.16.0"
+context = "ui"
+sig = "i32 (dk_sequencer *seq, u32 mask)"
+doc = "Set which audio tracks this module's handle skips: bit `t` of `mask` is track `t` (0 to 15, the pattern's track index); the audio-track trig builder returns no event for a skipped track from the next step on, so the track plays none of its trigs. The mask replaces the handle's earlier one (0 skips none). A track plays while no module's handle skips it (the masks of all modules are combined by union). The claim belongs to the handle's module and the sequencer service lifts it when the module unloads. Returns 0, DK_E_RANGE (`mask` has a bit above track 15), DK_E_CONTEXT (the module that runs now is not the one `seq` belongs to), DK_E_CONTRACT (`seq` is not a handle `dk_sequencer_open` gave out, or its module unloaded) or DK_E_BUSY (the service is not running or is busy: call again). `since` is provisional until release."
 
 [[import]]
 name = "dk_selected_track"

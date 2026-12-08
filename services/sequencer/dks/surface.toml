@@ -3,5 +3,9 @@ service = "sequencer"
 version = "0.16.0"
 
 [[import]]
-name = "dk_sequencer_track_mute"
-sig = "i32 (dk_module_ctx *, u32, u32)"
+name = "dk_sequencer_open"
+sig = "i32 (dk_module_ctx *, dk_sequencer **)"
+
+[[import]]
+name = "dk_sequencer_skip_tracks"
+sig = "i32 (dk_sequencer *, u32)"
