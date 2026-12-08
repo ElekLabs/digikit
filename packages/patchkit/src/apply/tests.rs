@@ -51,6 +51,51 @@ fn a_widening_without_a_readable_dsp_literal_has_no_size() {
 }
 
 #[test]
+fn each_widening_takes_the_size_of_its_own_dsp_site() {
+    let writes = [
+        write(CF, "retarget cf.link.site.boot_wire_size+0"),
+        write(CF, "retarget cf.x.site.boot_wire_size+0"),
+        with_hex(
+            write(SHARC, "write dsp.x.site.boot_wire_size+0"),
+            "840fd00a",
+        ),
+        with_hex(
+            write(SHARC, "write dsp.link.site.boot_wire_size+0"),
+            "840fcc0a",
+        ),
+    ];
+    let sizes: Vec<_> = wire_extensions(&writes)
+        .into_iter()
+        .map(|e| (e.site, e.wire_bytes))
+        .collect();
+    assert_eq!(
+        sizes,
+        [
+            ("cf.link.site.boot_wire_size".to_string(), Some(0xacc)),
+            ("cf.x.site.boot_wire_size".to_string(), Some(0xad0)),
+        ]
+    );
+}
+
+#[test]
+fn a_malformed_size_retarget_is_a_widening_of_unknown_size() {
+    let writes = [
+        write(CF, "retarget cf.link.site.boot_wire_size"),
+        with_hex(
+            write(SHARC, "write dsp.link.site.boot_wire_size+0"),
+            "840fcc0a",
+        ),
+    ];
+    assert_eq!(
+        wire_extensions(&writes),
+        [WireExtension {
+            site: "cf.link.site.boot_wire_size".to_string(),
+            wire_bytes: None,
+        }]
+    );
+}
+
+#[test]
 fn other_link_writes_and_the_sharc_side_do_not_widen() {
     let writes = [
         write(CF, "retarget cf.link.site.reply_copy+0"),

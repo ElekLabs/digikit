@@ -110,30 +110,43 @@ pub struct WireExtension {
 }
 
 /// The widenings the writes make. A retarget hook is lowered to a `retarget` op that records only a write (`retarget <site>+<offset>`),
-/// never a `Plan::hooks` entry, so the hook's name is not in the plan: its site is. The DSP side of the boot-only size getter is a
-/// `sharc_func` write of four bytes whose last two are the little-endian immediate of `R4 = size`.
+/// never a `Plan::hooks` entry, so the hook's name is not in the plan: its site is. The DSP side of a wire-size site is the `sharc_func`
+/// write at the site of the same name under `dsp.` (`cf.link.site.boot_wire_size` and `dsp.link.site.boot_wire_size`), four bytes whose
+/// last two are the little-endian immediate of `R4 = size`. A retarget of a size site whose text is not `<site>+<offset>` is a widening
+/// of unknown size.
 fn wire_extensions(writes: &[PlanWrite]) -> Vec<WireExtension> {
     const SIZE_SITE: &str = ".site.boot_wire_size";
-    let dsp_size = writes
-        .iter()
-        .find(|w| w.cpu == SHARC && w.what.contains(SIZE_SITE))
-        .and_then(|w| w.new_hex.as_deref())
-        .and_then(|hex| {
-            let b = (0..hex.len())
-                .step_by(2)
-                .map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
-                .collect::<Option<Vec<u8>>>()?;
-            (b.len() == 4).then(|| u32::from(u16::from_le_bytes([b[2], b[3]])))
-        });
+    let site_of = |what: &str, verb: &str| -> Option<String> {
+        what.strip_prefix(verb)?
+            .rsplit_once('+')
+            .map(|(s, _)| s.to_string())
+    };
+    let dsp_size = |cf_site: &str| -> Option<u32> {
+        let dsp_site = format!("dsp.{}", cf_site.split_once('.')?.1);
+        let hex = writes
+            .iter()
+            .filter(|w| w.cpu == SHARC)
+            .find(|w| site_of(&w.what, "write ").as_deref() == Some(dsp_site.as_str()))?
+            .new_hex
+            .as_deref()?;
+        let b = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
+            .collect::<Option<Vec<u8>>>()?;
+        (b.len() == 4).then(|| u32::from(u16::from_le_bytes([b[2], b[3]])))
+    };
     writes
         .iter()
-        .filter(|w| w.cpu == CF && w.what.starts_with("retarget "))
-        .filter_map(|w| {
-            let site = w.what.strip_prefix("retarget ")?.rsplit_once('+')?.0;
-            site.ends_with(SIZE_SITE).then(|| WireExtension {
-                site: site.to_string(),
-                wire_bytes: dsp_size,
-            })
+        .filter(|w| w.cpu == CF && w.what.starts_with("retarget ") && w.what.contains(SIZE_SITE))
+        .map(|w| match site_of(&w.what, "retarget ") {
+            Some(site) => WireExtension {
+                wire_bytes: dsp_size(&site),
+                site,
+            },
+            None => WireExtension {
+                site: w.what["retarget ".len()..].to_string(),
+                wire_bytes: None,
+            },
         })
         .collect()
 }

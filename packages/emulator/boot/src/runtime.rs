@@ -613,6 +613,13 @@ impl Emulator {
         let link = self
             .dsp_link
             .ok_or("the device file has no DSP code channel geometry ([digikit] dsp_tail_off)")?;
+        if self.dsp_wire_extra > 0 && link.pool_pages == 0 {
+            return Err(
+                "dsp link: the image extends the DSPI2 wire for the sample pool, but the device file has no pool range \
+                 ([adapter.sample_pool] ddr_bytes); the responder cannot ack pages without it: run this image with `dsp: 'sharc'`"
+                    .into(),
+            );
+        }
         Ok(periph::link_peer::LinkGeometry {
             tail: periph::link_chunk::Tail {
                 off: link.tail_off as usize,

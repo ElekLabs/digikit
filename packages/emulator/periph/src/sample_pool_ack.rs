@@ -16,8 +16,8 @@ use crate::snap::{Reader, Writer};
 
 /// Bytes the extension adds to the stock reply record.
 pub const EXTENSION_BYTES: usize = 16;
-/// The site of the wire-size retarget this module answers (the end of the plan's site name).
-const SITE: &str = ".site.boot_wire_size";
+/// The one widening this module answers: the retarget of the boot-only size getter, as the plan names its ColdFire site.
+const SITE: &str = "cf.link.site.boot_wire_size";
 /// One page frame on the link port: the tag word and 1,024 payload words.
 const FRAME: usize = 4 + 4096;
 
@@ -30,23 +30,23 @@ const ERR_SEQ: u32 = 5;
 const ST_ARMED: u32 = 1;
 const ST_ERROR: u32 = 2;
 
-/// How many bytes past the stock record a plan's widening adds, when this module answers it: the site is the boot-only size getter
-/// and the wire it sets is the stock record plus the extension. `None` for any other widening, or one whose size is unknown.
-pub fn answered_extra(site: &str, wire_bytes: Option<u32>) -> Option<usize> {
-    (site.ends_with(SITE) && wire_bytes == Some((FRAME_BYTES + EXTENSION_BYTES) as u32))
-        .then_some(EXTENSION_BYTES)
-}
-
-/// The bytes past the stock record that answering every widening `(site, wire bytes)` of a plan adds; `Err(site)` names the first
-/// widening this module does not answer.
+/// How many bytes past the stock record a plan's widenings add when this module answers all of them: nothing for none, or the
+/// extension for exactly one widening that is the boot-only size getter with a wire of stock + extension. `Err(site)` names the
+/// first widening that is not that (another site, an unknown or different size, or a second widening).
 pub fn plan_extra<'a>(
     widenings: impl IntoIterator<Item = (&'a str, Option<u32>)>,
 ) -> Result<usize, &'a str> {
-    let mut extra = 0;
-    for (site, wire_bytes) in widenings {
-        extra += answered_extra(site, wire_bytes).ok_or(site)?;
+    let mut widenings = widenings.into_iter();
+    let Some((site, wire_bytes)) = widenings.next() else {
+        return Ok(0);
+    };
+    if site != SITE || wire_bytes != Some((FRAME_BYTES + EXTENSION_BYTES) as u32) {
+        return Err(site);
     }
-    Ok(extra)
+    match widenings.next() {
+        None => Ok(EXTENSION_BYTES),
+        Some((other, _)) => Err(other),
+    }
 }
 
 /// The receiver's counters: what `_sp_status`, `_sp_error`, `_sp_errcount`, `_sp_pages` and `_sp_last` hold.

@@ -117,21 +117,61 @@ fn the_state_survives_a_snapshot_with_a_frame_in_progress() {
 }
 
 #[test]
-fn only_the_sample_pool_wire_is_answered() {
-    assert_eq!(answered_extra(SITE_NAME, WIRE), Some(16));
-    // a size that is not the extension's, an unknown size, another site
-    assert_eq!(answered_extra(SITE_NAME, Some(0xad0)), None);
-    assert_eq!(answered_extra(SITE_NAME, None), None);
-    assert_eq!(answered_extra("cf.link.site.reply_copy", WIRE), None);
-}
-
-#[test]
-fn a_plan_is_answered_when_every_widening_is() {
+fn a_plan_is_answered_only_for_the_one_known_widening() {
     assert_eq!(plan_extra([]), Ok(0));
     assert_eq!(plan_extra([(SITE_NAME, WIRE)]), Ok(16));
+    // another site, a size that is not the extension's, an unknown size
+    assert_eq!(
+        plan_extra([("cf.link.site.other_wire_size", WIRE)]),
+        Err("cf.link.site.other_wire_size")
+    );
+    assert_eq!(plan_extra([(SITE_NAME, Some(0xad0))]), Err(SITE_NAME));
+    assert_eq!(plan_extra([(SITE_NAME, None)]), Err(SITE_NAME));
+    // a second widening, even the same one, is never summed
     assert_eq!(
         plan_extra([(SITE_NAME, WIRE), ("cf.link.site.other_wire_size", WIRE)]),
         Err("cf.link.site.other_wire_size")
     );
-    assert_eq!(plan_extra([(SITE_NAME, None)]), Err(SITE_NAME));
+    assert_eq!(
+        plan_extra([(SITE_NAME, WIRE), (SITE_NAME, WIRE)]),
+        Err(SITE_NAME)
+    );
+    // an unanswered widening is refused wherever it stands
+    assert_eq!(
+        plan_extra([("cf.link.site.other_wire_size", WIRE), (SITE_NAME, WIRE)]),
+        Err("cf.link.site.other_wire_size")
+    );
+}
+
+/// The Rust constants are the ColdFire header's: `pool_wire.h` is the one source of the protocol's numbers.
+#[test]
+fn the_constants_are_the_ones_of_the_c_header() {
+    const WIRE_H: &str =
+        include_str!("../../../../../runtime/platform/sample-pool/src/cf/pool_wire.h");
+    const ALLOC_H: &str =
+        include_str!("../../../../../runtime/platform/sample-pool/src/cf/pool_alloc.h");
+    let define = |text: &str, name: &str| -> u32 {
+        let value = text
+            .lines()
+            .find_map(|l| {
+                let mut w = l.strip_prefix("#define ")?.split_whitespace();
+                (w.next()? == name).then(|| w.next().map(str::to_owned))?
+            })
+            .unwrap_or_else(|| panic!("{name} is not defined"));
+        let value = value.trim_end_matches('u');
+        match value.strip_prefix("0x") {
+            Some(hex) => u32::from_str_radix(hex, 16),
+            None => value.parse(),
+        }
+        .unwrap()
+    };
+    assert_eq!(MAGIC, define(WIRE_H, "SPW_ACK_MAGIC"));
+    assert_eq!(VERSION, define(WIRE_H, "SPW_ACK_VERSION"));
+    assert_eq!(XOR, define(WIRE_H, "SPW_ACK_XOR"));
+    assert_eq!(TAG_PREFIX, define(WIRE_H, "SPW_TAG_MAGIC") >> 28);
+    assert_eq!(ST_ARMED, define(WIRE_H, "SPW_ST_ARMED"));
+    assert_eq!(ST_ERROR, define(WIRE_H, "SPW_ST_ERROR"));
+    assert_eq!(ERR_TAG, define(WIRE_H, "SPW_ERR_TAG"));
+    assert_eq!(ERR_SEQ, define(WIRE_H, "SPW_ERR_SEQ"));
+    assert_eq!(FRAME, 4 + define(ALLOC_H, "SPA_PAGE_BYTES") as usize);
 }
