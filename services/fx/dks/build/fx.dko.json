@@ -11304,7 +11304,7 @@
   },
   {
    "align": 2,
-   "hex": "86c02de5",
+   "hex": "42543eaf",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -12857,7 +12857,7 @@
    "size": 24
   }
  ],
- "source_sha256": "133b2aa3a05637fedd7fd0158eb7147305c34415e9e2e21c64d7b9c358511eee",
+ "source_sha256": "e200acc21b2ef3be15951adbd5b09082b103a02129516c9252bdc08b86857b09",
  "symbols": [
   {
    "global": false,
@@ -16049,7 +16049,7 @@
  "toolchain": {
   "exports": "DKRT_FXP_FW DK_SVC_OWNER dk_fx_add dk_fx_add_page dk_fx_page_add_param dk_fx_routing_attach dk_fx_set_mix dk_fx_set_routes dk_fx_ui_choice dk_fx_ui_toast dk_module dk_svc_abi fxp_acc fxp_graph fxp_init fxp_keylist fxp_label fxp_list fxp_load fxp_save fxp_sound",
   "instructions_redecoded": "13610",
-  "isa_check": "40f93f847f0ff67940f5474b32ce6012109e93772b4f04210ec40851d6ac7c07",
+  "isa_check": "859a714c464ff7dd8e7f3088c61437c2ae7d9ff6586557aa8aad41df64a7c0ac",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

@@ -8833,7 +8833,7 @@
   },
   {
    "align": 2,
-   "hex": "86c02de5",
+   "hex": "42543eaf",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -9966,7 +9966,7 @@
    "size": 24
   }
  ],
- "source_sha256": "3a1fe941705969218f2f9a303ad51654a336d6ecfa328a16e4942fc8758fb61a",
+ "source_sha256": "907290748c373e8672615140245427108badbc99065d518c9d1ba18427d85e60",
  "symbols": [
   {
    "global": false,
@@ -12318,7 +12318,7 @@
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_module dk_sample_pool_add dk_sample_pool_clear dk_sample_pool_info dk_sample_pool_open dk_sample_pool_path dk_sample_pool_peaks dk_sample_pool_peaks_window dk_sample_pool_set dk_sample_pool_status dk_svc_abi pool_done_fill pool_lost_fill",
   "instructions_redecoded": "13357",
-  "isa_check": "8184fbacc4507398d2c301c237387916bbe7ff95f4ed4302203e315e87856518",
+  "isa_check": "37fcf49a40ecefbbb30db4a8921d37b2220c1985b733a62be7dcf4ad703cc1ef",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",
