@@ -6,12 +6,12 @@
     "test-host-integration": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Level integration: the host test that reads the real packed SHOT (dist/modules/st/shot.dkm; the pack needs the ColdFire toolchain, which the `test` level has not) and the host tests that compile the module C with cc (module-host-c).",
+      "description": "Level integration: the host test that reads the real packed SHOT (dist/modules/st/shot.dkm); the pack needs the ColdFire toolchain, which the `test` level has not.",
       "dependsOn": ["pack"],
-      "inputs": ["hostCIntegration", "{workspaceRoot}/vitest.host/module-host-c.json", "{workspaceRoot}/vitest.host/module-pack-tests.json", { "dependentTasksOutputFiles": "dist/modules/st/shot.dkm", "transitive": false }],
+      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/module-pack-tests.json", { "dependentTasksOutputFiles": "dist/modules/st/shot.dkm", "transitive": false }],
       "options": {
         "forwardAllArgs": false,
-        "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-pack-tests --project module-host-c modules/machine/digikit/shot/",
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-pack-tests modules/machine/digikit/shot/",
         "cwd": "."
       }
     }

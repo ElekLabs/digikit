@@ -19,6 +19,7 @@ const MERGE_TARGETS = [
   'typecheck',
   'test-host',
   'test-host-integration',
+  'test-host-c',
   'test-wasm',
   'check',
   'build:ui',

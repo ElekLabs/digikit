@@ -233,7 +233,7 @@ export const createNodesV2 = [
           },
         };
       if (shipped && hostCTests.length)
-        targets['test-host-integration'] = {
+        targets['test-host-c'] = {
           executor: 'nx:run-commands',
           cache: false,
           inputs: ['hostCIntegration', '{workspaceRoot}/vitest.host/module-host-c.json'],

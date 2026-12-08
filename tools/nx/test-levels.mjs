@@ -45,6 +45,10 @@ export const TARGET_LEVELS = {
     level: 'integration',
     note: 'host Vitest projects that read the stock image, the built plusdrive or the system package',
   },
+  'test-host-c': {
+    level: 'integration',
+    note: 'host Vitest tests that compile a module or runtime C file with cc (vitest.host/module-host-c.json): no pack, no toolchain',
+  },
   'test-wasm': { level: 'integration', note: 'loads the real public/*.wasm' },
   'test-compile': { level: 'integration', note: 'web-compile project: compiles real module sources' },
   'test-dsp': { level: 'integration', note: 'module DSP checks on the SHARC-only rig' },
@@ -139,7 +143,7 @@ export const VITEST_PROJECTS = {
   'web-compile': 'test-compile',
   'module-rig': 'test-dsp',
   'module-pack-tests': 'test-host-integration',
-  'module-host-c': 'test-host-integration',
+  'module-host-c': 'test-host-c',
   'sharc-rig-conformance': 'test-dsp-conformance',
   // regression config
   stock: 'stock',
