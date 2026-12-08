@@ -2,18 +2,10 @@ import { waitClock, type Clock } from './emulated-clock.ts';
 import { trace, traceEnabled } from '@digi/dk-session';
 import { button, encoder } from './keys.ts';
 import type { Device } from './firmware-inputs.ts';
+import type { Input, Key } from '@digi/target';
 import { MS, type Session } from './session.ts';
 
-/** A panel key or encoder: its name or its code. */
-export type Key = string | number;
-
-/** One input path. `tap` returns after the release has happened in emulated time. */
-export interface Input {
-  readonly name: 'panel' | 'probe' | 'remote';
-  button(key: Key, down: boolean): Promise<void>;
-  tap(key: Key, holdMs: number): Promise<void>;
-  turn(encoder: Key, detents: number): Promise<void>;
-}
+export type { Input, Key } from '@digi/target';
 
 /** Press, hold, release (also when the press or the hold fails). */
 async function holdTap(send: (down: boolean) => Promise<unknown>, clock: Clock, holdMs: number): Promise<void> {

@@ -470,6 +470,22 @@ importers:
         specifier: 5.1.0
         version: 5.1.0(@types/node@22.15.0)(@vitest/coverage-v8@5.1.0)(happy-dom@21.0.4)(vite@8.3.1(@types/node@22.15.0)(esbuild@0.28.2)(jiti@2.6.1)(yaml@2.9.1))
 
+  packages/target:
+    dependencies:
+      '@digi/dk-session':
+        specifier: workspace:*
+        version: link:../dk-session
+    devDependencies:
+      '@types/node':
+        specifier: 22.15.0
+        version: 22.15.0
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.1.0
+        version: 5.1.0(@types/node@22.15.0)(@vitest/coverage-v8@5.1.0)(happy-dom@21.0.4)(vite@8.3.1(@types/node@22.15.0)(esbuild@0.28.2)(jiti@2.6.1)(yaml@2.9.1))
+
   packages/test-support:
     dependencies:
       '@digi/control-client':
@@ -481,6 +497,9 @@ importers:
       '@digi/dk-session':
         specifier: workspace:*
         version: link:../dk-session
+      '@digi/target':
+        specifier: workspace:*
+        version: link:../target
       '@digi/workbench-core':
         specifier: workspace:*
         version: link:../workbench-core
