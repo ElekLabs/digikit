@@ -66,6 +66,13 @@ export function minFreeGb(env: string | undefined = process.env.DIGI_MIN_FREE_GB
 const MAX_STEP = 200_000_000;
 const FAULT_KINDS = new Set(['halt', 'fault', 'stall', 'stall.end', 'lagged']);
 
+/** A coupled mode has a ColdFire-side DSP link that acknowledges the code channel: `sharc`, and `link` (no DSP state, no audio). */
+export const acksCodeChannel = (dsp: DspMode): boolean => dsp !== 'cold' && DSP_MODE_FACTS[dsp].acksCodeChannel;
+
+/** What an empty-start baseline shows once loaded: the mode's own status, and audio exactly when the SHARC runs. */
+export const emptyBaselineCoupled = (dsp: DspMode, status: { dsp?: string; audio?: unknown }): boolean =>
+  status.dsp === dsp && (status.audio != null) === (dsp === 'sharc');
+
 /** The emulator modes of `EmulatorDsp` and `cold`: no DSP and no snapshot (every load boots cold). */
 export type DspMode = EmulatorDsp | 'cold';
 
@@ -333,8 +340,8 @@ export class Session {
     refuseLiveStartUnderReplay(given);
     const options: SessionOptions = { ...given, dsp: resolveDsp(given) };
     noteDeclared({ device: options.device, dsp: options.dsp! });
-    if (options.startEmpty && (options.dsp !== 'sharc' || !options.runtime?.reuse))
-      throw new Error('empty startup requires a reusable coupled session');
+    if (options.startEmpty && (!acksCodeChannel(options.dsp!) || !options.runtime?.reuse))
+      throw new Error("empty startup requires a reusable coupled session (dsp:'sharc' or dsp:'link')");
     if (options.runtime?.reuse && options.mirror) throw new Error('reusable runtime sessions cannot mirror cards');
     if (options.card && options.cardImage) throw new Error('`card` and `cardImage` both name the card: set one');
     const inp = resolveInputs(options.device, options.firmware);
@@ -604,8 +611,10 @@ export class Session {
       const status = (lastStatus = await checked('status.after-load', () => this.client.status()));
       statusPhase = 'after-load';
       phase = 'validate.loaded';
-      if (this.options.startEmpty && (status.dsp !== 'sharc' || status.audio == null))
-        throw new Error('empty coupled baseline did not load coupled audio');
+      if (this.options.startEmpty && !emptyBaselineCoupled(this.dsp, status))
+        throw new Error(
+          `empty coupled baseline did not load the ${this.dsp} DSP side: ${JSON.stringify({ dsp: status.dsp, audio: status.audio })}`,
+        );
       if (
         typeof status.epoch !== 'number' ||
         status.epoch <= epoch ||

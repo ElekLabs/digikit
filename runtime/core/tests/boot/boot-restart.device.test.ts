@@ -6,7 +6,8 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { FULL_TIER } from '@digi/regression/runtime/devices.ts';
 import { pollUntil } from '@digi/test-support';
-import { dynType, voiceRows } from '@digi/regression/runtime/project-kit.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { needPool } from '@digi/dk-session';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 
 /**
@@ -14,13 +15,13 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
  * The mailbox SELECT writes both record copies at seq 2. The mailbox restart (`dkrt_restart`) and the emulator's soft reset boot the same
  * card again: the module loads and claims its DSP voice rows. Selecting nothing and restarting frees the rows (full tier).
  *
- * DSP 'sharc': the voice rows live in the DSP registry, and a module's DSP part is acknowledged only by the SHARC.
+ * DSP 'link': the claimed rows are read from the ColdFire capacity ledger (`machines.voice_rows`), and a module's DSP part is acknowledged
+ * by the link responder; no DSP state is asserted.
  */
 
 const MODULES = { dt2: ['test/sine'], dn2: ['test/dyn-dn2', 'test/sine'], st: [] } as const;
 /** DSP voice rows: test/sine; on DN2 also test/dyn-dn2 (it carries the DSP of test/sine). */
 const VOICES = { dt2: 1, dn2: 2, st: 0 } as const;
-const FREE_TYPE = 0xffff_ffff;
 /** The stable period of the proof's records (DSP blocks): short, so the UI loop clears the boot counter within the settle time. */
 const STABLE_BLOCKS = 300;
 /** Failure bound, in emulated ms, of the wait for the new boot's first UI-loop pass (the wait ends when `ui_reached` is 1; the stable period of 300 DSP blocks is about 0.9 s). */
@@ -29,7 +30,7 @@ const UI_WITHIN_MS = 10_000;
 cardRigs(
   'boot restart',
   {
-    dsp: 'sharc',
+    dsp: 'link',
     roots: RT,
     symbols: [...CARD_SYMBOLS, 'voices.rows', 'dyndsp_info'],
   },
@@ -84,36 +85,30 @@ cardRigs(
           return bootInfoLoaded(session, h.plan, selected);
         };
 
+        // the protocol read needs a paused emulator; the run goes on afterwards
+        const voiceRowsUsed = async () => {
+          await rpc(session, 'run.mode', { mode: 'paused' });
+          try {
+            return needPool(await h.usb(rt, (dk) => dk.capacity()), 'machines.voice_rows').used;
+          } finally {
+            await rpc(session, 'run.mode', { mode: 'free' });
+          }
+        };
         const b1 = await restart(mods.length);
         expect(b1, `the next boot loads it (results ${b1.results.join(',')})`).toMatchObject({
           loaded: mods.length,
         });
         expect(b1.seq, 'and starts from the record the selection write left').toBe(4);
         expect(b1.results, 'every module result is 0').toEqual(Array(mods.length).fill(0));
-        const rows = (await voiceRows(session, h.plan)).filter(([type]) => type !== FREE_TYPE);
-        expect(rows.length, `its voice rows are claimed: ${JSON.stringify(rows)}`).toBe(VOICES[h.device]);
-        // the rows have the assigned types: DT2 the type of test/sine; DN2 the types of test/dyn-dn2 and test/sine
-        const assigned =
-          h.device === 'dt2'
-            ? [await dynType(session, h.plan, 'test/sine', 'sine')]
-            : [
-                await dynType(session, h.plan, 'test/dyn-dn2', 'dyn_pluck'),
-                await dynType(session, h.plan, 'test/sine', 'sine'),
-              ];
-        expect(
-          [...new Set(rows.map(([type]) => type))].sort(),
-          `the voice rows have the assigned types: ${JSON.stringify(rows)}`,
-        ).toEqual([...assigned].sort());
+        // the ColdFire capacity ledger counts the claimed rows: the DSP registry is not read
+        expect(await voiceRowsUsed(), 'its voice rows are claimed').toBe(VOICES[h.device]);
         expect(currentRecord(await h.records())?.counter, 'the UI loop of the new boot cleared the counter').toBe(0);
 
         if (FULL_TIER) {
           expect(await setSelection(session, h.plan, []), 'select nothing').toBe(0);
           const b2 = await restart(0); // nothing selected: the settle expects no modules, not the earlier count
           expect(b2.count, 'the boot after that loads nothing').toBe(0);
-          expect(
-            (await voiceRows(session, h.plan)).every(([type]) => type === FREE_TYPE),
-            'and the voice rows are free',
-          ).toBe(true);
+          expect(await voiceRowsUsed(), 'and the voice rows are free').toBe(0);
         }
       },
     );
